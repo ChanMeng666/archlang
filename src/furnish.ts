@@ -102,6 +102,7 @@ import { type BuildingContext, buildLintContext } from "./lint/context.js";
 import { frontBlockers } from "./lint/fixture-paste.js";
 import { pairReads } from "./lint/pair-steps.js";
 import { floorColumns } from "./lint/standing-columns.js";
+import { pasteFailureWhy } from "./lint/rules/per-room.js";
 import { pairAllowance } from "./lint/storey-allowance.js";
 import { wcZoneClear } from "./lint/wc-front-zone.js";
 import type { ClearWorld } from "./furniture-relation.js";
@@ -384,7 +385,22 @@ function walkGrades(source: string, env: AnalyzeOptions): Map<string, Walk> | nu
       }
       for (const b of model.blocked ?? [])
         if (main || own.has(b.roomId)) grades.set(key + b.roomId, { blocked: true, width: b.widestWayInMm });
-      for (const r of model.routes) grades.set(`${key}${r.fromRoomId}|${r.toRoomId}`, open(r.bottleneckClearWidthMm));
+      if (!model.routes.length) continue;
+      // A bedroom needs a route to its nearest bathroom. Which bathroom
+      // that is can change as furniture moves the start of the walk.
+      if (!take(ctx.rooms.length)) return null;
+      const bedrooms = new Set<string>();
+      const baths = new Set<string>();
+      for (const room of ctx.rooms) {
+        const uses = roomUses(room);
+        if (uses.has("bedroom")) bedrooms.add(room.id);
+        if (uses.has("bath") || uses.has("wc")) baths.add(room.id);
+      }
+      for (const r of model.routes) {
+        const { fromRoomId: from, toRoomId: to } = r;
+        const dest = bedrooms.has(from) && baths.has(to) ? "" : to;
+        grades.set(`${key}${from}|${dest}`, open(r.bottleneckClearWidthMm));
+      }
     }
   }
   return grades;
@@ -564,7 +580,6 @@ export function furnishStage(
       if (!walks || !now) return [NARROW];
       for (const [route, grade] of now) {
         const prior = walks.get(route);
-        // Furnishing can change which bath is nearest to a bedroom.
         if (!prior) continue;
         if (prior.blocked !== grade.blocked ? grade.blocked : grade.width < prior.width) return [NARROW];
       }
@@ -834,11 +849,13 @@ export function furnishStage(
         const ir = st.level === undefined ? now.ir : now.levels.find((l) => l.level === st.level)?.ir;
         const here = ir?.elements.find((e): e is RRoom => e.kind === "room" && e.id === room.id);
         if (!ir || !here) return "the hint could not be checked on this floor";
-        const paste = pasteSet(buildLintContext(ir, DEFAULT_RULESET, LINT_RULES, st.building), here, [item]);
-        if ("failure" in paste)
-          return paste.failure === "no-room" || paste.failure === "no-wall"
-            ? ""
-            : `the hint search stopped (${paste.failure})`;
+        const ctx = buildLintContext(ir, DEFAULT_RULESET, LINT_RULES, st.building);
+        const paste = pasteSet(ctx, here, [item]);
+        if ("failure" in paste) {
+          if (paste.failure === "no-room" || paste.failure === "no-wall") return "";
+          if (paste.failure === "unverified") return "the search reached its limit before it could verify the hint";
+          return pasteFailureWhy(ctx, paste.failure, item.category);
+        }
         const text = paste.stmts[0];
         if (!text) return "the hint supplied no placement";
         if (text.includes(" at (")) return "the hint used absolute coordinates, which furnish does not write";
@@ -911,7 +928,8 @@ export function furnishStage(
             return `furnish found no position for its ${name}, ${definition}`;
           const rejected = attempt?.codes ? `. The checks found problems (${attempt.codes.join(", ")})` : "";
           const hint = l.hint ? ` — ${l.hint}` : "";
-          return `furnish tried ${positions(attempt?.tried ?? 0)} separately for ${name}, ${definition}${rejected}${hint}${details}${setReport}`;
+          const action = attempt?.tried ? `tried ${positions(attempt.tried)} separately for` : "could not place";
+          return `furnish ${action} ${name}, ${definition}${rejected}${hint}${details}${setReport}`;
         };
         const check = remaining.length > 0 && budget > 0;
         if (check) budget--;
@@ -2305,9 +2323,9 @@ function clearOfWalls(
   segs: readonly WallSegment[],
   openings: readonly (RDoor | ROpening)[],
 ): (room: RRoom) => (r: BBox) => boolean {
-  // As for offColumns, when a pre-check cannot be paid the ordinary
-  // compile and lint checks still apply. No untested candidate is counted
-  // as a wall collision.
+  // When the allowance runs out, defer to the ordinary compile and lint
+  // checks. They can miss a partition up to 30 mm thick or the solid wall
+  // below a window. An unchecked candidate is not a known wall collision.
   const defer = () => true;
   if (!segs.length) return () => defer;
   const take = ownAllowance();
@@ -2364,7 +2382,7 @@ function clearOfWalls(
       return defer;
     }
     return (r) => {
-      if (!take(local.length)) return true;
+      if (!take(local.length)) return defer();
       try {
         for (const i of local) {
           const { s, band, holes } = bodies[i]!;
@@ -2377,7 +2395,7 @@ function clearOfWalls(
           // same half-millimetre contact allowance applies to pasted hints.
           if (ox <= EPS || oy <= EPS) continue;
           if (!holes.length) return false;
-          if (!take(holes.length)) return true;
+          if (!take(holes.length)) return defer();
           const axis = s.a.x === s.b.x ? "y" : "x";
           let lo = Math.max(band[axis], r[axis]);
           const hi = lo + (axis === "x" ? ox : oy);
@@ -2389,6 +2407,7 @@ function clearOfWalls(
         }
       } catch (e) {
         if (e !== short) throw e;
+        return defer();
       }
       return true;
     };

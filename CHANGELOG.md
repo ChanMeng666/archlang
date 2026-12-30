@@ -46,9 +46,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The unassigned floor warning accounts for a round room touching a wall. Wall quantities count
   both exposed faces across a narrow gap between curved walls. On very large storeys with curved
   walls, face lengths may be omitted.
-- `archlang finish` avoids narrowing an already tight walk to another room and placing furniture
-  in thin partitions or the wall below a window. For each use it leaves out, it explains what
-  got in the way or how many positions it tried separately.
+- `archlang finish` can now leave out a piece that earlier versions placed, such as a bedroom
+  wardrobe that would narrow the walk to the bathroom. Skipping an optional piece produces
+  no separate note. It also checks for thin partitions and the solid wall below a window.
+  For each use it leaves out, it explains what got in the way or how many positions it tried separately.
 
 ### Internal
 

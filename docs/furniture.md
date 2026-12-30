@@ -766,8 +766,16 @@ otherwise leaves the first layout as it was.
   A WC, basin or bath on an unnamed wall keeps its
   anchor. Free-standing pieces also use `in <room> anchor …`. The stage never writes `at (x,y)`.
 - **Never worse.** The plan must still compile. `finish` tries another position if a
-  checked diagnostic count increases. It leaves out optional pieces that do not fit.
-  A room it cannot furnish stays empty, with the reason in `unresolved`.
+  checked diagnostic count increases. If a narrow walk warning persists, it also checks
+  whether a walk to a room falls below the required width, gets narrower still or
+  becomes blocked. It compares the clear width from each bedroom to its nearest
+  bathroom even when the nearest bathroom changes.
+  It checks the furniture and its reserved floor space against solid walls, including
+  thin partitions and the wall below a window. Floor-level doors and cased openings
+  leave gaps. If the wall check reaches its limit, the ordinary checks can miss a thin
+  partition or the wall below a window.
+  An optional piece such as a wardrobe can be left out without a note. A room it
+  cannot furnish stays empty, with the reason in `unresolved`.
   The comparison uses the default rules and `accessibility-advisory`. It excludes
   drafting warnings and the residential-advisory profiles. The furnishing stage
   handles three warnings separately.

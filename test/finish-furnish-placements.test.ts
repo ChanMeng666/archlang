@@ -1,5 +1,6 @@
 /** Furnish checks the walk and the solid floor and explains each use it leaves out (RM9.709–710). */
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import * as defining from "../src/lint/defining.js";
 import { furnishStage } from "../src/furnish.js";
 import { compile, describe, finish, lint } from "../src/index.js";
 
@@ -171,23 +172,42 @@ it("judges a kitchen by its own back door while the main walk stays open", () =>
   expect(facts?.find((r) => r.roomId === "t")?.bottleneckClearWidthMm).toBe(690);
 });
 
-it("compares the same bedroom route only when the nearest bath stays the same", () => {
-  const src = plan(
+const twoBaths = (width: number) =>
+  plan(
     room("3600x4500", "bedroom"),
     "room id=a at (-2000,0) size 2000x4500 uses bath",
     "room id=b at (3600,0) size 2000x4500 uses bath",
     walls,
     "door on r.bottom at center width 1000 swing outward",
     "door between r and a at 2900 from start width 750 swing into a",
-    "door between r and b at 2900 from start width 750 swing into b",
+    `door between r and b at 2900 from start width ${width} swing into b`,
     "furniture wc in a anchor top-left flush",
     "furniture wc in b anchor top-right flush",
   );
+
+it("keeps a bed when the new nearest bath is just as accessible", () => {
+  const src = twoBaths(750);
   const route = (s: string) => describe(s).circulation?.routes[0];
   expect(route(src)).toMatchObject({ fromRoomId: "r", toRoomId: "a", bottleneckClearWidthMm: 690 });
   const result = furnish(src);
   expect(result.source).toContain("bed in r anchor top-left flush size 1500x2000");
   expect(route(result.source)).toMatchObject({ fromRoomId: "r", toRoomId: "b", bottleneckClearWidthMm: 690 });
+});
+
+it("protects the bedroom's route when a narrower bath becomes nearest", () => {
+  const src = twoBaths(700);
+  const route = (s: string) => describe(s).circulation?.routes.find((r) => r.fromRoomId === "r");
+  const proposed =
+    src.slice(0, -1) +
+    [
+      "furniture bed in r anchor top-left flush size 1500x2000 rotate 0",
+      "furniture wardrobe in r anchor top-right flush size 1800x600 rotate 0",
+      "}",
+    ].join("\n");
+  expect(compile(proposed).errors).toEqual([]);
+  expect(route(src)).toMatchObject({ toRoomId: "a", bottleneckClearWidthMm: 690 });
+  expect(route(proposed)).toMatchObject({ toRoomId: "b", bottleneckClearWidthMm: 640 });
+  expect(route(furnish(src).source)?.bottleneckClearWidthMm).toBe(690);
 });
 
 // Split each long side so the tub can only be backed by a short side.
@@ -254,25 +274,47 @@ it("keeps the table off an upstairs void", () => {
   expect(furnish(src).source).toBe(src);
 });
 
-it("checks the walls near each room independently of distant partitions", () => {
-  const points = Array.from({ length: 101 }, (_, i) => `(${i * 40},6000+j*50)`).join(" ");
+// Each kitchen has a rejected proposal and separate attempts. Keep the
+// same number of segments, either outside the rooms or along their top edges.
+function wallChecks(near: boolean, divider: boolean) {
+  const points = Array.from({ length: 101 }, (_, i) =>
+    near ? `(${i % 2 ? 94995 : 5},1+j*4+${i}/50)` : `(${i * 40},6000+j*50)`,
+  ).join(" ");
   const kitchens = Array.from({ length: 19 }, (_, i) => `room id=k${i} at (${i * 5000},0) size 5000x4000 uses kitchen`);
   const src = plan(
     "for j in 0..20 {",
-    `wall partition thickness 20 { ${points} }`,
+    `wall partition thickness 1 { ${points} }`,
     "}",
     ...kitchens,
     "room id=r at (95000,0) size 4000x4000 uses dining",
+    ...(divider ? [partition(30, "(95000,2000) (99000,2000)")] : []),
     walls,
   );
-  // Exercise both kitchen searches without re-resolving a furnished
-  // floor for every kitchen. The dining room still gets its own check.
-  const result = furnishStage(src, {}, (candidate) => ({
-    errors: false,
-    codes: new Map(candidate.includes("kitchen_sink") ? [["W_TEST_BLOCK", 1]] : []),
-  }));
+  let submitted = false;
+  const result = furnishStage(src, {}, (candidate) => {
+    if (candidate.includes("dining_table")) submitted = true;
+    return { errors: false, codes: new Map(candidate.includes("kitchen_sink") ? [["W_TEST_BLOCK", 1]] : []) };
+  });
   expect(result.rooms).toBe(kitchens.length + 1);
+  return { result, submitted };
+}
+
+it("keeps the table in the unobstructed dining room", () => {
+  const { result } = wallChecks(false, false);
   expect(result.changes.find((c) => c.room === "r")?.text).toContain("dining_table");
+});
+
+it("still checks the dining room partition after ignoring distant walls", () => {
+  const { result, submitted } = wallChecks(false, true);
+  expect(submitted).toBe(false);
+  expect(result.changes.some((c) => c.room === "r")).toBe(false);
+  expect(result.unresolved.find((n) => n.room === "r")?.reason).toContain("wall");
+});
+
+it("defers the dining table to the ordinary checks when the wall allowance is spent", () => {
+  const { result, submitted } = wallChecks(true, true);
+  expect(submitted).toBe(true);
+  expect(result.changes.find((c) => c.room === "r")?.text).toContain("dining_table in r anchor center");
 });
 
 const gridWalls = "walls from rooms exterior 200 partition 200";
@@ -456,4 +498,27 @@ it("does not imply that a column accounts for every rejected position", () => {
   const result = furnish(plan(office, walls, column, door));
   expect(result.changed).toBe(false);
   expect(result.unresolved[0]?.reason).toMatch(/desk.*including.*column/);
+});
+
+it.each([
+  ["unverified", /limit|as many.*as it may/],
+  ["squeeze", /placement found.*walk/],
+  ["raises", /placement found.*finding/],
+] as const)("explains the %s hint outcome without inventing separate trials", (failure, expected) => {
+  const src = plan(room("1200x2000", "bath"), walls);
+  const hint = vi.spyOn(defining, "pasteSet").mockImplementation((_ctx, _room, items) => ({
+    item: items[0]!,
+    footprint: null,
+    failure,
+  }));
+  try {
+    const result = furnishStage(src, {}, () => ({ errors: false, codes: new Map() }));
+    expect(hint).toHaveBeenCalledOnce();
+    const reason = result.unresolved[0]?.reason;
+    expect(reason).toMatch(expected);
+    expect(reason).toContain("bathtub");
+    expect(reason).not.toMatch(/stopped|0 positions|\((unverified|squeeze|raises)\)/);
+  } finally {
+    hint.mockRestore();
+  }
 });
