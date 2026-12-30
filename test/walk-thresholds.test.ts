@@ -1,6 +1,7 @@
 /** Walks through exterior thresholds, with grid-aligned rooms in every quarter turn and reflection. */
 import { expect, it } from "vitest";
-import { levelIsGrounded, storeyGrounded } from "../src/analyze/storey-walk.js";
+import { buildNav } from "../src/analyze/nav-grid.js";
+import { levelIsGrounded, slabReader, storeyGrounded } from "../src/analyze/storey-walk.js";
 import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
 import { resolvePlan } from "../src/resolve-full.js";
 import { describe, diffPlans, lint } from "../src/index.js";
@@ -32,6 +33,69 @@ it.each(frames)("starts on the first floor inside the door, never behind the cab
   const beside = sealed.replace("2000x500", "950x500");
   expect(describe(beside).circulation!.rooms[0]?.roomId).toBe("u.a");
   if (frame === "rotate 180") expect(pathWarning(sealed)?.message).toContain("no gap at all");
+});
+
+const outside = "wall exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }";
+const split = `${outside}
+  wall partition thickness 200 { (0,3000) (8000,3000) }
+  room id=b at (0,0) size 8000x3000
+  room id=a at (0,3000) size 8000x3000
+  door id=inner at (6500,3000) width 900
+  door id=d sliding at (4000,6000) width 4000
+  furniture sofa at (3300,5200) size 1700x700
+  furniture sideboard at (0,4800) size 3400x400`;
+
+it.each(frames)("walks past the sofa even when the nearer start is a dead end (%s)", (frame) => {
+  const src = plan(split, frame);
+  const walk = describe(src).circulation!;
+  expect(walk.rooms.map((r) => r.roomId)).toEqual(["u.b", "u.a"]);
+  expect(walk.blocked).toBeUndefined();
+  expect(pathWarning(src)).toBeUndefined();
+});
+
+it.each([
+  ["right", 2600],
+  ["left", 3500],
+] as const)("walks beside the fixed panel of a glazed slider (slide %s)", (slide, x) => {
+  const src = plan(
+    `${outside}
+    room id=a at (0,0) size 8000x6000
+    door id=d glazed_sliding at (4000,6000) width 3000 slide ${slide}
+    furniture sofa at (${x},5000) size 1900x900`,
+    "",
+  );
+  expect(describe(src).circulation!.rooms[0]).toMatchObject({ roomId: "u.a", bottleneckClearWidthMm: 1440 });
+  expect(pathWarning(src)).toBeUndefined();
+});
+
+it("uses bounded work for entrance starts without an outer step meter", () => {
+  const src = plan(split, "");
+  const { ir, diagnostics } = resolvePlan(src);
+  expect(ir, JSON.stringify(diagnostics)).toBeTruthy();
+  const elements = ir!.elements;
+  const access = describe(src).access;
+  const nav = (entranceSteps: number) =>
+    buildNav(
+      elements.filter((e) => e.kind === "room"),
+      elements.filter((e) => e.kind === "wall"),
+      elements.filter((e) => e.kind === "door"),
+      [],
+      elements.filter((e) => e.kind === "furniture"),
+      [],
+      [],
+      access,
+      200,
+      300,
+      [],
+      undefined,
+      { navCells: 0, entranceSteps },
+    );
+  expect(nav(0).kind).toBe("none");
+  const full = nav(MAX_EVAL_STEPS);
+  expect(full.kind).toBe("ok");
+  if (full.kind === "ok") {
+    expect(full.sources.map((k) => (k % full.g.nx) * 100 + 50).sort((a, b) => a - b)).toEqual([2950, 5350]);
+  }
 });
 
 it("does not jump a shallow cabinet at a polygon threshold or between two leaves", () => {
@@ -127,6 +191,7 @@ it("prepays the opening probe and includes the edge of the balcony", () => {
     const openings = ir!.elements.filter((e) => e.kind === "opening");
     return {
       grounded: storeyGrounded(ir!, 200),
+      slab: (steps: number) => slabReader(rooms, outdoors, steps)(openings[0]!),
       probe: () => levelIsGrounded(graph, rooms, [], outdoors, undefined, openings),
     };
   };
@@ -135,6 +200,11 @@ it("prepays the opening probe and includes the edge of the balcony", () => {
   const off = read(2001);
   expect(edge.grounded).toBe(false);
   expect(off.grounded).toBe(true);
+  expect(edge.slab(0)).toBeNull();
+  expect(edge.slab(1)).toBeNull();
+  expect(edge.slab(2)).toBeNull();
+  expect(off.slab(2)).toBeUndefined();
+  expect(edge.slab(3)?.surface).toBe("balcony");
   // One step each for the opening, rooms and box probes leaves no step for the ring.
   expect(withStepMeter(MAX_EVAL_STEPS - 3, off.probe)).toHaveProperty("value", true);
   expect(withStepMeter(MAX_EVAL_STEPS - 3, edge.probe)).toHaveProperty("signal");
