@@ -607,9 +607,9 @@ function synthWallChains(
  * **Otherwise the side that has floor under it**: a partition between two rooms, or a skin
  * whose outside a chain holds. The side is derived from the SHAPE, not from a bounding box
  * or a winding order (a plan is free to wind its shell either way, and a partition's `n` is
- * whatever its two written points imply). At each quarter station, probe
- * just clear of a thick wall, keeping the original distance (one thickness
- * past the face) for a tie or a thin wall. More floor wins, a tie keeps
+ * whatever its two written points imply). At each quarter station, count floor
+ * one thickness past each face or, on thick walls, also 1 mm past it.
+ * More floor wins, a tie keeps
  * the historical order.
  *
  * Returns `true` when the number belongs on the `+n` side.
@@ -1497,7 +1497,7 @@ export function drawScene(
           ...(named?.derived ? { elementLabelDerived: true as const } : {}),
           ...(ordinal !== undefined ? { elementOrdinal: ordinal } : {}),
           ...(roomLabel !== undefined ? { elementRoomLabel: roomLabel } : {}),
-          ...(i === primary ? { elementPrimary: true as const } : {}),
+          ...(i === primary ? { elementPrimary: true as const, ...captions?.clear?.(el) } : {}),
         })),
       );
     } else {

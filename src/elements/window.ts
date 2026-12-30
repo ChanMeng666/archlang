@@ -201,7 +201,7 @@ function kindMarks(
  * not say which way that is.
  *
  * Outside is the side with no floor on it, found by the probe `windowFacingPage`
- * (`src/site.ts`) and a garage door's panel side make: just past each wall face,
+ * (`src/site.ts`) uses: on each side at the usual distance or just past a thick face,
  * asked of every room's own shape (and every `void`'s, which is inside the building
  * though it has no floor on this storey). Never a bounding box or a centroid, which name
  * the wrong face on a courtyard or an L.

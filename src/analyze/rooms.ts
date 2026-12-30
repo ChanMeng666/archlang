@@ -84,11 +84,9 @@ export const ROOM_CONTAINMENT_SLACK_MM = 100;
  *  room's wall connects that room exactly as it would a rectangular one. */
 export function pointOnRoomEdge(p: Point, r: RoomBox, tol: number): boolean {
   if (r.poly) return pointOnPolygonEdge(p, r.poly, tol);
-  const onLeftRight =
-    (Math.abs(p.x - r.x) <= tol || Math.abs(p.x - (r.x + r.w)) <= tol) && p.y >= r.y - tol && p.y <= r.y + r.h + tol;
-  const onTopBottom =
-    (Math.abs(p.y - r.y) <= tol || Math.abs(p.y - (r.y + r.h)) <= tol) && p.x >= r.x - tol && p.x <= r.x + r.w + tol;
-  return onLeftRight || onTopBottom;
+  const side = (x: number, lo: number, w: number, y: number, top: number, h: number) =>
+    (Math.abs(x - lo) <= tol || Math.abs(x - (lo + w)) <= tol) && y >= top - tol && y <= top + h + tol;
+  return side(p.x, r.x, r.w, p.y, r.y, r.h) || side(p.y, r.y, r.h, p.x, r.x, r.w);
 }
 
 /**

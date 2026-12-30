@@ -221,6 +221,7 @@ export function windowFacingPage(
         for (const b of rooms.values()) if (onFace(p, b, exact)) return true;
         return false;
       },
+      false,
       tol,
     );
     if (plus !== minus) {

@@ -78,6 +78,8 @@ export interface Spoken {
   /** Give each text node of `ranges` (the nodes `dims auto` drew) what its figure says aloud,
    *  as {@link SceneNode.spoken}; the nodes are replaced in `nodes`, never changed. */
   dims(nodes: SceneNode[], ranges: readonly { from: number; to: number }[]): void;
+  /** The clear size printed on a room, spoken by its primary control. */
+  clear(el: ResolvedPlan["elements"][number]): Pick<SceneNode, "clearSizeSpoken"> | undefined;
 }
 
 /**
@@ -93,13 +95,14 @@ export interface Captions {
   storeys(levels: readonly { level: number; name?: string; ir: ResolvedPlan }[]): string[];
   /** {@link Spoken.dims}, when the words are spoken. */
   dims?: Spoken["dims"];
+  clear?: Spoken["clear"];
 }
 
 /** The {@link Captions} in the words of `spoken`; without them, with `describe()`'s ids and no `dims auto` figure named. */
 export const captionsIn = (spoken?: Spoken): Captions => ({
   storey: (ir) => captionForPlan(ir, spoken),
   storeys: (levels) => levelCaptions(levels, spoken),
-  ...(spoken ? { dims: spoken.dims } : {}),
+  ...(spoken ? { dims: spoken.dims, clear: spoken.clear } : {}),
 });
 
 /** The totals a caption prints. */

@@ -1,11 +1,18 @@
 /** test/sequencer.ts: LPT shard balancing with a per-file overhead, and its stability property. */
 
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+// @ts-expect-error — zero-dependency .mjs scripts without type declarations.
+import { failures } from "../scripts/nightly-matrix.mjs";
+// @ts-expect-error — zero-dependency .mjs script without type declarations.
+import NightlyFilesReporter, { mergeReports } from "../scripts/nightly-reports.mjs";
+// @ts-expect-error — zero-dependency .mjs script without type declarations.
+import SlowTestsReporter from "../scripts/slow-tests-reporter.mjs";
 import DurationsReporter, { durationsOf, type FileTiming, fileSeconds } from "./durations-reporter.js";
+import { withTmpDir } from "./helpers/tmp.js";
 import DurationSequencer, {
   assignShards,
   type Durations,
@@ -185,34 +192,268 @@ describe("ci.yml's vitest shard jobs", () => {
     expect(node22).toContain(reporter);
     // Naming reporters drops vitest's own `github-actions` one, so the shards name it.
     expect(node22).toContain("--reporter=github-actions");
-    const out = ["test-durations-$", "{{ matrix.shard }}.json"].join("");
+    const out = `test-durations-${expression("matrix.shard")}.json`;
     expect(node22).toContain(`TEST_DURATIONS_OUT: ${out}`);
     expect(node22).toContain(`path: ${out}`);
-    const nightly = readFileSync(resolve(ROOT, ".github/workflows/nightly.yml"), "utf8").replace(/\r\n/g, "\n");
-    const at = nightly.indexOf("- name: Test (with the duration report)");
-    expect(at).toBeGreaterThan(0);
-    const step = nightly.slice(at, nightly.indexOf("\n      - ", at));
-    expect(step).toContain(reporter);
-    expect(step).toContain("TEST_DURATIONS_OUT: test-durations.json");
-    expect(step).not.toContain("--reporter=json");
+    const shard = nightlyJob("full-matrix");
+    expect(shard).toContain(reporter);
+    expect(shard).toContain("--reporter=github-actions");
+    expect(shard).toContain(`TEST_DURATIONS_OUT: ${expression("runner.temp")}/${out}`);
+    expect(shard).not.toContain("--reporter=json");
+  });
+});
+
+const expression = (value: string) => `\${{ ${value} }}`;
+const nightly = readFileSync(resolve(ROOT, ".github/workflows/nightly.yml"), "utf8").replaceAll("\r\n", "\n");
+const nightlyJob = (id: string) => {
+  const block = nightly.split(`\n  ${id}:\n`)[1]?.split(/\n {2}[\w-]+:\n/)[0];
+  if (!block) throw new Error(`Missing nightly job ${id}`);
+  return block
+    .split("\n")
+    .filter((line) => !/^\s*#/.test(line))
+    .join("\n");
+};
+
+describe("nightly.yml's full matrix", () => {
+  const shard = nightlyJob("full-matrix");
+  const merge = nightlyJob("test-reports");
+  const script = resolve(ROOT, "scripts/nightly-matrix.mjs");
+  const os = expression("matrix.os");
+  const node = expression("matrix.node");
+  const index = expression("matrix.shard");
+  const fraction = `${index}/${expression("matrix.total")}`;
+  const platforms = [
+    { os: "ubuntu-latest", node: 18, total: 4 },
+    { os: "ubuntu-latest", node: 20, total: 4 },
+    { os: "ubuntu-latest", node: 22, total: 4 },
+    { os: "windows-latest", node: 22, total: 6 },
+  ];
+  const ubuntu = [1, 2, 3, 4];
+  const windows = [1, 2, 3, 4, 5, 6];
+  const expected = platforms.flatMap((p) =>
+    (p.os === "windows-latest" ? windows : ubuntu).map((shard) => ({ ...p, shard })),
+  );
+  const success = (name: string, ...steps: string[]) => ({
+    name,
+    conclusion: "success",
+    steps: steps.map((name) => ({ name, conclusion: "success" })),
+  });
+  const driftStep = "Generated artifacts are in sync";
+  const jobs = expected.map(({ os, node, shard, total }) =>
+    success(`Test ${os} / Node ${node} / ${shard}/${total}`, "Run test shard", ...(shard === total ? [driftStep] : [])),
+  );
+  const verdict = success("Test matrix verdict", "Check every shard and drift step");
+
+  it("plans 1..N of N per platform and runs drift on the last shard even after a test failure", () => {
+    const plan = nightlyJob("test-plan");
+    expect(plan).toContain('run: node scripts/nightly-matrix.mjs plan >> "$GITHUB_OUTPUT"');
+    const output = execFileSync(process.execPath, [script, "plan"], { encoding: "utf8" }).trim();
+    expect(output).toMatch(/^tests=/);
+    expect(JSON.parse(output.slice("tests=".length))).toEqual({ include: expected });
+    expect(plan).toContain(`tests: ${expression("steps.plan.outputs.tests")}`);
+    expect(shard).toContain("needs: test-plan");
+    expect(shard).toContain(`runs-on: ${os}`);
+    expect(shard).toContain(`node-version: ${node}`);
+    expect(shard).toContain("fail-fast: false");
+    expect(shard).toContain(`matrix: ${expression("fromJSON(needs.test-plan.outputs.tests)")}`);
+    expect(shard).toContain(`name: Test ${os} / Node ${node} / ${fraction}`);
+    expect(shard).toContain("- name: Run test shard");
+    expect(shard).toContain(`npx vitest run --shard=${fraction}\n`);
+    const guard = expression("!cancelled() && matrix.shard == matrix.total");
+    expect(shard).toContain(`- name: ${driftStep}\n        if: ${guard}\n        run: npm run check:drift`);
+    expect(shard.indexOf(driftStep)).toBeGreaterThan(shard.indexOf("- name: Run test shard"));
+    expect(nightly.match(/run: npm run check:drift/g)).toHaveLength(1);
+    expect(nightly).not.toContain("matrix-drift");
+    for (const job of ["coverage", "mutants"]) expect(nightlyJob(job)).not.toMatch(/^ {4}needs:/m);
+  }, 5_000);
+
+  it("keeps artifacts advisory and waits for the entire test matrix, even after a failure", () => {
+    const steps = shard.split("\n      - ");
+    const upload = steps.find((s) => s.startsWith("name: Upload the shard report"));
+    const count = `${expression("runner.temp")}/test-files-${os}-${node}-${index}.json`;
+    expect(shard).toContain(`TEST_FILES_OUT: ${count}`);
+    expect(shard).toContain("--reporter=default --reporter=github-actions --reporter=./scripts/nightly-reports.mjs");
+    expect(upload).toContain("if: always()");
+    expect(upload).toContain(`name: nightly-part-${os}-${node}-${index}`);
+    const prefix = expression("matrix.os == 'windows-latest' && 'near-limit' || 'test-durations'");
+    expect(upload).toContain(
+      `path: |\n            ${count}\n            ${expression("runner.temp")}/${prefix}-${index}.json`,
+    );
+    expect(steps.filter((s) => s.includes("continue-on-error"))).toEqual([upload]);
+    expect(upload).toContain("continue-on-error: true");
+    expect(shard).toContain(`NEAR_LIMIT_OUT: ${expression("runner.temp")}/near-limit-${index}.json`);
+    expect(shard).toContain("matrix.os == 'windows-latest' && '--reporter=./scripts/slow-tests-reporter.mjs'");
+    expect(shard).toContain("matrix.node == 22 && '--reporter=./test/durations-reporter.ts'");
+    expect(merge).toContain("needs: [test-plan, full-matrix]\n    if: always()");
+    expect(merge).toContain("pattern: nightly-part-*\n          path: nightly-parts\n          merge-multiple: true");
+    expect(merge).toContain("run: node scripts/nightly-reports.mjs");
+    expect(merge).toContain("name: test-durations\n          path: test-durations.json");
+    expect(merge).toContain("name: Upload the regenerated durations\n        continue-on-error: true");
+    expect(merge).toContain(`name: ${verdict.name}`);
+    const check = merge.split(`- name: ${verdict.steps[0]!.name}\n`)[1];
+    expect(check).toContain("if: always()");
+    expect(check).toContain("failures(jobs)");
+    expect(check).toContain("if (problems.length) core.setFailed");
+    expect(check).not.toContain("continue-on-error");
+    const report = nightlyJob("report");
+    expect(report).toMatch(/needs: \[[^\n]*test-plan, full-matrix, test-reports/);
+    expect(report).toContain("job.result !== 'skipped' || matrixJobs.includes(name)");
+    expect(report).toContain("matrixJobs.some(name => needs[name]?.result !== 'success')");
   });
 
-  it("a failed durations upload skips nothing after it: lenient in nightly, whose drift check follows it unguarded", () => {
-    const nightly = readFileSync(resolve(ROOT, ".github/workflows/nightly.yml"), "utf8").replace(/\r\n/g, "\n");
-    const job = nightly.slice(nightly.indexOf("\n  full-matrix:"), nightly.indexOf("\n  fuzz-deep:"));
-    const steps = job.split("\n      - ").map((s) =>
-      s
-        .split("\n")
-        .filter((l) => !/^\s*#/.test(l))
-        .join("\n"),
-    );
-    const upload = steps.findIndex((s) => s.startsWith("name: Upload the regenerated durations"));
-    const drift = steps.findIndex((s) => s.includes("run: npm run check:drift"));
-    expect(upload).toBeGreaterThan(0);
-    expect(drift).toBeGreaterThan(upload);
-    // Only the upload is lenient: the tests and the drift check still fail the night.
-    expect(steps.filter((s) => s.includes("continue-on-error"))).toEqual([steps[upload]]);
-    expect(steps[upload]).toContain("\n        continue-on-error: true\n");
+  it("blocks nightly and release for any missing, failed, cancelled or skipped shard", () => {
+    expect(failures(jobs)).toEqual([]);
+    for (const job of jobs) {
+      const others = jobs.filter((j) => j !== job);
+      for (const bad of [
+        others,
+        [...jobs, job],
+        [...others, { ...job, steps: [{ ...job.steps[0], conclusion: "skipped" }, ...job.steps.slice(1)] }],
+        ...["failure", "skipped", "cancelled", null].map((conclusion) => [...others, { ...job, conclusion }]),
+      ]) {
+        expect(failures(bad)).toEqual([expect.stringContaining(job.name)]);
+        expect(failures([...bad, verdict], true)).toEqual([expect.stringContaining(job.name)]);
+      }
+    }
+  });
+
+  it("rejects a wrong denominator and a missing, skipped or failed final drift step on each platform", () => {
+    const last = jobs.filter((job) => job.steps.length === 2);
+    expect(last).toHaveLength(4);
+    for (const job of last) {
+      const others = jobs.filter((j) => j !== job);
+      const [test, drift] = job.steps;
+      for (const changed of [
+        { ...job, name: job.name.replace(/\/\d+$/, "/9") },
+        { ...job, steps: [test] },
+        ...["skipped", "failure", "cancelled"].map((conclusion) => ({
+          ...job,
+          steps: [test, { ...drift, conclusion }],
+        })),
+      ]) {
+        const bad = [...others, changed];
+        expect(failures(bad)).toContainEqual(expect.stringContaining(job.name));
+        expect(failures([...bad, verdict], true)).toContainEqual(expect.stringContaining(job.name));
+      }
+    }
+  });
+
+  it("checks release input including the verdict and ignores unrelated failures", () => {
+    const checklist = readFileSync(resolve(ROOT, ".claude/commands/release-check.md"), "utf8");
+    expect(checklist).toContain("--json jobs | node scripts/nightly-matrix.mjs check");
+    const check = (jobs: unknown[]) =>
+      spawnSync(process.execPath, [script, "check"], {
+        input: JSON.stringify({ jobs }),
+        encoding: "utf8",
+      });
+    const passed = [...jobs, verdict, { name: "Secret scan", conclusion: "failure" }];
+    expect(check(passed).status).toBe(0);
+    expect(check(jobs).status).toBe(1);
+    const red = check([{ ...jobs[0], conclusion: "failure" }, ...passed.slice(1)]);
+    expect(red.status).toBe(1);
+    expect(red.stderr).toContain(`${jobs[0]!.name}: failure`);
+  }, 5_000);
+
+  it("totals all four platforms, merges four timing maps and sorts Windows rows at both original thresholds", async () => {
+    await withTmpDir((dir) => {
+      const parts = join(dir, "nightly-parts");
+      mkdirSync(parts);
+      const file = (i: number) => join(parts, `near-limit-${i}.json`);
+      const summary = join(dir, "summary.md");
+      const durations: Record<string, number> = {};
+      try {
+        vi.stubEnv("SLOW_TESTS_OUT", "");
+        vi.stubEnv("NEAR_LIMIT_SUMMARY", "");
+        // Distinct counts on all four platforms, independent of timings or test cases per file.
+        for (const { os, node, shard } of expected) {
+          vi.stubEnv("TEST_FILES_OUT", join(parts, `test-files-${os}-${node}-${shard}.json`));
+          const files = Array.from({ length: node + shard }, () => ({ tasks: [] }));
+          new NightlyFilesReporter().onFinished(files);
+        }
+        for (const i of ubuntu) {
+          const path = `test/${i}.test.ts`;
+          const filepath = join(dir, path);
+          durations[path] = i;
+          vi.stubEnv("TEST_DURATIONS_OUT", join(parts, `test-durations-${i}.json`));
+          const timing = new DurationsReporter();
+          timing.onInit({ config: { root: dir } } as never);
+          timing.onFinished([{ filepath, collectDuration: 1000 * i }] as never);
+        }
+        for (const i of windows) {
+          const filepath = join(dir, `test/${i}.test.ts`);
+          vi.stubEnv("NEAR_LIMIT_OUT", file(i));
+          const reporter = new SlowTestsReporter();
+          reporter.onInit({ config: { root: dir, testTimeout: 5000 } });
+          const ms = [6999, 7000, 9000, 2500, 2501, 3200][i - 1];
+          const limit = i <= 3 ? { timeout: 10_000 } : { timeout: 5000 };
+          const task = { name: "case", type: "test", ...limit, result: { duration: ms } };
+          reporter.onFinished([{ filepath, tasks: [task] }]);
+        }
+        execFileSync(process.execPath, [resolve(ROOT, "scripts/nightly-reports.mjs")], {
+          cwd: dir,
+          env: { ...process.env, GITHUB_STEP_SUMMARY: summary },
+        });
+        expect(JSON.parse(readFileSync(join(dir, "test-durations.json"), "utf8"))).toEqual(durations);
+        const report = readFileSync(summary, "utf8");
+        expect(report).toContain("ubuntu-latest / Node 18: 82 files, 4/4 shards");
+        expect(report).toContain("ubuntu-latest / Node 20: 90 files, 4/4 shards");
+        expect(report).toContain("ubuntu-latest / Node 22: 98 files, 4/4 shards");
+        expect(report).toContain("windows-latest / Node 22: 153 files, 6/6 shards");
+        expect(report).not.toContain("partial");
+        expect(report).toContain("test-durations: 4/4 shards");
+        expect(report).toContain("near-limit: 6/6 shards");
+        expect(report).toContain("70 % or more of their own limit: 2");
+        expect(report).toContain("90 % of 10 s: `test/3.test.ts > case`\n- 70 % of 10 s: `test/2.test.ts > case`");
+        expect(report).toContain("over 2.5 s: 2. `test/6.test.ts > case` (3.2 s); `test/5.test.ts > case` (2.5 s)");
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+  }, 5_000);
+
+  it("names each missing part, keeps the other report and withholds a partial or duplicate map", async () => {
+    await withTmpDir((dir) => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        const duration = (i: number, path = i) =>
+          writeFileSync(join(dir, `test-durations-${i}.json`), JSON.stringify({ [`test/${path}.test.ts`]: i }));
+        for (const i of ubuntu) if (i !== 2 && i !== 4) duration(i);
+        for (const i of windows) {
+          if (i !== 4) writeFileSync(join(dir, `near-limit-${i}.json`), JSON.stringify({ near: [], byDefault: [] }));
+        }
+        writeFileSync(join(dir, "test-files-ubuntu-latest-18-1.json"), "123");
+        writeFileSync(join(dir, "test-files-ubuntu-latest-18-2.json"), "-1");
+        writeFileSync(join(dir, "test-files-ubuntu-latest-18-4.json"), "122");
+        const partial = mergeReports(dir);
+        expect(partial.summary).toContain(
+          "ubuntu-latest / Node 18: 245 files, 2/4 shards (partial, missing shards: 2, 3)",
+        );
+        expect(partial.summary).toContain(
+          "windows-latest / Node 22: 0 files, 0/6 shards (partial, missing shards: 1, 2, 3, 4, 5, 6)",
+        );
+        expect(partial.summary).toContain("test-durations: 2/4 shards (partial, missing shards: 2, 4)");
+        expect(partial.summary).toContain("near-limit: 5/6 shards (partial, missing shards: 4)");
+        expect(partial.table).toBeUndefined();
+        duration(2);
+        duration(4, 1);
+        expect(mergeReports(dir).table).toBeUndefined();
+        duration(4);
+        expect(Object.keys(mergeReports(dir).table)).toHaveLength(ubuntu.length);
+        const fourth = join(dir, "near-limit-4.json");
+        writeFileSync(fourth, JSON.stringify({ near: [null], byDefault: [] }));
+        const malformed = mergeReports(dir);
+        expect(malformed.summary).toContain("near-limit: 5/6 shards (partial, missing shards: 4)");
+        expect(malformed.table).toBeDefined();
+        const row = { file: "a.test.ts", test: "例".repeat(60_000), ms: 4000, limit: 5000 };
+        writeFileSync(fourth, JSON.stringify({ near: Array(6).fill(row), byDefault: [] }));
+        const large = mergeReports(dir).summary;
+        expect(Buffer.byteLength(large)).toBeLessThanOrEqual(1024 * 1024);
+        expect(large).toContain("Windows totals: 6 near limit");
+        expect(large).not.toContain("\uFFFD");
+      } finally {
+        warn.mockRestore();
+      }
+    });
   });
 });
 
@@ -276,9 +517,9 @@ describe("test/durations-reporter.ts", () => {
 });
 
 describe("DurationSequencer.shard()", () => {
-  it("gives every collected file to exactly one shard index, N=3, 5 and 7", async () => {
+  it("gives every collected file to exactly one shard index, N=3, 4, 5, 6 and 7", async () => {
     const files = SUITE.map((p) => ({ moduleId: resolve(ROOT, p) }));
-    for (const count of [3, 5, 7]) {
+    for (const count of [3, 4, 5, 6, 7]) {
       const seen: string[] = [];
       for (let index = 1; index <= count; index++) {
         const self = { ctx: { config: { root: ROOT, shard: { index, count } } } };
