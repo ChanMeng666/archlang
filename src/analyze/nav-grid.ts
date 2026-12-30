@@ -625,8 +625,10 @@ export function landedOn(arrivals: readonly ArrivingRun[], rooms: readonly RRoom
   if (arrivals.length === 0) return out;
   // The room is read where the arrivals are, with the storey's walls ({@link ArrivingRun.room}).
   const known = new Set(rooms.map((r) => r.id));
-  for (const { run, edges, flight, room } of arrivals) {
+  for (const { run, edges, flight, room, otherLanding } of arrivals) {
     if (room !== null && known.has(room) && edges.length > 0) out.push({ run, edges, flight, roomId: room });
+    if (otherLanding && known.has(otherLanding.room) && otherLanding.edges.length > 0)
+      out.push({ run, edges: otherLanding.edges, flight: otherLanding.flight, roomId: otherLanding.room });
   }
   return out;
 }

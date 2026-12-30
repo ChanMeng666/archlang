@@ -1011,7 +1011,9 @@ function checkOne(
       // A level's room facts already include arrivals by live shafts. Only the
       // entrance test and the success count need to be lifted to the building.
       const storeys = storeysOf(summary);
-      chargeSteps(6 * storeys.length + (summary.vertical?.reachable_levels.length ?? 0));
+      const omitted = summary.vertical?.transfers_omitted ?? [];
+      chargeSteps(6 * storeys.length + (summary.vertical?.reachable_levels.length ?? 0) + omitted.length);
+      const unchecked = new Set(omitted);
       const entrance = hasEntrance(summary);
       const reachableLevels = new Set(summary.vertical?.reachable_levels);
       const cutOff: number[] = [];
@@ -1021,6 +1023,9 @@ function checkOne(
       else {
         for (const [i, storey] of storeys.entries()) {
           const level = summary.levels?.[i]?.level;
+          // Direct arrivals alone cannot disprove reachability. A definite failure
+          // elsewhere still takes precedence over an unfinished transfer search.
+          if (level !== undefined && unchecked.has(level)) continue;
           if (level !== undefined && !storey.access.hasEntrance && !reachableLevels.has(level)) {
             cutOff.push(level);
             continue;
@@ -1049,6 +1054,13 @@ function checkOne(
       const unread = found ? unreadStoreys(summary) : [];
       if (unread.length > 0)
         return { predicate: p, pass: false, detail: `reachable: ${unreadPhrase(unread)}${suffix}`, unread: true };
+      if (found && omitted.length > 0)
+        return {
+          predicate: p,
+          pass: false,
+          unread: true,
+          detail: `reachable: not measured on level${omitted.length > 1 ? "s" : ""} ${omitted.join(", ")} because the transfer search was incomplete${suffix}`,
+        };
       const pass = found;
       if (cutOff.length > 0) {
         // A shaft can join a cut-off storey and still not count: it is live only from a

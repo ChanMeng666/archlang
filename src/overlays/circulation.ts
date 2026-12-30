@@ -29,7 +29,7 @@ import type { Theme } from "../theme.js";
 import { voidPieces } from "../elements/void.js";
 
 /** The one line drawn, at the middle of the rooms, where the walks are not measured. */
-function unreadNote(rooms: readonly RRoom[], theme: Theme, sizes: RenderSizes): SceneNode[] {
+function unreadNote(rooms: readonly RRoom[], theme: Theme, sizes: RenderSizes, reason: string): SceneNode[] {
   if (rooms.length === 0) return [];
   const boxes = rooms.map(roomBox);
   const x = (minOf(boxes.map((b) => b.x)) + maxOf(boxes.map((b) => b.x + b.w))) / 2;
@@ -40,7 +40,7 @@ function unreadNote(rooms: readonly RRoom[], theme: Theme, sizes: RenderSizes): 
       prim: {
         t: "text",
         at: { x, y },
-        value: "Walks not drawn: too many demolished walls to read",
+        value: `Walks not drawn: ${reason}`,
         size: sizes.dimFont,
         anchor: "middle",
         baseline: "central",
@@ -56,9 +56,10 @@ export function circulationOverlayNodes(
   sizes: RenderSizes,
   /** What the building says of this storey's ways in ({@link StoreyArrivals}): its runs are given only on a
    *  storey a shaft reaches and no door from the ground does. Append-only. */
-  { runs: arrivals, notWayIn }: StoreyArrivals = { runs: [] },
+  { runs: arrivals, notWayIn, arrivalsIncomplete }: StoreyArrivals = { runs: [] },
 ): SceneNode[] {
   const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
+  if (arrivalsIncomplete) return unreadNote(rooms, theme, sizes, "transfer search incomplete");
   const doors = ir.elements.filter((e): e is RDoor => e.kind === "door");
   const openings = ir.elements.filter((e): e is ROpening => e.kind === "opening");
   const furniture = ir.elements.filter((e): e is RFurniture => e.kind === "furniture");
@@ -78,7 +79,7 @@ export function circulationOverlayNodes(
   const { runs: openRuns, stop } = openRunsRead(ir, DEFAULT_TOL);
   // Too many demolished walls to read which rooms they leave joined: `describe().circulation` is null
   // there, so no walk is drawn, and the drawing says why.
-  if (stop) return unreadNote(rooms, theme, sizes);
+  if (stop) return unreadNote(rooms, theme, sizes, "too many demolished walls to read");
   const access = walkedFromShafts(
     arrivalAccess(
       buildDoorAccessGraph(rooms, doors, DEFAULT_TOL, undefined, openings, openRuns, storeyGroundOf(ir)),

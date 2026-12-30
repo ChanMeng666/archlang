@@ -4,7 +4,9 @@ import { DEFAULT_TOL } from "../src/analyze.js";
 import { buildingGround } from "../src/analyze/storey-walk.js";
 import { resolvePlan } from "../src/resolve-full.js";
 import { arrivalRuns } from "../src/vertical-links.js";
-import { describe, lint, lintWithCoverage } from "../src/index.js";
+import { checkPredicates } from "../src/intent.js";
+import { suggestResolved } from "../src/suggest.js";
+import { compile, describe, impact, lint, lintWithCoverage, repair } from "../src/index.js";
 import type { RRoom } from "../src/ir.js";
 import { liftSides } from "../src/lift-sides.js";
 import { D4_ELEMENTS, type GroupElement } from "./helpers/d4-oracle.js";
@@ -369,12 +371,11 @@ it("allows wall bands at either end of a narrow lift face", () => {
   }
 });
 
-it("reports exhausted transfer searches only on the crowded storey", { timeout: 30_000 }, () => {
-  const n = 121;
+function transferBuilding(n = 121, extra = "", sealed = false) {
   const cars = Array.from({ length: n }, (_, i) => `elevator id=a${i} at (${i * 3000 + 500},500) size 1500x1500`);
   const rooms = cars.map((_, i) => `room id=r${i} at (${i * 3000},0) size 3000x3000`);
   const other = "elevator id=other at (3500,3500) size 1500x1500";
-  const src = `plan "Transfers" {
+  return `plan "Transfers" {
     level 1 {
       wall id=w exterior thickness 100 { (0,0) (3000,0) }
       door on w at 1500 width 900
@@ -383,7 +384,8 @@ it("reports exhausted transfer searches only on the crowded storey", { timeout: 
     }
     level 2 {
       ${rooms.join("\n")}
-      ${cars.join("\n")}
+      ${sealed ? cars[0] : cars.join("\n")}
+      ${extra}
     }
     level 3 {
       ${rooms[0]}
@@ -397,6 +399,10 @@ it("reports exhausted transfer searches only on the crowded storey", { timeout: 
       ${other}
     }
   }`;
+}
+
+it("reports exhausted transfer searches only on the crowded storey", { timeout: 30_000 }, () => {
+  const src = transferBuilding();
   const d = describe(src);
   expect(d.ok).toBe(true);
   expect(d.vertical!.transfers_omitted).toEqual([2]);
@@ -406,4 +412,191 @@ it("reports exhausted transfer searches only on the crowded storey", { timeout: 
   const reach = coverage!.families.find((f) => f.family === "reachability")!;
   expect(reach.skipped).toContainEqual(expect.objectContaining({ reason: "arrival-budget", levels: [2] }));
   expect(diagnostics.filter((d) => d.code === "W_ROOM_UNREACHABLE")).toEqual([]);
+});
+
+it.each([...D4_ELEMENTS])("keeps the walk through a door after a change of lifts ($name)", (g) => {
+  const a = "elevator id=a at (1000,1500) size 1500x1500";
+  const b = "elevator id=b at (4500,1500) size 1500x1500";
+  const pair = (d: string) => `${flight("s2", 7300, d)}\n${flight("s3", 11500, d)}`;
+  const plan = (width: number, first: boolean) =>
+    building(
+      g,
+      [1, `${foyer}\n${a}`],
+      [
+        2,
+        `room id=r at (0,0) size 3500x6000
+      room id=x at (3500,0) size 6000x6000 uses hall
+      room id=y at (9500,0) size 4500x6000 uses bedroom
+      wall id=p partition thickness 100 { (9500,0) (9500,6000) }
+      door on p at 3000 width ${width} swing into y
+      ${a}
+      ${first ? b : pair("up")}
+      ${first ? pair("up") : b}`,
+      ],
+      [
+        3,
+        `room id=P at (0,0) size 6500x6000
+      room id=Q at (6500,0) size 7500x6000
+      ${a}
+      ${b}
+      ${pair("down")}`,
+      ],
+    );
+  for (const width of g.name === "e" ? [710, 900] : [710]) {
+    const src = plan(width, !!g.mirror);
+    const d = describe(src);
+    expect(d.ok, src).toBe(true);
+    const level = d.levels![1]!;
+    expect(level.access.rooms.find((r) => r.id === "u.y")).toMatchObject({
+      depthFromEntrance: 2,
+      bottleneckClearWidth: width - 60,
+    });
+    expect(level.circulation!.rooms.find((r) => r.roomId === "u.y")).toMatchObject({
+      entranceId: "u.b",
+      bottleneckClearWidthMm: width - 60,
+    });
+    expect(lint(src).filter((w) => w.level === 2 && w.code === "W_PATH_TOO_NARROW")).toHaveLength(
+      width === 710 ? 1 : 0,
+    );
+  }
+});
+
+it("walks from the other end of a split stair reached by transfer", () => {
+  const src = building(
+    D4_ELEMENTS[0]!,
+    [1, `${foyer}\n${flight("s", 1000, "up")}`],
+    [
+      2,
+      `room id=a at (0,0) size 10000x3000
+    room id=b at (0,3000) size 10000x3000
+    wall partition thickness 100 { (0,3000) (1000,3000) }
+    wall partition thickness 100 { (2000,3000) (10000,3000) }
+    ${flight("s", 1000, "up")}
+    stair id=t at (8000,500) size 1000x2000 dir up`,
+    ],
+    [
+      3,
+      `${attic}\n${flight("s", 1000, "down")}
+    stair id=t at (8000,500) size 1000x2000 dir down`,
+    ],
+  );
+  const d = describe(src);
+  expect(d.ok, src).toBe(true);
+  const level = d.levels![1]!;
+  for (const room of ["u.a", "u.b"]) {
+    expect(level.access.rooms.find((r) => r.id === room)).toMatchObject({
+      reachable: true,
+      depthFromEntrance: 1,
+      bottleneckClearWidth: 1000,
+    });
+    expect(level.circulation!.rooms.map((r) => r.roomId)).toContain(room);
+  }
+  expect(level.circulation!.unmeasured ?? []).toEqual([]);
+  expect(arrivals(src).get(2)![0]!.edges).toEqual(["top"]);
+});
+
+function narrowLobby(width: number, arc = false, gap = 0) {
+  const lift = "elevator id=l at (1500,1500) size 700x1500";
+  return building(
+    D4_ELEMENTS[0]!,
+    [1, `${foyer}\n${lift}`],
+    [
+      2,
+      `
+    room id=lobby at (0,0) size 5000x3250
+    room id=hall at (0,${3350 + gap}) size 5000x2000
+    wall id=w partition thickness 100 { (0,3300) ${arc ? "arc (3700,3300) radius 100000" : "(5000,3300)"} }
+    opening on w at 1850 width ${width}
+    ${lift}`,
+    ],
+  );
+}
+
+it("allows a 75% opening between wall faces without bridging a real floor gap", () => {
+  const edge = (width: number, gap = 0) => arrivals(narrowLobby(width, false, gap)).get(2)![0]!.edges;
+  expect(edge(550)).toEqual(["bottom"]);
+  expect(edge(525)).toEqual(["bottom"]);
+  expect(edge(524)).toEqual(["top"]);
+  expect(edge(550, 1)).toEqual(["top"]);
+});
+
+it("does not fill a threshold on a curved wall", () => {
+  const edge = (arc: boolean, gap = 0) => arrivals(narrowLobby(1000, arc, gap)).get(2)![0]!.edges;
+  expect(edge(false)).toEqual(["bottom"]);
+  expect(edge(true)).toEqual(["top"]);
+  expect(edge(true, -100)).toEqual(["bottom"]);
+});
+
+it("reports unread reachability unless a complete storey already fails", { timeout: 30_000 }, () => {
+  const check = (src: string) => {
+    const d = describe(src);
+    expect(d.ok).toBe(true);
+    expect(d.vertical?.transfers_omitted).toEqual([2]);
+    return checkPredicates([{ kind: "reachable", gate: false }], d)[0]!;
+  };
+  const src = transferBuilding();
+  const result = check(src);
+  expect(result).toMatchObject({ pass: false, unread: true });
+  expect(result.detail).toMatch(/level 2/);
+  expect(result.detail).not.toContain("unreachable");
+  const other = check(src.replace("level 1 {", "level 1 {\nroom id=sealed at (-3000,0) size 3000x3000"));
+  expect(other.pass).toBe(false);
+  expect(other.unread).toBeUndefined();
+  expect(other.detail).toContain("sealed");
+  expect(other.detail).not.toContain("on level 2");
+});
+
+const partition = "wall id=p partition thickness 100 { (3000,0) (3000,3000) }";
+it("does not propose a connecting door on an unread transfer storey", { timeout: 30_000 }, () => {
+  const read = (src: string) => suggestResolved(src, resolvePlan(src));
+  const door = { level: 2, roomId: "r1", code: "W_ROOM_UNREACHABLE" };
+  expect(read(transferBuilding(2, partition, true)).suggestions).toContainEqual(expect.objectContaining(door));
+  const incomplete = read(transferBuilding(121, partition));
+  expect(incomplete.suggestions).not.toContainEqual(expect.objectContaining(door));
+  expect(incomplete.incomplete).toBe(true);
+});
+
+it("does not count a withheld warning as a repair or a regression", { timeout: 30_000 }, () => {
+  const before = transferBuilding(
+    3,
+    `wall id=q partition thickness 100 { (6000,0) (6000,3000) }
+    door on q at 1500 width 900`,
+    true,
+  );
+  const after = transferBuilding(121, partition);
+  const code = "W_ROOM_UNREACHABLE";
+  expect(lint(before)).toContainEqual(expect.objectContaining({ level: 2, code }));
+  for (const result of [impact(before, after), impact(after, before)]) {
+    expect(result.diagnostics.healed.map((d) => d.code)).not.toContain(code);
+    expect(result.diagnostics.broke.map((d) => d.code)).not.toContain(code);
+    expect(result.coverage.diagnostics.not_read).toEqual(
+      expect.arrayContaining([
+        code,
+        "W_BATH_VIA_BEDROOM",
+        "W_ROOM_VIA_PRIVATE",
+        "W_PATH_TOO_NARROW",
+        "W_CIRCUITOUS_PATH",
+        "W_STAIR_NO_TRANSFER",
+      ]),
+    );
+    expect(result.coverage.diagnostics.not_read).not.toContain("W_NO_ENTRANCE");
+  }
+});
+
+it("leaves furniture alone when its circulation guard cannot check transfers", { timeout: 30_000 }, () => {
+  const item = "furniture wardrobe at (2200,2200) size 600x600 in r1";
+  expect(repair(transferBuilding(2, item)).changed).toBe(true);
+  const src = transferBuilding(121, item);
+  const result = repair(src);
+  expect(result.unresolved).toContainEqual(
+    expect.objectContaining({ level: 2, reason: expect.stringMatching(/transfer/i) }),
+  );
+  expect(result.source).toBe(src);
+});
+
+it("labels the circulation overlay only where the transfer check stopped", { timeout: 30_000 }, () => {
+  const result = compile(transferBuilding(), { overlays: ["circulation"] });
+  expect(result.errors).toEqual([]);
+  const affected = result.pages!.map((p) => p.svg.includes("Walks not drawn: transfer search incomplete"));
+  expect(affected).toEqual([false, true, false, false]);
 });

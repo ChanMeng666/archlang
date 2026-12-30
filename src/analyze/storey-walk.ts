@@ -608,14 +608,14 @@ export function storeyRoomReach(
   // Walked through but not from, the outside is one node per balcony (`separateBalconies`).
   let through: Digraph<string, AccessEdge> | undefined;
   return (seeds) => {
-    // Room-cut retries pay for each node and both directions of each connector before the walk.
+    // Transfer searches pay for each node and both directions of each connector before the walk.
     if (seeds.avoid !== undefined) chargeSteps(ids.length + 2 * edges.length);
     if (seeds.exterior !== false) return reachFrom(g, { exterior: seeds.exterior, extraSources: seeds.rooms });
     through ??= storeyWalkDigraph(ids, edges, ir, false);
     return reachFrom(through, {
       exterior: false,
       extraSources: seeds.rooms,
-      avoid: (id) => id === seeds.avoid,
+      avoid: (id) => seeds.avoid?.has(id) ?? false,
     });
   };
 }

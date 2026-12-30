@@ -170,7 +170,12 @@ export function lintWithCoverage(
 
 /** Reports paired with compile already have its off-wall warnings, including the original fixes. */
 export function lintAfterCompile(source: string, opts: LintOptions = {}): Diagnostic[] {
-  return lintRun(source, opts, newLintWork()).diagnostics;
+  return lintAfterCompileWithCoverage(source, opts).diagnostics;
+}
+
+/** @internal Keep the same post-compile diagnostics and their coverage together for impact. */
+export function lintAfterCompileWithCoverage(source: string, opts: LintOptions) {
+  return lintRun(source, opts, newLintWork());
 }
 
 /** Index the resolver's capped reports by storey and plan id. A loop or component may

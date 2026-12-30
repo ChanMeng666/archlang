@@ -105,19 +105,17 @@ const over = (r: BBox, p: Point, q: Point): boolean =>
   Math.max(p.y, q.y) > r.y &&
   Math.min(p.y, q.y) < r.y + r.h;
 
-/** The floor between the jambs and faces of a straight wall. Clip to the host segment,
- * as for a stair landing. A door and an unfilled opening both have a threshold. */
-function threshold(s: WallSegment, cut: RDoor | ROpening): Point[] {
+/** Rooms may stop at the wall faces. Mask the strip between them for the floor
+ * check only. blocks still requires a door or opening through it, and measures
+ * the clear width separately so the jambs can flank a narrow car. */
+function wallBand(s: WallSegment): Point[] {
   const length = Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y);
-  const mid = along(s, cut.at);
-  const lo = Math.max(0, mid - cut.width / 2);
-  const hi = Math.min(length, mid + cut.width / 2);
-  if (hi - lo <= VERTEX_EPS) return [];
+  if (length <= VERTEX_EPS) return [];
   const dx = (s.b.x - s.a.x) / length;
   const dy = (s.b.y - s.a.y) / length;
   const half = s.thickness / 2;
   const at = (t: number, h: number) => ({ x: s.a.x + t * dx - h * dy, y: s.a.y + t * dy + h * dx });
-  return [at(lo, half), at(hi, half), at(hi, -half), at(lo, -half)];
+  return [at(0, half), at(length, half), at(length, -half), at(0, -half)];
 }
 
 /** A box round a wall edge's band. */
@@ -192,12 +190,13 @@ export function liftSides(
     // Along the face, split wherever the order of floor edges can change, including
     // crossings with the strip boundaries and the first step (1 mm out). Within
     // each slab the uncovered depth intervals keep the same endpoints' order.
-    // Pay for each threshold and all four of its edges before forming any rings.
-    const thresholds = near.segs.reduce((k, x) => k + (x.s.arc ? 0 : x.cuts.length), 0);
-    const floorEdges = near.floors.reduce((k, f) => k + (f.poly?.length ?? 4), 4 * thresholds);
+    // Reserve four edges per straight wall before forming any rings. An arc
+    // has no straight threshold, so its chord must not supply missing floor.
+    const bands = near.segs.reduce((k, x) => k + (x.s.arc ? 0 : 1), 0);
+    const floorEdges = near.floors.reduce((k, f) => k + (f.poly?.length ?? 4), 4 * bands);
     if (!spend(pairReads(5 + floorEdges) + 2 * near.holes.length)) return null;
     const rings = near.floors.map((f) => [f.poly ?? rectRing(f.box)]);
-    for (const { s, cuts } of near.segs) if (!s.arc) for (const cut of cuts) rings.push([threshold(s, cut)]);
+    for (const { s } of near.segs) if (!s.arc) rings.push([wallBand(s)]);
     const edges = edgesOf(rectRing(front), rings, !flat);
     const firstStep = face + n.x + n.y;
     const cuts = slabBreaks(

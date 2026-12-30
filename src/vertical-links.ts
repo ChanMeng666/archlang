@@ -371,8 +371,8 @@ export interface VerticalReach {
 export interface StoreySeeds {
   exterior: boolean;
   rooms: string[];
-  /** A first arrival cannot walk through this room on its way to the boarding stop. */
-  avoid?: string | null;
+  /** A transfer cannot use the destination's door-connected rooms to reach its boarding stop. */
+  avoid?: ReadonlySet<string> | null;
 }
 
 /**
@@ -516,7 +516,7 @@ function roomAwareReach(
   isGrounded: (level: number) => boolean,
   roomReach: StoreyRoomReach,
   travelByShaft = new Map<VerticalConnection, ReturnType<typeof escalatorTravels>>(),
-  cut?: { level: number; room: string },
+  cut?: { level: number; rooms: ReadonlySet<string> },
 ): ReachState {
   if (cut) chargeSteps(levels.length);
   // `grounded` is pure but not cheap (the callers build an access graph per call), and the
@@ -546,7 +546,7 @@ function roomAwareReach(
       s = roomReach(level, {
         exterior: grounded(level),
         rooms: [...rooms],
-        ...(cut ? { avoid: cut.level === level ? cut.room : null } : {}),
+        ...(cut ? { avoid: cut.level === level ? cut.rooms : null } : {}),
       });
       live.set(level, s);
     }
@@ -557,12 +557,12 @@ function roomAwareReach(
   const active = (stop: VerticalStop, toward: "below" | "above"): boolean => {
     if (!reachable.has(stop.level)) return false;
     const room = roomToward(stop, toward);
-    if (cut?.level === stop.level && cut.room === room) return false;
+    if (cut?.level === stop.level && room !== null && cut.rooms.has(room)) return false;
     return room === null || liveOn(stop.level).has(room);
   };
   /** A person arrives on `stop` by shaft `id`, in `room` if it stands in one; whether that grew anything. */
   const land = (id: string, stop: VerticalStop, room: string | null): boolean => {
-    if (cut?.level === stop.level && cut.room === room) return false;
+    if (cut?.level === stop.level && room !== null && cut.rooms.has(room)) return false;
     noteLanded(landed, stop.level, id);
     let grew = false;
     if (!reachable.has(stop.level)) {
@@ -593,7 +593,7 @@ function roomAwareReach(
       if (cut) chargeSteps(c.stops.length);
       if (!travelByShaft.has(c)) travelByShaft.set(c, escalatorTravels(levels, c));
       const travel = travelByShaft.get(c);
-      // With a room cut, ride even a through car one stop at a time: no jumping the cut.
+      // Ride even a through car one stop at a time when testing a transfer.
       if (cut || travel || c.stops.some((s) => s.steps_off)) {
         // Two ends in two rooms: each flight goes from the room it leaves to the room it reaches. And an escalator
         // that carries one way (M.4): each pair of stops, only in its direction.
@@ -655,8 +655,10 @@ export interface ArrivingRun {
   /** The room stepped off into: for a stair or an escalator the room at that edge, not through a solid wall
    *  ({@link roomAtEdge}); else the room the run stands in ({@link roomOfVertical}); `null` for none. */
   room: string | null;
-  /** The sides a person arrives from: a neighbouring stop they can be at without having crossed the
-   *  room they step off in. A stair they only come BACK down (or up) by, from a floor reached through that room,
+  /** A second landing in a different room at the other end of this same run. */
+  otherLanding?: { edges: RectEdge[]; flight: RVertical; room: string };
+  /** The sides a person arrives from without crossing the group of rooms joined to that landing.
+   *  A stair they only come BACK down (or up) by, from a floor reached through that group,
    *  has that side false. */
   from: { below: boolean; above: boolean };
 }
@@ -665,16 +667,16 @@ export interface ArrivingRun {
  * Per UNGROUNDED, reachable storey, the runs (that storey's own elements, source order) a
  * person ARRIVES by, each with the edge they step off across: what `computeCirculation`
  * walks a storey with no front door from. `describe`, `lint` and `repair` all build theirs
- * here, so they read one answer. Pure and order-independent: a property of the building's
- * connectivity, never of declaration order or of the fixpoint's iteration.
+ * here, so they read one answer. Completed searches depend on connectivity. The work to
+ * reach a fixpoint, and thus which storeys exhaust the shared allowance, can vary with source order.
  *
  * **Arrival sides.** For a run r standing in a room on storey L, a neighbouring stop of r's
  * shaft (the stop on the storey below L, or above it) is an arrival side when it is ACTIVE
- * without passing through the room they step off in. A path avoiding L altogether proves
- * this immediately. Only for rooms no direct arrival reaches through doors, retry with the
- * destination room removed. This keeps the approach through a narrow door or a private room
- * even if a second shaft leads back down there.
- * A flight leaving L for a floor reachable only through that room is boarded there, not
+ * without passing through any room joined by doors to the landing. A path avoiding L
+ * altogether proves this immediately. For each remaining group of connected rooms, retry
+ * with the whole group removed. Even after an earlier transfer, riding up and back down
+ * from a neighbouring room cannot bypass a narrow door or a private room.
+ * A flight leaving L for a floor reachable only through that group is boarded there, not
  * stepped off. `arrivalRooms` is untouched by this; it keeps its own definition.
  *
  * **The arrival edge is the HEAD of the flight from that side.** Arriving from the stop
@@ -684,7 +686,8 @@ export interface ArrivingRun {
  * onward is boarded (`townhouse`'s middle storey). An escalator is stepped off at that one
  * end only; a lift car on the side with floor in front, {@link liftSidesAmong}.
  *
- * Where the end cannot be told — arrival sides both below AND above (a storey reachable
+ * Two arriving ends in distinct rooms each start a walk. Where the end cannot be told —
+ * arrival sides both below AND above in the same room (a storey reachable
  * independently from either), or the neighbouring stop not drawn as the same kind of run, or
  * drawn with its flight along the other axis ({@link runAxis}: a portrait stair below, a
  * landscape one above) — the edges fall back to the run's own {@link entryEdges} on L.
@@ -732,13 +735,15 @@ export function arrivalRuns(
     const seen = new Set<string>();
     const runs = out.get(l.level)!;
     const verticals = verticalsOf(l.ir);
-    // Each stop can add one approach, two direct room ids and one final scan.
-    spent += 4 * verticals.length;
+    // One approach, two direct room ids and a final scan per stop. A split stair can add a landing.
+    spent += 5 * verticals.length;
     const directRooms = new Set<string>();
     type Approach = {
       run: RVertical;
       c: VerticalConnection;
       at: number;
+      lowerRun: RVertical | undefined;
+      upperRun: RVertical | undefined;
       direct: ArrivingRun["from"];
       possible: ArrivingRun["from"];
     };
@@ -757,8 +762,10 @@ export function arrivalRuns(
       );
       const lower = c.stops[at - 1];
       const upper = c.stops[at + 1];
-      const up = lower !== undefined && escalatorTravel(run, runOn(lower.level, run.id), run) !== "down";
-      const down = upper !== undefined && escalatorTravel(run, run, runOn(upper.level, run.id)) !== "up";
+      const lowerRun = lower && runOn(lower.level, run.id);
+      const upperRun = upper && runOn(upper.level, run.id);
+      const up = lower !== undefined && escalatorTravel(run, lowerRun, run) !== "down";
+      const down = upper !== undefined && escalatorTravel(run, run, upperRun) !== "up";
       const direct = {
         below: up && without.active(lower, "above"),
         above: down && without.active(upper, "below"),
@@ -768,7 +775,7 @@ export function arrivalRuns(
         above: !direct.above && down && full.active(upper, "below"),
       };
       if (!direct.below && !direct.above && !possible.below && !possible.above) continue;
-      approaches.push({ run, c, at, direct, possible });
+      approaches.push({ run, c, at, lowerRun, upperRun, direct, possible });
       for (const side of ["below", "above"] as const) {
         const room = roomToward(c.stops[at]!, side);
         if (direct[side] && room !== null) directRooms.add(room);
@@ -801,22 +808,32 @@ export function arrivalRuns(
           }
         }
         const extra = new Map<Approach, ArrivingRun["from"]>();
-        for (const [room, tries] of byRoom) {
-          chargeSteps(tries.length);
-          const state = roomAwareReach(levels, connections, grounded, roomReach, travel, { level: l.level, room });
-          for (const { a, side } of tries) {
-            const below = side === "below";
-            if (state.active(a.c.stops[a.at + (below ? -1 : 1)]!, below ? "above" : "below")) {
-              const from = extra.get(a) ?? { ...a.direct };
-              from[side] = true;
-              extra.set(a, from);
+        // The door walk is bidirectional. Cut one connected group at a time, so a second
+        // change upstairs cannot count as a first arrival in its neighbour across a door.
+        for (const room of byRoom.keys()) {
+          chargeSteps(1);
+          const rooms = roomReach(l.level, { exterior: false, rooms: [room], avoid: null });
+          chargeSteps(rooms.size);
+          const state = roomAwareReach(levels, connections, grounded, roomReach, travel, { level: l.level, rooms });
+          for (const id of rooms) {
+            const tries = byRoom.get(id);
+            if (!tries) continue;
+            byRoom.delete(id);
+            chargeSteps(tries.length);
+            for (const { a, side } of tries) {
+              const below = side === "below";
+              if (state.active(a.c.stops[a.at + (below ? -1 : 1)]!, below ? "above" : "below")) {
+                const from = extra.get(a) ?? { ...a.direct };
+                from[side] = true;
+                extra.set(a, from);
+              }
             }
           }
         }
         return extra;
       });
       spent = result.used;
-      // Publish only complete storeys. No result depends on which shaft was drawn first.
+      // Publish only complete storeys. The order of the stops can affect the work spent.
       if ("signal" in result) incomplete?.add(l.level);
       else transfers = result.value;
     }
@@ -828,20 +845,26 @@ export function arrivalRuns(
       const { run, c, at, direct } = a;
       const from = transfers?.get(a) ?? direct;
       if (!from.below && !from.above) continue;
-      // A transfer to another room at a split stair can add a room to the
-      // reachability graph, but cannot move the edge of the direct arrival.
+      // Keep the direct landing first and seed a walk at the other one too. Read the
+      // same end flights as verticalConnections, which already located their rooms.
+      const endOn = (below: boolean, above: boolean) =>
+        arrivalOn(run, below, above, below ? a.lowerRun : a.upperRun, c.levels[below ? at - 2 : at + 2] !== undefined);
+      const stop = c.stops[at]!;
+      if (from.below && from.above && stop.steps_off) {
+        const lowerRoom = roomToward(stop, "below");
+        const upperRoom = roomToward(stop, "above");
+        if (lowerRoom !== null && upperRoom !== null && lowerRoom !== upperRoom) {
+          const lower = { ...endOn(true, false), room: lowerRoom };
+          const upper = { ...endOn(false, true), room: upperRoom };
+          const upperFirst = direct.above && !direct.below;
+          runs.push({ run, ...(upperFirst ? upper : lower), otherLanding: upperFirst ? lower : upper, from });
+          continue;
+        }
+      }
       const { below, above } = direct.below || direct.above ? direct : from;
       if (run.kind === "elevator") lifts ??= liftSidesOn(l.ir);
       const sides = run.kind === "elevator" ? lifts!.get(run.id) : undefined;
-      const end = sides
-        ? { edges: sides, flight: run }
-        : arrivalOn(
-            run,
-            below,
-            above,
-            runOn(c.levels[below ? at - 1 : at + 1]!, run.id),
-            c.levels[below ? at - 2 : at + 2] !== undefined,
-          );
+      const end = sides ? { edges: sides, flight: run } : endOn(below, above);
       rooms ??= l.ir.elements.filter((e): e is RRoom => e.kind === "room");
       around ??= barriersOf(l.ir);
       runs.push({ run, ...end, room: roomSteppedInto(end, rooms, around), from });

@@ -395,8 +395,7 @@ export interface LintCoverageSkip {
   reason: LintSkipReason;
   /** {@link SKIP_WHY} for the reason, or {@link ENCLOSURE_CAP_WHY} for the cap that tripped. */
   why: string;
-  /** For a `plan-budget` skip, the codes the stopped rule raises: what the storeys listed were not
-   *  fully judged on. */
+  /** For a plan or transfer budget skip, the codes the stopped rule raises on these storeys. */
   codes?: string[];
   /** For an `enclosure-budget` skip, the cap that tripped (the machine field). */
   cap?: EnclosureBudgetCap;
@@ -465,7 +464,7 @@ export function foldCoverage(
     const listed = new Set<string>();
     for (const n of mine) {
       // The plan's total can stop several rules of a family, on different storeys: one entry each.
-      const whole = n.reason === "plan-budget";
+      const whole = n.reason === "plan-budget" || n.reason === "arrival-budget";
       const key = n.room
         ? `${n.reason}|room|${n.level ?? ""}`
         : `${n.reason}|plan|${whole ? [n.rule, ...(n.codes ?? [])].join(" ") : (n.cap ?? "")}`;

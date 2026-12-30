@@ -246,7 +246,7 @@ import { mmNumber } from "./keep-mm.js";
 import { keepResidualNumber } from "./keep-rows.js";
 import { keepHalfOf } from "./keep-summary.js";
 import { keepRefsOf } from "./keep-refs.js";
-import { DEFAULT_RULESET, lintAfterCompile } from "./lint.js";
+import { DEFAULT_RULESET, lintAfterCompileWithCoverage } from "./lint.js";
 import { checkLocks, type ImpactLock, type ResolvedLockElement, type ResolvedLockSide, lockSpanOf } from "./lock.js";
 import { coverageLines, coverageOf, type ImpactCoverage } from "./impact-coverage.js";
 import { roomAsRewritten } from "./room-rewriting.js";
@@ -590,6 +590,8 @@ interface Side {
   /** Every storey's elements, for keying diagnostics. */
   allElements: ResolvedElement[];
   diagnostics: Array<{ d: Diagnostic; channel: ImpactDiagnostic["channel"] }>;
+  /** Codes withheld on particular storeys because their transfer searches did not finish. */
+  uncheckedTransfers?: Map<string, ReadonlySet<number>>;
   rows: Map<string, DependsEntry>;
   derivedRows: Map<string, DerivedWallDepends>;
   /** The lowest storey's `depends.unknown` (AF27), and its rows whose lists were omitted (RM9.506);
@@ -669,14 +671,25 @@ function sideDiagnostics(
   opts: ImpactOptions,
   storeys: number,
   compiled: readonly Diagnostic[] = compileForLint(source, opts, storeys).diagnostics,
-): Side["diagnostics"] {
-  return [
-    ...compiled.map((d) => ({ d, channel: "compile" as const })),
-    ...lintAfterCompile(source, { world: opts.world, plugins: opts.plugins }).map((d) => ({
-      d,
-      channel: "lint" as const,
-    })),
-  ];
+): Pick<Side, "diagnostics" | "uncheckedTransfers"> {
+  const lint = lintAfterCompileWithCoverage(source, { world: opts.world, plugins: opts.plugins });
+  // One entry per rule, with at most one level per storey. A grounded storey
+  // never needs a transfer check, so a skip here always names its levels.
+  const uncheckedTransfers = new Map<string, ReadonlySet<number>>();
+  for (const family of lint.coverage?.families ?? []) {
+    for (const skip of family.skipped ?? []) {
+      if (skip.reason !== "arrival-budget") continue;
+      const levels = new Set(skip.levels);
+      for (const code of skip.codes ?? []) uncheckedTransfers.set(code, levels);
+    }
+  }
+  return {
+    diagnostics: [
+      ...compiled.map((d) => ({ d, channel: "compile" as const })),
+      ...lint.diagnostics.map((d) => ({ d, channel: "lint" as const })),
+    ],
+    uncheckedTransfers,
+  };
 }
 
 /** What `compile()` said of a side. */
@@ -693,7 +706,7 @@ function readSide(source: string, opts: ImpactOptions, compiled?: readonly Diagn
     ok: ir !== null,
     ir,
     allElements: ir ? (levels.length > 0 ? levels.flatMap((l) => l.ir.elements) : ir.elements) : [],
-    diagnostics: sideDiagnostics(source, opts, Math.max(1, levels.length), compiled),
+    ...sideDiagnostics(source, opts, Math.max(1, levels.length), compiled),
     ...(keeps ? { keeps } : {}),
     levels,
     ...emptyIndexes(),
@@ -1123,7 +1136,9 @@ export function impactOf(
       ids: deltas !== undefined && !Array.isArray(deltas),
     }),
   };
-  if (floorsOmitted) tail.coverage.diagnostics.not_read = ["W_FLOOR_UNASSIGNED"];
+  const unreadCodes = new Set(floorsOmitted ? ["W_FLOOR_UNASSIGNED"] : []);
+  for (const side of [A, B]) for (const code of side.uncheckedTransfers?.keys() ?? []) unreadCodes.add(code);
+  if (unreadCodes.size) tail.coverage.diagnostics.not_read = [...unreadCodes];
   const { summary: _summary, ...head } = report;
   const out: ImpactReport = opts.lock
     ? {
@@ -2521,8 +2536,13 @@ function diagnosticDelta(
     const locators = new Map<number | undefined, ReturnType<typeof diagnosticLocator>>();
     const could = new Map<readonly ResolvedElement[], ReadonlySet<string>>();
     const stmts = new Map<readonly ResolvedElement[], string>();
+    // A finding on a level the other side could not check is neither healed nor new.
+    const other = side === A ? B : A;
     return side.diagnostics
-      .filter(({ d, channel }) => !(dropKeeps && channel === "compile" && d.code === KEEP_CODE))
+      .filter(({ d, channel }) => {
+        if (channel === "compile") return !(dropKeeps && d.code === KEEP_CODE);
+        return d.level === undefined || !other.uncheckedTransfers?.get(d.code ?? "")?.has(d.level);
+      })
       .map(({ d, channel }) => {
         let locate = locators.get(d.level);
         if (!locate) {
@@ -3153,6 +3173,9 @@ function summaryOf(
       floorsOmitted.size > 1 ? ` on ${floorsOmitted.size} storeys` : level === undefined ? "" : ` on level ${level}`;
     out.push(`Unassigned floors not compared${where} (could not trace the empty floor)`);
   }
+  const withheld = r.coverage.diagnostics.not_read?.filter((code) => code !== "W_FLOOR_UNASSIGNED");
+  if (withheld?.length)
+    out.push(`Transfer search incomplete. Diagnostics not compared on affected levels: ${withheld.join(", ")}`);
   diag("Broke", r.diagnostics.broke);
   diag("Healed", r.diagnostics.healed);
   out.push(`Unchanged diagnostics: ${r.diagnostics.unchanged_count}`);

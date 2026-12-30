@@ -300,8 +300,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and cased openings.
 - Stair checks now catch walls above low openings at turns, floor over part of a
   flight and holes at the edge of a wider arriving flight. Lift exits need continuous
-  floor, including the threshold of a doorway. Changing lifts can reach an isolated
-  room without masking a narrow door on an existing route. Incomplete transfer checks
+  floor and allow for doorway jambs beside narrow cars. Both landings of a stair
+  can start walks in separate rooms. Changing lifts can reach an isolated room
+  without masking a narrow door on the route. Incomplete transfer checks
   list their levels in `vertical.transfers_omitted` and report `arrival-budget` in lint
   coverage. TypeScript users with exhaustive checks on `LintSkipReason` need this case.
 

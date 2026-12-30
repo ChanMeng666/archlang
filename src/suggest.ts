@@ -497,6 +497,7 @@ export function suggestResolved(source: string, { ir, levels, plan }: ReturnType
             : {
                 from: arrivals.length > 0 ? "arrivals" : "nowhere",
                 arrivals,
+                arrivalsIncomplete: b.arrivalsIncomplete,
                 exteriorOk: !anyGrounded && l === levels[0],
                 ontoRoof,
                 roofLit: b.roofLit,
@@ -517,6 +518,7 @@ interface StoreyView {
   /** The rooms shafts land in: the only starts of a storey walked from `"arrivals"`, more starts beside
    *  its doors on one walked from the `"outside"`. */
   arrivals: readonly string[];
+  arrivalsIncomplete?: boolean;
   exteriorOk: boolean;
   /** Would a door at this place open over a lower storey's footprint? Never offered there. */
   ontoRoof?: (c: Pick<RDoor, "host" | "at">) => boolean;
@@ -550,6 +552,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, out: SearchResult, le
   // strip clear (door builders); windows ignore them.
   const furniture = ir.elements.filter((e): e is RFurniture => e.kind === "furniture").map(rectOf);
   const walls = ir.walls;
+  if (view.arrivalsIncomplete) out.incomplete = true;
   if (rooms.length === 0 || walls.length === 0) return;
 
   const tol = DEFAULT_TOL;
@@ -589,8 +592,8 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, out: SearchResult, le
     view.arrivals.length > 0 || notWayIn.size > 0
       ? reachFrom(graph, seeds)
       : new Set(access.rooms.filter((r) => r.reachable).map((r) => r.id));
-  // Which rooms demolished walls join could not be read: no door is offered for a room called cut off.
-  const unread = openRunsStop(ir, tol) !== undefined;
+  // A missing transfer or demolished-wall link can make a reachable room look cut off.
+  const unread = view.arrivalsIncomplete || openRunsStop(ir, tol) !== undefined;
   if (unread) out.incomplete = true;
   // What a new door gives access THROUGH (PS0.6): a neighbour reached only by passing a bedroom
   // (or a wet room) is as private as one, whatever it is itself.
