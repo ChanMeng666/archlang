@@ -16,6 +16,7 @@
  * vertex. Whole micrometres throughout, no boolean.
  */
 import earcut from "earcut";
+import { signedArea2 as area2 } from "../roofplan/geometry.js";
 import { overlapArea, type Tri, triangles, trianglesOverlap } from "../scene3d/overlap.js";
 import type { Level, Polygon, Pt, Roof, RoofEdge, RoofPlane, Wall } from "../scene3d/types.js";
 import { splitTJunctions, tidyRings, where } from "./extrude.js";
@@ -176,16 +177,6 @@ export const wallFollows = (field: RoofField, w: Wall, plan: readonly Polygon[])
   !w.heightAuthored && field.share(plan, w.thickness) > ROOF_COVERS;
 
 const cross = (a: Pt, b: Pt, p: Pt): number => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
-
-const area2 = (r: readonly Pt[]): number => {
-  let s = 0;
-  for (let i = 0; i < r.length; i++) {
-    const a = r[i] as Pt;
-    const b = r[(i + 1) % r.length] as Pt;
-    s += a[0] * b[1] - b[0] * a[1];
-  }
-  return s;
-};
 
 export const areaOf = (p: Polygon): number =>
   (Math.abs(area2(p.outer)) - (p.holes ?? []).reduce((s, h) => s + Math.abs(area2(h)), 0)) / 2;

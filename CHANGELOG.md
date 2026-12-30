@@ -88,6 +88,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   For example, `at 600 from face end to jamb` keeps a 600 mm gap from the wall face
   at the far end even when you change the opening's width.
 
+- The playground and embedded drawings load opening measurements on demand.
+  Plans without a gap to a jamb skip that download.
+
 ## [1.84.1] - 2026-12-30
 
 **Bundling for Node with esbuild** — Install `pdfkit` beside the bundle for `toPdf` and

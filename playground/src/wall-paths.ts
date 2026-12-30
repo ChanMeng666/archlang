@@ -13,6 +13,7 @@ import {
   type RWall,
   type World,
 } from "archlang";
+import { loadOpenings, openingUrl } from "./opening-reader.js";
 import { remodelJoints } from "./compiler.js";
 import type { LibFiles } from "./libs.js";
 
@@ -152,6 +153,7 @@ export interface WallRequest {
   source: string;
   level: number | null;
   files?: LibFiles;
+  openingUrl?: string;
 }
 
 export function resolvePage({ source, level, files }: WallRequest, detail: Detail = "full"): WallPath[] {
@@ -162,14 +164,24 @@ export function resolvePage({ source, level, files }: WallRequest, detail: Detai
 // Keep the main-thread fallback separate from the full worker entry.
 export const resolveLines = (job: WallRequest) => resolvePage(job, "lines");
 
-export type WallReply = "ready" | { lines: WallPath[] } | { bodies: string[] };
+export type WallReply = "ready" | "failed" | { lines: WallPath[] } | { bodies: string[] };
 
 // Load the worker by the lazy module's own URL, as the compile worker does.
 // Both share the built compiler chunks. Neither path here needs the lint rules.
 export const WALL_WORKER_URL = import.meta.url;
+export { openingUrl };
 if (typeof document === "undefined" && typeof self !== "undefined") {
   const send = (reply: WallReply) => self.postMessage(reply);
-  self.onmessage = (event: MessageEvent<WallRequest>) => {
+  self.onmessage = async (event: MessageEvent<WallRequest>) => {
+    if (event.data.openingUrl && !openingUrl) {
+      try {
+        await loadOpenings(event.data.openingUrl);
+      } catch {
+        // Do not return a partial overlay from a worker missing a required resource.
+        self.postMessage("failed");
+        return;
+      }
+    }
     // postMessage snapshots the lines synchronously. Send only the missing
     // bodies after the join, in the same local wall order.
     const paths = resolvePage(event.data, (lines) => send({ lines }));

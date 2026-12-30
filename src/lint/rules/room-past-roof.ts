@@ -26,6 +26,7 @@ import { rectOf } from "../../analyze/size-rect.js";
 import { isWetRoom } from "../../analyze/room-uses.js";
 import type { CarriedRoof, DormerBay, FloorLine, PlanBox } from "../../analyze/carried-roof.js";
 import {
+  boxOf,
   carriedOver,
   ringWithin as within,
   roofedOver,
@@ -60,7 +61,6 @@ import { meterStorey } from "../storey-steps.js";
 import { landingDepth } from "../stair-facts.js";
 import { cutsLeavingUnassigned } from "./enclosure.js";
 import { roomAreaFloor } from "./per-room.js";
-import { maxOf, minOf } from "../../many.js";
 
 /** Float noise on a coordinate, mm. */
 const NOISE = 1e-6;
@@ -78,12 +78,6 @@ interface Past {
 type Read = FloorUnderRoofs & Pick<RoofsAbove, "levelOf">;
 
 const areaOf = (ring: readonly Point[]): number => Math.abs(ringArea2(ring)) / 2;
-
-const boxOf = (ps: readonly Point[]): PlanBox => {
-  const xs = ps.map((p) => p.x);
-  const ys = ps.map((p) => p.y);
-  return [minOf(xs), minOf(ys), maxOf(xs), maxOf(ys)];
-};
 
 /** What two boxes share; with no depth or width, inside out, where they share nothing. */
 const meet = (a: PlanBox, b: PlanBox): PlanBox => [

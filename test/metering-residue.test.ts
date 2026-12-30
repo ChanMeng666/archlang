@@ -4,7 +4,7 @@
  * straight-edge queries and `W_OPENING_OVERLAP`'s move hints do less for the same counts and the same
  * bytes.
  */
-import { sheetTableNodes } from "../src/sheet-table-nodes.js";
+import { SHEET_RENDERERS } from "../src/sheet-renderers.js";
 import { readFileSync } from "node:fs";
 import { describe as suite, expect, it, vi } from "vitest";
 import { MAX_JOINERY_WORK, meterDraw } from "../src/draw-meter.js";
@@ -27,7 +27,7 @@ const sha = (v: unknown): string => sha256(JSON.stringify(v));
 const drawn = (src: string, start = 0) => {
   const res = resolveAll(parse(src, BUILTIN_REGISTRY).plan!, BUILTIN_REGISTRY, NULL_WORLD);
   return meterDraw(() => {
-    drawScene(res.ir, {}, BUILTIN_RUNTIME, undefined, sheetTableNodes);
+    drawScene(res.ir, {}, BUILTIN_RUNTIME, undefined, SHEET_RENDERERS);
   }, [start, 0]);
 };
 

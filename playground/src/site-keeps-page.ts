@@ -46,3 +46,7 @@ export function siteKeepsUrlFor(source: string): Promise<string> | string | unde
   );
   return loading;
 }
+
+/** Required for placement. Unlike an optional site check, a failed import
+ * must stop this render. A later request can try the same import again. */
+export const openingUrlFor = () => import("./opening-core.js").then((m) => m.OPENING_URL);

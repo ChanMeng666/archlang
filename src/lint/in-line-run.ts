@@ -41,6 +41,7 @@ import {
   openBoundaryIds,
   PARALLEL_SIN,
   standingJunctionSpans,
+  unitOf,
 } from "../opening-junctions.js";
 import type { LintContext } from "./context.js";
 import { isCorner } from "../corner-nib.js";
@@ -51,10 +52,6 @@ const EPS = 1e-6;
 const dot = (a: Point, b: Point): number => a.x * b.x + a.y * b.y;
 const cross = (a: Point, b: Point): number => a.x * b.y - a.y * b.x;
 const sub = (a: Point, b: Point): Point => ({ x: a.x - b.x, y: a.y - b.y });
-const unitOf = (v: Point): Point | null => {
-  const l = Math.hypot(v.x, v.y);
-  return l > 0 ? { x: v.x / l, y: v.y / l } : null;
-};
 const segKey = (s: WallSegment): string => `${s.wallId}#${s.index}`;
 const log2Ceil = (n: number): number => Math.ceil(Math.log2(n + 1));
 

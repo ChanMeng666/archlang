@@ -66,7 +66,9 @@ export { sameSource };
 
 export function createMarks(
   { drawnSrc, currentSource, hasImports, localSpans, wallPage }: MarkCtx,
-  loadWallPaths = () => import("./wall-paths.js"),
+  loadWallPaths: () => Promise<
+    Pick<typeof import("./wall-paths.js"), "WALL_WORKER_URL" | "resolveLines"> & { openingUrl?: string }
+  > = () => import("./wall-paths.js"),
 ): Marks {
   // The pan/zoom stage that holds the drawing, and its viewport (index.html).
   const stage = document.querySelector<HTMLElement>(".pz-stage")!;
@@ -111,7 +113,7 @@ export function createMarks(
     let lines: WallPath[] | undefined;
     let started = worker !== undefined;
     try {
-      const { WALL_WORKER_URL, resolveLines } = await Promise.race([loadWallPaths(), deadline]);
+      const { WALL_WORKER_URL, resolveLines, openingUrl } = await Promise.race([loadWallPaths(), deadline]);
       if (next !== page) return;
       onPage = () => resolveLines(job);
       const reply = new Promise<string[]>((accept, reject) => {
@@ -121,6 +123,7 @@ export function createMarks(
           if (worker !== active) return;
           started = true;
           if (data === "ready") return;
+          if (data === "failed") return reject();
           if ("lines" in data) {
             lines = data.lines;
             publish(next, lines, true);
@@ -131,7 +134,7 @@ export function createMarks(
           started = true;
           reject();
         };
-        active.postMessage(job);
+        active.postMessage(openingUrl ? { ...job, openingUrl } : job);
       });
       const bodies = await Promise.race([reply, deadline]);
       if (next !== page) return;

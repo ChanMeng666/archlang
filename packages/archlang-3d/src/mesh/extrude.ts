@@ -7,6 +7,7 @@
  * normal is turned to point out of the solid.
  */
 import earcut from "earcut";
+import { signedArea2 as area2 } from "../roofplan/geometry.js";
 import type { Polygon, Pt, Ring3 } from "../scene3d/types.js";
 import { type Box, BoxTree } from "./box-tree.js";
 import { edgePoints } from "./edge-points.js";
@@ -16,16 +17,6 @@ import { roundUm } from "../units.js";
 
 export { passes, where } from "./ring-side.js";
 import type { Shell } from "./types.js";
-
-const area2 = (r: readonly Pt[]): number => {
-  let s = 0;
-  for (let i = 0; i < r.length; i++) {
-    const a = r[i] as Pt;
-    const b = r[(i + 1) % r.length] as Pt;
-    s += a[0] * b[1] - b[0] * a[1];
-  }
-  return s;
-};
 
 /** Drop repeated and closing duplicates; `null` when fewer than three distinct points remain. */
 function clean(r: readonly Pt[]): Pt[] | null {

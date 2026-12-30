@@ -18,12 +18,21 @@ import type { CompileOptions, CompileResult } from "./types.js";
 const cache = new Map<string, CompileResult>();
 const CACHE_MAX = 64;
 
-// Only an indoor drawing without a table can omit the renderers. A missing
+// Only an unannotated indoor drawing without a table can omit the renderers. A missing
 // dependency must not turn a partial drawing into a result or a memo hit.
 function unavailable(): never {
   throw new Error("compileDrawing requires the sheet renderers for this plan");
 }
-const indoor: SheetRenderers = { sheetTableNodes: unavailable, startGroundOrder: unavailable };
+const indoor: SheetRenderers = {
+  sheetTableNodes: unavailable,
+  startGroundOrder: unavailable,
+  annotateScene: unavailable,
+  annotateSvg: unavailable,
+  accessibleSvg: unavailable,
+  openingTagNodes: unavailable,
+  openingRows: unavailable,
+  sceneLegend: unavailable,
+};
 
 /**
  * `compileWithoutErrorCard` (`src/compile-memo.ts`, which says what each argument does), but for `keeps`
@@ -32,7 +41,7 @@ const indoor: SheetRenderers = { sheetTableNodes: unavailable, startGroundOrder:
  * measure finds (a keep naming no element, `E_KEEP_TARGET`; one that cannot be measured, `E_KEEP_MEASURE`) is
  * not raised. So a page compiles a source that writes a keep with `compileWithoutErrorCard`, once it has it.
  * A result with no measures has a memo key of its own. Pass the sheet renderers for
- * any plan that may draw a table or an outdoor layer.
+ * any annotated or accessible drawing or plan that may draw a table or an outdoor layer.
  * The embed displays only messages, and omits `advice`. Every caller showing
  * edits supplies EDIT_ADVICE. These choices are part of the memo key.
  *

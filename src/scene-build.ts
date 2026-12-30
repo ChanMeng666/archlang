@@ -42,8 +42,8 @@ import {
 import type { Bounds, Vec, WallSegment } from "./geometry.js";
 import { add, mul, normal, segmentsOfWall, sub, tangentDoorLeaves, unit } from "./geometry.js";
 import type { Point } from "./ast.js";
-import { labelField } from "./elements/drawing-facets.js";
-import { boardsFieldsUsed, boardsLegendFields, floorMaterialsUsed, hatchedWalls, hatchesUsed } from "./hatches.js";
+import type { SheetRenderers } from "./sheet-renderers.js";
+import { boardsFieldsUsed, floorMaterialsUsed, hatchedWalls, hatchesUsed } from "./hatches.js";
 import { attachSceneWalls, lowerWallSet } from "./wall-lowering.js";
 import { arcExtremes } from "./geometry/arc.js";
 import { type KeptJoin, keepFor } from "./geometry/joinery-keep.js";
@@ -113,14 +113,8 @@ import {
 } from "./label-placement.js";
 import { GridIndex } from "./geometry/grid-index.js";
 import type { BBox } from "./geometry/rect.js";
-import {
-  drawnLegend,
-  legendEntries,
-  measureRoomAreas,
-  outdoorSchedule,
-  roomScheduleFromAreas,
-} from "./sheet-tables.js";
-import { floorBoxes, floorSidesAt, openingRows, openingTagNodes } from "./opening-schedule.js";
+import { measureRoomAreas, outdoorSchedule, roomScheduleFromAreas } from "./sheet-tables.js";
+import { floorBoxes, floorSidesAt } from "./opening-schedule.js";
 import type { StoreyArrivals } from "./analyze/building-arrivals.js";
 import type { CirculationWalks } from "./overlays/circulation.js";
 import type { Captions } from "./describe/caption.js";
@@ -1240,59 +1234,6 @@ function thicknessRuns(ir: ResolvedPlan, except?: WallSegment): Map<number, Thic
   return repByThickness;
 }
 
-/** Shared empty map for the non-annotate path — no allocation on the default compile. */
-const EMPTY_LABELS: ReadonlyMap<string, string> = new Map();
-
-/** Room id → its authored label, for the rooms that have one. Annotate mode only. */
-function roomLabelIndex(ir: ResolvedPlan): ReadonlyMap<string, string> {
-  const m = new Map<string, string>();
-  for (const el of ir.elements) {
-    if (el.kind !== "room") continue;
-    const label = (el as RRoom).label;
-    if (label !== undefined && label !== "") m.set(el.id, label);
-  }
-  return m;
-}
-
-/**
- * The element's human NAME for {@link SceneNode.elementLabel} — what a consumer should
- * call this thing when it cannot show the drawing.
- *
- * The authored `label` always wins, because it is the exact string the drawing itself
- * prints. Furniture and ground surfaces fall back to their `category` / `surface`: an
- * uncatalogued `furniture hammock …` draws no text at all (iron law — a catalogued
- * fixture symbol ignores its `label`), so the catalogue word is the only name the
- * compiler knows, and it is a truer answer than none. `data-arch-label` carries it
- * **verbatim**, the snake_case of the catalogue included, because that attribute answers
- * "what does the plan call this" and the catalogue spelling IS the answer.
- *
- * `derived` records which of the two it was, and exists for exactly one reader: the
- * composed `aria-label`, which is a SENTENCE read aloud and so capitalises a catalogue
- * word ("Furniture Bed") while leaving an authored one exactly as the author cased it. A
- * consumer that wants the raw word still has `data-arch-label`.
- *
- * A door, window or cased opening is named NOTHING. The language gives them no label,
- * so this returns `undefined` and the attribute is simply absent rather than invented.
- */
-function elementLabelOf(el: ResolvedPlan["elements"][number]): { label: string; derived: boolean } | undefined {
-  const authored = (el as { label?: unknown }).label;
-  if (typeof authored === "string" && authored !== "") return { label: authored, derived: false };
-  // Which field names an unlabelled element is a per-kind row of `KIND_FACETS.label`.
-  const field = labelField(el.kind);
-  switch (field) {
-    case "category":
-      return { label: (el as RFurniture).category, derived: true };
-    case "surface":
-      return { label: (el as ROutdoor).surface, derived: true };
-    case null:
-      return undefined;
-    default: {
-      const unhandled: never = field;
-      return unhandled;
-    }
-  }
-}
-
 /**
  * The plan's theme cascade below per-element `style` (`preStyle`) and the page theme with
  * `CompileOptions.theme` on top (`theme`, sanitized once). One function, so the drawing and
@@ -1318,7 +1259,7 @@ export function drawScene(
   opts: CompileOptions,
   runtime: Runtime,
   work: CompileWork | undefined,
-  sheetTableNodes: typeof import("./sheet-table-nodes.js").sheetTableNodes,
+  { sheetTableNodes, openingRows, openingTagNodes, sceneLegend, annotateScene }: SheetRenderers,
   /** How this storey is reached, for the circulation overlay alone (`compile()` reads it off the
    *  whole building when that overlay is asked for; M.4). Nothing else reads it. */
   arrivals: StoreyArrivals | undefined = undefined,
@@ -1445,14 +1386,7 @@ export function drawScene(
   // The `dims auto` chains, kept apart: `drawnElements` is what the label fit reads, and a chain is
   // no element of the plan. Read only by `attachSceneParts`.
   const autoDims: ElementNodes[] = [];
-  // Annotate-only lookups, built once. `roomLabels` answers "which room is this piece of
-  // furniture in, and what is that room called" without a second scan per element;
-  // `primaried` enforces the ONE-primary-per-id law across the whole scene rather than
-  // per render group, so two groups that somehow share an id still yield one primary.
-  const roomLabels = opts.annotate ? roomLabelIndex(ir) : EMPTY_LABELS;
-  const primaried = new Set<string>();
-  /** How many unnamed rooms have been seen, so the next one can be told from them. */
-  let unnamedRooms = 0;
+  const annotate = opts.annotate ? annotateScene(ir, captions) : undefined;
   for (const item of renderOrder(ir.elements)) {
     const el = item.kind === "dim" ? curveOnSheet(item, wording) : item;
     if (el.kind === "wall") continue;
@@ -1466,43 +1400,7 @@ export function drawScene(
     // unioned across statements, so their per-node span is ambiguous → left unset.
     const rendered = def.render(el, ctxFor(el.kind));
     if (isUnderlayPiece(el)) for (const n of rendered) underlaid.add(n.prim);
-    if (opts.annotate) {
-      const span = (el as { span?: SceneNode["span"] }).span;
-      const named = elementLabelOf(el);
-      const label = named?.label;
-      // A room the plan never named gets a POSITION instead, so several of them are still
-      // told apart by ear ("Room 1", "Room 2"). Dense and in element order, which is the
-      // order the floor polygons reach the document. It is deliberately NOT written to
-      // `data-arch-label`: that attribute is what the PLAN calls the element, and the plan
-      // calls this one nothing — the ordinal is a naming device for the accessibility
-      // tree, and `aria-label` is where naming devices belong.
-      const ordinal = el.kind === "room" && label === undefined ? ++unnamedRooms : undefined;
-      // The owning room's NAME, not its id — and only for furniture, which is the one
-      // element a reader cannot place from its own name ("Bed" — which bed?).
-      const roomLabel = el.kind === "furniture" ? roomLabels.get((el as RFurniture).room ?? "") : undefined;
-      // The ONE interactive shape: the first primitive that is not TEXT. A room's floor
-      // polygon comes first in its own render, a fixture's symbol outline likewise — and
-      // a drawn name must never be the focusable node, because a label DESCRIBES a
-      // control rather than being one.
-      const primary = primaried.has(el.id) ? -1 : rendered.findIndex((n) => n.prim.t !== "text");
-      if (primary >= 0) primaried.add(el.id);
-      pushAll(
-        nodes,
-        rendered.map((n, i) => ({
-          ...n,
-          elementId: el.id,
-          elementKind: el.kind,
-          span: n.span !== undefined ? n.span : span,
-          ...(label !== undefined ? { elementLabel: label } : {}),
-          ...(named?.derived ? { elementLabelDerived: true as const } : {}),
-          ...(ordinal !== undefined ? { elementOrdinal: ordinal } : {}),
-          ...(roomLabel !== undefined ? { elementRoomLabel: roomLabel } : {}),
-          ...(i === primary ? { elementPrimary: true as const, ...captions?.clear?.(el) } : {}),
-        })),
-      );
-    } else {
-      pushAll(nodes, rendered);
-    }
+    pushAll(nodes, annotate ? annotate(el, rendered) : rendered);
     const cover = nodes[groupStart];
     if ((el.kind === "door" || el.kind === "opening") && el.jambs === "parallel" && cover?.prim.t === "path")
       curvedCovers.set(el.id, cover);
@@ -1627,34 +1525,18 @@ export function drawScene(
   // content box a plan without `paper` gets; absent, every expression below is what it was.
   const furnished = opts.drawingOnly !== true;
   const areaNote = furnished && stampNeedsNote;
-  // The `demolished` and `new` swatches are walls as drawn: in a `style wall { stroke }` pen, in
-  // that pen (`ctxFor("wall")`). With no such style no entry carries a pen, so its bytes are unchanged.
-  const wallPen = styledByKind.get("wall")?.wallStroke;
-  // A plain `legend` lists what the drawing needs explained and no fixture symbol; `legend all`
-  // lists the fixtures too (SR7.34). `drawnLegend` drops a plain legend with nothing to list.
-  const legendAll = ir.legendAll === true;
   const legendData =
     furnished && ir.legend
-      ? drawnLegend(
-          legendEntries(
-            hatches,
-            ir.elements.filter((e): e is RFurniture => e.kind === "furniture"),
-            demolished.length > 0,
-            ir.elements,
-            wording,
-            fresh,
-            legendAll,
-            boardsLegendFields(drawnRooms),
-            coreBands.length > 0,
-            ir._zoneFills?.rows,
-          ).map((e) =>
-            (e.kind === "demolished" || e.kind === "new" || e.kind === "load_bearing") &&
-            wallPen !== undefined &&
-            wallPen !== theme.wallStroke
-              ? { ...e, pen: wallPen }
-              : e,
-          ),
-          legendAll,
+      ? sceneLegend(
+          ir,
+          hatches,
+          drawnRooms,
+          wording,
+          demolished.length > 0,
+          fresh,
+          coreBands.length > 0,
+          theme,
+          wallTheme?.wallStroke,
         )
       : null;
 
@@ -1792,7 +1674,7 @@ export function drawScene(
         sizes,
         nodes,
         (e) => yieldedWalls(runtime.registry.byKind.get(e.kind), e),
-        pinnedLabelNodes(nodes, labelGroups),
+        labelGroups,
         ir.openingScheduleSizes ? wording : undefined,
         ir.sheet && ir.openingScheduleSizes ? (openingTagsOf(plan) ?? { bounds: b }) : undefined,
       ),
@@ -2061,14 +1943,4 @@ function attachSceneParts(
       return parts;
     },
   });
-}
-
-/** The text nodes of every room label pinned with `label "…" at (x,y)` — the names the label pass never moves. */
-function pinnedLabelNodes(nodes: readonly SceneNode[], groups: readonly LabelGroup[]): Set<SceneNode> {
-  const out = new Set<SceneNode>();
-  for (const g of groups) {
-    if (!g.fixed) continue;
-    for (let i = g.from; i < g.to; i++) if (nodes[i]!.layer === "labels") out.add(nodes[i]!);
-  }
-  return out;
 }

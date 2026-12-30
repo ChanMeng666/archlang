@@ -56,7 +56,7 @@ import { has3dFlag, hasEditFlag, set3dFlag, setEditFlag, updateHash } from "./sh
 import { SHARED_PLAN_NOTICE, shouldShowSharedNotice } from "./share-attribution.js";
 import { createSharedNotice } from "./shared-notice.js";
 import { lazyOnce } from "./lazy-once.js";
-import { siteKeepsUrlFor } from "./site-keeps-page.js";
+import { openingUrlFor, siteKeepsUrlFor } from "./site-keeps-page.js";
 import { mountGallery } from "./gallery.js";
 import { mountNudge } from "./nudge.js";
 import type { KnobsTip } from "./knobs-tip.js";
@@ -1286,6 +1286,7 @@ function renderFailed(req: CompileRequest, err: unknown) {
   paintRendering();
   clearTimeout(busyTimer); // a boot's "Compiling…" is over too
   if (req.seq === renderSeq) {
+    if (lastGood || adoptedBuiltIn) root.dataset.stale = "";
     setStatus("err", "The compiler failed on this plan — try again or reload");
     checks?.unchecked("compiler");
     edit?.compileFailed();
@@ -2005,6 +2006,7 @@ async function start({ sharedSrc, savedSrc, built }: Choice): Promise<void> {
   // source that may `import` waits for the bundled library modules first (libs.ts, card SR8.2).
   compiler ??= jobs.createCompileClient(undefined, {
     filesFor: examples.libFilesFor,
+    openingUrlFor,
     // A source that writes `keep site` or a terrain waits for the reader of it too (site-keeps-page.ts).
     siteKeepsFor: siteKeepsUrlFor,
     onSiteReady: siteReady,

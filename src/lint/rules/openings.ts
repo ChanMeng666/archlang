@@ -101,6 +101,7 @@ import {
   requiredOpeningNib,
   sameSeg,
   standingJunctionSpans,
+  unitOf,
 } from "../../opening-junctions.js";
 import { toMatrix } from "../../algebra/d4.js";
 import { jambText } from "../../opening-measure.js";
@@ -141,10 +142,6 @@ interface Junction extends JunctionSpan {
 const dot = (a: Point, b: Point): number => a.x * b.x + a.y * b.y;
 const cross = (a: Point, b: Point): number => a.x * b.y - a.y * b.x;
 const sub = (a: Point, b: Point): Point => ({ x: a.x - b.x, y: a.y - b.y });
-const unitOf = (v: Point): Point | null => {
-  const l = Math.hypot(v.x, v.y);
-  return l > 0 ? { x: v.x / l, y: v.y / l } : null;
-};
 
 /**
  * Where an opening sits on its host segment, or null when it is not on it (an `at (x,y)`

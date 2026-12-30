@@ -56,11 +56,10 @@
  */
 
 import { innerProduct, pointAt } from "./algebra/coordinates.js";
-import { chargeDraw } from "./draw-meter.js";
+import type { openingRows } from "./sheet-table-nodes.js";
 import type { Point } from "./ast.js";
 import type { RDoor, ResolvedElement, ROpening, RRoom, RVoid, RWall, RWindow } from "./ir.js";
 import type { RenderSizes, SceneNode } from "./scene.js";
-import type { Theme } from "./theme.js";
 import type { Bounds, WallSegment } from "./geometry.js";
 import {
   add,
@@ -82,7 +81,7 @@ import { BARN_LAP } from "./elements/door-panels.js";
 import { ROOF_LAYER } from "./elements/roof.js";
 import { OUTDOOR_LAYERS } from "./elements/outdoor.js";
 import { SILL_PROJECTION } from "./elements/window.js";
-import { fmtMm, fmtWidthCm } from "./num-format.js";
+import { type fmtMm, fmtWidthCm } from "./num-format.js";
 import { chargeSteps, MAX_EVAL_STEPS, tryChargeSteps, withStepMeter } from "./expr.js";
 import { RING_READS_PER_STEP } from "./geometry/polygon.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
@@ -108,7 +107,7 @@ export interface OpeningRow {
 }
 
 /** The doors and windows a storey tags, each list in element order. */
-function taggable(elements: readonly ResolvedElement[]): { doors: RDoor[]; windows: RWindow[] } {
+export function taggable(elements: readonly ResolvedElement[]): { doors: RDoor[]; windows: RWindow[] } {
   return {
     doors: elements.filter((e): e is RDoor => e.kind === "door"),
     windows: elements.filter((e): e is RWindow => e.kind === "window"),
@@ -123,7 +122,7 @@ export function openingCount(elements: readonly { kind: string }[]): number {
 }
 
 /** `prefix` + 1-based index, zero-padded to the list's uniform width (`D01 … D09`, `D001 …`). */
-const tagOf = (prefix: string, i: number, count: number): string =>
+export const tagOf = (prefix: string, i: number, count: number): string =>
   prefix + String(i + 1).padStart(Math.max(2, String(count).length), "0");
 
 /**
@@ -167,7 +166,7 @@ export function floorSidesAt(host: WallSegment, at: Point, boxes: readonly RoomB
 }
 
 /** The rooms a ROOM(S) cell is probed against, and how it names the spaces an opening joins. */
-function cellNamer(elements: readonly ResolvedElement[], text: SheetText) {
+export function cellNamer(elements: readonly ResolvedElement[], text: SheetText) {
   const rooms = elements.filter((e): e is RRoom => e.kind === "room");
   const roomRects = new Map<string, RoomBox>(rooms.map((r) => [r.id, roomBox(r)]));
   const nameOf = new Map(rooms.map((r) => [r.id, nameOrId(r)]));
@@ -178,35 +177,8 @@ function cellNamer(elements: readonly ResolvedElement[], text: SheetText) {
   return { roomRects, named };
 }
 
-/** Derive the schedule rows for one storey: doors first, then windows, each in element order. */
-export function openingRows(elements: readonly ResolvedElement[], text: SheetText = PLAIN_SHEET_TEXT): OpeningRow[] {
-  const { doors, windows } = taggable(elements);
-  const { roomRects, named } = cellNamer(elements, text);
-  // Both kinds read the same contacts. Only door rows name the exterior.
-  const rows: OpeningRow[] = [];
-  const addRow = (e: RDoor | RWindow, tag: string): void => {
-    const { between } = connectorConnection(e, roomRects, DEFAULT_TOL);
-    rows.push({
-      tag,
-      kind: e.kind,
-      id: e.id,
-      rooms: named(e.kind === "door" ? between : between.filter((id) => id !== EXTERIOR_NODE)),
-      width: fmtMm(e.width),
-      type: openingType(e),
-      hand: e.kind === "door" ? (doorHand(e) ?? "-") : "-",
-    });
-  };
-  doors.forEach((d, i) => {
-    addRow(d, tagOf("D", i, doors.length));
-  });
-  windows.forEach((w, i) => {
-    addRow(w, tagOf("W", i, windows.length));
-  });
-  return rows;
-}
-
 /** A row's TYPE word: a door's kind (`hinged` when none was written); a window's, or `window`. */
-function openingType(e: RDoor | RWindow): string {
+export function openingType(e: RDoor | RWindow): string {
   return e.kind === "door" ? (e.doorKind ?? "hinged") : (e.windowKind ?? "window");
 }
 
@@ -296,7 +268,7 @@ export function exteriorDoorCells(
 export const TAG_PRIMITIVES = 2;
 
 /** A tag's text size: the dimension font, so a tag reads at the weight a dimension does. */
-const tagFont = (sizes: RenderSizes): number => sizes.dimFont;
+export const tagFont = (sizes: RenderSizes): number => sizes.dimFont;
 
 const sizedTag = (id: string, width: number, wording: SheetText): string => `${id} ${wording.num(fmtWidthCm(width))}`;
 
@@ -626,7 +598,7 @@ function tagCandidates(o: RDoor | RWindow, boxes: readonly RoomBox[], ext: (u: P
   ];
 }
 
-interface TagFrame {
+export interface TagFrame {
   id: string;
   at: Point;
   value: string;
@@ -635,7 +607,7 @@ interface TagFrame {
   circle: boolean;
 }
 
-type DerivedWalls = (e: ResolvedElement) => readonly RWall[] | undefined;
+export type DerivedWalls = (e: ResolvedElement) => readonly RWall[] | undefined;
 
 export interface PaperOpeningTags {
   bounds: Bounds;
@@ -788,55 +760,5 @@ export function openingTagFrames(
   windows.forEach((w, i) => {
     addFrame(w, tagOf("W", i, windows.length));
   });
-  return out;
-}
-
-/** Each measured frame draws two primitives. A sized door uses a shallow box so its
- * longer text does not extend a circle into the doorway. */
-export function openingTagNodes(
-  elements: readonly ResolvedElement[],
-  theme: Theme,
-  sizes: RenderSizes,
-  drawn: readonly SceneNode[] = [],
-  derivedWallsOf: DerivedWalls = () => undefined,
-  pinned: ReadonlySet<SceneNode> = new Set(),
-  widthText?: SheetText,
-  paper?: { bounds: Bounds; frames?: readonly TagFrame[] },
-): SceneNode[] {
-  // The drawing's placements are charged to its meter (`src/draw-meter.ts`) before each test.
-  const work = { charge: (n: number) => chargeDraw(1, n) };
-  const sheet =
-    widthText && paper
-      ? {
-          bounds: paper.bounds,
-          frames: paper.frames ?? openingTagFrames(elements, sizes, derivedWallsOf, widthText, { work }),
-        }
-      : undefined;
-  const frames = openingTagFrames(elements, sizes, derivedWallsOf, widthText, { drawn, pinned, sheet, work });
-  const out: SceneNode[] = [];
-  for (const { at, hw, hh, value, circle } of frames) {
-    out.push({
-      layer: "annotations",
-      ...(widthText ? { sizedTagFrame: true as const } : {}),
-      prim: circle
-        ? { t: "circle", center: at, r: hw }
-        : {
-            t: "polygon",
-            pts: [
-              pointAt(at.x - hw, at.y - hh),
-              pointAt(at.x + hw, at.y - hh),
-              pointAt(at.x + hw, at.y + hh),
-              pointAt(at.x - hw, at.y + hh),
-            ],
-          },
-      paint: { fill: theme.bg, stroke: theme.annotation, width: sizes.thin },
-      lineWeight: "thin",
-    });
-    out.push({
-      layer: "annotations",
-      prim: { t: "text", at, value, size: tagFont(sizes), anchor: "middle", baseline: "central" },
-      paint: { fill: theme.annotation },
-    });
-  }
   return out;
 }

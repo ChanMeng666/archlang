@@ -33,7 +33,8 @@
  * (e2e/preview3d.spec.ts, "startup chunks", walks this chunk's imports).
  */
 import type { CompileOptions, Diagnostic, LintOptions, PlanNode, Scene, SceneSummary, Statement } from "archlang";
-import { compile, makeVirtualWorld, THEMES } from "./compiler.js";
+import { loadOpenings, openingUrl } from "./opening-reader.js";
+import { compile, makeVirtualWorld, needsOpenings, THEMES } from "./compiler.js";
 import { EDIT_ADVICE, KEEP_MEASURES, SHEET_RENDERERS } from "./keep-measures-core.js";
 import {
   SITE_KEEPS_WAIT_MS,
@@ -146,12 +147,13 @@ async function waitForSite<T>(load: Promise<T>, ms: number | undefined, onLate?:
   return value;
 }
 
-type Needs = Pick<CompileRequest, "accessible" | "lintProfile" | "describeUrl" | "siteKeepsUrl">;
+type Needs = Pick<CompileRequest, "accessible" | "lintProfile" | "describeUrl" | "siteKeepsUrl" | "openingUrl">;
 /** Each thing `req` waits for that is not in yet. */
 const waitsFor = (req: Needs) => ({
   lint: req.lintProfile !== null && lintDoor.value === undefined,
   describe:
     (req.lintProfile !== null || req.accessible) && req.describeUrl !== undefined && describeDoor.value === undefined,
+  openings: req.openingUrl !== undefined && !openingUrl,
   siteKeeps: req.siteKeepsUrl !== undefined && siteKeepsNow() === undefined,
 });
 /**
@@ -161,7 +163,7 @@ const waitsFor = (req: Needs) => ({
  */
 export const jobReady = (req: Needs): boolean => !Object.values(waitsFor(req)).includes(true);
 /**
- * Load what a request waits for. Rejects only when `lint` does not load: without `describe()` it still
+ * Load what a request waits for. Rejects if lint or a required opening measurement does not load: without `describe()` it still
  * draws (its facts, and an accessible drawing's caption, then follow), and so it does without the site keeps'
  * reader. Neither is waited for longer than `soon` says.
  */
@@ -169,6 +171,7 @@ const prepare = (req: CompileRequest, onLateSite?: () => void): Promise<unknown>
   const waits = waitsFor(req);
   const describeLeft = describeDoor.left(req.describeWaitMs ?? DESCRIBE_WAIT_MS);
   return Promise.all([
+    waits.openings ? loadOpenings(req.openingUrl!) : undefined,
     waits.lint ? loadLint(req.lintUrl) : undefined,
     waits.describe ? soon(loadDescribe(req.describeUrl), describeLeft) : undefined,
     waits.siteKeeps ? waitForSite(loadSiteKeeps(req.siteKeepsUrl), req.siteKeepsWaitMs, onLateSite) : undefined,
@@ -215,6 +218,8 @@ export interface CompileRequest {
    * nothing as not checked, never as holding.
    */
   siteKeepsUrl?: string;
+  /** Required in both realms for measured openings, including those in imports. */
+  openingUrl?: string;
   /** What is left of `SITE_KEEPS_WAIT_MS` for that load once the page has waited for the URL (milliseconds). */
   siteKeepsWaitMs?: number;
   /**
@@ -749,6 +754,7 @@ export function createCompileClient(
   {
     timeoutMs = WORKER_TIMEOUT_MS,
     filesFor,
+    openingUrlFor,
     siteKeepsFor,
     siteKeepsWaitMs = SITE_KEEPS_WAIT_MS,
     onSiteReady,
@@ -757,6 +763,8 @@ export function createCompileClient(
   }: {
     timeoutMs?: number;
     filesFor?: FilesFor;
+    /** Page-only dynamic import. Workers load its URL before running the job. */
+    openingUrlFor?: () => Promise<string>;
     /**
      * Where the reader of `keep site …` loads from, for a source that writes one
      * (site-keeps-page.ts `siteKeepsUrlFor`): the client waits for it and attaches it to the request
@@ -932,6 +940,20 @@ export function createCompileClient(
       } else send(p);
     });
 
+  function withOpenings(req: CompileRequest) {
+    if (!openingUrlFor || !needsOpenings(req.source, req.files)) return dispatch(req);
+    if (openingUrl) {
+      req.openingUrl = openingUrl;
+      return dispatch(req);
+    }
+    return soon(openingUrlFor()).then((url) => {
+      if (req.seq < latest) return null;
+      if (!url) throw new Error("Opening measurements did not load");
+      req.openingUrl = url;
+      return dispatch(req);
+    });
+  }
+
   return {
     run(req) {
       latest = Math.max(latest, req.seq);
@@ -941,14 +963,14 @@ export function createCompileClient(
       if (typeof keeps === "string") req.siteKeepsUrl = keeps;
       const until = performance.now() + siteKeepsWaitMs;
       const reader = typeof keeps === "string" ? undefined : keeps;
-      if (!files && !reader) return dispatch(req);
+      if (!files && !reader) return withOpenings(req);
       const attached = (loaded: Readonly<Record<string, string>> | undefined, url: string | undefined) => {
         if (req.seq < latest) return null; // a newer request was made while the modules loaded
         if (loaded) req.files = loaded;
         if (url !== undefined) req.siteKeepsUrl = url;
         // One wait for the two loads: the job has what this one left.
         if (req.siteKeepsUrl !== undefined) req.siteKeepsWaitMs = Math.max(0, until - performance.now());
-        return dispatch(req);
+        return withOpenings(req);
       };
       // Each load settles on its own: one that fails leaves its part of the request unset.
       // The reader's is waited for no longer than `siteKeepsWaitMs`: the drawing is not held back.

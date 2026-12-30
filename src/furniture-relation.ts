@@ -70,7 +70,7 @@ export function clearStrips(rect: BBox, turn: number | undefined, zone: "front" 
 /** Standoff of `p` from the strip's face along its normal. */
 const standoff = (s: Strip, p: Point): number => (s.u.x !== 0 ? (p.x - s.face) * s.u.x : (p.y - s.face) * s.u.y);
 /** The strip as a plan rectangle. */
-function stripRect(s: Strip): BBox {
+export function stripRect(s: Strip): BBox {
   const a = s.face;
   const b = s.face + s.depth * (s.u.x !== 0 ? s.u.x : s.u.y);
   const n0 = Math.min(a, b);

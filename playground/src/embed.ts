@@ -11,7 +11,7 @@
  *   editable=1    show a compact editor pane + live re-render on input
  *   theme=<key>   force a named render theme (blueprint | dark | mono | presentation | rendered)
  */
-import { compile } from "./compiler.js";
+import { compile, needsOpenings } from "./compiler.js";
 import { embedCompileOptions, embedRenders, hashParam, isEditable, renderDecision } from "./embed-params.js";
 import { createPanZoom } from "./pan-zoom.js";
 import { worldFor } from "./lib-world.js";
@@ -25,7 +25,7 @@ import {
   DRAWING_PENDING,
 } from "./keep-measures-page.js";
 import { siteKeepsNow, soon, terrainUnchecked, uncheckedNotice } from "./site-keeps.js";
-import { siteKeepsUrlFor } from "./site-keeps-page.js";
+import { openingUrlFor, siteKeepsUrlFor } from "./site-keeps-page.js";
 import { readShared, SHARED_PLAN_NOTICE_SHORT, shareIdFromHash } from "./embed-share.js";
 import { LINK_TOO_LARGE_NOTICE, unreadableLink } from "./share.js";
 import { createSharedNotice } from "./shared-notice.js";
@@ -80,7 +80,7 @@ function showLastGood(): void {
  */
 const renders = embedRenders(() => import("./error-card.js"));
 
-function render(source: string, refit: boolean): void {
+function render(source: string, refit: boolean, pending = false): void {
   const at = renders.begin();
   // A plan that imports reads the playground's bundled library modules (libs.ts, card SR8.2).
   // A plan that writes `keep site`, a terrain or a roof window is compiled with the reader of it, once that has loaded
@@ -91,6 +91,7 @@ function render(source: string, refit: boolean): void {
   const site = siteKeepsNow();
   let result: ReturnType<typeof compile>;
   try {
+    if (pending) throw DRAWING_PENDING;
     result = compile(source, { ...opts, ...worldFor(source) }, site, undefined, keepMeasuresNow(), sheetRenderersNow());
   } catch (error) {
     if (error !== DRAWING_PENDING) throw error;
@@ -153,8 +154,25 @@ function renderWhenReady(source: string, refit: boolean): void {
   const readers = [typeof keeps === "string" ? undefined : keeps, keepMeasuresFor(source)].filter(
     (p) => p !== undefined,
   );
+  const draw = (fit: boolean) => {
+    if (mine !== asked) return;
+    if (!needsOpenings(source, libFilesNow(source))) return render(source, fit);
+    if (!keepMeasuresNow()) return render(source, fit, true);
+    const load = openingUrlFor();
+    void soon(load).then((url) => {
+      if (mine !== asked) return;
+      render(source, fit, !url);
+      if (!url)
+        void load.then(
+          () => {
+            if (mine === asked) render(source, fit);
+          },
+          () => {},
+        );
+    });
+  };
   if (!libs && readers.length === 0) {
-    render(source, refit);
+    draw(refit);
     return;
   }
   // A reader is waited for no longer than `SITE_KEEPS_WAIT_MS`; one that arrives after that draws
@@ -162,12 +180,12 @@ function renderWhenReady(source: string, refit: boolean): void {
   let drawn = false;
   void Promise.all([libs?.catch(() => undefined), ...readers.map((p) => soon<unknown>(p))]).then(() => {
     drawn = true;
-    if (mine === asked) render(source, refit);
+    draw(refit);
   });
   for (const reader of readers)
     reader.then(
       () => {
-        if (drawn && mine === asked) render(source, false);
+        if (drawn) draw(false);
       },
       () => {},
     );

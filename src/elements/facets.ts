@@ -40,7 +40,7 @@ export interface KindFacets {
   /** `src/analyze/ground-walk.ts` `BARRIERS`: a person on the ground cannot cross its line, a run of
    *  `points` (RM1.3e). A gate in it is a fixture with `passage` (`src/fixtures-catalog.ts`). */
   barrier: boolean;
-  /** `src/scene-build.ts` `elementLabelOf`: the field naming an unlabelled element, if any. */
+  /** `src/scene-annotations.ts` `elementLabelOf`: the field naming an unlabelled element, if any. */
   label: "category" | "surface" | null;
 }
 

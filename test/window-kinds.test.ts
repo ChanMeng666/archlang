@@ -38,7 +38,7 @@ import { door } from "../src/elements/door.js";
 import { marksEqual, mirrorNode } from "../src/elements/glyph-chirality.js";
 import { doorLeaves, doorSwing } from "../src/geometry.js";
 import { DOOR_KIND_CLAUSES, DOOR_KINDS, KEYWORDS, WINDOW_KIND_HINGED, WINDOW_KINDS } from "../src/grammar/tokens.js";
-import { openingRows } from "../src/opening-schedule.js";
+import { openingRows } from "../src/sheet-table-nodes.js";
 import { parse } from "../src/parser.js";
 import type { RDoor, ResolvedElement } from "../src/ir.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";

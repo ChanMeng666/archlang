@@ -36,7 +36,16 @@ export const DRAWING_PENDING = Symbol();
 function unavailable(): never {
   throw DRAWING_PENDING;
 }
-const pending = { sheetTableNodes: unavailable, startGroundOrder: unavailable };
+const pending = {
+  sheetTableNodes: unavailable,
+  startGroundOrder: unavailable,
+  annotateScene: unavailable,
+  annotateSvg: unavailable,
+  accessibleSvg: unavailable,
+  openingTagNodes: unavailable,
+  openingRows: unavailable,
+  sceneLegend: unavailable,
+};
 export const sheetRenderersNow = (): Tools["SHEET_RENDERERS"] => loaded?.SHEET_RENDERERS ?? pending;
 
 /**

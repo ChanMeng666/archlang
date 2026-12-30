@@ -48,7 +48,7 @@
 
 import type { Point } from "../ast.js";
 import { type Arc, arcAngleOffset, arcContainsRay } from "./arc.js";
-import type { BBox } from "./rect.js";
+import { type BBox, pointInRect } from "./rect.js";
 import { rectRing } from "./polygon.js";
 import { maxOf, minOf } from "../many.js";
 
@@ -66,8 +66,6 @@ export interface ArcBandHit {
    */
   runs: Array<[number, number]>;
 }
-
-const inBox = (p: Point, r: BBox): boolean => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
 
 /**
  * The radii at which the ray from `c` in unit direction `u` enters and leaves `fr`, or
@@ -124,7 +122,7 @@ function sweptRuns(fr: BBox, arc: Arc, mag: number): Array<[number, number]> {
     const e = Math.min(b, mag);
     if (e > s) out.push([s * arc.r, e * arc.r]);
   };
-  if (inBox(arc.center, fr)) {
+  if (pointInRect(arc.center.x, arc.center.y, fr)) {
     keep(0, mag);
     return out;
   }
@@ -160,7 +158,7 @@ export function arcBandIntrusion(fr: BBox, arc: Arc, thickness: number): ArcBand
   const c = arc.center;
   const radii: number[] = [];
   const cs = rectRing(fr);
-  if (inBox(c, fr)) radii.push(0);
+  if (pointInRect(c.x, c.y, fr)) radii.push(0);
   for (const p of cs) if (arcContainsRay(arc, p)) radii.push(Math.hypot(p.x - c.x, p.y - c.y));
   for (const end of [arc.a, arc.b]) {
     const u = unitFrom(c, end);

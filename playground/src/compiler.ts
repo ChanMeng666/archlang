@@ -22,6 +22,8 @@
  * source that needs them has loaded them (keep-measures-page.ts). It only displays messages and
  * catalogued remedies, so it passes no edit advice. playground/test/keep-measures.test.ts checks every call.
  */
+import { lex } from "archlang/compile-path";
+
 export {
   compileDrawing as compile,
   lex,
@@ -29,3 +31,18 @@ export {
   remodelJoints,
   THEMES,
 } from "archlang/compile-path";
+
+/** Only a parsed "to jamb" uses measureOpening, with or without "from face".
+ * Look across comments and lines, ignoring names, strings and comments. A keep
+ * can name a measured opening on another storey or in a library component. */
+function measured(source: string): boolean {
+  if (!source.includes("jamb")) return false;
+  const { tokens } = lex(source);
+  return tokens.some(
+    (t, i) =>
+      t.type === "ident" && t.value === "jamb" && tokens[i - 1]?.type === "ident" && tokens[i - 1]?.value === "to",
+  );
+}
+
+export const needsOpenings = (source: string, files?: Readonly<Record<string, string>>): boolean =>
+  measured(source) || (!!files && Object.values(files).some(measured));
