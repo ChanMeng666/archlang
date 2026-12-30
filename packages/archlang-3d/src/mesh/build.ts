@@ -3502,8 +3502,11 @@ function levelNodes(
         // clipped to the cut, would stand off the arc and its jamb members all but vanish. The pane
         // and the frame follow the arc from jamb face to jamb face instead, centred on the host's
         // centreline; a jamb member spans the frame's width along the arc.
-        const band = (depth: number, f0?: number, f1?: number): Polygon =>
-          sectorBand(sector, -depth / 2, depth / 2, f0, f1);
+        const thickness = hostOf.get(o.host)?.thickness ?? fd;
+        const band = (depth: number, f0?: number, f1?: number): Polygon => {
+          const half = Math.min(depth, thickness) / 2;
+          return sectorBand(sector, -half, half, f0, f1);
+        };
         const f = Math.min(0.5, fw / (sector.r * Math.abs(sector.sweep)));
         node("window", o.id, i, [prism(band(GLASS_MM * MM), z0, z1)], extras, "glass");
         node(

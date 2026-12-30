@@ -117,3 +117,32 @@ it("shares one sill and lintel between paired windows at all four corners", () =
     }
   }
 });
+
+it("keeps curved frame and pane within both wall faces in either direction", () => {
+  for (const [direction, thickness] of [
+    ["cw", 40],
+    ["ccw", 12],
+    ["cw", 60],
+    ["ccw", 200],
+  ] as const) {
+    const { shells } = built(`plan "Arc" {
+      wall id=w exterior thickness ${thickness} { (0,0) arc (4000,0) radius 2000 ${direction} }
+      window id=a on w at center width 800
+    }`);
+    for (const [part, depth] of [
+      ["frame", 60],
+      ["glass", 16],
+    ] as const) {
+      const members = shells("window", "a", part);
+      expect(members).toHaveLength(part === "frame" ? 4 : 1);
+      const half = Math.min(thickness, depth) / 2;
+      for (const { positions: p } of members) {
+        const radii: number[] = [];
+        for (let i = 0; i < p.length; i += 3) radii.push(Math.hypot(p[i]! / 1000 - 2000, p[i + 2]! / 1000));
+        // Each edge lies on its circle up to the rounded chord endpoints.
+        expect(Math.min(...radii)).toBeCloseTo(2000 - half, 1);
+        expect(Math.max(...radii)).toBeCloseTo(2000 + half, 1);
+      }
+    }
+  }
+});
