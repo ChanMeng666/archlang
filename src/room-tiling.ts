@@ -70,9 +70,10 @@
  */
 
 import type { Point } from "./ast.js";
+import { echoName } from "./element-name.js";
 import { chargeSteps } from "./expr.js";
-import { RING_READS_PER_STEP } from "./geometry/polygon.js";
-import { fmtMessage, fmt3 as numStr } from "./num-format.js";
+import { polygonsOverlap, RING_READS_PER_STEP } from "./geometry/polygon.js";
+import { decOf, decSub, fmtMessage, fmt3 as numStr } from "./num-format.js";
 import { maxOf, minOf, pushAll } from "./many.js";
 
 /** An axis-aligned rectangle `[x0, x1] × [y0, y1]`. */
@@ -90,6 +91,8 @@ export interface TileRect {
 export interface TileRoom {
   id: string;
   rect?: TileRect;
+  /** The resolved size before adding it to the corner to get the rectangle's far edges. */
+  size?: { w: number; h: number };
   parts?: readonly TileRect[];
   /** Why it has neither: a circle, a polygon with an `arc` edge (card ARC2), or a slanted polygon. */
   shape?: "polygon" | "circle" | "arc";
@@ -100,6 +103,8 @@ export interface TileRoom {
 /** An `outdoor` surface or a `void` of the group: a rectangle or a ring. */
 export interface TileCover {
   kind: "outdoor" | "void";
+  /** The polygon to identify in a coverage refusal. */
+  id?: string;
   rect?: TileRect;
   poly?: Point[];
 }
@@ -241,6 +246,34 @@ const lineOfRun = (r: TileRun): RunLine =>
   r.a.x === r.b.x
     ? { vertical: true, c: r.a.x, r0: r.a.y, r1: r.b.y }
     : { vertical: false, c: r.a.y, r0: r.a.x, r1: r.b.x };
+
+/** The available length and its comparison with a width or thickness (RM9.711).
+ * A rectangle's far edge may already have lost digits in the addition to its corner.
+ * Measure from its resolved size less the stagger when it supplies that end. Otherwise
+ * use the run endpoints, as for a polygon. A relative placement can round the near
+ * end too. Only call a run longer or shorter if the placed faces and the decimal
+ * calculation agree on which side of the limit it falls. No tolerance is added.
+ * The sweep, junctions and opening centre keep their actual coordinates. */
+function measureRun(a: Point, b: Point, first: TileRoom, second: TileRoom, required = 0, start = 0, end = 0) {
+  const vertical = a.x === b.x;
+  const lo = vertical ? a.y : a.x;
+  const hi = vertical ? b.y : b.x;
+  const endsHere = (r: TileRoom) => r.size && (vertical ? r.rect?.y1 : r.rect?.x1) === hi;
+  const room = endsHere(first) ? first : endsHere(second) ? second : undefined;
+  const origin = room ? (vertical ? room.rect!.y0 : room.rect!.x0) : 0;
+  const length = room ? (vertical ? room.size!.h : room.size!.w) : hi;
+  const raw = length - (lo - origin) - start - end;
+  let spare = hi - end - (lo + start) - required;
+  // The range check follows wall derivation. Never pass an overflow to BigInt.
+  if (spare && Number.isFinite(spare) && Number.isFinite(raw)) {
+    const run = decSub(decOf(length), decSub(decOf(lo), decOf(origin)));
+    const span = decSub(decSub(run, decOf(start)), decOf(end));
+    // Only the sign of this integer matters. A zero or opposite sign means a fit at the boundary.
+    const exact = Number(decSub(span, decOf(required)).units);
+    if (spare * exact <= 0) spare = 0;
+  }
+  return { length: raw, spare };
+}
 
 /** A pair's runs in the order they number: the walls' `A|B`, `A|B#2`, …. The sort is stable, so
  *  where two runs start at one point the vertical one, which `sweepRooms` lists first, is first. */
@@ -384,13 +417,13 @@ export function deriveWallsFromRooms(
   if (ringed.pinched) {
     return {
       ok: false,
-      refusals: [...refusalsOf(notTiling, tilingRooms, shortRuns(runs, thick, ids), named), ...unpaired],
+      refusals: [...refusalsOf(notTiling, tilingRooms, shortRuns(runs, thick, rooms), named), ...unpaired],
     };
   }
   const { outers, courtyards } = ringed;
 
   // 6. Short runs, and the pair clauses that name no run.
-  const short = shortRuns(runs, thick, ids);
+  const short = shortRuns(runs, thick, rooms);
   if (notTiling.length > 0 || short || unpaired.length > 0)
     return { ok: false, refusals: [...refusalsOf(notTiling, tilingRooms, short, named), ...unpaired] };
 
@@ -479,11 +512,21 @@ export function deriveWallsFromRooms(
       const vertical = a.x === b.x;
       const t0 = vertical ? a.y : a.x;
       const t1 = vertical ? b.y : b.x;
-      const s0 = t0 + faceAt(a, vertical, faces);
-      const s1 = t1 - faceAt(b, vertical, faces);
-      const clear = s1 - s0;
+      const start = faceAt(a, vertical, faces);
+      const end = faceAt(b, vertical, faces);
+      // Use the partition's room order for either spelling of the pair.
+      const [first, second] = s.between!;
+      const { length: clear, spare } = measureRun(
+        a,
+        b,
+        rooms[index0.get(first)!]!,
+        rooms[index0.get(second)!]!,
+        p.width,
+        start,
+        end,
+      );
       const width = p.width ?? clear;
-      if (!(clear > 0) || width > clear) {
+      if (!(clear > 0) || spare < 0 || (p.width === undefined && !spare)) {
         bad.push({
           code: "E_WALL_BETWEEN_WIDTH",
           rooms: [...s.between!],
@@ -495,12 +538,12 @@ export function deriveWallsFromRooms(
         });
         continue;
       }
-      const mid = (s0 + s1) / 2;
+      const mid = (t0 + start + (t1 - end)) / 2;
       result[k]!.open = {
         clause,
         at: vertical ? { x: a.x, y: mid } : { x: mid, y: a.y },
         width,
-        ...(width === clear ? { whole: true as const } : {}),
+        ...(p.width === undefined || !spare ? { whole: true as const } : {}),
       };
     }
     if (bad.length > 0) return { ok: false, refusals: bad };
@@ -750,20 +793,22 @@ export function linkRings(
   const holes = rings.filter((r) => !r.outer).sort((p, q) => p.pts[0]!.y - q.pts[0]!.y || p.pts[0]!.x - q.pts[0]!.x);
   const courtyards: Point[][] = [];
   for (const h of holes) {
-    const verdict = covers === null ? "one ring" : holeCover(h.pts, covers);
+    const bounds = ringBounds(h.pts);
+    const [verdict, excluded] = covers ? holeCover(h.pts, bounds, covers) : [];
     if (verdict === "outdoor") courtyards.push(h.pts);
     else if (verdict !== "void") {
       pushAll(tilingRooms, h.owners);
-      const xs = h.pts.map((p) => p.x);
-      const ys = h.pts.map((p) => p.y);
-      const box = `x ${fmtMessage(minOf(xs))}–${fmtMessage(maxOf(xs))}, y ${fmtMessage(minOf(ys))}–${fmtMessage(maxOf(ys))}`;
+      const box = `x ${fmtMessage(bounds.x0)}–${fmtMessage(bounds.x1)}, y ${fmtMessage(bounds.y0)}–${fmtMessage(bounds.y1)}`;
       const by = named(h.owners)
         .map((x) => `"${x}"`)
         .join(", ");
+      const remedy = !covers
+        ? "an `around` wall is one ring, so it cannot also go round a hole"
+        : excluded
+          ? `outdoor surface "${echoName(excluded)}" has a slanted edge, so it does not count; cover the whole hole with surfaces whose edges are all horizontal or vertical`
+          : "a hole must be covered exactly by `outdoor` surfaces (a courtyard) or by a `void`";
       notTiling.push(
-        covers === null
-          ? `the rooms enclose a hole ${box} (bounded by ${by}); an \`around\` wall is one ring, so it cannot also go round a hole`
-          : `the rooms enclose a hole ${box} that is ${verdict} (bounded by ${by}); a hole must be covered exactly by \`outdoor\` surfaces (a courtyard) or by a \`void\``,
+        `the rooms enclose a hole ${box}${verdict ? ` that is ${verdict}` : ""} (bounded by ${by}); ${remedy}`,
       );
     }
   }
@@ -811,8 +856,8 @@ export function deriveBetween(
       },
     };
   }
-  const len = Math.abs(run.b.x - run.a.x) + Math.abs(run.b.y - run.a.y);
-  if (thickness > 0 && len < thickness) {
+  const { length: len, spare } = measureRun(run.a, run.b, a, b, thickness);
+  if (thickness > 0 && spare < 0) {
     return {
       ok: false,
       refusal: {
@@ -874,21 +919,22 @@ function refusalsOf(
 function shortRuns(
   runs: readonly TileRun[],
   thick: (r: TileRun) => number,
-  ids: readonly string[],
+  rooms: readonly TileRoom[],
 ): TilingRefusal | undefined {
+  const measure = (r: TileRun) => measureRun(r.a, r.b, rooms[r.lo]!, rooms[r.hi]!, thick(r));
   const short = runs
-    .filter((r) => Math.abs(r.b.x - r.a.x) + Math.abs(r.b.y - r.a.y) < thick(r))
+    .filter((r) => measure(r).spare < 0)
     .map((r) => (r.lo < r.hi ? { ...r, p: r.lo, q: r.hi, t: thick(r) } : { ...r, p: r.hi, q: r.lo, t: thick(r) }))
     .sort((u, v) => u.p - v.p || u.q - v.q);
   if (short.length === 0) return undefined;
-  const rooms = [...new Set(short.flatMap((r) => [r.p, r.q]))].sort((a, b) => a - b).map((i) => ids[i]!);
+  const ids = [...new Set(short.flatMap((r) => [r.p, r.q]))].sort((a, b) => a - b).map((i) => rooms[i]!.id);
   return {
     code: "E_PARTITION_TOO_SHORT",
-    rooms,
+    rooms: ids,
     why: short
       .map(
         (r) =>
-          `"${ids[r.p]}" and "${ids[r.q]}" share a run of ${fmtMessage(Math.abs(r.b.x - r.a.x) + Math.abs(r.b.y - r.a.y))} mm, from (${fmtMessage(r.a.x)}, ${fmtMessage(r.a.y)}) to (${fmtMessage(r.b.x)}, ${fmtMessage(r.b.y)}), shorter than the ${fmtMessage(r.t)} mm partition`,
+          `"${rooms[r.p]!.id}" and "${rooms[r.q]!.id}" share a run of ${fmtMessage(measure(r).length)} mm, from (${fmtMessage(r.a.x)}, ${fmtMessage(r.a.y)}) to (${fmtMessage(r.b.x)}, ${fmtMessage(r.b.y)}), shorter than the ${fmtMessage(r.t)} mm partition`,
       )
       .join("; "),
   };
@@ -962,11 +1008,12 @@ function sweepLine(
 /** Even-odd test of a point that lies on no edge of the rectilinear `ring` (vertical edges only). */
 function inRing(px: number, py: number, ring: readonly Point[]): boolean {
   let inside = false;
-  for (let k = 0, l = ring.length - 1; k < ring.length; l = k++) {
-    const a = ring[k]!;
-    const b = ring[l]!;
-    if (a.x !== b.x) continue;
-    if (a.y > py !== b.y > py && px < a.x) inside = !inside;
+  // All callers require rectilinear rings. The endpoints of a horizontal
+  // edge are always on the same side of the ray.
+  let prev = ring.at(-1)!;
+  for (const p of ring) {
+    if (prev.y > py !== p.y > py && px < p.x) inside = !inside;
+    prev = p;
   }
   return inside;
 }
@@ -974,7 +1021,7 @@ function inRing(px: number, py: number, ring: readonly Point[]): boolean {
 /** Is every edge of the ring horizontal or vertical? Exact: `===` on the resolved coordinates. */
 export const rectilinear = (ring: readonly Point[]): boolean =>
   ring.every((p, i) => {
-    const q = ring[(i + 1) % ring.length]!;
+    const q = ring.at(i - 1)!;
     return p.x === q.x || p.y === q.y;
   });
 
@@ -1107,22 +1154,10 @@ export function ringParts(ring: readonly Point[]): TileRect[] | undefined {
   return out;
 }
 
-function boxOf(c: TileCover): TileRect {
-  if (c.rect) return c.rect;
-  const xs = c.poly!.map((p) => p.x);
-  const ys = c.poly!.map((p) => p.y);
+function ringBounds(ring: readonly Point[]) {
+  const xs = ring.map((p) => p.x);
+  const ys = ring.map((p) => p.y);
   return { x0: minOf(xs), x1: maxOf(xs), y0: minOf(ys), y1: maxOf(ys) };
-}
-
-function lowerIndex(xs: readonly number[], v: number): number {
-  let lo = 0;
-  let hi = xs.length - 1;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (xs[mid]! < v) lo = mid + 1;
-    else hi = mid;
-  }
-  return lo;
 }
 
 /**
@@ -1131,75 +1166,81 @@ function lowerIndex(xs: readonly number[], v: number): number {
  * hole must be covered, by one kind only, and every cover must lie wholly inside the hole or
  * wholly outside it. A non-rectilinear cover covers no cell exactly and is left out.
  */
-function holeCover(ring: readonly Point[], covers: readonly TileCover[]): "outdoor" | "void" | string {
-  const hx = ring.map((p) => p.x);
-  const hy = ring.map((p) => p.y);
-  const hb = { x0: minOf(hx), x1: maxOf(hx), y0: minOf(hy), y1: maxOf(hy) };
-  // `rectilinear()`, `boxOf()` and the grid below read every vertex of a polygon cover up to
-  // four times, for every hole: charged first.
-  chargeSteps(covers.reduce((t, c) => t + 1 + 4 * (c.poly?.length ?? 0), 1));
-  const near = covers.filter((c) => {
-    if (c.poly && !rectilinear(c.poly)) return false;
-    const b = boxOf(c);
-    return Math.min(b.x1, hb.x1) > Math.max(b.x0, hb.x0) && Math.min(b.y1, hb.y1) > Math.max(b.y0, hb.y0);
-  });
-  if (near.length === 0) return "uncovered";
-  const xsSet = new Set(hx);
-  const ysSet = new Set(hy);
-  for (const c of near) {
-    if (c.rect) {
-      xsSet.add(c.rect.x0).add(c.rect.x1);
-      ysSet.add(c.rect.y0).add(c.rect.y1);
-    } else {
-      for (const p of c.poly!) {
-        xsSet.add(p.x);
-        ysSet.add(p.y);
-      }
+function holeCover(ring: readonly Point[], hb: TileRect, covers: readonly TileCover[]): [string, string?] {
+  chargeSteps(1);
+  const slanted: TileCover[] = [];
+  // Process the hole first. The leading step above pays for its slot.
+  const near: [bit: number, box: TileRect, poly?: readonly Point[]][] = [[4, hb, ring]];
+  for (const c of covers) {
+    // A slot in just one list, plus testing, bounds and both axes.
+    chargeSteps(1 + 4 * (c.poly?.length ?? 0));
+    if (c.poly && !rectilinear(c.poly)) {
+      if (c.kind === "outdoor") slanted.push(c);
+      continue;
     }
+    const b = c.rect ?? ringBounds(c.poly!);
+    if (Math.min(b.x1, hb.x1) > Math.max(b.x0, hb.x0) && Math.min(b.y1, hb.y1) > Math.max(b.y0, hb.y0))
+      near.push([c.kind === "outdoor" ? 1 : 2, b, c.poly]);
   }
-  chargeSteps(sortSteps(xsSet.size) + sortSteps(ysSet.size));
-  const xs = [...xsSet].sort((a, b) => a - b);
-  const ys = [...ysSet].sort((a, b) => a - b);
-  const nx = xs.length - 1;
-  const ny = ys.length - 1;
-  const N = nx * ny;
-  // The hole's cells: one in-ring test per cell, one step per ring edge it reads.
-  chargeSteps(N * (ring.length + 2) + 1);
-  const inHole = new Uint8Array(N);
-  const mask = new Uint8Array(N);
-  for (let jy = 0; jy < ny; jy++) {
-    for (let ix = 0; ix < nx; ix++) {
-      if (inRing((xs[ix]! + xs[ix + 1]!) / 2, (ys[jy]! + ys[jy + 1]!) / 2, ring)) inHole[jy * nx + ix] = 1;
-    }
-  }
-  for (const c of near) {
-    const b = boxOf(c);
-    const i0 = lowerIndex(xs, b.x0);
-    const i1 = lowerIndex(xs, b.x1);
-    const j0 = lowerIndex(ys, b.y0);
-    const j1 = lowerIndex(ys, b.y1);
-    chargeSteps((i1 - i0) * (j1 - j0) * (c.poly ? c.poly.length + 1 : 1) + 1);
-    let inside = 0;
-    let total = 0;
-    for (let jy = j0; jy < j1; jy++) {
-      for (let ix = i0; ix < i1; ix++) {
-        if (c.poly && !inRing((xs[ix]! + xs[ix + 1]!) / 2, (ys[jy]! + ys[jy + 1]!) / 2, c.poly)) continue;
-        const cell = jy * nx + ix;
-        total++;
-        if (inHole[cell]) inside++;
-        mask[cell]! |= c.kind === "outdoor" ? 1 : 2;
-      }
-    }
-    if (inside > 0 && inside < total) return "covered, but a cover spills past it";
-  }
+  // Only explain a failed cover. Name one actual overlap, never a surface
+  // just touching the hole or a diagonal across an unrelated corner of its box.
   let kinds = 0;
-  for (let cell = 0; cell < N; cell++) {
-    if (!inHole[cell]) continue;
-    if (mask[cell] === 0) return kinds === 0 ? "uncovered" : "partly covered";
-    kinds |= mask[cell]!;
+  const gap = (): [string, string?] => [
+    kinds ? "partly covered" : "uncovered",
+    slanted.find((c) => {
+      // Pay for the box test. polygonsOverlap charges the remaining edge reads.
+      chargeSteps(ring.length + c.poly!.length);
+      return polygonsOverlap(ring, c.poly!, 0);
+    })?.id,
+  ];
+  if (near.length === 1) return gap();
+  // A cut has one entry, irrespective of how many covers touch it.
+  // Once sorted, the same entry gives the cell index at that cut.
+  function axis(key: "x" | "y") {
+    const positions = new Map<number, number>();
+    for (const [, box, poly] of near) {
+      if (poly) {
+        for (const p of poly) positions.set(p[key], 0);
+      } else positions.set(box[`${key}0`], 0).set(box[`${key}1`], 0);
+    }
+    chargeSteps(sortSteps(positions.size));
+    const cuts = [...positions.keys()].sort((a, b) => a - b);
+    for (let i = 0; i < cuts.length; i++) positions.set(cuts[i]!, i);
+    return [cuts, positions] as const;
   }
-  if (kinds === 3) return "covered by both outdoor and void";
-  return kinds === 1 ? "outdoor" : "void";
+  const [xs, xi] = axis("x");
+  const [ys, yi] = axis("y");
+  const nx = xs.length - 1;
+  const N = nx * (ys.length - 1);
+  chargeSteps(N * (ring.length + 2) + 1);
+  // One mask per cell. Bit 4 marks the hole, 1 outdoor and 2 void.
+  // Visit only the cells in each outline's box. Keep the full grid charge.
+  const mask = new Uint8Array(N);
+  for (const [bit, b, poly] of near) {
+    const i0 = xi.get(b.x0)!;
+    const i1 = xi.get(b.x1)!;
+    const j0 = yi.get(b.y0)!;
+    const j1 = yi.get(b.y1)!;
+    if (bit < 4) chargeSteps((i1 - i0) * (j1 - j0) * ((poly?.length ?? 0) + 1) + 1);
+    // Bit 1 inside the hole, bit 2 outside. A cover may not straddle it.
+    let sides = 0;
+    for (let j = j0; j < j1; j++) {
+      for (let i = i0; i < i1; i++) {
+        if (poly && !inRing((xs[i]! + xs[i + 1]!) / 2, (ys[j]! + ys[j + 1]!) / 2, poly)) continue;
+        const cell = j * nx + i;
+        sides |= mask[cell]! & 4 ? 1 : 2;
+        mask[cell]! |= bit;
+      }
+    }
+    if (sides === 3) return ["covered, but a cover spills past it"];
+  }
+  // 4 alone is a gap. OR only the covered cells inside the hole:
+  // 5 = outdoor, 6 = void, 7 = both. The order still decides the first gap.
+  for (const cell of mask) {
+    if (cell === 4) return gap();
+    if (cell > 4) kinds |= cell;
+  }
+  return [kinds === 5 ? "outdoor" : kinds === 7 ? "covered by both outdoor and void" : "void"];
 }
 
 /** One side `a`–`b` of a derived path: which way it runs, its stretch along its line, and the authored

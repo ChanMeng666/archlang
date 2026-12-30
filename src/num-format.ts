@@ -86,13 +86,33 @@ export function roundArea(mm2: number, scale: 10 | 100 | 1_000_000 = 100): numbe
   return roundAway(mm2 / (1_000_000 / scale)) / scale;
 }
 
+/** A finite number as an exact decimal: `units / 10^scale`. */
+export interface Dec {
+  units: bigint;
+  scale: number;
+}
+
+export const decOf = (n: number): Dec => {
+  const [whole, fraction = ""] = plainDigits(n).split(".");
+  return { units: BigInt(whole + fraction), scale: fraction.length };
+};
+
+const unitsAt = (d: Dec, scale: number) => d.units * 10n ** BigInt(scale - d.scale);
+
+export const decAdd = (a: Dec, b: Dec): Dec => {
+  const scale = Math.max(a.scale, b.scale);
+  return { units: unitsAt(a, scale) + unitsAt(b, scale), scale };
+};
+
+export const decSub = (a: Dec, b: Dec): Dec => decAdd(a, { ...b, units: -b.units });
+
 /** Two finite, non-negative numbers in the same decimal units. Only the round-tripping
  * digits of two doubles enter the integers, even for a much longer source literal. */
 export function decimalPair(a: number, b: number): [bigint, bigint] {
-  const [ai, af = ""] = plainDigits(a).split(".");
-  const [bi, bf = ""] = plainDigits(b).split(".");
-  const places = Math.max(af.length, bf.length);
-  return [BigInt(ai + af.padEnd(places, "0")), BigInt(bi + bf.padEnd(places, "0"))];
+  const x = decOf(a);
+  const y = decOf(b);
+  const scale = Math.max(x.scale, y.scale);
+  return [unitsAt(x, scale), unitsAt(y, scale)];
 }
 
 /** `v` on the plan's `grid` (mm), a half-step going away from zero; `grid 0` snaps nothing. */

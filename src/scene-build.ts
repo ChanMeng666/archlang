@@ -42,7 +42,7 @@ import {
 import type { Bounds, Vec, WallSegment } from "./geometry.js";
 import { add, mul, normal, segmentsOfWall, sub, tangentDoorLeaves, unit } from "./geometry.js";
 import type { Point } from "./ast.js";
-import { facetsOf } from "./elements/facets.js";
+import { labelField } from "./elements/drawing-facets.js";
 import { boardsFieldsUsed, boardsLegendFields, floorMaterialsUsed, hatchedWalls, hatchesUsed } from "./hatches.js";
 import { attachSceneWalls, lowerWallSet } from "./wall-lowering.js";
 import { type KeptJoin, keepFor } from "./geometry/joinery-keep.js";
@@ -1264,14 +1264,13 @@ function elementLabelOf(el: ResolvedPlan["elements"][number]): { label: string; 
   const authored = (el as { label?: unknown }).label;
   if (typeof authored === "string" && authored !== "") return { label: authored, derived: false };
   // Which field names an unlabelled element is a per-kind row of `KIND_FACETS.label`.
-  const field = facetsOf(el.kind)?.label;
+  const field = labelField(el.kind);
   switch (field) {
     case "category":
       return { label: (el as RFurniture).category, derived: true };
     case "surface":
       return { label: (el as ROutdoor).surface, derived: true };
     case null:
-    case undefined:
       return undefined;
     default: {
       const unhandled: never = field;
