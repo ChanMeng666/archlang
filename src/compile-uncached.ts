@@ -64,8 +64,8 @@ export function compileUncached(
     siteKeepReader,
     EDIT_ADVICE,
     KEEP_MEASURES,
-    PLUGIN_CHECKS,
     read,
+    PLUGIN_CHECKS,
   );
   if (result.errors.length > 0 && opts.onError === "svg") {
     // Opt-in only: a broken plan yields a self-describing error card instead of

@@ -171,9 +171,9 @@ export function compileUncachedWithoutErrorCard(
   site?: SiteKeepReader,
   advice?: EditAdvice,
   keeps?: KeepMeasures,
-  checks?: PluginChecks,
   // An edit check can read the linked plan and its resolution before drawing.
   read?: (resolved: PlanResolution, plan: PlanNode) => void,
+  checks?: PluginChecks,
 ): CompileResult {
   // Per-call registry (built-ins + plugins) and runtime — fresh each compile, no
   // global mutation. Absent plugins/backend collapse to the built-in behavior.
