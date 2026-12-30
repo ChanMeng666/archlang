@@ -3378,12 +3378,12 @@ ramp anchor.
 | R7 daylight ratio | light | glazing (width × (head − sill); a roof window's width × length) over net floor area, per habitable room, a glazed door to the outside and a roof window over the room included; target 8 % (`generic`, `uk-` and `us-residential-advisory`), 1/7 (`cn-residential-advisory`) | 0 → the target | IRC R303.1 [S]; [GB 50096-2011 §7.1.5][gb50096-daylight] [V] for `cn` |
 | R9 proportion | geometry | per habitable, bath or WC room, long ÷ short side of the minimum-area rectangle enclosing its floor (from the shape, never the bounding box; a circle reads 1) | habitable 3 → 2, bath or WC 3.5 → 2.5 | Palladio, *I Quattro Libri* I.xxi (preferred room shapes, the longest 2:1), as read in Mitrović, "Andrea Palladio's Villa Cornaro in Piombino Dese", *Nexus Network Journal* 6(2), 2004 [S]; ResPlan aspect p95 [prior] |
 | R11 kitchen–dining link | zoning | the share of kitchens with a living or dining use, or a door or opening to such a room (homes only) | 0 → 1 | Alexander 139 [V]; ResPlan 99 % [prior] |
-| R12 dwelling aspect | light | the number of compass sides the habitable windows and glazed doors to the outside face (a roof window faces none): none 0, one 0.5 (0 if it is the pole side of a `site`), two or more 1 (homes only) | — | London Plan D6, LPG C4.1 [S] |
+| R12 dwelling aspect | light | the number of compass sides seen through habitable windows and glazed doors to the outside (a shared window counts from each habitable room it serves, a roof window faces none): none 0, one 0.5 (0 if it is the pole side of a `site`), two or more 1 (homes only) | — | London Plan D6, LPG C4.1 [S] |
 | R14 common area at the heart | circulation | the best rank, by total depth on the access graph, of a living or dining room | rank n → ⌈n/3⌉ | Alexander 129; Hanson 1998 |
 | R15 night-zone contiguity | zoning | the share of bedroom pairs (joined without going outside) that open onto a common hall or corridor | 0 → 1 | 动静分区; Alexander 136 [V] |
 | R16 corner doors | circulation | per door into a room under 15 m² (not a hall), whether the nearer jamb is within max(wall thickness, 600 mm) of the room's corner; rectilinear rooms only | 0 → 1 | Alexander 196 [V]; ResPlan jamb-to-corner p50 [prior] |
 | R17 axis economy | geometry | distinct x and y lines of room and wall edges (lines within 100 mm are one) per room that is not circulation; four rooms or more | 2.5 → 1.5 | Brandão 2008 [S] |
-| R18 shape regularity | geometry | per bedroom, bath or kitchen, floor area ÷ the area of its minimum enclosing rectangle (a circle is skipped) | 0.75 → 0.9 | Alexander 191 [V]; ResPlan rectangularity p10 [prior] |
+| R18 shape regularity | geometry | per bedroom, bath or kitchen, floor area ÷ the area of its minimum enclosing rectangle (a circle is skipped, including a full turn of arcs with the same centre and radius) | 0.75 → 0.9 | Alexander 191 [V]; ResPlan rectangularity p10 [prior] |
 | R20 wet stacking | zoning | on two or more storeys with a bath or WC, the share of those rooms whose floor overlaps, in plan, by more than 1 mm across, one on the nearest storey above or below that has one (touching never counts, utility rooms are excluded and one storey is not judged) | 0 → 1 | Scottish Government, *Conversion of traditional buildings: guidance*, 3.12.4 [V] |
 | R38 entrance room | circulation | the room the main entrance opens into, one door in: 0 when it is a living, dining or kitchen room with no entry, hall or circulation use, else 1 (which doors are read: see below; a room written `uses living entry` is an entrance room; a plan with no living, dining or kitchen room, and a studio whose one habitable room on any storey is the room entered, are not judged; homes only) | — | Alexander, *A Pattern Language*, 130 [V] |
 | R39 bedroom hierarchy | geometry | per home of two bedrooms or more (the rooms reached from one another without going outside), 1 when its largest bedroom, by net floor area, is larger than each other one, 0 when another has the same net area as printed, to 0.01 m², or is a rectangle drawn alike (the same width and depth, either way round); no ratio and no bedroom size is used; bedrooms kept the same size by `keep equal width` and `keep equal depth` that hold are not judged; a plan whose bedrooms stand on more than one storey, or where a bedroom's home has no living, dining or kitchen room or has two kitchens, is not judged, but for a sleeping floor (see below); a home with a room that is a bedroom and a day room at once, as large as its largest bedroom, is not judged; homes only | 0 → 1 | Technical housing standards – nationally described space standard, 10(e) [V]: one double bedroom at least 2.75 m wide, every other double at least 2.55 m; that the plan draws one larger is ArchLang's own reading |
@@ -3394,7 +3394,8 @@ that cannot be named for R38, bedrooms on more than one storey for R39) says so 
 `assessable: false` and a `reason`, and is left out of the total, never counted as a pass;
 `coverage.weight` says how much of the profile was judged. A criterion below 1 carries an
 `A_*` advice code. Rooms are named by label in `message`; ids appear only in
-`evidence[].ids`. Scores are computed in integers and printed exactly.
+`evidence[].ids`. Scores are computed in integers and printed exactly. R7, R9 and R18 count rooms that meet
+  their targets before rounding the score. A score can round to 1 even if a room falls just short.
 
 R20 (`A_WET_UNSTACKED`) is advice about plumbing runs, not a defect: baths and WCs that do not
 stack are legal, `lint` never reports them, and the language has no fact for a pipe wall or a duct.
@@ -3515,6 +3516,8 @@ Each was ruled by the plan-soundness lead on the measured reason given.
   kitchen fittings in the wrong room.
 - **R16 does not judge the hall or corridor side of a door**: a corridor's doors cannot all sit
   at corners (measured: `bungalow`'s hall side read a 4,100 mm nib).
+  The 15 m² cutoff uses the centreline `area_m2` printed by `describe()` to two decimal places,
+  so a room of 14.997 m² reads as 15.00 m² and is left out.
 - **R17 needs at least four classified rooms.** `n` rectangles need at least `a + b + 2` axes
   for an `a × b` grid, so one room reaches 4 axes per room at best, two 2.5 and three 2: a
   3-room plan would be capped at 0.5 whatever its order, and smaller plans at 0, so the

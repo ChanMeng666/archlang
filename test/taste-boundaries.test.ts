@@ -215,3 +215,19 @@ it("R7 names the selected daylight target on both skip paths", () => {
     expect(budget?.message).toContain(`at least ${target} of`);
   }
 });
+
+it("R16 uses the published two-decimal room area at 15 m²", () => {
+  for (const [width, expected] of [
+    [4998, 0],
+    [4999, null],
+    [5000, null],
+  ] as const) {
+    const source = `plan "Cutoff" {
+      room id=a at (0,0) size ${width}x3000 uses living
+      room id=b at (${width},0) size 2000x3000 uses hall
+      walls from rooms exterior 200 partition 100
+      door between a and b at center width 900
+    }`;
+    expect(criterion(source, "R16").score).toBe(expected);
+  }
+});

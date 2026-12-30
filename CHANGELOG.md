@@ -317,6 +317,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a repeated first point and a straight turn on a wall with an arc elsewhere.
   Suggested moves check adjoining walls even in a tie.
 
+### Fixed
+
+- Moving a bedroom that just meets the width limit no longer makes strict validation fail.
+  `score --taste` now measures door gaps before rounding, counts shared windows from each
+  room and shows their floor, and recognises circular rooms drawn with arcs. It checks
+  overlap between circular bathrooms directly, counts repeated profile warnings and
+  distinguishes a rounded score of 1 from meeting the target.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added
