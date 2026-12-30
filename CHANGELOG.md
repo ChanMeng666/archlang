@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A room gets its net area where a curved wall ends a hair short of the point at which it touches
   a straight wall's face. The face was not cut there, so the outline stayed open and `net_area_m2` was left out.
 
+### Added
+
+- In the repository only: an [offline window replay](tools/window-swing/) draws a trial swing from a host-supplied face, angle, sash width and pivot.
+
 ## [1.84.0] - 2026-12-30
 
 **When upgrading** — Plain `archlang fix` can now turn a bathroom fixture
