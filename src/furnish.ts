@@ -51,7 +51,8 @@
 
 import { resolvePlan } from "./resolve-full.js";
 import type { FurnitureAnchor, LevelNode, PlanNode, Point, Statement, UseKind, VerticalDir } from "./ast.js";
-import { type AnalyzeOptions, ROOM_CONTAINMENT_SLACK_MM, roomAreaMm2 } from "./analyze.js";
+import { type AnalyzeOptions, EXTERIOR_NODE, ROOM_CONTAINMENT_SLACK_MM, roomAreaMm2 } from "./analyze.js";
+import { computeCirculation, walkedFromShafts, type NavCache } from "./analyze/circulation.js";
 import { openingOnEdge } from "./analyze/connector-checks.js";
 import { roomUses } from "./analyze/room-uses.js";
 import { sourceLineAt, type Span } from "./diagnostics.js";
@@ -66,16 +67,24 @@ import {
   type RectEdge,
   rotateForBackEdge,
 } from "./fixture-orientation.js";
-import { ownAllowance, type TakeSteps } from "./analyze/column-parts.js";
+import { ownAllowance, type TakeSteps, walkSolids } from "./analyze/column-parts.js";
 import { intoColumn } from "./analyze/column-inside.js";
 import { defaultFootprint } from "./fixtures-catalog.js";
 import { frontClearanceMm } from "./fixtures-catalog-facts.js";
 import { FURNISH_TABLE, type FurnishItem, familyOf, servedBy, servedByPiece } from "./furnish-table.js";
-import { doorLeaves, normal, segmentsOfWall, sub, unit, type WallSegment } from "./geometry.js";
+import { doorLeaves, normal, segBox, segmentsOfWall, sub, unit, type WallSegment } from "./geometry.js";
 import { sectorIntersectsRect } from "./geometry/swing-overlap.js";
-import { distToPolygonEdge, pointInPolygon, polygonsOverlap, rectRing } from "./geometry/polygon.js";
+import { costedOverlapIndex } from "./geometry/grid-index.js";
+import {
+  distToPolygonEdge,
+  pointInPolygon,
+  polygonsOverlap,
+  rectRing,
+  RING_READS_PER_STEP,
+} from "./geometry/polygon.js";
 import { roomRing } from "./geometry/room-ring.js";
-import { type BBox, rectsOverlap } from "./geometry/rect.js";
+import { wallIntrusionDepth } from "./geometry/wall-intrusion.js";
+import { type BBox, rectOverlapAmounts, rectsOverlap } from "./geometry/rect.js";
 import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "./geometry/door-rects.js";
 import type { RColumn, RDoor, RFurniture, ROpening, ResolvedLevel, ResolvedPlan, RRoom, RWall, RWindow } from "./ir.js";
 import { lex } from "./lexer.js";
@@ -93,6 +102,7 @@ import { type BuildingContext, buildLintContext } from "./lint/context.js";
 import { frontBlockers } from "./lint/fixture-paste.js";
 import { pairReads } from "./lint/pair-steps.js";
 import { floorColumns } from "./lint/standing-columns.js";
+import { pairAllowance } from "./lint/storey-allowance.js";
 import { wcZoneClear } from "./lint/wc-front-zone.js";
 import type { ClearWorld } from "./furniture-relation.js";
 import { definingItems, pasteSet, useNoun } from "./lint/defining.js";
@@ -305,6 +315,81 @@ export function gainedCodes(before: FurnishCodes, after: FurnishCodes): string[]
   return [...out].sort();
 }
 
+const NARROW = "W_PATH_TOO_NARROW";
+const hasNarrowWalk = (reading: FurnishCodes): boolean =>
+  reading.codes.has(NARROW) || [...(reading.profiles?.values() ?? [])].some((p) => p.has(NARROW));
+
+interface Walk {
+  blocked: boolean;
+  width: number;
+}
+const pathMinimum = maxOf(RULESETS.map((r) => r.minPathClearWidthMm));
+
+/**
+ * Record widths up to the strictest gated minimum. A walk that stops is
+ * always worse than one that reaches the room, even at the same width.
+ * Keep ids independent of names and of source spans shifted by insertion.
+ */
+function walkGrades(source: string, env: AnalyzeOptions): Map<string, Walk> | null {
+  const { ir, levels } = resolvePlan(source, env);
+  if (!ir) return null;
+  const take = ownAllowance();
+  const grades = new Map<string, Walk>();
+  const open = (mm: number): Walk => ({ blocked: false, width: Math.min(mm, pathMinimum) });
+  for (const st of storeysOf(ir, levels)) {
+    const ctx = buildLintContext(st.ir, DEFAULT_RULESET, LINT_RULES, st.building);
+    const arrivals = ctx.building.arrivalShafts;
+    // As in lint's walkOf, read standing columns once for both views.
+    const allowance = pairAllowance(ctx.building.planSteps);
+    const { solids } = walkSolids(ctx.furniture, ctx.columns, { ...ctx, walls: st.ir.walls }, (n) => allowance.take(n));
+    const navCache: NavCache = {};
+    const walk = ctx.walkAccess();
+    const all = ctx.arrivalAccess();
+    // Match pathTooNarrow's own-door view. The arrival graph already
+    // excludes balcony and roof doors that do not serve as entrances.
+    const own = new Set<string>();
+    const kept = ctx.walkWays();
+    if (kept) {
+      if (!take(all.entrances.length + all.edges.length)) return null;
+      const arrivals = new Set(all.entrances);
+      for (const e of all.edges)
+        if (arrivals.has(e.doorId) && !kept.has(e.doorId))
+          own.add(e.between[0] === EXTERIOR_NODE ? e.between[1] : e.between[0]);
+    }
+    for (const access of own.size ? [walk, all] : [walk]) {
+      const main = access === walk;
+      const model = computeCirculation(
+        ctx.rooms,
+        st.ir.walls,
+        ctx.doors,
+        ctx.openings,
+        solids,
+        walkedFromShafts(access, arrivals, ctx.rooms, st.ir),
+        ctx.rules.tolMm,
+        undefined,
+        ctx.verticals,
+        ctx.voids,
+        arrivals,
+        { navCache, routes: main },
+        ctx.openRuns,
+      );
+      if (!model) continue;
+      if (!take(model.rooms.length + (model.blocked?.length ?? 0) + model.routes.length)) return null;
+      const key = `${st.level ?? ""}|${main}|`;
+      // For a room with its own entrance, only losing the main walk
+      // matters in this view. Measure its usable width from all arrivals.
+      for (const r of model.rooms) {
+        const back = own.has(r.roomId);
+        if (main || back) grades.set(key + r.roomId, open(main && back ? pathMinimum : r.bottleneckClearWidthMm));
+      }
+      for (const b of model.blocked ?? [])
+        if (main || own.has(b.roomId)) grades.set(key + b.roomId, { blocked: true, width: b.widestWayInMm });
+      for (const r of model.routes) grades.set(`${key}${r.fromRoomId}|${r.toRoomId}`, open(r.bottleneckClearWidthMm));
+    }
+  }
+  return grades;
+}
+
 export interface FurnishStageResult extends FinishResult {
   /** The compile checks this run made — at most {@link furnishCheckBound}. */
   checks: number;
@@ -462,6 +547,7 @@ export function furnishStage(
   let checks = 0;
   /** The codes the last {@link refusal} measured, for an upgrade to compare with ({@link upgradeOf}). */
   let measured: FurnishCodes = before;
+  let walks: Map<string, Walk> | null = null;
   /** null when `candidate` is no worse than the plan so far; otherwise what it would add. */
   const refusal = (candidate: string): string[] | null => {
     checks++;
@@ -472,6 +558,17 @@ export function furnishStage(
     );
     if (gained.length > 0) return gained;
     if (after.errors) return ["E_PARSE"];
+    if (hasNarrowWalk(before) && hasNarrowWalk(after)) {
+      walks ??= walkGrades(render([]), env);
+      const now = walkGrades(candidate, env);
+      if (!walks || !now) return [NARROW];
+      for (const [route, grade] of now) {
+        const prior = walks.get(route);
+        // Furnishing can change which bath is nearest to a bedroom.
+        if (!prior) continue;
+        if (prior.blocked !== grade.blocked ? grade.blocked : grade.width < prior.width) return [NARROW];
+      }
+    }
     for (const k of sourceConflicts(candidate, env).conflicts.keys())
       if (!conflicts.has(k)) return [CONFLICT_CODE[k.split("|")[1] ?? ""] ?? "W_FURNITURE_OVERLAP"];
     return null;
@@ -484,6 +581,7 @@ export function furnishStage(
     const out = render(texts);
     const was = before;
     before = codesOf(out);
+    walks = null;
     const gained = gainedCodes(was, before);
     if (gained.includes(BED_HEAD_ADVICE))
       note(
@@ -564,6 +662,7 @@ export function furnishStage(
     /** Is `r` on the floor under the stair landing the door stands on (RM9.491)? */
     const above = (d: RDoor | ROpening, r: BBox): boolean => aboveAt(d, r, lintCtx.verticals);
     const passages = [...doors, ...openings];
+    const wallsFor = clearOfWalls(segs, passages);
     const { parts } = floorColumns(lintCtx);
     const take = ownAllowance();
     /** Is the piece off every column, and its front not closed by one, as `W_FURNITURE_OVERLAP` and
@@ -605,6 +704,8 @@ export function furnishStage(
       }
       // A relational room (`right-of a …`) is furnished as an absolute one is: rooms are placed
       // before any furniture resolves (ADR 0028 §1), so `in <room> anchor` reads its final box.
+      const offWalls = wallsFor(room);
+      const clearPiece = (p: Placed): boolean => offWalls(p.rect) && (!p.strip || offWalls(p.strip));
       const groups = groupsFor(uses);
       /** Read the room for a proposal. An upgrade also keeps every WC's access zone clear. */
       const siteOf = (zone: ClearWorld | null, original = false): Site =>
@@ -617,6 +718,7 @@ export function furnishStage(
           doors,
           above,
           offColumns,
+          clearPiece,
           exits.filter((x) => x.room === room.id),
           stairs,
           gaps,
@@ -686,7 +788,14 @@ export function furnishStage(
         const text = "stmts" in paste ? paste.stmts[0] : undefined;
         if (text === undefined || text.includes(" at (")) return null;
         budget--;
-        if (refusal(render([...placed.map((p) => p.text), text])) !== null) return null;
+        const candidate = render([...placed.map((p) => p.text), text]);
+        if (refusal(candidate) !== null) return null;
+        // The hint comes from lint's search, outside Site.fits. Read the actual
+        // footprint on this floor before accepting its more permissive placement.
+        const result = resolvePlan(candidate, env);
+        const floor = st.level === undefined ? result.ir : result.levels.find((l) => l.level === st.level)?.ir;
+        if (!floor || floor.elements.some((e) => e.kind === "furniture" && e.room === room.id && !offWalls(footOf(e))))
+          return null;
         // Only `text` and `use` are read from here on (accept, and the next settle question);
         // the geometry fields describe no candidate of the stage's own and are left empty.
         return {
@@ -792,7 +901,10 @@ export function furnishStage(
           const now = count(got);
           const most = MAX_PIECES_PER_ROOM + (landless && landed ? 1 : 0);
           if (got.length > most || [...held1].some(([w, n]) => (now.get(w) ?? 0) < n)) return null;
-          return { got, landed };
+          // Reject the whole upgrade before checking it. Moving one piece
+          // around a wall here would let a different layout jump ahead of
+          // the hob-first fallback even when the latter is already clear.
+          return got.every(clearPiece) ? { got, landed } : null;
         };
         // With `trim`, a layout offers no optional piece `first` lacks (the gate left it out), the
         // hob's second worktop excepted.
@@ -1502,8 +1614,6 @@ class Site {
   private readonly floors: readonly BBox[];
   /** A polygon's ring; absent on a rectangle, whose path reads none of the members below. */
   private readonly ring: readonly Point[] | undefined;
-  /** The bands of the straight walls of the storey, which a piece on a polygon's floor keeps off. */
-  private readonly bands: readonly BBox[];
   /** The inner face of the wall behind a polygon's run, as `flush` resolves it. */
   private readonly faceOf: (run: EdgeLine, edge: RectEdge) => number | null;
   /** How many of the four edges have a wall behind them. */
@@ -1526,6 +1636,7 @@ class Site {
     private readonly above: (d: RDoor | ROpening, r: BBox) => boolean,
     /** Is a piece off the storey's columns, and its front open past them? */
     private readonly offColumns: (p: Placed) => boolean,
+    private readonly clearPiece: (p: Placed) => boolean,
     /** The clear floor inside this room's exterior exits. */
     private readonly exits: readonly ExitApproachStrip[],
     /** The flights and landings on this storey. */
@@ -1549,7 +1660,6 @@ class Site {
     const scanned = ring ? walls.filter((w) => w.status !== "demolish") : walls;
     const scannedSegs = ring ? scanned.flatMap((w) => segmentsOfWall(w)) : segs;
     this.faceOf = (run, edge) => innerFaceOfRoomEdge(runRect(run), edge, scanned, FIXTURE_WALL_TOL_MM, scannedSegs);
-    this.bands = ring ? scannedSegs.flatMap(wallBand) : [];
     const sides: Readonly<Record<RectEdge, EdgeLine[]>> | null = ring
       ? {
           top: extremeRuns(ring, "top"),
@@ -1978,18 +2088,19 @@ class Site {
    *  asks is left with every piece placed (counting a rug, which the rule does not: stricter). */
   private fits(p: Placed, placed: readonly Placed[]): boolean {
     const c = this.clear;
-    const { ring, bands } = this;
+    const { ring } = this;
     // The run scan checked the actual face over this piece. A thicker wall farther along the
     // same edge must not push the piece off that face.
     const back = p.onRoomEdge ? p.edge : null;
     const inside = (r: BBox): boolean =>
       ring
-        ? rectInRing(r, ring) && !bands.some((b) => rectsOverlap(b, r))
+        ? rectInRing(r, ring)
         : (back === "left" || r.x >= c.x0 - EPS) &&
           (back === "top" || r.y >= c.y0 - EPS) &&
           (back === "right" || r.x + r.w <= c.x1 + EPS) &&
           (back === "bottom" || r.y + r.h <= c.y1 + EPS);
     if (p.rect.w <= 0 || p.rect.h <= 0 || !inside(p.rect) || (p.strip && !inside(p.strip))) return false;
+    if (this.zone === null && !this.clearPiece(p)) return false;
     const taken = (z: BBox): boolean => rectsOverlap(z, p.rect) || (p.strip !== null && rectsOverlap(z, p.strip));
     if (this.stairs.some(taken) || this.gaps.some(taken) || !this.offColumns(p)) return false;
     const behind = p.item.place === "front" ? placed[placed.length - 1] : undefined;
@@ -2024,15 +2135,113 @@ class Site {
   }
 }
 
+/**
+ * The clear floor excludes the whole wall thickness, even below the collision
+ * rule's reporting tolerance. Cut only floor-level doors and cased openings
+ * on their host segment. Even floor-length glazing is not a passage.
+ * Share the index and allowance across all the storey's proposals and retries.
+ */
+function clearOfWalls(
+  segs: readonly WallSegment[],
+  openings: readonly (RDoor | ROpening)[],
+): (room: RRoom) => (r: BBox) => boolean {
+  // As for offColumns, when a pre-check cannot be paid the ordinary
+  // compile and lint checks still apply. No untested candidate is counted
+  // as a wall collision.
+  const defer = () => true;
+  if (!segs.length) return () => defer;
+  const take = ownAllowance();
+  const short = new Error("wall allowance");
+  const pay = (n: number): void => {
+    if (!take(n)) throw short;
+  };
+  if (!take(segs.length + openings.length)) return () => defer;
+  const key = (s: WallSegment) => `${s.wallId}|${s.index}`;
+  const cuts = new Map<string, (RDoor | ROpening)[]>();
+  for (const o of openings) {
+    if (!o.host || (o.kind === "door" && o.sill)) continue;
+    const k = key(o.host);
+    const list = cuts.get(k) ?? [];
+    list.push(o);
+    cuts.set(k, list);
+  }
+  // Sort each straight run once so even a very short solid interval beside
+  // a passage counts. The lint helper allows 1 mm along a segment.
+  for (const holes of cuts.values()) {
+    if (holes.length < 2) continue;
+    if (!take(holes.length * (1 + Math.ceil(Math.log2(holes.length))))) return () => defer;
+    const host = holes[0]!.host!;
+    const axis = host.a.x === host.b.x ? "y" : "x";
+    holes.sort((a, b) => a.at[axis] - a.width / 2 - (b.at[axis] - b.width / 2));
+  }
+  // Most segments have no cut. Share their empty list across all candidates.
+  const uncut: (RDoor | ROpening)[] = [];
+  const bodies = segs.map((s) => ({ s, band: wallBand(s), holes: cuts.get(key(s)) ?? uncut }));
+  const index = () =>
+    costedOverlapIndex(
+      segs.map((s) => {
+        const b = segBox(s);
+        const h = s.thickness / 2;
+        return { minX: b.minX - h, minY: b.minY - h, maxX: b.maxX + h, maxY: b.maxY + h };
+      }),
+      (reads) => pay(Math.ceil(reads / RING_READS_PER_STEP)),
+    );
+  let near: ReturnType<typeof index>;
+  try {
+    pay(segs.length);
+    near = index();
+  } catch (e) {
+    if (e !== short) throw e;
+    return () => defer;
+  }
+  return (room) => {
+    let local: number[];
+    try {
+      const { at, size } = room;
+      local = near({ minX: at.x, minY: at.y, maxX: at.x + size.w, maxY: at.y + size.h });
+    } catch (e) {
+      if (e !== short) throw e;
+      return defer;
+    }
+    return (r) => {
+      if (!take(local.length)) return true;
+      try {
+        for (const i of local) {
+          const { s, band, holes } = bodies[i]!;
+          if (!band) {
+            if (wallIntrusionDepth(r, s, holes, pay) > EPS) return false;
+            continue;
+          }
+          const { ox, oy } = rectOverlapAmounts(band, r);
+          // against() rounds its offset to the nearest millimetre. The
+          // same half-millimetre contact allowance applies to pasted hints.
+          if (ox <= EPS || oy <= EPS) continue;
+          if (!holes.length) return false;
+          if (!take(holes.length)) return true;
+          const axis = s.a.x === s.b.x ? "y" : "x";
+          let lo = Math.max(band[axis], r[axis]);
+          const hi = lo + (axis === "x" ? ox : oy);
+          for (const o of holes) {
+            if (o.at[axis] - o.width / 2 > lo + EPS) break;
+            lo = Math.max(lo, o.at[axis] + o.width / 2);
+          }
+          if (hi - lo > EPS) return false;
+        }
+      } catch (e) {
+        if (e !== short) throw e;
+      }
+      return true;
+    };
+  };
+}
+
 /** The band of a straight axis-aligned wall segment, as a rectangle; none for any other. */
-function wallBand(s: WallSegment): BBox[] {
-  if (s.arc) return [];
-  const half = s.thickness / 2;
-  if (s.a.y === s.b.y)
-    return [{ x: Math.min(s.a.x, s.b.x), y: s.a.y - half, w: Math.abs(s.b.x - s.a.x), h: s.thickness }];
-  if (s.a.x === s.b.x)
-    return [{ x: s.a.x - half, y: Math.min(s.a.y, s.b.y), w: s.thickness, h: Math.abs(s.b.y - s.a.y) }];
-  return [];
+function wallBand(s: WallSegment): BBox | null {
+  if (s.arc) return null;
+  const { a, b, thickness } = s;
+  if (a.y === b.y) return { x: Math.min(a.x, b.x), y: a.y - thickness / 2, w: Math.abs(b.x - a.x), h: thickness };
+  if (a.x === b.x) return { x: a.x - thickness / 2, y: Math.min(a.y, b.y), w: thickness, h: Math.abs(b.y - a.y) };
+  return null;
 }
 
 /**
