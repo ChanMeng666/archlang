@@ -422,6 +422,19 @@ describe("a window's reveal, sill and board (§2.2)", () => {
   // A 1200 mm window in the shell's top run (y = 0): the room is below it, the outside above.
   const win = mesh(plan(`${SHELL} ${ROOM} window id=w at (3000,0) width 1200 wall shell`));
 
+  it.each([350, 3000])("puts the sill outside a 1000 mm wall with %i mm of floor", (depth) => {
+    const inset = depth === 350 ? 500 : 510;
+    const src = plan(
+      `wall id=s exterior thickness 1000 { (0,0) (6000,0) } room id=r at (0,${inset}) size 6000x${depth} uses living window id=w on s at 3000 width 1200`,
+    );
+    const m = mesh(src);
+    expect(rows(m, "w")).toContainEqual(["window-inside-probe", "+normal"]);
+    const sill = node(m, "L1/window:w:sill")!;
+    expect(extent(sill.shells)[2][0]).toBe(-700 * MM);
+    expect(extent(node(m, "L1/window:w:board")!.shells)[2][1]).toBeGreaterThan(500 * MM);
+    expect(compile(src).svg).toContain('points="2200,-500 2200,-700 3800,-700 3800,-500"');
+  });
+
   it("sizes them off the host's thickness, the sill's nose and horns the core's 0.2 t", () => {
     expect(rows(win, "w")).toEqual([
       ["window-inside-probe", "+normal"],
