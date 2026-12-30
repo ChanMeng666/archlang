@@ -11,6 +11,7 @@
  * character counts. {@link inkExtent} is the same box at the width the text draws.
  */
 
+import { pointAt, translated } from "./algebra/coordinates.js";
 import type { Point } from "./ast.js";
 import type { ScenePrim } from "./scene.js";
 import { EM_PER_CHAR, inkWidth, textWidth } from "./text-metrics.js";
@@ -150,7 +151,7 @@ export function textLines(prim: Extract<ScenePrim, { t: "text" }>): TextLine[] {
   const block = prim.block;
   if (!block) return [{ value: prim.value, at: prim.at }];
   const mid = (block.lines.length - 1) / 2;
-  return block.lines.map((value, i) => ({ value, at: { x: prim.at.x, y: prim.at.y + (i - mid) * block.pitch } }));
+  return block.lines.map((value, i) => ({ value, at: pointAt(prim.at.x, prim.at.y + (i - mid) * block.pitch) }));
 }
 
 /**
@@ -231,11 +232,11 @@ export function textBox(prim: Extract<ScenePrim, { t: "text" }>, width?: number)
   const w = width ?? extent.w;
   const h = extent.h;
   const th = ((prim.rotate ?? 0) * Math.PI) / 180;
-  const u = { x: Math.cos(th), y: Math.sin(th) };
-  const v = { x: -u.y, y: u.x };
+  const u = pointAt(Math.cos(th), Math.sin(th));
+  const v = pointAt(-u.y, u.x);
   const shift = prim.anchor === "start" ? w / 2 : prim.anchor === "end" ? -w / 2 : 0;
-  const c = { x: prim.at.x + u.x * shift, y: prim.at.y + u.y * shift };
-  const at = (a: number, b: number): Point => ({ x: c.x + u.x * a + v.x * b, y: c.y + u.y * a + v.y * b });
+  const c = translated(prim.at, u, shift);
+  const at = (a: number, b: number): Point => pointAt(c.x + u.x * a + v.x * b, c.y + u.y * a + v.y * b);
   const rect = [at(-w / 2, -h / 2), at(w / 2, -h / 2), at(w / 2, h / 2), at(-w / 2, h / 2)];
   const box = emptyBox();
   for (const p of rect) grow(box, p);

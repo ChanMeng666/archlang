@@ -38,6 +38,7 @@
  * scale-free sine test, so a 60 mm jog and a 60 m facade are judged by the same angle.
  */
 
+import { determinant, difference, innerProduct, pointAt } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import type { Arc } from "./arc.js";
 import { arcPointAt } from "./arc.js";
@@ -56,17 +57,17 @@ export interface Vec2 {
 export const PARALLEL_SIN = 1e-12;
 
 /** 2D cross product (the z of the 3D one): `> 0` means `b` is clockwise from `a` on screen. */
-export const cross2 = (a: Vec2, b: Vec2): number => a.x * b.y - a.y * b.x;
+export const cross2 = determinant;
 /** 2D dot product. */
-export const dot2 = (a: Vec2, b: Vec2): number => a.x * b.x + a.y * b.y;
+export const dot2 = innerProduct;
 /** `d` rotated 90° — to the **right of travel** in y-down screen space. */
-export const perp = (d: Vec2): Vec2 => ({ x: -d.y, y: d.x });
-/** `b − a`. */
-export const sub2 = (a: Point, b: Point): Vec2 => ({ x: a.x - b.x, y: a.y - b.y });
+export const perp = (d: Vec2): Vec2 => pointAt(-d.y, d.x);
+/** `a − b`. */
+export const sub2 = difference;
 /** Unit vector, or `(0,0)` for a zero vector (never NaN). */
 export function unit2(v: Vec2): Vec2 {
   const l = Math.hypot(v.x, v.y);
-  return l === 0 ? { x: 0, y: 0 } : { x: v.x / l, y: v.y / l };
+  return l === 0 ? pointAt(0, 0) : pointAt(v.x / l, v.y / l);
 }
 
 /** Are two directions parallel (within {@link PARALLEL_SIN})? */
@@ -103,8 +104,8 @@ export function lineLineParams(P: Point, d: Vec2, Q: Point, e: Vec2): { s: numbe
  */
 export function meetLines(P: Point, d: Vec2, Q: Point, e: Vec2): Point | null {
   // Exact rectilinear short circuit, both orderings.
-  if (d.x === 0 && d.y !== 0 && e.y === 0 && e.x !== 0) return { x: P.x, y: Q.y };
-  if (d.y === 0 && d.x !== 0 && e.x === 0 && e.y !== 0) return { x: Q.x, y: P.y };
+  if (d.x === 0 && d.y !== 0 && e.y === 0 && e.x !== 0) return pointAt(P.x, Q.y);
+  if (d.y === 0 && d.x !== 0 && e.x === 0 && e.y !== 0) return pointAt(Q.x, P.y);
   if (parallel(d, e)) return null;
   const a1 = d.y;
   const b1 = -d.x;
@@ -113,7 +114,7 @@ export function meetLines(P: Point, d: Vec2, Q: Point, e: Vec2): Point | null {
   const b2 = -e.x;
   const c2 = e.y * Q.x - e.x * Q.y;
   const det = a1 * b2 - a2 * b1;
-  return { x: (c1 * b2 - c2 * b1) / det, y: (a1 * c2 - a2 * c1) / det };
+  return pointAt((c1 * b2 - c2 * b1) / det, (a1 * c2 - a2 * c1) / det);
 }
 
 /**
@@ -160,13 +161,10 @@ export function circleCircle(c1: Point, r1: number, c2: Point, r2: number): Poin
   const k = Math.sqrt(Math.max(0, k2));
   const bx = c1.x + (a * dx) / D;
   const by = c1.y + (a * dy) / D;
-  if (k === 0) return [{ x: bx, y: by }];
+  if (k === 0) return [pointAt(bx, by)];
   const px = (-dy / D) * k;
   const py = (dx / D) * k;
-  const out = [
-    { x: bx + px, y: by + py },
-    { x: bx - px, y: by - py },
-  ];
+  const out = [pointAt(bx + px, by + py), pointAt(bx - px, by - py)];
   out.sort((p, q) => p.x - q.x || p.y - q.y);
   return out;
 }

@@ -10,9 +10,8 @@
  * pattern and fails if the two copies differ, so a parser that drifted cannot pass over a table
  * the build reads differently.
  *
- * The optional trailing comma in the pattern is not cosmetic: Biome's 120-column formatter breaks
- * these rows across four lines and adds one, so a pattern that demanded `"]` would match zero
- * rows the moment anyone ran `npm run lint:fix`.
+ * The three quoted strings are menu data. The static blurb follows as a line comment
+ * inside the row so the browser never has to load or discard that text.
  *
  * Plain JavaScript with no package dependency, so a Node build script and the vitest suite import the
  * same function.
@@ -170,9 +169,9 @@ export function parseExampleRows(src) {
         "restore the shape, or update this parser and test/playground-examples-rows.test.ts together.",
     );
   }
-  const rows = [...block[1].matchAll(/\[\s*"([^"]+)",\s*"([^"]+)",\s*"([^"]+)",\s*"((?:[^"\\]|\\.)*)"\s*,?\s*\]/g)].map(
-    (m) => ({ name: m[1], label: m[2], group: m[3], blurb: m[4] }),
-  );
+  const rows = [
+    ...block[1].matchAll(/\[\s*"([^"]+)",\s*"([^"]+)",\s*"([^"]+)",\s*\/\/ Blurb: ([^\r\n]+)\r?\n\s*\]/g),
+  ].map((m) => ({ name: m[1], label: m[2], group: m[3], blurb: m[4] }));
   if (rows.length === 0) throw new Error(`${EXAMPLES_TS}: EXAMPLE_ROWS parsed to zero rows.`);
   return rows;
 }

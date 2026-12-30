@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and exit codes stay the same.
 - [Related work and open questions](https://archlang.uk/related-work) lists related work for
   ArchLang's diagnostics, edits and checks, what was read of each, and links to unresolved problems.
+- In the repository only: `scripts/slip-sweep.ts` measures where the first diagnostic points
+  after one edit to a clean example and whether the default dry run restores the original bytes.
 
 ### Fixed
 
