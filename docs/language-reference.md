@@ -60,8 +60,9 @@ A file without line breaks gets LF. On a single-line plan such as `plan "P" { �
 `archlang fmt` keeps LF, CRLF or CR on files and standard input. Standard output,
 `--json` and `--write` use the same formatted text. Once the file is formatted,
 `archlang fmt plan.arch --json` reports `changed: false`. The MCP `fmt` tool uses
-the same rule. `archlang repair plan.arch -o fixed.arch` also keeps the input line endings
-when it writes a repair to a file. A repair preview can still use LF.
+the same rule. `archlang repair plan.arch -o fixed.arch` and its `--json` preview
+keep each original line ending, even in a file with mixed endings. The `repair()`
+API and the MCP `repair` tool preserve them too.
 
 When a file mixes LF and CRLF, a whole-file reprint preserves endings on a
 best-effort basis. It matches identical lines first, then pairs the remaining
@@ -4081,7 +4082,8 @@ it. What closes nothing:
   narrower gap there is closed. Only loose ends are measured: a narrow passage between two lines that
   run past each other stays open, and so does one beside an end that stands on another wall or fence.
 - **A `garden_gate`** standing in the fence: it opens the fence that runs along its back edge, within
-  1 mm of it. Farther off it opens nothing, and the hint of `W_NO_ENTRANCE` names it.
+  1 mm of it. Farther off it opens nothing. The `W_NO_ENTRANCE` hint can point out a
+  misplaced gate when the fence is less than 600 mm from its back edge or crosses its swing.
 - **A door or `opening` in a garden wall**, one with no room on either side, whatever its width.
 - **A `stair`, `elevator` or `escalator`** standing on the ground, in no room: it leads out, as the
   stair of a basement's sunken yard does.
@@ -4110,9 +4112,11 @@ round a house rescales the line weights — exactly as a far-flung `column` or a
 most garden edges are, taken verbatim and implicitly closed. Never both — the parser takes
 whichever word follows the kind, exactly as `room` does.
 
-Everything measured comes from the **shape**, never the bounding box: the area is the exact
-shoelace, and the drawn label sits at the ring's pole of inaccessibility, so a concave
-terrace's name lands on the terrace.
+The shoelace formula gives the polygon's area. The label starts at the polygon's
+centroid. If the centroid falls outside, as it can on a concave terrace, the label
+starts at an interior point that maximises clearance from the edges (the approximate
+pole of inaccessibility). For example,
+`outdoor paving polygon (0,0) (4000,0) (0,3000) label "A"` starts its label at x = 1333.33 mm.
 
 #### The label
 
@@ -4227,13 +4231,17 @@ declares a surface:
             "floor_area_m2": 84, "outdoor_area_m2": 402.3 }
 ```
 
-Two advisory rules:
-[`W_OUTDOOR_OVERLAPS_ROOM`](error-codes.md#w_outdoor_overlaps_room) (ground laid over a
-room's floor — double-counted by anything adding the two totals; a surface merely *abutting*
-the house does not trip it; the footprint of a surface's `steps` is read too) and
-[`W_BALCONY_NO_DOOR`](error-codes.md#w_balcony_no_door) (a balcony with no door **or
-window** within a wall thickness of any edge; a window whose authored `sill` is above 0 does not
-count, one with no `sill` clause does).
+Two advisory rules check the ground.
+
+[`W_OUTDOOR_OVERLAPS_ROOM`](error-codes.md#w_outdoor_overlaps_room) flags a surface or
+its `steps` overlapping a room's floor. A shared edge is fine. The check
+follows chords along curved room edges, so it can miss a thin overlap between an arc
+and its chord. Adding the floor and ground totals counts any overlap twice.
+
+[`W_BALCONY_NO_DOOR`](error-codes.md#w_balcony_no_door) checks whether a door or usable
+window reaches the balcony. Each opening can be up to one thickness of its own wall
+from a balcony edge. A window with an authored `sill` above 0 cannot serve the balcony.
+An omitted `sill` permits access unless the window is `fixed` or `tilt`.
 
 Refusals: [`E_OUTDOOR_SIZE`](error-codes.md#e_outdoor_size),
 [`E_OUTDOOR_POLY_DEGENERATE`](error-codes.md#e_outdoor_poly_degenerate) (which also covers
@@ -4314,9 +4322,10 @@ declares one:
 "fences": [ { "id": "f", "style": "picket", "length_mm": 42000, "closed": true } ]
 ```
 
-`length_mm` is summed along the segments, plus the closing one when the run is `close`d —
-a diagonal run is measured exactly, not by its bounding box. It joins the page bounds, so
-a fence at the edge of the lot is not clipped away.
+`length_mm` sums the lengths of the straight segments, including diagonals.
+With three or more points, `close` adds the segment back to the first point.
+Two points have no closing segment, so `fence { (0,0) (3000,4000) close }` measures 5000 mm
+and reports `closed: true`. The page bounds include the fence, even at the edge of the lot.
 
 An `arc` edge inside a fence body is
 [`E_FENCE_CURVED`](error-codes.md#e_fence_curved): the post pitch, the panel offset and the
@@ -5084,18 +5093,33 @@ by level then the plan's: the statement, form, grade, targets, `holds`, `residua
 `keeps` before `next`. Both keys are present only when the plan declares a keep.
 
 `archlang impact` (`--set NAME=value` or `--against old.arch`) adds a `keeps` section after
-`diagnostics` when either side declares a keep: each keep is matched across the two versions by
-its storey, its text and its place among keeps of the same text (so a keep a `for` loop repeats
-is told apart by order), and listed under `broke` (broken after, and held before or its residual
-moved), `healed`, `held` (held on both sides while its grade, a target it names or its residual
-changed), `added` or `removed`, with its residual before and after (for a `site coverage` or `site far` keep the ratio's, marked
-`unit: "ratio"`; a site keep also carries `unknown`, `omitted` and `outside_lot` for each side they
-apply to, a setback every side's residual under `sides`, and a side that measured nothing has no
-residual and prints `not measured` with the reason), the targets whose position or
-size changed on its own storey, its `occurrence` among keeps of its text and its span; the rest
-count in `unchanged_count`. A keep whose grade an edit changed carries `grade: { before, after }`,
-and counts as `broke` when it is a broken hard keep after, or `healed` when it was one before. A broken hard keep is reported there once:
-its `W_KEEP_VIOLATED` is not also counted under `diagnostics`.
+`diagnostics` when both versions resolve and either declares a keep. It matches each keep by
+storey, placed instance and formatted text. For repeats such as a `for` loop, equal evaluated
+limits pair first, then the remaining occurrences pair in source order. Changing a number
+written directly in the `keep` changes its text, so the old keep is `removed` and the new
+one is `added`.
+
+A newly failing keep goes under `broke`. One that still fails appears there when its
+residual or limit changes or its grade changes to or from `hard`. A keep goes under `healed`
+only if it failed before and holds now. One that holds on both sides goes under `held` when
+its grade, a target it names, its residual or its limit changes. A limit change appears even
+when the measurement moves by the same amount and the residual stays the same. A keep present
+on one side only is `added` or `removed`. The rest count in `unchanged_count`.
+
+Each row gives the residual on each side where it was measured, the targets whose position
+or size changed on the keep's storey, its `occurrence` and its span. A `site coverage` or
+`site far` keep marks its residual with `unit: "ratio"`. A site keep also carries `unknown`,
+`omitted` and `outside_lot` for each side they apply to, and a setback lists each side's
+residual under `sides`. A side that measured nothing has no residual and prints
+`not measured` with the reason.
+
+A grade change appears as `grade: { before, after }`. A still-failing keep that went from
+`hard` to `soft` therefore appears under `broke` even when its residual stayed the same.
+This accounts for the disappearing `W_KEEP_VIOLATED` once, outside `diagnostics`.
+When the same keep text evaluates to a different requirement, its row adds
+`limit_mm: { before, after }` and the summary prints both values. The units match the residual
+(coverage as a fraction of 1). A setback with several sides gives each changed limit under
+the corresponding entry in `sides`.
 
 **Locks, without syntax.** `archlang impact new.arch --against old.arch --lock shell,entry,w1`
 names elements that must not change between the two versions; it adds nothing to the language.

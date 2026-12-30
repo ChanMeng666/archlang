@@ -12,6 +12,8 @@
 
 import { describe, expect, it } from "vitest";
 import { compile, describe as describePlan, format, formatChecked, lint, repair } from "../src/index.js";
+import { readsBack } from "../src/format.js";
+import { parse } from "../src/parser.js";
 import { lex } from "../src/lexer.js";
 import { fmtSource, plainDigits } from "../src/num-format.js";
 import { fmtLiteral } from "../src/num-format-literal.js";
@@ -187,14 +189,25 @@ describe("format() keeps a literal's precision (M.8)", () => {
   });
 });
 
-describe("only format() prints losslessly", () => {
-  it("repair, the other caller of formatPlan, keeps the 3 dp printer for the values it computes", () => {
-    // `repair` writes positions it computed; their last digits are float noise, so it keeps
-    // fmtSource (src/repair.ts `printed`). A 4 dp literal in the same file is printed by it at
-    // 3 dp, as before: that is outside M.8, which is `arch fmt`.
+describe("repair retains existing literals (RM9.770)", () => {
+  it("moves the bed without disabling the room or accepting a rounded read-back", () => {
+    const src =
+      'plan "P" { wall w thickness 200 { (0,0) (3000,0) } furniture bed at (500,0) if 0.0004 > 0 { room at (4000,0) size 3000x3000 } }';
+    const r = repair(src);
+    expect(r.changed).toBe(true);
+    expect(r.unresolved).toEqual([]);
+    expect(r.source).toContain("at (500,100)");
+    expect(r.source).toContain("if 0.0004 > 0");
+    expect(compile(r.source).errors).toEqual([]);
+    expect(describePlan(r.source).rooms).toEqual(describePlan(src).rooms);
+    expect(readsBack(parse(src).plan!, src.replace("0.0004", "0"), true)).toBe(false);
+  });
+
+  it("repair keeps the 3 dp printer for the values it computes", () => {
+    // The new position rounds at the point of computation. The binding keeps all its digits.
     const src = `plan "P" {
   units mm
-  wall id=w exterior thickness 100 { (0,0) (4000,0) (4000,3000) (0,3000) close }
+  wall id=w exterior thickness 100.0008 { (0,0) (4000,0) (4000,3000) (0,3000) close }
   room id=r at (0,0) size 4000x3000 label "R"
   furniture id=f bed at (-200,1000) size 1600x2000
   let k = 1.0005
@@ -202,8 +215,9 @@ describe("only format() prints losslessly", () => {
 `;
     const r = repair(src);
     expect(r.changed).toBe(true);
-    expect(r.source).toContain("let k = 1.001");
-    // …and the swap inside format() never leaks: a later repair still prints 3 dp.
+    expect(r.source).toContain("let k = 1.0005");
+    expect(r.source).toContain("thickness 100.0008");
+    expect(r.source).toContain("bed at (50,950)");
     format(src);
     expect(repair(src).source).toBe(r.source);
   });
@@ -421,14 +435,14 @@ describe("repair verifies the edited tree before accepting its print (RM9.632)",
     expect(fixed.changed).toBe(true);
     expect(fixed.unresolved).toEqual([]);
     expect(fixed.changes).toMatchObject([{ id: "f", kind: "moved", to: { x: 50, y: 1000 } }]);
-    expect(fixed.source).toContain("north up\ngrid 50\n  rotate(90)");
+    expect(fixed.source).toBe(src.replace("(-200,1000)", "(50,1000)"));
     const expected = compile(src.replace("(-200,1000)", "(50,1000)"));
     expect(expected.svg).not.toBe("");
     expect(compile(fixed.source).svg).toBe(expected.svg);
     expect(repair(fixed.source).changed).toBe(false);
   });
 
-  it("reports the refused reprint and claims no move when both layouts change the keep targets", () => {
+  it("preserves the keep targets even when a full reprint would change them", () => {
     const src = [
       'plan "P" {',
       ...box,
@@ -438,16 +452,14 @@ describe("repair verifies the edited tree before accepting its print (RM9.632)",
       "}",
     ].join("\n");
     expect(compile(src).errors).toEqual([]);
-    expect(repair(src)).toMatchObject({
-      changed: false,
-      source: src,
-      changes: [],
-      unresolved: [
-        {
-          id: "plan",
-          reason: expect.stringContaining("reprinting would change"),
-        },
-      ],
+    expect(formatChecked(src)).toMatchObject({ parsed: false, refusal: "readback", formatted: src });
+    const fixed = repair(src);
+    expect(fixed).toMatchObject({
+      changed: true,
+      source: src.replace("(-200,1000)", "(50,1000)"),
+      changes: [{ id: "f", to: { x: 50, y: 1000 } }],
+      unresolved: [],
     });
+    expect(describePlan(fixed.source).keeps).toMatchObject([{ targets: ["r", "b", "show", "route", "ped"] }]);
   });
 });

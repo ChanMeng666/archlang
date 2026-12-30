@@ -43,6 +43,7 @@ import { openBoundaryIds } from "./opening-junctions.js";
 import { alongHost, halfOn, keepOuts, clearAt, nearestClear, panelOf, type Standing } from "./host-spot.js";
 import { sortSteps } from "./room-tiling.js";
 import { fmt3 as numStr } from "./num-format.js";
+import { openingSource, refSpanOf } from "./id-spans.js";
 import { openingText } from "./statement-print-placed.js";
 
 /** A wall we can reference by id and re-project a point onto (a resolved wall). */
@@ -159,7 +160,23 @@ function rewrite(
   suggestion: Omit<FixSuggestion, "edits">,
 ): FixSuggestion[] | null {
   if (!node.span) return null;
-  return [{ ...suggestion, edits: [{ span: node.span, newText: emitOpening(node.kind, node, opts) }] }];
+  const { span } = node;
+  let newText: string;
+  if (opts.lead) {
+    // Keep the whole edit atomic with other fixes on this statement. Replace
+    // just the placement and remove the now-redundant wall selector, wherever
+    // it stood. The other clauses can contain arbitrary expressions and trivia.
+    const src = openingSource(node);
+    const at = refSpanOf(node, "atClause");
+    const wall = refSpanOf(node, "wallClause");
+    if (!src || !at || (node.wall && !wall)) return null;
+    const lead = opts.lead;
+    const pos = "mm" in lead ? numStr(lead.mm) : `${numStr(lead.pct)}%`;
+    const end = wall ? wall.start - Number(src[wall.start - 1] === " ") : span.end;
+    const tail = src.slice(at.end, end) + (wall ? src.slice(wall.end, span.end) : "");
+    newText = src.slice(span.start, at.start) + `on ${lead.wall} at ${pos}` + (/^\w/.test(tail) ? " " : "") + tail;
+  } else newText = emitOpening(node.kind, node, opts);
+  return [{ ...suggestion, edits: [{ span, newText }] }];
 }
 
 // A whole-statement rewrite cannot safely replace a line break: the
