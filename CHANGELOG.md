@@ -249,8 +249,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- A garden gate opens a fence only within 1 mm of its closed leaf. A fence through
-  the swing alone can no longer turn a courtyard door into an entrance.
+- A garden gate opens its full width when a fence meets the closed leaf within
+  1 mm, even on a slant. A fence crossing only the swing stays closed.
 - A deck covering water no longer makes a narrow gap in a fence passable. The gap
   check measures only the exposed parts of a water edge.
 - `W_BALCONY_NO_DOOR` uses each door or window's own wall thickness. A thicker wall
