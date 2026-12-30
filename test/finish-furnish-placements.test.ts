@@ -155,3 +155,23 @@ it("names each use sharing a required item only when it is missing", () => {
   expect(notes("800x800")).toEqual([expect.stringMatching(/bath.*wc/), expect.stringMatching(/wc.*basin/)]);
   expect(notes("4000x4000")).toEqual([]);
 });
+
+it("distinguishes a column from absent doors and earlier pieces", () => {
+  const office = room("1600x1000", "office");
+  const result = furnish(plan(office, walls, "column at (700,400) size 200x200"));
+  expect(result.changed).toBe(false);
+  expect(result.unresolved[0]?.reason).toMatch(/desk.*column/);
+  expect(result.unresolved[0]?.reason).not.toMatch(/doors|pieces before/);
+  expect(furnish(plan(office, walls)).changes[0]?.text).toContain("desk");
+});
+
+it("names the sink and stove run when only the sink fits", () => {
+  const kitchen = room("1300x1400", "kitchen");
+  const wall = partition(100, "(0,0) (1300,0)");
+  const result = furnish(plan(kitchen, wall));
+  expect(result.changed).toBe(false);
+  expect(result.unresolved[0]?.reason).toMatch(/kitchen_sink.*stove.*side by side/);
+  expect(
+    compile(plan(kitchen, wall, "furniture kitchen_sink against wall w offset 400 side left in r")).errors,
+  ).toEqual([]);
+});

@@ -714,14 +714,24 @@ export function furnishStage(
         accept(room, uses, set);
         return true;
       };
-      const nowhere = (item: FurnishItem, use: UseKind): string =>
-        site.walled === 0 && item.place !== "centre"
+      const nowhere = ({ item, use, blocked }: Dropped): string => {
+        const positions = (n: number) => `${n} position${n === 1 ? "" : "s"}`;
+        if (blocked.run)
+          return `the \`${item.category}\` fits in ${positions(blocked.run)} in ${said(room)}, but none of those positions fits the run with the \`stove\` side by side`;
+        if (blocked.columns || blocked.walls) {
+          const hits = [];
+          if (blocked.columns) hits.push(`a column blocked ${positions(blocked.columns)}`);
+          if (blocked.walls) hits.push(`${positions(blocked.walls)} failed the wall clearance check`);
+          return `furnish could not place the required \`${item.category}\` in ${said(room)} — ${hits.join(", ")}`;
+        }
+        return site.walled === 0 && item.place !== "centre"
           ? `${said(room)} has no wall selected for the required \`${item.category}\`. Furnish looks for straight walls covering at least half of a usable room edge`
           : `no position for the ${item.category === "counter" ? `worktop (\`counter\`, ${(item.sizes ?? []).map(([a]) => a).join(", ")} mm along)` : `required \`${item.category}\``} in ${said(room)} clears its walls, its doors${site.nearStair ? ", its stair" : ""}${site.nearGap ? ", the voids and shafts on its floor" : ""} and the pieces before it${
               site.hasUnnamed && item.place === "wall" && hasRun(use)
                 ? `. The ${use} run needs space for the pieces side by side. Each piece needs solid wall of one thickness across its full width, clear of any \`open between\``
                 : ""
             }`;
+      };
       const trials = (d: Dropped): string => {
         const n = d.tried ?? 0;
         const piece = `the required \`${d.item.category}\``;
@@ -733,7 +743,7 @@ export function furnishStage(
         const empty = kept.length === 0;
         for (const d of dropped) {
           reportedUses.add(d.use);
-          const why = d.codes || d.exhausted ? trials(d) : nowhere(d.item, d.use);
+          const why = d.codes || d.exhausted ? trials(d) : nowhere(d);
           const where =
             empty && uses.length === 1 && !d.codes && !d.exhausted
               ? ""
@@ -1008,16 +1018,17 @@ export function furnishStage(
         const absent: Dropped[] = [];
         for (const g of groups) {
           const mine: Placed[] = [];
-          let missing: FurnishItem | null = null;
+          let missing: Dropped | null = null;
           for (const [i, item] of g.items.entries()) {
-            const [c] = site.candidates(item, g.use, [...first, ...mine], followers(g.items, i));
+            const blocked: Blockers = {};
+            const [c] = site.candidates(item, g.use, [...first, ...mine], followers(g.items, i), [], blocked);
             if (c) mine.push(c);
             else if (item.required) {
-              missing = item;
+              missing = { use: g.use, item, blocked, codes: null };
               break;
             }
           }
-          if (missing) absent.push({ use: g.use, item: missing, codes: null });
+          if (missing) absent.push(missing);
           else pushAll(first, mine);
         }
         if (first.length === 0) return { pieces: first, dropped: absent };
@@ -1043,7 +1054,8 @@ export function furnishStage(
             let ok = false;
             let tried = 0;
             const rejected = new Set<string>();
-            const candidates = site.candidates(item, g.use, [...kept, ...mine], followers(g.items, i));
+            const blocked: Blockers = {};
+            const candidates = site.candidates(item, g.use, [...kept, ...mine], followers(g.items, i), [], blocked);
             for (const c of candidates) {
               if (tried === MAX_CHECKS_PER_PIECE || budget === 0) break;
               tried++;
@@ -1062,6 +1074,7 @@ export function furnishStage(
                 use: g.use,
                 item,
                 tried,
+                blocked,
                 codes: rejected.size ? [...rejected] : null,
                 exhausted: budget === 0 && tried < candidates.length,
               };
@@ -1212,8 +1225,16 @@ function floorGaps(st: Storey): BBox[] {
   return floorGapsOf(st.ir.elements).map((g) => g.rect);
 }
 
+/** Evidence from just one candidate list, before the compile checks. */
+interface Blockers {
+  columns?: number;
+  walls?: number;
+  run?: number;
+}
+
 /** A use left out of a room: the required piece that had no position, and the codes that refused it. */
 interface Dropped {
+  blocked: Blockers;
   use: UseKind;
   item: FurnishItem;
   codes: string[] | null;
@@ -1788,6 +1809,7 @@ class Site {
     after: readonly FurnishItem[] = [],
     /** Pieces a position is preferred for: those where each of them can then join come first. */
     prefer: readonly FurnishItem[] = [],
+    blocked?: Blockers,
   ): Placed[] {
     const out: Placed[] = [];
     const run = !this.original && hasRun(use);
@@ -1799,7 +1821,7 @@ class Site {
         const offer = (made: Unowned | null, windowOn: boolean): void => {
           if (!made) return;
           const p: Placed = { ...made, use };
-          if (!this.fits(p, placed)) return;
+          if (!this.fits(p, placed, blocked)) return;
           if (!(windowOn && this.glazed(p))) here.push(p);
           else if (!detail.tall && !isCookingSurface(category)) late.push(p);
         };
@@ -1885,6 +1907,7 @@ class Site {
       return true;
     };
     const kept = out.filter((c) => follows(c, after));
+    if (blocked && out.length && !kept.length) blocked.run = out.length;
     const yes = prefer.length === 0 ? kept : kept.filter((c) => follows(c, prefer));
     return yes.length === kept.length ? kept : [...yes, ...kept.filter((c) => !yes.includes(c))];
   }
@@ -2089,7 +2112,7 @@ class Site {
    *  and landing (its front strip as well: that is floor it is used from), and clear of `placed`?
    *  Inside an exterior exit it may stand only where the clear stretch `W_EXIT_APPROACH_BLOCKED`
    *  asks is left with every piece placed (counting a rug, which the rule does not: stricter). */
-  private fits(p: Placed, placed: readonly Placed[]): boolean {
+  private fits(p: Placed, placed: readonly Placed[], blocked?: Blockers): boolean {
     const c = this.clear;
     const { ring } = this;
     // The run scan checked the actual face over this piece. A thicker wall farther along the
@@ -2103,9 +2126,16 @@ class Site {
           (back === "right" || r.x + r.w <= c.x1 + EPS) &&
           (back === "bottom" || r.y + r.h <= c.y1 + EPS);
     if (p.rect.w <= 0 || p.rect.h <= 0 || !inside(p.rect) || (p.strip && !inside(p.strip))) return false;
-    if (!this.offWalls(p.rect) || (p.strip && !this.offWalls(p.strip))) return false;
+    if (!this.offWalls(p.rect) || (p.strip && !this.offWalls(p.strip))) {
+      if (blocked) blocked.walls = (blocked.walls ?? 0) + 1;
+      return false;
+    }
     const taken = (z: BBox): boolean => rectsOverlap(z, p.rect) || (p.strip !== null && rectsOverlap(z, p.strip));
-    if (this.stairs.some(taken) || this.gaps.some(taken) || !this.offColumns(p)) return false;
+    if (this.stairs.some(taken) || this.gaps.some(taken)) return false;
+    if (!this.offColumns(p)) {
+      if (blocked) blocked.columns = (blocked.columns ?? 0) + 1;
+      return false;
+    }
     const behind = p.item.place === "front" ? placed[placed.length - 1] : undefined;
     for (const q of placed) {
       // The general 1 mm collision tolerance cannot make a short run fit.
