@@ -51,6 +51,14 @@ const NEST4 = ["a", "b", "c", "d"].reduceRight((body, name) => loop(1, body, nam
 
 const CASES: Record<string, string> = {
   "a sound plan": CLEAN,
+  "repairing a typo renumbers a second door": plan(`wall id=w exterior thickness 200 { (0,0) (9000,0) }
+door on w at 1000 width 800 hinge lft
+door sliding on w at 4000 width 800 hinge left swing in`),
+  "a nib move reveals an unresolved swing": plan(`room id=a at (0,0) size 3000x3000
+room id=b at (3000,0) size 3000x3000
+walls from rooms exterior 200 partition 100
+door between a and b at 100 from start width 800 swing inward`),
+  "a dimension with a comment": plan("room at (0,0) size 4000x3000\ndim (0,0)->(4000,0) # keep\noffset 500"),
   "a spelling fix would introduce a cycle": plan(
     "room id=hall right-of bedrom size 3000x3000\nroom id=bedroom right-of hall size 3000x3000",
   ),
@@ -121,6 +129,42 @@ describe("MCP `fix` and `archlang fix` on the same input (RM9.137)", () => {
         const { cli, mcp } = await both(source, unsafe);
         expect(mcp).toEqual(cli);
       }, 30000);
+
+  it("finishes both passes when fixing the first door changes the second door's generated id", async () => {
+    const source = CASES["repairing a typo renumbers a second door"]!;
+    expect(compile(source).diagnostics.map((d) => d.code)).toEqual([
+      "E_PARSE",
+      "E_DOOR_KIND_CLAUSE",
+      "E_DOOR_KIND_CLAUSE",
+    ]);
+    const { cli, mcp, reply } = await both(source, false);
+    for (const result of [cli, mcp]) expect(result).toMatchObject({ ok: true, passes: 2, stopReason: undefined });
+    expect(reply.source).toBe(source.replace("lft", "left").replace(" hinge left swing in", ""));
+    expect(compile(reply.source as string).diagnostics).toEqual([]);
+  });
+
+  it("keeps a relational move when the host makes the swing check possible", async () => {
+    const source = CASES["a nib move reveals an unresolved swing"]!;
+    expect(compile(source).diagnostics.map((d) => d.code)).toEqual(["E_OPENING_NIB"]);
+    const { cli, mcp, reply } = await both(source, true);
+    for (const result of [cli, mcp]) expect(result).toMatchObject({ ok: false, passes: 1, stopReason: undefined });
+    expect(reply.source).toBe(source.replace("at 100 from", "at 600 from"));
+    expect(compile(reply.source as string).diagnostics.map((d) => d.code)).toEqual(["E_SWING_SIDE"]);
+  });
+
+  it("explains the withheld dimension edit and keeps the exact source", async () => {
+    const source = CASES["a dimension with a comment"]!;
+    const { cli, mcp, reply } = await both(source, false);
+    for (const result of [cli, mcp]) {
+      expect(result.unfixedWarnings).toContainEqual(
+        expect.objectContaining({
+          code: "W_DIM_INSIDE",
+          reason: expect.stringMatching(/(remove|delete|discard|lose) a comment/i),
+        }),
+      );
+    }
+    expect(reply.source).toBe(source);
+  });
 
   it("refuses an unsafe layout cycle even when the error count stays flat", async () => {
     const source = CASES["a spelling fix would introduce a cycle"]!;

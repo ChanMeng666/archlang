@@ -16,6 +16,7 @@
 import type { ComponentDef, ImportNode, PlanNode, Statement } from "./ast.js";
 import { LEVEL_SHARED_KINDS } from "./ast.js";
 import type { Diagnostic, FixEdit, FixSuggestion } from "./diagnostics.js";
+import { COMMENT_LOSS } from "./fix-explain.js";
 import { lexUnmemoised } from "./lexer.js";
 import type { Registry } from "./registry.js";
 import type { World } from "./world.js";
@@ -258,12 +259,13 @@ export function protectFixes(
   const modules = plan && modulesOf.get(plan);
   // A loop shares one list of suggestions across its iterations. Preserve
   // that sharing even when a long statement needs a separator.
-  const memo = new Map<FixSuggestion[], { file?: string; safe: FixSuggestion[] }>();
-  const protect = (original: FixSuggestion[], owner?: string) => {
+  // The linker forwards no fixes. The resolver and lint stamp each fix with its own file.
+  const memo = new Map<FixSuggestion[], FixSuggestion[]>();
+  const protect = (original: FixSuggestion[]) => {
     const old = memo.get(original);
-    if (old && old.file === owner) return old.safe;
+    if (old) return old;
     const safe = original.flatMap((f) => {
-      const file = f.file ?? owner;
+      const file = f.file;
       const mod = file === undefined ? undefined : modules?.get(file);
       const comments = file === undefined ? plan?.comments : mod?.comments;
       if (
@@ -275,14 +277,15 @@ export function protectFixes(
       const text = file === undefined ? source : mod?.src;
       return text === undefined ? f : { ...f, edits: f.edits.map((e) => separate(text, e)) };
     });
-    memo.set(original, { file: owner, safe });
+    memo.set(original, safe);
     return safe;
   };
-  const guarded = (d: Diagnostic) => ({ ...d, fixes: d.fixes && protect(d.fixes, d.file) });
+  const guarded = (d: Diagnostic) => ({ ...d, fixes: d.fixes && protect(d.fixes) });
   for (let i = 0; i < diagnostics.length; i++) {
     const d = diagnostics[i]!;
     if (!d.fixes) continue;
     const next = guarded(d);
+    if (next.fixes && next.fixes.length < d.fixes.length) next.hints = [COMMENT_LOSS, ...(d.hints ?? [])];
     const { fixes, ...rest } = next;
     const result = fixes?.length ? next : rest;
     diagnostics[i] = carry ? carry(d, result) : result;

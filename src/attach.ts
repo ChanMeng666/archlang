@@ -48,7 +48,8 @@ import {
 
 /** A refused arc draws as a straight chord. A radius fix must accommodate even
  * doors whose position failed, and doors the parent attaches to a placed wall.
- * Parallel jambs fit monotonically by width. A straight track fits no curve. */
+ * Parallel jambs fit monotonically by width. Infinity marks a straight-only
+ * dependency (a track, a roof overhang or a position read off a datum). */
 export const refusedArcs = new WeakMap<Point[], { r: number; widest: number }>();
 
 export function noteDoorway(points: Point[], width: number, kind?: string): void {
@@ -589,6 +590,9 @@ export function resolveAttachment(
   // Distance from the wall's start to the attachment point, along the polyline.
   let dist: number;
   const p = attach.pos;
+  // A crossing is defined only on straight runs. Distances from an end
+  // are still meaningful on curves.
+  if (p.kind === "axis" || (p.kind === "from" && "datum" in p.from)) noteDoorway(wall.points, Infinity);
   // One evaluation, shared by both value kinds. `center` carries no expression.
   const value = "value" in p ? p.value : undefined;
   const raw = value ? evalNum(value) : 0;

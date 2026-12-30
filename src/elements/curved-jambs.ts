@@ -1,6 +1,5 @@
 /** Resolve the jamb direction and width limit of a doorway on a curved wall. */
 import { fmt3 } from "../num-format.js";
-import { numericEdit, numericSpan } from "../id-spans.js";
 import type { WallSegment } from "../geometry.js";
 import type { ParseCtx, ResolveCtx } from "../registry.js";
 import { jambsFit } from "../geometry/arc.js";
@@ -11,10 +10,9 @@ import type { DoorNode, OpeningNode } from "../ast.js";
 // only the literal preserves the surrounding clauses, comments and expressions.
 const literalWidths = new WeakMap<object, NonNullable<DoorNode["span"]>>();
 export function readDoorwayWidth(ctx: ParseCtx, read = (parser: ParseCtx) => parser.parseExpr()) {
-  const keyword = ctx.peek(-1);
   const start = ctx.peek().start;
   const width = read(ctx);
-  if (width.t === "num") literalWidths.set(width, numericSpan(keyword, ctx.spanFrom(start)));
+  if (width.t === "num") literalWidths.set(width, ctx.spanFrom(start));
   return width;
 }
 
@@ -41,7 +39,7 @@ export function doorwayJambs(host: WallSegment | null, width: number, ctx: Resol
                 title: `reduce width to ${fmt3(max)} mm`,
                 applicability: "machine-applicable" as const,
                 fixId: "arc-doorway-width",
-                edits: [numericEdit(literal, fmt3(max))],
+                edits: [{ span: literal, newText: fmt3(max) }],
               },
             ],
           }

@@ -2,7 +2,6 @@
 import { parse } from "./parser.js";
 import { eachStatement } from "./cursor-walk.js";
 import { KIND_FACETS } from "./elements/facets.js";
-import { ownerOfSpan } from "./diagnostic-owner.js";
 import type { Diagnostic, FixSuggestion } from "./diagnostics.js";
 
 /**
@@ -28,9 +27,10 @@ function newElementError(source: string, applied: readonly FixSuggestion[], befo
       return { start, end, shift, delta };
     });
   const inside = (d: Diagnostic, start: number, end: number) =>
-    d.file === undefined && d.span && d.span.start >= start && d.span.end <= end;
+    d.file === undefined && d.span !== undefined && d.span.start >= start && d.span.end <= end;
   let found: string | undefined;
-  eachStatement(plan, ({ kind, span }) => {
+  eachStatement(plan, (statement) => {
+    const { kind, span } = statement;
     if (found || !span || !Object.hasOwn(KIND_FACETS, kind)) return;
     let lo = 0;
     let hi = changes.length;
@@ -46,23 +46,25 @@ function newElementError(source: string, applied: readonly FixSuggestion[], befo
     const start = span.start + first.shift;
     const end = span.end + last.delta;
     if (start === end) return;
-    for (const d of after) {
-      if (!d.code || !inside(d, start, end)) continue;
-      if (
-        !before.some(
-          (b) =>
-            // door.ts cannot determine inward/outward until the door has a host.
-            // Only that deferred check can surface here, not an arbitrary new error.
-            (b.code === d.code || (kind === "door" && b.code === "E_ATTACH_POS_RANGE" && d.code === "E_SWING_SIDE")) &&
-            b.level === d.level &&
-            b.instance === d.instance &&
-            inside(b, span.start, span.end) &&
-            ownerOfSpan(b.span)?.id === ownerOfSpan(d.span)?.id,
-        )
-      ) {
-        found = d.code;
-        break;
-      }
+    // A recovered earlier statement can renumber every auto-id after it.
+    // Match once per occurrence within this statement, storey and instance.
+    const old = before.filter((b) => inside(b, span.start, span.end));
+    const take = (d: Diagnostic, match: (b: Diagnostic) => boolean) => {
+      const i = old.findIndex((b) => b.level === d.level && b.instance === d.instance && match(b));
+      if (i < 0) return false;
+      old[i] = old[old.length - 1]!;
+      old.pop();
+      return true;
+    };
+    const added = after.filter((d) => d.code && inside(d, start, end) && !take(d, (b) => b.code === d.code));
+    // A refused `on` or `between` left no host for the inward/outward
+    // check. Only a resolved placement error can account for that check.
+    const lead =
+      statement.kind === "door" && statement.swingBuilding ? (statement.attach ?? statement.between)?.span : undefined;
+    for (const d of added) {
+      if (lead && d.code === "E_SWING_SIDE" && take(d, (b) => inside(b, lead.start, lead.end))) continue;
+      found = d.code;
+      return;
     }
   });
   return found;

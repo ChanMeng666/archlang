@@ -254,8 +254,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `fix` keeps a valid door height when moving a door onto its named wall. It
   skips radius fixes that would force a narrower doorway or put a sliding
   door on a curve. Automatic edits protect comments and keep the next
-  statement separate. The CLI and MCP report when a new error on an edited
-  element causes a rollback. Patch previews mark missing final newlines.
+  statement separate. The CLI and MCP return `stopReason` when a pass
+  rolls back. The new `fixPassRejection` export lets other tools check a
+  pass against the same rules. Patch previews mark missing final newlines.
   Both `fix - --json` and `finish - --json` report no write.
 
 ## [1.83.0] - 2026-12-28

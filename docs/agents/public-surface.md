@@ -640,7 +640,7 @@ Totals: 817 exports (268 values, 549 types), 485 flagged (64 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `fixPassRejection` | value | `packages/mcp`, `src/cli` |
+| `fixPassRejection` | value | `packages/mcp`, `src/cli`, `test` |
 
 ## `src/fixture-orientation.ts`
 

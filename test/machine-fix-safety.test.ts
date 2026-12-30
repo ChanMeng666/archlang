@@ -1,6 +1,15 @@
 /** Machine edits must be safe on their own, before the CLI's pass guard runs. */
 import { describe, expect, it } from "vitest";
-import { applyFixes, buildManifest, compile, lint, makeVirtualWorld, resolvePlan, unifiedDiff } from "../src/index.js";
+import {
+  applyFixes,
+  buildManifest,
+  compile,
+  fixPassRejection,
+  lint,
+  makeVirtualWorld,
+  resolvePlan,
+  unifiedDiff,
+} from "../src/index.js";
 import { protectFixes } from "../src/import.js";
 import { parse } from "../src/parser.js";
 import type { Diagnostic } from "../src/index.js";
@@ -137,6 +146,14 @@ describe("comments in machine edits", () => {
     }
   });
 
+  it("says why it cannot move a door across a comment", () => {
+    const src = plan(`${wall(3000)}\ndoor on w at # keep\n4200 width 800`);
+    const d = errors(src)[0]!;
+    expect(d.code).toBe("E_ATTACH_POS_RANGE");
+    expect(d.fixes).toBeUndefined();
+    expect(d.hints?.join(" ")).toMatch(/(remove|delete|discard|lose) a comment/i);
+  });
+
   it("keeps comments outside an edit and protects a module using its own offsets", () => {
     const src = plan(`${wall(4000)}\ndoor on w at 4200 width 800 # keep\nhead 3500`);
     expect(applyFixes(src, machine(src)).output).toBe(src.replace("4200", "3600"));
@@ -147,6 +164,7 @@ describe("comments in machine edits", () => {
     const d = lint(input, { world }).find((d) => d.code === "W_DIM_INSIDE");
     expect(d?.file).toBe("lib.arch");
     expect(d?.fixes).toBeUndefined();
+    expect(d?.hints?.join(" ")).toMatch(/(remove|delete|discard|lose) a comment/i);
   });
 });
 
@@ -425,4 +443,70 @@ it("reports a JSON-only finish pipe as a preview", async () => {
   expect(report).not.toHaveProperty("written_hash");
   expect(report.source).not.toBe(input);
   expect((await runArch(["finish", "-"], { input })).stdout).toBe(report.source);
+});
+
+describe("errors on the edited statement", () => {
+  const input = plan(`${wall(3000)}\ndoor sliding on w at 1000 width 800 hinge left`);
+  // Use plain spans on both sides, as after a JSON round trip.
+  const original = errors(input)[0]!;
+  const error = { ...original, span: { ...original.span! } };
+  const applied = error.fixes!;
+  const after = { ...error, span: { start: input.indexOf("door"), end: input.indexOf("door") + 4 } };
+
+  it("does not let one old error cover two copies of the same code", () => {
+    expect(fixPassRejection(input, applied, [error, { ...error, code: "E_DOOR_WIDTH" }], [after, after])).toContain(
+      "E_DOOR_KIND_CLAUSE",
+    );
+  });
+
+  it("never transfers an error from a different level or instance", () => {
+    for (const owner of [{ level: 2 }, { instance: "other" }]) {
+      expect(fixPassRejection(input, applied, [error], [{ ...after, ...owner }])).toContain("E_DOOR_KIND_CLAUSE");
+    }
+  });
+
+  it("keeps the swing check for a door that already stood on its wall", () => {
+    expect(fixPassRejection(input, applied, [error], [{ ...after, code: "E_SWING_SIDE" }])).toContain("E_SWING_SIDE");
+  });
+});
+
+describe("radius edits respect straight-wall references", () => {
+  const arc = "wall id=w exterior thickness 200 { (0,0) arc (4000,0) radius 500 }";
+  const ring = arc.replace(" }", " (4000,3000) (0,3000) close }");
+  const room = "room id=a at (0,0) size 4000x3000";
+  const grid = "axes { x at 0, 2000, 4000 y at 0, 3000 }";
+  const sides = "wall id=u exterior thickness 200 { (4000,0) (4000,3000) (0,3000) (0,0) }";
+  it.each([
+    ["named roof", [ring, "roof overhang 400 wall w"], "E_ROOF_CURVED"],
+    ["implicit roof", [ring, "roof overhang 400"], "E_ROOF_CURVED"],
+    ["listed walls", [arc, sides, "roof overhang 400 wall (w,u)"], "E_ROOF_CURVED"],
+    ["axis", [grid, arc, "door on w at axis 2 width 800"], "E_OPENING_DATUM"],
+    ["axis window", [grid, arc, "window on w at axis 2 width 800"], "E_OPENING_DATUM"],
+    ["edge offset", [room, arc, "opening on w at 1000 from a.left width 800"], "E_OPENING_DATUM"],
+    ["edge window", [room, arc, "window on a.top at center width 800"], "E_OPENING_NO_SHARED_WALL"],
+    [
+      "between rooms",
+      [room, "room id=b at (0,-3000) size 4000x3000", arc, "door between a and b at center width 800"],
+      "E_OPENING_NO_SHARED_WALL",
+    ],
+  ] as const)("withholds the radius for %s", (_case, lines, code) => {
+    const input = plan(lines.join("\n"));
+    expect(errors(input).map((d) => d.code)).toEqual(["E_ARC_RADIUS"]);
+    expect(errors(input.replace("radius 500", "radius 2000")).map((d) => d.code)).toEqual([code]);
+    expect(machine(input)).toEqual([]);
+  });
+
+  it("still allows an offset from a wall end and a roof on a different wall", () => {
+    const input = plan(
+      [
+        arc,
+        "window on w at 1000 from start width 800",
+        "wall id=u exterior thickness 200 { (0,6000) (4000,6000) (4000,9000) (0,9000) close }",
+        "roof overhang 400 wall u",
+      ].join("\n"),
+    );
+    const out = applyFixes(input, machine(input)).output;
+    expect(out).toBe(input.replace("radius 500", "radius 2000"));
+    expect(errors(out)).toEqual([]);
+  });
 });

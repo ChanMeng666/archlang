@@ -87,7 +87,7 @@ import {
 } from "../roof-ring.js";
 import { noteIdUse, pendRefSpan } from "../id-spans.js";
 import { wallPhraseOf } from "../wall-phrase.js";
-import { wallClauseAt } from "../attach.js";
+import { noteDoorway, wallClauseAt } from "../attach.js";
 import { isClause } from "../clause-order.js";
 import type { ExprPoint, Point, RoofDormer, RoofEdges, RoofNode, RoofSide, RoofSlope } from "../ast.js";
 import type { Span } from "../diagnostics.js";
@@ -1252,6 +1252,7 @@ function resolveRoof(n: RoofNode, ctx: ResolveCtx): RRoof {
   if (!wall) return diag();
   if ("ring" in wall) return wall;
   const multi = "segments" in wall;
+  if (!multi) noteDoorway(wall.points, Infinity);
   if (!multi && wallHasArc(wall))
     return diag("E_ROOF_CURVED", `follows ${wallName(wall)} with an arc. Use \`roof polygon …\`.`);
 

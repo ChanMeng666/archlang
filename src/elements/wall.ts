@@ -3,7 +3,7 @@
 import type { ArcDirWord, ExprPoint, Point, WallArcNode, WallNode, WallRelationNode, WallsPairRoom } from "../ast.js";
 import { refusedArcs } from "../attach.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
-import { numericEdit, numericSpan, recordWordSpan, wordSpanOf } from "../id-spans.js";
+import { recordWordSpan, wordSpanOf } from "../id-spans.js";
 import { heightRangeDiagnostic, isDrawableHeight } from "../datum.js";
 import { ARC_DIRS } from "../ast.js";
 import { evaluateIn } from "../evaluator.js";
@@ -479,7 +479,7 @@ function resolveArcs(
                 title: `use the minimum radius ${min}`,
                 applicability: "machine-applicable",
                 fixId: "arc-radius-min",
-                edits: [numericEdit(span, min)],
+                edits: [{ span, newText: min }],
               },
             ],
           };
@@ -531,10 +531,10 @@ export function readArcClause(ctx: ParseCtx, first: boolean): { to: ExprPoint; a
   const start = ctx.peek().start;
   const to = ctx.parsePoint();
   recordWordSpan(to, ctx.spanFrom(start));
-  const keyword = ctx.eatKeyword("radius");
+  ctx.eatKeyword("radius");
   const radiusStart = ctx.peek().start;
   const radius = ctx.parseExpr();
-  recordWordSpan(radius, numericSpan(keyword, ctx.spanFrom(radiusStart)));
+  recordWordSpan(radius, ctx.spanFrom(radiusStart));
   let dir: ArcDirWord | undefined;
   let major: boolean | undefined;
   // `cw|ccw` then `major`, each at most once, in the canonical order the
