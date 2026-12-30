@@ -545,9 +545,12 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
 
   mountDivider();
 
-  // Share → Export → Download: a button per format.
+  // Share & export → Download: a button per format.
   for (const btn of els.downloadBtns) {
     btn.addEventListener("click", () => {
+      // Return focus before the panel disappears, even with reduced motion. A held PNG
+      // press can arrive after the user has already moved elsewhere.
+      if (document.activeElement === btn) els.shareMenu?.querySelector("summary")?.focus();
       closeMenu(els.shareMenu);
       void downloadCurrent(btn.dataset.download ?? "svg");
     });

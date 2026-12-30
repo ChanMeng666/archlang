@@ -135,17 +135,30 @@ const shell = (extra: string): string => `plan "P" {
 
 describe("a concrete regression per fix producer", () => {
   it("off-wall fix (W_WINDOW_OFF_WALL): a floating window with `sill 900 head 2100` keeps both once attached", () => {
+    // Only w1 is nearest here. The window at (1200,4000) clears the partition at x = 2500.
+    const src = shell("window id=w at (1200,9000) width 1000 sill 900 head 2100");
+    const diag = compile(src).diagnostics.find((d) => d.code === "W_WINDOW_OFF_WALL")!;
+    expect(diag).toBeDefined();
+    expect(diag.fixes).toHaveLength(1);
+    const newText = diag.fixes![0]!.edits[0]!.newText;
+    expect(newText).toContain("sill 900 head 2100");
+    expect(newText).toMatch(/window id=w on w1 at [\d.]+% width 1000 sill 900 head 2100/);
+    const applied = applyFixes(src, diag.fixes!).output;
+    expect(compile(applied).diagnostics.map((d) => d.code)).not.toContain("W_WINDOW_OFF_WALL");
+    expect(lint(applied).map((d) => d.code)).not.toContain("W_OPENING_AT_JUNCTION");
+  });
+
+  it("withholds the off-wall fix when w1 and mid share the projected window position", () => {
+    // Both walls are equally near at (2500,4000), 5000 + 4000 + 2500 mm along w1.
     const src = shell("window id=w at (2500,9000) width 1000 sill 900 head 2100");
     const diag = compile(src).diagnostics.find((d) => d.code === "W_WINDOW_OFF_WALL")!;
     expect(diag).toBeDefined();
-    // Point (2500,9000) is equidistant from `w1`'s top edge and `mid`'s far endpoint (both
-    // meet at (2500,4000)), so the fix is `maybe-incorrect` — still the exact text this
-    // regression cares about, and still worth applying explicitly to prove it compiles.
-    const newText = diag.fixes![0]!.edits[0]!.newText;
-    expect(newText).toContain("sill 900 head 2100");
-    expect(newText).toMatch(/window id=w on w\d+ at [\d.]+% width 1000 sill 900 head 2100/);
-    const applied = applyFixes(src, diag.fixes!, { maxApplicability: "maybe-incorrect" }).output;
-    expect(compile(applied).diagnostics.map((d) => d.code)).not.toContain("W_WINDOW_OFF_WALL");
+    expect(diag.fixes).toBeUndefined();
+    expect(diag.hints).toEqual([
+      "Too little clear wall at the projected position. Try another position along the wall.",
+    ]);
+    const projected = src.replace("at (2500,9000)", "on w1 at 11500");
+    expect(lint(projected).map((d) => d.code)).toContain("W_OPENING_AT_JUNCTION");
   });
 
   it("door-kind-clause fix (E_DOOR_KIND_CLAUSE): dropping `hinge` off a pocket door keeps `head 2100`", () => {

@@ -34,6 +34,8 @@ export interface ExpectedWarning {
 export const expectedWarnings = new WeakMap<ResolvedPlan, readonly ExpectedWarning[]>();
 /** A whole-statement deletion would leave this element's prefix behind, even on a miss. */
 export const prefixedElements = new WeakSet<ResolvedElement>();
+/** Root names in use, and the authored names checked after furniture (including derived children). */
+export const furnitureNames = new WeakMap<ResolvedPlan, { taken: ReadonlySet<string>; later: readonly string[] }>();
 
 /** Lint checks for an existing `expect` by object identity, even when the prefix did not match. */
 export function carryPrefix<T extends ResolvedElement>(from: T, copy: T): T {

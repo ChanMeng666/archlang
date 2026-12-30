@@ -209,7 +209,7 @@ export const ATTRIBUTE_KEYWORDS = [
   // `show route <kind>` (RM9.79): a plan setting read only when `route` follows it, so contextual
   // like `sheet`, never a `STATEMENT_STARTS` word: `room id=show` and `let show = 1` keep parsing.
   "show",
-  // `wall … retaining left|right` (BW15.4): leads a wall-head clause, read only after a wall's
+  // `wall … retaining left|right` (BW15.4): leads a wall-head clause, before or after
   // `status`, so contextual: `room id=retaining` and `let retaining = 1` keep parsing. Its values
   // (`RETAINING_SIDES`) are the `enum` words `left` and `right`.
   "retaining",
