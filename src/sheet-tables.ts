@@ -922,7 +922,7 @@ const CUT_LOOKBACK = 4;
  */
 export const cutAt = (s: string, i: number, from = 0): number => {
   if (i <= from || i >= s.length) return i;
-  const splitsPair = (c: number): boolean => /^[\ud800-\udbff][\udc00-\udfff]/.test(s.slice(c - 1, c + 1));
+  const splitsPair = (c: number): boolean => s.codePointAt(c - 1)! > 0xffff;
   for (let c = i; c > from && c >= i - CUT_LOOKBACK; c--) if (!isMark(s[c]!) && !splitsPair(c)) return c;
   if (!splitsPair(i)) return i;
   return i - 1 > from ? i - 1 : i + 1;
@@ -941,16 +941,14 @@ const clipWide = <T extends { name: string }>(row: T, max: number): T =>
 /** Stop before the first cluster crossing the edge, or take it whole on an otherwise empty
  *  line. Keep the bounded fallback for mark runs beyond the supported cluster length. */
 function noteCut(note: string, from: number, fit: number): number {
-  let start = from;
-  while (start < fit) {
+  for (let start = from; ; ) {
     const end = clusterEnd(note, start);
-    if (end > fit) {
-      if (isMark(note[fit]!) && isMark(note[start]!)) return cutAt(note, fit, from);
-      return start === from ? end : start;
+    if (end >= fit) {
+      if (fit > from && isMark(note[start]!)) return cutAt(note, fit, from);
+      return start === from || end === fit ? end : start;
     }
     start = end;
   }
-  return start === from ? clusterEnd(note, from) : cutAt(note, start, from);
 }
 
 /**
@@ -959,8 +957,7 @@ function noteCut(note: string, from: number, fit: number): number {
  * and the walk stops as soon as `limit` lines have been counted. A `\n` always breaks; otherwise
  * lines break at spaces (U+0020), runs of spaces collapse, and a word longer than a whole line is
  * cut into pieces the width of `width` Latin characters ({@link fitEnd}, {@link noteCut}), keeping
- * supported clusters together. Returns the
- * count, so a note past the cap costs the cap, not its length (bar the one search for a wide
+ * supported clusters together. Returns the count, so a note past the cap costs the cap, not its length (bar the one search for a wide
  * character); it is the count of lines {@link wrapNote} returns.
  */
 function scanNote(note: string, width: number, limit: number, line?: (ranges: [number, number][]) => void): number {
@@ -1046,8 +1043,7 @@ export const openingRowCount = (openings: number): number => 2 + openings;
 export const outdoorRowCount = (s: OutdoorSchedule): number => 3 + s.rows.length + 2 * s.groups.length;
 /** Caption, headings, one line per group of pieces and the total. */
 const fixtureRowCount = (s: FixtureSchedule): number => 3 + s.rows.length;
-/** The NOTES table's drawn lines, per note, as {@link wrapNote} wraps them. */
-const noteLines = (notes: readonly string[]): string[][] => notes.map((s) => wrapNote(s));
+
 /**
  * How many wrapped lines the NOTES draw, counted without building a line, and only up to `limit` (one
  * past {@link MAX_NOTE_LINES} by default): a note past the limit costs the limit to count, not its
@@ -1513,8 +1509,8 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
   if (notesData) {
     // The schedules leave a gap after themselves; the legend does not, so add one after it.
     if (legend) x += gap;
-    const lines = noteLines(notesData).flatMap((parts, i) =>
-      parts.map((text, k) => ({ no: k === 0 ? `${i + 1}.` : "", text })),
+    const lines = notesData.flatMap((note, i) =>
+      wrapNote(note).map((text, k) => ({ no: k === 0 ? `${i + 1}.` : "", text })),
     );
     const noW = refDim * NOTES_NO;
     notes = { ...placed([{ w: noW }, { w: refDim * NOTES_TEXT }], 1 + lines.length, "notes", 0), noW, lines };

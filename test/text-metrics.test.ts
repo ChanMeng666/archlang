@@ -14,6 +14,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { compile } from "../src/index.js";
 import { EM_PER_CHAR, inkWidth, textWidth } from "../src/text-metrics.js";
 import { inkExtent, textExtent } from "../src/text-layout.js";
 import type { ScenePrim } from "../src/scene.js";
@@ -173,4 +174,28 @@ describe("inkWidth reads the two faces", () => {
     expect(inkExtent(text({ block }))).toEqual({ w: inkWidth("Abstell-", 100), h: 220 });
     expect(inkExtent(text({})).h).toBe(textExtent(text({})).h);
   });
+});
+
+it("draws composed and decomposed names at the same size and breaks without respelling them", () => {
+  for (const e of ["é", "e\u0301"]) {
+    const word = e.repeat(20);
+    for (const lines of [[e.repeat(12) + " " + e.repeat(12)], [e.repeat(32)], [word + " " + word, word + " " + word]]) {
+      const name = lines.join(" ");
+      const out = compile(
+        'plan "Fit" { room id=r at (0,0) size 4000x2000 label "' +
+          name +
+          '" walls from rooms exterior 200 partition 100 }',
+      );
+      expect(out.errors).toEqual([]);
+      const label = out.scene!.nodes.find((node) => node.prim.t === "text" && node.prim.value === name)!.prim;
+      if (label.t !== "text") throw new Error("missing room name");
+      expect(label.block?.lines ?? [label.value]).toEqual(lines);
+      expect(label.size).toBe(126);
+    }
+  }
+  for (const syllable of ["é", "î", "ガ", "한", "กิ", "بَ", "בּ"]) {
+    const parts = syllable.normalize("NFD");
+    expect(textWidth(parts, 100)).toBe(62);
+    expect(inkWidth(parts, 100)).toBe(inkWidth(syllable, 100));
+  }
 });

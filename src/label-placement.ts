@@ -101,7 +101,7 @@ import { OUTDOOR_LAYERS } from "./elements/outdoor.js";
 import { LABEL_CLEAR, ROUTE_LAYERS, routeLabelPlaces, routeLabelPrim, routeWings } from "./elements/route.js";
 import type { ResolvedPlan, RRoute } from "./ir.js";
 import type { RenderSizes, SceneNode, ScenePrim } from "./scene.js";
-import { textWidth } from "./text-metrics.js";
+import { clusterEnd, textBases, textWidth } from "./text-metrics.js";
 import {
   type Box,
   balancedLines,
@@ -820,6 +820,20 @@ const centredIn = (r: [number, number] | null, x: number, w: number): boolean =>
 /** How many line counts past the fewest the wrap step tries before it keeps one line. */
 export const WRAP_TRIES = 3;
 
+/** Balance by measured characters, then slice the author's original clusters at those breaks.
+ *  The breaker only removes spaces between lines and at either end. */
+export function labelLines(value: string, n: number, bases = textBases(value)): string[] | null {
+  const lines = balancedLines(bases, n);
+  if (!lines || bases === value) return lines;
+  let at = 0;
+  return lines.map((line) => {
+    while (value[at] === " ") at = clusterEnd(value, at);
+    const start = at;
+    for (const _ of line) at = clusterEnd(value, at);
+    return value.slice(start, at);
+  });
+}
+
 /**
  * Wrap a room's name onto several lines when it does not fit its room on one and a
  * wrapped form does — the step `toScene` runs just before {@link relocateLabels}.
@@ -876,9 +890,10 @@ export function wrapLabels(
     const areaRow = run(area.at.y, areaH);
     const areaFitted = centredIn(areaRow, x, areaW);
     // The widest a line centred on the anchor can be on the one-line row: where to start counting.
-    const first = Math.max(2, fewestLines(name.value, name.size, 2 * Math.min(x - row[0], row[1] - x)));
+    const bases = textBases(name.value);
+    const first = Math.max(2, fewestLines(bases, name.size, 2 * Math.min(x - row[0], row[1] - x)));
     for (let n = first; n < first + WRAP_TRIES; n++) {
-      const lines = balancedLines(name.value, n);
+      const lines = labelLines(name.value, n, bases);
       if (!lines) break;
       const mid = (n - 1) / 2;
       const fits = lines.every((line, i) =>

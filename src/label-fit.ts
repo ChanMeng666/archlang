@@ -51,7 +51,7 @@
  * clipping its shapes, and reads another room's label where the relocation left it, at the full
  * size, even one off its own floor (card AL3e). So it is no proof that no
  * full-size one-line place stands clear by this pass's reading, only the reason this pass does not
- * search those places again. Breaking stays {@link balancedLines}'s: only at a space, by a count of
+ * search those places again. Breaking stays {@link labelLines}'s: only at a space, by a count of
  * characters, so the same name breaks the same way on every run and no word is ever split or
  * hyphenated. The full size is tried for wrapped forms too: `wrapLabels` asks for clearance from
  * the walls at the generous width, and leaves `Abstell- raum` on one line for want of 1.25 mm.
@@ -154,6 +154,7 @@ import {
   gridBox,
   inflate,
   labelBox,
+  labelLines,
   labelTextIndices,
   type LabelGroup,
   meanExtent,
@@ -168,7 +169,6 @@ import {
 } from "./label-placement.js";
 import type { RenderSizes, SceneNode, ScenePrim } from "./scene.js";
 import {
-  balancedLines,
   type Box,
   emptyBox,
   grow,
@@ -380,7 +380,7 @@ function labelForms(name: TextPrim) {
   const { block: _lines, ...oneLine } = name;
   const wrapped: string[][] = [];
   for (let n = 2; n < 2 + WRAP_TRIES; n++) {
-    const lines = balancedLines(name.value, n);
+    const lines = labelLines(name.value, n);
     if (!lines) break;
     wrapped.push(lines);
   }
