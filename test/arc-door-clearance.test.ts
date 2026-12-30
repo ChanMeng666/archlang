@@ -66,14 +66,35 @@ it("turns the landing and the clear stretch with an axial tangent, independent o
 
 it("matches a straight landing as the radius grows", () => {
   // A 2 km circle with its apex at (0,0). The tangent points along x.
-  const y = 2000000 - Math.sqrt(2000000 ** 2 - 3000 ** 2);
-  const arc = arcFromChord({ x: -3000, y }, { x: 3000, y }, 2000000, "cw", false)!;
+  const radius = 2_000_000;
+  const y = radius - Math.sqrt(radius ** 2 - 3000 ** 2);
+  const arc = arcFromChord({ x: -3000, y }, { x: 3000, y }, radius, "cw", false)!;
   const door = { at: { x: 0, y: 0 }, width: 900 };
   const straight = { a: { x: -3000, y: 0 }, b: { x: 3000, y: 0 }, thickness: 180 };
   const bent = { a: arc.a, b: arc.b, thickness: 180, arc };
   const flat = doorLandingRect({ ...door, host: straight }, 300);
   expect(flat).toEqual({ x: -450, y: -390, w: 900, h: 780 });
   expect(doorLandingRect({ ...door, host: bent }, 300)).toEqual(flat);
+
+  // The frame is y=−90..90. At x=±600 the inner face sags by under 0.1 mm.
+  const box = { x: -600, y: 50, w: 1200, h: 80 };
+  const wall = { wallId: "w", category: "partition", index: 0 };
+  const cut = { ...door, jambs: "parallel" as const };
+  const depth = wallIntrusionDepth(box, { ...wall, ...straight }, [cut]);
+  expect(depth).toBe(40);
+  expect(Math.abs(wallIntrusionDepth(box, { ...wall, ...bent }, [cut]) - depth)).toBeLessThan(0.1);
+});
+
+it("checks the 30 mm allowance on each piece, even when the two depths nearly tie", () => {
+  // At the lower edge y the two radial ranges are
+  // |((0.6y−230)/0.8,y)|−|(600,1190)| and |(1200,y)|−|(1180,1190)|.
+  // y=1212 gives 29.36 and 29.70 mm. At y=1213 they reach 30.59 and 30.42.
+  const hit = (h: number) =>
+    read(`wall exterior thickness 600 { (1500,0) arc (-1500,0) radius 1500 cw }
+      door at (900,1200) width 460
+      furniture box at (600,1190) size 600x${h}`).diagnostics.find((d) => d.code === "W_FURNITURE_WALL_COLLISION");
+  expect(hit(22)).toBeUndefined();
+  expect(hit(23)?.message).toContain("31 mm into");
 });
 
 it("measures the deepest single piece of wall left at either jamb", () => {
