@@ -116,7 +116,7 @@ import type { PaperOrientation, PaperSize } from "./grammar/tokens.js";
 import { PAPER_ORIENTATIONS, PAPER_SIZES } from "./grammar/tokens.js";
 import type { ChromeHide, SheetTextNode } from "./ast.js";
 import { isSheetTextKey, MAX_SHEET_WORD, type SheetTextEntry, sheetTextKeys, sheetTextRefusal } from "./sheet-text.js";
-import { checkWhileDeprecation } from "./while-deprecation.js";
+import { checkWhileDeprecation, pluginStatements } from "./while-deprecation.js";
 import { MAX_HEIGHT } from "./datum.js";
 import { siteBlock } from "./site-block.js";
 
@@ -290,8 +290,7 @@ const parseCache = new Map<string, { src: string; out: ParseResult }>();
 const PARSE_CACHE_MAX = 32;
 
 // Parser provenance belongs to the node, even if a plugin returns a built-in kind.
-export const nativeStatements = new WeakSet<Statement>();
-export const isPluginStatement = (s: Statement): boolean => !nativeStatements.has(s);
+export const isPluginStatement = (s: Statement): boolean => pluginStatements.has(s);
 
 /** Clear the parse stage memo (called by `clearCache`). */
 export function clearParseCache(): void {
@@ -1090,14 +1089,13 @@ class Parser {
           case "level": {
             const node = t.value === "strip" ? this.#parseStrip() : this.#parseLevel(plan.components);
             node.span = this.#spanFrom(start);
-            nativeStatements.add(node);
             plan.body.push(node);
             break;
           }
           // Elements, `let`, instances, control flow, and assignment all flow
           // through the shared body-statement parser.
           default:
-            plan.body.push(this.#parseOneBodyStatement(plan.components, undefined));
+            plan.body.push(this.#parseOneBodyStatement(plan.components));
         }
       } catch (e) {
         if (e instanceof ParseError) {
@@ -3012,8 +3010,9 @@ class Parser {
    */
   #parseOneBodyStatement(components: Map<string, ComponentDef>, selfName?: string): Statement {
     // Never recurse on another prefix or carry a pending prefix across recovery.
+    const first = this.#peek();
     const prefix =
-      this.#peek().type === "ident" && this.#peek().value === "expect" && !this.#isTrailer(this.#peek(1))
+      first.type === "ident" && first.value === "expect" && !this.#isTrailer(this.#peek(1))
         ? this.#parseExpectation()
         : undefined;
     const t = this.#peek();
@@ -3079,10 +3078,7 @@ class Parser {
         node = def.parse(this.#ctx);
         commitRefSpans(node, outerRefs, this.src);
         if (this.#lastIdSpan && (node as { id?: string }).id) recordIdSpan(node, this.#lastIdSpan);
-        if (def.parse !== BUILTIN_REGISTRY.byKeyword.get(t.value)?.parse) {
-          nativeStatements.delete(node);
-          return node;
-        }
+        if (def.parse !== BUILTIN_REGISTRY.byKeyword.get(t.value)?.parse) pluginStatements.add(node);
       }
       // An ident immediately followed by "=" is an assignment.
       else if (this.#peek(1).type === "equals") node = this.#parseAssign();
@@ -3103,7 +3099,6 @@ class Parser {
         });
       }
     }
-    nativeStatements.add(node);
     return node;
   }
 

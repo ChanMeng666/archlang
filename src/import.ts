@@ -21,7 +21,8 @@ import type { World } from "./world.js";
 import { offsetToLineCol } from "./diagnostics.js";
 import { plainDigits } from "./num-format.js";
 import { literalOf } from "./expr.js";
-import { nativeStatements, parse } from "./parser.js";
+import { parse } from "./parser.js";
+import { pluginStatements } from "./while-deprecation.js";
 import { setReads } from "./registry.js";
 import { pushAll } from "./many.js";
 
@@ -138,7 +139,7 @@ function bindingsOf(body: Statement[], registry: Registry): Statement[] {
       default:
         continue;
     }
-    if (nativeStatements.has(s)) nativeStatements.add(copy);
+    if (pluginStatements.has(s)) pluginStatements.add(copy);
     out.push(copy);
   }
   return out;

@@ -189,7 +189,7 @@ const pluginNode = (body: string, field: unknown): typeof marker => ({
   ...builtin,
   parse(ctx) {
     builtin.parse(ctx);
-    const node = structuredClone(parse(plan(body)).plan!.body[0]!);
+    const node = parse(plan(body)).plan!.body[0]!;
     if (node.kind === "zone") {
       for (const child of node.body) Object.assign(child, { field });
     } else if (node.kind === "let") Object.assign(node.value, { field });
