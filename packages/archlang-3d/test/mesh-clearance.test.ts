@@ -42,6 +42,22 @@ it("cuts both wells in either order, including the square inside the L's notch",
   }
 });
 
+it("keeps a one-micrometre gap but reports contact among many wells", () => {
+  for (const gap of [0, 0.001]) {
+    const { shells, ledger } = built(`plan "Row" {
+      wall id=w exterior thickness 200 { (0,0) (40000,0) (40000,2000) (39000,2000) (39000,4000) (0,4000) close }
+      for i in 0..9 {
+        void polygon (4000*i+500,500) (4000*i+3500,500) (4000*i+3500,1500)
+          (4000*i+1500,1500) (4000*i+1500,3500) (4000*i+500,3500)
+        void at (4000*i+1500+${gap},1900) size 1200x1200
+      }
+    }`);
+    const area = 40200 * 4200 - 1000 * 2000 - 9 * (5000000 + (gap ? 1200 ** 2 : 0));
+    expect(volume(shells("slab"))).toBeCloseTo(area * 200, 2);
+    expect(ledger.filter((a) => a.rule === "void-not-cut-non-rect")).toHaveLength(gap ? 0 : 9);
+  }
+});
+
 function heights(shells: Shell[]) {
   const ys = shells.flatMap((s) => s.positions.filter((_, i) => i % 3 === 1));
   return [Math.min(...ys) / 1000, Math.max(...ys) / 1000];
