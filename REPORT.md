@@ -10,9 +10,28 @@ Compared the mechanisms and visible failures with [cards.md](docs/plans/product-
 
 `node report/inventory.mjs` walks the TypeScript syntax trees of 1,168 tracked JS/TS files (19,376,422 bytes, 39,078 function nodes) in the three requested trees. It groups nontrivial bodies after collapsing whitespace. Pass `names` to group by identifier instead. These are candidates for comparison, not proof of equivalence. The experiments below target comparable functions and observable callers.
 
-727 distinct plans, 114 affected. Seeds 4501 (adjacency) and 4502 (area). Counts include the fixed witnesses and controls, each distinct source counted once. Targeted boundary cases do not estimate incidence in ordinary work.
+1,560 distinct plans, 328 affected. Seeds 4501 (adjacency), 4502 (area), 4503 (free ends), 4504 (inspection and storey heights). Counts include the fixed witnesses and controls, each distinct source counted once. Targeted boundary cases do not estimate incidence in ordinary work.
 
 ## Confirmed findings in severity order
+
+### O1 · P1 · Even a window entirely past a free wall end can pass strict lint
+
+**New.** RM9.95 introduced the end check. RM9.760 requires two walls of different thickness, hunt 38 M6 covers lateral tolerance, and hunt 34 G1 requires an arc junction. None explains the missing end check on a single straight wall. An author can move a flagged opening farther out, lose the warning and place the complete window in empty space.
+
+```arch
+plan "P" {wall exterior thickness 300 {(0,0) (3000,0)} window at (3400,0) width 600}
+```
+
+Run `node dist/cli.js lint - --strict --json` with the line on stdin. Also run `node --import tsx report/ends.mjs`, which sets `grid 0` to include half-millimetre controls. It checks both diagnostic channels as [Analysis, lines 2753–2757](docs/analysis.md#L2753) requires.
+
+| Centre x | Window span | Compiler | Lint | Strict lint exit |
+|---:|---|---|---|---:|
+| 2695 | 2395–2995 | [] | [] | 0 |
+| 3000 | 2700–3300 | [] | W_OPENING_PAST_WALL_END | 2 |
+| 3400 | 3100–3700 | [] | [] (“no warnings”) | 0 |
+| 3451 | 3151–3751 | W_WINDOW_OFF_WALL | [] | 0 |
+
+Expected at 3400, a placement or end warning. The 600 mm opening fits a 3000 mm run, yet its nearer jamb is already 100 mm beyond the end. [Analysis, lines 3014–3016](docs/analysis.md#L3014) says “An opening can reach a free end, but not pass it”. [geometry.ts](src/geometry.ts) `hostInfoForWalls` and `WallGrid.hostInfo` accept 400 mm because `onWallReach(300)` is 450 mm. [openings.ts](src/lint/rules/openings.ts) `onRun` agrees with [host-spot.ts](src/host-spot.ts) `alongHost` plus `halfOn` on both jambs. But `openingPastWallEnd.check` skips a centre beyond the end on the assumption placement already reported it. **183/732** failed, all 61 probes per kind (window, door and cased opening) just beyond an end within reach. The 549 inside, on-end and beyond-reach controls agreed.
 
 ### M1 · P1 · A rectangular room above the maximum passes validation
 
@@ -71,3 +90,12 @@ plan "P" {room id=a circle at (0,0) radius 1000 room id=b circle at (1200,1600) 
 Run `node --import tsx report/adjacency.mjs` or pipe the line into `npm run -s cli -- describe - --json`. Actual arrays were `[["b"],["a"]]`, transform's `shareEdge` returned `false`. Expected `[[],[]]`. The centres are 2000 mm apart by the 3–4–5 triangle, exactly the sum of the radii. There is one point of contact. [Analysis, lines 211–217](docs/analysis.md#L211) says “a circular room reports no adjacent rooms even when it is tangent to one.”
 
 [room-ring.ts](src/geometry/room-ring.ts) `ringOfCircle` supplies 48 chords. Opposite chords can be parallel and overlap in projection within the default 200 mm in [rooms.ts](src/analyze/rooms.ts). The same `roomsAdjacent` → `ringsAdjacent` path as A1 accepts that artificial run. Here the error survives a positive projected-length threshold. The transform helper is a comparison on the same rings, not the authority on curves. **81/81** externally tangent pairs on the 3–4–5 direction failed.
+### R1 · P3 · The 3D inspector and the opening schedule disagree by 0.01 mm
+
+**New surface of a related rounding problem.** RM9.738 D1/D2 covered drawn dimensions and schedule widths. Hunt 34 K1 covered a dimension and DXF. Neither covers the playground inspector. Reading the same door from its preview and its printed schedule yields different specifications.
+
+```arch
+plan "P" {grid 0 wall id=w exterior thickness 100 {(0,0) (3000,0)} door on w at center width 900.005 schedule openings}
+```
+
+Run `node --import tsx report/inspect.mjs`. Actual `microns: 900005`, `schedule: '900.01'`, inspector `{ name: 'Width', value: '900 mm', origin: 'Plan' }`. Expected 900.01 mm at two decimals. Exactly 900005 µm is 90000.5 hundredths of a millimetre. [num-format.ts](src/num-format.ts) `roundHundredths` rounds half away from zero through `fmtMm` in [opening-schedule.ts](src/opening-schedule.ts) `openingRows`. [inspect-data.ts](playground/src/inspect-data.ts) `catalogue` → `detail` → `mm` calls `toFixed(2)` after dividing the 3D integer by 1000. The binary value is just below the tie. **31/61** mismatched (15 doors and 16 windows). The inspector data was generated through the real adapter and mesh without a browser.
