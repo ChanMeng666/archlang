@@ -16,10 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `room … floor_offset <mm>` sets a room's finished floor relative to its storey
   (positive up). `describe().heights.rooms[]` reports each room's offset, elevation
-  and clear height. A change of level draws as a thin line; `--overlay floor-levels`
-  prints the numeric tags (#2693).
+  and clear height. The plan draws nothing new for the room clause (#2693).
 - `steps risers <n> going <mm>` on a `door`, an `opening`, or `open between` draws
-  the flight in the lower room. `describe().access.edges[]` reports the floor
+  the flight in the lower room. `risers` is 2 to 64; one riser is refused, and no
+  `steps` means a single threshold. `describe().access.edges[]` reports the floor
   change. Lint warns when a riser is too high (`W_STAIR_RISER_TOO_HIGH`), when the
   steps do not fit or clash, and when a difference above 220 mm has no steps;
   `--profile accessibility-advisory` warns when a room has no step-free route (#2693).

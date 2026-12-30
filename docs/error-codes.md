@@ -2391,7 +2391,7 @@ wall partition thickness 100 between a and b   # fixed: the same run
 
 *error* — A passage's `steps` cannot be used.
 
-**Cause.** `steps risers <n> going <mm>` joins two rooms of one storey whose floors differ. It is refused when `risers` is not a whole number from 1 to 64, when `going` is not positive, when the two sides stand at the same floor, or when the passage is not between two rooms (an exterior door uses outdoor `steps`). The passage is kept without steps.
+**Cause.** `steps risers <n> going <mm>` joins two rooms of one storey whose floors differ. It is refused when `risers` is not a whole number from 2 to 64, when `going` is not positive, when the two sides stand at the same floor, or when the passage is not between two rooms (an exterior door uses outdoor `steps`). The passage is kept without steps.
 
 **Fix.** Write `steps risers <n> going <mm>` on a door, an opening, or `open between` whose two rooms stand at different floors.
 

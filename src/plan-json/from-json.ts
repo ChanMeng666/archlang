@@ -743,7 +743,7 @@ function validateWallsFromRooms(w: unknown, path: string, val: Validator): void 
             (s.risers as number) > 64 ||
             !(isNum(s.going) && (s.going as number) > 0)
           )
-            val.err(`${at}/steps`, "expected `{ risers, going }` with risers 1 to 64 and a positive going");
+            val.err(`${at}/steps`, "expected `{ risers, going }` with risers 2 to 64 and a positive going");
         }
       } else if (!(isNum(c.thickness) && (c.thickness as number) > 0))
         val.err(`${at}/thickness`, "expected a number greater than 0");
@@ -920,7 +920,7 @@ function validateOpening(o: unknown, path: string, val: Validator, inComponent: 
       (o.steps.risers as number) > 64 ||
       !(isNum(o.steps.going) && (o.steps.going as number) > 0)
     )
-      val.err(`${path}/steps`, "expected `{ risers, going }` with risers 1 to 64 and a positive going");
+      val.err(`${path}/steps`, "expected `{ risers, going }` with risers 2 to 64 and a positive going");
   }
 }
 

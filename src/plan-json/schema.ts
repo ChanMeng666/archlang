@@ -332,7 +332,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
                 required: ["risers", "going"],
                 description: "`steps risers <n> going <mm>` on the derived opening.",
                 properties: {
-                  risers: { type: "integer", minimum: 1, maximum: 64 },
+                  risers: { type: "integer", minimum: 2, maximum: 64 },
                   going: { type: "number", exclusiveMinimum: 0 },
                 },
               },
@@ -522,7 +522,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             description:
               "`steps risers <n> going <mm>`: a flight in the lower of the two rooms this passage joins. Door or cased opening only. Omitted when not written.",
             properties: {
-              risers: { type: "integer", minimum: 1, maximum: 64, description: "Riser count, 1 to 64." },
+              risers: { type: "integer", minimum: 2, maximum: 64, description: "Riser count, 2 to 64." },
               going: { type: "number", exclusiveMinimum: 0, description: "Tread depth in millimetres." },
             },
           },
