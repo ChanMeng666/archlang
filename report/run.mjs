@@ -21,7 +21,7 @@ function diff(a, b, p = "", out = new Set()) {
 const packed = (x) => JSON.parse(js(x));
 const svg = (r) => [...(r.pages ?? [r])].map((p) => hash(p.svg ?? ""));
 async function measure(i, row, mode) {
-  const { src, opts = {}, group, brief, id } = row;
+  const { src, opts = {}, brief, id } = row;
   const b = api[i],
     c = b.compile(src, opts),
     result = { errors: errors(c.diagnostics) };
@@ -94,7 +94,9 @@ async function measure(i, row, mode) {
 }
 const [mode = "core", filter] = process.argv.slice(2);
 let n = 0;
+let index = 0;
 for (const row of inputs()) {
+  if (++index <= Number(process.env.SKIP || 0)) continue;
   if (filter && filter !== row.id && filter !== row.group) continue;
   const values = [];
   for (const i of [0, 1]) values.push(packed(await measure(i, row, mode)));

@@ -62,6 +62,20 @@ Deduplication uses `docs/plans/product-roadmap/cards.md` and the REPORT.md files
 
 ## Confirmed issues after deduplication
 
+### B1 · P2 · Surplus-room feedback asks for one unnecessary deletion
+
+```arch
+plan "P" {
+  room at (0,0) size 2000x2000 uses hall
+  room at (2000,0) size 3000x2000 uses bedroom
+  room at (5000,0) size 2000x2000 uses storage
+}
+```
+
+Brief `{"rooms":1}`. Run `node report/focus.mjs` (over and minusOne) or `node <root>/dist/cli.js validate - --intent brief.json --feedback --json`. Both exit 2 initially. The old advice acknowledged that “one extra circulation room (a hall/corridor) is allowed (policy B).” The candidate prints `2 rooms too many (expected 1, got 3). Reduce the count to 1.` Removing **only storage** passes both versions with two rooms, exit 0. One is the minimum number of removals needed for acceptance. Three rooms is the smallest such example with a positive target.
+
+Docs/intent.md 308–311 says “The plan may have up to one extra room per storey if it has that many circulation rooms beyond those named in the brief.” There is one storey and one unnamed-in-the-brief hall. An exact-score target of one is valid. Feedback should distinguish it from the passing count of two. The check itself is correct. In src/intent.ts, `checkOne` passes the entire difference to `withRoomExcess` and `feedbackForViolation` treats it as the number to remove. Unreleased 186–189 promises the number to remove. The loss of the allowance in the advice is a regression. RM9.763 C covers the direction of the suggestion, without testing this allowance. RM9.766 concerns zero maxima. No duplicate in 34–41.
+
 ### T1 · P2 · A previously valid TypeScript call no longer builds
 
 ```ts
@@ -90,3 +104,13 @@ Expected under this audit's release-note rule is a public API note distinguishin
 The TypeScript AST comparison removes comments, includes support declarations and compares every exported binding in all three package entry points. Root exports 816 → 817. The only added root export is `lintAfterCompile` (311–313). No removed name. Share 15 → 15 and link 9 → 9 have identical declarations. All three pairs returned `[]` from `compareTypeSurfaces`.
 
 Beyond T1 and T2, the changes are expected. `FormatResult.lineEndingConflict` follows 46–52. `WallNode.face` and the keyword table implement 96–98. `World.entry/isEntry` and `ResolveCtx.file` follow 119–125. `SceneSummary.schedule_outdoor_totals` follows 153–156. Three description literals under `INTENT_JSON_SCHEMA` explain the maximum-only count at 186–187. `suggestTopology` adds its optional callback at 268–272. Supporting declarations carry array error state (`Value`, 204–205), rectangle sizes (`RoomDatums`, 242–246) and analytic edges (`RoomBox` and `RoomShape`, 173–176).
+
+## Targeted CLI changes
+
+`REAL=1 node report/focus.mjs` checks the following changes against the real binaries. These small controls stay outside the file, documentation and random denominators.
+
+- One hall with a maximum of zero bedrooms now passes, 2 → 0. One bedroom with an explicit 0–0 range still fails but the advice changes from adding a bedroom to reducing the count to zero. Both match 186–189. B1 is the exception.
+- `plan "P" { wall id=w exterior thickness 200 { (0,0) (5000,0) } window at (2000,0) width 800 wall bad }` gives **lint --strict 0 → 2** with W_WINDOW_OFF_WALL. Replacing window with opening gives **0 → 2** with W_OPENING_OFF_WALL. The door control stays 2. Each missing reference really has no matching wall. Standalone lint adds exactly one diagnostic per missing host. `lintAfterCompile` omits it. Expected under 285–287 and 311–313.
+- For lint, validate and compile, one expected warning keeps strict exit 0. With `--hide-expected`, all three change from unknown flag (3) to 0, `hidden_expected:1` and empty diagnostics. Expected under 19–24.
+- `fmt - --json` preserves CRLF instead of emitting LF. With a CR-only source and a backslash followed by CR inside the quoted plan name, **0 → 2**, `refusal:"readback"`, `changed:false`. A literal CR in the old reprint would split the string. Expected under 46–52.
+- Unconfirmed as a new defect. Serializing and parsing a result before `feedbackForResult` loses the new excess metadata and predicate identity. The limit control gets advice to add a bedroom even on the candidate. The serialized path already gave that answer in npm. Docs/intent.md 536–537 describes feeding the result directly to the function. Both releases also say “no room” for “needed 2, found 1” (noRoom).
