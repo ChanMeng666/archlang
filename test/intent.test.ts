@@ -275,7 +275,7 @@ describe("validateIntent — room assignment (one room, one concept; #104)", () 
       ],
     });
     expect(claimedFound(short, "storage")).toBe('label: concept "storage" ok (found 2)');
-    expect(claimedFound(short, "utility")).toBe('label: no room matching concept "utility" (needed 2, found 1)');
+    expect(claimedFound(short, "utility")).toBe('label: 1 room short for concept "utility" (needed 2, found 1)');
   });
 
   it("spare rooms still go to the first concept that matches them (greedy's claim when nothing later needs them)", () => {
@@ -429,6 +429,33 @@ describe("feedbackForResult", () => {
     }
     expect(feedbackForResult(check(entry))[0]).toMatch(/^Add interior doors/);
     expect(check(entry, hall)).toMatchObject({ ok: true, satisfied: 1, violations: [] });
+  });
+
+  it("reports the number still needed for a partial match and clears it at the minimum", () => {
+    const first = "room id=a at (0,0) size 3000x3000 uses bedroom";
+    const check = (min: number, max?: number, extra = "") =>
+      validateIntent(`plan "P" {${first}${extra}}`, { roomsInclude: [{ concept: "bedroom", count: { min, max } }] });
+    const partial = check(2);
+    expect(partial).toMatchObject({
+      ok: false,
+      satisfied: 0,
+      total: 1,
+      violations: [
+        {
+          code: "E_INTENT_ROOM_MISSING",
+          gate: true,
+          message: 'intent /roomsInclude/0: 1 room short for concept "bedroom" (needed 2, found 1)',
+        },
+      ],
+    });
+    const band = check(3, 4);
+    expect(band.assertions[0]?.detail).toBe('label: 2 rooms short for concept "bedroom" (needed 3–4, found 1)');
+    expect(feedbackForResult(band)[0]).toMatch(/Add enough rooms matching "bedroom" to reach 3.*2 rooms short/);
+    const second = "\nroom id=b right-of a size 3000x3000 uses bedroom";
+    expect(check(2, 2, second)).toMatchObject({ ok: true, satisfied: 1, violations: [] });
+    expect(check(3, 4, second).violations[0]?.message).toContain("1 room short");
+    const third = "\nroom id=c right-of b size 3000x3000 uses bedroom";
+    expect(check(3, 4, second + third)).toMatchObject({ ok: true, satisfied: 1, violations: [] });
   });
 
   it("counts the excess against the maximum and stops asking once the surplus is removed", () => {

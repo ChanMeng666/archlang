@@ -980,8 +980,10 @@ function checkOne(
               ? " (surplus is a circulation room — policy B)"
               : ` (surplus is ${surplus} circulation rooms — policy B)`;
         } else {
+          // When the halls alone exceed the total, the extra room can itself be
+          // circulation. What failed is that the brief already requires it.
           note =
-            halls.length >= surplus
+            halls.length > p.exact
               ? " (not enough circulation rooms beyond those required)"
               : " (surplus is not a circulation room)";
         }
@@ -1200,7 +1202,8 @@ function matchedRooms(
   };
 }
 
-const roomExcessText = (n: number): string => `${n} ${n === 1 ? "room" : "rooms"} too many`;
+const roomCountText = (n: number): string => `${n} ${n === 1 ? "room" : "rooms"}`;
+const roomExcessText = (n: number): string => `${roomCountText(n)} too many`;
 
 /** A `room-exists` check over the rooms {@link assignRooms} credited to this predicate
  *  (rubric §2 one-room-one-concept — a single "WC" room can't clear both a `bathroom` and
@@ -1210,14 +1213,18 @@ function checkRoomExists(
   assigned: readonly RoomSummary[],
 ): AssertionResult {
   const n = assigned.length;
-  const pass = missRooms(p, n) === 0;
+  if (missRooms(p, n) === 0)
+    return { predicate: p, pass: true, detail: `label: concept "${p.concept}" ok (found ${n})` };
   const want = p.max !== undefined ? `${p.min}–${p.max}` : `${p.min}`;
   const excess = n - (p.max ?? n);
-  const issue = excess > 0 ? roomExcessText(excess) : "no room";
-  const detail = pass
-    ? `label: concept "${p.concept}" ok (found ${n})`
-    : `label: ${issue} matching concept "${p.concept}" (needed ${want}, found ${n})`;
-  return withRoomExcess({ predicate: p, pass, detail }, excess);
+  const issue =
+    excess > 0
+      ? `${roomExcessText(excess)} matching`
+      : n === 0
+        ? "no room matching"
+        : `${roomCountText(p.min - n)} short for`;
+  const detail = `label: ${issue} concept "${p.concept}" (needed ${want}, found ${n})`;
+  return withRoomExcess({ predicate: p, pass: false, detail }, excess);
 }
 
 // Keep the exact assignment beside the assertion, like contact. Two entries with
@@ -2210,6 +2217,8 @@ function feedbackForViolation(v: IntentViolation, result: IntentCheckResult): st
       );
     case "E_INTENT_ROOM_MISSING": {
       if (a?.excessRooms && p.kind === "room-exists") return `${fact}. Reduce the matching count to ${p.max}.`;
+      if (p.kind === "room-exists" && p.min > 1)
+        return `Add enough rooms matching "${p.concept}" to reach ${p.min} (${fact}).`;
       const concept = p.kind === "room-exists" ? p.concept : "";
       return `Add a room for "${concept}" — a \`room\` whose label, \`uses\`, or type matches the concept (${fact}).`;
     }
