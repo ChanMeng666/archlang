@@ -6,6 +6,7 @@ import {
   checkPredicates,
   compileIntent,
   describe,
+  feedbackForResult,
   type Intent,
   intentScope,
   validateIntent,
@@ -62,11 +63,15 @@ suite("policy B reserves distinct rooms for the requested minimum counts", () =>
       0.5,
       false,
     ]);
-    expect(r.violations).toMatchObject([{ code: "E_INTENT_ROOM_COUNT", gate: true }]);
+    expect(r.violations).toMatchObject([
+      { code: "E_INTENT_ROOM_COUNT", gate: true, message: expect.stringContaining("beyond those required") },
+    ]);
+    expect(feedbackForResult(r)[0]).toContain('Raise "rooms" or lower the required counts');
     const preds = compileIntent(brief);
     expect(preds[0]).toMatchObject({ expectedCirc: 1 });
     expect(checkPredicates(preds, describe(src)).map((a) => a.pass)).toEqual([false, true]);
     expect(judge(src, [required], 1)).toBe("2/2 ok holds");
+    expect(judge(src, [{ ...required, count: { min: 0 } }], 0)).toBe("2/2 ok holds");
   });
 
   it("a label alone counts, with a real spare allowed beyond the minimum on another storey", () => {

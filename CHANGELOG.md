@@ -317,6 +317,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a repeated first point and a straight turn on a wall with an arc elsewhere.
   Suggested moves check adjoining walls even in a tie.
 
+### Fixed
+
+- A hall or landing needed to meet the brief’s minimum room counts can no longer
+  excuse an extra room, even when you ask for it by name. If the plan has some
+  of the requested rooms, the check now says how many are still missing.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added
