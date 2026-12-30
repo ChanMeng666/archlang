@@ -1,10 +1,11 @@
 /** ground shut off from the street is no way in: fences, walls and water close it, a gate, a gap and undrawn ground do not (RM1.3e). */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import * as polygon from "../src/geometry/polygon.js";
 import { readFileSync } from "node:fs";
 import { describe as describePlan, lint, lintWithCoverage, resolvePlan, suggestTopology } from "../src/index.js";
 import { runArch } from "./helpers/cli.js";
-import { storeyGroundOf } from "../src/analyze/ground-walk.js";
+import { storeyGroundOf, takeGroundWork } from "../src/analyze/ground-walk.js";
 import { openGround } from "../src/lint/ground-hint.js";
 import { closedGroundWork } from "./helpers/ground-work.js";
 import { DEFAULT_BODY_RADIUS_MM } from "../src/analyze/nav-grid.js";
@@ -88,6 +89,75 @@ const closedOf = (src: string): Record<string, string> =>
 /** The fence from wall to wall round the back lawn, closed onto the house's own corners. */
 const SEALED: P[][] = [[[0, 5000], ...ROUND, [8000, 5000]]];
 
+const gateTurns: Turn[] = [...TURNS, { name: "three quarter turns", p: ([x, y]) => [y, -x], rotate: 270 }];
+
+describe.each(gateTurns)("a gate on a shallow yard, $name", (t) => {
+  const shallow = (y: number): P[] => [
+    [0, 5000],
+    [-2000, 5000],
+    [-2000, y],
+    [10000, y],
+    [10000, 5000],
+    [8000, 5000],
+  ];
+  const slant: P[] = [
+    [4000, 5000],
+    [0, 8000],
+    [0, 12000],
+    [10000, 12000],
+    [10000, 5000],
+    [8000, 5000],
+  ];
+  const yard = (fence: P[][], x: number, y: number, width: number) =>
+    house(
+      {
+        front: false,
+        fence,
+        more: (u) => `furniture garden_gate ${rect(u, x, y, width, width)} rotate ${u.rotate}`,
+      },
+      t,
+    );
+
+  it.each(["parallel", "slanted"])("keeps the %s fence's gate jambs clear of the nearby wall", (kind) => {
+    const src = kind === "slanted" ? yard([slant], 2900, 5450, 1000) : yard([shallow(5500)], 2900, 5500, 1000);
+    const d = describePlan(src);
+    expect(d.ok).toBe(true);
+    expect(d.access.entrances).toEqual(["back"]);
+    expect(lint(src).map((w) => w.code)).not.toContain("W_NO_ENTRANCE");
+  });
+
+  it("opens the full projected width even when the centre of the leaf is blocked", () => {
+    // A tiny cut at the crossing would be entirely inside this fenced rectangle.
+    const island: P[] = [
+      [3300, 5200],
+      [3500, 5200],
+      [3500, 5700],
+      [3300, 5700],
+      [3300, 5200],
+    ];
+    const back = (y: number) => {
+      const d = describePlan(yard([slant, island], 2900, y, 1000));
+      expect(d.ok).toBe(true);
+      expect(d.access.closed_ground_omitted).toBeUndefined();
+      return d.access.entrances;
+    };
+    expect(back(5450)).toEqual(["back"]);
+    // At the left end of the leaf (x=2900) the slant is at y=5825.
+    expect(back(5826)).toEqual(["back"]);
+    expect(back(5827)).toEqual([]);
+  });
+
+  it("names the offset on the courtyard side of the fence and clears it when aligned", () => {
+    const warning = (y: number) => {
+      const src = yard([shallow(7000)], 2000, y, 1200);
+      expect(describePlan(src).ok).toBe(true);
+      return lint(src).find((w) => w.code === "W_NO_ENTRANCE");
+    };
+    expect(warning(5800)?.hints?.[0]).toContain("its back edge stands 1200 mm off the line");
+    expect(warning(7000)).toBeUndefined();
+  });
+});
+
 describe("what is declared (RM1.3e, RM-D438)", () => {
   it("a street or a path is drawn with paving, gravel or a driveway", () => {
     expect(OUTDOOR_KINDS.filter(groundRoute)).toEqual(["paving", "gravel", "driveway"]);
@@ -139,6 +209,27 @@ for (const t of TURNS)
         back: "lawn",
       });
     });
+    it("opens only along the closed leaf, within 1 mm on either side, even inside the swing", () => {
+      const yard = (offset: number) =>
+        house(
+          {
+            fence: SEALED,
+            front: false,
+            more: (u) => `furniture garden_gate ${rect(u, 3000, 12000 + offset, 1200, 1200)} rotate ${u.rotate}`,
+          },
+          t,
+        );
+      for (const offset of [-1201, -600, -2, -1, 0, 1, 2]) {
+        const src = yard(offset);
+        const result = describePlan(src);
+        expect(result.ok).toBe(true);
+        const open = Math.abs(offset) <= 1;
+        expect(result.access.entrances, String(offset)).toEqual(open ? ["back"] : []);
+        const warning = lint(src).find((d) => d.code === "W_NO_ENTRANCE");
+        expect(!!warning).toBe(!open);
+        if (offset === -600) expect(warning?.hints?.[0]).toContain("back edge stands 600 mm off the line");
+      }
+    });
     it("a gap closes under 600 mm and opens at it, between two runs and between a run and the wall", () => {
       const runs = (gap: number): P[][] => [
         [
@@ -185,6 +276,45 @@ for (const t of TURNS)
       expect(closedOf(house({ fence: SEALED, more: path }, t))).toEqual({});
       const hidden = (u: Turn) => `${path(u)}\n  outdoor id=bed planting ${rect(u, 4500, 7500, 2000, 3000)}`;
       expect(closedOf(house({ fence: SEALED, more: hidden }, t))).toEqual({ back: "lawn" });
+    });
+    it("only exposed water stops a narrow gap at a fence end", () => {
+      const entrance = (gap: number, layers: string) => {
+        const result = describePlan(
+          house(
+            {
+              front: false,
+              fence: [
+                [
+                  [0, 5000],
+                  [-2000, 5000],
+                  [-2000, 12000],
+                  [4000, 12000],
+                ],
+                [
+                  [4000 + gap, 12000],
+                  [10000, 12000],
+                  [10000, 5000],
+                  [8000, 5000],
+                ],
+              ],
+              more: () => layers,
+            },
+            t,
+          ),
+        );
+        expect(result.ok).toBe(true);
+        expect(result.access.closed_ground_omitted).toBeUndefined();
+        return result.access.entrances;
+      };
+      const patch = rect(t, 4000, 11600, 500, 800);
+      expect(entrance(500, `outdoor water ${patch}\n  outdoor deck ${patch}`)).toEqual([]);
+      expect(entrance(500, `outdoor deck ${patch}\n  outdoor water ${patch}`)).toEqual([]);
+      // The deck hides the middle of each long bank. Each tip is 360 mm from the bank's
+      // line, so the two exposed ends are exactly 600 mm away at a half-width of 480.
+      const bridge = (half: number) =>
+        `outdoor water ${rect(t, 4360, 11000, 600, 2000)}\n  outdoor deck ${rect(t, 4300, 12000 - half, 720, 2 * half)}`;
+      expect(entrance(1320, bridge(479))).toEqual([]);
+      expect(entrance(1320, bridge(480))).toEqual(["back"]);
     });
     it("water closes ground as a fence does, and a deck laid over it is a bridge", () => {
       const moat = (u: Turn) =>
@@ -664,6 +794,75 @@ describe("shapes that are not one ring", () => {
 });
 
 describe("the work is counted and bounded", () => {
+  const ponds = (water: string, deck: string) => `plan "Water" {
+  units mm
+  wall id=w exterior thickness 200 { (0,0) (4000,0) }
+  room id=r at (0,-3000) size 4000x3000
+  door id=d on w at 2000 width 900
+  outdoor id=a lawn at (0,0) size 4000x3000
+  outdoor paving at (0,3000) size 4000x1000
+  fence { (0,0) (0,3000) (1800,3000) }
+  fence { (2300,3000) (4000,3000) (4000,0) }
+  ${water}
+  outdoor deck ${deck}
+}`;
+
+  it("still reads the 500 mm gap with 82 covered ponds, only one within reach", () => {
+    const water = Array.from({ length: 82 }, (_, i) => `outdoor water at (${1800 + i * 3000},2600) size 500x800`);
+    const src = ponds(water.join("\n  "), "at (1600,2500) size 246000x1000");
+    takeGroundWork();
+    const d = describePlan(src);
+    const work = takeGroundWork();
+    expect(d.ok).toBe(true);
+    expect(d.access.closed_ground_omitted).toBeUndefined();
+    expect(d.access.entrances).toEqual([]);
+    expect(d.access.edges[0]?.closedGround).toBe("a");
+    expect(work).toBe(345_594);
+    expect(work).toBeLessThanOrEqual(MAX_GROUND_WORK);
+    expect(lint(src).map((w) => w.code)).toContain("W_NO_ENTRANCE");
+  });
+
+  it("includes half the wall thickness when screening banks near a loose end", () => {
+    const back = (x: number) => {
+      const src = house({
+        front: false,
+        fence: [
+          [
+            [5600, 12000],
+            [10000, 12000],
+            [10000, 5000],
+            [8000, 5000],
+          ],
+        ],
+        more: () => `wall exterior thickness 200 { (0,5000) (-2000,5000) (-2000,12000) (${x},12000) }
+  outdoor water at (4700,11600) size 900x800`,
+      });
+      const d = describePlan(src);
+      expect(d.ok).toBe(true);
+      expect(d.access.closed_ground_omitted).toBeUndefined();
+      return d.access.entrances;
+    };
+    expect(back(4001)).toEqual([]);
+    expect(back(4000)).toEqual(["back"]);
+  });
+
+  it("never probes a zero-length bank where two cut parameters round to the same point", () => {
+    // The lawn and deck both cut the 801 mm bank at y=3000, a fraction 401/801 from its end.
+    const src = ponds("outdoor water at (1800,2600) size 500x801", "at (1600,3000) size 400.4x500");
+    const { ir } = resolvePlan(src);
+    expect(ir).toBeDefined();
+    const probes = vi.spyOn(polygon, "pointInPolygon");
+    try {
+      const ground = storeyGroundOf({ ...ir! });
+      ground.closedAt({ x: 2000, y: 200 });
+      expect(ground.closedGroundOmitted).toBeUndefined();
+      expect(probes.mock.calls.length).toBeGreaterThan(1);
+      expect(probes.mock.calls.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y))).toBe(true);
+    } finally {
+      probes.mockRestore();
+    }
+  });
+
   /** `n` strips of lawn in a closed fence, the most lines the reading meets per statement. */
   const strips = (n: number): string =>
     house({

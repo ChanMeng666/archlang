@@ -4,7 +4,7 @@
  *
  * **What closes ground.** The lines of the kinds whose `barrier` facet is set (a `wall`, a `fence`)
  * and the edge of visible `water`. A fixture whose catalogue entry says `passage` (a `garden_gate`)
- * opens the barriers that are not walls and run along its leaf inside its footprint. A door or cased
+ * opens its full width on a fence that meets its closed leaf within 1 mm. A door or cased
  * opening with no room on either side (one in a garden wall) opens its wall. A gap narrower than a
  * body ({@link MIN_GAP_MM}) at a barrier's loose end is no way through; an end that stands on another
  * barrier is not loose. Ground nobody drew is not closed: a person may cross it.
@@ -303,13 +303,7 @@ function barriers(
     const host = c.host.wallId;
     segs = segs.flatMap((s) => {
       if (s.wallId !== host) return [s];
-      const rest = outsideDisc(s, c.at, c.width / 2);
-      // Where the opening ends the wall: the cut, or the wall's own corner where the opening reaches it.
-      if (rest.length !== 1 || rest[0] !== s) {
-        for (const p of [s.a, s.b]) if (!rest.some((r) => r.a === p || r.b === p)) jambs.add(cornerKey(p));
-        for (const r of rest) for (const p of [r.a, r.b]) if (p !== s.a && p !== s.b) jambs.add(cornerKey(p));
-      }
-      return rest;
+      return outsideDisc(s, c.at, c.width / 2, jambs);
     });
   }
   return { segs, jambs, ways };
@@ -325,48 +319,51 @@ function floorOf(ir: ResolvedPlan): (p: Point, exact?: boolean) => boolean {
 const MAX_CHORDS = 64;
 
 /** What of `s` stands outside the disc. */
-function outsideDisc(s: Seg, c: Point, r: number): Seg[] {
+function outsideDisc(s: Seg, c: Point, r: number, jambs?: Set<string>): Seg[] {
   const [dx, dy, fx, fy] = [s.b.x - s.a.x, s.b.y - s.a.y, s.a.x - c.x, s.a.y - c.y];
   const A = dx * dx + dy * dy;
   const B = fx * dx + fy * dy;
   const D = B * B - A * (fx * fx + fy * fy - r * r);
   if (!(A > 0) || D <= 0) return [s];
   const q = Math.sqrt(D);
-  return without(s, (-B - q) / A, (-B + q) / A);
+  return without(s, (-B - q) / A, (-B + q) / A, jambs);
 }
 
 /** `s` without the part between the parameters `t0` and `t1`; no stub shorter than a corner is left. */
-function without(s: Seg, t0: number, t1: number): Seg[] {
+function without(s: Seg, t0: number, t1: number, jambs?: Set<string>): Seg[] {
   const stub = SNAP_MM / Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y);
   if (t1 <= 0 || t0 >= 1 || t1 <= t0) return [s];
   const at = (t: number): Point => ({ x: s.a.x + (s.b.x - s.a.x) * t, y: s.a.y + (s.b.y - s.a.y) * t });
-  return [...(t0 > stub ? [{ ...s, b: at(t0) }] : []), ...(t1 < 1 - stub ? [{ ...s, a: at(t1) }] : [])];
+  // A door or gate leaves a jamb at each cut, or at the corner if it reaches the end.
+  const left = t0 > stub ? at(t0) : s.a;
+  const right = t1 < 1 - stub ? at(t1) : s.b;
+  jambs?.add(cornerKey(left));
+  jambs?.add(cornerKey(right));
+  return [...(left !== s.a ? [{ ...s, b: left }] : []), ...(right !== s.b ? [{ ...s, a: right }] : [])];
 }
 
-/** What of `s` a gate leaves standing: a barrier that is no wall and runs along the gate's leaf is
- *  open where it lies in the footprint (closed bounds: the leaf stands on the back edge). */
-function outsideGate(s: Seg, gate: RFurniture): Seg[] {
+/** Cut the full leaf width if the fence within that width meets the leaf to within 1 mm. */
+function outsideGate(s: Seg, gate: RFurniture, jambs?: Set<string>): Seg[] {
   if (s.wallId !== undefined) return [s];
   const [dx, dy] = [s.b.x - s.a.x, s.b.y - s.a.y];
-  const back = backEdgeForRotate(gate.rotate);
-  const alongX = back === "top" || back === "bottom";
+  const { p, into } = leafOf(gate);
+  const alongX = into.x === 0;
   if (alongX ? Math.abs(dx) <= Math.abs(dy) : Math.abs(dy) <= Math.abs(dx)) return [s];
-  let [t0, t1] = [0, 1];
-  for (const [p, d, lo, hi] of [
-    [s.a.x, dx, gate.at.x, gate.at.x + gate.size.w],
-    [s.a.y, dy, gate.at.y, gate.at.y + gate.size.h],
-  ] as const) {
-    if (Math.abs(d) < 1e-9) {
-      if (p < lo - 1 || p > hi + 1) return [s];
-      continue;
-    }
-    // A millimetre of slack across the leaf, so a fence drawn on the back edge is on it; none along.
-    const slack = (d === dx) === alongX ? 0 : 1;
-    const [u, v] = [(lo - slack - p) / d, (hi + slack - p) / d];
-    t0 = Math.max(t0, Math.min(u, v));
-    t1 = Math.min(t1, Math.max(u, v));
-  }
-  return without(s, t0, t1);
+  // Project the leaf ends onto the fence along its dominant axis.
+  const start = alongX ? gate.at.x - s.a.x : gate.at.y - s.a.y;
+  const width = alongX ? gate.size.w : gate.size.h;
+  const along = alongX ? dx : dy;
+  const u = start / along;
+  const v = (start + width) / along;
+  const t0 = Math.max(0, Math.min(u, v));
+  const t1 = Math.min(1, Math.max(u, v));
+  if (t0 >= t1) return [s];
+  // A slant can cross the leaf even when both jambs are far from it.
+  const offset = (t: number) => (alongX ? s.a.y + dy * t - p.y : s.a.x + dx * t - p.x);
+  const a = offset(t0);
+  const b = offset(t1);
+  if (Math.min(a, b) > 1 || Math.max(a, b) < -1) return [s];
+  return without(s, t0, t1, jambs);
 }
 
 /** The middle of a gate's leaf (its back edge) and the unit direction from it into the footprint. */
@@ -384,8 +381,8 @@ function leafOf(gate: RFurniture): { p: Point; into: Point } {
   };
 }
 
-/** How far a gate that opens no fence stands off the nearest one its leaf could stand on: a fence that
- *  crosses the line square to the leaf within {@link MIN_GAP_MM}. `undefined` where there is none. */
+/** Signed distance along the gate normal to the nearest fence its leaf could stand on: one that
+ *  crosses the normal within {@link MIN_GAP_MM} or runs through the swing. */
 function offFence(gate: RFurniture, bars: readonly Seg[]): number | undefined {
   const { p, into } = leafOf(gate);
   let best: number | undefined;
@@ -395,8 +392,10 @@ function offFence(gate: RFurniture, bars: readonly Seg[]): number | undefined {
     if (into.x === 0 ? Math.abs(dx) <= Math.abs(dy) : Math.abs(dy) <= Math.abs(dx)) continue;
     const t = into.x === 0 ? (p.x - s.a.x) / dx : (p.y - s.a.y) / dy;
     if (t < 0 || t > 1) continue;
-    const d = into.x === 0 ? Math.abs(s.a.y + dy * t - p.y) : Math.abs(s.a.x + dx * t - p.x);
-    if (d < MIN_GAP_MM && (best === undefined || d < best)) best = d;
+    const offset = into.x === 0 ? (s.a.y + dy * t - p.y) * into.y : (s.a.x + dx * t - p.x) * into.x;
+    const d = Math.abs(offset);
+    const inSwing = offset > 0 && offset <= (into.x === 0 ? gate.size.h : gate.size.w);
+    if ((d < MIN_GAP_MM || inSwing) && (best === undefined || d < Math.abs(best))) best = offset;
   }
   return best;
 }
@@ -439,12 +438,12 @@ function closedRegions(ir: ResolvedPlan, surfaces: readonly Surface[]): Regions 
   const built = barriers(ir, spend);
   if (!built) return none;
   let bars = built.segs;
-  const idle: GateOff[] = [];
+  const idle: Array<{ gate: RFurniture; offset: number }> = [];
   for (const g of gates) {
     if (!spend(2 * bars.length)) return none;
-    const left = bars.flatMap((s) => outsideGate(s, g));
-    const mm = left.length === bars.length && left.every((s, i) => s === bars[i]) ? offFence(g, bars) : undefined;
-    if (mm !== undefined) idle.push({ gate: g, mm });
+    const left = bars.flatMap((s) => outsideGate(s, g, built.jambs));
+    const offset = left.length === bars.length && left.every((s, i) => s === bars[i]) ? offFence(g, bars) : undefined;
+    if (offset !== undefined) idle.push({ gate: g, offset });
     bars = left;
   }
   const water: Seg[] = [];
@@ -461,12 +460,29 @@ function closedRegions(ir: ResolvedPlan, surfaces: readonly Surface[]): Regions 
   // The gaps no body fits through: from each loose end of a barrier to every line within reach.
   const degree = new Map<string, number>();
   for (const s of bars) for (const p of [s.a, s.b]) degree.set(cornerKey(p), (degree.get(cornerKey(p)) ?? 0) + 1);
-  const stops = [...bars, ...water];
+  const loose = (p: Point) => degree.get(cornerKey(p)) === 1 && !built.jambs.has(cornerKey(p));
+  const isWater = (t: number | undefined): boolean => t !== undefined && !groundWalkable(surfaces[t]!.o.surface);
+  const sides = (a: Point, b: Point) => {
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    const [nx, ny] = [(-(b.y - a.y) / len) * SIDE_MM, ((b.x - a.x) / len) * SIDE_MM];
+    const [mx, my] = [(a.x + b.x) / 2, (a.y + b.y) / 2];
+    return [topmost(surfaces, { x: mx + nx, y: my + ny }), topmost(surfaces, { x: mx - nx, y: my - ny })];
+  };
+  // A loose end can stand on a bank only where the faces on its two sides disagree about water.
+  // Keep the original edges for the face walk. Split banks for the gap test alone, on first use.
+  let stops = water.length ? undefined : bars;
   let bridges: Seg[] = [];
   for (const s of bars)
     for (const p of [s.a, s.b]) {
-      // A door's jamb is no loose end: the way between two jambs is the door, however narrow.
-      if (degree.get(cornerKey(p)) !== 1 || built.jambs.has(cornerKey(p))) continue;
+      if (!loose(p)) continue;
+      if (!stops) {
+        if (!spend(2 * bars.length)) return none;
+        const ends: Array<{ p: Point; half: number }> = [];
+        for (const bar of bars) for (const end of [bar.a, bar.b]) if (loose(end)) ends.push({ p: end, half: bar.half });
+        const banks = visibleBanks(water, soft, ends, sides, isWater, spend);
+        if (!banks || !spend(bars.length + banks.length)) return none;
+        stops = [...bars, ...banks];
+      }
       if (!spend(stops.length)) return none;
       // An end that stands on another barrier (on its line, or inside a wall's thickness) is joined to
       // that one and is loose to nothing else: past a wall it stands on, a fence outside is no gap of it.
@@ -492,7 +508,7 @@ function closedRegions(ir: ResolvedPlan, surfaces: readonly Surface[]): Regions 
     if (!spend(bridges.length)) return none;
     bridges = bridges.flatMap((s) => outsideGate(s, g));
   }
-  const segs = [...stops, ...soft, ...bridges];
+  const segs = [...bars, ...water, ...soft, ...bridges];
   if (!spend((segs.length * (segs.length - 1)) / 2)) return none;
 
   // Cut every line at every other, and merge the pieces that lie on one another.
@@ -632,15 +648,11 @@ function closedRegions(ir: ResolvedPlan, surfaces: readonly Surface[]): Regions 
   const seen: Array<{ cycle: number; top: number | undefined }> = [];
   list.forEach((e, k) => {
     const [a, b] = [nodes[e.u]!, nodes[e.v]!];
-    const len = Math.hypot(b.x - a.x, b.y - a.y);
-    const [nx, ny] = [(-(b.y - a.y) / len) * SIDE_MM, ((b.x - a.x) / len) * SIDE_MM];
-    const [mx, my] = [(a.x + b.x) / 2, (a.y + b.y) / 2];
-    const side = [topmost(surfaces, { x: mx + nx, y: my + ny }), topmost(surfaces, { x: mx - nx, y: my - ny })];
+    const side = sides(a, b);
     side.forEach((top, i) => {
       seen.push({ cycle: cycle[2 * k + i]!, top });
     });
-    const wet = side.map((t) => t !== undefined && !groundWalkable(surfaces[t]!.o.surface));
-    if (!e.bar && wet[0] === wet[1]) join(cycle[2 * k]!, cycle[2 * k + 1]!);
+    if (!e.bar && isWater(side[0]) === isWater(side[1])) join(cycle[2 * k]!, cycle[2 * k + 1]!);
   });
   const open = new Set<number>([find(OUTER)]);
   const name = new Map<number, number>();
@@ -683,11 +695,11 @@ function closedRegions(ir: ResolvedPlan, surfaces: readonly Surface[]): Regions 
   }
   const at = (p: Point): string | undefined => closed.get(find(leftOf(p)));
 
-  // Beside which closed ground each idle gate stands: just past its fence, either way.
-  const off = idle.map((g) => {
-    const { p, into } = leafOf(g.gate);
+  // Probe 1 mm on either side of the fence, even when the leaf is far inside a shallow yard.
+  const off = idle.map(({ gate, offset }) => {
+    const { p, into } = leafOf(gate);
     const by = (d: number): string | undefined => at({ x: p.x + into.x * d, y: p.y + into.y * d });
-    return { ...g, by: [by(g.mm + 1), by(-g.mm - 1)] };
+    return { gate, mm: Math.abs(offset), by: [by(offset + 1), by(offset - 1)] };
   });
 
   const known = new Map<string, ReturnType<Regions["along"]>>();
@@ -784,8 +796,56 @@ function closedRegions(ir: ResolvedPlan, surfaces: readonly Surface[]): Regions 
   };
 }
 
+/** Only consecutive exposed intervals make up a bank. A cut that leaves both intervals exposed
+ *  must not introduce a new nearest point for a fence end. */
+function visibleBanks(
+  water: Seg[],
+  soft: Seg[],
+  ends: Array<{ p: Point; half: number }>,
+  sides: (a: Point, b: Point) => (number | undefined)[],
+  wet: (t: number | undefined) => boolean,
+  spend: (n: number) => boolean,
+): Seg[] | null {
+  const banks: Seg[] = [];
+  const edges = water.length + soft.length;
+  if (!spend(edges + water.length * ends.length)) return null;
+  const boundaries = [...water, ...soft];
+  for (const s of water) {
+    // Hiding part of an edge cannot bring its nearest point any closer.
+    const reachable = ends.some(({ p, half }) => {
+      const q = nearestOn(s, p);
+      return Math.hypot(q.x - p.x, q.y - p.y) - half < MIN_GAP_MM;
+    });
+    if (!reachable) continue;
+    // The endpoints, then each pair and at most three cuts (two ends and a crossing).
+    if (!spend(2 + 4 * edges)) return null;
+    const cuts = [0, 1];
+    for (const t of boundaries) if (s !== t) crossings(s, t, cuts);
+    // Sorting, both surface probes and at most one bank per interval, before building any.
+    if (!spend(cuts.length * Math.ceil(Math.log2(cuts.length)) + (cuts.length - 1) * (2 * edges + 1))) return null;
+    cuts.sort((a, b) => a - b);
+    let a = s.a;
+    let start: Point | undefined;
+    for (let i = 1; i < cuts.length; i++) {
+      const t = cuts[i]!;
+      if (t === cuts[i - 1]) continue;
+      const b = t === 1 ? s.b : { x: s.a.x + (s.b.x - s.a.x) * t, y: s.a.y + (s.b.y - s.a.y) * t };
+      if (a.x === b.x && a.y === b.y) continue;
+      const [left, right] = sides(a, b);
+      if (wet(left) !== wet(right)) start ??= a;
+      else if (start) {
+        banks.push({ ...s, a: start, b: a });
+        start = undefined;
+      }
+      a = b;
+    }
+    if (start) banks.push({ ...s, a: start });
+  }
+  return banks;
+}
+
 /** Where `s` and `t` meet, as parameters on each: their crossing, or the ends of one on the other. */
-function crossings(s: Seg, t: Seg, cs: number[], ct: number[]): void {
+function crossings(s: Seg, t: Seg, cs: number[], ct?: number[]): void {
   const [dx, dy, ex, ey] = [s.b.x - s.a.x, s.b.y - s.a.y, t.b.x - t.a.x, t.b.y - t.a.y];
   const [ls, lt] = [Math.hypot(dx, dy), Math.hypot(ex, ey)];
   if (!(ls > 0) || !(lt > 0)) return;
@@ -797,8 +857,10 @@ function crossings(s: Seg, t: Seg, cs: number[], ct: number[]): void {
   };
   onto(t.a, s.a, dx, dy, ls, cs);
   onto(t.b, s.a, dx, dy, ls, cs);
-  onto(s.a, t.a, ex, ey, lt, ct);
-  onto(s.b, t.a, ex, ey, lt, ct);
+  if (ct) {
+    onto(s.a, t.a, ex, ey, lt, ct);
+    onto(s.b, t.a, ex, ey, lt, ct);
+  }
   const det = dx * ey - dy * ex;
   if (Math.abs(det) <= 1e-9 * ls * lt) return;
   const [fx, fy] = [t.a.x - s.a.x, t.a.y - s.a.y];
@@ -806,6 +868,6 @@ function crossings(s: Seg, t: Seg, cs: number[], ct: number[]): void {
   const v = (fx * dy - fy * dx) / det;
   if (u > 0 && u < 1 && v > 0 && v < 1) {
     cs.push(u);
-    ct.push(v);
+    ct?.push(v);
   }
 }
