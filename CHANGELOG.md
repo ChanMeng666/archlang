@@ -317,6 +317,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a repeated first point and a straight turn on a wall with an arc elsewhere.
   Suggested moves check adjoining walls even in a tie.
 
+### Fixed
+
+- Halfway between grid lines, a door at a wall's centre and rooms placed with a gap
+  now snap away from zero just like explicit coordinates. Moving a fence or balcony
+  no longer drops a post at a half-spacing.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added
