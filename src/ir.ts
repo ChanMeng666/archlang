@@ -160,6 +160,7 @@ import {
   openingTagsOfIr,
   expectedWarnings,
   zoneFillHints,
+  furnitureNames,
   prefixedElements,
   stepsSpent,
   storeysOfIr,
@@ -1433,7 +1434,11 @@ function resolveBody(
   //    rather than `wall_1` / `wall_4`). Ids inside a group stay unprefixed until the
   //    group is transformed, which is what lets an intra-instance reference (`door on
   //    perimeter`) resolve against the instance's own namespace.
-  for (const grp of groups) assignIds(grp.entries, registry, diagnostics);
+  let rootNames: ReturnType<typeof assignIds>;
+  for (const grp of groups) {
+    const names = assignIds(grp.entries, registry, diagnostics);
+    if (!grp.frame) rootNames = names;
+  }
 
   // 3. Resolve each group — rooms and their relational placement first, then the frozen
   //    datum table, then walls, then the openings that host against them and the rest in
@@ -2915,6 +2920,7 @@ function resolveBody(
   datumTablesOfIr.set(ir, datumTables);
   if (zoneFrame.hints.size) zoneFillHints.set(ir, zoneFrame.hints);
   if (expected) expectedWarnings.set(ir, expected);
+  if (rootNames) furnitureNames.set(ir, rootNames);
   scopeTrace()?.finish(ir, [...ir.elements, ...ir.walls], (e) => entryOf.get(e));
   if (grounds) groundOfIr.set(ir, grounds);
   if (stepsGrounds) stepsGroundOfIr.set(ir, stepsGrounds);

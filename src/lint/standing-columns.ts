@@ -169,7 +169,7 @@ function readColumns(ctx: LintContext): LeafColumns {
 /** The columns as a doorway's approach meets them (card RM9.491). */
 export interface ApproachColumns {
   /** Longest span clear of columns at the threshold, or null if the read was refused. */
-  gap(d: RDoor, inside?: readonly BBox[]): number | null;
+  gap(d: RDoor | ROpening, inside?: readonly BBox[]): number | null;
   /** The parts clear of the walls that stand in this landing, in source order; `null` when they could not
    *  all be read. A part that only touches it is clear of it. */
   inside(landing: BBox): ColumnPart[] | null;

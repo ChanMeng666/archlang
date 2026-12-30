@@ -2,8 +2,8 @@
  * The header's own behaviour: the Source toggle, the two menus, Share and More (⋯), and the
  * Make-your-own dialog. Part of the startup chunk, so it holds no compiler, no editor and no doors
  * (the sheet's body is make-own.ts, loaded on its first open): it only opens, closes and forwards.
- * The actions inside the menus are wired by actions.ts once the compiler has loaded (their buttons
- * are `disabled` until then). Neither menu opens an output tab (ruling PG-D3): the output tabs are
+ * The actions inside the menus are wired by actions.ts once the compiler has loaded (main.ts holds
+ * an early PNG press). Neither menu opens an output tab (ruling PG-D3): the output tabs are
  * reached only through themselves, wired by main.ts and edit-mode.ts.
  *
  * Ruling PG-D5: Share holds every way the plan leaves the page (the links, Embed, Export); More holds
@@ -28,6 +28,8 @@ export interface ShellCtx {
   leaveEdit(): void;
   /** Settles once the app is up: the plan compiled and the menus' actions mounted. */
   whenReady(): Promise<unknown>;
+  /** Discard a Download PNG press still waiting for the first drawing. */
+  cancelPendingPng(): void;
   /** The plan on screen (the sheet's "Start from this plan" links to it). */
   getSource(): string;
   /** Wire the sheet's chat links (`a[data-chat-host]`) and its Copy for LLM, drawn on its first open. */
@@ -63,6 +65,7 @@ export function mountShell(ctx: ShellCtx): Shell {
   // ---- Share and More ----
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
+    ctx.cancelPendingPng();
     for (const menu of menus) {
       if (!menu.open) continue;
       const inside = menu.contains(document.activeElement);
@@ -76,6 +79,9 @@ export function mountShell(ctx: ShellCtx): Shell {
     // fixed when it was dispatched: the popover re-renders its own rows on a click (Save, Delete),
     // which has detached the clicked button by the time the click gets here.
     const path = e.composedPath();
+    // Dismissing the menus cancels immediately, even during their exit animation.
+    // Switching from Share & export to More keeps the requested download.
+    if (!path.includes(share) && !path.includes(more)) ctx.cancelPendingPng();
     for (const menu of menus) {
       if (!menu.open) continue;
       const inside = path.some(
