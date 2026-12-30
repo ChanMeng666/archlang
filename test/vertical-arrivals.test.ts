@@ -1,6 +1,8 @@
 /** RM9.780: the floor and the room where a person steps off a flight or car. */
 import { expect, it } from "vitest";
 import { describe, lint } from "../src/index.js";
+import type { RRoom } from "../src/ir.js";
+import { liftSides } from "../src/lift-sides.js";
 import { D4_ELEMENTS, type GroupElement } from "./helpers/d4-oracle.js";
 
 function place(g: GroupElement, name: string): string {
@@ -151,4 +153,51 @@ it("sizes the head for the arriving flight even when a narrower symbol shares it
     expect(warnings(plan(900, 1500, 0))).toEqual([]);
     expect(warnings(plan(900, 1500, 101))).toHaveLength(1);
   }
+});
+
+it("needs continuous floor over the entire lift exit, across and out from the face", () => {
+  const car = "elevator id=e at (1500,1500) size 1500x1500";
+  for (const g of D4_ELEMENTS) {
+    // A 400 mm notch between y = 3100 and 3500 cuts every way out to the south.
+    const src = building(
+      g,
+      [
+        -1,
+        `room id=r at (0,0) size 5000x5000
+       wall id=w exterior thickness 200 { (0,0) (5000,0) }
+       door on w at 2500 width 1000
+       ${car}`,
+      ],
+      [
+        4,
+        `room id=r polygon (0,0) (5000,0) (5000,3100) (1000,3100) (1000,3500) (5000,3500) (5000,5000) (0,5000)
+       ${car}
+       room id=q at (5000,0) size 3000x3000
+       wall id=p interior thickness 100 { (5000,0) (5000,3000) }
+       door on p at 1000 width 1000`,
+      ],
+    );
+    const d = describe(src);
+    expect(d.ok, src).toBe(true);
+    expect(d.levels![1]!.circulation!.rooms.find((r) => r.roomId === "u.q")).toMatchObject({
+      walkDistanceMm: 3500,
+      bottleneckClearWidthMm: 900,
+    });
+  }
+
+  // Two one-mm gaps between the old 50 mm ways. The middle strip is the only candidate.
+  const box = (x: number, y: number, w: number, h: number) => ({ at: { x, y }, size: { w, h } });
+  const lift = { id: "e", rect: { x: 1500, y: 1500, w: 1500, h: 1500 }, room: "r", tail: "bottom" as const };
+  const sides = (width: number, gap: number) => {
+    const rooms = [
+      { id: "r", ...box(0, 0, 5000, 3100) },
+      { id: "a", ...box(0, 3100 + gap, 1924, 500) },
+      { id: "b", ...box(1925, 3100 + gap, width, 500) },
+      { id: "c", ...box(2526, 3100 + gap, 1000, 500) },
+    ] as RRoom[];
+    return liftSides([lift], { rooms, connectors: [], walls: [], runs: [], voids: [] }).get("e");
+  };
+  expect(sides(600, 0)).toEqual(["bottom"]);
+  expect(sides(599, 0)).toEqual(["top"]);
+  expect(sides(600, 1)).toEqual(["top"]);
 });

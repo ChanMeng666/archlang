@@ -9,8 +9,8 @@
  *
  * A side has floor when, over a stretch of it a body is wide, a straight way {@link DEEP_MM} out crosses no
  * wall (but through a door or opening cut in it), no `void` and no other stair or lift, starts in the car's own
- * room (the first room there, as the walk reads it: it starts nowhere else) and ends in a room. The stretch is
- * found by ways at most {@link STEP_MM} apart, then its two ends exactly.
+ * room (the first room there, as the walk reads it: it starts nowhere else) and stays over room floor.
+ * The floor is read in slabs between edge crossings. Only walls use ways at most {@link STEP_MM} apart.
  * Furniture is not asked: it is moved, and must not turn the lift round.
  *
  * Counted as it is read: past {@link MAX_LIFT_STEPS} on a storey every lift keeps its conventional side.
@@ -20,7 +20,8 @@ import type { Point } from "./ast.js";
 import type { RectEdge } from "./fixture-orientation.js";
 import { oppositeSide, SIDE_NORMAL } from "./algebra/d4.js";
 import { type Arc, arcAngleOffset, arcContainsRay, distPointToArc } from "./geometry/arc.js";
-import { distPointToSegment, pointInPolygon, polygonBounds } from "./geometry/polygon.js";
+import { edgesOf, pairReads, sideCover, slabBreaks, slabReads } from "./geometry/slab-area.js";
+import { distPointToSegment, pointInPolygon, polygonBounds, rectRing, VERTEX_EPS } from "./geometry/polygon.js";
 import { type BBox, pointInRect } from "./geometry/rect.js";
 import { segmentsOfWall, type WallSegment } from "./geometry.js";
 import type { RDoor, ROpening, RRoom, RVoid, RWall } from "./ir.js";
@@ -164,18 +165,41 @@ export function liftSides(
     const at = (t: number, d: number): Point => (flat ? { x: t, y: face + n.y * d } : { x: face + n.x * d, y: t });
     // What stands anywhere in front, read once; the ways then read that alone.
     if (!spend(segs.length + floors.length + holes.length)) return null;
-    const [a, b] = [at(lo, 1), at(lo + len, DEEP_MM)];
+    if (len < DEEP_MM) return false;
+    const [a, b] = [at(lo, 0), at(lo + len, DEEP_MM)];
     const front = { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) };
     const near = {
       segs: segs.filter((x) => touch(x.box, front)),
       floors: floors.filter((x) => touch(x.box, front)),
       holes: holes.filter((x) => x.run !== id && touch(x.box, front)),
     };
-    const cost =
-      1 +
-      near.holes.length +
-      near.segs.reduce((k, x) => k + 1 + x.cuts.length, 0) +
-      near.floors.reduce((k, x) => k + 1 + (x.poly?.length ?? 0), 0);
+    // Along the face, split wherever the order of floor edges can change, including
+    // crossings with the strip boundaries and the first step (1 mm out). Within
+    // each slab the uncovered depth intervals keep the same endpoints' order.
+    const floorEdges = near.floors.reduce((k, f) => k + (f.poly?.length ?? 4), 0);
+    if (!spend(pairReads(5 + floorEdges) + 2 * near.holes.length)) return null;
+    const edges = edgesOf(
+      rectRing(front),
+      near.floors.map((f) => [f.poly ?? rectRing(f.box)]),
+      !flat,
+    );
+    const firstStep = face + n.x + n.y;
+    const cuts = slabBreaks(
+      [...edges, { ax: lo, bx: lo + len, ay: firstStep, by: firstStep, g: 0 }],
+      lo,
+      lo + len,
+      near.holes.flatMap(({ box: r }) => (flat ? [r.x, r.x + r.w] : [r.y, r.y + r.h])),
+    );
+    const cost = near.segs.reduce((k, x) => k + 1 + x.cuts.length, 0);
+    const read = near.holes.length + near.floors.length + floorEdges;
+    if (!spend(slabReads(cuts.length, edges.length) + (cuts.length - 1) * read)) return null;
+    const floor = (t: number): boolean => {
+      const p = at(t, 1);
+      if (room !== null && near.floors.find((f) => holds(f, p))?.id !== room) return false;
+      if (near.holes.some((h) => over(h.box, at(t, 0), at(t, DEEP_MM)))) return false;
+      // Subject minus every room: any remaining interval is missing floor.
+      return sideCover(edges, near.floors.length + 1, t, 1).length === 0;
+    };
     let short = false;
     const clear = (t: number): boolean => {
       if (short || !spend(cost)) {
@@ -183,8 +207,6 @@ export function liftSides(
         return false;
       }
       const [p, q] = [at(t, 1), at(t, DEEP_MM)];
-      if (room !== null && near.floors.find((f) => holds(f, p))?.id !== room) return false;
-      if (!near.floors.some((f) => holds(f, q)) || near.holes.some((h) => over(h.box, p, q))) return false;
       return !near.segs.some((x) => blocks(x.s, x.cuts, p, q));
     };
     /** Where the clear stretch ends between a way that is clear and one that is not. */
@@ -196,24 +218,38 @@ export function liftSides(
       }
       return inside;
     };
-    // A narrow car set between two walls has the walls' bands at the ends of its side.
-    const need = Math.min(DEEP_MM, len * 0.75) - SLACK_MM;
-    const gaps = Math.max(1, Math.ceil(len / STEP_MM));
-    const way = (i: number): number => lo + (len * i) / gaps;
-    let first = -1;
-    for (let i = 0; i <= gaps + 1 && !short; i++) {
-      if (i <= gaps && clear(way(i))) {
-        if (first < 0) first = i;
-        continue;
+    const wallFree = (lo: number, len: number): boolean => {
+      if (len + VERTEX_EPS < DEEP_MM) return false;
+      if (!near.segs.length) return true;
+      const need = DEEP_MM - SLACK_MM;
+      const gaps = Math.max(1, Math.ceil(len / STEP_MM));
+      const way = (i: number): number => lo + (len * i) / gaps;
+      let first = -1;
+      for (let i = 0; i <= gaps + 1 && !short; i++) {
+        if (i <= gaps && clear(way(i))) {
+          if (first < 0) first = i;
+          continue;
+        }
+        // A stretch from way `first` to way `i - 1`: at most a gap longer at each end.
+        if (first >= 0 && way(i - 1) - way(first) + (2 * len) / gaps >= need) {
+          const from = first === 0 ? lo : edge(way(first), way(first - 1));
+          const to = i > gaps ? lo + len : edge(way(i - 1), way(i));
+          if (!short && to - from >= need) return true;
+        }
+        first = -1;
       }
-      // A stretch from way `first` to way `i - 1`: at most a gap longer at each end.
-      if (first >= 0 && way(i - 1) - way(first) + (2 * len) / gaps >= need) {
-        const from = first === 0 ? lo : edge(way(first), way(first - 1));
-        const to = i > gaps ? lo + len : edge(way(i - 1), way(i));
-        if (!short && to - from >= need) return true;
-      }
-      first = -1;
+      return false;
+    };
+    let start = lo;
+    for (let i = 1; i < cuts.length; i++) {
+      const end = cuts[i]!;
+      const prev = cuts[i - 1]!;
+      if (floor((prev + end) / 2)) continue;
+      if (wallFree(start, prev - start)) return true;
+      if (short) return null;
+      start = end;
     }
+    if (wallFree(start, lo + len - start)) return true;
     return short ? null : false;
   };
 
