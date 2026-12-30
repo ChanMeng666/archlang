@@ -16,7 +16,7 @@
  * - It says nothing of a proportional font, where no text plan lines up.
  */
 
-import { clusterEnd, emojiCluster, spacingMark } from "../text-metrics.js";
+import { clusterEnd, emojiCluster, spacingMarks } from "../text-metrics.js";
 
 /** The wide and full-width ranges, first and last code point in turn, ascending. */
 const WIDE_RANGES: readonly number[] = [
@@ -58,7 +58,7 @@ export function isWideCell(cp: number): boolean {
 /** One character with the marks drawn on it, and the cells it takes. */
 export interface CellChar {
   text: string;
-  cells: 1 | 2;
+  cells: number;
 }
 
 /**
@@ -72,7 +72,7 @@ export function cellChars(text: string, limit: number): CellChar[] {
     const end = clusterEnd(text, i);
     const cluster = text.slice(i, end);
     const cp = text.codePointAt(i)!;
-    const cells = isWideCell(cp) || emojiCluster(cluster) || spacingMark(cluster) ? 2 : 1;
+    const cells = emojiCluster(cluster) ? 2 : (isWideCell(cp) ? 2 : 1) + spacingMarks(cluster);
     out.push({ text: cluster, cells });
     used += cells;
     i = end;

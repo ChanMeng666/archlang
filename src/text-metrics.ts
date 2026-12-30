@@ -82,15 +82,18 @@ const ADVANCES: readonly number[] = [
  */
 export function inkWidth(text: string, fontSize: number, otherEm: number = EM_PER_CHAR): number {
   let units = 0;
-  CLUSTER.lastIndex = 0;
-  for (const [cluster] of text.matchAll(CLUSTER)) {
-    const c = cluster.normalize("NFC").codePointAt(0)!;
-    const advance = ADVANCES[c - 0x20];
-    if (emojiCluster(cluster)) units += 2 * EM_PER_CHAR * UNITS_PER_EM;
-    else {
-      units += advance ? advance * (advance > 0 ? 256 : -125) : UNITS_PER_EM * (isCjkCodePoint(c) ? 1 : otherEm);
-      if (spacingMark(cluster)) units += UNITS_PER_EM * otherEm;
+  for (const cluster of clusters(text)) {
+    let c = cluster.charCodeAt(0);
+    if (cluster.length > 1) {
+      if (emojiCluster(cluster)) {
+        units += 2 * EM_PER_CHAR * UNITS_PER_EM;
+        continue;
+      }
+      units += spacingMarks(cluster) * UNITS_PER_EM * otherEm;
+      c = cluster.normalize("NFC").codePointAt(0)!;
     }
+    const advance = ADVANCES[c - 0x20];
+    units += advance ? advance * (advance > 0 ? 256 : -125) : UNITS_PER_EM * (isCjkCodePoint(c) ? 1 : otherEm);
   }
   return (units * fontSize) / UNITS_PER_EM;
 }
@@ -135,21 +138,27 @@ export function clusterEnd(text: string, start: number): number {
   return CLUSTER.lastIndex;
 }
 
+/** Below the first combining range each character is already a cluster. */
+const clusters = (text: string) => (/[\u0300-\uffff]/.test(text) ? text.match(CLUSTER)! : text);
+
 /** These Devanagari vowels and Thai SARA AM stay attached but have their own advance. */
-export const spacingMark = (s: string): boolean =>
-  /[\u0903\u093b\u093e-\u0940\u0949-\u094c\u094e\u094f\u0e33]/.test(s.slice(1));
+export const spacingMarks = (s: string): number =>
+  s.slice(1).match(/[\u0903\u093b\u093e-\u0940\u0949-\u094c\u094e\u094f\u0e33]/g)?.length ?? 0;
 
 /** Flags, keycaps and emoji presentation sequences. A variation selector cannot turn a letter into an emoji. */
 export const emojiCluster = (s: string): boolean =>
   /^(?:[\u{1f1e6}-\u{1f1ff}]{2}|[#*0-9©®\u203c-\u{10ffff}][\u200d\u20e3\ufe0f\u{1f3fb}-\u{1f3ff}])/u.test(s);
 
 /** For line breaking, keep the word boundaries and one UTF-16 unit per estimated advance.
- *  A spacing vowel or a composite emoji needs two. Only the breaker sees this spelling. */
+ *  Count every spacing mark and two units for a composite emoji. Only the breaker sees this spelling. */
 export function textBases(text: string): string {
-  if (!/[\u0300-\uffff]/.test(text)) return text;
-  return text.replaceAll(CLUSTER, (s) =>
-    spacingMark(s) || emojiCluster(s) ? s.slice(0, 2) : [...s.normalize("NFC")][0]!,
-  );
+  const parts = clusters(text);
+  if (typeof parts === "string") return parts;
+  let bases = "";
+  for (const s of parts) {
+    bases += s.length === 1 ? s : s.slice(0, emojiCluster(s) ? 2 : [...s][0]!.length + spacingMarks(s));
+  }
+  return bases;
 }
 
 /** A character drawn on the one before it: a Hangul vowel or final consonant (a syllable written

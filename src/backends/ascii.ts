@@ -556,15 +556,16 @@ export function renderAscii(scene: Scene, opts: AsciiOptions = {}): string {
     for (const row of rowsOf(floor)) if (row !== own) pushAll(spots, spotsIn(row, rowMiddle(row), true));
     return best(spots) ?? best(spotsIn(own, at.y, false));
   };
+  // A paragraph break ends the isolate just as surely as an authored PDI.
+  const clean = (s?: string) => s?.replaceAll(BIDI_CONTROLS, "").replaceAll("\u2029", "");
   for (const { node, name, at } of rooms) {
-    const label = name?.value ?? node.elementId; // fall back to the room id (annotate)
+    const label = clean(name?.value) || clean(node.elementId); // fall back to the room id (annotate)
     if (!label) continue;
     // The cells a terminal draws it in (`cell-width.ts`: two for a Chinese character), and never a
     // control character: a label reaches the grid verbatim from source, where a newline would split a
     // row (breaking the fixed-width grid) and an ESC would drive the terminal this text is printed to.
     // Whole clusters, so a cut cannot strand an accent or part of a joined emoji.
-    const chars = cellChars(plainText(label, "?").replaceAll(BIDI_CONTROLS, ""), cols);
-    if (!chars.length) continue;
+    const chars = cellChars(plainText(label, "?"), cols);
     const cells = cellsOf(chars);
     const spot = nameSpot(node.prim, at, cells);
     if (!spot) continue;
@@ -582,8 +583,8 @@ export function renderAscii(scene: Scene, opts: AsciiOptions = {}): string {
     for (const ch of text) {
       rtl ||= RTL.test(ch.text);
       plotOver(end, spot.row, ch.text);
-      // The second cell of a wide character holds nothing: the character itself fills it when printed.
-      if (ch.cells === 2) plotOver(end + 1, spot.row, "");
+      // The cluster itself fills all its following cells when printed.
+      if (ch.cells > 1) grid[spot.row]!.fill("", end + 1, end + ch.cells);
       end += ch.cells;
     }
     if (rtl) {

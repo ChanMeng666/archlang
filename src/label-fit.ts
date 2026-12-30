@@ -1439,8 +1439,8 @@ function strictlyInside(p: Point, ring: readonly Point[]): boolean {
  * width it draws ({@link inkExtent}), not the estimate, so a line that passes the estimate's slack
  * beside the text is clear of its ink (card SR7.74).
  */
-export function chainReadBox(prim: TextPrim): TextBox {
-  return textBox(prim, inkExtent(prim).w);
+export function chainReadBox(prim: TextPrim, inkW = inkExtent(prim).w): TextBox {
+  return textBox(prim, inkW);
 }
 
 /**
@@ -1557,8 +1557,8 @@ function strokeLines(spans: readonly DimStroke[][], work?: CompileWork): ChainLi
     } else for (let i = 0; i < read.length; i++) hand(i);
   };
   return {
-    through(prim) {
-      const t = chainReadBox(prim);
+    through(prim, inkW) {
+      const t = chainReadBox(prim, inkW);
       let n = 0;
       visit(t.box, (i) => {
         const s = read[i]!;

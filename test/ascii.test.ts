@@ -448,6 +448,12 @@ describe("ascii backend — a name takes the cells a terminal draws it in (card 
     }
   });
 
+  it("reserves the full run of cells for a base with two spacing marks", () => {
+    const plan =
+      'plan "P" { room at (0,0) size 4000x2000 label "महिलाः" walls from rooms exterior 200 partition 100 }';
+    expect(draw(plan, 24, "ascii")).toContain("||       महिलाः       ||");
+  });
+
   it("isolates each visible RTL name from the partition and its neighbour, including a cut name", () => {
     const pair = (a: string, b: string) =>
       'plan "Pair" { room at (0,0) size 3000x2000 label "' +
@@ -501,12 +507,19 @@ describe("ascii backend — a name takes the cells a terminal draws it in (card 
     }
     const clean = "||         \u2068אב\u2069         ||";
     expect(row("א\u2069ב")).toContain(clean);
+    expect(row("א\u2029ב")).toContain(clean);
     expect(row("א\u2067ב")).toContain(clean);
     expect(row("12\u200f")).toContain("||         12         ||");
     const controls = "\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069";
     expect(row("א" + controls + "ב")).toContain(clean);
     expect(row(controls).join("\n")).not.toMatch(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/);
     expect(row("اتاق\u200cخواب")).toContain("||      \u2068اتاق\u200cخواب\u2069      ||");
+  });
+
+  it("uses the room id when direction controls leave no name to draw", () => {
+    const plan =
+      'plan "P" { room id=west at (0,0) size 4000x2000 label "\u2066\u2069" walls from rooms exterior 200 partition 100 }';
+    expect(draw(plan, 24, "ascii")).toContain("||        west        ||");
   });
 
   it("the reported plan", () => {

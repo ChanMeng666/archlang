@@ -17,7 +17,7 @@ import { describe, expect, it } from "vitest";
 import { compile } from "../src/index.js";
 import { labelLines } from "../src/label-placement.js";
 import { EM_PER_CHAR, inkWidth, textWidth } from "../src/text-metrics.js";
-import { inkExtent, textExtent } from "../src/text-layout.js";
+import { inkExtent, textBox, textExtent } from "../src/text-layout.js";
 import type { ScenePrim } from "../src/scene.js";
 
 const font = readFileSync(join(__dirname, "..", "assets", "fonts", "Roboto-Regular.ttf"));
@@ -175,6 +175,25 @@ describe("inkWidth reads the two faces", () => {
     expect(inkExtent(text({ block }))).toEqual({ w: inkWidth("Abstell-", 100), h: 220 });
     expect(inkExtent(text({})).h).toBe(textExtent(text({})).h);
   });
+
+  it("uses a moved label's known width and stacked height without reading the text again", () => {
+    let reads = 0;
+    const prim: Extract<ScenePrim, { t: "text" }> = {
+      t: "text",
+      at: { x: 400, y: 300 },
+      get value() {
+        reads++;
+        return "花园";
+      },
+      size: 100,
+      anchor: "middle",
+      baseline: "central",
+    };
+    expect(textBox(prim, 200).box).toEqual({ minX: 300, maxX: 500, minY: 250, maxY: 350 });
+    expect(reads).toBe(0);
+    const block = { lines: ["花园", "WC"], pitch: 120 };
+    expect(textBox({ ...prim, block }, 200).box).toEqual({ minX: 300, maxX: 500, minY: 190, maxY: 410 });
+  });
 });
 
 it("draws composed and decomposed names at the same size and breaks without respelling them", () => {
@@ -208,6 +227,8 @@ it("keeps spacing vowels in the advance of a syllable and drops only the nonspac
   }
   for (const [name, cells] of [
     ["कार्यालय", 7],
+    ["महिलाः", 6],
+    ["लाः", 3],
     ["किं", 2],
     ["น้ำ", 2],
     ["اتاق\u200cخواب", 8],
@@ -240,6 +261,7 @@ it("counts a flag, keycap or joined emoji as two advances, including a narrow ba
 it("recovers each original cluster at a space break including a mark after the space", () => {
   expect(labelLines("ABC  \u0301DEF", 2)).toEqual(["ABC", "\u0301DEF"]);
   expect(labelLines("का का का", 2)).toEqual(["का का", "का"]);
+  expect(labelLines("लाः a bb", 2)).toEqual(["लाः", "a bb"]);
   expect(labelLines("A🇯🇵🇯🇵  B👩‍💻 C", 2)).toEqual(["A🇯🇵🇯🇵", "B👩‍💻 C"]);
 });
 
