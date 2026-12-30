@@ -10,9 +10,43 @@ Compared the mechanisms and visible failures with [cards.md](docs/plans/product-
 
 `node report/inventory.mjs` walks the TypeScript syntax trees of 1,168 tracked JS/TS files (19,376,422 bytes, 39,078 function nodes) in the three requested trees. It groups nontrivial bodies after collapsing whitespace. Pass `names` to group by identifier instead. These are candidates for comparison, not proof of equivalence. The experiments below target comparable functions and observable callers.
 
-First batch · 243 distinct plans, 105 affected. Seed 4501, one fixed witness and 80 generated trials per row. Counts include controls. Targeted boundary cases do not estimate incidence in ordinary work.
+727 distinct plans, 114 affected. Seeds 4501 (adjacency) and 4502 (area). Counts include the fixed witnesses and controls, each distinct source counted once. Targeted boundary cases do not estimate incidence in ordinary work.
 
 ## Confirmed findings in severity order
+
+### M1 · P1 · A rectangular room above the maximum passes validation
+
+**New residual case.** RM9.736 addressed polygon products. RM9.762 D concerns reconstruction after translation and RM9.785 concerns net bands and overlap totals. This needs no move, wall or overlap. No matching hunt report, including the 2000.8 × 6250 control in hunt 43. A caller relying on exit status can accept a floor 0.005 m² over the requested maximum.
+
+```arch
+plan "P" {grid 0 room at (0,0) size 3906.25x2108.16}
+```
+
+Run `node --import tsx report/area.mjs`. It also runs `node dist/cli.js validate - --json --intent report/rect.json` on this line and on the same room written as `polygon (0,0) (3906.25,0) (3906.25,2108.16) (0,2108.16)` in place of the entire `at … size …` clause. The brief is `{"totalAreaM2":{"max":8.23,"source":"limit"}}`.
+
+| Form | Raw mm² | Room m² | Assertion detail | Exit |
+|---|---:|---:|---|---:|
+| size | 8234999.999999999 | 8.23 | area: total 8.23 m² within [0, 8.23] | 0 |
+| polygon | 8235000 | 8.24 | area: total 8.24 m² outside [0, 8.23] (limit) | 2 |
+
+Expected 390625 × 210816 / 10000 = 8,235,000 mm², hence 8.24 printed and `E_INTENT_TOTAL_AREA`, exit 2 for both. [Intent, line 72](docs/intent.md#L72) requires exact total area rounded once to whole mm². [room-ring.ts](src/geometry/room-ring.ts) `roomAreaMm2` recovers whole mm² for tenths only on the size path. `measuredRingAreaMm2` handles four decimals on the polygon path. [num-format.ts](src/num-format.ts) `roundArea` then rounds the former down. [intent.ts](src/intent.ts) `exactRoomMm2` rejects the conflicting geometry, so `exactTotalFloorArea` uses the understated printed row. **1/161** size inputs and **0/161** matching polygons failed.
+
+### M2 · P2 · Moving an arc room makes a failing brief pass by 1 mm²
+
+**New residual case.** Related to RM9.762 D, which fixed the straight-ring and size paths. RM9.785 mentions shared area arithmetic but does not cover this curved intent calculation. No matching hunt finding. The gate can change after placing the same room in site coordinates. The demonstrated difference is one square millimetre at a precise limit.
+
+```arch
+plan "P" {grid 0 room polygon (10000000,10000000) arc (10001062,10000000) radius 531 cw (10000000,10002000.2)}
+```
+
+Run `node --import tsx report/area.mjs`. The CLI step uses `node dist/cli.js validate - --json --intent report/arc.json` with `{"totalAreaM2":{"max":1.505009,"source":"limit"}}`. Subtract 10000000 from every coordinate for the control. Both print 1.51 m².
+
+| Origin | Assertion detail | Exit |
+|---|---|---:|
+| (0,0) | area: total 1.50501 m² outside [0, 1.505009] (limit) | 2 |
+| Moved | area: total 1.505009 m² within [0, 1.505009] | 0 |
+
+Expected `E_INTENT_TOTAL_AREA` and exit 2 in both. Triangle plus semicircle gives 531 × 2000.2 + π × 531² / 2 = 1,505,009.503099… mm², or 1,505,010 mm² under [the same rule](docs/intent.md#L72). [room-ring.ts](src/geometry/room-ring.ts) `roomAreaMm2` uses [band.ts](src/geometry/band.ts) `loopAreaFrom` relative to the first vertex and still gets 1505009.50309902. [intent.ts](src/intent.ts) `arcRingAreaMm2` subtracts products near 10¹⁴ in world coordinates before adding the segment. The result 1505009.4984119157 goes through `exactRoomMm2` and `exactTotalFloorArea`. **8/81** moved cases and **0/81** local controls failed. The generator selects independent areas 0.0001 to 0.04 mm² from a half.
 
 ### A1 · P2 · A corner becomes a one-way neighbour
 
