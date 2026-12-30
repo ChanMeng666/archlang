@@ -27,7 +27,7 @@ import {
 } from "../chrome-layout.js";
 
 /** Round to 2 decimals and strip trailing zeros — keeps output stable & compact. */
-import { fmt2 as fmt } from "../num-format.js";
+import { fmt2 as fmt, plainDigits } from "../num-format.js";
 const pt = (p: Point): string => `${fmt(p.x)},${fmt(p.y)}`;
 
 /** XML-escape a string for safe interpolation into SVG text/attributes — and drop
@@ -934,7 +934,7 @@ function northArrow(
   const ly = cy + ny * (r + fs * 0.8);
   return (
     `<g>` +
-    `<polygon points="${tri}" fill="${THEME.annotation}" transform="rotate(${fmt(deg)} ${fmt(cx)} ${fmt(cy)})"/>` +
+    `<polygon points="${tri}" fill="${THEME.annotation}" transform="rotate(${plainDigits(deg)} ${fmt(cx)} ${fmt(cy)})"/>` +
     `<text x="${fmt(lx)}" y="${fmt(ly)}" font-size="${fmt(fs)}" fill="${THEME.annotation}" text-anchor="middle" dominant-baseline="central">${xml(word)}</text>` +
     `</g>`
   );
