@@ -379,7 +379,7 @@ export function jambReads(ir: ResolvedPlan, index: StatementIndex, fits: (steps:
         for (const w of s._derivedWalls) {
           const between = w._derived?.between;
           if (!fits(1 + listSteps(between ?? []))) return null;
-          derived.set(w.id, between ? (pairs.get(pair(...between)) ?? node.partition) : node.exterior);
+          derived.set(w.id, between ? (pairs.get(pair(between[0], between[1])) ?? node.partition) : node.exterior);
         }
       }
       indexed = true;

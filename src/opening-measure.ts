@@ -1,8 +1,8 @@
 /**
  * Opening measurements in the author's frame. The embed loads this with other
  * measurements only when requested. Ordinary positions never enter this path.
- * @budget Prepay wall points, meeting intervals and printed spans. Advice checks
- * at most two moves and one width against the same run, host and neighbours.
+ * The step meter pays for wall points, meeting intervals and printed spans.
+ * @budget Prepay at most two moves and one width against the run, host and neighbours.
  */
 import type { AttachPos, OpeningAttach, Point } from "./ast.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
