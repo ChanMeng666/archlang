@@ -117,6 +117,7 @@
  *
  * **Limits** (recorded, not hidden): elements pair by id, so under `--against` a statement
  * inserted ahead of auto-id'd elements shifts their ids (PS0.23, as in `diffPlans`), except the
+ * rooms paired by the diff and other definite matches {@link alignRenames} follows, the
  * doors, windows and cased openings {@link alignOpenings} pairs as `id_deltas` says (RM9.509; `diffPlans` too, RM9.575), a
  * derived wall or `open between` whose rooms were renamed and a wall with no `id=` when one was
  * written ahead of it or taken away, which pair as `diffPlans` pairs them, and furniture with no written id, which {@link alignFurniture} pairs by its statement and then its
@@ -236,6 +237,8 @@ import {
   keyOf,
   pairFurniture,
   reservePluginValue,
+  sameCoordinate,
+  sameFingerprint,
   type IdDeltas,
 } from "./id-deltas.js";
 import { isPluginElement } from "./ir/side-tables.js";
@@ -623,8 +626,8 @@ interface Side {
   axes: Map<string, string>;
   /** The lowest storey's rooms by id, for reading a contact's edge (PS4.5). */
   rooms: Map<string, RRoom>;
-  /** The lowest storey's authored walls and furniture by id, for checking that a held element
-   *  is still on its contact line (PS4.5). */
+  /** Walls and furniture by key for contact checks (PS4.5) and the two rooms of
+   *  a derived partition. Derived walls have their own private keys. */
   bodies: Map<string, RWall | RFurniture>;
   /** The lowest storey's contact search was cut (`depends.contacts_truncated`). */
   contactsTruncated: boolean;
@@ -823,7 +826,7 @@ function storeySide(side: Side, level: number): Side {
 
 /** A derived wall's resolved id (in particular `exterior`) can also name a room.
  * Keep it private on both sides, including when the room exists on just one. */
-const derivedWallKey = (id: string): string => `wall\u0000${id}`;
+export const derivedWallKey = (id: string): string => `wall\u0000${id}`;
 
 /** Both lowest storeys share one plugin value budget. A failure discards
  * the partial indexes before pairing, including furniture and roof re-keying.
@@ -886,7 +889,7 @@ function indexElements(side: Side, opts: ImpactOptions, roofs = true): void {
     if (side.kind.has(key)) continue;
     side.kind.set(key, "wall");
     side.traced.set(key, w.id);
-    if (!w._derived) side.bodies.set(key, w);
+    side.bodies.set(key, w);
     side.fp.set(key, keepReads(w));
     // A derived wall as `diffPlans` names it (its `DiffWallFact.name`).
     side.name.set(key, w._derived ? diffWallNameOf(w, rings) : w.id);
@@ -959,15 +962,24 @@ function roomDetail(r: RoomChange, pair: RoomPair, alsoChanged = false, label = 
 
 /** A room's fingerprint without its label. */
 const unlabeled = (side: Side, id: string): string => {
-  const room = side.rooms.get(id);
+  const room = side.rooms.get(side.traced.get(id) ?? id);
   const plugin = side.pluginKinds.has("room");
   return keyOf({ ...(room && !plugin ? roomAsRewritten(room) : room), label: undefined }, plugin);
 };
 
 /** `fits` false leaves out the walls and rooms it would name. */
-function openingDetail(o: OpeningChange, fits: boolean): string {
+function openingDetail(o: OpeningChange, fits: boolean, move: string): string {
   const parts: string[] = [];
-  if (o.change === "resized") parts.push(`width ${mm(o.widthBeforeMm!)} → ${mm(o.widthAfterMm!)}`);
+  if (o.change === "resized") {
+    parts.push(`width ${mm(o.widthBeforeMm!)} → ${mm(o.widthAfterMm!)}`);
+    if (move) parts.push(move);
+  }
+  if (o.placementChanged) {
+    const rule = fits ? `${o.relationBefore ?? o.hostBefore} → ${o.relationAfter ?? o.hostAfter}` : NOT_LISTED;
+    parts.push(`placement rule changed: ${rule}`);
+    if (move && o.change !== "resized") parts.push(move);
+    return parts.join("; ");
+  }
   if (!fits) return [...parts, `re-hosted ${NOT_LISTED}`].join("; ");
   if (o.hostBefore !== undefined) {
     const was = o.relationBefore ?? o.hostBefore;
@@ -1079,10 +1091,11 @@ export function impactOf(
     const ids = idRows(deltas);
     if (compared) {
       const rows = alignRoofs(A, B, areas.roofs, displayIds);
-      if (areas.renames) alignRenames(A, areas.renames, displayIds);
       report.lets = lets.lets;
       const [low, high] = [lowestOf(A), lowestOf(B)];
-      openings = low === high ? alignOpenings(A, B, ids?.(low ?? null), displayIds) : undefined;
+      const numbered = low === high ? ids?.(low ?? null) : undefined;
+      if (areas.renames) alignRenames(A, B, areas.renames, displayIds, numbered);
+      openings = low === high ? alignOpenings(A, B, numbered, displayIds) : undefined;
       const read = openings?.moves.size ? { ...diff, openings: areas.openings!(openings.moves) } : diff;
       buildChanges(A, B, read, report, areas, rows, displayIds, lets.storeys(low, high), lets, why);
       markNumbered(A, B, report.changed, openings);
@@ -1214,7 +1227,7 @@ function otherStoreys(
       }
       const read = areas.storey!(level)!; // both sides resolved, and both have this level
       const displayIds = new Map(match?.displayIds);
-      if (read.areas.renames) alignRenames(a, read.areas.renames, displayIds);
+      if (read.areas.renames) alignRenames(a, b, read.areas.renames, displayIds, ids?.(level));
       const out = { changed: [] as ImpactChange[], held: [] as ImpactHeld[] };
       // Charged here, on this run's own meter: the lowest storey's calls have none, and would spend their caller's.
       const both = (a.ir?.elements.length ?? 0) + (b.ir?.elements.length ?? 0);
@@ -1275,11 +1288,12 @@ function areaDeltaOf(before: number | undefined, after: number | undefined): Imp
  */
 function roomAreas(
   id: string,
+  beforeId: string,
   change: ImpactChange["change"],
   pair: { before?: AreaFact; after?: AreaFact } | undefined,
   areas: DiffAreas,
 ): Pick<ImpactChange, "area_m2" | "net_area_m2"> {
-  const before = pair ? pair.before : change === "added" ? undefined : areas.rooms.before.get(id);
+  const before = pair ? pair.before : change === "added" ? undefined : areas.rooms.before.get(beforeId);
   const after = pair ? pair.after : change === "removed" ? undefined : areas.rooms.after.get(id);
   if (!before && !after) return {};
   const sides = [before, after].filter((f): f is AreaFact => f !== undefined);
@@ -1418,7 +1432,14 @@ function alignFurniture(A: Side, B: Side, loops?: FurnitureMatch["pairs"]["loops
 /** Whether the two storeys hold the same elements, every fingerprint equal, under the paired keys: the edit
  *  changed only how they are written. */
 const sameElements = (A: Side, B: Side): boolean =>
-  A.fp.size === B.fp.size && [...A.fp].every(([id, fp]) => B.fp.get(id) === fp);
+  A.fp.size === B.fp.size && [...A.fp.keys()].every((id) => sameElement(A, B, id));
+
+function sameElement(A: Side, B: Side, id: string): boolean {
+  const a = A.fp.get(id);
+  const b = B.fp.get(id);
+  if (a === undefined || b === undefined) return a === b;
+  return sameFingerprint(a, b, A.pluginKinds.has(A.kind.get(id)!) || B.pluginKinds.has(B.kind.get(id)!));
+}
 
 /**
  * The statements the pieces of each before-side statement went to, as {@link FurnitureMatch.key} spells
@@ -1455,6 +1476,7 @@ function rekeySide(s: Side, renames: ReadonlyMap<string, string>): void {
     s.name,
     s.fp,
     s.stmt,
+    s.strip,
     s.rows,
     s.derivedRows,
     s.bodies,
@@ -1493,12 +1515,6 @@ function alignOpenings(
       if (to === null) displayIds.set(removedKey(from), from);
     }
     rekeySide(A, keys);
-    // A new number alone is no change of the opening.
-    for (const [x, y] of partner) {
-      if (x.id === y.id) continue;
-      const { host: _host, ...rest } = x as typeof x & { host?: unknown };
-      A.fp.set(y.id, elementKey({ ...rest, id: y.id } as ResolvedElement));
-    }
   }
   return { ...match, key: () => siteKeys(partner, placed.before, placed.after) };
 }
@@ -1550,29 +1566,54 @@ function alignRoofs(
   return rows;
 }
 
-/**
- * Key the before side's numbered walls and `open between` openings by the after-side id the diff paired
- * them with (RM9.470), and a numbered wall that is gone by a private key, as {@link alignRoofs} does.
- */
-function alignRenames(A: Side, renames: NonNullable<DiffAreas["renames"]>, displayIds: Map<string, string>): void {
+/** Kinds with their own pairing rules in the diff or in impact. */
+const PAIRED = new Set(["room", "wall", "door", "window", "opening", "outdoor", "furniture", "roof", "roof_window"]);
+
+/** Follow the diff's room partners across automatic numbers. Two different written
+ *  ids are distinct references even when a unique label pairs their geometry.
+ *  Other unpaired kinds follow only definite matches from the id translation. */
+function alignRenames(
+  A: Side,
+  B: Side,
+  renames: NonNullable<DiffAreas["renames"]>,
+  displayIds: Map<string, string>,
+  ids?: ReadonlyMap<string, IdRow>,
+): void {
   const moves = new Map<string, string>(renames.openings);
+  const writtenRenames = new Set<string>();
+  chargeSteps(renames.rooms.size + (ids?.size ?? 0));
+  for (const [from, to] of renames.rooms) {
+    if (to === null || to === from) continue;
+    if (A.rooms.get(from)?._idAuthored && B.rooms.get(to)?._idAuthored) writtenRenames.add(from);
+    else moves.set(from, to);
+  }
+  for (const row of ids?.values() ?? [])
+    if (row.status === "matched" && !PAIRED.has(row.kind) && !A.pluginKinds.has(row.kind))
+      moves.set(row.before, row.after);
   for (const [from, to] of renames.walls) {
-    if (A.derived.has(derivedWallKey(from))) {
-      const key = derivedWallKey(from);
+    const key = derivedWallKey(from);
+    if (A.derived.has(key)) {
+      // The diff can pair an unchanged partition geometrically. Re-keying it
+      // across a written rename would also report it as held by the new id.
+      if (to !== null && writtenRenames.size) {
+        const wall = A.bodies.get(key);
+        const pair = wall?.kind === "wall" && wall._derived?.between;
+        if (pair && (writtenRenames.has(pair[0]) || writtenRenames.has(pair[1]))) continue;
+      }
       moves.set(key, to === null ? removedKey(key) : derivedWallKey(to));
     } else {
       moves.set(from, to ?? removedKey(from));
       if (to === null) displayIds.set(removedKey(from), from);
     }
   }
-  rekeySide(A, moves);
-  // The rooms it joins were renamed, which their own rows say: a new id alone is no change of the opening.
-  for (const e of renames.openings.size ? (A.ir?.elements ?? []) : []) {
-    const to = renames.openings.get(e.id);
-    if (e.kind !== "opening" || to === undefined) continue;
-    const { host: _host, ...rest } = e;
-    A.fp.set(to, elementKey({ ...rest, id: to } as ResolvedElement));
+  // A survivor can take a removed element's number. Preserve both, including in a chain of shifts.
+  chargeSteps(moves.size);
+  for (const to of [...moves.values()]) {
+    if (!A.kind.has(to) || moves.has(to)) continue;
+    moves.set(to, removedKey(to));
+    displayIds.set(removedKey(to), to);
   }
+  rekeySide(A, moves);
 }
 
 /** The kinds {@link writtenAside} reads something of. */
@@ -1594,7 +1635,7 @@ function asideOnly(a: ResolvedElement | undefined, b: ResolvedElement | undefine
   if (!a || !b) return undefined;
   // The host segment is no part of an opening's own row, as in its fingerprint.
   const rest = (e: ResolvedElement) => keyOf({ ...e, id: undefined, host: undefined });
-  return rest(a) === rest(b) ? asideDetail(a, b) || undefined : undefined;
+  return sameFingerprint(rest(a), rest(b)) ? asideDetail(a, b) || undefined : undefined;
 }
 
 /** Compare the rest of the resolved stair by the same rules as the whole element. */
@@ -1680,7 +1721,9 @@ function buildChanges(
     if (!fits) cut.add(id);
     return fits;
   };
-  const roomById = new Map(diff.rooms.map((r) => [r.id, r]));
+  const roomById = new Map(
+    diff.rooms.map((r) => [r.change === "removed" && displayIds.has(removedKey(r.id)) ? removedKey(r.id) : r.id, r]),
+  );
   // The rooms the diff paired for a room row it reported (RM9.46): the row's own two rooms.
   const pairOf = (id: string) => {
     const r = roomById.get(id);
@@ -1708,7 +1751,9 @@ function buildChanges(
     if (kind === "room" && roomById.has(id)) {
       const r = roomById.get(id)!;
       // `diffPlans` stops at the new label. What else changed is said too, and holds its dependants (RM9.458).
-      const also = r.change === "relabeled" && unlabeled(A, id) !== unlabeled(B, id);
+      const also =
+        r.change === "relabeled" &&
+        !sameFingerprint(unlabeled(A, id), unlabeled(B, id), A.pluginKinds.has(kind) || B.pluginKinds.has(kind));
       if (also) alsoChanged.add(id);
       // Nor does a move or a new size say that the label changed with it (RM9.458).
       // Read from the diff's own two rooms: under a shifted number this id was another room's.
@@ -1758,16 +1803,26 @@ function buildChanges(
       set(inB ? "added" : "removed", inB ? "added" : "removed");
       continue;
     }
+    const pa = A.at.get(id);
+    const pb = B.at.get(id);
+    const move =
+      pa && pb && (!sameCoordinate(pa.x, pb.x) || !sameCoordinate(pa.y, pb.y))
+        ? `moved ${offsetPhrase({ dx: pb.x - pa.x, dy: pb.y - pa.y })}`
+        : "";
     const o = openingById.get(`${kind}\u0000${id}`);
-    if (o && (o.change === "resized" || o.change === "rehosted")) {
+    if (o && (o.change === "resized" || o.change === "rehosted" || o.change === "changed")) {
       set(
         o.change,
-        openingDetail(o, quotes(id, openingNames(o))),
-        o.change === "resized" ? `width ${mm(o.widthBeforeMm!)} → ${mm(o.widthAfterMm!)}` : "re-hosted",
+        openingDetail(o, quotes(id, openingNames(o)), move),
+        o.change === "resized"
+          ? `width ${mm(o.widthBeforeMm!)} → ${mm(o.widthAfterMm!)}`
+          : o.placementChanged
+            ? "placement rule changed"
+            : "re-hosted",
       );
       continue;
     }
-    if (A.fp.get(id) === B.fp.get(id)) {
+    if (sameElement(A, B, id)) {
       // The fingerprint omits the host. Its direction can still move the jambs
       // about a fixed centre. Use the lock's handedness and lattice rules.
       if (kind === "door" || kind === "window" || kind === "opening") {
@@ -1778,16 +1833,12 @@ function buildChanges(
       }
       continue;
     }
-    const pa = A.at.get(id);
-    const pb = B.at.get(id);
     const sa = A.size.get(id);
     const sb = B.size.get(id);
     if (kind !== "room" && sa && sb && (sa.w !== sb.w || sa.h !== sb.h))
       set("resized", `resized (${mm(sa.w)} × ${mm(sa.h)} → ${mm(sb.w)} × ${mm(sb.h)})`, "resized");
-    else if (kind !== "room" && pa && pb && (pa.x !== pb.x || pa.y !== pb.y)) {
-      const d = `moved ${offsetPhrase({ dx: pb.x - pa.x, dy: pb.y - pa.y })}`;
-      set("moved", d);
-    } else set("changed", asideOnly(A.aside.get(id), B.aside.get(id)) ?? "changed", "changed");
+    else if (kind !== "room" && move) set("moved", move);
+    else set("changed", asideOnly(A.aside.get(id), B.aside.get(id)) ?? "changed", "changed");
     if (kind === "stair") {
       const from = A.stairs.get(id);
       const to = B.stairs.get(id);
@@ -1866,9 +1917,17 @@ function buildChanges(
       out.push({ via: "param", key: p.key });
     const kind = B.kind.get(key) ?? A.kind.get(key);
     const o = kind ? openingById.get(`${kind}\u0000${key}`) : undefined;
-    if (o?.betweenBefore !== undefined)
-      for (const r of [...new Set([...o.betweenBefore, ...(o.between ?? [])])].sort(cmp))
+    if (o?.betweenBefore !== undefined) {
+      // A lost room can have the survivor's new number. Follow the same private keys
+      // as the rows, leaving the displayed before id in A.name.
+      chargeSteps(o.betweenBefore.length + (o.between?.length ?? 0));
+      const before = o.betweenBefore.map((r) => {
+        const to = areas.renames?.rooms.get(r);
+        return to === null && displayIds.has(removedKey(r)) ? removedKey(r) : (to ?? r);
+      });
+      for (const r of [...new Set([...before, ...(o.between ?? [])])].sort(cmp))
         if (r !== EXTERIOR_NODE) out.push({ via: "joins", key: r });
+    }
     return out;
   };
   const editedMemo = new Map<string, boolean>();
@@ -2038,7 +2097,7 @@ function buildChanges(
       ...(paid ? {} : { truncated: true as const, why_omitted: "budget" as const }),
       ...(root === "unexplained" && behindUnread.has(id) ? { unread: "budget" as const } : {}),
       // A room's areas (RM9.46), appended after every earlier key.
-      ...(kind === "room" ? roomAreas(id, n.change, pairOf(id), areas) : {}),
+      ...(kind === "room" ? roomAreas(id, A.traced.get(id) ?? id, n.change, pairOf(id), areas) : {}),
     };
     report.changed.push(row);
     if (row.unread && unread(end.last?.key ?? id)) budget.unlisted.add(row);
@@ -2050,7 +2109,9 @@ function buildChanges(
   function* contactSteps(id: string): Generator<ImpactStep> {
     for (const c of unknownAfter.has(id) ? [] : (A.rows.get(id)?.contacts ?? [])) {
       const ra = A.rooms.get(c.room);
-      const rb = B.rooms.get(c.room);
+      const room = areas.renames?.rooms.get(c.room);
+      if (room === null) continue;
+      const rb = B.rooms.get(room ?? c.room);
       const la = ra && roomEdgeLine(ra, c.edge);
       const lb = rb && roomEdgeLine(rb, c.edge);
       const body = B.bodies.get(id);
@@ -2061,10 +2122,10 @@ function buildChanges(
       const dir = la.axis === "x" ? (d > 0 ? "right" : "left") : d > 0 ? "down" : "up";
       yield {
         via: "contact",
-        name: `${nameOfId(c.room)}.${c.edge}`,
+        name: `${nameOfId(room ?? c.room)}.${c.edge}`,
         change: `moved ${fmtHalfLattice(Math.abs(d))} mm ${dir}`,
         contact: {
-          room: c.room,
+          room: room ?? c.room,
           edge: c.edge,
           axis: la.axis,
           stayed_mm: mmNumber(keepHalfOf(la.at)),
@@ -2083,7 +2144,7 @@ function buildChanges(
     if (nodes.has(id) || !A.kind.has(id) || !B.kind.has(id)) continue;
     // Exactly unchanged, not merely within `diffPlans`' tolerance: an element that moved a few mm
     // with what it reads followed it, so it is not held (PS4.5 red team).
-    if (A.fp.get(id) !== B.fp.get(id)) continue;
+    if (!sameElement(A, B, id)) continue;
     const because = stepsWithin(budget, heldBy(id));
     if (because?.length === 0) continue;
     const derived = B.derived.has(id);

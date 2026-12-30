@@ -8,6 +8,7 @@ import type { ComponentDef, PlanNode, Statement } from "./ast.js";
 import type { StatementIndex } from "./analyze/depends.js";
 import { statementBodies } from "./cursor-walk.js";
 import type { RoofDiff } from "./diff-roofs.js";
+import { matchingVertex, sameCoordinate } from "./diff-shape.js";
 import { BUILTIN_NAMES } from "./builtins.js";
 import { moduleBindings } from "./import.js";
 import { chargeSteps, type Expr, MAX_NEST_DEPTH, StepLimitSignal, withStepMeter } from "./expr.js";
@@ -43,8 +44,8 @@ const isSpan = (v: unknown): boolean =>
  * goes: a `span`/`…Span` key whose value is a span, and the {@link CORE_STAMPS}. Every other
  * field is a value (a `clearSpan` of 400, a `_w`), and a `Map` or `Set` is kept by its entries.
  */
-function stripped(v: unknown, plugin = false): unknown {
-  if (Array.isArray(v)) return v.map((x) => stripped(x, plugin));
+function stripped(v: unknown, plugin = false, other?: unknown): unknown {
+  if (Array.isArray(v)) return v.map((x, i) => stripped(x, plugin, Array.isArray(other) ? other[i] : undefined));
   if (plugin && v instanceof Map)
     return { "\u0000map": [...v].map(([k, x]) => [stripped(k, true), stripped(x, true)]) };
   if (plugin && v instanceof Set) return { "\u0000set": [...v].map((x) => stripped(x, true)) };
@@ -54,13 +55,45 @@ function stripped(v: unknown, plugin = false): unknown {
       const drop = plugin
         ? ((k === "span" || k.endsWith("Span")) && isSpan(val)) || CORE_STAMPS.has(k)
         : k === "span" || k === "line" || k.endsWith("Span") || k.startsWith("_");
-      if (!drop) out[k] = stripped(val, plugin);
+      if (drop) continue;
+      const ref = (other as Record<string, unknown> | undefined)?.[k];
+      out[k] =
+        (k === "x" || k === "y") && typeof val === "number" && typeof ref === "number" && sameCoordinate(val, ref)
+          ? ref
+          : stripped(val, plugin, ref);
     }
     return out;
   }
   return v;
 }
 export const keyOf = (v: unknown, plugin = false): string => JSON.stringify(stripped(v, plugin)) ?? "";
+
+export { sameCoordinate };
+
+/** A tolerance is not transitive. Keep exact keys for indexing candidates and for plugins.
+ *  Compare paired core fingerprints against each other, never against a rounding grid:
+ *  coordinates a fraction of a step apart can straddle any grid line. */
+export function sameFingerprint(a: string, b: string, plugin = false): boolean {
+  if (a === b) return true;
+  if (plugin || !a.includes('"x":') || !b.includes('"x":')) return false;
+  chargeSteps(a.length + b.length);
+  const left = JSON.parse(a);
+  const right = JSON.parse(b);
+  if (
+    left.kind === "room" &&
+    right.kind === "room" &&
+    !left.circle &&
+    !right.circle &&
+    left.poly?.length &&
+    right.poly?.length
+  ) {
+    if (left.poly.length !== right.poly.length) return false;
+    const start = matchingVertex(left.poly, right.poly[0]);
+    if (start < 0) return false;
+    if (start > 0) left.poly = left.poly.slice(start).concat(left.poly.slice(0, start));
+  }
+  return JSON.stringify(stripped(left, false, right)) === b;
+}
 
 /**
  * What the source says of an element that the resolver keeps under `_`, where {@link keyOf} drops it with
@@ -101,10 +134,10 @@ export function writtenAside(e: ResolvedElement): Record<string, unknown> {
   }
 }
 
-/** {@link keyOf} with {@link writtenAside}: whether an element says the same on both sides. A plugin's
+/** {@link keyOf} with {@link writtenAside}: the pairing already accounts for the id. A plugin's
  *  element is its author's shape, and has every field in its key already. */
 export const elementKey = (e: ResolvedElement, plugin = false): string =>
-  keyOf(plugin || isPluginElement(e) ? e : { ...e, ...writtenAside(e) }, plugin);
+  keyOf(plugin || isPluginElement(e) ? e : { ...e, id: undefined, ...writtenAside(e) }, plugin);
 
 /** Whether the author wrote `e`'s id: the resolver's flag where it records one (rooms and
  *  walls always; doors, windows and furniture only when written), a derived opening's clause,

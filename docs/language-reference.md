@@ -5143,7 +5143,7 @@ the corresponding entry in `sides`.
 **Locks, without syntax.** `archlang impact new.arch --against old.arch --lock shell,entry,w1`
 names elements that must not change between the two versions; it adds nothing to the language.
 Each locked element that moved (an opening also when it slid along an unchanged wall), resized,
-was re-hosted, re-thickened, changed its door swing or another resolved field, vanished or
+was re-hosted, re-thickened, changed its placement rule, door swing or another resolved field, vanished or
 appeared is an `E_LOCKED_ELEMENT_CHANGED` under `lock.violations` (`--json`), with its span on
 each side it exists on, and the command exits 2. A new `label` on a room, a furniture piece, an
 `outdoor` surface or a `route` is not a change, and does not hide one: a locked room that gets a new
@@ -6261,8 +6261,10 @@ The returned `PlanDiff` reports:
   other direction (a circle: its centre); it is never read off the bbox.
 - **`openings`** — doors, windows, and openings `added` / `removed` / `resized` (before/after
   clear width in mm, and what they sit `between`), or `rehosted` when the width held but the
-  host changed (the wall it stands in, or its `between A and B` / `on <room>.<edge>`
-  placement) or the spaces it joins changed. `hostBefore`/`hostAfter` name the wall as a
+  wall or the spaces it joins changed. A different placement rule on the same wall between
+  the same spaces gives `changed`, even if the centre stays put. Such a row carries
+  `placementChanged: true` and keeps that flag on a simultaneous `resized` row.
+  `hostBefore`/`hostAfter` name the wall as a
   person would (`wall "p"`, `the partition between "a" and "b"`,
   `the exterior wall derived from the rooms`, `no wall`), `relationBefore`/`relationAfter`
   quote a relational placement as written, and `betweenBefore` gives the spaces before. They pair by
@@ -6327,8 +6329,10 @@ The returned `PlanDiff` reports:
   [circulation](#circulation) model.
 - **`totals`** — floor area and room count before and after.
 - **`summary`** — human-readable one-line sentences describing each change above: rooms,
-  then openings (a re-hosted opening's `… re-hosted: …` and `… joins … → …` lines follow its
-  own entry), then furniture, then walls (`Moved the partition between "a" and "b" 500 mm
+  then openings. A new placement rule on the same wall between the same spaces gives
+  `… placement rule changed: …`. A change of wall or joined spaces gives
+  `… re-hosted: …` or `… joins … → …`. These lines follow any width change.
+  Next come furniture, then walls (`Moved the partition between "a" and "b" 500 mm
   right, following Bed`), then roofs and roof windows (`Roof roof_1 on level 2: resized (98.4 m² →
   85.0 m²; top edge +1340 mm)`), then the trailing `Walk to …` block.
 

@@ -60,7 +60,9 @@ Locked (3): 1 changed, 0 refused
 ```
 
 The exit code is `2`. A lock reports an element that moved, resized, was re-hosted, changed its
-swing or kind, vanished or appeared; a relabel is not a change. Each report carries the element's position before
+placement rule, swing or kind, vanished or appeared. Switching a door from a wall reference
+to a room edge can change that rule even at the same position. A new room label alone passes.
+Each report carries the element's position before
 and after; with `--against`, in both files.
 
 ## Compare two files

@@ -7,6 +7,7 @@ import { chargeSteps } from "./expr.js";
 import { type WallSegment, segmentLength, segmentsOfWall } from "./geometry.js";
 import { roomCurveCount, roomEdges } from "./geometry/room-ring.js";
 import type { RDoor, ResolvedElement, RFurniture, ROpening, RRoom, RWall, RWindow } from "./ir.js";
+import { keyOf, sameCoordinate, sameFingerprint } from "./id-deltas.js";
 import { mmNumber } from "./keep-mm.js";
 import { keepHalfOf } from "./keep-summary.js";
 import type { LockViolation } from "./lock.js";
@@ -41,7 +42,7 @@ type Segment = Pick<WallSegment, "a" | "b" | "arc">;
 
 // Like impact's contact lines, put each coordinate on the sign-symmetric 0.001 mm
 // lattice independently. Compare integer translations, never raw floating-point deltas.
-const delta = (a: number, b: number) => keepHalfOf(b) - keepHalfOf(a);
+const delta = (a: number, b: number) => (sameCoordinate(a, b) ? 0 : keepHalfOf(b) - keepHalfOf(a));
 const measure = (v: number) => `${fmtHalfLattice(keepHalfOf(v))} mm`;
 const offset = (a: Point, b: Point) => ({ dx: delta(a.x, b.x), dy: delta(a.y, b.y) });
 
@@ -148,7 +149,7 @@ export function asideDetail(a: ResolvedElement, b: ResolvedElement): string {
       const sill = (w: typeof a): number | undefined => (w._sillAuthored ? w.sill : undefined);
       return [
         ...(p && q
-          ? nowDetail(false, p.x !== q.x || p.y !== q.y, "runs to another corner", "")
+          ? nowDetail(false, !sameCoordinate(p.x, q.x) || !sameCoordinate(p.y, q.y), "runs to another corner", "")
           : nowDetail(!!p, !!q, "runs to a corner", "no longer runs to a corner")),
         ...writtenDetail("sill", sill(a), sill(b)),
         ...writtenDetail("head", a._head, b._head),
@@ -214,7 +215,8 @@ function boundaryChange(a: RWall | RRoom, b: RWall | RRoom): Change | undefined 
   // The same ring written another way (PS0.22) has other segments in order and is the same room.
   if (!shift && a.kind === "room" && b.kind === "room") {
     const [p, q] = [roomAsRewritten(a), roomAsRewritten(b)];
-    if (p !== a && q !== b && JSON.stringify([p.poly, p.edges]) === JSON.stringify([q.poly, q.edges])) return undefined;
+    if (p !== a && q !== b && sameFingerprint(keyOf({ kind, poly: p.poly }), keyOf({ kind, poly: q.poly })))
+      return undefined;
   }
   if (!shift) return { kind, change: "resized", detail: shapeDetail(before, after) };
   if (shift.dx || shift.dy) return { kind, change: "moved", detail: `moved ${offsetPhrase(shift)}` };
