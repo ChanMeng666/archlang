@@ -31,7 +31,10 @@ it("a cut below a turn leaves the wall across the departing flight", () => {
       [plan("head 2100", "height 2400"), false],
     ] as const) {
       const d = describe(src, { facts: ["stairs", "clearances"] });
-      expect(d.diagnostics.filter((x) => x.severity === "error"), src).toEqual([]);
+      expect(
+        d.diagnostics.filter((x) => x.severity === "error"),
+        src,
+      ).toEqual([]);
       expect(d.stairs![0]!.landings![0]!.level_mm).toBe(2400);
       expect(d.clearances!.stairs![0]!.landings.find((l) => l.end === "turn")).toEqual({
         end: "turn",
@@ -61,16 +64,22 @@ it("reaches a different room on the same storey by changing cars, but never seed
     // A from -1 through 2/r to 7, B from 7 to 2/q, C from there to 4.
     const src = building(
       g,
-      [-1, `room id=r at (0,0) size 4000x4000
+      [
+        -1,
+        `room id=r at (0,0) size 4000x4000
         wall id=w exterior thickness 200 { (0,0) (4000,0) }
         door on w at 2000 width 1000
-        ${a}`],
-      [2, `wall interior thickness 100 { (4000,0) (4000,4000) }
+        ${a}`,
+      ],
+      [
+        2,
+        `wall interior thickness 100 { (4000,0) (4000,4000) }
         room id=r at (0,0) size 4000x4000
         room id=q at (4000,0) size 4000x4000
         ${a}
         ${b}
-        ${c}`],
+        ${c}`,
+      ],
       [4, `room id=other at (4000,0) size 4000x4000\n${c}`],
       [7, `room id=r at (0,0) size 8000x4000\n${a}\n${b}`],
     );
@@ -91,5 +100,28 @@ it("reaches a different room on the same storey by changing cars, but never seed
     const again = describe(back);
     expect(again.ok, back).toBe(true);
     expect(again.levels![1]!.access.rooms.find((r) => r.id === "u.q")!.depthFromEntrance).toBe(2);
+  }
+});
+
+it("intersects every part of the head with the upper floor, including between voids", () => {
+  const run = "stair id=s at (0,2000) size 1500x4000 dir";
+  const tongue = "room id=r polygon (0,0) (3000,0) (3000,2000) (700,2000) (700,3000) (100,3000) (100,2000) (0,2000)";
+  const outer = "wall exterior thickness 100 { (-500,0) (2500,0) (2500,7000) (-500,7000) close }";
+  const court = "wall exterior thickness 100 { (-100,1000) (2000,1000) (2000,6500) (-100,6500) close }";
+  for (const g of D4_ELEMENTS) {
+    const warnings = (floor: string) => {
+      const src = building(g, [-1, `${run} up`], [3, `${floor}\n${run} down`]);
+      expect(describe(src).ok, src).toBe(true);
+      return lint(src)
+        .filter((x) => x.code === "W_STAIR_NO_VOID")
+        .map((x) => x.level);
+    };
+    // At y = 2001 only x = 100..700 carries floor. No old sample (1, 750, 1499) hits it.
+    expect(warnings(tongue)).toEqual([3]);
+    expect(warnings(`${tongue}\nvoid at (100,2000) size 600x1000`)).toEqual([]);
+    expect(warnings(`${tongue}\nvoid at (100,2000) size 200x1000\nvoid at (310,2000) size 390x1000`)).toEqual([3]);
+    expect(warnings(outer)).toEqual([3]);
+    expect(warnings(outer.replace("close", ""))).toEqual([]);
+    expect(warnings(`${outer}\n${court}`)).toEqual([]);
   }
 });
