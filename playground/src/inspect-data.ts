@@ -184,7 +184,7 @@ function detail(
       if (room.net_area_m2 !== undefined) add("Net area", room.net_area_m2 + " m²");
     }
     const h = summary.heights;
-    add("Floor to floor", mm(lv.storeyHeight / 1000), storeyHeight ? "Plan" : "Default");
+    add("Floor to floor", mm(ir.storeyHeight), storeyHeight ? "Plan" : "Default");
     if (h?.clear_height !== undefined)
       add("Clear height", mm(h.clear_height), h.clear_height_source === "authored" ? "Plan" : "Derived");
     else add("Clear height", "Unspecified", "Resolved");
@@ -196,10 +196,10 @@ function detail(
     const w = [...lv.walls, ...(lv.demolished ?? [])].find((w) => w.id === id);
     if (w) {
       add("Category", w.category, "Resolved");
-      add("Thickness", mm(w.thickness / 1000), field("thickness", w.category ?? ""));
+      add("Thickness", mm(wall?.thickness ?? w.thickness / 1000), field("thickness", w.category ?? ""));
       add(
         "Design height",
-        mm(w.height / 1000),
+        mm(wall?.height ?? w.height / 1000),
         local && "height" in local ? "Plan" : storeyHeight ? "Inherited" : "Default",
       );
       if (Math.abs(height - w.height / 1000) > 0.001) add("Built height", mm(height), "Preview");
@@ -213,17 +213,16 @@ function detail(
       const win = summary.windows.find((w) => w.id === id);
       const type = o.doorKind ?? win?.kind;
       if (type) add("Type", type.replaceAll("_", " "), field("doorKind", "windowKind"));
-      // Use the schedule's nominal width before the preview rounds it to whole micrometres.
-      const width = element?.kind === "door" || element?.kind === "window" ? element.width : o.width / 1000;
-      add("Width", mm(width), local?.kind === "walls" ? "Derived" : field("width"));
-      add(
-        "Height",
-        mm((o.head - o.sill) / 1000),
-        kind === "window" || local?.kind === "walls" ? "Derived" : field("head"),
-      );
+      // Format the resolved millimetres once. Scene3D has already rounded to whole micrometres.
+      const cut =
+        element?.kind === "door" || element?.kind === "window" || element?.kind === "opening" ? element : undefined;
+      const sill = cut && cut.kind !== "opening" ? (cut.sill ?? 0) : o.sill / 1000;
+      const head = cut?.head ?? o.head / 1000;
+      add("Width", mm(cut?.width ?? o.width / 1000), local?.kind === "walls" ? "Derived" : field("width"));
+      add("Height", mm(head - sill), kind === "window" || local?.kind === "walls" ? "Derived" : field("head"));
       if (kind === "window") {
-        add("Sill", mm(o.sill / 1000), field("sill"));
-        add("Head", mm(o.head / 1000), field("head"));
+        add("Sill", mm(sill), field("sill"));
+        add("Head", mm(head), field("head"));
         if (win?.room) add("Room", roomName(win.room));
         add("Facing", win?.facing);
       } else {
@@ -247,7 +246,7 @@ function detail(
     }
   } else if (kind === "stair" && stair) {
     add("Direction", stair.dir, field("dir"));
-    add("Width", mm(stair.width / 1000), field("width"));
+    add("Width", mm(element?.kind === "stair" ? element.width : stair.width / 1000), field("width"));
     add("Rise", mm(Number(extras.rise_mm)));
     add("Risers", extras.risers);
     if (extras.risers) add("Riser height", mm(Number(extras.rise_mm) / Number(extras.risers)));
@@ -262,14 +261,17 @@ function detail(
     if (f) {
       add("Type", f.category.replaceAll("_", " "), field("category"));
       if (f.room) add("Room", roomName(f.room));
-      add("Footprint", mm(f.size.w / 1000) + " × " + mm(f.size.d / 1000), field("size"));
+      const size = element?.kind === "furniture" ? element.size : undefined;
+      add("Footprint", mm(size?.w ?? f.size.w / 1000) + " × " + mm(size?.h ?? f.size.d / 1000), field("size"));
       add("Rotation", f.yawDeg + "°", "Resolved");
       add("Height", mm(height), "Default");
     }
   } else {
     if (kind === "column") {
       const col = lv.columns.find((c) => c.id === id);
-      if (col) add("Section", mm(col.size.w / 1000) + " × " + mm(col.size.h / 1000), field("size"));
+      const size = element?.kind === "column" ? element.size : undefined;
+      if (col)
+        add("Section", mm(size?.w ?? col.size.w / 1000) + " × " + mm(size?.h ?? col.size.h / 1000), field("size"));
     }
     if (item === "roof_window") {
       add("Host roof", extras.roof, "Resolved");
@@ -282,10 +284,14 @@ function detail(
         add("Overall height", mm(height), "Preview");
       }
     } else if (kind === "slab") {
-      const authored = lv.slab === undefined ? undefined : lv.slab / 1000;
+      const authored = ir._ceiling?.slab ?? (lv.slab === undefined ? undefined : lv.slab / 1000);
       const clamped = authored !== undefined && Math.abs(authored - height) > 0.001;
       if (clamped) add("Specified thickness", mm(authored), "Plan");
-      add("Thickness", mm(height), clamped ? "Preview" : authored === undefined ? "Default" : "Plan");
+      add(
+        "Thickness",
+        mm(clamped ? height : (authored ?? height)),
+        clamped ? "Preview" : authored === undefined ? "Default" : "Plan",
+      );
     } else {
       add("Form", extras.form, "Default");
       add("Height", mm(height), "Preview");

@@ -56,6 +56,29 @@ it("prints door and window widths like the schedule on either side of a half hun
   }
 });
 
+it("rounds resolved dimensions once, before the preview snaps them to micrometres", () => {
+  const { elements } = inspect(`plan "P" {
+    grid 0
+    wall id=w exterior thickness 100.0049 height 3000.0049 {(0,0) (6000,0)}
+    opening id=o on w at 1500 width 900.0049 head 2100.0049
+    window id=g on w at 4500 width 1000 sill 900.0049 head 2200.0049
+    column id=c at (200,1000) size 300.0049x400
+    furniture id=f counter at (600,1000) size 500.0049x600
+    stair id=s at (2000,1000) size 1000x3000 dir up width 800.0049
+  }`);
+  const value = (id: string, name: string) =>
+    elements.find((e) => e.id === id)?.rows.find((r) => r.name === name)?.value;
+  expect(value("o", "Width")).toBe("900 mm");
+  expect(value("o", "Height")).toBe("2100 mm");
+  expect(value("g", "Sill")).toBe("900 mm");
+  expect(value("g", "Head")).toBe("2200 mm");
+  expect(value("w", "Thickness")).toBe("100 mm");
+  expect(value("w", "Design height")).toBe("3000 mm");
+  expect(value("c", "Section")).toBe("300 mm × 400 mm");
+  expect(value("f", "Footprint")).toBe("500 mm × 600 mm");
+  expect(value("s", "Width")).toBe("800 mm");
+});
+
 it("keeps an expected warning labelled in 3D Checks without control characters", async () => {
   const source =
     'plan "P" { expect W_ROOM_TOO_SMALL reason "A\u202eB\u001b" room id=a at (0,0) size 1500x2000 walls from rooms exterior 100 partition 100 door on a.bottom at center width 800 }';
@@ -174,6 +197,17 @@ describe("inspection of the assembled building", () => {
     expect(roof.rows).toContainEqual({ name: "Form", value: "gable", origin: "Plan" });
     expect(roof.rows).toContainEqual({ name: "Vertical build-up", value: "150 mm", origin: "Default" });
     expect(roof.rows.some((r) => r.name === "Thickness")).toBe(false);
+    const fractional = inspect(slabs.replace("height 2750 slab 320", "height 2750.0049 slab 320.0049"));
+    expect(fractional.byKey.get("L1/slab:slab")?.rows).toContainEqual({
+      name: "Thickness",
+      value: "320 mm",
+      origin: "Plan",
+    });
+    expect(fractional.byKey.get("L1/floor:living")?.rows).toContainEqual({
+      name: "Floor to floor",
+      value: "2750 mm",
+      origin: "Plan",
+    });
     expect(inspect(slabs).byKey.get("L1/slab:slab")!.rows).toContainEqual({
       name: "Thickness",
       value: "320 mm",
