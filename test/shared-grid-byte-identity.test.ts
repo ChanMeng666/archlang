@@ -58,6 +58,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { af7StrippedApi } from "./helpers/af7-notes.js";
 import { describe as suite, expect, it } from "vitest";
+import { type ByteRow, expectByteRows } from "./helpers/byte-rows.js";
 import { compile, describe, lint } from "../src/index.js";
 import { makeNodeWorld } from "../src/cli/io.js";
 import { clearResolveCache } from "../src/ir.js";
@@ -283,10 +284,12 @@ suite("the shared grid: the byte-identity law", () => {
   });
 
   it("AF7: each re-measured row moved by its added related notes alone (strip==old)", () => {
+    const rows: ByteRow[] = [];
     for (const [name, digest] of AF7_MAIN) {
       const row = ROWS.find((r) => r.name === name)!;
-      expect(stairLawDigest(af7StrippedApi(API), row.src, worldOf(row.dir)), name).toBe(digest);
+      rows.push([name, digest, stairLawDigest(af7StrippedApi(API), row.src, worldOf(row.dir))]);
     }
+    expectByteRows(rows);
   });
 
   it.each(BASELINE)(

@@ -205,6 +205,39 @@ suite("PS0.4 defect 2: a re-hosted opening is reported", () => {
 suite("PS0.4 defect 3: the wall section", () => {
   const studio = read("examples/studio.arch");
 
+  it("counts a closing segment only beyond two points, including when comparing arcs", () => {
+    const plan = (path: string) => `plan "P" {wall id=w exterior thickness 100 {${path}}}`;
+    const straight = "(0,0) (3000,0)";
+    const arc = "(0,0) arc (3000,0) radius 1500 cw";
+    for (const path of [straight, arc]) {
+      const same = diffPlans(plan(path + " close"), plan(path));
+      expect(same.ok).toBe(true);
+      expect(same.walls).toEqual([]);
+      expect(same.summary).toEqual([]);
+    }
+    expect(diffPlans(plan(straight + " close"), plan("(0,100) (3000,100)")).walls).toMatchObject([
+      { change: "moved", offset: { dx: 0, dy: 100 } },
+    ]);
+    const changed = diffPlans(plan(straight + " close"), plan(arc + " close"));
+    expect(changed.walls).toMatchObject([
+      { change: "resized", lengthBeforeMm: 3000, lengthAfterMm: Math.round(1500 * Math.PI) },
+    ]);
+    const triangle = straight + " (3000,4000)";
+    expect(diffPlans(plan(triangle), plan(triangle + " close")).walls).toMatchObject([
+      { change: "resized", lengthBeforeMm: 7000, lengthAfterMm: 12000 },
+    ]);
+  });
+
+  it("still pairs a two-point wall after inserting a wall ahead of it and dropping close", () => {
+    const before = 'plan "P" {wall partition thickness 100 {(0,0) (3000,0) close}}';
+    const after = `plan "P" {
+      wall partition thickness 100 {(0,1000) (2000,1000)}
+      wall partition thickness 100 {(0,0) (3000,0)}
+    }`;
+    expect(diffPlans(before, after).walls).toMatchObject([{ change: "added", lengthAfterMm: 2000 }]);
+    expect(diffPlans(after, before).walls).toMatchObject([{ change: "removed", lengthBeforeMm: 2000 }]);
+  });
+
   it("authored walls: added, removed, moved, resized and re-thickened", () => {
     const after = studio
       .replace(

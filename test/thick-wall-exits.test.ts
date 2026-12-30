@@ -4,6 +4,9 @@ import { compile, describe, lint } from "../src/index.js";
 import { resolvePlan } from "../src/resolve-full.js";
 import { connectorConnection, connectorFaces } from "../src/analyze/connectors.js";
 import { outwardProbe } from "../src/analyze/outward-probe.js";
+import { buildLintContext } from "../src/lint/context.js";
+import { habitableNoWindow } from "../src/lint/rules/room-contents.js";
+import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
 import { reach } from "./helpers/import-walk.js";
 import { roomBox } from "../src/analyze/rooms.js";
 import type { RDoor, RRoom } from "../src/ir.js";
@@ -155,4 +158,103 @@ it("keeps the outside probe for access analysis off the playground compiler path
   const probe = "src/analyze/outward-probe.ts";
   expect(reach("src/describe-path.ts")).toContain(probe);
   expect(reach("src/compile-path.ts")).not.toContain(probe);
+});
+
+const crossing = (t: number) => `wall id=w exterior thickness ${t} { (0,0) (6000,0) }
+room id=a at (0,${t / 2}) size 6000x3000
+room id=b at (0,${-3010 - t / 2}) size 6000x3000
+door id=d on w at 3000 width 900`;
+
+const deepBay = (t: number) => `wall id=w exterior thickness ${t} { (1200,3000) arc (4800,3000) radius 3000 cw }
+room id=living at (1200,3000) size 3600x3000 uses living`;
+
+it.each([1000, 100, 200, 300, 399, 400, 500, 600, 700, 800, 900, 1100, 1200])(
+  "rejects an exit when its outside sample is in a room (%i mm wall)",
+  (t) => {
+    expect(exits(crossing(t)).egress!.exits).toEqual([]);
+  },
+);
+
+it.each([1000, 400, 500, 600, 700, 800, 900, 1100, 1200])(
+  "names the exterior arc of a deep bay opening into the room (%i mm wall)",
+  (t) => {
+    const body = deepBay(t);
+    expect(hint(plan(body))).toContain("Add a `window` on wall `w`");
+    for (const at of [50, 55]) {
+      const src = plan(body + `\nwindow on w at ${at}% width 1200`);
+      expect(compile(src).errors).toEqual([]);
+      expect(describe(src).windows[0]!.room).toBe("living");
+      expect(hint(src)).toBeUndefined();
+    }
+  },
+);
+
+it("breaks an equal split on a curved face by declaration order", () => {
+  for (const first of ["a", "b"]) {
+    const [wall, a, b, door] = curved(50).split("\n").filter(Boolean);
+    const src = plan([wall, ...(first === "a" ? [a, b] : [b, a]), door].join("\n"));
+    expect(compile(src).errors).toEqual([]);
+    expect(describe(src).doors[0]!.between).toEqual(["exterior", first]);
+  }
+});
+
+it.each(["rotate 90", "mirror x", "rotate 270 mirror x"])(
+  "keeps the outside and equal arc contacts under %s",
+  (pose) => {
+    const turn = (body: string) => `component Wing() {\n${body}\n}\nplace Wing() as k at (8500,9000) ${pose}`;
+    expect(exits(turn(crossing(1000))).egress!.exits).toEqual([]);
+    expect(exits(turn(curved(50))).doors[0]!.between).toEqual(["exterior", "k.a"]);
+    expect(hint(plan(turn(deepBay(1000))))).toContain("Add a `window`");
+  },
+);
+
+it("keeps the advice when a collinear vertex divides the bay chord", () => {
+  const body = deepBay(1000).replace(
+    "at (1200,3000) size 3600x3000",
+    "polygon (1200,3000) (3000,3000) (4800,3000) (4800,6000) (1200,6000)",
+  );
+  expect(compile(plan(body)).errors).toEqual([]);
+  expect(hint(plan(body))).toContain("Add a `window` on wall `w`");
+  const fixed = plan(body + "\nwindow on w at 50% width 1200");
+  expect(compile(fixed).errors).toEqual([]);
+  expect(describe(fixed).windows[0]!.room).toBe("living");
+  expect(hint(fixed)).toBeUndefined();
+  const closed = body + "\nwall partition thickness 100 { (1200,3000) (4800,3000) }";
+  expect(hint(plan(closed))).toContain("No `exterior` wall");
+});
+
+it("keeps the daylight warning with bounded work on a deep bay", () => {
+  const ir = resolvePlan(plan(deepBay(1000))).ir!;
+  const skipped: string[] = [];
+  const ctx = buildLintContext(ir, DEFAULT_RULESET, [habitableNoWindow], undefined, (reason) => skipped.push(reason));
+  const read = (left: number) =>
+    habitableNoWindow.check({ ...ctx, building: { ...ctx.building, planSteps: { left } } });
+  expect(read(1000)[0]!.hints![0]).toContain("Add a `window` on wall `w`");
+  expect(skipped).toEqual([]);
+  const limited = read(0);
+  expect(limited.map((d) => d.code)).toEqual(["W_HABITABLE_NO_WINDOW"]);
+  expect(limited[0]!.hints![0]).toContain("Check for an outside edge");
+  expect(skipped).toEqual(["plan-budget"]);
+});
+
+it.each([100, 200, 300, 399])("credits an installed window in a thin bay (%i mm wall)", (t) => {
+  // Known issue for a separate card: before installation the thin-wall
+  // hint can miss this usable arc. Check the installed window independently.
+  const src = plan(deepBay(t) + "\nwindow on w at 50% width 1200");
+  expect(compile(src).errors).toEqual([]);
+  expect(describe(src).windows[0]!.room).toBe("living");
+  expect(hint(src)).toBeUndefined();
+});
+
+it("rejects a wall across the mouth of a deep bay", () => {
+  const closed = deepBay(1000) + "\nwall partition thickness 100 { (1200,3000) (4800,3000) }";
+  expect(compile(plan(closed)).errors).toEqual([]);
+  expect(hint(plan(closed))).toContain("No `exterior` wall");
+});
+
+it("checks the far point even on a gate with both near samples empty", () => {
+  const gate = crossing(1000).replace("(0,500)", "(0,510)");
+  expect(exits(gate).egress!.exits).toEqual([]);
+  const clear = crossing(1000).replace("(0,-3510)", "(0,-4001)");
+  expect(exits(clear).egress!.exits).toMatchObject([{ room: "a", door: "d" }]);
 });

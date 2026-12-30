@@ -232,7 +232,7 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
       "wall",
       "room"
     ],
-    "position": "<pos>: mm along the wall (an EXPRESSION; a `%` suffix ENDS it — parenthesise a modulo), `center`, `<mm> from start`/`end`/`<room>.<edge>` (to the CENTRE; start = smaller x/y, on a wall its first point), `axis <label>`; by rooms only the last three, required for a door.",
+    "position": "<pos>: mm along the wall (an EXPRESSION; a `%` suffix ENDS it — parenthesise a modulo), `center`, `<mm> from start`/`end`/`<room>.<edge>` (to the CENTRE; start = smaller x/y, on a wall its first point), `axis <label>`. H/V: `at 600 from [face] end to jamb` (gap to near jamb). By rooms use center, offset or axis, required for a door.",
     "related": [],
     "codes": [
       "E_ATTACH_POS_RANGE",
@@ -295,7 +295,7 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
       "wall",
       "room"
     ],
-    "position": "<pos>: mm along the wall (an EXPRESSION; a `%` suffix ENDS it — parenthesise a modulo), `center`, `<mm> from start`/`end`/`<room>.<edge>` (to the CENTRE; start = smaller x/y, on a wall its first point), `axis <label>`; by rooms only the last three, required for a door.",
+    "position": "<pos>: mm along the wall (an EXPRESSION; a `%` suffix ENDS it — parenthesise a modulo), `center`, `<mm> from start`/`end`/`<room>.<edge>` (to the CENTRE; start = smaller x/y, on a wall its first point), `axis <label>`. H/V: `at 600 from [face] end to jamb` (gap to near jamb). By rooms use center, offset or axis, required for a door.",
     "related": [],
     "codes": [
       "E_ARC_DOORWAY_WIDTH",
@@ -326,7 +326,7 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
   "furniture": {
     "forms": [
       {
-        "usage": "furniture [id=…] <category> (at (x,y) | against wall <id|category> [segment <n>] [offset <mm>] [side left|right] | against <room>.<edge> [offset <mm>] | in <roomId> (centered | anchor <a> [flush] [inset <mm>])) [size <W>x<H>] [label \"…\"] [rotate 0|90|180|270 | facing <id>] [mirror] [clear front|sides <mm>] [in <roomId>]",
+        "usage": "furniture [id=…] <category> (at (x,y) | against wall <id|category> [segment <n>] [offset <mm>] [side left|right] | against <room>.<edge> [offset <mm>] | in <roomId> (centered | anchor <a> [flush] [inset <mm>])) [size <W>x<H>] [label \"…\"] [rotate 0|90|180|270 | facing <id>] [mirror] [clear front|sides <mm> [allow <kind> [within <mm>]]…] [in <roomId>]",
         "params": [
           {
             "name": "id",
@@ -370,7 +370,7 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
           },
           {
             "name": "clear",
-            "syntax": "front|sides <mm>",
+            "syntax": "front|sides <mm> [allow <kind> [within <mm>]]…",
             "required": false
           },
           {

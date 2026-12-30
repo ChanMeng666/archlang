@@ -450,6 +450,12 @@ const AGREEMENT: [string, string][] = [
     "furn mirror, facing, clear, label",
     P(`  furniture id=f sofa at (1000,1000) mirror facing r1 clear front 600 label "s" size 2000x900`),
   ],
+  [
+    "furn clear with allow, within, and a clause after them",
+    P(
+      `  furniture id=f bed at (1000,1000) size 1000x2000 clear sides 700 allow nightstand within 600 allow chair in r1`,
+    ),
+  ],
   ["furn label before size", P(`  furniture id=f bed at (1000,1000) label "b" size 1000x2000`)],
   ["furn in before rotate", P(`  furniture id=f bed at (1000,1000) size 1000x2000 in r1 rotate 90`)],
   ["furn size twice", P(`  furniture id=f bed at (1000,1000) size 1000x2000 size 900x900`)],
@@ -945,6 +951,8 @@ plan "Sugar" {
       `plan "d" {\n  room at(0,0) size 10x20\n}\n`, // no space after at, glued WxH
       `plan "d" {\n  let n = ["A", "B"]\n  room at (0,0) size 1x1 label "{n[0]}!"\n}\n`, // array + interpolation
       `plan "d" {\n  door on w at 40% width 900\n}\n`, // percent attach
+      `plan "d" { window on w at 600 from end to jamb width 1200 }\n`,
+      `plan "d" { door between a and b at 800 from face a.top to jamb width 800 }\n`,
       `plan "d" {\n  room right-of a align top gap 0 size 1x1\n}\n`, // relational placement
       `plan "d" {\n  room at (0,0) size 1x1 label "a \\"q\\" \\{brace\\} end"\n}\n`, // string escapes
       `plan "d" {\n  wall x thickness 100 { (0,0) (1,0) (1,1) close }\n}\n`, // wall points + close

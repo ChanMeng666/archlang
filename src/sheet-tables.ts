@@ -69,11 +69,11 @@ import { FAMILY_OF, FIXTURE_CATEGORIES, hasFixtureGlyph } from "./elements/fixtu
 import { fmt2, plainDigits, roundArea } from "./num-format.js";
 import { roomAreaMm2 } from "./analyze/rooms.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands } from "./analyze/net-area-memo.js";
-import { r2 } from "./describe/shared.js";
+import { outdoorAreaTotal } from "./describe/shared.js";
 import { openingCount, openingTypeRows, type OpeningRow } from "./opening-schedule.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
 import { drawsCoreBand } from "./elements/wall-core-band.js";
-import { cellCount, fitEnd, hasWide, inkWidth, JOINS, textWidth } from "./text-metrics.js";
+import { cellCount, clusterEnd, fitEnd, hasWide, inkWidth, JOINS, textWidth } from "./text-metrics.js";
 import { nameOrId, writtenLabel } from "./element-name.js";
 
 // ---- schedule data -----------------------------------------------------------
@@ -378,9 +378,6 @@ export interface OutdoorSchedule {
 const listedOutdoor = (e: { kind: string }): e is ROutdoor =>
   e.kind === "outdoor" && ((e as ROutdoor)._idAuthored === true || (e as ROutdoor).label !== undefined);
 
-/** A sum of rounded rows, rounded again: the figure a reader can add up from the drawn cells. */
-const rowSum = (rows: readonly OutdoorScheduleRow[]): number => r2(rows.reduce((s, r) => s + r.area_m2, 0));
-
 /**
  * The work {@link outdoorSchedule} does on a storey, as a step count: a pass over the elements, the
  * rings it measures, and the zone grouping ({@link groupRoomsByZone}): one pass over the zones, and per
@@ -444,11 +441,11 @@ export function outdoorSchedule(
       ...(g.path !== undefined ? { path: g.path } : {}),
       name: g.name,
       count: slice.length,
-      subtotal_m2: rowSum(slice),
+      subtotal_m2: outdoorAreaTotal(slice),
     });
     at += g.rooms.length;
   }
-  return { rows, total_m2: rowSum(rows), groups };
+  return { rows, total_m2: outdoorAreaTotal(rows), groups };
 }
 
 // ---- legend data -------------------------------------------------------------
@@ -893,11 +890,10 @@ const OUT_NAME_CHARS = charsIn(COL_OUT_NAME);
 const OUT_HEADING_CHARS = charsIn(COL_OUT_NAME + COL_KIND + COL_OUT_AREA);
 
 /**
- * The most wrapped NOTES lines a sheet may carry — about one A0 sheet's height of table.
- * Past it the plan is refused with `E_DRAWING_LIMIT` (`draw-budget.ts`), never drawn: a
- * NOTES table is bounded in width by its column and in height by this, so every coordinate
- * it draws stays a bounded multiple of the drawing's reference dimension. The lines are counted by
- * characters ({@link notesRefused}): notes in Chinese at the cap draw up to about twice as many.
+ * Admission counts lines of 57 code points ({@link notesRefused}), not the lines drawn.
+ * Beyond 200 such lines the plan is refused with `E_DRAWING_LIMIT` (`draw-budget.ts`).
+ * The height stays bounded: every nonempty drawn line consumes at least one admitted
+ * code point. A sheet can draw more lines than this count.
  */
 export const MAX_NOTE_LINES = 200;
 
@@ -922,7 +918,7 @@ const CUT_LOOKBACK = 4;
  */
 export const cutAt = (s: string, i: number, from = 0): number => {
   if (i <= from || i >= s.length) return i;
-  const splitsPair = (c: number): boolean => /^[\ud800-\udbff][\udc00-\udfff]/.test(s.slice(c - 1, c + 1));
+  const splitsPair = (c: number): boolean => s.codePointAt(c - 1)! > 0xffff;
   for (let c = i; c > from && c >= i - CUT_LOOKBACK; c--) if (!isMark(s[c]!) && !splitsPair(c)) return c;
   if (!splitsPair(i)) return i;
   return i - 1 > from ? i - 1 : i + 1;
@@ -938,63 +934,56 @@ export const clip = (s: string, max: number): string =>
 const clipWide = <T extends { name: string }>(row: T, max: number): T =>
   hasWide(row.name) ? { ...row, name: clip(row.name, max) } : row;
 
+/** Stop before the first cluster crossing the edge, or take it whole on an otherwise empty
+ *  line. Keep the bounded fallback for mark runs beyond the supported cluster length. */
+function noteCut(note: string, from: number, fit: number): number {
+  for (let start = from; ; ) {
+    const end = clusterEnd(note, start);
+    if (end >= fit) {
+      if (fit > from && isMark(note[start]!)) return cutAt(note, fit, from);
+      return start === from || end === fit ? end : start;
+    }
+    start = end;
+  }
+}
+
 /**
- * Walk a note's wrapped lines WITHOUT building them: `line(ranges)` is called once per drawn
- * line with the `[start, end)` ranges of its words in `note` (absent, nothing is collected),
- * and the walk stops as soon as `limit` lines have been counted. A `\n` always breaks; otherwise
- * lines break at spaces (U+0020), runs of spaces collapse, and a word longer than a whole line is
- * cut into pieces the width of `width` Latin characters ({@link fitEnd}, {@link cutAt}: never splitting
- * a surrogate pair, a mark kept with its letter when that costs a few units at most). Returns the
- * count, so a note past the cap costs the cap, not its length (bar the one search for a wide
- * character); it is the count of lines {@link wrapNote} returns.
+ * Count and optionally collect lines in the same pass. Spaces collapse between words.
+ * A newline or the end of the note closes even a blank paragraph, but a final word
+ * cut exactly to the edge has already closed its line. Stop at the requested count.
  */
-function scanNote(note: string, width: number, limit: number, line?: (ranges: [number, number][]) => void): number {
+function scanNote(note: string, width: number, limit: number, lines?: string[]): number {
   const wide = hasWide(note);
   let count = 0;
-  let words: [number, number][] = [];
-  // One less than nothing, so each word adds its width and the space before it, the first one free.
-  let len = -1;
+  let before = 0;
+  let words: string[] = [];
+  let len = -1; // Each word adds a space before it, the first one free.
   const flush = (): boolean => {
-    count++;
-    line?.(words);
+    lines?.push(words.join(" "));
     words = [];
     len = -1;
-    return count >= limit;
+    return ++count >= limit;
   };
-  let p = 0;
-  while (p <= note.length) {
-    const nl = note.indexOf("\n", p);
-    const end = nl < 0 ? note.length : nl;
-    const before = count;
-    let i = p;
-    while (i < end) {
-      if (note.charCodeAt(i) === 0x20) {
-        i++;
-        continue;
-      }
-      let we = note.indexOf(" ", i);
-      if (we < 0 || we > end) we = end;
-      let ws = i;
-      i = we;
-      for (let fit = fitEnd(note, ws, width, wide); fit < we; fit = fitEnd(note, ws, width, wide)) {
-        if (len > 0 && flush()) return count;
-        const cut = cutAt(note, Math.max(fit, ws + 1), ws);
-        words = [[ws, cut]];
-        if (flush()) return count;
-        ws = cut;
-      }
-      if (we === ws) continue;
-      const word = 1 + cellCount(note.slice(ws, we), wide);
-      if (len > 0 && len + word > width && flush()) return count;
-      len += word;
-      words.push([ws, we]);
+  for (const [word] of note.matchAll(/[^ \n]+|\n|$/g)) {
+    if (!word || word === "\n") {
+      if ((len > 0 || count === before) && flush()) break;
+      before = count;
+      continue;
     }
-    // Close the paragraph's open line — or draw it empty when it drew nothing at all (an empty
-    // note, a blank line between two `\n`). A paragraph whose last word was cut exactly at the
-    // width has no open line, and no phantom empty one.
-    if ((len > 0 || count === before) && flush()) return count;
-    if (nl < 0) break;
-    p = nl + 1;
+    let start = 0;
+    for (let fit = fitEnd(word, start, width, wide); fit < word.length; fit = fitEnd(word, start, width, wide)) {
+      if (len > 0 && flush()) return count;
+      const cut = noteCut(word, start, fit);
+      if (lines) words.push(word.slice(start, cut));
+      if (flush()) return count;
+      start = cut;
+    }
+    if (start === word.length) continue;
+    const rest = word.slice(start);
+    const size = 1 + cellCount(rest, wide);
+    if (len > 0 && len + size > width && flush()) break;
+    len += size;
+    if (lines) words.push(rest);
   }
   return count;
 }
@@ -1002,9 +991,7 @@ function scanNote(note: string, width: number, limit: number, line?: (ranges: [n
 /** One note word-wrapped to {@link NOTE_LINE_CHARS} (see {@link scanNote}). */
 export function wrapNote(note: string, width = NOTE_LINE_CHARS): string[] {
   const out: string[] = [];
-  scanNote(note, width, Number.POSITIVE_INFINITY, (ranges) =>
-    out.push(ranges.map(([a, b]) => note.slice(a, b)).join(" ")),
-  );
+  scanNote(note, width, Number.POSITIVE_INFINITY, out);
   return out;
 }
 /** Gap between the two tables when both are drawn. */
@@ -1031,8 +1018,7 @@ export const openingRowCount = (openings: number): number => 2 + openings;
 export const outdoorRowCount = (s: OutdoorSchedule): number => 3 + s.rows.length + 2 * s.groups.length;
 /** Caption, headings, one line per group of pieces and the total. */
 const fixtureRowCount = (s: FixtureSchedule): number => 3 + s.rows.length;
-/** The NOTES table's drawn lines, per note, as {@link wrapNote} wraps them. */
-const noteLines = (notes: readonly string[]): string[][] => notes.map((s) => wrapNote(s));
+
 /**
  * How many wrapped lines the NOTES draw, counted without building a line, and only up to `limit` (one
  * past {@link MAX_NOTE_LINES} by default): a note past the limit costs the limit to count, not its
@@ -1498,8 +1484,8 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
   if (notesData) {
     // The schedules leave a gap after themselves; the legend does not, so add one after it.
     if (legend) x += gap;
-    const lines = noteLines(notesData).flatMap((parts, i) =>
-      parts.map((text, k) => ({ no: k === 0 ? `${i + 1}.` : "", text })),
+    const lines = notesData.flatMap((note, i) =>
+      wrapNote(note).map((text, k) => ({ no: k === 0 ? `${i + 1}.` : "", text })),
     );
     const noW = refDim * NOTES_NO;
     notes = { ...placed([{ w: noW }, { w: refDim * NOTES_TEXT }], 1 + lines.length, "notes", 0), noW, lines };

@@ -8,6 +8,9 @@
  *  build of each fix free; the hinge-flipped text is never charged.
  */
 
+import { onFace, openingSides } from "../analyze/connectors.js";
+import { pointOnRoomEdge, roomBox, roomRing } from "../analyze/rooms.js";
+import { charge } from "../analyze/ring-charge.js";
 import { translated } from "../algebra/coordinates.js";
 import { doorwayJambs, readDoorwayWidth } from "./curved-jambs.js";
 import { noteIdUse, pendRefSpan } from "../id-spans.js";
@@ -20,21 +23,11 @@ import type { RDoor, RRoom } from "../ir.js";
 import type { Value } from "../expr.js";
 import type { DoorSwing, WallSegment } from "../geometry.js";
 import { cadTurnOf, doorLeafPen, weightWidth } from "../scene.js";
-import {
-  add,
-  doorLeaves,
-  mul,
-  normal,
-  segmentDirAt,
-  sub,
-  tangentDoorLeaves,
-  unit,
-  wallFaceProbes,
-  onWallReach,
-} from "../geometry.js";
+import { add, doorLeaves, mul, normal, segmentDirAt, sub, tangentDoorLeaves, onWallReach } from "../geometry.js";
 import { settledPoint, standingPoint } from "../geometry/band.js";
-import { pointInPolygon, pointOnPolygonEdge } from "../geometry/polygon.js";
-import { roomRing } from "../geometry/room-ring.js";
+import { pointInPolygon, pointOnPolygonEdge, VERTEX_EPS } from "../geometry/polygon.js";
+import { costedOverlapIndex } from "../geometry/grid-index.js";
+import { gridBox } from "../label-placement.js";
 import type { DoorClauseName, DoorKind, DoorSwingDir } from "../grammar/tokens.js";
 import type { DoorSwingBuilding } from "../grammar/tokens.js";
 import {
@@ -112,8 +105,8 @@ function enumDefault<T extends string>(
  * - **Does the room border this wall?** — the door point must lie on the room's
  *   perimeter. A rectangle's perimeter is its four sides; a `polygon`/`circle` room's
  *   is its ring ({@link RRoom.poly}, which a circle also carries).
- * - **Which side is the room on?** On an arc or for a room with a ring, probe one
- *   wall thickness each way along the normal at the door. A rectangle can also
+ * - **Which side is the room on?** On an arc or for a room with a ring, use
+ *   {@link openingSides} along the normal at the door. A rectangle can also
  *   use its centre when both probes agree. Straight rectangles keep the centre test.
  */
 function swingInto(
@@ -136,68 +129,33 @@ function swingInto(
   };
   const room = rooms.find((r) => r.id === roomId);
   if (!room || !host || room._unplaced) return notAdjacent();
-  // The room borders the wall if the door position sits on the room's perimeter.
+  const box = roomBox(room);
   const tol = onWallReach(host.thickness);
   if (room.poly || host.arc) {
-    const ring = roomRing(room);
-    if (!pointOnPolygonEdge(at, ring, tol)) return notAdjacent();
-    // One wall thickness clears the solid on either face, so a probe that lands on the
-    // floor is genuinely inside the room rather than inside the wall. The normal is the
-    // TANGENT's (the one `doorSwing` sweeps the leaf toward), not the chord's: on a major
-    // arc the two point to opposite faces, and `in` must mean the side the leaf is drawn on.
-    const { n, plus, minus } = wallFaceProbes(host, at, Math.max(host.thickness, 1));
-    const inPos = pointInPolygon(plus.x, plus.y, ring);
-    const inNeg = pointInPolygon(minus.x, minus.y, ring);
-    if (inPos !== inNeg) return inPos ? "in" : "out";
+    // On a curve use the distance to the nearest point on the ring,
+    // including a rectangle's corner, as for a polygon.
+    if (!pointOnPolygonEdge(at, roomRing(box), tol)) return notAdjacent();
+    const { plus, minus } = openingSides(host, at, (p, exact) => onFace(p, box, exact), true);
+    if (plus !== minus) return plus ? "in" : "out";
     if (room.poly) return notAdjacent();
-    // The adjacency tolerance reaches farther than either probe. On a
-    // rectangle the centre breaks the tie along the same local normal.
-    const side = (room.at.x + room.size.w / 2 - at.x) * n.x + (room.at.y + room.size.h / 2 - at.y) * n.y;
-    if (side === 0) return notAdjacent();
-    return side > 0 ? "in" : "out";
-  }
-  // A rectangle on a straight host keeps the original perimeter and centre tests.
-  const n = normal(unit(sub(host.b, host.a)));
-  const { x, y } = room.at;
-  const x1 = x + room.size.w;
-  const y1 = y + room.size.h;
-  const onVert = (ex: number) => Math.abs(at.x - ex) <= tol && at.y >= y - tol && at.y <= y1 + tol;
-  const onHoriz = (ey: number) => Math.abs(at.y - ey) <= tol && at.x >= x - tol && at.x <= x1 + tol;
-  if (!(onVert(x) || onVert(x1) || onHoriz(y) || onHoriz(y1))) return notAdjacent();
-  const cx = x + room.size.w / 2;
-  const cy = y + room.size.h / 2;
-  const dot = (cx - at.x) * n.x + (cy - at.y) * n.y;
+  } else if (!pointOnRoomEdge(at, box, tol)) return notAdjacent();
+  // A rectangle can break a tie with its centre. Use the tangent's
+  // normal here too, since a major arc can face away from its chord.
+  const n = normal(segmentDirAt(host, at));
+  const dot = (box.x + box.w / 2 - at.x) * n.x + (box.y + box.h / 2 - at.y) * n.y;
   if (dot === 0) return notAdjacent();
   return dot > 0 ? "in" : "out";
 }
 
-/**
- * Which face of the host wall the floor is on: `"in"` for the wall's `+normal` side, `"out"`
- * for the other, `undefined` when neither side (or both) is a room.
- *
- * The same probe {@link swingInto} makes, asked of EVERY room instead of one named one, and
- * asked for a different purpose: a `garage` door's panel parks overhead INSIDE the building,
- * and which side that is is a fact about the plan rather than a choice — which is exactly why
- * `DOOR_KIND_CLAUSES` gives that kind no `swing` clause to contradict it with.
- *
- * Poly-aware for the reason every derived position in this compiler is: a room's shape is its
- * ring when it has one, and a bounding box's answer is a coin flip on a concave floor (an L's
- * box centre sits in the notch, which is not floor). The probe is one wall thickness off each
- * face, which clears the solid on either side, so a hit is genuinely floor and not wall.
- *
- * `undefined` is a real answer and the caller must handle it: an opening in a garden wall has
- * rooms on neither side, and one in a party wall has them on both.
- */
-function roomSideOf(at: Point, host: WallSegment | null, rooms: readonly RRoom[]): "in" | "out" | undefined {
-  const side = floorSides(at, host, rooms);
-  return side === "in" || side === "out" ? side : undefined;
-}
+// Resolution finishes the group's rooms before its doors. Share one index
+// for that room array, with the same lifetime as the group.
+const floors = new WeakMap<readonly RRoom[], (p: Point) => boolean>();
 
 /**
- * {@link roomSideOf}'s probe with its two `undefined` answers told apart: `"both"` when floor
- * lies on both faces (a wall between two rooms, or one free-standing inside a room), `"none"`
- * when on neither (a garden wall), `"nohost"` when there is no wall at all. `swing
- * inward|outward` needs the difference for its message.
+ * Floor on +normal is "in", on -normal "out". Ask every room's own
+ * shape, including a concave ring. A garage panel needs the same
+ * answer as a building swing, but only an explicit swing needs to
+ * distinguish both sides, neither side and no host in a diagnostic.
  */
 function floorSides(
   at: Point,
@@ -205,19 +163,41 @@ function floorSides(
   rooms: readonly RRoom[],
 ): "in" | "out" | "both" | "none" | "nohost" {
   if (!host) return "nohost";
-  // The tangent's normal, as in `swingInto`'s ring path: `in` is the face `doorSwing` uses.
-  const { plus, minus } = wallFaceProbes(host, at, Math.max(host.thickness, 1));
-  const onFloor = ({ x: px, y: py }: Point): boolean =>
-    rooms.some((r) => {
-      if (r._unplaced) return false;
-      if (r.poly) return pointInPolygon(px, py, r.poly);
-      return px >= r.at.x && px <= r.at.x + r.size.w && py >= r.at.y && py <= r.at.y + r.size.h;
-    });
-  const pos = onFloor(plus);
-  const neg = onFloor(minus);
-  if (pos && neg) return "both";
-  if (!pos && !neg) return "none";
-  return pos ? "in" : "out";
+  const { plus, minus } = openingSides(
+    host,
+    at,
+    (p, exact) => {
+      if (!exact) {
+        // Keep the thin-wall scan on the resolved ring or rectangle itself.
+        const { x, y } = p;
+        return rooms.some((r) => {
+          if (r._unplaced) return false;
+          if (r.poly) return pointInPolygon(x, y, r.poly);
+          return x >= r.at.x && x <= r.at.x + r.size.w && y >= r.at.y && y <= r.at.y + r.size.h;
+        });
+      }
+      let floor = floors.get(rooms);
+      if (!floor) {
+        charge(2 * rooms.length);
+        const boxes = rooms.map(roomBox);
+        const near = costedOverlapIndex(
+          boxes.map((b, i) => (rooms[i]!._unplaced ? null : gridBox(b))),
+          charge,
+        );
+        floor = (point) => {
+          const { x, y } = point;
+          const e = VERTEX_EPS;
+          return near({ minX: x - e, minY: y - e, maxX: x + e, maxY: y + e }).some((i) =>
+            onFace(point, boxes[i]!, true, charge),
+          );
+        };
+        floors.set(rooms, floor);
+      }
+      return floor(p);
+    },
+    true,
+  );
+  return plus ? (minus ? "both" : "in") : minus ? "out" : "none";
 }
 
 /**
@@ -232,7 +212,7 @@ function floorSides(
  * caller falls back to the default swing (the error is what tells the author).
  */
 function swingBuilding(
-  word: DoorSwingBuilding,
+  word: DoorSwingBuilding | undefined,
   at: Point,
   host: WallSegment | null,
   rooms: readonly RRoom[],
@@ -242,9 +222,11 @@ function swingBuilding(
 ): "in" | "out" | undefined {
   const side = floorSides(at, host, rooms);
   if (side === "in" || side === "out") {
-    if (word === "inward") return side;
+    if (word !== "outward") return side;
     return side === "in" ? "out" : "in";
   }
+  // With no explicit word a garage panel just keeps its default.
+  if (!word) return undefined;
   const why =
     side === "both"
       ? "its wall has floor on both faces"
@@ -652,7 +634,7 @@ export const door: ElementDef = {
     // wall (with the off-wall check kept for the point form only).
     let at: Point;
     let host: WallSegment | null;
-    const lead = resolveOpeningLead(n, "door", width, ctx, `Door "${id}"`);
+    const lead = resolveOpeningLead(n, "door", width, ctx, `Door "${id}"`, wv);
     if (lead) {
       at = lead.at;
       host = lead.host;
@@ -766,25 +748,15 @@ export const door: ElementDef = {
     // the floor is, resolved to the wall-relative word it means. Not on a kind that takes no
     // `swing` (that is `E_DOOR_KIND_CLAUSE` above, and a second error would only repeat it), nor
     // on a refused placement, for the same reason `swing into` is not.
+    // A garage has no swing clause. It uses the same floor direction to
+    // park its panel inside, keeping the default if no face wins.
+    const word = allowed.swing && lead?.host !== null ? n.swingBuilding : undefined;
     const buildingSwing =
-      n.swingBuilding && allowed.swing && lead?.host !== null
-        ? swingBuilding(n.swingBuilding, stands, host, ctx.rooms, ctx, id, n.swingBuildingSpan ?? n.span)
+      word || named === "garage"
+        ? swingBuilding(word, stands, host, ctx.rooms, ctx, id, n.swingBuildingSpan ?? n.span)
         : undefined;
-    // A `garage` panel projects overhead into the BUILDING, so its face is derived from the
-    // plan rather than written: the author has no `swing` clause for this kind (it would be a
-    // choice about a fact), and the probe is the same one `swing into <room>` makes. It sits
-    // at the DERIVED tier of the precedence chain below, beside `swing into`, so a plan-wide
-    // `set door(swing …)` cannot override a measurement of where the floor is. When neither
-    // side is a room — a garage door in a garden wall — the chain falls through as it always
-    // did and the panel projects to the wall's `+normal` side.
-    const garageSide = named === "garage" ? roomSideOf(stands, host, ctx.rooms) : undefined;
     const swing =
-      n.swing ??
-      intoSwing ??
-      buildingSwing ??
-      garageSide ??
-      enumDefault(ctx.defaults, "swing", DOOR_SET_WORDS.swing) ??
-      "in";
+      n.swing ?? intoSwing ?? buildingSwing ?? enumDefault(ctx.defaults, "swing", DOOR_SET_WORDS.swing) ?? "in";
     // Pre-emit the hinge-flipped statement for `W_SWING_OBSTRUCTED`'s fix: lint sees
     // only the IR, and re-emitting here keeps the authored placement/width expressions
     // (rather than baking in resolved numbers). Internal field — no Scene, no bytes.
@@ -819,6 +791,7 @@ export const door: ElementDef = {
       span: n.span,
       ...(flipText ? { _flipHingeText: flipText } : {}),
       ...(n.swingBuilding && allowed.swing ? { _swingBuilding: n.swingBuilding } : {}),
+      ...lead?.measured,
       ...(lead?.relation ? { _placement: "relational" as const, _relation: lead.relation } : {}),
       ...(lead?.host ? leadOf(n, lead.relation !== undefined) : {}),
       // Everything below is present ONLY on a non-hinged door, so a plan that names

@@ -4,13 +4,13 @@
  * out of `analyze.ts`, which both load whole (`test/compile-path-off.test.ts`). Pure; charges the step meter.
  */
 import type { StoreyGround } from "./ground-walk.js";
-import { roomBox } from "./rooms.js";
+import { roomBox, wallReach } from "./rooms.js";
 import type { Point } from "../ast.js";
 import type { ResolvedPlan, RRoom, RDoor, ROpening, ROutdoor } from "../ir.js";
-import { EXTERIOR_NODE, alongHost, onFace } from "./connectors.js";
+import { EXTERIOR_NODE, alongHost, onFace, thickHost } from "./connectors.js";
 import { doorwaySides, outwardProbe } from "./outward-probe.js";
 import { chargeSteps } from "../expr.js";
-import { pointInPolygon, VERTEX_EPS } from "../geometry/polygon.js";
+import { pointInPolygon } from "../geometry/polygon.js";
 import { outdoorRing, groundWalkable } from "../elements/outdoor.js";
 import { edgeIds } from "./edge-ids.js";
 import { edgeConnector } from "./door-pair-spans.js";
@@ -42,7 +42,7 @@ export function closedAlongEdge(
   const off = (host.a.x - a.x) * -uy + (host.a.y - a.y) * ux;
   const shift =
     (outsideOnPlus ? thickness : -thickness) +
-    (Math.abs(off) > tol && Math.abs(off) <= thickness / 2 + VERTEX_EPS ? off : 0);
+    (Math.abs(off) > tol && Math.abs(off) <= wallReach(thickness, tol) ? off : 0);
   const [nx, ny] = [-uy * shift, ux * shift];
   // A millimetre in from each end: a fence that runs off the building's corner stands on the end itself.
   const run = len - 2;
@@ -243,9 +243,9 @@ export function egressWalk(
       // No room on either face: a gate joins what its two faces stand in.
       const c = edgeConnector(e, ways);
       if (!c?.host) return "joins-nothing";
-      const { plus, minus, near } = doorwaySides(c, onRoom, o.tol);
+      const { plus, minus, near, onPlus, onMinus } = doorwaySides(c, onRoom, o.tol);
       // A shallow floor at just one face rules out a freestanding gate.
-      if (near) return "joins-nothing";
+      if (near || ((onPlus || onMinus) && thickHost(c, o.tol))) return "joins-nothing";
       for (const p of [plus, minus]) {
         const end = openAir(p);
         if (typeof end === "string") return end;
