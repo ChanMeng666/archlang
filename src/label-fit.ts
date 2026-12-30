@@ -51,7 +51,7 @@
  * clipping its shapes, and reads another room's label where the relocation left it, at the full
  * size, even one off its own floor (card AL3e). So it is no proof that no
  * full-size one-line place stands clear by this pass's reading, only the reason this pass does not
- * search those places again. Breaking stays {@link balancedLines}'s: only at a space, by a count of
+ * search those places again. Breaking stays {@link labelLines}'s: only at a space, by a count of
  * characters, so the same name breaks the same way on every run and no word is ever split or
  * hyphenated. The full size is tried for wrapped forms too: `wrapLabels` asks for clearance from
  * the walls at the generous width, and leaves `Abstell- raum` on one line for want of 1.25 mm.
@@ -154,6 +154,7 @@ import {
   gridBox,
   inflate,
   labelBox,
+  labelLines,
   labelTextIndices,
   type LabelGroup,
   meanExtent,
@@ -168,7 +169,6 @@ import {
 } from "./label-placement.js";
 import type { RenderSizes, SceneNode, ScenePrim } from "./scene.js";
 import {
-  balancedLines,
   type Box,
   emptyBox,
   grow,
@@ -380,7 +380,7 @@ function labelForms(name: TextPrim) {
   const { block: _lines, ...oneLine } = name;
   const wrapped: string[][] = [];
   for (let n = 2; n < 2 + WRAP_TRIES; n++) {
-    const lines = balancedLines(name.value, n);
+    const lines = labelLines(name.value, n);
     if (!lines) break;
     wrapped.push(lines);
   }
@@ -1439,8 +1439,8 @@ function strictlyInside(p: Point, ring: readonly Point[]): boolean {
  * width it draws ({@link inkExtent}), not the estimate, so a line that passes the estimate's slack
  * beside the text is clear of its ink (card SR7.74).
  */
-export function chainReadBox(prim: TextPrim): TextBox {
-  return textBox(prim, inkExtent(prim).w);
+export function chainReadBox(prim: TextPrim, inkW = inkExtent(prim).w): TextBox {
+  return textBox(prim, inkW);
 }
 
 /**
@@ -1557,8 +1557,8 @@ function strokeLines(spans: readonly DimStroke[][], work?: CompileWork): ChainLi
     } else for (let i = 0; i < read.length; i++) hand(i);
   };
   return {
-    through(prim) {
-      const t = chainReadBox(prim);
+    through(prim, inkW) {
+      const t = chainReadBox(prim, inkW);
       let n = 0;
       visit(t.box, (i) => {
         const s = read[i]!;

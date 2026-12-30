@@ -91,6 +91,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   still counts if you leave a gap between rooms for the courtyard. If you draw it as a room,
   omit `uses` and end its name with a recognised English word such as `Courtyard`, `Terrace`
   or `Balcony` for it to count as open air.
+- Sheet notes keep accents, vowel marks and common joined emoji together at line breaks.
+  Typing an accent separately no longer makes a room name wrap or shrink. In text plans,
+  marked letters and joined emoji keep walls aligned, and adjacent Hebrew or Arabic names
+  stay on their own sides of the wall in a web page. TXT removes direction controls from room
+  names and wraps each right-to-left name in two invisible direction isolates.
 
 ### Internal
 
