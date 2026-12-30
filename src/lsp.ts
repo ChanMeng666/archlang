@@ -934,7 +934,14 @@ export function completion(
     const fill = zoneFillItem(source, tokens, anchor, offset, registry, scope?.open);
     if (fill) return [fill];
     if (isSchedule(anchor)) return SCHEDULE_SUBJECTS.map((label) => ({ label, kind: "keyword" }));
-    if (closesFurniturePrefix(tokens, anchor)) return fixtureCategoryItems();
+    if (closesFurniturePrefix(tokens, anchor)) {
+      // A parsed value (e.g. `let n=furniture`) cannot open a category slot.
+      // Keep the token fallback in statements the parser could not recover.
+      const head = tokens[isIdentTok(tokens[anchor], "furniture") ? anchor : anchor - 3]!;
+      const { plan } = parseForEditor(source, registry);
+      const stmt = plan && nodeAt(plan, head.start).stmt;
+      if (!stmt || stmt.kind === "error" || stmt.kind === "furniture") return fixtureCategoryItems();
+    }
     if (place === "piece") return [...STAIR_PIECE_ITEMS];
     const refs = referenceItems(source, tokens, anchor, offset);
     if (refs !== null) return refs;

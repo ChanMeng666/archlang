@@ -107,4 +107,14 @@ describe("editor regressions (RM9.778)", () => {
     const partial = src.slice(0, src.indexOf("a centered"));
     expect(completion(partial, partial.length).map((i) => i.label)).toEqual(["a", "d", "e"]);
   });
+
+  it("F09 distinguishes a read named furniture from a fixture statement", () => {
+    const src = 'plan "P" {\n  let furniture=3000\n  let n=furniture\n  room at (0,0) size n x 3000\n}';
+    expect(compile(src).errors).toEqual([]);
+    const labels = completion(src, src.indexOf("room")).map((i) => i.label);
+    expect(labels).toContain("room");
+    expect(labels).not.toContain("wc");
+    const fixture = src.replace("room at", "furniture bed at");
+    expect(completion(fixture, fixture.indexOf("bed")).map((i) => i.label)).toContain("wc");
+  });
 });
