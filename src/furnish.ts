@@ -515,8 +515,7 @@ export function furnishStage(
   let checks = 0;
   /** The codes the last {@link refusal} measured, for an upgrade to compare with ({@link upgradeOf}). */
   let measured: FurnishCodes = before;
-  let previousSource = source;
-  let walks: Map<string, number> | undefined;
+  let walks: Map<string, number> | null = null;
   /** null when `candidate` is no worse than the plan so far; otherwise what it would add. */
   const refusal = (candidate: string): string[] | null => {
     checks++;
@@ -528,11 +527,10 @@ export function furnishStage(
     if (gained.length > 0) return gained;
     if (after.errors) return ["E_PARSE"];
     if (hasNarrowWalk(before) && hasNarrowWalk(after)) {
-      const was = walks ?? walkGrades(previousSource, env);
+      walks ??= walkGrades(render([]), env);
       const now = walkGrades(candidate, env);
-      if (!was || !now) return [NARROW];
-      walks = was;
-      for (const [route, grade] of now) if (grade > (was.get(route) ?? 0)) return [NARROW];
+      if (!walks || !now) return [NARROW];
+      for (const [route, grade] of now) if (grade > (walks.get(route) ?? 0)) return [NARROW];
     }
     for (const k of sourceConflicts(candidate, env).conflicts.keys())
       if (!conflicts.has(k)) return [CONFLICT_CODE[k.split("|")[1] ?? ""] ?? "W_FURNITURE_OVERLAP"];
@@ -546,8 +544,7 @@ export function furnishStage(
     const out = render(texts);
     const was = before;
     before = codesOf(out);
-    previousSource = out;
-    walks = undefined;
+    walks = null;
     const gained = gainedCodes(was, before);
     if (gained.includes(BED_HEAD_ADVICE))
       note(
@@ -2201,7 +2198,7 @@ function clearOfWalls(segs: readonly WallSegment[], openings: readonly (RDoor | 
     const axis = host.a.x === host.b.x ? "y" : "x";
     holes.sort((a, b) => a.at[axis] - a.width / 2 - (b.at[axis] - b.width / 2));
   }
-  const bodies = segs.map((s) => ({ s, band: wallBand(s)[0], holes: cuts.get(key(s)) ?? [] }));
+  const bodies = segs.map((s) => ({ s, band: wallBand(s), holes: cuts.get(key(s)) ?? [] }));
   return (r) => {
     if (!take(bodies.length)) return false;
     try {
@@ -2231,14 +2228,12 @@ function clearOfWalls(segs: readonly WallSegment[], openings: readonly (RDoor | 
 }
 
 /** The band of a straight axis-aligned wall segment, as a rectangle; none for any other. */
-function wallBand(s: WallSegment): BBox[] {
-  if (s.arc) return [];
-  const half = s.thickness / 2;
-  if (s.a.y === s.b.y)
-    return [{ x: Math.min(s.a.x, s.b.x), y: s.a.y - half, w: Math.abs(s.b.x - s.a.x), h: s.thickness }];
-  if (s.a.x === s.b.x)
-    return [{ x: s.a.x - half, y: Math.min(s.a.y, s.b.y), w: s.thickness, h: Math.abs(s.b.y - s.a.y) }];
-  return [];
+function wallBand(s: WallSegment): BBox | null {
+  if (s.arc) return null;
+  const { a, b, thickness } = s;
+  if (a.y === b.y) return { x: Math.min(a.x, b.x), y: a.y - thickness / 2, w: Math.abs(b.x - a.x), h: thickness };
+  if (a.x === b.x) return { x: a.x - thickness / 2, y: Math.min(a.y, b.y), w: thickness, h: Math.abs(b.y - a.y) };
+  return null;
 }
 
 /**
