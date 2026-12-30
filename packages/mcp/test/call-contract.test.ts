@@ -107,3 +107,12 @@ it("distinguishes formatter and link input limits from source failures", async (
     for (const key of ["formatted", "parsed", "playground", "embed"]) expect(out).not.toHaveProperty(key);
   }
 });
+
+it("limits the promise of pages to SVG, text and Plan JSON", async () => {
+  const client = await connect();
+  const tool = (await client.listTools()).tools.find((t) => t.name === "compile");
+  expect(tool?.description).toContain("SVG, TXT and JSON");
+  expect(tool?.description).toContain("one image");
+  expect(tool?.description).toContain("`levels`");
+  expect(tool?.description).toContain("render warnings");
+});
