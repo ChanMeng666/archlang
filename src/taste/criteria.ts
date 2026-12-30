@@ -40,7 +40,7 @@ import { type KeepResult, planIdOf } from "../keep.js";
 import { definingItems } from "../lint/defining.js";
 import { capFirst, makeNaming, type NameableRoom, sizeWords } from "../naming.js";
 import { distanceBetween } from "../algebra/coordinates.js";
-import { cross3, polygonLabelPoint, rectRing } from "../geometry/polygon.js";
+import { cross3 as crossMm, polygonLabelPoint, rectRing } from "../geometry/polygon.js";
 import { ringWithArcs } from "../geometry/polygon-extra.js";
 import { type CompassLetter, FACINGS, oppositeLetter } from "../site.js";
 import { siteOrientation } from "../site-orientation.js";
@@ -654,7 +654,7 @@ function circleOf(room: RRoom, work: Work): RRoom["circle"] {
     const a = e.arc;
     if (a.sweep * sweep <= 0 || a.r !== r) return;
     turn += a.sweep;
-    const w = cross3(a.center, a.a, a.b) ** 2;
+    const w = crossMm(a.center, a.a, a.b) ** 2;
     weight += w;
     dx += (a.center.x - center.x) * w;
     dy += (a.center.y - center.y) * w;
