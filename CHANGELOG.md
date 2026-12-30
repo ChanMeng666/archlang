@@ -22,9 +22,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of furniture, so the new order can change which ones appear.
 - In the playground, completing a room name after `against` or `on` keeps the chosen side, such as
   `.top`. Choosing a wall or replacing a dotted name in a label expression removes the old side.
-- A brief that allows no halls now rejects even an extra hall allowed by the total room count.
-  With `windows: {max: 0}`, removing the last window satisfies the window check. If the plan
-  cannot be read, the checker marks adjacency and reachability as unmeasured.
+- A brief that forbids halls now rejects an extra hall even when the total room count
+  would allow it. With `windows: {max: 0}` and no `min`, a room with no windows now
+  passes the window check, which can raise the score. If the plan cannot be read,
+  adjacency and reachability checks now report `E_INTENT_UNMEASURED` in place of
+  `E_INTENT_NOT_ADJACENT` and `E_INTENT_NO_DOOR`.
 
 ### Internal
 
