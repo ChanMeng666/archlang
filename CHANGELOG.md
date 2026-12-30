@@ -31,6 +31,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The offline candidate comparison records failed attempts and resumes with the remaining budget.
 - An [offline window replay](tools/window-swing/) draws a trial swing from a host-supplied face, angle, sash width and pivot.
 
+### Fixed
+
+- On curved walls, the area checked for furniture blocking a door now follows the wall where
+  the door sits if it runs horizontally or vertically there. The roof check identifies the rooms
+  beside a skipped curved opening. Furniture checks and placement hints follow openings across
+  arc joints and measure each remaining piece of wall separately.
+
 ## [1.84.1] - 2026-12-30
 
 **Bundling for Node with esbuild** — Install `pdfkit` beside the bundle for `toPdf` and
