@@ -48,7 +48,7 @@ import {
   WINDOW_SILL,
 } from "../datum.js";
 import { chargeSteps } from "../expr.js";
-import { DOOR_ENUMS, WINDOW_KIND_HINGED, WINDOW_KINDS, type WindowKind } from "../grammar/tokens.js";
+import { DOOR_ENUMS, WINDOW_KIND_HINGED, WINDOW_KINDS } from "../grammar/tokens.js";
 import { sameSeg } from "../opening-junctions.js";
 import { cornerBlock } from "../opening-relation.js";
 import { COMPASS_DATUM_ALIASES, splitDatum } from "../room-datums.js";
@@ -193,28 +193,6 @@ function kindMarks(
     }
   }
   return nodes;
-}
-
-/** A kind's symbol in a legend swatch: the drawing's own nodes, on a wall as deep as the box, with
- *  no cover (there is no wall to carry across) and no sill (no plan to read the outside from). */
-export function windowSwatch(
-  kind: WindowKind,
-  box: { x: number; y: number; w: number; h: number },
-  theme: Theme,
-  sizes: RenderSizes,
-): SceneNode[] {
-  const y = box.y + box.h / 2;
-  const host: WallSegment = {
-    a: pointAt(box.x, y),
-    b: pointAt(box.x + box.w, y),
-    thickness: box.h,
-    category: "",
-    wallId: "",
-    index: 0,
-  };
-  const at = pointAt(box.x + box.w / 2, y);
-  const el: RWindow = { kind: "window", id: "", at, width: box.w, host, windowKind: kind, sill: 0, head: 0 };
-  return windowEl.render(el, { theme, sizes, bounds: { minX: 0, minY: 0, maxX: 0, maxY: 0 }, fmt: String }).slice(1);
 }
 
 /**

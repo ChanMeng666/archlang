@@ -4,12 +4,24 @@
  */
 import { pointAt } from "./algebra/coordinates.js";
 import type { Point } from "./ast.js";
-import { BOARDS_MATERIAL, boardsPatternId, groundSwatchFrame, hatchId, NEW_WORK_FILL } from "./hatches.js";
+import {
+  BOARDS_MATERIAL,
+  boardsPatternId,
+  hatchTileSize,
+  isGroundMaterial,
+  isFloorPattern,
+  hatchId,
+  NEW_WORK_FILL,
+} from "./hatches.js";
 import { routeSegmentNodes, swatchArrow } from "./elements/route.js";
 import { groundTintUnder } from "./elements/outdoor.js";
 import { floorWash } from "./elements/room.js";
-import { doorSwatch } from "./elements/door-panels.js";
-import { windowSwatch } from "./elements/window.js";
+import type { WallSegment } from "./geometry.js";
+import type { RDoor, RWindow } from "./ir.js";
+import type { WindowKind } from "./grammar/tokens.js";
+import type { FloorPattern, GroundMaterial, HatchSpec } from "./hatches.js";
+import { renderDoorPanels } from "./elements/door-panels.js";
+import { windowEl } from "./elements/window.js";
 import { weightWidth, type RenderSizes, type SceneNode } from "./scene.js";
 import { dashedPattern } from "./elements/glyph-lib.js";
 import type { Theme } from "./theme.js";
@@ -303,6 +315,105 @@ export function legendSwatchBox(t: LegendTableBox, i: number): { x: number; y: n
   const inset = rowH * 0.2;
   const top = y0 + rowH * (1 + i);
   return { x: x0 + pad, y: top + inset, w: swatchW - pad * 2, h: rowH - inset * 2 };
+}
+
+/**
+ * How a LEGEND swatch frames each ground pattern: `focus` is the point of the tile (as fractions
+ * of its width and height) put at the swatch's centre, and `zoom` the scale the tile is drawn at
+ * inside the swatch.
+ *
+ * A ground pattern's module is a real-world one (a 600 mm slab, a 150 mm board, turf tufts a
+ * few per square metre), so its tile is bigger than a legend swatch, and a swatch that simply
+ * shows whatever falls inside it at the drawing's origin is often blank: the slab grid missed
+ * both joints. Each row below picks the window that shows the pattern's own marks — the slab
+ * joints crossing, two boards and a butt joint — and shrinks the tile only where no window at
+ * full size reads as the material (the waves, and the three scatters below). The plan's own
+ * surfaces are untouched: this is read by the legend alone, and a wall material is never
+ * re-framed.
+ *
+ * A SCATTER (turf tufts, gravel, the tarmac speckle) reads as its material only by showing
+ * several marks, and its `zoom` follows from its own tile. A swatch is 3.267 × 1.7 hatch
+ * modules on a sheet (`sheet-tables.ts`: the swatch column less its padding, by 0.6 of a row),
+ * so a tile `t` modules square carrying `n` marks puts `n × 5.553 / (zoom × t)²` of them in a
+ * swatch, and `zoom = √(n × 5.553 / (t² × N))` shows `N`:
+ *
+ *   - `gravel`  n = 16, t = 5,   N = 8 → 0.667
+ *   - `tarmac`  n = 5,  t = 2.6, N = 8 → 0.717
+ *   - `grass`   n = 4,  t = 6,   N = 6 → 0.321 (the fewest that read as turf: a tuft is three
+ *     strokes, and at N = 8 they close up into a tick)
+ *
+ * `test/outdoor.test.ts` counts the marks each swatch holds, on a sheet and off one. The two
+ * newer ground scatters and the floor-only patterns (card RM8.7) show their marks at full size —
+ * a swatch holds about nineteen `sand` grains, nine `carpeting` dots, four `soil` cells, a run of
+ * `timber` blocks — except `stone`, whose 5 × 3-module tile is shrunk to show its three courses.
+ */
+const GROUND_SWATCH_FRAME: Readonly<
+  Record<GroundMaterial | FloorPattern, { zoom: number; focus: readonly [number, number] }>
+> = {
+  grass: { zoom: 0.32, focus: [0.5, 0.5] },
+  planting: { zoom: 1, focus: [0.5, 0.5] },
+  paving: { zoom: 1, focus: [0.5, 0.5] },
+  deck: { zoom: 1, focus: [0.6, 0.5] },
+  gravel: { zoom: 0.67, focus: [0.5, 0.5] },
+  water: { zoom: 0.55, focus: [0.5, 0.5] },
+  tarmac: { zoom: 0.72, focus: [0.5, 0.5] },
+  sand: { zoom: 1, focus: [0.5, 0.5] },
+  soil: { zoom: 1, focus: [0.5, 0.5] },
+  timber: { zoom: 1, focus: [0.5, 0.5] },
+  carpeting: { zoom: 1, focus: [0.5, 0.5] },
+  stone: { zoom: 0.6, focus: [0.5, 0.5] },
+};
+
+/**
+ * The pattern `origin` and `zoom` a legend swatch centred at `centre` fills a ground material or a
+ * floor-only pattern with (see {@link GROUND_SWATCH_FRAME}) — or `null` for a wall material, whose
+ * swatch keeps the drawing's own anchoring.
+ */
+function groundSwatchFrame(
+  spec: HatchSpec,
+  gap: number,
+  centre: { x: number; y: number },
+): { origin: { x: number; y: number }; zoom: number } | null {
+  if (!isGroundMaterial(spec.material) && !isFloorPattern(spec.material)) return null;
+  const f = GROUND_SWATCH_FRAME[spec.material];
+  const t = hatchTileSize(spec, gap);
+  return {
+    origin: { x: centre.x - f.zoom * f.focus[0] * t.w, y: centre.y - f.zoom * f.focus[1] * t.h },
+    zoom: f.zoom,
+  };
+}
+
+/** A `glazed_sliding` door's symbol in a legend swatch, on a wall as deep as the box. */
+function doorSwatch(
+  box: { x: number; y: number; w: number; h: number },
+  theme: Theme,
+  sizes: RenderSizes,
+): SceneNode[] {
+  const at = pointAt(box.x + box.w / 2, box.y + box.h / 2);
+  const dr = { at, width: box.w, doorKind: "glazed_sliding", slide: "right" } as RDoor;
+  return renderDoorPanels(dr, { theme, sizes, dir: pointAt(1, 0), thickness: box.h });
+}
+
+/** A kind's symbol in a legend swatch: the drawing's own nodes, on a wall as deep as the box, with
+ *  no cover (there is no wall to carry across) and no sill (no plan to read the outside from). */
+function windowSwatch(
+  kind: WindowKind,
+  box: { x: number; y: number; w: number; h: number },
+  theme: Theme,
+  sizes: RenderSizes,
+): SceneNode[] {
+  const y = box.y + box.h / 2;
+  const host: WallSegment = {
+    a: pointAt(box.x, y),
+    b: pointAt(box.x + box.w, y),
+    thickness: box.h,
+    category: "",
+    wallId: "",
+    index: 0,
+  };
+  const at = pointAt(box.x + box.w / 2, y);
+  const el: RWindow = { kind: "window", id: "", at, width: box.w, host, windowKind: kind, sill: 0, head: 0 };
+  return windowEl.render(el, { theme, sizes, bounds: { minX: 0, minY: 0, maxX: 0, maxY: 0 }, fmt: String }).slice(1);
 }
 
 /** The LEGEND table's primitives — each row a real swatch beside its name. */
