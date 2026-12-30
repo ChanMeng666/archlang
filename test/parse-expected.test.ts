@@ -62,6 +62,39 @@ suite("TOKEN_TEXT is the lexer's", () => {
     }
   });
 
+  it("keeps the longest symbol and the original offsets at ambiguous boundaries", () => {
+    const { tokens, errors } = lex("--><===!==>=&&||1...5\nright-of left-off bottom-right top-lefty 2mmx.5mm&|");
+    expect(tokens.map((t) => [t.type, t.value, t.start, t.end])).toEqual([
+      ["minus", "-", 0, 1],
+      ["arrow", "->", 1, 3],
+      ["le", "<=", 3, 5],
+      ["eq", "==", 5, 7],
+      ["ne", "!=", 7, 9],
+      ["equals", "=", 9, 10],
+      ["ge", ">=", 10, 12],
+      ["and", "&&", 12, 14],
+      ["or", "||", 14, 16],
+      ["number", "1", 16, 17],
+      ["dotdot", "..", 17, 19],
+      ["number", ".5", 19, 21],
+      ["ident", "right-of", 22, 30],
+      ["ident", "left", 31, 35],
+      ["minus", "-", 35, 36],
+      ["ident", "off", 36, 39],
+      ["ident", "bottom-right", 40, 52],
+      ["ident", "top", 53, 56],
+      ["minus", "-", 56, 57],
+      ["ident", "lefty", 57, 62],
+      ["dimension", "2mmx.5mm", 63, 71],
+      ["eof", "", 73, 73],
+    ]);
+    expect(tokens[20]).toMatchObject({ num: 2, num2: 0.5, line: 2, col: 42 });
+    expect(errors).toEqual([
+      { message: 'Unexpected character "&"', span: { start: 71, end: 72 } },
+      { message: 'Unexpected character "|"', span: { start: 72, end: 73 } },
+    ]);
+  });
+
   it("a `<class>` row names a token no word of the language can be", () => {
     for (const text of Object.values(TOKEN_TEXT))
       if (isClass(text)) expect(lex(text).tokens[0]!.type).not.toBe("ident");
@@ -69,6 +102,27 @@ suite("TOKEN_TEXT is the lexer's", () => {
 });
 
 suite("expected at each kind of failure", () => {
+  it("keeps level clause spans distinct from whole-statement and number errors", () => {
+    const good = parse('plan "p" { level -1 height 3200 slab 200 clear 3000 {} }');
+    expect(good.diagnostics).toEqual([]);
+    expect(good.plan!.body[0]).toMatchObject({
+      kind: "level",
+      level: -1,
+      heightSpan: { start: 20, end: 31 },
+      slabSpan: { start: 32, end: 40 },
+      clearSpan: { start: 41, end: 51 },
+      span: { start: 11, end: 54 },
+    });
+    expect(parse('plan "p" { level 1.5 {} }').diagnostics[0]).toMatchObject({
+      code: "E_PARSE",
+      message: "Level number must be a whole number (got 1.5)",
+      span: { start: 17, end: 20 },
+    });
+    expect(parse('plan "p" { level 0 {level 2 {}} }').diagnostics).toMatchObject([
+      { code: "E_LEVEL_NEST", span: { start: 20, end: 30 } },
+    ]);
+  });
+
   it("a token of the wrong type: its text or class, then the operators of an expression that stopped there", () => {
     expect(expectedOf(plan("grid"))).toEqual([TOKEN_TEXT.number]);
     expect(expectedOf(plan("let x = [1, 2"))).toEqual(["]", ",", ...OPS]);

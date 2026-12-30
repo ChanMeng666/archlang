@@ -7,6 +7,7 @@ import {
   firstUseFiles,
   keepMeasuresFiles,
   lintFiles,
+  resolverFiles,
   siteKeepsFiles,
 } from "./scripts/core-files.mjs";
 
@@ -79,6 +80,21 @@ const SITE_KEEPS_FILES = siteKeepsFiles(
 const SITE_KEEPS_DOOR = resolve(__dirname, "src/site-keeps-core.ts").replace(/\\/g, "/");
 const isSiteKeeps = (id) =>
   id === SITE_KEEPS_DOOR || (id.startsWith(CORE_DIST) && SITE_KEEPS_FILES.has(id.slice(CORE_DIST.length)));
+// The wall worker uses the public resolvePlan from index.js. Its implementation
+// also serves lint. Give that common code its own chunk for a view-mode wall click.
+const BEFORE_LINT = new Set([
+  ...CORE_FILES,
+  ...KEEP_MEASURES_FILES,
+  ...DESCRIBE_FILES,
+  ...FIRST_USE_FILES,
+  ...SITE_KEEPS_FILES,
+]);
+const RESOLVER_FILES = resolverFiles(
+  (rel) => readFileSync(CORE_DIST + rel, "utf8"),
+  (rel) => existsSync(CORE_DIST + rel),
+  BEFORE_LINT,
+);
+const isResolver = (id) => id.startsWith(CORE_DIST) && RESOLVER_FILES.has(id.slice(CORE_DIST.length));
 // `lint`'s built files beyond those (card 3.19b: the chunks `lint-path.js` imports,
 // src/lint-path.ts) and the playground's door to them (src/lint-core.ts), in one `lint` chunk: edit
 // mode imports the door statically, and the compile worker imports that chunk by its own URL
@@ -89,7 +105,7 @@ const isSiteKeeps = (id) =>
 const LINT_FILES = lintFiles(
   (rel) => readFileSync(CORE_DIST + rel, "utf8"),
   (rel) => existsSync(CORE_DIST + rel),
-  new Set([...CORE_FILES, ...KEEP_MEASURES_FILES, ...DESCRIBE_FILES, ...FIRST_USE_FILES, ...SITE_KEEPS_FILES]),
+  new Set([...BEFORE_LINT, ...RESOLVER_FILES]),
 );
 const LINT_DOOR = resolve(__dirname, "src/lint-core.ts").replace(/\\/g, "/");
 const isLint = (id) => id === LINT_DOOR || (id.startsWith(CORE_DIST) && LINT_FILES.has(id.slice(CORE_DIST.length)));
@@ -301,6 +317,7 @@ export default defineConfig({
             { name: "describe", test: (id) => isDescribe(id.replace(/\\/g, "/")) },
             { name: "fix-text", test: (id) => isFixText(id.replace(/\\/g, "/")) },
             { name: "site-keeps-core", test: (id) => isSiteKeeps(id.replace(/\\/g, "/")) },
+            { name: "resolver", test: (id) => isResolver(id.replaceAll("\\", "/")) },
             { name: "lint", test: (id) => isLint(id.replace(/\\/g, "/")) },
           ],
         },

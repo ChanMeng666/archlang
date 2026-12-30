@@ -168,6 +168,7 @@ warning[W_ROOM_DISCONNECTED]: Room "Bedroom" has no door or opening — it can't
 
   lint coverage: skipped orientation (the plan declares no site).
 ✓ ok (1 warning)
+expect W_ROOM_DISCONNECTED reason "Explain why"
 ```
 
 Where the bedroom stands in the access graph (`describe`'s `access`, reduced to the bedroom):

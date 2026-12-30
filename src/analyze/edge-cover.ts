@@ -8,10 +8,11 @@
 
 import type { Point } from "../ast.js";
 import type { WallSegment } from "../geometry.js";
-import { arcAngleOffset } from "../geometry/arc.js";
-import type { EdgeLoop } from "../geometry/band.js";
-import { collinearOverlapLength, VERTEX_EPS } from "../geometry/polygon.js";
+import { type Arc, arcAngleOffset, arcTangentAt } from "../geometry/arc.js";
+import { type EdgeLoop, pointKey } from "../geometry/band.js";
+import { collinearOverlapLength, cross3, VERTEX_EPS } from "../geometry/polygon.js";
 import { mergedLength } from "../geometry/rect.js";
+import { MITER_LIMIT } from "../scene.js";
 
 /**
  * How {@link edgeWallCover} decides that a wall stands on an edge by its BODY, not its
@@ -24,38 +25,270 @@ export interface WallBodyTest {
   slack: number;
 }
 
+type CoverBasis = "wall" | "centreline";
+type Run = Pick<WallSegment, "a" | "b" | "thickness" | "arc">;
+
 /**
- * The runs of the edge `a`→`b` that a wall backs: every segment of `segs` parallel to the edge
- * with its line within `tol` ({@link collinearOverlapLength}), clipped to the edge, as
- * intervals in mm from `a` (unmerged, in `segs` order). The measure behind
- * `largestPerimeterGapRing` (`analyze/perimeter-gap.ts`) for one edge, byte for byte. With `body`
- * ({@link WallBodyTest}, `W_BOUNDARY_NO_WALL`'s reading of the run two rooms share) a segment
- * counts by its body instead, and `tol` is not read; that caller passes only straight
- * segments, since an arc's chord is not a wall.
+ * A wet-room edge can meet either the usual centreline tolerance or the wall itself.
+ * For a curve, reserve any centre offset from the half-thickness so a displaced
+ * drum cannot claim its far side by radius alone.
+ * A caption that says "to wall centrelines" needs the original line test throughout.
+ */
+export function perimeterReach(thickness: number, tol: number, basis: CoverBasis = "wall", offset = 0): number {
+  return basis === "centreline" ? tol : Math.max(tol, thickness / 2 - offset + VERTEX_EPS);
+}
+
+/**
+ * The part of a straight edge in a wall's annular sector. In edge coordinates the
+ * two circles cut out concentric intervals. Subtract the inner one and clip to
+ * the two radial ends. A major arc excludes the open wedge between its ends.
+ */
+function arcCover(
+  covered: Array<[number, number]>,
+  a: Point,
+  b: Point,
+  ux: number,
+  uy: number,
+  len: number,
+  arc: Arc,
+  half: number,
+): void {
+  const { center, r, sweep } = arc;
+  const dx = center.x - a.x;
+  const dy = center.y - a.y;
+  const across = Math.abs(dx * uy - dy * ux);
+  if (across >= r + half || sweep === 0) return;
+  const mid = dx * ux + dy * uy;
+  const span = (radius: number) => Math.sqrt((radius - across) * (radius + across));
+  const outer = span(r + half);
+  const left = Math.max(0, mid - outer);
+  const right = Math.min(len, mid + outer);
+  if (right <= left) return;
+
+  const major = Math.abs(sweep) > Math.PI;
+  let lo = left;
+  let hi = right;
+  // A half-plane test along the edge is linear in the two endpoint values.
+  const clip = (from: number, to: number) => {
+    if (from < 0 && to >= 0) lo = Math.max(lo, (len * from) / (from - to));
+    else if (from >= 0 && to < 0) hi = Math.min(hi, (len * from) / (from - to));
+    else if (from < 0 || (major && from === 0 && to === 0)) hi = lo;
+  };
+  const radial = (p: Point, q: Point, sign: number) => {
+    // The centre solve can put an axis-aligned radius a few ulps off its
+    // line. If p is on the edge, check the other endpoint against the
+    // circle centred exactly one radius along that line. No slack.
+    if (cross3(a, b, p) === 0) {
+      const d = (center.x - p.x) * ux + (center.y - p.y) * uy;
+      if (Math.abs(d) === r && (q.x - p.x - d * ux) ** 2 + (q.y - p.y - d * uy) ** 2 === r * r) {
+        if (major) hi = lo;
+        return;
+      }
+    }
+    clip(sign * cross3(center, p, a), sign * cross3(center, p, b));
+  };
+  const sign = sweep > 0 !== major ? 1 : -1;
+  if (Math.abs(sweep) === Math.PI) {
+    // Both radii are on the written diameter, even on a sloping chord.
+    clip(-sign * cross3(arc.a, arc.b, a), -sign * cross3(arc.a, arc.b, b));
+  } else {
+    radial(arc.a, arc.b, sign);
+    radial(arc.b, arc.a, -sign);
+  }
+  const add = (start: number, end: number) => {
+    if (!major || hi <= lo) {
+      const from = Math.max(start, major ? left : lo);
+      const to = Math.min(end, major ? right : hi);
+      if (to > from) covered.push([from, to]);
+    } else {
+      if (start < lo) covered.push([start, Math.min(end, lo)]);
+      if (end > hi) covered.push([Math.max(start, hi), end]);
+    }
+  };
+  // On the written chord, eliminate the centre distance before taking
+  // the square root. Squaring a rounded centre can turn exactly 300 mm
+  // into 300.0000000001 mm and change the warning.
+  let inner = 0;
+  if (r > half && cross3(a, b, arc.a) === 0 && cross3(a, b, arc.b) === 0) {
+    const chord2 = (arc.b.x - arc.a.x) ** 2 + (arc.b.y - arc.a.y) ** 2;
+    inner = Math.sqrt(Math.max(0, chord2 / 4 - half * (2 * r - half)));
+  } else if (across < r - half) inner = span(r - half);
+  if (inner === 0) add(left, right);
+  else {
+    if (left < mid - inner) add(left, Math.min(right, mid - inner));
+    if (right > mid + inner) add(Math.max(left, mid + inner), right);
+  }
+}
+
+/** Charge reads before indexing or visiting a joint. The second argument marks a cache miss. */
+export type CornerMeter = (reads: number, building?: boolean) => void;
+
+interface End {
+  wall: Run;
+  at: Point;
+  into: Point;
+  length: number;
+}
+
+type Ends = Map<string, End[]>;
+const corners = new WeakMap<readonly Run[], Ends>();
+
+/** One bucket per joint. Storing every end avoids privileging the first wall in source order. */
+function cornerEnds(segs: readonly Run[], pay?: CornerMeter): Ends {
+  const cached = corners.get(segs);
+  if (cached) return cached;
+  pay?.(2 * segs.length, true);
+  const ends: Ends = new Map();
+  for (const wall of segs) {
+    const dx = wall.b.x - wall.a.x;
+    const dy = wall.b.y - wall.a.y;
+    const length = Math.hypot(dx, dy);
+    if (!length || !wall.thickness) continue;
+    for (const at of [wall.a, wall.b]) {
+      const dir = wall.arc ? arcTangentAt(wall.arc, at) : { x: dx / length, y: dy / length };
+      const into = at === wall.a ? dir : { x: -dir.x, y: -dir.y };
+      const key = pointKey(at);
+      const bucket = ends.get(key) ?? [];
+      bucket.push({ wall, at, into, length });
+      ends.set(key, bucket);
+    }
+  }
+  corners.set(segs, ends);
+  return ends;
+}
+
+/**
+ * Slice the joined wall at the room edge's depth. Local x points past the
+ * straight wall's end, y towards the other run. In that frame its direction
+ * is (cos, sin), sin positive. Its outer face solves x sin - y cos = k.
+ * The mitre tip is only the answer at y = -h. At a free end there is no join.
+ */
+function joinedCover(
+  covered: Array<[number, number]>,
+  ends: Ends,
+  wall: Run,
+  at: Point,
+  a: Point,
+  ux: number,
+  uy: number,
+  station: number,
+  dir: number,
+  len: number,
+  pay?: CornerMeter,
+): void {
+  if (dir > 0 ? station >= len : station <= 0) return;
+  const bucket = ends.get(pointKey(at));
+  if (!bucket || bucket.length < 2) return;
+  pay?.(bucket.length);
+  const h = wall.thickness / 2;
+  const x = ux * dir;
+  const y = uy * dir;
+  const depth = (a.y - at.y) * x - (a.x - at.x) * y;
+  for (const end of bucket) {
+    if (end.wall === wall) continue;
+    const turn = x * end.into.y - y * end.into.x;
+    const sin = Math.abs(turn);
+    if (sin <= 1e-9) continue;
+    const cos = x * end.into.x + y * end.into.y;
+    const d = Math.sign(turn) * depth;
+    const k = end.wall.thickness / 2;
+    const limit = (MITER_LIMIT * (h + k)) / 2;
+    let lo = 0;
+    let hi: number;
+    const arc = end.wall.arc;
+    if (arc) {
+      // arcCover already counts the annular sector. Only add the joint
+      // behind its radial end. Take the circle root on the joint's side.
+      const dx = arc.center.x - end.at.x;
+      const dy = arc.center.y - end.at.y;
+      const cx = dx * x + dy * y;
+      const cy = Math.sign(turn) * (dy * x - dx * y);
+      const r = arc.r - Math.sign(cx) * k;
+      const face = (offset: number) => cx - Math.sign(cx) * Math.sqrt(r * r - (offset - cy) ** 2);
+      // As in band.joinAt, bevel if the two faces cannot meet within
+      // the mitre limit. The bevel runs from (0,-h) to (k sin,-k cos).
+      if (r > 0 && Math.hypot(face(-h), h) <= limit) hi = face(d);
+      else if (d <= -k * cos && h > k * cos) hi = (k * sin * (d + h)) / (h - k * cos);
+      else continue;
+      if (cos > 0) hi = Math.min(hi, (-sin * d) / cos);
+      else if (cos < 0) lo = Math.max(lo, (-sin * d) / cos);
+      else if (d > 0) continue;
+    } else {
+      // At a face almost parallel to the edge, k + cos*d can lose
+      // every significant digit. Use 1 - |cos| = sin² / (1 + |cos|).
+      hi = cos * d < 0 ? (k - Math.abs(d)) / sin + (Math.abs(d) * sin) / (1 + Math.abs(cos)) : (k + cos * d) / sin;
+      // A short return can end before this slice, or start beyond a
+      // gap when the two thicknesses differ. Clip to its finite body.
+      if (cos > 0) {
+        lo = Math.max(0, (cos * d - k) / sin);
+        hi = Math.min(hi, (end.length - sin * d) / cos);
+      } else if (cos < 0) lo = Math.max(0, (end.length - sin * d) / cos);
+      else if (sin * d > end.length) continue;
+      // Beyond the mitre limit the outer faces are joined by a bevel
+      // from (0,-h) to (k sin,-k cos).
+      if (d < -k * cos && Math.hypot((k - cos * h) / sin, h) > limit)
+        hi = Math.min(hi, (k * sin * (d + h)) / (h - k * cos));
+    }
+    if (!(hi > lo)) continue;
+    const from = Math.max(0, station + (dir > 0 ? lo : -hi));
+    const to = Math.min(len, station + (dir > 0 ? hi : -lo));
+    if (to > from) covered.push([from, to]);
+  }
+}
+
+/**
+ * The runs of a straight edge `a`→`b` backed by walls, clipped to the edge,
+ * as intervals in mm from `a` (unmerged, in `segs` order). Wet rooms and captions use
+ * {@link perimeterReach}. A {@link WallBodyTest} instead measures the strip between
+ * two rooms for `W_BOUNDARY_NO_WALL` and related checks, independently of `tol`.
  */
 export function edgeWallCover(
   a: Point,
   b: Point,
-  segs: readonly Pick<WallSegment, "a" | "b" | "thickness">[],
+  segs: readonly Run[],
   tol: number,
-  body?: WallBodyTest,
+  test: WallBodyTest | CoverBasis | "axis" = "wall",
+  pay?: CornerMeter,
 ): Array<[number, number]> {
   const len = Math.hypot(b.x - a.x, b.y - a.y);
   if (len === 0) return [];
   const ux = (b.x - a.x) / len;
   const uy = (b.y - a.y) / len;
   const covered: Array<[number, number]> = [];
+  const wet = test === "wall" || test === "axis";
+  let joins: Ends | undefined;
+  pay?.(segs.length);
   for (const s of segs) {
-    if (body) {
-      const sx = s.b.x - s.a.x;
-      const sy = s.b.y - s.a.y;
+    if (s.arc) {
+      if (wet) arcCover(covered, a, b, ux, uy, len, s.arc, s.thickness / 2);
+      continue;
+    }
+    const sx = s.b.x - s.a.x;
+    const sy = s.b.y - s.a.y;
+    const across = Math.abs((s.a.x - a.x) * -uy + (s.a.y - a.y) * ux);
+    if (test === "centreline") {
+      if (collinearOverlapLength(a, b, s.a, s.b, tol) <= 0) continue;
+    } else if (test === "axis") {
+      // Retain the rectangle rule's absolute parallel test and midpoint.
+      if (Math.abs(ux * sy - uy * sx) >= 1e-6) continue;
+      const fixed = ux ? a.y : a.x;
+      const mid = ux ? (s.a.y + s.b.y) / 2 : (s.a.x + s.b.x) / 2;
+      if (Math.abs(mid - fixed) > perimeterReach(s.thickness, tol)) continue;
+    } else {
       const sl = Math.hypot(sx, sy);
       if (sl < VERTEX_EPS || Math.abs(ux * sy - uy * sx) / sl > 1e-9) continue;
-      const across = Math.abs((s.a.x - a.x) * -uy + (s.a.y - a.y) * ux);
-      if (across - s.thickness / 2 - body.slack > body.halfGap) continue;
-    } else if (collinearOverlapLength(a, b, s.a, s.b, tol) <= 0) continue;
+      if (test === "wall") {
+        if (len < VERTEX_EPS || across > perimeterReach(s.thickness, tol)) continue;
+      } else if (across - s.thickness / 2 - test.slack > test.halfGap) continue;
+    }
     const t1 = (s.a.x - a.x) * ux + (s.a.y - a.y) * uy;
     const t2 = (s.b.x - a.x) * ux + (s.b.y - a.y) * uy;
+    if (wet && across <= s.thickness / 2 + VERTEX_EPS && (Math.min(t1, t2) > 0 || Math.max(t1, t2) < len)) {
+      joins ??= cornerEnds(segs, pay);
+      const dir = t1 < t2 ? 1 : -1;
+      joinedCover(covered, joins, s, s.a, a, ux, uy, t1, -dir, len, pay);
+      joinedCover(covered, joins, s, s.b, a, ux, uy, t2, dir, len, pay);
+    }
     const lo = Math.max(0, Math.min(t1, t2));
     const hi = Math.min(len, Math.max(t1, t2));
     if (hi > lo) covered.push([lo, hi]);
@@ -67,20 +300,44 @@ export function edgeWallCover(
  * `largestPerimeterGapRing` (`analyze/perimeter-gap.ts`) for an arc-edged room ring (card ARC2), on its EXACT `edges`:
  * a straight edge is measured as the ring path measures it (byte for byte, `edgeWallCover`), and
  * an arc edge as `largestPerimeterGapCircle` measures a circle, by angle against the arc
- * walls concentric with it (centre and radius within `tol`), never by its tessellation's facets,
- * which no wall centreline is parallel to. An admitted wall arc covers the angles between its two
+ * walls concentric with it (centre within `tol`, radius within {@link perimeterReach}).
+ * An admitted wall arc covers the angles between its two
  * endpoints along the room's arc (from the room arc's start, in its direction; either way round,
  * since a wall may run against the ring), clipped to the room arc's sweep; the edge's gap is
  * `r × (|sweep| − covered)`. The worst edge is the answer, as on any ring.
  */
-export function largestPerimeterGapEdges(edges: EdgeLoop, segs: readonly WallSegment[], tol: number): number {
+export function largestPerimeterGapEdges(
+  edges: EdgeLoop,
+  segs: readonly WallSegment[],
+  tol: number,
+  basis: CoverBasis = "wall",
+  pay?: CornerMeter,
+): number {
   let worst = 0;
-  for (const e of edges) {
+  // Start on a curve so a straight run across the ring's closing vertex stays together.
+  // The caption passes a single edge at a time.
+  const first =
+    edges.length > 1
+      ? Math.max(
+          0,
+          edges.findIndex((e) => e.t === "arc"),
+        )
+      : 0;
+  for (let i = 0; i < edges.length; i++) {
+    const e = edges[(first + i) % edges.length]!;
     let gap: number;
     if (e.t === "line") {
-      const len = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y);
+      // As in effectiveVertices for straight polygons, skip straight-through vertices.
+      let end = e.b;
+      while (i + 1 < edges.length) {
+        const next = edges[(first + i + 1) % edges.length]!;
+        if (next.t !== "line" || Math.abs(cross3(e.a, end, next.b)) >= VERTEX_EPS) break;
+        end = next.b;
+        i++;
+      }
+      const len = Math.hypot(end.x - e.a.x, end.y - e.a.y);
       if (len === 0) continue;
-      gap = len - mergedLength(edgeWallCover(e.a, e.b, segs, tol));
+      gap = len - mergedLength(edgeWallCover(e.a, end, segs, tol, basis, pay));
     } else {
       const arc = e.arc;
       const mag = Math.abs(arc.sweep);
@@ -88,8 +345,8 @@ export function largestPerimeterGapEdges(edges: EdgeLoop, segs: readonly WallSeg
       for (const s of segs) {
         const w = s.arc;
         if (!w) continue;
-        if (Math.hypot(w.center.x - arc.center.x, w.center.y - arc.center.y) > tol) continue;
-        if (Math.abs(w.r - arc.r) > tol) continue;
+        const offset = Math.hypot(w.center.x - arc.center.x, w.center.y - arc.center.y);
+        if (offset > tol || Math.abs(w.r - arc.r) > perimeterReach(s.thickness, tol, basis, offset)) continue;
         // Walk the wall arc in the room arc's direction: from `a` when they turn alike, else from `b`.
         const alike = w.sweep >= 0 === arc.sweep >= 0;
         const lo = arcAngleOffset(arc, alike ? w.a : w.b);

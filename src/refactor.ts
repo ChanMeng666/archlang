@@ -23,7 +23,7 @@ import type { AnalyzeOptions } from "./analyze.js";
 import type { LetNode, PlanNode, Statement } from "./ast.js";
 import { compileUncached } from "./compile-uncached.js";
 import { describe as describePlan } from "./describe-full.js";
-import { type Diagnostic, offsetToLineCol, sourceLineBreak } from "./diagnostics.js";
+import { type Diagnostic, offsetToLineCol, sourceLineAt, sourceLineBreak } from "./diagnostics.js";
 import { chargeSteps } from "./expr.js";
 import { KEYWORDS } from "./grammar/tokens.js";
 import { link } from "./import.js";
@@ -551,7 +551,7 @@ function extractLet(
     if (!/^[ \t]*#/.test(source.slice(previous, at))) break;
     at = previous;
   }
-  const eol = source.includes("\r\n") ? "\r\n" : newline;
+  const eol = sourceLineAt(source, at).before;
   const edits: RefactorEdit[] = [{ start: at, end: at, text: `${indent}let ${name} = ${literal}${eol}` }];
 
   const halves = new Map<Token, Occurrence[]>();

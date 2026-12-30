@@ -1141,13 +1141,42 @@ describe("check-quick.mjs runs every step and reports the failures together (RM9
 });
 
 describe("check-quick.mjs --only under the real vitest (RM9.573)", () => {
+  // A nested worktree can run this suite on an ancestor's Vitest. The scratch repo can
+  // only link the worktree's own install, or npx may fetch a different major version.
+  const runner = process.platform === "win32" ? "vitest.cmd" : "vitest";
+  function localModules(root: string): string {
+    const modules = join(root, "node_modules");
+    const bin = join(modules, ".bin", runner);
+    if (!statSync(bin, { throwIfNoEntry: false })?.isFile()) {
+      const links = linkedModules(root);
+      const warning = links.length ? "Remove only the node_modules links before installing. " : "";
+      throw new Error(
+        `Missing local Vitest at ${bin}. ${warning}Run \`npm ci\` in this worktree (${root}) before check:quick.`,
+      );
+    }
+    return modules;
+  }
+
+  it("requires the worktree's own Vitest even when its parent has one", async () => {
+    await withTmpDir((parent) => {
+      const root = join(parent, "worktree");
+      mkdirSync(root);
+      mkdirSync(join(parent, "node_modules", ".bin"), { recursive: true });
+      writeFileSync(join(parent, "node_modules", ".bin", runner), "");
+      expect(() => localModules(root)).toThrow(/Missing local Vitest.*npm ci.*worktree/);
+      mkdirSync(join(root, "node_modules"));
+      expect(() => localModules(root)).toThrow(/npm ci/);
+    });
+  });
+
   it("runs the file you named and not one whose path holds its path; a file it did not foresee is an error", () => {
+    const modules = localModules(ROOT);
     // `given` is the path the system hands out, on a Windows runner with an 8.3 short name in it (`RUNNER~1`).
     const given = mkdtempSync(join(tmpdir(), "check-quick-only-real-"));
     const dir = realpathSync.native(given);
     try {
       copyGate(dir);
-      symlinkSync(join(ROOT, "node_modules"), join(dir, "node_modules"), "junction");
+      symlinkSync(modules, join(dir, "node_modules"), "junction");
       const put = (f: string, text = "") => {
         mkdirSync(dirname(join(dir, f)), { recursive: true });
         writeFileSync(join(dir, f), text);
@@ -2603,6 +2632,13 @@ describe("planTests: what the gate runs for a change set", () => {
     expect(rule(["src/cli/commands-analyze.ts"], "test/lint-provenance.test.ts")).toBe("treeGuards");
     expect(rule(["scripts/gen-module-map.ts"], "test/no-replace-chain-escapers.test.ts")).toBe("treeGuards");
     expect(rule(["src/lint/rules/room-contents.ts"], "test/lint-room-contents.test.ts")).toBe("namedTests");
+  }, 30_000);
+
+  it("selects the recursion audit for a src-only edit with no related tests", () => {
+    const p = plan(["src/parser.ts"], []);
+    const audit = "test/recursion-audit.test.ts";
+    expect(p.picked).toContain(audit);
+    expect(p.extras.find((e) => e.file === audit)?.rule).toBe("treeGuards");
   }, 30_000);
 
   it("selects the workspace seam guard exactly once for a package change", () => {

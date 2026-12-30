@@ -23,6 +23,7 @@ import {
   JAMB_PROBE_INSET_MM,
   outwardProbe,
 } from "./connectors.js";
+import { roomsByConnector } from "./room-index.js";
 import { pairLeaves } from "./door-pairs.js";
 
 /** One connector (door or cased opening) as a graph edge between two spaces. */
@@ -49,11 +50,9 @@ export interface AccessEdge {
   hostWallId?: string;
   /** Connects the exterior to a room (an entrance edge). */
   exterior: boolean;
-  /** The point touched 3+ rooms and the wall-face probe could not decide which two the
-   *  connector joins — a probe landed on a room boundary, or in no floor behind an
-   *  interior wall ({@link AmbiguityPolicy}). The edge is reported, its `between` the
-   *  first two touching spaces, but it joins nothing: it is excluded from reachability,
-   *  bottleneck and circulation. */
+  /** The wall faces could not resolve a junction, including a gap between
+   *  two rooms on one side. A thick wall may have just one known endpoint.
+   *  The edge is reported but excluded from reachability, bottleneck and circulation. */
   ambiguous: boolean;
   /** Every room the opening's clear span covers on a face of its host wall, when a face
    *  covers more than one (a partition runs into the opening), in room order — even when
@@ -186,8 +185,9 @@ export function connectorEdges(
   ground: StoreyGround = NO_GROUND,
   onUncertain?: () => void,
 ): AccessEdge[] {
+  const near = roomsByConnector(roomRects, tol);
   return connectors.map((c) => {
-    const { between, ambiguous, straddles } = connectorConnection(c, roomRects, tol, policy);
+    const { between, ambiguous, straddles } = connectorConnection(c, near(c), tol, policy);
     const out = between.includes(EXTERIOR_NODE);
     const onto = out ? unwalkableGroundAt(c, roomRects, ground.outdoors) : undefined;
     const closed = out && !ambiguous && !onto ? closedGroundAt(c, roomRects, ground, onUncertain) : undefined;

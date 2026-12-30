@@ -4,8 +4,7 @@
  *     hit-tested against describe()'s room shapes (`floor_circle`, `floor_polygon`);
  *   - click a room → its facts card (room-card.ts), or close it on a click off every room;
  *   - click any drawn element → mark the statement that produced it and jump the editor caret
- *     there (C3, card RM9.64), using the `data-span` attributes emitted by
- *     `compile(..., { annotate:true })`.
+ *     there (C3, card RM9.64), using the shape's `data-span` or the point on the joined wall layer.
  *
  * Coordinate mapping uses the SVG's own `getScreenCTM().inverse()`, which folds in
  * the pan/zoom CSS transform and the viewBox — so screen px map straight to plan mm
@@ -161,12 +160,21 @@ export function isDragNotClick(down: { x: number; y: number } | null, x: number,
   return down != null && Math.hypot(x - down.x, y - down.y) > DRAG_SLOP;
 }
 
+export interface WallHit {
+  point: DOMPoint;
+  /** Only a dashed outline has a pen and a transparent interior. */
+  demolitionPen?: number;
+  room?: Element;
+}
+
+export type PlanHit = Element | WallHit;
+
 interface InteractOpts {
   viewport: HTMLElement;
   stage: HTMLElement;
   getRooms: () => readonly PreviewRoom[];
   /** A click needs the shape's identity as well as its span (different files can share offsets). */
-  pick: (shape: Element) => void;
+  pick: (shape: PlanHit) => void;
   /** A click on the drawing: the room under it, or `null` off every room (the facts card). */
   onRoomClick: (room: PreviewRoom | null) => void;
 }
@@ -240,8 +248,21 @@ export function mountInteract({ viewport, stage, getRooms, pick, onRoomClick }: 
     // Playwright spec caught it (`panels.spec.ts`). `elementFromPoint` is
     // capture-independent, and `.room-tip` is `pointer-events: none`, so the
     // tooltip can never shadow the drawing.
-    const shape = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-span]");
+    const hit = document.elementFromPoint(e.clientX, e.clientY);
+    const shape = hit?.closest("[data-span]");
     onRoomClick(u && roomAt(u));
+    // A transparent demolition body can expose the floor tint or a pattern
+    // above it. Only the tint is primary. Use the joined outline (which omits
+    // openings) for either floor hit, leaving text and other elements alone.
+    if (u && (!shape || shape.matches('[data-arch-kind="room"]:not(text)'))) {
+      const ink = hit?.closest("#A-WALL, #A-WALL-LOAD-MARK");
+      if (ink && !hit?.hasAttribute("stroke-dasharray")) return pick({ point: u });
+      for (const path of stage.querySelectorAll<SVGPathElement>("#A-WALL path[stroke-dasharray]")) {
+        if (hit === path || path.isPointInFill(u)) {
+          return pick({ point: u, demolitionPen: Number(path.getAttribute("stroke-width")), room: shape ?? undefined });
+        }
+      }
+    }
     if (shape) pick(shape);
   });
 }

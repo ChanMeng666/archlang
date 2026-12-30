@@ -170,6 +170,18 @@ describe("formatting", () => {
     ]);
   });
 
+  it("keeps mixed breaks and gives inserted lines the preceding break", () => {
+    const text = 'plan "中文" {\nroom at (0,0) size 2000x3000 label "" # 甲\r\ncolumn at (100,100) size 200x200\n}';
+    const doc = TextDocument.create("file:///mixed.arch", "arch", 1, text);
+    const formatted = TextDocument.applyEdits(doc, h.formatting(doc));
+    expect(formatted).toBe(
+      'plan "中文" {\n  units mm\n\n  room at (0, 0) size 2000x3000 label ""  # 甲\r\n  column at (100, 100) size 200x200\n}\n',
+    );
+    expect(archlang.compile(formatted).errors).toEqual([]);
+    expect(archlang.compile(formatted).svg).toBe(archlang.compile(text).svg);
+    expect(h.formatting(formatted)).toEqual([]);
+  });
+
   it("converts the retained setting run to CRLF exactly once", () => {
     const text = [
       'plan "P" {',
@@ -800,18 +812,34 @@ describe("published diagnostic metadata (AF19)", () => {
 describe("codeAction", () => {
   const uri = "file:///p.arch";
   it.each(["Guest use", "Gue\u202est\u2069 \u0000\u001buse"])(
-    "marks the problem and quick fix with the safe reason (case %#)",
+    "keeps the safe reason on a hint without any quick fix (case %#)",
     (reason) => {
       const text = `plan "P" { expect W_ALIAS_MATCH reason "${reason}" room at (0,0) size 3000x3000 label "Powder" }`;
       const doc = TextDocument.create(uri, "arch", 1, text);
-      const warnings = h.diagnostics(doc, uri);
+      const client = createHandlers(archlang, { publishDiagnostics: { dataSupport: true } });
+      const warnings = client.diagnostics(doc, uri);
       const marker = warnings.find((d) => d.code === "W_ALIAS_MATCH")!;
+      expect(marker.severity).toBe(DiagnosticSeverity.Hint);
+      expect(marker).not.toHaveProperty("data");
       expect(marker.message).toContain("Expected (Guest use)");
       expect(h.hover(doc, atText(text, "room at"))?.contents).toMatchObject({ value: expect.stringContaining("room") });
       expect(h.hover(doc, atText(text, reason))).toBeNull();
       expect(warnings.filter((d) => d.message.includes("Expected ("))).toHaveLength(1);
-      const actions = h.codeAction(doc, uri, marker.range, ["quickfix"], CodeActionTriggerKind.Automatic);
-      expect(actions).toMatchObject([{ diagnostics: [{ code: marker.code, message: marker.message }] }]);
+      expect(client.codeAction(doc, uri, marker.range, ["quickfix"], CodeActionTriggerKind.Automatic)).toEqual([]);
+      // A fresh document has no cached results. Invoking the command runs lint again.
+      expect(client.codeAction(text, uri, marker.range, ["quickfix"], CodeActionTriggerKind.Invoked)).toEqual([]);
+
+      const ordinary = TextDocument.create(
+        uri,
+        "arch",
+        2,
+        text.slice(0, text.indexOf("expect")) + text.slice(text.indexOf("room at")),
+      );
+      const warning = client.diagnostics(ordinary, uri).find((d) => d.code === marker.code)!;
+      expect(warning.severity).toBe(DiagnosticSeverity.Warning);
+      expect(warning.data?.fixes).toHaveLength(1);
+      const actions = client.codeAction(ordinary, uri, warning.range, ["quickfix"], CodeActionTriggerKind.Automatic);
+      expect(actions).toMatchObject([{ diagnostics: [{ code: warning.code, message: warning.message }] }]);
     },
   );
   const doorAt = QUICKFIX_SRC.indexOf("door id=d");
@@ -1292,6 +1320,12 @@ describe("RM9.53 — Problems lists what `archlang validate` lists", () => {
     const got = h.diagnostics(UNREACHED);
     expect(got.map((d) => d.code)).toEqual(lint.map((d) => d.code));
     expect(got.every((d) => d.severity === DiagnosticSeverity.Warning && String(d.code).startsWith("W_"))).toBe(true);
+  });
+
+  it("keeps an unfulfilled expect prefix at Warning severity", () => {
+    const text = 'plan "P" { expect W_ROOM_TOO_SMALL reason "Meter cupboard" room at (0,0) size 5000x3000 }';
+    const miss = h.diagnostics(text).find((d) => d.code === "W_EXPECT_UNFULFILLED");
+    expect(miss?.severity).toBe(DiagnosticSeverity.Warning);
   });
 
   it("`lint: false` (the setting off) leaves only the compile's diagnostics", () => {
