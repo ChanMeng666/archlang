@@ -78,4 +78,18 @@ describe("editor regressions (RM9.778)", () => {
     expect(hasParam(start + "}c(3000) }", start.length)).toBe(true);
     expect(hasParam(start, start.length)).toBe(true);
   });
+
+  it("F02 keeps a wrapped room edge in the reference slot but leaves a blank line alone", () => {
+    for (const eol of ["\n", "\r\n", "\r"]) {
+      const start = 'plan "P" { room id=a at (0,0) size 3000x3000 furniture bed against' + eol + "  ";
+      const src = start + "a.top }";
+      expect(compile(src).errors).toEqual([]);
+      for (let i = 0; i <= 5; i++) {
+        const items = completion(src, start.length + i);
+        expect(items.map((item) => item.label)).toEqual(["a"]);
+        expect(items[0]?.detail).toBe("room · line 1");
+      }
+      expect(completion(start, start.length).some((i) => i.label === "a")).toBe(false);
+    }
+  });
 });

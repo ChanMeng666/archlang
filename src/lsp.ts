@@ -767,8 +767,8 @@ function referenceHead(tokens: Token[], anchor: number, zoneStart?: number): { a
  * What the word at `offset` names when it is a reference to a room or a wall of this file, or null:
  * `rooms`; `walls` (a wall id or category); `roofWalls` (wall ids only); `on` (a wall, or a
  * room for `<room>.<edge>`); `landings` (a door's `on <stair>.landing`); or `against` (the `wall` keyword, then the rooms). `anchor` is the last
- * token closed before the cursor, which must stand on the cursor's line: a word that ended the
- * line before is a finished statement, not a slot.
+ * token closed before the cursor. A blank new line ends the slot, but an edge
+ * written on the next line can still belong to `against`.
  */
 function referenceSlot(
   tokens: Token[],
@@ -825,7 +825,9 @@ function referenceItems(source: string, tokens: Token[], anchor: number, offset:
   const list = tokens[start]?.type === "lparen" && isIdentTok(tokens[start - 1], "wall");
   const selector = list ? start - 1 : anchor;
   const t = tokens[selector];
-  if (t?.type !== "ident" || (!list && source.slice(t.end, offset).includes(sourceLineBreak(source)))) return null;
+  if (t?.type !== "ident") return null;
+  const wrapped = !list && /[\r\n]/.test(source.slice(t.end, offset));
+  if (wrapped && !(t.value === "against" && next?.type === "ident" && inTok(next, offset))) return null;
   let head = referenceHead(tokens, selector);
   // The selector itself can start a new line after the overhang.
   if (t.value === "wall" && head.at < 0) {
@@ -848,7 +850,7 @@ function referenceItems(source: string, tokens: Token[], anchor: number, offset:
           : { label: d.name, kind: "variable" as const, detail: `${what} · line ${d.line}` },
       );
   const items =
-    slot === "rooms"
+    slot === "rooms" || (slot === "against" && wrapped && next?.value.includes("."))
       ? of("room")
       : slot === "roofWalls"
         ? of("wall")

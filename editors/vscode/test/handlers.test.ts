@@ -549,6 +549,13 @@ describe("completion", () => {
     const head = ['plan "P" {', "room id=bay at (0,0) size 3000x3000"];
     const partial = [...head, "furniture chair against", "  "].join(eol);
     expect(h.completion(partial, { line: 3, character: 2 }).some((item) => item.label === "bay")).toBe(false);
+    const wrapped = partial + "bax.top size 400x400" + eol + "}";
+    const doc = TextDocument.create("file:///wrapped.arch", "arch", 1, wrapped);
+    for (const delta of [0, 3, 4, 7]) {
+      const { fixed } = accept(doc, partial.length + delta, "bay");
+      expect(fixed).toBe(wrapped.replace("bax.top", "bay.top"));
+      expect(archlang.compile(fixed).errors).toEqual([]);
+    }
     const text = [...head, "if false { furniture chair against bay.top size 400x400 }", "}"].join(eol);
     expect(() => h.rename(text, "file:///edges.arch", pos(text, text.indexOf("bay")), "alcove")).toThrow(
       '"bay" is written on line 3',
