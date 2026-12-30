@@ -670,7 +670,12 @@ export function furnishStage(
       }
       // A relational room (`right-of a …`) is furnished as an absolute one is: rooms are placed
       // before any furniture resolves (ADR 0028 §1), so `in <room> anchor` reads its final box.
-      const groups = groupsFor(uses);
+      const groups = groupsFor(uses, (use, missing) => {
+        note(
+          room,
+          `the ${use} pieces were left out of ${said(room)} — ${code(missing)} did not reach the search because earlier uses took the ${MAX_PIECES_PER_ROOM} slots in the initial proposal`,
+        );
+      });
       /** Read the room for a proposal. An upgrade also keeps every WC's access zone clear. */
       const siteOf = (zone: ClearWorld | null, original = false): Site =>
         new Site(
@@ -1222,17 +1227,26 @@ function usesOf(room: RRoom): UseKind[] {
 }
 
 /** The pieces a set of uses asks for, use by use: the union, each catalogue word once, capped. */
-function groupsFor(uses: readonly UseKind[]): Array<{ use: UseKind; items: FurnishItem[] }> {
+function groupsFor(
+  uses: readonly UseKind[],
+  capped: (use: UseKind, missing: string[]) => void,
+): Array<{ use: UseKind; items: FurnishItem[] }> {
   const seen = new Set<string>();
   const out: Array<{ use: UseKind; items: FurnishItem[] }> = [];
   for (const use of uses) {
     const items: FurnishItem[] = [];
+    const missing: string[] = [];
     for (const item of FURNISH_TABLE[use] ?? []) {
-      if (seen.has(item.category) || seen.size >= MAX_PIECES_PER_ROOM) continue;
+      if (seen.has(item.category)) continue;
+      if (seen.size >= MAX_PIECES_PER_ROOM) {
+        if (item.required) missing.push(item.category);
+        continue;
+      }
       seen.add(item.category);
       items.push(item);
     }
-    if (items.length > 0) out.push({ use, items });
+    if (missing.length) capped(use, missing);
+    else if (items.length > 0) out.push({ use, items });
   }
   return out;
 }

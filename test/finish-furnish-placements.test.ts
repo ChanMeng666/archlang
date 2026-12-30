@@ -122,3 +122,13 @@ it("names the half-edge cutoff when a shorter wall would support the kitchen", (
   expect(reason).not.toContain("has no wall behind");
   expect(furnish(kitchen(3000)).source).toContain("furniture kitchen_sink against wall w");
 });
+
+it("names the desk omitted at the eight-piece limit on the first pass", () => {
+  const result = furnish(plan(room("5000x5000", "kitchen bedroom living office"), walls));
+  expect(result.changes).toHaveLength(9);
+  expect(result.source).not.toContain("furniture desk");
+  expect(result.unresolved).toHaveLength(1);
+  expect(result.unresolved[0]?.reason).toMatch(/office.*desk.*8/);
+  expect(result.unresolved[0]?.codes).toBeUndefined();
+  expect(furnish(result.source).source).toBe(result.source);
+});
