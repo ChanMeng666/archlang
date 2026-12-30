@@ -7,6 +7,7 @@ import { chargeSteps } from "./expr.js";
 import { type WallSegment, segmentLength, segmentsOfWall } from "./geometry.js";
 import { roomCurveCount, roomEdges } from "./geometry/room-ring.js";
 import type { RDoor, ResolvedElement, RFurniture, ROpening, RRoom, RWall, RWindow } from "./ir.js";
+import { sameCoordinate } from "./id-deltas.js";
 import { mmNumber } from "./keep-mm.js";
 import { keepHalfOf } from "./keep-summary.js";
 import type { LockViolation } from "./lock.js";
@@ -41,7 +42,7 @@ type Segment = Pick<WallSegment, "a" | "b" | "arc">;
 
 // Like impact's contact lines, put each coordinate on the sign-symmetric 0.001 mm
 // lattice independently. Compare integer translations, never raw floating-point deltas.
-const delta = (a: number, b: number) => keepHalfOf(b) - keepHalfOf(a);
+const delta = (a: number, b: number) => (sameCoordinate(a, b) ? 0 : keepHalfOf(b) - keepHalfOf(a));
 const measure = (v: number) => `${fmtHalfLattice(keepHalfOf(v))} mm`;
 const offset = (a: Point, b: Point) => ({ dx: delta(a.x, b.x), dy: delta(a.y, b.y) });
 
@@ -148,7 +149,7 @@ export function asideDetail(a: ResolvedElement, b: ResolvedElement): string {
       const sill = (w: typeof a): number | undefined => (w._sillAuthored ? w.sill : undefined);
       return [
         ...(p && q
-          ? nowDetail(false, p.x !== q.x || p.y !== q.y, "runs to another corner", "")
+          ? nowDetail(false, !sameCoordinate(p.x, q.x) || !sameCoordinate(p.y, q.y), "runs to another corner", "")
           : nowDetail(!!p, !!q, "runs to a corner", "no longer runs to a corner")),
         ...writtenDetail("sill", sill(a), sill(b)),
         ...writtenDetail("head", a._head, b._head),

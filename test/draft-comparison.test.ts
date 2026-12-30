@@ -1,6 +1,7 @@
 /** RM9.751 compares the reports of changes against the edits made to the two drafts. */
 import { expect, it } from "vitest";
 import { diffReport } from "../src/diff-report.js";
+import { edit } from "../src/edit.js";
 import { impact } from "../src/impact.js";
 
 const plan = (...lines: string[]) => `plan "P" {\n${lines.join("\n")}\n}\n`;
@@ -45,4 +46,37 @@ it("uses the room pairing on the upper floor too", () => {
   const upstairs = (rooms: string) => plan("level 0 { room id=g at (0,0) size 6000x3000 }", `level 1 {\n${rooms}\n}`);
   const upper = diffReport(upstairs(a), upstairs(`${b}\n${a}`));
   expect(upper.other_storeys).toMatchObject([{ level: 1, rooms: { unchanged: 1, changed: [{ change: "added" }] } }]);
+});
+
+it("lets the edit through when arithmetic leaves the locked column at zero", () => {
+  const source = plan(
+    "let W = 3000",
+    "room id=a at (0,0) size W x 3000",
+    "column id=c at (W*0.1-W/10,500) size 200x200",
+  );
+  const target = source.replace("3000\n", "3202\n");
+  const lock = ["c"];
+  const rows = [{ id: "a", change: "resized" }];
+  expect(edit(source, source, { room: "a", via: "W", set: "size.w=3202", old: "3000", lock })).toMatchObject({
+    ok: true,
+    source: target,
+    impact: { changed: rows },
+  });
+  expect(impact(target, source, { lock })).toMatchObject({ ok: true, changed: rows, lock: { ok: true } });
+  expect(diffReport(source, target).other.changed).toEqual([]);
+});
+
+it("compares coordinate differences across rounding boundaries and keeps real sub-millimetre moves", () => {
+  const col = (x: string) => plan(`column id=c at (${x},0) size 200x200`);
+  for (const [x, y] of [
+    ["0.0000004", "0.0000013"],
+    ["-0.0000004", "-0.0000013"],
+  ] as const)
+    expect(impact(col(x), col(y), { lock: ["c"] })).toMatchObject({ ok: true, changed: [], lock: { ok: true } });
+  for (const dx of ["0.000001", "-0.001"])
+    expect(impact(col("0"), col(dx), { lock: ["c"] })).toMatchObject({
+      ok: true,
+      changed: [{ id: "c", change: "moved" }],
+      lock: { ok: false, violations: [{ id: "c", change: "moved" }] },
+    });
 });

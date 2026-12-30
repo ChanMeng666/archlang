@@ -236,6 +236,8 @@ import {
   keyOf,
   pairFurniture,
   reservePluginValue,
+  sameCoordinate,
+  sameFingerprint,
   type IdDeltas,
 } from "./id-deltas.js";
 import { isPluginElement } from "./ir/side-tables.js";
@@ -1414,7 +1416,14 @@ function alignFurniture(A: Side, B: Side, loops?: FurnitureMatch["pairs"]["loops
 /** Whether the two storeys hold the same elements, every fingerprint equal, under the paired keys: the edit
  *  changed only how they are written. */
 const sameElements = (A: Side, B: Side): boolean =>
-  A.fp.size === B.fp.size && [...A.fp].every(([id, fp]) => B.fp.get(id) === fp);
+  A.fp.size === B.fp.size && [...A.fp.keys()].every((id) => sameElement(A, B, id));
+
+function sameElement(A: Side, B: Side, id: string): boolean {
+  const a = A.fp.get(id);
+  const b = B.fp.get(id);
+  if (a === undefined || b === undefined) return a === b;
+  return sameFingerprint(a, b, A.pluginKinds.has(A.kind.get(id)!) || B.pluginKinds.has(B.kind.get(id)!));
+}
 
 /**
  * The statements the pieces of each before-side statement went to, as {@link FurnitureMatch.key} spells
@@ -1596,7 +1605,7 @@ function asideOnly(a: ResolvedElement | undefined, b: ResolvedElement | undefine
   if (!a || !b) return undefined;
   // The host segment is no part of an opening's own row, as in its fingerprint.
   const rest = (e: ResolvedElement) => keyOf({ ...e, id: undefined, host: undefined });
-  return rest(a) === rest(b) ? asideDetail(a, b) || undefined : undefined;
+  return sameFingerprint(rest(a), rest(b)) ? asideDetail(a, b) || undefined : undefined;
 }
 
 /** Compare the rest of the resolved stair by the same rules as the whole element. */
@@ -1712,7 +1721,9 @@ function buildChanges(
     if (kind === "room" && roomById.has(id)) {
       const r = roomById.get(id)!;
       // `diffPlans` stops at the new label. What else changed is said too, and holds its dependants (RM9.458).
-      const also = r.change === "relabeled" && unlabeled(A, id) !== unlabeled(B, id);
+      const also =
+        r.change === "relabeled" &&
+        !sameFingerprint(unlabeled(A, id), unlabeled(B, id), A.pluginKinds.has(kind) || B.pluginKinds.has(kind));
       if (also) alsoChanged.add(id);
       // Nor does a move or a new size say that the label changed with it (RM9.458).
       // Read from the diff's own two rooms: under a shifted number this id was another room's.
@@ -1771,7 +1782,7 @@ function buildChanges(
       );
       continue;
     }
-    if (A.fp.get(id) === B.fp.get(id)) {
+    if (sameElement(A, B, id)) {
       // The fingerprint omits the host. Its direction can still move the jambs
       // about a fixed centre. Use the lock's handedness and lattice rules.
       if (kind === "door" || kind === "window" || kind === "opening") {
@@ -1788,7 +1799,7 @@ function buildChanges(
     const sb = B.size.get(id);
     if (kind !== "room" && sa && sb && (sa.w !== sb.w || sa.h !== sb.h))
       set("resized", `resized (${mm(sa.w)} × ${mm(sa.h)} → ${mm(sb.w)} × ${mm(sb.h)})`, "resized");
-    else if (kind !== "room" && pa && pb && (pa.x !== pb.x || pa.y !== pb.y)) {
+    else if (kind !== "room" && pa && pb && (!sameCoordinate(pa.x, pb.x) || !sameCoordinate(pa.y, pb.y))) {
       const d = `moved ${offsetPhrase({ dx: pb.x - pa.x, dy: pb.y - pa.y })}`;
       set("moved", d);
     } else set("changed", asideOnly(A.aside.get(id), B.aside.get(id)) ?? "changed", "changed");
@@ -2089,7 +2100,7 @@ function buildChanges(
     if (nodes.has(id) || !A.kind.has(id) || !B.kind.has(id)) continue;
     // Exactly unchanged, not merely within `diffPlans`' tolerance: an element that moved a few mm
     // with what it reads followed it, so it is not held (PS4.5 red team).
-    if (A.fp.get(id) !== B.fp.get(id)) continue;
+    if (!sameElement(A, B, id)) continue;
     const because = stepsWithin(budget, heldBy(id));
     if (because?.length === 0) continue;
     const derived = B.derived.has(id);

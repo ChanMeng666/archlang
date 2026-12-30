@@ -43,8 +43,8 @@ const isSpan = (v: unknown): boolean =>
  * goes: a `span`/`…Span` key whose value is a span, and the {@link CORE_STAMPS}. Every other
  * field is a value (a `clearSpan` of 400, a `_w`), and a `Map` or `Set` is kept by its entries.
  */
-function stripped(v: unknown, plugin = false): unknown {
-  if (Array.isArray(v)) return v.map((x) => stripped(x, plugin));
+function stripped(v: unknown, plugin = false, other?: unknown): unknown {
+  if (Array.isArray(v)) return v.map((x, i) => stripped(x, plugin, Array.isArray(other) ? other[i] : undefined));
   if (plugin && v instanceof Map)
     return { "\u0000map": [...v].map(([k, x]) => [stripped(k, true), stripped(x, true)]) };
   if (plugin && v instanceof Set) return { "\u0000set": [...v].map((x) => stripped(x, true)) };
@@ -54,13 +54,30 @@ function stripped(v: unknown, plugin = false): unknown {
       const drop = plugin
         ? ((k === "span" || k.endsWith("Span")) && isSpan(val)) || CORE_STAMPS.has(k)
         : k === "span" || k === "line" || k.endsWith("Span") || k.startsWith("_");
-      if (!drop) out[k] = stripped(val, plugin);
+      if (drop) continue;
+      const ref = (other as Record<string, unknown> | undefined)?.[k];
+      out[k] =
+        (k === "x" || k === "y") && typeof val === "number" && typeof ref === "number" && sameCoordinate(val, ref)
+          ? ref
+          : stripped(val, plugin, ref);
     }
     return out;
   }
   return v;
 }
 export const keyOf = (v: unknown, plugin = false): string => JSON.stringify(stripped(v, plugin)) ?? "";
+
+export const sameCoordinate = (a: number, b: number): boolean => Math.abs(b - a) < 1e-6;
+
+/** A tolerance is not transitive. Keep exact keys for indexing candidates and for plugins.
+ *  Compare paired core fingerprints against each other, never against a rounding grid:
+ *  coordinates a fraction of a step apart can straddle any grid line. */
+export function sameFingerprint(a: string, b: string, plugin = false): boolean {
+  if (a === b) return true;
+  if (plugin || !a.includes('"x":') || !b.includes('"x":')) return false;
+  chargeSteps(a.length + b.length);
+  return JSON.stringify(stripped(JSON.parse(a), false, JSON.parse(b))) === b;
+}
 
 /**
  * What the source says of an element that the resolver keeps under `_`, where {@link keyOf} drops it with
