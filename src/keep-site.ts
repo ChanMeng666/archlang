@@ -39,8 +39,8 @@
  * `chargeSteps` before each pass, with the pass's own count: a storey's walls, its free ends'
  * stations × segments, the pairs of its exterior segments and the joinery's contacts, the
  * outline's nesting tests (`TreeMeter`, `src/analyze/exterior-tree.ts`); then once for the plan
- * the outside-lot pieces and the union's two passes, and per setback its lot edges × outline
- * edges. A storey past {@link MAX_SITE_SHELL_SEGMENTS}, or a pass past
+ * the outside-lot pieces, the union's two passes and one step per lot vertex for the first
+ * measured ratio, and per setback its lot edges × outline edges. A storey past {@link MAX_SITE_SHELL_SEGMENTS}, or a pass past
  * {@link MAX_KEEP_SITE_TESTS}, is not read (`too-much-work`). The storeys' outlines, the
  * outside-lot reading and the union are made once, however many site keeps the plan writes.
  */
@@ -78,7 +78,8 @@ import {
   type MeasureSiteKeeps,
   type SiteKeepReader,
 } from "./keep.js";
-import { fmt3, fmt6, fmtHalfLattice } from "./num-format.js";
+import { fmt3, fmt6, fmtHalfLattice as mmText } from "./num-format.js";
+import { diffH, figures } from "./keep-figures.js";
 import { fmtMillionths, fmtMillionthsPercent } from "./num-format-ratio.js";
 
 /** Most exterior wall segments one storey may have for a site keep to read its outline. */
@@ -90,7 +91,6 @@ const MAX_OPEN_NAMED = 6;
 /** No corner table: every end is read as drawn square. */
 const NO_DRAWN_ENDS: DrawnEnds = new Map();
 
-const mmText = (h: number): string => fmtHalfLattice(h);
 /** A count of 0.000001 as a percentage, exact. */
 const pctText = (q: number): string => `${fmtMillionthsPercent(q)}%`;
 const ratioText = (q: number): string => fmtMillionths(q);
@@ -298,6 +298,9 @@ const measureSiteKeeps: MeasureSiteKeeps = (storeys, frame, ring) => {
     return shared;
   };
 
+  /** Coverage and FAR share one denominator. Setbacks and unknown ratios need none. */
+  let lotMm2: number | undefined;
+
   /** Whether any building stands partly outside the lot: one reading for every keep. */
   let outside: boolean | "too-much-work" | undefined;
   const outsideOf = (known: readonly { loops: EdgeLoop[] }[]): boolean | "too-much-work" => {
@@ -376,6 +379,9 @@ const measureSiteKeeps: MeasureSiteKeeps = (storeys, frame, ring) => {
       const fits = tests <= MAX_KEEP_SITE_TESTS;
       if (measure && !fits) note("too-much-work");
       if (measure && fits) chargeSteps(tests);
+      // The printed statement rounds a literal to three places too. In that
+      // case name the form and quote the evaluated request beside each side.
+      const displays = new Map<string, ReturnType<typeof figures>>();
       res.sides = written.map((w) => {
         const requiredH = keepHalfOf(w.mm);
         const on = lot.filter((e) => e.side === w.side);
@@ -387,7 +393,13 @@ const measureSiteKeeps: MeasureSiteKeeps = (storeys, frame, ring) => {
         let d = Infinity;
         for (const e of on) for (const f of known) d = Math.min(d, edgeToLoops(e.a, e.b, f.loops));
         // The difference on the lattice once, as every residual is.
-        return { side: w.side, requiredH, measuredH: keepHalfOf(d), h: keepHalfOf(d - w.mm), edges: on.length };
+        const measuredH = keepHalfOf(d);
+        const h = diffH({ raw: d, centre: false }, { raw: w.mm, centre: false });
+        if (measuredH - requiredH !== h) {
+          chargeSteps(1);
+          displays.set(w.side, figures({ raw: d, h: measuredH }, { raw: w.mm, h: requiredH }, h));
+        }
+        return { side: w.side, requiredH, measuredH, h, edges: on.length };
       });
       const measured = res.sides.filter((s) => s.h !== undefined);
       const worst = measured.reduce<(typeof measured)[number] | undefined>(
@@ -399,16 +411,21 @@ const measureSiteKeeps: MeasureSiteKeeps = (storeys, frame, ring) => {
         res.measuredH = worst.measuredH!;
         res.at = { target: worst.side };
       } else res.unmeasured = true;
-      if (worst && worst.h! < 0)
-        broken = `This keep holds the buildings at least ${mmText(worst.requiredH)} mm from the lot's ${worst.side} boundary; they stand ${mmText(worst.measuredH!)} mm from it, ${mmText(-worst.h!)} mm short.`;
+      if (worst && worst.h! < 0) {
+        const shown = displays.get(worst.side);
+        const actual = shown?.actual ?? mmText(worst.measuredH!);
+        const reference = shown?.reference ?? mmText(worst.requiredH);
+        broken = `This keep holds the buildings at least ${reference} mm from the lot's ${worst.side} boundary; they stand ${actual} mm from it, ${mmText(-worst.h!)} mm short${shown?.rounded ?? ""}.`;
+      }
       if (street) {
         hints.push(
-          `\`keep ${text}\`: ${res.sides
-            .map((s) =>
-              s.measuredH === undefined
-                ? `${s.side} not measured`
-                : `${s.side} ${mmText(s.measuredH)} mm (residual ${mmText(s.h!)} mm, + is margin)`,
-            )
+          `\`keep ${displays.size ? "site setback" : text}\`: ${res.sides
+            .map((s) => {
+              if (s.measuredH === undefined) return `${s.side} not measured`;
+              const shown = displays.get(s.side);
+              const against = displays.size ? ` against ${shown?.reference ?? mmText(s.requiredH)} mm` : "";
+              return `${s.side} ${shown?.actual ?? mmText(s.measuredH)} mm${against} (${shown?.residual ?? "residual"} ${mmText(s.h!)} mm, + is margin)`;
+            })
             .join(
               "; ",
             )}. Measured from the outer wall faces${many ? " of every storey" : ""} to the lot edges on each side; the street is to the ${frame.street}, ${pageText(street)}.`,
@@ -416,7 +433,6 @@ const measureSiteKeeps: MeasureSiteKeeps = (storeys, frame, ring) => {
       }
     } else {
       const coverage = node.form === "site-coverage";
-      const lotMm2 = lotArea(ring);
       const limit = ratioQ(rec.site!.max!);
       res.ratio = { limit };
       let area: number | "too-much-work" | undefined;
@@ -430,6 +446,10 @@ const measureSiteKeeps: MeasureSiteKeeps = (storeys, frame, ring) => {
       if (area === "too-much-work") note("too-much-work");
       if (typeof area !== "number") res.unmeasured = true;
       else {
+        if (lotMm2 === undefined) {
+          chargeSteps(ring.length);
+          lotMm2 = lotArea(ring);
+        }
         const measured = ratioQ(area / lotMm2);
         res.ratio = { measured, limit, residual: limit - measured };
         res.h = limit - measured;

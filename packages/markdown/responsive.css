@@ -1,0 +1,11 @@
+/* These selectors have zero specificity. Normal unlayered rules outrank layered ones.
+   If your theme uses @layer, import this file into a layer before the theme. */
+:where(.arch-plan > svg) {
+  max-width: 100%;
+  height: auto;
+}
+
+:where(.arch-plan > pre) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

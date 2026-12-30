@@ -317,13 +317,6 @@ Two follow-up suggestions from davepoon's review of the ArchLang plugin listing,
 (comment: [issuecomment-7236555341](https://github.com/davepoon/buildwithclaude/pull/871#issuecomment-7236555341)).
 He checked `plugins/archlang` at `50b5ac2`. Neither suggestion blocked the merge.
 
-### 3.23 · `check:no-npx-in-plugin` scanner skips dot-directories and reads binary files — `todo`
-
-Found in review of the CI step that now runs `scripts/check-no-npx-in-plugin.mjs`: (1) the
-scanner skips dot-directories, so an `npx` call under one is never seen; (2) it reads binary
-files as text, so a binary asset can match or hide a match. Decide the walk rule (which
-dot-directories a plugin can ship, an extension allow-list) and pin it with a fixture test.
-
 ### SK.1 · Pin the CLI version in the Claude skills — `todo`
 
 **Observed** ([davepoon's review](https://github.com/davepoon/buildwithclaude/pull/871#issuecomment-7236555341)
@@ -986,9 +979,9 @@ make each re-measure cheap enough to raise the budget.
 
 Left open by routing "which side of this wall has floor" through `wallFaceProbes`
 (`src/geometry.ts`) and giving `roomOfVertical` the room's shape. Neither was in that change's scope.
-Both closed their SHAPE half in W5a; P.1's message half closed with #404.
+W5a closed the shape half of P.1 and #404 closed its message half.
 
-- P.2 · `swing into <rectangle room>` on an arc host picks its side off the chord — closed by W5a → archived (lab)
+- P.2 · `swing into <rectangle room>` on an arc host now probes both sides at the door — closed by RM9.742 → archived (lab)
 
 ## Axonometric view findings
 

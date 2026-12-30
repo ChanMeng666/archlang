@@ -202,10 +202,14 @@ function dropped(source: string, tokens: Token[], diagnostics: readonly Diagnost
   return out;
 }
 
+// The parse memo keys on registry identity. Use the same built-ins as compile() instead
+// of the editor's documented copy, but keep a caller's own registry for plugin syntax.
+function parseForEditor(source: string, registry: Registry) {
+  return registry === BUILTIN_REGISTRY ? parse(source) : parse(source, registry);
+}
+
 function analyze(source: string, registry: Registry, cursor?: Span, tokens = lex(source).tokens): Analysis | undefined {
-  // The parse memo is keyed by registry, and `compile()` uses the core's own built-in one: passing the
-  // documented copy would parse every version of the text twice.
-  const { plan, diagnostics } = registry === BUILTIN_REGISTRY ? parse(source) : parse(source, registry);
+  const { plan, diagnostics } = parseForEditor(source, registry);
   if (!plan) return undefined;
   const ids = new Set<unknown>();
   eachStatement(plan, (s) => ids.add((s as { id?: unknown }).id));
@@ -390,17 +394,20 @@ function completionAnchor(tokens: Token[], offset: number): number {
 
 /** The optional colour follows the id or label on its line. A string already after the
  * word under the caret supplies the colour. Never insert a second clause or overwrite a label. */
-function zoneFillItem(source: string, tokens: Token[], anchor: number, offset: number): CompletionItem | undefined {
+function zoneFillItem(
+  source: string,
+  tokens: Token[],
+  anchor: number,
+  offset: number,
+  registry: Registry,
+  open: Token | undefined,
+): CompletionItem | undefined {
   // At a closing quote the label is complete, unlike an identifier touching the caret.
   const touching = tokens[anchor + 1];
   if (touching?.type === "string" && touching.end === offset) anchor++;
   const last = tokens[anchor];
   const id = last?.type === "string" ? anchor - 1 : anchor;
   if (!last || !isIdentTok(tokens[id - 1], "zone") || !isIdentTok(tokens[id])) return;
-  const before = tokens[id - 2];
-  // A room or variable named zone can precede another word. Only a statement can open a zone.
-  // Comments are trivia, so the token lines also cover a comment before the header.
-  if (before && before.line === tokens[id - 1]!.line && before.type !== "lcurly" && before.type !== "rcurly") return;
   if (tokens[id]!.value.includes(".") || source.slice(last.end, offset).includes(sourceLineBreak(source))) return;
   const next = tokens[anchor + 1];
   const typing = next?.type === "ident" && inTok(next, offset);
@@ -408,6 +415,20 @@ function zoneFillItem(source: string, tokens: Token[], anchor: number, offset: n
   const after = typing ? tokens[anchor + 2] : next;
   if (isIdentTok(after, "fill") || after?.type === "equals" || after?.type === "lparen") return;
   if (after?.type === "string" && !/^#[0-9a-f]{6}$/i.test(after.value)) return;
+  // A line break can precede a room id in `door between … zone and`, and two statements
+  // can share a line. Prefer the statement start, even for an unfinished zone header.
+  const before = tokens[id - 2];
+  if (before && before.type !== "lcurly" && before.type !== "rcurly") {
+    const { plan } = parseForEditor(source, registry);
+    const zone = tokens[id - 1]!;
+    const stmt = plan && nodeAt(plan, zone.start).stmt;
+    if (stmt?.span?.start !== zone.start) {
+      // A broken outer header can swallow a whole block. Fall back to the line boundary
+      // only if the error contains the opener. Even then, `between` or `and` can name a room.
+      if (stmt?.kind !== "error" || !stmt.span || !open || stmt.span.start >= open.start) return;
+      if (before.line === zone.line || (before.type === "ident" && NAMING.has(before.value))) return;
+    }
+  }
   const clause = 'fill "#b9d9fa"';
   return {
     label: "fill",
@@ -498,14 +519,16 @@ function opensStairBlock(tokens: Token[], i: number): boolean {
   return false;
 }
 
+type CompletionPlace = "piece" | "clause" | { open: Token; nested: boolean } | null;
+
 /**
  * In a block `stair`: `piece`, where a `flight` or `landing` goes next (just inside the `{`,
  * after a piece's dimensions or in the word that starts one), or `clause`, where only an
- * expression goes. Otherwise the opening brace of a nested block, or null at plan level.
+ * expression goes. Otherwise the innermost opening brace and whether it is nested, or null outside a block.
  * Scan the tokens directly because `inTok` reads a cursor just after any token as still typing it, and just after a
  * `{` or a dimension nothing is being typed.
  */
-function completionPlace(tokens: Token[], offset: number): "piece" | "clause" | Token | null {
+function completionPlace(tokens: Token[], offset: number): CompletionPlace {
   const stack: number[] = [];
   let anchor = -1;
   for (let i = 0; i < tokens.length; i++) {
@@ -517,7 +540,7 @@ function completionPlace(tokens: Token[], offset: number): "piece" | "clause" | 
   }
   const open = stack.at(-1);
   if (open === undefined) return null;
-  if (!opensStairBlock(tokens, open)) return stack.length > 1 ? tokens[open]! : null;
+  if (!opensStairBlock(tokens, open)) return { open: tokens[open]!, nested: stack.length > 1 };
   let piece = -1;
   let size = -1;
   let parens = 0;
@@ -892,9 +915,10 @@ export function completion(
     if (word) onWord(word.start, Math.max(word.end, caret));
   }
   const place = text ? "clause" : completionPlace(tokens, offset);
+  const scope = typeof place === "object" ? place : null;
   const isSchedule = (i: number) => isIdentTok(tokens[i], "schedule") && tokens[i - 1]?.type !== "equals";
   if (!text) {
-    const fill = zoneFillItem(source, tokens, anchor, offset);
+    const fill = zoneFillItem(source, tokens, anchor, offset, registry, scope?.open);
     if (fill) return [fill];
     if (isSchedule(anchor)) return SCHEDULE_SUBJECTS.map((label) => ({ label, kind: "keyword" }));
     if (closesFurniturePrefix(tokens, anchor)) return fixtureCategoryItems();
@@ -927,7 +951,7 @@ export function completion(
   const a = analyze(source, registry, { start, end: caret }, tokens);
   // An element's own braces (e.g. a wall path) keep the general list. Only a nested
   // statement body has its own scope. Its opener stays in the tree even at an unfinished EOF.
-  const block = a && place && typeof place === "object" ? nodeAt(a.plan, place.start) : undefined;
+  const block = a && scope?.nested ? nodeAt(a.plan, scope.open.start) : undefined;
   const nested = block && (block.component || block.path.some((s) => statementBodies(s).length > 0));
   for (const kw of Object.keys(SETTING_KW)) {
     if ((kw === "height" || kw === "level") && nested) continue;
