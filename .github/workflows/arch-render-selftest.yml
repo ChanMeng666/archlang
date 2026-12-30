@@ -100,6 +100,24 @@ jobs:
 
           echo "arch-render self-test passed."
 
+      - name: Write a README with a non-UTF-8 byte
+        run: printf '# Caf\351\n' > selftest-tmp/README.md
+
+      - name: Refuse the whole file even with error cards enabled
+        id: encoding
+        continue-on-error: true
+        uses: ./.github/actions/arch-render
+        with:
+          files: selftest-tmp/README.md
+          use-local: "true"
+
+      - name: Assert a file refusal failed the step without writing Markdown
+        env:
+          OUTCOME: ${{ steps.encoding.outcome }}
+        run: |
+          test "$OUTCOME" = failure
+          test ! -e selftest-tmp/README.out.md
+
       - name: Add two matches including a newline in the last name
         shell: bash
         run: |

@@ -158,14 +158,15 @@ Without `in-place`, the action never commits. Pair it with
 
 ## Exit-code policy
 
-`arch md` exits `0` (ok), `2` (a block failed to compile), `1` (IO), or `3` (usage).
-The action maps those to job status:
+An `arch md` exit of `2` can mean a block failed or the whole file was refused.
 
-- **`error-svg: true` (default)** — a failing block still produces an error-card image
-  and is rewritten to it, so exit `2` is **tolerated**: the job stays green and the
-  failure is reflected in the `failed` output. Only IO/usage errors fail the job.
-- **`error-svg: false`** — a failing block is left as a fence; exit `2` **fails the job**
-  so the broken plan is noticed.
+- With **`error-svg: true` (default)**, the action accepts exit `2` only when
+  the JSON report contains an `images` array. The job counts failed blocks in
+  `failed` and their error cards appear in the Markdown.
+- With **`error-svg: false`**, a failed block stays as a fence and the job fails.
+- A file refusal such as invalid UTF-8 fails the job with either setting.
+  The log shows the file name and the CLI error. IO (exit `1`) and usage
+  (exit `3`) errors also fail the job.
 
 ## PNG output
 
