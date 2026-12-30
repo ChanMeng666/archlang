@@ -66,8 +66,9 @@ it("turns the landing and the clear stretch with an axial tangent, independent o
 
 it("matches a straight landing as the radius grows", () => {
   // A 2 km circle with its apex at (0,0). The tangent points along x.
-  const y = 2000000 - Math.sqrt(2000000 ** 2 - 3000 ** 2);
-  const arc = arcFromChord({ x: -3000, y }, { x: 3000, y }, 2000000, "cw", false)!;
+  const radius = 2_000_000;
+  const y = radius - Math.sqrt(radius ** 2 - 3000 ** 2);
+  const arc = arcFromChord({ x: -3000, y }, { x: 3000, y }, radius, "cw", false)!;
   const door = { at: { x: 0, y: 0 }, width: 900 };
   const straight = { a: { x: -3000, y: 0 }, b: { x: 3000, y: 0 }, thickness: 180 };
   const bent = { a: arc.a, b: arc.b, thickness: 180, arc };
