@@ -22,7 +22,7 @@ export const writesKeep = (source: string): boolean => /(?:\b|\d)keep\b/.test(so
 // Ground layers also include fences and retaining bands. An imported component
 // may draw any of them without spelling its keywords in the importing plan.
 export const needsSheetRenderers = (source: string): boolean =>
-  /(?:schedule|legend|notes|outdoor|fence|retaining|import|jamb)\b/.test(source);
+  /(?:schedule|legend|notes|outdoor|fence|retaining|import|\bto(?:\s|#[^\r\n]*[\r\n])+jamb)\b/.test(source);
 
 let loaded: Tools | undefined;
 let loading: Promise<KeepMeasures> | undefined;

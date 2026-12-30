@@ -147,6 +147,7 @@ export function parseAttachPos(ctx: ParseCtx): { pos: AttachPos; end: number } {
     // Contextual only. In particular, face.top is one name and a bare face
     // still reaches the existing room-datum diagnostic.
     const face =
+      ctx.peek().type === "ident" &&
       ctx.peek().value === "face" &&
       (ctx.isKeyword("start", 1) || ctx.isKeyword("end", 1) || isEdgeName(ctx.peek(1).value));
     if (face) ctx.next();

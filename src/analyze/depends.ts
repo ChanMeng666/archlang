@@ -348,6 +348,70 @@ export function reserveRoofHosts(ir: ResolvedPlan, index: StatementIndex): void 
 /** What JSON prints of a contact beside its room and edge: `{"room":"","edge":""},`. */
 const CONTACT_CHARS = 22;
 
+/** Lazily index the walls the tape touches. Equal faces remain separate reads,
+ * even when the opening lands on a different body. A derived id stays internal.
+ * Each fact pays once for the index, then for the ids and names in each row. */
+export function jambReads(ir: ResolvedPlan, index: StatementIndex, fits: (steps: number) => boolean) {
+  const walls = new Map<string, RWall>();
+  const derived = new Map<string, Expr>();
+  const names = new Map<Expr, Set<string>>();
+  let indexed = false;
+  const pair = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+  return (e: ResolvedElement) => {
+    const tape = e.kind === "door" || e.kind === "opening" || e.kind === "window" ? e._jamb : undefined;
+    if (!tape?.face) return;
+    if (!indexed) {
+      if (!fits(ir.walls.length + ir.elements.length)) return null;
+      for (const wall of ir.walls) walls.set(wall.id, wall);
+      for (const s of ir.elements) {
+        if (s.kind !== "walls") continue;
+        const node = index.statement(s.span, s._file);
+        if (node?.kind !== "walls") continue;
+        const prefix = s._instance ? s._instance + "." : "";
+        const pairs = new Map<string, Expr>();
+        for (const p of node.pairs ?? []) {
+          if (!fits(1)) return null;
+          if (p.kind === "thickness") {
+            if (!fits(2 * prefix.length + p.a.id.length + p.b.id.length + 1)) return null;
+            pairs.set(pair(prefix + p.a.id, prefix + p.b.id), p.thickness);
+          }
+        }
+        for (const w of s._derivedWalls) {
+          const between = w._derived?.between;
+          if (!fits(1 + listSteps(between ?? []))) return null;
+          derived.set(w.id, between ? (pairs.get(pair(...between)) ?? node.partition) : node.exterior);
+        }
+      }
+      indexed = true;
+    }
+    const on = new Set<string>();
+    const params = new Set<string>();
+    if (!fits(1 + tape.faceWallIds.size)) return null;
+    const add = (local: string) => {
+      if (!fits(local.length + (e._instance?.length ?? 0) + 4)) return false;
+      const id = e._instance ? `${e._instance}.${local}` : local;
+      const wall = walls.get(id);
+      if (!wall) return true;
+      const node = index.statement(wall.span, wall._file);
+      const thickness = derived.get(id) ?? (node?.kind === "wall" ? node.thickness : undefined);
+      if (!wall._derived) on.add(id);
+      if (thickness) {
+        let read = names.get(thickness);
+        if (!read) {
+          read = exprNames([thickness]);
+          names.set(thickness, read);
+        }
+        if (!fits(listSteps(read))) return false;
+        for (const name of read) params.add(name);
+      }
+      return true;
+    };
+    for (const id of tape.faceWallIds) if (!add(id)) return null;
+    if (tape.supportWallId && !add(tape.supportWallId)) return null;
+    return { on, params };
+  };
+}
+
 /** What one plan's `depends` rows have been charged so far, over the storeys read. */
 export interface DependsSpent {
   steps: number;
@@ -454,6 +518,7 @@ function readDepends(ir: ResolvedPlan, index: StatementIndex): DependsFacts {
     return { names, steps: listSteps(names) };
   };
   reserveRoofHosts(ir, index);
+  const measured = jambReads(ir, index, fits);
   for (const e of ir.elements as ResolvedElement[]) {
     if (e.kind === "walls") continue;
     const on = new Set<string>();
@@ -529,6 +594,15 @@ function readDepends(ir: ResolvedPlan, index: StatementIndex): DependsFacts {
           continue;
         }
         params = r.names;
+        const tape = core ? measured(e) : undefined;
+        if (tape === null) {
+          unlisted();
+          continue;
+        }
+        if (tape) {
+          for (const id of tape.on) on.add(id);
+          params = [...params, ...tape.params];
+        }
         // A corner reads the other support's thickness, never its finished axis.
         const supports = e.kind === "wall" && wallFaceSupports.get(e as RWall);
         if (supports) {

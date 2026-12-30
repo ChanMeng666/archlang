@@ -36,6 +36,7 @@ import type { LintContext } from "./context.js";
 import { mm } from "./measure.js";
 import {
   clearMove,
+  movedJamb,
   junctionLookup,
   type Keepout,
   keepouts,
@@ -65,7 +66,7 @@ export function doorwayMoves(
   blocked: (moved: RDoor | ROpening) => boolean,
   counts: (f: RFurniture) => boolean = () => true,
 ): DoorwayMove[] {
-  const lead = el._lead;
+  const lead = el._jamb?.editable ? { span: el._jamb.gapSpan, from: undefined } : el._lead;
   const seg = el.host;
   // Not an imported module's statement: its offsets are that module's (design §3; red team N6).
   if (!lead || !seg || seg.arc || el._instance !== undefined || ctx.at(el).file !== undefined) return [];
@@ -139,7 +140,8 @@ export function doorwayMoves(
       continue;
     // The position alone (`at <pos>`), so the rest of the statement keeps its bytes (red team N9).
     let text: string | undefined;
-    if (el._relation) {
+    if (el._jamb) text = movedJamb(ctx, el, at)?.split(" ")[0];
+    else if (el._relation) {
       const clause = relationalClause(el._relation, ctx.rooms, at);
       const lead = `${relationText({ ...el._relation, at: undefined })} `;
       text = clause?.startsWith(lead) ? clause.slice(lead.length) : undefined;

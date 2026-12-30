@@ -31,6 +31,7 @@ type Kind = "door" | "window" | "opening";
 
 export interface JambReading {
   hook: number;
+  gap: number;
   direction: 1 | -1;
   run: Run;
   word: string;
@@ -117,10 +118,11 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
     const point = (c: number): Point => (run.vertical ? { x: run.c, y: c } : { x: c, y: run.c });
     const axis = run.vertical ? "y" : "x";
     const flush = kind === "opening";
+    const origin = word === "end" || word === "start" ? `this ${word}` : "this room edge";
     const from = (face ? "face " : "") + (word.length <= 80 ? word : "…");
     const hook = "hook" in result ? result.hook : mark;
     const end = direction === 1 ? run.r1 : run.r0;
-    const reading = { hook, direction, word, unit, ...written };
+    const reading = { hook, gap, direction, word, unit, ...written };
     const centre = result.ok ? result.centre : hook + direction * (gap + width / 2);
     const reject = (message: string, code = "E_OPENING_DATUM", where = gapSpan) => {
       const d: Diagnostic = { severity: "error", code, message, span: where };
@@ -167,7 +169,7 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
           };
           if (!result.ok && (result.reason === "missing-face" || result.reason === "unsupported-meeting")) {
             const text = check(centre, width, false);
-            if (text) hints.push(`If you measured from the mark itself, write \`${text}\`.`);
+            if (text) hints.push(`If you measured from ${origin} itself, write \`${text}\`.`);
           } else if (code === "E_ATTACH_POS_RANGE") {
             move(end - (direction * width) / 2);
           } else if (grid && snap(centre) !== centre) {
@@ -205,8 +207,8 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
         case "unsupported-meeting":
           return reject(
             result.reason === "missing-face"
-              ? "There is no wall face at this mark."
-              : "The wall at this mark does not give a square face.",
+              ? `There is no wall face at ${origin}.`
+              : `The wall at ${origin} does not give a square face.`,
             "E_OPENING_DATUM",
             span,
           );
