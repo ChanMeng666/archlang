@@ -440,15 +440,14 @@ export function resolveAttachment(
   const matches = wallsNamed(walls, attach.wall);
   if (matches.length !== 1) {
     const ref = attach.wall;
-    const prefix = `${what} is attached \`on ${ref}\``;
-    const message = matches.length
-      ? `${prefix}, which matches ${matches.length} walls — reference a unique wall id`
+    const reason = matches.length
+      ? `, which matches ${matches.length} walls — reference a unique wall id`
       : unplacedWall?.(ref)
-        ? `${prefix}, but wall "${ref}" could not be placed (see its own error)`
-        : `${prefix} but no wall has that id or category`;
+        ? `, but wall "${ref}" could not be placed (see its own error)`
+        : ` but no wall has that id or category`;
     diag({
       severity: "error",
-      message,
+      message: `${what} is attached \`on ${ref}\`${reason}`,
       code: "E_ATTACH_WALL_REF",
       span: attach.span,
       ...(!matches.length && onLanding && ref.endsWith(".landing")
