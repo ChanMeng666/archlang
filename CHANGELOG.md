@@ -291,6 +291,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the unassigned floor check keeps its fixed probe. Net perimeter and wall face
   lengths still use the drawing's snap distance.
 
+- A shallow room beside a thick wall could turn an internal door into an entrance, or a gap
+  behind the room could hide a real entrance. The access graph, glazed door daylight and
+  opening schedule now use the floor just past the wall face. The graph and schedule also
+  keep a single room touched near its end when the other side has a room at the centre.
+- Daylight advice no longer suggests a thick exterior wall when the room lies beyond its
+  end by more than the contact tolerance.
+
 ### Changed
 
 - On a wall drawn by points, `retaining left|right` may precede or follow `status`.

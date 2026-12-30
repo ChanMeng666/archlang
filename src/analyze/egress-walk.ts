@@ -4,16 +4,17 @@
  * out of `analyze.ts`, which both load whole (`test/compile-path-off.test.ts`). Pure; charges the step meter.
  */
 import type { StoreyGround } from "./ground-walk.js";
-import { pointInRoomBox, roomBox } from "./rooms.js";
+import { roomBox } from "./rooms.js";
 import type { Point } from "../ast.js";
 import type { ResolvedPlan, RRoom, RDoor, ROpening, ROutdoor } from "../ir.js";
-import { EXTERIOR_NODE, outwardProbe, alongHost } from "./connectors.js";
+import { EXTERIOR_NODE, alongHost, onFace } from "./connectors.js";
+import { doorwaySides, outwardProbe } from "./outward-probe.js";
 import { chargeSteps } from "../expr.js";
 import { pointInPolygon, VERTEX_EPS } from "../geometry/polygon.js";
 import { outdoorRing, groundWalkable } from "../elements/outdoor.js";
 import { edgeIds } from "./edge-ids.js";
 import { edgeConnector } from "./door-pair-spans.js";
-import { wallFaceProbes, type WallSegment } from "../geometry.js";
+import type { WallSegment } from "../geometry.js";
 import type { AccessEdge } from "../analyze.js";
 import { edgeNodes, outdoorsOf, openRunsOf } from "./access-graph.js";
 import { type IdSet, storeyWalkEdges, NO_IDS, outdoorSlabs, roofDecks, unions } from "./storey-walk.js";
@@ -136,7 +137,7 @@ export function egressWalk(
   const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
   const roomIds = new Set(rooms.map((r) => r.id));
   const boxes = rooms.map(roomBox);
-  const onRoom = (p: Point): boolean => boxes.some((b) => pointInRoomBox(p, b));
+  const onRoom = (p: Point, exact: boolean): boolean => boxes.some((b) => onFace(p, b, exact));
   const ways = new Map<string, RDoor | ROpening>(
     ir.elements.filter((e): e is RDoor | ROpening => e.kind === "door" || e.kind === "opening").map((c) => [c.id, c]),
   );
@@ -180,7 +181,7 @@ export function egressWalk(
     let first: EgressEnd | EgressSkip | undefined;
     for (const id of edgeIds(e)) {
       const c = ways.get(id);
-      const p = c && outwardProbe(c, onRoom)?.p;
+      const p = c && outwardProbe(c, onRoom, o.tol)?.p;
       // The outward side cannot be told: never taken for a way out.
       const end: EgressEnd | EgressSkip = p ? openAir(p) : "enclosure-not-read";
       if (typeof end !== "string" && end.to === "outside") return end;
@@ -238,7 +239,9 @@ export function egressWalk(
       // No room on either face: a gate joins what its two faces stand in.
       const c = edgeConnector(e, ways);
       if (!c?.host) return "joins-nothing";
-      const { plus, minus } = wallFaceProbes(c.host, c.at, Math.max(c.host.thickness, 1));
+      const { plus, minus, near } = doorwaySides(c, onRoom, o.tol);
+      // A shallow floor at just one face rules out a freestanding gate.
+      if (near) return "joins-nothing";
       for (const p of [plus, minus]) {
         const end = openAir(p);
         if (typeof end === "string") return end;

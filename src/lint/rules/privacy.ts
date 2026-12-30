@@ -388,7 +388,7 @@ function kitchenNearDoor(ctx: LintContext, e: AccessEdge, to: RRoom): { mm: numb
   if (!c) return null;
   let path: Point[] = [c.at];
   if (c.host) {
-    const faces = connectorFaces(c, ctx.roomRects);
+    const faces = connectorFaces(c, ctx.roomRects, undefined, ctx.rules.tolMm);
     const covers = (i: 0 | 1): number => faces?.[i].cover.find((x) => x.id === to.id)?.mm ?? 0;
     const minus = covers(0);
     const plus = covers(1);
