@@ -1,6 +1,7 @@
 /** Movement phrases and geometry comparisons shared by impact and its lock.
  *  The step meter pays for the segments and jambs before the comparison walks them. */
 import { followsWalls } from "./roof-support.js";
+import { CLEAR_ZONES } from "./ast.js";
 import type { Point } from "./ast.js";
 import type { WallChange } from "./diff.js";
 import { chargeSteps } from "./expr.js";
@@ -96,21 +97,19 @@ function shapeDetail(a: Segment[], b: Segment[]): string {
 const mirrorDetail = (a: { _mirror?: true }, b: { _mirror?: true }): string[] =>
   a._mirror === b._mirror ? [] : [b._mirror ? "mirrored" : "no longer mirrored"];
 
-/** A piece's written `clear front|sides`, where it changed. Compared as it is printed, on the 0.001 mm
+/** A piece's written `clear` zones, where it changed. Compared as it is printed, on the 0.001 mm
  *  lattice: `0.3` and `0.1 + 0.2` are one clearance. */
 function clearDetail(a: RFurniture, b: RFurniture): string {
   const said = (v: number | undefined): string => (v === undefined ? "none" : `${fmt3(v)} mm`);
   const allowed = (list: readonly RClearAllow[] | undefined): string =>
     (list ?? []).map((x) => ` allow ${x.kind}${x.within === undefined ? "" : ` within ${fmt3(x.within)} mm`}`).join("");
-  return (["front", "sides"] as const)
-    .flatMap((side) => {
-      const [was, is] = [said(a._clear?.[side]), said(b._clear?.[side])];
-      const [had, has] = [a._clear?.[`${side}Allow`], b._clear?.[`${side}Allow`]];
-      return was === is && allowKey(had) === allowKey(has)
-        ? []
-        : [`clear ${side} ${was}${allowed(had)} → ${is}${allowed(has)}`];
-    })
-    .join(", ");
+  return CLEAR_ZONES.flatMap((side) => {
+    const [was, is] = [said(a._clear?.[side]), said(b._clear?.[side])];
+    const [had, has] = [a._clear?.[`${side}Allow`], b._clear?.[`${side}Allow`]];
+    return was === is && allowKey(had) === allowKey(has)
+      ? []
+      : [`clear ${side} ${was}${allowed(had)} → ${is}${allowed(has)}`];
+  }).join(", ");
 }
 
 /** A piece's written `clear` and `facing`, where they changed. */

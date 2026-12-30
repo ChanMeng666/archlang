@@ -10,6 +10,7 @@
 import type {
   ArcDirWord,
   AutoDimsMode,
+  ClearZone,
   CompassWord,
   FenceStyle,
   FurnitureAnchor,
@@ -318,11 +319,14 @@ export interface FurnitureJson extends InstanceMark {
   /** `facing <id>` (ADR 0029 §3): re-emitted instead of the resolved `rotate`. Exported for a
    *  piece of the root plan only; a placed instance's piece exports its `rotate`. */
   facing?: string;
-  /** `clear front <mm>` / `clear sides <mm>` (ADR 0029 §4), as declared. */
+  /** `clear front|sides|left|right <mm>` (ADR 0029 §4), as declared. `left` and `right` are the
+   *  piece's own, and neither stands beside `clear_sides`. */
   clear_front?: number;
   clear_sides?: number;
+  clear_left?: number;
+  clear_right?: number;
   /** The `allow <kind> [within <mm>]` clauses of those zones, as declared. */
-  clear_allow?: { front?: ClearAllowJson[]; sides?: ClearAllowJson[] };
+  clear_allow?: { [Z in ClearZone]?: ClearAllowJson[] };
   label?: string;
 }
 

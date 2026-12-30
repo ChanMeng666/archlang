@@ -7,6 +7,7 @@
  * a storey's allowance and a total over the storeys, as `lint()` draws them (`src/lint/plan-steps.ts`).
  */
 
+import { CLEAR_ZONES } from "../ast.js";
 import type { RColumn, RDoor, RFurniture, RWall as RWallFact } from "../ir.js";
 import { type DeclaredWorld, clearWorldOf, measureClear } from "../furniture-relation.js";
 import { RING_READS_PER_STEP } from "../geometry/polygon.js";
@@ -48,12 +49,15 @@ export function furnitureSummaries(
 export function copyFurnitureRows(rows: readonly FurnitureSummary[]): FurnitureSummary[] {
   return rows.map((row) => {
     if (!row.clear) return { ...row };
-    const { front, sides, front_omitted, sides_omitted } = row.clear;
     const clear: NonNullable<FurnitureSummary["clear"]> = {};
-    if (front) clear.front = copyFact(front);
-    if (sides) clear.sides = copyFact(sides);
-    if (front_omitted) clear.front_omitted = { ...front_omitted };
-    if (sides_omitted) clear.sides_omitted = { ...sides_omitted };
+    for (const zone of CLEAR_ZONES) {
+      const fact = row.clear[zone];
+      if (fact) clear[zone] = copyFact(fact);
+    }
+    for (const zone of CLEAR_ZONES) {
+      const omitted = row.clear[`${zone}_omitted`];
+      if (omitted) clear[`${zone}_omitted`] = { ...omitted };
+    }
     return { ...row, clear };
   });
 }
@@ -105,7 +109,7 @@ function clearFacts(
   lists: StoreyAllowance,
 ): NonNullable<FurnitureSummary["clear"]> {
   const out: NonNullable<FurnitureSummary["clear"]> = {};
-  for (const zone of ["front", "sides"] as const) {
+  for (const zone of CLEAR_ZONES) {
     const declared = c[zone];
     if (declared === undefined) continue;
     const passed = c[`${zone}Allow`] && new Map<number, number>();

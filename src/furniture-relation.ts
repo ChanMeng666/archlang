@@ -1,12 +1,12 @@
 /**
- * Furniture clear zones (ADR 0029 §4): the closed-form geometry behind `clear front|sides <mm>`.
+ * Furniture clear zones (ADR 0029 §4): the closed-form geometry behind `clear front|sides|left|right <mm>`.
  *
  * Everything here is pure arithmetic on resolved rectangles and wall segments. The measure is a
  * distance, never a verdict (lint judges it). The geometry of `facing <id>`, and which edge is a
  * piece's front, are in `src/furniture-facing.ts`, re-exported from here.
  */
 
-import type { Point } from "./ast.js";
+import type { ClearZone, Point } from "./ast.js";
 import { backEdgeOfDeg } from "./algebra/d4.js";
 import { doorLeaves, segmentsOfWall, type DoorSwing, type WallSegment } from "./geometry.js";
 import type { RClearAllow, RColumn, RDoor, RFurniture, RWall } from "./ir.js";
@@ -59,6 +59,20 @@ export function stripOn(rect: BBox, edge: RectEdge, depth: number): Strip {
 }
 
 const OPPOSITE: Readonly<Record<RectEdge, RectEdge>> = { top: "bottom", bottom: "top", left: "right", right: "left" };
+
+/** The page edge that is a piece's own left at each back edge: its symbol's left, carried by the turn. */
+const LEFT_OF_BACK: Readonly<Record<RectEdge, RectEdge>> = {
+  top: "left",
+  right: "top",
+  bottom: "right",
+  left: "bottom",
+};
+
+/** The page edge on a piece's own `side`. `mirror` swaps the two, and its back stays. */
+export function ownSideEdge(f: Pick<RFurniture, "rotate" | "_mirror">, side: "left" | "right"): RectEdge {
+  const left = LEFT_OF_BACK[backEdgeOfDeg(f.rotate)];
+  return (side === "left") === !f._mirror ? left : OPPOSITE[left];
+}
 
 /** The strips a `clear front` (one) or `clear sides` (two: the edges beside the back) names. */
 export function clearStrips(rect: BBox, turn: number | undefined, zone: "front" | "sides", depth: number): Strip[] {
@@ -443,13 +457,13 @@ export function nearestColumn(
 }
 
 /** The measured clear depth of a declared zone of `f`: the smallest of its strips (both
- *  sides for `sides`), and what set it. A piece the zone's `allow` lets in is no obstacle.
+ *  sides for `sides`, one for the others), and what set it. A piece the zone's `allow` lets in is no obstacle.
  *  When requested, `passed` records candidates for describe to compare with the final depth.
  *  The columns are read only when `allowance` has the steps for
  *  them; when it is short `columnsOmitted` says which count was, and the depth is the one to everything else. */
 export function measureClear(
   f: RFurniture,
-  zone: "front" | "sides",
+  zone: ClearZone,
   depth: number,
   world: DeclaredWorld,
   allowance: Pick<StoreyAllowance, "take" | "stop">,
@@ -463,7 +477,10 @@ export function measureClear(
 } | null {
   const rect = { x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h };
   let out: { measured: number; by: DeclaredObstacle | null } | undefined;
-  const strips = clearStrips(rect, f.rotate, zone, depth);
+  const strips =
+    zone === "left" || zone === "right"
+      ? [stripOn(rect, ownSideEdge(f, zone), depth)]
+      : clearStrips(rect, f.rotate, zone, depth);
   // Buy both sides together. Each full clip or swing test is paid separately, before it runs.
   const obstacles = world.furniture.length + world.segments.length + world.swings.length;
   if (pairs && (pairs.stop || !pairs.take(Math.ceil((strips.length * obstacles) / RING_READS_PER_STEP)))) return null;

@@ -1,5 +1,5 @@
 /**
- * Lint for the furniture relations (ADR 0029 §6): a declared `clear front|sides <mm>` that
+ * Lint for the furniture relations (ADR 0029 §6): a declared `clear front|sides|left|right <mm>` that
  * measures short, and the undeclared seat check of plan-soundness PS2.11 — a chair at a table
  * or desk whose front faces away from it.
  *
@@ -9,6 +9,7 @@
  */
 
 import { actOnQuarterTurn, inverse } from "../../algebra/d4-ops.js";
+import { CLEAR_ZONES } from "../../ast.js";
 import { pointInRoomBox } from "../../analyze.js";
 import { rectOf } from "../../analyze/size-rect.js";
 import { rectInRoomBox } from "../../analyze/room-kind-checks.js";
@@ -26,6 +27,7 @@ import {
   frontOf,
   frontRayHit,
   measureClear,
+  ownSideEdge,
 } from "../../furniture-relation.js";
 import type { RFurniture } from "../../ir.js";
 import { furnitureNames, prefixedElements } from "../../ir/side-tables.js";
@@ -92,8 +94,11 @@ function moveBackHint(
   if (clear(moved, piece)) return `Move "${piece.id}" back ${pasted(distance)} mm toward the back of "${f.id}".`;
 }
 
+/** Where each zone is, in a warning. */
+const ZONE_PHRASE = { front: "in front", sides: "at each side", left: "on its left", right: "on its right" } as const;
+
 /**
- * A declared `clear front <mm>` or `clear sides <mm>` (ADR 0029 §4) that measures short: a
+ * A declared `clear front|sides|left|right <mm>` (ADR 0029 §4) that measures short: a
  * solid piece, a wall body, a door swing or a column stands inside the zone the author asked to keep
  * free. Fires only on a piece that declares a zone, so no plan without one can see it.
  */
@@ -119,7 +124,7 @@ export const furnClearDeclared: LintRule = {
     zones: for (const f of furniture) {
       const c = f._clear;
       if (!c) continue;
-      for (const zone of ["front", "sides"] as const) {
+      for (const zone of CLEAR_ZONES) {
         const declared = c[zone];
         if (declared === undefined) continue;
         const m = measureClear(f, zone, declared, world, allowance, pairs);
@@ -151,16 +156,18 @@ export const furnClearDeclared: LintRule = {
               : `On "${f.id}", raise the \`within\` value for \`${entry}\` to ${reach} mm.`,
           );
         }
-        const where = zone === "front" ? "in front" : "at each side";
+        // The piece's own left is not the page's once it is turned or mirrored.
+        const edge = zone === "left" || zone === "right" ? ownSideEdge(f, zone) : zone;
         out.push({
           severity: "warning",
           ...(zone === "front" ? { code: "W_FURN_CLEAR_FRONT" } : { code: "W_FURN_CLEAR_SIDES" }),
           ...at(f),
-          message: `The ${pieceName(f)}${inRoomPhrase(f, ctx)} needs ${mm(declared)} mm clear ${where}, but ${o.prose} leaves ${mm(m.measured)} mm (${mm(declared - m.measured)} mm short).${why}`,
+          message: `The ${pieceName(f)}${inRoomPhrase(f, ctx)} needs ${mm(declared)} mm clear ${ZONE_PHRASE[zone]}, but ${o.prose} leaves ${mm(m.measured)} mm (${mm(declared - m.measured)} mm short).${why}`,
           hints: [
             ...hints,
             // Whether a column can move is not in the plan, so only the piece is offered.
             `Move ${m.by.kind === "column" ? `"${f.id}" ${mm(declared - m.measured)} mm further from ${o.hint}` : `${o.hint} or "${f.id}" ${mm(declared - m.measured)} mm apart`}, or lower \`clear ${zone}\` on "${f.id}" if less will do.`,
+            ...(edge === zone ? [] : [`The ${zone} of "${f.id}" is its ${edge} edge on the page.`]),
           ],
         });
       }

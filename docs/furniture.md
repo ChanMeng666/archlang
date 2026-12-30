@@ -22,8 +22,8 @@ The one-line grammar lives in the
 
 A piece is positioned **absolutely** by its top-left corner, **snapped against a
 wall** so its back sits on the wall face, or **anchored inside a room**'s box. The two
-non-absolute modes derive the piece's rotation for you. In any mode, a `clear front` or
-`clear sides` depth can be followed by `allow <kind>` on the same line. Only `clear sides`
+non-absolute modes derive the piece's rotation for you. In any mode, the depth of
+a `clear` zone can be followed by `allow <kind>` on the same line. Every zone but `clear front`
 accepts `within <mm>` after the kind.
 
 | Mode | Grammar | You give | ArchLang derives |
@@ -145,15 +145,29 @@ furniture wardrobe against bed.right clear front 600
   catalogued piece's back on its short side (`E_FACING_TRANSPOSED`, swap the `size`).
 - **`against <room>.<edge>`** backs the piece onto that edge: on the face of the one wall standing
   on the line, or on the line itself. It is the way to reach a wall `walls from rooms` derived.
-- **`clear front|sides <mm>`** is a declaration, never a catalogue default: a wardrobe's front is
+- **`clear front|sides|left|right <mm>`** is a declaration, never a catalogue default: a wardrobe's front is
   approached from the side or behind sliding doors often enough that a fixed number warned on
   correct plans. Declared, it is measured against solid pieces, wall bodies, door swings and columns (an
   obstacle that only touches the zone at a point or along a line leaves it clear). A catalogued
   clearance is a floor: a declared `clear front` shallower than it does not silence
   `W_FURN_CLEARANCE`; both are measured.
+- **`clear left <mm>` and `clear right <mm>`** ask for one side only, such as the open side of a single bed
+  in a corner: `clear right 750`. Write both to give each side its own depth; `clear sides` with either is
+  `E_FURN_CLEAR`. Left and right are the piece's own, the left and right of its symbol at `rotate 0` with its
+  back at the top of the page, not those of someone lying in the bed:
+
+  | `rotate` | The piece's left is this edge on the page | Its right |
+  |---|---|---|
+  | 0 | left | right |
+  | 90 | top | bottom |
+  | 180 | right | left |
+  | 270 | bottom | top |
+
+  A turn that `facing` or `against` derives counts the same, and `mirror` swaps the two. In
+  `against wall … side left`, `left` is a side of the wall, not of the piece.
 - **`allow <kind> [within <mm>]`** after a `clear` zone names a kind of piece that may stand in it, such
   as a bedside table beside a bed: `clear sides 750 allow bedside_table within 600`. Everything else is
-  still an obstacle, a wardrobe behind the table included. `within`, on `clear sides` only, is measured from the piece's own back
+  still an obstacle, a wardrobe behind the table included. `within`, on any zone but `clear front`, is measured from the piece's own back
   edge, a bed's head. The part beside the bed may reach exactly that distance. If it reaches farther,
   lint suggests how far to move it back when possible and which `within` value would include it.
   Without `within` the piece may stand anywhere in the zone.
@@ -835,7 +849,7 @@ furniture and fixture rules (each documented in the [error catalog](error-codes.
 | `W_FURN_CLEARANCE` | furniture blocks the space in front of a fixture. A kitchen sink, basin or WC also needs clearance from a washer, dryer, dishwasher, fridge or stove, unless walls hide it completely. Another sanitary fixture, a worktop or a `column` counts only when it stands at the middle of the front and leaves less than 330 mm there (`frontBodyDepthMm`), so a compact bathroom or a galley kitchen stays quiet. Pieces and columns that touch are read as one. At a WC an edge on the centreline counts; at a sink or basin the piece must pass the middle. Where a curved wall crosses the middle of the space, no other sanitary fixture or worktop there is judged; an appliance or a `column` is not judged where a curved wall could hide the whole of it (`curved-front-wall` in the coverage report). Underlays and overhead pieces are exempt. If the sink, basin or WC overlaps the blocker, that pair gets only `W_FURNITURE_OVERLAP` |
 | `W_ROOM_NO_FIXTURE` | a bath / WC / kitchen room with none of the relevant fixtures |
 | `W_SWING_OBSTRUCTED` | a door leaf or swing arc sweeping onto a fixture or into a `column` |
-| `W_FURN_CLEAR_FRONT` / `W_FURN_CLEAR_SIDES` | a declared `clear front` / `clear sides` depth with a solid piece, a wall body, a door swing or a column inside it |
+| `W_FURN_CLEAR_FRONT` / `W_FURN_CLEAR_SIDES` | a declared `clear front` depth / a declared `clear sides`, `clear left` or `clear right` depth with a solid piece, a wall body, a door swing or a column inside it |
 | `W_FURNITURE_ON_VOID` | a piece, a rug as much as a wardrobe, standing on a `void` of its own storey, a lift shaft or an escalator: there is no floor there |
 | `W_SEAT_FACING_AWAY` | a chair, office chair or outdoor chair within 600 mm of a table or desk whose front faces away from every one of them (`seatTableReachMm`) |
 | `W_FOOTPRINT_TRANSPOSED` | a piece of a family that comes in one shape (bed, bunk bed, crib, bath, WC, bidet, `sofa_l`, loveseat, bar counter, TV, mirror, treadmill) whose symbol frame has its long side where the catalogue footprint has its short one, by at least 5:4, so it draws turned a quarter: `sofa_l … size 900x2400` with no `rotate`. A family sold in both shapes (wardrobe, filing cabinet, locker, sink) is not judged |

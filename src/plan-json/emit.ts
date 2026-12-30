@@ -7,6 +7,7 @@
  * number round-trips. It charges nothing to the step meter; it only parses.
  */
 
+import { CLEAR_ZONES } from "../ast.js";
 import type { PlanNode, UseKind } from "../ast.js";
 import { mod360 } from "../algebra/d4.js";
 import type { Diagnostic } from "../diagnostics.js";
@@ -386,7 +387,7 @@ function emitFurniture(f: FurnitureJson): string {
   else if (typeof f.rotate === "number" && !f.against_wall && !f.against_edge)
     line += ` rotate ${num(mod360(f.rotate))}`;
   if (f.mirror === true) line += " mirror";
-  for (const zone of ["front", "sides"] as const) {
+  for (const zone of CLEAR_ZONES) {
     const depth = f[`clear_${zone}`];
     if (typeof depth !== "number") continue;
     line += ` clear ${zone} ${num(depth)}`;

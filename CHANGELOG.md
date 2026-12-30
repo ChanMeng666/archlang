@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Ask for clear space on one side of a piece with `clear left <mm>` or `clear right <mm>`, for example
+  a single bed with its other side against a wall. Left and right are the piece's own and turn with it, and
+  `mirror` swaps them. Write both to give each side its own depth and `allow`. `clear sides` already
+  asks for both, so `clear left` or `clear right` beside it is `E_FURN_CLEAR`. A short side is
+  `W_FURN_CLEAR_SIDES`, and on a turned piece the hint names the edge on the page. `describe()` reports
+  `clear.left` and `clear.right`, and Plan JSON has `clear_left`, `clear_right` and the same keys in `clear_allow`.
+
 ### Fixed
 
 - `archlang suggest` checks that adding a proposed door or window compiles without errors and

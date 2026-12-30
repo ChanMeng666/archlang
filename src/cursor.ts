@@ -2,6 +2,7 @@
  * Expressions of resolved element statements, in source order. The resolver's AF3 sweep
  * only sees elements. The full statement table and plugin checks live in cursor-reads.ts.
  */
+import { CLEAR_ZONES } from "./ast.js";
 import type { AstElement, ExprPoint, FloorClause, OpeningAttach, Statement, WallArcNode } from "./ast.js";
 import type { Expr } from "./expr.js";
 
@@ -127,10 +128,11 @@ export const ELEMENT_EXPRS: ExpressionRows<AstElement> = {
     if (s.size) out.push(s.size.w, s.size.h);
     if (s.label) out.push(s.label);
     if (s.rotate !== undefined) out.push(s.rotate);
-    if (s.clear?.front !== undefined) out.push(s.clear.front);
-    for (const a of s.clear?.frontAllow ?? []) if (a.within !== undefined) out.push(a.within);
-    if (s.clear?.sides !== undefined) out.push(s.clear.sides);
-    for (const a of s.clear?.sidesAllow ?? []) if (a.within !== undefined) out.push(a.within);
+    for (const zone of s.clear ? CLEAR_ZONES : []) {
+      const depth = s.clear?.[zone];
+      if (depth !== undefined) out.push(depth);
+      for (const a of s.clear?.[`${zone}Allow`] ?? []) if (a.within !== undefined) out.push(a.within);
+    }
   },
   dim: (s, out) => {
     // `from`/`to` are placeholders with no source position on the curve form — see the

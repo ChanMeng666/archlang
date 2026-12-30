@@ -741,7 +741,7 @@ export interface FurnitureNode extends NodeBase {
   againstEdge?: FurnitureAgainstEdge;
   /** `facing <id>` (ADR 0029 §3): the quarter-turn is derived from the target. */
   facing?: { target: string; span: Span };
-  /** `clear front <mm>` / `clear sides <mm>` (ADR 0029 §4): declared free depths and what may stand
+  /** `clear front|sides|left|right <mm>` (ADR 0029 §4): declared free depths and what may stand
    *  in them, read by lint and `describe()` only. */
   clear?: FurnitureClear;
 }
@@ -761,10 +761,17 @@ export interface FurnitureClear {
   frontSpan?: Span;
   sides?: Expr;
   sidesSpan?: Span;
-  /** The `allow` clauses after `clear front <mm>` and after `clear sides <mm>`, in source order. */
+  /** One side only, the piece's own left or right (its symbol's at `rotate 0`). */
+  left?: Expr;
+  leftSpan?: Span;
+  right?: Expr;
+  rightSpan?: Span;
+  /** The `allow` clauses after each zone's depth, in source order. */
   frontAllow?: FurnitureAllow[];
   sidesAllow?: FurnitureAllow[];
-  /** The span of a repeated `clear front` or `clear sides` clause, refused at resolve. */
+  leftAllow?: FurnitureAllow[];
+  rightAllow?: FurnitureAllow[];
+  /** The span of a repeated `clear` zone, refused at resolve. */
   dupSpan?: Span;
 }
 
@@ -777,8 +784,8 @@ export interface FurnitureAllow {
   span: Span;
 }
 
-/** The two `clear` zones, canonical order (`clear front <mm>`, `clear sides <mm>`). */
-export const CLEAR_ZONES = Object.freeze(["front", "sides"] as const);
+/** The `clear` zones, canonical order. `left` and `right` are the piece's own; `sides` is both. */
+export const CLEAR_ZONES = Object.freeze(["front", "sides", "left", "right"] as const);
 export type ClearZone = (typeof CLEAR_ZONES)[number];
 
 /** The two endpoint-reference words a `dim` may lead with, canonical order — one source

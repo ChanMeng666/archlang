@@ -930,6 +930,16 @@
             "exclusiveMinimum": 0,
             "description": "Declared clear depth (mm) at each side."
           },
+          "clear_left": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Declared clear depth (mm) on the piece's own left; not beside clear_sides."
+          },
+          "clear_right": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Declared clear depth (mm) on the piece's own right; not beside clear_sides."
+          },
           "clear_allow": {
             "type": "object",
             "additionalProperties": false,
@@ -952,6 +962,48 @@
                 }
               },
               "sides": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "description": "A furniture kind, matched by family."
+                    },
+                    "within": {
+                      "type": "number",
+                      "exclusiveMinimum": 0,
+                      "description": "How far (mm) from the piece's back edge it may reach."
+                    }
+                  }
+                }
+              },
+              "left": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "description": "A furniture kind, matched by family."
+                    },
+                    "within": {
+                      "type": "number",
+                      "exclusiveMinimum": 0,
+                      "description": "How far (mm) from the piece's back edge it may reach."
+                    }
+                  }
+                }
+              },
+              "right": {
                 "type": "array",
                 "items": {
                   "type": "object",

@@ -8,6 +8,7 @@
  */
 
 import {
+  CLEAR_ZONES,
   ARC_DIRS,
   AUTO_DIMS_MODES,
   COMPASS_DIRECTIONS,
@@ -198,7 +199,7 @@ function clearAllow(f: Record<string, unknown>, path: string, val: Validator): v
     val.err(at, "expected an object");
     return;
   }
-  for (const zone of ["front", "sides"] as const) {
+  for (const zone of CLEAR_ZONES) {
     const list = lists[zone];
     if (list === undefined) continue;
     if (!Array.isArray(list)) {
@@ -216,7 +217,7 @@ function clearAllow(f: Record<string, unknown>, path: string, val: Validator): v
       if (!(isStr(kind) && isLexWord(kind)) || ALLOW_NO_KIND.has(kind) || ALLOW_KEPT.has(kind))
         val.err(`${here}/kind`, "expected a furniture kind that `allow` takes");
       if (within === undefined) continue;
-      if (zone === "front") val.err(`${here}/within`, "belongs to `sides` only");
+      if (zone === "front") val.err(`${here}/within`, "does not belong to `front`");
       else if (!(isNum(within) && within > 0)) val.err(`${here}/within`, "expected a positive number");
     }
   }
@@ -1047,9 +1048,13 @@ function validateFurniture(f: unknown, path: string, val: Validator, inComponent
   if (selector !== undefined && !(isStr(selector) && SEGMENT_SELECT_PATTERNS.some((re) => re.test(selector))))
     val.err(`${path}/segment_select`, "expected `north|south|east|west` or `containing <room>.<edge>`");
   if (selector !== undefined && !isStr(f.against_wall)) val.err(`${path}/segment_select`, "needs `against_wall`");
-  for (const k of ["clear_front", "clear_sides"] as const)
-    if (f[k] !== undefined && !(isNum(f[k]) && (f[k] as number) > 0))
-      val.err(`${path}/${k}`, "expected a positive number");
+  for (const zone of CLEAR_ZONES) {
+    const k = `clear_${zone}` as const;
+    if (f[k] === undefined) continue;
+    if (!(isNum(f[k]) && (f[k] as number) > 0)) val.err(`${path}/${k}`, "expected a positive number");
+    if ((zone === "left" || zone === "right") && f.clear_sides !== undefined)
+      val.err(`${path}/${k}`, "cannot stand beside `clear_sides`, which is both sides");
+  }
   clearAllow(f, path, val);
   if (f.rotate !== undefined) {
     const at = `${path}/rotate`;

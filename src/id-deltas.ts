@@ -5,6 +5,7 @@
  */
 import { isPluginStatement } from "./parser.js";
 import { followsWalls } from "./roof-support.js";
+import { CLEAR_ZONES } from "./ast.js";
 import type { ComponentDef, PlanNode, Statement } from "./ast.js";
 import { type StatementIndex, walkComponents } from "./analyze/depends.js";
 import { statementBodies } from "./cursor-walk.js";
@@ -123,9 +124,9 @@ export function writtenAside(e: ResolvedElement): Record<string, unknown> {
     case "furniture":
       return {
         mirror: e._mirror,
-        clear: [e._clear?.front, e._clear?.sides].map(printed),
-        ...(e._clear?.frontAllow || e._clear?.sidesAllow
-          ? { allow: [e._clear.frontAllow, e._clear.sidesAllow].map(allowKey) }
+        clear: CLEAR_ZONES.map((zone) => printed(e._clear?.[zone])),
+        ...(CLEAR_ZONES.some((zone) => e._clear?.[`${zone}Allow`])
+          ? { allow: CLEAR_ZONES.map((zone) => allowKey(e._clear?.[`${zone}Allow`])) }
           : {}),
         facing: e._facing,
       };

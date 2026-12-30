@@ -183,6 +183,11 @@ describe("arch transform --scale: which numbers scale", () => {
       "  furniture bed at (1000, 2000) size 900x2000 clear sides 700 allow nightstand within 600",
       "  furniture bed at (500, 1000) size 900x2000 clear sides 700 allow nightstand within 600",
     ],
+    [
+      "furniture: a clear side stays",
+      "  furniture bed at (1000, 2000) size 900x2000 clear left 700 clear right 600",
+      "  furniture bed at (500, 1000) size 900x2000 clear left 700 clear right 600",
+    ],
     ["column: size stays", "  column at (3000, 3000) size 300x300", "  column at (1500, 1500) size 300x300"],
     [
       "stair: footprint stays",

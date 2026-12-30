@@ -49,7 +49,7 @@ lint, never solved.** Nothing here searches, and every case with no single answe
       | in <room> centered | in <room> anchor <a> [flush] [inset <mm>] )
       [size WxH] [label "…"]
       [rotate 0|90|180|270 | facing <id>]
-      [clear front <mm> [<allow>]…] [clear sides <mm> [<allow>]…]
+      [clear front <mm> [<allow>]…] [clear sides <mm> [<allow>]… | [clear left <mm> [<allow>]…] [clear right <mm> [<allow>]…]]
       [in <room>]
 
     <allow> = allow <kind> [within <mm>]
@@ -210,6 +210,14 @@ reason ([ADR 0041](0041-expected-warnings.md)). A `clear front` with an `allow` 
 replaces the catalogue's clearance at any depth: `W_FURN_CLEARANCE` keeps running beside
 `W_FURN_CLEAR_FRONT`, and both may report one obstacle.
 
+*Amended 2026-12-30:* `clear left <mm>` and `clear right <mm>` name one of the two `sides` strips, each with
+its own depth and `allow`, for a piece with one side against a wall. Left is the piece's own: its symbol's left at
+`rotate 0`, with the back at the top of the page. The final turn carries it, however that was given, and `mirror`
+swaps the pair, so a `place`d instance needs nothing more. `sides` beside either is `E_FURN_CLEAR`, since it states one
+strip twice. The code is `W_FURN_CLEAR_SIDES`; on a piece whose left is not the page's, a hint names the edge.
+`left of` and `right of` stay refused (Alternatives): they need the target's frame, and this needs only the piece's
+own, as `front` does.
+
 ### 5. Facts
 
 `describe()`'s `furniture[]` row gains, each only when declared, so every other row is unchanged:
@@ -219,15 +227,15 @@ replaces the catalogue's clearance at any depth: `W_FURN_CLEARANCE` keeps runnin
   present only when there is one, as `freedom.openings.relational` is);
 - `facing: "<target id>"` for §3 (the derived turn is the row's existing `rotate`); inside a
   `place`d instance the id is namespaced as the row's own id is;
-- `clear: { front?: { declared, measured }, sides?: { declared, measured } }` for §4, `measured`
-  being the §4 measure (the smaller of the two sides). A zone also carries
+- `clear: { front?: { declared, measured }, sides?: { declared, measured } }` for §4, with `left` and `right` in the
+  same shape, `measured` being the §4 measure (the smaller of the two sides). A zone also carries
   `columns_omitted: "budget" | "plan-budget"` when the step budget ran out before the columns were
   read (as a room's `adjacent_omitted`); `measured` is then the depth to everything else. A zone with
   an `allow` lists up to 50 ids of pieces let in that stand nearer than `measured`, once each in
   source order, in `allowed`. The list may be shorter if it reaches its work limit.
   `allowed_omitted` counts any remaining qualifying ids.
 
-Plan JSON gains `against_edge`, `facing`, `clear_front`, `clear_sides` and `clear_allow` on `FurnitureJson`,
+Plan JSON gains `against_edge`, `facing`, `clear_front`, `clear_sides`, `clear_left`, `clear_right` and `clear_allow` on `FurnitureJson`,
 additive, and round-trips them; a payload with `facing` re-emits `facing <id>` and not its
 resolved `rotate`.
 
@@ -236,7 +244,7 @@ resolved `rotate`.
 | Code | When | Default |
 |---|---|---|
 | `W_FURN_CLEAR_FRONT` | a declared `clear front` measures short | on (declared only) |
-| `W_FURN_CLEAR_SIDES` | a declared `clear sides` measures short on either side | on (declared only) |
+| `W_FURN_CLEAR_SIDES` | a declared `clear sides` measures short on either side, or a `clear left` or `clear right` on its own | on (declared only) |
 | `W_SEAT_FACING_AWAY` | undeclared: a seat with a table or desk within 600 mm whose front ray enters no table or desk within 600 mm | on |
 
 Messages name things as a person would ("The wardrobe in Bedroom 2 needs 600 mm clear in front;
@@ -294,7 +302,7 @@ is explained one by one and a real defect is fixed, never blessed.
 | `E_FACING_CONFLICT` | `Furniture "<id>" states its turn twice, by facing and by rotate (or by against); keep one` |
 | `E_FACING_SYMMETRIC` | `A <category> has no front, so it cannot face anything; drop facing` |
 | `E_FACING_TRANSPOSED` | `Facing "<t>" puts the back of <category> "<id>" on its short side; write size <h>x<w>` |
-| `E_FURN_CLEAR` | `clear front / clear sides needs a positive depth in mm, or is written twice`; an `allow` names a kind twice, or `any`, `door`, `wall` or `column`, or its `within` is not positive, is too large or is on `clear front` |
+| `E_FURN_CLEAR` | `clear <zone> needs a positive depth in mm, or is written twice`; `clear sides` stands beside `clear left` or `clear right`; an `allow` names a kind twice, or `any`, `door`, `wall` or `column`, or its `within` is not positive, is too large or is on `clear front` |
 | `E_FURN_AGAINST` (reused) | the §2 cases, each naming the room edge |
 
 Each has a catalogue entry in `src/error-catalog.ts` with an executed example, a span on the

@@ -13,6 +13,7 @@
  * this module.
  */
 
+import { CLEAR_ZONES } from "./ast.js";
 import type {
   ExprPoint,
   FloorClause,
@@ -313,7 +314,10 @@ export function statementText(s: LeafStatement): Doc {
         (list ?? [])
           .map((a) => ` allow ${a.kind}${a.within !== undefined ? ` within ${exprStr(a.within)}` : ""}`)
           .join("");
-      const clear = `${s.clear?.front !== undefined ? ` clear front ${exprStr(s.clear.front)}${allowed(s.clear.frontAllow)}` : ""}${s.clear?.sides !== undefined ? ` clear sides ${exprStr(s.clear.sides)}${allowed(s.clear.sidesAllow)}` : ""}`;
+      const clear = CLEAR_ZONES.map((zone) => {
+        const depth = s.clear?.[zone];
+        return depth === undefined ? "" : ` clear ${zone} ${exprStr(depth)}${allowed(s.clear?.[`${zone}Allow`])}`;
+      }).join("");
       return `furniture ${id}${s.category} ${pos}${s.size ? ` size ${sizeStr(s.size)}` : ""}${s.label ? ` label ${exprStr(s.label)}` : ""}${s.rotate ? ` rotate ${exprStr(s.rotate)}` : ""}${facing}${s.mirror ? " mirror" : ""}${clear}${roomTail}`;
     }
     case "strip": {

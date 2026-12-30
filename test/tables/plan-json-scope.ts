@@ -197,9 +197,9 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
     note: "`against_wall` (`segment`, `segment_select`, `offset`, `side`) or `against_edge`; `rotate` un-turns the size",
   },
   {
-    form: "furniture … facing <id> | clear front|sides [allow <kind> [within <mm>]]",
+    form: "furniture … facing <id> | clear front|sides|left|right [allow <kind> [within <mm>]]",
     status: "round-trips",
-    note: "`facing` on a piece of the plan itself (inside a `place`, its resolved `rotate`), `clear_front`, `clear_sides`, `clear_allow`",
+    note: "`facing` on a piece of the plan itself (inside a `place`, its resolved `rotate`), `clear_front`, `clear_sides`, `clear_left`, `clear_right`, `clear_allow`",
   },
   { form: "dim (x,y)->(x,y)", status: "round-trips", note: "`dims[]`" },
   { form: "dim faces|clear", status: "by-result", note: "its resolved two ends; the law fixtures hold the bytes" },

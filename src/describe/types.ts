@@ -418,14 +418,18 @@ export interface FurnitureSummary {
   /** The `facing <id>` target (ADR 0029 §3); the derived turn is {@link FurnitureSummary.rotate}.
    *  Present only when declared. */
   facing?: string;
-  /** The declared `clear front|sides` depths and the depth measured free (ADR 0029 §4), the
-   *  smaller side for `sides`. Present only when declared. */
+  /** The declared `clear` depths and the depth measured free (ADR 0029 §4), the smaller side for
+   *  `sides`; `left` and `right` are the piece's own. Present only when declared. */
   clear?: {
     front?: ClearFact;
     sides?: ClearFact;
+    left?: ClearFact;
+    right?: ClearFact;
     /** A zone whose obstacle scan did not finish has no measured depth. */
     front_omitted?: { declared: number; reason: "budget" | "plan-budget" };
     sides_omitted?: { declared: number; reason: "budget" | "plan-budget" };
+    left_omitted?: { declared: number; reason: "budget" | "plan-budget" };
+    right_omitted?: { declared: number; reason: "budget" | "plan-budget" };
   };
 }
 

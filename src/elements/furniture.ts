@@ -10,6 +10,7 @@
 
 import { determinant, innerProduct, pointAt, translated } from "../algebra/coordinates.js";
 import type {
+  ClearZone,
   FurnitureAgainstEdge,
   FurnitureAllow,
   FurnitureAnchor,
@@ -302,7 +303,7 @@ export const furniture: ElementDef = {
         },
       },
       {
-        // `clear front <mm>` / `clear sides <mm>` (ADR 0029 §4): declarations, each at most once,
+        // `clear front|sides|left|right <mm>` (ADR 0029 §4): declarations, each at most once,
         // a repeat recorded for resolve (`dupSpan`). `allow <kind> [within <mm>]` belongs to the zone it follows.
         word: "clear",
         rank: 4,
@@ -310,21 +311,23 @@ export const furniture: ElementDef = {
         read() {
           const kw = ctx.next();
           const z = ctx.eatIdent();
-          if (z.value !== "front" && z.value !== "sides")
-            failNear(ctx, `Expected \`front\` or \`sides\` after \`clear\` but found "${z.value}"`, CLEAR_ZONES, z);
+          const zone = CLEAR_ZONES.find((w) => w === z.value);
+          if (!zone)
+            return failNear(
+              ctx,
+              `Expected \`front\`, \`sides\`, \`left\` or \`right\` after \`clear\` but found "${z.value}"`,
+              CLEAR_ZONES,
+              z,
+            );
           const v = ctx.parseExpr();
           const span = { start: kw.start, end: ctx.peek(-1).end };
           const allow = eatAllows(ctx);
           const c: FurnitureClear = clear ?? {};
-          if (c[z.value] !== undefined) c.dupSpan ??= span;
-          else if (z.value === "front") {
-            c.front = v;
-            c.frontSpan = span;
-            if (allow.length > 0) c.frontAllow = allow;
-          } else {
-            c.sides = v;
-            c.sidesSpan = span;
-            if (allow.length > 0) c.sidesAllow = allow;
+          if (c[zone] !== undefined) c.dupSpan ??= span;
+          else {
+            c[zone] = v;
+            c[`${zone}Span`] = span;
+            if (allow.length > 0) c[`${zone}Allow`] = allow;
           }
           clear = c;
         },
@@ -346,7 +349,7 @@ export const furniture: ElementDef = {
     ]);
     // A word that begins no statement here, so nothing that parsed is refused.
     if (isClause(ctx, "allow") && !ctx.isStatementStart("allow"))
-      ctx.fail("`allow` follows a `clear front <mm>` or `clear sides <mm>`, on the same line");
+      ctx.fail("`allow` follows the depth of a `clear` zone, e.g. `clear sides <mm>`, on the same line");
     const node: FurnitureNode = {
       kind: "furniture",
       id,
@@ -1373,9 +1376,9 @@ function eatAllows(ctx: ParseCtx): FurnitureAllow[] {
   return out;
 }
 
-/** The `allow` clauses of one zone, evaluated: a kind each once by family, `within` positive and on `sides` only. */
+/** The `allow` clauses of one zone, evaluated: a kind each once by family, `within` positive and never on `front`. */
 function resolveAllows(
-  zone: "front" | "sides",
+  zone: ClearZone,
   list: readonly FurnitureAllow[],
   ctx: ResolveCtx,
   refuse: (message: string, span: Span) => void,
@@ -1411,27 +1414,33 @@ function resolveAllows(
   return out;
 }
 
-/** `clear front|sides <mm>` evaluated (ADR 0029 §4): positive, finite, in range, each once. */
+/** `clear front|sides|left|right <mm>` evaluated (ADR 0029 §4): positive, finite, in range, each once, and
+ *  `sides` never beside the `left` or `right` it already states. */
 function resolveClear(id: string, c: FurnitureClear, ctx: ResolveCtx): RFurniture["_clear"] {
   const refuse = (message: string, span: Span | undefined): void =>
     ctx.diag({ severity: "error", code: "E_FURN_CLEAR", message: `Furniture "${id}" ${message}`, span });
   if (c.dupSpan) refuse("writes the same `clear` zone twice; keep one", c.dupSpan);
   const out: NonNullable<RFurniture["_clear"]> = {};
-  const take = (zone: "front" | "sides", e: FurnitureClear["front"], span: Span | undefined): void => {
-    if (e === undefined) return;
+  const own = c.left !== undefined ? "left" : c.right !== undefined ? "right" : undefined;
+  if (c.sides !== undefined && own) {
+    const [both, one] = [c.sidesSpan, c[`${own}Span`]];
+    const later = both && one && both.start > one.start ? both : one;
+    refuse(`writes \`clear sides\` and \`clear ${own}\`, which ask for that side twice; keep one`, later);
+  }
+  for (const zone of CLEAR_ZONES) {
+    const [e, span] = [c[zone], c[`${zone}Span`]];
+    if (e === undefined) continue;
     const v = evaluateIn(ctx, e);
     const written = c[`${zone}Allow`];
     const allow = written && resolveAllows(zone, written, ctx, refuse);
     if (!Number.isFinite(v) || v <= 0 || v > MODEL_RANGE_MM) {
       refuse(`\`clear ${zone}\` needs a positive depth in mm, at most ${MODEL_RANGE_MM}`, span);
-      return;
+      continue;
     }
     out[zone] = v;
     if (allow?.length) out[`${zone}Allow`] = allow;
-  };
-  take("front", c.front, c.frontSpan);
-  take("sides", c.sides, c.sidesSpan);
-  return out.front !== undefined || out.sides !== undefined ? out : undefined;
+  }
+  return CLEAR_ZONES.some((zone) => out[zone] !== undefined) ? out : undefined;
 }
 
 /** `against <room>.<edge>[ offset <mm>]` as written, for `describe()`. */

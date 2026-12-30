@@ -412,7 +412,7 @@ export const KEYWORDS = {
     // this file's standing rule is that a word appears in exactly one category once.
     // `none` earns its place twice over: it is also the `wall … material none` value.
     "none",
-    // `furniture … clear front|sides <mm>` (ADR 0029 §4): the two zones `clear` names.
+    // `furniture … clear front|sides|left|right <mm>` (ADR 0029 §4): `left` and `right` are above.
     "front",
     "sides",
     "lawn",
