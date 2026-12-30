@@ -180,6 +180,23 @@ describe("each criterion's declared cost bounds the work its judge counts", () =
     expect(r7.evidence_more).toBe(32);
   }, 120_000);
 
+  it("keeps work bounded for a row of bedrooms with a window in each", () => {
+    const src = `plan "Bedrooms" {
+      wall id=x exterior thickness 450 { (0,0) (420000,0) }
+      for i in 0..140 {
+        room at (i * 3000,0) size 3000x3000 uses bedroom
+        window on x at 1500 + i * 3000 width 1200
+      }
+    }`;
+    const report = taste(src);
+    expect(report.ok).toBe(true);
+    expect(report.coverage.rooms).toBe(140);
+    expect(report.criteria.filter((c) => c.reason === "taste-budget").map((c) => c.id)).toEqual([]);
+    expect(report.criteria.find((c) => c.id === "R12")).toMatchObject({ score: 0.5, measured: { num: 1, den: 1 } });
+    const row = tasteWork(src).find((c) => c.id === "R12")!;
+    expect(row.work).toBeLessThanOrEqual(row.cost);
+  });
+
   it("on a generated pair of storeys of 40 wet rooms each, where R20 does real work", () => {
     const src = stackPlan(40);
     const r20 = tasteWork(src).find((r) => r.id === "R20")!;
