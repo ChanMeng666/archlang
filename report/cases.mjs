@@ -8,6 +8,16 @@ const gaps = [
   "strip right at (0,0) gap 12.7 height 3048 { room id=a size 2819.4 room id=b size 3048 }",
 ].map((s) => "grid 25.4\n" + s);
 const cases = {
+  S1: ["against wall w segment north side left", "against wall w segment 0 side left", "at (1900,100)"].map(
+    (
+      z,
+    ) => `wall id=w exterior thickness 200 { (0,0) (5000,0) (5000,-4000) (2000,-4000) arc (0,0) radius 5000 cw major close }
+furniture id=f desk ${z} size 1200x600`,
+  ),
+  S1d: ["north", "0"].map(
+    (z) => `wall id=w exterior thickness 200 { (0,0) (4000,0) arc (0,0) radius 2000 cw close }
+furniture id=f desk against wall w segment ${z} side left size 1200x600`,
+  ),
   V1: [0, 0.1].map(
     (x) => `component c() {
  room id=a at (0,0) size 1200x3000 label "A"
@@ -55,6 +65,14 @@ for (const [key, pair] of Object.entries(cases)) {
         ...(key === "V1" && {
           well: d.voids[0],
           outline: c.svg.match(/<g id="A-FLOR-OVHD".*?<\/g>/s)[0].split("\n")[1],
+        }),
+        ...(key.startsWith("S1") && {
+          furniture: d.furniture,
+          desk: c.svg
+            ?.match(/<g id="A-FURN".*?<\/g>/s)?.[0]
+            .split("\n")[1]
+            .slice(0, 40),
+          errors: c.diagnostics.map((x) => x.message),
         }),
         ...(key === "G1" && {
           leaf: c.svg.match(/<g id="A-DOOR".*?<\/g>/s)[0].split("\n")[2],

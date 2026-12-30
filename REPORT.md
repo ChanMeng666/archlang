@@ -8,7 +8,7 @@ I compared symptoms and causes with [cards.md](docs/plans/product-roadmap/cards.
 
 ## Replay
 
-Run `node report/cases.mjs` from the root. The four targeted groups contain ten drawings, six with a confirmed error. These are fixed inputs with no random sampling. Each block below is the body of `plan "P" { … }`. The script prints a complete input with a second argument A, B or C. CLI cross-check for G1, with the same substitution available for each id:
+Run `node report/cases.mjs` from the root. The six targeted groups contain fifteen drawings, eight with a confirmed error. These are fixed inputs with no random sampling. Each block below is the body of `plan "P" { … }`. The script prints a complete input with a second argument A, B or C. CLI cross-check for G1, with the same substitution available for each id:
 
 ```sh
 for side in A B; do
@@ -19,6 +19,32 @@ done
 ```
 
 ## Confirmed findings in severity order
+
+### P1 · S1 · A compass selector silently chooses the opposite wall and turns a desk through 180°
+
+Run `node report/cases.mjs S1`. B substitutes `segment 0` for `segment north`. C replaces the whole placement with `at (1900,100)`.
+
+```arch
+wall id=w exterior thickness 200 {
+ (0,0) (5000,0) (5000,-4000) (2000,-4000) arc (0,0) radius 5000 cw major close
+}
+furniture id=f desk against wall w segment north side left size 1200x600
+```
+
+| Observed | A · north | B · segment 0 and C · coordinates |
+|---|---|---|
+| compile | ok, no diagnostics | ok, no diagnostics |
+| SVG A-FURN path starts | M 4094,-4100 L 2906,-4100 | M 1906,100 L 3094,100 |
+| describe furniture[0].rotate | 180 | omitted (0) |
+| lint | W_FURNITURE_WALL_COLLISION, “200 mm into its 200 mm thickness” | [] |
+
+**Expected B and C.** [Segment selectors](docs/language-reference.md#furniture) (2831–2843) says a selector “resolves to exactly that number, so the plan draws, describes and lints as if the number were written”. The arc has centre (5000,0). Its radii to the two endpoints are (−3000,−4000) and (−5000,0). The clockwise major arc goes around the top, right and bottom. The floor is below segment 0 and above segment 2. Only 0 faces north. The back of the desk goes 100 mm below y = 0, centred at x = 2500. A instead uses the wall at y = −4000. This is a silent change of host, position and rotation.
+
+**Smaller refusal with the same cause.** Run `node report/cases.mjs S1d`. Keep the furniture line and use `wall id=w exterior thickness 200 { (0,0) (4000,0) arc (0,0) radius 2000 cw close }`. A reports `E_SEGMENT_SELECT`, “wall \"w\" encloses no area”, with no desk or SVG. B (`segment 0`) compiles, draws the path starting at 1406,100 and lints cleanly. A lower semicircle encloses 2,000,000π mm². Its diameter is its sole north-facing segment.
+
+**Trace.** `src/segment-select.ts` → `selectSegment` computes orientation from endpoint cross products alone, then `facing` uses that sign for every straight segment. The chord polygon has signed double area −32,000,000 mm² in S1 and zero in S1d. The missing circular segment reverses the first sign and makes the second positive. `src/elements/furniture.ts` → `placeAgainst` trusts the selection. `src/lint/rules/furniture.ts` → `furnitureWallCollision.check` sees the displaced desk.
+
+**Duplicate check.** No match in 34–41 or cards. RM9.616 mentions `segment containing` and decimal incidence. RM9.742 and RM9.789 concern doors on curved segments. S1 uses integer coordinates, a compass selector and a straight backing segment. Hunt 34 G1 is a jamb at an arc joint.
 
 ### P1 · G1 · Midpoint placement moves a door by 73.63 mm and suppresses the thin-pier warning
 
