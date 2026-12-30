@@ -9204,6 +9204,20 @@ plan "P" {
 
 **验收。** 手动触发一次：各平台跑到的测试文件总数与拆分前相同，两份报告齐全，四项测试 25 分钟内全部结束。故意弄红一片，整次运行与发版前的检查都判为红。
 
+<a id="rm9-826"></a>
+
+### RM9.826 · 床边净空：只管一侧，并允许床头柜（外部用户，issue 2731） — `todo` · P1 · 未估 · 依赖无
+
+**现状。** LB-Mike 提议，已在 1.84.0 的候选版上核实。床两侧写 `clear sides 750` 又放了床头柜，`W_FURN_CLEAR_SIDES` 只报床头柜挡 750 mm，真正离床太近的衣柜一字不提；这条警告又不许写 `expect`。单人床靠墙角时，也没法只要求敞开的那一侧。
+
+**要做。** 先出设计稿，[已请他写](https://github.com/ChanMeng666/archlang/issues/2731#issuecomment-8219196153)；到 2027-01-06 没有动静就由我们写。三部分分开定：
+
+1. `allow <kind> [within <mm>]`：先做。只收种类，还是也收 id？管不管 `clear front`？
+2. `clear left <mm>`、`clear right <mm>`：边是家具自己的边，不同于 [ADR 0029](../../adr/0029-furniture-relations.md) 不收的 `left of`。写清 `rotate`、`facing`、`mirror` 之后各指哪边，以及与 `clear sides` 同写时怎样。
+3. `reason "<text>"`：与 `expect … reason` 同样处理。
+
+**验收。** 设计稿定稿后另开实现卡。没用新写法的平面图，SVG、`describe()`、`lint()` 逐字节不变。
+
 ## 社区作品
 
 #### 网友创意画廊（2026-12-29）
