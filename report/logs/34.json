@@ -1,0 +1,35 @@
+{
+  "category": "Yard",
+  "brief": "Create a 7 m wide cafe with an east terrace, a planted strip and a service yard to the north. Draw an outdoor area schedule.",
+  "attempts": [
+    {
+      "exit": 2,
+      "stderr": "",
+      "diagnostics": [
+        {
+          "code": "E_OUTDOOR_RAIL",
+          "severity": "error",
+          "message": "Outdoor surface \"terrace\" is a `deck`, which has no railing — `rail` applies to `balcony` only. Delete the clause, or make this an `outdoor balcony`.",
+          "line": 7,
+          "col": 67,
+          "span": [
+            304,
+            314
+          ],
+          "fix": "Delete the clause, or make the surface an `outdoor balcony`. For an unknown word, use one of the six edge words."
+        }
+      ]
+    },
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "seats",
+      36.4
+    ]
+  ]
+}

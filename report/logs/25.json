@@ -1,0 +1,50 @@
+{
+  "category": "School",
+  "brief": "Make a 9 by 7 m classroom with three equal windows opposite the board and a 1.5 m wide entry at the lower end of the west wall.",
+  "attempts": [
+    {
+      "exit": 2,
+      "stderr": "",
+      "diagnostics": [
+        {
+          "code": "W_LEAF_TOO_WIDE",
+          "severity": "warning",
+          "message": "The exterior door into \"Classroom\" is one hinged leaf 1500 mm wide; a swinging leaf is at most 1219 mm (281 mm over), wider than a door is made to hang and swing.",
+          "line": 4,
+          "col": 1,
+          "span": [
+            117,
+            163
+          ],
+          "fix": "Make it a pair of leaves, `door double … width <mm>` (each leaf half the width and wide enough for a person, so a 1300 mm door becomes a pair 1520 wide; the hint offers it only where that fits the wall and no leaf meets a piece, a stair or another door or stands across a doorway; narrow a double door wider than twice the figure too), or narrow it, or make it a `sliding` or `bifold` door, or a cased `opening` if it needs no door. There is no machine-applicable fix: which the doorway becomes is a design decision.",
+          "hints": [
+            "Make the exterior door into \"Classroom\" a pair of leaves, `door double … width 1520` (each leaf 760 mm, the least that passes a person) with no `hinge`, or narrow it to 1219 mm or less, or make it a `sliding` or `bifold` door, or a cased `opening` if it needs no door."
+          ],
+          "rule": {
+            "profile": null,
+            "key": "maxHingedLeafMm",
+            "value": 1219,
+            "units": "mm",
+            "from": "default",
+            "verification": "S-secondary",
+            "document": "International Building Code",
+            "clause": "1010.1.1",
+            "edition": "2018",
+            "note": "the 2018 text, quoted by the door-hardware reference iDigHardware (2018); the 2021 edition dropped the sentence; other editions not read"
+          }
+        }
+      ]
+    },
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "class",
+      63
+    ]
+  ]
+}

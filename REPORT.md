@@ -10,7 +10,7 @@ Run `npm ci`, `npm run build`, then `python3 report/replay.py` at the repository
 
 ## Interim results
 
-24 of 60 complete, 10 initial failures. All finished clean. Compared with cards.md and available hunt-34 through hunt-47 reports excluding self. No root report at 45 or 46 at first fetch. Final comparison pending.
+36 of 60 complete, 15 initial failures. All finished clean. Compared with cards.md and available hunt-34 through hunt-47 reports excluding self. No root report at 45 or 46 at first fetch. Final comparison pending.
 
 ### H1 · Medium · Unclear hint · One rejected use turns into missing rooms
 
@@ -21,6 +21,16 @@ plan "P" { room id=r at (0,0) size 4000x4000 uses shop window on r.top width 900
 `node dist/cli.js lint - --strict --json` → 2, `E_PARSE` “Expected one or more room uses (living|kitchen|dining|bedroom|bath|wc|hall|circulation|storage|utility|office|entry|garage) after "uses" but found "shop"”, then `E_UNKNOWN_REF` “Unknown room \"r\" in the datum `r.top`”. Its fix starts “Declare it with `let`, pass it as a parameter, or fix the typo”. Inserting `let r = 1` reproduces both errors. Changing only `uses shop` to `label "Shop"` clears both and leaves the independent missing-wall error in this reduction. In complete [19](report/logs/19.json) the same edit clears **eight** diagnostics, including “no room is written beside it” despite two room statements. In [13](report/logs/13.json) four secondary errors clear too.
 
 Expected from S74 (the datum belongs to a room), K230–233 and the list in the parse message: suggest fixing the rejected room first. For a room-edge reference, point to the room declaration and omit the scalar advice. In S74 replace the ellipsis after garage with “repeat listed uses only, use a label for other names”. Routing: `spec.llm.md` room grammar (generated), CLI `lint()` and `explain E_UNKNOWN_REF` fix selection. No duplicate. RM9.664 concerns recommending function names, RM9.563 concerns JSON losing a binding.
+
+### D3 · Medium · Documentation · An enclosed court needs centreline coverage
+
+```arch
+plan "P" { room id=u polygon (0,0) (9000,0) (9000,6000) (6000,6000) (6000,3000) (3000,3000) (3000,6000) (0,6000) room id=s at (0,6000) size 9000x3000 walls from rooms exterior 200 partition 100 outdoor paving at (3100,3100) size 2800x2800 }
+```
+
+`node dist/cli.js lint - --strict --json` → 2, `E_ROOMS_NOT_TILING` includes “the rooms enclose a hole x 3000–6000, y 3000–6000 that is uncovered” and “a hole must be covered exactly by `outdoor` surfaces (a courtyard) or by a `void`”. The sole hint says “Write the leftover floor (a corridor, a lobby) as a room of its own, so every part of the floor belongs to a room and the rooms meet edge to edge.” That changes the brief. At (3000,3000) size 3000x3000 the tiling error disappears. This reduction still has no doors.
+
+S88 asks for rooms “tiling one floor”, K214–216 says to make the corridor a room, S86 puts outdoor ground outside the building. Add one sentence to the generated `spec.llm.md` walls rule and K214. “For a courtyard enclosed by rooms, cover the hole exactly to wall centrelines with outdoor surfaces. Outdoor area includes the parts under the walls.” Give this option in `lint()` hints too. On [32](report/logs/32.json), `python3 report/replay.py show 32 -1 | node dist/cli.js describe - --json --select totals,outdoor` gives `"outdoor_area_m2": 16`. The clear rectangle is (4 − 0.2)² = 14.44 m². S86 does not promise net outdoor quantities. No geometry defect claimed. Related RM9.33 (detached floors), RM8.5b (JSON), hunt-42 G2 (gap rounding), no matching coverage instruction.
 
 ### D1 · Low · Documentation · The first anchor instruction promises too much
 

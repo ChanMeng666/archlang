@@ -98,6 +98,72 @@
       ]
     ]
   ],
+  "25": [
+    [
+      {
+        "W_LEAF_TOO_WIDE": "Yes. The paired option widens by 20 mm. Selected the listed sliding alternative to preserve the brief. K354 omits that lower bound on pairs."
+      },
+      [
+        [
+          "door on",
+          "door sliding on"
+        ]
+      ]
+    ]
+  ],
+  "27": [
+    [
+      {
+        "E_DOOR_KIND_CLAUSE": "Yes. Removed swing as directed, S75 lists slide and open."
+      },
+      [
+        [
+          " swing into gear",
+          ""
+        ]
+      ]
+    ]
+  ],
+  "29": [
+    [
+      {
+        "W_FURNITURE_WALL_COLLISION": "Yes. Added flush (K251, see D1)."
+      },
+      [
+        [
+          "anchor left",
+          "anchor left flush"
+        ]
+      ]
+    ]
+  ],
+  "32": [
+    [
+      {
+        "E_ROOMS_NOT_TILING": "Yes via message and fix. The hint alone suggests an indoor room. S88 and K214 omit exact courtyard coverage to centrelines. Visible paving between faces is 3.8 × 3.8 m.",
+        "E_OPENING_NO_SHARED_WALL": "Yes for all six. Each fix points straight to tiling, S88."
+      },
+      [
+        [
+          "(3100,3100) size 3800x3800",
+          "(3000,3000) size 4000x4000"
+        ]
+      ]
+    ]
+  ],
+  "34": [
+    [
+      {
+        "E_OUTDOOR_RAIL": "Yes. Deleted the balcony-only rail (S86). Kept the deck."
+      },
+      [
+        [
+          " rail right",
+          ""
+        ]
+      ]
+    ]
+  ],
   "01": [
     [
       {

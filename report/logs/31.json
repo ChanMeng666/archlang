@@ -1,0 +1,17 @@
+{
+  "category": "Yard",
+  "brief": "Centre a garden studio on a 14 by 12 m lot. Provide a west side lawn and a south patio with two steps down to ground 300 mm below floor.",
+  "attempts": [
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "art",
+      30
+    ]
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "category": "School",
+  "brief": "Fit a kindergarten activity room with a view to a fenced south play yard. Give the yard a sandbox, deck and slide.",
+  "attempts": [
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "play",
+      47.88
+    ]
+  ]
+}

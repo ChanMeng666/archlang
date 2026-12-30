@@ -1,0 +1,17 @@
+{
+  "category": "Yard",
+  "brief": "Set a potting shed at the north end of a fenced plot. Put a raised bed on one side and a garden path on the other, with a gap in the fence for access.",
+  "attempts": [
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "shed",
+      13.86
+    ]
+  ]
+}

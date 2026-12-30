@@ -1,0 +1,128 @@
+# 25 School | Make a 9 by 7 m classroom with three equal windows opposite the board and a 1.5 m wide entry at the lower end of the west wall.
+room id=class at (0,0) size 9000x7000 label "Classroom"
+walls from rooms exterior 240 partition 120
+door on class.left at 1300 from end width 1500
+for i in 0..3 {
+ window on class.bottom at 1500 + i * 3000 from start width 1800
+}
+furniture whiteboard against class.top
+# 26 School | Lay out two science rooms linked by a prep room. Give each classroom its own exit and show a continuous dimension chain.
+paper A2
+dims auto all
+strip right at (0,0) gap 0 height 6400 {
+ room id=a size 7600 label "Physics"
+ room id=p size 3300 label "Prep"
+ room id=b size 8100 label "Optics"
+}
+walls from rooms exterior 240 partition 130
+door double on a.bottom at center width 1800
+door double on b.bottom at center width 1800
+door between a and p at center width 950 swing into a
+door between p and b at center width 950 swing into b
+window on a.top width 3200
+window on b.top width 3600
+schedule rooms net
+# 27 School | Provide a square music rehearsal hall with an east equipment room. Fit a 1.8 m sliding opening in the partition and a ceiling at 4.2 m.
+height 4600 clear 4200
+room id=music at (0,0) size 8500x8500 label "Rehearsal"
+room id=gear right-of music align middle size 3400x4600 uses storage
+walls from rooms exterior 300 partition 200
+door double on music.left at center width 1900
+door sliding between music and gear at center width 1800 swing into gear
+window on music.top width 3500
+# 28 School | Arrange a library reading hall with an 8 m wide book stack area below and a smaller east loan desk. Show a section across the reading hall looking north.
+room id=read at (0,0) size 8000x5000 label "Readers"
+room id=books below read size 8000x4200 label "Stacks"
+room id=loan right-of read size 3600x5000 label "Loans"
+walls from rooms exterior 200 partition 100 { open between read and books width 3200 }
+door on loan.right at center width 1100
+opening between read and loan at center width 2000
+window on read.top width 3600
+furniture bookshelf against books.bottom
+furniture reception_desk against loan.bottom
+section A (0,2500)->(11600,2500) look north
+# 29 School | Create a staff workroom with two little offices along its left wall. Use the lower room for copying, provide a printer and list the openings.
+room id=work at (3600,0) size 6700x7600 uses office
+room id=admin left-of work size 3600x4200 uses office
+room id=print below admin size 3600x3400 label "Copier"
+walls from rooms exterior 200 partition 120
+door on work.right at center width 1100
+door between work and admin at center width 900 swing into admin
+door between work and print at center width 850 swing into print
+window on work.top width 2400
+window on admin.left width 1300
+furniture printer in print anchor left
+schedule openings
+# 30 School | Fit a kindergarten activity room with a view to a fenced south play yard. Give the yard a sandbox, deck and slide.
+room id=play at (0,0) size 7600x6300 label "Play"
+walls from rooms exterior 200 partition 100
+door glazed_sliding on play.bottom at center width 2200
+door on play.top at center width 1100
+window on play.bottom at 1400 from start width 1700 sill 450
+outdoor deck at (0,6400) size 7600x2100
+outdoor sand at (600,8800) size 4000x3000
+fence picket { (0,6400) (0,12400) (7600,12400) (7600,6400) }
+furniture slide at (1600,9200)
+# 31 Yard | Centre a garden studio on a 14 by 12 m lot. Provide a west side lawn and a south patio with two steps down to ground 300 mm below floor.
+site { street south boundary (0,0) (14000,0) (14000,12000) (0,12000) ground -300 }
+room id=art at (4000,3500) size 6000x5000 label "Studio"
+walls from rooms exterior 200 partition 100
+door on art.bottom at center width 1000
+window on art.left width 2100
+outdoor lawn at (0,0) size 3900x12000
+outdoor patio at (4000,8600) size 6000x2000 steps down bottom risers 2 going 300
+keep site coverage max 30%
+# 32 Yard | Enclose an open-air 4 by 4 m court with four galleries. Add a door to the court and an entrance on the south. Pave the central square between wall faces.
+room id=n at (0,0) size 10000x3000 label "North"
+room id=s at (0,7000) size 10000x3000 label "South"
+room id=w at (0,3000) size 3000x4000 label "West"
+room id=e at (7000,3000) size 3000x4000 label "East"
+walls from rooms exterior 200 partition 100
+door on s.bottom at center width 1100
+door on w.right at center width 900
+opening between n and w at center width 1200
+opening between n and e at center width 1200
+opening between s and w at center width 1200
+opening between s and e at center width 1200
+outdoor paving at (3100,3100) size 3800x3800
+# 33 Yard | Draw a long bungalow with a bedroom facing a side garden. Provide access to a gravel path and a triangular pond beyond the bedroom window.
+room id=day at (0,0) size 6200x4400 uses living
+room id=night right-of day size 4200x4400 uses bedroom
+walls from rooms exterior 200 partition 100
+door on day.bottom at center width 1000
+door between day and night at center width 850 swing into night
+window on day.left width 1700
+window on night.right width 1600
+furniture bed in night anchor top flush
+outdoor gravel at (0,4500) size 10400x1600
+outdoor water polygon (11000,600) (14400,2100) (11000,4000)
+# 34 Yard | Create a 7 m wide cafe with an east terrace, a planted strip and a service yard to the north. Draw an outdoor area schedule.
+room id=seats at (0,0) size 7000x5200 label "Cafe"
+walls from rooms exterior 220 partition 110
+door glazed_sliding on seats.right at center width 2300
+door on seats.top at center width 950
+window on seats.left width 2400
+outdoor id=terrace deck at (7110,0) size 3900x5200 label "Tables" rail right
+outdoor id=strip planting at (11010,0) size 1200x5200
+outdoor id=yard paving at (0,-3010) size 7000x2900
+schedule outdoor
+# 35 Yard | Set a potting shed at the north end of a fenced plot. Put a raised bed on one side and a garden path on the other, with a gap in the fence for access.
+room id=shed at (500,500) size 4200x3300 label "Potting"
+walls from rooms exterior 150 partition 100
+door on shed.bottom at 1100 from end width 950
+window on shed.left width 1400
+fence panel { (3000,10000) (0,10000) (0,0) (5500,0) (5500,10000) (4500,10000) }
+outdoor soil at (300,4000) size 2300x5200
+outdoor paving at (3000,3875) size 1500x6125
+furniture raised_bed at (600,5100)
+# 36 Yard | Put an outdoor reading court in the notch of a U-shaped community centre with a west studio and east meeting room. Open both wings to the cross hall.
+room id=hall at (0,0) size 12600x3200 uses circulation
+room id=art below hall size 3900x5300 label "Art"
+room id=meet below hall align right size 4500x5300 label "Meeting"
+walls from rooms exterior 200 partition 120 { open between art and hall width 1500 open between hall and meet width 1600 }
+door on hall.top at center width 1000
+door on hall.bottom at center width 1100
+window on art.left width 2000
+window on meet.right width 2000
+outdoor patio at (4000,3300) size 4000x5200
+furniture picnic_table at (4900,5100)

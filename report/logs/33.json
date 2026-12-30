@@ -1,0 +1,21 @@
+{
+  "category": "Yard",
+  "brief": "Draw a long bungalow with a bedroom facing a side garden. Provide access to a gravel path and a triangular pond beyond the bedroom window.",
+  "attempts": [
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "day",
+      27.28
+    ],
+    [
+      "night",
+      18.48
+    ]
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "category": "School",
+  "brief": "Create a staff workroom with two little offices along its left wall. Use the lower room for copying, provide a printer and list the openings.",
+  "attempts": [
+    {
+      "exit": 2,
+      "stderr": "",
+      "diagnostics": [
+        {
+          "code": "W_FURNITURE_WALL_COLLISION",
+          "severity": "warning",
+          "message": "Furniture \"printer\" penetrates the exterior wall at x 0 — 100 mm into its 200 mm thickness.",
+          "line": 11,
+          "col": 1,
+          "span": [
+            455,
+            493
+          ],
+          "fix": "The message names the wall the piece crosses by its kind and the line it runs on, and how far into its thickness; the hint names it by id. For a piece placed `against wall <id>`, `offset` is the distance along that wall to the piece's CENTRE, not its edge (omitted, it is the segment's midpoint): a 600 mm fridge at `offset 4100` spans 3800–4400 along the wall, so it crosses a 100 mm partition standing at 4000; the hint gives the `offset` that clears it. Otherwise move or resize the piece so it sits fully inside the room, against the wall face rather than through it, or place it with `against wall <id>` or `in <room> anchor <edge> flush`.",
+          "hints": [
+            "Move or resize it so it clears the exterior wall derived from the rooms — against its face, not through it — or place it with `in <room> anchor <edge> flush`."
+          ]
+        }
+      ]
+    },
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "work",
+      50.92
+    ],
+    [
+      "admin",
+      15.12
+    ],
+    [
+      "print",
+      12.24
+    ]
+  ]
+}

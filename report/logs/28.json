@@ -1,0 +1,25 @@
+{
+  "category": "School",
+  "brief": "Arrange a library reading hall with an 8 m wide book stack area below and a smaller east loan desk. Show a section across the reading hall looking north.",
+  "attempts": [
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "read",
+      40
+    ],
+    [
+      "books",
+      33.6
+    ],
+    [
+      "loan",
+      18
+    ]
+  ]
+}

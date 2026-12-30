@@ -1,0 +1,25 @@
+{
+  "category": "School",
+  "brief": "Lay out two science rooms linked by a prep room. Give each classroom its own exit and show a continuous dimension chain.",
+  "attempts": [
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "a",
+      48.64
+    ],
+    [
+      "p",
+      21.12
+    ],
+    [
+      "b",
+      51.84
+    ]
+  ]
+}

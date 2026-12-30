@@ -1,0 +1,25 @@
+{
+  "category": "Yard",
+  "brief": "Put an outdoor reading court in the notch of a U-shaped community centre with a west studio and east meeting room. Open both wings to the cross hall.",
+  "attempts": [
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "hall",
+      40.32
+    ],
+    [
+      "art",
+      20.67
+    ],
+    [
+      "meet",
+      23.85
+    ]
+  ]
+}
