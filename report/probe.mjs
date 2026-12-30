@@ -20,6 +20,21 @@ export function random(seed) {
     return Math.floor((s / 2 ** 32) * n);
   };
 }
+let affected = 0,
+  undecided = 0;
+const samples = new Set();
+export function sample(source, pending = false) {
+  if (samples.has(source)) throw new Error("Repeated input " + JSON.stringify(source));
+  samples.add(source);
+  if (pending) undecided++;
+}
+if (process.argv.includes("--ledger")) {
+  process.once("beforeExit", () =>
+    console.log("@ledger " + JSON.stringify({ affected, undecided, sources: Array.from(samples) })),
+  );
+}
+
 export function counts(label, rows) {
+  affected += rows.filter(Boolean).length;
   console.log(label, rows.length, "plans,", rows.filter(Boolean).length, "affected");
 }

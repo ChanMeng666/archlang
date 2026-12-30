@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, resolvePlan, validateIntent } from "../dist/index.js";
 import { roomAreaMm2 } from "../src/geometry/room-ring.ts";
-import { random, counts } from "./probe.mjs";
+import { sample, random, counts } from "./probe.mjs";
 const rng = random(4502);
 function check(source, cap, cli) {
+  sample(source);
   const s = describe(source);
   assert.ok(s.ok, source);
   const measured = roomAreaMm2(resolvePlan(source).ir.elements.find((x) => x.kind === "room"));

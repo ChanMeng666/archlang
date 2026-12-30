@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, resolvePlan } from "../dist/index.js";
-import { random, expose } from "./probe.mjs";
+import { sample, random, expose } from "./probe.mjs";
 const d3 = "packages/archlang-3d/src/";
 expose({
   "src/wall-ref.ts": "hasSegment",
@@ -13,13 +13,21 @@ expose({
   "src/lint/in-line-run.ts": "unitOf",
   "src/lint/rules/openings.ts": "unitOf",
   "src/opening-junctions.ts": "unitOf",
+  "src/analyze/carried-roof.ts": "boxOf",
+  "src/lint/rules/room-past-roof.ts": "boxOf,touch",
+  [d3 + "scene3d/dormers.ts"]: "boxOf,meets",
   [d3 + "mesh/roof.ts"]: "area2",
   [d3 + "mesh/extrude.ts"]: "area2",
 });
 const g = await import("../src/geometry.ts");
 const rooms = await import("../src/analyze/rooms.ts");
 const rings = await import("../src/geometry/room-ring.ts");
-const { roomClearShortSideMm } = await import("../src/lint/rules/per-room.ts");
+const { boxOf: carried } = await import("../src/analyze/carried-roof.ts");
+const { boxOf: roofBox, touch } = await import("../src/lint/rules/room-past-roof.ts");
+const { boxOf: dormerBox, meets } = await import("../packages/archlang-3d/src/scene3d/dormers.ts");
+const { boxOf: terrainBox, meet } = await import("../packages/archlang-3d/src/scene3d/terrain.ts");
+const { boxOf: planBox, boxesMeet: planMeet } = await import("../packages/archlang-3d/src/roofplan/geometry.ts");
+const { roomClearShortSideMm, garageClearDepth } = await import("../src/lint/rules/per-room.ts");
 const { innerFaceOfRoomEdge } = await import("../src/fixture-orientation.ts");
 const { storeyClearSpans } = await import("../src/clear-spans.ts");
 const { wallOf, hasSegment } = await import("../src/wall-ref.ts");
@@ -64,6 +72,7 @@ function equal(name, ...values) {
 function plan(source) {
   assert.ok(!seen.has(source));
   seen.add(source);
+  sample(source);
   const q = resolvePlan(source);
   assert.ok(q.ir && !q.diagnostics.some((d) => d.severity === "error"), source);
   return q.ir;
@@ -90,6 +99,8 @@ for (let i = 0; i < 144; i++) {
   const span = storeyClearSpans(ir)(r);
   const short = roomClearShortSideMm(ctx, r);
   equal("room clear width", span.raw, short, w);
+  if (v === "garage")
+    equal("garage depth", garageClearDepth({ ...ctx, doors: [door], rules: { ...ctx.rules, tolMm: 200 } }, r).mm, h);
   equal("ring", rooms.roomRing(b), rings.roomRing(r));
   const fixed = { x: 0, y: b.h / 2 };
   const face = innerFaceOfRoomEdge(b, "left", ir.walls, 100);
@@ -184,7 +195,19 @@ for (let i = 0; i < 512; i++) {
   equal("distance", distToRect(p, box), distPointToRect(p, box));
   const bb = { minX: x, minY: y, maxX: x + w, maxY: y + h };
   const other = { minX: p.x, minY: p.y, maxX: p.x + 800, maxY: p.y + 1200 };
-  equal("bounds", boxesMeet(bb, other), boxesOverlap(bb, other));
+  const tup = ring.map((p) => [p.x, p.y]);
+  const bx = [x, y, x + w, y + h],
+    by = [p.x, p.y, p.x + 800, p.y + 1200];
+  equal("extents", carried(ring), roofBox(ring), terrainBox(tup), dormerBox(tup), planBox([tup]), bx);
+  equal(
+    "bounds",
+    boxesMeet(bb, other),
+    boxesOverlap(bb, other),
+    touch(bx, by),
+    meet(bx, by),
+    meets(bx, by),
+    planMeet(bx, by),
+  );
   const u = [
     { x: 1, y: 0 },
     { x: 0, y: 1 },

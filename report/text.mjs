@@ -9,7 +9,7 @@ import {
   hexToHsl,
   hslToHex,
 } from "../dist/index.js";
-import { expose, counts, random } from "./probe.mjs";
+import { sample, expose, counts, random } from "./probe.mjs";
 expose({
   "src/num-format.ts": "mulDigits,addDigits",
   "src/feet-inches.ts": "mulDigits,addDigits",
@@ -88,6 +88,7 @@ for (let i = 0; i <= 32; i++) {
     const summary = describe(source);
     assert.ok(summary.ok && !seen.has(source));
     seen.add(source);
+    sample(source);
     const loc = offsetToLineCol(source, source.length);
     compare("last", lineCol(source, source.length), loc);
     const fact = factsLine(source, summary, null);
@@ -104,6 +105,7 @@ for (let i = 0; i <= 32; i++) {
     const r = compile(source);
     assert.ok(!seen.has(source) && r.svg && !r.diagnostics.length);
     seen.add(source);
+    sample(source, true);
     const colours = Array.from(new Set(r.svg.match(/#[0-9a-f]{6}\b/gi)));
     const d = derivePoche(c);
     const values = d.pocheBase ? [d.pocheBase, d.pocheHatch] : ["#e9e4db", "#b9b1a4"];
@@ -119,6 +121,7 @@ for (let i = 0; i <= 32; i++) {
   const src = `plan "P" {paper A4 scale ${ratio} room at (0,0) size ${w}x3000}`;
   assert.ok(!seen.has(src));
   seen.add(src);
+  sample(src);
   const val = resolvePlan(src).ir.sheet.denom;
   const printed = planToJson(src).json.scale;
   scales.push(val !== denom / numerator || scaleDenominator(printed) !== val);

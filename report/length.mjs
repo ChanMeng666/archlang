@@ -1,7 +1,7 @@
 import { registerHooks } from "node:module";
 import assert from "node:assert/strict";
 import { describe, describeLevel, diffPlans, parse } from "../dist/index.js";
-import { random, counts } from "./probe.mjs";
+import { sample, random, counts } from "./probe.mjs";
 const entry = new URL("../packages/archlang-3d/src/index.ts", import.meta.url).href;
 registerHooks({
   resolve(s, c, next) {
@@ -23,6 +23,7 @@ for (const arc of [false, true])
     for (const [j, source] of pair.entries()) {
       assert.ok(!seen.has(source));
       seen.add(source);
+      sample(source);
       const summary = describe(source, { facts: ["quantities"] });
       const a = adaptPlan(source);
       assert.ok(a.ok && summary.ok);

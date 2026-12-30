@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { compile, lint, resolvePlan } from "../dist/index.js";
-import { random, counts } from "./probe.mjs";
+import { sample, random, counts } from "./probe.mjs";
 import { hostInfoForWalls, WallGrid } from "../src/geometry.ts";
 import { hostSegmentForWalls, isOnSomeWall } from "../src/geometry/host-wall.ts";
 import { onRun } from "../src/lint/rules/openings.ts";
@@ -23,6 +23,7 @@ for (let i = 0; i <= 60; i++) {
       const source = `plan "P" {grid 0 wall exterior thickness ${t} {(0,0) ${pt(l)}} ${kind} at ${pt(end + sign * off)} width ${width}}`;
       assert.ok(!seen.has(source));
       seen.add(source);
+      sample(source);
       const ir = resolvePlan(source).ir;
       const o = ir.elements.find((e) => e.kind === kind);
       const host = hostInfoForWalls(ir.walls, o.at);

@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
 import { describe } from "../dist/index.js";
-import { counts, expose, random } from "./probe.mjs";
+import { sample, counts, expose, random } from "./probe.mjs";
 expose({ "src/cli/transform-check.ts": "shareEdge" });
 const { shareEdge } = await import("../src/cli/transform-check.ts");
 const { roomsAdjacent } = await import("../src/analyze/room-kinds.ts");
 const { collinearOverlapLength, rectRing } = await import("../src/geometry/polygon.ts");
 const { ringOfCircle } = await import("../src/geometry/room-ring.ts");
 const rng = random(4501);
+const radii = new Set();
 function run(body, show) {
   const source = 'plan "P" {' + body + "}";
+  sample(source);
   const s = describe(source);
   assert.ok(s.ok && s.rooms.length === 2, source);
   const [a, b] = s.rooms.map((r) =>
@@ -33,7 +35,10 @@ for (let i = 0; i <= 80; i++) {
   if (!i) console.log("overlap mm", collinearOverlapLength(t.a[0], t.a[1], t.b[0], t.b[1], 200));
   assert.equal(t.cli, false);
   triangles.push(t.out.some((r) => r.length));
-  const r = i ? 5 * (100 + rng(501)) : 1000;
+  let r = i ? 5 * (100 + rng(501)) : 1000;
+  // Keep the triangle coordinates on the same random stream when a radius recurs.
+  while (radii.has(r)) r = r === 3000 ? 500 : r + 5;
+  radii.add(r);
   const c = run(
     `room id=a circle at (0,0) radius ${r} room id=b circle at (${(6 * r) / 5},${(8 * r) / 5}) radius ${r}`,
     !i,

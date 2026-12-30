@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { describe, describeLevel, parse } from "../dist/index.js";
-import { random, counts } from "./probe.mjs";
+import { sample, random, counts } from "./probe.mjs";
 import { openingRows } from "../src/opening-schedule.ts";
 // Match the playground Vite alias without another package build.
 const entry = new URL("../packages/archlang-3d/src/index.ts", import.meta.url).href;
@@ -18,6 +18,7 @@ for (let i = 0; i <= 60; i++) {
   const w = i ? (800005 + i * 1000 + rng(100) * 10) / 1000 : 900.005;
   const kind = i % 2 ? "window" : "door";
   const source = `plan "P" {grid 0 wall id=w exterior thickness 100 {(0,0) (3000,0)} ${kind} on w at center width ${w} schedule openings}`;
+  sample(source);
   const s = describe(source);
   const r = adaptPlan(source);
   assert.ok(s.ok && r.ok, source);
@@ -40,7 +41,7 @@ for (let i = 0; i < 40; i++) {
     k = 2700 + rng(1201);
   const body = "room id=a at (0,0) size 3000x3000 walls from rooms exterior 200 partition 100";
   const source = `plan "P" {height ${h} level 0 {${body}} level 1 height ${k} {${body}}}`;
-  assert.ok(!levels.includes(source));
+  sample(source);
   levels.push(source);
   const s = describe(source),
     r = adaptPlan(source);
