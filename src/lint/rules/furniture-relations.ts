@@ -5,6 +5,7 @@
  *
  * Both read the geometry `src/furniture-relation.ts` states once: the front ray `facing`
  * derives a turn from, and the clear-zone measure `describe()` reports.
+ * Move hints use the step meter for bounded work when checking the proposed footprint.
  */
 
 import { actOnQuarterTurn, inverse } from "../../algebra/d4-ops.js";
