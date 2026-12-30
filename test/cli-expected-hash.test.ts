@@ -147,6 +147,7 @@ room at (6000,0) size 3000x2000
       error: expect.stringContaining("UTF-8"),
       source_hash: sha(bytes),
     });
+    if (flags[0] === "--refactor") expect(out).toMatchObject({ refactor: flags[1], lossless: false });
     expect(out).not.toHaveProperty("written_hash");
     expect(out).not.toHaveProperty("source");
     untouched(bytes);

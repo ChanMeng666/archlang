@@ -110,7 +110,7 @@ export function invalidText(
       wrote: false,
       reason: "invalid-text",
       error,
-      ...(args.refactor ? { message: error } : {}),
+      ...(args.refactor ? { message: error, refactor: args.refactor, lossless: false } : {}),
       ...more,
       source_hash: hash,
     });

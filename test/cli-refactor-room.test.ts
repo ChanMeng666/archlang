@@ -188,13 +188,19 @@ describe("fix --refactor relative-room", () => {
     const bytes = Buffer.concat([Buffer.from(good), Buffer.from([35, 255])]);
     writeFileSync(file, bytes);
     const output = join(dir, "preview-output.arch");
+    const write = await runArch(["fix", file, ...fix, "--json"]);
+    expect(write.status).toBe(2);
+    expect(readFileSync(file)).toEqual(bytes);
     for (const flags of [["--dry-run"], ["--dry-run", "-o", output]]) {
       const r = await runArch(["fix", file, ...fix, ...flags, "--json"]);
       expect(r.status).toBe(2);
-      expect(JSON.parse(r.stdout)).toMatchObject({
+      const preview = JSON.parse(r.stdout);
+      expect(preview).toEqual(JSON.parse(write.stdout));
+      expect(preview).toMatchObject({
         ok: false,
         wrote: false,
         reason: "invalid-text",
+        error: expect.stringContaining("UTF-8"),
         refactor: "relative-room:b",
         lossless: false,
         error_kind: "source",

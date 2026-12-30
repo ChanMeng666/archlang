@@ -529,7 +529,7 @@ function fixRefactor(
     if (args._.length !== 1) return usageErrorFor(io, "fix", "relative-room takes exactly one input file");
     if (target === "-" && args.backup)
       return usageErrorFor(io, "fix", "--backup needs a file to back up, but the target is stdout");
-    if (!read.lossless) return invalidText(io, args, input, read.hash, { refactor: args.refactor, lossless: false });
+    if (!read.lossless) return invalidText(io, args, input, read.hash);
   }
   const { source } = read;
   const r =
