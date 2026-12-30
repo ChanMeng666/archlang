@@ -2,6 +2,7 @@
  * Draw a sheet's laid-out tables. The resolver still measures them in sheet-tables.ts.
  * Keeping the primitives here lets a drawing with no tables leave their renderer unloaded.
  */
+import { annotateScene } from "./scene-annotations.js";
 import { pointAt } from "./algebra/coordinates.js";
 import type { Point } from "./ast.js";
 import {
@@ -833,3 +834,6 @@ export function sceneLegend(
     legendAll,
   );
 }
+
+/** Scene construction, also for readers that never serialize SVG. */
+export const SCENE_RENDERERS = { sceneLegend, openingRows, openingTagNodes, sheetTableNodes, annotateScene };

@@ -42,7 +42,7 @@ import {
 import type { Bounds, Vec, WallSegment } from "./geometry.js";
 import { add, mul, normal, segmentsOfWall, sub, tangentDoorLeaves, unit } from "./geometry.js";
 import type { Point } from "./ast.js";
-import type { SheetRenderers } from "./sheet-renderers.js";
+import type { SCENE_RENDERERS } from "./sheet-table-nodes.js";
 import { boardsFieldsUsed, floorMaterialsUsed, hatchedWalls, hatchesUsed } from "./hatches.js";
 import { attachSceneWalls, lowerWallSet } from "./wall-lowering.js";
 import { arcExtremes } from "./geometry/arc.js";
@@ -1259,7 +1259,7 @@ export function drawScene(
   opts: CompileOptions,
   runtime: Runtime,
   work: CompileWork | undefined,
-  { sheetTableNodes, openingRows, openingTagNodes, sceneLegend, annotateScene }: SheetRenderers,
+  { sheetTableNodes, openingRows, openingTagNodes, sceneLegend, annotateScene }: typeof SCENE_RENDERERS,
   /** How this storey is reached, for the circulation overlay alone (`compile()` reads it off the
    *  whole building when that overlay is asked for; M.4). Nothing else reads it. */
   arrivals: StoreyArrivals | undefined = undefined,

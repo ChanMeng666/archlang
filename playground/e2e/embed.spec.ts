@@ -81,13 +81,14 @@ test.describe("opening measurements", () => {
   }
 
   test("an unavailable calculation in the worker falls back to the prepared page", async ({ page }) => {
-    await page.route(OPENINGS, (route) =>
-      /\/compile-worker-/.test(route.request().headers()["referer"] ?? "") ? route.abort() : route.continue(),
-    );
+    // The page obtains the module URL before it can send the worker its request.
+    let requests = 0;
+    await page.route(OPENINGS, (route) => (++requests === 1 ? route.continue() : route.abort()));
     await page.goto(`/${await shareHash(TAPE)}`);
     await waitForPlan(page);
     await expect(windowShape(page)).toHaveAttribute("points", /^2100,\S+ 3300,/);
     await expect(page.locator("html")).toHaveAttribute("data-compiler", "page");
+    expect(requests).toBeGreaterThan(1);
   });
 
   test("an edit needing an unavailable calculation keeps the last drawing visibly stale", async ({ page }) => {

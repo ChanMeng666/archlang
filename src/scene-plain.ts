@@ -2,7 +2,7 @@
  * `toScene` with no caption's words, for what reads a Scene and never prints one.
  * Apart because the playground takes whole files (`src/compile-path.ts`), and `compile()` draws by `drawScene`.
  */
-import { SHEET_RENDERERS } from "./sheet-renderers.js";
+import { SCENE_RENDERERS } from "./sheet-table-nodes.js";
 import type { CompileOptions } from "./types.js";
 import type { ResolvedPlan } from "./ir.js";
 import { type Runtime, BUILTIN_RUNTIME } from "./registry.js";
@@ -40,5 +40,5 @@ export function toScene(
   runtime: Runtime = BUILTIN_RUNTIME,
   walks?: CirculationWalks,
 ): Scene {
-  return drawScene(plan, opts, runtime, undefined, SHEET_RENDERERS, undefined, undefined, walks, WITH_IDS);
+  return drawScene(plan, opts, runtime, undefined, SCENE_RENDERERS, undefined, undefined, walks, WITH_IDS);
 }

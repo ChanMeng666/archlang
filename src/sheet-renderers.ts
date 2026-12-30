@@ -1,15 +1,11 @@
 /** The drawing functions an unannotated indoor plan without tables never calls. */
-import { annotateScene, annotateSvg, accessibleSvg } from "./scene-annotations.js";
+import { annotateSvg, accessibleSvg } from "./scene-annotations.js";
 import { startGroundOrder } from "./backends/svg.js";
-import { openingTagNodes, openingRows, sceneLegend, sheetTableNodes } from "./sheet-table-nodes.js";
+import { SCENE_RENDERERS } from "./sheet-table-nodes.js";
 
 export const SHEET_RENDERERS = {
-  sceneLegend,
-  openingRows,
-  openingTagNodes,
-  sheetTableNodes,
+  ...SCENE_RENDERERS,
   startGroundOrder,
-  annotateScene,
   annotateSvg,
   accessibleSvg,
 };
