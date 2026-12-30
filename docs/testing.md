@@ -312,6 +312,11 @@ table literal. Record the measured tree and the patch in the baseline's header.
 
 ## 5. Ad-hoc sweeps ("did anything move?")
 
+- **Diagnostic locations after a single edit.** `npx tsx scripts/slip-sweep.ts` samples edits
+  in clean plans under `examples/` and prints the first diagnostic's coverage, the count and
+  whether `archlang fix --dry-run` restored the original bytes. Add `--sample` for the two
+  inputs used in `test/slip-sweep.test.ts`. The full report is in the repository at
+  `docs/plans/ai-first-language/slip-sweep.md`.
 - **Prove a sweep can fail before trusting it to pass.** Plant a change (append bytes to one baseline
   file), confirm the sweep names that file, then restore. Pair each file with its own digest (join on
   the name) rather than stripping text.

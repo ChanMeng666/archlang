@@ -41,7 +41,7 @@ export const TOP_ASKS = [
  * only Copy full link keeps the plan off every server, and Copy short link stores it on ours.
  */
 export const CHAT_NOTE =
-  "These links put this plan in the chat host's URL, so the host's servers receive it, and the host may send it as your first message. A plan too long for a URL is copied instead, for you to paste. To keep the plan off every server, use Copy full link in Share; Copy short link stores it on archlang.uk's server.";
+  "These links put this plan in the chat host's URL, so the host's servers receive it, and the host may send it as your first message. A plan too long for a URL is copied instead, for you to paste. To keep the plan off every server, use Copy full link in Share & export. Copy short link stores it on archlang.uk's server.";
 
 /** The agent prompt as one copyable text, line for line as doors.json has it. */
 export const AGENT_PROMPT = agentPrompt.join("\n");

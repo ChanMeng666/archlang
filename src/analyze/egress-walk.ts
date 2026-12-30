@@ -29,6 +29,7 @@ export function closedAlongEdge(
   a: Point,
   b: Point,
   thickness: number,
+  pay?: (n: number) => void,
 ): Array<{ from: number; to: number; key: string }> {
   const len = Math.hypot(b.x - a.x, b.y - a.y);
   if (!(len > 0) || !ground.mayClose()) return [];
@@ -39,9 +40,17 @@ export function closedAlongEdge(
   // A millimetre in from each end: a fence that runs off the building's corner stands on the end itself.
   const run = len - 2;
   if (!(run > 0)) return [];
-  return ground
-    .closedAlong({ x: a.x + ux + s * nx, y: a.y + uy + s * ny }, { x: b.x - ux + s * nx, y: b.y - uy + s * ny })
-    .map(({ from, to, key }) => ({ from: from > 0 ? 1 + from * run : 0, to: to < 1 ? 1 + to * run : len, key }));
+  const spans = ground.closedAlong(
+    { x: a.x + ux + s * nx, y: a.y + uy + s * ny },
+    { x: b.x - ux + s * nx, y: b.y - uy + s * ny },
+    pay,
+  );
+  pay?.(spans.length);
+  return spans.map(({ from, to, key }) => ({
+    from: from > 0 ? 1 + from * run : 0,
+    to: to < 1 ? 1 + to * run : len,
+    key,
+  }));
 }
 
 /** Where one end of a connector leads, walked toward the outside ({@link egressWalk}). */

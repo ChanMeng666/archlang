@@ -13,6 +13,7 @@
  * normal.
  */
 
+import { pointAt } from "./algebra/coordinates.js";
 import type { Point } from "./ast.js";
 import { backEdgeOfDeg } from "./algebra/d4.js";
 import type { WallSegment } from "./geometry.js";
@@ -36,13 +37,13 @@ export function frontOf(rect: BBox, turn: number): { o: Point; u: Axis; edge: Re
   const back = backEdgeOfDeg(turn);
   switch (back) {
     case "right":
-      return { o: { x: rect.x, y: rect.y + rect.h / 2 }, u: { x: -1, y: 0 }, edge: "left" };
+      return { o: pointAt(rect.x, rect.y + rect.h / 2), u: pointAt(-1, 0), edge: "left" };
     case "bottom":
-      return { o: { x: rect.x + rect.w / 2, y: rect.y }, u: { x: 0, y: -1 }, edge: "top" };
+      return { o: pointAt(rect.x + rect.w / 2, rect.y), u: pointAt(0, -1), edge: "top" };
     case "left":
-      return { o: { x: rect.x + rect.w, y: rect.y + rect.h / 2 }, u: { x: 1, y: 0 }, edge: "right" };
+      return { o: pointAt(rect.x + rect.w, rect.y + rect.h / 2), u: pointAt(1, 0), edge: "right" };
     default:
-      return { o: { x: rect.x + rect.w / 2, y: rect.y + rect.h }, u: { x: 0, y: 1 }, edge: "bottom" };
+      return { o: pointAt(rect.x + rect.w / 2, rect.y + rect.h), u: pointAt(0, 1), edge: "bottom" };
   }
 }
 
