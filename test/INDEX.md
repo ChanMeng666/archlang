@@ -619,6 +619,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/lock.test.ts` — The lock check (preview-and-remodel card B1, decision D6): `impact(before, after, { lock })` and `arch impact --against old.arch --lock <id,…>`. Imports `src/index.ts`, `test/helpers/cli.ts`.
 - `test/lsp-codeactions.test.ts` — codeActions. Imports `src/index.ts`, `src/lsp.ts`.
 - `test/lsp-diagnostics.test.ts` — LSP diagnostics mapping. Imports `src/index.ts`, `test/helpers/cli.ts`.
+- `test/lsp-editor.test.ts` — Storey-aware editor actions and context-sensitive completion (RM9.778). Imports `src/index.ts`.
 - `test/lsp-features.test.ts` — T5.3 — full LSP feature core (pure functions over source + offset). Imports `src/elements/fixtures-glyphs.ts`, `src/fixtures-catalog.ts`, `src/index.ts`.
 - `test/lsp-id-rename.test.ts` — RM9.53 step 3: go to definition and rename for room and wall ids, through the resolver's reference index (`src/lsp-ids.ts`). Imports `src/id-spans.ts`, `src/index.ts`, `src/lsp-ids.ts`.
 - `test/lsp-ref-completion.test.ts` — RM9.53 step 2 — completion offers this file's room and wall ids where a reference goes. Imports `src/index.ts`.
