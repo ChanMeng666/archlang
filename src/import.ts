@@ -260,12 +260,14 @@ function wholeFileComponent(
   };
 }
 
+type ImportSite = [target: CompMap, imp: ImportNode, importer: string];
+
 /**
  * Load a module's component set (its own components plus those it imports),
  * memoized per canonical path. Returns `null` (and emits a diagnostic at the
  * import site) on a missing module or a cycle.
  */
-function loadModule(
+function* loadModule(
   path: string,
   world: World,
   registry: Registry,
@@ -274,7 +276,7 @@ function loadModule(
   stack: Set<string>,
   cache: Map<string, Module | null>,
   parseModule: typeof parse,
-): Module | null {
+): Generator<ImportSite, Module | null> {
   const cached = cache.get(path);
   if (cached !== undefined) return cached;
   if (stack.has(path) || world.isEntry?.(path)) {
@@ -338,8 +340,7 @@ function loadModule(
     bindingsByDef.set(linked, bindings);
     comps.set(k, linked);
   }
-  for (const imp of plan?.imports ?? [])
-    mergeImport(comps, imp, path, world, registry, diagnostics, stack, cache, parseModule);
+  for (const imp of plan?.imports ?? []) yield [comps, imp, path];
   stack.delete(path);
   const mod: Module = {
     src,
@@ -353,7 +354,7 @@ function loadModule(
 
 /** Resolve one import statement and merge its components into `target`. True when it bound a whole
  *  file (`import … as`). */
-function mergeImport(
+function* mergeImport(
   target: CompMap,
   imp: ImportNode,
   importer: string | undefined,
@@ -363,7 +364,7 @@ function mergeImport(
   stack: Set<string>,
   cache: Map<string, Module | null>,
   parseModule: typeof parse,
-): boolean {
+): Generator<ImportSite, boolean> {
   // These offsets identify the statement in its importer, even if the target cannot be read.
   const site = { span: imp.span, ...(importer !== undefined ? { file: importer } : {}) };
   const diag = (code: string, message: string) => {
@@ -374,7 +375,7 @@ function mergeImport(
     diag("E_IMPORT_CONFLICT", `Imported name "${name}" conflicts with an existing component`);
   const r = resolveSpec(imp.spec, importer === undefined ? "" : dirOf(importer));
   if ("error" in r) return diag("E_IMPORT_BAD_SPEC", r.error);
-  const mod = loadModule(r.path, world, registry, diagnostics, diag, stack, cache, parseModule);
+  const mod = yield* loadModule(r.path, world, registry, diagnostics, diag, stack, cache, parseModule);
   if (!mod) return false;
 
   // `import "<path>" as <name>` — the whole file becomes one component (see
@@ -430,9 +431,23 @@ export function link(
   const stack = new Set<string>();
   if (world.entry !== undefined) stack.add(world.entry);
   const cache = new Map<string, Module | null>();
-  const whole = plan.imports.filter((imp) =>
-    mergeImport(merged, imp, undefined, world, registry, diagnostics, stack, cache, parseModule),
-  );
+  // Suspend one importer at a time. Finish its child (including the
+  // cache insertion and name bindings) before reading the next sibling.
+  const whole = plan.imports.filter((imp) => {
+    const frame = (target: CompMap, item: ImportNode, from?: string) =>
+      mergeImport(target, item, from, world, registry, diagnostics, stack, cache, parseModule);
+    const frames = [frame(merged, imp)];
+    for (;;) {
+      const next = frames[frames.length - 1]!.next();
+      if (!next.done) {
+        const [target, item, from] = next.value;
+        frames.push(frame(target, item, from));
+      } else {
+        frames.pop();
+        if (!frames.length) return next.value;
+      }
+    }
+  });
   reportMarksLeftOut(plan, whole, registry, cache, diagnostics);
 
   // The imperial literals of every module loaded count with the plan's own (UF.13).

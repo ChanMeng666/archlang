@@ -12,6 +12,8 @@ import { type ArrivingRun, arrivalRuns, verticalConnections } from "../vertical-
 export interface StoreyArrivals {
   /** On a storey a shaft reaches and no door from the ground does, the runs a person arrives by. */
   runs: readonly ArrivingRun[];
+  /** Direct arrivals alone cannot establish the routes to draw on this storey. */
+  arrivalsIncomplete?: true;
   /** Its doors over the roof of a storey below that are no way in (`buildingGround().notWayIn`). */
   notWayIn?: ReadonlyMap<string, number>;
 }
@@ -26,9 +28,19 @@ export function buildingArrivals(levels: readonly ResolvedLevel[], tol: number):
   const inputs = levels.map((l) => ({ level: l.level, ir: l.ir }));
   if (levels.length < 2) return new Map();
   const { grounded, roomReach, notWayIn } = buildingGround(inputs, tol);
+  const incomplete = new Set<number>();
   const runs =
     verticalConnections(inputs).length > 0
-      ? arrivalRuns(inputs, grounded, roomReach)
+      ? arrivalRuns(inputs, grounded, roomReach, incomplete)
       : new Map<number, readonly ArrivingRun[]>();
-  return new Map(levels.map((l) => [l.level, { runs: runs.get(l.level) ?? [], notWayIn: notWayIn(l.level) }]));
+  return new Map(
+    levels.map(({ level }) => [
+      level,
+      {
+        runs: runs.get(level) ?? [],
+        notWayIn: notWayIn(level),
+        ...(incomplete.has(level) ? { arrivalsIncomplete: true as const } : {}),
+      },
+    ]),
+  );
 }

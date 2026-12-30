@@ -8,7 +8,7 @@
  * positions and hosts (R16), wall centrelines (R17), furniture footprints (R6), and beside the IR the
  * plan's measured `keep equal` statements (R39, `keepStateOfIr`). None reads an id
  * or a label as meaning (uses come from `describe().rooms[].uses`, which is `roomUses`). Pure,
- * deterministic, integer arithmetic (`./arith.ts`, `../geometry/min-rect.ts`).
+ * deterministic, with integer score arithmetic (`./arith.ts`, `../geometry/min-rect.ts`).
  *
  * A criterion is a COST and a judge. The cost is an upper bound on the judge's work, in the
  * units the judge counts on its {@link Work} counter (one unit per loop step: a room, a window,
@@ -29,7 +29,7 @@ import type { StoreyLight } from "../analyze/storey-light.js";
 import { roomBox, type RoomBox } from "../analyze/rooms.js";
 import { isCirculation } from "../analyze/room-kind-checks.js";
 import { DOOR_HEAD, WINDOW_HEAD, WINDOW_SILL } from "../datum.js";
-import type { UseKind } from "../ast.js";
+import type { Point, UseKind } from "../ast.js";
 import type { LevelSummary, SceneSummary } from "../describe.js";
 import { fixtureSpec } from "../fixtures-catalog.js";
 import { segmentsOfWall } from "../geometry.js";
@@ -39,13 +39,14 @@ import { keepStateOfIr } from "../ir/side-tables.js";
 import { type KeepResult, planIdOf } from "../keep.js";
 import { definingItems } from "../lint/defining.js";
 import { capFirst, makeNaming, type NameableRoom, sizeWords } from "../naming.js";
-import { polygonLabelPoint, rectRing } from "../geometry/polygon.js";
+import { distanceBetween } from "../algebra/coordinates.js";
+import { cross3 as crossMm, polygonLabelPoint, rectRing } from "../geometry/polygon.js";
 import { ringWithArcs } from "../geometry/polygon-extra.js";
 import { type CompassLetter, FACINGS, oppositeLetter } from "../site.js";
 import { siteOrientation } from "../site-orientation.js";
 import { siteBlock } from "../site-block.js";
-import { fmtRatio, lattice, meanPermyriad, ONE, type Ratio, ramp } from "./arith.js";
-import { adviceOf } from "./advice.js";
+import { fmtRatio, lattice, latticeGap, meanPermyriad, ONE, type Ratio, ramp } from "./arith.js";
+import { adviceOf, daylightAsk } from "./advice.js";
 import { MAX_EVIDENCE, type TasteEvidence, type TasteSkip, type TasteSkipReason } from "./report.js";
 import { pure } from "../pure.js";
 import { fmtMessage } from "../num-format.js";
@@ -198,12 +199,29 @@ export const TASTE_SKIP_WHY: Readonly<Record<TasteSkipReason, string>> = {
 };
 
 /** The message of a criterion that cannot judge. */
-export function notJudged(id: string, reason: TasteSkipReason): string {
-  return `Not judged: ${TASTE_SKIP_WHY[reason]}. The criterion asks for ${adviceOf(id).asks}.`;
+export function notJudged(id: string, reason: TasteSkipReason, profile?: TasteProfile): string {
+  const target = id === "R7" && profile?.daylightTarget;
+  const asks = target
+    ? daylightAsk(target.den === 100n ? `${target.num} %` : `${target.num}/${target.den}`)
+    : adviceOf(id).asks;
+  return `Not judged: ${TASTE_SKIP_WHY[reason]}. The criterion asks for ${asks}.`;
 }
 
-function skipped(id: string, reason: TasteSkipReason, skips: TasteSkip[] = []): CriterionResult {
-  return { reason, measured: null, p: null, message: notJudged(id, reason), evidence: [], evidenceMore: 0, skips };
+function skipped(
+  id: string,
+  reason: TasteSkipReason,
+  skips: TasteSkip[] = [],
+  profile?: TasteProfile,
+): CriterionResult {
+  return {
+    reason,
+    measured: null,
+    p: null,
+    message: notJudged(id, reason, profile),
+    evidence: [],
+    evidenceMore: 0,
+    skips,
+  };
 }
 
 /** The storeys a depth-reading criterion judges, and the upper ones it files as skipped. */
@@ -382,6 +400,15 @@ function glazingByRoom(s: TasteStorey, work: Work): Map<string, Glazing[]> {
   return out;
 }
 
+/** A shortfall can disappear at display precision. Keep the direction
+ * visible when the value would print exactly like the target. */
+function comparison(value: Ratio, target: Ratio, places: number, scale = 1n): string {
+  const shown = fmtRatio(value.num * scale, value.den, places);
+  const diff = value.num * target.den - target.num * value.den;
+  if (diff === 0n || shown !== fmtRatio(target.num * scale, target.den, places)) return shown;
+  return diff < 0n ? `just under ${shown}` : `just over ${shown}`;
+}
+
 const R7: TasteCriterionDef = {
   id: "R7",
   weight: 1,
@@ -433,24 +460,25 @@ const R7: TasteCriterionDef = {
         const v: Ratio = { num: g, den: aC * 10n ** 10n };
         const p = ramp(v, { num: 0n, den: 1n }, target);
         items.push(p);
-        if (p === ONE) meeting++;
+        const meets = v.num * target.den >= target.num * v.den;
+        if (meets) meeting++;
         if (worst === null || v.num * worst.v.den < worst.v.num * v.den) worst = { names, id: r.id, v };
         evidence.add(
           s,
           [r.id, ...own.map((w) => w.id)],
           `glazing ${fmtRatio(g, 10n ** 12n, 2)} m² / ${net ? "net" : "centreline"} floor ${fmtRatio(aC, 100n, 2)} m² = ` +
-            `${fmtRatio(v.num, v.den, 4)} (target ${fmtRatio(target.num, target.den, 4)})${defaults ? "; heights default" : ""}`,
+            `${meets ? fmtRatio(v.num, v.den, 4) : comparison(v, target, 4)} (target ${fmtRatio(target.num, target.den, 4)})${defaults ? "; heights default" : ""}`,
         );
       }
     }
-    if (items.length === 0) return skipped("R7", "too-few-items", skips);
+    if (items.length === 0) return skipped("R7", "too-few-items", skips, profile);
     const p = meanPermyriad(items.map((x) => ({ p: x, w: 1 })))!;
     const n = items.length;
     const message =
       meeting === n
         ? `${n === 1 ? "The habitable room has" : `All ${n} habitable rooms have`} glazing of at least ${pct} of the floor area.`
         : `${meeting} of ${n} habitable room${n === 1 ? "" : "s"} ${meeting === 1 || n === 1 ? "reaches" : "reach"} glazing of ${pct} of the floor area; ` +
-          `${worst!.names.get(worst!.id)} has ${fmtRatio(worst!.v.num * 100n, worst!.v.den, 2)} %.`;
+          `${worst!.names.get(worst!.id)} has ${comparison(worst!.v, target, 2, 100n)} %.`;
     return {
       measured: { num: meeting, den: n },
       p,
@@ -605,6 +633,47 @@ const irRoomsOf = (s: TasteStorey): RRoom[] => s.ir.elements.filter((e): e is RR
 /** How many vertices a room's ring has (a rectangle has four; a circle its tessellation). */
 const ringSize = (r: RRoom): number => r.poly?.length ?? 4;
 
+/** Reserve both walks before the judge starts, including a ring rejected at its last join. */
+const circleReads = (room: RRoom): number => 2 * (room.edges?.length ?? 0);
+
+/** Identify a full turn from the authored joins, before tessellation. Rounding a join to
+ * 0.001 mm can move the two solved centres in opposite directions. Short arcs and near
+ * diameters amplify that error, so weight each centre by sin²(sweep) up to a common
+ * factor of r⁴. Two exact semicircles already have the same midpoint. */
+function circleOf(room: RRoom, work: Work): RRoom["circle"] {
+  const edges = room.edges;
+  if (!edges || edges[0]?.t !== "arc") return room.circle;
+  const { center, r, sweep } = edges[0].arc;
+  let turn = 0;
+  let weight = 0;
+  let dx = 0;
+  let dy = 0;
+  for (const e of edges) {
+    work.n++;
+    if (e.t !== "arc") return;
+    const a = e.arc;
+    if (a.sweep * sweep <= 0 || a.r !== r) return;
+    turn += a.sweep;
+    const w = crossMm(a.center, a.a, a.b) ** 2;
+    weight += w;
+    dx += (a.center.x - center.x) * w;
+    dy += (a.center.y - center.y) * w;
+  }
+  if (Math.abs(Math.abs(turn) - 2 * Math.PI) > 1e-3) return;
+  const c = weight === 0 ? center : { x: center.x + dx / weight, y: center.y + dy / weight };
+  for (const e of edges) {
+    work.n++;
+    // A closed loop has one join per edge. Check each against the same circle.
+    if (e.t !== "arc" || Math.abs(distanceBetween(e.arc.a, c) - r) > 0.001) return;
+  }
+  return { c, r };
+}
+
+/** Keep the source point for distances measured relative to a corner (R16). */
+interface RingPoint extends LatticePoint {
+  mm: Point;
+}
+
 /**
  * A room's floor ring on the 0.001 mm lattice, from the SHAPE: the polygon a polygonal or
  * circular room carries, else the rectangle the room IS (`at`/`size` of a rectangular room is
@@ -614,12 +683,12 @@ const ringSize = (r: RRoom): number => r.poly?.length ?? 4;
  * both copies of a repeated vertex as a straight run and drop the corner. One unit of work per
  * vertex read.
  */
-function latticeRing(r: RRoom, work: Work): LatticePoint[] {
+function latticeRing(r: RRoom, work: Work): RingPoint[] {
   const pts = r.poly ?? rectRing({ x: r.at.x, y: r.at.y, w: r.size.w, h: r.size.h });
-  const out: LatticePoint[] = [];
+  const out: RingPoint[] = [];
   for (const p of pts) {
     work.n++;
-    const q = { x: lattice(p.x), y: lattice(p.y) };
+    const q = { x: lattice(p.x), y: lattice(p.y), mm: p };
     const last = out[out.length - 1];
     if (last === undefined || last.x !== q.x || last.y !== q.y) out.push(q);
   }
@@ -628,8 +697,8 @@ function latticeRing(r: RRoom, work: Work): LatticePoint[] {
 }
 
 /** The ring with repeated and collinear vertices dropped, so every vertex left is a corner. */
-function cornersOf(ring: readonly LatticePoint[], work: Work): LatticePoint[] {
-  const out: LatticePoint[] = [];
+function cornersOf(ring: readonly RingPoint[], work: Work): RingPoint[] {
+  const out: RingPoint[] = [];
   const n = ring.length;
   for (let i = 0; i < n; i++) {
     work.n++;
@@ -849,7 +918,7 @@ const minRectCriterionCost =
       let k = n + 2 * s.summary.rooms.length + s.ir.elements.length;
       for (const r of irRoomsOf(s)) {
         if (!pick(uses.get(r.id) ?? [])) continue;
-        k += 1 + ringSize(r) + minRectCost(ringSize(r));
+        k += 1 + circleReads(r) + ringSize(r) + minRectCost(ringSize(r));
       }
       return k;
     }, 1);
@@ -878,7 +947,7 @@ const R9: TasteCriterionDef = {
     const items: number[] = [];
     const skips: TasteSkip[] = [];
     let meeting = 0;
-    let worst: { names: Map<string, string>; id: string; long: bigint; short: bigint } | null = null;
+    let worst: { names: Map<string, string>; id: string; v: Ratio; one: Ratio } | null = null;
     const evidence = new EvidenceList();
     for (const s of storeys) {
       const names = namesOf(s, work, storeys.length > 1);
@@ -892,7 +961,8 @@ const R9: TasteCriterionDef = {
         const { zero, one } = r9Ramp(isHabitable(u));
         let long = 1n;
         let short = 1n;
-        if (!room.circle) {
+        const circle = circleOf(room, work);
+        if (!circle) {
           const mr = minAreaRect(latticeRing(room, work), work);
           if (mr === null) {
             skips.push({ criterion: "R9", reason: "too-small", room: room.id, ...levelOf(s) });
@@ -901,14 +971,14 @@ const R9: TasteCriterionDef = {
           long = mr.long;
           short = mr.short;
         }
-        const p = ramp({ num: long, den: short }, zero, one);
-        items.push(p);
-        if (p === ONE) meeting++;
-        if (worst === null || long * worst.short > worst.long * short) worst = { names, id: room.id, long, short };
+        const v = { num: long, den: short };
+        items.push(ramp(v, zero, one));
+        if (long * one.den <= short * one.num) meeting++;
+        else if (worst === null || long * worst.v.den > worst.v.num * short) worst = { names, id: room.id, v, one };
         evidence.add(
           s,
           [room.id],
-          `aspect ${fmtRatio(long, short, 2)} of the ${room.circle ? "circle" : "minimum enclosing rectangle"} ` +
+          `aspect ${comparison(v, one, 2)} of the ${circle ? "circle" : "minimum enclosing rectangle"} ` +
             `(score 1 at ${fmtRatio(one.num, one.den, 1)}, 0 at ${fmtRatio(zero.num, zero.den, 1)})`,
         );
       }
@@ -920,7 +990,7 @@ const R9: TasteCriterionDef = {
       meeting === n
         ? `${n === 1 ? "The judged room is" : `All ${n} judged rooms are`} no longer than 2:1 (2.5:1 for a bathroom or WC).`
         : `${meeting} of ${plural(n, "room")} ${meeting === 1 || n === 1 ? "keeps" : "keep"} to 2:1 (2.5:1 for a bathroom or WC); ` +
-          `${worst!.names.get(worst!.id)} is ${fmtRatio(worst!.long, worst!.short, 2)}:1.`;
+          `${worst!.names.get(worst!.id)} is ${comparison(worst!.v, worst!.one, 2)}:1.`;
     return {
       measured: { num: meeting, den: n },
       p,
@@ -948,6 +1018,7 @@ const R18: TasteCriterionDef = {
   weight: 1,
   cost: minRectCriterionCost(r18Judges),
   judge(storeys, _profile, work) {
+    const target = { num: 9n, den: 10n };
     const items: number[] = [];
     const skips: TasteSkip[] = [];
     let meeting = 0;
@@ -961,7 +1032,7 @@ const R18: TasteCriterionDef = {
         if (r.kind !== "room") continue;
         const room = r as RRoom;
         if (!r18Judges(uses.get(room.id) ?? [])) continue;
-        if (room.circle) {
+        if (circleOf(room, work)) {
           skips.push({ criterion: "R18", reason: "curved-room", room: room.id, ...levelOf(s) });
           continue;
         }
@@ -972,14 +1043,13 @@ const R18: TasteCriterionDef = {
           continue;
         }
         const v: Ratio = { num: latticeArea2(ring) * mr.norm2, den: 2n * mr.long * mr.short };
-        const p = ramp(v, { num: 3n, den: 4n }, { num: 9n, den: 10n });
-        items.push(p);
-        if (p === ONE) meeting++;
+        items.push(ramp(v, { num: 3n, den: 4n }, target));
+        if (v.num * target.den >= target.num * v.den) meeting++;
         if (worst === null || v.num * worst.v.den < worst.v.num * v.den) worst = { names, id: room.id, v };
         evidence.add(
           s,
           [room.id],
-          `floor / minimum enclosing rectangle = ${fmtRatio(v.num, v.den, 4)} (score 1 at 0.9, 0 at 0.75)`,
+          `floor / minimum enclosing rectangle = ${comparison(v, target, 4)} (score 1 at 0.9, 0 at 0.75)`,
         );
       }
     }
@@ -991,7 +1061,7 @@ const R18: TasteCriterionDef = {
         ? `${n === 1 ? "The judged room fills" : `All ${n} judged rooms fill`} at least 90 % of ${n === 1 ? "its" : "their"} enclosing rectangle.`
         : `${meeting} of ${plural(n, "bedroom, bathroom or kitchen", "bedrooms, bathrooms or kitchens")} ` +
           `${meeting === 1 || n === 1 ? "fills" : "fill"} 90 % of the enclosing rectangle; ` +
-          `${worst!.names.get(worst!.id)} fills ${fmtRatio(worst!.v.num * 100n, worst!.v.den, 1)} %.`;
+          `${worst!.names.get(worst!.id)} fills ${comparison(worst!.v, target, 1, 100n)} %.`;
     return {
       measured: { num: meeting, den: n },
       p,
@@ -1094,7 +1164,8 @@ const R11: TasteCriterionDef = {
 /**
  * R12 · dwelling aspect. Over the windows of habitable rooms (living, dining, kitchen, bedroom,
  * office), pooled over storeys: the number of distinct compass `facing`s
- * (as `describe().windows[].facing` reads one, from the first habitable room a window serves), a glazed door to the outside counting as one; a roof window looks
+ * (one per window, in compass order among the habitable rooms it serves),
+ * a glazed door to the outside counting as one; a roof window looks
  * out on no side. 0 → 0; 1 → 0.5, or 0 when the plan declares `site` and that
  * one facing is the POLE side (the opposite of the site's `equator_side`); 2 or more → 1. A plan
  * that reads as non-residential (`dwellingReading`, PS2.18) is skipped (`non-dwelling`); a
@@ -1109,56 +1180,72 @@ const R11: TasteCriterionDef = {
 const R12: TasteCriterionDef = {
   id: "R12",
   weight: 1,
-  // the dwelling reading (V) + uses (V) + the room scan (V) + the windows (W) + the other light, per storey.
+  // Dwelling reading + room scan + at most one evidence row per habitable room (3V),
+  // each window/room association and other light, per storey.
   cost: (storeys) => storeys.reduce((n, s) => n + 3 * s.summary.rooms.length + windowEntries(s) + lightEntries(s), 1),
   judge(storeys, _profile, work) {
     if (nonDwelling(storeys, work)) return skipped("R12", "non-dwelling");
-    const facings: CompassLetter[] = [];
-    const ids: string[] = [];
-    let habitable = 0;
+    const evidence = new EvidenceList();
+    const all = new Set<CompassLetter>();
+    let first: TasteStorey | undefined;
     let roofLit = false;
     // Read off the IR, not `describe().site`: a `hemisphere` written without a `street` (RM-D144)
     // orients the plan for this criterion too, though `describe()` names no direction for it.
     let site: { equator_side: CompassLetter } | undefined;
     for (const s of storeys) {
       site ??= siteOrientation(siteBlock(s.ir));
-      const uses = usesOf(s, work);
+      const habitable = new Set<string>();
       for (const r of s.summary.rooms) {
         work.n++;
-        if (isHabitable(r.uses)) habitable++;
+        if (isHabitable(r.uses)) habitable.add(r.id);
       }
+      if (!habitable.size) continue;
+      first ??= s;
+      work.n++;
+      const ids: string[] = [];
+      const facings = new Set<CompassLetter>();
       for (const { el, rooms } of s.light.windows) {
         work.n += Math.max(1, rooms.length);
-        // Once a window, from the first habitable room it serves: one between two of them is one outlook.
-        const from = rooms.find((o) => isHabitable(uses.get(o.room) ?? []));
-        if (!from) continue;
+        // A partition window counts once. Break ties clockwise from north, independent of room order.
+        let rank = FACINGS.length;
+        for (const { room, facing } of rooms) {
+          if (habitable.has(room)) rank = Math.min(rank, FACINGS.indexOf(facing));
+        }
+        const outlook = FACINGS[rank];
+        if (outlook === undefined) continue;
+        facings.add(outlook);
+        all.add(outlook);
         if (ids.length < MAX_EVIDENCE) ids.push(el.id);
-        if (!facings.includes(from.facing)) facings.push(from.facing);
       }
       for (const [room, { doors, roof }] of s.light.other) {
         work.n += doors.length + roof.length;
-        if (!isHabitable(uses.get(room) ?? [])) continue;
+        if (!habitable.has(room)) continue;
         if (roof.length > 0) roofLit = true;
         for (const { el, facing } of doors) {
           if (ids.length < MAX_EVIDENCE) ids.push(el.id);
-          if (!facings.includes(facing)) facings.push(facing);
+          facings.add(facing);
+          all.add(facing);
         }
       }
+      if (facings.size) {
+        const sides = FACINGS.filter((f) => facings.has(f));
+        evidence.add(
+          s,
+          ids,
+          `habitable windows face ${sides.join(", ")}` +
+            (site ? `; the pole side is ${oppositeLetter(site.equator_side)}` : ""),
+        );
+      }
     }
-    if (habitable === 0) return skipped("R12", "too-few-items");
-    // In compass order (N, E, S, W), never in the order windows were met.
-    const sorted = FACINGS.filter((f) => facings.includes(f));
+    if (!first) return skipped("R12", "too-few-items");
+    // Score the whole dwelling in compass order, with evidence local to each storey.
+    const sorted = FACINGS.filter((f) => all.has(f));
     // A site with neither a `street` nor a `hemisphere` (RM-D144) has no equator side, as a plan
     // with no site.
     const pole = site ? oppositeLetter(site.equator_side) : null;
     const p = sorted.length === 0 ? 0 : sorted.length >= 2 ? ONE : sorted[0] === pole ? 0 : ONE / 2;
-    const evidence = new EvidenceList();
-    evidence.add(
-      storeys[0]!,
-      ids,
-      `habitable windows face ${sorted.length === 0 ? "nothing" : sorted.join(", ")}` +
-        (pole ? `; the pole side is ${pole}` : ""),
-    );
+    if (!sorted.length)
+      evidence.add(first, [], "habitable windows face nothing" + (pole ? `; the pole side is ${pole}` : ""));
     const message =
       sorted.length === 0
         ? roofLit
@@ -1371,11 +1458,11 @@ const R16: TasteCriterionDef = {
     let passes = 0;
     const skips: TasteSkip[] = [];
     const evidence = new EvidenceList();
-    let first: { names: Map<string, string>; room: string; nib: bigint } | null = null;
+    let first: { names: Map<string, string>; room: string; nib: string } | null = null;
     for (const s of storeys) {
       const names = namesOf(s, work, storeys.length > 1);
       const skippedRooms = new Set<string>();
-      const rooms = new Map<string, LatticePoint[] | null>();
+      const rooms = new Map<string, RingPoint[] | null>();
       const irDoors: RDoor[] = [];
       for (const e of s.ir.elements) {
         work.n++;
@@ -1412,9 +1499,6 @@ const R16: TasteCriterionDef = {
         if (outside ? outside.has(sd.id) : sd.between[0] === "exterior") continue;
         const t = d.host ? lattice(d.host.thickness) : 0n;
         const limit = t > R16_CORNER ? t : R16_CORNER;
-        const half = t / 2n;
-        const at = { x: lattice(d.at.x), y: lattice(d.at.y) };
-        const w = lattice(d.width);
         // The host's axis: a horizontal wall takes horizontal ring edges.
         const horizontal = d.host ? Math.abs(d.host.b.x - d.host.a.x) >= Math.abs(d.host.b.y - d.host.a.y) : null;
         for (const side of sd.between) {
@@ -1436,18 +1520,15 @@ const R16: TasteCriterionDef = {
             const q = c[(k + 1) % c.length]!;
             const hz = p.y === q.y;
             if (horizontal !== null && hz !== horizontal) continue;
-            const lo = hz ? (p.x < q.x ? p.x : q.x) : p.y < q.y ? p.y : q.y;
-            const hi = hz ? (p.x < q.x ? q.x : p.x) : p.y < q.y ? q.y : p.y;
-            const u = hz ? at.x : at.y;
-            const offRaw = hz ? at.y - p.y : at.x - p.x;
-            const off = offRaw < 0n ? -offRaw : offRaw;
-            if (u < lo || u > hi || off > half) continue;
-            // Jamb to corner: exact on the lattice (2·nib avoids halving the width).
-            const toLo = 2n * (u - lo) - w;
-            const toHi = 2n * (hi - u) - w;
-            let nib2 = toLo < toHi ? toLo : toHi;
-            if (nib2 < 0n) nib2 = 0n;
-            const nib = nib2 / 2n;
+            const axis = hz ? "x" : "y";
+            const normal = hz ? "y" : "x";
+            const u = d.at[axis];
+            const lo = Math.min(p.mm[axis], q.mm[axis]);
+            const hi = Math.max(p.mm[axis], q.mm[axis]);
+            const off = latticeGap(d.at[normal], p.mm[normal]);
+            if (lattice(u - lo) < 0n || lattice(hi - u) < 0n || 2n * off > t) continue;
+            // A half tick in the jamb gap must round up, even for an odd-width door.
+            const nib = latticeGap(u, u - lo < hi - u ? lo : hi, d.width);
             if (best === null || off < best.off) best = { off, nib };
           }
           if (best === null) {
@@ -1455,12 +1536,16 @@ const R16: TasteCriterionDef = {
             continue;
           }
           items++;
-          if (best.nib <= limit) passes++;
-          else first ??= { names, room: side, nib: best.nib };
+          // Keep whole millimetres unless rounding would make a missed limit look met.
+          const missed = best.nib > limit;
+          const places = missed && (best.nib + 500n) / 1000n === (limit + 500n) / 1000n ? 3 : 0;
+          const nib = fmtRatio(best.nib, 1000n, places);
+          if (missed) first ??= { names, room: side, nib };
+          else passes++;
           evidence.add(
             s,
             [d.id, side],
-            `jamb ${fmtRatio(best.nib, 1000n, 0)} mm from the room's nearest corner (a corner door at most ${fmtRatio(limit, 1000n, 0)} mm)`,
+            `jamb ${nib} mm from the room's nearest corner (a corner door at most ${fmtRatio(limit, 1000n, places)} mm)`,
           );
         }
       }
@@ -1468,7 +1553,7 @@ const R16: TasteCriterionDef = {
     if (items === 0) return skipped("R16", "too-few-items", skips);
     const p = ramp({ num: BigInt(passes), den: BigInt(items) }, { num: 0n, den: 1n }, { num: 1n, den: 1n });
     const message = first
-      ? `A door into ${first.names.get(first.room)} stands ${fmtRatio(first.nib, 1000n, 0)} mm from the room's nearest corner: ` +
+      ? `A door into ${first.names.get(first.room)} stands ${first.nib} mm from the room's nearest corner: ` +
         `${passes} of ${plural(items, "door")} into a room under 15 m² ${passes === 1 || items === 1 ? "sits" : "sit"} at a corner.`
       : `Every door into a room under 15 m² (${plural(items, "door")}) sits at a corner, leaving the walls whole.`;
     return {
@@ -1522,12 +1607,17 @@ const R17: TasteCriterionDef = {
   // added (L), sorted (L·(⌈log₂(L+1)⌉ + 1)) and walked (L).
   cost: (storeys) =>
     storeys.reduce((n, s) => {
-      const verts = irRoomsOf(s).reduce((k, r) => k + ringSize(r), 0);
+      let verts = 0;
+      let edges = 0;
+      for (const r of irRoomsOf(s)) {
+        verts += ringSize(r);
+        edges += circleReads(r);
+      }
       const segs = s.ir.walls.reduce((k, w) => k + w.points.length, 0);
       const l = verts + segs;
       let lg = 0;
       while (2 ** lg < l + 1) lg++;
-      return n + s.summary.rooms.length + s.ir.elements.length + s.ir.walls.length + 3 * l + l * (lg + 1);
+      return n + s.summary.rooms.length + s.ir.elements.length + s.ir.walls.length + edges + 3 * l + l * (lg + 1);
     }, 1),
   judge(storeys, _profile, work) {
     const items: number[] = [];
@@ -1561,7 +1651,7 @@ const R17: TasteCriterionDef = {
           rooms++;
           if (!isCirculationRoom(u)) nonCirc++;
         }
-        if (room.circle) continue;
+        if (circleOf(room, work)) continue;
         if (ids.length < MAX_EVIDENCE) ids.push(room.id);
         const ring = latticeRing(room, work);
         for (let i = 0; i < ring.length; i++) addEdge(ring[i]!, ring[(i + 1) % ring.length]!);
@@ -1610,7 +1700,7 @@ const R17: TasteCriterionDef = {
     const v = worst!.v;
     const at = worst!.s.level !== undefined && storeys.length > 1 ? ` on level ${worst!.s.level}` : "";
     const message =
-      p === ONE
+      2n * v.num <= 3n * v.den
         ? `The edges fall on ${fmtRatio(v.num, v.den, 2)} axes per room${at} at most: a few shared datums.`
         : `The edges fall on ${fmtRatio(v.num, v.den, 2)} distinct axes per room${at}; ` +
           "walls lined up within 100 mm on fewer axes read as one ordered plan.";
@@ -1650,8 +1740,8 @@ interface WetFloor {
   pieces: LatticePoint[][] | null;
   /** The corner ring of a polygon or a circle, `null` for a rectangle. */
   ring: LatticePoint[] | null;
-  /** A circle: its 48-gon is one convex piece, never ear-clipped. */
-  circle: boolean;
+  /** Centre and radius for a pair of round floors, including a full turn of arcs. */
+  circle: RRoom["circle"];
 }
 
 /** `(b − a) × (p − a)` on the lattice. */
@@ -1770,15 +1860,16 @@ const piecePairReads = (a: number, b: number): number => 18 * a * b;
  * R20 · wet-room stacking (the stacking half of the design catalogue's R20, taste notes
  * §5.2). On a plan of two or more storeys that hold a bath or a WC, each such room is stacked when
  * its floor overlaps, in plan, the floor of one on the nearest storey above or below that holds one.
- * Decided exactly on the 0.001 mm lattice, from the SHAPE (a polygon's ring, a circle's tessellation,
- * a rectangle's own corners): two floors overlap when their boxes overlap by more than 1 mm across
+ * On the 0.001 mm lattice two circles are compared by their radii and centre distance.
+ * Other curved boundaries use chords spanning at most 7.5°. For these and straight rings,
+ * two floors overlap when their boxes overlap by more than 1 mm across
  * on both axes (for two rectangles, the floors themselves: `W_ROOM_OVERLAP`'s margin) and, with a
  * polygon or a circle among them, some convex piece of one and some of the other have no edge, of
  * either, that keeps the other within 1 mm of its outside (the separating-axis test, in integers).
  * So floors that touch, or do not meet, are never stacked; two rectangles are stacked exactly when
  * they overlap by more than 1 mm across on both axes; and a floor that reaches more than 1 mm
  * across into a polygon's floor is stacked (a bath flush with an arm of an L below, or 1.1 mm into
- * one), one that reaches 1 mm or less is not. The one band where the verdict can go either way is
+ * one), one that reaches 1 mm or less is not. For straight rings the verdict can go either way for
  * an overlap of 1 mm or less across, measured at an inside corner of a polygon, where an ear-clip
  * diagonal meets the overlap: there the reading depends on how the ring is cut, which a mirror or
  * a turn of the plan changes (where the author started the ring does not: it is cut from its least
@@ -1816,7 +1907,8 @@ const R20: TasteCriterionDef = {
       const ids = new Set(s.summary.rooms.filter((r) => isSanitary(r.uses)).map((r) => r.id));
       const rooms = irRoomsOf(s).filter((r) => ids.has(r.id));
       if (rooms.length === 0) continue;
-      for (const r of rooms) n += floorReads(ringSize(r), r.circle ? "circle" : r.poly ? "polygon" : "rect");
+      for (const r of rooms)
+        n += circleReads(r) + floorReads(ringSize(r), r.circle ? "circle" : r.poly ? "polygon" : "rect");
       wet.push({
         level: s.level ?? 0,
         rooms: rooms.length,
@@ -1871,7 +1963,7 @@ const R20: TasteCriterionDef = {
           x1 = x0 + lattice(r.size.w);
           y1 = y0 + lattice(r.size.h);
         }
-        floors.push({ room: r, x0, y0, x1, y1, pieces: null, ring, circle: r.circle !== undefined });
+        floors.push({ room: r, x0, y0, x1, y1, pieces: null, ring, circle: circleOf(r, work) });
       }
       if (floors.length === 0) continue;
       let at = wet.length;
@@ -1886,7 +1978,7 @@ const R20: TasteCriterionDef = {
     const piecesOf = (f: WetFloor): LatticePoint[][] => {
       if (f.pieces === null) {
         f.pieces = f.ring
-          ? convexPieces(f.ring, work, f.circle)
+          ? convexPieces(f.ring, work, !!f.room.circle)
           : [
               [
                 { x: f.x0, y: f.y0 },
@@ -1898,8 +1990,19 @@ const R20: TasteCriterionDef = {
       }
       return f.pieces;
     };
-    /** Do the two floors overlap in plan? The box test is the pair's second unit. */
+    /** Do the two floors overlap in plan? The circle or box test is the pair's second unit. */
     const floorsOverlap = (a: WetFloor, b: WetFloor): boolean => {
+      if (a.circle && b.circle) {
+        // The largest common disc has diameter min(2r, 2s, r+s-distance).
+        // Compare squared distances only after ruling out tiny contained discs.
+        const r = lattice(a.circle.r);
+        const s = lattice(b.circle.r);
+        if (2n * r <= R20_OVERLAP || 2n * s <= R20_OVERLAP) return false;
+        const dx = latticeGap(a.circle.c.x, b.circle.c.x);
+        const dy = latticeGap(a.circle.c.y, b.circle.c.y);
+        const reach = r + s - R20_OVERLAP;
+        return dx * dx + dy * dy < reach * reach;
+      }
       const ox = (a.x1 < b.x1 ? a.x1 : b.x1) - (a.x0 > b.x0 ? a.x0 : b.x0);
       const oy = (a.y1 < b.y1 ? a.y1 : b.y1) - (a.y0 > b.y0 ? a.y0 : b.y0);
       if (ox <= R20_OVERLAP || oy <= R20_OVERLAP) return false;

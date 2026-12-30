@@ -261,7 +261,8 @@ const BASELINE: [string, string][] = STAIR.digestFirst([
   // RM1.5a: the on-void hint quotes the gap from its room (was 6d40961d). net room stamps and basis note (was ce113645)
   ["inline:void-rectangles", "22af0eca1344a87ae672ad31d512fd91a0d846abafd4925c0e66636fbba0fc23"],
   // net room stamps and basis note (was 5384e5d6)
-  ["inline:void-placed", "7b2938f69a33240da8c1c9db3c55785d8fa4447d77c662377168518cb69a2229"],
+  // RM9.780: w3 overlaps room a despite its centre being outside the wall (was 7b2938f6).
+  ["inline:void-placed", "277dc813a9db82a869fc08032d6e52309b61b16e0b2aa71f57464422abd9ca60"],
   // net room stamps and basis note (was 910eea99)
   // RM9.718 (was e3c27f34). W_HABITABLE_NO_WINDOW hint only.
   ["inline:void-in-tiling", "5348a4e1a23b91469103a68840ea7a70181c607dfc79920f56e353220c8bf41a"], // RM9.510: a free wall end stops on its last point (was 50ae486a).

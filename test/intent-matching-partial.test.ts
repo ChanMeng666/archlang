@@ -35,7 +35,7 @@ it("credits both rooms to the request for three, leaving the request for two unm
   const checks = compareCounts([{ ...wc, count: { min: 2 } }, bathroom(3)], [true, false], [false, false]);
   expect(checks.map((a) => a.detail)).toEqual([
     'label: no room matching concept "wc" (needed 2, found 0)',
-    'label: no room matching concept "bathroom" (needed 3, found 2)',
+    'label: 1 room short for concept "bathroom" (needed 3, found 2)',
   ]);
 });
 

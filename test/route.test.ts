@@ -20,7 +20,7 @@ import { KEYWORDS, UNRESERVED_KEYWORDS } from "../src/grammar/tokens.js";
 import { ROUTE_KINDS } from "../src/ast.js";
 import { ROUTE_LAYERS, ROUTE_STYLES, routeSegmentNodes, swatchArrow } from "../src/elements/route.js";
 import { MODEL_RANGE_MM } from "../src/num-format.js";
-import { legendSwatchBox, sheetTableNodes } from "../src/sheet-tables.js";
+import { legendSwatchBox, sheetTableNodes } from "../src/sheet-table-nodes.js";
 import { PLAIN_SHEET_TEXT, SHEET_WORDS } from "../src/sheet-text.js";
 import { DEFAULT_THEME } from "../src/theme.js";
 import { inkExtent, textBox } from "../src/text-layout.js";

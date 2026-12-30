@@ -179,6 +179,26 @@ function wantsRefactor(only: readonly string[] | undefined, triggerKind: number 
 /** How much of a line is read on each side of the caret for the name there. */
 const NAME_REACH = 250;
 
+/** Look back through blank and comment lines. A quoted label on the
+ * selector's line can contain its own # or an escaped quote. */
+function followsEdgeSelector(text: string, end: number): boolean {
+  while (end > 0) {
+    let start = end;
+    while (start > 0 && text[start - 1] !== "\n" && text[start - 1] !== "\r") start--;
+    let quoted = false;
+    let i = start;
+    for (; i < end; i++) {
+      if (quoted && text[i] === "\\") i++;
+      else if (text[i] === '"') quoted = !quoted;
+      else if (!quoted && text[i] === "#") break;
+    }
+    const line = text.slice(start, i).trimEnd();
+    if (line) return /\b(?:against|on)$/.test(line);
+    end = start - 1;
+  }
+  return false;
+}
+
 /** The whole dotted name (`s1.landing`) at `offset`: what an accepted completion replaces, since the
  *  editor's own word stops at the dot. Undefined for any other word, which the editor finds itself. */
 function dottedNameAt(text: string, offset: number): { start: number; end: number } | undefined {
@@ -268,9 +288,7 @@ export function createHandlers(core: CoreLsp, client?: TextDocumentClientCapabil
       const items = core.completion(text, offset, undefined, (start, end) => {
         word = { start, end };
         const dot = text.slice(start, end).lastIndexOf(".");
-        if (dot < 0) return;
-        const prefix = text.slice(0, start).trimEnd().slice(-NAME_REACH);
-        if (!/\b(?:against|on)$/.test(prefix)) return;
+        if (dot < 0 || !followsEdgeSelector(text, start)) return;
         reference = { start, end };
         if (edges.has(text.slice(start + dot + 1, end))) edge = start + dot;
       });

@@ -79,10 +79,11 @@ import { lex } from "./lexer.js";
 import { evaluationSteps } from "./ir/side-table-reads.js";
 import { link } from "./import.js";
 // The memoised internal parse (it returns the shared tree `compile()` caches), not the public `parse()`.
-import { parse } from "./parser.js";
+import { isPluginStatement, parse } from "./parser.js";
+import { reserveStatement } from "./id-deltas.js";
 import { BUILTIN_REGISTRY, createRegistry } from "./registry.js";
 import { NULL_WORLD } from "./world.js";
-import { MAX_EVAL_STEPS } from "./expr.js";
+import { MAX_EVAL_STEPS, withStepMeter } from "./expr.js";
 import { countAnalysisSteps, countAnalysisWithin } from "./analysis-steps.js";
 
 /** One offered `for` loop, replacing a run of `count` consecutive statements. */
@@ -553,6 +554,16 @@ export function findRun(stmts: Statement[], start: number, meter?: RerollMeter):
     const s = stmts[i]!;
     if (!isEligible(s) || s.kind !== first.kind) break;
     if (!charge(meter, spanLength(first) + spanLength(s))) return null;
+    // Source length alone cannot pay for plugin fields. Check both trees
+    // before comparing slots, including strings and the replacement template.
+    if (isPluginStatement(first) || isPluginStatement(s)) {
+      const check = withStepMeter(0, () => {
+        reserveStatement(first);
+        reserveStatement(s);
+      });
+      if (!charge(meter, check.used)) return null;
+      if ("signal" in check) break;
+    }
     const pair = collectSlots([first, s]);
     if (!pair) break;
     const j = i - start;

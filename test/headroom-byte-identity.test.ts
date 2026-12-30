@@ -62,7 +62,7 @@ const BASELINE: [string, string][] = [
   ["06b8cc4b24d367722a51528b193c1fead76f41394cb83c73bff766900748269c", "examples/gallery-l.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 22949af1)
 
   // RM9.667: round deducted stamps once (was 1173c14c).
-  ["26711f130c961642a38c71e15187854bad561f9f4ea08f22c262d9b84b8b79f8", "examples/garden-house.arch"], // RM9.299: dryer, fridge redrawn (was 065a05ff). RM9.299: the bicycle redrawn (was 95168deb)
+  ["425d440b7e4860d69501a16340cb1291811401415b7b72c1c62c5db8c2cebf84", "examples/garden-house.arch"], // RM9.735: pool fence over lawn (was 26711f13). RM9.299: dryer, fridge redrawn (was 065a05ff). RM9.299: the bicycle redrawn (was 95168deb)
 
   // RM9.299: fridge redrawn (was e31bd732)
   ["39a09c0d56f1bbc0a9b90f661a04f90352bc339ccbe5b278e1455e50c48dfa75", "examples/garden-loft.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 059c664d). RM9.438: example source edited (was 14b30258)

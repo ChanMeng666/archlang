@@ -22,6 +22,9 @@ export interface TasteAdviceRow {
   asks: string;
 }
 
+export const daylightAsk = (target: string): string =>
+  `glazing of at least ${target} of the floor area in every habitable room`;
+
 /** In criterion (R-number) order. */
 export const TASTE_ADVICE: readonly TasteAdviceRow[] = [
   {
@@ -50,7 +53,7 @@ export const TASTE_ADVICE: readonly TasteAdviceRow[] = [
     code: "A_DAYLIGHT_LOW",
     source: "IRC R303.1 (glazing at least 8 % of the floor area of a habitable room)",
     verified: "S",
-    asks: "glazing of at least 8 % of the floor area in every habitable room",
+    asks: daylightAsk("8 %"),
   },
   {
     id: "R9",

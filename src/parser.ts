@@ -289,6 +289,10 @@ class ParseError extends Error {
 const parseCache = new Map<string, { src: string; out: ParseResult }>();
 const PARSE_CACHE_MAX = 32;
 
+// Parser provenance belongs to the node, even if a plugin returns a built-in kind.
+const pluginStatements = new WeakSet<Statement>();
+export const isPluginStatement = (s: Statement): boolean => pluginStatements.has(s);
+
 /** Clear the parse stage memo (called by `clearCache`). */
 export function clearParseCache(): void {
   parseCache.clear();
@@ -3083,6 +3087,7 @@ class Parser {
         this.#lastIdSpan = undefined;
         const outerRefs = takeRefSpans();
         node = def.parse(this.#ctx);
+        if (def.parse !== BUILTIN_REGISTRY.byKeyword.get(t.value)?.parse) pluginStatements.add(node);
         commitRefSpans(node, outerRefs, this.src);
         if (this.#lastIdSpan && (node as { id?: string }).id) recordIdSpan(node, this.#lastIdSpan);
       }
@@ -3359,7 +3364,7 @@ class Parser {
    * strip, `width` for a vertical one. Children must be `room`s; each gives a
    * main-axis extent (and may override the shared cross with `size <main>x<cross>`).
    */
-  #parseStrip(): StripNode {
+  #stripHeader(): StripNode {
     const kw = this.#eatKeyword("strip");
     const dirTok = this.#eatIdent();
     const dir = dirTok.value as StripDir;
@@ -3379,13 +3384,20 @@ class Parser {
       this.#next();
       cross = parseExprPratt(this.#ctx);
     }
+    return { kind: "strip", id: "", dir, at, gap, ...(cross ? { cross } : {}), rooms: [], line: kw.line };
+  }
+
+  #parseStrip(): StripNode {
+    const strip = this.#stripHeader();
     this.#eat("lcurly");
-    const rooms: StripRoomChild[] = [];
-    while (!this.#isType("rcurly") && !this.#isType("eof")) {
-      // A nested strip is illegal — report it and consume it for recovery.
-      if (this.#isKeyword("strip")) {
-        const nestStart = this.#peek().start;
-        this.#parseStrip();
+    // Retain only the starts of rejected strips. Report each at its close,
+    // innermost first, just as for a single nested strip.
+    const starts: number[] = [];
+    for (;;) {
+      if (this.#isType("rcurly") || this.#isType("eof")) {
+        this.#eat("rcurly");
+        const nestStart = starts.pop();
+        if (nestStart === undefined) return strip;
         this.#report({
           severity: "error",
           message: `"strip" is only allowed at plan level, not inside another strip`,
@@ -3394,16 +3406,25 @@ class Parser {
         });
         continue;
       }
+      if (this.#isKeyword("strip")) {
+        const start = this.#peek().start;
+        this.#stripHeader();
+        if (starts.length + 1 >= MAX_NEST_DEPTH && this.#isType("lcurly")) this.#skipTooDeepBlock();
+        else {
+          this.#eat("lcurly");
+          starts.push(start);
+        }
+        continue;
+      }
       // A refusal, not a grammar alternative. isKeyword would add it to E_PARSE.expected.
       if (this.#peek().type === "ident" && this.#peek().value === "expect")
         refuseClauseExpectation(
           this.#ctx,
           'A room inside a strip cannot take an "expect" prefix. Write it as a standalone room.',
         );
-      rooms.push(this.#parseStripRoom());
+      const room = this.#parseStripRoom();
+      if (!starts.length) strip.rooms.push(room);
     }
-    this.#eat("rcurly");
-    return { kind: "strip", id: "", dir, at, gap, ...(cross ? { cross } : {}), rooms, line: kw.line };
   }
 
   /** One `room [id=] size <main>[x<cross>] [label "…"] [uses …] [floor …]` inside a strip; the

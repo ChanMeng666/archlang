@@ -111,6 +111,20 @@ suite("a stair under a roof with hips or a polygon", () => {
     expect(said(attic(1, poly(HIPS, 500)))[0]!.message).toContain("arrives under the roof of level 1 with at most");
   });
 
+  it("checks the highest point inside a semicircular wall, in both directions (RM9.814)", () => {
+    for (const path of ["(0,0) (8000,0) arc (0,0) radius 4000 cw", "(8000,0) (0,0) arc (8000,0) radius 4000 ccw"]) {
+      const src = (pitch: number) => `plan "P" {
+  wall id=w exterior thickness 200 { ${path} close }
+  stair id=s at (3500,200) size 1000x3300 dir down
+  roof polygon ${OUTLINE} ridge x pitch ${pitch} eaves 400
+}`;
+      // The inner arc reaches y = 3900, 4400 from the eave. The ridge is beyond it.
+      expect(compile(src(15)).diagnostics).toEqual([]);
+      expect(said(src(15))[0]?.message).toContain("1578.98 mm at its highest there");
+      expect(said(src(25))[0]?.hints?.[0]).toContain("Move `s`");
+    }
+  });
+
   it("warns of a stair or a void where the roof is below the floor", () => {
     const low = attic(1, roofed(HIPS, -1500, null));
     expect(codes(low)).toEqual([PAST]);

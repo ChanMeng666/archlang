@@ -10,7 +10,7 @@
   "knownInvisible": [
     {
       "path": "src/parser.ts:Parser.#parseBlockBody -> #parseBlockBodyInner -> #parseOneBodyStatement -> #readBodyStatement -> #bodyForms.get(...).read -> #parseZone, #parseFor, #parseIf, #parseWhile or #parseLevel (recovery) -> #parseBlockBody",
-      "bound": "At MAX_NEST_DEPTH (256), #parseBlockBody calls #skipTooDeepBlock to skip the next braced body iteratively. The separate #parseStrip recovery cycle is in cycles.",
+      "bound": "At MAX_NEST_DEPTH (256), #parseBlockBody calls #skipTooDeepBlock to skip the next braced body iteratively.",
       "test": "test/non-finite.test.ts"
     },
     {
@@ -46,12 +46,6 @@
   ],
   "cycles": [
     {
-      "functions": ["src/analyze/depends.ts:indexStatements.comps"],
-      "gap": "No depth guarantee. See RM9.759.",
-      "test": "test/describe-depends.test.ts",
-      "coverage": "nearby only"
-    },
-    {
       "functions": ["src/analyze/depends.ts:indexStatements.go"],
       "bound": "Each step enters a child statement body. The parser limits block depth to MAX_NEST_DEPTH.",
       "test": "test/non-finite.test.ts",
@@ -76,18 +70,6 @@
       "coverage": "upstream limit"
     },
     {
-      "functions": ["src/analyze/keep-facts.ts:sourceReads.comps"],
-      "gap": "No depth guarantee. See RM9.759.",
-      "test": "test/keep-component.test.ts",
-      "coverage": "nearby only"
-    },
-    {
-      "functions": ["src/analyze/keep-facts.ts:sourceReads.follow"],
-      "gap": "No depth guarantee. See RM9.759.",
-      "test": "test/keep-impact-depends.test.ts",
-      "coverage": "nearby only"
-    },
-    {
       "functions": ["src/analyze/keep-facts.ts:sourceReads.scan.walk"],
       "bound": "Only parsed child statement bodies, bounded by MAX_NEST_DEPTH.",
       "test": "test/non-finite.test.ts",
@@ -97,12 +79,6 @@
       "functions": ["src/analyze/open-runs.ts:meet"],
       "bound": "At most one swap. The line is first on reentry.",
       "test": "test/open-runs.test.ts",
-      "coverage": "nearby only"
-    },
-    {
-      "functions": ["src/analyze/placement-written.ts:indexProvenance.comps"],
-      "gap": "No depth guarantee. See RM9.759.",
-      "test": "test/describe-provenance.test.ts",
       "coverage": "nearby only"
     },
     {
@@ -243,12 +219,6 @@
       "coverage": "nearby only"
     },
     {
-      "functions": ["src/elements/wall-soil-band.ts:bandsOf.byRays.span"],
-      "gap": "No depth guarantee. See RM9.759.",
-      "test": "test/retaining-band.test.ts",
-      "coverage": "nearby only"
-    },
-    {
       "functions": ["src/elements/wall-soil-band.ts:meet"],
       "bound": "Swaps a circle followed by a line once, never the reverse.",
       "test": "test/retaining-band.test.ts",
@@ -348,12 +318,6 @@
       "coverage": "nearby only"
     },
     {
-      "functions": ["src/id-deltas.ts:declarations.components"],
-      "gap": "No depth guarantee. See RM9.759.",
-      "test": "test/id-deltas.test.ts",
-      "coverage": "nearby only"
-    },
-    {
       "functions": ["src/id-deltas.ts:declarations.reread"],
       "bound": "Each step enters a nested statement body, limited by the parser's MAX_NEST_DEPTH.",
       "test": "test/non-finite.test.ts",
@@ -364,12 +328,6 @@
       "bound": "Only nested written statement bodies, bounded by the parser's MAX_NEST_DEPTH.",
       "test": "test/non-finite.test.ts",
       "coverage": "upstream limit"
-    },
-    {
-      "functions": ["src/id-deltas.ts:furnitureLoops.components"],
-      "gap": "No depth guarantee. See RM9.759.",
-      "test": "test/id-deltas.test.ts",
-      "coverage": "nearby only"
     },
     {
       "functions": ["src/id-deltas.ts:furnitureLoops.walk"],
@@ -387,18 +345,6 @@
       "functions": ["src/id-deltas.ts:stripped"],
       "gap": "No depth guarantee. See RM9.759.",
       "test": "test/id-deltas.test.ts",
-      "coverage": "nearby only"
-    },
-    {
-      "functions": ["src/impact-bindings.ts:BindingChanges.changed", "src/impact-bindings.ts:BindingChanges.reads"],
-      "gap": "No depth guarantee. See RM9.759.",
-      "test": "test/impact.test.ts",
-      "coverage": "nearby only"
-    },
-    {
-      "functions": ["src/impact-bindings.ts:StoreyBindings.through"],
-      "gap": "No depth guarantee. See RM9.759.",
-      "test": "test/impact.test.ts",
       "coverage": "nearby only"
     },
     {
@@ -420,12 +366,6 @@
       "coverage": "nearby only"
     },
     {
-      "functions": ["src/impact.ts:buildChanges.reach"],
-      "gap": "No depth guarantee. See RM9.759.",
-      "test": "test/impact-chain-work.test.ts",
-      "coverage": "nearby only"
-    },
-    {
       "functions": ["src/impact.ts:impactOf"],
       "bound": "The only retry sets unread to true, preventing a second binding trace and exhaustion retry.",
       "test": "test/scope-trace.test.ts",
@@ -436,12 +376,6 @@
       "bound": "Descends only into parsed statement bodies, bounded by MAX_NEST_DEPTH.",
       "test": "test/non-finite.test.ts",
       "coverage": "upstream limit"
-    },
-    {
-      "functions": ["src/import.ts:loadModule", "src/import.ts:mergeImport"],
-      "gap": "No depth guarantee. See RM9.759.",
-      "test": "test/import.test.ts",
-      "coverage": "nearby only"
     },
     {
       "functions": ["src/intent-match.ts:matchRooms.ceiling.place"],
@@ -551,12 +485,6 @@
       "coverage": "nearby only"
     },
     {
-      "functions": ["src/parser.ts:Parser.#parseStrip"],
-      "gap": "No depth guarantee. See RM9.759.",
-      "test": "test/strip.test.ts",
-      "coverage": "nearby only"
-    },
-    {
       "functions": ["src/plan-json/emit.ts:emitArch.select"],
       "bound": "Bisects the body and variants range until one remains, at most 1 + ceil(log2(body count)) levels.",
       "test": "test/plan-json-instances.test.ts",
@@ -622,12 +550,6 @@
       "coverage": "nearby only"
     },
     {
-      "functions": ["src/sanitize-config.ts:sanitizeConfig.walk"],
-      "gap": "No depth guarantee. See RM9.759.",
-      "test": "test/sanitize.test.ts",
-      "coverage": "nearby only"
-    },
-    {
       "functions": ["src/scene-copy.ts:copyData"],
       "bound": "The memo copies built-in scene records with fixed nesting of primitives, paths, coordinates and annotation data. List lengths affect width only.",
       "test": "test/scene-memo.test.ts",
@@ -646,22 +568,10 @@
       "coverage": "upstream limit"
     },
     {
-      "functions": ["src/while-fix.ts:collectAssigns"],
-      "gap": "No depth guarantee. See RM9.759.",
-      "test": "test/while-fix.test.ts",
-      "coverage": "nearby only"
-    },
-    {
       "functions": ["src/while-fix.ts:collectSites"],
       "bound": "Descends only into child statement bodies, limited by the parser's MAX_NEST_DEPTH.",
       "test": "test/non-finite.test.ts",
       "coverage": "upstream limit"
-    },
-    {
-      "functions": ["src/while-fix.ts:referencesName"],
-      "gap": "No depth guarantee. See RM9.759.",
-      "test": "test/while-fix.test.ts",
-      "coverage": "nearby only"
     }
   ]
 }

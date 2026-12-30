@@ -120,7 +120,6 @@ import {
   measureRoomAreas,
   outdoorSchedule,
   roomScheduleFromAreas,
-  sheetTableNodes,
 } from "./sheet-tables.js";
 import { openingRows, openingTagNodes } from "./opening-schedule.js";
 import type { StoreyArrivals } from "./analyze/building-arrivals.js";
@@ -1343,6 +1342,7 @@ export function drawScene(
   opts: CompileOptions,
   runtime: Runtime,
   work: CompileWork | undefined,
+  sheetTableNodes: typeof import("./sheet-table-nodes.js").sheetTableNodes,
   /** How this storey is reached, for the circulation overlay alone (`compile()` reads it off the
    *  whole building when that overlay is asked for; M.4). Nothing else reads it. */
   arrivals: StoreyArrivals | undefined = undefined,

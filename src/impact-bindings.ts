@@ -311,8 +311,31 @@ export class BindingChanges {
   }
 
   changed(p: BindingPair): boolean {
-    const known = this.settled.get(p.key);
-    if (known !== undefined) return known;
+    if (!this.settled.has(p.key)) this.settle(p, false);
+    return this.settled.get(p.key)!;
+  }
+
+  /** Suspend the name and pair cursors at each unresolved read. Only the top frame
+   * runs, so the order of value charges and the provisional false on a back edge
+   * are the same as in a depth-first comparison. */
+  private settle(p: BindingPair, readsOnly: boolean): void {
+    const stack = [this.compare(p, readsOnly)];
+    let changed = false;
+    while (stack.length) {
+      const step = stack[stack.length - 1]!.next(changed);
+      if (step.done) {
+        changed = step.value;
+        stack.pop();
+      } else {
+        const known = this.settled.get(step.value.key);
+        if (known === undefined) stack.push(this.compare(step.value, false));
+        else changed = known;
+      }
+    }
+  }
+
+  private *compare(p: BindingPair, readsOnly: boolean): Generator<BindingPair, boolean, boolean> {
+    if (readsOnly) return (yield* this.scanReads(p)).length > 0;
     const { a, b } = p;
     if (!a || !b) {
       this.settled.set(p.key, true);
@@ -327,7 +350,7 @@ export class BindingChanges {
     }
     if (!out && byText) {
       this.settled.set(p.key, false); // on this path: a function that calls itself
-      out = this.rewritten(p) || this.reads(p).length > 0;
+      out = this.rewritten(p) || (yield* this.scanReads(p)).length > 0;
     }
     this.settled.set(p.key, out);
     return out;
@@ -335,6 +358,11 @@ export class BindingChanges {
 
   /** The changed bindings this one reads: of each name the first, in name order. */
   reads(p: BindingPair): BindingPair[] {
+    if (!this.readsMemo.has(p.key)) this.settle(p, true);
+    return this.readsMemo.get(p.key) ?? [];
+  }
+
+  private *scanReads(p: BindingPair): Generator<BindingPair, BindingPair[], boolean> {
     const known = this.readsMemo.get(p.key);
     if (known) return known;
     const out: BindingPair[] = [];
@@ -346,7 +374,7 @@ export class BindingChanges {
       const n = Math.max(1, Math.min(as.length, bs.length));
       for (let i = 0; i < n; i++) {
         const q = this.pair(name, as[i], bs[i]);
-        if (!this.changed(q)) continue;
+        if (!(yield q)) continue;
         out.push(q);
         break;
       }
@@ -580,14 +608,27 @@ export class StoreyBindings {
   }
 
   private through(pair: BindingPair, out: Map<string, BindingPair>): void {
-    if ((pair.b ?? pair.a)!.placed) {
-      const reads = this.all.reads(pair);
-      if (reads.length > 0) {
-        for (const r of reads) this.through(r, out);
-        return;
+    const seen = new Set<BindingPair>();
+    const todo = [pair];
+    let found = false;
+    while (todo.length) {
+      const p = todo.pop()!;
+      if (seen.has(p)) continue;
+      if ((p.b ?? p.a)!.placed) {
+        if (!this.B.trace.spend(1)) return;
+        seen.add(p);
+        const reads = this.all.reads(p);
+        if (reads.length) {
+          if (!this.B.trace.spend(reads.length)) return;
+          for (let i = reads.length - 1; i >= 0; i--) todo.push(reads[i]!);
+          continue;
+        }
       }
+      out.set(p.key, p);
+      found = true;
     }
-    out.set(pair.key, pair);
+    // A closed group of reassigned parameters still explains the element's read.
+    if (!found) out.set(pair.key, pair);
   }
 
   /**

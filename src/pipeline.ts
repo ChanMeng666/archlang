@@ -43,7 +43,8 @@ import {
 } from "./draw-meter.js";
 import type { PlanNode } from "./ast.js";
 import type { toIso } from "./view/iso.js";
-import { renderSvg } from "./backends/svg.js";
+import { renderSvgWith } from "./backends/svg-drawing.js";
+import type { SheetRenderers } from "./sheet-renderers.js";
 import { wordSpanOf } from "./id-spans.js";
 import { zoneFillHints } from "./ir/side-tables.js";
 import { capDiagnostics, MAX_DIAGNOSTICS, offsetToLineCol } from "./diagnostics.js";
@@ -160,6 +161,7 @@ export type StoreyLayer = (
 export function compileUncachedWithoutErrorCard(
   source: string,
   opts: CompileOptions,
+  { sheetTableNodes, startGroundOrder }: SheetRenderers,
   work?: CompileWork,
   layer?: StoreyLayer,
   iso?: typeof toIso,
@@ -249,6 +251,9 @@ export function compileUncachedWithoutErrorCard(
   let scene: Scene | undefined;
   let pages: CompilePage[] | undefined;
   let layerError: Diagnostic | undefined;
+  // Optional ordering shares a work allowance across pages. Leave the drawing's
+  // remaining strokes available to an overlay on the next storey.
+  const orderRoom = { ...room };
   function renderPage(i: number, page: Scene): string {
     if (layerError) return "";
     draw?.(
@@ -260,7 +265,7 @@ export function compileUncachedWithoutErrorCard(
       room,
       (warning) => all.push(warning),
     );
-    return layerError ? "" : renderSvg(page, opts);
+    return layerError ? "" : renderSvgWith(startGroundOrder, page, opts, orderRoom);
   }
   // The drawing's meter counts each storey against its own caps (`src/draw-meter.ts`).
   const metered = meterDraw(() => {
@@ -276,7 +281,7 @@ export function compileUncachedWithoutErrorCard(
         opts,
         runtime,
       );
-      svg = renderSvg(scene, opts);
+      svg = renderSvgWith(startGroundOrder, scene, opts);
     } else if (resolved.levels.length > 0) {
       // The circulation overlay walks a storey a shaft reaches from the runs that arrive on it, as
       // `describe()` does (M.4): a building fact, read only when that overlay is asked for.
@@ -292,14 +297,25 @@ export function compileUncachedWithoutErrorCard(
         : undefined;
       pages = resolved.levels.map((l, i) => {
         drawStorey(l.level);
-        const s = drawScene(l.ir, opts, runtime, work, arrivals?.get(l.level), captions?.[i], walks, words, true);
+        const s = drawScene(
+          l.ir,
+          opts,
+          runtime,
+          work,
+          sheetTableNodes,
+          arrivals?.get(l.level),
+          captions?.[i],
+          walks,
+          words,
+          true,
+        );
         if (!whole) offerScene(l.ir, opts, runtime, s);
         return { level: l.level, ...(l.name !== undefined ? { name: l.name } : {}), svg: renderPage(i, s), scene: s };
       });
       scene = pages[0]!.scene;
       svg = pages[0]!.svg;
     } else {
-      scene = drawScene(resolved.ir, opts, runtime, work, undefined, undefined, walks, words, true);
+      scene = drawScene(resolved.ir, opts, runtime, work, sheetTableNodes, undefined, undefined, walks, words, true);
       // `lint()` reads this storey's annotated Scene; it keeps a copy when it has asked for one.
       offerScene(resolved.ir, opts, runtime, scene);
       svg = renderPage(0, scene);

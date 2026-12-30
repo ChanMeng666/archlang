@@ -98,9 +98,9 @@ export const DRAFTING_ENTRIES = defineEntries({
     "wall exterior thickness 200 material brick scale 1 { (0,0) (1,0) }   # fixed: a positive scale",
   ),
   W_SANITIZED_CONFIG: w(
-    "A disallowed config value was stripped.",
-    "A theme/style value contained markup or a CSS `url(…)` / `image-set(…)` and was blanked for safety.",
-    "Use a plain colour/string value (no `<`, `>`, `url(…)` or `image-set(…)`).",
+    "A disallowed config value or cyclic reference was removed.",
+    "A theme/style value contained markup or a CSS `url(…)` / `image-set(…)`, or a config reference led back to an enclosing object.",
+    "Remove cyclic references and use plain colours or strings without `<`, `>`, `url(…)` or `image-set(…)`.",
     'theme { wall: "<script>" }   # warning: stripped',
     'theme { wall: "#333333" }   # fixed: a colour',
   ),

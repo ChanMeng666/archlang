@@ -44,10 +44,11 @@
  */
 
 import { resolvePlan } from "./resolve-full.js";
-import type { AssignNode, LetNode, PlanNode, Statement, WhileNode } from "./ast.js";
+import type { LetNode, PlanNode, Statement, WhileNode } from "./ast.js";
 import type { Comment } from "./lexer.js";
 import { type Diagnostic, type FixEdit, type FixSuggestion, onlyTrivia, sourceLineAt } from "./diagnostics.js";
-import type { Expr } from "./expr.js";
+import { type Expr, withStepMeter } from "./expr.js";
+import { reserveStatement } from "./id-deltas.js";
 import { exprToSource, withOriginalLiterals } from "./expr-source.js";
 import type { AnalyzeOptions } from "./analyze.js";
 import { countAnalysisSteps, countAnalysisWithin } from "./analysis-steps.js";
@@ -59,36 +60,23 @@ import type { CompileResult } from "./types.js";
 import { describe as describePlan } from "./describe-full.js";
 import { lint as lintPlan } from "./lint.js";
 
-/** Deep structural search: does `node` (an AST subtree, arbitrarily nested) contain a
- *  `{ t: "ref", name }` referencing `name`? Generic over every statement/expr shape, so it
- *  needs no update when a new element or expression form is added. */
-export function referencesName(node: unknown, name: string): boolean {
-  if (node === null || typeof node !== "object") return false;
-  if (Array.isArray(node)) return node.some((n) => referencesName(n, name));
-  const obj = node as Record<string, unknown>;
-  if (obj.t === "ref" && obj.name === name) return true;
-  for (const k in obj) {
-    if (Object.hasOwn(obj, k) && referencesName(obj[k], name)) return true;
-  }
-  return false;
+/** A plugin's statement may carry arbitrary fields. Check the active path
+ * and charge each visit as for comparison, without building a second list
+ * of assignments. An incomplete search cannot justify a rewrite. */
+function contains(node: unknown, matches: (v: object) => boolean): boolean {
+  let found = false;
+  reserveStatement(node, (v) => {
+    if (matches(v)) found = true;
+  });
+  return found;
 }
 
-/** Deep structural collection of every `assign`-kind statement reachable from `node`
- *  (arbitrarily nested through `if`/`for`/`while`/`zone` bodies — a called component's own
- *  body is deliberately NOT reached here: this is a syntactic pre-filter over one
- *  statement list's own text, and a component call's effects are exactly the kind of
- *  thing only the compile-and-compare proof can see). */
-function collectAssigns(node: unknown, out: AssignNode[]): void {
-  if (node === null || typeof node !== "object") return;
-  if (Array.isArray(node)) {
-    for (const n of node) collectAssigns(n, out);
-    return;
-  }
-  const obj = node as Record<string, unknown>;
-  if (obj.kind === "assign") out.push(obj as unknown as AssignNode);
-  for (const k in obj) {
-    if (Object.hasOwn(obj, k)) collectAssigns(obj[k], out);
-  }
+const refersTo = (name: string) => (v: object) => "t" in v && v.t === "ref" && "name" in v && v.name === name;
+
+/** Whether a reference to this name cannot be ruled out in the subtree. */
+export function referencesName(node: unknown, name: string): boolean {
+  const result = withStepMeter(0, () => contains(node, refersTo(name)));
+  return "signal" in result || result.value;
 }
 
 /** Is `e` literally `<name> + 1`? (The one progress step the machine fix rewrites.) */
@@ -140,18 +128,17 @@ export function canonicalShapeAt(body: readonly Statement[], i: number): Canonic
   if (last?.kind !== "assign" || last.name !== name) return null;
   if (!isIncrementByOne(last.value, name)) return null;
 
-  // No other assignment anywhere in BODY besides this exact increment.
-  const assigns: AssignNode[] = [];
-  collectAssigns(wbody, assigns);
-  if (assigns.some((asn) => asn !== last)) return null;
-
-  // B must not depend on the loop variable itself.
-  if (referencesName(b, name)) return null;
-
-  // I must not be referenced after the loop, in the same enclosing body.
-  for (let j = i + 1; j < body.length; j++) {
-    if (referencesName(body[j], name)) return null;
-  }
+  // One allowance across all statements checked for this candidate. Start
+  // at each statement so the enclosing list does not count as a plugin field.
+  const blocked = withStepMeter(0, () => {
+    const other = (v: object) => v !== last && "kind" in v && v.kind === "assign";
+    for (const s of wbody) if (contains(s, other)) return true;
+    const ref = refersTo(name);
+    if (contains(b, ref)) return true;
+    for (let j = i + 1; j < body.length; j++) if (contains(body[j], ref)) return true;
+    return false;
+  });
+  if ("signal" in blocked || blocked.value) return null;
 
   // A and B must be re-printable. `exprToSource` is total over today's `Expr` union;
   // this is a defensive belt for a future variant that might not be.
