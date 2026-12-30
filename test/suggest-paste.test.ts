@@ -1,6 +1,6 @@
 /** Paste each suggestion separately, as a reader following the advice would. */
 import { expect, it } from "vitest";
-import { compile, describe, lint, suggestTopology, type World } from "../src/index.js";
+import { compile, describe, lint, makeVirtualWorld, suggestTopology, type World } from "../src/index.js";
 import type { Suggestion } from "../src/suggest.js";
 import { rng } from "./helpers/order-shuffle.js";
 
@@ -138,4 +138,54 @@ it.each(Array.from({ length: 16 }, (_, i) => i))("checks every paste on a shared
       }
     }
   }
+});
+
+it.each(directions)("names the new entrance only when automatic numbering collides, direction %i", (i) => {
+  const { plan } = approach(i);
+  for (const id of ["door_1", "other"]) {
+    const source = plan(`window id=${id} on w at 25% width 1000`);
+    expect(compile(source).errors).toEqual([]);
+    expect(lint(source).map((d) => d.code)).toContain("W_NO_ENTRANCE");
+    const h = suggestTopology(source).find((s) => s.code === "W_NO_ENTRANCE")!;
+    const text = h.candidates[0]!.insertText;
+    const added = paste(source, h, text);
+    if (id === "door_1") expect(text).toMatch(/^door id=\w+ on w at 72\.5% width 900$/);
+    else expect(text).toBe("door on w at 72.5% width 900");
+    expect(added.doors[0]!.between).toEqual(["exterior", "a"]);
+    expect(added.windows[0]!.id).toBe(id);
+  }
+});
+it("checks expanded imports and reserves the replacement across storeys", () => {
+  const world = makeVirtualWorld({
+    "lib.arch": 'plan "Glass" { component glass() { window id=door_1 on w at 25% width 1000 } }',
+  });
+  const source = `plan "P" {
+    import "lib.arch": glass
+    level 0 {
+      room id=a at (0,0) size 3000x3000
+      wall id=w exterior thickness 200 { (0,0) (3000,0) }
+      glass()
+    }
+    level 1 { room id=door_suggest_1 at (0,0) size 3000x3000 }
+  }`;
+  const h = suggestTopology(source, { world }).find((s) => s.code === "W_NO_ENTRANCE")!;
+  expect(h.level).toBe(0);
+  const text = h.candidates[0]!.insertText;
+  expect(text).toBe("door id=door_suggest_2 on w at 72.5% width 900");
+  const page = paste(source, h, text, world);
+  expect(page.doors[0]!.between).toEqual(["exterior", "a"]);
+  expect(page.windows[0]!.id).toBe("door_1");
+});
+
+it("also protects window ids and preserves a safe implicit door id", () => {
+  const source = front(1900)
+    .replace("id=w ", "id=door_1 ")
+    .replace("uses bedroom", "uses bedroom\n column id=window_1 at (0,0) size 200x200");
+  const [door, window] = suggestTopology(source);
+  const entry = door!.candidates[0]!.insertText;
+  expect(entry).toBe("door on door_1 at 50% width 900 head 1900");
+  expect(paste(source, door!, entry).doors[0]!.id).toBe("door_1_");
+  const light = window!.candidates[0]!.insertText;
+  expect(light).toBe("window id=window_suggest_1 on door_1 at 50% width 1200 head 1900");
+  expect(paste(source, window!, light).windows[0]!.room).toBe("a");
 });

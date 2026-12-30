@@ -476,15 +476,33 @@ export function suggestTopology(source: string, opts: SuggestOptions = {}, onInc
  * imports and other storeys. Pay before copying source, based on the original
  * resolution and the input size. The minimum charge also bounds the number
  * of complete pipeline calls even on a tiny, loop-generated input. */
-function pasteCheck(source: string, opts: SuggestOptions, steps: number) {
-  return (hint: Suggestion, candidate: RawCandidate): boolean => {
-    const { insertText, from, to } = candidate;
+function pasteCheck(source: string, opts: SuggestOptions, steps: number, storeys: ResolvedPlan[]) {
+  // Use the resolver's actual numbering first. For example, a wall already
+  // named door_1 makes an implicit door_1_ safe. A later window named door_1
+  // instead causes E_DUP_ID. Only that case needs an explicit name.
+  const taken = new Set<string>();
+  const fresh = (kind: string) => {
+    if (!taken.size) {
+      for (const ir of storeys) {
+        chargeSteps(1 + ir.elements.length + ir.walls.length);
+        for (const e of ir.elements) taken.add(e.id);
+        for (const w of ir.walls) taken.add(w.id);
+      }
+    }
+    for (let i = 1; ; i++) {
+      chargeSteps(1);
+      const id = `${kind}_suggest_${i}`;
+      if (!taken.has(id)) return id;
+    }
+  };
+  const check = (hint: Suggestion, { from, to }: RawCandidate, insertText: string) => {
     chargeSteps(Math.max(50_000, steps + source.length + insertText.length + 2));
     const at = hint.insertAt ?? source.lastIndexOf("}");
     if (at < 0 || (hint.level !== undefined && hint.insertAt === undefined)) return false;
     const edited = source.slice(0, at) + "\n" + insertText + "\n" + source.slice(at);
     return withoutStepMeter(() => {
-      if (compile(edited, { ...opts, noCache: true }).errors.length) return false;
+      const compiled = compile(edited, { ...opts, noCache: true });
+      if (compiled.errors.length) return compiled.diagnostics.some((d) => d.code === "E_DUP_ID") ? "duplicate" : false;
       const summary = describe(edited, opts);
       if (!summary.ok) return false;
       const page = hint.level === undefined ? summary : summary.levels?.find((l) => l.level === hint.level);
@@ -509,6 +527,15 @@ function pasteCheck(source: string, opts: SuggestOptions, steps: number) {
       });
     });
   };
+  return (hint: Suggestion, c: RawCandidate) => {
+    const result = check(hint, c, c.insertText);
+    if (result !== "duplicate") return result;
+    const kind = hint.code === "W_BEDROOM_NO_WINDOW" ? "window" : "door";
+    const text = `${kind} id=${fresh(kind)}${c.insertText.slice(kind.length)}`;
+    if (check(hint, c, text) !== true) return false;
+    c.insertText = text;
+    return true;
+  };
 }
 
 /** Report the same resolution's errors in the CLI without resolving successful inputs twice. */
@@ -522,8 +549,9 @@ export function suggestResolved(
   // Preserve every completed suggestion if even a single face probe runs
   // out of steps. The meter stops the search before evaluating any later site.
   const run = withStepMeter(0, () => {
-    chargeSteps(levels.length);
-    const verify = pasteCheck(source, opts, evaluationSteps({ ir, levels }));
+    chargeSteps(1 + 2 * levels.length);
+    const storeys = levels.length ? levels.map((l) => l.ir) : [ir];
+    const verify = pasteCheck(source, opts, evaluationSteps({ ir, levels }), storeys);
     if (levels.length === 0) return suggestStorey(ir, OUTSIDE, out, verify);
     // A plan of `level` blocks, storey by storey (RM9.10), each read as `lint` reads it: walked from
     // its own doors on a storey with a way in from the ground, from the rooms the shafts land in on a
