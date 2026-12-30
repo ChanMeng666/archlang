@@ -519,7 +519,7 @@ const echoList = (items: readonly (string | number)[]): string =>
     .join(", ") + (items.length > ECHO_LIST_MAX ? `, … (+${items.length - ECHO_LIST_MAX} more)` : "");
 
 /** The summary lists `room` cuts by whole rows; `scope.omitted` counts the rows each lost. */
-const ROOM_LISTS = ["rooms", "doors", "windows", "openings", "furniture"] as const;
+const ROOM_LISTS = ["rooms", "doors", "windows", "openings", "furniture", "schedule_fixtures"] as const;
 /** The blocks `room` cuts inside, which follow those rows: `scope.narrowed` names them. */
 const ROOM_BLOCKS = ["access", "circulation", "input_graph", "freedom"] as const;
 /** The keys every reply has, which `scope` does not repeat. */
@@ -632,7 +632,7 @@ function narrowed(
       scope: {
         omitted: {
           ...(levels.length > 0 && !withLevels ? { levels: levels.length - 1 } : {}),
-          ...(ids ? Object.fromEntries(lists.map((k) => [k, storey[k].length - cut[k].length])) : {}),
+          ...(ids ? Object.fromEntries(lists.map((k) => [k, storey[k]!.length - cut[k]!.length])) : {}),
           diagnostics: 0,
         },
         ...(keys ? { not_selected: Object.keys(rows).filter((k) => !inReply.includes(k)) } : {}),

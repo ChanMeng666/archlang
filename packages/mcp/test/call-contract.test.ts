@@ -22,3 +22,24 @@ it("fails a requested connection back to the same room, even by another name", a
     next: null,
   });
 });
+
+const room = 'plan "P" { room id=a at (0,0) size 3000x3000 }';
+
+it("counts fixture schedule rows omitted by room, including unassigned fixtures", async () => {
+  const client = await connect();
+  for (const placement of ["at (500,500)", "in b centered"]) {
+    const source = `plan "P" {
+      room id=a at (0,0) size 3000x3000
+      room id=b at (3000,0) size 3000x3000
+      furniture wc ${placement}
+      schedule fixtures
+    }`;
+    const args = { source, select: "schedule_fixtures" };
+    expect((await call(client, "describe", args)).schedule_fixtures).toHaveLength(1);
+    expect(await call(client, "describe", { ...args, room: "a" })).toMatchObject({
+      ok: true,
+      schedule_fixtures: [],
+      scope: { omitted: { schedule_fixtures: 1 }, not_narrowed: [] },
+    });
+  }
+});
