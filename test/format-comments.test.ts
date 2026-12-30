@@ -381,9 +381,8 @@ describe("blank lines beside standalone comments (RM9.632 B1)", () => {
         "",
         'plan "P" {',
         "  units mm",
-        "  north up",
-        "",
         "  # group",
+        "  north up",
         "",
         "  # room",
         "",
@@ -400,10 +399,10 @@ describe("blank lines beside standalone comments (RM9.632 B1)", () => {
   it("keeps the gap across a setting hoisted away from the following statement", () => {
     check(['plan "P" {', "# before", "", "north up", room, "}"].join("\n"), [
       'plan "P" {',
+      "  # before",
+      "",
       "  units mm",
       "  north up",
-      "",
-      "  # before",
       "",
       `  ${printed}`,
       "}",

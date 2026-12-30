@@ -892,12 +892,16 @@ function attachSettings(
   comments: Comment[],
   settings: Rows,
   sections: Rows,
+  fileNotes: Map<number, Doc[]>,
 ): Comment[] | undefined {
+  const tokens = planTokens(plan.comments!, source);
   const words = new Set([...settings.keys(), ...sections.keys()].map((key) => key.split(" ", 1)[0]));
   const taken = new Set<Comment>();
   const seen = new Set<string>();
   let note = 0;
   for (const run of runs) {
+    let header = false;
+    let position = 0;
     let i = 0;
     while (i < run.length) {
       const first = i;
@@ -939,16 +943,36 @@ function attachSettings(
       while (source[next] === " " || source[next] === "\t") next++;
       const trailing = tail?.span.start === next;
       const leading: Doc[] = [];
-      if (first > 0) {
-        let before = start;
-        for (let j = at - 1; j >= 0; j--) {
-          const c = comments[j]!;
-          if (c.span.start < run[first - 1]!.end || inline(c, source) || gapHasBlank(c.span.end, before, source)) break;
-          leading.push(c.text);
-          taken.add(c);
-          before = c.span.start;
+      // Keep the contiguous group immediately above this setting.
+      // Stop at the previous token even when that was a body statement.
+      const previous = run[first - 1] ?? tokens[firstAfter(tokens, (t) => t.end, start) - 1]!;
+      let before = start;
+      let j = at;
+      while (j > 0) {
+        const c = comments[j - 1]!;
+        if (c.span.start < previous.end || inline(c, source) || gapHasBlank(c.span.end, before, source)) break;
+        leading.push(c.text);
+        taken.add(c);
+        before = c.span.start;
+        j--;
+      }
+      // Detached notes in the opening run stay at the same position
+      // between rows, independently of the order of the settings. Later
+      // detached notes stay between statements for weaveSlots.
+      if (!first) header = previous.end === plan.bodyStart;
+      if (header && j && comments[j - 1]!.span.start > previous.end) {
+        const from = firstAfter(comments, (c) => c.span.start, previous.end);
+        const detached = comments.slice(from, j).filter((c) => !taken.has(c));
+        if (detached.length) {
+          const gap = fileNotes.get(position) ?? [];
+          if (position && gapHasBlank(previous.end, detached[0]!.span.start, source)) gap.push("");
+          for (const c of detached) taken.add(c);
+          pushAll(gap, weaveSlots([], detached, source));
+          gap.push("");
+          fileNotes.set(position, gap);
         }
       }
+      if (rows.get(key) || leading.length || at !== after || trailing) position++;
       if (!leading.length && at === after && !trailing) continue;
       let doc = rows.get(key);
       if (at !== after) {
@@ -1090,10 +1114,11 @@ export function formatPlan(plan: PlanNode, source: string, inPlace = false): str
     first && sameLine(bodyStart, first.span.start, source) && source.slice(bodyStart, first.span.start).trim() === ""
       ? bodyComments.shift()
       : undefined;
+  const fileNotes = new Map<number, Doc[]>();
   let remaining: Comment[] | undefined = bodyComments;
   if (inPlace || (bodyStart && bodyComments.length)) {
     const runs = settingRuns(slots, plan, source);
-    remaining = inPlace ? undefined : attachSettings(runs, plan, source, bodyComments, settings, sections);
+    remaining = inPlace ? undefined : attachSettings(runs, plan, source, bodyComments, settings, sections, fileNotes);
     if (!remaining) {
       for (const run of runs) slots.push(verbatim(run[0]!.start, run.at(-1)!.end, source, true));
       slots.sort((a, b) => a.start - b.start);
@@ -1102,11 +1127,15 @@ export function formatPlan(plan: PlanNode, source: string, inPlace = false): str
   const itemLines = weaveSlots(slots, remaining ?? bodyComments, source);
   const bodyParts: Doc[] = [];
   if (remaining) {
-    for (const row of settings.values()) if (row) bodyParts.push(row);
-    for (const sd of sections.values()) {
-      if (!sd) continue;
-      bodyParts.push("");
-      bodyParts.push(sd);
+    let position = 0;
+    for (const rows of [settings, sections]) {
+      for (const row of rows.values()) {
+        if (!row) continue;
+        const gap = fileNotes.get(position++);
+        if (gap) pushAll(bodyParts, gap);
+        else if (rows === sections) bodyParts.push("");
+        bodyParts.push(row);
+      }
     }
   }
   if (itemLines.length) {

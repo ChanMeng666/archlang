@@ -762,3 +762,26 @@ it("orders and prints settings around a single retained setting", () => {
   );
   expect(formatChecked(once.formatted)).toEqual(once);
 });
+
+it("moves an adjacent note with its setting and leaves detached notes in place", () => {
+  const room = "room at (0,0) size 3000x2000";
+  const main = "\n\n  let a = 1\n";
+  const site = "  site {\n    street south\n    hemisphere north\n  }";
+  const header = 'plan "P" {\n  units mm\n';
+  for (const [prefix, expected] of [
+    ["# street is south\n", header + "  # street is south\n" + site + main],
+    ["# file note\n\n", header + site + main + "  # file note\n\n"],
+    ["# file note\n\n# site\n# facing\n", header + "  # site\n  # facing\n" + site + main + "  # file note\n\n"],
+  ] as const) {
+    const src = 'plan "P" { let a=1\n' + prefix + "site { street south }\n" + room + " }";
+    const once = formatChecked(src);
+    expect(once.parsed, src).toBe(true);
+    expect(once.formatted, src).toBe(expected + "  room at (0, 0) size 3000x2000\n}\n");
+    expect(formatChecked(once.formatted), src).toEqual(once);
+  }
+});
+
+it("leaves a detached note between header rows", () => {
+  const src = 'plan "P" {\n  units mm\n  # file note\n\n  grid 50\n  north up\n\n  let a = 1\n}\n';
+  expect(formatChecked(src)).toMatchObject({ parsed: true, formatted: src });
+});
