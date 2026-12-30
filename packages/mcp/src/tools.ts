@@ -1498,14 +1498,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         const gc = checkGraph(source, graph);
         nextInput.graph = gc;
         graphOk = gc.ok;
-        graphReport = {
-          ok: gc.ok,
-          missing_rooms: gc.missing_rooms,
-          ...(gc.ambiguous_rooms ? { ambiguous_rooms: gc.ambiguous_rooms } : {}),
-          missing_connections: gc.missing_connections,
-          extra_connections: gc.extra_connections,
-          ...(gc.unread_connections ? { unread_connections: gc.unread_connections } : {}),
-        };
+        graphReport = gc;
       }
       let intentBlock: Record<string, unknown> | undefined;
       let intentErrors: string[] | undefined;
