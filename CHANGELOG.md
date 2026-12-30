@@ -31,6 +31,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The offline candidate comparison records failed attempts and resumes with the remaining budget.
 - An [offline window replay](tools/window-swing/) draws a trial swing from a host-supplied face, angle, sash width and pivot.
 
+### Changed
+
+- The reference and command help now explain when heights appear, how to place openings and
+  fixtures, where imports can come from, and how to read source positions in UTF-16 code units.
+  A misplaced storey height now points you to the `level` line.
+
 ## [1.84.1] - 2026-12-30
 
 **Bundling for Node with esbuild** — Install `pdfkit` beside the bundle for `toPdf` and
