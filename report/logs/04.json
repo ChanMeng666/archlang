@@ -8,14 +8,5 @@
       "diagnostics": []
     }
   ],
-  "rooms": [
-    [
-      "family",
-      19.2
-    ],
-    [
-      "sleep",
-      14.4
-    ]
-  ]
+  "rooms": [["family", 19.2], ["sleep", 14.4]]
 }

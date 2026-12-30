@@ -12,14 +12,9 @@
           "message": "Door \"door_1\" has `lift standard`, but writes no `head`, and the panel's depth into the room comes from it",
           "line": 4,
           "col": 52,
-          "span": [
-            167,
-            180
-          ],
+          "span": [167, 180],
           "fix": "Write the door's `head` in millimetres; for `lift high`, a length more than 0 and less than it, or the word the length already means: `lift standard` or `lift vertical`.",
-          "hints": [
-            "Write the door's `head <mm>`, the height of its opening."
-          ]
+          "hints": ["Write the door's `head <mm>`, the height of its opening."]
         }
       ]
     },
@@ -29,10 +24,5 @@
       "diagnostics": []
     }
   ],
-  "rooms": [
-    [
-      "service",
-      46.5
-    ]
-  ]
+  "rooms": [["service", 46.5]]
 }

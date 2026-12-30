@@ -1,0 +1,1065 @@
+{
+  "P1": {
+    "command": "node dist/cli.js lint - --strict --json",
+    "source": "plan \"P\" { room id=r at (0,0) size 4000x4000 walls from rooms exterior 200 partition 100 wall partition thickness 100 status demolish { (2000,0) (2000,4000) } door on r.bottom at center width 900 }\n",
+    "exit": 2,
+    "stderr": "",
+    "result": {
+      "summary": "1 error in 1 code: E_OPENING_NIB ×1",
+      "ok": false,
+      "diagnostics": [
+        {
+          "code": "E_OPENING_NIB",
+          "severity": "error",
+          "message": "Door \"door_1\" is refused, not moved: wall \"partition_1\" stands inside its span x 1550–2450. A jamb needs at least 100 mm of wall to a meeting wall's face (the larger of 100 mm and half the 200 mm wall)",
+          "line": 1,
+          "col": 165,
+          "span": [164, 185],
+          "fix": "Use the suggested position or move a meeting wall. If no position fits, check the width at this centre. A fix can move or narrow the opening (maybe-incorrect).",
+          "hints": [
+            "Two positions are equally near, 600 mm either way: `on r.bottom at 1400 from start` (centre at x 1400) and `on r.bottom at 2600 from start` (centre at x 2600)."
+          ],
+          "fixes": [
+            {
+              "title": "move it to `on r.bottom at 1400 from start` (centre at x 1400); this replaces `at center` with a fixed offset, which no longer follows it",
+              "applicability": "maybe-incorrect",
+              "edits": [
+                {
+                  "span": [176, 185],
+                  "newText": "at 1400 from start"
+                }
+              ],
+              "fixId": "opening-move"
+            },
+            {
+              "title": "move it to `on r.bottom at 2600 from start` (centre at x 2600); this replaces `at center` with a fixed offset, which no longer follows it",
+              "applicability": "maybe-incorrect",
+              "edits": [
+                {
+                  "span": [176, 185],
+                  "newText": "at 2600 from start"
+                }
+              ],
+              "fixId": "opening-move"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "P1-existing": {
+    "command": "node dist/cli.js lint - --strict --json",
+    "source": "plan \"P\" { room id=r at (0,0) size 4000x4000 walls from rooms exterior 200 partition 100 wall partition thickness 100 status existing { (2000,0) (2000,4000) } door on r.bottom at center width 900 }\n",
+    "exit": 2,
+    "stderr": "",
+    "result": {
+      "summary": "1 error in 1 code: E_OPENING_NIB ×1",
+      "ok": false,
+      "diagnostics": [
+        {
+          "code": "E_OPENING_NIB",
+          "severity": "error",
+          "message": "Door \"door_1\" is refused, not moved: wall \"partition_1\" stands inside its span x 1550–2450. A jamb needs at least 100 mm of wall to a meeting wall's face (the larger of 100 mm and half the 200 mm wall)",
+          "line": 1,
+          "col": 165,
+          "span": [164, 185],
+          "fix": "Use the suggested position or move a meeting wall. If no position fits, check the width at this centre. A fix can move or narrow the opening (maybe-incorrect).",
+          "hints": [
+            "Two positions are equally near, 600 mm either way: `on r.bottom at 1400 from start` (centre at x 1400) and `on r.bottom at 2600 from start` (centre at x 2600)."
+          ],
+          "fixes": [
+            {
+              "title": "move it to `on r.bottom at 1400 from start` (centre at x 1400); this replaces `at center` with a fixed offset, which no longer follows it",
+              "applicability": "maybe-incorrect",
+              "edits": [
+                {
+                  "span": [176, 185],
+                  "newText": "at 1400 from start"
+                }
+              ],
+              "fixId": "opening-move"
+            },
+            {
+              "title": "move it to `on r.bottom at 2600 from start` (centre at x 2600); this replaces `at center` with a fixed offset, which no longer follows it",
+              "applicability": "maybe-incorrect",
+              "edits": [
+                {
+                  "span": [176, 185],
+                  "newText": "at 2600 from start"
+                }
+              ],
+              "fixId": "opening-move"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "P1-removed": {
+    "command": "node dist/cli.js lint - --strict --json",
+    "source": "plan \"P\" { room id=r at (0,0) size 4000x4000 walls from rooms exterior 200 partition 100 door on r.bottom at center width 900 }\n",
+    "exit": 0,
+    "stderr": "",
+    "result": {
+      "summary": "no warnings",
+      "ok": true,
+      "diagnostics": []
+    }
+  },
+  "P1-at": {
+    "command": "node dist/cli.js lint - --strict --json",
+    "source": "plan \"P\" { room id=r at (0,0) size 4000x4000 walls from rooms exterior 200 partition 100 wall partition thickness 100 status demolish { (2000,0) (2000,4000) } door at (2000,4000) width 900 }\n",
+    "exit": 0,
+    "stderr": "",
+    "result": {
+      "summary": "no warnings",
+      "ok": true,
+      "diagnostics": []
+    }
+  },
+  "P1-window": {
+    "command": "node dist/cli.js lint - --strict --json",
+    "source": "plan \"P\" { room id=r at (0,0) size 4000x4000 walls from rooms exterior 200 partition 100 wall partition thickness 100 status demolish { (2000,0) (2000,4000) } window on r.top width 900 }\n",
+    "exit": 2,
+    "stderr": "",
+    "result": {
+      "summary": "1 error in 1 code: E_OPENING_NIB ×1",
+      "ok": false,
+      "diagnostics": [
+        {
+          "code": "E_OPENING_NIB",
+          "severity": "error",
+          "message": "Window \"window_1\" is refused, not moved: wall \"partition_1\" stands inside its span x 1550–2450. A jamb needs at least 100 mm of wall to a meeting wall's face (the larger of 100 mm and half the 200 mm wall)",
+          "line": 1,
+          "col": 167,
+          "span": [166, 174],
+          "fix": "Use the suggested position or move a meeting wall. If no position fits, check the width at this centre. A fix can move or narrow the opening (maybe-incorrect).",
+          "hints": [
+            "Two positions are equally near, 600 mm either way: `on r.top at 1400 from start` (centre at x 1400) and `on r.top at 2600 from start` (centre at x 2600)."
+          ],
+          "fixes": [
+            {
+              "title": "move it to `on r.top at 1400 from start` (centre at x 1400); this writes a fixed offset where none was written, so it no longer follows the edge's centre",
+              "applicability": "maybe-incorrect",
+              "edits": [
+                {
+                  "span": [174, 174],
+                  "newText": " at 1400 from start"
+                }
+              ],
+              "fixId": "opening-move"
+            },
+            {
+              "title": "move it to `on r.top at 2600 from start` (centre at x 2600); this writes a fixed offset where none was written, so it no longer follows the edge's centre",
+              "applicability": "maybe-incorrect",
+              "edits": [
+                {
+                  "span": [174, 174],
+                  "newText": " at 2600 from start"
+                }
+              ],
+              "fixId": "opening-move"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "P1-opening": {
+    "command": "node dist/cli.js lint - --strict --json",
+    "source": "plan \"P\" { room id=r at (0,0) size 4000x4000 walls from rooms exterior 200 partition 100 wall partition thickness 100 status demolish { (2000,0) (2000,4000) } opening on r.bottom at center width 900 }\n",
+    "exit": 2,
+    "stderr": "",
+    "result": {
+      "summary": "1 error in 1 code: E_OPENING_NIB ×1",
+      "ok": false,
+      "diagnostics": [
+        {
+          "code": "E_OPENING_NIB",
+          "severity": "error",
+          "message": "Opening \"opening_1\" is refused, not moved: wall \"partition_1\" stands inside its span x 1550–2450. A jamb needs at least 100 mm of wall to a meeting wall's face (the larger of 100 mm and half the 200 mm wall)",
+          "line": 1,
+          "col": 168,
+          "span": [167, 188],
+          "fix": "Use the suggested position or move a meeting wall. If no position fits, check the width at this centre. A fix can move or narrow the opening (maybe-incorrect).",
+          "hints": [
+            "Two positions are equally near, 500 mm either way: `on r.bottom at 1500 from start` (centre at x 1500) and `on r.bottom at 2500 from start` (centre at x 2500)."
+          ],
+          "fixes": [
+            {
+              "title": "move it to `on r.bottom at 1500 from start` (centre at x 1500); this replaces `at center` with a fixed offset, which no longer follows it",
+              "applicability": "maybe-incorrect",
+              "edits": [
+                {
+                  "span": [179, 188],
+                  "newText": "at 1500 from start"
+                }
+              ],
+              "fixId": "opening-move"
+            },
+            {
+              "title": "move it to `on r.bottom at 2500 from start` (centre at x 2500); this replaces `at center` with a fixed offset, which no longer follows it",
+              "applicability": "maybe-incorrect",
+              "edits": [
+                {
+                  "span": [179, 188],
+                  "newText": "at 2500 from start"
+                }
+              ],
+              "fixId": "opening-move"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "H1": {
+    "command": "node dist/cli.js lint - --strict --json",
+    "source": "plan \"P\" { room id=r at (0,0) size 4000x4000 uses shop window on r.top width 900 }\n",
+    "exit": 2,
+    "stderr": "",
+    "result": {
+      "summary": "2 errors in 2 codes: E_PARSE ×1, E_UNKNOWN_REF ×1",
+      "ok": false,
+      "diagnostics": [
+        {
+          "code": "E_PARSE",
+          "severity": "error",
+          "message": "Expected one or more room uses (living|kitchen|dining|bedroom|bath|wc|hall|circulation|storage|utility|office|entry|garage) after \"uses\" but found \"shop\"",
+          "line": 1,
+          "col": 51,
+          "span": [50, 54],
+          "fix": "Read the message: it names what was expected and what was found, at a span. Compare the statement against `archlang spec`'s one line for that keyword: the placement comes first, and the clauses after it in any order. A word one slip from the word that belongs there (`dor`, `betwen`, `bedrom`) gets a did-you-mean hint and a fix that rewrites that word alone, machine-applicable only when the word is none the language or the plan already knows and no other word of that position's closed list is as near.",
+          "expected": [
+            "living",
+            "kitchen",
+            "dining",
+            "bedroom",
+            "bath",
+            "wc",
+            "hall",
+            "circulation",
+            "storage",
+            "utility",
+            "office",
+            "entry",
+            "garage"
+          ]
+        },
+        {
+          "code": "E_UNKNOWN_REF",
+          "severity": "error",
+          "message": "Unknown room \"r\" in the datum `r.top`",
+          "line": 1,
+          "col": 63,
+          "span": [62, 70],
+          "fix": "Declare it with `let`, pass it as a parameter, or fix the typo (for a datum, the room id before the last dot; for an axis, the label the plan's `axes` give it)."
+        }
+      ]
+    }
+  },
+  "H1-let": {
+    "command": "node dist/cli.js lint - --strict --json",
+    "source": "plan \"P\" { let r = 1 room id=r at (0,0) size 4000x4000 uses shop window on r.top width 900 }\n",
+    "exit": 2,
+    "stderr": "",
+    "result": {
+      "summary": "2 errors in 2 codes: E_PARSE ×1, E_UNKNOWN_REF ×1",
+      "ok": false,
+      "diagnostics": [
+        {
+          "code": "E_PARSE",
+          "severity": "error",
+          "message": "Expected one or more room uses (living|kitchen|dining|bedroom|bath|wc|hall|circulation|storage|utility|office|entry|garage) after \"uses\" but found \"shop\"",
+          "line": 1,
+          "col": 61,
+          "span": [60, 64],
+          "fix": "Read the message: it names what was expected and what was found, at a span. Compare the statement against `archlang spec`'s one line for that keyword: the placement comes first, and the clauses after it in any order. A word one slip from the word that belongs there (`dor`, `betwen`, `bedrom`) gets a did-you-mean hint and a fix that rewrites that word alone, machine-applicable only when the word is none the language or the plan already knows and no other word of that position's closed list is as near.",
+          "expected": [
+            "living",
+            "kitchen",
+            "dining",
+            "bedroom",
+            "bath",
+            "wc",
+            "hall",
+            "circulation",
+            "storage",
+            "utility",
+            "office",
+            "entry",
+            "garage"
+          ]
+        },
+        {
+          "code": "E_UNKNOWN_REF",
+          "severity": "error",
+          "message": "Unknown room \"r\" in the datum `r.top`",
+          "line": 1,
+          "col": 73,
+          "span": [72, 80],
+          "fix": "Declare it with `let`, pass it as a parameter, or fix the typo (for a datum, the room id before the last dot; for an axis, the label the plan's `axes` give it)."
+        }
+      ]
+    }
+  },
+  "H1-label": {
+    "command": "node dist/cli.js lint - --strict --json",
+    "source": "plan \"P\" { room id=r at (0,0) size 4000x4000 label \"Shop\" window on r.top width 900 }\n",
+    "exit": 2,
+    "stderr": "",
+    "result": {
+      "summary": "1 error in 1 code: E_OPENING_NO_SHARED_WALL ×1",
+      "ok": false,
+      "diagnostics": [
+        {
+          "code": "E_OPENING_NO_SHARED_WALL",
+          "severity": "error",
+          "message": "Window \"window_1\" has no wall to stand in: no wall lies on the edge `on r.top` names (on y 0, x 0–4000)",
+          "line": 1,
+          "col": 66,
+          "span": [65, 73],
+          "fix": "Add the wall (`walls from rooms` derives every shared edge; or write it by hand on that line), or place the opening `between` the two rooms that share the edge. On a room's partition a fix, when one is found, moves a door or an opening `between` the rooms, or a window to the room's one exterior edge (maybe-incorrect), else writes a placeholder.",
+          "hints": [
+            "Add the wall (`walls from rooms` derives it, or write it by hand on that line), or place the opening on a wall that exists."
+          ]
+        }
+      ]
+    }
+  },
+  "H2": {
+    "command": "node dist/cli.js describe - --room b --json",
+    "source": "plan \"P\" { level 0 { room id=a at (0,0) size 4000x4000 } level 1 { room id=b at (0,0) size 4000x4000 } }\n",
+    "exit": 3,
+    "stderr": "error: unknown room \"b\" (did you mean \"a\"?) (plan has 1: a)\n",
+    "result": {}
+  },
+  "H2-level": {
+    "command": "node dist/cli.js describe - --room b --level 1 --json",
+    "source": "plan \"P\" { level 0 { room id=a at (0,0) size 4000x4000 } level 1 { room id=b at (0,0) size 4000x4000 } }\n",
+    "exit": 0,
+    "stderr": "",
+    "result": {
+      "ok": true,
+      "rooms": [
+        {
+          "id": "b",
+          "uses": [],
+          "room_type": "Room",
+          "area_m2": 16,
+          "net_area_m2": 16,
+          "bbox": {
+            "x": 0,
+            "y": 0,
+            "w": 4000,
+            "h": 4000
+          },
+          "floor_polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 4000,
+              "y": 0
+            },
+            {
+              "x": 4000,
+              "y": 4000
+            },
+            {
+              "x": 0,
+              "y": 4000
+            }
+          ],
+          "adjacent": []
+        }
+      ],
+      "diagnostics": [],
+      "filtered": true
+    }
+  },
+  "H3": {
+    "command": "node dist/cli.js lint - --strict --json",
+    "source": "plan \"P\" { room id=r polygon (0,0) (4000,0) (0,4000) walls from rooms exterior 200 partition 100 }\n",
+    "exit": 2,
+    "stderr": "",
+    "result": {
+      "summary": "1 error in 1 code: E_ROOM_NOT_RECTANGLE ×1",
+      "ok": false,
+      "diagnostics": [
+        {
+          "code": "E_ROOM_NOT_RECTANGLE",
+          "severity": "error",
+          "message": "`walls from rooms` derives walls from rectangular or rectilinear rooms only: \"r\" is a polygon room with an edge that is neither horizontal nor vertical",
+          "line": 1,
+          "col": 54,
+          "span": [53, 96],
+          "fix": "Write the coordinate as a number, or read a side the room has. For `walls from rooms`, leave the room out with `{ except <room> }` and draw its walls by hand, or make its edges horizontal and vertical; for a pairwise wall, type its points; for a door or opening, place it `on <wall> at …` or `at (x,y)`.",
+          "hints": ["Leave the room out with `except r` and draw its walls by hand, or split it into rectangles."]
+        }
+      ]
+    }
+  },
+  "H3-except": {
+    "command": "node dist/cli.js lint - --strict --json",
+    "source": "plan \"P\" { room id=r polygon (0,0) (4000,0) (0,4000) walls from rooms exterior 200 partition 100 { except r } wall exterior thickness 200 { (0,0) (4000,0) (0,4000) close } door at (2000,0) width 900 }\n",
+    "exit": 2,
+    "stderr": "",
+    "result": {
+      "summary": "1 error in 1 code: E_WALLS_FROM_NO_ROOMS ×1",
+      "ok": false,
+      "diagnostics": [
+        {
+          "code": "E_WALLS_FROM_NO_ROOMS",
+          "severity": "error",
+          "message": "`walls from rooms` has no room to derive walls from: `except` leaves out every room written beside it",
+          "line": 1,
+          "col": 54,
+          "span": [53, 109],
+          "fix": "Write the rooms beside the statement, or drop the statement (or the `except` that empties it)."
+        }
+      ]
+    }
+  },
+  "H3-manual": {
+    "command": "node dist/cli.js lint - --strict --json",
+    "source": "plan \"P\" { room id=r polygon (0,0) (4000,0) (0,4000) wall exterior thickness 200 { (0,0) (4000,0) (0,4000) close } door at (2000,0) width 900 }\n",
+    "exit": 0,
+    "stderr": "",
+    "result": {
+      "summary": "no warnings",
+      "ok": true,
+      "diagnostics": []
+    }
+  },
+  "H4": {
+    "command": "node dist/cli.js lint - --strict --json",
+    "source": "plan \"P\" { room id=r polygon (0,0) (4500,0) (4500,4000) (1000,4000) furniture bed in r anchor right }\n",
+    "exit": 2,
+    "stderr": "",
+    "result": {
+      "summary": "1 error in 1 code: E_PLACE_POLY ×1",
+      "ok": false,
+      "diagnostics": [
+        {
+          "code": "E_PLACE_POLY",
+          "severity": "error",
+          "message": "Furniture \"bed_1\" is placed `in r` with `anchor right`, but \"r\" is a polygon room with an edge neither horizontal nor vertical — anchored placement needs a rectangular or rectilinear room. Place it with `at (x,y)` (plus `rotate`) instead.",
+          "line": 1,
+          "col": 69,
+          "span": [68, 99],
+          "fix": "Name a side with one run or a corner that is a vertex of the ring, or give the room or the fixture explicit `at (x,y)` coordinates (a fixture may add `rotate`)."
+        }
+      ]
+    }
+  },
+  "H4-corner": {
+    "command": "node dist/cli.js lint - --strict --json",
+    "source": "plan \"P\" { room id=r polygon (0,0) (4500,0) (4500,4000) (1000,4000) furniture bed in r anchor top-right }\n",
+    "exit": 2,
+    "stderr": "",
+    "result": {
+      "summary": "1 error in 1 code: E_PLACE_POLY ×1",
+      "ok": false,
+      "diagnostics": [
+        {
+          "code": "E_PLACE_POLY",
+          "severity": "error",
+          "message": "Furniture \"bed_1\" is placed `in r` with `anchor top-right`, but \"r\" is a polygon room with an edge neither horizontal nor vertical — anchored placement needs a rectangular or rectilinear room. Place it with `at (x,y)` (plus `rotate`) instead.",
+          "line": 1,
+          "col": 69,
+          "span": [68, 103],
+          "fix": "Name a side with one run or a corner that is a vertex of the ring, or give the room or the fixture explicit `at (x,y)` coordinates (a fixture may add `rotate`)."
+        }
+      ]
+    }
+  },
+  "D1": {
+    "command": "node dist/cli.js lint - --strict --json",
+    "source": "plan \"P\" { room id=r at (0,0) size 4000x4000 walls from rooms exterior 200 partition 100 door on r.bottom at center width 900 furniture bed in r anchor right }\n",
+    "exit": 2,
+    "stderr": "",
+    "result": {
+      "summary": "1 warning in 1 code: W_FURNITURE_WALL_COLLISION ×1",
+      "ok": false,
+      "diagnostics": [
+        {
+          "code": "W_FURNITURE_WALL_COLLISION",
+          "severity": "warning",
+          "message": "Furniture \"bed\" penetrates the exterior wall at x 4000 — 100 mm into its 200 mm thickness.",
+          "line": 1,
+          "col": 127,
+          "span": [126, 157],
+          "fix": "The message names the wall the piece crosses by its kind and the line it runs on, and how far into its thickness; the hint names it by id. For a piece placed `against wall <id>`, `offset` is the distance along that wall to the piece's CENTRE, not its edge (omitted, it is the segment's midpoint): a 600 mm fridge at `offset 4100` spans 3800–4400 along the wall, so it crosses a 100 mm partition standing at 4000; the hint gives the `offset` that clears it. Otherwise move or resize the piece so it sits fully inside the room, against the wall face rather than through it, or place it with `against wall <id>` or `in <room> anchor <edge> flush`.",
+          "hints": [
+            "Move or resize it so it clears the exterior wall derived from the rooms — against its face, not through it — or place it with `in <room> anchor <edge> flush`."
+          ]
+        }
+      ]
+    }
+  },
+  "D1-flush": {
+    "command": "node dist/cli.js lint - --strict --json",
+    "source": "plan \"P\" { room id=r at (0,0) size 4000x4000 walls from rooms exterior 200 partition 100 door on r.bottom at center width 900 furniture bed in r anchor right flush }\n",
+    "exit": 0,
+    "stderr": "",
+    "result": {
+      "summary": "no warnings",
+      "ok": true,
+      "diagnostics": []
+    }
+  },
+  "D2": {
+    "command": "node dist/cli.js lint - --strict --json",
+    "source": "plan \"P\" { room id=r at (0,0) size 4000x4000 walls from rooms exterior 200 partition 100 door garage on r.bottom at center width 2400 lift vertical }\n",
+    "exit": 0,
+    "stderr": "",
+    "result": {
+      "summary": "no warnings",
+      "ok": true,
+      "diagnostics": []
+    }
+  },
+  "D3": {
+    "command": "node dist/cli.js lint - --strict --json",
+    "source": "plan \"P\" { room id=u polygon (0,0) (9000,0) (9000,6000) (6000,6000) (6000,3000) (3000,3000) (3000,6000) (0,6000) room id=s at (0,6000) size 9000x3000 walls from rooms exterior 200 partition 100 outdoor paving at (3100,3100) size 2800x2800 }\n",
+    "exit": 2,
+    "stderr": "",
+    "result": {
+      "summary": "1 error in 1 code: E_ROOMS_NOT_TILING ×1",
+      "ok": false,
+      "diagnostics": [
+        {
+          "code": "E_ROOMS_NOT_TILING",
+          "severity": "error",
+          "message": "`walls from rooms` needs the rooms to tile one connected floor: the rooms enclose a hole x 3000–6000, y 3000–6000 that is uncovered (bounded by \"u\", \"s\"); a hole must be covered exactly by `outdoor` surfaces (a courtyard) or by a `void`",
+          "line": 1,
+          "col": 151,
+          "span": [150, 193],
+          "fix": "Write the leftover floor as a room of its own (a corridor, a lobby), move the rooms so they meet edge to edge, or cover a courtyard exactly with an `outdoor` surface (under `walls from rooms`; round a hole, type the rings' points). Under `walls from rooms`, a part that stands apart on purpose can be left out with `{ except <room> }` and its walls drawn on their own.",
+          "hints": [
+            "Write the leftover floor (a corridor, a lobby) as a room of its own, so every part of the floor belongs to a room and the rooms meet edge to edge."
+          ]
+        }
+      ]
+    }
+  },
+  "D3-full": {
+    "command": "node dist/cli.js lint - --strict --json",
+    "source": "plan \"P\" { room id=u polygon (0,0) (9000,0) (9000,6000) (6000,6000) (6000,3000) (3000,3000) (3000,6000) (0,6000) room id=s at (0,6000) size 9000x3000 walls from rooms exterior 200 partition 100 outdoor paving at (3000,3000) size 3000x3000 }\n",
+    "exit": 2,
+    "stderr": "",
+    "result": {
+      "summary": "3 warnings in 2 codes: W_ROOM_DISCONNECTED ×2, W_NO_ENTRANCE ×1",
+      "ok": false,
+      "diagnostics": [
+        {
+          "code": "W_ROOM_DISCONNECTED",
+          "severity": "warning",
+          "message": "The room at the top of the plan has no door or opening — it can't be entered.",
+          "line": 1,
+          "col": 12,
+          "span": [11, 112],
+          "fix": "Add a `door` on one of the room's walls.",
+          "hints": ["Add a `door` or a cased `opening` on one of its walls."]
+        },
+        {
+          "code": "W_ROOM_DISCONNECTED",
+          "severity": "warning",
+          "message": "The room at the bottom of the plan has no door or opening — it can't be entered.",
+          "line": 1,
+          "col": 114,
+          "span": [113, 149],
+          "fix": "Add a `door` on one of the room's walls.",
+          "hints": ["Add a `door` or a cased `opening` on one of its walls."]
+        },
+        {
+          "code": "W_NO_ENTRANCE",
+          "severity": "warning",
+          "message": "The plan has no exterior door or opening — there is no way into the building.",
+          "fix": "Add a `door` on an `exterior` wall.",
+          "hints": ["Add a `door` (or a cased `opening`) on an `exterior` wall."]
+        }
+      ]
+    }
+  },
+  "D4": {
+    "command": "node dist/cli.js lint - --strict --json",
+    "source": "plan \"P\" { axes { x at 1200, 4000 y at 1200, 4800 } column id=c at (axis.1,axis.A) size 300x300 keep on axis 1 c }\n",
+    "exit": 0,
+    "stderr": "",
+    "result": {
+      "summary": "no warnings",
+      "ok": true,
+      "diagnostics": []
+    }
+  },
+  "D4-validate": {
+    "command": "node dist/cli.js validate - --strict --json",
+    "source": "plan \"P\" { axes { x at 1200, 4000 y at 1200, 4800 } column id=c at (axis.1,axis.A) size 300x300 keep on axis 1 c }\n",
+    "exit": 2,
+    "stderr": "",
+    "result": {
+      "summary": "1 warning in 1 code: W_KEEP_VIOLATED ×1",
+      "ok": false,
+      "diagnostics": [
+        {
+          "code": "W_KEEP_VIOLATED",
+          "severity": "warning",
+          "message": "This keep holds the column in the middle of the plan on axis 1; that column is 150 mm right of the axis. Nothing in the plan was moved.",
+          "line": 1,
+          "col": 97,
+          "span": [96, 112],
+          "fix": "Edit the source so the keep holds (move what it names, or derive it from the rooms so it follows them), or remove the keep if the relation no longer applies. There is no machine fix: which side follows is a design decision.",
+          "hints": [
+            "The keep names `axis 1` and `c`; residual 150 mm on x (+ is right): `c` at 1350, `axis 1` at 1200.",
+            "Nothing was moved: `c` stands where its own statement puts it."
+          ],
+          "related": [
+            {
+              "message": "`c` placed here",
+              "line": 1,
+              "col": 53,
+              "span": [52, 95]
+            }
+          ],
+          "stage": "walls"
+        }
+      ]
+    }
+  },
+  "D4-centred": {
+    "command": "node dist/cli.js validate - --strict --json",
+    "source": "plan \"P\" { axes { x at 1200, 4000 y at 1200, 4800 } column id=c at (axis.1 - 150,axis.A - 150) size 300x300 keep on axis 1 c }\n",
+    "exit": 0,
+    "stderr": "",
+    "result": {
+      "summary": "no warnings",
+      "ok": true,
+      "diagnostics": []
+    }
+  },
+  "M2": {
+    "command": "node dist/cli.js lint - --strict --json",
+    "source": "plan \"P\" { level 0 { height 3300 } }\n",
+    "exit": 2,
+    "stderr": "",
+    "result": {
+      "summary": "1 error in 1 code: E_PARSE ×1",
+      "ok": false,
+      "diagnostics": [
+        {
+          "code": "E_PARSE",
+          "severity": "error",
+          "message": "Unknown statement \"height\"",
+          "line": 1,
+          "col": 22,
+          "span": [21, 27],
+          "fix": "Read the message: it names what was expected and what was found, at a span. Compare the statement against `archlang spec`'s one line for that keyword: the placement comes first, and the clauses after it in any order. A word one slip from the word that belongs there (`dor`, `betwen`, `bedrom`) gets a did-you-mean hint and a fix that rewrites that word alone, machine-applicable only when the word is none the language or the plan already knows and no other word of that position's closed list is as near.",
+          "expected": [
+            "let",
+            "for",
+            "if",
+            "while",
+            "set",
+            "zone",
+            "place",
+            "keep",
+            "expect",
+            "wall",
+            "room",
+            "door",
+            "window",
+            "opening",
+            "furniture",
+            "dim",
+            "column",
+            "stair",
+            "elevator",
+            "escalator",
+            "roof",
+            "void",
+            "outdoor",
+            "fence",
+            "walls",
+            "<name>",
+            "}"
+          ]
+        }
+      ]
+    }
+  },
+  "leaf": {
+    "command": "node dist/cli.js lint - --strict --json",
+    "source": "plan \"P\" { room id=r at (0,0) size 4000x4000 walls from rooms exterior 200 partition 100 door on r.bottom at center width 1600 }\n",
+    "exit": 2,
+    "stderr": "",
+    "result": {
+      "summary": "1 warning in 1 code: W_LEAF_TOO_WIDE ×1",
+      "ok": false,
+      "diagnostics": [
+        {
+          "code": "W_LEAF_TOO_WIDE",
+          "severity": "warning",
+          "message": "The exterior door into the room is one hinged leaf 1600 mm wide; a swinging leaf is at most 1219 mm (381 mm over), wider than a door is made to hang and swing.",
+          "line": 1,
+          "col": 90,
+          "span": [89, 126],
+          "fix": "Make it a pair of leaves, `door double … width <mm>` (each leaf half the width and wide enough for a person, so a 1300 mm door becomes a pair 1520 wide; the hint offers it only where that fits the wall and no leaf meets a piece, a stair or another door or stands across a doorway; narrow a double door wider than twice the figure too), or narrow it, or make it a `sliding` or `bifold` door, or a cased `opening` if it needs no door. There is no machine-applicable fix: which the doorway becomes is a design decision.",
+          "hints": [
+            "Make the exterior door into the room a pair of leaves, `door double … width 1600` (each leaf 800 mm) with no `hinge`, or narrow it to 1219 mm or less, or make it a `sliding` or `bifold` door, or a cased `opening` if it needs no door."
+          ],
+          "rule": {
+            "profile": null,
+            "key": "maxHingedLeafMm",
+            "value": 1219,
+            "units": "mm",
+            "from": "default",
+            "verification": "S-secondary",
+            "document": "International Building Code",
+            "clause": "1010.1.1",
+            "edition": "2018",
+            "note": "the 2018 text, quoted by the door-hardware reference iDigHardware (2018); the 2021 edition dropped the sentence; other editions not read"
+          }
+        }
+      ]
+    }
+  },
+  "nib": {
+    "command": "node dist/cli.js lint - --strict --json",
+    "source": "plan \"P\" { room id=r at (0,0) size 4000x4000 walls from rooms exterior 200 partition 100 door on r.bottom at 500 from start width 900 }\n",
+    "exit": 2,
+    "stderr": "",
+    "result": {
+      "summary": "1 error in 1 code: E_OPENING_NIB ×1",
+      "ok": false,
+      "diagnostics": [
+        {
+          "code": "E_OPENING_NIB",
+          "severity": "error",
+          "message": "Door \"door_1\" is refused, not moved: the exterior wall derived from the rooms stands inside its span x 50–950. A jamb needs at least 100 mm of wall to a meeting wall's face (the larger of 100 mm and half the 200 mm wall)",
+          "line": 1,
+          "col": 95,
+          "span": [94, 123],
+          "fix": "Use the suggested position or move a meeting wall. If no position fits, check the width at this centre. A fix can move or narrow the opening (maybe-incorrect).",
+          "hints": ["The nearest legal position is `on r.bottom at 650 from start` (centre at x 650)."],
+          "fixes": [
+            {
+              "title": "move it to `on r.bottom at 650 from start` (centre at x 650)",
+              "applicability": "maybe-incorrect",
+              "edits": [
+                {
+                  "span": [106, 123],
+                  "newText": "at 650 from start"
+                }
+              ],
+              "fixId": "opening-move"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "size": {
+    "command": "node dist/cli.js lint - --strict --json",
+    "source": "plan \"P\" { room id=r at (0,0) size 4000x4000 walls from rooms exterior 200 partition 100 door on r.bottom at center width 900 furniture sofa in r centered }\n",
+    "exit": 2,
+    "stderr": "",
+    "result": {
+      "summary": "1 error in 1 code: E_FURN_SIZE ×1",
+      "ok": false,
+      "diagnostics": [
+        {
+          "code": "E_FURN_SIZE",
+          "severity": "error",
+          "message": "Furniture \"sofa_1\" needs a `size WxH`: a sofa has no catalogued footprint to default to",
+          "line": 1,
+          "col": 127,
+          "span": [126, 154],
+          "fix": "Write a positive `size W x H`, for a kind with no footprint too; on a `grid`, keep each side at least half a grid step, or set a finer `grid`.",
+          "hints": [
+            "Write `size <W>x<H>`: plan width × height under `at` and `in`, along × depth under `against`. Only a kind with a catalogued footprint may leave it out, under any placement."
+          ]
+        }
+      ]
+    }
+  },
+  "datum": {
+    "command": "node dist/cli.js lint - --strict --json",
+    "source": "plan \"P\" { room id=r at (0,0) size 4000x4000 walls from rooms exterior 200 partition 100 door on r.bottom at 50% width 900 }\n",
+    "exit": 2,
+    "stderr": "",
+    "result": {
+      "summary": "1 error in 1 code: E_OPENING_DATUM ×1",
+      "ok": false,
+      "diagnostics": [
+        {
+          "code": "E_OPENING_DATUM",
+          "severity": "error",
+          "message": "Door \"door_1\" is placed `at 50%`, which names no datum: along an edge write `at <mm> from start|end`, `at <mm> from <room>.<edge>`, `at axis <label>` or `at center`",
+          "line": 1,
+          "col": 95,
+          "span": [94, 112],
+          "fix": "Write a position the run can read: `at 600 from start`, `at 600 from end`, `at center`, or an edge through one end of the run (`from a.top` on a vertical run). On a pair that shares several edges only the edge will do: write the position the hint quotes. For arithmetic on an axis, write `at axis <label>` to stand on it, or the distance along the wall the hint quotes. A fix can add an end to a bare offset or replace a parallel edge (maybe-incorrect). Edit any placeholders.",
+          "fixes": [
+            {
+              "title": "write it in mm from an end of the run",
+              "applicability": "has-placeholders",
+              "edits": [
+                {
+                  "span": [106, 112],
+                  "newText": "at <mm> from <start or end>"
+                }
+              ],
+              "fixId": "opening-datum"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "shared": {
+    "command": "node dist/cli.js lint - --strict --json",
+    "source": "plan \"P\" { room id=a polygon (0,0) (8000,0) (8000,4000) (4000,4000) (4000,8000) (0,8000) room id=b at (4000,4000) size 4000x4000 walls from rooms exterior 200 partition 100 door between a and b at center width 900 }\n",
+    "exit": 2,
+    "stderr": "",
+    "result": {
+      "summary": "1 error in 1 code: E_OPENING_HOST_AMBIGUOUS ×1",
+      "ok": false,
+      "diagnostics": [
+        {
+          "code": "E_OPENING_HOST_AMBIGUOUS",
+          "severity": "error",
+          "message": "Door \"door_1\" cannot tell which edge to stand on: \"a\" and \"b\" share 2 edges (on x 4000, y 4000–8000; on y 4000, x 4000–8000), and `at center` does not say which",
+          "line": 1,
+          "col": 179,
+          "span": [178, 203],
+          "fix": "On a room's edge with several walls: write the position the hint quotes for the exterior wall you mean, where it quotes one (a fix, when one is found, writes each; maybe-incorrect). On a run with more than one wall: make it one wall (drop the authored wall lying on the derived line, or join the halves), or place the opening `on <wall> at …` on the wall you mean. Where two placed components each draw a wall on the line, no wall has to go: write the `on <component>.<wall> at …` or `at (x,y)` the hint quotes (clear of the walls that meet it and of other openings; where a leaf swings and what stands before the opening, furniture or a column, are not checked, nor, inside a placed component, the walls outside it). On a pair that shares several edges: write the position the hint quotes, `at <mm> from <room>.<edge>`, or `at (x,y)` where no room edge picks the one you mean. On an `open between` clause: write the two rooms as one room if no boundary should stand between them, or remove the clause and write the statement the hint quotes, `opening id=o between A and B at <mm> from B.<edge> width <mm>`, or `opening at (x,y) width <mm>` where no room edge picks it (a derived wall has no id to name).",
+          "hints": [
+            "`between a and b at 2000 from b.top` stands on the edge on x 4000, y 4000–8000.",
+            "`between a and b at 2000 from b.left` stands on the edge on y 4000, x 4000–8000."
+          ]
+        }
+      ]
+    }
+  },
+  "slide": {
+    "command": "node dist/cli.js lint - --strict --json",
+    "source": "plan \"P\" { room id=r at (0,0) size 4000x4000 walls from rooms exterior 200 partition 100 door sliding on r.bottom at center width 900 swing in }\n",
+    "exit": 2,
+    "stderr": "",
+    "result": {
+      "summary": "1 error in 1 code: E_DOOR_KIND_CLAUSE ×1",
+      "ok": false,
+      "diagnostics": [
+        {
+          "code": "E_DOOR_KIND_CLAUSE",
+          "severity": "error",
+          "message": "Door \"door_1\" is a \"sliding\" door, which has no `swing` clause",
+          "line": 1,
+          "col": 90,
+          "span": [89, 142],
+          "fix": "Delete the clause (the machine-applicable fix does exactly that), or change the door's kind to one the clause belongs to. `swing` on a `barn` or `bifold` door is legal and means which FACE of the wall the panel hangs on or folds toward — it is not a leaf arc.",
+          "hints": [
+            "Delete the `swing` clause — the fix does exactly that.",
+            "Or make it one of the kinds that takes it: `hinged`, `barn`, `bifold`, `double`."
+          ],
+          "fixes": [
+            {
+              "title": "delete the `swing` clause — a \"sliding\" door has none",
+              "applicability": "machine-applicable",
+              "edits": [
+                {
+                  "span": [89, 142],
+                  "newText": "door sliding on r.bottom at center width 900"
+                }
+              ],
+              "fixId": "door-kind-clause"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "lift": {
+    "command": "node dist/cli.js lint - --strict --json",
+    "source": "plan \"P\" { room id=r at (0,0) size 4000x4000 walls from rooms exterior 200 partition 100 door garage on r.bottom at center width 2400 lift standard }\n",
+    "exit": 2,
+    "stderr": "",
+    "result": {
+      "summary": "1 error in 1 code: E_DOOR_LIFT ×1",
+      "ok": false,
+      "diagnostics": [
+        {
+          "code": "E_DOOR_LIFT",
+          "severity": "error",
+          "message": "Door \"door_1\" has `lift standard`, but writes no `head`, and the panel's depth into the room comes from it",
+          "line": 1,
+          "col": 135,
+          "span": [134, 147],
+          "fix": "Write the door's `head` in millimetres; for `lift high`, a length more than 0 and less than it, or the word the length already means: `lift standard` or `lift vertical`.",
+          "hints": ["Write the door's `head <mm>`, the height of its opening."]
+        }
+      ]
+    }
+  },
+  "pocket": {
+    "command": "node dist/cli.js lint - --strict --json",
+    "source": "plan \"P\" { room id=r at (0,0) size 4000x4000 room id=b right-of r size 4000x4000 walls from rooms exterior 200 partition 100 door on r.bottom at center width 900 door pocket between r and b at 800 from end width 900 slide right }\n",
+    "exit": 2,
+    "stderr": "",
+    "result": {
+      "summary": "1 warning in 1 code: W_POCKET_RUN ×1",
+      "ok": false,
+      "diagnostics": [
+        {
+          "code": "W_POCKET_RUN",
+          "severity": "warning",
+          "message": "Pocket door has nowhere to slide — it needs 950 mm of clear wall past the right jamb but only 350 mm is available on the partition between the room on the left of the plan and the room on the right of the plan (600 mm short).",
+          "line": 1,
+          "col": 163,
+          "span": [162, 227],
+          "fix": "Reverse the slide (`slide left` ↔ `slide right`) — a machine-applicable fix, emitted only after the reverse run is recomputed and proved to satisfy (never for a `slide both` pair, which needs both sides); move the door along its wall so the pocket lands on solid wall; or lengthen the wall. Narrowing the door is deliberately NOT offered as a fix: rewriting the author's stated width to satisfy a checker is the constraint-laundering pattern this project rules out, and it would also walk into `W_DOOR_CLEARANCE`.",
+          "hints": [
+            "Slide it the other way — `slide left` (that run is long enough).",
+            "Or move the door along its wall (`on <wall> at <pos>`) so the pocket lands on solid wall.",
+            "Or lengthen the wall past the jamb by the shortfall.",
+            "Narrowing the door is not offered as a fix: it rewrites the width you asked for to satisfy the check, and would head toward `W_DOOR_CLEARANCE`."
+          ],
+          "fixes": [
+            {
+              "title": "slide it the other way — `slide left` (that run is long enough)",
+              "applicability": "machine-applicable",
+              "edits": [
+                {
+                  "span": [216, 227],
+                  "newText": "slide left"
+                }
+              ],
+              "fixId": "pocket-run"
+            }
+          ],
+          "rule": {
+            "profile": null,
+            "key": "pocketRunClearanceMm",
+            "value": 50,
+            "units": "mm",
+            "from": "default",
+            "verification": "convention",
+            "document": null,
+            "clause": null,
+            "edition": null
+          }
+        }
+      ]
+    }
+  },
+  "rail": {
+    "command": "node dist/cli.js lint - --strict --json",
+    "source": "plan \"P\" { outdoor deck at (0,0) size 4000x2000 rail right }\n",
+    "exit": 2,
+    "stderr": "",
+    "result": {
+      "summary": "1 error in 1 code: E_OUTDOOR_RAIL ×1",
+      "ok": false,
+      "diagnostics": [
+        {
+          "code": "E_OUTDOOR_RAIL",
+          "severity": "error",
+          "message": "Outdoor surface \"deck_1\" is a `deck`, which has no railing — `rail` applies to `balcony` only. Delete the clause, or make this an `outdoor balcony`.",
+          "line": 1,
+          "col": 49,
+          "span": [48, 58],
+          "fix": "Delete the clause, or make the surface an `outdoor balcony`. For an unknown word, use one of the six edge words."
+        }
+      ]
+    }
+  },
+  "host": {
+    "command": "node dist/cli.js lint - --strict --json",
+    "source": "plan \"P\" { wall id=p partition thickness 100 status demolish { (2000,0) (2000,4000) } door on p at center width 900 }\n",
+    "exit": 2,
+    "stderr": "",
+    "result": {
+      "summary": "1 error in 1 code: E_OPENING_ON_DEMOLISHED_WALL ×1",
+      "ok": false,
+      "diagnostics": [
+        {
+          "code": "E_OPENING_ON_DEMOLISHED_WALL",
+          "severity": "error",
+          "message": "A door stands in the partition at x 2000, which is marked `status demolish`: a demolished wall hosts nothing",
+          "line": 1,
+          "col": 87,
+          "span": [86, 115],
+          "fix": "Remove the opening (it goes with the wall), host it on a wall that stays, or keep the wall: `status existing` (or no `status` at all).",
+          "hints": [
+            "The door is \"door_1\" and the wall \"p\". Remove the door (it goes with the wall), host it on a wall that stays, or keep the wall (`status existing`)."
+          ]
+        }
+      ]
+    }
+  },
+  "hob": {
+    "command": "node dist/cli.js lint - --strict --json",
+    "source": "plan \"P\" { room id=r at (0,0) size 4000x4000 uses kitchen walls from rooms exterior 200 partition 100 door on r.bottom at center width 900 furniture stove against r.top furniture fridge against r.left furniture kitchen_sink against r.right }\n",
+    "exit": 2,
+    "stderr": "",
+    "result": {
+      "summary": "3 warnings in 3 codes: W_HABITABLE_NO_WINDOW ×1, W_HOB_NO_LANDING ×1, W_ROOM_MISSING_DEFINING ×1",
+      "ok": false,
+      "diagnostics": [
+        {
+          "code": "W_HABITABLE_NO_WINDOW",
+          "severity": "warning",
+          "message": "The kitchen (16 m²) has no window on any of its walls; a room people live in needs daylight.",
+          "line": 1,
+          "col": 12,
+          "span": [11, 57],
+          "fix": "Add a `window` on an exterior wall of the room; the hint names those walls. A glass sliding door counts when it is written `door glazed_sliding` and leads outside, to a terrace or to a balcony; plain `sliding` is a solid panel. A `roof_window` counts when it lies on one roof slope above this room and no room on a higher storey lies between. Accept the warning if a light well or a light in a flat roof lights the room. There is no machine fix: where a window goes on a facade is a design decision. Compare the source with `doors[].kind` (door type) and `between` (both sides) in `archlang describe plan.arch --json`.",
+          "hints": [
+            "Add a `window` on the `exterior` wall that runs along this room's (`r`) outside edge.",
+            "A glass sliding door counts when it is written `door glazed_sliding` and leads outside, to a terrace or to a balcony; plain `sliding` is a solid panel. A `roof_window` counts when it lies on one roof slope above this room and no room on a higher storey lies between. Accept the warning if a light well or a light in a flat roof lights the room."
+          ]
+        },
+        {
+          "code": "W_ROOM_MISSING_DEFINING",
+          "severity": "warning",
+          "message": "The kitchen is furnished (stove, fridge, kitchen sink) but has no counter or worktop: the piece that makes it a kitchen.",
+          "line": 1,
+          "col": 12,
+          "span": [11, 57],
+          "fix": "Add the missing piece; the hint quotes statements checked together, clear of the room's walls, doors and furniture, when they fit. If the room is not what its use says, change its `uses`. There is no machine fix: where the piece goes is a design decision.",
+          "hints": [
+            "Add it (nothing to import), e.g. `furniture counter in r anchor top-left flush size 400x600`.",
+            "If `r` is not a kitchen, say what it is with `uses …`: a room's use is read from its `uses`, or from its label when it has none."
+          ]
+        },
+        {
+          "code": "W_HOB_NO_LANDING",
+          "severity": "warning",
+          "message": "A stove has 0 mm of worktop on one side and 0 mm on the other; a cooking surface needs 305 mm of counter abutting one side and 381 mm the other to land a pan on.",
+          "line": 1,
+          "col": 140,
+          "span": [139, 168],
+          "fix": "Stand a counter against each short side, abutting the hob with no gap (the hint quotes them where they fit), or move the hob along its run. There is no machine-applicable fix.",
+          "hints": [
+            "The stove in \"r\" lands on 0 mm and 0 mm of worktop (the ruleset's `hobLandingMm` is 305 mm and `hobLandingLongMm` 381 mm, NKBA guideline 17): add `furniture counter against r.top offset 1547.5 size 305x600` and `furniture counter against r.top offset 2490.5 size 381x600`, each abutting its run with no gap. A sink, a fridge or bare floor is not a landing."
+          ],
+          "rule": {
+            "profile": null,
+            "key": "hobLandingMm",
+            "value": 305,
+            "units": "mm",
+            "from": "default",
+            "verification": "V",
+            "document": "NKBA Kitchen Planning Guidelines with Access Standards",
+            "clause": "guideline 17",
+            "edition": null,
+            "note": "12 in (305 mm), the lesser of its two landing figures; read in NKBA's own PDF (kb.nkba.org, uploaded 2022-05), which names no edition"
+          }
+        }
+      ]
+    }
+  }
+}

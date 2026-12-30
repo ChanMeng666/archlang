@@ -8,14 +8,5 @@
       "diagnostics": []
     }
   ],
-  "rooms": [
-    [
-      "books",
-      38.88
-    ],
-    [
-      "read",
-      21.6
-    ]
-  ]
+  "rooms": [["books", 38.88], ["read", 21.6]]
 }

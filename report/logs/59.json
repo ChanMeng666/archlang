@@ -8,10 +8,5 @@
       "diagnostics": []
     }
   ],
-  "rooms": [
-    [
-      "bay",
-      42
-    ]
-  ]
+  "rooms": [["bay", 42]]
 }

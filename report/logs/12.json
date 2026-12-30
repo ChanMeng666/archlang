@@ -8,14 +8,5 @@
       "diagnostics": []
     }
   ],
-  "rooms": [
-    [
-      "work",
-      37.8
-    ],
-    [
-      "file",
-      16.2
-    ]
-  ]
+  "rooms": [["work", 37.8], ["file", 16.2]]
 }

@@ -1,4 +1,12 @@
 {
+  "11": [
+    [
+      {
+        "W_KEEP_VIOLATED": "Yes in validate only. Lint was clean. Subtracted half the width and depth to centre the pair on the axes. S80 omits the corner convention and S101 omits the command name (D4)."
+      },
+      [["axis.1,axis.A", "axis.1 - 150,axis.A - 150"], ["axis.3,axis.A", "axis.3 - 150,axis.A - 150"]]
+    ]
+  ],
   "13": [
     [
       {
@@ -6,12 +14,7 @@
         "E_UNKNOWN_REF": "No. Restored the room via its invalid use, without declaring a let (H1).",
         "E_PLACE_REF": "Yes. The hint says to fix the named room first. K245 refers to an existing room."
       },
-      [
-        [
-          "uses clinic",
-          "label \"Examination\""
-        ]
-      ]
+      [["uses clinic", "label \"Examination\""]]
     ],
     [
       {
@@ -30,12 +33,7 @@
       {
         "W_POCKET_RUN": "Yes. Reversed the slide as advised. S75 omits the 50 mm in 950 − 900."
       },
-      [
-        [
-          "slide right",
-          "slide left"
-        ]
-      ]
+      [["slide right", "slide left"]]
     ]
   ],
   "19": [
@@ -47,12 +45,7 @@
         "E_LAYOUT_REF": "No. The id is already correct. Fixed the use on the referenced room (S74).",
         "E_WALLS_FROM_NO_ROOMS": "No. Two rooms are already present. Correcting the use restored both (S88)."
       },
-      [
-        [
-          "uses shop",
-          "label \"Shop\""
-        ]
-      ]
+      [["uses shop", "label \"Shop\""]]
     ]
   ],
   "20": [
@@ -60,12 +53,7 @@
       {
         "E_DOOR_LIFT": "Yes. Added the required head (S75). K364–365 says a garage takes no clause."
       },
-      [
-        [
-          "lift standard",
-          "lift standard head 2400"
-        ]
-      ]
+      [["lift standard", "lift standard head 2400"]]
     ]
   ],
   "21": [
@@ -73,16 +61,7 @@
       {
         "E_OPENING_DATUM": "Partial. The fix supplies the syntax but no conversion. 6800 × 0.2 = 1360 from each end. K234–236 is for named walls, see S75."
       },
-      [
-        [
-          "20%",
-          "1360 from start"
-        ],
-        [
-          "80%",
-          "1360 from end"
-        ]
-      ]
+      [["20%", "1360 from start"], ["80%", "1360 from end"]]
     ]
   ],
   "24": [
@@ -90,12 +69,7 @@
       {
         "E_OPENING_DATUM": "Yes. Added at center. S77 inherits the door placement. K218 stresses only doors."
       },
-      [
-        [
-          "and booth width",
-          "and booth at center width"
-        ]
-      ]
+      [["and booth width", "and booth at center width"]]
     ]
   ],
   "25": [
@@ -103,12 +77,7 @@
       {
         "W_LEAF_TOO_WIDE": "Yes. The paired option widens by 20 mm. Selected the listed sliding alternative to preserve the brief. K354 omits that lower bound on pairs."
       },
-      [
-        [
-          "door on",
-          "door sliding on"
-        ]
-      ]
+      [["door on", "door sliding on"]]
     ]
   ],
   "27": [
@@ -116,12 +85,7 @@
       {
         "E_DOOR_KIND_CLAUSE": "Yes. Removed swing as directed, S75 lists slide and open."
       },
-      [
-        [
-          " swing into gear",
-          ""
-        ]
-      ]
+      [[" swing into gear", ""]]
     ]
   ],
   "29": [
@@ -129,12 +93,7 @@
       {
         "W_FURNITURE_WALL_COLLISION": "Yes. Added flush (K251, see D1)."
       },
-      [
-        [
-          "anchor left",
-          "anchor left flush"
-        ]
-      ]
+      [["anchor left", "anchor left flush"]]
     ]
   ],
   "32": [
@@ -143,12 +102,7 @@
         "E_ROOMS_NOT_TILING": "Yes via message and fix. The hint alone suggests an indoor room. S88 and K214 omit exact courtyard coverage to centrelines. Visible paving between faces is 3.8 × 3.8 m.",
         "E_OPENING_NO_SHARED_WALL": "Yes for all six. Each fix points straight to tiling, S88."
       },
-      [
-        [
-          "(3100,3100) size 3800x3800",
-          "(3000,3000) size 4000x4000"
-        ]
-      ]
+      [["(3100,3100) size 3800x3800", "(3000,3000) size 4000x4000"]]
     ]
   ],
   "34": [
@@ -156,12 +110,7 @@
       {
         "E_OUTDOOR_RAIL": "Yes. Deleted the balcony-only rail (S86). Kept the deck."
       },
-      [
-        [
-          " rail right",
-          ""
-        ]
-      ]
+      [[" rail right", ""]]
     ]
   ],
   "40": [
@@ -169,12 +118,7 @@
       {
         "E_PARSE": "No. Used the S93 header grammar, despite its promise of E_LEVEL_MIX. Duplicate hunt-38 M2."
       },
-      [
-        [
-          "\"Reading\" {\n height 3300",
-          "\"Reading\" height 3300 {"
-        ]
-      ]
+      [["\"Reading\" {\n height 3300", "\"Reading\" height 3300 {"]]
     ]
   ],
   "44": [
@@ -182,12 +126,7 @@
       {
         "E_OPENING_NIB": "No. Its hint moves a retained entrance 130 mm to clear a removed partition. Used a datum pair to keep the centre, S73 and K260 (P1)."
       },
-      [
-        [
-          "on gallery.bottom at center",
-          "at (gallery.cx,gallery.bottom)"
-        ]
-      ]
+      [["on gallery.bottom at center", "at (gallery.cx,gallery.bottom)"]]
     ]
   ],
   "45": [
@@ -195,12 +134,7 @@
       {
         "E_OPENING_ON_DEMOLISHED_WALL": "Yes. Switched to the new host. The CLI explains S73’s compressed wording."
       },
-      [
-        [
-          "on old",
-          "on fresh"
-        ]
-      ]
+      [["on old", "on fresh"]]
     ]
   ],
   "50": [
@@ -208,12 +142,7 @@
       {
         "E_OPENING_HOST_AMBIGUOUS": "Yes. The first hint picks the vertical edge. S40 explains an edge meeting the run."
       },
-      [
-        [
-          "and night at center",
-          "and night at 2000 from night.top"
-        ]
-      ]
+      [["and night at center", "and night at 2000 from night.top"]]
     ]
   ],
   "51": [
@@ -221,12 +150,7 @@
       {
         "E_PLACE_POLY": "Yes. Used the explicit placement option within the south leg. S40 lists centered as refused."
       },
-      [
-        [
-          "in work centered",
-          "at (3300,5100) size 2600x1300"
-        ]
-      ]
+      [["in work centered", "at (3300,5100) size 2600x1300"]]
     ]
   ],
   "53": [
@@ -234,12 +158,7 @@
       {
         "E_OPENING_HOST_AMBIGUOUS": "Yes. The second hint picks the horizontal edge. S40 describes doors, S77 applies the same syntax."
       },
-      [
-        [
-          "and stock at center",
-          "and stock at 1750 from stock.left"
-        ]
-      ]
+      [["and stock at center", "and stock at 1750 from stock.left"]]
     ]
   ],
   "54": [
@@ -247,12 +166,7 @@
       {
         "E_OPENING_NIB": "Yes. Used 700 from the hint, 500 + 100 + 100 by S75."
       },
-      [
-        [
-          "500 from start",
-          "700 from start"
-        ]
-      ]
+      [["500 from start", "700 from start"]]
     ]
   ],
   "55": [
@@ -265,26 +179,15 @@
           "walls from rooms exterior 200 partition 100",
           "walls from rooms exterior 200 partition 100 { except show }\nwall exterior thickness 200 { (0,0) (6000,0) (8000,2000) (8000,6000) (0,6000) close }"
         ],
-        [
-          "on show.bottom at center",
-          "at (4000,6000)"
-        ],
-        [
-          "on show.top",
-          "at (3000,0)"
-        ]
+        ["on show.bottom at center", "at (4000,6000)"],
+        ["on show.top", "at (3000,0)"]
       ]
     ],
     [
       {
         "E_WALLS_FROM_NO_ROOMS": "Yes. Dropped the derivation as suggested. Removing except alone would return to the first error (K220)."
       },
-      [
-        [
-          "walls from rooms exterior 200 partition 100 { except show }\n",
-          ""
-        ]
-      ]
+      [["walls from rooms exterior 200 partition 100 { except show }\n", ""]]
     ]
   ],
   "58": [
@@ -292,12 +195,7 @@
       {
         "E_PLACE_POLY": "Yes via message. Used at and rotate. The generic fix also suggests a side despite the slant rule in S74."
       },
-      [
-        [
-          "in writing anchor right flush",
-          "at (6100,1900) size 300x1200 rotate 90"
-        ]
-      ]
+      [["in writing anchor right flush", "at (6100,1900) size 300x1200 rotate 90"]]
     ]
   ],
   "01": [
@@ -305,12 +203,7 @@
       {
         "W_FURNITURE_WALL_COLLISION": "Yes. The fix gives flush. SKILL 243–246 promises no penetration, contradicted by 251–256 (D1)."
       },
-      [
-        [
-          "anchor right",
-          "anchor right flush"
-        ]
-      ]
+      [["anchor right", "anchor right flush"]]
     ]
   ],
   "02": [
@@ -319,16 +212,7 @@
         "E_OPENING_NIB": "Yes. The hint gives 650 = 100 face + 100 nib + 450 half leaf. SKILL 219 applies.",
         "E_FURN_SIZE": "Yes. Added an explicit footprint. Spec 78 omits sofa from the default list, SKILL 475 says most."
       },
-      [
-        [
-          "500 from start",
-          "650 from start"
-        ],
-        [
-          "lounge centered",
-          "lounge centered size 2000x900"
-        ]
-      ]
+      [["500 from start", "650 from start"], ["lounge centered", "lounge centered size 2000x900"]]
     ]
   ],
   "06": [
@@ -336,12 +220,7 @@
       {
         "E_FURN_SIZE": "Yes. The fix asks for both dimensions. Spec 78 lists meeting_table only among these two tables."
       },
-      [
-        [
-          "eat centered",
-          "eat centered size 1600x900"
-        ]
-      ]
+      [["eat centered", "eat centered size 1600x900"]]
     ],
     [
       {
@@ -361,12 +240,7 @@
       {
         "W_LEAF_TOO_WIDE": "Yes. The suggested pair keeps the opening. SKILL 354 already gives the limit."
       },
-      [
-        [
-          "door on",
-          "door double on"
-        ]
-      ]
+      [["door on", "door double on"]]
     ]
   ]
 }

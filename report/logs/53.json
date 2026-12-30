@@ -12,10 +12,7 @@
           "message": "Opening \"opening_1\" cannot tell which edge to stand on: \"read\" and \"stock\" share 2 edges (on x 3500, y 0–2800; on y 2800, x 0–3500), and `at center` does not say which",
           "line": 6,
           "col": 9,
-          "span": [
-            258,
-            290
-          ],
+          "span": [258, 290],
           "fix": "On a room's edge with several walls: write the position the hint quotes for the exterior wall you mean, where it quotes one (a fix, when one is found, writes each; maybe-incorrect). On a run with more than one wall: make it one wall (drop the authored wall lying on the derived line, or join the halves), or place the opening `on <wall> at …` on the wall you mean. Where two placed components each draw a wall on the line, no wall has to go: write the `on <component>.<wall> at …` or `at (x,y)` the hint quotes (clear of the walls that meet it and of other openings; where a leaf swings and what stands before the opening, furniture or a column, are not checked, nor, inside a placed component, the walls outside it). On a pair that shares several edges: write the position the hint quotes, `at <mm> from <room>.<edge>`, or `at (x,y)` where no room edge picks the one you mean. On an `open between` clause: write the two rooms as one room if no boundary should stand between them, or remove the clause and write the statement the hint quotes, `opening id=o between A and B at <mm> from B.<edge> width <mm>`, or `opening at (x,y) width <mm>` where no room edge picks it (a derived wall has no id to name).",
           "hints": [
             "`between read and stock at 1400 from stock.top` stands on the edge on x 3500, y 0–2800.",
@@ -30,14 +27,5 @@
       "diagnostics": []
     }
   ],
-  "rooms": [
-    [
-      "read",
-      51.62
-    ],
-    [
-      "stock",
-      9.8
-    ]
-  ]
+  "rooms": [["read", 51.62], ["stock", 9.8]]
 }

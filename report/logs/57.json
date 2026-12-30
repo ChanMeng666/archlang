@@ -8,10 +8,5 @@
       "diagnostics": []
     }
   ],
-  "rooms": [
-    [
-      "hut",
-      27
-    ]
-  ]
+  "rooms": [["hut", 27]]
 }

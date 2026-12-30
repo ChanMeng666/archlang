@@ -12,10 +12,7 @@
           "message": "A door stands in the partition at x 4200, which is marked `status demolish`: a demolished wall hosts nothing",
           "line": 8,
           "col": 1,
-          "span": [
-            360,
-            404
-          ],
+          "span": [360, 404],
           "fix": "Remove the opening (it goes with the wall), host it on a wall that stays, or keep the wall: `status existing` (or no `status` at all).",
           "hints": [
             "The door is \"door_2\" and the wall \"old\". Remove the door (it goes with the wall), host it on a wall that stays, or keep the wall (`status existing`)."
@@ -29,14 +26,5 @@
       "diagnostics": []
     }
   ],
-  "rooms": [
-    [
-      "a",
-      23.92
-    ],
-    [
-      "b",
-      16.56
-    ]
-  ]
+  "rooms": [["a", 23.92], ["b", 16.56]]
 }

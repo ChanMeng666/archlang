@@ -12,10 +12,7 @@
           "message": "Expected one or more room uses (living|kitchen|dining|bedroom|bath|wc|hall|circulation|storage|utility|office|entry|garage) after \"uses\" but found \"clinic\"",
           "line": 3,
           "col": 45,
-          "span": [
-            117,
-            123
-          ],
+          "span": [117, 123],
           "fix": "Read the message: it names what was expected and what was found, at a span. Compare the statement against `archlang spec`'s one line for that keyword: the placement comes first, and the clauses after it in any order. A word one slip from the word that belongs there (`dor`, `betwen`, `bedrom`) gets a did-you-mean hint and a fix that rewrites that word alone, machine-applicable only when the word is none the language or the plan already knows and no other word of that position's closed list is as near.",
           "expected": [
             "living",
@@ -39,10 +36,7 @@
           "message": "Door \"door_2\" names \"exam\", which is not a room this plan or component can see",
           "line": 6,
           "col": 23,
-          "span": [
-            231,
-            235
-          ],
+          "span": [231, 235],
           "fix": "Declare it with `let`, pass it as a parameter, or fix the typo (for a datum, the room id before the last dot; for an axis, the label the plan's `axes` give it)."
         },
         {
@@ -51,10 +45,7 @@
           "message": "Unknown room \"exam\" in the datum `exam.top`",
           "line": 7,
           "col": 8,
-          "span": [
-            280,
-            291
-          ],
+          "span": [280, 291],
           "fix": "Declare it with `let`, pass it as a parameter, or fix the typo (for a datum, the room id before the last dot; for an axis, the label the plan's `axes` give it)."
         },
         {
@@ -63,10 +54,7 @@
           "message": "Furniture \"hospital_bed_1\" is placed `in exam`, but no room has that id",
           "line": 8,
           "col": 1,
-          "span": [
-            303,
-            352
-          ],
+          "span": [303, 352],
           "fix": "Reference an existing room, and fix the placement error of the room it names."
         },
         {
@@ -75,10 +63,7 @@
           "message": "Unknown room \"exam\" in the datum `exam.left`",
           "line": 9,
           "col": 17,
-          "span": [
-            369,
-            386
-          ],
+          "span": [369, 386],
           "fix": "Declare it with `let`, pass it as a parameter, or fix the typo (for a datum, the room id before the last dot; for an axis, the label the plan's `axes` give it)."
         }
       ]
@@ -93,10 +78,7 @@
           "message": "The door between \"Waiting\" and \"Examination\" is one hinged leaf 1400 mm wide; a swinging leaf is at most 1219 mm (181 mm over), wider than a door is made to hang and swing.",
           "line": 6,
           "col": 1,
-          "span": [
-            217,
-            280
-          ],
+          "span": [217, 280],
           "fix": "Make it a pair of leaves, `door double … width <mm>` (each leaf half the width and wide enough for a person, so a 1300 mm door becomes a pair 1520 wide; the hint offers it only where that fits the wall and no leaf meets a piece, a stair or another door or stands across a doorway; narrow a double door wider than twice the figure too), or narrow it, or make it a `sliding` or `bifold` door, or a cased `opening` if it needs no door. There is no machine-applicable fix: which the doorway becomes is a design decision.",
           "hints": [
             "Make the door between \"Waiting\" and \"Examination\" a pair of leaves, `door double … width 1520` (each leaf 760 mm, the least that passes a person) with no `hinge`, or narrow it to 1219 mm or less, or make it a `sliding` or `bifold` door, or a cased `opening` if it needs no door."
@@ -122,14 +104,5 @@
       "diagnostics": []
     }
   ],
-  "rooms": [
-    [
-      "wait",
-      20.8
-    ],
-    [
-      "exam",
-      23.92
-    ]
-  ]
+  "rooms": [["wait", 20.8], ["exam", 23.92]]
 }

@@ -12,10 +12,7 @@
           "message": "Expected one or more room uses (living|kitchen|dining|bedroom|bath|wc|hall|circulation|storage|utility|office|entry|garage) after \"uses\" but found \"shop\"",
           "line": 2,
           "col": 44,
-          "span": [
-            60,
-            64
-          ],
+          "span": [60, 64],
           "fix": "Read the message: it names what was expected and what was found, at a span. Compare the statement against `archlang spec`'s one line for that keyword: the placement comes first, and the clauses after it in any order. A word one slip from the word that belongs there (`dor`, `betwen`, `bedrom`) gets a did-you-mean hint and a fix that rewrites that word alone, machine-applicable only when the word is none the language or the plan already knows and no other word of that position's closed list is as near.",
           "expected": [
             "living",
@@ -39,10 +36,7 @@
           "message": "Unknown room \"sales\" in the datum `sales.bottom`",
           "line": 5,
           "col": 21,
-          "span": [
-            182,
-            207
-          ],
+          "span": [182, 207],
           "fix": "Declare it with `let`, pass it as a parameter, or fix the typo (for a datum, the room id before the last dot; for an axis, the label the plan's `axes` give it)."
         },
         {
@@ -51,10 +45,7 @@
           "message": "Door \"door_2\" names \"sales\", which is not a room this plan or component can see",
           "line": 6,
           "col": 14,
-          "span": [
-            232,
-            237
-          ],
+          "span": [232, 237],
           "fix": "Declare it with `let`, pass it as a parameter, or fix the typo (for a datum, the room id before the last dot; for an axis, the label the plan's `axes` give it)."
         },
         {
@@ -63,10 +54,7 @@
           "message": "Unknown room \"sales\" in the datum `sales.left`",
           "line": 7,
           "col": 14,
-          "span": [
-            280,
-            293
-          ],
+          "span": [280, 293],
           "fix": "Declare it with `let`, pass it as a parameter, or fix the typo (for a datum, the room id before the last dot; for an axis, the label the plan's `axes` give it)."
         },
         {
@@ -75,10 +63,7 @@
           "message": "Unknown room \"sales\" in the datum `sales.right`",
           "line": 8,
           "col": 27,
-          "span": [
-            331,
-            350
-          ],
+          "span": [331, 350],
           "fix": "Declare it with `let`, pass it as a parameter, or fix the typo (for a datum, the room id before the last dot; for an axis, the label the plan's `axes` give it)."
         },
         {
@@ -87,10 +72,7 @@
           "message": "Room \"prep\" could not be placed (its own error says why), so `prep.top` has no position",
           "line": 9,
           "col": 19,
-          "span": [
-            369,
-            385
-          ],
+          "span": [369, 385],
           "fix": "Fix the named room's placement or size first; the datum then reads it."
         },
         {
@@ -99,10 +81,7 @@
           "message": "`walls from rooms` has no room to derive walls from: no room is written beside it in this plan or component",
           "line": 4,
           "col": 1,
-          "span": [
-            118,
-            161
-          ],
+          "span": [118, 161],
           "fix": "Write the rooms beside the statement, or drop the statement (or the `except` that empties it)."
         },
         {
@@ -111,10 +90,7 @@
           "message": "Room \"prep\" is placed relative to unknown room \"sales\"",
           "line": 3,
           "col": 20,
-          "span": [
-            84,
-            89
-          ],
+          "span": [84, 89],
           "fix": "Reference an existing room id, or fix the typo: an id one slip from a room's (`hal` for `hall`) gets a hint and a maybe-incorrect fix (`archlang fix --unsafe`) that rewrites it."
         }
       ]
@@ -125,14 +101,5 @@
       "diagnostics": []
     }
   ],
-  "rooms": [
-    [
-      "sales",
-      30.5
-    ],
-    [
-      "prep",
-      18.3
-    ]
-  ]
+  "rooms": [["sales", 30.5], ["prep", 18.3]]
 }

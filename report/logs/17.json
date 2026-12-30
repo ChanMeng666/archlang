@@ -12,10 +12,7 @@
           "message": "Pocket door has nowhere to slide — it needs 950 mm of clear wall past the right jamb but only 350 mm is available on the partition between \"Lab\" and \"Cold\" (600 mm short).",
           "line": 6,
           "col": 1,
-          "span": [
-            203,
-            273
-          ],
+          "span": [203, 273],
           "fix": "Reverse the slide (`slide left` ↔ `slide right`) — a machine-applicable fix, emitted only after the reverse run is recomputed and proved to satisfy (never for a `slide both` pair, which needs both sides); move the door along its wall so the pocket lands on solid wall; or lengthen the wall. Narrowing the door is deliberately NOT offered as a fix: rewriting the author's stated width to satisfy a checker is the constraint-laundering pattern this project rules out, and it would also walk into `W_DOOR_CLEARANCE`.",
           "hints": [
             "Slide it the other way — `slide left` (that run is long enough).",
@@ -29,10 +26,7 @@
               "applicability": "machine-applicable",
               "edits": [
                 {
-                  "span": [
-                    262,
-                    273
-                  ],
+                  "span": [262, 273],
                   "newText": "slide left"
                 }
               ],
@@ -59,14 +53,5 @@
       "diagnostics": []
     }
   ],
-  "rooms": [
-    [
-      "lab",
-      12.96
-    ],
-    [
-      "cold",
-      8.64
-    ]
-  ]
+  "rooms": [["lab", 12.96], ["cold", 8.64]]
 }

@@ -8,14 +8,5 @@
       "diagnostics": []
     }
   ],
-  "rooms": [
-    [
-      "copy",
-      15.96
-    ],
-    [
-      "stock",
-      9.88
-    ]
-  ]
+  "rooms": [["copy", 15.96], ["stock", 9.88]]
 }

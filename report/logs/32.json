@@ -12,10 +12,7 @@
           "message": "`walls from rooms` needs the rooms to tile one connected floor: the rooms enclose a hole x 3000–7000, y 3000–7000 that is uncovered (bounded by \"n\", \"s\", \"w\", \"e\"); a hole must be covered exactly by `outdoor` surfaces (a courtyard) or by a `void`",
           "line": 6,
           "col": 1,
-          "span": [
-            221,
-            264
-          ],
+          "span": [221, 264],
           "fix": "Write the leftover floor as a room of its own (a corridor, a lobby), move the rooms so they meet edge to edge, or cover a courtyard exactly with an `outdoor` surface (under `walls from rooms`; round a hole, type the rings' points). Under `walls from rooms`, a part that stands apart on purpose can be left out with `{ except <room> }` and its walls drawn on their own.",
           "hints": [
             "Write the leftover floor (a corridor, a lobby) as a room of its own, so every part of the floor belongs to a room and the rooms meet edge to edge."
@@ -27,10 +24,7 @@
           "message": "Door \"door_1\" has no wall to stand in: no wall lies on the edge `on s.bottom` names (on y 10000, x 0–10000)",
           "line": 7,
           "col": 6,
-          "span": [
-            270,
-            291
-          ],
+          "span": [270, 291],
           "fix": "Fix the `E_ROOMS_NOT_TILING` this follows from first.",
           "hints": [
             "Fix the `E_ROOMS_NOT_TILING` this follows from first: `walls from rooms` refused, so it derived no wall here."
@@ -40,20 +34,14 @@
               "message": "follows from the E_ROOMS_NOT_TILING here",
               "line": 6,
               "col": 1,
-              "span": [
-                221,
-                264
-              ]
+              "span": [221, 264]
             }
           ],
           "cause": {
             "code": "E_ROOMS_NOT_TILING",
             "line": 6,
             "col": 1,
-            "span": [
-              221,
-              264
-            ]
+            "span": [221, 264]
           }
         },
         {
@@ -62,10 +50,7 @@
           "message": "Door \"door_2\" has no wall to stand in: no wall lies on the edge `on w.right` names (on x 3000, y 3000–7000)",
           "line": 8,
           "col": 6,
-          "span": [
-            308,
-            328
-          ],
+          "span": [308, 328],
           "fix": "Fix the `E_ROOMS_NOT_TILING` this follows from first.",
           "hints": [
             "Fix the `E_ROOMS_NOT_TILING` this follows from first: `walls from rooms` refused, so it derived no wall here."
@@ -75,20 +60,14 @@
               "message": "follows from the E_ROOMS_NOT_TILING here",
               "line": 6,
               "col": 1,
-              "span": [
-                221,
-                264
-              ]
+              "span": [221, 264]
             }
           ],
           "cause": {
             "code": "E_ROOMS_NOT_TILING",
             "line": 6,
             "col": 1,
-            "span": [
-              221,
-              264
-            ]
+            "span": [221, 264]
           }
         },
         {
@@ -97,10 +76,7 @@
           "message": "Opening \"opening_1\" has no wall to stand in: no wall lies on the shared edge `between n and w` names (on y 3000, x 0–3000)",
           "line": 9,
           "col": 9,
-          "span": [
-            347,
-            372
-          ],
+          "span": [347, 372],
           "fix": "Fix the `E_ROOMS_NOT_TILING` this follows from first.",
           "hints": [
             "Fix the `E_ROOMS_NOT_TILING` this follows from first: `walls from rooms` refused, so it derived no wall here."
@@ -110,20 +86,14 @@
               "message": "follows from the E_ROOMS_NOT_TILING here",
               "line": 6,
               "col": 1,
-              "span": [
-                221,
-                264
-              ]
+              "span": [221, 264]
             }
           ],
           "cause": {
             "code": "E_ROOMS_NOT_TILING",
             "line": 6,
             "col": 1,
-            "span": [
-              221,
-              264
-            ]
+            "span": [221, 264]
           }
         },
         {
@@ -132,10 +102,7 @@
           "message": "Opening \"opening_2\" has no wall to stand in: no wall lies on the shared edge `between n and e` names (on y 3000, x 7000–10000)",
           "line": 10,
           "col": 9,
-          "span": [
-            392,
-            417
-          ],
+          "span": [392, 417],
           "fix": "Fix the `E_ROOMS_NOT_TILING` this follows from first.",
           "hints": [
             "Fix the `E_ROOMS_NOT_TILING` this follows from first: `walls from rooms` refused, so it derived no wall here."
@@ -145,20 +112,14 @@
               "message": "follows from the E_ROOMS_NOT_TILING here",
               "line": 6,
               "col": 1,
-              "span": [
-                221,
-                264
-              ]
+              "span": [221, 264]
             }
           ],
           "cause": {
             "code": "E_ROOMS_NOT_TILING",
             "line": 6,
             "col": 1,
-            "span": [
-              221,
-              264
-            ]
+            "span": [221, 264]
           }
         },
         {
@@ -167,10 +128,7 @@
           "message": "Opening \"opening_3\" has no wall to stand in: no wall lies on the shared edge `between s and w` names (on y 7000, x 0–3000)",
           "line": 11,
           "col": 9,
-          "span": [
-            437,
-            462
-          ],
+          "span": [437, 462],
           "fix": "Fix the `E_ROOMS_NOT_TILING` this follows from first.",
           "hints": [
             "Fix the `E_ROOMS_NOT_TILING` this follows from first: `walls from rooms` refused, so it derived no wall here."
@@ -180,20 +138,14 @@
               "message": "follows from the E_ROOMS_NOT_TILING here",
               "line": 6,
               "col": 1,
-              "span": [
-                221,
-                264
-              ]
+              "span": [221, 264]
             }
           ],
           "cause": {
             "code": "E_ROOMS_NOT_TILING",
             "line": 6,
             "col": 1,
-            "span": [
-              221,
-              264
-            ]
+            "span": [221, 264]
           }
         },
         {
@@ -202,10 +154,7 @@
           "message": "Opening \"opening_4\" has no wall to stand in: no wall lies on the shared edge `between s and e` names (on y 7000, x 7000–10000)",
           "line": 12,
           "col": 9,
-          "span": [
-            482,
-            507
-          ],
+          "span": [482, 507],
           "fix": "Fix the `E_ROOMS_NOT_TILING` this follows from first.",
           "hints": [
             "Fix the `E_ROOMS_NOT_TILING` this follows from first: `walls from rooms` refused, so it derived no wall here."
@@ -215,20 +164,14 @@
               "message": "follows from the E_ROOMS_NOT_TILING here",
               "line": 6,
               "col": 1,
-              "span": [
-                221,
-                264
-              ]
+              "span": [221, 264]
             }
           ],
           "cause": {
             "code": "E_ROOMS_NOT_TILING",
             "line": 6,
             "col": 1,
-            "span": [
-              221,
-              264
-            ]
+            "span": [221, 264]
           }
         }
       ]
@@ -239,22 +182,5 @@
       "diagnostics": []
     }
   ],
-  "rooms": [
-    [
-      "n",
-      30
-    ],
-    [
-      "s",
-      30
-    ],
-    [
-      "w",
-      12
-    ],
-    [
-      "e",
-      12
-    ]
-  ]
+  "rooms": [["n", 30], ["s", 30], ["w", 12], ["e", 12]]
 }

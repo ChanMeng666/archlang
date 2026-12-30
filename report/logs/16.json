@@ -8,10 +8,5 @@
       "diagnostics": []
     }
   ],
-  "rooms": [
-    [
-      "gym",
-      41.76
-    ]
-  ]
+  "rooms": [["gym", 41.76]]
 }

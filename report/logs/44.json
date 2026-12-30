@@ -12,24 +12,16 @@
           "message": "Door \"door_1\" is refused, not moved: wall \"partition_1\" stands inside its span x 4050–5150. A jamb needs at least 120 mm of wall to a meeting wall's face (the larger of 100 mm and half the 240 mm wall)",
           "line": 6,
           "col": 6,
-          "span": [
-            230,
-            257
-          ],
+          "span": [230, 257],
           "fix": "Use the suggested position or move a meeting wall. If no position fits, check the width at this centre. A fix can move or narrow the opening (maybe-incorrect).",
-          "hints": [
-            "The nearest legal position is `on gallery.bottom at 4730 from start` (centre at x 4730)."
-          ],
+          "hints": ["The nearest legal position is `on gallery.bottom at 4730 from start` (centre at x 4730)."],
           "fixes": [
             {
               "title": "move it to `on gallery.bottom at 4730 from start` (centre at x 4730); this replaces `at center` with a fixed offset, which no longer follows it",
               "applicability": "maybe-incorrect",
               "edits": [
                 {
-                  "span": [
-                    248,
-                    257
-                  ],
+                  "span": [248, 257],
                   "newText": "at 4730 from start"
                 }
               ],
@@ -45,10 +37,5 @@
       "diagnostics": []
     }
   ],
-  "rooms": [
-    [
-      "gallery",
-      47.84
-    ]
-  ]
+  "rooms": [["gallery", 47.84]]
 }

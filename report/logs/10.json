@@ -8,14 +8,5 @@
       "diagnostics": []
     }
   ],
-  "rooms": [
-    [
-      "welcome",
-      27
-    ],
-    [
-      "talk",
-      12.24
-    ]
-  ]
+  "rooms": [["welcome", 27], ["talk", 12.24]]
 }

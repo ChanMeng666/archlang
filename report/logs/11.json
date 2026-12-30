@@ -5,13 +5,66 @@
     {
       "exit": 0,
       "stderr": "",
+      "diagnostics": [],
+      "validation": {
+        "exit": 2,
+        "stderr": "",
+        "output": {
+          "summary": "1 warning in 1 code: W_KEEP_VIOLATED ×1",
+          "ok": false,
+          "strict": true,
+          "diagnostics": [
+            {
+              "code": "W_KEEP_VIOLATED",
+              "severity": "warning",
+              "message": "This keep holds the column in the middle of the plan on axis 1; that column is 150 mm right of the axis. Nothing in the plan was moved.",
+              "line": 9,
+              "col": 1,
+              "span": [321, 337],
+              "fix": "Edit the source so the keep holds (move what it names, or derive it from the rooms so it follows them), or remove the keep if the relation no longer applies. There is no machine fix: which side follows is a design decision.",
+              "hints": [
+                "The keep names `axis 1` and `c`; residual 150 mm on x (+ is right): `c` at 1350, `axis 1` at 1200.",
+                "Nothing was moved: `c` stands where its own statement puts it."
+              ],
+              "related": [
+                {
+                  "message": "`c` placed here",
+                  "line": 5,
+                  "col": 1,
+                  "span": [157, 200]
+                }
+              ],
+              "stage": "walls"
+            }
+          ],
+          "keeps": [
+            {
+              "keep": "on axis 1 c",
+              "grade": "hard",
+              "holds": false,
+              "residual_mm": 150,
+              "at": {
+                "target": "c"
+              },
+              "span": [321, 337]
+            }
+          ],
+          "next": {
+            "tier": "warning",
+            "code": "W_KEEP_VIOLATED",
+            "message": "This keep holds the column in the middle of the plan on axis 1; that column is 150 mm right of the axis. Nothing in the plan was moved.",
+            "span": [321, 337],
+            "hint": "The keep names `axis 1` and `c`; residual 150 mm on x (+ is right): `c` at 1350, `axis 1` at 1200.",
+            "see": ["keep"]
+          }
+        }
+      }
+    },
+    {
+      "exit": 0,
+      "stderr": "",
       "diagnostics": []
     }
   ],
-  "rooms": [
-    [
-      "work",
-      48
-    ]
-  ]
+  "rooms": [["work", 48]]
 }

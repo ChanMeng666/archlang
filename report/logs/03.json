@@ -8,14 +8,5 @@
       "diagnostics": []
     }
   ],
-  "rooms": [
-    [
-      "foyer",
-      6.6
-    ],
-    [
-      "toilet",
-      4.4
-    ]
-  ]
+  "rooms": [["foyer", 6.6], ["toilet", 4.4]]
 }

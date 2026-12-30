@@ -8,14 +8,5 @@
       "diagnostics": []
     }
   ],
-  "rooms": [
-    [
-      "a.stall",
-      24
-    ],
-    [
-      "b.stall",
-      24
-    ]
-  ]
+  "rooms": [["a.stall", 24], ["b.stall", 24]]
 }

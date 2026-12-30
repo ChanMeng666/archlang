@@ -8,10 +8,5 @@
       "diagnostics": []
     }
   ],
-  "rooms": [
-    [
-      "studio",
-      42
-    ]
-  ]
+  "rooms": [["studio", 42]]
 }

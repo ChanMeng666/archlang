@@ -8,18 +8,5 @@
       "diagnostics": []
     }
   ],
-  "rooms": [
-    [
-      "front",
-      55.08
-    ],
-    [
-      "records",
-      55.08
-    ],
-    [
-      "records",
-      55.08
-    ]
-  ]
+  "rooms": [["front", 55.08], ["records", 55.08], ["records", 55.08]]
 }

@@ -8,18 +8,5 @@
       "diagnostics": []
     }
   ],
-  "rooms": [
-    [
-      "office",
-      61.74
-    ],
-    [
-      "lounge",
-      37.8
-    ],
-    [
-      "sleep",
-      23.94
-    ]
-  ]
+  "rooms": [["office", 61.74], ["lounge", 37.8], ["sleep", 23.94]]
 }

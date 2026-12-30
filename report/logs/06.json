@@ -12,10 +12,7 @@
           "message": "Furniture \"dining_table_4\" needs a `size WxH`: a dining_table has no catalogued footprint to default to",
           "line": 11,
           "col": 1,
-          "span": [
-            435,
-            473
-          ],
+          "span": [435, 473],
           "fix": "Write a positive `size W x H`, for a kind with no footprint too; on a `grid`, keep each side at least half a grid step, or set a finer `grid`.",
           "hints": [
             "Write `size <W>x<H>`: plan width × height under `at` and `in`, along × depth under `against`. Only a kind with a catalogued footprint may leave it out, under any placement."
@@ -33,10 +30,7 @@
           "message": "The kitchen is furnished (kitchen sink, stove, fridge) but has no counter or worktop: the piece that makes it a kitchen.",
           "line": 2,
           "col": 1,
-          "span": [
-            17,
-            66
-          ],
+          "span": [17, 66],
           "fix": "Add the missing piece; the hint quotes statements checked together, clear of the room's walls, doors and furniture, when they fit. If the room is not what its use says, change its `uses`. There is no machine fix: where the piece goes is a design decision.",
           "hints": [
             "Add it (nothing to import), e.g. `furniture counter in cook anchor left flush size 600x600`.",
@@ -49,10 +43,7 @@
           "message": "A stove has 0 mm of worktop on one side and 0 mm on the other; a cooking surface needs 305 mm of counter abutting one side and 381 mm the other to land a pan on.",
           "line": 9,
           "col": 1,
-          "span": [
-            344,
-            388
-          ],
+          "span": [344, 388],
           "fix": "Stand a counter against each short side, abutting the hob with no gap (the hint quotes them where they fit), or move the hob along its run. There is no machine-applicable fix.",
           "hints": [
             "The stove in \"cook\" lands on 0 mm and 0 mm of worktop (the ruleset's `hobLandingMm` is 305 mm and `hobLandingLongMm` 381 mm, NKBA guideline 17): add `furniture counter against cook.top offset 747.5 size 305x600` and `furniture counter against cook.top offset 1690.5 size 381x600`, each abutting its run with no gap. A sink, a fridge or bare floor is not a landing."
@@ -78,14 +69,5 @@
       "diagnostics": []
     }
   ],
-  "rooms": [
-    [
-      "cook",
-      17.92
-    ],
-    [
-      "eat",
-      23.52
-    ]
-  ]
+  "rooms": [["cook", 17.92], ["eat", 23.52]]
 }

@@ -8,10 +8,5 @@
       "diagnostics": []
     }
   ],
-  "rooms": [
-    [
-      "shed",
-      13.86
-    ]
-  ]
+  "rooms": [["shed", 13.86]]
 }

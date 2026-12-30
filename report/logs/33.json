@@ -8,14 +8,5 @@
       "diagnostics": []
     }
   ],
-  "rooms": [
-    [
-      "day",
-      27.28
-    ],
-    [
-      "night",
-      18.48
-    ]
-  ]
+  "rooms": [["day", 27.28], ["night", 18.48]]
 }

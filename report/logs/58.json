@@ -12,10 +12,7 @@
           "message": "Furniture \"bookshelf_1\" is placed `in writing` with `anchor right`, but \"writing\" is a polygon room with an edge neither horizontal nor vertical — anchored placement needs a rectangular or rectilinear room. Place it with `at (x,y)` (plus `rotate`) instead.",
           "line": 6,
           "col": 1,
-          "span": [
-            237,
-            286
-          ],
+          "span": [237, 286],
           "fix": "Name a side with one run or a corner that is a vertex of the ring, or give the room or the fixture explicit `at (x,y)` coordinates (a fixture may add `rotate`)."
         }
       ]
@@ -26,10 +23,5 @@
       "diagnostics": []
     }
   ],
-  "rooms": [
-    [
-      "writing",
-      28.75
-    ]
-  ]
+  "rooms": [["writing", 28.75]]
 }

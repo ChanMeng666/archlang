@@ -8,14 +8,5 @@
       "diagnostics": []
     }
   ],
-  "rooms": [
-    [
-      "visit",
-      18.9
-    ],
-    [
-      "aux",
-      8.4
-    ]
-  ]
+  "rooms": [["visit", 18.9], ["aux", 8.4]]
 }
