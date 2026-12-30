@@ -89,7 +89,7 @@ describe("formatDiagnostic — codespan frames", () => {
       file: "lib/m.arch",
       hints: ['Use "for i in A..B { … }" for a counted loop.'],
     };
-    // `source` is the IMPORTER's text — offsets 10..20 in it are unrelated bytes, which is
+    // `source` is the IMPORTER's text — UTF-16 offsets 10..20 in it cover unrelated text, which is
     // exactly why a `file`-carrying diagnostic must never be indexed into it.
     const text = formatDiagnostic('plan "main" { units mm }', d);
     expect(text).toContain("--> lib/m.arch [10..20]");
