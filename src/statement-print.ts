@@ -35,7 +35,7 @@ import { concat, type Doc, group, hardline, indent, join, line } from "./doc.js"
 import { segmentExprText, segmentSelectText } from "./segment-select.js";
 // Expression re-emission lives in one place (shared with the fix producers) so
 // the formatter and `arch fix` render an expression byte-identically. A bare number
-// prints through the same literal printer (`fmtSource`, lossless inside `arch fmt`).
+// prints through the same lossless literal printer.
 import { exprToSource as exprStr, numLiteral as numStr } from "./expr-source.js";
 import { ptStr, openingText, dimText, keepFormText } from "./statement-print-placed.js";
 
@@ -51,7 +51,7 @@ export type LeafStatement = Exclude<Statement, { kind: "for" | "while" | "if" | 
 
 function sizeStr(size: { w: Expr; h: Expr }): string {
   // A `WxH` literal when both are plain numbers; `<expr> x <expr>` otherwise.
-  if (size.w.t === "num" && size.h.t === "num") return `${numStr(size.w.value)}x${numStr(size.h.value)}`;
+  if (size.w.t === "num" && size.h.t === "num") return `${exprStr(size.w)}x${exprStr(size.h)}`;
   return `${sideStr(size.w)} x ${sideStr(size.h)}`;
 }
 
@@ -192,7 +192,7 @@ export function stripRoomStr(r: StripRoomChild): string {
   if (r.cross !== undefined) {
     size =
       r.main.t === "num" && r.cross.t === "num"
-        ? `${numStr(r.main.value)}x${numStr(r.cross.value)}`
+        ? `${exprStr(r.main)}x${exprStr(r.cross)}`
         : `${exprStr(r.main)} x ${exprStr(r.cross)}`;
   } else {
     size = exprStr(r.main);
@@ -347,7 +347,7 @@ export function statementText(s: LeafStatement): Doc {
       );
     case "void": {
       // Both spellings and the `rail` clause come back as written (edge numbers through
-      // `fmtSource`, so `fmt` re-parses to the same edges).
+      // the source printer, so `fmt` re-parses to the same edges).
       const shape = s.polygon
         ? `polygon ${s.polygon.map(ptStr).join(" ")}`
         : `at ${ptStr(s.at!)} size ${sizeStr(s.size!)}`;

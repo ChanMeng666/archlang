@@ -19,12 +19,14 @@ import {
   RAIL_EDGES,
   RAIL_SIDES,
   USE_KINDS,
+  type UseKind,
 } from "../ast.js";
 import { mod360 } from "../algebra/d4.js";
-import { FLOOR_MATERIALS } from "../hatches.js";
+import { DEFAULT_MATERIAL, FLOOR_MATERIALS } from "../hatches.js";
 import { TURNS } from "../furniture-facing.js";
 import { isLexWord } from "../lex-word.js";
 import { isEdgeName } from "../attach.js";
+import { emptyBounds, extendBounds } from "../geometry.js";
 import { EDGE_WORDS } from "../room-datums.js";
 import { capDiagnostics, type Diagnostic, MAX_DIAGNOSTICS } from "../diagnostics.js";
 import type { DoorEnumClause, DoorKind, WindowKind } from "../grammar/tokens.js";
@@ -45,6 +47,7 @@ import { isDrawableHeight, isPlacedHeight, MAX_HEIGHT } from "../datum.js";
 import { SEGMENT_SELECT_RE } from "./segment-select-text.js";
 import { type KindsWith, kindsWith } from "../elements/facets.js";
 import { PAPER_ORIENTATIONS, PAPER_SIZES, scaleDenominator } from "../sheet.js";
+import { roomTypeForUses } from "./room-types.js";
 import { ROOM_TYPES } from "./room-type-uses.js";
 import type { PointJson, PlanJson } from "./types.js";
 import { validateKeep } from "./keep-json-read.js";
@@ -64,6 +67,30 @@ export const printed = (key: string): string =>
 
 /** One line per reason, irrespective of how many rows have the same unused field. */
 const IGNORED = {
+  grid: "Negative `grid` ignored. Remove it or supply a positive spacing.",
+  boxX: "`x` ignored because `polygon` sets the shape. Remove the bounding box or use the polygon's bounds.",
+  boxY: "`y` ignored because `polygon` sets the shape. Remove the bounding box or use the polygon's bounds.",
+  boxWidth: "`width` ignored because `polygon` sets the shape. Remove the bounding box or use the polygon's bounds.",
+  boxHeight: "`height` ignored because `polygon` sets the shape. Remove the bounding box or use the polygon's bounds.",
+  room_type: "`room_type` ignored because it disagrees with `uses`. Remove it or change the uses.",
+  material_scale: "`material_scale` ignored without a hatch. Remove it or choose a patterned material.",
+  material_angle: "`material_angle` ignored without a hatch. Remove it or choose a patterned material.",
+  hinge: "`hinge` ignored on a cased opening. Remove it.",
+  swing: "`swing` ignored on a non-door. Remove it.",
+  on: "`on` ignored because `relation` sets the position. Remove one placement.",
+  wall: "`wall` ignored because the attachment sets the host. Remove `wall`.",
+  x: "`x` ignored because another placement sets the position. Remove the unused coordinate.",
+  y: "`y` ignored because another placement sets the position. Remove the unused coordinate.",
+  centered: "`centered` ignored outside room placement. Remove it or center the piece in a room.",
+  anchor: "`anchor` ignored outside anchored room placement. Remove it and its options or anchor the piece in a room.",
+  flush: "`flush` ignored without an active room anchor. Remove it.",
+  inset: "`inset` ignored without an active room anchor. Remove it.",
+  wallPlacement: "`against_wall` ignored because `against_edge` sets the position. Remove one placement.",
+  room: "`room` ignored because `against_edge` names another room. Remove `room`.",
+  segment: "`segment` ignored outside wall placement. Remove it.",
+  segment_select: "`segment_select` ignored outside wall placement. Remove it.",
+  side: "`side` ignored outside wall placement. Remove it.",
+  offset: "`offset` ignored without a wall or edge. Remove it.",
   width: "`width` ignored without `height`. Give both dimensions or remove `width` to use the catalogue size.",
   height: "`height` ignored without `width`. Give both dimensions or remove `height` to use the catalogue size.",
   door_kind: "`door_kind` ignored on a non-door. Remove it or set `kind` to `door`.",
@@ -274,6 +301,7 @@ export function validatePlanJson(json: unknown, val: Validator): PlanJson | null
   // of the wrong type (EH1.15): a non-finite `grid` printed `grid NaN`, a `north` that was neither
   // a word nor `{ deg }` printed `north undefined`, and a non-string title field threw.
   if (json.grid !== undefined && !isNum(json.grid)) val.err("/grid", "expected a number");
+  else if (isNum(json.grid) && json.grid < 0) val.ignore("/grid", "grid");
   if (
     json.north !== undefined &&
     !(isStr(json.north) && (NORTH_DIRS as readonly string[]).includes(json.north)) &&
@@ -517,6 +545,29 @@ function validateWallArc(a: unknown, path: string, first: boolean, val: Validato
   if (a.major !== undefined && typeof a.major !== "boolean") val.err(`${path}/major`, "expected a boolean");
 }
 
+/** Check the reported extent while validating the ring. An arc can extend past both endpoints. */
+function validatePolygon(
+  row: Record<string, unknown>,
+  ring: unknown[],
+  path: string,
+  val: Validator,
+  curved = false,
+): void {
+  const bounds = emptyBounds();
+  ring.forEach((value, i) => {
+    const p = reqPoint(value, `${path}/polygon/${i}`, val);
+    if (p && !curved) extendBounds(bounds, p.x, p.y);
+  });
+  const complete = isNum(row.x) && isNum(row.y) && isNum(row.width) && isNum(row.height);
+  // The ends and the reported span can be rounded independently to thousandths of a millimetre.
+  const unused = (value: unknown, expected: number) =>
+    isNum(value) && (!complete || (!curved && Math.abs(value - expected) > 0.0015));
+  if (unused(row.x, bounds.minX)) val.ignore(`${path}/x`, "boxX");
+  if (unused(row.y, bounds.minY)) val.ignore(`${path}/y`, "boxY");
+  if (unused(row.width, bounds.maxX - bounds.minX)) val.ignore(`${path}/width`, "boxWidth");
+  if (unused(row.height, bounds.maxY - bounds.minY)) val.ignore(`${path}/height`, "boxHeight");
+}
+
 function validateRoom(r: unknown, path: string, val: Validator): void {
   if (!isObj(r)) {
     val.err(path, "expected an object");
@@ -531,7 +582,7 @@ function validateRoom(r: unknown, path: string, val: Validator): void {
       const curved = Array.isArray(r.arcs) && r.arcs.some((x) => x !== null);
       if (r.polygon.length < (curved ? 2 : 3))
         val.err(`${path}/polygon`, "a polygon room needs at least three vertices (two with an arc in `arcs`)");
-      r.polygon.forEach((pt, i) => void reqPoint(pt, `${path}/polygon/${i}`, val));
+      validatePolygon(r, r.polygon, path, val, curved);
     }
     // One entry per edge, null where straight; on a ring every edge has a vertex to curve from.
     if (r.arcs !== undefined) {
@@ -562,6 +613,15 @@ function validateRoom(r: unknown, path: string, val: Validator): void {
         if (!(isStr(u) && USE_SET.has(u))) val.err(`${path}/uses/${i}`, "unknown room use");
       });
   }
+  // A matching type is the normal summary exported beside explicit uses.
+  if (
+    r.room_type !== undefined &&
+    Array.isArray(r.uses) &&
+    r.uses.length > 0 &&
+    !val.hasError() &&
+    roomTypeForUses(r.uses as UseKind[]) !== r.room_type
+  )
+    val.ignore(`${path}/room_type`, "room_type");
   // Printed as `floor <word>`: held to the patterns the resolver knows, so an unknown word is
   // refused with its path rather than drawn as no pattern (`W_UNKNOWN_MATERIAL`).
   if (r.floor !== undefined && !(isStr(r.floor) && (FLOOR_MATERIALS as readonly string[]).includes(r.floor)))
@@ -601,7 +661,7 @@ function validateOutdoor(o: unknown, path: string, val: Validator): void {
     if (!Array.isArray(o.polygon)) val.err(`${path}/polygon`, "expected an array of points");
     else {
       if (o.polygon.length < 3) val.err(`${path}/polygon`, "an outdoor polygon needs at least three vertices");
-      o.polygon.forEach((pt, i) => void reqPoint(pt, `${path}/polygon/${i}`, val));
+      validatePolygon(o, o.polygon, path, val);
     }
   } else {
     for (const key of ["x", "y", "width", "height"]) if (!isNum(o[key])) val.err(`${path}/${key}`, "expected a number");
@@ -674,6 +734,10 @@ function validateWall(w: unknown, path: string, val: Validator, inComponent: boo
   reqWord(w.material, `${path}/material`, "a material name", val);
   optNum(w.material_scale, `${path}/material_scale`, val);
   optNum(w.material_angle, `${path}/material_angle`, val);
+  if (w.material === undefined || w.material === DEFAULT_MATERIAL) {
+    if (isNum(w.material_scale)) val.ignore(`${path}/material_scale`, "material_scale");
+    if (isNum(w.material_angle)) val.ignore(`${path}/material_angle`, "material_angle");
+  }
   // A VERTICAL height, not a plan extent — see `WallJson.height`.
   if (w.height !== undefined && !(isNum(w.height) && isDrawableHeight(w.height)))
     val.err(`${path}/height`, `expected a number greater than 0 and no more than ${MAX_HEIGHT}`);
@@ -811,8 +875,7 @@ function validateOpening(o: unknown, path: string, val: Validator, inComponent: 
   nonNegative(o.width, `${path}/width`, val);
   declId(o.id, `${path}/id`, "an opening id", val);
   reqWord(o.wall, `${path}/wall`, "a wall id or category", val);
-  // `on` is printed whenever it is present (`on <wall> at <pos>`), so a present one is checked
-  // whole, not only when it is the placement that counts.
+  // Validate even a placement superseded by a relation.
   if (o.on !== undefined) {
     if (!isObj(o.on)) val.err(`${path}/on`, "expected an object { wall, at }");
     else {
@@ -826,11 +889,18 @@ function validateOpening(o: unknown, path: string, val: Validator, inComponent: 
     val.err(`${path}/mirror`, "only a door has a `mirror` — a window and a cased opening are never reflected");
   else refuseMirror(o.mirror, path, "a door reflected by a `place` frame", "per-door", val);
   const hasXY = isNum(o.x) && isNum(o.y);
-  const hasOn =
-    isObj(o.on) && isStr((o.on as Record<string, unknown>).wall) && isStr((o.on as Record<string, unknown>).at);
+  const onWall = isObj(o.on) && isStr(o.on.wall) && isStr(o.on.at) ? o.on.wall : undefined;
+  const hasOn = onWall !== undefined;
   const hasRel = o.relation !== undefined && validateRelation(o.relation, `${path}/relation`, o.kind, val);
   if (!hasXY && !hasOn && !hasRel)
     val.err(path, "needs either numeric x and y, an `on` { wall, at } attachment, or a `relation`");
+  if (hasRel && hasOn) val.ignore(`${path}/on`, "on");
+  if (isStr(o.wall) && (hasRel || (hasOn && o.wall !== onWall))) val.ignore(`${path}/wall`, "wall");
+  // Only a relation travels with the complete point it resolved to. An `on` is input-only.
+  if ((hasOn || hasRel) && !(hasRel && hasXY)) {
+    if (isNum(o.x)) val.ignore(`${path}/x`, "x");
+    if (isNum(o.y)) val.ignore(`${path}/y`, "y");
+  }
   // The kind word — `door_kind` here, because `kind` already discriminates
   // door/window/opening. Held to `DOOR_KINDS`, the same table the parser reads.
   const doorKind = o.door_kind;
@@ -851,7 +921,11 @@ function validateOpening(o: unknown, path: string, val: Validator, inComponent: 
     const v = o[clause];
     if (v !== undefined && !(isStr(v) && (DOOR_ENUMS[clause] as readonly string[]).includes(v)))
       val.err(`${path}/${clause}`, `expected ${enumList(DOOR_ENUMS[clause])}`);
-    else if (clause === "slide" && v !== undefined) panel("slide");
+    else if (v !== undefined) {
+      if (clause === "slide") panel("slide");
+      else if (clause === "hinge" && o.kind === "opening") val.ignore(`${path}/hinge`, "hinge");
+      else if (clause === "swing" && knownKind && o.kind !== "door") val.ignore(`${path}/swing`, "swing");
+    }
   }
   // `swing_building` is a second spelling of `swing`, held to `DOOR_SWING_BUILDING` as `swing`
   // is to `DOOR_ENUMS`, and a door's alone (it needs a leaf or a panel face to point).
@@ -978,6 +1052,30 @@ function validateFurniture(f: unknown, path: string, val: Validator, inComponent
   // than emitted into source that would fail later with a span pointing at generated text.
   if (f.flush === true && !isStr(f.anchor))
     val.err(`${path}/flush`, "needs an `anchor` — it measures from an anchored edge");
+
+  // Mirror emitFurniture's placement precedence. A complete footprint, the room named by
+  // an edge and the resolved index beside a segment selector are normal export data.
+  if ((hasAgainst || hasInPlace) && !hasAt) {
+    if (isNum(f.x)) val.ignore(`${path}/x`, "x");
+    if (isNum(f.y)) val.ignore(`${path}/y`, "y");
+  }
+  if (f.centered === true && (hasAgainst || !isStr(f.room))) val.ignore(`${path}/centered`, "centered");
+  if (hasAgainst || !hasInPlace || f.centered === true) {
+    if (isStr(f.anchor)) val.ignore(`${path}/anchor`, "anchor");
+    if (f.flush === true) val.ignore(`${path}/flush`, "flush");
+    if (isNum(f.inset)) val.ignore(`${path}/inset`, "inset");
+  }
+  if (isStr(f.against_edge)) {
+    if (isStr(f.against_wall)) val.ignore(`${path}/against_wall`, "wallPlacement");
+    if (isStr(f.room) && f.room !== f.against_edge.slice(0, f.against_edge.lastIndexOf(".")))
+      val.ignore(`${path}/room`, "room");
+  }
+  if (isStr(f.against_edge) || !isStr(f.against_wall)) {
+    if (isNum(f.segment)) val.ignore(`${path}/segment`, "segment");
+    if (isStr(f.segment_select)) val.ignore(`${path}/segment_select`, "segment_select");
+    if (isStr(f.side)) val.ignore(`${path}/side`, "side");
+  }
+  if (!hasAgainst && isNum(f.offset)) val.ignore(`${path}/offset`, "offset");
 }
 
 function validateDim(d: unknown, path: string, val: Validator): void {

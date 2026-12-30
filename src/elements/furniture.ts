@@ -121,6 +121,7 @@ export const furniture: ElementDef = {
     const kindTok = ctx.eatIdent();
     const category = kindTok.value;
     const id = idAfterKind(ctx, "furniture", lead.id, lead.idSpan);
+    const placeStart = ctx.peek().start;
     // Position: absolute `at (x,y)`, wall-anchored `against wall <id> …`, or
     // room-relative `in <room> centered|anchor …`.
     let at: FurnitureNode["at"];
@@ -206,6 +207,7 @@ export const furniture: ElementDef = {
       at = ctx.parsePoint();
     }
     const placeEnd = ctx.peek(-1).end;
+    if (at || place) pendRefSpan("placement", { start: placeStart, end: placeEnd });
     // The clauses after the placement, in any order, each once (`src/clause-order.ts`). Each is
     // read into its own slot and the node is built after, in the order the grammar used to
     // require, so a plan written in that order has the tree, keys in order, it always had.
