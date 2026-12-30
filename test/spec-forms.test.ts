@@ -2105,6 +2105,7 @@ describe("reference examples and their boundaries", () => {
     expect(ERROR_CATALOG.E_FURN_ROTATE!.cause).toContain("multiple of 90");
     expect(ELEMENT_GRAMMAR.furniture).toContain("multiple of 90");
     expect(reference).toContain("`rotate -90`");
+    expect(readFileSync("docs/furniture.md", "utf8")).toContain("[rotate <degrees>]");
   });
 
   it("reports ground without turning on opening heights or Plan JSON defaults", () => {
