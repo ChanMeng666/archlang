@@ -9,11 +9,16 @@
  * corrupt broken input ({@link formatChecked} says so). Every number literal is
  * printed losslessly, so the text compiles to the same values. Re-running it is a
  * fixpoint (`format(format(x)) === format(x)`).
+ *
+ * Repair splices only the edited furniture tokens into the original source.
+ * Its step meter charges the source length, each indexed fixture
+ * and each edit before allocating it, plus the cost of ordering the edits.
  */
 
 import type {
   AxesNode,
   ComponentDef,
+  FurnitureNode,
   ImportNode,
   KeepNode,
   PlanNode,
@@ -26,6 +31,9 @@ import type {
   TitleNode,
   WallNode,
 } from "./ast.js";
+import { eachStatement } from "./cursor-walk.js";
+import { chargeSteps, withStepMeter } from "./expr.js";
+import { refSpanOf } from "./id-spans.js";
 import { TITLE_FIELD_KEY } from "./ast.js";
 import { KEEP_GRADES, TITLE_FIELDS } from "./grammar/tokens.js";
 import { keepGradeOf } from "./keep.js";
@@ -35,13 +43,8 @@ import { isNumericThemeKey, type Theme } from "./theme.js";
 import { styleKeyFor } from "./theme-style-key.js";
 import { concat, type Doc, hardline, indent, join, printDoc } from "./doc.js";
 import { type Diagnostic, sourceLineBreak, sourceReprint } from "./diagnostics.js";
-// Expression re-emission lives in one place (shared with the fix producers) so
-// the formatter and `arch fix` render an expression byte-identically. A number prints
-// through the one literal printer: `fmtSource` (3 dp) for `formatPlan`'s other caller,
-// `repair`, and lossless (`fmtLiteral`) inside `format()` (M.8).
-import { escapeStr, exprToSource as exprStr, numLiteral as numStr, literalPrinter } from "./expr-source.js";
-import { fmtLiteral } from "./num-format-literal.js";
-import { fmtSource } from "./num-format.js";
+// Preserve literal operands. Repair rounds computed coordinates in the cloned tree.
+import { escapeStr, exprToSource as exprStr, numLiteral as numStr } from "./expr-source.js";
 // The leaf (non-block) statement kinds print through the one shared printer an
 // element's own fix producers also lower onto — see `statement-print.ts`'s header.
 import { ptStr } from "./statement-print-placed.js";
@@ -58,17 +61,6 @@ import { siteBlock } from "./site-block.js";
 import { pushAll } from "./many.js";
 
 const PRINT_WIDTH = 80;
-
-/** Run `f` with every numeric literal printed losslessly (`fmtLiteral`); `arch fmt`'s one entry. */
-function withLosslessLiterals<T>(f: () => T): T {
-  const prev = literalPrinter.now;
-  literalPrinter.now = fmtLiteral;
-  try {
-    return f();
-  } finally {
-    literalPrinter.now = prev;
-  }
-}
 
 /**
  * `s` as an ArchLang string literal, written by the language's own escaper (`escapeStr`, as
@@ -88,10 +80,9 @@ const quoteValue = (v: unknown): string => (typeof v === "string" ? quote(v) : J
 const PRESENCE = new Set(["arcSpan", "dupSpan", "northSpan", "scaleSpan", "themeBaseSpan"]);
 
 /** Compare nested statements and settings by field, independent of clause
- * order. Only repair uses the historical source printer's numeric precision. */
+ * order. A changed operand can flip a condition even below the drawing lattice. */
 function sameTree(a: unknown, b: unknown, repairing: boolean): boolean {
   if (a === b) return true;
-  if (repairing && typeof a === "number" && typeof b === "number") return Number(fmtSource(a)) === b;
   if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
   if (Array.isArray(a))
     return Array.isArray(b) && a.length === b.length && a.every((v, i) => sameTree(v, b[i], repairing));
@@ -139,16 +130,107 @@ export function readsBack(original: PlanNode, text: string, repairing = false): 
   );
 }
 
-/** Try the canonical order, then keep every setting in place. A caller may
- * use the candidate only if the reparse matches the intended, possibly edited AST. */
+/** A repair edits literal coordinates, an inset or a quarter-turn. Copy every
+ * gap between their tokens verbatim, including comments and line endings.
+ * Converting a room placement to `at` moves `in room` to the statement end. */
+function repairSplices(plan: PlanNode, source: string): string | undefined {
+  const original = parse(source).plan!;
+  const result = withStepMeter(0, () => {
+    chargeSteps(source.length);
+    const before = new Map<number, FurnitureNode>();
+    eachStatement(original, (s) => {
+      if (s.kind !== "furniture") return;
+      chargeSteps(1);
+      before.set(s.span!.start, s);
+    });
+    const comments = original.comments ?? [];
+    const edits: (Range & { text: string })[] = [];
+    function replace(span: Range, text: string): void {
+      chargeSteps(1);
+      edits.push({ start: span.start, end: span.end, text });
+    }
+
+    // Repair only writes signed literals. The parsed bounds keep the scan
+    // within a single clause. The disjoint clause lengths are prepaid above.
+    function numbers(span: Range, first: string | undefined, second?: string): void {
+      let sign: Token | undefined;
+      let index = 0;
+      for (const token of tokensIn(span, comments, source)) {
+        if (token.value === "-" || token.value === "+") sign = token;
+        if (token.type !== "number") continue;
+        const value = index++ === 0 ? first : second;
+        if (value !== undefined) {
+          // A sign can be the only separator in `rotate-270` or `inset-600`.
+          if (sign) {
+            const joined = sign.end === token.start && /[a-z]/.test(source[sign.start - 1]!);
+            replace(sign, joined ? " " : "");
+          }
+          replace(token, value);
+        }
+        sign = undefined;
+      }
+    }
+
+    eachStatement(plan, (s) => {
+      if (s.kind !== "furniture") return;
+      const old = before.get(s.span!.start)!;
+      const span = refSpanOf(old, "placement");
+      if (span && s.at && old.at) {
+        const x = sameTree(s.at.x, old.at.x, true) ? undefined : exprStr(s.at.x);
+        const y = sameTree(s.at.y, old.at.y, true) ? undefined : exprStr(s.at.y);
+        if (x !== undefined || y !== undefined) numbers(span, x, y);
+      } else if (span && s.place?.mode === "anchor" && old.place?.mode === "anchor") {
+        const inset = s.place.inset;
+        if (inset && !sameTree(inset, old.place.inset, true)) {
+          if (old.place.inset) numbers(span, exprStr(inset));
+          else replace({ start: span.end, end: span.end }, ` inset ${exprStr(inset)}`);
+        }
+      } else if (span && s.at && old.place) {
+        // Keep the last token on its original line: a following `mirror`
+        // is only a clause on that line. Retain comments between the words.
+        const tokens = tokensIn(span, comments, source);
+        let at = "at";
+        for (let i = 1; i < tokens.length; i++) {
+          const gap = source.slice(tokens[i - 1]!.end, tokens[i]!.start);
+          if (/[^ \t]/.test(gap)) at += gap;
+        }
+        replace(span, (at === "at" ? "at " : at) + ptStr(s.at));
+      }
+      if (s.rotate && s.rotateSpan && !sameTree(s.rotate, old.rotate, true)) {
+        if (old.rotate) numbers(s.rotateSpan, exprStr(s.rotate));
+        else replace(s.rotateSpan, ` rotate ${exprStr(s.rotate)}`);
+      }
+      if (s.at && old.place) {
+        // `in` before `size (...)` or `rotate (...)` would make those
+        // clauses calls. Append it after any turn inserted at the same offset.
+        const end = old.span!.end;
+        replace({ start: end, end }, ` in ${s.room}`);
+      }
+    });
+    // Components and the plan body have separate statement arrays.
+    chargeSteps(edits.length * Math.ceil(Math.log2(1 + edits.length)));
+    edits.sort((a, b) => a.start - b.start);
+    let out = "";
+    let at = 0;
+    for (const edit of edits) {
+      out += source.slice(at, edit.start) + edit.text;
+      at = edit.end;
+    }
+    return out + source.slice(at);
+  });
+  return "value" in result && readsBack(plan, result.value, true) ? result.value : undefined;
+}
+
+/** Repair splices the original text. Format tries canonical order, then keeps settings
+ * in place. Both candidates must parse back to the intended tree. */
 export function checkedPlan(plan: PlanNode, source: string, mode: "fmt" | "repair"): string | undefined {
+  if (mode === "repair") return repairSplices(plan, source);
   // The printer reads gaps and retained source runs in LF. CR-only input can use
   // the same offsets throughout. Values and comment text still come from the AST.
   const printSource = sourceLineBreak(source) === "\r" ? source.replaceAll("\r", "\n") : source;
   for (const inPlace of [false, true]) {
-    const print = () => formatPlan(plan, printSource, inPlace);
-    const formatted = mode === "fmt" ? withLosslessLiterals(print) : print();
-    if (readsBack(plan, formatted, mode === "repair")) return formatted;
+    const formatted = formatPlan(plan, printSource, inPlace);
+    if (readsBack(plan, formatted)) return formatted;
   }
   return undefined;
 }

@@ -317,6 +317,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Horizontal and sloping walls now share a corner hint. Corner hints also recognise
   a repeated first point and a straight turn on a wall with an arc elsewhere.
   Suggested moves check adjoining walls even in a tie.
+- `repair` and `fix` keep the precision of numbers you wrote. Moving a bed no longer
+  makes a room guarded by `if 0.0004 > 0` disappear. Attaching a door to a wall
+  keeps its width expression, and a small head height is written without an exponent.
+  `repair` keeps your indentation, comments and line endings. `reroll` rounds the
+  step it calculates, so `200.2` stays readable. `describe()` now shows the full
+  precision of numbers in `keep` rules, even when it rounds the reported difference.
+- `repair` now moves furniture out of a door's swing even without a grid,
+  with bounded work on fine grids. It checks for remaining obstructions
+  on the first run. The CLI and playground can repair local furniture
+  in plans with imports. Library callers can pass an optional `World` to
+  `repair(source, world)`. Imported files stay untouched. The source and hash
+  in `repair --json` now match the bytes written to disk, even with mixed
+  line endings or a literal carriage return in a name. If the corrected plan
+  fails to compile, the preview returns `ok: false` and exits with status 2.
+- Plan JSON keeps an explicit `north up` so drafting does not ask again. Importing
+  JSON now warns when a field has no effect, such as a swing on a window or hatch
+  settings on a solid wall. `md --in-place` recognises CR, LF and CRLF and keeps
+  the original line endings. In CRLF documents, `extractArchBlocks()` now joins
+  the lines of each block's `source` with LF. Ordinary `md` output keeps the
+  CRLF after each replacement image. `transform --scale` checks each coordinate
+  separately, including negative values, metric units and openings placed by
+  point. For distances along a wall, it checks the position before grid snapping,
+  even when a loop or an expression sets the distance. It also keeps fractional
+  grids such as 0.5 mm and 2.5 mm.
+
+### Fixed
+
+- `archlang impact` now lists a still-failing `keep` under `broke` when its grade changes from
+  `hard` to `soft` or `advisory`, and shows both limits when a matched requirement changes.
+
+### Fixed
+
+- A garden gate opens its full width when a fence meets the closed leaf within
+  1 mm, even on a slant. A fence crossing only the swing stays closed.
+- A deck covering water no longer makes a narrow gap in a fence passable. The gap
+  check measures only the exposed parts of a water edge.
+- `W_BALCONY_NO_DOOR` uses each door or window's own wall thickness. A thicker wall
+  elsewhere can no longer put that opening within reach of the balcony.
+- The SVG north arrow keeps bearings such as 44.999° instead of rounding them to 45°.
+- The reference explains where polygon labels start, how a two-point fence with
+  `close` is measured and why a curved room can miss a thin outdoor overlap.
 
 ## [1.83.0] - 2026-12-28
 

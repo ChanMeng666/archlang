@@ -35,6 +35,7 @@
 import type { DoorNode, OpeningNode, WindowNode } from "../ast.js";
 import type { Span } from "../diagnostics.js";
 import type { ResolveCtx } from "../registry.js";
+import { withOriginalLiterals } from "../expr-source.js";
 import { chargeSteps } from "../expr.js";
 import { isLiteralPoint, ownStatement } from "../fix-producers.js";
 
@@ -113,7 +114,7 @@ export function reprint<T>(
     if (kinds.has(kind)) chargeSteps(1 + length);
     else kinds.add(kind);
   }
-  const built = build();
+  const built = withOriginalLiterals(build);
   byKey.set(key, built);
   return built;
 }
