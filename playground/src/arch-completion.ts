@@ -27,8 +27,9 @@ import { lex } from "./compiler.js";
 
 // Reuse a popup only within one word. A subtraction must cause a fresh query and a new start.
 const compounds = [...REL_DIRS, ...FURNITURE_ANCHORS].filter((word) => word.includes("-"));
-const validFor = new RegExp(String.raw`^(?:\w*|${compounds.join("|")})$`);
-const dottedName = /^(?:[A-Za-z_]\w*\.)?\w*$/;
+// Keep filtering the current suggestions through the dot. When no option
+// matches, CodeMirror closes the list instead of repeating a Ctrl+Space query.
+const validFor = new RegExp(String.raw`^(?:(?:[A-Za-z_]\w*\.)?\w*|${compounds.join("|")})$`);
 
 // The outer alignments of each room axis are its sides. This table already crosses
 // the compiler chunk boundary. Exporting ROOM_EDGES there grows the embed path.
@@ -147,9 +148,11 @@ export function archCompletionSource(ctx: CompletionContext): CompletionResult |
       detail: i.detail,
       info: i.doc,
     })),
-    // Ctrl+Space can replace even a mismatched name. Requery when a side changes.
+    // Ctrl+Space can replace a mismatched name. Discard that explicit request
+    // on the next edit so ordinary typing cannot reopen the unfiltered list.
     filter: !ctx.explicit || !dotted || dottedOptions,
-    validFor: dottedOptions ? dottedName : dotted ? undefined : validFor,
+    validFor: dotted && !dottedOptions ? undefined : validFor,
+    map: ctx.explicit && dotted ? () => null : undefined,
   };
 }
 

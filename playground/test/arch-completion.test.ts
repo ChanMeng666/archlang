@@ -266,7 +266,7 @@ describe("archCompletionSource", () => {
     expect([...ROOM_SIDES].sort()).toEqual([...ROOM_EDGES].sort());
   });
 
-  it("keeps only real sides of an upper-storey room and rechecks the popup after a dot", () => {
+  it("keeps only real sides of an upper-storey room", () => {
     const plan = (ref: string) => `plan "P" {
       level 0 { room id=bay at (0,0) size 2000x2000 }
       level 1 {
@@ -284,8 +284,14 @@ describe("archCompletionSource", () => {
     for (const stale of ["topper", "cx", "center", "middle", "landing", "x".repeat(60_000)]) {
       expectBoth(state(`bax.${stale}`), "bay", plan("bay"));
     }
-    const plain = archCompletionSource(new CompletionContext(state("bax"), start + 2, true))!;
-    expect((plain.validFor as RegExp).test("ba.top")).toBe(false);
+  });
+
+  it("filters an open list through a dot without treating a range as one word", () => {
+    const result = archCompletionSource(stubContext({ explicit: true }))!;
+    const pattern = result.validFor as RegExp;
+    expect(pattern.test("ba.")).toBe(true);
+    expect(pattern.test("ba.top")).toBe(true);
+    expect(pattern.test("ba..top")).toBe(false);
   });
 
   it("replaces a dotted expression inside a label without keeping the edge", () => {
