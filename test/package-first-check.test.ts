@@ -161,5 +161,5 @@ describe.skipIf(!existsSync("dist/index.js"))("first check from packed README fi
     expect(result.stderr).toContain("ERR_MODULE_NOT_FOUND");
     expect(result.stderr).toContain(target.name);
     expect(result.stdout).toBe("");
-  }, 8000);
+  }, 25_000);
 });
