@@ -1527,7 +1527,7 @@ function resolveBody(
     // keeps the map empty and pays one size test.
     if (v.t === "num" && v.d !== undefined) dimsRead.set(e, v.d);
     else if (dimsRead.size > 0) dimsRead.delete(e);
-    return asNum(v, evalDiag, exprSpan(e));
+    return asNum(v, evalDiag, e);
   });
   /** A coordinate is a length: the square and dimension checks, for every point but a wall's
    *  (which reports its own, against the snapped point). */

@@ -405,6 +405,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   both sides within 14,400 points. The scale row uses the sheet's wording for
   `not_to_scale`, including when the PDF is saved as a picture.
   Improved input validation.
+- Type errors in conditions, coordinates and sizes now point to the offending number or
+  boolean. Syntax errors in string templates point inside the string, including after escapes.
+- Rooms named `top-left`, `right-of` or another compound keyword now support references
+  such as `top-left.cx` and `right-of.top`. Plan JSON also round-trips wall
+  selectors such as `segment containing top-left.top`.
+- Function name suggestions check the argument count. Built-ins such as `len` now
+  skip variable suggestions of the wrong type.
 
 ## [1.83.0] - 2026-12-28
 
