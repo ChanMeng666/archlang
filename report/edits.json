@@ -1,0 +1,71 @@
+{
+  "01": [
+    [
+      {
+        "W_FURNITURE_WALL_COLLISION": "Yes. The fix gives flush. SKILL 243–246 promises no penetration, contradicted by 251–256 (D1)."
+      },
+      [
+        [
+          "anchor right",
+          "anchor right flush"
+        ]
+      ]
+    ]
+  ],
+  "02": [
+    [
+      {
+        "E_OPENING_NIB": "Yes. The hint gives 650 = 100 face + 100 nib + 450 half leaf. SKILL 219 applies.",
+        "E_FURN_SIZE": "Yes. Added an explicit footprint. Spec 78 omits sofa from the default list, SKILL 475 says most."
+      },
+      [
+        [
+          "500 from start",
+          "650 from start"
+        ],
+        [
+          "lounge centered",
+          "lounge centered size 2000x900"
+        ]
+      ]
+    ]
+  ],
+  "06": [
+    [
+      {
+        "E_FURN_SIZE": "Yes. The fix asks for both dimensions. Spec 78 lists meeting_table only among these two tables."
+      },
+      [
+        [
+          "eat centered",
+          "eat centered size 1600x900"
+        ]
+      ]
+    ],
+    [
+      {
+        "W_HOB_NO_LANDING": "Yes. Pasted both offsets from the hint. SKILL 477 omits the two landing widths.",
+        "W_ROOM_MISSING_DEFINING": "Yes via the hob hint. Its standalone example on the left would leave both landings missing. SKILL 477 omits the required counter."
+      },
+      [
+        [
+          "offset 1200",
+          "offset 1200\nfurniture counter against cook.top offset 747.5 size 305x600\nfurniture counter against cook.top offset 1690.5 size 381x600"
+        ]
+      ]
+    ]
+  ],
+  "07": [
+    [
+      {
+        "W_LEAF_TOO_WIDE": "Yes. The suggested pair keeps the opening. SKILL 354 already gives the limit."
+      },
+      [
+        [
+          "door on",
+          "door double on"
+        ]
+      ]
+    ]
+  ]
+}

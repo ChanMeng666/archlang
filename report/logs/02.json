@@ -1,0 +1,73 @@
+{
+  "category": "Home",
+  "brief": "Connect a 5 m lounge to a 3.2 m study along the east edge, with a sofa and book storage.",
+  "attempts": [
+    {
+      "exit": 2,
+      "stderr": "",
+      "diagnostics": [
+        {
+          "code": "E_OPENING_NIB",
+          "severity": "error",
+          "message": "Door \"door_2\" is refused, not moved: the exterior wall derived from the rooms stands inside its span y 50–950. A jamb needs at least 100 mm of wall to a meeting wall's face (the larger of 100 mm and half the 120 mm wall)",
+          "line": 6,
+          "col": 6,
+          "span": [
+            214,
+            255
+          ],
+          "fix": "Use the suggested position or move a meeting wall. If no position fits, check the width at this centre. A fix can move or narrow the opening (maybe-incorrect).",
+          "hints": [
+            "The nearest legal position is `between lounge and work at 650 from start` (centre at y 650)."
+          ],
+          "fixes": [
+            {
+              "title": "move it to `between lounge and work at 650 from start` (centre at y 650)",
+              "applicability": "maybe-incorrect",
+              "edits": [
+                {
+                  "span": [
+                    238,
+                    255
+                  ],
+                  "newText": "at 650 from start"
+                }
+              ],
+              "fixId": "opening-move"
+            }
+          ]
+        },
+        {
+          "code": "E_FURN_SIZE",
+          "severity": "error",
+          "message": "Furniture \"sofa_1\" needs a `size WxH`: a sofa has no catalogued footprint to default to",
+          "line": 9,
+          "col": 1,
+          "span": [
+            349,
+            382
+          ],
+          "fix": "Write a positive `size W x H`, for a kind with no footprint too; on a `grid`, keep each side at least half a grid step, or set a finer `grid`.",
+          "hints": [
+            "Write `size <W>x<H>`: plan width × height under `at` and `in`, along × depth under `against`. Only a kind with a catalogued footprint may leave it out, under any placement."
+          ]
+        }
+      ]
+    },
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "lounge",
+      20.5
+    ],
+    [
+      "work",
+      13.12
+    ]
+  ]
+}

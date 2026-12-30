@@ -1,0 +1,25 @@
+{
+  "category": "Office",
+  "brief": "Put two individual offices north of a full-width lobby and run a room schedule. Add filing to the west office.",
+  "attempts": [
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "one",
+      15.12
+    ],
+    [
+      "two",
+      19.32
+    ],
+    [
+      "front",
+      20.5
+    ]
+  ]
+}

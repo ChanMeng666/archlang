@@ -1,0 +1,121 @@
+# 01 Home | Fit a 4.2 by 3.6 m clear guest bedroom with a south entry, daylight and a single bed.
+room id=guest at (0,0) clear 4.2m x 3.6m uses bedroom
+walls from rooms exterior 200 partition 100
+door on guest.bottom at center width 900 swing inward
+window on guest.top width 1500
+furniture bed in guest anchor right
+keep min clear guest 3600
+# 02 Home | Connect a 5 m lounge to a 3.2 m study along the east edge, with a sofa and book storage.
+room id=lounge at (0,0) size 5000x4100 uses living
+room id=work right-of lounge size 3200x4100 uses office
+walls from rooms exterior 200 partition 120
+door on lounge.left at center width 1000
+door between lounge and work at 500 from start width 900 swing into work
+window on lounge.bottom width 1800
+window on work.right width 1200
+furniture sofa in lounge centered
+furniture bookshelf in work anchor bottom flush
+# 03 Home | Make a tiled WC off the right end of a 2 m deep entry. Fit a basin and toilet and keep the entry bright.
+room id=foyer at (0,0) size 3300x2000 uses entry
+room id=toilet right-of foyer size 2200x2000 uses wc floor tile
+walls from rooms exterior 200 partition 100
+door on foyer.left at center width 900
+door sliding between foyer and toilet at center width 800
+window on foyer.top width 900
+furniture wc against toilet.right
+furniture basin in toilet anchor top flush
+# 04 Home | Put a 3 m bedroom above a 4 m deep family room. Give each a window and put a double bed along the north edge.
+room id=family at (0,3000) size 4800x4000 uses living
+room id=sleep above family size 4800x3000 uses bedroom
+walls from rooms exterior 180 partition 100
+door on family.bottom at center width 900
+door between family and sleep at center width 800 swing into sleep
+window on family.right width 1700
+window on sleep.left width 1200
+furniture double_bed in sleep anchor top flush
+# 05 Home | Split a 9 m row into two sleeping rooms and a 1.8 m central passage. Fit one bed per room and enter from the top.
+strip right at (0,0) gap 0 height 4400 {
+ room id=west size 3400 uses bedroom
+ room id=pass size 1800 uses hall
+ room id=east size 3800 uses bedroom
+}
+walls from rooms exterior 220 partition 100
+door on pass.top at center width 900 swing inward
+door between pass and west at center width 900 swing into west
+door between pass and east at center width 900 swing into east
+window on west.left width 1300
+window on east.right width 1500
+furniture bed in west anchor bottom-left flush
+furniture bed in east anchor bottom-right flush
+# 06 Home | Open a galley into a dining room below it through a centred 2.4 m gap. Include a sink, range and refrigerator.
+room id=cook at (0,0) size 5600x3200 uses kitchen
+room id=eat below cook size 5600x4200 uses dining
+walls from rooms exterior 200 partition 100 { open between cook and eat width 2400 }
+door on eat.bottom at center width 1000
+window on cook.right width 1200
+window on eat.left width 1800
+furniture kitchen_sink against cook.top
+furniture stove against cook.top offset 1200
+furniture fridge against cook.top offset 4500
+furniture dining_table in eat centered
+# 07 Office | Draw a 7 by 5 m boardroom with a central meeting table, a whiteboard and a 1.6 m wide entrance.
+room id=board at (0,0) size 7m x 5m label "Boardroom"
+walls from rooms exterior 200 partition 100
+door on board.bottom at center width 1600
+window on board.right width 2200
+furniture meeting_table in board centered
+furniture whiteboard against board.top
+# 08 Office | Put two individual offices north of a full-width lobby and run a room schedule. Add filing to the west office.
+paper A3
+room id=one at (0,0) size 3600x4200 uses office
+room id=two right-of one size 4600x4200 uses office
+room id=front below one size 8200x2500 uses entry
+walls from rooms exterior 200 partition 120
+door on front.bottom at center width 1100
+door between front and one at center width 900 swing into one
+door between front and two at center width 900 swing into two
+window on one.top width 1500
+window on two.top width 1800
+furniture filing_cabinet in one anchor left flush
+schedule rooms
+# 09 Office | Draw a print room with two machines and a small supply store to the left. Centre the exterior door on the right.
+room id=copy at (2600,0) size 4200x3800 label "Print"
+room id=stock left-of copy size 2600x3800 uses storage
+walls from rooms exterior 200 partition 100
+door on copy.right at center width 950
+door between stock and copy at center width 800 swing into stock
+window on copy.bottom width 1200
+for i in 0..2 {
+ furniture printer against copy.top offset 1000 + i * 2000
+}
+# 10 Office | Fit a 6 m reception above a smaller interview suite aligned left. Show a glazed slider and a desk backed by the east wall.
+room id=welcome at (0,0) size 6000x4500 label "Reception"
+room id=talk below welcome align left size 3600x3400 label "Interview"
+walls from rooms exterior 200 partition 100
+door glazed_sliding on welcome.top at center width 2200 open 0.5
+door between welcome and talk at center width 900 swing into talk
+window on talk.bottom width 1600
+furniture reception_desk in welcome anchor right flush
+# 11 Office | Align the entrance and rear window of an 8 by 6 m open office on the second vertical grid line and place two columns.
+axes { x at 1200, 4000, 6800 y at 1200, 4800 }
+room id=work at (0,0) size 8000x6000 uses office
+walls from rooms exterior 250 partition 125
+column id=c at (axis.1,axis.A) size 300x300
+column at (axis.3,axis.A) size 300x300
+door on work.bottom at axis 2 width 1100
+window on work.top at axis 2 width 3000
+keep on axis 1 c
+# 12 Office | Divide a 10 m workspace into a 7 m team zone with west glazing and a 3 m archive. Connect through a doorless opening and show a fixture schedule.
+zone team {
+ room id=work at (0,0) size 7000x5400 uses office
+ furniture meeting_table in work centered
+}
+zone records {
+ room id=file at (7000,0) size 3000x5400 uses storage
+ furniture filing_cabinet against file.right
+}
+walls from rooms exterior 200 partition 150
+door on work.bottom at center width 1000
+opening between work and file at center width 1300
+window on work.left width 2100
+schedule fixtures

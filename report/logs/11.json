@@ -1,0 +1,17 @@
+{
+  "category": "Office",
+  "brief": "Align the entrance and rear window of an 8 by 6 m open office on the second vertical grid line and place two columns.",
+  "attempts": [
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "work",
+      48
+    ]
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "category": "Home",
+  "brief": "Make a tiled WC off the right end of a 2 m deep entry. Fit a basin and toilet and keep the entry bright.",
+  "attempts": [
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "foyer",
+      6.6
+    ],
+    [
+      "toilet",
+      4.4
+    ]
+  ]
+}

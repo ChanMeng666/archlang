@@ -1,0 +1,21 @@
+{
+  "category": "Office",
+  "brief": "Fit a 6 m reception above a smaller interview suite aligned left. Show a glazed slider and a desk backed by the east wall.",
+  "attempts": [
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "welcome",
+      27
+    ],
+    [
+      "talk",
+      12.24
+    ]
+  ]
+}

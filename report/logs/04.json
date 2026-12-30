@@ -1,0 +1,21 @@
+{
+  "category": "Home",
+  "brief": "Put a 3 m bedroom above a 4 m deep family room. Give each a window and put a double bed along the north edge.",
+  "attempts": [
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "family",
+      19.2
+    ],
+    [
+      "sleep",
+      14.4
+    ]
+  ]
+}

@@ -1,0 +1,23 @@
+# First-use audit of ArchLang 1.84.0
+
+Baseline `c2530c28cc38a9fe687ca706f669f84ff6177678` (origin/main at branch creation), Linux, Node 24.22.3. I wrote the briefs and plans from scratch using README.md (R), spec.llm.md (S), skills/archlang/SKILL.md (K) and local CLI output. No paid generation or product source inspection. The roadmap and peer reports serve only for deduplication and routing. This is a structured authoring exercise by one author, with deliberate first-use choices, not a measurement of users or a model benchmark.
+
+## Replay
+
+Run `npm ci`, `npm run build`, then `python3 report/replay.py` at the repository root. Seed 440060 fixes replay order. Text and edits are literal. Each header in `report/drafts*.txt` gives an ID, category and brief. Dimensions are nominal mm unless stated otherwise. The runner wraps each body in a named plan. `python3 report/replay.py show 02 0` prints the first draft, `show 02 -1` the final. Pipe either into `node dist/cli.js lint - --strict --json`. One round means one edited source between strict runs, even if several lines changed. Deterministic reruns and isolated probes are excluded.
+
+[Edit log](report/edits.json) records the judgement and document trail per diagnostic code per round, then the exact substitutions. [Run logs](report/logs) preserve exit, stderr, **all** diagnostic objects in order, including repeated codes, and final room IDs and centreline areas from `node dist/cli.js describe - --json`. Empty diagnostics and exit 0 are both required. No warning suppression. “Yes” means the given message, fix or hint supplied a usable correction on the next draft for that issue. Other issues can remain. Clean lint does not certify the layout or code compliance. CLI functions and document sections below identify observable responsibilities. Internal function ownership remains unverified where the allowed evidence does not name it.
+
+## Checkpoint 1
+
+12 of 60 complete. Four first drafts failed, all 12 finished clean. Compared with cards.md and available hunt-34 through hunt-47 reports excluding self. No root report at 45 or 46 at first fetch. Final comparison pending.
+
+### D1 · Low · Documentation · The first anchor instruction promises too much
+
+K243–246 says “Both are closed-form and never float or penetrate.” In plan 01 that led to a wall collision. K251–256 and S78 give the correct distinction. In `skills/archlang/SKILL.md`, placement sugar, replace that sentence with “For an edge or corner against walls, add `flush` to measure from the inner face.” The `lint()` wall-collision check works.
+
+```arch
+plan "P" { room id=r at (0,0) size 4000x4000 walls from rooms exterior 200 partition 100 door on r.bottom at center width 900 furniture bed in r anchor right }
+```
+
+`node dist/cli.js lint - --strict --json` → 2, `W_FURNITURE_WALL_COLLISION`, “Furniture \"bed\" penetrates the exterior wall at x 4000 — 100 mm into its 200 mm thickness.” The inner face is x=3900. Adding `flush` → 0, `[]`. No matching card or peer finding. RM9.604 concerns repair at negative coordinates.

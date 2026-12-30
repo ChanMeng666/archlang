@@ -1,0 +1,21 @@
+{
+  "category": "Office",
+  "brief": "Draw a print room with two machines and a small supply store to the left. Centre the exterior door on the right.",
+  "attempts": [
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "copy",
+      15.96
+    ],
+    [
+      "stock",
+      9.88
+    ]
+  ]
+}

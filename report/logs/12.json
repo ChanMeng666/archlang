@@ -1,0 +1,21 @@
+{
+  "category": "Office",
+  "brief": "Divide a 10 m workspace into a 7 m team zone with west glazing and a 3 m archive. Connect through a doorless opening and show a fixture schedule.",
+  "attempts": [
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "work",
+      37.8
+    ],
+    [
+      "file",
+      16.2
+    ]
+  ]
+}

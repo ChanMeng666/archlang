@@ -1,0 +1,25 @@
+{
+  "category": "Home",
+  "brief": "Split a 9 m row into two sleeping rooms and a 1.8 m central passage. Fit one bed per room and enter from the top.",
+  "attempts": [
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "west",
+      14.96
+    ],
+    [
+      "pass",
+      7.92
+    ],
+    [
+      "east",
+      16.72
+    ]
+  ]
+}
