@@ -73,7 +73,7 @@ suite("passage steps parse and resolve", () => {
     expect(compile(src, { noCache: true }).diagnostics.map((d) => d.code)).toContain("E_PASSAGE_STEPS");
   });
 
-  it("refuses risers outside 1 to 64", () => {
+  it("refuses risers outside 2 to 64", () => {
     const src = plan(
       `  room id=a at (0,0) size 3000x3000
   room id=b right-of a gap 0 size 3000x3000 floor_offset 300
@@ -123,9 +123,9 @@ suite("passage steps lint", () => {
     expect(lint(src).map((d) => d.code)).toContain("W_PASSAGE_NO_STEPS");
   });
 
-  it("warns when one riser climbs 300 mm", () => {
+  it("refuses one riser, which has no tread", () => {
     const src = HOUSE.replace("risers 2", "risers 1");
-    expect(lint(src).map((d) => d.code)).toContain("W_STAIR_RISER_TOO_HIGH");
+    expect(compile(src, { noCache: true }).diagnostics.map((d) => d.code)).toContain("E_PASSAGE_STEPS");
   });
 
   it("warns when the flight leaves the lower room", () => {

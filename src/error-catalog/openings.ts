@@ -255,7 +255,7 @@ export const OPENINGS_ENTRIES = defineEntries({
   ),
   E_PASSAGE_STEPS: e(
     "A passage's `steps` cannot be used.",
-    "`steps risers <n> going <mm>` joins two rooms of one storey whose floors differ. It is refused when `risers` is not a whole number from 1 to 64, when `going` is not positive, when the two sides stand at the same floor, or when the passage is not between two rooms (an exterior door uses outdoor `steps`). The passage is kept without steps.",
+    "`steps risers <n> going <mm>` joins two rooms of one storey whose floors differ. It is refused when `risers` is not a whole number from 2 to 64, when `going` is not positive, when the two sides stand at the same floor, or when the passage is not between two rooms (an exterior door uses outdoor `steps`). The passage is kept without steps.",
     "Write `steps risers <n> going <mm>` on a door, an opening, or `open between` whose two rooms stand at different floors.",
     'plan "P" {\n  room id=a at (0,0) size 3000x3000\n  room id=b at (3000,0) size 3000x3000\n  walls from rooms exterior 150 partition 100\n  opening between a and b at center width 1200 steps risers 2 going 300\n}',
     'plan "P" {\n  room id=a at (0,0) size 3000x3000\n  room id=b at (3000,0) size 3000x3000 floor_offset 300\n  walls from rooms exterior 150 partition 100\n  opening between a and b at center width 1200 steps risers 2 going 300\n}',

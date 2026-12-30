@@ -1783,15 +1783,15 @@ The storey's `elevation`, the datum, `site { ground }` and `terrain` never set i
 at least the storey height, or one that leaves no clear height, is `E_ROOM_FLOOR_OFFSET`. Overlapping
 rooms at different offsets are `E_ROOM_FLOOR_OFFSET_OVERLAP`. Writing the clause opens
 `describe().heights` and adds `heights.rooms[]` (`id`, `floor_offset`, `elevation`, and
-`clear_height` when known). The default plan draws a thin change-of-level line and prints no
-number (ADR 0021). `--overlay floor-levels` prints `+0.30`, `−0.30` or `±0.00` on each room.
-Plan JSON carries the written value as `rooms[].floor_offset`.
+`clear_height` when known). The plan draws nothing new for the clause: no change-of-level
+line and no level tag (ADR 0021). Plan JSON carries the written value as `rooms[].floor_offset`.
 
 **`steps` join two rooms at different floors.** `steps risers <n> going <mm>` on a
 `door`, an `opening`, or `open between` draws a flight in the lower room, as wide as
-the passage and `(risers - 1) × going` deep. The two rooms give the direction and the
-height. One riser is a threshold. The same floors refuse the clause. An exterior door
-keeps outdoor `steps`.
+the passage and `(risers - 1) × going` deep. `risers` is a whole number from 2 to 64,
+the range outdoor `steps` accepts. One riser is refused. No `steps` written is a single
+threshold. The two rooms give the direction and the height. The same floors refuse the
+clause. An exterior door keeps outdoor `steps`.
 
 **Where the name goes.** By default at the room's own centre — the rectangle's, the
 circle's, or [a polygon's area centroid](#polygonal-rooms-v123) — and a name that would

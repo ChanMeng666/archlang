@@ -134,11 +134,3 @@ export function checkFloorOffsetOverlaps(
     }
   }
 }
-
-/** How many primitives the change-of-level lines may emit: an upper bound for the drawing budget. */
-export function levelChangeUnits(ir: { elements: readonly { kind: string; floorOffset?: number }[] }): number {
-  const rooms = ir.elements.filter((e) => e.kind === "room");
-  if (!rooms.some((r) => r.floorOffset !== undefined)) return 0;
-  const passages = ir.elements.filter((e) => e.kind === "door" || e.kind === "opening").length;
-  return rooms.length * 4 + passages;
-}

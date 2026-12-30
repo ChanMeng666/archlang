@@ -495,7 +495,7 @@
                 "properties": {
                   "risers": {
                     "type": "integer",
-                    "minimum": 1,
+                    "minimum": 2,
                     "maximum": 64
                   },
                   "going": {
@@ -831,9 +831,9 @@
             "properties": {
               "risers": {
                 "type": "integer",
-                "minimum": 1,
+                "minimum": 2,
                 "maximum": 64,
-                "description": "Riser count, 1 to 64."
+                "description": "Riser count, 2 to 64."
               },
               "going": {
                 "type": "number",

@@ -2,7 +2,8 @@
  * Connecting steps: `steps risers <n> going <mm>` on a `door`, an `opening`, or
  * `open between`. The two rooms give the direction and the height, so there is no
  * `drop`. The flight is as wide as the passage and stands in the lower room, depth
- * `(risers - 1) × going`. One riser is a threshold with no tread.
+ * `(risers - 1) × going`. `risers` is 2 to 64, as outdoor steps are: one riser has
+ * no tread, and no `steps` written is a single threshold.
  *
  * Charges the step meter only when a passage wrote the clause, or when a room wrote
  * `floor_offset` (a threshold between two floors is then a fact of the passage).
@@ -111,8 +112,8 @@ export function resolvePassageSteps(
     return undefined;
   };
   const risers = evaluateIn(ctx, s.risers);
-  if (!Number.isInteger(risers) || risers < 1 || risers > MAX_STEP_RISERS)
-    return refuse(`\`risers\` is a whole number from 1 to ${MAX_STEP_RISERS} (found ${fmtMessage(risers)})`);
+  if (!Number.isInteger(risers) || risers < 2 || risers > MAX_STEP_RISERS)
+    return refuse(`\`risers\` is a whole number from 2 to ${MAX_STEP_RISERS} (found ${fmtMessage(risers)})`);
   const going = evaluateIn(ctx, s.going);
   if (!(going > 0) || !Number.isFinite(going))
     return refuse(`\`going\`, the depth of one tread, must be positive (found ${fmtMessage(going)} mm)`);

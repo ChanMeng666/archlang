@@ -466,7 +466,6 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `fixture-schedule.ts` | The per-storey FIXTURE SCHEDULE. Read the three furniture facts that describe() reports, before drawing or measuring the sheet. No spatial search or clearance measurements. The step meter charges both scans, the expanded key lengths and… | charges the step meter |
 | `fixtures-catalog-facts.ts` | What the checks and the furnisher ask of the fixture catalogue. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
 | `fixtures-catalog.ts` | Frozen fixture catalog — tacit architectural knowledge about furniture/fixtures as pure, deterministic data. Today it records which fixtures conventionally sit **against a wall** (plumbing fixtures and kitchen runs need a wall behind them… | none |
-| `floor-offset-draw.ts` | Change-of-level lines for rooms at different floors. Charges the step meter only when a room wrote `floor_offset`. | charges the step meter |
 | `floor-offset.ts` | Per-room floor offsets: `room … floor_offset <mm>`, signed, relative to the storey floor. Charges the step meter only when a room wrote the clause. | charges the step meter |
 | `format.ts` | `arch fmt` — a deterministic, comment-preserving source formatter. | none |
 | `frame-inverse.ts` | The inverse of an instance's frame, for `repair()`. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
@@ -1062,7 +1061,6 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | Module | Summary | Budget |
 | --- | --- | --- |
 | `circulation.ts` | The opt-in circulation render overlay (ADR 0008): draws, on the `annotations` layer, the entrance→room walk for each reachable room, a marker + clear-width label at each room's bottleneck pinch, and the key functional routes in a muted… | none |
-| `floor-levels.ts` | Opt-in floor-level tags (ADR 0021): `compile(src, { overlays: ["floor-levels"] })` prints each room's finished-floor elevation relative to the datum (`+0.30`, `−0.30`, `±0.00`). Default output stays byte-identical. `describe()` and… | none |
 | `headroom-labels.ts` | Where the labels of the `headroom` overlay's lines stand (card RM9.201). `src/overlays/headroom.ts` finds the lines and draws; this decides, for every label of a storey at once, a place or the reason it has none. | none |
 | `headroom.ts` | The opt-in headroom lines (card RM9.74, owner rulings RM-D188, RM-D241, RM-D242): `compile(src, { overlays: ["headroom"] })` draws, on each storey's page, the boundaries between clear-height bands under a declared roof lining, each a thin… | charges the step meter |
 | `ridge-line.ts` | What the `headroom` overlay draws of one ridge (cards RM9.305 and RM9.344, owner ruling RM-D362): the line from inner wall face to inner wall face, broken where a text or a stair's drawing stands. `src/overlays/headroom.ts` finds the… | none |
