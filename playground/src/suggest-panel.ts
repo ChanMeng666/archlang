@@ -10,15 +10,47 @@
 import { escapeHtml } from "./escape.js";
 import type { Suggestion } from "archlang";
 
-export function renderSuggest(
-  el: HTMLElement,
-  { suggestions, incomplete }: { suggestions: Suggestion[]; incomplete: boolean },
-): void {
+type Results = { suggestions: Suggestion[]; incomplete: boolean };
+
+/** Keep the exact source that produced the buttons. Refresh a stale panel
+ * without applying an edit, even if a new plan reuses the same names. */
+export function suggestionActions(
+  search: (source: string) => Results,
+  show: (results: Results) => void,
+  load: (source: string) => void,
+) {
+  let displayed: { source: string; results: Results } | undefined;
+  const refresh = (source: string) => {
+    const results = search(source);
+    displayed = { source, results };
+    show(results);
+  };
+  const insert = (source: string, stmt: string, level?: number) => {
+    const hint =
+      displayed?.source === source
+        ? displayed.results.suggestions.find(
+            (s) => s.level === level && s.candidates.some((c) => c.insertText === stmt),
+          )
+        : undefined;
+    const close = hint?.insertAt ?? (level === undefined ? source.lastIndexOf("}") : -1);
+    if (!hint || close < 0 || source[close] !== "}") {
+      refresh(source);
+      return false;
+    }
+    const eol = source.includes("\r\n") ? "\r\n" : "\n";
+    const next = source.slice(0, close) + eol + stmt + eol + source.slice(close);
+    load(next);
+    refresh(next);
+    return true;
+  };
+  return { refresh, insert };
+}
+
+export function renderSuggest(el: HTMLElement, { suggestions, incomplete }: Results): void {
   el.hidden = false;
   const notice = incomplete ? `<p class="repair-note">Search incomplete. The step budget was reached.</p>` : "";
   if (suggestions.length === 0) {
-    el.innerHTML =
-      notice || `<p class="repair-none">Nothing to suggest — no unreachable room or windowless bedroom.</p>`;
+    el.innerHTML = notice || `<p class="repair-none">No suitable opening was found.</p>`;
     return;
   }
 

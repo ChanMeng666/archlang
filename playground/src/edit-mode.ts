@@ -39,7 +39,7 @@ import { countEvent, eventCodes, pageEvents } from "./telemetry.js";
 import { firstEdits, setFromOutside } from "./first-edits.js";
 import { isNarrow, type MobileViewsHandle } from "./mobile-views.js";
 import { briefFromPlan, renderIntent, STARTER_INTENT } from "./intent-panel.js";
-import { renderSuggest } from "./suggest-panel.js";
+import { renderSuggest, suggestionActions } from "./suggest-panel.js";
 import { prosePlain } from "./prose.js";
 import { COPY_FAILED, undoable } from "./notice-core.js";
 import { restorePoint } from "./restore-point.js";
@@ -336,33 +336,25 @@ export function mountEditMode(ctx: EditCtx): EditMode {
     });
     return { suggestions, incomplete };
   }
+  const actions = suggestionActions(
+    suggestionsFor,
+    (results) => {
+      if (suggestPanel) renderSuggest(suggestPanel, results);
+    },
+    (source) => loadSource(source, false),
+  );
   suggestBtn?.addEventListener("click", () => {
-    if (suggestPanel) renderSuggest(suggestPanel, suggestionsFor(currentSource()));
+    if (suggestPanel) actions.refresh(currentSource());
   });
   suggestPanel?.addEventListener("click", (e) => {
     const btn = (e.target as Element | null)?.closest<HTMLElement>(".sug-insert");
     const stmt = btn?.dataset.stmt;
     if (!stmt) return;
-    // Insert just inside the plan's closing brace — the statement is plan-level — or, on a plan
-    // of `level` blocks, inside the brace of the storey the suggestion is about (`insertAt`). The
-    // source may have been edited since the panel was drawn, so the suggestion is looked up again on
-    // it: the same statement on the same storey of a plan of the same shape (levelled or not), or
-    // the insert is refused.
-    const src = currentSource();
     const level = btn?.dataset.level === undefined ? undefined : Number(btn.dataset.level);
-    const result = suggestionsFor(src);
-    const now = result.suggestions.find((s) => s.level === level && s.candidates.some((c) => c.insertText === stmt));
-    const close = now?.insertAt ?? (level === undefined && now ? src.lastIndexOf("}") : -1);
-    if (!now || close < 0 || src[close] !== "}") {
-      // The suggestions on screen are of an older plan: draw this plan's, then say so.
-      if (suggestPanel) renderSuggest(suggestPanel, result);
+    if (!actions.insert(currentSource(), stmt, level)) {
       flash("The plan changed — suggestions updated");
       return;
     }
-    const next = `${src.slice(0, close)}  ${stmt}\n${src.slice(close)}`;
-    loadSource(next, false);
-    // The suggestions are the plan's, so they are drawn again for the plan the insert made.
-    if (suggestPanel) renderSuggest(suggestPanel, suggestionsFor(next));
     flash(undoable("Statement inserted"));
   });
 

@@ -173,6 +173,7 @@ export function compileUncachedWithoutErrorCard(
   advice?: EditAdvice,
   keeps?: KeepMeasures,
   checks?: PluginChecks,
+  read?: (resolved: PlanResolution, plan: PlanNode) => void,
 ): CompileResult {
   // Per-call registry (built-ins + plugins) and runtime — fresh each compile, no
   // global mutation. Absent plugins/backend collapse to the built-in behavior.
@@ -213,6 +214,7 @@ export function compileUncachedWithoutErrorCard(
   // The drawing budget, before anything is drawn: estimated over every storey, and only for a
   // plan that would otherwise be drawn (an error already draws nothing).
   if (plan && resolved && !hasError()) {
+    read?.(resolved, linked!.plan);
     const storeys = resolved.levels.length > 0 ? resolved.levels : [{ ir: resolved.ir }];
     // Only the drawing explains paint. Keep resolve, describe and lint unchanged. Reserve at most
     // the ordinary diagnostic slots and one for the truncation marker across all storeys.
@@ -277,32 +279,24 @@ export function compileUncachedWithoutErrorCard(
   // The drawing's meter counts each storey against its own caps (`src/draw-meter.ts`).
   const metered = meterDraw(() => {
     if (!resolved || hasError()) return;
+    const { ir, levels } = resolved;
     if (opts.view && iso) {
       // The opt-in axonometric. One drawing of the WHOLE building, so a
       // multi-storey plan yields no `pages` — its storeys are stacked into this one
       // Scene rather than issued as a set. `describe()`/`lint()` are untouched above and
       // never see the option.
-      scene = iso(
-        (resolved.levels.length > 0 ? resolved.levels.map((l) => l.ir) : [resolved.ir]).map(drawnView),
-        opts.view,
-        opts,
-        runtime,
-      );
+      scene = iso((levels.length > 0 ? levels.map((l) => l.ir) : [ir]).map(drawnView), opts.view, opts, runtime);
       svg = renderSvgWith(startGroundOrder, scene, opts);
-    } else if (resolved.levels.length > 0) {
+    } else if (levels.length > 0) {
       // The circulation overlay walks a storey a shaft reaches from the runs that arrive on it, as
       // `describe()` does (M.4): a building fact, read only when that overlay is asked for.
-      const arrivals = opts.overlays?.includes("circulation")
-        ? walks?.arrivals(resolved.levels, DEFAULT_TOL)
-        : undefined;
+      const arrivals = opts.overlays?.includes("circulation") ? walks?.arrivals(levels, DEFAULT_TOL) : undefined;
       // An accessible page's `<desc>` states the building's figures (RM9.2), so it reads every
       // storey: one storey summary each, as each page's own caption ran. Such a Scene is not a
       // function of its storey alone, so it is never offered to the Scene memo.
-      const whole = opts.accessible && resolved.ir.accDescr === undefined && resolved.levels.length > 1;
-      const captions = whole
-        ? words?.storeys(resolved.levels.map((l) => ({ level: l.level, name: l.name, ir: l.ir })))
-        : undefined;
-      pages = resolved.levels.map((l, i) => {
+      const whole = opts.accessible && ir.accDescr === undefined && levels.length > 1;
+      const captions = whole ? words?.storeys(levels) : undefined;
+      pages = levels.map((l, i) => {
         drawStorey(l.level);
         const s = drawScene(
           l.ir,
@@ -322,9 +316,9 @@ export function compileUncachedWithoutErrorCard(
       scene = pages[0]!.scene;
       svg = pages[0]!.svg;
     } else {
-      scene = drawScene(resolved.ir, opts, runtime, work, sheetTableNodes, undefined, undefined, walks, words, true);
+      scene = drawScene(ir, opts, runtime, work, sheetTableNodes, undefined, undefined, walks, words, true);
       // `lint()` reads this storey's annotated Scene; it keeps a copy when it has asked for one.
-      offerScene(resolved.ir, opts, runtime, scene);
+      offerScene(ir, opts, runtime, scene);
       svg = renderPage(0, scene);
     }
   });

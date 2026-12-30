@@ -894,7 +894,7 @@ export function cmdSuggest(args: Args, io: CliIo): number {
     }
     if (incomplete) io.stderr.write("suggest: search incomplete because the step budget was exhausted.\n");
     if (suggestions.length === 0) {
-      if (!args.quiet && !incomplete) io.stdout.write("no topology suggestions\n");
+      if (!args.quiet && !incomplete) io.stdout.write("No suitable opening was found.\n");
       return EXIT.OK;
     }
     const lines: string[] = [];

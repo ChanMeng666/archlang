@@ -605,25 +605,26 @@ export function resolveOpeningLead(
   const none = { at: { x: 0, y: 0 }, host: null, unplaced: {} };
   if (n.between) return placeBetween(n.between, kind, width, rel, what) ?? none;
   const attach = n.attach!;
-  noteIdUse("wall", attach.wall, attach.wallSpan);
-  if (isEdgeName(attach.wall) && ctx.datums) {
-    const isWall = ctx.walls.some((w) => w.id === attach.wall || w.category === attach.wall);
-    const room = attach.wall.slice(0, attach.wall.lastIndexOf("."));
-    noteIdUse("room", room, attach.wallSpan);
+  const { wall, wallSpan, span } = attach;
+  noteIdUse("wall", wall, wallSpan);
+  if (isEdgeName(wall) && ctx.datums) {
+    const isWall = ctx.walls.some((w) => w.id === wall || w.category === wall);
+    const room = wall.slice(0, wall.lastIndexOf("."));
+    noteIdUse("room", room, wallSpan);
     const isRoom = ctx.datums.table.rooms.has(room) || ctx.datums.table.refused.has(room);
     if (isWall && isRoom) {
       ctx.diag({
         severity: "error",
-        message: `\`on ${attach.wall}\` could be the wall "${attach.wall}" or an edge of the room "${room}"; rename the wall so the name reads one way`,
+        message: `\`on ${wall}\` could be the wall "${wall}" or an edge of the room "${room}"; rename the wall so the name reads one way`,
         code: "E_DATUM_NAME",
-        ...(attach.span ? { span: attach.span } : {}),
+        ...(span ? { span } : {}),
       });
       return none;
     }
     if (!isWall) return placeOnEdge(attach, kind, width, rel, what) ?? none;
   }
   if (attach.pos.kind === "corner") {
-    ctx.diag(cornerOnWall(attach.wall, what, attach.span));
+    ctx.diag(cornerOnWall(wall, what, span));
     return none;
   }
   const a = resolveAttachment(

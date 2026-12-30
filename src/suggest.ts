@@ -50,7 +50,7 @@ import { closedAlongEdge } from "./analyze/egress-walk.js";
 import { isCirculation } from "./analyze/room-kind-checks.js";
 import { wetRoomsOnlyViaBedroom } from "./analyze/fixture-clearance.js";
 import { litOtherwise, otherLight, type RoofLit } from "./analyze/daylight.js";
-import { buildingContexts, lintStoreys } from "./lint/storeys.js";
+import { buildingContexts } from "./lint/storeys.js";
 import type { LevelNode } from "./ast.js";
 import type { BBox } from "./geometry/rect.js";
 import {
@@ -62,16 +62,14 @@ import {
   type WallSegment,
 } from "./geometry.js";
 import { collinearOverlapLength, effectiveVertices, polygonEdges, VERTEX_EPS } from "./geometry/polygon.js";
-import { wallsNamed } from "./attach.js";
+import { isEdgeName, wallsNamed } from "./attach.js";
 import { printedAttachment } from "./attach-pos-fix.js";
-import { compile } from "./compile.js";
-import { buildLintContext } from "./lint/context.js";
-import { DEFAULT_RULESET } from "./lint/ruleset.js";
-import { noEntrance } from "./lint/rules/entrance.js";
-import { hasWayIn, roomHasWindow } from "./lint/rules/per-room.js";
-import { reachability } from "./lint/rules/reachability.js";
+import { compileUncached } from "./compile-uncached.js";
+import { evaluationSteps } from "./ir/side-table-reads.js";
+import { lintAfterCompile } from "./lint.js";
+import type { Diagnostic } from "./diagnostics.js";
 import { ownerOfSpan } from "./diagnostic-owner.js";
-import { chargeSteps, withStepMeter } from "./expr.js";
+import { chargeSteps, withoutStepMeter, withStepMeter } from "./expr.js";
 import { arcOpeningVoid } from "./geometry/arc-opening.js";
 import { alongHost } from "./host-spot.js";
 import { arcWindowRoom, roomsAtOpening } from "./analyze/connector-facts.js";
@@ -110,15 +108,17 @@ export interface Suggestion {
   /** On a plan of `level` blocks only: the storey the room is on (RM9.10). Ids repeat across
    *  storeys, so this says which storey's room `roomId` names. */
   level?: number;
-  /** On a plan of `level` blocks only: where a candidate statement goes, the source offset of that
-   *  storey's closing `}` (insert the statement and a newline before it). A plan-level statement
-   *  beside `level` blocks is `E_LEVEL_MIX`, so the plan's own closing brace is no place for it. */
+  /** Source offset of the closing brace for a storey, or for a flat plan whose final
+   * `}` is in a comment. Otherwise the last `}` in the source is the insertion point. */
   insertAt?: number;
 }
 
 /** Preferred nominal widths for a suggested opening (mm). */
 const DOOR_WIDTH = 900;
 const WINDOW_WIDTH = 1200;
+// Minimum usable heights for advice only. The compiler accepts shorter openings.
+const MIN_DOOR_HEAD = 1900;
+const MIN_WINDOW_HEIGHT = 400;
 // Doors and windows share the same default head. Check that alignment
 // against both declarations without exporting a second constant to edit mode.
 const OPENING_HEAD: typeof WINDOW_HEAD = DOOR_HEAD;
@@ -385,15 +385,6 @@ function sortRaw<T extends RawCandidate>(raw: T[]): T[] {
   return raw.sort((a, b) => b.len - a.len || (a.wallId < b.wallId ? -1 : a.wallId > b.wallId ? 1 : a.pct - b.pct));
 }
 
-/** Keep the intended endpoints until the final paste check. */
-const toCandidates = (raw: RawCandidate[]): RawCandidate[] => raw.slice(0, 3);
-
-/** Build up to three ordered candidates from a set of raw ones (longest run first,
- *  ties by wall id then position). */
-function orderCandidates(raw: RawCandidate[]): RawCandidate[] {
-  return toCandidates(sortRaw(raw));
-}
-
 /** Point at along-edge coordinate `along` on edge `e`. */
 const edgePoint = (e: Edge, along: number): Point =>
   e.axis === "h" ? { x: along, y: e.fixed } : { x: e.fixed, y: along };
@@ -477,13 +468,54 @@ export function suggestTopology(source: string, opts: SuggestOptions = {}, onInc
   return result.suggestions;
 }
 
-/** Check only the finalists. A trial recompiles the whole plan, including
- * imports and other storeys. Prepay for source length and expanded elements.
- * The minimum charge allows at most 100 trials, including retries. */
-function pasteCheck(source: string, opts: SuggestOptions, steps: number, storeys: ResolvedPlan[]) {
-  // Use the resolver's actual numbering first. For example, a wall already
-  // named door_1 makes an implicit door_1_ safe. A later window named door_1
-  // instead causes E_DUP_ID. Only that case needs an explicit name.
+type RawSuggestion = Omit<Suggestion, "candidates"> & { candidates: RawCandidate[] };
+
+/** Internal counts, exposed to tests of bounded work. */
+export interface SuggestWork {
+  trials: number;
+  evaluation: number;
+  drawing: number;
+  charged: number;
+}
+
+type Resolution = ReturnType<typeof resolvePlan>;
+
+/** Read the linked plan from the same compile that checked the drawing. */
+function compileTrial(source: string, opts: SuggestOptions) {
+  let resolution: Resolution | undefined;
+  const result = withoutStepMeter(() =>
+    compileUncached(source, opts, undefined, (resolved, plan) => {
+      resolution = { ...resolved, plan };
+    }),
+  );
+  return { result, resolution };
+}
+
+/** A level and owner distinguish e.g. two obstructed doors on different floors. */
+function warningCounts(diagnostics: readonly Diagnostic[]) {
+  chargeSteps(diagnostics.length);
+  const counts = new Map<string, number>();
+  for (const d of diagnostics) {
+    if (d.severity !== "warning") continue;
+    const key = JSON.stringify([d.level, d.code, ownerOfSpan(d.span)?.id]);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return counts;
+}
+
+function pasteCheck(
+  source: string,
+  opts: SuggestOptions,
+  original: Resolution,
+  storeys: ResolvedPlan[],
+  work?: SuggestWork,
+) {
+  const evaluation = evaluationSteps({ ir: original.ir!, levels: original.levels });
+  const expanded = storeys.reduce((n, s) => n + s.elements.length + s.walls.length, 0);
+  let baseline: ReturnType<typeof compileTrial> | undefined;
+  let warnings: Map<string, number> | undefined;
+  let drawing = 0;
+  const eol = source.includes("\r\n") ? "\r\n" : "\n";
   const taken = new Set<string>();
   const fresh = (kind: string) => {
     if (!taken.size) {
@@ -496,69 +528,167 @@ function pasteCheck(source: string, opts: SuggestOptions, steps: number, storeys
     for (let i = 1; ; i++) {
       chargeSteps(1);
       const id = `${kind}_suggest_${i}`;
-      if (!taken.has(id)) return id;
+      if (taken.has(id)) continue;
+      taken.add(id);
+      return id;
     }
   };
-  const check = (hint: Suggestion, { from, to, wallId }: RawCandidate, insertText: string) => {
-    chargeSteps(Math.max(50_000, steps + source.length + insertText.length + 2));
+  const check = (hint: Suggestion, c: RawCandidate, text: string, rank: boolean) => {
+    if (!baseline) {
+      baseline = compileTrial(source, opts);
+      const { pages, svg } = baseline.result;
+      chargeSteps(pages?.length ?? 1);
+      drawing = pages ? pages.reduce((n, p) => n + p.svg.length, 0) : svg.length;
+    }
+    if (baseline.result.errors.length) return false;
     const at = hint.insertAt ?? source.lastIndexOf("}");
     if (at < 0 || (hint.level !== undefined && hint.insertAt === undefined)) return false;
-    const edited = source.slice(0, at) + "\n" + insertText + "\n" + source.slice(at);
-    // Isolate the drawing and rule probes from the prepaid search. Propagate
-    // a crossing so the caller reports an incomplete search.
-    const proof = withStepMeter(0, () => {
-      const compiled = compile(edited, { ...opts, noCache: true });
-      if (compiled.errors.length) return compiled.diagnostics.some((d) => d.code === "E_DUP_ID") ? "duplicate" : false;
-      // Re-run just the affected rule on the edited storey. Other rooms can
-      // share its label and even its source span (a loop or a component).
-      const { ir, levels, plan } = resolvePlan(edited, opts);
-      if (!ir) return false;
-      const page = lintStoreys(ir, levels, DEFAULT_TOL, { plan }).find((l) => l.level === hint.level);
-      if (!page) return false;
-      const ctx = buildLintContext(page.ir, DEFAULT_RULESET, [noEntrance, reachability], page.building);
-      const room = ctx.rooms.find((r) => r.id === from);
-      if (!room) return false;
-      // Use the schedule's reading on the actual opening, not just an
-      // existing window or door found somewhere on this floor.
-      if (hint.code === "W_BEDROOM_NO_WINDOW") {
-        const w = ctx.windows.at(-1);
-        if (!w?.host || w.host.wallId !== wallId) return false;
-        const { touching, reached } = roomsAtOpening(w, ctx.roomRects, DEFAULT_TOL);
-        const served =
-          touching[0] ??
-          reached[0] ??
-          (w.host.arc ? arcWindowRoom({ ...w, host: w.host }, ctx.roomRects, DEFAULT_TOL, ctx.wallSegs) : null);
-        return served === from && roomHasWindow(ctx, room);
+    // Charge the complete original evaluation and every drawn page on every
+    // trial, including an explicit-id retry. The search uses evaluator units.
+    const units = source.length + text.length + 2 * eol.length;
+    const cost = Math.max(50_000, 100 * expanded + units) + evaluation + drawing;
+    chargeSteps(cost);
+    if (work) {
+      work.trials++;
+      work.evaluation += evaluation;
+      work.drawing += drawing;
+      work.charged += cost;
+    }
+    const edited = source.slice(0, at) + eol + text + eol + source.slice(at);
+    const { result, resolution } = compileTrial(edited, opts);
+    if (result.errors.length) return result.diagnostics.some((d) => d.code === "E_DUP_ID") ? "duplicate" : false;
+    if (!resolution?.ir) return false;
+    const { ir, levels } = resolution;
+    chargeSteps(1 + levels.length);
+    const page = hint.level === undefined ? ir : levels.find((l) => l.level === hint.level)?.ir;
+    if (!page) return false;
+    const { from, to, wallId } = c;
+    chargeSteps(page.elements.length);
+    const rooms = new Map<string, ReturnType<typeof roomBox>>();
+    let door: RDoor | undefined;
+    let w: RWindow | undefined;
+    for (const el of page.elements) {
+      if (el.kind === "room") rooms.set(el.id, roomBox(el));
+      if (el.kind === "door") door = el;
+      if (el.kind === "window") w = el;
+    }
+    if (!rooms.has(from)) return false;
+    // Check the actual schedule contacts of the inserted opening.
+    if (hint.code === "W_BEDROOM_NO_WINDOW") {
+      if (!w?.host || w.host.wallId !== wallId) return false;
+      const { touching, reached } = roomsAtOpening(w, rooms, DEFAULT_TOL);
+      let served = touching[0] ?? reached[0];
+      if (!served && w.host.arc) {
+        chargeSteps(page.walls.length);
+        const segs = page.walls.flatMap((wall) => {
+          chargeSteps(wall.points.length);
+          return segmentsOfWall(wall);
+        });
+        served = arcWindowRoom({ ...w, host: w.host }, rooms, DEFAULT_TOL, segs, chargeSteps) ?? undefined;
       }
-      const door = ctx.doors.at(-1);
+      if (served !== from) return false;
+    } else {
       if (!door?.host || door.host.wallId !== wallId) return false;
-      const { between, ambiguous, straddles } = connectorConnection(door, ctx.roomRects, DEFAULT_TOL);
+      const { between, ambiguous, straddles } = connectorConnection(door, rooms, DEFAULT_TOL);
       if (ambiguous || straddles || !between.includes(from) || !between.includes(to ?? EXTERIOR_NODE)) return false;
-      if (hint.code === "W_NO_ENTRANCE") return noEntrance.check(ctx).length === 0;
-      // A room without a door starts with W_ROOM_DISCONNECTED instead.
-      if (!hasWayIn(ctx, room)) return false;
-      return !reachability.check(ctx).some((d) => d.code === hint.code && ownerOfSpan(d.span)?.id === from);
-    });
-    if ("signal" in proof) throw proof.signal;
-    return proof.value;
+    }
+    const linted = withoutStepMeter(() => lintAfterCompile(edited, opts, resolution));
+    chargeSteps(linted.length);
+    if (
+      linted.some(
+        (d) =>
+          d.level === hint.level &&
+          (d.code === hint.code || (hint.code === "W_ROOM_UNREACHABLE" && d.code === "W_ROOM_DISCONNECTED")) &&
+          (hint.code === "W_NO_ENTRANCE" || (ownerOfSpan(d.span)?.id ?? from) === from),
+      )
+    )
+      return false;
+    if (!rank) return "clean";
+    if (!warnings) {
+      const before = withoutStepMeter(() => lintAfterCompile(source, opts, original));
+      chargeSteps(baseline.result.diagnostics.length + before.length);
+      warnings = warningCounts([...baseline.result.diagnostics, ...before]);
+    }
+    chargeSteps(result.diagnostics.length + linted.length);
+    const after = warningCounts([...result.diagnostics, ...linted]);
+    chargeSteps(after.size);
+    for (const [key, n] of after) if (n > (warnings.get(key) ?? 0)) return "warning";
+    return "clean";
   };
-  return (hint: Suggestion, c: RawCandidate) => {
-    const result = check(hint, c, c.insertText);
-    if (result !== "duplicate") return result;
-    const kind = hint.code === "W_BEDROOM_NO_WINDOW" ? "window" : "door";
-    const text = `${kind} id=${fresh(kind)}${c.insertText.slice(kind.length)}`;
-    if (check(hint, c, text) !== true) return false;
-    c.insertText = text;
-    return true;
+  return (hint: Suggestion, c: RawCandidate, rank: boolean) => {
+    let text = c.insertText;
+    let result = check(hint, c, text, rank);
+    if (result === "duplicate") {
+      const kind = hint.code === "W_BEDROOM_NO_WINDOW" ? "window" : "door";
+      text = `${kind} id=${fresh(kind)}${text.slice(kind.length)}`;
+      result = check(hint, c, text, rank);
+    }
+    if (!result || result === "duplicate") return;
+    return { text, clean: result === "clean" };
   };
+}
+
+/** Check one working choice per problem across all storeys before alternatives.
+ * Keep stable order within each group and count only verified openings. */
+function suggestionsInOrder(out: SearchResult, verify: ReturnType<typeof pasteCheck>) {
+  const alternatives: (() => void)[] = [];
+  const offer = (s: RawSuggestion, level?: number, insertAt?: number) => {
+    chargeSteps(1 + s.candidates.length);
+    const hint: Suggestion = { ...s, candidates: [] };
+    if (level !== undefined) hint.level = level;
+    if (insertAt !== undefined) hint.insertAt = insertAt;
+    let next = 0;
+    let clean = 0;
+    const advance = () => {
+      while (next < s.candidates.length && clean < 3) {
+        const c = s.candidates[next++]!;
+        const proof = verify(hint, c, s.candidates.length > 1);
+        if (!proof) continue;
+        if (!hint.candidates.length) out.suggestions.push(hint);
+        const index = proof.clean ? clean++ : hint.candidates.length;
+        if (!index) hint.roomId = c.from;
+        if (index < 3) {
+          hint.candidates.splice(index, 0, { insertText: proof.text, rationale: c.rationale });
+          if (hint.candidates.length > 3) hint.candidates.pop();
+        }
+        return;
+      }
+    };
+    advance();
+    if (next < s.candidates.length)
+      alternatives.push(() => {
+        while (next < s.candidates.length && clean < 3) advance();
+      });
+  };
+  return {
+    offer,
+    finish: () => {
+      for (const more of alternatives) more();
+    },
+  };
+}
+
+/** The parser's comments are ordered, non-overlapping source spans. */
+function planClose(source: string, plan: Resolution["plan"]) {
+  const comments = plan?.comments ?? [];
+  chargeSteps(comments.length + 1);
+  let close = source.lastIndexOf("}");
+  for (let i = comments.length - 1; i >= 0; i--) {
+    const { start, end: stop } = comments[i]!.span;
+    if (close >= stop) break;
+    if (close >= start) close = source.lastIndexOf("}", start - 1);
+  }
+  return close;
 }
 
 /** Report the same resolution's errors in the CLI without resolving successful inputs twice. */
 export function suggestResolved(
   source: string,
-  { ir, levels, plan }: ReturnType<typeof resolvePlan>,
+  original: Resolution,
   opts: SuggestOptions = {},
+  work?: SuggestWork,
 ): SearchResult {
+  const { ir, levels, plan } = original;
   const out: SearchResult = { suggestions: [] };
   if (!ir) return out;
   // Preserve every completed suggestion if even a single face probe runs
@@ -566,11 +696,12 @@ export function suggestResolved(
   const run = withStepMeter(0, () => {
     chargeSteps(1 + 2 * levels.length);
     const storeys = levels.length ? levels.map((l) => l.ir) : [ir];
-    // Include loops and imports. At 100 steps per expanded element or wall
-    // the trials together can revisit at most 50,000 such entries.
-    const expanded = storeys.reduce((n, s) => n + s.elements.length + s.walls.length, 0);
-    const verify = pasteCheck(source, opts, 100 * expanded, storeys);
-    if (levels.length === 0) return suggestStorey(ir, OUTSIDE, out, verify);
+    const { offer, finish } = suggestionsInOrder(out, pasteCheck(source, opts, original, storeys, work));
+    if (levels.length === 0) {
+      const close = planClose(source, plan);
+      suggestStorey(ir, OUTSIDE, out, offer, undefined, close === source.lastIndexOf("}") ? undefined : close);
+      return finish();
+    }
     // A plan of `level` blocks, storey by storey (RM9.10), each read as `lint` reads it: walked from
     // its own doors on a storey with a way in from the ground, from the rooms the shafts land in on a
     // storey reached by one, and not at all on a storey nobody arrives on. A door to the outside is
@@ -627,8 +758,9 @@ export function suggestResolved(
                 roofLit: b.roofLit,
               };
       const insertAt = closes.get(l.level);
-      suggestStorey(l.ir, view, out, verify, l.level, insertAt);
+      suggestStorey(l.ir, view, out, offer, l.level, insertAt);
     }
+    finish();
   });
   if ("signal" in run) out.incomplete = true;
   return out;
@@ -659,24 +791,11 @@ function suggestStorey(
   ir: ResolvedPlan,
   view: StoreyView,
   out: SearchResult,
-  verify: ReturnType<typeof pasteCheck>,
+  offer: ReturnType<typeof suggestionsInOrder>["offer"],
   level?: number,
   insertAt?: number,
 ): void {
-  const add = (s: Omit<Suggestion, "candidates"> & { candidates: RawCandidate[] }) => {
-    const hint: Suggestion = { ...s, candidates: [] };
-    if (level !== undefined) hint.level = level;
-    if (insertAt !== undefined) hint.insertAt = insertAt;
-    chargeSteps(1 + s.candidates.length);
-    for (const c of s.candidates) {
-      if (!verify(hint, c)) continue;
-      if (!hint.candidates.length) {
-        hint.roomId = c.from;
-        out.suggestions.push(hint);
-      }
-      hint.candidates.push({ insertText: c.insertText, rationale: c.rationale });
-    }
-  };
+  const add = (s: RawSuggestion) => offer(s, level, insertAt);
   const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
   // Every candidate this module composes is derived from a room's four RECTANGLE edges
   // (`edgesOf`) — where on that side a door or window could go. A polygon room has no
@@ -707,6 +826,7 @@ function suggestStorey(
   // once per spelling, including its preference for standing walls.
   const unique = new Map<string, RWall | undefined>();
   const names = (ref: string, wall: RWall) => {
+    if (isEdgeName(ref) && roomRects.has(ref.slice(0, ref.lastIndexOf(".")))) return false;
     if (!unique.has(ref)) {
       chargeSteps(1 + walls.length);
       const matches = wallsNamed(walls, ref);
@@ -837,7 +957,7 @@ function suggestStorey(
           chargeSteps(walls.length);
           height = walls.find((w) => w.id === c.host.wallId)!.height;
         }
-        if (height <= (kind === "door" ? 0 : WINDOW_SILL)) return;
+        if (height < (kind === "door" ? MIN_DOOR_HEAD : WINDOW_SILL + MIN_WINDOW_HEIGHT)) return;
         if (height < OPENING_HEAD) c.insertText += ` head ${plainDigits(height)}`;
         // As in describe: at overlapping floors even a point on the edge can belong
         // to another room. Reject it before the more expensive paste check.
@@ -1046,7 +1166,7 @@ function suggestStorey(
             : "The building has no entrance — no exterior door or opening lets anyone in.",
         code: "W_NO_ENTRANCE",
         roomId: sorted[0]!.roomId,
-        candidates: toCandidates(sorted),
+        candidates: sorted,
       });
     }
   }
@@ -1100,8 +1220,8 @@ function suggestStorey(
       const good = interior.filter((c) => c.tier > 0 && c.tier < 3);
       const poor = interior.filter((c) => c.tier >= 3);
       const candidates = isPrivate
-        ? toCandidates([...sortRaw(hall), ...byTier(good), ...sortRaw(exterior), ...byTier(poor)])
-        : toCandidates([...sortRaw(hall), ...sortRaw([...good, ...exterior]), ...byTier(poor)]);
+        ? [...sortRaw(hall), ...byTier(good), ...sortRaw(exterior), ...byTier(poor)]
+        : [...sortRaw(hall), ...sortRaw([...good, ...exterior]), ...byTier(poor)];
       if (interior.length + exterior.length > 0) {
         add({
           problem: `Room "${label}" can't be reached from the entrance.`,
@@ -1134,7 +1254,7 @@ function suggestStorey(
           problem: `Bedroom "${label}" has no window.`,
           code: "W_BEDROOM_NO_WINDOW",
           roomId: room.id,
-          candidates: orderCandidates(raw),
+          candidates: sortRaw(raw),
         });
       }
     }
@@ -1184,7 +1304,7 @@ function suggestStorey(
           problem: `Bathroom "${label}" is reachable only through a bedroom.`,
           code: "W_BATH_VIA_BEDROOM",
           roomId: room.id,
-          candidates: toCandidates(ordered),
+          candidates: ordered,
         });
       }
     }

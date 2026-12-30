@@ -1,12 +1,16 @@
 /** Paste each suggestion separately, as a reader following the advice would. */
 import { expect, it } from "vitest";
 import { compile, describe, lint, makeVirtualWorld, suggestTopology, type World } from "../src/index.js";
-import type { Suggestion } from "../src/suggest.js";
+import { type Suggestion, suggestResolved } from "../src/suggest.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
+import { resolvePlan } from "../src/resolve-full.js";
+import { runArch } from "./helpers/cli.js";
 import { rng } from "./helpers/order-shuffle.js";
 
 function paste(source: string, hint: Suggestion, text: string, world?: World) {
   const at = hint.insertAt ?? source.lastIndexOf("}");
-  const edited = source.slice(0, at) + "\n" + text + "\n" + source.slice(at);
+  const eol = source.includes("\r\n") ? "\r\n" : "\n";
+  const edited = source.slice(0, at) + eol + text + eol + source.slice(at);
   expect(compile(edited, { world }).errors, edited).toEqual([]);
   expect(
     lint(edited, { world }).filter((d) => d.level === hint.level && d.code === hint.code),
@@ -22,13 +26,13 @@ const front = (height: number) => `plan "P" {
   room id=a at (0,0) size 4000x3000 uses bedroom
 }`;
 
-it.each([900, 900.0001, 1900, 2099.9999, 2100, 2200])(
-  "fits the head to a %s mm host and leaves room above a window sill",
+it.each([900, 900.0001, 1299.9999, 1300, 1899.9999, 1900, 2099.9999, 2100, 2200])(
+  "offers usable openings on a %s mm host",
   (height) => {
     const source = front(height);
     const hints = suggestTopology(source);
     expect(hints.map((h) => h.code)).toEqual(
-      height > 900 ? ["W_NO_ENTRANCE", "W_BEDROOM_NO_WINDOW"] : ["W_NO_ENTRANCE"],
+      height >= 1900 ? ["W_NO_ENTRANCE", "W_BEDROOM_NO_WINDOW"] : height >= 1300 ? ["W_BEDROOM_NO_WINDOW"] : [],
     );
     for (const hint of hints) {
       const text = hint.candidates[0]!.insertText;
@@ -96,7 +100,7 @@ it.each(directions)("avoids water and tries another stretch of the same wall, di
   }
 });
 
-it("withholds an attachment that also reads as the edge of a room", () => {
+it("uses the category when an attachment also reads as the edge of a room", () => {
   const source = `plan "P" {
     component front() { wall id=top exterior thickness 200 { (0,0) (3000,0) } }
     place front() as p at (0,0)
@@ -104,9 +108,12 @@ it("withholds an attachment that also reads as the edge of a room", () => {
   }`;
   expect(compile(source).errors).toEqual([]);
   expect(lint(source).map((d) => d.code)).toContain("W_NO_ENTRANCE");
-  expect(suggestTopology(source)).toEqual([]);
+  const entry = suggestTopology(source)[0]!;
+  expect(entry.candidates[0]!.insertText).toBe("door on exterior at 50% width 900");
+  expect(paste(source, entry, entry.candidates[0]!.insertText).doors[0]!.between).toEqual(["exterior", "p"]);
   const control = source.replace("room id=p", "room id=a");
   const hint = suggestTopology(control)[0]!;
+  expect(hint.candidates[0]!.insertText).toBe("door on p.top at 50% width 900");
   expect(paste(control, hint, hint.candidates[0]!.insertText).doors[0]!.between).toEqual(["exterior", "a"]);
 });
 
@@ -139,6 +146,41 @@ it.each(Array.from({ length: 16 }, (_, i) => i))("checks every paste on a shared
         expect(page.doors.at(-1)!.between).toEqual(["a", "c"]);
         expect(page.doors.at(-1)!.straddles).toBeUndefined();
       }
+    }
+  }
+});
+
+it.each(directions)("checks every paste with varied heights, names, approaches and floors, sample %i", (i) => {
+  const random = rng(0x47cad0 + i);
+  const width = 4200 + Math.floor(3000 * random());
+  const height = [1250, 1300, 1899, 1900, 1950, 2100, 2150, 2200][i]!;
+  const wet = i % 2 ? Math.floor(width / 2 + 300 * random()) : 0;
+  const label = i % 3 ? "同名" : "";
+  const floor = `
+    wall id=w exterior thickness 200 height ${height} { (0,0) (${width},0) }
+    room id=a at (0,0) size ${width}x3000 uses bedroom label "${label}"
+    ${wet ? `outdoor water at (${wet},-1000) size ${width - wet}x1000` : ""}`;
+  const other = `room id=b at (10000,0) size 3000x3000 label "${label}"`;
+  const levels = (i & 2) !== 0;
+  const source = `plan "P" {
+    ${levels ? `level 0 { ${floor} }\nlevel 1 { ${other} }` : `${floor}\n${other}`}
+  }`.replaceAll("\n", i % 2 ? "\r\n" : "\n");
+  expect(compile(source).errors).toEqual([]);
+  const warnings = lint(source).map((d) => d.code);
+  expect(warnings).toContain("W_NO_ENTRANCE");
+  expect(warnings).toContain("W_BEDROOM_NO_WINDOW");
+  const hints = suggestTopology(source);
+  expect(hints.map((h) => h.code)).toEqual(
+    height >= 1900 ? ["W_NO_ENTRANCE", "W_BEDROOM_NO_WINDOW"] : height >= 1300 ? ["W_BEDROOM_NO_WINDOW"] : [],
+  );
+  for (const h of hints) {
+    expect(h.level).toBe(levels ? 0 : undefined);
+    expect(h.roomId).toBe("a");
+    expect(h.candidates.length).toBeGreaterThan(0);
+    for (const c of h.candidates) {
+      const page = paste(source, h, c.insertText);
+      if (h.code === "W_NO_ENTRANCE") expect(page.doors[0]!.between).toEqual(["exterior", "a"]);
+      else expect(page.windows[0]!.room).toBe("a");
     }
   }
 });
@@ -191,4 +233,89 @@ it("also protects window ids and preserves a safe implicit door id", () => {
   const light = window!.candidates[0]!.insertText;
   expect(light).toBe("window id=window_suggest_1 on door_1 at 50% width 1200 head 1900");
   expect(paste(source, window!, light).windows[0]!.room).toBe("a");
+});
+
+it("reserves distinct window names for the first choices before considering alternatives", () => {
+  const source = `plan "P" {
+    wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,4000) (0,4000) close }
+    room id=a at (0,0) size 4000x4000 uses bedroom
+    room id=b at (4000,0) size 4000x4000 uses bedroom
+    column id=window_1 at (1000,1000) size 200x200
+  }`;
+  const hints = suggestTopology(source);
+  expect(hints.map((h) => h.code)).toEqual(["W_NO_ENTRANCE", "W_BEDROOM_NO_WINDOW", "W_BEDROOM_NO_WINDOW"]);
+  const windows = hints.slice(1);
+  expect(windows[0]!.candidates.length).toBeGreaterThan(1);
+  expect(windows.map((h) => h.candidates[0]!.insertText.split(" ")[1])).toEqual([
+    "id=window_suggest_1",
+    "id=window_suggest_2",
+  ]);
+  const choices = hints.map((h) => h.candidates[0]!.insertText);
+  const edited = source.slice(0, -1) + choices.join("\n") + "\n}";
+  expect(compile(edited).errors).toEqual([]);
+  expect(describe(edited).windows.map((w) => w.room)).toEqual(["a", "b"]);
+  expect(lint(edited).filter((d) => d.code === "W_BEDROOM_NO_WINDOW" || d.code === "W_NO_ENTRANCE")).toEqual([]);
+});
+
+it("uses the fourth wall before a door that would swing into a column", () => {
+  const source = `plan "P" {
+    wall id=w exterior thickness 200 { (0,0) (5000,0) (5000,4000) (0,4000) close }
+    room id=a at (0,0) size 5000x4000
+    column at (2350,100) size 300x300
+  }`;
+  const obstructed = source.slice(0, -1) + "door on w at 13.889% width 900\n}";
+  expect(lint(obstructed).map((d) => d.code)).toContain("W_SWING_OBSTRUCTED");
+  const hint = suggestTopology(source)[0]!;
+  expect(hint.candidates).toHaveLength(3);
+  expect(hint.candidates.map((c) => c.insertText)).toContain("door on w at 88.889% width 900");
+  for (const c of hint.candidates) {
+    expect(paste(source, hint, c.insertText).doors[0]!.between).toEqual(["exterior", "a"]);
+    expect(lint(source.slice(0, -1) + c.insertText + "\n}")).toEqual([]);
+  }
+});
+
+it("keeps the plan brace before trailing comments on CRLF input", () => {
+  const source = front(1900).replaceAll("\n", "\r\n") + " # }\r\n# } and }\r\n# tail";
+  const hints = suggestTopology(source);
+  expect(hints).toHaveLength(2);
+  for (const h of hints) {
+    expect(h.insertAt).toBe(source.indexOf("} #"));
+    const page = paste(source, h, h.candidates[0]!.insertText);
+    if (h.code === "W_NO_ENTRANCE") expect(page.doors[0]!.between).toEqual(["exterior", "a"]);
+    else expect(page.windows[0]!.room).toBe("a");
+  }
+});
+
+it("reports no suitable opening when a warning cannot be addressed", async () => {
+  const src = front(1299);
+  expect(lint(src).map((d) => d.code)).toContain("W_NO_ENTRANCE");
+  const r = await runArch(["suggest", "-"], { input: src });
+  expect(r.status).toBe(0);
+  expect(r.stdout.trim()).toBe("No suitable opening was found.");
+});
+
+it("counts bounded work across storeys and id retries", () => {
+  const source = `plan "P" {
+    level 0 {
+      wall id=w exterior thickness 200 { (0,0) (4000,0) }
+      room id=a at (0,0) size 4000x3000
+      window id=door_1 on w at 25% width 1000
+    }
+    level 1 { for i in 0..3 { column at (i*900,0) size 200x200 } }
+  }`;
+  const resolved = resolvePlan(source);
+  expect(resolved.levels).toHaveLength(2);
+  const pages = compile(source).pages!;
+  expect(pages).toHaveLength(2);
+  const evaluation = evaluationSteps({ ir: resolved.ir!, levels: resolved.levels });
+  expect(evaluation).toBeGreaterThan(0);
+  const drawing = pages.reduce((n, p) => n + p.svg.length, 0);
+  const work = { trials: 0, evaluation: 0, drawing: 0, charged: 0 };
+  const { suggestions } = suggestResolved(source, resolved, {}, work);
+  expect(suggestions).toHaveLength(1);
+  expect(suggestions[0]!.candidates[0]!.insertText).toContain("id=door_suggest_1");
+  expect(work.trials).toBe(2);
+  expect(work.evaluation).toBe(evaluation * 2);
+  expect(work.drawing).toBe(drawing * 2);
+  expect(work.charged).toBe((50_000 + evaluation + drawing) * 2);
 });

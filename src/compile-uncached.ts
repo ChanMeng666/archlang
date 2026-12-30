@@ -38,7 +38,12 @@ const IN_WORDS = captionsIn(SPOKEN);
  * the `circulation` overlay's and the captions of an accessible drawing, in words (card RM7.1,
  * `src/describe/spoken.ts`), and the reader of the site keeps (ADR 0038), so the compiler chunk carries none of them.
  */
-export function compileUncached(source: string, opts: CompileOptions, work?: CompileWork): CompileResult {
+export function compileUncached(
+  source: string,
+  opts: CompileOptions,
+  work?: CompileWork,
+  read?: (resolved: import("./ir.js").PlanResolution, plan: import("./ast.js").PlanNode) => void,
+): CompileResult {
   const layers = opts.view
     ? []
     : [
@@ -60,6 +65,7 @@ export function compileUncached(source: string, opts: CompileOptions, work?: Com
     EDIT_ADVICE,
     KEEP_MEASURES,
     PLUGIN_CHECKS,
+    read,
   );
   if (result.errors.length > 0 && opts.onError === "svg") {
     // Opt-in only: a broken plan yields a self-describing error card instead of

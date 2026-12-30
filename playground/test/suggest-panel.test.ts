@@ -1,6 +1,6 @@
 /** RM9.752: a partial suggestion search is never an all-clear. */
 import { expect, it } from "vitest";
-import { renderSuggest } from "../src/suggest-panel.js";
+import { renderSuggest, suggestionActions } from "../src/suggest-panel.js";
 
 it("shows budget stops with or without completed choices and clears the notice on the next search", () => {
   const panel = { hidden: true, innerHTML: "" } as HTMLElement;
@@ -23,6 +23,42 @@ it("shows budget stops with or without completed choices and clears the notice o
   expect(panel.innerHTML).toContain("Search incomplete");
   expect(panel.innerHTML).toContain(`data-stmt="${insertText}"`);
   renderSuggest(panel, { suggestions: [], incomplete: false });
-  expect(panel.innerHTML).toContain("Nothing to suggest");
+  expect(panel.innerHTML).toContain("No suitable opening was found.");
   expect(panel.innerHTML).not.toContain("Search incomplete");
+});
+
+it("looks up suggestions once on each click and preserves comments and line endings", () => {
+  const src = 'plan "P" {\r\n} # }';
+  const insertText = "door on shell at 50% width 900";
+  const searches: string[] = [],
+    edits: string[] = [];
+  const actions = suggestionActions(
+    (source) => {
+      searches.push(source);
+      return {
+        incomplete: false,
+        suggestions: [
+          {
+            code: "W_NO_ENTRANCE",
+            roomId: "a",
+            problem: "Missing entrance",
+            insertAt: source.indexOf("} #"),
+            candidates: [{ insertText, rationale: "Entry" }],
+          },
+        ],
+      };
+    },
+    () => {},
+    (s) => edits.push(s),
+  );
+  actions.refresh(src);
+  expect(searches).toEqual([src]);
+  expect(actions.insert(src, insertText)).toBe(true);
+  const edited = 'plan "P" {\r\n\r\n' + insertText + "\r\n} # }";
+  expect(edits).toEqual([edited]);
+  expect(searches).toEqual([src, edited]);
+  const changed = src + " changed";
+  expect(actions.insert(changed, insertText)).toBe(false);
+  expect(edits).toEqual([edited]);
+  expect(searches).toEqual([src, edited, changed]);
 });
