@@ -44,29 +44,21 @@ const SEPARATOR = /^[^\p{L}\p{N}]+$/u;
  * non-breaking space, a newline) is part of the word it sits in.
  */
 export function breakUnits(name: string): Unit[] {
-  const words: Unit[] = [];
-  let i = 0;
-  while (i < name.length) {
-    while (i < name.length && name[i] === " ") i++;
-    if (i >= name.length) break;
-    const start = i;
-    while (i < name.length && name[i] !== " ") i++;
-    words.push({ start, end: i });
-  }
   const units: Unit[] = [];
-  let lead: number | undefined;
-  for (const w of words) {
-    const sep = SEPARATOR.test(name.slice(w.start, w.end));
-    const last = units[units.length - 1];
-    if (sep && last) last.end = w.end;
-    else if (sep) lead ??= w.start;
-    else {
-      units.push({ start: lead ?? w.start, end: w.end });
-      lead = undefined;
-    }
+  // Keep leading punctuation in the first unit until it has a word. After that,
+  // only a word starts a new unit and any following punctuation extends it.
+  let leading = true;
+  let last: Unit | undefined;
+  for (const word of name.matchAll(/[^ ]+/g)) {
+    const start = word.index;
+    const end = start + word[0].length;
+    const separator = SEPARATOR.test(word[0]);
+    if (!last || (!leading && !separator)) {
+      last = { start, end };
+      units.push(last);
+    } else last.end = end;
+    if (!separator) leading = false;
   }
-  // A name made only of separators has no word to glue them to: one unit, unbreakable.
-  if (units.length === 0 && lead !== undefined) units.push({ start: lead, end: words[words.length - 1]!.end });
   return units;
 }
 

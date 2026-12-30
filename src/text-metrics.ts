@@ -156,7 +156,11 @@ export function textBases(text: string): string {
   if (typeof parts === "string") return parts;
   let bases = "";
   for (const s of parts) {
-    bases += s.length === 1 ? s : s.slice(0, emojiCluster(s) ? 2 : [...s][0]!.length + spacingMarks(s));
+    if (s.length === 1) bases += s;
+    else {
+      const base = s.codePointAt(0)! > 0xffff ? 2 : 1;
+      bases += s.slice(0, emojiCluster(s) ? 2 : base + spacingMarks(s));
+    }
   }
   return bases;
 }
