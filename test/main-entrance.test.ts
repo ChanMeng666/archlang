@@ -50,9 +50,10 @@ describe("PS0.10 — the main entrance", () => {
     );
   }, 30_000);
 
-  it("T2: refused without `site` (the patio door opens into a public room); with the street declared, both rooms are reported", () => {
+  const ground = (s: ReturnType<typeof describePlan>) => s.levels!.find((l) => l.level === 0)!;
+
+  it("T2: without a site the hall and kitchen doors tie", () => {
     const src = read(`${FIRST_CONTACT}/5-townhouse.arch`);
-    const ground = (s: ReturnType<typeof describePlan>) => s.levels!.find((l) => l.level === 0)!;
     // Width never decides, and a door into the hall does not outrank a door into the kitchen.
     expect(ground(describePlan(src)).access.mainEntrance).toEqual({
       door: null,
@@ -60,6 +61,10 @@ describe("PS0.10 — the main entrance", () => {
       candidates: ["g_front", "g_patio"],
     });
     expect(narrow(src)).toEqual([]);
+  });
+
+  it("T2: naming the street exposes the narrow walk to both rooms", () => {
+    const src = read(`${FIRST_CONTACT}/5-townhouse.arch`);
     // The plan's own comment says the street is to the south: the hinged street door is named.
     const sited = src.replace("  north up\n", "  north up\n  site { street south }\n");
     expect(ground(describePlan(sited)).access.mainEntrance).toEqual({
@@ -69,11 +74,12 @@ describe("PS0.10 — the main entrance", () => {
     });
     // Living has no door of its own; the kitchen's patio door is its only way in once the sofa
     // seals the hall opening, which is the mask PS0.10 removes: both are reported.
-    expect(narrow(sited).map((d) => d.message)).toEqual([
+    const warnings = narrow(sited);
+    expect(warnings.map((d) => d.message)).toEqual([
       'The walk from the entrance to "Living" squeezes to 200 mm and stops there — no way in is wider, so no route reaches the room (500 mm below the 700 mm minimum).',
       'From the main entrance the walk to "Kitchen / Dining" squeezes to 200 mm and stops there (500 mm below the 700 mm minimum); the room is reached only through its own door from outside.',
     ]);
-    const [, k] = narrow(sited);
+    const [, k] = warnings;
     expect(k!.message).not.toContain("g_patio");
     expect(k!.hints!.at(-1)).toContain("`g_patio`");
   });
@@ -246,7 +252,22 @@ describe("PS0.10 — the main entrance", () => {
   it("s2: the studio's front door is named again, and the rooms its bedroom's garden door masked are reported", () => {
     const src = read(`${FIX}/s2-studio-bed-garden-blocked.arch`);
     expect(describePlan(src).access.mainEntrance).toEqual({ door: "d_main", basis: "sole", candidates: ["d_main"] });
+    // The bed starts at y=300. The first floor row at y=150 cannot take a radius
+    // of 150 at the middle, but the garden door extends past the bed's right edge.
+    expect(describePlan(src).circulation!.blocked).toEqual([
+      { roomId: "r_bed", widestWayInMm: 300 },
+      { roomId: "r_hall", widestWayInMm: 300 },
+      { roomId: "r_bath", widestWayInMm: 300 },
+    ]);
     expect(narrow(src).map((x) => x.message)).toEqual([
+      'The walk from the entrance to "Bedroom" squeezes to 300 mm and stops there — no way in is wider, so no route reaches the room (400 mm below the 700 mm minimum).',
+      'The walk from the entrance to "Hall" is blocked: furniture and its clearances leave no gap at all (0 mm against the 700 mm minimum).',
+      'The walk from the entrance to "Bath" is blocked: furniture and its clearances leave no gap at all (0 mm against the 700 mm minimum).',
+    ]);
+    // Keep the masking control with an actual full-body approach to the garden door.
+    const clear = src.replace("(4300,300)", "(4300,500)");
+    expect(describePlan(clear).circulation!.blocked).toBeUndefined();
+    expect(narrow(clear).map((x) => x.message)).toEqual([
       BLOCKED_BEDROOM,
       'The walk from the entrance to "Hall" is blocked: furniture and its clearances leave no gap at all (0 mm against the 700 mm minimum).',
       'The walk from the entrance to "Bath" is blocked: furniture and its clearances leave no gap at all (0 mm against the 700 mm minimum).',

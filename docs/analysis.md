@@ -397,6 +397,7 @@ entrance. For the studio:
 | `rooms[].detourRatio` | `walkDistance ÷ straight-line` from the room's own entrance (the walk-nearest one, not the straightest) — how far the route wanders from a beeline (`≥ ~1`) |
 | `rooms[].entranceId` | the entrance this room's walk starts at: its nearest, ties to the one written first. **Present only when the walk has more than one entrance** |
 | `routes[]` | key functional routes (kitchen → nearest living/dining, bedroom → nearest bath), same three metrics |
+| `blocked[].widestWayInMm` | The grid tries smaller bodies and caps each route at the widths of its entrances and openings. It reports whole millimetres. `0` means even a point cannot get through. `1` marks a route where only a point gets through. On the default grid, the smallest body tested is 100 mm wide. Its failure does not tell you how far apart the obstacles are. |
 | `columns_omitted` | present only when the storey's columns were too many to read, so a walk may cross one: `budget` for the storey's own step budget, `plan-budget` for the total across storeys |
 | `ways_around_omitted` | present only on a storey with `status demolish` walls, `"budget"`, where no way around the passages they leave was looked for: the passages' boxes hold more than 8,000,000 cells of the walking grid (many, or long slanted ones), or the key routes past them would take more than 16,000,000 cells to search together (64 routes on a grid of 250,000 cells), and then none of the routes is searched. A `bottleneckClearWidthMm` there can be the width of the doors and passages on the way although a gap with no wall drawn in it is wider. `lint` files `way-around-budget` |
 
@@ -405,6 +406,12 @@ not one for a room a door from the ground reaches without going outside: nobody 
 living room from its balcony, so its walk, and the hall's widest way in, start at the front door.
 A balcony door into a room nothing else reaches stays that room's way in. (Which rooms are
 reachable does not change; `access.entrances` still lists the balcony door.)
+
+The entrance search starts at the centre of the doorway and works outwards.
+It keeps the nearest start on each separate patch of floor, including ties.
+At a `glazed_sliding` entrance it checks the whole doorway and caps the width at
+one leaf's clearance. The search uses bounded work. An incomplete search gives
+`null` for circulation.
 
 A door on a stair landing starts its walk at the **foot of the stair**, in front of the first flight,
 not at the door: nobody walks under the landing, and the steps are not counted. Where something
@@ -884,8 +891,8 @@ An escalator's stop is read at its ends as a stair's is, never under its middle.
 one way (both stops write the same `dir`) nobody boards it, and `room` is the room it is stepped off in.
 
 **Reachability through a shaft.** A storey is *grounded* when it has a way in from the ground
-of its own: an exterior door that does not open onto an `outdoor balcony`. A door opens over a
-lower storey's footprint when the point just outside it (one wall thickness off the wall at its
+of its own through an exterior door or cased opening that does not lead onto an `outdoor balcony`.
+A door opens over a lower storey's footprint when the point just outside it (one wall thickness off the wall at its
 centre) lies on one of that storey's rooms or inside its closed exterior wall rings (even-odd,
 edges included), and its own storey draws no `outdoor` surface there but a roof deck: an
 `outdoor deck` that no `steps` and no other walkable surface it touches (`planting` is not one)
@@ -913,12 +920,11 @@ Two lint rules read that, per storey:
   which storey and why: no shaft joins it to another storey, its run stops on no other storey,
   the shaft lands on no room there, or the shaft starts in a room nobody can walk to.
 - **`W_ROOM_UNREACHABLE`** starts from the arrival rooms, so the same BFS answers the same
-  question one floor up. Such a storey's doors onto a balcony are walked through (out of one
-  room and in at another), never started from: a balcony is no way in from the street. The
-  storey's balconies are read as one outside, so this names a room only a balcony door leads to
-  as long as no room reached from the shafts also opens onto a balcony; a room entered only from
-  a second balcony, on a storey where a reached room opens onto the first, still counts as
-  reached.
+  question one floor up. A door or cased opening onto a balcony lets a person cross from
+  one room to another on the same balcony. It gives no way in from the street.
+  Separate balconies do not connect the rooms that open onto them. Balconies that overlap
+  or share a stretch of edge count as one. If a cased opening exceeds the step budget
+  for checking slabs, it establishes neither a ground entrance nor a shared balcony.
 
 Each storey's own `access.entrances` and `access.hasEntrance` stay **honest** — they report
 that floor's doors, so the upper storey of a house with one front door reads `false`. Its
@@ -982,8 +988,8 @@ walk starts. Past 4,000,000 things read on a storey, every lift there keeps its 
 A storey with no door from the ground of its own is **walked from the runs that arrive on it**:
 each arriving run is an entrance whose walk starts in the row of cells in front of the edge a
 person steps off at, seeded at the run's width, and the rooms the doors reach are those
-walkable from the arrival rooms — the same rooms `W_ROOM_UNREACHABLE` starts from. Its doors
-onto a balcony start no walk, and each balcony is a way through on its own: a room whose only
+walkable from the arrival rooms — the same rooms `W_ROOM_UNREACHABLE` starts from. Neither a door
+nor a cased opening onto a balcony starts a walk. Each balcony is a way through on its own. A room whose only
 door opens onto one balcony is not reached by stepping out onto another (the access graph
 `describe().access` counts from, lint's reachability and the walk all read it so). Balconies
 whose shapes overlap or share a run of edge (one balcony round a corner drawn as two) are one

@@ -159,6 +159,10 @@ export function egressWalk(
   const openAir = (p: Point): EgressEnd | EgressSkip => {
     chargeSteps(probeWork);
     const here = outdoors.filter((s) => pointInPolygon(p.x, p.y, outdoorRing(s)));
+    // A gate has no room for unwalkableGroundAt to probe from. Read the top surface
+    // on each face in the same drawing order, before treating open air as an exit.
+    const top = here.at(-1);
+    if (top && !groundWalkable(top.surface)) return "onto-unwalkable-ground";
     // A balcony is off the ground unless the drawing joins it to it; so is a deck on a storey entered from below.
     const off = here.find((s) => offSlab(s) && (o.fromBelow || !deckGroups.has(offGround?.get(s))));
     if (off) {
