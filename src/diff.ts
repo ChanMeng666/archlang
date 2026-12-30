@@ -797,7 +797,7 @@ export interface RoomPair {
  * - `wallRows`: each wall row by the resolved id it stands for; a removed wall's by {@link removedWallKey}
  *   of its before-side id, which can be another wall's id on the after side.
  *   A derived wall's name does not tell two instances of a component apart; its id does.
- * - `renames`: the numbered walls ({@link renumberedWalls}) and the openings ({@link renamedOpenings}) paired
+ * - `renames`: the rooms ({@link matchRooms}), numbered walls ({@link renumberedWalls}) and the openings ({@link renamedOpenings}) paired
  *   by something else than their id.
  * - `openings`: the opening rows again, with some paired as the caller says (RM9.509): before id to after
  *   id, or to `null` for one that is gone.
@@ -809,7 +809,11 @@ export interface DiffAreas {
   rooms: { before: Map<string, AreaFact>; after: Map<string, AreaFact> };
   totals: { before: AreaFact; after: AreaFact };
   wallRows: Map<string, WallChange>;
-  renames?: { walls: ReadonlyMap<string, string | null>; openings: ReadonlyMap<string, string> };
+  renames?: {
+    rooms: ReadonlyMap<string, string | null>;
+    walls: ReadonlyMap<string, string | null>;
+    openings: ReadonlyMap<string, string>;
+  };
   openings?: (moves: ReadonlyMap<string, string | null>) => OpeningChange[];
   roofs?: RoofDiff;
   /** The same comparison of one level both sides have (RM9.504): roofs and further storeys left out. */
@@ -918,17 +922,17 @@ function diffStorey(
   const wallsByKey = (ws: readonly DiffWallFact[]) => new Map(ws.map((w) => [w.key, w.name]));
   const namesBefore = wallsByKey(fabricBefore.walls);
   const namesAfter = wallsByKey(fabricAfter.walls);
-  const pairedAfter = new Map<string, string>();
+  const pairedAfter = new Map<string, string | null>();
   // A before room with no partner maps to a name no after-side room can carry, so a door
   // into a removed room never reads as joining an added one that reused its id.
-  for (const [a, b] of pairs) if (a) pairedAfter.set(a.id, b ? b.id : `${a.id} (removed)`);
+  for (const [a, b] of pairs) if (a) pairedAfter.set(a.id, b?.id ?? null);
   const renumbered = renumberedWalls(fabricBefore.walls, fabricAfter.walls);
   const renames = renamedWalls(fabricBefore.walls, fabricAfter.walls);
   for (const [from, to] of renumbered) renames.set(from, to ?? goneWall(from));
   const hosts: HostSides = {
     spaces: { before: spacesOf(before), after: spacesOf(after) },
     wallAfter: (key) => renames.get(key) ?? key,
-    roomAfter: (id) => pairedAfter.get(id) ?? id,
+    roomAfter: (id) => pairedAfter.get(id) ?? (pairedAfter.has(id) ? `${id} (removed)` : id),
     before: fabricBefore.hosts,
     after: fabricAfter.hosts,
     wallName: {
@@ -943,7 +947,7 @@ function diffStorey(
     ...diffOpenings("opening", before.openings, after.openings, hosts, openRenames, moves),
   ];
   if (areas) {
-    areas.renames = { walls: renumbered, openings: openRenames };
+    areas.renames = { rooms: pairedAfter, walls: renumbered, openings: openRenames };
     areas.openings = openings;
   }
   base.openings = openings();

@@ -2612,7 +2612,9 @@ partial list replacement or several coordinates edited together can stay undecid
   `W_BOUNDARY_NO_WALL`). Derive walls from rooms (`walls from rooms`) and they follow instead.
 - **Elements pair by id.** Under `--against`, a statement inserted ahead of elements with
   positional ids (`partition_2`) can shift them, as in `diffPlans`. Doors, windows and cased openings that
-  `id_deltas` matches are one exception. Furniture with no written id is the other. Its
+  `id_deltas` matches are exceptions. Rooms follow the pairs from `diffPlans`, including
+  matches by unique label. Other built-in elements without a special pairing rule, such as columns,
+  follow definite matches in `id_deltas`. Furniture with no written id has its own rule. Its
   pairing works like this. An unchanged statement gives expansion order only when it
   identifies one source location in each draft. To tell loops apart, the comparison tries their
   headers with local bindings and assignments first, then the headers alone. Remaining pieces
