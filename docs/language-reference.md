@@ -510,10 +510,12 @@ The settings that scale a drawn length are held too, so the drawing they produce
 inside the range. A wall's hatch `scale` and a theme `lineWeight` are held by what they draw
 on THIS drawing: the pattern tile (the hatch module, a fraction of the drawing's size, × the
 scale) and the heaviest pen (likewise × the weight) must stay inside the range, so a coarse
-`scale 10` on a house is fine and only a tile or pen past 33.5 km is refused. A `north`
-bearing or hatch `angle` must lie within ±33,554,432 degrees, and on a `paper` plan the
-`scale` denominator at most the one that keeps the sheet inside the range (1:28220 on A0,
-1:112977 on A4). Each is `E_OUT_OF_RANGE` at the value. A `lineWeight` passed through
+`scale 10` on a house is fine and only a tile or pen past 33.5 km is refused. A numeric `north`
+bearing runs from 0 to 33,554,432 degrees inclusive. A minus sign (`north -30`) gives `E_PARSE`
+before the range check. A hatch `angle` can range from −33,554,432 to 33,554,432 degrees.
+On a `paper` plan the
+`scale` denominator must be at most the one that keeps the sheet inside the range (1:28220 on A0,
+1:112977 on A4). Exceeding a bound gives `E_OUT_OF_RANGE` at the value. A `lineWeight` passed through
 `compile()`'s options (`theme`, or a registered theme the plan selects) is held to the same
 rule and reported at the `plan "…"` header, since it has no source span. A plan-level setting
 out of range is reported once for the plan, not once per storey page. The bounds are

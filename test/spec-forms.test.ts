@@ -2123,4 +2123,16 @@ describe("reference examples and their boundaries", () => {
     expect([0, 1, 100000, 100001].map(codes)).toEqual([["E_HEIGHT_RANGE"], [], [], ["E_HEIGHT_RANGE"]]);
     expect(SETTING_GRAMMAR.height).toContain("(0,100000]");
   });
+
+  it("distinguishes a minus sign on north from an out-of-range bearing", () => {
+    const codes = (n: number) => errorsOf(plan(`north ${n} ${ROOM}`)).map((d) => d.code);
+    expect([-33554433, -30, 0, 33554432, 33554433].map(codes)).toEqual([
+      ["E_PARSE"],
+      ["E_PARSE"],
+      [],
+      [],
+      ["E_OUT_OF_RANGE"],
+    ]);
+    expect(reference).toContain("`north -30`");
+  });
 });
