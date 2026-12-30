@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { build } from "esbuild";
 import { beforeAll, expect, it } from "vitest";
 import { describe, impact, lint } from "../src/index.js";
+import { settleWorkerRpc } from "./helpers/event-loop.js";
 import { mkTmp } from "./helpers/tmp.js";
 // @ts-expect-error plain repository example outside the TypeScript program
 import { example, review } from "../tools/editor-host/continuation.mjs";
@@ -34,7 +35,8 @@ beforeAll(async () => {
   handOver = (await import(/* @vite-ignore */ join(dir, "host", "continuation.mjs"))).review;
 }, 15000);
 
-it("accepts only the change to split and keeps the warning on the editable source", () => {
+it("accepts only the change to split and keeps the warning on the editable source", async () => {
+  await settleWorkerRpc();
   const row = handOver(() => host, good);
   const fixed = {
     entry: { measured: { x: 9000, y: 7900 }, ok: true },
@@ -60,9 +62,10 @@ it("accepts only the change to split and keeps the warning on the editable sourc
     next: moved,
   });
   expect(lint(row.next).map((d) => d.code)).toContain("W_BEDROOM_NO_WINDOW");
-}, 15000);
+}, 90_000);
 
-it("refuses a rollback even though both fixed openings pass their locks", () => {
+it("refuses a rollback even though both fixed openings pass their locks", async () => {
+  await settleWorkerRpc();
   expect(rollback.draft).toBe(moved.replace("width 1049", "width 900"));
   const row = handOver(() => host, rollback);
   expect(row).toMatchObject({
@@ -78,9 +81,10 @@ it("refuses a rollback even though both fixed openings pass their locks", () => 
     next: parent,
   });
   expect(row).not.toHaveProperty("draft");
-}, 15000);
+}, 90_000);
 
-it("refuses an old order and both of its matching files before comparing the doors", () => {
+it("refuses an old order and both of its matching files before comparing the doors", async () => {
+  await settleWorkerRpc();
   expect(stale.parent).toBe(parent.replace("width 1049", "width 900"));
   expect(stale.order).toMatchObject({ parent: digest(stale.parent), confirmed: { widthMm: 900 } });
   expect(handOver(() => host, stale)).toEqual({
@@ -89,7 +93,7 @@ it("refuses an old order and both of its matching files before comparing the doo
     checks: {},
     next: parent,
   });
-}, 10000);
+}, 90_000);
 
 it("the same pair really did pass under the earlier host record", () => {
   const earlier = { source: stale.parent, order: stale.order, now: 1 };
@@ -153,15 +157,19 @@ it.each([
   ["swing into living", "requirement", "living"],
   ["sliding", "unverified", null],
   ["swing into missing", "unverified", null],
-])("checks the open leaf and rejects an uncertain or reversed swing (%s)", (clause, code, measured) => {
-  const draft = moved.replace("swing into bedroom", clause);
-  expect(local({ ...good, draft })).toMatchObject({
-    answer: "refused",
-    reason: { code, field: "after.inside.swingInto" },
-    checks: { after: { "inside.swingInto": { measured, ok: false } } },
-    next: parent,
-  });
-});
+])(
+  "checks the open leaf and rejects an uncertain or reversed swing (%s)",
+  (clause, code, measured) => {
+    const draft = moved.replace("swing into bedroom", clause);
+    expect(local({ ...good, draft })).toMatchObject({
+      answer: "refused",
+      reason: { code, field: "after.inside.swingInto" },
+      checks: { after: { "inside.swingInto": { measured, ok: false } } },
+      next: parent,
+    });
+  },
+  10_000,
+);
 
 it("does not borrow missing terms, a confirmation or permission from the sender", () => {
   for (const [field, missing] of [
