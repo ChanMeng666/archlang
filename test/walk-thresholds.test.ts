@@ -1,6 +1,6 @@
 /** Walks through exterior thresholds, with grid-aligned rooms in every quarter turn and reflection. */
 import { expect, it } from "vitest";
-import { storeyGrounded } from "../src/analyze/storey-walk.js";
+import { levelIsGrounded, storeyGrounded } from "../src/analyze/storey-walk.js";
 import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
 import { resolvePlan } from "../src/resolve-full.js";
 import { describe, diffPlans, lint } from "../src/index.js";
@@ -120,15 +120,25 @@ it("prepays the opening probe and includes the edge of the balcony", () => {
     );
     const { ir, diagnostics } = resolvePlan(src);
     expect(ir, JSON.stringify(diagnostics)).toBeTruthy();
-    return () => storeyGrounded(ir!, 200);
+    // The access graph has its own room-index budget. Build it before metering the slab probe.
+    const graph = describe(src).access;
+    const rooms = ir!.elements.filter((e) => e.kind === "room");
+    const outdoors = ir!.elements.filter((e) => e.kind === "outdoor");
+    const openings = ir!.elements.filter((e) => e.kind === "opening");
+    return {
+      grounded: storeyGrounded(ir!, 200),
+      probe: () => levelIsGrounded(graph, rooms, [], outdoors, undefined, openings),
+    };
   };
   // The point (2000,3200) is on the balcony's edge. Moving it 1 mm clears the probe.
   const edge = read(2000);
-  expect(edge()).toBe(false);
-  expect(read(2001)()).toBe(true);
+  const off = read(2001);
+  expect(edge.grounded).toBe(false);
+  expect(off.grounded).toBe(true);
   // One step each for the opening, rooms and box probes leaves no step for the ring.
-  expect(withStepMeter(MAX_EVAL_STEPS - 3, edge)).toHaveProperty("signal");
-  expect(withStepMeter(MAX_EVAL_STEPS - 4, edge)).toHaveProperty("value", false);
+  expect(withStepMeter(MAX_EVAL_STEPS - 3, off.probe)).toHaveProperty("value", true);
+  expect(withStepMeter(MAX_EVAL_STEPS - 3, edge.probe)).toHaveProperty("signal");
+  expect(withStepMeter(MAX_EVAL_STEPS - 4, edge.probe)).toHaveProperty("value", false);
 });
 
 const passage = (frame: string, gap: number, way: string) =>
