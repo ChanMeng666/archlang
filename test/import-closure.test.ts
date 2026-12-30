@@ -4,7 +4,7 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,6 +20,9 @@ import {
   valueImports,
   // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 } from "../scripts/import-closure.mjs";
+
+// @ts-expect-error — a zero-dep .mjs script with no type declarations.
+import { selectionInputs } from "../scripts/nearest-tests.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const files = execFileSync("git", ["ls-files"], { cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 26 })
@@ -44,7 +47,8 @@ const bundled = async (entries: string[], aliases: Record<string, string> = {}):
       {
         name: "as-vite-resolves",
         setup(b) {
-          b.onResolve({ filter: /.*/ }, (a) => {
+          // Leave ordinary relative imports to esbuild, without an IPC round trip per edge.
+          b.onResolve({ filter: /^[^.]|\?/ }, (a) => {
             if (a.kind === "entry-point") return undefined;
             const aliased = Object.hasOwn(aliases, a.path) ? aliases[a.path] : undefined;
             if (aliased !== undefined) return { path: join(ROOT, aliased) };
@@ -126,15 +130,19 @@ describe("importClosure", () => {
 });
 
 describe("on the real tree", () => {
-  const inputs: Set<string> = playgroundInputs(ROOT);
+  // One checkout, one read per path. esbuild still reads the tree independently.
+  const snapshot = selectionInputs(ROOT, files);
+  const inputs: Set<string> = playgroundInputs(ROOT, snapshot);
+  const tracked = new Set(files);
 
   it("the playground's inputs are what a bundler takes, plus the entries that only split the core", async () => {
-    const aliases = playgroundAliases(ROOT);
+    const aliases = playgroundAliases(ROOT, snapshot);
     const truth = await bundled(["playground/src/main.ts", "playground/src/embed.ts"], aliases);
     expect(truth.length).toBeGreaterThan(500);
+    const bundledFiles = new Set(truth);
     expect(truth.filter((f) => !inputs.has(f))).toEqual([]);
     const extra = [...inputs].filter((f) => /^(?:src|playground\/src|packages\/archlang-3d\/src|examples)\//.test(f));
-    expect(extra.filter((f) => !truth.includes(f) && !/^src\/[\w-]+-path\.ts$/.test(f))).toEqual([]);
+    expect(extra.filter((f) => !bundledFiles.has(f) && !/^src\/[\w-]+-path\.ts$/.test(f))).toEqual([]);
   }, 30_000);
 
   it("a budget, a page, the build's config and the lockfile count; a CLI module, a test and a page of docs do not", () => {
@@ -152,14 +160,14 @@ describe("on the real tree", () => {
       expect(inputs.has(f), f).toBe(true);
     for (const f of ["src/cli/io.ts", "src/cli/run.ts", "playground/test/share.test.ts", "docs/testing.md"])
       expect(inputs.has(f), f).toBe(false);
-    for (const f of inputs) expect(files, f).toContain(f);
+    for (const f of inputs) expect(tracked.has(f), f).toBe(true);
   });
 
   it("what the 3D package takes from the core is every name its syntax trees read off it, but the read-outs", () => {
     const names = new Set<string>();
     let spaces = 0;
     for (const f of files.filter((f) => /^packages\/archlang-3d\/src\/.*\.ts$/.test(f))) {
-      const sf = ts.createSourceFile(f, readFileSync(join(ROOT, f), "utf8"), ts.ScriptTarget.Latest, true);
+      const sf = ts.createSourceFile(f, snapshot.text(f), ts.ScriptTarget.Latest);
       let space = "";
       for (const s of sf.statements) {
         if (!ts.isImportDeclaration(s) || (s.moduleSpecifier as ts.StringLiteral).text !== "@chanmeng666/archlang")
@@ -188,14 +196,14 @@ describe("on the real tree", () => {
     }
     expect(spaces).toBeGreaterThan(3);
     expect(names.size).toBeGreaterThan(20);
-    const got: Set<string> = taken3d(ROOT, files);
+    const got: Set<string> = taken3d(ROOT, files, snapshot);
     expect([...names].filter((n) => !got.has(n))).toEqual([]);
     // Beyond them only the type names read off the namespace (`core.RWall`), which name no value.
     expect([...got].filter((n) => !names.has(n) && !/^R[A-Z]/.test(n))).toEqual([]);
   });
 
   it("the core's 3D geometry is the resolver and what the 3D package calls, never a lint rule or a back end", async () => {
-    const core: Set<string> = core3dModules(ROOT, files);
+    const core: Set<string> = core3dModules(ROOT, files, snapshot);
     const seam = await bundled(["src/resolve-full.ts"]);
     expect(seam.length).toBeGreaterThan(100);
     expect(seam.filter((f) => !core.has(f))).toEqual([]);
