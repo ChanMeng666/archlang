@@ -91,12 +91,12 @@ function render(source: string, refit: boolean): void {
   const site = siteKeepsNow();
   let result: ReturnType<typeof compile>;
   try {
-    const files = libFilesNow(source);
-    // Embed renders always opt out of memoisation. Build only the World
-    // this drawing reads, without the editor's cache of Worlds.
+    // A late reader changes the result even with identical text. Give
+    // each attempt its own World so the resolver cannot reuse a storey
+    // whose keeps were unchecked, even on a plan with no imports.
     result = compile(
       source,
-      files ? { ...opts, world: makeVirtualWorld(files) } : opts,
+      { ...opts, world: makeVirtualWorld(libFilesNow(source) ?? {}) },
       site,
       undefined,
       keepMeasuresNow() ?? pendingMeasures,
@@ -106,9 +106,7 @@ function render(source: string, refit: boolean): void {
     if (!drawingPending(error)) throw error;
     showLastGood();
     errEl.hidden = false;
-    errEl.textContent =
-      "Part of this drawing hasn't loaded yet. Reload the page to try again." +
-      (shownPlan ? " Showing the previous plan." : "");
+    errEl.textContent = error.message + (shownPlan ? " Showing the previous plan." : "");
     return;
   }
   const { svg, errors, diagnostics, ast, windowsUnchecked } = result;

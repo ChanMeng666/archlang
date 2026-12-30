@@ -32,7 +32,7 @@ let loading: Promise<KeepMeasures> | undefined;
 export const keepMeasuresNow = (): KeepMeasures | undefined => loaded?.KEEP_MEASURES;
 
 // A timeout can leave a keep unchecked, but must never produce a partial drawing.
-export const DRAWING_PENDING = Symbol();
+export const DRAWING_PENDING = new Error("Part of this drawing hasn't loaded yet. Reload the page to try again.");
 function unavailable(): never {
   throw DRAWING_PENDING;
 }
@@ -75,8 +75,8 @@ export const pendingMeasures: KeepMeasures = {
   evaluateKeeps: unreadKeeps,
   evaluateStacked: unreadKeeps,
 };
-export const drawingPending = (error: unknown) =>
-  error === DRAWING_PENDING || (loaded && error === loaded.OPENING_FAILED);
+export const drawingPending = (error: unknown): error is Error =>
+  error === DRAWING_PENDING || (!!loaded && error === loaded.OPENING_FAILED);
 
 /** The strip's words over a drawing whose keeps were not all checked. */
 export const KEEPS_NOT_CHECKED = "This plan's keeps were not checked.";
