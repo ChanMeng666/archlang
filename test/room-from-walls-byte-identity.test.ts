@@ -2,7 +2,10 @@
  * RM9.702. The clear-room law already checks lawDigest (SVG, Scene, diagnostics,
  * describe, lint and evaluation steps) on every top-level example. Complete
  * that same law for all the example subdirectories without running the top
- * level twice. Measured on b92e0bc14 with the same world per example.
+ * level twice. Measured on main at c2530c28cc38a9fe687ca706f669f84ff6177678
+ * with one world per example. If other changes on main affect a drawing,
+ * remeasure it in a clean checkout of main. Never take the expected digest
+ * from the branch under test.
  */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -34,33 +37,33 @@ const subdirectories: [string, string][] = [
   ["examples/lib/furniture.arch", "d580f515d7820f3c06a1e8828099e15c67248dbf43c9b0b35932b744c2be8d1c"],
   ["examples/showcase/cafe-bakery.arch", "3a844229d1e0550b90d6528e2f7e7c0f2dfd312fe2914c4114a0239e4b77ccdd"],
   ["examples/showcase/city-apartment.arch", "6207c9e5edf5c3c671e58089a28956019e7b53653a1601525fc4b7d3ad26b6e4"],
-  ["examples/showcase/courtyard-home.arch", "57a6b4b2521b369341190abb2822fa4d49ce9fc23744c2b9b68177d2d5349169"],
-  ["examples/showcase/drafting-sheets.arch", "bb8c5e85c6d0eefb428b7583d2345900112952afb2a0c1e9686c7e3cd1470424"],
+  ["examples/showcase/courtyard-home.arch", "54b6ba7a09bdcba4ad90ac70e1d899c0421a1193e6a9558db74be2faaa7031e8"],
+  ["examples/showcase/drafting-sheets.arch", "bd481bc5de3a8c8571d4d3f420084f5a53f819024856d039d1ebb07c62807b08"],
   [
     "examples/showcase/drafting-sheets.blueprint.arch",
-    "b2988461623cabfa38d5d7c7b9ecc4b77f4b04bd5528f3c3f1c7c8ecd662f211",
+    "4609eaa960e496033ecefea964bd7a55b789bb29d3c122d7917b8ee26d20d9d8",
   ],
-  ["examples/showcase/drafting-sheets.dark.arch", "bd1330575c25f1cff14543a375e09d6ed5dedd0f96642ea26cf2948aa046c0a4"],
+  ["examples/showcase/drafting-sheets.dark.arch", "8717e952b31659d7e7f350541595a30fe397b3c2c322978240997c9a0b28ebc6"],
   [
     "examples/showcase/drafting-sheets.materials.arch",
-    "6ffbd3b0afb82a403873a240e42a161fe140eea44bd7cc086c2f1046168faf7b",
+    "2228629adbdd0f16333af23e3be219dcb7be2af4c1517961ad8d1ee206d7beef",
   ],
-  ["examples/showcase/drafting-sheets.mono.arch", "b0af48ea3846bc5ec458f34f07880a30a9e6d521c7694224d6d49d16cfd8e9f6"],
+  ["examples/showcase/drafting-sheets.mono.arch", "e221a941eb2abe690dfb4a46d517feb11ff5d2b77da33e62dff0740ad609664e"],
   [
     "examples/showcase/drafting-sheets.presentation.arch",
-    "23117d9df7821b43eb842a7bd84a0f5b7839d6957c03c6af83ffc858eb036978",
+    "07fab16b1f3ebb23b17a0baf90a6db8c62e52973721925dea962eb8fc162164b",
   ],
   [
     "examples/showcase/drafting-sheets.rendered.arch",
-    "5fd2ac7dcd0b667a1333b5fd154bfbf8152439e61dd6a32979fa69db44aff2b5",
+    "5384ec1ade7c66970f823e2d38e0f10462b892b914f839981b22f33659b469c4",
   ],
   [
     "examples/showcase/drafting-sheets.theme-from.arch",
-    "29587ea9a575bf4676fb625de6714e15de954831718176a773623b96c8f0fdf4",
+    "ff8b2828f7ae8e5c1b3ac45ec307ae67d64cd141a0c4a915ab3cc0aea287518a",
   ],
   [
     "examples/showcase/drafting-sheets.theme-override.arch",
-    "df84c80436b5ac94330bcfc2b274c7adf3cd0a8ce1adf095cdf83e4a1b1fcfea",
+    "b440b16760f28cda0aacc4d5c3b890577252b317f68233c9fc4285e3df603f75",
   ],
   ["examples/showcase/ferry-terminal.arch", "8ad6818cdc90aae5635a3205fe621ac36c265d8b23f731e444d35c3a3cb6c88c"],
   ["examples/showcase/first-room.arch", "c40ed6c26ab5ecdd53481ba1ce3a0861eb43bd0fa0231fd958145daa186b744f"],
@@ -72,10 +75,10 @@ const subdirectories: [string, string][] = [
   ["examples/showcase/lib/bathrooms.arch", "586c739e8035a7139f8af511fbefb5cd37e1322943896e56c81ce703a73a58ad"],
   ["examples/showcase/lib/furniture-sets.arch", "9f46c15f1abb958af709acbfc5136b248ce2b4d294cc314cf32222d6105fea8c"],
   ["examples/showcase/lib/kitchens.arch", "821a0a3cb90eaca179be9591bf1341a36f77f52e6f9f50223165bda3672dcb30"],
-  ["examples/showcase/library-pavilion.arch", "58e1a9893d11a9bebe63887416e736b354b09ff3f6fe37a4c4b345f9cfd014c4"],
+  ["examples/showcase/library-pavilion.arch", "74b0331bcbe310f342fa4a44b1a12661061f02fdc92a9d09132085490139e773"],
   ["examples/showcase/renovation.arch", "bd0627e9b408c03868560ba4a2508c56db91fa9528c15e92d37955aa013d4b54"],
   ["examples/showcase/riverside-house.arch", "5530f616ccc513d94e65069e678df987850905dccd781ac98425fa33b4b35b5d"],
-  ["examples/showcase/row-houses.arch", "82589097a1ea6620b0595f394bf4e7afdbe2fb93f350d9ee781dc349025a1580"],
+  ["examples/showcase/row-houses.arch", "455d3204b88365cb11b4a72b5f73e5e46e390c689593815902c6103c76e5596a"],
   ["examples/showcase/studio-office.arch", "8150b7f388a1e1b03126ca900fe763a122f04357a425cfff2a1aab2a8e3288f4"],
 ];
 
