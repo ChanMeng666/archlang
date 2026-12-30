@@ -86,7 +86,7 @@
  * reads.
  */
 
-import { distanceBetween, pointAt, rectangle } from "./geometry/coordinates.js";
+import { distanceBetween, pointAt, rectangle } from "./algebra/coordinates.js";
 import type { Point } from "./ast.js";
 import type { CompileWork } from "./compile-work.js";
 import { add, capReach, length, mul, segmentRectangle, segmentsOfWall, sub } from "./geometry.js";

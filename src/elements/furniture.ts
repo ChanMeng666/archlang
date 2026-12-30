@@ -8,7 +8,7 @@
  * The hint for a side that cannot be inferred charges its reads first and is left out without steps.
  */
 
-import { determinant, innerProduct, pointAt, translated } from "../geometry/coordinates.js";
+import { determinant, innerProduct, pointAt, translated } from "../algebra/coordinates.js";
 import type {
   FurnitureAgainstEdge,
   FurnitureAnchor,

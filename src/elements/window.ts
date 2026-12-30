@@ -6,7 +6,7 @@
  * steps per element of its group, plus one, before its first pass over the group.
  */
 
-import { distanceBetween, innerProduct, pointAt, translated } from "../geometry/coordinates.js";
+import { distanceBetween, innerProduct, pointAt, translated } from "../algebra/coordinates.js";
 import { noteIdUse, recordWordSpan, wordSpanOf } from "../id-spans.js";
 import type { Point, WindowNode } from "../ast.js";
 import { evaluateIn } from "../evaluator.js";

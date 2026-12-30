@@ -33,7 +33,7 @@
  * {@link roomScheduleFromAreas}, which `describe()` also reads: the rows stay the plan's facts.
  */
 
-import { pointAt } from "./geometry/coordinates.js";
+import { pointAt } from "./algebra/coordinates.js";
 import { chargeSteps, MAX_EVAL_STEPS, tryChargeSteps, withStepMeter } from "./expr.js";
 import {
   inZone,

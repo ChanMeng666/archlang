@@ -41,7 +41,7 @@
  * and warned (`W_ROUTE_ZERO_LENGTH`), shown or not.
  */
 
-import { pointAt, translated } from "../geometry/coordinates.js";
+import { pointAt, translated } from "../algebra/coordinates.js";
 import type { ExprPoint, Point, RouteKind, RouteNode } from "../ast.js";
 import { ROUTE_KINDS } from "../ast.js";
 import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "../registry.js";

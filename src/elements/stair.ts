@@ -28,7 +28,7 @@
  * the id joins two stops, never geometry.
  */
 
-import { pointAt } from "../geometry/coordinates.js";
+import { pointAt } from "../algebra/coordinates.js";
 import type { Point, RailEdge, RailSide, StairNode, StairPiece, StairTurnWord, VerticalDir } from "../ast.js";
 import { RAIL_EDGES, RAIL_SIDES, VERTICAL_DIRS } from "../ast.js";
 import { oppositeSide, type Side, SIDES_CW } from "../algebra/d4.js";

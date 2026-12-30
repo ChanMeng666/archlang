@@ -26,7 +26,7 @@
  * `emitRegion` produced.
  */
 
-import { determinant, difference, distanceBetween, innerProduct, pointAt } from "./geometry/coordinates.js";
+import { determinant, difference, distanceBetween, innerProduct, pointAt } from "./algebra/coordinates.js";
 import { chargeDraw } from "./draw-meter.js";
 import type { Point } from "./ast.js";
 import type { CompileWork } from "./compile-work.js";

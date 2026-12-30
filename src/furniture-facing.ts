@@ -13,7 +13,7 @@
  * normal.
  */
 
-import { pointAt } from "./geometry/coordinates.js";
+import { pointAt } from "./algebra/coordinates.js";
 import type { Point } from "./ast.js";
 import { backEdgeOfDeg } from "./algebra/d4.js";
 import type { WallSegment } from "./geometry.js";

@@ -22,7 +22,7 @@
  * paler than the sofa beside it.
  */
 
-import { determinant, innerProduct, pointAt } from "../geometry/coordinates.js";
+import { determinant, innerProduct, pointAt } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
 import { fmt3 } from "../num-format.js";

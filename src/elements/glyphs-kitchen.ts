@@ -48,7 +48,7 @@
  * 1×1 rect, and the fuzz asks with 10000×10) without throwing or producing a NaN.
  */
 
-import { pointAt, rectangle } from "../geometry/coordinates.js";
+import { pointAt, rectangle } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import { HOB_LANDING_MM } from "../fixture-dimensions.js";
 import { weightWidth } from "../scene.js";

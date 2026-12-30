@@ -69,7 +69,7 @@
  * shared run a position selects.
  */
 
-import { pointAt } from "./geometry/coordinates.js";
+import { pointAt } from "./algebra/coordinates.js";
 import type { Point } from "./ast.js";
 import { echoName } from "./element-name.js";
 import { chargeSteps } from "./expr.js";

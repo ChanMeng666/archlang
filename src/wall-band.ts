@@ -18,7 +18,7 @@
  * decided from the plan alone, so it does not depend on who asks first.
  */
 
-import { difference, distanceBetween, innerProduct, pointAt } from "./geometry/coordinates.js";
+import { difference, distanceBetween, innerProduct, pointAt } from "./algebra/coordinates.js";
 import type { Point } from "./ast.js";
 import { hasClosingSegment } from "./geometry.js";
 import { arcAngleOffset, distPointToArc } from "./geometry/arc.js";

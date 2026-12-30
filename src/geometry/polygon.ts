@@ -32,7 +32,7 @@
  * meter (`lint/rules/outdoor.ts`).
  */
 
-import { midpointOf, pointAt } from "./coordinates.js";
+import { midpointOf, pointAt } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import { chargeSteps } from "../expr.js";
 import type { BBox } from "./rect.js";

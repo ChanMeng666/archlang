@@ -11,7 +11,7 @@
  * character counts. {@link inkExtent} is the same box at the width the text draws.
  */
 
-import { pointAt, translated } from "./geometry/coordinates.js";
+import { pointAt, translated } from "./algebra/coordinates.js";
 import type { Point } from "./ast.js";
 import type { ScenePrim } from "./scene.js";
 import { EM_PER_CHAR, inkWidth, textWidth } from "./text-metrics.js";

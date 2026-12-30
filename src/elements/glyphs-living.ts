@@ -71,7 +71,7 @@
  * Pure and deterministic: every function is a total function of (rect, ctx).
  */
 
-import { pointAt, rectangle } from "../geometry/coordinates.js";
+import { pointAt, rectangle } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import type { PathEdge, PathLoop, SceneNode } from "../scene.js";
 import type { ChairSpot, GlyphCtx, Rect } from "./glyph-lib.js";

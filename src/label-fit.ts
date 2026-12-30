@@ -126,7 +126,7 @@
  * A label too big for its room's whole extent costs a handful of reads, not a search.
  */
 
-import { difference, pointAt, rectangle } from "./geometry/coordinates.js";
+import { difference, pointAt, rectangle } from "./algebra/coordinates.js";
 import type { Point } from "./ast.js";
 import { type DoorSwing, tangentDoorLeaves } from "./geometry.js";
 import { CELL_WALK_READS, GridIndex } from "./geometry/grid-index.js";

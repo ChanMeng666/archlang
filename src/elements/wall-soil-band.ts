@@ -50,7 +50,7 @@
  * resolution that made the wall, and what a resolution spends never depends on an earlier compile.
  */
 
-import { determinant, difference, distanceBetween, innerProduct, pointAt } from "../geometry/coordinates.js";
+import { determinant, difference, distanceBetween, innerProduct, pointAt } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import type { RWall } from "../ir.js";
 import type { RenderCtx } from "../registry.js";

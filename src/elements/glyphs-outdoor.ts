@@ -50,7 +50,7 @@
  * Pure and deterministic: fixed angles through `Math.cos`/`sin`, no clock, no randomness.
  */
 
-import { pointAt, rectangle } from "../geometry/coordinates.js";
+import { pointAt, rectangle } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import type { PathEdge, PathLoop, SceneNode } from "../scene.js";
 import type { GlyphCtx, Rect } from "./glyph-lib.js";

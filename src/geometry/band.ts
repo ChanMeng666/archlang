@@ -59,7 +59,7 @@
  * cycle; see the orientation law on {@link wallBand} for why the direction is normalised.
  */
 
-import { distanceBetween, midpointOf, pointAt, translated } from "./coordinates.js";
+import { distanceBetween, midpointOf, pointAt, translated } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import type { Arc, ArcOpeningSpan } from "./arc.js";
 import { wallEndsOf } from "../ir/side-tables.js";

@@ -18,7 +18,7 @@
  * every table is written with literal zeros, so no `-0` is ever introduced here.
  */
 
-import { pointAt } from "../geometry/coordinates.js";
+import { pointAt } from "./coordinates.js";
 import type { NorthDir } from "../ast.js";
 
 /** A quarter-turn count, CLOCKWISE on screen (+y down). */

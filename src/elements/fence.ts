@@ -45,7 +45,7 @@
  * `E_ROOF_CURVED` is the same decision for the same reason.
  */
 
-import { distanceBetween, pointAt, translated } from "../geometry/coordinates.js";
+import { distanceBetween, pointAt, translated } from "../algebra/coordinates.js";
 import type { ExprPoint, FenceNode, FenceStyle, Point } from "../ast.js";
 import { FENCE_STYLES } from "../ast.js";
 import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "../registry.js";

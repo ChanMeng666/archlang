@@ -38,7 +38,7 @@
  * scale-free sine test, so a 60 mm jog and a 60 m facade are judged by the same angle.
  */
 
-import { determinant, difference, innerProduct, pointAt } from "./coordinates.js";
+import { determinant, difference, innerProduct, pointAt } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import type { Arc } from "./arc.js";
 import { arcPointAt } from "./arc.js";

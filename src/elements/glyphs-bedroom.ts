@@ -38,7 +38,7 @@
  * form.
  */
 
-import { pointAt, rectangle } from "../geometry/coordinates.js";
+import { pointAt, rectangle } from "../algebra/coordinates.js";
 import type { PathLoop, SceneNode } from "../scene.js";
 import { weightWidth } from "../scene.js";
 import type { GlyphCtx, GlyphWeight, Rect } from "./glyph-lib.js";

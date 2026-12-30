@@ -14,7 +14,7 @@
  * sections (`E_SECTION_DUP`) and in no namespace an element id shares, as an axis label is.
  */
 
-import { pointAt, translated } from "../geometry/coordinates.js";
+import { pointAt, translated } from "../algebra/coordinates.js";
 import type { CompassWord, ExprPoint, Point, SectionNode } from "../ast.js";
 import { COMPASS_DIRECTIONS } from "../ast.js";
 import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "../registry.js";
