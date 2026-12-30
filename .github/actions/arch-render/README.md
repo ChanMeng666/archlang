@@ -62,7 +62,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 20
-      - uses: ChanMeng666/archlang/.github/actions/arch-render@main
+      - uses: ChanMeng666/archlang/.github/actions/arch-render@v1.85.0
         with:
           files: README.md
           in-place: "true"
@@ -75,8 +75,8 @@ The action runs the published CLI (`version: latest`), so this needs a release w
 ## Usage
 
 Pin the action to a git ref on this repo. There is **no floating `@v1` tag** — use a
-release tag (recommended) or `@main`. The examples use `@main` until a release
-includes the [file encoding check](#file-encoding).
+release tag (recommended) or `@main`. The examples pin `@v1.85.0` for the
+[file encoding check](#file-encoding).
 
 ```yaml
 # .github/workflows/render-plans.yml
@@ -95,7 +95,7 @@ jobs:
           node-version: 20
 
       - name: Render arch fences
-        uses: ChanMeng666/archlang/.github/actions/arch-render@main
+        uses: ChanMeng666/archlang/.github/actions/arch-render@v1.85.0
         with:
           files: "**/*.md"
           format: svg
@@ -122,7 +122,7 @@ Without `in-place`, the action never commits. Pair it with
 
 ```yaml
       - name: Render arch fences
-        uses: ChanMeng666/archlang/.github/actions/arch-render@main
+        uses: ChanMeng666/archlang/.github/actions/arch-render@v1.85.0
         with:
           files: "docs/**/*.md"
 
@@ -194,6 +194,6 @@ for the most reliable, dependency-free CI.
 ## Pinning
 
 `ChanMeng666/archlang` tags every release as `vX.Y.Z`, so pin to a release
-that includes the encoding check. Replace `@main` in both examples with the
-published `@vX.Y.Z` tag. To pin the CLI too, set `version` to the corresponding
+that includes the encoding check (`v1.85.0` or later). To pin the CLI too,
+set `version` to the corresponding
 npm version without the leading `v`. There is no maintained `@v1` alias.
