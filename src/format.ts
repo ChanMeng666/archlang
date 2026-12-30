@@ -729,7 +729,16 @@ interface Slot {
 
 /** A raw slot owns its comments. Like printed Docs it uses LF internally. */
 function verbatim(start: number, end: number, source: string): Slot {
-  return { start, end, block: true, doc: source.slice(start, end).replaceAll("\r\n", "\n") };
+  const lines = source.slice(start, end).split("\n");
+  // The lexer drops every CR before LF. Strip interleaved trailing blanks
+  // too, since the Doc printer would otherwise expose another CR on pass two.
+  for (let i = 0; i < lines.length - 1; i++) {
+    const line = lines[i]!;
+    let n = line.length;
+    while (line[n - 1] === "\r" || line[n - 1] === " " || line[n - 1] === "\t") n--;
+    lines[i] = line.slice(0, n);
+  }
+  return { start, end, block: true, doc: lines.join("\n") };
 }
 
 const sameLine = (a: number, b: number, src: string): boolean =>

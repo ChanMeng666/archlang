@@ -646,3 +646,16 @@ it("preserves comment owners and diagnostic multiplicity on seeded combinations 
   for (const code of ["W_SETTING_REPEATED", "W_UNKNOWN_THEME_KEY", "W_UNKNOWN_STYLE_KEY"])
     expect(seen.has(code)).toBe(true);
 });
+
+it("normalizes all CRs at the end of a comment inside retained text", () => {
+  for (const eol of ["\r\r\n", "\r\r\r\n", "\r \r\n"]) {
+    const src = 'plan "P" { let b=2 + # B' + eol + "3 }";
+    const once = formatChecked(src);
+    expect(once.parsed).toBe(true);
+    expect(once.formatted).toContain("+ # B\n");
+    expect(formatChecked(once.formatted)).toEqual(once);
+    const kept = formatChecked(src, { preserveLineEndings: true });
+    expect(kept.formatted).toContain("+ # B\r\n");
+    expect(formatChecked(kept.formatted, { preserveLineEndings: true })).toEqual(kept);
+  }
+});
