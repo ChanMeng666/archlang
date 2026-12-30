@@ -2984,9 +2984,9 @@ function repairStorey(
           p.cur = canon;
           moved = true;
         }
-        const cycleNote = `can't be placed without conflict — it cycles between ${cycle.length} positions (${cycle
+        const cycleNote = `repair cycles between ${cycle.length} positions (${cycle
           .map((c) => `(${c.x},${c.y})`)
-          .join(" ↔ ")}); parked on the lowest of them, adjust manually`;
+          .join(" ↔ ")}). These moves do not resolve the conflict. Move the piece manually.`;
         if (p.reasons.includes(STAIR_REASON)) p.heldNote = cycleNote;
         else note(p.id, cycleNote, spanOf(p.id, p.f.span));
         p.stuck = true;

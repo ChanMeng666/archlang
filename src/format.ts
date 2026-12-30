@@ -222,6 +222,12 @@ export interface FormatResult {
  * and to match mixed LF and CRLF lines on a best-effort basis.
  */
 export function formatChecked(source: string, options?: { preserveLineEndings?: boolean }): FormatResult {
+  return formatWithReadback(source, options?.preserveLineEndings ? sourceReprint : undefined);
+}
+
+// The playground calls format() with LF output. Keep the mixed-ending matcher
+// out of its bundle by passing it only from the opt-in entry above.
+function formatWithReadback(source: string, restoreEndings?: typeof sourceReprint): FormatResult {
   const { plan, diagnostics } = parse(source);
   // Never reformat broken input — a parse error could mean we'd drop or mangle
   // something. Return it verbatim (idempotent: a clean file re-formats to itself).
@@ -230,7 +236,7 @@ export function formatChecked(source: string, options?: { preserveLineEndings?: 
   // Every number `format()` prints is a literal the author wrote, so it prints losslessly:
   // the text reads back as the same double, never rounded to 0.001 mm (M.8).
   const printed = checkedPlan(plan, source, "fmt");
-  const formatted = options?.preserveLineEndings && printed !== undefined ? sourceReprint(source, printed) : printed;
+  const formatted = restoreEndings && printed !== undefined ? restoreEndings(source, printed) : printed;
   if (formatted !== undefined) return { formatted, parsed: true, diagnostics: [] };
   return {
     formatted: source,
@@ -252,7 +258,7 @@ export function format(source: string): string;
 /** Ask for the full result through the same lazy entry as the playground's Format button. */
 export function format(source: string, options: { checked: true }): FormatResult;
 export function format(source: string, options?: { checked: true }): string | FormatResult {
-  const result = formatChecked(source);
+  const result = formatWithReadback(source);
   return options?.checked ? result : result.formatted;
 }
 
