@@ -1575,7 +1575,7 @@ export const FIRST_SECS = 1.5;
 // The blocked entrance changed the desk warnings, the authoring repair and the D4 witness.
 // The dimension hints changed a diagnostic in the room-clear law. These tests exercise both
 // kinds of output through the public entry, often hundreds of places down the import order.
-const WALK_OR_DIMENSION = new Set([
+export const WALK_OR_DIMENSION = new Set([
   "src/analyze/circulation.ts",
   "src/analyze/egress-walk.ts",
   "src/analyze/nav-grid.ts",

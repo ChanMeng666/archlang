@@ -78,6 +78,7 @@ import {
   treeGuards,
   unseenFiles,
   WAKE_RULES,
+  WALK_OR_DIMENSION,
   wokenTests,
   wrongTools,
   // @ts-expect-error — a zero-dep .mjs script with no type declarations.
@@ -2161,6 +2162,33 @@ describe("planTests: what the gate runs for a change set", () => {
   describe("integration regressions (RM9.817)", () => {
     const { api, reader, author, corpus, law } = integrationFiles;
 
+    function expectCoverage(p: { picked: string[]; unrunRegressions: string[] }) {
+      const accounted = [...p.picked, ...p.unrunRegressions];
+      for (const file of [reader, author, corpus, law])
+        expect(
+          accounted.filter((f) => f === file),
+          file,
+        ).toHaveLength(1);
+    }
+
+    it("retains the eight original source triggers and all five test files", () => {
+      expect(WALK_OR_DIMENSION.size).toBeGreaterThanOrEqual(8);
+      for (const file of Object.values(integrationFiles)) expect(files).toContain(file);
+    });
+
+    it.each([...WALK_OR_DIMENSION] as string[])(
+      "accounts for all four suites on a single change to %s",
+      (file) => {
+        expect(files).toContain(file);
+        expect(existsSync(join(ROOT, file))).toBe(true);
+        const changed = [file];
+        const related = nearest(changed);
+        expect(related).toEqual(expect.arrayContaining([reader, author, corpus, law]));
+        expectCoverage(planTests({ ROOT, files, inputs, changed, related }));
+      },
+      10_000,
+    );
+
     it("replays RM9.755 and accounts for all four suites beyond the ordinary slots", () => {
       // git diff --name-only bba2df36a c74749067. CI checkouts need no branch history.
       const added = "test/walk-thresholds.test.ts";
@@ -2184,11 +2212,7 @@ test/main-entrance.test.ts
 ${added}`.split("\n");
       const p = planTests({ ROOT, files, inputs, changed, added, related: nearest(changed) });
       expect(p.picked).toEqual(expect.arrayContaining([added, reader, author]));
-      for (const file of [corpus, law])
-        expect(
-          [...p.picked, ...p.unrunRegressions].filter((f) => f === file),
-          file,
-        ).toHaveLength(1);
+      expectCoverage(p);
     }, 10_000);
 
     it("keeps every pre-RM9.817 pick for the same edits and spends only spare hand-written seconds", () => {
@@ -2233,8 +2257,7 @@ ${added}`.split("\n");
       const related = nearest(changed);
       const p = planTests({ ROOT, inputs, files, changed, related });
       expect(related).toEqual(expect.arrayContaining([reader, author, corpus, law]));
-      for (const file of [reader, author, corpus, law])
-        expect(p.unrunRegressions.includes(file), file).toBe(!p.picked.includes(file));
+      expectCoverage(p);
     }, 10_000);
 
     it("skips unrelated paths and removed suites and never lists a selected test as deferred", () => {
