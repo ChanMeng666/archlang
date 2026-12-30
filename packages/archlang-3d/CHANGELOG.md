@@ -5,7 +5,8 @@
 ### Fixed
 
 - On an L-shaped roof, a section exactly along a roof window's side now
-  shows an opening in the ceiling lining only when it cuts the window frame.
+  opens the ceiling lining when it cuts the window frame, and leaves it
+  whole when it does not. Before, it could do either wrongly.
 
 ## [0.20.2] - 2026-12-30
 
