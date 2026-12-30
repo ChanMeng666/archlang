@@ -294,7 +294,8 @@ suite("a single-storey plan is judged byte for byte as before (#365)", () => {
     "classroom-block": "da0a113fd2ebc2eea0703e8ed11600104be2f8ffd24e8fadd472ca07d8cf61e1",
     clinic: "c2f5da737a0abfb97fc44f7c0d6b0bb0a8e5b3c0d4d36e7265bed3cb2511363c",
     "corner-cafe": "e3de3e7eaa0539600bbea82092d9c9f89b9803494267f348ee5e2a2fc02662b1",
-    "courtyard-house": "afee25a805b1ee68bb13b4e6ff85aeccd2b4b58e286b1fa2e8ae16d07c9a674e",
+    // RM9.763 reports how many matching rooms exceed the maximum.
+    "courtyard-house": "0364e5ff93d53058b2ad2f5f77d57417c93854778842229667f8d9cd4caef400",
     "furnished-flat": "99638db1ec24f4cb876f4846605f0856f33330b694373f4d9050bb1978ec1007",
     "gallery-l": "330ae8a0f72e6082aa6f13252626067d9953aaaa17cd289e4d5eecf16770dde1",
     "garden-loft": "381c98c7a72bff9b72b1bb4bc386fec85b1ca6dde9df345bc31acd02b3bca9da",
@@ -313,7 +314,8 @@ suite("a single-storey plan is judged byte for byte as before (#365)", () => {
     remodel: "b8e496216ab2f8dc2436f184f91da6d8f36543d009a38d5dbf619f4e39e1f976",
     "sheet-notes": "ff97b591c3e15bb792819d58166a194272cfcd52ddc542204bf2db37074c9148",
     studio: "81c8607a83c919e8b6f2c67993e6c6a187331eccfdd5450ed24448bb3d5c21be",
-    "terrace-row": "22d586d12d1da0045d02dc3bcd79ffb552e1dfba0b1743681075a68585c96a6f",
+    // RM9.763 reports how many matching rooms exceed the maximum.
+    "terrace-row": "9c78f79a23034ae2f816a62cc01f05b303a4352b910279584d32a9499e7c4fc5",
     themed: "c94bceaa72367882111af9fe1075282cd751167bb6c392fec580379549833392",
     "tiny-house": "537818f0aecf557850a4f9a83b8f2f60e5df49ee8594c1a713958671c38d4625",
     "transit-hall": "b3ec3dc7475cc903c3393515a46886aeaf48ef90951607650ce41760c1a53587",

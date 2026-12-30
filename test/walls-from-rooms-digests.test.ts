@@ -32,9 +32,11 @@ const DIGESTS: [string, string][] = WHOLE.rows([
   // RM9.299: fridge redrawn (was 4c8d9e52). net room stamps and basis note (was 114be315); PS2.11e, see header; RM1.4: snapping is now reported (the twin's 850x2000 sofa and 450x600 basin under grid 100 raise W_GRID_SNAPPED; steps 629 -> 757, +128 = two DIAGNOSTIC_STEPS) (was a458ded6); CO.1 (RM-D56): its sizeless `against` fridge (600x650 on grid 100) raises W_GRID_SNAPPED too; with exactly that entry removed from compile() and describe() diagnostics, main's source through this compiler gives e481c569 again (was e481c569); CV13 (was 655771bf): twin source edited (the two chairs examples/two-bed gained); CV11-examples (was 4ecbf69b): example source edited (hob landings added)
   ["two-bed-twin", "74e094cfafd46c866a1dfe8404ccf5e87b577fc858f503be22a02326c6877ba3"],
   // net room stamps and basis note (was caaf25e6)
-  ["widen-4000", "db67bc7248967b740a249a5f5acd4a50d70bcb4546bfaa7115e57a1078b0cb57"],
+  // RM9.718 (was db67bc72). W_HABITABLE_NO_WINDOW hint only.
+  ["widen-4000", "a2c4046bfa305a2ca25a5923bff9f704a82cd0eab82faccb604aadc96c113966"],
   // RM1.5b: a printed negative half rounds away from zero (was 4bcce39a). net room stamps and basis note (was 5756d730)
-  ["widen-4500", "da677b037ffd174a572e88cc29ef93b337939d4413b6a0df0e7c84d1fc0f8728"],
+  // RM9.718 (was da677b03). W_HABITABLE_NO_WINDOW hint only.
+  ["widen-4500", "ecc32eacbfa51a3153f5220c69b68b67f2ab65454825c91c2afb097396cc9eb3"],
   ["courtyard", WHOLE.of("table:walls-from-rooms-plans#WALLS_FROM_ROOMS_PLANS[4][1]")],
   ["void-hole", WHOLE.of("table:walls-from-rooms-plans#WALLS_FROM_ROOMS_PLANS[5][1]")],
   ["instances", WHOLE.of("table:walls-from-rooms-plans#WALLS_FROM_ROOMS_PLANS[6][1]")],
