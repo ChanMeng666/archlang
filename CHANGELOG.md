@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 if a missing package will make the export fail. As before, copy the font directory
 `node_modules/@chanmeng666/archlang/dist/assets` to `assets` beside the bundle.
 
+### Changed
+
+- In the repository only: the offline candidate comparison records failed attempts and resumes with the remaining budget.
+
 ### Fixed
 
 - Vite 6 and 8 apps can now import `@chanmeng666/archlang` in development and build for production
