@@ -121,6 +121,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `lint --code` and `validate --code`.
   - Use `--accessible` only with SVG in `compile`, `watch`, `batch` and `md`. Drop the flag for
     text, PNG, PDF or DXF. In MCP `compile`, omit `accessible: true` for `txt` and `png`.
+
   Room filters count omitted fixture schedule rows. Completions past the end use the final
   cursor position. MCP identifies the storey in PNG warnings, omits local paths from tool
   errors and clarifies PNG pages, topic hints and input limits. The core now exports
