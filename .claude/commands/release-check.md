@@ -103,8 +103,9 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
    instead. A records-only push run (its `Changed paths` summary says "Record-only push") runs
    only Node 22. Read the newest full push run and check the latest nightly on `main` for
    environment drift. Every `Test …` shard, drift job and verdict must run and pass.
-   Fix failures on `main` before release. The bump commit's own push run gates
-   the publish: `release.yml`'s guard (`scripts/release-guard.sh`) refuses a tag whose commit lacks
+   Missing or skipped work blocks release. Fix failures on `main`. Unrelated jobs such as
+   `Secret scan` do not count here. The bump commit's own push run gates the publish.
+   `release.yml`'s guard (`scripts/release-guard.sh`) refuses a tag whose commit lacks
    green required checks, and one whose own push run was not full (every job, Node 18, Node 20 and
    Windows shards included, concluded `success` with no "nothing to run" step) or proven by a train or
    release PR's full run (`scripts/release-ci-run.mjs`). A records-only push run is

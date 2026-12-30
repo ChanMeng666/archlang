@@ -39,14 +39,29 @@ export function mergeReports(dir) {
 
   const near = [];
   const byDefault = [];
+  const valid = (row) => typeof row?.file === "string" && typeof row.test === "string" && Number.isFinite(row.ms);
   collect("near-limit", (part) => {
-    if (!Array.isArray(part.near) || !Array.isArray(part.byDefault)) throw new Error("invalid Windows report");
+    if (
+      !Array.isArray(part.near) ||
+      !part.near.every((row) => valid(row) && Number.isFinite(row.limit) && row.limit > 0) ||
+      !Array.isArray(part.byDefault) ||
+      !part.byDefault.every(valid)
+    )
+      throw new Error("invalid Windows report");
     for (const row of part.near) near.push(row);
     for (const row of part.byDefault) byDefault.push(row);
   });
   summary.push("\n## Windows Node 22\n\n", nearLimitReport(near), defaultLimitReport(byDefault));
-  const table = complete ? Object.fromEntries([...durations].sort(([a], [b]) => (a < b ? -1 : 1))) : undefined;
-  return { summary: summary.join(""), table };
+  const table = complete
+    ? Object.fromEntries([...durations].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+    : undefined;
+  // GitHub discards a step summary over 1 MiB. Preserve shard gaps and whole lines on overflow.
+  const bytes = Buffer.from(summary.join(""));
+  const limit = 1024 * 1024;
+  if (bytes.length <= limit) return { summary: bytes.toString(), table };
+  const note = `\nDetails truncated (step summary limit). Windows totals: ${near.length} near limit, ${byDefault.length} over the default threshold.\n`;
+  const end = bytes.lastIndexOf("\n", limit - Buffer.byteLength(note) - 1);
+  return { summary: bytes.toString("utf8", 0, end + 1) + note, table };
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {

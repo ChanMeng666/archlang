@@ -192,17 +192,18 @@ describe("ci.yml's vitest shard jobs", () => {
     expect(node22).toContain(reporter);
     // Naming reporters drops vitest's own `github-actions` one, so the shards name it.
     expect(node22).toContain("--reporter=github-actions");
-    const out = ["test-durations-$", "{{ matrix.shard }}.json"].join("");
+    const out = `test-durations-${expression("matrix.shard")}.json`;
     expect(node22).toContain(`TEST_DURATIONS_OUT: ${out}`);
     expect(node22).toContain(`path: ${out}`);
     const shard = nightlyJob("full-matrix");
     expect(shard).toContain(reporter);
     expect(shard).toContain("--reporter=github-actions");
-    expect(shard).toContain(`TEST_DURATIONS_OUT: ${runnerTemp}/${out}`);
+    expect(shard).toContain(`TEST_DURATIONS_OUT: ${expression("runner.temp")}/${out}`);
     expect(shard).not.toContain("--reporter=json");
   });
 });
 
+const expression = (value: string) => `\${{ ${value} }}`;
 const nightly = readFileSync(resolve(ROOT, ".github/workflows/nightly.yml"), "utf8").replaceAll("\r\n", "\n");
 const nightlyJob = (id: string) => {
   const block = nightly.split(`\n  ${id}:\n`)[1]?.split(/\n {2}[\w-]+:\n/)[0];
@@ -212,13 +213,16 @@ const nightlyJob = (id: string) => {
     .filter((line) => !/^\s*#/.test(line))
     .join("\n");
 };
-const runnerTemp = "${{ runner.temp }}";
 
 describe("nightly.yml's full matrix", () => {
   const shard = nightlyJob("full-matrix");
   const drift = nightlyJob("matrix-drift");
   const merge = nightlyJob("test-reports");
   const script = resolve(ROOT, "scripts/nightly-matrix.mjs");
+  const os = expression("matrix.os");
+  const node = expression("matrix.node");
+  const index = expression("matrix.shard");
+  const fraction = `${index}/${expression("matrix.total")}`;
   const platforms = [
     "ubuntu-latest / Node 18",
     "ubuntu-latest / Node 20",
@@ -263,18 +267,16 @@ describe("nightly.yml's full matrix", () => {
     ] as const) {
       expect(plan).toContain(`${key}: \${{ steps.plan.outputs.${key} }}`);
       expect(job).toContain("needs: test-plan");
-      expect(job).toContain("runs-on: ${{ matrix.os }}");
-      expect(job).toContain("node-version: ${{ matrix.node }}");
+      expect(job).toContain(`runs-on: ${os}`);
+      expect(job).toContain(`node-version: ${node}`);
       expect(job).toContain("fail-fast: false");
       expect(job).toContain(`matrix: \${{ fromJSON(needs.test-plan.outputs.${key}) }}`);
     }
     expect(drift).toContain("max-parallel: 2");
-    expect(shard).toContain(
-      "name: Test ${{ matrix.os }} / Node ${{ matrix.node }} / ${{ matrix.shard }}/${{ matrix.total }}",
-    );
+    expect(shard).toContain(`name: Test ${os} / Node ${node} / ${fraction}`);
     expect(shard).toContain("- name: Run test shard");
-    expect(shard).toContain("npx vitest run --shard=${{ matrix.shard }}/${{ matrix.total }}\n");
-    expect(drift).toContain("name: Test ${{ matrix.os }} / Node ${{ matrix.node }} / drift");
+    expect(shard).toContain(`npx vitest run --shard=${fraction}\n`);
+    expect(drift).toContain(`name: Test ${os} / Node ${node} / drift`);
     expect(drift).toContain("- name: Generated artifacts are in sync\n        run: npm run check:drift");
     expect(drift).not.toMatch(/continue-on-error|\n +if:/);
     expect(shard).not.toContain("check:drift");
@@ -283,14 +285,13 @@ describe("nightly.yml's full matrix", () => {
   it("keeps artifacts advisory and waits for both complete matrices, even after a failure", () => {
     const steps = shard.split("\n      - ");
     const upload = steps.find((s) => s.startsWith("name: Upload the shard report"));
-    expect(upload).toContain("if: ${{ always() && matrix.node == 22 }}");
-    expect(upload).toContain("name: nightly-part-${{ matrix.os }}-${{ matrix.shard }}");
-    expect(upload).toContain(
-      "${{ matrix.os == 'windows-latest' && 'near-limit' || 'test-durations' }}-${{ matrix.shard }}.json",
-    );
+    expect(upload).toContain(`if: ${expression("always() && matrix.node == 22")}`);
+    expect(upload).toContain(`name: nightly-part-${os}-${index}`);
+    const prefix = expression("matrix.os == 'windows-latest' && 'near-limit' || 'test-durations'");
+    expect(upload).toContain(`path: ${expression("runner.temp")}/${prefix}-${index}.json`);
     expect(steps.filter((s) => s.includes("continue-on-error"))).toEqual([upload]);
     expect(upload).toContain("continue-on-error: true");
-    expect(shard).toContain("NEAR_LIMIT_OUT: ${{ runner.temp }}/near-limit-${{ matrix.shard }}.json");
+    expect(shard).toContain(`NEAR_LIMIT_OUT: ${expression("runner.temp")}/near-limit-${index}.json`);
     expect(shard).toContain("matrix.os == 'windows-latest' && '--reporter=./scripts/slow-tests-reporter.mjs'");
     expect(shard).toContain("matrix.node == 22 && '--reporter=./test/durations-reporter.ts'");
     expect(merge).toContain("needs: [test-plan, full-matrix, matrix-drift]\n    if: always()");
@@ -364,7 +365,8 @@ describe("nightly.yml's full matrix", () => {
           const windows = new SlowTestsReporter();
           windows.onInit({ config: { root: dir, testTimeout: 5000 } });
           const ms = [6999, 7000, 9000, 2500, 2501, 3200][i - 1];
-          const task = { name: "case", type: "test", timeout: i <= 3 ? 10_000 : 5000, result: { duration: ms } };
+          const limit = i <= 3 ? { timeout: 10_000 } : { timeout: 5000 };
+          const task = { name: "case", type: "test", ...limit, result: { duration: ms } };
           windows.onFinished([{ filepath, tasks: [task] }]);
         }
         execFileSync(process.execPath, [resolve(ROOT, "scripts/nightly-reports.mjs")], {
@@ -403,12 +405,24 @@ describe("nightly.yml's full matrix", () => {
         expect(mergeReports(dir).table).toBeUndefined();
         duration(5);
         expect(Object.keys(mergeReports(dir).table)).toHaveLength(total);
+        const fourth = join(dir, "near-limit-4.json");
+        writeFileSync(fourth, JSON.stringify({ near: [null], byDefault: [] }));
+        const malformed = mergeReports(dir);
+        expect(malformed.summary).toContain("near-limit: 5/6 shards (partial, missing shards: 4)");
+        expect(malformed.table).toBeDefined();
+        const row = { file: "a.test.ts", test: "例".repeat(60_000), ms: 4000, limit: 5000 };
+        writeFileSync(fourth, JSON.stringify({ near: Array(6).fill(row), byDefault: [] }));
+        const large = mergeReports(dir).summary;
+        expect(Buffer.byteLength(large)).toBeLessThanOrEqual(1024 * 1024);
+        expect(large).toContain("Windows totals: 6 near limit");
+        expect(large).not.toContain("\uFFFD");
       } finally {
         warn.mockRestore();
       }
     });
   });
 });
+
 describe("test/durations-reporter.ts", () => {
   const file = (over: Partial<FileTiming>): FileTiming => ({
     filepath: join(ROOT, "test", "x.test.ts"),
