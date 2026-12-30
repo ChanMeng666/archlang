@@ -223,8 +223,9 @@ replaces the catalogue's clearance at any depth: `W_FURN_CLEARANCE` keeps runnin
   being the §4 measure (the smaller of the two sides). A zone also carries
   `columns_omitted: "budget" | "plan-budget"` when the step budget ran out before the columns were
   read (as a room's `adjacent_omitted`); `measured` is then the depth to everything else. A zone with
-  an `allow` lists the first 50 ids of pieces let in that stand nearer than `measured`, once each in
-  source order, in `allowed`. If any ids are left out, `allowed_omitted` counts them.
+  an `allow` lists up to 50 ids of pieces let in that stand nearer than `measured`, once each in
+  source order, in `allowed`. The list may be shorter if it reaches its work limit.
+  `allowed_omitted` counts any remaining qualifying ids.
 
 Plan JSON gains `against_edge`, `facing`, `clear_front`, `clear_sides` and `clear_allow` on `FurnitureJson`,
 additive, and round-trips them; a payload with `facing` re-emits `facing <id>` and not its
