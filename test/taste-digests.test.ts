@@ -365,6 +365,7 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { type ByteRow, expectByteRows } from "./helpers/byte-rows.js";
 import { LINT_PROFILES, lint, TASTE_PROFILE_NAMES, TASTE_PROFILES, taste } from "../src/index.js";
 import { sha256 } from "./helpers/digest.js";
 import { TASTE_SOURCES, TASTE_WORLD, tasteDigest } from "./helpers/taste-sources.js";
@@ -5145,6 +5146,7 @@ describe("taste digests", () => {
       ["369df2d32469b9ec5bc80369b42d638b2be05a7922c171f9c7124736be8a8629", "cn-residential-advisory"],
       ["85cd20fadbf3b914ddff8bb7c5b580a7e0b92b00bf7911a0e2200c66728ee4e7", "us-residential-advisory"],
     ] as const;
+    const rows: ByteRow[] = [];
     for (const [digest, profile] of previous) {
       const report = taste(source.src, { profile, world: TASTE_WORLD });
       const annotated = report.criteria.filter((c) => c.message.endsWith(note));
@@ -5153,8 +5155,9 @@ describe("taste digests", () => {
         profile,
       ).toEqual(["R3", "R14", "R38"]);
       for (const c of annotated) c.message = c.message.slice(0, -note.length);
-      expect(sha256(JSON.stringify(report)), profile).toBe(digest);
+      rows.push([profile, digest, sha256(JSON.stringify(report))]);
     }
+    expectByteRows(rows);
   });
 
   it("the table covers every source under every profile but the inheriting one, and nothing else", () => {
