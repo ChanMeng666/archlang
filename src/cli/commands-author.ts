@@ -892,21 +892,22 @@ export function cmdReroll(args: Args, io: CliIo): number {
  */
 export function cmdSuggest(args: Args, io: CliIo): number {
   return withSource(io, args, (source, input) => {
-    const resolved = resolvePlan(source, { world: makeNodeWorld(baseDirOf(io, input)) });
+    const opts = { world: makeNodeWorld(baseDirOf(io, input)) };
+    const resolved = resolvePlan(source, opts);
     if (args.json && !resolved.ir) {
       const errors = resolved.diagnostics.filter((d) => d.severity === "error");
       emitJson(io, { ok: false, suggestions: [], diagnostics: errors.map((d) => diagnosticToJson(source, d)) });
       // Advisory, as before. A caller distinguishes a refusal from an empty answer by ok.
       return EXIT.OK;
     }
-    const { suggestions, incomplete } = suggestResolved(source, resolved);
+    const { suggestions, incomplete } = suggestResolved(source, resolved, opts);
     if (args.json) {
       emitJson(io, { ok: true, suggestions, incomplete });
       return EXIT.OK;
     }
     if (incomplete) io.stderr.write("suggest: search incomplete because the step budget was exhausted.\n");
     if (suggestions.length === 0) {
-      if (!args.quiet && !incomplete) io.stdout.write("no topology suggestions\n");
+      if (!args.quiet && !incomplete) io.stdout.write("No suitable opening was found.\n");
       return EXIT.OK;
     }
     const lines: string[] = [];

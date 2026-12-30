@@ -10,15 +10,50 @@
 import { escapeHtml } from "./escape.js";
 import type { Suggestion } from "archlang";
 
-export function renderSuggest(
-  el: HTMLElement,
-  { suggestions, incomplete }: { suggestions: Suggestion[]; incomplete: boolean },
-): void {
+type Results = { suggestions: Suggestion[]; incomplete: boolean };
+
+/** Keep the exact source that produced the buttons. Refresh a stale panel
+ * without applying an edit, even if a new plan reuses the same names. A search that could not
+ * run answers nothing and leaves the panel as it was. */
+export function suggestionActions(
+  search: (source: string) => Promise<Results | undefined>,
+  show: (results: Results) => void,
+  load: (source: string) => void,
+) {
+  let displayed: { source: string; results: Results } | undefined;
+  const refresh = async (source: string) => {
+    const results = await search(source);
+    if (!results) return;
+    displayed = { source, results };
+    show(results);
+    return results;
+  };
+  /** True once inserted, false when the panel was stale and has been drawn again. */
+  const insert = async (source: string, stmt: string, level?: number) => {
+    const hint =
+      displayed?.source === source
+        ? displayed.results.suggestions.find(
+            (s) => s.level === level && s.candidates.some((c) => c.insertText === stmt),
+          )
+        : undefined;
+    const close = hint?.insertAt ?? (level === undefined ? source.lastIndexOf("}") : -1);
+    if (!hint || close < 0 || source[close] !== "}") {
+      return (await refresh(source)) ? false : undefined;
+    }
+    const eol = source.includes("\r\n") ? "\r\n" : "\n";
+    const next = source.slice(0, close) + eol + stmt + eol + source.slice(close);
+    load(next);
+    await refresh(next);
+    return true;
+  };
+  return { refresh, insert };
+}
+
+export function renderSuggest(el: HTMLElement, { suggestions, incomplete }: Results): void {
   el.hidden = false;
   const notice = incomplete ? `<p class="repair-note">Search incomplete. The step budget was reached.</p>` : "";
   if (suggestions.length === 0) {
-    el.innerHTML =
-      notice || `<p class="repair-none">Nothing to suggest — no unreachable room or windowless bedroom.</p>`;
+    el.innerHTML = notice || `<p class="repair-none">No suitable opening was found.</p>`;
     return;
   }
 
