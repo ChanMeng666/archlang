@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**198 errors** · **144 warnings**
+**201 errors** · **145 warnings**
 
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
@@ -212,6 +212,9 @@ Errors can never be expected.
 | [`E_WALL_BETWEEN_OPEN`](#e_wall_between_open) | error | A wall, door, window or opening is written on an edge a `walls from rooms` clause declares open. |
 | [`E_WALL_BETWEEN_ROOM`](#e_wall_between_room) | error | A `walls from rooms` clause names a room it cannot act on. |
 | [`E_WALL_BETWEEN_WIDTH`](#e_wall_between_width) | error | An `open between` opening does not fit the clear span of its edge. |
+| [`E_WALL_FACE`](#e_wall_face) | error | A measured wall needs one side and a single horizontal or vertical run. |
+| [`E_WALL_FACE_CORNER`](#e_wall_face_corner) | error | Measured walls cannot form the requested joint. |
+| [`E_WALL_FACE_GRID`](#e_wall_face_grid) | error | Half the wall thickness falls between grid lines. |
 | [`E_WALL_ID_RESERVED`](#e_wall_id_reserved) | error | An authored wall takes the id the derived exterior ring has in this plan or component. |
 | [`E_WALL_THICKNESS`](#e_wall_thickness) | error | Wall must have a positive thickness. |
 | [`E_WHILE_LIMIT`](#e_while_limit) | error | `while` exceeded its iteration cap. |
@@ -356,6 +359,7 @@ Errors can never be expected.
 | [`W_UNKNOWN_THEME`](#w_unknown_theme) | warning | Unknown theme name; the plan is drawn in the default theme. |
 | [`W_UNKNOWN_THEME_KEY`](#w_unknown_theme_key) | warning | Unknown theme key. |
 | [`W_WALL_END_SHORT`](#w_wall_end_short) | warning | A wall stops a few millimetres short of the wall it runs toward. |
+| [`W_WALL_FACE_OVERRUN`](#w_wall_face_overrun) | warning | An unpaired wall end projects past the other wall's far face. |
 | [`W_WALL_OUTSIDE_SHELL`](#w_wall_outside_shell) | warning | An interior wall extends outside the building shell. |
 | [`W_WC_SIDE_CLEARANCE`](#w_wc_side_clearance) | warning | A WC's centreline is too close to a wall, column or fixture at its side. |
 | [`W_WET_ROOM_DOOR`](#w_wet_room_door) | warning | A bathroom or WC has no door, opens onto a kitchen, or is a passage. |
@@ -3861,6 +3865,64 @@ room id=b at (4000,0) size 3000x3000
 walls from rooms exterior 200 partition 100 { open between a and b width 2000 }   # fixed: within the clear span
 ```
 
+## E_WALL_FACE
+
+*error* — A measured wall needs one side and a single horizontal or vertical run.
+
+**Cause.** The face is the edge you measured, read from the first point to the second. A bend, arc, closed path or room relation has no single straight face here. A plugin that replaces the built-in wall resolver cannot use this clause.
+
+**Fix.** Write `face left` or `face right` just before two distinct points on one horizontal or vertical line.
+
+```arch static
+wall exterior thickness 200 face { (0,0) (4000,0) }
+```
+
+**Fixed.**
+
+```arch static
+wall exterior thickness 200 face left { (0,0) (4000,0) }
+```
+
+## E_WALL_FACE_CORNER
+
+*error* — Measured walls cannot form the requested joint.
+
+**Cause.** Two ends at one measured point must turn from outside to outside or inside to inside, or continue flush. A third end, a reversal, a collapsed centreline or a competing cap can prevent that joint.
+
+**Fix.** Check the two sides and the shared point. For a different joint, give both centrelines.
+
+```arch static
+wall exterior thickness 720 face left { (0,0) (3000,0) }
+wall exterior thickness 600 face right { (3000,0) (6000,0) }
+```
+
+**Fixed.**
+
+```arch static
+wall exterior thickness 720 face left { (0,0) (3000,0) }
+wall exterior thickness 600 face left { (3000,0) (6000,0) }
+```
+
+## E_WALL_FACE_GRID
+
+*error* — Half the wall thickness falls between grid lines.
+
+**Cause.** Moving the centreline to the next grid line would also move the measured face.
+
+**Fix.** Use a grid that divides the half thickness, such as `grid 5` for a 210 mm wall.
+
+```arch static
+grid 10
+wall partition thickness 210 face left { (0,0) (4000,0) }
+```
+
+**Fixed.**
+
+```arch static
+grid 5
+wall partition thickness 210 face left { (0,0) (4000,0) }
+```
+
 ## E_WALL_ID_RESERVED
 
 *error* — An authored wall takes the id the derived exterior ring has in this plan or component.
@@ -7278,6 +7340,28 @@ wall id=p partition thickness 100 { (4000,230) (4000,5000) }   # lint: measured 
 grid 10
 wall id=a exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }
 wall id=p partition thickness 100 { (4000,0) (4000,5000) }   # fixed: it meets the top wall
+```
+
+## W_WALL_FACE_OVERRUN
+
+*warning* — An unpaired wall end projects past the other wall's far face.
+
+**Expect.** This warning cannot be expected.
+
+**Cause.** At least one wall uses a measured face. The end still touches the transverse wall, but its cap sticks out. The compiler keeps the projection.
+
+**Fix.** Check the reference lines and coordinates. To join the walls, use the same measured vertex or write both walls to the same centreline joint.
+
+```arch static
+wall exterior thickness 720 face left { (0,0) (7520,0) }
+wall exterior thickness 660 face left { (7520,1) (7520,8000) }
+```
+
+**Fixed.**
+
+```arch static
+wall exterior thickness 720 face left { (0,0) (7520,0) }
+wall exterior thickness 660 face left { (7520,0) (7520,8000) }
 ```
 
 ## W_WALL_OUTSIDE_SHELL

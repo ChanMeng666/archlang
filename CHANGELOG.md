@@ -93,6 +93,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   thicker wall gets the click. Clicking a room label's line or dot inside a dashed
   outline selects the room. If the eight-second limit expires, the playground keeps
   any wall lines and dots already received. Other shapes remain selectable.
+- Write a straight horizontal or vertical wall by its measured edge with `face left` or
+  `face right`. Two matching face endpoints can form a corner even when the walls
+  differ in thickness. A warning points out an unpaired end that sticks out.
 - The install guide links to the source for the playground and both MCP servers. It explains
   when sharing a plan sends it to a server.
 - In the repository only: the editor-host examples pair ten shortcut drafts that pass strict

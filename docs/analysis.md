@@ -1393,12 +1393,13 @@ Without `--json` the human summary gains one line, e.g.
 
 `describe(src, { facts: ["provenance"] })` — `archlang describe plan.arch --facts provenance --json`
 — adds `provenance`: for every element, the form its position was written in. `depends` lists
-what a whole statement reads; this fact reads only what positions the element (never its size,
-thickness, label or height) and says which of five forms it is:
+what a whole statement reads. This fact reads only what positions the element. For a wall
+written with `face`, that includes the thickness that offsets the centreline from the
+measured points. The five forms are listed below.
 
 | `how` | Meaning |
 |---|---|
-| `literal` | every coordinate is one written number (`at (0,0)`, a wall's points and the radius of each `arc` edge) |
+| `literal` | every positioning value is one written number (`at (0,0)`, a wall's points and the radius of each `arc` edge, or the thickness of a `face` wall) |
 | `computed` | a coordinate is an expression: `params` are the names it reads (a `let`, a component or function parameter, a `for` variable), `on` the rooms whose edge it reads (`r.right`), `axes` the positioning-axis labels |
 | `relative` | it stands from another element: `relation` is the clause's word and `to` the ids it names. What the clause's own values read (a `gap`, an `at <pos>`, an `offset`, an `inset`, a roof's `overhang` and `verge`) is listed as `params`, `on` and `axes`, and so is the room a piece `against wall … in <room>` takes its side from when no `side` is written; with none of them, they are written numbers or defaults |
 | `derived` | no statement of its own positions it: a wall `walls from rooms` derived (in `derived_walls[]`) or the opening of an `open between` clause |
