@@ -300,7 +300,7 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
       named(word.length <= 80 ? d : { severity: "error", code: d.code, span: d.span, message: "Unknown room edge." }),
     wall(attach: OpeningAttach, segs: readonly WallSegment[], total: number, raw: number) {
       const s = segs[0];
-      const vertical = s && s.a.x === s.b.x;
+      const vertical = !!s && s.a.x === s.b.x;
       if (segs.length !== 1 || !s || s.arc || (!vertical && s.a.y !== s.b.y))
         return error("Use one horizontal or vertical segment, a straight room edge, a room pair or the centre.");
       const axis = vertical ? "y" : "x";
