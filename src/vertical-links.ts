@@ -26,6 +26,7 @@ import {
   flightEnd,
   runAxis,
 } from "./vertical.js";
+import { chargeSteps, withStepMeter } from "./expr.js";
 import { entryEdges } from "./vertical-entry.js";
 
 /**
@@ -369,6 +370,8 @@ export interface VerticalReach {
 export interface StoreySeeds {
   exterior: boolean;
   rooms: string[];
+  /** A first arrival cannot walk through this room on its way to the boarding stop. */
+  avoid?: string | null;
 }
 
 /**
@@ -511,7 +514,10 @@ function roomAwareReach(
   connections: readonly VerticalConnection[],
   isGrounded: (level: number) => boolean,
   roomReach: StoreyRoomReach,
+  travelByShaft = new Map<VerticalConnection, ReturnType<typeof escalatorTravels>>(),
+  cut?: { level: number; room: string },
 ): ReachState {
+  if (cut) chargeSteps(levels.length);
   // `grounded` is pure but not cheap (the callers build an access graph per call), and the
   // loop below asks it once per stop per pass — ask each storey once.
   const groundedMemo = new Map<number, boolean>();
@@ -534,7 +540,13 @@ function roomAwareReach(
   const liveOn = (level: number): ReadonlySet<string> => {
     let s = live.get(level);
     if (!s) {
-      s = roomReach(level, { exterior: grounded(level), rooms: [...(seedRooms.get(level) ?? [])] });
+      const rooms = seedRooms.get(level) ?? [];
+      if (cut) chargeSteps(rooms.length);
+      s = roomReach(level, {
+        exterior: grounded(level),
+        rooms: [...rooms],
+        ...(cut ? { avoid: cut.level === level ? cut.room : null } : {}),
+      });
       live.set(level, s);
     }
     return s;
@@ -544,10 +556,12 @@ function roomAwareReach(
   const active = (stop: VerticalStop, toward: "below" | "above"): boolean => {
     if (!reachable.has(stop.level)) return false;
     const room = roomToward(stop, toward);
+    if (cut?.level === stop.level && cut.room === room) return false;
     return room === null || liveOn(stop.level).has(room);
   };
   /** A person arrives on `stop` by shaft `id`, in `room` if it stands in one; whether that grew anything. */
   const land = (id: string, stop: VerticalStop, room: string | null): boolean => {
+    if (cut?.level === stop.level && cut.room === room) return false;
     noteLanded(landed, stop.level, id);
     let grew = false;
     if (!reachable.has(stop.level)) {
@@ -556,13 +570,14 @@ function roomAwareReach(
     }
     if (room === null) return grew;
     const seeds = seedRooms.get(stop.level) ?? [];
+    if (cut) chargeSteps(seeds.length);
     if (!seeds.includes(room)) {
       seeds.push(room);
       seedRooms.set(stop.level, seeds);
       live.delete(stop.level);
       grew = true;
     }
-    if (grounded(stop.level)) return grew;
+    if (cut || grounded(stop.level)) return grew;
     const list = arrivalRooms.get(stop.level) ?? [];
     if (!list.includes(room)) {
       list.push(room);
@@ -574,8 +589,11 @@ function roomAwareReach(
   for (;;) {
     let grew = false;
     for (const c of connections) {
-      const travel = escalatorTravels(levels, c);
-      if (travel || c.stops.some((s) => s.steps_off)) {
+      if (cut) chargeSteps(c.stops.length);
+      if (!travelByShaft.has(c)) travelByShaft.set(c, escalatorTravels(levels, c));
+      const travel = travelByShaft.get(c);
+      // With a room cut, ride even a through car one stop at a time: no jumping the cut.
+      if (cut || travel || c.stops.some((s) => s.steps_off)) {
         // Two ends in two rooms: each flight goes from the room it leaves to the room it reaches. And an escalator
         // that carries one way (M.4): each pair of stops, only in its direction.
         for (const [i, stop] of c.stops.entries()) {
@@ -593,6 +611,7 @@ function roomAwareReach(
     if (!grew) break;
   }
   const landedRooms = new Map<number, string[]>();
+  if (cut) return { reachable, arrivalRooms, landed, landedRooms, active };
   for (const [level, rooms] of seedRooms) {
     if (!grounded(level)) continue;
     const own = roomReach(level, { exterior: true, rooms: [] });
@@ -635,8 +654,8 @@ export interface ArrivingRun {
   /** The room stepped off into: for a stair or an escalator the room at that edge, not through a solid wall
    *  ({@link roomAtEdge}); else the room the run stands in ({@link roomOfVertical}); `null` for none. */
   room: string | null;
-  /** The sides a person arrives from: a neighbouring stop they can be at without having crossed this
-   *  storey. A stair they only come BACK down (or up) by, from a floor reached through this one,
+  /** The sides a person arrives from: a neighbouring stop they can be at without having crossed the
+   *  room they step off in. A stair they only come BACK down (or up) by, from a floor reached through that room,
    *  has that side false. */
   from: { below: boolean; above: boolean };
 }
@@ -650,11 +669,10 @@ export interface ArrivingRun {
  *
  * **Arrival sides.** For a run r standing in a room on storey L, a neighbouring stop of r's
  * shaft (the stop on the storey below L, or above it) is an arrival side when it is ACTIVE
- * in the building with L REMOVED — the same room-aware `(storey, room)` reachability
- * {@link verticalReach} computes, with every shaft cut at L so no shaft relays through it.
- * So the side is where a person can come FROM without having been on L first. A run with
- * no arrival side is not an arrival on L — nobody arrives by it: a flight leaving L for a
- * floor reachable only through L (`s1` up to L, `s2` on up from L) is boarded on L, not
+ * without passing through the room they step off in. A path avoiding L altogether proves
+ * this immediately. Otherwise retry with that room alone removed, so a transfer through
+ * another room on L counts but coming back by the only flight out of a room does not.
+ * A flight leaving L for a floor reachable only through that room is boarded there, not
  * stepped off. `arrivalRooms` is untouched by this; it keeps its own definition.
  *
  * **The arrival edge is the HEAD of the flight from that side.** Arriving from the stop
@@ -691,58 +709,92 @@ export function arrivalRuns(
   };
   const connections = verticalConnections(levels);
   const byId = new Map(connections.map((c) => [c.id, c]));
-  const full = reachOver(levels, connections, grounded, roomReach);
-  const runOn = (level: number, id: string): RVertical | undefined =>
-    levels.find((l) => l.level === level)?.ir.elements.find((e): e is RVertical => isVertical(e) && e.id === id);
-  const out = new Map<number, ArrivingRun[]>();
-  for (const l of levels) {
-    if (grounded(l.level) || !full.reachable.has(l.level)) continue;
-    let without: ReachState | undefined;
-    let lifts: ReadonlyMap<string, RectEdge[]> | undefined;
-    let rooms: RRoom[] | undefined;
-    let around: WallBarriers | undefined;
-    const runs: ArrivingRun[] = [];
-    const seen = new Set<string>();
-    for (const run of verticalsOf(l.ir)) {
-      if (seen.has(run.id)) continue; // one stop per storey, as `verticalConnections` reads it
-      seen.add(run.id);
-      const c = byId.get(run.id);
-      const at = c ? c.levels.indexOf(l.level) : -1;
-      if (!c || at < 0 || (c.stops[at]!.room === null && c.stops[at]!.steps_off === undefined)) continue;
-      without ??= reachOver(
-        levels.filter((x) => x.level !== l.level),
-        cutAt(connections, l.level),
-        grounded,
-        roomReach,
-      );
-      // An escalator carries one way when both its stops say so (M.4, {@link escalatorTravel}).
-      const below =
-        at > 0 &&
-        escalatorTravel(run, runOn(c.levels[at - 1]!, run.id), run) !== "down" &&
-        without.active(c.stops[at - 1]!, "above");
-      const above =
-        at < c.stops.length - 1 &&
-        escalatorTravel(run, run, runOn(c.levels[at + 1]!, run.id)) !== "up" &&
-        without.active(c.stops[at + 1]!, "below");
-      if (!below && !above) continue; // nobody arrives by it: it is boarded here
-      if (run.kind === "elevator") lifts ??= liftSidesOn(l.ir);
-      const sides = run.kind === "elevator" ? lifts!.get(run.id) : undefined;
-      const end = sides
-        ? { edges: sides, flight: run }
-        : arrivalOn(
-            run,
-            below,
-            above,
-            runOn(c.levels[below ? at - 1 : at + 1]!, run.id),
-            c.levels[below ? at - 2 : at + 2] !== undefined,
+  const travel = new Map<VerticalConnection, ReturnType<typeof escalatorTravels>>();
+  const full = roomReach
+    ? roomAwareReach(levels, connections, grounded, roomReach, travel)
+    : reachOver(levels, connections, grounded);
+  // If the extra searches run out of steps, use only whole-storey proofs throughout,
+  // never a prefix chosen by the order in which the shafts were drawn.
+  return read(true) ?? read(false)!;
+
+  function read(retry: boolean): Map<number, ArrivingRun[]> | undefined {
+    let spent = 0;
+    const runOn = (level: number, id: string): RVertical | undefined =>
+      levels.find((l) => l.level === level)?.ir.elements.find((e): e is RVertical => isVertical(e) && e.id === id);
+    const out = new Map<number, ArrivingRun[]>();
+    for (const l of levels) {
+      if (grounded(l.level) || !full.reachable.has(l.level)) continue;
+      let without: ReachState | undefined;
+      const cuts = new Map<string, ReachState>();
+      let stopped = false;
+      // A first visit to another room on this storey can be part of the approach.
+      // Only retry a side the cheaper whole-storey cut lost. Share a bounded meter
+      // across these extra searches, and one result per excluded (storey, room).
+      const arrives = (room: string | null, stop: VerticalStop, toward: "below" | "above"): boolean => {
+        if (without!.active(stop, toward)) return true;
+        if (!retry || !roomReach || room === null || !full.active(stop, toward)) return false;
+        let state = cuts.get(room);
+        if (!state) {
+          const run = withStepMeter(spent, () =>
+            roomAwareReach(levels, connections, grounded, roomReach, travel, { level: l.level, room }),
           );
-      rooms ??= l.ir.elements.filter((e): e is RRoom => e.kind === "room");
-      around ??= barriersOf(l.ir);
-      runs.push({ run, ...end, room: roomSteppedInto(end, rooms, around), from: { below, above } });
+          spent = run.used;
+          if ("signal" in run) {
+            stopped = true;
+            return false;
+          }
+          state = run.value;
+          cuts.set(room, state);
+        }
+        return state.active(stop, toward);
+      };
+      let lifts: ReadonlyMap<string, RectEdge[]> | undefined;
+      let rooms: RRoom[] | undefined;
+      let around: WallBarriers | undefined;
+      const runs: ArrivingRun[] = [];
+      const seen = new Set<string>();
+      for (const run of verticalsOf(l.ir)) {
+        if (seen.has(run.id)) continue; // one stop per storey, as `verticalConnections` reads it
+        seen.add(run.id);
+        const c = byId.get(run.id);
+        const at = c ? c.levels.indexOf(l.level) : -1;
+        if (!c || at < 0 || (c.stops[at]!.room === null && c.stops[at]!.steps_off === undefined)) continue;
+        without ??= reachOver(
+          levels.filter((x) => x.level !== l.level),
+          cutAt(connections, l.level),
+          grounded,
+          roomReach,
+        );
+        // An escalator carries one way when both its stops say so (M.4, {@link escalatorTravel}).
+        const below =
+          at > 0 &&
+          escalatorTravel(run, runOn(c.levels[at - 1]!, run.id), run) !== "down" &&
+          arrives(roomToward(c.stops[at]!, "below"), c.stops[at - 1]!, "above");
+        const above =
+          at < c.stops.length - 1 &&
+          escalatorTravel(run, run, runOn(c.levels[at + 1]!, run.id)) !== "up" &&
+          arrives(roomToward(c.stops[at]!, "above"), c.stops[at + 1]!, "below");
+        if (stopped) return undefined;
+        if (!below && !above) continue; // nobody arrives by it: it is boarded here
+        if (run.kind === "elevator") lifts ??= liftSidesOn(l.ir);
+        const sides = run.kind === "elevator" ? lifts!.get(run.id) : undefined;
+        const end = sides
+          ? { edges: sides, flight: run }
+          : arrivalOn(
+              run,
+              below,
+              above,
+              runOn(c.levels[below ? at - 1 : at + 1]!, run.id),
+              c.levels[below ? at - 2 : at + 2] !== undefined,
+            );
+        rooms ??= l.ir.elements.filter((e): e is RRoom => e.kind === "room");
+        around ??= barriersOf(l.ir);
+        runs.push({ run, ...end, room: roomSteppedInto(end, rooms, around), from: { below, above } });
+      }
+      if (runs.length > 0) out.set(l.level, runs);
     }
-    if (runs.length > 0) out.set(l.level, runs);
+    return out;
   }
-  return out;
 }
 
 /**
@@ -753,7 +805,7 @@ export function arrivalRuns(
  * That room is no arrival: nobody is in it before they have walked to it from where they did arrive,
  * and counting it as one hid the bedroom they crossed on the way (`W_ROOM_VIA_PRIVATE`).
  *
- * A side of a stop counts when the stop on that side can be reached without this storey, which
+ * A side of a stop counts when the stop on that side can be reached without its arrival room, which
  * {@link arrivalRuns} has already worked out ({@link ArrivingRun.from}; a run nobody arrives by is
  * not listed, and neither of its sides counts). The room is the room toward that side
  * ({@link roomToward}): the two ends of one stair where they part (`steps_off`), and the two stairs
