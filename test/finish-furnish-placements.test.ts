@@ -67,3 +67,14 @@ it("keeps the same room id independent on two floors", () => {
   expect(result.changes.map((c) => c.level)).toEqual([0]);
   expect(result.unresolved).toContainEqual(expect.objectContaining({ room: "r", level: 1 }));
 });
+
+it.each([0, 900, 1600])("keeps the wall under a window with sill %i solid for placement", (sill) => {
+  const source = plan(dining, partition(100), `window on w at center width 2000 sill ${sill}`);
+  expect(furnish(source).source).toBe(source);
+});
+
+it("leaves an authored table alone and does not change the lint tolerance", () => {
+  const source = plan(dining, partition(30), "furniture dining_table in r anchor center size 1800x1500 rotate 0");
+  expect(furnish(source).source).toBe(source);
+  expect(lint(source).map((d) => d.code)).not.toContain("W_FURNITURE_WALL_COLLISION");
+});

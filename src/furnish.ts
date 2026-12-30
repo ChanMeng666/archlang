@@ -628,7 +628,7 @@ export function furnishStage(
     /** Is `r` on the floor under the stair landing the door stands on (RM9.491)? */
     const above = (d: RDoor | ROpening, r: BBox): boolean => aboveAt(d, r, lintCtx.verticals);
     const passages = [...doors, ...openings];
-    const offWalls = clearOfWalls(segs, [...passages, ...windows]);
+    const offWalls = clearOfWalls(segs, passages);
     const { parts } = floorColumns(lintCtx);
     const take = ownAllowance();
     /** Is the piece off every column, and its front not closed by one, as `W_FURNITURE_OVERLAP` and
@@ -752,7 +752,14 @@ export function furnishStage(
         const text = "stmts" in paste ? paste.stmts[0] : undefined;
         if (text === undefined || text.includes(" at (")) return null;
         budget--;
-        if (refusal(render([...placed.map((p) => p.text), text])) !== null) return null;
+        const candidate = render([...placed.map((p) => p.text), text]);
+        if (refusal(candidate) !== null) return null;
+        // The hint comes from lint's search, outside Site.fits. Read the actual
+        // footprint on this floor before accepting its more permissive placement.
+        const result = resolvePlan(candidate, env);
+        const floor = st.level === undefined ? result.ir : result.levels.find((l) => l.level === st.level)?.ir;
+        if (!floor || floor.elements.some((e) => e.kind === "furniture" && e.room === room.id && !offWalls(footOf(e))))
+          return null;
         // Only `text` and `use` are read from here on (accept, and the next settle question);
         // the geometry fields describe no candidate of the stage's own and are left empty.
         return {
@@ -2091,13 +2098,11 @@ class Site {
 
 /**
  * The clear floor excludes the whole wall thickness, even below the collision
- * rule's reporting tolerance. Only openings hosted on this segment can cut it.
+ * rule's reporting tolerance. Cut only floor-level doors and cased openings
+ * on their host segment. Even floor-length glazing is not a passage.
  * Share the index and allowance across all the storey's proposals and retries.
  */
-function clearOfWalls(
-  segs: readonly WallSegment[],
-  openings: readonly (RDoor | ROpening | RWindow)[],
-): (r: BBox) => boolean {
+function clearOfWalls(segs: readonly WallSegment[], openings: readonly (RDoor | ROpening)[]): (r: BBox) => boolean {
   const take = ownAllowance();
   const short = new Error("wall allowance");
   const pay = (n: number): void => {
@@ -2105,9 +2110,9 @@ function clearOfWalls(
   };
   if (!take(segs.length + openings.length)) return () => false;
   const key = (s: WallSegment) => `${s.wallId}|${s.index}`;
-  const cuts = new Map<string, (RDoor | ROpening | RWindow)[]>();
+  const cuts = new Map<string, (RDoor | ROpening)[]>();
   for (const o of openings) {
-    if (!o.host) continue;
+    if (!o.host || (o.kind === "door" && o.sill)) continue;
     const k = key(o.host);
     const list = cuts.get(k) ?? [];
     list.push(o);
