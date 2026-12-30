@@ -96,7 +96,9 @@ describe("an unmet adjacency names who, what holds and the next step", () => {
     const join = { adjacency: { requiredEdges: { a: ["b"] }, source: "join" } };
     const window = feedbackForResult(validateIntent(bare, light))[0]!.split("`")[1]!;
     const door = feedbackForResult(validateIntent(bare, join))[0]!.split("`")[1]!;
-    const examples = ERROR_CATALOG.E_INTENT_NOT_ADJACENT!.fix.split("`");
+    const fix = ERROR_CATALOG.E_INTENT_NOT_ADJACENT!.fix;
+    expect(fix).toContain("Replace `a` and `b` with your two room ids");
+    const examples = fix.split("`");
     expect([window, door, examples[1], examples[3]]).toEqual([
       "window on <wall> at <pos> width 900",
       "door between a and b at center width 800",

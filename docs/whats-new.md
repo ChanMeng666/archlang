@@ -623,7 +623,10 @@ A rectangle names its sides instead, as a balcony does: `void at (5000,2000) siz
 
 ## Playground knobs
 
-In the [playground](https://playground.archlang.uk/), a top-level `let` can get a slider for a positive number literal, bare or in mm, cm or m. Declare it once and leave it unassigned. The range is roughly 40% each way, rounded to whole steps. Lengths step by the grid (50 mm by default) and need room for a positive value on each side. Bare integers below 20 or with a count name (`N`, `NUM` or a name containing `count`) step by one and stay at least one.
+In the [playground](https://playground.archlang.uk/), a top-level `let` can get a slider for a positive number literal, bare or in mm, cm or m. Declare it once and leave it unassigned. The slider depends on the literal and its name.
+
+- A bare integer is a count if it is below 20 or its name contains `count` anywhere or `N` or `NUM` as a whole underscore-separated part (case-insensitive). For example, `bay_Num` qualifies and `bayNumber` does not. Counts step by one. The endpoints round 60% and 140% of the value to integers, extending at least one step each way where possible and never going below one.
+- All other literals are lengths, including numbers with units. A slider needs at least 1.25 grid steps (one step is the positive plan grid, otherwise 50 mm). It starts at the written value and reaches 40% each way, rounded to whole steps, keeping the minimum positive. On a 100 mm grid, 124 mm has no slider and 125 mm gives stops at 25, 125 and 225 mm.
 
 For example, `grid 100 let D = 100 let N = 2 let W = 3000` gives no slider for `D`, a count from 1 to 3 for `N` and a length from 1800 to 4200 for `W`. Dragging changes only that number. A value that does not compile snaps back. `examples/knob-flat.arch` is written for it: three `let`s size the whole flat, the rooms are placed by relation and the walls come from the rooms, so every combination of the three compiles with no error and no lint finding.
 

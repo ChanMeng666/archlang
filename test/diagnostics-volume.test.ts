@@ -215,7 +215,7 @@ describe("diagnostics are capped at MAX_DIAGNOSTICS, then one E_DIAGNOSTIC_LIMIT
       expect(r.diagnostics.filter((d) => d.code === "E_DIAGNOSTIC_LIMIT")).toHaveLength(1);
       expect(r.errors).toHaveLength(r.diagnostics.filter((d) => d.severity === "error").length);
       expect(r.svg).toBe("");
-      // The span is the byte just past the 500th diagnostic's span.
+      // The marker takes one UTF-16 code unit after the 500th span, or none at EOF.
       const kept = r.diagnostics[MAX_DIAGNOSTICS - 1]!;
       const at = kept.span ? kept.span.end : src.length;
       expect(last.span).toEqual({ start: at, end: Math.min(at + 1, src.length) });

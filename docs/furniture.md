@@ -26,7 +26,7 @@ non-absolute modes derive the piece's rotation for you.
 
 | Mode | Grammar | You give | ArchLang derives |
 |------|---------|----------|------------------|
-| **Absolute** | `furniture <kind> at (x,y) [size <w>x<h>] [rotate 0\|90\|180\|270] [in <room>]` | corner, footprint (optional for a kind that has one), optional quarter-turn | nothing — what you write is what's drawn, plus the **footprint**, turned by `rotate`, if the kind has one and you omit `size` |
+| **Absolute** | `furniture <kind> at (x,y) [size <w>x<h>] [rotate <degrees>] [in <room>]` | corner, footprint (optional for a kind that has one), optional quarter-turn | nothing — what you write is what's drawn, plus the **footprint**, turned by `rotate`, if the kind has one and you omit `size` |
 | **Against wall** | `furniture <kind> against wall <ref> [segment <n>] [offset <mm>] [side left\|right] [size <along>x<depth>] [in <room>]` | which wall, how far along, optionally a depth | the position **and** the rotation, from the wall — plus the **footprint**, if the kind has one and you omit `size` |
 | **In a room** | `furniture <kind> in <room> centered\|anchor <a> [flush] [inset <mm>] [size <w>x<h>] [rotate …]` | which room, which corner/edge, footprint (optional for a kind that has one) | the position from the room's box (or, with `flush`, from the backing wall's face), and — for a kind whose facing means something — the rotation from the wall the anchor names; with `size` omitted, the **footprint**, laid along that wall |
 | **Against a room edge** | `furniture <kind> against <room>.<edge> [offset <mm>] [size <along>x<depth>]` | which room edge, how far along | the position and the rotation, from the wall standing on that edge (a derived wall too) or the edge line |

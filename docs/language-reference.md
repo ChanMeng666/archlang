@@ -6635,7 +6635,7 @@ With `level` blocks there is one `plan.L<n>.json` per storey, and `facts.json` h
 | To find | Read |
 |---|---|
 | Metres, Z up | X = `x` / 1000, Y = -`y` / 1000, Z = (`heights.elevation` + height above that floor) / 1000 |
-| Heights | `heights` in `facts.json`, with every wall's height in `heights.walls[]`. It is there once the plan writes any height, even only a `slab`, so a number in it can be a default |
+| Heights | `heights` in `facts.json`, with every wall's height in `heights.walls[]`. A `height`, `sill` or `head` anywhere in the plan adds this block and opening heights. A storey's `slab` or `clear`, `datum level` or a site's `ground`, `datum` or `terrain` can also add the block alone. Some values can be defaults |
 | The wall an opening is in | `hostWallId` of the opening's `id` in [`depends.elements[]`](analysis.md#dependencies--what-each-element-derives-from): an `id` in `walls[]` or a derived wall's name. `openings[].wall` is only a category. On a very large plan a row can lack it and say `omitted: "budget"` |
 | The hole | half of `width` each way from `x`, `y`, along that wall |
 | A hinged door's leaf (no `door_kind`) | walk along the wall: `hinge: "left"` is the side of the hole you reach first, `right` the second. `swing: "in"` opens to your right as the page shows it, `out` to your left |

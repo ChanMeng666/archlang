@@ -214,7 +214,10 @@ interface BodyForm {
  * form it belongs to. Message unchanged; only the hint is added.
  */
 const STRAY_CLAUSE_HINTS: ReadonlyMap<string, string> = new Map([
-  ["height", "On the `level` line: `level 1 height 2700`"],
+  [
+    "height",
+    "Storey: on the `level` line, `level <n> height <mm> { … }`. Put wall `height` before `{`. Use `head` for a door or window, `sill` for a window.",
+  ],
   [
     "offset",
     "`offset` is not a statement: it is a clause of `furniture … against wall <id> offset <mm>` or " +
@@ -2223,11 +2226,11 @@ class Parser {
     const t = this.#peek();
     if (t.type === "number") {
       this.#next();
-      // Past MAX_ANGLE_DEG a bearing's `deg × π` overflows and the north arrow draws `NaN`.
+      // A numeric bearing starts with a number token. A leading minus is a separate token.
       if (Math.abs(t.num!) > MAX_ANGLE_DEG) {
         this.#report(
           outOfRangeDiagnostic(
-            `\`north ${fmt3(t.num!)}\` is a bearing of ${fmt3(t.num!)} degrees, outside ±${fmt3(MAX_ANGLE_DEG)} (2^25, so its sine and cosine stay finite)`,
+            `\`north ${fmt3(t.num!)}\` must be 0 to ${fmt3(MAX_ANGLE_DEG)} degrees`,
             tokenSpan(t),
           ),
         );

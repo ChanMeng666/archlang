@@ -517,9 +517,8 @@ function rules(): [string, string][] {
 
     // ---- level (one storey; a plan-level block, body = ordinary statements) ----
     // The optional `height <expr>` sits in the HEADER, after the name and before the
-    // block — the body is an ordinary statement list and a plan setting inside it is
-    // `E_LEVEL_MIX`, so there is nowhere else it could go. `slab` then `clear` follow it, in
-    // that order, as the parser reads them (MF-D1, RM-D17).
+    // block. A standalone `height` in the body is E_PARSE. The parser reads `slab`
+    // then `clear` after the header height (MF-D1, RM-D17).
     [
       "level-stmt",
       `"level" rws ( "-" ws )? number ( rws string )? ( rws "height" ws expr )? ( rws "slab" ws expr )? ( rws "clear" ws expr )? ws block`,

@@ -297,7 +297,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `knob-delta.ts` | What a knob changed, in areas (card RM9.49): the readout under the knobs, and the check on a value typed beside a slider. | none |
 | `knob-extras.ts` | The knobs panel's exact-value input and area readout (card RM9.49), loaded on its own, off the page's startup path (index chunk, which holds knobs-panel.ts, carries only the hooks). The panel asks for it whenever it builds its rows, which… | none |
 | `knobs-panel.ts` | The Knobs panel: one slider per knob of the plan on screen (knobs.ts), in the drawing's lower-left corner (a bottom sheet on a phone). A native `<details>`, so it folds with a click or the keyboard; each slider is a native `<input… | none |
-| `knobs-tip.ts` | First-visit tip pointing at draggable numbers (card RM9.238): the half of RM9.232 that never shipped. The built-in plan has no top-level `let`, so the knobs panel is empty on a plain visit; this quiet chip (not the stage `#status` notice)… | none |
+| `knobs-tip.ts` | First-visit knobs tip (RM9.238). Use only theme colour tokens for the tip. It is separate from the stage's `#status` notice. Keep its styles inline in index.html to stay off compilerPath. chrome.css hides it before paint on repeat visits.… | none |
 | `knobs.ts` | Knobs (card P4, PS-D4): sliders for eligible top-level numeric literals. | none |
 | `lazy-once.ts` | A lazy load that runs once and is shared: every call before it settles gets the same promise, and every call after it resolves gets the same value. A rejected load is forgotten, so the next call tries again, which retries the chunk on the… | none |
 | `level-switcher.ts` | The storey switcher — one `L<n>` button per `level` block of a multi-storey plan. | none |
@@ -487,6 +487,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `import.ts` | Module linking — the `import` system. | none |
 | `index.ts` | ArchLang — compile declarative floor-plan source to a professional SVG. | none |
 | `input-limit.ts` | A host's refusals, as catalogued diagnostics. | none |
+| `inspect-path.ts` | Measurements for the playground's 3D inspector, independent of the review sheet and its lint pass. | none |
 | `intent-concepts.ts` | The intent channel's concept vocabulary — production name resolution for the NL→ArchLang intent contract. | none |
 | `intent-feasibility.ts` | Infeasibility of a brief's stated numbers: the arithmetic that makes "this brief is impossible" checkable, before any plan exists. | none |
 | `intent-match.ts` | The matching of a brief's `roomsInclude` entries to the drawn rooms by what each room offers (RM9.684b). `room-matching.md` has the reasons. | charges the step meter |
