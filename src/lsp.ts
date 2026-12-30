@@ -304,6 +304,15 @@ export function hover(source: string, offset: number, registry: Registry = BUILT
   const span = { start: tok.start, end: tok.end };
   const word = tok.value;
 
+  if (word === "from" || word === "walls") {
+    const { stmt } = nodeAt(a.plan, tok.start);
+    const clause = stmt?.kind === "room" && stmt.seed?.clauseSpan;
+    if (clause && tok.start >= clause.start && tok.end <= clause.end)
+      return {
+        contents: "**from walls at (x, y)** · Pick a point inside a floor enclosed by horizontal and vertical walls.",
+        span: clause,
+      };
+  }
   if (word === "face" || word === "left" || word === "right") {
     const { stmt } = nodeAt(a.plan, tok.start);
     if (stmt?.kind === "wall" && stmt.face && tok.start >= stmt.face.span.start && tok.end <= stmt.face.span.end) {

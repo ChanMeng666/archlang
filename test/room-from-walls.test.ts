@@ -1,7 +1,7 @@
 /** Point-selected rooms, from source to the final storey (RM9.702). */
 import { expect, it } from "vitest";
 import { compile, describe, diffPlans, edit, format, impact } from "../src/index.js";
-import { completion, rename } from "../src/lsp.js";
+import { completion, hover, rename } from "../src/lsp.js";
 import { parse } from "../src/parser.js";
 
 const plan = (body: string) => `plan "House" {\n${body}\n}\n`;
@@ -310,4 +310,17 @@ it("rounds a selection point to the wall lattice after checking its range", () =
   expect(compile(at("100.0002")).diagnostics.map((d) => d.code)).toEqual(["E_ROOM_SEED_WALL"]);
   expect(compile(at("33554432.0001")).diagnostics.map((d) => d.code)).toEqual(["E_OUT_OF_RANGE"]);
   expect(describe(plan(wing.replace("1000,1000", "10000/3,1000"))).rooms[0]?.net_area_m2).toBe(22.04);
+});
+
+it("describes the room clause on both words without changing the walls statement", () => {
+  const src = plan(`${shell}\n${one}`);
+  for (const word of ["from", "walls"]) {
+    const tip = hover(src, src.indexOf(word) + 1);
+    expect(tip?.contents).toContain("from walls at (x, y)");
+    if (!tip?.span) throw new Error("Missing room clause span");
+    expect(src.slice(tip.span.start, tip.span.end)).toBe("from walls");
+  }
+  expect(hover(src, src.indexOf("room"))?.contents).toContain("from walls at (x, y)");
+  const other = plan("room at (0,0) size 3000x2000\nwalls from rooms exterior 200 partition 100");
+  expect(hover(other, other.indexOf("walls"))?.contents).toContain("walls exterior");
 });
