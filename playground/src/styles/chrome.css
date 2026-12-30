@@ -118,7 +118,7 @@ header {
   background: var(--src-surface);
   color: var(--src-fg);
   cursor: pointer;
-  /* one text line each — no button ever wraps or stacks its label */
+  /* Keep each action on one line. The Share trigger splits at a word boundary on phones. */
   white-space: nowrap;
   transition:
     background-color var(--dur-press) var(--ease-out),
@@ -188,7 +188,7 @@ header {
 .hd-btn[hidden] {
   display: none;
 }
-/* Make your own, and Copy short link in Share — the loud controls: solid
+/* Make your own and Download PNG use the solid
    redline fill, both worlds' accent. White on --redline-ink = 6.5:1; the hover lightens
    to --redline, still 5.4:1. */
 .hd-btn.hd-primary,
@@ -377,7 +377,7 @@ header {
   line-height: 1.45;
   color: var(--src-muted);
 }
-/* Export's rows: Copy SVG / Copy PNG, then one button per download format. */
+/* Share's rows of download formats and clipboard actions. */
 .tools-row {
   display: flex;
   flex-wrap: wrap;
@@ -1512,8 +1512,7 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
 }
 
 /* The narrowest phones (≤ 380 px): the four controls still share one row (ruling MP-D1, two
-   rows at most), a little tighter — 13 px labels, 6 px sides, 6 px apart, Share without its
-   caret — rather than putting Make your own on a third (~275 px of the 288 a 320 px screen has). */
+   rows at most), a little tighter — 13 px labels, 6 px sides, 6 px apart. */
 @media (max-width: 380px) {
   header {
     column-gap: 6px;
@@ -1523,17 +1522,44 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
     padding-right: 6px;
     font-size: 13px;
   }
+}
+
+/* A phone keyboard can leave a short viewport in portrait too. Fit one row without
+   squeezing the gallery or overlapping the brand link's 12 px hit-area extension. */
+@media (min-width: 381px) and (max-width: 447.98px) and (max-height: 499.98px) {
+  header {
+    padding-inline: 12px;
+    column-gap: 4px;
+  }
+  .tb-brand {
+    padding-right: 8px;
+  }
+  .hd-btn {
+    padding-inline: 4px;
+    font-size: 13px;
+  }
+  .gal > summary {
+    gap: 3px;
+  }
+}
+
+/* Keep both words in the same 44 px target without displacing Source or the gallery. */
+@media (max-width: 480px), (max-width: 560px) and (max-height: 499.98px) {
+  #share > summary {
+    flex-direction: column;
+    padding: 2px 4px;
+  }
   #share > summary > [aria-hidden="true"] {
     display: none;
   }
 }
 
-/* A phone on its side (under 500 px tall): ONE header row, so the stage keeps the height
+/* A short viewport (under 500 px tall): ONE header row, so the workspace keeps the height
    (ruling MP-D1). The row break goes, the gallery's trigger takes what the controls leave (its
    plan name ellipsised), and the brand is the mark alone: the stamp's text, like the wordmark's,
-   stays the h1's, read but not drawn. 4 + 44 + 4 + 1 px = 53 px. One exception, below: at
-   ≤ 380 px wide the controls do not fit one row, so they may wrap. */
-@media (max-width: 900px) and (max-height: 499.98px) {
+   stays the h1's, read but not drawn. 4 + 44 + 4 + 1 px = 53 px. Below 381 px keep the two
+   rows above so the gallery still has a full touch target next to Share & export. */
+@media (min-width: 381px) and (max-width: 900px) and (max-height: 499.98px) {
   header {
     flex-wrap: nowrap;
     padding-top: 4px;
@@ -1544,6 +1570,7 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
   }
   .gal {
     flex: 1 1 0;
+    min-width: 44px;
   }
   .tools,
   .hd-btn:not(.gal-trigger) {
@@ -1577,15 +1604,6 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
     border: 1px solid var(--src-border);
     overflow: visible;
     clip-path: none;
-  }
-}
-
-/* Short AND narrow (≤ 380 × < 500): the one row above needs ~345 px and the screen has 320, which
-   is also a 1280 px desktop at 400% zoom. One row would clip Make your own off the edge and scroll
-   the page sideways (WCAG SC 1.4.10 Reflow), so here the controls may wrap to a second row. */
-@media (max-width: 380px) and (max-height: 499.98px) {
-  header {
-    flex-wrap: wrap;
   }
 }
 
@@ -1951,6 +1969,10 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
 .tools-tech[open] > summary {
   margin-bottom: 4px;
   text-decoration: none;
+}
+/* On touch screens the words and caret are separate flex items. */
+#share > summary {
+  column-gap: 0.25em;
 }
 /* More's summary is the ⋯ glyph alone (its name is "More"): a square control. */
 #more > summary {

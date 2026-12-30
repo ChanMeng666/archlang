@@ -7,6 +7,7 @@
  *  plus the lengths of its target ID, instance path and text, before key construction.
  *  Fitting a `paper` sheet runs under the meter; the drawing passes make the same keys outside it. */
 
+import { midpointOf, pointAt, translated } from "../algebra/coordinates.js";
 import { noteIdUse, pendRefSpan } from "../id-spans.js";
 import type { DimNode, DimRef, ExprPoint, Point, SegmentSelect, SheetTextNode } from "../ast.js";
 import { DIM_REFS } from "../ast.js";
@@ -122,7 +123,7 @@ export function dimTextPrim(
   const off = mul(n, dm.offset);
   const p1 = add(dm.from, off);
   const p2 = add(dm.to, off);
-  const mid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+  const mid = midpointOf(p1, p2);
   let angle = (Math.atan2(dir.y, dir.x) * 180) / Math.PI;
   if (angle > 90) angle -= 180;
   if (angle < -90) angle += 180;
@@ -153,8 +154,8 @@ export function dimTextPrim(
   const side = pointsRight(dm) !== (dm.stagger === true) ? -1 : 1;
   const tp =
     push === 0
-      ? add(mid, mul(n, side * sizes.dimFont * 0.7))
-      : add(dm.calloutFrom ? p1 : p2, mul(dir, dm.calloutFrom ? -push : push));
+      ? translated(mid, n, side * sizes.dimFont * 0.7)
+      : translated(dm.calloutFrom ? p1 : p2, dir, dm.calloutFrom ? -push : push);
   return {
     t: "text",
     at: tp,
@@ -206,8 +207,8 @@ export function dimStrokes(
         ]
       : [];
   const ticks = [p1, p2].map((p) => ({
-    a: add(p, mul(unit({ x: dir.x + n.x, y: dir.y + n.y }), tick)),
-    b: add(p, mul(unit({ x: dir.x + n.x, y: dir.y + n.y }), -tick)),
+    a: translated(p, unit({ x: dir.x + n.x, y: dir.y + n.y }), tick),
+    b: translated(p, unit({ x: dir.x + n.x, y: dir.y + n.y }), -tick),
   }));
   return { witnesses, line: { a: p1, b: p2 }, ticks };
 }
@@ -256,7 +257,7 @@ export const dim: ElementDef = {
         segmentSelect = parseSegmentSelect(ctx);
         if (!segmentSelect) segment = ctx.parseExpr();
       }
-      const zero: ExprPoint = { x: { t: "num", value: 0 }, y: { t: "num", value: 0 } };
+      const zero: ExprPoint = pointAt({ t: "num", value: 0 }, { t: "num", value: 0 });
       node = {
         kind: "dim",
         id: "",
@@ -396,7 +397,7 @@ export const dim: ElementDef = {
       t: "dimension",
       a: dm.witness?.from ?? dm.from,
       b: dm.witness?.to ?? dm.to,
-      line: add(dm.to, mul(normal(unit(run)), dm.offset)),
+      line: translated(dm.to, normal(unit(run)), dm.offset),
       angle: angle < 0 ? angle + 360 : angle,
       ...(dm.text !== undefined ? { text: dm.text } : {}),
     };
@@ -505,7 +506,7 @@ function radiusDim(arc: Arc, fmt: (n: number) => string): RDim {
 }
 
 function diameterDim({ c, r }: NonNullable<RRoom["circle"]>, fmt: (n: number) => string): RDim {
-  return mkDim({ x: c.x - r, y: c.y }, { x: c.x + r, y: c.y }, 0, diameterText(r, fmt));
+  return mkDim(pointAt(c.x - r, c.y), pointAt(c.x + r, c.y), 0, diameterText(r, fmt));
 }
 
 // _textSpan only records a plain literal. Interpolated text is just as much the author's.

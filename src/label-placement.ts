@@ -86,6 +86,7 @@
  * reads.
  */
 
+import { distanceBetween, pointAt, rectangle } from "./algebra/coordinates.js";
 import type { Point } from "./ast.js";
 import type { CompileWork } from "./compile-work.js";
 import { add, capReach, length, mul, segmentRectangle, segmentsOfWall, sub } from "./geometry.js";
@@ -293,7 +294,7 @@ function bboxOfPoints(pts: readonly Point[]): BBox | null {
     if (p.x > maxX) maxX = p.x;
     if (p.y > maxY) maxY = p.y;
   }
-  return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+  return rectangle(minX, minY, maxX - minX, maxY - minY);
 }
 
 /** Label texts in draw order, shared by wrapping, relocation and fitting. */
@@ -308,24 +309,24 @@ export function labelTextIndices(nodes: readonly SceneNode[], g: LabelGroup): nu
 
 /** The rect grown by `d` on every side. */
 export function inflate(b: BBox, d: number): BBox {
-  return { x: b.x - d, y: b.y - d, w: b.w + 2 * d, h: b.h + 2 * d };
+  return rectangle(b.x - d, b.y - d, b.w + 2 * d, b.h + 2 * d);
 }
 
 /** The smallest rect containing both. */
 export function unionBBox(a: BBox, b: BBox): BBox {
   const x = Math.min(a.x, b.x);
   const y = Math.min(a.y, b.y);
-  return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
+  return rectangle(x, y, Math.max(a.x + a.w, b.x + b.w) - x, Math.max(a.y + a.h, b.y + b.h) - y);
 }
 
 /** The rect taken about its centre from the width estimate to `w`, the width drawn. */
 function inkOf(b: BBox, w: number): BBox {
-  return { x: b.x + (b.w - w) / 2, y: b.y, w, h: b.h };
+  return rectangle(b.x + (b.w - w) / 2, b.y, w, b.h);
 }
 
 /** The rect translated by (dx, dy). */
 function shiftBBox(b: BBox, dx: number, dy: number): BBox {
-  return { x: b.x + dx, y: b.y + dy, w: b.w, h: b.h };
+  return rectangle(b.x + dx, b.y + dy, b.w, b.h);
 }
 
 /** Overlapping area of two axis-aligned rects (mm²; 0 when disjoint). */
@@ -376,7 +377,7 @@ export function primBBox(prim: ScenePrim): BBox | null {
             const mx = from.x + e.to.x - 2 * e.center.x;
             const my = from.y + e.to.y - 2 * e.center.y;
             const len = Math.hypot(mx, my);
-            if (len > 0) pts.push({ x: e.center.x + (mx / len) * e.r, y: e.center.y + (my / len) * e.r });
+            if (len > 0) pts.push(pointAt(e.center.x + (mx / len) * e.r, e.center.y + (my / len) * e.r));
           }
           from = e.to;
         }
@@ -386,7 +387,7 @@ export function primBBox(prim: ScenePrim): BBox | null {
     case "hatch":
       return bboxOfPoints(prim.region.flat());
     case "circle":
-      return { x: prim.center.x - prim.r, y: prim.center.y - prim.r, w: 2 * prim.r, h: 2 * prim.r };
+      return rectangle(prim.center.x - prim.r, prim.center.y - prim.r, 2 * prim.r, 2 * prim.r);
     case "arc": {
       const ax = prim.start.x - prim.center.x;
       const ay = prim.start.y - prim.center.y;
@@ -396,7 +397,7 @@ export function primBBox(prim: ScenePrim): BBox | null {
       const my = ay + by;
       const len = Math.hypot(mx, my);
       const mid: Point =
-        len === 0 ? prim.start : { x: prim.center.x + (mx / len) * prim.r, y: prim.center.y + (my / len) * prim.r };
+        len === 0 ? prim.start : pointAt(prim.center.x + (mx / len) * prim.r, prim.center.y + (my / len) * prim.r);
       return bboxOfPoints([prim.start, prim.end, prim.center, mid]);
     }
     case "text": {
@@ -406,7 +407,7 @@ export function primBBox(prim: ScenePrim): BBox | null {
       const s = Math.abs(Math.sin(rot));
       const bw = w * c + h * s;
       const bh = w * s + h * c;
-      return { x: prim.at.x - bw / 2, y: prim.at.y - bh / 2, w: bw, h: bh };
+      return rectangle(prim.at.x - bw / 2, prim.at.y - bh / 2, bw, bh);
     }
   }
 }
@@ -888,7 +889,7 @@ export function wrapLabels(
       const areaRun = run(area.at.y + drop, areaH);
       if (areaFitted ? !centredIn(areaRun, x, areaW) : runLength(areaRun) < runLength(areaRow)) continue;
       nodes[texts[0]!] = { ...nameNode, prim: { ...name, block: { lines, pitch } } };
-      nodes[texts[1]!] = { ...areaNode, prim: { ...area, at: { x: area.at.x, y: area.at.y + drop } } };
+      nodes[texts[1]!] = { ...areaNode, prim: { ...area, at: pointAt(area.at.x, area.at.y + drop) } };
       break;
     }
   }
@@ -997,8 +998,8 @@ export function placeRouteLabels(
     if (!meets(quad(today, g, w), blocks) || work < 0) continue;
     const t = textBox(today, w).box;
     const hull = { ...bounds };
-    grow(hull, { x: t.minX, y: t.minY });
-    grow(hull, { x: t.maxX, y: t.maxY });
+    grow(hull, pointAt(t.minX, t.minY));
+    grow(hull, pointAt(t.maxX, t.maxY));
     const places = routeLabelPlaces(el, sizes);
     places.next();
     // Each later place is counted before it is built.
@@ -1194,7 +1195,7 @@ function relocate(
       for (const i of texts) {
         const prim = nodes[i]!.prim;
         if (prim.t !== "text") continue;
-        n += reader.through(dx === 0 && dy === 0 ? prim : { ...prim, at: { x: prim.at.x + dx, y: prim.at.y + dy } });
+        n += reader.through(dx === 0 && dy === 0 ? prim : { ...prim, at: pointAt(prim.at.x + dx, prim.at.y + dy) });
       }
       return n;
     };
@@ -1237,7 +1238,7 @@ function relocate(
     let lastClear = false;
     /** How crowded the place {@link score} read last is: its score but the distance preference. */
     let lastCrowd = 0;
-    const preferenceAt = (p: Point): number => 1 + (Math.hypot(p.x - anchor.x, p.y - anchor.y) / diag) * W_DISTANCE;
+    const preferenceAt = (p: Point): number => 1 + (distanceBetween(p, anchor) / diag) * W_DISTANCE;
 
     // The incumbent is candidate zero and carries preference 0, so it wins every tie.
     let best = anchor;
@@ -1293,11 +1294,11 @@ function relocate(
         rect0.y + rect0.h,
       );
       for (const dy of rows) {
-        const band: BBox = { x: bb.x, y: rect0.y + dy, w: bb.w, h: rect0.h };
+        const band: BBox = rectangle(bb.x, rect0.y + dy, bb.w, rect0.h);
         const inside = inBand(band);
         pay(2 * inside.length + sortReads(inside.length));
         const runs = gapCentres(inside, across(band, true), bb.x, bb.x + bb.w, rect0.x, rect0.x + rect0.w);
-        for (const dx of runs) places.push({ x: anchor.x + dx, y: anchor.y + dy });
+        for (const dx of runs) places.push(pointAt(anchor.x + dx, anchor.y + dy));
       }
       pay(2 * spans.length + sortReads(spans.length));
       const columns = gapCentres(
@@ -1309,11 +1310,11 @@ function relocate(
         rect0.x + rect0.w,
       );
       for (const dx of columns) {
-        const band: BBox = { x: rect0.x + dx, y: bb.y, w: rect0.w, h: bb.h };
+        const band: BBox = rectangle(rect0.x + dx, bb.y, rect0.w, bb.h);
         const inside = inBand(band);
         pay(2 * inside.length + sortReads(inside.length));
         const runs = gapCentres(inside, across(band, false), bb.y, bb.y + bb.h, rect0.y, rect0.y + rect0.h);
-        for (const dy of runs) places.push({ x: anchor.x + dx, y: anchor.y + dy });
+        for (const dy of runs) places.push(pointAt(anchor.x + dx, anchor.y + dy));
       }
       return places;
     };
@@ -1321,7 +1322,7 @@ function relocate(
       let k = 2;
       for (const fy of FRACTIONS) {
         for (const fx of FRACTIONS) {
-          const p: Point = { x: bb.x + bb.w * fx, y: bb.y + bb.h * fy };
+          const p: Point = pointAt(bb.x + bb.w * fx, bb.y + bb.h * fy);
           const slot = k++;
           if (!onFloor(p)) continue;
           const s = score(p, preferenceAt(p), probe(slot));
@@ -1373,7 +1374,7 @@ function relocate(
       let k = 2;
       for (const fy of FRACTIONS) {
         for (const fx of FRACTIONS) {
-          const p: Point = { x: bb.x + bb.w * fx, y: bb.y + bb.h * fy };
+          const p: Point = pointAt(bb.x + bb.w * fx, bb.y + bb.h * fy);
           const slot = k++;
           if (onFloor(p)) tryPlace(p, preferenceAt(p), probe(slot));
         }
@@ -1391,7 +1392,7 @@ function relocate(
       for (const i of texts) {
         const n = nodes[i]!;
         if (n.prim.t !== "text") continue;
-        nodes[i] = { ...n, prim: { ...n.prim, at: { x: n.prim.at.x + dx, y: n.prim.at.y + dy } } };
+        nodes[i] = { ...n, prim: { ...n.prim, at: pointAt(n.prim.at.x + dx, n.prim.at.y + dy) } };
       }
     }
   }
