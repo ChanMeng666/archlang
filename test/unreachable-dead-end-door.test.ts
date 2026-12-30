@@ -70,14 +70,14 @@ describe("W_ROOM_UNREACHABLE: a door that opens onto no room", () => {
     ]);
   });
 
-  // The far face holds a room the door's point does not touch: the door at the store's face of a
-  // 500 mm partition joins nothing, yet there IS floor behind it, and making the wall `exterior`
+  // The far face holds a room the door's point does not touch: with a gap beyond each face a
+  // 500 mm partition door joins nothing, yet there IS floor behind it, and making the wall `exterior`
   // would silence the warning without connecting the hall.
   it("a door whose far face holds a room is told its point is too far, never to make the wall exterior", () => {
-    const src = `plan "Thick wall, rooms to its faces" {
+    const src = `plan "Thick wall, rooms just beyond its faces" {
   units mm
-  room id=hall at (0, 0) size 4750x4000 label "Hall" uses hall
-  room id=st at (5250, 0) size 3000x4000 label "Store" uses storage
+  room id=hall at (0, 0) size 4749x4000 label "Hall" uses hall
+  room id=st at (5251, 0) size 2999x4000 label "Store" uses storage
   wall id=ext exterior thickness 200 { (0, 0) (8250, 0) (8250, 4000) (0, 4000) close }
   wall id=p partition thickness 500 { (5000, 0) (5000, 4000) }
   door id=front at (2000, 0) width 900 wall ext
@@ -88,7 +88,7 @@ describe("W_ROOM_UNREACHABLE: a door that opens onto no room", () => {
     // RM9.520: the door stands on the wall's line, too far from the store as from the hall (was W_ROOM_UNREACHABLE).
     expect(ds.map((d) => d.code)).toEqual(["W_ROOM_DISCONNECTED"]);
     expect(ds[0]!.hints).toEqual([
-      'Its door "d" stands in wall "p" between "Store" and "Hall" but does not join them: a door joins the rooms within 200 mm of its point, and that wall is 500 mm thick. Draw both rooms to within 200 mm of the wall\'s centreline, and the door on it.',
+      'Its door "d" stands in wall "p" between "Store" and "Hall" but does not join them: a door joins the rooms within 250 mm of its point, and that wall is 500 mm thick. Draw both rooms to within 250 mm of the wall\'s centreline, and the door on it.',
       "Add a `door` or a cased `opening` on one of its walls.",
     ]);
     expect(ds[0]!.hints!.join(" ")).not.toContain("exterior");

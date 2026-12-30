@@ -21,13 +21,13 @@ const hints = (src: string, code: string): string =>
 suite("a door at the face of a thick wall (RM9.141)", () => {
   const UNREACHABLE = "W_ROOM_UNREACHABLE";
   /** Hall, Study and Store in a row; the Study's door stands at `x` in a wall `t` thick on x 4000. */
-  const row = (t: number, x: number): string =>
+  const row = (t: number, x: number, gap = 0): string =>
     one(
       "wall id=w exterior thickness 200 { (0,0) (12000,0) (12000,4000) (0,4000) close }",
       `wall id=p partition thickness ${t} { (4000,0) (4000,4000) }`,
       "wall id=q partition thickness 100 { (8000,0) (8000,4000) }",
-      `room id=a at (0,0) size ${4000 - t / 2}x4000 label "Hall"`,
-      `room id=b at (${4000 + t / 2},0) size ${4000 - t / 2}x4000 label "Study"`,
+      `room id=a at (0,0) size ${4000 - t / 2 - gap}x4000 label "Hall"`,
+      `room id=b at (${4000 + t / 2 + gap},0) size ${4000 - t / 2 - gap}x4000 label "Study"`,
       'room id=c at (8000,0) size 4000x4000 label "Store"',
       "door id=d1 at (1000,0) width 900 wall w",
       `door id=d2 at (${x},2000) width 900 wall p`,
@@ -48,8 +48,11 @@ suite("a door at the face of a thick wall (RM9.141)", () => {
 
   it("where no point of the wall is near enough to both, the rooms are what to draw nearer", () => {
     for (const x of [3750, 4000, 4250]) {
-      expect(hints(row(500, x), UNREACHABLE)).toMatch(WHY);
-      expect(hints(row(500, x), UNREACHABLE)).toContain("Draw both rooms to within 200 mm of the wall's centreline");
+      expect(found(row(500, x), UNREACHABLE)).toEqual([]);
+      // One millimetre of daylight beyond each face still breaks the connection.
+      expect(hints(row(500, x, 1), UNREACHABLE)).toMatch(WHY);
+      expect(hints(row(500, x, 1), UNREACHABLE)).toContain("Draw both rooms to within 250 mm of the wall's centreline");
+      expect(hints(row(400, x, 1), UNREACHABLE)).toContain("Draw both rooms to within 200 mm of the wall's centreline");
     }
     const drawn = row(500, 4000)
       .replace("size 3750x4000", "size 4000x4000")
@@ -65,23 +68,25 @@ suite("a door at the face of a thick wall (RM9.141)", () => {
 
   const DISCONNECTED = "W_ROOM_DISCONNECTED";
   /** Hall and Study only: the door in the wall between them is the Study's one door. */
-  const two = (t: number, x: number): string =>
+  const two = (t: number, x: number, gap = 0): string =>
     one(
       "wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,4000) (0,4000) close }",
       `wall id=p partition thickness ${t} { (4000,0) (4000,4000) }`,
-      `room id=a at (0,0) size ${4000 - t / 2}x4000 label "Hall"`,
-      `room id=b at (${4000 + t / 2},0) size ${4000 - t / 2}x4000 label "Study"`,
+      `room id=a at (0,0) size ${4000 - t / 2 - gap}x4000 label "Hall"`,
+      `room id=b at (${4000 + t / 2 + gap},0) size ${4000 - t / 2 - gap}x4000 label "Study"`,
       "door id=d1 at (1000,0) width 900 wall w",
       `door id=d2 at (${x},2000) width 900 wall p`,
     );
 
   it("a room whose one door misses it is told the same", () => {
     for (const x of [3850, 4000, 4150]) expect(found(two(300, x), DISCONNECTED), `${x}`).toEqual([]);
-    const said = found(two(500, 4000), DISCONNECTED).map((d) => d.message);
+    expect(found(two(500, 4000), DISCONNECTED)).toEqual([]);
+    const said = found(two(500, 4000, 1), DISCONNECTED).map((d) => d.message);
     expect(said).toContain('Room "Study" has no door or opening that reaches it — it can\'t be entered.');
     for (const x of [3750, 4000]) {
-      expect(hints(two(500, x), DISCONNECTED)).toMatch(WHY);
-      expect(hints(two(500, x), DISCONNECTED)).toContain("Draw both rooms to within 200 mm");
+      expect(hints(two(500, x, 1), DISCONNECTED)).toMatch(WHY);
+      expect(hints(two(500, x, 1), DISCONNECTED)).toContain("Draw both rooms to within 250 mm");
+      expect(hints(two(400, x, 1), DISCONNECTED)).toContain("Draw both rooms to within 200 mm");
     }
     const [none] = found(two(300, 3850).replace(/ +door id=d2.*\n/, ""), DISCONNECTED);
     expect(none!.message).toContain("has no door or opening — it can't be entered.");

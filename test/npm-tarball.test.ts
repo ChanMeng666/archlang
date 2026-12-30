@@ -92,6 +92,16 @@ describe("npm tarball (npm pack --dry-run)", () => {
     expect(paths.filter((p) => p.startsWith("skills/")).length).toBeGreaterThan(1);
   });
 
+  // test:dist runs this file after building. The source-only shards have no dist/.
+  it.skipIf(!existsSync(resolve("dist/index.js")))("the editor error catalogue contains no drawing functions", () => {
+    const js = readFileSync("dist/error-catalog.js", "utf8");
+    const map: { sources: string[] } = JSON.parse(readFileSync("dist/error-catalog.js.map", "utf8"));
+    expect(js).toContain("W_FURNITURE_OVERLAP");
+    expect(js).not.toMatch(/\bfunction\s+draw\w*\s*\(/);
+    expect(map.sources.some((path) => path.endsWith("/src/error-catalog/furniture-checks.ts"))).toBe(true);
+    expect(map.sources.filter((path) => /\/elements\/(?:glyphs?-|fixtures-glyphs)/.test(path))).toEqual([]);
+  });
+
   it("keeps dist/error-catalog.js and its map out of the tarball", () => {
     // Built for the repository's playground alone (card RM0.7, tsup.config.ts): no `exports` entry
     // names it, so nothing in the package can load it. The exclusion is pinned in `files`, which
@@ -102,7 +112,7 @@ describe("npm tarball (npm pack --dry-run)", () => {
     expect(paths.filter((p) => p.startsWith("dist/error-catalog"))).toEqual([]);
   });
 
-  it("keeps dist/compile-path.js, dist/describe-path.js, dist/first-use-path.js, dist/actions-path.js, dist/lint-path.js, dist/pdf-path.js, dist/site-keeps-path.js, dist/keep-measures-path.js and their maps out of the tarball, and nothing the package loads", () => {
+  it("keeps dist/compile-path.js, dist/describe-path.js, dist/first-use-path.js, dist/actions-path.js, dist/lint-path.js, dist/resolve-full.js, dist/pdf-path.js, dist/site-keeps-path.js, dist/keep-measures-path.js and their maps out of the tarball, and nothing the package loads", () => {
     // Build entries for the repository's playground alone (cards RM0.7f, RM9.285, EB.2, 3.18 and 3.19b and backlog U.18, tsup.config.ts):
     // each holds only imports and exports, no `exports` entry names it and nothing imports it.
     // Their chunks are imported by dist/index.js too, so they must ship. Checked from the sources,
@@ -130,6 +140,8 @@ describe("npm tarball (npm pack --dry-run)", () => {
         "!dist/actions-path.js.map",
         "!dist/lint-path.js",
         "!dist/lint-path.js.map",
+        "!dist/resolve-full.js",
+        "!dist/resolve-full.js.map",
         "!dist/pdf-path.js",
         "!dist/pdf-path.js.map",
         "!dist/site-keeps-path.js",
@@ -150,6 +162,7 @@ describe("npm tarball (npm pack --dry-run)", () => {
       "first-use-path",
       "actions-path",
       "lint-path",
+      "resolve-full",
       "pdf-path",
       "site-keeps-path",
       "keep-measures-path",

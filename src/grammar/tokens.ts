@@ -10,9 +10,8 @@
  * grammars. Borrows the one-grammar idea from Mermaid's `langium generate`.
  *
  * NB: the hand-written lexer (`src/lexer.ts`) emits every word as an `ident`;
- * keywords are recognised at parse time. So this file feeds the *parser* and the
- * *editor grammars* — it is the spec the lexer's operator/number/string rules
- * mirror, not a table the lexer indexes at runtime.
+ * keywords are recognised at parse time. The lexer also reads the literal
+ * punctuation and operator spellings from {@link TOKEN_TEXT}.
  */
 
 import type { TokenType } from "../lexer.js";

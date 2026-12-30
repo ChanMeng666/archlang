@@ -7,10 +7,11 @@
  * an unclassified room shows, not a guess in these rules). None reads `site` or any other storey.
  */
 
-import { pointInRoomBox, pointOnRoomEdge, roomRing, roomsAtPoint } from "../../analyze.js";
+import { firstFloor, openingReach } from "../../analyze/connectors.js";
+import { pointInRoomBox, pointOnRoomEdge, roomRing } from "../../analyze.js";
 import { rectOf } from "../../analyze/size-rect.js";
 import { isBedroom, roomUses } from "../../analyze/room-uses.js";
-import { arcWindowRoom } from "../../analyze/connector-facts.js";
+import { arcWindowRoom, roomsAtOpening } from "../../analyze/connector-facts.js";
 import type { UseKind } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { CATALOG_CATEGORIES, defaultFootprint, fixtureSpec } from "../../fixtures-catalog.js";
@@ -53,7 +54,7 @@ function withArea(name: string, area: string): string {
   return name.endsWith(")") ? `${name.slice(0, -1)}; ${area})` : `${name} (${area})`;
 }
 
-/** A probe this far off a room edge, outward, is past any wall it could be on. */
+/** The ordinary outside probe. A thick host also needs the distance to its far face. */
 const OUTSIDE_PROBE_MM = 400;
 
 /**
@@ -65,6 +66,8 @@ const OUTSIDE_PROBE_MM = 400;
 function outsideWallsAlong(ctx: LintContext, r: RRoom): string[] {
   const box = ctx.roomRects.get(r.id)!;
   const ring = roomRing(box);
+  const floors = [...ctx.roomRects.values()];
+  const farthest = ctx.wallSegs.reduce((d, s) => Math.max(d, s.thickness + 1), OUTSIDE_PROBE_MM);
   const out: string[] = [];
   for (let i = 0; i < ring.length; i++) {
     const a = ring[i]!;
@@ -76,10 +79,19 @@ function outsideWallsAlong(ctx: LintContext, r: RRoom): string[] {
       const p = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
       const side = pointInRoomBox({ x: p.x + n.x, y: p.y + n.y }, box) ? -1 : 1;
       const probe = { x: p.x + side * n.x * OUTSIDE_PROBE_MM, y: p.y + side * n.y * OUTSIDE_PROBE_MM };
-      if ([...ctx.roomRects.values()].some((other) => pointInRoomBox(probe, other))) continue;
+      if (floors.some((other) => pointInRoomBox(probe, other))) continue;
+      let gap: number | undefined;
       for (const s of ctx.wallSegs) {
         if (s.category !== "exterior" || out.includes(s.wallId)) continue;
-        if (distPointToWallSegment(p, s) <= ctx.rules.tolMm) out.push(s.wallId);
+        const distance = distPointToWallSegment(p, s);
+        if (distance > openingReach({ at: p, host: s }, ctx.rules.tolMm)) continue;
+        // Check the whole crossing once per sample. The first floor may be
+        // a shallow neighbour, or an attached wing beyond a thick wall.
+        if (s.thickness > OUTSIDE_PROBE_MM) {
+          gap ??= firstFloor(p, { x: side * n.x, y: side * n.y }, ctx.roomRects, 0, farthest, box).distance;
+          if (gap <= distance + s.thickness / 2 + 1) continue;
+        }
+        out.push(s.wallId);
       }
     }
   }
@@ -101,7 +113,7 @@ function arcWindowUnattributed(ctx: LintContext, r: RRoom): boolean {
   return ctx.windows.some(
     (w) =>
       w.host?.arc !== undefined &&
-      roomsAtPoint(w.at, ctx.roomRects, tol).length === 0 &&
+      roomsAtOpening(w, ctx.roomRects, tol).reached.length === 0 &&
       arcWindowRoom({ at: w.at, width: w.width, host: w.host }, ctx.roomRects, tol, ctx.wallSegs) === null &&
       ctx.wallSegs.some(
         (s) =>
@@ -163,7 +175,10 @@ export const habitableNoWindow: LintRule = {
         code: "W_HABITABLE_NO_WINDOW",
         ...ctx.at(r),
         message: `${withArea(capFirst(ctx.nameOf(r, kind[1].toLowerCase())), `${fmt2(areaM2(r))} m²`)} has no window on any of its walls; a room people live in needs daylight.`,
-        hints: [where, "Accept it if the room is lit in a way the plan cannot draw (a roof light, a light well)."],
+        hints: [
+          where,
+          "A glass sliding door counts when it is written `door glazed_sliding` and leads outside, to a terrace or to a balcony; plain `sliding` is a solid panel. A `roof_window` counts when it lies on one roof slope above this room and no room on a higher storey lies between. Accept the warning if a light well or a light in a flat roof lights the room.",
+        ],
       });
     }
     return out;

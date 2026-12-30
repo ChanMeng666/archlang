@@ -202,7 +202,14 @@ suite("the first drawing does not wait for describe()", () => {
     }
     terminate() {}
   }
-  const bare = { svg: "<svg/>", errors: [], diagnostics: [], whole: null, lint: null } as CompileResult;
+  const bare: CompileResult = {
+    svg: "<svg/>",
+    errors: [],
+    diagnostics: [],
+    whole: null,
+    lint: null,
+    hasImports: false,
+  };
   const facts = { whole: { rooms: [] } } as unknown as PlanFacts;
 
   it("from the worker: the facts of the drawing on screen arrive once, a stale drawing's never", async () => {
@@ -322,6 +329,7 @@ suite("local source spans in drawings with imports (RM9.240)", () => {
 }`;
     const result = runCompileJob(req(source, { files }));
     expect(result.errors).toEqual([]);
+    expect(result.hasImports).toBe(true);
     expect(result.svg).toContain('data-arch-id="external.peg"');
     const spans = structuredClone(result.localSpans)?.get(null);
     expect(spans?.has("external.peg")).toBe(false);

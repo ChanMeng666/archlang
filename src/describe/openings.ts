@@ -8,11 +8,11 @@
 import type { Point } from "../ast.js";
 import type { RDoor, ROpening, RWindow } from "../ir.js";
 import { relationText } from "../opening-relation.js";
-import { connectorConnection, roomsAtPoint, type RoomBox } from "../analyze.js";
+import { connectorConnection, type RoomBox } from "../analyze.js";
 import { reportedSpaces } from "../analyze/access-graph.js";
-import { arcWindowRoom } from "../analyze/connector-facts.js";
+import { arcWindowRoom, roomsAtOpening } from "../analyze/connector-facts.js";
 import type { WallSegment } from "../geometry.js";
-import { windowFacingPage, toCompass } from "../site.js";
+import { openingFacing, toCompass } from "../site.js";
 import { atMicron } from "../datum.js";
 import { fmt3 } from "../num-format.js";
 import type { ClearDepthRun } from "./lift-depth.js";
@@ -83,19 +83,15 @@ export function windowSummaries(
   segs: () => WallSegment[],
 ): WindowSummary[] {
   return windowEls.map((w) => {
-    const touching = roomsAtPoint(w.at, roomRects, tol);
-    const edgeRoom = touching[0] ?? null;
+    const { touching, reached } = roomsAtOpening(w, roomRects, tol);
+    const edgeRoom = touching[0] ?? reached[0] ?? null;
     // A window on an arc edge no room touches is attributed from the shape (`windowRoom`'s rule
     // in analyze.ts, PS0.12). Its facing is asked exactly as before, of the edge room only.
     const room =
       edgeRoom ??
       (w.host?.arc ? arcWindowRoom({ at: w.at, width: w.width, host: w.host }, roomRects, tol, segs()) : null);
     const box = edgeRoom ? (roomRects.get(edgeRoom) ?? null) : null;
-    // A POLYGON/CIRCLE room has no four sides to pick the nearest of, and its bounding box
-    // would answer for an edge the window is not on — `windowFacingPage` drops it and falls
-    // through to the outward-face probe, which is exact at any wall angle and reads the
-    // ring, not the box.
-    const facingPage = windowFacingPage(w.at, box, w.host, planCenter, roomRects);
+    const facingPage = openingFacing(w, box, planCenter, roomRects, tol);
     return {
       id: w.id,
       ...(w._instance !== undefined ? { instance: w._instance } : {}),

@@ -6,6 +6,36 @@ import { lineStartsOf, offsetToLineCol } from "./diagnostics.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
 import { ECHO_NAME_MAX, echoName } from "./element-name.js";
 import { lex, type Token } from "./lexer.js";
+import { canAddExpectation, expectationTargets } from "./expectation-targets.js";
+import { ownerOfSpan } from "./diagnostic-owner.js";
+
+/** Lint offers only the prefix, safe to paste on the same line as the element.
+ * Explain has no plan and describes the allowed kinds for the code in general. */
+export function expectationExample(code: string, finding?: Diagnostic): string | undefined {
+  const targets = expectationTargets(code);
+  if (!targets || (finding && !canAddExpectation(targets, ownerOfSpan(finding.span)))) return;
+  const prefix = `expect ${code} reason "Explain why"`;
+  return finding
+    ? prefix
+    : `${prefix}  # If intentional, use as the only prefix on the flagged standalone ${targets.join(" or ")}.`;
+}
+
+/** Display only. Count matches in the requested slice, never in a different stage or filter. */
+export function diagnosticsForDisplay(
+  diags: Diagnostic[],
+  hideExpected?: boolean,
+  select?: (d: Diagnostic) => boolean,
+) {
+  if (!hideExpected) return { shown: select ? diags.filter(select) : diags, hidden: undefined };
+  let hidden = 0;
+  const shown = diags.filter((d) => {
+    if (select && !select(d)) return false;
+    if (!d.expectation || d.severity !== "warning" || !d.code || !expectationTargets(d.code)) return true;
+    hidden++;
+    return false;
+  });
+  return { shown, hidden };
+}
 
 /** Keep word boundaries, script joiners and emoji tags. Drop non-whitespace
  * controls and invisible direction/spacing controls before folding whitespace.

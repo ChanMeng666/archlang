@@ -10,7 +10,8 @@
  * are off, ask for no access graph and file no skip, so default `lint()` is byte-identical.
  */
 
-import { EXTERIOR_NODE, pointInRoomBox, pointOnRoomEdge, roomAreaMm2 } from "../../analyze.js";
+import { onPerimeter, openingContact } from "../../analyze/connector-facts.js";
+import { EXTERIOR_NODE, pointInRoomBox, roomAreaMm2 } from "../../analyze.js";
 import { largestPerimeterGapEdges } from "../../analyze/edge-cover.js";
 import { rectOf } from "../../analyze/size-rect.js";
 import { isBedroom, isKitchen, isWetRoom, roomUses } from "../../analyze/room-uses.js";
@@ -38,6 +39,9 @@ import { cite, type RuleKey } from "../rule-ref.js";
 import { arcLength, arcParamAt } from "../../geometry/arc.js";
 import { subArc } from "../../geometry/intersect.js";
 import { innerFaceOfRoomEdge } from "../../fixture-orientation.js";
+import { RING_READS_PER_STEP } from "../../geometry/polygon.js";
+import { pairAllowance } from "../storey-allowance.js";
+import { payReads } from "../storey-steps.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands } from "../../analyze/net-area-memo.js";
 import { netAreaOmission } from "../../analyze/net-area-omission.js";
 import { itemWords, pasteSet, roomDefiningItems, withClearances } from "../defining.js";
@@ -62,6 +66,8 @@ function shaftRooms(ctx: LintContext): ReadonlySet<string | null | undefined> {
   return rooms;
 }
 
+const waysIn = new WeakMap<LintContext, (room: RRoom) => boolean>();
+
 /** A door on a stair landing. */
 const onLanding = (c: LintContext["connectors"][number]): boolean => c.kind === "door" && c._foot !== undefined;
 
@@ -72,12 +78,30 @@ const onLanding = (c: LintContext["connectors"][number]): boolean => c.kind === 
  * lift that stops in the room is one too ({@link shaftRooms}): a loft has no other.
  */
 export function hasWayIn(ctx: LintContext, r: RRoom): boolean {
-  const rect = ctx.roomRects.get(r.id)!;
-  const onEdge = (c: { at: { x: number; y: number } }): boolean => pointOnRoomEdge(c.at, rect, ctx.rules.tolMm);
-  if (ctx.connectors.some((c) => !onLanding(c) && onEdge(c))) return true;
-  if (ctx.openRuns.some((c) => c.openRun?.between.includes(r.id))) return true;
-  if (shaftRooms(ctx).has(r.id)) return true;
-  return ctx.connectors.some(onLanding) && ctx.access().edges.some((e) => e.on && e.between.includes(r.id));
+  let has = waysIn.get(ctx);
+  if (!has) {
+    const plain = ctx.connectors.filter((c) => !onLanding(c));
+    const perimeter = onPerimeter(
+      plain.map((el) => ({ el })),
+      ctx.roomRects,
+      ctx.rules.tolMm,
+    );
+    const runs = new Set(ctx.openRuns.flatMap((c) => c.openRun?.between ?? []));
+    let landed: Set<string> | undefined;
+    const known = new Map<string, boolean>();
+    const check = (id: string) => {
+      if (runs.has(id) || shaftRooms(ctx).has(id) || perimeter(ctx.roomRects.get(id)!).length) return true;
+      if (plain.length === ctx.connectors.length) return false;
+      landed ??= new Set(ctx.access().edges.flatMap((e) => (e.on ? e.between : [])));
+      return landed.has(id);
+    };
+    has = ({ id }) => {
+      if (!known.has(id)) known.set(id, check(id));
+      return known.get(id)!;
+    };
+    waysIn.set(ctx, has);
+  }
+  return has(r);
 }
 
 /** Furniture categories that count as a plumbing fixture for a wet room — derived
@@ -343,14 +367,16 @@ export function roomClearShortSideMm(ctx: LintContext, r: RRoom): number | null 
 export function garageClearDepth(ctx: LintContext, r: RRoom): { mm: number; door: RDoor } | "no-door" | null {
   if (r.poly || r.circle) return null;
   const rect = ctx.roomRects.get(r.id)!;
-  const tol = ctx.rules.tolMm;
   const face = (e: "top" | "bottom" | "left" | "right"): number | null =>
     innerFaceOfRoomEdge(rect, e, ctx.ir.walls, ctx.rules.fixtureWallTolMm, ctx.wallSegs);
   let best: { mm: number; door: RDoor } | null = null;
   for (const d of ctx.doors) {
-    if (d.doorKind !== "garage" || !pointOnRoomEdge(d.at, rect, tol)) continue;
-    const onSide = Math.abs(d.at.x - rect.x) <= tol || Math.abs(d.at.x - (rect.x + rect.w)) <= tol;
-    const onEnd = Math.abs(d.at.y - rect.y) <= tol || Math.abs(d.at.y - (rect.y + rect.h)) <= tol;
+    if (d.doorKind !== "garage") continue;
+    const tol = ctx.rules.tolMm;
+    const at = openingContact(d, rect, ctx.roomRects, tol);
+    if (!at) continue;
+    const onSide = Math.abs(at.x - rect.x) <= tol || Math.abs(at.x - (rect.x + rect.w)) <= tol;
+    const onEnd = Math.abs(at.y - rect.y) <= tol || Math.abs(at.y - (rect.y + rect.h)) <= tol;
     // At a corner the door stands on both edges; its host wall's run says which one it is in.
     const across =
       onSide && onEnd && d.host
@@ -571,10 +597,18 @@ export const perRoomRules: LintRule = {
       : null;
     const mainDouble = beds ? mainDoubleOf(ctx, beds) : null;
     const widths = asksWidths(rules);
+    // A demolished run deliberately joins rooms. Every wet room on this
+    // storey reads the same segments and shares their wall-end index.
+    const perimeter = pairAllowance(ctx.building.planSteps);
+    let segs = wallSegs;
+    if (ctx.openRuns.length && rooms.some(isWetRoom) && perimeter.take(wallSegs.length + 2 * ctx.openRuns.length)) {
+      segs = [...wallSegs, ...openRunSegs(ctx)];
+    }
 
     for (const r of rooms) {
       const rect = roomRects.get(r.id)!;
-      const onEdge = (p: { x: number; y: number }): boolean => pointOnRoomEdge(p, rect, rules.tolMm);
+      const onEdge = (c: LintContext["connectors"][number]): boolean =>
+        !!openingContact(c, rect, roomRects, rules.tolMm);
       // The bedroom, wet-room, kitchen and garage checks below ask a room's use; a room with
       // none is not asked (coverage, PS2.13).
       if (roomUses(r).size === 0) ctx.skip("no-uses", r);
@@ -650,7 +684,7 @@ export const perRoomRules: LintRule = {
       // No door or opening on its perimeter, so it can't be entered (a run a demolished wall
       // leaves open is a way in, B3a).
       if (!hasWayIn(ctx, r)) {
-        const above = connectors.filter((c) => onLanding(c) && onEdge(c.at));
+        const above = connectors.filter((c) => onLanding(c) && onEdge(c));
         const missed = missedDoorHints(ctx, r.id);
         out.push({
           severity: "warning",
@@ -677,23 +711,28 @@ export const perRoomRules: LintRule = {
       }
 
       // A wet room not fully walled in (a partition that stops short leaves it open).
-      if (isWetRoom(r)) {
-        // A circle room is measured by angle against concentric arc walls (its `poly` is
-        // only the tessellation, which an arc's chord never backs); a polygon room around
-        // its own ring (any edge angle); a rectangle keeps the four-sided test,
-        // byte-for-byte.
-        // A run a demolished wall leaves open (B3a) closes the perimeter there, as it joins the
-        // rooms for reachability and for W_BOUNDARY_NO_WALL: the room is open to its neighbour
-        // by design, not left unwalled by mistake.
-        const segs = ctx.openRuns.length > 0 ? [...wallSegs, ...openRunSegs(ctx)] : wallSegs;
-        const gap = r.circle
-          ? largestPerimeterGapCircle(r.circle.c, r.circle.r, segs, rules.tolMm)
-          : r.edges
-            ? largestPerimeterGapEdges(r.edges, segs, rules.tolMm)
-            : r.poly
-              ? largestPerimeterGapRing(r.poly, ir.walls, rules.tolMm, segs)
-              : largestPerimeterGap(rect, ir.walls, rules.tolMm, segs);
-        if (gap > rules.maxUnenclosedMm) {
+      if (isWetRoom(r) && !ctx.openRunsStop) {
+        let gap = 0;
+        // Reserve one step per read, including each end of a crowded
+        // joint. A refused measurement never supplies a partial verdict.
+        const stop =
+          perimeter.stop ??
+          payReads(perimeter, (take) => {
+            const pay = (reads: number, building = false) => {
+              take(reads * RING_READS_PER_STEP);
+              ctx.work.wetRoomReads = (ctx.work.wetRoomReads ?? 0) + reads;
+              if (building) ctx.work.wetRoomIndexes = (ctx.work.wetRoomIndexes ?? 0) + 1;
+            };
+            gap = r.circle
+              ? largestPerimeterGapCircle(r.circle.c, r.circle.r, segs, rules.tolMm)
+              : r.edges
+                ? largestPerimeterGapEdges(r.edges, segs, rules.tolMm, "wall", pay)
+                : r.poly
+                  ? largestPerimeterGapRing(r.poly, ir.walls, rules.tolMm, segs, pay)
+                  : largestPerimeterGap(rect, ir.walls, rules.tolMm, segs, pay);
+          });
+        if (stop) ctx.skip(stop === "budget" ? "enclosure-budget" : stop, r);
+        else if (gap > rules.maxUnenclosedMm) {
           out.push(
             cite(rules, "maxUnenclosedMm", {
               severity: "warning",
@@ -815,7 +854,7 @@ export const perRoomRules: LintRule = {
       // or more want one GARAGE_DOOR_DOUBLE_MM door or two single ones (a double garage with a
       // door per bay is sound). The OPENING only: door swing per bay stays `W_GARAGE_TOO_NARROW`'s.
       if (isGarage(r) && !r.poly && !r.circle) {
-        const vehicle = ctx.doors.filter((d) => d.doorKind === "garage" && onEdge(d.at));
+        const vehicle = ctx.doors.filter((d) => d.doorKind === "garage" && onEdge(d));
         if (vehicle.length > 0) {
           const widest = vehicle.reduce((a, b) => (b.width > a.width ? b : a));
           const cars = parkedCars(ctx, rect);

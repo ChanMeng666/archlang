@@ -10,6 +10,7 @@ import { resolve as resolvePath } from "node:path";
 import { buildManifest, ERROR_CATALOG, explain, LINT_CATEGORY_MEANINGS, LINT_CODE_CATEGORIES } from "../index.js";
 // The zero-dep levenshtein behind every "did you mean" hint the CLI prints.
 import { closest } from "../expr.js";
+import { expectationExample } from "../diagnostics-format.js";
 import { maxOf } from "../many.js";
 import { CLI_NAME } from "../manifest.js";
 import { lookupReference, renderSignature } from "../spec-reference.js";
@@ -331,7 +332,9 @@ export function cmdExplain(args: Args, io: CliIo): number {
   if (args.json) emitJson(io, { ok: true, code: upper, entry, ...(category ? { category } : {}) });
   else {
     const note = category ? `\n\nCategory:\n  ${category}: ${LINT_CATEGORY_MEANINGS[category]}` : "";
-    io.stdout.write((explain(upper) ?? "") + note + "\n");
+    const expectation =
+      entry.severity === "warning" ? `\n\n${expectationExample(upper) ?? "This warning cannot be expected."}` : "";
+    io.stdout.write((explain(upper) ?? "") + note + expectation + "\n");
   }
   return EXIT.OK;
 }

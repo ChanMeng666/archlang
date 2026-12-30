@@ -2,13 +2,15 @@
  * The offline dishwasher door experiment (RM9.88) measures closed and open envelopes against
  * furniture, swinging leaves and route lines, with travel supplied only by the caller.
  */
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { build } from "esbuild";
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { type DoorSwing, type RDoor, doorLeaves, lint, lintWithCoverage, resolvePlan } from "../src/index.js";
+import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 import { withTmpDir } from "./helpers/tmp.js";
 // @ts-expect-error Plain Node recipe outside the TypeScript program.
 import { dishwasherDoor, main } from "../tools/dishwasher-door/check.mjs";
@@ -217,18 +219,45 @@ it("uses the centre on the skipped floor, including its boundary but excluding t
   expect(dishwasherDoor(turned, 1, "a.dw", 500)).toMatchObject(unknownFront);
 });
 
-it("declines an unread front at both the storey and plan work limits", () => {
+describe("declines an unread front at both the storey and plan work limits", () => {
   // All the backs face the wall. 4500 pieces x 4000 segments exhaust the storey
   // allowance and, on two storeys, leave too little for the second floor's check.
   const points = Array.from({ length: 4001 }, (_, i) => `(${i * 1000},-50)`).join(" ");
   const wall = `wall interior id=w thickness 100 { ${points} }`;
   const last = "furniture dishwasher id=dw at (3600000,0)";
   const crowd = `${wall}\n for i in 0..4499 { furniture dishwasher at (i*800,0) }\n ${last}`;
-  expect(dishwasherDoor(plan(`${wall}\n ${last}`), 1, "dw", 500).open.status).toBe("clear");
-  expect(dishwasherDoor(plan(crowd), 1, "dw", 500)).toMatchObject(unknownFront);
-  const pair = plan(`level 1 { ${crowd} }\n level 2 { ${wall}\n ${last} }`);
-  expect(dishwasherDoor(pair, 2, "dw", 500)).toMatchObject(unknownFront);
-}, 30_000);
+
+  it("reads the front without the crowd", () => {
+    expect(dishwasherDoor(plan(`${wall}\n ${last}`), 1, "dw", 500).open.status).toBe("clear");
+  }, 30_000);
+
+  // One full run of the tool per input. The single synchronous call can block a worker for
+  // 30 s under coverage. Running the recipe asynchronously frees the worker without resetting
+  // the plan allowance between storeys. The build and the call both count towards the 30 s.
+  it.for([
+    ["past the storey limit", plan(crowd), 1],
+    ["on the second storey past the plan limit", plan(`level 1 { ${crowd} }\n level 2 { ${wall}\n ${last} }`), 2],
+  ] as const)("declines it %s", { timeout: 30_000 }, async ([, source, level]) => {
+    await settleWorkerRpc();
+    // Check the expanded inputs separately so a truncated crowd cannot pass as a budget refusal.
+    const { ir, levels } = resolvePlan(source);
+    expect(ir?.elements.filter((e) => e.kind === "furniture")).toHaveLength(4499 + 1); // 0..4499 is half-open, then dw.
+    await yieldToEventLoop();
+    if (level === 2) {
+      expect(levels[1]?.ir.elements.filter((e) => e.kind === "furniture")).toHaveLength(1);
+      await yieldToEventLoop();
+    }
+    await withTmpDir(async (dir) => {
+      const script = await buildRecipe(dir);
+      const input = join(dir, "crowd.arch");
+      writeFileSync(input, source);
+      const { stdout } = await promisify(execFile)(process.execPath, [script, input, String(level), "dw", "500"], {
+        timeout: 30_000,
+      });
+      expect(JSON.parse(stdout)).toMatchObject(unknownFront);
+    });
+  });
+});
 
 it("declines a corner with two walls and a centered piece, but accepts an explicit front", () => {
   const corner = placed("in r anchor bottom-left");
@@ -350,23 +379,27 @@ it("keeps a missing swing distinct from a door without one and preserves positiv
   expect(dishwasherDoor(other, 1, "dw", 500).open).toMatchObject({ status: "clear", unhosted_swing_doors: 0 });
 });
 
+// CI shards can have no dist/. Give the unmodified programs a local package built from this checkout.
+async function buildRecipe(dir: string) {
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "@chanmeng666/archlang", exports: "./index.mjs" }));
+  await build({
+    entryPoints: ["src/index.ts"],
+    packages: "external",
+    bundle: true,
+    format: "esm",
+    platform: "node",
+    outfile: join(dir, "index.mjs"),
+  });
+  for (const path of ["dishwasher-door/check.mjs", "turning-space/turning_space.mjs"]) {
+    mkdirSync(join(dir, path.split("/")[0]!));
+    copyFileSync(join("tools", path), join(dir, path));
+  }
+  return join(dir, "dishwasher-door/check.mjs");
+}
+
 it("exits 0 with a report, 1 with a plan error and 2 with a usage error", async () => {
-  // CI shards can have no dist/. Give the unmodified programs a local package built from this checkout.
   await withTmpDir(async (dir) => {
-    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "@chanmeng666/archlang", exports: "./index.mjs" }));
-    await build({
-      entryPoints: ["src/index.ts"],
-      packages: "external",
-      bundle: true,
-      format: "esm",
-      platform: "node",
-      outfile: join(dir, "index.mjs"),
-    });
-    for (const path of ["dishwasher-door/check.mjs", "turning-space/turning_space.mjs"]) {
-      mkdirSync(join(dir, path.split("/")[0]!));
-      copyFileSync(join("tools", path), join(dir, path));
-    }
-    const script = join(dir, "dishwasher-door/check.mjs");
+    const script = await buildRecipe(dir);
     const run = (...args: string[]) =>
       spawnSync(process.execPath, [script, ...args], { encoding: "utf8", timeout: 5000 });
     const good = run(file, "1", "dw", "501");

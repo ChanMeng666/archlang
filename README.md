@@ -85,7 +85,7 @@ More plans from `examples/showcase/`:
 - **Exact.** Areas and reachability are computed, not estimated; the same text gives the same drawing, byte for byte.
 - **Change one line, see what moved.** Edit a number and just what depends on it moves; `impact --lock` proves the rest didn't.
 - **It checks itself.** An unreachable room or an opening off its wall comes back as a message with a code and a fix your AI can apply; checks other than reachability and area are advisory. [The checks →](https://archlang.uk/analysis) · [Error codes →](https://archlang.uk/errors)
-- **Record a deliberate warning.** Put `expect W_ROOM_TOO_SMALL reason "Meter cupboard"` before the room. The [warning stays visible](https://archlang.uk/analysis#expected-warnings) and still counts in scores. Strict checks and `next` skip that one finding. In `preview --review --json`, read the warning in `marks[].message` and the reason in `marks[].expectation.reason`.
+- **Record a deliberate warning.** Put `expect W_ROOM_TOO_SMALL reason "Meter cupboard"` before the room. The [warning](https://archlang.uk/analysis#expected-warnings) stays visible by default and still counts in scores. Use `--hide-expected` with `lint`, `validate` or `compile` to see a count instead. Strict checks and `next` skip that one finding. In `preview --review --json`, read the warning in `marks[].message` and the reason in `marks[].expectation.reason`.
 
 **What writing it as a language gives you.** Rooms, walls, doors and windows have names, so the compiler can measure each room and check how the rooms connect; some mistakes come back as a message with a code that points at the exact place in the text, often with a fix (other checks are advisory); the same text gives the same bytes every time, and `impact` shows which parts of the drawing a change moved. [More →](https://archlang.uk/#what-a-language-gives)
 
@@ -331,6 +331,8 @@ https://github.com/user-attachments/assets/879a4b71-415e-4848-a4af-db9c879d6a71
 [Watch the full film on YouTube (3:16)](https://youtu.be/oCg3tBTlVvI)
 
 [What's new →](https://archlang.uk/whats-new)
+
+[Related work and open questions →](https://archlang.uk/related-work)
 
 <sub>[Release notes](https://github.com/ChanMeng666/archlang/blob/main/CHANGELOG.md) (installed: `node_modules/@chanmeng666/archlang/CHANGELOG.md`) · [Contributing](CONTRIBUTING.md) · [MIT](LICENSE)</sub>
 

@@ -7,7 +7,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { type Intent, feedbackForResult, nextDiagnostic, validateIntent } from "../src/index.js";
 import { type Requirement, intentRequirements, proveInfeasible } from "../src/intent-feasibility.js";
-import { loadFidelityCorpus } from "../eval/fidelity.js";
+import { checkFidelity, loadFidelityCorpus } from "../eval/fidelity.js";
 import { runArch } from "./helpers/cli.js";
 import { runs } from "./setup/fast-check.js";
 
@@ -15,6 +15,33 @@ type NoQuote<T> = T extends unknown ? Omit<T, "quote"> : never;
 const R = (r: NoQuote<Requirement>): Requirement => ({ ...r, quote: r.id }) as Requirement;
 
 describe("proveInfeasible — the rules RM9.3 adds", () => {
+  it("states the one-entry assumption when a compound label passes both independent checks", () => {
+    const source = 'plan "P" { room at (0,0) size 2000x2000 label "Bedroom Kitchen" }';
+    const brief = {
+      roomsInclude: ["bedroom", "kitchen"].map((concept) => ({ concept, areaM2: { min: 4, source: concept } })),
+      totalAreaM2: { max: 4, source: "cap" },
+    };
+    const reqs = intentRequirements(brief);
+    expect(checkFidelity(source, reqs)).toMatchObject({ ok: true, checks: Array(3).fill({ measured: 4 }) });
+    const condition = "counting each room for one entry";
+    expect(proveInfeasible(reqs)[0]?.reason).toContain(condition);
+    const result = validateIntent(source, brief);
+    expect(result.violations[0]).toMatchObject({
+      message: expect.stringContaining(condition),
+      code: "E_INTENT_INFEASIBLE",
+      conflicts: ["/roomsInclude/0/areaM2", "/roomsInclude/1/areaM2", "/totalAreaM2"],
+    });
+    expect(feedbackForResult(result)[0]).toContain(condition);
+    const wide = [
+      R({ id: "T", kind: "total-area", op: "at-most", m2: 4 }),
+      R({ id: "F", kind: "room-area", op: "at-least", m2: 4 }),
+      R({ id: "B", kind: "room-count", concept: "bedroom", exact: 1 }),
+      R({ id: "K", kind: "room-count", concept: "kitchen", exact: 1 }),
+    ];
+    expect(checkFidelity(source, wide).ok).toBe(true);
+    expect(proveInfeasible(wide)[0]?.reason).toContain(condition);
+  });
+
   it("a plan-wide floor times the rooms the concepts require is a conflict (the backlog's case)", () => {
     // `{total ≤ 12, every room ≥ 5, exactly 3 bedrooms}`: 3 × 5 = 15 m² above 12.
     const reqs = [
@@ -81,6 +108,24 @@ describe("proveInfeasible — the rules RM9.3 adds", () => {
     expect(at(0.279)).toHaveLength(1);
   });
 
+  it("requires strictly more than the display allowance, down to one square millimetre", () => {
+    const src = 'plan "P" { room at (0,0) size 1010x1000 label "Bedroom" }';
+    const at = (cap: number) => validateIntent(src, bedrooms(1, 1.01, cap));
+    expect(at(1)).toMatchObject({ ok: false, satisfied: 2, total: 3, violations: [{ code: "E_INTENT_TOTAL_AREA" }] });
+    expect(at(1.000001).violations.map((v) => v.code)).toEqual(["E_INTENT_TOTAL_AREA"]);
+    expect(at(0.999999).violations.map((v) => v.code)).toEqual(["E_INTENT_INFEASIBLE", "E_INTENT_TOTAL_AREA"]);
+    // Binary multiplication places 1.0000075 just below a half-tick. Both gaps
+    // are exact ties on the written decimals, the second after multiplication.
+    expect(proveInfeasible(intentRequirements(bedrooms(1, 1.0100075, 1.0000075)))).toEqual([]);
+    expect(proveInfeasible(intentRequirements(bedrooms(2, 1.0010025, 1.987005)))).toEqual([]);
+    expect(proveInfeasible(intentRequirements(bedrooms(2, 1.0010025, 1.987004)))).toHaveLength(1);
+    // A count multiplier and a union each use the same strict comparison.
+    expect(proveInfeasible(intentRequirements(bedrooms(3, 0.1, 0.28)))).toEqual([]);
+    expect(proveInfeasible(intentRequirements(bedrooms(3, 0.1, 0.279999)))).toHaveLength(1);
+    expect(proveInfeasible(intentRequirements(bedrooms(3, 1.01, 1)), true)).toEqual([]);
+    expect(proveInfeasible(intentRequirements(bedrooms(3, 1.01, 0.999999)), true)).toHaveLength(1);
+  });
+
   it("a capacity proof carries its arithmetic term by term", () => {
     const [proof] = proveInfeasible([
       R({ id: "T", kind: "total-area", op: "at-most", m2: 40 }),
@@ -127,7 +172,7 @@ const h4 = (living: number | undefined, bath: number | undefined): Intent => ({
 
 const H4_MESSAGE =
   "intent /roomsInclude/0/areaM2 + /roomsInclude/0/count + /roomsInclude/1/areaM2 + /roomsInclude/2/areaM2 + /totalAreaM2: " +
-  'no plan can meet these numbers together: 3 "bedroom" × at least 12 m² = 36 m² + 1 "living-room" × at least 10 m² = 10 m² ' +
+  'no plan with non-overlapping rooms (counting each room for one entry) can meet these numbers together: 3 "bedroom" × at least 12 m² = 36 m² + 1 "living-room" × at least 10 m² = 10 m² ' +
   '+ 1 "bathroom" × at least 3.5 m² = 3.5 m² = 49.5 m² of rooms, above the total floor area of at most 40 m² (/totalAreaM2)';
 
 const codes = (i: Intent, src = H4): string[] => validateIntent(src, i).violations.map((v) => v.code);
@@ -158,6 +203,27 @@ describe("validateIntent — E_INTENT_INFEASIBLE comes first, with the arithmeti
     expect(next?.hint).toMatch(
       /^Relax one of: \/roomsInclude\/0\/areaM2, .*\/totalAreaM2\. These numbers cannot all hold/,
     );
+  });
+
+  it("qualifies additive proofs but still reports a single room above the cap", () => {
+    const plan = (x: number) => `plan "P" {
+      room at (0,0) size 4000x3000 label "Bedroom"
+      room at (${x},0) size 4000x3000 label "Kitchen"
+    }`;
+    const brief = (max: number) => ({
+      roomsInclude: ["bedroom", "kitchen"].map((concept) => ({ concept, areaM2: { min: 12, source: concept } })),
+      totalAreaM2: { max, source: "cap" },
+    });
+    const separate = validateIntent(plan(4000), brief(21));
+    expect(separate.violations[0]?.message).toContain("non-overlapping rooms");
+    expect(feedbackForResult(separate)[0]).toContain("non-overlapping rooms");
+    expect(feedbackForResult(separate)[0]).not.toContain("no edit");
+    const shared = validateIntent(plan(3000), brief(21));
+    expect(shared.diagnostics.map((d) => d.code)).toContain("W_ROOM_OVERLAP");
+    expect(shared).toMatchObject({ ok: true, satisfied: 5, total: 5, violations: [] });
+    const single = validateIntent(plan(3000), brief(11));
+    expect(single.violations[0]?.code).toBe("E_INTENT_INFEASIBLE");
+    expect(feedbackForResult(single)[0]).not.toContain("non-overlapping");
   });
 
   it("is reported from the contract alone, whatever the source (a plan that does not compile too)", () => {

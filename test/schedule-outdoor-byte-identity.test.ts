@@ -7,9 +7,9 @@
  *
  * The second law writes `schedule outdoor` into each example and compares it with an equal-length twin
  * that writes spaces: `lint()` and `compile().diagnostics` minus the sheet-fit warnings stay equal, and
- * `describe()` only gains `schedule_outdoor` (on the summary and each level) and, on paper, a sheet-fit
- * verdict (SR-D10: the table's rows count toward the sheet), on exactly the examples `FIT_MOVES` names.
- * Rooms, the room schedule and every total stay put.
+ * `describe()` only gains `schedule_outdoor` and `schedule_outdoor_totals` (on the summary and each
+ * level) and, on paper, a sheet-fit verdict (SR-D10: the table's rows count toward the sheet)
+ * on exactly the examples `FIT_MOVES` names. Rooms, the room schedule and `totals` stay put.
  */
 import { expect, it } from "vitest";
 import { compile, describe, lint } from "../src/index.js";
@@ -95,10 +95,11 @@ const FIT_CODES = new Set(["W_DRAWING_OVERFLOW", "W_SCALE_OVERFLOW"]);
 
 type Json = Record<string, unknown>;
 
-/** A summary with the outdoor rows and the sheet-fit verdicts taken out, level by level. */
+/** A summary with the outdoor table and the sheet-fit verdicts taken out, level by level. */
 function withoutTable(summary: unknown): unknown {
   const s = { ...(summary as Json) };
   delete s.schedule_outdoor;
+  delete s.schedule_outdoor_totals;
   const sheet = s.sheet as Json | undefined;
   if (sheet) {
     const { fits: _fits, drawing_fits: _drawn, ...rest } = sheet;
@@ -164,7 +165,7 @@ for (const [i, [name, digest]] of pins.entries()) {
     expect(allStoreysDigestWithDiagnostics({ compile, describe, lint }, src, opts)).toBe(digest);
   }, 30_000);
 
-  it(`adds only the outdoor rows (and a sheet-fit verdict) to ${name} with schedule outdoor`, () => {
+  it(`adds only the outdoor rows and totals (and a sheet-fit verdict) to ${name} with schedule outdoor`, () => {
     // Written at the root, so every example takes it. Equal-length twins keep every span comparable.
     const end = src.lastIndexOf("}");
     const twin = (line: string) => `${src.slice(0, end)}\n  ${line}\n${src.slice(end)}`;
@@ -180,6 +181,11 @@ for (const [i, [name, digest]] of pins.entries()) {
     expect(withRows.schedule_outdoor).toBeDefined();
     expect(describe(off, opts).schedule_outdoor).toBeUndefined();
     const without = describe(off, opts);
+    for (const page of [withRows, ...(withRows.levels ?? [])]) {
+      const cents = page.schedule_outdoor!.reduce((sum, row) => sum + Math.round(row.area_m2 * 100), 0);
+      expect(page.schedule_outdoor_totals?.total_m2).toBe(cents / 100);
+    }
+    for (const page of [without, ...(without.levels ?? [])]) expect(page).not.toHaveProperty("schedule_outdoor_totals");
     expect(withoutTable(withRows)).toEqual(withoutTable(without));
     const moved =
       JSON.stringify(fitVerdicts(withRows, compiled.diagnostics)) !==

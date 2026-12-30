@@ -13,11 +13,13 @@
  */
 
 import type { Point } from "../ast.js";
-import type { Arc } from "./arc.js";
+import { type Arc, arcAngleOffset, arcLength, jambHalf } from "./arc.js";
+import { lineCircleParams, lineLineParams } from "./intersect.js";
+import { polygonEdges, rectRing, VERTEX_EPS } from "./polygon.js";
 import { arcBandIntrusion } from "./arc-band.js";
 import { arcOpeningVoid } from "./arc-opening.js";
 import type { Vec, WallSegment } from "../geometry.js";
-import { normal, sub, unit } from "../geometry.js";
+import { add, mul, normal, sub, unit } from "../geometry.js";
 import { type BBox, overlap1d } from "./rect.js";
 import { maxOf, minOf } from "../many.js";
 
@@ -147,10 +149,8 @@ export function wallIntrusionDepth(
  * band, kept only where the arc length the piece covers still has solid left after the
  * openings hosted on that curve are subtracted.
  *
- * The two axes swap kind but not role — `solidRemains` is the SAME void arithmetic the
- * straight branch runs, applied to arc length instead of distance along a chord, so a
- * piece standing in a curved doorway is no more a collision than one standing in a
- * straight doorway.
+ * Radial jambs have a constant angular span. Parallel jambs are a strip of
+ * constant width, so subtract it only over the actual rectangle/band overlap.
  */
 function arcIntrusionDepth(
   fr: BBox,
@@ -163,15 +163,182 @@ function arcIntrusionDepth(
   if (!hit) return 0;
   pay?.(openings.length);
   const voids: Array<[number, number]> = [];
+  const parallel: Array<{ at: Point; width: number; lo: number; hi: number }> = [];
   for (const o of openings) {
-    const v = arcOpeningVoid(arc, o.at, o.width, thickness, o.jambs);
-    if (v) voids.push(v);
+    const v = arcOpeningVoid(arc, o.at, o.width, thickness, o.jambs, true);
+    if (!v) continue;
+    if (o.jambs !== "parallel") voids.push(v);
+    else if (hit.runs.some(([lo, hi]) => v[0] < hi && v[1] > lo))
+      parallel.push({ at: o.at, width: o.width, lo: v[0], hi: v[1] });
   }
-  for (const [lo, hi] of hit.runs) {
-    if (hi - lo <= 1) continue;
-    if (solidRemains(lo, hi, voids, pay)) return hit.depth;
+  if (parallel.length === 0) {
+    for (const [lo, hi] of hit.runs) {
+      if (hi - lo > 1 && solidRemains(lo, hi, voids, pay)) return hit.depth;
+    }
+    return 0;
   }
-  return 0;
+
+  // A parallel opening removes a prefix of each ray in the band. The
+  // first solid radius follows the inner circle, a jamb line or the outer
+  // circle (no solid). Overlapping openings take the larger such radius.
+  const { center, r } = arc;
+  const inner = r - thickness / 2;
+  const outer = r + thickness / 2;
+  const sign = Math.sign(arc.sweep);
+  const station = (p: Point) => arcAngleOffset(arc, p) * r;
+  const length = arcLength(arc);
+  type Limit = number | { base: Point; dir: Vec; u: number; half: number };
+  type Span = { end: number; limit: Limit };
+  const radius = (s: number, limit: Limit) =>
+    typeof limit === "number" ? limit : limit.half / Math.sin(Math.abs(s - limit.u) / r);
+
+  // Merge sorted spans in pairs. Two active lines can trade places only
+  // at their intersection. Coalescing equal spans also handles duplicates.
+  function profile(first: number, count: number): Span[] {
+    const spans: Span[] = [];
+    const emit = (end: number, limit: Limit) => {
+      end = Math.min(end, length);
+      const last = spans.at(-1);
+      if (end <= (last?.end ?? 0)) return;
+      if (last?.limit === limit) last.end = end;
+      else {
+        pay?.(1);
+        spans.push({ end, limit });
+      }
+    };
+    if (count === 1) {
+      const cut = parallel[first];
+      if (cut) {
+        const { at, width, lo, hi } = cut;
+        const dir = unit(sub(at, center));
+        const u = (lo + hi) / 2;
+        const half = width / 2;
+        const offset = mul(normal(dir), sign * half);
+        const angle = jambHalf(arc, width, "parallel", outer) * r;
+        emit(lo, inner);
+        emit(u - angle, { base: sub(center, offset), dir, u, half });
+        emit(u + angle, outer);
+        emit(hi, { base: add(center, offset), dir, u, half });
+      } else {
+        const [lo, hi] = voids[first - parallel.length]!;
+        emit(lo, inner);
+        emit(hi, outer);
+      }
+      emit(length, inner);
+      return spans;
+    }
+    const n = Math.floor(count / 2);
+    const left = profile(first, n);
+    const right = profile(first + n, count - n);
+    pay?.(left.length + right.length);
+    let start = 0;
+    let i = 0;
+    let j = 0;
+    while (start < length) {
+      const a = left[i]!;
+      const b = right[j]!;
+      const end = Math.min(a.end, b.end);
+      const p = a.limit;
+      const q = b.limit;
+      const higher = (s: number) => (radius(s, p) > radius(s, q) ? p : q);
+      if (typeof p !== "number" && typeof q !== "number") {
+        const t = lineLineParams(p.base, p.dir, q.base, q.dir)?.s;
+        if (t !== undefined && t > 0) {
+          const cross = station(add(p.base, mul(p.dir, t)));
+          if (cross > start && cross < end) {
+            emit(cross, higher((start + cross) / 2));
+            start = cross;
+          }
+        }
+      }
+      emit(end, higher((start + end) / 2));
+      if (end === a.end) i++;
+      if (end === b.end) j++;
+      start = end;
+    }
+    return spans;
+  }
+
+  // Split at every change of boundary and at the perpendiculars to the
+  // box edges. Between stops both radii are monotone. The midpoint tells
+  // whether there is solid and the two endpoints give its exact extrema.
+  const spans = profile(0, parallel.length + voids.length);
+  pay?.(4 + 1 + 4 + 4 + 16 + spans.length);
+  const edges = polygonEdges(rectRing(fr));
+  const stops = [0];
+  for (const [a, b] of edges) {
+    const d = sub(b, a);
+    stops.push(station(a), station(add(center, unit(d))));
+    for (const face of [inner, outer]) {
+      for (const t of lineCircleParams(a, d, center, face)) {
+        if (t > 0 && t < 1) stops.push(station(add(a, mul(d, t))));
+      }
+    }
+  }
+  for (const { end, limit } of spans) {
+    stops.push(end);
+    if (typeof limit === "number") continue;
+    pay?.(4);
+    for (const [a, b] of edges) {
+      const d = sub(b, a);
+      const t = lineLineParams(a, d, limit.base, limit.dir)?.s;
+      if (t !== undefined && t > 0 && t < 1) stops.push(station(add(a, mul(d, t))));
+    }
+  }
+  pay?.(stops.length * (4 + Math.ceil(Math.log2(stops.length))));
+  stops.sort((a, b) => a - b);
+  const x = fr.x - center.x;
+  const y = fr.y - center.y;
+  let low = outer;
+  let high = inner;
+  const sample = (s: number, limit: Limit, record: boolean) => {
+    const angle = arc.start + (sign * s) / r;
+    let near = Math.max(inner, radius(s, limit));
+    let far = outer;
+    const clip = (lo: number, hi: number, dir: number) => {
+      if (Math.abs(dir) < 1e-15) return lo <= 0 && hi >= 0;
+      near = Math.max(near, (dir > 0 ? lo : hi) / dir);
+      far = Math.min(far, (dir > 0 ? hi : lo) / dir);
+      return true;
+    };
+    if (!clip(x, x + fr.w, Math.cos(angle)) || !clip(y, y + fr.h, Math.sin(angle))) return false;
+    if (record) {
+      low = Math.min(low, near);
+      high = Math.max(high, far);
+    }
+    return far - near > VERTEX_EPS;
+  };
+
+  // Keep the 1 mm gate on continuous runs, never on individual cells.
+  let nearest = outer;
+  let farthest = inner;
+  let from = 0;
+  const finish = (end: number) => {
+    if (end - from > 1) {
+      nearest = Math.min(nearest, low);
+      farthest = Math.max(farthest, high);
+    }
+    low = outer;
+    high = inner;
+  };
+  let j = 0;
+  for (let i = 1; i < stops.length; i++) {
+    const a = stops[i - 1]!;
+    const b = stops[i]!;
+    if (a >= length) break;
+    if (a === b) continue;
+    if (a === spans[j]!.end) j++;
+    const limit = spans[j]!.limit;
+    if (sample((a + b) / 2, limit, false)) {
+      sample(a, limit, true);
+      sample(b, limit, true);
+    } else {
+      finish(a);
+      from = b;
+    }
+  }
+  finish(length);
+  return Math.max(0, farthest - nearest);
 }
 
 /**

@@ -45,6 +45,8 @@ export default defineConfig({
   // embed page loads it with the first source that writes one. Not exported, not in the tarball.
   // `src/describe-path.ts` (card RM9.285) splits `describe()` off the first: the playground's own page
   // runs it on every render, the embed page never does. Not exported, not in the tarball.
+  // Expose the existing resolver as a build boundary so a wall click can use
+  // resolvePlan without downloading the lint rules (RM9.692).
   entry: [
     "src/index.ts",
     "src/cli.ts",
@@ -56,6 +58,7 @@ export default defineConfig({
     "src/first-use-path.ts",
     "src/actions-path.ts",
     "src/lint-path.ts",
+    "src/resolve-full.ts",
     "src/pdf-path.ts",
     "src/site-keeps-path.ts",
     "src/keep-measures-path.ts",
