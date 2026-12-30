@@ -2145,6 +2145,7 @@ describe("reference examples and their boundaries", () => {
     expect(codes(301)).toEqual(["W_DOOR_OFF_WALL", "W_WINDOW_OFF_WALL"]);
     expect(codes(301, ROOM)).toEqual([]);
     const rule = specText().split("\n4. ")[1]!.split("\n5. ")[0]!;
+    expect(rule).toMatch(/^Put doors and windows on a wall's centreline/);
     expect(rule).toContain("max(t,1)");
     expect(rule).toContain("no walls");
   });
