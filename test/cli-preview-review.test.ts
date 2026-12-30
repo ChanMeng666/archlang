@@ -6,8 +6,9 @@ import { sha256 as sha } from "./helpers/digest.js";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
-import { buildReviewSheet, REVIEW_MAX_CROPS, type ReviewSheet } from "../src/cli/review.js";
+import { describe, expect, it, vi } from "vitest";
+import { buildReviewSheet, REVIEW_MAX_CROPS, type ReviewSheet, reviewSheetAndWarnings } from "../src/cli/review.js";
+import * as core from "../src/index.js";
 import { compile, describe as describePlan, lint } from "../src/index.js";
 import { runArch } from "./helpers/cli.js";
 
@@ -182,6 +183,86 @@ describe("preview --review: clean plans, storeys and the corpus", () => {
       "W_SCALE_WITHOUT_PAPER",
     ]);
   }, 120000);
+});
+
+describe("preview --review: imported files", () => {
+  it("numbers review marks by first expansion of each file, then by source within it", () => {
+    const room = "room id=r at (0,0) size 1000x1000 uses bedroom";
+    const plan = (body: string) => `plan "P" {\n${body}\n}`;
+    const calls = "place z() as left at (0,0)\nplace a() as right at (0,0)";
+    const main = plan(`import "a.arch" as a\nimport "z.arch" as z\n${calls}`);
+    // The first warning raised is the overlap in a.arch, but z.arch was placed first.
+    for (const prefix of ["", "# padding\n"]) {
+      const world = core.makeVirtualWorld({ "a.arch": plan(room), "z.arch": plan(prefix + room) });
+      const result = reviewSheetAndWarnings(main, { world });
+      if ("kind" in result) throw new Error(result.kind);
+      const { marks } = result.sheet;
+      expect(marks.map((m) => [m.n, m.file, m.code])).toEqual([
+        [1, "z.arch", "W_BEDROOM_NO_WINDOW"],
+        [2, "z.arch", "W_ROOM_DISCONNECTED"],
+        [3, "z.arch", "W_ROOM_TOO_SMALL"],
+        [4, "a.arch", "W_BEDROOM_NO_WINDOW"],
+        [5, "a.arch", "W_ROOM_DISCONNECTED"],
+        [6, "a.arch", "W_ROOM_OVERLAP"],
+        [7, "a.arch", "W_ROOM_TOO_SMALL"],
+        [8, undefined, "W_NO_ENTRANCE"],
+      ]);
+      expect(marks[0]!.span).toEqual([11 + prefix.length, 11 + prefix.length + room.length]);
+      expect(marks[3]!.span).toEqual([11, 11 + room.length]);
+      expect(marks[5]!.ringed.map((r) => r.id)).toEqual(["right.r", "left.r"]);
+      expect(result.warnings.map((d) => [d.file, d.code])).toEqual(marks.map((m) => [m.file, m.code]));
+    }
+    const inline = plan(`component a() { ${room} }\ncomponent z() { ${room} }\n${calls}`);
+    const result = reviewSheetAndWarnings(inline);
+    if ("kind" in result) throw new Error(result.kind);
+    const disconnected = result.sheet.marks.filter((m) => m.code === "W_ROOM_DISCONNECTED");
+    expect(disconnected.map((m) => m.ringed[0]?.id)).toEqual(["right.r", "left.r"]);
+  });
+
+  it("numbers files without elements by first warning after the drawn files and before spanless marks", () => {
+    const world = core.makeVirtualWorld({
+      "m.arch": 'plan "M" {\nsection A (500,-900)->(500,1900) look east\nroom id=r at (0,0) size 3000x3000\n}',
+      "unused.arch": 'plan "Unused" {\ncomponent extra() { while 0 { column at (0,0) size 100x100 } }\n}',
+    });
+    const source = 'plan "P" {\nimport "m.arch" as m\nimport "unused.arch": extra\nplace m() as one at (0,0)\n}';
+    const sheet = buildReviewSheet(source, { world });
+    if ("kind" in sheet) throw new Error(sheet.kind);
+    // Only m.arch contributes an element. The unused component warns before the entry's
+    // import does, even though that import starts earlier in its own file.
+    expect(sheet.marks.map((m) => [m.n, m.file, m.code])).toEqual([
+      [1, "m.arch", "W_ROOM_DISCONNECTED"],
+      [2, "unused.arch", "W_WHILE_DEPRECATED"],
+      [3, undefined, "W_IMPORT_SECTION"],
+      [4, undefined, "W_NO_ENTRANCE"],
+    ]);
+    expect(sheet.marks[2]!.span).toEqual([11, 31]);
+    expect(sheet.marks[3]!.span).toBeUndefined();
+  });
+
+  it("guards the overlap fallback when copied diagnostics lack private owners", () => {
+    const name = "x".repeat(250);
+    const room = (id: string, x: number) => `room id=${id} at (${x},0) size 4000x3000 label "${name}${id}"`;
+    const source = `plan "P" {\n${room("a", 0)}\n${room("b", 3000)}\nimport "c.arch" as c\nplace c() as t at (9000,0)\n}`;
+    const world = core.makeVirtualWorld({ "c.arch": `plan "C" {\n${room("c", 0)}\n}` });
+    const plain = core.compile(source, { world, noCache: true });
+    const note = plain.diagnostics.find((d) => d.code === "W_ROOM_OVERLAP")?.relatedSpans?.[0];
+    expect(note?.span).toEqual({ start: 11, end: 11 + room("c", 0).length });
+    // Re-read the real diagnostics without the WeakMap keyed by the original span objects.
+    const spy = vi
+      .spyOn(core, "compile")
+      .mockReturnValueOnce({ ...plain, diagnostics: structuredClone(plain.diagnostics) });
+    try {
+      const result = reviewSheetAndWarnings(source, { world });
+      expect(spy).toHaveBeenCalled();
+      if ("kind" in result) throw new Error(result.kind);
+      const imported = result.sheet.marks.find((m) => m.file === "c.arch");
+      expect(imported?.span).toEqual([11, 11 + room("c", 0).length]);
+      const overlap = result.sheet.marks.find((m) => m.code === "W_ROOM_OVERLAP");
+      expect(overlap?.ringed.map((r) => r.id)).toEqual(["b", "a"]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });
 
 describe("preview --review: one mark per warning, and no ring on a guess (red-team probes)", () => {

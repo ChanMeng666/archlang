@@ -221,6 +221,24 @@ describe("each criterion's declared cost bounds the work its judge counts", () =
     expect(thick.cost).toBeGreaterThan(plain.cost);
   });
 
+  it("bounds R12 work for a window between concentric rooms", () => {
+    // The floors meet the two faces of the curved wall at radii 3750 and 4250.
+    const src = `plan "Concentric rooms" {
+      grid 0
+      room id=bed circle at (6000,6000) radius 3750 uses bedroom
+      room id=gallery polygon (1750,6000) arc (10250,6000) radius 4250 cw (12000,6000) arc (0,6000) radius 6000 ccw uses hall
+      wall id=w partition thickness 500 { (2000,6000) arc (10000,6000) radius 4000 cw }
+      window on w at center width 1200
+    }`;
+    expect(taste(src).criteria.find((c) => c.id === "R12")).toMatchObject({
+      score: 0,
+      evidence: [{ ids: [], fact: "no habitable window faces outside" }],
+    });
+    const row = tasteWork(src).find((c) => c.id === "R12")!;
+    expect(row.work).toBeGreaterThan(0);
+    expect(row.work).toBeLessThanOrEqual(row.cost);
+  });
+
   it("on a generated pair of storeys of 40 wet rooms each, where R20 does real work", () => {
     const src = stackPlan(40);
     const r20 = tasteWork(src).find((r) => r.id === "R20")!;

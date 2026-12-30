@@ -94,22 +94,24 @@ it("R16 measures the jamb gap before rounding, including half ticks in a centred
   }
 });
 
-it("R12 excludes indoor windows in either room order", () => {
-  const a = "room id=a at (0,0) size 3000x3000 uses living";
+function outlook(use: "living" | "hall", reverse = false, roof = "") {
+  const a = `room id=a at (0,0) size 3000x3000 uses ${use}`;
   const b = "room id=b at (3000,0) size 3000x3000 uses bedroom";
-  for (const rooms of [
-    [a, b],
-    [b, a],
-  ]) {
-    const source = `plan "Outlook" {
-      ${rooms.join("\n")}
-      wall id=x exterior thickness 200 { (0,0) (0,3000) }
-      wall id=y partition thickness 100 { (3000,0) (3000,3000) }
-      window id=outer on x at 70% width 1200
-      window id=shared on y at 70% width 1200
-      door on y at 20% width 900
-      door on x at 20% width 900
-    }`;
+  return `plan "Outlook" {
+    ${(reverse ? [b, a] : [a, b]).join("\n")}
+    wall id=x exterior thickness 200 { (0,0) (0,3000) }
+    wall id=y partition thickness 100 { (3000,0) (3000,3000) }
+    window id=outer on x at 70% width 1200
+    window id=shared on y at 70% width 1200
+    door on y at 20% width 900
+    door on x at 20% width 900
+    ${roof}
+  }`;
+}
+
+it("R12 excludes indoor windows in either room order", () => {
+  for (const reverse of [false, true]) {
+    const source = outlook("living", reverse);
     // Only the west window looks out of the dwelling.
     const row = criterion(source, "R12");
     expect(row.score).toBe(0.5);
@@ -119,7 +121,7 @@ it("R12 excludes indoor windows in either room order", () => {
     // With the outside window removed, the shared pane gives no aspect.
     const shared = source.replace("window id=outer on x at 70% width 1200", "");
     // The hall has the only exterior window, and the bedroom looks into the hall.
-    const hall = source.replace("uses living", "uses hall");
+    const hall = outlook("hall", reverse);
     for (const [src, total] of [
       [shared, 0.75],
       [hall, 0.8333],
@@ -132,6 +134,17 @@ it("R12 excludes indoor windows in either room order", () => {
       expect(taste(src).score).toBe(total);
     }
   }
+});
+
+it("R12 describes the bedroom roof window without denying the hall its exterior window", () => {
+  const roof = `roof polygon (0,0) (6000,0) (6000,3000) (0,3000) ridge x pitch 35 eaves 2700
+    roof_window at (4500,800) width 900 length 900`;
+  expect(criterion(outlook("hall", false, roof), "R12")).toMatchObject({
+    measured: { num: 0, den: 1 },
+    score: 0,
+    message: "The habitable rooms face outside only through windows in the roof: the dwelling has no aspect.",
+    evidence: [{ ids: [], fact: "habitable rooms face outside only through roof windows" }],
+  });
 });
 
 it("recognises a complete turn with one centre and radius, in either direction", () => {

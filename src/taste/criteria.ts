@@ -1339,7 +1339,7 @@ const R12: TasteCriterionDef = {
     const roofAndIndoor = indoorWindow && roofLit;
     if (!sorted.length) {
       const fact = roofAndIndoor
-        ? "only roof windows face outside"
+        ? "habitable rooms face outside only through roof windows"
         : indoorWindow
           ? "no habitable window faces outside"
           : "habitable windows face nothing";
@@ -1349,7 +1349,7 @@ const R12: TasteCriterionDef = {
     const message =
       sorted.length === 0
         ? roofAndIndoor
-          ? "Only windows in the roof face outside: the dwelling has no aspect."
+          ? "The habitable rooms face outside only through windows in the roof: the dwelling has no aspect."
           : indoorWindow
             ? "No habitable room has a window facing outside: the dwelling has no aspect."
             : roofLit
