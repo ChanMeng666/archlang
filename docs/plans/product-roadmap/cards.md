@@ -9208,11 +9208,12 @@ LB-Mike 报告并修好：三个可选包的名字改为常量，集中在 `src/
 
 **现状。** LB-Mike 提议，已在 1.84.0 的候选版上核实。床两侧写 `clear sides 750` 又放了床头柜，`W_FURN_CLEAR_SIDES` 只报床头柜挡 750 mm，真正离床太近的衣柜一字不提；这条警告又不许写 `expect`。单人床靠墙角时，也没法只要求敞开的那一侧。
 
-**要做。** 先出设计稿，[已请他写](https://github.com/ChanMeng666/archlang/issues/2731#issuecomment-8219196153)；到 2027-01-06 没有动静就由我们写。三部分分开定：
+**已定（2026-12-30）。** LB-Mike 写了设计稿 [#2736](https://github.com/ChanMeng666/archlang/pull/2736)，等他改完评审的几处再合。
 
-1. `allow <kind> [within <mm>]`：先做。只收种类，还是也收 id？管不管 `clear front`？
-2. `clear left <mm>`、`clear right <mm>`：边是家具自己的边，不同于 [ADR 0029](../../adr/0029-furniture-relations.md) 不收的 `left of`。写清 `rotate`、`facing`、`mirror` 之后各指哪边，以及与 `clear sides` 同写时怎样。
-3. `reason "<text>"`：与 `expect … reason` 同样处理。
+1. 第一版只做 `allow <kind> [within <mm>]`，然后是 `clear left <mm>` 与 `clear right <mm>`。`allow any`、`allow door` 和 `reason` 以后再说，在那以前前两种写法报错。
+2. `allow` 不用写理由，条件见 [RM-D476](rulings.md#rm-d476)。
+3. 左右是家具自己的左右；`clear sides` 与 `clear left` 或 `clear right` 同写时拒绝；边与前方之间的方角另开一张卡。
+4. 目录自带的净空检查照常跑，[ADR 0029](../../adr/0029-furniture-relations.md) 第 4 节随实现的 PR 修订。
 
 **验收。** 设计稿定稿后另开实现卡。没用新写法的平面图，SVG、`describe()`、`lint()` 逐字节不变。
 
