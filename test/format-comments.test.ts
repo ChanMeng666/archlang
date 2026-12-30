@@ -187,7 +187,7 @@ describe("a comment stays in the block it was written in", () => {
     expect(format(src)).toBe(plan("axes {", "  # west wall", "  x at 0, 6000  # east wall", "  y at 0", "}"));
   });
 
-  it("`repair`, the formatter's other caller, keeps them too", () => {
+  it("`repair` keeps the comments when editing a placement", () => {
     const src = plan(
       "wall id=w exterior thickness 200 { (0, 0) (5000, 0) (5000, 4000) (0, 4000) close }",
       "room id=r at (0, 0) size 5000x4000 uses bedroom",
