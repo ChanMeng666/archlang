@@ -800,7 +800,7 @@
     {"id":"RM9.793","title":"写错的墙名、房间名，给出最接近的那个","status":"todo","depends":"依赖无","rulings":[],"topic":"找错第 34 至 41 轮与审查留下的卡（2026-12-30）","anchor":"rm9-793"},
     {"id":"RM9.794","title":"repair：两层楼里的同一件家具，挪了又说没动","status":"todo","depends":"依赖 RM9.772","rulings":[],"topic":"找错第 34 至 41 轮与审查留下的卡（2026-12-30）","anchor":"rm9-794"},
     {"id":"RM9.795","title":"只有两个角的弧边房间：说明和叫法要跟上","status":"todo","depends":"依赖 RM9.741","rulings":[],"topic":"找错第 34 至 41 轮与审查留下的卡（2026-12-30）","anchor":"rm9-795"},
-    {"id":"RM9.796","title":"设计稿：同一层里各房间的地面可以高低不同（外部用户，issue 2693）","status":"todo","depends":"依赖无；`[语法]`","rulings":["RM-D475"],"topic":"找错第 34 至 41 轮与审查留下的卡（2026-12-30）","anchor":"rm9-796"},
+    {"id":"RM9.796","title":"设计稿：同一层里各房间的地面可以高低不同（外部用户，issue 2693）","status":"done","depends":"依赖无；`[语法]`","rulings":["RM-D475"],"topic":"找错第 34 至 41 轮与审查留下的卡（2026-12-30）","anchor":"rm9-796"},
     {"id":"RM9.797","title":"近边写法第一步：在一段直墙上量到洞口近边的纯函数（外部用户，issue 2613）","status":"done","depends":"依赖无","rulings":[],"topic":"找错第 34 至 41 轮与审查留下的卡（2026-12-30）","anchor":"rm9-797"},
     {"id":"RM9.798","title":"`[语法]` 近边写法第二步：`at <长度> from … to jamb`（外部用户，issue 2613）","status":"todo","depends":"依赖 RM9.797","rulings":["RM-D475"],"topic":"找错第 34 至 41 轮与审查留下的卡（2026-12-30）","anchor":"rm9-798"},
     {"id":"RM9.799","title":"`[语法]` 近边写法第三步：从已放好的门窗量起（外部用户，issue 2613）","status":"todo","depends":"依赖 RM9.798","rulings":[],"topic":"找错第 34 至 41 轮与审查留下的卡（2026-12-30）","anchor":"rm9-799"},

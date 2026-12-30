@@ -8889,13 +8889,15 @@ RM9.741 之后，两个角加弧边也能围成房间，两处还照三个角说
 
 <a id="rm9-796"></a>
 
-### RM9.796 · 设计稿：同一层里各房间的地面可以高低不同（外部用户，issue 2693） — `todo` · 未估 · 依赖无；`[语法]`
+### RM9.796 · 设计稿：同一层里各房间的地面可以高低不同（外部用户，issue 2693） — `done`（[#2733](https://github.com/ChanMeng666/archlang/pull/2733)） · 依赖无；`[语法]`
 
-[报告者](https://github.com/ChanMeng666/archlang/issues/2693)的房子建在坡地上，底层有一部分高出约 30 cm，仍是一层。今天写不出来：`outdoor … steps` 只管室外，`level` 会拆成两张图，`stair` 连的是两层。他提出 `room … floor_offset <mm>`，以及门洞上的 `steps risers <n> going <mm>`，并愿意自己写。[已答](https://github.com/ChanMeng666/archlang/issues/2693#issuecomment-8205596062)：先出设计稿，他愿意就由他写，到 2027-01-06 没有动静由我们写。
+luhtfiimanal 写的[设计稿](design/room-floor-offset.md)已定稿，评审改动列在稿末。写法是 `room … floor_offset <mm>` 与通道上的 `steps risers <n> going <mm>`（2 到 64 级）；第一版的平面图不画任何新东西（[RM-D475](rulings.md#rm-d475)）。实施分三步，由他先做：
 
-- 所有者同意加一种可选的写法，具体词句由稿子和评审定（[RM-D475](rulings.md#rm-d475)）；第一版的平面图不画高差线，不印标高数字。
-- 稿里要写清：一级台阶（室外的 `steps` 只收 2 到 64 级）；两边地面不同时，墙高、窗的 `sill` 与 `head` 从哪里量；手算五例（他的房子、下沉客厅、低 20 mm 的卫生间、一间房挨着两种地面、楼梯落在抬高的房间里）；`spec.llm.md` 要加的原文和腾出的地方。
-- 只出稿。稿子合入后再按他建议的三步开实施卡。
+1. 房间的写法、检查与 `describe()` 里的事实；定下两个房间重叠时以哪个地面为准。
+2. 通道上的台阶、通行图与 lint。
+3. 3D。
+
+核心包的下载大小有上限，每一步合入前按当天的 `main` 量 `size:embed`。
 
 <a id="rm9-797"></a>
 
