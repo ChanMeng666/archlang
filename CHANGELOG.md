@@ -50,6 +50,13 @@ if a missing package will make the export fail. As before, copy the font directo
 ### Changed
 
 - In the repository only: nightly tests run in parallel shards with combined Windows and Node 22 reports.
+- A screen reader could give two drawings on one page the same name when one prefix, such as
+  `L1-a`, matched the prefix for level 1 of a combined drawing with prefix `a`.
+  With `--accessible --combine-levels`, storey IDs now include the drawing prefix. The default
+  `L1-poche` becomes `L1.arch.poche`. If your styles or scripts use these IDs, look them up
+  with `getElementById` or use `CSS.escape` on the ID when building a CSS selector because
+  the dots have special meaning in CSS. With `--accessible --annotate`, each room button
+  also reads the clear dimensions printed by `dims auto rooms clear`.
 
 ## [1.84.0] - 2026-12-30
 
