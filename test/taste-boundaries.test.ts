@@ -94,7 +94,7 @@ it("R16 measures the jamb gap before rounding, including half ticks in a centred
   }
 });
 
-it("R12 chooses one habitable facing per window in compass order regardless of room order", () => {
+it("R12 excludes indoor windows in either room order", () => {
   const a = "room id=a at (0,0) size 3000x3000 uses living";
   const b = "room id=b at (3000,0) size 3000x3000 uses bedroom";
   for (const rooms of [
@@ -110,15 +110,27 @@ it("R12 chooses one habitable facing per window in compass order regardless of r
       door on y at 20% width 900
       door on x at 20% width 900
     }`;
+    // Only the west window looks out of the dwelling.
     const row = criterion(source, "R12");
-    expect(row.score).toBe(1);
-    expect(row.evidence).toEqual([{ ids: ["outer", "shared"], fact: "habitable windows face E, W" }]);
-    expect(taste(source).score).toBe(0.875);
-    const shared = criterion(source.replace("window id=outer on x at 70% width 1200", ""), "R12");
-    expect(shared.score).toBe(0.5);
-    expect(shared.evidence).toEqual([{ ids: ["shared"], fact: "habitable windows face E" }]);
-    // Only the bedroom faces the partition from a habitable room now.
-    expect(criterion(source.replace("uses living", "uses hall"), "R12").score).toBe(0.5);
+    expect(row.score).toBe(0.5);
+    expect(row.evidence).toEqual([{ ids: ["outer"], fact: "habitable windows face W" }]);
+    expect(taste(source).score).toBe(0.8125);
+
+    // With the outside window removed, the shared pane gives no aspect.
+    const shared = source.replace("window id=outer on x at 70% width 1200", "");
+    // The hall has the only exterior window, and the bedroom looks into the hall.
+    const hall = source.replace("uses living", "uses hall");
+    for (const [src, total] of [
+      [shared, 0.75],
+      [hall, 0.8333],
+    ] as const) {
+      const inside = criterion(src, "R12");
+      expect(inside.measured).toEqual({ num: 0, den: 1 });
+      expect(inside.score).toBe(0);
+      expect(inside.evidence).toEqual([{ ids: [], fact: "no habitable window faces outside" }]);
+      expect(inside.message).toBe("No habitable room has a window facing outside: the dwelling has no aspect.");
+      expect(taste(src).score).toBe(total);
+    }
   }
 });
 
