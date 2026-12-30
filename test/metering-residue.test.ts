@@ -142,45 +142,45 @@ suite("`W_OPENING_OVERLAP` over openings stacked on one run (card RM9.135 (3))",
       0,
       undefined,
       11_175,
-      "cee3e0f5abef174c955f58ac424b672c3844f765d60a2d1b9f27052004976b7e",
-      "83c2a0ca63d4a10942cd55a40c15e913b429e6a661be6d19f5ed685e4941ccf2",
-      "7c655f92cd9487ec42eac49a09d4ff5a6af4d87a8080527038b45b36449500fb",
-      "681b1e4f37c2f54aac81f78f1afe7167d815b92be1e1ba7c4f503a4d362426d2",
+      "e4edf782e81c59ffd322e0798f875a901d7b2d05a8b215ea40775923bb5fd7ed",
+      "a5c63e31e45dd34a1865d01db182a8c7d257b96cc913b4e43cad1e2ee6ba1b6a",
+      "1806e71cb1f12a305e67a3e412d217c19f053aa84da57085306f7756f22c993b",
+      "406b8da4d2ae49e5947d7e5570ab7c440c41d139f4dbaa8fe0c9f2baca0ecd91",
       24_017,
-    ], // W_STAIR_DIR_MISMATCH and W_DOOR_ONTO_VOID join the rules list, RM9.552 words a skipped search (was c695be5a).
+    ], // #2693: passage-step lint codes join the rules list (was cee3e0f5). W_STAIR_DIR_MISMATCH and W_DOOR_ONTO_VOID join the rules list, RM9.552 words a skipped search (was c695be5a).
     [
       130,
       13,
       100,
       6_782,
-      "53a9d54105f20446f324e7d0cc2beb2b191d4b1dd2fb2b0fe3b8579bf09aa75a",
-      "579e0816554bb83887cac19aeec2e2c8e79877d40b6573cad632081e9185f974",
-      "6015eda688d7e0fb3d884ee65cadbe85f226c1ed9366e31bab63de9e74aebc0d",
-      "ee4097b2bbce7d1ddd74c0c3d79dcd0007e6f8123cf94e574dd3bcb3e22552ad",
+      "d010d7293ea47927fd71be5a760ccf660674969c6f1e5ff7192f148d10da22e2",
+      "17917040e966b3b1dff614916315fb46701a3bc2de1bef52c942a2d23baa9398",
+      "a417642948e397093ed867eb33288f99ce9e9e74c32fb50fe070df0cb678cfc3",
+      "158042d6c89cebc933e0373ca64f3ac6356ad5d21cd3785fc8938f40e8af22c0",
       17_002,
-    ], // W_STAIR_DIR_MISMATCH and W_DOOR_ONTO_VOID join the rules list (was 24eaf679).
+    ], // #2693: passage-step lint codes join the rules list (was 53a9d541). W_STAIR_DIR_MISMATCH and W_DOOR_ONTO_VOID join the rules list (was 24eaf679).
     [
       100,
       7,
       undefined,
       4_950,
-      "474922080b5a9e813740003b370854754082efcf93d0f75daa206317e9eda435",
-      "10e14101632c5ccdd54c93394eda57109018e651dad31e954ed5fe7284c48e69",
-      "c21afb7000f2790d7bed7ff7f79ed46ec19e13838b0d0815997611c2991ad423",
-      "be8baa2a8e2017e4a209e54adbb2d474446ac15fe92eaecb7ba9179b69ec7c30",
+      "3afe45de8057083158fae0b99d823566fea6fd17ebcce8184cafd1c111d55c83",
+      "b07ba811130d6f4a34129bf455cb8e4c58b2a4bb2a68ef7441c4bfc5c962a860",
+      "3129d23b8f904c3299335460d34aef61252a961c56757ce5fbf357e83491a380",
+      "2525d828f5feafeb86a28769c739acda7f0b4483556cdce526f9cf4d596b6595",
       10_917,
-    ], // W_STAIR_DIR_MISMATCH and W_DOOR_ONTO_VOID join the rules list (was 60bf9848).
+    ], // #2693: passage-step lint codes join the rules list (was 47492208). W_STAIR_DIR_MISMATCH and W_DOOR_ONTO_VOID join the rules list (was 60bf9848).
     [
       40,
       450,
       undefined,
       79,
-      "0754a4586fed624e3a7d9596d0489bd02450cf39f1d9bc06ec66d01150904f78",
-      "ee10daf3366d9b5fa6b1ec9d60271c5017e11a2591331938b0393e3d45a94846",
-      "78d852eb21527f7a0e45f59722ff41bbec34df870148bea275420697eb94cc41",
-      "a7ad6292973431bea612be50bd68cc14071ce26d2d55afcd0dedbac49a412b9e",
+      "68e0028d50362a3bee193940a5d170c5d7f04079ecefeec1b31992901c34abcb",
+      "a62e15415775053386f869ed12eaf811fc6cb7d223d46f68f33348171487d0bf",
+      "4e03024c04c1e3e2cbd45ee59892c46274605e31fbe4799951c8184a3ec99b58",
+      "d788c43c0689ee507554949400025330a3e13765085edb6d8b43418111197b48",
       1_234,
-    ], // W_STAIR_DIR_MISMATCH and W_DOOR_ONTO_VOID join the rules list (was d0b69741).
+    ], // #2693: passage-step lint codes join the rules list (was 0754a458). W_STAIR_DIR_MISMATCH and W_DOOR_ONTO_VOID join the rules list (was d0b69741).
   ];
   for (const [n, step, grid, warnings, digest, mainDigest, branchDigest, commonDigest, runTests] of cases)
     it(`${n} windows ${step} mm apart${grid ? ` on a ${grid} mm grid` : ""} lint to the same bytes`, () => {
@@ -212,34 +212,34 @@ suite("`W_OPENING_OVERLAP` over openings stacked on one run (card RM9.135 (3))",
       0,
       4,
       1_770,
-      "4de3a8280a70ace6bc95a8f6af0c3a972c1d6d3c57228031b79913dca0b59145",
-      "bbea0d752c03b09af1e960434bc445284dd28af294adabfb9b59f6f28a885a4d",
-      "c4774967c22890b908bc96ce20803a1a16bf8e5daed16587789266e3e1aa6c50",
-      "34dfef6a850a1fcb09a800a15ad5563ab5c45c0c52510bfb99882e228249d8db",
+      "73fe7410b1835e01ce68efc7b4582f732b35e0d389c0a3d98e75061e64a82a4c",
+      "e7cc7efdf3a02f9642788306deed59a11234444941bd4a9062c8284039f0f356",
+      "98ed5f833c95eba233530bca3d2eb41cfb5ff9460a84bbb769b4fc57866de902",
+      "7fd9d9c978cd40561b2d766887a40720e6c276aa5c85f14ff1f4de585d9e2dc8",
       13_113,
-    ], // W_STAIR_DIR_MISMATCH and W_DOOR_ONTO_VOID join the rules list (was d108adc7).
+    ], // #2693: passage-step lint codes join the rules list (was 4de3a828). W_STAIR_DIR_MISMATCH and W_DOOR_ONTO_VOID join the rules list (was d108adc7).
     [
       60,
       7,
       6,
       1_770,
-      "b2bd6e654934f9c0e3f19fb439d7efdc27fa902b6ae31939219d99ad4e1ee704",
-      "3ca96401a874250dece66cfa0b59406195bd570b17e77116214d0640f22631bb",
-      "42793eb09275b2a38f87f5bbb4d7b08d57d3a89922c2fff8ffc093c4dad6eb99",
-      "b8e30eb90641b60f0e55707e94e84cf7f73f3d320e3387e29150358351dfb512",
+      "110732e7cf955c258bdd606d927e3c1e479e36bdb78bdef7fedae1091b0d7c9c",
+      "312ff512fa4bc1392f926a21a5da26f7ed6006eed4b6e0862e7021e567315381",
+      "e9a2330da52f0ae7e5d975b5c48d2a54386e81ccbbdf09c39b90fcf87a733f3c",
+      "07c438af319718dc5ebf8e70464199a642ff13ca64c246f74eb160a282abaf2f",
       13_133,
-    ], // W_STAIR_DIR_MISMATCH and W_DOOR_ONTO_VOID join the rules list (was f77fe21f).
+    ], // #2693: passage-step lint codes join the rules list (was b2bd6e65). W_STAIR_DIR_MISMATCH and W_DOOR_ONTO_VOID join the rules list (was f77fe21f).
     [
       150,
       0,
       4,
       11_175,
-      "31e7e120b86c114c090659b75433f05d1e9ae016c7bea23a9423f3b28459da55",
-      "c03fa0eb4cb7577e1e4bd532add14cf7fbafd1b91b46eeed21f762e8d3133c14",
-      "40e9c3842a7a1ad1696c98ea4499f5ba5616fc729d21c88f9db4e96c09c55ee2",
-      "06edf60c63b1223ea5015c047a0846e98a954b6b2d839f40bf7991601a890af2",
+      "fc449d07034de3a98c92c116e5ab8b2986e5861613fc053aba505693a4023085",
+      "a8fbad1e0faaa8110e07638926d023f2ac6d772da2456a70bb960475864a33e5",
+      "c2bfd82077bf167207097be81c5c1fdd46fce6f94bffe9dee61f02f064fba16f",
+      "ab3c8c4368a86fb33cdc1dd1a6799e1e18ac600bbf8af9e888f9a0be2c1fe5d8",
       58_245,
-    ], // W_STAIR_DIR_MISMATCH and W_DOOR_ONTO_VOID join the rules list, RM9.552 words a skipped search (was 0c14cdd6).
+    ], // #2693: passage-step lint codes join the rules list (was 31e7e120). W_STAIR_DIR_MISMATCH and W_DOOR_ONTO_VOID join the rules list, RM9.552 words a skipped search (was 0c14cdd6).
   ];
   for (const [n, step, parts, warnings, digest, mainDigest, branchDigest, commonDigest, runTests] of onRuns)
     it(`${n} windows ${step} mm apart on a wall of ${parts} runs in line lint to the same bytes and count`, () => {
