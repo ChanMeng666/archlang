@@ -6,6 +6,9 @@
 
 - A two-point wall with `close` now counts once when choosing the height of
   a flat roof. A shorter wall could previously pull the roof down.
+- On an L-shaped roof, a section exactly along a roof window's side now
+  opens the ceiling lining when it cuts the window frame, and leaves it
+  whole when it does not. Before, it could do either wrongly.
 
 ## [0.20.2] - 2026-12-30
 
