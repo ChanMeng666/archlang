@@ -378,6 +378,8 @@ export interface SceneNode {
    * mode only.
    */
   elementRoomLabel?: string;
+  /** The two lengths of a `dims auto rooms clear` stamp, on the accessible room button only. */
+  clearSizeSpoken?: string;
   /**
    * Set on **exactly one node per `elementId`**: the shape a consumer should make
    * clickable/focusable. It is the element's first non-`text` primitive — the floor
