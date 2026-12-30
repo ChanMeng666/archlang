@@ -88,7 +88,7 @@ function takeoffRows(q: QuantityFacts, level: number | undefined): TakeoffRow[] 
   return rows;
 }
 
-/** The input rate must reproduce the total. Only measured figures round to two places. */
+/** Keep the numeric waste percentage in full, even when the total rounds at a near tie. */
 export function cell(v: number | string | undefined, field?: string): string {
   if (typeof v !== "number") return v ?? "";
   return field === "waste_pct" ? plainDigits(v) : fmt2(v);

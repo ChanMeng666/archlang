@@ -141,6 +141,21 @@ describe("W_DIM_TEXT_MISMATCH — the rounding rule", () => {
 });
 
 describe("W_DIM_TEXT_MISMATCH — the fix and the hint", () => {
+  it.each(["1000", "{500 + 500}", "1000.000"])("quotes the drawing after removing text %s at a half tie", (text) => {
+    const src = dim("1024.215", text);
+    const [d] = mismatches(src);
+    const bare = src.replace(` text "${text}"`, "");
+    const drawn = compile(bare);
+    expect(drawn.errors).toEqual([]);
+    const printed = firstText(drawn.svg);
+    expect(printed).toBe("1024.22");
+    expect(d!.hints![0]).toContain(`the drawing prints ${printed})`);
+    const span = text === "1000.000" ? "1024.215" : "1024.22";
+    const difference = text === "1000.000" ? "24.215" : "24.22";
+    expect(d!.message).toContain(`spans ${span} mm: the text is ${difference} mm shorter`);
+    expect(mismatches(bare)).toEqual([]);
+  });
+
   it("the fix letters the measured span in the text's own form, is maybe-incorrect, and clears the warning", () => {
     const src = dim("4000", "4.5 m");
     const [d] = mismatches(src);
