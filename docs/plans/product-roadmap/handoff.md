@@ -15,9 +15,9 @@
 
 [3D 可选展示](v3.md#presentation-3d)（RM-D376、377）暂缓。先保加载、低端电脑与手机流畅。
 
-核主线和 PR。[取卡与分工](v3.md#scope-work) · [AI 本位](design/ai-native.md) · [AF52–63、AF97–103](v3.md#agent-design) · [空间复查分工 RM-D444](design/spatial-review.md) · [GR5 验收](design/gr5-replay.md) · [AF64–79](design/extension-scope.md) · [第三方模组开发 AF80–88](design/extension-author.md)。已完成只另开卡。
+[取卡与分工](v3.md#scope-work) · [AI 本位](design/ai-native.md) · [AF52–63、AF97–103](v3.md#agent-design) · [空间复查分工 RM-D444](design/spatial-review.md) · [GR5 验收](design/gr5-replay.md) · [AF64–79](design/extension-scope.md) · [第三方模组开发 AF80–88](design/extension-author.md)。已完成只另开卡。
 
-按下表取卡。协调者按所有者不在场推进（[RM-D437](rulings.md#rm-d437)）；派工前先查开放 PR 与 `codex/` 分支排重。行内按序，行间并行（RM-D194）。合并见 `cloud.md` § Merging。
+协调者按所有者不在场推进（[RM-D437](rulings.md#rm-d437)）。派工前核主线、开放 PR 与 `codex/` 分支排重。行内按序，行间并行（RM-D194）。合并见 `cloud.md` § Merging。
 
 | 车道 | 卡（按序） | 主要文件 |
 |---|---|---|
@@ -26,9 +26,11 @@
 | 演练场、MCP 与导出 | [RM9.756](cards.md#rm9-756)（外部用户）、[RM9.725](cards.md#rm9-725)、[RM9.754](cards.md#rm9-754)；[RM9.180](cards.md#rm9-180) 余下；[RM4.2](cards.md#rm4-2) 余下 | `playground/`、`packages/mcp-worker/` |
 | 测试 | [RM9.698](cards.md#rm9-698)；[RM9.599](cards.md#rm9-599)（与 2.0 一起，[RM-D453](rulings.md#rm-d453)）；[RM9.490](cards.md#rm9-490)、[TR14](cards.md#tr14)、[TR49](cards.md#tr49) | `.github/`、`test/` |
 
-**接手改图。** 上表与复核优先项之后，按[原车道续排](v3.md#agent-continuation)取 [AF104](cards.md#af104) 与 [AF109](cards.md#af109)。见[跨项目验收](design/agent-continuation.md)。
+上表与复核优先项后[接手改图](v3.md#agent-continuation)，取 [AF104](cards.md#af104)、[AF109](cards.md#af109)（[验收](design/agent-continuation.md)）。
 
 **量具与声明。** 之后按[向 Rattle 学](v3.md#borrow-rattle)取 [AF115](cards.md#af115)、[AF126](cards.md#af126)，两张互不依赖，都不改产品行为。见[差距与不借的部分](design/borrow-rattle.md)。
+
+再按[四页交付](v3.md#four-sheets)取 AF128–AF136，先核 AF104，构件另等 AF106。
 
 [外联续排 RM9.718–721](v3.md#social)，722 停放。
 
