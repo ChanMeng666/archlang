@@ -18,6 +18,18 @@ function inspect(source: string) {
   );
 }
 
+it("measures a two-point wall once and a closed triangle on all three sides", () => {
+  const centreline = (path: string) => {
+    const { elements } = inspect(`plan "P" {wall id=w exterior thickness 100 {${path}}}`);
+    return elements.find((e) => e.kind === "wall")?.rows.find((r) => r.name === "Centreline")?.value;
+  };
+  for (const end of ["", " close"]) {
+    expect(centreline("(0,0) (3000,0)" + end)).toBe("3000 mm");
+    expect(centreline("(0,0) arc (3000,0) radius 1500 cw" + end)).toBe("4712.39 mm");
+  }
+  expect(centreline("(0,0) (3000,0) (3000,4000) close")).toBe("12000 mm");
+});
+
 it("keeps an expected warning labelled in 3D Checks without control characters", async () => {
   const source =
     'plan "P" { expect W_ROOM_TOO_SMALL reason "A\u202eB\u001b" room id=a at (0,0) size 1500x2000 walls from rooms exterior 100 partition 100 door on a.bottom at center width 800 }';

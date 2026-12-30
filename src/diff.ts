@@ -23,6 +23,8 @@
  */
 
 import { outsideConnectors } from "../site-shared/outside-connectors.js";
+import { wallCentrelineLength } from "./analyze/quantities.js";
+import { hasClosingSegment } from "./geometry.js";
 import { failedBodyWidth } from "./analyze/circulation.js";
 import { reportedSpaces } from "./analyze/access-graph.js";
 import { EXTERIOR_NODE } from "./analyze/rooms.js";
@@ -332,32 +334,22 @@ function roomReshaped(a: RoomSummary, b: RoomSummary): boolean {
 }
 
 /** A wall's move: same closure, same arcs, same points translated. */
-function wallOffset(a: DiffWallFact, b: DiffWallFact): { dx: number; dy: number } | null {
-  if (a.closed !== b.closed || a.arcs.length !== b.arcs.length) return null;
-  for (let i = 0; i < a.arcs.length; i++) {
-    const p = a.arcs[i];
-    const q = b.arcs[i];
+function wallOffset({ wall: a }: DiffWallFact, { wall: b }: DiffWallFact): { dx: number; dy: number } | null {
+  const before = a.arcs ?? [];
+  const after = b.arcs ?? [];
+  if (hasClosingSegment(a) !== hasClosingSegment(b) || before.length !== after.length) return null;
+  for (let i = 0; i < before.length; i++) {
+    const p = before[i];
+    const q = after[i];
     if (!p !== !q) return null;
     if (p && q && (Math.abs(p.r - q.r) > EDGE_EPS_MM || Math.abs(p.sweep - q.sweep) > 1e-9)) return null;
   }
   return translationOf(a.points, b.points);
 }
 
-/** Centreline length: each straight segment's chord, each arc measured on the arc. */
-function wallLength(w: DiffWallFact): number {
-  const n = w.points.length;
-  const last = w.closed ? n : n - 1;
-  let len = 0;
-  for (let k = 0; k < last; k++) {
-    const arc = w.arcs[k];
-    if (arc) len += Math.abs(arc.sweep) * arc.r;
-    else {
-      const p = w.points[k]!;
-      const q = w.points[(k + 1) % n]!;
-      len += Math.hypot(q.x - p.x, q.y - p.y);
-    }
-  }
-  return Math.round(len);
+function wallLength({ wall }: DiffWallFact): number {
+  chargeSteps(wall.points.length); // Reserve the segment list before measuring.
+  return Math.round(wallCentrelineLength(wall));
 }
 
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -376,15 +368,16 @@ const listPhrase = (s: readonly string[]) =>
 /** A derived wall's centreline as text, whichever end (or, closed, vertex) it is read from, each
  *  coordinate on the 0.001 mm lattice so a sum's last bit decides nothing. It holds no arc:
  *  `walls from rooms` derives straight runs only. */
-function centrelineKey(w: DiffWallFact): string {
+function centrelineKey({ wall: w }: DiffWallFact): string {
+  const closed = hasClosingSegment(w);
   const pts = w.points.map((p) => [keepHalfOf(p.x), keepHalfOf(p.y)] as const);
   const read = (ps: typeof pts): string => {
     let k = 0;
-    if (w.closed)
+    if (closed)
       ps.forEach(([x, y], i) => {
         if (x < ps[k]![0] || (x === ps[k]![0] && y < ps[k]![1])) k = i;
       });
-    return JSON.stringify([w.category, w.closed, ...ps.slice(k), ...ps.slice(0, k)]);
+    return JSON.stringify([w.category, closed, ...ps.slice(k), ...ps.slice(0, k)]);
   };
   const [f, b] = [read(pts), read([...pts].reverse())];
   return f < b ? f : b;
@@ -452,11 +445,11 @@ function renumberedWalls(
     }
   // As written: a number shifts without turning the wall round. An arc by its radius and signed length: `cw`
   // and `cw major` share both ends and the radius.
-  const at = (w: DiffWallFact): string =>
+  const at = ({ wall: w }: DiffWallFact): string =>
     JSON.stringify([
-      w.closed,
+      hasClosingSegment(w),
       w.points.map((p) => [keepHalfOf(p.x), keepHalfOf(p.y)]),
-      w.arcs.map((a) => a && [keepHalfOf(a.r), keepHalfOf(a.r * a.sweep)]),
+      (w.arcs ?? []).map((a) => a && [keepHalfOf(a.r), keepHalfOf(a.r * a.sweep)]),
     ]);
   const out = new Map<string, string | null>();
   for (const [a, b] of groups.values()) {
@@ -675,7 +668,7 @@ function diffWalls(
   const head = (w: DiffWallFact): Pick<WallChange, "name" | "id" | "derived" | "category"> => ({
     name: w.name,
     ...(w.id !== undefined ? { id: w.id } : { derived: true as const }),
-    category: w.category,
+    category: w.wall.category,
   });
   const followsOf = (w: DiffWallFact): string[] | undefined => {
     if (w.follows === undefined) return undefined;
@@ -686,12 +679,14 @@ function diffWalls(
     const key = wallAfter(a.key);
     const b = afterByKey.get(key);
     if (!b) {
-      push(a, { ...head(a), change: "removed", lengthBeforeMm: wallLength(a), thicknessBeforeMm: a.thickness });
+      push(a, { ...head(a), change: "removed", lengthBeforeMm: wallLength(a), thicknessBeforeMm: a.wall.thickness });
       continue;
     }
     afterByKey.delete(key);
     const thick =
-      a.thickness !== b.thickness ? { thicknessBeforeMm: a.thickness, thicknessAfterMm: b.thickness } : undefined;
+      a.wall.thickness !== b.wall.thickness
+        ? { thicknessBeforeMm: a.wall.thickness, thicknessAfterMm: b.wall.thickness }
+        : undefined;
     // A centreline match may start at either end. A room-paired partition can actually move.
     const pairedPartition = Array.isArray(a.follows) && !byLine.has(a.key);
     const off = key === a.key || pairedPartition ? wallOffset(a, b) : { dx: 0, dy: 0 };
@@ -704,7 +699,7 @@ function diffWalls(
       push(b, { ...head(b), change: "resized", lengthBeforeMm: wallLength(a), lengthAfterMm: wallLength(b), ...tail });
   }
   for (const b of afterByKey.values())
-    push(b, { ...head(b), change: "added", lengthAfterMm: wallLength(b), thicknessAfterMm: b.thickness });
+    push(b, { ...head(b), change: "added", lengthAfterMm: wallLength(b), thicknessAfterMm: b.wall.thickness });
   return out;
 }
 

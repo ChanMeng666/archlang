@@ -39,6 +39,9 @@ import { xmlText } from "../text-safe.js";
 import { kindsWith } from "../elements/facets.js";
 import { maxOf } from "../many.js";
 
+// The 3D inspector shares this lazy review entry. Keep quantities off the drawing and describe paths.
+export { wallCentrelineLength } from "../analyze/quantities.js";
+
 /** The sheet's own coordinate width; the root `width` scales it to the requested pixels. */
 export const REVIEW_SHEET_UNITS = 1600;
 /** Close-ups are drawn at this many sheet units per plan millimetre (1 m = 250 units). */
