@@ -73,20 +73,29 @@ consumes the built core (`../dist/index.js`). Deployed at
   caret on a statement to highlight what it drew on the current storey. Hover a room for its area
   and size. Only statements in this file can be selected, even when the plan imports components.
   A stale preview has no highlight.
-- **Walls** — any line of a `wall` statement highlights its whole centreline at the wall's
-  thickness, following curves and continuing across openings. One statement can draw several
-  copies. `walls from rooms` highlights all the walls it produces, including courtyard walls and
-  partitions. A fully open boundary has no wall to highlight. Clicking where walls overlap picks
-  the first local wall on the clicked layer in resolved drawing order. On a joined corner beyond
-  the ends of both runs, the first matching square end wins. Click inside a dashed demolition
+- **Walls** — any line of a `wall` statement highlights its share of the drawn wall, including
+  joined ends and mitred corners. A free end stops at its last point. A thin line follows the
+  centreline across openings and overlaps, with dots at the coordinates you wrote. The dots
+  keep their size as you zoom. At small scales the light line thins so the purple band stays
+  visible. One statement can draw several copies. `walls from rooms` highlights all its walls,
+  including courtyard walls and partitions. A fully open boundary has no wall to highlight.
+  At overlaps the thicker wall owns the fill and gets the click. For equal thicknesses,
+  the drawing settles new and existing walls at square T joints and in-line joints first.
+  Drawing order breaks remaining ties. Click inside a dashed demolition
   outline to select that wall, even over a patterned room floor. The room card still opens.
   Doors, windows, furniture and room labels keep their own clicks. A label's line and dot
   select its room even inside the outline. The highlight stays out of downloads.
+  The centreline and dots appear as soon as the coordinates arrive. A click previews
+  the thickest written run under the pointer. The editor waits for the joined faces
+  or the fallback before jumping to the statement.
   Loading the wall module and waiting for its worker share an eight-second limit. A timeout
-  skips the highlight and leaves other shapes selectable. Undoing an edit back to the
-  most recent timed-out plan and storey skips that lookup too. If the module fails
-  to load, click a wall again to retry. Moving the caret alone does not retry the download.
-  If the worker cannot start or returns an error, the page finds the walls itself.
+  during the wall join leaves the centreline and dots available. Click along the written
+  run to select it. If the coordinates never arrived, the wall has no highlight. Other
+  shapes remain selectable. The playground remembers the last four timeouts by source,
+  storey and loaded libraries. Undo or switch storeys to reuse those results without
+  another wait. If the module fails to load, click a wall again to retry.
+  Only when the worker cannot start does the page compute the centreline and dots
+  itself. It never joins wall bodies on the page.
 - **Embed:** an **Embed** button builds an `<iframe>` snippet pointing at the
   chrome-less viewer page (`embed.html`), which reads a plan from the `#z=` hash.
 - **Persistence & sharing:** autosaved draft + named **snapshot history** in
@@ -172,7 +181,7 @@ The playground is TypeScript; every module below is `.ts` except the generated g
 | `arch-completion.ts` | CodeMirror `autocompletion` over the core `completion()` (hand-written) |
 | `preview.ts` / `pan-zoom.ts` | SVG preview + circulation Paths overlay; CSS-transform pan/zoom/fit controller |
 | `interact.ts` | hover-room tooltip + click-to-source (annotated shapes and wall hits) |
-| `wall-paths.ts` / `wall-overlay.ts` | on-demand `resolvePlan` worker for the selected storey, stroke hit testing and the screen-only overlay |
+| `wall-paths.ts` / `wall-overlay.ts` | on-demand `resolvePlan` worker for the selected storey, joined wall hit testing and the screen-only overlay |
 | `source-mark.ts` / `mark-span.ts` / `mark-live.ts` | Map the caret and line endings to source ranges and mark the statement in the editor and drawing. The built-in drawing and live renders report whether they import other files. With imports, links require a matching local declaration on the visible storey. |
 | `actions.ts` | header actions: **Format**, **Finish** (core `finish()`, one undo step, log in the Checks tab's Lint section) and Saved (More); **Repair furniture**; the Share & export menu's copy-link, **Embed**, Copy SVG / PNG and the downloads (GLB through the 3D chunk and `glb-export.ts`); the sheet's **Open in Claude / ChatGPT** and **Copy for LLM** |
 | `llm-prompt-text.ts` / `llm-prompt.ts` | the **Copy for LLM** payload (source + `describe()` facts with courtyard assumptions + diagnostics), loaded with `describe()`; the short chat prompt and chat-host URL of **Open in Claude / ChatGPT** |

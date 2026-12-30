@@ -85,13 +85,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- In the playground, put the caret on a `wall` statement to highlight its full run or on
-  `walls from rooms` to highlight the walls it produces on this storey. Click a wall to
-  find its statement in **Source**, including inside a dashed demolition outline. At a
-  crossing the first local wall on the clicked layer in drawing order wins. Clicking
-  a room label's line or dot inside a dashed outline selects the room. If loading
-  and finding the walls together take eight seconds, the playground skips the wall
-  highlight. Other shapes remain selectable.
+- In the playground, put the caret on a `wall` statement to highlight its share of the
+  drawing, including joined ends, mitres and remodelled door openings (#2607). A thin
+  line and dots show the written coordinates. On `walls from rooms`, the highlight
+  covers the walls it produces on this storey. Click a wall to find its statement
+  in **Source**, including inside a dashed demolition outline. At a crossing the
+  thicker wall gets the click. Clicking a room label's line or dot inside a dashed
+  outline selects the room. If the eight-second limit expires, the playground keeps
+  any wall lines and dots already received. Other shapes remain selectable.
 - The install guide links to the source for the playground and both MCP servers. It explains
   when sharing a plan sends it to a server.
 - In the repository only: the editor-host examples pair ten shortcut drafts that pass strict

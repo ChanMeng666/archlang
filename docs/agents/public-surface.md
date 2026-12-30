@@ -264,7 +264,7 @@ Totals: 817 exports (268 values, 549 types), 485 flagged (64 values).
 | `PlaceNode` | type | none |
 | `PlaceRotate` | type | none |
 | `PlanNode` | type | `packages/archlang-3d`, `playground`, `test` |
-| `Point` | type | `packages/archlang-3d`, `test`, `tools` |
+| `Point` | type | `packages/archlang-3d`, `playground`, `test`, `tools` |
 | `RAIL_EDGES` | value | none |
 | `RAIL_SIDES` | value | none |
 | `REL_ALIGNS` | value | none |
@@ -677,7 +677,7 @@ Totals: 817 exports (268 values, 549 types), 485 flagged (64 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `Arc` | type | `packages/archlang-3d` |
+| `Arc` | type | `packages/archlang-3d`, `playground` |
 
 ## `src/geometry/backend.ts`
 
@@ -693,7 +693,7 @@ Totals: 817 exports (268 values, 549 types), 485 flagged (64 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `Edge` | type | none |
-| `EdgeLoop` | type | `packages/archlang-3d` |
+| `EdgeLoop` | type | `packages/archlang-3d`, `playground` |
 
 ## `src/geometry/clipper.ts`
 
@@ -742,8 +742,8 @@ Totals: 817 exports (268 values, 549 types), 485 flagged (64 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `HatchSpec` | type | none |
-| `hatchKey` | value | `packages/archlang-3d`, `test` |
-| `hatchOf` | value | `packages/archlang-3d`, `test` |
+| `hatchKey` | value | `packages/archlang-3d`, `playground`, `test` |
+| `hatchOf` | value | `packages/archlang-3d`, `playground`, `test` |
 
 ## `src/id-deltas.ts`
 
@@ -1540,7 +1540,7 @@ Totals: 817 exports (268 values, 549 types), 485 flagged (64 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `joinWallSet` | value | `packages/archlang-3d`, `test` |
+| `joinWallSet` | value | `packages/archlang-3d`, `playground`, `test` |
 
 ## `src/wall-lowering.ts`
 
