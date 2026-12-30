@@ -29,6 +29,7 @@ import { resolve as resolvePlan, resolveAll } from "../src/resolve-full.js";
 import { codes } from "./helpers/diag.js";
 import { describe as suite, expect, it } from "vitest";
 import {
+  applyFixes,
   buildManifest,
   CASED_OPENING_HEAD,
   compile,
@@ -318,6 +319,30 @@ suite("datum — the three refusals, each beside the plan that does not raise it
     // Two heights the wrong way round are exchanged instead (`test/hint-paste-wall-sill.test.ts`).
     const d = compile(at, { noCache: true }).diagnostics.find((x) => x.code === "E_SILL_ABOVE_HEAD");
     expect(at.slice(d!.fixes![0]!.edits[0]!.span.start, d!.fixes![0]!.edits[0]!.span.end)).toBe("sill 2100");
+  });
+
+  it.each(["0.0000001", "0.0000000123456789", "0.000001", "0.0004", "0." + "0".repeat(323) + "5"])(
+    "writes a legal, exact head for height %s (RM9.770)",
+    (height) => {
+      const src = plan(`height ${height}\ndoor at (0,0) width 800 head 1`);
+      const d = compile(src).diagnostics.find((d) => d.code === "E_OPENING_ABOVE_WALL")!;
+      const { output, applied } = applyFixes(src, d.fixes!);
+      expect(applied).toHaveLength(1);
+      expect(output).toBe(src.replace("head 1", `head ${height}`));
+      expect(compile(output).diagnostics.map((d) => d.code)).toEqual(["W_EMPTY_PLAN"]);
+      expect(ir(output).elements.find((e) => e.kind === "door")).toMatchObject({ head: Number(height) });
+    },
+  );
+
+  it("keeps the exact computed height in the edit and drops float noise from its title", () => {
+    const src = plan(`  let FT = 304.8\n  height 12*FT\n${BOX}\n  window on w1 at 3000 width 900 head 4000`);
+    const d = compile(src).diagnostics.find((d) => d.code === "E_OPENING_ABOVE_WALL")!;
+    const fix = d.fixes![0]!;
+    expect(fix.title).toBe("lower the head to the wall's own height (3657.6 mm)");
+    expect(fix.edits[0]!.newText).toBe("head 3657.6000000000004");
+    const { output } = applyFixes(src, [fix]);
+    expect(compile(output).errors).toEqual([]);
+    expect(ir(output).elements.find((e) => e.kind === "window")).toMatchObject({ head: 12 * 304.8 });
   });
 
   it("E_OPENING_ABOVE_WALL is measured against the HOST wall, not the storey", () => {

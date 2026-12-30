@@ -438,6 +438,29 @@ describe("arch transform --scale: rounding", () => {
     expect(r.ok && r.numbers).toMatchObject({ rounded: 3, grid_mm: 50 });
   });
 
+  it.each([
+    ["0.5", "101", "50.5"],
+    ["2.5", "105", "52.5"],
+    ["0.25", "-100.5", "-50.25"],
+    ["2.5mm", "0.105m", "0.0525m"],
+    ["0.0000001", "0.0000003", "0.0000002"],
+  ])("writes exact multiples of grid %s for %s", (grid, x, expected) => {
+    const body = (value: string) => plan(`  grid ${grid} column id=c at (${value},0) size 200x200`);
+    const result = scaleSource(body(x), "0.5");
+    expect(result.ok && result.source).toBe(body(expected));
+    expect(result.ok && result.numbers.rounded).toBe(grid === "0.0000001" ? 1 : 0);
+  });
+
+  it("rounds half steps away from zero and keeps a shared fractional edge", () => {
+    const col = (x: string) => `  grid 2.5 column at (${x},0) size 200x200`;
+    expect(scaled(col("-102.5"))).toBe(col("-52.5"));
+    expect(scaled(col("103"))).toBe(col("52")); // off the grid, written in whole mm
+    expect(scaled(col("102.1"))).toBe(col("51.1"));
+    const rooms = (a: string, b: string, h: string) =>
+      `  grid 2.5 room at (0,0) size ${a}x${h} room at (${a},0) size ${b}x${h}`;
+    expect(scaled(rooms("3002.5", "3002.5", "4000"))).toBe(rooms("1502.5", "1500", "2000"));
+  });
+
   it("rounds a number to the fineness it was written with", () => {
     // Off the grid stays whole millimetres; a decimal keeps its decimals.
     expect(scaled("  grid 50\n  furniture wc against wall w offset 1625\n  dim (0.25, 0)->(3333, 0)", "0.9")).toBe(
