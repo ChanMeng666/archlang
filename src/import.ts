@@ -279,7 +279,7 @@ function* loadModule(
 ): Generator<ImportSite, Module | null> {
   const cached = cache.get(path);
   if (cached !== undefined) return cached;
-  if (stack.has(path)) {
+  if (stack.has(path) || world.isEntry?.(path)) {
     diag("E_IMPORT_CYCLE", `Cyclic import of module "${path}"`);
     return null;
   }
@@ -425,6 +425,7 @@ export function link(
   // Clone the components map so the (possibly stage-cached) parsed AST is never mutated.
   const merged: CompMap = new Map(plan.components);
   const stack = new Set<string>();
+  if (world.entry !== undefined) stack.add(world.entry);
   const cache = new Map<string, Module | null>();
   // Suspend one importer at a time. Finish its child (including the
   // cache insertion and name bindings) before reading the next sibling.
