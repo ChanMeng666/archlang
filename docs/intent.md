@@ -336,7 +336,7 @@ resolve on their own.
 | `E_INTENT_TOTAL_AREA` | total floor area is outside its band |
 | `E_INTENT_GROSS_AREA` | the gross internal area is outside its band |
 | `E_INTENT_ROOM_DIMENSION` | a bound room's width, depth, clear span or exact size misses what the brief states (the residual is in the message) |
-| `E_INTENT_UNMEASURED` | the plan did not resolve, the check ran out of steps, or a requested measure is unavailable (a missing or ambiguous room, an unsupported shape, incomplete walls or no gross internal area). A **refusal**, like `E_INTENT_NO_SITE` |
+| `E_INTENT_UNMEASURED` | a gating check has no measurement because the plan did not resolve, the check ran out of steps, or a requested measure is unavailable (a missing or ambiguous room, an unsupported shape, incomplete walls or no gross internal area). Adjacency and reachability stay advisory (see below) |
 | `E_INTENT_FIXTURE_COUNT` | a concept's rooms hold more or fewer pieces of a category than its `fixtures` entry allows |
 | `E_INTENT_NO_WINDOW` | a room has fewer windows than the brief wants (optionally facing a direction), or more than its `max` |
 | `E_INTENT_NO_SITE` | a `facing` names a [site-derived direction](#symbolic-facings-naming-a-direction-instead-of-a-letter) but the plan declares no `site` block. A **refusal**, not a miss: the assertion could not be evaluated at all, and reporting it as an absent window would answer a question that was never askable. Declare `site`, or assert a compass letter |
@@ -346,6 +346,7 @@ exit code):
 
 | Code | Fires when |
 |------|-----------|
+| `E_INTENT_UNMEASURED` | adjacency or reachability could not be checked, for example because the plan did not resolve. These two checks do not affect `ok` |
 | `E_INTENT_NOT_ADJACENT` | a required interior-door adjacency is absent |
 | `E_INTENT_NO_DOOR` | `reachable` was asserted but the plan has no modeled entrance |
 | `E_INTENT_UNREACHABLE` | `reachable` was asserted but some room, or a whole storey, is cut off |
