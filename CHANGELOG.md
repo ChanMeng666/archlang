@@ -7,16 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A screen reader could give two drawings on one page the same name when one prefix, such as
+  `L1-a`, matched the prefix for level 1 of a combined drawing with prefix `a`.
+  With `--accessible --combine-levels`, storey IDs now include the drawing prefix. The default
+  `L1-poche` becomes `L1.arch.poche`. If your styles or scripts use these IDs, look them up
+  with `getElementById` or use `CSS.escape` on the ID when building a CSS selector because
+  the dots have special meaning in CSS. With `--accessible --annotate`, each room button
+  also reads the clear dimensions printed by `dims auto rooms clear`.
+- In plans with imports, `preview --review` now groups warning numbers by the order each file first
+  contributes an element to the floor. Adding blank lines in one file no longer moves its warnings
+  past those of another file. The sheet shows close-ups of the first 24 flagged openings and pieces
+  of furniture, so the new order can change which ones appear.
+- In the playground, completing a room name after `against` or `on` keeps the chosen side, such as
+  `.top`. Choosing a wall or replacing a dotted name in a label expression removes the old side.
+
+### Internal
+
+- `check:quick` checks the public reader table on edits to `src/index.ts`
+  and names walkability and dimension regression tests left to CI on its last line.
+- Nightly tests run in parallel shards with combined Windows and Node 22 reports.
+- The offline candidate comparison records failed attempts and resumes with the remaining budget.
+- An [offline window replay](tools/window-swing/) draws a trial swing from a host-supplied face, angle, sash width and pivot.
+
 ## [1.84.1] - 2026-12-30
 
 **Bundling for Node with esbuild** — Install `pdfkit` beside the bundle for `toPdf` and
 `@resvg/resvg-js` for `renderPng`. Both now load at runtime, so the build can succeed even
 if a missing package will make the export fail. As before, copy the font directory
 `node_modules/@chanmeng666/archlang/dist/assets` to `assets` beside the bundle.
-
-### Changed
-
-- In the repository only: the offline candidate comparison records failed attempts and resumes with the remaining budget.
 
 ### Fixed
 
@@ -29,34 +49,6 @@ if a missing package will make the export fail. As before, copy the font directo
   outline area. The room schedule now shows the net area in the room row and the total.
   Residential advisory profiles now check this net area instead of the outline area, so
   `archlang lint` can report `W_ROOM_TOO_SMALL` and exit 2 with `--strict`.
-
-### Added
-
-- In the repository only: an [offline window replay](tools/window-swing/) draws a trial swing from a host-supplied face, angle, sash width and pivot.
-- A Vite app can import the package with no settings. The dev server refused the page unless
-  `clipper2-wasm` was installed, and on Vite 6 the build failed too (#2728). If you bundle the core
-  for Node with esbuild and use `toPdf`, install `pdfkit` beside the bundle: it is no longer bundled in.
-- A room gets its net area where a curved wall ends a hair short of the point at which it touches
-  a straight wall's face. The face was not cut there, so the outline stayed open and `net_area_m2` was left out.
-- In plans with imports, `preview --review` now groups warning numbers by the order each file first
-  contributes an element to the floor. Adding blank lines in one file no longer moves its warnings
-  past those of another file. The sheet shows close-ups of the first 24 flagged openings and pieces
-  of furniture, so the new order can change which ones appear.
-- In the repository only: `check:quick` checks the public reader table on edits to `src/index.ts`
-  and names walkability and dimension regression tests left to CI on its last line.
-- In the playground, completing a room name after `against` or `on` keeps the chosen side, such as
-  `.top`. Choosing a wall or replacing a dotted name in a label expression removes the old side.
-
-### Changed
-
-- In the repository only: nightly tests run in parallel shards with combined Windows and Node 22 reports.
-- A screen reader could give two drawings on one page the same name when one prefix, such as
-  `L1-a`, matched the prefix for level 1 of a combined drawing with prefix `a`.
-  With `--accessible --combine-levels`, storey IDs now include the drawing prefix. The default
-  `L1-poche` becomes `L1.arch.poche`. If your styles or scripts use these IDs, look them up
-  with `getElementById` or use `CSS.escape` on the ID when building a CSS selector because
-  the dots have special meaning in CSS. With `--accessible --annotate`, each room button
-  also reads the clear dimensions printed by `dims auto rooms clear`.
 
 ## [1.84.0] - 2026-12-30
 
