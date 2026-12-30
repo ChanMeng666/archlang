@@ -386,8 +386,13 @@ function emitFurniture(f: FurnitureJson): string {
   else if (typeof f.rotate === "number" && !f.against_wall && !f.against_edge)
     line += ` rotate ${num(mod360(f.rotate))}`;
   if (f.mirror === true) line += " mirror";
-  if (typeof f.clear_front === "number") line += ` clear front ${num(f.clear_front)}`;
-  if (typeof f.clear_sides === "number") line += ` clear sides ${num(f.clear_sides)}`;
+  for (const zone of ["front", "sides"] as const) {
+    const depth = f[`clear_${zone}`];
+    if (typeof depth !== "number") continue;
+    line += ` clear ${zone} ${num(depth)}`;
+    for (const a of f.clear_allow?.[zone] ?? [])
+      line += ` allow ${a.kind}${a.within !== undefined ? ` within ${num(a.within)}` : ""}`;
+  }
   // The trailing `in <room>` is what an `against wall` piece with no explicit `side`
   // infers its wall FACE from, so it has to survive — it used to be suppressed here,
   // which was invisible only because nothing ever emitted `against_wall` alongside it.

@@ -103,7 +103,7 @@ import { roomEdges, roomExtent } from "../../geometry/room-ring.js";
 import { costedOverlapIndex, type GridBox } from "../../geometry/grid-index.js";
 import { collinearOverlapLength, RING_READS_PER_STEP, rectRing } from "../../geometry/polygon.js";
 import type { RDoor, ROpening, ResolvedPlan, RRoom, RWall } from "../../ir.js";
-import { fmt2 } from "../../num-format.js";
+import { fmt2, roundArea } from "../../num-format.js";
 import { piecesOf } from "../../vertical.js";
 import { ownedSpan } from "../../diagnostic-owner.js";
 import type { LintContext, LintRule } from "../context.js";
@@ -1243,7 +1243,7 @@ export const floorUnassigned: LintRule = {
           severity: "warning",
           code: "W_FLOOR_UNASSIGNED",
           ...(site ? onFloor(ctx, site, wf.faces[fi]!) : {}),
-          message: `${fmt2(Math.round(c.unassigned / 10_000) / 100)} m² of walled floor${where} is in no room: the walls there enclose ${fmt2(Math.round(c.area / 10_000) / 100)} m² and rooms cover ${fmt2(pct)} % of it, under ${fmt2(ctx.rules.minFaceCoverRatio * 100)} %. Floor inside the walls that no room claims has no use, no area and no route the plan can check.`,
+          message: `${roundArea(c.unassigned)} m² of walled floor${where} is in no room: the walls there enclose ${roundArea(c.area)} m² and rooms cover ${fmt2(pct)} % of it, under ${fmt2(ctx.rules.minFaceCoverRatio * 100)} %. Floor inside the walls that no room claims has no use, no area and no route the plan can check.`,
           hints: [
             bordering.length > 0
               ? `Extend ${listOf(bordering.map((r) => `"${ctx.labelOf(r)}"`))} over it, draw a room on it, or move the walls in to the rooms' edges.`
@@ -1300,7 +1300,7 @@ function standingRoom(
   standable: readonly UnassignedPiece[],
   near: Around,
 ): { key: [number, number, number]; d: Diagnostic } {
-  const printed = (p: UnassignedPiece): number => Math.round(p.area / 10_000);
+  const printed = (p: UnassignedPiece): number => roundArea(p.area);
   // Owners are ascending source indices: the list that comes first in source order wins a tie.
   const earlier = (a: readonly number[], b: readonly number[]): boolean => {
     for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i]! < b[i]!;
@@ -1336,7 +1336,6 @@ function standingRoom(
     rooms.length > 0
       ? ctx.rooms.indexOf(rooms[0]!)
       : ctx.rooms.length + (walls[0] ? ctx.ir.walls.indexOf(walls[0]) : ctx.ir.walls.length);
-  const m2 = (a: number): string => fmt2(Math.round(a / 10_000) / 100);
   const more = standable.length > 1 ? `, the largest of ${standable.length} such pieces` : "";
   return {
     key: [siteKey, -Math.round(piece.area), -Math.round(c.area)],
@@ -1346,7 +1345,7 @@ function standingRoom(
       severity: "warning",
       code: "W_FLOOR_UNASSIGNED",
       ...(site ? onFloor(ctx, site, wf.faces[fi]!) : {}),
-      message: `${m2(piece.area)} m² of walled floor${where} is in no room, in one piece a person could stand in (it holds a circle ${fmt2(ctx.rules.minStandableMm)} mm across)${more}: the walls there enclose ${m2(c.area)} m² and rooms cover ${fmt2(pct)} % of it. Floor inside the walls that no room claims has no use, no area and no route the plan can check.`,
+      message: `${roundArea(piece.area)} m² of walled floor${where} is in no room, in one piece a person could stand in (it holds a circle ${fmt2(ctx.rules.minStandableMm)} mm across)${more}: the walls there enclose ${roundArea(c.area)} m² and rooms cover ${fmt2(pct)} % of it. Floor inside the walls that no room claims has no use, no area and no route the plan can check.`,
       hints: [
         rooms.length > 0
           ? `Extend ${listOf(rooms.map((r) => `"${ctx.labelOf(r)}"`))} over it, draw a room on it, or move the walls in to the rooms' edges.`
@@ -1384,7 +1383,7 @@ export const roomOutsideShell: LintRule = {
       // a closed WC box, or behind a shell left open at its door) has no closed shell of its
       // own, and the rule says nothing rather than invent one (ADR 0005).
       if (o.inFaces < MIN_INSIDE_SHARE * o.gross) continue;
-      const m2 = fmt2(Math.round(o.area / 10_000) / 100);
+      const m2 = roundArea(o.area);
       const depth = o.depth >= 0.5 ? `, up to ${mm(o.depth)} mm past their outer face` : "";
       out.push(
         cite(ctx.rules, "minOutsideShellM2", {

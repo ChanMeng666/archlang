@@ -687,7 +687,11 @@ describe("repair — inside a placed component", () => {
         for (const c of r.changes)
           if (c.kind === "moved") expect(after.get(`${c.level}|${c.id}`), `"${c.id}":\n\n${src}`).toEqual(c.to);
         for (const u of r.unresolved)
-          if (/left as written$/.test(u.reason))
+          if (
+            /left as written$/.test(u.reason) ||
+            u.reason.includes("— left in place;") ||
+            (u.reason.startsWith("left ") && u.reason.includes("in place:"))
+          )
             expect(after.get(`${u.level}|${u.id}`), `"${u.id}":\n\n${src}`).toEqual(before.get(`${u.level}|${u.id}`));
       }),
       { numRuns: runs(80) },

@@ -733,6 +733,159 @@ ${levels.map((l, i) => `  level ${i} { ${l} }`).join("\n")}
     expect(r.unresolved[0]!.reason).toContain("(level 0: `at (2100, 1000)`, level 1: no edit)");
   });
 
+  // RM9.794, fast-check seed 919702891. A later pass wants yet another move on level 1.
+  const mirrored = `plan "P" {
+  units mm
+  component body() {
+    wall id=w_shell exterior thickness 100 { (0,0) (4000,0) (4000,2000) (0,2000) close }
+    wall id=w_v1 partition thickness 80 { (2000,0) (2000,2000) }
+    room id=r0 at (0,0) size 2000x2000
+    room id=r1 at (2000,0) size 2000x2000
+    furniture id=f0 wc at (1632,0) size 800x600
+    furniture id=f1 wc in r1 centered size 1200x1000
+    furniture id=f2 wc at (1275,800) size 1500x400
+  }
+  level 0 {
+    place body() as g at (0,0)
+    wall id=own partition thickness 100 { (100,0) (100,4000) }
+  }
+  level 1 { place body() as h at (0,0) mirror x }
+}
+`;
+
+  it("reports the move and turn that reached the mirrored storey without also refusing the move", () => {
+    const r = repair(mirrored);
+    expect(r.source).toBe(
+      mirrored
+        .replace("in r1 centered size 1200x1000", "at (2750, 500) size 1200x1000 rotate 90 in r1")
+        .replace("at (1275,800) size 1500x400", "at (2040,800) size 1500x400 rotate 270"),
+    );
+    expect(r.changes.filter((c) => c.level === 1 && c.id === "h.f1")).toMatchObject([
+      { kind: "moved", from: { x: -3600, y: 500 }, to: { x: -3950, y: 500 } },
+      { kind: "rotated", fromRotate: 0, toRotate: 270 },
+    ]);
+    expectTrue(r, 1);
+    expect(r.unresolved.map((u) => [u.level, u.id])).toEqual([
+      [0, "g.f0"],
+      [0, "g.f2"],
+      [1, "h.f0"],
+      [1, "h.f2"],
+    ]);
+  });
+
+  it("checks how far the moved fixture is from a wall at its final position", () => {
+    const src = `plan "P" { units mm
+ component body() {
+  wall id=w_shell exterior thickness 100 { (0,0) (9000,0) (9000,9000) (0,9000) close }
+  wall id=w_v1 partition thickness 80 { (2000,0) (2000,9000) }
+  room id=r0 at (0,0) size 2000x9000
+  room id=r1 at (2000,0) size 7000x9000
+  furniture id=f0 table at (1632,4000) size 2400x600
+  furniture id=f1 wc at (4000,4500) size 1200x1000 rotate 90
+  furniture id=f2 table at (1675,4800) size 2800x400
+ }
+ level 0 { place body() as g at (0,0) }
+ level 1 { place body() as h at (0,0)
+  wall id=v2 partition thickness 100 { (5282,4000) (5282,5500) }
+  wall id=stub partition thickness 200 { (5200,5600) (5600,5600) }
+  wall id=q partition thickness 100 { (4900,4200) (4900,4480) }
+  wall id=r partition thickness 100 { (4460,4140) (5000,4140) }
+  furniture id=f3 table at (4600,4250) size 300x200 }
+}`;
+    const r = repair(src);
+    expect(r.source).toBe(src.replace("(4000,4500)", "(4032,4500)").replace("(4600,4250)", "(4550,4250)"));
+    expect(r.changes.filter((c) => c.id === "g.f1")).toMatchObject([
+      { level: 0, kind: "moved", from: { x: 4000, y: 4500 }, to: { x: 4032, y: 4500 } },
+    ]);
+    expect(r.unresolved.filter((u) => u.id === "g.f1")).toMatchObject([
+      { level: 0, reason: "floats too far from any wall to snap automatically" },
+    ]);
+    expect(r.unresolved.some((u) => u.id === "h.f1")).toBe(false);
+  });
+
+  it("drops the refusal of a further move into a wall on a single storey", () => {
+    const src = mirrored.slice(0, mirrored.indexOf("  level 0")) + "  place body() as h at (0,0) mirror x\n}\n";
+    const r = repair(src);
+    expect(furniture(r.source).find((f) => f.id === "h.f1")).toMatchObject({ at: { x: -3950, y: 500 }, rotate: 270 });
+    expect(r.changes.filter((c) => c.id === "h.f1").map((c) => c.kind)).toEqual(["moved", "rotated"]);
+    expect(r.unresolved.map((u) => u.id)).toEqual(["h.f0", "h.f2"]);
+    expect(r.unresolved[0]!.reason).toContain("left in place");
+  });
+
+  const besideWall = (x: number) =>
+    storeys(
+      "furniture bathtub id=t at (2100,1500) size 700x1700 rotate 270",
+      `place c() as u at (0,0) wall id=p partition thickness 100 { (${x},1400) (${x},3300) }`,
+      "place c() as v at (0,0) wall id=q2 partition thickness 100 { (2050,1400) (2050,3300) }",
+    );
+
+  it("keeps the refused turn when just one storey wants it", () => {
+    const src = besideWall(2850);
+    const r = repair(src);
+    expect(r.source).toBe(src);
+    expect(r.changes).toEqual([]);
+    expect(r.unresolved).toMatchObject([
+      { level: 0, id: "u.t", reason: expect.stringContaining("(level 0: `rotate 90`, level 1: no edit)") },
+    ]);
+  });
+
+  it("keeps both refusals when one storey wants a move and a turn and neither stands", () => {
+    const src = besideWall(2800);
+    const r = repair(src);
+    expect(r.source).toBe(src);
+    expect(r.changes).toEqual([]);
+    expect(r.unresolved).toMatchObject([
+      { level: 0, id: "u.t", reason: expect.stringContaining("`at (2050, 1500)` and `rotate 90`") },
+      { level: 0, id: "u.t", reason: expect.stringMatching(/^proposed turn: .*left as written$/) },
+    ]);
+  });
+
+  const sharedTub = "furniture bathtub id=t at (2000,1500) size 700x1700 rotate 270";
+  const lower = `place c() as u at (0,0)
+    wall id=p partition thickness 100 { (1900,1500) (2800,1500) }
+    wall id=r partition thickness 100 { (2750,1500) (2750,3400) }`;
+  const upper = `place c() as v at (0,0)
+    wall id=p partition thickness 100 { (1900,1500) (2800,1500) }
+    wall id=r partition thickness 100 { (2750,1000) (2750,2360) }
+    wall id=l partition thickness 100 { (1950,2390) (1950,3400) }`;
+
+  it("names the different turns at a shared proposed position, including a turn already written", () => {
+    const src = storeys(sharedTub, lower, upper);
+    const r = repair(src);
+    expect(r.source).toBe(src.replace("rotate 270", "rotate 90"));
+    expect(r.changes.map((c) => [c.level, c.kind, c.toRotate])).toEqual([
+      [0, "rotated", 90],
+      [1, "rotated", 90],
+    ]);
+    expect(r.unresolved.map((u) => [u.level, u.id])).toEqual([
+      [0, "u.t"],
+      [1, "v.t"],
+    ]);
+    for (const u of r.unresolved) {
+      expect(u.reason).toContain("agree on `at (2000, 1550)` but need different turns there");
+      expect(u.reason).toContain("(level 0: `rotate 90`, level 1: `rotate 270`)");
+      expect(u.reason).not.toContain("need different edits");
+    }
+    // Each storey on its own can write exactly the placement the note describes.
+    expect(written(repair(storeys(sharedTub, lower)).source)).toEqual([
+      "furniture bathtub id=t at (2000,1550) size 700x1700 rotate 90",
+    ]);
+    expect(written(repair(storeys(sharedTub, upper)).source)).toEqual([
+      "furniture bathtub id=t at (2000,1550) size 700x1700 rotate 270",
+    ]);
+  });
+
+  it("shows a differing turn even when the first storeys would all keep the same angle", () => {
+    const tub = sharedTub.replace("rotate 270", "rotate 90");
+    const src = storeys(tub, lower, lower, lower, lower, upper);
+    const r = repair(src);
+    expect(r.source).toBe(src);
+    expect(r.unresolved.map((u) => u.level)).toEqual([0, 1, 2, 3, 4]);
+    expect(r.unresolved[0]!.reason).toContain("agree on `at (2000, 1550)` but need different turns there");
+    expect(r.unresolved[0]!.reason).toContain("level 0: `rotate 90`");
+    expect(r.unresolved[0]!.reason).toContain("level 4: `rotate 270`, and 1 more");
+  });
+
   it("says only the position was left when the storeys then agree on a turn", () => {
     const tub = "furniture bathtub id=t at (4150,1500) size 700x1700 rotate 270";
     const r = repair(
@@ -751,6 +904,9 @@ ${levels.map((l, i) => `  level ${i} { ${l} }`).join("\n")}
     expect(said.map((u) => u.level)).toEqual([0]);
     expect(said[0]!.reason).toMatch(/^proposed move: pushed clear of wall "p"/);
     expect(said[0]!.reason).toMatch(/— its position is left as written$/);
+    expect(said[0]!.reason).not.toContain("proposed turn:");
+    expect(said[0]!.reason).not.toContain("rotate 90");
+    expect(said[0]!.reason).toContain("(level 0: `at (4150, 1550)`, level 1: no edit)");
   });
 
   it("leaves it alone when one of them draws it twice", () => {

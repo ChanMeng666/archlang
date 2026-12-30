@@ -635,11 +635,16 @@ export const perRoomRules: LintRule = {
       const mm2 = net ?? roomAreaMm2(r);
       // Limits keep their historical precision, independently of the printed area.
       // Residential profiles use whole mm², outline rules use hundredths after conversion.
-      // Preserve the original rectangle product for this comparison only.
-      const m2 = (byNet || r.poly || r.circle || r.edges ? mm2 : r.size.w * r.size.h) / 1_000_000;
-      const a = byNet ? roundArea(mm2, 1_000_000) : Math.round(m2 * 100) / 100;
+      // Placed outlines use the same half-step tolerance as their printed rows.
+      // A rectangle's authored dimensions are independent of placement. Keep
+      // the legacy product and conversion order for its minimum-area check.
+      const printed = roundArea(mm2);
+      const a = byNet
+        ? roundArea(mm2, 1_000_000)
+        : r.poly || r.circle || r.edges
+          ? printed
+          : Math.round(((r.size.w * r.size.h) / 1_000_000) * 100) / 100;
       if (floor !== null && a < floor.m2) {
-        const printed = roundArea(mm2);
         // Quote at most whole mm². If that would erase the shortfall, use the
         // reading that triggered the warning, which is strictly below the limit.
         const whole = byNet ? a : roundArea(mm2, 1_000_000);
