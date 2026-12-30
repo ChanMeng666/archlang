@@ -38,6 +38,8 @@ export interface GraphCheck {
   missing_rooms: string[];
   /** Intended names that fit multiple rooms. Present only when there is one. */
   ambiguous_rooms?: AmbiguousRoom[];
+  /** Resolved ids of rooms that were asked to connect to themselves, once each. */
+  self_connections?: string[];
   /** Intended connections absent from the plan (as resolved room-id pairs). */
   missing_connections: [string, string][];
   /** Connections present in the plan but not requested (as resolved room-id pairs). */
@@ -155,11 +157,15 @@ export function checkGraph(source: string, intent: Record<string, string[]>, opt
   };
 
   const intended: Edges = new Map();
+  const self = new Set<number>();
   for (const key of intentKeys) {
     const from = resolveName(key);
     for (const nb of intent[key] ?? []) {
       const to = resolveName(nb);
-      if (from !== null && to !== null) addEdge(intended, from, to);
+      if (from === null || to === null) continue;
+      // Different spellings can resolve to the same room. Actual adjacency still excludes loops.
+      if (from === to) self.add(from);
+      else addEdge(intended, from, to);
     }
   }
 
@@ -214,11 +220,13 @@ export function checkGraph(source: string, intent: Record<string, string[]>, opt
     ok:
       missingRooms.size === 0 &&
       ambiguous.size === 0 &&
+      self.size === 0 &&
       missing.length === 0 &&
       extra.length === 0 &&
       unread.length === 0,
     missing_rooms: [...missingRooms],
     ...(ambiguous.size > 0 ? { ambiguous_rooms: [...ambiguous.values()] } : {}),
+    ...(self.size ? { self_connections: Array.from(self, shown) } : {}),
     missing_connections: missing,
     extra_connections: extra,
     ...(unread.length > 0 ? { unread_connections: unread } : {}),

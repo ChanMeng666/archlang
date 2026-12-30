@@ -109,6 +109,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   For each use it leaves out, it explains what got in the way or how many positions it tried separately.
 - Plugin statements get input validation in comparisons and dependency reports. The opening-overlap
   check uses bounded work; if it stops early, the coverage summary says so (`opening-budget`).
+- Some calls that used to succeed without applying the requested check or setting now fail.
+  - If an MCP argument looks like a misspelled name and the intended argument is missing,
+    the whole call stops. Use the suggested name, such as `lock` for `locks`, and retry.
+    Other unused names appear in `ignored_arguments`. A call with more than 64 extra fields
+    stops too. Remove unused fields before retrying.
+  - `validate` fails when a requested connection leads back to the same room, even through a
+    different name. Remove the connection or name a different room at the other end.
+  - Empty lists such as `describe --room ","` and `describe --select " "` now exit 3. Supply
+    at least one name or omit the flag. This also applies to `describe --zone`, `describe --facts`,
+    `lint --code` and `validate --code`.
+  - Use `--accessible` only with SVG in `compile`, `watch`, `batch` and `md`. Drop the flag for
+    text, PNG, PDF or DXF. In MCP `compile`, omit `accessible: true` for `txt` and `png`.
+  Room filters count omitted fixture schedule rows. Completions past the end use the final
+  cursor position. MCP identifies the storey in PNG warnings, omits local paths from tool
+  errors and clarifies PNG pages, topic hints and input limits. The core now exports
+  `spelling` to suggest a name from a list of choices.
 
 ### Internal
 

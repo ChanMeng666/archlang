@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 819 exports (269 values, 550 types), 484 flagged (63 values).
+Totals: 820 exports (270 values, 550 types), 484 flagged (63 values).
 
 ## `src/algebra/d4.ts`
 
@@ -605,6 +605,12 @@ Totals: 819 exports (269 values, 550 types), 484 flagged (63 values).
 | `PdfHost` | type | none |
 | `PdfOptions` | type | none |
 | `toPdf` | value | `src/cli`, `test` |
+
+## `src/expr.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `spelling` | value | `packages/mcp` |
 
 ## `src/finish.ts`
 

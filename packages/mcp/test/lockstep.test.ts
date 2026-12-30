@@ -110,7 +110,10 @@ describe("core dep range ↔ the core's version", () => {
     const tools = readText(resolve(MCP, "src", "tools.ts"));
     const subpaths = serverCoreSubpaths(MCP);
     expect(subpaths).toEqual([...new Set([...coreSubpaths(server), ...coreSubpaths(tools)])].sort());
-    expect(coreSubpaths(tools)).toContain("./share");
+    // Both imports belong to the guarded loader. The handler must not load share again.
+    expect(coreSubpaths(server)).toContain("./link");
+    expect(coreSubpaths(server)).toContain("./share");
+    expect(coreSubpaths(tools)).not.toContain("./share");
     expect(subpaths).toContain("./share");
     expect(missingExports(subpaths, { "./link": {} })).toContain("./share");
     // The runtime `import("…/link")` call, not the type-only `typeof import("…/link")` beside it.

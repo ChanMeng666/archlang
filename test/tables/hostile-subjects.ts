@@ -229,6 +229,7 @@ export const NOT_READERS: readonly { why: string; names: readonly string[] }[] =
       "predicateStage",
       "stageAtMost",
       "topicsForCode",
+      "spelling",
       "explain",
       "treadCount",
       "historicalNorth",

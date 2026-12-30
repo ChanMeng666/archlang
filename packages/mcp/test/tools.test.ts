@@ -1709,8 +1709,7 @@ describe("link tool", () => {
     const broken = await loadPlanLinks(() => Promise.reject(lost));
     expect(broken).toEqual({
       ok: false,
-      error:
-        "link could not load @chanmeng666/archlang/link; the core install looks incomplete, reinstall it (Cannot find module '/x/node_modules/@chanmeng666/archlang/dist/cli/link.js')",
+      error: "link could not load @chanmeng666/archlang/link; the core install looks incomplete, reinstall it",
     });
     // Any other failure is a bug, and is not dressed up as a version problem.
     await expect(loadPlanLinks(() => Promise.reject(new Error("boom")))).rejects.toThrow("boom");
