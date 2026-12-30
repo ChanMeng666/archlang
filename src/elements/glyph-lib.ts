@@ -58,6 +58,7 @@
  * A helper moves here verbatim on its second caller.
  */
 
+import { determinant, distanceBetween, midpointOf, pointAt, rectangle, translated } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import { rectRing } from "../geometry/polygon.js";
 import {
@@ -70,7 +71,7 @@ import {
   jambsFit,
   spanArc,
 } from "../geometry/arc.js";
-import { offCurve } from "../geometry.js";
+import { normal, offCurve } from "../geometry.js";
 import { MODEL_RANGE_MM } from "../num-format.js";
 import type { LineWeight, PathEdge, PathLoop, RenderSizes, SceneNode, ScenePrim } from "../scene.js";
 import { weightWidth } from "../scene.js";
@@ -160,6 +161,10 @@ export interface GlyphCtx {
    * shape; several loops draw as ONE node (holes by opposite winding, fill-rule nonzero).
    */
   path(loops: PathLoop | readonly PathLoop[], fill: string, weight?: GlyphWeight): void;
+  /** Rounded outline, filled with the body material unless another fill is given. */
+  rounded(rect: Rect, radius: number | CornerRadii, fill?: string): void;
+  /** A rounded detail in the finer pen, unfilled by default. */
+  roundedDetail(rect: Rect, radius: number | CornerRadii, fill?: string): void;
   /** Axis-aligned detail strokes, in the same point order as seg. */
   horizontal(y: number, x0: number, x1: number, dashed?: boolean): void;
   vertical(x: number, y0: number, y1: number, dashed?: boolean): void;
@@ -191,6 +196,12 @@ export interface GlyphCtx {
 /** The `stroke-dasharray`, in mm, that `lineType: "dashed"` resolves to on the SVG ramp. */
 export const dashedPattern = (sizes: RenderSizes): [number, number] => [sizes.thin * 6, sizes.thin * 4];
 
+/** Count intervals at drawing precision (0.001 mm), so translating both endpoints
+ * cannot lose a post to subtraction noise at half a pitch. Keep the raw length for placement. */
+export function postIntervals(len: number, pitch: number, min: number, max: number): number {
+  return clampCount(Math.round(len * 1000) / (pitch * 1000), min, max);
+}
+
 /** The most post divisions one railed edge is drawn with ({@link railRun} draws one more tick). */
 export const MAX_RAIL_POSTS = 24;
 
@@ -214,26 +225,23 @@ export function railRun(
   to: number,
   line: (p: [Point, Point]) => SceneNode,
 ): SceneNode[] {
-  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  const len = distanceBetween(b, a);
   if (len <= 0) return [];
   const ux = (b.x - a.x) / len;
   const uy = (b.y - a.y) / len;
   const off = (d: number): [Point, Point] => [
-    { x: a.x - n.x * d, y: a.y - n.y * d },
-    { x: b.x - n.x * d, y: b.y - n.y * d },
+    pointAt(a.x - n.x * d, a.y - n.y * d),
+    pointAt(b.x - n.x * d, b.y - n.y * d),
   ];
   const [i0, i1] = off(depth);
-  const inner: [Point, Point] = [
-    { x: i0.x + ux * from, y: i0.y + uy * from },
-    { x: i1.x - ux * to, y: i1.y - uy * to },
-  ];
+  const inner: [Point, Point] = [pointAt(i0.x + ux * from, i0.y + uy * from), pointAt(i1.x - ux * to, i1.y - uy * to)];
   const nodes: SceneNode[] = [line(off(0)), line(from === 0 && to === 0 ? [i0, i1] : inner)];
 
-  const posts = Math.max(2, Math.min(MAX_RAIL_POSTS, Math.round(len / 1200)));
+  const posts = postIntervals(len, 1200, 2, MAX_RAIL_POSTS);
   for (let i = 0; i <= posts; i++) {
     const t = (len * i) / posts;
-    const p0 = { x: a.x + ux * t, y: a.y + uy * t };
-    const p1 = { x: p0.x - n.x * depth, y: p0.y - n.y * depth };
+    const p0 = pointAt(a.x + ux * t, a.y + uy * t);
+    const p1 = pointAt(p0.x - n.x * depth, p0.y - n.y * depth);
     nodes.push(line([p0, p1]));
   }
   return nodes;
@@ -247,7 +255,7 @@ export function arrowHead(tip: Point, along: Point, length: number, spread: numb
   const by = tip.y - along.y * length;
   const ax = -along.y * spread;
   const ay = along.x * spread;
-  return [tip, { x: bx + ax, y: by + ay }, { x: bx - ax, y: by - ay }];
+  return [tip, pointAt(bx + ax, by + ay), pointAt(bx - ax, by - ay)];
 }
 
 /**
@@ -321,6 +329,15 @@ export function glyphCtx(theme: Theme, sizes: RenderSizes, material?: FamilyMate
   };
   const body = tint(material?.primary, theme.furnitureFill);
 
+  const mark = (prim: ScenePrim, fill: string, weight: GlyphWeight): void => {
+    nodes.push({
+      layer: "furniture",
+      prim,
+      paint: { fill, stroke: tone(weight), width: width(weight) },
+      lineWeight: weight,
+    });
+  };
+
   return {
     theme,
     sizes,
@@ -335,29 +352,27 @@ export function glyphCtx(theme: Theme, sizes: RenderSizes, material?: FamilyMate
     tone,
 
     poly(pts, fill, weight = "thin") {
-      nodes.push({
-        layer: "furniture",
-        prim: { t: "polygon", pts },
-        paint: { fill, stroke: tone(weight), width: width(weight) },
-        lineWeight: weight,
-      });
+      mark({ t: "polygon", pts }, fill, weight);
     },
 
     path(loops, fill, weight = "thin") {
-      nodes.push({
-        layer: "furniture",
-        prim: { t: "path", loops: isLoopList(loops) ? [...loops] : [loops] },
-        paint: { fill, stroke: tone(weight), width: width(weight) },
-        lineWeight: weight,
-      });
+      mark({ t: "path", loops: isLoopList(loops) ? [...loops] : [loops] }, fill, weight);
+    },
+
+    rounded(rect, radius, fill = body) {
+      this.path(roundedRectPath(rect, radius), fill);
+    },
+
+    roundedDetail(rect, radius, fill = "none") {
+      this.path(roundedRectPath(rect, radius), fill, "extraThin");
     },
 
     horizontal(y, x0, x1, dashed) {
-      this.seg({ x: x0, y }, { x: x1, y }, "extraThin", dashed);
+      this.seg(pointAt(x0, y), pointAt(x1, y), "extraThin", dashed);
     },
 
     vertical(x, y0, y1, dashed) {
-      this.seg({ x, y: y0 }, { x, y: y1 }, "extraThin", dashed);
+      this.seg(pointAt(x, y0), pointAt(x, y1), "extraThin", dashed);
     },
 
     seg(a, b, weight = "thin", dashed = false) {
@@ -371,30 +386,15 @@ export function glyphCtx(theme: Theme, sizes: RenderSizes, material?: FamilyMate
     },
 
     dot(center, r, fill, weight = "extraThin") {
-      nodes.push({
-        layer: "furniture",
-        prim: { t: "circle", center, r },
-        paint: { fill: fill ?? tone(weight), stroke: tone(weight), width: width(weight) },
-        lineWeight: weight,
-      });
+      mark({ t: "circle", center, r }, fill ?? tone(weight), weight);
     },
 
     ring(center, r, weight = "thin") {
-      nodes.push({
-        layer: "furniture",
-        prim: { t: "circle", center, r },
-        paint: { fill: "none", stroke: tone(weight), width: width(weight) },
-        lineWeight: weight,
-      });
+      mark({ t: "circle", center, r }, "none", weight);
     },
 
     arcSeg(center, r, start, end, sweep, weight = "thin") {
-      nodes.push({
-        layer: "furniture",
-        prim: { t: "arc", center, r, start, end, sweep },
-        paint: { fill: "none", stroke: tone(weight), width: width(weight) },
-        lineWeight: weight,
-      });
+      mark({ t: "arc", center, r, start, end, sweep }, "none", weight);
     },
   };
 }
@@ -446,21 +446,77 @@ export function roundedRectPath(r: Rect, radius: number | CornerRadii): PathLoop
   const right = tr + br !== r.h;
   const bottom = br + bl !== r.w;
   const left = bl + tl !== r.h;
-  const start: Point = { x: x0 + tl, y: y0 };
+  const start: Point = pointAt(x0 + tl, y0);
   const edges: PathEdge[] = [];
-  if (top) edges.push({ t: "line", to: { x: x1 - tr, y: y0 } });
-  if (tr > 0) edges.push({ t: "arc", to: { x: x1, y: y0 + tr }, center: { x: x1 - tr, y: y0 + tr }, r: tr, sweep: 1 });
-  if (right) edges.push({ t: "line", to: { x: x1, y: y1 - br } });
-  if (br > 0) edges.push({ t: "arc", to: { x: x1 - br, y: y1 }, center: { x: x1 - br, y: y1 - br }, r: br, sweep: 1 });
-  if (bottom) edges.push({ t: "line", to: { x: x0 + bl, y: y1 } });
-  if (bl > 0) edges.push({ t: "arc", to: { x: x0, y: y1 - bl }, center: { x: x0 + bl, y: y1 - bl }, r: bl, sweep: 1 });
+  if (top) edges.push({ t: "line", to: pointAt(x1 - tr, y0) });
+  if (tr > 0) edges.push({ t: "arc", to: pointAt(x1, y0 + tr), center: pointAt(x1 - tr, y0 + tr), r: tr, sweep: 1 });
+  if (right) edges.push({ t: "line", to: pointAt(x1, y1 - br) });
+  if (br > 0) edges.push({ t: "arc", to: pointAt(x1 - br, y1), center: pointAt(x1 - br, y1 - br), r: br, sweep: 1 });
+  if (bottom) edges.push({ t: "line", to: pointAt(x0 + bl, y1) });
+  if (bl > 0) edges.push({ t: "arc", to: pointAt(x0, y1 - bl), center: pointAt(x0 + bl, y1 - bl), r: bl, sweep: 1 });
   // The loop closes on `start` itself: through the top-left arc, or — with a sharp top-left
   // corner — through the left run, whose end `(x0, y0 + 0)` is `start`'s `(x0 + 0, y0)`.
   if (tl > 0) {
-    if (left) edges.push({ t: "line", to: { x: x0, y: y0 + tl } });
-    edges.push({ t: "arc", to: start, center: { x: x0 + tl, y: y0 + tl }, r: tl, sweep: 1 });
+    if (left) edges.push({ t: "line", to: pointAt(x0, y0 + tl) });
+    edges.push({ t: "arc", to: start, center: pointAt(x0 + tl, y0 + tl), r: tl, sweep: 1 });
   } else if (left || edges.length === 0) edges.push({ t: "line", to: start });
   return { start, edges };
+}
+
+/**
+ * The six corners of a sofa or counter with a left return. Both leave the
+ * reflex seam square. The sofa path begins before the top-left fillet,
+ * the counter just after it. Keep that order even when fillets touch.
+ */
+export function roundedL(r: Rect, seam: Point, radius: number, begin: "entry" | "exit"): PathLoop {
+  const right = r.x + r.w;
+  const bottom = r.y + r.h;
+  const pts = [
+    pointAt(r.x, r.y),
+    pointAt(right, r.y),
+    pointAt(right, seam.y),
+    seam,
+    pointAt(seam.x, bottom),
+    pointAt(r.x, bottom),
+  ];
+  const edges: PathEdge[] = [];
+  let first = pts[0]!;
+  let cur: Point | undefined;
+  let closing: PathEdge | undefined;
+
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[(i + pts.length - 1) % pts.length]!;
+    const v = pts[i]!;
+    const q = pts[(i + 1) % pts.length]!;
+    const lp = distanceBetween(v, p);
+    const lq = distanceBetween(q, v);
+    const ui = lp > 0 ? pointAt((v.x - p.x) / lp, (v.y - p.y) / lp) : pointAt(0, 0);
+    const uo = lq > 0 ? pointAt((q.x - v.x) / lq, (q.y - v.y) / lq) : pointAt(0, 0);
+    const rr = clamp(v === seam ? 0 : radius, 0, Math.min(lp, lq) / 2);
+    const entry = pointAt(v.x - ui.x * rr, v.y - ui.y * rr);
+    if (i === 0) first = entry;
+    if (cur && (cur.x !== entry.x || cur.y !== entry.y)) edges.push({ t: "line", to: entry });
+    cur = entry;
+    if (rr > 0) {
+      cur = translated(v, uo, rr);
+      // Retain each symbol's order of operations for its fillet centre.
+      const center =
+        begin === "entry" ? translated(entry, uo, rr) : pointAt(v.x + (-ui.x + uo.x) * rr, v.y + (-ui.y + uo.y) * rr);
+      const arc: PathEdge = {
+        t: "arc",
+        to: cur,
+        center,
+        r: rr,
+        sweep: begin === "exit" || determinant(ui, uo) > 0 ? 1 : 0,
+      };
+      if (i === 0 && begin === "exit") closing = arc;
+      else edges.push(arc);
+    }
+  }
+  if (cur?.x !== first.x || cur.y !== first.y || (begin === "entry" && edges.length === 0))
+    edges.push({ t: "line", to: first });
+  if (closing) edges.push(closing);
+  return { start: closing?.to ?? first, edges };
 }
 
 /** The flattest {@link ovalPath} drawn as a pure four-centre oval: semi-major ≤ 4 × semi-minor. */
@@ -490,13 +546,13 @@ export function ovalPath(cx: number, cy: number, rx: number, ry: number): PathLo
   if (!(rx > 0 && ry > 0)) {
     const ax = rx > 0 ? rx : 0;
     const ay = ry > 0 ? ry : 0;
-    const e: Point = { x: cx + ax, y: cy };
+    const e: Point = pointAt(cx + ax, cy);
     return {
       start: e,
       edges: [
-        { t: "line", to: { x: cx, y: cy + ay } },
-        { t: "line", to: { x: cx - ax, y: cy } },
-        { t: "line", to: { x: cx, y: cy - ay } },
+        { t: "line", to: pointAt(cx, cy + ay) },
+        { t: "line", to: pointAt(cx - ax, cy) },
+        { t: "line", to: pointAt(cx, cy - ay) },
         { t: "line", to: e },
       ],
     };
@@ -506,7 +562,7 @@ export function ovalPath(cx: number, cy: number, rx: number, ry: number): PathLo
   const B = horizontal ? ry : rx;
   // Local (u along the major axis, v along the minor) → page. For a vertical major axis it is a
   // quarter-turn, which preserves orientation, so every sweep stays 1 (clockwise on the page).
-  const P = (u: number, v: number): Point => (horizontal ? { x: cx + u, y: cy + v } : { x: cx - v, y: cy + u });
+  const P = (u: number, v: number): Point => (horizontal ? pointAt(cx + u, cy + v) : pointAt(cx - v, cy + u));
   const A0 = A > B * OVAL_MAX_ASPECT ? B * OVAL_MAX_ASPECT : A;
   const d = A - A0; // the straight run each side of a minor vertex (0 for a pure oval)
   const L = Math.hypot(A0, B);
@@ -585,11 +641,11 @@ export function bulgeArc(from: Point, to: Point, sagitta: number): PathEdge[] {
   const sag = sagitta > 0 ? Math.min(sagitta, c) : Math.max(sagitta, -c);
   const nx = dy / len;
   const ny = -dx / len;
-  const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
-  const apex = { x: mid.x + nx * sag, y: mid.y + ny * sag };
+  const mid = midpointOf(from, to);
+  const apex = pointAt(mid.x + nx * sag, mid.y + ny * sag);
   const rad = (c * c + sag * sag) / (2 * Math.abs(sag));
   const k = sag > 0 ? rad : -rad;
-  const center = { x: apex.x - nx * k, y: apex.y - ny * k };
+  const center = pointAt(apex.x - nx * k, apex.y - ny * k);
   // A bulge to the left of travel turns clockwise on the page (SVG sweep 1), one to the right
   // counter-clockwise — read off the sign, never off a cross product, which is 0 for a
   // semicircle and would flip the bulge.
@@ -655,6 +711,30 @@ export function openingCover(
 }
 
 /**
+ * Unpainted cover for both doors and cased openings. Joinery cuts through the
+ * full wall, so the tangent rectangle stops at its faces. The ASCII backend
+ * locates a passage from this primitive even though it leaves no visible ink.
+ * An annotation always reads the tangent rectangle, including on a curved host.
+ */
+export function passageCover(
+  seg: { arc?: Arc; thickness: number },
+  { at, width, jambs }: { at: Point; width: number; jambs?: JambForm },
+  d: Point,
+  curved: boolean,
+): ScenePrim {
+  const sector = curved && openingCover(seg, at, width, jambs);
+  if (sector) return sector;
+  const n = normal(d);
+  const h = seg.thickness / 2;
+  const left = translated(at, d, -width / 2);
+  const right = translated(at, d, width / 2);
+  return {
+    t: "polygon",
+    pts: [translated(left, n, h), translated(right, n, h), translated(right, n, -h), translated(left, n, -h)],
+  };
+}
+
+/**
  * `r` shrunk on all four sides by `frac × min(w, h)`.
  *
  * The inset is keyed to the SHORT side, not to each axis independently, so the border of a
@@ -663,12 +743,12 @@ export function openingCover(
  */
 export function insetRect(r: Rect, frac: number): Rect {
   const d = Math.min(r.w, r.h) * frac;
-  return { x: r.x + d, y: r.y + d, w: r.w - 2 * d, h: r.h - 2 * d };
+  return rectangle(r.x + d, r.y + d, r.w - 2 * d, r.h - 2 * d);
 }
 
 /** `r` shrunk by absolute millimetre margins: `dx` on the left and right, `dy` top and bottom. */
 export function insetRectXY(r: Rect, dx: number, dy: number): Rect {
-  return { x: r.x + dx, y: r.y + dy, w: r.w - 2 * dx, h: r.h - 2 * dy };
+  return rectangle(r.x + dx, r.y + dy, r.w - 2 * dx, r.h - 2 * dy);
 }
 
 /**
@@ -685,12 +765,7 @@ export function insetRectXY(r: Rect, dx: number, dy: number): Rect {
  * rather than `r.w - r.w*left - r.w*right`, which is a different float and would move bytes.
  */
 export function insetRectSides(r: Rect, left: number, right: number, top: number, bottom: number): Rect {
-  return {
-    x: r.x + r.w * left,
-    y: r.y + r.h * top,
-    w: r.w * (1 - left - right),
-    h: r.h * (1 - top - bottom),
-  };
+  return rectangle(r.x + r.w * left, r.y + r.h * top, r.w * (1 - left - right), r.h * (1 - top - bottom));
 }
 
 /**
@@ -703,7 +778,7 @@ export function insetRectSides(r: Rect, left: number, right: number, top: number
 export const shortSide = (r: Rect): number => Math.min(r.w, r.h);
 
 /** The centre of a rect. */
-export const centerOf = (r: Rect): Point => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
+export const centerOf = (r: Rect): Point => pointAt(r.x + r.w / 2, r.y + r.h / 2);
 
 /**
  * `v` held inside `[lo, hi]`, with `NaN` resolving to `lo`.
@@ -740,7 +815,7 @@ export function clampCount(v: number, lo: number, hi: number): number {
  */
 export function polar(c: Point, rad: number, deg: number): Point {
   const a = (deg * Math.PI) / 180;
-  return { x: c.x + rad * Math.cos(a), y: c.y + rad * Math.sin(a) };
+  return pointAt(c.x + rad * Math.cos(a), c.y + rad * Math.sin(a));
 }
 
 /**
@@ -805,21 +880,21 @@ export function chairAt(
   const sr = s * 0.12;
   const sw = w * 0.44;
   const seatTop = y0 + full * 0.08;
-  const seat: Rect = { x: -sw, y: seatTop, w: 2 * sw, h: vis / 2 - seatTop };
-  g.path(roundedRectPath(seat, tuck > 0 ? [sr, sr, 0, 0] : sr), g.basin);
+  const seat: Rect = rectangle(-sw, seatTop, 2 * sw, vis / 2 - seatTop);
+  g.rounded(seat, tuck > 0 ? [sr, sr, 0, 0] : sr, g.basin);
   // The backrest: a bar 12% of the full depth along the back edge, full width, pill-ended.
-  const bar: Rect = { x: -w / 2, y: y0, w, h: full * 0.12 };
-  g.path(roundedRectPath(bar, bar.h / 2), g.body);
+  const bar: Rect = rectangle(-w / 2, y0, w, full * 0.12);
+  g.rounded(bar, bar.h / 2);
   const place = (p: Point): Point => {
     const q =
       back === "top"
         ? p
         : back === "right"
-          ? { x: -p.y, y: p.x }
+          ? pointAt(-p.y, p.x)
           : back === "bottom"
-            ? { x: -p.x, y: -p.y }
-            : { x: p.y, y: -p.x };
-    return { x: c.x + (off.x + q.x), y: c.y + (off.y + q.y) };
+            ? pointAt(-p.x, -p.y)
+            : pointAt(p.y, -p.x);
+    return pointAt(c.x + (off.x + q.x), c.y + (off.y + q.y));
   };
   for (let i = from; i < g.nodes.length; i++) g.nodes[i] = mapSceneNode(g.nodes[i]!, place, false);
 }
@@ -876,19 +951,19 @@ export function tableChairs(r: Rect, maxPerSide: 4 | 6): ChairSpot[] {
   for (let i = 0; i < perSide; i++) {
     const u = along(i);
     if (horizontal) {
-      at({ x: u, y: -out(top.h / 2) }, "top");
-      at({ x: u, y: out(top.h / 2) }, "bottom");
+      at(pointAt(u, -out(top.h / 2)), "top");
+      at(pointAt(u, out(top.h / 2)), "bottom");
     } else {
-      at({ x: -out(top.w / 2), y: u }, "left");
-      at({ x: out(top.w / 2), y: u }, "right");
+      at(pointAt(-out(top.w / 2), u), "left");
+      at(pointAt(out(top.w / 2), u), "right");
     }
   }
   if (horizontal) {
-    at({ x: -out(top.w / 2), y: 0 }, "left");
-    at({ x: out(top.w / 2), y: 0 }, "right");
+    at(pointAt(-out(top.w / 2), 0), "left");
+    at(pointAt(out(top.w / 2), 0), "right");
   } else {
-    at({ x: 0, y: -out(top.h / 2) }, "top");
-    at({ x: 0, y: out(top.h / 2) }, "bottom");
+    at(pointAt(0, -out(top.h / 2)), "top");
+    at(pointAt(0, out(top.h / 2)), "bottom");
   }
   return spots;
 }

@@ -49,7 +49,7 @@ async function chatLinkReady(page: Page, name: string): Promise<void> {
   await expect(page.getByRole("link", { name })).toHaveAttribute("data-ready", "true");
 }
 
-/** Download `format` from Share → Export and return the resulting browser download. */
+/** Download `format` from Share & export and return the resulting browser download. */
 const downloadAs = (page: Page, format: string): Promise<Download> => downloadFromShare(page, format);
 
 /** The downloaded bytes. */
@@ -318,7 +318,7 @@ test.describe("header actions", () => {
       await openMakeOwn(page);
       // The sheet says, next to the links, that they put the plan in the host's URL.
       await expect(note).toContainText("in the chat host's URL");
-      await expect(note).toContainText("To keep the plan off every server, use Copy full link in Share");
+      await expect(note).toContainText("To keep the plan off every server, use Copy full link in Share & export.");
       await expect(note).toContainText("Copy short link stores it on archlang.uk's server");
       const link = page.locator("#makeOwnDialog").getByRole("link", { name });
       await expect(link).toHaveAccessibleDescription(/in the chat host's URL/);
@@ -862,13 +862,159 @@ function glbNodes(bytes: Buffer): string[] {
 }
 
 test.describe("Share: one menu for the links, Embed and every export (ruling PG-D5)", () => {
+  async function withCompilerPaused<T>(page: Page, exercise: () => Promise<T>): Promise<T> {
+    const compiler = /\/assets\/compiler-[^/]+\.js(?:\?.*)?$/;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(compiler, async (route) => {
+      await gate;
+      await route.continue();
+    });
+    const requested = page.waitForRequest(compiler);
+    try {
+      await page.goto("/");
+      await expect(page.locator(".pz-stage svg")).toBeVisible();
+      await page.locator("#share > summary").press("Enter");
+      await requested;
+      await expect(page.locator("#copyShortLink")).toBeDisabled();
+      return await exercise();
+    } finally {
+      release();
+    }
+  }
+
+  test("the first Tab on / reaches Download PNG and Enter waits for the compiler", async ({ page }) => {
+    const posts: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() === "POST") posts.push(request.url());
+    });
+    const trigger = page.locator("#share > summary");
+    const [file] = await Promise.all([
+      page.waitForEvent("download"),
+      withCompilerPaused(page, async () => {
+        await page.keyboard.press("Tab");
+        await expect(page.getByRole("button", { name: "Download PNG", exact: true })).toBeFocused();
+        await page.keyboard.press("Enter");
+      }),
+    ]);
+    await expect(page.locator("#share .tools-panel")).toBeHidden();
+    await expect(trigger).toBeFocused();
+    expect(file.suggestedFilename()).toBe("floorplan.png");
+    expect((await payload(file)).subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+    expect(posts).toEqual([]);
+  });
+
+  test("a pending PNG downloads without closing More opened in the meantime", async ({ page }) => {
+    const [file] = await Promise.all([
+      page.waitForEvent("download"),
+      withCompilerPaused(page, async () => {
+        await page.getByRole("button", { name: "Download PNG", exact: true }).click();
+        await openMore(page);
+      }),
+    ]);
+    expect(file.suggestedFilename()).toBe("floorplan.png");
+    await expect(page.locator("#more")).not.toHaveClass(/is-closing/);
+    await expect(page.locator("#more .tools-panel")).toBeVisible();
+  });
+
+  for (const dismissal of ["Escape", "an outside click"]) {
+    test(`${dismissal} cancels a pending PNG before the first render`, async ({ page }) => {
+      const downloads: string[] = [];
+      page.on("download", (file) => downloads.push(file.suggestedFilename()));
+      const presses = await withCompilerPaused(page, async () => {
+        const png = page.getByRole("button", { name: "Download PNG", exact: true });
+        // Count activations at the target, including a non-bubbling replay. A download
+        // event alone could arrive after the assertion while the PNG is still encoding.
+        const seen = await png.evaluateHandle((button) => {
+          const clicks = { count: 0 };
+          button.addEventListener("click", () => clicks.count++, true);
+          return clicks;
+        });
+        await png.click();
+        if (dismissal === "Escape") await page.keyboard.press("Escape");
+        else await page.locator("header").click({ position: { x: 2, y: 2 } });
+        await expect(page.locator("#share .tools-panel")).toBeHidden();
+        return seen;
+      });
+      await waitForPlan(page);
+      await expect(page.locator("#copyShortLink")).toBeEnabled();
+      expect(await presses.jsonValue()).toEqual({ count: 1 });
+      expect(downloads).toEqual([]);
+    });
+  }
+
+  test("the first action downloads the selected storey as a plain PNG on a narrow screen", async ({ page }) => {
+    // Opposite aspect ratios catch a ground-floor export with the upper floor's filename.
+    const source = `plan "PNG" {
+  units mm
+  height 3000
+  level 1 "Ground" {
+    room id=hall at (0,0) size 3000x8000 label "Hall"
+  }
+  level 2 "Upper" {
+    room id=study at (0,0) size 8000x3000 label "Study"
+  }
+}`;
+    await page.setViewportSize({ width: 381, height: 380 });
+    await page.goto(`/${await shareHash(source)}&level=2`);
+    await waitForPlan(page);
+    // Just above the compact-controls breakpoint, Source must leave the gallery a full target.
+    const picker = await page.locator("#planPicker").boundingBox();
+    const edit = await page.locator("#sourceToggle").boundingBox();
+    expect(picker!.width).toBeGreaterThanOrEqual(44);
+    expect(picker!.y + picker!.height <= edit!.y || picker!.x + picker!.width <= edit!.x).toBe(true);
+    await page.setViewportSize({ width: 320, height: 568 });
+    const drawing = page.locator(".pz-stage svg");
+    await expect(drawing).toContainText("Study");
+    const aspect = await drawing.evaluate((svg: SVGSVGElement) => {
+      const { width, height } = svg.viewBox.baseVal;
+      return width / height;
+    });
+    expect(aspect).toBeGreaterThan(1);
+
+    const posts: string[] = [];
+    page.on("request", (req) => {
+      if (req.method() === "POST") posts.push(req.url());
+    });
+    const trigger = page.locator("#share > summary");
+    await expect(trigger).toHaveAccessibleName("Share & export");
+    await expect(trigger.getByText("export", { exact: true })).toBeVisible();
+    await trigger.press("Enter");
+    const png = page.getByRole("button", { name: "Download PNG", exact: true });
+    await expect(png).toBeInViewport({ ratio: 1 });
+    await expect(png).toHaveText("Download PNG");
+    await expect(png).toHaveAccessibleDescription("Saves the current drawing without adding a credit line.");
+    await page.keyboard.press("Tab");
+    await expect(png).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+    await expect(png).toBeHidden();
+
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    await expect(png).toBeFocused();
+    const [file] = await Promise.all([page.waitForEvent("download"), page.keyboard.press("Enter")]);
+    await expect(png).toBeHidden();
+    await expect(trigger).toBeFocused();
+    expect(file.suggestedFilename()).toBe("floorplan.L2.png");
+    const bytes = await payload(file);
+    expect(bytes.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+    // PNG IHDR: the drawing fills the raster, with no credit band below it.
+    expect(bytes.readUInt32BE(20)).toBe(Math.round(bytes.readUInt32BE(16) / aspect));
+    await expect(page.locator("dialog.image-dialog")).toHaveCount(0);
+    expect(posts).toEqual([]);
+  });
+
   test("holds exactly the links, Embed and Export, the GLB note beside GLB", async ({ page }) => {
     await page.goto("/");
     await waitForPlan(page);
     await openShare(page);
     const share = page.locator("#share");
-    // Links vs Export & download (RM9.354): two groups, CLI tucked in a disclosure.
-    await expect(share.locator(".tools-h")).toHaveText(["Links", "Export & download"]);
+    // RM9.720: keep direct downloads ahead of links, clipboard actions and the image dialog.
+    await expect(share.locator(".tools-h")).toHaveText(["Download", "Share"]);
+    await expect(share.locator(".tb-primary")).toHaveAccessibleName("Download PNG");
     // ADR 0034's note, word for word, describes both link buttons.
     await expect(share.locator("#shareNote")).toHaveText(
       "A short link stores this plan on archlang.uk's server; the full link does not.",
@@ -880,18 +1026,18 @@ test.describe("Share: one menu for the links, Embed and every export (ruling PG-
         .locator(".tools-panel button")
         .evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label") ?? b.textContent?.trim())),
     ).toEqual([
+      "Download PNG",
+      "Download SVG",
+      "Download PDF",
+      "Download DXF",
+      "Download TXT",
+      "Download GLB",
       "Copy short link",
       "Copy full link",
       "Embed",
       "Copy SVG",
       "Copy PNG",
       "Image to share…",
-      "Download SVG",
-      "Download PNG",
-      "Download PDF",
-      "Download DXF",
-      "Download TXT",
-      "Download GLB",
     ]);
     // GLB's short lead stays visible; the CLI command opens on demand (RM9.354).
     const note = share.locator("#glbNote");
@@ -999,7 +1145,7 @@ test.describe("Share: one menu for the links, Embed and every export (ruling PG-
   });
 });
 
-test.describe("Share → Export copies, and the stage toolbar", () => {
+test.describe("Share & export copies, and the stage toolbar", () => {
   test("Copy SVG puts the export-clean markup on the clipboard", async ({ page }) => {
     await page.goto("/");
     await waitForPlan(page);

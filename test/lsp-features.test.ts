@@ -188,18 +188,18 @@ describe("zone fill completion", () => {
     ["line break", "\n", "\n"],
     ["comment", " # west wing\r\n", "\r\n"],
     ["CR", "\r", "\r"],
-  ])("keeps both room ids after door between zone and | (%s)", (_, gap, eol) => {
+  ])("keeps only west after door between zone and | (%s)", (_, gap, eol) => {
     const prefix = rooms.replaceAll("\n", eol) + `door between${gap}zone and `;
     const rest = ` at center width 900${eol}}`;
     const labels = completion(prefix + rest, prefix.length).map((i) => i.label);
-    expect(labels).toEqual(["zone", "west"]);
-    expect(compile(prefix + labels[1] + rest).diagnostics).toEqual([]);
+    expect(labels).toEqual(["west"]);
+    expect(compile(prefix + labels[0] + rest).diagnostics).toEqual([]);
   });
 
-  it("keeps both room ids at the selector before a wrapped zone width clause", () => {
+  it("keeps only zone at the selector before a wrapped zone width clause", () => {
     const prefix = rooms + "door between west and ";
     const labels = completion(prefix + "\nzone width \n}", prefix.length).map((i) => i.label);
-    expect(labels).toEqual(["zone", "west"]);
+    expect(labels).toEqual(["zone"]);
     expect(compile(prefix + "\n" + labels[0] + " at center width 900\n}").diagnostics).toEqual([]);
   });
 

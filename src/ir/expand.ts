@@ -44,7 +44,6 @@ import {
   EXPAND_RESERVE,
   EXPAND_UNITS,
   evalExpr,
-  exprSpan,
   firstOverflow,
   leaveStack,
   nameHints,
@@ -53,6 +52,7 @@ import {
   resetOverflowReports,
   setEnvFallback,
   stepSite,
+  typeSpan,
   withDatumReader,
 } from "../expr.js";
 import { expandKeep, type KeepPlace, type KeepSink } from "../keep.js";
@@ -769,7 +769,7 @@ function expandScopeFrame(
             severity: "error",
             message: `"for" expects an array or range but got a ${it.t === "num" ? "number" : it.t}`,
             code: "E_TYPE",
-            span: stmt.span,
+            span: typeSpan(stmt.iter, stmt.span),
           });
           break;
         }
@@ -786,7 +786,7 @@ function expandScopeFrame(
       }
       case "if": {
         const cv = evalIn(stmt.cond, "bool");
-        const cond = asBool(cv, diag, exprSpan(stmt.cond));
+        const cond = asBool(cv, diag, stmt.cond);
         // An error or type mismatch (AF3) leaves the condition unknown.
         if (cv.t !== "bool") {
           if (ectx.errorValue) ectx.errorValue.skipped = true;
@@ -806,7 +806,7 @@ function expandScopeFrame(
           chargeSteps(1);
           const cv = evalIn(stmt.cond, "bool");
           if (cv === POISON && ectx.errorValue) ectx.errorValue.skipped = true;
-          if (!asBool(cv, diag, exprSpan(stmt.cond))) break; // POISON reads false
+          if (!asBool(cv, diag, stmt.cond)) break; // POISON reads false
           if (n++ >= MAX_ITERATIONS) {
             diag({
               severity: "error",
@@ -910,7 +910,7 @@ export function keepValueOf(e: Expr, env: () => Env, diag: EvalReport): number |
     diag(d, bodyFile);
   };
   const x = evalExpr(e, env(), report, 0, "num");
-  const v = asNum(x, report, exprSpan(e));
+  const v = asNum(x, report, e);
   // The error value (AF3) was diagnosed where it came from, a `let` the keep reads.
   return raised || x === POISON ? undefined : v;
 }
@@ -1007,7 +1007,7 @@ function placeFrame(
     });
     return null;
   }
-  const num = (e: Expr): number => ectx.snap(asNum(evalIn(e), diag, exprSpan(e)));
+  const num = (e: Expr): number => ectx.snap(asNum(evalIn(e), diag, e));
   const local = makeFrame({
     origin: { x: num(stmt.at.x), y: num(stmt.at.y) },
     ...(stmt.rotate !== undefined ? { rotate: stmt.rotate } : {}),
@@ -1047,7 +1047,7 @@ function stripRooms(
   const num = (e: Expr): number => {
     const v = evalIn(e, "num");
     if (v === POISON) hit = true;
-    return asNum(v, diag, exprSpan(e));
+    return asNum(v, diag, e);
   };
   const numE = (v: number): Expr => ({ t: "num", value: v });
   const originX = num(strip.at.x);

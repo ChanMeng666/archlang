@@ -41,6 +41,7 @@ import {
   wallPoints,
   placeBetween,
   placeOnEdge,
+  snapOpeningAt,
   type RelationCtx,
 } from "./opening-relation.js";
 
@@ -60,6 +61,23 @@ interface OutOfRange {
   parallel: boolean;
   width: number;
   rel: RelationCtx;
+}
+
+/** Walk a printed whole-wall station back onto a particular run. The
+ * attachment fix and topology suggestions both verify the snapped result.
+ * The unclamped offset tells a caller when rounding selected a different run. */
+export function printedAttachment(
+  host: WallSegment,
+  before: number,
+  total: number,
+  text: string,
+  percent: boolean,
+  snap: (p: Point) => Point,
+) {
+  const value = Number(text);
+  const offset = (percent ? percentOf(total, value) : value) - before;
+  const length = segmentLength(host);
+  return { offset, length, at: snap(segmentPointAlong(host, Math.min(Math.max(offset, 0), length))) };
 }
 
 /** How many grid steps further in a position is tried, when the one found reads back off by a snap. */
@@ -104,9 +122,7 @@ function attachPosFix(
       f.unit === "mm"
         ? numStr(before + c)
         : numStr((past ? Math.floor(pct * 1000 + 1e-6) : Math.ceil(pct * 1000 - 1e-6)) / 1000);
-    const v = Number(text);
-    const s = (f.unit === "mm" ? v : percentOf(total, v)) - before;
-    const p = rel.snapPt(segmentPointAlong(host, Math.min(Math.max(s, 0), len)));
+    const { at: p } = printedAttachment(host, before, total, text, f.unit === "percent", rel.snapPt);
     const lands = alongHost(host, p);
     if (lands !== undefined && clearAt(lands, half, outs)) {
       const at = f.unit === "mm" ? text : `${text}%`;
@@ -280,9 +296,10 @@ export function parseAttachTarget(
     ctx.eatKeyword("and");
     return { between: { a, b: name(), ...position(start, true) } };
   }
-  ctx.eatKeyword("at");
+  const lead = ctx.eatKeyword("at");
   const start = ctx.peek().start;
   const at = ctx.parsePoint();
+  pendRefSpan("atClause", ctx.spanFrom(lead.start));
   return { at, atSpan: ctx.spanFrom(start) };
 }
 
@@ -307,9 +324,10 @@ export function wallClause(ctx: ParseCtx, rank: number, set: (ref: string) => vo
     // `at` has already left the statement's shape to the statement.
     startsStatement: () => ctx.peek(1).type !== "ident",
     read(keep) {
-      ctx.next();
+      const keyword = ctx.next();
       const ref = ctx.eatIdent();
       if (!keep) return;
+      pendRefSpan("wallClause", ctx.spanFrom(keyword.start));
       pendRefSpan("wall", ref);
       set(ref.value);
     },
@@ -612,7 +630,7 @@ export function resolveAttachment(
     const segLen = segmentLength(seg);
     if (dist <= acc + segLen || k === segs.length - 1) {
       const along = dist - acc;
-      return { at: snapPt(segmentPointAlong(seg, along)), host: seg };
+      return { at: snapOpeningAt(p, segmentPointAlong(seg, along), snapPt), host: seg };
     }
     acc += segLen;
   }

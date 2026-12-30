@@ -37,6 +37,8 @@ export interface ExpectedWarning {
 export const expectedWarnings = new WeakMap<ResolvedPlan, readonly ExpectedWarning[]>();
 /** A whole-statement deletion would leave this element's prefix behind, even on a miss. */
 export const prefixedElements = new WeakSet<ResolvedElement>();
+/** Root names in use, and the authored names checked after furniture (including derived children). */
+export const furnitureNames = new WeakMap<ResolvedPlan, { taken: ReadonlySet<string>; later: readonly string[] }>();
 
 /** Lint checks for an existing `expect` by object identity, even when the prefix did not match. */
 export function carryPrefix<T extends ResolvedElement>(from: T, copy: T): T {
@@ -81,6 +83,9 @@ export function thawed<T extends ResolvedElement>(el: T): T {
  * `rewall` may be. A list the resolver did not hand out has none, and a caller then reads no grid.
  */
 export const gridOfWalls = new WeakMap<readonly RWall[], number>();
+
+/** Perpendicular supports of a measured wall, in storey coordinates, for opt-in depends. */
+export const wallFaceSupports = new WeakMap<RWall, readonly RWall[]>();
 
 /** Lazily read descendant openings in the frame of the group being settled.
  * An exhausted advice budget returns undefined, never an empty wall. */

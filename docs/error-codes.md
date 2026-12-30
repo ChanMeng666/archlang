@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**198 errors** · **144 warnings**
+**201 errors** · **148 warnings**
 
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
@@ -212,6 +212,9 @@ Errors can never be expected.
 | [`E_WALL_BETWEEN_OPEN`](#e_wall_between_open) | error | A wall, door, window or opening is written on an edge a `walls from rooms` clause declares open. |
 | [`E_WALL_BETWEEN_ROOM`](#e_wall_between_room) | error | A `walls from rooms` clause names a room it cannot act on. |
 | [`E_WALL_BETWEEN_WIDTH`](#e_wall_between_width) | error | An `open between` opening does not fit the clear span of its edge. |
+| [`E_WALL_FACE`](#e_wall_face) | error | A measured wall needs one side and a single horizontal or vertical run. |
+| [`E_WALL_FACE_CORNER`](#e_wall_face_corner) | error | Measured walls cannot form the requested joint. |
+| [`E_WALL_FACE_GRID`](#e_wall_face_grid) | error | Half the wall thickness falls between grid lines. |
 | [`E_WALL_ID_RESERVED`](#e_wall_id_reserved) | error | An authored wall takes the id the derived exterior ring has in this plan or component. |
 | [`E_WALL_THICKNESS`](#e_wall_thickness) | error | Wall must have a positive thickness. |
 | [`E_WHILE_LIMIT`](#e_while_limit) | error | `while` exceeded its iteration cap. |
@@ -229,6 +232,7 @@ Errors can never be expected.
 | [`W_BEDROOM_NO_WINDOW`](#w_bedroom_no_window) | warning | Bedroom has no window. |
 | [`W_BED_HEAD_AT_WINDOW`](#w_bed_head_at_window) | warning | The head of a bed is against a window. |
 | [`W_BED_UNDERSIZED`](#w_bed_undersized) | warning | A bed is drawn smaller than the smallest standard bed. |
+| [`W_BOOLEAN_NAME_DEPRECATED`](#w_boolean_name_deprecated) | warning | Using `true` or `false` as a name is deprecated. |
 | [`W_BOUNDARY_NO_WALL`](#w_boundary_no_wall) | warning | Two rooms meet with no wall between them. |
 | [`W_CIRCUITOUS_PATH`](#w_circuitous_path) | warning | A room is reached by a very roundabout path. |
 | [`W_CJK_FONT_MISSING`](#w_cjk_font_missing) | warning | PDF or PNG text needs glyphs from the missing optional CJK font package. |
@@ -251,6 +255,7 @@ Errors can never be expected.
 | [`W_DOOR_ONTO_VOID`](#w_door_onto_void) | warning | A door or cased opening leads straight onto a void in the same floor. |
 | [`W_DRAWING_OVERFLOW`](#w_drawing_overflow) | warning | The whole drawing does not fit the declared paper, though the building, if the plan has one, does. |
 | [`W_DUP_ACC_METADATA`](#w_dup_acc_metadata) | warning | Duplicate `accTitle`/`accDescr`. |
+| [`W_DXF_XDATA_TRUNCATED`](#w_dxf_xdata_truncated) | warning | DXF shortened room metadata or omitted the room outlines. |
 | [`W_EMPTY_PLAN`](#w_empty_plan) | warning | Empty plan. |
 | [`W_ENTRANCE_INTO_PRIVATE`](#w_entrance_into_private) | warning | The way in from outside opens into a bedroom, bathroom or WC. |
 | [`W_EXIT_APPROACH_BLOCKED`](#w_exit_approach_blocked) | warning | Furniture stands in the clear floor inside an exterior exit. |
@@ -304,6 +309,7 @@ Errors can never be expected.
 | [`W_OPENING_PAST_WALL_END`](#w_opening_past_wall_end) | warning | An opening runs past the free end of its wall. |
 | [`W_OUTDOOR_OVERLAPS_ROOM`](#w_outdoor_overlaps_room) | warning | A ground surface is laid over a room's floor. |
 | [`W_PATH_TOO_NARROW`](#w_path_too_narrow) | warning | The walk to a room squeezes below a passable width. |
+| [`W_PDF_SCALE_REDUCED`](#w_pdf_scale_reduced) | warning | The PDF page would exceed 14,400 points at the declared scale. |
 | [`W_POCKET_RUN`](#w_pocket_run) | warning | A pocket door has no wall to slide into. |
 | [`W_REASSIGN_DEPRECATED`](#w_reassign_deprecated) | warning | Reassignment (`NAME = expr`) is deprecated and will be removed in a future major version. |
 | [`W_ROOF_CONFLICT`](#w_roof_conflict) | warning | Two roofs give different heights over the same wall ring or outline. |
@@ -323,7 +329,7 @@ Errors can never be expected.
 | [`W_ROOM_UNREACHABLE`](#w_room_unreachable) | warning | Room cannot be reached from the entrance. |
 | [`W_ROOM_VIA_PRIVATE`](#w_room_via_private) | warning | Every route to a room passes through one particular bedroom, bathroom or WC. |
 | [`W_ROUTE_ZERO_LENGTH`](#w_route_zero_length) | warning | A route repeats a point, or has no length at all. |
-| [`W_SANITIZED_CONFIG`](#w_sanitized_config) | warning | A disallowed config value was stripped. |
+| [`W_SANITIZED_CONFIG`](#w_sanitized_config) | warning | A disallowed config value or cyclic reference was removed. |
 | [`W_SCALE_OVERFLOW`](#w_scale_overflow) | warning | The drawing does not fit the declared paper at the declared scale. |
 | [`W_SCALE_WITHOUT_PAPER`](#w_scale_without_paper) | warning | The declared scale has no paper size. |
 | [`W_SEAT_DRAWN_TWICE`](#w_seat_drawn_twice) | warning | A chair or stool stands on a seat another piece already draws. |
@@ -356,6 +362,7 @@ Errors can never be expected.
 | [`W_UNKNOWN_THEME`](#w_unknown_theme) | warning | Unknown theme name; the plan is drawn in the default theme. |
 | [`W_UNKNOWN_THEME_KEY`](#w_unknown_theme_key) | warning | Unknown theme key. |
 | [`W_WALL_END_SHORT`](#w_wall_end_short) | warning | A wall stops a few millimetres short of the wall it runs toward. |
+| [`W_WALL_FACE_OVERRUN`](#w_wall_face_overrun) | warning | An unpaired wall end projects past the other wall's far face. |
 | [`W_WALL_OUTSIDE_SHELL`](#w_wall_outside_shell) | warning | An interior wall extends outside the building shell. |
 | [`W_WC_SIDE_CLEARANCE`](#w_wc_side_clearance) | warning | A WC's centreline is too close to a wall, column or fixture at its side. |
 | [`W_WET_ROOM_DOOR`](#w_wet_room_door) | warning | A bathroom or WC has no door, opens onto a kitchen, or is a passage. |
@@ -2015,7 +2022,7 @@ level 1 { }   # fixed: at plan level
 
 *error* — An element `archlang impact --lock` names changed between the two versions.
 
-**Cause.** `--lock <id,…>` names elements that must stay as they were. An element is changed when, on the lowest storey, it moved (an opening also when it slid along an unchanged wall), resized, was re-hosted (another wall, relation or joined spaces), was re-thickened, changed its door swing or any other resolved field, vanished or appeared. A relabel is not a change. Each violation carries the element's span on both sides. Raised by `impact()`, never by `compile()`.
+**Cause.** `--lock <id,…>` names elements that must stay as they were. An element is changed when, on the lowest storey, it moved (an opening also when it slid along an unchanged wall), resized, was re-hosted (another wall or different joined spaces), changed its placement rule, was re-thickened, changed its door swing or any other resolved field, vanished or appeared. A relabel is not a change. Each violation carries the element's span on both sides. Raised by `impact()`, never by `compile()`.
 
 **Fix.** Put the locked element back as it was in the older file, or drop it from `--lock` if the change is intended.
 
@@ -3861,6 +3868,64 @@ room id=b at (4000,0) size 3000x3000
 walls from rooms exterior 200 partition 100 { open between a and b width 2000 }   # fixed: within the clear span
 ```
 
+## E_WALL_FACE
+
+*error* — A measured wall needs one side and a single horizontal or vertical run.
+
+**Cause.** The face is the edge you measured, read from the first point to the second. A bend, arc, closed path or room relation has no single straight face here. A plugin that replaces the built-in wall resolver cannot use this clause.
+
+**Fix.** Write `face left` or `face right` just before two distinct points on one horizontal or vertical line.
+
+```arch static
+wall exterior thickness 200 face { (0,0) (4000,0) }
+```
+
+**Fixed.**
+
+```arch static
+wall exterior thickness 200 face left { (0,0) (4000,0) }
+```
+
+## E_WALL_FACE_CORNER
+
+*error* — Measured walls cannot form the requested joint.
+
+**Cause.** Two ends at one measured point must turn from outside to outside or inside to inside, or continue flush. A third end, a reversal, a collapsed centreline or a competing cap can prevent that joint.
+
+**Fix.** Check the two sides and the shared point. For a different joint, give both centrelines.
+
+```arch static
+wall exterior thickness 720 face left { (0,0) (3000,0) }
+wall exterior thickness 600 face right { (3000,0) (6000,0) }
+```
+
+**Fixed.**
+
+```arch static
+wall exterior thickness 720 face left { (0,0) (3000,0) }
+wall exterior thickness 600 face left { (3000,0) (6000,0) }
+```
+
+## E_WALL_FACE_GRID
+
+*error* — Half the wall thickness falls between grid lines.
+
+**Cause.** Moving the centreline to the next grid line would also move the measured face.
+
+**Fix.** Use a grid that divides the half thickness, such as `grid 5` for a 210 mm wall.
+
+```arch static
+grid 10
+wall partition thickness 210 face left { (0,0) (4000,0) }
+```
+
+**Fixed.**
+
+```arch static
+grid 5
+wall partition thickness 210 face left { (0,0) (4000,0) }
+```
+
 ## E_WALL_ID_RESERVED
 
 *error* — An authored wall takes the id the derived exterior ring has in this plan or component.
@@ -4243,6 +4308,26 @@ room id=b at (0,0) size 3000x3000 label "Bedroom"
 furniture bed at (200,200) size 900x1900   # fixed: a UK single
 ```
 
+## W_BOOLEAN_NAME_DEPRECATED
+
+*warning* — Using `true` or `false` as a name is deprecated.
+
+**Expect.** This warning cannot be expected.
+
+**Cause.** In an expression, `true` or `false` on its own is a boolean literal. A qualified reference such as `true.r.right` still works. ArchLang 2.0 will reject these names for `let`, components, parameters, loop variables and `as` aliases. Room IDs are unaffected.
+
+**Fix.** Rename the declaration and its references before 2.0. Leave boolean literals unchanged.
+
+```arch static
+let true = 1   # warning: true is a boolean literal
+```
+
+**Fixed.**
+
+```arch static
+let flag = 1   # fixed: use a distinct name
+```
+
 ## W_BOUNDARY_NO_WALL
 
 *warning* — Two rooms meet with no wall between them.
@@ -4481,9 +4566,9 @@ dim (0,6000)->(7000,6000) offset -500 text "7000"   # warning: the -500 offset p
 
 **Expect.** This warning cannot be expected.
 
-**Cause.** The endpoint-projection forms push each endpoint onto the FACE of the wall the measurement runs into, found as the nearest wall segment perpendicular to the dimension's own direction. One (or both) endpoints has no such wall within tolerance — the point is off the wall centerline, the wall is angled, or the plan has no wall there — so there is no face to project onto and the written point is measured as-is.
+**Cause.** An endpoint already on the requested face stays there. Otherwise the nearest perpendicular wall in reach that crosses the measurement line takes priority. Each end counts for another half wall thickness at a corner. If none crosses, a nearby perpendicular wall end can still supply the face. A fully open `open between` boundary has no face. Without a wall the dimension uses the written point and warns.
 
-**Fix.** Put the endpoint on the centerline of the wall the dimension runs into (the room-rectangle corner coordinate), or drop the `faces`/`clear` keyword and write the face coordinate yourself.
+**Fix.** Drop `faces` or `clear` and write both endpoints directly. For a straight wall across the line, you can instead put the endpoint on its centreline.
 
 ```arch static
 wall exterior thickness 200 { (0,0) (5000,0) (5000,4000) (0,4000) close }
@@ -4669,9 +4754,9 @@ door on w1 at 3000 width 900   # fixed: clear of the corner
 
 **Expect.** This warning cannot be expected.
 
-**Cause.** A door's position is not within tolerance of any wall segment, so it has no host. A hint can explain why there is no suggested move. The nearest point may be a wall corner, or a room corner may fall between the jambs.
+**Cause.** A door's position is outside the reach of the nearest matching wall, or no wall matches its reference. The nearest point may be a wall corner, or a room corner may fall between the jambs. Among equally near walls, the note favours a matching wall reference, then walls with explicit ids, then category and id in code unit order. For automatic ids the wall dimensions and directed segments take precedence over the id.
 
-**Fix.** Move the door onto a wall, or name its host with `wall <id|category>`. The diagnostic points at the nearest wall.
+**Fix.** Move the door onto a wall. Use `on <wall> at <position>` for a wall with an id. A percentage measures the whole wall, including every side of a closed wall. `wall <id|category>` only filters walls and leaves the point where it is.
 
 ```arch static
 door at (9999,9999) width 900   # warning: not on a wall
@@ -4760,6 +4845,32 @@ accTitle "B"   # warning: "A" is discarded
 
 ```arch static
 accTitle "A"   # fixed: one title
+```
+
+## W_DXF_XDATA_TRUNCATED
+
+*warning* — DXF shortened room metadata or omitted the room outlines.
+
+**Expect.** This warning cannot be expected.
+
+**Cause.** A room outline has up to 16 KiB of extended data including record overhead. The exporter fits the id first, then the label. If all outlines together exceed the export work limit, the entire A-AREA layer is omitted.
+
+**Fix.** Shorten the room ids or labels, or use `archlang describe` for the full names.
+
+```arch static
+let row = "室室室室室室室室室室"
+let block = "{row}{row}{row}{row}{row}{row}{row}{row}{row}{row}"
+let part = "{block}{block}{block}{block}{block}{block}{block}{block}{block}{block}"
+room id=a at (0,0) size 4000x3000 label "{part}{part}{part}"   # compile -f dxf
+```
+
+**Fixed.**
+
+```arch static
+let row = "室室室室室室室室室室"
+let block = "{row}{row}{row}{row}{row}{row}{row}{row}{row}{row}"
+let part = "{block}{block}{block}{block}{block}{block}{block}{block}{block}{block}"
+room id=a at (0,0) size 4000x3000 label "{part}"   # compile -f dxf
 ```
 
 ## W_EMPTY_PLAN
@@ -5904,9 +6015,9 @@ dim (4360,4230)->(3640,5190) offset 0   # fixed: a hand dim, jamb to jamb, on th
 
 **Expect.** This warning cannot be expected.
 
-**Cause.** A cased opening's position is not within tolerance of any wall segment, so it has no host. A hint can explain why there is no suggested move. The nearest point may be a wall corner, or a room corner may fall between the jambs.
+**Cause.** A cased opening's position is outside the reach of the nearest matching wall, or no wall matches its reference. The nearest point may be a wall corner, or a room corner may fall between the jambs. Among equally near walls, the note favours a matching wall reference, then walls with explicit ids, then category and id in code unit order. For automatic ids the wall dimensions and directed segments take precedence over the id.
 
-**Fix.** Move the opening onto a wall, or name its host with `wall <id|category>`. The diagnostic points at the nearest wall.
+**Fix.** Move the opening onto a wall. Use `on <wall> at <position>` for a wall with an id. A percentage measures the whole wall, including every side of a closed wall. `wall <id|category>` only filters walls and leaves the point where it is.
 
 ```arch static
 opening at (9999,9999) width 1000   # warning: not on a wall
@@ -6001,6 +6112,28 @@ outdoor paving at (0,4000) size 5000x2000   # fixed: beside the floor
 ```arch static
 door at (4000,1500) width 600
 furniture cabinet at (3600,300) size 700x1200   # lint: the way through squeezes below 700 mm
+```
+
+## W_PDF_SCALE_REDUCED
+
+*warning* — The PDF page would exceed 14,400 points at the declared scale.
+
+**Expect.** This warning cannot be expected.
+
+**Cause.** The PDF shrinks the whole sheet uniformly to keep it readable. The drawing no longer prints at the declared scale.
+
+**Fix.** Choose a coarser paper scale and export again.
+
+```arch static
+paper A0 scale 1:50
+wall exterior thickness 200 { (0,0) (260000,0) }   # compile -f pdf
+```
+
+**Fixed.**
+
+```arch static
+paper A0 scale 1:500
+wall exterior thickness 200 { (0,0) (260000,0) }   # compile -f pdf
 ```
 
 ## W_POCKET_RUN
@@ -6450,13 +6583,13 @@ route id=walk ped (0,0) (4000,0) (4000,3000)   # fixed: each corner once
 
 ## W_SANITIZED_CONFIG
 
-*warning* — A disallowed config value was stripped.
+*warning* — A disallowed config value or cyclic reference was removed.
 
 **Expect.** This warning cannot be expected.
 
-**Cause.** A theme/style value contained markup or a CSS `url(…)` / `image-set(…)` and was blanked for safety.
+**Cause.** A theme/style value contained markup or a CSS `url(…)` / `image-set(…)`, or a config reference led back to an enclosing object.
 
-**Fix.** Use a plain colour/string value (no `<`, `>`, `url(…)` or `image-set(…)`).
+**Fix.** Remove cyclic references and use plain colours or strings without `<`, `>`, `url(…)` or `image-set(…)`.
 
 ```arch static
 theme { wall: "<script>" }   # warning: stripped
@@ -7280,6 +7413,28 @@ wall id=a exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }
 wall id=p partition thickness 100 { (4000,0) (4000,5000) }   # fixed: it meets the top wall
 ```
 
+## W_WALL_FACE_OVERRUN
+
+*warning* — An unpaired wall end projects past the other wall's far face.
+
+**Expect.** This warning cannot be expected.
+
+**Cause.** At least one wall uses a measured face. The end still touches the transverse wall, but its cap sticks out. The compiler keeps the projection.
+
+**Fix.** Check the reference lines and coordinates. To join the walls, use the same measured vertex or write both walls to the same centreline joint.
+
+```arch static
+wall exterior thickness 720 face left { (0,0) (7520,0) }
+wall exterior thickness 660 face left { (7520,1) (7520,8000) }
+```
+
+**Fixed.**
+
+```arch static
+wall exterior thickness 720 face left { (0,0) (7520,0) }
+wall exterior thickness 660 face left { (7520,0) (7520,8000) }
+```
+
 ## W_WALL_OUTSIDE_SHELL
 
 *warning* — An interior wall extends outside the building shell.
@@ -7401,9 +7556,9 @@ for i in 0..5 {
 
 **Expect.** This warning cannot be expected.
 
-**Cause.** A window's position is not within tolerance of any wall segment, so it has no host. A hint can explain why there is no suggested move. The nearest point may be a wall corner, or a room corner may fall between the jambs.
+**Cause.** A window's position is outside the reach of the nearest matching wall, or no wall matches its reference. The nearest point may be a wall corner, or a room corner may fall between the jambs. Among equally near walls, the note favours a matching wall reference, then walls with explicit ids, then category and id in code unit order. For automatic ids the wall dimensions and directed segments take precedence over the id.
 
-**Fix.** Move the window onto a wall, or name its host with `wall <id|category>`. The diagnostic points at the nearest wall.
+**Fix.** Move the window onto a wall. Use `on <wall> at <position>` for a wall with an id. A percentage measures the whole wall, including every side of a closed wall. `wall <id|category>` only filters walls and leaves the point where it is.
 
 ```arch static
 window at (9999,9999) width 1200   # warning: not on a wall

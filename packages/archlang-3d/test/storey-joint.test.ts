@@ -589,8 +589,11 @@ describe("a wall partly under the slab above (card RM9.206)", () => {
       const none = built(wing("").replaceAll("6000,", `${upTo},`).replace("size 6000x6000", `size ${upTo}x6000`));
       expect(linesBelow(mesh, 2_499_000)).toEqual(linesBelow(none.mesh, 2_499_000));
     }
-    // A frame has a 40 mm member at its sill and at its head: 80 mm is no window, 90 mm is one.
-    expect(partsOf(built(west(6000, 2420)).mesh, "clere")).toEqual([]);
+    // A sill flush with the slab leaves no window. At 80 mm the two rails shrink to 39.5 mm each.
+    expect(partsOf(built(west(6000, 2500)).mesh, "clere")).toEqual([]);
+    const narrow = built(west(6000, 2420)).mesh;
+    expect(partsOf(narrow, "clere").find((n) => n.part === "glass")?.shells).toHaveLength(1);
+    expect(narrow.assumptions.filter((a) => a.rule === "window-rails-reduced").map((a) => a.value)).toEqual([39.5]);
     const { mesh } = built(west(6000, 2410));
     const frame = partsOf(mesh, "clere").find((n) => n.part === "frame");
     expect(frame && topOf(frame)).toBe(2_500_000);

@@ -65,6 +65,7 @@ import { resolveAll } from "./resolve-full.js";
 import type { PlanNode, Statement } from "./ast.js";
 import { type Diagnostic, onlyTrivia, sourceLineAt, type Span } from "./diagnostics.js";
 import type { Expr } from "./expr.js";
+import { fmtSource } from "./num-format.js";
 import { compileUncached } from "./compile-uncached.js";
 import type { CompileOptions, CompileResult } from "./types.js";
 import type { SceneSummary } from "./describe.js";
@@ -72,15 +73,17 @@ import { describe } from "./describe-full.js";
 import { lint } from "./lint.js";
 import { statementBodies } from "./cursor-walk.js";
 import { concat, type Doc, hardline, indent, printDoc } from "./doc.js";
+import { withOriginalLiterals } from "./expr-source.js";
 import { statementText, type LeafStatement } from "./statement-print.js";
 import { lex } from "./lexer.js";
 import { evaluationSteps } from "./ir/side-table-reads.js";
 import { link } from "./import.js";
 // The memoised internal parse (it returns the shared tree `compile()` caches), not the public `parse()`.
-import { parse } from "./parser.js";
+import { isPluginStatement, parse } from "./parser.js";
+import { reserveStatement } from "./id-deltas.js";
 import { BUILTIN_REGISTRY, createRegistry } from "./registry.js";
 import { NULL_WORLD } from "./world.js";
-import { MAX_EVAL_STEPS } from "./expr.js";
+import { MAX_EVAL_STEPS, withStepMeter } from "./expr.js";
 import { countAnalysisSteps, countAnalysisWithin } from "./analysis-steps.js";
 
 /** One offered `for` loop, replacing a run of `count` consecutive statements. */
@@ -231,12 +234,12 @@ export function isArithmeticProgression(vals: number[]): boolean {
 }
 
 /** `a + loopVar * d`, simplified when `a === 0` or `d === 1`. */
-function slotExpr(a: number, d: number, loopVar: string): Expr {
+function slotExpr(a: Expr & { t: "num" }, d: number, loopVar: string): Expr {
   const mul: Expr =
     d === 1
       ? { t: "ref", name: loopVar }
       : { t: "bin", op: "*", l: { t: "ref", name: loopVar }, r: { t: "num", value: d } };
-  return a === 0 ? mul : { t: "bin", op: "+", l: { t: "num", value: a }, r: mul };
+  return a.value === 0 ? mul : { t: "bin", op: "+", l: a, r: mul };
 }
 
 /**
@@ -247,12 +250,18 @@ function slotExpr(a: number, d: number, loopVar: string): Expr {
  * deterministic key order `collectSlots` used, so the Nth `num` leaf it meets
  * is always the Nth slot.
  */
-function buildReplacement(template: unknown, replacements: (Expr | undefined)[]): unknown {
-  const idx = { i: 0 };
+function buildReplacement(template: Statement, slots: number[][], loopVar: string): LeafStatement | undefined {
+  let index = 0;
+  let collapsed = false;
   function build(node: unknown): unknown {
     if (isExprNum(node)) {
-      const r = replacements[idx.i++];
-      return r ?? node;
+      const vals = slots[index++]!;
+      if (vals.every((v) => v === vals[0])) return node;
+      // Only the step is computed. A rounded zero would erase variation
+      // even when the drawing is too coarse for the proof to notice.
+      const step = Number(fmtSource(vals[1]! - vals[0]!));
+      if (step === 0) collapsed = true;
+      return slotExpr(node, step, loopVar);
     }
     if (isExprStr(node)) return node;
     if (Array.isArray(node)) return node.map(build);
@@ -263,7 +272,8 @@ function buildReplacement(template: unknown, replacements: (Expr | undefined)[])
     }
     return node;
   }
-  return build(template);
+  const body = build(template) as LeafStatement;
+  return collapsed ? undefined : body;
 }
 
 // ---- loop-var selection ----------------------------------------------------
@@ -317,7 +327,12 @@ function indentBy(n: number, doc: Doc): Doc {
  *  it is spliced in at the first statement's own column, already correct).
  *  `printDoc` emits LF. The replacement uses the break before the run. */
 function printForLoop(loopVar: string, count: number, body: LeafStatement, depth: number, eol: string): string {
-  const block = concat(["{", indent(concat([hardline, statementText(body)])), hardline, "}"]);
+  const block = concat([
+    "{",
+    indent(concat([hardline, withOriginalLiterals(() => statementText(body))])),
+    hardline,
+    "}",
+  ]);
   const text = printDoc(indentBy(depth, concat([`for ${loopVar} in 0..${count} `, block])), PRINT_WIDTH);
   return eol === "\n" ? text : text.replaceAll("\n", eol);
 }
@@ -539,6 +554,16 @@ export function findRun(stmts: Statement[], start: number, meter?: RerollMeter):
     const s = stmts[i]!;
     if (!isEligible(s) || s.kind !== first.kind) break;
     if (!charge(meter, spanLength(first) + spanLength(s))) return null;
+    // Source length alone cannot pay for plugin fields. Check both trees
+    // before comparing slots, including strings and the replacement template.
+    if (isPluginStatement(first) || isPluginStatement(s)) {
+      const check = withStepMeter(0, () => {
+        reserveStatement(first);
+        reserveStatement(s);
+      });
+      if (!charge(meter, check.used)) return null;
+      if ("signal" in check) break;
+    }
     const pair = collectSlots([first, s]);
     if (!pair) break;
     const j = i - start;
@@ -605,11 +630,8 @@ function buildCandidate(
   const loopVar = pickLoopVar(bound, runSource);
   if (!loopVar) return undefined;
 
-  const replacements: (Expr | undefined)[] = run.slots.map((vals) => {
-    if (vals.every((v) => v === vals[0])) return undefined;
-    return slotExpr(vals[0]!, vals[1]! - vals[0]!, loopVar);
-  });
-  const bodyStmt = buildReplacement(stmts[start]!, replacements) as LeafStatement;
+  const bodyStmt = buildReplacement(stmts[start]!, run.slots, loopVar);
+  if (!bodyStmt) return undefined;
   const replacement = printForLoop(loopVar, run.length, bodyStmt, depth, sourceLineAt(source, spanStart).before);
 
   const tokensBefore = tokenCount(runSource);

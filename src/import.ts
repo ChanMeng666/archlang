@@ -260,12 +260,14 @@ function wholeFileComponent(
   };
 }
 
+type ImportSite = [target: CompMap, imp: ImportNode, importer: string];
+
 /**
  * Load a module's component set (its own components plus those it imports),
  * memoized per canonical path. Returns `null` (and emits a diagnostic at the
  * import site) on a missing module or a cycle.
  */
-function loadModule(
+function* loadModule(
   path: string,
   world: World,
   registry: Registry,
@@ -274,7 +276,7 @@ function loadModule(
   stack: Set<string>,
   cache: Map<string, Module | null>,
   parseModule: typeof parse,
-): Module | null {
+): Generator<ImportSite, Module | null> {
   const cached = cache.get(path);
   if (cached !== undefined) return cached;
   if (stack.has(path) || world.isEntry?.(path)) {
@@ -297,14 +299,18 @@ function loadModule(
   // import site as the module's own code and `<path>:<line>:<col>`. Never the module's
   // message: a parse message quotes the offending token, and a file the import reached is
   // not necessarily one the importer may read, so the token was an oracle on its content.
-  // (Most warnings are dropped — see below for the two named exceptions.)
+  // (Most warnings are dropped — see below for the language deprecations.)
   for (const d of pdiags) {
     if (d.severity === "error") {
       const at = d.span ? offsetToLineCol(src, d.span.start) : undefined;
       const where = at ? `${path}:${plainDigits(at.line)}:${plainDigits(at.col)}` : path;
       const code = d.code ?? "E_PARSE";
       diag("E_IMPORT_PARSE", `In module "${path}": ${code} at ${where} (run \`archlang explain ${code}\`)`);
-    } else if (d.code === "W_WHILE_DEPRECATED" || d.code === "W_REASSIGN_DEPRECATED") {
+    } else if (
+      d.code === "W_WHILE_DEPRECATED" ||
+      d.code === "W_REASSIGN_DEPRECATED" ||
+      d.code === "W_BOOLEAN_NAME_DEPRECATED"
+    ) {
       // W7: forwarded (unlike every other module warning) because the deprecation is
       // about the LANGUAGE FORM, not this plan's own content — an importer should still
       // learn a library it pulled in uses a construct scheduled for removal. Tagged with
@@ -334,8 +340,7 @@ function loadModule(
     bindingsByDef.set(linked, bindings);
     comps.set(k, linked);
   }
-  for (const imp of plan?.imports ?? [])
-    mergeImport(comps, imp, path, world, registry, diagnostics, stack, cache, parseModule);
+  for (const imp of plan?.imports ?? []) yield [comps, imp, path];
   stack.delete(path);
   const mod: Module = {
     src,
@@ -349,7 +354,7 @@ function loadModule(
 
 /** Resolve one import statement and merge its components into `target`. True when it bound a whole
  *  file (`import … as`). */
-function mergeImport(
+function* mergeImport(
   target: CompMap,
   imp: ImportNode,
   importer: string | undefined,
@@ -359,7 +364,7 @@ function mergeImport(
   stack: Set<string>,
   cache: Map<string, Module | null>,
   parseModule: typeof parse,
-): boolean {
+): Generator<ImportSite, boolean> {
   // These offsets identify the statement in its importer, even if the target cannot be read.
   const site = { span: imp.span, ...(importer !== undefined ? { file: importer } : {}) };
   const diag = (code: string, message: string) => {
@@ -370,7 +375,7 @@ function mergeImport(
     diag("E_IMPORT_CONFLICT", `Imported name "${name}" conflicts with an existing component`);
   const r = resolveSpec(imp.spec, importer === undefined ? "" : dirOf(importer));
   if ("error" in r) return diag("E_IMPORT_BAD_SPEC", r.error);
-  const mod = loadModule(r.path, world, registry, diagnostics, diag, stack, cache, parseModule);
+  const mod = yield* loadModule(r.path, world, registry, diagnostics, diag, stack, cache, parseModule);
   if (!mod) return false;
 
   // `import "<path>" as <name>` — the whole file becomes one component (see
@@ -426,9 +431,23 @@ export function link(
   const stack = new Set<string>();
   if (world.entry !== undefined) stack.add(world.entry);
   const cache = new Map<string, Module | null>();
-  const whole = plan.imports.filter((imp) =>
-    mergeImport(merged, imp, undefined, world, registry, diagnostics, stack, cache, parseModule),
-  );
+  // Suspend one importer at a time. Finish its child (including the
+  // cache insertion and name bindings) before reading the next sibling.
+  const whole = plan.imports.filter((imp) => {
+    const frame = (target: CompMap, item: ImportNode, from?: string) =>
+      mergeImport(target, item, from, world, registry, diagnostics, stack, cache, parseModule);
+    const frames = [frame(merged, imp)];
+    for (;;) {
+      const next = frames[frames.length - 1]!.next();
+      if (!next.done) {
+        const [target, item, from] = next.value;
+        frames.push(frame(target, item, from));
+      } else {
+        frames.pop();
+        if (!frames.length) return next.value;
+      }
+    }
+  });
   reportMarksLeftOut(plan, whole, registry, cache, diagnostics);
 
   // The imperial literals of every module loaded count with the plan's own (UF.13).

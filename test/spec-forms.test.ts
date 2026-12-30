@@ -149,6 +149,14 @@ const POSITIVE: Snippet[] = [
   },
   {
     keyword: "wall",
+    note: "a measured face on either side, after the wall's other clauses",
+    src: plan(
+      `  wall exterior thickness 720 retaining left face left { (0,0) (7520,0) }\n` +
+        `  wall exterior thickness 660 face right { (7520,8000) (7520,0) }`,
+    ),
+  },
+  {
+    keyword: "wall",
     // BW15.4: an annotation of the side earth lies on, after `status`, before the point body.
     note: "`retaining left|right` after `status`, and alone",
     src: plan(

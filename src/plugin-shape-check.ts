@@ -35,11 +35,12 @@ import { COMPASS_DIRECTIONS, FENCE_STYLES, OUTDOOR_KINDS, ROUTE_KINDS, VERTICAL_
 import { DOOR_ENUMS } from "./grammar/tokens.js";
 import { KNOWN_MATERIALS } from "./hatches.js";
 import { type Entry, stampProvenance } from "./ir/expand.js";
+import { needsDoorRun } from "./ir/groups.js";
 import { checkedWalls, frozenPluginElements, isPluginElement, stampDerived, thawed } from "./ir/side-tables.js";
 import type { ResolvedElement } from "./ir/types.js";
 import { readsFrom } from "./analyze/statement-names.js";
 import { statementReads } from "./cursor-reads.js";
-import type { Diagnostic } from "./diagnostics.js";
+import type { Diagnostic, Span } from "./diagnostics.js";
 import { chargeSteps, currentStepSite, stepSite } from "./expr.js";
 import { type Frame, type TransformRefusal, tryTransformElement } from "./frame.js";
 import { BUILTIN_REGISTRY, pluginDefOf, type ElementDef, type Registry } from "./registry.js";
@@ -321,8 +322,8 @@ export function pluginShapeMessage(kind: string, gaps: readonly ShapeGap[]): str
 /** `el` as the core may write on it: a frozen plugin element that `e` gives a field to is copied
  *  (RM9.311), and every other one stays the plugin's own object, which it may look itself up by.
  *  `rewalled`: the built-in `rewall` runs on it. The writes are those of the resolve loop in
- *  `resolveBody` (`src/ir.ts`): zone, file, `_placement` (`markPlacement`), `_idAuthored`, a derived rail; and what `settleLanding`
- *  writes on a door on a stair landing. */
+ *  `resolveBody` (`src/ir.ts`): zone, file, `_placement` (`markPlacement`), `_idAuthored`, a derived rail,
+ *  the host for a swinging door on a wall with arcs, and what `settleLanding` writes on a landing door. */
 function stampable<T extends ResolvedElement>(el: T, e: Entry, rewalled: boolean): T {
   const k = el.kind;
   const written =
@@ -332,7 +333,7 @@ function stampable<T extends ResolvedElement>(el: T, e: Entry, rewalled: boolean
     k === "room" ||
     k === "furniture" ||
     ((k === "door" || k === "window" || k === "opening") && (e.idAuthored || el._placement !== "relational")) ||
-    (k === "door" && el._landing !== undefined) ||
+    (k === "door" && (el._landing !== undefined || needsDoorRun(el))) ||
     (k === "outdoor" && (e.idAuthored || (rewalled && el.railDerived)));
   return written ? thawed(el) : el;
 }
@@ -460,6 +461,20 @@ function forPlan({ registry, dropped, refusedIds, quietIds, planId, report, acti
     }
     return out;
   };
+
+  /** Registry copies and render wrappers still use the built-in axis conversion. */
+  function refuseFace(e: Entry, span: Span): boolean {
+    if (pluginDefOf(registry, "wall") === undefined) return false;
+    dropped.add(e);
+    refusedIds.set(planId(e), "wall");
+    report({
+      severity: "error",
+      code: "E_WALL_FACE",
+      message: "A measured face requires the built-in wall resolver. Write the centreline instead.",
+      span,
+    });
+    return true;
+  }
 
   /** One lazy wall list per kind and group, shared by aliases that settle before hosting. */
   const forKind = (def: ElementDef, early: () => boolean, group: () => readonly ResolvedElement[]) => {
@@ -593,7 +608,18 @@ function forPlan({ registry, dropped, refusedIds, quietIds, planId, report, acti
       if (more > 0)
         d.message += `. The same goes for ${more} more ${more === 1 ? "element" : "elements"} of this statement`;
   }
-  return { forKind, carry, carried, children, settled, finish, transformRefusal, declaredReads, filterReads };
+  return {
+    forKind,
+    refuseFace,
+    carry,
+    carried,
+    children,
+    settled,
+    finish,
+    transformRefusal,
+    declaredReads,
+    filterReads,
+  };
 }
 
 /** Handed in at all entry points that accept plugins (`ResolveExtras.pluginChecks`, `src/ir.ts`). */

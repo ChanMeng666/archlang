@@ -355,6 +355,30 @@ const CARVE_ORDER_BODY = `    wall id=w_shell exterior thickness 100 { (0,0) (60
     furniture id=f0 wc at (3584,459) size 400x1600
     furniture id=f1 wc in r1 anchor bottom-right inset 100 size 300x400`;
 
+// Fuzz seed 22, case 991. Furniture splits r1. Flooring the threshold points of o2
+// to one side of a grid line gives a 4600 mm walk in the identity and 8300 under r90mx
+// with the dryer at y = 1000. At its original y = 2989 the dryer blocks the only entrance.
+const splitBath = (dryerY: number): string =>
+  `    wall id=w_shell exterior thickness 100 { (0,0) (6500,0) (6500,6300) (0,6300) close }
+    wall id=w_v1 partition thickness 100 { (3000,0) (3000,6300) }
+    wall id=w_h1 partition thickness 100 { (0,3500) (6500,3500) }
+    room id=r0 at (0,0) size 3000x3500 label "Living" uses utility
+    room id=r1 at (3000,0) size 3500x3500 label "Bed 1" uses bath
+    room id=r2 at (0,3500) size 3000x2800
+    room id=r3 at (3000,3500) size 3500x2800
+    opening id=o0 on w_h1 at 16% width 1200
+    door id=o1 garage on w_shell at 88% width 900 head 2400
+    opening id=o2 on w_v1 at 29% width 1100
+    furniture id=f0 urinal in r1 centered size 500x1100
+    furniture id=f1 crib in r1 anchor left inset 400 size 900x600
+    furniture id=f2 plant at (4136,2632) size 1800x1600 label "Hall" rotate 180 in r3
+    furniture id=f3 water_heater against wall w_v1 segment 0 offset 5292 side left size 800x400
+    furniture id=f4 outdoor_chair against wall w_v1 segment 0 offset 3024 side left size 900x300
+    furniture id=f5 dryer at (0,${dryerY}) size 300x1400 label "Living" rotate 0 in r0
+    room id=r_circ circle at (11500,8000) radius 1500
+    room id=r_base at (9500,16000) size 3000x2500
+    room id=r_rel left-of r_base align bottom gap 0 size 2000x2000`;
+
 /**
  * The former witnesses of the four raster classes backlog E.6–E.10 closed, each a plan whose
  * circulation a turn or flip USED to move. Every body is on an aligned nav-grid lattice, so
@@ -442,29 +466,10 @@ const RASTER_WITNESSES: ReadonlyArray<{ cls: string; title: string; body: string
     furniture id=c cabinet at (2050,0) size 600x1000`,
   },
   {
-    // Fuzz seed 22, case 991: furniture splits the bath, and the opening carved into a
-    // different part of it under r90mx (4200 vs 7800).
+    // Keep o1 clear so a turn can expose a different carve into the split bath.
     cls: "threshold-carve",
     title: "a room split by furniture, entered by an opening with a threshold point on a line",
-    body: `    wall id=w_shell exterior thickness 100 { (0,0) (6500,0) (6500,6300) (0,6300) close }
-    wall id=w_v1 partition thickness 100 { (3000,0) (3000,6300) }
-    wall id=w_h1 partition thickness 100 { (0,3500) (6500,3500) }
-    room id=r0 at (0,0) size 3000x3500 label "Living" uses utility
-    room id=r1 at (3000,0) size 3500x3500 label "Bed 1" uses bath
-    room id=r2 at (0,3500) size 3000x2800
-    room id=r3 at (3000,3500) size 3500x2800
-    opening id=o0 on w_h1 at 16% width 1200
-    door id=o1 garage on w_shell at 88% width 900 head 2400
-    opening id=o2 on w_v1 at 29% width 1100
-    furniture id=f0 urinal in r1 centered size 500x1100
-    furniture id=f1 crib in r1 anchor left inset 400 size 900x600
-    furniture id=f2 plant at (4136,2632) size 1800x1600 label "Hall" rotate 180 in r3
-    furniture id=f3 water_heater against wall w_v1 segment 0 offset 5292 side left size 800x400
-    furniture id=f4 outdoor_chair against wall w_v1 segment 0 offset 3024 side left size 900x300
-    furniture id=f5 dryer at (0,2989) size 300x1400 label "Living" rotate 0 in r0
-    room id=r_circ circle at (11500,8000) radius 1500
-    room id=r_base at (9500,16000) size 3000x2500
-    room id=r_rel left-of r_base align bottom gap 0 size 2000x2000`,
+    body: splitBath(1000),
     opts: { grid: 100 },
   },
   {
@@ -659,6 +664,24 @@ describe("closed classes — each former witness is now the law", () => {
       }
     });
   }
+
+  it.each(D4_ELEMENTS)("threshold-carve: the dryer at the entrance blocks all three walks ($name)", (g) => {
+    const measure = (y: number) => describePlan(witnessPair(splitBath(y), g, { grid: 100 }).gP).circulation;
+    const clear = measure(1000);
+    expect(clear?.rooms.map((r) => r.roomId)).toEqual(["g.r0", "g.r1", "g.r2"]);
+    expect(clear?.rooms.find((r) => r.roomId === "g.r1")).toMatchObject({
+      walkDistanceMm: 8300,
+      bottleneckClearWidthMm: 700,
+    });
+
+    const blocked = measure(2989);
+    expect(blocked?.rooms).toEqual([]);
+    expect(blocked?.blocked).toEqual([
+      { roomId: "g.r0", widestWayInMm: 400 },
+      { roomId: "g.r1", widestWayInMm: 400 },
+      { roomId: "g.r2", widestWayInMm: 400 },
+    ]);
+  });
 
   it("threshold-carve: a doorway's carve does not depend on the order its points are visited — every spelling measures alike", () => {
     // Every spelling of every D4 element, the non-canonical `mirror y` ones included, placed

@@ -12,6 +12,7 @@
  * overlapping, and the ledger says so (no boolean is guessed).
  */
 import type { Assumption, Floor, Level, Polygon, Pt, Ring3 } from "../scene3d/types.js";
+import { BoxTree } from "./box-tree.js";
 import { rect, tidyRings, where } from "./extrude.js";
 import { BoxIndex, rectReader, ringReader, SnapPoints } from "./plan-index.js";
 import { DEFAULT_CURVE_TOL_MM } from "../curves.js";
@@ -1219,14 +1220,16 @@ function voidPieces(
   // cells spans at most (2k)² grid boxes for unionRing.
   if (pay && !pay(rects.length * (outer.length + rects.length))) return null;
   const holes: Pt[][] = [];
-  const taken: Rect[] = [];
-  const apart = (r: Rect): boolean => taken.every((t) => t[2] < r[0] || r[2] < t[0] || t[3] < r[1] || r[3] < t[1]);
+  // Index only accepted cells. One extra micrometre includes edge and corner
+  // contacts under the tree's strict overlap test.
+  const taken = new BoxTree<{ box: Rect }>();
+  const apart = ([x, y, u, v]: Rect): boolean => !taken.intersects([x - 1, y - 1, u + 1, v + 1]);
   const cutCell = (v: { id: string; r: Rect }): void => {
     if (!rectOverlaps(v.r, outer)) return;
     const corners = rectPolygon(v.r).outer;
     if (holeInside(corners, outer) && apart(v.r)) {
       holes.push(corners);
-      taken.push(v.r);
+      taken.add({ box: v.r });
     } else {
       ledger.push({
         kind: "void",
@@ -1253,15 +1256,11 @@ function voidPieces(
     const ring = group.length > 1 ? unionRing(group.map((v) => v.r)) : null;
     if (ring) {
       if (pay && !pay(ring.length * outer.length)) return null;
-      const box: Rect = [
-        minOf(ring.map((p) => p[0])),
-        minOf(ring.map((p) => p[1])),
-        maxOf(ring.map((p) => p[0])),
-        maxOf(ring.map((p) => p[1])),
-      ];
-      if (holeInside(ring, outer) && apart(box)) {
+      // The cells cover exactly the hole, including neither a notch nor the gaps between arms.
+      // Only mark them after checking the whole group: its own cells touch one another.
+      if (holeInside(ring, outer) && group.every((v) => apart(v.r))) {
         holes.push(ring);
-        taken.push(box);
+        for (const v of group) taken.add({ box: v.r });
         continue;
       }
     }

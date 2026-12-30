@@ -2,7 +2,7 @@
 
 import { resolve } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
-import { describe as describePlan, planToJson } from "../src/index.js";
+import { compile, describe as describePlan, planToJson } from "../src/index.js";
 import { parse } from "../src/parser.js";
 
 /**
@@ -61,4 +61,21 @@ describe("grid-snap rounding", () => {
   it("does not snap when grid is 0 (passthrough)", () => {
     expect(roomAt(at(0, 123, 77))).toEqual({ x: 123, y: 77 });
   });
+});
+
+it("keeps a half-inch gap on an inch grid for relative, strip and coordinate placements", () => {
+  const first = "room id=a at (0,0) size 2819.4x3048";
+  for (const body of [
+    `${first}\nroom id=b right-of a gap 12.7 size 3048x3048`,
+    "strip right at (0,0) gap 12.7 height 3048 { room id=a size 2819.4 room id=b size 3048 }",
+    `${first}\nroom id=b at (2832.1,0) size 3048x3048`,
+  ]) {
+    const source = (walls = "") => `plan "P" {\ngrid 25.4\n${body}\n${walls}\n}`;
+    const d = describePlan(source());
+    expect(d.ok).toBe(true);
+    expect(d.rooms[1]!.bbox.x).toBe(112 * 25.4);
+    expect(compile(source()).svg).toContain('<polygon points="2844.8,0 ');
+    const derived = compile(source("walls from rooms exterior 203.2 partition 101.6"));
+    expect(derived.diagnostics.map((v) => v.code)).toContain("E_ROOMS_NOT_TILING");
+  }
 });

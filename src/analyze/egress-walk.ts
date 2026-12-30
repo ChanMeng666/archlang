@@ -4,44 +4,56 @@
  * out of `analyze.ts`, which both load whole (`test/compile-path-off.test.ts`). Pure; charges the step meter.
  */
 import type { StoreyGround } from "./ground-walk.js";
-import { type RoomBox, pointInRoomBox, roomBox } from "./rooms.js";
+import { roomBox } from "./rooms.js";
 import type { Point } from "../ast.js";
 import type { ResolvedPlan, RRoom, RDoor, ROpening, ROutdoor } from "../ir.js";
-import { EXTERIOR_NODE, outwardProbe, alongHost } from "./connectors.js";
+import { EXTERIOR_NODE, alongHost, onFace } from "./connectors.js";
+import { doorwaySides, outwardProbe } from "./outward-probe.js";
 import { chargeSteps } from "../expr.js";
-import { pointInPolygon } from "../geometry/polygon.js";
+import { pointInPolygon, VERTEX_EPS } from "../geometry/polygon.js";
 import { outdoorRing, groundWalkable } from "../elements/outdoor.js";
 import { edgeIds } from "./edge-ids.js";
 import { edgeConnector } from "./door-pair-spans.js";
-import { wallFaceProbes } from "../geometry.js";
+import type { WallSegment } from "../geometry.js";
 import type { AccessEdge } from "../analyze.js";
 import { edgeNodes, outdoorsOf, openRunsOf } from "./access-graph.js";
 import { type IdSet, storeyWalkEdges, NO_IDS, outdoorSlabs, roofDecks, unions } from "./storey-walk.js";
 
 /**
- * The stretches of the edge `a`–`b` of a room `box` a door could only open onto closed ground from
+ * The stretches of the edge `a`–`b` of a room a door could only open onto closed ground from
  * ({@link StoreyGround.closedAlong}), as distances from `a` with the ground's key: read one wall
- * `thickness` off the edge, on the side the room is not.
+ * thickness outside the edge. For a room on a thick wall's face, start at the wall's
+ * centreline so the probe reaches the ground beyond the opposite face.
  */
 export function closedAlongEdge(
   ground: StoreyGround,
-  box: RoomBox,
+  /** Whether the outward normal is (-dy, dx) for the directed edge a to b. */
+  outsideOnPlus: boolean,
   a: Point,
   b: Point,
-  thickness: number,
+  host: WallSegment,
+  tol: number,
+  pay?: (n: number) => void,
 ): Array<{ from: number; to: number; key: string }> {
   const len = Math.hypot(b.x - a.x, b.y - a.y);
   if (!(len > 0) || !ground.mayClose()) return [];
   const [ux, uy] = [(b.x - a.x) / len, (b.y - a.y) / len];
-  const [nx, ny] = [-uy * thickness, ux * thickness];
-  const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-  const s = pointInRoomBox({ x: m.x + nx, y: m.y + ny }, box) ? -1 : 1;
+  const { thickness } = host;
+  const off = (host.a.x - a.x) * -uy + (host.a.y - a.y) * ux;
+  const shift =
+    (outsideOnPlus ? thickness : -thickness) +
+    (Math.abs(off) > tol && Math.abs(off) <= thickness / 2 + VERTEX_EPS ? off : 0);
+  const [nx, ny] = [-uy * shift, ux * shift];
   // A millimetre in from each end: a fence that runs off the building's corner stands on the end itself.
   const run = len - 2;
   if (!(run > 0)) return [];
-  return ground
-    .closedAlong({ x: a.x + ux + s * nx, y: a.y + uy + s * ny }, { x: b.x - ux + s * nx, y: b.y - uy + s * ny })
-    .map(({ from, to, key }) => ({ from: from > 0 ? 1 + from * run : 0, to: to < 1 ? 1 + to * run : len, key }));
+  const spans = ground.closedAlong({ x: a.x + ux + nx, y: a.y + uy + ny }, { x: b.x - ux + nx, y: b.y - uy + ny }, pay);
+  pay?.(spans.length);
+  return spans.map(({ from, to, key }) => ({
+    from: from > 0 ? 1 + from * run : 0,
+    to: to < 1 ? 1 + to * run : len,
+    key,
+  }));
 }
 
 /** Where one end of a connector leads, walked toward the outside ({@link egressWalk}). */
@@ -125,7 +137,7 @@ export function egressWalk(
   const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
   const roomIds = new Set(rooms.map((r) => r.id));
   const boxes = rooms.map(roomBox);
-  const onRoom = (p: Point): boolean => boxes.some((b) => pointInRoomBox(p, b));
+  const onRoom = (p: Point, exact: boolean): boolean => boxes.some((b) => onFace(p, b, exact));
   const ways = new Map<string, RDoor | ROpening>(
     ir.elements.filter((e): e is RDoor | ROpening => e.kind === "door" || e.kind === "opening").map((c) => [c.id, c]),
   );
@@ -147,6 +159,10 @@ export function egressWalk(
   const openAir = (p: Point): EgressEnd | EgressSkip => {
     chargeSteps(probeWork);
     const here = outdoors.filter((s) => pointInPolygon(p.x, p.y, outdoorRing(s)));
+    // A gate has no room for unwalkableGroundAt to probe from. Read the top surface
+    // on each face in the same drawing order, before treating open air as an exit.
+    const top = here.at(-1);
+    if (top && !groundWalkable(top.surface)) return "onto-unwalkable-ground";
     // A balcony is off the ground unless the drawing joins it to it; so is a deck on a storey entered from below.
     const off = here.find((s) => offSlab(s) && (o.fromBelow || !deckGroups.has(offGround?.get(s))));
     if (off) {
@@ -169,7 +185,7 @@ export function egressWalk(
     let first: EgressEnd | EgressSkip | undefined;
     for (const id of edgeIds(e)) {
       const c = ways.get(id);
-      const p = c && outwardProbe(c, onRoom)?.p;
+      const p = c && outwardProbe(c, onRoom, o.tol)?.p;
       // The outward side cannot be told: never taken for a way out.
       const end: EgressEnd | EgressSkip = p ? openAir(p) : "enclosure-not-read";
       if (typeof end !== "string" && end.to === "outside") return end;
@@ -227,7 +243,9 @@ export function egressWalk(
       // No room on either face: a gate joins what its two faces stand in.
       const c = edgeConnector(e, ways);
       if (!c?.host) return "joins-nothing";
-      const { plus, minus } = wallFaceProbes(c.host, c.at, Math.max(c.host.thickness, 1));
+      const { plus, minus, near } = doorwaySides(c, onRoom, o.tol);
+      // A shallow floor at just one face rules out a freestanding gate.
+      if (near) return "joins-nothing";
       for (const p of [plus, minus]) {
         const end = openAir(p);
         if (typeof end === "string") return end;

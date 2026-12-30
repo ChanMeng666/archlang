@@ -14,7 +14,7 @@
  * path holding `access` is the shape the secret scanner reads as a credential.
  *
  * Why the rows hold: a plan with no block gets {@link PLAIN_SHEET_TEXT}, whose `word` returns the English
- * each site held as a literal, whose `num` is the identity and whose `mm` is `fmt2` itself. No optional
+ * each site held as a literal, whose `num` is the identity and whose `mm` uses `fmtMm`. No optional
  * field joins the Scene, the chrome or the render context unless the block is written, and a column
  * reads `Math.max` only for a word the plan wrote, so no float operation moves. Nothing is evaluated, so no
  * step is charged. No row's parse error moves: `sheet` is read only when the word `text` and `{` follow

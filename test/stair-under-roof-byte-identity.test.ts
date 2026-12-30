@@ -85,7 +85,7 @@ const BASELINE: [string, string][] = [
 
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 14614 to 16313, for the index's columns (was 0731eb94)
   // RM9.667: round deducted stamps once (was 987f2b4d).
-  ["examples/garden-house.arch", "e264999e76fa9c9e7e2e10858b36d0d0756f19530fbbd5098ed33fe02a57c2a1"], // RM9.299: dryer, fridge redrawn (was a22be6d9) — lint work on the new marks 14605 → 14614. RM9.299: the bicycle redrawn (was 1bef36de)
+  ["examples/garden-house.arch", "8336fdbfc82e1aa1ee66e3ad8b795532e6315a4ed066d4d325595e10b31aed67"], // RM9.735: pool fence over lawn (was e264999e). RM9.299: dryer, fridge redrawn (was a22be6d9) — lint work on the new marks 14605 → 14614. RM9.299: the bicycle redrawn (was 1bef36de)
 
   // RM9.299: fridge redrawn (was 3ce7c1a5) — lint work on the new marks 3152 → 3121
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 3138 to 3735, for the index's columns (was 94614203)

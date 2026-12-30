@@ -50,6 +50,7 @@
  * resolution that made the wall, and what a resolution spends never depends on an earlier compile.
  */
 
+import { determinant, difference, distanceBetween, innerProduct, pointAt } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import type { RWall } from "../ir.js";
 import type { RenderCtx } from "../registry.js";
@@ -74,8 +75,8 @@ const TAU = 2 * Math.PI;
 
 /** A straight segment's unit direction, or undefined when it has no length. */
 function dirOf(g: WallSegment): Point | undefined {
-  const l = Math.hypot(g.b.x - g.a.x, g.b.y - g.a.y);
-  return l > 0 ? { x: (g.b.x - g.a.x) / l, y: (g.b.y - g.a.y) / l } : undefined;
+  const l = distanceBetween(g.b, g.a);
+  return l > 0 ? pointAt((g.b.x - g.a.x) / l, (g.b.y - g.a.y) / l) : undefined;
 }
 
 /** The unit direction of travel where a segment starts (`end` false) or ends (`end` true). */
@@ -93,7 +94,7 @@ function nearest(pts: Point[], g: Point): Point | undefined {
   let best: Point | undefined;
   let bd = Number.POSITIVE_INFINITY;
   for (const p of pts) {
-    const d = Math.hypot(p.x - g.x, p.y - g.y);
+    const d = distanceBetween(p, g);
     if (d < bd) {
       bd = d;
       best = p;
@@ -117,7 +118,7 @@ function meet(o1: Offset, o2: Offset, g: Point): Point | undefined {
     if (!(r > 0) || disc < -1e-9 * r * r) return undefined;
     const q = Math.sqrt(Math.max(0, disc));
     return nearest(
-      [-b - q, -b + q].map((t) => ({ x: p.x + t * u.x, y: p.y + t * u.y })),
+      [-b - q, -b + q].map((t) => pointAt(p.x + t * u.x, p.y + t * u.y)),
       g,
     );
   }
@@ -134,10 +135,7 @@ function meet(o1: Offset, o2: Offset, g: Point): Point | undefined {
   const mx = c1.x + (a * dx) / dd;
   const my = c1.y + (a * dy) / dd;
   return nearest(
-    [
-      { x: mx - (hh * dy) / dd, y: my + (hh * dx) / dd },
-      { x: mx + (hh * dy) / dd, y: my - (hh * dx) / dd },
-    ],
+    [pointAt(mx - (hh * dy) / dd, my + (hh * dx) / dd), pointAt(mx + (hh * dy) / dd, my - (hh * dx) / dd)],
     g,
   );
 }
@@ -159,10 +157,10 @@ function trimArc(o: Arc, p: Point, end: boolean): Arc | undefined {
 
 /** Where two lines cross (`p1 + t·u1`, `p2 + t·u2`), or undefined when they are parallel. */
 function lineCross(p1: Point, u1: Point, p2: Point, u2: Point): Point | undefined {
-  const den = u1.x * u2.y - u1.y * u2.x;
+  const den = determinant(u1, u2);
   if (den === 0) return undefined;
   const t = ((p2.x - p1.x) * u2.y - (p2.y - p1.y) * u2.x) / den;
-  return { x: p1.x + t * u1.x, y: p1.y + t * u1.y };
+  return pointAt(p1.x + t * u1.x, p1.y + t * u1.y);
 }
 
 /** Each wall's bands and the distance tests they took. */
@@ -202,7 +200,7 @@ function bandsOf(w: RWall, s: number): [SoilBand[], number] {
     const u = dirOf(g);
     if (!u) return undefined;
     const nn = normal(u);
-    return { line: { p: { x: g.a.x + nn.x * s * k, y: g.a.y + nn.y * s * k }, u } };
+    return { line: { p: pointAt(g.a.x + nn.x * s * k, g.a.y + nn.y * s * k), u } };
   };
   // The cut at vertex v (the start of segment v): its points at offsets h and 3h, or undefined for a
   // square cut. `null`: an inside corner whose offsets do not meet, whose two bands `byRays` cuts.
@@ -216,10 +214,10 @@ function bandsOf(w: RWall, s: number): [SoilBand[], number] {
     if (!(c > 0)) return undefined;
     const n1 = normal(d1);
     const n2 = normal(d2);
-    const m = { x: (n1.x + n2.x) / c, y: (n1.y + n2.y) / c };
+    const m = pointAt((n1.x + n2.x) / c, (n1.y + n2.y) / c);
     const vtx = q!.a;
-    const at = (k: number): Point => ({ x: vtx.x + m.x * s * k, y: vtx.y + m.y * s * k });
-    const inside = s * (n1.x * d2.x + n1.y * d2.y) > 0;
+    const at = (k: number): Point => pointAt(vtx.x + m.x * s * k, vtx.y + m.y * s * k);
+    const inside = s * innerProduct(n1, d2) > 0;
     if (!p!.arc && !q!.arc) {
       // Two straight edges: the mitre, on the inside always, on the outside within the limit.
       return inside || Math.hypot(m.x, m.y) <= MITER_LIMIT ? { ph: at(h), p3: at(3 * h) } : undefined;
@@ -271,10 +269,10 @@ function bandsOf(w: RWall, s: number): [SoilBand[], number] {
       if (a) {
         const th = a.start + a.sweep * t;
         const r = a.r + d * k;
-        return { x: a.center.x + r * Math.cos(th), y: a.center.y + r * Math.sin(th) };
+        return pointAt(a.center.x + r * Math.cos(th), a.center.y + r * Math.sin(th));
       }
       const nn = normal(u!);
-      return { x: g.a.x + (g.b.x - g.a.x) * t + nn.x * s * k, y: g.a.y + (g.b.y - g.a.y) * t + nn.y * s * k };
+      return pointAt(g.a.x + (g.b.x - g.a.x) * t + nn.x * s * k, g.a.y + (g.b.y - g.a.y) * t + nn.y * s * k);
     };
     // How much farther than `k` the point of ray t at level k stands from its nearer neighbour.
     const gap = (t: number, k: number): number => {
@@ -285,10 +283,10 @@ function bandsOf(w: RWall, s: number): [SoilBand[], number] {
         chargeSteps(1);
         tests++;
         const dn = distPointToWallSegment(p, q);
-        const far = (v: Point): boolean => Math.hypot(p.x - v.x, p.y - v.y) - dn < 1e-6;
+        const far = (v: Point): boolean => distanceBetween(p, v) - dn < 1e-6;
         // + on the neighbour's earth side.
         const side = q.arc
-          ? dOf(q.arc) * (Math.hypot(p.x - q.arc.center.x, p.y - q.arc.center.y) - q.arc.r)
+          ? dOf(q.arc) * (distanceBetween(p, q.arc.center) - q.arc.r)
           : s * ((q.b.x - q.a.x) * (p.y - q.a.y) - (q.b.y - q.a.y) * (p.x - q.a.x));
         m = Math.min(m, dn - k - (!far(e ? q.a : q.b) && (far(e ? q.b : q.a) || !(side > 0)) ? h / 16 : -1e-6));
       });
@@ -304,20 +302,35 @@ function bandsOf(w: RWall, s: number): [SoilBand[], number] {
       }
       return lo;
     };
-    const len = a ? Math.abs(a.sweep) * (a.r + 3 * h) : Math.hypot(g.b.x - g.a.x, g.b.y - g.a.y);
+    const len = a ? Math.abs(a.sweep) * (a.r + 3 * h) : distanceBetween(g.b, g.a);
     const T = [0];
     const S = new Set([0]);
-    const span = (t0: number, t1: number): void => {
-      const w = (t1 - t0) * len;
-      if (w > h / 2 && T.length < 4096 && Math.min(gap(t0, top), gap(t1, top)) < w / 2 + h / 8) {
-        span(t0, (t0 + t1) / 2);
-        span((t0 + t1) / 2, t1);
-      } else T.push(t1);
-    };
+    // Pending right endpoints and depths, left half first. A span starts
+    // at the last completed station. Binary64 cannot bisect [0,1] beyond
+    // the subnormal scale (2^-1074). Keep the endpoint when rounding
+    // leaves no interior station, even if the wall is thinner still.
+    const spans: number[] = [];
     // Stations: on an arc, chords enough that one at 3h sags at most h/16 (r·φ²/8, φ² = h/2r).
     const n0 = a ? Math.min(4096, Math.ceil(Math.abs(a.sweep) * Math.sqrt((2 * (a.r + 3 * h)) / h))) : 1;
     for (let j = 0; j < n0; j++) {
-      span(j / n0, (j + 1) / n0);
+      spans.push((j + 1) / n0, 0);
+      while (spans.length) {
+        const depth = spans.pop()!;
+        const t1 = spans.pop()!;
+        const t0 = T[T.length - 1]!;
+        const mid = (t0 + t1) / 2;
+        const w = (t1 - t0) * len;
+        if (
+          w > h / 2 &&
+          T.length < 4096 &&
+          depth < 1075 &&
+          mid > t0 &&
+          mid < t1 &&
+          Math.min(gap(t0, top), gap(t1, top)) < w / 2 + h / 8
+        )
+          spans.push(t1, depth + 1, mid, depth + 1);
+        else T.push(t1);
+      }
       S.add(T.length - 1);
     }
     const N = T.length - 1;
@@ -394,7 +407,7 @@ function bandsOf(w: RWall, s: number): [SoilBand[], number] {
     const u = dirOf(g);
     if (!u) continue;
     const nn = normal(u);
-    const sq = (p: Point, k: number): Point => ({ x: p.x + nn.x * s * k, y: p.y + nn.y * s * k });
+    const sq = (p: Point, k: number): Point => pointAt(p.x + nn.x * s * k, p.y + nn.y * s * k);
     const ah = ca ? ca.ph : sq(g.a, h);
     const a3 = ca ? ca.p3 : sq(g.a, 3 * h);
     const bh = cb ? cb.ph : sq(g.b, h);
@@ -405,7 +418,7 @@ function bandsOf(w: RWall, s: number): [SoilBand[], number] {
     if (!(run(ah, bh) > 0)) continue;
     let ring = [ah, bh, b3, a3];
     if (run(a3, b3) < 0) {
-      const apex = lineCross(ah, { x: a3.x - ah.x, y: a3.y - ah.y }, bh, { x: b3.x - bh.x, y: b3.y - bh.y });
+      const apex = lineCross(ah, difference(a3, ah), bh, difference(b3, bh));
       if (!apex) continue;
       ring = [ah, bh, apex];
     }

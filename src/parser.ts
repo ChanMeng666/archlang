@@ -75,6 +75,7 @@ import {
   isBooleanLiteral,
   literalOf,
   MAX_NEST_DEPTH,
+  numberAtom,
   parseExpr as parseExprPratt,
   spelling,
 } from "./expr.js";
@@ -175,6 +176,7 @@ const EXPECTED_PREFIX = 16;
  *  default), the words the token may be a slip of (`near`, AF2), and what the position takes
  *  (`expected`, `near` by default). */
 interface FailAt {
+  code?: string;
   span?: Span;
   near?: readonly string[];
   expected?: readonly string[];
@@ -274,6 +276,7 @@ class ParseError extends Error {
     public spelt?: { word: Span; s: { word: string; unique: boolean }; closed: boolean },
     /** What the grammar would have read at the failing token (AF4, `Diagnostic.expected`). */
     public expected?: Expected,
+    public code = "E_PARSE",
   ) {
     super(message);
   }
@@ -285,6 +288,10 @@ class ParseError extends Error {
 // merging; resolve reads only), so sharing it is safe.
 const parseCache = new Map<string, { src: string; out: ParseResult }>();
 const PARSE_CACHE_MAX = 32;
+
+// Parser provenance belongs to the node, even if a plugin returns a built-in kind.
+const pluginStatements = new WeakSet<Statement>();
+export const isPluginStatement = (s: Statement): boolean => pluginStatements.has(s);
 
 /** Clear the parse stage memo (called by `clearCache`). */
 export function clearParseCache(): void {
@@ -424,6 +431,7 @@ class Parser {
       parseIdOpt: () => this.#parseIdOpt(),
       spanFrom: (start) => this.#spanFrom(start),
       fail: (msg, t) => this.#fail(msg, t),
+      failCode: (code, msg) => this.#fail(msg, this.#peek(), { code }),
       failAt: (msg, span) => this.#fail(msg, this.#peek(), { span }),
       failNear: (msg, near, t, span) => this.#fail(msg, t, { span, near }),
       failExpected: (msg, expected, at) => this.#fail(msg, at?.t, { span: at?.span, near: at?.near, expected }),
@@ -466,7 +474,7 @@ class Parser {
     const s = near && t.type === "ident" && live ? suggestion(t.value, near) : null;
     const site = at.expected ?? near;
     const expected = site && live ? this.#expectedAt(t, span, site) : undefined;
-    if (!s) throw new ParseError(msg, span, hints, undefined, expected);
+    if (!s) throw new ParseError(msg, span, hints, undefined, expected, at.code);
     throw new ParseError(
       msg,
       span,
@@ -560,17 +568,20 @@ class Parser {
   #exprStop = -1;
   #exprStopModulo = true;
 
-  /** The `E_PARSE` a caught {@link ParseError} reports, with its did-you-mean fix (AF2) and what
-   *  it expected (AF4). */
+  /** Only the spelling branch of `#fail` supplies `spelt`, always with `E_PARSE`.
+   *  A `failCode` call supplies no candidate words and keeps its own diagnostic code. */
   #parseErrorDiag(e: ParseError): Diagnostic {
+    const { message, span, hints, spelt } = e;
+    const details = { span, ...(hints ? { hints } : {}) };
+    const expected = expectedFields(e.expected);
+    if (!spelt) return { severity: "error", message, code: e.code, ...details, ...expected };
     return {
       severity: "error",
-      message: e.message,
+      message,
       code: "E_PARSE",
-      span: e.span,
-      ...(e.hints ? { hints: e.hints } : {}),
-      ...fixesFrom(spellingFix(e.spelt?.word, e.spelt?.s ?? null, e.spelt?.closed === true)),
-      ...expectedFields(e.expected),
+      ...details,
+      ...fixesFrom(spellingFix(spelt.word, spelt.s, spelt.closed)),
+      ...expected,
     };
   }
 
@@ -2182,9 +2193,9 @@ class Parser {
   #declName(t: Token, role?: "local" | "alias" | "component"): string {
     if (role && isBooleanLiteral(t.value)) {
       this.#report({
-        severity: "error",
-        code: "E_PARSE",
-        message: `"${t.value}" is a boolean literal. Choose another name.`,
+        severity: "warning",
+        code: "W_BOOLEAN_NAME_DEPRECATED",
+        message: `On its own, "${t.value}" is a boolean literal in expressions. Rename this declaration and its references before ArchLang 2.0, which will reject this name.`,
         span: { start: t.start, end: t.end },
       });
     }
@@ -3076,7 +3087,8 @@ class Parser {
         this.#lastIdSpan = undefined;
         const outerRefs = takeRefSpans();
         node = def.parse(this.#ctx);
-        commitRefSpans(node, outerRefs);
+        if (def.parse !== BUILTIN_REGISTRY.byKeyword.get(t.value)?.parse) pluginStatements.add(node);
+        commitRefSpans(node, outerRefs, this.src);
         if (this.#lastIdSpan && (node as { id?: string }).id) recordIdSpan(node, this.#lastIdSpan);
       }
       // An ident immediately followed by "=" is an assignment.
@@ -3352,7 +3364,7 @@ class Parser {
    * strip, `width` for a vertical one. Children must be `room`s; each gives a
    * main-axis extent (and may override the shared cross with `size <main>x<cross>`).
    */
-  #parseStrip(): StripNode {
+  #stripHeader(): StripNode {
     const kw = this.#eatKeyword("strip");
     const dirTok = this.#eatIdent();
     const dir = dirTok.value as StripDir;
@@ -3372,13 +3384,20 @@ class Parser {
       this.#next();
       cross = parseExprPratt(this.#ctx);
     }
+    return { kind: "strip", id: "", dir, at, gap, ...(cross ? { cross } : {}), rooms: [], line: kw.line };
+  }
+
+  #parseStrip(): StripNode {
+    const strip = this.#stripHeader();
     this.#eat("lcurly");
-    const rooms: StripRoomChild[] = [];
-    while (!this.#isType("rcurly") && !this.#isType("eof")) {
-      // A nested strip is illegal — report it and consume it for recovery.
-      if (this.#isKeyword("strip")) {
-        const nestStart = this.#peek().start;
-        this.#parseStrip();
+    // Retain only the starts of rejected strips. Report each at its close,
+    // innermost first, just as for a single nested strip.
+    const starts: number[] = [];
+    for (;;) {
+      if (this.#isType("rcurly") || this.#isType("eof")) {
+        this.#eat("rcurly");
+        const nestStart = starts.pop();
+        if (nestStart === undefined) return strip;
         this.#report({
           severity: "error",
           message: `"strip" is only allowed at plan level, not inside another strip`,
@@ -3387,16 +3406,25 @@ class Parser {
         });
         continue;
       }
+      if (this.#isKeyword("strip")) {
+        const start = this.#peek().start;
+        this.#stripHeader();
+        if (starts.length + 1 >= MAX_NEST_DEPTH && this.#isType("lcurly")) this.#skipTooDeepBlock();
+        else {
+          this.#eat("lcurly");
+          starts.push(start);
+        }
+        continue;
+      }
       // A refusal, not a grammar alternative. isKeyword would add it to E_PARSE.expected.
       if (this.#peek().type === "ident" && this.#peek().value === "expect")
         refuseClauseExpectation(
           this.#ctx,
           'A room inside a strip cannot take an "expect" prefix. Write it as a standalone room.',
         );
-      rooms.push(this.#parseStripRoom());
+      const room = this.#parseStripRoom();
+      if (!starts.length) strip.rooms.push(room);
     }
-    this.#eat("rcurly");
-    return { kind: "strip", id: "", dir, at, gap, ...(cross ? { cross } : {}), rooms, line: kw.line };
   }
 
   /** One `room [id=] size <main>[x<cross>] [label "…"] [uses …] [floor …]` inside a strip; the
@@ -3494,9 +3522,7 @@ const SITE_DATUM_NAME_MAX = 64;
  */
 function dimensionSides(d: Token): [Expr & { t: "num" }, Expr & { t: "num" }] {
   const x = d.value.indexOf("x");
-  const side = (value: number, text: string): Expr & { t: "num" } =>
-    /[a-z]/.test(text) ? { t: "num", value, unit: true } : { t: "num", value };
-  return [side(d.num!, d.value.slice(0, x)), side(d.num2!, d.value.slice(x + 1))];
+  return [numberAtom(d.num!, d.value.slice(0, x)), numberAtom(d.num2!, d.value.slice(x + 1))];
 }
 
 /**

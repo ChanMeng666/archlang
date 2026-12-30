@@ -49,7 +49,7 @@ export interface LintWork {
   tableSeatTests: number;
   /**
    * `W_STAIR_NO_VOID`: per flight arriving on a storey, one test per void piece, and one per element
-   * and wall for each point of its head band read for floor (product roadmap RM9.6). A climb past the storey is
+   * and wall per open interval of its head band, plus both sides of each ring edge read for floor. A climb past the storey is
    * counted the same, where it crosses the floor (card RM9.608).
    */
   stairVoidTests: number;

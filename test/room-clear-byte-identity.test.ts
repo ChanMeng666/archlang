@@ -24,6 +24,10 @@
  * the room's clauses after `floor boards` whatever follows them, `inline:the-words-on-a-room-line`
  * is `E_PARSE` (a call and two board widths on a room's own line).
  *
+ * RM9.700 shares these same example rows, pins and step measurements with the wall-face
+ * law. Every row predates measured walls. Check this here so the full example corpus runs
+ * once for both laws. Old uses of the word itself live in wall-face-byte-identity.test.ts.
+ *
  * A digest here moving is a finding to explain before it is a diff to re-measure.
  */
 
@@ -102,7 +106,8 @@ const BASELINE: [string, string][] = SCENE_AND_STEPS.digestFirst([
   // RM9.15: W_KEEP_VIOLATED suffix (was 40d23d5a).
   ["inline:pair-thickness-and-keep", "b8d00bd6d2fc3c8bfa3e9a9d20f756032a8bc55c07b2a2bc4461ad5d16fb3195"],
   // RM1.5b: a printed negative half rounds away from zero (was 6e0bab74)
-  ["inline:the-words-as-they-were", "02acbfc87c25e1bac3d3a9ac6bbd2365b01457e8ee0e70a5d67ca7c1e795d933"],
+  // RM9.737 hint text only (was 02acbfc8).
+  ["inline:the-words-as-they-were", "aedb0f3daa91c039ae310f80303e6ee54593c1c66bd2430c59f9a2e3a0501b21"],
   ["inline:the-words-on-a-room-line", "4aa3564cce6d5ced1e1b1e1d9832f464257f4a9abb0cc22dcdfab73af4414562"],
   // RM1.5b: a printed negative half rounds away from zero (was fc46b95c)
   ["inline:component-and-storeys", "fcd55f03540507a62798aa4e4fe41926bbcf9a9d9e289afbe094bd0458a95d84"],
@@ -132,6 +137,7 @@ suite("`clear <W>x<D>` — the byte-identity law", () => {
     (name, digest) => {
       const row = ROWS.get(name)!;
       expect(writesClear(row.src)).toBe(false);
+      expect(row.src).not.toMatch(/(?:\b|\d)face[ \t]+(?:left|right)\s*\{/);
       expect(lawDigest(API, row.src, row.dir ? makeNodeWorld(row.dir) : undefined)).toBe(digest);
     },
     30_000,

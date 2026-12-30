@@ -29,6 +29,7 @@ import {
   type CirculationModel,
   computeCirculation,
   type NavCache,
+  failedBodyWidth,
   walkedFromShafts,
 } from "../../analyze/circulation.js";
 import { openRunCaps, type RunCaps } from "../../analyze/open-run-widths.js";
@@ -1639,10 +1640,13 @@ export const pathTooNarrow: LintRule = {
       const sealed = seals.walk.get(r.id);
       if (sealed === undefined) return null;
       const tail = "the room is reached only through its own door from outside";
+      const failed = failedBodyWidth(sealed, circ);
       const message =
-        sealed > 0
-          ? `From the main entrance the walk to ${nameOf(r)} squeezes to ${mm(sealed)} mm and stops there (${mm(shortfall(min, sealed))} mm below the ${mm(min)} mm minimum); ${tail}.`
-          : `From the main entrance the walk to ${nameOf(r)} is blocked: ${sealedBy(ctx)} leave no gap at all (0 mm against the ${mm(min)} mm minimum); ${tail}.`;
+        failed !== undefined
+          ? `From the main entrance the walk to ${nameOf(r)} is blocked at the ${mm(min)} mm minimum. Even a body ${mm(failed)} mm wide cannot pass on the grid. Only a point gets through. The room is reached only through its own door from outside.`
+          : sealed > 0
+            ? `From the main entrance the walk to ${nameOf(r)} squeezes to ${mm(sealed)} mm and stops there (${mm(shortfall(min, sealed))} mm below the ${mm(min)} mm minimum); ${tail}.`
+            : `From the main entrance the walk to ${nameOf(r)} is blocked: ${sealedBy(ctx)} leave no gap at all (0 mm against the ${mm(min)} mm minimum); ${tail}.`;
       const ids = [...new Set((own.get(r.id) ?? []).map((id) => wayName(id, ctx)))].join(", ");
       return {
         severity: "warning",
@@ -1736,10 +1740,13 @@ export const pathTooNarrow: LintRule = {
         // the whole of 5.8. A room with a real but too-narrow way in gets that width, in
         // the same measured-deficit style as every other rule; only a room with no gap
         // at all is called a seal.
+        const failed = failedBodyWidth(wayIn, own.has(r.id) ? circFull : circ);
         const message =
-          wayIn > 0
-            ? `The walk from the entrance to ${nameOf(r)} squeezes to ${mm(wayIn)} mm and stops there — no way in is wider, so no route reaches the room (${mm(shortfall(min, wayIn))} mm below the ${mm(min)} mm minimum).`
-            : `The walk from the entrance to ${nameOf(r)} is blocked: ${sealedBy(ctx)} leave no gap at all (0 mm against the ${mm(min)} mm minimum).`;
+          failed !== undefined
+            ? `The walk from the entrance to ${nameOf(r)} is blocked at the ${mm(min)} mm minimum. Even a body ${mm(failed)} mm wide cannot pass on the grid. Only a point gets through.`
+            : wayIn > 0
+              ? `The walk from the entrance to ${nameOf(r)} squeezes to ${mm(wayIn)} mm and stops there — no way in is wider, so no route reaches the room (${mm(shortfall(min, wayIn))} mm below the ${mm(min)} mm minimum).`
+              : `The walk from the entrance to ${nameOf(r)} is blocked: ${sealedBy(ctx)} leave no gap at all (0 mm against the ${mm(min)} mm minimum).`;
         out.push({
           severity: "warning",
           code: "W_PATH_TOO_NARROW",

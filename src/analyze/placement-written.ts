@@ -3,7 +3,7 @@
  * written. Opt-in; a summary that does not ask for it is unchanged by a byte.
  *
  * `depends` says what a statement READS, over all of its expressions. This fact reads only what
- * POSITIONS the element (never its size, thickness, label or height) and names the form:
+ * POSITIONS the element (including thickness when a measured face sets the axis) and names the form:
  *
  * - `literal`: every coordinate is one written number (`at (0,0)`, a wall's points).
  * - `computed`: a coordinate is an expression. `params` are the bound names it reads (a `let`, a
@@ -68,7 +68,7 @@ import { isPluginElement } from "../ir/side-tables.js";
 import { instancePlacesOf } from "../ir/side-table-reads.js";
 import { lex, type Token } from "../lexer.js";
 import { splitDatum } from "../room-datums.js";
-import { listSteps, reserveRoofHosts, type StatementIndex } from "./depends.js";
+import { listSteps, reserveRoofHosts, type StatementIndex, walkComponents } from "./depends.js";
 import { walkExprs } from "./statement-names.js";
 
 /** How a position was written (the module header says what each means). */
@@ -286,6 +286,7 @@ function partsOf(s: Statement): Parts | undefined {
       if (s.relation?.kind === "between") return { exprs, relation: "between", to: [s.relation.a.id, s.relation.b.id] };
       if (s.relation) return { exprs, relation: "around", to: s.relation.rooms.map((r) => r.id) };
       ptList(exprs, s.points);
+      if (s.face) exprs.push(s.thickness);
       arcList(exprs, s.arcs);
       return { exprs };
     case "door":
@@ -494,22 +495,19 @@ export function indexProvenance(plan: PlanNode, statements: StatementIndex, sour
   };
   /** The names each component is bound by, the plan's own first. */
   const namesOf = new Map<ComponentDef, Set<string>>();
-  const comps = (m: ReadonlyMap<string, ComponentDef> | undefined): void => {
-    for (const [name, c] of m ?? []) {
-      const held = namesOf.get(c);
-      if (held) {
-        held.add(name);
-        continue;
-      }
-      const names = new Set([name]);
-      namesOf.set(c, names);
-      if (cost > MAX_EVAL_STEPS) return;
-      go(c.body, c.file, NO_LOOPS, names, false, 0);
-      comps(c.scope);
-    }
-  };
   go(plan.body, undefined, NO_LOOPS, NO_NAMES, true, 0);
-  comps(plan.components);
+  walkComponents(plan.components, (c, name) => {
+    const held = namesOf.get(c);
+    if (held) {
+      held.add(name);
+      return false;
+    }
+    const names = new Set([name]);
+    namesOf.set(c, names);
+    if (cost > MAX_EVAL_STEPS) return "leave";
+    go(c.body, c.file, NO_LOOPS, names, false, 0);
+    return true;
+  });
   const over = cost > MAX_EVAL_STEPS;
 
   const memo = new Map<Site, Written>();

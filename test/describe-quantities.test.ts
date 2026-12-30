@@ -194,6 +194,28 @@ suite("quantities: the documented T-joint (docs/analysis.md § Quantities)", () 
 });
 
 suite("quantities: the opt-in path and its parameters", () => {
+  it("rounds the waste total up at half a hundredth, including after a turn and reflection", () => {
+    // 8750 * 10532 / 10000 = 9215.5 hundredths. The two lower rates miss
+    // the tie by 1.75 and 0.875 millionths of a square metre respectively.
+    for (const turn of ["", "rotate 90 mirror x"]) {
+      const source = `plan "Test" {
+        component bay() { room id=r at (0,0) size 10000x8750 }
+        place bay() as a at (0,0) ${turn}
+      }`;
+      for (const [wastePct, total] of [
+        [5.32, 92.16],
+        [5.319998, 92.15],
+        [5.319999, 92.16],
+        [5.320002, 92.16],
+      ] as const) {
+        const summary = describe(source, { facts: ["quantities"], wastePct });
+        expect(summary.ok).toBe(true);
+        expect(summary.quantities).toMatchObject({ floor_area_net_m2: 87.5, floor_area_with_waste_m2: total });
+        expect(takeoffCsv(summary)).toContain(`,floor_area_with_waste_m2,${total}\n`);
+      }
+    }
+  });
+
   it("no waste figure unless a waste percentage is passed", () => {
     const q = quantities("laneway-house.arch").quantities!;
     expect("waste_pct" in q).toBe(false);
@@ -436,6 +458,29 @@ suite("arch takeoff", () => {
         "",
       ].join("\n"),
     );
+  });
+
+  it("shows the rate that produced the floor total in Markdown, CSV and JSON", async () => {
+    const input = 'plan "Test" { room id=r at (0,0) size 10000x20000 }';
+    // 200 * 1.10004 = 220.008. Rounding the rate to 10 would imply 220 instead.
+    for (const [rate, total] of [
+      ["10.004", 220.01],
+      ["0.0000001", 200],
+    ] as const) {
+      const args = ["takeoff", "-", "--waste", rate];
+      const md = await runArch(args, { input });
+      const csv = await runArch([...args, "--format", "csv"], { input });
+      const json = await runArch([...args, "--json"], { input });
+      expect([md.status, csv.status, json.status]).toEqual([0, 0, 0]);
+      expect(md.stdout).toContain(`| 200 | ${rate} | ${total} |`);
+      expect(csv.stdout).toContain(`,floor,storey,,waste_pct,${rate}\n`);
+      expect(csv.stdout).toContain(`,floor,storey,,floor_area_with_waste_m2,${total}\n`);
+      expect(JSON.parse(json.stdout).quantities).toMatchObject({
+        floor_area_net_m2: 200,
+        waste_pct: Number(rate),
+        floor_area_with_waste_m2: total,
+      });
+    }
   });
 
   it("Markdown by default, one table per section and storey", async () => {

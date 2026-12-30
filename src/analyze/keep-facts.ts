@@ -27,7 +27,7 @@
  *   leading cross-axis edge (default or `align top|left`); a trailing one (`align bottom|right`),
  *   and the placement edge of `left-of`/`above`, only when the room's own size on that axis is
  *   a literal too (the room's corner is snapped before its size is added); and a straight wall
- *   segment whose two points both write the same edge datum plus the same literal on the line's
+ *   centreline whose two points both write the same edge datum plus the same literal on the line's
  *   coordinate (`(a.right, 0) (a.right, 5000)`). Every literal in it must be a multiple of the
  *   plan's `grid` (an integer when there is none) and on the 0.001 mm lattice, the datum an edge,
  *   never a centre, and the room or wall written with `id=` (an assigned id names nothing a
@@ -77,7 +77,7 @@ import { keepHalfOf } from "../keep-summary.js";
 import { keepRefsOf } from "../keep-refs.js";
 import { COMPASS_DATUM_ALIASES } from "../room-datums.js";
 import { keepRefText } from "../statement-print-placed.js";
-import { type DependsFacts, exprNames, listSteps } from "./depends.js";
+import { type DependsFacts, exprNames, listSteps, walkComponents } from "./depends.js";
 import { statementBodies, statementExprs } from "../cursor-walk.js";
 import { pushAll } from "../many.js";
 
@@ -311,7 +311,9 @@ function implicationsOf(st: Storey, grid: number): Equation[] {
       if (word === "top" || word === "left") push(node(s.id, word), node(ref, word), 0, label);
       else if (word === "bottom" && h !== undefined) push(node(s.id, "bottom"), node(ref, "bottom"), 0, label);
       else if (word === "right" && w !== undefined) push(node(s.id, "right"), node(ref, "right"), 0, label);
-    } else if (s.kind === "wall" && s.points.length >= 2 && !s.relation) {
+    } else if (s.kind === "wall" && s.points.length >= 2 && !s.relation && !s.face) {
+      // A measured edge does not prove a constant axis offset: thickness and traversal
+      // direction can both vary with bindings. The keep itself reads the resolved axis.
       const rw = walls.get(s.id);
       // The resolved wall must have the points as written (so segment k is points k, k+1).
       if (!rw || rw.points.length !== s.points.length) continue;
@@ -486,14 +488,11 @@ function sourceReads(plan: PlanNode, live: ReadonlySet<string>): SourceReads {
   };
   const rootCalls = scan(plan.body, undefined, undefined, [bindings, own]);
   const callsOf = new Map<ComponentDef, [Call, ReadonlySet<string>][]>();
-  const comps = (m: Components | undefined): void => {
-    for (const c of m?.values() ?? []) {
-      if (callsOf.has(c)) continue;
-      callsOf.set(c, scan(c.body, c.file, c, [bindings]));
-      comps(c.scope);
-    }
-  };
-  comps(plan.components);
+  walkComponents(plan.components, (c) => {
+    if (callsOf.has(c)) return false;
+    callsOf.set(c, scan(c.body, c.file, c, [bindings]));
+    return true;
+  });
 
   const bodyOf = (path: string, def: ComponentDef): { body: Body; made: boolean } => {
     const here = bodies.get(path) ?? new Map<ComponentDef, Body>();
@@ -506,37 +505,47 @@ function sourceReads(plan: PlanNode, live: ReadonlySet<string>): SourceReads {
     here.set(def, body);
     return { body, made: true };
   };
-  const follow = (
-    calls: readonly [Call, ReadonlySet<string>][],
-    from: Body | undefined,
-    map: Components,
-    path: string,
-  ): void => {
-    for (const [s, conds] of calls) {
-      const def = map.get(s.name);
-      if (s.kind === "place") {
-        const to = path ? `${path}.${s.alias}` : s.alias;
-        if (!live.has(to)) continue;
-        const at: Written = places.get(to) ?? new Map();
-        note(at, from, [...conds, ...namesIn([s.at.x, s.at.y, ...s.args])]);
-        places.set(to, at);
-        if (!def) continue;
-        const { body, made } = bodyOf(to, def);
-        placed.set(to, body);
-        if (made) follow(callsOf.get(def) ?? [], body, def.scope ?? map, to);
-      } else if (def) {
-        const { body, made } = bodyOf(path, def);
-        note(body.calls, from, conds);
-        for (const [i, p] of def.params.entries()) {
-          const args: Written = body.args.get(p) ?? new Map();
-          note(args, from, namesIn([s.args[i]]));
-          body.args.set(p, args);
-        }
-        if (made) follow(callsOf.get(def) ?? [], body, def.scope ?? map, path);
+  interface Frame {
+    calls: readonly [Call, ReadonlySet<string>][];
+    next: number;
+    from: Body | undefined;
+    map: Components;
+    path: string;
+  }
+  // Resume the caller at its next call after the new (path, definition)
+  // body. Calls in a branch that did not expand still contribute reads.
+  const stack: Frame[] = [{ calls: rootCalls, next: 0, from: undefined, map: plan.components, path: "" }];
+  while (stack.length) {
+    const frame = stack[stack.length - 1]!;
+    const call = frame.calls[frame.next++];
+    if (!call) {
+      stack.pop();
+      continue;
+    }
+    const { from, map, path } = frame;
+    const [s, conds] = call;
+    const def = map.get(s.name);
+    let to = path;
+    if (s.kind === "place") {
+      to = path ? `${path}.${s.alias}` : s.alias;
+      if (!live.has(to)) continue;
+      const at: Written = places.get(to) ?? new Map();
+      note(at, from, [...conds, ...namesIn([s.at.x, s.at.y, ...s.args])]);
+      places.set(to, at);
+    }
+    if (!def) continue;
+    const { body, made } = bodyOf(to, def);
+    if (s.kind === "place") placed.set(to, body);
+    else {
+      note(body.calls, from, conds);
+      for (const [i, p] of def.params.entries()) {
+        const args: Written = body.args.get(p) ?? new Map();
+        note(args, from, namesIn([s.args[i]]));
+        body.args.set(p, args);
       }
     }
-  };
-  follow(rootCalls, undefined, plan.components, "");
+    if (made) stack.push({ calls: callsOf.get(def) ?? [], next: 0, from: body, map: def.scope ?? map, path: to });
+  }
   const bodyAt: SourceReads["bodyAt"] = (path, key) => {
     const def = key === undefined ? undefined : defOf.get(key);
     return (def && bodies.get(path ?? "")?.get(def)) ?? (path ? placed.get(path) : undefined);

@@ -28,13 +28,14 @@ import { resolvePlan, resolveAllUnmemoised } from "./resolve-full.js";
 import { diag as catalogDiag } from "./diag.js";
 import { type Diagnostic, sourceLineAt } from "./diagnostics.js";
 import { describe } from "./describe-full.js";
+import { measurementTick, twiceGridArea } from "./measurement-grid.js";
 import type { DescribeOptions, RoomSummary, SceneSummary } from "./describe.js";
 import { buildingLight, type StoreyLight } from "./analyze/storey-light.js";
 import type { GrossAreaReason } from "./analyze/gross-area.js";
 import { fullCircleArc } from "./geometry/arc.js";
 import { polygonLabelPoint } from "./geometry/polygon.js";
 import { ringWithArcs } from "./geometry/polygon-extra.js";
-import { isCirculationRoom, roomsMatchingConcept } from "./intent-concepts.js";
+import { isCirculationLabel, isCirculationRoom, roomsMatchingConcept } from "./intent-concepts.js";
 import {
   entryQualifier,
   type InfeasibilityProof,
@@ -311,7 +312,7 @@ export interface AssertionResult {
   /** On a `room-windows` assertion that fails for too many windows only, so its correction prompt asks to
    *  remove one, not to add one. NON-ENUMERABLE, as {@link contact}. */
   tooMany?: true;
-  /** Excess over a failed room limit, before formatting the message. Non-enumerable. */
+  /** Rooms to remove to pass the count after allowing for extra circulation rooms. Non-enumerable. */
   excessRooms?: number;
   /** Reachability found a whole storey without an arrival. Non-enumerable. */
   cutOffStorey?: true;
@@ -406,9 +407,6 @@ export interface IntentCheckResult {
 // compileIntent — lower an Intent to the flat predicate list.
 // ---------------------------------------------------------------------------
 
-/** Concepts that count as circulation for the policy-B room-count band. */
-const CIRCULATION_CONCEPTS = new Set(["hall", "corridor"]);
-
 /** Lower an {@link Intent} to predicates AND a parallel array of JSON-pointer-ish paths
  *  (paths[i] blames predicates[i] to the originating Intent field). Kept internal so the
  *  exported {@link compileIntent} can return the bare `Predicate[]` (its object shapes are
@@ -425,7 +423,7 @@ function compileWithPaths(e: Intent): { predicates: Predicate[]; paths: string[]
     // Expected circulation = the min counts of any circulation concepts the brief names.
     let expectedCirc = 0;
     for (const inc of e.roomsInclude ?? []) {
-      if (CIRCULATION_CONCEPTS.has(inc.concept)) expectedCirc += minimumRooms(inc.count);
+      if (isCirculationLabel(inc.concept)) expectedCirc += minimumRooms(inc.count);
     }
     push({ kind: "room-count", exact: e.rooms, expectedCirc, gate: true }, "/rooms");
   }
@@ -617,25 +615,35 @@ function totalFloorArea(summary: SceneSummary): number {
  * A floor-area band is a limit, so it is judged on the EXACT area, never on the printed one
  * (card RM9.1): `describe()` rounds each room to 0.01 m² and sums the rounded figures, so five
  * rooms of exactly 40.000 m² print 40.01. The exact area is read back from the geometry the
- * summary already carries unrounded: a `floor_circle` is πR², any other room the shoelace area of
- * its `floor_polygon`. Straight edges use exact decimal products. A total is rounded ONCE,
+ * summary already carries unrounded: a `floor_circle` is πR², a size room gives both side lengths,
+ * and a polygon gives its vertices and any arcs. Straight edges use 0.000001 mm coordinates. A total is rounded ONCE,
  * after summing, to a whole mm². A figure the geometry
  * does not reproduce, a room whose exact area does not round to its `area_m2` or a storey total
  * that differs from its printed components and rows, is judged as printed.
  */
 
-/** Shoelace on the summary's decimal coordinates. Keep the signed products
- * and the final half exact, even far from the origin or on a reflected ring. */
-function ringAreaMm2(ring: readonly { x: number; y: number }[]): Dec {
+/** Both a placed polygon and a size room can produce the same JSON corners.
+ * Read them on the same grid, without any dependence on object identity. */
+function straightAreaMm2(r: RoomSummary): Dec {
+  const { floor_polygon: ring, bbox } = r;
   chargeSteps(ring.length);
-  let twice = decOf(0);
-  for (let i = 0; i < ring.length; i++) {
-    const a = ring[i]!;
-    const b = ring[(i + 1) % ring.length]!;
-    const cross = decSub(decMul(decOf(a.x), decOf(b.y)), decMul(decOf(b.x), decOf(a.y)));
-    twice = decAdd(twice, cross);
+  if (ring.length === 4) {
+    const [a, b, c, d] = ring;
+    const { x, y, w, h } = bbox;
+    if (
+      a!.x === x &&
+      a!.y === y &&
+      b!.x === x + w &&
+      b!.y === y &&
+      c!.x === b!.x &&
+      c!.y === y + h &&
+      d!.x === x &&
+      d!.y === c!.y
+    )
+      return { units: BigInt(measurementTick(w)) * BigInt(measurementTick(h)), scale: 12 };
   }
-  return decMul(decAbs(twice), { units: 5n, scale: 1 });
+  // One half of a square tick is 5 × 10⁻¹³ mm².
+  return { units: twiceGridArea(ring) * 5n, scale: 13 };
 }
 
 /** An arc-edged ring in mm² (card ARC2). Add each circular segment `(r²/2)(sweep − sin sweep)`
@@ -657,8 +665,8 @@ function arcRingAreaMm2(r: RoomSummary): number {
  *  room's printed `area_m2`. */
 function exactRoomMm2(r: RoomSummary): Dec | undefined {
   const c = r.floor_circle;
-  const mm2 = c ? decOf(Math.PI * c.r * c.r) : r.floor_arcs ? decOf(arcRingAreaMm2(r)) : ringAreaMm2(r.floor_polygon);
-  // Preserve the evidence rule: whole mm² must reproduce the published row.
+  const mm2 = c ? decOf(Math.PI * c.r * c.r) : r.floor_arcs ? decOf(arcRingAreaMm2(r)) : straightAreaMm2(r);
+  // RM9.763 relies on this two-stage evidence check: whole mm² must reproduce the printed row.
   return roundArea(wholeMm2(mm2)) === r.area_m2 ? mm2 : undefined;
 }
 
@@ -700,10 +708,10 @@ function outlineRoom(row: RoomSummary): RRoom {
 /** Replay the schedule's component rule on the summary. With no walls the sweep's unrounded
  * netMm2 is exactly the outline. A union can print the same hundredth as its separate rows.
  * Check the total against the same rounded contributions before trusting the exact ones. */
-function overlappingTotalMm2(summary: SceneSummary): number | undefined {
+function overlappingTotalMm2(summary: SceneSummary): Dec | undefined {
   const storeys = storeysOf(summary);
   chargeSteps(storeys.length);
-  let mm2 = 0;
+  let mm2 = decOf(0);
   for (const s of storeys) {
     // Rebuild, check overlaps, verify the printed total and accumulate the exact figures.
     chargeSteps(4 * s.rooms.length);
@@ -723,11 +731,14 @@ function overlappingTotalMm2(summary: SceneSummary): number | undefined {
       }
       if (roundArea(own) !== row.area_m2) return undefined;
       const area = union?.covered.get(room.id);
-      if (!area) mm2 += own;
-      else if (!seen.has(area)) {
+      if (!area) {
+        const row = s.rooms[i]!;
+        const single = row.floor_circle || row.floor_arcs ? decOf(own) : straightAreaMm2(row);
+        mm2 = decAdd(mm2, single);
+      } else if (!seen.has(area)) {
         if (area.netMm2 === undefined) return undefined;
         seen.add(area);
-        mm2 += area.netMm2;
+        mm2 = decAdd(mm2, decOf(area.netMm2));
       }
     }
   }
@@ -739,7 +750,7 @@ function overlappingTotalMm2(summary: SceneSummary): number | undefined {
 function exactTotalFloorArea(summary: SceneSummary): number {
   if (summary.diagnostics.some((d) => d.code === "W_ROOM_OVERLAP")) {
     const read = withStepMeter(0, () => overlappingTotalMm2(summary));
-    return "value" in read && read.value !== undefined ? roundArea(read.value, 1_000_000) : totalFloorArea(summary);
+    return "value" in read && read.value !== undefined ? wholeMm2(read.value) / 1_000_000 : totalFloorArea(summary);
   }
   let mm2 = decOf(0);
   for (const s of storeysOf(summary)) {
@@ -957,19 +968,21 @@ function checkOne(
       let pass = exactMatch;
       let note = "";
       const surplus = got - p.exact;
-      if (surplus >= 1 && surplus <= storeysOf(summary).length) {
+      let allowance = 0;
+      if (surplus >= 1) {
         for (const s of storeysOf(summary)) {
           chargeSteps(2 * s.rooms.length);
           for (const room of s.rooms) chargeSteps(room.label?.length ?? 0);
         }
         const planCirc = allRooms(summary).filter(isCirculationRoom).length;
-        if (planCirc >= p.expectedCirc + surplus) {
+        allowance = Math.min(storeysOf(summary).length, Math.max(0, planCirc - p.expectedCirc));
+        if (surplus <= allowance) {
           pass = true;
           note =
             surplus === 1
               ? " (surplus is a circulation room — policy B)"
               : ` (surplus is ${surplus} circulation rooms — policy B)`;
-        } else {
+        } else if (surplus <= storeysOf(summary).length) {
           note = " (surplus is not a circulation room)";
         }
       }
@@ -977,7 +990,7 @@ function checkOne(
       // rooms score; a policy-B pass still records its delta as 0.5.
       const score = exactMatch ? 1 : pass || Math.abs(surplus) <= 1 ? 0.5 : 0;
       const detail = `rooms: expected ${p.exact}, got ${got}${note}`;
-      return withRoomExcess({ predicate: p, pass, detail, score }, surplus);
+      return withRoomExcess({ predicate: p, pass, detail, score }, surplus - allowance);
     }
     case "total-area": {
       if (!summary.ok)
@@ -1011,7 +1024,9 @@ function checkOne(
       // A level's room facts already include arrivals by live shafts. Only the
       // entrance test and the success count need to be lifted to the building.
       const storeys = storeysOf(summary);
-      chargeSteps(6 * storeys.length + (summary.vertical?.reachable_levels.length ?? 0));
+      const omitted = summary.vertical?.transfers_omitted ?? [];
+      chargeSteps(6 * storeys.length + (summary.vertical?.reachable_levels.length ?? 0) + omitted.length);
+      const unchecked = new Set(omitted);
       const entrance = hasEntrance(summary);
       const reachableLevels = new Set(summary.vertical?.reachable_levels);
       const cutOff: number[] = [];
@@ -1021,6 +1036,9 @@ function checkOne(
       else {
         for (const [i, storey] of storeys.entries()) {
           const level = summary.levels?.[i]?.level;
+          // Direct arrivals alone cannot disprove reachability. A definite failure
+          // elsewhere still takes precedence over an unfinished transfer search.
+          if (level !== undefined && unchecked.has(level)) continue;
           if (level !== undefined && !storey.access.hasEntrance && !reachableLevels.has(level)) {
             cutOff.push(level);
             continue;
@@ -1049,6 +1067,13 @@ function checkOne(
       const unread = found ? unreadStoreys(summary) : [];
       if (unread.length > 0)
         return { predicate: p, pass: false, detail: `reachable: ${unreadPhrase(unread)}${suffix}`, unread: true };
+      if (found && omitted.length > 0)
+        return {
+          predicate: p,
+          pass: false,
+          unread: true,
+          detail: `reachable: not measured on level${omitted.length > 1 ? "s" : ""} ${omitted.join(", ")} because the transfer search was incomplete${suffix}`,
+        };
       const pass = found;
       if (cutOff.length > 0) {
         // A shaft can join a cut-off storey and still not count: it is live only from a
@@ -1189,7 +1214,8 @@ function matchedRooms(
   };
 }
 
-const roomExcessText = (n: number): string => `${n} ${n === 1 ? "room" : "rooms"} too many`;
+const roomCountText = (n: number): string => `${n} ${n === 1 ? "room" : "rooms"}`;
+const roomExcessText = (n: number): string => `${roomCountText(n)} too many`;
 
 /** A `room-exists` check over the rooms {@link assignRooms} credited to this predicate
  *  (rubric §2 one-room-one-concept — a single "WC" room can't clear both a `bathroom` and
@@ -1199,14 +1225,18 @@ function checkRoomExists(
   assigned: readonly RoomSummary[],
 ): AssertionResult {
   const n = assigned.length;
-  const pass = missRooms(p, n) === 0;
+  if (missRooms(p, n) === 0)
+    return { predicate: p, pass: true, detail: `label: concept "${p.concept}" ok (found ${n})` };
   const want = p.max !== undefined ? `${p.min}–${p.max}` : `${p.min}`;
   const excess = n - (p.max ?? n);
-  const issue = excess > 0 ? roomExcessText(excess) : "no room";
-  const detail = pass
-    ? `label: concept "${p.concept}" ok (found ${n})`
-    : `label: ${issue} matching concept "${p.concept}" (needed ${want}, found ${n})`;
-  return withRoomExcess({ predicate: p, pass, detail }, excess);
+  const issue =
+    excess > 0
+      ? `${roomExcessText(excess)} matching`
+      : n === 0
+        ? "no room matching"
+        : `${roomCountText(p.min - n)} short for`;
+  const detail = `label: ${issue} concept "${p.concept}" (needed ${want}, found ${n})`;
+  return withRoomExcess({ predicate: p, pass: false, detail }, excess);
 }
 
 // Keep the exact assignment beside the assertion, like contact. Two entries with
@@ -2188,12 +2218,24 @@ function feedbackForViolation(v: IntentViolation, result: IntentCheckResult): st
       );
     case "E_INTENT_ROOM_MISSING": {
       if (a?.excessRooms && p.kind === "room-exists") return `${fact}. Reduce the matching count to ${p.max}.`;
+      if (p.kind === "room-exists" && p.min > 1)
+        return `Add enough rooms matching "${p.concept}" to reach ${p.min} (${fact}).`;
       const concept = p.kind === "room-exists" ? p.concept : "";
       return `Add a room for "${concept}" — a \`room\` whose label, \`uses\`, or type matches the concept (${fact}).`;
     }
     case "E_INTENT_ROOM_COUNT":
-      if (a?.excessRooms && p.kind === "room-count")
-        return `${roomExcessText(a.excessRooms)} (${fact}). Reduce the count to ${p.exact}.`;
+      if (a?.excessRooms && p.kind === "room-count") {
+        const minimum = result.assertions.reduce(
+          (n, { predicate: q }) => n + (q.kind === "room-exists" ? q.min : 0),
+          0,
+        );
+        if (minimum > p.exact)
+          return `${roomExcessText(a.excessRooms)} (${fact}). The required rooms exceed the total. Raise "rooms" or lower the required counts in "roomsInclude".`;
+        return (
+          `${roomExcessText(a.excessRooms)} (${fact}). Reduce the count to ${p.exact} plus any allowed circulation rooms. ` +
+          "You can keep up to one extra hall or corridor per storey beyond those requested (policy B)."
+        );
+      }
       return `Room count is off (${fact}). Add or remove rooms to hit the target; one extra circulation room (a hall/corridor) is allowed (policy B).`;
     case "E_INTENT_ROOM_AREA": {
       const concept = p.kind === "room-area" ? p.concept : "";

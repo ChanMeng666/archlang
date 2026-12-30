@@ -18,6 +18,7 @@
  * decided from the plan alone, so it does not depend on who asks first.
  */
 
+import { difference, distanceBetween, innerProduct, pointAt } from "./algebra/coordinates.js";
 import type { Point } from "./ast.js";
 import { hasClosingSegment } from "./geometry.js";
 import { arcAngleOffset, distPointToArc } from "./geometry/arc.js";
@@ -138,23 +139,23 @@ const endsOf = (w: RWall, s: number): [Point, Point] => [w.points[s]!, w.points[
 /** How far on from `inside`, going to `step` and past it, the band of segment `s` of `w` ends, `hit` being in it:
  *  the wall's near face, seen from the flight. `Infinity` where the wall runs along the flight. */
 function nearFace(w: RWall, s: number, hit: Point, inside: Point, step: Point): number {
-  const len = Math.hypot(step.x - inside.x, step.y - inside.y);
+  const len = distanceBetween(step, inside);
   if (len === 0) return Infinity;
-  const d = { x: (step.x - inside.x) / len, y: (step.y - inside.y) / len };
+  const d = pointAt((step.x - inside.x) / len, (step.y - inside.y) / len);
   const from = (hit.x - inside.x) * d.x + (hit.y - inside.y) * d.y;
   const half = w.thickness / 2;
   const arc = w.arcs?.[s];
   if (!arc) {
     const [a, b] = endsOf(w, s);
-    const run = Math.hypot(b.x - a.x, b.y - a.y);
+    const run = distanceBetween(b, a);
     const off = (u: Point): number => ((b.x - a.x) * (u.y - a.y) - (b.y - a.y) * (u.x - a.x)) / run;
     const rate = ((b.x - a.x) * d.y - (b.y - a.y) * d.x) / run;
     return rate === 0 ? Infinity : from + (half - Math.sign(rate) * off(hit)) / Math.abs(rate);
   }
   // Out through the larger circle, or in through the smaller one, whichever the way in meets first.
-  const u = { x: hit.x - arc.center.x, y: hit.y - arc.center.y };
-  const along = u.x * d.x + u.y * d.y;
-  const off2 = u.x * u.x + u.y * u.y - along * along;
+  const u = difference(hit, arc.center);
+  const along = innerProduct(u, d);
+  const off2 = innerProduct(u, u) - along * along;
   const inner = arc.r - half;
   const outer = Math.sqrt(Math.max(0, (arc.r + half) ** 2 - off2)) - along;
   const chord = inner > 0 ? inner * inner - off2 : -1;
@@ -168,13 +169,11 @@ function crossing(w: RWall, s: number, p: Point, q: Point): Point | null {
   const [a, b] = endsOf(w, s);
   const arc = w.arcs?.[s];
   const off = (u: Point): number =>
-    arc
-      ? Math.hypot(u.x - arc.center.x, u.y - arc.center.y) - arc.r
-      : (b.x - a.x) * (u.y - a.y) - (b.y - a.y) * (u.x - a.x);
+    arc ? distanceBetween(u, arc.center) - arc.r : (b.x - a.x) * (u.y - a.y) - (b.y - a.y) * (u.x - a.x);
   const [f, g] = [off(p), off(q)];
   if (f * g >= 0) return null;
   const t = f / (f - g);
-  return { x: p.x + t * (q.x - p.x), y: p.y + t * (q.y - p.y) };
+  return pointAt(p.x + t * (q.x - p.x), p.y + t * (q.y - p.y));
 }
 
 /** Does `p` lie in the band of segment `s` of wall `w`, where no door or opening is cut through it? */
@@ -185,7 +184,7 @@ function solidAt(p: Point, w: RWall, s: number, around: WallBarriers): boolean {
   const along = (q: Point): number =>
     arc
       ? arcAngleOffset(arc, q) * arc.r
-      : ((q.x - a.x) * (b.x - a.x) + (q.y - a.y) * (b.y - a.y)) / Math.hypot(b.x - a.x, b.y - a.y);
+      : ((q.x - a.x) * (b.x - a.x) + (q.y - a.y) * (b.y - a.y)) / distanceBetween(b, a);
   return !around.connectors.some(
     (c) => c.host?.wallId === w.id && c.host.index === s && Math.abs(along(p) - along(c.at)) <= c.width / 2,
   );

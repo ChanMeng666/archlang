@@ -21,8 +21,15 @@ any other ground is the viewer's, not part of the building and not in the file; 
 npm install @chanmeng666/archlang-3d @chanmeng666/archlang
 ```
 
-Needs Node 20 or newer. The core, `@chanmeng666/archlang`, is a peer dependency at `^1.76.0`. To
-follow along, take a plan from the examples the core ships:
+Needs Node 20 or newer. The core,
+[`@chanmeng666/archlang`](https://www.npmjs.com/package/@chanmeng666/archlang), is a peer dependency at `^1.76.0`.
+
+Even a 3D preview that matches the plan doesn't check your minimum window width.
+Try **Check a window** in `node_modules/@chanmeng666/archlang/README.md`.
+In the example's `window.mjs`, change `width 1200` to `width 1400` and rerun `node window.mjs`.
+Both minimums now pass.
+
+For the replay below, take a plan from the examples the core ships:
 
 ```sh
 cp node_modules/@chanmeng666/archlang/examples/laneway-house.arch plan.arch
@@ -105,6 +112,17 @@ door at its swing, a sliding, barn or pocket door at its `open`. Bifold and gara
 The panel of a garage door that writes `lift` is built closed in sections about 500 mm high, a drafting default
 (`door-lift-sections`). Where the preview opens it, it goes up the wall's inner face and turns level into the room as
 the clause says, also through a roof or a wall in its way.
+
+On a nonrectangular floor, a separate opening can fit inside the bend of an L-shaped one.
+Where a slab cuts a window short, the frame rails shrink to leave glass visible as long as
+the sill is below the slab. The linings, sills and boards of paired corner windows
+meet on a diagonal. On a curved wall, the frame and glass are at most as deep as the wall.
+
+If overlapping rooms raise a floor finish, furniture placed with `in` follows its named
+room. Without a room name, it follows the highest finish under its centre.
+On a sloping site, a television or mirror stays on its garden wall. Its recorded
+mounting height runs from the local finish under its centre to its underside.
+
 This is a preview of the plan, not a design or construction document.
 
 `npx archlang3d --version` prints the installed version. `npx archlang3d manifest --json` lists every command and flag, and `npx archlang3d schema scene3d`

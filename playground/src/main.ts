@@ -65,7 +65,6 @@ import { compileErrorStatus } from "./error-status.js";
 import { mountShell } from "./shell.js";
 import { fillGlbNote } from "./glb-note.js";
 import { sparesData } from "./save-data.js";
-import { builtInNameFor, sourceDigest } from "./source-digest.js";
 import type { PlanHit } from "./interact.js";
 import type { MarkCtx, Marks } from "./mark-live.js";
 import { KEYS, readStr, writeStr } from "./storage.js";
@@ -214,13 +213,37 @@ for (const el of fadeViews) {
       if (e.target === el) el.classList.remove("pg-fade-in");
     });
 }
-for (const tab of tabs) {
+for (const [i, tab] of tabs.entries()) {
+  tab.tabIndex = tab.classList.contains("active") ? 0 : -1;
+  tab.addEventListener("keydown", (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    // Leave from the one tab stop, even after arrowing past it in either direction.
+    if (e.key === "Tab" && tab.tabIndex < 0) {
+      tabs.find((t) => t.tabIndex === 0)?.focus({ preventScroll: true });
+      return;
+    }
+    const next =
+      e.key === "ArrowRight"
+        ? tabs[(i + 1) % tabs.length]
+        : e.key === "ArrowLeft"
+          ? tabs.at(i - 1)
+          : e.key === "Home"
+            ? tabs[0]
+            : e.key === "End"
+              ? tabs.at(-1)
+              : undefined;
+    if (!next) return;
+    e.preventDefault();
+    // Let the native buttons activate on Enter or Space. Passing 3D must not load it.
+    next.focus();
+  });
   tab.addEventListener("click", () => {
     const from = activeTab();
     for (const t of tabs) {
       const on = t === tab;
       t.classList.toggle("active", on);
       t.setAttribute("aria-selected", String(on));
+      t.tabIndex = on ? 0 : -1;
     }
     for (const [name, el] of Object.entries(views)) el.classList.toggle("active", name === tab.dataset.tab);
     fadeIn(from !== tab.dataset.tab ? views[tab.dataset.tab ?? ""] : undefined, from);
@@ -311,10 +334,11 @@ function markPlan(label: string | null, neutral = "Edited plan") {
 
 /** After a change to the source: still an example word for word, or now a plan of the reader's own. */
 function syncPlanMark(source: string): Promise<void> {
-  return loadExamples().then(({ exampleLabelFor, samples }) => {
+  return loadExamples().then(async ({ exampleNameForText, exampleLabelForName, samples }) => {
+    const name = await exampleNameForText(source, planData?.builtIns, "edit");
     if (currentSource() !== source) return; // a later change syncs again
     const neutral = undoneTo?.source === source ? undoneTo.neutral : undefined;
-    markPlan(exampleLabelFor(source) ?? samples.sampleLabelFor(source) ?? null, neutral);
+    markPlan(exampleLabelForName(name) ?? samples.sampleLabelFor(source) ?? null, neutral);
   });
 }
 /** A plan put back by Undo (U3), and the name the trigger gave it before it was replaced. */
@@ -700,12 +724,16 @@ async function showInSource() {
   if (e && firstErrorAt !== undefined) e.jumpToOffset(firstErrorAt);
 }
 
+let pngRequested = false;
 const shell = mountShell({
   isEditing: () => editing,
   editorMounted: () => edit !== undefined,
   enterEdit,
   leaveEdit,
   whenReady: () => up(),
+  cancelPendingPng: () => {
+    pngRequested = false;
+  },
   getSource: () => currentSource(),
   wireChatLinks: (links, copy) =>
     void up().then(() => {
@@ -1697,13 +1725,15 @@ async function pickExample(label: string) {
     flash("The plan did not load. Try again or reload the page");
     return;
   }
-  pendingPick = undefined;
   const prev = currentSource();
+  const previousExample = await examples.exampleNameForText(prev, planData?.builtIns, "edit");
+  if (pendingPick !== pick) return;
+  pendingPick = undefined;
   markPlan(label);
   loadSource(source, true);
   paintRendering();
   if (prev === source || prev.trim() === "") return;
-  if (examples.exampleLabelFor(prev) ?? examples.samples.sampleLabelFor(prev)) return;
+  if (previousExample ?? examples.samples.sampleLabelFor(prev)) return;
   // The nudge (shown once ever, on this very switch) keeps the notice: it is not replaced.
   if (flashOn && nudgeAction !== undefined && flashAction === nudgeAction) return;
   const name = document.getElementById("planName")?.textContent ?? label;
@@ -1811,6 +1841,19 @@ async function choose(): Promise<Choice> {
 /** The app is up: the compiler in, the header actions mounted, the plan rendered by it. */
 let isUp = false;
 let readyP: Promise<void> | undefined;
+
+// On the built-in drawing the first Tab into Share & export can precede even the compiler
+// import. Hold one activation (keyboard, mouse or touch) until the first render lands. The
+// temporary listener runs before actions.ts even if its handler is already mounted.
+const pngButton = document.querySelector<HTMLButtonElement>('#share [data-download="png"]')!;
+function holdPng(event: Event) {
+  event.stopImmediatePropagation();
+  pngRequested = true;
+  void up();
+}
+pngButton.addEventListener("click", holdPng);
+pngButton.disabled = false;
+
 // A first compile slow enough to notice says so (the notice and Source's dot); a quick one shows
 // nothing. Armed only by a use (or a visit that must compile at once), never by an idle load: the
 // drawing is already on screen then, and nothing is waiting.
@@ -1863,6 +1906,7 @@ function up(): Promise<void> {
     clearTimeout(busyTimer);
     busyTimer = setTimeout(() => setStatus("busy", "Compiling…"), BUSY_AFTER_MS);
     readyP = chosen.then(start).catch(async (err: unknown) => {
+      pngRequested = false;
       readyP = undefined; // the next use retries
       clearTimeout(busyTimer);
       setStatus("err", "Couldn't load the compiler — try again or reload");
@@ -1903,27 +1947,6 @@ function up(): Promise<void> {
   return readyP;
 }
 
-/**
- * The gallery label of the built-in plan `src` is word for word, if any (card SR4c, finding M1): a
- * loaded example by its source, a deferred one by its fingerprint in `#planData`.
- * Load a recognised source in the background so an edit back to it names it again.
- * Without fingerprints the top-level examples are still compared word for word.
- */
-async function builtInLabelFor(src: string, examples: Examples): Promise<string | undefined> {
-  const known = examples.exampleLabelFor(src);
-  if (known !== undefined) return known;
-  if (!planData?.builtIns) return examples.matchLargeExample(src).catch(() => undefined);
-  let name: string | undefined;
-  try {
-    name = builtInNameFor(await sourceDigest(src), planData.builtIns);
-  } catch {
-    return examples.matchLargeExample(src).catch(() => undefined);
-  }
-  const label = name === undefined ? undefined : examples.exampleLabelForName(name);
-  if (label !== undefined) void examples.exampleSource(label).catch(() => undefined);
-  return label;
-}
-
 async function start({ sharedSrc, savedSrc, built }: Choice): Promise<void> {
   const compilerPending = loadCompiler();
   const jobsPending = loadJobs();
@@ -1948,7 +1971,10 @@ async function start({ sharedSrc, savedSrc, built }: Choice): Promise<void> {
     // The gallery names the plan this visit opens: the default, or the example a link
     // or a draft is word for word, or neither (a plan of someone's own is no example).
     // A deferred plan is known by its fingerprint (`builtInLabelFor`), its source not yet loaded.
-    const builtIn = sharedSrc !== null || savedSrc !== null ? await builtInLabelFor(initialDoc, examples) : undefined;
+    const builtIn =
+      sharedSrc !== null || savedSrc !== null
+        ? await examples.builtInLabelFor(initialDoc, planData?.builtIns)
+        : undefined;
     if (!sharedSrc && !savedSrc) markPlan(DEFAULT_EXAMPLE);
     else
       markPlan(
@@ -1995,6 +2021,7 @@ async function start({ sharedSrc, savedSrc, built }: Choice): Promise<void> {
   // their buttons are disabled in index.html.
   const { mountActions, warmFixTextWhenIdle } = await loadActions();
   actions = mountActions({
+    builtIns: planData?.builtIns,
     getSource: currentSource,
     loadSource,
     flash,
@@ -2046,10 +2073,16 @@ async function start({ sharedSrc, savedSrc, built }: Choice): Promise<void> {
     await render(currentSource(), true);
     requestAnimationFrame(() => previewCtl.refit());
   }
-  // The exports and links read the drawing this render made (it lands from the worker), so they
-  // come on with it.
+  // Exports and links read the drawing this render made. Replay a held PNG through the same
+  // export guards and writer as a later click.
   for (const btn of document.querySelectorAll<HTMLButtonElement>(":is(#share, #more) button[disabled]"))
     btn.disabled = false;
+  pngButton.removeEventListener("click", holdPng);
+  if (pngRequested) {
+    pngRequested = false;
+    // Run the button's handler without sending an outside click to a newly opened More menu.
+    pngButton.dispatchEvent(new MouseEvent("click"));
+  }
   // The e2e specs' "the app is up" signal (fixtures.ts `waitForPlan`).
   delete root.dataset.booting;
   delete root.dataset.bootFailed;

@@ -7,7 +7,7 @@
  *   rooms of `between A and B`; the room of `on <room>.<edge>`, `against <room>.<edge>` and
  *   `segment containing <room>.<edge>`; a `facing` target; the room of `in <room> anchor|
  *   centered`, and of `in <room>` on an `against wall` piece with no `side` (the side is
- *   inferred from it); `swing into <room>`; a pairwise wall's rooms; `dim radius|diameter`'s
+ *   inferred from it); `swing into <room>`; a pairwise wall's rooms; a measured corner's supporting wall; `dim radius|diameter`'s
  *   element; every room whose datum (`r.top|bottom|left|right|cx|cy`, or a compass alias) one
  *   of its expressions or `from <room>.<edge>` reads; and every AUTHORED host or backing wall
  *   (an opening's host, an `against wall` piece's wall, the walls a `roof overhang` follows).
@@ -70,7 +70,15 @@
  */
 
 import { noteAnalysisSteps } from "../analysis-steps.js";
-import type { PlanNode, Statement, StripNode, StripRoomChild, WallsFromRoomsNode, WallsPairClause } from "../ast.js";
+import type {
+  ComponentDef,
+  PlanNode,
+  Statement,
+  StripNode,
+  StripRoomChild,
+  WallsFromRoomsNode,
+  WallsPairClause,
+} from "../ast.js";
 import { hasStatementRow, statementReads } from "../cursor-reads.js";
 import { statementBodies } from "../cursor-walk.js";
 import type { Span } from "../diagnostics.js";
@@ -87,7 +95,7 @@ import type {
   RWallsFromRooms,
 } from "../ir.js";
 import { BUILTIN_REGISTRY, type ElementDef, pluginDefOf } from "../registry.js";
-import { isPluginElement } from "../ir/side-tables.js";
+import { isPluginElement, wallFaceSupports } from "../ir/side-tables.js";
 import { clearInputOf } from "../room-clear.js";
 import { type ContactFact, contactIndex } from "./contacts.js";
 import type { KeepFact } from "./keep-facts.js";
@@ -228,6 +236,29 @@ function stripRoomsOf(strip: StripNode): Array<[StripRoomChild, StripRoom]> {
   });
 }
 
+/** Visit each name in linked scope order, including aliases. The visitor owns
+ * the seen table and any charge for a definition. Descend only on its first
+ * visit, after the charge, with one suspended map cursor per open scope. */
+export function walkComponents(
+  root: PlanNode["components"],
+  visit: (c: ComponentDef, name: string, scope: PlanNode["components"], owner: string) => boolean | "leave",
+): void {
+  const frame = (scope: PlanNode["components"], owner = "") => ({ scope, owner, entries: scope.entries() });
+  const stack = [frame(root)];
+  while (stack.length) {
+    const { scope, owner, entries } = stack[stack.length - 1]!;
+    const item = entries.next();
+    if (item.done) {
+      stack.pop();
+      continue;
+    }
+    const [name, c] = item.value;
+    const descend = visit(c, name, scope, owner);
+    if (descend === "leave") stack.pop();
+    else if (descend && c.scope) stack.push(frame(c.scope, c.file));
+  }
+}
+
 /** Index every statement of the linked plan: its body, its components, their nested scopes.
  *  `plugins` are the compile's (`CompileOptions.plugins`): a statement of a kind one of them
  *  defines with its own `resolve` reads what its `reads` declares (`pluginDefOf`). */
@@ -235,7 +266,7 @@ export function indexStatements(plan: PlanNode, plugins?: readonly ElementDef[])
   const byKey = new Map<string, Statement>();
   const clauses = new Map<string, ClauseHit>();
   const stripRooms = new Map<string, StripRoom>();
-  const seen = new Set<unknown>();
+  const seen = new Set<ComponentDef>();
   const go = (body: readonly Statement[], file: string | undefined): void => {
     for (const s of body) {
       if (s.span && !byKey.has(key(s.span, file))) byKey.set(key(s.span, file), s);
@@ -244,16 +275,13 @@ export function indexStatements(plan: PlanNode, plugins?: readonly ElementDef[])
       for (const b of statementBodies(s)) go(b, file);
     }
   };
-  const comps = (m: ReadonlyMap<string, import("../ast.js").ComponentDef> | undefined): void => {
-    for (const c of m?.values() ?? []) {
-      if (seen.has(c)) continue;
-      seen.add(c);
-      go(c.body, c.file);
-      comps(c.scope);
-    }
-  };
   go(plan.body, undefined);
-  comps(plan.components);
+  walkComponents(plan.components, (c) => {
+    if (seen.has(c)) return false;
+    seen.add(c);
+    go(c.body, c.file);
+    return true;
+  });
   const memo = new Map<Statement, Reads | null | undefined>();
   // The registry's rule (`pluginDefOf`), over the compile's plugins: the last of a kind wins.
   const byKind = new Map(plugins?.map((p) => [p.kind, p]));
@@ -501,6 +529,25 @@ function readDepends(ir: ResolvedPlan, index: StatementIndex): DependsFacts {
           continue;
         }
         params = r.names;
+        // A corner reads the other support's thickness, never its finished axis.
+        const supports = e.kind === "wall" && wallFaceSupports.get(e as RWall);
+        if (supports) {
+          let listed = true;
+          for (const support of supports) {
+            const node = index.statement(support.span, support._file);
+            const width = namesOfWidth(node?.kind === "wall" ? node.thickness : undefined);
+            if (!fits(support.id.length + 3 + width.steps)) {
+              listed = false;
+              break;
+            }
+            on.add(support.id);
+            params = [...params, ...width.names];
+          }
+          if (!listed) {
+            unlisted();
+            continue;
+          }
+        }
         const walled = e.kind === "room" ? clearReads(e as RRoom) : undefined;
         if (walled) {
           if (!fits(walled.steps)) {

@@ -300,8 +300,13 @@ function replyFor(i: number, e: ManifestEntry): { text: string; stop: string } {
       return { text: fence(bare(injectFault("off-wall-door", plan)!.plan)), stop: "end_turn" };
     case 2:
       return { text: fence(bare(injectFault("furniture-through-wall", withPiece(plan))!.plan)), stop: "end_turn" };
-    case 3:
-      return { text: fence(bare(injectFault("combined", withPiece(plan))!.plan)), stop: "end_turn" };
+    case 3: {
+      // Block the living room door that fix puts back on its wall. Repair can then
+      // move the sofa clear of the swing without narrowing the main entrance.
+      const combined = injectFault("combined", withPiece(plan))!.plan;
+      combined.furniture[0]!.at = { x: 900, y: 3000 };
+      return { text: fence(bare(combined)), stop: "end_turn" };
+    }
     case 4: {
       // The piece's x is an expression, so repair declines to rewrite it (scripted placement).
       const src = bare(injectFault("furniture-through-wall", withPiece(plan))!.plan)
@@ -487,7 +492,7 @@ describe("build — deterministic, replayed, canary-carrying", () => {
     expect(rows[0]!.l0.intent.ok).toBe(true);
     expect(rows[2]!.l0.sound).toBe(false);
     expect(rows[2]!.final.sound).toBe(true);
-    expect(rows[2]!.after_repair_source).toContain("furniture sofa at (300, 100)");
+    expect(rows[2]!.after_repair_source).toContain("furniture sofa at (300,100)");
     expect(rows[4]!.repair_unresolved.length).toBeGreaterThan(0);
     expect(rows[4]!.final.sound).toBe(false);
     expect(rows[5]!.l0.valid).toBe(false);

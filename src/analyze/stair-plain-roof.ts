@@ -23,6 +23,8 @@
 
 import type { Point } from "../ast.js";
 import { convexParts, offsetRingOutward, offsetSupport } from "../elements/roof.js";
+import { arcContainsRay, polarPoint } from "../geometry/arc.js";
+import { type EdgeLoop, edgeStart, loopWinding, PointInterner, wallBand } from "../geometry/band.js";
 import { clipHalfPlane, clipToConvex, pointInPolygon } from "../geometry/polygon.js";
 import { planeOf, zAt } from "../geometry/roof-plane.js";
 import { roomRing } from "../geometry/room-ring.js";
@@ -30,6 +32,7 @@ import { clipToBox, ringArea2 } from "../geometry/slab-area.js";
 import type { ResolvedPlan, RRoof, RRoofSurface, RRoom } from "../ir.js";
 import { maxOf, minOf } from "../many.js";
 import { type PlanBox, type RoofLayers, SLIVER } from "./carried-roof.js";
+import { curveCrossings, curvesOfLoop, lineBox } from "./net-area.js";
 import { charge } from "./ring-charge.js";
 import { type Found, joinCarried, wingEnds } from "./roof-valleys.js";
 
@@ -184,14 +187,36 @@ function runOnsOf(o: Standing, main: Standing, kind: RRoofSurface["kind"], drop:
   });
 }
 
-/** The greatest height of `faces` over the floor in `region`: at a corner of one in the other, or where their edges cross. */
-function highestIn(faces: readonly Face[], region: readonly Point[], drop: number): number {
+type Floor = readonly Point[] | { inner: EdgeLoop };
+
+/** A plane peaks at a corner, a crossing or the point of an arc in the uphill direction. */
+function highestIn(faces: readonly Face[], region: Floor, drop: number): number {
   let out = Number.NEGATIVE_INFINITY;
   for (const { ring, plane } of faces) {
-    charge(16 * ring.length * region.length);
     const at = (p: Point): void => {
       out = Math.max(out, zAt(plane, p) - drop);
     };
+    if ("inner" in region) {
+      const { inner } = region;
+      charge(32 * ring.length * inner.length);
+      const curves = curvesOfLoop(inner);
+      for (const [i, a] of ring.entries()) {
+        if (loopWinding(inner, a)) at(a);
+        const b = ring[(i + 1) % ring.length]!;
+        const line = { t: "line" as const, a, b, box: lineBox(a, b) };
+        for (const curve of curves) curveCrossings(line, curve, at, at);
+      }
+      const uphill = Math.atan2(plane.gy, plane.gx);
+      for (const e of inner) {
+        const a = edgeStart(e);
+        if (pointInPolygon(a.x, a.y, ring, LEVEL)) at(a);
+        if (e.t !== "arc") continue;
+        const p = polarPoint(e.arc.center, uphill, e.arc.r);
+        if (arcContainsRay(e.arc, p) && pointInPolygon(p.x, p.y, ring, LEVEL)) at(p);
+      }
+      continue;
+    }
+    charge(16 * ring.length * region.length);
     for (const p of ring) if (pointInPolygon(p.x, p.y, region, LEVEL)) at(p);
     for (const p of region) if (pointInPolygon(p.x, p.y, ring, LEVEL)) at(p);
     for (const [i, a] of ring.entries()) {
@@ -214,9 +239,17 @@ function highestIn(faces: readonly Face[], region: readonly Point[], drop: numbe
 }
 
 /** The floor inside a storey's closed walls, to their inner faces, or its rooms' where none closes. */
-function insideOf(ir: ResolvedPlan): (readonly Point[])[] {
+function insideOf(ir: ResolvedPlan): Floor[] {
   charge(ir.elements.length + ir.walls.reduce((n, w) => n + 4 * w.points.length, 0));
-  const rings = ir.walls.flatMap((w) => (w.closed ? [offsetRingOutward(w.points, -w.thickness / 2)] : []));
+  const rings = ir.walls.flatMap<Floor>((w) => {
+    if (!w.closed) return [];
+    if (!w.arcs) return [offsetRingOutward(w.points, -w.thickness / 2)];
+    // Offsetting the chords can invert the floor side or collapse a semicircle.
+    // wallBand orders the actual faces by signed loop area, including every sweep.
+    charge(64 * w.points.length);
+    const [, inner] = wallBand(w, new PointInterner());
+    return inner ? [{ inner }] : [];
+  });
   if (rings.length > 0) return rings;
   return ir.elements.filter((e): e is RRoom => e.kind === "room").map((r) => roomRing(r));
 }
@@ -238,7 +271,7 @@ export function plainRoofs(
   const onto = storeys.length - 1;
   const ends = new Map<RoofLayers[number], readonly Found[]>();
   const reads = new Map<Standing, Read | undefined>();
-  let floor: (readonly Point[])[] | undefined;
+  let floor: Floor[] | undefined;
   const boxed = new Map<Standing, PlanBox>();
   const outlines = (o: Standing): PlanBox => {
     const box = boxed.get(o) ?? outlineOf(o);
@@ -306,7 +339,7 @@ export function plainRoofs(
 }
 
 /** `read`'s greatest height, inside `region` where there is one under it. */
-function floorIn(read: Read, region: readonly (readonly Point[])[], drop: number): void {
+function floorIn(read: Read, region: readonly Floor[], drop: number): void {
   const inside = region.reduce((m, r) => Math.max(m, highestIn(read.faces, r, drop)), Number.NEGATIVE_INFINITY);
   if (inside === Number.NEGATIVE_INFINITY) return;
   read.highest = inside;

@@ -1,9 +1,12 @@
 # Common mistakes
 
 The diagnostics an assistant meets most often when it writes ArchLang, with what each means and the
-fix. Every code here was reproduced with the CLI; `archlang explain <CODE>` prints the full entry
-and the [error catalog](error-codes.md) lists all of them. Most diagnostics carry a `fix` field
-in `--json` output, and `archlang fix plan.arch --dry-run` previews the machine-applicable ones.
+fix. The [tests](../test/docs-common-mistakes.test.ts) run the [example plans](../scripts/common-mistakes.ts)
+through the CLI to reproduce each diagnostic in the tables and check one fix for each row that
+names a code.
+`archlang explain <CODE>` prints the full entry and the [error catalog](error-codes.md) lists
+all of them. Most diagnostics carry a `fix` field in `--json` output, and
+`archlang fix plan.arch --dry-run` previews the machine-applicable ones.
 
 Never drop or change a requirement to pass a check — if you fall short, report which requirement
 you missed, by how much, and the closest fix that respects the brief.
@@ -19,7 +22,7 @@ you missed, by how much, and the closest fix that respects the brief.
 | Furniture `against wall … offset N` past the end of the wall | `E_FURN_AGAINST`: offset is outside the segment run | Keep the offset inside the run the message quotes, or place by room: `in <room> anchor … flush`. |
 | Forgetting the bathroom's contents | `W_ROOM_NO_FIXTURE` | Place a `shower`, `bathtub`, `wc` or `basin`; the hint quotes a line to start from. |
 | A bathroom reached only through a bedroom | `W_BATH_VIA_BEDROOM` | Join it to a hall or living space. |
-| A door that swings into furniture | `W_SWING_OBSTRUCTED`, `W_DOORWAY_BLOCKED` | `hinge right`, `swing in`, move the piece (`archlang repair`), or use a sliding or pocket door. |
+| A door that swings into furniture | `W_SWING_OBSTRUCTED`, `W_DOORWAY_BLOCKED` | Move the piece clear of both the swing and the approach. If `W_SWING_OBSTRUCTED` is the only warning, you can instead make the `hinge` or `swing` change its hint offers, or use a sliding or pocket door. A sliding or pocket door still needs a clear approach. After `archlang repair`, check the swing again. |
 
 ### My room is smaller than I measured
 
@@ -65,8 +68,9 @@ See [when a wall extends past the point you wrote](../docs-site/guide.md#where-a
 A written `dim radius` or `dim diameter` can share a [curve call-out](language-reference.md#dimensioning-a-curve-v124)
 with `dims auto` on the same storey and in the same component instance. Write the dimension
 beside the wall or room it measures. A reference from outside a placed instance keeps both
-call-outs. Mirroring the instance puts the written text on the other side, so both remain.
-Turning a diameter end for end also keeps both.
+call-outs. Mirroring the instance also keeps both. On a mirrored diameter the labels can
+fall on opposite sides of the line or in the same place. Turning a diameter end for end keeps
+both call-outs too.
 
 The two measurements must name the same room or wall segment, start and end at the same
 points in the same order, and have the same text and zero offset. With

@@ -58,6 +58,24 @@ it.each(EXPORT_FORMATS)("compile --strict checks P3 before writing any $id outpu
   }
 });
 
+it("exits 2 under --strict for a boolean name alone and accepts the renamed declaration", async () => {
+  const cwd = workspace();
+  const input = `plan "Names" { let true = 1\n${clean} }`;
+  const args = ["compile", "-", "-o", "plan.svg", "--json"];
+  const strict = await runArch([...args, "--strict"], { input, cwd });
+  expect(strict.status).toBe(2);
+  expect(JSON.parse(strict.stdout)).toMatchObject({
+    ok: false,
+    strict: true,
+    diagnostics: [{ severity: "warning", code: "W_BOOLEAN_NAME_DEPRECATED" }],
+  });
+  expect(readdirSync(cwd)).toEqual([]);
+  expect((await runArch(args, { input, cwd })).status).toBe(0);
+  const renamed = await runArch([...args, "--strict"], { input: input.replace("true", "flag"), cwd });
+  expect(renamed.status).toBe(0);
+  expect(JSON.parse(renamed.stdout).diagnostics).toEqual([]);
+});
+
 it("reports bad storey usage before strict warnings", async () => {
   const cwd = workspace();
   const input = `plan "Usage" { level 1 { ${clean} } level 2 { ${p3} } }`;
