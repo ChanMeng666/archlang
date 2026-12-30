@@ -67,7 +67,6 @@ export const TITLE_MAX = 120;
 /** What a plan with no usable name is called on its card. */
 export const DEFAULT_TITLE = "ArchLang plan";
 
-const B64URL = /^[A-Za-z0-9_-]+$/;
 const ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
 /** The KV key a share is stored under. */
@@ -75,7 +74,8 @@ export const shareKey = (id: string): string => `s:${id}`;
 
 /** base64url → bytes, or null when `s` is not base64url (or is a length no encoder writes). */
 export function b64urlToBytes(s: string): Uint8Array | null {
-  if (!B64URL.test(s) || s.length % 4 === 1) return null;
+  // Stored tokens must remain unpadded base64url, even though full links are more permissive.
+  if (!/^[A-Za-z0-9_-]+$/.test(s)) return null;
   try {
     return fromBase64Url(s);
   } catch {
@@ -93,7 +93,8 @@ export async function decodePayload(payload: string, cap = SOURCE_CAP_BYTES): Pr
   const raw = await inflateCapped(bytes, cap);
   if (typeof raw === "string") return raw;
   try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(raw);
+    // The content address and diagnostic spans include a leading BOM.
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(raw);
   } catch {
     return "bad_payload";
   }

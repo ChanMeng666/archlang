@@ -12,9 +12,10 @@ import {
   type NetAreaAdmit,
   netAreaPairWork,
   netAreaProbeWork,
+  pieceCount,
   splitCurves,
 } from "./net-area.js";
-import { pieceCount, regionBoundary } from "./region-boundary.js";
+import { floorBoundary } from "./region-boundary.js";
 import type { WallFace } from "./wall-faces.js";
 
 /** A face's shape: enough to know the floor again. */
@@ -44,7 +45,7 @@ export function sharedFloor(p: FloorShape, q: FloorShape, admit: NetAreaAdmit): 
   if (!admit(netAreaProbeWork(pieceCount(splits), p.curves.length, q.curves.length))) return undefined;
   // A face's curves are its own loop and those of the walls standing free in it, which run the other way.
   const within = (f: FloorShape, at: Point): boolean => loopWinding(f.curves as unknown as EdgeLoop, at) !== 0;
-  const area = regionBoundary(
+  const area = floorBoundary(
     curves,
     (at) => within(p, at) && within(q, at),
     { x: p.box.minX, y: p.box.minY },

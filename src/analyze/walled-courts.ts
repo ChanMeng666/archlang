@@ -48,7 +48,7 @@ import {
   roomRegion,
   type RoomRegion,
 } from "./net-area.js";
-import { regionBoundary } from "./region-boundary.js";
+import { floorBoundary } from "./region-boundary.js";
 import { DEFAULT_TOL, pointInRoomBox, roomBox, roomRing as boxRing } from "./rooms.js";
 import { type WallFaces, wallFaces } from "./wall-faces.js";
 
@@ -223,7 +223,7 @@ function hasArea(o: Overlap, budget: Budget): boolean | null {
   const c = curves[0];
   if (!c) return false;
   let refused = false;
-  const area = regionBoundary(curves, inside, { x: c.box.minX, y: c.box.minY }, undefined, undefined, (visits) => {
+  const area = floorBoundary(curves, inside, { x: c.box.minX, y: c.box.minY }, undefined, undefined, (visits) => {
     if (visits > budget.left) {
       refused = true;
       return false;

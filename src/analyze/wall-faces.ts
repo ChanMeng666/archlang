@@ -12,7 +12,7 @@
  * short of the wall it should meet leaves the two sides one face.
  *
  * Every area is measured from the shapes in closed form by the boundary integral of
- * `src/analyze/region-boundary.ts` ({@link regionBoundary}): wall faces with their true arcs, room
+ * `src/analyze/region-boundary.ts` ({@link floorBoundary}): wall faces with their true arcs, room
  * rings, and circle rooms as true circles. No tessellation, sampling or bounding box enters a
  * figure; a box only skips a curve that cannot meet the region.
  *
@@ -48,8 +48,8 @@ import { distPointToSegment } from "../geometry/polygon.js";
 import { roomCurveCount, roomExtent, roomRing } from "../geometry/room-ring.js";
 import type { RRoom, RWall } from "../ir.js";
 import { joinWallSet } from "../wall-join.js";
-import { boxesMeet, type Curve, curvesOfLoop, MAX_NET_CURVES, roomRegion } from "./net-area.js";
-import { type BoundaryPiece, piecesBound, regionBoundary } from "./region-boundary.js";
+import { type BoundaryPiece, boxesMeet, type Curve, curvesOfLoop, MAX_NET_CURVES, roomRegion } from "./net-area.js";
+import { floorBoundary, piecesBound } from "./region-boundary.js";
 import { maxOf, minOf } from "../many.js";
 
 /**
@@ -404,7 +404,7 @@ export function wallFaces(
     const area =
       curves.length > MAX_NET_CURVES
         ? Number.NaN
-        : regionBoundary(curves, (p) => faceAt(p) === k, { x: box.minX, y: box.minY });
+        : floorBoundary(curves, (p) => faceAt(p) === k, { x: box.minX, y: box.minY });
     faces.push({ loop: outline[i]!, box, area, curves });
   });
   return { outline, faces, solid, faceAt, loopsNear, budget, work };
@@ -456,8 +456,8 @@ export function roomOutside(wf: WallFaces, r: FaceRoom): RoomOutside | null {
   if (curves.length > MAX_NET_CURVES) return null;
   const off = (p: Point): boolean => !wf.solid(p) && wf.faceAt(p) < 0;
   const origin = { x: reg.box.minX, y: reg.box.minY };
-  const area = regionBoundary(curves, (p) => reg.inside(p) && off(p), origin);
-  const inFaces = regionBoundary(curves, (p) => reg.inside(p) && wf.faceAt(p) >= 0, origin);
+  const area = floorBoundary(curves, (p) => reg.inside(p) && off(p), origin);
+  const inFaces = floorBoundary(curves, (p) => reg.inside(p) && wf.faceAt(p) >= 0, origin);
   const eps = 1e-9 * reg.gross + 1e-3;
   for (const v of [area, inFaces]) if (!Number.isFinite(v) || v < -eps || v > reg.gross + eps) return null;
   let depth = 0;

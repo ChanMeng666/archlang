@@ -23,7 +23,7 @@
  *   caller passes a waste percentage. Never a default.
  *
  * Exact or omitted, as net area is (ADR 0027 §2): the outline is measured by the boundary walk of
- * `region-boundary.ts` ({@link regionBoundary}), every crossing in closed form, no sampling and no bounding
+ * `net-area.ts` ({@link regionBoundary}), every crossing in closed form, no sampling and no bounding
  * box in a figure. Past {@link MAX_FACE_CURVES} band edges, or {@link MAX_NET_PROBE_WORK} counted
  * probe work, a storey's face lengths are omitted with a reason; a room's net perimeter past the
  * per-room caps is omitted (its key absent). Both are charged to the storey's net-area total
@@ -43,6 +43,7 @@ import { fmt0, roundArea } from "../num-format.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands, withNetAreaBudget } from "./net-area-memo.js";
 import { meteredRoomFigure, storeyFigureAdmit } from "./net-area-figures.js";
 import {
+  type BoundaryPiece,
   boxesMeet,
   type Curve,
   curvesOfLoop,
@@ -52,10 +53,11 @@ import {
   type NetAreaBand,
   netAreaPairWork,
   netAreaProbeWork,
+  pieceCount,
+  regionBoundary,
   roomRegion,
   splitCurves,
 } from "./net-area.js";
-import { type BoundaryPiece, pieceCount, regionBoundary } from "./region-boundary.js";
 
 /**
  * The most band edges one storey's wall outline may read. The split is quadratic in them; past
@@ -194,7 +196,6 @@ export function wallFaceLengths(
       byWall[owner[piece.curve]!]! += piece.length;
     },
     splits,
-    "drawing",
   );
   return { ok: true, byWall };
 }
@@ -227,12 +228,38 @@ export function roomNetPerimeter(
   if (admit && !admit(netAreaPairWork(curves.length))) return undefined;
   const splits = splitCurves(curves);
   const bandEdges = near.reduce((n, b) => n + b.loops.reduce((m, l) => m + l.length, 0), 0);
-  const work = netAreaProbeWork(pieceCount(splits), near.length + bandEdges, region.insideCost);
-  if (work > MAX_NET_PROBE_WORK) return undefined;
+  // Snapped points alone cannot distinguish nearby circles. Pay for the
+  // same interval checks as net area, two per arc piece so repeated walls can
+  // match behind a nearby room arc in the same bucket.
+  let pieces = 0;
+  let arcChecks = 0;
+  let centre: Point | undefined;
+  let adaptive = false;
+  for (let i = 0; i < curves.length; i++) {
+    const count = splits[i]!.length + 1;
+    pieces += count;
+    const curve = curves[i]!;
+    if (curve.t !== "arc") continue;
+    arcChecks += 2 * count;
+    // Concentric arcs with micron-grid radii either coincide or are at
+    // least 0.001 mm apart. The fixed 0.0001 mm probe cannot span that gap.
+    const { center, r: radius } = curve.arc;
+    centre ??= center;
+    if (center.x !== centre.x || center.y !== centre.y || !Number.isInteger(radius * 1000)) adaptive = true;
+  }
+  const work = netAreaProbeWork(pieces, near.length + bandEdges, region.insideCost) + arcChecks;
+  // A fixed probe can cross a second arc and count the same face twice.
+  // Also adapt the lines it cuts, or a tiny covered end can survive the
+  // walk and open the floor ring. Without walls there is no clipping, so
+  // keep the original probes even when the ring visitor requests a walk.
+  const neighbours = adaptive && near.length ? curves : undefined;
+  const visits = neighbours ? pieces * neighbours.length : 0;
+  if (work + visits > MAX_NET_PROBE_WORK) return undefined;
   if (admit && !admit(work)) return undefined;
-  if (visit && admit && !admit(pieceCount(splits))) return undefined;
+  if (visits && admit && !admit(visits)) return undefined;
+  if (visit && admit && !admit(pieces)) return undefined;
   let len = 0;
-  regionBoundary(
+  const area = regionBoundary(
     curves,
     (p) => region.inside(p) && !inBands(near, p),
     { x: region.box.minX, y: region.box.minY },
@@ -241,9 +268,11 @@ export function roomNetPerimeter(
       visit?.(piece, curves[piece.curve]!);
     },
     splits,
-    "drawing",
+    undefined,
+    { arcChecks, neighbours },
   );
-  return Number.isFinite(len) ? len : undefined;
+  // An exhausted comparison pool stops the walk. Never publish a partial length.
+  return Number.isFinite(area) && Number.isFinite(len) ? len : undefined;
 }
 
 /**

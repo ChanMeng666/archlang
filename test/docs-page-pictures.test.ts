@@ -286,6 +286,14 @@ suite("pictures on the content pages (docs-site/page-pictures.mjs)", () => {
     expect(intent.html).toContain("kitchen and living room are one room");
   });
 
+  it("shows the free wall stopping at its upper tick and the joined wall reaching 200 mm above its tick", () => {
+    const svg = OUT.files["guide/wall-ends.svg"]!;
+    expect(svg).toContain('x1="0" y1="0" x2="2200" y2="0"');
+    // Both ticks are at y = 0. Each wall edge is 200 mm either side of its centreline.
+    const vertices = /<path d="([^"]+)" fill="none"/.exec(svg)![1]!.split(" ");
+    expect(vertices).toEqual(expect.arrayContaining(["-200,0", "200,0", "2000,-200", "2400,-200"]));
+  });
+
   it("places the page's furniture lines in a plan where they are true as the page says: it lints clean", () => {
     const plan = read("docs/lessons/pages/placement.arch");
     // The published lesson must also be clean in standalone lint, including missing hosts.

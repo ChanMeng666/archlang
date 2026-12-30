@@ -1187,6 +1187,26 @@ export interface SceneSummary {
    * {@link schedule} or `totals.floor_area_m2`.
    */
   schedule_outdoor?: OutdoorScheduleRow[];
+  /**
+   * Printed totals for the listed rows of this storey's `schedule outdoor` only.
+   * `totals.outdoor_area_m2` also counts surfaces without a written id or label.
+   * Each overlapping surface contributes its full rounded area to both sums when listed.
+   */
+  schedule_outdoor_totals?: {
+    /** One entry per SUBTOTAL in sheet order. Empty on a flat table. */
+    groups: {
+      /** Path of the innermost declared zone. Absent for the trailing unzoned group. */
+      path?: string;
+      /** Full zone label or its path when unlabeled. Unzoned rows use "(no zone)". */
+      name: string;
+      /** Number of consecutive `schedule_outdoor` rows in this group. */
+      count: number;
+      /** Sum of the rounded row areas in m². Overlapping surfaces each count in full. */
+      subtotal_m2: number;
+    }[];
+    /** The TOTAL in m², zero when no surface is listed. */
+    total_m2: number;
+  };
   /** The fixture schedule's counts by declared room, family and non-empty author label, before clipping. */
   schedule_fixtures?: FixtureScheduleRow[];
   /**

@@ -507,13 +507,26 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
     refreshNext();
   }
 
+  /** Select the pre's original text for a keyboard or menu copy. */
+  function selectForCopy(block: HTMLElement): void {
+    const selection = win.getSelection();
+    const text = block.firstChild;
+    const value = text?.nodeValue;
+    if (text && value?.endsWith("\n")) {
+      // Chromium drops the last newline on copy unless the final empty line has a box.
+      // Give it one, but keep it outside the selection, even on a repeated click.
+      if (!text.nextSibling) block.append(doc.createElement("br"));
+      selection?.setBaseAndExtent(text, 0, text, value.length);
+    } else selection?.selectAllChildren(block);
+  }
+
   /** The file's text, selected, with its name: the way to save where the page cannot. */
   async function showManual(f: SaveFile, at: number): Promise<void> {
     manualTitle.textContent = `Text of ${f.name}: save it as a file with exactly this name`;
     manualText.textContent = f.text;
     manual.hidden = false;
     manual.open = true;
-    win.getSelection()?.selectAllChildren(manualText);
+    selectForCopy(manualText);
     try {
       if (!env.clipboard) throw new Error("no clipboard");
       await env.clipboard.writeText(f.text);
@@ -582,7 +595,7 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
   /** Select the input's text, opened, for the person to copy with the keyboard or the menu. */
   function selectInput(): void {
     sourceMore.open = true;
-    win.getSelection()?.selectAllChildren(sourceText);
+    selectForCopy(sourceText);
   }
 
   copy.addEventListener("click", async () => {
@@ -815,7 +828,7 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
     nextTitle.textContent = `The ${name}`;
     nextText.textContent = text;
     nextMore.open = true;
-    win.getSelection()?.selectAllChildren(nextText);
+    selectForCopy(nextText);
     nextSays.textContent = `This host did not allow copying; the ${name} is selected below: press Ctrl+C (⌘C on a Mac).`;
   }
 
