@@ -257,8 +257,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `archlang impact` now lists a still-failing `keep` under `broke` when its grade changes from
   `hard` to `soft` or `advisory`, and shows both limits when a matched requirement changes.
 - `diff` and `impact` count a room once when a matching label survives a change of automatic
-  number. Columns also follow confirmed automatic id matches. Arithmetic noise below 0.000001 mm
-  on each axis no longer makes a stationary column fail a lock.
+  number. A derived partition and its door now follow the matched rooms, so renumbering
+  alone no longer reports a moved partition or a change of host. Columns also follow
+  confirmed automatic id matches.
+- Locks ignore coordinate noise below 0.000001 mm on stationary columns and polygon
+  rooms, including curved edges. They still catch a bend spread across many points
+  and a changed arc radius next to a nearly repeated vertex.
 - A door that slides as its width changes reports both changes in one row, including in
   `edit` and lock reports. A simultaneous change of placement rule and swing now gives
   both details in the lock violation.

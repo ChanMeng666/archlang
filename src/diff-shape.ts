@@ -42,9 +42,9 @@ function lowestVertex(r: readonly Pt[]): number {
 }
 
 /** `r` read from vertex `k`, forwards, or backwards (the other winding). */
-function startAt(r: readonly Pt[], k: number, reverse: boolean): Pt[] {
+function startAt<T extends Pt>(r: readonly T[], k: number, reverse: boolean): T[] {
   const n = r.length;
-  const out: Pt[] = [];
+  const out: T[] = [];
   for (let i = 0; i < n; i++) out.push(r[(k + (reverse ? n - i : i)) % n]!);
   return out;
 }
@@ -103,29 +103,9 @@ export function plainRing(r: readonly Pt[], arcs: readonly ArcLike[]): Pt[] {
   return withoutCollinear(withoutRepeats(r), ends);
 }
 
-/** Normalise winding and redundant vertices. The exact arc belongs to its
- *  outgoing edge. Endpoints, centre, radius and direction specify the arc without
- *  an angle that changes when computed from the other end. Use the tessellation
- *  for winding only: a pair of arcs can enclose area with just two endpoints. */
-export function canonicalRing(r: readonly Pt[], arcs: readonly (ArcLike & { center: Pt })[], winding: readonly Pt[]) {
-  const plain = plainRing(r, arcs);
-  let twice = 0;
-  for (let i = 0; i < winding.length; i++) {
-    const [p, q] = [winding[i]!, winding[(i + 1) % winding.length]!];
-    twice += p.x * q.y - q.x * p.y;
-  }
-  const reverse = twice < 0;
-  // Exact keys only connect an edge to its endpoint on this side. The paired
-  // fingerprints compare numeric points, including the centre, across sides.
-  const outgoing = new Map<string, (typeof arcs)[number]>();
-  for (const arc of arcs) {
-    const p = reverse ? arc.to : arc.from;
-    outgoing.set(`${p.x},${p.y}`, arc);
-  }
-  return startAt(plain, lowestVertex(plain), reverse).map(({ x, y }) => {
-    const arc = outgoing.size ? outgoing.get(`${x},${y}`) : undefined;
-    return arc ? { x, y, center: arc.center, r: arc.r, clockwise: arc.sweep > 0 !== reverse } : { x, y };
-  });
+/** Rotate a fingerprint without detaching the outgoing edge stored on each vertex. */
+export function fromLowest<T extends Pt>(ring: readonly T[]): T[] {
+  return startAt(ring, lowestVertex(ring), false);
 }
 
 /** The most curved edges one edge is compared with in {@link sameArcs}. A count. */
