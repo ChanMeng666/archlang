@@ -360,6 +360,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `finish`, `fix` and `repair` refuse to write a plan to another directory with `-o`
   if an imported file would be missing or have different contents there.
 
+### Added
+
+- In the repository only: the editor host example checks a partition move in a second process.
+  It keeps the last confirmed door width and rejects a matching pair of outdated instructions
+  and source text.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added

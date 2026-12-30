@@ -671,7 +671,7 @@ Totals: 817 exports (268 values, 549 types), 485 flagged (64 values).
 | `DoorLike` | type | none |
 | `DoorSwing` | type | `test` |
 | `doorLeaves` | value | `packages/archlang-3d`, `test`, `tools` |
-| `doorSwing` | value | `packages/archlang-3d`, `test` |
+| `doorSwing` | value | `packages/archlang-3d`, `test`, `tools` |
 
 ## `src/geometry/arc.ts`
 
