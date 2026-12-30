@@ -164,3 +164,25 @@ wall partition thickness 200 { (3100.00005,0) arc (-3100.00005,0) radius 3100.00
   expect(charges).toEqual([28, 8 * (2 * (2 + 8) + 2 + 8)]);
   expect(result).toEqual({ ok: false, reason: "plan-budget" });
 });
+
+it("uses fine point keys for micron-grid lines around a concentric wall without a distance scan", () => {
+  const src = plan(`wall exterior thickness 200 { (2900,0) arc (-2900,0) radius 2900 cw arc (2900,0) radius 2900 cw }
+wall partition thickness 200 { (4000,0) (6000,0) }`);
+  const { ir } = resolvePlan(src);
+  const charges: number[] = [];
+  const result = wallFaceLengths(ir!.walls, (cost) => charges.push(cost) <= 2);
+  // No intersections. Four arcs need interval checks and the four
+  // axis-aligned lines can use their point keys alone.
+  expect(charges).toEqual([28, 8 * 2 * (2 + 8) + 2 * 4]);
+  expect(result.ok && result.byWall.map(Math.round)).toEqual([Math.round(11600 * Math.PI), 4400]);
+});
+
+it("still probes a cap when only the circle centre is off the grid", () => {
+  const src = plan(`room id=r circle at (0,0.00005) radius 3000
+wall partition thickness 200 { (-4000,2900) (4000,2900) }`);
+  const a = Math.acos(2799.99995 / 3000);
+  const b = Math.acos(2999.99995 / 3000);
+  expect(quantities(src).rooms[0]!.perimeter_net_mm).toBe(
+    Math.round(6000 * (Math.PI - a + b + Math.sin(a) + Math.sin(b))),
+  );
+});

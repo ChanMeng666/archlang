@@ -685,7 +685,7 @@ export function regionBoundary(
   const arcMm = net ? SAME_MM : (perimeter?.arcMm ?? ON_MM);
   const arcChecks = perimeter?.arcChecks ?? 0;
   let comparisons = measure?.pieces ?? arcChecks;
-  const seen = new PointInterner(measure ? 100 : 1);
+  const seen = new PointInterner(measure || arcChecks ? 100 : 1);
   const counted = new Map<string, Interval[] | null>();
   let area = 0;
   let uncertainty = 0;
@@ -739,7 +739,7 @@ export function regionBoundary(
         const key = `${c.t}|${ids[0]}|${ids[1]}|${keyOf(seen.get(m))}`;
         const bucket = counted.get(key);
         if (bucket === null) continue;
-        if (measure || arcChecks) {
+        if (measure || (arcChecks && (neighbours || c.t === "arc"))) {
           const candidate = { curve: c, p0, p1, mid: m };
           if (bucket) {
             // The prepaid pool covers the whole walk. A crowded bucket may
