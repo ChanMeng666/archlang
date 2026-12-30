@@ -33,11 +33,15 @@ export function toBase64Url(bytes) {
 /**
  * Full links can come from external encoders, including Python's padded urlsafe_b64encode.
  * Normalize the URL-safe digits, then let atob validate the length and any trailing padding.
- * Reject whitespace explicitly: atob would silently discard it. An empty legacy source is valid.
+ * Ignore only ASCII whitespace, as in the forgiving base64 algorithm. An empty legacy source is valid.
  */
 export function fromBase64Url(hash) {
-  if (/\s/.test(hash)) throw new TypeError("Invalid base64");
-  const bin = atob(hash.replaceAll("-", "+").replaceAll("_", "/"));
+  const bin = atob(
+    hash
+      .replaceAll(/[\t\n\f\r ]/g, "")
+      .replaceAll("-", "+")
+      .replaceAll("_", "/"),
+  );
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   return bytes;

@@ -10,7 +10,7 @@
 import { resolvePlan } from "../resolve-full.js";
 import { roundArea } from "../num-format.js";
 import { outlineRoomTotal } from "../analyze/room-union.js";
-import type { NorthDir, TitleNode } from "../ast.js";
+import type { TitleNode } from "../ast.js";
 import { TITLE_FIELD_KEY } from "../ast.js";
 import type {
   RRoom,
@@ -523,7 +523,7 @@ export function resolvedToJson(
     ...(ir.grid > 0 ? { grid: ir.grid } : {}),
     ...(scale !== undefined ? { scale } : {}),
     ...(ir.sheet ? { paper: paperJson(ir.sheet) } : {}),
-    ...(northIsDefault(ir.north) ? {} : { north: ir.north }),
+    ...(ir.northSpan || ir.north !== "up" ? { north: ir.north } : {}),
     // Emitted only when declared, so every payload a pre-site plan produced is unchanged.
     // A `site` with no `street` (RM-D144) is `siteWithoutStreet`, left out: version 1's `site`
     // requires `street` (the schema is kept), and what the block holds is reported in `dropped`
@@ -565,10 +565,6 @@ export function resolvedToJson(
   // binding for symmetry with the resolved-element filters above.
   void windowEls;
   return out;
-}
-
-function northIsDefault(n: NorthDir): boolean {
-  return n === "up";
 }
 
 /** The title block, one JSON key per `TITLE_FIELDS` word (`drawn_by`, not `drawnBy`). */

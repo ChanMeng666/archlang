@@ -93,6 +93,59 @@ test.describe("one view switch (PG-D3)", () => {
     await expect(page.locator("#status")).not.toHaveClass(/\bshow\b/);
   });
 
+  test("output tabs move focus without loading 3D until activation @engines", async ({ page }) => {
+    const chunks: string[] = [];
+    page.on("request", (r) => {
+      if (/\/assets\/preview3d-[^/]+\.js$/.test(r.url())) chunks.push(r.url());
+    });
+    await gotoEdit(page, await shareHash(SIMPLE_PLAN));
+    const group = page.getByRole("tablist", { name: "Output view" });
+    const tabs = group.getByRole("tab");
+    const state = async (focus: number, selected: number) => {
+      await expect(tabs.nth(focus)).toBeFocused();
+      await expect(tabs.nth(selected)).toHaveAttribute("aria-selected", "true");
+      await expect(group.locator('[aria-selected="true"]')).toHaveCount(1);
+      expect(await tabs.evaluateAll((els) => els.map((el) => (el as HTMLElement).tabIndex))).toEqual(
+        [0, 1, 2, 3].map((i) => (i === selected ? 0 : -1)),
+      );
+    };
+    await tabs.first().focus();
+    await state(0, 0);
+    await page.keyboard.press("ArrowRight");
+    await expect(tabs.nth(1)).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await expect(tabs.nth(2)).toBeFocused();
+    expect(chunks).toEqual([]);
+    await state(2, 0);
+    await expect(page.locator("#preview")).toHaveClass(/\bactive\b/);
+    await page.keyboard.press("Enter");
+    await state(2, 2);
+    await expect(page.locator("#factsView")).toHaveClass(/\bactive\b/);
+    await page.keyboard.press("End");
+    await state(3, 2);
+    await page.keyboard.press("ArrowRight");
+    await state(0, 2);
+    await page.keyboard.press("ArrowLeft");
+    await state(3, 2);
+    await page.keyboard.press("ArrowLeft");
+    await state(2, 2);
+    await page.keyboard.press("Home");
+    await state(0, 2);
+    expect(chunks).toEqual([]);
+    await page.keyboard.press("Tab");
+    await expect(group.locator(":focus")).toHaveCount(0);
+
+    await tabs.nth(1).focus();
+    await page.keyboard.press("Space");
+    await state(1, 1);
+    await expect(page.locator("#preview3d")).toHaveClass(/\bactive\b/);
+    await expect.poll(() => chunks.length).toBe(1);
+    await tabs.nth(2).click();
+    await expect(tabs.nth(2)).toHaveJSProperty("tabIndex", 0);
+    await expect(tabs.nth(1)).toHaveJSProperty("tabIndex", -1);
+    await expect(tabs.first()).toHaveJSProperty("tabIndex", -1);
+  });
+
   test("neither Share nor More opens an output tab: the Panels group is gone", async ({ page }) => {
     await page.goto("/");
     await waitForPlan(page);

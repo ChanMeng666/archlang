@@ -75,6 +75,7 @@ import {
   isBooleanLiteral,
   literalOf,
   MAX_NEST_DEPTH,
+  numberAtom,
   parseExpr as parseExprPratt,
   spelling,
 } from "./expr.js";
@@ -2188,9 +2189,9 @@ class Parser {
   #declName(t: Token, role?: "local" | "alias" | "component"): string {
     if (role && isBooleanLiteral(t.value)) {
       this.#report({
-        severity: "error",
-        code: "E_PARSE",
-        message: `"${t.value}" is a boolean literal. Choose another name.`,
+        severity: "warning",
+        code: "W_BOOLEAN_NAME_DEPRECATED",
+        message: `On its own, "${t.value}" is a boolean literal in expressions. Rename this declaration and its references before ArchLang 2.0, which will reject this name.`,
         span: { start: t.start, end: t.end },
       });
     }
@@ -3082,7 +3083,7 @@ class Parser {
         this.#lastIdSpan = undefined;
         const outerRefs = takeRefSpans();
         node = def.parse(this.#ctx);
-        commitRefSpans(node, outerRefs);
+        commitRefSpans(node, outerRefs, this.src);
         if (this.#lastIdSpan && (node as { id?: string }).id) recordIdSpan(node, this.#lastIdSpan);
       }
       // An ident immediately followed by "=" is an assignment.
@@ -3500,9 +3501,7 @@ const SITE_DATUM_NAME_MAX = 64;
  */
 function dimensionSides(d: Token): [Expr & { t: "num" }, Expr & { t: "num" }] {
   const x = d.value.indexOf("x");
-  const side = (value: number, text: string): Expr & { t: "num" } =>
-    /[a-z]/.test(text) ? { t: "num", value, unit: true } : { t: "num", value };
-  return [side(d.num!, d.value.slice(0, x)), side(d.num2!, d.value.slice(x + 1))];
+  return [numberAtom(d.num!, d.value.slice(0, x)), numberAtom(d.num2!, d.value.slice(x + 1))];
 }
 
 /**

@@ -9,6 +9,10 @@
  * wall curves. `./joinery.ts` then intersects bands with each other to remove the lines
  * that fall inside a neighbouring wall.
  *
+ * For a door crossing a joint, the step meter charges FOLLOW_WORK before each
+ * segment visit in pastEnd, up to MAX_SEGMENTS_ACROSS in each direction.
+ * Drawing the cut itself uses the drawing meter.
+ *
  * ## The edge vocabulary
  *
  * An {@link EdgeLoop} is a closed sequence of {@link Edge}s — a straight `line` or a
@@ -77,7 +81,8 @@ import {
   polarPoint,
 } from "./arc.js";
 import type { WallLike, WallSegment } from "../geometry.js";
-import { distPointToWallSegment, onWallReach, segBox, segmentLength, segmentsOfWall } from "../geometry.js";
+import { chargeSteps } from "../expr.js";
+import { distPointToWallSegment, mixedJambs, onWallReach, segBox, segmentLength, segmentsOfWall } from "../geometry.js";
 import type { GridBox } from "./grid-index.js";
 import { MITER_LIMIT } from "../scene.js";
 import { chargeDraw } from "../draw-meter.js";
@@ -1144,6 +1149,68 @@ type CutHost = Pick<ArcOpeningSpan, "center" | "r" | "dir" | "thc" | "half"> & {
 const onFace = ({ center, thc, d }: CutHost, turn: number, r: number): Point =>
   d ? pointAt(center.x + d.x * turn + d.y * r, center.y + d.y * turn - d.x * r) : polarPoint(center, thc + turn, r);
 
+// Do not index the walls, flatten the run or spend steps on doors which
+// stop short of a joint. Trials at a different width can still get there.
+interface DoorRun {
+  host: WallSegment;
+  segments(host: WallSegment): readonly WallSegment[];
+}
+
+/** Give each door its own reader for the two finite jambs of cutThrough. Follow at most the cut's
+ * bounded neighbourhood, including for a proposed move or width. Cache the first
+ * (resolved) position only, so lint trials cannot grow the cache or displace it. */
+export function bindDoorRun(host: WallSegment, segments: DoorRun["segments"]): void {
+  const run = { host, segments };
+  let saved: { x: number; y: number; width: number; form?: JambForm; result: [Point, Point] | null } | undefined;
+  mixedJambs.set(host, (at, width, form) => {
+    if (saved && saved.x === at.x && saved.y === at.y && saved.width === width && saved.form === form)
+      return saved.result && [{ ...saved.result[0] }, { ...saved.result[1] }];
+    const result = mixedCut(run, at, width, form);
+    saved ??= { x: at.x, y: at.y, width, form, result };
+    return result && [{ ...result[0] }, { ...result[1] }];
+  });
+}
+
+function mixedCut(run: DoorRun, at: Point, width: number, form?: JambForm): [Point, Point] | null {
+  const { host } = run;
+  const { arc, index, thickness } = host;
+  const h = thickness / 2;
+  if (!(h > 0 && width > 0) || distPointToWallSegment(at, host) > onWallReach(thickness)) return null;
+  if (arc && (!(arc.r > h) || !jambsFit(arc, width, thickness, form))) return null;
+  const half = width / 2;
+  const span: CutHost = arc
+    ? arcOpeningSpan(arc, at, width)
+    : { center: at, r: 0, dir: 1, thc: 0, half, d: unit2(sub2(host.b, host.a)) };
+  const offset = !arc || form === "parallel" ? half : 0;
+  let mixed = false;
+  const jamb = (step: 1 | -1) => {
+    const [outer, inner] = pastEnd(run, index, step, span, h, h, offset);
+    const dir = span.dir * step;
+    // On the original radius retain the centreline intersection, not the
+    // midpoint of the two concentric faces (different for parallel jambs).
+    if (!outer.tail.length && !inner.tail.length)
+      return onFace(span, dir * (arc ? jambHalf(arc, width, form) : half), span.r);
+    mixed = true;
+    const end = (f: CutFace, r: number) =>
+      f.tail.length ? edgeEnd(f.tail[f.tail.length - 1]!) : onFace(span, dir * f.turn, r);
+    const a = end(outer, span.r + h);
+    const b = end(inner, span.r - h);
+    // A jamb crossing from a line or a different circle can end on an arc. Intersect
+    // that centreline with the finite jamb. At a mitre the two faces can
+    // belong to different segments, in which case use the reveal midpoint.
+    const axis = outer.axis;
+    if (axis && axis === inner.axis) {
+      const d = sub2(b, a);
+      const t = lineCircleParams(a, d, axis.center, axis.r).find((v) => v >= 0 && v <= 1);
+      if (t !== undefined) return along(a, d, t);
+    }
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  };
+  const a = jamb(-1);
+  const b = jamb(1);
+  return mixed && (a.x !== b.x || a.y !== b.y) ? [a, b] : null;
+}
+
 /** The volume from jamb to jamb between the wall's own faces. */
 function cutThrough(
   segs: readonly WallSegment[],
@@ -1172,6 +1239,8 @@ interface CutFace {
   tail: Edge[];
   /** The jamb stands on or past a straight run. */
   bent?: boolean;
+  /** The centreline of the last curve followed, for a door hinge. */
+  axis?: Arc;
 }
 
 /** The face at radius `r` from the jamb `from` ends at to the one `to` does, with the run (`way` 1) or against it. */
@@ -1206,7 +1275,7 @@ const FOLLOW_WORK = 8;
  * segments after the host, and past {@link MAX_SEGMENTS_ACROSS}.
  */
 function pastEnd(
-  segs: readonly WallSegment[],
+  source: readonly WallSegment[] | DoorRun,
   i: number,
   step: 1 | -1,
   span: CutHost,
@@ -1214,9 +1283,11 @@ function pastEnd(
   hw: number,
   offset: number,
 ): readonly [CutFace, CutFace] {
+  const measuring = "host" in source;
+  const host = measuring ? source.host : source[i]!;
   const { center, thc, d: straight } = span;
   const own = (r: number): CutFace => ({
-    turn: offset && !straight ? jambHalf(segs[i]!.arc!, 2 * offset, "parallel", r) : span.half,
+    turn: offset && !straight ? jambHalf(host.arc!, 2 * offset, "parallel", r) : span.half,
     tail: [],
   });
   const fallback = [own(span.r + h), own(span.r - h)] as const;
@@ -1229,9 +1300,6 @@ function pastEnd(
     const d = (Math.atan2(p.y - center.y, p.x - center.x) - thc) * dir - about;
     return about + d - FULL_TURN * Math.round(d / FULL_TURN);
   };
-  const n = segs.length;
-  const ring = pointKey(segs[n - 1]!.b) === pointKey(segs[0]!.a);
-  const host = segs[i]!;
   const end = past(step > 0 ? host.b : host.a, host.arc ? Math.abs(host.arc.sweep) / 2 : 0);
   /** Millimetres along the wall's line in one turn along the host. */
   const mm = straight ? 1 : span.r;
@@ -1241,12 +1309,17 @@ function pastEnd(
   // joint, so a jamb that near to it has the next segment's wall in front of it already.
   const near = hw * (Math.SQRT2 - 1);
   if (left + near <= ON_LINE_MM) return fallback;
+  const segs = measuring ? source.segments(host) : source;
+  if (!segs[i]) return fallback;
+  const n = segs.length;
+  const ring = pointKey(segs[n - 1]!.b) === pointKey(segs[0]!.a);
   // A thinner volume (the glass in the hole) goes the way the hole does, which the wall's own faces decide.
   if (h !== hw && pastEnd(segs, i, step, span, hw, hw, offset).every((f) => f.tail.length === 0)) return fallback;
   let open = false; // does the wall end past the last segment read?
   let mixed = false; // has a straight run met a curve?
   for (let k = i, count = 0, more = true; more; k += step, count++) {
     if (count >= MAX_SEGMENTS_ACROSS) return fallback;
+    if (measuring) chargeSteps(FOLLOW_WORK);
     if (ring) k = (k + n) % n;
     const s = segs[k];
     if (!s) open = true;
@@ -1277,8 +1350,9 @@ function pastEnd(
     }
     run.push(next);
   }
-  if (mixed) chargeDraw(0, FOLLOW_WORK * run.length);
-  else if (straight) return fallback;
+  if (mixed) {
+    if (!measuring) chargeDraw(0, FOLLOW_WORK * run.length);
+  } else if (straight) return fallback;
 
   const band: BandFaces = {};
   const points = [run[0]!.a, ...run.map((s) => s.b)];
@@ -1350,7 +1424,7 @@ function pastEnd(
         const [prev, next] = [run[k - 1]!, run[k]!];
         if (dot2(travelAt(prev, prev.b), travelAt(next, next.a)) < 1 - 1e-8 || ahead(met) <= 0) return null;
       }
-      return { turn, tail, bent };
+      return { turn, tail, bent, axis: run[k]?.arc };
     }
     return null;
   };

@@ -143,8 +143,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Shared plans keep a leading byte order mark. Full links accept standard base64 as
   well as base64url, with optional padding. The playground and embedded viewer warn
   before showing a fallback plan if an inline link cannot be read.
-  The public `decodePlanHash` function in `@chanmeng666/archlang/link` now rejects
-  characters it previously ignored, including newlines and `!`.
+  The public `decodePlanHash` function in `@chanmeng666/archlang/link` ignores
+  ASCII whitespace and now rejects invalid characters such as `!`.
 
 ### Added
 
@@ -184,7 +184,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `scope.unmeasured` includes `/rooms` and `subscores.rooms` is 0. Counts by room
   concept, room areas, windows and fixtures also stay unmeasured and earn no credit.
 - A room count of `{ "max": 0 }` now accepts zero matching rooms. Brief feedback tells
-  you how many extra rooms to remove, includes the width in the window example and
+  you how many rooms to remove after allowing up to one extra hall or corridor per
+  storey. It includes the width in the window example and
   suggests a way onto a cut-off floor before adding interior doors. When furniture
   moves go in circles, `repair` asks you to move the piece manually.
 - `fix` keeps comments and blank lines after a counted loop's increment.
@@ -193,9 +194,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rewrites that would remove intervening settings, imports or components.
 - On files with mixed LF and CRLF, `fmt` keeps the endings of repeated comments
   that become identical after indentation changes, even without a final newline.
-- Older plans that use `true` or `false` as a `let` name, component name, parameter,
-  loop variable or alias now report a syntax error. Rename the declaration and its
-  references, for example to `flag`. Room IDs can still use either spelling.
 - A dotted local name now gets a hint you can use inside the component.
   Assigning to a built-in name without a binding of your own now reports an error.
 - Ranges report an error when a unit step would repeat or skip an integer beyond ±2⁵³.
@@ -316,6 +314,131 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Horizontal and sloping walls now share a corner hint. Corner hints also recognise
   a repeated first point and a straight turn on a wall with an arc elsewhere.
   Suggested moves check adjoining walls even in a tie.
+- `repair` and `fix` keep the precision of numbers you wrote. Moving a bed no longer
+  makes a room guarded by `if 0.0004 > 0` disappear. Attaching a door to a wall
+  keeps its width expression, and a small head height is written without an exponent.
+  `repair` keeps your indentation, comments and line endings. `reroll` rounds the
+  step it calculates, so `200.2` stays readable. `describe()` now shows the full
+  precision of numbers in `keep` rules, even when it rounds the reported difference.
+- `repair` now moves furniture out of a door's swing even without a grid,
+  with bounded work on fine grids. It checks for remaining obstructions
+  on the first run. The CLI and playground can repair local furniture
+  in plans with imports. Library callers can pass an optional `World` to
+  `repair(source, world)`. Imported files stay untouched. The source and hash
+  in `repair --json` now match the bytes written to disk, even with mixed
+  line endings or a literal carriage return in a name. If the corrected plan
+  fails to compile, the preview returns `ok: false` and exits with status 2.
+- Plan JSON keeps an explicit `north up` so drafting does not ask again. Importing
+  JSON now warns when a field has no effect, such as a swing on a window or hatch
+  settings on a solid wall. `md --in-place` recognises CR, LF and CRLF and keeps
+  the original line endings. In CRLF documents, `extractArchBlocks()` now joins
+  the lines of each block's `source` with LF. Ordinary `md` output keeps the
+  CRLF after each replacement image. `transform --scale` checks each coordinate
+  separately, including negative values, metric units and openings placed by
+  point. For distances along a wall, it checks the position before grid snapping,
+  even when a loop or an expression sets the distance. It also keeps fractional
+  grids such as 0.5 mm and 2.5 mm.
+
+### Fixed
+
+- `archlang impact` now lists a still-failing `keep` under `broke` when its grade changes from
+  `hard` to `soft` or `advisory`, and shows both limits when a matched requirement changes.
+
+### Fixed
+
+- A garden gate opens its full width when a fence meets the closed leaf within
+  1 mm, even on a slant. A fence crossing only the swing stays closed.
+- A deck covering water no longer makes a narrow gap in a fence passable. The gap
+  check measures only the exposed parts of a water edge.
+- `W_BALCONY_NO_DOOR` uses each door or window's own wall thickness. A thicker wall
+  elsewhere can no longer put that opening within reach of the balcony.
+- The SVG north arrow keeps bearings such as 44.999° instead of rounding them to 45°.
+- The reference explains where polygon labels start, how a two-point fence with
+  `close` is measured and why a curved room can miss a thin outdoor overlap.
+- `finish`, `fix` and `repair` refuse to write a plan to another directory with `-o`
+  if an imported file would be missing or have different contents there.
+- `dim faces` and `dim clear` prefer walls that cross the measurement line and keep
+  endpoints already on the requested face. They ignore fully open `open between`
+  boundaries and warn with `W_DIM_NO_WALL` if an endpoint has no wall to measure to.
+- Round rooms no longer add partition ticks along the circle. With only curved walls,
+  automatic dimensions skip overall spans that end on a curved wall, including its
+  inner face. Spans between straight room edges and the curve call-outs remain.
+
+### Added
+
+- In the repository only: the editor host example checks a partition move in a second process.
+  It keeps the last confirmed door width and rejects a matching pair of outdated instructions
+  and source text.
+### Changed
+
+- The 3D and web component READMEs now point to the core package's window width check
+  and show how to edit the example so both minimums pass.
+- In the repository only: `scripts/time-per-step.mjs` compares time per unit of work
+  across three sizes of each plan family and reports ratios by stage.
+- A 900.055 mm window now reads `900.06` on both the dimension chain and the
+  opening schedule, including after reflection. A hand dimension of 1024.215 mm
+  now reads `1024.22`.
+- `arch takeoff` rounds 87.5 m² with 5.32% waste to 92.16 m². Markdown and CSV
+  keep the full waste percentage, so a rate such as 10.004% agrees with JSON.
+- When two hatch labels round to the same name, the legend prints their full
+  scales and angles. Other hatch labels keep their usual precision.
+
+### Changed
+
+- Computed values halfway between grid lines now snap away from zero, even when
+  arithmetic leaves them just short. A value can move one grid step farther than
+  in 1.83.0. For example, with `let IN = 25.4` and `grid 1`, `322.5*IN` now snaps
+  to 8192 mm instead of 8191 mm. A half-step gap that used to disappear can now
+  separate two rooms. In that case `walls from rooms` reports `E_ROOMS_NOT_TILING`,
+  just as it does with explicit coordinates. Use `gap 0` for adjoining rooms or
+  specify a whole number of grid steps for a deliberate gap.
+
+### Fixed
+
+- Moving a fence or balcony no longer drops a post at a half-spacing.
+- Doors crossing a joint between curves or between a curve and a straight wall
+  now swing from the cut jambs. DXF keeps circulation paths dashed. The CLI
+  and library (`toDxf` with `onDiagnostic`) report truncated room metadata.
+  PDF skips zero-width strokes and warns when it reduces a sheet's scale to keep
+  both sides within 14,400 points. The scale row uses the sheet's wording for
+  `not_to_scale`, including when the PDF is saved as a picture.
+  Improved input validation.
+- Type errors in conditions, coordinates and sizes now point to the offending number or
+  boolean. Syntax errors in string templates point inside the string, including after escapes.
+- Rooms named `top-left`, `right-of` or another compound keyword now support references
+  such as `top-left.cx` and `right-of.top`. Plan JSON also round-trips wall
+  selectors such as `segment containing top-left.top`.
+- Function name suggestions check the argument count. Built-ins such as `len` now
+  skip variable suggestions of the wrong type.
+- Briefs now check straight-sided room areas on a 0.000001 mm coordinate grid.
+  Moving a component by a tenth of a millimetre no longer changes the result at
+  a half-square-millimetre tie. Totals also keep fractional areas when other rooms overlap.
+- Site coverage and floor area ratio checks round exact half-millionths up for
+  straight outlines. Axis-aligned setbacks now report a 0.0005 mm shortfall as
+  0.001 mm even when the lot starts at a fractional coordinate.
+  A lot with no area at this precision is now reported as unmeasured.
+- `keep fixed` now reports a 0.0005 mm difference at a rectangular room's right
+  or bottom edge as 0.001 mm even when the room starts at a fractional coordinate.
+- In the 3D preview, separate floor openings stay open in either order, even when
+  one fits into the bend of an L-shaped opening. Short windows keep their glass
+  under the slab above. Paired corner windows share the wall below and above them.
+  Their linings and sills meet on the diagonal. Curved window frames fit thin walls.
+  Furniture follows a raised floor, including when placed by coordinates. Outdoor
+  mounting heights use the ground at each piece.
+
+### Changed
+
+- Common mistakes now explains why a sliding door can still have a blocked approach and
+  why two diameter labels can coincide after mirroring.
+- In the repository only: tests reproduce the diagnostics in both Common mistakes tables
+  through the CLI, check their fixes and cover the exit codes and curve dimensions.
+
+### Deprecated
+
+- Older plans that use `true` or `false` as a `let` name, component name, parameter,
+  loop variable or alias still compile with a `W_BOOLEAN_NAME_DEPRECATED` warning.
+  Rename the declaration and its references before 2.0, for example `as true` to
+  `as wing` and `true.r` to `wing.r`. Leave boolean literals and room IDs unchanged.
 
 ### Fixed
 

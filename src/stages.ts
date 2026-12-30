@@ -81,6 +81,7 @@ export const COMPILE_WARNING_STAGES: Readonly<Record<string, AuthoringStage>> = 
   // What reading a Plan JSON document settled for it: a repeated id, a `swing` that is not read.
   W_JSON_RENAMED_ID: "brief",
   W_JSON_SWING_CONFLICT: "brief",
+  W_BOOLEAN_NAME_DEPRECATED: "brief",
   W_WHILE_DEPRECATED: "brief",
   W_REASSIGN_DEPRECATED: "brief",
   // The plan's own `axes`, which belong to the brief.
@@ -126,6 +127,8 @@ export const COMPILE_WARNING_STAGES: Readonly<Record<string, AuthoringStage>> = 
   // A furniture word that is close to a catalogued kind (RM1.4, U.3).
   W_UNKNOWN_FURNITURE: "fixtures",
   // The sheet: style, fonts, labels, dimensions, scale, accessibility metadata.
+  W_DXF_XDATA_TRUNCATED: "drafting",
+  W_PDF_SCALE_REDUCED: "drafting",
   W_CJK_FONT_MISSING: "drafting",
   W_GLYPH_UNSUPPORTED: "drafting",
   W_DUP_ACC_METADATA: "drafting",

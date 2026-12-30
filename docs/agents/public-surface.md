@@ -671,7 +671,7 @@ Totals: 817 exports (268 values, 549 types), 485 flagged (64 values).
 | `DoorLike` | type | none |
 | `DoorSwing` | type | `test` |
 | `doorLeaves` | value | `packages/archlang-3d`, `test`, `tools` |
-| `doorSwing` | value | `packages/archlang-3d`, `test` |
+| `doorSwing` | value | `packages/archlang-3d`, `test`, `tools` |
 
 ## `src/geometry/arc.ts`
 
@@ -805,7 +805,7 @@ Totals: 817 exports (268 values, 549 types), 485 flagged (64 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `clearCache` | value | `playground`, `test`, `tools` |
+| `clearCache` | value | `playground`, `scripts`, `test`, `tools` |
 | `parse` | value | `docs-site`, `packages/archlang-3d`, `packages/mcp`, `playground`, `src/cli`, `test`, `tools` |
 
 ## `src/input-limit.ts`
@@ -1221,7 +1221,7 @@ Totals: 817 exports (268 values, 549 types), 485 flagged (64 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `RepairChange` | type | `dataset` |
+| `RepairChange` | type | `dataset`, `test` |
 | `RepairNote` | type | `dataset` |
 | `RepairResult` | type | `playground` |
 | `repair` | value | `dataset`, `docs-site`, `eval`, `packages/mcp`, `playground`, `src/cli`, `test` |

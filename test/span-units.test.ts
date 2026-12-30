@@ -9,7 +9,9 @@ import {
   type Diagnostic,
   diagnosticToJson,
   lint,
+  makeVirtualWorld,
   offsetToLineCol,
+  parse,
   reroll,
   type Span,
 } from "../src/index.js";
@@ -80,6 +82,97 @@ describe("spans count UTF-16 code units", () => {
     const labels = (o: number): string[] => completion(src, o).map((i) => i.label);
     expect(labels(at)).toContain("exterior");
     expect(labels(Buffer.byteLength(src.slice(0, at), "utf8"))).not.toEqual(labels(at));
+  });
+});
+
+describe("literal type errors (RM9.746 F3)", () => {
+  it.each([
+    ["if (1) {}", "1", "false"],
+    ["while 0 {}", "0", "false"],
+    ["if 5ft6in {}", "5ft6in", "false"],
+    ["room at (true,0) size 1mx1m", "true", "100"],
+    ["room at (0,false) size 1mx1m", "false", "100"],
+    ["room at (0,0) size true x 1m", "true", "1m"],
+    ["room at (0,0) size 1m x false", "false", "1m"],
+    ["let x = 1 + true", "true", "2"],
+    ["let x = !12", "12", "false"],
+    ["let x = if 4 { 0 } else { 2 }", "4", "false"],
+    ["let x = [3][false]", "false", "0"],
+    ["let x = 5[0]", "5", "[5]"],
+    ["let x = 1 && true", "1", "true"],
+    ["let x = false || 1", "1", "false"],
+    ["let x = false..3", "false", "0"],
+    ["let x = 1..true", "true", "3"],
+    ["for i in 9 {}", "9", "[1]"],
+    ["let x = max(2, true)", "true", "3"],
+    ["let x = len(42)", "42", '"ab"'],
+  ])("locates the literal in %s", (body, word, correction) => {
+    const src = 'plan "中文🏠" { ' + body + " }";
+    const start = src.indexOf(word);
+    const d = only(compile(src).diagnostics, "E_TYPE");
+    expect(d.span).toEqual({ start, end: start + word.length });
+    expect(compile(src.slice(0, start) + correction + src.slice(start + word.length)).errors).toEqual([]);
+  });
+
+  it("counts a leading BOM in the literal offset", () => {
+    const src = '\uFEFFplan "屋🏠" { if 42 {} }';
+    const start = src.indexOf("42");
+    expect(only(compile(src).diagnostics, "E_TYPE").span).toEqual({ start, end: start + 2 });
+    expect(compile(src.replace("42", "true")).errors).toEqual([]);
+  });
+
+  it("locates a bad component coordinate in its imported file", () => {
+    const src = 'plan "main" { import "lib.arch": box\n place box() as b at (0,0) }';
+    const lib = 'plan "库🏠" { component box() { room at (true,0) size 1mx1m } }';
+    const run = (body: string) => compile(src, { world: makeVirtualWorld({ "lib.arch": body }), noCache: true });
+    const start = lib.indexOf("true");
+    expect(only(run(lib).diagnostics, "E_TYPE")).toMatchObject({
+      file: "lib.arch",
+      span: { start, end: start + 4 },
+    });
+    expect(run(lib.replace("true", "0")).errors).toEqual([]);
+  });
+
+  it("keeps the public parse tree free of literal metadata", () => {
+    const stmt = parse('plan "P" { room at (true,0) size 1mx1m }').plan!.body[0]!;
+    expect(stmt.kind).toBe("room");
+    if (stmt.kind !== "room") throw new Error("Expected room");
+    expect(stmt.at).toStrictEqual({ x: { t: "bool", value: true }, y: { t: "num", value: 0 } });
+    expect(stmt.size?.w).toStrictEqual({ t: "num", value: 1000, unit: true });
+  });
+});
+
+describe("syntax inside string templates (RM9.746 F4)", () => {
+  it.each([
+    ["", "}", "", "\\}"],
+    ["中🏠", "{", "", "\\{"],
+    ["中{1 ", "@", "}", ""],
+    ["\\{字\\}\\n{1+", "}", "", "2}"],
+    ['中🏠\\"{', "}", "", "3}"],
+    ["{2}\\n{1 ", "22", "}", "+22"],
+    ["\\{\\}中{1+", ")", "}", "2"],
+    ["{len(", "\\", ")}", "[1]"],
+  ])("points inside the raw source after %s at %s", (left, bad, right, fix) => {
+    const prefix = 'plan "🏠" { let a="' + left;
+    const suffix = right + '" room at (0,0) size 1mx1m }';
+    const d = only(compile(prefix + bad + suffix).diagnostics, "E_PARSE");
+    expect(d.span).toEqual({ start: prefix.length, end: prefix.length + bad.length });
+    expect(compile(prefix + fix + suffix).errors).toEqual([]);
+  });
+
+  it("counts both CR and LF before a missing interpolation operand", () => {
+    const src = 'plan "家" {\r\n  let a="中🏠\\n{1+}"\r\n}';
+    const start = src.indexOf("}");
+    expect(only(compile(src).diagnostics, "E_PARSE").span).toEqual({ start, end: start + 1 });
+    expect(compile(src.replace("1+", "1+2")).errors).toEqual([]);
+  });
+
+  it("keeps the coded lexer error alongside the first bad character", () => {
+    const huge = "9".repeat(400);
+    const src = 'plan "p" { let a="\\n中{1 @ ' + huge + ' $}" }';
+    const ds = compile(src).diagnostics;
+    expect(text(src, only(ds, "E_PARSE").span!)).toBe("@");
+    expect(text(src, only(ds, "E_NON_FINITE").span!)).toBe(huge);
   });
 });
 

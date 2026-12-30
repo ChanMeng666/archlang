@@ -355,7 +355,9 @@ export const STAIR = digestTable("STAIR", [
   // RM9.718 (was 0fb6ebc0). W_HABITABLE_NO_WINDOW hint only.
   ["d9ab6b2ab66789e085843dea5e7f9135efeb981746d834ae5eca6c3a7107a196", "inline:clauses"],
 
-  ["4df881b97667921f10ebabdc0ef5a593c8f5fbc8724a8fba1bd396d9554b8d05", "inline:curve-call-outs"],
+  // RM9.737 C1 removes 48 partition spans sampled from a circular room with no written corners.
+  // Previous digest 4df881b97667921f10ebabdc0ef5a593c8f5fbc8724a8fba1bd396d9554b8d05
+  ["ba4056a1baf69018ee57c1f2634dbce21b717abba9abf4c760c7739c1b9f55aa", "inline:curve-call-outs"],
 
   // net room stamps and basis note (was ffcbcbe4); H10: +15 ring scan, +8 overlap; `centreline_at`, see test/byte-identity-baseline.ts
   // RM9.718 (was 33a2c219). W_HABITABLE_NO_WINDOW hint only.

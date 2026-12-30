@@ -336,6 +336,8 @@ export interface SceneNode {
   paint: Paint;
   lineWeight?: LineWeight;
   lineType?: LineType;
+  /** Named CAD equivalent when the drawing has a custom dash pitch. */
+  cadLineType?: LineType;
   layerName?: string;
   /** Drawn by an opt-in overlay on a layer the plan itself also draws on (a gable's ridge on `A-ROOF`):
    *  the DXF and the PDF write it after everything else, so it renumbers and moves nothing (RM-D241). */

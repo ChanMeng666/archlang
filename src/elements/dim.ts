@@ -22,7 +22,7 @@ import { add, length, mul, normal, projectToWallFace, segmentsOfWall, sub, unit 
 import { type Arc, arcPointAt, diameterText, radiusText } from "../geometry/arc.js";
 import { dimText } from "../statement-print-placed.js";
 import { reprint } from "./reprint.js";
-import { fmt2 } from "../num-format.js";
+import { fmt2, fmtMm } from "../num-format.js";
 import { type SheetText, sheetText } from "../sheet-text.js";
 import { parseSegmentSelect, segmentSelectText } from "../segment-select.js";
 import { DIM_TEXT_GAP, textWidth } from "../text-metrics.js";
@@ -314,9 +314,7 @@ export const dim: ElementDef = {
           code: "W_DIM_NO_WALL",
           message: `${which} of this \`dim ${n.ref}\` has no wall across the measurement axis — the written point is measured as-is.`,
           hints: [
-            "Put the endpoint on the centerline of the wall the measurement runs into, or drop the `" +
-              n.ref +
-              "` keyword.",
+            `Drop \`${n.ref}\` and write both endpoints directly. A fully open \`open between\` boundary has no face.`,
           ],
           ...(n.span ? { span: n.span } : {}),
         });
@@ -451,7 +449,7 @@ function measureCurve(n: DimNode, ctx: ResolveCtx): RDim | null {
     if (!room) return err("names no room in this plan");
     if (!room.circle) return err("names a room that is not circular — `diameter` measures a `room circle`");
     chargeSteps(1);
-    const dm = diameterDim(room.circle, fmt2);
+    const dm = diameterDim(room.circle, fmtMm);
     dm._curve = { target: room.id };
     return dm;
   }
@@ -493,7 +491,7 @@ function measureCurve(n: DimNode, ctx: ResolveCtx): RDim | null {
     return err(`has ${arcSegs.length} arc edges — add \`segment <n>\` to say which one`);
   }
   chargeSteps(1);
-  const dm = radiusDim(seg.arc!, fmt2);
+  const dm = radiusDim(seg.arc!, fmtMm);
   dm._curve = { target: seg.wallId, segment: seg.index };
   return dm;
 }

@@ -46,6 +46,7 @@ import type { Point } from "./ast.js";
 import { labelField } from "./elements/drawing-facets.js";
 import { boardsFieldsUsed, boardsLegendFields, floorMaterialsUsed, hatchedWalls, hatchesUsed } from "./hatches.js";
 import { attachSceneWalls, lowerWallSet } from "./wall-lowering.js";
+import { arcExtremes } from "./geometry/arc.js";
 import { type KeptJoin, keepFor } from "./geometry/joinery-keep.js";
 import { coreBandNodes } from "./elements/wall-core-band.js";
 import { soilBandNodes } from "./elements/wall-soil-band.js";
@@ -53,6 +54,7 @@ import { openBoundaryIds } from "./opening-junctions.js";
 import type { FacadeOpening, Side, SideGeom } from "./facade.js";
 import {
   SIDES,
+  TICK_TOL,
   cleanTicks,
   facadeAt,
   facadeOpenings,
@@ -133,7 +135,7 @@ import { DEFAULT_THEME, THEMES, mergeTheme, sanitizeTheme, derivePoche } from ".
 import type { Theme } from "./theme.js";
 
 /** Deterministic mm formatter for computed label text (round 2dp, strip zeros, no -0). */
-import { fmt2 as fmtMm, roundArea } from "./num-format.js";
+import { fmtMm, roundArea } from "./num-format.js";
 import { PLAIN_SHEET_TEXT, sheetText } from "./sheet-text.js";
 import { maxOf, pushAll, spliceAll } from "./many.js";
 
@@ -410,6 +412,39 @@ function emitChain(side: SideGeom, ticks: readonly number[], offset: number, dim
 }
 
 /**
+ * With no straight walls, check whether each end of an overall span reaches
+ * the curved wall band. A straight room edge reaching the end takes priority,
+ * even at the tip of a half-annulus.
+ * An unrelated arc outside the measured span supplies neither end.
+ */
+function arcBoundsSpan(g: SideGeom, across: SideGeom, rooms: readonly RRoom[]): boolean {
+  if (!rooms.length) return true;
+  const along = g.axis === "h" ? "x" : "y";
+  const cross = along === "x" ? "y" : "x";
+  const onArc = (at: number) => {
+    // Reconstructing the far end as origin + size can round a translated corner.
+    const atEnd = (v: number) => Math.abs(v - at) <= 1e-9;
+    for (const r of rooms) {
+      if (r.circle) continue;
+      if (r.edges) {
+        if (
+          r.edges.some(
+            (e) => e.t === "line" && (atEnd(e.a[along]) || atEnd(e.b[along])) && (e.a.x !== e.b.x || e.a.y !== e.b.y),
+          )
+        )
+          return false;
+      } else if (atEnd(r.at[along]) || atEnd(r.at[along] + (along === "x" ? r.size.w : r.size.h))) return false;
+    }
+    return g.profile.curves.some(({ arc, half }) =>
+      arcExtremes(arc).some(
+        (p) => Math.abs(p[along] - at) <= half + TICK_TOL && p[cross] >= across.lo && p[cross] <= across.hi,
+      ),
+    );
+  };
+  return onArc(g.lo) || onArc(g.hi);
+}
+
+/**
  * `dims auto` — GB/T 50104 exterior dimensioning: up to three parallel chains per
  * facade, ALL outside the building and all measured from the outer wall faces,
  * stepping outward from the wall.
@@ -452,9 +487,13 @@ function synthGbChains(ir: ResolvedPlan, sizes: RenderSizes, dims: RDim[]): Set<
   const mode = ir.autoDims;
   const wantOpenings = mode === "all";
   const wantAxis = mode === "rooms" || mode === "rooms clear" || mode === "all";
-  const wantOverall = mode === "overall" || mode === "all";
 
   const geoms = sideGeoms(ir, ext);
+  // A straight run can appear in just one profile. Mixed outlines keep their chains.
+  const h = geoms.bottom.profile;
+  const v = geoms.left.profile;
+  const arcsOnly = h.curves.length > 0 && h.segs.length === 0 && v.segs.length === 0;
+  const wantOverall = mode === "overall" || mode === "all";
   const onSide = openingsBySide(facadeOpenings(ir), geoms);
   const rooms = ir.elements.filter((el): el is RRoom => el.kind === "room");
 
@@ -480,16 +519,15 @@ function synthGbChains(ir: ResolvedPlan, sizes: RenderSizes, dims: RDim[]): Set<
         declared.length > 0
           ? declared
           : rooms.flatMap((r) =>
-              // A room contributes every vertex coordinate on this axis — the
-              // room boundaries it actually has. `cleanTicks` dedupes and clips, so the
-              // interior ones simply fall out; only those on the facade survive.
-              // An arc-edged ring (card ARC2) contributes its authored vertices only: a point of
-              // its tessellation is no room boundary.
-              (r.edges ? roomCorners(r) : roomRing(r)).map((p) => (g.axis === "h" ? p.x : p.y)),
+              // Only authored corners are partition ticks. A circle has none, and
+              // samples along a curved edge only describe the shape for drawing.
+              roomCorners(r).map((p) => (g.axis === "h" ? p.x : p.y)),
             );
       emitChain(g, cleanTicks(ticks, g.lo, g.hi), slotAt(1), sizes.dimFont, dims);
     }
-    if (wantOverall) emitChain(g, [g.lo, g.hi], slotAt(2), sizes.dimFont, dims);
+    if (wantOverall && !(arcsOnly && arcBoundsSpan(g, g.axis === "h" ? geoms.left : geoms.bottom, rooms))) {
+      emitChain(g, [g.lo, g.hi], slotAt(2), sizes.dimFont, dims);
+    }
     if (dims.length > before) sides.add(side);
   }
   return sides;

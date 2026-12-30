@@ -431,6 +431,28 @@ describe("feedbackForResult", () => {
     expect(check(entry, hall)).toMatchObject({ ok: true, satisfied: 1, violations: [] });
   });
 
+  it("asks for just enough removals after allowing extra circulation rooms", () => {
+    const hall = "room at (0,0) size 2000x2000 uses hall";
+    const bed = "room at (2000,0) size 3000x2000 uses bedroom";
+    const storage = "room at (5000,0) size 2000x2000 uses storage";
+    const check = (brief: Intent, keep: string, remove: string[], end = "") => {
+      const validate = (extra: string[]) =>
+        validateIntent(`plan "P" {\n${keep}\n${extra.join("\n")}\n${end}\n}`, brief);
+      const before = validate(remove);
+      const count = remove.length;
+      expect(before.violations.map((v) => v.code)).toEqual(["E_INTENT_ROOM_COUNT"]);
+      expect(feedbackForResult(before)[0]).toContain(`${count} ${count === 1 ? "room" : "rooms"} too many`);
+      expect(feedbackForResult(before)[0]).toContain("one extra hall or corridor per storey");
+      expect(validate(remove.slice(1)).ok).toBe(count === 1);
+      expect(validate([]).ok).toBe(true);
+    };
+    check({ rooms: 1 }, `${hall}\n${bed}`, [storage]);
+    check({ rooms: 0 }, hall, [storage]);
+    check({ rooms: 1, roomsInclude: [{ concept: "hall" }] }, hall, [bed, storage]);
+    check({ rooms: 0 }, "", [bed, storage]);
+    check({ rooms: 1 }, `level 0 {\n${hall}\n${bed}\n}\nlevel 1 {\n${hall}`, [storage], "}");
+  });
+
   it("counts the excess against the maximum and stops asking once the surplus is removed", () => {
     const plan = (count: number) => {
       const room = (_: unknown, i: number) => `room at (${3000 * i},0) size 2000x2000 label "Bedroom"`;

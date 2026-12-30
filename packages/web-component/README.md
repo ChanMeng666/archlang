@@ -17,6 +17,19 @@ this package adds the element and nothing else.
 
 Full usage (attributes, inline source, errors, styling): <https://archlang.uk/embed>.
 
+The drawing doesn't check your minimum window width. To try that check in a new folder,
+create a local `package.json` first so npm installs the core here even if a parent folder
+has its own `package.json`.
+
+```sh
+npm init -y
+npm install @chanmeng666/archlang
+```
+
+Follow **Check a window** in
+`node_modules/@chanmeng666/archlang/README.md`. In the example's `window.mjs`, change
+`width 1200` to `width 1400` and rerun `node window.mjs`. Both minimums now pass.
+
 **The default build depends on the core at run time.** `dist/arch-plan.js` and the site's
 `/arch-plan.js` import `@chanmeng666/archlang` on the first render: through your bundler, or from
 the pinned jsDelivr `+esm` URL. When that import fails (jsDelivr unreachable, a CSP without

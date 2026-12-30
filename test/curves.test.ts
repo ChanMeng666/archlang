@@ -516,6 +516,25 @@ suite("dimensioning a curve", () => {
     expect(sheet).toEqual(written);
   });
 
+  it.each([
+    [
+      "wall id=w exterior thickness 200 { (0,0) arc (2048.43,0) radius 1024.215 arc (0,0) radius 1024.215 }",
+      "dim radius w segment 0",
+      "R1024.22",
+    ],
+    ["room id=c circle at (4000,4000) radius 512.1075", "dim diameter c", "φ1024.22"],
+  ])("rounds the same half hundredth on written and automatic call-outs for %s", (shape, statement, expected) => {
+    const labels = (mode: string) => {
+      const out = compile(`plan "P" {\n  ${shape}\n  ${mode}\n}`);
+      expect(out.errors).toEqual([]);
+      return out.scene!.nodes.flatMap(({ layer, prim }) =>
+        layer === "dims" && prim.t === "text" && /^[Rφ]/.test(prim.value) ? [prim.value] : [],
+      );
+    };
+    expect(labels(statement)).toEqual([expected]);
+    expect(labels("dims auto overall")).toEqual([expected]);
+  });
+
   it("letters written radii and diameters with the sheet decimal mark before matching", () => {
     const body = `sheet text { decimal "," }
   ${round}.2
