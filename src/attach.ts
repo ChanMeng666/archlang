@@ -129,6 +129,7 @@ export function parseAttachPos(ctx: ParseCtx): { pos: AttachPos; end: number } {
       return { pos: { kind: "corner", edge: t.value, span: { start: t.start, end: t.end } }, end: t.end };
     }
   }
+  const start = ctx.peek().start;
   const value = ctx.parseExpr({ noModulo: true });
   // `at axis.2` alone stands on the axis, as `at axis 2` does. Read as a number it would be that
   // many mm along the wall from its start, and land somewhere else without a word; `from` and `%`
@@ -140,13 +141,27 @@ export function parseAttachPos(ctx: ParseCtx): { pos: AttachPos; end: number } {
     return { pos: { kind: "percent", value }, end: pct.end };
   }
   if (ctx.isKeyword("from")) {
-    ctx.next();
+    const gapSpan = ctx.spanFrom(start);
+    const origin = ctx.next().start;
     if (ctx.isKeyword("axis")) ctx.fail(OFFSET_NOT_AXIS);
+    // Contextual only. In particular, face.top is one name and a bare face
+    // still reaches the existing room-datum diagnostic.
+    const face =
+      ctx.peek().value === "face" &&
+      (ctx.isKeyword("start", 1) || ctx.isKeyword("end", 1) || isEdgeName(ctx.peek(1).value));
+    if (face) ctx.next();
     const t = ctx.eatIdent();
     const from: AttachFrom =
       t.value === "start" || t.value === "end"
         ? { word: t.value }
         : { datum: t.value, span: { start: t.start, end: t.end } };
+    if (face || (ctx.peek().type === "ident" && ctx.peek().value === "to")) {
+      if ("datum" in from && !isEdgeName(t.value)) ctx.fail(OFFSET_NOT_AXIS, t);
+      const jamb = { face, gapSpan, span: ctx.spanFrom(origin) };
+      ctx.eatKeyword("to");
+      const { end } = ctx.eatKeyword("jamb");
+      return { pos: { kind: "from", value, from, jamb }, end };
+    }
     return { pos: { kind: "from", value, from }, end: t.end };
   }
   const end = ctx.peek(-1).end;
@@ -610,6 +625,16 @@ export function resolveOpeningLead(
     leaf: { value: n.doorKind ? { doorKind: n.doorKind, ...(n.slide ? { slide: n.slide } : {}) } : undefined },
   });
   const none = { at: { x: 0, y: 0 }, host: null, unplaced: {} };
+  const pos = (n.between ?? n.attach!).pos;
+  if (pos.kind === "from" && pos.jamb) {
+    ctx.diag({
+      severity: "error",
+      code: "E_OPENING_DATUM",
+      span: pos.jamb.span,
+      message: "Near-jamb placement is unavailable",
+    });
+    return none;
+  }
   if (n.between) return placeBetween(n.between, kind, width, rel, what) ?? none;
   const attach = n.attach!;
   noteIdUse("wall", attach.wall, attach.wallSpan);
