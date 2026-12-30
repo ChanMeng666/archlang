@@ -10,7 +10,8 @@
  * describes as the same plan with them blanked). The weak law is `./keep-site-byte-identity.test.ts`.
  */
 import { resolveAll } from "../src/resolve-full.js";
-import { describe as suite, expect, it } from "vitest";
+import { describe as suite, expect, it, vi } from "vitest";
+import * as siteMetrics from "../src/analyze/site-metrics.js";
 import { compile, describe, format, impact, lint } from "../src/index.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { evaluationSteps } from "../src/ir/side-table-reads.js";
@@ -234,6 +235,23 @@ suite("keep site setback", () => {
 });
 
 suite("keep site coverage and far", () => {
+  it("measures the lot once for coverage and FAR together, only when a ratio is measured", () => {
+    const area = vi.spyOn(siteMetrics, "lotArea");
+    try {
+      const far = "  keep site far max 1";
+      const coverage = "  keep site coverage max 40%";
+      stepsOf(plan(LOT, HOUSE, "  keep site setback front 1m"));
+      stepsOf(plan(LOT, far));
+      expect(area).not.toHaveBeenCalled();
+      stepsOf(plan(LOT, HOUSE, far, coverage, far, coverage));
+      expect(area).toHaveBeenCalledTimes(1);
+      stepsOf(plan(LOT, HOUSE, coverage, far));
+      expect(area).toHaveBeenCalledTimes(2);
+    } finally {
+      area.mockRestore();
+    }
+  });
+
   // The house's outer faces: 10200 × 12200 = 124.44 m² on a 600 m² lot = 0.2074.
   it("reads the ground inside the outer faces over the lot, exactly on the number", () => {
     const k = one(plan(LOT, HOUSE, "  keep site coverage max 20.74%"));
@@ -1074,7 +1092,7 @@ suite("keep site: budget", () => {
     // 8 × 8: 18 walls, 65 loops. Counted, never timed.
     const bare = stepsOf(plan(BIG, grid(8)));
     const one1 = stepsOf(plan(BIG, grid(8), "  keep site coverage max 90%"));
-    expect(one1 - bare).toBe(23125);
+    expect(one1 - bare).toBe(23125 + 4); // One step per lot vertex, once.
     expect(one(plan(BIG, grid(8), "  keep site coverage max 90%"))).toMatchObject({ holds: true, measured: 0.041006 });
     // Every further site keep reads the same outlines, outside-lot reading and union.
     const four = stepsOf(
@@ -1126,9 +1144,9 @@ suite("keep site: budget", () => {
       "  keep site far max 12",
       ...levels,
     );
-    expect(cover - bare).toBe(659578);
+    expect(cover - bare).toBe(659578 + 4); // One four-vertex lot.
     // The setback's own pass, the far's edges and three more statements: no second union.
-    expect(stepsOf(all) - bare).toBe(661810);
+    expect(stepsOf(all) - bare).toBe(661810 + 4);
     expect(keepsOf(all).map((k) => [k.holds, k.measured])).toEqual([
       [true, undefined],
       [true, 0.1512],

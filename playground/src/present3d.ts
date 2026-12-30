@@ -4,8 +4,8 @@ import type { mountWalk } from "./walk3d.js";
 import { icon, iconButton } from "./stage3d.js";
 import { closePanel, isPanelClosing, openPanel, shutPanel, swapPanelBody } from "./panel-motion.js";
 import { sourceDigest } from "./source-digest.js";
-import { b64urlToBytes, LINK_INFLATE_CAP_BYTES } from "./share.js";
-import { bytesToB64url, encodeSrc } from "./share-write.js";
+import { b64urlToBytes } from "./share.js";
+import { bytesToB64url, encodeSrc, fitsFullLink } from "./share-write.js";
 import { levelFromHash } from "./levels.js";
 import { type Bookmark, type Shot, MAX_VIEWS, modes, readBookmarks, readShot } from "./viewpoints.js";
 import { tourControls } from "./tour3d.js";
@@ -403,8 +403,7 @@ export function presentationTools(
   }
   async function share() {
     const { source } = binding!;
-    if (new TextEncoder().encode(source).length > LINK_INFLATE_CAP_BYTES)
-      return message("This plan is too large for an inline link.");
+    if (!fitsFullLink(source)) return message("This plan is too large for an inline link.");
     const token = bytesToB64url(new TextEncoder().encode(JSON.stringify(current())));
     const url = location.origin + location.pathname + (await encodeSrc(source)) + "&3d&camera=" + token;
     try {

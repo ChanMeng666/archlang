@@ -9,7 +9,7 @@
  * and requires the same text or the same refusal code for every case, and the same cap.
  */
 import { readFileSync, realpathSync, statSync } from "node:fs";
-import { dirname, isAbsolute, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, relative, resolve } from "node:path";
 import { utf8ByteLength, type World } from "@chanmeng666/archlang";
 
 /**
@@ -62,6 +62,17 @@ function nearestRealAncestor(p: string): string | null {
  * written form leaves the roots is refused before the file system is touched.
  */
 export function makeNodeWorld(baseDir: string, root: string = process.cwd()): World {
+  return nodeWorld(baseDir, root);
+}
+
+/** Stdin has no entry file. File inputs also need to recognize imports back to the entry. */
+export function worldForInput(input: string): World {
+  if (input === "-") return makeNodeWorld(process.cwd());
+  const path = resolve(input);
+  return nodeWorld(dirname(path), process.cwd(), basename(path));
+}
+
+function nodeWorld(baseDir: string, root: string, entry?: string): World {
   const roots = [resolve(root), resolve(baseDir)].flatMap((r) => {
     const real = realOrNull(r);
     return real === null ? [] : [{ lexical: r, real }];
@@ -78,7 +89,7 @@ export function makeNodeWorld(baseDir: string, root: string = process.cwd()): Wo
   const inRoot = (abs: string): boolean => roots.some((r) => isWithin(r.lexical, abs) || isWithin(r.real, abs));
   const inRealRoot = (real: string): boolean => roots.some((r) => isWithin(r.real, real));
   const isArch = (p: string): boolean => /\.arch$/i.test(p);
-  const attempt = (path: string): string | WorldRefusal | null => {
+  const checkedPath = (path: string): string | WorldRefusal | null => {
     // A NUL cannot name a file; refusing it here keeps `fs` from throwing on it.
     if (path.includes("\0")) return null;
     const abs = resolve(baseDir, path);
@@ -91,6 +102,28 @@ export function makeNodeWorld(baseDir: string, root: string = process.cwd()): Wo
     }
     if (!inRealRoot(real)) return outside(path);
     if (!isArch(real)) return notArch(path);
+    return real;
+  };
+  const entryPath = entry === undefined ? undefined : resolve(baseDir, entry);
+  let identity: import("node:fs").BigIntStats | undefined;
+  const isEntry = (path: string): boolean => {
+    if (entryPath === undefined) return false;
+    // A prospective output may not exist yet. Other aliases must pass the same
+    // root and extension checks as a read before we compare file identities.
+    if (resolve(baseDir, path) === entryPath) return true;
+    try {
+      const real = checkedPath(path);
+      if (typeof real !== "string") return false;
+      identity ??= statSync(entryPath, { bigint: true });
+      const candidate = statSync(real, { bigint: true });
+      return identity.ino !== 0n && identity.dev === candidate.dev && identity.ino === candidate.ino;
+    } catch {
+      return false;
+    }
+  };
+  const attempt = (path: string): string | WorldRefusal | null => {
+    const real = checkedPath(path);
+    if (typeof real !== "string") return real;
     const st = statSync(real);
     if (!st.isFile()) return null;
     const tooLarge = (): WorldRefusal => ({
@@ -103,6 +136,7 @@ export function makeNodeWorld(baseDir: string, root: string = process.cwd()): Wo
     return utf8ByteLength(text) > MODULE_CAP_BYTES ? tooLarge() : text;
   };
   const world = {
+    ...(entry === undefined ? {} : { entry, isEntry }),
     read(path: string): string | null {
       let r: string | WorldRefusal | null;
       try {
