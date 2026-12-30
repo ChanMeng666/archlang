@@ -27,6 +27,7 @@ do
 done
 node report/summary.mjs
 node report/summary.mjs --paths
+node report/round.mjs
 ```
 
 The optional row name in `node report/errors.mjs span` selects a row and prints exact inputs and diagnostics. Each row runs `node <root>/dist/cli.js compile - --json` or `validate - --intent <file> --json` for a brief. Imports use a real scratch file instead of stdin. The batch driver exposes each bundle's own `runCli` in memory by replacing just the final `void main();` with an export. `REAL=1` or selecting one row also checks status and complete JSON against fresh, unmodified CLI processes. No edits to either build.
@@ -151,6 +152,7 @@ Beyond T1 and T2, the changes are expected. `FormatResult.lineEndingConflict` fo
 
 - One hall with a maximum of zero bedrooms now passes, 2 → 0. One bedroom with an explicit 0–0 range still fails but the advice changes from adding a bedroom to reducing the count to zero. Both match 186–189. B1 is the exception.
 - `plan "P" { wall id=w exterior thickness 200 { (0,0) (5000,0) } window at (2000,0) width 800 wall bad }` gives **lint --strict 0 → 2** with W_WINDOW_OFF_WALL. Replacing window with opening gives **0 → 2** with W_OPENING_OFF_WALL. The door control stays 2. Each missing reference really has no matching wall. Standalone lint adds exactly one diagnostic per missing host. `lintAfterCompile` omits it. Expected under 285–287 and 311–313.
+- `plan "P" { wall exterior thickness 200 { (1800,-2400) arc (-1800,-2400) radius 3000 cw major } room id=r at (3000,-1500) size 3000x3000 door at (3000,0) width 1200 swing into r furniture chair at (3700,0) size 300x300 }` gives **lint --strict 0 → 2**, W_SWING_OBSTRUCTED. Compile and validate under strict stay at 2, replacing W_SWING_ROOM_NOT_ADJACENT with the obstruction. The chair's near point is about 922 mm from the hinge (√(700² + 600²)), within the 1200 mm outward sweep. Expected under 230–232.
 - For lint, validate and compile, one expected warning keeps strict exit 0. With `--hide-expected`, all three change from unknown flag (3) to 0, `hidden_expected:1` and empty diagnostics. Expected under 19–24.
 - `fmt - --json` preserves CRLF instead of emitting LF. With a CR-only source and a backslash followed by CR inside the quoted plan name, **0 → 2**, `refusal:"readback"`, `changed:false`. A literal CR in the old reprint would split the string. Expected under 46–52.
 
@@ -181,6 +183,64 @@ The file scan includes all six directories from test/helpers/corpus.ts (153 file
 
 For a single pair use `node report/run.mjs core wet-009` or substitute another mode and ID. This prints the generated source and the full paired values, with SHA-256 for renderings. For batch runs the per-row JSONL records the input hash, errors, exit statuses and changed fields. The summary verifies row alignment across modes. In `--paths`, [] means any index and # means a length change. Counts overlap. A change of order alone is tracked too.
 
+## What changed by surface
+
+The following differences are expected under the indicated candidate CHANGELOG.md lines unless a finding is named. Each number counts inputs with at least one change on that surface. Differences in fields of a diagnostic array can include entries moving to another index.
+
+| Surface | Changed | Direction and basis |
+|---|---:|---|
+| SVG, default view | 314 | 151 corrected dimension chains including the single tracked file playground/test/wall-2607.arch (111–112), 150 curved door swings (230–232), 5 true full-width partitions (242–246), 8 newly accepted wall faces (96–98). |
+| `describe()` | 475 | 296 access graphs recover face contacts (35–37, 273–275, 297–302). 196 of these also change doors and circulation, 104 windows, 100 openings and input_graph. 156 add schedule_outdoor_totals (153–156). 23 reflect face parsing (96–98). |
+| All `DESCRIBE_FACTS` | 513 | Adds changes to clearances, egress, syntax and walls. Column clipping (279–280) affects 130 width measurements, including 33 more inputs than default summaries. Another five gain open.whole (242–246). |
+| `lint()` | 844 | 446 code-list changes. Removed 396 W_ROOM_DISCONNECTED, 196 W_NO_ENTRANCE, 27 W_BEDROOM_NO_WINDOW and 25 W_HABITABLE_NO_WINDOW (35–37, 273–275, 297–302), 144 W_ROOM_NOT_ENCLOSED (173–178). Added 150 W_SWING_OBSTRUCTED (230–232). 21 W_FIXTURE_FLOATING become W_FIXTURE_BACK_TO_ROOM (F1). The other 398 inputs differ in hint text. |
+| Compiler diagnostics / combined text | 23 / 882 | Only measured-face documentation rows change compile error lists. Of those, 20 also have changed warning lists. Combined text includes codes, messages, hints and catalogue fixes from compilation and lint. See inventory below. |
+| Intent | 150 | Of 1,826 briefs (1,800 generated and 26 matched eval entries), passes rise from 1,226 to 1,376. Living room and kitchen, zero bedrooms, bedroom maximum zero. All 150 pair rows drop E_INTENT_ROOM_MISSING, with changed assertions, satisfied, ok and subscores.labels (186–187). B1 is a separate feedback control. |
+| Diagnostic fixes | 21 | Only the F1 cases change the flattened edit list. Differences in a per-index fixes field can also follow an inserted warning. |
+| Plan JSON / readback | 469 / 610 | 296 edges and associated graph changes, 150 opening swing changes, 23 face diagnostic or availability changes. Readback changes come from 296 graph or lint results, 150 swings, 156 dimension changes and 8 new pages. |
+| DXF / PNG / PDF | 314 / 314 / 464 | Same 314 inputs as default SVG. PDF also collapses extra spaces on all 150 outdoor plans (53–54). The test label `Side  area` has two internal spaces, the PDF now prints one. |
+| ASCII / iso / axon | 8 each | Only the eight new face inputs produce output where none existed. No changed render warnings. |
+| Headroom overlay | 74 | Attic ridge appears along the edge on either side (56–60, 206–209). The two storeys with opposite stair directions show no changes in any mode. |
+
+### Diagnostic catalogue
+
+`node report/types.mjs` also compares every catalogue record. The changes below include the CLI's explanation strings.
+
+- E_WALL_FACE, E_WALL_FACE_GRID, E_WALL_FACE_CORNER and W_WALL_FACE_OVERRUN are new (96–98). E_ROOF_AMBIGUOUS explains unnamed exterior segments (108–110). E_OUT_OF_RANGE also covers integer steps (201–202).
+- W_DOOR_OFF_WALL, W_WINDOW_OFF_WALL and W_OPENING_OFF_WALL clarify matching host and corner advice (285–287, 314–318). W_ROOM_DISCONNECTED and W_ROOM_UNREACHABLE remove obsolete thick-wall limitations (35–37, 273–275). W_HABITABLE_NO_WINDOW explains glazed doors and roof windows (214–215). W_FURNITURE_WALL_COLLISION describes parallel jambs (233–236).
+- E_INTENT_INFEASIBLE adds non-overlap and distinct-count assumptions, E_INTENT_UNMEASURED covers unresolved plans, E_INTENT_ROOM_MISSING covers excess counts and E_INTENT_UNREACHABLE prioritizes getting onto the floor (179–189). See B1 for an incorrect amount and D1 for the unmentioned E_INTENT_NOT_ADJACENT example.
+
+### CLI exit codes and JSON
+
+The nine commands were evaluated on both versions for all 4,211 rows (75,798 invocations of the CLI dispatcher). Each command uses `- --json`, or the original file for an importing plan. The numbers in parentheses below count affected rows per JSON key. The return code is measured separately.
+
+| Command | Changed rows | JSON differences |
+|---|---:|---|
+| compile | 676 | summary (460), bytes (193), diagnostics (38), pages (1), written, ok, error_kind. Byte length can stay constant across different SVG. |
+| describe | 490 | Summary fields as above, including caption (204), access (296), windows (105), schedule_outdoor_totals (156). Also diagnostics (38), ok and error_kind. |
+| validate | 882 | diagnostics (882), next (557), summary (469), ok. |
+| lint and lint --strict | 873 each | diagnostics (873), summary (469), coverage (204), ok and error_kind. Coverage includes changes in family status and skipped tests after access is recovered. |
+| fix --dry-run | 829 | unfixedWarnings (826), unresolved (15), ok and error_kind. Only 21 rows change applied, passes, diff and output_hash (F1). |
+| fmt | 23 | diagnostics (23), changed, formatted, output_hash, parsed, refusal, ok and error_kind (10 each). All measured walls. |
+| suggest | 37 | diagnostics (29), ok and error_kind (8). Eight changes to suggestions including seven to candidates' insertText, one also to rationale, and one list length. Straight door hosts, fit and room ownership (260–275). |
+| repair | 115 | source, output_hash and changes on 69 inputs (F1). 46 unresolved lists change, including 36 cycle explanations (186–189) and 10 measured-face cases (96–98). |
+
+The only batch status transitions are **2 → 0**. All eight rows below change for compile, describe, validate, lint, strict lint, fix and fmt. All newly draw a wall written by its face (96–98).
+
+- docs/error-codes.md lines 3882, 3901, 3921, 7355 and 7362, each with the plan wrapper.
+- docs/language-reference.md line 1209.
+- docs/plans/product-roadmap/design/opening-by-near-edge.md line 293, wrapped.
+- docs/plans/product-roadmap/design/rooms-and-walls-by-face.md line 605, wrapped.
+
+Two more wrapped cases at docs/error-codes.md 3894 and 3914 change for fmt alone. They parse but the measured corner or grid fails resolution. Neither suggest nor repair changes exit code. The separately targeted **0 → 2** cases appear in the error table and targeted CLI section.
+
+### Round trips and exports
+
+`node report/round.mjs` separately compares each version to itself. Every emitted page goes through JSON stringify, parse, planJsonToArch and, if accepted, compile. There were 3,561 → 3,569 emitted pages. **Four import refusals in each version**, all E_JSON_SCHEMA on dotted instance IDs. See docs/language-reference.md 800–801, “A flattened document does not round-trip”, and hunt 37. For example, placing one component with one named room flattens its room ID to instance.room. No imported source then failed compilation.
+
+Counting inputs, every no-loss round trip preserved SVG bytes on every page (436 → 438). Among sources declaring a loss, 1,853 → 1,859 preserved SVG and 843 → 843 changed at least one page. The four refusals are separate. No previously faithful readback became less faithful.
+
+The export run hashes each page's `toDxf`, `renderAscii`, `toPdf` and `renderPng` output. Raster size is limited to a 320 px target on the longer axis, with a 1 px minimum width. It also hashes both projected SVG views and headroom SVG on roof sources. Hash comparisons establish byte changes. Geometric correctness was tested independently for the properties below.
+
 ## Independent geometry checks
 
 Run `node report/geometry.mjs`. It reads the seed coordinates and compares derived numbers and identities against each library. It makes 1,500 checks across 1,050 of the same generated plans. There were zero candidate misses. The old misses below include an absent field.
@@ -190,7 +250,7 @@ Run `node report/geometry.mjs`. It reads the seed coordinates and compares deriv
 | Face room has an entrance / owns the window | 104 / 104 | Inner edge is at half thickness. Door and window lie on the enclosing wall with that room immediately inside. 273–275, 297–302 |
 | Wet room has an entrance | 92 | Same contact test. Enclosure warnings also follow 173–178. See F1 separately for the fixture. |
 | Top dimension chain | 150 | dims-000 ends at 6499, past the inner face at 6814 − 410 = 6404. Old [720,6864] becomes [720,6044,820]. Clear span is 6814 − 360 − 410. 111–112 |
-| Full shared opening | 5 | pair-046 has 4923.2 − 900 = 4023.2 mm available and asks for exactly that. The whole opening flag and dimensions change in 046, 056, 082, 096 and 133. See docs/analysis.md on `open.whole` and 242–246. |
+| Full shared opening | 5 | pair-046 has 4923.2 − 900 = 4023.2 mm available and asks for exactly that. The whole opening flag and dimensions change in 046, 056, 082, 096 and 133. See docs/analysis.md 2168 on `open.whole` and 242–246. |
 | Outdoor total / rectangular polygon area | 150 / 0 | One listed patio has area width × depth. The room has area 2000.8 × 6250 = 12.505 m², printed as 12.51 on both in this orientation. 153–156, 237–239 |
 | Doorway clear width / two rooms on opposite faces | 130 / 100 | column-000 spans y=1582…2418, blocked at 2070…2270. Longest interval is max(488,148) = 488 mm, previously 836. 279–280 and 273–275 |
 | Door swings toward room on arc | 150 | At (3000,0) the tangent is vertical. The room occupies x ≥ 3000, so the leaf must swing out from the circle. JSON swing in → out and the chair is in its path. 230–236 |

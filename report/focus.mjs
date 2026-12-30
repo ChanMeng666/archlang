@@ -65,7 +65,10 @@ for (const i of [0, 1]) {
     );
     await run(kind, src, ["lint", "-", "--strict", "--json"]);
   }
+  const arc =
+    "wall exterior thickness 200 { (1800,-2400) arc (-1800,-2400) radius 3000 cw major } room id=r at (3000,-1500) size 3000x3000 door at (3000,0) width 1200 swing into r furniture chair at (3700,0) size 300x300";
   for (const cmd of ["lint", "validate", "compile"]) {
+    await run("arc " + cmd, plan(arc), [cmd, "-", "--json", "--strict"]);
     for (const hide of [false, true])
       await run(cmd + " hide=" + hide, plan(expected), [
         cmd,
