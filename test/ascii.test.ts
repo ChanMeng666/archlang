@@ -504,6 +504,7 @@ describe("ascii backend — a name takes the cells a terminal draws it in (card 
     for (const ch of "\u0600\u0601\u0602\u0603\u0604\u0605٠١٢٣٤٥٦٧٨٩\u066b\u066c\u06dd") {
       expect(row(ch)).toContain("||          \u2068" + ch + "\u2069         ||");
     }
+    expect(row("\u{10800}")).toContain("||          \u2068\u{10800}\u2069         ||");
     const clean = "||         \u2068אב\u2069         ||";
     expect(row("א\u2069ב")).toContain(clean);
     expect(row("א\u2029ב")).toContain(clean);
