@@ -756,7 +756,9 @@ export function furnishStage(
        * piece `first` holds (a multiset, by word) and every piece that defines its uses, and raises no
        * code (drafting ones included) more often than the plan with `first` (`accepted`, its codes:
        * only a first proposal the gate took is upgraded). Otherwise `first` stands, as before.
-       * The anchor and room-edge searches share {@link MAX_UPGRADE_CHECKS_PER_ROOM} and then spend remaining piece checks.
+       * In a kitchen with both named and unnamed walls, the original layout and the room-edge
+       * layout share one upgrade allowance ({@link MAX_UPGRADE_CHECKS_PER_ROOM}). Each further
+       * check spends one of the room's remaining piece checks, even on the second search.
        */
       let upgrades = MAX_UPGRADE_CHECKS_PER_ROOM;
       const upgradeOf = (
