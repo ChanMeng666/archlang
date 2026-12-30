@@ -9,7 +9,7 @@
  * through {@link fmt}; all interpolated text is escaped via {@link xml}.
  */
 
-import { pointAt } from "../algebra/coordinates.js";
+import { difference, pointAt, translated } from "../algebra/coordinates.js";
 import type { NorthDir, Point } from "../ast.js";
 import type { CompileOptions } from "../types.js";
 import type { LineType, Paint, PathLoop, RenderSizes, Scene, SceneNode } from "../scene.js";
@@ -40,7 +40,16 @@ import { type DrawRoom, MAX_DRAW_UNITS } from "../draw-budget.js";
 import { OUTDOOR_LAYERS } from "../elements/outdoor.js";
 import { segmentRectangle } from "../geometry.js";
 import { CELL_WALK_READS, fillReads, GridIndex } from "../geometry/grid-index.js";
-import { pointInPolygon, polygonsOverlap, VERTEX_EPS } from "../geometry/polygon.js";
+import { arcFromChord, arcPointAt, distPointToArc, fullCircleArc } from "../geometry/arc.js";
+import { type EdgeLoop, loopBBox, loopWinding } from "../geometry/band.js";
+import { arcParamSigned, lineCircleParams, lineLineParams } from "../geometry/intersect.js";
+import {
+  distPointToSegment,
+  distToPolygonEdge,
+  pointInPolygon,
+  polygonsOverlap,
+  VERTEX_EPS,
+} from "../geometry/polygon.js";
 import { fnv1aStream } from "../hash.js";
 import { inkWidth } from "../text-metrics.js";
 import { northBearingDeg } from "../algebra/d4.js";
@@ -443,16 +452,66 @@ interface LayerGroup {
   elements: string[];
 }
 
-interface GroundFill {
+type GroundFill = {
   box: Box;
-  ring: Point[];
+  at?: number;
   tested?: Box;
+} & ({ ring: Point[] } | { curve: EdgeLoop });
+
+/** Compare with the actual circle or arc path. Its hatch chords can miss a thin overlap.
+ * Cut each ground edge at the floor boundary. Winding is constant between cuts.
+ * If no ground edge enters the room, only a room enclosed by the ground can overlap.
+ * A point on an arc before its first contact distinguishes that case from tangency.
+ */
+function meetsCurve(ring: Point[], curve: EdgeLoop, pay: (reads: number) => void): boolean {
+  pay(ring.length + curve.length);
+  const witness = curve.find((e) => e.t === "arc");
+  let first = 1;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i]!;
+    const d = difference(ring[(i + 1) % ring.length]!, a);
+    // At most two intersections per edge, plus the two ends.
+    pay(2 + 8 * curve.length);
+    const cuts = [0, 1];
+    for (const e of curve) {
+      if (e.t === "line") {
+        const cut = lineLineParams(a, d, e.a, difference(e.b, e.a));
+        if (cut && cut.u >= 0 && cut.u <= 1 && cut.s > 0 && cut.s < 1) cuts.push(cut.s);
+      } else {
+        for (const t of lineCircleParams(a, d, e.arc.center, e.arc.r)) {
+          if (t < 0 || t > 1) continue;
+          const u = arcParamSigned(e.arc, translated(a, d, t));
+          if (u < 0 || u > 1) continue;
+          if (e === witness && u > 0) first = Math.min(first, u);
+          cuts.push(t);
+        }
+      }
+    }
+    pay(cuts.length * (1 + Math.ceil(Math.log2(cuts.length))));
+    cuts.sort((a, b) => a - b);
+    for (let j = 1; j < cuts.length; j++) {
+      const lo = cuts[j - 1]!;
+      const hi = cuts[j]!;
+      if (lo === hi) continue;
+      pay(8 * curve.length);
+      const p = translated(a, d, (lo + hi) / 2);
+      if (
+        loopWinding(curve, p) &&
+        curve.every((e) => (e.t === "line" ? distPointToSegment(p, e.a, e.b) : distPointToArc(p, e.arc)) > VERTEX_EPS)
+      )
+        return true;
+    }
+  }
+  if (!witness) return false;
+  pay(4 * ring.length);
+  const p = arcPointAt(witness.arc, first / 2);
+  return pointInPolygon(p.x, p.y, ring) && distToPolygonEdge(p, ring) > VERTEX_EPS;
 }
 
 /**
  * Plan only the exceptions to one group per layer, before emitting any SVG.
  * A blocker must be earlier in paint order but later in group order. Only the
- * opaque ground tints block. A new part sits after the floor pass, even when
+ * opaque ground tints block. A new part follows the last outdoor floor, even when
  * a rail or a label from a later pass is what first needs it.
  */
 function groundOrder({ nodes, sizes }: Scene, room: DrawRoom) {
@@ -478,35 +537,91 @@ function groundOrder({ nodes, sizes }: Scene, room: DrawRoom) {
     return box;
   }
 
+  function insert({ bounds, grid }: ReturnType<typeof index>, fill: GroundFill) {
+    const { box } = fill;
+    pay(2 + fillReads(box, grid.cellSize));
+    grow(bounds, pointAt(box.minX, box.minY));
+    grow(bounds, pointAt(box.maxX, box.maxY));
+    grid.insert(box, fill);
+  }
+
+  function overlaps({ bounds, grid }: ReturnType<typeof index>, ring: Point[], box: Box, after = -1): boolean {
+    if (!boxesMeet(bounds, box)) return false;
+    if (!grid.takesFallback(box)) pay(grid.rangeCells(box) * CELL_WALK_READS);
+    let hit = false;
+    grid.forEachBucket(
+      box,
+      (bucket) => {
+        if (hit) return;
+        pay(bucket.length);
+        hit = bucket.some((fill) => {
+          if ((fill.at ?? 0) <= after || fill.tested === box || !boxesMeet(fill.box, box)) return false;
+          fill.tested = box;
+          if ("curve" in fill) return meetsCurve(ring, fill.curve, pay);
+          // Ring scans, edge pairs and containment in both directions.
+          const a = ring.length;
+          const b = fill.ring.length;
+          pay(4 * (a + b) + 5 * a * b);
+          return polygonsOverlap(ring, fill.ring, VERTEX_EPS);
+        });
+      },
+      pay,
+    );
+    return hit;
+  }
+
+  // Only the first proposed move needs to locate the insertion point.
+  // If A-FLOR opens after the last outdoor group, no move can cross it.
+  let lastOutdoor: string | undefined;
+  let rooms: ReturnType<typeof index> | undefined;
+  function locateFloors() {
+    pay(nodes.length);
+    const seen = new Set<string>();
+    let firstRoom = nodes.length;
+    let last = -1;
+    for (let i = 0; i < nodes.length; i++) {
+      const node = nodes[i]!;
+      if (node.layer !== "floor") continue;
+      const name = layerOf(node);
+      if (name === "A-FLOR") firstRoom = Math.min(firstRoom, i);
+      if (OUTDOOR_LAYERS.includes(name) && !seen.has(name)) {
+        seen.add(name);
+        lastOutdoor = name;
+        last = i;
+      }
+    }
+    if (firstRoom > last) return;
+    pay(nodes.length - firstRoom);
+    rooms = index();
+    for (let at = firstRoom; at < nodes.length; at++) {
+      const node = nodes[at]!;
+      if (node.layer !== "floor" || layerOf(node) !== "A-FLOR") continue;
+      const { prim } = node;
+      if (prim.t === "polygon") {
+        insert(rooms, { at, box: extent(prim.pts), ring: prim.pts });
+      } else if (prim.t === "circle" || prim.t === "path") {
+        // A room has one closed boundary. Its hatch duplicates the floor.
+        pay(8 * (prim.t === "circle" ? 1 : prim.loops[0]!.edges.length));
+        const curve: EdgeLoop = [];
+        if (prim.t === "circle") curve.push({ t: "arc", arc: fullCircleArc(prim.center, prim.r) });
+        else {
+          let start = prim.loops[0]!.start;
+          for (const e of prim.loops[0]!.edges) {
+            // Scene paths split all sweeps into minor arcs.
+            const arc = e.t === "arc" && arcFromChord(start, e.to, e.r, e.sweep ? "cw" : "ccw", false);
+            curve.push(arc ? { t: "arc", arc } : { t: "line", a: start, b: e.to });
+            start = e.to;
+          }
+        }
+        insert(rooms, { at, box: loopBBox(curve), curve });
+      }
+    }
+  }
+
   function covered(first: number, ring: Point[], box: Box): boolean {
     for (let i = groups.length - 1; i > first; i--) {
       pay(1);
-      const { bounds, grid } = groups[i]!;
-      if (!boxesMeet(bounds, box)) continue;
-      if (!grid.takesFallback(box)) pay(grid.rangeCells(box) * CELL_WALK_READS);
-      let hit = false;
-      grid.forEachBucket(
-        box,
-        (bucket) => {
-          if (hit) return;
-          pay(bucket.length);
-          for (const fill of bucket) {
-            if (fill.tested === box || !boxesMeet(fill.box, box)) continue;
-            fill.tested = box;
-            // Two ring scans, edge pairs and both directions of containment
-            // (vertices and midpoints). An edge shared by two tints is clear.
-            const a = ring.length;
-            const b = fill.ring.length;
-            pay(4 * (a + b) + 5 * a * b);
-            if (polygonsOverlap(ring, fill.ring, VERTEX_EPS)) {
-              hit = true;
-              return;
-            }
-          }
-        },
-        pay,
-      );
-      if (hit) return true;
+      if (overlaps(groups[i]!, ring, box)) return true;
     }
     return false;
   }
@@ -548,17 +663,20 @@ function groundOrder({ nodes, sizes }: Scene, room: DrawRoom) {
 
         const box = extent(ring);
         let target = first;
-        let hidden = covered(first, ring, box);
-        // A soil band carries its stroke on the tint itself. Its pen can
-        // cross into a pond that just touches the unpainted contour.
-        if (!hidden && paint.stroke && prim.t !== "line") {
+        // A retaining band also has a stroke on the tint itself.
+        function touches(test: (r: Point[], b: Box) => boolean) {
+          if (test(ring, box)) return true;
+          if (!paint.stroke || prim.t === "line") return false;
           pay(8 * ring.length);
-          hidden = ring.some((p, j) => {
+          return ring.some((p, j) => {
             const edge = segmentRectangle(p, ring[(j + 1) % ring.length]!, effWidth(node, sizes), [0, 0]);
-            return covered(first, edge, extent(edge));
+            return test(edge, extent(edge));
           });
         }
-        if (hidden) {
+        const hidden = touches((r, b) => covered(first, r, b));
+        if (hidden && !lastOutdoor) locateFloors();
+        // Leave a blocked patch in its original group and index it there.
+        if (hidden && !(rooms && touches((r, b) => overlaps(rooms!, r, b, i)))) {
           let part = extra.at(-1);
           if (part?.layer !== layer) {
             pay(64);
@@ -572,14 +690,11 @@ function groundOrder({ nodes, sizes }: Scene, room: DrawRoom) {
         // A retaining band is an annotation. It can move over paving, but
         // adding one must not regroup other marks such as balcony rails.
         if (pass === "floor" && prim.t === "polygon" && !paint.stroke) {
-          const { bounds, grid } = groups[target]!;
-          pay(ring.length + fillReads(box, grid.cellSize));
-          for (const p of ring) grow(bounds, p);
-          grid.insert(box, { box, ring });
+          insert(groups[target]!, { box, ring });
         }
       }
     }
-    return { moved, extra };
+    return { moved, extra, lastOutdoor };
   } catch (error) {
     // As for knockout masks, losing a refinement must not lose the drawing.
     // Discard the whole page's plan, including any parts already reserved.
@@ -587,6 +702,10 @@ function groundOrder({ nodes, sizes }: Scene, room: DrawRoom) {
     return undefined;
   }
 }
+
+// PNG serializes the compiled Scene again without a DrawRoom. Preserve a
+// budget fallback without adding a field to public Scenes or keeping them alive.
+const originalGroundOrder = new WeakSet<Scene>();
 
 /** Serialize a {@link Scene}. */
 export function renderSvg(scene: Scene, opts: CompileOptions = {}, room?: DrawRoom): string {
@@ -670,7 +789,11 @@ export function renderSvg(scene: Scene, opts: CompileOptions = {}, room?: DrawRo
 
   const groups: LayerGroup[] = [];
   const original = new Map<string, LayerGroup>();
-  const order = scene.view ? undefined : groundOrder(scene, room ?? { units: MAX_DRAW_UNITS });
+  const order =
+    scene.view || (!room && originalGroundOrder.has(scene))
+      ? undefined
+      : groundOrder(scene, room ?? { units: MAX_DRAW_UNITS });
+  if (room && !order && !scene.view) originalGroundOrder.add(scene);
   // An axonometric's node order IS a painter's algorithm, far to near, so it goes into
   // ONE flat bucket instead — see the guard below.
   const flat: string[] = [];
@@ -685,6 +808,7 @@ export function renderSvg(scene: Scene, opts: CompileOptions = {}, room?: DrawRo
           group = { layer: lyr, elements: [] };
           groups.push(group);
           original.set(lyr, group);
+          if (lyr === order?.lastOutdoor) for (const part of order.extra) groups.push(part);
         }
         bucket = (order?.moved.get(node) ?? group).elements;
       }
@@ -736,7 +860,6 @@ export function renderSvg(scene: Scene, opts: CompileOptions = {}, room?: DrawRo
       }
       bucket.push(el);
     }
-    if (pass === "floor" && order) for (const part of order.extra) groups.push(part);
   }
   if (scene.view) {
     // **The layer grouping RE-ORDERS nodes within a pass**, and an axonometric cannot

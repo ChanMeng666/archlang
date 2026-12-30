@@ -355,3 +355,118 @@ it("keeps both pages when the drawing budget leaves no room to reorder", () => {
   expect(result.pages).toHaveLength(2);
   for (const page of result.pages!) expect(hatches(page.svg)).toEqual(["deck", "water", "grass"]);
 });
+
+const living = `outdoor planting at (20000,0) size 1000x1000
+outdoor paving at (0,0) size 12000x10000
+outdoor lawn at (1000,1000) size 10000x8000
+room id=liv at (3000,3000) size 5000x4000 label "Living" floor timber`;
+const between = `outdoor deck at (20000,0) size 1000x1000
+room id=one at (22000,0) size 3000x3000 floor tile
+outdoor lawn at (0,0) size 2000x8000
+outdoor water at (1000,1000) size 6000x5000`;
+
+it.each(placements(living))("keeps the raised lawn below the timber floor (placement %#)", (source) => {
+  const svg = draw(source);
+  expect(groups(svg).map(([id]) => id)).toEqual(["L-PLNT", "L-SITE", "L-PLNT-2", "A-FLOR", "A-ANNO-TEXT"]);
+  expect(hatches(svg)).toEqual(["planting", "paving", "grass", "timber"]);
+});
+
+it.each([
+  ["rectangular", "room id=two at (3000,3000) size 5000x4000 floor timber"],
+  ["round", "room id=drum circle at (5000,5000) radius 3000 floor timber"],
+  ["arc-edged", "room id=b polygon (0,0) (4000,0) arc (4000,4000) radius 2000 cw (0,4000) floor timber"],
+])("keeps the pond below a later %s room when A-FLOR opened between grounds", (_shape, room) => {
+  const svg = draw(plan(`${between}\n${room}`));
+  expect(groups(svg).map(([id]) => id)).toEqual(["L-SITE", "A-FLOR", "L-PLNT", "A-ANNO-TEXT"]);
+  expect(hatches(svg)).toEqual(["deck", "water", "timber", "grass"]);
+});
+
+it("indexes a blocked pond where it stayed so soil over it needs no extra group", () => {
+  const svg = draw(
+    plan(`${between}
+room id=two at (3000,3000) size 5000x4000 floor timber
+outdoor soil at (2200,1100) size 600x600`),
+  );
+  expect(groups(svg).map(([id]) => id)).toEqual(["L-SITE", "A-FLOR", "L-PLNT", "A-ANNO-TEXT"]);
+  expect(hatches(svg)).toEqual(["deck", "water", "timber", "grass", "soil"]);
+});
+
+it("only a later, intersecting room stops a lift", () => {
+  const before = `outdoor deck at (20000,0) size 1000x1000
+room id=one at (3000,3000) size 2000x2000 floor timber
+outdoor lawn at (0,0) size 8000x7000
+outdoor water at (1000,1000) size 5000x4000`;
+  for (const later of [
+    "room id=two at (6000,1000) size 3000x3000",
+    "room id=two circle at (7500,6500) radius 2000",
+    "room id=two polygon (5500,5100) (6100,5100) (6100,4500) (8000,4500) (8000,7000) (5500,7000)",
+  ]) {
+    const svg = draw(plan(`${before}\n${later}`));
+    expect(groups(svg).map(([id]) => id)).toEqual(["L-SITE", "A-FLOR", "L-PLNT", "L-SITE-2", "A-ANNO-TEXT"]);
+    expect(hatches(svg)).toEqual(["deck", "timber", "grass", "water"]);
+  }
+});
+
+it("keeps a later bare arc's bulge above the pond even without a hatch", () => {
+  const svg = draw(
+    plan(`outdoor deck at (20000,0) size 1000x1000
+room id=one at (22000,0) size 3000x3000
+outdoor lawn at (6000,0) size 2000x4000
+outdoor water at (5500,1750) size 1000x500
+room id=bow polygon (0,0) (4000,0) arc (4000,4000) radius 2000 cw (0,4000)`),
+  );
+  expect(groups(svg).map(([id]) => id)).toEqual(["L-SITE", "A-FLOR", "L-PLNT", "A-ANNO-TEXT"]);
+  expect(svg.indexOf('fill="url(#hatch-water)"')).toBeLessThan(svg.indexOf('<g id="A-FLOR"'));
+  expect(hatches(svg)).toEqual(["deck", "water", "grass"]);
+});
+
+it.skipIf(!raster)("keeps the compiled page's fallback order when rasterizing the scene", async () => {
+  const result = compileUncachedWithoutErrorCard(
+    plan(`${yard}\noutdoor water at (0,0) size 3000x2000`),
+    {},
+    undefined,
+    () => ({
+      units: MAX_DRAW_UNITS - 3 * 9,
+      diagnostics: [],
+    }),
+  );
+  expect(hatches(result.svg)).toEqual(["deck", "water", "grass"]);
+  const { renderPng, renderPngFromSvg } = await import("../src/backends/png.js");
+  const options = { scale: 0.25 };
+  const expected = await renderPngFromSvg(result.svg, options);
+  expect(Buffer.from(await renderPng(result.scene!, options)).equals(Buffer.from(expected))).toBe(true);
+});
+
+it.each([
+  ["thin secant", "at (7992,5195) size 500x2", false],
+  ["diagonal tangent", "polygon (6000,8000) (8800,5900) (9000,6500) (6200,8600)", true],
+  ["enclosed drum", "at (1000,1000) size 8000x8000", false],
+])("checks the circle itself at a %s", (_name, shape, raised) => {
+  const svg = draw(
+    plan(`outdoor deck at (20000,0) size 1000x1000
+room id=one at (22000,0) size 3000x3000
+outdoor lawn at (8200,5000) size 2000x4000
+outdoor water ${shape}
+room id=drum circle at (5000,5000) radius 3000 floor timber`),
+  );
+  expect(hatches(svg)).toEqual(raised ? ["deck", "timber", "grass", "water"] : ["deck", "water", "timber", "grass"]);
+  expect(groups(svg).filter(([, label]) => label === "A-FLOR")).toEqual([["A-FLOR", "A-FLOR"]]);
+});
+
+it("builds the room index only on a proposed move and drops the whole move on exhaustion", () => {
+  const scene = (x: number) =>
+    compile(
+      plan(`outdoor deck at (20000,0) size 1000x1000
+for i in 0..120 { room at (i * 4000,12000) size 3000x3000 }
+outdoor lawn at (0,0) size 10000x8000
+outdoor water at (${x},1000) size 3000x2000`),
+    ).scene!;
+  const clear = { units: 60 };
+  expect(hatches(renderSvg(scene(12000), {}, clear))).toEqual(["deck", "water", "grass"]);
+  expect(clear.units).toBeGreaterThan(0);
+  const tight = { units: 60 };
+  const page = scene(1000);
+  expect(hatches(renderSvg(page))).toEqual(["deck", "grass", "water"]);
+  expect(hatches(renderSvg(page, {}, tight))).toEqual(["deck", "water", "grass"]);
+  expect(tight.units).toBe(0);
+});

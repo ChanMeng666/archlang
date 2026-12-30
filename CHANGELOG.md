@@ -319,9 +319,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - In SVG and PNG plans, a distant deck no longer puts grass over a pond or hides
   a fence. Outdoor labels, step directions, balcony rails and retaining-wall soil
-  bands stay above the ground that would cover them. Raised fences stay below
-  furniture and trees. If ordering runs out of drawing budget, the page keeps
-  its original layer order.
+  bands stay above the ground that would cover them. A lawn or pond moved above
+  paving no longer covers a later room floor. Raised fences stay below furniture
+  and trees. If ordering runs out of drawing budget, the page keeps its original
+  layer order.
 
 ## [1.83.0] - 2026-12-28
 
