@@ -22,8 +22,8 @@ import {
   EXTERIOR_NODE,
   JAMB_PROBE_INSET_MM,
   onFace,
-  outwardProbe,
 } from "./connectors.js";
+import { outsideRooms, outwardProbe } from "./outward-probe.js";
 import { roomsByConnector } from "./room-index.js";
 import { pairLeaves } from "./door-pairs.js";
 
@@ -233,8 +233,7 @@ export function unwalkableGroundAt(
   tol?: number,
 ): OutdoorKind | undefined {
   if (!c.host || !outdoors.some((o) => !groundWalkable(o.surface))) return undefined;
-  const boxes = [...roomRects.values()];
-  const p = outwardProbe(c, (q, exact) => boxes.some((b) => onFace(q, b, exact)), tol)?.p;
+  const p = outsideRooms(c, roomRects, tol)?.p;
   if (!p) return undefined;
   let top: ROutdoor | undefined;
   for (let i = outdoors.length - 1; i >= 0 && !top; i--)
@@ -252,14 +251,7 @@ function closedGroundAt(
   onUncertain?: () => void,
 ): string | undefined {
   if (!c.host || !ground.mayClose(!!onUncertain)) return undefined;
-  const p = outwardProbe(
-    c,
-    (q, exact) => {
-      for (const box of roomRects.values()) if (onFace(q, box, exact)) return true;
-      return false;
-    },
-    tol,
-  )?.p;
+  const p = outsideRooms(c, roomRects, tol)?.p;
   return p && ground.closedAt(p, onUncertain);
 }
 

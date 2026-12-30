@@ -10,7 +10,7 @@ import {
   faceArc,
   arcLengthInRoom,
   alongHost,
-  faceProbeDistance,
+  faceProbe,
   connectorFaces,
   connectorConnection,
   isOnHost,
@@ -35,9 +35,8 @@ export function faceLengthInRoom(
   box: RoomBox,
   tol: number,
 ): number {
-  const arc = faceArc(host, at, from, to, side, tol);
-  if (arc) return arcLengthInRoom(arc, box);
-  const dist = faceProbeDistance(host, at, tol);
+  const { dist, arc } = faceProbe({ host, at }, tol);
+  if (arc) return arcLengthInRoom(faceArc(arc, at, from, to, side, dist), box);
   const path = [from, (from + to) / 2, to].map((s) => wallFaceProbes(host, alongHost(host, at, s), dist)[side]);
   return pathLengthInRoom(path, box);
 }

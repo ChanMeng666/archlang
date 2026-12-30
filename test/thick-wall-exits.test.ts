@@ -2,7 +2,9 @@
 import { expect, it } from "vitest";
 import { compile, describe, lint } from "../src/index.js";
 import { resolvePlan } from "../src/resolve-full.js";
-import { connectorConnection, connectorFaces, outwardProbe } from "../src/analyze/connectors.js";
+import { connectorConnection, connectorFaces } from "../src/analyze/connectors.js";
+import { outwardProbe } from "../src/analyze/outward-probe.js";
+import { reach } from "./helpers/import-walk.js";
 import { roomBox } from "../src/analyze/rooms.js";
 import type { RDoor, RRoom } from "../src/ir.js";
 
@@ -147,4 +149,10 @@ room id=a at (1000,650) size 4000x1800 uses living`;
     expect(describe(src).windows[0]!.room).toBe("a");
     expect(hint(src)).toBeUndefined();
   }
+});
+
+it("keeps the outside probe for access analysis off the playground compiler path", () => {
+  const probe = "src/analyze/outward-probe.ts";
+  expect(reach("src/describe-path.ts")).toContain(probe);
+  expect(reach("src/compile-path.ts")).not.toContain(probe);
 });
