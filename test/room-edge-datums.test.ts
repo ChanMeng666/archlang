@@ -27,6 +27,7 @@ import { link } from "../src/import.js";
 import { clearResolveCache, datumTablesOf, type RFurniture } from "../src/ir.js";
 import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { parse } from "../src/parser.js";
+import { lex } from "../src/lexer.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { NULL_WORLD } from "../src/world.js";
 import { allStoreysDigestWithDiagnostics, type CompilerApi } from "./helpers/byte-identity-digest.js";
@@ -123,6 +124,55 @@ function irOf(src: string) {
   if (!plan) throw new Error("the test plan did not parse");
   return resolve(link(plan, NULL_WORLD, BUILTIN_REGISTRY).plan, BUILTIN_REGISTRY, NULL_WORLD).ir;
 }
+
+suite("compound keywords as room ids (RM9.746 F8)", () => {
+  it.each(["left-of", "right-of", "top-left", "top-right", "bottom-left", "bottom-right"])(
+    "reads %s at a datum and a window edge",
+    (id) => {
+      const room = `room id=${id} at (0,0) size 3mx2m`;
+      const src = wrap(`${room} column at (${id}.cx,${id}.cy) size 100x100`);
+      expect(compile(src).errors).toEqual([]);
+      expect(irOf(src).elements.find((e) => e.kind === "column")).toMatchObject({ at: { x: 1500, y: 1000 } });
+      const edge = wrap(`${room} walls from rooms exterior 200 partition 100 window on ${id}.top at center width 800`);
+      expect(compile(edge).errors).toEqual([]);
+      expect(irOf(edge).elements.find((e) => e.kind === "window")).toBeDefined();
+      expect(lex(`${id} ${id}..x ${id}._name2.cx`).tokens.map((t) => t.value)).toEqual([
+        id,
+        id,
+        "..",
+        "x",
+        `${id}._name2.cx`,
+        "",
+      ]);
+    },
+  );
+
+  it("reads a long dotted tail after a compound as one name", () => {
+    const name = "top-left" + ".a".repeat(30_000);
+    const { tokens, errors } = lex(name);
+    expect(errors).toEqual([]);
+    expect(tokens.map((t) => t.value)).toEqual([name, ""]);
+  });
+
+  it("keeps subtraction, longer words, stray dots and dotted declarations distinct", () => {
+    expect(lex("axis.3").tokens.map((t) => t.value)).toEqual(["axis.3", ""]);
+    expect(lex("a-b.cx top-left2.cx right-ofx").tokens.map((t) => t.value)).toEqual([
+      "a",
+      "-",
+      "b.cx",
+      "top",
+      "-",
+      "left2.cx",
+      "right",
+      "-",
+      "ofx",
+      "",
+    ]);
+    expect(lex("top-left.").errors.map((e) => e.span)).toEqual([{ start: 8, end: 9 }]);
+    const src = wrap("room id=top-left.cx at (0,0) size 1mx1m");
+    expect(refused(src, "E_DOTTED_DECL")).toEqual(["top-left.cx"]);
+  });
+});
 
 suite("swap-back: a datum plan and its literal twin are byte-identical", () => {
   for (const [name, withDatums, literal] of TWINS) {

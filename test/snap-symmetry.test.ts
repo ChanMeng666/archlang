@@ -10,7 +10,7 @@ import { r2 as navR2 } from "../src/analyze/nav-grid.js";
 import { r2 } from "../src/describe/shared.js";
 import { r3 } from "../src/describe/shared-rows.js";
 import { mm as impactMm } from "../src/impact-geometry.js";
-import { describe as describePlan } from "../src/index.js";
+import { compile, describe as describePlan, lint } from "../src/index.js";
 import { mm } from "../src/lint/measure.js";
 import { num as drawingNum } from "../packages/archlang-3d/src/drawing/svg.js";
 import { fmt0, fmt2, fmt3, roundAway, snapToGrid } from "../src/num-format.js";
@@ -57,13 +57,37 @@ describe("the grid snap is odd", () => {
     }
   });
 
-  it("decides close calls in decimal units without widening the half-step", () => {
+  it("keeps a snapped coordinate on the same tick even below drawing precision", () => {
+    for (const grid of [25.4, 0.1, 0.006, 0.001, 0.0000011]) {
+      for (const sign of [1, -1]) {
+        // At 0.0000011 mm the quotient of the 451st tick rounds slightly above 451.
+        const once = snapToGrid(sign * 450.75 * grid, grid);
+        expect(once).toBe(sign * 451 * grid);
+        expect(snapToGrid(once, grid)).toBe(once);
+        expect(snapToGrid(sign * 450.25 * grid, grid)).toBe(sign * 450 * grid);
+      }
+    }
+    expect(snapToGrid(0.0004999, 0.001)).toBe(0.001);
+    expect(snapToGrid(0.0004499, 0.0009)).toBe(0);
+  });
+
+  it("treats only offsets under a millionth of a mm as midpoint noise", () => {
     for (const sign of [1, -1]) {
-      expect(snapToGrid(sign * 651.2999999999998, 100.2)).toBe(sign * 601.2);
+      expect(snapToGrid(sign * 651.2999999999998, 100.2)).toBe(sign * 701.4);
       expect(snapToGrid(sign * 651.3, 100.2)).toBe(sign * 701.4);
       expect(snapToGrid(sign * 651.3000000000001, 100.2)).toBe(sign * 701.4);
-      // The binary quotient rounds to exactly 19.5, but the decimal is below half.
-      expect(snapToGrid(sign * 0.11699999999999999, 0.006)).toBe(sign * 0.114);
+      // The written decimal is just below half, within the same absolute tolerance.
+      expect(snapToGrid(sign * 0.11699999999999999, 0.006)).toBe(sign * (20 * 0.006));
+      for (const [grid, half, tick] of [
+        [100.2, 651.3, 6],
+        [25.4, 2832.1, 111],
+        [0.006, 0.117, 19],
+      ] as const) {
+        for (const delta of [-0.00001, -0.000001, -0.0000009, 0.00001]) {
+          const v = Number((half + delta).toFixed(7));
+          expect(snapToGrid(sign * v, grid)).toBe(sign * (delta <= -0.000001 ? tick : tick + 1) * grid);
+        }
+      }
       // Construct ties in thousandths and check the chosen tick independently.
       for (const step of [100, 300, 1002, 100200]) {
         for (let i = 0; i < 30; i++) {
@@ -167,4 +191,25 @@ describe("every printed coordinate and length rounds a half away from zero", () 
     expect(value("round(2.5)")).toBe(3);
     expect(value("round(-2.5)")).toBe(-2);
   });
+});
+
+it("snaps the diagonal wall centre like its literal midpoint, including reflected and turned walls", () => {
+  for (const [end, middle] of [
+    ["3700,3400", "1850,1700"],
+    ["-3700,3400", "-1850,1700"],
+    ["-3400,3700", "-1700,1850"],
+  ] as const) {
+    const source = (where: string) => `plan "P" {
+      grid 100
+      wall id=w exterior thickness 200 { (0,0) (${end}) }
+      door ${where} width 900
+      window on w at 3400 width 700
+    }`;
+    const centre = source("on w at center");
+    const literal = source(`at (${middle})`);
+    expect(compile(centre).diagnostics).toEqual([]);
+    expect(compile(literal).diagnostics.map((d) => d.code)).toEqual(["W_GRID_SNAPPED"]);
+    expect(compile(centre).svg).toBe(compile(literal).svg);
+    expect(lint(centre)).toMatchObject([{ code: "W_OPENING_OVERLAP", message: expect.stringContaining("48 mm") }]);
+  }
 });

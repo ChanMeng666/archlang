@@ -4,6 +4,11 @@
 
 ## [0.20.2] - 2026-12-30
 
+### Changed
+
+- The README shows how to check a minimum window width with the installed
+  core package.
+
 ### Fixed
 
 - In sections through a roof window, the lining now opens on the same side
@@ -14,6 +19,13 @@
   back to the entry file.
 - The guide clarifies that a passage under a raised gable wall keeps the
   nominal wall height as its default head.
+- In the 3D preview, separate floor openings stay open in either order, even
+  when one fits into the bend of an L-shaped opening. Short windows keep
+  their glass below the slab above. Paired corner windows share the wall
+  above and below them, and their linings and sills meet diagonally.
+  Curved window frames fit thin walls. Furniture follows a raised floor
+  even when placed by coordinates. Outdoor mounting heights use the ground
+  at each piece.
 
 ## [0.20.1] - 2026-12-28
 

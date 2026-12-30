@@ -509,6 +509,7 @@ ${Array.from({ length: 1200 }, (_, i) => `opening at (${4900 + i / 10},0) width 
 
   // SHA-256 of the SVG, `describe()` and `lint()` of a door, a window and a cased opening, measured on the
   // tree before this card: the walls for which the cut was first kept to the host's own (#2518, RM9.630).
+  // Exception: "a tight inside corner" was remeasured for RM9.784 when the far door jamb followed the third arc.
   it.each([
     [
       "a sharp corner",
@@ -543,7 +544,7 @@ ${Array.from({ length: 1200 }, (_, i) => `opening at (${4900 + i / 10},0) width 
       "arc (51.96,-2870) radius 400 cw arc (2000,-1500) radius 3000 cw",
       4400,
       900,
-      "c78dd27495474b1d8fcfcf1043b06399522f1d1887835d0fba3cef30e182de66",
+      "2f21c2c1607c87495cbd6fc6f7e89df22d7f947977987dbf1bebdfc681f27300",
     ],
   ] as const)("a wall of arcs is drawn as before the card: %s", (_, run, at, width, digest) => {
     const drawn = ["door", "window", "opening"].map((kind) => {

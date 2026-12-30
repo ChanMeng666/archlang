@@ -15,14 +15,13 @@ import { compile, diagnosticToJson, impact, unifiedDiff } from "../index.js";
 import type { ImpactReport } from "../index.js";
 import {
   type Args,
-  baseDirOf,
   type CliIo,
   EXIT,
   emitDiagnosticsHuman,
   emitJson,
-  makeNodeWorld,
   usageErrorFor,
   writeBack,
+  writeBackWorld,
 } from "./io.js";
 import { readGuarded, sha256Hex } from "./source-hash.js";
 import { pushAll } from "../many.js";
@@ -83,7 +82,7 @@ export function cmdTransform(args: Args, io: CliIo): number {
     return EXIT.USER;
   };
 
-  const world = makeNodeWorld(baseDirOf(io, input));
+  const world = writeBackWorld(io, args, input, read);
   const errors = compile(source, { noCache: true, world }).diagnostics.filter((d) => d.severity === "error");
   if (errors.length > 0) {
     if (args.json)
@@ -100,6 +99,8 @@ export function cmdTransform(args: Args, io: CliIo): number {
     return EXIT.USER;
   }
 
+  const stop = world.checkImports();
+  if (stop !== undefined) return stop;
   const draft = scaleSource(source, factor);
   if (!draft.ok) return refuse(draft.reason, draft.error, draft.line !== undefined ? { line: draft.line } : {});
 

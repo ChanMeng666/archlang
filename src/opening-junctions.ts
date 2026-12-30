@@ -7,7 +7,7 @@
 
 import { determinant, difference, distanceBetween, innerProduct, pointAt, translated } from "./algebra/coordinates.js";
 import type { Point } from "./ast.js";
-import { segmentLength, type WallSegment } from "./geometry.js";
+import { type BoundaryWall, isOpenBoundary, segmentLength, type WallSegment } from "./geometry.js";
 import { type Arc, arcTangentAt } from "./geometry/arc.js";
 import { maxOf, minOf, pushAll } from "./many.js";
 
@@ -219,10 +219,8 @@ export function junctionSpans(host: WallSegment, all: readonly WallSegment[]): J
  * the data, with nothing built along them for a jamb to meet. A `width` narrower than the span
  * leaves wall on the run, so that boundary is not one of these.
  */
-export function openBoundaryIds(
-  walls: ReadonlyArray<{ id: string; _derived?: { open?: { whole?: true } } }>,
-): ReadonlySet<string> {
-  return new Set(walls.filter((w) => w._derived?.open?.whole).map((w) => w.id));
+export function openBoundaryIds(walls: readonly BoundaryWall[]): ReadonlySet<string> {
+  return new Set(walls.filter(isOpenBoundary).map((w) => w.id));
 }
 
 /** Does a wall that stands carry on straight past this end of `host`? Straight hosts only. */

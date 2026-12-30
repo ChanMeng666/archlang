@@ -1981,6 +1981,9 @@
   opacity: 0.6;
   cursor: progress;
 }
+.inspect-launch:disabled {
+  cursor: default;
+}
 /* Visually hidden, still read: the keyboard hint (the canvas's description). */
 .p3d-sr,
 .p3d-views .archlang-views-hint {
@@ -2958,6 +2961,10 @@ html:not([data-mode="edit"]) .p3d-stage > .knobs {
     padding-top: 0;
     padding-bottom: 0;
   }
+  .shared-notice-dismiss {
+    align-self: center;
+  }
+  .shared-notice-dismiss,
   .lint-controls select,
   .repair-btn,
   .intent-from-plan,

@@ -7,6 +7,9 @@ revision, and it must not answer them wrong: **can it be drawn**, **did the chec
 and keeps each revision's source, compile, drawing and check results together. The design case it
 follows is [editing a door in a document](../../docs/plans/product-roadmap/design/agent-design.md#editor-host).
 
+For edits across processes, see [handing over a draft](#handing-a-draft-to-a-second-process)
+and [keeping a confirmed door width when the partition moves](#keeping-a-confirmed-door-width).
+
 Written against this repository's source after `@chanmeng666/archlang` 1.74.1; `host.mjs` uses only
 `compile()` and `lint()`. Copy `host.mjs` into your own project and install the package beside it:
 
@@ -82,7 +85,7 @@ the spans and the state are the same in every language.
 
 [Compare ten shortcut drafts](example/shortcuts/README.md) that pass strict validation with
 their originals. Each pair includes a command that shows what the pass missed or what changed.
-Two more examples show when `impact` reports a weakened requirement as healed.
+Two more examples show how `impact` distinguishes a softer grade from a lower minimum.
 
 ## Changing one door's width
 
@@ -437,6 +440,51 @@ This is the shared-wall example and nothing wider: one storey, no imported files
 measuring (an unchanged import gives `unknown`), one number to change. The draft handed over
 must be one such change away from the original. The digests show a mix-up.
 They are not a signature.
+
+## Keeping a confirmed door width
+
+After the build, run this from the repository root.
+
+```sh
+node tools/editor-host/continuation.mjs
+```
+
+In the [one-millimetre example](../../docs/plans/product-roadmap/design/agent-continuation.md#latest-width),
+the author first accepted the partition at x = 5000 mm, then widened `inside` from 900 to
+1049 mm. The next job is to move the partition and that door back to x = 4500 mm.
+Only the number in `let split` may change.
+
+The command starts a fresh process for each delivery and prints one JSON object.
+Each result has an `answer`, the `checks` that ran and the exact source to edit `next`.
+
+| Delivery | What the receiver finds | Next source |
+|---|---|---|
+| `good` | `next-draft`. The door moves 500 mm west, still joins the bedroom and living room, opens into the bedroom and measures 1049 mm across | The 4500 draft |
+| `rollback` | `refused`. The locks on `entry` and `east` pass, but `after.inside.widthMm` measures 900 | The 5000 draft with the wider door |
+| `stale` | `refused` with `wrong-parent`. The old order matches the old 900 mm parent. The host holds a newer one | The same 5000 draft with the wider door |
+
+`review(readHost, delivery)` gets the current `source`, `order` and time (`now`) from the host.
+The order carries the parent digest, original request, confirmed nominal width, allowed move and
+expiry. The receiver gets the host's order and time separately from the returned order and the
+two sources on the pipe. The host reads again before adopting the checked text. A changed
+parent, even one extra newline, changed terms or an expired order leave the host's current text
+in `next`. A refusal names the field in `reason.field`. Nothing writes a file or grants permission.
+
+The receiver has 60 seconds to reply. A timeout, a nonzero exit, or empty or unreadable
+output gives `refused` with `no-answer` and keeps the current source in `next`.
+`reason.found` reports the error (such as `ETIMEDOUT`), exit code, signal or output problem.
+`reason.stderr` carries the receiver's error output.
+
+A lock on the whole of `inside` would reject the move itself. Instead the receiver reads the
+partition and door centres from `resolvePlan()`, the connection from `describe()` and the open
+leaf from `doorSwing()`. It checks which of these two rectangular rooms lies west of the wall.
+An unreadable swing or a missing requirement stops the move. The width is nominal. The bedroom
+still has no window (`W_BEDROOM_NO_WINDOW`).
+
+This covers one pair of rooms on a 1 mm grid, with no level blocks or imports. The receiver
+checks at most 65536 UTF-16 code units per source. The example keeps all three trials in memory.
+`test/tools-editor-host-continuation.test.ts` runs the receivers against a temporary package
+built from the source and checks the whole-door lock separately.
 
 ## What the door editor does not do
 

@@ -612,6 +612,91 @@ describe("Plan JSON fields read before emission", () => {
     refused(opening({ kind, slide: "sideways" }), "/openings/0/slide");
   });
 
+  it("names unused leaf and hatch options without suppressing used ones", () => {
+    const leaf = { hinge: "left", swing: "out" };
+    ignored(opening({ kind: "opening", ...leaf }), opening({ kind: "opening" }), [
+      "/openings/0/hinge",
+      "/openings/0/swing",
+    ]);
+    ignored(opening({ kind: "window", swing: "in" }), opening({ kind: "window" }), ["/openings/0/swing"]);
+    expect(read(opening({ kind: "door", ...leaf }))).toContain("hinge left swing out");
+    refused(opening({ kind: "opening", hinge: false }), "/openings/0/hinge");
+    const hatch = { material_scale: 2, material_angle: 30 };
+    for (const material of [undefined, "poche"])
+      ignored(wall({ material, ...hatch }), wall({ material }), ["/walls/0/material_scale", "/walls/0/material_angle"]);
+    expect(read(wall({ material: "brick", ...hatch }))).toContain("material brick scale 2 angle 30");
+    refused(wall({ material_scale: "2" }), "/walls/0/material_scale");
+  });
+
+  it("distinguishes a competing placement from a resolved footprint", () => {
+    const anchor = { anchor: "top-left", flush: true, inset: 0 };
+    const unused = ["/furniture/0/anchor", "/furniture/0/flush", "/furniture/0/inset"];
+    ignored(piece(anchor), piece({}), unused);
+    ignored(inRoom({ centered: true, ...anchor }), inRoom({ centered: true }), unused);
+    expect(read(inRoom(anchor))).toContain("in r anchor top-left flush inset 0");
+    ignored(piece({ centered: true, segment: 1, side: "left", offset: 0 }), piece({}), [
+      "/furniture/0/centered",
+      "/furniture/0/segment",
+      "/furniture/0/side",
+      "/furniture/0/offset",
+    ]);
+    const edge = { against_edge: "r.right", offset: 1500 };
+    ignored(inRoom({ ...edge, against_wall: "w", segment_select: "north" }), inRoom(edge), [
+      "/furniture/0/against_wall",
+      "/furniture/0/segment_select",
+    ]);
+    ignored(inRoom({ ...edge, room: "other" }), inRoom(edge), ["/furniture/0/room"]);
+    read(piece({ centered: false, flush: false }));
+    ignored(inRoom({ centered: true, y: undefined }), inRoom({ centered: true, x: undefined, y: undefined }), [
+      "/furniture/0/x",
+    ]);
+    ignored({ ...piece({}), grid: -1 }, piece({}), ["/grid"]);
+    read({ ...piece({}), grid: 0 });
+  });
+
+  it.each(["rooms", "outdoor"])("recognises a polygon's complete exported bounds in %s", (key) => {
+    const row = { polygon: points, ...(key === "outdoor" ? { kind: "patio" } : {}) };
+    const doc = (extra: object) => ({ ...empty, [key]: [{ ...row, ...extra }] });
+    const bounds = { x: 0, y: 0, width: 4000, height: 3000 };
+    read(doc(bounds));
+    for (const [field, n] of Object.entries(bounds)) ignored(doc({ [field]: n }), doc({}), [`/${key}/0/${field}`]);
+  });
+
+  it("warns only for the changed fields of an exported L-shaped room's extent", () => {
+    const src = 'plan "L" { room id=r polygon (0,0) (4000,0) (4000,1000) (2000,1000) (2000,3000) (0,3000) }';
+    const json = planToJson(src).json!;
+    const room = json.rooms[0]!;
+    expect(room).toMatchObject({ x: 0, y: 0, width: 4000, height: 3000 });
+    const doc = (extra: object) => ({ ...json, rooms: [{ ...room, ...extra }] });
+    for (const key of ["x", "y", "width", "height"] as const)
+      ignored(doc({ [key]: room[key] + 1000 }), json, [`/rooms/0/${key}`]);
+    ignored(doc({ x: -1, height: 2999, arcs: Array(6).fill(null) }), json, ["/rooms/0/x", "/rooms/0/height"]);
+    read(doc({ width: 4000.0005 }));
+    // A curved edge can reach beyond its vertices. The export includes its true extremes.
+    const bay = readFileSync("test/floor-unassigned/bay-bungalow-arc-living.arch", "utf8");
+    const curved = planToJson(bay).json!;
+    const arc = curved.rooms.find((r) => r.arcs?.some(Boolean))!;
+    expect(arc).toBeDefined();
+    read({ ...curved, rooms: curved.rooms.map((r) => (r === arc ? { ...r, width: r.width + 1000 } : r)) });
+  });
+
+  it("reports conflicting opening attachments and room classifications", () => {
+    const door = { kind: "door", width: 900, on: { wall: "w", at: "1000" } };
+    const attached = { ...wall({ id: "w" }), openings: [door] };
+    read({ ...attached, openings: [{ ...door, wall: "w" }] });
+    ignored({ ...attached, openings: [{ ...door, x: 20, y: 30, wall: "other" }] }, attached, [
+      "/openings/0/wall",
+      "/openings/0/x",
+      "/openings/0/y",
+    ]);
+    const room = { id: "r", x: 0, y: 0, width: 4000, height: 3000, uses: ["bedroom"] };
+    const plan = { ...empty, rooms: [room], walls_from_rooms: { exterior: 200, partition: 100 } };
+    const win = { kind: "window", width: 900, relation: { edge: "r.top" }, x: 2000, y: 0 };
+    ignored({ ...plan, openings: [{ ...win, on: door.on }] }, { ...plan, openings: [win] }, ["/openings/0/on"]);
+    ignored({ ...plan, rooms: [{ ...room, room_type: "Kitchen" }] }, plan, ["/rooms/0/room_type"]);
+    read({ ...plan, rooms: [{ ...room, room_type: "MasterRoom" }] });
+  });
+
   it("waits for a valid kind and door_kind before judging the sliding clauses", () => {
     for (const fields of [
       {},

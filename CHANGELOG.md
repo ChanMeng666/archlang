@@ -53,15 +53,12 @@ against a 900 mm wall can now trigger `W_FIXTURE_BACK_TO_ROOM` in place of
 - The [related work guide](https://archlang.uk/related-work) lists sources and
   open questions about diagnostics, edits and checks. The install guide links
   to the playground and both MCP servers and explains when sharing sends a plan to a server.
-- In the repository only: new checks cover single-edit diagnostics and repairs,
-  ten shortcut drafts, recursive calls, rotating and planted lint mutations,
-  and finding a room outline from a point between straight walls.
+- Library callers can supply a `World` to `repair(source, world)` to resolve
+  imports. The CLI and playground can now repair local furniture in plans
+  with imports while leaving the imported files untouched.
 
 ### Changed
 
-- Using `true` or `false` as a binding, component, parameter, loop variable or
-  alias is deprecated and gives a warning. Rename it and its references to a
-  name such as `flag`. Room IDs can still use either spelling.
 - On a wall drawn by points, `retaining left` or `retaining right` can go before
   or after `status`. The formatter prints `status` first and repeated clauses
   give `E_DUP_CLAUSE`.
@@ -70,18 +67,32 @@ against a 900 mm wall can now trigger `W_FIXTURE_BACK_TO_ROOM` in place of
   use **Download .arch** to keep the source. After a PNG download, keyboard
   focus returns to the menu unless you have already dismissed it.
 - Shared plans preserve a leading byte order mark and full links accept standard
-  base64 or base64url with optional padding. Remove white space before calling
-  `fromBase64Url`, `decodePlanHash` or `decodePlanHashWeb`. The first two throw,
-  and the web decoder returns `bad_payload` for white space. `decodePlanHash`
-  also rejects stray characters such as `!`.
+  base64 or base64url with optional padding. `fromBase64Url`, `decodePlanHash`
+  and `decodePlanHashWeb` still ignore ASCII whitespace in the payload.
+  `decodePlanHash` now rejects invalid characters such as `!`.
   The playground and embedded viewer warn before falling back from an unreadable link.
 - For an incomplete suggestion search, the playground and CLI show a warning and
   keep completed suggestions. CLI JSON and MCP add `incomplete: true`, and library
   callers can pass `onIncomplete` as the third argument to `suggestTopology`.
 - The intent guide illustrates how room assignment affects partial scores.
   The intent schema clarifies that a maximum of zero makes the default minimum zero.
-- In the repository only: the embedded drawing shares grammar and fixture data
-  and defers report details. Lint and suggestion checks use bounded work.
+- Computed values halfway between grid lines now snap away from zero even
+  when arithmetic leaves them just short. With `let IN = 25.4` and `grid 1`,
+  `322.5*IN` snaps to 8192 mm instead of 8191 mm. A half-step gap that used
+  to disappear can separate two rooms and cause `walls from rooms` to report
+  `E_ROOMS_NOT_TILING`. Use `gap 0` for adjoining rooms or a whole number of
+  grid steps for a deliberate gap.
+- The 3D and web component guides show how to check a minimum window width
+  with the core package and adjust the drawing to meet both requirements.
+  Common mistakes explains blocked approaches at sliding doors and overlapping
+  diameter labels after mirroring.
+
+### Deprecated
+
+- Plans using `true` or `false` as a `let` name, component name, parameter,
+  loop variable or alias still compile with `W_BOOLEAN_NAME_DEPRECATED`.
+  Rename the declaration and its references before 2.0, for example `as true`
+  to `as wing` and `true.r` to `wing.r`. Leave boolean literals and room IDs unchanged.
 
 ### Fixed
 
@@ -135,6 +146,10 @@ against a 900 mm wall can now trigger `W_FIXTURE_BACK_TO_ROOM` in place of
 - When `walls from rooms` replaces a written `wall id=exterior`, `impact` traces a
   move or resize to the room when possible and a thickness change to the replacement
   (`changed[].root` is `edited` for the replacement).
+- `archlang impact` lists a still-failing `keep` under `broke` when its grade
+  changes from hard to soft or advisory. Changed limits on matched requirements
+  appear as `limit_mm.before` and `limit_mm.after`, per side for setbacks.
+  Coverage and floor area ratio limits are ratios.
 - For `E_ROOF_AMBIGUOUS` on an open wall loop, add missing wall IDs before
   listing the walls on the roof. `E_ROOF_WALL` explains how to close or replace
   an unsuitable outline.
@@ -169,8 +184,9 @@ against a 900 mm wall can now trigger `W_FIXTURE_BACK_TO_ROOM` in place of
   On unresolved plans, room counts including zero give `E_INTENT_UNMEASURED`,
   add `/rooms` to `scope.unmeasured` and score zero in `subscores.rooms`.
   Room concepts, areas, windows and fixtures also remain unmeasured.
-- A maximum of zero accepts no matching rooms. Brief feedback identifies surplus
-  rooms, gives a width in the window example and suggests access to an isolated
+- A maximum of zero accepts no matching rooms. Brief feedback counts how many
+  rooms to remove after allowing up to one extra hall or corridor per storey.
+  It gives a width in the window example and suggests access to an isolated
   storey first. The door and cased opening examples in
   `archlang explain E_INTENT_NOT_ADJACENT` now compile when you substitute the
   IDs of two rooms sharing a long enough wall.
@@ -180,14 +196,31 @@ against a 900 mm wall can now trigger `W_FIXTURE_BACK_TO_ROOM` in place of
   `md --in-place` now exits 2 for invalid UTF-8, previously 1. JSON refusals
   identify `invalid-text` and include `wrote: false` and `source_hash` where
   JSON write reports are supported.
-- CLI and MCP `fmt` previews, hashes and writes and `repair -o` preserve CRLF and
-  CR, with best-effort matching for mixed endings and repeated comments.
-  For CR-only files with a literal CR in quoted text, convert line endings
-  outside the quotes to avoid a readback refusal from `fmt` or `repair -o`
-  (exit 2). The formatter reports `refusal` and `diagnostics` in JSON.
-  Library callers can opt in
-  with `formatChecked(source, { preserveLineEndings: true })` and check
-  `FormatResult.lineEndingConflict`. The default reprint still uses LF.
+- CLI and MCP `fmt` preserve uniform LF, CRLF or CR line endings. When a file
+  mixes LF and CRLF, the formatter matches lines as closely as possible.
+  Splitting or joining statements can change which endings survive.
+  If restoring CR would split a quoted string, `fmt` refuses the edit with
+  exit 2 and reports `refusal` and `diagnostics` in JSON. Convert the line
+  endings outside the quotes to LF before retrying.
+  `formatChecked(source)` still prints LF and works as an array callback.
+  Pass `{ preserveLineEndings: true }` as its second argument for CLI behaviour
+  and check `FormatResult.lineEndingConflict`.
+- `repair` edits in place within the text, preserving indentation, comments
+  and each original line ending, even with mixed endings or a literal CR in
+  a name. The CLI preview's `source` and `output_hash` match the bytes saved
+  with `repair -o`. If the repaired plan fails to compile, `repair --json`
+  reports `ok: false` and exits 2.
+- `finish`, `fix` and `repair` refuse to write to a different directory with
+  `-o` if an import would be missing or have different contents there.
+  Keep the same relative imports at the destination.
+- `repair` can move furniture out of a door swing without a grid and checks
+  for remaining obstructions on the first run. `repair` and `fix` preserve
+  written numbers, so moving a bed leaves a room guarded by `if 0.0004 > 0`
+  intact. Attaching a door preserves its width expression and writes a small
+  head height without an exponent.
+- `reroll` rounds its calculated step so a step of `200.2` stays readable.
+  `describe()` preserves the precision of written `keep` limits even when
+  it rounds the reported difference.
 - `finish` preserves space inside braces, reads past CR-terminated comments and
   can copy a name with an escaped CR into the title. Loop edits, let extraction
   and `reroll` use local endings. `fix` keeps trailing comments and blank lines
@@ -196,6 +229,16 @@ against a 900 mm wall can now trigger `W_FIXTURE_BACK_TO_ROOM` in place of
 - `transform --scale` preserves unchanged spellings such as `0.00` and counts
   rounding only on edits. With no edits, JSON reports `changed: false` and
   the file stays untouched, with no diff or written hash.
+  Scaling checks each coordinate, including negative values, metric units and
+  openings placed by point. It checks distances along walls before snapping,
+  including positions set by loops or expressions, and keeps fractional grids.
+- Plan JSON preserves an explicit `north up` so drafting need not ask again.
+  `ResolvedPlan.northSpan` records where the direction was written.
+  Importing ineffective fields such as a swing on a window or hatch settings
+  on a solid wall gives `W_JSON_IGNORED_FIELD`.
+- `md --in-place` preserves CR, LF and CRLF. For CRLF documents,
+  `extractArchBlocks()` joins each block's source lines with LF, while `md`
+  keeps the CRLF after each replacement image.
 - In the MCP viewer, errors and manual-save text wrap within a narrow frame
   without changing the copied text. **Fit** shows the whole plan and **Zoom out**
   can shrink it another 20%.
@@ -212,10 +255,67 @@ against a 900 mm wall can now trigger `W_FIXTURE_BACK_TO_ROOM` in place of
   to fit wide drawings and wrap errors and fallback source.
 - The optional `<arch-plan>` credit inherits the page text colour. The embed
   guide shows readable inline source for browsers without JavaScript.
-- In the repository only: the docs bridge reports missing assets and the hosted
-  MCP workflow checks for newer uploads and reports uncertain upload history.
-  Test tooling improves timeout reporting, batches coverage work, shares digest
-  file selection and explains how to install a missing local runner.
+- A gate opens its full width where a fence meets the closed leaf within
+  1 mm, even on a slant. Crossing only the swing leaves the fence closed.
+  A deck covering water no longer makes a narrow fence gap passable.
+  The gap check measures only exposed water edges.
+- `W_BALCONY_NO_DOOR` uses the thickness of each opening's own wall.
+  A thicker wall elsewhere no longer makes the opening reach the balcony.
+- SVG north arrows keep bearings such as 44.999°. The reference explains
+  polygon label positions, the length of a two-point fence with `close`
+  and why a curved room can miss a thin outdoor overlap.
+- `dim faces` and `dim clear` prefer walls crossing the measurement line
+  and keep endpoints already on the requested face. They skip fully open
+  `open between` boundaries and report `W_DIM_NO_WALL` for a missing wall.
+- Round rooms no longer add partition ticks along the circle. With only
+  curved walls, automatic dimensions omit overall spans ending on a curve,
+  including its inner face. Straight room spans and curve call-outs remain.
+- A 900.055 mm window reads `900.06` on both the dimension chain and the
+  opening schedule, including after reflection. A hand dimension of
+  1024.215 mm reads `1024.22`.
+- `arch takeoff` rounds 87.5 m² with 5.32% waste to 92.16 m². Markdown and CSV
+  keep the full waste percentage, so a rate such as 10.004% agrees with JSON.
+- When rounding would give two hatches the same legend name, the legend
+  prints their full scales and angles. Other labels keep their usual precision.
+- Moving a fence or balcony no longer drops a post at a half-spacing.
+  Doors crossing a joint between curves or between a curve and a straight
+  wall now swing from the cut jambs.
+- DXF keeps circulation paths dashed. The CLI and `toDxf` with `onDiagnostic`
+  report `W_DXF_XDATA_TRUNCATED` when room metadata is shortened.
+  PDF skips zero-width strokes and reports `W_PDF_SCALE_REDUCED` when it
+  reduces a sheet's scale to keep each side within 14,400 points.
+  The scale row uses the sheet's `not_to_scale` wording even in picture mode.
+- Type errors in conditions, coordinates and sizes point to the offending
+  number or boolean. Template syntax errors point inside the string,
+  including after escapes.
+- Compound room names support references such as `top-left.cx` and
+  `right-of.top`. Plan JSON round-trips wall selectors such as
+  `segment containing top-left.top`.
+- Function suggestions check the argument count. Built-ins such as `len`
+  skip variable suggestions of the wrong type.
+- Briefs check straight-sided room areas on a 0.000001 mm coordinate grid.
+  Moving a component by a tenth of a millimetre preserves the result at
+  a half-square-millimetre tie. Totals keep fractional areas when rooms overlap.
+- For straight outlines, site coverage and floor area ratio checks round
+  exact half-millionths up. A lot with no area at this precision is unmeasured.
+  Axis-aligned setbacks report a 0.0005 mm shortfall as 0.001 mm even with
+  a fractional lot origin.
+- `keep fixed` reports a 0.0005 mm difference at a rectangular room's right
+  or bottom edge as 0.001 mm even when its origin is fractional.
+- A cabinet across an entrance can block a walk. A clear path beside it
+  still lets the walk start when a nearer path ends in a corner. A
+  `glazed_sliding` entrance checks both sides and counts one leaf's clearance.
+  Reported widths for blocked rooms account for doors along the route.
+  `widestWayInMm: 1` marks a route only a point can follow on the grid.
+- A courtyard gate onto exposed water no longer counts as an exit.
+  An isolated upstairs balcony no longer substitutes for a stair as a way in.
+- In the 3D preview, separate floor openings stay open in either order, even
+  when one fits into the bend of an L-shaped opening. Short windows keep
+  their glass below the slab above. Paired corner windows share the wall
+  above and below them, and their linings and sills meet diagonally.
+  Curved window frames fit thin walls. Furniture follows a raised floor
+  even when placed by coordinates. Outdoor mounting heights use the ground
+  at each piece.
 
 ## [1.83.0] - 2026-12-28
 

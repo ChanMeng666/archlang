@@ -465,11 +465,7 @@ export function lexImpl(src: string, fragment = false): LexResult {
           let k = i + 1;
           while (k < src.length && isIdentPart(src[k]!)) k++;
           const tail = src.slice(i + 1, k);
-          if (relational ? tail === "of" : tail === "left" || tail === "right") {
-            while (i < k) advance();
-            push("ident", `${value}-${tail}`, startLine, startCol, startIdx);
-            continue;
-          }
+          if (relational ? tail === "of" : tail === "left" || tail === "right") while (i < k) value += advance();
         }
       }
       // A DOTTED tail (`west.perimeter`) lexes as one ident — the namespaced name of

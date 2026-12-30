@@ -14,7 +14,7 @@ import { segmentsOfWall, type WallSegment } from "./geometry.js";
 import type { RColumn, RRoom, RVoid, ResolvedElement, ResolvedPlan, RWall } from "./ir.js";
 import { capFirst, makeNaming, type Naming, type NameableRoom, nameableOf } from "./naming.js";
 import { indexedRooms, storeyRooms, type StoreyRooms, type WallRun, wallRunPhrase } from "./keep-naming.js";
-import { fmt3, fmtHalfLattice as mmText } from "./num-format.js";
+import { decimalPair, fmt3, fmtHalfLattice as mmText, plainDigits } from "./num-format.js";
 import { diffH, figures, halfOfCentre } from "./keep-figures.js";
 import { axisRead, COMPASS_DATUM_ALIASES, type DatumWord } from "./room-datums.js";
 import { keepFormText, keepRefText } from "./statement-print-placed.js";
@@ -96,6 +96,7 @@ export interface KeepStoreyCtx {
   instance?: { frame: Frame; storey(read: typeof indexedRooms): StoreyRooms };
   /** The walls a clear span is cut by: the whole storey's, scanned once. */
   scan(read: typeof wallScan): WallScan;
+  grid: number;
   snap(v: number): number;
   /** Whether `id` is an element id the author wrote (never an auto id). */
   authored(id: string): boolean;
@@ -138,6 +139,8 @@ interface Line {
   /** The value as read (mm, snapped where a datum snaps), and whether it is a centre line: a
    *  residual is the DIFFERENCE of two such values, rounded once ({@link diffH}). */
   raw: number;
+  /** A fixed far edge needs the two terms before addition. */
+  far?: { start: number; size: number };
   centre: boolean;
   /** How a message names it, and how it refers back to it ("that edge"). */
   phrase: string;
@@ -503,6 +506,7 @@ function readLine(ix: StoreyIndex, ctx: KeepStoreyCtx, ref: KeepRef, text: strin
       vertical: word === "left" || word === "right" || word === "cx",
       h: centre ? halfOfCentre(v) : halfOf(v),
       raw: v,
+      far: word === "right" ? { start: x, size: w } : word === "bottom" ? { start: y, size: h } : undefined,
       centre,
       phrase: `the ${datumWordName(word, ref.word)} of ${roomPhrase(ix, r)}`,
       that: centre ? "that centre line" : "that edge",
@@ -848,6 +852,21 @@ function measureAlign(
   return out;
 }
 
+/** The edge to quote. A snapped datum is an integer multiple of the
+ * written grid. Otherwise add the two resolved decimals for display only.
+ * Both counts come from bounded, round-tripping digits. */
+function fixedEdgeValue(start: number, size: number, snapped: number, grid: number): number {
+  const places = (n: number) => plainDigits(n).split(".")[1]?.length ?? 0;
+  if (grid > 0) {
+    const count = Math.round(snapped / grid);
+    if (!Number.isSafeInteger(count)) return snapped;
+    const [step] = decimalPair(grid, 1);
+    return Number(`${BigInt(count) * step}e-${places(grid)}`);
+  }
+  const [a, b] = decimalPair(start, size);
+  return Number(`${a + b}e-${Math.max(places(start), places(size))}`);
+}
+
 function measureFixed(
   ix: StoreyIndex,
   ctx: KeepStoreyCtx,
@@ -858,7 +877,17 @@ function measureFixed(
   const l = readLine(ix, ctx, node.datum, text);
   if (isRefusal(l)) return l;
   const want = halfOf(mm);
-  const h = diffH(l, { raw: mm, centre: false });
+  const target = { raw: mm, centre: false };
+  // With no grid the difference is start − target − (−size). Never
+  // feed the rounded sum back into the comparison. With a grid it is
+  // the snapped datum that R5 compares, against an unsnapped target.
+  let h: number;
+  if (l.far) {
+    const { start, size } = l.far;
+    l.raw = fixedEdgeValue(start, size, l.raw, ctx.grid);
+    l.h = halfOf(l.raw);
+    h = ctx.grid > 0 ? diffH(l, target) : diffH({ raw: start, centre: false }, target, -size);
+  } else h = diffH(l, target);
   const a = wayOf(l);
   const out: Measured = { holds: h === 0, h, axis: a };
   if (h !== 0) {

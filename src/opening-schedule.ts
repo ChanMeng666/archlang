@@ -52,7 +52,7 @@
  *
  * Text is ASCII (`D01`, `hinged`, `left`, a dash for "none"), so the PNG backend's bundled
  * font draws all of it, unless the plan's `sheet text` writes its own words, which the table lays
- * out; numbers print through {@link fmt2}.
+ * out; numbers print through {@link fmtMm}.
  */
 
 import { innerProduct, pointAt } from "./algebra/coordinates.js";
@@ -81,7 +81,7 @@ import { BARN_LAP } from "./elements/door-panels.js";
 import { ROOF_LAYER } from "./elements/roof.js";
 import { OUTDOOR_LAYERS } from "./elements/outdoor.js";
 import { SILL_PROJECTION } from "./elements/window.js";
-import { fmt2, fmtWidthCm } from "./num-format.js";
+import { fmtMm, fmtWidthCm } from "./num-format.js";
 import { chargeSteps, MAX_EVAL_STEPS, tryChargeSteps, withStepMeter } from "./expr.js";
 import { RING_READS_PER_STEP } from "./geometry/polygon.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
@@ -99,7 +99,7 @@ export interface OpeningRow {
   /** The room(s) it opens onto, by name (`label`, else id), joined by ` / `; `exterior`
    *  for the outside; `-` when it sits on no room edge. */
   rooms: string;
-  /** Nominal width in mm, through {@link fmt2}. */
+  /** Nominal width in mm, through {@link fmtMm}. */
   width: string;
   /** A door's kind (`hinged` when none was written); a window's, or `window` when none was. */
   type: string;
@@ -179,7 +179,7 @@ export function openingRows(elements: readonly ResolvedElement[], text: SheetTex
     kind: "door",
     id: d.id,
     rooms: named(connectorConnection(d, roomRects, DEFAULT_TOL).between),
-    width: fmt2(d.width),
+    width: fmtMm(d.width),
     type: openingType(d),
     hand: doorHand(d) ?? "-",
   }));
@@ -194,7 +194,7 @@ export function openingRows(elements: readonly ResolvedElement[], text: SheetTex
       kind: "window",
       id: w.id,
       rooms: named(between),
-      width: fmt2(w.width),
+      width: fmtMm(w.width),
       type: openingType(w),
       hand: "-",
     });

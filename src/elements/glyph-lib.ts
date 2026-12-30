@@ -196,6 +196,12 @@ export interface GlyphCtx {
 /** The `stroke-dasharray`, in mm, that `lineType: "dashed"` resolves to on the SVG ramp. */
 export const dashedPattern = (sizes: RenderSizes): [number, number] => [sizes.thin * 6, sizes.thin * 4];
 
+/** Count intervals at drawing precision (0.001 mm), so translating both endpoints
+ * cannot lose a post to subtraction noise at half a pitch. Keep the raw length for placement. */
+export function postIntervals(len: number, pitch: number, min: number, max: number): number {
+  return clampCount(Math.round(len * 1000) / (pitch * 1000), min, max);
+}
+
 /** The most post divisions one railed edge is drawn with ({@link railRun} draws one more tick). */
 export const MAX_RAIL_POSTS = 24;
 
@@ -231,7 +237,7 @@ export function railRun(
   const inner: [Point, Point] = [pointAt(i0.x + ux * from, i0.y + uy * from), pointAt(i1.x - ux * to, i1.y - uy * to)];
   const nodes: SceneNode[] = [line(off(0)), line(from === 0 && to === 0 ? [i0, i1] : inner)];
 
-  const posts = Math.max(2, Math.min(MAX_RAIL_POSTS, Math.round(len / 1200)));
+  const posts = postIntervals(len, 1200, 2, MAX_RAIL_POSTS);
   for (let i = 0; i <= posts; i++) {
     const t = (len * i) / posts;
     const p0 = pointAt(a.x + ux * t, a.y + uy * t);

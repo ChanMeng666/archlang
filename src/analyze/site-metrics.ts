@@ -29,6 +29,7 @@
  */
 
 import type { Point } from "../ast.js";
+import { gridCross, measurementTick } from "../measurement-grid.js";
 import { arcContainsRay, arcParamAt, arcPointAt, arcTangentAt, distPointToArc } from "../geometry/arc.js";
 import { type Edge, type EdgeLoop, edgeEnd, edgeStart, loopArea, loopsContain, ON_LINE_MM } from "../geometry/band.js";
 import { circleCircle, lineCircleParams, lineLineParams, subArc } from "../geometry/intersect.js";
@@ -92,23 +93,59 @@ export { measuredRingAreaMm2 as lotArea } from "../geometry/room-ring.js";
 /** The edges of some outlines, the count the passes here are charged by. */
 export const edgeCount = (loops: readonly EdgeLoop[]): number => loops.reduce((n, l) => n + l.length, 0);
 
-/** The area inside some outlines in mm²: outer faces add, courts take away (`loopArea`'s signs). */
-export const outlineArea = (loops: readonly EdgeLoop[]): number => loops.reduce((s, l) => s + loopArea(l), 0);
+/** Alongside the ordinary area for display, a keep compares twice the area
+ * in square ticks. Use one origin for all pieces, including holes and cuts
+ * between storeys. Circular segments still need the floating-point integral. */
+export class SiteArea {
+  private origin?: Point;
+  twice = 0n;
+  curved = false;
+
+  line(a: Point, b: Point): void {
+    this.origin ??= a;
+    this.twice += gridCross(this.origin, a, b);
+  }
+}
+
+/** The area inside some outlines in mm²: outer faces add, courts take away
+ * (loopArea's signs). The caller prepays the additional pass for a keep. */
+export function outlineArea(loops: readonly EdgeLoop[], grid?: SiteArea): number {
+  if (grid) {
+    for (const loop of loops)
+      for (const edge of loop) {
+        if (edge.t === "line") grid.line(edge.a, edge.b);
+        else grid.curved = true;
+      }
+  }
+  return loops.reduce((s, l) => s + loopArea(l), 0);
+}
+
+/** Axis-normal projections have an integer distance on the decision grid.
+ * A diagonal to an endpoint or a sloping edge still uses Euclidean distance. */
+function setbackDistance(p: Point, a: Point, b: Point, raw: number): number {
+  const ax = measurementTick(a.x),
+    ay = measurementTick(a.y);
+  const bx = measurementTick(b.x),
+    by = measurementTick(b.y);
+  if (ax === bx || ay === by) {
+    const x = measurementTick(p.x),
+      y = measurementTick(p.y);
+    const dx = Math.max(0, Math.min(ax, bx) - x, x - Math.max(ax, bx));
+    const dy = Math.max(0, Math.min(ay, by) - y, y - Math.max(ay, by));
+    if (!dx || !dy) return (dx + dy) / 1e6;
+  }
+  return raw;
+}
 
 const within01 = (t: number): boolean => t >= 0 && t <= 1;
 
 /** The least distance between the segment `a`-`b` and one outline edge (0 when they meet). */
-function segmentToEdge(a: Point, b: Point, e: Edge): number {
+function segmentToEdge(a: Point, b: Point, e: Edge, distance: typeof distPointToSegment): number {
   const d = { x: b.x - a.x, y: b.y - a.y };
   if (e.t === "line") {
     const hit = lineLineParams(a, d, e.a, { x: e.b.x - e.a.x, y: e.b.y - e.a.y });
     if (hit && within01(hit.s) && within01(hit.u)) return 0;
-    return Math.min(
-      distPointToSegment(a, e.a, e.b),
-      distPointToSegment(b, e.a, e.b),
-      distPointToSegment(e.a, a, b),
-      distPointToSegment(e.b, a, b),
-    );
+    return Math.min(distance(a, e.a, e.b), distance(b, e.a, e.b), distance(e.a, a, b), distance(e.b, a, b));
   }
   const arc = e.arc;
   for (const s of lineCircleParams(a, d, arc.center, arc.r)) {
@@ -131,10 +168,23 @@ function segmentToEdge(a: Point, b: Point, e: Edge): number {
   return best;
 }
 
-/** The least distance in mm between the segment `a`-`b` and some outlines (`Infinity` for none). */
-export function edgeToLoops(a: Point, b: Point, loops: readonly EdgeLoop[]): number {
+/** The least distance in mm for display (Infinity for no edges). A setback
+ * also accumulates the decision distance over the same prepaid pairs.
+ * Preserve the raw projection for messages, even below a coordinate tick. */
+export function edgeToLoops(a: Point, b: Point, loops: readonly EdgeLoop[], grid?: { mm: number }): number {
+  const distance = (p: Point, u: Point, v: Point): number => {
+    const raw = distPointToSegment(p, u, v);
+    if (grid) grid.mm = Math.min(grid.mm, setbackDistance(p, u, v, raw));
+    return raw;
+  };
   let best = Infinity;
-  for (const l of loops) for (const e of l) best = Math.min(best, segmentToEdge(a, b, e));
+  for (const l of loops)
+    for (const e of l) {
+      const raw = segmentToEdge(a, b, e, distance);
+      // Intersections and arcs do not visit the line projection callback.
+      if (grid && (raw === 0 || e.t === "arc")) grid.mm = Math.min(grid.mm, raw);
+      best = Math.min(best, raw);
+    }
   return best;
 }
 
@@ -188,12 +238,14 @@ function cuts(e: Edge, o: Edge, out: number[]): void {
 }
 
 /** Green's integral of the piece of `e` between `t0` and `t1`: its share of a region's area. */
-function pieceArea(e: Edge, t0: number, t1: number): number {
+function pieceArea(e: Edge, t0: number, t1: number, grid?: SiteArea): number {
   if (e.t === "line") {
     const p = pointAt(e, t0);
     const q = pointAt(e, t1);
+    grid?.line(p, q);
     return (p.x * q.y - q.x * p.y) / 2;
   }
+  if (grid) grid.curved = true;
   const a = subArc(e.arc, t0, t1);
   return (a.a.x * a.b.y - a.b.x * a.a.y) / 2 + (a.r * a.r * (a.sweep - Math.sin(a.sweep))) / 2;
 }
@@ -239,15 +291,19 @@ export function outsideLot(
  * The area in mm² of the union of some regions, each a set of outlines under the nonzero rule
  * (see the module header). `charge` is called with each pass's count before the pass runs; the
  * result is `"too-much-work"` when a pass would cross `cap` ({@link MAX_SITE_METRIC_TESTS} unless given). One region is
- * its own area, with no pass at all.
+ * its own area. Only a keep requests a second reading on the decision grid.
  */
 export function unionArea(
   regions: readonly (readonly EdgeLoop[])[],
   charge: (n: number) => void,
   cap = MAX_SITE_METRIC_TESTS,
+  grid?: SiteArea,
 ): number | "too-much-work" {
   if (regions.length === 0) return 0;
-  if (regions.length === 1) return outlineArea(regions[0]!);
+  if (regions.length === 1) {
+    if (grid) charge(edgeCount(regions[0]!));
+    return outlineArea(regions[0]!, grid);
+  }
   const flat: { e: Edge; region: number }[] = [];
   regions.forEach((loops, region) => {
     for (const l of loops) for (const e of l) flat.push({ e, region });
@@ -296,7 +352,7 @@ export function unionArea(
         keep = tan.x * other.x + tan.y * other.y > 0 && p.region < j;
       } else if (loopsContain(regions[j]!, mid)) keep = false;
     }
-    if (keep) area += pieceArea(p.e, p.t0, p.t1);
+    if (keep) area += pieceArea(p.e, p.t0, p.t1, grid);
   }
   return area;
 }
