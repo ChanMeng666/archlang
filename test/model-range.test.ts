@@ -772,7 +772,7 @@ suite("the settings that scale a drawn length are held too", () => {
     return src.slice(d.span!.start, d.span!.end);
   };
 
-  it('north: a bearing past ±2^25 degrees (was: rotate(1e+308) and x="NaN")', () => {
+  it('north: a bearing past 2^25 degrees (was: rotate(1e+308) and x="NaN")', () => {
     expect(one(plan(B, `north ${BIG}\n`))).toEqual(["E_OUT_OF_RANGE"]);
     expect(spanOf(plan(B, `north ${BIG}\n`))).toBe(BIG);
     expect(one(plan(B, `north ${MAX_ANGLE_DEG}\n`))).toEqual([]);

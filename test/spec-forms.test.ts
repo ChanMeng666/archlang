@@ -2177,6 +2177,9 @@ describe("reference examples and their boundaries", () => {
       ["E_OUT_OF_RANGE"],
     ]);
     expect(reference).toContain("`north -30`");
+    expect(errorsOf(plan(`north 33554433 ${ROOM}`))[0]?.message).toContain("0 to 33554432");
+    expect(ERROR_CATALOG.E_OUT_OF_RANGE!.cause).toContain("`north` bearing from 0 to 33,554,432");
+    expect(ERROR_CATALOG.E_OUT_OF_RANGE!.cause).toContain("hatch `angle` within ±33,554,432");
   });
 
   it("shows the compiler's actual room size diagnostic", () => {

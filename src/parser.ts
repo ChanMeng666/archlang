@@ -2226,11 +2226,11 @@ class Parser {
     const t = this.#peek();
     if (t.type === "number") {
       this.#next();
-      // Past MAX_ANGLE_DEG a bearing's `deg × π` overflows and the north arrow draws `NaN`.
+      // A numeric bearing starts with a number token. A leading minus is a separate token.
       if (Math.abs(t.num!) > MAX_ANGLE_DEG) {
         this.#report(
           outOfRangeDiagnostic(
-            `\`north ${fmt3(t.num!)}\` is a bearing of ${fmt3(t.num!)} degrees, outside ±${fmt3(MAX_ANGLE_DEG)} (2^25, so its sine and cosine stay finite)`,
+            `\`north ${fmt3(t.num!)}\` must be 0 to ${fmt3(MAX_ANGLE_DEG)} degrees`,
             tokenSpan(t),
           ),
         );
