@@ -56,7 +56,7 @@ import {
   ringOfEdges,
   roomRing,
 } from "../geometry/room-ring.js";
-import { boxesMeet, curveCrossings, curvesOfLoop, netAreaPairWork, ON_MM } from "../analyze/net-area.js";
+import { boxesMeet, curveCrossings, curvesOfLoop, ON_MM } from "../analyze/net-area.js";
 import { ROOM_CONTAINMENT_SLACK_MM } from "../analyze/rooms.js";
 import { arcRadiusAdvice, readArcClause } from "./wall.js";
 import {
@@ -1339,18 +1339,43 @@ function validationEdges(edges: EdgeLoop): EdgeLoop {
  * out by the zero-area check. */
 function curvedSelfIntersects(edges: EdgeLoop): boolean {
   const n = edges.length;
-  chargeSteps(n + netAreaPairWork(n));
+  chargeSteps(n);
   const curves = curvesOfLoop(edges);
+  // Count active intervals at each start without visiting pairs. Closed ends
+  // include the same tolerance as boxesMeet, including ties at a start.
+  function sweep(low: "minX" | "minY", high: "maxX" | "maxY") {
+    chargeSteps(4 * n + 2 * Math.ceil(n * Math.log2(n)));
+    const order = curves.map((_, i) => i).sort((a, b) => curves[a]!.box[low] - curves[b]!.box[low]);
+    const ends = curves.map((c) => c.box[high] + ON_MM).sort((a, b) => a - b);
+    let expired = 0;
+    let pairs = 0;
+    for (let k = 0; k < n; k++) {
+      while (ends[expired]! < curves[order[k]!]!.box[low]) expired++;
+      pairs += k - expired;
+    }
+    return { order, pairs, low, high };
+  }
+  const x = sweep("minX", "maxX");
+  const y = sweep("minY", "maxY");
+  const { order, pairs, low, high } = x.pairs <= y.pairs ? x : y;
+  chargeSteps(n + pairs);
   let joint: Point | undefined;
   let hit = false;
   const cut = (p: Point) => {
     chargeSteps(1);
     if (!joint || Math.hypot(p.x - joint.x, p.y - joint.y) > ON_MM) hit = true;
   };
-  for (let i = 0; i < n; i++) {
-    const a = edgeStart(edges[i]!);
-    for (let j = i + 1; j < n; j++) {
+  for (let k = 0; k < n; k++) {
+    const first = order[k]!;
+    const end = curves[first]!.box[high] + ON_MM;
+    for (let l = k + 1; l < n; l++) {
+      const second = order[l]!;
+      if (curves[second]!.box[low] > end) break;
+      // Preserve argument order and adjacency in the original ring.
+      const i = Math.min(first, second);
+      const j = Math.max(first, second);
       if (!boxesMeet(curves[i]!.box, curves[j]!.box, ON_MM)) continue;
+      const a = edgeStart(edges[i]!);
       const b = edgeStart(edges[j]!);
       // curveCrossings only records interior cuts, not endpoint-to-endpoint hits.
       if (a.x === b.x && a.y === b.y) return true;

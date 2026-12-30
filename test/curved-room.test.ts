@@ -4,7 +4,9 @@ import { expect, it } from "vitest";
 import { applyFixes, compile, describe, resolvePlan } from "../src/index.js";
 import { roomNetPerimeter } from "../src/analyze/quantities.js";
 import { arcCurve, netAreaBands, regionBoundary } from "../src/analyze/net-area.js";
-import { fullCircleArc } from "../src/geometry/arc.js";
+import { boxesMeet, curveCrossings, curvesOfLoop, ON_MM } from "../src/analyze/net-area.js";
+import { type EdgeLoop, edgeStart } from "../src/geometry/band.js";
+import { arcFromChord, fullCircleArc } from "../src/geometry/arc.js";
 import { rng } from "./helpers/order-shuffle.js";
 
 const plan = (body: string) => `plan "Test" {\n units mm\n ${body}\n}`;
@@ -95,8 +97,21 @@ it("fits 3000 edges in the step budget when the pairs need no interior cuts", ()
   expect(errors(room(`${half} ${tail}`))).toEqual([]);
 });
 
-it("prepays the pair scan even for a long straight return split into collinear pieces", () => {
+it("compiles rooms with curved edges and many corners again", () => {
   const tail = Array.from({ length: 3200 }, (_, i) => `(${1600 - i},500)`).join(" ");
+  const diagonal = tail.replaceAll(/\((-?\d+),500\)/g, (_, x) => `(${x},${2500 + Number(x)})`);
+  const circle = Array.from({ length: 3200 }, (_, i) => {
+    const t = (2 * Math.PI * i) / 3200;
+    return `${i === 1 ? "arc " : ""}(${Math.round(1e5 * Math.cos(t))},${Math.round(1e5 * Math.sin(t))})${i === 1 ? " radius 100000 cw" : ""}`;
+  });
+  for (const path of [...variants(`${half} ${tail}`), `${half} ${diagonal}`, circle.join(" ")])
+    expect(compile(room(path)).errors).toEqual([]);
+});
+
+// The straight return above now fits. Keep the bounded-work control with
+// segments whose boxes all contain the origin on both axes.
+it("keeps curved room validation within bounded work", () => {
+  const tail = Array.from({ length: 3200 }, (_, i) => (i % 2 ? "(-500,-500)" : "(500,500)")).join(" ");
   expect(errors(room(`${half} ${tail}`))).toEqual(["E_STEP_LIMIT"]);
 });
 
@@ -137,11 +152,39 @@ function sampledCrossing(sides: Side[], steps: number): boolean {
   return false;
 }
 
+// Reference traversal before the sweep. Keep original indices even at the wraparound joint.
+function allPairs(sides: Side[]): boolean {
+  const edges: EdgeLoop = sides.map(({ a, b, sign, major, radius }) => {
+    const start = { x: a[0], y: a[1] };
+    const end = { x: b[0], y: b[1] };
+    return sign
+      ? { t: "arc", arc: arcFromChord(start, end, radius, sign > 0 ? "cw" : "ccw", major)! }
+      : { t: "line", a: start, b: end };
+  });
+  const curves = curvesOfLoop(edges);
+  for (let i = 0; i < edges.length; i++) {
+    const a = edgeStart(edges[i]!);
+    for (let j = i + 1; j < edges.length; j++) {
+      if (!boxesMeet(curves[i]!.box, curves[j]!.box, ON_MM)) continue;
+      const b = edgeStart(edges[j]!);
+      if (a.x === b.x && a.y === b.y) return true;
+      const joint = j === i + 1 ? b : i === 0 && j === edges.length - 1 ? a : undefined;
+      let hit = false;
+      const cut = (p: typeof a) => {
+        if (!joint || Math.hypot(p.x - joint.x, p.y - joint.y) > ON_MM) hit = true;
+      };
+      curveCrossings(curves[i]!, curves[j]!, cut, cut, ON_MM, true);
+      if (hit) return true;
+    }
+  }
+  return false;
+}
+
 it("agrees with dense polylines for seeded minor, major and mixed rings", () => {
   const random = rng(9741);
   const coord = () => Math.round(random() * 10000);
   let crossed = 0;
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < 400; i++) {
     const points = Array.from({ length: 3 + (i % 3) }, (): Point => [coord(), coord()]);
     const sides = points.map((a, j): Side => {
       const b = points[(j + 1) % points.length]!;
@@ -155,13 +198,16 @@ it("agrees with dense polylines for seeded minor, major and mixed rings", () => 
         sign ? `arc (${b}) radius ${radius} ${sign > 0 ? "cw" : "ccw"}${major ? " major" : ""}` : `(${b})`,
       ),
     ].join(" ");
-    const hit = sampledCrossing(sides, 512);
-    expect(sampledCrossing(sides, 256), path).toBe(hit);
+    const hit = allPairs(sides);
+    if (i < 100) {
+      expect(sampledCrossing(sides, 512), path).toBe(hit);
+      expect(sampledCrossing(sides, 256), path).toBe(hit);
+    }
     expect(errors(room(path)), path).toEqual(hit ? [crossing] : []);
     if (hit) crossed++;
   }
   expect(crossed).toBeGreaterThan(20);
-  expect(100 - crossed).toBeGreaterThan(20);
+  expect(400 - crossed).toBeGreaterThan(20);
 });
 
 const drum = (r: number) => `(${r},0) arc (${-r},0) radius ${r} cw arc (${r},0) radius ${r} cw`;
