@@ -44,6 +44,8 @@ if a missing package will make the export fail. As before, copy the font directo
   of furniture, so the new order can change which ones appear.
 - In the repository only: `check:quick` checks the public reader table on edits to `src/index.ts`
   and names walkability and dimension regression tests left to CI on its last line.
+- In the playground, completing a room name after `against` or `on` keeps the chosen side, such as
+  `.top`. Choosing a wall or replacing a dotted name in a label expression removes the old side.
 
 ## [1.84.0] - 2026-12-30
 
