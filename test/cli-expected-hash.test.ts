@@ -245,6 +245,45 @@ room at (6000,0) size 3000x2000
     expect(readFileSync(file, "utf8")).toBe(prefix + 'plan "P" {\nroom at (0,0) size 3000 x 2000\n}\n');
   });
 
+  it.each([
+    ["fmt", []],
+    ["repair", []],
+    ["fix", ["-o", "-"]],
+    ["fix", ["-o", "-", "--refactor", "inline-let:W"]],
+    ["finish", ["-o", "-"]],
+  ] as const)("%s %s warns once when streaming lossy source", async (verb, flags) => {
+    const bytes = bad(inline);
+    seed(bytes);
+    const r = await runArch([verb, file, ...flags]);
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain("# \uFFFD\n");
+    expect(r.stdout).not.toContain("Invalid UTF-8");
+    expect(r.stderr.match(/Invalid UTF-8.*stdout.*U\+FFFD/g)).toHaveLength(1);
+    untouched(bytes);
+  });
+
+  it("warns on echoed source too, respecting quiet and literal replacement characters", async () => {
+    const bytes = bad('plan "P" {\n');
+    seed(bytes);
+    const r = await runArch(["repair", file]);
+    expect(r.status).toBe(2);
+    expect(r.stdout).toBe(bytes.toString("utf8"));
+    expect(r.stderr).toContain("Invalid UTF-8");
+    const quiet = await runArch(["fmt", file, "--quiet"]);
+    expect(quiet.status).toBe(2);
+    expect(quiet.stdout).toBe(bytes.toString("utf8"));
+    expect(quiet.stderr).toBe("");
+    untouched(bytes);
+
+    const valid = "# \uFFFD\n" + inline;
+    seed(valid);
+    const clean = await runArch(["fmt", file]);
+    expect(clean.status).toBe(0);
+    expect(clean.stdout).toContain("# \uFFFD\n");
+    expect(clean.stderr).toBe("");
+    untouched(valid);
+  });
+
   it("marks lossy JSON previews and hashes the original bytes", async () => {
     const bytes = bad(inline);
     seed(bytes);
@@ -258,6 +297,7 @@ room at (6000,0) size 3000x2000
     ]) {
       const r = await runArch([...args, file, "--json"]);
       expect(r.status, args.join(" ")).toBe(0);
+      expect(r.stderr).toBe("");
       const out = JSON.parse(r.stdout);
       expect(out, args.join(" ")).toMatchObject({ ok: true, lossless: false, source_hash: sha(bytes) });
       expect(out).not.toHaveProperty("written_hash");

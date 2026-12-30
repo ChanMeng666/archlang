@@ -63,6 +63,13 @@ function sourceRevision(read: GuardedSource) {
   return read.lossless ? { source_hash: read.hash } : { source_hash: read.hash, lossless: false };
 }
 
+/** Keep stdout usable as source, including when a failed edit echoes its input. */
+function writeSourceStdout(io: CliIo, args: Args, read: GuardedSource, text: string): void {
+  if (!read.lossless && !args.quiet)
+    io.stderr.write("⚠ Invalid UTF-8 in input. Source on stdout may contain replacement characters (U+FFFD).\n");
+  io.stdout.write(text);
+}
+
 // ---------------------------------------------------------------------------
 // ast / complete
 // ---------------------------------------------------------------------------
@@ -175,7 +182,7 @@ export function cmdFmt(args: Args, io: CliIo): number {
       });
     } else {
       // The source still goes to stdout on a refusal, so `fmt a.arch > b.arch` never empties b.
-      io.stdout.write(formatted);
+      writeSourceStdout(io, args, read, formatted);
       note();
     }
     return parsed ? EXIT.OK : EXIT.USER;
@@ -242,7 +249,7 @@ export function cmdRepair(args: Args, io: CliIo): number {
       return error ? EXIT.USER : EXIT.OK;
     }
     if (errors.length) {
-      if (!fileOutput) io.stdout.write(source);
+      if (!fileOutput) writeSourceStdout(io, args, read, source);
       if (!args.quiet) {
         const inputErrors = !r.changed && !world.moved ? errors : repairErrors(source, inputWorld).errors;
         const inputError = inputErrors[0];
@@ -270,7 +277,7 @@ export function cmdRepair(args: Args, io: CliIo): number {
       if (!args.quiet)
         io.stderr.write(`✓ ${input} → ${target} (${r.changes.length} change${r.changes.length === 1 ? "" : "s"})\n`);
     } else {
-      io.stdout.write(text);
+      writeSourceStdout(io, args, read, text);
     }
     if (!args.quiet) {
       for (const c of r.changes) {
@@ -483,7 +490,7 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
     if (unfixedWarnings.length) out.unfixedWarnings = unfixedWarnings;
     emitJson(io, out);
   } else {
-    if (target === "-" && !args.dryRun) io.stdout.write(current);
+    if (target === "-" && !args.dryRun) writeSourceStdout(io, args, read, current);
     if (!args.quiet) {
       if (diff) io.stderr.write(diff);
       for (const c of changeLog) io.stderr.write(`  ${c}\n`);
@@ -610,7 +617,7 @@ function fixRefactor(
     out.output_hash = sha256Hex(r.source);
     emitJson(io, out);
   } else {
-    if (target === "-" && wrote) io.stdout.write(r.source);
+    if (target === "-" && wrote) writeSourceStdout(io, args, read, r.source);
     if (!args.quiet) {
       io.stderr.write(diff);
       const proof =
@@ -724,7 +731,7 @@ export function cmdFinish(args: Args, io: CliIo): number {
   } else {
     if (cycle && !args.quiet) io.stderr.write(`  ${cycle}\n`);
     if (!ok) emitDiagnosticsHuman(io, source, errors, args.quiet);
-    if (target === "-" && !args.dryRun) io.stdout.write(r.source);
+    if (target === "-" && !args.dryRun) writeSourceStdout(io, args, read, r.source);
     if (!args.quiet) {
       if (diff) io.stderr.write(diff);
       for (const c of r.changes)

@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On invalid UTF-8, `archlang md` with the default output or `-o` now exits 2 instead of 0
   before writing Markdown or images. The `arch-render` action fails the job even with
   error cards enabled. JSON previews of source edits flag decoding loss with `lossless: false`.
+  `fmt`, `repair`, `fix` and `finish` warn on stderr when streaming lossy source to stdout.
   For a `relative-room` dry run on that input, `reason` changes from `unsupported-shape` to
   `invalid-text` and `error_kind` from `arguments` to `source`, matching a write.
   The scale report lists a `let` as scaled only when a number in its declaration changed.
