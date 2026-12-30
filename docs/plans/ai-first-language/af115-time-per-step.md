@@ -47,3 +47,9 @@ omits those separately counted steps.
 
 - STACKED_WALLS / describe
 - STACKED_WALLS / lint
+
+## Coverage limits
+
+These families cannot isolate the setup work in [RM9.184](../product-roadmap/cards.md#rm9-184).
+None uses automatic dimension chains or outdoor polygons. In the cases that do place
+room labels, the remaining setup grows alongside work the tool already counts.
