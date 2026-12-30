@@ -170,7 +170,7 @@ function narrowToZones(s: SceneSummary, paths: string[]): SceneSummary {
 }
 
 export function cmdDescribe(args: Args, io: CliIo): number {
-  // Both narrowing flags are validated BEFORE any work: a typo'd room id or key is a
+  // Narrowing flags are validated BEFORE any work: a typo'd room id or key is a
   // usage error (exit 3), not a silently empty result.
   const selected = args.select === undefined ? null : csv(args.select);
   if (selected?.length === 0) return usageError(io, "--select needs at least one field");
@@ -182,8 +182,10 @@ export function cmdDescribe(args: Args, io: CliIo): number {
   const wantRooms = args.room === undefined ? null : csv(args.room);
   if (wantRooms?.length === 0) return usageError(io, "--room needs at least one room id");
   const wantZones = args.zone === undefined ? null : csv(args.zone);
+  if (wantZones?.length === 0) return usageError(io, "--zone needs at least one zone");
   // `--facts` names opt-in derived facts; like `--select`, an unknown name is a usage error.
   const facts = args.facts === undefined ? [] : csv(args.facts);
+  if (args.facts !== undefined && !facts.length) return usageError(io, "--facts needs at least one fact");
   const given = new Set<string>();
   for (const f of facts) {
     if (!(DESCRIBE_FACTS as readonly string[]).includes(f)) {
@@ -629,6 +631,7 @@ function parseDiagFilter(io: CliIo, args: Args): DiagFilter | CheckError {
   const f: DiagFilter = {};
   if (args.code !== undefined) {
     const codes = csv(args.code).map((c) => c.toUpperCase());
+    if (!codes.length) return { exit: usageError(io, "--code needs at least one diagnostic code") };
     for (const c of codes) {
       if (!ERROR_CODES.includes(c)) {
         return {

@@ -22,6 +22,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of furniture, so the new order can change which ones appear.
 - In the playground, completing a room name after `against` or `on` keeps the chosen side, such as
   `.top`. Choosing a wall or replacing a dotted name in a label expression removes the old side.
+- Some calls that used to succeed without applying the requested check or setting now fail.
+  - If an MCP argument looks like a misspelled name and the intended argument is missing,
+    the whole call stops. Use the suggested name, such as `lock` for `locks`, and retry.
+    Other unused names appear in `ignored_arguments`. Remove extra fields if the call reports too many.
+  - `validate` fails when a requested connection leads back to the same room, even through a
+    different name. Remove the connection or name a different room at the other end.
+  - Empty lists such as `describe --room ","` and `describe --select " "` now exit 3. Supply
+    at least one name or omit the flag. This also applies to `--zone`, `--facts` and `lint --code`.
+  - Use `--accessible` only with SVG in `compile`, `watch`, `batch` and `md`. Drop the flag for
+    text, PNG, PDF or DXF. In MCP `compile`, omit `accessible: true` for `txt` and `png`.
+  Room filters count omitted fixture schedule rows. Completions past the end use the final
+  cursor position. MCP identifies the storey in PNG warnings, omits local paths from tool
+  errors and clarifies PNG pages, topic hints and input limits.
 
 ### Internal
 
@@ -30,15 +43,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Nightly tests run in parallel shards with combined Windows and Node 22 reports.
 - The offline candidate comparison records failed attempts and resumes with the remaining budget.
 - An [offline window replay](tools/window-swing/) draws a trial swing from a host-supplied face, angle, sash width and pivot.
-
-### Fixed
-
-- MCP now flags misspelled arguments such as `locks` instead of `lock`, and lists other unused
-  names in `ignored_arguments`. Validation rejects connections from a room to itself, even by
-  another name. Room filters count omitted fixture schedule rows, and the CLI rejects empty room
-  and field lists. Completions past the end use the final cursor position. MCP and the CLI reject
-  SVG accessibility metadata on text and PNG. MCP identifies the storey in PNG warnings, keeps
-  local paths out of missing link module errors and clarifies PNG pages, topic hints and input limits.
 
 ## [1.84.1] - 2026-12-30
 
