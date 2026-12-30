@@ -768,6 +768,43 @@ describe("outdoor — W_OUTDOOR_OVERLAPS_ROOM", () => {
 });
 
 describe("outdoor — W_BALCONY_NO_DOOR", () => {
+  it.each(["door", "window"])("uses the %s host thickness even with a thicker wall elsewhere", (kind) => {
+    const check = (gap: number, thickness: number, turn: string) => {
+      const src = plan(`  component A() {
+    wall id=w exterior thickness ${thickness} { (0,0) (4000,0) }
+    ${kind} on w at 2000 width 900
+    outdoor balcony at (0,${gap}) size 4000x1500
+    wall partition thickness 600 { (9000,0) (10000,0) }
+  }
+  place A() as a at (0,0) ${turn}`);
+      expect(describePlan(src).ok).toBe(true);
+      return lint(src).filter((d) => d.code === "W_BALCONY_NO_DOOR");
+    };
+    for (const turn of ["", "rotate 90 mirror x"]) {
+      expect(check(500, 100, turn)[0]?.message).toContain("within 100 mm");
+      expect(check(101, 100, turn)).toHaveLength(1);
+      expect(check(100, 100, turn)).toEqual([]);
+      expect(check(500, 500, turn)).toEqual([]);
+    }
+  });
+
+  it("describes mixed host thicknesses without quoting a shared distance or a distant window", () => {
+    const src = plan(`  wall id=thin exterior thickness 100 { (0,0) (4000,0) }
+  window fixed on thin at 2000 width 900
+  outdoor balcony at (0,500) size 4000x1500
+  wall id=thick exterior thickness 600 { (9000,0) (13000,0) }
+  door on thick at 2000 width 900`);
+    expect(describePlan(src).ok).toBe(true);
+    expect(lint(src).find((d) => d.code === "W_BALCONY_NO_DOOR")?.message).toContain(
+      "no door or window within one wall thickness",
+    );
+    const farther = src.replace("(0,500)", "(0,700)");
+    expect(describePlan(farther).ok).toBe(true);
+    expect(lint(farther).find((d) => d.code === "W_BALCONY_NO_DOOR")?.message).toContain(
+      "no door or window within 600 mm",
+    );
+  });
+
   it("fires on a balcony with no opening within reach", () => {
     expect(codesOf(plan(`${BOX}\n${ROOM}\n  outdoor balcony at (0,9000) size 4000x1600`))).toContain(
       "W_BALCONY_NO_DOOR",

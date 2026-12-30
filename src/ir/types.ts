@@ -1247,6 +1247,8 @@ export interface ResolvedPlan {
    */
   sheet?: ResolvedSheet;
   north: NorthDir;
+  /** Distinguishes an authored `north up` from the default when exporting Plan JSON. */
+  northSpan?: Span;
   /** The sheet marks the plan hides. Absent unless written, and read only by the sheet. */
   hide?: ChromeHide;
   /**

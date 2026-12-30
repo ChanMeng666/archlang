@@ -6,7 +6,7 @@
  */
 
 import type { Point } from "../../ast.js";
-import type { ROutdoor, RRoom, RWindow } from "../../ir.js";
+import type { RDoor, ROutdoor, RRoom, RWindow } from "../../ir.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { rectCorners } from "../../geometry.js";
 import {
@@ -218,9 +218,9 @@ export const outdoorOverlapsRoom: LintRule = {
  * no window within reach of any of its edges is either mis-placed or missing its opening,
  * and in both cases the drawing says something the building could not do.
  *
- * "Within reach" is one wall thickness from the balcony's own boundary — the same probe
- * distance `outdoor.ts` derives the railing with, and for the same reason: the opening
- * sits in the wall the balcony is against, so its centre is up to half a thickness inside
+ * "Within reach" is one thickness of the opening's wall from the balcony boundary. Only
+ * an unhosted opening falls back to the storey's widest wall (or 250 mm without walls).
+ * The opening sits in the wall the balcony is against, so its centre is up to half a thickness inside
  * the slab edge and up to half a thickness outside it. A `window` counts as well as a
  * `door`, because a French window IS the way onto a balcony and refusing to see one would
  * make the rule fire on correct drawings.
@@ -243,33 +243,44 @@ export const balconyNoDoor: LintRule = {
     const balconies = ctx.ir.elements.filter((e): e is ROutdoor => e.kind === "outdoor" && e.surface === "balcony");
     if (balconies.length === 0) return out;
     const reach = ctx.ir.walls.length > 0 ? maxOf(ctx.ir.walls.map((w) => w.thickness)) : 250;
-    const unserved: Array<{ b: ROutdoor; sealed: RWindow[] }> = [];
+    const unserved: Array<{ b: ROutdoor; sealed: RWindow[]; distance: string }> = [];
     for (const b of balconies) {
       const ring = ringOf(b);
       if (!ring) continue;
-      const near = (p: Point): boolean => pointInPolygon(p.x, p.y, ring) || distToPolygonEdge(p, ring) <= reach;
-      if (ctx.doors.some((d) => near(d.at))) continue;
-      const windows = ctx.windows.filter((w) => near(w.at));
+      // Keep the numeric bound unless an opening inside it missed its own thinner wall's limit.
+      let widest = 0;
+      let nearestMiss = Infinity;
+      const near = ({ at, host }: RDoor | RWindow): boolean => {
+        const limit = host?.thickness ?? reach;
+        widest = Math.max(widest, limit);
+        const gap = pointInPolygon(at.x, at.y, ring) ? 0 : distToPolygonEdge(at, ring);
+        if (gap <= limit) return true;
+        nearestMiss = Math.min(nearestMiss, gap);
+        return false;
+      };
+      if (ctx.doors.some(near)) continue;
+      const windows = ctx.windows.filter(near);
       if (windows.some((w) => !stopsAboveFloor(w) && !shutToWalking(w))) continue;
-      unserved.push({ b, sealed: windows });
+      const distance = nearestMiss <= widest ? "one wall thickness" : `${fmtMessage(widest || reach)} mm`;
+      unserved.push({ b, sealed: windows, distance });
     }
     const names = surfaceNames(
       ctx,
       unserved.map((u) => u.b),
       reach,
     );
-    for (const { b, sealed } of unserved) {
+    for (const { b, sealed, distance } of unserved) {
       out.push({
         severity: "warning",
         message:
           sealed.length === 0
-            ? `${capFirst(names.get(b)!)} has no door or window within ${fmtMessage(reach)} mm of any of its edges, so there is ` +
+            ? `${capFirst(names.get(b)!)} has no door or window within ${distance} of any of its edges, so there is ` +
               `no way onto it. Add a door (or a full-height window) on the wall it hangs off.`
             : sealed.some(shutToWalking)
-              ? `${capFirst(names.get(b)!)} has no door within ${fmtMessage(reach)} mm of any of its edges, and ` +
+              ? `${capFirst(names.get(b)!)} has no door within ${distance} of any of its edges, and ` +
                 `${sealed.length === 1 ? "the window there is not one to walk through" : "no window there is one to walk through"}, ` +
                 `so there is no way onto it. Add a door, or make the window a kind that opens.`
-              : `${capFirst(names.get(b)!)} has no door within ${fmtMessage(reach)} mm of any of its edges, and ${sillPhrase(sealed)}, ` +
+              : `${capFirst(names.get(b)!)} has no door within ${distance} of any of its edges, and ${sillPhrase(sealed)}, ` +
                 `so there is no way onto it. Add a door, or bring the window down to the floor.`,
         code: "W_BALCONY_NO_DOOR",
         ...ctx.at(b),
