@@ -57,7 +57,7 @@ import { outsideConnectors } from "../site-shared/outside-connectors.js";
 import type { RoomSummary, SceneSummary } from "../src/index.js";
 import { describe as describePlan } from "../src/index.js";
 import type { Intent, IntentCode } from "./assertions.js";
-import { type Op, type Requirement, proveInfeasible } from "../src/intent-feasibility.js";
+import { type Op, type Requirement, minimumRooms, proveInfeasible } from "../src/intent-feasibility.js";
 import { roomsMatching } from "./synonyms.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -376,7 +376,7 @@ function contractFindingFor(r: Requirement, intent: Intent): ContractFinding {
       const inc = included(intent, r.concept);
       const w = inc?.windows;
       const facingOk = r.facing === undefined || w?.facing === r.facing;
-      const held = w === undefined ? undefined : r.op === "at-least" ? (w.min ?? 1) : w.max;
+      const held = w === undefined ? undefined : r.op === "at-least" ? minimumRooms(w) : w.max;
       const path = `roomsInclude["${r.concept}"].windows`;
       if (!facingOk) {
         return {

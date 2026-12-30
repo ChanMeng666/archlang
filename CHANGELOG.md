@@ -46,6 +46,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The unassigned floor warning accounts for a round room touching a wall. Wall quantities count
   both exposed faces across a narrow gap between curved walls. On very large storeys with curved
   walls, face lengths may be omitted.
+- A brief that forbids halls now rejects an extra hall even when the total room count
+  would allow it. With `windows: {max: 0}` and no `min`, a room with no windows now
+  passes the window check, which can raise the score. If the plan cannot be read,
+  adjacency and reachability checks now report `E_INTENT_UNMEASURED` in place of
+  `E_INTENT_NOT_ADJACENT` and `E_INTENT_NO_DOOR`.
 
 ### Internal
 
