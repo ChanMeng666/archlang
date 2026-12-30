@@ -709,7 +709,7 @@ M.9/PS0.26（吸附舍入半值远离零，镜像等变）、E.11（浮点平移
 bobsch-io 在 #362–#370、#405 里明说未做的项（排序依据就是这些 issue 里已有的文字），可拆成多张 PR：
 - #364：`place` 组件内的房间不被 `finish` 装家具；
 - #367：小房间里的长房名没有引线，也不在词内断行；
-- #369：窗扇开启弧；`takeoff` 按窗类型计；
+- #369：`takeoff` 按窗类型计。窗扇开启弧与 #1575 C4 合在 [RM9.806](#rm9-806)，只在那里验收。
 - #362：`shape quarter-turn` 一类的楼梯简写；
 - #405 余下的：`fence`、`outdoor` 高度；洞口宽高标注；玻璃栏杆；天窗（见 RM9.146）；`finish` 同时给浴缸和淋浴。
 
@@ -896,9 +896,13 @@ A.6/A.7（CLI `--accessible --annotate` 与 MCP 对应参数）、A.1（`dims au
 
 <a id="tr5"></a>
 
-### TR5 · 40 个 job 的上限（2026-11-15 加） — `parked`（RM-D137：继续等触发；一个选项都没选） · 未估 · opus · 依赖触发（线下）
+### TR5 · 合并列车排队超过一分钟时，找出等待发生在哪一步 — `todo`（[RM-D137](rulings.md#rm-d137) 的触发已到） · 未估 · opus · 依赖无（线下只读）
 
-选项：每次运行的 job 更少（合并很小的 job）；Windows 分 7 片（峰值 40）；把仅 `main` 的一条腿移出列车（削弱门禁：需所有者裁定）。触发：列车运行上 job 排队时间的中位数超过 1 分钟。
+**触发。** 一次列车运行中，作业排队中位数超过 60 秒。2026-12-30 UTC 的 [#2698](https://github.com/ChanMeng666/archlang/actions/runs/52667773027) 为 254 秒，[#2701](https://github.com/ChanMeng666/archlang/actions/runs/52676609603) 为 408 秒。两次各有 49 个成功作业，另有一个跳过。此前八次成功列车各为 7–8 秒。Windows 已分七片，不能再当作新方案。
+
+**交付与验收。** 从 `ci.yml` 的 `pull_request` 运行取 `train/` 分支。用各次尝试自己的作业记录，按作业 `started_at - created_at` 逐次算中位数。跳过、取消、重试、缺时间和失败单列。先复算上述两次和[正常对照](https://github.com/ChanMeng666/archlang/actions/runs/52624727884)，再取最近十次完整列车。按运行器系统列样本数、超过一分钟的数量、峰值并发和重叠工作流。区别前置步骤未结束、排队和实际执行，指出哪段等待拖后了最后一项必需检查。
+
+对照同等负载下合并小作业和错开运行的估算，保留各平台和测试覆盖。证据不足或没有可消除的等待就交复测记录。沿用 [TR25](#tr25) 的复核安排。这里只交分析，不改工作流、并发、合并规则或门禁。
 
 - TR6 · 复测（2026-11-15 加，取代 TP5） → done (lab)
 - TR7 · finish 拆分之后的文字（2026-11-15 加） → done (lab)
@@ -1031,6 +1035,8 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 <a id="tr32"></a>
 
 ### TR32 · 迁移 LSP 整组（2026-12-10 加，出自 RM-D169） — `parked`（等卡内触发） · 未估 · sonnet · 依赖触发（线下）
+
+**2026-12-30 复核。** [AF19](#af19) 已交付诊断链接、版本与修正数据，[撤回行内补全](https://github.com/ChanMeng666/archlang/commit/e3a339f6)。[扩展声明](../../../editors/vscode/package.json)仍用 9.x 客户端和服务器、3.17.5 系列协议，下限仍为 1.75。迁移前还须核对行内补全触发值与上下文，避免给属性位置建议无关语句。
 
 `vscode-languageclient`、`vscode-languageserver`、`vscode-languageserver-protocol`、`@types/vscode`、`editors/vscode` 的 `engines.vscode` 一起迁（目标 client 12：`engines.vscode ^1.91.0`、协议 3.18.7）；同时去掉 `dependabot.yml` 里对应的忽略。触发（任一）：扩展要用 LSP 3.18 的特性；9.x 线上出了安全公告；编辑器下限因别的原因要抬。先清一个今天就有的不一致：`vscode-languageclient@9.0.1` 自己声明 `engines.vscode ^1.82.0`，扩展声明 `^1.75.0`；没有 CI 作业在真实编辑器宿主里跑扩展，1.75–1.81 能不能用没人验过，迁移前先验或先把下限抬到 1.82。验收：stdio 测试绿，`vsce package` 通过，且两个 `engines` 一致。
 
@@ -1498,7 +1504,24 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 <a id="af54"></a>
 
-### AF54 · 单个候选失败后继续搜索与准确停止 — `parked`（[RM-D396](rulings.md#rm-d396)：有更难的案例，或 2027-03-11 复核后再排） · 1.5 日 · opus · 依赖 AF37、AF53
+### AF54 · 单个候选失败后继续搜索与准确停止 — `todo`（[RM-D396](rulings.md#rm-d396) 的难例已出现，仅离线） · 1.5 日 · opus · 依赖 AF37、AF53
+
+**新增反例。** [#2668](https://github.com/ChanMeng666/archlang/pull/2668) 已修正门位建议。沿用[折线墙](../../../test/suggest-host.test.ts)的第二段墙可用、第一段有窗的情况。为隔离外墙未闭合的警告，补闭外圈并补上凹入处房间。共墙单一区间的净宽不能说明下一段是否可用。
+
+```text
+plan "Interrupted" {
+  room id=a at (0,0) size 9000x3000
+  wall id=w exterior thickness 200 { (0,0) (2200,0) (2200,-1000) (7600,-1000) (7600,0) (9000,0) (9000,3000) (0,3000) close }
+  room id=b at (2200,-1000) size 5400x1000
+  wall partition thickness 100 { (2200,0) (7600,0) }
+  door between a and b at center width 900 swing into a
+  window on w at 1100 width 1200
+}
+```
+
+每次从原稿重新插入 `door at (x,0) width 900 wall w`，把 x 换成下列毫米数。合并编译与 lint 的诊断，有警告也拒绝。新门的 `between` 还须恰好连接 `exterior` 和 a。500、1100 与窗重叠，4500 离开指定外墙，8300 才可用。用 [AF37 的搜索](../../../tools/candidate-comparison/compare.mjs) 重放，预算 3 时为空且为 `budget-stop`，四点正序与逆序穷尽均为 `exhausted` 且只有 8300。另用同一测试文件的 200 mm 网格例，区分格点放不下和连续区间不够宽。
+
+**只补剩余验证。** 复用已有枚举与计数。让一个候选的生成或核对失败，保留失败依据并尝试下一项。核对失败或取消留下未知项时不能断言无解。记录取消点、重放输入与已耗次数，恢复后不重领预算。保留直接脚本对照。不开核心搜索、不改 `suggest`，不提前做 AF55、AF56。
 
 **N1、N2**　将生成候选和判定候选分成可替换函数。只读重放固定顺序，拒绝断路或越界后继续找其他做法。计入重复、无效与失败尝试，不改变核心或宿主上限。
 
@@ -1508,6 +1531,8 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 ### AF55 · 用偏好是否改变答案决定是否求助 — `parked`（[RM-D396](rulings.md#rm-d396)：有更难的案例，或 2027-03-11 复核后再排） · 1 日 · opus · 依赖 AF54
 
+**复核。** AF37 已有外部排序与同分样例。等 AF54 交出可复核的合格集，再验两轮取舍和求助时机。
+
 **N2、N8**　先用明确委托选择，偏好未定时分别按保留空间和减少位移排序。只比较已确认合格项。覆盖同分、完全相同和互有取舍的数据。
 
 **验收**　第一轮选 3,950 或 4,200 mm，若必须唯一则问 250 mm 的取舍。第二轮从 3,950 起，两种排序都选 4,100。没有排名依据或要求逐稿确认时保留分支。同分无依据时不按返回顺序挑选。
@@ -1515,6 +1540,8 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 <a id="af56"></a>
 
 ### AF56 · 已授权选择的版本切换与撤回 — `parked`（[RM-D396](rulings.md#rm-d396)：有更难的案例，或 2027-03-11 复核后再排） · 1.5 日 · opus · 依赖 AF55、AF57、EMB.10、AF35
+
+**复核。** AF57 已有换进程复查。等 AF55 的选择依据，另验并发切换和未知结果读回。
 
 **N2**　在本地受控宿主把选择绑定到任务、可恢复原文、导入、楼层、规则与父稿。写前重新读当前选择。仅允许切换本地示例的任务指针，与写文件、上传和分享分离。
 
@@ -3039,6 +3066,8 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 ### EMB.13 · 受限宿主中的 PNG 交付 — `parked` · 1 日 · opus · 依赖 EMB.6、EMB.8
 
+[RM9.720](#rm9-720) 的[网页纯 PNG 下载](https://github.com/ChanMeng666/archlang/pull/2687)已合入。可直接复用现有导出对照。还须由 [EMB.8](#emb-8) 的实际接收端证明 SVG 受限、PNG 能保存。
+
 **触发**　有接收端实际无法使用 SVG 且能保存 PNG 的记录。核对已有导出路径与限制后开工。
 
 **内容与证明**　浏览器按既有像素与尺寸边界栅格化，检查字体、标注、透明背景、超限、失败回退和版本一致。核对导出前后无额外网络请求。无可用预算时保留 SVG。不得加 Worker 原生依赖、默认署名、后台上传或放宽上限。
@@ -3088,7 +3117,7 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 | 卡 | 触发 |
 |---|---|
-| IFC 下游包（archlang-3d M5，见 [RM9.350](#rm9-350)） | 三个外部用户在格式之前先要它，或 Show HN 评论要它；先过 M5 spike 判据；RM7.2 先于它 |
+| IFC 下游包（archlang-3d M5，见 [RM9.350](#rm9-350)） | [RM-D300](rulings.md#rm-d300) 要三位独立外部用户明确提出需求，沿用 M5 试验判据与 RM7.2 前置条件 |
 | DS10–DS15 剖面立面 | N10 读过（记为受干扰即可；D3）。~~+ Show HN 之后~~（RM-D43 作废） |
 | 3D 能力 M2+ | 由 `packages/archlang-3d` 的维护自定节奏（`../archlang-3d/` 计划已归档）；N10 读数的结论不挡它 |
 | RM3.3 mask 导入 | 第二个独立样本 |
@@ -3170,7 +3199,9 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 
 <a id="rm9-119"></a>
 
-### RM9.119 · 社区兼容哨兵加入 `@webwriter/floor-plan` — `parked`（2026-12-13 按本卡停下条件停：1.0.1 把 ArchLang 1.70.0 打进自己的 `dist/`，打包的核心换不进去；触发：对方发布把核心作外部依赖的版本，或所有者批准下面的替代做法） · 0.5 日 · opus · 依赖无
+### RM9.119 · 社区兼容哨兵加入 `@webwriter/floor-plan` — `parked`（1.1.0 仍内置核心，等对方发布把核心作外部依赖的版本，或所有者批准下面的替代做法） · 0.5 日 · opus · 依赖无
+
+**2026-12-30 复核。** [1.1.0 发布清单](https://registry.npmjs.org/@webwriter%2ffloor-plan/1.1.0) 只把核心列在开发依赖中。核过发布包完整性，`dist/chunks/chunk-62E7LF2M.js` 带 1.70.0 的许可头与编译器诊断，入口没有按包名导入核心。本次只读文件，未执行第三方代码。
 
 **现象：** L2 要求外部宿主"在下一个版本发布后仍在用"。目前夜间哨兵只装 `archlang-mep`（`test/community-canary/package.json`）。WebWriter 发布了一个以 ArchLang 为构建依赖的户型图组件（growth 的公开足迹研究，`@webwriter/floor-plan` 1.0.1），它是主要受众（做工具的开发者）的现成样本。
 
@@ -3386,17 +3417,23 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 车道：本地核心。类别：核心语言。观察：RM9.146 的后续：只有屋面窗的卧室是否算有窗。要做：按设计稿定是否记入。证明：`lint()` 的变化被列出。
 
 <a id="rm9-170"></a>
-### RM9.170 · `schedule openings`（出自设计稿） — `parked`（[设计稿](design/openings-bifolds-and-roof-pitch.md)建议先不做：现有写法已够用；有人给出做不到的例图再开） · 1 日 · opus · 依赖RM9.144、RM9.146 的设计
+### RM9.170 · 屋面窗在 `schedule openings` 中单独编号和列行 — `parked`（[设计稿](design/openings-bifolds-and-roof-pitch.md)建议先不做：现有写法已够用；有人给出做不到的例图再开） · 1 日 · opus · 依赖RM9.144、RM9.146 的设计
+
+**2026-12-30 重放。** 设计稿的 Loft 已能列 D01、W01。`describe` 能读到 680 × 1180 mm 的屋面窗 rw，表里没有它。等实际交付要求独立编号，先验证上坡长度与墙窗高度不会混用。
 
 车道：本地核心；spec 余量归所有者。类别：核心语言。观察：出自 RM9.144、RM9.146 的设计稿。要做：定形式，量 spec 字节后再问所有者。证明：新语言形式的字节同一律。
 
 <a id="rm9-171"></a>
-### RM9.171 · 折叠门的"两扇都滑"（出自 RM9.144 设计） — `parked`（[设计稿](design/openings-bifolds-and-roof-pitch.md)建议先不做：现有写法已够用；有人给出做不到的例图再开） · 0.5 日 · opus · 依赖RM9.144 的实现
+### RM9.171 · 一樘折叠门向两侧门框分别折叠 — `parked`（[设计稿](design/openings-bifolds-and-roof-pitch.md)建议先不做：现有写法已够用；有人给出做不到的例图再开） · 0.5 日 · opus · 依赖RM9.144 的实现
+
+**2026-12-30 重放。** Loft 把 `barn` 改成 `bifold` 后写 `slide both` 报 `E_DOOR_KIND_CLAUSE`。已交付的双扇推拉门不能替代两侧折叠。等必须保留一樘门、一个编号的实稿，再核两侧折叠与净开口。
 
 车道：本地核心。类别：核心语言。观察：出自 RM9.144 的设计稿：折叠门的"两扇都滑"。要做：定是否做及写法。证明：旧平面逐字节不变。
 
 <a id="rm9-172"></a>
-### RM9.172 · 坡度的 rise/run 记法（出自 RM9.140 设计） — `parked`（[设计稿](design/openings-bifolds-and-roof-pitch.md)建议先不做：现有写法已够用；有人给出做不到的例图再开） · 0.5 日 · opus · 依赖RM9.140 的实现
+### RM9.172 · 外屋面坡度按升高量与水平进深的比值输入 — `parked`（[设计稿](design/openings-bifolds-and-roof-pitch.md)建议先不做：现有写法已够用；有人给出做不到的例图再开） · 0.5 日 · opus · 依赖RM9.140 的实现
+
+**2026-12-30 重放。** RM9.131 处理顶棚。Loft 的外屋面 `pitch 500/4000` 与 `pitch 0.125` 都按度数计算。等角度换算无法满足的实稿，按设计稿核坡面与窗台高度，保留既有除法语义。
 
 车道：本地核心。类别：核心语言。观察：出自 RM9.140 的设计稿：坡度的 rise/run 记法。要做：定是否做及写法。证明：旧平面逐字节不变。
 
@@ -4244,7 +4281,9 @@ RM9.325 第一项：一、`bandSagitta` 上限里 |cx| 那一半只在草稿的 
 **停止条件：** 若抬高 DXF 版本会破坏 AutoCAD/QCAD/LibreCAD 既有版面或需要硬编码地区法规公式，则保持 `AC1015` 仅保留回读断言与中性图签校验。
 
 <a id="rm9-350"></a>
-### RM9.350 · IFC4 最小交付 Spike 与边界评估（出自竞品调研第 8 轮；`floorplan-cad` 对标） — `parked`（遵循“等待触发”表：三个外部用户先要或 Show HN 评论要，且 RM7.2 先于它） · 2–3 日 · opus · 依赖 RM7.2
+### RM9.350 · IFC4 最小交付 Spike 与边界评估（出自竞品调研第 8 轮；`floorplan-cad` 对标） — `parked`（[RM-D300](rulings.md#rm-d300)，已有 2 人，等第 3 人） · 2–3 日 · opus · 依赖 RM7.2
+
+**2026-12-30 重计。** 既有一位明确要求转成 IFC 的使用者。另一位在[讨论 #1575 D2](https://github.com/ChanMeng666/archlang/discussions/1575)说明从 GLB 到 Bonsai 时洞口关系丢失，明确希望导出 IFC，也接受先补可读的关系。两人各计一次。读取既有 IFC 制作信息图、泛谈 BIM 和转述均不计。Show HN 也按人去重，无单条豁免。[RM7.2](#rm7-2) 已交付。达到三人后仍先核 M5 判据，实际接收方回读另见 [AF42](#af42)。
 
 **背景与来源（[competitor-cycle8-2026-12-21.md](design/competitor-cycle8-2026-12-21.md) §2）：** `floorplan-cad` v0.3.6 实测证明开源 MCP 工具可直接输出 `IFC4 DesignTransferView`（`IFCWALL`、`IFCPROPERTYSET`、`IFCEXTRUDEDAREASOLID`），抬高了开源 CAD/BIM 交付底线；而 ArchLang 当前核心与 `packages/archlang-3d` 均无 IFC 导出能力。
 
@@ -4546,24 +4585,25 @@ RM9.325 第一项：一、`bandSagitta` 上限里 |cx| 那一半只在草稿的 
 **验收。** 单层输出与整栋输出里同一层的节点逐项相同；序号超出范围时报错；地下室可选；不给选项时逐字节不变。只动 `packages/archlang-3d`。
 
 <a id="rm9-412"></a>
-### RM9.412 · 真实住宅缺口清单的余项（discussion #1575） — `parked` · 未估 · 依赖第二位用户的同类实例，或报告人指出最痛的一项
+### RM9.412 · 真实住宅缺口清单的余项（discussion #1575） — `parked`（C4 已转 RM9.806，余项逐项等实例） · 未估 · 依赖第二位用户的同类实例，或报告人指出最痛的一项
 
-[清单](https://github.com/ChanMeng666/archlang/discussions/1575)对照 2026-12-22 的 `main`：
+[清单](https://github.com/ChanMeng666/archlang/discussions/1575)于 2026-12-30 重新核对。报告人说六项都有变通办法，未指定优先项。C4 另有一位使用者的实例。
 
 | 项 | 现状 |
 |---|---|
 | A1–A4、D4 供暖、穿墙、风管、嵌墙设备 | 核心不做，归独立工具 [AF91](#af91)、[AF96](#af96)（[RM-D380](rulings.md#rm-d380)、#1682 的回复） |
-| B1 隐藏某件家具 | 库调用 `compile(src, { annotate: true })` 的 SVG 给家具的图元带 `data-arch-id`、`data-arch-kind`；默认 SVG 与命令行没有 |
+| B1 隐藏某件家具 | [RM7.1](#rm7-1) 已让 CLI 的 `--annotate` 与库的 `annotate: true` 均能给 SVG 标记家具身份，见[测试](../../../test/cli-annotate.test.ts)。默认不标记。宿主可据此筛选，未内置隐藏开关 |
 | B2 同层多张专题图 | 未做，留在本卡 |
 | C1 木地板 | 纵缝已做（#1381）；端缝见 [RM9.385](#rm9-385) |
 | C2 烟囱 | 无元素，不计划（#1682 的回复）；用闭合墙环写的烟囱，屋面开洞与净高已认（#1947、#1949） |
-| C3 拱形洞口，C4 窗扇开启弧，C5 转角柜，C6 一排吊柜，C9 栏杆高度 | 未做，留在本卡 |
-| C7 楼梯止于扇形踏步 | [ST.4](#st-4) |
+| C3 拱形洞口，C5 转角柜，C6 一排吊柜，C9 栏杆高度 | 留在本卡 |
+| C4 窗扇开启弧 | 与 [#369](https://github.com/ChanMeng666/archlang/issues/369) 合在 [RM9.806](#rm9-806)，不再从本卡取 |
+| C7 楼梯止于扇形踏步 | [ST.4](#st-4) 已交付（#2204） |
 | C8 扇形踏步的施工核对 | 留在 `archlang-section`（RM-D38、RM-D39） |
 | C10 剖面 | `archlang3d section`、`elevation` 已做；楼面构造层次未做 |
 | D1 地下室 | 已做（#1573） |
 | D2 IFC | [RM9.350](#rm9-350)，按触发，不承诺 |
-| D3 只导出一层或一间 | [RM9.411](#rm9-411) |
+| D3 只导出一层或一间 | [RM9.411](#rm9-411) 与 [RM9.433](#rm9-433) 已覆盖单层 GLB。单间仍须界定共墙、门窗归属与切口 |
 
 **重开。** 触发到了就把那一项拆成自己的卡，不整批开工。新语法与 spec 字节归所有者。
 
@@ -5053,6 +5093,8 @@ RM9.376 只报家电挡在水槽、洗手盆、马桶前面。其余两类是对
 <a id="rm9-454"></a>
 
 ### RM9.454 · 室外平台自己的标高（#2190、#2200 余项） — `parked`（设计稿已写，等有人要） · P2 · 先出设计稿，0.5 日 · opus · 依赖 RM9.432；`[语法]`
+
+**2026-12-30 复核。** [#2693](https://github.com/ChanMeng666/archlang/issues/2693) 要的是同层室内高差，已归 [RM9.796](#rm9-796)。[室外台阶测试](../../../test/outdoor-steps-height.test.ts) 仍保留 `start-unknown`。等室外连续两跑或独立低平台的实稿。
 
 两段台阶中间的平台不在楼层地面上，语言里没有办法写它的标高。现在这种台阶没有 `drop` 时报 `drop_omitted: "start-unknown"`，写了 `drop` 也没有 `foot_level`；没有别的台阶碰到的低平台仍按楼层地面算，要作者写 `drop`。3D 里，连着两段台阶时第二个平台因此画得偏高（#2200）。
 
@@ -6597,7 +6639,7 @@ RM9.7 只交了整图缩放；`--keep` 写过一版，评审后拿掉了，留�
 
 ### RM9.596 · 写给代理的说明要补的句子（等插件申诉结案） — `parked`（CASE-341598A0 结案后做） · P3 · 0.5 日 · sonnet · 依赖无
 
-申诉期间不改会进 `plugins/archlang/` 的文件（RM-D322）。结案后一次补完，字数上限不变：`clear`、`faces`、`load_bearing` 的用法；`scripts/gen-llms-full.ts:128` 与 `skills/` 漏了退出码 4；`skills/archlang/SKILL.md:456` 的 “interior-door”；`skills/archlang-export/SKILL.md:72-73` 与第 5 步的 `--combine-levels` 和托管 DXF 地址；`plugins/archlang/README.md:26`。
+申诉期间不改会进 `plugins/archlang/` 的文件（RM-D322）。结案后一次补完，字数上限不变：`clear`、`faces`、`load_bearing` 的用法；`scripts/gen-llms-full.ts` 的退出码说明仍缺 4，[主技能](../../../skills/archlang/SKILL.md) 已在 `--expected-hash` 处说明 4，只核对其余入口；`skills/archlang/SKILL.md:456` 的 “interior-door”；`skills/archlang-export/SKILL.md:72-73` 与第 5 步的 `--combine-levels` 和托管 DXF 地址；`plugins/archlang/README.md:26`。
 
 **验收。** 每句对着当时的 CLI 跑一遍。
 
@@ -8879,6 +8921,27 @@ plan "P" {
 **交付。** 用自制两房稿，放入同房同名同款椅子、不同尺寸的同类物件、重复组件和未声明房间的物件。先用带注释的 SVG 和公开数据，交一个离线脚本、一张编号图和一张逐件索引，列编号、原对象、种类、房间、尺寸、单位与各项来源。
 
 **验收。** 从图到表、从表到图都只命中一件。同房同名的两把同款椅子仍在分组表合成一行、数量为二，逐件索引必须分行。缺尺寸或归属、遮挡和摆不下均列出，不能静默漏件或猜值。移动、删除后重出图，不用纸面序号跨稿认物。脚本够用就保留示例，缺公开事实就列最小反例。不改内置符号、标签、语言、默认图或分组表。
+
+<a id="rm9-806"></a>
+
+### RM9.806 · 在平面图上核对平开窗向哪一侧打开 — `todo` · P2 · 未估 · 依赖无（先做绘图验证）
+
+**触发。** [#369](https://github.com/ChanMeng666/archlang/issues/369) 要给平开和内开内倒窗画铰侧虚线弧。[#1575 C4](https://github.com/ChanMeng666/archlang/discussions/1575) 的另一位作者用两条标了 45° 的尺寸线查看窗扇会不会碰到水龙头。承接 [RM4.4](#rm4-4) 和 [RM9.412](#rm9-412) 的这一项。窗型计量另归 RM4.4。
+
+```text
+plan "W" {
+  room id=r at (0,0) size 4000x3000
+  walls from rooms exterior 200 partition 100
+  door on r.bottom at center width 900 swing in
+  window id=w casement on r.top at center width 1200 hinge left
+}
+```
+
+**复现与交付。** 用 `archlang compile w.arch --annotate -o w.svg` 定位 w 的图元。对照 [window.ts](../../../src/elements/window.ts) 与[窗型测试](../../../test/window-kinds.test.ts)。平面图已有铰侧尖角。Plan JSON 保留显式铰侧，但原稿没有给开启面和角度。先用现有几何做可关闭的离线 SVG 叠图和重放测试。宿主明确提供开启面、转角、窗扇宽度和转轴依据，逐项列来源。若现有事实不够，交最小反例、缺项和设计选择。
+
+**验收。** 平开与内开内倒的平开状态各试左右铰、反向墙和镜像。在给定扇宽与转轴的直墙例核 45°、90° 端点与半径。面朝相反方向须能区分。铰侧、开启面或角度未知不猜。固定、仅内倒、推拉窗不画平开弧。弧墙玻璃线和下方门弧不计作窗弧。转角、样式不支持或身份不唯一时标明未核实。
+
+**边界。** 默认 SVG、`describe()`、`lint()` 保持原样。二维弧不能判定水龙头碰撞或可用净空。输入或绘图契约需变时先交设计复议，不在本卡加语法、诊断或改变默认出图。
 
 ## 社区作品
 

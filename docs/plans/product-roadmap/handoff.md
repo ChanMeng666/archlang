@@ -32,7 +32,7 @@
 
 [外联续排 RM9.718–721](v3.md#social)，722 停放。
 
-[画廊 RM9.727–729](v3.md#community-gallery) · [复核 RM9.779、801–805](v3.md#audit-cases)。
+[画廊 RM9.727–729](v3.md#community-gallery) · [改图复核](v3.md#audit-cases) · [等待项复核](v3.md#parked-review)。
 
 **协调者：** Claude 插件审查被拒，已申诉（RM-D322，CASE-341598A0）：由 Grok Bot 或所有者在浏览器查看；结案前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。镜像工作流 `plugin-branch-mirror.yml` 已停用（RM-D387），结案后 `gh workflow enable` 恢复。
 
