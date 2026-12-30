@@ -178,7 +178,7 @@ if (typeof document === "undefined" && typeof self !== "undefined") {
         await loadOpenings(event.data.openingUrl);
       } catch {
         // Do not return a partial overlay from a worker missing a required resource.
-        self.postMessage("failed");
+        send("failed");
         return;
       }
     }

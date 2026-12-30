@@ -3,6 +3,7 @@
  * source writes one or needs the sheet or ground renderer in the same chunk. The main page has both with
  * its compiler and does not use this module.
  */
+import { openingUrlFor } from "./site-keeps-page.js";
 import { lex } from "./compiler.js";
 import { siteKeepsNow } from "./site-keeps.js";
 
@@ -22,8 +23,9 @@ export const writesKeep = (source: string): boolean => /(?:\b|\d)keep\b/.test(so
 // Ground layers also include fences and retaining bands. An imported component
 // may draw any of them without spelling its keywords in the importing plan.
 export const needsSheetRenderers = (source: string): boolean =>
-  /(?:schedule|legend|notes|outdoor|fence|retaining|import)\b/.test(source) ||
-  (/\bto\b/.test(source) && /\bjamb\b/.test(source));
+  /(?:schedule|legend|notes|outdoor|fence|retaining|import)\b/.test(source) || mayMeasure(source);
+
+const mayMeasure = (source: string) => /\bto\b/.test(source) && /\bjamb\b/.test(source);
 
 let loaded: Tools | undefined;
 let loading: Promise<KeepMeasures> | undefined;
@@ -66,6 +68,13 @@ export function keepMeasuresFor(source: string): Promise<KeepMeasures> | undefin
     },
   );
   return loading;
+}
+
+/** Once the libraries and keep reader are in, check their actual tokens. A
+ * missing reader must not be mistaken for a source-level placement error. */
+export function openingMeasuresFor(source: string, files?: Readonly<Record<string, string>>) {
+  if (!loaded && (files || mayMeasure(source))) throw DRAWING_PENDING;
+  return loaded?.openingsFor(source, files, openingUrlFor);
 }
 
 /** The strip's words over a drawing whose keeps were not all checked. */

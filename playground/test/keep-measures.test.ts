@@ -7,7 +7,7 @@ import * as core from "archlang";
 import { describe as suite, expect, it } from "vitest";
 import { BUNDLED_LIBS } from "../src/bundled-libs.js";
 import { compile } from "../src/compiler.js";
-import { type CompileRequest, runCompileJob } from "../src/compile-worker.js";
+import { type CompileRequest, createCompileClient, OPENING_FAILED, runCompileJob } from "../src/compile-worker.js";
 import { KEEP_MEASURES } from "../src/keep-measures-core.js";
 import {
   keepMeasuresFor,
@@ -17,7 +17,8 @@ import {
   writesKeep,
 } from "../src/keep-measures-page.js";
 import { siteKeepsNow } from "../src/site-keeps.js";
-import { siteKeepsUrlFor, writesSiteKeep } from "../src/site-keeps-page.js";
+import { needsOpenings, loadOpenings } from "../src/opening-reader.js";
+import { openingUrlFor, siteKeepsUrlFor, writesSiteKeep } from "../src/site-keeps-page.js";
 
 const SRC = new URL("../src/", import.meta.url);
 /** A module's text without its comment lines. */
@@ -153,6 +154,69 @@ suite("the measures of a plan's keeps, in the playground", () => {
     for (const [path, text] of libs) {
       expect(core.parse(text).plan, path).toBeTruthy();
       expect(keeps(text), path).toBe(false);
+    }
+  });
+});
+
+suite("selecting the opening reader before compilation", () => {
+  const source = `plan "Tape" {
+    room id=a at (0,0) size 4000x3600 label "厨房"
+    walls from rooms exterior 200 partition 100
+    window id=w on a.top at 600 from face end to jamb width 1200
+    keep offset w from a.left 2700 hard
+  }`;
+  const req = (seq: number, text = source): CompileRequest => ({
+    seq,
+    source: text,
+    theme: "",
+    accessible: false,
+    paths: false,
+    lintProfile: null,
+  });
+
+  it("recognises the grammar across comments and in imports, without treating a name or label as geometry", () => {
+    for (const mark of ["end", "face end", "a.right", "face a.right"]) {
+      const plan = source.replace("face end to jamb", `${mark} to # gap\r\n jamb`);
+      expect(core.compile(plan).errors, mark).toEqual([]);
+      expect(needsOpenings(plan)).toBe(true);
+      expect(needsOpenings('import "lib/tape.arch" as t', { "lib/tape.arch": plan })).toBe(true);
+    }
+    for (const text of [
+      PLAN,
+      "keep equal width w1 w2",
+      'label "to jamb"',
+      "# to jamb",
+      "let to = 10 window id=jamb",
+      "wall face left {",
+      "from face end to jam",
+    ])
+      expect(needsOpenings(text), text).toBe(false);
+    for (const text of Object.values(BUNDLED_LIBS)) expect(needsOpenings(text)).toBe(false);
+  });
+
+  it("never dispatches after a failed or superseded preflight and retries with the actual reader", async () => {
+    await expect(loadOpenings("https://example.invalid/openings.js")).rejects.toThrow("origin");
+    const offline = createCompileClient(undefined, { openingUrlFor: () => Promise.reject(new Error("offline")) });
+    await expect(offline.run(req(1))).rejects.toBe(OPENING_FAILED);
+    let release!: (value: string) => void;
+    const late = new Promise<string>((resolve) => {
+      release = resolve;
+    });
+    const waiting = createCompileClient(undefined, { openingUrlFor: () => late });
+    const older = waiting.run(req(1));
+    const newer = await waiting.run(req(2, PLAN));
+    expect(newer?.diagnostics.map((d) => d.code)).toContain("W_KEEP_VIOLATED");
+    release("unused");
+    expect(await older).toBeNull();
+
+    const ready = createCompileClient(undefined, { openingUrlFor });
+    for (const [seq, gap] of [600, 700].entries()) {
+      const job = req(seq + 1, source.replace("600 from", `${gap} from`));
+      const result = await ready.run(job);
+      expect(job.openingUrl).toBe(await openingUrlFor());
+      expect(result?.errors).toEqual([]);
+      expect(result?.svg).toContain(`points="${2700 - gap},111.76 ${3900 - gap},`);
+      expect(result?.diagnostics.map((d) => d.code)).toEqual(gap === 600 ? [] : ["W_KEEP_VIOLATED"]);
     }
   });
 });

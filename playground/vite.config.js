@@ -47,11 +47,12 @@ const openingImports = {
   name: "archlang-opening-measure",
   enforce: "pre",
   resolveId(id, importer) {
+    const from = importer?.replaceAll("\\", "/");
     if (
       OPENING_CHUNK &&
       id === "./" + OPENING_CHUNK &&
-      importer?.startsWith(CORE_DIST) &&
-      importer !== CORE_DIST + OPENING_ENTRY
+      from?.startsWith(CORE_DIST) &&
+      from !== CORE_DIST + OPENING_ENTRY
     )
       return OPENING_READER;
   },
@@ -348,7 +349,10 @@ export default defineConfig({
                 );
               },
             },
-            { name: "keep-measures", test: (id) => id === OPENING_READER || isKeepMeasures(id.replaceAll("\\", "/")) },
+            {
+              name: "keep-measures",
+              test: (id) => id.replaceAll("\\", "/") === OPENING_READER || isKeepMeasures(id.replaceAll("\\", "/")),
+            },
             // Neither lazy entry should fetch the other just to use their common helpers.
             {
               name: "site-shared",

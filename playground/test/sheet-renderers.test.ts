@@ -49,7 +49,10 @@ it("shares a single load and never caches a sheet missing a table or ground laye
     roof polygon (0,0) (6000,0) (6000,4000) (0,4000) ridge x pitch 35
     roof polygon (8000,0) (14000,0) (14000,4000) (8000,4000) ridge x pitch 35
     roof_window at (3000,1000) width 780 length 1180`);
-  for (const source of [notes, lawn, roofNotes]) {
+  const tags = plan(
+    "schedule openings sizes\n  walls from rooms exterior 200 partition 100\n  window on a.top at 1500 from start width 800",
+  );
+  for (const source of [notes, lawn, roofNotes, tags]) {
     let thrown: unknown;
     try {
       draw(source);
@@ -71,7 +74,7 @@ it("shares a single load and never caches a sheet missing a table or ground laye
   const crossed = plan(
     "outdoor deck at (9000,0) size 1000x1000\noutdoor lawn at (4000,0) size 4000x3000\nfence { (4500,1000) (6500,1000) }",
   );
-  for (const source of [notes, lawn, plan("schedule rooms"), plan("legend all"), crossed]) {
+  for (const source of [notes, lawn, plan("schedule rooms"), plan("legend all"), tags, crossed]) {
     const preview = draw(source);
     expect(preview.errors).toEqual([]);
     expect(preview.svg).toContain("<svg");
@@ -79,6 +82,7 @@ it("shares a single load and never caches a sheet missing a table or ground laye
   }
   const layers = [...draw(crossed).svg.matchAll(/<g id="(L-[^"]+)"/g)].map((match) => match[1]);
   expect(layers).toEqual(["L-SITE", "L-PLNT", "L-SITE-2"]);
+  expect(draw(tags).svg).toContain("W01");
   expect(draw(notes).svg).toContain("Notes");
   expect(draw(lawn).svg).toContain('id="L-PLNT"');
 });

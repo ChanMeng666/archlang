@@ -9,6 +9,8 @@ import type { Scene } from "archlang";
 import { compile } from "./compiler.js";
 import { EDIT_ADVICE, KEEP_MEASURES, SHEET_RENDERERS } from "./keep-measures-core.js";
 import { copyText, TextNotReady } from "./copy-text.js";
+import { needsOpenings, openingUrl } from "./opening-reader.js";
+import { libFilesNow } from "./libs.js";
 import { worldFor } from "./lib-world.js";
 import { siteKeepsNow, terrainUnchecked, uncheckedNotice } from "./site-keeps.js";
 import { exampleNameForText } from "./examples.js";
@@ -401,6 +403,12 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
   function llmPrompt(): string | Promise<string> | undefined {
     const source = getSource();
     // A plan that imports reads the bundled library modules (libs.ts, card SR8.2), as its render did.
+    // A press may beat the render of a new edit. Never supply facts for
+    // a measured opening before the page has the calculation.
+    if (!openingUrl && needsOpenings(source, libFilesNow(source))) {
+      flash(COPY_FAILED.promptNotLoaded);
+      return undefined;
+    }
     const world = worldFor(source);
     const site = siteKeepsNow();
     const { diagnostics, ast, windowsUnchecked } = compile(

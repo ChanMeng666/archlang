@@ -84,7 +84,7 @@ import { SILL_PROJECTION } from "./elements/window.js";
 import { type fmtMm, fmtWidthCm } from "./num-format.js";
 import { chargeSteps, MAX_EVAL_STEPS, tryChargeSteps, withStepMeter } from "./expr.js";
 import { RING_READS_PER_STEP } from "./geometry/polygon.js";
-import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
+import type { SheetText } from "./sheet-text.js";
 import { nameOrId } from "./element-name.js";
 
 /** One DOOR & WINDOW SCHEDULE line. Every cell is the string drawn, in English; `sheet-tables.ts`

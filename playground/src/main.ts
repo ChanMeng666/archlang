@@ -1287,7 +1287,12 @@ function renderFailed(req: CompileRequest, err: unknown) {
   clearTimeout(busyTimer); // a boot's "Compiling…" is over too
   if (req.seq === renderSeq) {
     if (lastGood || adoptedBuiltIn) root.dataset.stale = "";
-    setStatus("err", "The compiler failed on this plan — try again or reload");
+    setStatus(
+      "err",
+      jobs && err === jobs.OPENING_FAILED
+        ? jobs.OPENING_FAILED.message
+        : "The compiler failed on this plan — try again or reload",
+    );
     checks?.unchecked("compiler");
     edit?.compileFailed();
   }

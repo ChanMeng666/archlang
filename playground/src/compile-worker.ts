@@ -33,8 +33,8 @@
  * (e2e/preview3d.spec.ts, "startup chunks", walks this chunk's imports).
  */
 import type { CompileOptions, Diagnostic, LintOptions, PlanNode, Scene, SceneSummary, Statement } from "archlang";
-import { loadOpenings, openingUrl } from "./opening-reader.js";
-import { compile, makeVirtualWorld, needsOpenings, THEMES } from "./compiler.js";
+import { loadOpenings, openingUrl, openingsFor } from "./opening-reader.js";
+import { compile, makeVirtualWorld, THEMES } from "./compiler.js";
 import { EDIT_ADVICE, KEEP_MEASURES, SHEET_RENDERERS } from "./keep-measures-core.js";
 import {
   SITE_KEEPS_WAIT_MS,
@@ -124,6 +124,7 @@ const describeDoor = byUrl(
 );
 /** How long a drawing waits for that chunk before it is drawn without it (milliseconds). */
 export const DESCRIBE_WAIT_MS = 4000;
+export const OPENING_FAILED = new Error("Opening measurements did not load. Reload the page to try again.");
 /** The page waits for the chunk by the same clock (main.ts `answer`); it may not import site-keeps.ts itself. */
 export { soon };
 /** Load `describe()` (once) from its door's URL (describe-core.ts `DESCRIBE_URL`). */
@@ -708,7 +709,7 @@ export interface CompileClient {
   /**
    * The result of `req`, from the worker (or the page once the worker has failed); null when a
    * newer request has been made meanwhile (this one's reply is dropped, or it was never sent).
-   * Rejects only when the job threw on the page (never in the worker: that falls back).
+   * Rejects if the page cannot load required geometry or the job throws on the page. A worker failure falls back.
    */
   run(req: CompileRequest): Promise<CompileResult | null>;
   /**
@@ -941,14 +942,12 @@ export function createCompileClient(
     });
 
   function withOpenings(req: CompileRequest) {
-    if (!openingUrlFor || !needsOpenings(req.source, req.files)) return dispatch(req);
-    if (openingUrl) {
-      req.openingUrl = openingUrl;
-      return dispatch(req);
-    }
-    return soon(openingUrlFor()).then((url) => {
+    const reader = openingUrlFor && openingsFor(req.source, req.files, openingUrlFor);
+    if (typeof reader === "string") req.openingUrl = reader;
+    if (!reader || typeof reader === "string") return dispatch(req);
+    return soon(reader).then((url) => {
       if (req.seq < latest) return null;
-      if (!url) throw new Error("Opening measurements did not load");
+      if (!url) throw OPENING_FAILED;
       req.openingUrl = url;
       return dispatch(req);
     });
