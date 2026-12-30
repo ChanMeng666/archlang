@@ -629,6 +629,8 @@ export type {
   FinishStage,
   FinishStatement,
 } from "./finish.js";
+export { spelling } from "./expr.js";
+
 // CLI capability manifest: the whole `arch` API surface as structured data,
 // for agent discovery (`arch manifest --json`). Pure; assembles existing exports.
 export { buildManifest, MANIFEST_COMMAND_NAMES, EXPORT_FORMATS } from "./manifest.js";

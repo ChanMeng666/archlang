@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   may stand in the zone. A bed with `clear sides 750 allow bedside_table within 600` keeps its bedside tables, and lint
   names the wardrobe that is really too close (#2731). `describe()` lists what was let in as `allowed`, and Plan
   JSON carries it as `clear_allow`.
+- The core exports `spelling`, which suggests a name from a list of choices. A connection back to the same room is
+  listed in `graph.self_connections`.
 
 ### Fixed
 
@@ -109,6 +111,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   For each use it leaves out, it explains what got in the way or how many positions it tried separately.
 - Plugin statements get input validation in comparisons and dependency reports. The opening-overlap
   check uses bounded work; if it stops early, the coverage summary says so (`opening-budget`).
+- Some calls that used to succeed without applying the requested check or setting now fail.
+  - If an MCP argument looks like a misspelled name and the intended argument is missing,
+    the whole call stops. Use the suggested name, such as `lock` for `locks`, and retry.
+    Other unused names appear in `ignored_arguments`. A call with more than 64 extra fields
+    stops too. Remove unused fields before retrying.
+  - `validate` fails when a requested connection leads back to the same room, even through a
+    different name. Remove the connection or name a different room at the other end.
+  - Empty lists such as `describe --room ","` and `describe --select " "` now exit 3. Supply
+    at least one name or omit the flag. This also applies to `describe --zone`, `describe --facts`,
+    `lint --code` and `validate --code`.
+  - Use `--accessible` only with SVG in `compile`, `watch`, `batch` and `md`. Drop the flag for
+    text, PNG, PDF or DXF. In MCP `compile`, omit `accessible: true` for `txt` and `png`.
+- Completions past the end use the final cursor position. In MCP, room filters count omitted fixture
+  schedule rows, PNG warnings name the storey, and tool errors omit local paths. PNG pages, topic
+  hints and input limits are explained more clearly.
+- Stair warnings now point to the nearest drop, name both openings when two cut the landing, and
+  include the upper flight's written riser count in a redraw. Escalator warnings identify the blocked
+  leg and flag reversed ends on a one-way run. Shaft hints distinguish different kinds and directions,
+  and no longer ask for a direction on an elevator. A garage door's headroom accounts for openings
+  in the floor above.
 
 ### Internal
 

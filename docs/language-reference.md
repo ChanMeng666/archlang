@@ -3479,8 +3479,10 @@ it is [`W_STAIR_DIR_MISMATCH`](error-codes.md#w_stair_dir_mismatch).
 A turning stair joins storeys the same way, by its id, and each stop draws the same block: the same
 flights and landings in the same order, at the same `width`. Change one piece on one storey and
 [`W_SHAFT_FOOTPRINT_MISMATCH`](error-codes.md#w_shaft_footprint_mismatch) names it. It also names a straight
-flight that a `place` mirrors on one storey only, so its two stops disagree on which end is up. A straight
-flight over or under a block is always that warning; if it really is two stairs, give them two ids.
+flight that a `place` mirrors on one storey only, so its two stops disagree on which end is up.
+On a one-way escalator, the two stops of the last leg must also agree on the high end. These are the
+top two stops for `dir up` and the bottom two for `dir down`. An intermediate flight can turn back.
+A straight flight over or under a block always raises this warning. If it is two stairs, give them two ids.
 Where a block climbs on from a storey you arrive at the head of its last flight and board the foot
 of its first, and those two ends can stand in two rooms.
 

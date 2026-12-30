@@ -132,7 +132,13 @@ archlang describe plan.arch --select rooms,totals --json
 archlang describe plan.arch --room r_bath,r_hall --json
 ```
 
-The accessible SVG uses the area-qualified caption for its `<desc>`, with each id said in words
+For `describe --room`, `--zone`, `--select`, `--facts`, `lint --code` and `validate --code`,
+at least one name must remain after splitting on commas and trimming spaces. For example,
+`--room ","` and `--select " "` are usage errors (exit 3). Omit a filter to leave the
+result unfiltered. In MCP, `describe` reports the number of fixture schedule rows the
+room filter removed in `scope.omitted.schedule_fixtures` when it returns that list.
+
+Use `--accessible` only for SVG output. The accessible SVG uses the area-qualified caption for its `<desc>`, with each id said in words
 (`entrance via the door to Hall`; an unnamed room is `Room 1`), because that sentence is read aloud. An authored
 `accDescr` overrides it on the sheet. The library reports the derived caption and
 exposes authored text separately in `accTitle` and `accDescr`.
@@ -278,6 +284,11 @@ even on one storey, the check fails (exit 2). The CLI and MCP `validate` list th
 ambiguous label once, using the first spelling in the graph. For example, if rooms `a` and `b`
 are both labelled `Den`, write `a` or `b` in the graph. Only an id that repeats across
 [storeys](#vertical-circulation--the-building-graph-v121) needs a level prefix.
+
+A requested connection has to join two different rooms. If room `a` has the unique
+label `Den`, both `{"a":["a"]}` and `{"a":["Den"]}` fail validation (exit 2).
+The CLI and MCP list the resolved room id once in `graph.self_connections`.
+Remove the connection, or replace one end with the id of the intended neighbour.
 
 `describe().access` models the building as a **graph of connectors** (doors and
 openings) and walks it from the exterior. For the studio:
@@ -2071,7 +2082,8 @@ The jambs stand 1025 in from the outer wall faces, where the roof is 3000 + 1025
 - The eaves of the building next door are not above the panel: past the walls it follows, and those of a wing that
   runs into it, a `roof overhang` is left out where another building's roof or outline covers the floor. Where none does,
   as over a garage drawn under the main roof's deep eaves, the eaves are what is above.
-- Where a room of the storey above stands over the area, a roof or lining written on this storey is read no higher
+- Where a room on the storey above has floor left over any part of the panel after cutting out its `void`s,
+  a roof or lining written on this storey is read no higher
   than the storey's `clear_height`, or its written `height` without one (`headroom_to: "wall"`). With neither
   written there is no figure (`no-height`). The same applies when the slab above leaves no clear height
   (`heights.clear_height_omitted` is `slab-above-too-thick`).
