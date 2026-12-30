@@ -254,6 +254,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `archlang impact` now lists a still-failing `keep` under `broke` when its grade changes from
+  `hard` to `soft` or `advisory`, and shows both limits when a matched requirement changes.
 - `diff` and `impact` count a room once when a matching label survives a change of automatic
   number. Columns also follow confirmed automatic id matches. Arithmetic noise below 0.000001 mm
   on each axis no longer makes a stationary column fail a lock.
