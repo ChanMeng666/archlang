@@ -464,7 +464,10 @@ describe("repair verifies the edited tree before accepting its print (RM9.632)",
   });
 });
 
-/** RM9.774. Locate the token before each marker independently of the printer's statement spans. */
+/** RM9.774. Locate the token before each marker independently of the printer's statement spans.
+ * Existing exceptions put comments inside an `expect … reason` prefix above it, comments between
+ * positions in an `axes` row above the row, and standalone comments between clauses of a statement
+ * such as `room` after the statement. */
 function commentOwners(source: string): string[] {
   const { comments, tokens } = lex(source);
   return comments.map((c) => {
