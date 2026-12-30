@@ -8,7 +8,7 @@ export function cli(input, ...args) {
   return execFileSync(process.execPath, ["dist/cli.js", ...command], { input, encoding: "utf8" });
 }
 export async function browserRun(run) {
-  const browser = await chromium.launch({executablePath: process.env.CHROMIUM || "/usr/bin/chromium"});
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || "/usr/bin/chromium" });
   try {
     console.log({ seed, chromium: browser.version() });
     await run(browser);

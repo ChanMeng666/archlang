@@ -1,6 +1,6 @@
 # Accessibility and multilingual rendering audit
 
-Base `c2530c28cc38a9fe687ca706f669f84ff6177678` (origin/main). Node 24.22.3, npm 11.19.1, Linux, Chromium 156.0.8078.79 via the project's Playwright. Run from the repository root after `npm ci` and `npm run build`. Set `CHROMIUM` if needed. Seed 48 throughout. Scripts print their synthetic inputs and observations. Counts refer to the reproducible corpus, excluding exploratory work, repetitions, format variants and browser states.
+Base `c2530c28cc38a9fe687ca706f669f84ff6177678` (origin/main). Node 24.22.3, npm 11.19.1, Linux, Chromium 156.0.8078.79 via the project's Playwright 1.64.1. Run from the repository root after `npm ci` and `npm run build`. Set `CHROMIUM` if the executable is not `/usr/bin/chromium`. Use Python 3 with wcwidth for the grid and facts scripts. Additional dependencies for format rendering are listed below. The generated rectangles use seed 48. The other tests use fixed inputs. The scripts print their inputs and observations. Assertions pin the observations on this revision. A later fix may change the output or stop a replay. Counts refer to the reproducible corpus, excluding exploratory work, repetitions, format variants and browser states.
 
 ## Deduplication
 
@@ -8,13 +8,13 @@ Compared [cards](docs/plans/product-roadmap/cards.md) and the root REPORT.md on 
 
 | Hunt | 34 | 35 | 36 | 37 | 38 | 39 | 40 | 41 | 42 | 43 | 44 | 45 | 47 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Tip | 48d00c5b6 | 3fd17c3c5 | 124bd1a8a | 8c671aedd | 8d6066a0a | 498092189 | 31c462ac3 | c460a2685 | 4f9aad7ab | 6142162ef | 27c40bcee | 2b7e0caf5 | 9d8e05832 |
+| Tip | 48d00c5b6 | 3fd17c3c5 | 124bd1a8a | 8c671aedd | 8d6066a0a | 498092189 | 31c462ac3 | c460a2685 | 4f9aad7ab | 6142162ef | c3e218861 | db4e40d1b | 9d8e05832 |
 
 Hunt 46 (`002a89893`) had only its start commit and no report. No claim of novelty against it. Excluded hunt 36 C1 / RM9.779 (flag accepted on other formats), hunt 34 K2 (Chinese text past the page edge), and the explicitly documented default ID reuse.
 
 ## Counts
 
-105 distinct synthetic plans, 25 affected. Affected means a confirmed discrepancy on at least one tested surface, including T2 and a tracked schedule issue. Counts exclude U items.
+**105 distinct synthetic plans, 29 affected.** Twenty-seven have a finding below and two reproduce a known schedule bug only. Affected means a confirmed discrepancy on at least one tested surface, including T2 and a tracked schedule issue. Counts exclude U items.
 
 | Replay | Plans | Affected | Breakdown |
 |---|---:|---:|---|
@@ -22,9 +22,11 @@ Hunt 46 (`002a89893`) had only its start commit and no report. No claim of novel
 | `node report/grid.mjs` | 17 | 9 | Four of five pairs in T1, five of twelve single rooms in T2. |
 | `node report/lines.mjs` | 10 | 6 | Four of six notes in M1, two of four room names in M2. |
 | `node --import tsx report/formats.mjs` | 23 | 6 | Three more T2, one more M2 and two already tracked schedule cases. |
-| `node report/facts.mjs` | 49 | 1 | A3 plus 48 generated controls. |
+| `node report/facts.mjs` | 49 | 5 | A3 plus four more T2 cases among 48 generated plans. |
 
-Separately, three site routes × two zoom levels. Two routes had issues in three of six route/zoom combinations. The built-in playground example is a page fixture, excluded from the synthetic plan counts. **Ten findings** after deduplication, six P2 and four P3. P2 means wrong or inaccessible information or navigation. P3 means a localized readability or documentation gap.
+Separately, three site routes × two zoom levels. Two routes had issues in three of six route/zoom combinations. The built-in playground example is a page fixture, excluded from the synthetic plan counts. **Ten findings** after deduplication, six P2 and four P3. Seven concern generated output and three concern the sites. P2 means wrong or inaccessible information or navigation. P3 means a localized readability or documentation gap.
+
+## Confirmed findings by severity
 
 ### P2 · W1 · Nineteen invisible Tab stops in the closed Guide sidebar
 
@@ -79,7 +81,7 @@ Actual duplicate IDs are `L1-a-title` and `L1-a-desc`. In Chromium's accessibili
 
 ### P2 · A3 · Clear dimensions disappear from the accessible drawing
 
-New. RM9.585 / U.9 cover dimension design. A.1 covers speaking automatic chains. The room's added line falls between those treatments.
+New. RM9.585 / U.9 cover dimension design. A.1 covers speaking automatic chains. The room's added line belongs to the room, unlike the unowned chain figures described in the next sentence of the reference. The accessibility gap is the loss of the measurements whichever node owns them.
 
 Run `node report/facts.mjs`. It pipes this input to `node dist/cli.js compile - --accessible --annotate -o -` and `node dist/cli.js describe - --json`.
 
@@ -124,11 +126,11 @@ Run `node report/lines.mjs` on `plan "Fit" { room id=r at (0,0) size 4000x2000 l
 | Two words | 1 line × 126 | 2 lines × 126 | 1715.85 mm, x=1142.08–2857.92 |
 | One word | 1 line × 126 | 1 line × 89.6 | 2241.11 mm, x=879.44–3120.56 |
 
-Expected one line at 126 in each case. [Language reference, lines 1846–1855](docs/language-reference.md#rooms) says “A name that fits on one line is drawn exactly as before.” The room has 4000 − 2 × 100 = 3800 mm clear. The script measures a separate SVG text copy, preserving the face, weight and anchor. `src/label-placement.ts` → `wrapLabels` reads 49 × 126 × 0.62 = 3827.88 for the first spelling with separate accents. `src/text-metrics.ts` → `textWidth` counts UTF-16 units and `inkWidth` also charges the mark. `src/label-fit.ts` → `fitLabels` consequently reduces the second name. The longer paired example in the format matrix also wraps across PDF, PNG and DXF.
+Expected one line at 126 in each case. [Language reference, lines 1846–1855](docs/language-reference.md#room) says “A name that fits on one line is drawn exactly as before.” The room has 4000 − 2 × 100 = 3800 mm clear. The script measures a separate SVG text copy, preserving the face, weight and anchor. `src/label-placement.ts` → `wrapLabels` reads 49 × 126 × 0.62 = 3827.88 for the first spelling with separate accents. `src/text-metrics.ts` → `textWidth` counts UTF-16 units and `inkWidth` also charges the mark. `src/label-fit.ts` → `fitLabels` consequently reduces the second name. The longer paired example in the format matrix also wraps across PDF, PNG and DXF.
 
 ### P3 · W3 · Area text on the playground drawing measures 4.112 to 1
 
-New. Run `node report/sites.mjs` on the default playground `/` at 100% or 200%. The first visible room's 25.5 m² text uses #7a7a7a on #fbfaf7 with a rendered text box about 11.3 CSS px high at 100% and 4.2 at 200% after automatic fit. The small text is below [WCAG 2.2 SC 1.4.3](https://www.w3.org/TR/WCAG22/#contrast-minimum)'s 4.5 to 1 threshold. The script linearizes each sRGB channel and divides lighter relative luminance + 0.05 by darker + 0.05. This is live area information, also available by opening the room card. `src/theme.ts` → `DEFAULT_THEME.areaLabel` and `roomFill`, `src/elements/room.ts` → `render` and `roomFloorFill`. The same colours occur in the synthetic Test drawing in A3.
+New. Run `node report/sites.mjs` on the default playground `/` at 100% or 200%. The first visible room's 25.5 m² text uses #7a7a7a on #fbfaf7 with a rendered text box about 11.3 CSS px high at 100% and 4.2 at 200% after automatic fit. The small text is below [WCAG 2.2 SC 1.4.3](https://www.w3.org/TR/WCAG22/#contrast-minimum)'s 4.5 to 1 threshold. The script linearizes each sRGB channel and divides lighter relative luminance + 0.05 by darker + 0.05. This is live area information, also available by opening the room card. `src/theme.ts` → `DEFAULT_THEME.areaLabel` and `roomFill`, `src/elements/room.ts` → `render` and `roomFloorFill`. For a one-room check independent of the page fixture, use the Test input and compile command in A3. Its area fill and room background have the same two values.
 
 ### P3 · A2 · An authored description disappears in the illustrative view
 
@@ -142,20 +144,20 @@ Actual title `Map`, description `An illustrative isometric view of C, looking fr
 
 ## Rendered format checks and existing issues
 
-Run `node --import tsx report/formats.mjs --proof` with the optional npm font and renderers installed. Python 3 uses wcwidth 0.9.4, PyMuPDF 1.26.6, Pillow, ezdxf 1.4.5 and its drawing dependencies. The optional local `report/formats-local.png` shows the centre of each label, cropped for inspection. Use the logged full strings and coordinates for edge checks. The DXF column uses ezdxf’s default viewer face after decoding DXF Unicode escapes. It is one CAD rendering, with no claim about AutoCAD.
+Run `node --import tsx report/formats.mjs --proof` with the optional npm font and renderers installed. Python 3 uses wcwidth 0.9.4, PyMuPDF 1.26.6, Pillow 13.0.0, ezdxf 1.4.5 and its drawing dependencies (Matplotlib 3.10.8 here). The optional local `report/formats-local.png` shows the centre of each label, cropped for inspection. Use the logged full strings and coordinates for edge checks. The DXF column uses ezdxf’s default viewer face after decoding DXF Unicode escapes. It is one CAD rendering, with no claim about AutoCAD.
 
-All 23 inputs use `plan "Sample" { schedule rooms room id=r at (0,0) size 4000x2000 label "<name>" walls from rooms exterior 200 partition 100 }`. Exact strings are printed by the script. SVG text content, describe label and area-qualified caption agree. Gross outline 4 × 2 = 8 m², net 3.8 × 1.8 = 6.84 m², drawn stamp 6.8 m².
+All 23 inputs use `plan "Sample" { schedule rooms room id=r at (0,0) size 4000x2000 label "<name>" walls from rooms exterior 200 partition 100 }`. Exact strings are printed by the script. SVG text content, describe label and area-qualified caption agree. Room outline 4 × 2 = 8 m², net 3.8 × 1.8 = 6.84 m², drawn stamp 6.8 m².
 
 | Sample | Observed |
 |---|---|
 | Chinese, Japanese, Korean + 12 | SVG measured 427, 427 and 407 mm. `inkWidth` gives 428.53 for each. PNG and PDF show the names, including mixed 室Č. DXF text decodes correctly. Its viewer shows boxes for the CJK letters. |
 | Arabic, Hebrew, Thai + 12 | Readable in SVG. PDF and PNG report W_GLYPH_UNSUPPORTED and show boxes. For Arabic and Hebrew the 12 appears left of the boxes in PNG and right in PDF. CAD preserves the logical string. This viewer shows unjoined Arabic and missing Thai glyphs. |
-| 12 + Arabic or Hebrew + 34 | In SVG the digit runs are visually adjacent on the left, ordered 12 then 34. PDF separates them with boxes. No explicit base direction in the input, so no assertion about the intended position of the leading number. |
+| 12 + Arabic or Hebrew + 34 | In SVG the digit runs are visually adjacent on the left, ordered 12 then 34. PDF separates them with boxes. See U3. |
 | Café, ガ and 각 vs decomposed forms | Chromium widths in each pair agree (448 with 12, 126 and 116 mm). PDF and PNG draw the first two pairs. The Jamo spelling alone gives three boxes and a warning. |
 | 👩‍💻 + 12, five joined emoji | SVG uses the host emoji face. PNG and PDF warn. DXF text for one cluster is `?\u200d?`, consistent with [DXF text](docs/language-reference.md#output-formats) replacing non-BMP characters. T2 also affects the TXT rows of these two and Thai (22, 14 and 23 cells). |
 | Long names and clipping | 20 Chinese characters give seven plus `...` in the schedule and nine plus `~` in 24-column TXT. The 99-character spaced Latin name breaks over three room lines. Its schedule entry remains whole. The two-word accent pair confirms M2. |
 
-**Duplicate · P2 · schedule area overprint.** Same command and template, minimal test here `"W".repeat(25)`. Chromium measures the uncut name ending at x=2047 while the 8.00 figure begins at 1710, no overlap diagnostic. At least 337 mm of excess relative to that start. The 99-character run reaches x=4762. The [room schedule](docs/language-reference.md#sheet-tables--room-schedule--legend) specifies separate NAME and AREA columns. `src/sheet-tables.ts` → `clipWide` skips both names. Already in RM9.714 / RM4.1 N.6, no matching finding in the 13 reports. These two inputs are counted as visibly affected, excluded from new findings.
+**Duplicate · P2 · schedule area overprint.** Same command and template, minimal test here `"W".repeat(25)`. Chromium measures the uncut name ending at x=2047 while the 8.00 figure begins at 1710, no overlap diagnostic. The name extends 337 mm past that start. The 99-character run reaches x=4762. The [room schedule](docs/language-reference.md#sheet-tables--room-schedule--legend) specifies separate NAME and AREA columns. `src/sheet-tables.ts` → `clipWide` skips both names. Already in RM9.714 / RM4.1 N.6, no matching finding in the 13 available reports. These two inputs are counted as visibly affected, excluded from new findings.
 
 The font limitations above are documented in [the language reference, lines 6438–6448 and 6499–6503](docs/language-reference.md). They are excluded from the issue count. RM9.641 addressed mixed fonts, and the 室Č control passes.
 
@@ -163,14 +165,15 @@ The font limitations above are documented in [the language reference, lines 6438
 
 After the core build, run `npm run playground:build:only`, `npm run docs:build:only`, then `node report/sites.mjs --proof`. Playwright serves requests directly from the two build directories and blocks external resources. The optional flag saves local screenshots in report/. Fresh Chromium profiles use actual page zoom at 100% and 200%, with reduced motion. For 1280 × 800 physical pixels, innerWidth × innerHeight and devicePixelRatio were 1280 × 800 at 1 and 640 × 400 at 2. No horizontal document overflow on the three routes. These are keyboard, geometry, computed style and browser accessibility tree observations. No physical screen reader was used.
 
-At both settings, Rooms → Enter → Tab → Enter opened the first room card with focus and Escape returned focus to Rooms. The docs home page's first 22 keyboard stops were visible. The contrast screen found no low pairs among the simple opaque HTML foreground/background samples (10 distinct pairs on playground, 22 each on docs home and Guide). The playground badge measured 5.365 and Guide search text 5.739 where present. This sampling excludes gradients, images, complicated compositing and disabled controls. SVG area text was measured separately.
+At both settings, Rooms → Enter → Tab → Enter opened the first room card with focus and Escape returned focus to Rooms. Using Shift+Tab to return to the tip, pressing Enter on Dismiss and tabbing forward exposed the Zoom out button at both zoom levels. At 200% on Guide, Enter on Menu opened the sidebar, Tab reached GET STARTED at x=32 and Escape restored focus to Menu. W1 occurs with the menu left closed. The docs home page's first 22 keyboard stops were visible. The range input kept its focus outline through ArrowRight and ArrowLeft. The contrast screen found no low pairs among the simple opaque HTML foreground/background samples (10 distinct pairs on playground, 22 each on docs home and Guide). The playground badge measured 5.365 and Guide search text 5.739 where present. This sampling excludes gradients, images, complicated compositing and disabled controls. SVG area text was measured separately.
 
-`node report/facts.mjs` also runs 48 seeded synthetic rectangles with a door and a window and twelve label variants. It checks net and outline areas independently, caption and entrance wording, unique DOM IDs, one primary per ID, button roles and tabindex, spoken chain values and TXT names and opening markers. All 48 passed these specific checks. W3 is a site observation, with no contrast sweep over generated drawings.
+`node report/facts.mjs` also runs 48 seeded synthetic rectangles with a door and a window and twelve label variants. It checks net and outline areas independently, caption and entrance wording, unique DOM IDs, one primary per ID, button roles and tabindex, spoken chain values and TXT names and opening markers. All 48 passed these specific checks. Independently, the wcwidth check in the same script found four more T2 cases. Boxes 7, 19, 31 and 43 each display ห้อง on a 63-cell row in a 64-cell grid. W3 is a site observation, with no contrast sweep over generated drawings.
 
 ## Unconfirmed as defects
 
 - **U1 · P3 if unique names are required.** New observation. `node report/accessible.mjs`, D, runs `node dist/cli.js compile - --accessible --annotate -o -` on `plan "D" { room at (0,0) size 3000x2000 label "1" room at (3000,0) size 2000x2000 }`. Both buttons are called `Room 1`, including in Chromium after promoting the root to a group. The caption distinguishes `1 (6 m²), Room 1 (4 m²)`. Replacing the first label by `""` yields Room 1 and Room 2. The [control naming rules](docs/language-reference.md#keyboard-and-screen-reader-operability-annotate--accessible) specify the authored label and a dense ordinal for unnamed rooms. Both rules are met. There is no promise of uniqueness across these categories. See `drawScene` in `src/scene-build.ts`, `a11yName` in `src/backends/svg-drawing.ts` and `roomNames` in `src/describe/spoken.ts`.
-- **Repeated speech** remains unverified. C without a view exposes name `Map One hall.` and description `One hall.` in Chromium. This follows the documented two-token aria-labelledby plus native SVG desc in `renderSvgWith`. It does not prove what a particular reader speaks.
+- **U2 · Possible P3 · Repeated speech.** New observation. Run `node report/accessible.mjs`, input C in A2 without `--view iso`. Chromium exposes name `Map One hall.` and description `One hall.` on the image. This follows the documented two-token aria-labelledby plus native SVG desc in `src/backends/svg-drawing.ts` → `renderSvgWith`. A single reading of “One hall.” would suffice. The accessibility tree does not prove what a particular reader speaks.
+- **U3 · Possible P3 · Mixed numbers and RTL text.** New observation. Run the format command and input template above with `12 غرفة 34` or `12 חדר 34`. Chromium puts both numbers together on the left, with 12 before 34. With an RTL paragraph base, UAX #9 resolves the entire expression as an RTL run with internal number runs. The 34 would appear on the left and 12 on the right. `src/backends/svg-drawing.ts` → `serialize` supplies no direction on the text. The input has no explicit paragraph direction either. There is no basis for choosing one intended reading here. This differs from T1, where the source fixes the physical sides.
 
 ## Controls
 
