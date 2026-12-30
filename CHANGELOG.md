@@ -12,8 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Place a door, window or cased opening by its nearest edge. With `at 600 from face end to jamb`,
-  the gap from the end face stays at 600 mm when you change the width. To use `transform --scale`,
-  first rewrite the position as a distance to the centre.
+  the gap from the end face stays at 600 mm when you change the width. Use one straight
+  horizontal or vertical segment, a room edge or a shared edge. Plan JSON keeps the offset
+  in `openings[].relation.at`. To use `transform --scale`, first rewrite the position as
+  a distance to the centre.
 - Put one point inside each room with `room id=hall from walls at (1000,1000)` to trace its
   outline from horizontal and vertical walls. If two points claim the same floor, the
   diagnostic marks both so you can check for a missing divider.
@@ -21,10 +23,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `E_ROOM_NOT_ENCLOSED`, `E_ROOM_SEED_DUPLICATE` or `E_ROOM_WALL_SHAPE`.
   For `E_ROOM_WALL_DEPENDENCY`, draw the walls independently of the room.
   For `E_ROOM_WALL_LIMIT`, simplify the walls or give the room an explicit outline.
+  Plan JSON exports the measured room shape, so keep the source to edit the point.
 - After `clear front` or `clear sides`, name a furniture kind that may stand in that space with
   `allow`. On the sides you can also limit how far it reaches from the back of the piece.
   For example, `clear sides 750 allow bedside_table within 600` lets a table stand by the
-  head of the bed and gives a move hint if it reaches too far.
+  head of the bed and gives a move hint if it reaches too far. Use a furniture kind
+  after `allow`. The words `any`, `door`, `wall` and `column` are rejected.
 - Plan JSON records these exceptions in `clear_allow.front` and `clear_allow.sides`.
   For each zone, `describe()` lists up to 50 qualifying ids in source order in `allowed`,
   fewer if the list reaches its work limit. `allowed_omitted` counts the rest.
@@ -33,6 +37,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   records the room point in `seed` and the opening measurement in `jamb`.
   On resolved elements, `_jamb` gives the measured gap and `_clear` carries the
   evaluated allowances.
+- `windowFacingPage` takes an optional sixth argument, `tol` in millimetres, for
+  deciding when to check for floor just past a thick wall's faces.
 
 ### Changed
 
@@ -100,6 +106,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a wall thickness rounded to the nearest millimetre.
 - Doorway checks follow the curve at the door. Furniture can sit in the part of an opening
   that crosses the joint between two arcs of the same circle without a false wall collision.
+  When the roof check skips an opening on a curved wall, coverage names the adjoining room.
 - Stair warnings measure the nearest drop and name both openings when two cut the landing.
   A suggested redraw updates the upper flight’s written riser count too.
   Shaft hints distinguish stairs from lifts, and a one-way escalator with reversed ends
