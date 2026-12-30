@@ -334,6 +334,17 @@ suite("datum — the three refusals, each beside the plan that does not raise it
     },
   );
 
+  it("keeps the exact computed height in the edit and drops float noise from its title", () => {
+    const src = plan(`  let FT = 304.8\n  height 12*FT\n${BOX}\n  window on w1 at 3000 width 900 head 4000`);
+    const d = compile(src).diagnostics.find((d) => d.code === "E_OPENING_ABOVE_WALL")!;
+    const fix = d.fixes![0]!;
+    expect(fix.title).toBe("lower the head to the wall's own height (3657.6 mm)");
+    expect(fix.edits[0]!.newText).toBe("head 3657.6000000000004");
+    const { output } = applyFixes(src, [fix]);
+    expect(compile(output).errors).toEqual([]);
+    expect(ir(output).elements.find((e) => e.kind === "window")).toMatchObject({ head: 12 * 304.8 });
+  });
+
   it("E_OPENING_ABOVE_WALL is measured against the HOST wall, not the storey", () => {
     // A 2400 head is fine in a 3000 storey and refused in a 2200 parapet — which is the
     // whole point of measuring against the wall.

@@ -394,7 +394,7 @@ export function resolveOpeningHeights(
         ? {
             fixes: [
               {
-                title: `lower the head to the wall's own height (${plainDigits(wallHeight)} mm)`,
+                title: `lower the head to the wall's own height (${fmtMessage(wallHeight)} mm)`,
                 applicability: "machine-applicable" as const,
                 edits: [{ span: clauses.headSpan, newText: `head ${plainDigits(wallHeight)}` }],
               },
