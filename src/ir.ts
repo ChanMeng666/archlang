@@ -1990,22 +1990,20 @@ function resolveBody(
         const refusals0 = refusalHits;
         /** What this statement read of the error value came only from a refused plugin result. */
         const byRefusal = (): boolean => poisonHits - hits === refusalHits - refusals0;
+        let r: ResolvedElement | undefined;
         if (!late && e.node.kind === "room" && e.node.seed) {
           if (pending) {
             pending.read(e, ctx);
             if (poisonHits !== hits) e.poisoned = true;
-          } else {
-            pushDiag({
-              code: "E_ROOM_WALL_SHAPE",
-              severity: "error",
-              span: e.node.seed.span,
-              message: "Room measurement unavailable. Reload the plan.",
-            });
-            dropped.add(e);
+            continue;
           }
-          continue;
-        }
-        let r = late ? pending!.room(e, ctx) : def.resolve(e.node, ctx);
+          pushDiag({
+            code: "E_ROOM_WALL_SHAPE",
+            severity: "error",
+            span: e.node.seed.span,
+            message: "Room measurement unavailable. Reload the plan.",
+          });
+        } else r = late ? pending!.room(e, ctx) : def.resolve(e.node, ctx);
         if (!r) {
           dropped.add(e);
           refusedIds.set(planId(e), "room");

@@ -172,6 +172,16 @@ suite("a compile job without the reader of the site keeps", () => {
     expect(core.compile(src).errors).toEqual([]);
   });
 
+  it("reports only the missing reader when a door and furniture need the room", () => {
+    const src = PLAN(
+      "room id=r from walls at (8000,9000)\ndoor on top at r.cx - 5000 width 900\n" +
+        "furniture table at (7000,10000) size 1200x800 in r",
+    ).replace("wall exterior", "wall id=top exterior");
+    expect(siteKeepsNow()).toBeUndefined();
+    expect(core.compile(src).errors).toEqual([]);
+    expect(runCompileJob(req(src)).diagnostics.map((d) => d.code)).toEqual(["E_ROOM_WALL_SHAPE"]);
+  });
+
   it("draws a provisional survey on a failed load, then checks it on the next request", async () => {
     const src =
       'plan "地形" { site { terrain # survey\n { tri (0,0,0) (1000,0,0) (2000,0,0) } }\n' +
