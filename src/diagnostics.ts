@@ -330,6 +330,21 @@ export function sourceLineAt(source: string, offset: number) {
   return { start, end: next === undefined ? source.length : next - after.length, before, after };
 }
 
+/** Adjacent body statements can have plan declarations between them. Only
+ * skip whitespace and the lexer comments the caller will carry, in order. */
+export function onlyTrivia(source: string, start: number, end: number, carried?: readonly { span: Span }[]): boolean {
+  if (start > end) return false;
+  if (carried) {
+    for (const { span } of carried) {
+      if (span.start >= end) break;
+      if (span.end <= start) continue;
+      if (span.start < start || span.end > end || /[^ \t\r\n]/.test(source.slice(start, span.start))) return false;
+      start = span.end;
+    }
+  }
+  return !/[^ \t\r\n]/.test(source.slice(start, end));
+}
+
 /** A whole-document reprint has no splice offsets. Match unchanged lines
  * first, then pair rewritten statements by leading word in occurrence order.
  * New lines inherit the preceding break. Never turn a literal CR in the
@@ -344,7 +359,8 @@ export function sourceReprint(source: string, printed: string): string | undefin
   const key = (s: string) => /^[ \t]*([a-zA-Z_][\w-]*)/.exec(s)?.[1] ?? s.replaceAll(/[ \t]/g, "");
   // Keep a blank with the line just above it. A new gap after the settings
   // must not consume a blank from between two later statements.
-  type Ending = { eol: string; blank?: string; reserved?: boolean };
+  type Ending = { line: string; eol: string | undefined; blank?: string; reserved?: boolean };
+  const original: Ending[] = [];
   const exact = new Map<string, Ending[]>();
   const byWord = new Map<string, Ending[]>();
   const add = (index: Map<string, Ending[]>, name: string, ending: Ending) => {
@@ -353,39 +369,84 @@ export function sourceReprint(source: string, printed: string): string | undefin
     else index.set(name, [ending]);
   };
   let blank: string | undefined;
-  for (let i = starts.length - 1; i > 0; i--) {
-    const next = starts[i]!;
-    const eol = endingBefore(source, next);
-    const line = source.slice(starts[i - 1], next - eol.length);
+  // An unterminated last line still anchors the preceding lines. It has
+  // no break to donate, so its printed counterpart inherits the previous one.
+  for (let i = starts.length; i > 0; i--) {
+    const next = starts[i];
+    const eol = next === undefined ? undefined : endingBefore(source, next);
+    const line = source.slice(starts[i - 1], (next ?? source.length) - (eol?.length ?? 0));
     const word = key(line);
     if (!word) {
       blank = eol;
       continue;
     }
-    const ending = { eol, blank };
+    const ending = { line, eol, blank };
+    original.push(ending);
     add(exact, line, ending);
     add(byWord, word, ending);
     blank = undefined;
   }
-  // Reserve all exact matches before a split line can borrow a later line's
-  // ending. Each source entry is popped at most once from each index.
+  original.reverse();
   const lines = printed.split("\n");
-  const matches = lines.map((line) => {
-    const match = exact.get(line)?.pop();
+  const target = lines.filter(Boolean);
+  const matches = new Array<Ending | undefined>(target.length);
+
+  // An earlier reindent can create an exact copy of a later untouched line.
+  // Anchor unique lines in increasing order. Match inwards from both ends
+  // of each disjoint gap (including the document edges), ignoring blanks.
+  const unique = new Map<string, number>();
+  for (const [i, line] of target.entries()) unique.set(line, unique.has(line) ? -1 : i);
+  function pair(i: number, j: number) {
+    const entry = original[i]!;
+    if (entry.line !== target[j]) return false;
+    entry.reserved = true;
+    matches[j] = entry;
+    return true;
+  }
+  function align(i: number, j: number, sourceEnd: number, targetEnd: number) {
+    while (i < sourceEnd && j < targetEnd && pair(i, j)) {
+      i++;
+      j++;
+    }
+    while (i < sourceEnd && j < targetEnd && pair(sourceEnd - 1, targetEnd - 1)) {
+      sourceEnd--;
+      targetEnd--;
+    }
+    // With no net insertions, keep unchanged interior lines in their slots too.
+    if (sourceEnd - i === targetEnd - j) {
+      for (; i < sourceEnd; i++, j++) pair(i, j);
+    }
+  }
+  let sourceStart = 0;
+  let targetStart = 0;
+  for (let i = 0; i < original.length; i++) {
+    const line = original[i]!.line;
+    const j = unique.get(line);
+    if (j === undefined || j < targetStart || exact.get(line)!.length !== 1) continue;
+    align(sourceStart, targetStart, i, j);
+    pair(i, j);
+    sourceStart = i + 1;
+    targetStart = j + 1;
+  }
+  align(sourceStart, targetStart, original.length, target.length);
+
+  // Remaining exact matches still take precedence over the leading-word
+  // fallback. Each source entry is popped at most once from each index.
+  function take(stack?: Ending[]) {
+    let match: Ending | undefined;
+    do {
+      match = stack?.pop();
+    } while (match?.reserved);
     if (match) match.reserved = true;
     return match;
-  });
+  }
+  for (let i = 0; i < target.length; i++) matches[i] ??= take(exact.get(target[i]!));
   let previous = endingBefore(source, starts[1]!);
   blank = undefined;
+  let next = 0;
   for (let i = 0; i < lines.length - 1; i++) {
     const line = lines[i]!;
-    let match = matches[i];
-    if (!match && line) {
-      const stack = byWord.get(key(line));
-      do {
-        match = stack?.pop();
-      } while (match?.reserved);
-    }
+    const match = line ? (matches[next++] ?? take(byWord.get(key(line)))) : undefined;
     previous = (line ? match?.eol : blank) ?? previous;
     blank = match?.blank;
     lines[i] = line + previous;

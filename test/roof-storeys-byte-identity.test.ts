@@ -217,7 +217,8 @@ const BASELINE: [string, string][] = WHOLE.rows([
   ["inline:refused-kneewall", "e42925fafe67d24d77fe60eb9f149459003911b100afd678a46a97fe1ac75c03"],
   // RM9.464 (was 813f48b5): only the refusal's sentence moved, "must lie above `ceiling`" to "must lie no lower than `ceiling`"; swapping it back gives 813f48b5
   ["inline:refused-collar", "6fcc4f13f1acefdf0d0d24f697718e269a94c9ef97d0cd887cfca47031633f83"],
-  ["inline:slope-as-names", "d7b3d475cc4449e680a2a4ac9943cb4730cd1e6da1ca1b44002fe6b985142d82"],
+  // RM9.718 (was d7b3d475). W_HABITABLE_NO_WINDOW hint only.
+  ["inline:slope-as-names", "f8c358139f640cc4b175d7e2ba07f8ee5bbcb6c42007e0554274720f120b5f6a"],
   ["inline:slope-reassigned-after-roof", "8ad06fdabb16d1baed81561d579c39c587e371c5607bf7a4427d4466d55a4f9a"],
   ["inline:slope-called-after-roof", "b6fa7ba4895953097cf59afe2b48756f208a8413dea8b05afcef2546c12c640e"],
   // roof status (was 8361f0c7): its `E_PARSE.expected` gains `status`, a new roof clause; taking it back out of every `expected` gives 8361f0c7
@@ -227,7 +228,8 @@ const BASELINE: [string, string][] = WHOLE.rows([
   // AF12b (was e7179989, now 4a412f48): `expect` can start a plan statement here. Removing it from `E_PARSE.expected` restores the old digest.
   ["inline:malformed-after-ceiling", "4a412f4873733a657980a55c2540476616141d356651f2666172136ca37bb5da"],
   ["inline:placed-gable-turned", "1c0367cca055ee0809dffc86fb3db4f30a96f1b8c7696e4230aaee0528a2fdb2"],
-  ["inline:collar-edge-snap", "279d0bef3c0fff1ef0a561e5cff29f528c69fcecab6683fe40114ae8ff9e5186"],
+  // RM9.718 (was 279d0bef). W_HABITABLE_NO_WINDOW hint only.
+  ["inline:collar-edge-snap", "17e879aad957246a1b0cdd2b9117392bb55ff8939fc0faafa8e32931648438f9"],
   ["inline:attic-before", "bfd36afc58af85d4f182540a28ec674956000752ab619d069792c67a447c0a22"],
   ["inline:attic-flat-2000", "bfd36afc58af85d4f182540a28ec674956000752ab619d069792c67a447c0a22"],
   ["inline:attic-partition-void", "a69b5a80812bda51260cd9d6ccd6f88fdf15be9239095fe62515c1f599db81d7"], // RM9.510: a free wall end stops on its last point (was 8ec61d2c).

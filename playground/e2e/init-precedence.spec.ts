@@ -36,6 +36,15 @@ test.describe("first-load source precedence", () => {
     await page.addInitScript(([key, src]) => localStorage.setItem(key!, src!), [AUTOSAVE_KEY, AUTOSAVED_PLAN] as const);
     await gotoEdit(page);
     await expect(page.locator(".cm-content")).toContainText('label "Autosaved"');
+    await expect(page.locator(".shared-notice")).toHaveCount(0);
+  });
+
+  test("a failed legacy link warns above the saved draft", async ({ page }) => {
+    await page.addInitScript(([key, src]) => localStorage.setItem(key!, src!), [AUTOSAVE_KEY, AUTOSAVED_PLAN] as const);
+    await page.goto("/#edit&src=.");
+    await waitForPlan(page);
+    await expect(page.locator(".shared-notice-text")).toHaveText("This link could not be read.");
+    await expect(page.locator(".cm-content")).toContainText('label "Autosaved"');
   });
 
   test("the hash BEATS the autosaved draft", async ({ page }) => {
@@ -58,6 +67,7 @@ test.describe("first-load source precedence", () => {
   test("an undecodable #z= payload falls back rather than showing an empty editor", async ({ page }) => {
     await page.goto("/#z=!!!not-a-valid-payload!!!&edit");
     await waitForPlan(page);
+    await expect(page.locator(".shared-notice-text")).toHaveText("This link could not be read.");
     await expectPlanNamed(page, DEFAULT_PLAN.label);
     await expect(page.locator(".cm-content")).not.toBeEmpty();
   });
