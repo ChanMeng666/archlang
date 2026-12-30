@@ -395,7 +395,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `ast.ts` | Abstract syntax tree for an ArchLang `plan`. All distances are in millimetres. | none |
 | `attach.ts` | Opening attachment (`door\|window\|opening … on <wall> at <pos>`). | none |
 | `axes.ts` | **Positioning axes** (定位轴线) — GB/T 50001's structural datum grid. | none |
-| `builtins.ts` | Built-in functions: a frozen, pure map injected into the global scope as `builtin` Values. Each is total — bad arity / types emit a diagnostic and return a safe default, never throw — and deterministic (no I/O, no clock). | none |
+| `builtins.ts` | The global scope binds each name in BUILTIN_NAMES to a `builtin` value. Its original name survives aliasing. Dispatch checks the arity and argument types, reports errors and returns a safe default on failure. | none |
 | `catalog-fix.ts` | The catalogued remediation for a diagnostic code: one row of the catalogue's fix column (`CATALOG_FIXES`, generated from `ERROR_CATALOG`). The error card `compile()` draws (`backends/error-svg.ts`) reads it here. It has a module of its… | none |
 | `chrome-layout.ts` | Shared page-chrome layout — the deterministic geometry of the **scale bar** and **title block** in the bottom page margin, and how far the bottom margin must grow to contain them. Both the SVG and PDF backends build their chrome from this… | none |
 | `chrome-rows.ts` | What the WoFlV table asks of the page chrome `chrome-layout.ts` lays out; what lint and `finish()` ask of a title row is `title-fit.ts`. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and… | none |

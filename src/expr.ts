@@ -218,6 +218,10 @@ const containsError = (v: Value) => v === POISON || (v.t === "arr" && v.poisoned
 /** A value `asBool` refuses (the error value included): the truth it stood for is unknown. */
 const notBool = (v: Value): boolean => v.t !== "bool" && v !== BUDGET_SUBSTITUTE;
 
+function typeMismatch(expected: "number" | "boolean", v: Value, span?: Span): Diagnostic {
+  return { severity: "error", message: `Expected a ${expected} but got ${typeName(v)}`, code: "E_TYPE", span };
+}
+
 /** Coerce a Value to a number, diagnosing a mismatch and yielding 0. A non-finite number
  *  is refused here too (defence in depth: producers already yield 0 beside their own
  *  `E_NON_FINITE`, so this fires only for a value that bypassed them). */
@@ -227,12 +231,7 @@ export function asNum(v: Value, onError: (d: Diagnostic) => void, e?: Expr, span
     nonFinite(onError, typeSpan(e, span));
     return 0;
   }
-  onError({
-    severity: "error",
-    message: `Expected a number but got ${typeName(v)}`,
-    code: "E_TYPE",
-    span: typeSpan(e, span),
-  });
+  onError(typeMismatch("number", v, typeSpan(e, span)));
   return 0;
 }
 
@@ -241,12 +240,7 @@ export function asBool(v: Value, onError: (d: Diagnostic) => void, e?: Expr, spa
   if (v.t === "bool") return v.v;
   // The stack budget's stand-in is not the user's mistake: it was already diagnosed.
   if (v === BUDGET_SUBSTITUTE || v === POISON) return false;
-  onError({
-    severity: "error",
-    message: `Expected a boolean but got ${typeName(v)}`,
-    code: "E_TYPE",
-    span: typeSpan(e, span),
-  });
+  onError(typeMismatch("boolean", v, typeSpan(e, span)));
   return false;
 }
 
@@ -1052,7 +1046,7 @@ type HintTarget = ValueHint | "fn" | "assign";
 
 /** The same argument checks serve dispatch and spelling suggestions. */
 export const hasLength = (v: Value) => v.t === "arr" || v.t === "str";
-export const variadic = (name: string) => name === "min" || name === "max";
+export const variadic = (name: string): name is "min" | "max" => name === "min" || name === "max";
 export const acceptsArity = (name: string, count: number) => (variadic(name) ? count > 0 : count === 1);
 
 /** Evaluate an expression to a {@link Value}. Errors (unknown ref, type
@@ -1302,7 +1296,7 @@ function evalCall(
       },
       e,
     );
-    return raised ? POISON : r; // error value: E_ARITY, E_DOMAIN, E_TYPE, E_UNKNOWN_FN (src/builtins.ts)
+    return raised ? POISON : r; // error value: E_ARITY, E_DOMAIN, E_TYPE (src/builtins.ts)
   }
   if (callee === POISON) return POISON; // error value: passed on
   const known = callee && callee !== BUDGET_SUBSTITUTE;
