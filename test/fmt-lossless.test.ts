@@ -785,3 +785,23 @@ it("leaves a detached note between header rows", () => {
   const src = 'plan "P" {\n  units mm\n  # file note\n\n  grid 50\n  north up\n\n  let a = 1\n}\n';
   expect(formatChecked(src)).toMatchObject({ parsed: true, formatted: src });
 });
+
+it("keeps a file note when its following default setting prints no row", () => {
+  for (const setting of ["grid 0", "theme {}"]) {
+    for (const body of ["", "let a=1"]) {
+      const src = 'plan "P" { units mm\n# file note\n\n' + setting + "\n" + body + " }";
+      const once = formatChecked(src);
+      expect(once.parsed, src).toBe(true);
+      expect(commentOwners(once.formatted), src).toEqual(commentOwners(src));
+      expect(formatChecked(once.formatted), src).toEqual(once);
+    }
+  }
+});
+
+it("coalesces the gaps on both sides of an omitted setting", () => {
+  const src = 'plan "P" { units mm\n# first\n\ngrid 0\n\n# second\n\nnorth up }';
+  const once = formatChecked(src);
+  expect(once.parsed).toBe(true);
+  expect(once.formatted).toBe('plan "P" {\n  units mm\n  # first\n\n  # second\n\n  north up\n}\n');
+  expect(formatChecked(once.formatted)).toEqual(once);
+});
