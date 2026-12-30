@@ -6,7 +6,7 @@
  *
  * Each row writes its plan through {@link At}, so the same plan can be printed moved by a whole
  * number of millimetres. Every coordinate prints with the same number of digits before and after
- * the move: the moved source has the same length, the same lines and the same byte spans, so the
+ * the move: the moved source has the same length, the same lines and the same UTF-16 spans, so the
  * only thing a result may differ by is the move itself.
  *
  * To add a row: write the plan, say in `why` what makes it awkward, and name the review finding

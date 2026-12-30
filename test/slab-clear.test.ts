@@ -243,7 +243,7 @@ suite("slab and clear: each storey reads its own scope, and only describe() lear
       const j = planToJson(src);
       return JSON.stringify([j.json, j.pages]);
     };
-    // The clause moves every later byte offset, so a finding is compared without its spans.
+    // The clause moves every later UTF-16 offset, so a finding is compared without its spans.
     const findings = (src: string): string => JSON.stringify(lint(src), (k, v) => (k === "span" ? undefined : v));
     expect(findings(base)).toContain("W_STAIR");
     for (const [h1, h2] of [

@@ -628,7 +628,7 @@ export function renderFreeDims(r: FreeDimsReport): string {
     [
       s.source.file ?? "",
       s.source.line !== undefined ? `line ${s.source.line}:${s.source.col}` : "",
-      s.source.span ? `bytes ${s.source.span.start}-${s.source.span.end}` : "",
+      s.source.span ? `UTF-16 ${s.source.span.start}-${s.source.span.end}` : "",
       s.level !== undefined && s.level !== null ? `level ${s.level}` : "",
       s.instance !== undefined ? `instance ${s.instance}` : "",
     ]

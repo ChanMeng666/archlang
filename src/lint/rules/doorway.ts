@@ -10,7 +10,7 @@ import { edgeIds } from "../../analyze/edge-ids.js";
 import { CLI_NAME } from "../../command-name.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { fixesFrom } from "../../fix-producers.js";
-import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "../../geometry/door-rects.js";
+import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock, spanAxis } from "../../geometry/door-rects.js";
 import type { RColumn, RDoor, RFurniture, ROpening } from "../../ir.js";
 import {
   type ApproachBlock,
@@ -33,8 +33,8 @@ import { pieceName } from "../../element-name.js";
  * Furniture parked in a doorway's straight approach (the clear landing on each side of the
  * opening), so you can't pass through even with the leaf open. Distinct from the swing arc above
  * — this is the walk-through path, the thing that piles fixtures at a bathroom door. Built as an
- * AABB straddling the opening on orthogonal host walls, its depth measured from the wall's face
- * on each side (PS2.54, `doorLandingRect`, `src/geometry/rect.ts`).
+ * AABB straddling the opening along its local axis, its depth measured from the wall's face
+ * on each side (PS2.54, `doorLandingRect`, `src/geometry/door-rects.ts`).
  *
  * A leaf-less (cased) opening is read too (plan-soundness PS2.11e), after every door, with the
  * same landing: an opening has no leaf, so nothing but the approach can block it, and a sofa
@@ -212,7 +212,7 @@ function shrinks(
   const { exitApproachMm, doorwayLandingMm } = ctx.rules;
   const outside = (e: AccessEdge): boolean => e.between.includes(EXTERIOR_NODE) && edgeIds(e).includes(c.id);
   if (exitApproachMm !== null && exitApproachMm > doorwayLandingMm && ctx.access().edges.some(outside)) return [];
-  const less = shrinkWords(ctx, f, c.host!.a.y === c.host!.b.y ? "y" : "x", short, { ...c.at, w: 0, h: 0 });
+  const less = shrinkWords(ctx, f, spanAxis(c, doorwayLandingMm) === "x" ? "y" : "x", short, { ...c.at, w: 0, h: 0 });
   if (less === null) return [];
   return [`Or shrink it ${less.words} ${less.more ? so.replace("stops", "stops at least") : so}.`];
 }
@@ -266,7 +266,7 @@ function wideOpeningBlocked(o: ROpening, ctx: LintContext): Diagnostic | null {
   const pieces = ctx.furniture.filter((f) => !isServiceCounter(f.category) && !storedBehind(ctx, o, rectOf(f)));
   const landing = doorLandingRect(o, depth);
   if (landing === null) {
-    if (o.host) ctx.skip("unsupported-host-geometry");
+    if (o.host) ctx.skip("unsupported-host-geometry", undefined, undefined, o.host);
     return null;
   }
   const parts = columnsInApproach(ctx, o, landing) ?? [];

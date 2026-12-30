@@ -19,7 +19,7 @@ also runs in browsers. Executor sessions run in the cloud: set up with `bash scr
 - `compile()` is pure, sync, deterministic: no I/O, time, randomness or Node APIs in `src/` outside
   `src/cli.ts`+`src/cli/`; environment via the `World` seam; numbers via `src/num-format.ts`; never
   mutate the memoised parse-stage `PlanNode` (clone). Zero runtime deps.
-- User-source errors are returned as a `Diagnostic` (byte `span` + catalogued `E_*`/`W_*`), never
+- User-source errors are returned as a `Diagnostic` (UTF-16 `span` + catalogued `E_*`/`W_*`), never
   thrown.
 - `compile()` is bounded: every input returns within the step budget and the drawing budget. Charge
   new evaluator work to the step meter before allocating (`MAX_EVAL_STEPS`, `E_STEP_LIMIT`,

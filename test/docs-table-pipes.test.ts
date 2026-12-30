@@ -90,7 +90,7 @@ function codeSpans(line: string): Array<[number, number]> {
   return spans;
 }
 
-/** Byte offsets of the cell-severing pipes on `line`: unescaped, and inside a code span. */
+/** UTF-16 offsets of the cell-severing pipes on `line`: unescaped, and inside a code span. */
 function severingPipes(line: string): number[] {
   const spans = codeSpans(line);
   const hits: number[] = [];

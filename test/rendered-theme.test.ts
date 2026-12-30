@@ -220,7 +220,7 @@ suite("rendered theme — a theme draws only", () => {
       const plain = semantic(row.src, w);
       expect(semantic(row.src, { ...w, theme: THEMES.rendered })).toBe(plain);
       // The directive form, for the rows that carry no theme of their own. Inserting a line moves
-      // every byte span below it, so the comparison is against the same edited source under an
+      // every UTF-16 span below it, so the comparison is against the same edited source under an
       // untinted theme: `mono`, padded to the same length, so every span is where it was.
       if (!/^\s*theme\b/m.test(row.src) && /^plan "[^"]*" \{$/m.test(row.src)) {
         const edited = withDirective(row.src);

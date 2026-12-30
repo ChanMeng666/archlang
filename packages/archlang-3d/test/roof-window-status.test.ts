@@ -1,7 +1,7 @@
 /**
  * A roof window marked `status demolish` in a roof that stays (card RM9.334): the roof is closed there and the window
  * is gone from every output, with one ledger row and one note on the roof plan. The control is the same plan with the
- * window's line blanked, so every byte position stays.
+ * window's line blanked, so every UTF-16 position stays.
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";

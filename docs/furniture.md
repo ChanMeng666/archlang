@@ -22,11 +22,13 @@ The one-line grammar lives in the
 
 A piece is positioned **absolutely** by its top-left corner, **snapped against a
 wall** so its back sits on the wall face, or **anchored inside a room**'s box. The two
-non-absolute modes derive the piece's rotation for you.
+non-absolute modes derive the piece's rotation for you. In any mode, a `clear front` or
+`clear sides` depth can be followed by `allow <kind>` on the same line. Only `clear sides`
+accepts `within <mm>` after the kind.
 
 | Mode | Grammar | You give | ArchLang derives |
 |------|---------|----------|------------------|
-| **Absolute** | `furniture <kind> at (x,y) [size <w>x<h>] [rotate 0\|90\|180\|270] [in <room>]` | corner, footprint (optional for a kind that has one), optional quarter-turn | nothing — what you write is what's drawn, plus the **footprint**, turned by `rotate`, if the kind has one and you omit `size` |
+| **Absolute** | `furniture <kind> at (x,y) [size <w>x<h>] [rotate <degrees>] [in <room>]` | corner, footprint (optional for a kind that has one), optional quarter-turn | nothing — what you write is what's drawn, plus the **footprint**, turned by `rotate`, if the kind has one and you omit `size` |
 | **Against wall** | `furniture <kind> against wall <ref> [segment <n>] [offset <mm>] [side left\|right] [size <along>x<depth>] [in <room>]` | which wall, how far along, optionally a depth | the position **and** the rotation, from the wall — plus the **footprint**, if the kind has one and you omit `size` |
 | **In a room** | `furniture <kind> in <room> centered\|anchor <a> [flush] [inset <mm>] [size <w>x<h>] [rotate …]` | which room, which corner/edge, footprint (optional for a kind that has one) | the position from the room's box (or, with `flush`, from the backing wall's face), and — for a kind whose facing means something — the rotation from the wall the anchor names; with `size` omitted, the **footprint**, laid along that wall |
 | **Against a room edge** | `furniture <kind> against <room>.<edge> [offset <mm>] [size <along>x<depth>]` | which room edge, how far along | the position and the rotation, from the wall standing on that edge (a derived wall too) or the edge line |
@@ -49,8 +51,9 @@ furniture fridge against wall w_west offset 400 in r_kitchen
 furniture wc in r_bath anchor bottom flush size 400x700
 ```
 
-- **`rotate`** turns the symbol by whole quarter-turns about its centre (`0`, `90`,
-  `180`, or `270` — any other value is [`E_FURN_ROTATE`](error-codes.md)). A written
+- **`rotate`** turns the symbol about its centre by any multiple of 90 degrees.
+  Angles wrap at 360, so `rotate -90` gives 270 and `rotate 450` gives 90. Other angles
+  raise [`E_FURN_ROTATE`](error-codes.md#e_furn_rotate). A written
   `size` is the drawn box as written, across then down; a catalogued footprint (no `size`)
   turns with the symbol. It is exact integer geometry, so the output stays byte-stable.
 - **`against wall <ref>`** snaps the piece's back onto a wall named by `id` or kind.
@@ -151,9 +154,12 @@ furniture wardrobe against bed.right clear front 600
 - **`allow <kind> [within <mm>]`** after a `clear` zone names a kind of piece that may stand in it, such
   as a bedside table beside a bed: `clear sides 750 allow bedside_table within 600`. Everything else is
   still an obstacle, a wardrobe behind the table included. `within`, on `clear sides` only, is measured from the piece's own back
-  edge, a bed's head, and an allowed piece must end inside it; without it the piece may stand anywhere in the zone.
+  edge, a bed's head. The part beside the bed may reach exactly that distance. If it reaches farther,
+  lint suggests how far to move it back when possible and which `within` value would include it.
+  Without `within` the piece may stand anywhere in the zone.
   Repeat `allow` for another kind. Kinds match by family, so an alias counts, but `chair` does not cover
-  `office_chair`, `outdoor_chair` or `armchair`. `describe()` lists what was let in.
+  `office_chair`, `outdoor_chair` or `armchair`. Walls, columns and door swings always count.
+  [`describe()`](analysis.md) lists up to 50 ids per zone and counts any others in `allowed_omitted`.
 
 ## The symbol catalogue
 

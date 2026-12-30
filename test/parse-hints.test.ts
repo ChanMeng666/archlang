@@ -1,6 +1,6 @@
 /**
  * Parse hints (issue #370): three inputs that gave a bare `E_PARSE` now carry a `= help:` line.
- * Each hint fires only on the exact token it describes; the code, message and byte span are
+ * Each hint fires only on the exact token it describes; the code, message and UTF-16 span are
  * unchanged, and no form is newly accepted.
  */
 

@@ -5,7 +5,7 @@
  * in `lib.rs`) to TypeScript. The heart is {@link Data}: the original source is
  * kept immutable and edits are recorded as a list of contiguous `parts`, so
  * every edit's `span` stays in ORIGINAL-source coordinates — the table accounts
- * for the shifts an earlier edit would introduce. Touching bytes an earlier edit
+ * for the shifts an earlier edit would introduce. Touching text an earlier edit
  * already replaced is an error (the caller rolls the offending suggestion back),
  * with one exception: replacing the exact same range with the exact same text is
  * an idempotent no-op success.
@@ -33,7 +33,7 @@ interface Part {
 }
 
 /** Sentinel thrown by {@link Data.replaceRange} when an edit hits already-edited
- *  bytes; {@link applyFixes} translates it into a skip reason. */
+ *  text; {@link applyFixes} translates it into a skip reason. */
 const OVERLAP_REASON = "overlaps an earlier fix";
 
 /**
@@ -59,7 +59,7 @@ export class Data {
   /**
    * Replace the original-source range `[start, end)` with `newText`
    * (an insertion when `start === end`). Throws on an invalid range or on
-   * touching bytes an earlier edit already changed — except replacing the exact
+   * touching text an earlier edit already changed — except replacing the exact
    * same range with the exact same text, which is an idempotent no-op success.
    */
   replaceRange(start: number, end: number, newText: string): void {
@@ -137,8 +137,8 @@ const APPLY_RANK: Record<Applicability, number> = {
   unspecified: Number.POSITIVE_INFINITY,
 };
 
-/** Total change magnitude of a suggestion: Σ over its edits of the bytes it
- *  removes (`span.end - span.start`) plus the bytes it inserts (`newText.length`).
+/** Total change magnitude of a suggestion: Σ over its edits of the UTF-16 code units it
+ *  removes (`span.end - span.start`) plus the units it inserts (`newText.length`).
  *  The smaller-change-wins term of {@link rankFixes} (egg-style extraction). */
 const editMagnitude = (s: FixSuggestion): number =>
   s.edits.reduce((sum, e) => sum + (e.span.end - e.span.start) + e.newText.length, 0);
@@ -236,7 +236,7 @@ export function applyFixes(source: string, suggestions: FixSuggestion[], opts: A
     }
     // Edit spans are in ORIGINAL coordinates, so trial-apply this suggestion onto
     // a fresh table replaying every already-committed edit — a conflict there
-    // means it touches bytes an earlier committed fix owns. All-or-nothing: on any
+    // means it touches text an earlier committed fix owns. All-or-nothing: on any
     // failure the suggestion contributes nothing (the trial table is discarded).
     const trial = cloneWithReplay(source, applied);
     let ok = true;

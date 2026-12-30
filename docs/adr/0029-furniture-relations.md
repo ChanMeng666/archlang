@@ -223,8 +223,8 @@ replaces the catalogue's clearance at any depth: `W_FURN_CLEARANCE` keeps runnin
   being the §4 measure (the smaller of the two sides). A zone also carries
   `columns_omitted: "budget" | "plan-budget"` when the step budget ran out before the columns were
   read (as a room's `adjacent_omitted`); `measured` is then the depth to everything else. A zone with
-  an `allow` carries `allowed`, the ids of the pieces let in that stand nearer than `measured`, in source
-  order, when there is one;
+  an `allow` lists the first 50 ids of pieces let in that stand nearer than `measured`, once each in
+  source order, in `allowed`. If any ids are left out, `allowed_omitted` counts them.
 
 Plan JSON gains `against_edge`, `facing`, `clear_front`, `clear_sides` and `clear_allow` on `FurnitureJson`,
 additive, and round-trips them; a payload with `facing` re-emits `facing <id>` and not its
@@ -293,7 +293,7 @@ is explained one by one and a real defect is fixed, never blessed.
 | `E_FACING_CONFLICT` | `Furniture "<id>" states its turn twice, by facing and by rotate (or by against); keep one` |
 | `E_FACING_SYMMETRIC` | `A <category> has no front, so it cannot face anything; drop facing` |
 | `E_FACING_TRANSPOSED` | `Facing "<t>" puts the back of <category> "<id>" on its short side; write size <h>x<w>` |
-| `E_FURN_CLEAR` | `clear front / clear sides needs a positive depth in mm, or is written twice`; an `allow` names a kind twice, or `any` or `door`, or its `within` is not positive, is too large or is on `clear front` |
+| `E_FURN_CLEAR` | `clear front / clear sides needs a positive depth in mm, or is written twice`; an `allow` names a kind twice, or `any`, `door`, `wall` or `column`, or its `within` is not positive, is too large or is on `clear front` |
 | `E_FURN_AGAINST` (reused) | the §2 cases, each naming the room edge |
 
 Each has a catalogue entry in `src/error-catalog.ts` with an executed example, a span on the

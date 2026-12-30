@@ -14,8 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   at the far end even when you change the opening's width.
 - `allow <kind> [within <mm>]` after a furniture `clear front <mm>` or `clear sides <mm>`: a kind of piece that
   may stand in the zone. A bed with `clear sides 750 allow bedside_table within 600` keeps its bedside tables, and lint
-  names the wardrobe that is really too close (#2731). `describe()` lists what was let in as `allowed`, and Plan
-  JSON carries it as `clear_allow`.
+  names the wardrobe that is really too close (#2731). If a piece reaches past `within`, lint suggests how to
+  move it back when possible or how to adjust the limit. `any`, `door`, `wall` and `column` are refused after `allow`.
+  For each zone, `describe()` lists up to 50 qualifying ids in source order as `allowed` and counts any others
+  in `allowed_omitted`. Plan JSON carries the clause as `clear_allow`.
 - The core exports `spelling`, which suggests a name from a list of choices. A connection back to the same room is
   listed in `graph.self_connections`.
 
@@ -131,6 +133,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   leg and flag reversed ends on a one-way run. Shaft hints distinguish different kinds and directions,
   and no longer ask for a direction on an elevator. A garage door's headroom accounts for openings
   in the floor above.
+- The reference and command help now explain when heights appear, how to place openings
+  and furniture, where imports can come from, and how to read source positions in UTF-16
+  code units. The `height` hint covers plans, storeys, walls, doors, windows and cased
+  openings. The `north` message gives the range. We corrected the messages for `E_FURN_ROTATE` and
+  `E_DOOR_LIFT`, the explanations for `E_INTENT_NOT_ADJACENT` and `E_IMPORT_OUTSIDE_ROOT`,
+  and the furniture syntax (`rotate <deg>`).
+- On curved walls, doorway and exit checks now follow the wall at the door. They report the
+  check as skipped when the wall there is too slanted. Placement hints avoid those approaches.
+  Furniture checks follow openings across two arcs of the same circle and measure each remaining
+  piece of wall separately. The roof check identifies the rooms beside a skipped curved opening.
 
 ### Internal
 

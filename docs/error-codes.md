@@ -44,7 +44,7 @@ Errors can never be expected.
 | [`E_DOOR_KIND_CLAUSE`](#e_door_kind_clause) | error | That clause is not available on this kind of door. |
 | [`E_DOOR_KIND_CURVED`](#e_door_kind_curved) | error | A sliding-family or garage door cannot sit on a curved wall. |
 | [`E_DOOR_LANDING`](#e_door_landing) | error | A door's `on <stair>.landing` names no landing it can stand on. |
-| [`E_DOOR_LIFT`](#e_door_lift) | error | A garage door's `lift` needs a `head`, and `lift high` a length below it. |
+| [`E_DOOR_LIFT`](#e_door_lift) | error | Garage doors with `lift standard` or `lift high` need a `head`, and `lift high` a length below it. `lift vertical` needs neither. |
 | [`E_DOOR_OPEN_RANGE`](#e_door_open_range) | error | `open` must be between 0 and 1. |
 | [`E_DOOR_WIDTH`](#e_door_width) | error | Door must have a positive width. |
 | [`E_DOTTED_DECL`](#e_dotted_decl) | error | A dotted name cannot be declared. |
@@ -63,7 +63,7 @@ Errors can never be expected.
 | [`E_FLOOR_BOARDS`](#e_floor_boards) | error | Floor boards need a positive size, a joint of zero or more, a finite direction and a pitch the drawing can hold. |
 | [`E_FURN_AGAINST`](#e_furn_against) | error | Invalid `against wall` or `against <room>.<edge>` fixture placement. |
 | [`E_FURN_AGAINST_DEMOLISHED_WALL`](#e_furn_against_demolished_wall) | error | A piece of furniture backs onto a wall marked `status demolish`. |
-| [`E_FURN_CLEAR`](#e_furn_clear) | error | Invalid `clear` depth. |
+| [`E_FURN_CLEAR`](#e_furn_clear) | error | Invalid furniture `clear` clause. |
 | [`E_FURN_FLUSH`](#e_furn_flush) | error | `flush` on a placement that touches no edge. |
 | [`E_FURN_ROOM`](#e_furn_room) | error | Furniture placed `in` an unknown room. |
 | [`E_FURN_ROTATE`](#e_furn_rotate) | error | Furniture rotation must be a quarter-turn. |
@@ -79,7 +79,7 @@ Errors can never be expected.
 | [`E_IMPORT_NOT_ARCH`](#e_import_not_arch) | error | An imported module is not a `.arch` file. |
 | [`E_IMPORT_NOT_EXPORTED`](#e_import_not_exported) | error | Imported name is not exported by the module. |
 | [`E_IMPORT_NOT_FOUND`](#e_import_not_found) | error | Import path could not be resolved. |
-| [`E_IMPORT_OUTSIDE_ROOT`](#e_import_outside_root) | error | An imported module lies outside the import root. |
+| [`E_IMPORT_OUTSIDE_ROOT`](#e_import_outside_root) | error | An imported module lies outside both the import root and the entry directory. |
 | [`E_IMPORT_PARSE`](#e_import_parse) | error | Imported module has a parse error. |
 | [`E_IMPORT_TOO_LARGE`](#e_import_too_large) | error | An imported module is larger than the CLI reads. |
 | [`E_INDEX`](#e_index) | error | Array index out of range. |
@@ -675,7 +675,7 @@ wall interior thickness 100 { (a.left, 0) (a.left, 3000) }   # fixed: the room a
 
 *error* — More than 500 diagnostics; further diagnostics were not collected.
 
-**Cause.** One compile reports at most 500 diagnostics. Past that the lexer and parser stop collecting and every later stage's are dropped, except a budget or cap that stopped the work (`E_STEP_LIMIT`, `E_DRAWING_LIMIT`, `E_ELEMENT_LIMIT` and the other `*_LIMIT` codes), which are always kept, and this one closes the list, at the byte just past the 500th diagnostic kept. A page of stray characters, thousands of repeated declarations or one bad statement inside a long loop would otherwise cost more to report than the plan costs to compile. It is the error form, raised when any diagnostic, kept or dropped, is an error, so the plan draws nothing; when every one is a warning the limit is `W_DIAGNOSTIC_LIMIT` instead.
+**Cause.** One compile reports at most 500 diagnostics. Past that the lexer and parser stop collecting and every later stage's are dropped, except a budget or cap that stopped the work (`E_STEP_LIMIT`, `E_DRAWING_LIMIT`, `E_ELEMENT_LIMIT` and the other `*_LIMIT` codes), which are always kept, and this one closes the list, at the end of the last retained ordinary diagnostic in UTF-16 code units (end of source if it lacks a local span). A page of stray characters, thousands of repeated declarations or one bad statement inside a long loop would otherwise cost more to report than the plan costs to compile. It is the error form, raised when any diagnostic, kept or dropped, is an error, so the plan draws nothing; when every one is a warning the limit is `W_DIAGNOSTIC_LIMIT` instead.
 
 **Fix.** Fix the first problems reported (they usually share one cause: a pasted binary file, a block that never closes, one bad line inside a loop) and compile again.
 
@@ -807,11 +807,11 @@ door on n at 1000 width 900 on st1.landing   # fixed: the whole doorway is again
 
 ## E_DOOR_LIFT
 
-*error* — A garage door's `lift` needs a `head`, and `lift high` a length below it.
+*error* — Garage doors with `lift standard` or `lift high` need a `head`, and `lift high` a length below it. `lift vertical` needs neither.
 
 **Cause.** `lift standard|high <mm>|vertical` says where a `garage` door's panel goes when it opens, and the plan draws how far it reaches into the room: the `head` for `standard`, the `head` less the length for `high`. Either is refused on a door that writes no `head`, because the default head is an assumption and a depth drawn from it would look measured. The length after `high` counts from the head of the opening up to where the panel turns level, so it must be more than 0 (at 0 the panel turns at the head: `lift standard`) and less than the `head` (from there on nothing is left to turn level: `lift vertical`). `lift vertical` reaches nowhere into the room and needs no `head`.
 
-**Fix.** Write the door's `head` in millimetres; for `lift high`, a length more than 0 and less than it, or the word the length already means: `lift standard` or `lift vertical`.
+**Fix.** For `lift standard` or `lift high`, write `head` in mm. The `high` length must be positive and below the head. Use `lift vertical` for no overhead panel.
 
 ```arch static
 wall id=w exterior thickness 240 { (0,0) (6000,0) }
@@ -1167,11 +1167,11 @@ wall id=p partition thickness 100 { (4000,0) (4000,5000) }
 
 ## E_FURN_CLEAR
 
-*error* — Invalid `clear` depth.
+*error* — Invalid furniture `clear` clause.
 
-**Cause.** `clear front <mm>` and `clear sides <mm>` declare a depth the piece needs kept free (ADR 0029 §4). The depth must be a positive number of millimetres within the modelling range, and each zone is written at most once on a piece. After a depth, `allow <kind> [within <mm>]` names a kind of piece that may stand in that zone: each kind once (an alias is the same kind), with a positive `within`, and `within` on `sides` only. `allow any` and `allow door` are refused.
+**Cause.** `clear front <mm>` and `clear sides <mm>` declare a depth the piece needs kept free (ADR 0029 §4). The depth must be a positive number of millimetres within the modelling range, and each zone is written at most once on a piece. After a depth, `allow <kind> [within <mm>]` names a kind of piece that may stand in that zone. Name each kind once (an alias is the same kind). Use a positive `within` on `sides` only. `allow any`, `allow door`, `allow wall` and `allow column` are refused. Door swings, walls and columns always count.
 
-**Fix.** Write one positive depth per zone, e.g. `clear front 600`, or drop the clause.
+**Fix.** Write one positive depth per zone, e.g. `clear front 600`, name a furniture kind after `allow`, or drop the clause.
 
 ```arch static
 furniture wardrobe at (0,0) size 1800x600 clear front 0   # error: a clear depth must be positive
@@ -1218,9 +1218,9 @@ furniture bed at (0,0) size 1500x2000 in bedrm   # fixed: the room exists
 
 *error* — Furniture rotation must be a quarter-turn.
 
-**Cause.** A furniture item's `rotate` is not one of 0, 90, 180, or 270 degrees.
+**Cause.** A furniture item's `rotate` must be a multiple of 90 degrees. Angles wrap at 360, so `rotate -90` and `rotate 270` give the same turn.
 
-**Fix.** Use a quarter-turn: `rotate 0|90|180|270`.
+**Fix.** Use a multiple of 90, e.g. `rotate 90`.
 
 ```arch static
 furniture wc at (0,0) size 400x700 rotate 45   # error: not a quarter-turn
@@ -1408,14 +1408,14 @@ import "lib/missing.arch": a   # error
 
 ## E_IMPORT_OUTSIDE_ROOT
 
-*error* — An imported module lies outside the import root.
+*error* — An imported module lies outside both the import root and the entry directory.
 
-**Cause.** The `archlang` CLI reads an `import` only from inside its import root (the directory it was started in, or the directory `--import-root <dir>` names) or from under the compiled plan's own directory. The path is resolved with symbolic links and junctions followed, so a `..`, an absolute path, a drive letter or a link cannot leave the root. A library beside or below the plan, or in a sibling directory under the root, still imports; one above both does not.
+**Cause.** The `archlang` CLI reads an `import` only from inside its import root (the directory it was started in, or the directory `--import-root <dir>` names) or from under the compiled plan's own directory. The path is resolved with symbolic links and junctions followed, so a `..`, an absolute path, a drive letter or a link must still resolve under one of the two roots. A library beside or below the plan, or in a sibling directory under the root, still imports; one above both does not.
 
 **Fix.** Run `archlang` from a directory that contains both the plan and the library, or pass `--import-root <dir>` naming a directory that contains them.
 
 ```arch static
-import "lib.arch" as lib   # error when lib.arch resolves outside the import root (e.g. through a link)
+import "lib.arch" as lib   # error when lib.arch resolves outside both roots (e.g. through a link)
 ```
 
 ## E_IMPORT_PARSE
@@ -1532,10 +1532,10 @@ furniture wc against r_bath.top offset 1400 in r_bath
 
 **Cause.** An intent `adjacency` edge names two concepts (e.g. hall ↔ bathroom) that are not joined by an interior door or cased opening in the plan's modeled connectivity.
 
-**Fix.** On a long enough shared wall, try `door between <a> and <b> at center width 800` or `opening between <a> and <b> at center width 800`. If they share none (a room between them, or only a corner), no door can join them: move or resize one first, or accept the way through the room between; `validate --intent --feedback` says which, from the rooms' own geometry. Advisory tier: this is scored and reported by `validateIntent` but does NOT fail `ok` (gate: false) — one-shot topology is what the loop tools address.
+**Fix.** On a long enough shared wall, try `door between a and b at center width 800` or `opening between a and b at center width 800`. Replace `a` and `b` with your two room ids. If they share none (a room between them, or only a corner), no door can join them: move or resize one first, or accept the way through the room between; `validate --intent --feedback` says which, from the rooms' own geometry. Advisory tier: this is scored and reported by `validateIntent` but does NOT fail `ok` (gate: false) — one-shot topology is what the loop tools address.
 
 ```arch static
-door on wall_hall_bath at 50% width 800   # connect the hall to the bathroom
+door between a and b at center width 800
 ```
 
 ## E_INTENT_NO_DOOR
@@ -2330,7 +2330,7 @@ outdoor paving at (0,0) size 1200x1500 steps down left risers 2 going 300   # fi
 
 *error* — A coordinate, dimension or setting exceeds the modelling range, or a range cannot step by one.
 
-**Cause.** Each element's bounds (the points it reports for the page: a rectangle's corners, a ring's vertices, a wall's faces) and the coordinates and lengths those do not carry (an opening's centre and width, a wall's thickness and arc radii, a dimension's offset, a room's label anchor), every `axes` position, every `site` boundary vertex and the `grid` must lie within ±33,554,432 mm (2^25 mm, about 33.5 km), the range inside which the geometry's integer predicates are exact. A finite value past it is not a building. The settings that scale a drawn length are held too: a wall's hatch `scale` and a theme `lineWeight` by what they DRAW on this drawing (the pattern tile and the heaviest pen, which grow with the drawing's size, must stay inside the range, so a coarse `scale 10` on a house is fine), a `north` bearing or hatch `angle` within ±33,554,432 degrees, and on a `paper` plan a `scale` denominator small enough that the sheet stays inside the range. An element is checked once its `place` frames and relational placement are applied; it is reported once (its other diagnostics are withdrawn, and an opening in a dropped wall goes with it) and dropped from the plan, so nothing downstream draws or measures it. In `lo..hi`, stepping from below −2^53 or from 2^53 and above would repeat a value or skip an integer. The evaluator rejects the range.
+**Cause.** Each element's bounds (the points it reports for the page: a rectangle's corners, a ring's vertices, a wall's faces) and the coordinates and lengths those do not carry (an opening's centre and width, a wall's thickness and arc radii, a dimension's offset, a room's label anchor), every `axes` position, every `site` boundary vertex and the `grid` must lie within ±33,554,432 mm (2^25 mm, about 33.5 km), the range inside which the geometry's integer predicates are exact. A finite value past it is not a building. The settings that scale a drawn length are held too: a wall's hatch `scale` and a theme `lineWeight` by what they DRAW on this drawing (the pattern tile and the heaviest pen, which grow with the drawing's size, must stay inside the range, so a coarse `scale 10` on a house is fine), a numeric `north` bearing from 0 to 33,554,432 degrees, a hatch `angle` within ±33,554,432 degrees, and on a `paper` plan a `scale` denominator small enough that the sheet stays inside the range. An element is checked once its `place` frames and relational placement are applied; it is reported once (its other diagnostics are withdrawn, and an opening in a dropped wall goes with it) and dropped from the plan, so nothing downstream draws or measures it. In `lo..hi`, stepping from below −2^53 or from 2^53 and above would repeat a value or skip an integer. The evaluator rejects the range.
 
 **Fix.** For dimensions and coordinates, check the units. A 30 m wall is `30000` or `30m`. Split sites larger than about 33 km into several plans. For `lo..hi`, use offsets from zero such as `0..2`.
 
@@ -3076,7 +3076,7 @@ room at (0,0) size 3000x4000   # fixed: a positive width
 
 *error* — A lint ruleset value is not a finite number within the modelling range.
 
-**Cause.** `lint(source, { ruleset })` (and `lintWithCoverage`) lays the caller's overrides over the defaults and the named profile, then checks every numeric field of the result before the plan is resolved: each must hold a finite number within ±33,554,432 (2^25, the modelling range `E_OUT_OF_RANGE` holds coordinates to), whatever its unit (mm, m² or a ratio), and a size a rule fits a shape to (`minStandableMm`) must also be above 0. `NaN`, `Infinity`, a value like `1e300`, or something that is not a number at all (`undefined`, which `{ doorwayLandingMm: undefined }` lays over the default, a string such as `"500"`, an object, a boolean) would otherwise reach the rules and their spatial grids. The per-use tables (`minRoomAreaByUseM2`, `minRoomShortSideByUseMm`, `minPathClearWidthByUseMm`) are checked entry by entry, each named by a dotted key (`minRoomAreaByUseM2.bedroom`); an entry left `undefined` is no entry. `null`, where a field allows it (a rule turned off, a use exempted), passes. One error per bad value, naming the key and what the value is (not a number, not finite, beyond the range, zero or less, `undefined`, a string…) but never the value itself, in the code-unit order of the keys, at byte 0, since the fault is the option and not the source; no rule runs, so the coverage report is `null`. The CLI and the MCP servers pass only named profiles, so only a library caller can raise it.
+**Cause.** `lint(source, { ruleset })` (and `lintWithCoverage`) lays the caller's overrides over the defaults and the named profile, then checks every numeric field of the result before the plan is resolved: each must hold a finite number within ±33,554,432 (2^25, the modelling range `E_OUT_OF_RANGE` holds coordinates to), whatever its unit (mm, m² or a ratio), and a size a rule fits a shape to (`minStandableMm`) must also be above 0. `NaN`, `Infinity`, a value like `1e300`, or something that is not a number at all (`undefined`, which `{ doorwayLandingMm: undefined }` lays over the default, a string such as `"500"`, an object, a boolean) would otherwise reach the rules and their spatial grids. The per-use tables (`minRoomAreaByUseM2`, `minRoomShortSideByUseMm`, `minPathClearWidthByUseMm`) are checked entry by entry, each named by a dotted key (`minRoomAreaByUseM2.bedroom`); an entry left `undefined` is no entry. `null`, where a field allows it (a rule turned off, a use exempted), passes. One error per bad value, naming the key and what the value is (not a number, not finite, beyond the range, zero or less, `undefined`, a string…) but never the value itself, in the code-unit order of the keys, at source offset 0, since the fault is the option and not the source; no rule runs, so the coverage report is `null`. The CLI and the MCP servers pass only named profiles, so only a library caller can raise it.
 
 **Fix.** Pass a finite number within the range (above 0 for `minStandableMm`), or leave the key out to keep its default; `null` turns off a rule whose field allows it.
 
@@ -3615,7 +3615,7 @@ let x = frobnicate(2)   # fixed: defined with let
 
 *error* — The lint profile asked for does not exist.
 
-**Cause.** `lint(source, { profile })` (and `lintWithCoverage`, `lintCoverage`, `lintReport`) was given a name that is no built-in profile (`LINT_PROFILE_NAMES` lists them), usually a misspelt one. Running the default ruleset instead would report a plan clean under a profile it was never held to, so no rule runs and the coverage report is `null`. The message echoes at most 64 characters of the name and lists the profiles; a near one is a did-you-mean hint. It is reported at byte 0, since the fault is the option and not the source, before the plan is read. In the library, no profile or the empty string is the default ruleset and is no error. A bad `ruleset` number is reported beside it (`E_RULESET_VALUE`). The CLI (exit 3) and the hosted servers refuse an unknown profile themselves, the empty string among them, so only a library caller sees this code.
+**Cause.** `lint(source, { profile })` (and `lintWithCoverage`, `lintCoverage`, `lintReport`) was given a name that is no built-in profile (`LINT_PROFILE_NAMES` lists them), usually a misspelt one. Running the default ruleset instead would report a plan clean under a profile it was never held to, so no rule runs and the coverage report is `null`. The message echoes at most 64 characters of the name and lists the profiles; a near one is a did-you-mean hint. It is reported at source offset 0, since the fault is the option and not the source, before the plan is read. In the library, no profile or the empty string is the default ruleset and is no error. A bad `ruleset` number is reported beside it (`E_RULESET_VALUE`). The CLI (exit 3) and the hosted servers refuse an unknown profile themselves, the empty string among them, so only a library caller sees this code.
 
 **Fix.** Pass one of the names the message lists, or leave `profile` out for the default ruleset (it has no name; `default` is refused too). Numbers of your own go in `ruleset`, with or without a profile.
 
@@ -4758,12 +4758,20 @@ door on w1 at 3000 width 900   # fixed: clear of the corner
 
 **Expect.** This warning cannot be expected.
 
-**Cause.** A door's position is outside the reach of the nearest matching wall, or no wall matches its reference. The nearest point may be a wall corner, or a room corner may fall between the jambs. Among equally near walls, the note favours a matching wall reference, then walls with explicit ids, then category and id in code unit order. For automatic ids the wall dimensions and directed segments take precedence over the id.
+**Cause.** A door's position is outside the reach of the nearest matching wall, or no wall matches its reference. The check skips storeys without walls. A wall of thickness t reaches t/2 + max(t, 1) mm from its centreline. The nearest point may be a wall corner, or a room corner may fall between the jambs. Among equally near walls, the note favours a matching wall reference, then walls with explicit ids, then category and id in code unit order. For automatic ids the wall dimensions and directed segments take precedence over the id.
 
 **Fix.** Move the door onto a wall. Use `on <wall> at <position>` for a wall with an id. A percentage measures the whole wall, including every side of a closed wall. `wall <id|category>` only filters walls and leaves the point where it is.
 
 ```arch static
-door at (9999,9999) width 900   # warning: not on a wall
+wall id=w exterior thickness 200 { (0,0) (4000,0) }
+door at (2000,500) width 900 wall w
+```
+
+**Fixed.**
+
+```arch static
+wall id=w exterior thickness 200 { (0,0) (4000,0) }
+door on w at center width 900
 ```
 
 ## W_DOOR_ONTO_VOID
@@ -4944,7 +4952,7 @@ plan "Front door into the living room" {
 
 **Expect.** Write `expect W_EXIT_APPROACH_BLOCKED reason "Explain why"` before the flagged standalone door.
 
-**Cause.** A door from outside (a way in from the ground: not a `garage` door, not a door onto an `outdoor balcony`) needs clear floor inside it, in front of the doorway and over its full width, so the way out is not narrowed where people leave: `exitApproachMm` deep from the wall's inside face, 914 mm by default (the International Residential Code R311.3's 36 in landing on each side of an exterior door, as wide as the door; recorded from a state's copy of the code text). Under `accessibility-advisory` the depth is the 2010 ADA Standards' front approach (Table 404.2.4.1): 1220 mm where the door swings out (the inside is its push side) and 1525 mm where it swings in (`exitApproachPullMm`); a sliding, folding or pocket door takes the larger. A piece counts when its footprint enters that floor; the warning fires when the longest stretch of the doorway's span left clear is less than the door's width, and names the first piece beyond the door's own landing. A piece inside the landing (`doorwayLandingMm`, 300 mm; 450 under the profile) is `W_DOORWAY_BLOCKED`'s report and is not named here. A door on an angled or curved wall is not measured, nor is one on a stair landing, which stands above the furniture. Set `exitApproachMm: null` to turn it off.
+**Cause.** A door from outside (a way in from the ground: not a `garage` door, not a door onto an `outdoor balcony`) needs clear floor inside it, in front of the doorway and over its full width, so the way out is not narrowed where people leave: `exitApproachMm` deep from the wall's inside face, 914 mm by default (the International Residential Code R311.3's 36 in landing on each side of an exterior door, as wide as the door; recorded from a state's copy of the code text). Under `accessibility-advisory` the depth is the 2010 ADA Standards' front approach (Table 404.2.4.1): 1220 mm where the door swings out (the inside is its push side) and 1525 mm where it swings in (`exitApproachPullMm`); a sliding, folding or pocket door takes the larger. A piece counts when its footprint enters that floor; the warning fires when the longest stretch of the doorway's span left clear is less than the door's width, and names the first piece beyond the door's own landing. A piece inside the landing (`doorwayLandingMm`, 300 mm; 450 under the profile) is `W_DOORWAY_BLOCKED`'s report and is not named here. On a curved wall the check follows the direction at the door, allowing up to 30 mm of drift from horizontal or vertical over the half-width and the reach from the wall centre. It skips a greater slant, a slanted straight wall and a door on a stair landing above the furniture. Set `exitApproachMm: null` to turn it off.
 
 **Fix.** Move the piece further from the wall than the depth the warning quotes, or slide it along the wall clear of the doorway's span, or move the door. There is no machine-applicable fix: which one moves is the author's choice, and `repair` does not move a piece for it.
 
@@ -5347,7 +5355,7 @@ furniture bed at (0,1200) size 1500x2000   # fixed: the bed leaves 600 mm
 
 **Expect.** This warning cannot be expected.
 
-**Cause.** The piece declares `clear sides <mm>` (ADR 0029 §4): that depth must be free along both edges beside its back (a bed's long sides). A solid piece, a wall body, a door swing or a `column` stands inside it on at least one side. The warning names the narrower side's free depth. A piece of a kind the zone names with `allow <kind> [within <mm>]` does not count (`within` is measured from the declaring piece's back edge); everything else still does.
+**Cause.** The piece declares `clear sides <mm>` (ADR 0029 §4): that depth must be free along both edges beside its back (a bed's long sides). A solid piece, a wall body, a door swing or a `column` stands inside it on at least one side. The warning names the narrower side's free depth. A piece of a kind the zone names with `allow <kind> [within <mm>]` does not count. It counts again if the part beside the declaring piece reaches past `within`, measured from the declaring piece's back edge. In that case the hints give a distance to move it back when possible and the `within` value that includes it.
 
 **Fix.** Move the obstruction or the piece apart by the shortfall, or declare only the zones the piece needs.
 
@@ -5800,7 +5808,7 @@ furniture desk in r_nook anchor top flush size 1200x600   # fixed: the desk the 
 
 **Expect.** Write `expect W_LEAF_ACROSS_DOORWAY reason "Explain why"` before the flagged standalone door.
 
-**Cause.** A hinged door's leaf, open where it is drawn (from the hinge to the open tip), stands in the approach of another door in the room both open onto: the zone `doorwayLandingMm` deep (300 mm; 450 under `accessibility-advisory`) in front of that door's wall face, jamb to jamb: the landing `W_DOORWAY_BLOCKED` keeps clear of furniture, read from the same face, where a person in the doorway stands. What is left is the longest stretch of that doorway the leaf does not cover; it warns when that is under the narrowest door the ruleset passes (`minDoorWidthMm`, 700 mm), or under the doorway's own width if it is narrower. One door must then be shut to use the other. Two doors whose swings collide are `W_SWING_OBSTRUCTED`'s report, not this one's. Leaf-less openings are not judged as the approached doorway, nor is a door on an angled or curved wall, whether its own leaf or its approach; a `double` door's two leaves are each judged. A door on a stair landing (`on <stair>.landing`) is compared only with the other doors on its landing.
+**Cause.** A hinged door's leaf, open where it is drawn (from the hinge to the open tip), stands in the approach of another door in the room both open onto: the zone `doorwayLandingMm` deep (300 mm; 450 under `accessibility-advisory`) in front of that door's wall face, jamb to jamb: the landing `W_DOORWAY_BLOCKED` keeps clear of furniture, read from the same face, where a person in the doorway stands. What is left is the longest stretch of that doorway the leaf does not cover; it warns when that is under the narrowest door the ruleset passes (`minDoorWidthMm`, 700 mm), or under the doorway's own width if it is narrower. One door must then be shut to use the other. Two doors whose swings collide are `W_SWING_OBSTRUCTED`'s report, not this one's. Each door needs a horizontal or vertical approach. On a curve the wall at the door may drift up to 30 mm from that axis over the half-width and the approach depth measured from the centreline. The check skips leaf-less openings and checks both leaves of a `double` door. A door on a stair landing (`on <stair>.landing`) is compared only with the other doors on its landing.
 
 **Fix.** Hang the leaf on its other jamb (flip its `hinge`), open it to the other side of its wall (flip its `swing`), or make it a `pocket` or `sliding` door. The hint names one of these only when the changed door raises no new warning about a door or about a piece's declared `clear` space, and says so when no other `hinge` or `swing` does. Otherwise move either door along its wall until the open leaf stands at least the approach depth clear of the doorway's face or beside it. There is no machine-applicable fix: which door moves or turns is a design decision.
 
@@ -6019,12 +6027,20 @@ dim (4360,4230)->(3640,5190) offset 0   # fixed: a hand dim, jamb to jamb, on th
 
 **Expect.** This warning cannot be expected.
 
-**Cause.** A cased opening's position is outside the reach of the nearest matching wall, or no wall matches its reference. The nearest point may be a wall corner, or a room corner may fall between the jambs. Among equally near walls, the note favours a matching wall reference, then walls with explicit ids, then category and id in code unit order. For automatic ids the wall dimensions and directed segments take precedence over the id.
+**Cause.** A cased opening's position is outside the reach of the nearest matching wall, or no wall matches its reference. The check skips storeys without walls. A wall of thickness t reaches t/2 + max(t, 1) mm from its centreline. The nearest point may be a wall corner, or a room corner may fall between the jambs. Among equally near walls, the note favours a matching wall reference, then walls with explicit ids, then category and id in code unit order. For automatic ids the wall dimensions and directed segments take precedence over the id.
 
 **Fix.** Move the opening onto a wall. Use `on <wall> at <position>` for a wall with an id. A percentage measures the whole wall, including every side of a closed wall. `wall <id|category>` only filters walls and leaves the point where it is.
 
 ```arch static
-opening at (9999,9999) width 1000   # warning: not on a wall
+wall id=w exterior thickness 200 { (0,0) (4000,0) }
+opening at (2000,500) width 1000 wall w
+```
+
+**Fixed.**
+
+```arch static
+wall id=w exterior thickness 200 { (0,0) (4000,0) }
+opening on w at center width 1000
 ```
 
 ## W_OPENING_OVERLAP
@@ -6328,7 +6344,7 @@ wall partition thickness 100 { (4000,0) (4000,4000) }   # lint: stops short, bat
 
 **Expect.** Write `expect W_ROOM_NOT_EQUATOR_FACING reason "Explain why"` before the flagged standalone room.
 
-**Cause.** The plan declares `site`, so the equator-facing side is known (`S` in the northern hemisphere, `N` in the southern), and a habitable room — a bedroom, living or dining space — has at least one window with none of them on that aspect. A `glazed_sliding` door to the outside is read as a window; a `roof_window`, which faces up, is not. **This is a drafting heuristic, not a measured daylight outcome:** it says the room's windows do not face the equator, and nothing more. A south window in Reykjavík and one in Singapore are not the same daylight, and this rule does not distinguish them (there is no sun model, latitude or date anywhere in ArchLang). The rule cannot fire at all in a plan with no `site`, and a room with NO window is `W_BEDROOM_NO_WINDOW`'s report, not this one.
+**Cause.** The plan declares `site`, so the equator-facing side is known (`S` in the northern hemisphere, `N` in the southern), and a habitable room — a bedroom, living or dining space — has at least one window with none of them on that aspect. A `glazed_sliding` door to the outside is read as a window; a `roof_window`, which faces up, is not. **This is a drafting heuristic, not a measured daylight outcome:** it says the room's windows do not face the equator, and nothing more. A south window in Reykjavík and one in Singapore are not the same daylight, and this rule does not distinguish them (there is no sun model, latitude or date anywhere in ArchLang). The rule needs a declared street or hemisphere. For rooms without windows, see `W_BEDROOM_NO_WINDOW` for bedrooms and `W_HABITABLE_NO_WINDOW` for living and dining rooms.
 
 **Fix.** Move a window onto the room's equator-facing facade, or accept the aspect — an urban plot often has no equator-facing wall to spare. There is deliberately NO machine fix: the remedy is a geometric decision (which facade, which wall, what else it displaces) and the compiler does not make those (ADR 0005).
 
@@ -7040,7 +7056,7 @@ level 2 "Attic" {
 
 **Expect.** Write `expect W_STAIR_RISER_TOO_HIGH reason "Explain why"` before the flagged standalone stair or outdoor.
 
-**Cause.** The plan draws each flight with one tread per 280 mm of its run (rounded, at least two), whatever the storey height, or one fewer than the `risers` it writes, and the stair climbs the storey on those treads: one riser per tread, one at the head of each flight, and one per line drawn across a winder landing. `winders n` draws n − 1 lines, which split the landing into n tapered steps: the riser at the head of the flight before it climbs onto the first, and each line onto the next, so the landing adds n − 1 risers, and one more, onto the floor above, where the stair ends on it. The 3D preview builds the same steps. So the drawing states a riser, the storey's floor-to-floor `height` over those risers (or the heights of several, up to its next stop, where the storeys between do not draw it), and here it is higher than `stairDrawnMaxRiseMm` (default 220 mm, Approved Document K (2013) Table 1.1, a private stair; no profile sets another, because the profiles' own riser figures were read second-hand). `W_STAIR_TOO_STEEP` judges the run against the shortest run that climbs the storey and never counts the treads drawn, so a flight it passes can still draw too few: a 2900 mm flight draws 10 treads, 11 risers of about 245 mm up a 2700 mm storey. On a flight that writes `risers` the hint gives the count to write. A stair `W_STAIR_TOO_STEEP` reports is not reported again here: its hint then quotes one redrawing that answers both, so pasting it never raises this one. Judged only where the plan authors a height (`describe().heights`); otherwise the coverage report says the stair checks skipped it. Judged on the storey the flight climbs from. The `steps` of an `outdoor` surface are held to the same limit where their height is known (a written `drop`, or a site `ground` below the floor): that height over their `risers`, with no storey height needed. The hint names the `risers` to write or, where the height came from the `ground`, offers `drop` (over a basement `datum level` first).
+**Cause.** The plan draws each flight with one tread per 280 mm of its run (rounded, at least two), whatever the storey height, or one fewer than the `risers` it writes, and the stair climbs the storey on those treads: one riser per tread, one at the head of each flight, and one per line drawn across a winder landing. `winders n` draws n − 1 lines, which split the landing into n tapered steps: the riser at the head of the flight before it climbs onto the first, and each line onto the next, so the landing adds n − 1 risers, and one more, onto the floor above, where the stair ends on it. The 3D preview builds the same steps. So the drawing states a riser, the storey's floor-to-floor `height` over those risers (or the heights of several, up to its next stop, where the storeys between do not draw it), and here it is higher than `stairDrawnMaxRiseMm` (default 220 mm, Approved Document K (2013) Table 1.1, a private stair; no profile sets another, because the profiles' own riser figures were read second-hand). `W_STAIR_TOO_STEEP` judges the run against the shortest run that climbs the storey and never counts the treads drawn, so a flight it passes can still draw too few: a 2900 mm flight draws 10 treads, 11 risers of about 245 mm up a 2700 mm storey. On a flight that writes `risers` the hint gives the count to write. A stair `W_STAIR_TOO_STEEP` reports is not reported again here: its hint then quotes one redrawing that answers both, so pasting it never raises this one. The stair check requires `height`, `sill` or `head` somewhere in the plan. Without one, the coverage report marks the check as skipped even if `describe().heights` is present. Judged on the storey the flight climbs from. The `steps` of an `outdoor` surface are held to the same limit where their height is known (a written `drop`, or a site `ground` below the floor): that height over their `risers`, with no storey height needed. The hint names the `risers` to write or, where the height came from the `ground`, offers `drop` (over a basement `datum level` first).
 
 **Fix.** Paste the hint: it quotes each flight statement to redraw, as it is and as it becomes, on every storey the shaft is drawn (a straight stair's `size`; a block stair's flight lengthened away from its landing, its `at` moved where it grows toward its foot), and the `void` above where that must grow with it. The end that grows is one where the stair rules find nothing new on any storey the stair is drawn on: its landing, the way past it, the doors, the floor above and the roof of a storey below. Where neither end has room the hint says so and quotes no length to paste, where the run had no checks left it says the room was not checked, and where a way beside the new length is left narrower than the walking minimum it says to check that. One statement that draws several stairs (a loop, a component placed twice) lengthens them all, so each must have room, and the hint gives the length and how far the `at` moves, never one `at` for them all. The numbers are the resolved ones: where the source writes an expression, or a value the `grid` moved, find the statement by its value and write the new one whole. A stair inside a `place` is written in its component's own frame, so the hint gives each flight's run (and its `risers`, where written) before and after: change them in the component, away from the landing, moving the flight's `at` where it grows up or left. No flight is lengthened onto another piece of its stair, or into the landing at its foot or head: another flight takes the treads, and where none has the room the hint quotes no statement. Every 280 mm of a flight's run draws one more tread, so one more riser. Or correct the storey `height` if it is wrong. There is no machine-applicable fix: a longer flight moves the rooms around it.
 
@@ -7090,7 +7106,7 @@ stair id=s at (5200,300) size 1100x2400 dir up   # fixed: clear of the doorway
 
 **Expect.** Write `expect W_STAIR_TOO_STEEP reason "Explain why"` before the flagged standalone stair.
 
-**Cause.** A `stair` going `up` climbs its storey's floor-to-floor `height`, or the heights of several up to its next stop where the storeys between do not draw it, and its run (a straight flight's long side, or the sum of a block stair's flights) is shorter than the least run that climb needs: the fewest risers no higher than `stairMaxRiseMm`, and one going fewer, each at least `stairMinGoingMm` (and, under a pitch cap, the riser over `stairMaxPitchRatio`). A block stair owes one going fewer again per landing, because a flight ends on its landing as the top flight ends on the floor above, and its flights must hold those goings whole: a flight's remainder is no use to the next, so 1210 + 1210 mm sums to the 2420 mm that 11 goings of 220 mm need and holds 5 + 5. Under a pitch cap each riser count is tried while the going still shrinks. A flight that writes `risers <n>` is also held to them: its run over its n − 1 treads is at least `stairMinGoingMm`, or under a pitch cap the going its riser asks. One that writes none and is too short for two goings of `stairMinGoingMm`, the two treads any flight draws, is reported too. The hint gives the `risers` to write, with any length they need, and, where the written count climbs the storey, the length that keeps it. The default, 220 mm risers and 220 mm goings with no pitch cap, is the most generous of the figures read (Approved Document K (2013) Table 1.1, private stair): a flight that fails it fails every code cited. `uk-residential-advisory` adds AD K's 42° pitch, `us-residential-advisory` IRC R311.7.5's 7¾ in riser and 10 in tread, `cn-residential-advisory` GB 50096-2011 5.7.4's 0.20 m riser and 0.22 m tread. Judged only where the plan authors a height (`describe().heights`); otherwise the coverage report says the stair checks skipped it. Judged on the storey the flight climbs from; one drawn `up` on the last stop of its shaft is `W_STAIR_DIR_MISMATCH` instead.
+**Cause.** A `stair` going `up` climbs its storey's floor-to-floor `height`, or the heights of several up to its next stop where the storeys between do not draw it, and its run (a straight flight's long side, or the sum of a block stair's flights) is shorter than the least run that climb needs: the fewest risers no higher than `stairMaxRiseMm`, and one going fewer, each at least `stairMinGoingMm` (and, under a pitch cap, the riser over `stairMaxPitchRatio`). A block stair owes one going fewer again per landing, because a flight ends on its landing as the top flight ends on the floor above, and its flights must hold those goings whole: a flight's remainder is no use to the next, so 1210 + 1210 mm sums to the 2420 mm that 11 goings of 220 mm need and holds 5 + 5. Under a pitch cap each riser count is tried while the going still shrinks. A flight that writes `risers <n>` is also held to them: its run over its n − 1 treads is at least `stairMinGoingMm`, or under a pitch cap the going its riser asks. One that writes none and is too short for two goings of `stairMinGoingMm`, the two treads any flight draws, is reported too. The hint gives the `risers` to write, with any length they need, and, where the written count climbs the storey, the length that keeps it. The default, 220 mm risers and 220 mm goings with no pitch cap, is the most generous of the figures read (Approved Document K (2013) Table 1.1, private stair): a flight that fails it fails every code cited. `uk-residential-advisory` adds AD K's 42° pitch, `us-residential-advisory` IRC R311.7.5's 7¾ in riser and 10 in tread, `cn-residential-advisory` GB 50096-2011 5.7.4's 0.20 m riser and 0.22 m tread. The stair check requires `height`, `sill` or `head` somewhere in the plan. Without one, the coverage report marks the check as skipped even if `describe().heights` is present. Judged on the storey the flight climbs from; one drawn `up` on the last stop of its shaft is `W_STAIR_DIR_MISMATCH` instead.
 
 **Fix.** Lengthen the flight (its `size` along the run, on every storey the shaft is drawn) to the quoted run, correct the storey `height` if it is wrong, or draw one block stair, `stair dir up width 1000 { flight … landing … flight … }`, where a landing replaces one going. A winder landing counts only the whole goings of `stairMinGoingMm` that fit on the quarter arc of radius `width / 2` round its inner corner, never more than it has winders, so adding winders past that does not clear the warning. Splitting the climb into separate stairs does not clear the warning: each is still judged against the whole storey. The hint names the end to lengthen, and the `void` above to lengthen with it, where the other end has no room, and says so where neither has; on a block stair whose drawn risers are low enough already (`stairDrawnMaxRiseMm`) it gives only the flights' length, and neither end is checked for room. There is no machine-applicable fix: a longer flight moves the rooms around it.
 
@@ -7560,12 +7576,20 @@ for i in 0..5 {
 
 **Expect.** This warning cannot be expected.
 
-**Cause.** A window's position is outside the reach of the nearest matching wall, or no wall matches its reference. The nearest point may be a wall corner, or a room corner may fall between the jambs. Among equally near walls, the note favours a matching wall reference, then walls with explicit ids, then category and id in code unit order. For automatic ids the wall dimensions and directed segments take precedence over the id.
+**Cause.** A window's position is outside the reach of the nearest matching wall, or no wall matches its reference. The check skips storeys without walls. A wall of thickness t reaches t/2 + max(t, 1) mm from its centreline. The nearest point may be a wall corner, or a room corner may fall between the jambs. Among equally near walls, the note favours a matching wall reference, then walls with explicit ids, then category and id in code unit order. For automatic ids the wall dimensions and directed segments take precedence over the id.
 
 **Fix.** Move the window onto a wall. Use `on <wall> at <position>` for a wall with an id. A percentage measures the whole wall, including every side of a closed wall. `wall <id|category>` only filters walls and leaves the point where it is.
 
 ```arch static
-window at (9999,9999) width 1200   # warning: not on a wall
+wall id=w exterior thickness 200 { (0,0) (4000,0) }
+window at (2000,500) width 1200 wall w
+```
+
+**Fixed.**
+
+```arch static
+wall id=w exterior thickness 200 { (0,0) (4000,0) }
+window on w at center width 1200
 ```
 
 ## W_ZONE_FILL_INSTANCE

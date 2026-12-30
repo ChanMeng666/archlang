@@ -31,7 +31,7 @@ import type { ResolvedElement, RRoom } from "./ir.js";
 import { roomAsRewritten } from "./room-rewriting.js";
 import type { Span } from "./diagnostics.js";
 
-/** Where an element's statement stands on one side: its byte span, in `file` when imported. */
+/** Where an element's statement stands on one side: its UTF-16 span, in `file` when imported. */
 export interface LockSpan {
   span: [number, number];
   /** The imported module the span is measured in; absent for the plan's own file. */

@@ -254,7 +254,7 @@ function furniturePlacements(src: string) {
 }
 
 /** Blank the wall statements starting at `starts` (their whole spans) with spaces, keeping every
- *  newline, so every other statement keeps its byte offsets. */
+ *  newline, so every other statement keeps its UTF-16 offsets. */
 function blankStatements(src: string, starts: readonly number[]): string {
   const spans = new Map<number, number>();
   for (const ir of storeys(src)) {
@@ -365,7 +365,7 @@ suite("status demolish draws the standing walls unchanged, and itself dashed", (
       // nothing else on the sheet: the outline, the openings, the furniture and every label stand.
       expectSameOffTheWallFills(marked, src);
       expect(svgs(marked)).not.toEqual(svgs(src));
-      // `lint()` diagnostics carry byte spans: the inserted words shift every span after them, so
+      // `lint()` diagnostics carry UTF-16 spans: the inserted words shift every span after them, so
       // compare the codes and messages, which is everything a status could move.
       const view = (ds: ReturnType<typeof lint>) => ds.map((d) => [d.code, d.severity, d.message]);
       expect(view(lint(marked))).toEqual(view(lint(src)));

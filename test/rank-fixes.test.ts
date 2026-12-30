@@ -9,7 +9,7 @@ import type { Applicability, Diagnostic, FixEdit, FixSuggestion } from "../src/i
  * `rankFixes` orders the mutually-exclusive fix ALTERNATIVES on one diagnostic by
  * a deterministic cost tuple, lexicographically:
  *   1. applicability rank (machine-applicable < maybe-incorrect < placeholder/unspecified)
- *   2. total edit magnitude (Σ removed bytes + inserted chars — smallest wins)
+ *   2. total edit magnitude (UTF-16 code units removed plus inserted — smallest wins)
  *   3. earliest edit start offset
  *   4. original array index (stability)
  * It is pure (returns a new array, never mutates) and the identity on singletons.
@@ -63,7 +63,7 @@ describe("rankFixes", () => {
   });
 
   it("breaks an applicability+magnitude tie by earliest edit start", () => {
-    // Both replace one byte with one char (magnitude 2); the earlier offset wins.
+    // Both replace one UTF-16 code unit with one (magnitude 2). The earlier offset wins.
     const fixes = [sug("later", [edit(30, 31, "b")]), sug("earlier", [edit(5, 6, "a")])];
     expect(titles(fixes)).toEqual(["earlier", "later"]);
   });

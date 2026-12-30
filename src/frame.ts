@@ -85,7 +85,7 @@ export interface Frame {
   rotate: 0 | 90 | 180 | 270;
   /** The authored reflection, when the composed frame has one. */
   mirror?: "x" | "y";
-  /** Byte span of the `place` statement, in the file the `place` was written in. */
+  /** UTF-16 span of the `place` statement, in the file the `place` was written in. */
   span?: Span;
   /** The file the `place` statement lives in (absent = the compiled source). */
   file?: string;

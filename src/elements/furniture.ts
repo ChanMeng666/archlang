@@ -48,6 +48,7 @@ import {
   fixtureGlyph,
   orientationMatters,
 } from "./fixtures-glyphs.js";
+import { type ClearEntry, clearByFamily } from "../ir/side-tables.js";
 import { noteDimension, noteSnap } from "../ir/silent-accepts.js";
 import { fixesFrom, furnitureCategoryFix } from "../fix-producers.js";
 import { noteIdUse, notingIds, pendRefSpan, recordWordSpan, wordSpanOf } from "../id-spans.js";
@@ -110,7 +111,7 @@ function isMirrorClause(ctx: ParseCtx): boolean {
   return after !== "equals" && after !== "lparen";
 }
 
-/** Consume an optional `flush` modifier, recording its own byte span (so the
+/** Consume an optional `flush` modifier, recording its own UTF-16 span (so the
  *  "flush on a centred piece" diagnostic can point at the word, not the statement).
  *  Returns a spreadable partial so an absent `flush` adds no keys at all. */
 function eatFlushOpt(ctx: ParseCtx): { flush?: true; flushSpan?: Span } {
@@ -362,7 +363,7 @@ export const furniture: ElementDef = {
     };
     if (label !== undefined) node.label = label;
     Object.assign(node, turn);
-    // `rotate <0|90|180|270>` quarter-turns the drawn symbol. Its byte span, or the zero-width
+    // `rotate <degrees>` quarter-turns the drawn symbol. Its UTF-16 span, or the zero-width
     // point where one could be inserted (the end of the placement, `size` or `label`, whichever
     // is later), is recorded on the node so an orientation fix can rewrite the clause; see
     // FurnitureNode.rotateSpan.
@@ -440,7 +441,7 @@ export const furniture: ElementDef = {
       if (rotate !== 0 && rotate !== 90 && rotate !== 180 && rotate !== 270) {
         ctx.diag({
           severity: "error",
-          message: `Furniture "${id}" rotate must be 0, 90, 180, or 270`,
+          message: `Furniture "${id}" rotate must be a multiple of 90`,
           code: "E_FURN_ROTATE",
           span: n.span,
         });
@@ -1381,12 +1382,12 @@ function resolveAllows(
 ): RClearAllow[] {
   chargeSteps(list.length);
   const out: RClearAllow[] = [];
-  const seen = new Map<string, string>();
+  const seen = new Map<string, ClearEntry>();
   for (const a of list) {
     // Evaluated first, so an undefined name in it is reported whatever else is wrong.
-    const within = a.within === undefined ? undefined : evaluateIn(ctx, a.within);
+    const within = a.within && evaluateIn(ctx, a.within);
     const family = FAMILY_OF.get(a.kind) ?? a.kind;
-    const before = seen.get(family);
+    const before = seen.get(family)?.kind;
     if (ALLOW_KEPT.has(a.kind))
       refuse(`cannot \`allow ${a.kind}\`: name one kind of furniture, e.g. \`allow bedside_table\``, a.span);
     else if (before !== undefined)
@@ -1401,10 +1402,12 @@ function resolveAllows(
     else if (within !== undefined && (!Number.isFinite(within) || within <= 0 || within > MODEL_RANGE_MM))
       refuse(`needs a positive distance in mm after \`within\`, at most ${MODEL_RANGE_MM}`, a.span);
     else {
-      seen.set(family, a.kind);
-      out.push({ kind: a.kind, ...(within !== undefined ? { within } : {}) });
+      const entry = { kind: a.kind, ...(within !== undefined ? { within } : {}) };
+      out.push(entry);
+      seen.set(family, { ...entry, source: a.within });
     }
   }
+  clearByFamily.set(out, seen);
   return out;
 }
 
@@ -1418,13 +1421,13 @@ function resolveClear(id: string, c: FurnitureClear, ctx: ResolveCtx): RFurnitur
     if (e === undefined) return;
     const v = evaluateIn(ctx, e);
     const written = c[`${zone}Allow`];
-    const allow = written ? resolveAllows(zone, written, ctx, refuse) : [];
+    const allow = written && resolveAllows(zone, written, ctx, refuse);
     if (!Number.isFinite(v) || v <= 0 || v > MODEL_RANGE_MM) {
       refuse(`\`clear ${zone}\` needs a positive depth in mm, at most ${MODEL_RANGE_MM}`, span);
       return;
     }
     out[zone] = v;
-    if (allow.length > 0) out[`${zone}Allow`] = allow;
+    if (allow?.length) out[`${zone}Allow`] = allow;
   };
   take("front", c.front, c.frontSpan);
   take("sides", c.sides, c.sidesSpan);

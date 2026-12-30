@@ -94,7 +94,15 @@ import {
   RING_READS_PER_STEP,
   VERTEX_EPS,
 } from "../../geometry/polygon.js";
-import { distPointToWallSegment, hasClosingSegment, segmentsOfWall, type WallSegment } from "../../geometry.js";
+import {
+  arcCutJambs,
+  distPointToWallSegment,
+  hasClosingSegment,
+  segmentDirAt,
+  segmentLength,
+  segmentsOfWall,
+  type WallSegment,
+} from "../../geometry.js";
 import { roomRing } from "../../geometry/room-ring.js";
 import type { ResolvedElement, ResolvedPlan, RRoof, RRoofDormer, RRoofSurface, RRoom } from "../../ir.js";
 import type { LintContext, LintRule, RoofsAbove } from "../context.js";
@@ -438,9 +446,9 @@ function placedOf(ctx: LintContext, e: LintContext["ir"]["elements"][number]): P
   if (distPointToWallSegment(el.at, host) > half(host) + Math.max(host.thickness, 1)) return undefined;
   // The rooms on its two faces: whom a skip is about, and whether it joins two of them.
   charge(2 * ctx.rooms.length);
-  const len = Math.hypot(host.b.x - host.a.x, host.b.y - host.a.y);
-  if (len === 0) return undefined;
-  const d = { x: (host.b.x - host.a.x) / len, y: (host.b.y - host.a.y) / len };
+  if (segmentLength(host) === 0) return undefined;
+  // The curved-host skip belongs to the rooms across the local normal, even on a major arc.
+  const d = segmentDirAt(host, el.at);
   const n = { x: -d.y, y: d.x };
   const along = (el.at.x - host.a.x) * d.x + (el.at.y - host.a.y) * d.y;
   const centre = host.arc ? el.at : { x: host.a.x + d.x * along, y: host.a.y + d.y * along };
@@ -1284,7 +1292,8 @@ function compareBelow(
     const el = e as Hosted;
     const { host, w, head, p, d, n, probes, beside } = place;
     const h = half(host);
-    const ends = [p, { x: p.x + d.x * w, y: p.y + d.y * w }];
+    // Before filing the skip, the carried-roof lookup also needs the two actual jambs.
+    const ends = (host.arc && arcCutJambs(host, el.at, w, el.jambs)) ?? [p, { x: p.x + d.x * w, y: p.y + d.y * w }];
     const rooms = beside.flatMap((r) => r ?? []);
     const skip = (reason: LintSkipReason): void => skipFor(ctx, rooms, reason);
     // With no room drawn, the floor either side of it stands for one.

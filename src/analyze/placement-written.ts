@@ -195,7 +195,7 @@ export interface ProvenanceIndex {
   /** The written position of `site`: read once, every expression node charged to the step meter
    *  before it is visited, and not read at all once the meter refuses ({@link Written.spent}). */
   written(site: Site): Written;
-  /** The source's tokens by start byte, lexed on first use; `undefined` with no source. */
+  /** The source's tokens by UTF-16 start offset, lexed on first use; `undefined` with no source. */
   tokens(): { list: Token[]; at: ReadonlyMap<number, number> } | undefined;
   source: string | undefined;
   /** What building the index cost: one step per statement visited (a file imported under N

@@ -38,7 +38,7 @@ export type Severity = "error" | "warning";
 export type Applicability = "machine-applicable" | "maybe-incorrect" | "has-placeholders" | "unspecified";
 
 /**
- * A single atomic text replacement: replace the ORIGINAL-source bytes in
+ * A single atomic text replacement: replace the original UTF-16 code units in
  * `span` (a half-open `[start, end)` range of offsets into the *unmodified*
  * source) with `newText`. An insertion is `span.start === span.end`.
  *
@@ -80,7 +80,7 @@ export interface FixSuggestion {
    * overwhelmingly common case) means "the source you passed in", exactly as before.
    *
    * {@link import("./fix-apply.js").applyFixes} **refuses** to apply a suggestion that
-   * carries one. Applying it would splice bytes measured in another file into this one —
+   * carries one. Applying it would splice text measured in another file into this one —
    * an off-wall door inside an imported component would rewrite the middle of the
    * importer's `wall` statement. Append-only field.
    */

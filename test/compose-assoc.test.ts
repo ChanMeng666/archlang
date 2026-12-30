@@ -126,7 +126,7 @@ describe("composition is associative: placing a plan changes nothing but the nam
     expect(compile(ROOT_SPELLING, { noCache: true }).diagnostics).toEqual([]);
     // mid's body at the ROOT (reach-in that has always worked), carried by m's frame.
     // Left out: the keys that say where a statement was authored (the two sources differ in
-    // byte offsets and instance paths by construction; `_sizeSwap` carries a size literal's span), and a wall's `openings`, which the
+    // UTF-16 offsets and instance paths by construction; `_sizeSwap` carries a size literal's span), and a wall's `openings`, which the
     // ROOT spelling registers before this hand-applied frame could namespace their owners.
     const f = makeFrame({ origin: { x: 10000, y: 0 }, rotate: 90, prefix: "m", component: "mid" });
     const where = ["_instance", "_component", "_zone", "span", "_rotateSpan", "_sizeSwap", "openings"];

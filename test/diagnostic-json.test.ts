@@ -14,7 +14,7 @@ describe("diagnosticToJson", () => {
     expect(withSpanAndFix).toBeDefined();
   });
 
-  it("resolves line/col via offsetToLineCol and carries the byte span", () => {
+  it("resolves line/col via offsetToLineCol and carries the UTF-16 span", () => {
     const d = withSpanAndFix!;
     const json = diagnosticToJson(source, d);
     const { line, col } = offsetToLineCol(source, d.span!.start);

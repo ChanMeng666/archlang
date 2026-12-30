@@ -5,6 +5,7 @@
  *
  * Both read the geometry `src/furniture-relation.ts` states once: the front ray `facing`
  * derives a turn from, and the clear-zone measure `describe()` reports.
+ * Move hints use the step meter for bounded work when checking the proposed footprint.
  */
 
 import { actOnQuarterTurn, inverse } from "../../algebra/d4-ops.js";
@@ -15,27 +16,29 @@ import type { Diagnostic } from "../../diagnostics.js";
 import { canonicalFixture, seatDrawingFamilies } from "../../elements/fixture-families.js";
 import { drawnSeatLanes } from "../../elements/furniture-frame.js";
 import { sofaLRunDepth } from "../../elements/glyphs-living.js";
+import { chargeSteps, numberSpelling } from "../../expr.js";
 import type { WallSegment } from "../../geometry.js";
 import { type BBox, mergedLength, overlap1d } from "../../geometry/rect.js";
 import {
   type DeclaredObstacle,
   clearWorldOf,
   facingTurn,
+  frontOf,
   frontRayHit,
   measureClear,
-  passedWithin,
 } from "../../furniture-relation.js";
 import type { RFurniture } from "../../ir.js";
 import { furnitureNames, prefixedElements } from "../../ir/side-tables.js";
 import { wallRef } from "../../wall-ref.js";
 import type { LintContext, LintRule } from "../context.js";
 import type { Hosted } from "../element-phrases.js";
-import { mm } from "../measure.js";
+import { mm, pasted } from "../measure.js";
 import { pairAllowance, type StoreyAllowance, storeyAllowance } from "../storey-allowance.js";
 import { PAIR_WARNING_STEPS } from "../pair-steps.js";
 import { pairReads } from "../pair-steps.js";
 import type { LintWork } from "../work.js";
-import { filePairSkips } from "./furniture.js";
+import { drawStorey } from "../plan-steps.js";
+import { filePairSkips, offsetSearch } from "./furniture.js";
 import { onRun } from "./openings.js";
 import { maxOf, minOf, pushAll } from "../../many.js";
 import { echoLabel, pieceName } from "../../element-name.js";
@@ -67,6 +70,28 @@ function obstaclePhrase(o: DeclaredObstacle, ctx: LintContext): { prose: string;
   }
 }
 
+/** Check the proposed move in the declaring piece's frame, including a possible grid snap. */
+function moveBackHint(
+  ctx: LintContext,
+  f: RFurniture,
+  piece: RFurniture,
+  by: number,
+  clear: ReturnType<typeof offsetSearch>["clear"],
+): string | undefined {
+  if (piece._placement !== undefined && piece._placement !== "absolute") return;
+  const { u } = frontOf(rectOf(f), f.rotate ?? 0);
+  const grid = ctx.ir.grid;
+  const distance = grid > 0 ? Math.ceil(by / grid - 1e-9) * grid : by;
+  const fr = rectOf(piece);
+  const moved = { ...fr, x: fr.x - u.x * distance, y: fr.y - u.y * distance };
+  const room = piece.room && ctx.roomRects.get(piece.room);
+  if (room) {
+    if (room.poly) chargeSteps(8 * room.poly.length);
+    if (!rectInRoomBox(moved, room)) return;
+  }
+  if (clear(moved, piece)) return `Move "${piece.id}" back ${pasted(distance)} mm toward the back of "${f.id}".`;
+}
+
 /**
  * A declared `clear front <mm>` or `clear sides <mm>` (ADR 0029 §4) that measures short: a
  * solid piece, a wall body, a door swing or a column stands inside the zone the author asked to keep
@@ -88,6 +113,9 @@ export const furnClearDeclared: LintRule = {
     const allowance = storeyAllowance(ctx.building.planSteps);
     // What a zone is measured against besides the columns, which `allowance` pays for.
     const pairs = pairAllowance(ctx.building.planSteps);
+    let search: ReturnType<typeof offsetSearch> | undefined;
+    let spent = 0;
+    let stopped = false;
     zones: for (const f of furniture) {
       const c = f._clear;
       if (!c) continue;
@@ -98,11 +126,31 @@ export const furnClearDeclared: LintRule = {
         if (!m) break zones;
         if (m.measured >= declared || m.by === null) continue;
         const o = obstaclePhrase(m.by, ctx);
-        const past = m.by.kind === "furniture" ? passedWithin(f, zone, m.by.piece) : undefined;
-        const why =
-          past !== undefined && m.by.kind === "furniture"
-            ? ` \`${m.by.piece.category}\` is allowed there, but this one passes \`within ${mm(past)}\`.`
-            : "";
+        const past = m.pastWithin;
+        let why = "";
+        const hints: string[] = [];
+        if (past && m.by.kind === "furniture") {
+          const { piece } = m.by;
+          const literal = past.source?.t === "num" ? (numberSpelling(past.source) ?? pasted(past.within)) : undefined;
+          const limit = literal ? `\`within ${literal}\`` : "the `within` limit";
+          why = ` \`${piece.category}\` is allowed there, but this one reaches past ${limit}.`;
+          if (!stopped) {
+            const move = drawStorey(ctx.building.planSteps, spent, () => {
+              search ??= offsetSearch(ctx);
+              return moveBackHint(ctx, f, piece, past.move, search.clear);
+            });
+            spent += move.spent;
+            if (move.stop) stopped = true;
+            else if (move.value) hints.push(move.value);
+          }
+          const entry = `allow ${past.kind}`;
+          const reach = pasted(past.reach);
+          hints.push(
+            literal
+              ? `On "${f.id}", change \`${entry} within ${literal}\` to \`${entry} within ${reach}\`.`
+              : `On "${f.id}", raise the \`within\` value for \`${entry}\` to ${reach} mm.`,
+          );
+        }
         const where = zone === "front" ? "in front" : "at each side";
         out.push({
           severity: "warning",
@@ -110,6 +158,7 @@ export const furnClearDeclared: LintRule = {
           ...at(f),
           message: `The ${pieceName(f)}${inRoomPhrase(f, ctx)} needs ${mm(declared)} mm clear ${where}, but ${o.prose} leaves ${mm(m.measured)} mm (${mm(declared - m.measured)} mm short).${why}`,
           hints: [
+            ...hints,
             // Whether a column can move is not in the plan, so only the piece is offered.
             `Move ${m.by.kind === "column" ? `"${f.id}" ${mm(declared - m.measured)} mm further from ${o.hint}` : `${o.hint} or "${f.id}" ${mm(declared - m.measured)} mm apart`}, or lower \`clear ${zone}\` on "${f.id}" if less will do.`,
           ],

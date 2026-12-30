@@ -454,7 +454,7 @@ const BASELINE: [string, string, string][] = [
   ],
   [
     WHOLE.of("examples/showcase/library-pavilion.arch"),
-    // SR7.1a review of the dims auto showcase: the reading-room comment says what the R4500 call-out crosses, two lines longer, so the AST's byte spans after it shift (the parse digest only; the surface digest is unchanged) (was 9efcfdd0); SR7.1a: `dims auto all` replaces the hand dims; section A lengthened; three chairs a reading table; the room label placed (was 4d22d065); review of #1152: the void comment states when 3D cuts a void as one hole (was 01bf7950); comment corrected: a polygon void in a round room cuts true in 3D since SR8.1 (was 9e88899f)
+    // SR7.1a review of the dims auto showcase: the reading-room comment says what the R4500 call-out crosses, two lines longer, so the AST's UTF-16 spans after it shift (the parse digest only; the surface digest is unchanged) (was 9efcfdd0); SR7.1a: `dims auto all` replaces the hand dims; section A lengthened; three chairs a reading table; the room label placed (was 4d22d065); review of #1152: the void comment states when 3D cuts a void as one hole (was 01bf7950); comment corrected: a polygon void in a round room cuts true in 3D since SR8.1 (was 9e88899f)
     "60b1adc3da7b343ce2243c0bd71e3676f5671f9670c42328d49e4297c6f6d98e",
     "examples/showcase/library-pavilion.arch",
   ],
@@ -1313,7 +1313,7 @@ suite("clause order: ParseCtx.failAt, the span-taking failure", () => {
 // —— The kind word among the clauses (backlog EV.8) ——————————————————————————————————————
 
 /** The `kind` node the parse of `src` holds, keys in order (what `arch ast --json` prints), with
- *  every byte span taken out: those move with the word. */
+ *  every UTF-16 span taken out: those move with the word. */
 const nodeOf = (src: string, kind: string): string =>
   JSON.stringify(
     parse(src).plan!.body.find((s) => s.kind === kind),

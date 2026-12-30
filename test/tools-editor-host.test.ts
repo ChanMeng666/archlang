@@ -156,7 +156,7 @@ suite("one document, four revisions", () => {
     expect(views[2]!.drawing!.fromRevision).toBe(3);
   });
 
-  it("keeps the compiler's codes and byte spans as returned", () => {
+  it("keeps the compiler's codes and UTF-16 spans as returned", () => {
     const own = compile(unclosed).diagnostics;
     expect(own.some((d) => d.severity === "error")).toBe(true);
     expect(records[1]!.verdict.toHandle).toEqual(own.map((d) => ({ stage: "compile", ...brief([d])[0] })));

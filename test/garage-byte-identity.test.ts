@@ -235,7 +235,7 @@ const SEMANTIC_BASELINE: Readonly<Record<string, string>> = {
   // summary differs by exactly two entries -- `range_hood_14` and `mirror_36` -- plus the
   // auto-id renumbering that inserting two statements mid-file forces on every later piece;
   // `lint()` still returns ONE diagnostic, the same `W_PATH_TOO_NARROW` with the same
-  // message and hints, its byte span shifted by the comment lines added above it.
+  // message and hints, its UTF-16 span shifted by the comment lines added above it.
   // Re-measured 2026-10-20 (PS2.19), `describe()` only: see `byte-identity-baseline.ts`.
   "furnished-flat.arch": semanticDigest("furnished-flat"),
   // Re-measured 2026-10-18 (PS0.7, then PS2.5), the same causes as BASELINE's two-bed row.

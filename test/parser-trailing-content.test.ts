@@ -32,7 +32,7 @@ const SECOND = [
   "",
 ].join("\n");
 
-/** Byte span of the `n`-th (0-based) occurrence of `needle` in `src`. */
+/** UTF-16 span of the `n`-th (0-based) occurrence of `needle` in `src`. */
 function spanOf(src: string, needle: string, n = 0): { start: number; end: number } {
   let at = -1;
   for (let i = 0; i <= n; i++) at = src.indexOf(needle, at + 1);

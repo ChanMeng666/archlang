@@ -123,8 +123,7 @@ export interface Manifest {
    *
    * They are here, in the manifest, rather than in `describe()` for a reason worth
    * keeping: `describe()` reports what a PLAN is, and a default is a property of the
-   * LANGUAGE. A plan that authors no height reports no heights at all (the byte-identity
-   * law) — and an agent still needs to know what the compiler would use if it did.
+   * LANGUAGE. A summary can omit heights or include defaults alongside a ground level.
    */
   datum: {
     /** Floor-to-floor height of a storey when the plan declares none. */
@@ -170,7 +169,7 @@ const IMPORT_ROOT_FLAG: ManifestFlag = {
   flag: "--import-root",
   arg: "<dir>",
   description:
-    "read `import`ed modules from under this directory (default: the working directory); a module outside it, a non-.arch file or one over 1 MiB is refused with a diagnostic, never read",
+    "read `import`ed .arch files up to 1 MiB under this directory (default: working directory) or the entry directory (working directory for stdin). Paths outside both roots, other extensions and larger files are refused",
 };
 /**
  * `-o/--out` is deliberately overloaded across commands (kept for backward compat):
@@ -263,7 +262,7 @@ const ACC_ID_PREFIX_FLAG: ManifestFlag = {
 const ANNOTATE_FLAG: ManifestFlag = {
   flag: "--annotate",
   description:
-    'stamp each drawn SVG element with its source byte span and identity (data-span, data-arch-id/-kind/-label, data-arch-primary on its primary shape). With --accessible, each primary shape becomes a named control (role=button, tabindex=-1, aria-label) and drawn labels are hidden from assistive tech. The room button reads the clear dimensions printed by dims auto rooms clear. Automatic chains read each length ("Dimension 3400 millimetres") without naming its span. Refused with -f pdf, png, dxf or json and with --view. Default output is unchanged. The -f txt format already compiles this way.',
+    'stamp each drawn SVG element with its source span (UTF-16 code units) and identity (data-span, data-arch-id/-kind/-label, data-arch-primary on its primary shape). With --accessible, each primary shape becomes a named control (role=button, tabindex=-1, aria-label) and drawn labels are hidden from assistive tech. The room button reads the clear dimensions printed by dims auto rooms clear. Automatic chains read each length ("Dimension 3400 millimetres") without naming its span. Refused with -f pdf, png, dxf or json and with --view. Default output is unchanged. The -f txt format already compiles this way.',
 };
 const FROM_JSON_FLAG: ManifestFlag = {
   flag: "--from-json",

@@ -18,7 +18,7 @@ import { lex } from "../src/lexer.js";
 import { runs } from "./setup/fast-check.js";
 
 /**
- * The oracle scans from byte 0 on every call. In a CR-only document CR ends a line.
+ * The oracle scans from UTF-16 offset 0 on every call. In a CR-only document CR ends a line.
  * With LF anywhere in the source, CR stays an ordinary column, even just before LF.
  * The table version must return the same numbers for every source and
  * every offset, clamped, fractional and NaN included. A byte-order mark the source opens with is no
@@ -168,7 +168,7 @@ describe("offsetToLineCol — line-start table agrees with the scan", () => {
 
   // The ONE time-based smoke for the uncapped path: callers outside compile() (the CLI, the LSP,
   // `formatDiagnostic`) call offsetToLineCol without the 500 cap. 200,000 calls over 1 MB are
-  // about 2·10^11 byte reads for the old from-byte-0 scan (minutes); the line table takes well
+  // up to 2·10^11 UTF-16 code units read by scanning from the start each time. The line table takes well
   // under a second. Reverting commit 1 turns this red.
   it("smoke: 200,000 calls over a 1 MB source finish within 10 s", () => {
     const src = "abcdefghi\n".repeat(100_000); // 1,000,000 bytes, 100,000 lines
@@ -215,7 +215,7 @@ describe("diagnostics are capped at MAX_DIAGNOSTICS, then one E_DIAGNOSTIC_LIMIT
       expect(r.diagnostics.filter((d) => d.code === "E_DIAGNOSTIC_LIMIT")).toHaveLength(1);
       expect(r.errors).toHaveLength(r.diagnostics.filter((d) => d.severity === "error").length);
       expect(r.svg).toBe("");
-      // The span is the byte just past the 500th diagnostic's span.
+      // The marker takes one UTF-16 code unit after the 500th span, or none at EOF.
       const kept = r.diagnostics[MAX_DIAGNOSTICS - 1]!;
       const at = kept.span ? kept.span.end : src.length;
       expect(last.span).toEqual({ start: at, end: Math.min(at + 1, src.length) });
