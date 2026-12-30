@@ -249,7 +249,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Type errors in conditions, coordinates and sizes now point to the offending number or
   boolean. Syntax errors in string templates point inside the string, including after escapes.
 - Rooms named `top-left`, `right-of` or another compound keyword now support references
-  such as `top-left.cx` and `right-of.top`.
+  such as `top-left.cx` and `right-of.top`. Plan JSON also round-trips wall
+  selectors such as `segment containing top-left.top`.
 - Function name suggestions check the argument count. Built-ins such as `len` now
   skip variable suggestions of the wrong type.
 

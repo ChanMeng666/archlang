@@ -42,7 +42,7 @@ import {
 } from "../grammar/tokens.js";
 import { parseUnmemoised } from "../parser.js";
 import { isDrawableHeight, isPlacedHeight, MAX_HEIGHT } from "../datum.js";
-import { SEGMENT_SELECT_RE } from "./segment-select-text.js";
+import { SEGMENT_SELECT_PATTERNS } from "./segment-select-text.js";
 import { type KindsWith, kindsWith } from "../elements/facets.js";
 import { PAPER_ORIENTATIONS, PAPER_SIZES, scaleDenominator } from "../sheet.js";
 import { ROOM_TYPES } from "./room-type-uses.js";
@@ -935,10 +935,10 @@ function validateFurniture(f: unknown, path: string, val: Validator, inComponent
   )
     val.err(`${path}/against_edge`, `expected a room edge \`<room>.${EDGE_WORDS.join("|")}\``);
   // Re-emitted verbatim after `segment`, so it must be a selector and nothing else.
-  if (f.segment_select !== undefined && !(isStr(f.segment_select) && SEGMENT_SELECT_RE.test(f.segment_select)))
+  const selector = f.segment_select;
+  if (selector !== undefined && !(isStr(selector) && SEGMENT_SELECT_PATTERNS.some((re) => re.test(selector))))
     val.err(`${path}/segment_select`, "expected `north|south|east|west` or `containing <room>.<edge>`");
-  if (f.segment_select !== undefined && !isStr(f.against_wall))
-    val.err(`${path}/segment_select`, "needs `against_wall`");
+  if (selector !== undefined && !isStr(f.against_wall)) val.err(`${path}/segment_select`, "needs `against_wall`");
   for (const k of ["clear_front", "clear_sides"] as const)
     if (f[k] !== undefined && !(isNum(f[k]) && (f[k] as number) > 0))
       val.err(`${path}/${k}`, "expected a positive number");
