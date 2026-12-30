@@ -30,10 +30,11 @@ import type { Diagnostic, FinishStage, FixSuggestion } from "../index.js";
 // surface, so the CLI reaches for it directly (as it does resolvePlan).
 import { suggestResolved } from "../suggest.js";
 import { parse } from "../parser.js";
+import { link } from "../import.js";
+import { BUILTIN_REGISTRY } from "../registry.js";
 // `fmt` needs to know when the formatter refused a source (AF6); `format()` on the public
 // surface returns the text alone, so the CLI reaches for the checked form directly.
 import { formatChecked } from "../format.js";
-import { sourceReprint } from "../diagnostics.js";
 import { repairErrors } from "../repair-check.js";
 // The W7 `while`→`for` fix is proved OUTSIDE `compile()` (see `src/while-fix.ts`'s
 // header): only `arch fix` and the MCP `fix` tool call it.
@@ -48,6 +49,7 @@ import {
   hasErrors,
   makeNodeWorld,
   writeBack,
+  writeBackWorld,
   usageError,
   usageErrorFor,
   withSource,
@@ -175,6 +177,19 @@ export function cmdFmt(args: Args, io: CliIo): number {
   });
 }
 
+// The linker stops at the entry before readModule can record it for the
+// overwrite check. Keep the cycle diagnostic and explain the refused write.
+function destinationCycle(
+  world: ReturnType<typeof writeBackWorld>,
+  diagnostics: readonly Diagnostic[],
+): string | undefined {
+  if (!world.moved) return;
+  const cycle = diagnostics.find((d) => d.code === "E_IMPORT_CYCLE");
+  if (cycle)
+    return `writing at the destination would produce E_IMPORT_CYCLE — ${cycle.message}. The output would overwrite an imported file. Choose another output path.`;
+  return undefined;
+}
+
 /**
  * `repair` — the explicit source-to-source corrector (ADR 0006). Emits new `.arch`
  * source (furniture pushed out of walls) plus a change log; never edits render output.
@@ -183,62 +198,74 @@ export function cmdFmt(args: Args, io: CliIo): number {
 export function cmdRepair(args: Args, io: CliIo): number {
   return withGuardedSource(io, args, "repair", (read, input) => {
     const { source } = read;
-    const r = repair(source);
-    if (args.json) {
-      emitJson(io, {
-        ok: true,
-        changed: r.changed,
-        changes: r.changes,
-        unresolved: r.unresolved,
-        source: r.source,
-        source_hash: read.hash,
-        output_hash: sha256Hex(r.source),
-      });
-      return EXIT.OK;
-    }
-    const target = args.o;
-    // Compile in the output file's import context: relocating even an unchanged
-    // plan can break a relative import. JSON above is a report and writes no plan.
-    const fileOutput = target && target !== "-";
-    if (fileOutput && r.changed) {
-      const text = sourceReprint(source, r.source);
-      if (text === undefined) {
-        if (!args.quiet) io.stderr.write("Repair would turn a literal CR into a line break. Nothing was written.\n");
-        return EXIT.USER;
-      }
-      r.source = text;
-    }
     const inputDir = baseDirOf(io, input);
-    const outputDir = fileOutput ? baseDirOf(io, target) : inputDir;
-    const relocated = inputDir.dir !== outputDir.dir;
-    const moved = relocated || inputDir.entry !== outputDir.entry;
-    const world = makeNodeWorld(outputDir);
-    const errors = compile(r.source, { world, noCache: true }).diagnostics.filter((d) => d.severity === "error");
+    const inputWorld = makeNodeWorld(inputDir);
+    const r = repair(source, inputWorld);
+    const target = args.o;
+    const fileOutput = target && target !== "-";
+    // Repair already spliced the input bytes, including literal CRs and local line endings.
+    const text = r.source;
+    const world = writeBackWorld(io, args, input, read, "output");
+    // Check the proposed import chain before compiling a relocated file, even
+    // for an unchanged copy. Leave link errors (including a back edge to the
+    // new entry) to the compiler so they retain their source diagnostics.
+    if (world.relocating) {
+      const { plan } = parse(text);
+      if (plan?.imports.length && !hasErrors(link(plan, world, BUILTIN_REGISTRY).diagnostics)) {
+        const stop = world.checkImports();
+        if (stop !== undefined) return stop;
+      }
+    }
+    // A changed preview must pass the same check as an in-place write. An
+    // unchanged JSON report still explains an unparseable input.
+    const errors =
+      args.json && !r.changed
+        ? []
+        : compile(text, { world, noCache: true }).diagnostics.filter((d) => d.severity === "error");
+    if (args.json) {
+      const error = errors[0];
+      const output = error ? source : text;
+      emitJson(io, {
+        ok: !error,
+        changed: !error && r.changed,
+        changes: error ? [] : r.changes,
+        unresolved: error ? [{ id: "plan", reason: `${error.code} — ${error.message}` }] : r.unresolved,
+        source: output,
+        source_hash: read.hash,
+        output_hash: sha256Hex(output),
+      });
+      return error ? EXIT.USER : EXIT.OK;
+    }
     if (errors.length) {
       if (!fileOutput) io.stdout.write(source);
       if (!args.quiet) {
-        const inputErrors = !r.changed && !moved ? errors : repairErrors(source, makeNodeWorld(inputDir)).errors;
+        const inputErrors = !r.changed && !world.moved ? errors : repairErrors(source, inputWorld).errors;
         const inputError = inputErrors[0];
         if (inputError) {
           io.stderr.write(`  the input does not compile: ${inputError.code} — ${inputError.message}\n`);
         } else {
-          // Even without a furniture move the new name can turn an import into a cycle.
-          const step =
-            relocated || !r.changed ? "writing at the destination" : `moving ${r.changes.map((c) => c.id).join(", ")}`;
-          io.stderr.write(`  ${step} would produce ${errors[0]!.code} — ${errors[0]!.message}\n`);
+          // A renamed entry can close a cycle without any furniture move.
+          const cycle = destinationCycle(world, errors);
+          const step = r.changed ? `moving ${r.changes.map((c) => c.id).join(", ")}` : "writing at the destination";
+          io.stderr.write(
+            cycle ? `  ${cycle}\n` : `  ${step} would produce ${errors[0]!.code} — ${errors[0]!.message}\n`,
+          );
         }
-        emitDiagnosticsHuman(io, r.source, errors, args.quiet);
+        emitDiagnosticsHuman(io, text, errors, args.quiet);
         for (const u of r.unresolved) io.stderr.write(`  ⚠ ${u.id}: ${u.reason}\n`);
       }
       return EXIT.USER;
     }
     if (fileOutput) {
-      const w = writeBack({ io, args, read, target, bytes: r.source });
+      // Check the actual output identity after compilation, also for a rename.
+      const stop = world.checkImports();
+      if (stop !== undefined) return stop;
+      const w = writeBack({ io, args, read, target, bytes: text });
       if ("code" in w) return w.code;
       if (!args.quiet)
         io.stderr.write(`✓ ${input} → ${target} (${r.changes.length} change${r.changes.length === 1 ? "" : "s"})\n`);
     } else {
-      io.stdout.write(r.source);
+      io.stdout.write(text);
     }
     if (!args.quiet) {
       for (const c of r.changes) {
@@ -290,8 +317,8 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
   if ("code" in read) return read.code;
   const { source } = read;
 
+  if (Object.hasOwn(args, "refactor")) return fixRefactor(args, io, input, read, writeBackWorld(io, args, input, read));
   const world = makeNodeWorld(baseDirOf(io, input));
-  if (Object.hasOwn(args, "refactor")) return fixRefactor(args, io, input, read, world);
   const maxApplicability = args.unsafe ? ("maybe-incorrect" as const) : ("machine-applicable" as const);
   const MAX_PASSES = 4;
 
@@ -302,11 +329,14 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
   // The diagnostics `compile()` alone raised for the source the last pass read: what a pass's re-check,
   // which compiles alone, is compared with (card RM9.537).
   let compiledBefore: Diagnostic[] = [];
-  const diagsOf = (src: string): Diagnostic[] => {
-    const compiled = compile(src, { noCache: true, world });
+  const compilePass = (src: string) => compile(src, { noCache: true, world });
+  const diagsOf = (src: string, compiled = compilePass(src)): Diagnostic[] => {
     compiledBefore = compiled.diagnostics;
     const linted = lint(src, { world });
-    const ds = [...compiled.diagnostics, ...linted.filter((d) => d.code !== "W_DOOR_OFF_WALL")];
+    const ds = [
+      ...compiled.diagnostics,
+      ...linted.filter((d) => !/^W_(DOOR|WINDOW|OPENING)_OFF_WALL$/.test(d.code ?? "")),
+    ];
     // `fix` (here and in the MCP tool) proves a `while`→`for` rewrite, never `compile()` itself (see
     // `src/while-fix.ts`'s header), so this is where a `W_WHILE_DEPRECATED`
     // diagnostic gains a `fixes` array, matched back onto it by span. `compiled`/`linted`
@@ -321,8 +351,6 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
       return p ? { ...d, fixes: [p.fix] } : d;
     });
   };
-
-  const compiledDiagsOf = (src: string): Diagnostic[] => compile(src, { noCache: true, world }).diagnostics;
 
   const applied: Array<{ code?: string; title: string; applicability: string }> = [];
   const skipped: Array<{ code?: string; reason: string }> = [];
@@ -360,7 +388,7 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
     }
     if (report.output === current) break; // Even an accepted edit can replace text with itself.
 
-    const after = compiledDiagsOf(report.output);
+    const after = compilePass(report.output).diagnostics;
     const rejection = !args.force && fixPassRejection(current, report.applied, compiledBefore, after);
     if (rejection) {
       stopReason = `pass ${pass + 1} would ${rejection}; rolled back (use --force to keep it)`;
@@ -383,7 +411,27 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
 
   // Residue: distinct codes of remaining problems the loop could not clear (errors,
   // or diagnostics that still carry a fix it declined to auto-apply).
-  const finalDiags = applied.length ? diagsOf(current) : lastDiags;
+  // A fix can introduce a new import (e.g. correcting `impor`). Pair the reads
+  // of the accepted text only, including for a preview, before any backup.
+  let finalDiags = lastDiags;
+  let brokenImport = false;
+  let cycle: string | undefined;
+  if (current !== source) {
+    const output = writeBackWorld(io, args, input, read, "output");
+    const compiled = compile(current, { noCache: true, world: output });
+    // fix can normally write partial progress. A broken import prevents
+    // verifying a move, but still belongs in fix's own unresolved list.
+    cycle = destinationCycle(output, compiled.diagnostics);
+    brokenImport =
+      cycle !== undefined ||
+      (output.relocating &&
+        compiled.diagnostics.some((d) => d.severity === "error" && d.code?.startsWith("E_IMPORT_")));
+    if (!brokenImport) {
+      const stop = output.checkImports();
+      if (stop !== undefined) return stop;
+    }
+    finalDiags = diagsOf(current, compiled);
+  }
   const unfixedWarnings = applied.length
     ? []
     : explainUnfixed(finalDiags, { declined, unsafe: !!args.unsafe, stopReason });
@@ -398,7 +446,7 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
   // writes). Stdin input with no `-o` streams to stdout.
   const target = args.o ?? (input === "-" ? "-" : input);
   const changed = current !== source;
-  const wrote = changed && !args.dryRun && !(target === "-" && args.json);
+  const wrote = changed && !brokenImport && !args.dryRun && !(target === "-" && args.json);
   // The exact bytes the write would produce, as a patch — the preview an agent needs to
   // decide whether to accept an in-place rewrite. Empty when nothing changed.
   const diff = changed
@@ -426,6 +474,7 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
     // The fixed text's own revision (what `diff` produces): `written_hash` when it was written here.
     out.output_hash = sha256Hex(current);
     if (stopReason) out.stopReason = stopReason;
+    if (cycle) out.error = cycle;
     if (unfixedWarnings.length) out.unfixedWarnings = unfixedWarnings;
     emitJson(io, out);
   } else {
@@ -445,6 +494,8 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
         io.stderr.write(
           `✓ ${input} → ${target} (${applied.length} fix${applied.length === 1 ? "" : "es"}, ${passes} pass${passes === 1 ? "" : "es"})\n`,
         );
+      if (cycle) io.stderr.write(`  ${cycle}\n`);
+      else if (brokenImport) io.stderr.write("  nothing written: an import does not resolve\n");
       if (unresolved.length) io.stderr.write(`  unresolved: ${unresolved.join(", ")}\n`);
     }
   }
@@ -462,7 +513,7 @@ function fixRefactor(
   io: CliIo,
   input: string,
   read: Exclude<ReturnType<typeof readGuarded>, { code: number }>,
-  world: ReturnType<typeof makeNodeWorld>,
+  world: ReturnType<typeof writeBackWorld>,
 ): number {
   for (const flag of ["unsafe", "force"] as const)
     if (args[flag]) return usageErrorFor(io, "fix", `--${flag} chooses among fixes; --refactor applies none`);
@@ -513,6 +564,8 @@ function fixRefactor(
     return EXIT.USER;
   }
 
+  const stop = world.checkImports();
+  if (stop !== undefined) return stop;
   // With JSON on stdout and no file target the caller receives only the diff.
   const wrote = !args.dryRun && !(r.kind === "relative-room" && target === "-" && args.json);
   const from = `a/${input === "-" ? "stdin" : input}`;
@@ -613,12 +666,22 @@ export function cmdFinish(args: Args, io: CliIo): number {
   const { source } = read;
 
   const world = makeNodeWorld(baseDirOf(io, input));
-  const errors = compile(source, { noCache: true, world }).diagnostics.filter((d) => d.severity === "error");
-  const ok = errors.length === 0;
   const r = finish(source, { world, ...(only ? { only } : {}), ...(args.reissue ? { reissue: true } : {}) });
+  // A clean finish leaves -o untouched. Only compare imports for an actual change,
+  // including previews, using the compile that supplies the input diagnostics.
+  const output = r.changed ? writeBackWorld(io, args, input, read, "output") : undefined;
+  const errors = compile(source, { noCache: true, world: output ?? world }).diagnostics.filter(
+    (d) => d.severity === "error",
+  );
+  const ok = errors.length === 0;
+  if (ok) {
+    const stop = output?.checkImports();
+    if (stop !== undefined) return stop;
+  }
 
   const target = args.o ?? (input === "-" ? "-" : input);
-  const wrote = r.changed && !args.dryRun && !(target === "-" && args.json);
+  const cycle = output && destinationCycle(output, errors);
+  const wrote = ok && r.changed && !args.dryRun && !(target === "-" && args.json);
   const diff = r.changed
     ? unifiedDiff(source, r.source, `a/${input === "-" ? "stdin" : input}`, `b/${target === "-" ? "stdout" : target}`)
     : "";
@@ -642,6 +705,7 @@ export function cmdFinish(args: Args, io: CliIo): number {
       wrote,
       target,
     };
+    if (cycle) out.error = cycle;
     if (!ok) out.diagnostics = errors.map((d) => diagnosticToJson(source, d));
     if (backup) out.backup = backup;
     if (diff) out.diff = diff;
@@ -652,6 +716,7 @@ export function cmdFinish(args: Args, io: CliIo): number {
     out.output_hash = sha256Hex(r.source);
     emitJson(io, out);
   } else {
+    if (cycle && !args.quiet) io.stderr.write(`  ${cycle}\n`);
     if (!ok) emitDiagnosticsHuman(io, source, errors, args.quiet);
     if (target === "-" && !args.dryRun) io.stdout.write(r.source);
     if (!args.quiet) {
@@ -662,7 +727,7 @@ export function cmdFinish(args: Args, io: CliIo): number {
       if (backup) io.stderr.write(`  backup: ${backup}\n`);
       if (!r.changed) io.stderr.write("  (no changes)\n");
       else if (args.dryRun) io.stderr.write("  (dry run — nothing written)\n");
-      else if (target !== "-")
+      else if (wrote && target !== "-")
         io.stderr.write(`✓ ${input} → ${target} (${r.changes.length} statement${r.changes.length === 1 ? "" : "s"})\n`);
     }
   }
@@ -821,13 +886,14 @@ export function cmdSuggest(args: Args, io: CliIo): number {
       // Advisory, as before. A caller distinguishes a refusal from an empty answer by ok.
       return EXIT.OK;
     }
-    const suggestions = suggestResolved(source, resolved);
+    const { suggestions, incomplete } = suggestResolved(source, resolved);
     if (args.json) {
-      emitJson(io, { ok: true, suggestions });
+      emitJson(io, { ok: true, suggestions, incomplete });
       return EXIT.OK;
     }
+    if (incomplete) io.stderr.write("suggest: search incomplete because the step budget was exhausted.\n");
     if (suggestions.length === 0) {
-      if (!args.quiet) io.stdout.write("no topology suggestions\n");
+      if (!args.quiet && !incomplete) io.stdout.write("no topology suggestions\n");
       return EXIT.OK;
     }
     const lines: string[] = [];

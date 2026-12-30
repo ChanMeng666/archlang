@@ -20,7 +20,6 @@ import studio from "../../examples/studio.arch?raw";
 import twoBed from "../../examples/two-bed.arch?raw";
 import attached from "../../examples/attached.arch?raw";
 import bungalow from "../../examples/bungalow.arch?raw";
-import courtyardHouse from "../../examples/courtyard-house.arch?raw";
 import courtyardFamily from "../../examples/courtyard-family.arch?raw";
 import townhouse from "../../examples/townhouse.arch?raw";
 import twoStorey from "../../examples/two-storey.arch?raw";
@@ -28,7 +27,6 @@ import furnishedFlat from "../../examples/furnished-flat.arch?raw";
 import sheetNotes from "../../examples/sheet-notes.arch?raw";
 import remodel from "../../examples/remodel.arch?raw";
 import turningStair from "../../examples/turning-stair.arch?raw";
-import gardenHouse from "../../examples/garden-house.arch?raw";
 import museum from "../../examples/museum.arch?raw";
 import transitHall from "../../examples/transit-hall.arch?raw";
 import clinic from "../../examples/clinic.arch?raw";
@@ -44,7 +42,8 @@ import knobFlat from "../../examples/knob-flat.arch?raw";
 import accessible from "../../examples/accessible.arch?raw";
 import themed from "../../examples/themed.arch?raw";
 import materials from "../../examples/materials.arch?raw";
-import { LARGE_EXAMPLES } from "./large-examples.js";
+import { LARGE_EXAMPLES, LARGE_HOMES } from "./large-examples.js";
+import { builtInNameFor, lfSource, sourceDigest } from "./source-digest.js";
 
 // ───────────────────────────────────────────────────────────────────────────────
 // THE SOURCE TABLE. One literal, uniformly-shaped row per preset:
@@ -382,7 +381,7 @@ const EXAMPLE_ROWS = [
 ] as const;
 
 /**
- * The showcase sources and two large top-level plans, each a chunk of its own that the
+ * The showcase sources and large top-level plans, each a chunk of its own that the
  * first pick of its plan loads ({@link exampleSource}), never this module: the example sources
  * ride the first use's path (actions.ts imports this module), whose budget
  * (`e2e/startup-chunks.baseline.json`, firstUsePathBudget) has room for none of them, and a
@@ -401,7 +400,7 @@ const SHOWCASE_FILES = import.meta.glob<string>(
 );
 
 /** Basename -> its source loader: the plan's own file, as the static pages publish it (gen-static.mjs). */
-const LAZY_SOURCES: Record<string, () => Promise<string>> = {
+const LAZY_SOURCES: Partial<Record<string, () => Promise<string>>> = {
   ...LARGE_EXAMPLES,
   ...Object.fromEntries(
     Object.entries(SHOWCASE_FILES).map(([path, load]) => [
@@ -436,7 +435,6 @@ const SOURCES: Record<string, string> = {
   "two-bed": twoBed,
   attached,
   bungalow,
-  "courtyard-house": courtyardHouse,
   "courtyard-family": courtyardFamily,
   townhouse,
   "two-storey": twoStorey,
@@ -444,7 +442,6 @@ const SOURCES: Record<string, string> = {
   "sheet-notes": sheetNotes,
   remodel,
   "turning-stair": turningStair,
-  "garden-house": gardenHouse,
   museum,
   "transit-hall": transitHall,
   clinic,
@@ -497,40 +494,64 @@ export const EXAMPLES: Record<string, string> = Object.fromEntries(
   EXAMPLE_GROUPS.flatMap((g) => g.items.filter((i) => SOURCES[i.name] !== undefined).map((i) => [i.label, i.source])),
 );
 
-/** On the dev server or without Web Crypto, compare a link or draft to the
- * two deferred top-level sources directly, as when both were bundled. */
-export async function matchLargeExample(src: string): Promise<string | undefined> {
-  await Promise.allSettled(
-    Object.keys(LARGE_EXAMPLES).map(async (name) => {
-      const label = exampleLabelForName(name);
-      if (label) await exampleSource(label);
-    }),
-  );
-  return exampleLabelFor(src);
+/** Cache successful downloads only. A later pick can retry a failed load. */
+async function loadExample(name: string): Promise<string | undefined> {
+  const load = LAZY_SOURCES[name];
+  if (!load) return undefined;
+  LOADED[name] ??= await load();
+  return LOADED[name];
 }
 
 /** The `examples/` basename whose source is exactly `src`, if `src` is an unedited preset. */
 export function exampleNameFor(src: string): string | undefined {
   // The editor holds `\n` line ends whatever the checkout's were, so compare on those.
-  const lf = (s: string) => s.replace(/\r\n?/g, "\n");
-  const want = lf(src);
+  const want = lfSource(src);
   for (const [name] of EXAMPLE_ROWS) {
     // A deferred plan not loaded yet has no text to match, so it matches nothing (not even "").
     const known = SOURCES[name] ?? LOADED[name];
-    if (known !== undefined && lf(known) === want) return name;
+    if (known !== undefined && lfSource(known) === want) return name;
   }
   return undefined;
 }
 
 /** The picker label of the preset named `name` (its `examples/` basename), if there is one. */
-export function exampleLabelForName(name: string): string | undefined {
-  return EXAMPLE_ROWS.find(([n]) => n === name)?.[1];
+export function exampleLabelForName(name: string | undefined): string | undefined {
+  return name === undefined ? undefined : EXAMPLE_ROWS.find(([n]) => n === name)?.[1];
 }
 
-/** The picker label of the preset whose source is exactly `src`, if `src` is an unedited preset. */
-export function exampleLabelFor(src: string): string | undefined {
-  const name = exampleNameFor(src);
-  return name === undefined ? undefined : EXAMPLE_ROWS.find(([n]) => n === name)?.[1];
+type Fingerprints = Readonly<Record<string, string>> | undefined;
+
+/** Links and drafts can name any deferred example. A paste, restored snapshot or
+ * undo must still recognise the two homes that used to ship as text, even before
+ * the first gallery pick. Other deferred plans keep their loaded-only edit match.
+ * First-edit events recognise all fingerprints but used only bundled text without them. */
+export async function exampleNameForText(
+  src: string,
+  builtIns: Fingerprints,
+  origin: "visit" | "edit" | "event",
+): Promise<string | undefined> {
+  const known = exampleNameFor(src);
+  if (known !== undefined) return known;
+  if (builtIns) {
+    try {
+      const name = builtInNameFor(await sourceDigest(src), builtIns);
+      return name && origin === "edit" && !Object.hasOwn(LARGE_HOMES, name) ? undefined : name;
+    } catch {
+      // Web Crypto may be unavailable on an insecure origin.
+    }
+  }
+  // Compare the original texts independently. A failed download cannot hide another match.
+  const candidates = origin === "visit" ? LARGE_EXAMPLES : LARGE_HOMES;
+  await Promise.allSettled(Object.keys(candidates).map(loadExample));
+  return exampleNameFor(src);
+}
+
+/** Warm a recognised visit in the background so an edit back to it names it again. */
+export async function builtInLabelFor(src: string, builtIns: Fingerprints): Promise<string | undefined> {
+  const name = await exampleNameForText(src, builtIns, "visit");
+  const label = exampleLabelForName(name);
+  if (name && label && !SOURCES[name]) void loadExample(name).catch(() => undefined);
+  return label;
 }
 
 /**
@@ -540,12 +561,7 @@ export function exampleLabelFor(src: string): string | undefined {
 export async function exampleSource(label: string): Promise<string | undefined> {
   const name = EXAMPLE_ROWS.find(([, l]) => l === label)?.[0];
   if (name === undefined) return undefined;
-  const now = SOURCES[name];
-  if (now !== undefined) return now;
-  const load = LAZY_SOURCES[name];
-  if (!load) return undefined;
-  LOADED[name] ??= await load();
-  return LOADED[name];
+  return SOURCES[name] ?? loadExample(name);
 }
 
 /**

@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 817 exports (268 values, 549 types), 485 flagged (64 values).
+Totals: 818 exports (269 values, 549 types), 485 flagged (64 values).
 
 ## `src/algebra/d4.ts`
 
@@ -264,7 +264,7 @@ Totals: 817 exports (268 values, 549 types), 485 flagged (64 values).
 | `PlaceNode` | type | none |
 | `PlaceRotate` | type | none |
 | `PlanNode` | type | `packages/archlang-3d`, `playground`, `test` |
-| `Point` | type | `packages/archlang-3d`, `test`, `tools` |
+| `Point` | type | `packages/archlang-3d`, `playground`, `test`, `tools` |
 | `RAIL_EDGES` | value | none |
 | `RAIL_SIDES` | value | none |
 | `REL_ALIGNS` | value | none |
@@ -677,13 +677,13 @@ Totals: 817 exports (268 values, 549 types), 485 flagged (64 values).
 | `DoorLike` | type | none |
 | `DoorSwing` | type | `test` |
 | `doorLeaves` | value | `packages/archlang-3d`, `test`, `tools` |
-| `doorSwing` | value | `packages/archlang-3d`, `test` |
+| `doorSwing` | value | `packages/archlang-3d`, `test`, `tools` |
 
 ## `src/geometry/arc.ts`
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `Arc` | type | `packages/archlang-3d` |
+| `Arc` | type | `packages/archlang-3d`, `playground` |
 
 ## `src/geometry/backend.ts`
 
@@ -699,7 +699,7 @@ Totals: 817 exports (268 values, 549 types), 485 flagged (64 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `Edge` | type | none |
-| `EdgeLoop` | type | `packages/archlang-3d` |
+| `EdgeLoop` | type | `packages/archlang-3d`, `playground` |
 
 ## `src/geometry/clipper.ts`
 
@@ -748,8 +748,8 @@ Totals: 817 exports (268 values, 549 types), 485 flagged (64 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `HatchSpec` | type | none |
-| `hatchKey` | value | `packages/archlang-3d`, `test` |
-| `hatchOf` | value | `packages/archlang-3d`, `test` |
+| `hatchKey` | value | `packages/archlang-3d`, `playground`, `test` |
+| `hatchOf` | value | `packages/archlang-3d`, `playground`, `test` |
 
 ## `src/id-deltas.ts`
 
@@ -811,7 +811,7 @@ Totals: 817 exports (268 values, 549 types), 485 flagged (64 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `clearCache` | value | `playground`, `test`, `tools` |
+| `clearCache` | value | `playground`, `scripts`, `test`, `tools` |
 | `parse` | value | `docs-site`, `packages/archlang-3d`, `packages/mcp`, `playground`, `src/cli`, `test`, `tools` |
 
 ## `src/input-limit.ts`
@@ -923,6 +923,7 @@ Totals: 817 exports (268 values, 549 types), 485 flagged (64 values).
 | `LINT_CODE_LAYERS` | value | `test` |
 | `LINT_CODE_STAGES` | value | `test` |
 | `lint` | value | `dataset`, `docs-site`, `editors`, `eval`, `packages/archlang-3d`, `packages/mcp`, `packages/web-component`, `playground`, `scripts`, `src/cli`, `test`, `tools` |
+| `lintAfterCompile` | value | `dataset`, `eval`, `scripts`, `test` |
 | `lintCoverage` | value | `test` |
 | `lintWithCoverage` | value | `test`, `tools` |
 
@@ -1226,7 +1227,7 @@ Totals: 817 exports (268 values, 549 types), 485 flagged (64 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `RepairChange` | type | `dataset` |
+| `RepairChange` | type | `dataset`, `test` |
 | `RepairNote` | type | `dataset` |
 | `RepairResult` | type | `playground` |
 | `repair` | value | `dataset`, `docs-site`, `eval`, `packages/mcp`, `playground`, `src/cli`, `test` |
@@ -1545,7 +1546,7 @@ Totals: 817 exports (268 values, 549 types), 485 flagged (64 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `joinWallSet` | value | `packages/archlang-3d`, `test` |
+| `joinWallSet` | value | `packages/archlang-3d`, `playground`, `test` |
 
 ## `src/wall-lowering.ts`
 

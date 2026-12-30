@@ -18,7 +18,7 @@ import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { fixesFrom } from "../../fix-producers.js";
 import { doorHingeFlipFix, pocketRunFix } from "../../lint-fix-producers.js";
-import { doorLeaves, doorSwing, type DoorLike, type DoorSwing, wallFaceProbes } from "../../geometry.js";
+import { doorLeaves, doorSwing, mixedJambs, type DoorLike, type DoorSwing, wallFaceProbes } from "../../geometry.js";
 import { VERTEX_EPS } from "../../geometry/polygon.js";
 import {
   sectorIntersectsRect,
@@ -903,7 +903,12 @@ function storeyDoors(ctx: LintContext): StoreyDoors {
     });
   };
 
-  const meets = (p: Point, r: number, q: Point, t: number): boolean => Math.hypot(p.x - q.x, p.y - q.y) <= r + t;
+  // A mixed cut can put a hinge farther than half the nominal width
+  // from the centre. Leave those pairs to the metered exact test.
+  const meets = (a: RDoor, r: number, b: RDoor, t: number): boolean =>
+    Math.hypot(a.at.x - b.at.x, a.at.y - b.at.y) <= r + t ||
+    !!(a.host && mixedJambs.has(a.host)) ||
+    !!(b.host && mixedJambs.has(b.host));
 
   const collide = (as: readonly DoorSwing[], bs: readonly DoorSwing[]): boolean =>
     as.some((s) => bs.some((t) => swingsCollide(s, t, clr)));
@@ -977,7 +982,7 @@ function storeyDoors(ctx: LintContext): StoreyDoors {
       const theirs = leaves.get(o)!;
       // As far as a leaf of either can reach the other's leaf or its approach.
       const reach = depth + (d.host?.thickness ?? 0) + (o.host?.thickness ?? 0) + clr;
-      if (theirs.length + mine.length > 0 && meets(d.at, 1.5 * d.width + reach, o.at, 1.5 * o.width)) {
+      if (theirs.length + mine.length > 0 && meets(d, 1.5 * d.width + reach, o, 1.5 * o.width)) {
         near.push(o);
         theirLeaves += Math.max(1, theirs.length);
       }
@@ -1071,7 +1076,7 @@ function storeyDoors(ctx: LintContext): StoreyDoors {
     const reach = 3 * widest + depth + 2 * thickest + clr;
     const found = new Map<string | RDoor, RDoor[]>();
     for (const o of doors) {
-      if (!group.some((d) => meets(d.at, reach, o.at, 0))) continue;
+      if (!group.some((d) => meets(d, reach, o, 0))) continue;
       const other = keyOf(o);
       if (other === k) continue;
       const g = found.get(other);
@@ -1105,7 +1110,7 @@ function storeyDoors(ctx: LintContext): StoreyDoors {
       for (const d of group) {
         const reach = depth + (d.host?.thickness ?? 0) + (o.host?.thickness ?? 0) + clr;
         const r = 1.5 * Math.max(d.width, change.width ?? 0) + reach;
-        if (!meets(d.at, r, o.at, 1.5 * Math.max(o.width, theirs.width ?? 0))) continue;
+        if (!meets(d, r, o, 1.5 * Math.max(o.width, theirs.width ?? 0))) continue;
         if (!allowance.take(2 * REHANG_STEPS)) return "budget";
         const [a, b] = [rehang(d, change), rehang(o, theirs)];
         const [mine, other] = [a.leaves.length, b.leaves.length];

@@ -527,7 +527,7 @@ export type {
 // Architectural lint: habitability rules as `W_*` diagnostics — every room
 // enterable, bedrooms have a window, doors wide enough, the building has an entrance.
 // Pure; the ruleset is data. Surfaced as `arch lint`.
-export { lint, DEFAULT_RULESET, LINT_PROFILES, LINT_PROFILE_NAMES } from "./lint.js";
+export { lint, lintAfterCompile, DEFAULT_RULESET, LINT_PROFILES, LINT_PROFILE_NAMES } from "./lint.js";
 export type { LintOptions, LintRuleset } from "./lint.js";
 // The lint coverage report (PS2.13): which rule families ran or skipped, and why. Beside
 // `lint()`'s diagnostics, never inside them, so `lint()`'s output is unchanged.

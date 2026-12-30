@@ -18,7 +18,7 @@ export declare function inflateCapped(bytes: Uint8Array, cap: number): Promise<U
 /** bytes → base64url (no padding). */
 export declare function toBase64Url(bytes: Uint8Array): string;
 
-/** Decode base64url or standard base64, with or without padding. Throws on malformed input or whitespace. */
+/** Decode base64url or standard base64, with or without padding. Ignores ASCII whitespace and throws on malformed input. */
 export declare function fromBase64Url(hash: string): Uint8Array;
 
 /** What {@link decodePlanHashWeb} returns: the plan source, or why the payload was refused. */

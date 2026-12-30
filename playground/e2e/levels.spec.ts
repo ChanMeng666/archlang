@@ -10,6 +10,7 @@ import {
   pickPlan,
   setEditorSource,
   shareHash,
+  waitFor3d,
   waitForPlan,
   watchForProblems,
 } from "./fixtures.js";
@@ -74,6 +75,190 @@ const stageSvg = (page: Page): Promise<string> => page.locator(".pz-stage svg").
 const downloadAs = (page: Page, format: string): Promise<Download> => downloadFromShare(page, format);
 
 test.describe("storey switcher", () => {
+  test("Facts shows a stair arrival, and asks for a door only on the isolated storey @engines", async ({ page }) => {
+    const src = `plan "Arrivals" {
+  level 1 {
+    room id=a at (0,0) size 5000x5000
+    wall exterior thickness 150 { (0,0) (5000,0) }
+    door id=inlet at (1200,0) width 900 wall exterior
+    stair id=s at (2000,1000) size 1000x3000 dir up
+  }
+  level 2 {
+    room id=b at (0,0) size 5000x5000
+    stair id=s at (2000,1000) size 1000x3000 dir down
+    room id=c at (6000,0) size 2000x2000
+  }
+  level 3 { room id=d at (0,0) size 5000x5000 }
+}`;
+    await gotoEdit(page, await shareHash(src));
+    await page.locator("#tab-facts").click();
+    const graph = page.locator(".ag-wrap");
+    await expect(graph.locator(".ag-door")).toContainText("inlet");
+    await levelButtons(page).nth(1).click();
+    await expect(graph.locator(".ag-card-label")).toHaveText(["b", "c"]);
+    await expect(graph.locator(".ag-card-meta")).toHaveText(["depth 1 · ↔ 1000 mm", "unreachable"]);
+    await expect(graph.locator(".ag-col-h")).toHaveText(["Stair", "Depth 1", "Unreachable"]);
+    await expect(graph.locator(".ag-col").first()).toContainText("s");
+    await expect(graph.locator(".ag-door")).toHaveCount(0);
+    await expect(graph).not.toContainText("No way in");
+    await levelButtons(page).nth(2).click();
+    await expect(graph).toContainText("No way in from outside");
+    await expect(graph.locator(".ag-card")).toHaveCount(0);
+  });
+
+  test("a balcony door stays with its room when the stair is the way in @engines", async ({ page }) => {
+    const garden = readFileSync(new URL("../../examples/garden-house.arch", import.meta.url), "utf8");
+    await page.goto(`/${await shareHash(garden)}&edit`);
+    await levelButtons(page).nth(1).waitFor();
+    await waitForPlan(page);
+    await page.locator("#tab-facts").click();
+    const graph = page.locator(".ag-wrap");
+    await expect(graph.locator(".ag-col-h").first()).toHaveText("Exterior / entrance");
+    await levelButtons(page).nth(1).click();
+    await expect(graph.locator(".ag-card-label").first()).toHaveText("Landing");
+    await expect(graph.locator(".ag-col-h")).toHaveText(["Stair", "Depth 1", "Depth 2"]);
+    const bedroom = graph.locator(".ag-card").filter({ hasText: "Bedroom 1" });
+    await expect(bedroom.locator(".ag-card-meta")).toContainText("depth 2");
+    await expect(bedroom.locator(".ag-door")).toContainText("d_balcony");
+    await expect(graph.locator(".ag-door")).toHaveCount(1);
+  });
+
+  test("Facts shows elevator and escalator arrivals on floors with balcony doors @engines", async ({ page }) => {
+    const src = `plan "Arrivals" {
+  level 1 {
+    room id=hall at (0,0) size 6000x6000
+    wall exterior thickness 150 { (0,0) (6000,0) }
+    door id=front at (3000,0) width 900 wall exterior
+    elevator id=lift at (1000,2000) size 1500x1500
+  }
+  level 2 {
+    room id=lobby at (0,0) size 6000x6000
+    wall exterior thickness 150 { (0,0) (6000,0) }
+    door id=terrace at (3000,0) width 900 wall exterior
+    outdoor balcony at (0,-1200) size 6000x1100
+    escalator id=rise at (4000,1000) size 1000x4000 dir up
+    elevator id=lift at (1000,2000) size 1500x1500
+  }
+  level 3 {
+    room id=gallery at (0,0) size 6000x6000
+    wall exterior thickness 150 { (0,0) (6000,0) }
+    door id=view at (3000,0) width 900 wall exterior
+    outdoor balcony at (0,-1200) size 6000x1100
+    escalator id=rise at (4000,1000) size 1000x4000 dir up
+  }
+}`;
+    await page.goto(`/${await shareHash(src)}&edit`);
+    await levelButtons(page).nth(2).waitFor();
+    await waitForPlan(page);
+    await page.locator("#tab-facts").click();
+    const graph = page.locator(".ag-wrap");
+    await expect(graph.locator(".ag-door")).toHaveText("⮕ front");
+    for (const [level, kind, id, room, door] of [
+      [2, "Elevator", "lift", "lobby", "terrace"],
+      [3, "Escalator", "rise", "gallery", "view"],
+    ] as const) {
+      await levelButtons(page)
+        .nth(level - 1)
+        .click();
+      await expect(graph.locator(".ag-col-h")).toHaveText([kind, "Depth 1"]);
+      await expect(graph.locator(".ag-col").first()).toContainText(id);
+      await expect(graph.locator(".ag-card-label")).toHaveText(room);
+      await expect(graph.locator(".ag-card .ag-door")).toHaveText(`⮕ ${door}`);
+      await expect(graph.locator(".ag-door")).toHaveCount(1);
+    }
+  });
+
+  const tall = (count: number) => {
+    const levels = Array.from(
+      { length: count },
+      (_, i) => `level ${i + 1} {
+      room id=a at (0,0) size 3000x2000
+      wall exterior thickness 150 { (0,0) (3000,0) }
+    }`,
+    );
+    return shareHash(`plan "Tall" {\n${levels.join("\n")}\n}`);
+  };
+
+  test("an overflowing storey strip keeps its height with classic scrollbars", async ({ page }) => {
+    await page.setViewportSize({ width: 800, height: 844 });
+    await page.goto(`/${await tall(12)}&edit`);
+    await levelButtons(page).nth(11).waitFor();
+    await waitForPlan(page);
+    const strip = page.locator("#storeys");
+    const height = await strip.evaluate((el) => (el as HTMLElement).offsetHeight);
+    expect(height).toBe(52);
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await strip.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    await expect(strip).toHaveJSProperty("offsetHeight", height);
+    await expect(strip).toHaveCSS("scrollbar-width", "none");
+
+    // At 393 px the edge falls between two buttons. Still hint at the hidden floors.
+    await page.setViewportSize({ width: 393, height: 844 });
+    await expect(strip).toHaveCSS("background-image", /linear-gradient/);
+    await page.emulateMedia({ forcedColors: "active" });
+    await expect(strip).toHaveCSS("background-image", "none");
+  });
+
+  test("a narrow stage keeps the linked floor inside the storey strip across views @engines", async ({ page }) => {
+    const hash = await tall(12);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/${hash}&level=12&edit`);
+    await waitForPlan(page);
+    const active = page.locator('#storeys [aria-pressed="true"]');
+    const check = async (name: string) => {
+      await expect(active).toHaveText(name);
+      await expect(active).toBeInViewport({ ratio: 1 });
+      expect(
+        await page.evaluate(
+          () => Math.max(document.body.scrollWidth, document.documentElement.scrollWidth) - innerWidth,
+        ),
+      ).toBeLessThanOrEqual(0);
+    };
+    await check("L12");
+    for (const view of ["facts", "3d", "plan"]) {
+      await page.locator(`button[data-mview="${view}"]`).click();
+      if (view === "3d") await waitFor3d(page);
+      await check("L12");
+    }
+    // An ordinary resize does not rebuild the buttons.
+    await page.setViewportSize({ width: 320, height: 720 });
+    await check("L12");
+    await levelButtons(page).first().click();
+    await check("L1");
+  });
+
+  // Exercise a rendered WebGL model in Chromium as well as the cross-engine strip checks.
+  test("the storey strip, Reset and View are clickable together over a tall 3D model", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/${await tall(12)}&level=12&3d&edit`);
+    await waitFor3d(page);
+    const preview = page.locator("#preview3d");
+    await expect(preview.locator("canvas.p3d-canvas")).toBeVisible();
+    const reset = preview.getByRole("button", { name: /^Reset the view/ });
+    const presets = preview.getByRole("button", { name: /^View presets/ });
+    const active = page.locator('#storeys [aria-pressed="true"]');
+    const clickTools = async () => {
+      await expect(active).toHaveText("L12");
+      await expect(active).toBeInViewport({ ratio: 1 });
+      await active.click();
+      await reset.click();
+      await presets.click();
+      await expect(presets).toHaveAttribute("aria-expanded", "true");
+      await presets.click();
+    };
+    await clickTools();
+    // Landscape puts the strip and both tools on the same row.
+    await page.setViewportSize({ width: 844, height: 390 });
+    await clickTools();
+    const strip = (await page.locator("#storeys").boundingBox())!;
+    for (const tool of [reset, presets]) {
+      const box = (await tool.boundingBox())!;
+      expect(strip.x + strip.width).toBeLessThanOrEqual(box.x);
+      expect(box.y + box.height / 2).toBeGreaterThan(strip.y);
+      expect(box.y + box.height / 2).toBeLessThan(strip.y + strip.height);
+    }
+  });
+
   test("switching to level 3 moves the drawing AND the facts under it", async ({ page }) => {
     const problems = watchForProblems(page);
     await page.goto("/");

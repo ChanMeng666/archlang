@@ -23,6 +23,7 @@
  */
 
 import { outsideConnectors } from "../site-shared/outside-connectors.js";
+import { failedBodyWidth } from "./analyze/circulation.js";
 import { reportedSpaces } from "./analyze/access-graph.js";
 import { EXTERIOR_NODE } from "./analyze/rooms.js";
 import { roomAreaMm2, roomCurveCount } from "./geometry/room-ring.js";
@@ -264,7 +265,7 @@ function matchRooms(
  *  (no modeled entrance), no model at all. */
 type CirculationState =
   | { kind: "measured"; walkMm: number; pinchMm: number }
-  | { kind: "blocked"; wayInMm: number }
+  | { kind: "blocked"; wayInMm: number; failedWidth?: number }
   | { kind: "unmeasured"; reason: string }
   | { kind: "none" };
 
@@ -277,7 +278,10 @@ function circulationStates(c: SceneSummary["circulation"]): Map<string, Circulat
   const out = new Map<string, CirculationState>();
   for (const r of c.rooms)
     out.set(r.roomId, { kind: "measured", walkMm: r.walkDistanceMm, pinchMm: r.bottleneckClearWidthMm });
-  for (const r of c.blocked ?? []) out.set(r.roomId, { kind: "blocked", wayInMm: r.widestWayInMm });
+  for (const r of c.blocked ?? []) {
+    const failedWidth = failedBodyWidth(r.widestWayInMm, c);
+    out.set(r.roomId, { kind: "blocked", wayInMm: r.widestWayInMm, ...(failedWidth ? { failedWidth } : {}) });
+  }
   for (const r of c.unmeasured ?? []) out.set(r.roomId, { kind: "unmeasured", reason: r.reason });
   return out;
 }
@@ -287,13 +291,17 @@ function circulationStates(c: SceneSummary["circulation"]): Map<string, Circulat
  *  same reason, or both without a model. */
 function sameVerdict(a: CirculationState, b: CirculationState): boolean {
   if (a.kind === "unmeasured" && b.kind === "unmeasured") return a.reason === b.reason;
-  if (a.kind === "blocked" && b.kind === "blocked") return Math.abs(b.wayInMm - a.wayInMm) <= PINCH_EPS_MM;
+  if (a.kind === "blocked" && b.kind === "blocked")
+    return a.failedWidth === b.failedWidth && Math.abs(b.wayInMm - a.wayInMm) <= PINCH_EPS_MM;
   return a.kind === b.kind;
 }
 
 function statePhrase(s: CirculationState, mm: (v: number) => string): string {
   if (s.kind === "measured") return `${mm(s.walkMm)} (pinch ${mm(s.pinchMm)})`;
-  if (s.kind === "blocked") return `blocked (widest way in ${mm(s.wayInMm)})`;
+  if (s.kind === "blocked")
+    return s.failedWidth
+      ? `blocked (a body ${mm(s.failedWidth)} wide cannot pass on the grid. Only a point gets through)`
+      : `blocked (widest way in ${mm(s.wayInMm)})`;
   if (s.kind === "unmeasured") return `unmeasured (${s.reason})`;
   return "no circulation model";
 }

@@ -13,6 +13,9 @@ import type { RRoom } from "../src/ir.js";
 import type { Scene, SceneNode } from "../src/scene.js";
 import { weightWidth } from "../src/scene.js";
 import { DESCRIBE_KEYS } from "../src/cli/commands-analyze.js";
+import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
+import { inkWidth } from "../src/text-metrics.js";
+import { fmt2, fmtMm } from "../src/num-format.js";
 import { planTableRows } from "../src/sheet-tables.js";
 
 /**
@@ -249,7 +252,113 @@ describe("schedule — derived rows (numbering, names, areas)", () => {
 
 // ---------------------------------------------------------------------------
 
+describe("printed millimetres", () => {
+  it("keeps the automatic chain and W01 at 900.06 through turns and reflections", () => {
+    // Both jambs move by 450.0275 mm. Their difference is exactly 900055 micrometres.
+    for (const x of [1000, 3000]) {
+      for (const turn of ["", "rotate 90", "mirror x", "rotate 90 mirror x"]) {
+        const scene = sceneOf(`plan "Test" {
+          dims auto
+          component bay() {
+            wall id=w exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }
+            window on w at ${x} width 900.055
+          }
+          place bay() as a at (0,0) ${turn}
+          schedule openings
+        }`);
+        const layers = scene.nodes.flatMap(({ prim, layer }) =>
+          prim.t === "text" && prim.value === "900.06" ? [layer] : [],
+        );
+        expect(layers, `${x} ${turn}`).toEqual(["dims", "annotations"]);
+      }
+    }
+  });
+
+  it("rounds a written dimension and both opening widths up at 1024215 micrometres", () => {
+    for (const mark of [".", ","]) {
+      const scene = sceneOf(`plan "Test" {
+        sheet text { decimal "${mark}" }
+        wall id=w exterior thickness 200 { (0,0) (6000,0) }
+        window on w at 1500 width 1024.215
+        door on w at 4500 width 1024.215
+        schedule openings
+        dim (0,0)->(1024.215,0)
+      }`);
+      const layers = scene.nodes.flatMap(({ prim, layer }) =>
+        prim.t === "text" && prim.value === `1024${mark}22` ? [layer] : [],
+      );
+      expect(layers).toEqual(["dims", "annotations", "annotations"]);
+    }
+  });
+
+  it("only absorbs errors strictly below a millionth of a millimetre at a tie", () => {
+    for (const sign of [1, -1]) {
+      expect(fmtMm(sign * 900.054999)).toBe(String(sign * 900.05));
+      expect(fmtMm(sign * 900.0549991)).toBe(String(sign * 900.06));
+      expect(fmtMm(sign * 900.055001)).toBe(String(sign * 900.06));
+    }
+    expect(fmtMm(-0.001)).toBe("0");
+    expect(fmt2(1024.215)).toBe("1024.21"); // Coordinates keep their historical formatter.
+  });
+});
+
 describe("legend — derived closed-form from what the drawing paints", () => {
+  it("expands only colliding scales, including non-adjacent rows and a decimal comma", () => {
+    for (const turn of ["", "rotate 90 mirror x"]) {
+      const source = `plan "Test" {
+        legend
+        sheet text { decimal "," }
+        component bay() {
+          wall exterior thickness 200 material brick scale 1.001 { (0,0) (5000,0) }
+          wall exterior thickness 200 material brick scale 1.002 { (0,3000) (5000,3000) }
+          wall exterior thickness 200 material brick scale 1.003 { (0,6000) (5000,6000) }
+          wall exterior thickness 200 material brick scale 1.456 { (0,9000) (5000,9000) }
+          wall exterior thickness 200 material brick scale 1.001 angle 30.123 { (0,12000) (5000,12000) }
+        }
+        place bay() as a at (0,0) ${turn}
+      }`;
+      expect(tableText(source).filter((s) => s.startsWith("brick"))).toEqual([
+        "brick x1,001",
+        "brick x1 @30,12°",
+        "brick x1,002",
+        "brick x1,003",
+        "brick x1,46",
+      ]);
+    }
+  });
+
+  it("holds every digit of expanded names and charges before indexing shortened labels", () => {
+    const scene = sceneOf(`plan "Long scales" {
+      legend
+      wall exterior thickness 200 material brick scale 1.001234567890123 { (0,0) (5000,0) }
+      wall exterior thickness 200 material brick scale 1.002345678901234 { (0,3000) (5000,3000) }
+    }`);
+    const legend = scene.chrome!.tables!.legend!;
+    const names = ["brick x1.001234567890123", "brick x1.002345678901234"];
+    expect(legend.entries.map((e) => e.name)).toEqual(names);
+    for (const name of names) {
+      expect(legend.w - legend.swatchW - 2 * legend.pad).toBeGreaterThanOrEqual(inkWidth(name, legend.fs));
+    }
+    const spent = withStepMeter(MAX_EVAL_STEPS - 1, () => legendEntries(scene.hatches, []));
+    expect("signal" in spent).toBe(true);
+  });
+
+  it("keeps exact labels off the extra step budget and expands a match with an exact scale", () => {
+    const spec = (scale: number) => ({ material: "brick", scale, angle: 90 });
+    const exact = withStepMeter(MAX_EVAL_STEPS, () => legendEntries([spec(1), spec(1.5)], []));
+    expect("value" in exact).toBe(true);
+    expect(legendEntries([spec(1.5), spec(1.501)], []).map((e) => e.name)).toEqual([
+      "brick x1.5 @90°",
+      "brick x1.501 @90°",
+    ]);
+  });
+
+  it("prints both factors in full when rounded scales and angles collide", () => {
+    const specs = [22.501, 22.502].map((angle) => ({ material: "brick", scale: 1.001, angle }));
+    expect(legendEntries(specs, []).map((e) => e.name)).toEqual(["brick x1.001 @22.501°", "brick x1.001 @22.502°"]);
+    expect(legendEntries([specs[0]!], [])[0]!.name).toBe("brick x1 @22.5°");
+  });
+
   it("lists exactly the hatch materials in use, in the Scene's stable order", () => {
     const s = sceneOf(fixture("schedule-sheet.arch"));
     const entries = legendEntries(s.hatches, []);

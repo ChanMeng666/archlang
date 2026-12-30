@@ -228,6 +228,133 @@ it("13. half a square millimetre rounds up once for both area gates, including a
   expect(check("4096.003x3500", { min: 14.336012, source })).toEqual([true, false, false]);
 });
 
+it("RM9.762 D: translations preserve half-mm² room and total gates on the coordinate grid", () => {
+  const up = Math.floor((20001 * 3005 + 5) / 10);
+  const check = (src: string, expected: number) => {
+    const summary = describe(src);
+    expect(summary.ok, src).toBe(true);
+    for (const areaM2 of [
+      { min: up / 1e6, source },
+      { max: (up - 1) / 1e6, source },
+    ]) {
+      const brief = { roomsInclude: [{ concept: "a", areaM2 }], totalAreaM2: areaM2 };
+      const pass = "min" in areaM2 ? expected === up : expected < up;
+      const verdicts = [true, pass, pass];
+      expect(
+        validateIntent(src, brief).assertions.map((a) => a.pass),
+        src,
+      ).toEqual(verdicts);
+      const copy = JSON.parse(JSON.stringify(summary));
+      expect(
+        checkPredicates(compileIntent(brief), copy).map((a) => a.pass),
+        src,
+      ).toEqual(verdicts);
+    }
+  };
+  const shifted = 'room id=a at (0.1,0) size 2000.1x3005 label ""';
+  check(plan(shifted), up);
+  check(plan("room id=a at (-2000.2,0) size 2000.1x3005"), up);
+  check(plan("grid 0.1", "room id=a at (0,0.1) size 3005x2000.1"), up);
+  check(plan("room id=a at (0.1,0) size 2000.099999x3005"), up - 1);
+  check(plan("room id=a at (0.1,0) size 2000.100001x3005"), up);
+  check(
+    plan(
+      'component c() { room id=a at (0.1,0) size 2000.1x3005 label "A" }',
+      "place c() as t at (0,0) rotate 90 mirror x",
+    ),
+    up,
+  );
+  // The first ring has the same JSON as the translated size room. A full
+  // coordinate tick either way is still visible, with or without a JSON replay.
+  for (const [x, expected] of [
+    ["2000.1999999999998", up],
+    ["2000.199999", up - 1],
+    ["2000.200001", up],
+  ] as const) {
+    check(plan(`room id=a polygon (0.1,0) (${x},0) (${x},3005) (0.1,3005)`), expected);
+  }
+  check(plan("room id=a polygon (0.1,0) (20,0) (2000.2,0) (2000.2,3005) (0.1,3005)"), up);
+  // Two levels contribute two halves, rounded together.
+  const both = plan("level 0 {", shifted, "}", "level 1 {", shifted, "}");
+  const total = (20001 * 3005) / 5e6;
+  expect(validateIntent(both, { totalAreaM2: { min: total, max: total, source } }).ok).toBe(true);
+});
+
+it("RM9.762 D: a placed polygon agrees with its JSON at a half mm²", () => {
+  const src = plan(
+    "component c() { room id=a polygon (0,0) (2000.1,0) (2000.1,3005) (0,3005) }",
+    "place c() as t at (0.1,0)",
+  );
+  const brief = { totalAreaM2: { min: 6.010301, source } };
+  expect(validateIntent(src, brief).ok).toBe(true);
+  const summary = describe(src);
+  expect(summary.ok).toBe(true);
+  expect(summary.rooms[0]!.floor_polygon[1]!.x).toBe(0.1 + 2000.1);
+  expect(checkPredicates(compileIntent(brief), JSON.parse(JSON.stringify(summary))).map((a) => a.pass)).toEqual([true]);
+});
+
+it("RM9.762 D: use the vertices for a placed triangle even at the edge of the model", () => {
+  // Half of 2000.2 × 3005 is 3005300.5 mm².
+  const min = Math.floor((20002 * 3005 + 10) / 20) / 1e6;
+  const predicates = compileIntent({ totalAreaM2: { min, max: min, source } });
+  for (const x of [0, 0.1, 390000.9, -31000000.2]) {
+    const src = plan("component c() { room id=a polygon (0,0) (2000.2,0) (0,3005) }", `place c() as t at (${x},0)`);
+    const summary = describe(src);
+    expect(summary.ok, src).toBe(true);
+    expect(
+      checkPredicates(predicates, summary).map((a) => a.pass),
+      src,
+    ).toEqual([true]);
+  }
+});
+
+it("RM9.762 D: add each overlap component once to the unrounded disjoint rooms", () => {
+  for (const w of [1100099999, 1100100000, 1100100001]) {
+    // One isolated room in millionths of a mm, then a 750 × 500 union.
+    const total = (Math.floor((w * 3005 + 500000) / 1e6) + 750 * 500) / 1e6;
+    const src = plan(
+      room(`${w / 1e6}x3005`),
+      "room id=b at (5000,0) size 500x500",
+      "room id=c at (5250,0) size 500x500",
+    );
+    const summary = describe(src);
+    expect(summary.ok).toBe(true);
+    expect(summary.diagnostics.map((d) => d.code)).toContain("W_ROOM_OVERLAP");
+    const brief = { totalAreaM2: { min: total, max: total, source } };
+    expect(validateIntent(src, brief).ok).toBe(true);
+    expect(checkPredicates(compileIntent(brief), JSON.parse(JSON.stringify(summary))).map((a) => a.pass)).toEqual([
+      true,
+    ]);
+  }
+});
+
+it.each([0, 1, 2, 3])("RM9.762 D: translation preserves 50 placed polygon verdicts, transform %i", (turn) => {
+  const pick = randomInt(97620 + turn);
+  for (let i = 0; i < 50; i++) {
+    const w = 10001 + 2 * pick(20000),
+      h = 1005 + 10 * pick(400);
+    const expected = Math.floor((w * h + 5) / 10) / 1e6;
+    const predicates = compileIntent({ totalAreaM2: { min: expected, max: expected, source } });
+    const read = (x: number, y: number) => {
+      const src = plan(
+        i % 2 ? "grid 0.1" : "",
+        `component c() { room id=a polygon (0,0) (${w / 10},0) (${w / 10},${h}) (0,${h}) }`,
+        `place c() as t at (${x},${y}) rotate ${90 * turn}${i % 3 ? " mirror x" : ""}`,
+      );
+      const summary = describe(src);
+      expect(summary.ok, src).toBe(true);
+      for (const data of [summary, JSON.parse(JSON.stringify(summary))]) {
+        expect(
+          checkPredicates(predicates, data).map((a) => a.pass),
+          src,
+        ).toEqual([true]);
+      }
+    };
+    read(0, 0);
+    read(pick(60000000) - 30000000 + 0.1, pick(60000000) - 30000000 + 0.7);
+  }
+});
+
 it("14. the minimum uncertainty interval includes both ends and stops immediately outside them", () => {
   const src = plan(room("3200x4200"), walls); // 3 × 4 m clear
   const at = (min: number) => {

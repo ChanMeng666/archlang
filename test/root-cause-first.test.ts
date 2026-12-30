@@ -693,19 +693,31 @@ describe("every number a message prints through fmtMessage is free of float nois
   });
 });
 
-describe("W_GRID_SNAPPED never quotes a shorter value that would snap elsewhere", () => {
+describe("W_GRID_SNAPPED preserves both the written decimal comparison and the actual grid result", () => {
   it.each([
     [
-      "322.5 inches on grid 1 (8191.499999999999, snapped to 8191)",
-      "grid 1\n let IN = 25.4",
-      "322.5*IN",
-      "size 8191.499999999999 x 3000 was snapped to 8191 x 3000 by `grid 1`",
+      "shortening to the tolerance boundary would move the width to the lower tick",
+      "grid 100",
+      "1849.9999990000005",
+      "size 1849.9999990000006 x 3000 was snapped to 1900 x 3000 by `grid 100`",
     ],
     [
-      "1.005 m on grid 10 (1004.9999999999999, snapped to 1000)",
+      "the exact tolerance boundary stays below the midpoint",
+      "grid 100",
+      "1849.999999",
+      "size 1849.999999 x 3000 was snapped to 1800 x 3000 by `grid 100`",
+    ],
+    [
+      "322.5 inches on grid 1 (8191.499999999999, snapped to 8192)",
+      "grid 1\n let IN = 25.4",
+      "322.5*IN",
+      "size 8191.499999999999 x 3000 was snapped to 8192 x 3000 by `grid 1`",
+    ],
+    [
+      "1.005 m on grid 10 (1004.9999999999999, snapped to 1010)",
       "grid 10",
       "1.005*1000",
-      "size 1004.9999999999999 x 3000 was snapped to 1000 x 3000 by `grid 10`",
+      "size 1004.9999999999999 x 3000 was snapped to 1010 x 3000 by `grid 10`",
     ],
     [
       "12 feet on grid 1 (3657.6000000000004, snapped to 3658)",
@@ -718,11 +730,11 @@ describe("W_GRID_SNAPPED never quotes a shorter value that would snap elsewhere"
     const d = compile(src, { noCache: true }).diagnostics.find((x) => x.code === "W_GRID_SNAPPED")!;
     expect(d.message).toBe(`Room "a" ${says}`);
   });
-  it("fmtWritten keeps every digit when the shorter form snaps elsewhere", () => {
-    const g1 = (x: number) => Math.round(x);
-    expect(fmtWritten(322.5 * 25.4, g1)).toBe("8191.499999999999");
-    expect(fmtWritten(1.005 * 1000, (x) => Math.round(x / 10) * 10)).toBe("1004.9999999999999");
-    expect(fmtWritten(12 * 304.8, g1)).toBe("3657.6");
+  it("keeps the original digits across a written tie or a change of drawn tick", () => {
+    expect(fmtWritten(322.5 * 25.4, 1)).toBe("8191.499999999999");
+    expect(fmtWritten(1.005 * 1000, 10)).toBe("1004.9999999999999");
+    expect(fmtWritten(1849.9999990000006, 100)).toBe("1849.9999990000006");
+    expect(fmtWritten(12 * 304.8, 1)).toBe("3657.6");
   });
 });
 

@@ -670,8 +670,8 @@ const fixPassRejection: FixPassRejection =
   });
 const toJson = (source: string, ds: Diagnostic[]) => ds.map((d) => diagnosticToJson(source, d));
 
-/** Standalone lint repeats the resolver's door warning. Keep compile's original per door. */
-const afterCompile = (ds: Diagnostic[]) => ds.filter((d) => d.code !== "W_DOOR_OFF_WALL");
+/** Keep compile's original off-wall warnings and fixes when combining reports. */
+const afterCompile = (ds: Diagnostic[]) => ds.filter((d) => !/^W_(DOOR|WINDOW|OPENING)_OFF_WALL$/.test(d.code ?? ""));
 
 /**
  * `lint` and `validate` attach each warning's ruleset number and its provenance (`rule`, card
@@ -1779,17 +1779,21 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Suggest topology fixes (advisory)",
       annotations: { ...TOOL_ANNOTATIONS, title: "Suggest topology fixes (advisory)" },
       description:
-        "Suggest the doors and windows a plan's room graph needs, as data; nothing is applied. For a room with no path back, a building with no entrance, a bath reachable only through a bedroom, or a windowless bedroom, it returns ready-to-paste `door`/`window` statements with a rationale, for you to choose among and insert. Each names its wall by an authored id or a unique wall category, else by absolute `at (x, y)` coordinates. Door candidates avoid furniture in the door's approach; window candidates do not consider furniture. On a plan of `level` blocks each suggestion also carries `level` (its storey) and `insertAt` (the offset of that storey's closing `}`, where its statements go), and no door to the outside is offered on a storey reached only by a stair or lift, nor onto the roof of a storey below. " +
-        "Use it when `lint` reports an unreachable room, no entrance, a bath through a bedroom or a windowless bedroom; `repair` moves furniture and never adds an opening. " +
+        "Suggest ready-to-paste `door` or `window` statements with reasons. Nothing is applied. Choose one of up to three candidates per fault. For a missing entrance, `roomId` is the first choice. Read each alternative's rationale for the room it opens into. Each candidate names its wall by an authored id or a unique wall category, else by absolute `at (x, y)` coordinates. Doors avoid furniture in the approach. Windows ignore furniture. On a plan of `level` blocks each suggestion also carries `level` (its storey) and `insertAt` (the offset of that storey's closing `}`, where its statements go), and no door to the outside is offered on a storey reached only by a stair or lift, nor onto the roof of a storey below. " +
+        "Use it when `lint` reports an unreachable room, no entrance, a bath reachable only through a bedroom or a windowless bedroom. `repair` moves furniture and never adds an opening. " +
         'Example: { "source": "plan \\"R\\" { wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close } room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
-        'Returns { ok, suggestions }; `ok:true` with an empty list means there is no fault it can place an opening for: openings need walls, so a plan without walls gets none even where `lint` warns. A plan that does not resolve is `ok:false` with `error_kind` "source" and its errors in `diagnostics`, never an empty all-clear. The same call returns the same result.',
+        'Returns { ok, suggestions } with `incomplete:true` if the step budget stopped the search. Otherwise an empty list with `ok:true` means no suitable opening was found. Openings need walls even where `lint` warns. An invalid plan returns `ok:false`, `error_kind` "source" and errors in `diagnostics`. The same call returns the same result.',
       inputSchema: { source: z.string().describe("ArchLang source.") },
     },
     hashingGuarded(async ({ source }) => {
       // `suggestTopology()` is silent on a plan that does not resolve: say why, as data.
       const errors = resolvePlan(source).diagnostics.filter((d) => d.severity === "error");
       if (errors.length > 0) return failed("source", { suggestions: [], diagnostics: toJson(source, errors) });
-      return json({ ok: true, suggestions: suggestTopology(source) });
+      let incomplete: true | undefined;
+      const suggestions = suggestTopology(source, {}, () => {
+        incomplete = true;
+      });
+      return json({ ok: true, suggestions, ...(incomplete ? { incomplete } : {}) });
     }),
   );
 

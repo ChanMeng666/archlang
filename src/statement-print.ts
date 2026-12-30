@@ -35,7 +35,7 @@ import { concat, type Doc, group, hardline, indent, join, line } from "./doc.js"
 import { segmentExprText, segmentSelectText } from "./segment-select.js";
 // Expression re-emission lives in one place (shared with the fix producers) so
 // the formatter and `arch fix` render an expression byte-identically. A bare number
-// prints through the same literal printer (`fmtSource`, lossless inside `arch fmt`).
+// prints through the same lossless literal printer.
 import { exprToSource as exprStr, numLiteral as numStr } from "./expr-source.js";
 import { ptStr, openingText, dimText, keepFormText } from "./statement-print-placed.js";
 
@@ -51,7 +51,7 @@ export type LeafStatement = Exclude<Statement, { kind: "for" | "while" | "if" | 
 
 function sizeStr(size: { w: Expr; h: Expr }): string {
   // A `WxH` literal when both are plain numbers; `<expr> x <expr>` otherwise.
-  if (size.w.t === "num" && size.h.t === "num") return `${numStr(size.w.value)}x${numStr(size.h.value)}`;
+  if (size.w.t === "num" && size.h.t === "num") return `${exprStr(size.w)}x${exprStr(size.h)}`;
   return `${sideStr(size.w)} x ${sideStr(size.h)}`;
 }
 
@@ -138,17 +138,18 @@ export function wallHeadStr(s: WallNode): string {
     if (s.materialScale !== undefined) head += ` scale ${exprStr(s.materialScale)}`;
     if (s.materialAngle !== undefined) head += ` angle ${exprStr(s.materialAngle)}`;
   }
-  // The vertical datum, last before the body — the grammar's own order, so
+  // Keep the vertical datum after the material, in grammar order, so
   // `fmt` stays a fixed point. Dropping it would silently return a 2200 parapet as a
   // full-height wall.
   if (s.height !== undefined) head += ` height ${exprStr(s.height)}`;
   // `status` (B3a) follows `height`, as the parser reads it; dropping it would return a
   // demolished wall as a standing one.
   if (s.status !== undefined) head += ` status ${s.status}`;
-  // `retaining` (BW15.4) follows `status`, as the parser reads it.
+  // `retaining` (BW15.4) prints after `status` in either reading.
   if (s.retaining !== undefined) head += ` retaining ${s.retaining.side}`;
-  // `load_bearing` (RM9.63) may stand anywhere among the head clauses; printed last.
+  // `load_bearing` (RM9.63) may stand among the head clauses, before a measured face.
   if (s.loadBearing) head += " load_bearing";
+  if (s.face) head += ` face ${s.face.side}`;
   return head;
 }
 
@@ -191,7 +192,7 @@ export function stripRoomStr(r: StripRoomChild): string {
   if (r.cross !== undefined) {
     size =
       r.main.t === "num" && r.cross.t === "num"
-        ? `${numStr(r.main.value)}x${numStr(r.cross.value)}`
+        ? `${exprStr(r.main)}x${exprStr(r.cross)}`
         : `${exprStr(r.main)} x ${exprStr(r.cross)}`;
   } else {
     size = exprStr(r.main);
@@ -346,7 +347,7 @@ export function statementText(s: LeafStatement): Doc {
       );
     case "void": {
       // Both spellings and the `rail` clause come back as written (edge numbers through
-      // `fmtSource`, so `fmt` re-parses to the same edges).
+      // the source printer, so `fmt` re-parses to the same edges).
       const shape = s.polygon
         ? `polygon ${s.polygon.map(ptStr).join(" ")}`
         : `at ${ptStr(s.at!)} size ${sizeStr(s.size!)}`;

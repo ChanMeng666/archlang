@@ -42,9 +42,12 @@
  * the outside-lot pieces, the union's two passes and one step per lot vertex for the first
  * measured ratio, and per setback its lot edges × outline edges. A storey past {@link MAX_SITE_SHELL_SEGMENTS}, or a pass past
  * {@link MAX_KEEP_SITE_TESTS}, is not read (`too-much-work`). The storeys' outlines, the
- * outside-lot reading and the union are made once, however many site keeps the plan writes.
+ * outside-lot reading, lot area and union are made once, however many site keeps the plan writes.
+ * The integer comparison adds one step per outline edge for a single footprint or per
+ * storey for FAR. Union pieces use their prepaid pass above.
  */
 
+import { wallSurvey } from "./ir/wall-survey.js";
 import { readTerrain, terrainMissesPlan } from "./terrain.js";
 import { COMPASS_DIRECTIONS, type CompassWord, type NorthDir, type Point } from "./ast.js";
 import { northQuarterTurns } from "./algebra/d4.js";
@@ -58,6 +61,7 @@ import {
   edgeToLoops,
   type LotEdge,
   lotArea,
+  SiteArea,
   outlineArea,
   outsideLot,
   unionArea,
@@ -77,7 +81,8 @@ import {
   type MeasureSiteKeeps,
   type SiteKeepReader,
 } from "./keep.js";
-import { fmt3, fmt6, fmtHalfLattice as mmText } from "./num-format.js";
+import { decimalPair, fmt3, fmt6, fmtHalfLattice as mmText } from "./num-format.js";
+import { twiceGridArea } from "./measurement-grid.js";
 import { diffH, figures } from "./keep-figures.js";
 import { fmtMillionths, fmtMillionthsPercent } from "./num-format-ratio.js";
 
@@ -91,10 +96,13 @@ const MAX_OPEN_NAMED = 6;
 const NO_DRAWN_ENDS: DrawnEnds = new Map();
 
 /** A count of 0.000001 as a percentage, exact. */
-const pctText = (q: number): string => `${fmtMillionthsPercent(q)}%`;
-const ratioText = (q: number): string => fmtMillionths(q);
-/** A ratio on the 0.000001 lattice, once. */
-const ratioQ = (v: number): number => Math.round(v * 1e6);
+const pctText = (q: bigint): string => `${fmtMillionthsPercent(q)}%`;
+const ratioText = (q: bigint): string => fmtMillionths(q);
+/** Put both decimal areas (or a limit and its unit) on the same integer
+ * scale before dividing. An exact half millionth goes up (ADR 0038). */
+function ratioQ([n, d]: [bigint, bigint]): bigint {
+  return (2_000_000n * n + d) / (2n * d);
+}
 
 /**
  * The page direction the street lies in, a unit vector with +y down. `north` is the page bearing
@@ -159,6 +167,7 @@ const UNKNOWN_TEXT: Record<string, string> = {
   "exterior-walls-enclose-nothing": "a run of exterior walls encloses nothing, so it is no building that can be read",
   "ring-inside-building-unread":
     "an exterior ring stands inside a building with no room in it, so whether it is a court or floor is not known",
+  "zero-lot-area": "the lot has no area at the precision of this check",
   "no-building": "no storey has exterior walls that close into a building",
   "too-much-work": "the outlines are past the size this check reads",
 };
@@ -298,7 +307,7 @@ const measureSiteKeeps: MeasureSiteKeeps = (storeys, frame, ring) => {
   };
 
   /** Coverage and FAR share one denominator. Setbacks and unknown ratios need none. */
-  let lotMm2: number | undefined;
+  let lotReading: { mm2: number; twice: bigint } | undefined;
 
   /** Whether any building stands partly outside the lot: one reading for every keep. */
   let outside: boolean | "too-much-work" | undefined;
@@ -316,11 +325,13 @@ const measureSiteKeeps: MeasureSiteKeeps = (storeys, frame, ring) => {
     return outside;
   };
 
+  const coverageGrid = new SiteArea();
+
   /** The ground the storeys cover together: one union for every `site coverage` of the plan. */
   let covered: number | "too-much-work" | undefined;
   const coveredOf = (known: readonly { loops: EdgeLoop[]; edges: number }[]): number | "too-much-work" => {
     if (covered !== undefined) return covered;
-    // Storeys with one outline are one region: the usual case costs no pass at all.
+    // Storeys with the same outline need just one reading.
     const distinct: EdgeLoop[][] = [];
     const seen = new Set<string>();
     for (const f of known) {
@@ -330,7 +341,7 @@ const measureSiteKeeps: MeasureSiteKeeps = (storeys, frame, ring) => {
       seen.add(key);
       distinct.push(f.loops);
     }
-    covered = unionArea(distinct, chargeSteps, MAX_KEEP_SITE_TESTS);
+    covered = unionArea(distinct, chargeSteps, MAX_KEEP_SITE_TESTS, coverageGrid);
     return covered;
   };
 
@@ -389,14 +400,17 @@ const measureSiteKeeps: MeasureSiteKeeps = (storeys, frame, ring) => {
           note("no-lot-edge-on-side");
           return { side: w.side, requiredH, edges: 0 };
         }
+        const decision = { mm: Infinity };
         let d = Infinity;
-        for (const e of on) for (const f of known) d = Math.min(d, edgeToLoops(e.a, e.b, f.loops));
+        for (const e of on) for (const f of known) d = Math.min(d, edgeToLoops(e.a, e.b, f.loops, decision));
         // The difference on the lattice once, as every residual is.
         const measuredH = keepHalfOf(d);
-        const h = diffH({ raw: d, centre: false }, { raw: w.mm, centre: false });
+        const h = diffH({ raw: decision.mm, centre: false }, { raw: w.mm, centre: false });
         if (measuredH - requiredH !== h) {
           chargeSteps(1);
-          displays.set(w.side, figures({ raw: d, h: measuredH }, { raw: w.mm, h: requiredH }, h));
+          // Keep the original face unless its printed distance contradicts the rounded margin.
+          const raw = diffH({ raw: d, centre: false }, { raw: w.mm, centre: false }) === h ? d : decision.mm;
+          displays.set(w.side, figures({ raw, h: measuredH }, { raw: w.mm, h: requiredH }, h));
         }
         return { side: w.side, requiredH, measuredH, h, edges: on.length };
       });
@@ -432,26 +446,32 @@ const measureSiteKeeps: MeasureSiteKeeps = (storeys, frame, ring) => {
       }
     } else {
       const coverage = node.form === "site-coverage";
-      const limit = ratioQ(rec.site!.max!);
-      res.ratio = { limit };
+      const limit = ratioQ(decimalPair(rec.site!.max!, coverage ? 100 : 1));
+      res.ratio = { limit: Number(limit) };
+      const grid = coverage ? coverageGrid : new SiteArea();
       let area: number | "too-much-work" | undefined;
       if (known.length > 0) {
         if (coverage) area = coveredOf(known);
         else {
-          chargeSteps(known.reduce((n, f) => n + f.edges, 0));
-          area = known.reduce((s, f) => s + outlineArea(f.loops), 0);
+          // One pass for the displayed area and one for the integer comparison.
+          chargeSteps(2 * known.reduce((n, f) => n + f.edges, 0));
+          area = known.reduce((s, f) => s + outlineArea(f.loops, grid), 0);
         }
       }
       if (area === "too-much-work") note("too-much-work");
-      if (typeof area !== "number") res.unmeasured = true;
-      else {
-        if (lotMm2 === undefined) {
-          chargeSteps(ring.length);
-          lotMm2 = lotArea(ring);
-        }
-        const measured = ratioQ(area / lotMm2);
-        res.ratio = { measured, limit, residual: limit - measured };
-        res.h = limit - measured;
+      if (typeof area === "number" && !lotReading) {
+        chargeSteps(ring.length);
+        // Keep the lot area for the hint and the integer denominator for both decisions.
+        lotReading = { mm2: lotArea(ring), twice: twiceGridArea(ring) };
+      }
+      if (typeof area !== "number" || !lotReading?.twice) {
+        if (typeof area === "number") note("zero-lot-area");
+        res.unmeasured = true;
+      } else {
+        const { mm2: lotMm2, twice } = lotReading;
+        const measured = ratioQ(grid.curved ? decimalPair(area, Number(twice) / 2e12) : [grid.twice, twice]);
+        res.h = Number(limit - measured);
+        res.ratio = { measured: Number(measured), limit: Number(limit), residual: res.h };
         if (measured > limit)
           broken = coverage
             ? `This keep holds the buildings to at most ${pctText(limit)} of the lot; they cover ${pctText(measured)}, ${pctText(measured - limit)} of the lot over.`
@@ -520,4 +540,8 @@ const measureSiteKeeps: MeasureSiteKeeps = (storeys, frame, ring) => {
 };
 
 /** One site reader for the package and the playground's on-demand site chunk. */
-export const siteKeepReader: SiteKeepReader = Object.assign(measureSiteKeeps, { readTerrain, terrainMissesPlan });
+export const siteKeepReader: SiteKeepReader = Object.assign(measureSiteKeeps, {
+  readTerrain,
+  terrainMissesPlan,
+  wallSurvey,
+});

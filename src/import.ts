@@ -378,14 +378,18 @@ function loadModule(
   // import site as the module's own code and `<path>:<line>:<col>`. Never the module's
   // message: a parse message quotes the offending token, and a file the import reached is
   // not necessarily one the importer may read, so the token was an oracle on its content.
-  // (Most warnings are dropped — see below for the two named exceptions.)
+  // (Most warnings are dropped — see below for the language deprecations.)
   for (const d of pdiags) {
     if (d.severity === "error") {
       const at = d.span ? offsetToLineCol(src, d.span.start) : undefined;
       const where = at ? `${path}:${plainDigits(at.line)}:${plainDigits(at.col)}` : path;
       const code = d.code ?? "E_PARSE";
       diag("E_IMPORT_PARSE", `In module "${path}": ${code} at ${where} (run \`archlang explain ${code}\`)`);
-    } else if (d.code === "W_WHILE_DEPRECATED" || d.code === "W_REASSIGN_DEPRECATED") {
+    } else if (
+      d.code === "W_WHILE_DEPRECATED" ||
+      d.code === "W_REASSIGN_DEPRECATED" ||
+      d.code === "W_BOOLEAN_NAME_DEPRECATED"
+    ) {
       // W7: forwarded (unlike every other module warning) because the deprecation is
       // about the LANGUAGE FORM, not this plan's own content — an importer should still
       // learn a library it pulled in uses a construct scheduled for removal. Tagged with

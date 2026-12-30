@@ -52,7 +52,7 @@ import type { Diagnostic, FixSuggestion, Span } from "./diagnostics.js";
 import type { Expr } from "./expr.js";
 import type { WallSegment } from "./geometry.js";
 import type { RWall } from "./ir.js";
-import { fmt3, fmtMessage } from "./num-format.js";
+import { fmt3, fmtMessage, plainDigits } from "./num-format.js";
 import { evaluateIn } from "./evaluator.js";
 import { ownStatement } from "./fix-producers.js";
 import type { ParseCtx, ResolveCtx } from "./registry.js";
@@ -404,13 +404,13 @@ export function resolveOpeningHeights(
             (authoredHere ? "" : ` ${inheritedNote}`),
       ],
       ...(span ? { span } : {}),
-      ...(fits && written !== undefined && clauses.headSpan && ownStatement(ctx)
+      ...(fits && isDrawableHeight(wallHeight) && written !== undefined && clauses.headSpan && ownStatement(ctx)
         ? {
             fixes: [
               {
                 title: `lower the head to the wall's own height (${fmtMessage(wallHeight)} mm)`,
                 applicability: "machine-applicable" as const,
-                edits: [{ span: clauses.headSpan, newText: `head ${wallHeight}` }],
+                edits: [{ span: clauses.headSpan, newText: `head ${plainDigits(wallHeight)}` }],
               },
             ],
           }

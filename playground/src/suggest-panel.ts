@@ -10,14 +10,20 @@
 import { escapeHtml } from "./escape.js";
 import type { Suggestion } from "archlang";
 
-export function renderSuggest(el: HTMLElement, suggestions: Suggestion[]): void {
+export function renderSuggest(
+  el: HTMLElement,
+  { suggestions, incomplete }: { suggestions: Suggestion[]; incomplete: boolean },
+): void {
   el.hidden = false;
+  const notice = incomplete ? `<p class="repair-note">Search incomplete. The step budget was reached.</p>` : "";
   if (suggestions.length === 0) {
-    el.innerHTML = `<p class="repair-none">Nothing to suggest — no unreachable room or windowless bedroom.</p>`;
+    el.innerHTML =
+      notice || `<p class="repair-none">Nothing to suggest — no unreachable room or windowless bedroom.</p>`;
     return;
   }
 
   el.innerHTML =
+    notice +
     `<div class="repair-head"><strong>Suggestions — ${suggestions.length} fault${suggestions.length === 1 ? "" : "s"}</strong>` +
     `<span class="repair-note">advisory: pick one, nothing is applied for you</span></div>` +
     suggestions

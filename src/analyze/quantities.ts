@@ -39,7 +39,7 @@ import { type EdgeLoop, loopBBox, loopsContain, PointInterner, unionBBox, wallBa
 import { segmentsOfWall } from "../geometry.js";
 import type { RDoor, ResolvedPlan, RRoom, RWall, RWindow } from "../ir.js";
 import type { WallStatus } from "../grammar/tokens.js";
-import { fmt0, roundArea } from "../num-format.js";
+import { fmt0, roundArea, roundHundredths } from "../num-format.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands, withNetAreaBudget } from "./net-area-memo.js";
 import { meteredRoomFigure, storeyFigureAdmit } from "./net-area-figures.js";
 import {
@@ -280,7 +280,7 @@ export function roomNetPerimeter(
  * printed figure gives the figure a reader computes by hand.
  */
 export function withWaste(floorM2: number, pct: number): number {
-  return Math.round((Math.round(floorM2 * 100) * (100 + pct)) / 100) / 100;
+  return roundHundredths((Math.round(floorM2 * 100) * (100 + pct)) / 10_000);
 }
 
 /** Aggregate after measuring the standing solid once. Face credits correspond to runs by index. */

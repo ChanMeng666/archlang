@@ -42,7 +42,7 @@ import { failExpected, failNear, missingClause, readClauses, type TailClause } f
 import { PLAIN_SHEET_TEXT, type SheetText } from "../sheet-text.js";
 import type { RenderSizes, SceneNode, ScenePrim } from "../scene.js";
 import type { RBoards, RelConstraint, RRoom } from "../ir.js";
-import { chargeSteps, closest } from "../expr.js";
+import { chargeSteps, closest, MAX_EVAL_STEPS } from "../expr.js";
 import { fixesFrom, ownStatement, roomAlignAxisFix, roomAlignFix } from "../fix-producers.js";
 import { noteIdUse, recordWordSpan, wordSpanOf } from "../id-spans.js";
 import { type ClearEdge, type ClearInput, recordClearInput, refuseClear, SHARED_EDGE } from "../room-clear.js";
@@ -1339,18 +1339,64 @@ function validationEdges(edges: EdgeLoop): EdgeLoop {
  * out by the zero-area check. */
 function curvedSelfIntersects(edges: EdgeLoop): boolean {
   const n = edges.length;
-  chargeSteps(n + netAreaPairWork(n));
+  const all = netAreaPairWork(n);
+  const small = n + all <= MAX_EVAL_STEPS / 2;
+  chargeSteps(small ? n + all : n);
   const curves = curvesOfLoop(edges);
+  type Interval = { i: number; low: number; high: number };
+  let order: Interval[] | undefined;
+  if (!small) {
+    // Prepay the broad phase in two instalments. Projection and counting
+    // come first, then the balance of the cheaper of a sweep and the
+    // original all-pairs check. Neither choice can cost more than the latter.
+    const planning = 4 * (4 * n + 2 * Math.ceil(n * Math.log2(n)));
+    chargeSteps(planning);
+    let work = all;
+    for (const [x, y] of [
+      [1, 0],
+      [0, 1],
+      [1, 1],
+      [1, -1],
+    ] as const) {
+      // A diagonal can lose ON_MM on each axis, plus rounding at model scale.
+      const pad = x && y ? 2 * ON_MM + 1e-7 : ON_MM;
+      const starts = curves
+        .map(({ box: b }, i) => ({
+          i,
+          low: x * b.minX + y * (y < 0 ? b.maxY : b.minY),
+          high: x * b.maxX + y * (y < 0 ? b.minY : b.maxY) + pad,
+        }))
+        .sort((a, b) => a.low - b.low);
+      const ends = starts.map((s) => s.high).sort((a, b) => a - b);
+      let expired = 0;
+      let cost = planning + n;
+      for (let k = 0; k < n; k++) {
+        while (ends[expired]! < starts[k]!.low) expired++;
+        cost += k - expired;
+      }
+      if (cost < work) {
+        work = cost;
+        order = starts;
+      }
+    }
+    chargeSteps(work - planning);
+  }
   let joint: Point | undefined;
   let hit = false;
   const cut = (p: Point) => {
     chargeSteps(1);
     if (!joint || Math.hypot(p.x - joint.x, p.y - joint.y) > ON_MM) hit = true;
   };
-  for (let i = 0; i < n; i++) {
-    const a = edgeStart(edges[i]!);
-    for (let j = i + 1; j < n; j++) {
+  for (let k = 0; k < n; k++) {
+    const first = order ? order[k]!.i : k;
+    for (let l = k + 1; l < n; l++) {
+      if (order && order[l]!.low > order[k]!.high) break;
+      const second = order ? order[l]!.i : l;
+      // Preserve argument order and adjacency in the original ring.
+      const i = Math.min(first, second);
+      const j = Math.max(first, second);
       if (!boxesMeet(curves[i]!.box, curves[j]!.box, ON_MM)) continue;
+      const a = edgeStart(edges[i]!);
       const b = edgeStart(edges[j]!);
       // curveCrossings only records interior cuts, not endpoint-to-endpoint hits.
       if (a.x === b.x && a.y === b.y) return true;

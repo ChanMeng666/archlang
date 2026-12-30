@@ -174,7 +174,7 @@ test.describe("make your own", () => {
     for (const name of ["Open in Claude ↗", "Open in ChatGPT ↗"]) {
       const chat = ask.getByRole("link", { name });
       await expect(chat).toHaveAccessibleDescription(
-        "These links put this plan in the chat host's URL, so the host's servers receive it, and the host may send it as your first message. A plan too long for a URL is copied instead, for you to paste. To keep the plan off every server, use Copy full link in Share; Copy short link stores it on archlang.uk's server.",
+        "These links put this plan in the chat host's URL, so the host's servers receive it, and the host may send it as your first message. A plan too long for a URL is copied instead, for you to paste. To keep the plan off every server, use Copy full link in Share & export. Copy short link stores it on archlang.uk's server.",
       );
       await expect(chat).toHaveAttribute("data-ready", "true");
       await expect(chat).toHaveAttribute("href", /\?q=/);
