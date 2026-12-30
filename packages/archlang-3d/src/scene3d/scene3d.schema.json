@@ -478,6 +478,10 @@
         "lift": {
           "$ref": "#/$defs/um",
           "description": "Lift of the floor finish over an earlier overlapping room's (V-GEO-05): 500 um per step; absent when none."
+        },
+        "floorOffset": {
+          "type": "integer",
+          "description": "The room's floor_offset in micrometres over this storey's floor; absent when the plan wrote none or wrote 0."
         }
       }
     },
@@ -639,6 +643,25 @@
         "mirror": {
           "const": true,
           "description": "A sliding or glazed_sliding door a place reflects: its panels swap tracks."
+        },
+        "floorOffset": {
+          "type": "integer",
+          "description": "The finished floor this opening's sill and head are measured from, micrometres over the storey; absent when that floor is the storey's."
+        },
+        "steps": {
+          "type": "object",
+          "required": ["risers", "going", "rise", "face", "into", "along", "width"],
+          "additionalProperties": false,
+          "properties": {
+            "risers": { "type": "integer", "minimum": 1 },
+            "going": { "$ref": "#/$defs/um" },
+            "rise": { "$ref": "#/$defs/um" },
+            "face": { "$ref": "#/$defs/pt" },
+            "into": { "$ref": "#/$defs/pt" },
+            "along": { "$ref": "#/$defs/pt" },
+            "width": { "$ref": "#/$defs/um" }
+          },
+          "description": "Interior steps of a passage between rooms at different floors."
         },
         "lift": {
           "type": "object",

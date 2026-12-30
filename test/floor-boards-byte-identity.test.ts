@@ -68,6 +68,7 @@ const BASELINE: [string, string][] = WHOLE.digestFirst([
   "examples/relational.arch",
   "examples/remodel.arch",
   "examples/sheet-notes.arch",
+  "examples/split-level-house.arch",
   "examples/studio.arch",
   "examples/terrace-row.arch",
   "examples/themed.arch",

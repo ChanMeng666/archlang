@@ -91,6 +91,11 @@ export interface Floor {
   /** How far (µm) the floor finish is lifted because it overlaps an earlier room's (V-GEO-05,
    *  `W3D_FLOOR_OVERLAP`): 0.5 mm per step, absent when it overlaps none. */
   lift?: Um;
+  /**
+   * The room's `floor_offset`, µm over this storey's floor (positive up). Absent when the
+   * plan wrote none, or wrote 0: a plan without the clause stays as it was.
+   */
+  floorOffset?: Um;
 }
 
 /**
@@ -159,6 +164,26 @@ export interface Opening {
   width: Um;
   sill: Um;
   head: Um;
+  /**
+   * The finished floor this opening's `sill` and `head` are measured from, µm over the
+   * storey's floor. Absent when that floor is the storey's. A window takes its room; a
+   * door or passage between two rooms takes the higher; an exterior door takes its room.
+   * A landing door keeps the storey.
+   */
+  floorOffset?: Um;
+  /**
+   * Interior steps of a passage between rooms at different floors, as the core settled
+   * them. Absent when the passage wrote none, or is a single threshold.
+   */
+  steps?: {
+    risers: number;
+    going: Um;
+    rise: Um;
+    face: Pt;
+    into: Pt;
+    along: Pt;
+    width: Um;
+  };
   hinge?: "left" | "right";
   swing?: "in" | "out";
   slide?: "left" | "right" | "both";

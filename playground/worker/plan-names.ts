@@ -24,6 +24,7 @@ export const PLAN_NAMES: readonly string[] = [
   "bungalow",
   "courtyard-house",
   "courtyard-family",
+  "split-level-house",
   "townhouse",
   "two-storey",
   "turning-stair",

@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added
+
+- A room's `floor_offset` moves that room's slab and floor finish, and the
+  furniture and columns that stand in it. Walls start at the lowest floor beside
+  them and keep their tops. A window's sill and head, and a door or passage, are
+  measured from that floor. Sections and elevations label each distinct room
+  floor. A plan that writes no `floor_offset` builds as before.
+
 ### Fixed
 
 - A section along a roof window's side now cuts the lining on the same side

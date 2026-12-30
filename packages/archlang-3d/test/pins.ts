@@ -225,6 +225,7 @@ export const NO_STEPS_MESHES: Readonly<Record<string, string>> = {
   "relational.arch": "dfb07b55eb0c9a9245b1b1befde97e5960ce657dfb3c0e8ea68774b3ac84ea91", // RM8.6c: a passage has its lining and casing (was 9d11c6d6)
   "remodel.arch": "ed3c657b58919b14e97e0f3c3d77330f976e98ce4ee4af40dfee95626abec83f",
   "sheet-notes.arch": "5abc4e3d09c8496d45b9d3b5a18acdd20a1f2cb7b19ea20e4c93c4ca6aa28e42",
+  "split-level-house.arch": "1d021cd807bbb70fa9e58c79629924e56ed4d63e5c2c05c9fc4f5967a73a1a52",
   "studio.arch": "4bf7c9c425a909b7fba1d5194103768889c04b4da37b02b0e487a7a11de7da5d",
   "terrace-row.arch": "1f00c95aecaee640d4a2d7e8402842698e0de04089c077025aed70b7f4a0fefd",
   "themed.arch": "3ce4a1ed78d282ba29df63ec76cae5342e2ca06e660b3e5d4f0445f846d9de2e",

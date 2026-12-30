@@ -103,6 +103,8 @@ export const LINING = digestTable("LINING", [
   ["6a34971756147b4fe45b8e3d55cb3042647d04f407b86e05e3253ab7e48a108f", "examples/sheet-notes.arch"],
 
   // RM9.299: fridge redrawn (was 9db92264)
+  ["d91b4c895a5ebaecd898f101610d40bf3f72037a38fcaec9f8961056e7acef35", "examples/split-level-house.arch"],
+
   ["801ad2e1649925be60fa04c8a80d3c028c4eaaa7d06cd2551726c9916d86d03f", "examples/studio.arch"],
 
   // RM1.5b: the north arrow's last decimal rounds a half away from zero (was c3ce52b7); RM9.299: fridge redrawn (was 40188b78)

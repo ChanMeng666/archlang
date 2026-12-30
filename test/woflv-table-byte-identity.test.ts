@@ -345,6 +345,7 @@ const BASELINE: [string, string, string][] = [
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 7286de06)
   [
+    "examples/split-level-house.arch",
     "examples/studio.arch",
     // RM9.299: fridge redrawn (was f86d0c3f) — DXF
     // RM9.536: no line across a doorway; extents and view (was d65e6bc4) — DXF

@@ -172,6 +172,8 @@ export const BASELINE: [string, string][] = [
 
   ["sheet-notes", "8748661f30b27471a0b67f7e425a6fbf17a60481170a24835936b3483057800f"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 128c2231). issued sheet note (was 309077f2); net room stamps and basis note (was be47513b); SR7.37 (was 3178042f; tag fill); re-measured, see header
 
+  ["split-level-house", "1c36b81c8986d376f8b5f5919a0271a73e82abda20da07dc8cca7f5772c6e855"], // added with the example
+
   ["studio", "590b85bc1e34382abafec99e5ce473e5e3dac6e0365d04480773108bd8c9c21c"], // RM9.299: fridge redrawn (was 6801857b). net room stamps and basis note (was 47a9cb18); PS2.11e, see header; CV11-examples (was c1b79a49): example source edited (hob landings added)
 
   ["terrace-row", "53b9ad3b13354d6cdfe93420ac39023682324af6d428227b78b9a253b9c25ec6"], // RM9.667: round deducted stamps once (was b527df91). RM1.5b: the north arrow's last decimal rounds a half away from zero (was d1632874). RM9.299: fridge redrawn (was bda639d4). Net stamp precision (was f9d2379c). single rounding of room stamps (was bda639d4); net room stamps and basis note (was 91d19e70); re-measured, see header; CV08 (was ec839a41): example source edited (sofa turned to face the room); CV11-examples (was 1a7bbcde): example source edited (hob landings added)
@@ -260,6 +262,8 @@ export const SEMANTIC_BASELINE: [string, string][] = [
   ["remodel", "199fb7fa695068f4dcfc6aa701cb75721c466b0547668064e717ee43f9944a9b"], // added with the example, see header; `centreline_at`, see header; CV13 (was b6eba3f1): example source edited (chairs added); CV11-examples (was 98186703): example source edited (hob landings added); RM9.41 (was 604515ef): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
 
   ["sheet-notes", "148de5f5a58fb9533999df816a742074ec901216e3b9fb78eff338b91633a4b8"], // added with the example, see header
+
+  ["split-level-house", "217d6ea751b11b481b600aea199c5532b297228b3b2ff394519400188f85f078"], // added with the example
 
   ["studio", "6509e91238c9700df2f7f66be02dff2a62421390d53f2e28ca77a172c725dcdb"], // CV11-examples (was 8ec08c91): example source edited (hob landings added); RM9.41 (was b37613ed): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
 

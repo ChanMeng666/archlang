@@ -1,0 +1,26 @@
+# A house on a contoured site: the kitchen floor is 300 mm above the living room,
+# still one storey. Two 150 mm risers stand in the living room at the passage.
+# `describe().heights.rooms[]` reports each floor; `--overlay floor-levels` prints
+# the tags. The 3D preview moves the kitchen slab, window and furniture with that floor.
+plan "Split-level house" {
+  units mm
+  grid 50
+  north up
+  dims auto overall
+
+  room id=living at (0,0) size 4000x4500 label "Living" uses living
+  room id=kitchen right-of living gap 0 size 3000x4500 label "Kitchen" uses kitchen floor_offset 300
+  walls from rooms exterior 150 partition 100
+
+  door id=front on living.bottom at center width 1000 swing into living
+  opening id=pass between living and kitchen at center width 1600 steps risers 2 going 300
+  window id=w1 on kitchen.top width 1500 sill 1100 head 2100
+  window id=w2 on living.left at center width 1200 sill 900 head 2100
+
+  furniture id=sofa sofa at (400,400) size 1800x900 in living
+  furniture id=sink kitchen_sink in kitchen anchor top-right flush size 800x600
+  furniture id=stove stove in kitchen anchor top-left flush size 600x600
+  furniture id=counter counter in kitchen anchor bottom flush size 1800x600
+
+  section A (500,2250)->(6500,2250) look north
+}

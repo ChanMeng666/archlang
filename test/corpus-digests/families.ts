@@ -108,6 +108,8 @@ export const FAMILIES = digestTable("FAMILIES", [
   ["c215d67a468f2ddac5ec5934f788ffd917a0e27ea8e162fabe9cfd4548b7e849", "examples/sheet-notes.arch"],
 
   // RM9.299: fridge redrawn (was d2e8dd20). net room stamps and basis note (was a8312d30); CV11-examples (was 1d9c8a9a): example source edited (hob landings added)
+  ["a6ef96706bfb79b02138b162b31682654840f0ed61b235d5b850f789784a2a2a", "examples/split-level-house.arch"],
+
   ["263188421ddea80325e226e48eff148943237baa75723d8a3b57f14736f124c5", "examples/studio.arch"],
 
   // RM1.5b: the north arrow's last decimal rounds a half away from zero (was be601957); RM9.299: fridge redrawn (was 8018826c); Net stamp precision (was 73415ca9). single rounding of room stamps (was 8018826c); net room stamps and basis note (was 8401b7ca); CV08 (was 7784e0a7): example source edited (sofa turned to face the room); CV11-examples (was c43011c1): example source edited (hob landings added)

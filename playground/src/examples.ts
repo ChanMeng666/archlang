@@ -44,6 +44,7 @@ import knobFlat from "../../examples/knob-flat.arch?raw";
 import accessible from "../../examples/accessible.arch?raw";
 import themed from "../../examples/themed.arch?raw";
 import materials from "../../examples/materials.arch?raw";
+import splitLevelHouse from "../../examples/split-level-house.arch?raw";
 import { LARGE_EXAMPLES } from "./large-examples.js";
 
 // ───────────────────────────────────────────────────────────────────────────────
@@ -180,6 +181,12 @@ const EXAMPLE_ROWS = [
     "Courtyard Family House",
     "Homes",
     "A family house round an open courtyard, furnished with pieces no other example draws: bunk beds and a crib, a hot tub and a fire pit.",
+  ],
+  [
+    "split-level-house",
+    "Split-level House",
+    "Homes",
+    "A house on a contoured site whose kitchen floor stands 300 mm above the living room, joined by two risers.",
   ],
   [
     "townhouse",
@@ -432,6 +439,7 @@ const SOURCES: Record<string, string> = {
   bungalow,
   "courtyard-house": courtyardHouse,
   "courtyard-family": courtyardFamily,
+  "split-level-house": splitLevelHouse,
   townhouse,
   "two-storey": twoStorey,
   "furnished-flat": furnishedFlat,

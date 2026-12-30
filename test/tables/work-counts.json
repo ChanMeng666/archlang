@@ -584,6 +584,26 @@
       "labelChainReads": 0,
       "labelLeaders": 0
     },
+    "examples/split-level-house.arch": {
+      "steps": 365,
+      "drawUnits": 159,
+      "elements": 12,
+      "leafDoorPairs": 0,
+      "boundaryRunTests": 0,
+      "navCells": 3150,
+      "tableSeatTests": 0,
+      "stairVoidTests": 0,
+      "seatWallTests": 5,
+      "hobLandingTests": 2,
+      "inLineRunTests": 26,
+      "joinerySplitTests": 82,
+      "joineryClassifyReads": 205,
+      "joineryWindingReads": 734,
+      "openingTagTests": 0,
+      "labelRelocations": 0,
+      "labelChainReads": 0,
+      "labelLeaders": 0
+    },
     "examples/studio.arch": {
       "steps": 498,
       "drawUnits": 259,

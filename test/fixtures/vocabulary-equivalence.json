@@ -1967,6 +1967,20 @@
       "room_type": "Storage"
     }
   ],
+  "examples/split-level-house.arch": [
+    {
+      "id": "living",
+      "label": "Living",
+      "uses": ["living"],
+      "room_type": "LivingRoom"
+    },
+    {
+      "id": "kitchen",
+      "label": "Kitchen",
+      "uses": ["kitchen"],
+      "room_type": "Kitchen"
+    }
+  ],
   "examples/studio.arch": [
     {
       "id": "r_living",

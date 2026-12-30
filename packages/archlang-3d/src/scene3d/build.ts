@@ -56,6 +56,7 @@ import type { Dormered, RoofValleys } from "./roof-valleys.js";
 import { fits } from "./validate.js";
 import { fitLandingDoors, openLandingDoors } from "./landing-doors.js";
 import { FLOOR_OVERLAP_MIN_UM2, floorLifts, floorOverlaps, overlapArea, overlapWith } from "./overlap.js";
+import { floorOffsetOf, openingFloorOf, passageFlightOf } from "./floor-offset.js";
 import type {
   Assumption,
   Axis,
@@ -247,6 +248,7 @@ function floorOf(r: RRoom, tol: number): Floor {
     // `floor boards` is timber laid straight: the preview lays the timber finish;
     // the board layout stays the plan drawing's.
     ...(r.floor !== undefined ? { pattern: r.floor } : r.boards !== undefined ? { pattern: "timber" } : {}),
+    ...(floorOffsetOf(r) === undefined ? {} : { floorOffset: floorOffsetOf(r) as number }),
   };
 }
 
@@ -595,6 +597,12 @@ function wallsAndOpenings(
       ...(door?.slide ? { slide: door.slide } : {}),
       ...(door ? slidOpen(door, mirroredDoors) : {}),
       ...(door?.lift ? { lift: liftOf(door.lift, um(head) - um(sill)) } : {}),
+      ...(() => {
+        const flight = passageFlightOf(
+          el?.kind === "door" || el?.kind === "opening" ? (el as RDoor | ROpening) : undefined,
+        );
+        return flight ? { steps: flight } : {};
+      })(),
     });
     cutsOf.set(cut.wall, [...(cutsOf.get(cut.wall) ?? []), id]);
   }
@@ -827,6 +835,12 @@ function levelOf(
     });
     return { ...f, lift };
   });
+  const hostOf = new Map(walls.map((w) => [w.id, w] as const));
+  for (let i = 0; i < openings.length; i++) {
+    const o = openings[i] as Opening;
+    const rise = openingFloorOf(o, floors, hostOf.get(o.host));
+    if (rise !== undefined) openings[i] = { ...o, floorOffset: rise };
+  }
   // The core names the roof, not the plane. Locate the centre on the unrounded surfaces
   // retained by roofOf, so a dropped plane never shifts a later window's index.
   const retained = new Map<string, RRoofSurface[]>();

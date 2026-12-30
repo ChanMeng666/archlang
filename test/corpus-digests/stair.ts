@@ -109,6 +109,8 @@ export const STAIR = digestTable("STAIR", [
   ["9e28318b5f714502010c71a4084c80babbdbbad229b75bebc9b4a6db2aa09c9e", "examples/sheet-notes.arch"],
 
   // RM9.299: fridge redrawn (was 7359251f). net room stamps and basis note (was c17a9171); CV11-examples (was f6a6a81f): example source edited (hob landings added)
+  ["115d19ea504b2d423cd5bc605997bf83343ea0c6fe4dcc22796b616836b908c3", "examples/split-level-house.arch"],
+
   ["b9f84bf01d0d64f85138becaf24b7835fdb50f24c5612d535edf0652d17e82ab", "examples/studio.arch"],
 
   // RM1.5b: the north arrow's last decimal rounds a half away from zero (was 053446cf); RM9.299: fridge redrawn (was 20556d68); Net stamp precision (was 9b357ee5). single rounding of room stamps (was 20556d68); net room stamps and basis note (was 5a6702b7); CV08 (was bd6056a8): example source edited (sofa turned to face the room); CV11-examples (was 4cf26b4a): example source edited (hob landings added)

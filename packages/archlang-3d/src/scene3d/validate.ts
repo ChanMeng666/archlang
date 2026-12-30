@@ -163,7 +163,9 @@ const roofPlanes = array(
 );
 
 const LEVEL_COLLECTIONS: Record<string, Check> = {
-  floors: array(object({ id, source, polygon }, { uses: array(string), pattern: string, lift: integer })),
+  floors: array(
+    object({ id, source, polygon }, { uses: array(string), pattern: string, lift: integer, floorOffset: integer }),
+  ),
   walls: array(wall),
   openings: array(
     object(
@@ -194,6 +196,16 @@ const LEVEL_COLLECTIONS: Record<string, Check> = {
         open: share,
         mirror: oneOf(true),
         lift: object({ rises: index, depth: index }),
+        floorOffset: integer,
+        steps: object({
+          risers: integer,
+          going: integer,
+          rise: integer,
+          face: pt,
+          into: pt,
+          along: pt,
+          width: integer,
+        }),
       },
     ),
   ),

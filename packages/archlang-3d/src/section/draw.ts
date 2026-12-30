@@ -46,6 +46,7 @@ import { SlabCuts } from "../mesh/slab-cuts.js";
 import { CHEEK, type Solid } from "../mesh/solids.js";
 import { GROUND_Z_DEFAULT_RULE, GROUND_Z_RULES } from "../scene3d/ground.js";
 import type { Assumption, Level, Polygon, Pt, Roof, Scene3D, Um } from "../scene3d/types.js";
+import { roomFloorMarks } from "../mesh/floor-offset.js";
 import type { Storey } from "../scene3d/build.js";
 import { drawRoofPlan } from "../roofplan/draw.js";
 import { roundUm, um } from "../units.js";
@@ -1302,10 +1303,13 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
 
   // An elevation says nothing of a storey wholly below the ground: the earth is in front of it.
   const told = scene.levels.filter((l) => section || l.elevation + l.storeyHeight > ground);
-  const floors = told.map((l) => ({
-    z: l.elevation,
-    name: l.name ?? (scene.levels.length > 1 ? `层 Level ${l.level}` : "室内地面 Floor"),
-  }));
+  const floors = told.flatMap((l) => [
+    {
+      z: l.elevation,
+      name: l.name ?? (scene.levels.length > 1 ? `层 Level ${l.level}` : "室内地面 Floor"),
+    },
+    ...roomFloorMarks(l),
+  ]);
   let roofTop = Number.NEGATIVE_INFINITY;
   // The lining at a full-height jamb can hide all the masonry. Read the building's
   // drawn lines, including secondary ones, but never take a fence for its top.

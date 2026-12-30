@@ -168,6 +168,20 @@ import { BoxIndex } from "./plan-index.js";
 import { SlabCuts } from "./slab-cuts.js";
 import { type StoreySlab, storeySlab, withinAdded } from "./slab-outdoor.js";
 import {
+  floorRise,
+  lowestRoomRise,
+  offsetSlabPieces,
+  offsetSlabShells,
+  passageTreads,
+  roomRiseAt,
+  roomsBesideOpening,
+  splitWallPoly,
+  storeyHasOffsets,
+  wallFoot,
+  wallPieceFoot,
+  withRaisedOpenings,
+} from "./floor-offset.js";
+import {
   ANNEXE_REASON,
   type HouseStack,
   houseStack,
@@ -1568,6 +1582,7 @@ function levelNodes(
   const below = levels[at - 1];
   const above = levels[at + 1];
   const e = lv.elevation;
+  lv = withRaisedOpenings(lv);
   const walls: ReadonlyMap<Wall, WallMove> = moves[at] ?? new Map();
   const out: MeshNode[] = [];
   /**
@@ -1698,10 +1713,18 @@ function levelNodes(
       return shells;
     }),
   ];
-  const slab = slabShells(laid);
-  node("slab", "slab", 0, laid.overDoors.length ? slab.concat(laid.overDoors.flatMap(slabShells)) : slab, {
-    thickness_mm: lv.slab === undefined ? SLAB_MM : (e - bottom) / MM,
-  });
+  const slab = storeyHasOffsets(lv)
+    ? offsetSlabShells(offsetSlabPieces(lv, e, bottom, ledger), prism)
+    : slabShells(laid);
+  node(
+    "slab",
+    "slab",
+    0,
+    laid.overDoors.length && !storeyHasOffsets(lv) ? slab.concat(laid.overDoors.flatMap(slabShells)) : slab,
+    {
+      thickness_mm: lv.slab === undefined ? SLAB_MM : (e - bottom) / MM,
+    },
+  );
 
   // Floors: each room less the voids that fall in it.
   /** What an outdoor surface on a floor finds of it: the room, less what a carried roof took. */
@@ -1709,7 +1732,7 @@ function levelNodes(
   lv.floors.forEach((f, i) => {
     let pieces = f.polygon.holes?.length ? [f.polygon] : lessVoids(f.polygon.outer, lv.voids, `floor:${f.id}`, ledger);
     if (laid.clearDoors) pieces = laid.clearDoors(pieces, ledger);
-    const z0 = e + (f.lift ?? 0);
+    const z0 = e + (f.lift ?? 0) + floorRise(f);
     // Its finish: the author's `floor` word when the plan wrote one (card RM8.7), a stated fact and
     // so not ledgered; else from its declared uses (visual-assets V9), a drafting default, ledgered
     // per floor. A word this package does not know (a hand-made Scene3D) falls back to the default.
@@ -2111,7 +2134,13 @@ function levelNodes(
       return;
     }
     if (stop) stopLedger("column", c.id);
-    node("column", c.id, i, [prism(box, e + post.foot, e + (stop ? ceiling : lv.storeyHeight) + post.top)]);
+    node("column", c.id, i, [
+      prism(
+        box,
+        e + post.foot + roomRiseAt(lv, [c.at[0] + c.size.w / 2, c.at[1] + c.size.h / 2]),
+        e + (stop ? ceiling : lv.storeyHeight) + post.top,
+      ),
+    ]);
   });
 
   // Stairs (card X3): each climb is built once, on the storey it climbs from. This storey's own
@@ -2195,6 +2224,8 @@ function levelNodes(
   const downOf = downIn(at, hostOf);
   /** Where a wall starts, and an opening as it is built, over the storey's floor as every other height is. */
   const footAt = (w: Level["walls"][number] | undefined): number => ((w && walls.get(w)?.foot) ?? e) - e;
+  const roomFoot = (w: Level["walls"][number] | undefined, poly?: Polygon): number =>
+    !w || walls.has(w) || !storeyHasOffsets(lv) ? 0 : poly ? wallPieceFoot(lv, w, poly) : wallFoot(lv, w);
   const sillOf = (o: Level["openings"][number]): number => o.sill + downOf(o);
   const headOf = (o: Level["openings"][number]): number => o.head + downOf(o);
   const obstacles = climbs.length ? railObstacles(lv, (n) => atSlab.charge(n)) : undefined;
@@ -2363,10 +2394,13 @@ function levelNodes(
         });
       return closes;
     };
+    const stairAt: Pt = [s.box.at[0] + Math.round(s.box.size.w / 2), s.box.at[1] + Math.round(s.box.size.h / 2)];
+    const startRise = roomRiseAt(lv, stairAt);
+    const destRise = above ? roomRiseAt(above, stairAt) : 0;
     const solid = stairDetail(
       s,
-      stairFloor,
-      rise,
+      stairFloor + startRise,
+      rise - startRise + destRise,
       solidAt,
       oversOf(arrives),
       (n) => atSlab.charge(n) || !unreadProbe(),
@@ -2975,7 +3009,7 @@ function levelNodes(
     // under the slab ends, so the two meet vertex to vertex (card RM9.206).
     const split = parted.get(w.id);
     const pieces = split ? [...split.body, ...[...split.cuts.values()].flat()] : [];
-    const start = footAt(w);
+    const start = footAt(w) + roomFoot(w);
     const deep = start < 0;
     const seam = seamOf(pieces.filter((x) => x.stop));
     const ledge = ledgeOf(pieces);
@@ -3003,7 +3037,11 @@ function levelNodes(
         );
         return underRoof(x.poly, bottom, solid, top.outside, false, tops?.tops);
       };
-      const built = bodyOf(w).map((x) => buildPart(x, start));
+      const built = bodyOf(w).flatMap((x) => {
+        const parts =
+          storeyHasOffsets(lv) && !walls.has(w) ? splitWallPoly(lv, w, x.poly) : [{ poly: x.poly, foot: roomFoot(w) }];
+        return parts.map((p) => buildPart({ ...x, poly: p.poly }, footAt(w) + p.foot));
+      });
       const shells = built.flatMap((b) => b.shells);
       holesLeftOut += bodyOf(w).reduce((s, x) => s + degenerateHoles(x.poly), 0);
       for (const id of w.cuts) {
@@ -3012,9 +3050,10 @@ function levelNodes(
         // A doorway that starts in a storey over this one (`on.from`) leaves this wall whole under it.
         const low = closed.has(id) || o.on?.from ? start : (hostTop(o) ?? builtTop(w));
         for (const x of cutOf(o)) {
+          const cutStart = footAt(w) + roomFoot(w, x.poly);
           const sill = Math.min(sillOf(o), low, builtTop(w, x));
-          if (sill > start) shells.push(prism(x.poly, e + start, e + sill, splitsHere));
-          const from = low > start ? Math.min(headOf(o), low) : start;
+          if (sill > cutStart) shells.push(prism(x.poly, e + cutStart, e + sill, splitsHere));
+          const from = low > cutStart ? Math.min(headOf(o), low) : cutStart;
           const lintel = buildPart(x, from, o.id);
           pushAll(shells, lintel.shells);
           built.push(lintel);
@@ -3030,7 +3069,11 @@ function levelNodes(
       });
       return;
     }
-    const shells: Array<Shell | null> = bodyOf(w).map((x) => prism(x.poly, e + start, e + builtTop(w, x), splitsHere));
+    const shells: Array<Shell | null> = bodyOf(w).flatMap((x) => {
+      const parts =
+        storeyHasOffsets(lv) && !walls.has(w) ? splitWallPoly(lv, w, x.poly) : [{ poly: x.poly, foot: roomFoot(w) }];
+      return parts.map((p) => prism(p.poly, e + footAt(w) + p.foot, e + builtTop(w, x), splitsHere));
+    });
     for (const id of w.cuts) {
       const o = openings.get(id);
       if (!o) continue;
@@ -3039,7 +3082,8 @@ function levelNodes(
       const head = closed.has(id) || o.on?.from ? start : Math.min(headOf(o), hostTop(o) ?? Infinity);
       for (const x of cutOf(o)) {
         const sill = Math.min(sillOf(o), head, builtTop(w, x));
-        if (sill > start) shells.push(prism(x.poly, e + start, e + sill, splitsHere));
+        const cutStart = footAt(w) + roomFoot(w, x.poly);
+        if (sill > cutStart) shells.push(prism(x.poly, e + cutStart, e + sill, splitsHere));
         // Fill the slab band over a short door, retaining any taller projecting host. A doorway that starts in a
         // storey over this one opens a slab further up: the one over this wall is there (card RM9.666).
         const end =
@@ -3540,6 +3584,21 @@ function levelNodes(
     }
     // A cased opening (`kind: "opening"`) is the hole itself and its trim: nothing more to build.
   });
+  lv.openings.forEach((o, i) => {
+    if (!o.steps) return;
+    const beside = roomsBesideOpening(lv, o).map((id) => floorRise(lv.floors.find((f) => f.id === id)));
+    const lower = beside.length === 0 ? 0 : minOf(beside);
+    const treads = passageTreads(o, e, Number.isFinite(lower) ? lower : 0);
+    if (treads.length === 0) return;
+    node(
+      o.kind,
+      o.id,
+      i,
+      treads.map((t) => prism(t.poly, t.z0, t.z1)),
+      { host: o.host, risers: o.steps.risers, going_mm: o.steps.going / MM, rise_mm: o.steps.rise / MM },
+      "steps",
+    );
+  });
   moveBy = 0;
 
   const floorTop = e + FLOOR_FINISH_MM * MM;
@@ -3548,9 +3607,10 @@ function levelNodes(
   const fitted = fittedFurniture(lv.furniture, floorTop);
   lv.furniture.forEach((f, i) => {
     const down = pieceOn(f);
+    const up = f.room ? floorRise(lv.floors.find((r) => r.id === f.room)) : roomRiseAt(lv, f.centre);
     if (!f.room && ground?.past(f.centre))
       ledger.push(outsideTerrain("furniture", f.id, lv.level, ground.zAt(f.centre), !ground.at(f.centre)));
-    const parts = down === 0 ? fitted[i] : shifted(fitted[i] ?? null, down);
+    const parts = down === 0 && up === 0 ? fitted[i] : shifted(fitted[i] ?? null, down + up);
     if (down !== 0)
       ledger.push({
         kind: "furniture",
@@ -4830,7 +4890,13 @@ function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
   /** The lowest ground at the building, which a slab may hang over. */
   const lowest = (land && terrain?.walls?.[0]) ?? declared;
   /** The plan gives no ground: the viewer's plane goes down to where the lowest storey's steps end. */
-  const stepsTo = declared === undefined && !land && scene.levels[0] ? lowestFoot(scene.levels[0]) : undefined;
+  const outdoorFoot = declared === undefined && !land && scene.levels[0] ? lowestFoot(scene.levels[0]) : undefined;
+  const sunken =
+    declared === undefined && !land && scene.levels[0] && lowestRoomRise(scene.levels[0]) < 0
+      ? scene.levels[0].elevation + lowestRoomRise(scene.levels[0])
+      : undefined;
+  const stepsTo =
+    outdoorFoot === undefined ? sunken : sunken === undefined ? outdoorFoot : Math.min(outdoorFoot, sunken);
   const opened = declared === undefined ? undefined : openedFlights(scene.levels, declared);
   const rows = scene.meta.assumptions.filter((a) => !GROUND_Z_RULES.has(a.rule));
   const pitched = scene.levels.some((l) => l.roofs.some((r) => r.planes));
