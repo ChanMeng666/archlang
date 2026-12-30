@@ -1423,8 +1423,10 @@ export const WHOLE = digestTable("WHOLE", [
     "table:shared-grid-plans#GRID_INLINE_ROWS[inline:grid-two-storeys]",
   ],
 
+  // RM9.737 C1 removes 48 partition spans sampled from a circular room with no written corners.
+  // Previous digest dde11a9e239ff895560fff89e5a078e14b0815bac041eac28f5d368a5eeb8f2c
   [
-    "dde11a9e239ff895560fff89e5a078e14b0815bac041eac28f5d368a5eeb8f2c",
+    "0f7c7634b42529ab140fa2dc23e0b98929c7fe7add6b9284d2df2a3381e0701f",
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:curve-call-outs]",
   ],
 
