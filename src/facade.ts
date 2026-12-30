@@ -9,6 +9,7 @@
  * drawing to disagree. Pure & deterministic — no I/O, no time.
  */
 
+import { pointAt } from "./algebra/coordinates.js";
 import type { Opening, ResolvedPlan, RRoom, RWall } from "./ir.js";
 import type { Bounds, WallSegment } from "./geometry.js";
 import { distPointToWallSegment, emptyBounds, extendBounds, segmentFaceExtremes, segmentsOfWall } from "./geometry.js";
@@ -184,7 +185,7 @@ function curveReachAt(c: ProfileCurve, out: 1 | -1, v: number): number {
     if (Math.abs(d) > face.r) continue;
     const h = Math.sqrt(face.r * face.r - d * d);
     for (const cr of [cross(face.center) - h, cross(face.center) + h]) {
-      const p = c.axis === "h" ? { x: v, y: cr } : { x: cr, y: v };
+      const p = c.axis === "h" ? pointAt(v, cr) : pointAt(cr, v);
       if (arcContainsRay(face, p)) take(cr);
     }
   }
@@ -253,7 +254,7 @@ function segmentMeetsArc(p: Point, q: Point, face: Arc): boolean {
   const root = Math.sqrt(disc);
   for (const t of [(-b - root) / (2 * a), (-b + root) / (2 * a)]) {
     if (t < 0 || t > 1) continue;
-    if (arcContainsRay(face, { x: p.x + t * dx, y: p.y + t * dy })) return true;
+    if (arcContainsRay(face, pointAt(p.x + t * dx, p.y + t * dy))) return true;
   }
   return false;
 }
@@ -283,8 +284,7 @@ function segmentsMeet(a: Point, b: Point, c: Point, d: Point): boolean {
  * closed-form tests: two edges, each against two arcs and two end faces.
  */
 function curveMeetsSegment(c: ProfileCurve, s: ProfileSeg): boolean {
-  const pt = (along: number, cross: number): Point =>
-    c.axis === "h" ? { x: along, y: cross } : { x: cross, y: along };
+  const pt = (along: number, cross: number): Point => (c.axis === "h" ? pointAt(along, cross) : pointAt(cross, along));
   const inner = arcOffset(c.arc, -c.half);
   const outer = arcOffset(c.arc, c.half);
   for (const f of s.faces) {
@@ -440,7 +440,7 @@ export function probeSide(walls: RWall[], ext: Bounds, side: Side): { line: numb
   const horiz = SIDE_AXIS[side] === "h";
   const cross = side === "bottom" ? ext.maxY : side === "top" ? ext.minY : side === "left" ? ext.minX : ext.maxX;
   const mid = horiz ? (ext.minX + ext.maxX) / 2 : (ext.minY + ext.maxY) / 2;
-  const p: Point = horiz ? { x: mid, y: cross } : { x: cross, y: mid };
+  const p: Point = horiz ? pointAt(mid, cross) : pointAt(cross, mid);
   // Signed so that "outermost" is always "largest", whichever way the side faces.
   const face = (s: WallSegment): number => SIDE_OUT[side] * (horiz ? s.a.y : s.a.x) + s.thickness / 2;
   const outranks = (s: WallSegment, b: WallSegment): boolean =>

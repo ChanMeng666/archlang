@@ -14,6 +14,7 @@
  * sections (`E_SECTION_DUP`) and in no namespace an element id shares, as an axis label is.
  */
 
+import { pointAt, translated } from "../algebra/coordinates.js";
 import type { CompassWord, ExprPoint, Point, SectionNode } from "../ast.js";
 import { COMPASS_DIRECTIONS } from "../ast.js";
 import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "../registry.js";
@@ -51,7 +52,7 @@ function pageToward(look: CompassWord, turns: 0 | 1 | 2 | 3): Point {
   // The page letter whose compass letter is `look`'s: the inverse of `toCompass`.
   const page = LETTERS_CW.find((p) => toCompass(p, turns) === letterOf(look))!;
   const n = SIDE_NORMAL[LETTER_SIDE[page]];
-  return { x: n.x, y: n.y };
+  return pointAt(n.x, n.y);
 }
 
 /** The compass word of a page direction (a unit axis vector), under `turns`. */
@@ -164,15 +165,7 @@ export const section: ElementDef = {
     }
     const toward = pageToward(n.look, turns);
     if ((horizontal && toward.y === 0) || (vertical && toward.x === 0)) {
-      const across = horizontal
-        ? [
-            { x: 0, y: -1 },
-            { x: 0, y: 1 },
-          ]
-        : [
-            { x: 1, y: 0 },
-            { x: -1, y: 0 },
-          ];
+      const across = horizontal ? [pointAt(0, -1), pointAt(0, 1)] : [pointAt(1, 0), pointAt(-1, 0)];
       const words = across.map((v) => compassOf(v, turns));
       ctx.diag({
         severity: "error",
@@ -217,14 +210,14 @@ export const section: ElementDef = {
       [s.to, mul(dir, -1)],
     ] as const) {
       nodes.push(
-        { layer: "annotations", prim: { t: "line", a: end, b: add(end, mul(inward, cut)) }, paint: { ...stroke } },
-        { layer: "annotations", prim: { t: "line", a: end, b: add(end, mul(s.toward, look)) }, paint: { ...stroke } },
+        { layer: "annotations", prim: { t: "line", a: end, b: translated(end, inward, cut) }, paint: { ...stroke } },
+        { layer: "annotations", prim: { t: "line", a: end, b: translated(end, s.toward, look) }, paint: { ...stroke } },
         {
           layer: "annotations",
           prim: {
             t: "text",
             // Beside the look stroke, past the end of the cut line, upright whatever the north.
-            at: add(add(end, mul(inward, -NAME_GAP * font)), mul(s.toward, look / 2)),
+            at: translated(add(end, mul(inward, -NAME_GAP * font)), s.toward, look / 2),
             value: s.name,
             size: font,
             anchor: "middle",

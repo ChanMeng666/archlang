@@ -14,7 +14,14 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { type DiagnosticJson, compile, describe, diagnosticToJson, lint, validateIntent } from "../src/index.js";
+import {
+  type DiagnosticJson,
+  compile,
+  describe,
+  diagnosticToJson,
+  lintAfterCompile,
+  validateIntent,
+} from "../src/index.js";
 import { authoringFor } from "./briefs.js";
 import { CANARY } from "./canary.js";
 import { unifiedDiff } from "./diff.js";
@@ -83,11 +90,11 @@ class Counts {
 
 const diagsJson = (source: string): DiagnosticJson[] => [
   ...compile(source).diagnostics.map((d) => diagnosticToJson(source, d)),
-  ...lint(source).map((d) => diagnosticToJson(source, d)),
+  ...lintAfterCompile(source).map((d) => diagnosticToJson(source, d)),
 ];
 
 const warningCount = (source: string): number =>
-  compile(source).diagnostics.filter((d) => d.severity === "warning").length + lint(source).length;
+  compile(source).diagnostics.filter((d) => d.severity === "warning").length + lintAfterCompile(source).length;
 const errorCount = (source: string): number => compile(source).diagnostics.filter((d) => d.severity === "error").length;
 
 interface Generator {
