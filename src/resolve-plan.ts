@@ -4,7 +4,7 @@
  */
 import { parse, type ParseResult } from "./parser.js";
 import { reconcileArcFixes } from "./elements/wall.js";
-import { link, protectComments } from "./import.js";
+import { link, protectFixes } from "./import.js";
 import { resolveAllWith, type PlanResolution, type ResolvedLevel, type ResolvedPlan } from "./ir.js";
 import type { SiteKeepReader } from "./keep.js";
 import { KEEP_MEASURES } from "./keep-measure.js";
@@ -64,8 +64,8 @@ export function resolveParsed(
     source.length,
   );
 
-  if (resolved?.levels.length) reconcileArcFixes(diagnostics);
-  protectComments(linked?.plan, diagnostics);
+  reconcileArcFixes(diagnostics);
+  protectFixes(source, linked?.plan, diagnostics);
   const hasError = diagnostics.some((d) => d.severity === "error");
   const ok = resolved !== null && !hasError;
   // The linked plan rides along only for a read that walks the source (`describe --facts

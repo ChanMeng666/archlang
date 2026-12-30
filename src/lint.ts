@@ -20,7 +20,7 @@ import type { NavStats } from "./analyze/nav-grid.js";
 import { noteAnalysisSteps } from "./analysis-steps.js";
 import { checkExpectations, expectUnfulfilled, type RoomNames } from "./lint/rules/expectations.js";
 import { resolvePlan } from "./resolve-full.js";
-import { moduleSource, protectComments } from "./import.js";
+import { protectFixes } from "./import.js";
 import { roomUses } from "./analyze/room-uses.js";
 import { createRegistry, type Runtime } from "./registry.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands, withNetAreaBudget } from "./analyze/net-area-memo.js";
@@ -28,7 +28,7 @@ import type { PlanNode } from "./ast.js";
 import type { ResolvedLevel, ResolvedPlan, RRoom } from "./ir.js";
 import { expectedWarnings } from "./ir/side-tables.js";
 import { ownerOfSpan } from "./diagnostic-owner.js";
-import type { Diagnostic, FixEdit, Span } from "./diagnostics.js";
+import type { Diagnostic, Span } from "./diagnostics.js";
 import {
   type BuildingContext,
   buildLintContext,
@@ -297,36 +297,13 @@ function lintRun(
     });
     out.coverage = foldCoverage(LINT_RULES, notes, out.coverage.unclassifiedRooms, levels.length || 1);
   }
-  for (const ds of reports.values()) {
-    protectComments(plan, ds, carry);
-    for (let i = 0; i < ds.length; i++) {
-      const d = ds[i]!;
-      if (!d.fixes) continue;
-      const text = d.file === undefined ? source : moduleSource(plan, d.file);
-      if (text !== undefined) ds[i] = separateInsertions(d, text);
-    }
-  }
+  for (const ds of reports.values()) protectFixes(source, plan, ds, carry);
   // RM1.6b: the ruleset numbers the rules cited name the built-in profile they came from.
   stampRuleProfile(
     out.diagnostics,
     opts.profile !== undefined && Object.hasOwn(LINT_PROFILES, opts.profile) ? opts.profile : null,
   );
   return out;
-}
-
-/** The end of a quoted label or parenthesised expression can touch the next
- * token. Appending uses, slide, rotate or offset must keep that token separate. */
-function separateInsertions(d: Diagnostic, text: string): Diagnostic {
-  const needsSpace = ({ span, newText }: FixEdit) =>
-    span.start === span.end && /\w$/.test(newText) && /\w/.test(text.charAt(span.end));
-  if (!d.fixes?.some((f) => f.edits.some(needsSpace))) return d;
-  return carry(d, {
-    ...d,
-    fixes: d.fixes.map((f) => ({
-      ...f,
-      edits: f.edits.map((e) => (needsSpace(e) ? { ...e, newText: e.newText + " " } : e)),
-    })),
-  });
 }
 
 interface StoreyPass {

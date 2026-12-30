@@ -1614,6 +1614,12 @@ function resolveBody(
     rooms: ReadonlySet<string>;
     overlaps?: ReadonlySet<string> | undefined;
   }[] = [];
+  // As `stampProvenance` does: a fix names the module its spans are measured in.
+  const publishFixes = (d: Diagnostic, got: Pick<Diagnostic, "fixes"> | undefined) => {
+    if (got?.fixes) d.fixes = got.fixes.map((x) => ({ ...x, ...(d.file === undefined ? {} : { file: d.file }) }));
+  };
+  /** At most one final check per charged diagnostic, once parent openings are known. */
+  const afterHosting: (() => void)[] = [];
   /** The reports of the group resolving now whose fix or hint waits for its openings (RM9.564,
    *  `ResolveCtx.diagWithOpenings`): answered, and emptied, after the group's passes. */
   let openingFixes: { d: Diagnostic; answer: Parameters<NonNullable<ResolveCtx["diagWithOpenings"]>>[1] }[] = [];
@@ -1663,6 +1669,10 @@ function resolveBody(
     rootDiag: evalDiag,
     diagWithOpenings: (d, answer) => {
       openingFixes.push({ d: pushDiag(d), answer });
+    },
+    diagAfterHosting: (d, answer) => {
+      const out = pushDiag(d);
+      afterHosting.push(() => publishFixes(out, answer()));
     },
     derivationRefused: (d, rooms, overlaps) => {
       if (d.code === undefined || d.span === undefined) return;
@@ -2117,8 +2127,7 @@ function resolveBody(
         const got = answer(standing, grp.frame !== undefined);
         if (!got) continue;
         if (got.hints) d.hints = got.hints;
-        // As `stampProvenance` does: a fix names the module its spans are measured in.
-        if (got.fixes) d.fixes = got.fixes.map((x) => ({ ...x, ...(d.file === undefined ? {} : { file: d.file }) }));
+        publishFixes(d, got);
         if (got.stands) standing.push(got.stands);
       }
     };
@@ -2660,6 +2669,7 @@ function resolveBody(
     if (e) entryOf.set(to, e);
   });
   registerOpenings(elements, walls);
+  for (const publish of afterHosting) publish();
   // 3d. A demolished wall hosts nothing (B3a). An authored door, window or opening the hosting
   //     rule gave a demolished wall is re-hosted, for the analysis only, on a STANDING wall that
   //     hosts it at its point (the same rule over the standing walls: a coincident `status new`

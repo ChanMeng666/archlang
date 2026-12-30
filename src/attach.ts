@@ -27,6 +27,7 @@ import type { TailClause } from "./clause-order.js";
 import { failExpected } from "./clause-order.js";
 import type { WallLike, WallSegment } from "./geometry.js";
 import { segmentLength, segmentPointAlong, segmentsOfWall } from "./geometry.js";
+import { jambsFit } from "./geometry/arc.js";
 import { alongHost, clearAt, halfOn, keepOuts, nearestClear, panelOf, type Standing } from "./host-spot.js";
 import type { UnplacedOpening } from "./datum.js";
 import type { OpeningRelation, RWall, WindowCorner } from "./ir.js";
@@ -45,11 +46,19 @@ import {
   type RelationCtx,
 } from "./opening-relation.js";
 
-/** Fresh resolved point lists only. An invalid arc recovers to its chord.
- * Do not move a straight-track door onto it or curve it under such a door,
- * even if that door could not yet be placed. */
-export const refusedArcs = new WeakSet<Point[]>();
-export const straightTrack = new WeakSet<Point[]>();
+/** A refused arc draws as a straight chord. A radius fix must accommodate even
+ * doors whose position failed, and doors the parent attaches to a placed wall.
+ * Parallel jambs fit monotonically by width. A straight track fits no curve. */
+export const refusedArcs = new WeakMap<Point[], { r: number; widest: number }>();
+
+export function noteDoorway(points: Point[], width: number, kind?: string): void {
+  const arc = refusedArcs.get(points);
+  if (arc) arc.widest = Math.max(arc.widest, straightTrack(kind) ? Infinity : width);
+}
+
+function straightTrack(kind?: string): boolean {
+  return !!kind && kind !== "double" && kind !== "hinged";
+}
 
 /** What the fix for `E_ATTACH_POS_RANGE` needs to know of the opening and its wall. */
 interface OutOfRange {
@@ -90,14 +99,9 @@ function attachPosFix(
   const host = segs.at(past ? -1 : 0);
   const half = host && halfOn(host, f.width, f.parallel);
   if (!host || half === undefined) return undefined;
-  // A curve takes a hinged leaf or a pair of them, no straight panel (`E_DOOR_KIND_CURVED`).
-  if (
-    (host.arc || refusedArcs.has(wall.points)) &&
-    rel.leaf &&
-    rel.leaf.doorKind !== "double" &&
-    rel.leaf.doorKind !== "hinged"
-  )
-    return undefined;
+  const refused = refusedArcs.get(wall.points);
+  if ((host.arc || refused) && straightTrack(rel.leaf?.doorKind)) return undefined;
+  if (refused && f.parallel && !jambsFit(refused, f.width, wall.thickness, "parallel")) return undefined;
   const points = 1 + wallPoints(rel.walls);
   if (!tryChargeAdvice(rel.walls.length + 7 * points + others.length)) return undefined;
   const { segs: all, voided } = meetingWalls(rel);
@@ -547,8 +551,7 @@ export function resolveAttachment(
   }
   const wall = matches[0]!;
   unplaced.wall = wall;
-  if (refusedArcs.has(wall.points) && rel?.leaf && rel.leaf.doorKind !== "double" && rel.leaf.doorKind !== "hinged")
-    straightTrack.add(wall.points);
+  if (opening?.parallel) noteDoorway(wall.points, opening.width, rel?.leaf?.doorKind);
   const segs = segmentsOfWall(wall);
   /** Only a literal position off the run has a unit for a clamp fix. */
   const outOfRange = (message: string, past = false, unit?: "percent" | "mm"): null => {

@@ -51,6 +51,12 @@ const NEST4 = ["a", "b", "c", "d"].reduceRight((body, name) => loop(1, body, nam
 
 const CASES: Record<string, string> = {
   "a sound plan": CLEAN,
+  "a spelling fix would introduce a cycle": plan(
+    "room id=hall right-of bedrom size 3000x3000\nroom id=bedroom right-of hall size 3000x3000",
+  ),
+  "a door with a hidden swing error": plan(
+    "wall id=w exterior thickness 200 { (0,0) (4000,0) }\ndoor on w at 4200 width 800 swing inward",
+  ),
   "a fix it applies": plan(OFF_WALL),
   "a window fix that repeats the existing head": plan(STUCK),
   "one unchanged head and one that can be lowered": plan(MIXED),
@@ -97,6 +103,7 @@ describe("MCP `fix` and `archlang fix` on the same input (RM9.137)", () => {
       passes: o.passes,
       applied: o.applied,
       skipped: o.skipped,
+      stopReason: o.stopReason,
       output_hash: o.output_hash,
       unfixedWarnings: o.unfixedWarnings,
     });
@@ -114,6 +121,12 @@ describe("MCP `fix` and `archlang fix` on the same input (RM9.137)", () => {
         const { cli, mcp } = await both(source, unsafe);
         expect(mcp).toEqual(cli);
       }, 30000);
+
+  it("refuses an unsafe layout cycle even when the error count stays flat", async () => {
+    const source = CASES["a spelling fix would introduce a cycle"]!;
+    const { reply } = await both(source, true);
+    expect(reply).toMatchObject({ ok: false, source, passes: 0, applied: [] });
+  });
 
   // What each case is there for, so that agreeing on nothing is not a pass.
   it("counts only the window head that changes and stops when the text stays the same", async () => {

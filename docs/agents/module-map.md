@@ -454,6 +454,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `first-use-path.ts` | A build entry, not a package export (card EB.2), the second of the playground's four (the first is `src/compile-path.ts`, the third `src/actions-path.ts`, the fourth `src/lint-path.ts`): the core values the header actions read after a… | none |
 | `fix-apply.ts` | Deterministic, pure application of {@link FixSuggestion}s to source text. | none |
 | `fix-explain.ts` | Why a `fix` run that applied nothing left each warning as it is: the CLI's and MCP's `unfixedWarnings`. | none |
+| `fix-pass.ts` | Rollback policy shared by the CLI and the MCP fix tool. | none |
 | `fix-producers.ts` | Fix producers — the functions that attach {@link FixSuggestion}s to specific diagnostics at their raise site (T2c). | none |
 | `fixable-codes.ts` | The codes `fix` can resolve: a table of the fix producers, held to their source by a test. One row per producer names the codes it attaches a span edit to, the applicability its edit can carry and the stage that raises it (card AF8, after… | none |
 | `fixture-backing.ts` | Which edges of a piece a wall backs, for `lint()`. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |

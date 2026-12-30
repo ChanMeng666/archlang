@@ -16,6 +16,7 @@ import {
   FINISH_STAGES_AVAILABLE,
   applyFixes,
   explainUnfixed,
+  fixPassRejection,
   rankFixes,
   rerollChecked,
   astToJson,
@@ -29,9 +30,6 @@ import type { Diagnostic, FinishStage, FixSuggestion } from "../index.js";
 // surface, so the CLI reaches for it directly (as it does resolvePlan).
 import { suggestResolved } from "../suggest.js";
 import { parse } from "../parser.js";
-import { eachStatement } from "../cursor-walk.js";
-import { KIND_FACETS } from "../elements/facets.js";
-import { ownerOfSpan } from "../diagnostic-owner.js";
 // `fmt` needs to know when the formatter refused a source (AF6); `format()` on the public
 // surface returns the text alone, so the CLI reaches for the checked form directly.
 import { formatChecked } from "../format.js";
@@ -268,74 +266,14 @@ export function cmdRepair(args: Args, io: CliIo): number {
 }
 
 /**
- * Compare errors on each edited element in its own coordinates. A parse recovery node
- * has no element yet: fixing a misspelling can reveal e.g. an existing duplicate id
- * (ADR 0011 §4). Do not attribute a whole level's or loop's errors to one edit.
- * Applied replacements are disjoint, except for identical coalesced replacements.
- */
-function newElementError(source: string, applied: FixSuggestion[], before: Diagnostic[], after: Diagnostic[]) {
-  const { plan } = parse(source);
-  if (!plan) return;
-  const edits = applied.flatMap((f) => f.edits).sort((a, b) => a.span.start - b.span.start || a.span.end - b.span.end);
-  let delta = 0;
-  const changes = edits
-    .filter(
-      ({ span: { start, end }, newText }, i) =>
-        !(start !== end && edits[i - 1]?.span.start === start && edits[i - 1]?.span.end === end) &&
-        !(end - start === newText.length && source.startsWith(newText, start)),
-    )
-    .map(({ span: { start, end }, newText }) => {
-      const shift = delta;
-      delta += newText.length - (end - start);
-      return { start, end, shift, delta };
-    });
-  const inside = (d: Diagnostic, start: number, end: number) =>
-    d.file === undefined && d.span && d.span.start >= start && d.span.end <= end;
-  let found: string | undefined;
-  eachStatement(plan, ({ kind, span }) => {
-    if (found || !span || !Object.hasOwn(KIND_FACETS, kind)) return;
-    let lo = 0;
-    let hi = changes.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >>> 1;
-      if (changes[mid]!.start < span.start) lo = mid + 1;
-      else hi = mid;
-    }
-    const first = changes[lo];
-    if (!first || first.end > span.end) return;
-    let last = first;
-    while (changes[++lo] && changes[lo]!.end <= span.end) last = changes[lo]!;
-    const start = span.start + first.shift;
-    const end = span.end + last.delta;
-    if (start === end) return;
-    for (const d of after) {
-      if (!d.code || !inside(d, start, end)) continue;
-      if (
-        !before.some(
-          (b) =>
-            b.code === d.code &&
-            b.level === d.level &&
-            b.instance === d.instance &&
-            inside(b, span.start, span.end) &&
-            ownerOfSpan(b.span)?.id === ownerOfSpan(d.span)?.id,
-        )
-      ) {
-        found = d.code;
-        break;
-      }
-    }
-  });
-  return found;
-}
-
-/**
  * `arch fix` — apply the machine-applicable fix suggestions the compiler and lint
  * attach to their diagnostics (the *syntactic* corrector: off-wall openings → the
  * attachment form, out-of-range attach positions clamped, an alias-inferred room use
  * pinned with an explicit `uses`, …). A bounded fixpoint: each pass compiles + lints,
  * collects `diagnostics[].fixes`, applies them (default only `machine-applicable`;
  * `--unsafe` also applies `maybe-incorrect`), then re-checks; a pass that *increases*
- * the error count or adds an error code on an edited element is rolled back (unless `--force`). Stops on zero
+ * the error count, adds an error code on an edited element or breaks a hard keep
+ * is rolled back (unless `--force`). Stops on zero
  * progress or after 4 passes. Writes the result to the input file (or `-o`);
  * `--dry-run` never writes. Report style mirrors `arch repair`.
  *
@@ -361,12 +299,12 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
   // the architectural-soundness lint warnings (some of which now carry a machine-applicable
   // fix, e.g. W_ALIAS_MATCH). lint() is silent on an unresolvable plan, so this is exactly
   // compile's diagnostics whenever there is a fatal error.
-  // The errors `compile()` alone raised for the source the last pass read: what a pass's re-check,
+  // The diagnostics `compile()` alone raised for the source the last pass read: what a pass's re-check,
   // which compiles alone, is compared with (card RM9.537).
-  let compiledErrors: Diagnostic[] = [];
+  let compiledBefore: Diagnostic[] = [];
   const diagsOf = (src: string): Diagnostic[] => {
     const compiled = compile(src, { noCache: true, world });
-    compiledErrors = compiled.diagnostics.filter((d) => d.severity === "error");
+    compiledBefore = compiled.diagnostics;
     const linted = lint(src, { world });
     const ds = [...compiled.diagnostics, ...linted.filter((d) => d.code !== "W_DOOR_OFF_WALL")];
     // `fix` (here and in the MCP tool) proves a `while`→`for` rewrite, never `compile()` itself (see
@@ -385,9 +323,6 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
   };
 
   const compiledDiagsOf = (src: string): Diagnostic[] => compile(src, { noCache: true, world }).diagnostics;
-  /** Broken hard keeps (ADR 0033): the never-worse law counts them, as every source-rewriting
-   *  transform's does (PS4.3 R7). */
-  const brokenKeeps = (ds: readonly Diagnostic[]): number => ds.filter((d) => d.code === "W_KEEP_VIOLATED").length;
 
   const applied: Array<{ code?: string; title: string; applicability: string }> = [];
   const skipped: Array<{ code?: string; reason: string }> = [];
@@ -425,27 +360,10 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
     }
     if (report.output === current) break; // Even an accepted edit can replace text with itself.
 
-    // Compile's errors on both sides: with lint's in the count before, an error only lint raises
-    // (a fixture check past its meter) hid one the pass added.
-    const errBefore = compiledErrors.length;
     const after = compiledDiagsOf(report.output);
-    const errors = after.filter((d) => d.severity === "error");
-    const errAfter = errors.length;
-    if (errAfter > errBefore && !args.force) {
-      stopReason = `pass ${pass + 1} would raise the error count ${errBefore} → ${errAfter}; rolled back (use --force to keep it)`;
-      break;
-    }
-    if (!args.force && errAfter) {
-      const added = newElementError(current, report.applied, compiledErrors, errors);
-      if (added) {
-        stopReason = `pass ${pass + 1} would introduce ${added} on an edited element; rolled back (use --force to keep it)`;
-        break;
-      }
-    }
-    const keepsBefore = brokenKeeps(diagnostics);
-    const keepsAfter = brokenKeeps(after);
-    if (keepsAfter > keepsBefore && !args.force) {
-      stopReason = `pass ${pass + 1} would break a hard keep (W_KEEP_VIOLATED ${keepsBefore} → ${keepsAfter}); rolled back (use --force to keep it)`;
+    const rejection = !args.force && fixPassRejection(current, report.applied, compiledBefore, after);
+    if (rejection) {
+      stopReason = `pass ${pass + 1} would ${rejection}; rolled back (use --force to keep it)`;
       break;
     }
 
@@ -700,7 +618,7 @@ export function cmdFinish(args: Args, io: CliIo): number {
   const r = finish(source, { world, ...(only ? { only } : {}), ...(args.reissue ? { reissue: true } : {}) });
 
   const target = args.o ?? (input === "-" ? "-" : input);
-  const wrote = r.changed && !args.dryRun;
+  const wrote = r.changed && !args.dryRun && !(target === "-" && args.json);
   const diff = r.changed
     ? unifiedDiff(source, r.source, `a/${input === "-" ? "stdin" : input}`, `b/${target === "-" ? "stdout" : target}`)
     : "";

@@ -51,7 +51,7 @@ import { createRegistry, BUILTIN_REGISTRY } from "./registry.js";
 import type { Runtime } from "./registry.js";
 import { NULL_WORLD } from "./world.js";
 import { reconcileArcFixes } from "./elements/wall.js";
-import { link, protectComments } from "./import.js";
+import { link, protectFixes } from "./import.js";
 import type { Scene } from "./scene.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
 import type { CompileError, CompileOptions, CompilePage, CompileResult } from "./types.js";
@@ -365,8 +365,8 @@ export function compileUncachedWithoutErrorCard(
   // A truncated error still blocks rendering above and yields E_DIAGNOSTIC_LIMIT here; the layer's own
   // error is always kept.
   const diagnostics = capDiagnostics(all, source.length, false, layerError);
-  if (resolved?.levels.length) reconcileArcFixes(diagnostics);
-  protectComments(linked?.plan, diagnostics);
+  reconcileArcFixes(diagnostics);
+  protectFixes(source, linked?.plan, diagnostics);
   // Preserve report order, then resolve each file's spans together so they share one line table.
   const errors: CompileError[] = [];
   const warnings: CompileError[] = [];

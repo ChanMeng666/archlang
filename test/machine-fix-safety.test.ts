@@ -1,6 +1,9 @@
 /** Machine edits must be safe on their own, before the CLI's pass guard runs. */
 import { describe, expect, it } from "vitest";
-import { applyFixes, compile, lint, makeVirtualWorld, unifiedDiff } from "../src/index.js";
+import { applyFixes, buildManifest, compile, lint, makeVirtualWorld, resolvePlan, unifiedDiff } from "../src/index.js";
+import { protectFixes } from "../src/import.js";
+import { parse } from "../src/parser.js";
+import type { Diagnostic } from "../src/index.js";
 import { runArch } from "./helpers/cli.js";
 
 const plan = (body: string) => `plan "P" {\n${body}\n}`;
@@ -225,4 +228,201 @@ door sliding on w at 4200 width 800`);
   expect(errors(input).map((d) => d.code)).toEqual(["E_ARC_RADIUS", "E_ATTACH_POS_RANGE"]);
   expect(errors(input.replace("500", "2000")).map((d) => d.code)).toEqual(["E_DOOR_KIND_CURVED"]);
   expect(machine(input)).toEqual([]);
+});
+
+describe("radius fixes preserve the whole doorway", () => {
+  const arc = "wall id=w exterior thickness 200 { (0,0) arc (1000,0) radius 100 }";
+
+  it.each(["door", "door double", "opening"])("does not narrow a %s to make a curve", async (kind) => {
+    for (const width of [800, 900]) {
+      const input = plan(`${arc}\n${kind} on w at 50% width ${width}`);
+      expect(errors(input).map((d) => d.code)).toEqual(["E_ARC_RADIUS"]);
+      expect(errors(input.replace("radius 100", "radius 500")).map((d) => d.code)).toEqual(["E_ARC_DOORWAY_WIDTH"]);
+      expect(machine(input)).toEqual([]);
+      const result = await runArch(["fix", "-", "--json"], { input });
+      expect(result.status).toBe(2);
+      expect(JSON.parse(result.stdout)).toMatchObject({ passes: 0, unresolved: ["E_ARC_RADIUS"] });
+    }
+    const fits = plan(`${arc}\n${kind} on w at 50% width 799`);
+    const fixed = applyFixes(fits, machine(fits)).output;
+    expect(fixed).toBe(fits.replace("radius 100", "radius 500"));
+    expect(errors(fixed)).toEqual([]);
+  });
+
+  it.each(["door", "opening"])("protects a %s beyond the recovered chord", (kind) => {
+    const input = plan(`${arc}\n${kind} on w at 1100 width 900`);
+    expect(errors(input).map((d) => d.code)).toEqual(["E_ARC_RADIUS", "E_ATTACH_POS_RANGE"]);
+    expect(errors(input.replace("radius 100", "radius 500")).map((d) => d.code)).toEqual(["E_ARC_DOORWAY_WIDTH"]);
+    expect(machine(input)).toEqual([]);
+  });
+
+  it("checks a coordinate placement on the same wall", () => {
+    const input = plan(`${arc}\ndoor at (500,0) width 900 wall w`);
+    expect(errors(input).map((d) => d.code)).toEqual(["E_ARC_RADIUS"]);
+    expect(machine(input)).toEqual([]);
+  });
+
+  it("checks every use of the same radius on the same and different floors", () => {
+    const unit = `component U() { ${arc} }`;
+    for (const body of [
+      "level 1 { U() }\nlevel 2 { U() door on w at 50% width 900 }",
+      "U()\nplace U() as b at (3000,0) mirror x\ndoor on b.w at 50% width 900",
+    ]) {
+      const input = plan(unit + "\n" + body);
+      expect(errors(input).map((d) => d.code)).toEqual(["E_ARC_RADIUS", "E_ARC_RADIUS"]);
+      expect(errors(input.replace("radius 100", "radius 500")).map((d) => d.code)).toEqual(["E_ARC_DOORWAY_WIDTH"]);
+      expect(machine(input)).toEqual([]);
+    }
+  });
+
+  it("checks parent and local openings on a placed wall without blocking an empty placement", () => {
+    const place = `component U() { ${arc} }\nplace U() as a at (2000,0) rotate 90`;
+    for (const panel of ["", "window on a.w at 50% width 900", "door on a.w at 50% width 799"]) {
+      const src = plan(place + "\n" + panel);
+      const out = applyFixes(src, machine(src)).output;
+      expect(out).toBe(src.replace("radius 100", "radius 500"));
+      expect(errors(out)).toEqual([]);
+    }
+    for (const kind of ["door sliding", "door double", "opening"]) {
+      const src = plan(place + `\n${kind} on a.w at 50% width 900`);
+      expect(errors(src).map((d) => d.code)).toEqual(["E_ARC_RADIUS"]);
+      expect(machine(src)).toEqual([]);
+    }
+  });
+});
+
+it("keeps a move that reveals the uncheckable swing side on a previously unplaced door", async () => {
+  const input = plan(`${wall(3000)}\ndoor on w at 4200 width 800 swing inward`);
+  expect(errors(input).map((d) => d.code)).toEqual(["E_ATTACH_POS_RANGE"]);
+  const out = await runArch(["fix", "-"], { input });
+  expect(out.status).toBe(2);
+  expect(out.stdout).toBe(input.replace("4200", "3600"));
+  expect(errors(out.stdout).map((d) => d.code)).toEqual(["E_SWING_SIDE"]);
+  expect(out.stderr).not.toContain("rolled back");
+});
+
+describe("adjacent tokens after a replacement", () => {
+  const next = "window on w at 3000 width 800";
+  it("keeps the next window through compile, resolve and CLI fixes", async () => {
+    const input = plan(`${wall(3000)}\ndoor sliding on w at 1000 slide left hinge left width 800${next}`);
+    for (const read of [compile, resolvePlan]) {
+      const diagnostics = read(input).diagnostics;
+      expect(diagnostics.map((d) => d.code)).toContain("E_DOOR_KIND_CLAUSE");
+      const out = applyFixes(
+        input,
+        diagnostics.flatMap((d) => d.fixes ?? []),
+      ).output;
+      expect(out).toContain("slide left " + next);
+      expect(errors(out)).toEqual([]);
+    }
+    const result = await runArch(["fix", "-"], { input });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("slide left " + next);
+  });
+
+  it("keeps a window after flipping a hinge in lint", () => {
+    const input = plan(`wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+room id=r at (0,0) size 6000x4000 label "Room"
+door on w at 13000 width 1000${next}
+furniture box at (3400,2900) size 1000x500 label "X"`);
+    const d = lint(input).find((d) => d.code === "W_SWING_OBSTRUCTED");
+    expect(d?.fixes?.length).toBe(1);
+    const out = applyFixes(input, d!.fixes!).output;
+    expect(out).toContain("hinge right " + next);
+    expect(errors(out)).toEqual([]);
+    expect(lint(out).map((d) => d.code)).not.toContain("W_SWING_OBSTRUCTED");
+  });
+});
+
+it.each([
+  ["", "word", " word "],
+  ["()", "word", " word "],
+  ["()", "", " "],
+])("separates both neighbours when replacing %j by %j", (original, newText, expected) => {
+  const src = "a" + original + "b";
+  const edit = { span: { start: 1, end: 1 + original.length }, newText };
+  const ds: Diagnostic[] = [
+    {
+      message: "replace",
+      severity: "error",
+      fixes: [{ title: "change", applicability: "machine-applicable", edits: [edit] }],
+    },
+  ];
+  protectFixes(src, undefined, ds);
+  expect(applyFixes(src, ds[0]!.fixes!).output).toBe("a" + expected + "b");
+});
+
+it.each([
+  ["head", "1799head"],
+  ["in", "1799 in"],
+  ["e30", "1799 e30"],
+  ["2", "1799 2"],
+])("respects the lexer boundary after a numeric edit before %s", (tail, expected) => {
+  const src = "(1800)" + tail;
+  const ds: Diagnostic[] = [
+    {
+      message: "width",
+      severity: "error",
+      fixes: [
+        {
+          title: "reduce width",
+          applicability: "machine-applicable",
+          edits: [{ span: { start: 0, end: 6 }, newText: "1799" }],
+        },
+      ],
+    },
+  ];
+  protectFixes(src, undefined, ds);
+  expect(applyFixes(src, ds[0]!.fixes!).output).toBe(expected);
+});
+
+it("shares a separated replacement across loop iterations", () => {
+  const input = plan(`${wall(3000)}
+for i in 0..2 { door sliding on w at (500 + i * 1000) slide left hinge left width 800window on w at 3000 width 800 }`);
+  const ds = errors(input).filter((d) => d.code === "E_DOOR_KIND_CLAUSE");
+  expect(ds).toHaveLength(2);
+  expect(ds[0]!.fixes?.[0]?.edits[0]?.newText).toMatch(/slide left $/);
+  expect(ds[1]!.fixes).toBe(ds[0]!.fixes);
+});
+
+it("retains the other alternatives when a machine edit covers a comment", () => {
+  const src = plan("height # keep\n0");
+  const start = src.indexOf("height");
+  const end = src.indexOf("0") + 1;
+  const safe = {
+    title: "change value",
+    applicability: "maybe-incorrect" as const,
+    edits: [{ span: { start: end - 1, end }, newText: "3200" }],
+  };
+  const ds: Diagnostic[] = [
+    {
+      message: "height",
+      severity: "error",
+      fixes: [
+        { title: "drop height", applicability: "machine-applicable", edits: [{ span: { start, end }, newText: "" }] },
+        safe,
+      ],
+    },
+  ];
+  protectFixes(src, parse(src).plan ?? undefined, ds);
+  expect(ds[0]!.fixes).toEqual([safe]);
+});
+
+it("documents fix rollbacks in the manifest", () => {
+  const fix = buildManifest("0.0.0").commands.find((c) => c.name === "fix")!;
+  expect(fix.output).toContain("stopReason");
+  const force = fix.flags.find((f) => f.flag === "--force")!.description;
+  expect(force).toContain("edited element");
+  expect(force).toContain("keep");
+});
+
+it("reports a JSON-only finish pipe as a preview", async () => {
+  const input = plan("room at (0,0) size 4000x3000");
+  const result = await runArch(["finish", "-", "--json"], { input });
+  expect(result.status).toBe(0);
+  const report = JSON.parse(result.stdout);
+  expect(report).toMatchObject({ changed: true, target: "-", wrote: false });
+  expect(report).not.toHaveProperty("written_hash");
+  expect(report.source).not.toBe(input);
+  expect((await runArch(["finish", "-"], { input })).stdout).toBe(report.source);
 });

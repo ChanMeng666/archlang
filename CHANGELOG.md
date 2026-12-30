@@ -247,10 +247,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The optional `<arch-plan>` credit follows the page text colour. The embed guide now
   shows inline source that stays readable without JavaScript.
 - `fix` keeps a valid door height when moving a door onto its named wall. It
-  skips automatic edits that would put a sliding door on a curve or erase
-  a comment, and keeps inserted clauses separate from the next statement.
-  It reports when it rolls back a new error on an edited element. Patch
-  previews mark missing final newlines, and `fix - --json` reports no write.
+  skips radius fixes that would force a narrower doorway or put a sliding
+  door on a curve. Automatic edits protect comments and keep the next
+  statement separate. The CLI and MCP report when a new error on an edited
+  element causes a rollback. Patch previews mark missing final newlines.
+  Both `fix - --json` and `finish - --json` report no write.
 
 ## [1.83.0] - 2026-12-28
 

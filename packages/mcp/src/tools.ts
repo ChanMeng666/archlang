@@ -651,6 +651,23 @@ function narrowed(
 }
 
 const errorCount = (ds: Diagnostic[]): number => ds.filter((d) => d.severity === "error").length;
+// Older installed cores have only the original error-count and hard-keep guard.
+type FixPassRejection = (
+  source: string,
+  applied: FixSuggestion[],
+  before: Diagnostic[],
+  after: Diagnostic[],
+) => string | undefined;
+const fixPassRejection: FixPassRejection =
+  (coreNamespace as unknown as { fixPassRejection?: FixPassRejection }).fixPassRejection ??
+  ((_source, _applied, before, after) => {
+    const errors = errorCount(before);
+    const remaining = errorCount(after);
+    if (remaining > errors) return `raise the error count ${errors} → ${remaining}`;
+    const keeps = before.filter((d) => d.code === "W_KEEP_VIOLATED").length;
+    const now = after.filter((d) => d.code === "W_KEEP_VIOLATED").length;
+    if (now > keeps) return `break a hard keep (W_KEEP_VIOLATED ${keeps} → ${now})`;
+  });
 const toJson = (source: string, ds: Diagnostic[]) => ds.map((d) => diagnosticToJson(source, d));
 
 /** Standalone lint repeats the resolver's door warning. Keep compile's original per door. */
@@ -1600,7 +1617,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Apply machine-applicable diagnostic fixes",
       annotations: { ...TOOL_ANNOTATIONS, title: "Apply machine-applicable diagnostic fixes" },
       description:
-        "Apply the machine-applicable fixes attached to a plan's compile and lint diagnostics, as `archlang fix` does, and return the edited source. It corrects source-level faults (an opening off its wall becomes the attachment form, an out-of-range position is clamped, a room use read from an alias is written as `uses`, …); furniture geometry is `repair`'s job. It runs at most 4 passes and rolls back one that adds an error or breaks a hard `keep`. `unsafe:true` also applies `maybe-incorrect` fixes. Of several alternative fixes on one diagnostic it applies the one `archlang fix` takes. Returns { ok, passes, applied, skipped, source }. " +
+        "Apply machine-applicable compile and lint fixes as `archlang fix` does, choosing one alternative per diagnostic. It can attach openings, clamp positions and write inferred room uses. `unsafe:true` also applies `maybe-incorrect` fixes. Runs up to 4 passes. A pass that raises the error count, adds an error code on an edited element or breaks a hard `keep` rolls back. Returns { ok, passes, applied, skipped, source } with `stopReason` on rollback. " +
         "Use it after `compile` reports fixable diagnostics; `repair` moves furniture, and `suggest` proposes doors and windows. " +
         'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
         '`passes:0` with an empty `applied` means nothing was applied: no fix was machine-applicable, or the pass was rolled back; `unfixedWarnings` then lists each warning left with its `reason`, as `archlang fix --json` does. When errors remain the result is `ok:false` with `error_kind` "source" and those errors in `diagnostics`, beside the edited `source`: they need a hand edit. The same call returns the same result.',
@@ -1632,12 +1649,12 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       // serves every pass; once a proof did not fit it, no later pass tries another.
       const budget = whileProofs;
       if (budget) budget.untried = [];
-      // The errors `compile()` alone raised for the source the last pass read: what a re-check, which
+      // The diagnostics `compile()` alone raised for the source the last pass read: what a re-check, which
       // compiles alone, is compared with (card RM9.537).
-      let compiledErrors = 0;
+      let compiledBefore: Diagnostic[] = [];
       const diagsOf = (src: string): Diagnostic[] => {
         const compiled = compile(src, { noCache: true });
-        compiledErrors = errorCount(compiled.diagnostics);
+        compiledBefore = compiled.diagnostics;
         const linted = lint(src);
         const ds = [...compiled.diagnostics, ...afterCompile(linted)];
         if (!proveWhileFixes || budget?.untried.length || !ds.some((d) => d.code === "W_WHILE_DEPRECATED")) return ds;
@@ -1648,8 +1665,6 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           return fix ? { ...d, fixes: [fix] } : d;
         });
       };
-      /** Broken hard keeps (ADR 0033), which no source-rewriting tool may add to. */
-      const brokenKeeps = (ds: Diagnostic[]): number => ds.filter((d) => d.code === "W_KEEP_VIOLATED").length;
       for (let pass = 0; pass < 4; pass++) {
         const diagnostics = diagsOf(current);
         last = diagnostics;
@@ -1673,20 +1688,10 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           declined.set(s.suggestion, s.reason);
         }
         if (report.output === current) break; // Even an accepted edit can replace text with itself.
-        // The re-check compiles alone, as `archlang fix`'s does, so the count before is compile's alone too:
-        // with lint's in it, an error only lint raises (a fixture check past its meter, `E_STEP_LIMIT`) hid
-        // one the pass added. Lint's errors are read after the last pass.
-        const errBefore = compiledErrors;
         const after = compile(report.output, { noCache: true }).diagnostics;
-        const errAfter = errorCount(after);
-        if (errAfter > errBefore) {
-          stopReason = `pass ${pass + 1} would raise the error count ${errBefore} → ${errAfter}; rolled back`;
-          break;
-        }
-        const keepsBefore = brokenKeeps(diagnostics);
-        const keepsAfter = brokenKeeps(after);
-        if (keepsAfter > keepsBefore) {
-          stopReason = `pass ${pass + 1} would break a hard keep (W_KEEP_VIOLATED ${keepsBefore} → ${keepsAfter}); rolled back`;
+        const rejection = fixPassRejection(current, report.applied, compiledBefore, after);
+        if (rejection) {
+          stopReason = `pass ${pass + 1} would ${rejection}; rolled back`;
           break;
         }
         const before = current;
@@ -1729,6 +1734,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         applied,
         skipped,
         source: current,
+        ...(stopReason ? { stopReason } : {}),
         ...(unfixed.length ? { unfixedWarnings: unfixed } : {}),
       };
       if (remaining.length > 0) return failed("source", { ...fields, diagnostics: toJson(current, remaining) });

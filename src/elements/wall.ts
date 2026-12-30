@@ -1,7 +1,7 @@
 /** `wall <category> thickness N { (x,y)… [close] }` — poché fill + crisp faces. */
 
 import type { ArcDirWord, ExprPoint, Point, WallArcNode, WallNode, WallRelationNode, WallsPairRoom } from "../ast.js";
-import { refusedArcs, straightTrack } from "../attach.js";
+import { refusedArcs } from "../attach.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
 import { numericEdit, numericSpan, recordWordSpan, wordSpanOf } from "../id-spans.js";
 import { heightRangeDiagnostic, isDrawableHeight } from "../datum.js";
@@ -14,14 +14,14 @@ import type { SceneNode } from "../scene.js";
 import type { RWall } from "../ir.js";
 import { segmentFaceExtremes, segmentsOfWall } from "../geometry.js";
 import type { Arc } from "../geometry/arc.js";
-import { arcExtremes, arcFromChord, minArcRadius, smallestSpanningRadius } from "../geometry/arc.js";
+import { arcExtremes, arcFromChord, jambsFit, minArcRadius, smallestSpanningRadius } from "../geometry/arc.js";
 import { PointInterner, wallBand } from "../geometry/band.js";
 import { DEFAULT_MATERIAL, hatchedWalls, hatchesUsed, isKnownMaterial, KNOWN_MATERIALS } from "../hatches.js";
 import { lowerWallSet } from "../wall-lowering.js";
 import { fmt3, MAX_ANGLE_DEG, outOfRangeDiagnostic } from "../num-format.js";
 import { noteSquare, noteThickness } from "../ir/silent-accepts.js";
 import { describeToken } from "../lexer.js";
-import { exprSpan, tryChargeAdvice } from "../expr.js";
+import { exprSpan } from "../expr.js";
 import { resolveWallRelation } from "../wall-relation.js";
 import { holdsSoil, soilBandNodes, soilBands } from "./wall-soil-band.js";
 import {
@@ -260,7 +260,7 @@ export const wall: ElementDef = {
     // run shorter than the wall is thick is refused). Refused, the wall has no points.
     const related = n.relation ? resolveWallRelation(n.relation, id, thickness, ctx) : undefined;
     if (n.relation) points = related?.points ?? [];
-    const arcs = n.arcs ? resolveArcs(n, id, points, ctx) : undefined;
+    const arcs = n.arcs ? resolveArcs(n, id, points, thickness, ctx) : undefined;
     return {
       kind: "wall",
       id,
@@ -383,6 +383,8 @@ export const wall: ElementDef = {
       // being silently dropped the way these four would have been.
       openings: el.openings.map((o) => ({ ...o, at: t.point(o.at) })),
     };
+    const refused = refusedArcs.get(el.points);
+    if (refused) refusedArcs.set(w.points, refused);
     // A reflection reverses the drawn direction's sense, so the earth, on the same face of the same
     // wall, lies on the other side of it (BW15.4).
     if (el.retaining && t.reflected) w.retaining = el.retaining === "left" ? "right" : "left";
@@ -400,13 +402,13 @@ export const wall: ElementDef = {
   },
 };
 
-/** A shared radius edit may only be offered if every storey that reports it
+/** A shared radius edit may only be offered if every instance and storey that reports it
  * agrees. The capped report may be missing a refusal. Never modify a memoised diagnostic. */
 export function reconcileArcFixes(ds: Diagnostic[]): void {
   const key = (d: Diagnostic) => `${d.file ?? ""}:${d.span?.start}`;
   let refused: Set<string> | undefined;
   for (const d of ds)
-    if (d.level !== undefined && d.code === "E_ARC_RADIUS" && !d.fixes) {
+    if (d.code === "E_ARC_RADIUS" && !d.fixes) {
       refused ??= new Set();
       refused.add(key(d));
     }
@@ -414,7 +416,7 @@ export function reconcileArcFixes(ds: Diagnostic[]): void {
   if (!refused && !capped) return;
   for (let i = 0; i < ds.length; i++) {
     const d = ds[i]!;
-    if (d.level !== undefined && d.code === "E_ARC_RADIUS" && d.fixes && (capped || refused?.has(key(d)))) {
+    if (d.code === "E_ARC_RADIUS" && d.fixes && (capped || refused?.has(key(d)))) {
       const { fixes: _removed, ...rest } = d;
       ds[i] = rest;
     }
@@ -432,7 +434,13 @@ export function reconcileArcFixes(ds: Diagnostic[]): void {
  * the rest of the plan still draws and the author sees exactly one crisp error rather
  * than a cascade.
  */
-function resolveArcs(n: WallNode, id: string, points: Point[], ctx: ResolveCtx): Array<Arc | undefined> | undefined {
+function resolveArcs(
+  n: WallNode,
+  id: string,
+  points: Point[],
+  thickness: number,
+  ctx: ResolveCtx,
+): Array<Arc | undefined> | undefined {
   const out: Array<Arc | undefined> = [];
   let any = false;
   for (let k = 0; k < (n.arcs?.length ?? 0); k++) {
@@ -445,8 +453,11 @@ function resolveArcs(n: WallNode, id: string, points: Point[], ctx: ResolveCtx):
     const r = ctx.snap(rv) || rv;
     const arc = arcFromChord(a, b, r, spec.dir ?? "ccw", spec.major === true);
     if (!arc) {
-      refusedArcs.add(points);
       const { problem, hint, min, span } = arcRadiusAdvice(a, b, r, spec, ctx);
+      const candidate = { r: min ? ctx.snap(Number(min)) || Number(min) : 0 };
+      const guard = refusedArcs.get(points) ?? { r: Infinity, widest: 0 };
+      guard.r = Math.min(guard.r, candidate.r);
+      refusedArcs.set(points, guard);
       const from = n.points[k]!;
       const to = n.points[k + 1]!;
       const d: Diagnostic = {
@@ -456,16 +467,11 @@ function resolveArcs(n: WallNode, id: string, points: Point[], ctx: ResolveCtx):
         span: spec.span ?? n.span,
         hints: [hint],
       };
-      if (!ctx.diagWithOpenings || !span || !min || !ownStatement(ctx, [spec.radius, from.x, from.y, to.x, to.y]))
+      if (!ctx.diagAfterHosting || !span || !min || !ownStatement(ctx, [spec.radius, from.x, from.y, to.x, to.y]))
         ctx.diag(d);
       else {
-        const shared = ctx.sharedStatement?.();
-        ctx.diagWithOpenings(d, (openings, inInstance) => {
-          // A parent may attach a door to an instance wall. A shared edit changes
-          // every copy, even one with a different wall id.
-          if (inInstance || straightTrack.has(points) || !tryChargeAdvice(openings.length)) return undefined;
-          if (openings.some((o) => (shared || o.host?.wallId === id) && o.doorKind && o.doorKind !== "double"))
-            return undefined;
+        ctx.diagAfterHosting(d, () => {
+          if (guard.widest !== 0 && !jambsFit(candidate, guard.widest, thickness, "parallel")) return undefined;
           return {
             code: "E_ARC_RADIUS",
             fixes: [
