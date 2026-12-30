@@ -5146,7 +5146,9 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
 ];
 
 describe("taste digests", () => {
-  it("recovers all three courtyard-family digests by removing only the R3, R14 and R38 inference note", { timeout: 60_000 }, () => {
+  it("recovers all three courtyard-family digests by removing only the R3, R14 and R38 inference note", {
+    timeout: 60_000,
+  }, () => {
     const source = TASTE_SOURCES.find((s) => s.name === "examples/courtyard-family.arch")!;
     const note =
       " Access: courtyard closure inferred from walls because no street or path is drawn. " +
