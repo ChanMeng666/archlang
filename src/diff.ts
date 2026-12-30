@@ -346,6 +346,7 @@ function wallOffset({ wall: a }: DiffWallFact, { wall: b }: DiffWallFact): { dx:
   return translationOf(a.points, b.points);
 }
 
+/** Centreline length in millimetres. Measure each arc along its curve, not across its chord. */
 function wallLength({ wall }: DiffWallFact): number {
   chargeSteps(wall.points.length); // Reserve the segment list before measuring.
   return Math.round(wallCentrelineLength(wall));
