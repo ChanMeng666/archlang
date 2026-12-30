@@ -1090,15 +1090,15 @@ function checkOne(
   }
 }
 
-/** The rooms credited to each predicate that reads some, by its place in the list. Every room is claimed by
- *  at most one entry. */
-type Credited = Map<number, RoomSummary[]>;
+/** A count for each existence check and the rooms credited to each of its other checks. */
+type Credited = Map<number, number | RoomSummary[]>;
 
 const creditClaims = (entries: readonly Entry[], rooms: readonly RoomSummary[], owner: readonly number[]): Credited => {
   const credited: Credited = new Map();
   entries.forEach((e, k) => {
     const claim = e.matches.filter((ri) => owner[ri] === k).map((ri) => rooms[ri] as RoomSummary);
-    credited.set(e.at, claim);
+    // A zero maximum forbids every match, even a spare hall or a room credited to another entry.
+    credited.set(e.at, e.need.max === 0 ? e.matches.length : claim.length);
     for (const { at } of e.asks) credited.set(at, claim);
   });
   return credited;
@@ -1217,14 +1217,7 @@ function matchedRooms(
 const roomCountText = (n: number): string => `${n} ${n === 1 ? "room" : "rooms"}`;
 const roomExcessText = (n: number): string => `${roomCountText(n)} too many`;
 
-/** A `room-exists` check over the rooms {@link assignRooms} credited to this predicate
- *  (rubric §2 one-room-one-concept — a single "WC" room can't clear both a `bathroom` and
- *  a `wc` expectation). */
-function checkRoomExists(
-  p: Extract<Predicate, { kind: "room-exists" }>,
-  assigned: readonly RoomSummary[],
-): AssertionResult {
-  const n = assigned.length;
+function checkRoomExists(p: Extract<Predicate, { kind: "room-exists" }>, n: number): AssertionResult {
   if (missRooms(p, n) === 0)
     return { predicate: p, pass: true, detail: `label: concept "${p.concept}" ok (found ${n})` };
   const want = p.max !== undefined ? `${p.min}–${p.max}` : `${p.min}`;
@@ -1893,11 +1886,12 @@ function checkWithPlan(
     preds.map((p, i) => {
       if (independent[i]) return undefined;
       return read(() => {
-        if (p.kind === "room-exists") return checkRoomExists(p, credited.get(i) ?? []);
-        if (!isRoomAsk(p)) return unavailable(p);
+        const claim = credited.get(i);
+        if (p.kind === "room-exists" && typeof claim === "number") return checkRoomExists(p, claim);
+        if (!isRoomAsk(p) || typeof claim === "number") return unavailable(p);
         // An ask with no `room-exists` before it reads every room of its concept (defensive:
         // compileIntent always emits one).
-        const assigned = credited.get(i) ?? roomsMatchingConcept(p.concept, allRooms(summary));
+        const assigned = claim ?? roomsMatchingConcept(p.concept, allRooms(summary));
         if (p.kind === "room-area") return checkRoomArea(p, assigned);
         if (p.kind === "room-windows")
           return checkRoomWindows(p, summary, assigned, plan.siteWithoutStreet === true, plan.light);

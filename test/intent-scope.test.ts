@@ -3,8 +3,9 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type Intent, feedbackForResult, intentScope, validateIntent } from "../src/index.js";
+import { call, connect } from "../packages/mcp/test/helpers.js";
 import { runArch } from "./helpers/cli.js";
 
 /** One bedroom, 3600 × 3520 on centrelines (12.67 m²) inside 100 mm walls: 3500 × 3420 clear, 11.97 m² net. */
@@ -45,6 +46,62 @@ const file = (name: string, body: unknown): string => {
   writeFileSync(p, typeof body === "string" ? body : JSON.stringify(body));
   return p;
 };
+
+let client: Awaited<ReturnType<typeof connect>>;
+beforeAll(async () => {
+  client = await connect();
+});
+afterAll(async () => {
+  await client.close();
+});
+
+/** Compare the agent-facing verdicts with the public API, including each correction and its path. */
+async function validateEverywhere(source: string, intent: Intent) {
+  const { result, scope } = scopeOf(source, intent);
+  const { ok, satisfied, total, subscores, violations } = result;
+  const expected = {
+    ok,
+    satisfied,
+    total,
+    subscores,
+    violations: violations.map(({ code, message, gate }) => ({ code, message, gate })),
+    feedback: feedbackForResult(result),
+    scope,
+  };
+  const args = ["validate", "-", "--intent", file("brief.json", intent), "--feedback", "--json"];
+  const cli = await runArch(args, { input: source });
+  expect(cli.status, cli.stderr).toBe(ok ? 0 : 2);
+  expect(JSON.parse(cli.stdout)).toMatchObject({ ok, intent: expected });
+  expect(await call(client, "validate", { source, intent })).toMatchObject({ ok, intent: expected });
+  return { result, scope, feedback: expected.feedback };
+}
+
+it("a zero room maximum still forbids a hall excused by the total room count", async () => {
+  const ban = { concept: "hall", count: { max: 0 } };
+  const brief = { rooms: 2, roomsInclude: [ban] };
+  const { result, scope, feedback } = await validateEverywhere(HALL, brief);
+  expect(result).toMatchObject({ ok: false, satisfied: 1, total: 2 });
+  expect(result.assertions.map((a) => a.pass)).toEqual([true, false]);
+  expect(scope.unmet).toEqual([{ path: "/roomsInclude/0", code: "E_INTENT_ROOM_MISSING", gate: true }]);
+  expect(feedback).toEqual([expect.stringMatching(/1 room too many.*found 1.*Reduce the matching count to 0/)]);
+  expect(validateIntent(BED, { ...brief, rooms: 1 }).ok).toBe(true);
+  expect(validateIntent(HALL, { rooms: 2, roomsInclude: [{ concept: "bedroom" }] }).ok).toBe(true);
+
+  // A matching room upstairs still exists when another entry claims it by id.
+  const upstairs = `plan "P" {
+    level 0 { room id=b at (0,0) size 3000x4000 label "" }
+    level 1 { room id=h at (0,0) size 3000x4000 label "过厅" uses hall }
+  }`;
+  const named = { concept: "h" };
+  for (const roomsInclude of [
+    [named, ban],
+    [ban, named],
+  ]) {
+    const checked = validateIntent(upstairs, { rooms: 2, roomsInclude });
+    expect(checked.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    expect(checked.violations).toMatchObject([{ code: "E_INTENT_ROOM_MISSING", predicate: { concept: "hall" } }]);
+  }
+});
 
 describe("scope, apart from the score (AF31)", () => {
   it("an empty brief checks nothing: it still scores 1, but nothing holds and coverage is unknown", () => {
