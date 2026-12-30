@@ -187,7 +187,8 @@ describe("fix --refactor relative-room", () => {
     const file = join(dir, "preview.arch");
     const bytes = Buffer.concat([Buffer.from(good), Buffer.from([35, 255])]);
     writeFileSync(file, bytes);
-    for (const flags of [["--dry-run"], ["-o", "-"]]) {
+    const output = join(dir, "preview-output.arch");
+    for (const flags of [["--dry-run"], ["--dry-run", "-o", output]]) {
       const r = await runArch(["fix", file, ...fix, ...flags, "--json"]);
       expect(r.status).toBe(2);
       expect(JSON.parse(r.stdout)).toMatchObject({
@@ -201,7 +202,17 @@ describe("fix --refactor relative-room", () => {
         source_hash: sha256(bytes),
       });
       expect(readFileSync(file)).toEqual(bytes);
+      expect(existsSync(output)).toBe(false);
     }
+
+    const stream = await runArch(["fix", file, ...fix, "-o", "-"]);
+    expect(stream.status).toBe(2);
+    expect(stream.stdout).toBe("");
+    expect(stream.stderr).toContain("invalid-text");
+    const conflict = await runArch(["fix", file, ...fix, "-o", "-", "--json"]);
+    expect(conflict.status).toBe(3);
+    expect(conflict.stderr).toContain("conflicts with --json");
+    expect(readFileSync(file)).toEqual(bytes);
   });
 
   it("keeps the original bytes when the file is not valid UTF-8", async () => {
