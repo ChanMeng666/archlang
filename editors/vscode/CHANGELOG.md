@@ -16,9 +16,18 @@ are documented here. The format is based on
 
 ## [0.71.0] - 2026-12-30
 
+### Added
+
+- You can now place an opening by the gap `to jamb`, trace a room `from walls at`
+  an interior point and `allow` furniture in a declared clear zone.
+
 ### Changed
 
-- **Rebundled the core at `@chanmeng666/archlang@1.85.0`.**
+- The extension bundles `@chanmeng666/archlang@1.85.0`.
+
+### Fixed
+
+- Formatting keeps comments with settings and leaves trailing comments outside the plan.
 
 ## [0.70.1] - 2026-12-30
 
