@@ -10,6 +10,7 @@
  */
 
 import { ownedSpan } from "../diagnostic-owner.js";
+import { prefixedElements } from "../ir/side-tables.js";
 import { type D4, D4_IDENTITY, fromSpelling } from "../algebra/d4.js";
 import type { PlanNode, Point, Statement } from "../ast.js";
 import type { AccessConnector, AccessGraph, MainEntranceFact, RoomBox } from "../analyze.js";
@@ -34,6 +35,7 @@ import type {
   RStair,
   RVoid,
   RWindow,
+  ResolvedElement,
   ResolvedLevel,
   ResolvedPlan,
 } from "../ir.js";
@@ -349,7 +351,11 @@ export interface LintContext {
    * carries no `_file`, so the returned object is exactly `{ span }` and every existing
    * plan's diagnostics are byte-identical.
    */
-  at(el: DiagnosticSite, ownerLevel?: number, pairedWith?: string): { span?: Diagnostic["span"]; file?: string };
+  at(
+    el: DiagnosticSite | ResolvedElement,
+    ownerLevel?: number,
+    pairedWith?: string,
+  ): { span?: Diagnostic["span"]; file?: string };
   /**
    * The linear part of the frame that carried `el` into plan coordinates: the D4 element
    * of its `place` instance, composed through every enclosing `place`, or the identity for
@@ -611,6 +617,10 @@ export function buildLintContext(
                 ? el.span
                 : ownedSpan(el.span, {
                     id: el.id,
+                    kind: "kind" in el ? el.kind : undefined,
+                    placement: "kind" in el && el.kind === "room" ? el._placement : undefined,
+                    derived: "_derived" in el && !!el._derived,
+                    prefixed: "kind" in el && prefixedElements.has(el),
                     ...(level !== undefined ? { level } : {}),
                     ...(pairedWith !== undefined ? { pairedWith } : {}),
                   }),

@@ -30,9 +30,14 @@ export function toBase64Url(bytes) {
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-/** base64url (no padding) → bytes. Throws on a character outside the alphabet. */
+/**
+ * Full links can come from external encoders, including Python's padded urlsafe_b64encode.
+ * Normalize the URL-safe digits, then let atob validate the length and any trailing padding.
+ * Reject whitespace explicitly: atob would silently discard it. An empty legacy source is valid.
+ */
 export function fromBase64Url(hash) {
-  const bin = atob(hash.replace(/-/g, "+").replace(/_/g, "/"));
+  if (/\s/.test(hash)) throw new TypeError("Invalid base64");
+  const bin = atob(hash.replaceAll("-", "+").replaceAll("_", "/"));
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   return bytes;
@@ -109,7 +114,7 @@ export async function inflateCapped(bytes, cap) {
  * Decode a `#z=` payload back to plan source. The inverse of `encodePlanHash` in
  * `share-codec.mjs`, and of the playground's browser encoder. Never throws on a supported runtime
  * (one with `DecompressionStream`); a refusal is `{ ok: false, code }`: `"bad_payload"` for text
- * that is not base64url or a stream that does not inflate, `"source_too_large"` once the inflated
+ * outside base64url or standard base64, or a stream that does not inflate, `"source_too_large"` once the inflated
  * source passes `maxBytes`. A result object, not a bare string, so a plan whose text is
  * `bad_payload` cannot be mistaken for a refusal.
  *

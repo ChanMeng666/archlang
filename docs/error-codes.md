@@ -15,6 +15,10 @@ finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` pr
 - **style** (7): a drafting convention that sound plans also break.
 - **pedantic** (8): a strict or heuristic reading that is often not a defect.
 
+For an intentional warning, check its entry below. Where allowed, put one
+`expect` prefix with a [reason](analysis.md#expected-warnings) before the flagged element.
+Errors can never be expected.
+
 | Code | Severity | Summary |
 | --- | --- | --- |
 | [`E_ACC_PLACEMENT`](#e_acc_placement) | error | `accTitle`/`accDescr` used outside the plan level. |
@@ -83,7 +87,7 @@ finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` pr
 | [`E_INSTANCE_NO_TRANSFORM`](#e_instance_no_transform) | error | A plugin element inside a `place`d component has no `transform()`. |
 | [`E_INTENT_FIXTURE_COUNT`](#e_intent_fixture_count) | error | A room the brief counts fixtures in holds too many or too few. |
 | [`E_INTENT_GROSS_AREA`](#e_intent_gross_area) | error | The plan's gross internal area is outside the brief's band. |
-| [`E_INTENT_INFEASIBLE`](#e_intent_infeasible) | error | The brief's numbers cannot all hold, whatever the plan. |
+| [`E_INTENT_INFEASIBLE`](#e_intent_infeasible) | error | The brief's area limits conflict under the plan's floor accounting. |
 | [`E_INTENT_NOT_ADJACENT`](#e_intent_not_adjacent) | error | Two rooms the brief wants adjacent share no interior door. |
 | [`E_INTENT_NO_DOOR`](#e_intent_no_door) | error | The plan has no modeled entrance, so `reachable` cannot hold. |
 | [`E_INTENT_NO_SITE`](#e_intent_no_site) | error | An intent asserts a SYMBOLIC window facing against a plan with no `site`. |
@@ -91,7 +95,7 @@ finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` pr
 | [`E_INTENT_ROOM_AREA`](#e_intent_room_area) | error | A named room's floor area is outside the brief's band. |
 | [`E_INTENT_ROOM_COUNT`](#e_intent_room_count) | error | The plan's room count does not match the brief. |
 | [`E_INTENT_ROOM_DIMENSION`](#e_intent_room_dimension) | error | A room's width, depth, exact size or clear span misses the brief. |
-| [`E_INTENT_ROOM_MISSING`](#e_intent_room_missing) | error | A room the brief names is absent from the plan. |
+| [`E_INTENT_ROOM_MISSING`](#e_intent_room_missing) | error | Too few or too many rooms match a concept in the brief. |
 | [`E_INTENT_TOTAL_AREA`](#e_intent_total_area) | error | The plan's total floor area is outside the brief's band. |
 | [`E_INTENT_UNMEASURED`](#e_intent_unmeasured) | error | A brief-bound measure has no value on this plan. |
 | [`E_INTENT_UNREACHABLE`](#e_intent_unreachable) | error | A room cannot be reached from the entrance through modeled doors. |
@@ -127,7 +131,7 @@ finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` pr
 | [`E_OUTDOOR_RAIL`](#e_outdoor_rail) | error | A `rail` clause on something that is not a balcony, or an unknown edge word. |
 | [`E_OUTDOOR_SIZE`](#e_outdoor_size) | error | An outdoor surface must have a positive size. |
 | [`E_OUTDOOR_STEPS`](#e_outdoor_steps) | error | A surface's `steps` clause cannot be drawn. |
-| [`E_OUT_OF_RANGE`](#e_out_of_range) | error | A coordinate, length or drawing setting is outside the modelling range. |
+| [`E_OUT_OF_RANGE`](#e_out_of_range) | error | A coordinate, dimension or setting exceeds the modelling range, or a range cannot step by one. |
 | [`E_PARSE`](#e_parse) | error | The source could not be read: its SHAPE is wrong. |
 | [`E_PARTITION_TOO_SHORT`](#e_partition_too_short) | error | `walls from rooms`, or a `wall … between`, meets a shared edge shorter than the wall's thickness. |
 | [`E_PLACE_POLY`](#e_place_poly) | error | A placement clause aimed at a polygon room that has no one edge or corner to stand on. |
@@ -1504,11 +1508,11 @@ furniture wc against r_bath.top offset 1400 in r_bath
 
 ## E_INTENT_INFEASIBLE
 
-*error* — The brief's numbers cannot all hold, whatever the plan.
+*error* — The brief's area limits conflict under the plan's floor accounting.
 
-**Cause.** Before any plan is judged, `validateIntent` adds up the intent contract's own numbers: the per-room area floors of concepts no single room can serve together (each times its `count.min`) against the `totalAreaM2` ceiling, or a floor above a ceiling on the same rooms. When the sum provably passes the ceiling, no plan can pass every gating assertion, and the message states the sum term by term. It is reported only with that arithmetic: a contract it cannot prove impossible gets no such error. The band misses it causes are still listed after it.
+**Cause.** Adding room areas assumes non-overlapping rooms. Adding minima across entries also assumes counting each room for one entry, even if its label matches several. With a reported overlap, only one room's minimum can prove a conflict with the total cap. A floor above a ceiling on the same scope also conflicts.
 
-**Fix.** Relax one of the numbers the message names (ask whoever wrote the brief which one gives); no edit to the plan clears it. Gating tier: listed first, and the plan already fails `validateIntent`'s `ok`.
+**Fix.** Ask the brief's author which limit can change. Sums assume non-overlapping rooms. Across entries they also assume counting each room for one entry.
 
 ```arch static
 # intent: 3 bedrooms of at least 12 m², a living room of at least 10 m², at most 40 m² in all
@@ -1521,7 +1525,7 @@ furniture wc against r_bath.top offset 1400 in r_bath
 
 **Cause.** An intent `adjacency` edge names two concepts (e.g. hall ↔ bathroom) that are not joined by an interior door or cased opening in the plan's modeled connectivity.
 
-**Fix.** If the two rooms share a wall, add a `door` (or `opening`) on it, e.g. `door between <a> and <b>`. If they share none (a room between them, or only a corner), no door can join them: move or resize one first, or accept the way through the room between; `validate --intent --feedback` says which, from the rooms' own geometry. Advisory tier: this is scored and reported by `validateIntent` but does NOT fail `ok` (gate: false) — one-shot topology is what the loop tools address.
+**Fix.** On a long enough shared wall, try `door between <a> and <b> at center width 800` or `opening between <a> and <b> at center width 800`. If they share none (a room between them, or only a corner), no door can join them: move or resize one first, or accept the way through the room between; `validate --intent --feedback` says which, from the rooms' own geometry. Advisory tier: this is scored and reported by `validateIntent` but does NOT fail `ok` (gate: false) — one-shot topology is what the loop tools address.
 
 ```arch static
 door on wall_hall_bath at 50% width 800   # connect the hall to the bathroom
@@ -1604,11 +1608,11 @@ room id=bed1 at (0,0) size 2900x3600 label "Bedroom 1"   # brief: "bedroom at le
 
 ## E_INTENT_ROOM_MISSING
 
-*error* — A room the brief names is absent from the plan.
+*error* — Too few or too many rooms match a concept in the brief.
 
-**Cause.** An intent `roomsInclude[]` concept (e.g. "bathroom") matched no room by label, `room_type`, or `uses` — the plan is missing a room the brief asked for.
+**Cause.** The number of rooms credited to a `roomsInclude[]` entry falls outside its count limits.
 
-**Fix.** Add a `room` whose label, `uses`, or type matches the concept. Gating tier: this failure fails `validateIntent`'s `ok`.
+**Fix.** Add a matching room for a shortfall. For a surplus, reduce the matching count to the maximum. This is a gating check.
 
 ```arch static
 room at (0,0) size 2000x2000 label "Bathroom" uses bath   # supply the missing room
@@ -1630,9 +1634,9 @@ room at (0,0) size 2000x2000 label "Bathroom" uses bath   # supply the missing r
 
 *error* — A brief-bound measure has no value on this plan.
 
-**Cause.** An intent `grossInternalAreaM2` or `roomDimensions[]` assertion cannot be measured: the room selector names no room or more than one, the room is not an axis-aligned rectangle, a clear span has a polygon room, missing sides or skipped walls, the plan did not resolve, or the plan has no gross internal area (no closed exterior wall ring, an exterior wall dividing the shell, a ring nested in a courtyard, or a counted cap; `describe().totals.gross_internal_area_omitted` names which). The question is unanswerable, not answered no.
+**Cause.** An unresolved plan has no room count, room areas, window or fixture counts, or total floor area. A `grossInternalAreaM2` or `roomDimensions[]` assertion can also lack a value: the room selector names no room or more than one, the room is not an axis-aligned rectangle, a clear span has a polygon room, missing sides or skipped walls, the plan did not resolve, or the plan has no gross internal area (no closed exterior wall ring, an exterior wall dividing the shell, a ring nested in a courtyard, or a counted cap; `describe().totals.gross_internal_area_omitted` names which). The question is unanswerable, not answered no.
 
-**Fix.** Bind the room by its id or a unique label, give it a rectangular `size` with four spanning walls and no skipped segments for a clear span, or close the shell with one `exterior` wall ring (`walls from rooms` derives one). Gating tier: this failure fails `validateIntent`'s `ok` — a refusal, never a silent pass.
+**Fix.** Resolve plan errors first. For a missing dimension or gross area, bind the room by its id or a unique label, give it a rectangular `size` with four spanning walls and no skipped segments for a clear span, or close the shell with one `exterior` wall ring (`walls from rooms` derives one). Gating tier: this failure fails `validateIntent`'s `ok` — a refusal, never a silent pass.
 
 ```arch static
 wall id=n exterior thickness 200 { (0,0) (9000,0) (9000,7000) }   # an open run encloses nothing: gross internal area unmeasured
@@ -1644,7 +1648,7 @@ wall id=n exterior thickness 200 { (0,0) (9000,0) (9000,7000) }   # an open run 
 
 **Cause.** An intent asserts `reachable: true` and the plan HAS an entrance, but one or more rooms are cut off — no chain of modeled doors reaches them from the exterior — or, on a multi-storey plan, a whole storey has no way in: no exterior door of its own and no stair, lift or escalator from a room you can reach.
 
-**Fix.** Add interior doors so every room connects back to the entrance. Advisory tier: reported and scored by `validateIntent` but does NOT fail `ok` (gate: false).
+**Fix.** Give a cut-off storey an exterior door or a stair, lift or escalator from a reachable room first. Then connect rooms with interior doors. Advisory only (gate: false).
 
 ```arch static
 door on wall_hall_store at 50% width 800   # connect the isolated room
@@ -2317,11 +2321,11 @@ outdoor paving at (0,0) size 1200x1500 steps down left risers 2 going 300   # fi
 
 ## E_OUT_OF_RANGE
 
-*error* — A coordinate, length or drawing setting is outside the modelling range.
+*error* — A coordinate, dimension or setting exceeds the modelling range, or a range cannot step by one.
 
-**Cause.** Each element's bounds (the points it reports for the page: a rectangle's corners, a ring's vertices, a wall's faces) and the coordinates and lengths those do not carry (an opening's centre and width, a wall's thickness and arc radii, a dimension's offset, a room's label anchor), every `axes` position, every `site` boundary vertex and the `grid` must lie within ±33,554,432 mm (2^25 mm, about 33.5 km), the range inside which the geometry's integer predicates are exact. A finite value past it is not a building. The settings that scale a drawn length are held too: a wall's hatch `scale` and a theme `lineWeight` by what they DRAW on this drawing (the pattern tile and the heaviest pen, which grow with the drawing's size, must stay inside the range, so a coarse `scale 10` on a house is fine), a `north` bearing or hatch `angle` within ±33,554,432 degrees, and on a `paper` plan a `scale` denominator small enough that the sheet stays inside the range. An element is checked once its `place` frames and relational placement are applied; it is reported once (its other diagnostics are withdrawn, and an opening in a dropped wall goes with it) and dropped from the plan, so nothing downstream draws or measures it.
+**Cause.** Each element's bounds (the points it reports for the page: a rectangle's corners, a ring's vertices, a wall's faces) and the coordinates and lengths those do not carry (an opening's centre and width, a wall's thickness and arc radii, a dimension's offset, a room's label anchor), every `axes` position, every `site` boundary vertex and the `grid` must lie within ±33,554,432 mm (2^25 mm, about 33.5 km), the range inside which the geometry's integer predicates are exact. A finite value past it is not a building. The settings that scale a drawn length are held too: a wall's hatch `scale` and a theme `lineWeight` by what they DRAW on this drawing (the pattern tile and the heaviest pen, which grow with the drawing's size, must stay inside the range, so a coarse `scale 10` on a house is fine), a `north` bearing or hatch `angle` within ±33,554,432 degrees, and on a `paper` plan a `scale` denominator small enough that the sheet stays inside the range. An element is checked once its `place` frames and relational placement are applied; it is reported once (its other diagnostics are withdrawn, and an opening in a dropped wall goes with it) and dropped from the plan, so nothing downstream draws or measures it. In `lo..hi`, stepping from below −2^53 or from 2^53 and above would repeat a value or skip an integer. The evaluator rejects the range.
 
-**Fix.** Use a realistic dimension. A plan is measured in millimetres (a 30 m wall is `30000`, or `30m`), so a value in the millions is usually a unit slip; a site larger than about 33 km is several plans, not one.
+**Fix.** For dimensions and coordinates, check the units. A 30 m wall is `30000` or `30m`. Split sites larger than about 33 km into several plans. For `lo..hi`, use offsets from zero such as `0..2`.
 
 ```arch static
 stair id=s at (0,0) size 1000000000000x3000 dir up   # error: a 1e12 mm flight
@@ -2523,9 +2527,9 @@ wall exterior thickness 300 retaining right { (0,0) (6000,0) }   # fixed: earth 
 
 *error* — `roof overhang` cannot tell which wall ring to follow.
 
-**Cause.** Without a `wall` selector the roof follows one closed `exterior` wall on its storey. There are several or none. Walls marked `status demolish` and courtyard rings derived by `walls from rooms` do not count. Even when separate walls meet in a loop, the roof needs their ids in order. Give each wall an `id=` if it has none.
+**Cause.** Without a `wall` selector the roof follows one closed `exterior` wall on its storey. There are several or none. Walls marked `status demolish` and courtyard rings derived by `walls from rooms` do not count. A loop of separate walls needs explicit wall ids.
 
-**Fix.** After `overhang <mm>` and any `verge <mm>`, insert `wall <id>` for one closed wall. If two or more open exterior walls form a loop, list them in order with `wall (wn,we,ws,ww)` instead. You can also draw a `roof polygon (x,y) (x,y) (x,y) …`.
+**Fix.** After `overhang <mm>` and any `verge <mm>`, insert `wall <id>` for one closed wall. For a loop of open exterior walls, first give each unnamed wall a unique `id=` and recompile. List the ids in order with `wall (wn,we,ws,ww)` instead. You can also draw a `roof polygon (x,y) (x,y) (x,y) …`.
 
 ```arch static
 plan "H" {
@@ -4003,6 +4007,8 @@ zone u8 { outdoor lawn at (0,5000) size 2500x1000 }   # fixed: one colour for th
 
 **Category.** suspicious
 
+**Expect.** Write `expect W_ACCESSIBLE_WC_SIDE_WALL reason "Explain why"` before the flagged standalone furniture.
+
 **Cause.** A `wc` (or `toilet`) in a room whose label says "accessible", "wheelchair" or "disabled" (as a whole word, not negated: "Non-accessible" and "Inaccessible" are not) has its centreline farther than the ruleset's `wcAccessibleSideWallMaxMm` (500 mm) from the face of the straight wall on either side of it, so no grab rail can be fixed within reach of the pan and there is no wall to transfer against. Its sides are the two edges beside its back (its `rotate`), measured as `W_WC_SIDE_CLEARANCE` measures, square to the centreline over the pan's depth, from the drawn footprint to the drawn wall body; a fixture beside the pan does not count, and a doorway is a gap measured to its jamb. A WC beside a curved wall is not judged (a `curved-wc-wall` coverage skip), nor is one more than twice the figure wide (`wide-wc-pan`). The figure is the high end of the 400–500 mm WC centreline to the adjacent wall of Approved Document M Vol 1 (2015) M4(2) Diagram 2.5 and of the 450–500 mm of its M4(3) Diagrams 3.11 and 3.16; the ADA 2010 Standards 604.2's 16–18 in (406–457 mm) lies inside it. Advice, never compliance (ADR 0005). Set `wcAccessibleSideWallMaxMm: null` to turn it off.
 
 **Fix.** Slide the pan along its back wall toward the nearer side wall until its centreline stands 400–500 mm from that wall's face (the hint gives the slide), or move it into a corner. There is no machine fix: the edit depends on how the pan was placed.
@@ -4027,6 +4033,8 @@ furniture wc against wall w segment 0 offset 550 in r   # fixed: centreline 450 
 
 **Category.** pedantic
 
+**Expect.** Write `expect W_ALIAS_MATCH reason "Explain why"` before the flagged standalone room.
+
 **Cause.** A room has no authored `uses`, and its function was guessed from its label (or, when it has no label, from its id) via a non-canonical alias (an indirect term like `powder` → WC, `foyer` → entry) rather than a direct word (`wc`, `entrance`). A room with no label is named in the message by where it stands, never by its id; the id and the term taken from it are in the hint. The guess is reasonable but the intent is implicit, so a reader (or agent) cannot tell the classification was assumed. A statement that draws several elements (a loop, a component used twice) carries a fix only when they all need the same edit.
 
 **Fix.** Add an explicit `uses …` to the room stating the inferred function — the machine-applicable fix inserts it for you. This pins the classification without changing the room's `describe()` type.
@@ -4046,6 +4054,8 @@ room at (0,0) size 2000x1500 label "Powder" uses wc   # fixed: the use stated
 *warning* — A label or a `dims auto` number is printed over a symbol, a wall, a door swing, a section mark or another label, or a label runs off its room.
 
 **Category.** style
+
+**Expect.** Write `expect W_ANNOTATION_OVERLAP reason "Explain why"` before the flagged standalone room or furniture or stair or elevator or escalator or section or outdoor.
 
 **Cause.** Read off the drawing itself, after the label placer has moved every room label it could and shrunk what still did not fit: a room's name or area figure lies over a furniture, fixture or stair symbol, over a wall or over the area a door's leaf sweeps, or runs off its own floor; or a number `dims auto` writes (a wall-thickness figure, an `R` or `φ` call-out, a chain figure) lies over such a symbol, over a room's name or area figure, over a section mark (one of its strokes crosses the number's box, or the number is over its name) or over an `outdoor` surface's name or area figure; or a `dims auto` chain's dimension line, or the tick at either end of it, runs through such a symbol, a section mark or an `outdoor` surface's name or area figure (that text boxed at the width it draws; a line that only runs along an edge of one, or touches it at a point, does not run through it), in a report of its own, one per span; or the line of an `R` or `φ` call-out (the `R` leader from an arc's centre to the arc's midpoint, the `φ` line across a circle), or the tick at either end of it, runs through a room's name or area figure (boxed and tested as a chain's line reads a text), in a report of its own, one per call-out; a call-out's line is read against nothing else. A witness line is not read: it starts on the facade point it measures. A `dims auto` chain stands right beside the outer wall faces whatever ground lies there, so a section mark's ends and a ground surface's label can stand where it does. "Over" means the text's box (its estimated width at its drawn size, turned with it) shares more than 2 % of its area with one of the symbol's drawn shapes, the same threshold at which the label placer moves a label; a room's name or area figure is boxed there at the wider of that estimate and the width it draws, since a short name of wide letters such as "WC" draws past the estimate; against a wall, a swing or the floor's edge the box is taken at the width the text can draw, character by character, the wider of Roboto and Helvetica Bold (an estimate covering those two faces, not a promise for every font), not the generous 0.62 of its size per character, since a label stands right up to them in any small room. The placer never moves a label further off its floor than it started, so a name too wide for its room may slide along the room but not out of it. A room's label that does not fit is drawn smaller, down to the furniture-label size (2 mm on a sheet), and wrapped at a space where that helps; one that still does not fit is placed once more, on a finer lattice of its own floor or, joined to its room by a leader (a line ending in a dot on the room's floor), on the clear floor of a room beside it, never outside the building; one with no such place is reported here (an `outdoor` surface's label is not reported as the text printed over something, since it neither shrinks nor wraps; it is named only as what a `dims auto` number is printed over, when the placer found no clear ground for it). A label at the end of a leader is judged on the floor it stands on, and a text or a `dims auto` number that crosses a leader is printed over it. A label pinned off its room is `W_ROOM_LABEL_OUTSIDE`'s report, and a wall or swing under it is not repeated here; a rug is floor finish and does not count. Drafting only: `describe()`, Plan JSON and the drawing are unchanged by it. A `dims auto` number lettered on a room floor is not itself a fault: the thickness figure is written beside its wall, outside an exterior wall whose facade carries no chain and otherwise on the side with floor, and the `R` and `φ` call-outs inside the curve they measure, by convention. A thickness figure over a room's label is moved off it, or left out and reported by `W_DIM_THICKNESS_UNPLACED`; it stays over a label only on a plan so large that the search for its place ran out of its count, and is reported here then only while this rule's own count lasts (past it, as on a plan this large before, the storey's report is skipped and the lint coverage says so).
 
@@ -4071,6 +4081,8 @@ furniture bed at (1650,900) size 1500x2000   # fixed: the pinned point moved cle
 
 *warning* — A length is an area: a name times itself, or two lengths multiplied.
 
+**Expect.** This warning cannot be expected.
+
 **Cause.** A room `size` side or circle radius, a wall point or thickness (`walls from rooms` too), a door, window or opening `width`, or a point an element is placed by (its `at`, a polygon's or a wall's points) is an area or a higher power, and the plan draws it as a length. Two signals, neither reading a size threshold. (1) A name times itself (`W*W`), or a name bound to one (`let A = W*W`, then `size A x 3000`): an area if the name is a length, said wherever a size, a thickness, a width or a wall's point reads it, of a bare number too, and never of a name proven to be no length (a ratio); a point an element is placed by reads signal (2) only, so `at (t*600, t*t)` of a bare or counting `t` is quiet; `let W = 4m` makes `W*W` 16000000 mm, a room 16 km long. A product whose name reads another value where the length is read is not named, so the warning never names the wrong binding: a function's parameter (`let sq(x) = x*x`, then `size sq(W)` of a bare `W`), a component's parameter, a root `let` or a nested `let` of the same name shadowing it, or a reassignment of the name after the square (`W = 3m`). (2) A value PROVEN to be an area or more: a product of lengths, where a length is a literal written with a unit (`4m`, `300mm`, `12ft`), a room-edge datum (`hall.right`), or arithmetic that keeps one (`W + 200`, `-W`, `min(W, D)`). The proof follows the value through `let`, a function, a component's parameter, a loop and an import. A bare number proves nothing (`3000` may be a length, a count or an area), so `W * 3000` and `W / 2` are never reported; neither is anything in a plan that writes no unit and reads no datum, beyond signal (1). What counts (a `for` range's item, `len(…)`) may be a plain number or that many millimetres, so `i * W` is never reported and `i * W * D` is. A value drawn as 0 is not reported. A length again is quiet: `A / W`, `sqrt(W*W + D*D)`. A name multiplied three times or more is reported by signal (2) only. A quoted name over 40 characters is cut, and the message says so. Not read: a `strip`'s rooms, `place … at`, `axes` positions, the site boundary, an arc's radius, a stair's rise and a furniture `size`. `archlang fmt` prints `4m` as `4000`, so a formatted plan loses the proof a unit gave. Units are never converted. The plan draws the value as written. Like every warning, it fails `validate --strict`.
 
 **Fix.** Write the length itself; for a product of two lengths, divide by one of them or take `sqrt(…)`; for a room of that area, a `size` whose two sides are the length. The hint names the element.
@@ -4091,6 +4103,8 @@ room at (0,0) size W x W   # fixed: a 4 m square room
 ## W_AXES_DIFFER
 
 *warning* — The plan's one `axes` block comes out as different grids on two storeys.
+
+**Expect.** This warning cannot be expected.
 
 **Cause.** A multi-storey plan declares `axes` once, outside the levels, and each storey evaluates the block against its own bindings. A `let` written inside a `level` is one of them, so the same label stands at another position on that storey, and `keep on axis` holds there against that storey's own axis. The drawing shows both grids; the storeys just do not share one.
 
@@ -4121,6 +4135,8 @@ plan "G" {
 
 **Category.** suspicious
 
+**Expect.** Write `expect W_BALCONY_NO_DOOR reason "Explain why"` before the flagged standalone outdoor.
+
 **Cause.** An `outdoor balcony` has no `door` and no way through a `window` within one wall thickness of any of its edges, so the drawing shows a slab that cannot be reached. A window counts as well as a door, because a full-height window is a normal way onto a balcony: `sill 0` counts, and so does a window with no `sill` clause, whose 900 mm is only the default. A window whose authored `sill` is above 0 stops above the floor and does not count; the message then gives the sill. A `fixed` or `tilt` window does not count whatever its sill: nobody walks through it.
 
 **Fix.** Add a door (or a full-height window) on the wall the balcony hangs off — the usual fix — or move the balcony to the facade that already has one.
@@ -4143,6 +4159,8 @@ outdoor balcony at (2000,7200) size 4000x1600   # fixed: a door opens onto it
 
 **Category.** suspicious
 
+**Expect.** Write `expect W_BATH_VIA_BEDROOM reason "Explain why"` before the flagged standalone room.
+
 **Cause.** Every door path from the entrance to this bathroom/WC passes through a bedroom, and no other bathroom/WC on the same storey is reachable from the entrance without passing through one. A private en-suite is fine — and is not flagged — once another bathroom or WC on the same storey is reached without passing through a bedroom. A room that is also a living, dining, kitchen, hall, circulation or entry space (a studio's `uses living bedroom`) is no bedroom here.
 
 **Fix.** Connect it to a hall or living space — or, if it is an en-suite, add a second bathroom or WC on the same storey that is reached without passing through a bedroom.
@@ -4156,6 +4174,8 @@ door id=d_bath at (5200,4000) width 800 wall partition   # lint: bath only off t
 *warning* — Bedroom has no window.
 
 **Category.** suspicious
+
+**Expect.** Write `expect W_BEDROOM_NO_WINDOW reason "Explain why"` before the flagged standalone room.
 
 **Cause.** A room labelled as a bedroom has no window on its perimeter (natural light / egress). A `glazed_sliding` door to the outside, a terrace or a balcony counts as one, and so does a `roof_window` whose centre is over the room (a loft room, not the one below it, under a roof the storey below writes; not one with `status demolish`).
 
@@ -4178,6 +4198,8 @@ window on w at 1500 width 1200   # fixed: a window on its wall
 *warning* — The head of a bed is against a window.
 
 **Category.** suspicious
+
+**Expect.** Write `expect W_BED_HEAD_AT_WINDOW reason "Explain why"` before the flagged standalone furniture.
 
 **Cause.** The headboard of a `bed` or `double_bed` runs along a window opening on an exterior wall. The head is the pillow edge after turning the symbol. It must lie within 30 mm of the wall face and overlap the opening by more than 100 mm. ArchLang sets this allowance and the default sill threshold (`bedHeadSillMm`, 1500 mm). At or above the threshold the check is silent. An omitted `sill` means 900 mm.
 
@@ -4203,6 +4225,8 @@ furniture bed at (3000,100) size 1000x2000
 
 **Category.** suspicious
 
+**Expect.** Write `expect W_BED_UNDERSIZED reason "Explain why"` before the flagged standalone furniture.
+
 **Cause.** A `bed`, `double_bed` or `bunk_bed` is drawn shorter than `bedMinLengthMm` along its longer side (1900 mm by default) or narrower than `bedMinWidthMm` across its shorter side (750 mm by default). The defaults are the smallest standard UK bed, the small single of 75 × 190 cm, whose length every standard UK size below a king shares (Which?, *UK mattress sizes: bed and mattress size guide*, 2026: a consumer magazine, not a standard). They are mattress sizes, so a real bed's frame is at least that. The usual case is a bed cut short to clear another piece, or a piece that is not a bed (an examination couch) drawn as one. The longer side is read as the length whichever way `size` is written; a bed lying across its own length is `W_FOOTPRINT_TRANSPOSED`. A `crib` or `cot` is short by design and is never judged. Set either figure to `null` to turn its finding off, or to another value for another market.
 
 **Fix.** Draw the bed at least the length and width the warning quotes, and move whatever it was cut short to clear. There is no machine-applicable fix: lengthening a bed moves it into its neighbours. A piece that is not a bed has no catalogue family yet; the warning stands until it does.
@@ -4224,6 +4248,8 @@ furniture bed at (200,200) size 900x1900   # fixed: a UK single
 *warning* — Two rooms meet with no wall between them.
 
 **Category.** suspicious
+
+**Expect.** Write `expect W_BOUNDARY_NO_WALL reason "Explain why"` before the flagged standalone room.
 
 **Cause.** Two rooms share an edge run, and a stretch of it longer than a doorway (`maxBoundaryGapMm`, 900 mm by default) has no wall, door or cased opening on it. The run is read off the two rooms' own shapes: a pair of parallel edges within `tolMm` of each other, with one room's floor on each side just past them; pieces of one line that meet are one run, so a vertex on a ring cannot split a gap. A straight wall stands on the run when its BODY (its centreline ± half its thickness, plus 50 mm) meets the gap between the two room edges, so a partition a room's depth inside one room is not the boundary, and a thick wall with a face on the line is; a wall body crossing the run splits it; a curved wall's chord backs no straight run. A fixed counter (`counter`, `bar_counter`, `island`) counts only where it straddles the line, and closes an open stretch only when what it leaves open there totals no more than a doorway. Counters and wall stubs are judged differently on purpose: a counter is a declared servery, so a partial one (two counters leaving more than a doorway open in all) still warns, while wall stubs are a real boundary and only the longest stretch they leave is compared with the doorway. Two rooms whose uses (their `uses`, else their labels) are each kitchen, dining or living are an open-plan pair and are never reported. **Why:** without a wall the two rooms are one space that anyone walks through, but the plan does not say how they join, so the access graph, the privacy rules and every enclosure check read them as walled apart. A run with no wall at all reads "have no wall between them"; a partial one "the boundary … is open for N mm", and the message says no door or opening joins them only when none stands on the run. Rooms are named by label; the ids are in the hints.
 
@@ -4250,6 +4276,8 @@ room at (0,4000) size 6000x3000 label "Bedroom" uses bedroom   # fixed: a wall o
 
 **Category.** pedantic
 
+**Expect.** Write `expect W_CIRCUITOUS_PATH reason "Explain why"` before the flagged standalone room.
+
 **Cause.** The walking distance to a room from its entrance — the one nearest it by walk, which the message names by the rooms it joins (the id is in the hint) — is many times the straight-line distance from that same entrance: the room is reachable but only by a circuitous route (e.g. all the way around the plan). The ratio describes the walk `walkDistanceMm` reports, not the least ratio over every entrance, so a room walked from a door behind its back can trip it even when another door faces it. A coarse circulation fact (ADR 0008); the default ratio is generous so a normal tucked-away room does not trip it.
 
 **Fix.** Add a more direct connection — a door or a hall — so the room is not reached the long way round.
@@ -4262,6 +4290,8 @@ room id=bed at (0,0) size 3000x3000 label "Bed"   # only door is on the far side
 
 *warning* — PDF or PNG text needs glyphs from the missing optional CJK font package.
 
+**Expect.** This warning cannot be expected.
+
 **Cause.** The bundled Roboto font lacks these glyphs. The optional `@chanmeng666/archlang-font-cjk` subset includes Chinese, Japanese and Korean characters and symbols such as →. npm normally installs it unless optional dependencies are omitted. Without it, the affected characters appear as empty boxes. A character outside both fonts, such as 𠮷, gets `W_GLYPH_UNSUPPORTED` instead.
 
 **Fix.** Install the font package (`npm install @chanmeng666/archlang-font-cjk`), or render to SVG, which uses the viewer's fonts.
@@ -4273,6 +4303,8 @@ room at (0,0) size 4000x3000 label "厨房"   # -f pdf / -f png warns when the C
 ## W_CLEAR_HEIGHT_MISMATCH
 
 *warning* — A storey's written clear height disagrees with the one its heights give.
+
+**Expect.** This warning cannot be expected.
 
 **Cause.** A `level … clear <mm>` is reported as written. The same storey's `height` less the `slab` the storey above writes gives a second value, and the two differ by 0.001 mm or more (the precision the language prints a number in), so one of the three numbers is likely wrong.
 
@@ -4295,6 +4327,8 @@ level 1 height 3000 clear 2700 { }
 *warning* — A door or cased opening does not join two rooms cleanly.
 
 **Category.** suspicious
+
+**Expect.** Write `expect W_CONNECTOR_AMBIGUOUS reason "Explain why"` before the flagged standalone door or opening.
 
 **Cause.** The access graph reads which two spaces a connector joins off the faces of its host wall. This one either cannot be read at all (three or more rooms meet at its point and a face probe lands on a room boundary, or in no room behind an interior wall, so the edge is `ambiguous` and joins nothing), or one face of its clear span covers more than one room (`straddles`, typically a partition meeting the host inside the doorway), so the rooms it opens into are a guess. A straddle counts only when at least two rooms each cover `max(minStraddleCoverMm, host thickness × junctionNibThicknessRatio)` of that face (100 mm by default), net of the body of the wall meeting the host there: a smaller sliver is a jamb set against the meeting wall, which `W_OPENING_AT_JUNCTION` reports alone. The message names the rooms on each side by label, with how much of the span each covers; the ids are in the hints. **Why:** a doorway joins exactly two spaces; when one side spans two rooms, `describe()`'s `between`, reachability and the circulation walk all rest on a reading the plan does not support. A connector at a wall junction usually also raises `W_OPENING_AT_JUNCTION`: that warning is about the wall in the opening, this one about which rooms it serves.
 
@@ -4324,6 +4358,8 @@ door at (4000,2500) width 800 wall partition
 *warning* — The only way in reads as the balcony: a corridor, hall or entry with no door out opens only into the dwelling.
 
 **Category.** pedantic
+
+**Expect.** Write `expect W_CORRIDOR_DRAWN_INSIDE reason "Explain why"` before the flagged standalone door.
 
 **Cause.** Every door to the outside on this storey opens onto an `outdoor balcony`, and a room whose every use is entry, hall or circulation (a hall bath or a hall WC is not one), whose label names no store, utility room or place of work (a word of the fallback vocabulary's storage, office and utility rows, such as closet, store, pantry, linen, wardrobe, laundry, utility, study or office, or cupboard or coats: a "Hall Cupboard" or an "Entry Closet" is not one), that holds no stair, lift or escalator (the room `describe().verticals[].room` names) and has no door to the outside, opens only into one other room, by a door with a hinged leaf. Most often it is the building's common corridor or landing drawn as a room inside the dwelling's exterior walls, and that door is the front door; or it is the dwelling's own entrance and its door to the outside is not drawn. Either way the front door reads as an inside door, `describe().access.entrances` lists only the balcony door, the floor area counts the corridor, and the rules that start from the entrance cannot judge the plan (the lint coverage report says `balcony-only-entrance`). Not checked: a storey a stair or lift arrives on, and a landing that holds a stair, lift or escalator (its way in is from another storey, drawn or not; a run whose boarded flight's centre stands in the next room, overhanging the partition, belongs to that room); a room with a door to the outside or with connectors into two rooms. Where two such rooms open only into each other, the door is reported once. A plan that reads as non-residential (a café, restaurant or clinic label; or, with no bedroom or living room, a room whose use is `office` or a shop, lobby, reception, waiting or meeting label) is not checked, and the lint coverage report says so (`non-dwelling`); the `residential-basic` profile checks every plan. No number is read: which doors lead outside and which room holds the front door are facts of the door graph.
 
@@ -4362,6 +4398,8 @@ plan "Corridor outside the flat" {
 
 *warning* — A terrain, an absolute datum or a ground level is measured from a basement's floor.
 
+**Expect.** This warning cannot be expected.
+
 **Cause.** A site's `terrain` heights, its `datum <mm>` and its `ground <mm>` are relative to ±0, and ±0 is the finished floor of the LOWEST storey unless `datum level <n>` names another. This plan has a storey below level 0, one at or above it, and no `datum level`, so ±0 is that basement's floor (a plan whose every storey is below level 0 has no ground floor to name, and is not warned). Heights taken from the ground floor (the usual survey convention) are then silently a storey or more off: every `ground_at`, `ground_max` and `embedment` in `describe --json`, what the `datum` labels, and the height of an `outdoor` surface's `steps` that is taken from the `ground`. A `ground` alone is reported only on a plan with such `steps`. It is a warning, not an error, because measuring from the basement is legal when the heights were written that way.
 
 **Fix.** Write `datum level 0` (or the storey whose floor is ±0) beside the `level` blocks, so the heights are measured from that floor; or, if they really are measured from the basement's floor, write `datum level` naming the basement to say so.
@@ -4385,6 +4423,8 @@ level 0 { room id=g at (0,0) size 4000x3000 label "Living" uses living }   # fix
 
 *warning* — More than 500 diagnostics, all warnings; further diagnostics were not collected.
 
+**Expect.** This warning cannot be expected.
+
 **Cause.** One compile reports at most 500 diagnostics (`E_DIAGNOSTIC_LIMIT` explains the cap). When none of them is an error, neither those kept nor those dropped, the limit is this warning instead: the plan still draws, lints and describes, and only the report is cut short.
 
 **Fix.** Fix the first warnings reported (a flood of them usually has one cause, such as a line repeated hundreds of times) and compile again.
@@ -4398,6 +4438,8 @@ accTitle "a"   # … 600 such lines: 500 W_DUP_ACC_METADATA, then W_DIAGNOSTIC_L
 ## W_DIMENSION_MISMATCH
 
 *warning* — A value proven to have one dimension is read as another.
+
+**Expect.** This warning cannot be expected.
 
 **Cause.** A slot reads a value that is PROVEN not to be what the slot takes. A length slot (a room `size` side or circle radius, a wall point or thickness, a door, window or opening `width`, a point an element is placed by) reads a ratio (`W / D` of two lengths), a number per length, or a sum or difference of two dimensions (`W + W*D`). An angle slot (a furniture `rotate`, a roof `pitch`) reads a length or an area. What is proven: a literal written with a unit (`4m`, `12ft`) and a room-edge datum are lengths; products, quotients and `sqrt` follow from those; the proof follows the value through `let`, a function, a component's parameter, a loop and an import. A bare number proves nothing, so a plan that writes no unit and reads no datum is never reported. What counts (a `for` range's item, `len(…)`) may be a plain number or that many millimetres, so it is never held against a length (`at (i, 0)`, `W + i`, `i / 2`), and a range over a length (`0..W`) is not reported. A sum is read two values at a time, left to right, so a bare number between two dimensions hides the first (`W / D + 100 + W` is quiet, `W / D + W + 100` is reported); `min` and `max` join their proven arguments first, whatever the order. An area read as a length is `W_AREA_AS_LENGTH`. A value drawn as 0 is not reported. Not read: a `strip`'s rooms, `place … at`, `axes` positions, the site boundary, an arc's radius, a stair's rise and a furniture `size`. `archlang fmt` prints `4m` as `4000`, so a formatted plan loses the proof a unit gave. Units are never converted, and the plan draws the value as written. Like every warning, it fails `validate --strict`.
 
@@ -4423,6 +4465,8 @@ room at (0,0) size W x D   # fixed: two lengths
 
 **Category.** style
 
+**Expect.** Write `expect W_DIM_INSIDE reason "Explain why"` before the flagged standalone dim.
+
 **Cause.** A `dim`'s line is drawn at `offset` along the LEFT normal of from→to, so the ENDPOINT ORDER chooses which side it lands on. This dimension's line (not its witness lines) falls inside the building (its middle, or a point a quarter or an eighth of the way in from either end, is on a room's floor or in a wall, so the notch of an L-shaped house and a courtyard are outside), where it crosses room labels, furniture and poché instead of reading in the page margin. Almost always the endpoints are simply the wrong way round. Advisory: an interior dimension you actually want (a clear width inside a room) is legitimate — reverse it or leave the warning. A statement that draws several elements (a loop, a component used twice) carries a fix only when they all need the same edit.
 
 **Fix.** Swap the two endpoints — the machine-applicable fix does it for you, but only when the swap actually moves the line out. Swapping mirrors the line across the segment being measured (negating the `offset` does the same thing), so it reaches the outside only when that segment is at the building's edge. A dimension whose measured run cuts THROUGH the plan reads inside either way and carries no automatic fix: measure along a facade instead, or raise the `offset` until the line clears the building.
@@ -4434,6 +4478,8 @@ dim (0,6000)->(7000,6000) offset -500 text "7000"   # warning: the -500 offset p
 ## W_DIM_NO_WALL
 
 *warning* — A `dim faces`/`dim clear` endpoint has no wall to measure to.
+
+**Expect.** This warning cannot be expected.
 
 **Cause.** The endpoint-projection forms push each endpoint onto the FACE of the wall the measurement runs into, found as the nearest wall segment perpendicular to the dimension's own direction. One (or both) endpoints has no such wall within tolerance — the point is off the wall centerline, the wall is angled, or the plan has no wall there — so there is no face to project onto and the written point is measured as-is.
 
@@ -4457,6 +4503,8 @@ dim faces (0,2000)->(5000,2000) offset 600   # fixed: each endpoint on the centr
 
 **Category.** style
 
+**Expect.** Write `expect W_DIM_OVERLAP reason "Explain why"` before the flagged standalone dim.
+
 **Cause.** Two `dim` statements measuring PARALLEL runs land in the same chain tier: their drawn bands — the dimension line, its station ticks, and the length text riding above the line — intersect, so on paper one reads through the other. ArchLang never re-staggers a hand-written dimension (the author's `offset` IS the tier control — ADR 0005, no invisible architect), so the collision is reported rather than silently laid out. Adjacent members of one chain that merely SHARE a station tick are not a collision and never warn, and two dims generated by one `for` are skipped — they share an `offset` expression, so no bump could separate them. A statement that draws several elements (a loop, a component used twice) carries a fix only when they all need the same edit, and when that edit draws none of them over another hand-written dimension.
 
 **Fix.** Move one of them out a tier: raise the magnitude of its `offset` (keeping its sign, which is the side it reads on). The fix checks the new tier against other hand-written `dim` lines and proposed moves. It does not check `dims auto` chains. A shared statement needs one safe offset for every copy.
@@ -4476,6 +4524,8 @@ dim (0,-100)->(4000,-100) offset -300 text "4000"   # fixed: one tier each
 ## W_DIM_ROOM_CLEAR
 
 *warning* — A clear room size is unavailable.
+
+**Expect.** This warning cannot be expected.
 
 **Cause.** `dims auto rooms clear` prints a width and depth for a rectangular room bounded by four straight wall faces. A wall must reach inside the outline. Merely touching it does not count. A stepped face, a wall dividing the floor or openings covering an entire side leave no single size to print. A plan without rectangles warns once.
 
@@ -4499,6 +4549,8 @@ room at (0,0) size 4000x3000
 
 **Category.** correctness
 
+**Expect.** This warning cannot be expected.
+
 **Cause.** A `dim … text "…"` whose text reads as a length states a number that its own line contradicts. Read as a length: the whole text is digits with an optional decimal part and an optional unit `mm`, `cm` or `m` (a bare number is millimetres; thousands may be comma-grouped in threes when no unit is written; one to three digits with exactly three decimals and no unit, such as `4.000` or `12.500`, is not read, since it may be a European thousands dot or metres without the `m`, while `4.000 m` is read), so `4000`, `4,000`, `4000mm`, `3.5 m` and `350cm` are read and `VARIES`, `EQ`, `R9000`, `2300 clear` or `~4000` are not checked at all. **The rounding rule:** the text is read at its own written precision, and it agrees with the line when the span, rounded to the last digit written, is that number: `2 × |span − written| ≤ one unit of the last digit`, decided exactly on the 0.001 mm lattice. So `4000` covers 3999.5–4000.5 mm, `3.5 m` covers 3450–3550 mm and `4 m` covers 3500–4500 mm. A text copied from what the drawing prints when no `text` is given (the span to two decimals) therefore never warns, nor does any coarser rounding of it. The span is the one the line draws: after `faces`/`clear` moved its endpoints onto the walls, and the radius or diameter for a curve call-out. A number written finer than the lattice (more than three decimals in mm) is not checked. `dims auto` chains letter their own spans and are never judged.
 
 **Fix.** Decide which side is wrong. If the number is right, the endpoints are not on what it dimensions (a common cause is endpoints rounded to the grid off a jamb on an angled or curved wall): move them so they span the number. If the line is right, letter it with the measured span, or drop the `text` clause and the drawing prints the measured length. A fix rewrites a literal text to the span in the text's own unit and precision; it is `maybe-incorrect` (`archlang fix --unsafe`), because rewriting the text of a line drawn between the wrong points would bake the error in. No fix is offered for an interpolated text or a statement that draws more than one dimension.
@@ -4518,6 +4570,8 @@ dim (0,-100)->(4000,-100) offset -300 text "4000"   # fixed: the text says the s
 *warning* — A wall-thickness figure that `dims auto walls` or `dims auto all` would write is left out of the drawing: it would be printed over a room's label, and no other place for it is clear.
 
 **Category.** style
+
+**Expect.** Write `expect W_DIM_THICKNESS_UNPLACED reason "Explain why"` before the flagged standalone wall.
 
 **Cause.** `dims auto all` letters each wall thickness once, and `dims auto walls` each one none of its walls chains already reads, beside the longest straight wall run along x or y of that thickness the drawing shows (a sloped run or an arc is never one, so a thickness drawn only on sloped or curved walls gets no figure; nor is a boundary `open between` opens over its whole clear span), at a stretch no crossing wall, opening, piece of furniture or stair stands on: outside it when it is an exterior wall whose facade carries no dimension chain, and otherwise on the side with floor. A figure whose number would stand on a room's floor is written only where the line of wall thicknesses that takes its place outside the chains (`Wall thickness: exterior 200 · interior 100`) has no clear room there. After the label placer has put every room's name and area figure where it finally stands, a figure printed over one of them (the `W_ANNOTATION_OVERLAP` test: the label's box covers more than 2 % of the figure's) is taken elsewhere: along the same wall, then beside the next-longest straight run along x or y of that thickness, then on the other side of either where there is floor (never into the band outside an exterior wall whose facade carries a chain). A place counts only when the figure there is clear of everything already drawn, by the same 2 %: the room labels, the opening tags, the axis bubbles, the furniture, fixture and stair symbols, the walls, the door swings and the other dimension figures. None of the places is, so the drawing leaves the figure out rather than print it over something. The warning names the wall and the thickness, and the rooms whose label the figure met. Drafting only: `describe()`, Plan JSON and the rest of the drawing are unchanged by it, and the thickness is still the wall's. The search is counted against what the label placer left of its own count; on a plan so large that it runs out, the figures not yet searched stay where they were first drawn, and `W_ANNOTATION_OVERLAP` reports those over a label only while its own count lasts (past it, the storey's `W_ANNOTATION_OVERLAP` report is skipped and the lint coverage says so, as on a plan this large before).
 
@@ -4552,6 +4606,8 @@ dim (300,-100)->(300,100) offset 0   # fixed: room chains, and the thickness by 
 
 **Category.** suspicious
 
+**Expect.** Write `expect W_DOORWAY_BLOCKED reason "Explain why"` before the flagged standalone door or opening.
+
 **Cause.** A piece of furniture/fixture or a `column` sits in the clear landing space immediately on either side of a door or a leaf-less (cased) `opening`, so you cannot pass through the doorway even when the leaf is open. The landing runs jamb to jamb and `doorwayLandingMm` deep (300 mm; 450 under `accessibility-advisory`) past each FACE of the wall, where a person standing in the doorway stands (the datum `W_LEAF_ACROSS_DOORWAY` reads too). This is the approach path, distinct from the leaf's swing arc (`W_SWING_OBSTRUCTED`). The warning states the landing depth required, the depth actually left, and the shortfall; a cased opening is named by the rooms it joins. A cased opening up to 1200 mm wide (a doorway's width) is judged as a door is: any piece or `column` in its landing blocks it. A wider one, an open-plan join or the full shared edge an `open between` derives, is blocked only when the pieces and columns in its landing leave no 1200 mm stretch of it clear (along the wall, jamb to jamb); its warning states the approach depth and the stretch left. A counter across a cased opening is a servery hatch and is not read, and a `garage` door is a vehicle door, not a pedestrian doorway: the car in front of it is not read. What stands in a reach-in closet, or in the room behind one, does not block the doorway it is reached through: a rectangular room whose only use is `storage`, with walls at least 2100 mm high on all four sides and at most 700 mm deep between them, whose doors and openings are all in one long side and lead to one room. A `column` in it still counts. A `column` counts only where it stands clear of the walls, and touching the landing is clear; the plan does not say whether it can move, so the warning names it before any piece. A door on a stair landing (`on <stair>.landing`) stands above the furniture on the floor, so only a column is read there, and a move is given only when the doorway stays on the landing. A statement that draws several elements (a loop, a component used twice) carries a fix only when they all need the same edit.
 
 **Fix.** Move the obstruction clear of the opening by the shortfall the warning quotes (`archlang repair` computes the smallest clearing shift), shrink it by that much on the axis facing the doorway (offered only where its `size`, with a new `at` when the hint quotes one, does that, and what is left is still a usable size: never a bed, a fixture its maker sizes, or a piece at a door from outside, whose clear floor is deeper), or move the door or opening along its wall so its landing misses it (an opening `open between` derives has the rooms' shared edge as its span, so there the piece moves). A fix, when one is found (maybe-incorrect), moves a door or an opening written at a literal position along its wall until its landing and swing are clear.
@@ -4566,6 +4622,8 @@ furniture wc at (5800,3050) size 700x400   # lint: WC blocks the doorway
 *warning* — Door is narrower than the minimum clear width.
 
 **Category.** suspicious
+
+**Expect.** Write `expect W_DOOR_CLEARANCE reason "Explain why"` before the flagged standalone door.
 
 **Cause.** A door's width is below the configured minimum passable width (default 700 mm). A `double` door is judged by one leaf, half its width: a person passes through one active leaf (ADA 2010 Standards 404.2.3), so `double width 1000` is judged as a 500 mm door. A `glazed_sliding` door is judged the same way: one panel of two moves.
 
@@ -4587,6 +4645,8 @@ door at (0,0) width 800 wall exterior   # fixed: 800 mm
 
 **Category.** suspicious
 
+**Expect.** Write `expect W_DOOR_NEAR_CORNER reason "Explain why"` before the flagged standalone door.
+
 **Cause.** The nib of wall between a door's jamb and the corner its host wall turns at is shorter, along the run, than the wall is thick across it. The run is the door's whole straight run, so a redundant in-line vertex, or a joint where another wall of the same thickness carries the line on, does not hide the corner beyond it. **The drawing is correct** — the nib IS drawn, and mitred into the neighbouring run — so this is a fact about the plan, not a rendering fault; it was first mis-diagnosed as one during the v1.30 joinery review before it was measured. At page scale such a sliver stops reading as wall continuing to the corner and reads as a chamfer on the corner, and its returned face has nowhere to carry the frame and architrave a jamb is fixed to. The warning states the nib required, the nib measured, and the shortfall. **The threshold is the wall's own thickness** (× `minCornerNibRatio` in the lint ruleset, default 1.0): it is the only length in the drawing intrinsic to the wall being measured, so the rule needs no new absolute constant and scales by itself — a 100 mm partition asks for 100 mm, a 400 mm shell for 400 — and it is the dimension the defect is about. Unlike `W_POCKET_RUN` the threshold is one-limbed, because both sides of the comparison belong to the same wall and there is no narrow-door pathology to guard against. **What counts as a corner:** the host segment's run must END at that point and the wall must go somewhere else from it, so a wall's free end, a redundant collinear vertex, a partition teeing into a wall that carries straight past it, and a TANGENT arc/straight hand-over are all excluded — nothing is mitred at any of them. **On a curve the nib is an arc length, not a chord**, measured from the parallel jamb at the wall's narrow face, in closed form (nothing tessellates, so the number cannot move with a facet count). Kind-independent: a jamb is a jamb whether the leaf swings, slides, folds or parks overhead. Scoped to doors deliberately — a window nib is a different detail with no frame to hang.
 
 **Fix.** Move the door further from the corner by the shortfall the warning quotes (`on <wall> at <pos>` measures along the run, so the position is the one number to change), or lengthen the wall past the door so the corner moves away from the jamb instead. There is no machine-applicable fix: every remedy rewrites a number the author chose. Narrowing the leaf would also close the gap and is deliberately NOT offered — rewriting the width you asked for to satisfy a checker is the constraint-laundering pattern this project rules out, and it heads toward `W_DOOR_CLEARANCE`.
@@ -4607,6 +4667,8 @@ door on w1 at 3000 width 900   # fixed: clear of the corner
 
 *warning* — Door does not lie on any wall.
 
+**Expect.** This warning cannot be expected.
+
 **Cause.** A door's position is not within tolerance of any wall segment, so it has no host. A hint can explain why there is no suggested move. The nearest point may be a wall corner, or a room corner may fall between the jambs.
 
 **Fix.** Move the door onto a wall, or name its host with `wall <id|category>`. The diagnostic points at the nearest wall.
@@ -4620,6 +4682,8 @@ door at (9999,9999) width 900   # warning: not on a wall
 *warning* — A door or cased opening leads straight onto a void in the same floor.
 
 **Category.** suspicious
+
+**Expect.** Write `expect W_DOOR_ONTO_VOID reason "Explain why"` before the flagged standalone door or opening.
 
 **Cause.** On one side of the wall, the strip of floor in front of a door or cased `opening`, as wide as the opening and 300 mm deep from the wall's face, lies on a `void` of the same storey, all of it or some of it (50 mm or more each way). There is no floor there to step onto, although `describe()` counts the room behind as reached: reachability is read from the doors, not from the floor. A void that begins 300 mm or more from the wall is not reported. A `void` that a stair, lift or escalator of the storey stands in is its own opening, so there the strip counts only where it is 300 mm or more from that run; a door beside a flight is for `W_STAIR_SIDE_ENTRY` and `W_STAIR_NO_LANDING`. A `rail` along the void does not clear it: the door then opens onto a railing. The 300 mm, about one tread, is this programme's figure, not a code's, as is the 50 mm. A wall that stands in the strip is not read.
 
@@ -4657,6 +4721,8 @@ plan "P" {
 
 *warning* — The whole drawing does not fit the declared paper, though the building, if the plan has one, does.
 
+**Expect.** This warning cannot be expected.
+
 **Cause.** Same ruler as `W_SCALE_OVERFLOW`, different subject. That rule measures the BUILDING's outer-face extent against the sheet minus those margins. This one measures **everything the plan draws** against that same area, except that the `dims auto` band is not reserved where the drawing already holds it (the chains stand off the building, so on ground drawn past a facade the band lies inside the drawing) — and a plan draws more than its building: everything it draws beyond the building's outer faces, such as ground, a fence, a lot line, eaves, a `status demolish` wall, a fixture set down outside the shell or a hand-written `dim`'s line and number, which can push the positioning-axis bubbles and the title block out, by as much as it reaches past the `dims auto` band. A positioning axis set left, right, above or below the building is measured too: its line, bubble and label stand at its position, so the drawing reaches there. The margin-table row counts as well: where hand-written dimensions or an axis drawn left of the building push the row, which starts at the drawing's left edge, past the paper's right edge, the warning quotes the row and the paper beside the left margin, in sheet mm. None of that is in the building's extent, so none of it can make the fit test say no, and `sheet.fits` stays `true` while the sheet cannot hold the drawing. A plan with no building (no room and no wall that stays on any storey, only ground, say) gives the fit test nothing to measure, so all it draws can overrun, and the warning says that rather than that the building fits. The two are mutually exclusive by design: the drawn extent CONTAINS the building, so when the building itself overflows you get `W_SCALE_OVERFLOW` instead and this would only repeat it. The warning quotes, on each axis, the drawn extent and the drawing area it is measured against (on a multi-storey plan, those of the storey that overruns that axis the most) and the overflow — a millimetre of eaves and a 40 m yard want different answers. Nothing is clipped: the page grows past the paper as far as the drawing needs, which can be less than the overflow quoted. `describe().sheet.drawing_fits` is this fact; `scene.sheet.page` is the page that actually came out. Advisory: a site plan you intend to issue oversize, trim or tile is legitimate.
 
 **Fix.** Move up a paper size or pick a coarser scale — both also shrink the building, so check the drawing still reads — or draw less beyond the building. There is deliberately NO machine fix: every remedy rewrites a decision the author made, and unlike a building overflow there is no defensible default, since re-scaling shrinks a building that was already sized correctly for the sheet (ADR 0005).
@@ -4679,6 +4745,8 @@ outdoor lawn at (0,3500) size 4000x4000 label "Yard"   # fixed: a 4 m yard fits 
 
 *warning* — Duplicate `accTitle`/`accDescr`.
 
+**Expect.** This warning cannot be expected.
+
 **Cause.** A plan declares `accTitle` (or `accDescr`) more than once. Only one of each applies, so the last value silently wins.
 
 **Fix.** Keep a single `accTitle` and a single `accDescr`; delete the extra line(s).
@@ -4697,6 +4765,8 @@ accTitle "A"   # fixed: one title
 ## W_EMPTY_PLAN
 
 *warning* — Empty plan.
+
+**Expect.** This warning cannot be expected.
 
 **Cause.** The plan resolved to no drawable elements.
 
@@ -4718,6 +4788,8 @@ plan "Empty" { units mm
 *warning* — The way in from outside opens into a bedroom, bathroom or WC.
 
 **Category.** suspicious
+
+**Expect.** Write `expect W_ENTRANCE_INTO_PRIVATE reason "Explain why"` before the flagged standalone door.
 
 **Cause.** Every door from outside on this storey opens into a bedroom, bathroom or WC (ResPlan: 0 of 16,317 front doors do). Only real ways in count: a door onto an `outdoor balcony` does not, and a storey reached only by a stair or lift is not checked. When any door from outside opens into another room (a hall, living space, kitchen, or a room with no classified use), that is the front door, and a bedroom's own garden door is not reported. A front door into a kitchen is not reported: whether it is acceptable depends on the culture, so a profile may add it. A room that is also a living space (a bedsit with `uses bedroom living`) is not private, and a storey whose classified rooms are all private (a bedroom drawn by itself, a fragment of a dwelling) is not checked. The rooms behind such a front door are not also reported by `W_ROOM_VIA_PRIVATE`: one fault, one warning. A plan that reads as non-residential (a café, restaurant or clinic label; or, with no bedroom or living room, a room whose use is `office` or a shop, lobby, reception, waiting or meeting label) is not checked, and the lint coverage report says so (`non-dwelling`); the `residential-basic` profile checks every plan.
 
@@ -4755,6 +4827,8 @@ plan "Front door into the living room" {
 
 **Category.** suspicious
 
+**Expect.** Write `expect W_EXIT_APPROACH_BLOCKED reason "Explain why"` before the flagged standalone door.
+
 **Cause.** A door from outside (a way in from the ground: not a `garage` door, not a door onto an `outdoor balcony`) needs clear floor inside it, in front of the doorway and over its full width, so the way out is not narrowed where people leave: `exitApproachMm` deep from the wall's inside face, 914 mm by default (the International Residential Code R311.3's 36 in landing on each side of an exterior door, as wide as the door; recorded from a state's copy of the code text). Under `accessibility-advisory` the depth is the 2010 ADA Standards' front approach (Table 404.2.4.1): 1220 mm where the door swings out (the inside is its push side) and 1525 mm where it swings in (`exitApproachPullMm`); a sliding, folding or pocket door takes the larger. A piece counts when its footprint enters that floor; the warning fires when the longest stretch of the doorway's span left clear is less than the door's width, and names the first piece beyond the door's own landing. A piece inside the landing (`doorwayLandingMm`, 300 mm; 450 under the profile) is `W_DOORWAY_BLOCKED`'s report and is not named here. A door on an angled or curved wall is not measured, nor is one on a stair landing, which stands above the furniture. Set `exitApproachMm: null` to turn it off.
 
 **Fix.** Move the piece further from the wall than the depth the warning quotes, or slide it along the wall clear of the doorway's span, or move the door. There is no machine-applicable fix: which one moves is the author's choice, and `repair` does not move a piece for it.
@@ -4781,6 +4855,8 @@ furniture sofa at (1200,500) size 1800x900   # fixed: the exit's approach is cle
 
 **Category.** correctness
 
+**Expect.** This warning cannot be expected.
+
 **Cause.** No built-in lint ruleset reported the requested warning on this element or dimension group. The hint names the code and the kinds of element that can receive it.
 
 **Fix.** Remove the obsolete expect prefix or check its code and target.
@@ -4806,6 +4882,8 @@ door on a.bottom at center width 800
 *warning* — An exterior door opens over a lower storey's footprint while its storey has another way in.
 
 **Category.** suspicious
+
+**Expect.** Write `expect W_EXTERIOR_DOOR_ONTO_ROOF reason "Explain why"` before the flagged standalone door or opening.
 
 **Cause.** On a multi-storey plan, a door or cased `opening` to the outside opens over a lower storey's footprint when the point just outside it (one wall thickness off the wall at its centre) lies on one of that storey's rooms, or inside its closed exterior wall rings read even-odd (a courtyard is a hole; a curved ring is not read), edges included, and its own storey draws no `outdoor` surface there. A door onto an `outdoor deck` on that roof is read the same but not reported. Such a deck is ground instead when it writes `steps`, touches a ground surface, has another door onto it that opens over no footprint, or has a stair, lift or escalator from a storey below that stops on it or against it, in no room. Such a door stops being a way in only when its storey still has another arrival: a door from the ground that opens over no footprint, or a stair, lift or escalator from a storey grounded by such a door that lands in one of this storey's rooms. This warning names it then: the storey is walked from its other arrivals, so a room reached only through this door is `W_ROOM_UNREACHABLE`. Where the door is the storey's only arrival it keeps the role it always had (a bridge, an upper flat with no stair) and is not reported. The plan states no ground level, so the footprint may be a roof or the part of a lower storey that reaches further into a hill: if that is a roof, nobody arrives through the door. A connector whose outward side cannot be told (a room on both sides, or on neither) is not reported.
 
@@ -4857,6 +4935,8 @@ plan "P" {
 
 **Category.** suspicious
 
+**Expect.** Write `expect W_EXTERIOR_RING_OPEN reason "Explain why"` before the flagged standalone wall.
+
 **Cause.** The storey's `exterior` walls are read end by end, whatever else closes on the storey. An end is a shell's when nothing meets it, its wall is no lower than a door's head (2100 mm), and the wall's last stretch, up to the first exterior wall that meets it, runs along the edge of a room with floor outside every exterior ring; a closed ring standing inside the room encloses the ring's own floor, not the room. So a closed annex built off the shell (a porch, a garage) or a closed building beside it hides nothing: `describe` gives that ring's gross internal area and lists the rooms the figure leaves out in `gross_internal_area_leaves_out`. Where no ring closes at all it omits the figure (`no-closed-exterior-ring`). Each gap is one warning: a stretch of the outline of those rooms with no exterior wall along it, followed round corners and past any cross wall that ends on it. The message gives the gap's two ends, in mm between their centrelines, or the one end where the far side is another wall's face; the drawing shows it narrower by the walls' caps and bodies. A wall of any other category that meets an end closes it. A last stretch on no such room is a garden or boundary wall, or a fin; a wall lower than a door's head is a parapet; a room with no `uses` whose label or id ends in a word for a place outdoors (a terrace, a yard, a carport) has no shell; runs that all lie on one straight line are no ring, so one straight gable left as the only exterior wall, the other missing, gives no warning, under a roof or not (silence does not show that a storey is closed); and a `demolish` wall closes nothing. An open-sided structure with an authored `uses`, such as a carport with `uses garage`, is read as a room and fires: drop the `uses` or give its walls another category. A gap `W_WALL_END_SHORT` reports (up to `wallGapMm`) is left to that rule. On a storey under the roof of a storey below, the line where that roof meets this floor closes the gap between two ends that reach it (past it, or drawn to within 100 mm of it), when the walls and the line leave no room out; a balcony or other open-air ground at the line breaks it. A gap in a cross wall between two rooms enclosed that way is inside the house, unless open-air ground lies on the gap; ground further along the wall's line counts too, except where one room on each side covers the whole gap, that ground reaches the roof's line, the exterior walls do not close round it and every other gap on the wall's line is inside as well. A storey with no room or no exterior wall is not judged.
 
 **Fix.** Draw the missing run of exterior wall, or carry one wall on to meet the other. If the gap is a way in, draw the wall across it and put a `door` or an `opening` in that wall. If the run is not the building's shell, give it another category. There is no machine-applicable fix: which wall moves is a design decision.
@@ -4881,6 +4961,8 @@ door on w at 3000 width 900 swing inward
 
 **Category.** suspicious
 
+**Expect.** Write `expect W_FIXTURE_BACK_TO_ROOM reason "Explain why"` before the flagged standalone furniture.
+
 **Cause.** A fixture whose symbol has a distinct back — a plumbed one (a WC's cistern, a basin's tap, a counter's nosing) or a piece of furniture that simply has a front (a bed's headboard, a wardrobe's door line, a bookshelf's open face) — is touching a wall, but its back is turned to the room instead of to that wall: the drawing shows the WC's tank, or the headboard, sticking into the floor space. Position right, quarter-turn wrong: fixture symbols are drawn with their back on the TOP edge, so `rotate` is what aims them (0 = back to the north, 90 = east, 180 = south, 270 = west). A rotation-symmetric symbol (a shower tray, a round stool) never trips this, nor does arranged seating whose back to the room is a legitimate layout. A fixture that touches no wall at all is `W_FIXTURE_FLOATING` instead — and only where the piece genuinely needs one for services, which furniture does not. A piece that touches a wall only with a side or an end its catalogued footprint rules out as a back, its drawn front off the wall too (a bed lengthwise along a wall, a wardrobe end-on to one), is a layout, not a back to the room, and is not judged; a piece whose front is on a wall is, and so is a plumbed or vented fixture or a wall-mounted one (the catalogue's `wallMounted` families: `ev_charger`, `fireplace`, `radiator`, `tv`, `towel_rail`, `whiteboard` and `climber`), because its back must reach any wall it touches. A statement that draws several elements (a loop, a component used twice) carries a fix only when they all need the same edit.
 
 **Fix.** Get the plan `size` right first, then the `rotate`. `size` is W×H in plan axes, and a fixture's catalogued depth runs AWAY from the wall it backs onto, so the size decides which walls it can back onto: a WC (400 along × 700 deep) is `size 400x700` against a north or south wall and `size 700x400` against an east or west one. With the size right, add the `rotate` that puts the back on the walled edge (0 = back to the north, 90 = east, 180 = south, 270 = west); the machine-applicable fix inserts it when exactly one walled edge fits the size. Or let it be derived: `in <room> anchor <edge>` derives the rotation once the size fits that edge, and `against wall <id>` takes `size` as along×depth and derives both. A `rotate` on a size the wrong way round silences this warning but draws the symbol squashed. A square size, or a family whose catalogued footprint is square (`counter`, `stove`), can back onto any edge.
@@ -4894,6 +4976,8 @@ furniture wc at (5200,5200) size 400x700   # warning: south wall behind it, cist
 *warning* — A plumbing/kitchen fixture is not against a wall.
 
 **Category.** suspicious
+
+**Expect.** Write `expect W_FIXTURE_FLOATING reason "Explain why"` before the flagged standalone furniture.
 
 **Cause.** A fixture that conventionally needs a wall behind it (WC, basin, shower, sink, counter, stove, fridge…) sits with no wall backing any edge — it appears to float in the middle of the room. Against a curved wall it counts as backed when both corners of its back (the edge its `rotate` names) are within the ruleset's `fixtureWallTolMm` (300 mm) of the face of the same curve, and the middle of its back within twice that.
 
@@ -4916,6 +5000,8 @@ furniture wc against wall w side left size 400x700   # fixed: a wall behind it
 
 **Category.** suspicious
 
+**Expect.** Write `expect W_FIXTURE_WRONG_ROOM reason "Explain why"` before the flagged standalone furniture.
+
 **Cause.** A furniture item declared `in <roomId>` has part of its FOOTPRINT off that room's floor, so it is drawn partly (or mostly) in the wrong space. A 100 mm overhang is allowed on every side, because a room's outline runs down wall centrelines and a piece pushed against a room edge legitimately shares that band. Measured against the room's true floor, so a `polygon` or `circle` room is judged by its own shape and not by a bounding box.
 
 **Fix.** Move the fixture inside the named room, or correct the `in <roomId>`.
@@ -4929,6 +5015,8 @@ furniture wc at (100,100) size 400x700 in bath   # lint: not inside "bath"
 *warning* — Walled floor is in no room.
 
 **Category.** suspicious
+
+**Expect.** This warning cannot be expected.
 
 **Cause.** A closed region of floor the walls enclose (a walled face: a hole of the union of every wall's body, doors and windows not cut, so a room with a door is still closed) is covered by rooms less than `minFaceCoverRatio` (95 % by default), leaving at least `minUnassignedM2` (0.5 m²) in no room, or, whatever share the rooms cover, when one connected piece of the empty floor is a place a person could stand: it holds a circle `minStandableMm` (600 mm) across and at least `minUnassignedM2` of floor on its own (a bay beyond a room's straight edge, an alcove, a corner left empty; never a strip narrower than that circle, such as rooms drawn a little short of their walls leave). Floor under an `outdoor` surface, a `void` or a stair, lift or escalator counts as assigned, and so does the floor past the line where the roof of a storey below meets this one (`W_ROOM_PAST_ROOF`), where there is no headroom, and the floor beside a mono-pitch wing that stays less than 1000 mm above it up to that line. Where a wing's roof runs into that one, the line is that of the higher of the two. Floor under any other wing's roof beside the line still counts as unassigned, and so does the part of that strip another roof stands over above this floor. The roofs of this storey or of one between that cover the whole strip settle it, however low they are; a roof over part of it counts only where it is above this floor, one on a wall ring only inside the wall centrelines. Every area is measured in closed form from the shapes, curved walls and circle rooms included (a partition that stops at the chord of a bowed facade leaves the bow in no room; a round room in a square walled box leaves the corners). A face with no room in it and a lift beside its empty floor is that lift's shaft: the gap round the car is no floor, so the face is reported only where that gap has such a place to stand. A sealed face, with no door, cased opening or window into it and no room on its empty floor, is not reported: it is a duct or a pocket behind a curved wall, not floor anyone forgot (a forgotten room has a window or a door). A storey past any of the face budgets (counts charged before the work: wall contacts, `MAX_ENCLOSURE_FACES` (400) faces, loops per grid cell, and the curves, rooms and point tests its measurements would read) is not measured and gets no warning. **Why:** floor inside the walls that no room claims has no use, no area in the schedule and no route the plan can check. The message gives the area in no room (for a piece a person could stand in, that piece's own area), the face's area and the share covered, and names the rooms that border the empty floor (or those behind its walls), and a curved wall along it.
 
@@ -4952,6 +5040,8 @@ room at (0,0) size 3800x2400 label "Snug" uses living   # fixed: the room fills 
 
 **Category.** suspicious
 
+**Expect.** Write `expect W_FOOTPRINT_TRANSPOSED reason "Explain why"` before the flagged standalone furniture.
+
 **Cause.** A piece's symbol is drawn back-on-top in a frame `size` gives (its two sides swapped under `rotate 90` or `270`; along × depth for `against`), and this frame has its long side where the catalogue footprint has its short one, by at least 5:4 (`4 × long ≥ 5 × short`, exact). A `sofa_l` (2600 × 1600, wider than deep) written `size 900x2400` with no `rotate` draws a thin L one seat deep, its long side become its depth; a `bed` (1500 × 2000, deeper than wide) written `size 1900x700` draws a bed lying across its own length, its long side along its back. Judged only for the families that come in one shape, which the catalogue marks `fixedAspect`: `wc`, `bathtub`, `bed`, `sofa_l`, `bidet`, `mirror`, `bar_counter`, `bunk_bed`, `crib`, `loveseat`, `tv`, `treadmill`, `console_table`, `towel_rail`, `slide`, `whiteboard`, `hospital_bed`, `wall_ac` and `wall_art`. A chaise longue is not: its back is at a short end or along a long side, by model. A family sold in both shapes (a wardrobe, a filing cabinet, a locker, a shed, a sink, a desk) is never judged, nor is a piece with no catalogued footprint (a plain `sofa`). A statement that draws several elements (a loop, a component used twice) carries a fix only when they all need the same edit.
 
 **Fix.** Swap the two sides of `size`, or keep it and turn the symbol a quarter (add 90 to `rotate` or take 90 from it, whichever puts its back where it belongs; an `against` piece takes its turn from the wall, so only the swap applies there, and a piece meant side-on to a wall, a crib or a treadmill with its long side along it, is placed `at (x,y)` or `in <room> anchor <edge> flush` with a `rotate` instead; the hint gives the numbers). When `size` is one literal (`900x2400`) and the swapped size, as drawn on the plan's grid, is exactly the catalogue footprint, a fix swaps it; it is `maybe-incorrect` (`archlang fix --unsafe`), because the swap changes which floor the piece covers.
@@ -4973,6 +5063,8 @@ furniture sofa_l at (500,500) size 2600x1600   # fixed: 2600 wide and 1600 deep
 *warning* — Furniture stands on a stair or on the landing it owes.
 
 **Category.** suspicious
+
+**Expect.** Write `expect W_FURNITURE_ON_STAIR reason "Explain why"` before the flagged standalone furniture.
 
 **Cause.** A piece's footprint overlaps the part of a `stair` a person cannot stand under, or the landing beyond the end the flight is entered from on this storey: as wide as the flight, as deep as the flight is wide (at least 1200 mm in a building other than a dwelling), and only as deep as the floor stands clear, as `W_STAIR_NO_LANDING` measures it. Approved Document K (2013) 1.21b keeps a landing clear of permanent obstructions. On a storey the flight rises from, that part is the run with less than 2 m of headroom, read against the storey height (3000 mm when the plan authors none), so a wardrobe under the high end of a flight is not reported. A block stair rises over its flights alone, so a landing with less than 2 m beneath it is read whole. A stairwell, where a flight comes down or arrives from below, is a hole: all of its footprint is read. `finish` keeps off the whole footprint either way. On the landing a rug, which is walked on, and a wall cabinet, which hangs above it, are not. A landing a curved wall stands near is not judged, and an `elevator` or `escalator` is not read here (`W_FURNITURE_ON_VOID` reads them).
 
@@ -4998,6 +5090,8 @@ furniture sofa at (500,1000) size 900x2000 rotate 90   # fixed: moved clear of t
 
 **Category.** suspicious
 
+**Expect.** Write `expect W_FURNITURE_ON_VOID reason "Explain why"` before the flagged standalone furniture.
+
 **Cause.** A piece's footprint covers more than 1 mm both ways of a `void` of its own storey (a hole in that floor: a stairwell, an atrium, a double-height room), an `elevator`'s shaft or an `escalator`'s footprint. There is no floor there to stand on, so whatever stands there is read, a rug as much as a wardrobe. A `void` on the storey above is headroom, not a hole in this floor, and is not read. A `stair` itself is not read here (its flights and landings are `W_FURNITURE_ON_STAIR`'s), but a `void` is read whatever else stands on it, so a stairwell drawn as a `stair` and a `void` on one rectangle can raise both codes for one piece. `finish` keeps every piece off the same rectangles. One warning per piece and void or shaft.
 
 **Fix.** Move or resize the piece so it clears the span the hint quotes, or move the void, lift or escalator. There is no machine-applicable fix: where the piece goes instead is a design decision.
@@ -5022,6 +5116,8 @@ furniture sofa at (3500,3500) size 2000x900   # fixed: on floor
 
 **Category.** suspicious
 
+**Expect.** Write `expect W_FURNITURE_OVERLAP reason "Explain why"` before the flagged standalone furniture.
+
 **Cause.** Two furniture/fixture rectangles occupy the same floor area, so they would physically collide — usually a coordinate or size mistake. Only pieces at the same height collide: a piece on a rug (below the plane the plan is cut at) or under a wall cabinet, a hood, a mirror or a picture (above it, drawn dashed) is the arrangement, and so is a unit low enough to stand under a piece hung clear of the floor (`tv`): `bench`, `dresser`, `radiator`, `sideboard` and `console_table`. Two rugs, two overhead pieces or two hung pieces overlapping each other still collide, and so does a hung piece over anything else (a fireplace's mantel, a wardrobe) or over a unit whose symbol already draws it: a `tv_unit` draws its own television, so a `tv` over it draws two (a console under a wall `tv` is a `sideboard`). A piece drawn 1 mm or more into a `column` is reported too, whatever height it hangs at, unless it is a rug; touching the column is clear. There, move or shrink the piece: whether a column can move is not in the plan.
 
 **Fix.** Move or resize one so they no longer intersect; leave a walkway between them.
@@ -5043,6 +5139,8 @@ furniture bed  at (2600,500) size 1500x2000   # fixed: beside the sofa
 *warning* — A tall unit stands in front of a window, or a low piece against a floor-length one.
 
 **Category.** suspicious
+
+**Expect.** Write `expect W_FURNITURE_OVER_WINDOW reason "Explain why"` before the flagged standalone furniture.
 
 **Cause.** A tall unit (the catalogue's `tall` families: `fridge`, `wardrobe`, `bookshelf`, `locker`, `pantry`, `server_rack` and `display_cabinet`) has a footprint that overlaps a window's span on its straight host wall, within the ruleset's `fixtureWallTolMm` (300 mm) of the wall's centreline on either side: it stands against the wall, across the glass, blocking the window's light and view. Measured from the drawn footprint and the window's span, never from bounding boxes. A window whose sill is at or above 2100 mm (a door head) is a high window over full-height storage and is not judged; a window on a curved wall is not measured (a `curved-window-host` coverage skip). A window with `sill 0` has no sill to stand a low unit under, so any other piece at the cut plane warns too when it overlaps that span and stands on the wall's face (not a rug or an overhead piece, and not a cooking surface, which is `W_HOB_UNDER_WINDOW`'s; a long `island` is read here by its whole outline, and when its drawn hob plate is under the same window `W_HOB_UNDER_WINDOW` reports the plate as well). A window with no `sill` clause takes the 900 mm default and is not read this way.
 
@@ -5068,7 +5166,9 @@ furniture fridge at (3000,100) size 600x650   # fixed: beside the window
 
 **Category.** suspicious
 
-**Cause.** A furniture/fixture rectangle intrudes into a wall's solid (it crosses the wall's thickness band rather than sitting flush against its face), so it would physically pass through the wall — a coordinate or size mistake. A piece merely touching the wall face is fine. Measured in the wall's own frame, so a wall at any angle is checked; a CURVED wall edge (`arc`) is not checked at all.
+**Expect.** Write `expect W_FURNITURE_WALL_COLLISION reason "Explain why"` before the flagged standalone furniture.
+
+**Cause.** A piece of furniture or a fixture extends into a wall. Touching the wall face is fine. The check covers straight walls at any angle and curved edges (`arc`). On a curve it measures depth radially and excludes the space between parallel door jambs throughout the wall thickness.
 
 **Fix.** The message names the wall the piece crosses by its kind and the line it runs on, and how far into its thickness; the hint names it by id. For a piece placed `against wall <id>`, `offset` is the distance along that wall to the piece's CENTRE, not its edge (omitted, it is the segment's midpoint): a 600 mm fridge at `offset 4100` spans 3800–4400 along the wall, so it crosses a 100 mm partition standing at 4000; the hint gives the `offset` that clears it. Otherwise move or resize the piece so it sits fully inside the room, against the wall face rather than through it, or place it with `against wall <id>` or `in <room> anchor <edge> flush`.
 
@@ -5081,6 +5181,8 @@ furniture sofa at (350,2300) size 2000x900   # lint: crosses the partition at y3
 *warning* — A fixture's use-space is blocked.
 
 **Category.** suspicious
+
+**Expect.** Write `expect W_FURN_CLEARANCE reason "Explain why"` before the flagged standalone furniture.
 
 **Cause.** Furniture blocks the space needed to use a fixture. In front of a kitchen sink, basin or WC, a washer, dryer, dishwasher, fridge or stove also counts as an obstruction, unless walls hide it completely. Another sanitary fixture (a WC, basin, bidet, urinal, shower, bath or sink), a worktop or a `column` counts only where nobody could get in front: it stands at the middle of the front and leaves less than 330 mm there (`frontBodyDepthMm`, ArchLang's own figure for a body's depth), with no wall between (a column, with no walls that hide its whole width). Pieces and columns that touch are read as one. At a WC, a piece whose edge is on the pan's centreline counts; at a sink or basin it must pass the middle. A tighter layout than the catalogue depth that still leaves that much, or that leaves the middle free, is a compact room and is not reported. Where a curved wall crosses that space, a fixed piece behind it is not judged, nor an appliance or a column whose whole width it could hide, and the coverage report files `curved-front-wall`; a column a plugin draws with no size files `unsized-column`. The warning gives the catalogue depth, the space left and the shortfall. For a column the hints offer to turn or move the fixture, or to move a piece that closes the front only together with the column; never to move the column, since a plan does not say whether it can.
 
@@ -5104,6 +5206,8 @@ furniture sofa at (0,1500) size 2000x900   # fixed: the stove front is clear
 
 **Category.** correctness
 
+**Expect.** This warning cannot be expected.
+
 **Cause.** The piece declares `clear front <mm>` (ADR 0029 §4) and something stands inside that depth in front of it: a solid piece of furniture, a wall body, a hinged door's swing or a `column`. The warning states the declared depth, the depth measured free and what stands there. Only a piece that declares the zone is judged, never by a catalogue default. An obstacle that only touches the zone at a point or along a line leaves it clear. A catalogued clearance is a floor: a shallower declared `clear front` does not silence `W_FURN_CLEARANCE`, and both are measured.
 
 **Fix.** Move the obstruction or the piece apart by the shortfall the warning quotes, or lower the declared depth if less will do.
@@ -5126,6 +5230,8 @@ furniture bed at (0,1200) size 1500x2000   # fixed: the bed leaves 600 mm
 
 **Category.** correctness
 
+**Expect.** This warning cannot be expected.
+
 **Cause.** The piece declares `clear sides <mm>` (ADR 0029 §4): that depth must be free along both edges beside its back (a bed's long sides). A solid piece, a wall body, a door swing or a `column` stands inside it on at least one side. The warning names the narrower side's free depth.
 
 **Fix.** Move the obstruction or the piece apart by the shortfall, or declare only the zones the piece needs.
@@ -5147,6 +5253,8 @@ furniture wardrobe at (2000,0) size 600x1800   # fixed: 500 mm on the right side
 *warning* — A garage's vehicle door is too narrow to drive a car through.
 
 **Category.** suspicious
+
+**Expect.** Write `expect W_GARAGE_OPENING_UNDERSIZED reason "Explain why"` before the flagged standalone room.
 
 **Cause.** A rectangular room classified as a garage has a `door garage` on its perimeter too narrow for the cars drawn in it. One car, or none drawn (measured as one), wants a vehicle door at least 2400 mm wide; two or more cars want one door at least 4200 mm wide, or two doors each at least 2400 mm (a door per bay). The cars are counted as `W_GARAGE_TOO_NARROW` counts its bays (`car` fixtures only). **The figures are common practice for a sectional or roller door, not a published standard:** no citable code source for them was found, and the rule does not pretend to one. It judges the OPENING only; the room's width, which already budgets the room to open a car door on each side of every bay, stays `W_GARAGE_TOO_NARROW`'s, and this adds no second clearance. A garage with no `door garage` on its perimeter, and a polygon or circle garage, is not judged. It is advisory and has no machine fix: widening a door moves what stands beside it in the wall, a geometric decision the compiler does not make (ADR 0005).
 
@@ -5172,6 +5280,8 @@ door id=d garage at (0,1900) width 2400 wall shell   # fixed: 2400 mm for one ca
 
 **Category.** suspicious
 
+**Expect.** Write `expect W_GARAGE_TOO_NARROW reason "Explain why"` before the flagged standalone room.
+
 **Cause.** A room classified as a garage (an authored `uses garage`, or a label the use vocabulary reads as one — "Garage", or the aliases "carport" / "parking") measures less across its short side than the cars in it need: 2700 mm of clear width per bay, which is a body plus the room to open a door on each side. A garage with no `car` fixture drawn is measured against ONE bay — a room you could not park in does not become sound by having no car in it — and `bicycle`/`motorcycle` do not count toward the bay total. The warning states the width required, the width the room actually has, and the shortfall. **The rule declines a POLYGON room** rather than measuring its bounding box: a box's short side is not a concave floor's clear width, and a measurement taken from a shape's box instead of the shape is a defect class this compiler has shipped before. **A second finding judges its DEPTH** (plan-soundness PS2.70): a rectangular garage measures less, between the inner faces of the walls on the edge holding its vehicle door and the edge opposite, than `garageDepthMm` along the line of its `door garage`: 5000 mm by default, the length of a parking bay or a car port (Buckinghamshire parking guidance 2022, Table 9; Monmouthshire SPG Domestic Garages 2013 ¶21), and 6000 mm under `uk-residential-advisory`, the clear internal length of a garage (Monmouthshire ¶12 and ¶25, citing Manual for Streets; Buckinghamshire Table 11). The depth asked is the same whatever the bay count. A garage with several vehicle doors is measured along the deepest axis; one with no `door garage` is not measured and files a `no-vehicle-door` coverage skip. Set `garageDepthMm: null` to turn the depth finding off. It is advisory and has no machine fix: widening or lengthening a room moves every wall and opening around it, which is a geometric decision the compiler does not make (ADR 0005).
 
 **Fix.** Widen the room, or lengthen it along the line of its vehicle door, to the figure the warning quotes, park fewer cars in it, or drop the `uses garage` tag if the room is not one (a store that happens to be called a garage classifies as one from its label alone — an explicit `uses storage` overrides that).
@@ -5192,6 +5302,8 @@ furniture car at (300,300) size 1800x4600 in g   # fixed: 3000 mm across
 
 *warning* — PDF/PNG text has characters no embedded font can draw.
 
+**Expect.** This warning cannot be expected.
+
 **Cause.** PDF and PNG draw text with embedded fonts only: Roboto (Latin, Greek, Cyrillic) and the optional CJK face (Chinese, Japanese, Korean). A character outside both — Thai, Arabic, Hebrew, Devanagari, emoji, a rare ideograph — has no glyph. The file still renders; those characters come out as empty boxes.
 
 **Fix.** Render to SVG, which uses the viewer's fonts, or rewrite the label in a covered script.
@@ -5203,6 +5315,8 @@ room at (0,0) size 4000x3000 label "ห้องครัว"   # -f pdf / -f pn
 ## W_GRID_SNAPPED
 
 *warning* — The grid rounded a dimension, a polygon room vertex or a door or window coordinate.
+
+**Expect.** This warning cannot be expected.
 
 **Cause.** Under `grid 100`, a room written as `size 2750x7000` measures 2800 by 7000 mm. The warning covers rectangular room sizes (including the centreline size from `clear`), furniture sizes, `wall` thickness, the `exterior` and `partition` defaults in `walls from rooms`, circular room radii, polygon room vertices, and door and window widths and explicit `at (x,y)` coordinates. For each polygon room it lists up to three changed vertices and gives the total if more changed. Computed door and window centres are outside this check. The grid can also round values silently, including wall points, room and furniture `at` positions, circle centres, arc radii, `between … thickness` and `open between … width` in `walls from rooms`, sizes of columns, stairs, elevators, voids and outdoor elements, and `width` and `at (x,y)` on a plain `opening`. `validate` ranks this warning last for `next` (tier `info`).
 
@@ -5226,9 +5340,11 @@ room at (0,0) size 2800x3000   # fixed: on the grid
 
 **Category.** suspicious
 
-**Cause.** A room whose use is `living`, `dining` or `kitchen` (its `uses`, or its label when it has none: "Living", "Living Room" and "Kitchen / Living" all classify) has no window on any of its walls. A room people live in needs daylight. The window test is the one `W_BEDROOM_NO_WINDOW` uses, a window centred on the room's own perimeter, which is also how `describe().windows[].room` attributes a window, so lint and describe agree. A `glazed_sliding` door to the outside, a terrace or a balcony counts as a window, and so does a `roof_window` whose centre is over the room (a loft room, not the one below it, under a roof the storey below writes; not one with `status demolish`). A window on a curved wall edge is on no room's straight edge, so it is attributed from the shape instead: to the room whose floor lies one wall thickness behind it, or, for a bay drawn outside a room that stops at the curve's chord, to the room the chord bounds when no wall closes the bay off. Where neither finds a room, describe reports its `room` as null, and a room bounded by a curved wall edge that carries such a window is skipped rather than reported, because whether that window lights it is not known. A bedroom is never reported by this code (that is `W_BEDROOM_NO_WINDOW`), and a bath, WC, hall or room with no classified use is never asked. A room whose only such use is `kitchen` is asked only on a plan that reads as a dwelling: on one that reads as non-residential (a café, restaurant or clinic label; or, with no bedroom or living room, a room whose use is `office` or a shop, lobby, reception, waiting or meeting label) an office kitchenette has no daylight duty, so it is declared to the lint coverage report (`non-dwelling`) instead; the `residential-basic` profile asks it on every plan. The hint names the `exterior` walls that run along an outside edge of the room (one with no room beyond it), or says that none does.
+**Expect.** Write `expect W_HABITABLE_NO_WINDOW reason "Explain why"` before the flagged standalone room.
 
-**Fix.** Add a `window` on an exterior wall of the room; the hint names those walls. Accept the warning if the room is lit in a way the plan cannot draw, such as a roof light or a light well. There is no machine fix: where a window goes on a facade is a design decision.
+**Cause.** A room whose use is `living`, `dining` or `kitchen` (its `uses`, or its label when it has none: "Living", "Living Room" and "Kitchen / Living" all classify) has no window on any of its walls. A room people live in needs daylight. The window test is the one `W_BEDROOM_NO_WINDOW` uses, a window centred on the room's own perimeter, which is also how `describe().windows[].room` attributes a window, so lint and describe agree. A plain `door` (no `kind` in `describe`) and a solid `sliding` door do not count. A `glazed_sliding` door counts when it opens outside, onto a terrace or onto a balcony. If `between` lists another room id, check its `uses` and label in the source. A hall or an enclosed winter garden counts as indoors. For a `roof_window`, check `roof_windows[].roof` and `at`. Its whole footprint must fit on one pitched roof face. Look for the highest storey with a room directly under its centre. That room gets the light even if a lower storey declares the roof. Lint ignores a `roof_window` marked `status demolish`. A window on a curved wall edge is on no room's straight edge, so it is attributed from the shape instead: to the room whose floor lies one wall thickness behind it, or, for a bay drawn outside a room that stops at the curve's chord, to the room the chord bounds when no wall closes the bay off. Where neither finds a room, describe reports its `room` as null, and a room bounded by a curved wall edge that carries such a window is skipped rather than reported, because whether that window lights it is not known. A bedroom is never reported by this code (that is `W_BEDROOM_NO_WINDOW`), and a bath, WC, hall or room with no classified use is never asked. A room whose only such use is `kitchen` is asked only on a plan that reads as a dwelling: on one that reads as non-residential (a café, restaurant or clinic label; or, with no bedroom or living room, a room whose use is `office` or a shop, lobby, reception, waiting or meeting label) an office kitchenette has no daylight duty, so it is declared to the lint coverage report (`non-dwelling`) instead; the `residential-basic` profile asks it on every plan. The hint names the `exterior` walls that run along an outside edge of the room (one with no room beyond it), or says that none does.
+
+**Fix.** Add a `window` on an exterior wall of the room; the hint names those walls. A glass sliding door counts when it is written `door glazed_sliding` and leads outside, to a terrace or to a balcony; plain `sliding` is a solid panel. A `roof_window` counts when it lies on one roof slope above this room and no room on a higher storey lies between. Accept the warning if a light well or a light in a flat roof lights the room. There is no machine fix: where a window goes on a facade is a design decision. Compare the source with `doors[].kind` (door type) and `between` (both sides) in `archlang describe plan.arch --json`.
 
 ```arch static
 room id=liv at (0,0) size 4000x4000 label "Living"   # lint: no window on its walls
@@ -5245,6 +5361,8 @@ window on w at 2000 width 1500   # fixed: a window on its wall
 ## W_HATCH_SCALE
 
 *warning* — Hatch scale must be positive; using 1.
+
+**Expect.** This warning cannot be expected.
 
 **Cause.** A wall material `scale` evaluated to zero or a negative number.
 
@@ -5263,6 +5381,8 @@ wall exterior thickness 200 material brick scale 1 { (0,0) (1,0) }   # fixed: a 
 ## W_HEADROOM_NOT_DRAWN
 
 *warning* — A room is missing some or all of its headroom lines, or a line is drawn without its label.
+
+**Expect.** This warning cannot be expected.
 
 **Cause.** With the `headroom` overlay (`--overlay headroom`), `compile()` names each affected room, gives the reason and points to the room's span. The hint gives its id and the corresponding `describe --facts headroom` result. Reasons include a curved wall over the room, overlapping linings and a figure outside the model range. A room left unread when the measurement runs out of steps is named only where a lining's box or a lower roof may reach it. When a lower roof covers the room but its lining does not rise above this floor, the overlay draws only the 0.00 m line where the roof meets the floor. Bands under the outer surface give only upper limits. A note points to any eaves outline that blocks a lower roof (`omitted: "roof-outline"`) or a lower roof whose nonrectangular patch prevents carrying it up (`omitted: "roof-not-carried"`). For `no-lining`, the overlay skips rooms that read as open to the sky. It names the others if another room on the same storey was measured under a finished roof lining, including one carried up from below. A measured room counts even when it lies entirely within one height band. If no room was measured under a finished lining but the storey has a standing roof plane or a roof carried up to a room from below, the overlay names both the rooms missing a lining and every round room or room with an arc edge that is not open air. It gives the shape as the reason for the latter (`curved-room`). Otherwise a curved room is named only where a lining's box or a lower roof reaches it. A slab that leaves no clear height takes precedence over room curvature (`slab-above-too-thick`). On a roofed storey the overlay names indoor rooms with this reason, and open-air rooms such as a covered terrace where a lining's box or a carried roof reaches them. The hint explains how to correct this level's `height` or the `slab` above, or supply a known `clear` on this level. `describe()` and `lint()` never raise it, and without the overlay nothing does. A line drawn without its label is reported too, by room, height and reason: beside it, and within a short leader of it, no place is clear of the walls, furniture, doors, names and other lines; or the leader would pass what the drawing may hold. Where the labels of a storey take more reads than its share, 1,000,000 over the plan, one warning names the storey and counts them. The line is still drawn, and its dashes tell its height.
 
@@ -5287,6 +5407,8 @@ roof overhang 500 ridge y pitch 45 eaves 600 ceiling 500
 *warning* — A fridge or other tall unit stands too close beside a hob.
 
 **Category.** suspicious
+
+**Expect.** Write `expect W_HOB_FRIDGE_GAP reason "Explain why"` before the flagged standalone furniture.
 
 **Cause.** A cooking surface (`stove`, `hob`, `cooktop`) has a fridge or other tall unit (a wardrobe, bookcase or locker) beside it nearer than `hobLandingMm` (305 mm by default): measured from the hob's side face, over its depth, to the unit's drawn footprint. The hob's sides are the two edges beside its back (its `rotate`). A long `island`'s hob is the plate its symbol draws, measured where it is drawn, so the worktop the island keeps beyond its plate counts as landing. The NKBA Kitchen Planning Guidelines (guideline 17) ask for 12 in (305 mm) of landing area on one side of a cooking surface and 15 in on the other, so a tall unit inside 12 in leaves either side short. A wall between them ends the measure (a fridge behind a partition is not beside the hob); rooms do not, so a dining room's fridge across an open-plan join counts. A wall beside the hob is not judged by this rule. Every plan is read. Set `hobLandingMm: null` to turn it off.
 
@@ -5314,6 +5436,8 @@ furniture fridge at (2600,100) size 600x650   # fixed: 400 mm from the hob, a wo
 
 **Category.** suspicious
 
+**Expect.** Write `expect W_HOB_NO_LANDING reason "Explain why"` before the flagged standalone furniture.
+
 **Cause.** A cooking surface (`stove`, `hob`, `cooktop`) lands on less worktop than the NKBA Kitchen Planning Guidelines ask (guideline 17: 12 in, 305 mm, on one side and 15 in, 381 mm, on the other): the shorter of its two side landings is under `hobLandingMm` (305 mm) or the longer under `hobLandingLongMm` (381 mm). A side's landing is the run of counters (`counter`, `worktop`) that abuts the hob's side face with no gap, each abutting the one before, measured along the run over the hob's depth; a sink, a dishwasher, an oven, a fridge, a bar counter, an island or bare floor lands nothing. The hob's sides are the two edges beside its back (its `rotate`). A hob `W_HOB_FRIDGE_GAP` reports is judged here as well: moving the tall unit away leaves the worktop still to stand. Not judged: a hob whose side walls alone leave no room for the pair (the end of a run); a plan that reads as non-residential (a café's or an office's kitchen), which the coverage report declares as `non-dwelling` (`residential-basic` judges it). Set both figures to `null` to turn it off.
 
 **Fix.** Stand a counter against each short side, abutting the hob with no gap (the hint quotes them where they fit), or move the hob along its run. There is no machine-applicable fix.
@@ -5338,6 +5462,8 @@ furniture counter at (2200,100) size 400x600   # fixed: 400 mm of worktop each s
 
 **Category.** suspicious
 
+**Expect.** Write `expect W_HOB_UNDER_WINDOW reason "Explain why"` before the flagged standalone furniture.
+
 **Cause.** A cooking surface (`stove`, `hob`, `cooktop`) stands against a window's wall across part of its span, on either side of the wall: its footprint overlaps, with positive area, the window's span within `fixtureWallTolMm` (300 mm) of the wall's centreline, the band `W_FURNITURE_OVER_WINDOW` reads for a tall unit. A long `island` draws a hob plate into itself and is read as one: the span covered is the drawn plate's, where the symbol draws it (turn and mirror included), and the side against the wall is the island's. A curtain or blind then hangs over the flames, and opening the window means reaching across the burners: the NKBA Kitchen Planning Guidelines (guideline 20, cooking surface safety) say not to locate the cooking surface under an operable window. Every window is judged, whatever its kind, because a curtain hangs in front of a pane that does not open too; one whose sill is at or above 2100 mm is out of reach and is not, and one on a curved wall is not measured. Every plan is read, a café's kitchen as a dwelling's.
 
 **Fix.** Slide the hob along its wall past the window (the hint gives the distance when a slide fits), or stand it on another wall, and stand the sink or a worktop under the window, or move the window. There is no machine-applicable fix: which one moves is the author's choice.
@@ -5360,6 +5486,8 @@ furniture stove at (3000,100) size 600x600   # fixed: beside the window
 
 *warning* — Part of an imported plan has no ArchLang form and was left out.
 
+**Expect.** This warning cannot be expected.
+
 **Cause.** `archlang import --from openplan3d` writes what ArchLang can say (walls, rooms, doors, windows, openings, straight stairs, square columns, furniture with a matching fixture family, storeys) and leaves out the rest: finishes and textures, notes and prices, text and dimension annotations, round columns, turning or spiral stairs, furniture turned off a quarter turn or with no family, a wall's slope. Each left-out entity is listed in the report's `dropped`, each left-out field in its `fields`, with the reason, and each kind and reason gives one warning. Fields whose loss changes nothing on a plan (project and capture metadata, editor settings, format markers, a room's stored area) are listed in the report only, with no warning. Nothing is left out without a report entry.
 
 **Fix.** Read the report (`--json`). Add what matters by hand in the `.arch` file (a `furniture` piece, a `dim`, a stair), or accept the loss: none of these changes the walls, rooms and openings the checks read.
@@ -5372,6 +5500,8 @@ archlang import --from openplan3d plan.json   # warning: 3 textAnnotations not i
 
 *warning* — Whole-file import binds an empty component.
 
+**Expect.** This warning cannot be expected.
+
 **Cause.** `import "<file>" as <name>` turns a module's drawable top-level statements into one component. This module has none. A `let` binding, a `set` rule or a `component` declaration draws nothing on its own. The import leaves out `level` blocks because each storey needs its own page.
 
 **Fix.** Draw in the module's plan body, or import one of its named components with `import "<file>": <name>`.
@@ -5383,6 +5513,8 @@ import "lib.arch" as lib   # warning when lib.arch only declares components
 ## W_IMPORT_SECTION
 
 *warning* — A module imported whole has a section mark that is left out.
+
+**Expect.** This warning cannot be expected.
 
 **Cause.** `import "<file>" as <name>` makes a component of the module's drawable statements, and a `section` mark is not one of them: it cuts the whole building, so it belongs to the plan that is compiled and would otherwise be drawn once per copy. The message names the first mark the module writes and this plan does not. Only this plan's own imports are read.
 
@@ -5403,6 +5535,8 @@ section A (3000,-1200)->(3000,7200) look east   # fixed: this plan writes its ow
 
 *warning* — A recognized Plan JSON field has no effect on this row.
 
+**Expect.** This warning cannot be expected.
+
 **Cause.** The field has the right type, but the drawing does not use it. A single furniture dimension cannot set a size. A window or cased opening does not use door fields. A placement or facing target can determine a fixture's turn. A zero scale on paper leaves the sheet to fit automatically. Each warning names the first JSON path for that reason and counts further occurrences.
 
 **Fix.** Remove the field at the reported path or follow the message to make it apply. For example, supply both furniture dimensions to override the catalogue size.
@@ -5420,6 +5554,8 @@ section A (3000,-1200)->(3000,7200) look east   # fixed: this plan writes its ow
 ## W_JSON_RENAMED_ID
 
 *warning* — Plan JSON declares one id on more than one row; each row but one was renamed.
+
+**Expect.** This warning cannot be expected.
 
 **Cause.** A plan declares an id once, whatever kind of element holds it, so a document passed to `planFromJson` (`compile --from-json`, the MCP `compile` tool's `plan_json`) whose rows repeat an id would be written as source that does not compile (`E_DUP_ID`). A recogniser that names rooms by their type does this: two bedrooms both come out as `MasterRoom`. The first room that declares the id keeps it, because a room is what a reference names (a door's `relation`, a fixture's `room`); where no room declares it, the first row does, in the order the source is written (walls, rooms, `outdoor`, openings, furniture, columns, fences). Each other row takes the first free name of `<id>_2`, `<id>_3`, …, skipping any the plan itself gives a row that writes no id (`room_2`), and one warning lists every rename with its JSON path. The root and each component body are separate frames. A reference to the id still means the row that keeps it. Where a wall is renamed and no wall keeps the id, a reference that can only name a wall (an opening's `wall` or `on.wall`, a fixture's `against_wall`) is rewritten to the wall's new name, from the root into a component's body too (`x.k`), and the warning lists those paths; a category word such as `exterior` is left as it is. Raised by `planFromJson()`, never by `compile()`.
 
@@ -5439,6 +5575,8 @@ section A (3000,-1200)->(3000,7200) look east   # fixed: this plan writes its ow
 
 *warning* — Plan JSON door has a `swing` that its `swing_building` contradicts; `swing_building` is drawn.
 
+**Expect.** This warning cannot be expected.
+
 **Cause.** `planToJson` writes a door's `swing` (`in` or `out`, the side it resolved to) and, where the source said `swing inward|outward`, that word as `swing_building`. On the way back `swing_building` is the one read, because it is what the author wrote, and `swing` beside it is not read at all. So a document whose `swing` was edited while `swing_building` stayed draws the door the old way. The warning names each such door by its JSON path, with both values and the side `swing_building` resolves to on that door's wall. Raised by `planFromJson()`, never by `compile()`.
 
 **Fix.** To set the side by hand, delete `swing_building` and keep `swing`. To keep the building-relative word, delete `swing` or set it to the side the warning names.
@@ -5457,6 +5595,8 @@ section A (3000,-1200)->(3000,7200) look east   # fixed: this plan writes its ow
 
 *warning* — Plan JSON has a key the format does not have; it was ignored.
 
+**Expect.** This warning cannot be expected.
+
 **Cause.** A document passed to `planFromJson` (`compile --from-json`, the MCP `compile` tool's `plan_json`) has a key its schema does not list at that place, such as `doors` beside `rooms` or a room's `name`. Nothing reads it, so what it says is not in the drawing. Each key is named once for each kind of row, at the first row that has it; after 20 lines one more counts the rest. An output-only key (`area`, `edges`, …) is known and never named. It is a warning, so that a stored document with a key of its own still opens. Raised by `planFromJson()`, never by `compile()`.
 
 **Fix.** Rename the key to the one the message suggests (doors, windows and cased openings are all rows of `openings`, told apart by `kind`), or delete it. The keys are in `archlang://plan-schema`, also `schemas/plan.schema.json`.
@@ -5474,6 +5614,8 @@ section A (3000,-1200)->(3000,7200) look east   # fixed: this plan writes its ow
 ## W_KEEP_VIOLATED
 
 *warning* — A hard keep does not hold.
+
+**Expect.** This warning cannot be expected.
 
 **Cause.** A `keep` (grade `hard`, the default) states an invariant the resolved plan breaks: datums that should lie on one line do not, two extents differ, an offset or a fixed position is off, a room's clear span is short, a wall is off its axis, or an element's footprint moves between storeys. A `keep site …` (its default grade is `advisory`, so it reaches here only written `hard`) reports the author's own setback, site coverage or floor area ratio exceeded, that part of a building stands outside the lot, or that it could not be checked and why (no `street`, an exterior wall ending free, a storey whose exterior walls do not close). The message names what the keep holds and the signed residual in mm (`+` is right of, below, wider or a margin), and the first hint the ids and the measured values. Compile channel: it fails `validate --strict` and every source-rewriting transform's never-worse law counts it, but it never fails plain `validate`, never caps taste and never reaches `lint()`. A `soft` keep that breaks is named by `validate --json`'s `next` (tier `intent`) instead, and an `advisory` one is only reported (`describe`, `validate --json`). **Why:** a keep is checked, never solved: nothing moves to satisfy it (ADR 0033).
 
@@ -5501,6 +5643,8 @@ plan "K" {
 
 *warning* — Moving the room labels clear of what is drawn took more work than a storey or plan may; the rest stay where they are drawn.
 
+**Expect.** This warning cannot be expected.
+
 **Cause.** Drawing, `compile()` moves each room's name and area off whatever is drawn under it, and counts the work before doing it: each place tried, each box and floor edge read, which grows with how many labels crowd one another and how long they are. Past 147,002,000 reads in a storey, or 742,112,000 over every storey, it stops: every label it had not yet moved stays where it is drawn without the move, possibly over another, and the plan is still drawn. The warning stands at the plan header, naming the storey: once for each storey that met a storey's cap, and once for the plan's cap, at the first storey that met it, saying what the storeys before it took. No shipped example spends 550,000 reads a storey. `describe` draws nothing; `lint` holds its own drawing to the same caps and past one skips its annotation rules there (`annotation-budget` in its coverage).
 
 **Fix.** Draw fewer rooms on the storey, or split it into storeys; past the plan's cap, draw fewer storeys.
@@ -5515,6 +5659,8 @@ room at (0, -200000) size 40000x40000 label "Store"   # … with 0..40 by 0..50,
 *warning* — A room's label names a piece the room does not hold.
 
 **Category.** pedantic
+
+**Expect.** Write `expect W_LABEL_PIECE_MISSING reason "Explain why"` before the flagged standalone room.
 
 **Cause.** The label contains the name of a catalogued piece (a family name or an alias, such as "desk" in "Desk Nook" or "piano" in "Piano Room"), and no piece in the room stands for it: one of that family, one that does its job (a `reception_desk` does a desk's), or a more specific piece named after it (a `tv_unit` for a TV, a `bike_rack` for a bike, a `dining_table` for a table). Words match whole, never inside another word ("Bedroom" names no bed), in any case, a word of several words ("coffee table") only as consecutive words, and a regular plural counts ("Lockers Area"). Three kinds of word name the room itself, not a piece in it, and are never read. One is a word the use vocabulary reads as the room's own name: `wc`, `toilet`, `bath`, `shower`, `bed`, `wardrobe`, `closet`, `plant`, `car`, `boiler`, `pantry` and `larder` ("Bed 2" is a bedroom, "Plant Room" a plant room). Another is a word of a family the catalogue marks a place, the planting, the ground and the garden's buildings ("Palm Court", "Rock Garden", "Pool House", "Pavilion"). The third is the label's head noun, its last word, numbers aside: "Desk Nook" is a nook that holds a desk, but "Desk 2" and "Serving Counter" name the room as the thing it is. Each name a `/` separates has its own head ("Counter / servery"), unless the last name has words before its head, which the others then share ("Washer / Dryer Closet" reads both). The words after `with` and inside parentheses are pieces, each noun phrase naming the piece its last word ends ("Lounge with Piano", "Utility (Washer)"; "Room with Swing Door" names a door, not a swing). A piece the label negates is not read: after `no`, `without`, `ex` or `future`, or before `free` or `removed` ("Bedroom (no TV)", "Store (ex-Piano Room)", "Bedroom (TV-free)"). Nor is a word with a second sense: a "Painting Studio" or "Painting Room", a "Spa Suite" and a "Buffet Area" say what the room is for, though "Painting Corner", "Spa Deck" and "Buffet Nook" name the piece, and `table tennis` is a game, not a table. A piece counts when its footprint centre is on the room's floor, on the room's own storey. A room with no label is not read. A piece `W_ROOM_MISSING_DEFINING` reports (none of its words held: a shower stands for a bath, not for a "Tub Bath"'s tub) is left to it, and so is one `W_ROOM_NO_FIXTURE`'s hint already places in the room it reports.
 
@@ -5536,6 +5682,8 @@ furniture desk in r_nook anchor top flush size 1200x600   # fixed: the desk the 
 *warning* — A door's open leaf parks across another doorway's approach.
 
 **Category.** suspicious
+
+**Expect.** Write `expect W_LEAF_ACROSS_DOORWAY reason "Explain why"` before the flagged standalone door.
 
 **Cause.** A hinged door's leaf, open where it is drawn (from the hinge to the open tip), stands in the approach of another door in the room both open onto: the zone `doorwayLandingMm` deep (300 mm; 450 under `accessibility-advisory`) in front of that door's wall face, jamb to jamb: the landing `W_DOORWAY_BLOCKED` keeps clear of furniture, read from the same face, where a person in the doorway stands. What is left is the longest stretch of that doorway the leaf does not cover; it warns when that is under the narrowest door the ruleset passes (`minDoorWidthMm`, 700 mm), or under the doorway's own width if it is narrower. One door must then be shut to use the other. Two doors whose swings collide are `W_SWING_OBSTRUCTED`'s report, not this one's. Leaf-less openings are not judged as the approached doorway, nor is a door on an angled or curved wall, whether its own leaf or its approach; a `double` door's two leaves are each judged. A door on a stair landing (`on <stair>.landing`) is compared only with the other doors on its landing.
 
@@ -5567,6 +5715,8 @@ door id=bed_door at (3000,3000) width 800 wall mid swing into bed   # fixed: cle
 
 **Category.** suspicious
 
+**Expect.** Write `expect W_LEAF_TOO_WIDE reason "Explain why"` before the flagged standalone door.
+
 **Cause.** A hinged `door` (no kind, or `hinged`) is one leaf its full `width` wide, and a `double` door two, each half the width. A leaf wider than `maxHingedLeafMm` (1219 mm by default: the International Building Code's 48 in nominal maximum for a swinging leaf, in its 2018 edition as a door-hardware reference quotes it; the 2021 edition dropped the sentence, and other editions were not read) is heavier and wider than a door is hung and swung. A 2400 mm opening written as one hinged leaf is the usual case: it draws a 2.4 m quarter-circle across the room. A `sliding`, `glazed_sliding`, `barn`, `bifold`, `pocket` or `garage` door has no swinging leaf and is never judged. Set `maxHingedLeafMm: null` to turn it off.
 
 **Fix.** Make it a pair of leaves, `door double … width <mm>` (each leaf half the width and wide enough for a person, so a 1300 mm door becomes a pair 1520 wide; the hint offers it only where that fits the wall and no leaf meets a piece, a stair or another door or stands across a doorway; narrow a double door wider than twice the figure too), or narrow it, or make it a `sliding` or `bifold` door, or a cased `opening` if it needs no door. There is no machine-applicable fix: which the doorway becomes is a design decision.
@@ -5586,6 +5736,8 @@ door double at (4000,0) width 2400 wall w   # fixed: two leaves of 1200
 ## W_LENGTH_IN_METRES
 
 *warning* — A length reads as metres where millimetres are the unit.
+
+**Expect.** This warning cannot be expected.
 
 **Cause.** Lengths are millimetres. A rectangle room whose `size` has both sides under 100 mm (`size 4x3`), or a wall thickness under 10 mm (`thickness 0.2`), was almost certainly written in metres. The plan draws the value as written. In a plan that wrote `units ft` or `units in` (an error of its own), the hint gives the clause in feet or inches (`size 12ftx10ft`, `thickness 6in`) instead, or is left out where the length already carries a unit or is not a plain number.
 
@@ -5607,6 +5759,8 @@ room at (0,0) size 4000x3000   # fixed: in millimetres
 
 **Category.** suspicious
 
+**Expect.** This warning cannot be expected.
+
 **Cause.** The plan has rooms and an exterior wall but no door hosted on an exterior wall, so the building cannot be entered. On a multi-storey plan it is judged per storey: a storey with no exterior door of its own is entered by a `stair`/`elevator`/`escalator` shared with a reachable storey, but only when the room the run stands in there is itself reachable — a stair in a door-less store leads nowhere, and the storey it serves gets this warning — and it lands on a room's floor on the storey. When another storey has a way in, the message says which storey this is and what is missing there, and the hint gives the shaft's id: no shaft joins it to another storey, its run stops on no other storey, the shaft lands on no room there, or the shaft starts in a room nobody can walk to. A storey the shaft does land on, in a room, does not warn. A door onto ground that walls, fences or water shut off from the street or path the storey draws (an `outdoor` `paving`, `driveway` or `gravel`) is no way in either: when those are the only doors, the message says so and the hint names the ground. A gap a person fits through (600 mm), a `garden_gate` standing in the fence, a `door` or `opening` in the garden wall, a `deck` across the water, or a stair, elevator or escalator on that ground opens it; it must open on the side the street or path is on. On a storey that draws no street or path, a door onto open air its own walls close in on every side (a courtyard) is no way in either; a gap, a `door` or an `opening` in a garden wall that leads outside, or a stair, elevator or escalator there opens it.
 
 **Fix.** Add a `door` on an `exterior` wall.
@@ -5620,6 +5774,8 @@ wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }   # li
 *warning* — An opening's head stands above the sloped ceiling over it.
 
 **Category.** suspicious
+
+**Expect.** Write `expect W_OPENING_ABOVE_LINING reason "Explain why"` before the flagged standalone door or opening or window.
 
 **Cause.** A door, window or cased opening writes a `head`, and somewhere across its width, jambs included, the room-side lining a `roof … ceiling …` declares is lower than that head: the frame would run up through the ceiling. The lining is read off each face of the host wall that has one over the floor beside it, and the whole width is compared, so a slope that is high enough over one jamb and too low over the other is found, as is a low place between two jambs that both pass. Heights are mm above the storey's finished floor. On a storey that declares no plane of its own, the roof of a storey below that is carried up over the room is read instead, lowered to this floor: its lining where that rises above the floor, and then only `W_OPENING_ABOVE_LINING` is raised, else its outer planes. Only a written `head` is compared, as written (from the landing, for a door on a stair landing); a default head says nothing. Where two roofs stand over the opening and disagree, or it leads into a wing or stands in the wing's own wall, whose junction with the roof is not declared, or part of its width is under no declared plane, nothing is reported there and the lint coverage report says so. A head above the roof itself is `W_OPENING_ABOVE_ROOF`, reported beside this one.
 
@@ -5645,6 +5801,8 @@ window at (3000,0) width 1000 head 2100   # fixed: under the ridge
 
 **Category.** suspicious
 
+**Expect.** Write `expect W_OPENING_ABOVE_ROOF reason "Explain why"` before the flagged standalone door or opening or window.
+
 **Cause.** A door, window or cased opening writes a `head`, and somewhere across its width, jambs included, the outer roof plane a `roof … pitch …` declares over its wall is lower than that head: the opening would run out through the roof. The plane is read at both faces of the host wall and the lower one governs, because the opening is cut through the whole wall. On a storey that declares no plane of its own, the roof of a storey below that is carried up over the room is read instead, lowered to this floor: its lining where that rises above the floor, and then only `W_OPENING_ABOVE_LINING` is raised, else its outer planes. Only a written `head` is compared, as written (from the landing, for a door on a stair landing); a default head says nothing. Where two roofs stand over the opening and disagree, or it leads into a wing or stands in the wing's own wall, whose junction with the roof is not declared, or part of its width is under no declared plane, nothing is reported there and the lint coverage report says so. A head under the roof but above the ceiling lining is `W_OPENING_ABOVE_LINING`.
 
 **Fix.** Lower the `head` to the figure quoted, or move the opening to where the roof is higher, or raise the roof's `eaves`. A wing raised as high as the ridge of the roof it runs into parts from it, so the hint then says how far to raise that roof too. If a dormer or a wing covers the opening, draw that part as its own `roof`. There is no machine-applicable fix: every remedy changes something the author decided.
@@ -5668,6 +5826,8 @@ window at (0,2000) width 1000 head 2100   # fixed: the eaves clear the head
 *warning* — An opening runs into a wall junction, or leaves too short a nib of wall beside a jamb.
 
 **Category.** suspicious
+
+**Expect.** Write `expect W_OPENING_AT_JUNCTION reason "Explain why"` before the flagged standalone door or opening or window.
 
 **Cause.** A door, window or cased opening sits on its host run where another wall meets it — a tee, a crossing, a host that itself ends on another wall, or a corner — and either that wall's body stands inside the opening's span, or the nib of wall between a jamb and that wall's FACE is shorter than `max(minJunctionNibMm, host thickness × junctionNibThicknessRatio)` (100 mm and half the thickness by default). The meeting wall's footprint is where its two face lines cross the host's face line, so an angled wall is measured at the face. A curved wall that meets the host at both ends has a footprint at each end and none between them, unless its bow never leaves the host's body. On a curved host only the two ends are measured. The host run is the whole straight run: a wall meeting it past an in-line vertex of the host, or past the joint where another wall of the same thickness carries the line on (within 5 degrees and 1 mm), counts too. **Why:** a jamb needs a return of wall to carry its frame and architrave or its lining (100-150 mm in trade practice), and a wall inside an opening is a pier standing in it, which also leaves the rooms it serves a guess. The thickness limb is `W_DOOR_NEAR_CORNER`'s threshold read at the face instead of the centreline: for two walls of one thickness, a nib of one thickness to the corner point is a nib of half the thickness to the meeting face. **A door `W_DOOR_NEAR_CORNER` reports is not measured here at its host's corners** (one defect, one warning), only against tees and crossings, and every plan's `W_DOOR_NEAR_CORNER` output is unchanged. A door that rule passes is measured at corners too: on a thin wall its one thickness to the corner's centreline point is less than this rule's nib at the face (a 100 mm partition: 50 mm at the face, against 100). A cased opening whose jamb lands flush (0 mm) on a meeting wall's face is not reported for that jamb: the face is its jamb, and there is no sliver of wall left to carry anything (a hall that opens its full width into a room). A door or a window there still is. An `open between` boundary voided over its whole clear span meets nothing, unless the host stops at it with nothing carrying on: a jamb there has no wall beside it, and the message names the boundary and, where no wall stands either, the host's free end, because nothing is drawn along it.
 
@@ -5693,6 +5853,8 @@ window on shell at 6000 width 2000   # fixed: clear of the partition
 
 **Category.** suspicious
 
+**Expect.** Write `expect W_OPENING_LONGER_THAN_WALL reason "Explain why"` before the flagged standalone door or opening or window.
+
 **Cause.** A door, window or cased opening spans more than its continuous straight wall run or its host arc. The run carries on over the wall's in-line vertices and over another wall of the same thickness drawn on along the same line, either way round (within 5 degrees at the joint and 1 mm of one straight line); a wall of another thickness ends the run. The maximum at the current centre keeps both ends on the run and allows the clearance E_OPENING_NIB requires where a jamb meets another wall, including a flush cased jamb. At a free end the opening can reach the end of the wall, but an opening that fits its run and passes a free end is `W_OPENING_PAST_WALL_END`'s report.
 
 **Fix.** Use the maximum width quoted for this centre or choose a longer host. If no positive width fits, move the opening to a clear stretch of wall.
@@ -5714,6 +5876,8 @@ door on p at 4000 width 8000   # both ends are free
 *warning* — An opening on the outside of the building is on no `dims auto all` chain.
 
 **Category.** style
+
+**Expect.** Write `expect W_OPENING_NOT_DIMENSIONED reason "Explain why"` before the flagged standalone door or opening or window.
 
 **Cause.** `dims auto all` draws an openings chain on each facade, and this door, window or cased opening is on none of them, so the drawing states its width nowhere and its position nowhere. The auto-dimensioner cannot place three kinds of opening: one on a CURVED wall (a chain measures along x or y, so a curve has no coordinate to tick; the curve gets an `R` call-out instead), one on an ANGLED wall (the facade chains run along x and y only), and one on a face that is not the building's outer outline, such as a courtyard or a recess another wall stands in front of. The warning reads the same facade model the chains are drawn from, so it fires exactly when the drawing leaves the opening out. Only openings on `exterior` walls that open to the outside are considered: a door joining two rooms is not a facade opening, even on a wall categorised `exterior`. A hand-written `dim` with an endpoint on the opening (a jamb, its centre, anywhere across its void) counts as dimensioning it, and the warning stands down. Until issue #109 a STEPPED facade dropped every opening on that side the same way, silently. Those openings are now chained, and this warning exists so the remaining gaps cannot be silent either.
 
@@ -5738,6 +5902,8 @@ dim (4360,4230)->(3640,5190) offset 0   # fixed: a hand dim, jamb to jamb, on th
 
 *warning* — Opening does not lie on any wall.
 
+**Expect.** This warning cannot be expected.
+
 **Cause.** A cased opening's position is not within tolerance of any wall segment, so it has no host. A hint can explain why there is no suggested move. The nearest point may be a wall corner, or a room corner may fall between the jambs.
 
 **Fix.** Move the opening onto a wall, or name its host with `wall <id|category>`. The diagnostic points at the nearest wall.
@@ -5751,6 +5917,8 @@ opening at (9999,9999) width 1000   # warning: not on a wall
 *warning* — Two openings on one wall run overlap, or leave a pier thinner than a mullion.
 
 **Category.** suspicious
+
+**Expect.** Write `expect W_OPENING_OVERLAP reason "Explain why"` before the flagged standalone door or opening or window.
 
 **Cause.** Two openings (doors, windows or cased openings) sit on one host run (the same segment, collinear straight segments of one wall, or one straight run that another wall of the same thickness carries on), and their along-run spans intersect or the pier of wall between them is thinner than `minMullionMm` (100 mm by default). Two openings cannot share a length of wall: one cuts through the other's frame, and a pier thinner than a mullion has no room for the two frames that meet on it. One warning per pair, on the LATER-declared opening, naming both by the rooms they serve. The two leaves of one double door (two hinged doors closing onto one shared latch jamb) are one opening and are not reported.
 
@@ -5776,6 +5944,8 @@ window on shell at 2500 width 1200   # fixed: clear of the door
 
 **Category.** suspicious
 
+**Expect.** Write `expect W_OPENING_PAST_WALL_END reason "Explain why"` before the flagged standalone door or opening or window.
+
 **Cause.** A door, window or cased opening fits its straight wall run or its host arc, but sits so that its span passes an end of it where no wall meets it: the wall just stops there. Nothing is built past the end for its frame to close on, and the drawing cuts no wall there. The message gives how far it passes the end. An opening with a wall meeting its run between its centre and the end it passes (the wall it runs into) is `W_OPENING_AT_JUNCTION`'s report (for a door at a corner, `W_DOOR_NEAR_CORNER`'s), and this warning is not given; a wall meeting the other half of its span is a separate defect, reported beside this warning. An opening wider than its whole run is `W_OPENING_LONGER_THAN_WALL`'s. Where a wall of another thickness carries the line on past the end, nothing is reported: that wall stands past the end, so the end is not free, and no rule reports an opening running into it (a known limit). The run carries on over the wall's in-line vertices and over another wall drawn on along the same line, as `W_OPENING_LONGER_THAN_WALL` reads it.
 
 **Fix.** Move the opening back along its wall; the hints quote each checked position, clear of every junction and opening on the run. Or use the width quoted as the widest that fits at this centre, or extend the wall to carry it. There is no machine-applicable fix: every remedy moves something the author placed.
@@ -5797,6 +5967,8 @@ door on p at 4500 width 900   # fixed: on the wall
 *warning* — A ground surface is laid over a room's floor.
 
 **Category.** suspicious
+
+**Expect.** Write `expect W_OUTDOOR_OVERLAPS_ROOM reason "Explain why"` before the flagged standalone outdoor.
 
 **Cause.** An `outdoor` surface's extent overlaps the floor of a room by more than a shared edge. Almost always a coordinate slip — a terrace written from the wrong corner, or a lawn given the building's own extent. It matters because ground and floor are reported in SEPARATE totals (`totals.outdoor_area_m2` and `totals.floor_area_m2`), so the overlapping piece is counted twice by anything that adds them for a plot figure. A surface that merely touches a room along its edge — a patio flush against the house — does NOT trip this. The footprint of a surface's `steps` is read as well, and the message then says that it is the steps.
 
@@ -5820,6 +5992,8 @@ outdoor paving at (0,4000) size 5000x2000   # fixed: beside the floor
 
 **Category.** suspicious
 
+**Expect.** Write `expect W_PATH_TOO_NARROW reason "Explain why"` before the flagged standalone room.
+
 **Cause.** The widest route from the entrance into a room (or between a key pair of rooms, e.g. bedroom→bath) has an unavoidable pinch narrower than the minimum passable clear width — a too-narrow door/opening, or furniture or a `column` crowding the way (a column counts by the part of it that stands clear of the walls; lead the route round it, since whether it can move is not in the plan). Furniture in a reach-in closet (see `W_DOORWAY_BLOCKED`) is not counted in the walk to that closet: nobody walks in, so it is measured as if it were empty. It is counted in the walk to every other room. A door on a stair landing is no wider a way in than the stair's first flight: where the flight is the narrower, the message and the hint name the stair. The limit case is reported too: when no route reaches the room at all, the message gives the MEASURED width of the best way in that does exist (found by asking which smaller body does get there) rather than a fabricated zero, and calls the walk blocked only when there is no gap at all. When the storey names a main entrance (`describe().access.mainEntrance`), the walk starts there: another door from outside is a way in only for a room the main entrance cannot reach from inside, or when it is a `garage` door, so a patio or balcony door does not hide a route blocked from the front door, and a hint names the doors left out. A room with its own door from outside is judged by that door; when the walk from the main entrance does not reach it at all, the warning says so in its own words ("From the main entrance the walk to … is blocked …; the room is reached only through its own door from outside"), naming that door in the hints only. When no main entrance can be named, the walk starts from every exterior door, and the lint coverage report says so (`no-main-entrance`). A coarse fact from the circulation nav grid (ADR 0008); the number is grid-quantised, and it is the width a body passes through, not the room left over after its own clearance. Two hinged `door`s that close onto one shared jamb are read as one `double` door, and the hint writes them as one.
 
 **Fix.** When doors set the limit, the message names the door or opening the walk squeezes through at that width by the rooms it joins (doors in series, or two tied ways in, are all named) and the hints name each by id with a `width` for it; widening every named one was re-measured to clear the minimum before it is quoted (a door loses a leaf-and-stop allowance from its nominal width, from one leaf of a `double` door, half its width; a leafless `opening` keeps all of it). When no door is named, widening doors alone was not enough or the pinch is furniture or a shaft. Where a way there has doors wide enough already, the hint first says to move the furniture. It names the pieces the walk is narrowest between, or that close a doorway, only where the walk was measured clear with all of them gone; one of them may be enough. The door line then stays only where another way there has a door under the minimum. Or add a second way in so the pinch is avoidable. On a storey reached only by stairs, elevators or escalators all narrower than the minimum, no door can clear the walk: the message names the run where it alone sets the width, and the hint quotes the `size` that widens it. One bottleneck is reported once: a room or route whose pinch is a door already named is not reported again. There is no machine-applicable fix: widening a door rewrites a number you chose.
@@ -5834,6 +6008,8 @@ furniture cabinet at (3600,300) size 700x1200   # lint: the way through squeezes
 *warning* — A pocket door has no wall to slide into.
 
 **Category.** suspicious
+
+**Expect.** Write `expect W_POCKET_RUN reason "Explain why"` before the flagged standalone door.
 
 **Cause.** A `pocket` door's panel disappears into a cavity inside the host wall, so the wall must continue past the slide-side jamb by at least the door's own width plus end clearance. A `slide both` pair runs a leaf of half the width into each side, so it needs half its width plus end clearance past EACH jamb, and warns once per short side, naming it. This measures the run from that jamb to the end of the host segment, TRUNCATED at the near edge of any other opening (a window or a second door) that falls inside it — a panel cannot slide through a window either. The warning states what the run has to be, what is actually there, and the shortfall. **The threshold, and a deliberate divergence from the source it is borrowed from:** the required run is `width + max(50 mm, width × 5%)` (`pocketRunClearanceMm` in the lint ruleset). The rule is modelled on planscript-rust's `pocket_door_wall_run`, which requires a flat `width × 1.05` — but a pure ratio is wrong on narrow doors: a 700 mm pocket would ask for 35 mm of end clearance, which does not fit a real jamb and pull. We are not publishing a comparison against that project, so matching its constant buys nothing, and architectural correctness outranks reference-comparability. The two extra things this rule does that the reference does not: it subtracts intervening openings, and it carries its remedies as structured fixes rather than printed prose. A statement that draws several elements (a loop, a component used twice) carries a fix only when they all need the same edit.
 
@@ -5854,6 +6030,8 @@ door pocket on w1 at 30% width 900 slide right   # fixed: a run to slide into
 ## W_REASSIGN_DEPRECATED
 
 *warning* — Reassignment (`NAME = expr`) is deprecated and will be removed in a future major version.
+
+**Expect.** This warning cannot be expected.
 
 **Cause.** Reassigning an existing `let` binding exists only to make a `while` loop progress. Outside that role it is the same referential-transparency break `while` is deprecated for: a name bound with `let` can no longer be trusted to keep its first value, which breaks the equational tools (rename, `archlang fix`, the planned re-roll refactor) that treat a `let` as a substitutable value. A reassignment LEXICALLY INSIDE a `while` body (at any depth, including inside a nested `if`/`for`/`zone`) does not also raise this — every reassignment there is already covered by that loop's own `W_WHILE_DEPRECATED`.
 
@@ -5877,6 +6055,8 @@ let total2 = total + 100   # fixed: a new name
 
 **Category.** correctness
 
+**Expect.** This warning cannot be expected.
+
 **Cause.** On one storey, two roofs follow the same wall (or two walls drawn on one ring) or have the same outline. Their outer planes differ in height somewhere by more than 0.000001 mm. Only roofs with matching `status` are compared, and a roof without one counts as `existing`: an `existing` roof beside a `new` one is not reported, on purpose, as the plan may show both states. If the new roof takes the old one's place, mark the old one `demolish`: left `existing`, both stand when the work is done. A later roof is reported once, on the first earlier roof it contradicts, with how many it contradicts in all. A partial overlap with a wing is allowed. In rooms with no other roof above them, clear heights on this storey use the declared ceiling lining. Rooms where two linings overlap are omitted.
 
 **Fix.** Keep the intended roof and put its ceiling on that declaration. For a replacement, mark the old roof `status demolish` and its replacement `status new`.
@@ -5897,6 +6077,8 @@ roof overhang 400 wall main ridge x pitch 37 eaves 1250 ceiling 1340 flat 2240
 ## W_ROOF_WORD_PLACED
 
 *warning* — A roof's clause word with its value in parentheses placed a component of that name.
+
+**Expect.** This warning cannot be expected.
 
 **Cause.** On a `roof`'s line, `eaves`, `ceiling`, `slope`, `flat` or `verge` followed by `(` is a call, so where the plan has a component of that name, `eaves (2400)` places it and the roof has no eaves height. Reported for a call with one value on the roof's line, or after another such call there; a call on a line of its own is never reported. `archlang fmt` writes the call on a line of its own, which ends the warning and still leaves the roof without the clause.
 
@@ -5922,7 +6104,9 @@ roof overhang 300 ridge x pitch 30 eaves 2400   # fixed: the roof's eaves height
 
 **Category.** suspicious
 
-**Cause.** No door or opening leads into the room, so there is no way into it: none stands on its walls, or the only one there is a door on a stair landing above it, which leads to the stair, or one in a thick wall while the room is drawn farther than the tolerance (200 mm) from that wall's centreline: a hint names it and says to draw both rooms nearer. A stair, lift or escalator that stops in the room and on another storey is a way in, so a loft or a cellar needs no door.
+**Expect.** Write `expect W_ROOM_DISCONNECTED reason "Explain why"` before the flagged standalone room.
+
+**Cause.** No door or opening leads into the room, so there is no way into it: none stands on its walls, or the only one there is a door on a stair landing above it, which leads to the stair, or the room stops short of the opening. A door or opening on its wall reaches the wall face or the usual edge tolerance (200 mm by default), whichever is farther from the centreline. A hint names a missed connection and says how near to draw the rooms. A stair, lift or escalator that stops in the room and on another storey is a way in, so a loft or a cellar needs no door.
 
 **Fix.** Add a `door` on one of the room's walls.
 
@@ -5941,6 +6125,8 @@ door on w at 1500 width 900   # fixed: a door on its perimeter
 ## W_ROOM_LABEL_OUTSIDE
 
 *warning* — A room's explicit label anchor falls outside the room.
+
+**Expect.** This warning cannot be expected.
 
 **Cause.** `label "…" at (x,y)` pins the label and area text at a point that is not inside the room's floor, so the text will be drawn over whatever is there instead.
 
@@ -5961,6 +6147,8 @@ room polygon (0,0) (6000,0) (6000,6000) (0,6000) label "Hall" at (3000,3000)   #
 *warning* — A furnished room is missing the piece that defines it.
 
 **Category.** pedantic
+
+**Expect.** Write `expect W_ROOM_MISSING_DEFINING reason "Explain why"` before the flagged standalone room.
 
 **Cause.** The room holds at least one piece of furniture, so it has been furnished, but not the piece its use is defined by: a bedroom with no bed, a bathroom with no bathtub or shower, a WC with no WC, a kitchen with no sink, no hob or no worktop (a `counter`), a dining room with no dining table. A bathroom that holds a `wc` also needs a `basin` to wash hands at, in the room or in a room a door or opening joins it to directly that is not a kitchen (England's Approved Document G, G4); a WC room is defined by its WC alone. The defining pieces are read from the furnish table `finish` furnishes from (`FURNISH_TABLE`), so `finish` never writes a room this rule reports. A piece counts when its footprint centre is on the room's floor (its polygon when it has one), and a piece does the job of its own family and of the one the catalogue says it serves (a `double_bed` is a bed, a `table` is a dining table, a `hob` is a stove), and an `island` does the job of the fitting its symbol draws: a hob when it is 1.8 times as long as it is deep or more (in the frame its symbol is drawn in), else a sink. An EMPTY room is never reported (an empty bathroom or kitchen is `W_ROOM_NO_FIXTURE`'s report), living rooms and studies are not checked (no single piece defines them), and a room with no classified use is skipped.
 
@@ -5985,6 +6173,8 @@ furniture bed in r_bed anchor bottom flush size 1500x2000   # fixed: the bed
 
 **Category.** suspicious
 
+**Expect.** Write `expect W_ROOM_NOT_ENCLOSED reason "Explain why"` before the flagged standalone room.
+
 **Cause.** A run of this bathroom/WC's perimeter is not backed by a wall, so it is open to the adjacent space — a privacy problem for a wet room (a partition that stops short is the usual cause).
 
 **Fix.** Extend the partition so the room's perimeter is walled on all sides (a door/window in the wall is fine — only a missing wall counts).
@@ -5998,6 +6188,8 @@ wall partition thickness 100 { (4000,0) (4000,4000) }   # lint: stops short, bat
 *warning* — A habitable room has windows, but none faces the equator side.
 
 **Category.** pedantic
+
+**Expect.** Write `expect W_ROOM_NOT_EQUATOR_FACING reason "Explain why"` before the flagged standalone room.
 
 **Cause.** The plan declares `site`, so the equator-facing side is known (`S` in the northern hemisphere, `N` in the southern), and a habitable room — a bedroom, living or dining space — has at least one window with none of them on that aspect. A `glazed_sliding` door to the outside is read as a window; a `roof_window`, which faces up, is not. **This is a drafting heuristic, not a measured daylight outcome:** it says the room's windows do not face the equator, and nothing more. A south window in Reykjavík and one in Singapore are not the same daylight, and this rule does not distinguish them (there is no sun model, latitude or date anywhere in ArchLang). The rule cannot fire at all in a plan with no `site`, and a room with NO window is `W_BEDROOM_NO_WINDOW`'s report, not this one.
 
@@ -6015,6 +6207,8 @@ window on north_wall at 50% width 1200   # warning: the only window faces N
 
 **Category.** suspicious
 
+**Expect.** Write `expect W_ROOM_NO_CLEAR_PATH reason "Explain why"` before the flagged standalone room.
+
 **Cause.** Furniture, fixtures, door swings and their clearances fill the room so densely that a person stepping through a door/opening has no clear floor path into the usable space — the room is technically reachable but physically blocked. In a reach-in closet (see `W_DOORWAY_BLOCKED`) it means floor that no doorway leads to.
 
 **Fix.** Open up the layout: move or shrink the furniture nearest the door so there is a continuous walkable strip from each entrance into the room.
@@ -6028,6 +6222,8 @@ furniture shower at (5000,3000) size 2000x2000   # lint: fills the bathroom agai
 *warning* — Bathroom or kitchen has no fixtures.
 
 **Category.** pedantic
+
+**Expect.** Write `expect W_ROOM_NO_FIXTURE reason "Explain why"` before the flagged standalone room.
 
 **Cause.** A room labelled as a bathroom or kitchen contains no plumbing/kitchen fixture (WC, basin, shower, sink, counter…), so it is drawn as an empty box.
 
@@ -6051,6 +6247,8 @@ furniture bathtub against wall w side left size 1700x700   # fixed: a fixture in
 
 **Category.** suspicious
 
+**Expect.** Write `expect W_ROOM_OUTSIDE_SHELL reason "Explain why"` before the flagged standalone room.
+
 **Cause.** At least `minOutsideShellM2` (0.1 m² by default) of the room's floor is off every walled face and every wall body: outside the building. A room drawn on the wall centrelines, or to the outer face, has none outside. The rule judges only a room most of whose floor (half or more, an exact area) lies inside walled faces: a room beside a column ring or a closed WC box, or behind a shell left open at its door, has no closed shell to be outside of, and the rule says nothing rather than invent one. The area is measured in closed form from the room's shape and the joined wall bands; the message also gives how far the farthest corner stands past the walls' outer face. **Why:** a room past the outside wall has floor no wall encloses, usually because the room was resized or moved while its walls stayed put.
 
 **Fix.** Bring the room back inside the walls (resize or move it so its edge meets the outside wall), or move the outside wall out to the room's edge. If that part is meant to be outside (a terrace, a balcony, a porch), it is not a room: draw it as an `outdoor` surface instead and keep the room inside the walls. There is no machine fix.
@@ -6070,6 +6268,8 @@ room at (4000,0) size 4000x5000 label "Bedroom" uses bedroom   # fixed: inside t
 ## W_ROOM_OVERLAP
 
 *warning* — Rooms overlap.
+
+**Expect.** This warning cannot be expected.
 
 **Cause.** Two room rectangles intersect. At most the first 200 overlapping pairs are listed; one final warning counts the rest (`…and N more room pairs overlap`).
 
@@ -6092,6 +6292,8 @@ room at (3000,0) size 2000x2000   # fixed: apart
 *warning* — A room runs on past the line where the roof of a storey below meets its floor.
 
 **Category.** suspicious
+
+**Expect.** Write `expect W_ROOM_PAST_ROOF reason "Explain why"` before the flagged standalone room.
 
 **Cause.** A storey with no roof of its own over the room stands under the roof of a storey below (a `roof overhang` with planes, each storey between writing its `height`), and the room's floor goes more than 1 mm past the line where that roof comes down to it: the 0.00 m line `describe --facts headroom` reports and the `headroom` overlay draws. The surface is the declared lining where it rises above the floor, otherwise the roof's outer planes, and then the finished ceiling meets the floor further in still. The message gives every such line that the room reaches, the stretch it runs along and the storey the roof is written on. Where a wing's roof runs into this one, the lines are those of the higher of the two; where another roof stands against it at the eaves and does not run in, there is no line, and the floor there is not reported. A room with a curved edge (`curved-room-under-roof`) and one two roofs of a storey stand over (`overlapping-roofs`) are not judged: the coverage report names them. Roofs of the room's own storey or of one between that cover the whole room, alone or together, settle it, however low they are: the room stands on them, and the roof further down is not its ceiling. The warning also leaves out a line if other roofs above this floor together cover all the room's floor past it. Where they cover only part, only that part can have headroom, and the message says so. A roof over part of the floor past the line covers nothing where it is itself below this floor, and one on a wall ring counts only inside the wall centrelines. **Why:** past that line the roof is under the floor, so the room's area, its walls and anything placed there stand in or outside the roof.
 
@@ -6127,6 +6329,8 @@ level 2 "Attic" {
 
 **Category.** suspicious
 
+**Expect.** Write `expect W_ROOM_TOO_NARROW reason "Explain why"` before the flagged standalone room.
+
 **Cause.** Raised only under a residential-advisory lint profile (`cn-`, `uk-`, `us-residential-advisory`); the default ruleset asks no room a width. A rectangular room's short side, measured CLEAR between the inner faces of the walls along it (the drawn edge where no wall backs it), is under the least width the profile gives: for a use (a bedroom 1800 mm under `cn` or 2150 mm under `uk`, a habitable room 2134 mm and a hall 914 mm under `us`), for a double bedroom (2550 mm under `uk`; one double bedroom of a home 2750 mm, held on the widest when none is that wide), or for a passage by the rooms it opens onto (under `cn`: 1200 mm for the entry passage, 1000 mm to a bedroom or living room, 900 mm to a kitchen, bathroom, WC or store). A bedroom is a double from its bed, never its label: a `double_bed`, a `bed` wider than 1200 mm, or two beds; a bedroom with no bed files a `no-bed` coverage skip. A polygon or circle room is not measured (`non-rectangular-room`). The figures are read from the sources each profile cites, as advice, never as compliance (ADR 0005).
 
 **Fix.** Widen the room until the quoted width stands clear between the walls' inner faces; the drawn size runs to the wall centrelines, so add half of each wall's thickness.
@@ -6146,6 +6350,8 @@ room id=b at (0,0) size 2200x4000 label "Bedroom" uses bedroom   # lint --profil
 *warning* — Room is implausibly small.
 
 **Category.** suspicious
+
+**Expect.** Write `expect W_ROOM_TOO_SMALL reason "Explain why"` before the flagged standalone room.
 
 **Cause.** A room's floor area is below the minimum for its use. A room is held to the generic minimum (default 4 m²) unless every use it has (its `uses`, or its label when it has none) has a floor of its own: a WC 1.1 m² and a bathroom 2.0 m² (GB 50096-2011 5.4.2, read as advice), while a store, utility room, hall, circulation space or entry has no area floor at all (a passage is judged by its width, `W_PATH_TOO_NARROW`). A room with several uses takes the highest floor among them, and a room with no classified use keeps the generic minimum. The per-use floors are the `minRoomAreaByUseM2` ruleset setting, merged per use, so a profile or a caller can change one and keep the rest. A profile or caller that sets the generic minimum itself holds every room to at least it (`accessibility-advisory`: 5 m²), since no researched accessible per-use floors exist yet. Under a residential-advisory profile (`cn-`, `uk-`, `us-residential-advisory`) the per-use floors are read on the room's net floor inside the walls, as their sources measure a room, and a bedroom whose bed makes it a double is held to the profile's double-bedroom floor.
 
@@ -6167,7 +6373,9 @@ room at (0,0) size 2000x2000 label "Nook"     # fixed: 4 m²
 
 **Category.** suspicious
 
-**Cause.** The building has an entrance, but this room has no door/opening path back to the exterior — it is sealed off from the circulation. A door or opening of the room in a wall that is not `exterior`, with no floor behind it, joins nothing (a wall to the outside written as a partition, such as a store opening onto a balcony): a hint names each such door or opening and its wall. Nor does one in a thick wall while one of the two rooms is drawn farther than the tolerance (200 mm) from that wall's centreline: a hint names it and says to draw both rooms nearer.
+**Expect.** Write `expect W_ROOM_UNREACHABLE reason "Explain why"` before the flagged standalone room.
+
+**Cause.** The building has an entrance, but this room has no door/opening path back to the exterior — it is sealed off from the circulation. A door or opening of the room in a wall that is not `exterior`, with no floor behind it, joins nothing (a wall to the outside written as a partition, such as a store opening onto a balcony): a hint names each such door or opening and its wall. A door or opening on its wall reaches the wall face or the usual edge tolerance (200 mm by default), whichever is farther from the centreline. If a room stops short of that reach, a hint names the missed connection and says how near to draw both rooms.
 
 **Fix.** Add a door or cased `opening` linking it (directly or through a hall) to a space that reaches the entrance.
 
@@ -6180,6 +6388,8 @@ room at (5000,0) size 3000x3000 label "Store"   # lint: no path from the entranc
 *warning* — Every route to a room passes through one particular bedroom, bathroom or WC.
 
 **Category.** suspicious
+
+**Expect.** Write `expect W_ROOM_VIA_PRIVATE reason "Explain why"` before the flagged standalone room.
 
 **Cause.** Take one bedroom, bathroom or WC out of the door graph (`describe().access`) and this room has no route left from the entrance: every way to it passes through that private room. The warning names each private room on the route, in order, and the room's access depth. Not reported, because they belong behind a private room: a bath or WC (an en-suite, or a WC behind a bathroom) and a storage room (a wardrobe or dressing room); a wet room `W_BATH_VIA_BEDROOM` already names is not named again. A room that is also a living space, dining room, kitchen, hall, circulation or entry is not private. The ways in are the doors to the ground and the stair or lift landings; a door onto an `outdoor balcony` is not one, and on a storey only a stair, lift or escalator reaches the hints offer no door from outside. When the front door itself opens into the private room, `W_ENTRANCE_INTO_PRIVATE` reports it and the rooms behind it are not reported again. The test removes one room at a time, so a room whose every route crosses SOME private room but no single one (a living room reached through bedroom 1 or bedroom 2) is not reported: a known limit. A room with no classified use (no `uses`, and a label the use vocabulary does not read) is skipped. ResPlan: about 0.03 % of 16,317 real dwellings reach a non-bath room only through a bedroom.
 
@@ -6222,6 +6432,8 @@ plan "Living with a door of its own" {
 
 *warning* — A route repeats a point, or has no length at all.
 
+**Expect.** This warning cannot be expected.
+
 **Cause.** `route <kind> (x,y) (x,y) …` is a polyline in plan millimetres, its points taken as written. Two points in a row that are the same point make a segment of zero length, which draws nothing (no line, no arrowhead) and is usually a point that was meant to move: the warning points at the repeat. When every point is the same, the route has no line at all: `describe().routes` lists it with `length_mm` 0, and it draws nothing when its kind is shown; one warning then covers the whole statement. Two points are the same only when their coordinates are exactly equal as evaluated, with no tolerance: `(4000,0)` then `(4000.001,0)` is a segment 0.001 mm long, not a repeat. Read off the points alone, so it is reported whether or not the plan writes `show route`.
 
 **Fix.** Delete the repeated point, or give it the coordinates it was meant to have.
@@ -6239,6 +6451,8 @@ route id=walk ped (0,0) (4000,0) (4000,3000)   # fixed: each corner once
 ## W_SANITIZED_CONFIG
 
 *warning* — A disallowed config value was stripped.
+
+**Expect.** This warning cannot be expected.
 
 **Cause.** A theme/style value contained markup or a CSS `url(…)` / `image-set(…)` and was blanked for safety.
 
@@ -6258,6 +6472,8 @@ theme { wall: "#333333" }   # fixed: a colour
 
 *warning* — The drawing does not fit the declared paper at the declared scale.
 
+**Expect.** This warning cannot be expected.
+
 **Cause.** The plan declares a `paper` size, so `scale` is operative: the building's outer-face extent has to fit the sheet minus the margins the page keeps around it: the sheet margin on each side, grown where the `dims auto` chains (on the sides that mode draws them) or the positioning-axis bubbles stand further out, and at the bottom grown to hold the chrome band (scale bar + title block) and the margin-table row that `schedule rooms` / `legend` occupy below it. That row, its tables side by side from the drawing's left edge, has to fit across the paper too, beside the left margin the building and its chains ask for. At the scale in force one of them does not. Your scale is NEVER silently overridden — a drawing is issued at the scale printed in its own title block — so nothing is clipped: the page keeps its margins and grows past the paper where the drawing needs the room. It can grow by less than the overflow quoted, or not at all, where the fit reserves room the page does not draw: a `dims auto` band no chain runs along, or another storey's deeper margin tables. Note that the SHEET FURNITURE counts, not just the building: adding a schedule to a tight sheet can raise this with no change to the plan's geometry, and a row of tables wider than the paper raises it however small the building is. Advisory: an oversize sheet you intend to trim or tile is legitimate.
 
 **Fix.** Pick a coarser scale (a larger denominator draws the building smaller), move up a paper size, drop a margin table you can do without, or drop the `scale` line and let the sheet auto-fit choose the finest scale from 1:50 / 1:100 / 1:200 / 1:500. A row of tables too wide for the paper is no narrower at a coarser scale: use a wider sheet (or turn it landscape) or drop a table.
@@ -6272,6 +6488,8 @@ scale 1:50   # warning on a 20 m building: 1:100 or `paper A2` fits, or omit `sc
 *warning* — The declared scale has no paper size.
 
 **Category.** style
+
+**Expect.** This warning cannot be expected.
 
 **Cause.** Without a paper size the page follows the drawing's extent. The title block reads NOT TO SCALE and the scale bar still measures model distances.
 
@@ -6296,6 +6514,8 @@ room at (0,0) size 4000x3000
 
 **Category.** suspicious
 
+**Expect.** Write `expect W_SEAT_DRAWN_TWICE reason "Explain why"` before the flagged standalone furniture.
+
 **Cause.** Some symbols draw their own seats inside their footprint, which is the whole zone, seats included: a `dining_table`'s and a `meeting_table`'s chairs (one at each end, more along the sides), a `workstation`'s desk chairs along its two long sides, a `reception_desk`'s staff chair inside its L, and a `bar_counter`'s stools along its front. A separate `chair`, `office_chair`, `outdoor_chair` or `stool` (`barstool`) whose footprint overlaps one of those drawn seats, or stands within `seatTableReachMm` (600 mm) behind it where a second seat would be pulled up to the same place, is drawn twice. Which pieces draw seats, and where, is read off the seat layout each one's symbol is drawn by, so a seat at a side the symbol leaves free (a desk pod's end, a bar's back, a visitor's side of the reception desk) is never reported. Seat and piece must stand in the same room (or both in none). `seatTableReachMm: null` turns the rule off.
 
 **Fix.** Delete the separate seat if safe. The fix is for a single unnamed seat. It is withheld if deleting seats could break a `facing` reference or shift an automatic id onto a later written furniture id. Alternatively, keep the seats and draw the place with a piece that draws none of its own: a `table` for a dining or meeting table, a `desk` for a workstation, a `counter` for a bar counter. The fix is `maybe-incorrect`: which of the two is meant is the author's call.
@@ -6317,6 +6537,8 @@ furniture chair at (300,-450) size 450x450   # fixed: a table that draws no chai
 *warning* — A chair at a table faces away from it.
 
 **Category.** suspicious
+
+**Expect.** Write `expect W_SEAT_FACING_AWAY reason "Explain why"` before the flagged standalone furniture.
 
 **Cause.** A chair, office chair or outdoor chair stands within reach of a table or desk in the same room (600 mm on both axes, `seatTableReachMm`), but its front ray, from the middle of its front edge, enters no such table within that reach: it is drawn with its back to the table it is sat at. At `rotate 0` a symbol's back is to the north. A chair that declares `facing` is not judged.
 
@@ -6340,6 +6562,8 @@ furniture chair at (175,850) size 450x450 rotate 180   # fixed: the rotate that 
 
 **Category.** suspicious
 
+**Expect.** Write `expect W_SEAT_FACING_WALL reason "Explain why"` before the flagged standalone furniture.
+
 **Cause.** A `sofa`, `sofa_l`, `loveseat` or `armchair` (or an alias) has its drawn front on a wall's face, with no floor between, so nobody can sit on it. The front is read off its turn (at `rotate 0` its back is to the north), and an L-sofa's two fronts are the inner edges of its L. A wall counts when its solid covers half the front or more; a door or cased opening in it is floor. No distance is measured, and a seat with its back to the room is not judged.
 
 **Fix.** Turn the seat so its back is on that wall (the hint gives the `rotate`), or move it into the room. There is no machine fix.
@@ -6360,6 +6584,8 @@ furniture loveseat at (750,-900) size 1500x850 rotate 180   # fixed: its back on
 
 *warning* — A setting written twice: the later one silently overrides its value.
 
+**Expect.** This warning cannot be expected.
+
 **Cause.** A plan-level setting that takes one value (`units`, `grid`, `paper`, `scale`, `height`, `datum level`, `north`, `dims auto`, `title`, `theme`, `theme from`), or a field of one `site { … }` or `title { … }` block, is written a second time. Only one value applies, so the later statement overrides the earlier one's value with no other report: a slip a second line can hide (RM-D145). The later value still wins; the warning sits on it, and names the earlier one. A clause of the earlier statement the later one does not write still applies, and the warning names it: a `height`'s `clear`, a `scale` or `north` `hidden`, a `theme <name> { … }` block's keys the later block does not set (they merge key by key). A refused value (`E_GROUND_RANGE`, `E_SITE_DATUM`, a `grid` out of range) overrides nothing and is not reported here. A second `terrain { … }` in one `site` replaces the first whole: its triangles do not append. Lists that append (`axes`, `notes`), flags that only turn on (`schedule`, `legend`, `hidden`) and keyed maps that merge (`theme { … }` keys, `style`) are not repeats; `accTitle`/`accDescr` are `W_DUP_ACC_METADATA`, and a second `site` block is `E_SITE_DUP`.
 
 **Fix.** Keep one statement of the setting. When the earlier one carries a clause the warning names as still applying, move that clause onto the one you keep rather than deleting its line, which would change the plan; otherwise delete the earlier or the later line.
@@ -6378,6 +6604,8 @@ grid 50   # fixed: one grid
 ## W_SET_VALUE_WORD
 
 *warning* — A key or a bare word in `set <kind>(…)` is not read and does nothing.
+
+**Expect.** This warning cannot be expected.
 
 **Cause.** `set` reads two keys, `hinge` (`left`, `right`) and `swing` (`in`, `out`), on `door` only; any other key does nothing, whatever its value (`set furniture(rotate: 90)`, `set door(head: 2400)`). A bare word is text, never the value of a name, so a word the key does not read does nothing either, bare or quoted (`set door(swing: inward)`), nor does a number (`hinge: 1`). A bare word is an error at 2.0. A plugin's own kind is judged on bare words only.
 
@@ -6403,6 +6631,8 @@ door on w1 at 50% width W   # fixed: the value written on the element
 
 **Category.** suspicious
 
+**Expect.** Write `expect W_SHAFT_FOOTPRINT_MISMATCH reason "Explain why"` before the flagged standalone stair or elevator or escalator.
+
 **Cause.** The same `id` on two `level` blocks is one shaft. On two neighbouring stops of it, the runs do not line up: a lift car is not in exactly the same footprint (a shaft is plumb), or a stair or escalator runs along the other axis, or its two footprints overlap by less than half of the smaller one, or one stop draws a different kind of run, or a stair or escalator drawn `up` below and `down` here has its top step at one end of the footprint there and at the other end here (a `place` mirrored or turned on one storey alone). The flight climbed on one page then arrives somewhere else on the next. Reported on the upper stop. Half is the programme's threshold, not a code's: a footprint redrawn a little longer or shifted by a wall's thickness passes. A block stair is the same block on both stops, with no share of overlap: the same flights and landings in the same climbing order, each at the same `at` and `size`, at the same `width`, with the same number of risers on each flight and the same `winders` on each landing: copy the block and change only `dir`. A straight flight over or under a block always mismatches, because those are two stairs, and two stairs take two ids. Only the id joins two stops: nothing is inferred from where they stand.
 
 **Fix.** Draw the run with the same `at` and `size` on both storeys (the hint quotes both) and the same way round (one `mirror` and `rotate` where a `place` draws it), or give two unrelated runs different ids. There is no machine-applicable fix: which storey is right is the author's call.
@@ -6425,6 +6655,8 @@ level 2 "1" { stair id=s at (0,0) size 900x2600 dir down }   # fixed: one footpr
 
 **Category.** suspicious
 
+**Expect.** Write `expect W_STAIR_DIR_MISMATCH reason "Explain why"` before the flagged standalone stair.
+
 **Cause.** The same `id` on two `level` blocks is one stair, and each storey writes its own `dir`: `up` on the storey the climb starts from, `down` where it ends. Reported in two cases. A storey writes `dir up` on the last stop of the id, which comes up from a storey below: no storey above draws the stair, so its `UP` arrow leads nowhere, and `W_STAIR_TOO_STEEP` and `W_STAIR_RISER_TOO_HIGH` leave it alone, as the climb they would measure is not drawn. Or a storey writes `dir down` although the next stop of that id is on a storey above, so no storey draws the climb between the two. The drawing then has an arrow the wrong way, and the checks of the climb do not run, as they read the `dir up` run: how steep it is (`W_STAIR_TOO_STEEP`), its risers (`W_STAIR_RISER_TOO_HIGH`) and whether the floor above opens over it (`W_STAIR_NO_VOID`). They may report the stair once it is corrected. An `escalator` is not judged: one that carries people up is `up` on both storeys, and one that carries them down is `down` on both. Nor is a storey that draws another run of the same id `up`.
 
 **Fix.** Write `dir up` on the run of the storey the climb starts from, and `dir down` only on the storey where it ends. On a storey in the middle, where the stair goes on up, that is `dir up`. If the last stop does climb on, to a roof terrace for example, draw its next stop, with the same id, on a `level` above. Where one `component` draws the stair on several storeys, take it out and write it on each `level`, with its own `dir`. There is no machine-applicable fix: which way a run goes is the author's to say.
@@ -6446,6 +6678,8 @@ level 2 "1" { stair id=s at (0,0) size 900x2600 dir down }
 *warning* — A stair arrives under a roof with too little headroom at its head.
 
 **Category.** suspicious
+
+**Expect.** Write `expect W_STAIR_HEADROOM_LOW reason "Explain why"` before the flagged standalone stair.
 
 **Cause.** The stair arrives under a roof with planes (a `roof overhang` or `roof polygon` that writes a `pitch`): its storey's own or, where that storey has no roof over the stair, that of a storey below (each storey between writing its `height`), and along the edge where its top step meets the floor across the flight's width, the height from that floor up to the roof is less than `stairHeadroomMm` (default 2000 mm, Approved Document K (2013) 1.11 and Diagram 1.3; 2032 mm in `us-residential-advisory`, IRC (2021) R311.7.2). The rule judges the roof itself at the head before applying any storey cap. The warning gives the headroom that `describe --facts stairs` reports in `under_roof`, capped at the clear height or, under another floor, the written storey height. If the slab leaves no clear height and the fact gives `slab-above-too-thick`, the warning gives the uncapped height to the roof surface. The warning uses hundredths of a millimetre below the limit, or says only that the height is below the limit where no hundredth says it truly. The fact gives measured heights to 0.001 mm. A storey above whose slab leaves less clear height than the roof does is the clear-height rules' to report, not this one's: under a roof 2553.20 mm over the head, an attic 2100 mm high under a 220 mm slab reads 1880 mm in `under_roof`, and no warning is given. Where the roof declares no lining above the floor it is read to the roof's outer surface: the clear height is less by the roof's build-up, so a figure under the limit is under it for certain, and one over it says nothing, so nothing is said. A lining that does not reach above the floor is read instead of the outer surface once it is raised above it. A stair that goes past the line where the roof meets the floor is `W_STAIR_PAST_ROOF` instead. Approved Document K (2013) 1.13 and Diagram 1.4 accept less for a loft conversion of a dwelling where there is no room for the full height; set `stairHeadroomMm` to the figure that applies. `null` turns the rule off. Only a library call sets another figure, `lint(source, { ruleset: { stairHeadroomMm: 1800 } })`: the command line takes only the one its `--profile` gives. Where the roof is below the limit everywhere inside the wall centrelines, the message says so with its greatest height there, as no move under it helps. The hint offers a move or turn only if the roof can clear the full width of the top step with every flight and landing under the roof and between the inside wall faces, the landing at each end included where one lies along the slope. The stair can move within a larger `void`. Under a roof with hips or a `roof polygon` whether the stair fits where the hint sends it is not checked: the hint says only that the roof is higher elsewhere inside the walls. The headroom over the flight on the storey it climbs from is not read here. **Why:** a person climbing the stair walks into the roof at its head.
 
@@ -6483,6 +6717,8 @@ level 2 "Attic" {
 
 **Category.** suspicious
 
+**Expect.** Write `expect W_STAIR_HEAD_VOID reason "Explain why"` before the flagged standalone stair.
+
 **Cause.** On the storey a flight arrives at (the `dir down` stop of its id, or the head of a flight from below that continues upward), a `void` overlaps the landing a person steps off the flight onto: the square beyond the head as wide as the flight and as deep (Approved Document K (2013) 1.20; 1200 mm deep outside a dwelling, 1.23a). The top step meets a hole. The stairwell itself may be a void; only the floor beyond the head is judged.
 
 **Fix.** Draw the void over the flight itself, ending at its head (the stairwell, which `W_STAIR_NO_VOID` asks for), or move it past the foot end or shrink it, so the landing beyond the head is floor. There is no machine-applicable fix.
@@ -6509,6 +6745,8 @@ level 2 "First" {
 
 **Category.** suspicious
 
+**Expect.** Write `expect W_STAIR_NO_LANDING reason "Explain why"` before the flagged standalone stair.
+
 **Cause.** Beyond the end a flight is entered from on this storey (its foot where it goes `up`, its head where it comes `down`, and the head of a flight from below that continues upward), a wall stands, a `void` opens (at a foot), or the floor ends, nearer than the landing the flight needs: as long as the flight is wide (Approved Document K (2013) 1.20, "At the top and bottom of every flight, provide landings the width and length at least as great as the smallest width of the flight"; at least 1200 mm in a building other than a dwelling, 1.23a). The floor must cover the middle half of the flight's width continuously from the step. Adjoining rooms can supply it together. A cased `opening` supplies floor across its clear width through the wall thickness, including when the rooms end at the wall faces. A closed door leaf still blocks the landing. A wall along the flight's flank stays outside the measured band. Walkable `outdoor` ground can continue the floor onto paving or a balcony. Where outdoor surfaces overlap, the last one drawn decides. Water, planting beds and a lawn in the air provide no support. A lawn is in the air on a storey above 0, other than the lowest, when the landing's middle lies over no lower storey. The warning gives the distance to the first gap (for example, "the floor ends 600 mm past the bottom step"). A path narrower than the band from the start leaves no floor at the step. A person stepping off walks into the wall, or must turn on the last step. A curved wall is not measured. On a block stair the foot is the first flight's and the head the last's, and another part of the same stair standing past that end cuts the landing short, as it does for the walking grid. A landing between its flights must run that length along each flight that meets it, from that flight's step, because a flight is stepped off straight ahead: the walking line is read leg by leg, never as its whole length, which a half-turn landing 500 mm deep would pass. Each flight meets its landing along its whole `width` (`E_STAIR_PIECES`), so a landing at a corner is never shorter than that: there only a wall across it, or the 1200 mm of a building other than a dwelling, reports. A wall counts only on a stop the flights rise from, as far up as it stands, because the landing stands above that floor, and one drawn on the landing's edge is half in it. A `dir down` stop with no matching block below reads the landing's own length and no wall, because its walls stand above its floor and the landing below it. A `void` or the lack of a room under a landing does not count. Such a landing is read on the stop its flights climb from, so a shaft reports it once; lengthen it, with the flights moved so they still touch it.
 
 **Fix.** Move the stair, shorten it, or move the wall until the quoted depth stands clear beyond the end. There is no machine-applicable fix: moving a stair moves the rooms around it.
@@ -6530,6 +6768,8 @@ stair id=s at (500,200) size 900x2350 dir up   # fixed: 1000 mm past the bottom 
 *warning* — No path connects the top of one straight stair to the foot of the next.
 
 **Category.** suspicious
+
+**Expect.** Write `expect W_STAIR_NO_TRANSFER reason "Explain why"` before the flagged standalone stair.
 
 **Cause.** The room graph reaches both stairs, but walls cut off the walk between their landings. A room can span both sides of a partition. The check blocks the arriving stairwell and only the part of the next flight with less than 2 m of headroom. It allows any gap and skips low walls and every segment a door or opening cuts.
 
@@ -6586,6 +6826,8 @@ level 3 {
 
 **Category.** suspicious
 
+**Expect.** Write `expect W_STAIR_NO_VOID reason "Explain why"` before the flagged standalone stair.
+
 **Cause.** A `stair` going `up` on one storey has its next stop, the same id, on this storey, and the `void` pieces of this storey do not cover the head of the flight that climb ends on (a straight stair's footprint; a block stair's last flight, never the box round its pieces) across the flight's whole width: the line just inside its head edge. Where that line is left open and this storey's footprint stands there (a room's shape, or inside a closed exterior wall ring: the footprint W_EXTERIOR_DOOR_ONTO_ROOF reads), the floor covers the flight, so a person climbing it meets the floor. A sliver at a corner or a strip down one side does not clear it; a floor over the flight's low end is no defect. Reported on this storey's stop. A storey the climb passes, which does not draw the stair, is read the same way where the climb goes through its floor: the line across the flight just before the first riser that reaches that floor, the climb shared by the risers the plan draws. It is reported on that storey, at the stair below. Where the climb goes through on a winder landing, or the plan writes no `height`, it is reported only if no void opens on that landing, or on any of the stair. A geometric fact: no figure is read. A void on the landing beyond the head is `W_STAIR_HEAD_VOID`'s.
 
 **Fix.** Draw a `void` on this storey over the flight (its `at` and `size`, or a `polygon` over a block stair's pieces), across its whole width at its head (on a storey it passes, where it goes through the floor) and clear of the landing beyond the head. There is no machine-applicable fix.
@@ -6620,6 +6862,8 @@ level 2 "First" {
 *warning* — A stair, or the void over it, runs past the line where the roof over it meets the floor.
 
 **Category.** suspicious
+
+**Expect.** Write `expect W_STAIR_PAST_ROOF reason "Explain why"` before the flagged standalone stair.
 
 **Cause.** The stair arrives under a roof with planes (a `roof overhang` or `roof polygon` that writes a `pitch`): its storey's own or, where that storey has no roof over the stair, that of a storey below (each storey between writing its `height`), and the stair, or the `void` over it on the storey where it arrives, goes more than 1 mm past the line where that roof comes down to the floor: the line `describe --facts headroom` reads, on the same carried roof. `W_ROOM_PAST_ROOF` reads that line too, and where a wing's roof runs into the main one both read the higher of the two. A stair arrives on a storey when the stop of its id on the nearest storey below is `dir up`, or, with none, when it is drawn `dir down` there. Past that line this roof gives no headroom. Another roof may cover a distant part of the opening. A stair and its void give one warning, which names every line, the stretch it runs along, how far past it they go (`past_mm` in `under_roof`) and the storey the roof is written on; `W_STAIR_HEADROOM_LOW` is then not given as well. The surface is the declared lining where it rises above the floor, otherwise the roof's outer planes, and then the finished ceiling meets the floor further in still. A stair two roofs stand over, or one some of which no single roof covers, is not judged: the coverage report names it (`stair-roof-unclear`). Nor is one under a roof with no planes (an eaves outline) that keeps the roof below from it (`roof-outline`). Nor is one over a lower storey's roof with a storey between that writes no `height` (`stair-roof-height`). Under a roof with hips or a `roof polygon` the warning says that some of the stair or its void is where the roof is below the floor, and names no line. **Why:** past that line the roof is under the floor, so the top of the stair and the hole for it stand in or outside the roof.
 
@@ -6657,6 +6901,8 @@ level 2 "Attic" {
 
 **Category.** suspicious
 
+**Expect.** Write `expect W_STAIR_RISER_TOO_HIGH reason "Explain why"` before the flagged standalone stair or outdoor.
+
 **Cause.** The plan draws each flight with one tread per 280 mm of its run (rounded, at least two), whatever the storey height, or one fewer than the `risers` it writes, and the stair climbs the storey on those treads: one riser per tread, one at the head of each flight, and one per line drawn across a winder landing. `winders n` draws n − 1 lines, which split the landing into n tapered steps: the riser at the head of the flight before it climbs onto the first, and each line onto the next, so the landing adds n − 1 risers, and one more, onto the floor above, where the stair ends on it. The 3D preview builds the same steps. So the drawing states a riser, the storey's floor-to-floor `height` over those risers (or the heights of several, up to its next stop, where the storeys between do not draw it), and here it is higher than `stairDrawnMaxRiseMm` (default 220 mm, Approved Document K (2013) Table 1.1, a private stair; no profile sets another, because the profiles' own riser figures were read second-hand). `W_STAIR_TOO_STEEP` judges the run against the shortest run that climbs the storey and never counts the treads drawn, so a flight it passes can still draw too few: a 2900 mm flight draws 10 treads, 11 risers of about 245 mm up a 2700 mm storey. On a flight that writes `risers` the hint gives the count to write. A stair `W_STAIR_TOO_STEEP` reports is not reported again here: its hint then quotes one redrawing that answers both, so pasting it never raises this one. Judged only where the plan authors a height (`describe().heights`); otherwise the coverage report says the stair checks skipped it. Judged on the storey the flight climbs from. The `steps` of an `outdoor` surface are held to the same limit where their height is known (a written `drop`, or a site `ground` below the floor): that height over their `risers`, with no storey height needed. The hint names the `risers` to write or, where the height came from the `ground`, offers `drop` (over a basement `datum level` first).
 
 **Fix.** Paste the hint: it quotes each flight statement to redraw, as it is and as it becomes, on every storey the shaft is drawn (a straight stair's `size`; a block stair's flight lengthened away from its landing, its `at` moved where it grows toward its foot), and the `void` above where that must grow with it. The end that grows is one where the stair rules find nothing new on any storey the stair is drawn on: its landing, the way past it, the doors, the floor above and the roof of a storey below. Where neither end has room the hint says so and quotes no length to paste, where the run had no checks left it says the room was not checked, and where a way beside the new length is left narrower than the walking minimum it says to check that. One statement that draws several stairs (a loop, a component placed twice) lengthens them all, so each must have room, and the hint gives the length and how far the `at` moves, never one `at` for them all. The numbers are the resolved ones: where the source writes an expression, or a value the `grid` moved, find the statement by its value and write the new one whole. A stair inside a `place` is written in its component's own frame, so the hint gives each flight's run (and its `risers`, where written) before and after: change them in the component, away from the landing, moving the flight's `at` where it grows up or left. No flight is lengthened onto another piece of its stair, or into the landing at its foot or head: another flight takes the treads, and where none has the room the hint quotes no statement. Every 280 mm of a flight's run draws one more tread, so one more riser. Or correct the storey `height` if it is wrong. There is no machine-applicable fix: a longer flight moves the rooms around it.
@@ -6678,6 +6924,8 @@ stair id=s at (200,200) size 900x3220 dir up   # fixed: 12 treads, 13 risers of 
 *warning* — A doorway opens onto the side of a flight.
 
 **Category.** suspicious
+
+**Expect.** Write `expect W_STAIR_SIDE_ENTRY reason "Explain why"` before the flagged standalone door or opening.
 
 **Cause.** A door or cased opening in a wall along a `stair`'s flight, beside it with less than a doorway's width (`minDoorWidthMm`, or its own width if narrower) past either end, stands nearer to the flight than the ruleset's least clear path width (`minPathClearWidthMm`, 700 mm): stepping through, a person meets the flight's side partway up its rise, with no landing to turn on. A flight is entered at its foot or head, from a landing (Approved Document K (2013) 1.20). Measured from the wall's face to the footprint's side. Only the part of a rising flight under 2 m of rise is beside a person (AD K 1.11's headroom), read against the storey's `height`, or 3000 mm when the plan authors none, a default that can only quiet the rule. A block stair rises over its flights alone, its landings level, each flight read on its own, and a landing has no side to enter by. A doorway past either end of the flight is the landing rules' question, not this one's, and a door on a stair landing is entered from the landing, so it is not judged.
 
@@ -6703,6 +6951,8 @@ stair id=s at (5200,300) size 1100x2400 dir up   # fixed: clear of the doorway
 
 **Category.** suspicious
 
+**Expect.** Write `expect W_STAIR_TOO_STEEP reason "Explain why"` before the flagged standalone stair.
+
 **Cause.** A `stair` going `up` climbs its storey's floor-to-floor `height`, or the heights of several up to its next stop where the storeys between do not draw it, and its run (a straight flight's long side, or the sum of a block stair's flights) is shorter than the least run that climb needs: the fewest risers no higher than `stairMaxRiseMm`, and one going fewer, each at least `stairMinGoingMm` (and, under a pitch cap, the riser over `stairMaxPitchRatio`). A block stair owes one going fewer again per landing, because a flight ends on its landing as the top flight ends on the floor above, and its flights must hold those goings whole: a flight's remainder is no use to the next, so 1210 + 1210 mm sums to the 2420 mm that 11 goings of 220 mm need and holds 5 + 5. Under a pitch cap each riser count is tried while the going still shrinks. A flight that writes `risers <n>` is also held to them: its run over its n − 1 treads is at least `stairMinGoingMm`, or under a pitch cap the going its riser asks. One that writes none and is too short for two goings of `stairMinGoingMm`, the two treads any flight draws, is reported too. The hint gives the `risers` to write, with any length they need, and, where the written count climbs the storey, the length that keeps it. The default, 220 mm risers and 220 mm goings with no pitch cap, is the most generous of the figures read (Approved Document K (2013) Table 1.1, private stair): a flight that fails it fails every code cited. `uk-residential-advisory` adds AD K's 42° pitch, `us-residential-advisory` IRC R311.7.5's 7¾ in riser and 10 in tread, `cn-residential-advisory` GB 50096-2011 5.7.4's 0.20 m riser and 0.22 m tread. Judged only where the plan authors a height (`describe().heights`); otherwise the coverage report says the stair checks skipped it. Judged on the storey the flight climbs from; one drawn `up` on the last stop of its shaft is `W_STAIR_DIR_MISMATCH` instead.
 
 **Fix.** Lengthen the flight (its `size` along the run, on every storey the shaft is drawn) to the quoted run, correct the storey `height` if it is wrong, or draw one block stair, `stair dir up width 1000 { flight … landing … flight … }`, where a landing replaces one going. A winder landing counts only the whole goings of `stairMinGoingMm` that fit on the quarter arc of radius `width / 2` round its inner corner, never more than it has winders, so adding winders past that does not clear the warning. Splitting the climb into separate stairs does not clear the warning: each is still judged against the whole storey. The hint names the end to lengthen, and the `void` above to lengthen with it, where the other end has no room, and says so where neither has; on a block stair whose drawn risers are low enough already (`stairDrawnMaxRiseMm`) it gives only the flights' length, and neither end is checked for room. There is no machine-applicable fix: a longer flight moves the rooms around it.
@@ -6725,6 +6975,8 @@ stair id=s at (200,200) size 1000x3220 dir up   # fixed: 12 treads, 13 risers of
 
 **Category.** suspicious
 
+**Expect.** Write `expect W_STAIR_UNMATCHED reason "Explain why"` before the flagged standalone stair or elevator or escalator.
+
 **Cause.** In a multi-storey plan the ONLY thing that joins two floors is identity: a `stair`/`elevator`/`escalator` with the same `id` in two `level` blocks is one shaft. This id appears on exactly one storey, so it connects nothing — usually a typo in the id, or the matching run was never drawn on the floor above or below. **Known limitation:** a top-floor stair that genuinely goes only to a roof hatch, and a lift that stops short of a storey it passes, both trip this rule; it is advisory, so leave it.
 
 **Fix.** Draw the same run with the SAME `id` on the neighbouring storey (each storey declares its own `dir` — `up` on the lower floor, `down` on the upper one), or fix the id.
@@ -6744,6 +6996,8 @@ level 2 "1" { stair id=s at (0,0) size 900x2600 dir down }   # fixed: "s" on bot
 ## W_STOREY_TOO_LOW
 
 *warning* — A storey's written height is too low for its clear height or for the slab above.
+
+**Expect.** This warning cannot be expected.
 
 **Cause.** A storey's `height` runs from its floor to the floor above, so it holds both the clear height and the `slab` the storey above writes. It is reported when that `slab` is as deep as the `height` or deeper, or when the storey's own `clear` is more than its `height` and no slab above gives a value to compare (`W_CLEAR_HEIGHT_MISMATCH` does that). A storey that writes no `height` is not judged. Nothing is changed: `describe()` reports what was written.
 
@@ -6767,6 +7021,8 @@ level 1 height 3000 { }
 
 **Category.** suspicious
 
+**Expect.** Write `expect W_SWING_OBSTRUCTED reason "Explain why"` before the flagged standalone door.
+
 **Cause.** If the leaf hits furniture, a fixture or a `column`, the warning gives the required radius, the distance from the hinge and the shortfall. If the leaf misses a piece or column but comes too close, the warning says the leaf does not touch it and gives the closest gap and the required clearance. A gap equal to the requirement is enough. For example, a 60 mm gap falls short of the 150 mm required by `accessibility-advisory`. The warning names each piece in source order. A column counts only where it stands clear of walls or in a doorway. A slanted or curved wall hides none of it. With no clearance required, a leaf that only touches a column is clear. Two door swings can also obstruct each other. A double door's leaves may meet at their shared closed jamb. A door on a stair landing (`on <stair>.landing`) is checked against columns on its storey and other doors on its landing, but no furniture. A statement that draws several elements (a loop, a component used twice) carries a fix only when they all need the same edit.
 
 **Fix.** Hang the leaf on the other jamb (`hinge left|right`, a machine-applicable fix), open it the other way (`swing in|out`), or use a `pocket` or `sliding` door, which sweeps nothing. The hint names one of these only when the door, so changed, hits no furniture, column, stair or other door, and no leaf then stands across a doorway; it names `pocket` only where the wall has room for the panel. When no other `hinge` or `swing` passes, it says so and there is no fix; it also says when the check ran out of steps. Where the statement draws doors on several storeys, each is checked. Otherwise move the door along its wall, move the obstruction (`archlang repair`), narrow the leaf to the width the warning quotes (never below the minimum passable width, which would bring `W_DOOR_CLEARANCE`), or make it a leafless `opening`.
@@ -6780,6 +7036,8 @@ door at (4000,1500) width 900 swing in   # lint: leaf sweeps onto the bed
 *warning* — A door's swing sweeps a stair or the landing at its end.
 
 **Category.** suspicious
+
+**Expect.** Write `expect W_SWING_OVER_STAIR reason "Explain why"` before the flagged standalone door.
 
 **Cause.** A hinged door's quarter-disc (the one the drawing shows) overlaps a `stair`'s footprint, or the landing a flight is stepped off onto at its head, or, at its foot, the 400 mm Approved Document K (2013) 1.24 and Diagram 1.8 ask a dwelling's door to leave clear across the flight's width (in a building other than a dwelling, 1.23b, the whole foot landing). A person stepping off the flight walks into the leaf, or the leaf strikes someone on the treads. The landing is the square beyond the end as wide as the flight and as deep as it is wide (AD K 1.20; at least 1200 mm long outside a dwelling, 1.23a). On a storey where the flight goes `up` its foot is here; where it comes `down`, its head; a storey a flight from below arrives on and continues up from owes both. On a storey the flight rises from, only the part of the footprint lower than the door's head counts (the treads climb the storey height over the run, so a leaf swings under the high end); that height is the storey's `height`, or 3000 mm when the plan authors none, a default that can only quiet the rule. A block stair rises over its flights alone, its landings level, and its pieces are read one by one, so the floor it wraps round is floor. A door on a stair landing (`on <stair>.landing`) stands on that landing, so only the flights that meet it are read, and the storey's other stairs are a `landing-door` skip in the lint coverage report. A touch is not an overlap.
 
@@ -6805,6 +7063,8 @@ stair id=s at (4900,2700) size 2200x1000 dir down
 
 *warning* — `swing into <room>` names a room the door does not border.
 
+**Expect.** This warning cannot be expected.
+
 **Cause.** A door's `swing into <room>` points the leaf toward a room, but that room does not share the door's host wall (its box does not touch the wall within tolerance), so which side it means is undefined. A door whose placement was refused is not told this as well: the refusal is the report.
 
 **Fix.** Point `swing into` at a room the door actually opens onto, or use explicit `swing in|out`. The door falls back to its default swing.
@@ -6827,6 +7087,8 @@ door on w1 at 50% width 800 swing in   # fixed: the wall-relative swing
 
 **Category.** pedantic
 
+**Expect.** Write `expect W_TABLE_NO_SEAT reason "Explain why"` before the flagged standalone furniture.
+
 **Cause.** A piece that does a dining table's job (the catalogue's `serves: "dining_table"`: a bare `table`) stands in a room of a home with a day use (living, dining or kitchen; a studio's `uses living bedroom` counts, a bedroom-only room never does) whose floor holds no chair, office chair, outdoor chair, stool or bench, so there is nowhere to sit at it. A sofa or an armchair is a lounge seat and does not count. A piece is in a room when its footprint centre is on the room's floor, on the room's own storey; a table in no room is not read. A label decides only one thing: a table whose label has a dining word (dining, dinner, dine, eat or breakfast, as a whole word) is read whatever else it says; otherwise one whose label names another piece (the whole words desk, island, nightstand, bedside, dressing, console or coffee, or the phrases side table, end table, TV table or TV stand) is not read, and "side" or "TV" alone names nothing. A `dining_table` is never reported: its symbol draws its chairs inside its own footprint. A `coffee_table`, `side_table`, `desk` or `meeting_table` is not a dining table. No distance is measured: a seat anywhere in the room seats the table. Declared, not judged: a table it does not report in a room with no classified use (`no-uses` in the lint coverage), and every table of a plan that reads as non-residential (`non-dwelling`; the `residential-basic` profile judges such a plan as a home).
 
 **Fix.** Add a chair (or a stool or bench) beside the table, its front toward it, or draw the table as a `dining_table`, whose symbol includes its chairs (its size is then the table and the chairs together). There is no machine fix: where a seat goes is a design decision.
@@ -6847,6 +7109,8 @@ furniture chair at (1775,800) size 450x450 in r_din   # fixed: a chair north of 
 ## W_TERRAIN_MISSES_PLAN
 
 *warning* — No wall of the plan stands on its terrain.
+
+**Expect.** This warning cannot be expected.
 
 **Cause.** A site's `terrain` is read under the walls: `describe --json` gives each wall the ground at its points and the highest ground along it (`heights.walls[]`). Here the plan has walls and the terrain passed its checks, yet not one wall point of any storey lies on a triangle, so no wall has a ground. The usual cause is a survey pasted in its own units or axes: coordinates still in metres (the triangles a few millimetres across), or y pointing up the page where the plan's points down. A wall that only partly leaves the terrain is not this warning: its row says `ground_omitted` instead. It is not reported when the plan already has a parse, import or resolve error, as that error may have dropped or moved the walls it would judge; an error only `compile()` adds, such as a pen from its options, leaves it.
 
@@ -6870,6 +7134,8 @@ wall id=g exterior thickness 300 { (32000,8000) (38000,8000) (38000,2000) }   # 
 
 **Category.** style
 
+**Expect.** This warning cannot be expected.
+
 **Cause.** The title block is drawn at a fixed fraction of the drawing's size, each row its caption at the left and its value right-aligned at the right, and it neither wraps nor shrinks a value. This value's estimated width at the size it is drawn (characters × size × 0.62, the one width model the drawing uses, with a Chinese, Japanese or Korean character or full-width mark at the whole size it draws) is more than the row holds between its two side pads, so it starts left of its own caption and prints over it, and past the block's frame when it is longer still. A Chinese, Japanese or Korean value of 17 to about 25 characters is set below its caption instead, so it runs past the row's edge and leaves the caption readable. Both widths scale with the drawing, so the limit is a character count (about 25, or 16 Chinese or Japanese characters) on every sheet and at every scale. Only the authored `title { … }` rows are judged; on a multi-storey plan it is reported once. A caption the plan writes in `sheet text` is judged with its value, on every row, as it is drawn, and the warning sits on the block.
 
 **Fix.** Shorten the value to the number of characters the warning quotes and move the rest to a `notes "…"` line. When the warning names the caption `sheet text` writes, shorten that caption or the value until the two fit their row. There is no machine-applicable fix: what to cut is the author's wording.
@@ -6892,6 +7158,8 @@ title {
 
 *warning* — A furniture word is not a catalogued kind but is close to one.
 
+**Expect.** This warning cannot be expected.
+
 **Cause.** An unknown furniture word is legal and draws a blank rectangle, so a misspelt kind (`grand_pianno`, `WC`) passed silently. Reported for an unlabelled piece whose word is a catalogued kind in another case or, past four letters, one with a letter added or dropped (two, past six; a changed letter counts as two); a `label` marks a piece of your own.
 
 **Fix.** Write the kind the message names (the warning offers it as a `maybe-incorrect` fix, applied by `archlang fix --unsafe`), or add a `label`.
@@ -6909,6 +7177,8 @@ furniture grand_piano at (0,0) size 1500x1500   # fixed: the catalogue spelling
 ## W_UNKNOWN_MATERIAL
 
 *warning* — Unknown wall material or room floor; the wall takes the default hatch, the room none.
+
+**Expect.** This warning cannot be expected.
 
 **Cause.** A wall `material` name, or a room `floor` word, is not one of the known hatches.
 
@@ -6928,6 +7198,8 @@ wall exterior thickness 200 material brick { (0,0) (1,0) }   # fixed: a known ma
 
 *warning* — Unknown style key.
 
+**Expect.** This warning cannot be expected.
+
 **Cause.** A `style <kind> { … }` block uses a key not valid for that element kind.
 
 **Fix.** Use a valid key (e.g. fill / stroke / label, depending on the kind).
@@ -6946,6 +7218,8 @@ style room { fill: "#eeeeee" }   # fixed: a known key
 
 *warning* — Unknown theme name; the plan is drawn in the default theme.
 
+**Expect.** This warning cannot be expected.
+
 **Cause.** `theme <name>` names no built-in theme and none the compile registers, so it selects nothing; names match exactly (`theme Rendered` is not `rendered`). Raised by `compile()` and the CLI's `validate` and `lint`, not by the library's `describe()`/`lint()`.
 
 **Fix.** Write a known theme name, or register the theme in the compile options.
@@ -6963,6 +7237,8 @@ theme rendered   # fixed: the theme's name
 ## W_UNKNOWN_THEME_KEY
 
 *warning* — Unknown theme key.
+
+**Expect.** This warning cannot be expected.
 
 **Cause.** A `theme { … }` block uses a key that is not a theme property or alias.
 
@@ -6983,6 +7259,8 @@ theme { wall: "#000" }   # fixed: a known key
 *warning* — A wall stops a few millimetres short of the wall it runs toward.
 
 **Category.** suspicious
+
+**Expect.** Write `expect W_WALL_END_SHORT reason "Explain why"` before the flagged standalone wall.
 
 **Cause.** A wall's free end is not inside any other wall's drawn outline, but carrying the wall straight on, from half its own thickness past its last point, for at most `wallGapMm` (100 mm by default, at most 500 whatever the figure) would land inside one: the two were meant to meet and leave a slit. The figure is measured from there too, so the slit on the drawing is longer by that half. Walls are named by kind and place; a free end further off than the figure is a stub or a doorway's jamb and is never judged. A closed wall has no free end, and a curved end segment is not judged. Two walls ending toward each other on one line are reported once. Set `wallGapMm` to `null` to turn the rule off.
 
@@ -7008,6 +7286,8 @@ wall id=p partition thickness 100 { (4000,0) (4000,5000) }   # fixed: it meets t
 
 **Category.** suspicious
 
+**Expect.** Write `expect W_WALL_OUTSIDE_SHELL reason "Explain why"` before the flagged standalone wall.
+
 **Cause.** Part of a partition or interior wall's centreline lies beyond the outer face of a closed exterior shell. The distance is measured to the nearest shell face. If either drawn end of any exterior wall with a thickness meets no wall, the rule skips the whole storey, even when another part closes. Any height counts, a parapet-high exterior wall as well as a storey-high one; a `status demolish` wall is not read. Sections on outdoor surfaces or fully enclosed room floors are exempt. Fences, site boundaries and garden walls are outside this check.
 
 **Fix.** Move the wall inside the shell or extend the shell to enclose it. Use a garden wall category or a fence for an intentional site boundary.
@@ -7030,6 +7310,8 @@ wall partition thickness 100 { (4500,0) (4500,8000) }
 
 **Category.** suspicious
 
+**Expect.** Write `expect W_WC_SIDE_CLEARANCE reason "Explain why"` before the flagged standalone furniture.
+
 **Cause.** A `wc` (or `toilet`) has its centreline nearer than the ruleset's `wcSideClearanceMm` to a side obstacle: the face of a straight wall, a `column`, or a fixture or piece of furniture beside the pan (a mirror or wall cabinet above it, a rug under it and a door's swing do not count, and a doorway or cased opening in the wall beside it is a gap, measured to its jamb). Its sides are the two edges beside its back (its `rotate`), measured square to the centreline over the pan's depth, from the drawn footprint to the drawn shape beside it, never from bounding boxes. Of these a piece or fixture can move; whether a column can is not in the plan. A WC beside a curved wall is not judged (a `curved-wc-wall` coverage skip). The figure is 400 mm by default (the low end of the 400–500 mm of Approved Document M4(2) Diagram 2.5), 381 mm under `us-residential-advisory` (IRC P2705.1, 15 in), 400 under `uk-residential-advisory` and 450 under `accessibility-advisory` (Approved Document M Vol 1's 450–500 mm for a wheelchair user's WC), as advice, never compliance (ADR 0005). Set `wcSideClearanceMm: null` to turn it off.
 
 **Fix.** Slide the pan along its back wall away from the obstacle by the shortfall (the hint says whether its other side then still keeps the figure), move the obstacle, or move the pan to a run wide enough for twice the figure. There is no machine fix: the edit depends on how the pan was placed.
@@ -7051,6 +7333,8 @@ furniture basin at (700,0) size 600x450   # fixed: centreline 500 mm from the ba
 *warning* — A bathroom or WC has no door, opens onto a kitchen, or is a passage.
 
 **Category.** suspicious
+
+**Expect.** Write `expect W_WET_ROOM_DOOR reason "Explain why"` before the flagged standalone room.
 
 **Cause.** Three cases, each with its own message. (1) The wet room's only connector is a leaf-less `opening` onto a habitable room (living, dining, kitchen, bedroom, office), so it cannot be closed. (2) A connector joins it straight to a kitchen or dining room with no lobby between (GB 50096-2011 5.4.3, cited as advice, not compliance; ResPlan: about 0.3 % of bath doors open off a kitchen); a kitchen that is also the living room counts only where the door opens onto its kitchen, a sink, hob, oven, fridge, worktop, island or dishwasher on its floor nearer the doorway's face than `wetDoorKitchenProximityMm` (default 1500 mm, compared in whole mm; a microwave is portable and does not locate the kitchen), and one with no such fixture is declared to the lint coverage report (`no-kitchen-fixtures`) instead; a kitchen that is also the dining room counts like a kitchen alone; a living room or a living/dining room with no kitchen use does not count. (3) Two or more connectors join it to two different rooms outside a private suite (not a bedroom, bath, WC or storage room), so the way between them runs through it; when one of them is reached only through the wet room, `W_ROOM_VIA_PRIVATE` reports that instead. A room with no classified use is skipped. Cases (1), (3) and (2)'s dining room describe a home: on a plan that reads as non-residential (a café, restaurant or clinic label; or, with no bedroom or living room, a room whose use is `office` or a shop, lobby, reception, waiting or meeting label) they are not judged, and the lint coverage report says so (`non-dwelling`); a door onto a kitchen is judged on every plan, since a WC opening onto a room where food is handled is a fault in a café too. The `residential-basic` profile judges every plan as a dwelling.
 
@@ -7089,6 +7373,8 @@ plan "Bath off the hall" {
 
 *warning* — `while` is deprecated and will be removed in a future major version.
 
+**Expect.** This warning cannot be expected.
+
 **Cause.** `while` plus a reassignment to make it terminate is the one construct in ArchLang's expand-time language that breaks referential transparency: a `let` binding reassigned later is no longer a value that can be substituted, which every equational tool (LSP rename, `archlang fix`'s rewrite-in-your-form, the planned re-roll refactor) relies on. `for x in a..b` covers every counted loop `while` is used for in practice.
 
 **Fix.** Rewrite the loop as `for I in A..B { … }`. `compile()` never offers this fix — only `archlang fix` proves it, against THIS file's own expansion: a shape that merely LOOKS canonical, but whose body calls a component that reads or writes `I`, that never actually ran (a library compiled standalone, a dead `if` branch), or that already caps out at `while`'s 10,000-iteration limit, is left as a warning with no fix. A proven fix at plan level is `machine-applicable`; one inside a `component` is `maybe-incorrect` (needs `archlang fix --unsafe`) — the proof only covers how THIS file instantiates it, and an importer may call it differently. Anything the fix declines needs a hand rewrite.
@@ -7113,6 +7399,8 @@ for i in 0..5 {
 
 *warning* — Window does not lie on any wall.
 
+**Expect.** This warning cannot be expected.
+
 **Cause.** A window's position is not within tolerance of any wall segment, so it has no host. A hint can explain why there is no suggested move. The nearest point may be a wall corner, or a room corner may fall between the jambs.
 
 **Fix.** Move the window onto a wall, or name its host with `wall <id|category>`. The diagnostic points at the nearest wall.
@@ -7124,6 +7412,8 @@ window at (9999,9999) width 1200   # warning: not on a wall
 ## W_ZONE_FILL_INSTANCE
 
 *warning* — A zone fill on a placed instance has no effect.
+
+**Expect.** This warning cannot be expected.
 
 **Cause.** A `place` declared this path first. A later block with the same path joins that instance. Its fill colours neither the component nor surfaces added by the block. Each `outdoor` surface takes its tint from the innermost written zone around it, skipping instance names. A zone without a fill keeps the usual tint.
 
@@ -7147,6 +7437,8 @@ zone court fill "#b9d9fa" {
 ## W_ZONE_FILL_LABEL
 
 *warning* — A zone named `fill` has a colour for its label.
+
+**Expect.** This warning cannot be expected.
 
 **Cause.** In `zone fill "#b9d9fa"`, `fill` is the required zone id. The quoted text is a valid label. The drawing still compiles.
 

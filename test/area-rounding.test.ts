@@ -1,6 +1,10 @@
 /** Printed floor areas round directly from measured mm² at each output's precision (RM9.651). */
 import { expect, it } from "vitest";
 import { compile, describe, diffPlans, impact, lint, planToJson, validateIntent } from "../src/index.js";
+import { lotArea } from "../src/analyze/site-metrics.js";
+import { roomAreaMm2 } from "../src/geometry/room-ring.js";
+import { rng } from "./helpers/order-shuffle.js";
+import { FRAMES } from "./helpers/shaft-equivariance-models.js";
 import { room as renderer } from "../src/elements/room.js";
 import { renderSizes } from "../src/sheet.js";
 import { DEFAULT_THEME } from "../src/theme.js";
@@ -102,6 +106,21 @@ it("counts an overlap once and checks its exact area, even on another storey", (
   expect(d.totals.floor_area_all_levels_m2).toBe(18.16);
   const limit = { min: 18.15, max: 18.15, source: "two floors" };
   expect(validateIntent(src, { totalAreaM2: limit }).violations).toEqual([]);
+});
+
+it("checks an overlap total against a rectangular polygon's own published area", () => {
+  const src = plan(`grid 0
+    room id=p polygon (0,0) (1024.32,0) (1024.32,15625) (0,15625)
+    room id=a at (3000,0) size 4000x4000
+    room id=b at (6000,0) size 4000x4000`);
+  const d = describe(src);
+  expect(d.ok).toBe(true);
+  expect(d.rooms[0]?.area_m2).toBe(16.01);
+  expect(d.totals.floor_area_m2).toBe(44.01);
+  // 16.005 + 16 + 16 - 4 = 44.005 m², before the schedule rounds.
+  const check = (max: number) => validateIntent(src, { totalAreaM2: { min: 0, max, source: "brief" } });
+  expect(check(44.005).violations).toEqual([]);
+  expect(check(44.004999).violations.map((v) => v.code)).toEqual(["E_INTENT_TOTAL_AREA"]);
 });
 
 it("keeps the intent fallback when whole mm² do not reproduce the reported row", () => {
@@ -333,4 +352,117 @@ it("preserves the existing whole-mm² net limit at a fractional rectangle produc
     );
   expect(warning(1.315969)?.message).toContain("1.315968 m² of net floor");
   expect(warning(1.315968)).toBeUndefined();
+});
+
+const rowRing = "(0,0) (3125,0) (3125,1025.6) (0,1025.6)";
+
+it("rounds a decimal polygon at the outdoor row and stamp ties in every frame", () => {
+  // 3,205,000 mm² rounds up in the schedule. 1,950,000 rounds up on the stamp.
+  for (const [ring, row, stamp] of [
+    [rowRing, 3.21, "3.2"],
+    ["(0,100.2) (1000,100.2) (1000,2050.2) (0,2050.2)", 1.95, "2.0"],
+  ] as const) {
+    for (const frame of FRAMES) {
+      const src = plan(`schedule outdoor
+        component part() { outdoor paving polygon ${ring} label "A" }
+        place part() as wing at (0,0)${frame}`);
+      const d = describe(src);
+      expect(d.ok).toBe(true);
+      expect(d.outdoor?.[0]?.area_m2).toBe(row);
+      expect(d.totals.outdoor_area_m2).toBe(row);
+      expect(d.schedule_outdoor?.[0]?.area_m2).toBe(row);
+      const svg = compile(src).svg;
+      expect(svg.split(`>${row.toFixed(2)}</text>`)).toHaveLength(3);
+      expect(svg).toContain(`>${stamp} m²</text>`);
+    }
+  }
+});
+
+it("measures the same decimal boundary for site facts, site ratios and polygon voids", () => {
+  const src = plan(`site { boundary ${rowRing} } void polygon ${rowRing}`);
+  const d = describe(src);
+  expect(d.ok).toBe(true);
+  expect(d.lot?.lot_area_m2).toBe(3.21);
+  expect(d.voids?.[0]?.area_m2).toBe(3.21);
+  expect(describe(src.replaceAll("boundary", "street south boundary")).site?.lot_area_m2).toBe(3.21);
+  expect(lotArea(d.voids![0]!.polygon!)).toBe(3_205_000);
+  // Converting twice the scaled area to Number before division loses this tie.
+  const wide = plan("site { boundary (0,0) (14757402,0) (14757402,12500) (0,12500) }");
+  expect(describe(wide).lot?.lot_area_m2).toBe(184467.53);
+});
+
+it("keeps 2000.8 × 6250 at 12.51 in each row and total after translation, turns and reflections", () => {
+  for (const frame of FRAMES) {
+    for (const rooms of [false, true]) {
+      const src = plan(`schedule ${rooms ? "rooms" : "outdoor"}
+        component part() {
+          ${rooms ? "room" : "outdoor paving"} id=a polygon (0,0) (2000.8,0) (2000.8,6250) (0,6250) label "A"
+        }
+        place part() as wing at (10000,0)${frame}`);
+      const d = describe(src);
+      expect(d.ok).toBe(true);
+      if (rooms) {
+        expect(d.schedule?.[0]).toMatchObject({ area_m2: 12.51, net_area_m2: 12.51 });
+        expect(d.totals).toMatchObject({ floor_area_m2: 12.51, net_floor_area_m2: 12.51 });
+      } else {
+        expect(d.schedule_outdoor?.[0]?.area_m2).toBe(12.51);
+        expect(d.totals.outdoor_area_m2).toBe(12.51);
+      }
+      const svg = compile(src).svg;
+      expect(svg.split(">12.51</text>")).toHaveLength(rooms ? 5 : 3);
+      expect(svg).toContain(">12.5 m²</text>");
+    }
+  }
+});
+
+it("agrees exactly with integer trapezoids for decimal polygons near both model limits", () => {
+  const rand = rng(736);
+  // Positive radii in eight successive octants give simple, often concave rings.
+  const directions = [
+    [1, 0],
+    [1, 1],
+    [0, 1],
+    [-1, 1],
+    [-1, 0],
+    [-1, -1],
+    [0, -1],
+    [1, -1],
+  ] as const;
+  for (let k = 0; k < 256; k++) {
+    const pts = directions.map(([dx, dy]) => {
+      const radius = 1 + Math.floor(rand() * 15_000_000);
+      return { x: dx * radius, y: dy * radius };
+    });
+    // Integrate y dx in local grid units. Even the sum of absolute products
+    // fits a safe integer (8 × 30,000,000²).
+    const twice = pts.reduce((sum, a, i) => {
+      const b = pts[(i + 1) % pts.length]!;
+      return sum + (a.y + b.y) * (b.x - a.x);
+    }, 0);
+    const poly = pts.map(({ x, y }) => ({ x: 33_000_000 + x / 1e4, y: -33_000_000 + y / 1e4 }));
+    if (k % 2) poly.reverse();
+    expect(roomAreaMm2({ poly, size: { w: 3000, h: 3000 } })).toBe(Math.abs(twice) / 2e8);
+  }
+});
+
+it("keeps the open grid tolerance and falls back for the whole ring outside it", () => {
+  const area = (dy: number) => {
+    const poly = [
+      { x: 0, y: 0 },
+      { x: 0, y: 2051.2 },
+      { x: 3125, y: dy },
+    ];
+    return roomAreaMm2({ poly, size: { w: 3125, h: 2051.2 } });
+  };
+  expect(area(0.9e-6)).toBe(3_205_000);
+  expect(area(1e-6)).toBe((3125 * 2051.2) / 2);
+  expect(area(1.1e-6)).toBe((3125 * 2051.2) / 2);
+  for (const h of [1.000001, -1.000001, 1.000012, 0.999999]) {
+    const poly = [
+      { x: 0, y: 0 },
+      { x: 1, y: 0 },
+      { x: 0, y: h },
+    ];
+    expect(roomAreaMm2({ poly, size: { w: 1, h: Math.abs(h) } })).toBe(Math.abs(h) / 2);
+  }
 });

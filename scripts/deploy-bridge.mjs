@@ -194,6 +194,25 @@ export function docsAsset(name) {
   return { path, type: /^(?:font\/|application\/(?:font-woff|octet-stream))/i, kind: "fonts" };
 }
 
+/** Keep response metadata even if reading the body fails. Never log bodies or exception text. */
+async function docsMiss(base, name, fetchImpl) {
+  const { path, type, kind } = docsAsset(name);
+  let status;
+  let contentType = "";
+  const miss = (reason) => ({ status, contentType: contentType.slice(0, 120), reason });
+  try {
+    const res = await fetchImpl(base + path, { signal: AbortSignal.timeout(TIMEOUT_MS), redirect: "manual" });
+    status = res.status;
+    contentType = res.headers.get("content-type") ?? "";
+    const size = kind === "fonts" ? (await res.arrayBuffer()).byteLength : (await res.text()).trim().length;
+    if (status !== 200) return miss("expected 200");
+    if (!type.test(contentType)) return miss("wrong content type");
+    return size > 0 ? null : miss("empty body");
+  } catch {
+    return miss(status === undefined ? "fetch failed" : "body read failed");
+  }
+}
+
 /** Both sites use the same quiet period and deadline. Limit concurrent reads on larger sites. */
 export async function settleAssets(
   base,
@@ -206,6 +225,7 @@ export async function settleAssets(
     now = Date.now,
     wait = sleep,
     docs = false,
+    onDocsPoll,
   } = {},
 ) {
   if (!names.length) return { settled: false, misses: 0, names };
@@ -216,18 +236,18 @@ export async function settleAssets(
   while (now() - start < capMs) {
     const at = now();
     const ok = [];
+    const results = [];
     for (let i = 0; i < names.length; i += width) {
-      if (docs && now() - start >= capMs) return { settled: false, misses, names };
+      if (docs && now() - start >= capMs) break;
       const batch = await Promise.all(
-        names.slice(i, i + width).map(async (n) => {
+        names.slice(i, i + width).map(async (n, offset) => {
+          if (docs) {
+            const miss = await docsMiss(base, n, fetchImpl);
+            results[i + offset] = miss;
+            return !miss;
+          }
           try {
             const signal = AbortSignal.timeout(TIMEOUT_MS);
-            if (docs) {
-              const { path, type, kind } = docsAsset(n);
-              const res = await fetchImpl(base + path, { signal, redirect: "manual" });
-              const size = kind === "fonts" ? (await res.arrayBuffer()).byteLength : (await res.text()).trim().length;
-              return res.status === 200 && type.test(res.headers.get("content-type") ?? "") && size > 0;
-            }
             const res = await fetchImpl(`${base}/assets/${n}`, { signal });
             await res.arrayBuffer();
             return res.status === 200;
@@ -238,14 +258,17 @@ export async function settleAssets(
       );
       ok.push(...batch);
     }
-    if (docs && now() - start >= capMs) return { settled: false, misses, names };
-    if (ok.every(Boolean)) {
+    const clean = ok.every(Boolean);
+    if (!clean) misses++;
+    if (docs) {
+      // A partial poll can record a miss but can never establish a quiet period.
+      onDocsPoll?.(results, now() - at);
+      if (results.length < names.length || now() - start >= capMs) return { settled: false, misses, names };
+    }
+    if (clean) {
       since ??= docs ? now() : at;
       if (now() - since >= quietMs) return { settled: true, misses, names };
-    } else {
-      since = null;
-      misses++;
-    }
+    } else since = null;
     await wait(pollMs);
   }
   return { settled: false, misses, names };

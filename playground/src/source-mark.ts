@@ -1,6 +1,6 @@
 /**
  * The marked statement in the editor (card RM9.64), one state with the drawing's outline: the caret
- * (its head) names a statement (mark-span.ts `spanAtCaret`, over the drawing's `data-span`s), and a
+ * (its head) names a statement (mark-span.ts `spanAtCaret`, over wall paths and `data-span`s), and a
  * click on the drawing names the statement that drew the shape (`reveal`). Either way the editor
  * bands that statement's lines (`.pg-mark-line`, editor.css) and tells the page (`setMark`), which
  * outlines what it drew (mark-live.ts). Loaded with edit mode, never on a visit that only looks.
@@ -17,13 +17,16 @@
  */
 import { EditorState, RangeSetBuilder, StateEffect, StateField, type Text } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView } from "@codemirror/view";
-import { spanAtCaret, spanRange } from "./mark-span.js";
+import { markPosition, spanAtCaret, spanRange } from "./mark-span.js";
 
 export interface SourceMarkCtx {
   /** The drawing on screen while its spans index `text`, the editor's (mark-live.ts), else null. */
   drawing: (text: string) => Element | null;
   /** Only local spans can name a statement under this editor's caret. */
   spanOf: (shape: Element) => string | null;
+  wallSpans: () => Set<string> | undefined;
+  loadWalls: (pos: number, refresh: () => void) => void;
+  cancelPick: () => void;
   /** The statement now marked (null: none): the page outlines what it drew. Told on every change. */
   setMark: (span: string | null) => void;
 }
@@ -69,24 +72,28 @@ export function mountSourceMark(view: EditorView, ctx: SourceMarkCtx): SourceMar
   let pinned: string | null = null;
   /** A click revealed a statement while the editor was off screen: centre it once it is on. */
   let centreLater = false;
-  let cached: { svg: Element; spans: string[] } | undefined;
+  let cached: { svg: Element; spans: Set<string>; walls?: Set<string> } | undefined;
   /** The distinct spans of the drawing, while it indexes `doc`; else null. */
-  const spansNow = (doc: Text = view.state.doc): string[] | null => {
+  const spansNow = (doc: Text = view.state.doc) => {
     const svg = ctx.drawing(doc.toString());
     if (!svg) return null;
-    if (cached?.svg !== svg) {
-      const spans = new Set<string>();
+    const walls = ctx.wallSpans();
+    if (cached?.svg !== svg || cached.walls !== walls) {
+      const spans = new Set(walls);
       for (const el of svg.querySelectorAll("[data-span]")) {
         const span = ctx.spanOf(el);
         if (span) spans.add(span);
       }
-      cached = { svg, spans: [...spans] };
+      cached = { svg, spans, walls };
     }
-    return cached.spans;
+    return cached;
   };
   const atCaret = (doc: Text, head: number): string | null => {
-    const spans = spansNow(doc);
-    return spanAtCaret(head, doc.lineAt(head), spans ?? [], spans === null);
+    const page = spansNow(doc);
+    const line = doc.lineAt(head);
+    const found = spanAtCaret(head, line, page?.spans ?? [], page === null, page?.walls);
+    if (page && !page.walls && !found) ctx.loadWalls(markPosition(head, line).pos, refresh);
+    return found;
   };
   const shown = () => view.dom.getClientRects().length > 0;
   const centre = (pos: number) =>
@@ -101,6 +108,7 @@ export function mountSourceMark(view: EditorView, ctx: SourceMarkCtx): SourceMar
       // transaction that sets the mark itself (`reveal`, a new drawing) is left alone.
       EditorState.transactionExtender.of((tr) => {
         if (tr.effects.some((e) => e.is(setMark)) || !(tr.docChanged || tr.selection)) return null;
+        ctx.cancelPick();
         pinned = null;
         return { effects: setMark.of(atCaret(tr.newDoc, tr.newSelection.main.head)) };
       }),
@@ -114,14 +122,14 @@ export function mountSourceMark(view: EditorView, ctx: SourceMarkCtx): SourceMar
   // A new drawing on the stage (a render landed, a storey, Paths; viewer.ts swaps the stage's
   // child): mark again, the statement a click revealed if the caret has not moved since, else the
   // one under the caret.
+  function refresh() {
+    const page = spansNow();
+    const span =
+      pinned !== null && page?.spans.has(pinned) ? pinned : atCaret(view.state.doc, view.state.selection.main.head);
+    view.dispatch({ effects: setMark.of(span) });
+  }
   const stage = document.querySelector(".pz-stage");
-  if (stage)
-    new MutationObserver(() => {
-      const spans = spansNow();
-      const span =
-        pinned !== null && spans?.includes(pinned) ? pinned : atCaret(view.state.doc, view.state.selection.main.head);
-      view.dispatch({ effects: setMark.of(span) });
-    }).observe(stage, { childList: true });
+  if (stage) new MutationObserver(refresh).observe(stage, { childList: true });
 
   // Edit mode opened, or the phone's Code view came up, after a click revealed a statement while the
   // editor was off screen: centre it now that the editor can measure.

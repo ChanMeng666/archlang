@@ -101,14 +101,15 @@ matter — run it yourself for the full object):
 | `windows[].sill_default` | `true` when the window's statement writes no `sill`, so its `sill` is the 900 mm default and not the plan's own number. **Present only then, and only where `sill` is** (the plan writes a height somewhere); a written `sill 900` does not have it, nor a `sill` whose number comes from a `let` or a component's parameter |
 | `furniture[].clear` | the `clear front` and `clear sides` depths the piece declares: `{ front?, sides? }`, each `{ declared, measured }` in mm, where `measured` is the depth found free of furniture, walls, door swings and columns, at most `declared` (for `sides`, the narrower side). **Present only on a piece that declares one.** `columns_omitted` is present only when the columns were not read: `"budget"` means that would exceed the storey's 5,000,000 steps, `"plan-budget"` the 16,041,000 shared across all storeys, lowest first. `measured` is then the depth to everything else, and a column may stand nearer. If the furniture, wall or swing checks stop, the affected zone has `front_omitted` or `sides_omitted` in place of its depth. Each keeps `{ declared, reason }` with the same two budget reasons. A partial search gives no measured depth |
 | `voids` | the holes in this storey's floor plate — one `{ id, at, size, room }` per [`void`](language-reference.md#void--a-hole-in-the-floor-v129). **Present only when the storey declares one.** `room` is the room whose FLOOR contains the opening's centre (`null` when none does — a void in the notch of a U-shaped room belongs to no room, even though it is inside that room's `bbox`). The room's `area_m2` is **not** reduced by it: subtract `size.w × size.h` yourself if you need the net. A `polygon` void adds its ring as `polygon` and its exact `area_m2` (its `at`/`size` are then the ring's bounding box), and its `room` is read at the centre of its largest rectangle. A void with a `rail` clause reports `rail`: the railed sides of a rectangle, or a ring's railed edge numbers (`[]` for `rail none`) |
-| `outdoor` | the [ground surfaces](language-reference.md#outdoor--ground-outside-the-building-v131) outside the building — one `{ id, kind, label?, area_m2, bbox, rail?, steps? }` per `outdoor`. **Present only when the storey declares one.** `area_m2` is the exact **shoelace** area for the `polygon` spelling, never the `bbox`. `rail` is present on a `balcony` and absent on every other kind — an empty array there means "no railing", which is a different fact from the key being missing. `steps` is present only when the surface writes the clause: `{ dir, side, risers, treads, going, bbox }`, with the steps' own footprint, which is outside the surface's `bbox` and not in its area; then, where their height is known, `drop`, `drop_from`, `riser`, `foot_level` and `foot_above_ground` (else `drop_omitted`), as [Entrance steps](language-reference.md#entrance-steps) says. **None of this is floor area:** a ground surface appears in no other part of the summary, and its area is totalled separately (below) |
+| `outdoor` | the [ground surfaces](language-reference.md#outdoor--ground-outside-the-building-v131) outside the building — one `{ id, kind, label?, area_m2, bbox, rail?, steps? }` per `outdoor`. **Present only when the storey declares one.** `area_m2` is the exact **shoelace** area for the `polygon` spelling, never the `bbox`. `rail` is present on a `balcony` and absent on every other kind — an empty array there means "no railing", which is a different fact from the key being missing. `steps` is present only when the surface writes the clause: `{ dir, side, risers, treads, going, bbox }`, with the steps' own footprint, which is outside the surface's `bbox` and not in its area; then, where their height is known, `drop`, `drop_from`, `riser`, `foot_level` and `foot_above_ground` (else `drop_omitted`), as [Entrance steps](language-reference.md#entrance-steps) says. Ground surfaces stay outside floor area. The optional [outdoor schedule](#the-outdoor-schedule--named-ground-as-data) lists the named ones. |
 | `fences` | the [fence runs](language-reference.md#fence--a-boundary-line-on-the-ground-v131) — one `{ id, style, length_mm, closed }` each. **Present only when the storey declares one.** A fence is not a wall: it is absent from `walls`, from `access` and from `input_graph`, and it hosts no opening |
 | `totals` | Room, door and window counts and floor area. `floor_area_m2` measures the union of the room outlines on this storey. `net_floor_area_m2` measures that floor after the standing wall bands are removed. Each connected group of rooms flagged by the overlap check contributes one union rounded to 2 dp. A group that exceeds the outline allowance contributes its original rounded row sums and retains its overlap warning. Net work has a separate allowance. Disjoint rooms, including rooms sharing an edge, retain the sum of their rounded rows (five disjoint rooms of exactly 40.000 m² can therefore display 40.01 m²). A missing net measurement omits the net total. The caption and Plan JSON use the outline total. The drawn room schedule reports both. See [ADR 0027](adr/0027-net-internal-area.md) for curved boundaries and the measurement limits. |
 | `totals.gross_internal_area_m2` | **gross internal area** of THIS storey in m², 2 dp: the floor inside the inner faces of the storey's `exterior` walls (authored, or the ring `walls from rooms` derives), joined as the drawing joins them with openings left uncut. It counts the partitions and any floor no room covers, and excludes the shell and a courtyard ring's court; a court bounded only by partitions is counted as floor. Separate buildings on one storey sum. Exact from each loop's closed-form area, never a bbox. Like every total here the top-level figure is the LOWEST storey's, and each `levels[i].totals` carries its own storey's. **Absent** when the storey has none, and then `totals.gross_internal_area_omitted` names why: `no-closed-exterior-ring`, `exterior-ring-subdivided` (an exterior wall divides the shell), `nested-exterior-rings`, `too-much-work` or `inconsistent`. Every resolving summary carries exactly one of the two |
 | `totals.gross_internal_area_leaves_out` | what that figure leaves out, present only when it does: the ids of the rooms with floor outside every exterior ring, measured from the room's shape, on a storey where a ring closes and an open shell stands beside it or off it (the shell `W_EXTERIOR_RING_OPEN` reads, slits included). A closed porch built off an open shell gives the porch's figure, and this names the rooms behind the gap. A ring over part of a room puts that part in the figure and lists the room, since the rest is left out; the list says what is short, not how much. A closed core standing inside a room encloses the core, so the room is listed. A room with no `uses` whose label or id ends in a word for a place outdoors is not listed. Absent on every other storey, and past that reading's counted cap. `totals.gross_internal_area_all_levels_leaves_out` is the same for the building's figure, as `[{ level?, rooms }]`, top level only |
 | `totals.gross_internal_area_all_levels_m2` | the BUILDING's gross internal area: the sum of every storey's figure (equal to it on a single-storey plan); top-level `totals` only, never in `levels[i]` or a summary narrowed with `--level`. This, not the centreline `floor_area_m2`, is the "about N m²" a brief means, and the figure an intent's `grossInternalAreaM2` binds to on a plan with `level` blocks. **Absent** when any storey's figure is, and then `totals.gross_internal_area_all_levels_omitted` is `{ level?, reason }` for the first such storey (`level` only on a plan with `level` blocks) |
 | `totals.floor_area_all_levels_m2` | the BUILDING's floor area: every storey's `floor_area_m2` summed and rounded (the sum of the printed storey figures, like every display total), the "m² total" a multi-storey caption states. **Present only on a plan of two or more storeys**, top-level `totals` only, never in `levels[i]` or a summary narrowed with `--level`; a single-storey plan's building is its `floor_area_m2`. It comes after the building's gross internal area keys (`gross_internal_area_all_levels_*`), so every existing key keeps its place |
-| `totals.outdoor_area_m2` | total ground area in m² — **present only when the storey declares an `outdoor` surface**. Deliberately a **sibling** of `floor_area_m2` rather than part of it: floor area is floor area, and a terrace is not it. A consumer that wants plot coverage adds the two, having decided that is what it means |
+| `totals.outdoor_area_m2` | Sum of **all** outdoor surface areas on the storey, including unnamed surfaces. Present only when the storey has at least one surface. Each surface counts in full, so overlapping areas count more than once. |
+| `schedule_outdoor_totals` | With `schedule outdoor`, the [outdoor schedule](#the-outdoor-schedule--named-ground-as-data) reports the subtotals and total of **listed** surfaces on this storey. |
 | `accTitle` / `accDescr` | the plan's declared [accessible metadata](language-reference.md#accessible-metadata-acctitle-accdescr) — **present only when the source declares them** |
 | `axes` | the plan's declared [positioning axes](language-reference.md#positioning-axes-定位轴线) — **present only when the source declares an `axes` block** |
 | `site` | the direction **names** the plan's [`site` block](language-reference.md#site-and-orientation) licenses — `street`, `back`, `equator_side`, `sunrise_side`, `sunset_side` and the `hemisphere` they were read in, every one of them a compass letter on the same `north` as `windows[].facing`. **Present only when the source declares `site` with a `street`**; a `site` without one names no direction here. The three `_side` names are a *drafting heuristic for an aspect, not a measured daylight outcome* — there is no sun model, latitude or date in ArchLang; see the note in the [language reference](language-reference.md#site-and-orientation) |
@@ -321,7 +322,7 @@ openings) and walks it from the exterior. For the studio:
 | `edges[].onto` | `"water"` when the connector opens onto an `outdoor water` surface and onto no walkable one drawn over it (a `deck` or `paving` bridge keeps it a way out): nobody walks in or out there, so its outside end is `""`, `exterior` is `false`, and it is no entrance and joins nothing. Which ground can be walked on is a property of the kind (every kind but `water`), and the topmost surface at the door decides: the last one drawn there, so a pond drawn inside a lawn is water at its door and a deck drawn over the pond is walked on. `doors[].between` still names `exterior` (the side with no room). Plan JSON's output-only `edges` leave the door out, as they do every connector that joins nothing, and `input_graph` and Plan JSON's own reachability check count it as no way in. **Present only then** |
 | `edges[].closedGround` | the closed ground the connector opens onto, when walls, fences or water shut that ground off from the street or path the storey draws, or, on a storey that draws none, when its own walls close the ground in on every side (a courtyard) ([which ground is closed off](language-reference.md#it-is-not-a-room-and-it-obstructs-nothing)). It is no way in: its outside end is `""`, `exterior` is `false`, and it is not in `entrances`. The value is the id of the ground's first `outdoor` surface (the door itself may stand at another surface of it). Where that one surface gives its name to several closed grounds, a lawn a dividing fence cuts in two, each has its own number after the id: `lawn#1`, `lawn#2`, in the order the doors and openings that open onto them are written. A courtyard is named as `--facts egress` names it: by the `outdoor` surface at the first connector into it, else `@` and that connector's id. Connectors with the same value join over that ground, so a room reached only across a closed garden is reached; connectors with different values do not. `doors[].between` still names `exterior`, and Plan JSON's output-only `edges` leave the door out. Not worked out, so absent, on a storey whose ground or walls take more work than their counted caps. **Present only then** |
 | `edges[].on` | as `doors[].on`: the stair landing the door stands on, so part of that stair lies between the door and the room. `estimatedClearWidth` is then no more than the flight's width |
-| `edges[].ambiguous` | the connector sits where three or more rooms meet, and probing one wall thickness either side of its host wall's centreline could not say which two it joins (a probe landed on a room boundary). It is listed but joins nothing, so it counts for no room's reachability. When the probe does decide, `between` is the room on each face, and lint, circulation and `suggest` all read that same pair |
+| `edges[].ambiguous` | The wall probes could not tell which two spaces the connector joins. This can happen where three or more rooms meet. On a wall at least twice as thick as the contact tolerance (400 mm or more by default), it can also happen when the opening spans two rooms on one face and its centre falls in the gap between them. The graph lists the edge but leaves it out of every route, even when one end is known. When the probes decide, lint, circulation and `suggest` all read the same pair in `between`. |
 | `rooms[].depthFromEntrance` | how many connectors you pass through from the nearest way a person arrives by (`1` = opens straight off it); `null` if you can't get there. A door onto an `outdoor balcony` is no such way for a room a door from the ground reaches; on a storey a stair or lift reaches and no door from the ground does, the rooms it lands in are `1` ([shafts](#vertical-circulation--the-building-graph-v121)) |
 | `rooms[].reachable` | can a person get to this room at all, from outside or, on such a storey, from where a shaft lands? |
 | `rooms[].bottleneckClearWidth` | the smallest estimated connector width along the widest path in the access graph. A balcony door counts only where it is the room's one way in. For obstructions along the walk, see `circulation.rooms[].bottleneckClearWidthMm` |
@@ -646,25 +647,43 @@ For example, a `wc` and a `toilet` in room `bath`, both labelled `Guest`, yield 
 
 When the plan sets [`schedule outdoor`](language-reference.md#sheet-tables--room-schedule--legend),
 `describe().schedule_outdoor` gives one row per `outdoor` with a written `id` or `label`.
-Row order and areas match the sheet. The JSON gives each surface's full name even if
-the sheet shortens it. The key is
-**absent entirely** when the plan does not opt in, and `schedule` stays the room schedule's.
+`describe().schedule_outdoor_totals` gives the same storey's printed subtotals and total.
+Both keys are absent without `schedule outdoor`. To read just the figures, use
+`archlang describe plan.arch --json --select schedule_outdoor_totals`.
 
 ```json
-"schedule_outdoor": [
-  { "id": "paving_1", "name": "S12",   "kind": "paving",   "area_m2": 12.5, "zone": "unit8" },
-  { "id": "s13",      "name": "s13",   "kind": "paving",   "area_m2": 12.5, "zone": "unit8" },
-  { "id": "driveway_3", "name": "Aisle", "kind": "driveway", "area_m2": 30 }
-]
+{
+  "schedule_outdoor": [
+    { "id": "paving_1", "name": "S12", "kind": "paving", "area_m2": 12.5, "zone": "unit8" },
+    { "id": "s13", "name": "s13", "kind": "paving", "area_m2": 12.5, "zone": "unit8" },
+    { "id": "driveway_3", "name": "Aisle", "kind": "driveway", "area_m2": 30 }
+  ],
+  "schedule_outdoor_totals": {
+    "groups": [
+      { "path": "unit8", "name": "Unit 8", "count": 2, "subtotal_m2": 25 },
+      { "name": "(no zone)", "count": 1, "subtotal_m2": 30 }
+    ],
+    "total_m2": 55
+  }
+}
 ```
 
-- `id` is the surface's id in `outdoor[]`: the one you wrote, or the compiler's when you wrote
-  only a `label`. `name` is the `label`, falling back to the written `id`.
-- `area_m2` is byte-identical to that surface's `outdoor[].area_m2`. The drawn `SUBTOTAL` and
-  `TOTAL` rows are these rows' areas summed and rounded to 2 dp; none of it enters
-  `totals.floor_area_m2`, and `totals.outdoor_area_m2` still sums every surface, named or not.
-- `zone` is the dotted path of the innermost zone, present only inside one. Rows group by zone
-  in declaration order, as the room schedule's do, with the unzoned rows last.
+The two bays and the aisle add up to **55 m²**. Add a 10 m² lawn without an id or label
+and the sheet still says **55 m²**, while `totals.outdoor_area_m2` rises to **65 m²**.
+Both figures sum the rounded surface areas to two decimals and count overlapping surfaces
+in full. Neither contributes to `totals.floor_area_m2`.
+
+- Rows follow sheet order. Each `id` and `area_m2` matches the corresponding surface in
+  `outdoor[]`. The name is the full label before clipping or the id if the label is absent
+  or empty. A written `label ""` still lists the surface, even with an automatic id.
+- A row's optional `zone` is its innermost dotted path, including any placed instance.
+  `groups` has one entry per printed `SUBTOTAL`, in declaration order. `path` identifies the
+  innermost written zone. A placed instance alone creates no heading. The trailing
+  `(no zone)` group has no `path`. Each `count` takes that many consecutive rows from
+  `schedule_outdoor`, starting after the previous group.
+- A flat table has `groups: []`. An empty table also has `total_m2: 0`.
+  The [JSON Schema](https://github.com/ChanMeng666/archlang/blob/main/schemas/schedule-outdoor-totals.schema.json)
+  describes the value of `schedule_outdoor_totals` on each storey.
 
 ## Zones — the declared grouping
 
@@ -1504,8 +1523,9 @@ coordinates in `net_floor_rings` are not rounded.
 
 The definitions:
 
-- **`length_centreline_mm`** is the sum of each wall's segment lengths along its centreline: an
-  arc by its arc length, a `close`d run including its closing segment.
+- **`length_centreline_mm`** sums each wall's segment lengths along its centreline.
+  An arc contributes its arc length. With at least three points, `close` adds the segment
+  from the last point back to the first. A two-point arc has no such return.
 - **`length_face_mm`** is the length of the outline of the storey's wall solid. The solid is the
   union of every wall's band, the band net area uses (ADR 0027): the centreline ± half the
   thickness, an end that nothing meets flush at its last point, a square cap half a thickness past
@@ -1902,7 +1922,39 @@ high the roof stands above the room.
   and the wing's lining does not rise above this floor. The wing's outer roof may do so, but how high the ceiling under
   it is, nobody has said. `W_ROOM_PAST_ROOF` and `W_FLOOR_UNASSIGNED` read this surface too, and say nothing about a
   stretch that stays a junction. With `--overlay headroom` the wing's ridge is drawn on over the main roof's floor to
-  where the valleys meet, as on its own storey.
+  where the valleys meet, as on its own storey. It can continue beyond a room or appear on a floor with no rooms.
+  The overlay keeps the ridge over the rooms and uses the attic's standing exterior walls to extend it.
+  The shoulders of a T leave the floor between them open. Two closed outlines sharing a wall along the
+  wing's path form one continuous floor. A closed outline strictly inside another can leave a courtyard
+  gap in the extension.
+
+  With only two straight gables, the line can extend as far as both gables run. Wall fragments on opposite
+  sides of a gap can limit the extension to the inner face of the thickest fragment on that line.
+  An open wall or a wall along the ridge cannot by itself trim the ridge over a room.
+
+  The overlay can shorten a room run at the exposed end of a wing. The wing must reach the
+  end wall from one main roof. Every standing exterior wall on the attic floor must form a
+  simple closed outline with sides parallel to the plan axes. The ridge line must cross each
+  outline twice, clear of its parallel sides, with floor between the two inner faces. The
+  stretches inside the outlines must meet end to end at shared wall centrelines and contain
+  the main ridge between them. A gap or courtyard rules this out. Beyond the outer face of the
+  end wall, the line must touch no standing wall of any kind, even beyond the end of the room.
+  Openings leave the wall in place for this check.
+
+  Where two roof patches divide a room, touching stretches of its ridge count as one run.
+  Exactly one room run may extend outward past the inner face, and it must cross both faces.
+  A room edge along the ridge on that outward stretch, or two rooms meeting in the wall,
+  prevents the trim. Room boundaries farther indoors do not. The new end starts at the inner
+  face and follows any crossing walls built against it to their far face. The usual gaps for
+  text and stairs then apply. If less than 10 mm remains between the trimmed end and a
+  text, that piece drops out even when it is the only part left in the room.
+
+  There is no extension if the attic has its own roof (even an outline), a curved exterior wall or a
+  sloping exterior corner. A slanting exterior wall also prevents the extension except for one straight
+  front between open gables. It must cross the ridge clear of both ends and run at least as far across
+  it as along it. When the wall reading is uncertain or exceeds its work budget, the room reading stands.
+  If an extension would hide a short end between two labels, the overlay keeps the original room strokes.
+
   On a main house 10 m × 8 m with 300 mm walls, both roofs at 45°, `eaves 1500` for the main one and `eaves 2600` for
   a wing 5 m wide, the storey `height 2600`, the attic has 24.01 m² from 2 m, 21.70 m² from 1 to 2 m and 17.70 m²
   under 1 m.
@@ -2096,7 +2148,7 @@ a `status demolish` wall among them. So a row's `id` joins it to that block's ro
 | `category` | always | the wall's category |
 | `thickness` | always | mm |
 | `points[]` | always | the centreline's vertices `{ x, y }` in mm, as resolved and not rounded; a curved edge puts `arc: { radius, dir, major? }` on the point it arrives at, as in Plan JSON |
-| `closed` | always | whether the last point joins the first |
+| `closed` | always | whether the wall requests a closing segment. Even when true, it adds a segment from the last point to the first only with at least three points |
 | `status` | when written | `existing`, `demolish` or `new`, as `wall_status` reports it |
 | `height` | when the plan authors a height | mm, the figure of `heights.walls[].height`. Absent when no `height` is written on the plan, a storey or a wall; absent too when the `heights` block is there for another reason (a `slab`, a `clear`, a datum, a ground level or a terrain), where `heights.walls[]` prints the default storey height |
 | `material` | on an authored wall with a hatch material of its own | the material's name |
@@ -2228,7 +2280,7 @@ piece, is `<wall>#2`.
 | `rooms[].routes` | Indices into `steps` for two such routes, or one shortest route, or `[]` if there is no route. A room with two direct exits uses them as its pair. In general, neither route of a pair has to be shortest. |
 | `steps[]` | `via` indexes the connector in `nodes`, `to` indexes the destination in `nodes`, and `next` indexes the remaining route in `steps`. At the exit both `to` and `next` are `null`. |
 | `rooms[].no_route` | With no route: `"lift-only"` when a lift would lead out, else `"no-way-out"`. |
-| `not_walked[]` | What the graph leaves out, with a `reason`: `lift`; `on-one-storey` (a stair, lift or escalator drawn on one storey only); `ambiguous` (a connector touching three or more rooms); `onto-roof`; `no-ground-drawn`; `enclosure-not-read`; `onto-unwalkable-ground`; `joins-nothing`; and `stop-in-no-room` (a stair's stop that stands in no room: the stair is walked between its stops, and the stop is joined to nothing it stands on). Absent when empty. |
+| `not_walked[]` | What the graph leaves out, with a `reason`: `lift`; `on-one-storey` (a stair, lift or escalator drawn on one storey only); `ambiguous` (the wall probes could not resolve a junction or a gap between two rooms on one face of a thick wall, as in `edges[].ambiguous`); `onto-roof`; `no-ground-drawn`; `enclosure-not-read`; `onto-unwalkable-ground`; `joins-nothing`; and `stop-in-no-room` (a stair's stop that stands in no room: the stair is walked between its stops, and the stop is joined to nothing it stands on). Absent when empty. |
 
 Balconies and decks that touch are one place. It is named by the first of them in source order
 and carries that slab's kind (`balcony` or `deck`), so `to` can name another slab of the group
@@ -3045,8 +3097,25 @@ For two colliding door swings, `W_SWING_OBSTRUCTED` belongs to the **first**
 door in declaration order. For `W_LEAF_ACROSS_DOORWAY`, put the prefix on the
 door whose open leaf blocks the other doorway, whichever door was written first.
 
-The first matching warning stays in the report. Its `expectation.span` points back to the
-prefix. Strict checks and `next` skip it. Scores and evaluation still count it.
+The first matching warning stays in the report by default. Its `expectation.span` points back
+to the prefix. Strict checks and `next` skip it. Scores and evaluation still count it.
+
+For the first listed warning on a standalone element that can still take an `expect`
+prefix, `archlang lint` prints one example at the end. If the warning is intentional,
+paste the example just before the element, on the same line or the line above it,
+and replace the sample reason with your own.
+Check `archlang explain W_ROOM_TOO_SMALL` or the [error catalogue](error-codes.md)
+to see which statements can take a particular code.
+
+Add `--hide-expected` to `lint`, `validate` or `compile` to replace matched warnings with a
+count. The command still uses the full report for totals, `--strict` and the exit status.
+A stale prefix still raises `W_EXPECT_UNFULFILLED`. Only `compile --strict` runs lint
+during export.
+
+For an editor reading standard input, run `archlang validate - --json --quiet --hide-expected`.
+The `diagnostics` list omits matches. Only with this flag does `hidden_expected`
+count the omitted warnings, including zero, after any stage, code or severity filter.
+The `summary` and `next` fields stay the same.
 
 `archlang preview --review --json` keeps the warning text in `marks[].message`.
 Only a match adds `expectation` to the mark. Its `span` locates the prefix in the
@@ -3057,7 +3126,8 @@ Reasons longer than 200 UTF-16 units are cut at a character boundary and end in
 describes one mark.
 
 The review legend, the playground's Checks lists and Lint panel, and VS Code label
-the warning **Expected**. They and the terminal strip control characters, including
+the warning **Expected**. VS Code shows it as a hint with the reason and offers no
+quick fix for it. These views and the terminal strip control characters, including
 bidirectional controls, from displayed reasons. If no text remains, the label stays.
 For a custom view, request `lint(source, { includeExpectationReason: true })` and call
 `displayExpectationReason(d.expectation?.reason)` before escaping the text for the view.
@@ -3482,7 +3552,7 @@ writes one Plan JSON file per storey (`plan.L1.json`, `plan.L2.json`, …).
 | `sill` and `head` on doors and windows | the openings in `describe --json`, once any height clause is written |
 | `wall` statements | `compile -f json` (Plan JSON) `walls[]`: `id`, `category`, `points`, `thickness`, `closed`, and `height` once any height clause is written |
 | `walls from rooms` | Plan JSON keeps the statement (`walls_from_rooms`), not the walls it derives; `describe --json` `derived_walls[]` names each derived wall, for example `exterior`, or `a\|b` between two rooms (a later run adds `#2`, a split run `~2`) |
-| `stair` and `landing … winders <n>` | `describe --json` gives `verticals[]` (per storey in `levels[]`), with `winders` on each landing that has them. With `--facts stairs`, `stairs[]` adds each flight's treads and risers, the riser height where available, a winder's going on the walking line and each landing's `after_riser` and `level_mm` or `level_omitted` (§ Stairs). |
+| `stair` and `landing … winders <n>` | `describe --json` gives `verticals[]` (per storey in `levels[]`), with `winders` on each landing that has them. With `--facts stairs`, `stairs[]` adds each flight's treads and risers, the riser height where available, a winder's going on the walking line and each landing's `after_riser` and `level_mm` or `level_omitted`. For a stair arriving under a roof, see § Stairs for `under_roof` and the reasons a measurement may be omitted. |
 
 **Note on winder stairs:** Carpenters commonly follow a rule of thumb of one winder per three risers
 when designing winding stairs. This is a practical guideline, not a code default in ArchLang.

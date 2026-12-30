@@ -69,7 +69,7 @@ import { instancePlacesOf } from "../ir/side-table-reads.js";
 import { lex, type Token } from "../lexer.js";
 import { splitDatum } from "../room-datums.js";
 import { listSteps, reserveRoofHosts, type StatementIndex } from "./depends.js";
-import { walkExprs } from "./statement-reads.js";
+import { walkExprs } from "./statement-names.js";
 
 /** How a position was written (the module header says what each means). */
 export type ProvenanceHow = "literal" | "computed" | "relative" | "derived" | "unknown";

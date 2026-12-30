@@ -119,7 +119,8 @@ render a plan to SVG/DXF/TXT/PDF/PNG, or to Plan JSON
 | `--quiet, -q` | suppress human messages on stderr |
 | `--combine-levels` | draw every storey of a multi-storey plan in one SVG or PNG, each under its title at one scale (at most 24 storeys): a preview, not a sheet. A plan with no `level` blocks is drawn as without the flag; not with --level, --view or another format |
 | `--view <iso\|axon>` | DEPRECATED (removed in 2.0; ArchLang draws plans) — render an illustrative axonometric of the building instead of the plan (iso = true isometric, axon = the 30/60 plan oblique) — a picture, never a measured drawing: no scale, no title block, no dimensions, and `describe`/`lint` are unaffected |
-| `--strict, --fail-on-warning` | check compile and lint warnings across the whole plan and export warnings on the storeys it renders; a warning exits 2 before writing; a plan with compile errors still writes its --error-svg card |
+| `--hide-expected` | omit warnings matched by expect and count them (--json: hidden_expected). Totals and exit status stay the same. Only --strict runs lint during compilation |
+| `--strict, --fail-on-warning` | check compile and lint warnings across the whole plan and export warnings on the storeys it renders; an unexpected warning exits 2 before writing; a plan with compile errors still writes its --error-svg card |
 
 **Examples**
 
@@ -357,6 +358,7 @@ parse + resolve + lint, no render (is it valid & sound?)
 | Flag | Does |
 | --- | --- |
 | `--strict, --fail-on-warning` | unexpected warnings fail too (exit 2) |
+| `--hide-expected` | omit warnings matched by expect and count them (--json: hidden_expected). Totals and exit status stay the same |
 | `--graph <graph.json>` | also check which rooms the plan joins, by a door or a cased opening or, between storeys, a stair or lift, against an intended graph (bare dict or {input_graph:{…}}); write L1/hall for a repeated id. A mismatch or shared label fails the check (exit 2). Use an id from graph.ambiguous_rooms[].write |
 | `--intent <intent.json>` | gate the plan against a brief's intent JSON; a failing gating assertion (room count/existence/area/windows) → exit 2. Adjacency/reachability score but never gate. Composes with --graph. |
 | `--feedback` | with --intent, append a deterministic per-violation correction prompt (advisory data, never applied) |
@@ -389,6 +391,9 @@ $ archlang validate plan.arch --stage rooms --json
 
 # read only the blocking errors; `ok` and the exit code still weigh every diagnostic
 $ archlang validate plan.arch --severity error --json
+
+# read stdin and list only outstanding diagnostics for an editor
+$ archlang validate - --json --quiet --hide-expected
 ```
 
 ### `archlang describe`
@@ -504,6 +509,7 @@ architectural soundness warnings
 | --- | --- |
 | `--profile <residential-basic\|accessibility-advisory\|cn-residential-advisory\|uk-residential-advisory\|us-residential-advisory>` | advisory ruleset |
 | `--strict, --fail-on-warning` | unexpected warnings fail (exit 2) |
+| `--hide-expected` | omit warnings matched by expect and count them (--json: hidden_expected). Totals and exit status stay the same |
 | `--rules` | print the ruleset in force and each number's source; takes no plan |
 | `--code <CODE[,CODE…]>` | show only diagnostics with these codes — a DISPLAY filter: the exit code and `ok` still come from the unfiltered set |
 | `--severity <error\|warning>` | show only diagnostics of this severity — a DISPLAY filter, like --code (never changes the exit code) |
@@ -549,7 +555,7 @@ $ archlang ast plan.arch --json
 
 completion items in scope at a source offset (the LSP completion() core)
 
-**Input:** `<file.arch|->` · **Output:** { items: [...] } completion items; exits 0 on a plan that does not parse (items are still offered; run `archlang validate --json` for the diagnostics)
+**Input:** `<file.arch|->` · **Output:** { ok: true, items: [...] } with `--json`. Show each item's `label`. Insert its `insertText` when present, otherwise its `label`. For example, `fill` can insert `fill "#b9d9fa"` after a zone id. Even if the plan does not parse, the command offers completions and exits 0. Run `archlang validate --json` for diagnostics.
 
 | Flag | Does |
 | --- | --- |
@@ -901,8 +907,8 @@ print the full bundled agent context (spec + workflow + CLI + errors)
 
 | Flag | Does |
 | --- | --- |
-| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 233 KB bundle (default, unchanged) |
-| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 233 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 61 KB; errors = the diagnostic catalog, 107 KB) |
+| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 234 KB bundle (default, unchanged) |
+| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 234 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 62 KB; errors = the diagnostic catalog, 107 KB) |
 | `--for <topic,…>` | print up to 8 comma-separated spec topics by section (rules, start, structure, clauses, scripting, keywords, cli, examples) or element keyword (door, furniture, …). Openings, furniture, stairs and storeys include typed signatures. For rules,start alone, plain text adds a final score --taste tip. JSON omits it. Unknown names list all topics and suggest close matches. |
 | `--json` | structured result on stdout, messages on stderr |
 
@@ -915,7 +921,7 @@ $ archlang context
 # one screen for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes
 $ archlang context --level starter
 
-# just the diagnostic catalog (107 KB) — read one section instead of paying for the whole 233 KB bundle
+# just the diagnostic catalog (107 KB) — read one section instead of paying for the whole 234 KB bundle
 $ archlang context --section errors
 
 # just the door and furniture lines of the spec, each with its clauses, codes and an error corrected

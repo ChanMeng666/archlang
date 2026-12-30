@@ -23,7 +23,7 @@ import { ON_LINE_MM, openingOnLine, standingPoint } from "../geometry/band.js";
 import type { RWall, RRoom, RDoor, RWindow, ROpening, ResolvedElement, ResolvedPlan } from "./types.js";
 import type { Entry, ElementBudget } from "./expand.js";
 import { MAX_ELEMENTS, stampProvenance } from "./expand.js";
-import { isPluginElement, thawed, yieldedWalls } from "./side-tables.js";
+import { carryPrefix, isPluginElement, thawed, yieldedWalls } from "./side-tables.js";
 import { elementFrames } from "../expr.js";
 import { pushAll } from "../many.js";
 import { idSpanOf, type IdDecl } from "../id-spans.js";
@@ -342,9 +342,8 @@ export function chargeDerivedElements(
  *  across component instances. */
 export function assignIds(entries: Entry[], registry: Registry, diagnostics: Diagnostic[]): void {
   const seen = new Set<string>();
-  // For "first declared here" (card AF1), only declarations in the compiled source: this diagnostic
-  // carries no `file`, so neither may its related span. The earliest one of each id, and for each
-  // duplicate the earliest one seen before it (another declaration, the one it duplicates).
+  // AF1 notes compare only declarations in the compiled source. Keep the earliest one
+  // of each id, and for each duplicate the earliest one seen before it.
   const earliest = new Map<string, Span>();
   const dups: [Diagnostic, string, Span?][] = [];
   const assignId = (provided: string, prefix: string, idx: number, span?: Span, file?: string): string => {
@@ -353,7 +352,7 @@ export function assignIds(entries: Entry[], registry: Registry, diagnostics: Dia
       const e = earliest.get(provided);
       if (seen.has(provided)) {
         const d: Diagnostic = { severity: "error", message: `Duplicate id "${provided}"`, code: "E_DUP_ID", span };
-        diagnostics.push(d);
+        diagnostics.push(stampProvenance(d, undefined, file));
         if (here) dups.push([d, provided, e]);
       }
       if (here && !(e && e.start <= here.start)) earliest.set(provided, here);
@@ -422,25 +421,25 @@ export function markPlacement(r: ResolvedElement, node: AstElement, fromStrip: b
               : "absolute";
       return;
     }
-    // Kinds `describe().freedom` does not place: no `_placement`.
-    case "wall":
-    case "dim":
-    case "column":
-    case "stair":
-    case "elevator":
-    case "escalator":
-    case "roof":
-    case "void":
-    case "outdoor":
-    case "fence":
-    case "walls":
-    case "section":
-    case "route":
-    case "roof_window":
-      return;
     default: {
-      // A new element kind with no case fails the typecheck here.
-      const unhandled: never = r;
+      // Kinds `describe().freedom` does not place. A new kind still fails the type check.
+      const unhandled: {
+        kind:
+          | "wall"
+          | "dim"
+          | "column"
+          | "stair"
+          | "elevator"
+          | "escalator"
+          | "roof"
+          | "void"
+          | "outdoor"
+          | "fence"
+          | "walls"
+          | "section"
+          | "route"
+          | "roof_window";
+      } = r;
       void unhandled;
     }
   }
@@ -488,14 +487,14 @@ export function afterDemolition(
     const o = el as RDoor | RWindow | ROpening;
     const target = hostWallOf(seg, standingWalls);
     if (!target) continue;
-    const copy = copies.get(target) ?? { ...target, openings: [...target.openings] };
+    const copy = copies.get(target) ?? carryPrefix(target, { ...target, openings: [...target.openings] });
     // On the new host's line, from the point it was written at, as `settleOnLine` puts it on the first.
     const written = o._written ?? o.at;
     const on = openingOnLine(written, seg);
     const { _written: _, jambs: _old, ...rest } = o;
     const form = seg.arc ? { jambs: o.kind === "window" ? "radial" : "parallel" } : {};
     const place = on ? { at: on, _written: written } : { at: written };
-    const stands = { ...rest, ...place, ...form, host: seg } as RDoor | RWindow | ROpening;
+    const stands = carryPrefix(o, { ...rest, ...place, ...form, host: seg } as RDoor | RWindow | ROpening);
     copy.openings.push({
       at: place.at,
       width: o.width,
@@ -568,7 +567,7 @@ export function settleOnLine(
     if ((el.kind !== "door" && el.kind !== "window" && el.kind !== "opening") || !el.host) continue;
     const at = standingPoint(el);
     if (at === el.at) continue;
-    const own = thawed(el);
+    const own = carryPrefix(el, thawed(el));
     own._written = el.at;
     own.at = at;
     if (own === el) continue;
@@ -586,7 +585,7 @@ export function registerOpenings(elements: ResolvedElement[], walls: RWall[]): v
       let wall = wallOfSegment(el.host);
       if (wall && !Object.isExtensible(wall.openings)) {
         // A plugin froze the list (RM9.311): the wall, or its copy when it is frozen too, takes a new one.
-        const own = thawed(wall);
+        const own = carryPrefix(wall, thawed(wall));
         own.openings = [...own.openings];
         walls[walls.indexOf(wall)] = own;
         wall = own;

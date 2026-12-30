@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
-import { describe as describeArch } from "../../src/index.js";
-import { DRAG_SLOP, type HitBox, isDragNotClick, pickSmallestContaining } from "../src/interact.js";
+import { JSDOM } from "jsdom";
+import { describe, expect, it, vi } from "vitest";
+import { compile, describe as describeArch } from "../../src/index.js";
+import { DRAG_SLOP, type HitBox, isDragNotClick, mountInteract, pickSmallestContaining } from "../src/interact.js";
 
 const example = (name: string) =>
   readFileSync(new URL(`../../examples/${name}.arch`, import.meta.url), "utf8").replace(/\r\n?/g, "\n");
@@ -9,6 +10,55 @@ const example = (name: string) =>
 const room = (id: string, x: number, y: number, w: number, h: number): { id: string; bbox: HitBox } => ({
   id,
   bbox: { x, y, w, h },
+});
+
+it("checks demolition behind both room fills while labels, doors, windows and furniture keep their clicks", () => {
+  const result = compile(example("showcase/renovation"), { annotate: true, accessible: true });
+  expect(result.errors).toEqual([]);
+  const { window } = new JSDOM(`<div id="viewport"><div id="stage">${result.svg}</div></div>`);
+  vi.stubGlobal("document", window.document);
+  try {
+    const viewport = document.getElementById("viewport")!;
+    const stage = document.getElementById("stage")!;
+    const pick = vi.fn();
+    mountInteract({ viewport, stage, getRooms: () => [], pick, onRoomClick: vi.fn() });
+    // Supply the browser's geometry answers for a point inside x_kitchen.
+    // Exercise the actual annotated nodes and the viewport's click routing.
+    const point = { x: 1700, y: 3400 };
+    Object.assign(stage.querySelector("svg")!, {
+      getScreenCTM: () => ({ inverse: () => ({}) }),
+      createSVGPoint: () => ({ matrixTransform: () => point }),
+    });
+    const outline = stage.querySelector("#A-WALL path[stroke-dasharray]")!;
+    Object.assign(outline, { isPointInFill: () => true });
+    const click = (selector: string) => {
+      const hit = stage.querySelector(selector)!;
+      expect(hit).not.toBeNull();
+      document.elementFromPoint = () => hit;
+      pick.mockClear();
+      viewport.dispatchEvent(new window.MouseEvent("click", { clientX: point.x, clientY: point.y }));
+      expect(pick).toHaveBeenCalledOnce();
+      return hit;
+    };
+    for (const tag of ["polygon", "path"]) {
+      const floor = click(`${tag}[data-arch-id="r_kdl"]`);
+      expect(floor.hasAttribute("data-arch-primary")).toBe(tag === "polygon");
+      const demolitionPen = Number(outline.getAttribute("stroke-width"));
+      expect(pick).toHaveBeenCalledWith({ point, demolitionPen, room: floor });
+    }
+    for (const selector of [
+      'text[data-arch-id="r_kdl"]',
+      '[data-arch-kind="door"]',
+      '[data-arch-kind="window"]',
+      '[data-arch-kind="furniture"]',
+    ]) {
+      const shape = click(selector);
+      expect(pick.mock.calls[0][0]).toBe(shape);
+    }
+  } finally {
+    vi.unstubAllGlobals();
+    window.close();
+  }
 });
 
 describe("pickSmallestContaining", () => {

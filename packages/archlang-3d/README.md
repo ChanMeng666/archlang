@@ -138,8 +138,10 @@ that round to zero.
 
 The top level follows the drawn building outline, including a full-height jamb lining.
 A sheet counts doors, windows and passages cut short under a pitched roof or an upper slab.
-A passage without a written `head` ends with its wall. Writing `head` at wall height requests
-that specific height.
+A passage without a written `head` uses the nominal wall height. If a gable raises a
+3000 mm wall above the passage, the opening still ends at 3000 mm. A lower roof or slab
+can shorten the opening without adding it to the count. Writing `head` at wall height
+requests that specific height.
 
 `--side` takes `north`, `south`, `east` or `west` when the plan's north is a whole quarter turn, and the
 plan sheet's own `top`, `bottom`, `left` or `right` on every plan.

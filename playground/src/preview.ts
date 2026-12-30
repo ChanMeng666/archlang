@@ -6,7 +6,7 @@
  * only has to hand it each freshly compiled SVG.
  */
 import { type ContentRect, createPanZoom, type ViewTransform } from "./pan-zoom.js";
-import { mountInteract } from "./interact.js";
+import { mountInteract, type PlanHit } from "./interact.js";
 import { mountRoomCard, type RoomSource } from "./room-card.js";
 import { mountRoomIndex } from "./room-index.js";
 import { parseViewBox, stageFrame } from "./stage-frame.js";
@@ -86,8 +86,8 @@ interface PreviewOpts {
   roomSource: (shape: Element) => RoomSource;
   /** Move the editor caret to a UTF-16 source offset (a room card's Jump to source). */
   jumpToOffset: (offset: number) => void;
-  /** A click on a drawn shape, with its id, kind and span (card RM9.64). */
-  pick: (shape: Element) => void;
+  /** A click on an annotated shape, or a plan point on the merged wall layer. */
+  pick: (shape: PlanHit) => void;
   /** Re-render the preview when the "Paths" overlay toggle flips. */
   onPathsChange: () => void;
 }
@@ -101,7 +101,7 @@ export function createPreview(opts: PreviewOpts): Preview {
   const { isEditing, roomSource, jumpToOffset } = opts;
 
   // Pan/zoom controller for the preview (created once; survives every re-render).
-  const pz = createPanZoom(viewport, stage);
+  const pz = createPanZoom(viewport, stage, viewport.querySelector<HTMLElement>(".pz-overlay") ?? undefined);
 
   // "Paths" circulation overlay — off by default; a diagnostic aid shown in the
   // preview only (exports re-compile without it, so downloads stay clean).

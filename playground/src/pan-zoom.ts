@@ -181,7 +181,7 @@ export interface PanZoom {
  * @param viewport  the clipping box (overflow: clip, position: relative)
  * @param stage     the transformed wrapper holding the <svg>
  */
-export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoom {
+export function createPanZoom(viewport: HTMLElement, stage: HTMLElement, overlay?: HTMLElement): PanZoom {
   let scale = 1;
   let tx = 0;
   let ty = 0;
@@ -212,6 +212,9 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
   const apply = () => {
     drawn = `translate(${tx}px, ${ty}px) scale(${scale})`;
     stage.style.transform = drawn;
+    // refitFrom lays out the start and sets the destination in the same task.
+    // The persistent overlay must get both writes, even while it is empty.
+    if (overlay) overlay.style.transform = drawn;
     if (!gliding) return;
     // A glide to where the drawing stands runs no transition, so nothing would ever end it.
     if (drawn === from) landed();

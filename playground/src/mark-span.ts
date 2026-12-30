@@ -1,5 +1,5 @@
 /**
- * Which statement the caret names (card RM9.64): the span, out of the drawing's `data-span`s
+ * Which statement the caret names (card RM9.64): the span, out of the wall paths and the drawing's `data-span`s
  * (`compile(…, { annotate: true })`), that the editor marks and the drawing outlines. Pure, so it is
  * tested without a browser (`playground/test/mark-span.test.ts`); source-mark.ts runs it in the editor.
  *
@@ -30,32 +30,44 @@ export function commentStart(text: string): number {
   return -1;
 }
 
+/** The same indentation and comment rules narrow an on-demand wall lookup. */
+export function markPosition(caret: number, line: CaretLine) {
+  const { text, from } = line;
+  const hash = commentStart(text);
+  const code = hash < 0 ? text : text.slice(0, hash);
+  const first = code.search(/\S/);
+  const last = code.trimEnd().length;
+  const at = caret - from;
+  const commentOrBlank = first < 0 || (hash >= 0 && at > hash);
+  const pos = commentOrBlank ? caret : from + Math.min(Math.max(at, first), last);
+  return { pos, commentOrBlank };
+}
+
 /**
  * The span to mark for a caret at document position `caret` on `line`, out of `spans` (`start:end`
  * strings; repeats allowed), or null.
  *
  * Null when `stale` (the drawing is not of the text in the editor, so its spans do not index it), on
- * a blank line, on a comment or in the comment after a statement. A caret in the line's indentation
- * or after its last character counts as on its first or last character, so a click in the margin of
- * a line names that line's statement. Otherwise the innermost span that holds the caret (start and
+ * a blank line or in a comment, except inside a wall (every line between its braces counts).
+ * A caret in the line's indentation or after its last character counts as on its first or last
+ * character, so a click in the margin of a line names that line's statement.
+ * Otherwise the innermost span that holds the caret (start and
  * end inclusive, so a caret just after a statement is on it): the shortest, and of two equally short
  * the later one, the statement the caret is at the start of.
  */
-export function spanAtCaret(caret: number, line: CaretLine, spans: Iterable<string>, stale: boolean): string | null {
+export function spanAtCaret(
+  caret: number,
+  line: CaretLine,
+  spans: Iterable<string>,
+  stale: boolean,
+  walls?: ReadonlySet<string>,
+): string | null {
   if (stale) return null;
-  const { text, from } = line;
-  const hash = commentStart(text);
-  const code = hash < 0 ? text : text.slice(0, hash);
-  const first = code.search(/\S/);
-  if (first < 0) return null; // blank, or a comment line
-  const last = code.trimEnd().length;
-  const at = caret - from;
-  if (hash >= 0 && at > hash) return null; // in the comment after a statement
-  const pos = from + Math.min(Math.max(at, first), last);
+  const { pos, commentOrBlank } = markPosition(caret, line);
   let best: string | null = null;
   let bestStart = 0;
   let bestLen = Infinity;
-  for (const span of spans) {
+  for (const span of commentOrBlank ? (walls ?? []) : spans) {
     const [start, end] = spanRange(span);
     if (!(start <= pos && pos <= end)) continue;
     const len = end - start;
@@ -73,42 +85,15 @@ export function spanRange(span: string): [number, number] {
   return span.split(":").map(Number) as [number, number];
 }
 
-/**
- * What the lexer reads as code on `text` (one line): its comment cut, and each string literal's
- * contents blanked (with `\` escapes, as `commentStart`; a string never spans lines).
- */
-export function codeOf(text: string): string {
-  let out = "";
-  let inString = false;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (inString) {
-      if (c === "\\") {
-        i++;
-        out += "  ";
-      } else if (c === '"') {
-        inString = false;
-        out += c;
-      } else out += " ";
-    } else if (c === '"') {
-      inString = true;
-      out += c;
-    } else if (c === "#") return out;
-    else out += c;
-  }
-  return out;
-}
+/** Source opens on LF text even when a shared drawing was made from CRLF. */
+const editorText = (src: string) => src.replace(/\r\n?/g, "\n");
 
-let scanned: { text: string; has: boolean } | undefined;
-/**
- * Whether `text` holds an `import` statement: the keyword as code, never in a comment or a label.
- * An imported component's shapes carry spans into its library file, not into `text`. The last
- * text's answer is kept: every caret move asks again of the same text.
- */
-export function hasImport(text: string): boolean {
-  if (scanned?.text !== text)
-    scanned = { text, has: text.split(/\r\n?|\n/).some((line) => /\bimport\b/.test(codeOf(line))) };
-  return scanned.has;
+export const sameSource = (drawn: string, text: string): boolean => drawn === text || editorText(drawn) === text;
+
+/** Pass the editor both the expected document and its range. It still rejects intervening edits. */
+export function editorSelection(src: string, span: [number, number]) {
+  const text = editorText(src);
+  return { text, span: src === text ? span : editorRange(src, span) };
 }
 
 /**
@@ -119,12 +104,15 @@ export function hasImport(text: string): boolean {
  */
 export function spanInText(span: string, src: string, text: string): string | null {
   if (src === text) return span;
-  if (src.replace(/\r\n?/g, "\n") !== text) return null;
+  if (!sameSource(src, text)) return null;
+  return editorRange(src, spanRange(span)).join(":");
+}
+
+function editorRange(src: string, [start, end]: [number, number]): [number, number] {
   const at = (n: number) => {
     let crlf = 0;
     for (let i = src.indexOf("\r\n"); i !== -1 && i < n; i = src.indexOf("\r\n", i + 2)) crlf++;
     return n - crlf;
   };
-  const [start, end] = spanRange(span);
-  return `${at(start)}:${at(end)}`;
+  return [at(start), at(end)];
 }

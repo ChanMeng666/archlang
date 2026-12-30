@@ -67,17 +67,17 @@ check is a gap: say so in the PR.
 | `src/cursor.ts` `statementBodies` | nested statement lists (none for an element) | `tsc` (`nonElementKind` in the `default`) |
 | `src/statement-print.ts` `statementText` | the canonical printed form | `tsc` (TS2366, return type `Doc` with no `default`) |
 | `src/stages.ts` `ELEMENT_KIND_STAGES` | the authoring stage it is placed at | `tsc` (TS2741) |
-| `src/analyze/statement-reads.ts` `readsFrom` | the ids/axes it reads beyond its expressions (`describe --facts depends`, `impact`) | `tsc` (`nonElementKind`) |
+| `src/analyze/statement-reads.ts` `addStatementIds` | the ids/axes it reads beyond its expressions (`describe --facts depends`, `impact`) | `tsc` (`nonElementKind`) |
 | `src/analyze/symmetry.ts` `drawnRecs` | its footprint records, or why another record covers it | `tsc` (`const unhandled: never`) |
 | `src/datum.ts` `statementAuthorsHeights` | whether its source authors a height (`_heightsAuthored`) | `tsc` (`nonElementKind`) |
-| `src/ir/groups.ts` `markPlacement` | its `_placement` (`describe().freedom`), or none | `tsc` (`const unhandled: never`) |
+| `src/ir/groups.ts` `markPlacement` | its `_placement` (`describe().freedom`), or none | `tsc` (the explicit union of unplaced kinds) |
 
 ### Sets built from, or held to, `KIND_FACETS`
 
 `CROPPED` (`src/cli/review.ts`), `SHELL_KINDS` (`src/furnish.ts`), `STACKED_KINDS`
-(`src/keep-measure.ts`), `UNPROJECTED_KINDS` (`src/plan-json/to-json.ts`), `OPENING_KINDS` (`src/plan-json/from-json.ts`) and the label
-fallback of `elementLabelOf` (`src/scene-build.ts`) are built from the table: write the row, not
-the set. `VERTICAL_KINDS` (`src/vertical.ts`, a public tuple) and `STYLE_KEYS` (`src/theme.ts`,
+(`src/keep-measure.ts`), `UNPROJECTED_KINDS` (`src/plan-json/to-json.ts`), `OPENING_KINDS` (`src/plan-json/from-json.ts`) are
+built from the table. The label fallback of `elementLabelOf` reads its `LABEL_FIELDS` column
+(`src/elements/drawing-facets.ts`). TypeScript checks it against every row. `VERTICAL_KINDS` (`src/vertical.ts`, a public tuple) and `STYLE_KEYS` (`src/theme.ts`,
 whose key order feeds the generated spec) are held to it by `test/element-facets.test.ts`.
 A kind marked `unprojected` needs a `DROPPED_WORDS` entry (`src/cli/serialize.ts`): `tsc`, since
 that table is a `Record` over `PlanJsonDroppedClause`.

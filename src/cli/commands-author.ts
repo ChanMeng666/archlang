@@ -32,6 +32,7 @@ import { parse } from "../parser.js";
 // `fmt` needs to know when the formatter refused a source (AF6); `format()` on the public
 // surface returns the text alone, so the CLI reaches for the checked form directly.
 import { formatChecked } from "../format.js";
+import { sourceReprint } from "../diagnostics.js";
 import { repairErrors } from "../repair-check.js";
 // The W7 `while`→`for` fix is proved OUTSIDE `compile()` (see `src/while-fix.ts`'s
 // header): only `arch fix` and the MCP `fix` tool call it.
@@ -122,7 +123,7 @@ export function cmdComplete(args: Args, io: CliIo): number {
 export function cmdFmt(args: Args, io: CliIo): number {
   return withGuardedSource(io, args, "fmt", (read, input) => {
     const { source } = read;
-    const { formatted, parsed, diagnostics, refusal: reason } = formatChecked(source);
+    const { formatted, parsed, diagnostics, refusal: reason } = formatChecked(source, { preserveLineEndings: true });
     const changed = formatted !== source;
     const refusal = parsed ? {} : { refusal: reason, diagnostics: diagnostics.map((d) => diagnosticToJson(source, d)) };
     // Suppressed by `--quiet`, as `emitDiagnosticsHuman` is; the exit code still says it.
@@ -198,21 +199,31 @@ export function cmdRepair(args: Args, io: CliIo): number {
     // Compile in the output file's import context: relocating even an unchanged
     // plan can break a relative import. JSON above is a report and writes no plan.
     const fileOutput = target && target !== "-";
+    if (fileOutput && r.changed) {
+      const text = sourceReprint(source, r.source);
+      if (text === undefined) {
+        if (!args.quiet) io.stderr.write("Repair would turn a literal CR into a line break. Nothing was written.\n");
+        return EXIT.USER;
+      }
+      r.source = text;
+    }
     const inputDir = baseDirOf(io, input);
     const outputDir = fileOutput ? baseDirOf(io, target) : inputDir;
+    const relocated = inputDir.dir !== outputDir.dir;
+    const moved = relocated || inputDir.entry !== outputDir.entry;
     const world = makeNodeWorld(outputDir);
     const errors = compile(r.source, { world, noCache: true }).diagnostics.filter((d) => d.severity === "error");
     if (errors.length) {
       if (!fileOutput) io.stdout.write(source);
       if (!args.quiet) {
-        const inputErrors =
-          !r.changed && inputDir === outputDir ? errors : repairErrors(source, makeNodeWorld(inputDir)).errors;
+        const inputErrors = !r.changed && !moved ? errors : repairErrors(source, makeNodeWorld(inputDir)).errors;
         const inputError = inputErrors[0];
         if (inputError) {
           io.stderr.write(`  the input does not compile: ${inputError.code} — ${inputError.message}\n`);
         } else {
+          // Even without a furniture move the new name can turn an import into a cycle.
           const step =
-            inputDir !== outputDir ? "writing at the destination" : `moving ${r.changes.map((c) => c.id).join(", ")}`;
+            relocated || !r.changed ? "writing at the destination" : `moving ${r.changes.map((c) => c.id).join(", ")}`;
           io.stderr.write(`  ${step} would produce ${errors[0]!.code} — ${errors[0]!.message}\n`);
         }
         emitDiagnosticsHuman(io, r.source, errors, args.quiet);
@@ -303,7 +314,7 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
     const proven = proveWhileFixes(src, { world }, { compile: compiled, lint: linted });
     if (proven.length === 0) return ds;
     return ds.map((d) => {
-      if (d.code !== "W_WHILE_DEPRECATED" || !d.span) return d;
+      if (d.code !== "W_WHILE_DEPRECATED" || d.file !== undefined || !d.span) return d;
       const p = proven.find((x) => x.span.start === d.span!.start && x.span.end === d.span!.end);
       return p ? { ...d, fixes: [p.fix] } : d;
     });
@@ -475,7 +486,7 @@ function fixRefactor(
   const { source } = read;
   const r =
     request.kind === "relative-room"
-      ? relativeRoom(source, request.name, { world }, sha256Hex(source) === read.hash)
+      ? relativeRoom(source, request.name, { world }, read.lossless)
       : refactor(source, request, { world });
   const label = args.refactor ?? "";
 

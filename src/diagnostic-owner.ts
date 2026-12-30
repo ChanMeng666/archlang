@@ -8,6 +8,7 @@
  * One raised again from JSON has none, and is read by its text as before.
  */
 import type { Span } from "./diagnostics.js";
+import type { RoomPlacement } from "./ir/types.js";
 import type { FloorShape } from "./analyze/shared-floor.js";
 
 /** What was recorded of a diagnostic as it was raised. */
@@ -16,6 +17,11 @@ export interface DiagnosticOwner {
   level?: number;
   /** The plan's id of the element it was raised on. */
   id?: string;
+  /** Authorship facts for the lint footer, without retaining the resolved element. */
+  kind?: string;
+  placement?: RoomPlacement;
+  derived?: boolean;
+  prefixed?: boolean;
   /** The snapped clause, or the zero-based index in the written polygon, for impact. */
   snapClause?: "at" | "width" | "radius" | "vertices" | "exterior" | "partition" | number;
   /** The id of the other element it names, for one about two (`W_ROOM_OVERLAP`). */

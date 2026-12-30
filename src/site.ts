@@ -30,7 +30,8 @@
 import type { CompassWord, Hemisphere, SiteNode } from "./ast.js";
 import type { Point } from "./ast.js";
 import type { BBox, RoomBox } from "./analyze.js";
-import { pointInRoomBox } from "./analyze.js";
+import { pointInRoomBox, pointOnRoomEdge } from "./analyze.js";
+import { openingFacePoint } from "./analyze/connector-facts.js";
 import { wallFaceProbes } from "./geometry.js";
 import type { RWindow } from "./ir.js";
 import { LETTERS_CW, toCompass as d4ToCompass } from "./algebra/d4.js";
@@ -151,6 +152,26 @@ export function toCompass(pageFacing: CompassLetter, turns: 0 | 1 | 2 | 3): Comp
   return d4ToCompass(pageFacing, turns);
 }
 
+/** At 45 degrees prefer N/S, allowing for rounding on curves. */
+function normalFacing(x: number, y: number): CompassLetter {
+  return Math.abs(y) >= Math.abs(x) - 1e-6 ? (y < 0 ? "N" : "S") : x < 0 ? "W" : "E";
+}
+
+/** The outward direction is opposite the crossing into this room. On a
+ *  thick wall the closest side of a rectangle may be a different wall.
+ *  Keep the original probe for a bay that touches no edge. */
+export function openingFacing(
+  w: Pick<RWindow, "at" | "host">,
+  room: RoomBox | null,
+  planCenter: Point,
+  rooms: Map<string, RoomBox>,
+  tol: number,
+): CompassLetter {
+  const p = room && openingFacePoint(w, room, rooms, tol);
+  if (p) return normalFacing(w.at.x - p.x, w.at.y - p.y);
+  return windowFacingPage(w.at, room && pointOnRoomEdge(w.at, room, tol) ? room : null, w.host, planCenter, rooms);
+}
+
 /**
  * The **page-relative** direction a window's wall faces (its outward normal) — `"N"`
  * means "toward the top of the drawing", not (yet) compass north; the caller turns it by
@@ -198,12 +219,7 @@ export function windowFacingPage(
     if (onPlus !== onMinus) {
       // Outward is the side with no floor on it.
       const s = onPlus ? -1 : 1;
-      const ox = s * n.x;
-      const oy = s * n.y;
-      // A stated tie (|oy| == |ox|, i.e. a 45° wall) reads as N/S, matching the
-      // horizontal-first convention the host-room and fallback rules already use. To a millionth:
-      // the window's point on a curve is worked out, so its rounding differs from place to place.
-      return Math.abs(oy) >= Math.abs(ox) - 1e-6 ? (oy < 0 ? "N" : "S") : ox < 0 ? "W" : "E";
+      return normalFacing(s * n.x, s * n.y);
     }
   }
   const horizontal = host
