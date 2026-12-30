@@ -4483,7 +4483,7 @@ dim (0,6000)->(7000,6000) offset -500 text "7000"   # warning: the -500 offset p
 
 **Cause.** An endpoint already on the requested face stays there. Otherwise the nearest perpendicular wall in reach that crosses the measurement line takes priority. Each end counts for another half wall thickness at a corner. If none crosses, a nearby perpendicular wall end can still supply the face. A fully open `open between` boundary has no face. Without a wall the dimension uses the written point and warns.
 
-**Fix.** Drop `faces` or `clear` and write both endpoints directly. For a standing wall, you can instead put the endpoint on its centreline.
+**Fix.** Drop `faces` or `clear` and write both endpoints directly. For a straight wall across the line, you can instead put the endpoint on its centreline.
 
 ```arch static
 wall exterior thickness 200 { (0,0) (5000,0) (5000,4000) (0,4000) close }

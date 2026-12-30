@@ -135,7 +135,7 @@ export const DRAFTING_ENTRIES = defineEntries({
   W_DIM_NO_WALL: w(
     "A `dim faces`/`dim clear` endpoint has no wall to measure to.",
     "An endpoint already on the requested face stays there. Otherwise the nearest perpendicular wall in reach that crosses the measurement line takes priority. Each end counts for another half wall thickness at a corner. If none crosses, a nearby perpendicular wall end can still supply the face. A fully open `open between` boundary has no face. Without a wall the dimension uses the written point and warns.",
-    "Drop `faces` or `clear` and write both endpoints directly. For a standing wall, you can instead put the endpoint on its centreline.",
+    "Drop `faces` or `clear` and write both endpoints directly. For a straight wall across the line, you can instead put the endpoint on its centreline.",
     "wall exterior thickness 200 { (0,0) (5000,0) (5000,4000) (0,4000) close }\ndim faces (0,9000)->(5000,9000) offset 600   # warning: nothing to project onto at y9000",
     "wall exterior thickness 200 { (0,0) (5000,0) (5000,4000) (0,4000) close }\ndim faces (0,2000)->(5000,2000) offset 600   # fixed: each endpoint on the centreline of a wall it runs into",
   ),
