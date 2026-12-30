@@ -196,6 +196,7 @@ suite("a compile job without the reader of the site keeps", () => {
 
   it("loads the reader on a face keyword, then retries the same drawing with resolved axes", async () => {
     expect(await siteKeepsUrlFor(measured)).toBe(SITE_KEEPS_URL);
+    expect(siteKeepsUrlFor(measured.replace("face left", "face # side\n left"))).toBe(SITE_KEEPS_URL);
     for (const side of ["left", "right"])
       expect(siteKeepsUrlFor(measured.replace("left {", `${side} # turn\n  # next\r\n {`))).toBe(SITE_KEEPS_URL);
     expect(siteKeepsUrlFor("keep site coverage max 40%")).toBe(SITE_KEEPS_URL);

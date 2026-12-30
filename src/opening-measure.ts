@@ -169,7 +169,7 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
           };
           if (!result.ok && (result.reason === "missing-face" || result.reason === "unsupported-meeting")) {
             const text = check(centre, width, false);
-            if (text) hints.push(`If you measured from ${origin} itself, write \`${text}\`.`);
+            if (text) hints.push(`If you measured from ${origin.replace("this ", "the ")} itself, write \`${text}\`.`);
           } else if (code === "E_ATTACH_POS_RANGE") {
             move(end - (direction * width) / 2);
           } else if (grid && snap(centre) !== centre) {
@@ -235,7 +235,10 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
             // A far jamb beyond the run can still have a sound near jamb.
             // Check a smaller width from that same near jamb, including the last nib.
             fault = judgeLanding(centre, width, bodies, run, !!relation.edge, flush, { ...ctx, walls }).fault ?? null;
-            return reject("The full opening must fit on its run.", "E_OPENING_NIB");
+            return reject(
+              `Width ${plainDigits(width)} does not fit here. The full opening must fit on its run.`,
+              "E_OPENING_NIB",
+            );
           }
           const largest = direction * (end - hook) - width;
           return reject(
@@ -282,6 +285,17 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
     return { at: point(centre), host, measured: { _jamb: { ...reading, run, faceWallIds, supportWallId, editable } } };
   }
   return {
+    // A room id can be much longer than its preview. Preserve the original
+    // code and location without quoting either the name or its suggested spelling.
+    reference:
+      word.length <= 80
+        ? undefined
+        : ({ severity, code, span }: Diagnostic): Diagnostic => ({
+            severity,
+            code,
+            span,
+            message: code === "E_UNKNOWN_REF" ? "Unknown room in the measured edge." : "Cannot read this room edge.",
+          }),
     wall(attach: OpeningAttach, segs: readonly WallSegment[], total: number, raw: number, what: string) {
       const s = segs[0];
       if (segs.length !== 1 || !s)

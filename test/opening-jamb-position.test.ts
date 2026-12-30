@@ -23,6 +23,46 @@ it("keeps to, face and jamb as names, including the old centre and step count", 
   );
 });
 
+it.each(["to", "jamb", "face"])("allows a call and an assignment named %s after a complete position", (name) => {
+  const src = `plan "Old" {
+    let ${name} = 1000
+    component ${name}() { column at (0,0) size 300x300 }
+    ${wall}
+    window on w at ${name} from start width 800
+    ${name} = 2000
+    window on w at ${name} from start width 800
+    ${name}()
+  }`;
+  expect(compile(src).errors).toEqual([]);
+  expect(
+    resolveAll(parse(src).plan!)
+      .ir.elements.filter((e) => e.kind === "window")
+      .map((e) => e.at.x),
+  ).toEqual([1000, 2000]);
+});
+
+it("refuses a wall and room-edge collision and leaves open between without positions", () => {
+  const src = `plan "Ambiguous" {
+    room id=a at (0,0) size 4000x3000
+    component wing() { wall id=top exterior thickness 200 { (0,0) (4000,0) } }
+    place wing() as a at (0,0)
+    window on a.top at 600 from start to jamb width 800
+  }`;
+  expect(compile(src).diagnostics.map((d) => d.code)).toContain("E_DATUM_NAME");
+  expect(
+    parse(
+      'plan "p" { walls from rooms exterior 200 partition 100 { open between a and b at 600 from end to jamb } }',
+    ).diagnostics.map((d) => d.code),
+  ).toContain("E_PARSE");
+});
+
+it("keeps near-jamb diagnostics within bounded work", () => {
+  const src = source("600 from " + "x".repeat(60000) + ".top to jamb");
+  const result = compile(src);
+  expect(result.diagnostics.map((d) => d.code)).toContain("E_UNKNOWN_REF");
+  expect(JSON.stringify(result.diagnostics).length).toBeLessThan(1000);
+});
+
 it.each(["start", "end", "face start", "face end", "face a.top", "face.top", "face face.top"])(
   "round-trips the expression and the measured origin %s across line breaks",
   (origin) => {

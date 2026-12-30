@@ -251,7 +251,7 @@ function readEdge(
   chargeSteps(1);
   const d = splitDatum(name);
   const access = ctx.datums;
-  const v = d && access?.read(name, span, reword);
+  const v = d && access?.read(name, span, ctx.tape?.reference ?? reword);
   if (v === null) return undefined;
   if (!d || v === undefined || !access) {
     ctx.diag(

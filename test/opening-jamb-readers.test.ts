@@ -2,6 +2,10 @@
 import { expect, it } from "vitest";
 import { compile, describe, lint, planFromJson, planToJson, makeVirtualWorld } from "../src/index.js";
 import { completion, definition, hover, rename } from "../src/lsp.js";
+import { diffPlans } from "../src/diff.js";
+import { impact } from "../src/impact.js";
+import { repair } from "../src/repair.js";
+import { suggestTopology } from "../src/suggest.js";
 import { format } from "../src/format.js";
 import { haus, inside, survey } from "./helpers/wall-survey.js";
 
@@ -88,6 +92,31 @@ it("keeps the dependencies of both equal faces, the gap, and the opening width",
   const d = compile(bad).diagnostics.find((x) => x.code === "E_OPENING_DATUM")!;
   expect(d.relatedSpans).toHaveLength(2);
   expect(d.message).toContain("100 and 150");
+});
+
+it("checks locks at the actual jambs and keeps an equivalent centre on the same host", () => {
+  const src = plan(flat);
+  const centre = src.replace("800 from face a.top to jamb", "1300 from start");
+  expect(diffPlans(src, centre)).toMatchObject({ ok: true, openings: [] });
+  expect(impact(src, centre, { lock: ["d"] }).lock).toMatchObject({ checked: true, ok: true });
+  const wider = src.replace("width 800", "width 1000");
+  expect(impact(src, wider, { lock: ["d"] }).lock).toMatchObject({ checked: true, ok: false });
+  expect(diffPlans(src, wider).openings).toContainEqual(expect.objectContaining({ id: "d", widthAfterMm: 1000 }));
+});
+
+it("keeps the measured lead while repairing a blocked landing", () => {
+  const src = plan(`grid 50
+    wall exterior thickness 200 { (0,0) (5000,0) (5000,5000) (0,5000) close }
+    room id=r at (0,0) size 5000x5000 label "R"
+    door on r.bottom at 450 from face start to jamb width 900 hinge left swing in
+    furniture chest at (700,4400) size 800x500`);
+  expect(lint(src).map((d) => d.code)).toContain("W_DOORWAY_BLOCKED");
+  const result = repair(src);
+  expect(result.changed).toBe(true);
+  expect(result.source).toContain("at 450 from face start to jamb width 900");
+  expect(compile(result.source).errors).toEqual([]);
+  expect(lint(result.source).map((d) => d.code)).not.toContain("W_DOORWAY_BLOCKED");
+  expect(suggestTopology(result.source)).toEqual([]);
 });
 
 it("keeps an attached entrance warning and prints a gap that clears it", () => {

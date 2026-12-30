@@ -41,6 +41,29 @@ it.each([
   expect(compile(src).svg).toBe(compile(src.replace(`800 from ${mark} to jamb`, `${y} from start`)).svg);
 });
 
+it("draws the same schedules and dimension chains as the two independent centre controls", () => {
+  const src = tape(`window id=sky on a.top at 600 from face end to jamb width 1200
+    door id=d between a and b at 800 from face a.top to jamb width 800`).replace(
+    "grid 0",
+    "grid 0 dims auto all schedule openings sizes",
+  );
+  const control = src
+    .replace("600 from face end to jamb", "1250 from end")
+    .replace("800 from face a.top to jamb", "1300 from a.top");
+  const out = compile(src);
+  expect(out.errors).toEqual([]);
+  expect(compile(control).errors).toEqual([]);
+  expect(out.svg).toEqual(compile(control).svg);
+  expect(out.scene).toEqual(compile(control).scene);
+  const thick = src.replace("partition 100", "partition 200");
+  expect(placed(thick, "sky").at.x).toBe(2700);
+  const polygon = src
+    .replace("at (0,0) size 4000x3600", "polygon (0,0) (2000,0) (4000,0) (4000,3600) (0,3600)")
+    .replace("right-of a", "at (4000,0)");
+  expect(placed(polygon, "sky").at.x).toBe(2750);
+  expect(placed(polygon, "d").at.y).toBe(1300);
+});
+
 it("keeps the first edge fixed for a change in width and moves with a meeting face", () => {
   expect(placed(shared(800, 801)).at.y).toBe(1300.5);
   expect(placed(shared(800, 1000)).at.y).toBe(1400);
@@ -95,8 +118,14 @@ it.each([800, 1000])("pastes only verified gap and width advice at width %i", (w
     expect(fixed).not.toBe(src);
     expect(compile(fixed).errors, fixed).toEqual([]);
   };
+  const slope = free("600 from face end to jamb", width).replace(
+    "window",
+    "wall partition thickness 100 { (0,0) (300,900) } window",
+  );
+  replay(slope, "at 600 from end to jamb");
   replay(free("600 from face end to jamb", width), "at 600 from end to jamb");
   replay(free(`${4001 - width} from end to jamb`, width), `at ${4000 - width} from end to jamb`, "E_ATTACH_POS_RANGE");
+  replay(shared(99, width, 0, "door", "face end"), "at 100 from face end to jamb", "E_OPENING_NIB");
   replay(shared(99, width), "at 100 from face a.top to jamb", "E_OPENING_NIB");
   replay(shared(3301 - width, width), `at ${3300 - width} from face a.top to jamb`, "E_OPENING_NIB");
   for (const gap of [750, 800]) replay(shared(775, width, 50), `at ${gap} from face a.top to jamb`);

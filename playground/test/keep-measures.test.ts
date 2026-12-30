@@ -106,7 +106,9 @@ suite("the measures of a plan's keeps, in the playground", () => {
     );
     for (const src of [PLAN, "keep\n  fixed a.left at 0", "for i in 0..1 { keep # why\n align a.top b.top }"])
       expect(writesKeep(src), src).toBe(true);
+    expect(keepMeasuresFor("window id=jamb on w at 600 width 800")).toBeUndefined();
     const load = keepMeasuresFor(PLAN);
+    expect(keepMeasuresFor("window on w at 600 from end to # measure\n jamb width 800")).toBe(load);
     expect(load).toBeInstanceOf(Promise);
     expect(keepMeasuresFor(PLAN)).toBe(load);
     expect(keepMeasuresFor('plan "N" { notes "Notes" }')).toBe(load);
