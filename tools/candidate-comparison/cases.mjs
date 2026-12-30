@@ -252,3 +252,83 @@ export function areaTrials() {
     overlap: netCoverage(fixture("overlap")),
   };
 }
+
+export const interrupted = `
+plan "Interrupted" {
+  room id=a at (0,0) size 9000x3000
+  wall id=w exterior thickness 200 { (0,0) (2200,0) (2200,-1000) (7600,-1000) (7600,0) (9000,0) (9000,3000) (0,3000) close }
+  room id=b at (2200,-1000) size 5400x1000
+  wall partition thickness 100 { (2200,0) (7600,0) }
+  door between a and b at center width 900 swing into a
+  window on w at 1100 width 1200
+}
+`.trim();
+
+function insertDoor(original, x) {
+  return `${original.slice(0, -1)}  door at (${x},0) width 900 wall w\n}`;
+}
+
+function doorDiagnostics(source) {
+  const drawing = compile(source);
+  const lint = lintWithCoverage(source);
+  const diagnostics = [...drawing.diagnostics, ...lint.diagnostics]
+    .filter((d) => d.severity === "error" || d.severity === "warning")
+    .map((d) => d.code);
+  return { diagnostics, unknown: lint.coverage ? [] : ["lint coverage"] };
+}
+
+export function doorPositions() {
+  const original = doorDiagnostics(interrupted);
+  const before = describe(interrupted).doors.length;
+  return {
+    original,
+    inputs: [500, 1100, 4500, 8300].map((x) => ({ id: x })),
+    generate: ({ id }) => insertDoor(interrupted, id),
+    exact(source) {
+      const { diagnostics, unknown } = doorDiagnostics(source);
+      const reasons = [...diagnostics];
+      const plan = describe(source);
+      const between = plan.doors[before]?.between;
+      if (!plan.ok || plan.doors.length !== before + 1 || !between) unknown.push("new door");
+      else if (between.length !== 2 || !between.includes("exterior") || !between.includes("a")) {
+        reasons.push("wrong connection");
+      }
+      return { diagnostics, between, reasons, unknown };
+    },
+  };
+}
+
+// A separate fit-only experiment on the first horizontal leg of the open wall.
+// The two grid points bracketing its midpoint maximise the smaller end clearance.
+function gridSource(leg, grid) {
+  return `plan "Grid" {
+    ${grid}
+    room id=a at (0,0) size 6000x3000
+    wall id=w exterior thickness 200 { (0,0) (${leg},0) (${leg},-1000) (6000,-1000) }
+  }`;
+}
+
+// Without snapping, both jambs must lie on the leg. Intersect the two
+// half-lines for the centre instead of inferring an interval from samples.
+export function continuousFit(leg) {
+  const draft = insertDoor(gridSource(leg, ""), leg / 2);
+  const door = resolvePlan(draft).ir?.elements.at(-1);
+  if (door?.kind !== "door") return { unknown: ["door width"] };
+  const lower = door.width / 2;
+  const upper = leg - lower;
+  return { lower, upper, shortfall: Math.max(0, lower - upper), fits: lower <= upper, unknown: [] };
+}
+
+export function gridPositions(leg = 1000) {
+  const source = gridSource(leg, "grid 200");
+  return {
+    inputs: [400, 600].map((x) => ({ id: x })),
+    generate: ({ id }) => insertDoor(source, id),
+    exact(draft) {
+      const door = resolvePlan(draft).ir?.elements.at(-1);
+      if (door?.kind !== "door") return { reasons: [], unknown: ["snapped door"] };
+      const margin = Math.min(door.at.x, leg - door.at.x) - door.width / 2;
+      return { width: door.width, margin, reasons: margin < 0 ? ["past leg"] : [], unknown: [] };
+    },
+  };
+}

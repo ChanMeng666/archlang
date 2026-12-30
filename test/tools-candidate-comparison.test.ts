@@ -1,11 +1,14 @@
 /** The offline candidate comparison checks hard requirements before ranking and reports only the points it measured. */
 import { expect, it, vi } from "vitest";
-import { compile } from "../src/index.js";
+import { compile, describe, lintWithCoverage } from "../src/index.js";
 import {
   bedroom,
+  continuousFit,
+  doorPositions,
   entrances,
   inspectBedroom,
   inspectStudio,
+  interrupted,
   inventoryTrials,
   scan,
   studio,
@@ -15,7 +18,7 @@ import {
 // @ts-expect-error plain JavaScript recipe
 import { choose, compare, measure, search } from "../tools/candidate-comparison/compare.mjs";
 // @ts-expect-error plain JavaScript recipe
-import { decisions, main } from "../tools/candidate-comparison/replay.mjs";
+import { decisions, doorTrials, main } from "../tools/candidate-comparison/replay.mjs";
 
 it("a clean window can move too far, and a short run cannot rule out the next position", () => {
   const { direct, screened, leaks, falseDrops, falseAccepts } = compare(windows());
@@ -339,4 +342,74 @@ it("preserves an inconclusive comparison even if both passes lose the same verdi
   expect(failed).toMatchObject({ stop: "unknown", recomputed: 0, candidates: 2 });
   expect(failed.rows[0].failedAt).toBe("screen");
   expect(search(problem, 0, false, () => true)).toMatchObject({ stop: "budget-stop", candidates: 0 });
+});
+
+// The pane occupies [500,1700]. Doors at 500 and 1100 overlap it.
+// The wall leaves y=0 from 2200 to 7600. Only [7850,8750] fits the last leg.
+it("checks the interrupted wall in both orders against direct edits of the original", () => {
+  const { original, limited, forward, reverse, grid, wider, continuous, short } = doorTrials();
+  expect(original).toEqual({ diagnostics: ["W_NO_ENTRANCE"], unknown: [] });
+  expect(limited).toMatchObject({ stop: "budget-stop", candidates: 3, accepted: [] });
+  expect(limited.rows).toEqual(forward.rows.slice(0, 3));
+  const direct = [];
+  for (const x of [500, 1100, 4500, 8300]) {
+    const source = interrupted.replace(/}$/, `door at (${x},0) width 900 wall w\n}`);
+    const drawing = compile(source);
+    const lint = lintWithCoverage(source);
+    const plan = describe(source);
+    expect(lint.coverage).toBeTruthy();
+    expect(plan.ok).toBe(true);
+    expect(plan.doors).toHaveLength(2);
+    const diagnostics = [...drawing.diagnostics, ...lint.diagnostics].map((d) => d.code);
+    const between = plan.doors[1]!.between;
+    direct.push({ id: x, diagnostics, between, unknown: [] });
+  }
+  expect(direct[0]!.diagnostics).toContain("W_OPENING_OVERLAP");
+  expect(direct[1]!.diagnostics).toContain("W_OPENING_OVERLAP");
+  expect(direct[2]!.diagnostics).toContain("W_DOOR_OFF_WALL");
+  expect(direct[3]).toMatchObject({ diagnostics: [], between: ["exterior", "a"] });
+  const feasible = direct.filter((r) => !r.diagnostics.length && r.between?.slice().sort().join("/") === "a/exterior");
+  expect(feasible.map((r) => r.id)).toEqual([8300]);
+  expect(forward.rows).toMatchObject(direct);
+  expect(reverse.rows).toMatchObject([...direct].reverse());
+  expect(forward.rows[2].reasons).toContain("wrong connection");
+  for (const pass of [forward, reverse]) {
+    expect(pass).toMatchObject({ stop: "exhausted", candidates: 4, accepted: [8300] });
+  }
+
+  // On a 200 mm grid the width becomes 1000. At 400 or 600 one jamb
+  // overshoots by 100. A 1200 leg leaves 100 at both ends for x=600.
+  expect(grid).toMatchObject({
+    stop: "no-solution",
+    accepted: [],
+    rows: [
+      { id: 400, width: 1000, margin: -100 },
+      { id: 600, width: 1000, margin: -100 },
+    ],
+  });
+  expect(wider).toMatchObject({ stop: "exhausted", accepted: [600] });
+  expect(wider.rows[1].margin).toBe(100);
+  // Off grid, subtract 450 at each end. At 900 the bounds meet,
+  // at 850 the lower bound exceeds the upper by 50 for every centre.
+  expect(continuous).toMatchObject({ lower: 450, upper: 550, fits: true });
+  expect(continuousFit(900)).toMatchObject({ lower: 450, upper: 450, fits: true });
+  expect(short).toMatchObject({ lower: 450, upper: 400, shortfall: 50, fits: false });
+});
+
+// After the bad edit and two identical overlaps, the last slot still reaches
+// the clear leg. With only three attempts the clear leg stays unvisited.
+it("charges invalid edits and duplicate overlaps before resuming the door replay", () => {
+  const problem = doorPositions();
+  const inputs = [0, 1100, 1100, 8300].map((id) => ({ id }));
+  const replay = {
+    ...problem,
+    inputs,
+    generate: (input: { id: number }) => (input.id === 0 ? 'plan "Invalid" {' : problem.generate(input)),
+  };
+  const paused = search(replay, 4, false, (i: number) => i === 3);
+  expect(paused).toMatchObject({ stop: "cancelled", candidates: 3, recomputed: 3, accepted: [] });
+  expect(paused.rows[0].diagnostics.length).toBeGreaterThan(0);
+  expect(paused.rows[1].reasons).toContain("W_OPENING_OVERLAP");
+  expect(paused.rows[2]).toEqual(paused.rows[1]);
+  expect(paused.resume()).toMatchObject({ stop: "exhausted", candidates: 4, recomputed: 4, accepted: [8300] });
 });

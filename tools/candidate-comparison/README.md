@@ -2,7 +2,7 @@
 
 Which north window can move clear of a wardrobe? How much bathroom floor would a larger
 entry cost? Which strip of floor does each room gain or lose when the wall moves?
-Run the window, entry, width and net area examples from the checkout.
+Run the window, entry, door, width and net area examples from the checkout.
 
 ```sh
 npm run build
@@ -11,14 +11,14 @@ node tools/candidate-comparison/replay.mjs
 
 The script takes no arguments. It reads the five files in [example](example), uses the
 public package root and prints JSON to stdout. It makes no network requests and writes
-nothing. Exit 1 means the two paths disagree about an eligible candidate, a fixture
-could not be read, or an area comparison or coverage report has a nonempty `unknown`
-list. For an area gap the script still prints the JSON with the reason. An unexpected
+nothing. Exit 1 means the two paths disagree about an eligible candidate, a candidate
+operation failed in a comparison, a door check lacks evidence, a fixture could not be
+read, or an area comparison or coverage report has a nonempty `unknown` list. For an area gap the script still prints the JSON with the reason. An unexpected
 argument gives exit 2.
 
 ## Reading the replay
 
-Each problem lists the input order and the results of two methods. `direct` edits and
+The window and entry problems list the input order and the results of two methods. `direct` edits and
 checks every input. `screened` first tests necessary conditions specific to this drawing,
 then edits and checks **every survivor**. Each exact check includes compilation, lint,
 the original brief and `impact` against the original source. A lock must be checked and
@@ -32,6 +32,27 @@ for why a row never reaches a ranker.
 - `elapsedMs` times each complete pass, including the screen when used, edits, checks and
   collecting results. It excludes common fixture loading and enumeration, the comparison
   of passes, ranking and JSON output. Time never decides when to stop or which draft wins.
+
+## Interrupted wall and cancellation
+
+In `doors`, the original has `W_NO_ENTRANCE`. Each trial inserts one door into
+that original. The window overlaps the first two openings and the third misses the
+specified wall. Three attempts give `budget-stop`. In either order only 8300 mm
+connects the exterior to room a without a compiler or lint warning or error.
+
+The separate grid experiment checks jamb fit alone on the first leg of an open wall.
+Snapping 900 to 1000 mm requires a centre of exactly 500 on a 1000 mm leg.
+The nearest grid points are 400 and 600. Neither works. Widening the leg to
+1200 admits 600. Without snapping, the 900 mm door fits anywhere from 450 to
+550 on the original leg. On an 850 mm leg the bounds cross by 50 mm.
+
+For a fixed list of plain inputs, `search(problem, budget, false, i => i === 2)`
+pauses before index 2 if there is work left. The cancelled report records the
+budgeted input order, spent rows and next index. Call its in-memory `resume()`
+once to continue. A duplicate spends another attempt but appears only once in
+`accepted`. A failed screen, generation or check leaves its stage and a short
+reason in the row and the pass continues. With no accepted point, such an
+unresolved row leaves a complete pass `unknown`.
 
 ## Timing without sharing the compile cache
 
