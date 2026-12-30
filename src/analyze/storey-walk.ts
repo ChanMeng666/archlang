@@ -2,6 +2,7 @@
  * How a storey is walked and which storeys stand on the ground: balconies and roof decks as places of
  * their own, the edges a walk may take, and the building's grounded storeys. `describe()` and lint read it and no
  * drawing does, so it stays out of `analyze.ts`, which every compile loads whole (`test/compile-path-off.test.ts`).
+ * Transfer searches charge room nodes and connector directions to the step meter before each walk.
  */
 import type { ResolvedPlan, RDoor, RRoom, ROutdoor, ROpening } from "../ir.js";
 import { chargeSteps } from "../expr.js";

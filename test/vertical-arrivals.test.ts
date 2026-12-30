@@ -151,7 +151,9 @@ it("sizes the head for the arriving flight even when a narrower symbol shares it
     expect(warnings(src).map((w) => w.message)).toEqual([expect.stringContaining("1500 mm short")]);
     expect(warnings(plan(1500, 900, -200))).toEqual([]);
     expect(warnings(plan(900, 1500, 0))).toEqual([]);
-    expect(warnings(plan(900, 1500, 101))).toHaveLength(1);
+    // The 900 mm head starts at x=300. rectsOverlap requires more than 1 mm.
+    expect(warnings(plan(900, 1500, 101))).toEqual([]);
+    expect(warnings(plan(900, 1500, 102))).toHaveLength(1);
   }
 });
 

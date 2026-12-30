@@ -2,6 +2,7 @@
  * What a stair, lift or escalator joins: the rooms at its ends, the storeys it links, and what is
  * reached through it. `describe()` and lint read it and no drawing does, so it stays out of
  * `vertical.ts`, which every compile loads whole (`test/compile-path-off.test.ts`).
+ * The step meter counts levels, stops and seed reads when retrying an arrival with one room excluded.
  */
 import { type BBox, pointInRect } from "./geometry/rect.js";
 import type { RectEdge } from "./fixture-orientation.js";
