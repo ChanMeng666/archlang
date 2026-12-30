@@ -133,6 +133,21 @@ furniture id=f desk against wall w segment ${dir} side left size 1200x600`);
     }
   });
 
+  it("lists the actual facing segments when a curved wall has no unique north face", () => {
+    const src = (end: string, back: string, close = "close") => `plan "P" {
+wall id=w exterior thickness 200 { (0,0) ${end} (5000,-4000) (2000,-4000) arc ${back} radius 5000 cw major ${close} }
+furniture id=f desk against wall w segment north side left size 1200x600
+}`;
+    const slanted = src("(5000,0.1)", "(0,0)");
+    expect(codes(slanted)).toEqual(["E_SEGMENT_SELECT"]);
+    expect(compile(slanted).diagnostics[0]?.message).toContain("`segment 2` faces south");
+    const split = src("(5000,0)", "(-1,0)");
+    expect(codes(split)).toEqual(["E_SEGMENT_SELECT"]);
+    expect(compile(split).diagnostics[0]?.message).toContain("`segment 0`, `segment 4`");
+    expect(codes(twin(split, 0))).toEqual([]);
+    expect(codes(src("(5000,0)", "(0,10)", ""))).toEqual(["E_SEGMENT_SELECT"]);
+  });
+
   it("a derived courtyard ring has its floor outside, so the outward faces point into the court", () => {
     // `against wall exterior` cannot reach an inner ring (it makes `exterior` ambiguous), so
     // the rule is held on the selector itself: the same square, as an outer ring and as a

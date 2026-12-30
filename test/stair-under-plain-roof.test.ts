@@ -112,10 +112,7 @@ suite("a stair under a roof with hips or a polygon", () => {
   });
 
   it("checks the highest point inside a semicircular wall, in both directions (RM9.814)", () => {
-    for (const path of [
-      "(0,0) (8000,0) arc (0,0) radius 4000 cw",
-      "(8000,0) (0,0) arc (8000,0) radius 4000 ccw",
-    ]) {
+    for (const path of ["(0,0) (8000,0) arc (0,0) radius 4000 cw", "(8000,0) (0,0) arc (8000,0) radius 4000 ccw"]) {
       const src = (pitch: number) => `plan "P" {
   wall id=w exterior thickness 200 { ${path} close }
   stair id=s at (3500,200) size 1000x3300 dir down

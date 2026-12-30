@@ -317,6 +317,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a repeated first point and a straight turn on a wall with an arc elsewhere.
   Suggested moves check adjoining walls even in a tie.
 
+### Fixed
+
+- On a closed wall with curved edges, `segment north` and the other compass directions now
+  pick the straight run facing that way, including the diameter of a semicircle. Stair
+  headroom advice under a polygon roof follows the curved inner wall face. When a floor
+  opening crosses rooms, the plan summary and furniture warning name the room that contains
+  the largest share of the opening.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added

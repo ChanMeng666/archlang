@@ -13,7 +13,7 @@
  */
 
 import { rectOf } from "../../analyze/size-rect.js";
-import { roomHoldingMost } from "../../analyze/room-holding-most.js";
+import { gapOwners } from "../../analyze/room-holding-most.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { type BBox, rectOverlapAmounts, rectsOverlap } from "../../geometry/rect.js";
 import type { ResolvedElement, RVoid } from "../../ir.js";
@@ -70,7 +70,8 @@ export const furnitureOnVoid: LintRule = {
     const gaps = floorGapsOf(ctx.ir.elements);
     if (gaps.length === 0) return [];
     const out: Diagnostic[] = [];
-    // The room of each gap element, voted once however many pieces stand on it.
+    // Measure each whole gap once however many pieces stand on it.
+    const ownerOf = gapOwners(ctx.rooms, ctx.roomRects, ctx.building.planSteps);
     const roomOf = new Map<FloorGap["of"], (typeof ctx.rooms)[number] | undefined>();
     for (const piece of ctx.furniture) {
       const foot = rectOf(piece);
@@ -80,18 +81,11 @@ export const furnitureOnVoid: LintRule = {
         seen.add(g.of);
         const r = g.rect;
         const centre = { x: r.x + r.w / 2, y: r.y + r.h / 2 };
-        // The room is the one `describe()` gives the gap to: the room that holds most of the
-        // whole shape, by the same vote (`roomHoldingMost`), never the room around one of its
-        // pieces.
-        if (!roomOf.has(g.of))
-          roomOf.set(
-            g.of,
-            roomHoldingMost(
-              gaps.filter((x) => x.of === g.of).map((x) => x.rect),
-              ctx.rooms,
-              (x) => ctx.roomRects.get(x.id),
-            ),
-          );
+        if (!roomOf.has(g.of)) {
+          const { room, stop } = ownerOf(g.of);
+          if (stop) ctx.skip(stop === "budget" ? "furniture-budget" : stop);
+          roomOf.set(g.of, room);
+        }
         const room = roomOf.get(g.of);
         // The span is quoted from the room's own left and top (CRF3), so the same plan drawn
         // somewhere else on the sheet reads the same hint: the part of this piece that lies
