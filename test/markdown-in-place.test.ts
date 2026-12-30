@@ -215,6 +215,48 @@ describe("CLI — md --in-place (EMB.15)", () => {
     expect(readFileSync(doc, "utf8")).toBe(md2);
   }, 120_000);
 
+  it.each(["\r", "\r\n", "\n"])("folds once using the fence's %j breaks and original offsets", async (eol) => {
+    const fence = ["~~~arch", 'plan "P" {', "# note level=999", "}", "~~~"].join(eol);
+    const text = `# 图${eol}${fence}${eol}after`;
+    const blocks = extractArchBlocks(text);
+    expect(blocks).toHaveLength(1);
+    const [start, end] = blocks[0]!.range;
+    expect(text.slice(start, end)).toBe(fence);
+    const { dir, doc } = docDir("d.md", text);
+    const run = () => runArch(["md", doc, "--in-place", "--json"]);
+    const first = await run();
+    expect(first.status).toBe(0);
+    expect(JSON.parse(first.stdout)).toMatchObject({ blocks: 1, changed: true });
+    const expected = [
+      "# 图",
+      "![Floor plan 1](d-1.svg)",
+      "",
+      "<details>",
+      "<summary>ArchLang source</summary>",
+      "",
+      fence,
+      "",
+      "</details>",
+      "",
+      "after",
+    ].join(eol);
+    expect(readFileSync(doc, "utf8")).toBe(expected);
+    expect(readFileSync(join(dir, "d-1.svg"), "utf8")).toContain("<svg");
+    const second = await run();
+    expect(JSON.parse(second.stdout)).toMatchObject({ blocks: 1, changed: false, updated_images: [] });
+    expect(readFileSync(doc, "utf8")).toBe(expected);
+  });
+
+  it("keeps mixed breaks in prose, code and an existing fold", () => {
+    const fence = '~~~arch\rplan "P" {\n}\r\n~~~';
+    const text = `one\r\ntwo\n${fence}\rafter`;
+    const once = pass(text);
+    expect(once).toContain(`one\r\ntwo\n![Floor plan 1](d-1.svg)\r\r<details>\r`);
+    expect(once).toContain(`${fence}\r\r</details>\r\rafter`);
+    const edited = once.replace("<details>\r", "<details>\r\n");
+    expect(pass(edited)).toBe(edited);
+  });
+
   it("a CRLF file stays CRLF, a failing block stays as written, and the rerun is a no-op", async () => {
     const text = `# C\r\n\r\n\`\`\`arch\r\n${PLAN("Hall")}\r\n\`\`\`\r\n\r\n\`\`\`arch\r\nplan {\r\n\`\`\`\r\n`;
     const { dir, doc } = docDir("c.md", text);
@@ -267,6 +309,15 @@ describe("CLI — md --in-place (EMB.15)", () => {
     expect((await runArch(["md", doc, "--in-place", "--quiet"])).status).toBe(1);
     expect(readFileSync(doc, "utf8")).toBe(text);
   }, 60_000);
+
+  it("joins extracted source with LF and keeps CRLF after the image in ordinary md output", async () => {
+    const text = 'Before\r\n~~~arch\r\nplan "House" {\r\nroom id=a at (0,0) size 4000x3000\r\n}\r\n~~~\r\nAfter\r\n';
+    expect(extractArchBlocks(text)[0]!.source).toBe('plan "House" {\nroom id=a at (0,0) size 4000x3000\n}');
+    const { dir, doc } = docDir("d.md", text);
+    expect((await runArch(["md", doc, "--quiet"])).status).toBe(0);
+    expect(readFileSync(join(dir, "d.out.md"), "utf8")).toBe("Before\r\n![Floor plan 1](d.out-1.svg)\r\nAfter\r\n");
+    expect(readFileSync(doc, "utf8")).toBe(text);
+  });
 
   it("without --in-place the input file is untouched and <name>.out.md is what it was", async () => {
     const text = `# doc\n\n\`\`\`arch\n${PLAN("Hall")}\n\`\`\`\n`;
