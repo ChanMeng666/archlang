@@ -22,6 +22,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of furniture, so the new order can change which ones appear.
 - In the playground, completing a room name after `against` or `on` keeps the chosen side, such as
   `.top`. Choosing a wall or replacing a dotted name in a label expression removes the old side.
+- When half a thick wall's width ends in 0.5 mm, a room drawn to the next whole
+  millimetre now gets credit for its windows and enclosure. This covers a `21in`
+  wall with a `10.5in` inset. A full 1 mm gap still counts. Window sills and opening
+  tags find shallow rooms just past the wall. With floor just beyond only one face
+  of a thick wall, `swing inward` now opens into the room on that side. A point inside
+  another room no longer counts as an outside exit through a thick wall. Window
+  advice recognises deep curved bays, and equal spans on a curved face go to the
+  first room written.
 
 ### Internal
 
@@ -30,15 +38,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Nightly tests run in parallel shards with combined Windows and Node 22 reports.
 - The offline candidate comparison records failed attempts and resumes with the remaining budget.
 - An [offline window replay](tools/window-swing/) draws a trial swing from a host-supplied face, angle, sash width and pivot.
-
-### Fixed
-
-- When half a thick wall's width ends in 0.5 mm, a room drawn to the next whole
-  millimetre now gets credit for its windows and enclosure. This covers a `21in`
-  wall with a `10.5in` inset. A full 1 mm gap still counts. Doors, window sills and opening tags find
-  shallow rooms just past the wall. A point inside another room no longer counts as an
-  outside exit through a thick wall. Window advice recognises deep curved bays, and equal
-  spans on a curved face go to the first room written.
 
 ## [1.84.1] - 2026-12-30
 
