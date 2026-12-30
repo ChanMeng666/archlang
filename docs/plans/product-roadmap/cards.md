@@ -2104,7 +2104,7 @@ AF64 比两端解释，本卡查一个长期运行的宿主内前次调用的影
 
 <a id="af119"></a>
 
-### AF119 · `src/` 里每个递归写明上界，新增的没登记就红 — `todo` · P2 · 1.5 日 · opus · 依赖无
+### AF119 · `src/` 里每个递归写明上界，新增的没登记就红 — `done`（#2692） · P2 · 1.5 日 · opus · 依赖无
 
 **内容**　加 `scripts/recursion-audit.mjs` 和测试。用 TypeScript 编译器 API（`mutants.mjs` 已用）在 `src/` 内按名字解析建调用图，找出直接递归与互相递归的环。每个环在 `test/recursion.allow.json` 里登记一行：环上的函数，深度由什么界住（求值器的栈计量、输入嵌套上限、几何的固定层数），守住它的测试。环里多出或少了函数，登记行不再匹配，测试失败。
 
@@ -3428,11 +3428,13 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 - RM9.179 · CLI `reroll --json` 在有错误的方案上也答 `ok:true` → done （#1711，列车 #1713；不加 `error_kind`，同 `fmt`；余项 RM9.197）
 
 <a id="rm9-180"></a>
-### RM9.180 · 托管 `reroll` 的 `cpu_ms` 在 Cloudflare 上没量，README 的 `reroll` 行缺 `complete` — `todo`（#2415 合了一部分） · 0.5 日 · sonnet · 依赖无
+### RM9.180 · 托管 `reroll` 的 `cpu_ms` 在 Cloudflare 上没量，README 的 `reroll` 行缺 `complete` — `todo`（#2415 合了一部分，普通示例已量） · 0.5 日 · sonnet · 依赖无
 
 车道：本地核心（部署之后）。类别：MCP。观察：RM9.154 的 4 s 目标是本地实测，托管 `cpu_ms` 5000 没在 Cloudflare 上量过；`packages/mcp/README.md` 的 `reroll` 行没写 `complete`。要做：部署后用 `measure-cpu.mjs` 量单层各形状与最大语料；补 README 一行。证明：读数记在卡里；超出则回到 RM9.151。
 
-**余下（#2415）。** README 一行已补。等下一次部署后用 `measure-cpu.mjs` 读托管 `reroll`；同时读 `/dxf/`（RM9.39）和托管 `fix`（RM9.537）的平台用时。
+README 一行随 #2415 补上。**读数（2026-12-30，托管服务，五张示例图各 3 次，从客户端量，含网络）：** `reroll` 中位 121 ms，最慢 1,861 ms（`library.arch`）；`fix` 中位 120 ms，最慢 886 ms；`/dxf/` 第一次 25 至 189 ms，之后 15 至 34 ms。这几次都在 4 s 目标之内，只说明这五张图。
+
+**余下。** 用 `measure-cpu.mjs` 量单层各形状与最大语料（[RM-D255](rulings.md#rm-d255) 记过的最坏情形在这里），同时读 `/dxf/` 的大图（RM9.39）和托管 `fix`（RM9.537）的平台用时。
 
 <a id="rm9-181"></a>
 ### RM9.181 · `reroll` 的基线 `lint()` 没有自己的"画得下"检查，方案自身的分析不计步，CHANGELOG 耗时互相矛盾 — `done`（#2209） · 0.5–1 日 · opus · 依赖无
@@ -7733,7 +7735,7 @@ Node 22 的七组相差 85 秒，因为 `test/.durations.json` 缺 233 个文件
 ### RM9.689 · 按需求核对房间的余项（RM9.684） — `done`（#2621） · 未估 · 依赖 RM9.684
 
 - 原来就不通过的需求单，满足的条数可能比以前少。反例已找到，算法不改：改回去，结果又会随房间的书写次序变。`docs/intent.md` 写明了这个局限。
-- `eval/rubric.md` 第 79 行仍写「贪心分配」，与现在的做法不符。这份文件已冻结，由所有者决定改不改，不影响任何结果。
+- `eval/rubric.md` 第 79 行写的「贪心分配」与现在的做法不符。所有者同意后已改成「bounded matching」（[RM-D475](rulings.md#rm-d475)），规则不变，不影响任何结果。
 
 <a id="rm9-690"></a>
 
@@ -8554,6 +8556,7 @@ RM9.700 加的 `W_WALL_FACE_OVERRUN` 检查墙端有没有越过另一道墙的�
 复现见[找错第 36 轮](https://github.com/ChanMeng666/archlang/blob/124bd1a8a/REPORT.md)。
 
 - G2：顶层参数名和认识的只差一点（按命令行「did you mean」的同一个函数）时，拒绝，`error_kind:"arguments"`，写明应为什么；其他多出来的键照常执行，在结果里列出 `ignored_arguments`。18 个工具一处实现，别每个写一遍。发布的 schema 若因此变了，重新生成并写进 CHANGELOG。
+- **G2 的漏检回归。** 用 [两房稿](#rm9-802) 作 `source`。在 stdio 和本地 Worker 分别经 `tools/list`、`tools/call` 核对服务端实际收到的键和解析后的键。曾实测 stdio 把 `intents: {rooms: 99}` 丢掉，回复与没传要求完全相同。近似误写 `intents` 必须按 G2 拒绝并提示 `intent`。正确的 `intent: {rooms: 99}` 必须检查一项且失败，改成 2 才通过。嵌套的 `roomz` 仍指明错键。省略约定和合法请求元数据照旧。对 `describe` 传 `facts: "walls"` 时也按 G2 处理，不能无提示地只给普通摘要。另测一个不相近的多余键，确认 `ignored_arguments` 列出键名且不回显值。不要只在参数已被剥除的处理器里测，不借此开放墙线。
 - C7：命令行与 MCP 一致，拆分之后一个名字也没有就按用法错误退出（3）。
 - G1：`graph` 里两端解析到同一个房间的连接，判失败并写明原因（`src/plan-json/check-graph.ts` 的 `checkGraph`）。
 - G3：`schedule_fixtures` 按房间过滤时计入 `scope.omitted`。G4：越过末尾的位置按末尾算，MCP 与命令行一处改。
@@ -8723,6 +8726,159 @@ RM9.741 之后，两个角加弧边也能围成房间，两处还照三个角说
 - `src/naming.ts` 的 `nameableOf` 只看角的个数，把 `polygon (0,0) arc (6000,400) radius 100000 cw` 当成矩形，说成 6 × 0.4 m，而 `area_m2` 是 0.18。改按有没有弧边判断；同类判断（`poly.length >= 3`）在全仓查一遍。
 - 语料的输出逐字节不变。
 
+<a id="rm9-796"></a>
+
+### RM9.796 · 设计稿：同一层里各房间的地面可以高低不同（外部用户，issue 2693） — `todo` · 未估 · 依赖无；`[语法]`
+
+[报告者](https://github.com/ChanMeng666/archlang/issues/2693)的房子建在坡地上，底层有一部分高出约 30 cm，仍是一层。今天写不出来：`outdoor … steps` 只管室外，`level` 会拆成两张图，`stair` 连的是两层。他提出 `room … floor_offset <mm>`，以及门洞上的 `steps risers <n> going <mm>`，并愿意自己写。[已答](https://github.com/ChanMeng666/archlang/issues/2693#issuecomment-8205596062)：先出设计稿，他愿意就由他写，到 2027-01-06 没有动静由我们写。
+
+- 所有者同意加一种可选的写法，具体词句由稿子和评审定（[RM-D475](rulings.md#rm-d475)）；第一版的平面图不画高差线，不印标高数字。
+- 稿里要写清：一级台阶（室外的 `steps` 只收 2 到 64 级）；两边地面不同时，墙高、窗的 `sill` 与 `head` 从哪里量；手算五例（他的房子、下沉客厅、低 20 mm 的卫生间、一间房挨着两种地面、楼梯落在抬高的房间里）；`spec.llm.md` 要加的原文和腾出的地方。
+- 只出稿。稿子合入后再按他建议的三步开实施卡。
+
+<a id="rm9-797"></a>
+
+### RM9.797 · 近边写法第一步：在一段直墙上量到洞口近边的纯函数（外部用户，issue 2613） — `todo` · 未估 · 依赖无
+
+按[设计稿](design/opening-by-near-edge.md) § Independently mergeable cards 的 A。只加纯函数和测试，不加语法，不接进编译，所以三个体积数字不变。稿中 A 行列出的每一种情形各一条测试；去掉换算到墙面的那一步，中线对照必须失败。
+
+<a id="rm9-798"></a>
+
+### RM9.798 · `[语法]` 近边写法第二步：`at <长度> from … to jamb`（外部用户，issue 2613） — `todo` · 未估 · 依赖 RM9.797
+
+稿中的 B 与 B (continued)：[ADR 0028](../../adr/0028-rooms-primary-derived-walls.md) § 5 的修订（所有者已同意，[RM-D475](rulings.md#rm-d475)）随本卡的 PR 落地，最后一段留给 RM9.799。写法可选，已有的图逐字节不变。`spec.llm.md` 先按稿里两处删减腾位，上限不抬；体积不够就等瘦身卡。不必等 RM9.700：先合入时，在本卡里钉住「不加载」的几种情形，RM9.700 接入时再收窄（见稿）。
+
+<a id="rm9-799"></a>
+
+### RM9.799 · `[语法]` 近边写法第三步：从已放好的门窗量起（外部用户，issue 2613） — `todo` · 未估 · 依赖 RM9.798
+
+稿中的 C：第二行语法和 ADR 的最后一段。放置次序表的每一格各测两种书写次序。
+
+<a id="rm9-800"></a>
+
+### RM9.800 · 近边写法第四步：把实测的那所房子钉成测试（外部用户，issue 2613） — `todo` · 未估 · 依赖 RM9.798、RM9.700
+
+稿中的 D：两种外墙写法与两种厨房读法，都和写明中点的对照图比。合入并发版后在 issue 2613 告诉报告者。
+
+## 从改图和核对结果里发现的缺口（2026-12-30）
+
+[取卡顺序与触发条件](v3.md#audit-cases)。同一批的 MCP 顶层参数误写归 [RM9.779](#rm9-779) 的 G2。以下使用合成输入。改图、方位、楼梯和 MCP 的复现版本为 [62640ea9a](https://github.com/ChanMeng666/archlang/commit/62640ea9aa81815cc47bacb2db24495ae0bbd8df)。先在开工时的主线重放，若已有修复，附能覆盖本例的测试和合并记录即可核销。
+
+<a id="rm9-801"></a>
+
+### RM9.801 · 删除第一次组件调用后，改图报告把后一张床的位移算给了前一张 — `todo` · P1 · 未估 · 依赖无
+
+[RM9.289](#rm9-289) 第三项只记了限制。这里要判断两件家具是否同一件。[RM9.751](#rm9-751) F1 核对认出对象以后的计数，[RM9.794](#rm9-794) 管多轮修复的旧消息。
+
+```text
+plan "P" {
+  units mm
+  let w = 5000
+  component wing(x) {
+    furniture bed at (x,0) size 1500x2000
+  }
+  wing(0)
+  wing(w)
+}
+```
+
+**复现。** 另存一稿，删掉 `wing(0)` 一行，把 `w` 改成 5200。跑 `archlang impact after.arch --against before.arch --json`。现在报删掉 `bed_2`、`bed_1` 右移 5200 mm。命名对照把原稿的两次调用改成下面两行，再删 a、改 w。应删掉 `a.bed_1`，`b.bed_1` 右移 200 mm。
+
+```text
+place wing(0) as a at (0,0)
+place wing(w) as b at (0,0)
+```
+
+**交付。** 在 `src/impact.ts` 的 `alignFurniture` 和相应用例中复查同一语句多次展开的身份。能唯一追溯到保留的调用才报 200 mm。证据不足时分列删除和新增，明确不能认定移位。禁止仅凭展开次序、自动编号或最近距离配对。
+
+**验收。** 两稿正反向都查，文本与 JSON 的对象、位移和合计一致。再测循环拆分、同款重叠、删旧添新和跨层同名。歧义不能报确定移动，唯一可辨的移动不能漏。核对相同输入的自动编号、SVG、`describe()` 和 `lint()` 不动。不增语法，不改实例命名，不放宽预算。同步更新 [已知限制](../../analysis.md) 中仍适用的部分。
+
+<a id="rm9-802"></a>
+
+### RM9.802 · 卧室和书房互换后，按原要求核对哪间在东侧 — `todo` · P2 · 未估 · 依赖 AF36、RM9.689
+
+**复现。** 以下两房稿也供 [RM9.779](#rm9-779) 和 [RM9.804](#rm9-804) 单独使用。只交换 b 与 s 的起点 x，保留门窗和标签。用两稿各跑一次 `archlang validate plan.arch --intent intent.json --json`。
+
+```text
+plan "P" {
+  units mm
+  north up
+  room id=b at (4000,0) size 4000x3000 label "Bedroom"
+  room id=s at (0,0) size 4000x3000 label "Study"
+  walls from rooms exterior 200 partition 100
+  door between b and s at center width 900 swing into b
+  door on s.bottom at center width 900 swing into s
+  window on b.top at center width 1200
+}
+```
+
+```json
+{
+  "rooms": 2,
+  "roomsInclude": [
+    {"concept":"bedroom","count":{"min":1,"max":1},"areaM2":{"min":10,"max":12,"source":"10–12 m²"}},
+    {"concept":"study","count":{"min":1,"max":1},"areaM2":{"min":10,"max":12,"source":"10–12 m²"}}
+  ],
+  "adjacency":{"requiredEdges":{"bedroom":["study"]},"source":"door"}
+}
+```
+
+两稿都过 6 项，`coverage` 仍为 `unknown`。两稿的卧室都有朝北的窗，窗朝向检查分不出卧室在哪一侧。原要求另有一句「卧室整间在书房东侧，可共墙」，单独留在宿主，不能让改稿者改写它。当前 `roomsInclude` 不接受 `eastOf`。
+
+**交付与验收。** 按 [AF36](#af36) 做离线样例、可重跑的核对脚本和逐项结果。用公开的房间几何，先将图面方向按 `north` 换成地理方向，再比较完整房间边界在东西轴上的投影。卧室最西端与书房最东端重合或在其以东才满足，不拿中心点代替。原稿满足，交换后仅此项违反。补转向、投影重叠、凹形、同名不同层和对象缺失的对照，身份或方向无法确定时列未核实。结果指明楼层、两对象和使用的方向依据。
+
+现有接口够用就保留宿主示例。缺事实时列最小缺口和反例。不加 `eastOf`、新协议、自动转向或付费评测。
+
+<a id="rm9-803"></a>
+
+### RM9.803 · 楼梯口草坪比正下方平屋面高出一层，能否确认落脚面 — `todo` · P2 · 未估 · 依赖无
+
+**来源。** [RM9.289](#rm9-289) 第四项。[RM9.780](#rm9-780) 核对平台与墙、洞口和宽度，这里核对的是草坪标高。`src/lint/storeys.ts` 的 `lawnInAir` 查所有更低楼层的平面投影。[原测试](../../../test/lint-stairs.test.ts) 在未写层高时接受隔层投影，保留作对照。
+
+```text
+plan "P" {
+  units mm
+  datum level 0
+  level 0 "L0" height 3000 clear 2700 {
+    room id=wide at (0,0) size 3000x4000 label "Hall" uses hall
+    roof polygon (0,0) (3000,0) (3000,4000) (0,4000) eaves 3000
+  }
+  level 1 "L1" height 2400 {
+    room id=r at (2000,0) size 3000x4000 label "Hall" uses hall
+    outdoor paving at (0,3800) size 1000x1500
+    stair id=s at (0,1000) size 1000x2800 dir up
+  }
+  level 2 "L2" height 3000 {
+    room id=r at (2000,0) size 3000x4000 label "Hall" uses hall
+    outdoor lawn at (0,0) size 1000x1000
+    stair id=s at (0,1000) size 1000x2800 dir down
+  }
+}
+```
+
+**复现。** 分别跑 `archlang describe plan.arch --json` 与 `archlang lint plan.arch --json`。核对三层标高 0、3000、5400 mm。A 稿的平屋面在 3000 mm，与草坪差 2400 mm，楼梯检查已运行，顶端无 `W_STAIR_NO_LANDING`。B 将零层大厅和屋面同时右移 2000 mm，顶端报缺 1000 mm。C 在 B 上把一层大厅改为起点 (0,0)、尺寸 3000×1000，顶端不报缺。其他入口告警单列。
+
+**交付与验收。** 先交可重放的对照和判断表，区分明确同高、明确错高、缺高度、坡地、地下室上方花园和多片候选面。逐例写明投影、已知高度、落脚范围和检查是否运行。只凭隔层投影不能说已核实同高。用计数用例证明落脚面检查超限会明确跳过，不能算通过。若要改既有判定，先列原测试、语料差异与建议，另开修正卡。若输入不足，写清检查边界。不推断承重，不改锁定结果。
+
+<a id="rm9-804"></a>
+
+### RM9.804 · 只用 MCP 的接收方能否核对墙线和墙厚 — `parked`（等实际量墙流程） · P2 · 未估 · 依赖 RM9.497
+
+**触发。** 收到一份可复做的接收任务，说明为什么只能用 MCP，以及哪一步需要墙线或墙厚。普通的工具差异不触发。[RM9.497](#rm9-497) 只做了计量。`facts` 被误当顶层参数另见 [RM9.779](#rm9-779)。
+
+**对照。** 用 [两房稿](#rm9-802)，`archlang describe plan.arch --facts walls --json` 给出 200 mm 外环和从 (4000,0) 到 (4000,3000) 的 100 mm 共墙。MCP 的 `select:"derived_walls"` 只给来源等信息。`select:"walls"` 明确拒绝并转介 CLI，见 [现有测试](../../../packages/mcp/test/describe-room.test.ts)。
+
+**验收。** 在同一份接收任务上对照现有工具组合与离线的单项墙线结果。手写墙、派生墙、错层、大图各一例。交接收端能否量回、坐标与单位、步数、返回字节和截断或拒绝的记录。现状够用或无法守住预算就停。若缺口仍在且成本有界，再附最小样例另开实现卡。本卡不改默认响应，不开放其他分析。
+
+<a id="rm9-805"></a>
+
+### RM9.805 · 在打印图上按编号逐件找回家具和尺寸 — `parked`（等逐件核对场景） · P2 · 未估 · 依赖无
+
+**触发。** [讨论 #1632](https://github.com/ChanMeng666/archlang/discussions/1632) 有作者自行制作的编号图。等另一份独立的逐件核对需求，或有可复用的生成方法可供验证。只借问题，不复制用户附件。[RM4.2](#rm4-2) 的 [分组表](../../analysis.md#the-fixture-schedule) 会合并同类项。[RM9.85](#rm9-85) 管手写引线。
+
+**交付。** 用自制两房稿，放入同房同名同款椅子、不同尺寸的同类物件、重复组件和未声明房间的物件。先用带注释的 SVG 和公开数据，交一个离线脚本、一张编号图和一张逐件索引，列编号、原对象、种类、房间、尺寸、单位与各项来源。
+
+**验收。** 从图到表、从表到图都只命中一件。同房同名的两把同款椅子仍在分组表合成一行、数量为二，逐件索引必须分行。缺尺寸或归属、遮挡和摆不下均列出，不能静默漏件或猜值。移动、删除后重出图，不用纸面序号跨稿认物。脚本够用就保留示例，缺公开事实就列最小反例。不改内置符号、标签、语言、默认图或分组表。
 
 ## 社区作品
 
