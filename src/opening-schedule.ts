@@ -139,7 +139,9 @@ export function doorHand(d: RDoor): "left" | "right" | null {
 
 /** The rooms (and voids) whose floors the probes test, in element order. */
 export function floorBoxes(elements: readonly ResolvedElement[], includeVoids = true): RoomBox[] {
-  return elements.filter((e): e is RRoom | RVoid => e.kind === "room" || (includeVoids && e.kind === "void")).map(roomBox);
+  return elements
+    .filter((e): e is RRoom | RVoid => e.kind === "room" || (includeVoids && e.kind === "void"))
+    .map(roomBox);
 }
 
 /** One-based floor order, with zero for no floor. */
