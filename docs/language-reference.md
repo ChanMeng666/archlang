@@ -4764,6 +4764,9 @@ a reader cannot read off the plan unaided:
 - last, one row per **zone** whose `fill` colours a ground surface, its swatch that colour and its
   name the zone's label ([zone colours](#colouring-a-zones-ground-surfaces)).
 
+If rounding would give two hatch rows the same name, the legend prints their scale and angle
+values in full.
+
 Furniture and fixtures get no row: a bed or a basin reads on a plan without a key, and listing
 each one filled half the sheet of a furnished plan. **`legend all`** lists them too: one row per
 **fixture category** actually placed that has a plan symbol (`wc`, `basin`, `shower`, …), its

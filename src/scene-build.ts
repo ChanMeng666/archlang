@@ -135,7 +135,7 @@ import { DEFAULT_THEME, THEMES, mergeTheme, sanitizeTheme, derivePoche } from ".
 import type { Theme } from "./theme.js";
 
 /** Deterministic mm formatter for computed label text (round 2dp, strip zeros, no -0). */
-import { fmt2 as fmtMm, roundArea } from "./num-format.js";
+import { fmtMm, roundArea } from "./num-format.js";
 import { PLAIN_SHEET_TEXT, sheetText } from "./sheet-text.js";
 import { maxOf, pushAll, spliceAll } from "./many.js";
 
