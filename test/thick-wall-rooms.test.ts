@@ -168,7 +168,18 @@ suite("openings in a thick wall", () => {
     expect(door).toBe("door at (3000, 0) width 900");
     expect(diagnostics(src.replace("  room", `  ${door}\n  room`)).map((d) => d.code)).not.toContain("W_NO_ENTRANCE");
     expect(suggestTopology(src.replace("(0,300)", "(0,501)"))).toEqual([]);
-    expect(suggestTopology(src.replace("(6000,0)", "(3000,0)"))).toEqual([]);
+    // #2668 can place an opening on just the supported part of an edge.
+    for (const length of [3000, 900]) {
+      const partial = src.replace("(6000,0)", `(${length},0)`);
+      const suggestion = suggestTopology(partial).find((s) => s.code === "W_NO_ENTRANCE")?.candidates[0]?.insertText;
+      expect(suggestion).toBe(`door at (${length / 2}, 0) width 900`);
+      expect(diagnostics(partial.replace("  room", `  ${suggestion}\n  room`)).map((d) => d.code)).not.toContain(
+        "W_NO_ENTRANCE",
+      );
+    }
+    const short = src.replace("(6000,0)", "(899,0)");
+    expect(compile(short).errors).toEqual([]);
+    expect(suggestTopology(short)).toEqual([]);
   });
 
   it("never sends an entrance into the courtyard on the far side of the wall", () => {
