@@ -22,6 +22,7 @@
 
 import { pendRefSpan } from "./id-spans.js";
 import type { Span } from "./diagnostics.js";
+import { ALLOW_WORDS } from "./grammar/tokens.js";
 import type { ID_AFTER_KIND_STATEMENTS, ORDER_FREE_STATEMENTS } from "./clause-order-lists.js";
 import { describeToken, type Token } from "./lexer.js";
 import type { ParseCtx } from "./registry.js";
@@ -277,10 +278,38 @@ export const ROOF_CLAUSE_EXAMPLES: Readonly<Record<string, string>> = {
   verge: "verge 500",
 };
 
+/** The words after `allow` that name no kind: the furniture statement's own clauses, and {@link ALLOW_WORDS}.
+ *  `mirror` is a catalogued kind too; it is refused with the others, since it reads as the clause. */
+export const ALLOW_NO_KIND: ReadonlySet<string> = new Set([
+  "size",
+  "label",
+  "rotate",
+  "facing",
+  "mirror",
+  "clear",
+  "in",
+  "id",
+  "at",
+  "against",
+  "segment",
+  "offset",
+  "side",
+  "centered",
+  "anchor",
+  "flush",
+  "inset",
+  ...ALLOW_WORDS,
+]);
+
+/** Words that will mean more than a kind after `allow` (RM9.826): refused until they do. */
+export const ALLOW_KEPT: ReadonlySet<string> = new Set(["any", "door"]);
+
 /** The hint for a call of an unknown component named like one of {@link EXPRESSION_CLAUSE_EXAMPLES} or {@link ROOF_CLAUSE_EXAMPLES}. */
 export function clauseWordCallHint(name: string): string | undefined {
   if (Object.hasOwn(ROOF_CLAUSE_EXAMPLES, name))
     return `\`${name}\` is also a roof clause: written with its value in parentheses it reads as a call. Write the value without them (\`${ROOF_CLAUSE_EXAMPLES[name]}\`), on the roof's line`;
+  if (name === "within")
+    return "`within` also belongs to a furniture `allow`: written with its value in parentheses it reads as a call. Write the value without them (`within 600`), on the line of its `allow`";
   if (!Object.hasOwn(EXPRESSION_CLAUSE_EXAMPLES, name)) return undefined;
   return `\`${name}\` is also a clause word: written out of a statement's old clause order with its value in parentheses, it reads as a call. Write the value without them (\`${EXPRESSION_CLAUSE_EXAMPLES[name]}\`)`;
 }

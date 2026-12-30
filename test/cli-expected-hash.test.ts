@@ -147,11 +147,77 @@ room at (6000,0) size 3000x2000
       error: expect.stringContaining("UTF-8"),
       source_hash: sha(bytes),
     });
+    if (flags[0] === "--refactor") expect(out).toMatchObject({ refactor: flags[1], lossless: false });
     expect(out).not.toHaveProperty("written_hash");
     expect(out).not.toHaveProperty("source");
     untouched(bytes);
     expect(existsSync(file + ".bak")).toBe(false);
     expect(existsSync(join(dir, "plan-1.svg"))).toBe(false);
+  });
+
+  it.each([
+    ["default", [], "plan.out"],
+    ["explicit", ["-o", "other.md"], "other"],
+    ["same file", ["-o", "plan.md"], "plan"],
+  ] as const)("md refuses invalid UTF-8 before writing Markdown or images (%s)", async (_, flags, base) => {
+    file = join(dir, "plan.md");
+    const bytes = bad("```arch\n" + room + "```\n");
+    seed(bytes);
+    const image = join(dir, base + "-1.svg");
+    const output = join(dir, base + ".md");
+    writeFileSync(image, "old image");
+    if (flags.length && output !== file) writeFileSync(output, "old document");
+    const r = await runArch(["md", file, ...flags, "--json"], { cwd: dir });
+    expect(r.status).toBe(2);
+    expect(JSON.parse(r.stdout)).toMatchObject({
+      ok: false,
+      wrote: false,
+      reason: "invalid-text",
+      error_kind: "source",
+      source_hash: sha(bytes),
+    });
+    untouched(bytes);
+    expect(readFileSync(image, "utf8")).toBe("old image");
+    if (!flags.length) expect(existsSync(output)).toBe(false);
+    else if (output !== file) expect(readFileSync(output, "utf8")).toBe("old document");
+  });
+
+  it("md refuses invalid UTF-8 on stdin and before streaming Markdown", async () => {
+    const bytes = bad("```arch\n" + room + "```\n");
+    const stdin = await runArch(["md", "-", "--json"], { cwd: dir, input: bytes });
+    expect(stdin.status).toBe(2);
+    expect(JSON.parse(stdin.stdout)).toMatchObject({
+      ok: false,
+      wrote: false,
+      reason: "invalid-text",
+      error_kind: "source",
+      source_hash: sha(bytes),
+    });
+    expect(existsSync(join(dir, "out.md"))).toBe(false);
+    expect(existsSync(join(dir, "out-1.svg"))).toBe(false);
+
+    file = join(dir, "plan.md");
+    seed(bytes);
+    for (const input of ["-", file]) {
+      const r = await runArch(["md", input, "-o", "-"], { cwd: dir, input: bytes });
+      expect(r.status).toBe(2);
+      expect(r.stdout).toBe("");
+      expect(r.stderr).toContain("invalid-text");
+      expect(r.stderr).toContain("UTF-8");
+      expect(existsSync(join(dir, "out-1.svg"))).toBe(false);
+      untouched(bytes);
+    }
+  });
+
+  it("md preserves a BOM, CRLF and an authored replacement character", async () => {
+    file = join(dir, "plan.md");
+    const text = "\uFEFF# 室 \uFFFD\r\n";
+    seed(text);
+    const r = await runArch(["md", file, "--json"]);
+    expect(r.status).toBe(0);
+    expect(JSON.parse(r.stdout)).toMatchObject({ ok: true, blocks: 0 });
+    expect(readFileSync(join(dir, "plan.out.md"), "utf8")).toBe(text);
+    untouched(text);
   });
 
   it("repair -o refuses even without a hash, before touching either file", async () => {
@@ -204,6 +270,104 @@ room at (6000,0) size 3000x2000
     expect(r.status).toBe(0);
     expect(JSON.parse(r.stdout)).toMatchObject({ wrote: true, replaced: 1 });
     expect(readFileSync(file, "utf8")).toBe(prefix + 'plan "P" {\nroom at (0,0) size 3000 x 2000\n}\n');
+  });
+
+  it.each([
+    ["fmt", []],
+    ["repair", []],
+    ["fix", ["-o", "-"]],
+    ["fix", ["-o", "-", "--refactor", "inline-let:W"]],
+    ["finish", ["-o", "-"]],
+  ] as const)("%s %s warns once when streaming lossy source", async (verb, flags) => {
+    const bytes = bad(inline);
+    seed(bytes);
+    const r = await runArch([verb, file, ...flags]);
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain("# \uFFFD\n");
+    expect(r.stdout).not.toContain("Invalid UTF-8");
+    expect(r.stderr.match(/Invalid UTF-8.*stdout.*U\+FFFD/g)).toHaveLength(1);
+    untouched(bytes);
+  });
+
+  it("warns on echoed source too, respecting quiet and literal replacement characters", async () => {
+    const bytes = bad('plan "P" {\n');
+    seed(bytes);
+    const r = await runArch(["repair", file]);
+    expect(r.status).toBe(2);
+    expect(r.stdout).toBe(bytes.toString("utf8"));
+    expect(r.stderr).toContain("Invalid UTF-8");
+    const quiet = await runArch(["fmt", file, "--quiet"]);
+    expect(quiet.status).toBe(2);
+    expect(quiet.stdout).toBe(bytes.toString("utf8"));
+    expect(quiet.stderr).toBe("");
+    untouched(bytes);
+
+    const valid = "# \uFFFD\n" + inline;
+    seed(valid);
+    const clean = await runArch(["fmt", file]);
+    expect(clean.status).toBe(0);
+    expect(clean.stdout).toContain("# \uFFFD\n");
+    expect(clean.stderr).toBe("");
+    untouched(valid);
+  });
+
+  it("identifies the original bytes when a refactor preview is refused", async () => {
+    const bytes = bad(inline);
+    seed(bytes);
+    const r = await runArch(["fix", file, "--refactor", "inline-let:Missing", "--dry-run", "--json"]);
+    expect(r.status).toBe(2);
+    expect(JSON.parse(r.stdout)).toMatchObject({
+      ok: false,
+      wrote: false,
+      reason: "unknown-name",
+      refactor: "inline-let:Missing",
+      lossless: false,
+      source_hash: sha(bytes),
+    });
+    untouched(bytes);
+  });
+
+  it("identifies the original bytes when reroll refuses a broken plan", async () => {
+    const bytes = bad('plan "P" {\n');
+    seed(bytes);
+    const r = await runArch(["reroll", file, "--json"]);
+    expect(r.status).toBe(2);
+    expect(JSON.parse(r.stdout)).toMatchObject({
+      ok: false,
+      suggestions: [],
+      diagnostics: expect.arrayContaining([expect.objectContaining({ severity: "error" })]),
+      lossless: false,
+      source_hash: sha(bytes),
+    });
+    untouched(bytes);
+  });
+
+  it("marks lossy JSON previews and hashes the original bytes", async () => {
+    const bytes = bad(inline);
+    seed(bytes);
+    for (const args of [
+      ["fmt"],
+      ["reroll"],
+      ["repair"],
+      ["fix", "--dry-run"],
+      ["finish", "--dry-run"],
+      ["fix", "--dry-run", "--refactor", "inline-let:W"],
+    ]) {
+      const r = await runArch([...args, file, "--json"]);
+      expect(r.status, args.join(" ")).toBe(0);
+      expect(r.stderr).toBe("");
+      const out = JSON.parse(r.stdout);
+      expect(out, args.join(" ")).toMatchObject({ ok: true, lossless: false, source_hash: sha(bytes) });
+      expect(out).not.toHaveProperty("written_hash");
+      untouched(bytes);
+    }
+
+    const valid = "\uFEFF# 室 \uFFFD\r\n" + inline;
+    seed(valid);
+    const clean = await runArch(["fmt", file, "--json"]);
+    expect(clean.status).toBe(0);
+    expect(JSON.parse(clean.stdout)).not.toHaveProperty("lossless");
+    untouched(valid);
   });
 
   it("keeps read-only previews and gives a stale revision precedence", async () => {

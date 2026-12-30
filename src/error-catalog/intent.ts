@@ -23,8 +23,8 @@ export const INTENT_ENTRIES = defineEntries({
   E_INTENT_NOT_ADJACENT: e(
     "Two rooms the brief wants adjacent share no interior door.",
     "An intent `adjacency` edge names two concepts (e.g. hall ↔ bathroom) that are not joined by an interior door or cased opening in the plan's modeled connectivity.",
-    "On a long enough shared wall, try `door between a and b at center width 900` or `opening between a and b at center width 800`. Replace `a` and `b` with your two room ids. If they share none (a room between them, or only a corner), no door can join them: move or resize one first, or accept the way through the room between; `validate --intent --feedback` says which, from the rooms' own geometry. Advisory tier: this is scored and reported by `validateIntent` but does NOT fail `ok` (gate: false) — one-shot topology is what the loop tools address.",
-    "door between a and b at center width 900",
+    "On a long enough shared wall, try `door between a and b at center width 800` or `opening between a and b at center width 800`. Replace `a` and `b` with your two room ids. If they share none (a room between them, or only a corner), no door can join them: move or resize one first, or accept the way through the room between; `validate --intent --feedback` says which, from the rooms' own geometry. Advisory tier: this is scored and reported by `validateIntent` but does NOT fail `ok` (gate: false) — one-shot topology is what the loop tools address.",
+    "door between a and b at center width 800",
   ),
   E_INTENT_NO_DOOR: e(
     "The plan has no modeled entrance, so `reachable` cannot hold.",
@@ -82,8 +82,8 @@ export const INTENT_ENTRIES = defineEntries({
   ),
   E_INTENT_UNMEASURED: e(
     "A brief-bound measure has no value on this plan.",
-    "An unresolved plan has no room count, room areas, window or fixture counts, or total floor area. A `grossInternalAreaM2` or `roomDimensions[]` assertion can also lack a value: the room selector names no room or more than one, the room is not an axis-aligned rectangle, a clear span has a polygon room, missing sides or skipped walls, the plan did not resolve, or the plan has no gross internal area (no closed exterior wall ring, an exterior wall dividing the shell, a ring nested in a courtyard, or a counted cap; `describe().totals.gross_internal_area_omitted` names which). The question is unanswerable, not answered no.",
-    "Resolve plan errors first. For a missing dimension or gross area, bind the room by its id or a unique label, give it a rectangular `size` with four spanning walls and no skipped segments for a clear span, or close the shell with one `exterior` wall ring (`walls from rooms` derives one). Gating tier: this failure fails `validateIntent`'s `ok` — a refusal, never a silent pass.",
+    "If a plan does not resolve, the checker cannot measure room counts, room areas, window or fixture counts, total floor area, adjacency or reachability. A `grossInternalAreaM2` or `roomDimensions[]` assertion can also lack a value: the room selector names no room or more than one, the room is not an axis-aligned rectangle, a clear span has a polygon room, missing sides or skipped walls, the plan did not resolve, or the plan has no gross internal area (no closed exterior wall ring, an exterior wall dividing the shell, a ring nested in a courtyard, or a counted cap; `describe().totals.gross_internal_area_omitted` names which). The question is unanswerable, not answered no.",
+    "Resolve plan errors first. For a missing dimension or gross area, bind the room by its id or a unique label, give it a rectangular `size` with four spanning walls and no skipped segments for a clear span, or close the shell with one `exterior` wall ring (`walls from rooms` derives one). Adjacency and reachability are advisory (`gate: false`) and do not affect `ok`. Other unmeasured checks fail `ok`.",
     "wall id=n exterior thickness 200 { (0,0) (9000,0) (9000,7000) }   # an open run encloses nothing: gross internal area unmeasured",
   ),
   E_INTENT_UNREACHABLE: e(

@@ -51,7 +51,7 @@ export const FURNITURE_ENTRIES = defineEntries({
   ),
   E_FURN_CLEAR: e(
     "Invalid `clear` depth.",
-    "`clear front <mm>` and `clear sides <mm>` declare a depth the piece needs kept free (ADR 0029 §4). The depth must be a positive number of millimetres within the modelling range, and each zone is written at most once on a piece.",
+    "`clear front <mm>` and `clear sides <mm>` declare a depth the piece needs kept free (ADR 0029 §4). The depth must be a positive number of millimetres within the modelling range, and each zone is written at most once on a piece. After a depth, `allow <kind> [within <mm>]` names a kind of piece that may stand in that zone: each kind once (an alias is the same kind), with a positive `within`, and `within` on `sides` only. `allow any` and `allow door` are refused.",
     "Write one positive depth per zone, e.g. `clear front 600`, or drop the clause.",
     "furniture wardrobe at (0,0) size 1800x600 clear front 0   # error: a clear depth must be positive",
     "furniture wardrobe at (0,0) size 1800x600 clear front 600   # fixed: a positive depth",

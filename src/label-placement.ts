@@ -101,7 +101,7 @@ import { OUTDOOR_LAYERS } from "./elements/outdoor.js";
 import { LABEL_CLEAR, ROUTE_LAYERS, routeLabelPlaces, routeLabelPrim, routeWings } from "./elements/route.js";
 import type { ResolvedPlan, RRoute } from "./ir.js";
 import type { RenderSizes, SceneNode, ScenePrim } from "./scene.js";
-import { textWidth } from "./text-metrics.js";
+import { textBases, textWidth } from "./text-metrics.js";
 import {
   type Box,
   balancedLines,
@@ -109,7 +109,6 @@ import {
   grow,
   inkExtent,
   LABEL_LINE_PITCH,
-  symbolExtent,
   textBox,
   textExtent,
 } from "./text-layout.js";
@@ -205,7 +204,7 @@ const W_CHAIN = W_OBSTACLE;
  */
 export interface ChainLines {
   /** How many chain spans run through a text as drawn: their line or a tick enters its ink box. */
-  through(prim: Extract<ScenePrim, { t: "text" }>): number;
+  through(prim: TextPrim, inkW?: number): number;
   /**
    * Every chain span whose strokes meet `box`, in the order they are drawn: the extent of its
    * dimension line, and of each of its strokes (the line and the tick at either end).
@@ -266,10 +265,10 @@ function gapCentres(
  * shrink a name that a full-size place one lattice step away holds clear. Every other text is its
  * {@link primBBox} exactly.
  */
-export function labelBox(prim: ScenePrim): BBox | null {
+export function labelBox(prim: ScenePrim, inkW?: number): BBox | null {
   const b = primBBox(prim);
   if (!b || prim.t !== "text" || prim.rotate !== undefined) return b;
-  const w = symbolExtent(prim).w;
+  const w = inkW ?? inkExtent(prim).w;
   return w > b.w ? inkOf(b, w) : b;
 }
 
@@ -820,6 +819,15 @@ const centredIn = (r: [number, number] | null, x: number, w: number): boolean =>
 /** How many line counts past the fewest the wrap step tries before it keeps one line. */
 export const WRAP_TRIES = 3;
 
+/** A break can only remove spaces, so restore every word with all its original clusters.
+ *  Even a mark immediately after a removed space belongs to the following word. */
+export function labelLines(value: string, n: number, bases = textBases(value)): string[] | null {
+  const lines = balancedLines(bases, n);
+  if (!lines || bases === value) return lines;
+  const words = value.matchAll(/[^ ]+/g);
+  return lines.map((line) => line.replaceAll(/[^ ]+/g, () => words.next().value![0]));
+}
+
 /**
  * Wrap a room's name onto several lines when it does not fit its room on one and a
  * wrapped form does — the step `toScene` runs just before {@link relocateLabels}.
@@ -876,9 +884,10 @@ export function wrapLabels(
     const areaRow = run(area.at.y, areaH);
     const areaFitted = centredIn(areaRow, x, areaW);
     // The widest a line centred on the anchor can be on the one-line row: where to start counting.
-    const first = Math.max(2, fewestLines(name.value, name.size, 2 * Math.min(x - row[0], row[1] - x)));
+    const bases = textBases(name.value);
+    const first = Math.max(2, fewestLines(bases, name.size, 2 * Math.min(x - row[0], row[1] - x)));
     for (let n = first; n < first + WRAP_TRIES; n++) {
-      const lines = balancedLines(name.value, n);
+      const lines = labelLines(name.value, n, bases);
       if (!lines) break;
       const mid = (n - 1) / 2;
       const fits = lines.every((line, i) =>
@@ -1155,12 +1164,19 @@ function relocate(
     const texts = labelTextIndices(nodes, g);
     if (texts.length === 0) continue;
     let rect0: BBox | null = null;
-    // Each text measured: here, and once more for its ink if the label is searched.
+    // Pay for the text before measuring it. Moving the anchor cannot change either width.
+    const measured: { prim: TextPrim; width: number }[] = [];
+    let inkW = 0;
     let chars = 0;
     for (const i of texts) chars += textChars(nodes[i]!.prim);
     pay(chars);
     for (const i of texts) {
-      const b = labelBox(nodes[i]!.prim);
+      const prim = nodes[i]!.prim;
+      if (prim.t !== "text") continue;
+      const width = inkExtent(prim).w;
+      measured.push({ prim, width });
+      inkW = Math.max(inkW, width);
+      const b = labelBox(prim, width);
       if (b) rect0 = rect0 ? unionBBox(rect0, b) : b;
     }
     if (!rect0) continue;
@@ -1192,10 +1208,9 @@ function relocate(
     const through = (reader: ChainLines, dx: number, dy: number): number => {
       let n = 0;
       pay(texts.length);
-      for (const i of texts) {
-        const prim = nodes[i]!.prim;
-        if (prim.t !== "text") continue;
-        n += reader.through(dx === 0 && dy === 0 ? prim : { ...prim, at: pointAt(prim.at.x + dx, prim.at.y + dy) });
+      for (const { prim, width } of measured) {
+        const moved = dx === 0 && dy === 0 ? prim : { ...prim, at: pointAt(prim.at.x + dx, prim.at.y + dy) };
+        n += reader.through(moved, width);
       }
       return n;
     };
@@ -1250,11 +1265,6 @@ function relocate(
     // How far off its floor the label already stands, the most a place may be. The slack is for
     // the clip's own rounding: two places the same distance off must read as equal. Every text
     // of a group is centred on one line, so the widest text is the block's width.
-    let inkW = 0;
-    for (const i of texts) {
-      const prim = nodes[i]!.prim;
-      if (prim.t === "text") inkW = Math.max(inkW, inkExtent(prim).w);
-    }
     const inkRect = inkOf(rect0, inkW);
     const offFloor = rectAreaOutside(inkRect, ring) + inkRect.w * inkRect.h * 1e-9;
     /** The place passes the filters every candidate does: on the ring, and no further off it than the label stands. */

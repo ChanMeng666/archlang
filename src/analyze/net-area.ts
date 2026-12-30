@@ -44,7 +44,9 @@
  * 0.01 m² the figure is printed to).
  */
 
+import { distanceBetween } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
+import { areaRoundoff } from "../num-format.js";
 import { type Arc, arcAngleOffset, arcPointAt, distPointToArc } from "../geometry/arc.js";
 import {
   type BandWall,
@@ -286,7 +288,7 @@ function paramOn(c: Curve, p: Point): number | null {
     return perpDist <= ON_MM ? Math.min(1, Math.max(0, s)) : null;
   }
   const arc = c.arc;
-  if (Math.abs(Math.hypot(p.x - arc.center.x, p.y - arc.center.y) - arc.r) > ON_MM) return null;
+  if (Math.abs(distanceBetween(p, arc.center) - arc.r) > ON_MM) return null;
   const t = arcAngleOffset(arc, p) / Math.abs(arc.sweep);
   const slack = ON_MM / (arc.r * Math.abs(arc.sweep));
   if (t <= 1 + slack) return Math.min(1, t);
@@ -348,16 +350,20 @@ export function curveCrossings(
     const external = Math.abs(distance - (a.r + b.r)) <= SAME_MM;
     const internal = Math.abs(distance - Math.abs(a.r - b.r)) <= SAME_MM;
     const scale = distance ? (internal && a.r < b.r ? -a.r : a.r) / distance : 0;
-    const roots =
-      net && distance > 0 && (external || internal)
-        ? [{ x: a.center.x + scale * dx, y: a.center.y + scale * dy }]
-        : circleCircle(a.center, a.r, b.center, b.r);
+    const tangent = net && distance > 0 && (external || internal);
+    const roots = tangent
+      ? [{ x: a.center.x + scale * dx, y: a.center.y + scale * dy }]
+      : circleCircle(a.center, a.r, b.center, b.r);
     for (const p of roots) {
       const s = paramOn(ci, p);
       const u = paramOn(cj, p);
       if (s !== null && u !== null) {
         addT(ti, s, p);
         addT(tj, u, p);
+      } else if (tangent && typeof ti !== "function") {
+        // An endpoint within ON_MM can close the area walk. It does not
+        // prove a crossing to the room validator's point callback.
+        overlapEnds(ci, cj, ti, tj);
       }
     }
     return;
@@ -423,8 +429,8 @@ export function gridLine(c: Curve): boolean {
 }
 
 /** Allow arithmetic noise on a shared support, well below the split and drawing tolerances. */
-const SAME_MM = 1e-8;
-const closePoint = (a: Point, b: Point, tolerance = SAME_MM) => Math.hypot(a.x - b.x, a.y - b.y) <= tolerance;
+export const SAME_MM = 1e-8;
+const closePoint = (a: Point, b: Point, tolerance = SAME_MM) => distanceBetween(a, b) <= tolerance;
 
 function sameSupport(a: Curve, b: Curve, arcMm = SAME_MM): boolean {
   if (a.t === "arc" || b.t === "arc")
@@ -436,8 +442,8 @@ function sameSupport(a: Curve, b: Curve, arcMm = SAME_MM): boolean {
     );
   // Project the shorter segment onto the longer line. Extending a short cap's
   // direction to a distant wall end amplifies a few ulps at a T junction.
-  const la = Math.hypot(a.b.x - a.a.x, a.b.y - a.a.y);
-  const lb = Math.hypot(b.b.x - b.a.x, b.b.y - b.a.y);
+  const la = distanceBetween(a.b, a.a);
+  const lb = distanceBetween(b.b, b.a);
   const on = (x: typeof a, y: typeof b, length: number) =>
     Math.abs(cross3(x.a, x.b, y.a)) <= SAME_MM * length && Math.abs(cross3(x.a, x.b, y.b)) <= SAME_MM * length;
   return (la < lb || on(a, b, la)) && (lb < la || on(b, a, lb));
@@ -451,8 +457,8 @@ interface Interval {
 }
 
 function sameInterval(a: Interval, b: Interval, tolerance: number): boolean {
-  // Each endpoint can be off by the tolerance. For perimeter, midpoints
-  // are also evaluated independently on the two near-coincident circles.
+  // Endpoints and midpoints are evaluated independently on the two
+  // nearly coincident curves. Area measurements check both here.
   const matches = (p: Point, q: Point) => closePoint(p, q, 2 * tolerance);
   const midMm = tolerance === ON_MM ? 2 * ON_MM : SAME_MM;
   return (
@@ -523,7 +529,7 @@ export function roomRegion(r: NetAreaRoom): RoomRegion {
     const { c, r: rad } = r.circle;
     return {
       curves,
-      inside: (p) => Math.hypot(p.x - c.x, p.y - c.y) < rad,
+      inside: (p) => distanceBetween(p, c) < rad,
       insideCost: 1,
       box: roomExtent(r),
       gross,
@@ -607,7 +613,12 @@ function joinedLine(a: Curve, b: Curve): Curve | undefined {
  * {@link regionBoundary}), so a caller can count the pieces ({@link pieceCount}) and charge the
  * walk over them before it runs. Quadratic in `curves.length`; the caller caps that.
  */
-export function splitCurves(curves: readonly Curve[], degrees?: Uint32Array, merge?: LineUnion): Split[][] {
+export function splitCurves(
+  curves: readonly Curve[],
+  degrees?: Uint32Array,
+  merge?: LineUnion,
+  arcMm = ON_MM,
+): Split[][] {
   const splits: Split[][] = curves.map(() => []);
   for (let i = 0; i < curves.length; i++) {
     // Fold each overlapping run into its later index. That index will
@@ -631,8 +642,13 @@ export function splitCurves(curves: readonly Curve[], degrees?: Uint32Array, mer
         degrees[i]!++;
         degrees[j]!++;
       }
-      if (!boxesMeet(curves[i]!.box, curves[j]!.box, ON_MM)) continue;
-      curveCrossings(curves[i]!, curves[j]!, splits[i]!, splits[j]!, ON_MM, degrees !== undefined);
+      const a = curves[i]!;
+      const b = curves[j]!;
+      if (!boxesMeet(a.box, b.box, ON_MM)) continue;
+      // Every boundary walk needs the same perpendicular foot at a
+      // line-arc tangent. Otherwise two copies of one line can get
+      // zero and two cuts, or an entire circle can miss its only cut.
+      curveCrossings(a, b, splits[i]!, splits[j]!, arcMm, !!degrees || a.t !== b.t);
     }
   }
   return splits;
@@ -655,8 +671,8 @@ export function pieceCount(splits: readonly (readonly Split[])[]): number {
  *
  * The caller bounds the pairwise split and the walk separately. Net area prepays
  * adaptive distances and interval comparisons. When clipping with arcs,
- * net perimeter adapts the arcs and the short lines they can cut off,
- * keeping the original point keys for lines. Floor comparisons pay for
+ * net perimeter keeps the original point keys for lines but checks
+ * their supports before dropping a duplicate. Floor comparisons pay for
  * one interval check per piece and can request a full distance scan.
  */
 export function regionBoundary(
@@ -668,16 +684,16 @@ export function regionBoundary(
   measure?:
     | { pieces: number; neighbours: Curve[][] | undefined; gross: number; roomBox: GridBox }
     | { pieces: number; scan: boolean },
-  perimeter?: { arcChecks: number; neighbours: readonly Curve[] | undefined },
+  perimeter?: { arcMm?: number; arcChecks: number; neighbours: readonly Curve[] | undefined },
 ): number {
   // The finer buckets separate even adjacent micron-grid intervals without changing
   // the interner used to build or draw the wall bands.
   const net = measure && "gross" in measure ? measure : undefined;
   const scan = measure && "scan" in measure && measure.scan;
   const adaptive = net?.neighbours;
-  // Perimeter must recognise the same circles as curveCrossings when
+  // Floor and perimeter must recognise the same circles as curveCrossings when
   // choosing the probe distance and when counting a shared interval.
-  const arcMm = perimeter ? ON_MM : SAME_MM;
+  const arcMm = perimeter?.arcMm ?? (net ? SAME_MM : ON_MM);
   const arcChecks = perimeter?.arcChecks ?? 0;
   let comparisons = measure?.pieces ?? arcChecks;
   const seen = new PointInterner(measure ? 100 : 1);
@@ -709,14 +725,9 @@ export function regionBoundary(
       // the sides of a strip close to the origin.
       let left = probe(m, n, step);
       let right = probe(m, n, -step);
-      if ((left.x === m.x && left.y === m.y) || (right.x === m.x && right.y === m.y)) {
-        if (scan) return Number.NaN;
-        if (perimeter) {
-          // A zero or sub-ulp step gives no evidence that the sides agree.
-          // Retry at the fixed distance before either membership test.
-          left = probe(m, n, PROBE_MM);
-          right = probe(m, n, -PROBE_MM);
-        } else if (net && adaptive) {
+      const retry = (left.x === m.x && left.y === m.y) || (right.x === m.x && right.y === m.y);
+      if (retry) {
+        if (net) {
           // Outside the room box neither side can contribute. Otherwise allow
           // either sign of the entire piece, and check the total error below.
           const b = net.roomBox;
@@ -724,10 +735,19 @@ export function regionBoundary(
             uncertainty += Math.abs(curveIntegral(c, t0, t1, p0, p1, origin));
           continue;
         }
+        // A zero or sub-ulp step gives no evidence that the sides agree.
+        // Retry at the fixed distance before either membership test.
+        left = probe(m, n, PROBE_MM);
+        right = probe(m, n, -PROBE_MM);
       }
       const plus = inS(left);
       const minus = inS(right);
-      if (plus === minus) continue;
+      if (plus === minus) {
+        // At tangency the fixed probes can both miss the unclaimed
+        // floor. Dropping a complete circle would overstate its area.
+        if (scan && retry) return Number.NaN;
+        continue;
+      }
       // Adaptive lines already have a single cut set per overlapping run.
       // Only arcs, exact grid intervals and other consumers need point keys.
       if (!adaptive || c.t === "arc") {
@@ -735,28 +755,36 @@ export function regionBoundary(
         const key = `${c.t}|${ids[0]}|${ids[1]}|${keyOf(seen.get(m))}`;
         const bucket = counted.get(key);
         if (bucket === null) continue;
-        if (measure || (arcChecks && c.t === "arc")) {
+        if (measure || neighbours || (arcChecks && c.t === "arc")) {
           const candidate = { curve: c, p0, p1, mid: m };
           if (bucket) {
             // The prepaid pool covers the whole walk. A crowded bucket may
             // spend the unused share of other pieces, never more than the pool.
             if (bucket.length > comparisons) return Number.NaN;
             comparisons -= bucket.length;
-            if (bucket.some((piece) => sameInterval(piece, candidate, arcMm))) continue;
+            // Tangency can split a shared line or arc at slightly different
+            // positions. For lengths the drawing keys already matched both
+            // ends and the midpoint. Only distinct supports need separate credit.
+            if (
+              bucket.some((piece) =>
+                perimeter ? sameSupport(piece.curve, c, arcMm) : sameInterval(piece, candidate, arcMm),
+              )
+            )
+              continue;
             bucket.push(candidate);
           } else counted.set(key, [candidate]);
         } else counted.set(key, null);
       }
-      const v = curveIntegral(c, t0, t1, p0, p1, origin);
-      area += plus ? v : -v;
+      const side = plus ? 1 : -1;
+      const signed = side * curveIntegral(c, t0, t1, p0, p1, origin);
+      area += signed;
       if (adaptive) {
-        dx += plus ? p1.x - p0.x : p0.x - p1.x;
-        dy += plus ? p1.y - p0.y : p0.y - p1.y;
+        dx += side * (p1.x - p0.x);
+        dy += side * (p1.y - p0.y);
       }
       if (onPiece) {
-        const length =
-          c.t === "line" ? Math.hypot(p1.x - p0.x, p1.y - p0.y) : Math.abs(c.arc.r * c.arc.sweep * (t1 - t0));
-        onPiece({ curve: i, mid: m, side: plus ? 1 : -1, length, t0, t1, p0, p1, signed: plus ? v : -v });
+        const length = c.t === "line" ? distanceBetween(p1, p0) : Math.abs(c.arc.r * c.arc.sweep * (t1 - t0));
+        onPiece({ curve: i, mid: m, side, length, t0, t1, p0, p1, signed });
       }
     }
   }
@@ -765,7 +793,7 @@ export function regionBoundary(
     // contributions together against the nearest half step.
     const value = net.gross - area;
     const tie = (Math.floor(value / 10_000) + 0.5) * 10_000;
-    if (Math.abs(value - tie) <= uncertainty) return Number.NaN;
+    if (Math.abs(value - tie) <= uncertainty + areaRoundoff(tie)) return Number.NaN;
   }
   // A closed boundary has zero total displacement, even with holes or multiple
   // components. Reject a missed or duplicated segment even if the area looks plausible.

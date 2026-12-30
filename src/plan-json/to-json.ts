@@ -442,6 +442,14 @@ export function resolvedToJson(
       ...(f._facing !== undefined && f._instance === undefined ? { facing: f._facing } : {}),
       ...(f._clear?.front !== undefined ? { clear_front: f._clear.front } : {}),
       ...(f._clear?.sides !== undefined ? { clear_sides: f._clear.sides } : {}),
+      ...(f._clear?.frontAllow || f._clear?.sidesAllow
+        ? {
+            clear_allow: {
+              ...(f._clear.frontAllow ? { front: f._clear.frontAllow.map((x) => ({ ...x })) } : {}),
+              ...(f._clear.sidesAllow ? { sides: f._clear.sidesAllow.map((x) => ({ ...x })) } : {}),
+            },
+          }
+        : {}),
       ...(f.label !== undefined ? { label: f.label } : {}),
       ...mark(f),
     };

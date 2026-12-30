@@ -465,6 +465,14 @@ const POSITIVE: Snippet[] = [
         `  furniture id=tv tv_unit at (1250,4500) size 1500x400 facing b clear front 600`,
     ),
   },
+  {
+    keyword: "furniture",
+    note: "what may stand in a clear zone: `allow <kind> [within <mm>]`",
+    src: plan(
+      `${BOX}\n  room id=r1 at (0,0) size 8000x5000 uses bedroom\n` +
+        `  furniture id=b bed against r1.top offset 2000 clear front 700 allow bench clear sides 500 allow nightstand within 600`,
+    ),
+  },
 
   // --- dim -------------------------------------------------------------------
   {
@@ -2056,16 +2064,38 @@ describe("reference examples and their boundaries", () => {
     }
   });
 
+  it("moves a component or zone height to the plan without losing rooms", () => {
+    for (const [body, ids] of [
+      ["component C() { height 2700 room id=r at (0,0) size 3000x3000 } place C() as a at (0,0)", ["a.r"]],
+      ["zone z { height 2700 room id=a at (0,0) size 3000x3000 } room id=b at (3000,0) size 3000x3000", ["a", "b"]],
+    ] as const) {
+      const errors = errorsOf(`plan "p" { ${body} }`);
+      expect(errors).toMatchObject([{ code: "E_PARSE" }]);
+      const hint = errors[0]!.hints![0]!;
+      expect(hint).toContain("`height <mm>` at plan level");
+      const clause = hint.split("`").find((s) => s === "height <mm>")!;
+      for (const mm of [2700, 3200]) {
+        const fixed = `plan "p" { ${clause.replace("<mm>", String(mm))} ${body.replace("height 2700 ", "")} }`;
+        expect(errorsOf(fixed)).toEqual([]);
+        const result = describePlan(fixed);
+        expect(result.heights?.storey_height).toBe(mm);
+        expect(result.rooms.map((room) => room.id)).toEqual(ids);
+      }
+    }
+  });
+
   it("explains misplaced height in walls, openings, zones and components without prescribing level 1", () => {
     const wall = "wall id=w exterior thickness 200";
     const line = "{ (0,0) (4000,0) }";
     const host = `${wall} ${line}`;
     const window = "window on w at center width 900";
     const door = "door on w at center width 900";
+    const opening = "opening on w at center width 900";
     for (const body of [
       `level 2 { ${host} height 2700 }`,
       `level 2 { ${host} ${window} height 1200 }`,
       `level 2 { ${host} ${door} height 2100 }`,
+      `level 2 { ${host} ${opening} height 2100 }`,
       `zone z { height 2700 ${ROOM} }`,
       `component C() { height 2700 ${ROOM} }`,
     ]) {
@@ -2074,7 +2104,7 @@ describe("reference examples and their boundaries", () => {
       const hint = errors[0]!.hints?.[0];
       expect(hint).toContain("level <n> height <mm> { … }");
       expect(hint).toContain("`height` before `{` for a wall");
-      expect(hint).toContain("`head` for a door");
+      expect(hint).toContain("`head` for a door or opening");
       expect(hint).toContain("`sill` and `head` for a window");
       expect(hint).not.toContain("level 1");
     }
@@ -2085,6 +2115,11 @@ describe("reference examples and their boundaries", () => {
       `zone z { ${ROOM} }`,
     ]) {
       expect(errorsOf(plan(`level 2 height 2700 { ${body} }`)), body).toEqual([]);
+    }
+    for (const head of [2100, 2200]) {
+      const fixed = plan(`level 2 { ${host} ${opening} head ${head} }`);
+      expect(errorsOf(fixed)).toEqual([]);
+      expect(describePlan(fixed).openings[0]?.head).toBe(head);
     }
     expect(errorsOf(plan(`level 2 { ${host} ${door} sill 900 head 2100 }`))).toMatchObject([{ code: "E_PARSE" }]);
   });
@@ -2104,6 +2139,12 @@ describe("reference examples and their boundaries", () => {
     ]);
     expect(ERROR_CATALOG.E_FURN_ROTATE!.cause).toContain("multiple of 90");
     expect(ELEMENT_GRAMMAR.furniture).toContain("multiple of 90");
+    expect(ELEMENT_GRAMMAR.furniture).toContain("[clear front|sides <mm> [allow <kind> [within <mm>]]…]");
+    expect(reference).toContain("[rotate <degrees> | facing <id>] [mirror] [clear front <mm> [<allow>]…]");
+    expect(reference).toContain("<allow> = allow <kind> [within <mm>]");
+    expect(
+      errorsOf(plan("furniture bed at (0,0) size 1500x2000 rotate -90 clear sides 750 allow bedside_table within 600")),
+    ).toEqual([]);
     expect(reference).toContain("`rotate -90`");
     expect(readFileSync("docs/furniture.md", "utf8")).toContain("[rotate <degrees>]");
   });
@@ -2148,6 +2189,8 @@ describe("reference examples and their boundaries", () => {
     );
     const src = (clause: string) => plan(`${ROOM} walls from rooms exterior 200 partition 100 ${clause} width 900`);
     expect(errorsOf(src("window on r1.top"))).toEqual([]);
+    expect(reference).toContain("<mm> from [face] (start|end|<room>.<edge>) to jamb");
+    expect(errorsOf(src("window on r1.top at 600 from face end to jamb"))).toEqual([]);
     for (const kind of ["door", "opening"]) {
       expect(errorsOf(src(`${kind} on r1.top`))).toMatchObject([{ code: "E_OPENING_DATUM" }]);
       expect(errorsOf(src(`${kind} on r1.top at center`))).toEqual([]);
@@ -2165,7 +2208,7 @@ describe("reference examples and their boundaries", () => {
     const rule = specText().split("\n4. ")[1]!.split("\n5. ")[0]!;
     expect(rule).toMatch(/^Put doors and windows on a wall's centreline/);
     expect(rule).toContain("max(t,1)");
-    expect(rule).toContain("no walls");
+    expect(rule).toContain("Not checked on a storey without walls.");
   });
 
   it("allows status after wall height and either order of sill and head", () => {

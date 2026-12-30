@@ -309,7 +309,7 @@ export interface RenderCtx {
    * the partial list a resolver sees.
    *
    * A window asks it one wall thickness off its wall's CENTRELINE on each side (half a
-   * thickness clear of each face) to find its EXTERIOR side — the side where the answer is
+   * thickness clear of each face), and on a thick wall also 1 mm past each face, to find its EXTERIOR side — the side where the answer is
    * no — the probe `windowFacingPage` (`src/site.ts`) makes. Optional because this
    * interface is append-only: absent means "unknown", and an element must then draw
    * nothing that depends on the answer.

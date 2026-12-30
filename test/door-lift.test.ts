@@ -204,8 +204,8 @@ suite("the drawing", () => {
 
 suite("what is refused", () => {
   it.each<[string, string, string, string]>([
-    ["lift standard", "E_DOOR_LIFT", "lift standard", "Write the door's `head <mm>`"],
-    ["lift high 900", "E_DOOR_LIFT", "lift high 900", "Write the door's `head <mm>`"],
+    ["lift standard", "E_DOOR_LIFT", "lift standard", "Write `head <mm>` or `lift vertical`."],
+    ["lift high 900", "E_DOOR_LIFT", "lift high 900", "Write `head <mm>` or `lift vertical`."],
     ["head 3500 lift high 3500", "E_DOOR_LIFT", "lift high 3500", "`lift vertical`"],
     ["head 3500 lift high 3501", "E_DOOR_LIFT", "lift high 3501", "`lift vertical`"],
     ["head 3500 lift high 0", "E_DOOR_LIFT", "lift high 0", "`lift standard`"],

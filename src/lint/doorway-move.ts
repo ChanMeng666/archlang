@@ -15,9 +15,9 @@
  * warning standing makes `arch fix` ping-pong (`dimSwapFix`'s lesson). The nearer direction is
  * offered, both on a tie.
  *
- * Only an opening placed by a position the edit can rewrite is read: `_lead` (a literal offset on a
- * hosted wall or in a relational clause). Not one placed `at (x,y)`, one `open between` derives, one
- * a placed component draws (its edit belongs in the component's frame), nor a double door's pair.
+ * Rewrite a literal `_lead` on a wall or a room relation, or just the editable gap
+ * of a `to jamb` position. Skip one placed `at (x,y)`, one `open between` derives, one
+ * a placed component draws (its edit belongs in the component's frame), or a double door's pair.
  * Bounded by `clearMove`'s own count: `2 × keep-outs + 4` steps per direction.
  */
 
@@ -36,6 +36,7 @@ import type { LintContext } from "./context.js";
 import { mm } from "./measure.js";
 import {
   clearMove,
+  movedJamb,
   junctionLookup,
   type Keepout,
   keepouts,
@@ -52,6 +53,7 @@ import { maxOf, minOf } from "../many.js";
 export interface DoorwayMove {
   span: { start: number; end: number };
   text: string;
+  clause?: string;
   shift: number;
 }
 
@@ -65,7 +67,7 @@ export function doorwayMoves(
   blocked: (moved: RDoor | ROpening) => boolean,
   counts: (f: RFurniture) => boolean = () => true,
 ): DoorwayMove[] {
-  const lead = el._lead;
+  const lead = el._jamb?.editable ? { span: el._jamb.gapSpan, from: undefined } : el._lead;
   const seg = el.host;
   // Not an imported module's statement: its offsets are that module's (design §3; red team N6).
   if (!lead || !seg || seg.arc || el._instance !== undefined || ctx.at(el).file !== undefined) return [];
@@ -139,6 +141,11 @@ export function doorwayMoves(
       continue;
     // The position alone (`at <pos>`), so the rest of the statement keeps its bytes (red team N9).
     let text: string | undefined;
+    if (el._jamb) {
+      const gap = movedJamb(ctx, el, at);
+      if (gap) found.push({ span: lead.span, text: gap.split(" ")[0]!, clause: `at ${gap}`, shift: m.shift });
+      continue;
+    }
     if (el._relation) {
       const clause = relationalClause(el._relation, ctx.rooms, at);
       const lead = `${relationText({ ...el._relation, at: undefined })} `;
@@ -164,7 +171,7 @@ export function doorwayMoveFix(moves: readonly DoorwayMove[], what: string, piec
     ? null
     : moves.map(
         (m): FixSuggestion => ({
-          title: `move the ${what} ${mm(m.shift)} mm along its wall (\`${m.text}\`), so its landing misses ${piece}`,
+          title: `move the ${what} ${mm(m.shift)} mm along its wall (\`${m.clause ?? m.text}\`), so its landing misses ${piece}`,
           applicability: "maybe-incorrect",
           fixId: "doorway-move",
           edits: [{ span: m.span, newText: m.text }],

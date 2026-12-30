@@ -216,7 +216,7 @@ interface BodyForm {
 const STRAY_CLAUSE_HINTS: ReadonlyMap<string, string> = new Map([
   [
     "height",
-    "Use `level <n> height <mm> { … }` for a storey, `height` before `{` for a wall, `head` for a door, `sill` and `head` for a window.",
+    "`height <mm>` at plan level or `level <n> height <mm> { … }`. Use `height` before `{` for a wall, `head` for a door or opening, `sill` and `head` for a window.",
   ],
   [
     "offset",
@@ -2229,7 +2229,7 @@ class Parser {
       // A numeric bearing starts with a number token. A leading minus is a separate token.
       if (Math.abs(t.num!) > MAX_ANGLE_DEG) {
         this.#report(
-          outOfRangeDiagnostic(`\`north ${fmt3(t.num!)}\` must be 0 to ${fmt3(MAX_ANGLE_DEG)} degrees`, tokenSpan(t)),
+          outOfRangeDiagnostic(`\`north ${fmt3(t.num!)}\` must be 0 to ${fmt3(MAX_ANGLE_DEG)}`, tokenSpan(t)),
         );
         return "up";
       }

@@ -18,7 +18,7 @@
 
 import type { Point } from "../ast.js";
 import { type Arc, fullCircleArc } from "./arc.js";
-import { type EdgeLoop, edgeStart, loopAreaFrom, loopBBox } from "./band.js";
+import { type EdgeLoop, edgeStart, loopArea, loopBBox } from "./band.js";
 import type { GridBox } from "./grid-index.js";
 import { polygonArea, rectRing } from "./polygon.js";
 import { maxOf, minOf, pushAll } from "../many.js";
@@ -107,12 +107,8 @@ export function roomAreaMm2(r: Omit<RoomShape, "at">): number {
   // exact-vs-chordal note in docs/analysis.md.
   if (r.circle) return Math.PI * r.circle.r * r.circle.r;
   // An arc-edged ring: the shoelace of its vertices plus each arc's circular segment, in closed
-  // form (`loopAreaFrom`, ADR 0027's ½∮(x dy − y dx)), never its tessellation's chordal figure.
-  if (r.edges) {
-    if (!r.edges.length) return 0;
-    const origin = edgeStart(r.edges[0]!);
-    return Math.abs(loopAreaFrom(r.edges, origin.x, origin.y));
-  }
+  // form (`loopArea`, ADR 0027's ½∮(x dy − y dx)), never its tessellation's chordal figure.
+  if (r.edges) return Math.abs(loopArea(r.edges));
   if (r.poly) return measuredRingAreaMm2(r.poly);
   // Recover whole mm² from integer tenths of a millimetre: 6250 * 4458.4
   // falls just below 27,865,000 in binary. Keep the original product for

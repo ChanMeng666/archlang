@@ -229,7 +229,8 @@ export interface WindowSummary {
    * page, its bottom edge at the bottom, and so on — when the window has a rectangular
    * host {@link WindowSummary.room} that is whichever of the room's four edges it sits
    * closest to, and otherwise it is the outward face of the host wall segment, found by
-   * probing one wall thickness off each of its two faces and taking the side with no room
+   * probing one wall thickness from the wall's centreline on each side (on a thick wall also
+   * 1 mm past each face) and taking the side with no room
    * on it (see `windowFacingPage`, `src/site.ts`). Second, that direction is turned
    * by the plan's `north` setting (see {@link northQuarterTurns}): under the default
    * `north up` the page's top IS compass north and the two coincide, but under
@@ -433,6 +434,9 @@ export interface FurnitureSummary {
 export interface ClearFact {
   declared: number;
   measured: number;
+  /** The ids of the pieces the zone's `allow` let stand nearer than `measured`, in source order.
+   *  Present only when there is one. */
+  allowed?: string[];
   /** Present only when the columns were not read. `budget` means the storey's step budget ran short,
    *  `plan-budget` the total across storeys, lowest first. In either case `measured` is the depth to
    *  everything but the columns, and one may stand nearer. */

@@ -29,14 +29,14 @@ export const EM_PER_CHAR = 0.62;
 
 /**
  * Advance widths of the two faces a room's name is drawn in, code point by code point: U+0020 to
- * U+007E, then U+00A0 to U+00FF. {@link inkWidth} takes the wider of the two for each character.
+ * U+007E, then U+00A0 to U+00FF. {@link inkWidth} uses the wider of the two for each character.
  *
  * Roboto Regular, in 2048ths of the em: the `hmtx` table of `assets/fonts/Roboto-Regular.ttf`
  * (Version 2.001047), the face the PNG and the PDF draw. Helvetica-Bold, in 1000ths: Adobe's Core 14
  * metrics (`Helvetica-Bold.afm`, 1997, as pdfkit ships them); Arial Bold shares the figures. That
  * is what an SVG draws in a browser: `Helvetica, Arial` at a name's weight 600 reaches the bold, and
  * the SVG is what most people read a plan in. `test/text-metrics.test.ts` reads the font file and
- * the AFM and holds every entry of these tables to them. Neither file is read at compile time.
+ * the AFM and holds every entry of this table to them. Neither file is read at compile time.
  *
  * Per character, because that is what the faces show: in Roboto `i` and `l` advance 0.24 em, `m`
  * 0.88, `W` 0.89, and a name's mean runs from 0.36 ("Utility") to 0.77 ("WC").
@@ -44,52 +44,34 @@ export const EM_PER_CHAR = 0.62;
  * An estimate that covers those two faces, not a promise for every font: a host with neither
  * Helvetica nor Arial substitutes its own, and a theme can name any family.
  */
-const ROBOTO_ASCII: readonly number[] = [
-  507, 527, 655, 1261, 1150, 1500, 1273, 357, 700, 712, 882, 1161, 402, 565, 539, 844, 1150, 1150, 1150, 1150, 1150,
-  1150, 1150, 1150, 1150, 1150, 496, 433, 1041, 1124, 1070, 967, 1839, 1336, 1275, 1333, 1343, 1164, 1132, 1395, 1460,
-  557, 1130, 1284, 1102, 1788, 1460, 1408, 1292, 1408, 1261, 1215, 1222, 1328, 1303, 1817, 1284, 1230, 1226, 543, 840,
-  543, 856, 924, 633, 1114, 1149, 1072, 1155, 1085, 711, 1149, 1128, 497, 489, 1038, 497, 1795, 1130, 1168, 1149, 1164,
-  693, 1056, 669, 1129, 992, 1539, 1015, 969, 1015, 693, 499, 693, 1393,
-];
-const ROBOTO_LATIN1: readonly number[] = [
-  507, 499, 1120, 1190, 1460, 1075, 491, 1256, 856, 1609, 915, 961, 1134, 565, 1610, 938, 765, 1094, 751, 751, 642,
-  1160, 1001, 534, 507, 751, 931, 960, 1500, 1589, 1593, 969, 1336, 1336, 1336, 1336, 1336, 1336, 1914, 1333, 1164,
-  1164, 1164, 1164, 557, 557, 557, 557, 1373, 1460, 1408, 1408, 1408, 1408, 1408, 1092, 1408, 1328, 1328, 1328, 1328,
-  1230, 1210, 1218, 1114, 1114, 1114, 1114, 1114, 1114, 1729, 1072, 1085, 1085, 1085, 1085, 506, 506, 506, 506, 1200,
-  1130, 1168, 1168, 1168, 1168, 1168, 1169, 1160, 1129, 1129, 1129, 1129, 969, 1180, 969,
-];
-
-const HELVETICA_BOLD_ASCII: readonly number[] = [
-  278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556,
-  556, 556, 556, 333, 333, 584, 584, 584, 611, 975, 722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722, 611, 833,
-  722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 333, 278, 333, 584, 556, 333, 556, 611, 556, 611,
-  556, 333, 611, 611, 278, 278, 556, 278, 889, 611, 611, 611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389,
-  280, 389, 584,
-];
-const HELVETICA_BOLD_LATIN1: readonly number[] = [
-  278, 333, 556, 556, 556, 556, 280, 556, 333, 737, 370, 556, 584, 333, 737, 333, 400, 584, 333, 333, 333, 611, 556,
-  278, 333, 333, 365, 556, 834, 834, 834, 611, 722, 722, 722, 722, 722, 722, 1000, 722, 667, 667, 667, 667, 278, 278,
-  278, 278, 722, 722, 778, 778, 778, 778, 778, 584, 778, 722, 722, 722, 722, 667, 667, 611, 556, 556, 556, 556, 556,
-  556, 889, 556, 556, 556, 556, 556, 278, 278, 278, 278, 611, 611, 611, 611, 611, 611, 611, 584, 611, 611, 611, 611,
-  611, 556, 611, 556,
-];
-
-/**
- * The units {@link inkWidth} sums, to the em: the least common multiple of Roboto's 2048 and Adobe's
- * 1000, so the two faces compare and add up in whole numbers.
- */
+// One signed advance per code point, starting at U+0020. Store the wider face in its native
+// units: positive for Helvetica-Bold (1/1000 em), negative for Roboto (1/2048 em).
+// Scale to a common integer denominator when summing. Zero means no measured glyph.
 const UNITS_PER_EM = 256_000;
-
-/** The wider of a character's two advances, in {@link UNITS_PER_EM}ths. */
-const wider = (roboto: number, helveticaBold: number): number => Math.max(roboto * 125, helveticaBold * 256);
+const ADVANCES: readonly number[] = [
+  // U+0020–007E
+  278, 333, 474, -1261, -1150, 889, 722, 238, -700, -712, -882, 584, 278, 333, 278, -844, -1150, -1150, -1150, -1150,
+  -1150, -1150, -1150, -1150, -1150, -1150, 333, 333, 584, 584, 584, 611, 975, 722, 722, 722, 722, 667, 611, 778, 722,
+  278, 556, 722, 611, -1788, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 333, -840, 333, 584, 556,
+  333, 556, 611, 556, 611, 556, -711, 611, 611, 278, 278, 556, 278, 889, 611, 611, 611, 611, 389, 556, 333, 611, 556,
+  778, 556, 556, 500, 389, 280, 389, -1393,
+  // U+007F–009F
+  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+  // U+00A0–00FF
+  278, 333, 556, -1190, -1460, 556, 280, -1256, -856, -1609, -915, 556, 584, 333, -1610, -938, 400, 584, -751, -751,
+  333, 611, 556, 278, 333, -751, -931, 556, 834, 834, 834, 611, 722, 722, 722, 722, 722, 722, 1000, 722, 667, 667, 667,
+  667, 278, 278, 278, 278, 722, 722, 778, 778, 778, 778, 778, 584, 778, 722, 722, 722, 722, 667, 667, 611, 556, 556,
+  556, 556, 556, 556, 889, 556, 556, 556, 556, 556, 278, 278, 278, 278, 611, 611, 611, 611, 611, 611, 611, 584, 611,
+  611, 611, 611, 611, 556, 611, 556,
+];
 
 /**
  * The width a text can draw, in the units of `fontSize`: the sum, character by character, of the
- * wider of the two faces' advances ({@link ROBOTO_ASCII}, {@link HELVETICA_BOLD_ASCII} and their
- * Latin-1 rows), kerning left out, which only narrows a line. One figure for the name and the area
- * figure alike: a digit is 0.56 em in both faces. A CJK character is one em: the CJK face is square
- * (`packages/font-cjk`: Han and kana 1000 of 1000 units, Hangul 920) and neither table has it. Any
- * other character takes `otherEm` ems, by default {@link EM_PER_CHAR}, about what Roboto gives Greek
+ * wider of the two faces' advances ({@link ADVANCES}), kerning left out, which only narrows a line.
+ * One figure for the name and the area figure alike: a digit is 0.56 em in both faces. A CJK character is one em: the CJK face is square
+ * (`packages/font-cjk`: Han and kana 1000 of 1000 units, Hangul 920) and the table omits it. Any
+ * composite emoji takes two average advances. A spacing mark adds an advance. Any other
+ * character takes `otherEm` ems, by default {@link EM_PER_CHAR}, about what Roboto gives Greek
  * (0.57 on average) and Cyrillic (0.63). That is an average, not a bound (Roboto draws "—" 0.78 em
  * and "Ш" 0.94): a test that must not under-measure passes a bound instead (the title block's
  * stacking test, `src/chrome-layout.ts`, passes 1).
@@ -100,12 +82,18 @@ const wider = (roboto: number, helveticaBold: number): number => Math.max(roboto
  */
 export function inkWidth(text: string, fontSize: number, otherEm: number = EM_PER_CHAR): number {
   let units = 0;
-  for (const ch of text) {
-    const c = ch.codePointAt(0)!;
-    if (c >= 0x20 && c <= 0x7e) units += wider(ROBOTO_ASCII[c - 0x20]!, HELVETICA_BOLD_ASCII[c - 0x20]!);
-    else if (c >= 0xa0 && c <= 0xff) units += wider(ROBOTO_LATIN1[c - 0xa0]!, HELVETICA_BOLD_LATIN1[c - 0xa0]!);
-    else if (isCjkCodePoint(c)) units += UNITS_PER_EM;
-    else units += UNITS_PER_EM * otherEm;
+  for (const cluster of clusters(text)) {
+    let c = cluster.charCodeAt(0);
+    if (cluster.length > 1) {
+      if (emojiCluster(cluster)) {
+        units += 2 * EM_PER_CHAR * UNITS_PER_EM;
+        continue;
+      }
+      units += spacingMarks(cluster) * UNITS_PER_EM * otherEm;
+      c = cluster.normalize("NFC").codePointAt(0)!;
+    }
+    const advance = ADVANCES[c - 0x20];
+    units += advance ? advance * (advance > 0 ? 256 : -125) : UNITS_PER_EM * (isCjkCodePoint(c) ? 1 : otherEm);
   }
   return (units * fontSize) / UNITS_PER_EM;
 }
@@ -132,6 +120,50 @@ export const WIDE =
 
 /** Does `text` hold a character drawn a whole em wide? */
 export const hasWide = (text: string): boolean => text.search(WIDE) >= 0;
+
+/**
+ * End of the cluster starting at a code-point boundary in the string. A fixed subset of UAX #29,
+ * independent of the host's Unicode version. The sticky match always starts at the supplied index.
+ * Pair regional indicators, keep common emoji (including skin tones) joined through ZWJ, and attach
+ * Latin and symbol marks, Hebrew points, Arabic, Devanagari and Thai vowel marks, Hangul finals,
+ * kana voicing marks, ZWNJ and variation selectors. A word break consumes only its space.
+ * No dictionary breaks, Indic conjunct shaping, tag sequences or general Unicode property
+ * lookup. Four marks and seven joins cover the common forms with bounded work per cell.
+ */
+const CLUSTER =
+  / |(?:[\u{1f1e6}-\u{1f1ff}]{2}|[\u2194\u2195\u2600-\u27bf\u2b1b\u{1f000}-\u{1faff}](?:[\ufe0f\u{1f3fb}-\u{1f3ff}]?\u200d[\u2194\u2195\u2600-\u27bf\u2b1b\u{1f000}-\u{1faff}]){0,7}|.)[\ufe00-\ufe0f\u{1f3fb}-\u{1f3ff}\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f\u3099\u309a\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7\u0610-\u061a\u064b-\u065f\u0670\u0900-\u0903\u093a-\u093c\u093e-\u094f\u0e31\u0e33-\u0e3a\u0e47-\u0e4e\u1160-\u11ff\ud7b0-\ud7ff\u200c\u200d]{0,4}/gsuy;
+export function clusterEnd(text: string, start: number): number {
+  CLUSTER.lastIndex = start;
+  CLUSTER.test(text);
+  return CLUSTER.lastIndex;
+}
+
+/** Below the first combining range each character is already a cluster. */
+const clusters = (text: string) => (/[\u0300-\uffff]/.test(text) ? text.match(CLUSTER)! : text);
+
+/** These Devanagari vowels and Thai SARA AM stay attached but have their own advance. */
+export const spacingMarks = (s: string): number =>
+  s.slice(1).match(/[\u0903\u093b\u093e-\u0940\u0949-\u094c\u094e\u094f\u0e33]/g)?.length ?? 0;
+
+/** Flags, keycaps and emoji presentation sequences. A variation selector cannot turn a letter into an emoji. */
+export const emojiCluster = (s: string): boolean =>
+  /^(?:[\u{1f1e6}-\u{1f1ff}]{2}|[#*0-9©®\u203c-\u{10ffff}][\u200d\u20e3\ufe0f\u{1f3fb}-\u{1f3ff}])/u.test(s);
+
+/** For line breaking, keep the word boundaries and one UTF-16 unit per estimated advance.
+ *  Count every spacing mark and two units for a composite emoji. Only the breaker sees this spelling. */
+export function textBases(text: string): string {
+  const parts = clusters(text);
+  if (typeof parts === "string") return parts;
+  let bases = "";
+  for (const s of parts) {
+    if (s.length === 1) bases += s;
+    else {
+      const base = s.codePointAt(0)! > 0xffff ? 2 : 1;
+      bases += s.slice(0, emojiCluster(s) ? 2 : base + spacingMarks(s));
+    }
+  }
+  return bases;
+}
 
 /** A character drawn on the one before it: a Hangul vowel or final consonant (a syllable written
  *  decomposed, as macOS names files), or a kana voicing mark. */
@@ -183,7 +215,7 @@ export function cellCount(text: string, wide = hasWide(text)): number {
 
 /** Estimated drawn width of `text` at `fontSize`, in the same units as `fontSize`. */
 export function textWidth(text: string, fontSize: number): number {
-  return text.length * fontSize * EM_PER_CHAR;
+  return textBases(text).length * fontSize * EM_PER_CHAR;
 }
 
 /**

@@ -287,8 +287,9 @@ export const furnClearance: LintRule = {
       if (clear <= 0) continue;
       // The catalogue's number is a FLOOR (ADR 0029 §4, amended 2026-10-23): a declared `clear
       // front` at least as deep replaces it (that piece is judged by `W_FURN_CLEAR_FRONT`); a
-      // shallower one cannot silence it, and both are measured.
-      if (f._clear?.front !== undefined && f._clear.front >= clear) continue;
+      // shallower one cannot silence it, and both are measured. Nor can one with an `allow`: what it
+      // lets into the declared zone would otherwise be let into the catalogue's.
+      if (f._clear?.front !== undefined && f._clear.front >= clear && !f._clear.frontAllow) continue;
       const zone = frontClearanceRect(f, clear);
       // The pieces that meet the zone at all: no other can block it ({@link frontBlockers}).
       if (!pairs.take(pairReads(bodies.length))) break;

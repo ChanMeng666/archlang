@@ -247,6 +247,7 @@ export type {
   WindowCorner,
   RWindow,
   ROpening,
+  RClearAllow,
   RFurniture,
   RDim,
   RColumn,
@@ -1678,6 +1679,7 @@ function resolveBody(
   let drawnBy: Map<Entry["node"], number> | undefined;
   const ctx: ResolveCtx & PositionAdvice = {
     attachPosFix: extras.attachPosFix,
+    measureOpening: extras.keepMeasures?.measureOpening,
     grid: g,
     snap,
     snapPt,

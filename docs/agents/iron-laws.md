@@ -169,8 +169,9 @@ listed in the stage report (`docs/plans/plan-soundness/README.md` D18).
   model fact) or a non-drafting lint rule under this clause is wrong.
 - **A derived position comes from the shape**: a defect class `archlang lint` cannot see. The grep that
   finds a new instance: `room\.size`/`r\.size\.w` without a nearby `r.poly` branch. Fix locally: probe
-  one wall thickness off each face and ask which side has floor (`pointInRoomBox`/`pointInPolygon`),
-  or use `polygonLabelPoint`. Never build the wall joinery to answer a `describe()` question.
+  the floor along the wall normal (`openingSides`), or use `polygonLabelPoint`.
+  Drawings count floor on each side at the usual distance or 1 mm past a thick face.
+  For door swings a decisive near reading takes precedence. Never build the wall joinery to answer a `describe()` question.
 
 ## Owner policies
 

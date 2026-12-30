@@ -33,7 +33,7 @@ import type { DescribeOptions, RoomSummary, SceneSummary } from "./describe.js";
 import { buildingLight, type StoreyLight } from "./analyze/storey-light.js";
 import type { GrossAreaReason } from "./analyze/gross-area.js";
 import { fullCircleArc } from "./geometry/arc.js";
-import { polygonLabelPoint } from "./geometry/polygon.js";
+import { polygonLabelPoint, polygonSignedArea2 } from "./geometry/polygon.js";
 import { ringWithArcs } from "./geometry/polygon-extra.js";
 import { isCirculationLabel, isCirculationRoom, roomsMatchingConcept } from "./intent-concepts.js";
 import {
@@ -55,6 +55,7 @@ import {
   plainDigits,
   roundAway,
   roundArea,
+  roundHundredths,
 } from "./num-format.js";
 import { chargeSteps, currentSteps, MAX_EVAL_STEPS, tryChargeSteps, withStepMeter } from "./expr.js";
 import { type ClearReading, storeyClearSpans } from "./clear-spans.js";
@@ -459,7 +460,7 @@ function compileWithPaths(e: Intent): { predicates: Predicate[]; paths: string[]
         {
           kind: "room-windows",
           concept: inc.concept,
-          min: inc.windows.min ?? 1,
+          min: minimumRooms(inc.windows),
           ...(inc.windows.max !== undefined ? { max: inc.windows.max } : {}),
           ...(inc.windows.facing !== undefined ? { facing: inc.windows.facing } : {}),
           gate: true,
@@ -608,7 +609,7 @@ const allRooms = (summary: SceneSummary): RoomSummary[] => storeysOf(summary).fl
 function totalFloorArea(summary: SceneSummary): number {
   const storeys = storeysOf(summary);
   if (storeys.length === 1) return storeys[0]!.totals.floor_area_m2;
-  return r2(storeys.reduce((n, s) => n + s.totals.floor_area_m2, 0));
+  return roundHundredths(storeys.reduce((n, s) => n + s.totals.floor_area_m2, 0));
 }
 
 /*
@@ -647,15 +648,9 @@ function straightAreaMm2(r: RoomSummary): Dec {
 }
 
 /** An arc-edged ring in mm² (card ARC2). Add each circular segment `(r²/2)(sweep − sin sweep)`
- *  to the world-coordinate shoelace. Circular segments are floating-point measurements. */
+ *  to the shoelace relative to the first vertex. Circular segments are floating-point measurements. */
 function arcRingAreaMm2(r: RoomSummary): number {
-  const ring = r.floor_polygon;
-  let s = 0;
-  for (let i = 0; i < ring.length; i++) {
-    const a = ring[i]!;
-    const b = ring[(i + 1) % ring.length]!;
-    s += a.x * b.y - b.x * a.y;
-  }
+  const s = polygonSignedArea2(r.floor_polygon);
   let bulge = 0;
   for (const a of r.floor_arcs ?? []) bulge += (a.r * a.r * (a.sweep - Math.sin(a.sweep))) / 2;
   return Math.abs(s / 2 + bulge);
@@ -756,7 +751,8 @@ function exactTotalFloorArea(summary: SceneSummary): number {
   for (const s of storeysOf(summary)) {
     chargeSteps(s.rooms.length);
     // `describe()` prints a storey's total as its rooms' printed areas summed, in this order.
-    if (r2(s.rooms.reduce((n, r) => n + r.area_m2, 0)) !== s.totals.floor_area_m2) return totalFloorArea(summary);
+    if (roundHundredths(s.rooms.reduce((n, r) => n + r.area_m2, 0)) !== s.totals.floor_area_m2)
+      return totalFloorArea(summary);
     for (const r of s.rooms) {
       const x = exactRoomMm2(r);
       if (x === undefined) return totalFloorArea(summary);
@@ -1149,9 +1145,16 @@ function matchedRooms(
     const total = first.rooms.length;
     chargeSteps(storeysOf(summary).length + 4 * total + first.entries.reduce((n, e) => n + e.matches.length, 0));
     const claims = new Array<number>(total).fill(0);
-    for (const e of first.entries) for (const r of e.matches) claims[r]!++;
     chargeSteps(first.rooms.reduce((n, r) => n + (r.label?.length ?? 0), 0));
     const hall = first.rooms.map(isCirculationRoom);
+    // The charge above covers each match. A zero maximum rules out the spare-hall
+    // allowance for that room, but another entry can still claim it (rubric §2).
+    for (const e of first.entries) {
+      for (const r of e.matches) {
+        claims[r]!++;
+        if (e.need.max === 0) hall[r] = false;
+      }
+    }
     const spares = spareHalls(
       count,
       summary,
@@ -1837,6 +1840,7 @@ export function checkPredicates(
 }
 
 const INTENT_BUDGET = "not measured: the intent check reached its step budget";
+const UNRESOLVED_ACCESS = "not measured: the plan did not resolve";
 
 function checkWithPlan(
   preds: Predicate[],
@@ -1872,6 +1876,8 @@ function checkWithPlan(
   let needsRooms = false;
   if (!read(() => tryChargeSteps(2 * preds.length))) return preds.map(unavailable);
   const independent = preds.map<AssertionResult | undefined>((p) => {
+    if (!summary.ok && (p.kind === "adjacent" || p.kind === "reachable"))
+      return { predicate: p, pass: false, unread: true, detail: UNRESOLVED_ACCESS };
     if (p.kind === "room-exists" || isRoomAsk(p)) {
       // An unresolved room list is not a measured zero, even for a maximum-only brief.
       if (!summary.ok)
@@ -2121,7 +2127,8 @@ function infeasibleViolation(
  * Check a brief's {@link Intent} against ArchLang `source`. Compiles the intent to
  * predicates, evaluates them over `describe(source)`'s facts, and returns the passes,
  * subscores, and catalogued violations. If the plan does not resolve, its room count,
- * room-based checks and total area are unmeasured. `diagnostics` carries the compile errors.
+ * room-based checks, total area, adjacency and reachability are unmeasured.
+ * `diagnostics` carries the compile errors.
  *
  * `ok` is true when the plan compiled AND no GATING assertion failed (advisory
  * adjacency/reachability misses are listed and scored but never clear `ok`).
@@ -2170,7 +2177,7 @@ export function validateIntent(source: string, intent: Intent, opts: DescribeOpt
       ? { readSpan: spanReader(source, opts) }
       : {}),
   }).map((a) =>
-    a.pass || a.detail === INTENT_BUDGET || a.predicate.kind !== "adjacent"
+    !summary.ok || a.pass || a.detail === INTENT_BUDGET || a.predicate.kind !== "adjacent"
       ? a
       : withContact(a, adjacencyContact(a.predicate.a, a.predicate.b, summary, tol, tryDoor)),
   );
@@ -2288,6 +2295,8 @@ function feedbackForViolation(v: IntentViolation, result: IntentCheckResult): st
       return `Resize that room's \`size\` (on centrelines) to the dimension the brief states; every other number may flex around it (${fact}).`;
     case "E_INTENT_UNMEASURED":
       if (a?.detail === INTENT_BUDGET) return fact;
+      if (a?.detail === UNRESOLVED_ACCESS)
+        return `Resolve the plan errors before checking ${p.kind === "adjacent" ? "adjacency" : "reachability"} (${fact}).`;
       if (p.kind === "room-count") return `Resolve the plan errors before counting rooms (${fact}).`;
       if (p.kind === "room-exists" || isRoomAsk(p)) return `Resolve the plan errors before checking rooms (${fact}).`;
       if (p.kind === "total-area") return `Resolve the plan errors before checking the total floor area (${fact}).`;
@@ -2656,8 +2665,7 @@ export const INTENT_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
               min: {
                 type: "integer",
                 minimum: 0,
-                description:
-                  "Minimum windows (defaults to 1 when `windows` is present, so a room with none is `min: 0, max: 0`).",
+                description: "Minimum windows. Defaults to 1, or to 0 when max is 0.",
               },
               max: {
                 type: "integer",
@@ -3122,7 +3130,7 @@ export function intentScope(
       const nets = storeys.map((st) => st.totals.net_floor_area_m2);
       const net =
         summary.ok && !a.unread && nets.every((n) => n !== undefined)
-          ? r2(nets.reduce((t, n) => t! + n!, 0)!)
+          ? roundHundredths(nets.reduce((t, n) => t! + n!, 0)!)
           : undefined;
       base.net_total = {
         ...(net !== undefined ? { net_m2: net } : {}),
