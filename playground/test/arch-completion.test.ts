@@ -1,8 +1,12 @@
 import { CompletionContext, insertCompletionText } from "@codemirror/autocomplete";
 import { EditorState, type TransactionSpec } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
+import * as core from "archlang";
 import { COMPASS_DIRECTIONS, COMPLETION_KINDS, compile, completion, ROOM_EDGES } from "archlang";
 import { describe, expect, it } from "vitest";
+import { TextEdit } from "vscode-languageserver-protocol";
+import { TextDocument } from "vscode-languageserver-textdocument";
+import { createHandlers } from "../../editors/vscode/src/handlers.js";
 import { archCompletion, archCompletionSource, KIND_TO_CM } from "../src/arch-completion.js";
 
 const DOC = `plan "X" {\n  units mm\n  let width = 4000\n  room at (0,0) size 4000x3000 label "R"\n  ro\n}`;
@@ -205,6 +209,18 @@ describe("archCompletionSource", () => {
     return state.update(insertCompletionText(state, item.apply ?? item.label, result.from, to)).state.doc.toString();
   }
 
+  // Only tests can cross the workspace boundary. Run the same edits through
+  // both adapters and compare each completed document with the intended text.
+  const handlers = createHandlers(core);
+  function expectBoth(state: EditorState, label: string, expected: string) {
+    expect(accept(state, label)).toBe(expected);
+    const doc = TextDocument.create("file:///edges.arch", "arch", 1, state.doc.toString());
+    const pos = doc.positionAt(state.selection.main.from);
+    const edit = handlers.completion(doc, pos).find((item) => item.label === label)?.textEdit;
+    if (!TextEdit.is(edit)) throw new Error(`Expected a VS Code text edit for ${label}`);
+    expect(TextDocument.applyEdits(doc, [edit])).toBe(expected);
+  }
+
   it.each([
     ["furniture chair against # west\n  # on\n  ", "size 400x400"],
     ["door on ", "at center width 800"],
@@ -219,14 +235,14 @@ describe("archCompletionSource", () => {
       const pos = start + delta;
       const state = EditorState.create({ doc, selection: { anchor: pos } });
       const result = archCompletionSource(new CompletionContext(state, pos, true))!;
-      const fixed = accept(state, "bay");
-      expect(fixed).toBe(doc.replace("bax.top", "bay.top"));
+      const fixed = doc.replace("bax.top", "bay.top");
+      expectBoth(state, "bay", fixed);
       expect(compile(fixed).diagnostics).toEqual([]);
       expect(doc.slice(result.from, result.to)).toBe(delta <= 3 ? "bax" : "bax.top");
       expect(result.validFor).toBeUndefined();
       if (lead === "door on ") {
-        const wall = accept(state, "n");
-        expect(wall).toBe(doc.replace("bax.top", "n"));
+        const wall = doc.replace("bax.top", "n");
+        expectBoth(state, "n", wall);
         expect(compile(wall).diagnostics).toEqual([]);
       }
     }
@@ -256,12 +272,12 @@ describe("archCompletionSource", () => {
     const start = plan("bax").indexOf("bax");
     const state = (ref: string) => EditorState.create({ doc: plan(ref), selection: { anchor: start + 2 } });
     for (const side of [...ROOM_EDGES, ...COMPASS_DIRECTIONS]) {
-      const fixed = accept(state(`bax.${side}`), "bay");
-      expect(fixed).toBe(plan(`bay.${side}`));
+      const fixed = plan(`bay.${side}`);
+      expectBoth(state(`bax.${side}`), "bay", fixed);
       expect(compile(fixed).errors).toEqual([]);
     }
     for (const stale of ["topper", "cx", "center", "middle", "landing", "x".repeat(60_000)]) {
-      expect(accept(state(`bax.${stale}`), "bay")).toBe(plan("bay"));
+      expectBoth(state(`bax.${stale}`), "bay", plan("bay"));
     }
     const plain = archCompletionSource(new CompletionContext(state("bax"), start + 2, true))!;
     expect((plain.validFor as RegExp).test("ba.top")).toBe(false);
@@ -272,8 +288,8 @@ describe("archCompletionSource", () => {
     const start = doc.indexOf("bay.top");
     for (const delta of [2, 3, 4, 7]) {
       const state = EditorState.create({ doc, selection: { anchor: start + delta } });
-      const fixed = accept(state, "n");
-      expect(fixed).toBe(doc.replace("bay.top", "n"));
+      const fixed = doc.replace("bay.top", "n");
+      expectBoth(state, "n", fixed);
       expect(compile(fixed).errors).toEqual([]);
     }
   });
@@ -287,8 +303,8 @@ describe("archCompletionSource", () => {
         b.top at center width 900
     }`;
     const state = EditorState.create({ doc, selection: { anchor: doc.indexOf("b.top") } });
-    const fixed = accept(state, "b");
-    expect(fixed).toBe(doc.replace("b.top", "b"));
+    const fixed = doc.replace("b.top", "b");
+    expectBoth(state, "b", fixed);
     expect(compile(fixed).errors).toEqual([]);
   });
 
