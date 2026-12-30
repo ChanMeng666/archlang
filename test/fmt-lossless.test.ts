@@ -844,3 +844,31 @@ it("indents nested terrain and a style on a repeated-setting retry", () => {
   );
   expect(formatChecked(once.formatted)).toEqual(once);
 });
+
+it.each([
+  [
+    'plan "P" {\ngrid 50\n\n# drafting\n\nnorth up\n}',
+    'plan "P" {\n  units mm\n  grid 50\n\n  # drafting\n\n  north up\n}\n',
+  ],
+  [
+    'plan "P" {\nunits mm\nnotes "A" "B"\n# legal\n\naccTitle "T"\n}',
+    'plan "P" {\n  units mm\n  notes "A"\n  notes "B"\n  # legal\n\n  accTitle "T"\n}\n',
+  ],
+  [
+    'plan "P" {\nunits mm\nnotes "A" "B"\n# legal\naccTitle "T"\n}',
+    'plan "P" {\n  units mm\n  notes "A"\n  notes "B"\n  # legal\n  accTitle "T"\n}\n',
+  ],
+  [
+    'plan "P" {\n# file\n\ngrid 50\n# drafting\n\nnotes "A" "B"\n# legal\n\naccTitle "T"\n}',
+    'plan "P" {\n  # file\n\n  units mm\n  grid 50\n  # drafting\n\n  notes "A"\n  notes "B"\n  # legal\n\n  accTitle "T"\n}\n',
+  ],
+  [
+    'plan "P" {\nnotes "A" "B" # both\n# legal\n\naccTitle "T"\n}',
+    'plan "P" {\n  units mm\n  notes "A"\n  notes "B"  # both\n  # legal\n\n  accTitle "T"\n}\n',
+  ],
+])("counts printed header rows around file notes in %j", (src, expected) => {
+  const once = formatChecked(src);
+  expect(once.parsed).toBe(true);
+  expect(once.formatted).toBe(expected);
+  expect(formatChecked(once.formatted)).toEqual(once);
+});

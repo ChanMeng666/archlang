@@ -986,8 +986,13 @@ function attachSettings(
           fileNotes.set(position, gap);
         }
       }
-      if (rows.get(key) || leading.length || at !== after || trailing) position++;
-      if (!leading.length && at === after && !trailing) continue;
+      // Count the rows formatPlan will visit. Plain notes expand to
+      // one row per string. Notes with comments are joined below.
+      if (!leading.length && at === after && !trailing) {
+        if (rows.get(key)) position += word === "notes" ? i - first - 1 : 1;
+        continue;
+      }
+      position++;
       let doc = rows.get(key);
       if (at !== after) {
         doc = verbatim(start, end, source, plan.comments).doc;
@@ -1013,6 +1018,16 @@ function attachSettings(
         doc = concat([doc, "  ", tail.text]);
       }
       rows.set(key, doc);
+    }
+  }
+  // Only after all runs do we know whether units was written. Leave
+  // file notes at position zero ahead of implicit units. Shift later
+  // gaps from the end so adjacent positions never overwrite each other.
+  if (!seen.has("units")) {
+    for (const [position, gap] of [...fileNotes].reverse()) {
+      if (position === 0) continue;
+      fileNotes.delete(position);
+      fileNotes.set(position + 1, gap);
     }
   }
   return comments.filter((c) => !taken.has(c));
