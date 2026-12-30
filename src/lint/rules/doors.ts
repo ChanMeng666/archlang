@@ -30,7 +30,7 @@ import {
 import { nearby } from "../../analyze/room-index.js";
 import { type GridBox, overlapIndex } from "../../geometry/grid-index.js";
 import { type BBox, rectsOverlap } from "../../geometry/rect.js";
-import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "../../geometry/door-rects.js";
+import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock, spanAxis } from "../../geometry/door-rects.js";
 import type { RDoor, ResolvedPlan, RFurniture } from "../../ir.js";
 import type { LintContext, LintRule } from "../context.js";
 import { doorStatement } from "../door-statements.js";
@@ -1937,24 +1937,23 @@ function exitStripOf(ctx: LintContext, d: RDoor, roomId: string, push: number, p
   const room = ctx.roomRects.get(roomId);
   const seg = d.host;
   if (!room || !seg) return null;
-  const landing = doorLandingRect(d, 0);
-  if (!landing) {
-    // An angled or curved host: not measured.
-    ctx.skip("unsupported-host-geometry");
-    return null;
-  }
   // The inside face: the side of the wall whose probe stands on the room's floor.
   const half = seg.thickness / 2;
   const { plus, minus } = wallFaceProbes(seg, d.at, half + 1);
   const inPlus = pointInRoomBox(plus, room);
-  if (inPlus === pointInRoomBox(minus, room)) return null;
-  const horiz = seg.a.y === seg.b.y;
-  // +1 when the inside lies toward larger coordinates across the wall, else -1.
-  const axisSign = Math.sign(horiz ? plus.y - d.at.y : plus.x - d.at.x) * (inPlus ? 1 : -1);
   const kind = d.doorKind ?? "hinged";
   // Swinging `in` puts the leaf on the plus side: the inside is then the pull side.
   const leafed = kind === "hinged" || kind === "double";
   const depth = leafed ? ((d.swing === "in") === inPlus ? pull : push) : Math.max(push, pull);
+  const axis = spanAxis(d, depth);
+  if (!axis) {
+    ctx.skip("unsupported-host-geometry");
+    return null;
+  }
+  if (inPlus === pointInRoomBox(minus, room)) return null;
+  const horiz = axis === "x";
+  // +1 when the inside lies toward larger coordinates across the wall, else -1.
+  const axisSign = Math.sign(horiz ? plus.y - d.at.y : plus.x - d.at.x) * (inPlus ? 1 : -1);
   const line = horiz ? d.at.y : d.at.x;
   const face = line + axisSign * half;
   const lo = Math.min(face, face + axisSign * depth);
@@ -1987,8 +1986,8 @@ function exitBlocker(
   const need = Math.min(d.width, DOORWAY_WIDTH_MM);
   if (stretch >= need) return unread ? undefined : null;
   // The sibling's landing, on the inside: a piece in it is `W_DOORWAY_BLOCKED`'s.
-  const own = doorLandingRect(d, ctx.rules.doorwayLandingMm)!;
-  const i = inStrip.find((k) => !rectsOverlap(own, rects[k]!));
+  const own = doorLandingRect(d, ctx.rules.doorwayLandingMm);
+  const i = inStrip.find((k) => !own || !rectsOverlap(own, rects[k]!));
   return i === undefined ? null : { i, stretch, need, column: stretch < block.stretch, unread };
 }
 
