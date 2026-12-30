@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 819 exports (270 values, 549 types), 485 flagged (64 values).
+Totals: 819 exports (270 values, 549 types), 483 flagged (63 values).
 
 ## `src/algebra/d4.ts`
 
@@ -197,7 +197,7 @@ Totals: 819 exports (270 values, 549 types), 485 flagged (64 values).
 | --- | --- | --- |
 | `ARC_DIRS` | value | none |
 | `AUTO_DIMS_MODES` | value | none |
-| `AXIS_ALIGNS` | value | none |
+| `AXIS_ALIGNS` | value | `playground` |
 | `ArcDirWord` | type | none |
 | `AssignNode` | type | none |
 | `AstElement` | type | none |
@@ -206,7 +206,7 @@ Totals: 819 exports (270 values, 549 types), 485 flagged (64 values).
 | `AutoDimsMode` | type | none |
 | `AxesNode` | type | none |
 | `CLEAR_ZONES` | value | none |
-| `COMPASS_DIRECTIONS` | value | `editors` |
+| `COMPASS_DIRECTIONS` | value | `editors`, `playground` |
 | `ChromeHide` | type | none |
 | `ClearZone` | type | none |
 | `ColumnNode` | type | none |
@@ -271,7 +271,7 @@ Totals: 819 exports (270 values, 549 types), 485 flagged (64 values).
 | `REL_ALIGN_CENTERS` | value | none |
 | `REL_DIRS` | value | `docs-site`, `playground`, `test` |
 | `REL_DIR_AXIS` | value | none |
-| `ROOM_EDGES` | value | `editors` |
+| `ROOM_EDGES` | value | `editors`, `playground` |
 | `ROOM_FACE_CLASSES` | value | none |
 | `ROUTE_KINDS` | value | `test` |
 | `RailEdge` | type | none |
@@ -1040,7 +1040,7 @@ Totals: 819 exports (270 values, 549 types), 485 flagged (64 values).
 | --- | --- | --- |
 | `COMPLETION_KINDS` | value | `playground` |
 | `CodeAction` | type | none |
-| `CompletionItem` | type | none |
+| `CompletionItem` | type | `playground` |
 | `CompletionKind` | type | `editors`, `playground` |
 | `HoverResult` | type | none |
 | `RefactorAction` | type | none |
