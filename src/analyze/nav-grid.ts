@@ -254,9 +254,10 @@ function axisCells(v: number, cell: number, n: number): [number, number] {
  * `bandMm` is how far the search may look BEYOND the adjacency tolerance: a connector
  * sits on its host wall's CENTRELINE, so a room's floor begins half a wall thickness
  * away from it and a thick host puts every free cell out of a tolerance-sized reach.
- * The rectangle branch never noticed — it walks perpendicular until it leaves the grid
- * — but the polygon branch is a bounded ring scan, and at `tol` alone it gave up 200 mm
- * short of a 1200 mm drum's floor. Widening a bound that is only consulted when the
+ * A rectangle starts its inward walk at the face when the centreline is too far
+ * from the edge to tell which way to walk. The polygon branch is a bounded ring
+ * scan, and at `tol` alone it gave up 200 mm short of a 1200 mm drum's floor.
+ * Widening a bound that is only consulted when the
  * narrower one found NOTHING is strictly additive: every seed that already resolved
  * resolves to the same cells, because the scan is by increasing ring.
  */
@@ -268,7 +269,19 @@ function seedCells(
   tol: number,
   bandMm = 0,
   floorEroded: Uint8Array | null = null,
+  hostAlongX?: boolean,
 ): number[] {
+  // Project only across the host, never past a jamb into a room beside the doorway.
+  // Keep both the original threshold point and the polygon scan for ordinary contacts.
+  if (!rb.poly && bandMm > tol && hostAlongX !== undefined) {
+    const x = clamp(at.x, rb.x, rb.x + rb.w);
+    const y = clamp(at.y, rb.y, rb.y + rb.h);
+    const across = hostAlongX ? Math.abs(y - at.y) : Math.abs(x - at.x);
+    // The threshold and the floor each round by up to half a frame unit. The wall thickness stays exact.
+    // An odd whole-mm wall may also have been paired with its independently rounded half.
+    const atFace = across <= bandMm + FRAME_QUANTUM_MM || (bandMm % 1 === 0.5 && across === bandMm + 0.5);
+    if ((hostAlongX ? x === at.x : y === at.y) && across > tol && atFace) at = { x, y };
+  }
   const [x0, x1] = axisCells(at.x - g.minX, g.cell, g.nx);
   const [y0, y1] = axisCells(at.y - g.minY, g.cell, g.ny);
   if (rb.poly) {
@@ -1452,8 +1465,8 @@ function buildGrid(
     // would run an L along a row inside a room, stamping the doorway's width over cells
     // whose clearance is a furniture pinch.
     const pathsAt = (at: Point, within?: (k: number) => boolean): Array<{ from: number; cells: number[] }> => {
-      let as = seedCells(before, at, rects[ai]!, ai, tol, c.bandMm, floorEroded);
-      let bs = seedCells(before, at, rects[bi]!, bi, tol, c.bandMm, floorEroded);
+      let as = seedCells(before, at, rects[ai]!, ai, tol, c.bandMm, floorEroded, c.hostAlongX);
+      let bs = seedCells(before, at, rects[bi]!, bi, tol, c.bandMm, floorEroded, c.hostAlongX);
       if (within) [as, bs] = [as.filter(within), bs.filter(within)];
       const out: Array<{ from: number; cells: number[] }> = [];
       for (const [a, b] of nearestPairs(g, as, bs)) {
@@ -1557,8 +1570,8 @@ const FRAME_QUANTUM_MM = 1 / 1024;
 
 /** Measure a threshold in plan coordinates. Snapping the door and the post independently can
  *  put a post exactly 1 mm off a decimal wall face just outside the flush tolerance. */
-const PLAN_DOOR = Symbol("plan-door");
-type FramedDoor = RDoor & { [PLAN_DOOR]?: RDoor };
+const PLAN_CONNECTOR = Symbol("plan-connector");
+type FramedConnector = (RDoor | ROpening) & { [PLAN_CONNECTOR]?: RDoor | ROpening };
 
 /** A coordinate, and a point, snapped to {@link FRAME_QUANTUM_MM}. */
 const snapToFrame = (v: number): number => Math.round(v / FRAME_QUANTUM_MM) * FRAME_QUANTUM_MM;
@@ -1632,8 +1645,8 @@ export function toExtentFrame(
       points: movedPoints(w.points, p),
       ...(w.arcs ? { arcs: w.arcs.map((a) => (a ? { ...a, center: p(a.center), a: p(a.a), b: p(a.b) } : a)) } : {}),
     })),
-    doors: plan.doors.map((d) => ({ ...at(d), [PLAN_DOOR]: d, ...(d._foot ? { _foot: at(d._foot) } : {}) })),
-    openings: plan.openings.map(at),
+    doors: plan.doors.map((d) => ({ ...at(d), [PLAN_CONNECTOR]: d, ...(d._foot ? { _foot: at(d._foot) } : {}) })),
+    openings: plan.openings.map((o) => ({ ...at(o), [PLAN_CONNECTOR]: o })),
     furniture: plan.furniture.map(at),
     verticals: plan.verticals.map(run),
     voids: plan.voids.map(at),
@@ -1750,20 +1763,21 @@ export function buildNav(
   const connectorById = new Map([...doors, ...openings].map((c): [string, RDoor | ROpening] => [c.id, c]));
   // walkSolids reserves the column reads before handing us the parts. Limit the stamp only:
   // a gap at one jamb is not a narrower opening centred on the original midpoint.
-  const posts = doors.length
-    ? furniture.filter((f): f is RFurniture & { [WALK_COLUMN]: BBox } => WALK_COLUMN in f).map((f) => f[WALK_COLUMN])
-    : [];
+  const posts =
+    doors.length || openings.length
+      ? furniture.filter((f): f is RFurniture & { [WALK_COLUMN]: BBox } => WALK_COLUMN in f).map((f) => f[WALK_COLUMN])
+      : [];
   const gap = posts.length ? doorColumnWidths(posts) : undefined;
-  const planDoors = {
-    get(id: string): RDoor | undefined {
-      const d: FramedDoor | ROpening | undefined = connectorById.get(id);
-      return d?.kind === "door" ? (d[PLAN_DOOR] ?? d) : undefined;
+  const planConnectors = {
+    get(id: string): RDoor | ROpening | undefined {
+      const d: FramedConnector | undefined = connectorById.get(id);
+      return d?.[PLAN_CONNECTOR] ?? d;
     },
   };
   const columnGap = (e: AccessEdge): number | undefined => {
-    if (!gap || e.kind !== "door") return undefined;
-    const d = edgeConnector(e, planDoors);
-    if (!d || d.doorKind === "garage") return undefined;
+    if (!gap) return undefined;
+    const d = edgeConnector(e, planConnectors);
+    if (!d || (d.kind === "door" && d.doorKind === "garage")) return undefined;
     const left = gap(d);
     if (cache && left < e.estimatedClearWidth) {
       cache.columnGaps ??= new Map();
@@ -1930,7 +1944,7 @@ export function buildNav(
     if (!ks) {
       ks = foot
         ? seedsOff(foot, [foot.edge], ri, (o) => o.run === foot.run && sameRect(o.rect, foot))
-        : seedCells(g, at, rects[ri]!, ri, tol, bandOf(edge?.hostWallId));
+        : seedCells(g, at, rects[ri]!, ri, tol, bandOf(edge?.hostWallId), null, alongXById.get(id));
       // A fixture before the middle of two leaves leaves the rest of them: the walk starts
       // at the nearest open point of the two, on both sides where they are equally near.
       const span =
@@ -1939,7 +1953,9 @@ export function buildNav(
       const across = (width: number, floor: Uint8Array | null): number[][] => {
         const pts = thresholdPoints(g, at, rects[ri]!, width, tol, alongXById.get(id));
         const within = inDoorway(g, pts, edge!.nominalWidth);
-        return pts.map((p) => seedCells(g, p, rects[ri]!, ri, tol, bandOf(edge!.hostWallId), floor).filter(within));
+        return pts.map((p) =>
+          seedCells(g, p, rects[ri]!, ri, tol, bandOf(edge!.hostWallId), floor, alongXById.get(id)).filter(within),
+        );
       };
       if (span !== undefined) {
         const open = across(span, null);

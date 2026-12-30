@@ -138,17 +138,18 @@ export function wallHeadStr(s: WallNode): string {
     if (s.materialScale !== undefined) head += ` scale ${exprStr(s.materialScale)}`;
     if (s.materialAngle !== undefined) head += ` angle ${exprStr(s.materialAngle)}`;
   }
-  // The vertical datum, last before the body — the grammar's own order, so
+  // Keep the vertical datum after the material, in grammar order, so
   // `fmt` stays a fixed point. Dropping it would silently return a 2200 parapet as a
   // full-height wall.
   if (s.height !== undefined) head += ` height ${exprStr(s.height)}`;
   // `status` (B3a) follows `height`, as the parser reads it; dropping it would return a
   // demolished wall as a standing one.
   if (s.status !== undefined) head += ` status ${s.status}`;
-  // `retaining` (BW15.4) follows `status`, as the parser reads it.
+  // `retaining` (BW15.4) prints after `status` in either reading.
   if (s.retaining !== undefined) head += ` retaining ${s.retaining.side}`;
-  // `load_bearing` (RM9.63) may stand anywhere among the head clauses; printed last.
+  // `load_bearing` (RM9.63) may stand among the head clauses, before a measured face.
   if (s.loadBearing) head += " load_bearing";
+  if (s.face) head += ` face ${s.face.side}`;
   return head;
 }
 

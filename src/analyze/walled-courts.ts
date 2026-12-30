@@ -29,7 +29,6 @@
 
 import type { Point } from "../ast.js";
 import { groundRoute, groundWalkable, outdoorRing } from "../elements/outdoor.js";
-import { wallFaceProbes } from "../geometry.js";
 import { type Edge, type EdgeLoop, loopBBox } from "../geometry/band.js";
 import type { GridBox } from "../geometry/grid-index.js";
 import { crossPoints } from "../geometry/joinery.js";
@@ -38,17 +37,18 @@ import { roomExtent, roomRing } from "../geometry/room-ring.js";
 import type { RDoor, ResolvedPlan, ROpening, ROutdoor, RRoom } from "../ir.js";
 import { storeysOfIr } from "../ir/side-tables.js";
 import { boardedFlight, verticalsOf } from "../vertical.js";
-import { connectorConnection, EXTERIOR_NODE, outwardProbe } from "./connectors.js";
+import { connectorConnection, EXTERIOR_NODE, onFace } from "./connectors.js";
+import { doorwaySides, outwardProbe, outsideOf } from "./outward-probe.js";
 import {
   boxesMeet,
   type Curve,
   curvesOfLoop,
   MAX_NET_CURVES,
   type NetAreaRoom,
-  regionBoundary,
   roomRegion,
   type RoomRegion,
 } from "./net-area.js";
+import { floorBoundary } from "./region-boundary.js";
 import { DEFAULT_TOL, pointInRoomBox, roomBox, roomRing as boxRing } from "./rooms.js";
 import { type WallFaces, wallFaces } from "./wall-faces.js";
 
@@ -66,7 +66,7 @@ export interface WalledCourts {
   at(p: Point): string | undefined;
   /** The stretches of the line `a`–`b` in a shut court, as `StoreyGround.closedAlong` gives them; none where the
    *  line would cost more than its share of {@link MAX_ALONG_WORK}. */
-  along(a: Point, b: Point): Array<{ from: number; to: number; key: string }>;
+  along(a: Point, b: Point, pay?: (n: number) => void): Array<{ from: number; to: number; key: string }>;
 }
 
 const NONE: WalledCourts = { any: false, at: () => undefined, along: () => [] };
@@ -123,7 +123,7 @@ export const MAX_FLOOR_WORK = 50_000_000;
  */
 export const MAX_ALONG_WORK = 20_000_000;
 
-/** The most lines asked of each edge of a room (`SITE_LINES`, `ground-walk.ts`). */
+/** The lines reserved for each edge of a room (`SITE_LINES`, `ground-walk.ts`). */
 const LINES_PER_EDGE = 2;
 
 /** The most times one door reads a room's ring: which rooms its point touches, which hold its faces and its way out. */
@@ -187,7 +187,7 @@ interface Budget {
  * made, and no curve is built for any. A measurement costs its pairs of curves, times what a look at a side reads, and
  * never more than it would with no curve left out. What was only counted is given back, the looks are not.
  */
-function charged(asks: Iterable<Overlap>, budget: Budget): Overlap[] | null {
+function charged(asks: Iterable<Overlap>, budget: Budget): boolean[] | null {
   const out: Overlap[] = [];
   let [looked, work] = [0, 0];
   const refused = (): null => {
@@ -207,17 +207,34 @@ function charged(asks: Iterable<Overlap>, budget: Budget): Overlap[] | null {
   }
   budget.left -= looked + work;
   uses.floor += looked + work;
-  return out;
+  const results: boolean[] = [];
+  for (const o of out) {
+    const overlap = hasArea(o, budget);
+    if (overlap === null) return null;
+    results.push(overlap);
+  }
+  return results;
 }
 
 /** Does the region have area? Its curves are built here and let go. */
-function hasArea(o: Overlap): boolean {
+function hasArea(o: Overlap, budget: Budget): boolean | null {
   const { curves, inside, least } = o.build();
   uses.curves += curves.length;
   const c = curves[0];
   if (!c) return false;
-  // A figure that is no number is no proof that they lie apart.
-  return !(regionBoundary(curves, inside, { x: c.box.minX, y: c.box.minY }) <= least);
+  let refused = false;
+  const area = floorBoundary(curves, inside, { x: c.box.minX, y: c.box.minY }, undefined, undefined, (visits) => {
+    if (visits > budget.left) {
+      refused = true;
+      return false;
+    }
+    budget.left -= visits;
+    uses.floor += visits;
+    return true;
+  });
+  // Only a numerical failure counts as possible overlap. A refused
+  // distance scan must reach the caller as an unread court.
+  return refused ? null : !(area <= least);
 }
 
 /** How far (mm) outside a box a curve is still kept: past the sides a piece is probed on, so that leaving a curve out
@@ -371,7 +388,7 @@ function floorsIn(ir: ResolvedPlan, wf: WallFaces, budget: Budget): Floors | nul
       };
     }
   }
-  const got = charged(asks(), budget)?.map(hasArea);
+  const got = charged(asks(), budget);
   if (!got) return null;
   const roomsIn = wf.faces.map(() => new Set<number>());
   pairs.forEach(({ k, q }, i) => {
@@ -383,8 +400,11 @@ function floorsIn(ir: ResolvedPlan, wf: WallFaces, budget: Budget): Floors | nul
   const boxes = rooms.map(roomBox);
   const links = connectorsOf(ir).flatMap((c) => {
     if (!c.host) return [];
-    const { plus, minus } = wallFaceProbes(c.host, c.at, Math.max(c.host.thickness, 1));
-    const on = [plus, minus].map((p) => boxes.flatMap((b, q) => (pointInRoomBox(p, b) ? [q] : [])));
+    const { plus, minus, onPlus, onMinus } = doorwaySides(c, (p, exact) => {
+      const ids = boxes.flatMap((b, q) => (onFace(p, b, exact) ? [q] : []));
+      return ids.length ? ids : undefined;
+    });
+    const on = [onPlus ?? [], onMinus ?? []];
     const bare = [plus, minus].flatMap((p, i) => {
       if (on[i]!.length > 0) return [];
       const k = wf.faceAt(p);
@@ -447,7 +467,7 @@ function overStoreyBelow(
         };
       }
     }
-    const got = charged(asks(), budget)?.map(hasArea);
+    const got = charged(asks(), budget);
     if (!got) return null;
     got.forEach((yes, i) => {
       if (yes) over.add(asked[i]!);
@@ -474,7 +494,7 @@ interface Building {
   reads: Array<StoreyRead | undefined>;
   /** The floors of the storeys {@link reads} has none for, in order, for {@link liesOpen}: after all of those. */
   late: Array<Floors | null>;
-  /** The lines the hints may ask of all the storeys, at most. */
+  /** Lines reserved for all storeys. Suggestions also pay per probe from their own meter. */
   lines: number;
 }
 
@@ -578,7 +598,7 @@ function groups(n: number): { find(i: number): number; join(a: number, b: number
 export function walledCourts(
   ir: ResolvedPlan,
   outdoors: readonly ROutdoor[],
-  onFloor: (p: Point) => boolean,
+  onFloor: (p: Point, exact?: boolean) => boolean,
   groundWork: number,
 ): WalledCourts {
   const building = buildingOf(ir);
@@ -617,9 +637,10 @@ export function walledCourts(
   const into: Array<{ id: string; p: Point; region: number }> = [];
   for (const c of connectorsOf(ir)) {
     if (!c.host) continue;
-    const { plus, minus } = wallFaceProbes(c.host, c.at, Math.max(c.host.thickness, 1));
-    if (onFloor(plus) || onFloor(minus)) {
-      const p = outwardProbe(c, onFloor)?.p;
+    const sides = doorwaySides(c, onFloor);
+    const { plus, minus } = sides;
+    if (sides.onPlus || sides.onMinus) {
+      const p = outsideOf(c, sides)?.p;
       const region = p && regionAt(p);
       if (p && region !== undefined) into.push({ id: c.id, p, region });
       continue;
@@ -756,25 +777,30 @@ export function walledCourts(
   let edges: Array<{ e: Edge; box: GridBox }> | undefined;
   /** What one line may cost: every line the hints may ask, at this much, is {@link MAX_ALONG_WORK}. */
   const share = MAX_ALONG_WORK / building.lines;
-  const known = new Map<string, ReturnType<WalledCourts["along"]>>();
+  const edgeCount = wf.outline.reduce((n, loop) => n + loop.length, 0);
+  const known = new Map<string, { spans: ReturnType<WalledCourts["along"]>; work: number }>();
   return {
     any: true,
     uncertainAt,
     at: (p) => keyOf(regionAt(p)),
-    along: (a, b) => {
+    along: (a, b, pay) => {
       const name = `${a.x},${a.y},${b.x},${b.y}`;
       const had = known.get(name);
-      if (had) return had;
+      if (had) {
+        // A warm cache must stop a metered search at the same place as a cold one.
+        pay?.(had.work);
+        return had.spans;
+      }
       const [dx, dy] = [b.x - a.x, b.y - a.y];
       const l2 = dx * dx + dy * dy;
       const out: ReturnType<WalledCourts["along"]> = [];
       if (!(l2 > 0)) return out;
-      known.set(name, out);
       // Cut the line wherever a wall's face may cross it: between two cuts it stands in one region.
+      let work = edgeCount;
+      if (work > share) return out;
+      pay?.(work);
       edges ??= wf.outline.flatMap((loop) => loop.map((e) => ({ e, box: edgeBox(e) })));
-      let left = share - edges.length;
-      if (left < 0) return out;
-      uses.along += edges.length;
+      uses.along += work;
       const line: Edge = { t: "line", a, b };
       const own = edgeBox(line);
       const cuts = [0, 1];
@@ -793,11 +819,12 @@ export function walledCourts(
         const p = { x: a.x + dx * m, y: a.y + dy * m };
         // Two looks at the most ({@link regionAt}), each over the loops round the point.
         const look = 2 * wf.loopsNear({ minX: p.x, minY: p.y, maxX: p.x, maxY: p.y }).reduce((n, l) => n + l.length, 1);
-        left -= look;
-        if (left < 0) {
+        if (work + look > share) {
           out.length = 0;
-          return out;
+          break;
         }
+        pay?.(look);
+        work += look;
         uses.along += look;
         const key = keyOf(regionAt(p));
         if (key === undefined) continue;
@@ -805,6 +832,8 @@ export function walledCourts(
         if (last && last.key === key && from - last.to < 1e-9) last.to = to;
         else out.push({ from, to, key });
       }
+      // A step stop while filling a line must never publish part of its answer.
+      known.set(name, { spans: out, work });
       return out;
     },
   };

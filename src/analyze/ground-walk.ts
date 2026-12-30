@@ -29,13 +29,14 @@ import { backEdgeForRotate } from "../fixture-orientation.js";
 import { fixtureSpec } from "../fixtures-catalog.js";
 import { kindsWith } from "../elements/facets.js";
 import { groundRoute, groundWalkable, outdoorRing } from "../elements/outdoor.js";
-import { segmentLength, segmentPointAlong, segmentsOfWall, type WallLike, wallFaceProbes } from "../geometry.js";
+import { segmentLength, segmentPointAlong, segmentsOfWall, type WallLike } from "../geometry.js";
 import type { BBox } from "../geometry/rect.js";
 import { pointInPolygon, polygonBounds } from "../geometry/polygon.js";
 import type { RDoor, RFurniture, ROpening, ROutdoor, RRoom, ResolvedElement, ResolvedPlan } from "../ir.js";
 import { boardedFlight, verticalsOf } from "../vertical.js";
-import { outwardProbe } from "./connectors.js";
-import { pointInRoomBox, roomBox } from "./rooms.js";
+import { onFace } from "./connectors.js";
+import { doorwaySides, outwardProbe } from "./outward-probe.js";
+import { roomBox } from "./rooms.js";
 import { type WalledCourts, walledCourts } from "./walled-courts.js";
 
 /** What the access graph reads off a storey's ground. */
@@ -63,7 +64,7 @@ export interface StoreyGround {
    * pays for {@link SITE_LINES} such lines a room edge, so the answer never depends on what was asked
    * before; else empty.
    */
-  closedAlong(a: Point, b: Point): ReadonlyArray<{ from: number; to: number; key: string }>;
+  closedAlong(a: Point, b: Point, pay?: (n: number) => void): ReadonlyArray<{ from: number; to: number; key: string }>;
   /** The gates beside the closed ground `key` that open nothing, for they stand off its fence. */
   gatesOff(key: string): readonly GateOff[];
   /** What stands between the closed ground `key` and the ground a street or path reaches; `undefined`
@@ -115,8 +116,8 @@ export const MIN_GAP_MM = 600;
  */
 export const MAX_GROUND_WORK = 1_000_000;
 
-/** The lines a hint may ask {@link StoreyGround.closedAlong} of for one room edge: `suggestTopology`'s
- *  and the front-door hints' of `src/lint/rules/privacy.ts`. */
+/** Lines reserved per room edge for suggestions and front-door hints in privacy.ts.
+ *  A search trying multiple wall thicknesses also pays per line from its own step meter. */
 const SITE_LINES = 2;
 
 /** Two points this near (mm) are one corner. */
@@ -173,7 +174,7 @@ export function storeyGroundOf(ir: ResolvedPlan): StoreyGround {
         if (onUncertain && read().uncertainAt?.(p)) onUncertain();
         return read().at(p);
       },
-      closedAlong: (a, b) => read().along(a, b),
+      closedAlong: (a, b, pay) => read().along(a, b, pay),
     };
   } else {
     let regions: Regions | undefined;
@@ -196,7 +197,7 @@ export function storeyGroundOf(ir: ResolvedPlan): StoreyGround {
       },
       mayClose: () => true,
       closedAt,
-      closedAlong: (a, b) => read().along(a, b),
+      closedAlong: (a, b, pay) => read().along(a, b, pay),
       gatesOff: (key) => read().gatesOff(key),
       shutBy: (key) => read().shutBy(key),
     };
@@ -295,8 +296,8 @@ function barriers(
     if (e.kind !== "door" && e.kind !== "opening") continue;
     const c = e as RDoor | ROpening;
     if (!c.host) continue;
-    const { plus, minus } = wallFaceProbes(c.host, c.at, Math.max(c.host.thickness, 1));
-    if (onFloor(plus) || onFloor(minus)) continue;
+    const { onPlus, onMinus } = doorwaySides(c, onFloor);
+    if (onPlus || onMinus) continue;
     if (!spend(segs.length)) return null;
     ways.push({ at: c.at, r: c.width / 2 });
     const host = c.host.wallId;
@@ -315,9 +316,9 @@ function barriers(
 }
 
 /** Is a point on the floor of any of the storey's rooms? */
-function floorOf(ir: ResolvedPlan): (p: Point) => boolean {
+function floorOf(ir: ResolvedPlan): (p: Point, exact?: boolean) => boolean {
   const boxes = ir.elements.filter((e): e is RRoom => e.kind === "room").map(roomBox);
-  return (p) => boxes.some((b) => pointInRoomBox(p, b));
+  return (p, exact = false) => boxes.some((b) => onFace(p, b, exact));
 }
 
 /** The most chords one arc is walked as. */
@@ -691,8 +692,10 @@ function closedRegions(ir: ResolvedPlan, surfaces: readonly Surface[]): Regions 
 
   const known = new Map<string, ReturnType<Regions["along"]>>();
   /** Every piece the line crosses says which face lies past it, so one ray places the line's start. */
-  const along: Regions["along"] = (a, b) => {
+  const along: Regions["along"] = (a, b, pay) => {
     if (!hints || closed.size === 0) return [];
+    // A retry can ask a different line. Pay for both the cuts and the ray.
+    pay?.(2 * list.length);
     const key = `${a.x},${a.y},${b.x},${b.y}`;
     const had = known.get(key);
     if (had) return had;
