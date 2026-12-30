@@ -655,8 +655,8 @@ export function pieceCount(splits: readonly (readonly Split[])[]): number {
  *
  * The caller bounds the pairwise split and the walk separately. Net area prepays
  * adaptive distances and interval comparisons. When clipping with arcs,
- * net perimeter adapts the arcs and the short lines they can cut off,
- * keeping the original point keys for lines. Floor comparisons pay for
+ * net perimeter adapts both arcs and lines and checks their supports
+ * before discarding a duplicate. Floor comparisons pay for
  * one interval check per piece and can request a full distance scan.
  */
 export function regionBoundary(
@@ -734,7 +734,7 @@ export function regionBoundary(
         const key = `${c.t}|${ids[0]}|${ids[1]}|${keyOf(seen.get(m))}`;
         const bucket = counted.get(key);
         if (bucket === null) continue;
-        if (measure || (arcChecks && c.t === "arc")) {
+        if (measure || arcChecks) {
           const candidate = { curve: c, p0, p1, mid: m };
           if (bucket) {
             // The prepaid pool covers the whole walk. A crowded bucket may

@@ -228,31 +228,33 @@ export function roomNetPerimeter(
   if (admit && !admit(netAreaPairWork(curves.length))) return undefined;
   const splits = splitCurves(curves);
   const bandEdges = near.reduce((n, b) => n + b.loops.reduce((m, l) => m + l.length, 0), 0);
-  // Snapped points alone cannot distinguish nearby circles. Pay for the
-  // same interval checks as net area, two per arc piece so repeated walls can
-  // match behind a nearby room arc in the same bucket.
+  // A line in a curved outline can have the same snapped endpoints and
+  // midpoint as a nearby wall face too. Allow two comparisons per piece
+  // so a repeated wall can match behind the room edge in the same bucket.
   let pieces = 0;
-  let arcChecks = 0;
   let centre: Point | undefined;
   let adaptive = false;
   for (let i = 0; i < curves.length; i++) {
     const count = splits[i]!.length + 1;
     pieces += count;
     const curve = curves[i]!;
-    if (curve.t !== "arc") continue;
-    arcChecks += 2 * count;
+    if (curve.t === "line") {
+      adaptive = true;
+      continue;
+    }
     // Concentric arcs with micron-grid radii either coincide or are at
     // least 0.001 mm apart. The fixed 0.0001 mm probe cannot span that gap.
     const { center, r: radius } = curve.arc;
     centre ??= center;
     if (center.x !== centre.x || center.y !== centre.y || !Number.isInteger(radius * 1000)) adaptive = true;
   }
+  const arcChecks = centre ? 2 * pieces : 0;
   const work = netAreaProbeWork(pieces, near.length + bandEdges, region.insideCost) + arcChecks;
   // A fixed probe can cross a second arc and count the same face twice.
   // Also adapt the lines it cuts, or a tiny covered end can survive the
   // walk and open the floor ring. Without walls there is no clipping, so
   // keep the original probes even when the ring visitor requests a walk.
-  const neighbours = adaptive && near.length ? curves : undefined;
+  const neighbours = centre && adaptive && near.length ? curves : undefined;
   const visits = neighbours ? pieces * neighbours.length : 0;
   if (work + visits > MAX_NET_PROBE_WORK) return undefined;
   if (admit && !admit(work)) return undefined;

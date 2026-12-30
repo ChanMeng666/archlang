@@ -79,3 +79,46 @@ room id=r polygon (-1000,-2000) (5000,-2000) (5000,4000) (-1000,4000)`;
     }
   }
 });
+
+const quantities = (src: string) => {
+  const facts = describe(src, { facts: ["quantities"] });
+  expect(facts.ok, src).toBe(true);
+  return facts.quantities!;
+};
+
+it("counts both straight edges of the narrow strip in an arc-edged room", () => {
+  for (const gap of [0, 0.00005, 0.001, 0.014, 0.015, 0.016]) {
+    const y = -100 - gap;
+    // Two 6000 mm sides + two arcs (chord 3100.00005, radius 4000)
+    // + the entire 6000 x 200 wall outline = 18367 + 12400 = 30767 mm.
+    // At contact the shared 6000 mm disappears from both outlines.
+    const outer = 12000 + 4 * 4000 * Math.asin((3000 - y) / 8000);
+    const expected = Math.round(outer + 12400 - (gap === 0 ? 12000 : 0));
+    for (const [path, wall] of [
+      [`(0,${y}) (6000,${y}) arc (6000,3000) radius 4000 cw (0,3000) arc (0,${y}) radius 4000 cw`, "(0,0) (6000,0)"],
+      [`(0,${y}) arc (0,3000) radius 4000 ccw (6000,3000) arc (6000,${y}) radius 4000 ccw`, "(6000,0) (0,0)"],
+    ]) {
+      for (const src of variants(`room id=r polygon ${path}\nwall partition thickness 200 { ${wall} }`)) {
+        expect.soft(quantities(src).rooms[0]!.perimeter_net_mm, src).toBe(expected);
+      }
+    }
+  }
+});
+
+it("counts the short chord of the cap left on a circular floor", () => {
+  const r = 3000;
+  for (const gap of [0.00005, 0.001, 0.014]) {
+    const y = r - 100 - gap;
+    // Each cut replaces the smaller circular segment by its chord.
+    const angle = (h: number) => Math.acos(h / r);
+    const a = angle(y - 100);
+    const b = angle(y + 100);
+    const perimeter = 2 * r * (Math.PI - a + b + Math.sin(a) + Math.sin(b));
+    for (const sign of [1, -1]) {
+      for (const src of variants(`room id=r circle at (0,0) radius ${r}
+wall partition thickness 200 { (${sign * 4000},${y}) (${-sign * 4000},${y}) }`)) {
+        expect.soft(quantities(src).rooms[0]!.perimeter_net_mm, src).toBe(Math.round(perimeter));
+      }
+    }
+  }
+});
