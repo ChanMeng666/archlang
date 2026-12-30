@@ -42,7 +42,7 @@ import { failExpected, failNear, missingClause, readClauses, type TailClause } f
 import { PLAIN_SHEET_TEXT, type SheetText } from "../sheet-text.js";
 import type { RenderSizes, SceneNode, ScenePrim } from "../scene.js";
 import type { RBoards, RelConstraint, RRoom } from "../ir.js";
-import { chargeSteps, closest } from "../expr.js";
+import { chargeSteps, closest, MAX_EVAL_STEPS } from "../expr.js";
 import { fixesFrom, ownStatement, roomAlignAxisFix, roomAlignFix } from "../fix-producers.js";
 import { noteIdUse, numericEdit, numericSpan, recordWordSpan, wordSpanOf } from "../id-spans.js";
 import { type ClearEdge, type ClearInput, recordClearInput, refuseClear, SHARED_EDGE } from "../room-clear.js";
@@ -56,7 +56,7 @@ import {
   ringOfEdges,
   roomRing,
 } from "../geometry/room-ring.js";
-import { boxesMeet, curveCrossings, curvesOfLoop, ON_MM } from "../analyze/net-area.js";
+import { boxesMeet, curveCrossings, curvesOfLoop, netAreaPairWork, ON_MM } from "../analyze/net-area.js";
 import { ROOM_CONTAINMENT_SLACK_MM } from "../analyze/rooms.js";
 import { arcRadiusAdvice, readArcClause } from "./wall.js";
 import {
@@ -1339,26 +1339,48 @@ function validationEdges(edges: EdgeLoop): EdgeLoop {
  * out by the zero-area check. */
 function curvedSelfIntersects(edges: EdgeLoop): boolean {
   const n = edges.length;
-  chargeSteps(n);
+  const all = netAreaPairWork(n);
+  const small = n + all <= MAX_EVAL_STEPS / 2;
+  chargeSteps(small ? n + all : n);
   const curves = curvesOfLoop(edges);
-  // Count active intervals at each start without visiting pairs. Closed ends
-  // include the same tolerance as boxesMeet, including ties at a start.
-  function sweep(low: "minX" | "minY", high: "maxX" | "maxY") {
-    chargeSteps(4 * n + 2 * Math.ceil(n * Math.log2(n)));
-    const order = curves.map((_, i) => i).sort((a, b) => curves[a]!.box[low] - curves[b]!.box[low]);
-    const ends = curves.map((c) => c.box[high] + ON_MM).sort((a, b) => a - b);
-    let expired = 0;
-    let pairs = 0;
-    for (let k = 0; k < n; k++) {
-      while (ends[expired]! < curves[order[k]!]!.box[low]) expired++;
-      pairs += k - expired;
+  type Interval = { i: number; low: number; high: number };
+  let order: Interval[] | undefined;
+  if (!small) {
+    // Prepay the broad phase in two instalments. Projection and counting
+    // come first, then the balance of the cheaper of a sweep and the
+    // original all-pairs check. Neither choice can cost more than the latter.
+    const planning = 4 * (4 * n + 2 * Math.ceil(n * Math.log2(n)));
+    chargeSteps(planning);
+    let work = all;
+    for (const [x, y] of [
+      [1, 0],
+      [0, 1],
+      [1, 1],
+      [1, -1],
+    ] as const) {
+      // A diagonal can lose ON_MM on each axis, plus rounding at model scale.
+      const pad = x && y ? 2 * ON_MM + 1e-7 : ON_MM;
+      const starts = curves
+        .map(({ box: b }, i) => ({
+          i,
+          low: x * b.minX + y * (y < 0 ? b.maxY : b.minY),
+          high: x * b.maxX + y * (y < 0 ? b.minY : b.maxY) + pad,
+        }))
+        .sort((a, b) => a.low - b.low);
+      const ends = starts.map((s) => s.high).sort((a, b) => a - b);
+      let expired = 0;
+      let cost = planning + n;
+      for (let k = 0; k < n; k++) {
+        while (ends[expired]! < starts[k]!.low) expired++;
+        cost += k - expired;
+      }
+      if (cost < work) {
+        work = cost;
+        order = starts;
+      }
     }
-    return { order, pairs, low, high };
+    chargeSteps(work - planning);
   }
-  const x = sweep("minX", "maxX");
-  const y = sweep("minY", "maxY");
-  const { order, pairs, low, high } = x.pairs <= y.pairs ? x : y;
-  chargeSteps(n + pairs);
   let joint: Point | undefined;
   let hit = false;
   const cut = (p: Point) => {
@@ -1366,11 +1388,10 @@ function curvedSelfIntersects(edges: EdgeLoop): boolean {
     if (!joint || Math.hypot(p.x - joint.x, p.y - joint.y) > ON_MM) hit = true;
   };
   for (let k = 0; k < n; k++) {
-    const first = order[k]!;
-    const end = curves[first]!.box[high] + ON_MM;
+    const first = order ? order[k]!.i : k;
     for (let l = k + 1; l < n; l++) {
-      const second = order[l]!;
-      if (curves[second]!.box[low] > end) break;
+      if (order && order[l]!.low > order[k]!.high) break;
+      const second = order ? order[l]!.i : l;
       // Preserve argument order and adjacency in the original ring.
       const i = Math.min(first, second);
       const j = Math.max(first, second);

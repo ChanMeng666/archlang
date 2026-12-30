@@ -311,7 +311,7 @@ export interface AssertionResult {
   /** On a `room-windows` assertion that fails for too many windows only, so its correction prompt asks to
    *  remove one, not to add one. NON-ENUMERABLE, as {@link contact}. */
   tooMany?: true;
-  /** Excess over a failed room limit, before formatting the message. Non-enumerable. */
+  /** Rooms to remove to pass the count after allowing for extra circulation rooms. Non-enumerable. */
   excessRooms?: number;
   /** Reachability found a whole storey without an arrival. Non-enumerable. */
   cutOffStorey?: true;

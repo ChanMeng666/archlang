@@ -143,8 +143,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Shared plans keep a leading byte order mark. Full links accept standard base64 as
   well as base64url, with optional padding. The playground and embedded viewer warn
   before showing a fallback plan if an inline link cannot be read.
-  The public `decodePlanHash` function in `@chanmeng666/archlang/link` now rejects
-  characters it previously ignored, including newlines and `!`.
+  The public `decodePlanHash` function in `@chanmeng666/archlang/link` ignores
+  ASCII whitespace and now rejects invalid characters such as `!`.
 
 ### Added
 
