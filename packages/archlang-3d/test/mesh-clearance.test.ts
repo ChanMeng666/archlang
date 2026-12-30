@@ -83,3 +83,37 @@ it("shrinks the rails for every positive clearance left by the slab", () => {
     }
   }
 });
+
+it("shares one sill and lintel between paired windows at all four corners", () => {
+  for (const [side, x] of [
+    ["right", 6000],
+    ["left", 0],
+  ] as const) {
+    for (const [end, z] of [
+      ["top", 0],
+      ["bottom", 4000],
+    ] as const) {
+      const a = `window id=a on r.${end} at corner r.${side} width 1400 sill 850 head 2000`;
+      const b = `window id=b on r.${side} at corner r.${end} width 1400 sill 850 head 2000`;
+      const { shells } = built(`plan "Corner" {
+        room id=r at (0,0) size 6000x4000
+        walls from rooms exterior 200 partition 100
+        ${x ? a : b}
+        ${x ? b : a}
+      }`);
+      const wall = shells("wall");
+      // Both nominal cuts include the 200 × 200 corner. Remove its area once.
+      expect(volume(wall)).toBeCloseTo(11_402_000_000, 3);
+      for (const [dx, dz] of [
+        [1, 3],
+        [3, 1],
+        [-20, 40],
+        [40, -20],
+      ] as const) {
+        const count = (y: number) => wall.filter((s) => inside(s, [(x + dx) * 1000, y * 1000, (z + dz) * 1000])).length;
+        expect([count(400), count(1400), count(2400)]).toEqual([1, 0, 1]);
+      }
+      for (const id of ["a", "b"]) expect(heights(shells("window", id, "glass"))).toEqual([850, 2000]);
+    }
+  }
+});

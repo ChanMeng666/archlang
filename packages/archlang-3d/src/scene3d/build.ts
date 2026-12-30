@@ -515,6 +515,47 @@ export function treadRings(l: RStairPiece, before: RStairPiece, lines: readonly 
   });
 }
 
+/** A corner window reaches past the end of its straight host to the outer face of the
+ * perpendicular host. The joinery subtracts both rectangles from the body, but their
+ * common block must belong to the sill and lintel only once. Give each cut its side
+ * of the diagonal, so the panes and trim use the same mitre as the wall. */
+function cornerWindows() {
+  type End = { cut: Ring3; axis: 0 | 1; end: number; inside: number };
+  const ends = new Map<string, End>();
+  return (w: RWindow, cut: Ring3): void => {
+    const host = w.host;
+    if (!host || host.arc || cut.length !== 4) return;
+    const { a, b } = host;
+    const axis = a.y === b.y ? 0 : a.x === b.x ? 1 : undefined;
+    if (axis === undefined) return;
+    const along = axis === 0 ? "x" : "y";
+    for (const c of [a, b]) {
+      const distance = c[along] - w.at[along];
+      if (Math.abs(distance) >= w.width / 2) continue;
+      const end = um(w.at[along] + Math.sign(distance) * w.width / 2);
+      const inside = um(2 * c[along] - w.at[along] - Math.sign(distance) * w.width / 2);
+      const key = `${um(c.x)},${um(c.y)}:${w.sill}:${w.head}`;
+      const other = ends.get(key);
+      if (!other) {
+        ends.set(key, { cut, axis, end, inside });
+        continue;
+      }
+      if (axis === other.axis) continue;
+      // Only match two windows which reach each other's outer face exactly.
+      const x = axis === 0 ? { cut, end, inside } : other;
+      const y = axis === 1 ? { cut, end, inside } : other;
+      const outer = ([u, v]: Pt) => u === x.end && v === y.end;
+      if (!x.cut.some(outer) || !y.cut.some(outer)) continue;
+      const i = x.cut.findIndex(([u, v]) => u === x.end && v === y.inside);
+      const j = y.cut.findIndex(([u, v]) => u === x.inside && v === y.end);
+      if (i < 0 || j < 0) continue;
+      x.cut[i] = [x.inside, y.inside];
+      y.cut[j] = [x.inside, y.inside];
+      ends.delete(key);
+    }
+  };
+}
+
 /** One storey's walls and openings, through the core's joinery. */
 function wallsAndOpenings(
   ir: ResolvedPlan,
@@ -537,6 +578,7 @@ function wallsAndOpenings(
     (loops) => tessellateLoops(loops, tol),
     most,
   );
+  const mitre = cornerWindows();
   const cutsOf = new Map<number, string[]>();
   // All owners of a shared vertex (including a straight neighbour and
   // the storey outline) must round the same half-micrometre tie alike.
@@ -568,6 +610,8 @@ function wallsAndOpenings(
           (l) => [point(l.hinge), point(l.farJamb), point(l.leafEnd)] as [Pt, Pt, Pt],
         )
       : [];
+    const slot = outer.map(point);
+    if (el?.kind === "window") mitre(el, slot);
     openings.push({
       id,
       source: el ? source(el) : { kind, id },
@@ -575,7 +619,7 @@ function wallsAndOpenings(
       ...(door?.doorKind ? { doorKind: door.doorKind } : door ? { doorKind: "hinged" as const } : {}),
       ...(door?.on ? { on: { ...door.on } } : {}),
       host: host.id,
-      cut: outer.map(point),
+      cut: slot,
       centre: umPoint(at),
       jambs,
       // Radial is the existing window representation. Only serialize the override
