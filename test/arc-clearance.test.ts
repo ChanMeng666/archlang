@@ -217,6 +217,39 @@ it.each([0, 0.0000005, 0.00005, 0.001, 0.014, 0.015, 0.016])(
   },
 );
 
+it("counts the shared quarter of two semicircular wall faces once in either wall order", () => {
+  // The union covers three quarters of an annulus, with two free ends.
+  // At each buried end the square cap replaces a short outer arc by
+  // a tangent and the part of the cap beyond the circle.
+  const outer = 3100;
+  const cap = 100 + (outer - Math.sqrt(outer ** 2 - 100 ** 2)) - outer * Math.asin(100 / outer);
+  const exterior = Math.round(3 * Math.PI * 3000 + 2 * (200 + cap));
+  const partition = Math.round(4 * Math.PI * 800);
+  const ring =
+    "wall partition thickness 200 { (-10000.7,-800) arc (-10000.7,800) radius 800 cw arc (-10000.7,-800) radius 800 cw }";
+  for (const [a, b] of [
+    ["(-11000.7,0) arc (-5000.7,0) radius 3000 cw", "(-8000.7,3000) arc (-8000.7,-3000) radius 3000 cw"],
+    ["(-5000.7,0) arc (-11000.7,0) radius 3000 ccw", "(-8000.7,-3000) arc (-8000.7,3000) radius 3000 ccw"],
+  ]) {
+    for (const [first, second] of [
+      [a, b],
+      [b, a],
+    ]) {
+      const body = `wall exterior thickness 200 { ${first} }
+wall exterior thickness 200 { ${second} }
+${ring}`;
+      for (const src of variants(body)) {
+        expect
+          .soft(
+            quantities(src).walls.map((w) => w.length_face_mm),
+            src,
+          )
+          .toEqual([exterior, partition]);
+      }
+    }
+  }
+});
+
 it("credits a shared straight face once despite different cuts from a tangent arc", () => {
   // The shorter wall lies within the longer band. The two joined ends
   // extend the long run by half a thickness each. Only its outline and

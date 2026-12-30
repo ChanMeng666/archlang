@@ -22,6 +22,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of furniture, so the new order can change which ones appear.
 - In the playground, completing a room name after `against` or `on` keeps the chosen side, such as
   `.top`. Choosing a wall or replacing a dotted name in a label expression removes the old side.
+- Curved rooms now count both sides of a narrow strip of floor and count a shared straight edge
+  only once. A room can report its net area where two curved walls nearly meet at a tangent.
+  The unassigned floor warning accounts for a round room touching a wall. Wall quantities count
+  both exposed faces across a narrow gap between curved walls. On very large storeys with curved
+  walls, face lengths may be omitted.
 
 ### Internal
 
@@ -30,14 +35,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Nightly tests run in parallel shards with combined Windows and Node 22 reports.
 - The offline candidate comparison records failed attempts and resumes with the remaining budget.
 - An [offline window replay](tools/window-swing/) draws a trial swing from a host-supplied face, angle, sash width and pivot.
-
-### Fixed
-
-- Curved rooms now count both sides of a narrow strip of floor and count a shared straight edge
-  only once. A room can report its net area where two curved walls nearly meet at a tangent.
-  The unassigned floor warning accounts for a round room touching a wall. Wall quantities count
-  both exposed faces across a narrow gap between curved walls. On very large storeys with curved
-  walls, face lengths may be omitted.
 
 ## [1.84.1] - 2026-12-30
 

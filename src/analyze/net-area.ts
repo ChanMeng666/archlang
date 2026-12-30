@@ -456,8 +456,8 @@ interface Interval {
 }
 
 function sameInterval(a: Interval, b: Interval, tolerance: number): boolean {
-  // Each endpoint can be off by the tolerance. For perimeter, midpoints
-  // are also evaluated independently on the two near-coincident circles.
+  // Endpoints and midpoints are evaluated independently on the two
+  // nearly coincident curves. Area measurements check both here.
   const matches = (p: Point, q: Point) => closePoint(p, q, 2 * tolerance);
   const midMm = tolerance === ON_MM ? 2 * ON_MM : SAME_MM;
   return (
@@ -761,12 +761,12 @@ export function regionBoundary(
             // spend the unused share of other pieces, never more than the pool.
             if (bucket.length > comparisons) return Number.NaN;
             comparisons -= bucket.length;
-            // A tangent can split the same line at slightly different
-            // positions. The drawing keys already matched both ends and
-            // the midpoint. Only distinct supports need separate credit.
+            // Tangency can split a shared line or arc at slightly different
+            // positions. For lengths the drawing keys already matched both
+            // ends and the midpoint. Only distinct supports need separate credit.
             if (
               bucket.some((piece) =>
-                perimeter && c.t === "line" ? sameSupport(piece.curve, c) : sameInterval(piece, candidate, arcMm),
+                perimeter ? sameSupport(piece.curve, c, arcMm) : sameInterval(piece, candidate, arcMm),
               )
             )
               continue;
