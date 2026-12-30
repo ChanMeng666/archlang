@@ -610,7 +610,8 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
         flag: "--out",
         alias: "-o",
         arg: "<out.md|->",
-        description: "rewritten Markdown file, or '-' for stdout (default: <name>.out.md)",
+        description:
+          "rewritten Markdown file, or '-' for stdout (default: <name>.out.md). Invalid UTF-8 stops all output before any image is written (invalid-text, exit 2)",
       },
       { flag: "--format", alias: "-f", arg: "<svg|png>", description: "image format for the blocks (default svg)" },
       {

@@ -154,6 +154,44 @@ room at (6000,0) size 3000x2000
     expect(existsSync(join(dir, "plan-1.svg"))).toBe(false);
   });
 
+  it.each([
+    ["default", [], "plan.out"],
+    ["explicit", ["-o", "other.md"], "other"],
+    ["same file", ["-o", "plan.md"], "plan"],
+  ] as const)("md refuses invalid UTF-8 before writing Markdown or images (%s)", async (_, flags, base) => {
+    file = join(dir, "plan.md");
+    const bytes = bad("```arch\n" + room + "```\n");
+    seed(bytes);
+    const image = join(dir, base + "-1.svg");
+    const output = join(dir, base + ".md");
+    writeFileSync(image, "old image");
+    if (flags.length && output !== file) writeFileSync(output, "old document");
+    const r = await runArch(["md", file, ...flags, "--json"], { cwd: dir });
+    expect(r.status).toBe(2);
+    expect(JSON.parse(r.stdout)).toMatchObject({
+      ok: false,
+      wrote: false,
+      reason: "invalid-text",
+      error_kind: "source",
+      source_hash: sha(bytes),
+    });
+    untouched(bytes);
+    expect(readFileSync(image, "utf8")).toBe("old image");
+    if (!flags.length) expect(existsSync(output)).toBe(false);
+    else if (output !== file) expect(readFileSync(output, "utf8")).toBe("old document");
+  });
+
+  it("md preserves a BOM, CRLF and an authored replacement character", async () => {
+    file = join(dir, "plan.md");
+    const text = "\uFEFF# 室 \uFFFD\r\n";
+    seed(text);
+    const r = await runArch(["md", file, "--json"]);
+    expect(r.status).toBe(0);
+    expect(JSON.parse(r.stdout)).toMatchObject({ ok: true, blocks: 0 });
+    expect(readFileSync(join(dir, "plan.out.md"), "utf8")).toBe(text);
+    untouched(text);
+  });
+
   it("repair -o refuses even without a hash, before touching either file", async () => {
     const bytes = bad(room);
     seed(bytes);
