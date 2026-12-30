@@ -431,7 +431,7 @@ describe("not compared is never a pass", () => {
 
   it("the text lists what was not judged and never says it passed", () => {
     const text = renderFreeDims(shortened("axes { x at 0, 4100 }"));
-    expect(text).toContain("NOT JUDGED dim from (4100,-100) (before draft, line 6:3, bytes");
+    expect(text).toContain("NOT JUDGED dim from (4100,-100) (before draft, line 6:3, UTF-16");
     expect(text).not.toMatch(/pass|ok\b/i);
   });
 });
