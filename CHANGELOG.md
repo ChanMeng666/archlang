@@ -193,9 +193,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rewrites that would remove intervening settings, imports or components.
 - On files with mixed LF and CRLF, `fmt` keeps the endings of repeated comments
   that become identical after indentation changes, even without a final newline.
-- Older plans that use `true` or `false` as a `let` name, component name, parameter,
-  loop variable or alias now report a syntax error. Rename the declaration and its
-  references, for example to `flag`. Room IDs can still use either spelling.
 - A dotted local name now gets a hint you can use inside the component.
   Assigning to a built-in name without a binding of your own now reports an error.
 - Ranges report an error when a unit step would repeat or skip an integer beyond ±2⁵³.
@@ -316,6 +313,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Horizontal and sloping walls now share a corner hint. Corner hints also recognise
   a repeated first point and a straight turn on a wall with an arc elsewhere.
   Suggested moves check adjoining walls even in a tie.
+
+### Deprecated
+
+- Older plans that use `true` or `false` as a `let` name, component name, parameter,
+  loop variable or alias still compile with a `W_BOOLEAN_NAME_DEPRECATED` warning.
+  Rename the declaration and its references before 2.0, for example `as true` to
+  `as wing` and `true.r` to `wing.r`. Leave boolean literals and room IDs unchanged.
 
 ## [1.83.0] - 2026-12-28
 

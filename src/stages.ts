@@ -81,6 +81,7 @@ export const COMPILE_WARNING_STAGES: Readonly<Record<string, AuthoringStage>> = 
   // What reading a Plan JSON document settled for it: a repeated id, a `swing` that is not read.
   W_JSON_RENAMED_ID: "brief",
   W_JSON_SWING_CONFLICT: "brief",
+  W_BOOLEAN_NAME_DEPRECATED: "brief",
   W_WHILE_DEPRECATED: "brief",
   W_REASSIGN_DEPRECATED: "brief",
   // The plan's own `axes`, which belong to the brief.

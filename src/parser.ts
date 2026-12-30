@@ -285,7 +285,7 @@ class ParseError extends Error {
 // hash + registry identity (a plugin changes parse output), source verified on
 // hit. The cached PlanNode is never mutated downstream (link clones before
 // merging; resolve reads only), so sharing it is safe.
-const parseCache = new Map<string, { src: string; out: ParseResult }>();
+const parseCache = new Map<string, { src: string; out: ReturnType<typeof parseImpl> }>();
 const PARSE_CACHE_MAX = 32;
 
 /** Clear the parse stage memo (called by `clearCache`). */
@@ -294,6 +294,15 @@ export function clearParseCache(): void {
 }
 
 export function parse(src: string, registry: Registry = BUILTIN_REGISTRY): ParseResult {
+  return parseCached(src, registry).full;
+}
+
+/** Keep describe() byte-compatible with 1.x, including diagnostics in imported files. */
+export function parseForSummary(src: string, registry: Registry = BUILTIN_REGISTRY): ParseResult {
+  return parseCached(src, registry).summary;
+}
+
+function parseCached(src: string, registry: Registry) {
   const key = `${fnv1a(src)}|${idToken(registry)}`;
   const hit = parseCache.get(key);
   if (hit && hit.src === src) return hit.out;
@@ -312,7 +321,7 @@ export function parse(src: string, registry: Registry = BUILTIN_REGISTRY): Parse
  * Internal: not re-exported from the package root.
  */
 export function parseUnmemoised(src: string, registry: Registry = BUILTIN_REGISTRY): ParseResult {
-  return parseImpl(src, registry, lexUnmemoised);
+  return parseImpl(src, registry, lexUnmemoised).full;
 }
 
 /**
@@ -321,10 +330,10 @@ export function parseUnmemoised(src: string, registry: Registry = BUILTIN_REGIST
  * the package root.
  */
 export function parseWithLexer(src: string, lexer: (src: string) => LexResult): ParseResult {
-  return parseImpl(src, BUILTIN_REGISTRY, lexer);
+  return parseImpl(src, BUILTIN_REGISTRY, lexer).full;
 }
 
-function parseImpl(src: string, registry: Registry, lexer: (src: string) => LexResult = lex): ParseResult {
+function parseImpl(src: string, registry: Registry, lexer: (src: string) => LexResult = lex) {
   const { tokens, errors: lexErrors, comments, imperial } = lexer(src);
   const lexDiags: Diagnostic[] = lexErrors.map((e) => ({
     severity: "error" as const,
@@ -355,7 +364,13 @@ function parseImpl(src: string, registry: Registry, lexer: (src: string) => LexR
   checkWhileDeprecation(plan, (d) => diagnostics.push(d));
   // The lexer needs no such flag: its diagnostics are all errors, so one that dropped any
   // has kept errors, and the cap sees them.
-  return { plan, diagnostics: capDiagnostics(diagnostics, src.length, p.droppedError) };
+  // Share the AST. Adding the advisory after the summary's cap keeps it from displacing
+  // an older diagnostic or introducing a limit marker in describe().
+  const summary = { plan, diagnostics: capDiagnostics(diagnostics, src.length, p.droppedError) };
+  const full = p.booleanNames.length
+    ? { plan, diagnostics: capDiagnostics([...summary.diagnostics, ...p.booleanNames], src.length) }
+    : summary;
+  return { full, summary };
 }
 
 // Keep the parsed delimiters beside the AST. A rejected statement can have no
@@ -377,6 +392,7 @@ class Parser {
   /** How many `{ … }` statement blocks enclose the cursor (see {@link MAX_NEST_DEPTH}). */
   #blockDepth = 0;
   public diagnostics: Diagnostic[] = [];
+  readonly booleanNames: Diagnostic[] = [];
   /** Sticky: an ERROR was discarded past the cap, so the limit must be `E_DIAGNOSTIC_LIMIT`
    *  even when every diagnostic kept is a warning (EH-D8 as amended). */
   public droppedError = false;
@@ -2186,12 +2202,12 @@ class Parser {
    * such as the 3 of `axis.3` cannot stand as an identifier by itself.
    */
   #declName(t: Token, role?: "local" | "alias" | "component"): string {
-    if (role && isBooleanLiteral(t.value)) {
-      this.#report({
-        severity: "error",
-        code: "E_PARSE",
-        message: `"${t.value}" is a boolean literal. Choose another name.`,
-        span: { start: t.start, end: t.end },
+    if (role && isBooleanLiteral(t.value) && this.booleanNames.length <= MAX_DIAGNOSTICS) {
+      this.booleanNames.push({
+        severity: "warning",
+        code: "W_BOOLEAN_NAME_DEPRECATED",
+        message: `"${t.value}" is a boolean literal. Expressions cannot read this name. Rename it before ArchLang 2.0 rejects it.`,
+        span: tokenSpan(t),
       });
     }
     const dot = t.value.lastIndexOf(".");

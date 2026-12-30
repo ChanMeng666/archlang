@@ -38,10 +38,16 @@ export function resolvePlanWith(
   site: SiteKeepReader | undefined,
   source: string,
   opts: AnalyzeOptions = {},
+  parseSource = parse,
 ): { ir: ResolvedPlan | null; diagnostics: Diagnostic[]; levels: ResolvedLevel[]; plan?: PlanNode } {
   const registry = opts.plugins?.length ? createRegistry(opts.plugins) : BUILTIN_REGISTRY;
-  return resolveParsed(source, parse(source, registry), registry, opts.world ?? NULL_WORLD, (a, r, w) =>
-    resolveAllWith(site, a, r, w, KEEP_MEASURES, PLUGIN_CHECKS),
+  return resolveParsed(
+    source,
+    parseSource(source, registry),
+    registry,
+    opts.world ?? NULL_WORLD,
+    (a, r, w) => resolveAllWith(site, a, r, w, KEEP_MEASURES, PLUGIN_CHECKS),
+    parseSource,
   );
 }
 

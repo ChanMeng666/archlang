@@ -221,6 +221,13 @@ export const LANGUAGE_ENTRIES = defineEntries({
     'plan "Empty" { units mm }   # warning',
     'plan "Empty" { units mm\n  column at (0,0) size 300x300 }   # fixed: the plan draws something',
   ),
+  W_BOOLEAN_NAME_DEPRECATED: w(
+    "Using `true` or `false` as a name is deprecated.",
+    "An expression reads `true` and `false` as boolean literals, even when a declaration uses that name. ArchLang 2.0 will reject these names for `let`, components, parameters, loop variables and `as` aliases. Room IDs are unaffected.",
+    "Rename the declaration and its references. Leave boolean literals unchanged.",
+    "let true = 1   # warning: true is a boolean literal",
+    "let flag = 1   # fixed: use a distinct name",
+  ),
   W_WHILE_DEPRECATED: w(
     "`while` is deprecated and will be removed in a future major version.",
     "`while` plus a reassignment to make it terminate is the one construct in ArchLang's expand-time language that breaks referential transparency: a `let` binding reassigned later is no longer a value that can be substituted, which every equational tool (LSP rename, `archlang fix`'s rewrite-in-your-form, the planned re-roll refactor) relies on. `for x in a..b` covers every counted loop `while` is used for in practice.",

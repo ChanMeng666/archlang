@@ -572,9 +572,13 @@ room at (0, 0) size W x H
   (no forward references).
 - Re-defining a name in the same scope is an error. An inner scope (a component
   body or a control-flow block) may **shadow** an outer name.
-- `true` and `false` are boolean literals. Both are reserved in `let` and component
-  names, function and component parameters, `for` variables and `as` aliases for
-  imports and placed components. Room IDs can still use either spelling.
+- Expressions always read `true` and `false` as boolean literals. Using either as a
+  `let` or component name, a function or component parameter, a `for` variable or
+  an `as` alias for an import or placed component is deprecated. Older plans still
+  compile with `W_BOOLEAN_NAME_DEPRECATED` at each declaration. Before 2.0, rename
+  the declaration and its references (for example, `as true` and `true.r` become
+  `as wing` and `wing.r`). Leave boolean literals unchanged. Room IDs can still
+  use either spelling.
 - An unknown name may get a `did you mean …?` hint.
 
 **Reassignment (deprecated).** Once a name is bound, `name = <expr>` updates it
