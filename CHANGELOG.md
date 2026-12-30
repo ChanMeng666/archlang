@@ -7,28 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
-
-- A roof with unequal wall thicknesses checks a sloping ceiling against each roof plane.
-  A closed wall ring now rejects a ceiling where the inner faces meet or cross.
-- A roof window covered by a joining roof or crossing a valley, ridge or dormer side now
-  reports `E_ROOF_WINDOW_FACE`. Touching the valley is allowed. If the join check cannot
-  load, the playground and embed show the drawing with a notice.
-- A fractional translation can no longer lose a polygonal gable's ridge through round-off
-  in the parallel-edge test.
-- Attic headroom uses a dormer's finished lining where it rises above the floor, even if
-  the main roof has no ceiling. Stairs and garage door lifts under that lining also report
-  finished heights. The rest of the roof still gives an upper limit.
-- A window head above a dormer's finished ceiling now triggers `W_OPENING_ABOVE_LINING`
-  even when the main roof has no ceiling.
-- `fix` keeps a valid door height when moving a door onto its named wall. It
-  skips radius fixes that would force a narrower doorway or put a sliding
-  door on a curve. Automatic edits protect comments and keep the next
-  statement separate. The CLI and MCP return `stopReason` when a pass
-  rolls back. The new `fixPassRejection` export lets other tools check a
-  pass against the same rules. Patch previews mark missing final newlines.
-  Both `fix - --json` and `finish - --json` report no write.
-
 ## [1.84.0] - 2026-12-30
 
 **When upgrading** — Plain `archlang fix` can now turn a bathroom fixture
@@ -62,6 +40,19 @@ a lift transfer, a room may move from `circulation.unmeasured` to
 `circulation.rooms` with an `entranceId`. For a change of placement rule
 alone, expect `changed` in place of `rehosted` in `diff`, `impact` and lock
 violations.
+
+For `E_ROOF_WINDOW_FACE`, move the entire roof window onto one exposed
+roof face. A window marked for demolition must fit the roof before the work.
+If a ceiling now gives `E_ROOF_CEILING` because opposite inner wall faces
+meet or cross, increase the clear span between them. Recheck headroom under
+dormers and lower window heads that trigger `W_OPENING_ABOVE_LINING`.
+If a dormer's finished ceiling meets the floor inside a room, `lint` can
+now report `W_ROOM_PAST_ROOF`. Move the room edge inside the clear area
+or raise the ceiling where the roof allows.
+
+Scripts using `fix` should check `stopReason` for a rolled-back pass.
+On standard input, `fix - --json` and `finish - --json` now report
+`wrote: false` even when the proposed text changes.
 
 ### Added
 
@@ -108,6 +99,13 @@ violations.
   imports. `plans.map(repair)` still works without a `World`.
   The CLI and playground can now repair local furniture in plans
   with imports while leaving the imported files untouched.
+- Use `fixPassRejection(source, applied, before, after)` with the original
+  source, applied fixes and both sets of compile diagnostics. It returns a
+  reason to roll back the pass or `undefined` if the pass can stand.
+- In TypeScript, `CarriedRoof.dormerLining`, `CarriedRoof.surfaces[].lined`
+  and `FloorLine.lined` can mark finished linings. The optional
+  `ResolveCtx.diagAfterHosting` defers a fix suggestion until openings
+  have been assigned to walls.
 
 ### Changed
 
@@ -400,8 +398,10 @@ violations.
   width to 0.001 mm. A 2650.6 mm bay is reported as 2650 mm wide and 50 mm
   short of 2700 mm.
 - `score --taste` shows the precise jamb gap when rounding would hide a
-  missed target. It counts each shared window once, chooses its facing in
-  compass order and groups window evidence by storey in `evidence[].level`.
+  missed target. For dwelling aspect, it counts each shared window once,
+  chooses its facing in compass order and groups window evidence by storey
+  in `evidence[].level`. Daylight still counts a shared window in each room
+  it serves.
   It recognises circles drawn with arcs and checks circular bathroom floors
   for overlap directly.
 - The score report counts repeated profile warnings and distinguishes a
@@ -413,8 +413,9 @@ violations.
   need continuous floor and allow for jambs beside narrow cars. Walks can
   start in separate rooms at the two ends of a stair. A route that changes
   lifts can reach a previously isolated room and still report a narrow door.
-- A required `landing`, `vestibule` or `entrance` no longer counts as an
-  extra circulation room. If that puts the plan over the total, `validate --intent`
+- A required circulation room named by a synonym such as `landing`, `entrance`,
+  `foyer`, `hallway` or `passage` no longer counts as an extra room, just like
+  `hall` and `corridor`. If that puts the plan over the total, `validate --intent`
   exits 2. Raise `rooms` or lower the minimum in `roomsInclude`. For a partial
   match, the message says how many rooms are still missing.
 - In SVG and PNG plans, a distant deck no longer puts grass over a pond or
@@ -430,9 +431,32 @@ violations.
   for a rectangular opening whose centre is outside every room. If the
   measurement is incomplete, `VoidSummary.room` is `null` and
   `voids[].room_omitted` gives the reason.
-- Input validation in `sanitizeConfig` skips invalid references with a
-  `W_SANITIZED_CONFIG` warning. The compiler and analysis tools now use
-  bounded work for imports, component calls and plugin statements.
+- Improved input validation in `sanitizeConfig`, which reports removed
+  values with `W_SANITIZED_CONFIG`. The compiler and analysis tools use
+  bounded work.
+- A roof with unequal wall thicknesses checks a sloping ceiling against
+  each roof plane. Moving a polygonal gable by a fraction of a millimetre
+  no longer makes its ridge disappear through rounding.
+- A roof window covered by a joining roof or crossing a valley, ridge or
+  dormer side now gives `E_ROOF_WINDOW_FACE`. Touching a valley is allowed.
+  If the join check cannot load, the playground and embedded viewer show
+  the drawing with a notice.
+- If part of a drawing has yet to load, the embedded viewer prompts you
+  to reload and keeps the previous drawing if available. When the missing
+  part arrives, the viewer updates the drawing and clears the notice.
+- Attic headroom follows a dormer's finished ceiling even when the main
+  roof has no lining. Under that ceiling, stairs and garage door lifts
+  report finished heights. In `describe`, look for `head_mm` and
+  `flight_mm` instead of `head_at_most_mm` and `flight_at_most_mm` on
+  stairs, and `headroom_to: "ceiling"` on the lift. Under an unlined roof
+  they still report upper limits.
+- `fix` keeps a valid door height when moving the door onto its named wall.
+  It skips radius fixes that would narrow a doorway or put a sliding door
+  on a curve. Automatic edits preserve comments and keep the next statement
+  separate. Patch previews mark missing final newlines.
+- By default, `fix` rolls back the whole pass if it increases the error
+  count, introduces a new error on an edited element or breaks an additional
+  hard `keep`. The CLI and MCP report the reason in `stopReason`.
 - In the 3D preview, separate floor openings stay open in either order, even
   when one fits into the bend of an L-shaped opening. Short windows keep
   their glass below the slab above. Paired corner windows share the wall
