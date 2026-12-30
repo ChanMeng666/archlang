@@ -276,3 +276,24 @@ it.each(["between west.a and b", "between b and west.a", "around [west.a]"])(
     expect(relatedSpans?.map((r) => src.slice(r.span.start, r.span.end))).toContain("from walls");
   },
 );
+
+it.each([
+  ["", 16000],
+  [" rotate 90", 10000],
+] as const)("places a parent room against the carried outline%s", (turn, right) => {
+  const base = wing + turn;
+  const shapes = ["right-of west.a align top", "at (west.a.right,west.a.top)"];
+  for (const shape of shapes) {
+    const d = describe(plan(`${base}\nroom id=b ${shape} size 2000x2000`));
+    expect(d.ok, shape).toBe(true);
+    expect(d.rooms.find((r) => r.id === "b")?.bbox).toEqual({ x: right, y: 1000, w: 2000, h: 2000 });
+  }
+});
+
+it("reads an already placed edge in a parent wall without feeding local seeds back into walls", () => {
+  const src = plan(`${wing}\nwall partition thickness 100 { (west.a.right,0) (20000,0) }`);
+  const drawing = compile(src);
+  expect(drawing.errors).toEqual([]);
+  expect(drawing.svg).toBe(compile(src.replace("west.a.right", "16000")).svg);
+  expect(issue(wing + "\n" + one.replace("1000", "west.a.right"), "E_ROOM_WALL_DEPENDENCY").at).toBe("west.a.right");
+});

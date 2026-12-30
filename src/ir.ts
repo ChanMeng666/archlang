@@ -2241,7 +2241,7 @@ function resolveBody(
       // The room pass reads no datum: the table it would read does not exist yet.
       const axisScope = { axes: axes ?? [], instance: grp.frame !== undefined };
       const before = beforeRoomsReader("rooms", axisScope);
-      withDatumReader(pending?.reader(before) ?? before, () => {
+      withDatumReader(pending?.reader(before, datumOpts(grp)) ?? before, () => {
         if (roomKind >= 0) resolveKind(roomKind);
         activeEntry = undefined;
         placeRelational(

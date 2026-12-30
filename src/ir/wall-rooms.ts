@@ -26,7 +26,7 @@ import { roomRing } from "../geometry/room-ring.js";
 import { wordSpanOf } from "../id-spans.js";
 import { fmt4, MODEL_RANGE_MM } from "../num-format.js";
 import type { ElementDef, ResolveCtx } from "../registry.js";
-import { prematureDatum, splitDatum } from "../room-datums.js";
+import { buildDatumTable, prematureDatum, splitDatum, tableReader, type TableReaderOpts } from "../room-datums.js";
 import { type Entry, stampProvenance } from "./expand.js";
 import type { ResolveGroup } from "./groups.js";
 import { wallEndsOf, wallRoomSource } from "./side-tables.js";
@@ -282,7 +282,10 @@ export function wallRooms(entries: Entry[], origins: Map<ResolvedElement, Entry>
     }
     const early = (rs: RRoom[]) => {
       chargeSteps(2 * rs.length);
-      return rs.filter((r) => !pending.has(r.id));
+      return rs.filter((r) => {
+        const target = pending.get(r.id);
+        return !target || selected.has(target);
+      });
     };
     for (const e of grp.entries) {
       const n = e.node;
@@ -305,17 +308,29 @@ export function wallRooms(entries: Entry[], origins: Map<ResolvedElement, Entry>
       }
       if (n.kind === "room" && n.rel) {
         const target = pending.get(n.rel.ref);
-        if (target) fail(e, dependency(target, wordSpanOf(n.rel) ?? n.span));
+        if (target && !selected.has(target)) fail(e, dependency(target, wordSpanOf(n.rel) ?? n.span));
       }
     }
     let reading: Request | undefined;
+    let carried: DatumReader | undefined;
     const reader =
-      (read: DatumReader): DatumReader =>
+      (read: DatumReader, opts?: TableReaderOpts): DatumReader =>
       (name, span, report) => {
         chargeSteps(1 + name.length);
         const datum = splitDatum(name);
         const target = datum && (pending.get(datum.room) ?? reading);
         if (!target) return read(name, span, report);
+        // Descendants are complete in this frame before the parent starts.
+        // During room placement, expose only their carried edges. The wall
+        // pass already has them in its table. A seed still reads no room.
+        if (!reading && selected.has(target)) {
+          if (!opts) return read(name, span, report);
+          if (!carried) {
+            chargeSteps(inherited);
+            carried = tableReader(buildDatumTable(rooms.slice(0, inherited), undefined), opts);
+          }
+          return carried(name, span, report);
+        }
         if (!failed) report(dependency(target, span));
         failed = true;
         return POISON; // error value: E_ROOM_WALL_DEPENDENCY
