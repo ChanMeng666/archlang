@@ -284,7 +284,7 @@ export function edgeWallCover(
     }
     const t1 = (s.a.x - a.x) * ux + (s.a.y - a.y) * uy;
     const t2 = (s.b.x - a.x) * ux + (s.b.y - a.y) * uy;
-    if (wet && across <= s.thickness / 2 + VERTEX_EPS && (Math.min(t1, t2) > 0 || Math.max(t1, t2) < len)) {
+    if (wet && across <= perimeterReach(s.thickness, tol) && (Math.min(t1, t2) > 0 || Math.max(t1, t2) < len)) {
       joins ??= cornerEnds(segs, pay);
       const dir = t1 < t2 ? 1 : -1;
       joinedCover(covered, joins, s, s.a, a, ux, uy, t1, -dir, len, pay);

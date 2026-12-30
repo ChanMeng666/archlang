@@ -23,7 +23,7 @@
  *   of the outside face by 0.2 t and past each jamb by 0.2 t (the core's `SILL_PROJECTION` and
  *   `SILL_HORN`, of the host's own `t`), and an interior board 0.1 t in [18, 30] thick, past the
  *   inside face and each jamb by 0.1 t in [15, 30]. Which face is outside is the core's own rule
- *   (`exteriorNormal`, `src/elements/window.ts`): one wall thickness off each face, the side with no
+ *   (`exteriorNormal`, `src/elements/window.ts`): read both faces and take the side with no
  *   room or void of the storey there. Inside on both sides (an interior window): a reveal on both
  *   halves, no sill; on neither (a free-standing wall): nothing. A window with no sill (`sill 0`)
  *   has neither sill nor board. At a mitred end (a window run to a corner) a sill or a board stops
@@ -171,23 +171,29 @@ function floorAt(level: Level, p: Pt): boolean {
 }
 
 /**
- * The side of the frame (`+1`: `+v`, `−1`: `−v`) a room or void lies on, one wall thickness off each
- * face at the opening's centre (the core's `exteriorNormal`, through `wallFaceProbes`): `"both"` for
- * an interior window, `null` for one on a free-standing wall.
+ * The side of the frame (`+1`: `+v`, `−1`: `−v`) a room or void lies on.
+ * Mirror the core's openingSides in micrometres. On a wall at least 400 mm
+ * thick, start 1 mm past each face. Only a tie needs the longer reading.
  */
 export function insideOf(o: Opening, t: number, level: Level): 1 | -1 | "both" | null {
   const f = jambFrame(o);
   if (!f) return null;
   const mid = f.w / 2;
-  const d = Math.max(t, 1);
   // On a curved host the jambs are the cut's two ends (core card ARC1b), and their chord stands off
   // the opening's centre by its sagitta, which can pass a wall thickness (a 1700 mm window on R1300):
   // probe from the centre itself, as the core does. Elsewhere the centre is the chord's middle.
   const [uc, vc] = toFrame(o, o.centre);
   const [u, v] = Math.abs(vc) < MM ? [mid, 0] : [uc, vc];
-  const plus = floorAt(level, f.at(u, v + d));
-  const minus = floorAt(level, f.at(u, v - d));
-  return plus && minus ? "both" : plus ? 1 : minus ? -1 : null;
+  const read = (d: number): 1 | -1 | "both" | null => {
+    const plus = floorAt(level, f.at(u, v + d));
+    const minus = floorAt(level, f.at(u, v - d));
+    return plus && minus ? "both" : plus ? 1 : minus ? -1 : null;
+  };
+  if (t >= 400 * MM) {
+    const near = read(t / 2 + MM);
+    if (near === 1 || near === -1) return near;
+  }
+  return read(Math.max(t, 1));
 }
 
 /** More overlap than this (µm², 1 mm²) is a clash; less is the rounding of two faces that touch. */

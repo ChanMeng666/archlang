@@ -17,7 +17,7 @@ import type { Diagnostic } from "../diagnostics.js";
 import type { RenderSizes } from "../scene.js";
 import type { Theme } from "../theme.js";
 import { add, length, mul, normal, offCurve, segmentDirAt, sub } from "../geometry.js";
-import { openingProbes } from "../analyze/connectors.js";
+import { openingSides } from "../analyze/connectors.js";
 import type { WallSegment } from "../geometry.js";
 import { standingPoint } from "../geometry/band.js";
 import {
@@ -214,13 +214,11 @@ function exteriorNormal(
   seg: WallSegment,
   at: Point,
   n: Point,
-  floorAt: ((p: Point) => boolean) | undefined,
+  floorAt: ((p: Point, exact: boolean) => boolean) | undefined,
 ): Point | null {
   if (!floorAt) return null;
-  const { plus, minus } = openingProbes(seg, at);
-  const onPlus = floorAt(plus);
-  if (onPlus === floorAt(minus)) return null;
-  return onPlus ? mul(n, -1) : n;
+  const { plus, minus } = openingSides(seg, at, floorAt);
+  return plus === minus ? null : plus ? mul(n, -1) : n;
 }
 
 /**
@@ -451,7 +449,8 @@ function drawWindow(wn: RWindow, ctx: RenderCtx, curved: boolean): SceneNode[] {
   // On a curve every line along the wall is a concentric arc and every jamb radial; the tangent
   // drawing below is what the annotation passes read there (`annotationFootprint`).
   const arc = curved ? arcHost(wn) : null;
-  if (arc) return renderOnArc(wn, arc, exteriorNormal(seg, wn.at, n, ctx.floorAt), n, ctx);
+  const out = exteriorNormal(seg, wn.at, n, ctx.floorAt);
+  if (arc) return renderOnArc(wn, arc, out, n, ctx);
   // A line `off` across the wall, from jamb to jamb, or to the mitre at a corner.
   const across = (off: number): [Point, Point] => [
     mitre && !mitre.atEnd ? mitre.at(off) : translated(jA, n, off),
@@ -484,7 +483,6 @@ function drawWindow(wn: RWindow, ctx: RenderCtx, curved: boolean): SceneNode[] {
     });
   }
   // The sill, on the EXTERIOR face only — and only when the plan says which face that is.
-  const out = exteriorNormal(seg, wn.at, n, ctx.floorAt);
   if (out) {
     const t = seg.thickness;
     const a = translated(jA, d, -SILL_HORN * t);

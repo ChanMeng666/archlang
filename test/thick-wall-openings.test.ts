@@ -388,3 +388,17 @@ suite("wall faces under rotations, reflections and both room orders", () => {
     }
   });
 });
+
+it("resolves repeated inward swings with bounded work", () => {
+  const src = `plan "Repeated" {\nwall id=w exterior thickness 1000 { (0,0) (3040000,0) }
+for i in 0..1900 {
+  room at (i*1600,510) size 1600x2500
+  door at (i*1600 +800,0) width 800 wall w swing inward
+}
+}`;
+  const result = resolvePlan(src);
+  expect(result.diagnostics).toEqual([]);
+  const doors = result.ir!.elements.filter((e) => e.kind === "door");
+  expect(doors).toHaveLength(1900);
+  expect(doors.every((d) => d.swing === "in")).toBe(true);
+});

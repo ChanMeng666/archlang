@@ -333,7 +333,13 @@ openings) and walks it from the exterior. For the studio:
 `21in` rounds to 533 mm and `10.5in` to 267 mm. Where half the wall thickness
 exceeds the contact tolerance and ends in half a millimetre, a room edge up to
 that next whole millimetre counts as touching. This applies across the wall.
-It does not extend the ends of the opening.
+It does not extend the ends of the opening or close a 1 mm gap.
+
+This only accounts for rounding a half millimetre up. Moving a wall can
+still change which room gets a window when its coordinates round separately.
+For example, a `16in` wall is 406 mm thick. At `x = 0`, an edge at `8in` is
+203 mm away and touches the face. At `x = 8ft`, an edge at `8ft8in` is
+2642 − 2438 = 204 mm away. The window does not count towards that room.
 
 **After demolition.** Even for a thick `status demolish` wall, the access graph
 samples one former wall thickness from its centreline on both sides. Two different

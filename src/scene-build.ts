@@ -27,7 +27,6 @@ import {
   type RDim,
   type RDoor,
   type RFurniture,
-  type RVoid,
 } from "./ir.js";
 import type { RenderCtx, Registry, Runtime } from "./registry.js";
 import { BUILTIN_RUNTIME } from "./registry.js";
@@ -121,12 +120,13 @@ import {
   outdoorSchedule,
   roomScheduleFromAreas,
 } from "./sheet-tables.js";
-import { openingRows, openingTagNodes } from "./opening-schedule.js";
+import { floorBoxes, floorSidesAt, openingRows, openingTagNodes } from "./opening-schedule.js";
 import type { StoreyArrivals } from "./analyze/building-arrivals.js";
 import type { CirculationWalks } from "./overlays/circulation.js";
 import type { Captions } from "./describe/caption.js";
 import type { RoomBox } from "./analyze.js";
 import { pointInRoomBox, roomBox } from "./analyze.js";
+import { onFace } from "./analyze/connectors.js";
 import { type StampContext, stampNeedsBasis } from "./room-stamp.js";
 import { storeyStampAreas } from "./analyze/stamp-areas.js";
 import { withNetAreaBudget } from "./analyze/net-area-memo.js";
@@ -607,46 +607,33 @@ function synthWallChains(
  * **Otherwise the side that has floor under it**: a partition between two rooms, or a skin
  * whose outside a chain holds. The side is derived from the SHAPE, not from a bounding box
  * or a winding order (a plan is free to wind its shell either way, and a partition's `n` is
- * whatever its two written points imply). Probe one wall thickness clear of each face at
- * three fixed stations along the segment and count the rooms found: more floor wins, a tie
- * keeps the historical order. Closed form — three samples, no search — and it reads the
- * room's own ring through {@link pointInRoomBox}, never the wall boolean union.
+ * whatever its two written points imply). At each quarter station, probe
+ * just clear of a thick wall, keeping the original distance (one thickness
+ * past the face) for a tie or a thin wall. More floor wins, a tie keeps
+ * the historical order.
  *
  * Returns `true` when the number belongs on the `+n` side.
  */
-function thicknessSide(
-  a: Point,
-  b: Point,
-  n: Vec,
-  t: number,
-  rooms: readonly RoomBox[],
-  chained: ReadonlySet<Side>,
-): boolean {
+function thicknessSide(run: ThicknessRun, rooms: readonly RoomBox[], chained: ReadonlySet<Side>): boolean {
   if (rooms.length === 0) return false;
-  const { plus, minus } = floorBeside(a, b, n, t, rooms);
+  const { a, b, n } = run;
+  let plus = 0;
+  let minus = 0;
+  for (const f of [0.25, 0.5, 0.75]) {
+    const p = translated(a, sub(b, a), f);
+    const floor = floorBeside(run, p, rooms);
+    if (floor.plus) plus++;
+    if (floor.minus) minus++;
+  }
   const out = plus === 0 && minus > 0 ? n : minus === 0 && plus > 0 ? mul(n, -1) : null;
   const facing = out && sideOfNormal(out);
   if (facing && !chained.has(facing)) return out === n;
   return plus > minus;
 }
 
-/** {@link thicknessSide}'s probe: at how many of three stations each side of the run has floor. */
-function floorBeside(
-  a: Point,
-  b: Point,
-  n: Vec,
-  t: number,
-  rooms: readonly RoomBox[],
-): { plus: number; minus: number } {
-  const reach = mul(n, t * 1.5); // half the wall, then one whole thickness clear of the face
-  let plus = 0;
-  let minus = 0;
-  for (const f of [0.25, 0.5, 0.75]) {
-    const p = pointAt(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f);
-    if (rooms.some((r) => pointInRoomBox(add(p, reach), r))) plus++;
-    if (rooms.some((r) => pointInRoomBox(sub(p, reach), r))) minus++;
-  }
-  return { plus, minus };
+// Moving a figure to another station must use the same floor test.
+function floorBeside(run: ThicknessRun, at: Point, rooms: readonly RoomBox[]) {
+  return floorSidesAt(run.seg, at, rooms, run.t * 1.5);
 }
 
 /** An axis-aligned wall segment reduced to its drawn BAND: the rectangle the poché fills. */
@@ -868,28 +855,8 @@ function synthWallDims(
   chained: ReadonlySet<Side>,
   stated: ReadonlySet<number>,
 ): void {
-  const repByThickness = new Map<number, ThicknessRun>();
-  for (const w of dimensionedWalls(ir)) {
-    for (const s of segmentsOfWall(w)) {
-      if (s.arc) continue; // a curve's thickness call-out would sit on its chord, not on it
-      const d = sub(s.b, s.a);
-      if (d.x !== 0 && d.y !== 0) continue; // orthogonal segments only
-      const len = Math.hypot(d.x, d.y);
-      if (len <= 0) continue;
-      const prev = repByThickness.get(s.thickness);
-      if (prev && prev.len >= len) continue;
-      const dir = unit(d);
-      repByThickness.set(s.thickness, {
-        a: s.a,
-        b: s.b,
-        n: normal(dir),
-        t: s.thickness,
-        len,
-        seg: s,
-      });
-    }
-  }
-  const rooms = ir.elements.filter((el): el is RRoom => el.kind === "room").map(roomBox);
+  const repByThickness = thicknessRuns(ir);
+  const rooms = floorBoxes(ir.elements, false);
   const openings = repByThickness.size > 0 ? facadeOpenings(ir) : [];
   const { mm } = sheetText(ir.sheetText?.entries);
   for (const t of [...repByThickness.keys()].sort((a, c) => a - c)) {
@@ -905,7 +872,7 @@ function synthWallDims(
     // direction); the SIDE the number is written on is `calloutFrom`, so a flip moves the
     // text and nothing else. It is decided first because the station avoids what stands on
     // that side.
-    const onPlusSide = thicknessSide(rep.a, rep.b, rep.n, rep.t, rooms, chained);
+    const onPlusSide = thicknessSide(rep, rooms, chained);
     const at = thicknessStation(
       rep,
       ir,
@@ -1039,7 +1006,7 @@ interface Ink {
  *
  *  1. the same wall and side, the station tiers re-run with everything below as blockers
  *     ({@link thicknessStation});
- *  2. the next-longest straight run of that thickness ({@link nextLongestRun}), on the side
+ *  2. the next-longest straight run of that thickness ({@link thicknessRuns}), on the side
  *     {@link thicknessSide} picks for it;
  *  3. the other side of each, only where floor stands under the station (probed as
  *     {@link thicknessSide} probes), so never the band a chain holds outside an exterior wall.
@@ -1146,7 +1113,7 @@ function restationThickness(
       if (!spend(all.length + vertices)) break;
       inks = new GridIndex<Ink>(meanExtent(all.map((ink) => bboxOf(ink.box))));
       for (const ink of all) inks.insert(ink.box, ink);
-      rooms = ir.elements.filter((el): el is RRoom => el.kind === "room").map(roomBox);
+      rooms = floorBoxes(ir.elements, false);
       openings = facadeOpenings(ir);
       let segments = 0;
       for (const w of drawnView(ir).walls) segments += Math.max(0, w.points.length - 1) + (w.closed ? 1 : 0);
@@ -1179,9 +1146,9 @@ function restationThickness(
 
     const rep = f.fig.rep;
     if (!spend(stationCost)) break;
-    const second = nextLongestRun(ir, rep.seg);
+    const second = thicknessRuns(ir, rep.seg).get(rep.t);
     const runs = second ? [rep, second] : [rep];
-    const sides = runs.map((r) => thicknessSide(r.a, r.b, r.n, r.t, rooms, f.fig.chained));
+    const sides = runs.map((r) => thicknessSide(r, rooms, f.fig.chained));
     const tries = [
       ...runs.map((r, i) => ({ r, plus: sides[i]!, picked: true })),
       ...runs.map((r, i) => ({ r, plus: !sides[i]!, picked: false })),
@@ -1207,7 +1174,7 @@ function restationThickness(
       const station = thicknessStation(r, ir, f.fig.reach, sizes.dimFont, side, openings, registry, boxes);
       if (station === null) continue;
       // The other side only where it has floor, probed as `thicknessSide` probes it.
-      if (!picked && !rooms.some((room) => pointInRoomBox(translated(station, side, r.t * 1.5), room))) continue;
+      if (!picked && !floorBeside(r, station, rooms)[plus ? "plus" : "minus"]) continue;
       const cand = figureAt(r, station, plus, f.fig.text);
       const clear = clearAt(boxOfFigure(cand));
       if (clear === null) {
@@ -1243,25 +1210,34 @@ function extentOfRing(ring: readonly Point[]): Box {
   return b;
 }
 
-/**
- * The next-longest straight, axis-aligned run of `rep`'s thickness after `rep` itself (card AL5),
- * on the same terms {@link synthWallDims} picks `rep` by: max length, then source order. `undefined`
- * when the thickness has no other such run.
- */
-function nextLongestRun(ir: ResolvedPlan, rep: WallSegment): ThicknessRun | undefined {
-  let best: ThicknessRun | undefined;
+/** Choose the longest orthogonal run per thickness, ties in source order.
+ * For a second station, repeat the same choice for that thickness alone,
+ * omitting the first run. Both stations then read floor in the same frame. */
+function thicknessRuns(ir: ResolvedPlan, except?: WallSegment): Map<number, ThicknessRun> {
+  const repByThickness = new Map<number, ThicknessRun>();
   for (const w of dimensionedWalls(ir)) {
     for (const s of segmentsOfWall(w)) {
-      if (s.arc || s.thickness !== rep.thickness) continue;
-      if (s.wallId === rep.wallId && s.index === rep.index) continue;
+      if (except && (s.thickness !== except.thickness || (s.wallId === except.wallId && s.index === except.index)))
+        continue;
+      if (s.arc) continue; // a curve's thickness call-out would sit on its chord, not on it
       const d = sub(s.b, s.a);
-      if (d.x !== 0 && d.y !== 0) continue;
+      if (d.x !== 0 && d.y !== 0) continue; // orthogonal segments only
       const len = Math.hypot(d.x, d.y);
-      if (len <= 0 || (best && best.len >= len)) continue;
-      best = { a: s.a, b: s.b, n: normal(unit(d)), t: s.thickness, len, seg: s };
+      if (len <= 0) continue;
+      const prev = repByThickness.get(s.thickness);
+      if (prev && prev.len >= len) continue;
+      const dir = unit(d);
+      repByThickness.set(s.thickness, {
+        a: s.a,
+        b: s.b,
+        n: normal(dir),
+        t: s.thickness,
+        len,
+        seg: s,
+      });
     }
   }
-  return best;
+  return repByThickness;
 }
 
 /** Shared empty map for the non-annotate path — no allocation on the default compile. */
@@ -1415,13 +1391,11 @@ export function drawScene(
   // so the floor runs continuously through each passage and only the capped jambs are
   // drawn. `RenderCtx.openingsVoided` stays, and stays true, because the interface is
   // append-only and a hand-built `RenderCtx` must keep its safe opaque default.
-  // `floorAt` reads each room's own ring (`pointInRoomBox`), as `thicknessSide` does.
+  // A near probe can lie between the chords and the true curved floor.
   // A `void` (a stair well, a double-height space) counts too: it has no floor on THIS
   // storey, but it is inside the building, so a window onto one does not look outside.
-  const floorBoxes = ir.elements
-    .filter((el): el is RRoom | RVoid => el.kind === "room" || el.kind === "void")
-    .map(roomBox);
-  const floorAt = (p: Point): boolean => floorBoxes.some((r) => pointInRoomBox(p, r));
+  const floorAreas = floorBoxes(ir.elements);
+  const floorAt = (p: Point, exact = false): boolean => floorAreas.some((r) => onFace(p, r, exact));
   const drawnRooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
   // Scheduled stamps reuse the table figures. Only additional stamp work uses the building-wide total.
   const rooms = plan.elements.filter((e): e is RRoom => e.kind === "room");

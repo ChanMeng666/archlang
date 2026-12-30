@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Windows in thick walls now put the sill outside and the board inside
+  when a shallow room ends before the old floor sample.
+
 ## [0.20.2] - 2026-12-30
 
 ### Changed

@@ -518,6 +518,19 @@ it("finds the inner face of the 660 mm right wall in Haus", () => {
 });
 
 suite("an independently rounded wall face (RM9.809)", () => {
+  it("follows the convex return of a 25in wall at the re-entrant corner of an L-shaped WC", () => {
+    const src = `plan "Corner" {
+  wall id=w partition thickness 25in { (-3000,0) (0,0) (0,-3000) }
+  wall id=s exterior thickness 200 { (318,-3000) (3000,-3000) (3000,3000) (-3000,3000) (-3000,318) }
+  room id=r polygon (-3000,318) (318,318) (318,-3000) (3000,-3000) (3000,3000) (-3000,3000) uses wc
+}`;
+    expect(gaps(src)).toEqual([]);
+    expect(gaps(src.replace("25in", "635"))).toEqual([]);
+    expect(gaps(src.replace("25in", "634"))).toEqual(["~3318 mm"]);
+    const open = src.replace("(0,0) (0,-3000)", "(0,0) }\n  wall partition thickness 25in { (0,-1) (0,-3000)");
+    expect(gaps(open)).toEqual(["~319 mm"]);
+  });
+
   it("keeps the Haus WC enclosed in inches and finds its window at a rounded face", () => {
     // Write every metric length in the report in inches, preserving its resolved mm.
     const inches = HAUS.replaceAll(

@@ -2748,8 +2748,9 @@ window [id=<id>] [<kind>] on <wall> at <pos> width <mm> [hinge left|right]
 An opening drawn the way a window block is: both wall faces carried across it,
 **double glazing** (two panes centred in the wall, a quarter of its thickness apart),
 and a **sill** standing proud of the exterior face. Which face is exterior is read off
-the plan. On walls at least 400 mm thick, look 1 mm past each face. On thinner walls,
-look one wall thickness from the centreline. The side with no room floor and no `void`
+the plan. On walls at least 400 mm thick, look 1 mm past each face using the true
+curved boundary. If the two sides agree, check again one wall thickness from the
+centreline. Thinner walls use only that second distance. The side with no room floor and no `void`
 is outside. A `void` counts as inside the building. A window with the inside on both sides (an interior window, or one onto a
 void) or on neither (a free-standing wall) has no outside and draws no sill. The `on <wall> at <pos>` attachment form works exactly as
 for doors. Two windows can run round a corner: see [Openings by relation](#openings-by-relation).
