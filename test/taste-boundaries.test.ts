@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { compile, lint, taste } from "../src/index.js";
+import { tasteWork } from "../src/taste/index.js";
 
 it("compares clear widths after translation at drawing precision in each residential profile", () => {
   for (const [country, width] of [
@@ -92,4 +93,26 @@ it("R12 counts each habitable outlook of a shared window and lists the window on
     // Only the bedroom faces the partition from a habitable room now.
     expect(criterion(source.replace("uses living", "uses hall"), "R12").score).toBe(0.5);
   }
+});
+
+it("recognises a complete turn with one centre and radius, in either direction", () => {
+  const plan = (shape: string) => `plan "Round" { room id=a ${shape} uses bedroom }`;
+  for (const shape of [
+    "circle at (3000,3000) radius 3000",
+    "polygon (0,3000) arc (6000,3000) radius 3000 cw arc (0,3000) radius 3000 cw",
+    "polygon (0,3000) arc (3000,6000) radius 3000 ccw arc (6000,3000) radius 3000 ccw arc (0,3000) radius 3000 ccw",
+  ]) {
+    const source = plan(shape);
+    const report = taste(source);
+    expect(report.score).toBe(0.5);
+    expect(report.coverage.skipped).toContainEqual({ criterion: "R18", reason: "curved-room", room: "a" });
+    expect(criterion(source, "R9").evidence[0]?.fact).toContain("aspect 1 of the circle");
+    for (const row of tasteWork(source)) expect(row.work, row.id).toBeLessThanOrEqual(row.cost);
+  }
+  for (const shape of [
+    "polygon (0,3000) arc (6000,3000) radius 3000 cw",
+    "polygon (0,3000) arc (6000,3000) radius 3200 cw arc (0,3000) radius 3200 cw",
+    "polygon (0,3000) arc (6000,3000) radius 3000 cw arc (0,3000) radius 3000.001 cw",
+  ])
+    expect(criterion(plan(shape), "R18").assessable).toBe(true);
 });

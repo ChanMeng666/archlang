@@ -39,7 +39,7 @@ import { keepStateOfIr } from "../ir/side-tables.js";
 import { type KeepResult, planIdOf } from "../keep.js";
 import { definingItems } from "../lint/defining.js";
 import { capFirst, makeNaming, type NameableRoom, sizeWords } from "../naming.js";
-import { polygonLabelPoint, rectRing } from "../geometry/polygon.js";
+import { polygonLabelPoint, rectRing, VERTEX_EPS } from "../geometry/polygon.js";
 import { ringWithArcs } from "../geometry/polygon-extra.js";
 import { type CompassLetter, FACINGS, oppositeLetter } from "../site.js";
 import { siteOrientation } from "../site-orientation.js";
@@ -605,6 +605,30 @@ const irRoomsOf = (s: TasteStorey): RRoom[] => s.ir.elements.filter((e): e is RR
 /** How many vertices a room's ring has (a rectangle has four; a circle its tessellation). */
 const ringSize = (r: RRoom): number => r.poly?.length ?? 4;
 
+/** A complete circle can also be written as a closed chain of arcs. Check
+ * the solved edges, never the chord vertices. Each judge reserves one
+ * read per written edge before this walk. */
+function circleOf(room: RRoom, work: Work): RRoom["circle"] {
+  const edges = room.edges;
+  if (!edges || edges[0]?.t !== "arc") return room.circle;
+  const { center, r, sweep } = edges[0].arc;
+  let turn = 0;
+  for (const e of edges) {
+    work.n++;
+    if (e.t !== "arc") return;
+    const a = e.arc;
+    if (
+      a.sweep * sweep <= 0 ||
+      Math.abs(a.r - r) > VERTEX_EPS ||
+      Math.abs(a.center.x - center.x) > VERTEX_EPS ||
+      Math.abs(a.center.y - center.y) > VERTEX_EPS
+    )
+      return;
+    turn += a.sweep;
+  }
+  if (Math.abs(Math.abs(turn) - 2 * Math.PI) <= 1e-9) return { c: center, r };
+}
+
 /** Keep the source point for distances measured relative to a corner (R16). */
 interface RingPoint extends LatticePoint {
   mm: Point;
@@ -854,7 +878,7 @@ const minRectCriterionCost =
       let k = n + 2 * s.summary.rooms.length + s.ir.elements.length;
       for (const r of irRoomsOf(s)) {
         if (!pick(uses.get(r.id) ?? [])) continue;
-        k += 1 + ringSize(r) + minRectCost(ringSize(r));
+        k += 1 + (r.edges?.length ?? 0) + ringSize(r) + minRectCost(ringSize(r));
       }
       return k;
     }, 1);
@@ -897,7 +921,8 @@ const R9: TasteCriterionDef = {
         const { zero, one } = r9Ramp(isHabitable(u));
         let long = 1n;
         let short = 1n;
-        if (!room.circle) {
+        const circle = circleOf(room, work);
+        if (!circle) {
           const mr = minAreaRect(latticeRing(room, work), work);
           if (mr === null) {
             skips.push({ criterion: "R9", reason: "too-small", room: room.id, ...levelOf(s) });
@@ -913,7 +938,7 @@ const R9: TasteCriterionDef = {
         evidence.add(
           s,
           [room.id],
-          `aspect ${fmtRatio(long, short, 2)} of the ${room.circle ? "circle" : "minimum enclosing rectangle"} ` +
+          `aspect ${fmtRatio(long, short, 2)} of the ${circle ? "circle" : "minimum enclosing rectangle"} ` +
             `(score 1 at ${fmtRatio(one.num, one.den, 1)}, 0 at ${fmtRatio(zero.num, zero.den, 1)})`,
         );
       }
@@ -966,7 +991,7 @@ const R18: TasteCriterionDef = {
         if (r.kind !== "room") continue;
         const room = r as RRoom;
         if (!r18Judges(uses.get(room.id) ?? [])) continue;
-        if (room.circle) {
+        if (circleOf(room, work)) {
           skips.push({ criterion: "R18", reason: "curved-room", room: room.id, ...levelOf(s) });
           continue;
         }
@@ -1524,12 +1549,17 @@ const R17: TasteCriterionDef = {
   // added (L), sorted (L·(⌈log₂(L+1)⌉ + 1)) and walked (L).
   cost: (storeys) =>
     storeys.reduce((n, s) => {
-      const verts = irRoomsOf(s).reduce((k, r) => k + ringSize(r), 0);
+      let verts = 0;
+      let edges = 0;
+      for (const r of irRoomsOf(s)) {
+        verts += ringSize(r);
+        edges += r.edges?.length ?? 0;
+      }
       const segs = s.ir.walls.reduce((k, w) => k + w.points.length, 0);
       const l = verts + segs;
       let lg = 0;
       while (2 ** lg < l + 1) lg++;
-      return n + s.summary.rooms.length + s.ir.elements.length + s.ir.walls.length + 3 * l + l * (lg + 1);
+      return n + s.summary.rooms.length + s.ir.elements.length + s.ir.walls.length + edges + 3 * l + l * (lg + 1);
     }, 1),
   judge(storeys, _profile, work) {
     const items: number[] = [];
@@ -1563,7 +1593,7 @@ const R17: TasteCriterionDef = {
           rooms++;
           if (!isCirculationRoom(u)) nonCirc++;
         }
-        if (room.circle) continue;
+        if (circleOf(room, work)) continue;
         if (ids.length < MAX_EVIDENCE) ids.push(room.id);
         const ring = latticeRing(room, work);
         for (let i = 0; i < ring.length; i++) addEdge(ring[i]!, ring[(i + 1) % ring.length]!);
