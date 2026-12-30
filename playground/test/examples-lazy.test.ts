@@ -1,9 +1,11 @@
 // The showcase plans' sources load on their first pick (card SR2, examples.ts `LAZY_SOURCES`): a
 // gallery card opens the plan's own text, never an empty plan, and an unloaded plan matches nothing.
+import { webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
+import { readExampleRows, showcaseDigests } from "../scripts/example-rows.mjs";
 import { LARGE_EXAMPLES } from "../src/large-examples.js";
-import { EXAMPLE_GROUPS, EXAMPLES, exampleNameFor, exampleSource, matchLargeExample } from "../src/examples.js";
+import { EXAMPLE_GROUPS, EXAMPLES, builtInLabelFor, exampleNameFor, exampleSource } from "../src/examples.js";
 
 const lf = (s: string) => s.replace(/\r\n?/g, "\n");
 const file = (rel: string) => lf(readFileSync(new URL(`../../${rel}`, import.meta.url), "utf8"));
@@ -21,11 +23,56 @@ describe("the gallery presets' lazy sources", () => {
     expect(exampleNameFor("")).toBeUndefined();
   });
 
-  it("keeps the library and aquarium sources off the first use", () => {
-    expect(Object.keys(LARGE_EXAMPLES).sort()).toEqual(["aquarium", "library"]);
+  it("keeps the four large top-level sources off the first use", () => {
+    expect(Object.keys(LARGE_EXAMPLES).sort()).toEqual(["aquarium", "courtyard-house", "garden-house", "library"]);
     for (const name of Object.keys(LARGE_EXAMPLES)) {
       expect(lazy.map((item) => item.name)).toContain(name);
       expect(exampleNameFor(file(`examples/${name}.arch`))).toBeUndefined();
+    }
+  });
+
+  it("recognises both homes before a pick, including pasted CRLF text, but never a one-character edit", async () => {
+    vi.resetModules();
+    vi.stubGlobal("crypto", webcrypto);
+    try {
+      const fresh = await import("../src/examples.js");
+      const builtIns = showcaseDigests(".", readExampleRows("."), Object.keys(LARGE_EXAMPLES));
+      for (const name of ["courtyard-house", "garden-house"]) {
+        const src = file(`examples/${name}.arch`).replaceAll("\n", "\r\n");
+        const changed = "!" + src.slice(1);
+        expect(await fresh.exampleNameForText(src, builtIns, "edit")).toBe(name);
+        expect(await fresh.exampleNameForText(src, builtIns, "event")).toBe(name);
+        expect(await fresh.exampleNameForText(changed, builtIns, "edit")).toBeUndefined();
+        expect(await fresh.builtInLabelFor(changed, builtIns)).toBeUndefined();
+        expect(fresh.exampleNameFor(src)).toBeUndefined();
+        expect(await fresh.builtInLabelFor(src, builtIns)).toBe(items.find((i) => i.name === name)!.label);
+      }
+      // A cold showcase still needs a visit or pick to be named in the gallery after an edit.
+      const showcase = file("examples/showcase/first-room.arch");
+      expect(await fresh.exampleNameForText(showcase, builtIns, "edit")).toBeUndefined();
+      expect(await fresh.exampleNameForText(showcase, builtIns, "event")).toBe("first-room");
+      expect(await fresh.builtInLabelFor(showcase, builtIns)).toBe("First Room");
+    } finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
+  });
+
+  it("falls back to exact home text without Web Crypto and leaves unrelated deferred plans cold", async () => {
+    vi.resetModules();
+    vi.stubGlobal("crypto", undefined);
+    try {
+      const fresh = await import("../src/examples.js");
+      const home = file("examples/garden-house.arch");
+      expect(await fresh.exampleNameForText(home, {}, "edit")).toBe("garden-house");
+      expect(await fresh.exampleNameForText(home + " ", {}, "edit")).toBeUndefined();
+      expect(await fresh.exampleNameForText(file("examples/courtyard-house.arch"), undefined, "event")).toBe(
+        "courtyard-house",
+      );
+      expect(fresh.exampleNameFor(file("examples/library.arch"))).toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
     }
   });
 
@@ -37,7 +84,7 @@ describe("the gallery presets' lazy sources", () => {
     try {
       const fresh = await import("../src/examples.js");
       const label = items.find((item) => item.name === "library")!.label;
-      expect(await fresh.matchLargeExample(file("examples/library.arch"))).toBe(label);
+      expect(await fresh.builtInLabelFor(file("examples/library.arch"), undefined)).toBe(label);
       expect(fail).toHaveBeenCalledOnce();
       expect(fresh.exampleNameFor(file("examples/aquarium.arch"))).toBeUndefined();
     } finally {
@@ -49,8 +96,8 @@ describe("the gallery presets' lazy sources", () => {
   it("recognises the same drafts without a fingerprint table, including CRLF", async () => {
     for (const name of Object.keys(LARGE_EXAMPLES)) {
       const src = file(`examples/${name}.arch`).replaceAll("\n", "\r\n");
-      expect(await matchLargeExample(src)).toBe(items.find((i) => i.name === name)!.label);
-      expect(await matchLargeExample(src + "# edited")).toBeUndefined();
+      expect(await builtInLabelFor(src, undefined)).toBe(items.find((i) => i.name === name)!.label);
+      expect(await builtInLabelFor(src + "# edited", undefined)).toBeUndefined();
     }
   });
 
