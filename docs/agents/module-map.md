@@ -906,6 +906,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `joinery-settle.ts` | Wall joinery, where the kept edges leave a loop open: the few that were misread are set right, and the edges are chained again. | none |
 | `joinery.ts` | **Wall joinery** — one boundary for a whole set of walls, with no line drawn inside another wall's solid. | none |
 | `min-rect.ts` | The exact minimum-area enclosing rectangle of a point set on the 0.001 mm lattice (plan-soundness PS5.1b; taste criteria R9 and R18). | none |
+| `opening-jambs.ts` | Measure to the nearer jamb along one resolved horizontal or vertical run. Stations are x or y in the run's frame, even when a wall was drawn backwards. | Two passes over the eligible bodies, one over the selected segment's meetings. |
 | `polygon-extra.ts` | Ring readings no drawing takes. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
 | `polygon.ts` | Simple-polygon math for **polygonal rooms**. | charges the step meter |
 | `rect.ts` | Shared axis-aligned rectangle math for the analysis/repair layer. | none |

@@ -246,6 +246,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Without it the plugins leave layout to the page.
 - The optional `<arch-plan>` credit follows the page text colour. The embed guide now
   shows inline source that stays readable without JavaScript.
+- In the repository only: a geometry helper measures both jambs and the centre
+  of an opening from a mark or a wall face on a straight run.
 
 ## [1.83.0] - 2026-12-28
 
