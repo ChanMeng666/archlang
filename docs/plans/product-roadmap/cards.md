@@ -9170,6 +9170,16 @@ plan "P" {
 
 **验收。** 一有测试（包一层 `door` 的插件仍给出修复），三个体积数不升。
 
+<a id="rm9-823"></a>
+
+### RM9.823 · 普通的 Vite 应用加载不了核心包（外部用户，issue 2728） — `todo` · P1 · 未估 · 依赖无
+
+**现状。** LB-Mike 报告，已从源码核实：`src/geometry/clipper.ts`、`src/export/pdf.ts`、`src/backends/png.ts` 三处写的是 `import("名字" as string)`，构建后 `as string` 不在了，Vite 便去解析一个没有安装的包，开发服务器直接报错。[SR.42](../../backlog.md) 说标成 external 就行，开发服务器上并不成立。
+
+**要做。** 他愿意发 PR，[已答应](https://github.com/ChanMeng666/archlang/issues/2728#issuecomment-8217730366)。到 2027-01-06 没有动静就由我们写。三个名字都不以普通字符串出现在 `import()` 里，保留 `webpackIgnore` 与 `@vite-ignore`；Node 里的行为和缺包时的提示不变；改掉 SR.42 那一句。
+
+**验收。** 对构建出来的 `dist` 有一条测试（同 `test/font-url-bundlers.test.ts`），压缩器把名字折回字符串时会红。用 Vite 8 与 6 各建一个空项目，开发与构建都能出图。随后发一个修订版。
+
 ## 社区作品
 
 #### 网友创意画廊（2026-12-29）
