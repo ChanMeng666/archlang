@@ -961,9 +961,12 @@ const unlabeled = (side: Side, id: string): string => {
 };
 
 /** `fits` false leaves out the walls and rooms it would name. */
-function openingDetail(o: OpeningChange, fits: boolean): string {
+function openingDetail(o: OpeningChange, fits: boolean, move: string): string {
   const parts: string[] = [];
-  if (o.change === "resized") parts.push(`width ${mm(o.widthBeforeMm!)} → ${mm(o.widthAfterMm!)}`);
+  if (o.change === "resized") {
+    parts.push(`width ${mm(o.widthBeforeMm!)} → ${mm(o.widthAfterMm!)}`);
+    if (move) parts.push(move);
+  }
   if (!fits) return [...parts, `re-hosted ${NOT_LISTED}`].join("; ");
   if (o.hostBefore !== undefined) {
     const was = o.relationBefore ?? o.hostBefore;
@@ -1773,11 +1776,17 @@ function buildChanges(
       set(inB ? "added" : "removed", inB ? "added" : "removed");
       continue;
     }
+    const pa = A.at.get(id);
+    const pb = B.at.get(id);
+    const move =
+      pa && pb && (!sameCoordinate(pa.x, pb.x) || !sameCoordinate(pa.y, pb.y))
+        ? `moved ${offsetPhrase({ dx: pb.x - pa.x, dy: pb.y - pa.y })}`
+        : "";
     const o = openingById.get(`${kind}\u0000${id}`);
     if (o && (o.change === "resized" || o.change === "rehosted")) {
       set(
         o.change,
-        openingDetail(o, quotes(id, openingNames(o))),
+        openingDetail(o, quotes(id, openingNames(o)), move),
         o.change === "resized" ? `width ${mm(o.widthBeforeMm!)} → ${mm(o.widthAfterMm!)}` : "re-hosted",
       );
       continue;
@@ -1793,16 +1802,12 @@ function buildChanges(
       }
       continue;
     }
-    const pa = A.at.get(id);
-    const pb = B.at.get(id);
     const sa = A.size.get(id);
     const sb = B.size.get(id);
     if (kind !== "room" && sa && sb && (sa.w !== sb.w || sa.h !== sb.h))
       set("resized", `resized (${mm(sa.w)} × ${mm(sa.h)} → ${mm(sb.w)} × ${mm(sb.h)})`, "resized");
-    else if (kind !== "room" && pa && pb && (!sameCoordinate(pa.x, pb.x) || !sameCoordinate(pa.y, pb.y))) {
-      const d = `moved ${offsetPhrase({ dx: pb.x - pa.x, dy: pb.y - pa.y })}`;
-      set("moved", d);
-    } else set("changed", asideOnly(A.aside.get(id), B.aside.get(id)) ?? "changed", "changed");
+    else if (kind !== "room" && move) set("moved", move);
+    else set("changed", asideOnly(A.aside.get(id), B.aside.get(id)) ?? "changed", "changed");
     if (kind === "stair") {
       const from = A.stairs.get(id);
       const to = B.stairs.get(id);
