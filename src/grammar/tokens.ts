@@ -213,6 +213,7 @@ export const ATTRIBUTE_KEYWORDS = [
   // `status`, so contextual: `room id=retaining` and `let retaining = 1` keep parsing. Its values
   // (`RETAINING_SIDES`) are the `enum` words `left` and `right`.
   "retaining",
+  "face",
   // `wall … load_bearing` (RM9.63): a bare annotation word among a wall's head clauses, read only
   // there, so contextual: `room id=load_bearing` and `let load_bearing = 1` keep parsing.
   "load_bearing",
@@ -747,6 +748,7 @@ export const UNRESERVED_KEYWORDS: readonly string[] = [
   "fire",
   "service",
   "retaining",
+  "face",
   "load_bearing",
   "terrain",
   "tri",

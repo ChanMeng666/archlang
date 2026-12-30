@@ -58,13 +58,14 @@
  * internal names (`a|b`, `exterior`, `a|b:open`) never leave this module.
  *
  * - **keeps** (ADR 0033; PS4.3 design §6, R15), present only when either side declares a
- *   `keep`: each keep matched across the sides by (storey, its text as `arch fmt` prints it,
- *   occurrence index), span-blind, so a `for` loop's repeats are told apart by order and a
- *   `--set` never re-keys one. `broke`: broken after, and held before or its residual moved;
- *   `healed`: held after, broken before; `held`: held on both sides while a target it names
- *   changed, its grade changed or its residual moved (a `min clear` margin); a keep on one side only is `added` or
- *   `removed` with the one residual it has; everything else counts in `unchanged_count`. A
- *   target's change is read on the keep's own storey (every storey, unlike `changed[]` and
+ *   `keep`: match by storey, instance and formatted text. Pair repeats with equal evaluated limits
+ *   first, then pair the rest in source order. A keep that starts holding is `healed`. A failing
+ *   keep is `broke` if it held before, its residual or limit changed, or its grade changed to or
+ *   from hard. A keep that holds on both sides is `held` if its grade, a target it names, its
+ *   residual or its limit changed. A changed limit is shown even when the measured value moved
+ *   by the same amount. A keep on one side only is `added` or `removed` with the one residual it
+ *   has. Everything else counts in `unchanged_count`. A target's change is read on the
+ *   keep's own storey (every storey, unlike `changed[]` and
  *   `held[]` below, which are the lowest storey's): its resolved
  *   element, label aside, differs between the sides; a `stacked` keep reads every level it lists.
  *
@@ -243,7 +244,7 @@ import type { ResolvedLevel } from "./ir.js";
 import { keepResultsOf } from "./ir/side-table-reads.js";
 import { type KeepAt, type KeepResult, planIdOf } from "./keep.js";
 import { mmNumber } from "./keep-mm.js";
-import { keepResidualNumber } from "./keep-rows.js";
+import { keepResidualNumber, ratioNumber } from "./keep-rows.js";
 import { keepHalfOf } from "./keep-summary.js";
 import { keepRefsOf } from "./keep-refs.js";
 import { DEFAULT_RULESET, lintAfterCompileWithCoverage } from "./lint.js";
@@ -252,7 +253,7 @@ import { coverageLines, coverageOf, type ImpactCoverage } from "./impact-coverag
 import { roomAsRewritten } from "./room-rewriting.js";
 import { asideDetail, geometryChange, mm, offsetPhrase, wallDetail } from "./impact-geometry.js";
 import { liesOnLine, type RoomEdge, roomEdgeLine } from "./analyze/contacts.js";
-import { fmt6, fmtHalfLattice, roundArea } from "./num-format.js";
+import { fmt6, fmtHalfLattice, plainDigits, roundArea } from "./num-format.js";
 import {
   idRows,
   type IdRow,
@@ -457,16 +458,19 @@ export interface KeepImpact {
   grade: KeepResult["grade"] | { before: KeepResult["grade"]; after: KeepResult["grade"] };
   /** Its storey, on a multi-storey plan (absent for a `stacked` keep, which spans storeys). */
   level?: number;
-  /** Which keep of this text on its storey it is, from 1 in source order (a `for` loop's repeats
-   *  are told apart by it; the match key with the storey and the text). */
+  /** Position among keeps of this text on its storey and instance, from 1 in source order.
+   *  Taken from the after side, or the before side for a removal. */
   occurrence: number;
   /** The `place`d instance it was checked in, when a component's body wrote it. */
   instance?: string;
   /** The reported residual in mm on each side it exists on (`before` absent when added,
    *  `after` absent when removed). */
   residual_mm: { before?: number; after?: number };
-  /** Present on a `site coverage` or `site far` keep (ADR 0038): `residual_mm` is then a ratio,
-   *  `limit − measured`, and no length. */
+  /** The evaluated requirement, only when it changed across a matched pair. A setback with
+   *  several requirements reports each change under its own `sides` entry. */
+  limit_mm?: { before: number; after: number };
+  /** On `site coverage` and `site far` (ADR 0038), both `residual_mm` (limit − measured)
+   *  and `limit_mm` are ratios. Coverage is a fraction of 1. */
   unit?: "ratio";
   /** A keep that reads the lot, on each side it could not be checked in full on: why
    *  (`describe().keeps[].unknown`). A side listed here with no `residual_mm` was not measured at
@@ -478,7 +482,7 @@ export interface KeepImpact {
   outside_lot?: { before?: true; after?: true };
   /** `site setback`: every side written, with its residual on each side of the comparison (absent
    *  where it was not measured), so a side that is not the least is seen to move too. */
-  sides?: { side: string; residual_mm: { before?: number; after?: number } }[];
+  sides?: { side: string; residual_mm: { before?: number; after?: number }; limit_mm?: KeepImpact["limit_mm"] }[];
   /** Where the reported residual stands (the after side's; the before side's when removed). */
   at?: KeepAt;
   /** The targets it names whose element changed on its storey (a `stacked` keep: on any level
@@ -510,8 +514,11 @@ export interface ImpactStoreyChanges {
 
 /** `ImpactReport.keeps`. */
 export interface ImpactKeeps {
+  /** Includes a still-broken keep whose limit changed or whose grade changed to or from hard. */
   broke: KeepImpact[];
+  /** Includes a keep that holds on both sides under different limits, even at the same residual. */
   held: KeepImpact[];
+  /** Did not hold before and holds now, possibly under a changed requirement (`limit_mm`). */
   healed: KeepImpact[];
   added: KeepImpact[];
   removed: KeepImpact[];
@@ -2788,32 +2795,60 @@ function targetReader(side: Side): (level: number | undefined, id: string) => st
   };
 }
 
+/** A single requirement in the same units as the residual. Multi-side setbacks have one per side. */
+function keepLimit(r: KeepResult | undefined): number | undefined {
+  if (r?.ratio) return ratioNumber(r.ratio.limit);
+  if (r?.sides?.length === 1) return mmNumber(r.sides[0]!.requiredH);
+  return r?.value;
+}
+
+function limitChange(before: number | undefined, after: number | undefined): Pick<KeepImpact, "limit_mm"> {
+  return before !== undefined && after !== undefined && before !== after ? { limit_mm: { before, after } } : {};
+}
+
 /**
- * The `keeps` section: match by (storey, text, occurrence index), classify, and name the
+ * The `keeps` section: match by storey, instance and text, classify, and name the
  * targets that changed. Linear in the keeps and their targets, plus one pass over each storey's
  * elements the first time a keep on it is read.
  *
- * A keep whose grade differs between the sides (an `if` choosing the grade) is classified by
- * the hard channel when either side is a broken hard keep: `broke` when it is one after,
- * `healed` when it was one before and is not after, so a `W_KEEP_VIOLATED` never appears or
- * vanishes unreported; its row carries `grade: { before, after }`.
+ * A change to or from hard must never let a `W_KEEP_VIOLATED` appear or vanish unreported.
+ * Show both grades even when the residual stands still. Only a keep that now holds can
+ * heal. A limit change alone is enough to report a held or still-broken keep.
  */
 function keepDelta(A: Side, B: Side, budget: WhyBudget): ImpactKeeps {
-  const keyed = (
-    rs: readonly KeepResult[] | undefined,
-  ): Array<{ key: string; base: string; n: number; r: KeepResult }> => {
+  type Entry = { base: string; n: number; r: KeepResult; limit: number | string | undefined; match?: Entry };
+  const keyed = (rs: readonly KeepResult[] | undefined): Entry[] => {
     const seen = new Map<string, number>();
     return (rs ?? []).map((r) => {
       const base = `${r.level ?? ""}\u0000${r.instance ?? ""}\u0000${r.keep}`;
       const n = seen.get(base) ?? 0;
       seen.set(base, n + 1);
-      return { key: `${base}\u0000${n}`, base, n, r };
+      // Equal text fixes the form and the order of the (at most three) written setback sides.
+      const limit = r.sides?.map((s) => s.requiredH).join(",") ?? r.ratio?.limit ?? r.value;
+      return { base, n, r, limit };
     });
   };
   const a = keyed(A.keeps);
   const b = keyed(B.keeps);
-  const before = new Map(a.map((x) => [x.key, x.r]));
-  const afterKeys = new Set(b.map((x) => x.key));
+  // Reserve equal limits before pairing the rest. Push backwards so pop takes the earliest
+  // unused occurrence, including when a loop repeats the same value many times.
+  const pairBy = (key: (x: Entry) => string) => {
+    const spare = new Map<string, Entry[]>();
+    for (let i = a.length - 1; i >= 0; i--) {
+      const x = a[i]!;
+      if (!x.match) getOrPut(spare, key(x), () => []).push(x);
+    }
+    for (const x of b) {
+      if (x.match) continue;
+      const y = spare.get(key(x))?.pop();
+      if (y) {
+        x.match = y;
+        y.match = x;
+      }
+    }
+  };
+  pairBy((x) => `${x.base}\u0000${x.limit}`);
+  pairBy((x) => x.base);
   const readA = targetReader(A);
   const readB = targetReader(B);
   /** The targets of `r` whose element differs between the sides, on the storeys it reads. */
@@ -2832,7 +2867,7 @@ function keepDelta(A: Side, B: Side, budget: WhyBudget): ImpactKeeps {
     return out;
   };
   const row = (
-    x: { base: string; n: number; r: KeepResult },
+    x: Entry,
     grade: KeepImpact["grade"],
     residual: KeepImpact["residual_mm"],
     p?: KeepResult,
@@ -2848,10 +2883,7 @@ function keepDelta(A: Side, B: Side, budget: WhyBudget): ImpactKeeps {
     const omitted = pair(p?.omitted, q?.omitted);
     const outside = pair(p?.outsideLot, q?.outsideLot);
     const sideNames = [...new Set([...(p?.sides ?? []), ...(q?.sides ?? [])].map((s) => s.side))];
-    const sideOf = (k: KeepResult | undefined, side: string): number | undefined => {
-      const h = k?.sides?.find((s) => s.side === side)?.h;
-      return h === undefined ? undefined : mmNumber(h);
-    };
+    const mm = (h: number | undefined): number | undefined => (h === undefined ? undefined : mmNumber(h));
     const span = r.node.span;
     const changed = changedOf(r);
     const fits = pays(
@@ -2866,16 +2898,22 @@ function keepDelta(A: Side, B: Side, budget: WhyBudget): ImpactKeeps {
       occurrence: x.n + 1,
       ...(r.instance !== undefined ? { instance: r.instance } : {}),
       residual_mm: residual,
+      ...limitChange(keepLimit(p), keepLimit(q)),
       ...(r.ratio ? { unit: "ratio" as const } : {}),
       ...(unknown ? { unknown } : {}),
       ...(omitted ? { omitted } : {}),
       ...(outside ? { outside_lot: outside } : {}),
       ...(sideNames.length > 0
         ? {
-            sides: sideNames.map((side) => ({
-              side,
-              residual_mm: pair(sideOf(p, side), sideOf(q, side)) ?? {},
-            })),
+            sides: sideNames.map((side) => {
+              const a = p?.sides?.find((s) => s.side === side);
+              const b = q?.sides?.find((s) => s.side === side);
+              return {
+                side,
+                residual_mm: pair(mm(a?.h), mm(b?.h)) ?? {},
+                ...(sideNames.length > 1 ? limitChange(mm(a?.requiredH), mm(b?.requiredH)) : {}),
+              };
+            }),
           }
         : {}),
       ...(r.at ? { at: r.at } : {}),
@@ -2884,23 +2922,21 @@ function keepDelta(A: Side, B: Side, budget: WhyBudget): ImpactKeeps {
       ...(span ? { span: [span.start, span.end] as [number, number] } : {}),
     };
   };
-  const brokenHard = (r: KeepResult): boolean => r.grade === "hard" && !r.holds;
   const out: ImpactKeeps = { broke: [], held: [], healed: [], added: [], removed: [], unchanged_count: 0 };
   for (const x of b) {
-    const { key, r } = x;
-    const p = before.get(key);
-    if (!p) {
+    const { match, r } = x;
+    if (!match) {
       out.added.push(row(x, r.grade, residualOf(undefined, r), undefined, r));
       continue;
     }
+    const p = match.r;
     const residual = residualOf(p, r);
-    // A site keep moved when any side's residual did, or what it could not read changed.
-    const moved = p.h !== r.h || siteState(p) !== siteState(r);
+    // Limits and measurements can move together, leaving every residual unchanged.
+    const moved = match.limit !== x.limit || p.h !== r.h || siteState(p) !== siteState(r);
     const flipped = p.grade !== r.grade;
     const grade: KeepImpact["grade"] = flipped ? { before: p.grade, after: r.grade } : r.grade;
-    if (flipped && brokenHard(r)) out.broke.push(row(x, grade, residual, p, r));
-    else if (flipped && brokenHard(p)) out.healed.push(row(x, grade, residual, p, r));
-    else if (!r.holds && (p.holds || moved)) out.broke.push(row(x, grade, residual, p, r));
+    const hardFlip = flipped && (p.grade === "hard" || r.grade === "hard");
+    if (!r.holds && (p.holds || moved || hardFlip)) out.broke.push(row(x, grade, residual, p, r));
     else if (r.holds && !p.holds) out.healed.push(row(x, grade, residual, p, r));
     else if (r.holds && p.holds) {
       const k = row(x, grade, residual, p, r);
@@ -2908,8 +2944,7 @@ function keepDelta(A: Side, B: Side, budget: WhyBudget): ImpactKeeps {
       else out.unchanged_count++;
     } else out.unchanged_count++;
   }
-  for (const x of a)
-    if (!afterKeys.has(x.key)) out.removed.push(row(x, x.r.grade, residualOf(x.r, undefined), x.r, undefined));
+  for (const x of a) if (!x.match) out.removed.push(row(x, x.r.grade, residualOf(x.r, undefined), x.r, undefined));
   return out;
 }
 
@@ -2928,11 +2963,14 @@ const siteState = (r: KeepResult): string =>
     : "";
 
 /** `keep <text> (<grade>[, level n][, occurrence n > 1]): residual <before> → <after> mm[ at
- *  <target>[, level n, <edge> edge]]`. */
+ *  <target>[, level n, <edge> edge]][; limit <before> → <after> mm]`. */
 function keepLine(k: KeepImpact, named: string): string {
   const ratio = k.unit === "ratio";
   const mm = (v: number | undefined): string => (ratio ? fmt6(v ?? 0) : fmtHalfLattice(Math.round((v ?? 0) * 2000)));
   const unit = ratio ? "" : " mm";
+  // A requirement can be finer than the residual lattice. Keep the two evaluated numbers distinct.
+  const limit = (v: KeepImpact["limit_mm"], prefix = ""): string =>
+    v ? `; ${prefix}limit ${plainDigits(v.before)} → ${plainDigits(v.after)}${unit}` : "";
   const where = k.at
     ? ` at ${k.at.target}${k.at.level !== undefined ? `, level ${k.at.level}` : ""}${k.at.edge !== undefined ? `, ${k.at.edge} edge` : ""}`
     : "";
@@ -2946,16 +2984,18 @@ function keepLine(k: KeepImpact, named: string): string {
   // Both sides measured in full: the one line every keep has always had.
   const plain = k.residual_mm.before !== undefined && k.residual_mm.after !== undefined && !k.unknown;
   const outsideNote = k.outside_lot?.after ? "; part of a building stands outside the lot" : "";
-  // A setback's other sides, where one moved that is not the reported one.
+  // A setback can change a requirement on any side, even one that has no measured residual.
   const others = (k.sides ?? [])
-    .filter(
-      (x) =>
+    .map((x) => {
+      const extra =
         x.side !== k.at?.target &&
         x.residual_mm.before !== undefined &&
         x.residual_mm.after !== undefined &&
-        x.residual_mm.before !== x.residual_mm.after,
-    )
-    .map((x) => `; ${x.side} ${mm(x.residual_mm.before)} → ${mm(x.residual_mm.after)}${unit}`)
+        x.residual_mm.before !== x.residual_mm.after
+          ? `; ${x.side} ${mm(x.residual_mm.before)} → ${mm(x.residual_mm.after)}${unit}`
+          : "";
+      return extra + limit(x.limit_mm, `${x.side} `);
+    })
     .join("");
   const residual = `${
     !has("before")
@@ -2970,7 +3010,7 @@ function keepLine(k: KeepImpact, named: string): string {
   const level = k.level !== undefined ? `, level ${k.level}` : "";
   const occurrence = k.occurrence > 1 ? `, occurrence ${k.occurrence}` : "";
   const instance = k.instance !== undefined ? `, in ${k.instance}` : "";
-  return `  keep ${named} (${grade}${level}${instance}${occurrence}): ${residual}${where}${others}${outsideNote}`;
+  return `  keep ${named} (${grade}${level}${instance}${occurrence}): ${residual}${where}${limit(k.limit_mm)}${others}${outsideNote}`;
 }
 
 // ---------------------------------------------------------------------------------------

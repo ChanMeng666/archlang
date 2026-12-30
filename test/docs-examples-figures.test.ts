@@ -545,6 +545,41 @@ suite("figures quoted beside the headline ones (card RM9.542)", () => {
     expect(reference.slice(1).map(countOf)).toEqual(actual);
   });
 
+  it("places the reference triangle's label at the centroid", () => {
+    const [, surface, x] = only(
+      flat("docs/language-reference.md"),
+      /`(outdoor paving polygon [^`]+ label "A")` starts its label at x = ([\d.]+) mm/g,
+    );
+    const drawing = compile(`plan "Triangle" {\n  units mm\n  ${surface}\n}`);
+    expect(drawing.errors).toEqual([]);
+    const label = only(drawing.svg, /<text x="([^"]+)" [^>]*>A<\/text>/g);
+    expect(Number(label[1])).toBe(Number(x));
+    expect(Number(x)).toBeCloseTo(4000 / 3, 2);
+  });
+
+  it("reports the reference two-point fence as closed with one measured segment", () => {
+    const [, run, length] = only(flat("docs/language-reference.md"), /`(fence \{ [^`]+ close \})` measures (\d+) mm/g);
+    const result = describePlan(`plan "Fence" {\n  units mm\n  ${run}\n}`);
+    expect(result.ok).toBe(true);
+    expect(result.fences).toMatchObject([{ closed: true, length_mm: Number(length) }]);
+    expect(Number(length)).toBe(Math.hypot(3000, 4000));
+  });
+
+  it("lists outdoor overlap among chordal checks and distinguishes the chord from the circle", () => {
+    const row = only(flat("docs/analysis.md"), /\| (Room-vs-room overlap[^|]+)\| \*\*Chordal\*\*/g);
+    expect(row[1]).toContain("`W_OUTDOOR_OVERLAPS_ROOM`");
+    // At y = 500 the chord ends at x ≈ 8967.2. Even at y = 700 the circle reaches x ≈ 8972.7.
+    for (const x of [8950, 8970, 9000]) {
+      const src = `plan "Arc" {
+  units mm
+  room circle at (0,0) radius 9000
+  outdoor deck at (${x},500) size 1000x200
+}`;
+      expect(describePlan(src).ok).toBe(true);
+      expect(lint(src).some((d) => d.code === "W_OUTDOOR_OVERLAPS_ROOM")).toBe(x < 9000 - 500 * Math.tan(Math.PI / 48));
+    }
+  });
+
   it("the studio excerpts in docs/analysis.md are describe()'s own rows", () => {
     const md = readFileSync("docs/analysis.md", "utf8");
     const d = facts("studio");
