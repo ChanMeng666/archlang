@@ -21,7 +21,7 @@ import type { DatumTable } from "../room-datums.js";
 import type { KeepRecord, KeepResult } from "../keep.js";
 import type { WallGround } from "../terrain.js";
 import type { PaperOpeningTags } from "../opening-schedule.js";
-import type { ResolvedElement, ResolvedPlan, ROutdoor, RWall } from "./types.js";
+import type { RClearAllow, ResolvedElement, ResolvedPlan, ROutdoor, RWall } from "./types.js";
 
 /** The playground could draw this storey before the roof junction reader loaded. */
 export const uncheckedRoofWindows = new WeakSet<ResolvedPlan>();
@@ -37,6 +37,9 @@ export interface ExpectedWarning {
 export const expectedWarnings = new WeakMap<ResolvedPlan, readonly ExpectedWarning[]>();
 /** A whole-statement deletion would leave this element's prefix behind, even on a miss. */
 export const prefixedElements = new WeakSet<ResolvedElement>();
+/** Reuse the resolver's family index. Only a literal can be quoted as an edit in a hint. */
+export type ClearEntry = RClearAllow & { literal?: boolean };
+export const clearByFamily = new WeakMap<readonly RClearAllow[], ReadonlyMap<string, ClearEntry>>();
 /** Root names in use, and the authored names checked after furniture (including derived children). */
 export const furnitureNames = new WeakMap<ResolvedPlan, { taken: ReadonlySet<string>; later: readonly string[] }>();
 

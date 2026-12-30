@@ -10,6 +10,7 @@ import type { Point } from "./ast.js";
 import { backEdgeOfDeg } from "./algebra/d4.js";
 import { doorLeaves, segmentsOfWall, type DoorSwing, type WallSegment } from "./geometry.js";
 import type { RClearAllow, RColumn, RDoor, RFurniture, RWall } from "./ir.js";
+import { type ClearEntry, clearByFamily } from "./ir/side-tables.js";
 import { FAMILY_OF } from "./elements/fixtures-glyphs.js";
 import { solidFurniture } from "./fixture-layers.js";
 import type { BBox } from "./geometry/rect.js";
@@ -73,11 +74,16 @@ const WITHIN_EPS_MM = 1e-6;
 
 const familyOf = (word: string): string => FAMILY_OF.get(word) ?? word;
 
-/** Both side strips run the same distance from the back. Only the part beside the piece counts. */
-function sideReach(s: Strip, self: RFurniture, piece: RFurniture): number {
+/** Moving a piece back must also bring in any part beyond the foot. */
+function farEdge(s: Strip, self: RFurniture, piece: RFurniture): number {
   const back = backEdgeOfDeg(self.rotate);
   const [from, size] = s.u.x !== 0 ? [piece.at.y, piece.size.h] : [piece.at.x, piece.size.w];
-  return back === "top" || back === "left" ? Math.min(from + size, s.hi) - s.lo : s.hi - Math.max(from, s.lo);
+  return back === "top" || back === "left" ? from + size - s.lo : s.hi - from;
+}
+
+/** Both side strips run the same distance from the back. Only the part beside the piece counts. */
+function sideReach(s: Strip, self: RFurniture, piece: RFurniture): number {
+  return Math.min(farEdge(s, self, piece), s.hi - s.lo);
 }
 
 /** Whether `allow`, by family, lets `piece` stand in the strip `s` of a zone of `self` (ADR 0029 §4). */
@@ -328,7 +334,7 @@ const BOX_SLACK_MM = 1e-3;
 /** Only describe needs the nearest standoff of each piece let in. */
 interface LetIn {
   allows: (piece: RFurniture) => boolean;
-  passed?: Map<RFurniture, number>;
+  passed?: Map<number, number>;
 }
 
 /** A stopped strip has no depth. In particular its partial minimum is not a safe clearance. */
@@ -370,7 +376,8 @@ export function readStrip(
     Number.isInteger(y0) &&
     Number.isInteger(x1) &&
     Number.isInteger(y1);
-  for (const f of world.furniture) {
+  for (let index = 0; index < world.furniture.length; index++) {
+    const f = world.furniture[index]!;
     if (f === self) continue;
     // Reject only disjoint rectangles before allocating and clipping four points. Leave
     // contact, tiny overlaps and the area tolerance to the same clip as every other polygon.
@@ -383,10 +390,8 @@ export function readStrip(
     if (world.tally) world.tally.steps += POLYGON_STEPS;
     const at = polygonStandoff(s, rectPoly({ x, y, w: f.size.w, h: f.size.h }));
     if (at !== null && letIn?.allows(f)) {
-      if (letIn.passed) {
-        if (pairs && !pairs.take(1)) return null;
-        letIn.passed.set(f, Math.min(at, letIn.passed.get(f) ?? at));
-      }
+      const passed = letIn.passed;
+      if (passed) passed.set(index, Math.min(at, passed.get(index) ?? at));
     } else take(at, { kind: "furniture", piece: f });
   }
   for (const { seg, body, x0, y0, x1, y1, square } of wallBoxes(world.segments)) {
@@ -449,11 +454,11 @@ export function measureClear(
   world: DeclaredWorld,
   allowance: Pick<StoreyAllowance, "take" | "stop">,
   pairs?: StoreyAllowance,
-  passed?: Map<RFurniture, number>,
+  passed?: Map<number, number>,
 ): {
   measured: number;
   by: DeclaredObstacle | null;
-  pastWithin?: { within: number; reach: number };
+  pastWithin?: { kind: string; literal?: boolean; within: number; reach: number; move: number };
   columnsOmitted?: StepStop;
 } | null {
   const rect = { x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h };
@@ -465,8 +470,12 @@ export function measureClear(
   const reads = strips.length * world.columns.length;
   const readable = reads === 0 || allowance.take(Math.ceil(reads / RING_READS_PER_STEP));
   const written = world.furniture.length > 0 ? f._clear?.[`${zone}Allow`] : undefined;
-  if (written && !(pairs ?? allowance).take(written.length)) return null;
-  const allow = written && new Map(written.map((a) => [familyOf(a.kind), a]));
+  let allow: ReadonlyMap<string, ClearEntry> | undefined = written && clearByFamily.get(written);
+  if (written && !allow) {
+    // A copy of the IR may have lost its source information.
+    if (!(pairs ?? allowance).take(written.length)) return null;
+    allow = new Map(written.map((a) => [familyOf(a.kind), a]));
+  }
   for (const s of strips) {
     const letIn = allow && { allows: (piece: RFurniture) => letsIn(allow, s, f, piece), passed };
     const strip = readStrip(s, world, f, pairs, letIn);
@@ -480,11 +489,20 @@ export function measureClear(
   }
   const { measured, by } = out!;
   const piece = by?.kind === "furniture" ? by.piece : undefined;
-  const within = piece && allow?.get(familyOf(piece.category))?.within;
+  const entry = piece && allow?.get(familyOf(piece.category));
   return {
     measured,
     by,
-    ...(piece && within !== undefined ? { pastWithin: { within, reach: sideReach(strips[0]!, f, piece) } } : {}),
+    ...(piece && entry?.within !== undefined
+      ? {
+          pastWithin: {
+            ...entry,
+            within: entry.within,
+            reach: sideReach(strips[0]!, f, piece),
+            move: farEdge(strips[0]!, f, piece) - entry.within,
+          },
+        }
+      : {}),
     ...(!readable ? { columnsOmitted: allowance.stop! } : {}),
   };
 }

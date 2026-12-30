@@ -9,6 +9,7 @@
 
 import type { RColumn, RDoor, RFurniture, RWall as RWallFact } from "../ir.js";
 import { type DeclaredWorld, clearWorldOf, measureClear } from "../furniture-relation.js";
+import { RING_READS_PER_STEP } from "../geometry/polygon.js";
 import type { PlanSteps } from "../lint/plan-steps.js";
 import { type StoreyAllowance, pairAllowance, storeyAllowance } from "../lint/storey-allowance.js";
 import type { ClearFact, FurnitureSummary } from "./types.js";
@@ -21,12 +22,14 @@ export function furnitureSummaries(
   doorEls: readonly RDoor[],
   columns: readonly RColumn[],
   plan?: PlanSteps,
+  listPlan?: PlanSteps,
 ): FurnitureSummary[] {
   // The `clear` measure's obstacle world, built only when a piece declares a zone, so a plan
   // without one does no new work.
   const clearWorld = furnEls.some((f) => f._clear) ? clearWorldOf(furnEls, walls, doorEls, columns) : undefined;
   const allowance = storeyAllowance(plan);
   const pairs = pairAllowance(plan);
+  const lists = pairAllowance(listPlan);
   const furniture: FurnitureSummary[] = furnEls.map((f) => ({
     id: f.id,
     category: f.category,
@@ -36,7 +39,7 @@ export function furnitureSummaries(
     ...instanceOf(f),
     ...(f._relation !== undefined ? { relation: f._relation } : {}),
     ...(f._facing !== undefined ? { facing: f._facing } : {}),
-    ...(f._clear && clearWorld ? { clear: clearFacts(f, f._clear, clearWorld, allowance, pairs) } : {}),
+    ...(f._clear && clearWorld ? { clear: clearFacts(f, f._clear, clearWorld, allowance, pairs, lists) } : {}),
   }));
   return furniture;
 }
@@ -65,25 +68,30 @@ const MAX_ALLOWED_IDS = 50;
 /** Compare both sides with the final depth, then report each qualifying piece once in source order. */
 function allowedIds(
   furniture: readonly RFurniture[],
-  passed: ReadonlyMap<RFurniture, number>,
+  passed: ReadonlyMap<number, number>,
   measured: number,
-  pairs: StoreyAllowance,
-): Pick<ClearFact, "allowed" | "allowed_omitted"> | null {
+  lists: StoreyAllowance,
+): Pick<ClearFact, "allowed" | "allowed_omitted"> {
   if (!passed.size) return {};
-  if (!pairs.take(furniture.length)) return null;
-  const allowed: string[] = [];
-  let omitted = 0;
-  for (const piece of furniture) {
-    const at = passed.get(piece);
-    if (at === undefined || at >= measured) continue;
-    if (allowed.length === MAX_ALLOWED_IDS) {
-      omitted++;
-      continue;
-    }
-    // Reserve the id and its text, including the independent copy the lowest storey can expose.
-    if (!pairs.take(2 * (1 + piece.id.length))) return null;
-    allowed.push(piece.id);
+  const indices: number[] = [];
+  let count = 0;
+  for (const [index, at] of passed) {
+    if (at >= measured) continue;
+    count++;
+    if (lists.take(1)) indices.push(index);
   }
+  if (!count) return {};
+  // Bounded work.
+  if (indices.length < count || !lists.take(Math.ceil((count * Math.ceil(Math.log2(count))) / RING_READS_PER_STEP)))
+    return { allowed_omitted: count };
+  indices.sort((a, b) => a - b);
+  const allowed: string[] = [];
+  for (const index of indices) {
+    const id = furniture[index]!.id;
+    if (allowed.length === MAX_ALLOWED_IDS || !lists.take(2 * (1 + id.length))) break;
+    allowed.push(id);
+  }
+  const omitted = count - allowed.length;
   return { ...(allowed.length ? { allowed } : {}), ...(omitted ? { allowed_omitted: omitted } : {}) };
 }
 
@@ -94,15 +102,15 @@ function clearFacts(
   world: DeclaredWorld,
   allowance: StoreyAllowance,
   pairs: StoreyAllowance,
+  lists: StoreyAllowance,
 ): NonNullable<FurnitureSummary["clear"]> {
   const out: NonNullable<FurnitureSummary["clear"]> = {};
   for (const zone of ["front", "sides"] as const) {
     const declared = c[zone];
     if (declared === undefined) continue;
-    const passed = c[`${zone}Allow`] && new Map<RFurniture, number>();
+    const passed = c[`${zone}Allow`] && new Map<number, number>();
     const depth = measureClear(f, zone, declared, world, allowance, pairs, passed);
-    const ids = depth && passed ? allowedIds(world.furniture, passed, depth.measured, pairs) : {};
-    if (!depth || !ids) {
+    if (!depth) {
       out[`${zone}_omitted`] = { declared, reason: pairs.stop! };
       continue;
     }
@@ -110,7 +118,7 @@ function clearFacts(
     out[zone] = {
       declared,
       measured,
-      ...ids,
+      ...(passed ? allowedIds(world.furniture, passed, measured, lists) : {}),
       ...(columnsOmitted ? { columns_omitted: columnsOmitted } : {}),
     };
   }

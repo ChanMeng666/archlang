@@ -14,8 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   at the far end even when you change the opening's width.
 - `allow <kind> [within <mm>]` after a furniture `clear front <mm>` or `clear sides <mm>`: a kind of piece that
   may stand in the zone. A bed with `clear sides 750 allow bedside_table within 600` keeps its bedside tables, and lint
-  names the wardrobe that is really too close (#2731). `describe()` lists what was let in as `allowed`, and Plan
-  JSON carries it as `clear_allow`.
+  names the wardrobe that is really too close (#2731). If a piece reaches past `within`, lint suggests how to
+  move it back when possible or how to adjust the limit. `any`, `door`, `wall` and `column` are refused after `allow`.
+  For each zone, `describe()` lists the first 50 qualifying ids in source order as `allowed` and counts any others
+  in `allowed_omitted`. Plan JSON carries the clause as `clear_allow`.
 
 ### Fixed
 
@@ -112,12 +114,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The offline candidate comparison records failed attempts and resumes with the remaining budget.
 - An [offline window replay](tools/window-swing/) draws a trial swing from a host-supplied face, angle, sash width and pivot.
 - In the repository only: 3D stair, import and MCP tests reuse work, and digest failures list old and new values.
-
-### Changed
-
-- Furniture clearance warnings keep fractional `within` values and suggest the distance that would
-  include the piece. `allow wall` and `allow column` are refused. For each clear zone, `describe()`
-  lists the first 50 qualifying ids in source order and counts any others in `allowed_omitted`.
 
 ## [1.84.1] - 2026-12-30
 

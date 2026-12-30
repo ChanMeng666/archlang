@@ -14,6 +14,7 @@ import { renderGbnf } from "../scripts/gen-gbnf.js";
 import { ALLOW_KEPT, ALLOW_NO_KIND } from "../src/clause-order.js";
 import { statementReads } from "../src/cursor-reads.js";
 import { furnitureSummaries } from "../src/describe/furniture.js";
+import { FURNITURE_CHECKS_ENTRIES } from "../src/error-catalog/furniture-checks.js";
 import { FURNITURE_ENTRIES } from "../src/error-catalog/furniture.js";
 import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { MODEL_RANGE_MM } from "../src/num-format.js";
@@ -119,18 +120,56 @@ suite("what an `allow` lets in", () => {
   });
 
   it.each([
-    [350.8, 600.8],
-    [351.25, 601.25],
-    [2000, 2000], // The part beyond the foot is outside the strip.
-  ])("quotes the fraction and offers the reach beside the bed at y=%s first", (y, reach) => {
+    [350.8, 600.8, 0.3],
+    [351.25, 601.25, 0.75],
+    [2000, 2000, 1649.5], // The part beyond the foot moves too.
+  ])("offers a move first and a precise edit for the table at y=%s", (y, reach, move) => {
     const src = room(`${bed(`${SIDES}.5`)}\n${piece("t", "nightstand", 3750, y)}`);
     const d = lint(src).find((d) => d.code === "W_FURN_CLEAR_SIDES")!;
     expect(d.message).toContain("but this one reaches past `within 600.5`.");
-    const edit = /to `(within [\d.]+)`/.exec(d.hints![0]!)![1]!;
-    expect(edit).toBe(`within ${reach}`);
-    const fixed = src.replace("within 600.5", edit);
-    expect(fact(fixed).sides).toEqual({ declared: 750, measured: 750, allowed: ["t"] });
-    expect(clearCodes(fixed)).not.toContain("W_FURN_CLEAR_SIDES");
+    const distance = Number(/^Move "t" back ([\d.]+) mm toward the back of "b"\.$/.exec(d.hints![0]!)![1]);
+    expect(distance).toBe(move);
+    const [, from, to] = /^On "b", change `([^`]+)` to `([^`]+)`\.$/.exec(d.hints![1]!)!;
+    expect(from).toBe("allow bedside_table within 600.5");
+    expect(to).toBe(`allow bedside_table within ${reach}`);
+    for (const fixed of [src.replace(from!, to!), src.replace(`3750,${y}`, `3750,${y - distance}`)]) {
+      expect(fact(fixed).sides).toEqual({ declared: 750, measured: 750, allowed: ["t"] });
+      expect(clearCodes(fixed)).not.toContain("W_FURN_CLEAR_SIDES");
+    }
+  });
+
+  it.each(["600", "D"])("identifies which of two equal limits to raise for within %s", (limit) => {
+    const clause = `clear sides 750 allow chair within 600 allow bedside_table within ${limit}`;
+    const src = room(`  let D = 600\n${bed(clause)}\n${piece("t", "nightstand", 3750, 351)}`);
+    const d = lint(src).find((d) => d.code === "W_FURN_CLEAR_SIDES")!;
+    expect(d.hints![0]).toBe('Move "t" back 1 mm toward the back of "b".');
+    expect(d.hints![1]).toBe(
+      limit === "D"
+        ? 'On "b", raise the `within` value for `allow bedside_table` to 601 mm.'
+        : 'On "b", change `allow bedside_table within 600` to `allow bedside_table within 601`.',
+    );
+    if (limit === "D") expect(d.message).not.toContain("within 600");
+    expect(planToJson(src).json!.furniture[0]!.clear_allow!.sides).toEqual([
+      { kind: "chair", within: 600 },
+      { kind: "bedside_table", within: 600 },
+    ]);
+    const raised =
+      limit === "D"
+        ? src.replace("D = 600", "D = 601")
+        : src.replace("allow bedside_table within 600", "allow bedside_table within 601");
+    for (const fixed of [raised, src.replace("3750,351", "3750,350")]) {
+      expect(fact(fixed).sides!.allowed).toEqual(["t"]);
+      expect(clearCodes(fixed)).not.toContain("W_FURN_CLEAR_SIDES");
+    }
+  });
+
+  it("does not suggest moving the table into a chair", () => {
+    const src = room(
+      [bed(`${SIDES} allow chair`), piece("t", "nightstand", 3750, 900), piece("c", "chair", 3750, 200)].join("\n"),
+    );
+    const d = lint(src).find((d) => d.code === "W_FURN_CLEAR_SIDES")!;
+    expect(d.hints![0]).toBe('On "b", change `allow bedside_table within 600` to `allow bedside_table within 1150`.');
+    expect(clearCodes(src.replace("within 600", "within 1150"))).not.toContain("W_FURN_CLEAR_SIDES");
   });
 
   it("quotes the same reach in a turned, mirrored instance", () => {
@@ -143,10 +182,12 @@ suite("what an `allow` lets in", () => {
   place pair() as p at (10000,10000) rotate 180 mirror x
 }`;
     const d = lint(src).find((d) => d.code === "W_FURN_CLEAR_SIDES")!;
-    expect(d.hints![0]).toContain("to `within 600.8`");
-    const fixed = src.replace("within 600.5", "within 600.8");
-    expect(fact(fixed, "p.b").sides!.allowed).toEqual(["p.t"]);
-    expect(clearCodes(fixed)).not.toContain("W_FURN_CLEAR_SIDES");
+    expect(d.hints![0]).toBe('Move "p.t" back 0.3 mm toward the back of "p.b".');
+    expect(d.hints![1]).toBe('On "p.b", change `allow nightstand within 600.5` to `allow nightstand within 600.8`.');
+    for (const fixed of [src.replace("within 600.5", "within 600.8"), src.replace("4399.2", "4399.5")]) {
+      expect(fact(fixed, "p.b").sides!.allowed).toEqual(["p.t"]);
+      expect(clearCodes(fixed)).not.toContain("W_FURN_CLEAR_SIDES");
+    }
   });
 
   it("`within` is held to a fraction of a millimetre", () => {
@@ -282,19 +323,34 @@ suite("allowed ids in source order", () => {
     expect(fact(src).sides).toEqual({ declared: 750, measured: 750, allowed: ["span"] });
   });
 
-  it("charges the ids before returning a list", () => {
+  it("bounded work", () => {
     const read = (id: string) => {
       const src = room(`${bed(SIDES)}\n${piece(id, "nightstand", 3750, 150)}`);
       const { ir } = resolvePlan(src);
       const pieces = ir!.elements.filter((e) => e.kind === "furniture");
-      return furnitureSummaries(pieces, [], [], [], { left: 0 })[0]!.clear;
+      return furnitureSummaries(pieces, [], [], [], { left: 0 }, { left: 0 })[0]!.clear;
     };
     expect(read("t")).toEqual({ sides: { declared: 750, measured: 750, allowed: ["t"] } });
-    expect(read("t".repeat(1200))).toEqual({ sides_omitted: { declared: 750, reason: "plan-budget" } });
+    expect(read("t".repeat(1200))).toEqual({ sides: { declared: 750, measured: 750, allowed_omitted: 1 } });
+
+    const src = room(`${bed(SIDES)}
+${piece("t", "nightstand", 3750, 150)}
+  for i in 0..1200 { furniture chair at (6000+i,3000) size 10x10 }`);
+    const { ir } = resolvePlan(src);
+    const furniture = ir!.elements.filter((e) => e.kind === "furniture");
+    expect(furniture.length).toBeGreaterThan(1200);
+    expect(furnitureSummaries(furniture, [], [], [], { left: 0 }, { left: 0 })[0]!.clear).toEqual({
+      sides: { declared: 750, measured: 750, allowed: ["t"] },
+    });
   });
 });
 
 suite("the words", () => {
+  it("explains which kinds may stand in a side zone and how to fix the clause", () => {
+    expect(FURNITURE_CHECKS_ENTRIES.W_FURN_CLEAR_SIDES.cause).toContain("`allow <kind> [within <mm>]` does not count");
+    expect(FURNITURE_ENTRIES.E_FURN_CLEAR.fix).toContain("name a furniture kind after `allow`");
+  });
+
   it.each(["wall", "column"])("refuses %s on both zones in source and Plan JSON", (kind) => {
     for (const zone of ["front", "sides"] as const) {
       const clause = `clear ${zone} 750`;
