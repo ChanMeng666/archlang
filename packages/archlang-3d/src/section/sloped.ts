@@ -33,6 +33,7 @@
  * and `readings`, run by `setupWork` before its charge), the sorts of `walk` and of the movers, and the reading of
  * each ring in `leftOutOf` before it charges those reads.
  */
+import { isLevelSlope } from "../mesh/sloped-pieces.js";
 import type { Foot, Solid } from "../mesh/solids.js";
 import type { Pt, Um } from "../scene3d/types.js";
 import {
@@ -948,6 +949,16 @@ function seenIn(plan: Plan, band: BandAt, polys: readonly Poly[], charge: (n: nu
   return seen;
 }
 
+/** A plane that falls along the view has the same depth at every u at height z. */
+function levelDepth(f: Foot | undefined, z: number, view: (p: Pt) => Pt): number | undefined {
+  if (f?.kind !== "plane" || f.z0 === f.z1) return undefined;
+  const [a, b] = [view(f.from), view(f.to)];
+  const [du, dd, dz] = [b[0] - a[0], b[1] - a[1], f.z1 - f.z0];
+  // Project the plane's gradient onto u. Its rounded direction can be a micrometre off axis.
+  if (dd === 0 || !isLevelSlope((du * dz) / (du * du + dd * dd))) return undefined;
+  return a[1] + (dd * (z - f.z0)) / dz;
+}
+
 /** One piece of a band that moves: its section polygons at mid-height and both ends, as faces and cuts. */
 export function pieceEdges(plan: Plan, moving: readonly Moving[], z0: Um, z1: Um) {
   return moving.map((m) => {
@@ -955,9 +966,21 @@ export function pieceEdges(plan: Plan, moving: readonly Moving[], z0: Um, z1: Um
       Pt[],
       Pt[],
     ];
+    // The wall head and roof foot share a plane but their corners round independently.
+    // In a slit-height band they can put the same level edge on opposite sides of the cut.
+    // Settle the sign from the plane itself, keeping the original ends for drawing.
+    const { slope, soffit } = m.phase;
+    const thin = plan.section && slope && z1 - z0 <= SLIT_UM;
+    const s = plan.all[m.solid]!.s;
+    const head = thin ? levelDepth(s.head, (z0 + z1) / 2, plan.toPlanView) : undefined;
+    const foot = thin ? levelDepth(s.foot, (z0 + z1) / 2, plan.toPlanView) : undefined;
     const mid = lo.map((p, i): Pt => {
       const q = hi[i] as Pt;
-      return [Math.round((p[0] + q[0]) / 2), Math.round((p[1] + q[1]) / 2)];
+      const d = Math.round((p[1] + q[1]) / 2);
+      const prev = (i + lo.length - 1) % lo.length;
+      const depth = slope?.[i] || slope?.[prev] ? head : soffit[i] || soffit[prev] ? foot : undefined;
+      // Floor preserves d < 0 even for a fraction of a micrometre toward the viewer.
+      return [Math.round((p[0] + q[0]) / 2), depth !== undefined && depth < 0 !== d < 0 ? Math.floor(depth) : d];
     });
     return movingEdges(mid, lo, hi, m.phase, m, plan.section);
   });

@@ -92,6 +92,16 @@ describe("npm tarball (npm pack --dry-run)", () => {
     expect(paths.filter((p) => p.startsWith("skills/")).length).toBeGreaterThan(1);
   });
 
+  // test:dist runs this file after building. The source-only shards have no dist/.
+  it.skipIf(!existsSync(resolve("dist/index.js")))("the editor error catalogue contains no drawing functions", () => {
+    const js = readFileSync("dist/error-catalog.js", "utf8");
+    const map: { sources: string[] } = JSON.parse(readFileSync("dist/error-catalog.js.map", "utf8"));
+    expect(js).toContain("W_FURNITURE_OVERLAP");
+    expect(js).not.toMatch(/\bfunction\s+draw\w*\s*\(/);
+    expect(map.sources.some((path) => path.endsWith("/src/error-catalog/furniture-checks.ts"))).toBe(true);
+    expect(map.sources.filter((path) => /\/elements\/(?:glyphs?-|fixtures-glyphs)/.test(path))).toEqual([]);
+  });
+
   it("keeps dist/error-catalog.js and its map out of the tarball", () => {
     // Built for the repository's playground alone (card RM0.7, tsup.config.ts): no `exports` entry
     // names it, so nothing in the package can load it. The exclusion is pinned in `files`, which
