@@ -36,6 +36,7 @@ from (2157.107, 707.107) to (2157.107, −707.107) mm. Both fit the same chevron
 [host.json](host.json) is synthetic. Use the explicit level (1 for a plan without
 level blocks) and full authored window id, including an instance prefix such as
 `b.w`. Give each of these five fields a `value` and a short, nonblank `source`.
+The tool checks that a source is supplied but cannot verify its accuracy.
 
 | Field | Meaning in the trial |
 | --- | --- |
