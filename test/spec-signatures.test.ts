@@ -309,7 +309,10 @@ describe("a statement built from its signature", () => {
   });
 
   it("<pos> is said where the placement is another line's", () => {
-    for (const t of ["window", "opening"]) expect(SPEC).toContain(SPEC_SIGNATURES[t]!.position!);
+    for (const t of ["window", "opening"]) {
+      expect(SPEC).toContain(SPEC_SIGNATURES[t]!.position!);
+      expect(SPEC_SIGNATURES[t]!.position).toContain("at 600 from [face] end to jamb");
+    }
     expect(errors("window on a.top at 1500 width 900", "window").join()).toContain("E_OPENING_DATUM");
   });
 

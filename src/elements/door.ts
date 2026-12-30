@@ -652,7 +652,7 @@ export const door: ElementDef = {
     // wall (with the off-wall check kept for the point form only).
     let at: Point;
     let host: WallSegment | null;
-    const lead = resolveOpeningLead(n, "door", width, ctx, `Door "${id}"`);
+    const lead = resolveOpeningLead(n, "door", width, ctx, `Door "${id}"`, wv);
     if (lead) {
       at = lead.at;
       host = lead.host;
@@ -819,6 +819,7 @@ export const door: ElementDef = {
       span: n.span,
       ...(flipText ? { _flipHingeText: flipText } : {}),
       ...(n.swingBuilding && allowed.swing ? { _swingBuilding: n.swingBuilding } : {}),
+      ...lead?.measured,
       ...(lead?.relation ? { _placement: "relational" as const, _relation: lead.relation } : {}),
       ...(lead?.host ? leadOf(n, lead.relation !== undefined) : {}),
       // Everything below is present ONLY on a non-hinged door, so a plan that names

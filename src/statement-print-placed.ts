@@ -37,7 +37,7 @@ export function attachPosStr(pos: OpeningAttach["pos"]): string {
     case "corner":
       return `corner ${pos.edge}`;
     case "from":
-      return `${positionToSource(pos.value)} from ${"word" in pos.from ? pos.from.word : pos.from.datum}`;
+      return `${positionToSource(pos.value)} from ${pos.jamb?.face ? "face " : ""}${"word" in pos.from ? pos.from.word : pos.from.datum}${pos.jamb ? " to jamb" : ""}`;
     default: {
       const v = pos.value ? positionToSource(pos.value) : numStr(0);
       return pos.kind === "percent" ? `${v}%` : v;

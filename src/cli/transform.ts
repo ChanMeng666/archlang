@@ -745,6 +745,15 @@ class Reader {
 
   claimStatements(body: readonly Statement[], scope?: Scope): void {
     for (const s of body) {
+      if (s.kind === "door" || s.kind === "window" || s.kind === "opening") {
+        const pos = (s.attach ?? ("between" in s ? s.between : undefined))?.pos;
+        if (pos?.kind === "from" && pos.jamb)
+          throw new Refuse(
+            "unsupported",
+            `line ${s.line}: scaling the gap to a jamb while the opening width and wall thickness stay fixed would misplace the opening. Write the equivalent centre position before scaling.`,
+            s.line,
+          );
+      }
       if (s.kind === "wall" && s.face)
         throw new Refuse(
           "unsupported",
