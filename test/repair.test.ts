@@ -1,9 +1,13 @@
 /** arch repair. */
 
 import { resolvePlan } from "../src/resolve-full.js";
-import { homesOf, leftHomeOf } from "../src/repair.js";
-import { describe, expect, it } from "vitest";
-import { compile, format, repair, lint } from "../src/index.js";
+import { homesOf, leftHomeOf, swingQuery } from "../src/repair.js";
+import { viewFrom } from "../src/repair-origin.js";
+import { MAX_EVAL_STEPS } from "../src/expr.js";
+import * as allowances from "../src/analyze/column-parts.js";
+import { describe, expect, it, vi } from "vitest";
+import * as swing from "../src/geometry/swing-overlap.js";
+import { compile, doorLeaves, format, repair, lint } from "../src/index.js";
 import type { RFurniture } from "../src/ir.js";
 import type { Diagnostic } from "../src/diagnostics.js";
 import { newRepairErrors } from "../src/repair-check.js";
@@ -70,6 +74,180 @@ describe("arch repair", () => {
     expect(r.changed).toBe(true);
     expect(r.changes[0]!.reason).toContain("swing");
     expect(has(r.source, "W_SWING_OBSTRUCTED")).toBe(false);
+  });
+
+  it("clears the leaf even without a grid, with bounded work on a fine grid (RM9.772)", () => {
+    const plan = (grid: string, x: string) => `plan "P" {
+      ${grid}
+      wall exterior thickness 200 { (0,0) (4000,0) }
+      door at (2000,0) width 1000 hinge left swing in
+      furniture table at (${x},600) size 500x500
+    }`;
+    // The open leaf runs along x=1500. Contact at the table's right edge still counts.
+    const spy = vi.spyOn(swing, "sectorIntersectsRect");
+    try {
+      for (const [grid, x] of [
+        ["", 999],
+        ["grid 50", 950],
+        ["grid 0.001", 999.999],
+      ] as const) {
+        const src = plan(grid, "1100");
+        expect(has(src, "W_SWING_OBSTRUCTED")).toBe(true);
+        spy.mockClear();
+        const r = repair(src);
+        expect(spy.mock.calls.length).toBeGreaterThan(0);
+        expect(spy.mock.calls.length).toBeLessThan(32);
+        expect(r.changes.map((c) => c.to)).toEqual([{ x, y: 600 }]);
+        expect(r.unresolved).toEqual([]);
+        expect(compile(r.source).errors).toEqual([]);
+        expect(lint(r.source)).toEqual([]);
+        expect(repair(r.source)).toMatchObject({ changed: false, unresolved: [] });
+      }
+      spy.mockClear();
+      const fine = plan("grid 0.000001", "1100");
+      const refused = repair(fine);
+      expect(refused.source).toBe(fine);
+      expect(refused.unresolved[0]?.reason).toContain("swing");
+      expect(refused.unresolved[0]?.reason).toContain("grid is too fine to write back");
+      expect(spy.mock.calls.length).toBeLessThan(32);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(repair(plan("", "1000")).changes[0]?.to.x).toBe(999);
+    expect(repair(plan("", "999"))).toMatchObject({ changed: false, unresolved: [] });
+    const scripted = repair(plan("", "1100 + 0"));
+    expect(scripted.changed).toBe(false);
+    expect(scripted.unresolved[0]?.reason).toContain("swing");
+  });
+
+  it("charges nearby leaves on a clear floor of 1000 doors and 2600 tables", () => {
+    const src = `plan "Large" {
+      wall exterior thickness 200 { (0,0) (4000000,0) }
+      for i in 0..1000 { door at (2000+i*4000,0) width 1000 hinge left swing in }
+      for i in 0..2600 { furniture table at (i*1000,5000) size 500x500 }
+    }`;
+    const { ir, diagnostics } = resolvePlan(src);
+    expect(diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    const leaves = ir!.elements.flatMap((e) => (e.kind === "door" ? doorLeaves(e) : []));
+    const tables = ir!.elements.filter((e) => e.kind === "furniture");
+    expect(leaves).toHaveLength(1000);
+    expect(tables).toHaveLength(2600);
+    // The old two scans charged 5,200,000 steps and reported the last 100 tables.
+    let steps = 0;
+    const hits = swingQuery(leaves, (n) => {
+      steps += n;
+      return steps <= MAX_EVAL_STEPS;
+    });
+    const view = viewFrom(undefined);
+    const results = tables.map((f) => hits({ ...f.at, ...f.size }, view)?.length);
+    expect(results.every((n) => n === 0)).toBe(true);
+    expect(steps).toBeGreaterThan(0);
+    expect(steps).toBeLessThan(100_000);
+    expect(hits({ x: 1000, y: 600, w: 500, h: 500 }, view)).toEqual([leaves[0]]);
+  });
+
+  it("still snaps a fixture after running out of swing work", () => {
+    const src = `plan "P" {
+      wall exterior thickness 200 { (0,0) (6000,0) }
+      door at (2000,0) width 1000 hinge left swing in
+      furniture wc at (4000,400) size 400x700
+    }`;
+    expect(has(src, "W_FIXTURE_FLOATING")).toBe(true);
+    const limited = vi.spyOn(allowances, "ownAllowance").mockReturnValue((n) => n === 0);
+    try {
+      const r = repair(src);
+      expect(r.changes.map((c) => c.to)).toEqual([{ x: 4000, y: 100 }]);
+      expect(has(r.source, "W_FIXTURE_FLOATING")).toBe(false);
+    } finally {
+      limited.mockRestore();
+    }
+  });
+
+  it("reports a column on the first run, unless the author expects the obstruction", () => {
+    const door = "door at (2000,0) width 1000 hinge left swing in";
+    const src = `plan "P" {
+      wall exterior thickness 200 { (0,0) (6000,0) }
+      ${door}
+      column at (1100,600) size 500x500
+      furniture sofa at (3800,50) size 1200x700
+    }`;
+    const first = repair(src);
+    expect(first.changes.map((c) => c.to)).toEqual([{ x: 3800, y: 100 }]);
+    expect(lint(first.source).map((d) => d.code)).toEqual(["W_SWING_OBSTRUCTED"]);
+    expect(first.unresolved).toHaveLength(1);
+    expect(first.unresolved[0]?.reason).toContain("W_SWING_OBSTRUCTED");
+    expect(first.unresolved[0]?.span).toBeUndefined();
+    const second = repair(first.source);
+    expect(second.changed).toBe(false);
+    expect(second.unresolved[0]?.span).toEqual(lint(first.source)[0]?.span);
+    const accepted = src.replace(door, `expect W_SWING_OBSTRUCTED reason "retained" ${door}`);
+    const result = repair(accepted);
+    expect(result.changed).toBe(true);
+    expect(lint(result.source)).toMatchObject([
+      { code: "W_SWING_OBSTRUCTED", expectation: { span: expect.anything() } },
+    ]);
+    expect(result.unresolved).toEqual([]);
+    expect(repair(result.source)).toMatchObject({ changed: false, unresolved: [] });
+  });
+
+  it("checks both leaves of a double door, a curved host and a sliding door", () => {
+    const wall = "wall exterior thickness 200 { (0,0) (6000,0) }";
+    const pair = "door double at (2500,0) width 2000 swing in";
+    const arc = "wall exterior thickness 200 { (1500,0) arc (-1500,0) radius 1500 cw }";
+    for (const [host, door, x, y, to] of [
+      [wall, pair, 1100, 600, 999],
+      [wall, pair, 3400, 600, 3501],
+      [arc, "door at (0,1500) width 1000 hinge left swing in", 400, 400, 500],
+      [wall, "door sliding at (2000,0) width 1000", 1100, 600, null],
+    ] as const) {
+      const src = `plan "P" { ${host} ${door} furniture table at (${x},${y}) size 500x500 }`;
+      expect(compile(src).errors).toEqual([]);
+      expect(has(src, "W_SWING_OBSTRUCTED")).toBe(to !== null);
+      const r = repair(src);
+      expect(r.changes.map((c) => c.to)).toEqual(to === null ? [] : [{ x: to, y }]);
+      expect(r.unresolved).toEqual([]);
+      expect(compile(r.source).errors).toEqual([]);
+      expect(lint(r.source)).toEqual([]);
+    }
+  });
+
+  it("agrees with walking each grid tick up to the first clear position", () => {
+    for (const [x, y, grid] of [
+      [1100, 600, 50],
+      [1200, 700, 25],
+      [2100, 750, 10],
+      [1900, 900, 5],
+      [1150, 900, 50],
+      [1800, 600, 1],
+    ] as const) {
+      const src = `plan "P" {
+        grid ${grid}
+        wall exterior thickness 200 { (0,0) (6000,0) }
+        door at (2000,0) width 1000 hinge left swing in
+        furniture table at (${x},${y}) size 500x500
+      }`;
+      expect(compile(src).errors).toEqual([]);
+      expect(lint(src).map((d) => d.code)).toEqual(["W_SWING_OBSTRUCTED"]);
+      const door = resolvePlan(src).ir!.elements.find((e) => e.kind === "door")!;
+      const leaf = doorLeaves(door)[0]!;
+      // No candidate closer than the winner can reach the wall in these cases.
+      const first: Array<{ x: number; y: number }> = [];
+      for (let d: number = grid; !first.length && d <= 1000; d += grid) {
+        for (const [dx, dy] of [
+          [d, 0],
+          [-d, 0],
+          [0, d],
+          [0, -d],
+        ] as const) {
+          const at = { x: x + dx, y: y + dy };
+          if (!swing.sectorIntersectsRect(leaf, { ...at, w: 500, h: 500 }, 0)) first.push(at);
+        }
+      }
+      expect(first).toHaveLength(1);
+      const r = repair(src);
+      expect(r.changes.map((c) => c.to)).toEqual(first);
+      expect(lint(r.source)).toEqual([]);
+    }
   });
 
   it("snaps a floating wall-fixture onto the nearest wall", () => {
@@ -268,7 +446,7 @@ describe("arch repair", () => {
     //
     // `planWrite` promises that the source repair is about to write resolves back to
     // the position it reports. It computed that position in full float precision, but
-    // `formatPlan` prints every number through `fmt3`: the change log said the WC went
+    // `formatPlan` then printed every number through `fmt3`: the change log said the WC went
     // to y = 1117.9999999999982 while the source it handed back said `y 1118`. A
     // consumer diffing the log against the plan saw a 1.8e-12 mm disagreement, and the
     // fuzz property — which compares the log to the RE-RESOLVED output, which is the
@@ -307,7 +485,7 @@ describe("arch repair", () => {
     // And the specific value, so a future rounding change has to argue with a number
     // rather than quietly satisfy a self-comparison.
     expect(moved!.to).toEqual({ x: 50, y: 1118 });
-    expect(r.source).toContain("at (50, 1118)");
+    expect(r.source).toContain("at (50,1118)");
   });
 
   it("is pure across repeated calls on the same source (parse memo untouched)", () => {
@@ -447,23 +625,28 @@ describe("arch repair — deterministic choices (RM9.11)", () => {
         furniture wardrobe at (100,450) size 900x500
       }
     }`;
-    const onStair = (s: string) => lint(s).filter((d) => d.code === "W_FURNITURE_ON_STAIR");
-    const blockedLanding = (s: string) =>
-      lint(s).some((d) => d.code === "W_PATH_TOO_NARROW" && d.message.includes('"Landing"'));
-    expect(onStair(src)).toHaveLength(2);
-    expect(blockedLanding(src)).toBe(true);
+    const onStair = (ds: Diagnostic[]) => ds.filter((d) => d.code === "W_FURNITURE_ON_STAIR");
+    const blockedLanding = (ds: Diagnostic[]) =>
+      ds.some((d) => d.code === "W_PATH_TOO_NARROW" && d.message.includes('"Landing"'));
+    const before = lint(src);
+    expect(onStair(before)).toHaveLength(2);
+    expect(blockedLanding(before)).toBe(true);
     const r = repair(src);
     expect(r.changes.map((c) => [c.level, c.id, c.to])).toEqual([
       [1, "cabinet#1", { x: 100, y: 5150 }], // past the foot landing
       [2, "wardrobe#2", { x: 1000, y: 450 }], // off the head landing, beside it
     ]);
     for (const c of r.changes) expect(c.reason).toBe("moved off the stair's flight or landing");
-    expect(onStair(r.source)).toEqual([]);
-    expect(blockedLanding(r.source)).toBe(false);
+    const after = lint(r.source);
+    expect(onStair(after)).toEqual([]);
+    expect(blockedLanding(after)).toBe(false);
+    expect(r.source).toBe(src.replace("(100,4300)", "(100,5150)").replace("(100,450)", "(1000,450)"));
     const count = (s: string, word: string) => s.split("\n").filter((l) => l.trim().startsWith(word)).length;
     expect(count(r.source, "door")).toBe(count(src, "door"));
     expect(count(r.source, "window")).toBe(count(src, "window"));
-    fixpoint(src);
+    const again = repair(r.source);
+    expect(again.changed).toBe(false);
+    expect(again.source).toBe(r.source);
   });
 });
 
@@ -696,8 +879,8 @@ describe("arch repair — what a choice may not do (RM9.11)", () => {
  * repair resolved, so its errors are the drawing estimate's: `E_DRAWING_LIMIT` (here the notes
  * table) and, past 500 warnings, the cap's `E_DIAGNOSTIC_LIMIT`, each at most once. Masking by code
  * alone, whatever the trial, hid a move whose `E_FACING_MISS` the cap dropped behind a marker of the
- * same code. A resolved trial is still masked by code (as a multiset), not by span: the reprint
- * respaces statements, so the marker moves.
+ * same code. A resolved trial is still masked by code (as a multiset), not by span: a shorter
+ * coordinate can shift the marker.
  */
 describe("arch repair — the input's own errors (RM9.94)", () => {
   const overBudget = (pieces: string, flooded = "set door(hinge: Left)") =>
@@ -720,13 +903,13 @@ describe("arch repair — the input's own errors (RM9.94)", () => {
     );
   });
 
-  // The flood line as written, and two spellings the reprint respaces, which move the marker further.
+  // The same flood line in three spellings. Shortening either coordinate shifts the marker.
   it.each(["set door(hinge: Left)", "set door(hinge:Left)", "set door( hinge: Left )"])(
-    "keeps masking the input's errors when the move and the reprint shift the marker (`%s`)",
+    "keeps masking the input's errors when a move shifts the marker (`%s`)",
     (flooded) => {
       const src = overBudget(
         `  furniture desk id=desk at (2000,1200) size 1000x1400
-  furniture stool id=spare at (2050,1150) size 300x300`,
+  furniture stool id=spare at (2050.0000,1150.0000) size 300x300`,
         flooded,
       );
       const before = compile(src, { noCache: true }).diagnostics.find((d) => d.code === "E_DIAGNOSTIC_LIMIT")!;
@@ -736,7 +919,7 @@ describe("arch repair — the input's own errors (RM9.94)", () => {
       const after = compile(r.source, { noCache: true }).diagnostics.find((d) => d.code === "E_DIAGNOSTIC_LIMIT")!;
       expect(after.span!.start).not.toBe(before.span!.start);
       expect(errorsOf(r.source)).toEqual(["E_DRAWING_LIMIT", "E_DIAGNOSTIC_LIMIT"]);
-      const plain = r.source.replace(/\n {2}set door\(hinge: Left\)/g, "").replace(/notes "x+"/, "");
+      const plain = r.source.replaceAll(`\n  ${flooded}`, "").replace(/notes "x+"/, "");
       expect(errorsOf(plain)).toEqual([]);
     },
   );

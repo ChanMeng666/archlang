@@ -2465,13 +2465,12 @@ Left by the reviews of those PRs (RR.1–RR.8 from #837–#850, RR.9–RR.18 fro
 
 - RR.1 · A door fix re-prints its statement with no step charge — done by #855 → archived (lab)
 
-### RR.2 · A re-printing fix drops interior comments and rounds long decimals — `todo`
+### RR.2 · Reprinting a door or window can drop interior comments — `todo`
 
-The `W_UNKNOWN_FURNITURE` and door fixes replace the whole statement with `statementText()`, so a
-comment between the clauses of a multi-line statement is lost, and `1000.12345` comes back as
-`1000.123`. Both are in the `maybe-incorrect` tier and `docs/furniture.md` names the comment loss.
-One way: edit only the kind word's span, derived at resolve time from the node's span and the
-source tokens, without adding a parse-node field (that moved five parse digests in #848 round 1).
+Some fixes, including the `open` clamp and removal of a clause a door or window kind does
+not accept, still reprint the whole statement. A comment between clauses can disappear.
+Edit just the offending clause or value. The furniture spelling fix already edits only the
+kind word, and attaching an opening to a wall copies the other clauses from the source.
 **Gate:** a multi-line statement with comments keeps them after `archlang fix --unsafe`.
 
 - RR.3 · `E_LEVEL_MIX` lists the plan-level settings by hand — done by #857 → archived (lab)
@@ -2623,12 +2622,11 @@ past the importer's end). (2) The section, `walls from rooms` and `open between`
 cross-file test. (3) A future dataset regeneration would include `related` in its diagnostic rows (decide
 before regenerating; RM-D47). **Gate:** (1) and (2) each with a test; (3) a stated decision.
 
-### NR.7 · AF6 leftovers (#946) — `todo`
+### NR.7 · AF6 leftovers (#946) — `note`
 
-(1) `repair` and every fix producer still print an untouched literal with more than three decimals at 0.001
-when they rewrite its statement. (2) The keep texts (`src/keep.ts`, `src/impact.ts`) say "as `arch fmt` prints
-it" but use the 3-decimal printer. (3) The playground's Format button says "Already formatted" on a plan it
-refused. **Gate:** each item fixed with a test, or stated as a limit at its site.
+`repair` edits the affected placement tokens. Fixes and keep descriptions preserve the
+precision of untouched operands (see `test/source-rewrite-precision.test.ts`). The playground
+reports a Format refusal before checking for unchanged output (`playground/e2e/actions.spec.ts`).
 
 ### NR.8 · A plan saved with a byte-order mark does not parse (#946) — `todo`
 
