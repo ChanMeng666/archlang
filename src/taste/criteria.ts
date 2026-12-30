@@ -1148,59 +1148,71 @@ const R11: TasteCriterionDef = {
 const R12: TasteCriterionDef = {
   id: "R12",
   weight: 1,
-  // the dwelling reading (V) + uses (V) + the room scan (V) + the windows (W) + the other light, per storey.
+  // Dwelling reading + room scan + at most one evidence row per habitable room (3V),
+  // each window/room association and other light, per storey.
   cost: (storeys) => storeys.reduce((n, s) => n + 3 * s.summary.rooms.length + windowEntries(s) + lightEntries(s), 1),
   judge(storeys, _profile, work) {
     if (nonDwelling(storeys, work)) return skipped("R12", "non-dwelling");
-    const facings: CompassLetter[] = [];
-    const ids: string[] = [];
-    let habitable = 0;
+    const evidence = new EvidenceList();
+    const all = new Set<CompassLetter>();
+    let first: TasteStorey | undefined;
     let roofLit = false;
     // Read off the IR, not `describe().site`: a `hemisphere` written without a `street` (RM-D144)
     // orients the plan for this criterion too, though `describe()` names no direction for it.
     let site: { equator_side: CompassLetter } | undefined;
     for (const s of storeys) {
       site ??= siteOrientation(siteBlock(s.ir));
-      const uses = usesOf(s, work);
+      const habitable = new Set<string>();
       for (const r of s.summary.rooms) {
         work.n++;
-        if (isHabitable(r.uses)) habitable++;
+        if (isHabitable(r.uses)) habitable.add(r.id);
       }
+      if (!habitable.size) continue;
+      first ??= s;
+      work.n++;
+      const ids: string[] = [];
+      const facings = new Set<CompassLetter>();
       for (const { el, rooms } of s.light.windows) {
         work.n += Math.max(1, rooms.length);
         // A shared window has one id but can give two rooms opposite outlooks.
         let serves = false;
         for (const { room, facing } of rooms) {
-          if (!isHabitable(uses.get(room) ?? [])) continue;
+          if (!habitable.has(room)) continue;
           serves = true;
-          if (!facings.includes(facing)) facings.push(facing);
+          facings.add(facing);
+          all.add(facing);
         }
         if (serves && ids.length < MAX_EVIDENCE) ids.push(el.id);
       }
       for (const [room, { doors, roof }] of s.light.other) {
         work.n += doors.length + roof.length;
-        if (!isHabitable(uses.get(room) ?? [])) continue;
+        if (!habitable.has(room)) continue;
         if (roof.length > 0) roofLit = true;
         for (const { el, facing } of doors) {
           if (ids.length < MAX_EVIDENCE) ids.push(el.id);
-          if (!facings.includes(facing)) facings.push(facing);
+          facings.add(facing);
+          all.add(facing);
         }
       }
+      if (facings.size) {
+        const sides = FACINGS.filter((f) => facings.has(f));
+        evidence.add(
+          s,
+          ids,
+          `habitable windows face ${sides.join(", ")}` +
+            (site ? `; the pole side is ${oppositeLetter(site.equator_side)}` : ""),
+        );
+      }
     }
-    if (habitable === 0) return skipped("R12", "too-few-items");
-    // In compass order (N, E, S, W), never in the order windows were met.
-    const sorted = FACINGS.filter((f) => facings.includes(f));
+    if (!first) return skipped("R12", "too-few-items");
+    // Score the whole dwelling in compass order, with evidence local to each storey.
+    const sorted = FACINGS.filter((f) => all.has(f));
     // A site with neither a `street` nor a `hemisphere` (RM-D144) has no equator side, as a plan
     // with no site.
     const pole = site ? oppositeLetter(site.equator_side) : null;
     const p = sorted.length === 0 ? 0 : sorted.length >= 2 ? ONE : sorted[0] === pole ? 0 : ONE / 2;
-    const evidence = new EvidenceList();
-    evidence.add(
-      storeys[0]!,
-      ids,
-      `habitable windows face ${sorted.length === 0 ? "nothing" : sorted.join(", ")}` +
-        (pole ? `; the pole side is ${pole}` : ""),
-    );
+    if (!sorted.length)
+      evidence.add(first, [], "habitable windows face nothing" + (pole ? `; the pole side is ${pole}` : ""));
     const message =
       sorted.length === 0
         ? roofLit

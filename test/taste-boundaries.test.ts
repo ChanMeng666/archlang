@@ -184,3 +184,21 @@ it("counts rooms against the raw target even when their scores round to one", ()
     expect(criterion(exact, id).measured).toEqual({ num: 1, den: 1 });
   }
 });
+
+it("R12 reports the storey of each window while scoring all storeys together", () => {
+  const floor = (n: number, side: string) => `level ${n} {
+    room id=a at (0,0) size 3000x3000 uses living
+    walls from rooms exterior 200 partition 100
+    window id=w on a.${side} width 1000
+  }`;
+  const upper = floor(1, "top");
+  const north = { level: 1, ids: ["w"], fact: "habitable windows face N" };
+  expect(criterion(`plan "Upper" { level 0 {} ${upper} }`, "R12").evidence).toEqual([north]);
+  const both = criterion(`plan "Both" { ${floor(0, "left")} ${upper} }`, "R12");
+  expect(both.score).toBe(1);
+  expect(both.evidence).toEqual([{ level: 0, ids: ["w"], fact: "habitable windows face W" }, north]);
+  const many = Array.from({ length: 9 }, (_, i) => floor(i, "top")).join("\n");
+  const capped = criterion(`plan "Many" { ${many} }`, "R12");
+  expect(capped.evidence).toHaveLength(8);
+  expect(capped.evidence_more).toBe(1);
+});
