@@ -349,7 +349,8 @@ describe("brief verdicts in the API, CLI and MCP", () => {
     for (const source of ['plan "P" { room', 'plan "P" { room at (0,0) size 0x3000 }']) {
       const { result, scope, feedback } = await validateEverywhere(source, brief);
       expect(result.diagnostics.some((d) => d.severity === "error")).toBe(true);
-      expect(result).toMatchObject({ ok: false, satisfied: 0, total: 2, subscores: { adjacency: null } });
+      expect(result).toMatchObject({ ok: false, satisfied: 0, total: 2, subscores: { adjacency: 0 } });
+      expect(validateIntent(source, {}).subscores.adjacency).toBeNull();
       expect(result.assertions.map((a) => [a.pass, a.unread, a.contact])).toEqual([
         [false, true, undefined],
         [false, true, undefined],

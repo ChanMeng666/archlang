@@ -116,8 +116,9 @@ If the plan fails to resolve, any `rooms: N` request, including `rooms: 0`, give
 The same rule leaves the requested room counts by concept, area bands, windows and
 fixtures unmeasured, even for a minimum of zero. Their paths appear in
 `scope.unmeasured` and they earn no credit.
-Adjacency and reachability also appear there when requested. Both stay advisory, and
-`subscores.adjacency` is `null` until the plan resolves.
+Requested adjacency and reachability checks also appear there. They stay advisory and
+earn no credit on an unresolved plan, so `subscores.adjacency` is 0. It is `null` only
+when the brief requests neither check.
 
 An unresolved `totalAreaM2` also earns no credit, even with only a maximum. Its path
 appears in `scope.unmeasured`, and `net_total` has verdict `unmeasured` with no number.

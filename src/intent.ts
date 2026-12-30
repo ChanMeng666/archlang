@@ -1949,9 +1949,7 @@ const frac = (rs: AssertionResult[]): number | null =>
  *  new-kind predicate) it is unused by the current corpus, so the projection is unchanged
  *  for the six lifted kinds. */
 export function projectSubscores(results: AssertionResult[]): Subscores {
-  // A rejected plan supplied no graph to score. Keep the paths in scope.unmeasured.
-  const of = (k: Predicate["kind"]): AssertionResult[] =>
-    results.filter((r) => r.predicate.kind === k && r.detail !== UNRESOLVED_ACCESS);
+  const of = (k: Predicate["kind"]): AssertionResult[] => results.filter((r) => r.predicate.kind === k);
 
   const roomCount = of("room-count")[0];
   const labelRs = [...of("room-exists"), ...of("room-windows"), ...of("room-fixtures")];
