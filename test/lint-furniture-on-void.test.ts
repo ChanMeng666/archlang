@@ -112,6 +112,18 @@ place c() as k at (${x},0) ${frame}
     }
   });
 
+  it("distinguishes touching a slanted edge from crossing it by one millimetre", () => {
+    // Relative to the right angle, x/3000 + y/4000 = 1 on the diagonal.
+    // The first corner lies at (660,3120), the second at (1260,2319).
+    const src = plan(
+      "room id=r polygon (0.1,-0.1) (3000.1,-0.1) (0.1,3999.9)",
+      "void at (660.1,3119.9) size 500x500",
+      "void at (1260.1,2318.9) size 500x500",
+    );
+    expect(compile(src).diagnostics).toEqual([]);
+    expect(describePlan(src).voids?.map((v) => v.room)).toEqual([null, "r"]);
+  });
+
   it("leaves a hole outside an arc unassigned even inside its bounding box", () => {
     // 350² + 940² > 1000². At (600,800) the corner just touches the circle.
     const src = `plan "C" {

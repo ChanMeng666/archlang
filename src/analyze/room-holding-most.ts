@@ -87,7 +87,10 @@ function overlap(p: BBox, b: RoomBox): number {
   // Pay for the four corners and their winding. Each of four passes can double the ring.
   // Include the input copy and final area scan, translated before multiplication.
   chargeSteps(8 + 32 * b.poly.length);
-  return polygonArea(clipToConvex(b.poly, rectRing(p)));
+  const area = polygonArea(clipToConvex(b.poly, rectRing(p)));
+  // At corner contact, two cuts at the same vertex can round to slightly different
+  // coordinates. A triangle smaller than a square of drawing precision has no share.
+  return area > VERTEX_EPS * VERTEX_EPS ? area : 0;
 }
 
 /** Count each room's own share of the whole gap, with the smallest id winning a tie (CRF2).
