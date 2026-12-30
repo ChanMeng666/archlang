@@ -100,8 +100,8 @@ describe("an unmet adjacency names who, what holds and the next step", () => {
     expect([window, door, examples[1], examples[3]]).toEqual([
       "window on <wall> at <pos> width 900",
       "door between a and b at center width 800",
-      "door between <a> and <b> at center width 800",
-      "opening between <a> and <b> at center width 800",
+      "door between a and b at center width 900",
+      "opening between a and b at center width 800",
     ]);
     const close = bare.lastIndexOf("}");
     for (const sample of [window, door, examples[1]!, examples[3]!]) {

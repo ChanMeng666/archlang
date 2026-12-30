@@ -2076,4 +2076,20 @@ describe("reference examples and their boundaries", () => {
     expect(SETTING_GRAMMAR.height).toContain("ground");
     expect(reference).toContain("`site { ground -100 }`");
   });
+
+  it("makes the position optional only for a window on a room edge", () => {
+    const grammar = reference.split("\n").filter((s) => s.includes("on <room>.<edge>") && s.includes("<pos>"));
+    expect(grammar).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/^door\|opening .*on <room>\.<edge> at <pos> width/),
+        expect.stringMatching(/^window .*on <room>\.<edge> \[at <pos>\] width/),
+      ]),
+    );
+    const src = (clause: string) => plan(`${ROOM} walls from rooms exterior 200 partition 100 ${clause} width 900`);
+    expect(errorsOf(src("window on r1.top"))).toEqual([]);
+    for (const kind of ["door", "opening"]) {
+      expect(errorsOf(src(`${kind} on r1.top`))).toMatchObject([{ code: "E_OPENING_DATUM" }]);
+      expect(errorsOf(src(`${kind} on r1.top at center`))).toEqual([]);
+    }
+  });
 });
