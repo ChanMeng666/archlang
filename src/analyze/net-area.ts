@@ -405,7 +405,7 @@ const PROBE_MM = 1e-4;
 
 // For axis-aligned edges on a micron grid, crossings are on the same grid. A non-empty
 // piece's midpoint is at least half a micron from every distinct edge, even at a T.
-function gridLine(c: Curve): boolean {
+export function gridLine(c: Curve): boolean {
   const onGrid = (x: number) => Math.round(x * 1000) / 1000 === x;
   return (
     c.t === "line" &&
@@ -651,7 +651,8 @@ export function pieceCount(splits: readonly (readonly Split[])[]): number {
  * The caller bounds the pairwise split and the walk separately. Net area prepays
  * adaptive distances and interval comparisons. When clipping with arcs,
  * net perimeter adapts the arcs and the short lines they can cut off,
- * keeping the original point keys for lines.
+ * keeping the original point keys for lines. Floor comparisons pay for
+ * one interval check per piece and can request a full distance scan.
  */
 export function regionBoundary(
   curves: readonly Curve[],
@@ -659,18 +660,22 @@ export function regionBoundary(
   origin: Point,
   onPiece?: (piece: BoundaryPiece) => void,
   splits: readonly (readonly Split[])[] = splitCurves(curves),
-  net?: { pieces: number; neighbours: Curve[][] | undefined; gross: number; roomBox: GridBox },
+  measure?:
+    | { pieces: number; neighbours: Curve[][] | undefined; gross: number; roomBox: GridBox }
+    | { pieces: number; scan: boolean },
   perimeter?: { arcChecks: number; neighbours: readonly Curve[] | undefined },
 ): number {
   // The finer buckets separate even adjacent micron-grid intervals without changing
   // the interner used to build or draw the wall bands.
+  const net = measure && "gross" in measure ? measure : undefined;
+  const scan = measure && "scan" in measure && measure.scan;
   const adaptive = net?.neighbours;
   // Perimeter must recognise the same circles as curveCrossings when
   // choosing the probe distance and when counting a shared interval.
   const arcMm = perimeter ? ON_MM : SAME_MM;
   const arcChecks = perimeter?.arcChecks ?? 0;
-  let comparisons = net?.pieces ?? arcChecks;
-  const seen = new PointInterner(net ? 100 : 1);
+  let comparisons = measure?.pieces ?? arcChecks;
+  const seen = new PointInterner(measure ? 100 : 1);
   const counted = new Map<string, Interval[] | null>();
   let area = 0;
   let uncertainty = 0;
@@ -687,18 +692,20 @@ export function regionBoundary(
       const { t: t1, p: p1 } = ts[k + 1]!;
       // The same crossing can arrive from both incident edges a few ulps apart.
       if (!(t1 > t0)) continue;
-      if (adaptive && closePoint(p0, p1) && (c.t === "line" || Math.abs(c.arc.sweep * (t1 - t0)) < Math.PI)) continue;
+      if ((scan || adaptive) && closePoint(p0, p1) && (c.t === "line" || Math.abs(c.arc.sweep * (t1 - t0)) < Math.PI))
+        continue;
       const tm = (t0 + t1) / 2;
       const m = curvePoint(c, tm);
       const dir = curveTangent(c, tm);
       const n = { x: -dir.y, y: dir.x };
-      const neighbours = adaptive?.[i] ?? perimeter?.neighbours;
+      const neighbours = scan ? curves : (adaptive?.[i] ?? perimeter?.neighbours);
       const step = neighbours ? probeDistance(m, c, neighbours, arcMm) : PROBE_MM;
       // Test representability here. A sub-nanometre offset can still separate
       // the sides of a strip close to the origin.
       let left = probe(m, n, step);
       let right = probe(m, n, -step);
       if ((left.x === m.x && left.y === m.y) || (right.x === m.x && right.y === m.y)) {
+        if (scan) return Number.NaN;
         if (perimeter) {
           // A zero or sub-ulp step gives no evidence that the sides agree.
           // Retry at the fixed distance before either membership test.
@@ -723,7 +730,7 @@ export function regionBoundary(
         const key = `${c.t}|${ids[0]}|${ids[1]}|${keyOf(seen.get(m))}`;
         const bucket = counted.get(key);
         if (bucket === null) continue;
-        if (net || (arcChecks && c.t === "arc")) {
+        if (measure || (arcChecks && c.t === "arc")) {
           const candidate = { curve: c, p0, p1, mid: m };
           if (bucket) {
             // The prepaid pool covers the whole walk. A crowded bucket may

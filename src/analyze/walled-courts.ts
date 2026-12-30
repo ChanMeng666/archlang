@@ -45,10 +45,10 @@ import {
   curvesOfLoop,
   MAX_NET_CURVES,
   type NetAreaRoom,
-  regionBoundary,
   roomRegion,
   type RoomRegion,
 } from "./net-area.js";
+import { floorBoundary } from "./region-boundary.js";
 import { DEFAULT_TOL, pointInRoomBox, roomBox, roomRing as boxRing } from "./rooms.js";
 import { type WallFaces, wallFaces } from "./wall-faces.js";
 
@@ -187,7 +187,7 @@ interface Budget {
  * made, and no curve is built for any. A measurement costs its pairs of curves, times what a look at a side reads, and
  * never more than it would with no curve left out. What was only counted is given back, the looks are not.
  */
-function charged(asks: Iterable<Overlap>, budget: Budget): Overlap[] | null {
+function charged(asks: Iterable<Overlap>, budget: Budget): boolean[] | null {
   const out: Overlap[] = [];
   let [looked, work] = [0, 0];
   const refused = (): null => {
@@ -207,17 +207,34 @@ function charged(asks: Iterable<Overlap>, budget: Budget): Overlap[] | null {
   }
   budget.left -= looked + work;
   uses.floor += looked + work;
-  return out;
+  const results: boolean[] = [];
+  for (const o of out) {
+    const overlap = hasArea(o, budget);
+    if (overlap === null) return null;
+    results.push(overlap);
+  }
+  return results;
 }
 
 /** Does the region have area? Its curves are built here and let go. */
-function hasArea(o: Overlap): boolean {
+function hasArea(o: Overlap, budget: Budget): boolean | null {
   const { curves, inside, least } = o.build();
   uses.curves += curves.length;
   const c = curves[0];
   if (!c) return false;
-  // A figure that is no number is no proof that they lie apart.
-  return !(regionBoundary(curves, inside, { x: c.box.minX, y: c.box.minY }) <= least);
+  let refused = false;
+  const area = floorBoundary(curves, inside, { x: c.box.minX, y: c.box.minY }, undefined, undefined, (visits) => {
+    if (visits > budget.left) {
+      refused = true;
+      return false;
+    }
+    budget.left -= visits;
+    uses.floor += visits;
+    return true;
+  });
+  // Only a numerical failure counts as possible overlap. A refused
+  // distance scan must reach the caller as an unread court.
+  return refused ? null : !(area <= least);
 }
 
 /** How far (mm) outside a box a curve is still kept: past the sides a piece is probed on, so that leaving a curve out
@@ -371,7 +388,7 @@ function floorsIn(ir: ResolvedPlan, wf: WallFaces, budget: Budget): Floors | nul
       };
     }
   }
-  const got = charged(asks(), budget)?.map(hasArea);
+  const got = charged(asks(), budget);
   if (!got) return null;
   const roomsIn = wf.faces.map(() => new Set<number>());
   pairs.forEach(({ k, q }, i) => {
@@ -447,7 +464,7 @@ function overStoreyBelow(
         };
       }
     }
-    const got = charged(asks(), budget)?.map(hasArea);
+    const got = charged(asks(), budget);
     if (!got) return null;
     got.forEach((yes, i) => {
       if (yes) over.add(asked[i]!);

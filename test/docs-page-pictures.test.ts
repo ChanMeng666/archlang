@@ -27,6 +27,7 @@ import {
   impact,
   intentFromJson,
   lint,
+  lintAfterCompile,
   parse,
   REL_DIRS,
   repair,
@@ -95,7 +96,7 @@ const repo = process.cwd();
 const core: Core = {
   compile,
   describe,
-  lint,
+  lintAfterCompile,
   impact,
   applyLetOverride,
   validateIntent,
@@ -295,7 +296,9 @@ suite("pictures on the content pages (docs-site/page-pictures.mjs)", () => {
 
   it("places the page's furniture lines in a plan where they are true as the page says: it lints clean", () => {
     const plan = read("docs/lessons/pages/placement.arch");
+    // The published lesson must also be clean in standalone lint, including missing hosts.
     const found = [...compile(plan, { noCache: true }).diagnostics, ...lint(plan)].map((d) => d.code);
+    expect(lintAfterCompile(plan)).toEqual([]);
     expect(found).not.toContain("W_FIXTURE_BACK_TO_ROOM");
     expect(found).not.toContain("W_FOOTPRINT_TRANSPOSED");
     expect(found).toEqual([]);
@@ -339,12 +342,10 @@ suite("pictures on the content pages (docs-site/page-pictures.mjs)", () => {
       ),
     ).toThrow(/has nothing from `furniture bed at/);
     // A finding that stops being raised, and an overlay that draws nothing.
-    expect(run({ ...core, lint: (() => []) as unknown as typeof lint }, FEATURES, one("says-no/no-window"))).toThrow(
-      /raises nothing/,
+    expect(run({ ...core, lintAfterCompile: () => [] }, FEATURES, one("says-no/no-window"))).toThrow(/raises nothing/);
+    expect(run({ ...core, lintAfterCompile: () => [] }, FEATURES, one("common-mistakes/empty-bath"))).toThrow(
+      /raises no W_ROOM_NO_FIXTURE/,
     );
-    expect(
-      run({ ...core, lint: (() => []) as unknown as typeof lint }, FEATURES, one("common-mistakes/empty-bath")),
-    ).toThrow(/raises no W_ROOM_NO_FIXTURE/);
     expect(
       run(
         withSvg((svg) => svg.replace('<g id="A-ANNO"', '<g id="A-ANNOX"')),
@@ -417,7 +418,8 @@ suite("pictures on the content pages (docs-site/page-pictures.mjs)", () => {
     expect(run(core, [{ ...partition, caption: undefined }])).toThrow(/no caption says why/);
     const twice = {
       ...core,
-      lint: ((s: string) => lint(s).flatMap((d) => (d.code === "W_WALL_OUTSIDE_SHELL" ? [d, d] : [d]))) as typeof lint,
+      lintAfterCompile: (s: string) =>
+        lintAfterCompile(s).flatMap((d) => (d.code === "W_WALL_OUTSIDE_SHELL" ? [d, d] : [d])),
     };
     expect(run(twice, [partition])).toThrow(/names W_WALL_OUTSIDE_SHELL, which the plan raises 2 times/);
     // A mark must put ink on what it points at: the opening's footprint has no stroke and no fill, so
