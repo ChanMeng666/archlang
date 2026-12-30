@@ -257,46 +257,45 @@
       </details>
       <div class="spacer"></div>
       <button id="sourceToggle" class="hd-btn" type="button" aria-pressed="false" title="Show the ArchLang source beside the drawing">Source</button>
-      <!-- Share (ruling PG-D5): every way the plan leaves the page, in one menu. Its buttons are
-           `disabled` until the app is up (actions.ts wires them); the PDF writer and the GLB writer load on
-           their first click. -->
+      <!-- Share (ruling PG-D5): every way the plan leaves the page, in one menu. Startup enables
+           PNG immediately and holds a press until the drawing is ready. The other buttons wait
+           for that render. The PDF and GLB writers load on their first click. -->
       <details class="tools" id="share">
-        <summary class="hd-btn">Share <span aria-hidden="true">▾</span></summary>
+        <summary class="hd-btn">Share &amp; <span>export</span> <span aria-hidden="true">▾</span></summary>
         <div class="tools-panel share-panel">
-          <!-- Two links (ADR 0034). The short one is stored on this site's server, and only when
-               it is chosen here; the full one carries the plan after the #, which no browser
-               sends to a server. The note says so next to the two buttons. -->
-          <div class="tools-group" role="group" aria-labelledby="shareLinks">
-            <p class="tools-h" id="shareLinks">Links</p>
-            <p id="shareNote" class="tools-note">A short link stores this plan on archlang.uk's server; the full link does not.</p>
-            <button id="copyShortLink" type="button" class="tb-primary" aria-describedby="shareNote linkLevel" disabled>Copy short link</button>
-            <button id="copyLink" type="button" aria-describedby="shareNote linkLevel" disabled>Copy full link</button>
-            <p id="linkLevel" class="tools-note" hidden></p>
-            <button id="embed" type="button" data-close disabled title="Copy an iframe snippet to embed this plan">Embed</button>
-          </div>
-          <!-- Export / Download: the drawing on screen (the storey selected), copied or downloaded.
-               GLB is the whole plan, written in the page; its short note stays visible, and the CLI
-               validator command waits in a disclosure (RM9.354). -->
+          <!-- Put the plain PNG first in both the tab order and the phone's single column.
+               GLB is the whole plan. Its note and CLI check stay beside the format (RM9.354). -->
           <div class="tools-group" role="group" aria-labelledby="shareExport">
-            <p class="tools-h" id="shareExport">Export &amp; download</p>
-            <div class="tools-row">
-              <button id="copySvg" type="button" data-close disabled title="Copy the SVG markup">Copy SVG</button>
-              <button id="copyPng" type="button" data-close disabled title="Copy a PNG image">Copy PNG</button>
-            </div>
-            <!-- Card EMB.4: a PNG for posting, previewed with a credit line the user can turn off
-                 (social-png.ts, loaded on the press). The plain PNG below never carries one. -->
-            <button id="imageToShare" type="button" data-close disabled aria-haspopup="dialog" title="A PNG to post, with an optional credit line">Image to share…</button>
-            <p class="tools-sub" id="downloadHead">Download</p>
+            <p class="tools-h" id="shareExport">Download</p>
+            <button type="button" class="tb-primary" data-download="png" data-close disabled aria-describedby="pngNote">Download PNG</button>
+            <p id="pngNote" class="tools-note">Saves the current drawing without adding a credit line.</p>
+            <p class="tools-sub" id="downloadHead">Other formats</p>
             <div class="tools-row" role="group" aria-labelledby="downloadHead">
               <button type="button" data-download="svg" data-close disabled aria-label="Download SVG">SVG</button>
-              <button type="button" data-download="png" data-close disabled aria-label="Download PNG">PNG</button>
               <button type="button" data-download="pdf" data-close disabled aria-label="Download PDF">PDF</button>
               <button type="button" data-download="dxf" data-close disabled aria-label="Download DXF">DXF</button>
               <button type="button" data-download="txt" data-close disabled aria-label="Download TXT">TXT</button>
               <button type="button" data-download="glb" data-close disabled aria-label="Download GLB" aria-describedby="glbNote">GLB</button>
             </div>
-            <!-- Filled at startup from glb-note.ts: a short lead, then the CLI check in <details>. -->
             <div id="glbNote" class="tools-note"></div>
+          </div>
+          <!-- Two links (ADR 0034). The short one is stored on this site's server, and only when
+               it is chosen here; the full one carries the plan after the #, which no browser
+               sends to a server. The note says so next to the two buttons. -->
+          <div class="tools-group" role="group" aria-labelledby="shareLinks">
+            <p class="tools-h" id="shareLinks">Share</p>
+            <p id="shareNote" class="tools-note">A short link stores this plan on archlang.uk's server; the full link does not.</p>
+            <button id="copyShortLink" type="button" aria-describedby="shareNote linkLevel" disabled>Copy short link</button>
+            <button id="copyLink" type="button" aria-describedby="shareNote linkLevel" disabled>Copy full link</button>
+            <p id="linkLevel" class="tools-note" hidden></p>
+            <button id="embed" type="button" data-close disabled title="Copy an iframe snippet to embed this plan">Embed</button>
+            <div class="tools-row">
+              <button id="copySvg" type="button" data-close disabled title="Copy the SVG markup">Copy SVG</button>
+              <button id="copyPng" type="button" data-close disabled title="Copy a PNG image">Copy PNG</button>
+            </div>
+            <!-- Card EMB.4: a PNG for posting, previewed with a credit line the user can turn off
+                 (social-png.ts, loaded on the press). The plain download never adds one. -->
+            <button id="imageToShare" type="button" data-close disabled aria-haspopup="dialog" title="A PNG to post, with an optional credit line">Image to share…</button>
           </div>
         </div>
       </details>

@@ -14,10 +14,10 @@ import {
   netAreaProbeWork,
   pieceCount,
   type RoomRegion,
-  regionBoundary,
   roomRegion,
   splitCurves,
 } from "./net-area.js";
+import { floorBoundary } from "./region-boundary.js";
 import type { WallFace, WallFaces, FaceRoom, FaceCover, FacePiece } from "./wall-faces.js";
 
 // The actual face, its storey's other faces, and what covered them. Keep references only.
@@ -116,7 +116,8 @@ export function faceCover(
     return reg.inside(p);
   };
   const bordering = new Set<number>();
-  const unassigned = regionBoundary(
+  let refused = false;
+  const unassigned = floorBoundary(
     curves,
     (p) => wf.faceAt(p) === fi && !regions.some((r) => covers(r, p)),
     { x: f.box.minX, y: f.box.minY },
@@ -126,7 +127,13 @@ export function faceCover(
       pieces?.push({ piece, curve: curves[piece.curve]!, owner: k });
     },
     splits,
+    admit &&
+      ((visits) => {
+        refused = !admit(visits);
+        return !refused;
+      }),
   );
+  if (refused) return "unafforded";
   const eps = 1e-9 * f.area + 1e-3;
   if (!Number.isFinite(unassigned) || unassigned < -eps || unassigned > f.area + eps) return null;
   // A proposed fix or a comparison supplies its own allowance. Neither replaces the original.
@@ -151,5 +158,6 @@ export function roomInFace(wf: WallFaces, fi: number, r: FaceRoom, admit: NetAre
   if (!admit(netAreaProbeWork(pieceCount(splits), Math.max(1, wf.budget.loopsPerCell), 1 + reg.insideCost)))
     return null;
   const inside = (p: Point): boolean => wf.faceAt(p) === fi && reg.inside(p);
-  return regionBoundary(curves, inside, { x: box.minX, y: box.minY }, undefined, splits);
+  const area = floorBoundary(curves, inside, { x: box.minX, y: box.minY }, undefined, splits, admit);
+  return Number.isFinite(area) ? area : null;
 }
