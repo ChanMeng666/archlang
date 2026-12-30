@@ -32,7 +32,7 @@ import type { Point } from "./ast.js";
 import type { BBox, RoomBox } from "./analyze.js";
 import { pointInRoomBox, pointOnRoomEdge } from "./analyze.js";
 import { openingFacePoint } from "./analyze/connector-facts.js";
-import { wallFaceProbes } from "./geometry.js";
+import { openingProbes } from "./analyze/connectors.js";
 import type { RWindow } from "./ir.js";
 import { LETTERS_CW, toCompass as d4ToCompass } from "./algebra/d4.js";
 import { actOnLetter, D4_HALF_TURN } from "./algebra/d4-letters.js";
@@ -169,7 +169,7 @@ export function openingFacing(
 ): CompassLetter {
   const p = room && openingFacePoint(w, room, rooms, tol);
   if (p) return normalFacing(w.at.x - p.x, w.at.y - p.y);
-  return windowFacingPage(w.at, room && pointOnRoomEdge(w.at, room, tol) ? room : null, w.host, planCenter, rooms);
+  return windowFacingPage(w.at, room && pointOnRoomEdge(w.at, room, tol) ? room : null, w.host, planCenter, rooms, tol);
 }
 
 /**
@@ -183,8 +183,8 @@ export function openingFacing(
  *   edge first (`N`/`S`), then to `N`/`W` — a fixed, documented order so output is stable.
  * - **Without a rectangular host room** — either none was found, or the host is a POLYGON
  *   or CIRCLE room, whose bounding box would answer for an edge the window is not on —
- *   the outward side is found by **probing the window's own wall**: sample one wall
- *   thickness off each face of the host segment and take the side no room occupies. That
+ *   the outward side is found by **probing the window's own wall**: sample past each
+ *   face of the host segment with `openingProbes` and take the side no room occupies. That
  *   is exact at any wall angle (the probe walks the segment's own tangent, so an `arc`
  *   wall is probed along its true normal, not its chord's) and it is the only rule that
  *   is correct for a COURTYARD, where the plan's centre lies outside the building.
@@ -200,6 +200,7 @@ export function windowFacingPage(
   host: RWindow["host"],
   planCenter: Point,
   rooms: ReadonlyMap<string, RoomBox>,
+  tol?: number,
 ): CompassLetter {
   // A polygon room has no four sides to pick the nearest of, so it falls through to the
   // wall probe, which is exact at any wall angle.
@@ -213,7 +214,7 @@ export function windowFacingPage(
     return dLeft <= dRight ? "W" : "E";
   }
   if (host) {
-    const { n, plus, minus } = wallFaceProbes(host, at, Math.max(host.thickness, 1));
+    const { n, plus, minus } = openingProbes(host, at, tol);
     const onPlus = anyRoomAt(plus, rooms);
     const onMinus = anyRoomAt(minus, rooms);
     if (onPlus !== onMinus) {

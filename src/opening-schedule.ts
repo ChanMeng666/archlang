@@ -13,8 +13,8 @@
  * as `schedule rooms` does); the number is zero-padded to a uniform width.
  *
  * **A tag's position comes from the opening's shape and its host wall** — never a bounding
- * box or a centroid. Each side of the wall is probed one wall thickness off the centreline
- * (`wallFaceProbes`) and asked whether it is floor (the room/void rings, `pointInRoomBox`):
+ * box or a centroid. Each side of the wall is probed just past its face
+ * (`openingProbes`) and asked whether it is floor (the room/void rings, `pointInRoomBox`):
  *
  * - A **window** tag's first place is centred on the window, just off the face that HAS floor
  *   — inside the building, clear of the `dims auto` chains (every chain is outside) and of the
@@ -62,18 +62,8 @@ import type { RDoor, ResolvedElement, ROpening, RRoom, RVoid, RWall, RWindow } f
 import type { RenderSizes, SceneNode } from "./scene.js";
 import type { Theme } from "./theme.js";
 import type { Bounds, WallSegment } from "./geometry.js";
-import {
-  add,
-  distPointToWallSegment,
-  doorSwing,
-  mul,
-  normal,
-  segmentDirAt,
-  segmentsOfWall,
-  sub,
-  wallFaceProbes,
-} from "./geometry.js";
-import { connectorConnection, EXTERIOR_NODE } from "./analyze/connectors.js";
+import { add, distPointToWallSegment, doorSwing, mul, normal, segmentDirAt, segmentsOfWall, sub } from "./geometry.js";
+import { connectorConnection, EXTERIOR_NODE, openingProbes } from "./analyze/connectors.js";
 import { DEFAULT_TOL, pointInRoomBox, type RoomBox, roomBox } from "./analyze/rooms.js";
 import { textWidth } from "./text-metrics.js";
 import { primBBox } from "./label-placement.js";
@@ -557,7 +547,7 @@ function tagCandidates(o: RDoor | RWindow, boxes: readonly RoomBox[], ext: (u: P
   const dir = segmentDirAt(seg, o.at);
   const n = normal(dir);
   const h = seg.thickness / 2;
-  const { plus, minus } = wallFaceProbes(seg, o.at, Math.max(seg.thickness, 1));
+  const { plus, minus } = openingProbes(seg, o.at);
   const fPlus = floorIndex(plus, boxes);
   const fMinus = floorIndex(minus, boxes);
   // Sides as signs of `n`. The floor side: the one with floor, or — floor on both — the one
@@ -693,7 +683,7 @@ export function openingTagFrames(
     const o = e as RDoor | RWindow | ROpening;
     let floorSide: 1 | -1 | 0 = 0;
     if (o.kind === "window" && o.host) {
-      const { plus, minus } = wallFaceProbes(o.host, o.at, Math.max(o.host.thickness, 1));
+      const { plus, minus } = openingProbes(o.host, o.at);
       const p = floorIndex(plus, boxes) >= 0;
       const m = floorIndex(minus, boxes) >= 0;
       floorSide = p === m ? 0 : p ? 1 : -1;
