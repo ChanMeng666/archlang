@@ -674,6 +674,60 @@ test.describe("the ADR index's sidebar item", () => {
   }
 });
 
+test("Tab skips the closed Guide sidebar and reaches its controls when visible", async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 400 }); // 1280 × 800 at 200% zoom
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/guide");
+  await hydrated(page);
+  const menu = page.locator('button[aria-controls="VPSidebarNav"]');
+  const outline = page.locator(".VPLocalNavOutlineDropdown button");
+  const heading = page.locator("main .header-anchor").first();
+  const toggle = page.locator('.VPSidebar [role="button"]').first();
+  const link = page.locator(".VPSidebar a.link:visible").first();
+  const skipClosed = async () => {
+    await expect(menu).toHaveAttribute("aria-expanded", "false");
+    await outline.press("Tab");
+    await expect(heading).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(outline).toBeFocused();
+  };
+  const open = async () => {
+    await menu.press("Enter");
+    await expect(menu).toHaveAttribute("aria-expanded", "true");
+    await page.keyboard.press("Tab");
+    await expect(toggle).toBeFocused();
+    await expect(toggle).toBeInViewport({ ratio: 1 });
+  };
+
+  await skipClosed();
+  await open();
+  await page.keyboard.press("Space");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await page.keyboard.press("Enter");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Tab");
+  await expect(link).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeFocused();
+  await skipClosed();
+
+  await open();
+  await page.locator(".VPBackdrop").click({ position: { x: 600, y: 200 } });
+  await expect(menu).toBeFocused();
+  await skipClosed();
+
+  await open();
+  await page.setViewportSize({ width: 960, height: 600 });
+  await expect(menu).toBeHidden();
+  await expect(page.locator(".VPBackdrop")).toHaveCount(0);
+  await outline.press("Tab");
+  await expect(toggle).toBeFocused();
+  await expect(toggle).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 959, height: 600 });
+  await expect(menu).toBeFocused();
+  await skipClosed();
+});
+
 /**
  * The sidebar's task groups (card RM9.231) all start folded (`collapsed: true` in config.ts), and
  * VitePress opens the one holding the current page: in the static HTML a crawler reads and in the

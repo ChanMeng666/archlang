@@ -68,7 +68,6 @@ const textTag = computed(() => {
 const isToggle = computed(
   () => !isLink.value && collapsible.value && !!props.item.items?.length
 )
-const itemRole = computed(() => (isToggle.value ? 'button' : undefined))
 
 const classes = computed(() => [
   [`level-${props.depth}`],
@@ -79,26 +78,14 @@ const classes = computed(() => [
   { 'has-active': hasActiveLink.value }
 ])
 
-function isActivationKey(e: Event): boolean {
-  return 'key' in e && ((e as KeyboardEvent).key === 'Enter' || (e as KeyboardEvent).key === ' ')
-}
-
-function onItemInteraction(e: MouseEvent | Event) {
+// Only the heading or the linked group's caret is a toggle. Both use the
+// same keys and prevent Space from scrolling the sidebar.
+function activate(e: MouseEvent | KeyboardEvent) {
   if ('key' in e) {
-    if (!isActivationKey(e)) return
-    e.preventDefault() // Space would otherwise scroll the sidebar
+    if (e.key !== 'Enter' && e.key !== ' ') return
+    e.preventDefault()
   }
-  !props.item.link && toggle()
-}
-
-function onCaretKeydown(e: KeyboardEvent) {
-  if (!isActivationKey(e)) return
-  e.preventDefault()
-  onCaretClick()
-}
-
-function onCaretClick() {
-  props.item.link && toggle()
+  toggle()
 }
 </script>
 
@@ -107,11 +94,11 @@ function onCaretClick() {
     <div
       v-if="item.text"
       class="item"
-      :role="itemRole"
+      :role="isToggle ? 'button' : undefined"
       :aria-expanded="isToggle ? !collapsed : undefined"
       v-on="
         isToggle
-          ? { click: onItemInteraction, keydown: onItemInteraction }
+          ? { click: activate, keydown: activate }
           : {}
       "
       :tabindex="isToggle ? 0 : undefined"
@@ -133,7 +120,7 @@ function onCaretClick() {
       <!-- A heading that is itself the toggle keeps its caret as a picture only: a second button
            nested in the first would be one Tab stop too many (axe nested-interactive). -->
       <div
-        v-if="item.collapsed != null && item.items && item.items.length && isToggle"
+        v-if="isToggle"
         class="caret"
         aria-hidden="true"
       >
@@ -145,8 +132,8 @@ function onCaretClick() {
         role="button"
         aria-label="toggle section"
         :aria-expanded="!collapsed"
-        @click="onCaretClick"
-        @keydown="onCaretKeydown"
+        @click="activate"
+        @keydown="activate"
         tabindex="0"
       >
         <span class="vpi-chevron-right caret-icon" />
@@ -195,10 +182,7 @@ function onCaretClick() {
   transition: background-color var(--dur-press) var(--ease-out);
 }
 
-.VPSidebarItem.level-2.is-active > .item > .indicator,
-.VPSidebarItem.level-3.is-active > .item > .indicator,
-.VPSidebarItem.level-4.is-active > .item > .indicator,
-.VPSidebarItem.level-5.is-active > .item > .indicator {
+.VPSidebarItem:is(.level-2, .level-3, .level-4, .level-5).is-active > .item > .indicator {
   background-color: var(--vp-c-brand-1);
 }
 
@@ -221,45 +205,21 @@ function onCaretClick() {
   color: var(--vp-c-text-1);
 }
 
-.VPSidebarItem.level-1 .text,
-.VPSidebarItem.level-2 .text,
-.VPSidebarItem.level-3 .text,
-.VPSidebarItem.level-4 .text,
-.VPSidebarItem.level-5 .text {
+.VPSidebarItem:is(.level-1, .level-2, .level-3, .level-4, .level-5) .text {
   font-weight: 500;
   color: var(--vp-c-text-2);
 }
 
-.VPSidebarItem.level-0.is-link > .item > .link:hover .text,
-.VPSidebarItem.level-1.is-link > .item > .link:hover .text,
-.VPSidebarItem.level-2.is-link > .item > .link:hover .text,
-.VPSidebarItem.level-3.is-link > .item > .link:hover .text,
-.VPSidebarItem.level-4.is-link > .item > .link:hover .text,
-.VPSidebarItem.level-5.is-link > .item > .link:hover .text {
+.VPSidebarItem:is(.level-0, .level-1, .level-2, .level-3, .level-4, .level-5).is-link > .item > .link:hover .text {
   color: var(--vp-c-brand-1);
 }
 
-.VPSidebarItem.level-0.has-active > .item > .text,
-.VPSidebarItem.level-1.has-active > .item > .text,
-.VPSidebarItem.level-2.has-active > .item > .text,
-.VPSidebarItem.level-3.has-active > .item > .text,
-.VPSidebarItem.level-4.has-active > .item > .text,
-.VPSidebarItem.level-5.has-active > .item > .text,
-.VPSidebarItem.level-0.has-active > .item > .link > .text,
-.VPSidebarItem.level-1.has-active > .item > .link > .text,
-.VPSidebarItem.level-2.has-active > .item > .link > .text,
-.VPSidebarItem.level-3.has-active > .item > .link > .text,
-.VPSidebarItem.level-4.has-active > .item > .link > .text,
-.VPSidebarItem.level-5.has-active > .item > .link > .text {
+.VPSidebarItem:is(.level-0, .level-1, .level-2, .level-3, .level-4, .level-5).has-active > .item > .text,
+.VPSidebarItem:is(.level-0, .level-1, .level-2, .level-3, .level-4, .level-5).has-active > .item > .link > .text {
   color: var(--vp-c-text-1);
 }
 
-.VPSidebarItem.level-0.is-active > .item .link > .text,
-.VPSidebarItem.level-1.is-active > .item .link > .text,
-.VPSidebarItem.level-2.is-active > .item .link > .text,
-.VPSidebarItem.level-3.is-active > .item .link > .text,
-.VPSidebarItem.level-4.is-active > .item .link > .text,
-.VPSidebarItem.level-5.is-active > .item .link > .text {
+.VPSidebarItem:is(.level-0, .level-1, .level-2, .level-3, .level-4, .level-5).is-active > .item .link > .text {
   color: var(--vp-c-brand-1);
 }
 
@@ -295,11 +255,7 @@ function onCaretClick() {
   transform: rotate(0)/*rtl:rotate(180deg)*/;
 }
 
-.VPSidebarItem.level-1 .items,
-.VPSidebarItem.level-2 .items,
-.VPSidebarItem.level-3 .items,
-.VPSidebarItem.level-4 .items,
-.VPSidebarItem.level-5 .items {
+.VPSidebarItem:is(.level-1, .level-2, .level-3, .level-4, .level-5) .items {
   border-left: 1px solid var(--vp-c-divider);
   padding-left: 16px;
 }
