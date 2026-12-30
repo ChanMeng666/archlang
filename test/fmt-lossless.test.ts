@@ -463,3 +463,29 @@ describe("repair verifies the edited tree before accepting its print (RM9.632)",
     expect(describePlan(fixed.source).keeps).toMatchObject([{ targets: ["r", "b", "show", "route", "ped"] }]);
   });
 });
+
+/** RM9.774. Locate the token before each marker independently of the printer's statement spans. */
+function commentOwners(source: string): string[] {
+  const { comments, tokens } = lex(source);
+  return comments.map((c) => {
+    const token = tokens.filter((t) => t.end <= c.span.start).at(-1);
+    return `${c.text.trimEnd()} after ${token?.type} ${token?.value}`;
+  });
+}
+
+it("keeps comments inside the expression they follow, even between two bindings on one line", () => {
+  for (const body of [
+    "let a=1 let b=2 + # B\n3",
+    "let a=1 let b=2 + # B\n3 * # factor\n4 # done\nlet c=5",
+    "for i in 0..2 { let a=1 let b=(2 +\n# inside\n3) }",
+    "let a=1 room at (0,0)\n# size\nsize 3000 + # extra\n10 x 2000",
+    "let a=1 wall w thickness 100 { (0,0) (3000 + # tip\n10,0) }",
+  ]) {
+    const src = 'plan "P" { ' + body + "\n}";
+    const once = formatChecked(src);
+    expect(once.parsed, src).toBe(true);
+    expect(once.formatted).toContain("let a = 1\n");
+    expect(commentOwners(once.formatted), src).toEqual(commentOwners(src));
+    expect(formatChecked(once.formatted)).toEqual(once);
+  }
+});

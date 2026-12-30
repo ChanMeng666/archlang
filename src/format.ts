@@ -687,6 +687,13 @@ const sameLine = (a: number, b: number, src: string): boolean =>
 // A blank line in the gap — tolerant of CRLF (`\r\n\r\n`) as well as LF.
 const gapHasBlank = (a: number, b: number, src: string): boolean => b > a && /\r?\n[ \t]*\r?\n/.test(src.slice(a, b));
 
+/** Is there code on this line before the comment? */
+function inline(c: Comment, source: string): boolean {
+  let at = c.span.start;
+  while (source[at - 1] === " " || source[at - 1] === "\t") at--;
+  return at > 0 && source[at - 1] !== "\n";
+}
+
 /**
  * Interleave `comments` with `slots` (in source order), returning the body's
  * lines as Docs (with `""` entries for blank lines). A comment on the same line
@@ -704,13 +711,27 @@ function weaveSlots(slots: Slot[], comments: Comment[], source: string): Doc[] {
 
   for (const c of comments) {
     // The slots are in source order and never overlap, and neither do the comments.
-    while (next < slots.length && slots[next]!.start <= c.span.start) next++;
+    while (next < slots.length && slots[next]!.start <= c.span.start) {
+      const slot = slots[next]!;
+      // Leaf printers return one string without token offsets. A binding or
+      // an inline comment needs its original tokens. Decide for the entire
+      // leaf before placing even its first standalone comment.
+      if (!slot.block && c.span.start < slot.end) {
+        const kind = slot.statement?.kind;
+        if (kind === "let" || kind === "assign" || commentsIn(slot, comments).some((t) => inline(t, source)))
+          slots[next] = { ...slot, ...verbatim(slot.start, slot.end, source) };
+      }
+      next++;
+    }
     const before = slots[next - 1];
-    if (before?.block && c.span.start > before.start && c.span.start < before.end) continue; // handled by recursion
-    // The last slot that ends before the comment: `before`, or the one it stands inside's predecessor.
-    const prev = before && before.end > c.span.start ? next - 2 : next - 1;
-    if (prev >= 0 && sameLine(slots[prev]!.end, c.span.start, source)) add(trailing, prev, c);
-    else if (next < slots.length) add(leading, next, c);
+    if (before && c.span.start < before.end) {
+      if (before.block) continue; // handled by recursion or retained text
+      // A standalone comment between clauses still splits the following gap.
+    } else if (before && sameLine(before.end, c.span.start, source)) {
+      add(trailing, next - 1, c);
+      continue;
+    }
+    if (next < slots.length) add(leading, next, c);
     else footer.push(c);
   }
 
