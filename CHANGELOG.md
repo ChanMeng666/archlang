@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Put one point inside each room with `room id=hall from walls at (1000,1000)` to trace its
   outline from horizontal and vertical walls. If two points claim the same floor, the
   diagnostic marks both so you can check for a missing divider.
+  Check the point for `E_ROOM_SEED_WALL` or `E_ROOM_SEED_OUTSIDE`, and the enclosure for
+  `E_ROOM_NOT_ENCLOSED`, `E_ROOM_SEED_DUPLICATE` or `E_ROOM_WALL_SHAPE`.
+  For `E_ROOM_WALL_DEPENDENCY`, draw the walls independently of the room.
+  For `E_ROOM_WALL_LIMIT`, simplify the walls or give the room an explicit outline.
 - After `clear front` or `clear sides`, name a furniture kind that may stand in that space with
   `allow`. On the sides you can also limit how far it reaches from the back of the piece.
   For example, `clear sides 750 allow bedside_table within 600` lets a table stand by the
@@ -27,6 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Library users can call `spelling(name, choices)` for a suggested name and use the
   `FurnitureAllow` type for entries in `frontAllow` and `sidesAllow`. The syntax tree
   records the room point in `seed` and the opening measurement in `jamb`.
+  On resolved elements, `_jamb` gives the measured gap and `_clear` carries the
+  evaluated allowances.
 
 ### Changed
 
@@ -35,7 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In MCP, correct a likely misspelling of a missing argument, such as `locks` for `lock`,
   and retry. Other unused names appear in `ignored_arguments`, with any remainder counted
   in `ignored_arguments_omitted`. For `edit`, input validation distinguishes
-  `unknown-argument` and `too-many-arguments`.
+  `unknown-argument` and `too-many-arguments`. On an older core without `spelling`,
+  check `ignored_arguments` for typos.
 - Give at least one name or omit the flag. Empty lists now exit 3 for `describe --room`,
   `--zone`, `--facts` and `--select`, and for `--code` on `lint` and `validate`.
 - Use `--accessible` only for SVG in `compile`, `watch`, `batch` and `md` (exit 3 for
@@ -58,7 +65,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Look in `lets.follows` for aliases, derived areas and other names that scale without
   a numeric edit in their declaration.
 - On invalid UTF-8, `fmt`, `repair`, `fix` and `finish` flag JSON previews with
-  `lossless: false` and warn on stderr when streaming source to stdout. A `relative-room`
+  `lossless: false` and warn on stderr when streaming source to stdout. `reroll` also
+  flags lossy JSON previews. A `relative-room`
   dry run now reports `invalid-text` and `error_kind: "source"` instead of
   `unsupported-shape` and `"arguments"`.
 - In a brief, `windows: {max: 0}` alone accepts a room without windows. For an unreadable
@@ -67,6 +75,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A window into another room no longer counts as an outside view, so `score --taste`
   can be lower. `finish` may leave out furniture that would narrow a walk or overlap
   a partition, and explains omitted uses separately.
+- The opening overlap check uses bounded work and reports `opening-budget` in lint
+  coverage if it stops early. Comparisons and dependency reports now apply input
+  validation to plugin statements.
 
 ### Fixed
 
@@ -82,17 +93,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   chord to an arc in `diff`, or breaks a wall lock in `impact`.
 - Warnings distinguish shallow two-corner rooms by area. A round room touching a wall
   counts in the unassigned floor check, and net perimeter includes both edges of a
-  narrow strip beside a curved room boundary.
+  narrow strip beside a curved room boundary. Wall quantities count both exposed
+  faces across a gap between curved walls.
 - At a thick wall, `swing inward`, window sills and opening tags find a shallow room
   just beyond the face. Door and window checks also recognise a room inset by half
   a wall thickness rounded to the nearest millimetre.
 - Doorway checks follow the curve at the door. Furniture can sit in the part of an opening
   that crosses the joint between two arcs of the same circle without a false wall collision.
 - Stair warnings measure the nearest drop and name both openings when two cut the landing.
+  A suggested redraw updates the upper flight’s written riser count too.
   Shaft hints distinguish stairs from lifts, and a one-way escalator with reversed ends
   is flagged. Garage door headroom accounts for openings in the floor above.
 - With `--accessible --annotate`, the room button reads the clear dimensions printed by
-  `dims auto rooms clear`. TXT output keeps marked letters and joined emoji aligned
+  `dims auto rooms clear`. The annotated room node exposes that text as `clearSizeSpoken`.
+  TXT output keeps marked letters and joined emoji aligned
   and isolates right-to-left room names.
 - `preview --review` numbers warnings from imports by the order each file first
   contributes an element, so blank lines in another file no longer reorder them.
