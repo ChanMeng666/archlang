@@ -414,8 +414,8 @@ ${roofWindow(2000)}`);
     expect(criterion(src, "R12")).toMatchObject({
       score: 0,
       measured: { num: 0, den: 1 },
-      message: "Only windows in the roof face outside: the dwelling has no aspect.",
-      evidence: [{ ids: [], fact: "only roof windows face outside" }],
+      message: "The habitable rooms face outside only through windows in the roof: the dwelling has no aspect.",
+      evidence: [{ ids: [], fact: "habitable rooms face outside only through roof windows" }],
     });
   });
   it("a criterion's cost still bounds its work with many roof windows over one room", () => {
