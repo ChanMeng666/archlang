@@ -6,6 +6,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { archCompletion } from "../src/arch-completion.js";
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -17,6 +18,8 @@ it.each([
   ["door on |x.top", "n", ["n"], "door on n"],
 ] as const)("handles Enter after typing in %s", async (line, insert, labels, expected) => {
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  // jsdom has no text range geometry. Only advance the completion timers, leaving layout pending.
+  vi.spyOn(window, "requestAnimationFrame").mockReturnValue(1);
   const plan = (text: string) => `plan "P" {
 room id=bay at (0,0) size 3000x3000
 wall id=n exterior thickness 200 { (0,0) (3000,0) }
