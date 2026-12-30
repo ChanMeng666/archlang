@@ -251,6 +251,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Without it the plugins leave layout to the page.
 - The optional `<arch-plan>` credit follows the page text colour. The embed guide now
   shows inline source that stays readable without JavaScript.
+- Stair checks now catch walls above low openings at turns, floor over part of a
+  flight and holes at the edge of a wider arriving flight. Lift routes check for
+  continuous floor at the exit and count a room reached for the first time after
+  changing lifts on another storey.
 
 ## [1.83.0] - 2026-12-28
 
