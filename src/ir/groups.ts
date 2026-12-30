@@ -541,19 +541,18 @@ export function demolishedHostDiagnostic(el: RDoor | RWindow | ROpening, host: R
   };
 }
 
-/** Bind only doors on mixed runs, after frames have been applied and before
+/** Bind doors on walls with curves, after frames have been applied and before
  * the range check reads their leaves. Flatten each such wall at most once. */
 export function doorRuns(walls: readonly RWall[]) {
   let byId: Map<string, RWall> | undefined;
   const runs = new Map<RWall, WallSegment[]>();
-  return (host: WallSegment) => {
-    if (!host.arcWall) return;
+  const segments = (host: WallSegment): readonly WallSegment[] => {
     if (!byId) {
       chargeSteps(walls.length);
       byId = new Map(walls.map((w) => [w.id, w]));
     }
     const wall = byId.get(host.wallId);
-    if (!wall || wall.points.length < 3) return;
+    if (!wall || wall.points.length < 3) return [];
     let run = runs.get(wall);
     if (!run) {
       chargeSteps(wall.points.length);
@@ -561,7 +560,10 @@ export function doorRuns(walls: readonly RWall[]) {
       if (!run.some((s) => !s.arc && (s.a.x !== s.b.x || s.a.y !== s.b.y))) run = [];
       runs.set(wall, run);
     }
-    if (run.length) bindDoorRun(host, run);
+    return run;
+  };
+  return (host: WallSegment) => {
+    if (host.arcWall) bindDoorRun(host, segments);
   };
 }
 
