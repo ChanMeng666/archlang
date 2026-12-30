@@ -675,9 +675,9 @@ export function regionBoundary(
   const net = measure && "gross" in measure ? measure : undefined;
   const scan = measure && "scan" in measure && measure.scan;
   const adaptive = net?.neighbours;
-  // Perimeter must recognise the same circles as curveCrossings when
+  // Floor and perimeter must recognise the same circles as curveCrossings when
   // choosing the probe distance and when counting a shared interval.
-  const arcMm = perimeter ? ON_MM : SAME_MM;
+  const arcMm = net ? SAME_MM : ON_MM;
   const arcChecks = perimeter?.arcChecks ?? 0;
   let comparisons = measure?.pieces ?? arcChecks;
   const seen = new PointInterner(measure ? 100 : 1);
@@ -710,13 +710,12 @@ export function regionBoundary(
       let left = probe(m, n, step);
       let right = probe(m, n, -step);
       if ((left.x === m.x && left.y === m.y) || (right.x === m.x && right.y === m.y)) {
-        if (scan) return Number.NaN;
-        if (perimeter) {
+        if (!net) {
           // A zero or sub-ulp step gives no evidence that the sides agree.
           // Retry at the fixed distance before either membership test.
           left = probe(m, n, PROBE_MM);
           right = probe(m, n, -PROBE_MM);
-        } else if (net && adaptive) {
+        } else if (adaptive) {
           // Outside the room box neither side can contribute. Otherwise allow
           // either sign of the entire piece, and check the total error below.
           const b = net.roomBox;
