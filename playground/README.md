@@ -87,9 +87,11 @@ consumes the built core (`../dist/index.js`). Deployed at
   Loading the wall module and waiting for its worker share an eight-second limit. A timeout
   during the wall join leaves the centreline and dots available. Click along the written
   run to select it. If the coordinates never arrived, the wall has no highlight. Other
-  shapes remain selectable. Undoing an edit back to the most recent timed-out plan and
-  storey reuses that result. If the module fails to load, click a wall again to retry.
-  If the worker cannot start, the page can still show the centreline and dots.
+  shapes remain selectable. The playground remembers the last four timeouts by source,
+  storey and loaded libraries. Undo or switch storeys to reuse those results without
+  another wait. If the module fails to load, click a wall again to retry.
+  Only when the worker cannot start does the page compute the centreline and dots
+  itself. It never joins wall bodies on the page.
 - **Embed:** an **Embed** button builds an `<iframe>` snippet pointing at the
   chrome-less viewer page (`embed.html`), which reads a plan from the `#z=` hash.
 - **Persistence & sharing:** autosaved draft + named **snapshot history** in

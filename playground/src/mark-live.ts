@@ -76,33 +76,30 @@ export function createMarks(
   // across edits, but never draw an old centreline on changed text or a
   // different storey: even an identical source range can now be elsewhere.
   type Page = {
-    source: string;
-    level: number | null;
+    job: WallRequest;
     paths?: WallPath[];
-    failure?: "timeout" | "retry-on-click";
+    retryOnClick?: boolean;
     spans?: Set<string>;
     refresh?: () => void;
     pick?: () => void;
   };
   let page: Page | undefined;
-  // Undo can return to a timed-out request after a newer page has replaced it.
-  // Keep just that job and any lines it delivered before the join. Never
-  // retain joined fills, callbacks or DOM nodes in the timeout cache.
-  let lastTimeout: (WallRequest & { lines?: WallPath[] }) | undefined;
-  const current = () =>
-    page && page.source === drawnSrc() && (page.failure || page.level === wallPage().level) ? page : undefined;
+  // Undo and storey changes can revisit several stalled requests. Keep only
+  // their inputs and any lines received, never joined fills or UI callbacks.
+  const timeoutLimit = 4;
+  const timeouts: { job: WallRequest; lines: WallPath[] }[] = [];
+  const current = () => {
+    const job = page?.job;
+    return job && job.source === drawnSrc() && job.level === wallPage().level && job.files === libFilesNow(job.source)
+      ? page
+      : undefined;
+  };
   let worker: Worker | undefined;
   let busy = false;
 
   const timedOut = Symbol("wall deadline");
-  const readPaths = async (next: Page): Promise<WallPath[] | Page["failure"]> => {
-    // Knob values are written into source. The library map is immutable.
-    const { source, level } = next;
-    const job: WallRequest = { source, level, files: libFilesNow(source) };
-    if (lastTimeout?.source === source && lastTimeout.level === level && lastTimeout.files === job.files) {
-      return lastTimeout.lines ?? "timeout";
-    }
-
+  const readPaths = async (next: Page): Promise<WallPath[] | undefined> => {
+    const { job } = next;
     // One deadline for loading the module and waiting for the worker. Racing
     // the import itself prevents a late load from ever starting a stale job.
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -140,11 +137,16 @@ export function createMarks(
       worker?.terminate();
       worker = undefined;
       if (error === timedOut) {
-        lastTimeout = { ...job, lines };
-        return lines ?? "timeout";
+        if (timeouts.length === timeoutLimit) timeouts.shift();
+        const saved = lines ?? [];
+        timeouts.push({ job, lines: saved });
+        return saved;
       }
       // A failed import leaves no resolver. Only an explicit pick retries it.
-      if (!onPage) return "retry-on-click";
+      if (!onPage) {
+        next.retryOnClick = true;
+        return [];
+      }
       // A running worker never hands work back to the UI. A worker that
       // could not load at all permits only the centreline pass on the page.
       if (next === page) return started ? (lines ?? []) : onPage();
@@ -153,23 +155,32 @@ export function createMarks(
     }
   };
 
+  const publish = (next: Page, paths: WallPath[]) => {
+    if (next !== page) return;
+    next.paths = paths;
+    next.spans = new Set(paths.map((w) => w.span));
+    const { refresh, pick } = next;
+    next.pick = next.refresh = undefined;
+    refresh?.();
+    pick?.();
+  };
   const resolve = async (next: Page) => {
+    const { source, level, files } = next.job;
+    const cached = timeouts.find(({ job }) => job.source === source && job.level === level && job.files === files);
+    if (cached) {
+      // Let the caller attach its refresh or pick. A cached page need not
+      // wait for another storey's worker to finish.
+      await Promise.resolve();
+      publish(next, cached.lines);
+      return;
+    }
+    if (busy) return;
     busy = true;
     try {
-      const result = await readPaths(next);
-      const target = page;
-      if (!target || result === undefined || target.source !== next.source) return;
-      if (Array.isArray(result)) {
-        if (target !== next) return;
-        target.paths = result;
-      } else target.failure = result;
-      target.spans = new Set(target.paths?.map((w) => w.span));
-      const { refresh, pick } = target;
-      target.pick = target.refresh = undefined;
-      refresh?.();
-      pick?.();
+      const paths = await readPaths(next);
+      if (paths) publish(next, paths);
     } catch {
-      if (next === page && !page.failure) page = undefined;
+      if (next === page) page = undefined;
     } finally {
       busy = false;
       if (page && page !== next && !page.spans) void resolve(page);
@@ -177,9 +188,9 @@ export function createMarks(
   };
   const request = (source: string, click = false): Page => {
     const existing = current();
-    if (existing && !(click && existing.failure === "retry-on-click")) return existing;
-    page = { source, level: wallPage().level };
-    if (!busy) void resolve(page);
+    if (existing && !(click && existing.retryOnClick)) return existing;
+    page = { job: { source, level: wallPage().level, files: libFilesNow(source) } };
+    void resolve(page);
     return page;
   };
   let selection = 0;

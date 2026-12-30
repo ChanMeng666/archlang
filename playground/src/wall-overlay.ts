@@ -37,11 +37,13 @@ export function wallAt(paths: WallPath[], { point, demolitionPen }: WallHit): st
 export function wallOverlay(stage: HTMLElement) {
   let layer: SVGSVGElement | undefined;
   let shown: string | null = null;
+  let shownPaths: WallPath[] | undefined;
   let drawing: SVGSVGElement | null = null;
   const host = stage.parentElement!.querySelector<HTMLElement>(".pz-overlay")!;
   return (paths: WallPath[] | undefined, span: string | null) => {
     const sheet = stage.querySelector("svg");
-    if (sheet === drawing && shown === span) return;
+    if (sheet === drawing && shown === span && shownPaths === paths) return;
+    shownPaths = span ? paths : undefined;
     drawing = sheet;
     layer?.remove();
     layer = undefined;
