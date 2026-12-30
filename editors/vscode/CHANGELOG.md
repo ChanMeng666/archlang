@@ -23,6 +23,17 @@ are documented here. The format is based on
 - The extension bundles ArchLang 1.84.0, including measured wall faces and
   completions for room and zone names across line breaks.
 
+### Fixed
+
+- Renaming a variable used by a component leaves unrelated storeys' variables
+  alone. You can jump to a room's definition and rename it from a label
+  expression such as `"{hall.right}"`. Give the room a `label` first if
+  the new ID would change its inferred use.
+- Completing a room name after `against` or `on` keeps the edge suffix across
+  comments and line breaks. After `between … and`, suggestions exclude the
+  first room. Rooms and walls inside `if false` no longer appear in suggestions
+  outside that branch. Completion and hover explain `strip` and `zone`.
+
 ## [0.69.0] - 2026-12-28
 
 ### Added
