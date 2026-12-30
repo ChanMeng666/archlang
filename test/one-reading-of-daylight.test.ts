@@ -139,6 +139,32 @@ window id=w on x at center width 1200`);
     });
   });
 
+  it.each(["center", "2850"])("keeps a north window at %s shared by two rooms on the same side", (at) => {
+    const src = plan(`grid 0
+room id=a at (0,0) size 3000x3000 uses bedroom
+room id=b at (3000,0) size 3000x3000 uses bedroom
+wall id=x partition thickness 200 { (0,0) (6000,0) }
+window id=w on x at ${at} width 1200`);
+    expect(criterion(src, "R12")).toMatchObject({
+      score: 0.5,
+      evidence: [{ ids: ["w"], fact: "habitable windows face N" }],
+    });
+  });
+
+  it("keeps the window from an open living and dining area into an unoccupied courtyard", () => {
+    // The other wing wraps around the court. No room occupies the space north of the pane.
+    const src = plan(`room id=a at (2000,5000) size 3000x3000 uses living
+room id=b at (5000,5000) size 3000x3000 uses dining
+room id=gallery polygon (0,0) (10000,0) (10000,8000) (8000,8000) (8000,2000) (2000,2000) (2000,8000) (0,8000) uses hall
+wall id=x partition thickness 200 { (2000,5000) (8000,5000) }
+wall partition thickness 200 { (2000,5000) (2000,2000) (8000,2000) (8000,5000) }
+window id=w on x at center width 1200`);
+    expect(criterion(src, "R12")).toMatchObject({
+      score: 0.5,
+      evidence: [{ ids: ["w"], fact: "habitable windows face N" }],
+    });
+  });
+
   it.each([
     ["Corridor", "uses hall circulation"],
     ["Bedroom", "uses bedroom"],

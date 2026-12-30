@@ -22,7 +22,7 @@
 import { outsideConnectors } from "../../site-shared/outside-connectors.js";
 import { type AccessEdge, EXTERIOR_NODE } from "../analyze.js";
 import { accessDigraph } from "../analyze/access-graph.js";
-import { connectorConnection } from "../analyze/connectors.js";
+import { connectorConnection, faceProbe, isOnHost, onFace } from "../analyze/connectors.js";
 import { doorFacesBalcony } from "../analyze/storey-walk.js";
 import { dwellingReading } from "../analyze/dwelling.js";
 import { entranceCandidates, entranceInputs } from "../analyze/entrance.js";
@@ -33,7 +33,7 @@ import { DOOR_HEAD, WINDOW_HEAD, WINDOW_SILL } from "../datum.js";
 import type { Point, UseKind } from "../ast.js";
 import type { LevelSummary, SceneSummary } from "../describe.js";
 import { fixtureSpec } from "../fixtures-catalog.js";
-import { segmentsOfWall } from "../geometry.js";
+import { segmentsOfWall, wallFaceProbes } from "../geometry.js";
 import { type LatticePoint, latticeArea2, minAreaRect, minRectCost } from "../geometry/min-rect.js";
 import type { RDoor, ResolvedPlan, RFurniture, ROpening, ROutdoor, RRoofWindow, RRoom } from "../ir.js";
 import { keepStateOfIr } from "../ir/side-tables.js";
@@ -1169,7 +1169,7 @@ const needsAspectProbe = ({ el, rooms }: StoreyLight["windows"][number]): boolea
 
 /** Charge the storey index once and each candidate's room scan and two face probes.
  * Per face connectorFaces charges 2V + 3, then at most 2e for membership, 5e
- * for crossings and (4e + 2) · 2e for the spans of an arc. This also covers
+ * for crossings, (4e + 2) · 2e for the spans of an arc and 2e to confirm the face. This covers
  * the two straight legs, each with at most 2e + 2 cuts. */
 function aspectWindowCost(s: TasteStorey): number {
   let entries = 0;
@@ -1184,7 +1184,7 @@ function aspectWindowCost(s: TasteStorey): number {
   for (const r of s.ir.elements) {
     if (r.kind !== "room") continue;
     const e = Math.max(ringSize(r), r.edges?.length ?? 0);
-    face += 7 * e + (4 * e + 2) * 2 * e;
+    face += 9 * e + (4 * e + 2) * 2 * e;
   }
   return entries + s.ir.elements.length + probes * (1 + v + 2 * face);
 }
@@ -1199,6 +1199,31 @@ function aspectRooms(s: TasteStorey, work: Work) {
     if (!isOpenAirForHeadroom(r)) indoor.add(r.id);
   }
   return { rects, indoor };
+}
+
+/** A connection can fall back to two edge contacts on the SAME side of a partition.
+ * Require the named rooms to hold opposite face probes, including on a courtyard wall. */
+function indoorPane(
+  el: StoreyLight["windows"][number]["el"],
+  { rects, indoor }: ReturnType<typeof aspectRooms>,
+  work: Work,
+): boolean {
+  if (!el.host || !isOnHost(el)) return false;
+  work.n += 1 + rects.size;
+  const { between, ambiguous } = connectorConnection(el, rects, DEFAULT_TOL, "probe", (reads) => {
+    work.n += reads;
+  });
+  if (ambiguous || between.length !== 2 || !between.every((id) => indoor.has(id))) return false;
+  const { dist, arc } = faceProbe(el, DEFAULT_TOL);
+  const { minus, plus } = wallFaceProbes(el.host, el.at, dist);
+  const holds = (id: string, point: Point) => {
+    const box = rects.get(id)!;
+    work.n += 2 * Math.max(box.poly?.length ?? 4, box.edges?.length ?? 0);
+    return onFace(point, box, !!arc);
+  };
+  const a = between[0]!;
+  const b = between[1]!;
+  return (holds(a, minus) && holds(b, plus)) || (holds(b, minus) && holds(a, plus));
 }
 
 /**
@@ -1259,12 +1284,7 @@ const R12: TasteCriterionDef = {
         if (outlook === undefined) continue;
         if (needsAspectProbe(window)) {
           index ??= aspectRooms(s, work);
-          const { rects, indoor } = index;
-          work.n += 1 + rects.size;
-          const { between, ambiguous } = connectorConnection(el, rects, DEFAULT_TOL, "probe", (reads) => {
-            work.n += reads;
-          });
-          if (!ambiguous && between.length === 2 && between.every((id) => indoor.has(id))) {
+          if (indoorPane(el, index, work)) {
             indoorWindow ??= s;
             continue;
           }
