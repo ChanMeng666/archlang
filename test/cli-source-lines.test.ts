@@ -512,7 +512,37 @@ describe("other source writers", () => {
     });
   });
 
-  it("fmt and repair decline to turn an escaped CR in a name into a line break", async () => {
+  it.each([
+    ["CRLF", "\r\n", "\r\n", "\r\n"],
+    ["CR", "\r", "\r", "\r"],
+    ["mixed", "\n", "\r\n", "\r"],
+  ])("repair -o leaves every byte except the moved coordinate on %s input", async (_, a, b, c) => {
+    const src =
+      'plan "P" {' +
+      a +
+      " wall exterior thickness 200 { (0,0) (4000,0) (4000,4000) (0,4000) close }" +
+      b +
+      "room id=r at (0,0) size 4m x 4m" +
+      c +
+      "   furniture bed at (500,0) size 1500x2000 # retained" +
+      b +
+      "}";
+    await withTmpDir(async (dir) => {
+      const file = join(dir, "input.arch");
+      const target = join(dir, "output.arch");
+      writeFileSync(file, src);
+      const result = await runArch(["repair", file, "-o", target]);
+      expect(result.status, result.stderr).toBe(0);
+      const expected = src.replace("(500,0)", "(500,100)");
+      expect(readFileSync(target)).toEqual(Buffer.from(expected));
+      expect(readFileSync(file)).toEqual(Buffer.from(src));
+      expect(compile(expected).errors).toEqual([]);
+      const json = await runArch(["repair", file, "--json"]);
+      expect(JSON.parse(json.stdout).source).toBe(expected);
+    });
+  });
+
+  it("fmt refuses an unsafe reprint and repair leaves the escaped CR in the name untouched", async () => {
     const src = [
       'plan "A\\\rB" {',
       "wall id=w exterior thickness 100 { (0,0) (5000,0) (5000,5000) (0,5000) close }",
@@ -534,9 +564,8 @@ describe("other source writers", () => {
       expect(JSON.parse(result.stdout)).toMatchObject({ changed: false, refusal: "readback" });
       expect(readFileSync(file, "utf8")).toBe(src);
       const repair = await runArch(["repair", file, "-o", file]);
-      expect(repair.status).toBe(2);
-      expect(repair.stderr).toContain("literal CR");
-      expect(readFileSync(file, "utf8")).toBe(src);
+      expect(repair.status, repair.stderr).toBe(0);
+      expect(readFileSync(file, "utf8")).toBe(src.replace("(-200,1000)", "(50,1000)"));
     });
   });
 

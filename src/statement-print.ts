@@ -108,7 +108,7 @@ function againstStr(ag: NonNullable<FurnitureNode["against"]>): string {
 /** A fixture's room-relative placement clause: `in <room> centered|anchor …`.
  *  `flush` prints before `inset` — the one order the grammar accepts, since it
  *  re-bases what `inset` is measured from. */
-export function placeStr(place: FurniturePlace, room: string): string {
+function placeStr(place: FurniturePlace, room: string): string {
   const flush = place.flush ? " flush" : "";
   if (place.mode === "centered") return `in ${room} centered${flush}`;
   const inset = place.inset !== undefined ? ` inset ${exprStr(place.inset)}` : "";

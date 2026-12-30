@@ -327,7 +327,7 @@ suite("repair and W_SEAT_FACING_WALL: a moved seat is turned or reported (ruling
       ["moved", null, 'pushed clear of wall "shell"'],
       ["rotated", 180, 'turned so its back is on wall "shell"'],
     ]);
-    expect(r.source).toContain("furniture sofa at (1000, 4050) size 2000x850 rotate 180 in r");
+    expect(r.source).toBe(src.replace("(1000,4300) size 2000x850", "(1000,4050) size 2000x850 rotate 180"));
     expect(lint(r.source)).toEqual([]);
     // A second repair changes nothing.
     const again = repair(r.source);

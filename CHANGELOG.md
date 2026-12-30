@@ -249,6 +249,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `repair` and `fix` keep the precision of numbers you wrote. Moving a bed no longer
   makes a room guarded by `if 0.0004 > 0` disappear. Attaching a door to a wall
   keeps its width expression, and a small head height is written without an exponent.
+  `repair` keeps your indentation, comments and line endings. `reroll` rounds the
+  step it calculates, so `200.2` stays readable. `describe()` now shows the full
+  precision of numbers in `keep` rules, even when it rounds the reported difference.
 
 ## [1.83.0] - 2026-12-28
 

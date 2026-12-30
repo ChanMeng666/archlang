@@ -171,7 +171,7 @@ describe("repair — a single resolved instance is rewritten however it is neste
     // The edit lands inside the component body, where the statement lives. x 2650: the sofa's east
     // side stops 300 mm short of the partition's FACE (3950), where the door's approach starts
     // (PS2.54; 2700 while the approach was measured from the centreline).
-    expect(r.source).toContain("component Nook() {\n    furniture sofa at (2650, 600)");
+    expect(r.source).toContain("component Nook() {\n    furniture sofa at (2650,600)");
     expect(codes(r.source)).not.toContain("W_FURNITURE_WALL_COLLISION");
   });
 
@@ -181,7 +181,7 @@ describe("repair — a single resolved instance is rewritten however it is neste
     const r = repair(src);
     expect(r.changed).toBe(true);
     expect(r.changes[0]!.via).toBe("at");
-    expect(r.source).toContain("if one == 1 {\n    furniture sofa at (2650, 600)");
+    expect(r.source).toContain("if one == 1 {\n    furniture sofa at (2650,600)");
     expect(codes(r.source)).not.toContain("W_FURNITURE_WALL_COLLISION");
   });
 
@@ -267,7 +267,7 @@ describe("repair — `in <room>` placements", () => {
     expect(move.via).toBe("placement");
     expect(move.reason).toContain("could not express the move as an `inset`");
     expect(move.reason).toContain("`rotate 180` is now written out");
-    expect(r.source).toContain("furniture wc at (2100, 4200) size 400x700 rotate 180 in r");
+    expect(r.source).toContain("furniture wc at (2100, 4200) in r size 400x700 rotate 180");
     // Repair clears hard conflicts by the smallest shift, so the pan now stands flush beside the
     // chest: its centreline 200 mm from it, which the clearance rule reports (PS2.11a). Repair
     // does not judge clearances (its no-worse law is over the four hard codes), so that one
@@ -393,9 +393,8 @@ describe("repair — the postcondition: nothing flagged is left silent", () => {
     expect(second.changed).toBe(false);
     expect(second.source).toBe(first.source);
     // The residue is what repair declined (scripted / wall-anchored / expression), so it
-    // survives: a stable report an agent can act on, not a moving target. Only the line
-    // number a scripted note cites moves, because the output is canonically formatted.
-    const stable = (u: { id: string; reason: string }): string => `${u.id}: ${u.reason.replace(/line \d+/, "line N")}`;
+    // survives, including the same line numbers in the reasons.
+    const stable = (u: { id: string; reason: string }): string => `${u.id}: ${u.reason}`;
     expect(second.unresolved.map(stable)).toEqual(first.unresolved.map(stable));
   });
 

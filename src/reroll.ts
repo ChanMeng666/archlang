@@ -65,6 +65,7 @@ import { resolveAll } from "./resolve-full.js";
 import type { PlanNode, Statement } from "./ast.js";
 import { type Diagnostic, onlyTrivia, sourceLineAt, type Span } from "./diagnostics.js";
 import type { Expr } from "./expr.js";
+import { fmtSource } from "./num-format.js";
 import { compileUncached } from "./compile-uncached.js";
 import type { CompileOptions, CompileResult } from "./types.js";
 import type { SceneSummary } from "./describe.js";
@@ -232,12 +233,15 @@ export function isArithmeticProgression(vals: number[]): boolean {
 }
 
 /** `a + loopVar * d`, simplified when `a === 0` or `d === 1`. */
-function slotExpr(a: number, d: number, loopVar: string): Expr {
+function slotExpr(a: Expr & { t: "num" }, difference: number, loopVar: string): Expr {
+  // Only the step is computed. Keep the original first operand and let
+  // the usual recompile proof reject a step that rounds to a different drawing.
+  const d = Number(fmtSource(difference));
   const mul: Expr =
     d === 1
       ? { t: "ref", name: loopVar }
       : { t: "bin", op: "*", l: { t: "ref", name: loopVar }, r: { t: "num", value: d } };
-  return a === 0 ? mul : { t: "bin", op: "+", l: { t: "num", value: a }, r: mul };
+  return a.value === 0 ? mul : { t: "bin", op: "+", l: a, r: mul };
 }
 
 /**
@@ -248,12 +252,12 @@ function slotExpr(a: number, d: number, loopVar: string): Expr {
  * deterministic key order `collectSlots` used, so the Nth `num` leaf it meets
  * is always the Nth slot.
  */
-function buildReplacement(template: unknown, replacements: (Expr | undefined)[]): unknown {
+function buildReplacement(template: unknown, slots: number[][], loopVar: string): unknown {
   const idx = { i: 0 };
   function build(node: unknown): unknown {
     if (isExprNum(node)) {
-      const r = replacements[idx.i++];
-      return r ?? node;
+      const vals = slots[idx.i++]!;
+      return vals.every((v) => v === vals[0]) ? node : slotExpr(node, vals[1]! - vals[0]!, loopVar);
     }
     if (isExprStr(node)) return node;
     if (Array.isArray(node)) return node.map(build);
@@ -611,11 +615,7 @@ function buildCandidate(
   const loopVar = pickLoopVar(bound, runSource);
   if (!loopVar) return undefined;
 
-  const replacements: (Expr | undefined)[] = run.slots.map((vals) => {
-    if (vals.every((v) => v === vals[0])) return undefined;
-    return slotExpr(vals[0]!, vals[1]! - vals[0]!, loopVar);
-  });
-  const bodyStmt = buildReplacement(stmts[start]!, replacements) as LeafStatement;
+  const bodyStmt = buildReplacement(stmts[start]!, run.slots, loopVar) as LeafStatement;
   const replacement = printForLoop(loopVar, run.length, bodyStmt, depth, sourceLineAt(source, spanStart).before);
 
   const tokensBefore = tokenCount(runSource);

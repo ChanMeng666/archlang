@@ -82,11 +82,11 @@ it("splices a new placement and its derived rotation without normalizing the oth
     'room id=r at (0,0) size 5000x5000 label "WC" uses wc',
     "door id=entry at (1000,0) width 1/0.0011111111111111111 wall exterior hinge left swing in",
     "furniture chest at (2500,4200) size 1000x700",
-    "furniture wc in r anchor bottom flush size 400.0000x700.000",
+    "furniture wc in r # master\n anchor bottom # middle\n flush size 400.0000x700.000",
   );
   const result = repair(src);
   const expected = src
-    .replace("in r anchor bottom flush", "at (2100, 4200) in r")
+    .replace("in r # master\n anchor bottom # middle\n flush", "at (2100, 4200) in r # master\n  # middle\n ")
     .replace("x700.000", "x700.000 rotate 180");
   expect(result.unresolved).toEqual([]);
   expect(result.source).toBe(expected);
@@ -208,4 +208,59 @@ it.each(samples)("prints resolved Plan JSON numbers without exponents or roundin
   expect(out).not.toMatch(/\d[eE][+-]?\d/);
   expect(describe(out).rooms[0]!.bbox).toEqual({ x: Number(tiny), y: 0, w: 1 / Number(fraction), h: 3000 });
   expect(JSON.stringify(describe(out).rooms)).toBe(JSON.stringify(describe(src).rooms));
+});
+
+it.each(["4000x4000", "4m x 4m"])("preserves placement comments and indentation with size %s", (size) => {
+  const source = (piece: string) =>
+    plan(
+      " wall exterior thickness 200 { (0,0) (4000,0) (4000,4000) (0,4000) close }",
+      `   room id=r at (0,0) size ${size}`,
+      " \tfurniture " + piece,
+    );
+  for (const [piece, from, to] of [
+    ["bed in r # master\n anchor top size 1500x2000", "anchor top", "anchor top inset 100"],
+    ["counter at (100,3250) size 600x600 rotate # turn\n 0", "\n 0", "\n 270"],
+    ["wc in r # master\n anchor top inset # old\n 900 size 400x700", "900 size", "100 size"],
+    ["bed at (500, # here\n 0) size 1500x2000", " 0)", " 100)"],
+  ] as const) {
+    const src = source(piece);
+    const fixed = repair(src);
+    expect(fixed.source).toBe(src.replace(from, to));
+    expect(compile(fixed.source).errors).toEqual([]);
+    expect(repair(fixed.source).changed).toBe(false);
+  }
+});
+
+it.each([
+  [0, 500.123456],
+  [100, 500],
+] as const)("keeps the unmoved axis and signed comments on grid %i", (grid, x) => {
+  const src = plan(`grid ${grid}`, wall, "furniture bed at (+500.1234560,- # above\n 10) size 1500x2000");
+  const out = repair(src);
+  expect(out.source).toBe(src.replace("- # above\n 10)", " # above\n 100)"));
+  expect(out.changes[0]!.to).toEqual({ x, y: 100 });
+  expect(compile(out.source).errors).toEqual([]);
+  expect(repair(out.source).changed).toBe(false);
+});
+
+it("rounds only the computed reroll step and proves the rewritten columns", () => {
+  const row = (x: string) => `column at (${x},0) size 300x300`;
+  const src = plan(...["1100.100", "1300.3", "1500.5"].map(row));
+  const proposals = reroll(src);
+  expect(proposals).toHaveLength(1);
+  const { span, replacement } = proposals[0]!;
+  const out = src.slice(0, span.start) + replacement + src.slice(span.end);
+  expect(tokens(out)).toEqual(tokens(plan("for i in 0..3 {", row("1100.100 + i * 200.2"), "}")));
+  expect(compile(out).errors).toEqual([]);
+  expect(compile(out).svg).toBe(compile(src).svg);
+  const fine = plan(...["1000", "1000.015625", "1000.03125"].map(row));
+  expect(compile(fine).errors).toEqual([]);
+  expect(compile(plan("for i in 0..3 {", row("1000 + i * 0.016"), "}")).svg).not.toBe(compile(fine).svg);
+  expect(reroll(fine)).toEqual([]);
+});
+
+it("quotes a precise keep operand in describe without changing residual rounding", () => {
+  const src = plan(room, "keep fixed a.left at 1000.0005");
+  expect(compile(src).errors).toEqual([]);
+  expect(describe(src).keeps).toMatchObject([{ keep: "fixed a.left at 1000.0005", residual_mm: -1000.001 }]);
 });

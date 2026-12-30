@@ -268,7 +268,7 @@ describe("arch repair", () => {
     //
     // `planWrite` promises that the source repair is about to write resolves back to
     // the position it reports. It computed that position in full float precision, but
-    // `formatPlan` prints every number through `fmt3`: the change log said the WC went
+    // `formatPlan` then printed every number through `fmt3`: the change log said the WC went
     // to y = 1117.9999999999982 while the source it handed back said `y 1118`. A
     // consumer diffing the log against the plan saw a 1.8e-12 mm disagreement, and the
     // fuzz property — which compares the log to the RE-RESOLVED output, which is the
@@ -307,7 +307,7 @@ describe("arch repair", () => {
     // And the specific value, so a future rounding change has to argue with a number
     // rather than quietly satisfy a self-comparison.
     expect(moved!.to).toEqual({ x: 50, y: 1118 });
-    expect(r.source).toContain("at (50, 1118)");
+    expect(r.source).toContain("at (50,1118)");
   });
 
   it("is pure across repeated calls on the same source (parse memo untouched)", () => {
@@ -447,23 +447,28 @@ describe("arch repair — deterministic choices (RM9.11)", () => {
         furniture wardrobe at (100,450) size 900x500
       }
     }`;
-    const onStair = (s: string) => lint(s).filter((d) => d.code === "W_FURNITURE_ON_STAIR");
-    const blockedLanding = (s: string) =>
-      lint(s).some((d) => d.code === "W_PATH_TOO_NARROW" && d.message.includes('"Landing"'));
-    expect(onStair(src)).toHaveLength(2);
-    expect(blockedLanding(src)).toBe(true);
+    const onStair = (ds: Diagnostic[]) => ds.filter((d) => d.code === "W_FURNITURE_ON_STAIR");
+    const blockedLanding = (ds: Diagnostic[]) =>
+      ds.some((d) => d.code === "W_PATH_TOO_NARROW" && d.message.includes('"Landing"'));
+    const before = lint(src);
+    expect(onStair(before)).toHaveLength(2);
+    expect(blockedLanding(before)).toBe(true);
     const r = repair(src);
     expect(r.changes.map((c) => [c.level, c.id, c.to])).toEqual([
       [1, "cabinet#1", { x: 100, y: 5150 }], // past the foot landing
       [2, "wardrobe#2", { x: 1000, y: 450 }], // off the head landing, beside it
     ]);
     for (const c of r.changes) expect(c.reason).toBe("moved off the stair's flight or landing");
-    expect(onStair(r.source)).toEqual([]);
-    expect(blockedLanding(r.source)).toBe(false);
+    const after = lint(r.source);
+    expect(onStair(after)).toEqual([]);
+    expect(blockedLanding(after)).toBe(false);
+    expect(r.source).toBe(src.replace("(100,4300)", "(100,5150)").replace("(100,450)", "(1000,450)"));
     const count = (s: string, word: string) => s.split("\n").filter((l) => l.trim().startsWith(word)).length;
     expect(count(r.source, "door")).toBe(count(src, "door"));
     expect(count(r.source, "window")).toBe(count(src, "window"));
-    fixpoint(src);
+    const again = repair(r.source);
+    expect(again.changed).toBe(false);
+    expect(again.source).toBe(r.source);
   });
 });
 
@@ -696,8 +701,8 @@ describe("arch repair — what a choice may not do (RM9.11)", () => {
  * repair resolved, so its errors are the drawing estimate's: `E_DRAWING_LIMIT` (here the notes
  * table) and, past 500 warnings, the cap's `E_DIAGNOSTIC_LIMIT`, each at most once. Masking by code
  * alone, whatever the trial, hid a move whose `E_FACING_MISS` the cap dropped behind a marker of the
- * same code. A resolved trial is still masked by code (as a multiset), not by span: the reprint
- * respaces statements, so the marker moves.
+ * same code. A resolved trial is still masked by code (as a multiset), not by span: a shorter
+ * coordinate can shift the marker.
  */
 describe("arch repair — the input's own errors (RM9.94)", () => {
   const overBudget = (pieces: string, flooded = "set door(hinge: Left)") =>
@@ -720,13 +725,13 @@ describe("arch repair — the input's own errors (RM9.94)", () => {
     );
   });
 
-  // The flood line as written, and two spellings the reprint respaces, which move the marker further.
+  // The same flood line in three spellings. Shortening either coordinate shifts the marker.
   it.each(["set door(hinge: Left)", "set door(hinge:Left)", "set door( hinge: Left )"])(
-    "keeps masking the input's errors when the move and the reprint shift the marker (`%s`)",
+    "keeps masking the input's errors when a move shifts the marker (`%s`)",
     (flooded) => {
       const src = overBudget(
         `  furniture desk id=desk at (2000,1200) size 1000x1400
-  furniture stool id=spare at (2050,1150) size 300x300`,
+  furniture stool id=spare at (2050.0000,1150.0000) size 300x300`,
         flooded,
       );
       const before = compile(src, { noCache: true }).diagnostics.find((d) => d.code === "E_DIAGNOSTIC_LIMIT")!;
@@ -736,7 +741,7 @@ describe("arch repair — the input's own errors (RM9.94)", () => {
       const after = compile(r.source, { noCache: true }).diagnostics.find((d) => d.code === "E_DIAGNOSTIC_LIMIT")!;
       expect(after.span!.start).not.toBe(before.span!.start);
       expect(errorsOf(r.source)).toEqual(["E_DRAWING_LIMIT", "E_DIAGNOSTIC_LIMIT"]);
-      const plain = r.source.replace(/\n {2}set door\(hinge: Left\)/g, "").replace(/notes "x+"/, "");
+      const plain = r.source.replaceAll(`\n  ${flooded}`, "").replace(/notes "x+"/, "");
       expect(errorsOf(plain)).toEqual([]);
     },
   );

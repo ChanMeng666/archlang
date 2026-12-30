@@ -69,7 +69,7 @@
  * that component's own frame, so every number is pulled back through it first ({@link ownFramesOf}).
  *
  * Pure: parse → resolve (wall/door/room geometry) → mutate a private clone of the
- * parsed AST → re-emit via the formatter. No I/O, deterministic.
+ * parsed AST → splice the edits into the source. No I/O, deterministic.
  *
  * This is the geometric corrector; `fix-apply.ts` is the separate `arch fix` path, which skips a fix
  * carrying `file`.
@@ -217,8 +217,8 @@ export interface RepairNote {
 }
 
 export interface RepairResult {
-  /** The corrected `.arch` source (canonical formatting). Equal to the input when
-   *  there was nothing to fix or the plan could not be parsed. */
+  /** The corrected `.arch` source. Only the edited furniture tokens change.
+   *  The original formatting, comments and line endings are retained. */
   source: string;
   changes: RepairChange[];
   /** Problems repair declined to (fully) fix — ambiguous, conflicting, scripted,
@@ -241,7 +241,7 @@ const numExpr = (value: number): Expr => ({ t: "num", value });
 
 /**
  * Round only coordinates and insets repair computes. Store that value both in
- * the change log and in the tree the lossless formatter will print, so
+ * the change log and in the tree used to edit the source, so
  * `1117.9999999999982` is reported, written and resolved as `1118`.
  *
  * Pinned by `test/fuzz.test.ts`'s round-trip property and `test/repair.test.ts` →
@@ -1841,7 +1841,7 @@ export function leftHomeOf(before: Homes, after: Homes): Map<string, string> {
  * The cap only bounds a pathological plan, and reaching it is reported rather than hidden.
  */
 const MAX_ROUNDS = 24;
-/** Full parse/resolve checks for the proposal, bare reprint and all subset trials combined. For P pinnable pieces
+/** Full parse/resolve checks for the proposal and all subset trials combined. For P pinnable pieces
  * the two bounded orbits and growing pin set cost at most MAX_ROUNDS² (P+1) times this per repair. */
 const MAX_REPAIR_CHECKS_PER_PASS = 16;
 
@@ -2280,7 +2280,7 @@ function repairPass(
     return repairErrors(candidate);
   }
   // A successful compile alone cannot detect that a call became a clause.
-  // Compare against the edited clone, including on the baseline and replays.
+  // Compare against the edited clone, including on replays.
   const unsafe = (): RepairResult => {
     note("plan", "no repairs applied because reprinting would change how the plan is read");
     return { source, changes: [], unresolved, changed: false };
@@ -2296,15 +2296,6 @@ function repairPass(
   if (!failures.length) return { source: out, changes: edits.flatMap((e) => e.changes), unresolved, changed: true };
 
   for (let i = edits.length - 1; i >= 0; i--) Object.assign(edits[i]!.node, edits[i]!.before);
-  const bare = checkedPlan(plan, source, "repair");
-  if (bare === undefined) return unsafe();
-  const formattingErrors = bare === source ? [] : newErrors(check(bare));
-  if (formattingErrors.length) {
-    for (const d of formattingErrors)
-      note("plan", `reprinting the plan before any move produces ${d.code} — ${d.message}`);
-    return { source, changes: [], unresolved, changed: false };
-  }
-
   const attribute = editAttribution(plan, storeys, edits);
   let accepted = source;
   const changes: RepairChange[] = [];
@@ -3262,8 +3253,8 @@ interface PlannedWrite {
    * difference is what the change log has to report: `to` is a promise about the output.
    */
   target: { x: number; y: number };
-  /** The corner an absolute `at` writes: `target` in the frame the statement is written in. */
-  at: { x: number; y: number };
+  /** The expressions to write for an absolute `at`, in the statement’s own frame. */
+  at?: FurnitureNode["at"];
   via: NonNullable<RepairChange["via"]>;
   extra: string[];
   /** The `inset` value, when the placement can express the move as one. */
@@ -3317,7 +3308,6 @@ function planWrite(p: Piece, snap: (v: number) => number, view: OriginView): Pla
       const at = { x: axis(p.place.x), y: axis(p.place.y) };
       return {
         target: onPlan(at),
-        at,
         via: "inset",
         inset: ri,
         extra: [
@@ -3326,9 +3316,18 @@ function planWrite(p: Piece, snap: (v: number) => number, view: OriginView): Pla
       };
     }
   }
-  const at = { x: printed(snap(cur.at.x)), y: printed(snap(cur.at.y)) };
-  const target = onPlan(at);
-  const framed = own && (at.x !== target.x || at.y !== target.y) ? [inOwnFrame(own)] : [];
+  // Only round a coordinate the move changes. An untouched literal can
+  // carry extra digits or a sign, or resolve to another value on the grid.
+  function axis(key: "x" | "y"): Expr {
+    const value = snap(cur.at[key]);
+    const old = p.f.at?.[key];
+    if (old && Math.abs(snap(litNum(old)!) - value) <= (own ? SAME_MM : 0)) return old;
+    return numExpr(printed(value));
+  }
+  const at = { x: axis("x"), y: axis("y") };
+  const resolved = { x: snap(litNum(at.x)!), y: snap(litNum(at.y)!) };
+  const target = onPlan(resolved);
+  const framed = own && (resolved.x !== target.x || resolved.y !== target.y) ? [inOwnFrame(own)] : [];
   if (!p.place || !p.f.place) return { target, at, via: "at", extra: framed };
   const place = p.f.place;
   const clause = place.mode === "centered" ? "centered" : `anchor ${place.anchor}`;
@@ -3363,5 +3362,5 @@ function applyWrite(p: Piece, w: PlannedWrite): void {
       w.extra.push(`the anchor-derived \`rotate ${rotate}\` is now written out`);
     }
   }
-  p.f.at = { x: numExpr(w.at.x), y: numExpr(w.at.y) };
+  p.f.at = w.at;
 }
