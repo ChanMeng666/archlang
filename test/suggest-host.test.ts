@@ -303,6 +303,22 @@ it.each([
   expect(lint(fixed).map((d) => d.code)).not.toContain(h.code);
 });
 
+it("joins adjacent spans of a polygon hall through a vertex but never across a recess", () => {
+  const plan = (ring: string) => bathPlan(1200, 3500).replace("at (0,0) size 1200x3000", `polygon ${ring}`);
+  for (const ring of [
+    "(0,0) (1200,0) (1200,3000) (600,3000) (0,3000)",
+    "(600,3000) (1200,3000) (1200,0) (0,0) (0,3000)",
+  ]) {
+    const src = plan(ring);
+    const h = suggestTopology(src).find((s) => s.code === "W_BATH_VIA_BEDROOM")!;
+    expect(h.candidates[0]!.insertText).toBe("door on ph at 15% width 900");
+    checkPaste(src, h, h.candidates[0]!.insertText, undefined, 3);
+  }
+  const gap = plan("(0,0) (1200,0) (1200,3000) (700,3000) (700,2400) (500,2400) (500,3000) (0,3000)");
+  const h = suggestTopology(gap).find((s) => s.code === "W_BATH_VIA_BEDROOM")!;
+  expect(h.candidates.every((c) => c.insertText.startsWith("door on ext "))).toBe(true);
+});
+
 const row = `plan "Row" {
   ${Array.from({ length: 10 }, (_, i) => {
     const x = i * 3000;
