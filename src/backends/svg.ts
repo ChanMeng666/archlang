@@ -35,10 +35,12 @@ const pt = (p: Point): string => `${fmt(p.x)},${fmt(p.y)}`;
  *  error-card backend and `sanitizeTheme` so every escaping site behaves alike. */
 export { xmlText as xml } from "../text-safe.js";
 import { xmlText as xml } from "../text-safe.js";
-import { type Box, boxesMeet, emptyBox, grow, lineGaps, textLines } from "../text-layout.js";
-import type { DrawRoom } from "../draw-budget.js";
-import { OUTDOOR_LAYERS, SITE_LAYER } from "../elements/outdoor.js";
-import { pointInPolygon, VERTEX_EPS } from "../geometry/polygon.js";
+import { type Box, boxesMeet, emptyBox, grow, inkExtent, lineGaps, textBox, textLines } from "../text-layout.js";
+import { type DrawRoom, MAX_DRAW_UNITS } from "../draw-budget.js";
+import { OUTDOOR_LAYERS } from "../elements/outdoor.js";
+import { segmentRectangle } from "../geometry.js";
+import { CELL_WALK_READS, fillReads, GridIndex } from "../geometry/grid-index.js";
+import { pointInPolygon, polygonsOverlap, VERTEX_EPS } from "../geometry/polygon.js";
 import { fnv1aStream } from "../hash.js";
 import { inkWidth } from "../text-metrics.js";
 import { northBearingDeg } from "../algebra/d4.js";
@@ -438,33 +440,155 @@ const sheetMm = (planMm: number, denom: number): number => planMm / denom;
 
 interface LayerGroup {
   layer: string;
-  index: number;
-  fills: Box[];
   elements: string[];
 }
 
+interface GroundFill {
+  box: Box;
+  ring: Point[];
+  tested?: Box;
+}
+
 /**
- * The tint starts a surface (including a plain balcony or a flight of steps). Its
- * hatch and outline follow it into the same group. A retaining wall's soil band
- * also uses L-PLNT, but has a stroked outline on the fill itself. Only fences draw
- * furniture-pass lines on L-SITE. Neither test needs annotate. The estimate already
- * pays for each tint and its vertices, or each fence line, before these allocations.
+ * Plan only the exceptions to one group per layer, before emitting any SVG.
+ * A blocker must be earlier in paint order but later in group order. Only the
+ * opaque ground tints block. A new part sits after the floor pass, even when
+ * a rail or a label from a later pass is what first needs it.
  */
-function groundBox({ layer, prim, paint }: SceneNode, name: string): Box | undefined {
-  if (layer === "floor" && prim.t === "polygon" && !paint.stroke && OUTDOOR_LAYERS.includes(name)) {
+function groundOrder({ nodes, sizes }: Scene, room: DrawRoom) {
+  const moved = new Map<SceneNode, LayerGroup>();
+  const extra: LayerGroup[] = [];
+  const base = new Map<string, number>();
+  const index = () => ({ bounds: emptyBox(), grid: new GridIndex<GroundFill>(4000, true) });
+  // Reserve the original slots first. A new ground layer can appear after a split.
+  const groups = OUTDOOR_LAYERS.map(index);
+  const exhausted = Symbol();
+  function pay(reads: number) {
+    if (room.units < reads / 64) {
+      room.units = 0;
+      throw exhausted;
+    }
+    room.units -= reads / 64;
+  }
+
+  function extent(ring: Point[]) {
+    pay(ring.length);
     const box = emptyBox();
-    for (const point of prim.pts) grow(box, point);
+    for (const p of ring) grow(box, p);
     return box;
   }
-  if (layer === "furniture" && name === SITE_LAYER && prim.t === "line") {
-    const box = emptyBox();
-    grow(box, prim.a);
-    grow(box, prim.b);
-    return box;
+
+  function covered(first: number, ring: Point[], box: Box): boolean {
+    for (let i = groups.length - 1; i > first; i--) {
+      pay(1);
+      const { bounds, grid } = groups[i]!;
+      if (!boxesMeet(bounds, box)) continue;
+      if (!grid.takesFallback(box)) pay(grid.rangeCells(box) * CELL_WALK_READS);
+      let hit = false;
+      grid.forEachBucket(
+        box,
+        (bucket) => {
+          if (hit) return;
+          pay(bucket.length);
+          for (const fill of bucket) {
+            if (fill.tested === box || !boxesMeet(fill.box, box)) continue;
+            fill.tested = box;
+            // Two ring scans, edge pairs and both directions of containment
+            // (vertices and midpoints). An edge shared by two tints is clear.
+            const a = ring.length;
+            const b = fill.ring.length;
+            pay(4 * (a + b) + 5 * a * b);
+            if (polygonsOverlap(ring, fill.ring, VERTEX_EPS)) {
+              hit = true;
+              return;
+            }
+          }
+        },
+        pay,
+      );
+      if (hit) return true;
+    }
+    return false;
+  }
+
+  try {
+    for (const pass of ["floor", "furniture", "labels"] as const) {
+      pay(nodes.length);
+      for (let i = 0; i < nodes.length; i++) {
+        const node = nodes[i]!;
+        if (node.layer !== pass) continue;
+        const layer = layerOf(node);
+        if (!OUTDOOR_LAYERS.includes(layer)) continue;
+        pay(8);
+        if (pass === "floor" && !base.has(layer)) base.set(layer, base.size);
+        const first = base.get(layer);
+        if (first === undefined) continue; // This layer already opens above every floor.
+        const { prim, paint } = node;
+        let ring: Point[];
+        if (prim.t === "line") {
+          // Butt caps. Half the pen can be inside a lawn even with the centre on its edge.
+          ring = segmentRectangle(prim.a, prim.b, effWidth(node, sizes), [0, 0]);
+        } else if (prim.t === "text") {
+          pay(prim.value.length);
+          ring = textBox(prim, inkExtent(prim).w).rect;
+        } else if (prim.t === "polygon" && paint.fill !== "none") {
+          ring = prim.pts;
+        } else if (prim.t === "path") {
+          // The soil hatch carries the tessellated contour of a curved band.
+          const hatch = nodes[i + 1]?.prim;
+          if (hatch?.t !== "hatch") continue;
+          ring = hatch.region[0]!;
+        } else if (prim.t === "hatch" || prim.t === "polygon") {
+          // An outdoor tint, its pattern and its matching outline paint one
+          // surface. Keep those together, including along a shared boundary.
+          const part = moved.get(nodes[i - 1]!);
+          if (part?.layer === layer) moved.set(node, part);
+          continue;
+        } else continue;
+
+        const box = extent(ring);
+        let target = first;
+        let hidden = covered(first, ring, box);
+        // A soil band carries its stroke on the tint itself. Its pen can
+        // cross into a pond that just touches the unpainted contour.
+        if (!hidden && paint.stroke && prim.t !== "line") {
+          pay(8 * ring.length);
+          hidden = ring.some((p, j) => {
+            const edge = segmentRectangle(p, ring[(j + 1) % ring.length]!, effWidth(node, sizes), [0, 0]);
+            return covered(first, edge, extent(edge));
+          });
+        }
+        if (hidden) {
+          let part = extra.at(-1);
+          if (part?.layer !== layer) {
+            pay(64);
+            part = { layer, elements: [] };
+            extra.push(part);
+            groups.push(index());
+          }
+          moved.set(node, part);
+          target = groups.length - 1;
+        }
+        // A retaining band is an annotation. It can move over paving, but
+        // adding one must not regroup other marks such as balcony rails.
+        if (pass === "floor" && prim.t === "polygon" && !paint.stroke) {
+          const { bounds, grid } = groups[target]!;
+          pay(ring.length + fillReads(box, grid.cellSize));
+          for (const p of ring) grow(bounds, p);
+          grid.insert(box, { box, ring });
+        }
+      }
+    }
+    return { moved, extra };
+  } catch (error) {
+    // As for knockout masks, losing a refinement must not lose the drawing.
+    // Discard the whole page's plan, including any parts already reserved.
+    if (error !== exhausted) throw error;
+    return undefined;
   }
 }
 
-/** Serialize a {@link Scene}, returning "" if ordering its ground exhausts the drawing budget. */
+/** Serialize a {@link Scene}. */
 export function renderSvg(scene: Scene, opts: CompileOptions = {}, room?: DrawRoom): string {
   const THEME = scene.theme;
   const sizes = scene.sizes;
@@ -544,13 +668,9 @@ export function renderSvg(scene: Scene, opts: CompileOptions = {}, room?: DrawRo
   // Background
   out.push(`<rect x="${fmt(vbX)}" y="${fmt(vbY)}" width="${fmt(vbW)}" height="${fmt(vbH)}" fill="${THEME.bg}"/>`);
 
-  // Usually one Inkscape group per CAD layer, in order of first appearance. Reuse
-  // the latest group unless that would put a ground fill or fence under a later fill.
   const groups: LayerGroup[] = [];
-  const latest = new Map<string, LayerGroup>();
-  // All fills precede the furniture pass. Only fence strokes that cross one
-  // need its extra group. Keep distant strokes and labels in their old layer.
-  let fences: LayerGroup | undefined;
+  const original = new Map<string, LayerGroup>();
+  const order = scene.view ? undefined : groundOrder(scene, room ?? { units: MAX_DRAW_UNITS });
   // An axonometric's node order IS a painter's algorithm, far to near, so it goes into
   // ONE flat bucket instead — see the guard below.
   const flat: string[] = [];
@@ -560,33 +680,13 @@ export function renderSvg(scene: Scene, opts: CompileOptions = {}, room?: DrawRo
       const lyr = layerOf(node);
       let bucket = flat;
       if (!scene.view) {
-        const box = groundBox(node, lyr);
-        let group = latest.get(lyr);
-        if (box && group) {
-          for (let i = groups.length - 1; i > group.index; i--) {
-            // Reserve the group and its entire list before scanning, even on a hit.
-            // 64 box reads per drawing unit, shared across all pages. Edge-adjacent
-            // paving stays put. A horizontal or vertical line inside a fill meets it.
-            const fills = groups[i]!.fills;
-            if (room) {
-              room.units -= (1 + fills.length) / 64;
-              if (room.units < 0) return "";
-            }
-            if (fills.some((b) => boxesMeet(b, box))) {
-              group = pass === "furniture" ? fences : undefined;
-              if (!group && room && --room.units < 0) return ""; // one extra group
-              break;
-            }
-          }
-        }
+        let group = original.get(lyr);
         if (!group) {
-          group = { layer: lyr, index: groups.length, fills: [], elements: [] };
+          group = { layer: lyr, elements: [] };
           groups.push(group);
-          if (box && pass === "furniture" && latest.has(lyr)) fences = group;
-          else latest.set(lyr, group);
+          original.set(lyr, group);
         }
-        if (box && pass === "floor") group.fills.push(box);
-        bucket = group.elements;
+        bucket = (order?.moved.get(node) ?? group).elements;
       }
       let el = serialize(node, sizes);
       const mask = knockout?.maskOf.get(node);
@@ -636,6 +736,7 @@ export function renderSvg(scene: Scene, opts: CompileOptions = {}, room?: DrawRo
       }
       bucket.push(el);
     }
+    if (pass === "floor" && order) for (const part of order.extra) groups.push(part);
   }
   if (scene.view) {
     // **The layer grouping RE-ORDERS nodes within a pass**, and an axonometric cannot
@@ -654,7 +755,7 @@ export function renderSvg(scene: Scene, opts: CompileOptions = {}, room?: DrawRo
       let part = (parts.get(layer) ?? 0) + 1;
       // A plugin may already own a numbered name. Each skipped name belongs
       // to a distinct group, and this layer never tests the same number twice.
-      while (part > 1 && latest.has(`${layer}-${part}`)) part++;
+      while (part > 1 && original.has(`${layer}-${part}`)) part++;
       parts.set(layer, part);
       const id = part === 1 ? layer : `${layer}-${part}`;
       out.push(`<g id="${id}" inkscape:groupmode="layer" inkscape:label="${layer}">`);

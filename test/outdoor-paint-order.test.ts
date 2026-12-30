@@ -1,5 +1,6 @@
 /** Outdoor fills and fences keep their paint order across SVG layer groups (RM9.735). */
 
+import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { compile, describe } from "../src/index.js";
 import { renderSvg } from "../src/backends/svg.js";
@@ -148,18 +149,170 @@ fence id=far { (5000,500) (6000,500) }`),
   expect(first.match(/<line /g)).toHaveLength(4);
 });
 
-it("reserves the complete list and the extra group before splitting", () => {
-  const scene = compile(
+it("falls back to the original order if the page runs out of work partway through", () => {
+  const scene = compile(plan(wet)).scene!;
+  for (const units of [0, 1, 2]) {
+    const svg = renderSvg(scene, {}, { units });
+    expect(hatches(svg)).toEqual(["deck", "water", "grass"]);
+    expect(groups(svg).some(([id]) => id === "L-SITE-2")).toBe(false);
+  }
+});
+
+it("keeps the name and the area above a pond moved past their original layer", () => {
+  const svg = draw(
+    plan(`outdoor deck at (20000,0) size 1000x1000
+outdoor lawn at (0,0) size 10000x8000 label "Lawn"
+outdoor water at (3000,2500) size 4000x3000`),
+  );
+  const pond = svg.indexOf('fill="url(#hatch-water)"');
+  expect(pond).toBeGreaterThan(0);
+  for (const label of ["Lawn", "80.0 m²"]) expect(svg.indexOf(`>${label}</text>`)).toBeGreaterThan(pond);
+});
+
+it("keeps the balcony rail on top of a later lawn", () => {
+  const svg = draw(
+    plan(`outdoor balcony at (0,0) size 3000x2000 rail top
+${lawn}`),
+  );
+  const rail = svg.split('<g id="A-FLOR-BALC-2"')[1]?.split("</g>")[0];
+  expect(rail?.match(/<line /g)).toHaveLength(6);
+  expect(svg.indexOf('<g id="A-FLOR-BALC-2"')).toBeGreaterThan(svg.indexOf('fill="url(#hatch-grass)"'));
+});
+
+it.each(["up", "down"])("keeps the %s arrow label above a lawn", (direction) => {
+  const svg = draw(
+    plan(`outdoor paving at (0,0) size 3000x2000 steps ${direction} right risers 2 going 300
+outdoor lawn at (0,0) size 4000x2500`),
+  );
+  const grass = svg.indexOf('fill="url(#hatch-grass)"');
+  expect(grass).toBeGreaterThan(0);
+  expect(svg.indexOf(direction === "down" ? ">DN</text>" : ">UP</text>")).toBeGreaterThan(grass);
+});
+
+it("keeps the retaining wall's tint and soil hatch together above the water", () => {
+  const svg = draw(
+    plan(`outdoor lawn at (5000,0) size 1000x1000
+outdoor water at (0,0) size 4000x4000
+wall id=w garden thickness 200 retaining right { (500,2000) (3500,2000) }`),
+  );
+  expect(hatches(svg).slice(0, 3)).toEqual(["grass", "water", "soil"]);
+  const band = svg.split('<g id="L-PLNT-2"')[1]?.split("</g>")[0];
+  expect(band).toContain("<polygon ");
+  expect(band).toContain('fill="url(#hatch-soil)"');
+});
+
+it.each([2100, 2096])("counts just the painted half-width of a soil band by a %i mm pond", (depth) => {
+  // The band starts at y=2100. Its 6.93 mm outline reaches into the first pond only.
+  const svg = draw(
+    plan(`outdoor lawn at (5000,0) size 1000x1000
+outdoor water at (0,0) size 4000x${depth}
+wall id=w garden thickness 200 retaining right { (500,2000) (3500,2000) }`),
+  );
+  expect(hatches(svg).slice(0, 3)).toEqual(depth === 2100 ? ["grass", "water", "soil"] : ["grass", "soil", "water"]);
+});
+
+it("moves a curved soil band and its hatch as one", () => {
+  const svg = draw(
+    plan(`outdoor lawn at (5000,0) size 1000x1000
+outdoor water at (0,0) size 4000x4000
+wall id=w garden thickness 200 retaining right { (500,2000) arc (3500,2000) radius 3000 cw }`),
+  );
+  const band = svg.split('<g id="L-PLNT-2"')[1]?.split("</g>")[0];
+  expect(band).toContain(" A ");
+  expect(band).toContain('fill="url(#hatch-soil)"');
+});
+
+it("leaves a diagonal stroke clear of the lawn across the slanted edge of its box", () => {
+  const svg = draw(
+    plan(`${deck}
+outdoor lawn polygon (0,0) (3000,0) (0,3000)
+fence { (500,2800) (2800,500) }`),
+  );
+  expect(groups(svg).map(([id]) => id)).toEqual(["L-SITE", "L-PLNT"]);
+});
+
+it("inserts the raised fence before the furniture layer, below the tree", () => {
+  const svg = draw(
+    plan(`furniture sofa at (7000,0) size 1200x800
+${hidden}
+furniture id=oak tree at (1200,700) size 600x600`),
+    true,
+  );
+  expect(groups(svg).map(([id]) => id)).toEqual(["L-SITE", "L-PLNT", "L-SITE-2", "A-FURN"]);
+  expect(svg.indexOf('data-arch-id="oak"')).toBeGreaterThan(svg.indexOf('<g id="L-SITE-2"'));
+});
+
+it.each(
+  placements(`${yard}
+fence { (500,0) (2500,0) }`),
+)("counts the half of a rail inside the lawn (placement %#)", (source) => {
+  const raised = draw(source).split('<g id="L-SITE-2"')[1]?.split("</g>")[0];
+  expect(raised?.match(/<line /g)).toHaveLength(5);
+});
+
+it("raises both rails on the boundaries between the row houses' gardens", () => {
+  const svg = draw(readFileSync("examples/showcase/row-houses.arch", "utf8"));
+  const grass = svg.lastIndexOf('fill="url(#hatch-grass)"');
+  expect(grass).toBeGreaterThan(0);
+  for (const x of [6000, 18000]) {
+    expect(svg.indexOf(`<line x1="${x}" y1="-125" x2="${x}" y2="-3500"`)).toBeGreaterThan(grass);
+  }
+});
+
+it("leaves a pond and a diagonal fence in the notch of a lawn in their original layer", () => {
+  const svg = draw(
+    plan(`${deck}
+outdoor lawn polygon (0,0) (3000,0) (3000,1000) (1000,1000) (1000,3000) (0,3000)
+outdoor water at (1000,1000) size 2000x2000
+fence { (1300,2700) (2700,1300) }`),
+  );
+  expect(groups(svg).map(([id]) => id)).toEqual(["L-SITE", "L-PLNT"]);
+});
+
+it("returns to the original group for a distant pond after an overlap", () => {
+  const svg = draw(
     plan(`${yard}
-outdoor soil at (8000,0) size 1000x1000
-outdoor water at (0,0) size 3000x2000`),
-  ).scene!;
-  // Water hits the first fill. Pay for the group and BOTH boxes, then one new group.
-  const room = { units: 1 + 3 / 64 };
-  expect(groups(renderSvg(scene, {}, room)).map(([id]) => id)).toEqual(["L-SITE", "L-PLNT", "L-SITE-2"]);
-  expect(room.units).toBe(0);
-  expect(renderSvg(scene, {}, { units: 1 + 2 / 64 })).toBe("");
-  expect(renderSvg(scene, {}, { units: 2 / 64 })).toBe("");
+outdoor paving at (0,0) size 3000x2000
+outdoor water at (7000,0) size 2000x2000`),
+  );
+  expect(hatches(svg)).toEqual(["deck", "water", "grass", "paving"]);
+});
+
+it.each([
+  "courtyard-home",
+  "garden-cottage",
+  ...[
+    "",
+    ".blueprint",
+    ".dark",
+    ".materials",
+    ".mono",
+    ".presentation",
+    ".rendered",
+    ".theme-from",
+    ".theme-override",
+  ].map((suffix) => `drafting-sheets${suffix}`),
+])("preserves the original ground groups in %s", (name) => {
+  const svg = draw(readFileSync(`examples/showcase/${name}.arch`, "utf8"));
+  const layers = groups(svg);
+  expect(layers.length).toBeGreaterThan(1);
+  for (const [id, label] of layers) expect(id).toBe(label);
+});
+
+it("draws 4,800 patches and 55 distant 36 m fences without exhausting the drawing budget", () => {
+  const svg = draw(
+    plan(`${deck}
+for i in 0..4800 { outdoor lawn at (i * 400,3000) size 100x100 }
+for j in 0..55 { fence picket { (0,200000) (36000,200000) } }`),
+  );
+  expect(hatches(svg)).toHaveLength(4801);
+  expect(
+    svg
+      .split('<g id="L-SITE"')[1]
+      ?.split("</g>")[0]
+      ?.match(/<line /g),
+  ).toHaveLength(55 * 62);
+  expect(groups(svg).map(([id]) => id)).toEqual(["L-SITE", "L-PLNT"]);
 });
 
 it("reserves an existing layer name even when that layer is drawn after the fence", () => {
@@ -192,20 +345,13 @@ ${body}
   }
 });
 
-it("shares the remaining drawing budget across pages and refuses the whole drawing on overflow", () => {
+it("keeps both pages when the drawing budget leaves no room to reorder", () => {
   const body = `${yard}\noutdoor water at (0,0) size 3000x2000`;
   const source = plan(`level 0 {\n${body}\n}\nlevel 1 {\n${body}\n}`);
-  // Six rectangles at nine units each. Reserve the rest for a layer, leaving
-  // just enough for one split per page, then one unit too little.
-  const drawWith = (left: number) =>
-    compileUncachedWithoutErrorCard(source, {}, undefined, () => ({
-      units: MAX_DRAW_UNITS - 6 * 9 - left,
-      diagnostics: [],
-    }));
-  expect(drawWith(3).pages).toHaveLength(2);
-  const refused = drawWith(2);
-  expect(refused.diagnostics).toContainEqual(expect.objectContaining({ code: "E_DRAWING_LIMIT", level: 1 }));
-  expect(refused.svg).toBe("");
-  expect(refused.pages).toBeUndefined();
-  expect(refused.scene).toBeUndefined();
+  const result = compileUncachedWithoutErrorCard(source, {}, undefined, () => ({
+    units: MAX_DRAW_UNITS - 6 * 9, // Reserve everything except the six rectangles.
+    diagnostics: [],
+  }));
+  expect(result.pages).toHaveLength(2);
+  for (const page of result.pages!) expect(hatches(page.svg)).toEqual(["deck", "water", "grass"]);
 });

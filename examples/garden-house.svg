@@ -93,6 +93,13 @@
 <text x="12600" y="19160" font-size="200" fill="#9a9488" text-anchor="middle" dominant-baseline="central" font-weight="600">Lawn</text>
 <text x="12600" y="19380" font-size="170" fill="#9a9488" text-anchor="middle" dominant-baseline="central">49.0 m²</text>
 </g>
+<g id="L-SITE-2" inkscape:groupmode="layer" inkscape:label="L-SITE">
+<line x1="19726" y1="17426" x2="14674" y2="17426" stroke="#9a9488" stroke-width="13"/>
+<line x1="18000" y1="17426" x2="18000" y2="17174" stroke="#9a9488" stroke-width="13"/>
+<line x1="16400" y1="17426" x2="16400" y2="17174" stroke="#9a9488" stroke-width="13"/>
+<line x1="14674" y1="17426" x2="14674" y2="13374" stroke="#9a9488" stroke-width="13"/>
+<line x1="14674" y1="17426" x2="14926" y2="17174" stroke="#9a9488" stroke-width="13"/>
+</g>
 <g id="A-FLOR-STRS" inkscape:groupmode="layer" inkscape:label="A-FLOR-STRS">
 <polygon points="7600,5600 8400,5600 8400,8800 7600,8800" fill="#f4f2ee" stroke="#6c6864" stroke-width="18"/>
 <line x1="7552" y1="7545.45" x2="8448" y2="7145.45" stroke="#a8a29a" stroke-width="18"/>
@@ -469,13 +476,6 @@
 <polygon points="10200,8050 10600,8050 10600,8650 10200,8650" fill="#f4f2ee" stroke="#6c6864" stroke-width="18"/>
 <line x1="10200" y1="8077" x2="10600" y2="8077" stroke="#a8a29a" stroke-width="13"/>
 <line x1="10200" y1="8614" x2="10600" y2="8614" stroke="#a8a29a" stroke-width="13"/>
-</g>
-<g id="L-SITE-2" inkscape:groupmode="layer" inkscape:label="L-SITE">
-<line x1="19726" y1="17426" x2="14674" y2="17426" stroke="#9a9488" stroke-width="13"/>
-<line x1="18000" y1="17426" x2="18000" y2="17174" stroke="#9a9488" stroke-width="13"/>
-<line x1="16400" y1="17426" x2="16400" y2="17174" stroke="#9a9488" stroke-width="13"/>
-<line x1="14674" y1="17426" x2="14674" y2="13374" stroke="#9a9488" stroke-width="13"/>
-<line x1="14674" y1="17426" x2="14926" y2="17174" stroke="#9a9488" stroke-width="13"/>
 </g>
 <g id="A-WALL" inkscape:groupmode="layer" inkscape:label="A-WALL">
 <path d="M 10400,13350 L 10400,13650 L 6600,13650 L 6600,13350 L 6750,13350 L 6750,11450 L 6850,11450 L 6850,13350 L 9150,13350 L 9150,12100 L 9250,12100 L 9250,13350 Z M 11150,4350 L 11150,4650 L 9250,4650 L 9250,5900 L 9150,5900 L 9150,4650 L 8500,4650 L 8500,4350 Z M 12050,4350 L 15300,4350 L 15300,4650 L 14100,4650 L 14100,8850 L 13900,8850 L 13900,8050 L 9250,8050 L 9250,10500 L 9150,10500 L 9150,6700 L 9250,6700 L 9250,7950 L 13900,7950 L 13900,4650 L 12050,4650 Z M 12200,13350 L 12500,13350 L 12500,13650 L 12200,13650 Z M 13700,13350 L 13850,13350 L 13850,10350 L 13900,10350 L 13900,9750 L 14100,9750 L 14100,10350 L 19350,10350 L 19350,4650 L 18300,4650 L 18300,4350 L 19650,4350 L 19650,10650 L 14150,10650 L 14150,13650 L 13700,13650 Z M 2350,13650 L 2350,7600 L 2650,7600 L 2650,8950 L 6750,8950 L 6750,6950 L 6850,6950 L 6850,10550 L 6750,10550 L 6750,9050 L 2650,9050 L 2650,13350 L 3000,13350 L 3000,13650 Z M 2350,4350 L 7500,4350 L 7500,4650 L 6850,4650 L 6850,6050 L 6750,6050 L 6750,4650 L 2650,4650 L 2650,6000 L 2350,6000 Z M 5000,13350 L 5600,13350 L 5600,13650 L 5000,13650 Z" fill="url(#poche)" fill-rule="nonzero"/>
