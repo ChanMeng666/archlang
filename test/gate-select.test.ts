@@ -731,7 +731,11 @@ describe("check-quick.mjs refuses in a second what used to fail after minutes (R
         expect(r.stdout.trimEnd().split("\n").at(-1)).toBe(last);
       }
       const ran = calls().filter((line) => line.includes("vitest"));
-      for (const file of [api, reader, law]) expect(ran.filter((line) => line.includes(file)), file).toHaveLength(1);
+      for (const file of [api, reader, law])
+        expect(
+          ran.filter((line) => line.includes(file)),
+          file,
+        ).toHaveLength(1);
       for (const file of [corpus, author]) expect(ran.join(" ")).not.toContain(file);
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -2180,7 +2184,10 @@ ${added}`.split("\n");
       const p = planTests({ ROOT, files, inputs, changed, added, related: nearest(changed) });
       expect(p.picked).toEqual(expect.arrayContaining([added, reader, author]));
       for (const file of [corpus, law])
-        expect([...p.picked, ...p.unrunRegressions].filter((f) => f === file), file).toHaveLength(1);
+        expect(
+          [...p.picked, ...p.unrunRegressions].filter((f) => f === file),
+          file,
+        ).toHaveLength(1);
     }, 10_000);
 
     it("keeps every pre-RM9.817 pick for the same edits and spends only spare hand-written seconds", () => {
