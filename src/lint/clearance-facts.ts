@@ -145,7 +145,9 @@ export interface DoorwayFact {
    *  in the reveal or within 1 mm of either face. Absent for a connector with no edge. */
   clear_width_mm?: number;
   /** `null` when the approach is not measured: a vehicle door (`"garage"`), a door on a stair landing,
-   *  above the furniture and with no column in it (`"landing"`), or no straight orthogonal host (`"host"`). */
+   *  above the furniture and with no column in it (`"landing"`), or no usable wall axis (`"host"`).
+   *  A straight wall must be horizontal or vertical. An arc's tangent may drift up to 30 mm
+   *  from either axis over the half-width and the approach from the centreline. */
   approach: ApproachFact | null;
   unmeasured?: "garage" | "landing" | "host";
   /** A cased opening wider than a doorway ({@link DOORWAY_WIDTH_MM}): the longest stretch of its

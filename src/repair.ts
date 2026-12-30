@@ -78,6 +78,7 @@
 import { resolvePlan } from "./resolve-full.js";
 import { NULL_WORLD, type World } from "./world.js";
 import { isServiceCounter } from "./lint/clearance-measure.js";
+import { inApproach } from "./lint/fixture-paste.js";
 import { inReachIn, landingFor, reachInRooms, storedBehind } from "./lint/reach-in-closet.js";
 import { wallPhraseOf, wallRef } from "./wall-ref.js";
 import { CLI_NAME } from "./command-name.js";
@@ -2799,8 +2800,17 @@ function placementChecks(ir: ResolvedPlan, standing: RFurniture[], stairs: reado
   const floorDoors = doors.filter((d) => !d.on);
   const lintCtx = buildLintContext(ir, DEFAULT_RULESET, LINT_RULES);
   type Landing = { c: RDoor | ROpening; at: BBox };
+  // An unmeasured approach can veto a proposed position, but supplies neither
+  // a measured conflict nor a rectangle to push an existing piece out of.
+  let curveReads = MAX_CURVE_READS;
+  const unmeasured: (RDoor | ROpening)[] = [];
   const landingOf = (c: RDoor | ROpening): Landing[] => {
     const at = doorLandingRect(c, DEFAULT_RULESET.doorwayLandingMm);
+    if (!at && c.host?.arc) {
+      // One entry per passage at most, bounded by the storey's element count.
+      curveReads--;
+      unmeasured.push(c);
+    }
     return at ? [{ c, at }] : [];
   };
   const doorLandings = floorDoors.filter((d) => !isGarageDoor(d)).flatMap(landingOf);
@@ -2878,7 +2888,6 @@ function placementChecks(ir: ResolvedPlan, standing: RFurniture[], stairs: reado
   };
 
   // Shared by every pass: past it, a piece among many curves is left where it stands.
-  let curveReads = MAX_CURVE_READS;
   const payCurves = (reads: number): boolean => {
     if (reads > curveReads) return false;
     curveReads -= reads;
@@ -2926,6 +2935,7 @@ function placementChecks(ir: ResolvedPlan, standing: RFurniture[], stairs: reado
     occupantOf,
     around,
     payCurves,
+    unmeasured,
     problem,
   };
 }
@@ -2987,6 +2997,7 @@ function repairStorey(
     occupantOf,
     around,
     payCurves,
+    unmeasured,
     problem,
   } = placementChecks(ir, irFurniture, stairs);
   // Rooms whose floor is a POLYGON, not the rectangle above. Every containment push
@@ -3285,6 +3296,22 @@ function repairStorey(
         else note(p.id, cycleNote, spanOf(p.id, p.f.span));
         p.stuck = true;
         continue;
+      }
+      if (unmeasured.length) {
+        const candidate = { ...at, ...next };
+        const unsafe = (c: RDoor | ROpening) =>
+          !(c.kind === "opening" && isServiceCounter(p.f.category)) &&
+          inApproach(c, candidate, DEFAULT_RULESET.doorwayLandingMm) &&
+          !storedBehind(lintCtx, c, candidate);
+        if (!payCurves(unmeasured.length) || unmeasured.some(unsafe)) {
+          note(
+            p.id,
+            heldPosition("cannot rule out blocking an unmeasured approach on a curved wall"),
+            spanOf(p.id, p.f.span),
+          );
+          p.stuck = true;
+          continue;
+        }
       }
       // Circulation guard: reject a move that would newly pinch a walk below the
       // threshold, terminating this piece like an "ambiguous" fix (report, don't guess).

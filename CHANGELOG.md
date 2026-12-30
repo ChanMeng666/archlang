@@ -137,6 +137,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   openings. The `north` message gives the range. We corrected the messages for `E_FURN_ROTATE` and
   `E_DOOR_LIFT`, the explanations for `E_INTENT_NOT_ADJACENT` and `E_IMPORT_OUTSIDE_ROOT`,
   and the furniture syntax (`rotate <deg>`).
+- On curved walls, doorway and exit checks now follow the wall at the door. They report the
+  check as skipped when the wall there is too slanted. Placement hints avoid those approaches.
+  Furniture checks follow openings across two arcs of the same circle and measure each remaining
+  piece of wall separately. The roof check identifies the rooms beside a skipped curved opening.
 
 ### Internal
 

@@ -33,7 +33,7 @@ import type { WallSegment } from "../geometry.js";
 import { type Arc, arcContainsRay, distPointToArc } from "../geometry/arc.js";
 import { costedOverlapIndex } from "../geometry/grid-index.js";
 import { type BBox, rectsOverlap } from "../geometry/rect.js";
-import { doorLandingRect } from "../geometry/door-rects.js";
+import { doorLandingRect, spanAxis } from "../geometry/door-rects.js";
 import { pointInRoomBox } from "../analyze.js";
 import { rectOf } from "../analyze/size-rect.js";
 import type { RColumn, RDoor, RFurniture, ROpening, RRoom, RStair, RWindow } from "../ir.js";
@@ -59,9 +59,8 @@ export interface ApproachBlock {
 
 /** The clear depth a footprint leaves in the approach of `d`, whose landing is `depth` deep. */
 function gapInto(d: RDoor | ROpening, depth: number): (r: BBox) => number {
-  // The host is orthogonal (a landing exists at all only then — see `doorLandingRect`), so the
-  // approach runs across the wall on one axis, measured from the face on the blocker's side.
-  const horiz = d.host!.a.y === d.host!.b.y;
+  // Measure across the same landing, from the face on the blocker's side.
+  const horiz = spanAxis(d, depth) === "x";
   const half = d.host!.thickness / 2;
   return (r) =>
     horiz ? approachGapMm(d.at.y, half, r.y, r.y + r.h, depth) : approachGapMm(d.at.x, half, r.x, r.x + r.w, depth);
@@ -110,9 +109,8 @@ export function blockedApproach(
   const depth = rules.doorwayLandingMm;
   const landing = doorLandingRect(d, depth);
   if (!landing) {
-    // No host (`W_DOOR_OFF_WALL`'s or `W_OPENING_OFF_WALL`'s report), or an angled or curved
-    // host: not measured.
-    if (d.host && !raised) skip("unsupported-host-geometry");
+    // No host, or the wall at this opening runs too far off either axis.
+    if (d.host && !raised) skip("unsupported-host-geometry", undefined, undefined, d.host);
     return null;
   }
   const gapOf = gapInto(d, depth);
