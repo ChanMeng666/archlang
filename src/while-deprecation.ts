@@ -31,15 +31,19 @@
  * newly gained warnings unrelated to this deprecation.
  */
 
-import type { ComponentDef, PlanNode, Statement } from "./ast.js";
+import type { PlanNode, Statement } from "./ast.js";
 import type { Diagnostic } from "./diagnostics.js";
+
+// Keep parser provenance on the existing pass over all statement bodies.
+export const pluginStatements = new WeakSet<Statement>();
 
 /** Walk one statement list, emitting `W_WHILE_DEPRECATED` on every `while` and
  *  `W_REASSIGN_DEPRECATED` on every `assign` not lexically inside a `while` body.
  *  Recurses into every nested body (`if`/`for`/`while`/`zone`/`level`); `inWhile`
  *  stays true for everything nested under a `while`, however deep. */
-function walk(body: readonly Statement[], diag: (d: Diagnostic) => void, inWhile: boolean): void {
+function walk(body: readonly Statement[], diag: (d: Diagnostic) => void, inWhile: boolean, plugin = false): void {
   for (const stmt of body) {
+    if (plugin) pluginStatements.add(stmt);
     switch (stmt.kind) {
       case "while": {
         const cond = stmt.cond;
@@ -51,7 +55,7 @@ function walk(body: readonly Statement[], diag: (d: Diagnostic) => void, inWhile
           message: `"while" is deprecated and will be removed in a future major version.`,
           hints: [`Use "for ${varName} in A..B { … }" for a counted loop.`],
         });
-        walk(stmt.body, diag, true);
+        walk(stmt.body, diag, true, pluginStatements.has(stmt));
         break;
       }
       case "assign":
@@ -66,17 +70,13 @@ function walk(body: readonly Statement[], diag: (d: Diagnostic) => void, inWhile
         }
         break;
       case "if":
-        walk(stmt.then, diag, inWhile);
-        if (stmt.else) walk(stmt.else, diag, inWhile);
+        walk(stmt.then, diag, inWhile, pluginStatements.has(stmt));
+        if (stmt.else) walk(stmt.else, diag, inWhile, pluginStatements.has(stmt));
         break;
       case "for":
-        walk(stmt.body, diag, inWhile);
-        break;
       case "zone":
-        walk(stmt.body, diag, inWhile);
-        break;
       case "level":
-        walk(stmt.body, diag, inWhile);
+        walk(stmt.body, diag, inWhile, pluginStatements.has(stmt));
         break;
       default:
         break;
@@ -89,9 +89,5 @@ function walk(body: readonly Statement[], diag: (d: Diagnostic) => void, inWhile
  *  attaches a `fixes` array — see this module's header. */
 export function checkWhileDeprecation(plan: PlanNode, diag: (d: Diagnostic) => void): void {
   walk(plan.body, diag, false);
-  for (const def of plan.components.values()) walkComponent(def, diag);
-}
-
-function walkComponent(def: ComponentDef, diag: (d: Diagnostic) => void): void {
-  walk(def.body, diag, false);
+  for (const def of plan.components.values()) walk(def.body, diag, false);
 }

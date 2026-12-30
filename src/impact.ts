@@ -237,7 +237,7 @@ import {
   keyOf,
   pairFurniture,
   reservePluginValue,
-  reserveStatement,
+  reservePluginStatements,
   sameCoordinate,
   sameFingerprint,
   type IdDeltas,
@@ -268,7 +268,7 @@ import {
   type PlainOpening,
   removedKey,
 } from "./pair-openings.js";
-import { isPluginStatement, parse } from "./parser.js";
+import { parse } from "./parser.js";
 import { compileUncached } from "./compile-uncached.js";
 import { SCENE_MEMO_MAX } from "./scene-memo.js";
 import { expectScene } from "./scene-memo-read.js";
@@ -725,9 +725,6 @@ function readSide(source: string, opts: ImpactOptions, compiled?: readonly Diagn
     levels,
     ...emptyIndexes(),
   };
-  if (!ir) return side;
-  side.index = plan ? indexStatements(plan, opts.plugins) : undefined;
-  readDepends(side, ir);
   return side;
 }
 
@@ -852,26 +849,24 @@ export const derivedWallKey = (id: string): string => `wall\u0000${id}`;
  * the partial indexes before pairing, including furniture and roof re-keying.
  * `roofs` false leaves them out: a storey above the lowest has its own in `roofs`. */
 function indexElements(side: Side, opts: ImpactOptions, roofs = true): void {
-  const { ir, index, levels } = side;
+  const { ir, plan, levels } = side;
   if (!ir) return;
+  if (roofs && plan) {
+    side.index = indexStatements(plan, opts.plugins);
+    readDepends(side, ir);
+  }
+  const { index } = side;
   const statementKey = (s: Statement) => {
     const hit = side.statementKeys.get(s);
     if (hit !== undefined) return hit;
-    if (isPluginStatement(s)) reserveStatement(s);
-    else chargeSteps(1);
+    chargeSteps(1);
     const text = keyOf(s);
     side.statementKeys.set(s, text);
     return text;
   };
   const sharedKeys = new Map<StripNode, string>();
   for (const e of ir.elements as ResolvedElement[]) {
-    if (e.kind === "walls") {
-      // No element key, but the binding trace still reads this directive.
-      const s = index?.statement(e.span, e._file);
-      if (s && isPluginStatement(s)) statementKey(s);
-      continue;
-    }
-    if (e.kind === "wall" || side.kind.has(e.id)) continue;
+    if (e.kind === "walls" || e.kind === "wall" || side.kind.has(e.id)) continue;
     // The lowest storeys' comparison reads a whole-plan mark, whatever number each has (RM9.509).
     if (!roofs && (isRoofKind(e.kind) || index?.planLevelOnly(e.kind))) continue;
     side.kind.set(e.id, e.kind);
@@ -1074,6 +1069,10 @@ export function impactOf(
     seen.after = B.levels;
   }
   const elements = withStepMeter(0, () => {
+    if (opts.plugins?.length) {
+      reservePluginStatements(A.plan);
+      reservePluginStatements(B.plan);
+    }
     indexElements(A, beforeOpts);
     indexElements(B, opts);
   });
