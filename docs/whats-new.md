@@ -623,7 +623,9 @@ A rectangle names its sides instead, as a balcony does: `void at (5000,2000) siz
 
 ## Playground knobs
 
-In the [playground](https://playground.archlang.uk/), every top-level `let` whose value is a positive number literal gets a slider, from 40 % below to 40 % above the written value, on the plan's grid. Moving it rewrites that number and no other byte of the source, and the drawing follows the drag. A value that does not compile snaps back. `examples/knob-flat.arch` is written for it: three `let`s size the whole flat, the rooms are placed by relation and the walls come from the rooms, so every combination of the three compiles with no error and no lint finding.
+In the [playground](https://playground.archlang.uk/), a top-level `let` can get a slider for a positive number literal, bare or in mm, cm or m. Declare it once and leave it unassigned. The range is roughly 40% each way, rounded to whole steps. Lengths step by the grid (50 mm by default) and need room for a positive value on each side. Counts step by one and stay at least one.
+
+For example, `grid 100 let D = 100 let N = 2 let W = 3000` gives no slider for `D`, a count from 1 to 3 for `N` and a length from 1800 to 4200 for `W`. Dragging changes only that number. A value that does not compile snaps back. `examples/knob-flat.arch` is written for it: three `let`s size the whole flat, the rooms are placed by relation and the walls come from the rooms, so every combination of the three compiles with no error and no lint finding.
 
 ```arch
 plan "Knob room" {
@@ -691,7 +693,7 @@ The playground, the MCP servers and the `<arch-plan>` element read no files, so 
 
 ## The diagnostic limit
 
-`compile()` and `describe()` report at most 500 diagnostics, then one `E_DIAGNOSTIC_LIMIT` or `W_DIAGNOSTIC_LIMIT` at the byte past the last one kept; the lexer and parser stop collecting there. The limit is the error when any diagnostic, kept or dropped, is an error, so a plan that only floods warnings still draws. A code that stopped the work, such as `E_STEP_LIMIT` or `E_DRAWING_LIMIT`, is never dropped. A plan with 500 or fewer diagnostics is reported exactly as before.
+`compile()` and `describe()` report at most 500 diagnostics, then one `E_DIAGNOSTIC_LIMIT` or `W_DIAGNOSTIC_LIMIT` at the end of the last ordinary diagnostic kept, in UTF-16 code units (end of source without a local span); the lexer and parser stop collecting there. The limit is the error when any diagnostic, kept or dropped, is an error, so a plan that only floods warnings still draws. A code that stopped the work, such as `E_STEP_LIMIT` or `E_DRAWING_LIMIT`, is never dropped. A plan with 500 or fewer diagnostics is reported exactly as before.
 
 ## Impact on a broken plan
 

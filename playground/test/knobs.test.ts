@@ -9,6 +9,18 @@ const knobsOf = (src: string) => extractKnobs(src, compile(src, { noCache: true 
 const plan = (body: string, grid = "grid 50") => `plan "K" {\n  units mm\n  ${grid}\n${body}\n}\n`;
 
 suite("extractKnobs", () => {
+  it("replays the documented count and short length on a 100 mm grid", () => {
+    const doc = readFileSync(new URL("../../docs/whats-new.md", import.meta.url), "utf8");
+    const example = doc.split("## Playground knobs")[1]!.split("`grid 100 ")[1]?.split("`")[0];
+    expect(example).toBe("let D = 100 let N = 2 let W = 3000");
+    const src = plan(`${example} room at (0,0) size W x 3000`, "grid 100");
+    expect(compile(src).errors).toEqual([]);
+    expect(knobsOf(src).map(({ name, min, max, step }) => [name, min, max, step])).toEqual([
+      ["N", 1, 3, 1],
+      ["W", 1800, 4200, 100],
+    ]);
+  });
+
   it("reads parametric's plain numbers, with their comments as labels, and skips the rest", () => {
     const knobs = knobsOf(example("parametric"));
     expect(knobs.map((k) => k.name)).toEqual(["WALL", "W", "H", "DOOR", "WIN", "COUNT"]);

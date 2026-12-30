@@ -24,7 +24,7 @@ export interface Polygon {
 
 export type Provenance = "authored" | "derived" | "default" | "user-param";
 
-/** The plan element a Scene3D item was read from. `span` is its byte span in the source. */
+/** The plan element a Scene3D item was read from. `span` is its UTF-16 span in the source. */
 export interface Source {
   kind: string;
   id: string;

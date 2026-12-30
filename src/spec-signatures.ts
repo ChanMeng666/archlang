@@ -326,7 +326,7 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
   "furniture": {
     "forms": [
       {
-        "usage": "furniture [id=…] <category> (at (x,y) | against wall <id|category> [segment <n>] [offset <mm>] [side left|right] | against <room>.<edge> [offset <mm>] | in <roomId> (centered | anchor <a> [flush] [inset <mm>])) [size <W>x<H>] [label \"…\"] [rotate 0|90|180|270 | facing <id>] [mirror] [clear front|sides <mm>] [in <roomId>]",
+        "usage": "furniture [id=…] <category> (at (x,y) | against wall <id|category> [segment <n>] [offset <mm>] [side left|right] | against <room>.<edge> [offset <mm>] | in <roomId> (centered | anchor <a> [flush] [inset <mm>])) [size <W>x<H>] [label \"…\"] [rotate <deg> | facing <id>] [mirror] [clear front|sides <mm>] [in <roomId>]",
         "params": [
           {
             "name": "id",
@@ -356,7 +356,7 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
           },
           {
             "name": "rotate|facing",
-            "syntax": "rotate 0|90|180|270 | facing <id>",
+            "syntax": "rotate <deg> | facing <id>",
             "required": false,
             "placements": [
               "at (x,y)",

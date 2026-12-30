@@ -122,7 +122,7 @@ export function renderCompileErrorSvg(source: string, diagnostics: Diagnostic[])
  * "+K more" line. Height is computed from the content, so output is stable.
  *
  * @param source       The source that produced `diagnostics` (used only to
- *                      resolve byte spans to `line:col`; never rendered verbatim).
+ *                      resolve UTF-16 spans to `line:col`; never rendered verbatim).
  * @param diagnostics  The problems to display (errors and/or warnings).
  * @param opts         Width / max rows / theme overrides.
  * @param fixOf        A code's catalogued fix, or `undefined` for none.

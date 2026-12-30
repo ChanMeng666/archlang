@@ -23,8 +23,8 @@ export const INTENT_ENTRIES = defineEntries({
   E_INTENT_NOT_ADJACENT: e(
     "Two rooms the brief wants adjacent share no interior door.",
     "An intent `adjacency` edge names two concepts (e.g. hall ↔ bathroom) that are not joined by an interior door or cased opening in the plan's modeled connectivity.",
-    "On a long enough shared wall, try `door between <a> and <b> at center width 800` or `opening between <a> and <b> at center width 800`. If they share none (a room between them, or only a corner), no door can join them: move or resize one first, or accept the way through the room between; `validate --intent --feedback` says which, from the rooms' own geometry. Advisory tier: this is scored and reported by `validateIntent` but does NOT fail `ok` (gate: false) — one-shot topology is what the loop tools address.",
-    "door on wall_hall_bath at 50% width 800   # connect the hall to the bathroom",
+    "On a long enough shared wall, try `door between a and b at center width 900` or `opening between a and b at center width 800`. If they share none (a room between them, or only a corner), no door can join them: move or resize one first, or accept the way through the room between; `validate --intent --feedback` says which, from the rooms' own geometry. Advisory tier: this is scored and reported by `validateIntent` but does NOT fail `ok` (gate: false) — one-shot topology is what the loop tools address.",
+    "door between a and b at center width 900",
   ),
   E_INTENT_NO_DOOR: e(
     "The plan has no modeled entrance, so `reachable` cannot hold.",

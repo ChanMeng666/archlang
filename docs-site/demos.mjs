@@ -230,7 +230,7 @@ function sizeOf(svg) {
   return { width: PICTURE_WIDTH, height: Math.round((PICTURE_WIDTH * box[3]) / box[2]) };
 }
 
-/** 1-based line and column of a byte offset (the editor's own count, `offsetToPosition`, plus one). */
+/** 1-based line and column of a UTF-16 offset (the editor's own count, `offsetToPosition`, plus one). */
 function lineCol(text, offset) {
   const before = text.slice(0, offset).split("\n");
   return { line: before.length, col: before[before.length - 1].length + 1 };

@@ -31,19 +31,9 @@
  *    constant at all but *the host wall's own height*, and the constant here is only the
  *    value that falls out when the wall is the default one.
  *
- * **There is no slab thickness in v1.** A storey height is floor-to-floor and a wall runs
- * the full storey; separating structural depth from clear height needs a second number and
- * a rule for which one every consumer means, and inventing that without a consumer is how a
- * datum becomes a feature. Deferred by name.
- *
- * ## The gating rule
- *
- * `describe()` emits its height keys **only when the plan authored at least one height
- * clause** — anywhere: a wall, a level, an opening, an imported module. {@link
- * plansAuthorHeights} is the single predicate that decides, and it is the reason the
- * byte-identity law holds for every plan written before this layer existed. It is the
- * `describe().doors[].kind` precedent (present only when not the default) applied to a
- * whole block rather than one field.
+ * {@link plansAuthorHeights} controls opening heights in `describe()` and vertical height
+ * fields in Plan JSON. A slab, clear height, datum, ground level or terrain can also
+ * make `describe()` report the storey's `heights` block with default heights.
  */
 
 import type { DoorNode, LevelNode, OpeningNode, PlanNode, Statement, WallNode, WindowNode } from "./ast.js";

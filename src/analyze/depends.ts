@@ -149,7 +149,7 @@ export interface DependsUnknown {
    * carries no span that finds the statement it came from, so it has no `span` either.
    */
   reason: "reads-undeclared" | "reads-invalid" | "no-statement";
-  /** Its statement's byte span (absent on `no-statement`), in `file` when imported. */
+  /** Its statement's UTF-16 span (absent on `no-statement`), in `file` when imported. */
   span?: [number, number];
   file?: string;
 }

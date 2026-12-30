@@ -466,7 +466,7 @@ export const door: ElementDef = {
     const lift: Pick<DoorNode, "lift" | "liftHigh" | "liftSpan"> = {};
     const landing: Pick<DoorNode, "landing"> = {};
     const heights: OpeningHeightClauses = {};
-    // `slide left|right` — which way the panel travels. Its byte span (or the zero-width point
+    // `slide left|right` — which way the panel travels. Its UTF-16 span (or the zero-width point
     // where one could be inserted: the end of the placement or of `width`, `wall`, `hinge` or
     // `swing`, whichever is latest) is recorded so `W_POCKET_RUN`'s reverse-slide fix can
     // rewrite exactly that clause. Same shape as `FurnitureNode.rotateSpan`, with one

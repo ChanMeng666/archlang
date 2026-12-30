@@ -1,5 +1,5 @@
 /**
- * Knobs (card P4, PS-D4): a slider for each plain number a plan names at its top level.
+ * Knobs (card P4, PS-D4): sliders for eligible top-level numeric literals.
  *
  * Pure: it reads the source text and the parse the compile already made (`compile().ast`, read and
  * never mutated) and returns text. A knob is a root-plan `let NAME = <literal>` whose expression is

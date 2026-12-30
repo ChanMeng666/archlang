@@ -57,9 +57,9 @@ export const OPENINGS_ENTRIES = defineEntries({
     "wall id=w1 exterior thickness 200 { (0,0) (4000,0) }\ndoor sliding on w1 at 50% width 1200 open 1   # fixed: within [0,1]",
   ),
   E_DOOR_LIFT: e(
-    "A garage door's `lift` needs a `head`, and `lift high` a length below it.",
+    "Garage doors need a `head` for `lift standard` and `lift high`. Only `lift vertical` works without one.",
     "`lift standard|high <mm>|vertical` says where a `garage` door's panel goes when it opens, and the plan draws how far it reaches into the room: the `head` for `standard`, the `head` less the length for `high`. Either is refused on a door that writes no `head`, because the default head is an assumption and a depth drawn from it would look measured. The length after `high` counts from the head of the opening up to where the panel turns level, so it must be more than 0 (at 0 the panel turns at the head: `lift standard`) and less than the `head` (from there on nothing is left to turn level: `lift vertical`). `lift vertical` reaches nowhere into the room and needs no `head`.",
-    "Write the door's `head` in millimetres; for `lift high`, a length more than 0 and less than it, or the word the length already means: `lift standard` or `lift vertical`.",
+    "For `lift standard` or `lift high`, write `head` in mm. The `high` length must be positive and below the head. Use `lift vertical` for no overhead panel.",
     "wall id=w exterior thickness 240 { (0,0) (6000,0) }\ndoor garage on w at 50% width 3500 lift standard   # error: no head",
     "height 4000\nwall id=w exterior thickness 240 { (0,0) (6000,0) }\ndoor garage on w at 50% width 3500 lift standard head 3500   # fixed: the panel is 3500 deep",
   ),

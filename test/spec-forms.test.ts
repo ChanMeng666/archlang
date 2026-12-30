@@ -47,7 +47,7 @@
 
 import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
-import { compile, describe as describePlan, lint, ERROR_CATALOG } from "../src/index.js";
+import { compile, describe as describePlan, lint, resolvedToJson, formatDiagnostic, ERROR_CATALOG } from "../src/index.js";
 import {
   assertScriptingKeywordsTaught,
   clauseAtoms,
@@ -134,7 +134,7 @@ const POSITIVE: Snippet[] = [
   },
   {
     keyword: "wall",
-    note: "the vertical `height` clause, last before the body and after `material`",
+    note: "the vertical `height` clause, before the body and after `material`",
     src: plan(`  wall id=w1 exterior thickness 200 material brick height 2400 { (0,0) (4000,0) close }`),
   },
   {
@@ -2025,5 +2025,112 @@ describe("spec.llm.md — the lead example and every fence", () => {
 
   it("skills/archlang/SKILL.md leads with the same example, verbatim", () => {
     expect(archFences(readFileSync(resolve("skills/archlang/SKILL.md"), "utf8"))[0]).toBe(LEAD_EXAMPLE);
+  });
+});
+
+describe("reference examples and their boundaries", () => {
+  const reference = readFileSync("docs/language-reference.md", "utf8").replaceAll("\r\n", "\n");
+
+  it("moves a misplaced storey height to the level header", () => {
+    const [error] = errorsOf(plan(`level 1 { height 2700 ${ROOM} }`));
+    expect(error?.code).toBe("E_PARSE");
+    const header = error?.hints?.join(" ").split("`").find((s) => s.startsWith("level 1 height "));
+    expect(header).toBe("level 1 height 2700");
+    expect(SETTING_GRAMMAR.height).toContain("body: E_PARSE");
+    for (const height of [2700, 3200]) {
+      const src = plan(`${header!.replace("2700", String(height))} { ${ROOM} }`);
+      expect(errorsOf(src)).toEqual([]);
+      expect(describePlan(src).heights?.storey_height).toBe(height);
+    }
+  });
+
+  it("normalizes whole quarter-turns before checking furniture rotation", () => {
+    const source = (angle: number) => plan(`furniture wc at (0,0) rotate ${angle}`);
+    for (const [angle, turn] of [[-90, 270], [360, 0], [450, 90]] as const) {
+      expect(errorsOf(source(angle))).toEqual([]);
+      expect(describePlan(source(angle)).furniture[0]?.rotate ?? 0).toBe(turn);
+    }
+    expect(errorsOf(source(45))).toMatchObject([{ code: "E_FURN_ROTATE", message: expect.stringContaining("multiple of 90") }]);
+    expect(ERROR_CATALOG.E_FURN_ROTATE!.cause).toContain("multiple of 90");
+    expect(ELEMENT_GRAMMAR.furniture).toContain("multiple of 90");
+    expect(reference).toContain("`rotate -90`");
+  });
+
+  it("reports ground without turning on opening heights or Plan JSON defaults", () => {
+    const body = `${BOX} window on w1 at 2000 width 900`;
+    const ground = plan(`site { ground -100 } ${body}`);
+    expect(describePlan(plan(body)).heights).toBeUndefined();
+    expect(describePlan(ground).heights).toMatchObject({ ground: -100, storey_height: 3000 });
+    expect(describePlan(ground).windows[0]).not.toHaveProperty("head");
+    expect(resolvedToJson(resolvePlan(ground).ir!)).not.toHaveProperty("storey_height");
+    expect(describePlan(plan(`height 3000 ${body}`)).windows[0]).toMatchObject({ head: 2100, sill: 900 });
+    expect(SETTING_GRAMMAR.height).toContain("ground");
+    expect(reference).toContain("`site { ground -100 }`");
+  });
+
+  it("makes the position optional only for a window on a room edge", () => {
+    const grammar = reference.split("\n").filter((s) => s.includes("on <room>.<edge>") && s.includes("<pos>"));
+    expect(grammar).toEqual(expect.arrayContaining([
+      expect.stringMatching(/^door\|opening .*on <room>\.<edge> at <pos> width/),
+      expect.stringMatching(/^window .*on <room>\.<edge> \[at <pos>\] width/),
+    ]));
+    const src = (clause: string) => plan(`${ROOM} walls from rooms exterior 200 partition 100 ${clause} width 900`);
+    expect(errorsOf(src("window on r1.top"))).toEqual([]);
+    for (const kind of ["door", "opening"]) {
+      expect(errorsOf(src(`${kind} on r1.top`))).toMatchObject([{ code: "E_OPENING_DATUM" }]);
+      expect(errorsOf(src(`${kind} on r1.top at center`))).toEqual([]);
+    }
+  });
+
+  it("gives the off-wall check's reach and skips a storey with no walls", () => {
+    const codes = (y: number, wall = "wall exterior thickness 200 { (0,0) (4000,0) }") =>
+      compile(plan(`${wall} door at (1000,${y}) width 900 window at (3000,${y}) width 900`)).diagnostics.map((d) => d.code);
+    expect(codes(300)).toEqual([]);
+    expect(codes(301)).toEqual(["W_DOOR_OFF_WALL", "W_WINDOW_OFF_WALL"]);
+    expect(codes(301, ROOM)).toEqual([]);
+    const rule = specText().split("\n4. ")[1]!.split("\n5. ")[0]!;
+    expect(rule).toContain("max(t,1)");
+    expect(rule).toContain("no walls");
+  });
+
+  it("allows status after wall height and either order of sill and head", () => {
+    const wall = "wall id=w exterior thickness 200 height 2700 status new { (0,0) (4000,0) }";
+    for (const clauses of ["head 2000 sill 800", "sill 800 head 2000"]) {
+      const src = plan(`${wall} window on w at center width 1200 ${clauses}`);
+      expect(errorsOf(src)).toEqual([]);
+      expect(describePlan(src).heights?.walls).toMatchObject([{ height: 2700 }]);
+      expect(describePlan(src).windows).toMatchObject([{ head: 2000, sill: 800 }]);
+    }
+    expect(reference.includes("`height 2700 status new`")).toBe(true);
+    expect(reference.includes("`head 2000 sill 800`")).toBe(true);
+  });
+
+  it("excludes zero from the storey height range and includes its upper endpoint", () => {
+    const codes = (h: number) => errorsOf(plan(`height ${h} ${ROOM}`)).map((d) => d.code);
+    expect([0, 1, 100000, 100001].map(codes)).toEqual([["E_HEIGHT_RANGE"], [], [], ["E_HEIGHT_RANGE"]]);
+    expect(SETTING_GRAMMAR.height).toContain("(0,100000]");
+  });
+
+  it("distinguishes a minus sign on north from an out-of-range bearing", () => {
+    const codes = (n: number) => errorsOf(plan(`north ${n} ${ROOM}`)).map((d) => d.code);
+    expect([-33554433, -30, 0, 33554432, 33554433].map(codes)).toEqual([
+      ["E_PARSE"], ["E_PARSE"], [], [], ["E_OUT_OF_RANGE"],
+    ]);
+    expect(reference).toContain("`north -30`");
+  });
+
+  it("shows the compiler's actual room size diagnostic", () => {
+    const src = 'plan "P" {\nroom id=a at (0,0) size 0x4000\n}';
+    const [error] = errorsOf(src);
+    expect(error?.code).toBe("E_ROOM_SIZE");
+    const frame = reference.split("`formatDiagnostic(source, d)`")[1]!.split("```text\n")[1]!.split("\n```")[0];
+    expect(frame).toBe(formatDiagnostic(src, error!));
+  });
+
+  it("makes size optional at a point for pieces with a footprint", () => {
+    const src = (kind: string) => plan(`furniture ${kind} at (0,0)`);
+    expect(resolvedToJson(resolvePlan(src("wc")).ir!).furniture).toMatchObject([{ width: 400, height: 700 }]);
+    expect(errorsOf(src("sofa"))).toMatchObject([{ code: "E_FURN_SIZE" }]);
+    expect(reference).toContain("furniture <kind> [id=<id>] at (x,y) [size <w>x<h>]");
   });
 });

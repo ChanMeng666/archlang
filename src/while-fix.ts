@@ -248,7 +248,7 @@ export function buildCandidateEdit(
 }
 
 /** A `{code, message}` multiset, order-independent, spans never included (a rewrite always
- *  shifts every byte offset below it, so a span diff proves nothing about SOUNDNESS). */
+ *  shifts every UTF-16 offset below it, so a span diff proves nothing about SOUNDNESS). */
 function diagnosticKeys(ds: readonly { code?: string; message: string }[]): string[] {
   return ds.map((d) => `${d.code ?? ""}\u0000${d.message}`).sort();
 }

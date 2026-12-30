@@ -125,7 +125,7 @@ export interface WallNode extends NodeBase {
    * checked against (`E_OPENING_ABOVE_WALL`).
    */
   height?: Expr;
-  /** Byte span of the `height` clause, for `E_HEIGHT_RANGE`. */
+  /** UTF-16 span of the `height` clause, for `E_HEIGHT_RANGE`. */
   heightSpan?: Span;
   /**
    * `status existing|demolish|new` — what becomes of the wall in a remodel (preview-and-remodel
@@ -184,7 +184,7 @@ export interface WallArcNode {
   radius: Expr;
   dir?: ArcDirWord;
   major?: boolean;
-  /** Byte span of the `arc …` clause, for `E_ARC_RADIUS` (a wall) or `E_ROOM_ARC_RADIUS` (a room ring). */
+  /** UTF-16 span of the `arc …` clause, for `E_ARC_RADIUS` (a wall) or `E_ROOM_ARC_RADIUS` (a room ring). */
   span?: Span;
 }
 
@@ -320,9 +320,9 @@ export interface RoomRel {
   ref: string;
   align?: RelAlign;
   /**
-   * Byte span of the alignment WORD itself (not the `align` keyword, not the clause),
+   * UTF-16 span of the alignment WORD itself (not the `align` keyword, not the clause),
    * recorded whenever {@link align} is set so resolve can raise `E_ROOM_ALIGN_AXIS`
-   * against the offending word and its fix can rewrite exactly those bytes.
+   * against the offending word and its fix can rewrite exactly that word.
    *
    * Separate from {@link alignBad} because an axis mismatch is a LEGAL word: `align`
    * stays a real {@link RelAlign}, so `format.ts` and `layout.ts` need no branch for it.
@@ -330,7 +330,7 @@ export interface RoomRel {
   alignSpan?: Span;
   /**
    * An `align <word>` whose word is NOT in {@link REL_ALIGNS}, recorded verbatim with
-   * its own byte span so resolve can raise `E_ROOM_ALIGN` against the OFFENDING WORD
+   * its own UTF-16 span so resolve can raise `E_ROOM_ALIGN` against the OFFENDING WORD
    * (and `format.ts` can re-emit the source it was given rather than deleting it).
    *
    * Without it the parser would have to cast the word to `RelAlign` unchecked, and
@@ -438,7 +438,7 @@ export interface RoomNode extends NodeBase {
   /** Explicit label/area anchor (`label "…" at (x,y)`) — for a concave polygon whose
    *  centroid falls outside the floor. Absent = the derived centre. */
   labelAt?: ExprPoint;
-  /** Byte span of the `label … at (x,y)` override, for its own diagnostic. */
+  /** UTF-16 span of the `label … at (x,y)` override, for its own diagnostic. */
   labelAtSpan?: Span;
   /** Declared function(s) — explicit room classification (`uses bedroom`, …). */
   uses?: UseKind[];
@@ -458,7 +458,7 @@ export interface OpeningAttach {
    *  what keeps every pre-existing plan byte-identical. */
   pos: AttachPos;
   span?: Span;
-  /** The byte span of the {@link wall} name, and of the `at <pos>` clause when one is written
+  /** The UTF-16 span of the {@link wall} name, and of the `at <pos>` clause when one is written
    *  (from `at` to the position's end): where a fix rewrites one without touching the rest
    *  (card AF9). No semantics. */
   wallSpan?: Span;
@@ -468,7 +468,7 @@ export interface OpeningAttach {
 /**
  * Where a datum offset is measured from (ADR 0028 §5): an end of the run (`from start|end`,
  * in the direction of ADR 0028 §3), or a room edge (`from <room>.<edge>`, the dotted name as
- * written, with its byte span).
+ * written, with its UTF-16 span).
  */
 export type AttachFrom = { word: "start" | "end" } | { datum: string; span: Span };
 
@@ -529,7 +529,7 @@ export interface DoorNode extends NodeBase {
   swingInto?: string;
   /** `swing inward|outward` — resolve chooses in/out so the leaf opens toward (`inward`) or
    *  away from (`outward`) the one face of the host wall that has floor. Exclusive with
-   *  `swing` and `swingInto`; `swingBuildingSpan` is the value word's bytes (`E_SWING_SIDE`). */
+   *  `swing` and `swingInto`; `swingBuildingSpan` is the value word's span (`E_SWING_SIDE`). */
   swingBuilding?: DoorSwingBuilding;
   swingBuildingSpan?: Span;
   /** `hinge near start|end` — hinge at the door-segment end nearer the wall's
@@ -543,7 +543,7 @@ export interface DoorNode extends NodeBase {
    *  host wall's traversal direction exactly as `hinge` is. Sliding family only. */
   slide?: DoorSlideDir;
   /**
-   * Byte span of the authored `slide` clause, or the zero-width point where one can
+   * UTF-16 span of the authored `slide` clause, or the zero-width point where one can
    * be inserted (the end of the placement or of `width`/`wall`/`hinge`/`swing`, whichever is
    * latest: a clause boundary, so the inserted clause parses in any order) —
    * the `fixtureRotateFix` precedent, so `W_POCKET_RUN`'s reverse-slide fix can
@@ -565,7 +565,7 @@ export interface DoorNode extends NodeBase {
    * Plan JSON, refused above its host wall's height (`E_OPENING_ABOVE_WALL`).
    */
   head?: Expr;
-  /** Byte span of the `head` clause, for its two refusals. */
+  /** UTF-16 span of the `head` clause, for its two refusals. */
   headSpan?: Span;
 }
 
@@ -588,13 +588,13 @@ export interface WindowNode extends NodeBase {
    * floor-length window; a negative sill is `E_HEIGHT_RANGE`.
    */
   sill?: Expr;
-  /** Byte span of the `sill` clause, for `E_HEIGHT_RANGE`/`E_SILL_ABOVE_HEAD`. */
+  /** UTF-16 span of the `sill` clause, for `E_HEIGHT_RANGE`/`E_SILL_ABOVE_HEAD`. */
   sillSpan?: Span;
   /** `head <expr>` — the top of the glazing, in mm; defaults to
    *  {@link import("./datum.js").WINDOW_HEAD}. Must sit above {@link WindowNode.sill}
    *  (`E_SILL_ABOVE_HEAD`) and no higher than the host wall (`E_OPENING_ABOVE_WALL`). */
   head?: Expr;
-  /** Byte span of the `head` clause. */
+  /** UTF-16 span of the `head` clause. */
   headSpan?: Span;
 }
 
@@ -617,7 +617,7 @@ export interface OpeningNode extends NodeBase {
    * in a default storey).
    */
   head?: Expr;
-  /** Byte span of the `head` clause. */
+  /** UTF-16 span of the `head` clause. */
   headSpan?: Span;
 }
 
@@ -637,7 +637,7 @@ export type SegmentSelect =
 export interface FurnitureAgainst {
   /** Host wall id to back onto. */
   wall: string;
-  /** The byte span of the {@link wall} reference token, for a diagnostic about that wall. */
+  /** The UTF-16 span of the {@link wall} reference token, for a diagnostic about that wall. */
   wallSpan?: Span;
   /** Which segment of a multi-segment wall (0-based); required when the wall has >1. */
   segment?: Expr;
@@ -687,7 +687,7 @@ export const FURNITURE_ANCHORS: readonly FurnitureAnchor[] = Object.freeze([
  * from that wall's **inner face** instead (centerline + thickness/2, toward the room),
  * so `inset` starts at the plaster. It is carried on the `centered` variant too only so
  * resolve can report the meaningless combination (`E_FURN_FLUSH`) instead of a bare
- * parse error; `flushSpan` is the `flush` keyword's own byte span, for that diagnostic.
+ * parse error; `flushSpan` is the `flush` keyword's own UTF-16 span, for that diagnostic.
  */
 export type FurniturePlace =
   | { mode: "centered"; flush?: boolean; flushSpan?: Span }
@@ -712,7 +712,7 @@ export interface FurnitureNode extends NodeBase {
    *  Optional, under any placement, for a fixture that has a catalogued default footprint. */
   size?: { w: Expr; h: Expr };
   /**
-   * Byte span of the `size` clause's value when it is ONE literal dimension token
+   * UTF-16 span of the `size` clause's value when it is ONE literal dimension token
    * (`900x2200`), absent for an expression pair (`w x h`). Recorded so `W_FOOTPRINT_TRANSPOSED`
    * can offer to swap the two numbers. It carries no semantics and never reaches the drawing,
    * `describe()` or Plan JSON; like {@link rotateSpan} it does appear in `archlang ast --json`.
@@ -725,7 +725,7 @@ export interface FurnitureNode extends NodeBase {
   /** Quarter-turn rotation of the drawn symbol (0|90|180|270 degrees), evaluated at resolve. */
   rotate?: Expr;
   /**
-   * Byte span the `rotate` clause occupies in the ORIGINAL source — the authored
+   * UTF-16 span the `rotate` clause occupies in the ORIGINAL source — the authored
    * `rotate <expr>` run, or the **zero-width** point where one can be inserted
    * (`start === end`, the end of the placement, `size` or `label`, whichever is later: a
    * clause boundary, so the inserted clause parses in any order). Recorded by the parser purely so a diagnostic
@@ -814,7 +814,7 @@ export interface DimNode extends NodeBase {
   /** Perpendicular offset of the dimension line from the measured segment, mm. */
   offset: Expr;
   /**
-   * Byte span the `offset` clause occupies in the ORIGINAL source — the authored
+   * UTF-16 span the `offset` clause occupies in the ORIGINAL source — the authored
    * `offset <expr>` run, or the **zero-width** point where one can be inserted
    * (`start === end`, always *before* the optional trailing `text "…"`, which the
    * grammar requires to come last). Recorded by the parser purely so a diagnostic
@@ -874,7 +874,7 @@ export interface StairNode extends NodeBase {
   /** `rail <sides>` — which sides of the PAGE may carry a balustrade, in source order without repeats, on either form. A
    *  fact for readers of the plan (the 3D preview): the symbol draws none. Absent = not stated. */
   rail?: RailEdge[];
-  /** Byte span of the `rail` clause itself, for `E_STAIR_RAIL`. */
+  /** UTF-16 span of the `rail` clause itself, for `E_STAIR_RAIL`. */
   railSpan?: Span;
 }
 
@@ -1052,7 +1052,7 @@ export interface VoidNode extends NodeBase {
   /** `rail <edges>` — which edges carry a railing, as written: side words (and `all`/`none`)
    *  on the rectangle, `all`/`none` or 0-based edge numbers on the ring. Absent = no railing. */
   rail?: (RailEdge | number)[];
-  /** Byte span of the `rail` clause itself, for `E_VOID_RAIL`. */
+  /** UTF-16 span of the `rail` clause itself, for `E_VOID_RAIL`. */
   railSpan?: Span;
 }
 
@@ -1122,7 +1122,7 @@ export interface OutdoorSteps {
   going: Expr;
   /** The whole height, always positive: data, never printed. */
   drop?: Expr;
-  /** Byte span of the clause, for `E_OUTDOOR_STEPS`. */
+  /** UTF-16 span of the clause, for `E_OUTDOOR_STEPS`. */
   span: Span;
 }
 
@@ -1153,7 +1153,7 @@ export interface OutdoorNode extends NodeBase {
    *  edge with no wall behind it). An empty-meaning `none` is stored as the literal word
    *  so `arch fmt` can re-emit what the author wrote. */
   rail?: RailEdge[];
-  /** Byte span of the `rail` clause itself, for `E_OUTDOOR_RAIL`. */
+  /** UTF-16 span of the `rail` clause itself, for `E_OUTDOOR_RAIL`. */
   railSpan?: Span;
   /** `steps down|up <side> …`: the steps that leave a rectangle. */
   steps?: OutdoorSteps;
@@ -1193,7 +1193,7 @@ export interface FenceNode extends NodeBase {
   /** Whether the run closes back to its first vertex. */
   closed: boolean;
   /**
-   * Byte span of the FIRST `arc … radius …` clause written in the body, when one was.
+   * UTF-16 span of the FIRST `arc … radius …` clause written in the body, when one was.
    *
    * The clause is fully CONSUMED at parse (a point, a radius and up to two modifier
    * words) and refused at resolve with `E_FENCE_CURVED`, rather than failed at parse.
@@ -1244,7 +1244,7 @@ export interface RouteNode extends NodeBase {
   /** Polyline vertices in order (at least two). */
   points: ExprPoint[];
   /**
-   * Byte span of each written point, `(` to `)`, in {@link points} order: `W_ROUTE_ZERO_LENGTH` points at a repeat.
+   * UTF-16 span of each written point, `(` to `)`, in {@link points} order: `W_ROUTE_ZERO_LENGTH` points at a repeat.
    * Named `…Span` though it is a list: every reader that compares statements (`impact`, `reroll`, the print
    * round-trip) drops a key ending in `Span` as position, not content.
    */
@@ -1324,7 +1324,7 @@ export interface LevelNode extends NodeBase {
   /**
    * `level 2 ["Name"] height <expr> { … }` — this storey's floor-to-floor height, in mm.
    * It sits in the HEADER, before the block, because the body is an ordinary
-   * statement list and a plan-level setting inside it would be `E_LEVEL_MIX`.
+   * statement list where a standalone `height` raises `E_PARSE`.
    *
    * Absent unless authored, in which case the storey takes the plan's `height`, then
    * {@link import("./datum.js").STOREY_HEIGHT}. It is what every wall on this storey
@@ -1332,7 +1332,7 @@ export interface LevelNode extends NodeBase {
    * accumulates rather than multiplying (see `elevationOf`).
    */
   height?: Expr;
-  /** Byte span of the `height` clause, for `E_HEIGHT_RANGE`. */
+  /** UTF-16 span of the `height` clause, for `E_HEIGHT_RANGE`. */
   heightSpan?: Span;
   /**
    * `slab <expr>` — the total depth of the floor construction UNDER this storey's floor, finish
@@ -1340,11 +1340,11 @@ export interface LevelNode extends NodeBase {
    * the storey BELOW reads to derive its clear height.
    */
   slab?: Expr;
-  /** Byte span of the `slab` clause. */
+  /** UTF-16 span of the `slab` clause. */
   slabSpan?: Span;
   /** `clear <expr>` — this storey's clear height, floor to ceiling, in mm, after `slab` (RM-D17). */
   clear?: Expr;
-  /** Byte span of the `clear` clause. */
+  /** UTF-16 span of the `clear` clause. */
   clearSpan?: Span;
   body: Statement[];
 }
@@ -1379,7 +1379,7 @@ export interface ZoneNode extends NodeBase {
   /** `fill "#rrggbb"` (RM9.80b), as written: the tint of the `outdoor` surfaces this zone is the innermost
    *  written one of. Drawing only. */
   fill?: string;
-  /** Byte span of the `fill` value (its string literal). */
+  /** UTF-16 span of the `fill` value (its string literal). */
   fillSpan?: Span;
   body: Statement[];
 }
@@ -1419,14 +1419,14 @@ export interface SectionNode extends NodeBase {
   kind: "section";
   /** The mark's name as written: an identifier, or a positive whole number printed by `fmt0`. */
   name: string;
-  /** Byte span of the name, for `E_SECTION_DUP`. */
+  /** UTF-16 span of the name, for `E_SECTION_DUP`. */
   nameSpan: Span;
   /** The cut line's two ends, as written. */
   from: ExprPoint;
   to: ExprPoint;
   /** `look <compass>`: the compass direction the section looks in. */
   look: CompassWord;
-  /** Byte span of the `look` clause, for `E_SECTION_LOOK`. */
+  /** UTF-16 span of the `look` clause, for `E_SECTION_LOOK`. */
   lookSpan: Span;
 }
 
@@ -1522,7 +1522,7 @@ export interface PlaceNode extends NodeBase {
   args: Expr[];
   /** The `as <name>` instance name — required; also the id namespace prefix. */
   alias: string;
-  /** Byte span of the alias token, for the duplicate-instance diagnostic. */
+  /** UTF-16 span of the alias token, for the duplicate-instance diagnostic. */
   aliasSpan?: Span;
   /** Where the component's local origin lands in the caller's coordinates. */
   at: ExprPoint;
@@ -1882,7 +1882,7 @@ export interface SiteNode {
    * `site` block with only `street`/`hemisphere` still draws nothing at all.
    */
   boundary?: ExprPoint[];
-  /** Byte span of the `boundary` clause, for its two refusals. */
+  /** UTF-16 span of the `boundary` clause, for its two refusals. */
   boundarySpan?: Span;
   /**
    * `ground <mm>` (BW11) — one constant outdoor ground level, in mm relative to the datum
@@ -1891,7 +1891,7 @@ export interface SiteNode {
    * every storey's `describe().heights.ground`; it draws nothing.
    */
   ground?: number;
-  /** Byte span of the `ground` clause. */
+  /** UTF-16 span of the `ground` clause. */
   groundSpan?: Span;
   /**
    * `datum <mm> "<system>"` (BW15.1) — the absolute elevation of ±0 in mm and the name of the
@@ -1906,7 +1906,7 @@ export interface SiteNode {
    */
   terrain?: SiteTerrain;
   line: number;
-  /** Byte span of the whole `site { … }` block, for the site diagnostics. */
+  /** UTF-16 span of the whole `site { … }` block, for the site diagnostics. */
   span?: Span;
 }
 
@@ -1935,7 +1935,7 @@ export interface TerrainPoint {
   x: number;
   y: number;
   z: number;
-  /** Byte span of the `(x,y,z)`. */
+  /** UTF-16 span of the `(x,y,z)`. */
   span: Span;
 }
 
@@ -1947,7 +1947,7 @@ export interface TerrainTri {
   /** The column its `tri` word starts at (1-based, as a diagnostic's `col`): an overlap names it
    *  with the line, so a `tri` is told from another written on the same line. */
   col: number;
-  /** Byte span from `tri` to its third point. */
+  /** UTF-16 span from `tri` to its third point. */
   span: Span;
 }
 
@@ -1957,7 +1957,7 @@ export interface TerrainTri {
  */
 export interface SiteTerrain {
   tris: TerrainTri[];
-  /** Byte span of the `terrain { … }` field. */
+  /** UTF-16 span of the `terrain { … }` field. */
   span: Span;
   /** Some point was refused (`E_TERRAIN_POINT`) and its `tri` dropped: the surface is incomplete, so
    *  no wall's ground is read off it (BW15.3). Absent otherwise. */
@@ -1974,7 +1974,7 @@ export interface SiteDatum {
   mm: number;
   /** The vertical datum's name, free text (`"DHHN2016"`, an EPSG code). */
   system: string;
-  /** Byte span of the `datum` clause. */
+  /** UTF-16 span of the `datum` clause. */
   span: Span;
 }
 
@@ -2001,14 +2001,14 @@ export interface PlanNode {
    * (the default) → the historical reference-dimension sizing, byte-for-byte.
    */
   paper?: PaperSpec;
-  /** Byte span of the `paper` statement, for the sheet diagnostics. */
+  /** UTF-16 span of the `paper` statement, for the sheet diagnostics. */
   paperSpan?: Span;
   /**
    * e.g. "1:50". Without paper the title block reads NOT TO SCALE; with {@link paper} it
    * is the operative drawing scale every size is derived from.
    */
   scale?: string;
-  /** Byte span of the `scale` statement, for the sheet diagnostics. */
+  /** UTF-16 span of the `scale` statement, for the sheet diagnostics. */
   scaleSpan?: Span;
   /**
    * `height <expr>` — the building's default floor-to-floor height, in mm (the vertical
@@ -2022,7 +2022,7 @@ export interface PlanNode {
    * it.
    */
   height?: Expr;
-  /** Byte span of the `height` statement, for `E_HEIGHT_RANGE`. */
+  /** UTF-16 span of the `height` statement, for `E_HEIGHT_RANGE`. */
   heightSpan?: Span;
   /**
    * `height <expr> clear <expr>` — a single-storey plan's clear height, floor to ceiling, in mm
@@ -2030,18 +2030,18 @@ export interface PlanNode {
    * writes its own in its header. Like every height, it draws nothing.
    */
   clear?: Expr;
-  /** Byte span of the `clear` clause. */
+  /** UTF-16 span of the `clear` clause. */
   clearSpan?: Span;
   /** A synthetic per-level plan's `level … slab <expr>` (`levelPlanFor`, `src/ir.ts`); never parsed. */
   slab?: Expr;
-  /** Byte span of that `slab` clause. */
+  /** UTF-16 span of that `slab` clause. */
   slabSpan?: Span;
   /** Set on a synthetic per-level plan (`levelPlanFor`) of a plan that writes a `slab` or a `clear`:
    *  the storey resolves its own clauses, and its clear height is completed once every storey has
    *  resolved (`deriveCeilings`, `src/datum.ts`). Never parsed. */
   _storey?: { ownHeight: boolean };
   north: NorthDir;
-  /** Byte span of the plan's `north` statement (`north <dir>`, `north … hidden`), the last one written;
+  /** UTF-16 span of the plan's `north` statement (`north <dir>`, `north … hidden`), the last one written;
    *  absent when it writes none, and the sheet's arrow then takes the default `up` (read by the
    *  `validate --stage drafting` hint, RM1.2a). Nothing draws, describes or lints from it. */
   northSpan?: Span;
@@ -2138,14 +2138,14 @@ export interface PlanNode {
   accDescr?: string;
   /** Theme overrides from the `theme { … }` directive. */
   theme?: Partial<Theme>;
-  /** Byte span of the authored theme `lineWeight` value, for the drawn-pen range check. */
+  /** UTF-16 span of the authored theme `lineWeight` value, for the drawn-pen range check. */
   lineWeightSpan?: Span;
-  /** Byte span of the `plan "…"` header: where a plan-level fact with no source span of its
+  /** UTF-16 span of the `plan "…"` header: where a plan-level fact with no source span of its
    *  own is reported (a `lineWeight` passed through the compile options). */
   headerSpan?: Span;
   /** Named theme base from `theme <name> { … }` (resolved at lowering). */
   themeBase?: string;
-  /** Byte span of the `theme <name>` word, present only when that name is no built-in theme
+  /** UTF-16 span of the `theme <name>` word, present only when that name is no built-in theme
    *  (`W_UNKNOWN_THEME`, raised by `compile()`, which knows the themes the call registers). */
   themeBaseSpan?: Span;
   /** Wall colour for `theme from "#color"` — opt-in poché derivation. */
@@ -2168,7 +2168,7 @@ export interface PlanNode {
    *  text at a length's span says whether it is a bare number: for the hint of `W_LENGTH_IN_METRES`
    *  (RM9.33). Absent on every plan that parses; `astToJson` never carries it. */
   unitMeant?: { unit: "ft" | "in"; src: string };
-  /** Byte offset just past the body's opening `{` — lets the formatter tell
+  /** UTF-16 offset just past the body's opening `{` — lets the formatter tell
    *  file-header comments (before it) from in-body comments. */
   bodyStart?: number;
 }

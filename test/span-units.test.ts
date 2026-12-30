@@ -70,6 +70,9 @@ describe("spans count UTF-16 code units", () => {
   });
 
   it("annotate's data-span", () => {
+    const flags = readFileSync("docs/cli-reference.md", "utf8").split("\n").filter((s) => s.startsWith("| `--annotate`"));
+    expect(flags.length).toBeGreaterThan(0);
+    for (const row of flags) expect(row).toContain("UTF-16 code units");
     const src = plan(`  ${ROOM}\n  ${DOOR}\n`);
     const { svg } = compile(src, { annotate: true, noCache: true });
     const spans = [...svg.matchAll(/data-span="(\d+):(\d+)"/g)].map((m) => src.slice(Number(m[1]), Number(m[2])));

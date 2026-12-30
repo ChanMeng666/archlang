@@ -346,7 +346,7 @@ function implicationsOf(st: Storey, grid: number): Equation[] {
 const namesIn = (exprs: readonly (Expr | undefined)[]): Set<string> =>
   exprNames(exprs.filter((e): e is Expr => e !== undefined));
 
-/** A statement's key: its file and byte span, as resolved elements carry them. */
+/** A statement's key: its file and UTF-16 span, as resolved elements carry them. */
 const spanKey = (span: Span | undefined, file: string | undefined): string | undefined =>
   span ? `${file ?? ""}|${span.start}:${span.end}` : undefined;
 
