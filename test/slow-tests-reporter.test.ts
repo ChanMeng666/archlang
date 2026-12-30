@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 // @ts-expect-error — the Vitest runner is an .mjs script with no type declarations.
 import CoverageHooks from "../scripts/coverage-hooks.mjs";
 import SlowTestsReporter, {
@@ -21,6 +21,14 @@ import SlowTestsReporter, {
 import { withTmpDir } from "./helpers/tmp.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+// Neither a fixture reporter nor its child process may write to the enclosing Windows shard's part.
+beforeEach(() => {
+  vi.stubEnv("NEAR_LIMIT_OUT", "");
+  return () => {
+    vi.unstubAllEnvs();
+  };
+});
 
 /** Run the real reporters and workers, isolated from this worker's Vitest configuration. */
 function runChild(dir: string, ...flags: string[]) {
