@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for Node with esbuild and use `toPdf`, install `pdfkit` beside the bundle: it is no longer bundled in.
 - A room gets its net area where a curved wall ends a hair short of the point at which it touches
   a straight wall's face. The face was not cut there, so the outline stayed open and `net_area_m2` was left out.
+- `archlang finish` keeps furniture out of thin partitions and the wall below a window. It
+  also avoids blocking an already narrow walk to another room. When a room has several uses,
+  it reports each omitted use and explains which placements it tried or what got in the way.
 
 ## [1.84.0] - 2026-12-30
 

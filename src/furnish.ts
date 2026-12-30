@@ -716,8 +716,12 @@ export function furnishStage(
       };
       const nowhere = ({ item, use, blocked }: Dropped): string => {
         const positions = (n: number) => `${n} position${n === 1 ? "" : "s"}`;
+        const backing =
+          site.hasUnnamed && item.place === "wall" && hasRun(use)
+            ? ". Each piece needs solid wall of one thickness across its full width, clear of any `open between`"
+            : "";
         if (blocked.run)
-          return `the \`${item.category}\` fits in ${positions(blocked.run)} in ${said(room)}, but none of those positions fits the run with the \`stove\` side by side`;
+          return `the \`${item.category}\` fits in ${positions(blocked.run)} in ${said(room)}, but none of those positions fits the run with the \`stove\` side by side${backing}`;
         if (blocked.columns || blocked.walls) {
           const hits = [];
           if (blocked.columns) hits.push(`a column blocked ${positions(blocked.columns)}`);
@@ -727,9 +731,7 @@ export function furnishStage(
         return site.walled === 0 && item.place !== "centre"
           ? `${said(room)} has no wall selected for the required \`${item.category}\`. Furnish looks for straight walls covering at least half of a usable room edge`
           : `no position for the ${item.category === "counter" ? `worktop (\`counter\`, ${(item.sizes ?? []).map(([a]) => a).join(", ")} mm along)` : `required \`${item.category}\``} in ${said(room)} clears its walls, its doors${site.nearStair ? ", its stair" : ""}${site.nearGap ? ", the voids and shafts on its floor" : ""} and the pieces before it${
-              site.hasUnnamed && item.place === "wall" && hasRun(use)
-                ? `. The ${use} run needs space for the pieces side by side. Each piece needs solid wall of one thickness across its full width, clear of any \`open between\``
-                : ""
+              backing ? `. The ${use} run needs space for the pieces side by side${backing}` : ""
             }`;
       };
       const trials = (d: Dropped): string => {

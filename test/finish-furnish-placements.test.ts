@@ -1,5 +1,6 @@
 /** Furnish checks the walk and the solid floor and explains each use it leaves out (RM9.709–710). */
 import { expect, it } from "vitest";
+import { furnishStage } from "../src/furnish.js";
 import { compile, describe, finish, lint } from "../src/index.js";
 
 const plan = (...lines: string[]) => ['plan "P" {', ...lines, "}"].join("\n");
@@ -19,24 +20,32 @@ const path = (width: number) =>
     "door between r and s at center width 750 swing into s",
   );
 
+const narrow = path(1700);
+const sealed = narrow.slice(0, -1) + "furniture dining_table in r anchor center size 1500x1800 rotate 90\n}";
+
+it.each([
+  ["empty", narrow],
+  ["blocked", sealed],
+] as const)("counts one narrow walk in the %s plan", (_, source) => {
+  expect(compile(source).errors).toEqual([]);
+  expect(lint(source).filter((d) => d.code === "W_PATH_TOO_NARROW")).toHaveLength(1);
+});
+
+it("distinguishes a 690 mm walk from a complete seal", () => {
+  expect(describe(narrow).circulation?.rooms.find((r) => r.roomId === "s")?.bottleneckClearWidthMm).toBe(690);
+  expect(describe(sealed).circulation?.blocked).toContainEqual({ roomId: "s", widestWayInMm: 0 });
+});
+
 it("keeps a narrow walk to the hall passable even when its warning count would stay the same", () => {
-  const source = path(1700);
-  const sealed = source.slice(0, -1) + "furniture dining_table in r anchor center size 1500x1800 rotate 90\n}";
-  for (const s of [source, sealed]) {
-    expect(compile(s).errors).toEqual([]);
-    expect(lint(s).filter((d) => d.code === "W_PATH_TOO_NARROW")).toHaveLength(1);
-  }
-  expect(describe(source)?.circulation?.rooms.find((r) => r.roomId === "s")?.bottleneckClearWidthMm).toBe(690);
-  expect(describe(sealed)?.circulation?.blocked).toContainEqual({ roomId: "s", widestWayInMm: 0 });
-  const result = furnish(source);
-  expect(result.source).toBe(source);
+  const result = finish(narrow, { only: "furnish" });
+  expect(result.source).toBe(narrow);
   expect(result.unresolved.find((n) => n.room === "r")?.codes).toContain("W_PATH_TOO_NARROW");
 });
 
 it("allows a table that leaves the same narrow doorway usable", () => {
   const result = furnish(path(5000));
   expect(result.source).toContain("furniture dining_table");
-  expect(describe(result.source)?.circulation?.rooms.find((r) => r.roomId === "s")?.bottleneckClearWidthMm).toBe(690);
+  expect(describe(result.source).circulation?.rooms.find((r) => r.roomId === "s")?.bottleneckClearWidthMm).toBe(690);
 });
 
 const dining = room("3000x3000", "dining");
@@ -48,13 +57,15 @@ it.each([1, 29, 30, 31])("keeps a dining table off a %i mm partition", (thicknes
   expect(furnish(source).source).toBe(source);
 });
 
-it.each(["(1500,2700) (1500,300)", "(2700,1500) (300,1500)", "(300,300) (2700,2700)"])(
-  "uses the actual wall segment %s in either direction",
-  (ends) => {
-    const source = plan(dining, partition(30, ends));
-    expect(furnish(source).source).toBe(source);
-  },
-);
+it.each([
+  "(1500,2700) (1500,300)",
+  "(2700,1500) (300,1500)",
+  "(300,300) (2700,2700)",
+  "(300,1500) arc (2700,1500) radius 3000",
+])("uses the actual wall segment %s in either direction", (ends) => {
+  const source = plan(dining, partition(30, ends));
+  expect(furnish(source).source).toBe(source);
+});
 
 it("allows contact at an open wall end and rejects a small overlap", () => {
   const table = (end: number) => furnish(plan(dining, partition(30, `(0,1500) (${end},1500)`))).changes[0]?.text;
@@ -70,6 +81,16 @@ it("keeps the same room id independent on two floors", () => {
 
 it.each([0, 900, 1600])("keeps the wall under a window with sill %i solid for placement", (sill) => {
   const source = plan(dining, partition(100), `window on w at center width 2000 sill ${sill}`);
+  expect(furnish(source).source).toBe(source);
+});
+
+it("keeps the solid between two cased openings on the same segment", () => {
+  const source = plan(
+    room("6000x3000", "dining"),
+    partition(30, "(0,1500) (6000,1500)"),
+    "opening on w at 700 width 800",
+    "opening on w at 5300 width 800",
+  );
   expect(furnish(source).source).toBe(source);
 });
 
@@ -187,4 +208,35 @@ it("reports an extra instance of an existing grid warning", () => {
   expect(note?.codes).toEqual(["W_GRID_SNAPPED"]);
   expect(note?.reason).toContain("additional");
   expect(note?.reason).not.toContain("does not have");
+});
+
+it("counts one individual trial when only the smaller orientation fits", () => {
+  const source = plan(room("1400x1300", "dining"));
+  const trials: string[] = [];
+  const result = furnishStage(source, {}, (candidate) => {
+    if (candidate !== source) trials.push(candidate);
+    return { errors: false, codes: new Map(candidate === source ? [] : [["W_TEST_BLOCK", 1]]) };
+  });
+  expect(trials).toHaveLength(2);
+  for (const candidate of trials) expect(candidate).toContain("size 1400x1300 rotate 0");
+  expect(result.unresolved[0]?.reason).toContain("tried 1 position for the required `dining_table`");
+  expect(result.unresolved[0]?.codes).toEqual(["W_TEST_BLOCK"]);
+});
+
+it("shares the ADR 0025 allowance across uses and wet sets", () => {
+  const source = plan(
+    room("5000x5000", "bath"),
+    room("5000x5000", "kitchen living office bedroom").replace("id=r at (0,0)", "id=k at (5000,0)"),
+    walls,
+  );
+  expect(compile(source).errors).toEqual([]);
+  let calls = 0;
+  const result = furnishStage(source, {}, (candidate) => {
+    calls++;
+    return { errors: false, codes: new Map(candidate === source ? [] : [["W_TEST_BLOCK", 1]]) };
+  });
+  expect(result.rooms).toBe(2);
+  expect(calls).toBe(result.checks + 1);
+  expect(calls).toBeGreaterThan(8);
+  expect(calls).toBeLessThanOrEqual(1 + 17 * result.rooms);
 });
