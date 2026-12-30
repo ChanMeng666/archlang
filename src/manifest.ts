@@ -615,7 +615,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
         alias: "-o",
         arg: "<out.md|->",
         description:
-          "rewritten Markdown file, or '-' for stdout (default: <name>.out.md). Invalid UTF-8 stops all output before any image is written (invalid-text, exit 2)",
+          "rewritten Markdown file, or '-' for stdout (default: <name>.out.md). Invalid UTF-8 returns invalid-text (exit 2) before writing Markdown or images",
       },
       { flag: "--format", alias: "-f", arg: "<svg|png>", description: "image format for the blocks (default svg)" },
       {
@@ -1008,7 +1008,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     ],
     input: "<file.arch|->",
     output:
-      "formatted source (or in place with --write), number literals kept exact; refuses a plan that does not parse: exit 2, source returned verbatim, file untouched, --json ok false, parsed false and the diagnostics",
+      "formatted source (or in place with --write), number literals kept exact; refuses a plan that does not parse: exit 2, decoded source returned, file untouched, --json ok false, parsed false and the diagnostics. Invalid UTF-8 produces a warning on stderr when streaming source to stdout",
     examples: [
       { cmd: "archlang fmt plan.arch --json", note: "canonical source plus a `changed` flag, nothing written" },
       { cmd: "archlang fmt plan.arch --write", note: "rewrite the file in canonical form" },
@@ -1245,7 +1245,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
         flag: "--scale",
         arg: "<k>",
         description:
-          "the factor, a plain decimal of at most 9 digits from 0.01 to 100 (`0.9` shrinks by a tenth). Rewritten: points, a room's, void's, outdoor surface's or strip's `size`, a room's `clear` (so that the room between its wall centrelines scales), `radius`, `gap`, an opening's or a piece's position along its wall, `axes`, the `site` boundary, and the numbers in each `let` read as one of those. `lets.scaled` lists only top-level declarations with a rewritten number. `lets.follows` lists lengths whose own numbers needed no edit, including aliases, zero and values that round back. Left as written: wall `thickness`, an opening's `width`/`head`/`sill`, furniture, column and stair sizes, risers, every `height`, `grid`, `scale`, `paper`, a position in `%`, and every number of a `keep`",
+          "the factor, a plain decimal of at most 9 digits from 0.01 to 100 (`0.9` shrinks by a tenth). Rewritten: points, a room's, void's, outdoor surface's or strip's `size`, a room's `clear` (so that the room between its wall centrelines scales), `radius`, `gap`, an opening's or a piece's position along its wall, `axes`, the `site` boundary, and the numbers in each `let` read as one of those. For top-level `let` names, `lets.scaled` lists declarations with a rewritten number. `lets.follows` lists lengths with no such edit (aliases, zero or unchanged after rounding). Left as written: wall `thickness`, an opening's `width`/`head`/`sill`, furniture, column and stair sizes, risers, every `height`, `grid`, `scale`, `paper`, a position in `%`, and every number of a `keep`",
       },
       {
         ...OUT_FLAG,
