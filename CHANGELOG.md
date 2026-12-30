@@ -184,7 +184,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `scope.unmeasured` includes `/rooms` and `subscores.rooms` is 0. Counts by room
   concept, room areas, windows and fixtures also stay unmeasured and earn no credit.
 - A room count of `{ "max": 0 }` now accepts zero matching rooms. Brief feedback tells
-  you how many extra rooms to remove, includes the width in the window example and
+  you how many rooms to remove after allowing up to one extra hall or corridor per
+  storey. It includes the width in the window example and
   suggests a way onto a cut-off floor before adding interior doors. When furniture
   moves go in circles, `repair` asks you to move the piece manually.
 - `fix` keeps comments and blank lines after a counted loop's increment.
