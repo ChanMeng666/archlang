@@ -22,6 +22,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of furniture, so the new order can change which ones appear.
 - In the playground, completing a room name after `against` or `on` keeps the chosen side, such as
   `.top`. Choosing a wall or replacing a dotted name in a label expression removes the old side.
+- `arch fmt` now sorts and indents settings even when they have comments. A note directly above a
+  setting moves with it. Leave a blank line after the note to keep it in place. Comments stay with
+  expressions and block headers, and comments after the plan stay outside it. A blank line between
+  wall points or rooms in a `strip` is preserved. Repeated settings and misspelled theme or style
+  keys that caused warnings stay visible.
 
 ### Internal
 
