@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Place a door, window or cased opening by the gap to its nearest edge (#2613).
+  For example, `at 600 from face end to jamb` keeps a 600 mm gap from the wall face
+  at the far end even when you change the opening's width.
 - `allow <kind> [within <mm>]` after a furniture `clear front <mm>` or `clear sides <mm>`: a kind of piece that
   may stand in the zone. A bed with `clear sides 750 allow bedside_table within 600` keeps its bedside tables, and lint
   names the wardrobe that is really too close (#2731). `describe()` lists what was let in as `allowed`, and Plan
@@ -53,11 +56,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The unassigned floor warning accounts for a round room touching a wall. Wall quantities count
   both exposed faces across a narrow gap between curved walls. On very large storeys with curved
   walls, face lengths may be omitted.
-- A brief entry with `count: {max: 0}` now rejects every matching room, even a hall, or a
-  kitchen that doubles as one, that the total room count would allow. With `windows: {max: 0}` and no `min`, a room with no windows now
-  passes the window check, which can raise the score. If the plan cannot be read,
-  adjacency and reachability checks now report `E_INTENT_UNMEASURED` in place of
-  `E_INTENT_NOT_ADJACENT` and `E_INTENT_NO_DOOR`.
+- A brief entry with `count: {max: 0}` now counts every matching room that no other entry
+  claims, even a hall, or a kitchen that doubles as one, that the total room count would
+  otherwise excuse. With `windows: {max: 0}` and no `min`, a room with no windows now passes
+  the window check, which can raise the score. If the plan cannot be read, adjacency and
+  reachability checks now report `E_INTENT_UNMEASURED` in place of `E_INTENT_NOT_ADJACENT`
+  and `E_INTENT_NO_DOOR`.
 - When half a thick wall's width ends in 0.5 mm, a room drawn to the next whole
   millimetre now gets credit for its windows and enclosure. This covers a `21in`
   wall with a `10.5in` inset. A full 1 mm gap still counts. Window sills and opening
@@ -79,10 +83,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The scale report lists a `let` as scaled only when a number in its declaration changed.
   `lets.follows` lists the `let` names that follow the scale without a number changing in
   their own declaration, including aliases, derived areas and zero.
-- The same room now shows the same net area wherever you place it. For example, a room
-  with a net area of 6.615 m² now reads 6.62 m² at (2048.1, 2048.1) too. Identical
-  overlapping rooms count once at the same precision as their rows. A courtyard
-  error now names a floor opening with a slanted edge.
+- Moving a room no longer changes its net area when the area falls exactly between two
+  hundredths. For example, a room with a net area of 6.615 m² now reads 6.62 m² at
+  (2048.1, 2048.1) too. A polygon room whose printed area equals the minimum no longer gets
+  `W_ROOM_TOO_SMALL`, which can change the exit code of `lint --strict`. Identical
+  overlapping rooms count once at the same precision as their rows. A courtyard error now
+  names a floor opening with a slanted edge.
 - `archlang repair` no longer says it left furniture unchanged after moving or turning it,
   even when floors share a layout. It checks the final placement for problems such as a fixture
   still too far from a wall.
@@ -105,12 +111,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The offline candidate comparison records failed attempts and resumes with the remaining budget.
 - An [offline window replay](tools/window-swing/) draws a trial swing from a host-supplied face, angle, sash width and pivot.
 - In the repository only: 3D stair, import and MCP tests reuse work, and digest failures list old and new values.
-
-### Added
-
-- Place a door, window or cased opening by the gap to its nearest edge (#2613).
-  For example, `at 600 from face end to jamb` keeps a 600 mm gap from the wall face
-  at the far end even when you change the opening's width.
 
 ## [1.84.1] - 2026-12-30
 
