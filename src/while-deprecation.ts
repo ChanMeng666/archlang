@@ -44,12 +44,15 @@ export const pluginStatements = new WeakSet<Statement>();
  *  stays true for everything nested under a `while`, however deep. */
 function walk(
   body: readonly Statement[],
-  pass: { diagnostics: Diagnostic[]; left: number },
+  pass: { diag: (d: Diagnostic) => void; left: number },
   inWhile: boolean,
   plugin = false,
   depth = 0,
 ): void {
-  if (plugin && (depth > MAX_NEST_DEPTH || (pass.left -= body.length) < 0)) throw new RangeError();
+  if (plugin) {
+    pass.left -= body.length;
+    if (depth > MAX_NEST_DEPTH || pass.left < 0) throw new RangeError();
+  }
   for (const stmt of body) {
     if (plugin) pluginStatements.add(stmt);
     const marked = pluginStatements.has(stmt);
@@ -57,7 +60,7 @@ function walk(
       case "while": {
         const cond = stmt.cond;
         const varName = cond.t === "bin" && cond.l.t === "ref" ? cond.l.name : "i";
-        pass.diagnostics.push({
+        pass.diag({
           severity: "warning",
           code: "W_WHILE_DEPRECATED",
           span: stmt.span!,
@@ -69,7 +72,7 @@ function walk(
       }
       case "assign":
         if (!inWhile) {
-          pass.diagnostics.push({
+          pass.diag({
             severity: "warning",
             code: "W_REASSIGN_DEPRECATED",
             span: stmt.span!,
@@ -96,8 +99,8 @@ function walk(
 /** Entry point: attach `W_WHILE_DEPRECATED`/`W_REASSIGN_DEPRECATED` diagnostics for a
  *  freshly-parsed plan's own body and every locally-declared component body. Never
  *  attaches a `fixes` array — see this module's header. */
-export function checkWhileDeprecation(plan: PlanNode, diagnostics: Diagnostic[]): void {
-  const pass = { diagnostics, left: MAX_EVAL_STEPS };
+export function checkWhileDeprecation(plan: PlanNode, diag: (d: Diagnostic) => void): void {
+  const pass = { diag, left: MAX_EVAL_STEPS };
   walk(plan.body, pass, false);
   for (const def of plan.components.values()) walk(def.body, pass, false);
 }

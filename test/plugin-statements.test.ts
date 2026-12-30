@@ -2,7 +2,7 @@
 import { expect, it } from "vitest";
 import { indexStatements } from "../src/analyze/depends.js";
 import { idDeltas, MAX_STATEMENT_DEPTH } from "../src/id-deltas.js";
-import { type Expr, MAX_NEST_DEPTH } from "../src/expr.js";
+import { type Expr, MAX_EVAL_STEPS, MAX_NEST_DEPTH, withStepMeter } from "../src/expr.js";
 import { statementReads } from "../src/cursor-reads.js";
 import { findRun, rerollChecked } from "../src/reroll.js";
 import { applyFixes, compile, describe, impact, parse, rename } from "../src/index.js";
@@ -189,7 +189,7 @@ const pluginNode = (body: string, field: unknown): typeof marker => ({
   ...builtin,
   parse(ctx) {
     builtin.parse(ctx);
-    const node = parse(plan(body)).plan!.body[0]!;
+    const node = parse(plan(body), createRegistry()).plan!.body[0]!;
     if (node.kind === "zone") {
       for (const child of node.body) Object.assign(child, { field });
     } else if (node.kind === "let") Object.assign(node.value, { field });
@@ -298,6 +298,13 @@ it("input validation 5", () => {
   const r = describe(src, { plugins: [plugin], facts: ["depends"] }).depends!;
   expect(r.unknown).toBeUndefined();
   expect(r.elements.map((e) => [e.id, e.params])).toEqual([["column_1", ["D"]]]);
+  const registry = createRegistry([plugin]);
+  const s = parse(src, registry).plan!.body[1]!;
+  expect(withStepMeter(MAX_EVAL_STEPS - 22, () => statementReads(s))).toHaveProperty("signal");
+  expect(rename(src, src.indexOf("D"), "W", registry)?.map((e) => e.span.start)).toEqual([
+    src.indexOf("D"),
+    src.lastIndexOf("D"),
+  ]);
 });
 
 function checkedInput(value: Expr): Expr {
@@ -310,15 +317,18 @@ function checkedInput(value: Expr): Expr {
 it("input validation 6", () => {
   const src = plan("let D = 100\ncolumn at (D,0) size 100x100");
   const at = src.indexOf("D");
-  const registry = (ok: boolean) => createRegistry([{
-    ...builtin,
-    parse(ctx) {
-      const s = builtin.parse(ctx);
-      if (s.kind !== "column") throw new Error("expected a column");
-      if (!ok) s.at.x = checkedInput(s.at.x);
-      return s;
-    },
-  }]);
+  const registry = (ok: boolean) =>
+    createRegistry([
+      {
+        ...builtin,
+        parse(ctx) {
+          const s = builtin.parse(ctx);
+          if (s.kind !== "column") throw new Error("expected a column");
+          if (!ok) s.at.x = checkedInput(s.at.x);
+          return s;
+        },
+      },
+    ]);
   expect(rename(src, at, "W", registry(true))?.map((e) => e.span.start)).toEqual([at, src.lastIndexOf("D")]);
   expect(rename(src, at, "W", registry(false))).toBeNull();
 });
@@ -329,7 +339,8 @@ it.each(["shared", "own"])("input validation 7.%#", (part) => {
     ...builtin,
     parse(ctx) {
       builtin.parse(ctx);
-      const s = parse(plan("strip right at (0,0) gap 0 height 3000 { room id=a size 1000 }")).plan!.body[0]!;
+      const body = "strip right at (0,0) gap 0 height 3000 { room id=a size 1000 }";
+      const s = parse(plan(body), createRegistry()).plan!.body[0]!;
       if (s.kind !== "strip") throw new Error("expected a strip");
       if (part === "shared") s.at.x = checkedInput(s.at.x);
       else s.rooms[0]!.main = checkedInput(s.rooms[0]!.main);
@@ -348,7 +359,7 @@ it("bounded work 2", () => {
     ...builtin,
     parse(ctx) {
       builtin.parse(ctx);
-      const s = parse(plan(`zone z { ${post} }`)).plan!.body[0]!;
+      const s = parse(plan(`zone z { ${post} }`), createRegistry()).plan!.body[0]!;
       if (s.kind !== "zone") throw new Error("expected a zone");
       s.body[0] = s;
       return s as unknown as ReturnType<typeof builtin.parse>;

@@ -397,8 +397,8 @@ export interface ElementReads {
    *  missing a field, a node reached twice, as in a cycle), or a `reads` that throws, makes the
    *  whole declaration invalid (`reason: "reads-invalid"`). The same reason applies when a
    *  built-in reader fails input validation on a plugin statement without calling `reads`.
-   *  The editor also refuses to edit
-   *  through a statement whose expressions carry a span outside it. */
+   *  The editor also refuses to edit through a statement whose expressions carry a span
+   *  outside it. */
   exprs: readonly (Expr | undefined)[];
   /** The element ids it names outside an expression (a host, a reference), as written in its
    *  frame. One that names no element of the storey makes the declaration invalid. */

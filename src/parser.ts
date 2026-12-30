@@ -353,11 +353,10 @@ function parseImpl(src: string, registry: Registry, lexer: (src: string) => LexR
   }
   plan.comments = comments;
   if (imperial) plan.imperial = imperial;
-  const diagnostics = [...lexDiags, ...p.diagnostics];
   // W7: `while`/reassignment soft-deprecation — purely syntactic, over the plan body
   // and every locally-declared component; see `src/while-deprecation.ts`'s header.
   try {
-    checkWhileDeprecation(plan, diagnostics);
+    checkWhileDeprecation(plan, p.diag);
   } catch {
     return {
       diagnostics: [{ severity: "error", code: "E_PARSE", span: plan.headerSpan, message: "Invalid plugin statement" }],
@@ -365,7 +364,7 @@ function parseImpl(src: string, registry: Registry, lexer: (src: string) => LexR
   }
   // The lexer needs no such flag: its diagnostics are all errors, so one that dropped any
   // has kept errors, and the cap sees them.
-  return { plan, diagnostics: capDiagnostics(diagnostics, src.length, p.droppedError) };
+  return { plan, diagnostics: capDiagnostics([...lexDiags, ...p.diagnostics], src.length, p.droppedError) };
 }
 
 // Keep the parsed delimiters beside the AST. A rejected statement can have no
@@ -396,6 +395,7 @@ class Parser {
     if (this.diagnostics.length <= MAX_DIAGNOSTICS || isLimitClass(d)) this.diagnostics.push(d);
     else if (d.severity === "error") this.droppedError = true;
   }
+  readonly diag = (d: Diagnostic) => this.#report(d);
   /** Facade passed to element parse functions (see registry.ts). */
   readonly #ctx: ParseCtx & Pick<ExprTokens, "report" | "exprEnd">;
   /** Statement-start keywords for recovery resync — fixed keywords + this
@@ -440,7 +440,7 @@ class Parser {
       failAt: (msg, span) => this.#fail(msg, this.#peek(), { span }),
       failNear: (msg, near, t, span) => this.#fail(msg, t, { span, near }),
       failExpected: (msg, expected, at) => this.#fail(msg, at?.t, { span: at?.span, near: at?.near, expected }),
-      diag: (d) => this.#report(d),
+      diag: this.diag,
       isLanguageWord: (word) => this.#isLanguageWord(word),
       report: (code, message, span) => this.#report({ severity: "error", message, code, span }),
     };
@@ -771,7 +771,7 @@ class Parser {
     while (s > 0 && this.toks[s - 1]!.start >= failStart) s--;
     const first = this.toks[s]!;
     if (first.start !== failStart || !this.#startsLine(s)) {
-      while (!this.#isType("rcurly") && !this.#isType("eof")) {
+      while (this.#moreBody()) {
         const t = this.#peek();
         if (t.start > failStart && this.#isStatementKeyword(t)) return;
         this.#next();
@@ -832,7 +832,7 @@ class Parser {
   #skipElseChain(): void {
     while (this.#isKeyword("else")) {
       this.#next();
-      while (!this.#isType("lcurly") && !this.#isType("rcurly") && !this.#isType("eof")) this.#next();
+      while (!this.#isType("lcurly") && this.#moreBody()) this.#next();
       if (!this.#isType("lcurly")) return;
       let depth = 0;
       do {
@@ -872,6 +872,10 @@ class Parser {
       span: tokenSpan(t),
       expected: [TOKEN_TEXT.rcurly],
     });
+  }
+
+  #moreBody(): boolean {
+    return !this.#isType("rcurly") && !this.#isType("eof");
   }
 
   #isKeyword(kw: string, o = 0): boolean {
@@ -935,7 +939,7 @@ class Parser {
       if (this.#isType("lcurly")) this.#next();
     }
 
-    while (!this.#isType("rcurly") && !this.#isType("eof")) {
+    while (this.#moreBody()) {
       const t = this.#peek();
       const start = t.start;
       try {
@@ -1741,7 +1745,7 @@ class Parser {
     this.#next();
     this.#eat("lcurly");
     const entries: SheetTextEntry[] = [];
-    while (!this.#isType("rcurly") && !this.#isType("eof")) {
+    while (this.#moreBody()) {
       const k = this.#peek();
       if (k.type !== "ident")
         // Build the key list only while the error can be reported. The loop's own `}` follows
@@ -1836,7 +1840,7 @@ class Parser {
     const fields = new Map<RepeatedSettingSlot, SettingWrite>();
     const written = (field: SiteField, from: Token): void =>
       this.#settingWritten(`site … ${field}`, this.#spanFrom(from.start), fields);
-    while (!this.#isType("rcurly") && !this.#isType("eof")) {
+    while (this.#moreBody()) {
       const f = this.#peek();
       if (f.type !== "ident") {
         this.#fail(`Expected a site field (${FIELDS.map((x) => `"${x}"`).join(", ")}) but found ${describe(f)}`, f, {
@@ -2048,7 +2052,7 @@ class Parser {
     const tris: TerrainTri[] = [];
     let refused = false;
     if (this.#isType("rcurly")) this.#fail("A `terrain` block needs at least one `tri (x,y,z) (x,y,z) (x,y,z)`");
-    while (!this.#isType("rcurly") && !this.#isType("eof")) {
+    while (this.#moreBody()) {
       const t = this.#peek();
       if (t.type !== "ident" || t.value !== "tri") {
         this.#fail(`Expected \`tri\` or \`}\` in a \`terrain\` block but found ${describe(t)}`, t, {
@@ -2266,7 +2270,7 @@ class Parser {
     const node: TitleNode = { line: kw.line };
     // A field written twice in one block: the later one wins (RM-D145).
     const fields = new Map<RepeatedSettingSlot, SettingWrite>();
-    while (!this.#isType("rcurly") && !this.#isType("eof")) {
+    while (this.#moreBody()) {
       const t = this.#peek();
       if (t.type !== "ident")
         this.#fail(`Expected a title field but found ${describe(t)}`, t, {
@@ -2293,7 +2297,7 @@ class Parser {
     const kw = this.#eatKeyword("axes");
     this.#eat("lcurly");
     const node: AxesNode = { x: [], y: [], line: kw.line };
-    while (!this.#isType("rcurly") && !this.#isType("eof")) {
+    while (this.#moreBody()) {
       const t = this.#peek();
       if (t.type !== "ident" || (t.value !== "x" && t.value !== "y")) {
         this.#fail(`Expected an axis direction ("x" or "y") but found ${describe(t)}`, t, {
@@ -2340,7 +2344,7 @@ class Parser {
     const keyWords = new Map<string, string>();
     if (this.#isType("lcurly")) {
       this.#eat("lcurly");
-      while (!this.#isType("rcurly") && !this.#isType("eof")) {
+      while (this.#moreBody()) {
         const keyTok = this.#eatIdent();
         if (this.#isType("colon")) this.#next();
         const resolved = resolveThemeKey(keyTok.value);
@@ -2397,7 +2401,7 @@ class Parser {
     const kind = this.#eatIdent().value;
     const style: Partial<Theme> = {};
     this.#eat("lcurly");
-    while (!this.#isType("rcurly") && !this.#isType("eof")) {
+    while (this.#moreBody()) {
       const keyTok = this.#eatIdent();
       if (this.#isType("colon")) this.#next();
       const resolved = resolveStyleKey(kind, keyTok.value);
@@ -2748,14 +2752,7 @@ class Parser {
   #parsePlace(): PlaceNode {
     const kw = this.#eatKeyword("place");
     const nameTok = this.#eatIdent();
-    this.#eat("lparen");
-    const args: Expr[] = [];
-    while (!this.#isType("rparen") && !this.#isType("eof")) {
-      args.push(parseExprPratt(this.#ctx));
-      if (this.#isType("comma")) this.#next();
-      else break;
-    }
-    this.#eat("rparen");
+    const { args } = this.#arguments();
     if (!this.#isKeyword("as")) {
       this.#fail(
         `\`place ${nameTok.value}(…)\` needs \`as <name>\` — a placed instance is addressable (write \`${nameTok.value}(…)\` for the legacy inline macro)`,
@@ -2809,9 +2806,7 @@ class Parser {
     return node;
   }
 
-  #parseInstance(): InstanceNode {
-    const at = this.#pos;
-    const nameTok = this.#eatIdent();
+  #arguments() {
     const from = this.#eat("lparen").end;
     let to = from;
     const args: Expr[] = [];
@@ -2822,6 +2817,13 @@ class Parser {
       else break;
     }
     this.#eat("rparen");
+    return { args, from, to };
+  }
+
+  #parseInstance(): InstanceNode {
+    const at = this.#pos;
+    const nameTok = this.#eatIdent();
+    const { args, from, to } = this.#arguments();
     const node: InstanceNode = { kind: "instance", id: "", name: nameTok.value, args, line: nameTok.line };
     // A clause takes one value, and the calls after it on the roof's line may each be another clause.
     if (
@@ -2905,7 +2907,9 @@ class Parser {
           if (self === undefined || keep.kind !== "keep") return keep;
           // Every other form is checked once in each instance, in its own frame (PS4.8).
           if (mayStandInComponent(keep)) return keep;
-          return this.#refused(t, COMPONENT_KEEP_REFUSED, { code: "E_KEEP_PLACEMENT" }, ["move the keep to the plan's root"]);
+          return this.#refused(t, COMPONENT_KEEP_REFUSED, { code: "E_KEEP_PLACEMENT" }, [
+            "move the keep to the plan's root",
+          ]);
         },
       },
     ],
@@ -3023,7 +3027,7 @@ class Parser {
     // inside a `level`, a component or a control-flow block: consumed to its `}` without reading its
     // entries, because a key such as `legend` would otherwise read as a statement of its own.
     if (this.#atSheetText()) {
-      while (!this.#isType("rcurly") && !this.#isType("eof")) this.#next();
+      while (this.#moreBody()) this.#next();
       if (this.#isType("rcurly")) this.#next();
       const msg = "`sheet text` is a plan-level statement: write it once, outside any `level`, `component` or block";
       return this.#refused(t, msg);
@@ -3130,7 +3134,7 @@ class Parser {
     const open = this.#eat("lcurly");
     this.#lead = "";
     const body: Statement[] = [];
-    while (!this.#isType("rcurly") && !this.#isType("eof")) {
+    while (this.#moreBody()) {
       const stmtTok = this.#peek();
       try {
         body.push(this.#parseOneBodyStatement(components, selfName));
