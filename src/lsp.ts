@@ -272,8 +272,8 @@ function bindingAt(a: Analysis, source: string, offset: number): Occurrence | un
   const i = tokenFrom(a.tokens, tok.start);
   if (a.tokens[i - 1]?.type === "equals" && isIdentTok(a.tokens[i - 2], "id")) return undefined;
   let to: Binding | undefined;
-  for (const b of a.bindings)
-    if (b.name === tok.value && (!b.scope || inSpan(b.scope, offset)) && (!to || scopeSize(b) < scopeSize(to))) to = b;
+  for (const [index, b] of a.bindings.entries())
+    if (b.name === tok.value && visible(a, index, offset) && (!to || scopeSize(b) < scopeSize(to))) to = b;
   return to && { span: { start: tok.start, end: tok.end }, to };
 }
 
@@ -292,7 +292,7 @@ function elementSignature(keyword: string, params: readonly ParamDoc[] | undefin
 
 /** Hover info for the token at `offset`, or null. */
 export function hover(source: string, offset: number, registry: Registry = BUILTIN_REGISTRY): HoverResult | null {
-  const a = analyze(source, registry);
+  const a = analyze(source, registry, { start: offset, end: offset });
   if (!a) return null;
   const named = bindingAt(a, source, offset);
   if (named) return { contents: `\`\`\`arch\n${named.to.detail}\n\`\`\``, span: named.span };
@@ -997,7 +997,7 @@ export function completion(
 
 /** The defining occurrence's span for the symbol at `offset`, or null. */
 export function definition(source: string, offset: number, registry: Registry = BUILTIN_REGISTRY): Span | null {
-  const a = analyze(source, registry);
+  const a = analyze(source, registry, { start: offset, end: offset });
   if (!a) return null;
   // A room's or a wall's id, on its declaration or a reference that resolved to it (RM9.53).
   const tok = nameAt(a.tokens, source, offset);

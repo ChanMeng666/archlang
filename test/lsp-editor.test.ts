@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compile, definition, describe as describePlan, rename } from "../src/index.js";
+import { compile, completion, definition, describe as describePlan, hover, rename } from "../src/index.js";
 
 describe("editor regressions (RM9.778)", () => {
   it("F01 follows a component to its calling storey and edits only its free variable", () => {
@@ -56,5 +56,17 @@ describe("editor regressions (RM9.778)", () => {
     }
     expect(definition(src, src.indexOf("a {"))).toBeNull();
     expect(rename(src, src.indexOf("a {"), "bay")).toBeNull();
+  });
+
+  it("F08 recovers an unfinished read in evaluation order", () => {
+    const src = 'plan "P" {\n  let n=3000\n  if true {\n    room at (0,0) size n x\n    let n(v)=4000\n  }\n}';
+    for (const input of [src, src.replace("n x", "n x 2000")]) {
+      const at = input.indexOf("n x");
+      expect(definition(input, at)?.start).toBe(input.indexOf("n=3000"));
+      expect(hover(input, at)?.contents).toContain("let n =");
+      expect(completion(input, at).find((i) => i.label === "n")?.detail).toContain("let n =");
+    }
+    const unbound = src.replace("let n=3000", "");
+    expect(definition(unbound, unbound.indexOf("n x"))).toBeNull();
   });
 });
