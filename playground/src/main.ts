@@ -65,7 +65,6 @@ import { compileErrorStatus } from "./error-status.js";
 import { mountShell } from "./shell.js";
 import { fillGlbNote } from "./glb-note.js";
 import { sparesData } from "./save-data.js";
-import { builtInNameFor, sourceDigest } from "./source-digest.js";
 import type { PlanHit } from "./interact.js";
 import type { MarkCtx, Marks } from "./mark-live.js";
 import { KEYS, readStr, writeStr } from "./storage.js";
@@ -335,10 +334,11 @@ function markPlan(label: string | null, neutral = "Edited plan") {
 
 /** After a change to the source: still an example word for word, or now a plan of the reader's own. */
 function syncPlanMark(source: string): Promise<void> {
-  return loadExamples().then(({ exampleLabelFor, samples }) => {
+  return loadExamples().then(async ({ exampleNameForText, exampleLabelForName, samples }) => {
+    const name = await exampleNameForText(source, planData?.builtIns, "edit");
     if (currentSource() !== source) return; // a later change syncs again
     const neutral = undoneTo?.source === source ? undoneTo.neutral : undefined;
-    markPlan(exampleLabelFor(source) ?? samples.sampleLabelFor(source) ?? null, neutral);
+    markPlan(exampleLabelForName(name) ?? samples.sampleLabelFor(source) ?? null, neutral);
   });
 }
 /** A plan put back by Undo (U3), and the name the trigger gave it before it was replaced. */
@@ -1725,13 +1725,15 @@ async function pickExample(label: string) {
     flash("The plan did not load. Try again or reload the page");
     return;
   }
-  pendingPick = undefined;
   const prev = currentSource();
+  const previousExample = await examples.exampleNameForText(prev, planData?.builtIns, "edit");
+  if (pendingPick !== pick) return;
+  pendingPick = undefined;
   markPlan(label);
   loadSource(source, true);
   paintRendering();
   if (prev === source || prev.trim() === "") return;
-  if (examples.exampleLabelFor(prev) ?? examples.samples.sampleLabelFor(prev)) return;
+  if (previousExample ?? examples.samples.sampleLabelFor(prev)) return;
   // The nudge (shown once ever, on this very switch) keeps the notice: it is not replaced.
   if (flashOn && nudgeAction !== undefined && flashAction === nudgeAction) return;
   const name = document.getElementById("planName")?.textContent ?? label;
@@ -1945,27 +1947,6 @@ function up(): Promise<void> {
   return readyP;
 }
 
-/**
- * The gallery label of the built-in plan `src` is word for word, if any (card SR4c, finding M1): a
- * loaded example by its source, a deferred one by its fingerprint in `#planData`.
- * Load a recognised source in the background so an edit back to it names it again.
- * Without fingerprints the top-level examples are still compared word for word.
- */
-async function builtInLabelFor(src: string, examples: Examples): Promise<string | undefined> {
-  const known = examples.exampleLabelFor(src);
-  if (known !== undefined) return known;
-  if (!planData?.builtIns) return examples.matchLargeExample(src).catch(() => undefined);
-  let name: string | undefined;
-  try {
-    name = builtInNameFor(await sourceDigest(src), planData.builtIns);
-  } catch {
-    return examples.matchLargeExample(src).catch(() => undefined);
-  }
-  const label = name === undefined ? undefined : examples.exampleLabelForName(name);
-  if (label !== undefined) void examples.exampleSource(label).catch(() => undefined);
-  return label;
-}
-
 async function start({ sharedSrc, savedSrc, built }: Choice): Promise<void> {
   const compilerPending = loadCompiler();
   const jobsPending = loadJobs();
@@ -1990,7 +1971,10 @@ async function start({ sharedSrc, savedSrc, built }: Choice): Promise<void> {
     // The gallery names the plan this visit opens: the default, or the example a link
     // or a draft is word for word, or neither (a plan of someone's own is no example).
     // A deferred plan is known by its fingerprint (`builtInLabelFor`), its source not yet loaded.
-    const builtIn = sharedSrc !== null || savedSrc !== null ? await builtInLabelFor(initialDoc, examples) : undefined;
+    const builtIn =
+      sharedSrc !== null || savedSrc !== null
+        ? await examples.builtInLabelFor(initialDoc, planData?.builtIns)
+        : undefined;
     if (!sharedSrc && !savedSrc) markPlan(DEFAULT_EXAMPLE);
     else
       markPlan(
@@ -2037,6 +2021,7 @@ async function start({ sharedSrc, savedSrc, built }: Choice): Promise<void> {
   // their buttons are disabled in index.html.
   const { mountActions, warmFixTextWhenIdle } = await loadActions();
   actions = mountActions({
+    builtIns: planData?.builtIns,
     getSource: currentSource,
     loadSource,
     flash,
