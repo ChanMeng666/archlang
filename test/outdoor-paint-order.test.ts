@@ -150,6 +150,17 @@ fence id=far { (5000,500) (6000,500) }`),
   expect(first.match(/<line /g)).toHaveLength(4);
 });
 
+it("prepays all three indoor passes against the following storey's allowance", () => {
+  const scene = compile(plan("room at (0,0) size 3000x4000")).scene!;
+  expect(scene.nodes.length).toBeGreaterThan(0);
+  const charge = (3 * scene.nodes.length) / 64;
+  for (const spare of [-1 / 64, 0, 1 / 64]) {
+    const room = { units: charge + spare };
+    renderSvg(scene, {}, room);
+    expect(room.units).toBe(Math.max(0, spare));
+  }
+});
+
 it("falls back to the original order if the page runs out of work partway through", () => {
   const scene = compile(plan(wet)).scene!;
   for (const units of [0, 1, 2]) {
