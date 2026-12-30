@@ -10,8 +10,8 @@
  * (`W_BATH_VIA_BEDROOM`) — it emits concrete, ready-to-paste `.arch` statements
  * (each referencing its host wall by a stable ref, or by absolute coordinates — see
  * the next paragraph) that would resolve the
- * fault, with a rationale. Each builder mirrors the SEMANTICS of the matching lint
- * rule so a suggestion fires iff the lint fires. The agent (or human) chooses;
+ * fault, with a rationale. Recheck the affected rule after each proposed edit
+ * and withhold unproved candidates. The agent (or human) chooses;
  * nothing here edits the plan.
  *
  * Every candidate references its host wall only by a STABLE ref that cannot silently
@@ -71,12 +71,11 @@ import { noEntrance } from "./lint/rules/entrance.js";
 import { hasWayIn, roomHasWindow } from "./lint/rules/per-room.js";
 import { reachability } from "./lint/rules/reachability.js";
 import { ownerOfSpan } from "./diagnostic-owner.js";
-import { evaluationSteps } from "./ir/side-table-reads.js";
-import { chargeSteps, withoutStepMeter, withStepMeter } from "./expr.js";
+import { chargeSteps, withStepMeter } from "./expr.js";
 import { arcOpeningVoid } from "./geometry/arc-opening.js";
 import { alongHost } from "./host-spot.js";
 import { arcWindowRoom, roomsAtOpening } from "./analyze/connector-facts.js";
-import { DOOR_HEAD, WINDOW_HEAD, WINDOW_SILL } from "./datum.js";
+import { DOOR_HEAD, type WINDOW_HEAD, WINDOW_SILL } from "./datum.js";
 import { fmt3 as numStr, plainDigits, snapToGrid } from "./num-format.js";
 import type { Point } from "./ast.js";
 import type { RDoor, RFurniture, ROpening, RRoom, RWall, RWindow, ResolvedPlan } from "./ir.js";
@@ -120,6 +119,9 @@ export interface Suggestion {
 /** Preferred nominal widths for a suggested opening (mm). */
 const DOOR_WIDTH = 900;
 const WINDOW_WIDTH = 1200;
+// Doors and windows share the same default head. Check that alignment
+// against both declarations without exporting a second constant to edit mode.
+const OPENING_HEAD: typeof WINDOW_HEAD = DOOR_HEAD;
 /** Clear space (mm) kept on each side of an existing opening when siting a new one. */
 const OPENING_CLEARANCE = 100;
 /** Depth (mm) of the door-approach strip kept clear inside a room in front of a new
@@ -476,9 +478,8 @@ export function suggestTopology(source: string, opts: SuggestOptions = {}, onInc
 }
 
 /** Check only the finalists. A trial recompiles the whole plan, including
- * imports and other storeys. Pay before copying source, based on the original
- * resolution and the input size. The minimum charge also bounds the number
- * of complete pipeline calls even on a tiny, loop-generated input. */
+ * imports and other storeys. Prepay for source length and expanded elements.
+ * The minimum charge allows at most 100 trials, including retries. */
 function pasteCheck(source: string, opts: SuggestOptions, steps: number, storeys: ResolvedPlan[]) {
   // Use the resolver's actual numbering first. For example, a wall already
   // named door_1 makes an implicit door_1_ safe. A later window named door_1
@@ -503,7 +504,9 @@ function pasteCheck(source: string, opts: SuggestOptions, steps: number, storeys
     const at = hint.insertAt ?? source.lastIndexOf("}");
     if (at < 0 || (hint.level !== undefined && hint.insertAt === undefined)) return false;
     const edited = source.slice(0, at) + "\n" + insertText + "\n" + source.slice(at);
-    return withoutStepMeter(() => {
+    // Isolate the drawing and rule probes from the prepaid search. Propagate
+    // a crossing so the caller reports an incomplete search.
+    const proof = withStepMeter(0, () => {
       const compiled = compile(edited, { ...opts, noCache: true });
       if (compiled.errors.length) return compiled.diagnostics.some((d) => d.code === "E_DUP_ID") ? "duplicate" : false;
       // Re-run just the affected rule on the edited storey. Other rooms can
@@ -536,6 +539,8 @@ function pasteCheck(source: string, opts: SuggestOptions, steps: number, storeys
       if (!hasWayIn(ctx, room)) return false;
       return !reachability.check(ctx).some((d) => d.code === hint.code && ownerOfSpan(d.span)?.id === from);
     });
+    if ("signal" in proof) throw proof.signal;
+    return proof.value;
   };
   return (hint: Suggestion, c: RawCandidate) => {
     const result = check(hint, c, c.insertText);
@@ -561,7 +566,10 @@ export function suggestResolved(
   const run = withStepMeter(0, () => {
     chargeSteps(1 + 2 * levels.length);
     const storeys = levels.length ? levels.map((l) => l.ir) : [ir];
-    const verify = pasteCheck(source, opts, evaluationSteps({ ir, levels }), storeys);
+    // Include loops and imports. At 100 steps per expanded element or wall
+    // the trials together can revisit at most 50,000 such entries.
+    const expanded = storeys.reduce((n, s) => n + s.elements.length + s.walls.length, 0);
+    const verify = pasteCheck(source, opts, 100 * expanded, storeys);
     if (levels.length === 0) return suggestStorey(ir, OUTSIDE, out, verify);
     // A plan of `level` blocks, storey by storey (RM9.10), each read as `lint` reads it: walked from
     // its own doors on a storey with a way in from the ground, from the rooms the shafts land in on a
@@ -830,7 +838,7 @@ function suggestStorey(
           height = walls.find((w) => w.id === c.host.wallId)!.height;
         }
         if (height <= (kind === "door" ? 0 : WINDOW_SILL)) return;
-        if (height < (kind === "door" ? DOOR_HEAD : WINDOW_HEAD)) c.insertText += ` head ${plainDigits(height)}`;
+        if (height < OPENING_HEAD) c.insertText += ` head ${plainDigits(height)}`;
         // As in describe: at overlapping floors even a point on the edge can belong
         // to another room. Reject it before the more expensive paste check.
         if (kind === "door") {

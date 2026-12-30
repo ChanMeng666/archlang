@@ -391,7 +391,7 @@ export function percentOf(len: number, pct: number): number {
 export function wallsNamed<W extends WallLike & { status?: string }>(walls: readonly W[], ref: string): readonly W[] {
   const named = walls.filter((w) => w.id === ref || w.category === ref);
   const standing = standingWalls(named);
-  return standing.length > 0 ? standing : named;
+  return standing.length ? standing : named;
 }
 
 /**
@@ -438,28 +438,22 @@ export function resolveAttachment(
   unplaced: UnplacedOpening = {},
 ): { at: Point; host: WallSegment } | null {
   const matches = wallsNamed(walls, attach.wall);
-  if (matches.length === 0) {
+  if (matches.length !== 1) {
+    const ref = attach.wall;
+    const prefix = `${what} is attached \`on ${ref}\``;
+    const message = matches.length
+      ? `${prefix}, which matches ${matches.length} walls — reference a unique wall id`
+      : unplacedWall?.(ref)
+        ? `${prefix}, but wall "${ref}" could not be placed (see its own error)`
+        : `${prefix} but no wall has that id or category`;
     diag({
       severity: "error",
-      message: unplacedWall?.(attach.wall)
-        ? `${what} is attached \`on ${attach.wall}\`, but wall "${attach.wall}" could not be placed (see its own error)`
-        : `${what} is attached \`on ${attach.wall}\` but no wall has that id or category`,
+      message,
       code: "E_ATTACH_WALL_REF",
       span: attach.span,
-      ...(onLanding && attach.wall.endsWith(".landing")
-        ? {
-            hints: [`Write \`on ${attach.wall}\` after \`width\`: before it, \`on\` names the wall.`],
-          }
+      ...(!matches.length && onLanding && ref.endsWith(".landing")
+        ? { hints: [`Write \`on ${ref}\` after \`width\`: before it, \`on\` names the wall.`] }
         : {}),
-    });
-    return null;
-  }
-  if (matches.length > 1) {
-    diag({
-      severity: "error",
-      message: `${what} is attached \`on ${attach.wall}\`, which matches ${matches.length} walls — reference a unique wall id`,
-      code: "E_ATTACH_WALL_REF",
-      span: attach.span,
     });
     return null;
   }
