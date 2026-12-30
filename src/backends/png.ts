@@ -18,6 +18,7 @@
 
 import type { CompileOptions } from "../types.js";
 import type { Diagnostic } from "../diagnostics.js";
+import { importResvg } from "../optional-import.js";
 import type { Scene } from "../scene.js";
 import { BUNDLED_FONT_FAMILY, bundledFontPath, glyphDiagnostics, planFonts } from "./font.js";
 import { renderSvg } from "./svg.js";
@@ -120,7 +121,7 @@ export function svgTexts(svg: string): string[] {
 export async function renderPngFromSvg(svg: string, opts: PngOptions = {}): Promise<Uint8Array> {
   let Resvg: typeof import("@resvg/resvg-js").Resvg;
   try {
-    ({ Resvg } = await import(/* webpackIgnore: true */ /* @vite-ignore */ "@resvg/resvg-js" as string));
+    ({ Resvg } = await importResvg());
   } catch {
     throw new Error(
       "PNG export needs the optional dependency '@resvg/resvg-js'. Install it: npm install @resvg/resvg-js",

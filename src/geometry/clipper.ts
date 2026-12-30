@@ -33,6 +33,7 @@
 
 import type { Point } from "../ast.js";
 import type { GeometryBackend, JoinKind } from "./backend.js";
+import { importClipper } from "../optional-import.js";
 import { MITER_LIMIT } from "../scene.js";
 
 /** Integer scale factor: 1000 ⇒ sub-micron precision into the integer engine. */
@@ -76,7 +77,7 @@ async function loadModule(): Promise<Clipper2Module> {
   modulePromise = (async () => {
     let factory: () => Promise<Clipper2Module>;
     try {
-      const mod = (await import(/* webpackIgnore: true */ /* @vite-ignore */ "clipper2-wasm" as string)) as {
+      const mod = (await importClipper()) as {
         default?: unknown;
       };
       factory = (mod.default ?? mod) as () => Promise<Clipper2Module>;
