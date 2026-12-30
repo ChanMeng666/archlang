@@ -57,15 +57,10 @@ import {
   roomRing,
 } from "../geometry/room-ring.js";
 import { boxesMeet, curveCrossings, curvesOfLoop, netAreaPairWork, ON_MM } from "../analyze/net-area.js";
+import { onFace } from "../analyze/connectors.js";
 import { ROOM_CONTAINMENT_SLACK_MM } from "../analyze/rooms.js";
 import { arcRadiusAdvice, readArcClause } from "./wall.js";
-import {
-  effectiveVertices,
-  pointInPolygon,
-  polygonBounds,
-  polygonLabelPoint,
-  polygonSelfIntersects,
-} from "../geometry/polygon.js";
+import { effectiveVertices, polygonBounds, polygonLabelPoint, polygonSelfIntersects } from "../geometry/polygon.js";
 import { roomStamp, type StampContext } from "../room-stamp.js";
 import { fmt3, fmtMessage, fmtOutOfRange, MODEL_RANGE_MM, outOfRangeDiagnostic, plainDigits } from "../num-format.js";
 import {
@@ -1231,10 +1226,9 @@ function resolveCircle(n: RoomNode, id: string, ctx: ResolveCtx): RRoom {
  * consumer written against a rectangle still reads a truthful extent (and the ones
  * that must not approximate a polygon check `poly` and either generalise or decline).
  *
- * Two errors are returned, never thrown: a ring with fewer than three *effective*
- * vertices (duplicates and straight-through points removed) draws no floor, and a
- * self-intersecting ring has no well-defined interior — so neither has an area,
- * a centroid or a containment test worth computing.
+ * Straight rings need three effective vertices after removing duplicates and
+ * straight-through points. An arc and its chord can enclose a floor with two.
+ * Both kinds must have a well-defined interior.
  */
 function resolvePolygon(n: RoomNode, id: string, ctx: ResolveCtx): RRoom {
   const snaps: VertexSnap[] = [];
@@ -1256,11 +1250,11 @@ function resolvePolygon(n: RoomNode, id: string, ctx: ResolveCtx): RRoom {
   // a straight ring is the ring it always was.
   const curved = n.arcs ? resolveRingArcs(n, id, written, closes, ctx) : undefined;
   const poly = curved ? curved.poly : written;
-  const effective = effectiveVertices(poly);
+  const effective = curved ? poly : effectiveVertices(poly);
   const label = n.label !== undefined ? ctx.evalStr(n.label) : undefined;
   let ringRefused = false;
-  // Keep the tessellation for the label test. A shallow arc may contribute no
-  // interior sample at all, yet enclose a nonzero segment with just its chord.
+  // Use the exact boundary for both validation and the label. A shallow arc
+  // may enclose a floor with its chord without adding a single sample.
   const boundary = curved && validationEdges(curved.edges);
   if (
     boundary
@@ -1278,19 +1272,26 @@ function resolvePolygon(n: RoomNode, id: string, ctx: ResolveCtx): RRoom {
     boundary ? boundary.length < 2 || loopAreaFrom(boundary, written[0]!.x, written[0]!.y) === 0 : effective.length < 3
   ) {
     ringRefused = true;
-    ctx.diag({
-      severity: "error",
-      message: boundary
-        ? `Room "${id}" is a degenerate polygon — a curved ring needs at least two vertices and nonzero area`
-        : `Room "${id}" is a degenerate polygon — ${effective.length} effective vertices after removing duplicate and collinear points (3 are needed)`,
-      code: "E_ROOM_POLY_DEGENERATE",
-      span: n.span,
-    });
+    // If no arc solved, the arc diagnostic already explains why the ring failed.
+    if (boundary || !n.arcs) {
+      ctx.diag({
+        severity: "error",
+        message: boundary
+          ? `Room "${id}" is a degenerate polygon — a curved ring needs at least two vertices and nonzero area`
+          : `Room "${id}" is a degenerate polygon — ${effective.length} effective vertices after removing duplicate and collinear points (3 are needed)`,
+        code: "E_ROOM_POLY_DEGENERATE",
+        span: n.span,
+      });
+    }
   }
   // The extent of the EXACT boundary: a bulge reaches past its chord's vertices.
   const bbox = curved ? edgeLoopBounds(curved.edges) : polygonBounds(poly);
   const labelAt = n.labelAt ? ctx.snapPt(ctx.evalPt(n.labelAt)) : undefined;
-  if (labelAt && effective.length >= 3 && !pointInPolygon(labelAt.x, labelAt.y, effective)) {
+  if (
+    labelAt &&
+    (boundary || effective.length >= 3) &&
+    !onFace(labelAt, { ...bbox, poly: effective, edges: boundary })
+  ) {
     ctx.diag(labelOutsideDiag(id, labelAt, n.labelAtSpan ?? n.span));
   }
   return boardsWithinBound(

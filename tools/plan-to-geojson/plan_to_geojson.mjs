@@ -36,7 +36,7 @@ const rectangle = (x, y, w, h) => [
 
 /**
  * The points of an arc edge from `a` to `b`, with neither end included. GeoJSON has no curve, so
- * an arc is flattened, one chord per 7.5 degrees, at least 8, which is the rule the core draws by.
+ * an arc is flattened, one chord per 7.5 degrees, at least 8, as for a wall in the core.
  * The centre is on the chord's perpendicular bisector. In the plan's y-down coordinates `(-dy, dx)`
  * is 90 degrees clockwise from the direction of travel, and `cw` keeps the centre on that side, so
  * `major`, the long way round, swaps it.
@@ -58,6 +58,21 @@ export function flattenArc(a, b, { radius, dir = "ccw", major = false }) {
     const t = start + (sweep * i) / steps;
     out.push({ x: c.x + radius * Math.cos(t), y: c.y + radius * Math.sin(t) });
   }
+  return out;
+}
+
+/** A shallow arc may leave just its endpoints in floor_polygon. Each room arc
+ * starts at the matching polygon vertex, including the arc back to the first. */
+function roomRing(room) {
+  const { polygon, arcs } = room;
+  if (!arcs || !polygon || polygon.length < 2) {
+    return room.floor_polygon ?? polygon ?? rectangle(room.x, room.y, room.width, room.height);
+  }
+  const out = [];
+  polygon.forEach((p, i) => {
+    out.push(p);
+    if (arcs[i]) out.push(...flattenArc(p, polygon[(i + 1) % polygon.length], arcs[i]));
+  });
   return out;
 }
 
@@ -88,7 +103,7 @@ export function planToGeoJson(plan) {
   if (plan.version !== undefined && plan.version !== 1) throw new Error(`Plan JSON version ${plan.version} is not 1`);
   const features = [];
   for (const r of plan.rooms ?? []) {
-    const geometry = polygon(r.floor_polygon ?? r.polygon ?? rectangle(r.x, r.y, r.width, r.height));
+    const geometry = polygon(roomRing(r));
     // RFC 7946 §3.1.6: a ring has at least four positions, so fewer is no polygon.
     if (geometry.coordinates[0].length < 4) continue;
     features.push(

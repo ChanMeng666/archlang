@@ -37,6 +37,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the width of the stair shown, even when the storey below has a stair with the same ID.
   It rounds authored dimensions, distances and section cut labels like the opening schedule.
   The playground counts lines like the compiler when a file mixes line endings.
+- When warnings distinguish rooms by size, a two-corner room with a shallow arc now gets its
+  floor area in square metres. A warning about a fixed partition beside the arc now names the
+  adjoining room correctly. Pinned labels are checked against the curve, and the GeoJSON example
+  keeps the room. `archlang explain E_ROOM_POLY_DEGENERATE` shows how two arcs can enclose a room.
 
 ### Internal
 
