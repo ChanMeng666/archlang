@@ -14,9 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for Node with esbuild and use `toPdf`, install `pdfkit` beside the bundle: it is no longer bundled in.
 - A room gets its net area where a curved wall ends a hair short of the point at which it touches
   a straight wall's face. The face was not cut there, so the outline stayed open and `net_area_m2` was left out.
-- `arch fmt` keeps inline comments with their expressions and settings, leaves file comments after
-  the closing brace and preserves a blank line between groups of wall points. When repeated settings
-  or misspelled theme or style keys trigger warnings, formatting keeps the text that caused them.
+- `arch fmt` now sorts and indents settings even when they have comments. A note directly above a
+  setting moves with it. Leave a blank line after the note to keep it in place. Comments stay with
+  expressions and block headers, and comments after the plan stay outside it. A blank line between
+  wall points or rooms in a `strip` is preserved. Repeated settings and misspelled theme or style
+  keys that caused warnings stay visible.
 
 ## [1.84.0] - 2026-12-30
 

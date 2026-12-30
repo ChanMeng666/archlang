@@ -3,7 +3,9 @@
  *
  * An `if … else` printed each block's comments in both, so every `fmt` doubled them; the comments of
  * a `title` and an `axes` block vanished; those of a `strip` and of a wall's points left their block.
- * A comment inside `site`, `theme`, `style`, `fence` or `walls from rooms` still moves out of it.
+ * A comment inside a setting such as `site`, `theme` or `style` stays inside that setting. A standalone
+ * note immediately above a setting moves with it. A blank separates a file note from the setting.
+ * This suite checks block membership for the constructs tracked by placedComments below.
  * The laws: a formatted file holds the comments it held, the same text in the same block, and
  * formatting it again changes no byte. They hold over every `.arch` file of the repository, over
  * every example of the error catalogue, and over the examples with a comment put after every token.
