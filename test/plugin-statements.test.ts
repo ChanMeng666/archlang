@@ -240,15 +240,15 @@ it("bounded work", () => {
 });
 
 it("input validation", () => {
-  const src = plan(post);
+  const src = plan("column at (if true { 1 } else { 0 },0) size 100x100");
   let expr: Expr = { t: "num", value: 0 };
   for (let i = 2; i < MAX_NEST_DEPTH; i++) expr = { t: "call", callee: "abs", args: [expr] };
   const plugin: typeof marker = {
     ...builtin,
     parse(ctx) {
       const node = builtin.parse(ctx);
-      if (node.kind !== "column") throw new Error("expected a column");
-      node.at.x = { t: "if", cond: { t: "bool", value: true }, then: node.at.x, else: expr };
+      if (node.kind !== "column" || node.at.x.t !== "if") throw new Error("expected a conditional");
+      node.at.x = { ...node.at.x, else: expr };
       return node;
     },
   };

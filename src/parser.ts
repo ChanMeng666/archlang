@@ -2869,7 +2869,7 @@ class Parser {
         read: (t, components) => {
           this.#parseLevel(components);
           const msg = `"level" is only allowed at plan level, not inside a block, component, or another level`;
-          return this.#refused(t, msg, "E_LEVEL_NEST");
+          return this.#refused(t, msg, { code: "E_LEVEL_NEST" });
         },
       },
     ],
@@ -2882,7 +2882,7 @@ class Parser {
         read: (t) => {
           this.#parseStrip();
           const msg = `"strip" is only allowed at plan level, not inside a block, component, or another strip`;
-          return this.#refused(t, msg, "E_STRIP_NEST");
+          return this.#refused(t, msg, { code: "E_STRIP_NEST" });
         },
       },
     ],
@@ -2921,7 +2921,7 @@ class Parser {
   ]);
 
   /** Report the consumed statement and keep its place in the body for recovery. */
-  #refused(t: Token, message: string, code = "E_PARSE"): Statement {
+  #refused(t: Token, message: string, { code } = { code: "E_PARSE" }): Statement {
     this.#report({ severity: "error", message, code, span: this.#spanFrom(t.start) });
     return { kind: "error", id: "", line: t.line, message };
   }
@@ -2934,7 +2934,7 @@ class Parser {
     this.#next();
     if (this.#isType("string")) this.#next();
     const msg = `"${t.value}" is only allowed at plan level, not inside a block or component`;
-    return this.#refused(t, msg, "E_ACC_PLACEMENT");
+    return this.#refused(t, msg, { code: "E_ACC_PLACEMENT" });
   }
 
   /**
@@ -2962,7 +2962,7 @@ class Parser {
             "it sits in a roof's declared plane, and a component has no roof"
           : `"roof" is only allowed at plan level (or inside a \`level\` block), not inside a component — ` +
             `an overhang is offset from the BUILDING's wall ring, which a component does not have`;
-      return this.#refused(t, msg, "E_ROOF_PLACEMENT");
+      return this.#refused(t, msg, { code: "E_ROOF_PLACEMENT" });
     }
     try {
       def.parse(this.#ctx);
@@ -2973,7 +2973,7 @@ class Parser {
     const msg =
       `"${def.keyword}" is a plan-level statement: write it outside any \`level\`, \`zone\`, ` +
       `\`component\` or block, once for the whole plan`;
-    return this.#refused(t, msg, def.planLevelOnly.code);
+    return this.#refused(t, msg, def.planLevelOnly);
   }
 
   #parseExpectation() {
