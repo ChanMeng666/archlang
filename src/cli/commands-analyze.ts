@@ -173,12 +173,14 @@ export function cmdDescribe(args: Args, io: CliIo): number {
   // Both narrowing flags are validated BEFORE any work: a typo'd room id or key is a
   // usage error (exit 3), not a silently empty result.
   const selected = args.select === undefined ? null : csv(args.select);
+  if (selected?.length === 0) return usageError(io, "--select needs at least one field");
   const badKey = unknownDescribeKey(selected ?? []);
   if (badKey) {
     const hint = badKey.suggestion === undefined ? "" : ` (did you mean "${badKey.suggestion}"?)`;
     return usageError(io, `unknown --select key "${badKey.key}"${hint} (available: ${echoList(badKey.available)})`);
   }
   const wantRooms = args.room === undefined ? null : csv(args.room);
+  if (wantRooms?.length === 0) return usageError(io, "--room needs at least one room id");
   const wantZones = args.zone === undefined ? null : csv(args.zone);
   // `--facts` names opt-in derived facts; like `--select`, an unknown name is a usage error.
   const facts = args.facts === undefined ? [] : csv(args.facts);

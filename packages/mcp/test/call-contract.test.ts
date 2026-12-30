@@ -141,3 +141,18 @@ it.runIf(hasRenderer)("tags PNG glyph warnings with the rendered storey", async 
     diagnostics: [{ code: "W_GLYPH_UNSUPPORTED", level: -1 }],
   });
 });
+
+it("rejects empty room and field lists on the CLI after trimming and splitting", async () => {
+  for (const [flag, value, valid] of [
+    ["--room", ",", "a"],
+    ["--select", " ", "rooms"],
+  ] as const) {
+    const describe = (names: string) => runArch(["describe", "-", flag, names, "--json"], { input: room });
+    const empty = await describe(value);
+    expect(empty.status).toBe(3);
+    expect(empty.stderr).toContain(flag);
+    const fixed = await describe(`, ${valid} ,`);
+    expect(fixed.status).toBe(0);
+    expect(JSON.parse(fixed.stdout).rooms).toMatchObject([{ id: "a" }]);
+  }
+});
