@@ -155,7 +155,9 @@ export function combineLevels(pages: readonly CompilePage[], width?: number): Co
     const [vx, vy, vw, vh] = viewBox;
     const x = cellX + (aligned ? vx - minX : (cellW - vw) / 2);
     const y = top + band + (aligned ? vy - minY : (cellH - vh) / 2);
-    const prefix = `L${page.level}-`;
+    // A dot cannot occur in a cleaned author prefix. Include that prefix (from <prefix>-title)
+    // so even layer and pattern ids differ between two combined drawings of the same level.
+    const prefix = labelledBy ? `L${page.level}.${labelledBy[0]!.slice(0, -"-title".length)}.` : `L${page.level}-`;
     // `--accessible`: the storey keeps the name and description its own drawing carries.
     const a11y = labelledBy ? ` role="img" aria-labelledby="${labelledBy.map((id) => prefix + id).join(" ")}"` : "";
     body.push(

@@ -3,6 +3,7 @@
 import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import fc from "fast-check";
 import { PNG } from "pngjs";
 import { describe, expect, it } from "vitest";
 import {
@@ -264,10 +265,48 @@ describe("the commands", () => {
     const named = [...svg.matchAll(/role="(\w+)" aria-labelledby="([^"]+)"/g)].map((m) => [m[1], m[2]!.split(" ")]);
     expect(named).toEqual([
       ["group", ["h-title", "h-desc"]],
-      ["img", ["L1-h-title", "L1-h-desc"]],
-      ["img", ["L2-h-title", "L2-h-desc"]],
+      ["img", ["L1.h.h-title", "L1.h.h-desc"]],
+      ["img", ["L2.h.h-title", "L2.h.h-desc"]],
     ]);
     for (const [, refs] of named) for (const ref of refs as string[]) expect(ids).toContain(ref);
+  });
+
+  it("keeps ids and local references distinct across two inline drawings with different prefixes", () => {
+    const room = 'room at (0,0) size 3000x2000 label "Hall" floor timber';
+    const draw = (idPrefix: string, levels: number) => {
+      const storeys = Array.from({ length: levels }, (_, i) => `level ${i + 1} { ${room} }`).join("\n");
+      const src = levels ? `plan "A" { ${storeys} }` : `plan "B" { ${room} }`;
+      const result = compile(src, { accessible: { idPrefix }, noCache: true });
+      expect(result.errors).toEqual([]);
+      return levels ? combineLevels(result.pages!).svg : result.svg;
+    };
+    const check = (a: string, b: string) => {
+      const ids = (svg: string) => Array.from(svg.matchAll(/ id="([^"]+)"/g), (m) => m[1]!);
+      const page = ids(a + b);
+      expect(new Set(page).size).toBe(page.length);
+      for (const drawing of [a, b]) {
+        const own = new Set(ids(drawing));
+        const names = [...drawing.matchAll(/aria-labelledby="([^"]+)"/g)];
+        expect(names.length).toBeGreaterThan(0);
+        for (const m of names) for (const ref of m[1]!.split(" ")) expect(own.has(ref)).toBe(true);
+        for (const m of drawing.matchAll(/url\(#([^)]+)\)/g)) expect(own.has(m[1]!)).toBe(true);
+      }
+    };
+    check(draw("a", 2), draw("L1-a", 0));
+    const unit = fc.constantFrom(..."ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-");
+    // Leave room for two copies of the prefix in a storey id before the 64-character limit.
+    const prefixes = fc.sample(fc.string({ unit, minLength: 1, maxLength: 25 }), { seed: 9836, numRuns: 200 });
+    for (const [i, p] of prefixes.entries()) {
+      const levels = 2 + (i % 2);
+      const first = draw(`${p}_${i}`, levels);
+      // Skip the grid title. Try to claim a storey's actual title id as the second grid's
+      // outer title, whatever separator the compiler uses. Let compile clean the prefix.
+      const inner = Array.from(first.matchAll(/<title id="([^"]+)-title">/g), (m) => m[1]!).slice(1);
+      expect(inner).toHaveLength(levels);
+      check(first, draw(inner[Math.floor(i / 2) % levels]!, 5 - levels));
+    }
+    const end = "z".repeat(63);
+    check(draw(`${end}a`, 2), draw(`${end}b`, 3));
   });
 
   it("a plan with no `level` blocks is drawn as without the flag", async () => {
@@ -385,12 +424,12 @@ it("scopes paint and accessibility references while preserving literal url(#…)
   const masks = [...svg.matchAll(/ mask="url\(#([^)]+)\)"/g)].map((m) => m[1]!);
   expect(masks).toHaveLength(2);
   for (const n of [0, 1]) {
-    expect(svg).toContain(`<title id="L${n}-arch-title">url(#标题)</title>`);
-    expect(svg).toContain(`<desc id="L${n}-arch-desc">url(#说明)</desc>`);
-    expect(svg).toContain(`aria-labelledby="L${n}-arch-title L${n}-arch-desc"`);
-    expect(svg).toContain(` id="L${n}-poche"`);
-    expect(svg).toContain(` fill="url(#L${n}-poche)"`);
-    expect(masks[n]).toContain(`L${n}-arch-knockout-`);
+    expect(svg).toContain(`<title id="L${n}.arch.arch-title">url(#标题)</title>`);
+    expect(svg).toContain(`<desc id="L${n}.arch.arch-desc">url(#说明)</desc>`);
+    expect(svg).toContain(`aria-labelledby="L${n}.arch.arch-title L${n}.arch.arch-desc"`);
+    expect(svg).toContain(` id="L${n}.arch.poche"`);
+    expect(svg).toContain(` fill="url(#L${n}.arch.poche)"`);
+    expect(masks[n]).toContain(`L${n}.arch.arch-knockout-`);
     expect(svg).toContain(`<mask id="${masks[n]}"`);
   }
 });
