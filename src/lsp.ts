@@ -880,13 +880,21 @@ function textAt(tokens: Token[], offset: number): "text" | "expr" | null {
   const t = tokens.find((t) => t.type === "string" && offset > t.start && offset <= t.start + 1 + (t.raw?.length ?? 0));
   if (!t) return null;
   let depth = 0;
+  let start = 0;
   const raw = t.raw!.slice(0, offset - t.start - 1);
   for (let i = 0; i < raw.length; i++) {
     if (raw[i] === "\\" && depth === 0) i++;
-    else if (raw[i] === "{") depth++;
+    else if (raw[i] === "{") {
+      if (depth === 0) start = i + 1;
+      depth++;
+    }
     else if (raw[i] === "}" && depth > 0) depth--;
   }
-  return depth > 0 ? "expr" : "text";
+  if (depth === 0) return "text";
+  // Match parseTemplate's fragment lexer, with the caret as the end of input.
+  if (raw.includes("#", start) && lex(raw.slice(start), true).comments.at(-1)?.span.end === raw.length - start)
+    return "text";
+  return "expr";
 }
 
 /**

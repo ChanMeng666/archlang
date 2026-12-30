@@ -117,4 +117,12 @@ describe("editor regressions (RM9.778)", () => {
     const fixture = src.replace("room at", "furniture bed at");
     expect(completion(fixture, fixture.indexOf("bed")).map((i) => i.label)).toContain("wc");
   });
+
+  it("F06 suppresses a template comment only until its own closing brace", () => {
+    const src = 'plan "P" { let n=3000 room at (0,0) size 3000x3000 label "{n #x} {n}" }';
+    expect(compile(src).errors).toEqual([]);
+    expect(completion(src, src.indexOf("#x") + 2)).toEqual([]);
+    expect(completion(src, src.lastIndexOf("{n") + 1).map((i) => i.label)).toContain("n");
+    expect(completion(src, src.indexOf("#x")).map((i) => i.label)).toContain("n");
+  });
 });
