@@ -38,4 +38,23 @@ describe("editor regressions (RM9.778)", () => {
     expect(definition(src, at)?.start).toBe(src.indexOf("w=4000"));
     expect(rename(src, at, "span")?.map((e) => e.span.start).sort()).toEqual([at, src.indexOf("w=4000")].sort());
   });
+
+  it("F07 follows resolved room datums from inside a label in either direction", () => {
+    const src = 'plan "P" { room id=a at (0,0) size 3000x3000 furniture bed at (0,0) label "a {a.right}" }';
+    const decl = src.indexOf("a at");
+    const use = src.indexOf("a.right");
+    expect(definition(src, use)).toEqual({ start: decl, end: decl + 1 });
+    for (const at of [decl, use, use + 1]) {
+      const edits = rename(src, at, "bay")!;
+      expect(edits.map((e) => e.span.start).sort()).toEqual([decl, use]);
+      const edited = [...edits]
+        .sort((a, b) => b.span.start - a.span.start)
+        .reduce((text, e) => text.slice(0, e.span.start) + e.newText + text.slice(e.span.end), src);
+      expect(edited).toBe(src.replace("id=a", "id=bay").replace("{a.", "{bay."));
+      expect(compile(edited).errors).toEqual([]);
+      expect(describePlan(edited).furniture[0]?.label).toBe("a 3000");
+    }
+    expect(definition(src, src.indexOf("a {"))).toBeNull();
+    expect(rename(src, src.indexOf("a {"), "bay")).toBeNull();
+  });
 });

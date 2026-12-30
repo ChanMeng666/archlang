@@ -246,6 +246,12 @@ function wordAt(source: string, offset: number): { value: string; start: number;
   return start < end ? { value: source.slice(start, end), start, end } : undefined;
 }
 
+/** The enclosing string is a single token, but the resolver indexes the
+ * exact spans of ids it read inside interpolations. */
+function nameAt(tokens: Token[], source: string, offset: number) {
+  return identAt(tokens, offset) ?? (textAt(tokens, offset) === "expr" && wordAt(source, offset));
+}
+
 /** Visibility for a completion or a call that the parser has not finished reading.
  * Earlier passes can bind a name written below the cursor. */
 function visible(a: Analysis, i: number, caret: number, offset = caret): boolean {
@@ -261,7 +267,7 @@ const scopeSize = (b: Binding): number => (b.scope ? b.scope.end - b.scope.start
 function bindingAt(a: Analysis, source: string, offset: number): Occurrence | undefined {
   const found = occurrenceAt(a, offset);
   if (found || !a.opaque.some((sp) => inSpan(sp, offset))) return found;
-  const tok = identAt(a.tokens, offset) ?? (textAt(a.tokens, offset) === "expr" && wordAt(source, offset));
+  const tok = nameAt(a.tokens, source, offset);
   if (!tok) return undefined;
   const i = tokenFrom(a.tokens, tok.start);
   if (a.tokens[i - 1]?.type === "equals" && isIdentTok(a.tokens[i - 2], "id")) return undefined;
@@ -994,7 +1000,7 @@ export function definition(source: string, offset: number, registry: Registry = 
   const a = analyze(source, registry);
   if (!a) return null;
   // A room's or a wall's id, on its declaration or a reference that resolved to it (RM9.53).
-  const tok = identAt(a.tokens, offset);
+  const tok = nameAt(a.tokens, source, offset);
   const id = tok && mayNameId(a.plan, tok) ? idDefinition(source, offset, registry) : undefined;
   if (id) return id;
   return bindingAt(a, source, offset)?.to.nameSpan ?? null;
@@ -1005,7 +1011,7 @@ export function definition(source: string, offset: number, registry: Registry = 
  * name some statement declares with `id=`? Only then is the plan resolved for the reference
  * index, so a request on any other word costs what it did.
  */
-function mayNameId(plan: PlanNode, tok: Token): boolean {
+function mayNameId(plan: PlanNode, tok: { value: string }): boolean {
   const parts = new Set(tok.value.split("."));
   let found = false;
   eachIdName(plan, (n) => {
@@ -1048,7 +1054,7 @@ export function renameOutcome(
 ): RenameOutcome | null {
   const a = analyze(source, registry);
   if (!a) return null;
-  const tok = identAt(a.tokens, offset);
+  const tok = nameAt(a.tokens, source, offset);
   if (tok && mayNameId(a.plan, tok)) {
     const id = renameId(source, offset, newName, registry);
     if (id && "edits" in id) {
@@ -1060,7 +1066,7 @@ export function renameOutcome(
   }
   const edits = renameBinding(a, source, offset, newName, registry);
   if (edits) return { edits };
-  // In a string's `{…}` on a word that names an id: no lookup is recorded there, so say so.
+  // In a string's `{…}` on a word resembling an id with no recorded lookup.
   if (textAt(a.tokens, offset) === "expr") {
     let [start, end] = [offset, offset];
     while (/[\w.]/.test(source[start - 1] ?? "")) start--;
