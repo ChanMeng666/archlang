@@ -22,6 +22,7 @@
  * paler than the sofa beside it.
  */
 
+import { determinant, innerProduct, pointAt } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
 import { fmt3 } from "../num-format.js";
@@ -86,11 +87,11 @@ export function runFrame(v: RVertical, flightWidth: number): RunFrame {
   const at =
     axis === "y"
       ? edge === "bottom"
-        ? (a: number, c: number): Point => ({ x: cx + c, y: y + h - a })
-        : (a: number, c: number): Point => ({ x: cx - c, y: y + a })
+        ? (a: number, c: number): Point => pointAt(cx + c, y + h - a)
+        : (a: number, c: number): Point => pointAt(cx - c, y + a)
       : edge === "right"
-        ? (a: number, c: number): Point => ({ x: x + w - a, y: cy - c })
-        : (a: number, c: number): Point => ({ x: x + a, y: cy + c });
+        ? (a: number, c: number): Point => pointAt(x + w - a, cy - c)
+        : (a: number, c: number): Point => pointAt(x + a, cy + c);
   return { length, width: flightWidth, treads: treadCount(length, v.kind === "stair" ? v._risers : undefined), at };
 }
 
@@ -317,23 +318,17 @@ function acrossLanding(p: Point, q: Point, before: RStair, after: RStair, landin
   if (landing.winders !== undefined) return [];
   const d0 = travelVector(before);
   const d1 = travelVector(after);
-  const parallel = d0.x * d1.x + d0.y * d1.y !== 0;
-  if (!parallel) return d0.y !== 0 ? [{ x: p.x, y: q.y }] : [{ x: q.x, y: p.y }];
+  const parallel = innerProduct(d0, d1) !== 0;
+  if (!parallel) return d0.y !== 0 ? [pointAt(p.x, q.y)] : [pointAt(q.x, p.y)];
   // In line, or a half-turn or a jog: out to the landing's middle, across, and on.
   if (d0.y !== 0) {
     if (p.x === q.x && d0.y === d1.y) return [];
     const y = landing.at.y + landing.size.h / 2;
-    return [
-      { x: p.x, y },
-      { x: q.x, y },
-    ];
+    return [pointAt(p.x, y), pointAt(q.x, y)];
   }
   if (p.y === q.y && d0.x === d1.x) return [];
   const x = landing.at.x + landing.size.w / 2;
-  return [
-    { x, y: p.y },
-    { x, y: q.y },
-  ];
+  return [pointAt(x, p.y), pointAt(x, q.y)];
 }
 
 /**
@@ -354,7 +349,7 @@ function winderArc(
   const center = winderCorner(landing, verticalRect(before), verticalRect(after));
   const d0 = travelVector(before);
   const d1 = travelVector(after);
-  const cross = d0.x * d1.y - d0.y * d1.x;
+  const cross = determinant(d0, d1);
   if (center === null || cross === 0) return null;
   return { center, r: width / 2, sweep: cross > 0 ? 1 : 0 };
 }
@@ -515,17 +510,14 @@ function endWalk(
   const r = s.width / 2;
   // The travel off the winders against the travel onto them, as this stop walks them.
   const [d0, d1] = up ? [travelVector(before), travelVector(run)] : [travelVector(run), travelVector(before)];
-  const sweep = d0.x * d1.y - d0.y * d1.x > 0 ? 1 : 0;
+  const sweep = determinant(d0, d1) > 0 ? 1 : 0;
   const step = frame.length / frame.treads;
   const turned = Math.min(step * 1.2, frame.length * 0.3) / r;
   const [c, d] = [Math.cos(turned), r * Math.sin(turned)];
   return {
     arc: { center, r, sweep },
     off,
-    pastWord: {
-      x: center.x + (off.x - center.x) * c - out.x * d,
-      y: center.y + (off.y - center.y) * c - out.y * d,
-    },
+    pastWord: pointAt(center.x + (off.x - center.x) * c - out.x * d, center.y + (off.y - center.y) * c - out.y * d),
     frame,
   };
 }
@@ -538,8 +530,8 @@ export function elevatorGlyph(e: RElevator, theme: Theme, sizes: RenderSizes): S
   const { w, h } = e.size;
   return [
     footprint(e, layer, theme, sizes),
-    line({ x, y }, { x: x + w, y: y + h }, layer, stroke),
-    line({ x: x + w, y }, { x, y: y + h }, layer, stroke),
+    line({ x, y }, pointAt(x + w, y + h), layer, stroke),
+    line(pointAt(x + w, y), pointAt(x, y + h), layer, stroke),
   ];
 }
 

@@ -38,6 +38,7 @@
  * An arc's radius check is decided exactly, in `BigInt` on the 0.001 mm lattice, never on `hypot`.
  */
 
+import { distanceBetween, pointAt, translated } from "../algebra/coordinates.js";
 import type { ArcDirWord, Point } from "../ast.js";
 
 /** Which way round the plan an arc edge travels, as the reader sees it. The word set
@@ -79,7 +80,7 @@ const deg = (r: number): number => (r * 180) / Math.PI;
  * {@link arcRadiusSpans}, and the radius the fix writes is {@link smallestSpanningRadius}.
  */
 export function minArcRadius(a: Point, b: Point): number {
-  return Math.hypot(b.x - a.x, b.y - a.y) / 2;
+  return distanceBetween(b, a) / 2;
 }
 
 /** Thousandths of a millimetre: the lattice the radius verdict is decided on — the same
@@ -208,7 +209,7 @@ export function arcFromChord(a: Point, b: Point, r: number, dir: ArcDir, major: 
   const side = (dir === "cw") !== major ? 1 : -1;
   const h = Math.sqrt(Math.max(0, r2 - half * half));
   const k = (side * h) / chord;
-  const center = { x: (a.x + b.x) / 2 - dy * k, y: (a.y + b.y) / 2 + dx * k };
+  const center = pointAt((a.x + b.x) / 2 - dy * k, (a.y + b.y) / 2 + dx * k);
   // Magnitude from the chord (exact, no atan2 round-trip): 2·asin(half/r), or its
   // complement for the major arc. Clamped so a chord of exactly 2r yields π.
   const minor = 2 * Math.asin(Math.min(1, half / r));
@@ -229,7 +230,7 @@ export function arcFromChord(a: Point, b: Point, r: number, dir: ArcDir, major: 
  * code path (and therefore the same vertex count rule).
  */
 export function fullCircleArc(center: Point, r: number): Arc {
-  const east = { x: center.x + r, y: center.y };
+  const east = pointAt(center.x + r, center.y);
   return { center, r, a: east, b: east, sweep: TAU, start: 0 };
 }
 
@@ -250,7 +251,7 @@ export function arcPointAt(arc: Arc, t: number): Point {
   if (t <= 0) return arc.a;
   if (t >= 1) return arc.b;
   const th = arc.start + arc.sweep * t;
-  return { x: arc.center.x + arc.r * Math.cos(th), y: arc.center.y + arc.r * Math.sin(th) };
+  return pointAt(arc.center.x + arc.r * Math.cos(th), arc.center.y + arc.r * Math.sin(th));
 }
 
 /**
@@ -276,7 +277,7 @@ export function arcOffset(arc: Arc, delta: number): Arc {
     const vx = p.x - arc.center.x;
     const vy = p.y - arc.center.y;
     const l = Math.hypot(vx, vy) || 1;
-    return { x: arc.center.x + (vx / l) * r, y: arc.center.y + (vy / l) * r };
+    return pointAt(arc.center.x + (vx / l) * r, arc.center.y + (vy / l) * r);
   };
   return { center: arc.center, r, a: push(arc.a), b: push(arc.b), sweep: arc.sweep, start: arc.start };
 }
@@ -310,8 +311,8 @@ export function arcContainsRay(arc: Arc, p: Point): boolean {
  * `atan2` in the containment test; no tessellation.
  */
 export function distPointToArc(p: Point, arc: Arc): number {
-  if (arcContainsRay(arc, p)) return Math.abs(Math.hypot(p.x - arc.center.x, p.y - arc.center.y) - arc.r);
-  return Math.min(Math.hypot(p.x - arc.a.x, p.y - arc.a.y), Math.hypot(p.x - arc.b.x, p.y - arc.b.y));
+  if (arcContainsRay(arc, p)) return Math.abs(distanceBetween(p, arc.center) - arc.r);
+  return Math.min(distanceBetween(p, arc.a), distanceBetween(p, arc.b));
 }
 
 /**
@@ -327,7 +328,7 @@ export function arcTangentAt(arc: Arc, p: Point): Point {
   const l = Math.hypot(vx, vy) || 1;
   const s = arc.sweep >= 0 ? 1 : -1;
   // `normal(u)` = (−u.y, u.x) is 90° clockwise on screen == the +sweep travel direction.
-  return { x: (s * -vy) / l, y: (s * vx) / l };
+  return pointAt((s * -vy) / l, (s * vx) / l);
 }
 
 /** Parameter `t` ∈ [0,1] of the point on the arc nearest `p` (clamped to the ends). */
@@ -349,10 +350,10 @@ export function arcExtremes(arc: Arc): Point[] {
   const c = arc.center;
   const out: Point[] = [arc.a, arc.b];
   for (const p of [
-    { x: c.x + arc.r, y: c.y },
-    { x: c.x, y: c.y + arc.r },
-    { x: c.x - arc.r, y: c.y },
-    { x: c.x, y: c.y - arc.r },
+    pointAt(c.x + arc.r, c.y),
+    pointAt(c.x, c.y + arc.r),
+    pointAt(c.x - arc.r, c.y),
+    pointAt(c.x, c.y - arc.r),
   ]) {
     if (arcContainsRay(arc, p)) out.push(p);
   }
@@ -432,7 +433,7 @@ export function arcOpeningSpan(arc: Arc, at: Point, width: number, half0?: numbe
 
 /** The point at angle `th` (radians, `atan2` sense) and radius `r` about `c`. */
 export function polarPoint(c: Point, th: number, r: number): Point {
-  return { x: c.x + r * Math.cos(th), y: c.y + r * Math.sin(th) };
+  return pointAt(c.x + r * Math.cos(th), c.y + r * Math.sin(th));
 }
 
 /**
@@ -469,8 +470,8 @@ export function arcBandRing(arc: Arc, thickness: number): Point[] {
   const inner = arcTessellate(arcOffset(arc, -half));
   const tA = arcTangentAt(arc, arc.a);
   const tB = arcTangentAt(arc, arc.b);
-  const capA = (p: Point): Point => ({ x: p.x - tA.x * half, y: p.y - tA.y * half });
-  const capB = (p: Point): Point => ({ x: p.x + tB.x * half, y: p.y + tB.y * half });
+  const capA = (p: Point): Point => pointAt(p.x - tA.x * half, p.y - tA.y * half);
+  const capB = (p: Point): Point => translated(p, tB, half);
   const ring: Point[] = [];
   ring.push(capA(outer[0]!));
   for (let i = 1; i < outer.length - 1; i++) ring.push(outer[i]!);

@@ -4,13 +4,13 @@
 
 import { doorwayJambs, readDoorwayWidth } from "./curved-jambs.js";
 import { noteIdUse } from "../id-spans.js";
-import type { Point, OpeningNode } from "../ast.js";
+import type { OpeningNode } from "../ast.js";
 import { evaluateIn } from "../evaluator.js";
 import type { ElementDef, ParseCtx, ResolveCtx, TransformCtx } from "../registry.js";
 import type { CadPart, SceneNode } from "../scene.js";
 import { cadTurnOf } from "../scene.js";
 import type { ROpening } from "../ir.js";
-import { add, mul, normal, segmentDirAt } from "../geometry.js";
+import { segmentDirAt } from "../geometry.js";
 import {
   leadOf,
   parseAttachTarget,
@@ -22,7 +22,7 @@ import {
 } from "../attach.js";
 import { fixesFrom, noteOpeningLines, offWallFix, settleOffWall, openingWidthFix } from "../fix-producers.js";
 import { canAttach, offWallHint, reprint } from "./reprint.js";
-import { openingCover } from "./glyph-lib.js";
+import { openingCover, passageCover } from "./glyph-lib.js";
 import { noteSquare } from "../ir/silent-accepts.js";
 import {
   heightsInOrder,
@@ -41,41 +41,18 @@ import { missingClause, readClauses } from "../clause-order.js";
 function drawOpening(op: ROpening, curved: boolean): SceneNode[] {
   const seg = op.host;
   if (!seg) return [];
-  // Tangent at the passage; on a curved host the cover is the cut's sector (`openingCover`).
-  const d = segmentDirAt(seg, op.at);
-  const n = normal(d);
-  const h = seg.thickness / 2;
-  const hw = op.width / 2;
-  // The wall solid is ALWAYS severed here: the joinery pass
-  // (`wall-lowering.ts`) cuts every opening on every host — straight, angled or
-  // curved — with the floor running continuously through the gap and the capped jambs
-  // the only lines left. So the cover is never painted: `theme.opening` is the page
-  // background in every theme, and repainting a real hole with it laid a white band
-  // across the floor, overhanging a whole `wallStroke` past each wall face.
-  //
-  // The polygon is still EMITTED, at the wall's own half-extent, because it is how the
-  // ASCII backend *locates* the passage (it reads the polygon on the `openings` pass). The
-  // SVG writes it unpainted; the PDF and the DXF, whose jambs already end the walls, write
-  // nothing for it. Half-extent, not `h + wallStroke`: a stroke-width overhang was
-  // slack for a cover that had to hide a face line, and there is no face line here.
-  const cover: Point[] = [
-    add(add(op.at, mul(d, -hw)), mul(n, h)),
-    add(add(op.at, mul(d, hw)), mul(n, h)),
-    add(add(op.at, mul(d, hw)), mul(n, -h)),
-    add(add(op.at, mul(d, -hw)), mul(n, -h)),
-  ];
-  const nodes: SceneNode[] = [];
-  nodes.push({
-    layer: "openings",
-    prim: (curved ? openingCover(seg, op.at, op.width, op.jambs) : null) ?? { t: "polygon", pts: cover },
-    paint: { fill: "none" },
-  });
   // No head/lintel line. A cased opening used to draw one dashed line at each wall
   // face, a convention borrowed from a drawing where the wall was NOT severed. With a
   // real hole in the poché those two lines re-bridge the gap the joinery just opened,
   // which is the opposite of what the passage means — so they are gone, with no
   // opt-in.
-  return nodes;
+  return [
+    {
+      layer: "openings",
+      prim: passageCover(seg, op, segmentDirAt(seg, op.at), curved),
+      paint: { fill: "none" },
+    },
+  ];
 }
 
 export const opening: ElementDef = {
@@ -163,24 +140,10 @@ export const opening: ElementDef = {
     // Attached or relational: the point + host come from the named wall, or from the rooms
     // (ADR 0028 §5); no off-wall check.
     const lead = resolveOpeningLead(n, "opening", width, ctx, `Opening "${id}"`);
-    if (lead) {
-      const { at, host, relation } = lead;
-      return {
-        kind: "opening",
-        id,
-        at,
-        width,
-        host,
-        ...doorwayJambs(host, width, ctx, n),
-        ...heights(host),
-        span: n.span,
-        ...(relation ? { _placement: "relational" as const, _relation: relation } : {}),
-        ...(host ? leadOf(n, relation !== undefined) : {}),
-      };
-    }
-    const at = ctx.snapPt(ctx.evalPt(n.at!));
-    offWallFix(ctx, n, at, percentOf, reprint, canAttach, offWallHint);
-    const host = ctx.hostSegment(at, n.wall);
+    const at = lead ? lead.at : ctx.snapPt(ctx.evalPt(n.at!));
+    if (!lead) offWallFix(ctx, n, at, percentOf, reprint, canAttach, offWallHint);
+    const host = lead ? lead.host : ctx.hostSegment(at, n.wall);
+    const relation = lead?.relation;
     return {
       kind: "opening",
       id,
@@ -190,6 +153,8 @@ export const opening: ElementDef = {
       ...doorwayJambs(host, width, ctx, n),
       ...heights(host),
       span: n.span,
+      ...(relation ? { _placement: "relational" as const, _relation: relation } : {}),
+      ...(lead && host ? leadOf(n, relation !== undefined) : {}),
     };
   },
 
