@@ -10,9 +10,31 @@ Checked [cards](docs/plans/product-roadmap/cards.md) and the root REPORT.md at e
 |---|---|---|---|---|---|---|---|---|
 | Commit | 48d00c5b6 | 3fd17c3c5 | 124bd1a8a | 8c671aedd | 8d6066a0a | 498092189 | 31c462ac3 | c460a2685 |
 
-14 distinct source texts, 12 affected. Both members of an inconsistent pair count. Different profiles, repeat calls and different briefs for the same source count once. P2 denotes changed scores or incorrect actionable results. P3 denotes misleading explanations or evidence.
+19 distinct input texts, 17 affected. Pasted outputs are rechecks of their inputs. Both members of an inconsistent pair count. Different profiles, repeat calls and different briefs for the same source count once. P2 denotes changed scores or incorrect actionable results. P3 denotes misleading explanations or evidence.
 
 ## Confirmed
+
+### S1 · P2 · The sole entrance suggestion still leaves the building without an entrance
+
+Run `node report/claims.mjs` (S1). It runs `node dist/cli.js lint - --json` and `node dist/cli.js suggest - --json`, inserts the sole candidate before the closing brace and repeats lint.
+
+```arch
+plan "P" {
+  room id=a at (0,0) size 3000x3000
+  wall id=w exterior thickness 200 { (0,0) (3000,0) }
+  outdoor water at (0,-1000) size 3000x1000
+}
+```
+
+Before, `W_ROOM_DISCONNECTED` and `W_NO_ENTRANCE`. Suggest returns `W_NO_ENTRANCE` with `door on w at 50% width 900` and “A door on exterior wall \"w\" opens \"a\" to the outside as the building's entrance.” After, `W_NO_ENTRANCE` says “The plan's only door to the outside opens onto water, so there is no way into the building.”
+
+[The candidate contract](src/suggest.ts) says “One concrete statement that would resolve a suggested fault”. [The paste test](test/suggest.test.ts) checks it clears the corresponding lint. At x = 1500 the full door faces the water strip. It cannot count as an entrance. `src/suggest.ts` → `suggestStorey`, `site`, `onHost` check the room and exterior nodes but miss the water verdict of `unwalkableGroundAt` in `src/analyze/access-graph.ts`. **No match.** RM9.734 and RM9.755 concern ground geometry and roomless yard gates. Lint correctly identifies the water here. RM9.752 concerns the wrong host stretch.
+
+### S2 · P2 · Pasting the only door suggestion introduces a duplicate ID
+
+Run `node report/claims.mjs` (S2), same commands as S1. Replace its water line with `window id=door_1 on w at 25% width 1000`. The same two warnings appear before, with no errors. The only candidate is `door on w at 72.5% width 900`. After pasting it, lint exits 2 with `E_DUP_ID`, “Duplicate id \"door_1\"”. Expect a pasteable statement to compile, as in the [paste test](test/suggest.test.ts). The input has only one explicit use of this name.
+
+`src/suggest.ts` → `composeOpening` emits an unnamed door. `src/ir/groups.ts` → `assignIds` numbers doors before windows, so the generated door takes the existing window's name. **No match.** RM9.664 concerns seat deletion. Hunt-41 U1 exposes an existing duplicate after a spelling edit. Hunt-41 S2 and RM9.773 concern ambiguous wall references, absent here.
 
 ### G1 · P2 · Less overlap between two round baths raises the total
 
@@ -96,7 +118,26 @@ plan "P" {
 
 [Analysis, R12](docs/analysis.md#taste--a-separate-score-that-never-gates) measures “the number of compass sides the habitable windows and glazed doors to the outside face”. The two outlooks from a are W and E, the one from b is W, in either order. Even counting only exterior aspects would give the same count in both. Only light changes. The other subscores sum to 2.5, so the totals are (2.5 + 1)/4 and (2.5 + 0.75)/4. No site or compass change.
 
-`src/analyze/storey-light.ts` → `buildingLight` supplies both rooms in declaration order. `src/taste/criteria.ts` → `R12.judge` takes the first habitable room per window with `find`. **No match.** RM9.569 covers missing light sources and demolished glazing. Both rooms receive the shared window in R7 here.
+`src/analyze/storey-light.ts` → `buildingLight` supplies both rooms in declaration order. `src/taste/criteria.ts` → `R12.judge` takes the first habitable room per window with `find`. **No match.** RM9.705 concerns a window wholly on the wrong side of a wall. Here a window on the shared wall belongs to both rooms in both orders. RM9.569 covers missing light sources and demolished glazing. Both rooms receive the shared window in R7 here.
+
+### P1 · P2 · A loop hides a warning unique to the selected profile
+
+Run `node report/claims.mjs` (P1). For each line compare `node dist/cli.js lint - --json`, the same with `--profile uk-residential-advisory`, and `node dist/cli.js score - --taste uk-residential-advisory --json`. Repeat with `us-residential-advisory`.
+
+```arch
+plan "P" { for i in 1..3 {room at (i*4000,0) size (i*1200) x 2400 uses bedroom} }
+plan "P" {room at (4000,0) size 1200x2400 uses bedroom room at (8000,0) size 2400x2400 uses bedroom}
+```
+
+For both writings and both profiles, `W_ROOM_TOO_SMALL` counts are 1 default and 2 selected. The 2.88 m² bedroom warns in both. The 5.76 m² bedroom clears 4 m² but misses 7.5 m² (UK) and 6.5 m² (US). The loop's `advisory` lists only `W_ROOM_TOO_NARROW ×1`. Expanded, it also lists `W_ROOM_TOO_SMALL ×1`. Expect that extra warning in both. [Analysis, Profiles](docs/analysis.md#taste--a-separate-score-that-never-gates) promises “the warnings its lint profile raises that default `lint` does not”. This does not affect the cap.
+
+`src/taste/index.ts` → `advisoryOf`, `samePlace` match by code, file, level and span. Both iterations have the same span and one default warning matches both selected warnings. **No match.** RM9.581 is about accepting an unknown profile name.
+
+### B1 · P3 · One credited room is described as zero
+
+Run `node report/claims.mjs` (B1), or pipe `plan "P" {room id=a at (0,0) size 3000x3000 uses bedroom}` to `node dist/cli.js score - --brief report/partial.json --json` with `{"roomsInclude":[{"concept":"bedroom","count":{"min":2}}]}`.
+
+Exit 0, `ok:false, satisfied:0, total:1, score:0`. The violation is `E_INTENT_ROOM_MISSING`, “intent /roomsInclude/0: no room matching concept \"bedroom\" (needed 2, found 1)”. There is one matching bedroom, one short. The failed assertion and fraction agree with [Intent, gating](docs/intent.md) (“too few or too many rooms match a required concept”). The first clause contradicts the count. `src/intent.ts` → `checkRoomExists` chooses “no room” for every shortfall. **No match.** RM9.763 C concerns feedback for a surplus.
 
 ### L2 · P3 · R12 locates the only window on the empty floor
 

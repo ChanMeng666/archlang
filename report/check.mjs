@@ -15,10 +15,13 @@ export function totals() {
 }
 export function cli(source, command, ...args) {
   seen.add(source);
+  return call(source,0,command,...args);
+}
+export function call(source,expected,command,...args) {
   const argv = ["dist/cli.js",command,"-",...args,"--json"];
   const {stdout,stderr,status} = spawnSync(process.execPath, argv, {input:source, encoding:"utf8"});
   console.log(source, "\nnode",argv.join(" "), "exit",status);
-  assert.equal(status,0,stderr + stdout);
+  assert.equal(status,expected,stderr + stdout);
   return JSON.parse(stdout);
 }
 export function meter(source, profile="generic", ids=["R12"]) {
