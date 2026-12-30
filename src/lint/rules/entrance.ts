@@ -95,17 +95,17 @@ function storeyGap(ctx: LintContext, level: number): Gap {
   }
   if (here.length > 0) {
     // The hint takes the shaft with a stop on a storey that has a way in: that is the one to mend.
-    // A stair whose ends stand in two rooms is ridden one flight at a time (`roomAwareReach`), so its
-    // break is at the stop with a way in NEAREST this storey, the lower on a tie: a person reaches
-    // that storey and cannot walk to the flight that leaves it for here. Any other shaft carries from
-    // every stop at once, and the first such stop is named, as it always was.
+    // A stair with separate ends, and a one-way escalator, are ridden one leg at a time.
+    // Start at the closest reachable stop on either side (the lower on a tie).
     const stopElsewhere = (c: VerticalConnection): VerticalStop | undefined => {
-      const live = c.stops.filter((s) => s.level !== level && reachable.has(s.level));
-      if (!c.stops.some((s) => s.steps_off)) return live[0];
-      return live.reduce<VerticalStop | undefined>(
-        (best, s) => (best === undefined || Math.abs(s.level - level) < Math.abs(best.level - level) ? s : best),
-        undefined,
-      );
+      const adjacent = c.kind === "escalator" || c.stops.some((s) => s.steps_off);
+      let best: VerticalStop | undefined;
+      for (const s of c.stops) {
+        if (s.level === level || !reachable.has(s.level)) continue;
+        if (!adjacent) return s;
+        if (!best || Math.abs(s.level - level) < Math.abs(best.level - level)) best = s;
+      }
+      return best;
     };
     const dead = here.find((c) => stopElsewhere(c) !== undefined) ?? here[0]!;
     const word = kindWord(dead.kind);
@@ -120,21 +120,27 @@ function storeyGap(ctx: LintContext, level: number): Gap {
         hint: `${capFirst(word)} \`${dead.id}\` stops on levels ${dead.levels.join(", ")}: join one of them to a storey with a way in. Or: ${ADD_DOOR}`,
       };
     }
-    // An escalator that carries one way, away from this storey (M.4): no room to mend, only its way.
-    const runHere = verticals.find((v) => v.id === dead.id);
-    const near = building.shaftNeighbours?.get(dead.id);
-    const from = other.level < level ? near?.below?.run : near?.above?.run;
-    const travel =
-      runHere && from
-        ? other.level < level
-          ? escalatorTravel(runHere, from, runHere)
-          : escalatorTravel(runHere, runHere, from)
-        : "both";
-    if (here.length === 1 && dead.kind === "escalator" && travel === (other.level < level ? "down" : "up")) {
-      return {
-        message: `${own}, and the escalator that stops here only carries people away from it: both its stops write \`dir ${travel}\`.`,
-        hint: `Escalator \`${dead.id}\` travels ${travel} at both its stops: write the stop on level ${other.level} as \`dir ${travel === "down" ? "up" : "down"}\` if it is the one that carries people here, or draw a second escalator that travels this way. Or: ${ADD_DOOR}`,
-      };
+    // Read the first leg out of the reachable stop, which can be several stops away
+    // from this storey. Look back across the same leg to get its actual boarding run.
+    if (dead.kind === "escalator") {
+      const up = other.level < level;
+      const neighbours = (n: number) => building.storeyAt?.(n)?.building.shaftNeighbours?.get(dead.id);
+      const next = neighbours(other.level)?.[up ? "above" : "below"];
+      const from = next && neighbours(next.level)?.[up ? "below" : "above"]?.run;
+      if (next && from && escalatorTravel(from, up ? from : next.run, up ? next.run : from) === (up ? "down" : "up")) {
+        const travel = up ? "down" : "up";
+        const pair = dead.stops.length === 2;
+        // With three successive identical directions, changing the middle stop opens both legs.
+        const onward = next.level !== level && neighbours(next.level)?.[up ? "above" : "below"]?.run;
+        const edit = onward && onward.kind === "escalator" && onward.dir === travel ? next.level : other.level;
+        return {
+          message:
+            pair && here.length === 1
+              ? `${own}, and the escalator that stops here only carries people away from it: both its stops write \`dir ${travel}\`.`
+              : `${own}, and the escalator from level ${other.level} to level ${next.level} only carries people the other way.`,
+          hint: `Escalator \`${dead.id}\` travels ${travel} between levels ${other.level} and ${next.level}: write the stop on level ${edit} as \`dir ${up ? "up" : "down"}\` if it carries people toward level ${level}, or draw a second escalator that travels this way. Or: ${ADD_DOOR}`,
+        };
+      }
     }
     const room = roomToward(other, other.level < level ? "above" : "below");
     return {
