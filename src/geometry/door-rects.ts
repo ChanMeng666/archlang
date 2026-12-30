@@ -3,6 +3,7 @@
  * Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this.
  */
 import type { Point } from "../ast.js";
+import { WALL_COLLISION_SLACK_MM } from "../lint/measure.js";
 import { type Arc, arcTangentAt } from "./arc.js";
 import { rectsOverlap } from "./rect.js";
 import type { BBox, OpeningBlock } from "./rect.js";
@@ -13,18 +14,21 @@ interface Passage {
   host?: { a: Point; b: Point; thickness?: number; arc?: Arc } | null;
 }
 
-/** The span is along the local tangent. A horizontal chord can have a vertical tangent or neither axis. */
-function spanAxis({ host, at }: Passage): "x" | "y" | null {
+/** Use the tangent at the opening. On an arc, snapping it to an axis may displace
+ *  neither a jamb nor the end of the normal by more than the wall allowance. */
+export function spanAxis({ host, at, width }: Passage, depth: number): "x" | "y" | null {
   if (!host) return null;
   const t = host.arc && arcTangentAt(host.arc, at);
-  const horiz = t ? Math.abs(t.y) < 1e-9 : host.a.y === host.b.y;
-  const vert = t ? Math.abs(t.x) < 1e-9 : host.a.x === host.b.x;
+  const reach = Math.max(width / 2, depth + (host.thickness ?? 0) / 2);
+  const horiz = t ? Math.abs(t.y) * reach <= WALL_COLLISION_SLACK_MM : host.a.y === host.b.y;
+  const vert = t ? Math.abs(t.x) * reach <= WALL_COLLISION_SLACK_MM : host.a.x === host.b.x;
   return horiz === vert ? null : horiz ? "x" : "y";
 }
 
 /**
- * The clear-landing rectangle straddling a door or cased opening on an axis-aligned tangent
- * to its wall — the straight walk-through approach, `depth` mm on each side, measured from the
+ * A landing follows the local axis chosen by {@link spanAxis}. This is approximate for wide
+ * doors on tight curves. A 1200 mm chord on R1500 stands about 125 mm off the arc at its centre.
+ * The straight walk-through approach extends `depth` mm on each side, measured from the
  * wall's FACE on that side (plan-soundness PS2.54): jamb to jamb along the wall, and across it
  * from `depth` past one face to `depth` past the other, the wall's own body between. A person
  * standing in a doorway stands past the face, so the face is the datum, as it is for
@@ -34,7 +38,7 @@ function spanAxis({ host, at }: Passage): "x" | "y" | null {
  * corrector, so what repair clears and furnish keeps clear is exactly what lint flags.
  */
 export function doorLandingRect(d: Passage, depth: number): BBox | null {
-  const axis = spanAxis(d);
+  const axis = spanAxis(d, depth);
   if (!axis) return null;
   const halfW = d.width / 2;
   const reach = depth + (d.host!.thickness ?? 0) / 2;
@@ -67,7 +71,7 @@ export function openingBlock(o: Passage, depth: number, rects: readonly BBox[]):
   rects.forEach((r, i) => {
     if (rectsOverlap(landing, r)) inside.push(i);
   });
-  const horiz = spanAxis(o) === "x";
+  const horiz = spanAxis(o, depth) === "x";
   const lo = (horiz ? o.at.x : o.at.y) - o.width / 2;
   const hi = lo + o.width;
   const covers = inside

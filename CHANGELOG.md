@@ -22,6 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of furniture, so the new order can change which ones appear.
 - In the playground, completing a room name after `against` or `on` keeps the chosen side, such as
   `.top`. Choosing a wall or replacing a dotted name in a label expression removes the old side.
+- On curved walls, doorway and exit checks now follow the wall at the door. They report the
+  check as skipped when the wall there is too slanted. Placement hints avoid those approaches.
+  Furniture checks follow openings across two arcs of the same circle and measure each remaining
+  piece of wall separately. The roof check identifies the rooms beside a skipped curved opening.
 
 ### Internal
 
@@ -30,13 +34,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Nightly tests run in parallel shards with combined Windows and Node 22 reports.
 - The offline candidate comparison records failed attempts and resumes with the remaining budget.
 - An [offline window replay](tools/window-swing/) draws a trial swing from a host-supplied face, angle, sash width and pivot.
-
-### Fixed
-
-- On curved walls, the area checked for furniture blocking a door now follows the wall where
-  the door sits if it runs horizontally or vertically there. The roof check identifies the rooms
-  beside a skipped curved opening. Furniture checks and placement hints follow openings across
-  arc joints and measure each remaining piece of wall separately.
 
 ## [1.84.1] - 2026-12-30
 

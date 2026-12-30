@@ -3,16 +3,20 @@ import { expect, it } from "vitest";
 import { wallIntrusionDepth } from "../src/geometry/wall-intrusion.js";
 import { arcFromChord } from "../src/geometry/arc.js";
 import { doorLandingRect, openingBlock } from "../src/geometry/door-rects.js";
-import { compile, lintWithCoverage } from "../src/index.js";
+import { compile, describe, lintWithCoverage, resolvePlan } from "../src/index.js";
 
 const bow = "(1800,-2400) arc (-1800,-2400) radius 3000 cw major";
 const reverse = "(-1800,-2400) arc (1800,-2400) radius 3000 ccw major";
 
-function read(body: string) {
-  const source = `plan "Arc" { units mm
+function sourceOf(body: string) {
+  return `plan "Arc" { units mm
     grid 1
     ${body}
   }`;
+}
+
+function read(body: string) {
+  const source = sourceOf(body);
   expect(
     compile(source).diagnostics.filter((d) => d.severity === "error"),
     source,
@@ -62,6 +66,82 @@ it("turns the landing and the clear stretch with an axial tangent, independent o
   const box = { x: 3100, y: -500, w: 100, h: 300 };
   expect(openingBlock(wide, 300, [box])).toMatchObject({ stretch: 1200, blocked: false });
   expect(openingBlock(wide, 300, [{ ...box, h: 301 }])).toMatchObject({ stretch: 1199, blocked: true });
+});
+
+const exitWall = `wall id=w exterior thickness 200 { (1800,-2400) arc (-2400,-1800) radius 3000 ccw }
+  door at (0,-3000) width 900
+  room id=r at (-2000,-3000) size 4000x3000 label "Room"`;
+
+it("measures both wall faces at a horizontal tangent on a sloping chord", () => {
+  // C=(0,0). The outside face at −3100 is 50 from −3150. Inside, −2900 to −2800 leaves 100.
+  for (const [y, gap] of [
+    [-3200, 50],
+    [-2800, 100],
+  ] as const) {
+    const body = `${exitWall}\nfurniture box at (400,${y}) size 50x50`;
+    const door = read(body).diagnostics.find((d) => d.code === "W_DOORWAY_BLOCKED");
+    expect(door?.message).toContain(`leaves ${gap} mm (${300 - gap} mm short)`);
+    const facts = describe(sourceOf(body), { facts: ["clearances"] }).clearances!;
+    expect(facts.doorways[0]!.approach?.blocked_by?.clear_mm).toBe(gap);
+  }
+});
+
+it("reads the inside exit strip from that same face", () => {
+  // −2550 − (−2900) = 350 inside. Covering x=−450..−50 leaves 500 of the 900 mm door.
+  const body = `${exitWall}
+    furniture box at (400,-3200) size 50x50
+    furniture box at (-450,-2550) size 400x300`;
+  const exit = (s: string) => read(s).diagnostics.find((d) => d.code === "W_EXIT_APPROACH_BLOCKED");
+  const warning = exit(body);
+  expect(warning?.message).toContain("350 mm inside");
+  expect(warning?.message).toContain("leaves 500 mm of its 900 mm width clear");
+  expect(warning?.hints?.[0]).toContain("564 mm further");
+  expect(exit(body.replace("-2550", "-1986"))).toBeUndefined();
+});
+
+it("pastes the smaller box across the door instead of along its chord", () => {
+  // East face at x=3100. Keep the far edge fixed and bring the left edge to 3400.
+  const wall = `wall partition thickness 200 { ${bow} }\ndoor at (3000,0) width 1200`;
+  for (const x of [3200, 3250]) {
+    const box = (spec: string) =>
+      read(`${wall}\nfurniture box ${spec}`).diagnostics.find((d) => d.code === "W_DOORWAY_BLOCKED");
+    const hit = box(`at (${x},500) size 1000x50`);
+    expect(hit?.message).toContain(`leaves ${x - 3100} mm (${3400 - x} mm short)`);
+    const change = hit!.hints!.find((h) => h.includes("shrink"))!.split("`")[1]!;
+    expect(change).toBe(`at (3400,500) size ${x + 1000 - 3400}x50`);
+    expect(box(change)).toBeUndefined();
+  }
+});
+
+it("measures near the crown on shallow and large-radius arcs", () => {
+  // The centre is at (3000,3000+sqrt(R²−3000²)). Subtract R cos(angle) for the opening y.
+  // At R=6000 the angle from the crown is π/6−0.5. At R=2 km, 100 mm along it barely changes y.
+  for (const [r, station, y] of [
+    [6000, 3000, 1850],
+    [2_000_000, 3100, 3200],
+  ] as const) {
+    const body = `wall id=w partition thickness 200 { (0,3000) arc (6000,3000) radius ${r} cw }
+      opening on w at ${station} width 900
+      furniture box at (2600,${y}) size 500x150`;
+    const centre = 3000 + Math.sqrt(r ** 2 - 3000 ** 2);
+    const at = centre - r * Math.cos(Math.asin(3000 / r) - station / r);
+    const gap = Math.round(Math.max(at - y - 150, y - at) - 100);
+    const hit = read(body).diagnostics.find((d) => d.code === "W_DOORWAY_BLOCKED");
+    expect(hit?.message).toContain(`leaves ${gap} mm (${300 - gap} mm short)`);
+  }
+});
+
+it("allows 30 mm of transverse drift on the arc only", () => {
+  // A tangent with sine 0.06 drifts 30 mm over a 500 mm half-span, and more at 501.
+  const arc = arcFromChord({ x: -1000, y: 0 }, { x: 1000, y: 0 }, 1000, "cw", false)!;
+  const host = { a: arc.a, b: arc.b, arc, thickness: 200 };
+  const at = { x: 60, y: -Math.sqrt(1000 ** 2 - 60 ** 2) };
+  const door = { host, at, width: 1000 };
+  expect(doorLandingRect(door, 300)?.w).toBe(1000);
+  expect(doorLandingRect({ ...door, width: 1002 }, 300)).toBeNull();
+  expect(doorLandingRect(door, 401)).toBeNull();
+  const slant = { a: arc.a, b: { x: 1000, y: 0.001 } };
+  expect(doorLandingRect({ ...door, host: slant }, 300)).toBeNull();
 });
 
 it("matches a straight landing as the radius grows", () => {
@@ -160,19 +240,29 @@ it("sees a fridge through the part of a door beyond the joint", () => {
   }
 });
 
-it("pastes the suggested kitchen through a cased opening spanning two arcs", () => {
-  // The first anchor puts the sink at x=2000..2800, y=100..700.
-  // The partition peaks at y=600 and its opening extends past x=3000.
+it("pastes a kitchen clear of an unmeasured opening on two arcs of the same circle", () => {
+  // The opening at x=1810 reaches roughly x=3110 or 3160. A centred sink at x=2000..2800
+  // would stand across it. The opening and both 350 mm approaches fit inside x=400..3220,
+  // y=200..1000 (local sine 0.03), so test the pasted footprint against those bounds.
   for (const width of [2600, 2700]) {
     const body = `wall exterior thickness 200 { (0,0) (4800,0) (4800,4000) (0,4000) close }
       room id=r at (0,0) size 4800x4000 uses kitchen
       wall id=w partition thickness 100 { (100,1200) arc (1900,600) radius 3000 cw arc (3700,1200) radius 3000 cw }
       opening at (1810,601) width ${width}`;
-    const need = read(body).diagnostics.find((d) => d.code === "W_ROOM_NO_FIXTURE");
+    const before = read(body);
+    const doors = before.coverage!.families.find((f) => f.family === "doors");
+    expect(doors?.skipped?.some((s) => s.reason === "unsupported-host-geometry")).toBe(true);
+    const need = before.diagnostics.find((d) => d.code === "W_ROOM_NO_FIXTURE");
     const statements = need!.hints![0]!.split("`").filter((s) => s.startsWith("furniture "));
-    expect(statements[0]).toBe("furniture kitchen_sink in r anchor top flush size 800x600");
     expect(statements).toHaveLength(4);
-    const after = read([body, ...statements].join("\n"));
+    const pasted = [body, ...statements].join("\n");
+    const after = read(pasted);
+    const sink = resolvePlan(sourceOf(pasted)).ir!.elements.find(
+      (e) => e.kind === "furniture" && e.category === "kitchen_sink",
+    );
+    if (sink?.kind !== "furniture") throw new Error("The pasted kitchen needs a sink");
+    const { at, size } = sink;
+    expect(at.x + size.w <= 400 || at.x >= 3220 || at.y + size.h <= 200 || at.y >= 1000).toBe(true);
     const codes = after.diagnostics.map((d) => d.code);
     for (const code of ["W_ROOM_NO_FIXTURE", "W_FURNITURE_WALL_COLLISION", "W_FURN_CLEARANCE", "W_DOORWAY_BLOCKED"])
       expect(codes).not.toContain(code);

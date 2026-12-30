@@ -59,7 +59,7 @@ import { roomRing } from "../geometry/room-ring.js";
 import { type BBox, rectOverlapAmounts, rectsOverlap } from "../geometry/rect.js";
 import { doorLandingRect } from "../geometry/door-rects.js";
 import { arcIntrusionDepth, wallIntrusionDepth } from "../geometry/wall-intrusion.js";
-import type { RColumn, RFurniture, RRoom } from "../ir.js";
+import type { RColumn, RDoor, RFurniture, ROpening, RRoom } from "../ir.js";
 import { fmt2, snapToGrid } from "../num-format.js";
 import { backEdgeOfDeg } from "../algebra/d4.js";
 import { hasColumnBox } from "../plugin-shape.js";
@@ -78,7 +78,7 @@ import { wcZoneClear } from "./wc-front-zone.js";
 import type { LintContext } from "./context.js";
 import { drawStorey } from "./plan-steps.js";
 import { type StoreyAllowance, storeyAllowance } from "./storey-allowance.js";
-import { frontGapMm, WALL_COLLISION_SLACK_MM } from "./measure.js";
+import { distPointToRect, frontGapMm, WALL_COLLISION_SLACK_MM } from "./measure.js";
 import { floorGapsOf } from "./rules/floor-gaps.js";
 import { onStairZones, type StairZone, zoneReads } from "./rules/stairs.js";
 import { floorColumns } from "./standing-columns.js";
@@ -795,6 +795,15 @@ export function noFloorFor(
 /** Does one of two pieces lie flat under the other, as a rug does? That is no collision, and nothing in the way. */
 export const liesUnder = (a: string, b: string): boolean => isUnderlay(a) !== isUnderlay(b);
 
+/** An unmeasured arc is no proof of clear floor. Keep suggestions outside the circle
+ *  containing the landing in any orientation, including the wall's half thickness. */
+function inApproach(d: RDoor | ROpening, fr: BBox, depth: number): boolean {
+  const landing = doorLandingRect(d, depth);
+  if (landing) return rectsOverlap(landing, fr);
+  if (!d.host?.arc) return false;
+  return distPointToRect(d.at, fr) < Math.hypot(d.width / 2, depth + d.host.thickness / 2);
+}
+
 /**
  * Is a piece of `category` with footprint `fr` and quarter-turn `rotate` clear of everything
  * the placement lint rules measure — the terms `W_FURNITURE_WALL_COLLISION`,
@@ -838,8 +847,7 @@ export function placementClear(
       if (aboveAt(d, fr, ctx.verticals)) continue;
     }
     if (doorLeaves(d).some((s) => sectorIntersectsRect(s, fr, ctx.rules.swingClearanceMm))) return false;
-    const landing = doorLandingRect(d, ctx.rules.doorwayLandingMm);
-    if (landing && rectsOverlap(landing, fr)) return false;
+    if (inApproach(d, fr, ctx.rules.doorwayLandingMm)) return false;
   }
   // A cased opening's approach (PS2.11e). `W_DOORWAY_BLOCKED` reads a door-wide one as a door's
   // and a wider one only once no doorway's width of it stays clear (`openingBlock`); a quoted
@@ -847,8 +855,7 @@ export function placementClear(
   // an open-plan join it narrows (the walk through it is `W_PATH_TOO_NARROW`'s, judged later).
   for (const o of ctx.openings) {
     pay?.(1);
-    const landing = doorLandingRect(o, ctx.rules.doorwayLandingMm);
-    if (landing && rectsOverlap(landing, fr)) return false;
+    if (inApproach(o, fr, ctx.rules.doorwayLandingMm)) return false;
   }
   // Check the proposed piece's front, then every existing front it could block.
   const clearance = frontClearanceMm(category);
