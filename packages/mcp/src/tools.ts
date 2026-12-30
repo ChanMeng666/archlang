@@ -288,7 +288,7 @@ export interface LinkUnavailable {
 const playground = makeVirtualWorld(libraryPayloads);
 
 /** The share-link minter, `@chanmeng666/archlang/link`. */
-export type PlanLinksModule = typeof import("@chanmeng666/archlang/link");
+export type PlanLinksModule = typeof import("@chanmeng666/archlang/link") & { SHARE_INFLATE_CAP_BYTES: number };
 
 /** What differs between the hosts that register this tool set. */
 export interface ToolOptions {
@@ -404,6 +404,16 @@ function failed(kind: ErrorKind, fields: Record<string, unknown>, compact = fals
  */
 const failedCompact = (kind: ErrorKind, fields: Record<string, unknown>) => failed(kind, fields, true);
 
+/** Keep plain faults intact. A loader or renderer can include several local paths in a
+ * single message. Retain only the last file name, on either platform. */
+function faultMessage(e: unknown): string {
+  const message = e instanceof Error ? e.message : String(e);
+  const slash = Math.max(message.lastIndexOf("/"), message.lastIndexOf("\\"));
+  if (slash < 0) return message;
+  const file = message.slice(slash + 1).split(/['"\r\n]/, 1)[0];
+  return file || "file error";
+}
+
 /**
  * A handler whose exception comes back as an `internal` failure with the message, flagged
  * `isError`, rather than as the SDK's bare error text: `compile()` returns a user-source fault as a
@@ -415,7 +425,7 @@ const guarded =
     try {
       return await handler(a);
     } catch (e) {
-      const error = e instanceof Error ? e.message : String(e);
+      const error = faultMessage(e);
       return { ...failed("internal", { error, diagnostics: [] }), isError: true };
     }
   };
@@ -813,7 +823,7 @@ async function pngResult(
     });
   } catch (e) {
     if (isOptionalDepError(e)) return unavailable();
-    return failed("internal", { format: "png", error: (e as Error).message ?? String(e), ...meta, diagnostics });
+    return failed("internal", { format: "png", error: faultMessage(e), ...meta, diagnostics });
   }
   if (strict && warnings.length)
     return failed("source", { format: "png", ...meta, diagnostics: [...diagnostics, ...toJson(source, warnings)] });
@@ -1028,7 +1038,22 @@ export const TOOL_ANNOTATIONS = {
  */
 export const ACC_ID_PREFIX_MAX = 64;
 
-const closestName = (coreNamespace as { closestName?: (name: string, keys: string[]) => string | null }).closestName;
+const spelling = (
+  coreNamespace as {
+    spelling?: (name: string, keys: readonly string[]) => { word: string } | null;
+  }
+).spelling;
+const MAX_EXTRA_ARGUMENTS = 64;
+
+// tools/list needs the declared shape even though the SDK must pass the raw names through.
+// Only compile has two shapes. No handler, request metadata or host state enters this cache.
+function wireSchema<S extends z.ZodRawShape>(declared: z.ZodObject<S>) {
+  return z.looseObject({}).meta({
+    ...z.toJSONSchema(declared, { target: "draft-7", io: "input" }),
+    additionalProperties: undefined,
+  });
+}
+const wireSchemas = new Map<string, ReturnType<typeof wireSchema>>();
 
 /** Read the names before stripping unknown fields. An omitted required argument may itself be the typo.
  * The listed input schema and the value passed to the handler both come from the original shape. */
@@ -1048,25 +1073,26 @@ function registerCalls(server: McpServer) {
     const keys = Object.keys(shape);
     const longest = Math.max(...keys.map((k) => k.length));
     const declared = z.object(shape);
-    // The SDK accepts only objects for tools/list. Accept the wire object here and validate its
-    // values below, after checking names. Leave additionalProperties unspecified as before.
-    const inputSchema = z.looseObject({}).meta({
-      ...z.toJSONSchema(declared, { target: "draft-7", io: "input" }),
-      additionalProperties: undefined,
-    });
+    const variant = name === "compile" && !Object.hasOwn(shape, "width") ? "compile/no-png" : name;
+    let inputSchema = wireSchemas.get(variant);
+    if (!inputSchema) {
+      inputSchema = wireSchema(declared);
+      wireSchemas.set(variant, inputSchema);
+    }
     server.registerTool(name, { ...config, inputSchema }, async (raw) => {
       const ignored: string[] = [];
       let omitted = 0;
       for (const key in raw) {
         if (!Object.hasOwn(raw, key) || Object.hasOwn(shape, key)) continue;
-        // Even deleting every surplus character would exceed closest's distance cutoff.
-        const hint = key.length > 2 * longest ? null : closestName?.(key, keys);
-        if (hint !== null) {
-          const error =
-            hint === undefined
-              ? "Checking unknown arguments requires a newer @chanmeng666/archlang"
-              : `unknown argument "${echoName(key)}" for ${name} — did you mean \`${hint}\`?`;
-          const result = failedCompact(hint === undefined ? "environment" : "arguments", {
+        // Charge the name before any comparison or allocation. A name longer than twice
+        // the longest declared key cannot meet spelling's length cutoff.
+        const full = ignored.length + omitted >= MAX_EXTRA_ARGUMENTS;
+        const hint = full || key.length > 2 * longest ? undefined : spelling?.(key, keys)?.word;
+        if (full || (hint !== undefined && !Object.hasOwn(raw, hint))) {
+          const error = full
+            ? `at most ${MAX_EXTRA_ARGUMENTS} extra arguments are allowed for ${name}`
+            : `unknown argument "${echoName(key)}" for ${name} — did you mean \`${hint}\`?`;
+          const result = failedCompact("arguments", {
             ...(name === "edit" ? { written: false, reason: "unknown-argument" } : {}),
             error,
             diagnostics: [],
@@ -1520,7 +1546,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Validate (parse + resolve + lint)",
       annotations: { ...TOOL_ANNOTATIONS, title: "Validate (parse + resolve + lint)" },
       description:
-        'Check a plan in one pass without returning a drawing (parse, resolve and lint). `strict:true` fails on unexpected warnings. `graph` checks `{ room: [neighbours] }` via doors, cased openings, stairs and lifts. Write `L1/hall` for a repeated id. A mismatch or shared label fails the check. Use an id from `graph.ambiguous_rooms[].write`. Optional `intent` (a brief, such as { "rooms": 2, "roomsInclude": [{ "concept": "bath" }] }; its schema: `archlang://intent-schema`) is checked against the plan: a missed gating assertion (room count, existence, area, total area, windows) fails, while adjacency and reachability are advisory and only score; `intent.measures` gives figures. `profile` lints under a named ruleset as well, and its warnings are the ones reported; `taste` scores the plan under a taste profile, which never fails it. `next` is the one item to fix first, chosen in a fixed order (an error, a compile warning, a validity warning, a drafting warning, the brief and the graph, a broken `soft` keep, a profile-only warning, then the lowest taste score), or null when nothing is left; its `see`, when present, names the `reference` topics that teach its code. A broken hard `keep` is `W_KEEP_VIOLATED` in `diagnostics`. Returns { ok, diagnostics, graph?, intent?, next }. ' +
+        'Check a plan in one pass without returning a drawing (parse, resolve and lint). `strict:true` fails on unexpected warnings. `graph` checks `{ room: [neighbours] }` via doors, cased openings, stairs and lifts. Write `L1/hall` for a repeated id. A mismatch, shared label or connection to the same room fails the check. Use an id from `graph.ambiguous_rooms[].write`. Optional `intent` (a brief, such as { "rooms": 2, "roomsInclude": [{ "concept": "bath" }] }; its schema: `archlang://intent-schema`) is checked against the plan: a missed gating assertion (room count, existence, area, total area, windows) fails, while adjacency and reachability are advisory and only score; `intent.measures` gives figures. `profile` lints under a named ruleset as well, and its warnings are the ones reported; `taste` scores the plan under a taste profile, which never fails it. `next` is the one item to fix first, chosen in a fixed order (an error, a compile warning, a validity warning, a drafting warning, the brief and the graph, a broken `soft` keep, a profile-only warning, then the lowest taste score), or null when nothing is left; its `see`, when present, names the `reference` topics that teach its code. A broken hard `keep` is `W_KEEP_VIOLATED` in `diagnostics`. Returns { ok, diagnostics, graph?, intent?, next }. ' +
         "Use it as the gate before export; `lint` lists the warnings alone, `describe` the facts, and `score` measures a brief without failing. " +
         'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }", "strict": true }. ' +
         '`ok:false` without `error_kind` is the verdict: the plan does not pass, and `next` names what to fix first. `ok:false` with `error_kind` "arguments" means the call was wrong and no verdict is given: a malformed intent (`intentErrors`) or an unknown profile or taste (`error`, with the real names). The same call returns the same result, so change the plan or the call before calling again.',
@@ -1980,8 +2006,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
     hashingGuarded(async ({ source }) => {
       const link = await opts.loadLinks();
       if ("error" in link) return failed("environment", { error: link.error });
-      const { SHARE_INFLATE_CAP_BYTES } = await import("@chanmeng666/archlang/share");
-      const over = inputTooLarge(source, SHARE_INFLATE_CAP_BYTES, "share link source");
+      const over = inputTooLarge(source, link.SHARE_INFLATE_CAP_BYTES, "share link source");
       if (over)
         return failed("arguments", {
           argument: "source",

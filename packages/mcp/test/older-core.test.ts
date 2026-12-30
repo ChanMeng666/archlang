@@ -65,6 +65,7 @@ vi.mock("@chanmeng666/archlang", async (importOriginal) => {
     describeKeys: undefined,
     unknownDescribeKey: undefined,
     lookupReference: undefined,
+    spelling: undefined,
     REFERENCE_TOPICS: undefined,
     MAX_REFERENCE_TOPICS: undefined,
     withSee: undefined,
@@ -233,4 +234,11 @@ describe("the shim on a core older than its release", () => {
     expect(typeof entry.example).toBe("string");
     expect("fixed" in entry).toBe(false);
   });
+});
+
+it("lists extra arguments when the core has no spelling helper", async () => {
+  const client = await connect();
+  const out = await call(client, "validate", { source: TWO_ROOMS, strcit: true, task: "unused" });
+  expect(out).toMatchObject({ ok: true, ignored_arguments: ["strcit", "task"] });
+  expect(out).not.toHaveProperty("error_kind");
 });

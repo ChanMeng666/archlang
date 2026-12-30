@@ -1007,7 +1007,7 @@ export function resolveTheme(
  * Returns the exit code to stop with, or `undefined` to go on.
  */
 export function refuseJsonDrawingFlags(io: CliIo, args: Args, format: Format, command: string): number | undefined {
-  if (args.accessible && (format === "txt" || format === "png"))
+  if (args.accessible && format !== "svg" && format !== "json")
     return usageErrorFor(
       io,
       command,

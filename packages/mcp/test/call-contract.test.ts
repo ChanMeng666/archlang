@@ -196,3 +196,70 @@ it("bounds ignored names and still checks later keys without returning their val
     error: expect.stringContaining("`intent`"),
   });
 });
+
+it("keeps unrelated caller fields and redundant spellings out of the handler", async () => {
+  for (const [tool, valid, extra] of [
+    ["complete", { at: 0 }, "path"],
+    ["complete", { at: 0 }, "id"],
+    ["validate", {}, "task"],
+    ["describe", {}, "root"],
+    ["impact", { against: room }, "user"],
+    ["validate", { strict: false }, "strcit"],
+    ["validate", { intent: { rooms: 1 } }, "intents"],
+  ] as const) {
+    const out = await call(client, tool, { source: room, [extra]: "unused", ...valid });
+    expect(out, extra).toMatchObject({ ok: true, ignored_arguments: [extra] });
+    expect(out).toEqual({ ...(await call(client, tool, { source: room, ...valid })), ignored_arguments: [extra] });
+  }
+});
+
+it("recognises case and separator changes before an edit", async () => {
+  const args = { source: room, room: "a", old: "3000", set: "size.w=3200" };
+  const hash = await sha256Hex(room);
+  for (const [input, suggested] of [
+    [{ expected_hash: hash, LOCK: ["a"] }, "lock"],
+    [{ expectedHash: hash }, "expected_hash"],
+  ] as const) {
+    const out = await call(client, "edit", { ...args, ...input });
+    expect(out).toMatchObject({
+      ok: false,
+      written: false,
+      error_kind: "arguments",
+      error: expect.stringContaining("`" + suggested + "`"),
+    });
+    expect(out).not.toHaveProperty("source");
+  }
+  expect(await call(client, "edit", { ...args, expected_hash: hash, lock: ["a"], LOCK: [] })).toMatchObject({
+    ok: false,
+    reason: "lock-changed",
+    ignored_arguments: ["LOCK"],
+  });
+});
+
+it("requires a name in each optional CLI filter", async () => {
+  for (const [command, flag, valid] of [
+    ["describe", "--zone", "east"],
+    ["describe", "--facts", "quantities"],
+    ["lint", "--code", "W_ROOM_TOO_SMALL"],
+    ["validate", "--code", "W_ROOM_TOO_SMALL"],
+  ] as const) {
+    const run = (value: string) => runArch([command, "test/fixtures/zones-wings.arch", flag, value, "--json"]);
+    const empty = await run(", ");
+    expect(empty.status, flag).toBe(3);
+    expect(empty.stderr).toContain(flag);
+    expect((await run(", " + valid + " ,")).status, flag).toBe(0);
+  }
+});
+
+it("accepts accessibility metadata only for SVG drawings", async () => {
+  for (const format of ["txt", "png", "pdf", "dxf"]) {
+    for (const cmd of ["compile", "batch", "watch", "md"]) {
+      const out = await runArch([cmd, "missing-input.arch", "-f", format, "--accessible"]);
+      expect(out.status, cmd + " " + format).toBe(3);
+      expect(out.stderr).toContain(cmd === "md" && format !== "png" ? "md supports" : "--accessible");
+    }
+  }
+  const valid = await runArch(["compile", "-", "-f", "svg", "--accessible", "-o", "-"], { input: room });
+  expect(valid.status).toBe(0);
+  expect(valid.stdout).toContain('role="img"');
+});

@@ -605,6 +605,12 @@ Totals: 819 exports (270 values, 549 types), 483 flagged (63 values).
 | `PdfOptions` | type | none |
 | `toPdf` | value | `src/cli`, `test` |
 
+## `src/expr.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `spelling` | value | `packages/mcp` |
+
 ## `src/finish.ts`
 
 | Export | Kind | In-repo consumers |
@@ -812,7 +818,6 @@ Totals: 819 exports (270 values, 549 types), 483 flagged (63 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `clearCache` | value | `playground`, `scripts`, `test`, `tools` |
-| `closestName` | value | `packages/mcp` |
 | `parse` | value | `docs-site`, `packages/archlang-3d`, `packages/mcp`, `playground`, `src/cli`, `test`, `tools` |
 
 ## `src/input-limit.ts`

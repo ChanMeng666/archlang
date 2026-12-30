@@ -36,7 +36,6 @@
 // never drift apart. See that module's header.
 import { clearCompileCache } from "./compile-memo.js";
 import { clearNetAreaMemo } from "./analyze/net-area-memo.js";
-import { closest } from "./expr.js";
 import { clearLexCache } from "./lexer.js";
 import { clearLineTableCache } from "./diagnostics.js";
 import { clearParseCache, parseUnmemoised, type ParseResult } from "./parser.js";
@@ -630,8 +629,7 @@ export type {
   FinishStage,
   FinishStatement,
 } from "./finish.js";
-/** The CLI's spelling suggestion for a name from a fixed list, or null when none is close. */
-export const closestName: (name: string, candidates: string[]) => string | null = closest;
+export { spelling } from "./expr.js";
 
 // CLI capability manifest: the whole `arch` API surface as structured data,
 // for agent discovery (`arch manifest --json`). Pure; assembles existing exports.

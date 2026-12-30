@@ -26,6 +26,7 @@ import {
   type LinkUnavailable,
   PNG_NEEDS_NEWER_CORE,
   pngDependencyDiagnostic,
+  type PlanLinksModule,
   registerResources,
   registerTools,
   STDIO_SOURCE_CAP_BYTES,
@@ -92,20 +93,27 @@ const CORE_MIN = readShimField((pkg) => pkg.dependencies?.["@chanmeng666/archlan
  */
 export async function loadPlanLinks(
   importer: () => Promise<typeof import("@chanmeng666/archlang/link")> = () => import("@chanmeng666/archlang/link"),
-): Promise<typeof import("@chanmeng666/archlang/link") | LinkUnavailable> {
+): Promise<PlanLinksModule | LinkUnavailable> {
+  let entry = "link";
   try {
-    return await importer();
+    const link = await importer();
+    entry = "share";
+    const { SHARE_INFLATE_CAP_BYTES } = await import("@chanmeng666/archlang/share");
+    return { ...link, SHARE_INFLATE_CAP_BYTES };
   } catch (e) {
     const { code } = e as { code?: unknown };
     if (code === "ERR_PACKAGE_PATH_NOT_EXPORTED") {
-      const need = CORE_MIN ? ` >= ${CORE_MIN}` : " with the ./link export";
-      return { ok: false, error: `link needs @chanmeng666/archlang${need}; the installed core has no ./link export` };
+      const need = CORE_MIN ? ` >= ${CORE_MIN}` : ` with the ./${entry} export`;
+      return {
+        ok: false,
+        error: `link needs @chanmeng666/archlang${need}; the installed core has no ./${entry} export`,
+      };
     }
     if (code === "ERR_MODULE_NOT_FOUND") {
       // Node's loader message includes the absolute paths of both the module and its importer.
       return {
         ok: false,
-        error: "link could not load @chanmeng666/archlang/link; the core install looks incomplete, reinstall it",
+        error: `link could not load @chanmeng666/archlang/${entry}; the core install looks incomplete, reinstall it`,
       };
     }
     throw e;

@@ -562,8 +562,8 @@ export async function renderArtifact(
     // `--error-svg`: a broken plan yields a self-describing error card in `svg`
     // (instead of ""), so the branch below can serialize it. Off → svg stays "".
     ...(args.errorSvg ? { onError: "svg" as const } : {}),
-    // `--accessible`: stamp <title>/<desc>/role/aria into the SVG (SVG-only; a raster
-    // format simply drops the metadata). Default output is byte-identical. The <desc> is
+    // The CLI accepts `--accessible` only for SVG. Stamp <title>/<desc>/role/aria
+    // into the drawing on request. Default output is unchanged. The <desc> is
     // describe()'s caption with its ids said in words (`captionForPlan`).
     // `--acc-id-prefix` only refines the metadata `--accessible` emits; on its own there
     // is no <title> for it to name, so it is deliberately inert rather than implying the

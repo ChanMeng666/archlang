@@ -122,6 +122,21 @@ connector, with no authentication. In claude.ai, and other hosts that support MC
 | `fmt` | The plan in its one canonical layout, with whether anything changed; a plan that does not parse is refused and returned as it was. |
 | `ast` | The plan's syntax tree with every node's span, from parsing alone; scripting stays as written. |
 
+If an argument looks like a misspelling of a missing argument, the tool returns
+`error_kind: "arguments"` without running. Retry with the suggested name, for example
+`lock` for `locks` or `intent` for `intents`. If you already provided the correct name,
+the tool uses it. `ignored_arguments` lists unused top-level names, including redundant
+spellings. Remove extra fields if the tool reports too many.
+
+Use `accessible: true` only for SVG. Omit it for text or PNG. On a plan with several storeys,
+PNG returns one image of the lowest storey unless you choose a `level`. Render warnings
+identify that storey. A room filter in `describe` counts dropped fixture schedule rows in
+`scope.omitted.schedule_fixtures`.
+
+In `validate`, each requested `graph` connection must join two different rooms. If an id and
+a label resolve to the same room, the check fails and `graph.self_connections` lists the
+room id. Remove the connection or change one end.
+
 The hosted server adds `read_me`, which says what the server is, which version answers you and what it
 keeps. If your AI app can call tools but cannot read resources, ask the assistant to call `read_me`
 first: it explains how to create, change and check a plan with tools alone. The npm server has no
