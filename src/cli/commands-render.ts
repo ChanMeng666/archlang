@@ -105,7 +105,12 @@ function refuseSharedStdout(io: CliIo, args: Args, command: string): number | un
  * render warnings without also copying arbitrary source excerpts to these channels. */
 function emitRenderWarnings(io: CliIo, diagnostics: Diagnostic[], input?: string): void {
   for (const d of diagnostics) {
-    if (d.code !== "W_GLYPH_UNSUPPORTED" && d.code !== "W_CJK_FONT_MISSING" && d.code !== "W_DXF_XDATA_TRUNCATED")
+    if (
+      d.code !== "W_GLYPH_UNSUPPORTED" &&
+      d.code !== "W_CJK_FONT_MISSING" &&
+      d.code !== "W_DXF_XDATA_TRUNCATED" &&
+      d.code !== "W_PDF_SCALE_REDUCED"
+    )
       continue;
     if (input !== undefined) io.stderr.write(`${input}: `);
     emitDiagnosticsHuman(io, "", [d]);

@@ -71,6 +71,13 @@ export const DRAFTING_ENTRIES = defineEntries({
     'let row = "室室室室室室室室室室"\nlet block = "{row}{row}{row}{row}{row}{row}{row}{row}{row}{row}"\nlet part = "{block}{block}{block}{block}{block}{block}{block}{block}{block}{block}"\nroom id=a at (0,0) size 4000x3000 label "{part}{part}{part}"   # compile -f dxf',
     'let row = "室室室室室室室室室室"\nlet block = "{row}{row}{row}{row}{row}{row}{row}{row}{row}{row}"\nlet part = "{block}{block}{block}{block}{block}{block}{block}{block}{block}{block}"\nroom id=a at (0,0) size 4000x3000 label "{part}"   # compile -f dxf',
   ),
+  W_PDF_SCALE_REDUCED: w(
+    "The PDF page would exceed 14,400 points at the declared scale.",
+    "The PDF shrinks the whole sheet uniformly to keep it readable. The drawing no longer prints at the declared scale.",
+    "Choose a coarser paper scale and export again.",
+    "paper A0 scale 1:50\nwall exterior thickness 200 { (0,0) (260000,0) }   # compile -f pdf",
+    "paper A0 scale 1:500\nwall exterior thickness 200 { (0,0) (260000,0) }   # compile -f pdf",
+  ),
   W_CJK_FONT_MISSING: w(
     "PDF or PNG text needs glyphs from the missing optional CJK font package.",
     "The bundled Roboto font lacks these glyphs. The optional `@chanmeng666/archlang-font-cjk` subset includes Chinese, Japanese and Korean characters and symbols such as →. npm normally installs it unless optional dependencies are omitted. Without it, the affected characters appear as empty boxes. A character outside both fonts, such as 𠮷, gets `W_GLYPH_UNSUPPORTED` instead.",

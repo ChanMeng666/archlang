@@ -198,7 +198,9 @@ table fewer.
   the whole sheet in plan millimetres, with the drawing centred on it and the scale bar
   and title block moved to the sheet's bottom corners. An explicit `--width` still wins.
 - **PDF** — the page is the true ISO size in PostScript points, so `-f pdf` prints 1:200
-  on a real A1.
+  on a real A1. If the drawing makes either side exceed 14,400 pt, the PDF shrinks
+  the whole page uniformly, marks the scale row `NTS` and reports `W_PDF_SCALE_REDUCED`.
+  Choose a coarser scale to print at the declared ratio.
 - **`describe()`** — gains a [`sheet`](analysis.md#the-sheet) block. It is absent for a
   plan with no `paper`.
 

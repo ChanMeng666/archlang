@@ -60,11 +60,13 @@ import {
   scaleBarLabel,
   type TitleRow,
   titleRowLines,
+  titleRows,
 } from "../chrome-layout.js";
 import { plainText } from "../text-safe.js";
 import { textLines } from "../text-layout.js";
 import { northBearingDeg } from "../algebra/d4.js";
 import { BUNDLED_FONT_FAMILY, type FontPlan, bundledFontPath, glyphDiagnostics, planFonts } from "../backends/font.js";
+import { diag } from "../diag.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { tintUnderPattern } from "../sheet-tables.js";
 import { isGroundSurfacePattern } from "./ground-pattern.js";
@@ -527,6 +529,7 @@ export interface PdfOptions {
    * optional `@chanmeng666/archlang-font-cjk` package and it is absent, and
    * `W_GLYPH_UNSUPPORTED` for characters no embedded face can draw. Rendering still
    * succeeds either way; those characters come out as empty boxes.
+   * W_PDF_SCALE_REDUCED reports a paper scale changed to fit the PDF page limit.
    * An unrepresentable page or scale reports E_OUT_OF_RANGE and returns zero bytes.
    */
   onDiagnostic?: (d: Diagnostic) => void;
@@ -705,31 +708,47 @@ function drawNode(doc: any, node: SceneNode, scene: Scene, ctx: TextCtx, pats: P
   }
 }
 
-/** Convert a {@link Scene} to a vector PDF. An out-of-range sheet returns an empty
- *  Uint8Array and reports the reason through {@link PdfOptions.onDiagnostic}. */
-export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8Array> {
-  const { width: W, height: H } = scene;
-  // Page size + the plan→page mapping.
-  //
-  //  • No sheet (the historical path): 1 mm is treated as 1 pt, so the page is the
-  //    drawing's own padded extent, shrunk whole only where a side would pass the
-  //    longest page PDF readers open (`MAX_PAGE_PT`).
-  //  • With a sheet: the page is the TRUE paper size in PostScript points and user
-  //    space is scaled by (pt/mm ÷ denominator), so the drawing prints at exactly its
-  //    declared scale — a 1:200 A1 sheet measures 841 × 594 mm in the PDF. Stroke
-  //    widths and font sizes ride the CTM, so they land at their sheet-mm values.
-  // pdfkit writes only numbers strictly between -1e21 and 1e21. A finite
-  // millimetre page may exceed that in points, as may the transform itself.
-  const k = scene.sheet?.page ? PT_PER_MM / scene.sheet.denom : Math.min(1, MAX_PAGE_PT / Math.max(W, H));
-  if (!(Math.max(1, W, H) * k < 1e21)) {
-    opts.onDiagnostic?.(
+// Compare in model millimetres. At exactly 200 inches the product in points
+// can be 14,400.000000000002, which would incorrectly drop a valid scale stamp.
+function reducedSheet(scene: Scene): boolean {
+  return !!scene.sheet?.page && Math.max(scene.width, scene.height) > ((MAX_PAGE_PT * 25.4) / 72) * scene.sheet.denom;
+}
+
+/** Points per model mm, or zero for an unrepresentable page. Both paths shrink
+ * the page and the drawing together, including pens, lettering and patterns. */
+export function pdfPageScale(scene: Scene, report?: PdfOptions["onDiagnostic"]): number {
+  const longest = Math.max(scene.width, scene.height);
+  const fit = MAX_PAGE_PT / longest;
+  if (!scene.sheet?.page) return Math.min(1, fit);
+  const requested = PT_PER_MM / scene.sheet.denom;
+  // Preserve the numeric range check on the requested transform before fitting.
+  if (!(Math.max(1, longest) * requested < 1e21)) {
+    report?.(
       outOfRangeDiagnostic(
         "The paper scale puts the PDF page or its scale outside the PDF number range. Use a coarser scale.",
         undefined,
       ),
     );
-    return new Uint8Array();
+    return 0;
   }
+  if (!reducedSheet(scene)) return requested;
+  report?.(
+    diag(
+      "W_PDF_SCALE_REDUCED",
+      `PDF scale changed from 1:${scene.sheet.denom} to fit the whole drawing within 14,400 pt. Do not measure at the declared scale.`,
+      undefined,
+      { hints: ["Choose a coarser paper scale and export again."] },
+    ),
+  );
+  return fit;
+}
+
+/** Convert a {@link Scene} to a vector PDF. An out-of-range sheet returns an empty
+ *  Uint8Array and reports the reason through {@link PdfOptions.onDiagnostic}. */
+export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8Array> {
+  const { width: W, height: H } = scene;
+  const k = pdfPageScale(scene, opts.onDiagnostic);
+  if (!k) return new Uint8Array();
 
   const host = opts.host;
   let PDFDocument: any = host?.PDFDocument;
@@ -939,10 +958,21 @@ function drawChrome(doc: any, scene: Scene, ctx: TextCtx): void {
     doc.lineWidth(thin).undash();
     doc.rect(x0, y0, boxW, boxH).stroke(theme.annotation);
     const tb = chrome.titleBlock;
+    // Only the generated scale row changes. A project or revision may have the same text.
+    const scaleRow = scene.scale && reducedSheet(scene) ? titleRows(scene.title, undefined).length : -1;
     rows.forEach((ln: TitleRow, i: number) => {
       const ly = titleRowLines(tb, i);
       drawText(doc, ctx, { x: x0 + pad, y: ly.caption }, ln.k, fs * 0.8, "start", undefined, theme.annotationMuted);
-      drawText(doc, ctx, { x: x0 + boxW - pad, y: ly.value }, ln.v, fs, "end", undefined, theme.annotation);
+      drawText(
+        doc,
+        ctx,
+        { x: x0 + boxW - pad, y: ly.value },
+        i === scaleRow ? "NTS" : ln.v,
+        fs,
+        "end",
+        undefined,
+        theme.annotation,
+      );
       if (i > 0) {
         doc
           .lineWidth(thin * 0.5)

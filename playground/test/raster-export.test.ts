@@ -109,6 +109,12 @@ describe("paperSizeMm", () => {
 });
 
 describe("a PDF that is a picture", () => {
+  it("fits oversized sheets without stretching the picture", () => {
+    const page = picturePageSize({ width: 5230, height: 841 }, { width: 1000, height: 161 });
+    expect(page.width).toBe(14400);
+    expect(page.height).toBeCloseTo((14400 * 841) / 5230, 4);
+  });
+
   it("is the sheet's size in points when the plan has a sheet, so its scale holds", () => {
     const page = picturePageSize({ width: 420, height: 297 }, { width: 4000, height: 2829 });
     // A3: 420 × 297 mm is 1190.55 × 841.89 pt.

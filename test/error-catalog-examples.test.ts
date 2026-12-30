@@ -53,6 +53,7 @@ import {
   toDxf,
   validateIntent,
 } from "../src/index.js";
+import { pdfPageScale } from "../src/export/pdf.js";
 
 /**
  * The reasons an example legitimately cannot reproduce its own code.
@@ -211,6 +212,8 @@ function codesRaisedBy(example: string): string[] {
     const rendered: string[] = [];
     if (result.scene && example.includes("# compile -f dxf"))
       toDxf(result.scene, { roomAreas: true, onDiagnostic: (d) => rendered.push(d.code ?? "<uncoded>") });
+    if (result.scene && example.includes("# compile -f pdf"))
+      pdfPageScale(result.scene, (d) => rendered.push(d.code ?? "<uncoded>"));
     return [
       ...rendered,
       ...result.diagnostics.map((d) => d.code ?? "<uncoded>"),

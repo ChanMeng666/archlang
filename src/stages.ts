@@ -126,6 +126,7 @@ export const COMPILE_WARNING_STAGES: Readonly<Record<string, AuthoringStage>> = 
   W_UNKNOWN_FURNITURE: "fixtures",
   // The sheet: style, fonts, labels, dimensions, scale, accessibility metadata.
   W_DXF_XDATA_TRUNCATED: "drafting",
+  W_PDF_SCALE_REDUCED: "drafting",
   W_CJK_FONT_MISSING: "drafting",
   W_GLYPH_UNSUPPORTED: "drafting",
   W_DUP_ACC_METADATA: "drafting",
