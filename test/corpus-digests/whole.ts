@@ -117,8 +117,8 @@ export const WHOLE = digestTable("WHOLE", [
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 4b57206d). issued sheet note (was 27e4713c); net room stamps and basis note (was a269821b); SR7.37 (was 708332c1; tag fill); re-measured, see the header of test/while-byte-identity-baseline.ts
   ["f21978f03cd4e3afd6d354240f320493bb84688843211df6a7275debf4d268bd", "examples/sheet-notes.arch"],
 
-  // RM9.299: fridge redrawn (was 596c87df). net room stamps and basis note (was 92e5f9d0); PS2.11e, see the header of test/import-module-lets.test.ts; CV11-examples (was b64f7234): example source edited (hob landings added); PS2.11e, see the header of test/while-byte-identity-baseline.ts
-  ["5329712334f2745ba3eded8f2b8d2fb7817eaaa718efb730b7fc8e9cbb78e9c8", "examples/split-level-house.arch"],
+  // added with the example (#2693)
+  ["94dd10e435aa0aeabecde9162fa228448b5a6eef5558f4cad7283ef916ef2945", "examples/split-level-house.arch"],
 
   ["a9b58bb664be21438d87ceebcd84aef9ff13ff1cee874ce0353ee6184ee8dfef", "examples/studio.arch"],
 

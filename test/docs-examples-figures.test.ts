@@ -230,8 +230,8 @@ suite("docs-site/examples.md quotes figures the compiler agrees with", () => {
     // 32 with the Apartment Remodel (B3b); 33 with the Turning Stair (S2); 34 with the Resizable
     // Flat (P4, the knobs example); 35 with the Courtyard Family House (RM8.5); 49 with the
     // fourteen plans of the showcase set (card SR2, `examples/showcase/`); 50 with the Ferry Terminal
-    // (card SR2c), the showcase plan that rides an escalator.
-    expect(secs.length).toBe(50);
+    // (card SR2c), the showcase plan that rides an escalator; 51 with the Split-level House (#2693).
+    expect(secs.length).toBe(51);
     expect(new Set(secs.map((s) => s.example)).size).toBe(secs.length);
   });
 

@@ -103,8 +103,8 @@ export const SCENE_AND_STEPS = digestTable("SCENE_AND_STEPS", [
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 8af64c44). issued sheet note (was 1b86a233); net room stamps and basis note (was c7943850); SR7.37 (was 8e4e97e3; tag fill)
   ["922c836d65b88baf32061e84b16fe78b053ad018ae4bd3f6594793e969dcb095", "examples/sheet-notes.arch"],
 
-  // RM9.299: fridge redrawn (was 3a8d08fd). net room stamps and basis note (was 1178add4); CV11-examples (was aadd36ce): example source edited (hob landings added)
-  ["d80c2523e64b0267d90fc32e0509f898d9601482d0f0f7b8dbe5557a6826d61f", "examples/split-level-house.arch"],
+  // added with the example (#2693)
+  ["91a0f70291c9a6312b8903818a4e2272e9c9574a4726b6a0f2cb89f080c4af74", "examples/split-level-house.arch"],
 
   ["75fcfa2d40aa4d0bd71cb0f3c26c82dbbae243e00a8b35d406251cddbf45a96d", "examples/studio.arch"],
 

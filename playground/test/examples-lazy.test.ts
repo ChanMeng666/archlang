@@ -1,6 +1,6 @@
 // The showcase plans' sources load on their first pick (card SR2, examples.ts `LAZY_SOURCES`): a
 // gallery card opens the plan's own text, never an empty plan, and an unloaded plan matches nothing.
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { LARGE_EXAMPLES } from "../src/large-examples.js";
 import { EXAMPLE_GROUPS, EXAMPLES, exampleNameFor, exampleSource, matchLargeExample } from "../src/examples.js";
@@ -47,7 +47,7 @@ describe("the gallery presets' lazy sources", () => {
   });
 
   it("recognises the same drafts without a fingerprint table, including CRLF", async () => {
-    for (const name of Object.keys(LARGE_EXAMPLES)) {
+    for (const name of [...Object.keys(LARGE_EXAMPLES), "split-level-house", "themed"]) {
       const src = file(`examples/${name}.arch`).replaceAll("\n", "\r\n");
       expect(await matchLargeExample(src)).toBe(items.find((i) => i.name === name)!.label);
       expect(await matchLargeExample(src + "# edited")).toBeUndefined();
@@ -57,7 +57,8 @@ describe("the gallery presets' lazy sources", () => {
   it("each loads its own file, and is then an example word for word", async () => {
     for (const { label, name } of lazy) {
       const src = await exampleSource(label);
-      const path = name in LARGE_EXAMPLES ? `examples/${name}.arch` : `examples/showcase/${name}.arch`;
+      const top = `examples/${name}.arch`;
+      const path = existsSync(new URL(`../../${top}`, import.meta.url)) ? top : `examples/showcase/${name}.arch`;
       expect(lf(src ?? ""), label).toBe(file(path));
       expect(exampleNameFor(src ?? ""), label).toBe(name);
     }

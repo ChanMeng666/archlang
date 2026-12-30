@@ -178,6 +178,7 @@ const STRIPPED: readonly (readonly [name: string, docs: number, sha: string])[] 
   ["relational.arch", 1, "11fd194bde937207e267764ddfe22a100b58f1498dca0c537fe16ade02c04a33"],
   ["remodel.arch", 1, "48d8a33c2741b423847f09d0c65047843d90c6d63a71ca2d96077b53fbd2436f"],
   ["sheet-notes.arch", 1, "f1808999ce633ff22bff5aa7e89a34eaf0a8041e55a20615f40298f0d8c0186f"],
+  ["split-level-house.arch", 1, "cd6c08398a9de5d8fccc4eb4fbca04cb05a194fba4cf71773e2b2852e3d453dd"], // added with the example (#2693)
   ["studio.arch", 1, "7b946a7f59f1188394c3ce595ea97b6923b7cce7fa950ff2f066c9149bfa5b21"],
   ["terrace-row.arch", 1, "89dc9c0be2806a27eb695cdb0ddc8e8ff27e0b54d079aa473588407aa5fdf497"],
   ["themed.arch", 1, "da5b69714a5e7eef70552f66571453e4d13032c4093df0f3b6f655ce75de2ebd"],

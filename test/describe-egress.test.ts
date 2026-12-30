@@ -716,6 +716,7 @@ const EXAMPLE_EXITS: Record<string, readonly string[]> = {
   "relational.arch": ["door_1"],
   "remodel.arch": ["d_front"],
   "sheet-notes.arch": ["d_front"],
+  "split-level-house.arch": ["front"],
   "showcase/cafe-bakery.arch": ["d_entry", "d_terrace", "d_delivery"],
   "showcase/city-apartment.arch": ["4:d_front"],
   "showcase/courtyard-home.arch": ["1:d_front", "1:d_side", "1:d_terrace"],

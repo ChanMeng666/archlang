@@ -108,8 +108,8 @@ export const STAIR = digestTable("STAIR", [
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was a93e91bc). issued sheet note (was c7627dfe); net room stamps and basis note (was 43c61dc1); SR7.37 (was 76ddb8d1; tag fill)
   ["9e28318b5f714502010c71a4084c80babbdbbad229b75bebc9b4a6db2aa09c9e", "examples/sheet-notes.arch"],
 
-  // RM9.299: fridge redrawn (was 7359251f). net room stamps and basis note (was c17a9171); CV11-examples (was f6a6a81f): example source edited (hob landings added)
-  ["115d19ea504b2d423cd5bc605997bf83343ea0c6fe4dcc22796b616836b908c3", "examples/split-level-house.arch"],
+  // added with the example (#2693)
+  ["e5b9ad7ec88d6f16350f9893d6183d98b36ec0d3560694971dc3cd280572422f", "examples/split-level-house.arch"],
 
   ["b9f84bf01d0d64f85138becaf24b7835fdb50f24c5612d535edf0652d17e82ab", "examples/studio.arch"],
 

@@ -107,7 +107,16 @@ describe("Mesh3D on the shipped corpus", () => {
           if (w.body.length === 0) continue;
           const ys = nd?.shells.flatMap((s) => s.positions.filter((_, i) => i % 3 === 1)) ?? [];
           const h = builtHeight(mesh, lv.level, w.id, w.height);
-          expect([Math.min(...ys), Math.max(...ys)], `${n} ${w.id}`).toEqual([lv.elevation, lv.elevation + h]);
+          const minY = Math.min(...ys);
+          const maxY = Math.max(...ys);
+          if (!lv.floors.some((f) => (f.floorOffset ?? 0) !== 0)) {
+            expect([minY, maxY], `${n} ${w.id}`).toEqual([lv.elevation, lv.elevation + h]);
+          } else {
+            // A wall starts at the lowest floor beside it and keeps its top.
+            expect(maxY, `${n} ${w.id}`).toBe(lv.elevation + h);
+            const feet = new Set([0, ...lv.floors.map((f) => f.floorOffset ?? 0)]);
+            expect(feet.has(minY - lv.elevation), `${n} ${w.id} foot ${minY - lv.elevation}`).toBe(true);
+          }
         }
       }
     }
@@ -165,13 +174,17 @@ describe("Mesh3D on the shipped corpus", () => {
           const [x, z] = o.centre;
           probes++;
           const height = builtHeight(mesh, lv.level, host.id, host.height);
-          const mid = lv.elevation + Math.round((o.sill + Math.min(o.head, height)) / 2);
+          // Scene3D keeps sill and head from the room floor; the mesh raises them by that floor.
+          const rise = o.floorOffset ?? 0;
+          const sill = o.sill + rise;
+          const head = o.head + rise;
+          const mid = lv.elevation + Math.round((sill + Math.min(head, height)) / 2);
           if (anyAt([x, mid, z])) blocked.push(`${n} ${o.id}`);
-          if (o.head < height - 50_000) {
-            const y = lv.elevation + Math.round((o.head + height) / 2);
+          if (head < height - 50_000) {
+            const y = lv.elevation + Math.round((head + height) / 2);
             if (!solidAt([x, y, z])) notSolid.push(`${n} ${o.id} lintel`);
           }
-          if (o.sill > 50_000 && !solidAt([x, lv.elevation + Math.round(o.sill / 2), z]))
+          if (sill > 50_000 && !solidAt([x, lv.elevation + Math.round(sill / 2), z]))
             notSolid.push(`${n} ${o.id} sill`);
         }
       }
@@ -226,10 +239,13 @@ describe("Mesh3D on the shipped corpus", () => {
         // Probed half-way through the storey's 5 mm floor finish, under the piece's plan centre:
         // read off the storey, not the piece, so a wall-hung piece (whose lowest point is its own
         // underside) is probed at its floor too.
-        const elevation = r.scene.levels.find((lv) => lv.level === f.level)?.elevation ?? Number.NaN;
+        const lv = r.scene.levels.find((level) => level.level === f.level);
+        const elevation = lv?.elevation ?? Number.NaN;
+        const room = typeof f.extras.room === "string" ? lv?.floors.find((fl) => fl.id === f.extras.room) : undefined;
+        const rise = room?.floorOffset ?? 0;
         const c: V3 = [
           (Math.min(...xs) + Math.max(...xs)) / 2,
-          elevation + 2500,
+          elevation + rise + 2500,
           (Math.min(...zs) + Math.max(...zs)) / 2,
         ];
         const floors = mesh.nodes.filter((x) => x.kind === "floor" && x.level === f.level);

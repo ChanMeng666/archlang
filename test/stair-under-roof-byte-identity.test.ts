@@ -148,6 +148,8 @@ const BASELINE: [string, string][] = [
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 9f47d5e7). RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 611 to 938, for the index's columns (was 9396334c)
   ["examples/sheet-notes.arch", "f089edf44d5c38f91bc2440d69b55e2c6b50db36f8dca77c45fde7aead3933c8"],
 
+  ["examples/split-level-house.arch", "cfbc931c0f442dda7b83b3840ca677689af03965db781ab07ba8bd90cf10881c"], // added with the example (#2693)
+
   // RM9.299: fridge redrawn (was e76cbdc8)
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 1537 to 1968, for the index's columns (was b76d3110)
   ["examples/studio.arch", "d1bfa0e907be945eff94fe0e874f0c63694b15e5a3263a5121cbad0133aa6680"],

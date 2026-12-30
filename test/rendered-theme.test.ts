@@ -138,6 +138,8 @@ const BASELINE: [string, string][] = [
 
   ["2c559c707a0a1eca665b56945d7e2aa10afc68614d46ecb24e874f2606f5d233", "examples/sheet-notes.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 65d2b66f). issued sheet note (was be069a70); net room stamps and basis note (was 53916d47); SR7.37 (was 9b7a2d16; tag fill)
 
+  ["4576b5f2fbb6dbb434de269c817f24fbea2b51ad834fa3e39bfe90e6d0fb36fa", "examples/split-level-house.arch"], // added with the example (#2693)
+
   ["04f72cfdd50e549433a0fa7cdbb154508b12201d3662ec6c2cf789ae9c094522", "examples/studio.arch"], // RM9.299: fridge redrawn (was 58e7e703). net room stamps and basis note (was c9c9d9a8); CV11-examples (was 58bfb74a): example source edited (hob landings added)
 
   // RM9.667: round deducted stamps once (was 86426459).

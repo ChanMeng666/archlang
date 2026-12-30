@@ -94,6 +94,7 @@ const BASELINE: [string, string][] = WHOLE.rows([
   "examples/parametric.arch",
   "examples/remodel.arch",
   "examples/sheet-notes.arch",
+  "examples/split-level-house.arch",
   "examples/turning-stair.arch",
   "examples/two-storey.arch",
   "test/fixtures/axes-grid.arch",
@@ -356,7 +357,6 @@ const MAIN_SOURCES: [path: string, payload: string, source: string, undo: [branc
     ],
   ],
   [
-    "examples/split-level-house.arch",
     "examples/studio.arch",
     "390dace9f78bb133e347def9292cbbf0634148b5f13478e8fc95124651d82f37", // RM9.299: fridge redrawn (was 9e6bc6be). net room stamps and basis note (was ba207b41)
     // RM0.2b: the source hash moved c9c1f50e… -> 52ead9d1… because the header comment was corrected (comment only);

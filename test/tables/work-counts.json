@@ -585,9 +585,9 @@
       "labelLeaders": 0
     },
     "examples/split-level-house.arch": {
-      "steps": 365,
-      "drawUnits": 159,
-      "elements": 12,
+      "steps": 336,
+      "drawUnits": 151,
+      "elements": 11,
       "leafDoorPairs": 0,
       "boundaryRunTests": 0,
       "navCells": 3150,

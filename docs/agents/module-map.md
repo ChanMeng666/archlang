@@ -83,6 +83,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `edge-points.ts` | Which vertex lies strictly inside a segment between two others, asked for every edge of a cap's triangles (`splitTJunctions` in `extrude.ts`, card RM9.570). The plain scan reads every vertex for every edge; here the vertices are filed… | none |
 | `extrude.ts` | Prisms: a plan polygon (with holes) between two heights → one closed triangle shell, in the exporters' axes (X = plan x, Y = up, Z = plan y), integer micrometres. Caps are earcut's (ISC) triangles after `splitTJunctions`; neither adds a… | none |
 | `flat-roof.ts` | Where a flat roof lies (card RM9.417). One whose height the plan writes (`Roof.top`, card RM9.464) has its top there, whatever stands under it. Any other roof without planes states an outline and no height, so the preview takes the height… | none |
+| `floor-offset.ts` | Mesh of a storey whose rooms do not share one finished floor. | none |
 | `open-air.ts` | What of the top storey's outline the assumed flat roof leaves open to the sky, where no roof is over that storey or its own pitched roofs cover less than half of it (cards RM9.547 and RM9.574), and, with no roof over it, what of its… | none |
 | `open-over-floor.ts` | A flat ground that lies higher than a floor, open over what stays at that floor (card RM9.471). | none |
 | `openings.ts` | The trim of a doorway and a window (product-roadmap card RM8.6; design `docs/plans/product-roadmap/design/visual-language.md` §2.1, §2.2), as parts of the opening's node, every size a clamped share of the host wall's thickness `t`… | none |
@@ -164,6 +165,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | --- | --- | --- |
 | `build.ts` | Resolved storeys → Scene3D v1. A mapping of the core's resolved facts into micrometres and plan-aligned records: no geometry is built here beyond the core's own (wall ownership through `joinWallSet`; arcs tessellated to a chord tolerance… | none |
 | `dormers.ts` | Whether the wall dormers of a roof (card RM9.430) are built, and the ledger's rows for them. | none |
+| `floor-offset.ts` | Per-room floor offsets on a Scene3D storey. A room that wrote no `floor_offset` has none here, so a plan without the clause stays as it was. | none |
 | `free-walls.ts` | Which walls of a storey run round no room (card RM9.557): a garden wall, a retaining wall, a screen. One small test for every reader that asks what is the house and what stands in its garden: the outline of the slab (`Level.house`), the… | none |
 | `ground.ts` | The Scene3D's outdoor ground level (card DS12), kept in a leaf with no core value import so the mesh stage can name its ledger rule without reaching the core. | none |
 | `landing-doors.ts` | A door belongs to the storey it is written on. Only its cut continues upstairs (RM9.481). | none |

@@ -1215,7 +1215,7 @@ function prerenderIndex(rows, row, thumbs) {
   const warnings = (result.diagnostics ?? []).filter((x) => x.severity === "warning").length;
   // `builtIns`: every deferred plan's fingerprint (card SR4c, finding M1), so a link to one, or a
   // draft of one, is known word for word without loading its source (src/source-digest.js).
-  const builtIns = showcaseDigests(repo, rows, Object.keys(LARGE_EXAMPLES));
+  const builtIns = showcaseDigests(repo, rows, [...Object.keys(LARGE_EXAMPLES), "split-level-house", "themed"]);
   // A click can mark the built-in drawing before the browser loads the compiler.
   const hasImports = !!result.ast?.imports.length;
   const data = escapeJsonLd({ source, summary: d, warnings, pages, builtIns, hasImports });

@@ -501,6 +501,17 @@ which the courtyard's windows and sliding doors stand in.
 
 <ArchLive :src="EXAMPLES['courtyard-family']" page="courtyard-family" :rows="30" />
 
+### Split-level House
+
+_A house on a contoured site, with the kitchen floor 300 mm above the living room._
+
+**2 rooms, 31.5 m², 1 door, 2 windows.** The kitchen writes `floor_offset 300`. The passage
+between the two rooms writes `steps risers 2 going 300`, so the two 150 mm risers stand in the
+living room. `describe().heights.rooms[]` reports each floor. The default drawing marks the
+change of level with a thin line and prints no number; `--overlay floor-levels` prints the tags.
+
+<ArchLive :src="EXAMPLES['split-level-house']" page="split-level-house" :rows="22" />
+
 ### Townhouse (three storeys)
 
 _A narrow terrace house on three storeys, one drawing per storey._

@@ -37,7 +37,7 @@ describe("built-in plan fingerprints", () => {
   });
 
   it("also identifies both deferred top-level plans without loading their modules", async () => {
-    const names = Object.keys(LARGE_EXAMPLES);
+    const names = [...Object.keys(LARGE_EXAMPLES), "split-level-house", "themed"];
     const builtIns = showcaseDigests(".", rows, names);
     expect(Object.keys(builtIns).sort()).toEqual([...Object.keys(digests), ...names].sort());
     for (const name of names) {

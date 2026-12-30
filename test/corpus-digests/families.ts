@@ -107,8 +107,8 @@ export const FAMILIES = digestTable("FAMILIES", [
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 92730e38). issued sheet note (was 8aa43f24); net room stamps and basis note (was e63aa1e2); SR7.37 (was 157e38a1; tag fill)
   ["c215d67a468f2ddac5ec5934f788ffd917a0e27ea8e162fabe9cfd4548b7e849", "examples/sheet-notes.arch"],
 
-  // RM9.299: fridge redrawn (was d2e8dd20). net room stamps and basis note (was a8312d30); CV11-examples (was 1d9c8a9a): example source edited (hob landings added)
-  ["a6ef96706bfb79b02138b162b31682654840f0ed61b235d5b850f789784a2a2a", "examples/split-level-house.arch"],
+  // added with the example (#2693)
+  ["e88e9084175abf681f7b0e5ee0ded638d75b94329d631f2c79d2c0e1ae5d6b6e", "examples/split-level-house.arch"],
 
   ["263188421ddea80325e226e48eff148943237baa75723d8a3b57f14736f124c5", "examples/studio.arch"],
 

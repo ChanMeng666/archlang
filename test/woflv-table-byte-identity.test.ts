@@ -343,9 +343,15 @@ const BASELINE: [string, string, string][] = [
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 024cc64a). RM9.535: no box round a doorway, page at most 14,400 pt (was b783c5ae) — PDF
     "e8e6b236631b1e41be478caf044926a9667cad4aa581fe7d11037e918a65d391",
   ],
-  // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 7286de06)
   [
     "examples/split-level-house.arch",
+    // added with the example (#2693) — DXF
+    "7b7c4d7bdc4029bade55168060213a94d9d1eaccc0bf606e4dede1baee89cf44",
+    // added with the example (#2693) — PDF
+    "847b66b03fc6f30d186d112fe25d86ed0934529ff55be3bedb47ac1645599100",
+  ],
+  // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 7286de06)
+  [
     "examples/studio.arch",
     // RM9.299: fridge redrawn (was f86d0c3f) — DXF
     // RM9.536: no line across a doorway; extents and view (was d65e6bc4) — DXF
@@ -772,7 +778,7 @@ const worldOf = (name: string) => {
 // RM9.347: both bedroom windows moved (was 5c9d0348).
 // RM9.651: PDF content for the transit-hall totals and both piles' stamps (was ea42023a).
 // RM9.667: round deducted stamps once (was b1128a1c).
-const PDF_CONTENT = "1a0de90eb505ed161d9feafddfb073fcd0143a4599adc23abc6ac3b8b5df33f8"; // RM9.621: the wall-thickness figures leave the floor for one line of words (was 380817ef). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e0b5cc80). RM9.510: a free wall end stops on its last point (was 5be12b85). RM9.542: classroom-block alone (was c09a6b3c)
+const PDF_CONTENT = "1e34d41d94cce47bb781587badc2326cffd87a126ea8e9fa1f9bf69894c7f8db"; // examples/split-level-house.arch source edited, section mark removed (#2693; was 532263c9) // RM9.621: the wall-thickness figures leave the floor for one line of words (was 380817ef). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e0b5cc80). RM9.510: a free wall end stops on its last point (was 5be12b85). RM9.542: classroom-block alone (was c09a6b3c)
 
 /** The optional `pdfkit` probe, once at collection time (see `test/roof.test.ts`). */
 async function hasPdfkit(): Promise<boolean> {

@@ -484,10 +484,15 @@ const BASELINE: [string, string, string][] = [
     "examples/showcase/studio-office.arch",
   ],
   [
+    WHOLE.of("examples/split-level-house.arch"),
+    // added with the example (#2693)
+    "176991019160609789b566199e8e75896112756f199230a173954cb8c64654a3",
+    "examples/split-level-house.arch",
+  ],
+  [
     WHOLE.of("examples/studio.arch"),
     // RM9.211 (was 20c91dd1): header comment corrected, comment only at the same byte length (owner approved the re-pin, 2026-12-18); the payload pin above is unchanged; CV11-examples (was b148bf3f): example source edited (hob landings added)
     "91a7d52a95cc7a5567218bdc08f6703442e785876ba6b3d098dec1bf20a3f083",
-    "examples/split-level-house.arch",
     "examples/studio.arch",
   ],
   [

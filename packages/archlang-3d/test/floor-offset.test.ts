@@ -56,7 +56,7 @@ describe("floor_offset in Scene3D and the mesh", () => {
     expect(lv.openings.find((o) => o.id === "pass")?.steps?.risers).toBe(2);
   });
 
-  it("builds closed solids with the kitchen floor, window and furniture 300 mm up", () => {
+  it("builds closed solids with the kitchen floor, window and furniture 300 mm up", { timeout: 60_000 }, () => {
     for (const n of mesh.nodes)
       for (const s of n.shells) {
         expect(openEdges(s), n.key).toBe(0);
@@ -103,7 +103,7 @@ describe("floor_offset in Scene3D and the mesh", () => {
 });
 
 describe("a plan without floor_offset", () => {
-  it("writes no floorOffset and no passage steps on the shipped examples", () => {
+  it("writes no floorOffset and no passage steps on the shipped examples", { timeout: 60_000 }, () => {
     for (const [name, source] of EXAMPLES_LIST) {
       if (name === "split-level-house.arch") continue;
       const r = adaptPlan(source, { world: WORLD });

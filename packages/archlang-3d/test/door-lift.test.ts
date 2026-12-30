@@ -493,7 +493,7 @@ describe("a door without the clause", () => {
   /** Taken from `main`'s `leaves.ts` (781ed84f) with this body: every door and window of the plans below, at five times. */
   // RM9.630: parallel jambs on curved doorways (was 3635078e).
   // RM9.347: both bedroom windows moved (was 3635078e).
-  const POSES = { doors: 244, pairs: 11, sha: "3b0121f37a1ed6af52188a3d0e2216c836fa7c4ca1d68e3896ebd484f7865520" };
+  const POSES = { doors: 245, pairs: 11, sha: "96df2400103c2674f9fff4c93652fd2833b3ad87b6c5530719138f2ebe620e50" }; // examples/split-level-house.arch adds one door (#2693; was 244)
   it("takes the poses it took, one solid or a pair, in every shipped plan and every kind", { timeout: 60_000 }, () => {
     const kinds = ["hinged", "double", "sliding", "barn", "pocket", "bifold", "glazed_sliding", "garage"].flatMap((k) =>
       ["", ...(k === "barn" || k === "pocket" ? ["slide both", "slide right"] : [])].map((c) =>
