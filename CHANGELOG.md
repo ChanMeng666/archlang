@@ -14,6 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for Node with esbuild and use `toPdf`, install `pdfkit` beside the bundle: it is no longer bundled in.
 - A room gets its net area where a curved wall ends a hair short of the point at which it touches
   a straight wall's face. The face was not cut there, so the outline stayed open and `net_area_m2` was left out.
+- MCP now flags misspelled arguments such as `locks` instead of `lock`, and lists other unused
+  names in `ignored_arguments`. Validation rejects connections from a room to itself, even by
+  another name. Room filters count omitted fixture schedule rows, and the CLI rejects empty room
+  and field lists. Completions past the end use the final cursor position. MCP and the CLI reject
+  SVG accessibility metadata on text and PNG. MCP identifies the storey in PNG warnings, keeps
+  local paths out of missing link module errors and clarifies PNG pages, topic hints and input limits.
 
 ## [1.84.0] - 2026-12-30
 

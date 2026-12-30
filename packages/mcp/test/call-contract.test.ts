@@ -1,6 +1,7 @@
 /** CLI and MCP calls with the arguments and replies their clients see. */
 import { runArch } from "../../../test/helpers/cli.js";
 import { expect, it } from "vitest";
+import { sha256Hex } from "../src/tools.js";
 import { call, connect } from "./helpers.js";
 
 it("fails a requested connection back to the same room, even by another name", async () => {
@@ -155,4 +156,50 @@ it("rejects empty room and field lists on the CLI after trimming and splitting",
     expect(fixed.status).toBe(0);
     expect(JSON.parse(fixed.stdout).rooms).toMatchObject([{ id: "a" }]);
   }
+});
+
+it("refuses misspelled safeguards before editing or validating", async () => {
+  const client = await connect();
+  const args = { source: room, expected_hash: await sha256Hex(room), room: "a", old: "3000", set: "size.w=3200" };
+  const typo = await call(client, "edit", { ...args, locks: ["a"] });
+  expect(typo).toMatchObject({ ok: false, error_kind: "arguments", error: expect.stringContaining("`lock`") });
+  expect(typo).not.toHaveProperty("source");
+  expect(await call(client, "edit", { ...args, lock: ["a"] })).toMatchObject({ ok: false, reason: "lock-changed" });
+  const source = 'plan "P" {}';
+  expect(await call(client, "validate", { source, strcit: true })).toMatchObject({
+    error_kind: "arguments",
+    error: expect.stringContaining("`strict`"),
+  });
+  expect(await call(client, "validate", { source, strict: true })).toMatchObject({ ok: false, strict: true });
+});
+
+it("checks names on all listed tools, even in place of a required field", async () => {
+  const client = await connect();
+  const { tools } = await client.listTools();
+  expect(tools).toHaveLength(18);
+  for (const { name, inputSchema } of tools) {
+    const field = name === "reference" ? "topics" : name === "explain" ? "code" : "source";
+    expect(inputSchema.properties).toHaveProperty(field);
+    const out = await call(client, name, { [field + "x"]: "unused" });
+    expect(out, name).toMatchObject({
+      ok: false,
+      error_kind: "arguments",
+      error: expect.stringContaining(`\`${field}\``),
+    });
+  }
+});
+
+it("bounds ignored names and still checks later keys without returning their values", async () => {
+  const client = await connect();
+  const extra = Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`external_${i}`, "not for output"]));
+  const args = { source: room, ["庭".repeat(60000)]: "not for output", ...extra };
+  const out = await call(client, "validate", args);
+  expect(out).toMatchObject({ ok: true, ignored_arguments_omitted: 2 });
+  expect(out.ignored_arguments).toEqual(["庭".repeat(200) + "…", ...Object.keys(extra).slice(0, 19)]);
+  expect(JSON.stringify(out)).not.toContain("not for output");
+  expect(await call(client, "validate", { ...args, intents: { rooms: 99 } })).toMatchObject({
+    ok: false,
+    error_kind: "arguments",
+    error: expect.stringContaining("`intent`"),
+  });
 });
