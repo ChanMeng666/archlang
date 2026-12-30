@@ -23,6 +23,7 @@ import { resolvePlan } from "../resolve-full.js";
 import { compile, describe, describeLevel, diagnosticToJson } from "../index.js";
 import { lintAfterCompile } from "../lint.js";
 import type { Diagnostic, DiagnosticJson, Scene, SceneNode, World } from "../index.js";
+import { hasClosingSegment } from "../geometry.js";
 import { arcExtremes, arcPieces } from "../geometry/arc.js";
 import { edgeConnector } from "../analyze/door-pair-spans.js";
 import { roomLabelAnchor } from "../elements/room.js";
@@ -246,7 +247,7 @@ function ringOf(e: ResolvedElement, drawn: ReadonlyMap<string, Point[]>, padMm: 
       t: "outline",
       pts: w.points,
       arcs: w.arcs,
-      closed: w.closed,
+      closed: hasClosingSegment(w),
       widthMm: w.thickness + 2 * padMm,
       ext: grow(ext, w.thickness / 2 + padMm),
     };
