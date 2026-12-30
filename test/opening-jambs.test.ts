@@ -1,7 +1,8 @@
 /** Straight-run jamb measurements against hand-calculated endpoints on resolved walls (RM9.797). */
 import { describe, expect, it } from "vitest";
+import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
 import { segmentsOfWall, type WallSegment } from "../src/geometry.js";
-import { measureJambs } from "../src/geometry/opening-jambs.js";
+import { type JambInput, type JambResult, measureJambs } from "../src/geometry/opening-jambs.js";
 import { JUNCTION_EPS, openBoundaryIds, standingJunctionSpans } from "../src/opening-junctions.js";
 import { resolvePlan } from "../src/resolve-full.js";
 import type { RunLine } from "../src/room-tiling.js";
@@ -11,8 +12,15 @@ const start = { mark: 0, direction: 1, from: "face", gap: 600, width: 1200 } as 
 const end = { ...start, mark: 4000, direction: -1 } as const;
 const wall = "wall id=f exterior thickness 200 { (0,0) (4000,0) }";
 
-function reading(hook: number, near: number, far: number, centre: number) {
-  return { ok: true, hook, near, far, centre };
+function reading(
+  hook: number,
+  near: number,
+  far: number,
+  centre: number,
+  wallId: string,
+  ...ids: string[]
+): JambResult {
+  return { ok: true, hook, near, far, centre, host: expect.objectContaining({ wallId }), faceWallIds: new Set(ids) };
 }
 
 // Only existing language forms. Keep the real segment identities, winding, junction
@@ -22,9 +30,11 @@ function geometry(source: string, run: RunLine = top) {
   if (!ir) throw new Error(JSON.stringify(diagnostics));
   const segments = ir.walls.flatMap(segmentsOfWall);
   const open = openBoundaryIds(ir.walls);
+  const standing = segments.filter((s) => !open.has(s.wallId));
   return {
     run,
-    bodies: segments.filter((s) => !open.has(s.wallId)),
+    standing,
+    bodies: standing,
     meetings: (support: WallSegment) => standingJunctionSpans(support, segments, open),
   };
 }
@@ -47,8 +57,8 @@ describe("the two ends of the tape", () => {
   it("measures from either end of a free wall without a face", () => {
     const line = geometry(wall);
     // 0 + 600 = 600 to 1800, midpoint 1200. 4000 - 600 = 3400 back to 2200, midpoint 2800.
-    expect(measureJambs({ ...line, ...start, from: "mark" })).toEqual(reading(0, 600, 1800, 1200));
-    expect(measureJambs({ ...line, ...end, from: "mark" })).toEqual(reading(4000, 3400, 2200, 2800));
+    expect(measureJambs({ ...line, ...start, from: "mark" })).toEqual(reading(0, 600, 1800, 1200, "f"));
+    expect(measureJambs({ ...line, ...end, from: "mark" })).toEqual(reading(4000, 3400, 2200, 2800, "f"));
   });
 
   it("uses the unequal corner walls at the two ends", () => {
@@ -58,9 +68,9 @@ describe("the two ends of the tape", () => {
       north,
     );
     // West face 360 + 360 = 720. 720 + 600 = 1320 through 2520, midpoint 1920.
-    expect(measureJambs({ ...line, ...start, mark: 360 })).toEqual(reading(720, 1320, 2520, 1920));
+    expect(measureJambs({ ...line, ...start, mark: 360 })).toEqual(reading(720, 1320, 2520, 1920, "n", "west"));
     // East face 7190 - 330 = 6860. 6860 - 600 = 6260 back to 5060, midpoint 5660.
-    expect(measureJambs({ ...line, ...end, mark: 7190 })).toEqual(reading(6860, 6260, 5060, 5660));
+    expect(measureJambs({ ...line, ...end, mark: 7190 })).toEqual(reading(6860, 6260, 5060, 5660, "n", "east"));
   });
 
   it("projects both ends of a backwards wall into increasing x", () => {
@@ -70,26 +80,28 @@ describe("the two ends of the tape", () => {
       north,
     );
     // Written start: 7190 - 330 - 600 = 6260, then -1200. Written end: 360 + 360 + 600 = 1320, then +1200.
-    expect(measureJambs({ ...line, ...end, mark: 7190 })).toEqual(reading(6860, 6260, 5060, 5660));
-    expect(measureJambs({ ...line, ...start, mark: 360 })).toEqual(reading(720, 1320, 2520, 1920));
+    expect(measureJambs({ ...line, ...end, mark: 7190 })).toEqual(reading(6860, 6260, 5060, 5660, "n", "east"));
+    expect(measureJambs({ ...line, ...start, mark: 360 })).toEqual(reading(720, 1320, 2520, 1920, "n", "west"));
   });
 
   it("moves the kitchen T from the axis to the west face exactly once", () => {
     const line = kitchen(360);
     // Axis 360 + half of the meeting wall (720/2) + 2440 = 3160. The 840 cut ends at 4000.
-    expect(measureJambs({ ...line, ...door, mark: 360 })).toEqual(reading(720, 3160, 4000, 3580));
+    expect(measureJambs({ ...line, ...door, mark: 360 })).toEqual(reading(720, 3160, 4000, 3580, "k", "west"));
     // A bare axis instead: 360 + 2440 = 2800, then +840 = 3640, midpoint 3220.
-    expect(measureJambs({ ...line, ...door, mark: 360, from: "mark" })).toEqual(reading(360, 2800, 3640, 3220));
+    expect(measureJambs({ ...line, ...door, mark: 360, from: "mark" })).toEqual(reading(360, 2800, 3640, 3220, "k"));
   });
 
   it("adds nothing at a T already on the face, even after widening the cut", () => {
     const line = kitchen(720);
     // 720 + 2440 = 3160. Width 840 gives 4000, width 940 gives 4100. Only the far jamb moves.
-    expect(measureJambs({ ...line, ...door, mark: 720 })).toEqual(reading(720, 3160, 4000, 3580));
-    expect(measureJambs({ ...line, ...door, mark: 720, width: 940 })).toEqual(reading(720, 3160, 4100, 3630));
+    expect(measureJambs({ ...line, ...door, mark: 720 })).toEqual(reading(720, 3160, 4000, 3580, "k", "west"));
+    expect(measureJambs({ ...line, ...door, mark: 720, width: 940 })).toEqual(
+      reading(720, 3160, 4100, 3630, "k", "west"),
+    );
     // Opposite T: 4625 - 105 = 4520. Subtract 520 and then 840 to reach 4000 and 3160.
     expect(measureJambs({ ...line, ...door, mark: 4520, direction: -1, gap: 520 })).toEqual(
-      reading(4520, 4000, 3160, 3580),
+      reading(4520, 4000, 3160, 3580, "k", "east"),
     );
   });
 
@@ -102,7 +114,7 @@ describe("the two ends of the tape", () => {
     const line = geometry(`${wall}
       wall id=west exterior thickness 200 { (0,0) (0,3000) }`);
     // The L gives 0 + 100 + 600 = 700 through 1900. There is no return at 4000.
-    expect(measureJambs({ ...line, ...start })).toEqual(reading(100, 700, 1900, 1300));
+    expect(measureJambs({ ...line, ...start })).toEqual(reading(100, 700, 1900, 1300, "f", "west"));
     expect(measureJambs({ ...line, ...end })).toEqual({ ok: false, reason: "missing-face" });
   });
 });
@@ -137,18 +149,23 @@ const stem = (extra: string) =>
 describe("standing faces on a room run", () => {
   it("accepts the two hall walls of Mixed when their faces coincide", () => {
     // Both 3000 - 50 = 2950. Back 350 gives 2600, then 800 gives 1800, midpoint 2200.
-    expect(measureJambs({ ...mixed(100), ...hall })).toEqual(reading(2950, 2600, 1800, 2200));
+    expect(measureJambs({ ...mixed(100), ...hall })).toEqual(reading(2950, 2600, 1800, 2200, "p", "q", "r"));
   });
 
   it("refuses the two hall walls of Mixed when their faces disagree", () => {
     // q gives 3000 - 50 = 2950, r gives 3000 - 100 = 2900.
-    expect(measureJambs({ ...mixed(200), ...hall })).toEqual({ ok: false, reason: "ambiguous-face" });
+    const line = mixed(200);
+    const min = { at: 2900, wall: line.standing.find((s) => s.wallId === "r") };
+    const max = { at: 2950, wall: line.standing.find((s) => s.wallId === "q") };
+    expect(measureJambs({ ...line, ...hall })).toEqual({ ok: false, reason: "ambiguous-face", min, max });
   });
 
   it("counts the return of the same ring", () => {
     const ring = geometry("wall id=s exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }");
     // The closing segment returns to 0. Its right face is 100, so 700 to 1900, midpoint 1300.
-    expect(measureJambs({ ...ring, ...start })).toEqual(reading(100, 700, 1900, 1300));
+    const result = measureJambs({ ...ring, ...start });
+    expect(result).toEqual(reading(100, 700, 1900, 1300, "s", "s"));
+    expect(result.ok && result.host).toBe(ring.bodies[0]); // The top segment, not the return of the same wall.
   });
 
   it("ignores a redundant vertex on a polygon under a longer exterior", () => {
@@ -157,7 +174,7 @@ describe("standing faces on a room run", () => {
       room id=b at (4000,0) size 4000x3600
       walls from rooms exterior 200 partition 100`);
     // The T at the room end gives 4000 - 50 = 3950. Back 600 to 3350, then 1200 to 2150.
-    expect(measureJambs({ ...line, ...end })).toEqual(reading(3950, 3350, 2150, 2750));
+    expect(measureJambs({ ...line, ...end })).toEqual(reading(3950, 3350, 2150, 2750, "exterior", "a|b"));
   });
 
   it("measures on the inner ring of a courtyard enclosed on all four sides", () => {
@@ -172,7 +189,9 @@ describe("standing faces on a room run", () => {
       { vertical: false, c: 3000, r0: 3000, r1: 6000 },
     );
     // Inside the court: x = 3000 + 100. Gap 600 gives 3700 through 4900, midpoint 4300.
-    expect(measureJambs({ ...court, ...start, mark: 3000 })).toEqual(reading(3100, 3700, 4900, 4300));
+    expect(measureJambs({ ...court, ...start, mark: 3000 })).toEqual(
+      reading(3100, 3700, 4900, 4300, "exterior#2", "exterior#2"),
+    );
   });
 
   it("rejects fully open boundaries retained at a free end for the nib check", () => {
@@ -185,7 +204,9 @@ describe("standing faces on a room run", () => {
 
   it("retains the end of a partly open boundary", () => {
     // Width 1000 still leaves wall at the end. 3000 + 60 + 600 = 3660, plus 1200 = 4860.
-    expect(measureJambs({ ...stem("width 1000"), ...start, mark: 3000 })).toEqual(reading(3060, 3660, 4860, 4260));
+    expect(measureJambs({ ...stem("width 1000"), ...start, mark: 3000 })).toEqual(
+      reading(3060, 3660, 4860, 4260, "b|c", "a|b"),
+    );
   });
 });
 
@@ -197,14 +218,14 @@ describe("support at the mark and the whole cut", () => {
 
   it("can land on the second body of a split exterior without changing the origin", () => {
     // The hook is on a at 100. The opening from 100 + 600 to 1900 is wholly on b.
-    expect(measureJambs({ ...geometry(split), ...start })).toEqual(reading(100, 700, 1900, 1300));
+    expect(measureJambs({ ...geometry(split), ...start })).toEqual(reading(100, 700, 1900, 1300, "b", "west"));
   });
 
   it("rejects a cut across a split but accepts a jamb exactly on it", () => {
     const line = geometry(split);
     // 100 + 399 = 499 crosses the split at 500 by 1 mm. 500 to 1700 touches just b.
     expect(measureJambs({ ...line, ...start, gap: 399 })).toEqual({ ok: false, reason: "multiple-bodies" });
-    expect(measureJambs({ ...line, ...start, gap: 400 })).toEqual(reading(100, 500, 1700, 1100));
+    expect(measureJambs({ ...line, ...start, gap: 400 })).toEqual(reading(100, 500, 1700, 1100, "b", "west"));
   });
 
   it("looks into the requested side of a split at an interior mark", () => {
@@ -212,8 +233,8 @@ describe("support at the mark and the whole cut", () => {
       wall id=t partition thickness 100 { (500,0) (500,3000) }`);
     // The T spans 450 to 550. Back 100 gives 350 to 150. Forward 100 gives 650 to 850.
     const atT = { ...line, ...start, mark: 500, gap: 100, width: 200 };
-    expect(measureJambs({ ...atT, direction: -1 })).toEqual(reading(450, 350, 150, 250));
-    expect(measureJambs(atT)).toEqual(reading(550, 650, 850, 750));
+    expect(measureJambs({ ...atT, direction: -1 })).toEqual(reading(450, 350, 150, 250, "a", "t"));
+    expect(measureJambs(atT)).toEqual(reading(550, 650, 850, 750, "b", "t"));
   });
 
   it("takes the meeting intervals of the support ahead, even when the cut lands elsewhere", () => {
@@ -224,7 +245,7 @@ describe("support at the mark and the whole cut", () => {
       wall id=t partition thickness 100 { (500,150) (500,3000) }`);
     // The stem reaches only b's face at y = 200, not y = 100. 500 + 50 + 100 = 650 to 850 on c.
     const atT = { ...line, ...start, mark: 500, gap: 100, width: 200 };
-    expect(measureJambs(atT)).toEqual(reading(550, 650, 850, 750));
+    expect(measureJambs(atT)).toEqual(reading(550, 650, 850, 750, "c", "t"));
     expect(measureJambs({ ...atT, direction: -1 })).toEqual({ ok: false, reason: "missing-face" });
   });
 
@@ -257,8 +278,27 @@ describe("support at the mark and the whole cut", () => {
   it("checks the far jamb against the run, including its exact limit", () => {
     const line = { ...geometry(wall), ...start, from: "mark" } as const;
     // 2800 + 1200 = 4000 fits exactly. Another millimetre still puts the centre inside.
-    expect(measureJambs({ ...line, gap: 2800 })).toEqual(reading(0, 2800, 4000, 3400));
-    expect(measureJambs({ ...line, gap: 2801 })).toEqual({ ok: false, reason: "outside-run" });
+    expect(measureJambs({ ...line, gap: 2800 })).toEqual(reading(0, 2800, 4000, 3400, "f"));
+    expect(measureJambs({ ...line, gap: 2801 })).toEqual({ ok: false, reason: "span-outside-run", hook: 0 });
+    // The reverse hint can recover the largest gap: 4000 - 0 - 1200 = 2800.
+    expect(measureJambs({ ...line, ...end, from: "mark", gap: 2801 })).toEqual({
+      ok: false,
+      reason: "span-outside-run",
+      hook: 4000,
+    });
+  });
+
+  it("distinguishes a missed datum from an overrun after shifting to the face", () => {
+    const line = geometry(`${wall}
+      wall id=west exterior thickness 200 { (0,0) (0,3000) }`);
+    // -1 misses the run. From 0 the hook moves to 100, so 100 + 2701 + 1200 = 4001.
+    expect(measureJambs({ ...line, ...start, mark: -1 })).toEqual({ ok: false, reason: "mark-outside-run" });
+    expect(measureJambs({ ...line, ...end, mark: 4001 })).toEqual({ ok: false, reason: "mark-outside-run" });
+    expect(measureJambs({ ...line, ...start, gap: 2701 })).toEqual({
+      ok: false,
+      reason: "span-outside-run",
+      hook: 100,
+    });
   });
 
   it("ignores demolition and distant oblique meetings", () => {
@@ -267,7 +307,7 @@ describe("support at the mark and the whole cut", () => {
       wall id=side exterior thickness 200 { (0,0) (0,3000) }
       wall id=far partition thickness 100 { (3000,0) (3500,2000) }`);
     // Only the 200 wall stands at 0. 100 + 600 = 700 to 1900.
-    expect(measureJambs({ ...line, ...start })).toEqual(reading(100, 700, 1900, 1300));
+    expect(measureJambs({ ...line, ...start })).toEqual(reading(100, 700, 1900, 1300, "f", "side"));
   });
 
   it.each(["(500,2000)", "arc (1000,1000) radius 1000 ccw"])(
@@ -284,7 +324,7 @@ describe("support at the mark and the whole cut", () => {
   it("keeps a zero gap and half-millimetre centre, refusing invalid distances", () => {
     const line = { ...geometry(wall), ...start, from: "mark", gap: 0, width: 801 } as const;
     // 0 through 801 halves to 400.5. No snap.
-    expect(measureJambs(line)).toEqual(reading(0, 0, 801, 400.5));
+    expect(measureJambs(line)).toEqual(reading(0, 0, 801, 400.5, "f"));
     expect(measureJambs({ ...line, gap: -1 })).toEqual({ ok: false, reason: "invalid-gap" });
     expect(measureJambs({ ...line, gap: Number.NaN })).toEqual({ ok: false, reason: "invalid-gap" });
     expect(measureJambs({ ...line, width: 0 })).toEqual({ ok: false, reason: "invalid-width" });
@@ -308,7 +348,8 @@ function faces(values: number[], direction: 1 | -1 = 1) {
     return { lo, hi, wall: { ...body, wallId: String(i), thickness: hi - lo, a: { x, y: -1000 }, b: { x, y: 1000 } } };
   });
   const run = direction === 1 ? top : { ...top, r0: -4000, r1: 0 };
-  return measureJambs({ ...start, run, bodies: [body], meetings: () => meetings, gap: 0, direction });
+  const standing = [body, ...meetings.map((j) => j.wall)];
+  return measureJambs({ ...start, run, bodies: [body], standing, meetings: () => meetings, gap: 0, direction });
 }
 
 describe("one face coordinate independent of candidate order", () => {
@@ -317,19 +358,105 @@ describe("one face coordinate independent of candidate order", () => {
     [0.3, 0.1 + 0.2],
   ])("uses the face ahead for %s followed by %s", (a, b) => {
     // The larger magnitude is 0.30000000000000004. The far jamb is 1200 farther along.
-    expect(faces([a, b])).toEqual(reading(0.30000000000000004, 0.30000000000000004, 1200.3, 600.3));
-    expect(faces([a, b], -1)).toEqual(reading(-0.30000000000000004, -0.30000000000000004, -1200.3, -600.3));
+    expect(faces([a, b])).toEqual(reading(0.30000000000000004, 0.30000000000000004, 1200.3, 600.3, "host", "0", "1"));
+    expect(faces([a, b], -1)).toEqual(
+      reading(-0.30000000000000004, -0.30000000000000004, -1200.3, -600.3, "host", "0", "1"),
+    );
   });
 
   it("accepts exactly JUNCTION_EPS", () => {
     // Spread 0.000001 - 0. Take the high face, then add 1200 and half of 1200.
-    expect(faces([0, JUNCTION_EPS])).toEqual(reading(0.000001, 0.000001, 1200.000001, 600.000001));
+    expect(faces([0, JUNCTION_EPS])).toEqual(reading(0.000001, 0.000001, 1200.000001, 600.000001, "host", "0", "1"));
   });
 
   it("refuses just over JUNCTION_EPS even with an intermediate face", () => {
     // One binary64 step above 0.000001. Each extreme agrees with the middle, but not the other extreme.
     const over = JUNCTION_EPS * (1 + Number.EPSILON);
     expect(over).toBeGreaterThan(JUNCTION_EPS);
-    expect(faces([JUNCTION_EPS / 2, 0, over])).toEqual({ ok: false, reason: "ambiguous-face" });
+    expect(faces([JUNCTION_EPS / 2, 0, over])).toEqual({
+      ok: false,
+      reason: "ambiguous-face",
+      min: { at: 0, wall: expect.objectContaining({ wallId: "1" }) },
+      max: { at: over, wall: expect.objectContaining({ wallId: "2" }) },
+    });
   });
+});
+
+describe("contacts at the original mark", () => {
+  for (const direction of [1, -1] as const) {
+    for (const square of [true, false]) {
+      it.each(["(2000,2000)", "arc (1000,1000) radius 1000 cw", "(2000,1)"])(
+        `rejects %s at 0, direction ${direction}, square wall ${square}`,
+        (tip) => {
+          // All three start at 0. The 45 degree footprint on y=100 misses x=0.
+          // The tangent and the near-parallel line never supply a junction span.
+          const run = direction === 1 ? top : { ...top, r0: -4000, r1: 0 };
+          const line = geometry(
+            `
+            wall id=f exterior thickness 200 { (${run.r0},0) (${run.r1},0) }
+            ${square ? "wall id=side exterior thickness 200 { (0,0) (0,3000) }" : ""}
+            wall id=other partition thickness 100 { (0,0) ${tip} }`,
+            run,
+          );
+          const bodies = line.bodies.filter((s) => s.wallId === "f");
+          expect(measureJambs({ ...line, bodies, ...start, direction })).toEqual({
+            ok: false,
+            reason: "unsupported-meeting",
+          });
+        },
+      );
+    }
+  }
+
+  it("checks an interior arc contact even when both arc ends are distant", () => {
+    // The half-circle from (-1000,1000) to (1000,1000) is tangent at (0,0).
+    const line = geometry(`${wall}
+      wall id=curve partition thickness 100 { (-1000,1000) arc (1000,1000) radius 1000 cw }`);
+    expect(measureJambs({ ...line, ...start })).toEqual({ ok: false, reason: "unsupported-meeting" });
+    // An ordinary centreline mark needs no face, so the requested 600 to 1800 still works.
+    expect(measureJambs({ ...line, ...start, from: "mark" })).toEqual(reading(0, 600, 1800, 1200, "f"));
+  });
+
+  it("ignores a distant arc even when its chord crosses the mark", () => {
+    // The chord crosses (0,0), but the half-circle stays 1000 mm away.
+    const line = geometry(`${wall}
+      wall id=side exterior thickness 200 { (0,0) (0,3000) }
+      wall id=curve partition thickness 100 { (-1000,0) arc (1000,0) radius 1000 cw }`);
+    expect(measureJambs({ ...line, ...start })).toEqual(reading(100, 700, 1900, 1300, "f", "side"));
+  });
+
+  it("accepts a perpendicular wall with float dust along the run", () => {
+    const line = geometry(`${wall}
+      wall id=t partition thickness 100 { (0.3,0) (0.3,3000) }`);
+    const side = line.bodies.find((s) => s.wallId === "t")!;
+    side.a = { x: 0.1 + 0.2, y: 0 };
+    // At 0.3 the 100 wall gives 50.3, then 650.3 to 1850.3.
+    expect(measureJambs({ ...line, ...start, mark: 0.3 })).toEqual(reading(50.3, 650.3, 1850.3, 1250.3, "f", "t"));
+  });
+
+  it("looks past float dust between two halves of a split", () => {
+    const line = geometry(
+      `
+      wall id=a exterior thickness 200 { (-500,0) (0.3,0) }
+      wall id=b exterior thickness 200 { (0.3,0) (4000,0) }
+      wall id=t partition thickness 100 { (0.3,0) (0.3,3000) }`,
+      { ...top, r0: -500 },
+    );
+    const left = line.bodies.find((s) => s.wallId === "a")!;
+    left.b = { x: 0.1 + 0.2, y: 0 };
+    // Only b goes forward. 0.3 + 50 + 600 = 650.3, then another 1200.
+    expect(measureJambs({ ...line, ...start, mark: 0.3 })).toEqual(reading(50.3, 650.3, 1850.3, 1250.3, "b", "t"));
+  });
+});
+
+it("charges both body scans, the standing walls, the intervals and every contributing ID", () => {
+  const line = geometry(`${wall}
+    wall id=a exterior thickness 200 { (0,0) (0,3000) }
+    wall id=b exterior thickness 200 { (0,0) (0,-3000) }`);
+  const input: JambInput = { ...line, ...start, bodies: [line.bodies[0]!] };
+  // Two body reads + three visible segments + two intervals + both equal-face IDs = 9.
+  const measured = withStepMeter(MAX_EVAL_STEPS - 9, () => measureJambs(input));
+  expect(measured.used).toBe(MAX_EVAL_STEPS);
+  expect("value" in measured && measured.value).toEqual(reading(100, 700, 1900, 1300, "f", "a", "b"));
+  expect(withStepMeter(MAX_EVAL_STEPS - 8, () => measureJambs(input))).toHaveProperty("signal");
 });
