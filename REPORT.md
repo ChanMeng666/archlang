@@ -1,0 +1,61 @@
+# Release comparison, hunt 43
+
+The reference is the npm distribution of `@chanmeng666/archlang@1.83.0`. The candidate is **9d9c5642b8dc467e2e31c322af8a0631005b638a**, built with `npm ci` and `npm run build` on Linux, Node 24.22.3, npm 11.19.1. Both manifests say 1.83.0. The report branch starts at 0f1ec11a3. All source and Unreleased line references below use the candidate. The tag v1.83.0 was used only to discover changed predicates.
+
+## Reproduction
+
+Run from the report checkout with Node 24. Use a fresh scratch directory.
+
+```sh
+export OUT="$(mktemp -d)"
+export RC="$OUT/rc" OLD="$OUT/base/node_modules/@chanmeng666/archlang"
+git fetch --no-tags origin 9d9c5642b8dc467e2e31c322af8a0631005b638a
+git worktree add --detach "$RC" 9d9c5642b8dc467e2e31c322af8a0631005b638a
+(cd "$RC" && npm ci --no-audit --no-fund && npm run build)
+npm install --prefix "$OUT/base" --ignore-scripts --no-audit --no-fund @chanmeng666/archlang@1.83.0
+REAL=1 node report/errors.mjs
+node report/errors.mjs span
+```
+
+The last argument selects a row and prints exact inputs and diagnostics. Each row runs `node <root>/dist/cli.js compile - --json` or `validate - --intent <file> --json` for a brief. Imports use a real scratch file instead of stdin. The batch driver exposes each bundle's own `runCli` in memory by replacing just the final `void main();` with an export. `REAL=1` or selecting one row also checks status and complete JSON against fresh, unmodified CLI processes. No edits to either build.
+
+## First pass over error gates
+
+32 small controls. There are 12 new compile failures and one additional new validation failure. Each 0 → 2 appears individually below. The first nine are the known compatibility issue. They reproduce an announced restriction even where the old drawing was usable. Counting them as new independent defects would duplicate RM9.745 F1. No other loss of a correct plan was established in these controls.
+
+| Row | Body inside `plan "P" { … }` | Candidate error, exit 2 | Unreleased and verdict |
+|---|---|---|---|
+| letTrue | `let true = 7` | E_PARSE | 196–198, known |
+| letFalse | `let false = 0` | E_PARSE | 196–198, known |
+| component | `component true() {} place true() as a at (0,0)` | E_PARSE | 196–198, known |
+| param | `component c(false) {}` | E_PARSE | 196–198, known |
+| fn | `let f(true) = 1` | E_PARSE | 196–198, known |
+| loop | `for false in 0..1 { column at (0,0) size 100x100 }` | E_PARSE | 196–198, known. One iteration drew one column. |
+| alias | `component c() {} place c() as true at (0,0)` | E_PARSE | 196–198, known |
+| module | `import "lib.arch" as false` | E_PARSE | 196–198, known |
+| named | `import "lib.arch": c as true` | E_PARSE | 196–198, known |
+| assign | `max = 1` | E_ASSIGN_UNDEF | 199–200, expected. No authored binding. |
+| jump | `let n = len(9007199254740994..9007199254740996)` | E_OUT_OF_RANGE | 201–202, expected. Two integers are due. The odd second integer is unrepresentable. |
+| cross | `room polygon (-2000,0) arc (2000,0) radius 2000 cw (2000,-2500) (130,-1993) (-2000,-2500)` | E_ROOM_POLY_SELF_INTERSECT | 113–114, expected. 130² + 1993² = 3,988,949 < 4,000,000. Each adjacent outside point forces a crossing of the upper semicircle. |
+| span | `grid 0 room id=r at (0,0) size 1200x4000 walls from rooms exterior 200.00025 partition 100` | E_INTENT_ROOM_DIMENSION | 221–225, expected. Only validation changes. |
+
+`lib.arch` is `plan "L" { component c() {} }`. For span, use `{"roomDimensions":[{"room":"r","clearSpanMm":{"min":1000,"source":"brief"}}]}`. Both display 1000. The margin changes from 0 to −0.0005 mm. Subtracting two half walls gives 999.99975 mm. The exact deficit is half a 0.0005 mm unit, so rounding away from zero fails the minimum as announced.
+
+For the known group, the old error list is empty. The new message is `"true" is a boolean literal. Choose another name.` or the same with `false`. P1 compatibility impact for previously drawable plans, documented and already under review. See `src/parser.ts` (`#declName`), `src/ir/expand.ts` (`expandScopeFrame` for assignment), `src/expr.ts` (`evalExpr`), `src/elements/room.ts` (`curvedSelfIntersects`) and `src/intent.ts` (`spanResidual`). Hunt 35 K01 concerns editor renaming to a built-in function, a different operation. No duplicate of the Boolean restriction in hunts 34–41.
+
+### Other changed or potentially stricter gates
+
+| Probe rows | Observed old → candidate | Basis |
+|---|---|---|
+| face, corner, grid | E_PARSE → E_WALL_FACE, E_WALL_FACE_CORNER, E_WALL_FACE_GRID respectively, all 2 → 2 | These are all three new catalogue errors. Lines 96–98. A diagonal, incompatible offsets at a joint and 50 mm on a 20 mm grid are invalid. |
+| range | E_PARSE → E_OUT_OF_RANGE, 2 → 2 | Measured wall beyond the 33,554,432 mm model range, 96–98. |
+| status, retaining, order | Duplicate clauses now give E_DUP_CLAUSE in place of parse errors. Reverse order 2 → 0. | 306–307 |
+| glued, dot | E_PARSE → E_IMPERIAL_FORM plus E_ROOM_SIZE. E_DOTTED_DECL stays, local hint changes. | 199–203. The rejected literal recovers to zero per docs/language-reference.md 467–471, just like the spaced size. |
+| retrace | E_ROOM_POLY_SELF_INTERSECT → E_ROOM_POLY_DEGENERATE | 113–114. Reversing the same arc encloses zero. |
+| clear, short, derive, width | E_ROOM_SIZE, E_PARTITION_TOO_SHORT twice and E_WALL_BETWEEN_WIDTH persist | 242–246. 200 rounds to 0 on grid 500. The last three exceed the available run by 1 mm. |
+| cycle | E_IMPORT_CYCLE persists | 119–125. The file imports itself. |
+| unresolved | Both reject the source. A rooms=0 brief gains E_INTENT_UNMEASURED. | 182–185. A failed parse does not establish zero rooms. |
+| area | Both report E_INTENT_TOTAL_AREA | 237–239. 2000.8 × 6250 = 12.505 m². |
+| id, shadow, constant | Room ID true and shadowed max pass both. Assignment to false already fails both with E_ASSIGN_UNDEF. | 196–200 |
+
+Deduplication uses `docs/plans/product-roadmap/cards.md` and the REPORT.md files at hunt-34 through hunt-41, respectively 48d00c5b6, 3fd17c3c5, 124bd1a8a, 8c671aedd, 8d6066a0a, 498092189, 31c462ac3, c460a2685. Related solved work includes RM9.711, RM9.740, RM9.741 and RM9.745 F1/F2/F5/F7/F10.
