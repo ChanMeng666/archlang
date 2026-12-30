@@ -194,14 +194,21 @@ describe("PS0.3 — a storey a stair reaches", () => {
       { id: "c", depthFromEntrance: 2, reachable: true, bottleneckClearWidth: 840 },
     ]);
     expect(lint(bothSides).filter((d) => d.code === "W_ROOM_UNREACHABLE")).toEqual([]);
-    // With an 800 mm door from `a`, `b`'s widest way in is that door.
+    // The 800 mm door from `a` gives 740 mm clear. The direct stair landing in `b`
+    // still provides the wider route at 1000 mm.
     const withDoor = bothSides.replace(
       "swing into c\n\n    stair",
       "swing into c\n    door between b and a at 3100 from start width 800 swing into a\n    stair",
     );
     expect(withDoor).not.toBe(bothSides);
-    expect(upperOf(withDoor).access.rooms).toEqual([
-      { id: "b", depthFromEntrance: 1, reachable: true, bottleneckClearWidth: 740 },
+    const { access } = upperOf(withDoor);
+    expect(access.edges.find((e) => e.between.includes("a") && e.between.includes("b"))).toMatchObject({
+      kind: "door",
+      nominalWidth: 800,
+      estimatedClearWidth: 740,
+    });
+    expect(access.rooms).toEqual([
+      { id: "b", depthFromEntrance: 1, reachable: true, bottleneckClearWidth: 1000 },
       { id: "a", depthFromEntrance: 1, reachable: true, bottleneckClearWidth: 1000 },
       { id: "c", depthFromEntrance: 2, reachable: true, bottleneckClearWidth: 840 },
     ]);
