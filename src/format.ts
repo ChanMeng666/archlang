@@ -965,7 +965,7 @@ function attachSettings(
         const detached = comments.slice(from, j).filter((c) => !taken.has(c));
         if (detached.length) {
           const gap = fileNotes.get(position) ?? [];
-          if (position && gapHasBlank(previous.end, detached[0]!.span.start, source)) gap.push("");
+          if (position && !gap.length && gapHasBlank(previous.end, detached[0]!.span.start, source)) gap.push("");
           for (const c of detached) taken.add(c);
           pushAll(gap, weaveSlots([], detached, source));
           gap.push("");
@@ -1136,6 +1136,13 @@ export function formatPlan(plan: PlanNode, source: string, inPlace = false): str
         else if (rows === sections) bodyParts.push("");
         bodyParts.push(row);
       }
+    }
+    // The last written setting (grid 0 or an empty theme) may have
+    // no printed row. Its detached notes then lead the ordinary body.
+    const lastGap = fileNotes.get(position);
+    if (lastGap) {
+      if (lastGap[0] !== "") bodyParts.push("");
+      pushAll(bodyParts, lastGap.slice(0, -1));
     }
   }
   if (itemLines.length) {
