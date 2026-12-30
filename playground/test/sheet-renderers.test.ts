@@ -44,7 +44,12 @@ it("shares a single load and never caches a sheet missing a table or ground laye
 
   const notes = plan('notes "Notes"');
   const lawn = plan("outdoor lawn at (4000,0) size 4000x3000");
-  for (const source of [notes, lawn]) {
+  // The renderer and the roof-window reader can arrive independently.
+  const roofNotes = plan(`notes "Check the sill"
+    roof polygon (0,0) (6000,0) (6000,4000) (0,4000) ridge x pitch 35
+    roof polygon (8000,0) (14000,0) (14000,4000) (8000,4000) ridge x pitch 35
+    roof_window at (3000,1000) width 780 length 1180`);
+  for (const source of [notes, lawn, roofNotes]) {
     let thrown: unknown;
     try {
       draw(source);
@@ -56,8 +61,13 @@ it("shares a single load and never caches a sheet missing a table or ground laye
   const load = keepMeasuresFor(lawn);
   expect(load).toBeInstanceOf(Promise);
   expect(keepMeasuresFor(notes)).toBe(load);
+  expect(keepMeasuresFor(roofNotes)).toBe(load);
   await load;
   expect(keepMeasuresFor(lawn)).toBeUndefined();
+  const provisional = draw(roofNotes);
+  expect(provisional.errors).toEqual([]);
+  expect(provisional.svg).toContain("Check the sill");
+  expect(provisional.windowsUnchecked).toBe(true);
   const crossed = plan(
     "outdoor deck at (9000,0) size 1000x1000\noutdoor lawn at (4000,0) size 4000x3000\nfence { (4500,1000) (6500,1000) }",
   );
