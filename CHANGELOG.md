@@ -9,11 +9,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- A Vite app can import the package with no settings. The dev server refused the page unless
-  `clipper2-wasm` was installed, and on Vite 6 the build failed too (#2728). If you bundle the core
-  for Node with esbuild and use `toPdf`, install `pdfkit` beside the bundle: it is no longer bundled in.
-- A room gets its net area where a curved wall ends a hair short of the point at which it touches
-  a straight wall's face. The face was not cut there, so the outline stayed open and `net_area_m2` was left out.
 - On invalid UTF-8, `archlang md` with the default output or `-o` now exits 2 instead of 0
   before writing Markdown or images. The `arch-render` action fails the job even with
   error cards enabled. JSON previews of source edits flag decoding loss with `lossless: false`.
@@ -23,6 +18,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The scale report lists a `let` as scaled only when a number in its declaration changed.
   `lets.follows` lists lengths that needed no edit in their own declaration, including aliases
   and zero.
+
+## [1.84.1] - 2026-12-30
+
+**Bundling for Node with esbuild** — Install `pdfkit` beside the bundle for `toPdf` and
+`@resvg/resvg-js` for `renderPng`. Both now load at runtime, so the build can succeed even
+if a missing package will make the export fail. As before, copy the font directory
+`node_modules/@chanmeng666/archlang/dist/assets` to `assets` beside the bundle.
+
+### Fixed
+
+- Vite 6 and 8 apps can now import `@chanmeng666/archlang` in development and build for production
+  without extra configuration. In 1.84.0, a missing `clipper2-wasm` could stop Vite 8 from loading
+  the app or Vite 6 from building it. Vite 6 could also fail to load the native PNG module in development.
+- For a curved wall tangent to a straight wall face, `archlang describe --json` now reports
+  `net_area_m2` even when rounding leaves the arc a fraction of a micrometre short of the
+  tangent point. The room label shows the smaller net area without the `*` that marked the
+  outline area. The room schedule now shows the net area in the room row and the total.
+  Residential advisory profiles now check this net area instead of the outline area, so
+  `archlang lint` can report `W_ROOM_TOO_SMALL` and exit 2 with `--strict`.
 
 ## [1.84.0] - 2026-12-30
 
