@@ -2,6 +2,7 @@
 import { expect, it } from "vitest";
 import { compile, describe, lint, suggestTopology, type World } from "../src/index.js";
 import type { Suggestion } from "../src/suggest.js";
+import { rng } from "./helpers/order-shuffle.js";
 
 function paste(source: string, hint: Suggestion, text: string, world?: World) {
   const at = hint.insertAt ?? source.lastIndexOf("}");
@@ -89,5 +90,52 @@ it.each(directions)("avoids water and tries another stretch of the same wall, di
     const h = hints[0]!;
     const added = paste(source, h, h.candidates[0]!.insertText);
     expect(added.doors[0]!.between).toEqual(["exterior", "a"]);
+  }
+});
+
+it("withholds an attachment that also reads as the edge of a room", () => {
+  const source = `plan "P" {
+    component front() { wall id=top exterior thickness 200 { (0,0) (3000,0) } }
+    place front() as p at (0,0)
+    room id=p at (0,0) size 3000x3000
+  }`;
+  expect(compile(source).errors).toEqual([]);
+  expect(lint(source).map((d) => d.code)).toContain("W_NO_ENTRANCE");
+  expect(suggestTopology(source)).toEqual([]);
+  const control = source.replace("room id=p", "room id=a");
+  const hint = suggestTopology(control)[0]!;
+  expect(paste(control, hint, hint.candidates[0]!.insertText).doors[0]!.between).toEqual(["exterior", "a"]);
+});
+
+it.each(Array.from({ length: 16 }, (_, i) => i))("checks every paste on a shared bathroom wall, sample %i", (i) => {
+  const random = rng(0x41a7d35b + i);
+  const hall = 901 + Math.floor(2800 * random());
+  const span = hall + 3000 + Math.floor(3000 * random());
+  const source = `plan "P" {
+    room id=a at (0,0) size ${hall}x3000 label "走廊"
+    room id=b at (${hall},0) size ${span - hall}x3000 uses bedroom
+    room id=c at (0,3000) size ${span}x3000 uses bath
+    wall id=e exterior thickness 200 { (0,0) (${span},0) }
+    wall id=v partition thickness 100 { (${hall},0) (${hall},3000) }
+    wall id=h partition thickness 100 { (0,3000) (${span},3000) }
+    door on e at 450 width 800
+    door on v at 1500 width 800
+    door on h at ${span - 800} width 800
+  }`;
+  const before = lint(source).map((d) => d.code);
+  const hints = suggestTopology(source);
+  expect(hints.map((h) => h.code)).toEqual(["W_BEDROOM_NO_WINDOW", "W_BATH_VIA_BEDROOM"]);
+  for (const hint of hints) {
+    expect(before).toContain(hint.code);
+    expect(hint.candidates.length).toBeGreaterThan(0);
+    for (const candidate of hint.candidates) {
+      const page = paste(source, hint, candidate.insertText);
+      if (hint.code === "W_BEDROOM_NO_WINDOW") expect(page.windows.at(-1)!.room).toBe("b");
+      else {
+        expect(candidate.rationale).toContain('to "a"');
+        expect(page.doors.at(-1)!.between).toEqual(["a", "c"]);
+        expect(page.doors.at(-1)!.straddles).toBeUndefined();
+      }
+    }
   }
 });

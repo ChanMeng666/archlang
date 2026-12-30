@@ -160,7 +160,7 @@ function checkDoorSpan(ir: ResolvedPlan, ids: string[], text: string) {
   }
 }
 
-// Pasting is deliberately confined to tests. The statement goes at the end of the
+// Independently paste every public candidate at the end of the
 // indicated storey so the added door/window is its last one, even with repeated ids.
 function checkPaste(src: string, h: Suggestion, text: string, world?: World, before = 0) {
   const fixed = paste(src, text, h.insertAt);
@@ -207,7 +207,7 @@ suite("every tracked plan, including local imports and level blocks", () => {
     const world = makeNodeWorld(dirname(file));
     const resolved = resolvePlan(src, { world });
     if (!resolved.ir) invalid++;
-    const { suggestions: hints, incomplete } = suggestResolved(src, resolved);
+    const { suggestions: hints, incomplete } = suggestResolved(src, resolved, { world });
     if (incomplete) interrupted.push(file);
     if (hints.length) offered++;
     // One test per paste: chain30 alone gives 59 candidates.

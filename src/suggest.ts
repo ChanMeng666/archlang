@@ -64,7 +64,12 @@ import {
 import { collinearOverlapLength, effectiveVertices, polygonEdges, VERTEX_EPS } from "./geometry/polygon.js";
 import { wallsNamed } from "./attach.js";
 import { printedAttachment } from "./attach-pos-fix.js";
-import { chargeSteps, withStepMeter } from "./expr.js";
+import { compile } from "./compile.js";
+import { describe } from "./describe-full.js";
+import { lint } from "./lint.js";
+import { ownerOfSpan } from "./diagnostic-owner.js";
+import { evaluationSteps } from "./ir/side-table-reads.js";
+import { chargeSteps, withoutStepMeter, withStepMeter } from "./expr.js";
 import { arcOpeningVoid } from "./geometry/arc-opening.js";
 import { alongHost } from "./host-spot.js";
 import { arcWindowRoom, roomsAtOpening } from "./analyze/connector-facts.js";
@@ -362,6 +367,8 @@ function furnitureBlockedRuns(e: Edge, rect: BBox, furniture: BBox[]): Array<[nu
 
 /** A raw candidate before ordering (carries its run length for the sort). */
 interface RawCandidate extends SuggestionCandidate {
+  from: string;
+  to: string | null;
   len: number;
   wallId: string;
   pct: number;
@@ -373,13 +380,12 @@ function sortRaw<T extends RawCandidate>(raw: T[]): T[] {
   return raw.sort((a, b) => b.len - a.len || (a.wallId < b.wallId ? -1 : a.wallId > b.wallId ? 1 : a.pct - b.pct));
 }
 
-/** Strip a sorted raw list to at most three public candidates. */
-const toCandidates = (raw: RawCandidate[]): SuggestionCandidate[] =>
-  raw.slice(0, 3).map(({ insertText, rationale }) => ({ insertText, rationale }));
+/** Keep the intended endpoints until the final paste check. */
+const toCandidates = (raw: RawCandidate[]): RawCandidate[] => raw.slice(0, 3);
 
 /** Build up to three ordered candidates from a set of raw ones (longest run first,
  *  ties by wall id then position). */
-function orderCandidates(raw: RawCandidate[]): SuggestionCandidate[] {
+function orderCandidates(raw: RawCandidate[]): RawCandidate[] {
   return toCandidates(sortRaw(raw));
 }
 
@@ -461,19 +467,64 @@ interface SearchResult {
  * already proved. The callback runs outside the search meter.
  */
 export function suggestTopology(source: string, opts: SuggestOptions = {}, onIncomplete?: () => void): Suggestion[] {
-  const result = suggestResolved(source, resolvePlan(source, opts));
+  const result = suggestResolved(source, resolvePlan(source, opts), opts);
   if (result.incomplete) onIncomplete?.();
   return result.suggestions;
 }
 
+/** Check only the finalists. A trial recompiles the whole plan, including
+ * imports and other storeys. Pay before copying source, based on the original
+ * resolution and the input size. The minimum charge also bounds the number
+ * of complete pipeline calls even on a tiny, loop-generated input. */
+function pasteCheck(source: string, opts: SuggestOptions, steps: number) {
+  return (hint: Suggestion, candidate: RawCandidate): boolean => {
+    const { insertText, from, to } = candidate;
+    chargeSteps(Math.max(50_000, steps + source.length + insertText.length + 2));
+    const at = hint.insertAt ?? source.lastIndexOf("}");
+    if (at < 0 || (hint.level !== undefined && hint.insertAt === undefined)) return false;
+    const edited = source.slice(0, at) + "\n" + insertText + "\n" + source.slice(at);
+    return withoutStepMeter(() => {
+      if (compile(edited, { ...opts, noCache: true }).errors.length) return false;
+      const summary = describe(edited, opts);
+      if (!summary.ok) return false;
+      const page = hint.level === undefined ? summary : summary.levels?.find((l) => l.level === hint.level);
+      if (!page) return false;
+      if (hint.code === "W_BEDROOM_NO_WINDOW") {
+        if (page.windows.at(-1)?.room !== from) return false;
+      } else {
+        const door = page.doors.at(-1);
+        if (!door || door.straddles || door.between.length !== 2) return false;
+        if (!door.between.includes(from) || !door.between.includes(to ?? "exterior")) return false;
+        // A room can itself be named "exterior".
+        const edge = page.access.edges.find((e) => e.doorId === door.id || e.leaves?.includes(door.id));
+        if (!edge || edge.exterior !== (to === null) || edge.ambiguous || edge.onto || edge.closedGround) return false;
+      }
+      // The reconnection builder also handles a room with no door at all.
+      // Compare ids, not labels or source offsets shared by several instances.
+      return !lint(edited, opts).some((d) => {
+        if (d.level !== hint.level) return false;
+        if (d.code !== hint.code && !(hint.code === "W_ROOM_UNREACHABLE" && d.code === "W_ROOM_DISCONNECTED"))
+          return false;
+        return hint.code === "W_NO_ENTRANCE" || ownerOfSpan(d.span)?.id === from;
+      });
+    });
+  };
+}
+
 /** Report the same resolution's errors in the CLI without resolving successful inputs twice. */
-export function suggestResolved(source: string, { ir, levels, plan }: ReturnType<typeof resolvePlan>): SearchResult {
+export function suggestResolved(
+  source: string,
+  { ir, levels, plan }: ReturnType<typeof resolvePlan>,
+  opts: SuggestOptions = {},
+): SearchResult {
   const out: SearchResult = { suggestions: [] };
   if (!ir) return out;
   // Preserve every completed suggestion if even a single face probe runs
   // out of steps. The meter stops the search before evaluating any later site.
   const run = withStepMeter(0, () => {
-    if (levels.length === 0) return suggestStorey(ir, OUTSIDE, out);
+    chargeSteps(levels.length);
+    const verify = pasteCheck(source, opts, evaluationSteps({ ir, levels }));
+    if (levels.length === 0) return suggestStorey(ir, OUTSIDE, out, verify);
     // A plan of `level` blocks, storey by storey (RM9.10), each read as `lint` reads it: walked from
     // its own doors on a storey with a way in from the ground, from the rooms the shafts land in on a
     // storey reached by one, and not at all on a storey nobody arrives on. A door to the outside is
@@ -530,7 +581,7 @@ export function suggestResolved(source: string, { ir, levels, plan }: ReturnType
                 roofLit: b.roofLit,
               };
       const insertAt = closes.get(l.level);
-      suggestStorey(l.ir, view, out, l.level, insertAt);
+      suggestStorey(l.ir, view, out, verify, l.level, insertAt);
     }
   });
   if ("signal" in run) out.incomplete = true;
@@ -558,11 +609,27 @@ const OUTSIDE: StoreyView = { from: "outside", arrivals: [], exteriorOk: true };
 
 /** {@link suggestTopology} for one resolved storey, walked as `view` says. A single-storey plan is
  *  {@link OUTSIDE}, exactly the walk it always had. */
-function suggestStorey(ir: ResolvedPlan, view: StoreyView, out: SearchResult, level?: number, insertAt?: number): void {
-  const add = (s: Suggestion) => {
-    if (level !== undefined) s.level = level;
-    if (insertAt !== undefined) s.insertAt = insertAt;
-    out.suggestions.push(s);
+function suggestStorey(
+  ir: ResolvedPlan,
+  view: StoreyView,
+  out: SearchResult,
+  verify: ReturnType<typeof pasteCheck>,
+  level?: number,
+  insertAt?: number,
+): void {
+  const add = (s: Omit<Suggestion, "candidates"> & { candidates: RawCandidate[] }) => {
+    const hint: Suggestion = { ...s, candidates: [] };
+    if (level !== undefined) hint.level = level;
+    if (insertAt !== undefined) hint.insertAt = insertAt;
+    chargeSteps(1 + s.candidates.length);
+    for (const c of s.candidates) {
+      if (!verify(hint, c)) continue;
+      if (!hint.candidates.length) {
+        hint.roomId = c.from;
+        out.suggestions.push(hint);
+      }
+      hint.candidates.push({ insertText: c.insertText, rationale: c.rationale });
+    }
   };
   const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
   // Every candidate this module composes is derived from a room's four RECTANGLE edges
@@ -726,7 +793,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, out: SearchResult, le
         if (height <= (kind === "door" ? 0 : WINDOW_SILL)) return;
         if (height < (kind === "door" ? DOOR_HEAD : WINDOW_HEAD)) c.insertText += ` head ${plainDigits(height)}`;
         // As in describe: at overlapping floors even a point on the edge can belong
-        // to another room. Read the resolved geometry, never compile the proposed text.
+        // to another room. Reject it before the more expensive paste check.
         if (kind === "door") {
           // An odd-mm host can need one more pass for an independently rounded half.
           if (c.host.thickness / 2 > tol && c.host.thickness % 2 === 1) chargeSteps(rooms.length);
@@ -762,7 +829,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, out: SearchResult, le
           if (far.holders.length) return;
           if (far.cover.length) return far.cover;
         }
-        best = { len, wallId: c.host.wallId, pct: c.pct, insertText: c.insertText };
+        best = { from: room.id, to, len, wallId: c.host.wallId, pct: c.pct, insertText: c.insertText };
       };
       chargeSteps(1 + occupied.length);
       for (const gap of freeRuns(on.lo, on.hi, occupied)) {
