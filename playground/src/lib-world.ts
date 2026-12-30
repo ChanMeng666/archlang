@@ -8,7 +8,6 @@
  */
 import type { World } from "archlang";
 import { makeVirtualWorld } from "./compiler.js";
-import { OPENING_FAILED } from "./opening-reader.js";
 import { openingsReady } from "./site-keeps-page.js";
 import { soon } from "./site-keeps.js";
 import { type LibFiles, libFilesFor, libFilesNow } from "./libs.js";
@@ -38,10 +37,11 @@ export const worldFor = (source: string): { world?: World } => worldOf(libFilesN
 export function preparePlan(source: string): Promise<void> | undefined {
   const files = libFilesNow(source);
   const loading = !files && libFilesFor(source);
-  if (loading) return loading.then(() => preparePlan(source));
-  const ready = openingsReady(source, files);
-  if (ready && typeof ready !== "string")
-    return soon(ready).then((url) => {
-      if (!url) throw OPENING_FAILED;
-    });
+  // As in the worker, unavailable libraries leave imports unresolved.
+  // A failed measurement load matters only if the compiler calls the reader.
+  function prepare(map?: LibFiles) {
+    const ready = openingsReady(source, map);
+    if (ready && typeof ready !== "string") return soon(ready).then(() => {});
+  }
+  return loading ? loading.catch(() => undefined).then(prepare) : prepare(files);
 }

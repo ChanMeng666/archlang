@@ -22,6 +22,7 @@ import {
 import { lint, LINT_URL } from "./lint-core.js";
 // A plan that imports reads the bundled library modules (libs.ts, card SR8.2), as its render did.
 import { preparePlan, worldFor } from "./lib-world.js";
+import { OPENING_FAILED } from "./opening-reader.js";
 import { isolateHistory } from "@codemirror/commands";
 import { forceLinting } from "@codemirror/lint";
 import { EditorView } from "@codemirror/view";
@@ -337,17 +338,18 @@ export function mountEditMode(ctx: EditCtx): EditMode {
     return { suggestions, incomplete };
   }
   async function suggestionsReady(src: string) {
+    await preparePlan(src);
+    if (src !== currentSource()) return;
     try {
-      await preparePlan(src);
-      return src === currentSource();
+      return suggestionsFor(src);
     } catch (err) {
-      flash((err as Error).message);
-      return false;
+      if (err !== OPENING_FAILED) throw err;
+      flash(OPENING_FAILED.message);
     }
   }
   suggestBtn?.addEventListener("click", async () => {
-    const src = currentSource();
-    if (suggestPanel && (await suggestionsReady(src))) renderSuggest(suggestPanel, suggestionsFor(src));
+    const result = await suggestionsReady(currentSource());
+    if (suggestPanel && result) renderSuggest(suggestPanel, result);
   });
   suggestPanel?.addEventListener("click", async (e) => {
     const btn = (e.target as Element | null)?.closest<HTMLElement>(".sug-insert");
@@ -360,8 +362,8 @@ export function mountEditMode(ctx: EditCtx): EditMode {
     // the insert is refused.
     const src = currentSource();
     const level = btn?.dataset.level === undefined ? undefined : Number(btn.dataset.level);
-    if (!(await suggestionsReady(src))) return;
-    const result = suggestionsFor(src);
+    const result = await suggestionsReady(src);
+    if (!result || src !== currentSource()) return;
     const now = result.suggestions.find((s) => s.level === level && s.candidates.some((c) => c.insertText === stmt));
     const close = now?.insertAt ?? (level === undefined && now ? src.lastIndexOf("}") : -1);
     if (!now || close < 0 || src[close] !== "}") {
@@ -373,7 +375,8 @@ export function mountEditMode(ctx: EditCtx): EditMode {
     const next = `${src.slice(0, close)}  ${stmt}\n${src.slice(close)}`;
     loadSource(next, false);
     // The suggestions are the plan's, so they are drawn again for the plan the insert made.
-    if (suggestPanel && (await suggestionsReady(next))) renderSuggest(suggestPanel, suggestionsFor(next));
+    const updated = await suggestionsReady(next);
+    if (suggestPanel && updated) renderSuggest(suggestPanel, updated);
     flash(undoable("Statement inserted"));
   });
 
@@ -384,7 +387,8 @@ export function mountEditMode(ctx: EditCtx): EditMode {
   const briefFor = (src: string): string => {
     try {
       return briefFromPlan(describe(src, worldFor(src)));
-    } catch {
+    } catch (err) {
+      if (err === OPENING_FAILED) throw err;
       return STARTER_INTENT;
     }
   };
@@ -399,20 +403,20 @@ export function mountEditMode(ctx: EditCtx): EditMode {
     if (ready) {
       if (needsBrief) intentSrc.value = "";
       if (checked) intentOutput.textContent = "Loading plan measurements…";
-      try {
-        await ready;
-      } catch (err) {
-        if (mine === request && src === currentSource()) intentOutput.textContent = (err as Error).message;
-        return;
-      }
+      await ready;
       if (mine !== request || src !== currentSource()) return;
     }
-    if (needsBrief) {
-      intentSrc.value = briefFor(src);
-      needsBrief = false;
+    try {
+      if (needsBrief) {
+        intentSrc.value = briefFor(src);
+        needsBrief = false;
+      }
+      if (checked) renderIntent(intentOutput, src, intentSrc.value);
+      else intentOutput.textContent = "";
+    } catch (err) {
+      if (err !== OPENING_FAILED) throw err;
+      intentOutput.textContent = OPENING_FAILED.message;
     }
-    if (checked) renderIntent(intentOutput, src, intentSrc.value);
-    else intentOutput.textContent = "";
   }
   intentSrc.addEventListener("input", () => {
     intentTouched = true;
@@ -431,7 +435,7 @@ export function mountEditMode(ctx: EditCtx): EditMode {
   /** A plan replaced: an untouched brief follows it. */
   const followPlan = (src: string) => {
     needsBrief = !intentTouched;
-    if (needsBrief || checked) void refreshIntent(src);
+    if (needsBrief) void refreshIntent(src);
   };
   followPlan(currentSource());
   document.getElementById("tab-checks")?.addEventListener("click", () => {

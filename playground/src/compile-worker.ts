@@ -916,10 +916,12 @@ export function createCompileClient(
       clearTimeout(timer);
       timer = undefined;
       if ("openingFailed" in reply) {
-        // Retry this request with the reader already on the page. Keep
-        // the worker alive for the next edit, which retries its own load.
+        // Only retry on the page if it has the reader. Otherwise the
+        // worker has just confirmed this plan actually calls the stand-in.
         inFlight = undefined;
-        onPage(done);
+        if (done.req.openingUrl) onPage(done);
+        else if (done.req.seq < latest) done.resolve(null);
+        else done.reject(OPENING_FAILED);
       } else {
         if (!reply.ok) {
           fallBack(reply.error);
@@ -961,8 +963,8 @@ export function createCompileClient(
     if (!reader || typeof reader === "string") return dispatch(req);
     return waitForReader(reader, undefined, () => onOpeningReady?.(req.seq, req.source)).then((url) => {
       if (req.seq < latest) return null;
-      if (!url) throw OPENING_FAILED;
-      req.openingUrl = url;
+      // A label may have caused the request. Let the compiler decide.
+      if (url) req.openingUrl = url;
       return dispatch(req);
     });
   }

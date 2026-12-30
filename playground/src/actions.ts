@@ -197,20 +197,20 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
       return;
     }
     const src = getSource();
-    const pending = preparePlan(src);
-    if (pending) {
-      try {
+    try {
+      const pending = what !== "Format" && preparePlan(src);
+      if (pending) {
         await pending;
-      } catch (err) {
-        flash(String(reason(err)));
-        return;
+        if (src !== getSource()) {
+          flash("The plan changed. Press again to use the current plan.");
+          return;
+        }
       }
-      if (src !== getSource()) {
-        flash("The plan changed. Press again to use the current plan.");
-        return;
-      }
+      run(core, src);
+    } catch (err) {
+      if (err !== OPENING_FAILED) throw err;
+      flash(OPENING_FAILED.message);
     }
-    run(core, src);
   }
 
   // Format (idempotent, comment-preserving) — rewrite the source in place.

@@ -114,7 +114,7 @@ export function createMarks(
     let started = worker !== undefined;
     try {
       const [{ WALL_WORKER_URL, resolveLines }, openingUrl] = await Promise.race([
-        Promise.all([loadWallPaths(), openingsReady(job.source, job.files)]),
+        Promise.all([loadWallPaths(), Promise.resolve(openingsReady(job.source, job.files)).catch(() => undefined)]),
         deadline,
       ]);
       if (next !== page) return;

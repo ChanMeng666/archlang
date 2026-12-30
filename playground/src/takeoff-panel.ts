@@ -13,6 +13,7 @@
 import { describeLevel, MAX_WASTE_PCT, type SceneSummary, takeoffCsv, takeoffSummary } from "archlang";
 import { escapeHtml } from "./escape.js";
 import { preparePlan, worldFor } from "./lib-world.js";
+import { OPENING_FAILED } from "./opening-reader.js";
 import { roomName } from "./room-facts.js";
 
 /** One storey's block, as `describe` reports it. */
@@ -160,24 +161,27 @@ export function mountTakeoff(el: HTMLElement, deps: TakeoffDeps): TakeoffPanel {
     const job = { source, level };
     last = job;
     const pending = preparePlan(source);
-    if (pending) {
-      csv = null;
-      storey.textContent = "";
-      output.textContent = "Loading plan measurements…";
-      void pending.then(
-        () => {
-          if (last === job) update(source, level);
-        },
-        (err: Error) => {
-          if (last === job) output.textContent = err.message;
-        },
-      );
-      return;
-    }
+    if (!pending) return show(source, level);
+    csv = null;
+    storey.textContent = "";
+    output.textContent = "Loading plan measurements…";
+    void pending.then(() => {
+      if (last === job) show(source, level);
+    });
+  };
+
+  function show(source: string, level: number | null) {
     const waste = parseWaste(box.value);
     note.textContent = "error" in waste ? waste.error : noteText;
     note.classList.toggle("to-bad", "error" in waste);
-    const whole = readPlan(source, waste);
+    let whole: SceneSummary;
+    try {
+      whole = readPlan(source, waste);
+    } catch (err) {
+      if (err !== OPENING_FAILED) throw err;
+      output.textContent = OPENING_FAILED.message;
+      return;
+    }
     if (!whole.ok || !whole.quantities) {
       csv = null;
       storey.textContent = "";
@@ -193,7 +197,7 @@ export function mountTakeoff(el: HTMLElement, deps: TakeoffDeps): TakeoffPanel {
       : "";
     const labelOf = new Map((s.rooms ?? []).map((r) => [r.id, roomName(r)]));
     output.innerHTML = quantitiesHtml(s.quantities!, labelOf);
-  };
+  }
 
   box.addEventListener("input", () => update(last.source, last.level));
   el.querySelector("#takeoffCopy")?.addEventListener("click", async () => {

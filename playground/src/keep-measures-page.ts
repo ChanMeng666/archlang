@@ -3,8 +3,8 @@
  * source writes one or needs the sheet or ground renderer in the same chunk. The main page has both with
  * its compiler and does not use this module.
  */
-import { needsOpenings, openingsReady } from "./site-keeps-page.js";
-import { lex } from "./compiler.js";
+import { needsOpenings } from "./site-keeps-page.js";
+import { lex, unreadKeeps } from "./compiler.js";
 import { siteKeepsNow } from "./site-keeps.js";
 
 type Tools = typeof import("./keep-measures-core.js");
@@ -68,12 +68,15 @@ export function keepMeasuresFor(source: string): Promise<KeepMeasures> | undefin
   return loading;
 }
 
-/** Once the libraries and keep reader are in, check for the word in all files. A
- * missing reader must not be mistaken for a source-level placement error. */
-export function openingMeasuresFor(source: string, files?: Readonly<Record<string, string>>) {
-  if (!loaded && needsOpenings(source, files)) throw DRAWING_PENDING;
-  return openingsReady(source, files);
-}
+// Without the shared chunk a missing measurement must stop the drawing
+// at the point of use. Other keeps retain their usual unchecked result.
+export const pendingMeasures: KeepMeasures = {
+  measureOpening: unavailable,
+  evaluateKeeps: unreadKeeps,
+  evaluateStacked: unreadKeeps,
+};
+export const drawingPending = (error: unknown) =>
+  error === DRAWING_PENDING || (loaded && error === loaded.OPENING_FAILED);
 
 /** The strip's words over a drawing whose keeps were not all checked. */
 export const KEEPS_NOT_CHECKED = "This plan's keeps were not checked.";

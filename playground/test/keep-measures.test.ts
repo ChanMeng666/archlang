@@ -4,7 +4,7 @@
  */
 import { readdirSync, readFileSync } from "node:fs";
 import * as core from "archlang";
-import { describe as suite, expect, it } from "vitest";
+import { describe as suite, expect, it, vi } from "vitest";
 import { BUNDLED_LIBS } from "../src/bundled-libs.js";
 import { compile, lex } from "../src/compiler.js";
 import { type CompileRequest, createCompileClient, OPENING_FAILED, runCompileJob } from "../src/compile-worker.js";
@@ -17,7 +17,7 @@ import {
   writesKeep,
 } from "../src/keep-measures-page.js";
 import { siteKeepsNow, soon } from "../src/site-keeps.js";
-import { loadOpenings, jambText } from "../src/opening-reader.js";
+import { loadOpenings, jambText, measureOpening } from "../src/opening-reader.js";
 import {
   needsOpenings,
   openingsReady,
@@ -62,7 +62,7 @@ suite("the measures of a plan's keeps, in the playground", () => {
       for (const call of found)
         expect(call, f).toMatch(
           f === "embed.ts"
-            ? /keepMeasuresNow\(\),\s*sheetRenderersNow\(\),?\s*\)$/
+            ? /keepMeasuresNow\(\) \?\? pendingMeasures,\s*sheetRenderersNow\(\),?\s*\)$/
             : /KEEP_MEASURES,\s*SHEET_RENDERERS,\s*EDIT_ADVICE,?\s*\)$/,
         );
     }
@@ -180,7 +180,7 @@ suite("selecting the opening reader before compilation", () => {
     lintProfile: null,
   });
 
-  it("asks for a jamb in any source, including comments, names and strings", () => {
+  it("keeps ambiguous hashes, names and strings, and drops unquoted comments", () => {
     for (const mark of ["end", "face end", "a.right", "face a.right"]) {
       const plan = source.replace("face end to jamb", `${mark} to # gap\r\n jamb`);
       expect(core.compile(plan).errors, mark).toEqual([]);
@@ -200,14 +200,62 @@ suite("selecting the opening reader before compilation", () => {
     for (const text of [
       'label "to \\" jamb"',
       'label "to jamb"',
-      "# to jamb",
+      '6" from end # to jamb',
+      'colour "#fff" # jamb',
+      'label "other" # jamb',
       "let to = 10 window id=jamb",
       "auto jamb",
       'label "' + "to jamb ".repeat(7500) + '"',
     ])
       expect(needsOpenings(text)).toBe(true);
-    for (const text of ["to jambs", "tojamb"]) expect(needsOpenings(text)).toBe(false);
+    for (const text of ["to jambs", "tojamb", "# to jamb", 'let a = 1 # " jamb', "room # jamb\r\n# jamb"]) {
+      expect(needsOpenings(text), text).toBe(false);
+      expect(needsOpenings("import", { library: text })).toBe(false);
+    }
     for (const text of Object.values(BUNDLED_LIBS)) expect(needsOpenings(text)).toBe(false);
+  });
+
+  it("skips the reader for every example without a jamb token, including the front page", () => {
+    const root = new URL("../../examples/", import.meta.url);
+    const checked: string[] = [];
+    const comments: string[] = [];
+    for (const file of readdirSync(root, { recursive: true, encoding: "utf8" })) {
+      if (!file.endsWith(".arch")) continue;
+      const text = readFileSync(new URL(file.replaceAll("\\", "/"), root), "utf8");
+      const hasJamb = lex(text).tokens.some((t) => t.type === "ident" && t.value === "jamb");
+      if (!hasJamb) {
+        checked.push(file);
+        if (/\bjamb\b/.test(text)) comments.push(file);
+        expect(openingsReady(text), file).toBeUndefined();
+      }
+    }
+    expect(checked.length).toBeGreaterThan(40);
+    expect(comments).toContain("laneway-house.arch");
+    expect(comments.length).toBeGreaterThanOrEqual(15);
+  });
+
+  it("keeps every to then jamb pair the lexer can read beside a hash or line break", () => {
+    for (const newline of ["\n", "\r", "\r\n"]) {
+      const inputs = [
+        'colour "#ba1234" to jamb',
+        '6" from end to jamb # placement',
+        '6" from end # ignored' + newline + "to jamb",
+        'label "unfinished' + newline + 'colour "#fff" to jamb',
+        "to # a comment" + newline + "jamb",
+        '# "jamb"' + newline + "to\u00a0jamb",
+      ];
+      // A backslash consumes the next character even if it ends a line.
+      if (newline !== "\r\n") inputs.push('label "a\\' + newline + '#fff" to jamb');
+      for (const text of inputs) {
+        const { tokens } = lex(text);
+        expect(
+          tokens.some((t, i) => t.value === "to" && tokens[i + 1]?.value === "jamb"),
+          text,
+        ).toBe(true);
+        expect(needsOpenings(text), text).toBe(true);
+        expect(needsOpenings("import", { library: text }), text).toBe(true);
+      }
+    }
   });
 
   it("does not skip damaged sources where the lexer retains the placement", () => {
@@ -234,14 +282,24 @@ suite("selecting the opening reader before compilation", () => {
   it("calls the playground stand-in before and after installing the real reader", async () => {
     const args: Parameters<typeof jambText> = [{ hook: 0, direction: 1, word: "start", face: false }, 900, 600];
     expect(() => jambText(...args)).toThrow(OPENING_FAILED);
+    // Vitest uses the source core. Supply the same forwarding function as the production build.
+    const reader = vi.spyOn(KEEP_MEASURES, "measureOpening").mockImplementation(measureOpening);
+    try {
+      const offline = createCompileClient(undefined, { openingsReady: () => Promise.reject(new Error("offline")) });
+      const label = 'plan "P" { room at (0,0) size 4000x3000 label "jamb" }';
+      expect((await offline.run(req(1, label)))?.svg).toContain("jamb");
+      expect(reader).not.toHaveBeenCalled();
+      await expect(offline.run(req(2))).rejects.toBe(OPENING_FAILED);
+      expect(reader).toHaveBeenCalled();
+    } finally {
+      reader.mockRestore();
+    }
     await openingsReady(source);
     expect(jambText(...args)).toBe("600 from start to jamb");
   });
 
-  it("never dispatches after a failed or superseded preflight and retries with the actual reader", async () => {
+  it("drops a superseded preflight and retries with the actual reader", async () => {
     await expect(loadOpenings("https://example.invalid/openings.js", soon)).rejects.toThrow("origin");
-    const offline = createCompileClient(undefined, { openingsReady: () => Promise.reject(new Error("offline")) });
-    await expect(offline.run(req(1))).rejects.toBe(OPENING_FAILED);
     let release!: (value: string) => void;
     const late = new Promise<string>((resolve) => {
       release = resolve;

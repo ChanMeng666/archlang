@@ -21,11 +21,11 @@ import {
   keepMeasuresNow,
   keepsUnchecked,
   sheetRenderersNow,
-  DRAWING_PENDING,
-  openingMeasuresFor,
+  drawingPending,
+  pendingMeasures,
 } from "./keep-measures-page.js";
 import { siteKeepsNow, soon, terrainUnchecked, uncheckedNotice } from "./site-keeps.js";
-import { siteKeepsUrlFor } from "./site-keeps-page.js";
+import { openingsReady, siteKeepsUrlFor } from "./site-keeps-page.js";
 import { readShared, SHARED_PLAN_NOTICE_SHORT, shareIdFromHash } from "./embed-share.js";
 import { LINK_TOO_LARGE_NOTICE, unreadableLink } from "./share.js";
 import { createSharedNotice } from "./shared-notice.js";
@@ -92,23 +92,6 @@ function render(source: string, refit: boolean): void {
   let result: ReturnType<typeof compile>;
   try {
     const files = libFilesNow(source);
-    const opening = openingMeasuresFor(source, files);
-    if (opening && typeof opening !== "string") {
-      void soon(opening).then((url) => {
-        if (!renders.current(at)) return;
-        if (url) render(source, refit);
-        else {
-          pending();
-          void opening.then(
-            () => {
-              if (renders.current(at)) render(source, refit);
-            },
-            () => {},
-          );
-        }
-      });
-      return;
-    }
     // Embed renders always opt out of memoisation. Build only the World
     // this drawing reads, without the editor's cache of Worlds.
     result = compile(
@@ -116,20 +99,17 @@ function render(source: string, refit: boolean): void {
       files ? { ...opts, world: makeVirtualWorld(files) } : opts,
       site,
       undefined,
-      keepMeasuresNow(),
+      keepMeasuresNow() ?? pendingMeasures,
       sheetRenderersNow(),
     );
   } catch (error) {
-    if (error !== DRAWING_PENDING) throw error;
-    pending();
-    return;
-  }
-  function pending() {
+    if (!drawingPending(error)) throw error;
     showLastGood();
     errEl.hidden = false;
     errEl.textContent =
       "Part of this drawing hasn't loaded yet. Reload the page to try again." +
       (shownPlan ? " Showing the previous plan." : "");
+    return;
   }
   const { svg, errors, diagnostics, ast, windowsUnchecked } = result;
   let notice = keepsUnchecked(source) ? KEEPS_NOT_CHECKED : "";
@@ -178,20 +158,20 @@ let asked = 0;
 function renderWhenReady(source: string, refit: boolean): void {
   const mine = ++asked;
   renders.begin(); // invalidate a pending drawing or card before this request waits
-  const libs = libFilesNow(source) ? undefined : libFilesFor(source);
-  // A promise only until each reader has loaded.
-  const keeps = siteKeepsUrlFor(source);
-  const readers = [typeof keeps === "string" ? undefined : keeps, keepMeasuresFor(source)].filter(
-    (p) => p !== undefined,
+  const files = libFilesNow(source);
+  const libs = files ? undefined : libFilesFor(source)?.catch(() => undefined);
+  const opening = libs ? libs.then((map) => openingsReady(source, map)) : openingsReady(source, files);
+  const readers = [siteKeepsUrlFor(source), keepMeasuresFor(source), opening].filter(
+    (p) => p !== undefined && typeof p !== "string",
   );
-  if (!libs && readers.length === 0) {
+  if (readers.length === 0) {
     render(source, refit);
     return;
   }
   // A reader is waited for no longer than `SITE_KEEPS_WAIT_MS`; one that arrives after that draws
   // the plan again, checked.
   let drawn = false;
-  void Promise.all([libs?.catch(() => undefined), ...readers.map((p) => soon<unknown>(p))]).then(() => {
+  void Promise.all([libs, ...readers.map((p) => soon<unknown>(p))]).then(() => {
     drawn = true;
     if (mine === asked) render(source, refit);
   });

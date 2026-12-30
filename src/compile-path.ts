@@ -47,6 +47,8 @@
  */
 export { compileDrawing } from "./compile-drawing.js";
 export { lex } from "./lexer.js";
+// The embed can still report unchecked keeps while its placement reader is missing.
+export { unreadKeeps } from "./keep.js";
 export { THEMES } from "./theme.js";
 export { makeVirtualWorld } from "./world.js";
 // Internal to the wall worker. The compiler already uses this in lowerWallSet.

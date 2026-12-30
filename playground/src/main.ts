@@ -1089,6 +1089,8 @@ let renderSeq = 0;
 let refitPending = false;
 /** What settled a render: the verdict of the drawing that landed, and that drawing's request. */
 interface Landed {
+  /** A failed reader leaves the old drawing up, but this text still needs saving. */
+  missingOpening?: string;
   ok: boolean;
   seq: number;
 }
@@ -1281,17 +1283,16 @@ async function answer(req: CompileRequest): Promise<CompileResult | null> {
  */
 function renderFailed(req: CompileRequest, err: unknown) {
   onScreen = undefined; // the status is no longer the drawing's verdict
+  const missingOpening = jobs && err === jobs.OPENING_FAILED ? req.source : undefined;
   while (renderWaiters.length > 0 && renderWaiters[0]!.seq <= req.seq)
-    renderWaiters.shift()!.resolve({ ok: false, seq: req.seq });
+    renderWaiters.shift()!.resolve({ ok: false, seq: req.seq, missingOpening });
   paintRendering();
   clearTimeout(busyTimer); // a boot's "Compiling…" is over too
   if (req.seq === renderSeq) {
     if (lastGood || adoptedBuiltIn) root.dataset.stale = "";
     setStatus(
       "err",
-      jobs && err === jobs.OPENING_FAILED
-        ? jobs.OPENING_FAILED.message
-        : "The compiler failed on this plan — try again or reload",
+      missingOpening ? jobs!.OPENING_FAILED.message : "The compiler failed on this plan — try again or reload",
     );
     checks?.unchecked("compiler");
     edit?.compileFailed();
@@ -1468,7 +1469,7 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   if (checksOn) checks?.shown();
   lastSvg = pageSvg;
   // Optional prefetch only after the first drawing has reached the stage.
-  if (!lastGood && !req.openingUrl) void openingUrlFor().catch(() => {});
+  if (!lastGood && !req.openingUrl) warmOpenings();
   lastGood = { req, level: activeLevel, warnings, unchecked: result.unchecked, siteWarning };
   // The knobs read the parse's top-level statements and grid, which is all `knobPlan` carries.
   // The facts of the one-storey plan built into the page are there already.
@@ -1606,6 +1607,10 @@ document.getElementById("tab-preview3d")?.addEventListener("click", () => {
   void up().then(() => {
     const source = currentSource();
     void shown.then(async (p) => {
+      const request = inspectRequest;
+      inspectRequest = undefined;
+      const point = entry;
+      entry = undefined;
       try {
         await (await loadActions()).preparePlan(source);
       } catch (err) {
@@ -1614,12 +1619,8 @@ document.getElementById("tab-preview3d")?.addEventListener("click", () => {
       }
       if (source !== currentSource() || !in3d()) return;
       p?.show(source, previewLevel(), drawnFor(source));
-      const request = inspectRequest;
-      inspectRequest = undefined;
       if (request && p && in3d() && !p.inspectSource(request.text, request.offset))
         flash("Place the cursor on an element drawn in 3D.");
-      const point = entry;
-      entry = undefined;
       if (point && p && in3d() && !p.enterAt(point)) {
         openTab("preview");
         flash("Choose open floor away from walls and furniture.");
@@ -1666,9 +1667,9 @@ function onDocChanged(source: string) {
   debounce = setTimeout(() => {
     // Once the drawing is of this source (the worker's compile is in), and only for the newest
     // change: the draft, the hash and the plan's name follow what is on screen.
-    void render(source).then(() => {
+    void request(source, false, false).then(({ missingOpening }) => {
       if (mine !== docRenders) return; // a later change saves its own
-      if (analysis?.source !== source) return; // another plan is on screen: it saves itself
+      if (analysis?.source !== source && missingOpening !== source) return;
       saveDoc(source);
     });
   }, 250);
@@ -2024,9 +2025,7 @@ async function start({ sharedSrc, savedSrc, built }: Choice): Promise<void> {
     async onOpeningReady(seq, source) {
       if (inFlight?.seq === seq) await inFlight.done;
       if (seq !== renderSeq || source !== currentSource()) return;
-      const mine = docRenders;
       await render(source);
-      if (debounce !== undefined && mine === docRenders && analysis?.source === source) saveDoc(source);
     },
     // A source that writes `keep site` or a terrain waits for the reader of it too (site-keeps-page.ts).
     siteKeepsFor: siteKeepsUrlFor,
@@ -2127,6 +2126,9 @@ async function start({ sharedSrc, savedSrc, built }: Choice): Promise<void> {
  * (`data-booting` goes): every control works, the uses that need a compile making one.
  */
 const IDLE_FALLBACK_MS = 3000;
+function warmOpenings() {
+  if (!sparesData(navigator)) void openingUrlFor().catch(() => {});
+}
 function importWhenIdle() {
   if (sparesData(navigator)) return;
   const warm = () =>
@@ -2135,7 +2137,7 @@ function importWhenIdle() {
         // The gallery's samples group is data, not a compile: it joins the gallery now, as at boot.
         fillGallery(examples);
         delete root.dataset.booting;
-        void openingUrlFor().catch(() => {}); // the built-in drawing is already on screen
+        warmOpenings(); // the built-in drawing is already on screen
         void loadCore().catch(() => undefined); // the drawing a use asks for loads it if this did not
         // After the rest, which a first use waits on: what only a copied prompt reads (card RM9.447).
         warmFixTextWhenIdle();
