@@ -197,27 +197,35 @@ it("bounds ignored names and still checks later keys without returning their val
   });
 });
 
-it("keeps unrelated caller fields and redundant spellings out of the handler", async () => {
-  for (const [tool, valid, extra] of [
-    ["complete", { at: 0 }, "path"],
-    ["complete", { at: 0 }, "id"],
-    ["validate", {}, "task"],
-    ["describe", {}, "root"],
-    ["impact", { against: room }, "user"],
-    ["validate", { strict: false }, "strcit"],
-    ["validate", { intent: { rooms: 1 } }, "intents"],
-  ] as const) {
-    const out = await call(client, tool, { source: room, [extra]: "unused", ...valid });
+for (const [tool, valid, extra, value = "unused"] of [
+  ["complete", { at: 0 }, "path"],
+  ["complete", { at: 0 }, "id"],
+  ["validate", {}, "task"],
+  ["describe", {}, "root"],
+  ["impact", { against: room }, "user"],
+  ["validate", {}, "state", "CA"],
+  ["validate", {}, "intent_id", "42"],
+  ["lint", {}, "profile_id", "u1"],
+  ["validate", {}, "profile_id", "u1"],
+  ["finish", {}, "issue", 12],
+  ["impact", { against: room }, "asset", "x"],
+  ["impact", { against: room }, "block", "x"],
+  ["validate", { strict: false }, "strcit"],
+  ["validate", { intent: { rooms: 1 } }, "intents"],
+] as const) {
+  it(`keeps the caller field ${extra} out of the ${tool} handler`, async () => {
+    const out = await call(client, tool, { source: room, [extra]: value, ...valid });
     expect(out, extra).toMatchObject({ ok: true, ignored_arguments: [extra] });
     expect(out).toEqual({ ...(await call(client, tool, { source: room, ...valid })), ignored_arguments: [extra] });
-  }
-});
+  });
+}
 
 it("recognises case and separator changes before an edit", async () => {
   const args = { source: room, room: "a", old: "3000", set: "size.w=3200" };
   const hash = await sha256Hex(room);
   for (const [input, suggested] of [
     [{ expected_hash: hash, LOCK: ["a"] }, "lock"],
+    [{ expected_hash: hash, lockss: ["a"] }, "lock"],
     [{ expectedHash: hash }, "expected_hash"],
   ] as const) {
     const out = await call(client, "edit", { ...args, ...input });

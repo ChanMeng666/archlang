@@ -54,8 +54,8 @@ export const VIEWER_URI = "ui://archlang/viewer";
 /**
  * Why this server has no `format:"png"`: there is no renderer in a Worker. `compile`'s schema here
  * offers no png and no `width` (`registerTools`' `pngUnavailable`), so a host never sees png as an
- * option and the SDK refuses a png call before the handler runs. This sentence is the line the
- * capabilities resource gives the hosted server.
+ * option. The registry refuses a png call before the handler runs. The capabilities resource
+ * gives the hosted server this explanation.
  */
 export const PNG_HOSTED =
   'format "png" is unavailable on the hosted server, which has no image renderer: use format "svg", or GET /svg/<payload> on the hosted server for an image URL.';

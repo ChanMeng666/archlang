@@ -106,7 +106,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Some calls that used to succeed without applying the requested check or setting now fail.
   - If an MCP argument looks like a misspelled name and the intended argument is missing,
     the whole call stops. Use the suggested name, such as `lock` for `locks`, and retry.
-    Other unused names appear in `ignored_arguments`. Remove extra fields if the call reports too many.
+    Other unused names appear in `ignored_arguments`. A call with more than 64 extra fields
+    stops too. Remove unused fields before retrying.
   - `validate` fails when a requested connection leads back to the same room, even through a
     different name. Remove the connection or name a different room at the other end.
   - Empty lists such as `describe --room ","` and `describe --select " "` now exit 3. Supply
@@ -117,7 +118,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   Room filters count omitted fixture schedule rows. Completions past the end use the final
   cursor position. MCP identifies the storey in PNG warnings, omits local paths from tool
-  errors and clarifies PNG pages, topic hints and input limits.
+  errors and clarifies PNG pages, topic hints and input limits. The core now exports
+  `spelling` to suggest a name from a list of choices.
 
 ### Internal
 

@@ -47,6 +47,12 @@ it("checks extra argument names with bounded work", async () => {
     error: expect.stringContaining("64"),
   });
   expect(spelling).toHaveBeenCalledTimes(64);
+  expect(await call(client, "edit", { source: args.source, ...fields, another: 1 })).toMatchObject({
+    ok: false,
+    error_kind: "arguments",
+    reason: "too-many-arguments",
+    written: false,
+  });
   vi.mocked(spelling).mockClear();
   expect(await call(client, "validate", { ...args, ["x".repeat(60000)]: false })).toMatchObject({ ok: true });
   expect(spelling).not.toHaveBeenCalled();
