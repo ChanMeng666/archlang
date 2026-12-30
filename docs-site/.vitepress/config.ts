@@ -244,6 +244,11 @@ const PAGE_META = [
     "Write a brief down as data, then check a plan against it. archlang validate --intent reports code by code which expectations the drawing meets, with no image.",
   ],
   [
+    "/related-work",
+    "Related work and open questions",
+    "Explore related work on ArchLang's diagnostics, edits and checks, see which sources were read and follow links to unresolved problems.",
+  ],
+  [
     "/errors",
     "Error and warning codes",
     "Every ArchLang diagnostic code with its meaning and a worked example. Errors abort rendering, warnings do not, and archlang explain prints any code from the CLI.",
@@ -1020,6 +1025,7 @@ export default defineConfig({
               { text: "What is new", link: "/whats-new" },
               { text: "Analysis: describe & lint", link: "/analysis" },
               { text: "The intent contract", link: "/intent" },
+              { text: "Related work and open questions", link: "/related-work" },
             ],
           },
         ],
@@ -1097,6 +1103,7 @@ export default defineConfig({
           { text: "What is new", link: "/whats-new" },
           { text: "Analysis: describe & lint", link: "/analysis" },
           { text: "The intent contract", link: "/intent" },
+          { text: "Related work and open questions", link: "/related-work" },
         ],
       },
       {

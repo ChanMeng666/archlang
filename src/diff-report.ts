@@ -163,6 +163,8 @@ function recording(world: World | undefined): { world: World | undefined; read: 
         read.set(path, text);
         return text;
       },
+      ...(world.entry === undefined ? {} : { entry: world.entry }),
+      ...(world.isEntry ? { isEntry: (path: string) => world.isEntry!(path) } : {}),
       ...(world.refusal ? { refusal: (path: string) => world.refusal!(path) } : {}),
       ...(world.now ? { now: () => world.now!() } : {}),
     },

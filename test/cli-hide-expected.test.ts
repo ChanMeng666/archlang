@@ -137,6 +137,81 @@ it("keeps the second overlap visible without suggesting a second prefix on the s
   }
 });
 
+const remodel = (statement: string) => `plan "Remodel" {
+  wall id=old partition thickness 100 status demolish { (0,0) (1000,0) }
+  wall id=kept partition thickness 100 { (0,0) (1000,0) }
+  ${statement}
+}`;
+
+it("never suggests a second prefix after a door moves off a demolished wall", async () => {
+  const input = remodel("door at (500,0) width 1600");
+  const plain = await runArch(["lint", "-"], { input });
+  expect(plain.status).toBe(0);
+  const [tip] = tips(plain.stderr);
+  expect(tip).toBe('expect W_LEAF_TOO_WIDE reason "Explain why"');
+
+  const marked = input.replace("door at", `${tip} door at`);
+  const r = await runArch(["lint", "-", "--strict"], { input: marked });
+  expect(r.status).toBe(2);
+  expect(r.stderr).toContain("warning[W_LEAF_TOO_WIDE] (expected)");
+  expect(r.stderr).toContain("warning[W_OPENING_LONGER_THAN_WALL]:");
+  expect(tips(r.stderr)).toEqual([]);
+});
+
+it.each(["window", "opening"])("a missed prefix still occupies the re-hosted %s", async (kind) => {
+  const input = remodel(`expect W_OPENING_AT_JUNCTION reason "Old junction" ${kind} at (500,0) width 1600`);
+  const r = await runArch(["lint", "-"], { input });
+  expect(r.status).toBe(0);
+  expect(r.stderr).toContain("warning[W_EXPECT_UNFULFILLED]:");
+  expect(r.stderr).toContain("warning[W_OPENING_LONGER_THAN_WALL]:");
+  expect(tips(r.stderr)).toEqual([]);
+});
+
+it("keeps the prefix on the standing wall that takes the door, even with a gap at each end", async () => {
+  const input = `plan "Remodel" {
+  wall id=old partition thickness 100 status demolish { (0,0) (1000,0) }
+  expect W_WALL_END_SHORT reason "Gap"
+  wall id=kept partition thickness 100 { (0,0) (1000,0) }
+  wall partition thickness 100 { (1150,0) (3000,0) }
+  wall partition thickness 100 { (-3000,0) (-150,0) }
+  door at (500,0) width 800
+}`;
+  const r = await runArch(["lint", "-", "--strict", "--hide-expected"], { input });
+  expect(r.status).toBe(2);
+  expect(r.stderr).toContain("warning[W_WALL_END_SHORT]:");
+  expect(r.stderr.endsWith(footer)).toBe(true);
+  expect(tips(r.stderr)).toEqual([]);
+});
+
+it.each([
+  [
+    "W_DIM_THICKNESS_UNPLACED",
+    `plan "WC" {
+  paper A4 landscape
+  scale 1:100
+  dims auto all
+  room id=r at (0,0) size 1200x1200 label "WC" at (600,600)
+  walls from rooms exterior 200 partition 100
+  window at (600,0) width 400
+  window at (1200,600) width 400
+}`,
+  ],
+  [
+    "W_OPENING_AT_JUNCTION",
+    `plan "Rooms" {
+  room id=a at (0,0) size 3000x3000
+  room id=b at (3000,0) size 3000x3000
+  walls from rooms exterior 200 partition 100 { open between a and b width 2700 }
+}`,
+  ],
+])("shows %s without suggesting a prefix on a wall or opening derived from rooms", async (warning, input) => {
+  const r = await runArch(["lint", "-", "--code", warning], { input });
+  expect(r.status).toBe(0);
+  expect(r.stderr).toContain(`warning[${warning}]:`);
+  expect(r.stderr).toContain("walls from rooms");
+  expect(tips(r.stderr)).toEqual([]);
+});
+
 it("respects an existing prefix even when its own warning is outside the display filter", async () => {
   const input = single.replace(code, "W_ALIAS_MATCH");
   const r = await runArch(["lint", "-", "--code", code], { input });

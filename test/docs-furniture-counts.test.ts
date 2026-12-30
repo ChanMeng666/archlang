@@ -73,10 +73,13 @@ function outdoorFamilies(): string[] {
   const src = readFileSync(GLYPHS, "utf8").replace(/\r\n/g, "\n");
   const table = src.indexOf("const DRAW_BY_FAMILY");
   expect(table, "DRAW_BY_FAMILY in fixtures-glyphs.ts").toBeGreaterThan(0);
-  const body = src.slice(src.indexOf("{", table) + 1, src.indexOf("\n};", table));
-  const rows = [...body.matchAll(/^\s*([a-z0-9_]+): ([A-Za-z0-9_]+),/gm)];
+  const end = src.indexOf("\n} as const satisfies", table);
+  expect(end).toBeGreaterThan(table);
+  const body = src.slice(src.indexOf("{", table) + 1, end);
+  const rows = [...body.matchAll(/^\s*([a-z0-9_]+): \[([A-Za-z0-9_]+), M\(/gm)];
   // Non-vacuity: the scan read one row per family.
   expect(rows.length).toBe(CANONICAL_FIXTURES.length);
+  expect(rows.map((m) => m[1])).toEqual(CANONICAL_FIXTURES);
   return rows.filter((m) => exported.has(m[2] as string)).map((m) => m[1] as string);
 }
 

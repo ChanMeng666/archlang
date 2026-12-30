@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- A section along a roof window's side now cuts the lining on the same side
+  as the frame, including on a gable with a wing. At the head and sill, a
+  lining within the roof thickness opens only where the frame is cut.
+- Sections through an exterior wall no longer draw a heavy line across the joint
+  where rounding separated the wall top from a pitched roof by a micrometre.
+
+### Documentation
+
+- Clarified that raising a wall under a gable leaves the default passage head at
+  the nominal wall height.
+
 ## [0.20.1] - 2026-12-28
 
 ### Fixed
