@@ -251,6 +251,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Without it the plugins leave layout to the page.
 - The optional `<arch-plan>` credit follows the page text colour. The embed guide now
   shows inline source that stays readable without JavaScript.
+- In the 3D preview, separate floor openings stay open in either order, even when
+  one fits into the bend of an L-shaped opening. Short windows keep their glass
+  under the slab above. Paired corner windows share the wall below and above them,
+  and curved window frames fit thin walls. Furniture follows a raised room finish.
+  Outdoor mounting heights are measured from the local finish.
 
 ## [1.83.0] - 2026-12-28
 
