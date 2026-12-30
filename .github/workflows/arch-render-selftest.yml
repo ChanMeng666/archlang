@@ -100,6 +100,66 @@ jobs:
 
           echo "arch-render self-test passed."
 
+      - name: Write non-UTF-8 Markdown with and without a plan
+        run: |
+          printf '# Caf\351\n' > selftest-tmp/README.md
+          printf '# Caf\351\r\n  ~~~~ ARCH title=test\r\nplan "A" {}\r\n~~~~\r\n' > selftest-tmp/plan.md
+          printf '```arch\nplan "A" { room at (0,0) size 3000x3000 }\n```\n' > selftest-tmp/other.md
+
+      - name: Skip unrelated non-UTF-8 prose and update the other file
+        id: prose
+        uses: ./.github/actions/arch-render
+        with:
+          files: selftest-tmp/README.md selftest-tmp/other.md
+          in-place: "true"
+          commit: "false"
+          use-local: "true"
+
+      - name: Check the prose bytes and the other file's images
+        env:
+          RENDERED: ${{ steps.prose.outputs.rendered }}
+          FAILED: ${{ steps.prose.outputs.failed }}
+          CHANGED: ${{ steps.prose.outputs.changed }}
+        run: |
+          printf '# Caf\351\n' | cmp - selftest-tmp/README.md
+          test "$RENDERED" = 1
+          test "$FAILED" = 0
+          test "$CHANGED" = true
+          test -f selftest-tmp/other-1.svg
+
+      - name: Refuse non-UTF-8 Markdown containing a plan even with error cards enabled
+        id: encoding
+        continue-on-error: true
+        uses: ./.github/actions/arch-render
+        with:
+          files: selftest-tmp/plan.md
+          use-local: "true"
+
+      - name: Check the refusal and its file annotation
+        env:
+          OUTCOME: ${{ steps.encoding.outcome }}
+        run: |
+          test "$OUTCOME" = failure
+          test ! -e selftest-tmp/plan.out.md
+          test ! -e selftest-tmp/plan.out-1.svg
+          report=.github/actions/arch-render/report.mjs
+          refusal='{"reason":"invalid-text","error":"the text is not valid UTF-8"}'
+          warning=$(node "$report" selftest-tmp/README.md 2 <<< "$refusal" 2>&1)
+          grep -Fq '::warning::arch-render: selftest-tmp/README.md: invalid-text' <<< "$warning"
+          error=$(node "$report" selftest-tmp/plan.md 2 <<< "$refusal")
+          test "$error" = '0 0 ::error::arch-render: selftest-tmp/plan.md: invalid-text: the text is not valid UTF-8'
+
+      - name: Report the first image error with the file name
+        run: |
+          report=.github/actions/arch-render/report.mjs
+          images='{"images":[{"ok":true},{"ok":false,"error":"no storey 7"},{"ok":false,"error":"second error"}]}'
+          summary=$(INPUT_ERROR_SVG=false node "$report" "fixture 1#.md" 2 <<< "$images")
+          read -r rendered failed error <<< "$summary"
+          test "$rendered" = 1
+          test "$failed" = 2
+          test "$error" = '::error::arch-render: fixture 1#.md: no storey 7'
+          test "$(INPUT_ERROR_SVG=true node "$report" "fixture 1#.md" 2 <<< "$images")" = '1 2'
+
       - name: Add two matches including a newline in the last name
         shell: bash
         run: |

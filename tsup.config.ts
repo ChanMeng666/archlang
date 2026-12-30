@@ -52,6 +52,8 @@ export default defineConfig({
     "src/cli.ts",
     "src/cli/link.ts",
     "src/cli/review.ts",
+    // Private 3D inspector measurements, kept separate from the Checks overlay.
+    "src/inspect-path.ts",
     "src/share.ts",
     "src/compile-path.ts",
     "src/describe-path.ts",

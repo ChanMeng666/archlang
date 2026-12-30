@@ -114,14 +114,14 @@ export function roomCandidates(rooms: Map<string, RoomBox>) {
 }
 
 /**
- * A door needs the rooms at its centre and on both face paths. Each jamb probe is at
+ * A door or window needs the rooms at its centre and on both face paths. Each jamb probe is at
  * most half a width along the wall, then one thickness out, with one more of padding
  * in connectorFaces. On an arc use the actual stations (even for an off-wall centre).
  * A landing also reads the stair foot elsewhere. Keep the whole map for it.
  */
 export function roomsByConnector(rooms: Map<string, RoomBox>, tol: number) {
   const near = roomCandidates(rooms);
-  return (c: AccessConnector) => {
+  return (c: Pick<AccessConnector, "at" | "width" | "host" | "_foot" | "openRun">) => {
     if (c._foot || c.openRun) return rooms;
     const h = c.host;
     let span = Math.abs(c.width) / 2;

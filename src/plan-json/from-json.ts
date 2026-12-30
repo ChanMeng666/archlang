@@ -24,6 +24,7 @@ import {
 import { mod360 } from "../algebra/d4.js";
 import { DEFAULT_MATERIAL, FLOOR_MATERIALS } from "../hatches.js";
 import { TURNS } from "../furniture-facing.js";
+import { ALLOW_KEPT, ALLOW_NO_KIND } from "../clause-order.js";
 import { isLexWord } from "../lex-word.js";
 import { isEdgeName } from "../attach.js";
 import { emptyBounds, extendBounds } from "../geometry.js";
@@ -188,6 +189,39 @@ function category(
     val.err(path, 'the category "id" needs a non-empty `id` before it');
 }
 
+/** `clear_allow`: each list is printed after its zone's depth, so it needs one, and holds what `allow` reads. */
+function clearAllow(f: Record<string, unknown>, path: string, val: Validator): void {
+  const lists = f.clear_allow;
+  if (lists === undefined) return;
+  const at = `${path}/clear_allow`;
+  if (!isObj(lists)) {
+    val.err(at, "expected an object");
+    return;
+  }
+  for (const zone of ["front", "sides"] as const) {
+    const list = lists[zone];
+    if (list === undefined) continue;
+    if (!Array.isArray(list)) {
+      val.err(`${at}/${zone}`, "expected an array");
+      continue;
+    }
+    if (f[`clear_${zone}`] === undefined) val.err(`${at}/${zone}`, `needs \`clear_${zone}\``);
+    for (const [i, a] of (list as unknown[]).entries()) {
+      const here = `${at}/${zone}/${i}`;
+      if (!isObj(a)) {
+        val.err(here, "expected an object");
+        continue;
+      }
+      const { kind, within } = a;
+      if (!(isStr(kind) && isLexWord(kind)) || ALLOW_NO_KIND.has(kind) || ALLOW_KEPT.has(kind))
+        val.err(`${here}/kind`, "expected a furniture kind that `allow` takes");
+      if (within === undefined) continue;
+      if (zone === "front") val.err(`${here}/within`, "belongs to `sides` only");
+      else if (!(isNum(within) && within > 0)) val.err(`${here}/within`, "expected a positive number");
+    }
+  }
+}
+
 const isTurn = (v: unknown): boolean => isNum(v) && (TURNS as readonly number[]).includes(v);
 
 /**
@@ -222,7 +256,7 @@ function isAttachPosText(s: string): boolean {
   return st.kind === "opening" && st.attach?.span?.end === ATTACH_PROBE_HEAD.length + s.length;
 }
 const POS_SHAPE =
-  'expected a position as written after `at`: "40%", "1200", "center", "<mm> from start|end|<room>.<edge>" or "axis <label>"';
+  'expected a position as written after `at`: "40%", "1200", "center", "<mm> from start|end|<room>.<edge>", "<mm> from [face] start|end|<room>.<edge> to jamb" or "axis <label>"';
 
 /** An optional number the emitter prints: finite when present (JSON cannot carry NaN, a caller can). */
 function optNum(v: unknown, path: string, val: Validator): void {
@@ -1016,6 +1050,7 @@ function validateFurniture(f: unknown, path: string, val: Validator, inComponent
   for (const k of ["clear_front", "clear_sides"] as const)
     if (f[k] !== undefined && !(isNum(f[k]) && (f[k] as number) > 0))
       val.err(`${path}/${k}`, "expected a positive number");
+  clearAllow(f, path, val);
   if (f.rotate !== undefined) {
     const at = `${path}/rotate`;
     if (!isNum(f.rotate)) val.err(at, "expected a number");

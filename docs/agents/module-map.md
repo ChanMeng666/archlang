@@ -297,7 +297,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `knob-delta.ts` | What a knob changed, in areas (card RM9.49): the readout under the knobs, and the check on a value typed beside a slider. | none |
 | `knob-extras.ts` | The knobs panel's exact-value input and area readout (card RM9.49), loaded on its own, off the page's startup path (index chunk, which holds knobs-panel.ts, carries only the hooks). The panel asks for it whenever it builds its rows, which… | none |
 | `knobs-panel.ts` | The Knobs panel: one slider per knob of the plan on screen (knobs.ts), in the drawing's lower-left corner (a bottom sheet on a phone). A native `<details>`, so it folds with a click or the keyboard; each slider is a native `<input… | none |
-| `knobs-tip.ts` | First-visit tip pointing at draggable numbers (card RM9.238): the half of RM9.232 that never shipped. The built-in plan has no top-level `let`, so the knobs panel is empty on a plain visit; this quiet chip (not the stage `#status` notice)… | none |
+| `knobs-tip.ts` | First-visit knobs tip (RM9.238). Use only theme colour tokens for the tip. It is separate from the stage's `#status` notice. Keep its styles inline in index.html to stay off compilerPath. chrome.css hides it before paint on repeat visits.… | none |
 | `knobs.ts` | Knobs (card P4, PS-D4): a slider for each plain number a plan names at its top level. | none |
 | `lazy-once.ts` | A lazy load that runs once and is shared: every call before it settles gets the same promise, and every call after it resolves gets the same value. A rejected load is forgotten, so the next call tries again, which retries the chunk on the… | none |
 | `level-switcher.ts` | The storey switcher — one `L<n>` button per `level` block of a multi-storey plan. | none |
@@ -487,6 +487,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `import.ts` | Module linking — the `import` system. | none |
 | `index.ts` | ArchLang — compile declarative floor-plan source to a professional SVG. | none |
 | `input-limit.ts` | A host's refusals, as catalogued diagnostics. | none |
+| `inspect-path.ts` | Measurements for the playground's 3D inspector, independent of the review sheet and its lint pass. | none |
 | `intent-concepts.ts` | The intent channel's concept vocabulary — production name resolution for the NL→ArchLang intent contract. | none |
 | `intent-feasibility.ts` | Infeasibility of a brief's stated numbers: the arithmetic that makes "this brief is impossible" checkable, before any plan exists. | none |
 | `intent-match.ts` | The matching of a brief's `roomsInclude` entries to the drawn rooms by what each room offers (RM9.684b). `room-matching.md` has the reasons. | charges the step meter |
@@ -533,6 +534,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `num-format-ratio.ts` | How a ratio is printed (`keep site coverage`, `keep site far`, ADR 0038). Apart from `./num-format.ts` because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no drawing prints one. | none |
 | `num-format.ts` | The one deterministic number → string formatter (round to N decimals, strip the `-0`). Previously copy-pasted in scene-build, the SVG/DXF backends, the expression evaluator and the source formatter — same shape, three precisions. Output… | none |
 | `opening-junctions.ts` | Where other walls meet a host wall's run: the measure `W_OPENING_AT_JUNCTION` reports with (`src/lint/rules/openings.ts`) and a relational opening is refused by (`E_OPENING_NIB`, ADR 0028 §5), so the warning and the refusal can never… | none |
+| `opening-measure.ts` | Opening measurements in the author's frame. The embed loads this with other measurements only when requested. Ordinary positions never enter this path. The step meter pays for wall points, meeting intervals and printed spans. | charges the step meter; Prepay at most two moves and one width against the run, host and neighbours. |
 | `opening-relation.ts` | Openings by relation (ADR 0028 §5): where a `door\|window\|opening` stands when its position is written against the rooms rather than against a wall. | charges the step meter |
 | `opening-schedule.ts` | **`schedule openings`** — the door and window TAGS drawn beside each opening, and the rows of the DOOR & WINDOW SCHEDULE table the sheet carries (`sheet-tables.ts` lays the table out and lowers it; this module derives what it says and… | charges the step meter |
 | `optional-import.ts` | Load the optional packages, which may not be installed. | none |
@@ -802,7 +804,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `select-keys.ts` | The field filter over a `describe()` summary: which top-level keys a reader may ask for, and the summary cut to them. It computes no fact. | none |
 | `select-rooms.ts` | The room filter over a `describe()` summary: which rows of a finished {@link SceneSummary} belong to the named rooms. It computes no fact; every row it keeps is the summary's own. | none |
 | `shared-rows.ts` | Helpers of the rows `describe()` writes. Apart from `./shared.ts` because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and the caption reads only that one. | none |
-| `shared.ts` | The leaf helpers the per-kind summary builders share: {@link r2} and `r3` (round to 2 and 3 decimals) and `instanceOf` (the spreadable instance stamp). Moved verbatim from `src/describe.ts`. | none |
+| `shared.ts` | Numeric helpers shared by the drawing and the plan summary. | none |
 | `spoken.ts` | The words an accessible drawing is read aloud in (card RM7.1): how the `<desc>` names a room and a way in where `describe()`'s caption prints an id (backlog A.3), and what a `dims auto` figure says (A.1). | none |
 | `types.ts` | The shapes `describe()` returns: {@link SceneSummary}, the one storey's {@link LevelSummary}, and every row and fact block they are built from (moved verbatim from `src/describe.ts`, which re-exports each one, so the public types are… | none |
 | `verticals.ts` | The vertical facts of `describe()`: what only a block stair reports (its flights, landings and turn) and the building-level vertical report of a multi-storey plan (moved verbatim from `src/describe.ts`). | none |

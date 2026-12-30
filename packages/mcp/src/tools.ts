@@ -298,8 +298,8 @@ export interface ToolOptions {
    * True when `png` can never render on this host (the hosted Worker). `compile` then offers no
    * png at all: its `format` enum is {@link NO_PNG_FORMATS}, it has no `width` argument, and its
    * description names only the formats it draws, so a host never sees an option the server always
-   * refuses. The SDK checks every call against that schema before the handler runs: a png call is
-   * refused there as a tool error, and a `width` (not in the schema) is listed in `ignored_arguments`.
+   * refuses. The registry rejects png before the handler runs and lists an unused `width`
+   * in `ignored_arguments`.
    * Unset, png behaves as the npm package / bundle do.
    */
   pngUnavailable?: boolean;
@@ -404,14 +404,18 @@ function failed(kind: ErrorKind, fields: Record<string, unknown>, compact = fals
  */
 const failedCompact = (kind: ErrorKind, fields: Record<string, unknown>) => failed(kind, fields, true);
 
-/** Keep plain faults intact. A loader or renderer can include several local paths in a
- * single message. Retain only the last file name, on either platform. */
+/** Keep the reason and the first file name. A loader can also name its importer. */
 function faultMessage(e: unknown): string {
   const message = e instanceof Error ? e.message : String(e);
-  const slash = Math.max(message.lastIndexOf("/"), message.lastIndexOf("\\"));
-  if (slash < 0) return message;
-  const file = message.slice(slash + 1).split(/['"\r\n]/, 1)[0];
-  return file || "file error";
+  const local = /(^|[\s("'`=])(?:file:\/\/|[a-z]:[\\/]|[\\/])(?=[^\s"'`])/i.exec(message);
+  if (!local) return message;
+  const delimiter = local[1]!;
+  const start = local.index + delimiter.length;
+  const path = message.slice(start).split(/['"`\r\n]/, 1)[0]!;
+  const file = path.slice(Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1);
+  const dot = file.lastIndexOf(".");
+  const label = dot > 0 && dot < file.length - 1 ? file : "a local path";
+  return message.slice(0, start) + label + (/['"`]/.test(delimiter) ? delimiter : "");
 }
 
 /**
@@ -1084,16 +1088,20 @@ function registerCalls(server: McpServer) {
       let omitted = 0;
       for (const key in raw) {
         if (!Object.hasOwn(raw, key) || Object.hasOwn(shape, key)) continue;
-        // Charge the name before any comparison or allocation. A name longer than twice
-        // the longest declared key cannot meet spelling's length cutoff.
+        // bounded work
         const full = ignored.length + omitted >= MAX_EXTRA_ARGUMENTS;
-        const hint = full || key.length > 2 * longest ? undefined : spelling?.(key, keys)?.word;
-        if (full || (hint !== undefined && !Object.hasOwn(raw, hint))) {
+        const hint = full || key.length > longest + 2 ? undefined : spelling?.(key, keys)?.word;
+        const typo =
+          hint !== undefined &&
+          !Object.hasOwn(raw, hint) &&
+          key.charAt(0).toLowerCase() === hint.charAt(0).toLowerCase() &&
+          Math.abs(key.length - hint.length) <= 2;
+        if (full || typo) {
           const error = full
             ? `at most ${MAX_EXTRA_ARGUMENTS} extra arguments are allowed for ${name}`
             : `unknown argument "${echoName(key)}" for ${name} — did you mean \`${hint}\`?`;
           const result = failedCompact("arguments", {
-            ...(name === "edit" ? { written: false, reason: "unknown-argument" } : {}),
+            ...(name === "edit" ? { written: false, reason: full ? "too-many-arguments" : "unknown-argument" } : {}),
             error,
             diagnostics: [],
           });
@@ -1230,8 +1238,8 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
   // A host that can never render png offers none: no "png" in `format`, no `width`, and the same
   // key order otherwise (assigning an existing key keeps its place). Every argument it accepts is
   // one the full shape accepts, so the handler, typed by the full shape, reads `width` and a png
-  // `format` as absent there: the SDK refuses a png `format` against this schema before the
-  // handler runs, and the registry reports `width` as ignored there.
+  // `format` as absent there. The registry refuses png before invoking the handler and reports
+  // `width` as ignored on an otherwise valid call.
   const { width: _pngWidth, ...withoutWidth } = compileInput;
   const noPngInput = {
     ...withoutWidth,

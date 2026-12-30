@@ -136,6 +136,12 @@ describe("help renderers (pure)", () => {
 });
 
 describe("CLI — help & version", () => {
+  it.each(["fmt", "repair", "fix", "finish"])("%s explains the encoding warning on streamed source", async (verb) => {
+    const r = await run([verb, "--help"]);
+    expect(r.status).toBe(0);
+    expect(r.stdout.split(/\s+/).join(" ")).toContain("Invalid UTF-8 produces a warning on stderr");
+  });
+
   it("`compile --help` prints help, exit 0 (it used to read --help as a filename)", async () => {
     const r = await run(["compile", "--help"]);
     expect(r.status).toBe(0);

@@ -304,6 +304,13 @@ export function hover(source: string, offset: number, registry: Registry = BUILT
   const span = { start: tok.start, end: tok.end };
   const word = tok.value;
 
+  if (word === "face" || word === "to" || word === "jamb") {
+    const { stmt } = nodeAt(a.plan, tok.start);
+    const lead = openingLead(stmt);
+    const pos = lead?.pos;
+    if (pos?.kind === "from" && pos.jamb && tok.start >= pos.jamb.span.start && tok.end <= (lead?.posSpan?.end ?? 0))
+      return { contents: JAMB_HELP, span };
+  }
   if (word === "face" || word === "left" || word === "right") {
     const { stmt } = nodeAt(a.plan, tok.start);
     if (stmt?.kind === "wall" && stmt.face && tok.start >= stmt.face.span.start && tok.end <= stmt.face.span.end) {
@@ -423,6 +430,47 @@ function furniturePrefixes(tokens: Token[], getPlan: () => PlanNode | undefined)
     }
     return heads.has(tokens[start]!.start);
   };
+}
+
+const JAMB_HELP =
+  "Measure from the named mark to the near jamb. The hinge can be at either end. With `face`, start at the wall face towards the opening.";
+
+function openingLead(s: Statement | null | undefined) {
+  if (s?.kind === "door" || s?.kind === "opening" || s?.kind === "window")
+    return s.attach ?? ("between" in s ? s.between : undefined);
+}
+
+/** Probe the proposed phrase in the actual opening slot. This keeps a length
+ * expression, a datum, and an unrelated use of `from` distinct. */
+function jambItem(
+  source: string,
+  tokens: Token[],
+  i: number,
+  offset: number,
+  registry: Registry,
+): CompletionItem | undefined {
+  const origin = isIdentTok(tokens[i], "from");
+  const to = isIdentTok(tokens[i], "to");
+  const mark = i - (to ? 1 : 0);
+  const from = origin ? i : mark - (isIdentTok(tokens[mark - 1], "face") ? 2 : 1);
+  if (!isIdentTok(tokens[from], "from")) return;
+  const next = tokens[i + 1];
+  const after = next?.type === "ident" && inTok(next, offset) ? tokens[i + 2] : next;
+  if (isIdentTok(after, "to") || isIdentTok(after, "jamb") || isIdentTok(after, "face")) return;
+  const label = origin ? "face" : to ? "jamb" : "to jamb";
+  const extra = origin ? "face start to jamb" : label;
+  const end = tokens[i]!.end;
+  const probe =
+    source.slice(0, end) +
+    " " +
+    extra +
+    (isIdentTok(after, "width") ? "" : " width 800") +
+    " " +
+    source.slice(after?.start ?? source.length);
+  const { plan } = parseForEditor(probe, registry);
+  const at = tokens[from]!.start;
+  const pos = plan && openingLead(nodeAt(plan, at).stmt)?.pos;
+  if (pos?.kind === "from" && pos.jamb?.span.start === at) return { label, kind: "keyword", doc: JAMB_HELP };
 }
 
 /** Last completed token before the word being typed, for contextual completions. */
@@ -1027,6 +1075,8 @@ export function completion(
   }
 
   const items: CompletionItem[] = [];
+  const jamb = !text && jambItem(source, tokens, anchor, offset, registry);
+  if (jamb) items.push(jamb);
   const dims = (i: number) => isIdentTok(tokens[i], "dims") && tokens[i - 1]?.type !== "equals";
   if (!text && dims(anchor)) items.push({ label: "auto", kind: "keyword" });
   if (!text && dims(anchor - 1) && isIdentTok(tokens[anchor], "auto"))

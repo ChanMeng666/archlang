@@ -1,7 +1,7 @@
 /**
  * A fault inside a tool comes back as an `internal` failure (card RM9.18), never as the SDK's bare
  * error text: `{ ok:false, error_kind:"internal", error, diagnostics:[] }`, flagged `isError`. The
- * core's `compile` is mocked to throw for one sentinel source, since no real input makes it throw
+ * core's `compile` is mocked to throw for sentinel sources, since no real input makes it throw
  * (a user-source fault is a diagnostic); every other source compiles as usual.
  */
 import { describe, expect, it, vi } from "vitest";
@@ -18,7 +18,7 @@ vi.mock("@chanmeng666/archlang", async (importOriginal) => {
     },
     compile: (source: string, options?: Parameters<typeof core.compile>[1]) => {
       if (source === THROWS) throw new Error("simulated fault inside compile");
-      if (source === "fault") throw new Error("could not open '/home/private/local file.arch'");
+      if (source.startsWith("fault:")) throw new Error(source.slice("fault:".length));
       return core.compile(source, options);
     },
   };
@@ -58,14 +58,35 @@ it("reports a missing share module through link without local paths", async () =
   expect(result).not.toHaveProperty("playground");
 });
 
-it("keeps file names in tool and renderer faults without local directories", async () => {
+for (const [message, expected] of [
+  ["could not open '/home/private/local file.arch'", "could not open 'local file.arch'"],
+  [
+    "ENOENT: no such file or directory, open '/x/Roboto-Regular.ttf'",
+    "ENOENT: no such file or directory, open 'Roboto-Regular.ttf'",
+  ],
+  [
+    "EACCES: permission denied, open 'C:\\Users\\alice\\Roboto-Regular.ttf'",
+    "EACCES: permission denied, open 'Roboto-Regular.ttf'",
+  ],
+  ["Unexpected token '/'", "Unexpected token '/'"],
+  ["scandir 'C:\\Users\\alice'", "scandir 'a local path'"],
+  ["open file:///home/private/Local Font.ttf", "open Local Font.ttf"],
+  ["load 'file:///home/private/a.js' from '/home/private/b.js'", "load 'a.js'"],
+  ["expected input/output or a / b", "expected input/output or a / b"],
+] as const) {
+  it(`keeps the tool error reason in ${expected}`, async () => {
+    const client = await connect();
+    const result = await call(client, "compile", { source: "fault:" + message });
+    expect(result).toMatchObject({ ok: false, error_kind: "internal", error: expected });
+    expect(JSON.stringify(result)).not.toMatch(/private|alice/);
+    await client.close();
+  });
+}
+
+it("keeps the renderer error reason and file name without the directory", async () => {
   const client = await connect();
-  for (const [args, file] of [
-    [{ source: "fault" }, "local file.arch"],
-    [{ source: TWO_ROOMS, format: "png" }, "file.ttf"],
-  ] as const) {
-    const result = await call(client, "compile", args);
-    expect(result).toMatchObject({ ok: false, error_kind: "internal", error: expect.stringContaining(file) });
-    expect(JSON.stringify(result)).not.toContain("private");
-  }
+  const result = await call(client, "compile", { source: TWO_ROOMS, format: "png" });
+  expect(result).toMatchObject({ ok: false, error_kind: "internal", error: "cannot render file.ttf" });
+  expect(JSON.stringify(result)).not.toContain("private");
+  await client.close();
 });

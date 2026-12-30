@@ -81,7 +81,10 @@ const SAMPLES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "in <roomId> (centered | anchor <a> [flush] [inset <mm>])": "in a anchor top-right flush inset 0",
   },
   "furniture rotate|facing": { "facing <id>": "facing t" },
-  "furniture clear": { "sides <mm>": "sides 100", front: "front 100" },
+  "furniture clear": {
+    "sides <mm> [allow <kind> [within <mm>]]…": "sides 100 allow nightstand within 600 allow chair",
+    front: "front 100 allow bench",
+  },
   "furniture size": { "<W>x<H>": "1500x2000" },
   "stair body": {
     "{ flight at (x,y) size <W>x<H> [risers <n>] landing at … size … [winders <2–8> [turn left|right]] flight … }":
@@ -309,7 +312,10 @@ describe("a statement built from its signature", () => {
   });
 
   it("<pos> is said where the placement is another line's", () => {
-    for (const t of ["window", "opening"]) expect(SPEC).toContain(SPEC_SIGNATURES[t]!.position!);
+    for (const t of ["window", "opening"]) {
+      expect(SPEC).toContain(SPEC_SIGNATURES[t]!.position!);
+      expect(SPEC_SIGNATURES[t]!.position).toContain("at 600 from [face] end to jamb");
+    }
     expect(errors("window on a.top at 1500 width 900", "window").join()).toContain("E_OPENING_DATUM");
   });
 

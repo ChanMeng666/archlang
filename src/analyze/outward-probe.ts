@@ -3,7 +3,7 @@
 import { pointAt } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import { wallFaceProbes } from "../geometry.js";
-import { type AccessConnector, landingOnPlus, onFace, thickHost } from "./connectors.js";
+import { type AccessConnector, landingOnPlus, onFace, faceProbe, thickHost } from "./connectors.js";
 import { DEFAULT_TOL, type RoomBox } from "./rooms.js";
 
 type Doorway = Pick<AccessConnector, "host" | "at" | "_foot" | "openRun">;
@@ -16,10 +16,18 @@ export function doorwaySides<T>(c: Doorway, floor: (p: Point, exact: boolean) =>
   const host = c.host!;
   const far = wallFaceProbes(host, c.at, Math.max(host.thickness, 1));
   if (!c.openRun && thickHost(c, tol)) {
-    const near = wallFaceProbes(host, c.at, host.thickness / 2 + 1);
+    const near = wallFaceProbes(host, c.at, faceProbe(c, tol).dist);
     const onPlus = floor(near.plus, !!host.arc);
     const onMinus = floor(near.minus, !!host.arc);
-    if (!!onPlus !== !!onMinus) return { ...far, onPlus, onMinus, near: true };
+    // The outside point itself must also be bare. A room can start in
+    // the gap between the near sample and the ground sample.
+    if (!!onPlus !== !!onMinus)
+      return {
+        ...far,
+        onPlus: onPlus || floor(far.plus, !!host.arc),
+        onMinus: onMinus || floor(far.minus, !!host.arc),
+        near: true,
+      };
   }
   return { ...far, onPlus: floor(far.plus, false), onMinus: floor(far.minus, false), near: false };
 }
