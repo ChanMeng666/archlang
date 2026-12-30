@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Nightly tests run in parallel shards with combined Windows and Node 22 reports.
 - The offline candidate comparison records failed attempts and resumes with the remaining budget.
 - An [offline window replay](tools/window-swing/) draws a trial swing from a host-supplied face, angle, sash width and pivot.
+- In the repository only: 3D stair, import and MCP tests reuse work, and digest failures list old and new values.
 
 ## [1.84.1] - 2026-12-30
 

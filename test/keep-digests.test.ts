@@ -55,6 +55,7 @@
 // The min-clear-joins drafting warning now quotes the net stamp (5.9 m², previously 6.0 m²).
 // RM9.631 (#2515): only the W_STAIR_NO_VOID catalogue fix in validate --json moves paper and the widening drill.
 import { describe as suite, expect, it } from "vitest";
+import { type ByteRow, expectByteRows } from "./helpers/byte-rows.js";
 import { k3bDigestOf, k3DigestOf, keepCorpus } from "./helpers/keep-harness.js";
 
 const K3_DIGESTS: [string, string][] = [
@@ -144,10 +145,12 @@ suite("keep · K3, the keep rows: a digest table over the corpus", () => {
     expect(K3_DIGESTS.map(([n]) => n)).toEqual(keepCorpus().map(([n]) => n));
   });
   it("AF7: each re-measured row moved by its added related notes alone (strip==old)", () => {
+    const rows: ByteRow[] = [];
     for (const [name, digest] of AF7_MAIN) {
       const src = keepCorpus().find(([n]) => n === name)![1];
-      expect(k3DigestOf(name, src, true), name).toBe(digest);
+      rows.push([name, digest, k3DigestOf(name, src, true)]);
     }
+    expectByteRows(rows);
   });
   for (const [name, digest] of K3_DIGESTS) {
     it(name, () => {
