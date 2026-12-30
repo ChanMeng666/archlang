@@ -56,3 +56,26 @@ it.each([
 ] as const)("names the first blocked escalator leg in %s", (dirs, front, target, blocked) => {
   clean(redirect(machine(dirs, front), target, blocked));
 });
+
+it("explains equal boxes with different kinds or axes", () => {
+  const mixed = `plan "Kinds" {
+    level -2 { stair id=s at (0,0) size 1200x3000 dir up }
+    level 4 { elevator id=s at (0,0) size 1200x3000 }
+  }`;
+  const square = `plan "Axis" {
+    component run() { escalator id=e at (0,0) size 1000x1000 dir up }
+    level -1 { place run() as a at (0,0) }
+    level 3 { place run() as a at (1000,0) rotate 90 }
+  }`;
+  for (const [source, reason] of [
+    [mixed, "kind"],
+    [square, "axis"],
+  ] as const) {
+    const [w] = lint(source);
+    expect(w?.code).toBe("W_SHAFT_FOOTPRINT_MISMATCH");
+    expect(w?.hints?.[0]).toContain(reason);
+    expect(w?.hints?.[0]).not.toContain("size ");
+  }
+  clean(mixed.replace("elevator id=s at (0,0) size 1200x3000", "stair id=s at (0,0) size 1200x3000 dir down"));
+  clean(square.replace("at (1000,0) rotate 90", "at (0,0)"));
+});

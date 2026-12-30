@@ -225,8 +225,10 @@ export const shaftFootprintMismatch: LintRule = {
       let why: string | null = null;
       let hint: string | null = null;
       let defect = `does not stand over the run it continues from level ${below.level}`;
-      if (v.kind !== below.run.kind) why = `it is drawn as ${word(below.run.kind)} there and ${word(v.kind)} here`;
-      else if (lift) {
+      if (v.kind !== below.run.kind) {
+        why = `it is drawn as ${word(below.run.kind)} there and ${word(v.kind)} here`;
+        hint = `Use the same kind of run for \`${v.id}\` on both storeys (\`${below.run.kind}\` on level ${below.level}, \`${v.kind}\` here), with matching footprints`;
+      } else if (lift) {
         if ([a.x - b.x, a.y - b.y, a.w - b.w, a.h - b.h].some((d) => Math.abs(d) > VERTEX_EPS))
           why = "a lift car stands in one plumb shaft, and this car is not drawn in the footprint of the one below";
       } else if (isBlockStair(v) && isBlockStair(below.run)) {
@@ -235,9 +237,10 @@ export const shaftFootprintMismatch: LintRule = {
       } else if (block) {
         why = `it is drawn as ${isBlockStair(v) ? "one flight there and as flights and landings here" : "flights and landings there and as one flight here"}`;
         hint = `Draw \`${v.id}\` the same way on both storeys, a block of flights and landings or one flight`;
-      } else if (runAxis(v) !== runAxis(below.run))
+      } else if (runAxis(v) !== runAxis(below.run)) {
         why = "the flight runs across the page on one storey and up it on the other";
-      else if (overlap + error < SHAFT_MIN_OVERLAP_SHARE * smaller)
+        hint = `Align \`${v.id}\` on the same axis on both storeys. Match the flight direction on level ${below.level}, including the rotation of any \`place\``;
+      } else if (overlap + error < SHAFT_MIN_OVERLAP_SHARE * smaller)
         why = `the footprints overlap by ${pct(overlap / smaller)} of the smaller, under half`;
       else {
         const [there, here] = [headEdge(below.run), headEdge(v)];
