@@ -78,6 +78,7 @@ import {
   treeGuards,
   unseenFiles,
   WAKE_RULES,
+  WALK_OR_DIMENSION,
   wokenTests,
   wrongTools,
   // @ts-expect-error — a zero-dep .mjs script with no type declarations.
@@ -101,6 +102,13 @@ beforeAll(() => {
 const nearest = (changed: string[]) => nearestTests(ROOT, changed, [], inputs);
 type Pick = { file: string; secs?: number; why?: string; rule?: string };
 const files_ = (l: Pick[]): string[] => l.map((g) => g.file);
+const integrationFiles = {
+  api: "test/hostile-inputs-api-1.test.ts",
+  reader: "test/reader-text.test.ts",
+  author: "test/dataset-model-authoring.test.ts",
+  corpus: "test/equivariance-corpus.test.ts",
+  law: "test/room-clear-byte-identity.test.ts",
+};
 
 describe("driftWanted", () => {
   let artifacts: Set<string>;
@@ -705,6 +713,38 @@ describe("check-quick.mjs refuses in a second what used to fail after minutes (R
       rmSync(dir, { recursive: true, force: true });
     }
   }, 60_000);
+
+  it("names only the missed regressions on the exit line of both the plan and the run", () => {
+    const { dir, git, write, run, calls } = repo();
+    try {
+      const { api, reader, author, corpus, law } = integrationFiles;
+      for (const file of [api, "src/elements/dim.ts", "src/index.ts"]) write(file, "");
+      // Keep this fixture import out of the real checkout's nearest-test graph.
+      const dim = "../src/elements/dim.js";
+      for (const file of [reader, author, corpus, law]) write(file, `import "${dim}";`);
+      write("test/.durations.json", JSON.stringify({ [author]: 61 }));
+      git("add", "-A");
+      git("commit", "-qm", "checks");
+      write("src/index.ts", "export function newReader() {}");
+      write("src/elements/dim.ts", "export const dim = 1;");
+      write(law, "// authored");
+      const last = `NOT run here. CI will run ${corpus}, ${author}. check:quick EXIT=0`;
+      for (const flags of [["--list"], []]) {
+        const r = run("--base", "HEAD", "--max", "0", "--no-drift", ...flags);
+        expect(r.status, r.stderr).toBe(0);
+        expect(r.stdout.trimEnd().split("\n").at(-1)).toBe(last);
+      }
+      const ran = calls().filter((line) => line.includes("vitest"));
+      for (const file of [api, reader, law])
+        expect(
+          ran.filter((line) => line.includes(file)),
+          file,
+        ).toHaveLength(1);
+      for (const file of [corpus, author]) expect(ran.join(" ")).not.toContain(file);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 10_000);
 
   it("ranks importers of deleted and renamed files, never a deleted test or a replaced module", () => {
     const { dir, git, write, run } = repo();
@@ -1360,7 +1400,9 @@ describe("treeGuards: the scanners no import reaches", () => {
   });
 
   it("keeps this test's synthetic core import out of the gate's import graph", () => {
-    expect(guardImports(ROOT, "test/gate-select.test.ts").has("src/index.ts")).toBe(false);
+    const direct = guardImports(ROOT, "test/gate-select.test.ts");
+    expect(direct.has("src/index.ts")).toBe(false);
+    expect(direct.has("src/elements/dim.ts")).toBe(false);
   });
 
   it("a changed test file wakes no-cli-spawn", () => {
@@ -2120,6 +2162,178 @@ describe("planTests: what the gate runs for a change set", () => {
       picked: string[];
       total: number;
     };
+
+  describe("integration regressions (RM9.817)", () => {
+    const { api, reader, author, corpus, law } = integrationFiles;
+
+    function expectCoverage(p: { picked: string[]; unrunRegressions: string[] }) {
+      const accounted = [...p.picked, ...p.unrunRegressions];
+      for (const file of [reader, author, corpus, law])
+        expect(
+          accounted.filter((f) => f === file),
+          file,
+        ).toHaveLength(1);
+    }
+
+    it("retains the eight original source triggers and all five test files", () => {
+      expect(WALK_OR_DIMENSION.size).toBeGreaterThanOrEqual(8);
+      for (const file of Object.values(integrationFiles)) expect(files).toContain(file);
+    });
+
+    it.each([...WALK_OR_DIMENSION] as string[])(
+      "accounts for all four suites on a single change to %s",
+      (file) => {
+        expect(files).toContain(file);
+        expect(existsSync(join(ROOT, file))).toBe(true);
+        const changed = [file];
+        const related = nearest(changed);
+        expect(related).toEqual(expect.arrayContaining([reader, author, corpus, law]));
+        expectCoverage(planTests({ ROOT, files, inputs, changed, related }));
+      },
+      10_000,
+    );
+
+    it("replays RM9.755 and accounts for all four suites beyond the ordinary slots", () => {
+      // git diff --name-only bba2df36a c74749067. CI checkouts need no branch history.
+      const added = "test/walk-thresholds.test.ts";
+      // Keep the diff as data. Quoted doc paths would make this test a reader in nearestTests.
+      const changed = `CHANGELOG.md
+docs/agents/module-map.md
+docs/analysis.md
+src/analyze/circulation.ts
+src/analyze/egress-walk.ts
+src/analyze/nav-grid.ts
+src/analyze/storey-walk.ts
+src/diff.ts
+src/lint/rules/circulation-facts.ts
+test/INDEX.md
+test/corpus-digests/whole.ts
+test/door-landing-byte-identity.test.ts
+test/keep-byte-identity-baseline.ts
+test/legend-all-byte-identity.test.ts
+test/load-bearing-byte-identity.test.ts
+test/main-entrance.test.ts
+${added}`.split("\n");
+      const p = planTests({ ROOT, files, inputs, changed, added, related: nearest(changed) });
+      expect(p.picked).toContain(added);
+      expectCoverage(p);
+    }, 10_000);
+
+    it.each([
+      { changed: ["src/analyze/circulation.ts"], expected: reader },
+      { changed: ["src/index.ts", "src/lint.ts"], expected: api },
+    ])(
+      "keeps every real-tree pick when adding the regression pass for $changed",
+      ({ changed, expected }) => {
+        const options = { ROOT, files, inputs, changed, related: nearest(changed) };
+        const before = planTests({ ...options, includeRegressions: false });
+        const after = planTests(options);
+        const selected = new Set<string>(after.picked);
+        expect(before.picked.length).toBeGreaterThan(20);
+        expect(before.unrunRegressions).toEqual([]);
+        expect(before.picked.filter((file: string) => !selected.has(file))).toEqual([]);
+        expect(selected.size).toBe(after.picked.length);
+        expect(selected.has(expected)).toBe(true);
+        expectCoverage(after);
+      },
+      10_000,
+    );
+
+    it("charges module-owned tests before adding a reader and keeps the API check outside the limit", () => {
+      const index = "test/index-values.test.ts";
+      const own = "test/dim-stagger.test.ts";
+      const snap = "test/snapshot.test.ts";
+      const near = "test/doors.test.ts";
+      const related = [near, own, snap, index, api, reader, author, corpus, law];
+      const pick = (handSecs: number) =>
+        planTests({
+          ROOT,
+          inputs,
+          changed: ["src/elements/dim.ts", "src/index.ts"],
+          files: [...ALWAYS_GUARDS, ...related],
+          related,
+          max: 1,
+          pinSecs: 0,
+          handSecs,
+          durations: { [own]: 3, [snap]: 3.1, [api]: 27, [reader]: 2.1, [author]: 70, [corpus]: 70, [law]: 70 },
+        });
+
+      // The module's own 3 s plus the snapshot's 3.1 s leave room for the 2.1 s
+      // reader at exactly 8.2 s. The export inventory still runs with no room.
+      for (const seconds of [7.4, 8.1, 8.2]) {
+        const p = pick(seconds);
+        expect(p.picked).toEqual(expect.arrayContaining([own, snap, api]));
+        expect(p.picked.includes(reader)).toBe(seconds === 8.2);
+        expect(p.unrunRegressions.includes(reader)).toBe(seconds < 8.2);
+        expect(files_(p.unrun)).not.toContain(api);
+        expectCoverage(p);
+      }
+      const none = pick(0);
+      expect(none.picked).toContain(api);
+      expect(none.unrunRegressions).toEqual([corpus, law, author, reader]);
+    });
+
+    it("prices the room-clear law alongside authoring and respects slower recorded times", () => {
+      const pick = (handSecs: number, durations: Record<string, number> = { [author]: 10.9 }) =>
+        planTests({
+          ROOT,
+          inputs,
+          files: [...ALWAYS_GUARDS, author, law],
+          changed: ["src/analyze/egress-walk.ts"],
+          related: [author, law],
+          max: 0,
+          pinSecs: 0,
+          handSecs,
+          durations,
+        });
+      expect(pick(11.1).unrunRegressions).toEqual([law, author]);
+      const exact = pick(11.2);
+      expect(exact.picked).toContain(law);
+      expect(exact.unrunRegressions).toEqual([author]);
+      expect(pick(24.5).unrunRegressions).toEqual([author]);
+      expect(pick(24.6).picked).toEqual(expect.arrayContaining([law, author]));
+      const slower = pick(13.4, { [law]: 16, [author]: 13.4 });
+      expect(slower.picked).toContain(author);
+      expect(slower.unrunRegressions).toEqual([law]);
+    });
+
+    it("reports the suites reached from a doorway edit outside the extra-run shortlist", () => {
+      const changed = ["src/lint/rules/doorway.ts"];
+      const related = nearest(changed);
+      const p = planTests({ ROOT, inputs, files, changed, related });
+      expect(related).toEqual(expect.arrayContaining([reader, author, corpus, law]));
+      expectCoverage(p);
+    }, 10_000);
+
+    it("skips unrelated paths and removed suites and never lists a selected test as deferred", () => {
+      const inventory = [...ALWAYS_GUARDS, api, reader, corpus, law];
+      const pick = (changed: string[], gone: string[] = []) =>
+        planTests({
+          ROOT,
+          files: inventory,
+          inputs,
+          changed,
+          gone,
+          related: [law, reader, corpus],
+          max: 1,
+          handSecs: 0,
+        });
+      const other = pick(["packages/example/src/index.ts", "test/dim.test.ts"]);
+      expect(other.picked).toEqual([...ALWAYS_GUARDS, law]);
+      expect(other.unrunRegressions).toEqual([]);
+      const partial = planTests({
+        ROOT,
+        files: inventory,
+        inputs,
+        changed: ["src/analyze/entrance.ts"],
+        related: [reader],
+        max: 0,
+      });
+      expect(partial.unrunRegressions).toEqual([reader]);
+      const gone = pick(["src/error-catalog/drafting.ts"], [corpus]);
+      expect(gone.unrunRegressions).toEqual([reader]);
+    });
+  });
 
   it("names the 3D refresh for comment-only source and library edits until the hashes match", async () => {
     await withTmpDir((dir) => {
