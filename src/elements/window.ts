@@ -635,7 +635,7 @@ export const windowEl: ElementDef = {
       ),
       ...(n.sill !== undefined ? { _sillAuthored: true as const } : {}),
     });
-    const lead = resolveOpeningLead(n, "window", width, ctx, `Window "${id}"`);
+    const lead = resolveOpeningLead(n, "window", width, ctx, `Window "${id}"`, wv);
     const written = n.attach?.pos.kind === "corner" ? { on: n.attach.wall, to: n.attach.pos.edge } : undefined;
     const at0 = lead ? lead.at : ctx.evalPt(n.at!);
     const at = lead ? lead.at : ctx.snapPt(at0);
@@ -667,6 +667,7 @@ export const windowEl: ElementDef = {
       ...(host?.arc ? { jambs: "radial" as const } : {}),
       ...heights(host),
       span: n.span,
+      ...lead?.measured,
       ...(relation ? { _placement: "relational" as const, _relation: relation } : {}),
       ...(corner ? { _corner: corner } : {}),
       ...(written && !corner ? { _cornerRefused: written } : {}),

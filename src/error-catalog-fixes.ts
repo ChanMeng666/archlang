@@ -144,7 +144,7 @@ export const CATALOG_FIXES: Readonly<Record<string, string>> = {
   E_ROOM_CLEAR: "Add `walls from rooms exterior <mm> partition <mm>` beside the rooms, or write the room's centreline `size`: the clear size plus half of each wall.",
   E_ROOM_CLEAR_EDGE: "Write the `faces <edge> partition|exterior` clause where the hint quotes one. Otherwise (walls of two thicknesses on the edge, a stretch with no wall, a hand-written wall of another thickness, or a partition with its own `between … thickness` that no placement of the two rooms names) write the room's centreline `size`.",
   E_ROOM_NOT_RECTANGLE: "Write the coordinate as a number, or read a side the room has. For `walls from rooms`, leave the room out with `{ except <room> }` and draw its walls by hand, or make its edges horizontal and vertical; for a pairwise wall, type its points; for a door or opening, place it `on <wall> at …` or `at (x,y)`.",
-  E_ROOM_POLY_DEGENERATE: "Give the room at least three vertices that actually turn a corner.",
+  E_ROOM_POLY_DEGENERATE: "With straight edges, use at least three corners. With an arc, use at least two vertices and enclose nonzero area.",
   E_ROOM_POLY_SELF_INTERSECT: "Reorder the vertices so the ring is traced once around the room without crossing itself (a bow-tie usually means two vertices are swapped).",
   E_ROOM_RADIUS: "Give the room a positive radius in millimetres.",
   E_ROOM_SIZE: "Give the room a positive `size W x H`.",

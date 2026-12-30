@@ -9,6 +9,7 @@
  */
 import { describeLevel, describe as describePlan } from "@chanmeng666/archlang";
 import { describe, expect, it } from "vitest";
+import { type ByteRow, expectByteRows } from "../../../test/helpers/byte-rows.js";
 import { sha256 } from "../../../test/helpers/digest.js";
 import { adaptPlan, buildMesh, type Mesh3D, partShell, prism, type Shell, t0LocalParts } from "../src/index.js";
 import { overlapArea, overlapTest, overlapWith } from "../src/scene3d/overlap.js";
@@ -408,10 +409,12 @@ describe("Mesh3D determinism and budget", () => {
       bamboo: "775e02ce8f573dd463e6f9e9475f30d512556b62a984d246d82faa5171996112",
       potted_tree: "d2826be8484aaaff90b5c233a831dc7a2aa9f3044d006b40906537de6f9d58c7",
     };
+    const rows: ByteRow[] = [];
     for (const [name, hash] of Object.entries(pins)) {
       const shells = (t0LocalParts(name, 1800, 1200) ?? []).filter((p) => p.loft).map((p) => partShell(p));
-      expect(digest(shells), name).toBe(hash);
+      rows.push([name, hash, digest(shells)]);
     }
+    expectByteRows(rows);
   });
 
   it("builds a single storey within 2 s", () => {
