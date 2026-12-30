@@ -4,8 +4,15 @@ import { exampleNames } from "./helpers/corpus.js";
 import { readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { describe, expect, it } from "vitest";
-import { type Diagnostic, describe as describePlan, lint, planJsonToArch, planToJson, resolvedToJson } from "../src/index.js";
-import { resolvePlan } from "../src/resolve-full.js";
+import {
+  type Diagnostic,
+  describe as describePlan,
+  lint,
+  planJsonToArch,
+  planToJson,
+  resolvedToJson,
+  resolvePlan,
+} from "../src/index.js";
 import { type Args, makeNodeWorld, sourceFromJson } from "../src/cli/io.js";
 import { renderArtifact } from "../src/cli/serialize.js";
 import { runArch, spawnArch } from "./helpers/cli.js";

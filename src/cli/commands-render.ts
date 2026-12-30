@@ -997,7 +997,8 @@ async function renderBlock(
   baseDir: string,
   io: CliIo,
 ): Promise<Rendered> {
-  const level = levelOf(md.slice(...b.range).split(/\r\n?|\n/, 1));
+  const [start, end] = b.range;
+  const level = levelOf(md.slice(start, end).split(/\r\n?|\n/, 1));
   // Match the plugins' exact spelling, including negative storeys. An impossible selection lets
   // compile errors take precedence and never renders the lowest storey for an invalid flag.
   const n = Number(level);

@@ -216,19 +216,29 @@ describe("CLI — md --in-place (EMB.15)", () => {
   }, 120_000);
 
   it.each(["\r", "\r\n", "\n"])("folds once using the fence's %j breaks and original offsets", async (eol) => {
-    const fence = ["~~~arch", 'plan "P" {', "# note", "}", "~~~"].join(eol);
+    const fence = ["~~~arch", 'plan "P" {', "# note level=999", "}", "~~~"].join(eol);
     const text = `# 图${eol}${fence}${eol}after`;
     const blocks = extractArchBlocks(text);
     expect(blocks).toHaveLength(1);
-    expect(text.slice(...blocks[0]!.range)).toBe(fence);
+    const [start, end] = blocks[0]!.range;
+    expect(text.slice(start, end)).toBe(fence);
     const { dir, doc } = docDir("d.md", text);
     const run = () => runArch(["md", doc, "--in-place", "--json"]);
     const first = await run();
     expect(first.status).toBe(0);
     expect(JSON.parse(first.stdout)).toMatchObject({ blocks: 1, changed: true });
     const expected = [
-      "# 图", "![Floor plan 1](d-1.svg)", "", "<details>", "<summary>ArchLang source</summary>", "",
-      fence, "", "</details>", "", "after",
+      "# 图",
+      "![Floor plan 1](d-1.svg)",
+      "",
+      "<details>",
+      "<summary>ArchLang source</summary>",
+      "",
+      fence,
+      "",
+      "</details>",
+      "",
+      "after",
     ].join(eol);
     expect(readFileSync(doc, "utf8")).toBe(expected);
     expect(readFileSync(join(dir, "d-1.svg"), "utf8")).toContain("<svg");
