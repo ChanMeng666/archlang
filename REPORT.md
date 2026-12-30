@@ -1,6 +1,6 @@
 # Scoring and layout audit
 
-Tested on `origin/main` at `0f1ec11a36b021dd5472336de969d12d40e8a0cc`, Node 24.22.3. Run `npm ci`, `npm run build`, then `node report/run.mjs` from the repository root. Scripts print inputs, commands and selected output fields and assert the observed results. All examples are synthetic. The first batch uses fixed literals only.
+Tested on `origin/main` at `0f1ec11a36b021dd5472336de969d12d40e8a0cc`, Node 24.22.3. Run `npm ci`, `npm run build`, then `node report/run.mjs` from the repository root. Scripts print inputs, commands and selected output fields and assert the observed results. All examples are synthetic. Generated cases use seed 47.
 
 ## Deduplication and counts
 
@@ -10,9 +10,50 @@ Checked [cards](docs/plans/product-roadmap/cards.md) and the root REPORT.md at e
 |---|---|---|---|---|---|---|---|---|
 | Commit | 48d00c5b6 | 3fd17c3c5 | 124bd1a8a | 8c671aedd | 8d6066a0a | 498092189 | 31c462ac3 | c460a2685 |
 
-19 distinct input texts, 17 affected. Pasted outputs are rechecks of their inputs. Both members of an inconsistent pair count. Different profiles, repeat calls and different briefs for the same source count once. P2 denotes changed scores or incorrect actionable results. P3 denotes misleading explanations or evidence.
+147 distinct input texts, 25 affected. Pasted outputs are rechecks of their inputs. Both members of an inconsistent pair count. Different profiles, repeat calls and different briefs for the same source count once. P1 denotes a wrong gate result. P2 denotes changed scores or incorrect actionable results. P3 denotes misleading explanations or evidence.
 
 ## Confirmed
+
+### B2 · P1 · The required landing also counts as the spare room, passing a contradictory brief
+
+Run `node report/count.mjs`. The first case uses `node dist/cli.js score - --brief report/none.json --json` and `node dist/cli.js validate - --strict --intent report/none.json --json` with `{"rooms":0,"roomsInclude":[{"concept":"landing"}]}`. Walls and a door keep strict validation clean.
+
+```arch
+plan "P" {
+  room id=a at (0,0) size 2000x3000 label "Landing" uses hall
+  walls from rooms exterior 200 partition 100
+  door on a.bottom at center width 900
+}
+```
+
+Both exit 0. The meter returns `ok:true, satisfied:2, total:2, score:1, violations:[], scope.holds:true`. Strict validation says `true`, “no warnings”. The library explains “rooms: expected 0, got 1 (surplus is a circulation room — policy B)” and “label: concept \"landing\" ok (found 1)”.
+
+The same defect accepts an unwanted bedroom in a consistent brief. Keep the room line, replace the walls and door with `room id=b at (2000,0) size 3000x3000 uses bedroom` and run the meter with `report/one.json` (`rooms:1`, same required landing). Again 2/2 and `holds:true`. Changing only the concept to `hall` in `report/hall.json` gives 1/2, `E_INTENT_ROOM_COUNT` and `holds:false`. The same room satisfies the concept in both.
+
+[Intent, policy B](docs/intent.md#concept-matching) allows circulation rooms “beyond those named in the brief” and states “An extra bedroom in a plan with only the requested hall still fails.” One landing minus the required landing leaves zero spare. In both landing cases only the concept should pass, giving 1/2, score 0.5, `ok:false`, `holds:false` and a gating room-count violation. In `src/intent.ts`, `compileWithPaths` counts only the exact keys `hall` and `corridor` for `expectedCirc`. `checkOne` counts the actual landing as circulation. `src/intent-concepts.ts` → `isCirculationRoom` and `roomsMatchingConcept` recognise the room for both purposes. **No match.** RM9.763 L documents mixed uses. This is a single-use hall. Hunt-36 G1 concerns an impossible connection.
+
+### W1 · P1 · Translating a compliant bedroom makes strict validation fail in three profiles
+
+Run `node report/width.mjs`. For each row run `node dist/cli.js validate - --profile NAME --strict --json` and `node dist/cli.js score - --taste NAME --json` with X = 0 and then X = 2200.4. W is the width in mm.
+
+```arch
+plan "P" {
+  room id=a at (X,0) size Wx4500 uses bedroom
+  walls from rooms exterior 200 partition 100
+  door on a.bottom at center width 900
+  window on a.top width 1200
+}
+```
+
+| NAME | W | Clear width, mm | Strict exits | Taste scores |
+|---|---:|---:|---|---|
+| cn-residential-advisory | 2000 | 1800 | 0 → 2 | 0.8125 → 0.8125 |
+| uk-residential-advisory | 2350 | 2150 | 0 → 2 | 0.875 → 0.875 |
+| us-residential-advisory | 2334 | 2134 | 0 → 2 | 0.875 → 0.875 |
+
+All three go from “no warnings” to just `W_ROOM_TOO_NARROW`. UK says “The bedroom is 2150 mm wide between its wall faces, under the 2150 mm the profile asks of a bedroom — 0 mm short.” Each taste report gains exactly that one advisory. [Analysis, Profiles](docs/analysis.md#profiles) specifies clear bedroom widths of 1800, 2150 and 2134 mm. Each wall takes 100 mm from the width. W − 200 exactly meets the relevant minimum in both positions. Expect strict exit 0 in both.
+
+`src/lint/rules/per-room.ts` → `roomClearShortSideMm`, `widthAsk`, `perRoomRules.check`. For UK the expression (2200.4 + 2350 − 100) − (2200.4 + 100) evaluates to 2149.9999999999995 in JavaScript and the raw value is compared to 2150. **No match.** RM9.762 D covers intent areas and RM9.711 covers opening and grid checks.
 
 ### S1 · P2 · The sole entrance suggestion still leaves the building without an entrance
 
@@ -161,3 +202,9 @@ R7 evidence has `ids:["a","w"], level:1`. R12 has `{"ids":["w"],"fact":"habitabl
 Run `node report/light.mjs` (L3) or pipe `plan "P" {}` to `node dist/cli.js score - --taste cn-residential-advisory --json`. The total correctly reads `null`. R7 reports `source:"GB 50096-2011 7.1.5 (window-to-floor area ratio at least 1/7)"` and `message:"Not judged: there is not enough to compare. The criterion asks for glazing of at least 8 % of the floor area in every habitable room."`
 
 [Analysis, R7](docs/analysis.md#taste--a-separate-score-that-never-gates) specifies “target 8 % (`generic`, `uk-` and `us-residential-advisory`), 1/7 (`cn-residential-advisory`)”. Expect 1/7 (about 14.29%) for this profile. All four messages say 8%. `src/taste/criteria.ts` → `R7.judge`, `skipped`, `notJudged` read the fixed `asks` in `src/taste/advice.ts`. `scoreFromReports` in `src/taste/index.ts` selects the profile-specific source. **No match.**
+
+## Furnishing checks
+
+`node report/furnish.mjs` runs `finish(source, {only:"furnish"})`, checks the result resolves and a second pass leaves it unchanged, then compares lint counts by storey and code, before and after, for the default and all five lint profiles. Seed 47 generates 120 plans, ten of them two-storey, across seven single uses and three combinations. 113 changed, 307 additions. No unexplained increase.
+
+Under default lint, 14 plans gained `W_ROOM_MISSING_DEFINING` with an omitted-use note and one gained `W_BED_HEAD_AT_WINDOW` with that code in the note. [Furniture, Never worse](docs/furniture.md) expressly permits both. UK gained 20 area and five width warnings, CN gained five area warnings. The jurisdiction profiles are explicitly outside this guarantee. None of these increases count as findings.
