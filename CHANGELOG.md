@@ -33,6 +33,15 @@ if a missing package will make the export fail. As before, copy the font directo
 ### Added
 
 - In the repository only: an [offline window replay](tools/window-swing/) draws a trial swing from a host-supplied face, angle, sash width and pivot.
+- A Vite app can import the package with no settings. The dev server refused the page unless
+  `clipper2-wasm` was installed, and on Vite 6 the build failed too (#2728). If you bundle the core
+  for Node with esbuild and use `toPdf`, install `pdfkit` beside the bundle: it is no longer bundled in.
+- A room gets its net area where a curved wall ends a hair short of the point at which it touches
+  a straight wall's face. The face was not cut there, so the outline stayed open and `net_area_m2` was left out.
+- In plans with imports, `preview --review` now groups warning numbers by the order each file first
+  contributes an element to the floor. Adding blank lines in one file no longer moves its warnings
+  past those of another file. The sheet shows close-ups of the first 24 flagged openings and pieces
+  of furniture, so the new order can change which ones appear.
 
 ## [1.84.0] - 2026-12-30
 
