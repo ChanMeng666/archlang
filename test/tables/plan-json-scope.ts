@@ -143,6 +143,11 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
     note: "the clause, in `walls_from_rooms.open`, and where it stands among the openings (`after_openings`, RM9.595); beside a `place` the way back writes the statement before the openings, so one written before it comes back after the opening it derives",
   },
   {
+    form: "wall … face left|right",
+    status: "by-result",
+    note: "RM9.700 exports the resolved centreline and imports an ordinary point wall",
+  },
+  {
     form: "wall … between|around (a relational wall)",
     status: "by-result",
     note: "ADR 0028 §4: written as a wall with its resolved points",
