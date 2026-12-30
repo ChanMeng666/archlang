@@ -1719,14 +1719,16 @@ const countSource = (v: RStair): string => {
 export function steepRedraw(v: RStair, ctx: LintContext, rise: number): { text: string; room: boolean } | null {
   const max = ctx.rules.stairDrawnMaxRiseMm;
   const limits = { rise, rules: ctx.rules };
+  const written = writesRisers(v);
   const match = upperCounts(v, ctx);
   const noLength = { text: `Replan \`${v.id}\` to meet both the going and riser limits${match}`, room: false };
   // A count on the arrival needs an exact redraw even if the drawn-rise limit
   // alone would allow the lower stop to keep its current number of treads.
-  if (writesRisers(v) || match) {
+  if (written || match) {
     const need = risersOwed(rise, ctx.rules);
     const plan = fittedRedraw(v, ctx, need, limits);
-    if (plan === null) return match || drawnRisers(v) < need || hasLandingDoor(ctx, v) ? noLength : null;
+    // When the lower stop already gives enough risers, a longer run can keep them.
+    if (plan === null) return !written || drawnRisers(v) < need || hasLandingDoor(ctx, v) ? noLength : null;
     if (withhold(plan)) return { text: noRoom(v, plan) + match, room: false };
     return {
       text: `${redrawAdvice(v, ctx, plan)}, so it climbs on ${plan.risers} risers of ${limitMm(rise / plan.risers)}${caveat(ctx, plan)}`,
