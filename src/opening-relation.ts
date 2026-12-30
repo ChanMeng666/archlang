@@ -18,8 +18,9 @@
  * A position is `center`, `<mm> from start|end` (the run runs from its end with the smaller
  * coordinate, ADR 0028 §3), `<mm> from <room>.<edge>` (an edge perpendicular to the run
  * through one of its ends: the offset runs from that end into the run) or `axis <label>`
- * (a positioning axis crossing the run). Every offset is to the opening's CENTRE, as `on
- * <wall> at <mm>` always measured. A door and a cased opening must write one; a window
+ * (a positioning axis crossing the run). Offsets measure to the centre unless they end
+ * in `to jamb`. That form measures to the near edge from the mark or, with `face`,
+ * the perpendicular wall face. A door and a cased opening need a position. A window
  * defaults to `center`. Nothing is chosen: every case with no single answer refuses.
  *
  * **The nib is enforced, never slid.** A relational opening whose jamb comes nearer than

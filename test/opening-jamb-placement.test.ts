@@ -133,3 +133,37 @@ it.each([800, 1000])("pastes only verified gap and width advice at width %i", (w
   expect(problem(big, "E_OPENING_NIB")).toContain("width 3200");
   expect(placed(big.replace(`width ${width + 2500}`, "width 3200")).at.y).toBe(1800);
 });
+
+it.each([800.4, 900.4])("uses decimal grid readings for width %i and its proposed moves", (width) => {
+  const src = free("600 from start to jamb", width, "(0,0) (4000,0)").replace("wall id", "grid 0.1 wall id");
+  const centre = 600 + width / 2;
+  expect(placed(src)).toMatchObject({ at: { x: centre, y: 0 }, width });
+  const off = src.replace("600 from", "600.05 from");
+  const why = problem(off);
+  expect(why).toContain("would snap to 600.1 mm");
+  problem(src.replace("600 from", "600.000000001 from"));
+  for (const gap of ["600", "600.1"]) {
+    const move = `at ${gap} from start to jamb`;
+    expect(why).toContain(move);
+    expect(placed(off.replace("at 600.05 from start to jamb", move)).at.x).toBeCloseTo(centre + Number(gap) - 600, 8);
+  }
+  expect(problem(src.replace(`width ${width}`, `width ${width + 0.01}`))).toContain("grid changes width");
+});
+
+it("reports the actual jamb clearance and distinguishes a wall inside the opening", () => {
+  const nib = (gap: number) => problem(shared(gap, 800, 0, "door", "start"), "E_OPENING_NIB");
+  expect(nib(150)).toContain("50 mm at the near jamb");
+  expect(nib(2650)).toContain("50 mm at the far jamb");
+  expect(nib(50)).toContain("wall stands inside the opening");
+  expect(placed(shared(200, 800, 0, "door", "start")).at.y).toBe(600);
+});
+
+it("names the affected opening in measurement refusals", () => {
+  expect(problem(free("600 from face end to jamb"))).toMatch(/Window "n".*no perpendicular wall/);
+  expect(problem(free("-1 from end to jamb"))).toContain('Window "n"');
+  expect(problem(free("600 from z.top to jamb"), "E_UNKNOWN_REF")).toContain('Window "n"');
+  expect(problem(free("2801 from end to jamb"), "E_ATTACH_POS_RANGE")).toContain('Window "n"');
+  expect(problem(shared(99), "E_OPENING_NIB")).toContain('Door "n"');
+  expect(problem(shared(775, 800, 50))).toContain('Door "n"');
+  expect(problem(shared(1, 800, 0, "opening"), "E_OPENING_NIB")).toContain('Opening "n"');
+});

@@ -87,7 +87,8 @@ export function eatEnumValue<T extends string>(
 
 /**
  * Parse the attachment position after `at`: `<expr>%` | `<expr>` (mm) | `center`, and ADR
- * 0028 §5's datum forms `<expr> from start|end|<room>.<edge>` and `axis <label>`.
+ * 0028 §5's `axis <label>` or `<expr> from start|end|<room>.<edge>`. A length
+ * offset can instead measure `from [face] <mark> to jamb`.
  *
  * The value is a full expression — the same one every other numeric slot takes, parsed
  * by the same {@link ParseCtx.parseExpr} entry point — so `for i in 0..4 { door on w1 at
@@ -531,7 +532,7 @@ export function resolveAttachment(
   // wall: refused, with the distance that reaches the coordinate it meant (decision CR-D5).
   if (value && refuseAxisArithmetic(value, p, what, attach.span, rel, diag, attach.wall, segs, raw)) return null;
   if (p.kind !== "center" && !Number.isFinite(raw)) return outOfRange(`is not a finite number (got ${raw})`);
-  if (rel?.tape) return rel.tape.wall(attach, segs, total, raw, what);
+  if (rel?.tape) return rel.tape.wall(attach, segs, total, raw);
   if (p.kind === "from" || p.kind === "axis" || p.kind === "default") {
     // A datum position: measured from an end of the run or from where a datum line crosses
     // it, then held to the run exactly as a millimetre position is (no clamp to offer: the
@@ -616,7 +617,7 @@ export function resolveOpeningLead(
       host: WallSegment | null;
       relation?: OpeningRelation;
       corner?: WindowCorner;
-      measured?: { _jamb: import("./opening-measure.js").JambReading };
+      measured?: { width: number; _jamb: import("./opening-measure.js").JambReading };
       unplaced?: UnplacedOpening;
     }
   | undefined {
@@ -637,11 +638,12 @@ export function resolveOpeningLead(
         severity: "error",
         code: "E_OPENING_DATUM",
         span: pos.jamb.span,
-        message: "Near-jamb placement is unavailable",
+        message: `${what} needs the opening measures.`,
       });
       return none;
     }
-    rel.tape = ctx.measureOpening(pos, kind, rawWidth, rel);
+    rel.tape = ctx.measureOpening(pos, kind, rawWidth, rel, what);
+    rel.diag = rel.tape.diag;
   }
   if (n.between) return placeBetween(n.between, kind, width, rel, what) ?? none;
   const attach = n.attach!;
@@ -652,7 +654,7 @@ export function resolveOpeningLead(
     noteIdUse("room", room, attach.wallSpan);
     const isRoom = ctx.datums.table.rooms.has(room) || ctx.datums.table.refused.has(room);
     if (isWall && isRoom) {
-      ctx.diag({
+      rel.diag({
         severity: "error",
         message: `\`on ${attach.wall}\` could be the wall "${attach.wall}" or an edge of the room "${room}"; rename the wall so the name reads one way`,
         code: "E_DATUM_NAME",

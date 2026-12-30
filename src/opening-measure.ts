@@ -5,6 +5,7 @@
  * @budget Prepay at most two moves and one width against the run, host and neighbours.
  */
 import type { AttachPos, OpeningAttach, Point } from "./ast.js";
+import { inDecimals, isDecimal, onDecimals } from "./decimal-reading.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
 import { chargeSteps, numberSpelling, standingWalls, tryChargeAdvice } from "./expr.js";
 import { ownStatement } from "./fix-producers.js";
@@ -44,20 +45,32 @@ export interface JambReading {
   editable: boolean;
 }
 
+// Recover a sum of exact decimal terms even on a plan whose wall
+// coordinates do not trigger the full decimal retry.
+const decimal = (n: number) => inDecimals(() => onDecimals(n)) ?? n;
+
+function gapAt(r: Pick<JambReading, "direction" | "hook">, c: number, width: number) {
+  const gap = r.direction * (c - r.hook) - width / 2;
+  return isDecimal(c) && isDecimal(r.hook) && isDecimal(width) ? decimal(gap) : gap;
+}
+
 /** The inverse of measureJambs for a move in local coordinates. */
 export function jambText(
   r: Pick<JambReading, "hook" | "direction" | "word" | "face" | "unit">,
   c: number,
   width: number,
 ) {
-  const g = r.direction * (c - r.hook) - width / 2;
+  const g = gapAt(r, c, width);
   if (g < 0 || g > MODEL_RANGE_MM || r.word.length > 80 || !Number.isFinite(g)) return;
   const factor = r.unit === "cm" ? 10 : r.unit === "m" ? 1000 : 1;
   const value = r.unit && (g / factor) * factor === g ? plainDigits(g / factor) + r.unit : plainDigits(g);
   return `${value} from ${r.face ? "face " : ""}${r.word} to jamb`;
 }
 
-export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: RelationCtx) {
+export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: RelationCtx, what: string) {
+  const emit = ctx.diag;
+  const label = what.length > 80 ? what.slice(0, 80) + "…" : what;
+  const named = (d: Diagnostic) => (d.message.startsWith(what) ? d : { ...d, message: `${label} — ${d.message}` });
   const written = pos.jamb!;
   const { gapSpan, span, face } = written;
   const word = "word" in pos.from ? pos.from.word : pos.from.datum;
@@ -89,7 +102,8 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
     if (gap > MODEL_RANGE_MM)
       return error("The gap to the near jamb exceeds the modelling range.", "E_OUT_OF_RANGE", gapSpan);
     const grid = ctx.grid;
-    const snap = (n: number) => snapToGrid(n, grid);
+    const tick = (v: number) => (grid && isDecimal(grid) ? decimal(v) : v);
+    const snap = (n: number) => tick(onDecimals(snapToGrid(n, grid)));
     const w = snap(width);
     if (grid && w !== width)
       return error(
@@ -123,12 +137,13 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
     const hook = "hook" in result ? result.hook : mark;
     const end = direction === 1 ? run.r1 : run.r0;
     const reading = { hook, gap, direction, word, unit, ...written };
-    const centre = result.ok ? result.centre : hook + direction * (gap + width / 2);
+    const raw = result.ok ? result.centre : hook + direction * (gap + width / 2);
+    const centre = isDecimal(hook) && isDecimal(gap) && isDecimal(width) ? tick(raw) : raw;
     const reject = (message: string, code = "E_OPENING_DATUM", where = gapSpan) => {
       const d: Diagnostic = { severity: "error", code, message, span: where };
       if (!editable || !ctx.diagWithOpenings) ctx.diag(d);
       else
-        ctx.diagWithOpenings(d, (others, inInstance) => {
+        ctx.diagWithOpenings(named(d), (others, inInstance) => {
           if (inInstance || !tryChargeAdvice(32 + 10 * points + 4 * others.length)) return;
           const host = result.ok ? result.host : bodies.length === 1 ? bodies[0] : undefined;
           if (!host) return;
@@ -163,8 +178,8 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
             }
             return `at ${text}`;
           };
-          const move = (c: number, useFace = face) => {
-            const text = check(c, width, useFace);
+          const move = (c: number) => {
+            const text = check(tick(c), width);
             if (text) hints.push(`Try \`${text}\`.`);
           };
           if (!result.ok && (result.reason === "missing-face" || result.reason === "unsupported-meeting")) {
@@ -191,8 +206,8 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
                 const distance = direction * ((direction === 1 ? x.lo : x.hi) - near);
                 if (distance > 0) cap = Math.min(cap, distance - (flush ? 0 : fit.need));
               }
-              if (grid) cap = Math.floor(cap / grid) * grid;
-              const text = cap > 0 && cap < width && check(near + (direction * cap) / 2, cap);
+              if (grid) cap = tick(Math.floor(cap / grid) * grid);
+              const text = cap > 0 && cap < width && check(tick(near + (direction * cap) / 2), cap);
               if (text) hints.push(`At \`${text}\` the widest fit is \`width ${plainDigits(cap)}\`.`);
             }
           }
@@ -207,7 +222,7 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
         case "unsupported-meeting":
           return reject(
             result.reason === "missing-face"
-              ? `There is no wall face at ${origin}.`
+              ? `There is no perpendicular wall at ${origin}.`
               : `The wall at ${origin} does not give a square face.`,
             "E_OPENING_DATUM",
             span,
@@ -255,7 +270,7 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
             result.reason === "missing-body" ? "E_OPENING_NO_SHARED_WALL" : "E_OPENING_HOST_AMBIGUOUS",
           );
         default:
-          return error("The measurement needs one straight wall at its origin.");
+          return error(`There is no single perpendicular wall face at ${origin}.`);
       }
     }
     if (relation) {
@@ -268,35 +283,35 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
     }
     if (grid && snap(centre) !== centre)
       return reject(
-        `The requested gap of ${plainDigits(gap)} mm from ${from} would snap to ${plainDigits(direction * (snap(centre) - hook) - width / 2)} mm.`,
+        `The requested gap of ${plainDigits(gap)} mm from ${from} would snap to ${plainDigits(gapAt(reading, snap(centre), width))} mm.`,
       );
     if (fault) {
       const far =
         fault.junction && direction * ((direction === 1 ? fault.junction.lo : fault.junction.hi) - centre) > 0;
       const why =
-        far && fault.nib !== undefined
-          ? `That leaves ${plainDigits(fault.nib)} mm at the far jamb.`
-          : `Keep at least ${plainDigits(fault.fit.need)} mm.`;
+        fault.nib === undefined
+          ? "A wall stands inside the opening."
+          : `That leaves ${plainDigits(fault.nib)} mm at the ${far ? "far" : "near"} jamb. Keep at least ${plainDigits(fault.fit.need)} mm.`;
       return reject(`The gap from ${from} is ${plainDigits(gap)} mm. ${why}`, "E_OPENING_NIB");
     }
     if (relation && !standsAlone(pos.value))
       relation._atValue = `${plainDigits(gap)} from ${face ? "face " : ""}${word} to jamb`;
     const { host, faceWallIds, supportWallId } = result;
-    return { at: point(centre), host, measured: { _jamb: { ...reading, run, faceWallIds, supportWallId, editable } } };
+    return {
+      at: point(centre),
+      host,
+      measured: { width, _jamb: { ...reading, run, faceWallIds, supportWallId, editable } },
+    };
   }
   return {
-    // A room id can be much longer than its preview. Preserve the original
-    // code and location without quoting either the name or its suggested spelling.
-    reference:
-      word.length <= 80
-        ? undefined
-        : ({ severity, code, span }: Diagnostic): Diagnostic => ({
-            severity,
-            code,
-            span,
-            message: code === "E_UNKNOWN_REF" ? "Unknown room in the measured edge." : "Cannot read this room edge.",
-          }),
-    wall(attach: OpeningAttach, segs: readonly WallSegment[], total: number, raw: number, what: string) {
+    diag: (d: Diagnostic) => emit(named(d)),
+    reference: (d: Diagnostic) =>
+      named(
+        word.length <= 80
+          ? d
+          : { severity: d.severity, code: d.code, span: d.span, message: "Cannot read this room edge." },
+      ),
+    wall(attach: OpeningAttach, segs: readonly WallSegment[], total: number, raw: number) {
       const s = segs[0];
       if (segs.length !== 1 || !s)
         return error(
