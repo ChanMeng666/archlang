@@ -459,9 +459,9 @@ export function resolveAttachment(
   opening?: { parallel: boolean; width: number; report: NonNullable<ResolveCtx["diagWithOpenings"]> },
   unplaced: UnplacedOpening = {},
 ): { at: Point; host: WallSegment } | null {
-  const matches = wallsNamed(walls, attach.wall);
+  const { wall: ref, span, pos: p } = attach;
+  const matches = wallsNamed(walls, ref);
   if (matches.length !== 1) {
-    const ref = attach.wall;
     const reason = matches.length
       ? `, which matches ${matches.length} walls — reference a unique wall id`
       : unplacedWall?.(ref)
@@ -471,7 +471,7 @@ export function resolveAttachment(
       severity: "error",
       message: `${what} is attached \`on ${ref}\`${reason}`,
       code: "E_ATTACH_WALL_REF",
-      span: attach.span,
+      span,
       ...(!matches.length && onLanding && ref.endsWith(".landing")
         ? { hints: [`Write \`on ${ref}\` after \`width\`: before it, \`on\` names the wall.`] }
         : {}),
@@ -488,7 +488,7 @@ export function resolveAttachment(
       severity: "error",
       message: `${what} attachment position ${message}`,
       code: "E_ATTACH_POS_RANGE",
-      span: attach.span,
+      span,
     };
     // Where it fits depends on this wall: never one position for a statement that draws several.
     if (!unit || !opening || !rel || !ownStatement(rel)) diag(d);
@@ -519,7 +519,6 @@ export function resolveAttachment(
 
   // Distance from the wall's start to the attachment point, along the polyline.
   let dist: number;
-  const p = attach.pos;
   // A crossing is defined only on straight runs. Distances from an end
   // are still meaningful on curves.
   if (p.kind === "axis" || (p.kind === "from" && "datum" in p.from)) noteDoorway(wall.points, Infinity);
@@ -528,7 +527,7 @@ export function resolveAttachment(
   const raw = value ? evalNum(value) : 0;
   // Arithmetic on an axis (`at axis.2 + 500`) adds a plan coordinate to a distance along the
   // wall: refused, with the distance that reaches the coordinate it meant (decision CR-D5).
-  if (value && refuseAxisArithmetic(value, p, what, attach.span, rel, diag, attach.wall, segs, raw)) return null;
+  if (value && refuseAxisArithmetic(value, p, what, span, rel, diag, ref, segs, raw)) return null;
   if (p.kind !== "center" && !Number.isFinite(raw)) return outOfRange(`is not a finite number (got ${raw})`);
   if (rel?.tape) return rel.tape.wall(attach, segs, total, raw);
   if (p.kind === "from" || p.kind === "axis" || p.kind === "default") {
@@ -582,13 +581,14 @@ export function leadOf(
   relational: boolean,
 ): { _lead: { span: Span; from?: "start" | "end" } } | undefined {
   const lead = n.between ?? n.attach;
-  const p = lead?.pos;
-  if (p?.kind === "from" && p.jamb) return undefined;
-  if (!lead?.posSpan || !p || !(p.kind === "from" || p.kind === "mm") || p.value?.t !== "num") return undefined;
-  const word = p.kind === "from" && "word" in p.from ? p.from.word : undefined;
-  if (relational) return p.kind === "from" ? { _lead: { span: lead.posSpan } } : undefined;
-  if (!n.attach || (p.kind === "from" && word === undefined)) return undefined;
-  return { _lead: { span: lead.posSpan, ...(word ? { from: word } : {}) } };
+  if (!lead?.posSpan) return undefined;
+  const { pos: p, posSpan: span } = lead;
+  if ((p.kind !== "from" && p.kind !== "mm") || p.value?.t !== "num") return undefined;
+  if (p.kind === "from") {
+    if (p.jamb) return undefined;
+    if (!relational) return n.attach && "word" in p.from ? { _lead: { span, from: p.from.word } } : undefined;
+  } else if (relational || !n.attach) return undefined;
+  return { _lead: { span } };
 }
 
 /**

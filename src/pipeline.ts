@@ -295,40 +295,32 @@ export function compileUncachedWithoutErrorCard(
         runtime,
       );
       svg = renderSvgWith(startGroundOrder, scene, opts);
-    } else if (levels.length > 0) {
-      // The circulation overlay walks a storey a shaft reaches from the runs that arrive on it, as
-      // `describe()` does (M.4): a building fact, read only when that overlay is asked for.
-      const arrivals = opts.overlays?.includes("circulation") ? walks?.arrivals(levels, DEFAULT_TOL) : undefined;
-      // An accessible page's `<desc>` states the building's figures (RM9.2), so it reads every
-      // storey: one storey summary each, as each page's own caption ran. Such a Scene is not a
-      // function of its storey alone, so it is never offered to the Scene memo.
-      const whole = opts.accessible && ir.accDescr === undefined && levels.length > 1;
-      const captions = whole ? words?.storeys(levels) : undefined;
-      pages = levels.map((l, i) => {
-        drawStorey(l.level);
-        const s = drawScene(
-          l.ir,
-          opts,
-          runtime,
-          work,
-          sheetTableNodes,
-          arrivals?.get(l.level),
-          captions?.[i],
-          walks,
-          words,
-          true,
-        );
-        if (!whole) offerScene(l.ir, opts, runtime, s);
-        return { level: l.level, ...(l.name !== undefined ? { name: l.name } : {}), svg: renderPage(i, s), scene: s };
-      });
-      scene = pages[0]!.scene;
-      svg = pages[0]!.svg;
-    } else {
-      scene = drawScene(ir, opts, runtime, work, sheetTableNodes, undefined, undefined, walks, words, true);
-      // `lint()` reads this storey's annotated Scene; it keeps a copy when it has asked for one.
-      offerScene(ir, opts, runtime, scene);
-      svg = renderPage(0, scene);
+      return;
     }
+    const arrivals =
+      levels.length && opts.overlays?.includes("circulation") ? walks?.arrivals(levels, DEFAULT_TOL) : undefined;
+    // An accessible page with a building caption is not a function of its storey alone.
+    const whole = opts.accessible && ir.accDescr === undefined && levels.length > 1;
+    const captions = whole ? words?.storeys(levels) : undefined;
+    const drawPage = ({ ir, level, name }: { ir: ResolvedPlan; level: number; name?: string }, i: number) => {
+      if (levels.length) drawStorey(level);
+      const scene = drawScene(
+        ir,
+        opts,
+        runtime,
+        work,
+        sheetTableNodes,
+        arrivals?.get(level),
+        captions?.[i],
+        walks,
+        words,
+        true,
+      );
+      if (!whole) offerScene(ir, opts, runtime, scene);
+      return { level, ...(name !== undefined ? { name } : {}), svg: renderPage(i, scene), scene };
+    };
+    if (levels.length) pages = levels.map(drawPage);
+    ({ scene, svg } = pages?.[0] ?? drawPage({ ir, level: 0 }, 0));
   });
   if (work) work.openingTagTests += metered.used[1]!;
   // The room-label relocation the drawing counted, to where it stopped (`MAX_LABEL_WORK`), noted in
