@@ -60,6 +60,8 @@
     "!dist/compile-path.js.map",
     "!dist/describe-path.js",
     "!dist/describe-path.js.map",
+    "!dist/inspect-path.js",
+    "!dist/inspect-path.js.map",
     "!dist/first-use-path.js",
     "!dist/first-use-path.js.map",
     "!dist/actions-path.js",

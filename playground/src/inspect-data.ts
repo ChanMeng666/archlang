@@ -1,7 +1,7 @@
 /** Join replay parts by resolved identity within a storey, never by label or ID alone. */
 import { outsideConnectors } from "../../site-shared/outside-connectors.js";
 import type { PlanNode, SceneSummary, Statement } from "archlang";
-import { fmtMm, wallCentrelineLength } from "archlang/review";
+import { fmtMm, wallCentrelineLength } from "archlang/inspect-path";
 import { TERRAIN_PART } from "@chanmeng666/archlang-3d";
 import type { Box, Level, Mesh3D, MeshNode, NodeKind, Scene3D, Storey, Vec3 } from "@chanmeng666/archlang-3d";
 

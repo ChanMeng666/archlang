@@ -11,6 +11,9 @@
  * `preview`. It lives in the CLI layer and is pure apart from that (no I/O, no time, no
  * randomness), so the same source always yields the same SVG bytes.
  *
+ * The playground loads this sheet for Checks. Its 3D inspector reads measurements from
+ * `src/inspect-path.ts` independently of this entry's lint pass.
+ *
  * One mark per diagnostic, never merged: two warnings from one statement (a `for` body, a
  * component placed twice) are two marks. When several elements share the span, the mark is laid at the
  * one recorded as the diagnostic was raised, else the one its instance or a quoted id tells
@@ -39,10 +42,6 @@ import { displayExpectationReason } from "../diagnostics-format.js";
 import { xmlText } from "../text-safe.js";
 import { kindsWith } from "../elements/facets.js";
 import { maxOf } from "../many.js";
-
-// The 3D inspector shares this lazy review entry. Keep quantities off the drawing and describe paths.
-export { wallCentrelineLength } from "../analyze/quantities.js";
-export { fmtMm } from "../num-format.js";
 
 /** The sheet's own coordinate width; the root `width` scales it to the requested pixels. */
 export const REVIEW_SHEET_UNITS = 1600;
