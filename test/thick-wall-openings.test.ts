@@ -1,5 +1,6 @@
 /** A hosted opening reaches the room drawn to its wall face (RM9.691, #2608). */
-import { describe as suite, expect, it } from "vitest";
+import { describe as suite, expect, it, vi } from "vitest";
+import * as roomGeometry from "../src/analyze/rooms.js";
 import { compile, describe, lint, lintWithCoverage } from "../src/index.js";
 import { resolvePlan } from "../src/resolve-full.js";
 import { connectorConnection, DEFAULT_TOL, EXTERIOR_NODE, roomBox } from "../src/analyze.js";
@@ -387,4 +388,38 @@ suite("wall faces under rotations, reflections and both room orders", () => {
       }
     }
   });
+});
+
+it("resolves repeated inward swings with bounded work", () => {
+  const src = `plan "Repeated" {\nwall id=w exterior thickness 1000 { (0,0) (3040000,0) }
+for i in 0..1900 {
+  room at (i*1600,510) size 1600x2500
+  door at (i*1600 +800,0) width 800 wall w swing inward
+}
+}`;
+  const result = resolvePlan(src);
+  expect(result.diagnostics).toEqual([]);
+  const doors = result.ir!.elements.filter((e) => e.kind === "door");
+  expect(doors).toHaveLength(1900);
+  expect(doors.every((d) => d.swing === "in")).toBe(true);
+});
+
+it("reads the existing thin-wall floor shapes without rebuilding each room for every swing", () => {
+  const boxes = vi.spyOn(roomGeometry, "roomBox");
+  try {
+    const result = resolvePlan(`plan "Thin" {
+wall id=w exterior thickness 200 { (0,0) (51200,0) }
+for i in 0..32 {
+  room at (i*1600,100) size 1600x2500
+  door at (i*1600 +800,0) width 800 wall w swing inward
+}
+}`);
+    expect(result.diagnostics).toEqual([]);
+    const doors = result.ir!.elements.filter((e) => e.kind === "door");
+    expect(doors).toHaveLength(32);
+    expect(doors.every((d) => d.swing === "in")).toBe(true);
+    expect(boxes.mock.calls.length).toBeLessThanOrEqual(32);
+  } finally {
+    boxes.mockRestore();
+  }
 });

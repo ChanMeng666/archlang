@@ -92,7 +92,7 @@
               "min": {
                 "type": "integer",
                 "minimum": 0,
-                "description": "Minimum windows (defaults to 1 when `windows` is present, so a room with none is `min: 0, max: 0`)."
+                "description": "Minimum windows. Defaults to 1, or to 0 when max is 0."
               },
               "max": {
                 "type": "integer",

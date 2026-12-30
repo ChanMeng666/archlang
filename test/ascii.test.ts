@@ -420,6 +420,108 @@ describe("ascii backend — a name takes the cells a terminal draws it in (card 
     expect(whole).toBeGreaterThanOrEqual(4); // written whole on the wide grids, in both rooms
   });
 
+  it("reserves one cell per marked letter and two per composite emoji on a 24-cell row", () => {
+    const one = ["กิ", "بَ", "בּ", "نَّ", "e\u0301", "क्"];
+    const two = [
+      "का",
+      "น้ำ",
+      "🐈‍⬛",
+      "🙂‍↔️",
+      "🙂‍↕️",
+      "किं",
+      "👩‍💻",
+      "👍🏽",
+      "👨‍👩‍👧‍👦",
+      "👩🏾‍🔧",
+      "🏳️‍🌈",
+      "🇯🇵",
+      "1️⃣",
+      "カ\u3099",
+      "가",
+    ];
+    for (const name of [...one, ...two]) {
+      const plan =
+        'plan "P" { room at (0,0) size 4000x2000 label "' + name + '" walls from rooms exterior 200 partition 100 }';
+      const row = draw(plan, 24, "ascii").find((line) => line.includes(name))!;
+      const left = one.includes(name) ? 10 : 9;
+      expect(row.replaceAll(/[\u2066-\u2069]/g, "")).toBe("||" + " ".repeat(left) + name + " ".repeat(9) + "||");
+    }
+  });
+
+  it("reserves the full run of cells for a base with two spacing marks", () => {
+    const plan = 'plan "P" { room at (0,0) size 4000x2000 label "महिलाः" walls from rooms exterior 200 partition 100 }';
+    expect(draw(plan, 24, "ascii")).toContain("||       महिलाः       ||");
+  });
+
+  it("isolates each visible RTL name from the partition and its neighbour, including a cut name", () => {
+    const pair = (a: string, b: string) =>
+      'plan "Pair" { room at (0,0) size 3000x2000 label "' +
+      a +
+      '" room at (3000,0) size 3000x2000 label "' +
+      b +
+      '" walls from rooms exterior 200 partition 100 }';
+    const iso = (s: string) => `\u2068${s}\u2069`;
+    const expected = (a: string, b: string) => "||         " + a + "          ||         " + b + "          ||";
+    expect(draw(pair("אב", "גד"), 48, "ascii")).toContain(expected(iso("אב"), iso("גד")));
+    expect(draw(pair("AB", "גד"), 48, "ascii")).toContain(expected("AB", iso("גד")));
+    for (const [a, b] of [
+      ["חדר 12", "חדר 34"],
+      ["غرفة 12", "غرفة 34"],
+      ["A אב", "B גד"],
+      ["אב", "אב"],
+    ] as const) {
+      const line = draw(pair(a, b), 48).find((r) => r.includes(a))!;
+      expect(
+        line
+          .split("││")
+          .slice(1, 3)
+          .map((s) => s.trim()),
+      ).toEqual([iso(a), iso(b)]);
+    }
+    const cut = draw(pair("אב".repeat(30), "A"), 24, "ascii").join("\n");
+    expect(cut).toMatch(/\u2068[אב]+~\u2069/);
+    for (const name of ["AB", "厅", "室", "한"]) {
+      expect(draw(pair(name, name), 48, "ascii")).toContain(expected(name, name));
+    }
+  });
+
+  it("isolates Arabic numbers on both sides of the partition", () => {
+    const pair =
+      'plan "Pair" { room at (0,0) size 3000x2000 label "١٠١" room at (3000,0) size 3000x2000 label "١٠٢" ' +
+      "walls from rooms exterior 200 partition 100 }";
+    expect(draw(pair, 48, "ascii")).toContain(
+      "||         \u2068١٠١\u2069         ||         \u2068١٠٢\u2069         ||",
+    );
+  });
+
+  it("removes authored bidi controls before measuring a TXT name and supplies only its own pair", () => {
+    const row = (name: string) =>
+      draw(
+        'plan "P" { room at (0,0) size 4000x2000 label "' + name + '" walls from rooms exterior 200 partition 100 }',
+        24,
+        "ascii",
+      );
+    for (const ch of "\u0600\u0601\u0602\u0603\u0604\u0605٠١٢٣٤٥٦٧٨٩\u066b\u066c\u06dd") {
+      expect(row(ch)).toContain("||          \u2068" + ch + "\u2069         ||");
+    }
+    expect(row("\u{10800}")).toContain("||          \u2068\u{10800}\u2069         ||");
+    const clean = "||         \u2068אב\u2069         ||";
+    expect(row("א\u2069ב")).toContain(clean);
+    expect(row("א\u2029ב")).toContain(clean);
+    expect(row("א\u2067ב")).toContain(clean);
+    expect(row("12\u200f")).toContain("||         12         ||");
+    const controls = "\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069";
+    expect(row("א" + controls + "ב")).toContain(clean);
+    expect(row(controls).join("\n")).not.toMatch(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/);
+    expect(row("اتاق\u200cخواب")).toContain("||      \u2068اتاق\u200cخواب\u2069      ||");
+  });
+
+  it("uses the room id when direction controls leave no name to draw", () => {
+    const plan =
+      'plan "P" { room id=west at (0,0) size 4000x2000 label "\u2066\u2069" walls from rooms exterior 200 partition 100 }';
+    expect(draw(plan, 24, "ascii")).toContain("||        west        ||");
+  });
+
   it("the reported plan", () => {
     const row = draw(two("主卧室", "卫生间"), 50).find((l) => l.includes("主"))!;
     expect(row).toBe("││       主卧室         ││        卫生间        ││");

@@ -56,7 +56,19 @@ import {
 } from "./io.js";
 import { parseFixRefactor, relativeRoom, roomDiff } from "./refactor-room.js";
 import { closest } from "../expr.js";
-import { readGuarded, sha256Hex, withGuardedSource } from "./source-hash.js";
+import { type GuardedSource, invalidText, readGuarded, sha256Hex, withGuardedSource } from "./source-hash.js";
+
+/** A preview can contain decoder substitutions. Its source hash still identifies the original bytes. */
+function sourceRevision(read: GuardedSource) {
+  return read.lossless ? { source_hash: read.hash } : { source_hash: read.hash, lossless: false };
+}
+
+/** Keep stdout usable as source, including when a failed edit echoes its input. */
+function writeSourceStdout(io: CliIo, args: Args, read: GuardedSource, text: string): void {
+  if (!read.lossless && !args.quiet)
+    io.stderr.write("⚠ Invalid UTF-8 in input. Source on stdout may contain replacement characters (U+FFFD).\n");
+  io.stdout.write(text);
+}
 
 // ---------------------------------------------------------------------------
 // ast / complete
@@ -164,13 +176,13 @@ export function cmdFmt(args: Args, io: CliIo): number {
         parsed,
         changed,
         formatted,
-        source_hash: read.hash,
+        ...sourceRevision(read),
         output_hash: sha256Hex(formatted),
         ...refusal,
       });
     } else {
       // The source still goes to stdout on a refusal, so `fmt a.arch > b.arch` never empties b.
-      io.stdout.write(formatted);
+      writeSourceStdout(io, args, read, formatted);
       note();
     }
     return parsed ? EXIT.OK : EXIT.USER;
@@ -231,13 +243,13 @@ export function cmdRepair(args: Args, io: CliIo): number {
         changes: error ? [] : r.changes,
         unresolved: error ? [{ id: "plan", reason: `${error.code} — ${error.message}` }] : r.unresolved,
         source: output,
-        source_hash: read.hash,
+        ...sourceRevision(read),
         output_hash: sha256Hex(output),
       });
       return error ? EXIT.USER : EXIT.OK;
     }
     if (errors.length) {
-      if (!fileOutput) io.stdout.write(source);
+      if (!fileOutput) writeSourceStdout(io, args, read, source);
       if (!args.quiet) {
         const inputErrors = !r.changed && !world.moved ? errors : repairErrors(source, inputWorld).errors;
         const inputError = inputErrors[0];
@@ -265,7 +277,7 @@ export function cmdRepair(args: Args, io: CliIo): number {
       if (!args.quiet)
         io.stderr.write(`✓ ${input} → ${target} (${r.changes.length} change${r.changes.length === 1 ? "" : "s"})\n`);
     } else {
-      io.stdout.write(text);
+      writeSourceStdout(io, args, read, text);
     }
     if (!args.quiet) {
       for (const c of r.changes) {
@@ -469,7 +481,7 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
     if (backup) out.backup = backup;
     if (diff) out.diff = diff;
     // The revision handles (`src/cli/source-hash.ts`): what was read, and what landed in the target.
-    out.source_hash = read.hash;
+    Object.assign(out, sourceRevision(read));
     if (wrote && target !== "-") out.written_hash = sha256Hex(current);
     // The fixed text's own revision (what `diff` produces): `written_hash` when it was written here.
     out.output_hash = sha256Hex(current);
@@ -478,7 +490,7 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
     if (unfixedWarnings.length) out.unfixedWarnings = unfixedWarnings;
     emitJson(io, out);
   } else {
-    if (target === "-" && !args.dryRun) io.stdout.write(current);
+    if (target === "-" && !args.dryRun) writeSourceStdout(io, args, read, current);
     if (!args.quiet) {
       if (diff) io.stderr.write(diff);
       for (const c of changeLog) io.stderr.write(`  ${c}\n`);
@@ -512,7 +524,7 @@ function fixRefactor(
   args: Args,
   io: CliIo,
   input: string,
-  read: Exclude<ReturnType<typeof readGuarded>, { code: number }>,
+  read: GuardedSource,
   world: ReturnType<typeof writeBackWorld>,
 ): number {
   for (const flag of ["unsafe", "force"] as const)
@@ -524,11 +536,12 @@ function fixRefactor(
     if (args._.length !== 1) return usageErrorFor(io, "fix", "relative-room takes exactly one input file");
     if (target === "-" && args.backup)
       return usageErrorFor(io, "fix", "--backup needs a file to back up, but the target is stdout");
+    if (!read.lossless) return invalidText(io, args, input, read.hash);
   }
   const { source } = read;
   const r =
     request.kind === "relative-room"
-      ? relativeRoom(source, request.name, { world }, read.lossless)
+      ? relativeRoom(source, request.name, { world })
       : refactor(source, request, { world });
   const label = args.refactor ?? "";
 
@@ -550,7 +563,7 @@ function fixRefactor(
                     : diagnostics.map((d) => diagnosticToJson(source, d)),
               }
             : {}),
-          source_hash: read.hash,
+          ...sourceRevision(read),
         },
         r.reason === "compile-error" && r.side === "before" ? "source" : "arguments",
       );
@@ -599,12 +612,12 @@ function fixRefactor(
     };
     if (backup) out.backup = backup;
     out.diff = diff;
-    out.source_hash = read.hash;
+    Object.assign(out, sourceRevision(read));
     if (wrote && target !== "-") out.written_hash = sha256Hex(r.source);
     out.output_hash = sha256Hex(r.source);
     emitJson(io, out);
   } else {
-    if (target === "-" && wrote) io.stdout.write(r.source);
+    if (target === "-" && wrote) writeSourceStdout(io, args, read, r.source);
     if (!args.quiet) {
       io.stderr.write(diff);
       const proof =
@@ -710,7 +723,7 @@ export function cmdFinish(args: Args, io: CliIo): number {
     if (backup) out.backup = backup;
     if (diff) out.diff = diff;
     out.source = r.source;
-    out.source_hash = read.hash;
+    Object.assign(out, sourceRevision(read));
     if (wrote && target !== "-") out.written_hash = sha256Hex(r.source);
     // `source`'s own revision, for a caller that writes it: `written_hash` when it was written here.
     out.output_hash = sha256Hex(r.source);
@@ -718,7 +731,7 @@ export function cmdFinish(args: Args, io: CliIo): number {
   } else {
     if (cycle && !args.quiet) io.stderr.write(`  ${cycle}\n`);
     if (!ok) emitDiagnosticsHuman(io, source, errors, args.quiet);
-    if (target === "-" && !args.dryRun) io.stdout.write(r.source);
+    if (target === "-" && !args.dryRun) writeSourceStdout(io, args, read, r.source);
     if (!args.quiet) {
       if (diff) io.stderr.write(diff);
       for (const c of r.changes)
@@ -784,7 +797,7 @@ export function cmdReroll(args: Args, io: CliIo): number {
           ok: false,
           complete,
           diagnostics: diagnostics.map((d) => diagnosticToJson(source, d)),
-          source_hash: read.hash,
+          ...sourceRevision(read),
         };
         emitJson(
           io,
@@ -855,7 +868,7 @@ export function cmdReroll(args: Args, io: CliIo): number {
     }
 
     if (args.json) {
-      emitJson(io, { ok: true, suggestions, complete, source_hash: read.hash });
+      emitJson(io, { ok: true, suggestions, complete, ...sourceRevision(read) });
     } else if (!args.quiet) {
       if (!complete) budgetNote();
       if (suggestions.length === 0) io.stdout.write("no reroll suggestions\n");

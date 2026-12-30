@@ -75,3 +75,39 @@ it("bounds the name and the number of surfaces in the explanation", () => {
   expect(msg).toContain("slanted edge");
   expect(msg.length).toBeLessThan(600);
 });
+
+it.each([33554433, -33554433])("checks bounds only for a resolved void ring at x=%i", (end) => {
+  const codes = (x: number) =>
+    compile(`plan "P" { grid 0 void polygon (0,0) (${end},0) (${x},3700) (0,3700) }`).diagnostics.map((d) => d.code);
+  expect(codes(Math.sign(end) * 3200)).toEqual(["E_VOID_POLY"]);
+  expect(codes(end)).toEqual(["E_OUT_OF_RANGE"]);
+});
+
+it.each([
+  ["polygon (0,0) (0,5000) (1000,5000) (1000,0) rail top", "E_VOID_RAIL"],
+  ["polygon (0,0) (0,5000) (1000,5000) (1000,0) rail 5", "E_VOID_RAIL"],
+  ["at (0,0) size 0x1200", "E_VOID_SIZE"],
+  ["at (0,0) size 1200x1200 rail 2", "E_VOID_RAIL"],
+])("quotes a bounded void name for %s", (body, code) => {
+  const src = `plan "P" { grid 0 void id=${"w".repeat(60_000)} ${body} }`;
+  const errors = compile(src).diagnostics.filter((d) => d.code === code);
+  expect(errors).toHaveLength(1);
+  const msg = errors[0]!.message;
+  expect(msg.length).toBeLessThan(600);
+  expect(msg).toContain(`Void "${"w".repeat(200)}…"`);
+});
+
+it("names an excluded slanted void at this hole and accepts its horizontal and vertical replacement", () => {
+  const gap = (ring: string) => courtyard(`void id=well polygon ${ring}`);
+  const message = (src: string) => {
+    const errors = compile(src).diagnostics.filter((d) => d.severity === "error");
+    expect(errors.map((e) => e.code)).toEqual(["E_VOID_POLY", "E_ROOMS_NOT_TILING"]);
+    return errors[1]!.message;
+  };
+  const bad = gap("(1000,1000) (4000,1000) (3500,4000) (1000,4000)");
+  expect(message(bad)).toContain('void "well" has a slanted edge');
+  expect(message(bad.replaceAll("well", "w".repeat(60_000))).length).toBeLessThan(600);
+  expect(message(gap("(0,0) (1000,0) (1000,1000) (0,500)"))).not.toContain("well");
+  expect(compile(gap("(1000,1000) (2500,1000) (4000,1000) (4000,4000) (1000,4000)")).errors).toEqual([]);
+  expect(compile(courtyard("void id=well at (1000,1000) size 3000x3000")).errors).toEqual([]);
+});

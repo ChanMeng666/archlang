@@ -47,6 +47,7 @@
 import type { ComponentDef, PlanNode, Statement } from "../ast.js";
 import { exprChildren } from "../cursor.js";
 import { statementBodies, statementExprs } from "../cursor-walk.js";
+import { measuredRingAreaMm2 } from "../geometry/room-ring.js";
 import { DOOR_LIFTS } from "../grammar/tokens.js";
 import { lex, type Token } from "../lexer.js";
 import { pushAll } from "../many.js";
@@ -116,6 +117,8 @@ export interface TransformDraft {
     fixed: string[];
     /** Names nothing that scales or stays reads (a label, a condition): left as written. */
     unread: string[];
+    /** Names that follow scaling without a numeric edit in their declaration, including derived areas. */
+    follows: string[];
   };
   changes: ScaledNumber[];
   /**
@@ -250,7 +253,7 @@ const KINDS: Readonly<Record<string, Readonly<Record<string, Cls>>>> = {
   door: { default: "-", at: "P", lift: "F" },
   window: { default: "-", at: "P" },
   opening: { default: "-", at: "P" },
-  furniture: { default: "-", size: "F" },
+  furniture: { default: "-", size: "F", allow: "-", within: "F" },
   dim: { default: "S", offset: "F", radius: "-", diameter: "-" },
   column: { default: "-", size: "F" },
   stair: { default: "-", size: "F" },
@@ -437,6 +440,8 @@ interface Literal {
   end: number;
   text: string;
   v: number;
+  /** The top-level declaration this literal belongs to, independent of which names read it. */
+  topLet?: string;
   /** For a `size` of one room: the coordinate the compiler put its near edge at. */
   base?: Signed;
   /** For a `clear` size of one room: that side of the room between the wall centrelines, as the compiler made it. */
@@ -704,6 +709,7 @@ class Reader {
   /** The names of the component being read, and over them the parameters of the function being read. */
   private scope: Scope | undefined;
   private fnScope: Map<string, number> | undefined;
+  private topLet: string | undefined;
   private readonly owners: Owner[];
   private i = 0;
   private end = 0;
@@ -868,7 +874,7 @@ class Reader {
       );
     const v = this.degrees.fresh();
     this.degrees.bare.add(v);
-    this.literals.push({ lit: { token, start, end, text, v }, v });
+    this.literals.push({ lit: { token, start, end, text, v, topLet: this.topLet }, v });
     return v;
   }
 
@@ -1363,7 +1369,9 @@ class Reader {
       return;
     }
     this.expect("equals");
+    if (isLet && !this.scope) this.topLet = name.value;
     this.degrees.union(this.nameVar(name.value), this.expr(), line);
+    this.topLet = undefined;
   }
 
   private readSet(): void {
@@ -1427,7 +1435,7 @@ class Reader {
 
 function collect(
   body: readonly Statement[],
-  lets: Map<string, number>,
+  lets: Map<string, boolean>,
   functions: Map<string, readonly string[]>,
   bound: Set<string>,
   top: boolean,
@@ -1438,27 +1446,17 @@ function collect(
       if (s.value.t === "fnlit") {
         functions.set(s.name, s.value.params);
         for (const p of s.value.params) bound.add(p);
-      } else if (top) lets.set(s.name, (lets.get(s.name) ?? 0) + 1);
+      } else if (top) lets.set(s.name, false);
     } else if (s.kind === "for") bound.add(s.varName);
     for (const inner of statementBodies(s)) collect(inner, lets, functions, bound, false);
   }
-}
-
-/** The area of a ring of points. */
-function ringArea(points: ReadonlyArray<{ x: number; y: number }>): number {
-  let twice = 0;
-  points.forEach((p, i) => {
-    const q = points[(i + 1) % points.length]!;
-    twice += p.x * q.y - q.x * p.y;
-  });
-  return Math.abs(twice) / 2;
 }
 
 /** A void's or a stair's floor area. */
 export function footprint(el: ResolvedElement): number {
   if (el.kind === "void")
     return el.poly
-      ? ringArea(el.poly)
+      ? measuredRingAreaMm2(el.poly)
       : el.parts
         ? el.parts.reduce((sum, p) => sum + p.size.w * p.size.h, 0)
         : el.size.w * el.size.h;
@@ -1578,7 +1576,8 @@ export function scaleSource(source: string, scale: string): TransformDraft | Tra
     };
   const { tokens } = lex(source);
 
-  const topLets = new Map<string, number>();
+  // A name's degree says how it is used. Only an edit in its own declaration counts as a rewrite.
+  const topLets = new Map<string, boolean>();
   const functions = new Map<string, readonly string[]>();
   const bound = new Set<string>();
   collect(plan.body, topLets, functions, bound, true);
@@ -1600,6 +1599,7 @@ export function scaleSource(source: string, scale: string): TransformDraft | Tra
     let fixed = 0;
     let rounded = 0;
     const change = (lit: Literal, to: string): void => {
+      if (lit.topLet !== undefined && topLets.has(lit.topLet)) topLets.set(lit.topLet, true);
       const { line, col, start } = lit.token;
       changes.push({ line, col: col + lit.start - start, from: lit.text, to, start: lit.start, end: lit.end });
     };
@@ -1712,10 +1712,14 @@ export function scaleSource(source: string, scale: string): TransformDraft | Tra
     const scaled: string[] = [];
     const stays: string[] = [];
     const unread: string[] = [];
+    const follows: string[] = [];
     for (const name of [...topLets.keys()].sort()) {
       const v = reader.names.get(name);
       const degree = v === undefined ? undefined : reader.degrees.get(v);
-      (degree === undefined ? unread : degree === 0 ? stays : scaled).push(name);
+      if (topLets.get(name)) scaled.push(name);
+      else if (degree === undefined) unread.push(name);
+      else if (degree === 0) stays.push(name);
+      else follows.push(name);
     }
     return {
       ok: true,
@@ -1727,7 +1731,7 @@ export function scaleSource(source: string, scale: string): TransformDraft | Tra
         rounded,
         grid_mm: plan.grid > 0 ? plan.grid : 0,
       },
-      lets: { scaled, fixed: stays, unread },
+      lets: { scaled, fixed: stays, unread, follows },
       changes: changes.map(({ line, col, from, to }) => ({ line, col, from, to })),
       unchecked: changes
         .filter((c) => dead.some(([from, to]) => c.start >= from && c.start < to))

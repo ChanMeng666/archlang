@@ -17,7 +17,8 @@
  *  2. on a major-arc host, the side `swing into` chooses is the side the leaf is drawn on;
  *  3. the three call sites that already used the tangent (`site.ts` `windowFacingPage`,
  *     `analyze.ts` `doorFacesBalcony`, `unchained-openings.ts` `unchainedOpenings`) compute what they
- *     computed before, bit for bit, on straight AND arc hosts. The corpus-level half of
+ *     computed before on ordinary straight and arc hosts. Thick window hosts have an
+ *     independent floor-depth check below. The corpus-level half of
  *     that claim is the examples' byte-identity pin (`test/byte-identity-baseline.ts`),
  *     which every example reaching these sites is in.
  */
@@ -163,7 +164,7 @@ suite("the arc family discriminates", () => {
   });
 });
 
-const TANGENT_SITES_TITLE = "the three tangent call sites compute what they computed before, on $host hosts";
+const TANGENT_SITES_TITLE = "the three tangent call sites on $host hosts";
 suite.each(TANGENT_SITE_FAMILIES)(TANGENT_SITES_TITLE, ({ cases, roomSeed }) => {
   it("`doorFacesBalcony` (analyze.ts): d = max(thickness, 1)", () => {
     for (const { seg, at } of cases) {
@@ -191,7 +192,7 @@ suite.each(TANGENT_SITE_FAMILIES)(TANGENT_SITES_TITLE, ({ cases, roomSeed }) => 
     }
   });
 
-  it("`windowFacingPage` (site.ts): the whole function against its pre-migration body", () => {
+  it("`windowFacingPage` (site.ts): legacy thin walls and known floor depths on thick walls", () => {
     // The pre-migration function, verbatim except for its name. A polygon host room and
     // the room-less case both fall through to the probe, which is what this exercises.
     function before(
@@ -232,6 +233,8 @@ suite.each(TANGENT_SITE_FAMILIES)(TANGENT_SITES_TITLE, ({ cases, roomSeed }) => 
 
     const r = rng(roomSeed);
     let probed = 0;
+    let thick = 0;
+    let shallow = 0;
     for (const { seg, at } of cases) {
       // A room on one side of the wall only, as a polygon (so it falls through to the probe),
       // and a rectangle elsewhere so the rooms map is never trivially a single entry. On an
@@ -260,8 +263,25 @@ suite.each(TANGENT_SITE_FAMILIES)(TANGENT_SITES_TITLE, ({ cases, roomSeed }) => 
         ["r", { x: at.x + 90000, y: at.y + 90000, w: 1000, h: 1000 }],
       ]);
       const centre = { x: at.x + (r() - 0.5) * 8000, y: at.y + (r() - 0.5) * 8000 };
+      // This strip begins at 0.5 mm on the chosen side and ends at reach.
+      // Its depth alone decides whether the near sample lies inside. If it
+      // misses, a full thickness would miss too. No point-in-ring oracle.
+      const inside = reach >= seg.thickness / 2 + 1;
+      const outward = Math.abs(n.x) > Math.abs(n.y) ? (side * n.x > 0 ? "W" : "E") : side * n.y > 0 ? "N" : "S";
+      const fallback =
+        Math.abs(seg.a.y - seg.b.y) <= Math.abs(seg.a.x - seg.b.x)
+          ? at.y <= centre.y
+            ? "N"
+            : "S"
+          : at.x <= centre.x
+            ? "W"
+            : "E";
+      if (seg.thickness >= 400) {
+        thick++;
+        if (inside && reach < seg.thickness && outward !== fallback) shallow++;
+      }
       for (const room of [box, null]) {
-        const want = before(at, room, seg, centre, rooms);
+        const want = seg.thickness < 400 ? before(at, room, seg, centre, rooms) : inside ? outward : fallback;
         expect(windowFacingPage(at, room, seg, centre, rooms)).toBe(want);
         const { plus, minus } = wallFaceProbes(seg, at, Math.max(seg.thickness, 1));
         if (pointInRoomBox(plus, box) !== pointInRoomBox(minus, box)) probed++;
@@ -269,6 +289,8 @@ suite.each(TANGENT_SITE_FAMILIES)(TANGENT_SITES_TITLE, ({ cases, roomSeed }) => 
     }
     // The probe itself decided a real share of the cases (not only the fallback).
     expect(probed).toBeGreaterThan(cases.length / 2);
+    expect(thick).toBeGreaterThan(40);
+    expect(shallow).toBeGreaterThan(0);
   });
 });
 

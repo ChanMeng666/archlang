@@ -172,7 +172,7 @@ runs:
 
         total_rendered=0
         total_failed=0
-        fatal=0
+        declare -a errors=()
         declare -a touched=()
 
         for index in "${!files[@]}"; do
@@ -193,32 +193,20 @@ runs:
           code=$?
           set -e
 
-          # Exit-code policy (arch md: 0 ok / 2 user-source error / 1 IO / 3 usage):
-          #   0            → ok.
-          #   2            → a block failed to compile. With error-svg an error card was
-          #                  still written and the block rewritten, so this is NOT fatal;
-          #                  without it the block was left as a fence — fail so it is noticed.
-          #   1 / 3        → IO / usage error — always fatal.
-          case "$code" in
-            0) ;;
-            2) [ "${INPUT_ERROR_SVG}" = "true" ] || fatal=1 ;;
-            *) fatal=1 ;;
-          esac
-
-          # Tally rendered / failed blocks from the --json summary on stdout. Use a
-          # command substitution (not `read`, which returns non-zero at a newline-less
-          # EOF and would trip `set -e`); node emits "<rendered> <failed>".
-          if [ -n "$out" ]; then
-            counts=$(printf '%s' "$out" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s);const ok=(j.images||[]).filter(i=>i.ok).length;const bad=(j.images||[]).length-ok;process.stdout.write(ok+" "+bad);}catch{process.stdout.write("0 0");}});')
-            total_rendered=$((total_rendered + ${counts%% *}))
-            total_failed=$((total_failed + ${counts##* }))
-            if [ "${INPUT_IN_PLACE}" = "true" ]; then
-              # The files this run changed: the Markdown when its text changed, and each image
-              # whose bytes changed (`changed`, `updated_images` in the --json result).
-              while IFS= read -r p; do
-                [ -n "$p" ] && touched+=("$p")
-              done < <(printf '%s' "$out" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s);const l=[...(j.updated_images||[])];if(j.changed)l.push(j.output);process.stdout.write(l.join("\n"));}catch{}});')
-            fi
+          # Only a block report can mean exit 2 produced error cards. A file
+          # refusal (e.g. invalid UTF-8) has an error instead of images.
+          summary=$(printf '%s' "$out" | node "$GITHUB_ACTION_PATH/report.mjs" "$f" "$code")
+          if [ "$summary" = skip ]; then continue; fi
+          read -r rendered failed error <<< "$summary"
+          if [ -n "$error" ]; then errors+=("$error"); fi
+          total_rendered=$((total_rendered + rendered))
+          total_failed=$((total_failed + failed))
+          if [ "${INPUT_IN_PLACE}" = "true" ]; then
+            # The files this run changed: the Markdown when its text changed, and each image
+            # whose bytes changed (`changed`, `updated_images` in the --json result).
+            while IFS= read -r p; do
+              [ -n "$p" ] && touched+=("$p")
+            done < <(printf '%s' "$out" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s);const l=[...(j.updated_images||[])];if(j.changed)l.push(j.output);process.stdout.write(l.join("\n"));}catch{}});')
           fi
         done
 
@@ -234,7 +222,7 @@ runs:
         # In-place with commit: commit only the files this run changed, and only when there
         # are any, so a push that did not change a plan makes no commit.
         # Not when the job is about to fail: a broken run commits nothing.
-        if [ "${INPUT_IN_PLACE}" = "true" ] && [ "${INPUT_COMMIT}" = "true" ] && [ ${#touched[@]} -gt 0 ] && [ "${fatal}" -eq 0 ]; then
+        if [ "${INPUT_IN_PLACE}" = "true" ] && [ "${INPUT_COMMIT}" = "true" ] && [ ${#touched[@]} -gt 0 ] && [ ${#errors[@]} -eq 0 ]; then
           if ! git symbolic-ref -q HEAD > /dev/null; then
             echo "::error::arch-render: commit needs a branch checkout, and HEAD is detached (a pull_request event?). Run it on push, or set commit: \"false\"."
             exit 1
@@ -251,7 +239,7 @@ runs:
           fi
         fi
 
-        if [ "${fatal}" -ne 0 ]; then
-          echo "::error::arch-render: a block failed to render and error-svg is off (or an IO/usage error occurred)."
+        if [ ${#errors[@]} -gt 0 ]; then
+          printf '%s\n' "${errors[@]}"
           exit 1
         fi

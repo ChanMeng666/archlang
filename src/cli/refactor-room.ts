@@ -109,13 +109,7 @@ export function roomSummaryDifference(
   return d && { surface: "describe", ...d };
 }
 
-export function relativeRoom(
-  source: string,
-  name: string,
-  opts: AnalyzeOptions = {},
-  lossless = true,
-): RoomDone | RefactorRefusal {
-  if (!lossless) return refuse("unsupported-shape", "the source is not valid UTF-8, so rewriting would lose bytes");
+export function relativeRoom(source: string, name: string, opts: AnalyzeOptions = {}): RoomDone | RefactorRefusal {
   const bytes = utf8ByteLength(source);
   if (bytes > MODULE_CAP_BYTES) return refuse("too-large", `the plan is over ${MODULE_CAP_BYTES} bytes`);
   const original = compileUncached(source, opts);

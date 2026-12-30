@@ -247,6 +247,7 @@ export type {
   WindowCorner,
   RWindow,
   ROpening,
+  RClearAllow,
   RFurniture,
   RDim,
   RColumn,

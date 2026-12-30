@@ -57,7 +57,8 @@ import { r2 as round2 } from "./describe/shared.js";
 import { EDGE_EPS_MM, isMove, offsetPhrase } from "./diff-shape.js";
 import { chargeSteps, withStepMeter } from "./expr.js";
 import { costedOverlapIndex } from "./geometry/grid-index.js";
-import { effectiveVertices, polygonArea, polygonBounds, RING_READS_PER_STEP } from "./geometry/polygon.js";
+import { effectiveVertices, polygonBounds, RING_READS_PER_STEP } from "./geometry/polygon.js";
+import { measuredRingAreaMm2 } from "./geometry/room-ring.js";
 import { planeOf } from "./geometry/roof-plane.js";
 import { edgesOf, pairReads, slabAreas, slabBreaks, slabReads } from "./geometry/slab-area.js";
 import { idWritten } from "./id-deltas.js";
@@ -602,12 +603,21 @@ export function diffRoofs(before: RoofSide, after: RoofSide): RoofDiff {
             payReads(3 * e.ring.length);
             const ring = effectiveVertices(e.ring);
             const planes = planesOf(e);
-            roofs.push({ id: e.id, ring, area: polygonArea(ring), ...(planes ? { planes } : {}) });
+            roofs.push({ id: e.id, ring, area: measuredRingAreaMm2(ring), ...(planes ? { planes } : {}) });
           } else if (e.kind === "roof_window") {
             const { id, at, width, length, footprint: ring } = e;
             // A plugin's own `roof_window` may lack the fields the core reads: nothing to compare.
             if (!at || !Array.isArray(ring) || ring.length < 3) continue;
-            windows.push({ id, written: written(e), ring, area: polygonArea(ring), at, width, length, host: e.roof });
+            windows.push({
+              id,
+              written: written(e),
+              ring,
+              area: measuredRingAreaMm2(ring),
+              at,
+              width,
+              length,
+              host: e.roof,
+            });
           }
         }
         return { roofs, windows };

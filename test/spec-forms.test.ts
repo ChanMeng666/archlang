@@ -458,6 +458,14 @@ const POSITIVE: Snippet[] = [
         `  furniture id=tv tv_unit at (1250,4500) size 1500x400 facing b clear front 600`,
     ),
   },
+  {
+    keyword: "furniture",
+    note: "what may stand in a clear zone: `allow <kind> [within <mm>]`",
+    src: plan(
+      `${BOX}\n  room id=r1 at (0,0) size 8000x5000 uses bedroom\n` +
+        `  furniture id=b bed against r1.top offset 2000 clear front 700 allow bench clear sides 500 allow nightstand within 600`,
+    ),
+  },
 
   // --- dim -------------------------------------------------------------------
   {
