@@ -1379,6 +1379,7 @@ function resolveAllows(
   ctx: ResolveCtx,
   refuse: (message: string, span: Span) => void,
 ): RClearAllow[] {
+  chargeSteps(list.length);
   const out: RClearAllow[] = [];
   const seen = new Map<string, string>();
   for (const a of list) {

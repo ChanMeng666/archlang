@@ -49,8 +49,10 @@ lint, never solved.** Nothing here searches, and every case with no single answe
       | in <room> centered | in <room> anchor <a> [flush] [inset <mm>] )
       [size WxH] [label "…"]
       [rotate 0|90|180|270 | facing <id>]
-      [clear front <mm>] [clear sides <mm>]
+      [clear front <mm> [<allow>]…] [clear sides <mm> [<allow>]…]
       [in <room>]
+
+    <allow> = allow <kind> [within <mm>]
 
 `facing` is a new attribute keyword; `front` and `sides` are new enum values (`clear` is already a
 keyword, from `dim clear`). The parser accepts `rotate` and `facing` together so that resolve can
@@ -291,7 +293,7 @@ is explained one by one and a real defect is fixed, never blessed.
 | `E_FACING_CONFLICT` | `Furniture "<id>" states its turn twice, by facing and by rotate (or by against); keep one` |
 | `E_FACING_SYMMETRIC` | `A <category> has no front, so it cannot face anything; drop facing` |
 | `E_FACING_TRANSPOSED` | `Facing "<t>" puts the back of <category> "<id>" on its short side; write size <h>x<w>` |
-| `E_FURN_CLEAR` | `clear front / clear sides needs a positive depth in mm, or is written twice` |
+| `E_FURN_CLEAR` | `clear front / clear sides needs a positive depth in mm, or is written twice`; an `allow` names a kind twice, or `any` or `door`, or its `within` is not positive, is too large or is on `clear front` |
 | `E_FURN_AGAINST` (reused) | the §2 cases, each naming the room edge |
 
 Each has a catalogue entry in `src/error-catalog.ts` with an executed example, a span on the

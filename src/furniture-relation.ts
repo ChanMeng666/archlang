@@ -71,12 +71,12 @@ export function clearStrips(rect: BBox, turn: number | undefined, zone: "front" 
 /** Slack, in mm, for a reach that is `within` its distance but for rounding. */
 const WITHIN_EPS_MM = 1e-6;
 
-/** Whether `allow` lets `piece` stand in the strip `s` of a zone of `self` (ADR 0029 §4). The kinds match by
- *  family. `within` is measured from `self`'s back edge, along the strip, to the far end of what of `piece` is
+const familyOf = (word: string): string => FAMILY_OF.get(word) ?? word;
+
+/** Whether `allow`, by family, lets `piece` stand in the strip `s` of a zone of `self` (ADR 0029 §4). `within` is measured from `self`'s back edge, along the strip, to the far end of what of `piece` is
  *  beside it. */
-function letsIn(allow: readonly RClearAllow[], s: Strip, self: RFurniture, piece: RFurniture): boolean {
-  const family = (word: string): string => FAMILY_OF.get(word) ?? word;
-  const a = allow.find((x) => family(x.kind) === family(piece.category));
+function letsIn(allow: ReadonlyMap<string, RClearAllow>, s: Strip, self: RFurniture, piece: RFurniture): boolean {
+  const a = allow.get(familyOf(piece.category));
   if (a === undefined) return false;
   if (a.within === undefined) return true;
   const back = backEdgeOfDeg(self.rotate);
@@ -432,6 +432,12 @@ export function nearestColumn(
   return found && { measured, column: found };
 }
 
+/** The `within` that `piece`, of a kind the zone's `allow` names, must have passed to be what sets its depth. */
+export function passedWithin(f: RFurniture, zone: "front" | "sides", piece: RFurniture): number | undefined {
+  const family = familyOf(piece.category);
+  return f._clear?.[`${zone}Allow`]?.find((a) => familyOf(a.kind) === family)?.within;
+}
+
 /** The measured clear depth of a declared zone of `f`: the smallest of its strips (both
  *  sides for `sides`), and what set it. A piece the zone's `allow` lets in is no obstacle; `allowed` lists those
  *  nearer than `measured`, in source order, so it does not depend on the order obstacles are read in. The columns are read only when `allowance` has the steps for
@@ -457,7 +463,8 @@ export function measureClear(
   if (pairs && (pairs.stop || !pairs.take(Math.ceil((strips.length * obstacles) / RING_READS_PER_STEP)))) return null;
   const reads = strips.length * world.columns.length;
   const readable = reads === 0 || allowance.take(Math.ceil(reads / RING_READS_PER_STEP));
-  const allow = f._clear?.[`${zone}Allow`];
+  const written = world.furniture.length > 0 ? f._clear?.[`${zone}Allow`] : undefined;
+  const allow = written && new Map(written.map((a) => [familyOf(a.kind), a]));
   const passed: LetIn["passed"] = [];
   for (const s of strips) {
     const letIn = allow && { allows: (piece: RFurniture) => letsIn(allow, s, f, piece), passed };

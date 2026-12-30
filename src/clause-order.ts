@@ -22,6 +22,7 @@
 
 import { pendRefSpan } from "./id-spans.js";
 import type { Span } from "./diagnostics.js";
+import { ALLOW_WORDS } from "./grammar/tokens.js";
 import type { ID_AFTER_KIND_STATEMENTS, ORDER_FREE_STATEMENTS } from "./clause-order-lists.js";
 import { describeToken, type Token } from "./lexer.js";
 import type { ParseCtx } from "./registry.js";
@@ -277,12 +278,6 @@ export const ROOF_CLAUSE_EXAMPLES: Readonly<Record<string, string>> = {
   verge: "verge 500",
 };
 
-/**
- * The words read after a furniture `clear <zone> <mm>`, by {@link isClause}: `allow <kind>`, then `within <mm>`.
- * They belong to that zone, so they are no clauses of the statement and stand nowhere else.
- */
-export const ALLOW_WORDS = ["allow", "within"] as const;
-
 /** The words after `allow` that name no kind: the furniture statement's own clauses, and {@link ALLOW_WORDS}.
  *  `mirror` is a catalogued kind too; it is refused with the others, since it reads as the clause. */
 export const ALLOW_NO_KIND: ReadonlySet<string> = new Set([
@@ -293,6 +288,16 @@ export const ALLOW_NO_KIND: ReadonlySet<string> = new Set([
   "mirror",
   "clear",
   "in",
+  "id",
+  "at",
+  "against",
+  "segment",
+  "offset",
+  "side",
+  "centered",
+  "anchor",
+  "flush",
+  "inset",
   ...ALLOW_WORDS,
 ]);
 

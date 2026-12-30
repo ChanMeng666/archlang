@@ -173,6 +173,12 @@ suite("a clause that says what the plan already had, and a finding that asks whe
     expect(r.lock?.violations.map((v) => v.detail)).toEqual(["facing none → u"]);
     const both = impact(plan(SOFA), plan(`${SOFA} mirror clear front 600`), { lock: ["k"] });
     expect(both.lock?.violations.map((v) => v.detail)).toEqual(["mirrored; clear front none → 600 mm"]);
+    const held = `${SOFA} clear sides 700 allow side_table`;
+    const wider = impact(plan(held), plan(`${held} within 600`), { lock: ["k"] });
+    expect(wider.lock?.violations.map((v) => v.detail)).toEqual([
+      "clear sides 700 mm allow side_table → 700 mm allow side_table within 600 mm",
+    ]);
+    expect(impact(plan(held), plan(held), { lock: ["k"] }).lock?.violations).toEqual([]);
   });
 
   const ROUTE = "route id=k ped (0,6500) (3000,6500)";

@@ -2946,8 +2946,8 @@ checks the rest in closed form; it never searches for a layout.
   family. `within`, on `sides` only, is measured from the piece's back edge towards its front: the part of
   the allowed piece beside it must end inside that distance. Walls, columns and door swings always count, and
   a `clear front` with an `allow` does not silence `W_FURN_CLEARANCE` at any depth. Both words are read only on the line of the
-  word before them, and not before `=` or `(`, so write `within 600`, not `within (600)`. A clause word is no kind (`mirror`
-  included), and `allow any` and `allow door` are refused ([`E_FURN_CLEAR`](error-codes.md)).
+  word before them, and not before `=` or `(`, so write `within 600`, not `within (600)`. A clause word is no kind (`at` and
+  `mirror` included), and `allow any` and `allow door` are refused ([`E_FURN_CLEAR`](error-codes.md)).
 
 Each clause shows in `describe()` only when written (`relation`, `facing`, `clear`). Undeclared,
 lint still reports a chair at a table or desk in the same room drawn with its back to it
