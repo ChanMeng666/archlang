@@ -670,7 +670,9 @@ export function furnishStage(
       }
       // A relational room (`right-of a …`) is furnished as an absolute one is: rooms are placed
       // before any furniture resolves (ADR 0028 §1), so `in <room> anchor` reads its final box.
+      const reportedUses = new Set<UseKind>();
       const groups = groupsFor(uses, (use, missing) => {
+        reportedUses.add(use);
         note(
           room,
           `the ${use} pieces were left out of ${said(room)} — ${code(missing)} did not reach the search because earlier uses took the ${MAX_PIECES_PER_ROOM} slots in the initial proposal`,
@@ -726,14 +728,31 @@ export function furnishStage(
         if (!n && d.exhausted) return `the room's check budget ran out before testing ${piece} separately`;
         return `furnish tried ${n} position${n === 1 ? "" : "s"} for ${piece} separately. The checks would raise ${d.codes?.join(", ")}, which the plan does not have now`;
       };
-      /** The uses left out of a room that was furnished: each is reported, never scattered. */
-      const leftOut = (dropped: readonly Dropped[]): void => {
-        for (const d of dropped)
-          note(
-            room,
-            `the ${d.use} pieces were left out of ${said(room)} — ${d.codes || d.exhausted ? trials(d) : nowhere(d.item, d.use)}`,
-            d.codes ?? undefined,
+      /** Keep the failed item's own geometry or checks, even when the room is empty. */
+      const leftOut = (dropped: readonly Dropped[], kept: readonly Placed[]): void => {
+        const empty = kept.length === 0;
+        for (const d of dropped) {
+          reportedUses.add(d.use);
+          const why = d.codes || d.exhausted ? trials(d) : nowhere(d.item, d.use);
+          const where =
+            empty && uses.length === 1 && !d.codes && !d.exhausted
+              ? ""
+              : `the ${d.use} pieces were left out of ${said(room)} — `;
+          note(room, where + why + (empty ? " — the room was left empty" : ""), d.codes ?? undefined);
+        }
+        // A shared requirement (bath and WC) enters the union just once. Its
+        // other use may have no separate group or candidate failure to report.
+        for (const use of uses) {
+          if (reportedUses.has(use)) continue;
+          const missing = (FURNISH_TABLE[use] ?? []).filter(
+            (i) => i.required && !kept.some((p) => p.item.category === i.category),
           );
+          if (missing.length)
+            note(
+              room,
+              `the ${use} use of ${said(room)} still needs ${code(missing.map((i) => i.category))} shared with another use`,
+            );
+        }
       };
 
       /**
@@ -787,7 +806,7 @@ export function furnishStage(
         };
       };
 
-      const settle = (room: RRoom, uses: UseKind[], placed: Placed[], leftOutNotes: () => void): void => {
+      const settle = (room: RRoom, uses: UseKind[], placed: Placed[], dropped: Dropped[]): void => {
         const families = new Set(placed.flatMap((p) => servedBy(p.text.split(" ")[1] ?? "")));
         const holds = (i: FurnishItem): boolean => [i.category, ...(i.or ?? [])].some((w) => families.has(familyOf(w)));
         const lacking: Array<{ use: UseKind; item: FurnishItem }> = [];
@@ -805,7 +824,7 @@ export function furnishStage(
             }
         if (lacking.length === 0) {
           accept(room, uses, placed);
-          leftOutNotes();
+          leftOut(dropped, placed);
           return;
         }
         const out = new Set(lacking.map((l) => l.use));
@@ -813,20 +832,30 @@ export function furnishStage(
         const words = (i: FurnishItem): string => [i.category, ...(i.or ?? [])].map((w) => `\`${w}\``).join(" or ");
         const why = (l: { use: UseKind; item: FurnishItem }): string =>
           `furnish found no position for its ${words(l.item)}, the piece that defines a ${useNoun(l.use)} (\`${JUDGED_BY_PIECES}\`)`;
-        let keep = remaining.length > 0 && budget > 0;
-        if (keep) {
-          budget--;
-          keep = refusal(render(remaining.map((p) => p.text))) === null;
+        const check = remaining.length > 0 && budget > 0;
+        if (check) budget--;
+        const refused = check ? refusal(render(remaining.map((p) => p.text))) : null;
+        const keep = check && refused === null;
+        if (!keep && together()) return;
+        if (keep) accept(room, uses, remaining);
+        for (const l of lacking) {
+          reportedUses.add(l.use);
+          note(
+            room,
+            uses.length === 1
+              ? `${said(room)} was left empty — ${why(l)}`
+              : `the ${l.use} pieces were left out of ${said(room)} — ${why(l)}`,
+            [JUDGED_BY_PIECES],
+          );
         }
         if (!keep) {
-          if (together()) return;
-          note(room, `${said(room)} was left empty — ${lacking.map(why).join("; ")}`, [JUDGED_BY_PIECES]);
-          return;
+          for (const use of new Set(remaining.map((p) => p.use))) {
+            reportedUses.add(use);
+            const why = check ? "the remaining layout failed its checks" : "the room's check budget ran out";
+            note(room, `the ${use} pieces were left out of ${said(room)} — ${why}`);
+          }
         }
-        accept(room, uses, remaining);
-        leftOutNotes();
-        for (const l of lacking)
-          note(room, `the ${l.use} pieces were left out of ${said(room)} — ${why(l)}`, [JUDGED_BY_PIECES]);
+        leftOut(dropped, keep ? remaining : []);
       };
 
       /**
@@ -1078,16 +1107,8 @@ export function furnishStage(
         if (now < was || lostLanding || lostSeatOrTable) result = previous;
       }
       const { pieces, dropped } = result;
-      if (pieces.length > 0) {
-        settle(room, uses, pieces, () => leftOut(dropped));
-        return;
-      }
-      if (together()) return;
-      const failed = dropped[0];
-      if (failed) {
-        const why = failed.codes || failed.exhausted ? trials(failed) : nowhere(failed.item, failed.use);
-        note(room, `${why} — the room was left empty`, failed.codes ?? undefined);
-      }
+      if (pieces.length > 0) settle(room, uses, pieces, dropped);
+      else if (!together()) leftOut(dropped, []);
     };
     for (const room of todo) turns.push({ room, block, judge, on: -1, furnished: false });
   }

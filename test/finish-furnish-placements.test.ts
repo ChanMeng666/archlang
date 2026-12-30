@@ -132,3 +132,26 @@ it("names the desk omitted at the eight-piece limit on the first pass", () => {
   expect(result.unresolved[0]?.codes).toBeUndefined();
   expect(furnish(result.source).source).toBe(result.source);
 });
+
+it("explains both uses in an empty room", () => {
+  const { unresolved } = furnish(plan(room("1300x1300", "living office"), walls));
+  expect(unresolved.map((n) => n.reason)).toEqual([
+    expect.stringMatching(/living.*sofa/),
+    expect.stringMatching(/office.*desk/),
+  ]);
+});
+
+it("keeps a desk trial's code off the bed ruled out by geometry", () => {
+  const { unresolved } = furnish(plan("grid 200", room("1600x1600", "bedroom office"), gridWalls));
+  expect(unresolved).toHaveLength(2);
+  expect(unresolved[0]?.reason).toMatch(/bedroom.*`bed`/);
+  expect(unresolved[0]?.codes).toBeUndefined();
+  expect(unresolved[1]?.reason).toMatch(/office.*desk/);
+  expect(unresolved[1]?.codes).toEqual(["W_GRID_SNAPPED"]);
+});
+
+it("names each use sharing a required item only when it is missing", () => {
+  const notes = (size: string) => furnish(plan(room(size, "bath wc"), walls)).unresolved.map((n) => n.reason);
+  expect(notes("800x800")).toEqual([expect.stringMatching(/bath.*wc/), expect.stringMatching(/wc.*basin/)]);
+  expect(notes("4000x4000")).toEqual([]);
+});
