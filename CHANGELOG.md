@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the shared point and sides. `W_WALL_FACE_OVERRUN` marks a projecting unpaired end.
 - The language manifest lists `face` as an attribute, `WallNode.face` records its
   side and source span, and parser extensions can use `ParseCtx.failCode` to name a diagnostic.
+  In the TypeScript declarations, room datums can include the resolved `size`,
+  room boxes can carry curved `edges`, and array values can mark a failed item
+  with `poisoned: true`.
 - With `schedule outdoor`, read the printed figures with
   `archlang describe plan.arch --json --select schedule_outdoor_totals`.
   The optional field on `SceneSummary` and `LevelSummary` has a draft schema,
@@ -113,7 +116,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   after adding the two half walls.
 - `keep min clear` and a brief's `clearSpanMm` measure inside faces and round after
   subtracting the bound, even at shared edges. Uncut spans retain millimetres to
-  three decimal places. For `E_INTENT_ROOM_DIMENSION`, increase the clear span.
+  three decimal places. Increase the clear span for `W_KEEP_VIOLATED` or
+  `E_INTENT_ROOM_DIMENSION` when a rounded width looked sufficient.
   If an intruding partition gives `E_INTENT_UNMEASURED`, end it at the room edge.
   Alignment, offset, equality, stacking and site setback
   messages show original values when rounding hides the difference.
@@ -143,7 +147,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rooms in a strip and account for CRLF line endings. Refreshing the 3D view
   preserves editor focus.
 - Declare a local with `let` before assigning to a built-in name to avoid
-  `E_ASSIGN_UNDEF`. For `E_OUT_OF_RANGE` on a loop, start the counter at zero
+  `E_ASSIGN_UNDEF` and follow-on type errors. For `E_OUT_OF_RANGE`, start the loop counter at zero
   so unit steps stay distinct. Labels and `str()` preserve large integers.
 - In `size 1mx1/2in`, `E_IMPERIAL_FORM` points to the fraction. Write
   `size 1mx0.5in` to clear both the fraction and `E_ROOM_SIZE` errors.
@@ -162,11 +166,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Save as valid UTF-8 before writing with `fmt`, `fix`, `finish`, `repair` or
   `reroll`. These commands refuse lossy writes with exit 2. Like `transform`,
   `md --in-place` now exits 2 for invalid UTF-8, previously 1. JSON refusals
-  identify `invalid-text` and include `wrote: false` and the source hash.
+  identify `invalid-text` and include `wrote: false` and `source_hash` where
+  JSON write reports are supported.
 - CLI and MCP `fmt` previews, hashes and writes and `repair -o` preserve CRLF and
   CR, with best-effort matching for mixed endings and repeated comments.
   For CR-only files with a literal CR in quoted text, convert line endings
-  before formatting to avoid a readback refusal from `fmt` or `repair -o`
+  outside the quotes to avoid a readback refusal from `fmt` or `repair -o`
   (exit 2). The formatter reports `refusal` and `diagnostics` in JSON.
   Library callers can opt in
   with `formatChecked(source, { preserveLineEndings: true })` and check
