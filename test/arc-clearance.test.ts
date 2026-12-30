@@ -81,6 +81,16 @@ room id=r polygon (-1000,-2000) (5000,-2000) (5000,4000) (-1000,4000)`;
   }
 });
 
+it("keeps a near miss between two arcs valid as a room outline", () => {
+  // A 2 x 4 rectangle less a quarter circle and a semicircle of radius 1 m.
+  // The first arc stops 0.001 mm before the tangent to the second circle.
+  const src = plan(`room id=r polygon (0,-1000) arc (999.9999999995,-0.001) radius 1000 cw
+    (0,0) (0,2000) (2000,2000) (2000,1000) arc (2000,-1000) radius 1000 cw (2000,-2000) (0,-2000)`);
+  const facts = describe(src);
+  expect(facts.ok).toBe(true);
+  expect(facts.rooms[0]!.area_m2).toBe(Number((8 - (3 * Math.PI) / 4).toFixed(2)));
+});
+
 const quantities = (src: string) => {
   const facts = describe(src, { facts: ["quantities"] });
   expect(facts.ok, src).toBe(true);

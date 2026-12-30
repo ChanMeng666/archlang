@@ -358,7 +358,11 @@ export function curveCrossings(
       if (s !== null && u !== null) {
         addT(ti, s, p);
         addT(tj, u, p);
-      } else if (tangent) overlapEnds(ci, cj, ti, tj);
+      } else if (tangent && typeof ti !== "function") {
+        // An endpoint within ON_MM can close the area walk. It does not
+        // prove a crossing to the room validator's point callback.
+        overlapEnds(ci, cj, ti, tj);
+      }
     }
     return;
   }
@@ -682,7 +686,7 @@ export function regionBoundary(
   const adaptive = net?.neighbours;
   // Floor and perimeter must recognise the same circles as curveCrossings when
   // choosing the probe distance and when counting a shared interval.
-  const arcMm = net ? SAME_MM : (perimeter?.arcMm ?? ON_MM);
+  const arcMm = perimeter?.arcMm ?? (net ? SAME_MM : ON_MM);
   const arcChecks = perimeter?.arcChecks ?? 0;
   let comparisons = measure?.pieces ?? arcChecks;
   const seen = new PointInterner(measure || arcChecks ? 100 : 1);
@@ -715,12 +719,7 @@ export function regionBoundary(
       let left = probe(m, n, step);
       let right = probe(m, n, -step);
       if ((left.x === m.x && left.y === m.y) || (right.x === m.x && right.y === m.y)) {
-        if (!net) {
-          // A zero or sub-ulp step gives no evidence that the sides agree.
-          // Retry at the fixed distance before either membership test.
-          left = probe(m, n, PROBE_MM);
-          right = probe(m, n, -PROBE_MM);
-        } else if (adaptive) {
+        if (net) {
           // Outside the room box neither side can contribute. Otherwise allow
           // either sign of the entire piece, and check the total error below.
           const b = net.roomBox;
@@ -728,6 +727,10 @@ export function regionBoundary(
             uncertainty += Math.abs(curveIntegral(c, t0, t1, p0, p1, origin));
           continue;
         }
+        // A zero or sub-ulp step gives no evidence that the sides agree.
+        // Retry at the fixed distance before either membership test.
+        left = probe(m, n, PROBE_MM);
+        right = probe(m, n, -PROBE_MM);
       }
       const plus = inS(left);
       const minus = inS(right);
@@ -739,7 +742,7 @@ export function regionBoundary(
         const key = `${c.t}|${ids[0]}|${ids[1]}|${keyOf(seen.get(m))}`;
         const bucket = counted.get(key);
         if (bucket === null) continue;
-        if (measure || (arcChecks && (neighbours || c.t === "arc"))) {
+        if (measure || neighbours || (arcChecks && c.t === "arc")) {
           const candidate = { curve: c, p0, p1, mid: m };
           if (bucket) {
             // The prepaid pool covers the whole walk. A crowded bucket may
