@@ -52,6 +52,7 @@
 import { resolvePlan } from "./resolve-full.js";
 import type { FurnitureAnchor, LevelNode, PlanNode, Point, Statement, UseKind, VerticalDir } from "./ast.js";
 import { type AnalyzeOptions, ROOM_CONTAINMENT_SLACK_MM, roomAreaMm2 } from "./analyze.js";
+import { computeCirculation, walkedFromShafts, type NavCache } from "./analyze/circulation.js";
 import { openingOnEdge } from "./analyze/connector-checks.js";
 import { roomUses } from "./analyze/room-uses.js";
 import { sourceLineAt, type Span } from "./diagnostics.js";
@@ -92,7 +93,7 @@ import {
 import { type BuildingContext, buildLintContext } from "./lint/context.js";
 import { frontBlockers } from "./lint/fixture-paste.js";
 import { pairReads } from "./lint/pair-steps.js";
-import { floorColumns } from "./lint/standing-columns.js";
+import { floorColumns, walkOf } from "./lint/standing-columns.js";
 import { wcZoneClear } from "./lint/wc-front-zone.js";
 import type { ClearWorld } from "./furniture-relation.js";
 import { definingItems, pasteSet, useNoun } from "./lint/defining.js";
@@ -305,6 +306,57 @@ export function gainedCodes(before: FurnishCodes, after: FurnishCodes): string[]
   return [...out].sort();
 }
 
+const NARROW = "W_PATH_TOO_NARROW";
+const hasNarrowWalk = (reading: FurnishCodes): boolean =>
+  reading.codes.has(NARROW) || [...(reading.profiles?.values() ?? [])].some((p) => p.has(NARROW));
+
+/**
+ * A narrow walk and a sealed walk carry the same code. Keep the thresholds of the
+ * gated profiles, then distinguish a stopped walk, point access and a complete seal.
+ * Read the same two entrances as the rule (one grid per storey). Stable room ids
+ * survive insertions and distinguish rooms even when they share a label or span.
+ */
+function walkGrades(source: string, env: AnalyzeOptions): Map<string, number> | null {
+  const { ir, levels } = resolvePlan(source, env);
+  if (!ir) return null;
+  const take = ownAllowance();
+  const grades = new Map<string, number>();
+  const narrow = (width: number) => RULESETS.reduce((n, r) => n + Number(width < r.minPathClearWidthMm), 0);
+  for (const st of storeysOf(ir, levels)) {
+    const ctx = buildLintContext(st.ir, DEFAULT_RULESET, LINT_RULES, st.building);
+    const arrivals = ctx.building.arrivalShafts;
+    const navCache: NavCache = {};
+    const walk = ctx.walkAccess();
+    const all = ctx.arrivalAccess();
+    for (const access of walk === all ? [walk] : [walk, all]) {
+      const main = access === walk;
+      const model = computeCirculation(
+        ctx.rooms,
+        st.ir.walls,
+        ctx.doors,
+        ctx.openings,
+        walkOf(ctx).solids,
+        walkedFromShafts(access, arrivals, ctx.rooms, st.ir),
+        ctx.rules.tolMm,
+        undefined,
+        ctx.verticals,
+        ctx.voids,
+        arrivals,
+        { navCache, routes: main },
+        ctx.openRuns,
+      );
+      if (!model) continue;
+      if (!take(model.rooms.length + (model.blocked?.length ?? 0) + model.routes.length)) return null;
+      const key = `${st.level ?? ""}|${main}|`;
+      for (const r of model.rooms) grades.set(key + r.roomId, narrow(r.bottleneckClearWidthMm));
+      for (const b of model.blocked ?? [])
+        grades.set(key + b.roomId, RULESETS.length + (b.widestWayInMm === 0 ? 3 : b.widestWayInMm === 1 ? 2 : 1));
+      for (const r of model.routes) grades.set(`${key}${r.fromRoomId}|${r.toRoomId}`, narrow(r.bottleneckClearWidthMm));
+    }
+  }
+  return grades;
+}
+
 export interface FurnishStageResult extends FinishResult {
   /** The compile checks this run made — at most {@link furnishCheckBound}. */
   checks: number;
@@ -462,6 +514,8 @@ export function furnishStage(
   let checks = 0;
   /** The codes the last {@link refusal} measured, for an upgrade to compare with ({@link upgradeOf}). */
   let measured: FurnishCodes = before;
+  let previousSource = source;
+  let walks: Map<string, number> | undefined;
   /** null when `candidate` is no worse than the plan so far; otherwise what it would add. */
   const refusal = (candidate: string): string[] | null => {
     checks++;
@@ -472,6 +526,13 @@ export function furnishStage(
     );
     if (gained.length > 0) return gained;
     if (after.errors) return ["E_PARSE"];
+    if (hasNarrowWalk(before) && hasNarrowWalk(after)) {
+      const was = walks ?? walkGrades(previousSource, env);
+      const now = walkGrades(candidate, env);
+      if (!was || !now) return [NARROW];
+      walks = was;
+      for (const [route, grade] of now) if (grade > (was.get(route) ?? 0)) return [NARROW];
+    }
     for (const k of sourceConflicts(candidate, env).conflicts.keys())
       if (!conflicts.has(k)) return [CONFLICT_CODE[k.split("|")[1] ?? ""] ?? "W_FURNITURE_OVERLAP"];
     return null;
@@ -484,6 +545,8 @@ export function furnishStage(
     const out = render(texts);
     const was = before;
     before = codesOf(out);
+    previousSource = out;
+    walks = undefined;
     const gained = gainedCodes(was, before);
     if (gained.includes(BED_HEAD_ADVICE))
       note(
