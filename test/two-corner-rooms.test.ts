@@ -13,10 +13,13 @@ it("explains how to enclose area with three straight corners or two vertices and
 
   const plan = (body: string) => `plan "P" {\n${body}\n}`;
   const bad = entry.example.split("\n");
-  expect(bad).toHaveLength(2);
+  expect(bad).toHaveLength(3);
   expect(bad[1]).toContain("arc (-1000,0) radius 1000 ccw");
-  for (const line of bad) expect(codes(plan(line))).toEqual([code]);
+  for (const line of bad.slice(0, 2)) expect(codes(plan(line))).toEqual([code]);
+  expect(bad[2]).toBe("room at (0,3000) size 3000x3000");
+  expect(codes(plan(bad[2]!))).toEqual([]);
   const fixed = entry.fixed!;
+  expect(fixed.split("\n")[2]).toBe(bad[2]);
   expect(fixed).toContain("arc (-1000,0) radius 1000 cw");
   for (const [body, area] of [
     [fixed, 3.14],
@@ -24,7 +27,7 @@ it("explains how to enclose area with three straight corners or two vertices and
   ] as const) {
     const src = plan(body);
     expect(compile(src).diagnostics).toEqual([]);
-    expect(describe(src).rooms.map((r) => r.area_m2)).toEqual([6, area]);
+    expect(describe(src).rooms.map((r) => r.area_m2)).toEqual([6, area, 9]);
   }
 });
 

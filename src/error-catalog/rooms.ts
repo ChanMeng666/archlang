@@ -61,8 +61,8 @@ export const ROOMS_ENTRIES = defineEntries({
     "The room polygon encloses no area.",
     "Duplicate points and points along a straight edge do not count as corners. An arc that retraces the first arc leaves no floor between them.",
     "With straight edges, use at least three corners. With an arc, use at least two vertices and enclose nonzero area.",
-    "room polygon (2000,0) (6000,0) (8000,0)   # error: all three points lie on one line\nroom polygon (-1000,0) arc (1000,0) radius 1000 cw arc (-1000,0) radius 1000 ccw   # error: the second arc retraces the first",
-    "room polygon (2000,0) (6000,0) (6000,3000)   # fixed: move the third point off the line\nroom polygon (-1000,0) arc (1000,0) radius 1000 cw arc (-1000,0) radius 1000 cw   # fixed: continue clockwise to complete the circle",
+    "room polygon (2000,0) (6000,0) (8000,0)   # error: all three points lie on one line\nroom polygon (-1000,0) arc (1000,0) radius 1000 cw arc (-1000,0) radius 1000 ccw   # error: the second arc retraces the first\nroom at (0,3000) size 3000x3000",
+    "room polygon (2000,0) (6000,0) (6000,3000)   # fixed: move the third point off the line\nroom polygon (-1000,0) arc (1000,0) radius 1000 cw arc (-1000,0) radius 1000 cw   # fixed: continue clockwise to complete the circle\nroom at (0,3000) size 3000x3000",
   ),
   E_ROOM_POLY_SELF_INTERSECT: e(
     "Polygon room intersects itself.",

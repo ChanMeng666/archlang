@@ -3007,6 +3007,7 @@ wall interior thickness 100 { (3000, 0) (3000, 4000) }   # fixed: a number, not 
 ```arch static
 room polygon (2000,0) (6000,0) (8000,0)   # error: all three points lie on one line
 room polygon (-1000,0) arc (1000,0) radius 1000 cw arc (-1000,0) radius 1000 ccw   # error: the second arc retraces the first
+room at (0,3000) size 3000x3000
 ```
 
 **Fixed.**
@@ -3014,6 +3015,7 @@ room polygon (-1000,0) arc (1000,0) radius 1000 cw arc (-1000,0) radius 1000 ccw
 ```arch static
 room polygon (2000,0) (6000,0) (6000,3000)   # fixed: move the third point off the line
 room polygon (-1000,0) arc (1000,0) radius 1000 cw arc (-1000,0) radius 1000 cw   # fixed: continue clockwise to complete the circle
+room at (0,3000) size 3000x3000
 ```
 
 ## E_ROOM_POLY_SELF_INTERSECT
