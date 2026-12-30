@@ -231,6 +231,19 @@ suite("error catalog — examples in context", () => {
       .diagnostics.filter((d) => d.severity === "error")
       .map((d) => d.code);
 
+  it("names the right windowless-room warning for each use", () => {
+    for (const use of ["living", "dining", "bedroom"]) {
+      const src = wrap(`site { street north } room id=a at (0,0) size 4000x4000 uses ${use}
+        walls from rooms exterior 200 partition 100 door on a.left at center width 900 swing outward`);
+      const code = use === "bedroom" ? "W_BEDROOM_NO_WINDOW" : "W_HABITABLE_NO_WINDOW";
+      expect(lint(src).map((d) => d.code)).toEqual([code]);
+      expect(ERROR_CATALOG.W_ROOM_NOT_EQUATOR_FACING!.cause).toContain(code);
+      const fixed = src.slice(0, src.lastIndexOf("}")) + "window on a.bottom at center width 1200 }";
+      expect(compile(fixed).errors).toEqual([]);
+      expect(lint(fixed)).toEqual([]);
+    }
+  });
+
   it("the suggested package spec resolves the named file and binds its component", () => {
     const entry = ERROR_CATALOG.E_IMPORT_BAD_SPEC!;
     expect(errorCodes(entry.example)).toEqual([entry.code]);
