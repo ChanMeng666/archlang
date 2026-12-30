@@ -626,8 +626,8 @@ interface Side {
   axes: Map<string, string>;
   /** The lowest storey's rooms by id, for reading a contact's edge (PS4.5). */
   rooms: Map<string, RRoom>;
-  /** The lowest storey's authored walls and furniture by id, for checking that a held element
-   *  is still on its contact line (PS4.5). */
+  /** Walls and furniture by key for contact checks (PS4.5) and the two rooms of
+   *  a derived partition. Derived walls have their own private keys. */
   bodies: Map<string, RWall | RFurniture>;
   /** The lowest storey's contact search was cut (`depends.contacts_truncated`). */
   contactsTruncated: boolean;
@@ -826,7 +826,7 @@ function storeySide(side: Side, level: number): Side {
 
 /** A derived wall's resolved id (in particular `exterior`) can also name a room.
  * Keep it private on both sides, including when the room exists on just one. */
-const derivedWallKey = (id: string): string => `wall\u0000${id}`;
+export const derivedWallKey = (id: string): string => `wall\u0000${id}`;
 
 /** Both lowest storeys share one plugin value budget. A failure discards
  * the partial indexes before pairing, including furniture and roof re-keying.
@@ -889,7 +889,7 @@ function indexElements(side: Side, opts: ImpactOptions, roofs = true): void {
     if (side.kind.has(key)) continue;
     side.kind.set(key, "wall");
     side.traced.set(key, w.id);
-    if (!w._derived) side.bodies.set(key, w);
+    side.bodies.set(key, w);
     side.fp.set(key, keepReads(w));
     // A derived wall as `diffPlans` names it (its `DiffWallFact.name`).
     side.name.set(key, w._derived ? diffWallNameOf(w, rings) : w.id);
@@ -1094,7 +1094,7 @@ export function impactOf(
       report.lets = lets.lets;
       const [low, high] = [lowestOf(A), lowestOf(B)];
       const numbered = low === high ? ids?.(low ?? null) : undefined;
-      if (areas.renames) alignRenames(A, areas.renames, displayIds, numbered);
+      if (areas.renames) alignRenames(A, B, areas.renames, displayIds, numbered);
       openings = low === high ? alignOpenings(A, B, numbered, displayIds) : undefined;
       const read = openings?.moves.size ? { ...diff, openings: areas.openings!(openings.moves) } : diff;
       buildChanges(A, B, read, report, areas, rows, displayIds, lets.storeys(low, high), lets, why);
@@ -1227,7 +1227,7 @@ function otherStoreys(
       }
       const read = areas.storey!(level)!; // both sides resolved, and both have this level
       const displayIds = new Map(match?.displayIds);
-      if (read.areas.renames) alignRenames(a, read.areas.renames, displayIds, ids?.(level));
+      if (read.areas.renames) alignRenames(a, b, read.areas.renames, displayIds, ids?.(level));
       const out = { changed: [] as ImpactChange[], held: [] as ImpactHeld[] };
       // Charged here, on this run's own meter: the lowest storey's calls have none, and would spend their caller's.
       const both = (a.ir?.elements.length ?? 0) + (b.ir?.elements.length ?? 0);
@@ -1569,23 +1569,37 @@ function alignRoofs(
 /** Kinds with their own pairing rules in the diff or in impact. */
 const PAIRED = new Set(["room", "wall", "door", "window", "opening", "outdoor", "furniture", "roof", "roof_window"]);
 
-/** Use the diff's room partners even when neither room got a change row. For the remaining
- *  kinds without a pairing rule, follow only definite matches from the id translation. */
+/** Follow the diff's room partners across automatic numbers. Two different written
+ *  ids are distinct references even when a unique label pairs their geometry.
+ *  Other unpaired kinds follow only definite matches from the id translation. */
 function alignRenames(
   A: Side,
+  B: Side,
   renames: NonNullable<DiffAreas["renames"]>,
   displayIds: Map<string, string>,
   ids?: ReadonlyMap<string, IdRow>,
 ): void {
   const moves = new Map<string, string>(renames.openings);
+  const writtenRenames = new Set<string>();
   chargeSteps(renames.rooms.size + (ids?.size ?? 0));
-  for (const [from, to] of renames.rooms) if (to !== null && to !== from) moves.set(from, to);
+  for (const [from, to] of renames.rooms) {
+    if (to === null || to === from) continue;
+    if (A.rooms.get(from)?._idAuthored && B.rooms.get(to)?._idAuthored) writtenRenames.add(from);
+    else moves.set(from, to);
+  }
   for (const row of ids?.values() ?? [])
     if (row.status === "matched" && !PAIRED.has(row.kind) && !A.pluginKinds.has(row.kind))
       moves.set(row.before, row.after);
   for (const [from, to] of renames.walls) {
-    if (A.derived.has(derivedWallKey(from))) {
-      const key = derivedWallKey(from);
+    const key = derivedWallKey(from);
+    if (A.derived.has(key)) {
+      // The diff can pair an unchanged partition geometrically. Re-keying it
+      // across a written rename would also report it as held by the new id.
+      if (to !== null && writtenRenames.size) {
+        const wall = A.bodies.get(key);
+        const pair = wall?.kind === "wall" && wall._derived?.between;
+        if (pair && (writtenRenames.has(pair[0]) || writtenRenames.has(pair[1]))) continue;
+      }
       moves.set(key, to === null ? removedKey(key) : derivedWallKey(to));
     } else {
       moves.set(from, to ?? removedKey(from));

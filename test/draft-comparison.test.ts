@@ -22,6 +22,103 @@ it.each([
   expect(diffReport(before, after)).toMatchObject({ ok: true, rooms: { changed: rows, unchanged: 1 }, totals });
 });
 
+// Two explicit ids are distinct references, even if one looks like an assigned number.
+const leftRoom = (id?: string) => `room${id ? ` id=${id}` : ""} at (0,0) size 3000x4000 label "甲"`;
+const rightRoom = 'room at (3000,0) size 3000x4000 label "乙"';
+const walls = "walls from rooms exterior 200 partition 100";
+const partitionDoor = "door id=d at (3000,2000) width 900";
+const pair = (id?: string) => plan(leftRoom(id), rightRoom, walls, partitionDoor);
+const sameTotals = { area_m2: { before: 24, after: 24, delta: 0 } };
+const unchangedFabric = { walls: { changed: [], unchanged: 2 }, openings: { changed: [], unchanged: 1 } };
+
+it.each([
+  ["exterior", "a"],
+  ["a", "exterior"],
+  ["room_1", "a"],
+  ["a", "room_1"],
+])("reports an authored rename from %s to %s without changing the partition or door", (from, to) => {
+  const before = pair(from);
+  const after = pair(to);
+  const added = { kind: "room", id: to, change: "added", area_m2: { after: 12, delta: 12 } };
+  const removed = { kind: "room", id: from, change: "removed", area_m2: { before: 12, delta: -12 } };
+  const rows = from < to ? [removed, added] : [added, removed];
+  expect(diffPlans(before, after)).toMatchObject({ ok: true, rooms: [], walls: [], openings: [] });
+  expect(impact(before, after, { lock: ["d"] })).toMatchObject({
+    ok: true,
+    changed: rows,
+    totals: sameTotals,
+    lock: { checked: true, ok: true },
+    held: [
+      {
+        kind: "wall",
+        name: "the exterior wall derived from the rooms",
+        because: [{ via: "on", name: to, change: "added" }],
+      },
+    ],
+  });
+  expect(diffReport(before, after)).toMatchObject({
+    ok: true,
+    rooms: { changed: rows, unchanged: 1 },
+    totals: sameTotals,
+    ...unchangedFabric,
+  });
+});
+
+it.each([
+  ["both automatic", plan(rightRoom, leftRoom(), walls, partitionDoor)],
+  ["one authored", pair("left")],
+] as const)("keeps the matched rooms in both directions with %s", (_, other) => {
+  const auto = pair();
+  for (const [before, after] of [
+    [auto, other],
+    [other, auto],
+  ] as const) {
+    expect(impact(before, after, { lock: ["d"] })).toMatchObject({
+      ok: true,
+      changed: [],
+      held: [],
+      totals: sameTotals,
+      lock: { checked: true, ok: true },
+    });
+    expect(diffReport(before, after)).toMatchObject({
+      ok: true,
+      rooms: { changed: [], unchanged: 2 },
+      totals: sameTotals,
+      ...unchangedFabric,
+    });
+  }
+});
+
+it("keeps the two written ids distinct on an upper storey with a derived opening", () => {
+  const upstairs = (id: string) =>
+    plan(
+      "level 0 { room id=g at (0,0) size 6000x4000 }",
+      "level 1 {",
+      leftRoom(id),
+      'room id=b at (3000,0) size 3000x4000 label "乙"',
+      `${walls} { open between ${id} and b width 1200 }`,
+      "}",
+    );
+  expect(impact(upstairs("left"), upstairs("a"))).toMatchObject({
+    ok: true,
+    changed: [],
+    other_storeys: [
+      {
+        level: 1,
+        changed: [
+          { id: "a", change: "added" },
+          { id: "left", change: "removed" },
+        ],
+        held: [
+          { kind: "opening", name: "opening between a and b" },
+          { kind: "wall", name: "the exterior wall derived from the rooms" },
+        ],
+        totals: sameTotals,
+      },
+    ],
+  });
+});
+
 it("also follows a definite match on a column", () => {
   const column = "column at (0,0) size 200x200";
   const extra = "column at (4000,0) size 200x200";
