@@ -422,12 +422,14 @@ function stripDoc(s: StripNode, comments: Comment[], source: string): Doc | unde
 }
 
 /**
- * A `wall` with comments in its point list, one point a line; `undefined` with none. A point has no
+ * A `wall` with comments or point groups separated by blanks, one point a line. A point has no
  * span, so the points are found again in the tokens: an `arc` clause by its own span, any other
  * `( … )` and the word `close`. Should that not find what the statement holds, the wall prints plain.
  */
 function wallDoc(s: WallNode, comments: Comment[], source: string): Doc | undefined {
-  if (s.relation || commentsIn(s.span!, comments).length === 0) return undefined;
+  if (s.relation) return undefined;
+  const commented = commentsIn(s.span!, comments).length > 0;
+  if (!commented && !gapHasBlank(s.span!.start, s.span!.end, source)) return undefined;
   const arcs = (s.arcs ?? []).flatMap((a) => (a?.span ? [a.span] : []));
   const tokens = tokensIn(s.span!, comments, source);
   const at: Range[] = [];
@@ -445,6 +447,9 @@ function wallDoc(s: WallNode, comments: Comment[], source: string): Doc | undefi
       if (--depth === 0) at[at.length - 1]!.end = t.end;
     } else if (depth === 0 && t.type === "ident") at.push({ start: t.start, end: t.end });
   }
+  // A blank in the header or within a point disappears on reprint.
+  // Only gaps between entries can keep the multiline layout on pass two.
+  if (!commented && !at.some((p, i) => i > 0 && gapHasBlank(at[i - 1]!.end, p.start, source))) return undefined;
   const docs = wallPointStrs(s);
   if (docs.length !== at.length) return undefined;
   const slots = docs.map((doc, i) => ({ ...at[i]!, block: false, doc }));

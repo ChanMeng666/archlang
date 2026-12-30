@@ -550,3 +550,19 @@ it("keeps a file footer outside the closing brace, with its own line breaks", ()
   const src = 'plan "P" { level 0 { # inside\n} # level\n} # file';
   expect(format(src)).toContain("    # inside\n  }  # level\n}  # file\n");
 });
+
+it("keeps one blank line between wall points with or without a comment", () => {
+  for (const eol of ["\n", "\r\n", "\r"]) {
+    for (const suffix of ["", " # corner"]) {
+      const src = ('plan "P" { wall w thickness 100 { (0,0)' + suffix + "\n \n\t\n(3000,0) } }").replaceAll("\n", eol);
+      const once = formatChecked(src);
+      expect(once.parsed).toBe(true);
+      expect(once.formatted).toContain("(0, 0)" + (suffix ? "  # corner" : "") + "\n\n    (3000, 0)");
+      expect(formatChecked(once.formatted)).toEqual(once);
+    }
+  }
+  const points = "(0,0)\n\narc (3000,0) radius 2000 cw\n\n(3000,3000)\n\nclose";
+  const wall = (s: string) => format('plan "P" { wall w thickness 100 { ' + s + " } }");
+  expect(wall(points)).toContain("(0, 0)\n\n    arc (3000, 0) radius 2000 cw\n\n    (3000, 3000)\n\n    close");
+  expect(wall("\n\n(0,0)\n(3000,0)")).toContain("{ (0, 0) (3000, 0) }");
+});
