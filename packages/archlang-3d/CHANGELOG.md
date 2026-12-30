@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- On an L-shaped roof, a section exactly along a roof window's side now
+  shows an opening in the ceiling lining only when it cuts the window frame.
+
 ## [0.20.2] - 2026-12-30
 
 ### Changed
