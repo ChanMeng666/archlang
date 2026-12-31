@@ -7,17 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [1.86.1] - 2026-12-31
-
 ### Added
 
 - A program that calls the library can leave out lint checks it doesn't use:
   `lint(source, { skip: ["W_ROOM_MISSING_DEFINING"] })`. Their rules are not run, which saves the time they
   take. Every other finding stays, though a hint or a fix may differ where it took account of a change a
-  skipped rule offers. `lintWithCoverage()` names the codes left out under
-  `caller-skipped`, and an `expect` for one of them is not judged. A name that is no lint code is
-  `E_UNKNOWN_LINT_CODE`, and no rule runs. The CLI and the MCP server don't take `skip`
-  (#2771).
+  skipped rule offers, or of a limit the rules share. `lintWithCoverage()` names the codes left out under
+  `caller-skipped`, and an `expect` for one of them is not judged. A name that is no lint rule's code is
+  `E_UNKNOWN_LINT_CODE`, and no rule runs. The CLI and the MCP server don't take `skip` (#2771).
+
+## [1.86.1] - 2026-12-31
+
+### Added
+
 - The docs site has a page [What it's for](https://archlang.uk/use-cases): the five jobs one by one,
   each with who has it, a picture, examples to open, the steps to do it, and its limit. For a business with
   measured buildings there is a text to copy, for your room sizes, doors and windows, to send to your AI. The home page now
