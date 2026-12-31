@@ -73,7 +73,7 @@ export function renderJobs(j: Jobs, c: Community): string {
   return [
     "## What it is for",
     ...j.jobs.map((job) => renderJob(job, c)),
-    `**Projects by other people.** ${c.communityNote} [Their pictures](#built-by-others).`,
+    `**The projects by other people named above.** ${c.communityNote} [Their pictures](#built-by-others).`,
     `**When to use something else.** ${j.notFor}`,
   ].join("\n\n");
 }

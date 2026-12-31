@@ -314,6 +314,8 @@ describe("the sites and the root README carry the doors.json values", () => {
     }
     expect([...at].sort((a, b) => a - b)).toEqual(at);
     expect(text.match(/^## /gm)).toHaveLength(7);
+    // S2's one-line stopgap is folded into the block, not left beside it.
+    expect(text).not.toContain("No install: [");
     // Nothing but the card and the playground line sits between the pills and the jobs, so a visitor can
     // try a plan right after the first screen.
     const card = text

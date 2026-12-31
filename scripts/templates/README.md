@@ -62,7 +62,7 @@ Starting from a photo? [archlang.uk/from-an-image](https://archlang.uk/from-an-i
 
 <!-- why -->
 
-[What the text gives you](https://archlang.uk/#what-a-language-gives) · [The checks](https://archlang.uk/analysis) · [Everything it can do](https://archlang.uk/features)
+[The checks](https://archlang.uk/analysis) · [Everything it can do](https://archlang.uk/features)
 
 An independent test by MeltFlex (November 2026) ran the same brief through ArchLang; its author sells a 3D design tool and is not affiliated with this project. [The test →](https://www.meltflexai.com/blog/claude-floor-plan-skill)
 
@@ -83,7 +83,7 @@ Point it at [`AGENTS.md`](AGENTS.md), or give it the whole language in one call:
 npx -y @chanmeng666/archlang context
 ```
 
-[MCP clients](https://archlang.uk/mcp) · [Agents](https://archlang.uk/agents) · [Language reference](docs/language-reference.md)
+[MCP clients](https://archlang.uk/mcp) · [Agents](https://archlang.uk/agents) · [Full overview](docs/overview.md) · [Language reference](docs/language-reference.md)
 
 [What's new](https://archlang.uk/whats-new) · [Related work and open questions](https://archlang.uk/related-work) · [Pin a version and check its build](https://archlang.uk/install#pin-a-version-and-check-where-it-was-built)
 
