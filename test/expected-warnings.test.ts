@@ -284,6 +284,70 @@ describe("a second expect on one element", () => {
       hints: [`Use ${code} on room.`],
     });
   });
+
+  it("names the limit on the issue 2608 door, and keeping either prefix compiles", () => {
+    const wall = `wall id=w_aussenflur exterior thickness 720 {
+      (360,360) (5416,360)
+    }`;
+    const door = `door id=haustuer
+      on w_aussenflur
+      at 3175 width 1010
+      hinge near end`;
+    const one = 'expect W_OPENING_AT_JUNCTION reason "Existing house, the door stays"';
+    const two = 'expect W_LEAF_ACROSS_DOORWAY reason "Existing house"';
+    const source = plan(`level 1 {\n    ${wall}\n    ${one}\n    ${two}\n    ${door}\n  }`);
+    const at = source.lastIndexOf("expect");
+    expect(compile(source).diagnostics).toEqual([
+      {
+        severity: "error",
+        code: "E_PARSE",
+        message: refusal("W_OPENING_AT_JUNCTION"),
+        span: { start: at, end: at + "expect".length },
+        hints: [hint],
+      },
+    ]);
+    for (const kept of [one, two]) {
+      const c = compile(plan(`level 1 {\n    ${wall}\n    ${kept}\n    ${door}\n  }`));
+      expect(c.errors).toEqual([]);
+    }
+  });
+
+  it("does not treat one prefix on each of two rooms as a second prefix", () => {
+    const source = plan(`
+      expect W_ROOM_TOO_SMALL reason "a"
+      room id=a at (0,0) size 1500x2000
+      expect W_ROOM_DISCONNECTED reason "b"
+      room id=b at (2000,0) size 1500x2000
+    `);
+    expect(compile(source).errors).toEqual([]);
+  });
+
+  it("names the limit on an upper storey, including the same code twice", () => {
+    const source = plan(`
+      level 1 { room id=a at (0,0) size 4000x3000 }
+      level 2 {
+        expect W_ROOM_TOO_SMALL reason "loft"
+        expect W_ROOM_TOO_SMALL reason "loft again"
+        room id=b at (0,0) size 1500x2000 label "阁楼"
+      }
+    `);
+    const at = source.lastIndexOf("expect");
+    expect(compile(source).diagnostics[0]).toMatchObject({
+      code: "E_PARSE",
+      message: refusal("W_ROOM_TOO_SMALL"),
+      span: { start: at, end: at + "expect".length },
+      hints: [hint],
+    });
+  });
+
+  it("stops a long chain of prefixes at the diagnostic cap", () => {
+    const chain = Array.from({ length: 600 }, (_, i) => `expect W_ROOM_TOO_SMALL reason "n${i}"`).join("\n  ");
+    const source = plan(`${chain}\n  room id=a at (0,0) size 1500x2000`);
+    const diags = compile(source).diagnostics;
+    expect(diags.length).toBe(501);
+    expect(diags.at(-1)?.code).toBe("E_DIAGNOSTIC_LIMIT");
+    expect(diags[0]?.message).toBe(refusal("W_ROOM_TOO_SMALL"));
+  });
 });
 
 describe("the primary reporting unit", () => {
