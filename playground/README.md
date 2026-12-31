@@ -13,7 +13,7 @@ consumes the built core (`../dist/index.js`). Deployed at
   Playground" as real text; its mark and wordmark link to the docs site, its stamp to this front
   page, and the two links are not counted among the header's controls), the plan gallery, **Source** (edit mode: the editor beside the
   drawing), **Share & export ▾**, **⋯** (More) and **Make your own**. There is no intro band: the page's
-  lede, the canonical line from site-shared/doors.json, is small text at the right of the stage's
+  lede, the headline from site-shared/doors.json, is small text at the right of the stage's
   foot, beside the facts line, in the served bytes. `&edit` in the hash
   (`#z=…&edit`, or `#edit`) opens edit mode; `arch link` and the docs' "Open in playground" add it,
   and a link copied here does not. The compiler, the editor, the panels, three.js, the GLB writer

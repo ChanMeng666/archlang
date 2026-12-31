@@ -32,6 +32,7 @@ import {
 } from "./three-d.mjs";
 import { DEMO_PICTURES, DEMOS, demosPage } from "./demos.mjs";
 import { featuresPage, PICTURE_ROUTE as FEATURE_PICTURES } from "./features.mjs";
+import { jobPictures, JOBS, PICTURE_ROUTE as JOB_PICTURE_ROUTE } from "./job-pictures.mjs";
 import { insertFigures, PICTURE_ROUTE as PAGE_PICTURE_ROUTE, pagePictures } from "./page-pictures.mjs";
 import { PICTURE_ROUTE, wordsPage } from "./words.mjs";
 
@@ -1076,6 +1077,24 @@ try {
   console.log(
     `  ${Object.keys(demos.demos).length} demos, ${Object.keys(demos.files).length} pictures → public${DEMO_PICTURES}/  (+ .vitepress/theme/demos-data.js)`,
   );
+}
+
+// THE FIVE JOBS' PICTURES (job-pictures.mjs): one before-and-after drawing per job of
+// site-shared/jobs.json, side by side and stacked. They go to public/job-pictures/, cleared first so a
+// renamed job leaves no stale file. A surface reads the addresses, sizes and alt texts from jobs.json.
+{
+  let jobs;
+  try {
+    jobs = jobPictures(repo, core, JSON.parse(readFileSync(join(repo, JOBS), "utf8")));
+  } catch (e) {
+    console.error(`\nsync-docs FAILED — the jobs' pictures: ${e.message}`);
+    process.exit(1);
+  }
+  const dest = join(publicDir, JOB_PICTURE_ROUTE.slice(1));
+  rmSync(dest, { recursive: true, force: true });
+  mkdirSync(dest, { recursive: true });
+  for (const [file, svg] of Object.entries(jobs.files)) writeFileSync(join(dest, file), svg);
+  console.log(`  ${Object.keys(jobs.files).length} job pictures → public${JOB_PICTURE_ROUTE}/`);
 }
 
 // PICTURES ON THE CONTENT PAGES (page-pictures.mjs, card RM9.245): a figure goes into the SITE copy

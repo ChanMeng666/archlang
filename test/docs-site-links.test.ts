@@ -753,6 +753,14 @@ describe("absolute archlang.uk fragments in READMEs", () => {
     });
   }
 
+  it("site-shared/jobs.json: every archlang.uk link names a page of the site, and a heading on it", () => {
+    const text = readFileSync("site-shared/jobs.json", "utf8");
+    const links = [...text.matchAll(/"url": "https:\/\/archlang\.uk([^"#]*)(?:#[^"]*)?"/g)].map((m) => m[1]!);
+    expect(links.length).toBeGreaterThan(10);
+    for (const route of links) expect(ROUTES.has(route), route).toBe(true);
+    expect(siteFragmentProblems(text)).toEqual([]);
+  });
+
   it("a dead fragment, a dead route and the playground are told apart", () => {
     // GitHub's `--` for ` + ` is dead on the site: VitePress collapses it to one dash.
     const dead = "https://archlang.uk/reference#keyboard-and-screen-reader-operability-annotate--accessible";

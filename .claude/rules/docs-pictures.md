@@ -13,7 +13,8 @@ A visitor with no technical background should understand a page from its picture
 - Every docs page shows a picture in its first screen. `docs-site/e2e/page-pictures.spec.ts` counts
   pictures as rendered, by displayed size. Its list of pages without one only shrinks.
 - The compiler draws them when the site is built; never draw one by hand. Page figures:
-  `docs-site/page-pictures.mjs`. `/features`: `features.mjs`. Simulated demos: `demos.mjs`, which shows
+  `docs-site/page-pictures.mjs`. `/features`: `features.mjs`. The five jobs of
+  `site-shared/jobs.json`, before and after: `job-pictures.mjs`. Simulated demos: `demos.mjs`, which shows
   real tool output and says "Demo".
 - Say only what the product does: in VS Code the editor does not draw a `.arch` file; the Markdown
   preview draws an `arch` fence.

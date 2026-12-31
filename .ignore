@@ -54,6 +54,7 @@ docs-site/public/arch-plan.js
 docs-site/public/community.json
 docs-site/public/view/*.svg
 docs-site/extend.md
+examples/write-an-extension.md
 /README.md
 examples/**/*.svg
 plugins/archlang/skills/

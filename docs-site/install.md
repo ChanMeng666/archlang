@@ -148,6 +148,24 @@ To remove it:
 npm rm -g @chanmeng666/archlang
 ```
 
+## Pin a version and check where it was built
+
+In a script, a CI job or a skill, name the version so every run uses the same one:
+
+```bash
+npx -y @chanmeng666/archlang@<version> compile plan.arch
+```
+
+Current releases are published from
+[`release.yml`](https://github.com/ChanMeng666/archlang/blob/main/.github/workflows/release.yml) by
+tokenless OIDC, with npm provenance: an SLSA v1 attestation that names the tag and commit a release was
+built from. An older version may have none, so check before you pin:
+
+- In a project that installs ArchLang, `npm audit signatures --json --include-attestations` lists the
+  package under `verified` only when it is attested.
+- `npm view @chanmeng666/archlang@<version> dist.attestations` shows a `predicateType` of
+  `https://slsa.dev/provenance/v1`. It prints nothing for a version without one.
+
 ## Where to run ArchLang
 
 - **Can I compile on my computer?** Run `archlang` as in step 3 or let your MCP client start the
