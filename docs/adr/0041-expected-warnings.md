@@ -41,7 +41,7 @@ and leaves `W_FURN_CLEARANCE` and every other check running. For each zone, `des
 It counts any remaining qualifying ids in `allowed_omitted`.
 The rules for `expect` are unchanged.
 
-*Amended 2026-12-31:* the ruling against a global switch is about the plan. `lint(source, { skip })` is a choice of
+*Amended 2026-12-31 (decided by delegation, agreed in #2771):* the ruling against a global switch is about the plan. `lint(source, { skip })` is a choice of
 the program calling the library, as `profile` and `ruleset` are: which checks it wants run. It is never
 written in a plan and marks nothing as meant. The CLI and the MCP server do not take it, so it cannot pass
 `--strict`. `coverage` names the codes left out, and an `expect` for one of them is not judged.

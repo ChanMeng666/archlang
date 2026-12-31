@@ -427,7 +427,7 @@ export function lintWithProfiles(source: string, opts: Pick<LintOptions, "world"
 }
 
 /** {@link lintWithCoverage}'s report alone; `null` when no rule ran: the plan does not resolve, or
- *  the `profile` or `ruleset` is refused, which {@link lintWithCoverage}'s diagnostics say. */
+ *  the `profile`, `ruleset` or `skip` is refused, which {@link lintWithCoverage}'s diagnostics say. */
 export function lintCoverage(source: string, opts: LintOptions = {}): LintCoverage | null {
   return lintWithCoverage(source, opts).coverage;
 }
