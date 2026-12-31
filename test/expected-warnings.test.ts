@@ -1474,7 +1474,7 @@ describe("rewriting", () => {
         .map((l) => l && `  ${l}`)
         .join("\n"),
     );
-    expect(format(formatted, { checked: true })).toEqual({ formatted, parsed: true });
+    expect(format(formatted, { checked: true })).toEqual({ formatted, parsed: true, diagnostics: [] });
     const shape = (source: string) => {
       const node = parse(source).plan!.body[0]!;
       if (!("moreExpectations" in node)) throw new Error("no second prefix");
