@@ -40,7 +40,12 @@ export const START = "<!-- doors:start -->";
 export const END = "<!-- doors:end -->";
 
 export interface Doors {
+  /** The home page's h1 and the README's first sentence. No surface prints it twice. */
+  headline: string;
+  /** What ArchLang is, in the words that follow the headline; it also reads on its own. */
   canonicalLine: string;
+  /** Why ArchLang exists. */
+  whyLine: string;
   todo: string;
   doors: {
     /** `example` is a prompt to try in the app; `returns` says in one line what comes back. */
@@ -158,7 +163,7 @@ export function renderDoorsBlock(d: Doors, orderKey: string): string {
   const order = d.order[orderKey];
   if (!order) throw new Error(`doors.json has no order "${orderKey}"`);
   const compact = orderKey === "llms";
-  // The root README opens with the 25-word boilerplate (PS-D1), so its block carries the doors only;
+  // The root README opens with the headline and the canonical line, so its block carries the doors only;
   // every other surface states the canonical line under its heading.
   const readme = orderKey === "readme";
   // Consecutive bullets form one list; the README's agent prompt is a chunk of its own between them.
@@ -207,6 +212,18 @@ export function doorsTemplateText(text: string, template: string): string {
   return text;
 }
 
+/** Where the README's template takes its opening sentence. */
+export const MESSAGE = "<!-- message -->";
+
+/** What the README opens with: the headline, then the canonical line. */
+export const openingSentence = (d: Doors): string => `**${d.headline}** ${d.canonicalLine}`;
+
+/** The README's template with its opening written from doors.json, refused unless it holds the slot once. */
+export function messageFilled(d: Doors, text: string, template: string): string {
+  if (text.split(MESSAGE).length !== 2) throw new Error(`${template}: keep ${MESSAGE} exactly once`);
+  return text.replace(MESSAGE, () => openingSentence(d));
+}
+
 /** Keep the installed check self-contained and use its actual plan and element in both copyable programs. */
 function extensionExamples(text: string, proof: string): string {
   return text.replace(/^%(workshop|deskpad)%$/gm, (_, name: string) => {
@@ -229,7 +246,11 @@ export function readmeFill(
     const s = README_SURFACE;
     const template = surfaces.find((p) => p.file === file)?.template;
     if (template === undefined) throw new Error(`${file}: no template row in scripts/community-list.ts PAGE_SURFACES`);
-    const doors = applyDoors(doorsTemplateText(text, template), renderDoorsBlock(d, s.order), s.anchor);
+    const doors = applyDoors(
+      messageFilled(d, doorsTemplateText(text, template), template),
+      renderDoorsBlock(d, s.order),
+      s.anchor,
+    );
     const extend = readFileSync(resolve(ROOT, "scripts/templates/extend.md"), "utf8");
     const start = /<!-- extension:start -->\n([\s\S]+?)\n<!-- extension:end -->/.exec(extend)?.[1];
     if (!start || !doors.includes("<!-- extension-start -->")) throw new Error("missing extension start markers");

@@ -14,6 +14,13 @@
 > rest of those sections here, and read everything about carbon, mylar, the dark source world and
 > `light dark` as history.
 
+> **Amended (2026-12-31, owner ruling).** The docs home's h1 is no longer the identity line
+> "Designs that compile.": it says what a visitor gets, **"Floor plans your AI can write, and you can
+> check."** The sentence that explains it follows on its own line, and both are written once, in
+> `site-shared/doors.json`. "A declarative language for floor plans." stays under the h1 as a small line
+> that names the category, outside the h1. "Designs that compile." stays the brand line of the logo
+> family (Context below, `brand/README.md`), and the page's `<title>` is unchanged. **§5** still binds.
+
 ## Context
 
 ArchLang's identity is one line — **"Designs that compile."** The logo already carries it

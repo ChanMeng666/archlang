@@ -1,0 +1,181 @@
+{
+  "$comment": "What ArchLang is for: the five jobs, in the order every surface shows them, plus one line on when to use something else. The page, README and site surfaces read this file and never retype it. `gets` is what the reader gets and `limit` what it does not do. `picture` is one before-and-after drawing: docs-site/job-pictures.mjs draws it with the compiler at build time, `src` with the two sides next to each other and `narrow` with one above the other, and the build fails when a size here is not the drawing's. `examples` are real things to open. `community` names entries of site-shared/community.json: read the author, licence, wording and picture there, and show the project with that file's `communityNote`; `communityUse` says what those projects show here. `start` is where to begin. Every `url` is absolute; the `src` of a picture is a path on archlang.uk (put https://archlang.uk in front of it elsewhere), to load with <img>, never inline. `alt` describes both files of its picture.",
+  "notFor": "A one-off sketch is quicker by hand; for permit drawings, BIM or photographs of a finished room, use another tool.",
+  "jobs": [
+    {
+      "id": "app",
+      "title": "Your app or AI agent needs floor plans",
+      "gets": "Drawings, room areas and connections as data, and error messages an agent can act on. No drawing engine to write.",
+      "picture": {
+        "src": "/job-pictures/app.svg",
+        "width": 1232,
+        "height": 720,
+        "narrow": {
+          "src": "/job-pictures/app.narrow.svg",
+          "width": 600,
+          "height": 1472
+        },
+        "alt": "A request to an AI for a studio flat of about 35 m², and under it studio.arch, the text the AI wrote: lines for rooms, a door and a window. Next, ArchLang's drawing of that text: a living and sleeping room, a hall and a bathroom, and under it each room's area and a door connection as data."
+      },
+      "examples": [
+        {
+          "text": "Plans written by an AI agent, each with its brief",
+          "url": "https://archlang.uk/gallery"
+        },
+        {
+          "text": "The data `describe --json` returns",
+          "url": "https://archlang.uk/agents#example-describe-as-a-verification-channel"
+        }
+      ],
+      "community": [],
+      "start": [
+        {
+          "text": "Use ArchLang from an AI agent",
+          "url": "https://archlang.uk/agents"
+        },
+        {
+          "text": "The JavaScript library",
+          "url": "https://archlang.uk/javascript"
+        }
+      ],
+      "limit": "Your product still owns the design choices."
+    },
+    {
+      "id": "property",
+      "title": "Your business works with measured buildings",
+      "gets": "One text file per property that exports to PDF, DXF, SVG and PNG.",
+      "picture": {
+        "src": "/job-pictures/property.svg",
+        "width": 1232,
+        "height": 680,
+        "narrow": {
+          "src": "/job-pictures/property.narrow.svg",
+          "width": 600,
+          "height": 1392
+        },
+        "alt": "One text file, two-bed.arch, listing the rooms, walls, doors and windows of a flat. Next, the same flat's drawing as four files: PDF, DXF, SVG and PNG."
+      },
+      "examples": [],
+      "community": ["hausverwaltung"],
+      "communityUse": "Property management software that attaches a flat's exported files. Its picture uses made-up data.",
+      "start": [
+        {
+          "text": "The JavaScript library",
+          "url": "https://archlang.uk/javascript"
+        },
+        {
+          "text": "From text to a DXF floor plan",
+          "url": "https://archlang.uk/text-to-dxf-floor-plan"
+        }
+      ],
+      "limit": "Not permit drawings, no BIM or IFC."
+    },
+    {
+      "id": "renovation",
+      "title": "You are measuring or renovating a real house",
+      "gets": "Walls from tape measurements; existing, demolished and new work on one plan.",
+      "picture": {
+        "src": "/job-pictures/renovation.svg",
+        "width": 1232,
+        "height": 510,
+        "narrow": {
+          "src": "/job-pictures/renovation.narrow.svg",
+          "width": 600,
+          "height": 1052
+        },
+        "alt": "The floor plan of a flat with a separate kitchen, dining room and living room. Next, the renovation on the same plan: the two walls between those rooms come out, dashed in red, and leave one room named Kitchen / Dining / Living; the new walls of a closet and an ensuite are purple, and the other walls stay."
+      },
+      "examples": [
+        {
+          "text": "A flat renovation on one sheet",
+          "url": "https://archlang.uk/examples#flat-renovation"
+        },
+        {
+          "text": "Two real houses drawn with ArchLang",
+          "url": "https://archlang.uk/extend#houses-drawn-with-archlang"
+        }
+      ],
+      "community": [],
+      "start": [
+        {
+          "text": "Start from a photo, a sketch or a PDF",
+          "url": "https://archlang.uk/from-an-image"
+        },
+        {
+          "text": "How walls are written",
+          "url": "https://archlang.uk/reference#wall"
+        }
+      ],
+      "limit": "Check it against the building; clearances are advisory."
+    },
+    {
+      "id": "website",
+      "title": "Your website, docs or repository shows plans",
+      "gets": "The drawing is rebuilt from the text, so the two agree.",
+      "picture": {
+        "src": "/job-pictures/website.svg",
+        "width": 1232,
+        "height": 500,
+        "narrow": {
+          "src": "/job-pictures/website.narrow.svg",
+          "width": 600,
+          "height": 1032
+        },
+        "alt": "A Markdown note with a plan written in it, its room size 4800x3200 in purple. Next, the web page built from the note: the drawing of that room, with 4800 and 3200 in purple on its dimension lines."
+      },
+      "examples": [
+        {
+          "text": "In a Markdown site",
+          "url": "https://archlang.uk/embed#in-a-markdown-site"
+        },
+        {
+          "text": "In a GitHub repository, with an action",
+          "url": "https://github.com/ChanMeng666/archlang/tree/main/actions/compile"
+        },
+        {
+          "text": "On any page, with `<arch-plan>`",
+          "url": "https://archlang.uk/embed#the-arch-plan-element"
+        }
+      ],
+      "community": [],
+      "start": [
+        {
+          "text": "Embed a floor plan in a web page",
+          "url": "https://archlang.uk/embed"
+        }
+      ],
+      "limit": "On a built site, the drawing changes at the next build."
+    },
+    {
+      "id": "extend",
+      "title": "You want to add something it lacks",
+      "gets": "Your own element or drawing sheet, without a fork.",
+      "picture": {
+        "src": "/job-pictures/extend.svg",
+        "width": 1232,
+        "height": 500,
+        "narrow": {
+          "src": "/job-pictures/extend.narrow.svg",
+          "width": 600,
+          "height": 1032
+        },
+        "alt": "A workshop plan's text with a deskpad line marked in red and the message: Unknown statement \"deskpad\". Next, the same room with a desk outlined in purple, once the deskpad element is added."
+      },
+      "examples": [
+        {
+          "text": "Draw a desk of your own",
+          "url": "https://archlang.uk/extend#without-a-fork"
+        }
+      ],
+      "community": ["archlang-mep", "archlang-roof", "archlang-section", "tree-sitter-archlang-floorplan"],
+      "communityUse": "Service sheets, a timber roof frame, building sections and an editor grammar, made by other people.",
+      "start": [
+        {
+          "text": "Packages, and how to write your own",
+          "url": "https://archlang.uk/extend"
+        }
+      ],
+      "limit": "Independent packages, not reviewed."
+    }
+  ]
+}

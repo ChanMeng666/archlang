@@ -2,8 +2,8 @@
  * The docs home page's copy contract (public-surfaces PS-D1, card D2).
  *
  * The home page was rebuilt around one message for the developer room. Its wording is decided,
- * not incidental, so this pins it at the source: the h1 and its sub-line (ADR 0010; the sub-line
- * is what names the category for a crawler), the canonical line as the lede, the three Why cards
+ * not incidental, so this pins it at the source: the h1 and the category line under it (ADR 0010;
+ * that line names the category for a crawler), the canonical line as the lede, the three Why cards
  * word for word, the proof line's derived N, the gallery captions' length, and the guardrails
  * every surface's copy is checked against. The e2e specs (homepage-links, page-chrome) prove the
  * built page; this fails in `check:quick` the moment a word moves.
@@ -52,17 +52,20 @@ function cut(src: string, open: string, close: string): string {
 }
 
 describe("the hero", () => {
-  it("keeps the h1 and pins its sub-line", () => {
+  it("pins the h1, read from doors.json, and the category line outside it", () => {
     expect(seam).toMatch(
-      /<h1 class="headline">\s*Designs that <span class="headline__accent">compile\.<\/span>\s*<span class="headline__sub">A declarative language for floor plans\.<\/span>\s*<\/h1>/,
+      /<h1 class="headline">\{\{ headline \}\}<\/h1>\s*<p class="category">A declarative language for floor plans\.<\/p>/,
     );
+    expect(seam.match(/<h1\b/g)).toHaveLength(1);
+    expect(seam).toMatch(/import \{[^}]*\bheadline\b[^}]*\} from "\.\.\/\.\.\/\.\.\/site-shared\/doors\.json"/);
+    expect(doors.headline).toBe("Floor plans your AI can write, and you can check.");
   });
 
   it("leads with the canonical line, read from doors.json", () => {
     expect(seam).toContain('<p class="tagline">{{ canonicalLine }}</p>');
     expect(seam).toMatch(/import \{[^}]*\bcanonicalLine\b[^}]*\} from "\.\.\/\.\.\/\.\.\/site-shared\/doors\.json"/);
     expect(doors.canonicalLine).toBe(
-      "Floor plans as code. Your AI writes ArchLang; the compiler draws a precise, dimensioned plan and tells it what's wrong.",
+      "ArchLang turns a short text file into a floor plan with exact sizes, and points out problems such as a room with no way in. Change one number and it redraws.",
     );
   });
 
@@ -226,6 +229,8 @@ describe("the copy keeps the guardrails", () => {
   const TIME = /\b\d+\s*(seconds?|minutes?|secs?|mins?)\b/i;
 
   const HOME_COPY = [
+    // The five jobs, which the home page and the README show (test/site-jobs.test.ts pins the words).
+    "site-shared/jobs.json",
     `${THEME}/CompileSeam.vue`,
     `${THEME}/SameSource.vue`,
     `${THEME}/PreviewLine.vue`,
@@ -267,8 +272,6 @@ describe("the copy keeps the guardrails", () => {
   /** Copy with the decided wording that uses a word in its plain sense taken out. */
   const visible = (f: string) =>
     copyOf(read(f))
-      // The h1 is the brand line (ADR 0010): "Designs" there is a noun, not a claim.
-      .replace("Designs that", "")
       // The PS-D1 wording itself says "only" in the plain sense.
       .replace("only what depends on it moves", "")
       .replace(/plan drawings only/gi, "")
