@@ -317,6 +317,8 @@ describeSuite("rooms and other spaces (RM9.610)", () => {
     expect(factsLine(flatPlan, describe(flatPlan), null)).toMatch(
       / inside the walls · Entry is a hall, so it is not counted as a room$/,
     );
+    // A plan of rooms has nothing to explain.
+    expect(why(["Bed", "bedroom"], ["Kitchen", "kitchen storage"])).toBe("");
     expect(why(["Foyer", "entry"])).toBe(" · Foyer is an entry, so it is not counted as a room");
     expect(why(["Bed", "bedroom"], ["Larder", "storage"])).toBe(
       " · Larder is a storage space, so it is not counted as a room",
@@ -327,10 +329,6 @@ describeSuite("rooms and other spaces (RM9.610)", () => {
     expect(why(["玄关", "hall"], ["A, B", "hall"], ["Bay", "garage"])).toBe(
       " · 玄关 and A, B are halls and Bay is a garage, so they are not counted as rooms",
     );
-  });
-
-  it("says nothing more when every space is a room", () => {
-    expect(why(["Bed", "bedroom"], ["Kitchen", "kitchen storage"])).toBe("");
   });
 
   it("never says that a hall is a hall, and leaves no space out of the reason", () => {
