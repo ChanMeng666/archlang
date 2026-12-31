@@ -1,5 +1,5 @@
 {
-  "$comment": "What ArchLang is for: the five jobs, in the order every surface shows them, plus one line on when to use something else. The page, README and site surfaces read this file and never retype it. `gets` is what the reader gets and `limit` what it does not do. `picture` is one before-and-after drawing: docs-site/job-pictures.mjs draws it with the compiler at build time, `src` with the two sides next to each other and `narrow` with one above the other, and the build fails when a size here is not the drawing's. `examples` are real things to open. `community` names entries of site-shared/community.json: read the author, licence, wording and picture there, and show the project with that file's `communityNote`; `communityUse` says what those projects show here. `start` is where to begin. Every URL is absolute.",
+  "$comment": "What ArchLang is for: the five jobs, in the order every surface shows them, plus one line on when to use something else. The page, README and site surfaces read this file and never retype it. `gets` is what the reader gets and `limit` what it does not do. `picture` is one before-and-after drawing: docs-site/job-pictures.mjs draws it with the compiler at build time, `src` with the two sides next to each other and `narrow` with one above the other, and the build fails when a size here is not the drawing's. `examples` are real things to open. `community` names entries of site-shared/community.json: read the author, licence, wording and picture there, and show the project with that file's `communityNote`; `communityUse` says what those projects show here. `start` is where to begin. Every `url` is absolute; the `src` of a picture is a path on archlang.uk (put https://archlang.uk in front of it elsewhere), to load with <img>, never inline. `alt` describes both files of its picture.",
   "notFor": "A one-off sketch is quicker by hand; for permit drawings, BIM or photographs of a finished room, use another tool.",
   "jobs": [
     {
@@ -9,13 +9,13 @@
       "picture": {
         "src": "/job-pictures/app.svg",
         "width": 1232,
-        "height": 680,
+        "height": 720,
         "narrow": {
           "src": "/job-pictures/app.narrow.svg",
           "width": 600,
-          "height": 1392
+          "height": 1472
         },
-        "alt": "A message asking for a studio flat of about 35 m². Next, the floor plan ArchLang drew from the text an AI agent wrote: a living and sleeping room, a hall and a bathroom, each with its area, and under it the same areas and a door connection as data."
+        "alt": "A request to an AI for a studio flat of about 35 m², and under it studio.arch, the text the AI wrote: lines for rooms, a door and a window. Next, ArchLang's drawing of that text: a living and sleeping room, a hall and a bathroom, and under it each room's area and a door connection as data."
       },
       "examples": [
         {
@@ -83,7 +83,7 @@
           "width": 600,
           "height": 1052
         },
-        "alt": "The floor plan of a flat with a separate kitchen, dining room and living room. Next, the renovation on the same plan: the two walls that come out dashed in red, the new walls of a closet and an ensuite in purple, and the walls that stay."
+        "alt": "The floor plan of a flat with a separate kitchen, dining room and living room. Next, the renovation on the same plan: the two walls between those rooms come out, dashed in red, and leave one room named Kitchen / Dining / Living; the new walls of a closet and an ensuite are purple, and the other walls stay."
       },
       "examples": [
         {
@@ -159,7 +159,7 @@
           "width": 600,
           "height": 1032
         },
-        "alt": "A plan's text with a drum_kit line marked in red and the message: Unknown statement \"drum_kit\". Next, the same room with a drum kit drawn in it in purple, once that element is added."
+        "alt": "A workshop plan's text with a deskpad line marked in red and the message: Unknown statement \"deskpad\". Next, the same room with a desk outlined in purple, once the deskpad element is added."
       },
       "examples": [
         {

@@ -229,6 +229,8 @@ describe("the copy keeps the guardrails", () => {
   const TIME = /\b\d+\s*(seconds?|minutes?|secs?|mins?)\b/i;
 
   const HOME_COPY = [
+    // The five jobs, which the home page and the README show (test/site-jobs.test.ts pins the words).
+    "site-shared/jobs.json",
     `${THEME}/CompileSeam.vue`,
     `${THEME}/SameSource.vue`,
     `${THEME}/PreviewLine.vue`,

@@ -158,26 +158,72 @@ suite("their before-and-after pictures (docs-site/job-pictures.mjs)", () => {
     ).toThrow(/units high, under 20/);
   });
 
-  it("quotes the compiler: the data, the message and the marked numbers are its own", () => {
-    const missing = core.compile(JOB_PICTURES.extend!.source as string).diagnostics.find((d) => d.severity === "error");
-    expect(missing?.message).toBe('Unknown statement "drum_kit"');
-    expect(files["extend.svg"]).toContain("Unknown statement &quot;drum_kit&quot;");
-    expect(files["app.svg"]).toMatch(/&quot;net_area_m2&quot;:\d+\.\d+/);
+  it("quotes the compiler: the areas, the message and the marked numbers are its own", () => {
+    const app = core.describe(readFileSync(JOB_PICTURES.app!.plan as string, "utf8"));
+    expect(app.rooms.map((r) => r.id)).toEqual(["main", "hall", "bath"]);
+    for (const r of app.rooms)
+      expect(files["app.svg"]).toContain(
+        `{&quot;id&quot;:&quot;${r.id}&quot;,&quot;net_area_m2&quot;:${r.net_area_m2}}`,
+      );
     for (const n of ["4800", "3200"]) expect(files["website.svg"]!.split(`>${n}<`).length - 1, n).toBeGreaterThan(1);
   });
 
-  it("shows the renovation's own demolished and new walls, over the flat as it was", () => {
-    const wallsOf = (src: string) => core.describe(src);
-    const works = wallsOf(readFileSync("examples/showcase/renovation.arch", "utf8"));
-    const before = wallsOf(readFileSync("docs/lessons/jobs/elm-court-before.arch", "utf8"));
-    expect(before.bbox_outer).toEqual(works.bbox_outer);
-    // Each demolished wall divides two rooms of the flat as it was.
-    const at = (id: string) => before.rooms.find((r) => r.id === id)!.bbox;
-    expect(at("r_kitchen").h).toBe(3400);
-    expect(at("r_dining").y).toBe(3400);
-    expect(at("r_living").x).toBe(3400);
+  it("draws the element of the page its link opens, and that plan's own error without it", () => {
+    const page = readFileSync("docs-site/extend.md", "utf8");
+    const statement = /const statement = "(.+)";/.exec(page)![1]!;
+    const workshop = /const workshop = `([^`]+)`;/.exec(page)![1]!;
+    const without = core.compile(workshop.replace("\n}", `\n  ${statement}\n}`)).diagnostics;
+    const message = without.find((d) => d.severity === "error")!.message;
+    expect(message).toBe('Unknown statement "deskpad"');
+    expect(files["extend.svg"]).toContain(`>${message.replaceAll('"', "&quot;")}<`);
+    expect(JOBS.jobs[4]!.examples.map((e) => e.url)).toEqual(["https://archlang.uk/extend#without-a-fork"]);
+  });
+
+  it("shows the renovation's own walls: the flat before is that plan's existing and demolished walls", () => {
+    const irOf = (file: string) => core.resolvePlan(readFileSync(file, "utf8")).ir!;
+    // `drawn` still holds the walls that come out.
+    const works = irOf("examples/showcase/renovation.arch").drawn!;
+    const before = irOf("docs/lessons/jobs/elm-court-before.arch");
+    type Walls = typeof works.walls;
+    /** The 50 mm steps (the plans' grid) each wall's centre line covers. */
+    const steps = (walls: Walls) => {
+      const out = new Set<string>();
+      for (const w of walls) {
+        const pts = w.closed ? [...w.points, w.points[0]!] : w.points;
+        for (let i = 0; i + 1 < pts.length; i++) {
+          const [a, b] = [pts[i]!, pts[i + 1]!];
+          const [dx, dy] = [b.x - a.x, b.y - a.y];
+          expect(dx === 0 || dy === 0, w.id).toBe(true);
+          const n = Math.abs(dx + dy) / 50;
+          expect(Number.isInteger(n), w.id).toBe(true);
+          for (let s = 0; s < n; s++)
+            out.add(`${a.x + (dx * (s + 0.5)) / n},${a.y + (dy * (s + 0.5)) / n},${dx ? "h" : "v"}`);
+        }
+      }
+      return out;
+    };
+    const added = works.walls.filter((w) => w.status === "new");
+    expect(added.map((w) => w.id)).toEqual(["n_split", "n_infill"]);
+    const split = steps(added.filter((w) => w.id === "n_split"));
+    const old = steps(before.walls);
+    // The infill stands where the old flat had its bedroom door, in a wall that was there already.
+    const kept = [...steps(works.walls)].filter((s) => !split.has(s));
+    expect(old.size).toBeGreaterThan(800);
+    expect([...old].sort()).toEqual(kept.sort());
+    const infill = added.find((w) => w.id === "n_infill")!.points;
+    const door = before.walls.flatMap((w) => w.openings).find((o) => o.at.y === infill[0]!.y && o.at.x === 7750)!;
+    expect([door.at.x - door.width / 2, door.at.x + door.width / 2]).toEqual(infill.map((p) => p.x));
+    // The picture keeps every name the open room has.
+    for (const name of ["Kitchen /", "Dining /", "Living"]) expect(files["renovation.svg"]).toContain(`>${name}<`);
     const planted = withRow("renovation", { status: { demolish: ["x_kitchen"], new: ["n_infill", "n_split"] } });
     expect(() => jobPictures(process.cwd(), core, JOBS, planted)).toThrow(/the demolish walls are x_dining, x_kitchen/);
+  });
+
+  it("refuses a drawing with a part outside its frame, and draws the flat's whole roof edge", () => {
+    expect(files["property.svg"]).toContain("-A-ROOF");
+    // This plan's balcony reaches past its walls and dimension lines.
+    const wide = withRow("property", { plan: "examples/showcase/renovation.arch" });
+    expect(() => jobPictures(process.cwd(), core, JOBS, wide)).toThrow(/parts of A-FLOR-BALC reach outside the frame/);
   });
 
   it("fails when jobs.json records another size, another set of jobs or an edit that is not there", () => {

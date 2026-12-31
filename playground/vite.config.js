@@ -202,15 +202,15 @@ function identityJsonLd() {
 
 /**
  * Fill index.html's lede (ruling PG-D6: the sentence at the right of the stage's foot) with the
- * canonical line from site-shared/doors.json (PS-D1), the one copy every public surface reads, so
- * the page never retypes it. HTML-escaped; a missing slot fails the build.
+ * headline from site-shared/doors.json (RM-D477), the one copy every public surface reads, so the
+ * page never retypes it. HTML-escaped; a missing slot fails the build.
  */
-function canonicalLine() {
-  const { canonicalLine: line } = JSON.parse(readFileSync(resolve(__dirname, "../site-shared/doors.json"), "utf8"));
-  const slot = "<!--doors:canonical-line-->";
+function headline() {
+  const { headline: line } = JSON.parse(readFileSync(resolve(__dirname, "../site-shared/doors.json"), "utf8"));
+  const slot = "<!--doors:headline-->";
   const text = line.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   return {
-    name: "archlang-canonical-line",
+    name: "archlang-headline",
     transformIndexHtml: {
       order: "pre",
       handler(html, ctx) {
@@ -229,7 +229,7 @@ function canonicalLine() {
 export default defineConfig({
   root: __dirname,
   base: "./",
-  plugins: [identityJsonLd(), canonicalLine(), openingImports],
+  plugins: [identityJsonLd(), headline(), openingImports],
   resolve: {
     alias: {
       // The review sheet (`arch preview --review`), for the Checks overlay: its own built file,

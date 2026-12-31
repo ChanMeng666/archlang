@@ -192,8 +192,9 @@ onBeforeUnmount(() => {
       <!-- SOURCE WORLD -->
       <div class="pane pane--source">
         <div class="src-inner">
-          <!-- The headline and the line under it are doors.json's (ADR 0010); the small line names
-               the category for a crawler, outside the h1 (test/docs-home-copy.test.ts). -->
+          <!-- The headline and the longer line below are doors.json's (ADR 0010). The small line
+               between them is written here: it names the category for a crawler, outside the h1
+               (test/docs-home-copy.test.ts). -->
           <h1 class="headline">{{ headline }}</h1>
           <p class="category">A declarative language for floor plans.</p>
 
