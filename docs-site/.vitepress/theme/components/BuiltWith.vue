@@ -103,6 +103,7 @@ const resolved = rows.map((row) => {
   font-weight: 640;
   font-size: clamp(1.6rem, 3vw, 2.2rem);
   color: var(--ink);
+  scroll-margin-top: calc(var(--vp-nav-height, 64px) + 16px);
 }
 /* Two tiles to a row on a wide screen, one on a narrow one, with room between them. */
 .built-with__tiles {

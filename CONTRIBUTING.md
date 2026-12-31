@@ -142,7 +142,8 @@ Ask for missing evidence before adding a project. Remove entries that no longer 
 Before acting on a change or removal request, check that it comes from someone who runs
 the project, for example through the project's own account or repository.
 
-1. Edit `site-shared/community.json`. For a withdrawal, note any picture path before removing
+1. Edit `site-shared/community.json`. A new entry needs `group` (one of the file's `groups`) and
+   `makes`, a short line on what the project makes. For a withdrawal, note any picture path before removing
    the entry. If the author wants only the picture removed, keep the entry and set `picture` to `null`.
 2. In either case, if the entry had a picture, delete its file from `docs-site/public/community/`
    and any public copies, including those in `playground/public/community/`. Removing the link
@@ -152,6 +153,10 @@ the project, for example through the project's own account or repository.
    their order, including `test/site-community.test.ts` and `test/site-markdown.test.ts`.
 4. Run `npm run gen:doors`. Check the README, `/extend`, `llms.txt` and served JSON for stale
    names, links and picture credits. The generator cannot verify a licence or an author's identity.
+
+**After merging an outside pull request**, run `npm run sync:contributions`, write the new row's `lets`
+in `site-shared/contributions.json` (what the change lets a reader do, checked against the code), and run
+`npm run gen:doors`.
 
 **To reopen an old project**, save the original plan, settings, lockfile, copies of the tools
 and libraries you used, and a sample result. A rename or withdrawal leaves your local files

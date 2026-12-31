@@ -34,7 +34,11 @@ import {
 import { doorsTemplateText, loadDoors, README_SURFACE, readmeFill } from "../scripts/gen-doors.js";
 import { linkableExamples } from "../scripts/readme-permalinks.js";
 // @ts-expect-error a plain .mjs module, outside the TypeScript program
-import { headingIds } from "../docs-site/link-rewrite.mjs";
+import { headingIds, slugify } from "../docs-site/link-rewrite.mjs";
+// @ts-expect-error a plain .mjs module, outside the TypeScript program
+import { siteMarkdown } from "../docs-site/site-markdown.mjs";
+// @ts-expect-error a plain .mjs module, outside the TypeScript program
+import * as sync from "../scripts/sync-contributions.mjs";
 
 const read = (p: string): string => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
 const c = loadCommunity();
@@ -712,8 +716,10 @@ describe("the /extend page", () => {
     const ids = (headingIds(page) as { vp: string }[]).map((h) => h.vp);
     for (const id of [
       "community-packages",
+      "houses-drawn-with-archlang",
       "archlang-packages",
       "the-archlang-mep-sheets",
+      "for-developers",
       "without-a-fork",
       "contribute-to-archlang-itself",
     ]) {
@@ -726,9 +732,11 @@ describe("the /extend page", () => {
   });
 
   it("links gerontec's two houses as credited examples, outside the package list", () => {
-    const from = page.indexOf("## Houses drawn with ArchLang");
-    expect(from).toBeGreaterThan(0);
-    const section = page.slice(from, page.indexOf("\n## ", from + 1));
+    // The last of the community groups (card RM9.876): its own words, up to the next heading.
+    const from = page.indexOf("### Houses drawn with ArchLang");
+    expect(from).toBeGreaterThan(page.indexOf('<PackageCards list="community" />'));
+    const section = page.slice(from, page.indexOf("\n### ", from + 1));
+    expect(section).not.toMatch(/\n#/);
     const site = "https://gerontec.github.io/archlang-houses/";
     // The author's neutral addresses only: the pages were moved so that no link names a street.
     expect([...section.matchAll(/\]\(([^)]+)\)/g)].map((m) => m[1])).toEqual([
@@ -739,6 +747,7 @@ describe("the /extend page", () => {
     expect(section).toMatch(/^gerontec drew /m);
     expect(section).toContain("a preliminary design, not a structural proof");
     expect(section).toContain("not an endorsement");
+    for (const said of ["independent", "have not reviewed", "compliance check"]) expect(section).toContain(said);
     // Linked, never copied: no picture, and no entry in the list that asks for a licence.
     expect(section).not.toMatch(/!\[|<img/);
     expect(JSON.stringify(c)).not.toContain("archlang-houses");
@@ -752,9 +761,15 @@ describe("the /extend page", () => {
   });
 
   it("reads community.json on every card, with each entry's own marking, and retypes none of it", () => {
-    expect(cardsVue).toMatch(
-      /import \{ community, entryNote, noPicture, official \} from "\.\.\/\.\.\/\.\.\/\.\.\/site-shared\/community\.json";/,
-    );
+    const imported = /import \{([^}]+)\} from "\.\.\/\.\.\/\.\.\/\.\.\/site-shared\/community\.json";/.exec(
+      cardsVue,
+    )?.[1];
+    expect(
+      imported
+        ?.split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+    ).toEqual(["community", "communityNote", "entryNote", "groups", "noPicture", "official", "pictureNote"]);
     expect(cardsVue).toContain('v-for="e in community"');
     expect(cardsVue).toContain('v-for="e in official"');
     for (const field of [
@@ -770,13 +785,209 @@ describe("the /extend page", () => {
       ...c.community.flatMap((e) => [e.name, e.author, e.page, e.source, e.use]),
       ...c.community.flatMap((e) => (e.picture ? [e.picture.src, e.picture.alt, e.picture.made.with] : [])),
       ...c.official.flatMap((e) => [e.name, e.page, e.source]),
+      ...c.community.map((e) => e.makes),
+      ...c.groups.flatMap((g) => [g.id, g.title]),
       c.entryNote,
       c.communityNote,
       c.noPicture,
+      c.pictureNote,
     ];
     for (const vue of [cardsVue, cardVue]) expect(values.filter((v) => vue.includes(v))).toEqual([]);
     // The home band shares the tile rather than copying it.
     expect(read("docs-site/.vitepress/theme/components/BuiltWith.vue")).toMatch(/<PackageCard\b/);
+  });
+});
+
+/**
+ * The community cards by what each project is for (card RM9.876): every entry stands in one group, each
+ * group says the marking once (RM-D288), and a card says what its project makes before its name. Its
+ * picture keeps RM-D317's caption, read here with the fields filled in.
+ */
+describe("the community groups on /extend", () => {
+  const vue = read("docs-site/.vitepress/theme/components/PackageCards.vue");
+  const community = vue.slice(vue.indexOf("<template v-if=\"list === 'community'\">"), vue.indexOf("<ul v-else"));
+  /** Entries in no known group, groups with no entry, and ids that are not their title's anchor. */
+  const misplaced = (d: Community): string[] => [
+    ...d.community.filter((e) => !d.groups.some((g) => g.id === e.group)).map((e) => e.name),
+    ...d.groups.filter((g) => !d.community.some((e) => e.group === g.id)).map((g) => g.id),
+    ...d.groups.filter((g) => g.id !== slugify(g.title)).map((g) => g.title),
+  ];
+
+  it("puts every entry in one group, and leaves no group empty", () => {
+    expect(misplaced(c)).toEqual([]);
+    expect(new Set(c.groups.map((g) => g.id)).size).toBe(c.groups.length);
+    // A group's anchor is no heading of the page's own.
+    const ids = (headingIds(read("docs-site/extend.md")) as { vp: string }[]).map((h) => h.vp);
+    expect(c.groups.filter((g) => ids.includes(g.id))).toEqual([]);
+    // Canaries: an entry in no group, and a group nobody is in, are caught.
+    const lost = { ...c, community: c.community.map((e, i) => (i === 0 ? { ...e, group: "elsewhere" } : e)) };
+    expect(misplaced(lost)).toContain(c.community[0]!.name);
+    expect(misplaced({ ...c, groups: [...c.groups, { id: "empty", title: "Empty" }] })).toEqual(["empty"]);
+  });
+
+  it("says in a few plain words what each project makes, without its name", () => {
+    for (const e of c.community) {
+      expect(e.makes, e.name).toMatch(/^[A-Z][^`[\]|<>*]{10,70}$/);
+      expect(e.makes.toLowerCase(), e.name).not.toContain(e.name.toLowerCase());
+    }
+  });
+
+  it("shows the marking once per group, between its heading and its cards, worded for its size", () => {
+    const at = [
+      '<template v-for="g in groups"',
+      '<h3 :id="g.id"',
+      '<p v-if="size(g.id) === 1" class="package-cards__note">{{ entryNote }}</p>',
+      '<p v-else class="package-cards__note">{{ communityNote }}</p>',
+      '<template v-for="e in community"',
+      '<li v-if="e.group === g.id"',
+      "{{ e.makes }}",
+      '<a v-if="e.picture"',
+      '<p class="package-cards__caption">',
+      ':name="e.name"',
+    ].map((m) => community.indexOf(m));
+    for (const [i, pos] of at.entries()) expect(pos, `marker ${i}`).toBeGreaterThan(0);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    for (const note of ["{{ entryNote }}", "{{ communityNote }}"]) expect(vue.split(note).length - 1, note).toBe(1);
+    for (const note of [c.entryNote, c.communityNote])
+      for (const said of [/independent/i, /have not reviewed/, /compliance check/]) expect(note).toMatch(said);
+  });
+
+  it("captions each picture with its entry, author, licence and marking", () => {
+    const line = /<p class="package-cards__caption">([^<]+)<\/p>/.exec(community)?.[1] ?? "";
+    for (const e of c.community) {
+      const said = line.replace(/\{\{ (e\.)?(\w+) \}\}/g, (_m, entry: string | undefined, key: string) =>
+        String(((entry ? e : c) as unknown as Record<string, unknown>)[key]),
+      );
+      expect(said, e.name).toBe(pictureCaption(c, e));
+    }
+  });
+
+  it("the page's Markdown copy has the same groups, each project's work before its name, and its caption", () => {
+    const literal = (t: string): string => t.replace(/[\\*_`]/g, "\\$&");
+    const md = siteMarkdown("docs-site/extend.md", { repo: process.cwd(), demos: {}, pagePictures: [] }) as string;
+    const starts = c.groups.map((g) => md.indexOf(`\n### ${g.title}\n`));
+    const ends = [...starts.slice(1), md.indexOf("\n### Houses drawn with ArchLang")];
+    for (const [i, g] of c.groups.entries()) {
+      expect(starts[i], g.title).toBeGreaterThan(0);
+      const part = md.slice(starts[i], ends[i]);
+      const entries = c.community.filter((e) => e.group === g.id);
+      expect(part.split("\n- [").length - 1, g.title).toBe(entries.length);
+      for (const e of entries) {
+        expect(part, e.name).toContain(`\n**${literal(e.makes)}**\n\n- [${literal(e.name)}](${e.page}) by `);
+        expect(part, e.name).toContain(`\n  ${literal(pictureCaption(c, e))}\n`);
+      }
+    }
+  });
+});
+
+/**
+ * The merged outside contributions (card RM9.876, RM-D477): `sync:contributions` takes the number, the
+ * author and the link from GitHub, a person writes what the change lets a reader do, and /extend is
+ * written from the file. No test asks GitHub.
+ */
+describe("the outside contributions on /extend", () => {
+  interface Row {
+    pr: number;
+    author: string;
+    url: string;
+    lets: string;
+  }
+  interface Contributions {
+    repository: string;
+    merged: Row[];
+  }
+  const data = JSON.parse(read("site-shared/contributions.json")) as Contributions;
+  const page = read("docs-site/extend.md");
+  const section = page.slice(page.indexOf("## What contributors added"), page.indexOf("## ArchLang packages"));
+  const row = (pr: number, more: Partial<Row> = {}): Row => ({
+    pr,
+    author: "someone",
+    url: `https://github.com/o/r/pull/${pr}`,
+    lets: "Do a thing.",
+    ...more,
+  });
+  const problems = (...merged: Row[]) => sync.problems({ repository: "o/r", merged }) as string[];
+  const item = (number: number, login: string | null, type = "User") => ({
+    number,
+    html_url: `https://github.com/o/r/pull/${number}`,
+    user: login === null ? null : { login, type },
+  });
+
+  it("lists every row of the data file under its author, linked, and nothing else", () => {
+    expect(sync.problems(data)).toEqual([]);
+    const shown: Omit<Row, "url">[] = [];
+    let author = "";
+    for (const line of section.split("\n")) {
+      const who = /^\*\*\[(\S+)\]\(https:\/\/github\.com\/(\S+)\)\*\*$/.exec(line);
+      if (who) {
+        expect(who[1]).toBe(who[2]);
+        author = who[1]!;
+      }
+      const what = /^- (.+) \[#(\d+)\]\((\S+)\)$/.exec(line);
+      if (what) {
+        expect(what[3]).toBe(`https://github.com/${data.repository}/pull/${what[2]}`);
+        shown.push({ pr: Number(what[2]), author, lets: what[1]! });
+      }
+    }
+    const byPr = (a: { pr: number }, b: { pr: number }) => b.pr - a.pr;
+    expect(shown.sort(byPr)).toEqual(data.merged.map(({ pr, author, lets }) => ({ pr, author, lets })).sort(byPr));
+    // Each person once, and no score (RM-D315).
+    const people = [...section.matchAll(/^\*\*\[(\S+)\]/gm)].map((m) => m[1]);
+    expect(new Set(people).size).toBe(people.length);
+    expect(section).not.toMatch(/\b\d+ (?:pull requests?|people|stars?|forks?|downloads?)\b/i);
+  });
+
+  it("stops the page and the docs build at a row without its sentence, naming it", () => {
+    for (const lets of ["", "  "]) expect(problems(row(7, { lets })).join()).toMatch(/^#7 by someone: write `lets`/);
+    expect(problems(row(7))).toEqual([]);
+    expect(read("docs-site/sync-docs.mjs")).toMatch(/^loadContributions\(\);$/m);
+    expect(read("scripts/gen-doors.ts")).toContain("loadContributions()");
+    // What would break the list, its link or the page's Vue template is refused too.
+    for (const lets of ["Two\nlines.", "A [link](x).", "A <b>.", "{{ x }}.", "An `open tick.", "No stop"])
+      expect(problems(row(7, { lets })), lets).toHaveLength(1);
+    expect(problems(row(7), row(7))).toEqual(["#7 by someone: listed twice"]);
+    expect(problems(row(7, { url: "https://example.org/7" }))).toHaveLength(1);
+    expect(problems(row(7, { author: "O" }))).toEqual(["#7 by O: the owner and bots are not listed"]);
+    expect(problems()).toEqual(["no merged pull request"]);
+  });
+
+  it("a sync leaves out the owner, bots and deleted accounts, and keeps the sentences already written", () => {
+    const old = { repository: "o/r", merged: [row(3, { lets: "Kept." }), row(1, { author: "old-name" })] };
+    const items = [
+      item(1, "new-name"),
+      item(2, "O"),
+      item(4, "dependabot[bot]", "Bot"),
+      item(5, "helper[bot]"),
+      item(6, null),
+      item(7, "ghost"),
+      item(9, "someone"),
+      item(3, "someone"),
+    ];
+    const next = sync.merge(items, old) as Contributions;
+    expect(next.merged).toEqual([
+      row(9, { lets: "" }),
+      row(3, { lets: "Kept." }),
+      row(1, { author: "new-name", lets: "Do a thing." }),
+    ]);
+    expect((sync.problems(next) as string[]).join()).toMatch(/^#9 by someone: write `lets`/);
+  });
+
+  it("reads every page of GitHub's answer, and refuses one that is cut short", async () => {
+    const all = Array.from({ length: 230 }, (_, i) => item(i + 1, "someone"));
+    const asked: URLSearchParams[] = [];
+    const served =
+      (total: number, incomplete_results = false) =>
+      async (url: string) => {
+        const q = new URL(url).searchParams;
+        asked.push(q);
+        const from = (Number(q.get("page")) - 1) * 100;
+        return { total_count: total, incomplete_results, items: all.slice(from, from + 100) };
+      };
+    expect(await sync.fetchMerged("o/r", served(230))).toEqual(all);
+    expect(asked.map((q) => q.get("page"))).toEqual(["1", "2", "3"]);
+    expect(asked[0]!.get("q")).toBe("repo:o/r is:pr is:merged -author:o");
+    await expect(sync.fetchMerged("o/r", served(231))).rejects.toThrow("230 of 231");
+    await expect(sync.fetchMerged("o/r", served(230, true))).rejects.toThrow("incomplete");
   });
 });
 
@@ -875,5 +1086,14 @@ describe("the docs home's Built with band", () => {
       if (row.url) expect(vue.includes(row.url), `retyped ${row.url}`).toBe(false);
     }
     expect(vue).not.toMatch(/\b\d[\d,.]*\s*(stars?|downloads?|installs?|points?)\b/i);
+  });
+
+  it("keeps the Built with heading clear of the nav when the page opens on #built-with-title", () => {
+    const doors = read("docs-site/.vitepress/theme/components/DoorsCard.vue");
+    const margin = /scroll-margin-top:\s*([^;]+);/.exec(doors)?.[1];
+    expect(margin, "DoorsCard's scroll-margin-top").toBe("calc(var(--vp-nav-height, 64px) + 16px)");
+    const title = /\.built-with__title\s*\{([^}]+)\}/.exec(vue)?.[1] ?? "";
+    expect(title).toContain(`scroll-margin-top: ${margin}`);
+    expect(vue).toContain('id="built-with-title"');
   });
 });

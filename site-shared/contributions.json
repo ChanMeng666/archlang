@@ -1,0 +1,198 @@
+{
+  "$comment": "The merged pull requests of people outside the project, shown on the docs site's /extend page. `npm run sync:contributions` writes `pr`, `author` and `url` from GitHub. `lets` is written by hand after reading the pull request: one sentence, ending in a full stop, on what the change lets a reader do. A row without it stops `npm run gen:doors` and the docs build.",
+  "repository": "ChanMeng666/archlang",
+  "merged": [
+    {
+      "pr": 2753,
+      "author": "LB-Mike",
+      "url": "https://github.com/ChanMeng666/archlang/pull/2753",
+      "lets": "Ask for clear space on one side of a piece of furniture, such as a bed with its other side against a wall."
+    },
+    {
+      "pr": 2739,
+      "author": "LB-Mike",
+      "url": "https://github.com/ChanMeng666/archlang/pull/2739",
+      "lets": "Name what may stand in a clear zone, such as a bedside table beside a bed, so it raises no warning."
+    },
+    {
+      "pr": 2736,
+      "author": "LB-Mike",
+      "url": "https://github.com/ChanMeng666/archlang/pull/2736",
+      "lets": "Read how one-sided clear zones were designed, with the cases they had to cover."
+    },
+    {
+      "pr": 2733,
+      "author": "luhtfiimanal",
+      "url": "https://github.com/ChanMeng666/archlang/pull/2733",
+      "lets": "Read a worked-out proposal for a room whose floor sits lower than the rest of its storey, which ArchLang does not draw yet."
+    },
+    {
+      "pr": 2732,
+      "author": "LB-Mike",
+      "url": "https://github.com/ChanMeng666/archlang/pull/2732",
+      "lets": "Use ArchLang in a Vite app without adding any settings."
+    },
+    {
+      "pr": 2730,
+      "author": "LB-Mike",
+      "url": "https://github.com/ChanMeng666/archlang/pull/2730",
+      "lets": "Get the net area of a room beside a curved wall that only just touches a straight one."
+    },
+    {
+      "pr": 2665,
+      "author": "mzbgq29-ui",
+      "url": "https://github.com/ChanMeng666/archlang/pull/2665",
+      "lets": "Rely on a check that no text file in the Claude plugin, hidden folders included, mentions `npx` or `uvx`."
+    },
+    {
+      "pr": 2460,
+      "author": "gerontec",
+      "url": "https://github.com/ChanMeng666/archlang/pull/2460",
+      "lets": "See rooms counted apart from halls, storage and garages in the 3D replay's facts."
+    },
+    {
+      "pr": 2435,
+      "author": "LB-Mike",
+      "url": "https://github.com/ChanMeng666/archlang/pull/2435",
+      "lets": "Draw a free-standing wall at exactly the length you wrote."
+    },
+    {
+      "pr": 2330,
+      "author": "LB-Mike",
+      "url": "https://github.com/ChanMeng666/archlang/pull/2330",
+      "lets": "Put a tight curve or a short run beside a wall corner and keep the wall solid."
+    },
+    {
+      "pr": 2266,
+      "author": "LB-Mike",
+      "url": "https://github.com/ChanMeng666/archlang/pull/2266",
+      "lets": "Round a corner more tightly than half the wall's thickness and still get a clean outline."
+    },
+    {
+      "pr": 2265,
+      "author": "LB-Mike",
+      "url": "https://github.com/ChanMeng666/archlang/pull/2265",
+      "lets": "Draw a curved wall that goes past a half circle, right to both its ends."
+    },
+    {
+      "pr": 2264,
+      "author": "gerontec",
+      "url": "https://github.com/ChanMeng666/archlang/pull/2264",
+      "lets": "Read how many risers lead up to each stair landing, and its height, with `describe --facts stairs`."
+    },
+    {
+      "pr": 2253,
+      "author": "LB-Mike",
+      "url": "https://github.com/ChanMeng666/archlang/pull/2253",
+      "lets": "Let a curved wall run almost along another wall without stray lines across the plan."
+    },
+    {
+      "pr": 2207,
+      "author": "LB-Mike",
+      "url": "https://github.com/ChanMeng666/archlang/pull/2207",
+      "lets": "Be told when an edit moves two slanted walls out of line, or off the distance you set."
+    },
+    {
+      "pr": 1906,
+      "author": "gerontec",
+      "url": "https://github.com/ChanMeng666/archlang/pull/1906",
+      "lets": "Mark a roof or a roof window as existing, to be demolished or new."
+    },
+    {
+      "pr": 1787,
+      "author": "gerontec",
+      "url": "https://github.com/ChanMeng666/archlang/pull/1787",
+      "lets": "Place a window in a sloping roof and see its outline on the plan."
+    },
+    {
+      "pr": 1783,
+      "author": "gerontec",
+      "url": "https://github.com/ChanMeng666/archlang/pull/1783",
+      "lets": "Draw a barn or pocket door with two leaves that slide apart."
+    },
+    {
+      "pr": 1657,
+      "author": "gerontec",
+      "url": "https://github.com/ChanMeng666/archlang/pull/1657",
+      "lets": "Say which edges of a roof are eaves, gables or walls, and get its sloping faces."
+    },
+    {
+      "pr": 1600,
+      "author": "gerontec",
+      "url": "https://github.com/ChanMeng666/archlang/pull/1600",
+      "lets": "Find the door that leads nowhere when ArchLang says a room cannot be reached."
+    },
+    {
+      "pr": 1586,
+      "author": "gerontec",
+      "url": "https://github.com/ChanMeng666/archlang/pull/1586",
+      "lets": "See the railing round a balcony in the 3D model."
+    },
+    {
+      "pr": 1583,
+      "author": "gerontec",
+      "url": "https://github.com/ChanMeng666/archlang/pull/1583",
+      "lets": "See stair landings in 3D as slabs, with headroom under them."
+    },
+    {
+      "pr": 1580,
+      "author": "gerontec",
+      "url": "https://github.com/ChanMeng666/archlang/pull/1580",
+      "lets": "Build a 3D model of a house with an annex and several openings in a row through a floor."
+    },
+    {
+      "pr": 1573,
+      "author": "gerontec",
+      "url": "https://github.com/ChanMeng666/archlang/pull/1573",
+      "lets": "Build a 3D model of a house with a basement."
+    },
+    {
+      "pr": 1399,
+      "author": "dh1011",
+      "url": "https://github.com/ChanMeng666/archlang/pull/1399",
+      "lets": "Print each door's and window's width on its tag, in centimetres."
+    },
+    {
+      "pr": 1381,
+      "author": "gerontec",
+      "url": "https://github.com/ChanMeng666/archlang/pull/1381",
+      "lets": "Lay floor boards at their real size, with seams that carry on from room to room."
+    },
+    {
+      "pr": 1172,
+      "author": "sugarzzzcccsss",
+      "url": "https://github.com/ChanMeng666/archlang/pull/1172",
+      "lets": "Plot a DXF with the right line thickness for each layer."
+    },
+    {
+      "pr": 1146,
+      "author": "LB-Mike",
+      "url": "https://github.com/ChanMeng666/archlang/pull/1146",
+      "lets": "In your own editor, draw dimensions over a plan with the same ticks ArchLang uses."
+    },
+    {
+      "pr": 533,
+      "author": "gerontec",
+      "url": "https://github.com/ChanMeng666/archlang/pull/533",
+      "lets": "Turn a stair with tapered steps instead of a flat landing."
+    },
+    {
+      "pr": 265,
+      "author": "Br4inergy",
+      "url": "https://github.com/ChanMeng666/archlang/pull/265",
+      "lets": "Place a room's name yourself and have door and window tags avoid it."
+    },
+    {
+      "pr": 262,
+      "author": "Br4inergy",
+      "url": "https://github.com/ChanMeng666/archlang/pull/262",
+      "lets": "Open a DXF with its text in the right place and turned the right way, accents included."
+    },
+    {
+      "pr": 106,
+      "author": "ZygmuntJakub",
+      "url": "https://github.com/ChanMeng666/archlang/pull/106",
+      "lets": "Export a PDF with Polish, Czech, Turkish, Greek or Cyrillic labels."
+    }
+  ]
+}
