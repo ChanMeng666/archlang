@@ -804,7 +804,7 @@ test.describe("preview interactions", () => {
     const lines = LANEWAY.split(/\r\n|\r|\n/).length - (/[\r\n]$/.test(LANEWAY) ? 1 : 0);
     expect(t.net_floor_area_m2).toBeDefined();
     await expect(page.locator("#facts")).toHaveText(
-      `${lines} lines of ArchLang → ${t.rooms} rooms · ${t.net_floor_area_m2} m² (net)`,
+      `${lines} lines of ArchLang → ${t.rooms} rooms · total floor area ${t.net_floor_area_m2} m² inside the walls`,
     );
   });
 

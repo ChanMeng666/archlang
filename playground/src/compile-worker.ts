@@ -306,7 +306,8 @@ export interface CompileResult extends Omit<PlanFacts, "whole"> {
 /** Notices for missing facts live with the job, off the startup path. */
 export const NO_CAPTION =
   "The description did not load, so the drawing and its exports are without it. Reload the page";
-export const NO_PATHS = "Paths did not load. The drawing is shown without it. Reload the page to try again";
+export const NO_PATHS =
+  "The walking paths did not load. The drawing is shown without them. Reload the page to try again";
 
 /** The warning belongs to the drawing, even if the reader has since loaded on the page.
  * Until the facts arrive, treat a site keep in a conditional as potentially active.

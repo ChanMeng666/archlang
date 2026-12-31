@@ -80,8 +80,20 @@ test.describe("Takeoff (the Facts tab)", () => {
     const q = facts(SIMPLE_PLAN).quantities!;
     const wall = q.walls[0]!;
     const room = q.rooms[0]!;
-    for (const head of ["Centreline length (mm)", "Face length (mm)", "Perimeter, net (mm)", "Net area (m²)"])
+    for (const head of [
+      "Centreline length (mm)",
+      "Face length (mm)",
+      "Perimeter, net (mm)",
+      "Net area (m²)",
+      "Net floor area, inside the walls (m²)",
+      "Floor area to wall centre lines (m²)",
+    ])
       await expect(body(page)).toContainText(head);
+    for (const [caption, figure] of [
+      ["Net floor area, inside the walls (m²)", q.floor_area_net_m2],
+      ["Floor area to wall centre lines (m²)", facts(SIMPLE_PLAN).totals.floor_area_m2],
+    ] as const)
+      await expect(body(page).locator("tr").filter({ hasText: caption })).toHaveText(new RegExp(`\\D${figure}$`));
     for (const figure of [
       wall.length_centreline_mm,
       wall.length_face_mm!,

@@ -282,6 +282,21 @@ test.describe("knobs", () => {
     }
   }
 
+  // A stage from 170 to 240 px tall: room for the folded panel's tip, none above an open panel.
+  test("at 700×330 the first tip shows beside the folded Knobs panel and goes when it opens", async ({ page }) => {
+    await page.setViewportSize({ width: 700, height: 330 });
+    await page.goto("/");
+    await waitForPlan(page);
+    const stage = (await page.locator(".pz-viewport").boundingBox())!;
+    expect(stage.height).toBeGreaterThanOrEqual(170);
+    expect(stage.height).toBeLessThan(240);
+    await setKnobsOpen(page, false);
+    await expect(page.locator("#knobsTip")).toBeVisible();
+    expect(await tipHits(page)).toEqual([]);
+    await setKnobsOpen(page, true);
+    await expect(page.locator("#knobsTip")).toBeHidden();
+  });
+
   test("under Save-Data the first knob drag loads the compiler and changes the drawing", async ({ page }) => {
     await emulateConnection(page, SAVE_DATA);
     await page.goto("/");
