@@ -146,7 +146,7 @@
         line-height: 1.4;
         color: var(--ink);
       }
-      /* A later `display: flex` beats `.knobs-tip[hidden]` in chrome.css, so the show rule itself
+      /* `display: flex` here would otherwise paint a dismissed tip: the show rule itself
          stops when the tip is spent, hidden, or this visit is not a plain first open. */
       html:not(.pg-knobs-tip-spent):not(.pg-other):not([data-mode="edit"])
         .pz-viewport:has(> .knobs:not([hidden]))
@@ -212,12 +212,37 @@
           display: none;
         }
       }
-      /* On a short stage the tip, placed above the toolbar, runs into the Plan | 3D switch.
-         230px is the first height that cleared both in the built page (512×360). */
-      @media (max-width: 900px) {
-        @container (height < 230px) {
+      /* Folded and open panels place the tip at different heights, so each has its own
+         floor. Measured on the built page: under 600 px the tip clears the switch, the
+         toolbar and Walk from a 226 px stage folded and from 360 px open; from 600 to
+         900 px those floors are 166 px and 240 px. */
+      @media (width < 600px) {
+        @container (height < 226px) {
           html:not(.pg-knobs-tip-spent):not(.pg-other):not([data-mode="edit"])
-            .pz-viewport:has(> .knobs:not([hidden]))
+            .pz-viewport:has(> .knobs:not([open]):not([hidden]))
+            > .knobs-tip:not([hidden]) {
+            display: none;
+          }
+        }
+        @container (height < 360px) {
+          html:not(.pg-knobs-tip-spent):not(.pg-other):not([data-mode="edit"])
+            .pz-viewport:has(> .knobs[open]:not([hidden]))
+            > .knobs-tip:not([hidden]) {
+            display: none;
+          }
+        }
+      }
+      @media (600px <= width <= 900px) {
+        @container (height < 166px) {
+          html:not(.pg-knobs-tip-spent):not(.pg-other):not([data-mode="edit"])
+            .pz-viewport:has(> .knobs:not([open]):not([hidden]))
+            > .knobs-tip:not([hidden]) {
+            display: none;
+          }
+        }
+        @container (height < 240px) {
+          html:not(.pg-knobs-tip-spent):not(.pg-other):not([data-mode="edit"])
+            .pz-viewport:has(> .knobs[open]:not([hidden]))
             > .knobs-tip:not([hidden]) {
             display: none;
           }
@@ -454,7 +479,7 @@
         <div id="preview" class="tabview active" role="tabpanel" aria-labelledby="tab-preview">
           <div class="pz-viewport">
             <p class="knobs-tip" id="knobsTip" role="status">
-              <span class="knobs-tip-text knobs-tip-open">Open “Knobs” below to change this plan.</span>
+              <span class="knobs-tip-text knobs-tip-open">Open “Knobs” to change this plan.</span>
               <span class="knobs-tip-text knobs-tip-drag">Drag “living room width” to change this plan.</span>
               <button type="button" class="knobs-tip-x" id="knobsTipDismiss" aria-label="Dismiss this tip">×</button>
             </p>

@@ -4,8 +4,10 @@
  * plan on screen; this module only shows, hides and remembers.
  */
 import { readFileSync } from "node:fs";
+import { compile } from "archlang";
 import { JSDOM } from "jsdom";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { extractKnobs } from "../src/knobs.js";
 import { mountKnobsTip } from "../src/knobs-tip.js";
 import { KEYS } from "../src/storage.js";
 import { installLocalStorage } from "./helpers.js";
@@ -30,7 +32,7 @@ function chip(): HTMLElement {
   const el = document.createElement("p");
   el.id = "knobsTip";
   el.innerHTML =
-    `<span class="knobs-tip-text knobs-tip-open">Open “Knobs” below to change this plan.</span>` +
+    `<span class="knobs-tip-text knobs-tip-open">Open “Knobs” to change this plan.</span>` +
     `<span class="knobs-tip-text knobs-tip-drag">Drag “living room width” to change this plan.</span>` +
     `<button type="button" class="knobs-tip-x" id="knobsTipDismiss" aria-label="Dismiss this tip">×</button>`;
   document.body.append(el);
@@ -69,10 +71,17 @@ describe("knobs tip (RM9.238, RM9.875)", () => {
   });
 
   it("the served tip names one action on a control of the opening plan, and does not offer another plan", () => {
-    expect(INDEX).toContain("Open “Knobs” below to change this plan.");
-    expect(INDEX).toContain("Drag “living room width” to change this plan.");
+    expect(INDEX).toContain("Open “Knobs” to change this plan.");
+    expect(INDEX).not.toContain("Open “Knobs” below");
     expect(INDEX).not.toContain("Drag a number under Knobs");
     expect(INDEX).not.toContain("Try Resizable Flat");
     expect(INDEX).not.toContain('id="knobsTipTry"');
+  });
+
+  it("the drag sentence names the first knob of examples/knob-flat.arch", () => {
+    const src = readFileSync(new URL("../../examples/knob-flat.arch", import.meta.url), "utf8").replace(/\r\n?/g, "\n");
+    const first = extractKnobs(src, compile(src, { noCache: true }).ast)[0];
+    expect(first, "knob-flat has a first knob").toBeDefined();
+    expect(INDEX).toContain(`Drag “${first!.label}” to change this plan.`);
   });
 });

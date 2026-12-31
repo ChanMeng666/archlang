@@ -6,9 +6,11 @@ import { srcFromHash } from "../src/share.js";
 import {
   AUTOSAVE_KEY,
   countCompiles,
+  emulateConnection,
   expectPlanNamed,
   gotoEdit,
   pickPlan,
+  SAVE_DATA,
   setEditorSource,
   shareHash,
   waitForPlan,
@@ -56,6 +58,36 @@ async function tabThroughTools(page: Page) {
   }
 }
 
+/** Empty when the tip is hidden or shares no pixel with the switch, the toolbar or Walk. */
+async function tipHits(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const tip = document.getElementById("knobsTip")!;
+    const style = getComputedStyle(tip);
+    if (tip.hidden || style.display === "none" || style.visibility === "hidden") return [];
+    const t = tip.getBoundingClientRect();
+    if (t.width === 0 || t.height === 0) return [];
+    const hits: string[] = [];
+    for (const sel of [".stage-switch", ".pz-toolbar", "#walkFromPlan"]) {
+      const el = document.querySelector(sel);
+      if (!el) continue;
+      const s = getComputedStyle(el);
+      if (s.display === "none" || s.visibility === "hidden") continue;
+      const b = el.getBoundingClientRect();
+      if (b.width === 0 || b.height === 0) continue;
+      if (!(t.right <= b.left || t.left >= b.right || t.bottom <= b.top || t.top >= b.bottom)) hits.push(sel);
+    }
+    return hits;
+  });
+}
+
+async function setKnobsOpen(page: Page, open: boolean) {
+  const panelEl = panel(page);
+  const isOpen = await panelEl.evaluate((el) => (el as HTMLDetailsElement).open);
+  if (isOpen !== open) await panelEl.locator("summary").click();
+  if (open) await expect(panelEl).toHaveAttribute("open", "");
+  else await expect(panelEl).not.toHaveAttribute("open", "");
+}
+
 test.describe("knobs", () => {
   test("absent for a plan without top-level number lets (Laneway House)", async ({ page }) => {
     await page.goto(`/${await shareHash(example("laneway-house"))}`);
@@ -75,7 +107,8 @@ test.describe("knobs", () => {
     const tip = page.locator("#knobsTip");
     await expect(tip).toBeVisible();
     await expect(tip.locator(".knobs-tip-drag")).toBeVisible();
-    await expect(tip.locator(".knobs-tip-drag")).toHaveText("Drag “living room width” to change this plan.");
+    const firstLabel = await panel(page).locator(".knob-text").first().innerText();
+    await expect(tip.locator(".knobs-tip-drag")).toHaveText(`Drag “${firstLabel}” to change this plan.`);
     await expect(tip.locator(".knobs-tip-open")).toBeHidden();
     await expect(tip.getByRole("button", { name: "Try Resizable Flat" })).toHaveCount(0);
     await expect(page.locator("#sourceToggle")).toHaveAttribute("aria-pressed", "false");
@@ -98,7 +131,7 @@ test.describe("knobs", () => {
     const tip = page.locator("#knobsTip");
     await expect(tip).toBeVisible();
     await expect(tip.locator(".knobs-tip-open")).toBeVisible();
-    await expect(tip.locator(".knobs-tip-open")).toHaveText("Open “Knobs” below to change this plan.");
+    await expect(tip.locator(".knobs-tip-open")).toHaveText("Open “Knobs” to change this plan.");
     await expect(tip.locator(".knobs-tip-drag")).toBeHidden();
     await expect(panel(page)).not.toHaveAttribute("open", "");
     await panel(page).locator("summary").click();
@@ -119,9 +152,9 @@ test.describe("knobs", () => {
     const clear = await toolbar.evaluate((bar) => {
       const t = document.getElementById("knobsTip")!.getBoundingClientRect();
       const b = bar.getBoundingClientRect();
-      return t.right <= b.left || t.bottom <= b.top;
+      return t.right <= b.left || t.bottom <= b.top || t.left >= b.right || t.top >= b.bottom;
     });
-    expect(clear, "the toolbar is visible even before tabbing").toBe(true);
+    expect(clear, "the tip does not cover the toolbar at 200% zoom").toBe(true);
 
     await tabThroughTools(page);
     await expect(tip).toBeVisible();
@@ -137,7 +170,6 @@ test.describe("knobs", () => {
     expect(box.y).toBeGreaterThanOrEqual(view.y + view.height);
     expect(box.y + box.height).toBeLessThanOrEqual((await toolbar.boundingBox())!.y);
 
-    // On a portrait phone the tip moves only when the keyboard reaches the tools.
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator("#knobsTipDismiss").press("Tab");
     await expect(buttons.first()).toBeFocused();
@@ -192,48 +224,76 @@ test.describe("knobs", () => {
     });
   }
 
-  test("at 200% zoom the first-visit tip stays in the window and clear of the toolbar", async ({ page }) => {
-    await page.setViewportSize({ width: 640, height: 400 }); // 1280 × 800 at 200%
-    await page.goto("/");
-    await waitForPlan(page);
-    await page.evaluate(() => document.fonts.ready);
-    const tip = page.locator("#knobsTip");
-    await expect(tip).toBeVisible();
-    await expect(tip).toBeInViewport({ ratio: 1 });
-    const clear = await page.locator(".pz-toolbar").evaluate((bar) => {
-      const t = document.getElementById("knobsTip")!.getBoundingClientRect();
-      const b = bar.getBoundingClientRect();
-      return t.right <= b.left || t.bottom <= b.top || t.left >= b.right || t.top >= b.bottom;
+  // Dropping the phone placement (`right: 336px` from 600 to 900, or the row above the
+  // toolbar under 600) lets the tip cover Zoom out, and this case fails.
+  for (const [width, height] of [
+    [640, 400],
+    [390, 844],
+  ] as const) {
+    test(`focus already on the toolbar before the tip loads stays there at ${width}×${height}, and the tip does not cover it`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      let release = () => {};
+      const held = new Promise<void>((r) => {
+        release = r;
+      });
+      await page.route("**/knobs-tip-*.js", async (route) => {
+        await held;
+        await route.continue();
+      });
+      const asked = page.waitForRequest(/knobs-tip-/);
+      await page.goto("/");
+      await expect(page.locator(".pz-stage svg")).toBeVisible();
+      const zoomOut = page.getByRole("button", { name: "Zoom out" });
+      await zoomOut.focus();
+      await expect(zoomOut).toBeFocused();
+      release();
+      await asked;
+      await expect(page.locator("#knobsTip")).toBeVisible();
+      await expect(zoomOut).toBeFocused();
+      const covered = await zoomOut.evaluate((el) => {
+        const b = el.getBoundingClientRect();
+        return document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2) !== el;
+      });
+      expect(covered, "the tip does not cover the focused toolbar button").toBe(false);
+      expect(await tipHits(page), "the tip clears the switch, the toolbar and Walk").toEqual([]);
     });
-    expect(clear, "the tip does not cover the toolbar at 200% zoom").toBe(true);
-  });
+  }
 
-  test("focus already on the toolbar before the tip loads stays there, and the tip does not cover it", async ({
-    page,
-  }) => {
-    let release = () => {};
-    const held = new Promise<void>((r) => {
-      release = r;
-    });
-    await page.route("**/knobs-tip-*.js", async (route) => {
-      await held;
-      await route.continue();
-    });
-    const asked = page.waitForRequest(/knobs-tip-/);
+  // RM9.847: folded and open panels each have their own stage-height floor.
+  for (const [width, height] of [
+    [427, 300],
+    [568, 320],
+    [640, 400],
+    [390, 844],
+  ] as const) {
+    for (const open of [false, true]) {
+      test(`at ${width}×${height} with the Knobs panel ${open ? "open" : "folded"}, the first tip is hidden or clears the switch, toolbar and Walk`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height });
+        await page.goto("/");
+        await waitForPlan(page);
+        await page.evaluate(() => document.fonts.ready);
+        await setKnobsOpen(page, open);
+        expect(await tipHits(page)).toEqual([]);
+      });
+    }
+  }
+
+  test("under Save-Data the first knob drag loads the compiler and changes the drawing", async ({ page }) => {
+    await emulateConnection(page, SAVE_DATA);
     await page.goto("/");
-    await expect(page.locator(".pz-stage svg")).toBeVisible();
-    const zoomOut = page.getByRole("button", { name: "Zoom out" });
-    await zoomOut.focus();
-    await expect(zoomOut).toBeFocused();
-    release();
-    await asked;
-    await expect(page.locator("#knobsTip")).toBeVisible();
-    await expect(zoomOut).toBeFocused();
-    const covered = await zoomOut.evaluate((el) => {
-      const b = el.getBoundingClientRect();
-      return document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2) !== el;
-    });
-    expect(covered, "the tip does not cover the focused toolbar button").toBe(false);
+    await expect(page.locator("#viewPlan")).toBeVisible();
+    await expect(page.locator("html[data-booting]")).toHaveCount(1);
+    const slider = knob(page, "LIVING");
+    await expect(slider).toBeVisible();
+    const width = await viewBoxWidth(page);
+    await slider.fill("6000");
+    await expect.poll(() => viewBoxWidth(page)).toBeGreaterThan(width);
+    await expect(page.locator("html[data-booting]")).toHaveCount(0);
+    await expect(page.locator("#sourceToggle")).toHaveAttribute("aria-pressed", "false");
   });
 
   test("parametric gets a slider per plain-number let, each with its label", async ({ page }) => {
