@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The landing hero: "The Compile Boundary" (ADR 0010 §5), told as brief → source → plan.
 //
-// Left, the SOURCE world: what ArchLang is (the h1, its sub-line and the canonical line) and the
+// Left, the SOURCE world: what ArchLang is (the h1, the category line and the canonical line) and the
 // two ways to get a plan now, at equal weight (PS-D2): the ChatGPT app, and the prompt for a
 // coding agent. Right, across the plum seam, the SHEET world: a real agent-gallery pair. The
 // brief arrives as a chat message, the agent's ArchLang streams in, and the compiled plan draws
@@ -17,7 +17,7 @@ import { areaText, count } from "./facts-text.js";
 import { highlightArch } from "./arch-highlight.js";
 import { stripHeaderComments } from "./strip-header-comments.js";
 // Every door comes from the one doors file every public surface reads (test/site-doors.test.ts).
-import { agentPrompt, canonicalLine, doors as NO_INSTALL } from "../../../site-shared/doors.json";
+import { agentPrompt, canonicalLine, headline, doors as NO_INSTALL } from "../../../site-shared/doors.json";
 import CopyBox from "./components/CopyBox.vue";
 
 // The hero pair, chosen in sync-docs.mjs's HOME_PROOFS and copied byte for byte from
@@ -192,12 +192,10 @@ onBeforeUnmount(() => {
       <!-- SOURCE WORLD -->
       <div class="pane pane--source">
         <div class="src-inner">
-          <!-- The brand line stays verbatim (brand/README.md, ADR 0010), and the sub-line inside
-               the same <h1> names the category for a crawler (test/docs-home-copy.test.ts). -->
-          <h1 class="headline">
-            Designs that <span class="headline__accent">compile.</span>
-            <span class="headline__sub">A declarative language for floor plans.</span>
-          </h1>
+          <!-- The headline and the line under it are doors.json's (ADR 0010); the small line names
+               the category for a crawler, outside the h1 (test/docs-home-copy.test.ts). -->
+          <h1 class="headline">{{ headline }}</h1>
+          <p class="category">A declarative language for floor plans.</p>
 
           <p class="tagline">{{ canonicalLine }}</p>
 
@@ -336,20 +334,14 @@ onBeforeUnmount(() => {
   font-variation-settings: "wdth" 112;
   font-weight: 640;
   letter-spacing: -0.02em;
-  line-height: 1;
-  font-size: clamp(2.5rem, 5.4vw, 4rem);
+  line-height: 1.05;
+  font-size: clamp(2.1rem, 3.6vw, 2.9rem);
   color: var(--src-fg);
 }
-.headline__accent {
-  /* ≥ 40px, so large-text 3:1 applies and the brand plum can appear at full saturation. */
-  color: var(--plum);
-}
-.headline__sub {
-  display: block;
-  margin-top: 0.45em;
-  font-size: 0.44em;
-  font-weight: 500;
-  letter-spacing: -0.01em;
+.category {
+  margin: 10px 0 0;
+  font-size: 0.95rem;
+  line-height: 1.4;
   color: var(--src-muted);
 }
 .tagline {
@@ -692,7 +684,7 @@ onBeforeUnmount(() => {
     padding: 28px 16px 36px;
   }
   .headline {
-    font-size: 2.4rem;
+    font-size: 1.9rem;
   }
   .tagline {
     margin-top: 12px;

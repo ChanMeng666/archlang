@@ -8,7 +8,15 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { buildManifest } from "../src/manifest.js";
-import { applyDoors, loadDoors, renderDoorsBlock, SURFACES, startDoorUrl } from "../scripts/gen-doors.js";
+import {
+  applyDoors,
+  loadDoors,
+  MESSAGE,
+  messageFilled,
+  renderDoorsBlock,
+  SURFACES,
+  startDoorUrl,
+} from "../scripts/gen-doors.js";
 
 const doors = loadDoors();
 const read = (p: string): string => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
@@ -26,9 +34,15 @@ const CHATGPT = doors.doors.chatgpt.url;
 const HOSTED = doors.doors.claudeai.url;
 
 describe("doors.json", () => {
-  it("has the canonical line and every door", () => {
+  it("has the message and every door", () => {
+    expect(doors.headline).toBe("Floor plans your AI can write, and you can check.");
+    expect(doors.whyLine).toBe(
+      "A floor plan makes promises: these walls meet, every room has a way in, the areas are what the drawing says. ArchLang was written so a computer can check them.",
+    );
+    // Two fields, so that no surface prints the headline twice.
+    expect(doors.canonicalLine).not.toContain(doors.headline);
     expect(doors.canonicalLine).toBe(
-      "Floor plans as code. Your AI writes ArchLang; the compiler draws a precise, dimensioned plan and tells it what's wrong.",
+      "ArchLang turns a short text file into a floor plan with exact sizes, and points out problems such as a room with no way in. Change one number and it redraws.",
     );
     expect(Object.keys(doors.doors).sort()).toEqual([...KEYS].sort());
     expect(doors.todo).toMatch(/deeplink/i);
@@ -156,8 +170,9 @@ describe("generated doors blocks", () => {
     expect(text).not.toContain("## When to prefer the CLI");
   });
 
-  it("the MCP package description is the canonical line", () => {
-    expect(JSON.parse(read("packages/mcp/package.json")).description).toBe(doors.canonicalLine);
+  it("the package descriptions are the canonical line", () => {
+    for (const file of ["package.json", "packages/mcp/package.json", "gemini-extension.json"])
+      expect(JSON.parse(read(file)).description, file).toBe(doors.canonicalLine);
   });
 });
 
@@ -332,10 +347,17 @@ describe("the sites and the root README carry the doors.json values", () => {
 
 describe("the README's fixed lines", () => {
   const readme = read("README.md");
-  it("opens with the ArchLang boilerplate the messaging library approved", () => {
-    expect(readme).toContain(
-      "ArchLang is an open-source (MIT) DSL for floor plans that compiles `.arch` source to SVG/DXF/PDF with linting and geometric validation — diffable, reproducible, and LLM-writable.",
-    );
+  it("opens with the headline and the canonical line, once, from doors.json", () => {
+    const [heading, opening] = readme.slice(readme.indexOf("\n# ") + 1).split("\n\n");
+    expect(heading).toBe("# Floor plans as code.");
+    expect(opening).toBe(`**${doors.headline}** ${doors.canonicalLine}`);
+    for (const s of [doors.headline, doors.canonicalLine]) expect(readme.split(s)).toHaveLength(2);
+  });
+  it("takes that opening from its one slot, and refuses a template without it", () => {
+    const template = read("scripts/templates/README.md");
+    for (const s of [doors.headline, doors.canonicalLine]) expect(template).not.toContain(s);
+    expect(() => messageFilled(doors, template.replace(MESSAGE, ""), "t")).toThrow(/exactly once/);
+    expect(() => messageFilled(doors, `${template}${MESSAGE}`, "t")).toThrow(/exactly once/);
   });
   it("keeps the one ArchCanvas line verbatim", () => {
     expect(readme).toContain("ArchCanvas is a hosted app built on ArchLang.");
