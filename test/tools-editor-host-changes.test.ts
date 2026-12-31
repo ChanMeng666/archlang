@@ -296,7 +296,6 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
     const reasons = Object.keys(SKIP_WHY);
     for (const r of PLAN_SKIPS) expect(reasons).toContain(r);
     expect(reasons.filter((r) => !PLAN_SKIPS.includes(r))).toEqual([
-      "caller-skipped",
       "arrival-no-floor",
       "block-stair",
       "unsupported-host-geometry",
@@ -341,6 +340,7 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
       "walled-courts-budget",
       "arrival-budget",
       "opening-budget",
+      "caller-skipped",
     ]);
     const withSkip = (reason: string) => ({
       rules: "default",

@@ -273,7 +273,6 @@ export const FAMILY_NOUN: Readonly<Record<LintFamily, string>> = {
 /** Why a reason stops a rule, as one clause. */
 export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "no-uses": "no classified use",
-  "caller-skipped": "the calling program left them out",
   "no-site": "the plan declares no site",
   "no-orientation": "the site names no street or hemisphere",
   "single-storey": "the plan has one storey",
@@ -352,6 +351,7 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "arrival-budget":
     "the step limit stopped the transfer search, so routes from stairs, lifts and escalators were not fully checked",
   "opening-budget": "the step limit stopped the opening-overlap check on this storey",
+  "caller-skipped": "the calling program left them out",
 };
 
 /**

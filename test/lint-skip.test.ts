@@ -2,15 +2,17 @@
  * `lint(source, { skip })`: the caller leaves out lint codes it does not use (issue #2771).
  *
  * A rule whose every code is skipped is not run; one with some codes skipped runs, and those findings
- * are left out. The law: skipping never changes what the other codes report. `coverage` names what
+ * are left out. The law: every other finding stays. Its hints and fixes stay too, but where they took
+ * account of a change a skipped rule offers, or of a limit the rules share. `coverage` names what
  * was left out, an `expect` for a skipped code is not judged, and an unknown code is refused as an
  * unknown `profile` is. Library callers only: neither the CLI nor the MCP server takes it.
  */
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { ERROR_CATALOG, lint, lintCoverage, lintWithCoverage } from "../src/index.js";
+import { ERROR_CATALOG, lint, lintCoverage, lintReport, lintWithCoverage, suggestTopology } from "../src/index.js";
 import { LINT_CODE_LAYERS, LINT_RULES, lintWork } from "../src/lint.js";
+import { yieldToEventLoop } from "./helpers/event-loop.js";
 
 const read = (name: string): string => readFileSync(`examples/${name}.arch`, "utf8");
 const CODES = Object.keys(LINT_CODE_LAYERS);
@@ -69,7 +71,7 @@ describe("lint({ skip })", () => {
     expect(family.skipped!.find((s) => s.reason === "caller-skipped")!.codes).toEqual(["W_ROOM_TOO_SMALL"]);
   });
 
-  it("the law: skipping any one code leaves every other finding as it was", { timeout: 60_000 }, () => {
+  it("the law: skipping any one code leaves every other finding as it was", { timeout: 60_000 }, async () => {
     for (const name of ["studio", "furnished-flat", "townhouse", "garden-loft"]) {
       const src = read(name);
       const all = lint(src);
@@ -77,7 +79,28 @@ describe("lint({ skip })", () => {
         if (code === "W_EXPECT_UNFULFILLED") continue;
         expect(lint(src, { skip: [code] }), `${name} without ${code}`).toEqual(all.filter((d) => d.code !== code));
       }
+      await yieldToEventLoop();
     }
+  });
+
+  it("a hint that took account of a skipped rule's offer may differ; its finding stays", () => {
+    // The door rules share their offers: a pair of leaves for `t` does not go with the change offered for `b`.
+    const src = `plan "T" {
+  units mm
+  room id=hall at (0,0) size 3400x1500 uses hall
+  room id=up at (0,-3000) size 3400x3000 uses living
+  room id=down at (0,1500) size 3400x3000 uses bedroom
+  walls from rooms exterior 200 partition 100
+  door id=b at (1150,1500) width 800 hinge left swing out
+  door id=t at (2150,0) width 1250 hinge right swing in
+  furniture box at (750,850) size 40x40
+}`;
+    const swing = "W_SWING_OBSTRUCTED";
+    const bare = (skip?: string[]) => lint(src, { skip }).map(({ hints, fixes, ...finding }) => finding);
+    expect(bare([swing])).toEqual(bare().filter((d) => d.code !== swing));
+    const wide = (skip?: string[]) => lint(src, { skip }).find((d) => d.code === "W_LEAF_TOO_WIDE")!.hints!;
+    expect(wide()[1]).toMatch(/^A pair of leaves would do for door "t" alone, but not together with/);
+    expect(wide([swing])).toEqual([expect.stringMatching(/^Make door "t" a pair of leaves/)]);
   });
 
   it("past the plan's total of steps, the steps a skipped rule leaves let another judge more", {
@@ -193,6 +216,22 @@ describe("skip and expect", () => {
   });
 });
 
+describe("where `skip` does not reach", () => {
+  it("the strict report still fails on a code a JavaScript caller tries to skip", () => {
+    const opts = { strict: true, skip: CODES };
+    expect(lintReport(kitchen(), opts).ok).toBe(false);
+    expect(lintReport(kitchen(), opts)).toEqual(lintReport(kitchen(), { strict: true }));
+  });
+
+  it("the check of each suggested edit still reads every code", () => {
+    const src = readFileSync("test/keep-corpus/min-clear.arch", "utf8");
+    const plain = suggestTopology(src);
+    expect(plain.length).toBeGreaterThan(0);
+    const opts: object = { skip: CODES }; // only plain JavaScript can pass it
+    expect(suggestTopology(src, opts)).toEqual(plain);
+  });
+});
+
 describe("E_UNKNOWN_LINT_CODE: a `skip` that names no lint code", () => {
   const refused = (skip: unknown) => lintWithCoverage(kitchen(), { skip: loose(skip) });
 
@@ -223,6 +262,21 @@ describe("E_UNKNOWN_LINT_CODE: a `skip` that names no lint code", () => {
         refused([code]).diagnostics.map((d) => d.code),
         code,
       ).toEqual(["E_UNKNOWN_LINT_CODE"]);
+  });
+
+  it("refuses the three compile warnings `lint()` repeats, which no lint rule declares", () => {
+    const src = `plan "P" {
+  units mm
+  room id=r at (0,0) size 4000x3000 label "Study"
+  walls from rooms exterior 200 partition 100
+  door id=d at (2000,0) width 900 wall absent
+}`;
+    expect(codes(src)).toContain("W_DOOR_OFF_WALL");
+    for (const code of ["W_DOOR_OFF_WALL", "W_WINDOW_OFF_WALL", "W_OPENING_OFF_WALL"]) {
+      expect(CODES).not.toContain(code);
+      expect(codes(src, [code])).toEqual(["E_UNKNOWN_LINT_CODE"]);
+      expect(ERROR_CATALOG.E_UNKNOWN_LINT_CODE!.fix).toContain(code);
+    }
   });
 
   it("a value of the wrong shape is refused, never thrown", () => {

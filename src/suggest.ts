@@ -550,8 +550,10 @@ function pasteCheck(
       work.charged += common + (compileSteps + lintSteps) * REROLL_STEPS_PER_ANALYSIS_STEP;
     }
   };
+  // Only these two: a `skip` a JavaScript caller passes would hide what an edit breaks.
+  const lintOpts = { world: opts.world, plugins: opts.plugins };
   const lintTrial = (text: string, resolution: Resolution) =>
-    withoutStepMeter(() => lintAfterCompileWithCoverage(text, opts, resolution).diagnostics);
+    withoutStepMeter(() => lintAfterCompileWithCoverage(text, lintOpts, resolution).diagnostics);
   const measure = () => {
     // Reserve the same work for a first trial as for the baseline.
     const available = () => (MAX_REROLL_PROOF_STEPS / 2 - cost(source.length)) / REROLL_STEPS_PER_ANALYSIS_STEP;

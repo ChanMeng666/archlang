@@ -3749,9 +3749,9 @@ let x = frobnicate(2)   # fixed: defined with let
 
 *error* — A lint code to leave out does not exist.
 
-**Cause.** `lint(source, { skip })` (and `lintWithCoverage`, `lintCoverage`) was given something that is no lint code, usually a misspelt one, or a value that is no list. Running the rules anyway would show the caller findings it asked not to have, and a renamed code would go unnoticed, so no rule runs and the coverage report is `null`. A compile warning (`W_ROOM_OVERLAP`) is refused too, since lint does not decide it. The message names the first such entry, at most 64 characters of it, and counts the others; a near code is a did-you-mean hint. It is reported at source offset 0, since the fault is the option and not the source, before the plan is read. Only a library caller sees this code: neither the CLI nor the hosted servers take `skip`.
+**Cause.** `lint(source, { skip })` (and `lintWithCoverage`, `lintCoverage`) was given something that is no lint code, usually a misspelt one, or a value that is no list. Running the rules anyway would show the caller findings it asked not to have, and a renamed code would go unnoticed, so no rule runs and the coverage report is `null`. A compile warning is refused too, since no lint rule declares it, even the three that `lint()` repeats (`W_DOOR_OFF_WALL`, `W_WINDOW_OFF_WALL`, `W_OPENING_OFF_WALL`). The message names the first such entry, at most 64 characters of it, and counts the others; a near code is a did-you-mean hint. It is reported at source offset 0, since the fault is the option and not the source, before the plan is read. Only a library caller sees this code: neither the CLI nor the hosted servers take `skip`.
 
-**Fix.** Pass codes that `lint()` reports, spelt as it reports them. For a finding an author means, write `expect` in the plan instead. Leave `skip` out to run every rule.
+**Fix.** Pass codes that a lint rule declares. `W_DOOR_OFF_WALL`, `W_WINDOW_OFF_WALL` and `W_OPENING_OFF_WALL` are compile warnings, which `skip` does not take. For a finding an author means, write `expect` in the plan instead. Leave `skip` out to run every rule.
 
 ```arch static
 lint(source, { skip: ["W_ROOM_MISING_DEFINING"] })   # error: no such lint code; did you mean "W_ROOM_MISSING_DEFINING"?

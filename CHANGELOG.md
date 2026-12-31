@@ -11,7 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A program that calls the library can leave out lint checks it doesn't use:
   `lint(source, { skip: ["W_ROOM_MISSING_DEFINING"] })`. Their rules are not run, which saves the time they
-  take, and every other finding stays as it was. `lintWithCoverage()` names the codes left out under
+  take. Every other finding stays, though a hint or a fix may differ where it took account of a change a
+  skipped rule offers. `lintWithCoverage()` names the codes left out under
   `caller-skipped`, and an `expect` for one of them is not judged. A name that is no lint code is
   `E_UNKNOWN_LINT_CODE`, and no rule runs. The CLI and the MCP server don't take `skip`
   (#2771).

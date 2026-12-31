@@ -3357,14 +3357,19 @@ const { diagnostics, coverage } = lintWithCoverage(src, { skip: ["W_ROOM_MISSING
 ```
 
 - A rule runs only while one of its codes is wanted. When some are, it runs and the skipped ones are left out.
-- The other findings, their hints and their fixes stay as they were. A finding that one rule leaves to
-  another is still left to it, so after a skip neither may say it: `W_LABEL_PIECE_MISSING` leaves a missing
+- Every other finding stays. A hint or a fix may differ where it took account of a change a skipped rule
+  offers: with `W_SWING_OBSTRUCTED` skipped, `W_LEAF_TOO_WIDE` can offer a pair of leaves that didn't go with
+  the change offered for the door beside it. It may also differ where the rules share a limit
+  (`hint-budget`).
+- A finding that one rule leaves to another is still left to it, so after a skip neither may say it: `W_LABEL_PIECE_MISSING` leaves a missing
   bed to `W_ROOM_MISSING_DEFINING`. On a plan too large to check in full (`plan-budget`), the steps a
   skipped rule leaves go to the others, which may then report more.
 - `coverage` names the codes left out (`caller-skipped`). `lint()` returns only the findings, so read
   `lintWithCoverage()` where silence could be taken for a pass.
 - An `expect` for a skipped code is not judged, so it is never `W_EXPECT_UNFULFILLED`.
-- Anything that is no lint code is refused with `E_UNKNOWN_LINT_CODE`, and no rule runs.
+- `skip` takes the codes a lint rule declares (the keys of `LINT_CODE_LAYERS`). Anything else is refused
+  with `E_UNKNOWN_LINT_CODE`, and no rule runs. That includes three compile warnings that `lint()` repeats:
+  `W_DOOR_OFF_WALL`, `W_WINDOW_OFF_WALL` and `W_OPENING_OFF_WALL`.
 
 `skip` is an option of the library alone. The CLI and the MCP server don't take it, so `--strict` can't be
 passed by skipping. To mark one finding as meant, write `expect` in the plan.

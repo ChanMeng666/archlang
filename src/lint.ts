@@ -138,7 +138,8 @@ export { LINT_RULES } from "./lint/rules/index.js";
  * no lint code, or a `ruleset` number no rule can use, is refused as its own error with no rule run
  * (`E_UNKNOWN_PROFILE`, `E_UNKNOWN_LINT_CODE`, `E_RULESET_VALUE`). Never throws.
  *
- * With `skip`, silence is not a pass for the codes left out, and nothing here says which they were:
+ * With `skip`, every other finding stays, though a hint or a fix may differ ({@link LintOptions.skip}).
+ * Silence is not a pass for the codes left out, and nothing here says which they were:
  * {@link lintWithCoverage}'s `coverage` does.
  *
  * **Multi-storey** (`level <n> { … }`): every storey is a building in its own right —
@@ -326,7 +327,8 @@ interface StoreyPass {
   offWall?: ReturnType<typeof offWallReports>;
   checks?: readonly LintRule[];
   /** The codes the caller left out ({@link LintOptions.skip}). The context keeps every rule: a hint of
-   *  another rule is still tried against all of them, so skipping never changes what it offers. */
+   *  another rule is still tried against all of them. It may differ only where it took account of a
+   *  change a skipped rule offers (`run.offers`, `rules/doors.ts`) or of a limit they share. */
   skip?: ReadonlySet<string>;
   roomNames?: RoomNames;
 }
