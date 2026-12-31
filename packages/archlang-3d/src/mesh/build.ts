@@ -334,6 +334,8 @@ export const FURNITURE_HEIGHT_MM: Readonly<Record<string, number>> = {
   bookshelf: 1800,
   fridge: 1800,
   stove: 900,
+  hob: 900,
+  cooktop: 900,
   kitchen_sink: 900,
   counter: 900,
   dishwasher: 850,
