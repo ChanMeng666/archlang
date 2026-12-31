@@ -105,6 +105,7 @@ export function checkExpectations(
   notes: readonly SkipNote[],
   roomNames: RoomNames,
   includeReason: boolean,
+  skipped: ReadonlySet<string>,
   probe: (
     profile: string | undefined,
     checksFor: (level?: number) => readonly LintRule[],
@@ -131,11 +132,16 @@ export function checkExpectations(
         element.kind === "dim" && ONCE_PER_PLACEMENT_CODES.has(prefix.code) ? reportKey(element as RDim) : undefined;
       let unit = key === undefined ? undefined : groups.get(key);
       if (!unit) {
-        unit = { ...declaration, level, matched: false };
-        units.push(unit);
-        const floors = pending.get(prefix.code) ?? new Map<number | undefined, number>();
-        floors.set(level, (floors.get(level) ?? 0) + 1);
-        pending.set(prefix.code, floors);
+        // The caller left a skipped code out, so nothing here says whether its author was right: it is
+        // settled from the start, since a probe for another code of the same rule can still find it.
+        const settled = skipped.has(prefix.code);
+        unit = { ...declaration, level, matched: settled };
+        if (!settled) {
+          units.push(unit);
+          const floors = pending.get(prefix.code) ?? new Map<number | undefined, number>();
+          floors.set(level, (floors.get(level) ?? 0) + 1);
+          pending.set(prefix.code, floors);
+        }
         if (key !== undefined) groups.set(key, unit);
       }
       byId.set(element.id, unit);
@@ -171,6 +177,7 @@ export function checkExpectations(
     }
   };
   for (const report of reports.values()) visit(report, true);
+  if (skipped.has("W_EXPECT_UNFULFILLED")) return;
   // A caller override may have changed even the storey tolerance. Require
   // one complete built-in check before reusing a profile-independent result.
   let covered = reports.has(undefined) || LINT_PROFILE_NAMES.some((name) => reports.has(name));

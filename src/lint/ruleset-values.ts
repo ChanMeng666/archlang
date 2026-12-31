@@ -1,7 +1,8 @@
 /**
  * Whether what a caller asks lint to run with can be run: a resolved ruleset holds only values the
  * rules can measure with ({@link validateRuleset}, `E_RULESET_VALUE`), and a named profile is a
- * built-in one ({@link validateProfile}, `E_UNKNOWN_PROFILE`). `lint()` runs both before any rule
+ * built-in one ({@link validateProfile}, `E_UNKNOWN_PROFILE`), and what it skips are lint codes
+ * ({@link validateSkip}, `E_UNKNOWN_LINT_CODE`). `lint()` runs all three before any rule
  * (`../lint.ts`).
  *
  * Kept apart from `./ruleset.ts`: `describe()` reaches the defaults there
@@ -151,6 +152,18 @@ export function validateRuleset(rules: LintRuleset): Diagnostic[] {
  *  the caller's text, of any length, and an edit distance costs its length times each candidate's. */
 const PROFILE_ECHO_CHARS = 64;
 
+/** What a message calls an option's value that should have been a name: the text, cut, or its type. */
+const namedAs = (v: unknown): string =>
+  typeof v !== "string"
+    ? `(${typeof v === "number" ? "a number" : whatItIs(v)}, not a name)`
+    : v.length > PROFILE_ECHO_CHARS
+      ? `${JSON.stringify(v.slice(0, PROFILE_ECHO_CHARS))}…`
+      : JSON.stringify(v);
+
+/** The known name a misspelt one is nearest to, or `null`. */
+const nearestTo = (v: unknown, names: readonly string[]): string | null =>
+  typeof v === "string" && v.length <= PROFILE_ECHO_CHARS ? closest(v, [...names]) : null;
+
 /**
  * The `E_UNKNOWN_PROFILE` error of a `profile` option that names no built-in profile
  * ({@link LINT_PROFILE_NAMES}), at source offset 0, since the fault is the caller's option and not the
@@ -163,16 +176,7 @@ const PROFILE_ECHO_CHARS = 64;
 export function validateProfile(profile: unknown): Diagnostic[] {
   if (profile === undefined || profile === null || profile === "") return [];
   if (typeof profile === "string" && LINT_PROFILE_NAMES.includes(profile)) return [];
-  const named =
-    typeof profile !== "string"
-      ? `(${typeof profile === "number" ? "a number" : whatItIs(profile)}, not a name)`
-      : profile.length > PROFILE_ECHO_CHARS
-        ? `${JSON.stringify(profile.slice(0, PROFILE_ECHO_CHARS))}…`
-        : JSON.stringify(profile);
-  const near =
-    typeof profile === "string" && profile.length <= PROFILE_ECHO_CHARS
-      ? closest(profile, [...LINT_PROFILE_NAMES])
-      : null;
+  const near = nearestTo(profile, LINT_PROFILE_NAMES);
   const hint =
     near !== null
       ? `Did you mean "${near}"?`
@@ -182,9 +186,33 @@ export function validateProfile(profile: unknown): Diagnostic[] {
   return [
     diag(
       "E_UNKNOWN_PROFILE",
-      `Unknown lint profile ${named}, so no rule ran (available: ${LINT_PROFILE_NAMES.join(", ")})`,
+      `Unknown lint profile ${namedAs(profile)}, so no rule ran (available: ${LINT_PROFILE_NAMES.join(", ")})`,
       { start: 0, end: 0 },
       hint === null ? {} : { hints: [hint] },
+    ),
+  ];
+}
+
+/**
+ * The `E_UNKNOWN_LINT_CODE` error of a `skip` option that holds anything but lint codes (`codes`, every
+ * code a rule declares), at source offset 0 like {@link validateProfile}'s. One error, for the first
+ * such entry, with how many others there are. A compile warning's code is unknown here: lint
+ * does not decide it. No list (`undefined`, `null`) skips nothing. Pure.
+ */
+export function validateSkip(skip: unknown, codes: readonly string[]): Diagnostic[] {
+  if (skip === undefined || skip === null) return [];
+  const known = new Set<unknown>(codes);
+  const bad = Array.isArray(skip) ? [...new Set<unknown>(skip)].filter((c) => !known.has(c)) : [skip];
+  if (bad.length === 0) return [];
+  const near = nearestTo(bad[0], codes);
+  return [
+    diag(
+      "E_UNKNOWN_LINT_CODE",
+      Array.isArray(skip)
+        ? `Unknown lint code ${namedAs(bad[0])} in \`skip\`${bad.length > 1 ? ` (and ${bad.length - 1} more)` : ""}, so no rule ran`
+        : "The lint option `skip` must be a list of lint codes, so no rule ran",
+      { start: 0, end: 0 },
+      near === null ? {} : { hints: [`Did you mean "${near}"?`] },
     ),
   ];
 }

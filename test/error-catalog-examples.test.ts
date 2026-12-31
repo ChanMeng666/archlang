@@ -95,6 +95,8 @@ const RULESET_OPTION =
   "raised by `lint()` on a caller's `ruleset` option before the plan is resolved, never by `.arch` source (a profile, all a comment can name, holds no bad number); pinned in test/lint-ruleset-values.test.ts";
 const PROFILE_OPTION =
   "raised by `lint()` on a caller's `profile` option before the plan is resolved, never by `.arch` source, and the example is the library call; pinned in test/lint-unknown-profile.test.ts";
+const SKIP_OPTION =
+  "raised by `lint()` on a caller's `skip` option before the plan is resolved, never by `.arch` source, and the example is the library call; pinned in test/lint-skip.test.ts";
 const LABEL_CROWD =
   "needs some 2,000 rooms whose labels crowd one another, seconds of work to compile and lint, so the example shows 20 of them; the full crowd is compiled to the cap in test/drawing-meter.test.ts";
 const FRAGMENT =
@@ -149,6 +151,7 @@ const NOT_REPRODUCED: ReadonlyMap<string, string> = new Map([
   ["E_IMPORT_TOO_LARGE", ROOTED],
   ["E_RATE_LIMITED", HOSTED],
   ["E_RULESET_VALUE", RULESET_OPTION],
+  ["E_UNKNOWN_LINT_CODE", SKIP_OPTION],
   ["E_UNKNOWN_PROFILE", PROFILE_OPTION],
   ["W_CJK_FONT_MISSING", RENDER],
   ["W_GLYPH_UNSUPPORTED", RENDER],

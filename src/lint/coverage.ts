@@ -51,6 +51,8 @@ export type LintFamily =
 export type LintSkipReason =
   /** The room has no `uses` and its label classifies to no use (`roomUses` is empty). */
   | "no-uses"
+  /** The calling program left the codes out (`skip`, `LintOptions`): a choice of the caller's, not of the plan's. */
+  | "caller-skipped"
   /** The plan declares no `site`, so no window has a compass facing. */
   | "no-site"
   /** The plan's `site` writes neither a `street` nor a `hemisphere` (only a `boundary` or a
@@ -349,6 +351,7 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "arrival-budget":
     "the step limit stopped the transfer search, so routes from stairs, lifts and escalators were not fully checked",
   "opening-budget": "the step limit stopped the opening-overlap check on this storey",
+  "caller-skipped": "the calling program left them out",
 };
 
 /**
@@ -400,7 +403,8 @@ export interface LintCoverageSkip {
   reason: LintSkipReason;
   /** {@link SKIP_WHY} for the reason, or {@link ENCLOSURE_CAP_WHY} for the cap that tripped. */
   why: string;
-  /** For a plan or transfer budget skip, the codes the stopped rule raises on these storeys. */
+  /** For a plan or transfer budget skip, the codes the stopped rule raises on these storeys; for a
+   *  `caller-skipped` one, the codes the caller left out. */
   codes?: string[];
   /** For an `enclosure-budget` skip, the cap that tripped (the machine field). */
   cap?: EnclosureBudgetCap;
@@ -456,6 +460,7 @@ export function foldCoverage(
   storeys: number,
 ): LintCoverage {
   const families: LintCoverageFamily[] = [];
+  const codesOf = (n: SkipNote) => n.codes ?? rules.find((r) => r.name === n.rule)?.codes ?? [];
   for (const family of [...new Set(rules.map((r) => r.family))]) {
     const mine = notes.filter((n) => n.family === family);
     if (mine.length === 0) {
@@ -470,6 +475,7 @@ export function foldCoverage(
     for (const n of mine) {
       // The plan's total can stop several rules of a family, on different storeys: one entry each.
       const whole = n.reason === "plan-budget" || n.reason === "arrival-budget";
+      const asked = n.reason === "caller-skipped";
       const key = n.room
         ? `${n.reason}|room|${n.level ?? ""}`
         : `${n.reason}|plan|${whole ? [n.rule, ...(n.codes ?? [])].join(" ") : (n.cap ?? "")}`;
@@ -490,7 +496,7 @@ export function foldCoverage(
                       ? ENCLOSURE_CAP_WHY[n.cap]
                       : SKIP_WHY[n.reason],
           ...(n.cap ? { cap: n.cap } : {}),
-          ...(whole ? { codes: [...(n.codes ?? rules.find((r) => r.name === n.rule)?.codes ?? [])] } : {}),
+          ...(whole ? { codes: [...codesOf(n)] } : asked ? { codes: [] } : {}),
           ...(n.room ? { rooms: [], roomIds: [] } : {}),
           ...(n.room && n.level !== undefined ? { level: n.level } : {}),
         };
@@ -500,6 +506,8 @@ export function foldCoverage(
         // A mixed group reports the local test even when a straight wall was seen first.
         g.why = SKIP_WHY[n.reason];
       }
+      // One entry for all the caller left out of the family, each code once whatever the storeys.
+      if (asked) for (const c of codesOf(n)) if (!g.codes!.includes(c)) g.codes!.push(c);
       if (!n.room) {
         if (!n.codes) planRuns.add(`${n.rule}|${n.level ?? ""}`);
         if (n.level !== undefined) {
