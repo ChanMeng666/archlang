@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.87.0] - 2027-01-01
+
 ### Added
 
 - An element can carry up to four `expect` prefixes, one for each warning you mean to keep. The front door of
