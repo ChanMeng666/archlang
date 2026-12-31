@@ -22,6 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   work offline. How to pin a version and check where it was built is now on the
   [install page](https://archlang.uk/install#pin-a-version-and-check-where-it-was-built).
 
+### Fixed
+
+- A second `expect` before the same element now gets an error that says an element takes only one
+  and names the warning already expected. It points to the second `expect`, as before.
+  The old message was `Expected a valid target for …`, which did not name the limit (#2608).
+
 ## [1.86.0] - 2026-12-31
 
 ### Added
