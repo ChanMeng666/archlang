@@ -118,7 +118,7 @@ test.describe("3D preview tab", () => {
     // No facts laid over the canvas (PG-D4): the page's own facts line says them. (The package's
     // replay HTML keeps its strip: `packages/archlang-3d/e2e/replay.e2e.ts`.)
     await expect(page.locator("#preview3d .p3d-strip")).toHaveCount(0);
-    await expect(page.locator("#facts")).toContainText(/[\d.]+ m² \(net\)/);
+    await expect(page.locator("#facts")).toContainText(/[\d.]+ m² inside the walls/);
     // The canvas drew something: not one flat colour.
     const colours = await page.evaluate(() => {
       const c = document.querySelector("#preview3d canvas.p3d-canvas") as HTMLCanvasElement;

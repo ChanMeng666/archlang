@@ -94,7 +94,7 @@ test.describe("the first drawing does not wait for describe()", () => {
     expect(errors).toEqual([]);
   });
 
-  test("split counts keep the drawing in place and show both areas on a small desktop", async ({ page }) => {
+  test("the facts keep the drawing in place, and every width shows the counts and the area", async ({ page }) => {
     const flat = readFileSync(new URL("../../examples/two-bed.arch", import.meta.url), "utf8");
     await page.setViewportSize({ width: 1084, height: 844 });
     const release = await hold(page);
@@ -108,56 +108,88 @@ test.describe("the first drawing does not wait for describe()", () => {
     release();
     await waitForPlan(page);
     const line = page.locator("#facts").getByRole("note");
-    await expect(line).toContainText("4 rooms · 1 other space (hall)");
+    const text = "74 lines of ArchLang → 4 rooms · 1 other space (Hall) · total floor area 72.48 m² inside the walls";
+    await expect(line).toHaveText(text);
     expect(await stage.boundingBox()).toEqual(before);
+    // A screen reader hears what a desktop shows, at every width.
+    await expect(line).toHaveAccessibleName(text);
 
-    await expect(line).toHaveAccessibleName(
-      "74 lines of ArchLang → 4 rooms · 1 other space (hall) · floor area 72.48 m² (net, all spaces) · floor area 80 m² (to wall centre lines, all spaces)",
-    );
-    // 39em of facts at 12px, plus the two 4px gutters. Exercise both sides.
-    const firstWithAreas = 476;
-    for (const width of [416, firstWithAreas - 1, firstWithAreas, 768, 1120]) {
+    // The whole sentence from 58em of facts at 12px, plus the two 4px gutters. Exercise both sides.
+    const firstWhole = 704;
+    for (const width of [320, 390, firstWhole - 1, firstWhole, 1120, 1280]) {
       await page.setViewportSize({ width, height: 844 });
-      const visible = await line.evaluate(async (el) => {
+      const seen = await line.evaluate(async (el) => {
         await document.fonts.ready;
-        const after = getComputedStyle(el, "::after");
+        const spans = Array.from(el.children);
         return {
-          short: after.content,
-          sameFont: after.fontFamily === getComputedStyle(el).fontFamily,
+          short: getComputedStyle(el, "::after").content,
+          clipped: spans.filter((span) => getComputedStyle(span).clipPath !== "none").length,
+          cut: spans.filter((span) => span.scrollWidth > span.clientWidth).length,
           count: el.childNodes[1]?.textContent,
-          onlyCount: Array.from(el.children).every((span) => getComputedStyle(span).clipPath !== "none"),
-          available: el.parentElement!.clientWidth,
           client: el.clientWidth,
           scroll: el.scrollWidth,
         };
       });
-      const at = `facts at ${width}px (scroll ${visible.scroll}, client ${visible.client}, available ${visible.available})`;
-      expect(visible.client, at).toBeGreaterThan(0);
-      expect(visible.scroll, at).toBeLessThanOrEqual(visible.client);
-      expect(visible.sameFont, at).toBe(true);
-      expect(visible.count, at).toBe("4 rooms · 1 other space");
-      if (width < firstWithAreas) {
-        // 416 and 475: only the room counts, then an ellipsis.
-        expect(visible.onlyCount, at).toBe(true);
-        expect(visible.short, at).toBe('" …"');
-      } else if (width < 1120) {
-        // 476 and 768: the compact area pair, not the whole sentence.
-        expect(visible.short, at).toContain("72.48 m² net, 80 m² centreline");
-        if (width === firstWithAreas) expect(visible.scroll, at).toBeLessThanOrEqual(0.95 * visible.available);
+      const at = `facts at ${width}px (scroll ${seen.scroll}, client ${seen.client})`;
+      expect(seen.client, at).toBeGreaterThan(0);
+      expect(seen.scroll, at).toBeLessThanOrEqual(seen.client);
+      expect(seen.count, at).toBe("4 rooms · 1 other space");
+      if (width < firstWhole) {
+        expect(seen.clipped, at).toBe(3);
+        expect(seen.short, at).toContain("72.48 m² inside the walls");
       } else {
-        // 1120: the lede left the facts row, so the whole sentence fits and is not cut.
-        expect(visible.short, at).toBe("none");
-        expect(visible.onlyCount, at).toBe(false);
-        expect(visible.scroll, at).toBeLessThanOrEqual(visible.client);
-        expect(await line.evaluate((el) => getComputedStyle(el.querySelector("span:last-child")!).clipPath), at).toBe(
-          "none",
-        );
-        await expect(line, at).toContainText("floor area 72.48 m² (net, all spaces)");
-        await expect(line, at).toContainText("floor area 80 m² (to wall centre lines, all spaces)");
+        expect(seen.short, at).toBe("none");
+        expect([seen.clipped, seen.cut], at).toEqual([0, 0]);
       }
     }
+    await page.setViewportSize({ width: 390, height: 844 });
     await line.focus();
     await expect(line.locator("span").last()).toBeInViewport({ ratio: 1 });
+  });
+
+  test("long names of other spaces give way before the area does", async ({ page }) => {
+    const names = ["North", "South", "East", "West"].map((n) => `${n} corridor to the garden`);
+    const plan = `plan "Halls" {\n  units mm\n${names
+      .map((n, i) => `  room at (${i * 2000},0) size 2000x3000 label "${n}" uses hall`)
+      .join("\n")}\n}`;
+    await page.setViewportSize({ width: 1120, height: 844 });
+    await page.goto(`/${await shareHash(plan)}`);
+    await waitForPlan(page);
+    const line = page.locator("#facts .facts-line");
+    await expect(line).toContainText(`4 spaces (${names.join(", ")}) · total floor area 24 m² inside the walls`);
+    const cut = () => line.locator("span").evaluateAll((els) => els.map((el) => el.scrollWidth > el.clientWidth));
+    expect(await cut()).toEqual([false, true, false]);
+    // scrollWidth is a whole number; an ellipsis needs only a fraction of a pixel.
+    const short = await line
+      .locator("span")
+      .last()
+      .evaluate((el) => {
+        const text = document.createRange();
+        text.selectNodeContents(el);
+        return text.getBoundingClientRect().width - el.getBoundingClientRect().width;
+      });
+    expect(short).toBeLessThanOrEqual(0.01);
+    await expect(line.locator("span").last()).toBeInViewport({ ratio: 1 });
+    await line.focus();
+    await expect(line.locator("span").nth(1)).toBeInViewport({ ratio: 1 });
+    await expect(line.locator("span").last()).toBeInViewport({ ratio: 1 });
+  });
+
+  test("a phone says which storey its area is of", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(
+      `/${await shareHash(`plan "Two" {
+  units mm
+  level 0 { room at (0,0) size 4000x3000 }
+  level 1 { room at (0,0) size 5000x3000 }
+}`)}`,
+    );
+    await waitForPlan(page);
+    const line = page.locator("#facts .facts-line");
+    const shown = () => line.evaluate((el) => getComputedStyle(el, "::after").content);
+    expect(await shown()).toContain("level 0: 12 m² inside the walls");
+    await page.locator("#view3d").click();
+    await expect.poll(shown).toContain("all 2 storeys: 27 m² inside the walls");
   });
 
   test("a long plain line fits in full for the current level and for all storeys", async ({ page }) => {
@@ -185,18 +217,17 @@ test.describe("the first drawing does not wait for describe()", () => {
     const line = page.locator("#facts .facts-line");
     const fits = async (text: string) => {
       await expect(line).toHaveText(text);
-      await expect(line).not.toHaveAttribute("tabindex");
       for (const width of [1085, 1100, 1155]) {
         await page.setViewportSize({ width, height: 844 });
         expect(
-          await line.evaluate((el) => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth),
+          await line.evaluate((el) => [el, ...el.children].every((box) => box.scrollWidth <= box.clientWidth)),
           `${text} at ${width}px`,
         ).toBe(true);
       }
     };
-    await fits("100 lines of ArchLang → 8 rooms · 100.25 m² (net) · level 0");
+    await fits("100 lines of ArchLang → 8 rooms · total floor area 100.25 m² inside the walls · level 0");
     await page.locator("#view3d").click();
-    await fits("100 lines of ArchLang → 9 rooms · 200.25 m² (net) · all 2 storeys");
+    await fits("100 lines of ArchLang → 9 rooms · total floor area 200.25 m² inside the walls · all 2 storeys");
   });
 
   test("the row grows with doubled type while waiting and after the facts arrive", async ({ page }) => {
@@ -213,6 +244,9 @@ test.describe("the first drawing does not wait for describe()", () => {
       expect(line!.height).toBeGreaterThan(34);
       // The lede sits in the header (RM9.875), above the facts line, and doubled type must not cover it.
       expect(lede!.y + lede!.height).toBeLessThanOrEqual(line!.y);
+      // …nor may the stage's own switch, the first thing under it.
+      const stageSwitch = await page.locator(".stage-switch").boundingBox();
+      expect(lede!.y + lede!.height).toBeLessThanOrEqual(stageSwitch!.y);
     };
     await fits();
     release();
@@ -259,9 +293,9 @@ test.describe("the first drawing does not wait for describe()", () => {
     await expect(pending(page)).toHaveCount(1);
     release();
     await waitForPlan(page);
-    await expect(page.locator("#facts")).toContainText("3 rooms · 1 other space (hall) ·");
+    await expect(page.locator("#facts")).toContainText("3 rooms · 1 other space (Hall) ·");
     const said = await page.evaluate(() => (window as unknown as { __said: string[] }).__said);
-    expect(said.at(-1), "the log saw the facts come").toContain("3 rooms · 1 other space (hall) ·");
+    expect(said.at(-1), "the log saw the facts come").toContain("3 rooms · 1 other space (Hall) ·");
     expect(
       said.filter((t) => /\b1 room\b/.test(t)),
       "the first plan's facts were never said",
@@ -301,7 +335,7 @@ test.describe("the first drawing does not wait for describe()", () => {
     await expect(pending(page)).toHaveCount(1, { timeout: 15_000 });
     const paths = page.locator('[data-pz="paths"]');
     const notice = page.locator("#status");
-    const reason = "Paths found no entrance or reachable stair, lift or escalator on this storey.";
+    const reason = "No entrance or reachable stair, lift or escalator found on this storey.";
     await paths.click();
     await expect(page.locator("html[data-rendering]")).toHaveCount(0);
     await expect(pending(page)).toHaveCount(1);

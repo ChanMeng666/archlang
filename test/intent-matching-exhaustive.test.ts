@@ -12,7 +12,7 @@ it.each([1, 2, 3, 4])("seed %i: 200 briefs agree with every assignment, in any o
   expect(seen.max0.count).toBeGreaterThan(0);
   expect(seen.max0.windows).toBeGreaterThan(0);
   expect(seen.max0.fixtures).toBeGreaterThan(0);
-  expect(seen.max0.fewer).toBeLessThanOrEqual(2);
+  expect(seen.max0.fewer).toBeLessThanOrEqual(1);
   expect(seen.max0.passing).toBeGreaterThan(15);
   expect(seen.max0.failing).toBeGreaterThan(100);
   expect(seen.max0.countPassing).toBeGreaterThan(0);

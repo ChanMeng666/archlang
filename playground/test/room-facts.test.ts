@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { replayFacts, stripAt } from "@chanmeng666/archlang-3d";
+import { replayFacts } from "@chanmeng666/archlang-3d";
 import { describe as describeSuite, expect, it } from "vitest";
 import { describe, describeLevel } from "../../src/index.js";
 import {
@@ -21,7 +21,9 @@ describeSuite("sourceLines", () => {
     const source = 'plan "P" {\rroom at (0,0) size 3000x3000\n}';
     const summary = describe(source);
     expect(summary.ok).toBe(true);
-    expect(factsLine(source, summary, null)).toBe("2 lines of ArchLang → 1 room · 9 m² (net)");
+    expect(factsLine(source, summary, null)).toBe(
+      "2 lines of ArchLang → 1 room · total floor area 9 m² inside the walls",
+    );
     expect(sourceLines("a\rb\r")).toBe(2);
     expect(sourceLines("a\rb\r\nc\rd")).toBe(2);
     expect(sourceLines("a\nb\r")).toBe(2);
@@ -108,7 +110,7 @@ describeSuite("against describe() of the shipped examples", () => {
     const src = example("laneway-house");
     const d = describe(src);
     expect(factsLine(src, d, null)).toBe(
-      `${src.split("\n").length - 1} lines of ArchLang → 3 rooms · ${d.totals.net_floor_area_m2} m² (net)`,
+      `${src.split("\n").length - 1} lines of ArchLang → 3 rooms · total floor area ${d.totals.net_floor_area_m2} m² inside the walls`,
     );
     const bed = d.rooms.find((r) => r.id === "r_bed")!;
     expect(roomTip(bed)).toBe(`Bedroom · ${bed.net_area_m2} m² (net) · 3300 × 4000 mm (centreline)`);
@@ -140,7 +142,7 @@ describeSuite("against describe() of the shipped examples", () => {
     const upper = describeLevel(whole, 2);
     expect(upper.totals.rooms).toBe(5);
     expect(factsLine(src, upper, 2)).toBe(
-      `${sourceLines(src)} lines of ArchLang → 4 rooms · 1 other space (hall) · floor area ${upper.totals.net_floor_area_m2} m² (net, all spaces) · floor area ${upper.totals.floor_area_m2} m² (to wall centre lines, all spaces) · level 2`,
+      `${sourceLines(src)} lines of ArchLang → 4 rooms · 1 other space (Landing) · total floor area ${upper.totals.net_floor_area_m2} m² inside the walls · level 2`,
     );
   });
 
@@ -154,7 +156,7 @@ describeSuite("against describe() of the shipped examples", () => {
     const line = factsLineAll(src, levels);
     expect(rooms).toBe(12);
     expect(line).toBe(
-      `${sourceLines(src)} lines of ArchLang → 9 rooms · 3 other spaces (halls, entry) · floor area ${net} m² (net, all spaces) · floor area 166.92 m² (to wall centre lines, all spaces) · all 3 storeys`,
+      `${sourceLines(src)} lines of ArchLang → 9 rooms · 3 other spaces (Hall, Landing ×2) · total floor area ${net} m² inside the walls · all 3 storeys`,
     );
     // describe()'s own top-level totals are the lowest storey's: the combined line is more.
     expect(rooms).toBeGreaterThan(whole.totals.rooms);
@@ -215,13 +217,13 @@ describeSuite("rooms and other spaces (RM9.610)", () => {
 
   it("counts the reporter's four floors once each", () => {
     expect(factsLineAll(house, describe(house).levels!)).toBe(
-      "39 lines of ArchLang → 10 rooms · 15 other spaces (halls, storage, utility) · floor area 207.76 m² (net, all spaces) · floor area 225 m² (to wall centre lines, all spaces) · all 4 storeys",
+      "39 lines of ArchLang → 10 rooms · 15 other spaces (hall ×5, storage ×8, utility ×2) · total floor area 207.76 m² inside the walls · all 4 storeys",
     );
   });
 
-  it("requires every use to qualify and counts hall plus circulation as one hall", () => {
+  it("requires every use to qualify, and says each kind of an unnamed space once", () => {
     expect(factsLine(mixed, describe(mixed), null)).toBe(
-      "5 lines of ArchLang → 1 room · 2 other spaces (hall, storage, utility) · floor area 3 m² (net, all spaces) · floor area 3 m² (to wall centre lines, all spaces)",
+      "5 lines of ArchLang → 1 room · 2 other spaces (storage and utility, hall) · total floor area 3 m² inside the walls",
     );
   });
 
@@ -229,49 +231,80 @@ describeSuite("rooms and other spaces (RM9.610)", () => {
     const d = describe(inferred);
     expect(d.rooms.map((r) => r.uses)).toEqual([["hall"], ["entry"], [], []]);
     expect(factsLine(inferred, d, null)).toBe(
-      "6 lines of ArchLang → 2 rooms · 2 other spaces (hall, entry) · floor area 4 m² (net, all spaces) · floor area 4 m² (to wall centre lines, all spaces)",
+      "6 lines of ArchLang → 2 rooms · 2 other spaces (Hall, Entry) · total floor area 4 m² inside the walls",
     );
   });
 
   it("omits both zero rooms and the word other for spaces alone", () => {
     expect(factsLine(garages, describe(garages), null)).toBe(
-      "5 lines of ArchLang → 3 spaces (storage, garages) · floor area 3 m² (net, all spaces) · floor area 3 m² (to wall centre lines, all spaces)",
+      "5 lines of ArchLang → 3 spaces (garage ×2, storage) · total floor area 3 m² inside the walls",
     );
   });
 
-  it("orders the kinds on a single floor without level blocks", () => {
+  it("keeps the drawing's order, and counts what is past four names", () => {
     expect(factsLine(single, describe(single), null)).toBe(
-      "8 lines of ArchLang → 1 room · 5 other spaces (hall, entry, storage, utility, garage) · floor area 6 m² (net, all spaces) · floor area 6 m² (to wall centre lines, all spaces)",
+      "8 lines of ArchLang → 1 room · 5 other spaces (garage, utility, storage, entry and 1 more) · total floor area 6 m² inside the walls",
     );
   });
 
   it("counts repeated labels, placed rooms and loop iterations separately", () => {
     expect(factsLine(repeated, describe(repeated), null)).toBe(
-      "6 lines of ArchLang → 4 spaces (halls, entries) · floor area 4 m² (net, all spaces) · floor area 4 m² (to wall centre lines, all spaces)",
+      "6 lines of ArchLang → 4 spaces (门厅 ×4) · total floor area 4 m² inside the walls",
     );
   });
 
   it("uses only the centreline sum if one storey lacks a net figure", () => {
     const d = describe(crowded);
     expect(factsLineAll(crowded, d.levels!)).toBe(
-      "7 lines of ArchLang → 1 room · 1 other space (storage) · floor area 22 m² (to wall centre lines, all spaces) · all 2 storeys",
+      "7 lines of ArchLang → 1 room · 1 other space (storage) · total floor area 22 m² to wall centre lines · all 2 storeys",
     );
     expect(factsLine(crowded, describeLevel(d, 1), 1)).toBe(
-      "7 lines of ArchLang → 1 space (storage) · floor area 20 m² (to wall centre lines, all spaces) · level 1",
+      "7 lines of ArchLang → 1 space (storage) · total floor area 20 m² to wall centre lines · level 1",
     );
   });
 
-  it("keeps every byte when all the spaces are rooms, including on a selected storey", () => {
-    expect(factsLine(plain, describe(plain), null)).toBe("4 lines of ArchLang → 2 rooms · 2 m² (net)");
+  it("says the area the same way when all the spaces are rooms, including on a selected storey", () => {
+    expect(factsLine(plain, describe(plain), null)).toBe(
+      "4 lines of ArchLang → 2 rooms · total floor area 2 m² inside the walls",
+    );
     const d = describe(crowded);
-    expect(factsLine(crowded, describeLevel(d, 2), 2)).toBe("7 lines of ArchLang → 1 room · 2 m² (net) · level 2");
+    expect(factsLine(crowded, describeLevel(d, 2), 2)).toBe(
+      "7 lines of ArchLang → 1 room · total floor area 2 m² inside the walls · level 2",
+    );
     const rooms = crowded.replace("uses storage", "uses bedroom");
     expect(factsLineAll(rooms, describe(rooms).levels!)).toBe(
-      "7 lines of ArchLang → 2 rooms · 22 m² (centreline) · all 2 storeys",
+      "7 lines of ArchLang → 2 rooms · total floor area 22 m² to wall centre lines · all 2 storeys",
     );
   });
 
-  it("matches the replay's actual counts, kind words and area labels on the same plans and views", () => {
+  const named = (...labels: string[]) => {
+    const source = flat(...labels.map((l) => `label ${JSON.stringify(l)} uses hall`));
+    const d = describe(source);
+    expect(d.ok).toBe(true);
+    return factsLine(source, d, null).match(/ spaces? \((.*)\) · total floor area /s)![1];
+  };
+
+  it("calls each other space what the drawing calls it, whatever the name holds", () => {
+    expect(named("Entry")).toBe("Entry");
+    expect(named('Hall <b> & "co" (B1)', "玄关")).toBe('Hall <b> & "co" (B1), 玄关');
+    expect(named("Entry", "", "Entry")).toBe("Entry ×2, hall");
+    // One line of text: a line break in the label is a space here.
+    expect(named("Back\nhall")).toBe("Back hall");
+    // A direction override does not reach the rest of the sentence, and a name that is only one is no name.
+    expect(named("\u202eEntry", "\u202e")).toBe("Entry, hall");
+    expect(named("مدخل")).toBe("\u2068مدخل\u2069");
+  });
+
+  it("keeps the line short for very long and very many names", () => {
+    expect(named("x".repeat(60_000))).toBe(`${"x".repeat(31)}…`);
+    // Cut between characters, never through one.
+    expect(named("🏠".repeat(40))).toBe(`${"🏠".repeat(31)}…`);
+    expect(named("x".repeat(32))).toBe("x".repeat(32));
+    expect(named("A", "B", "C", "D")).toBe("A, B, C, D");
+    expect(named("A", "B", "C", "D", "E", "A", "F")).toBe("A ×2, B, C, D and 2 more");
+  });
+
+  it("matches the replay's actual counts and area on the same plans and views", () => {
     for (const source of [house, mixed, inferred, garages, single, plain, repeated, crowded, example("townhouse")]) {
       const d = describe(source);
       expect(d.ok).toBe(true);
@@ -279,15 +312,17 @@ describeSuite("rooms and other spaces (RM9.610)", () => {
       const check = (line: string, view: number | "all") => {
         const facts = replayFacts(source, { storeys, view });
         if (!facts) throw new Error(`No replay facts for ${view} of ${d.plan}`);
-        const items = stripAt(facts, [], 1);
-        const counts = items.filter((i) => i.id === "rooms" || i.id === "other-spaces");
-        const areas = items.filter((i) => i.id === "area-net" || i.id === "area-centre");
-        // A rooms-only playground line has always shown just one area in its shorter wording.
-        const expected = facts.otherSpaces
-          ? [...counts, ...areas].map((i) => i.text).join(" · ")
-          : `${counts[0]!.text} · ${facts.areaNet === undefined ? `${facts.areaCentre} m² (centreline)` : `${facts.areaNet} m² (net)`}`;
-        const body = line.split(" → ")[1]!.replace(/ · (level -?\d+|all \d+ storeys)$/, "");
-        expect(body).toBe(expected);
+        // The replay keeps its own words (it says the kinds and both areas); the figures are the same.
+        const [, rooms = "0", spaces = "0", area, where] =
+          / → (?:(\d+) rooms?)?(?: · )?(?:(\d+) (?:other )?spaces? \(.*\))? · total floor area ([\d.]+) m² (inside the walls|to wall centre lines)/.exec(
+            line,
+          )!;
+        expect([Number(rooms), Number(spaces), Number(area), where]).toEqual([
+          facts.rooms - (facts.otherSpaces?.count ?? 0),
+          facts.otherSpaces?.count ?? 0,
+          facts.areaNet ?? facts.areaCentre,
+          facts.areaNet === undefined ? "to wall centre lines" : "inside the walls",
+        ]);
       };
       if (d.levels) {
         check(factsLineAll(source, d.levels), "all");

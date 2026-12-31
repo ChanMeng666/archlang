@@ -1543,7 +1543,7 @@ function loadChecks(): Promise<ChecksPanel | undefined> {
       checksOn = false;
       checksBtn.setAttribute("aria-pressed", "false");
       checksBtn.classList.remove("active");
-      flash(`Checks did not load: ${(err as { message?: string })?.message ?? err}`);
+      flash(`The check for problems did not load: ${(err as { message?: string })?.message ?? err}`);
       return undefined;
     },
   );
