@@ -2269,15 +2269,15 @@
    dismissed. In view mode the lede always stays. */
 @media (max-width: 620px) and (480px <= height <= 600px) {
   html[data-mode="edit"]:has(.shared-notice):has(#storeys:not([hidden])):has(
-      #preview3d.active .p3d-stage:not([data-walk]) > .p3d-notice:not([hidden])
-    ) {
+    #preview3d.active .p3d-stage:not([data-walk]) > .p3d-notice:not([hidden])
+  ) {
     --lede-strip: 0px;
   }
 }
 @media (max-width: 340px) and (480px <= height <= 600px) {
   html[data-mode="edit"]:has(.shared-notice):has(
-      #preview3d.active .p3d-stage:not([data-walk]) > .p3d-notice:not([hidden])
-    ) {
+    #preview3d.active .p3d-stage:not([data-walk]) > .p3d-notice:not([hidden])
+  ) {
     --lede-strip: 0px;
   }
 }

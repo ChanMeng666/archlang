@@ -244,7 +244,9 @@ test.describe("boot", { tag: "@prod" }, () => {
     await expect(page.locator("#sourceToggle")).toHaveAttribute("data-status", "err");
   });
 
-  test("serves one H1 in the header and the lede beside the plan's name before any JavaScript runs", async ({ page }) => {
+  test("serves one H1 in the header and the lede beside the plan's name before any JavaScript runs", async ({
+    page,
+  }) => {
     // `waitUntil: "commit"` returns as soon as the response's first bytes are committed —
     // before the module script has loaded, let alone executed. Anything asserted here is
     // therefore in the SERVED HTML, which is all a search or answer crawler ever sees
@@ -268,9 +270,7 @@ test.describe("boot", { tag: "@prod" }, () => {
     expect(lede.x, "the lede is right of the plan's name").toBeGreaterThanOrEqual(name.x + name.width);
     expect(Math.abs(lede.y + lede.height / 2 - (name.y + name.height / 2)), "on the header's row").toBeLessThan(12);
   });
-  test("the facts stay the stage's foot under the 3D preview, and the lede stays in the header", async ({
-    page,
-  }) => {
+  test("the facts stay the stage's foot under the 3D preview, and the lede stays in the header", async ({ page }) => {
     await page.goto("/#3d");
     await expect(page.locator("html[data-booting]")).toHaveCount(0, { timeout: 15_000 });
     await expect(page.locator("#preview3d")).toHaveClass(/\bactive\b/);
