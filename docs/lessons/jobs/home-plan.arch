@@ -1,0 +1,18 @@
+# The plan on the first screen of the docs home page, which a visitor changes with two controls: the
+# width of the living room, and the door between the two rooms (docs-site/.vitepress/theme/home-plan.js
+# finds both by their lines). Not an example: the sheet and scale are here so that its words stay
+# readable on a phone.
+plan "Small flat" {
+  paper A4
+  scale 1:125
+  dims auto rooms
+
+  room id=living at (0,0) size 3600x3200 label "Living"
+  room id=bedroom right-of living size 2700x3200 label "Bedroom"
+  walls from rooms exterior 200 partition 100
+
+  door on living.bottom at center width 900
+  door between living and bedroom at center width 800
+  window on living.top width 1500
+  window on bedroom.top width 1200
+}

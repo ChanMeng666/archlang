@@ -45,13 +45,13 @@ import {
 } from "./fixtures.js";
 
 test.describe("the homepage renders", { tag: "@prod" }, () => {
-  test("/ serves HTML carrying the hand-written agents band", async ({ page }) => {
+  test("/ serves HTML carrying the category line", async ({ page }) => {
     const res = await page.goto("/");
     expect(res?.status()).toBe(200);
-    // Prose in docs-site/index.md, not a component — it survives a theme refactor, which is
-    // what makes it a stable "we got the real homepage, not a fallback" marker. The same
-    // marker scripts/smoke.mjs uses against production.
-    await expect(page.getByText("An interface, not just an image.")).toBeVisible();
+    // The line under the h1 that names the category, pinned by test/docs-home-copy.test.ts, which
+    // makes it a stable "we got the real homepage, not a fallback" marker. The same marker
+    // scripts/smoke.mjs uses against production.
+    await expect(page.getByText("A declarative language for floor plans.")).toBeVisible();
   });
 });
 
@@ -585,14 +585,14 @@ test.describe("the landing page does not scroll sideways", () => {
     await page.goto("/");
     const client = await page.evaluate(() => document.documentElement.clientWidth);
     for (const sel of [
+      ".jobs",
       ".same-source",
       ".why",
       ".how",
       ".built-with",
       ".home-gallery",
       ".isisnt",
-      ".facts",
-      ".agents",
+      ".start-here",
       ".topics",
     ]) {
       const box = await page.locator(sel).boundingBox();

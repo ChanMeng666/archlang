@@ -82,9 +82,9 @@ source (.arch)
 
 Core at the root; workspaces `editors/vscode`, `playground`, `docs-site`, `packages/*` share one
 lockfile. `docs-site/sync-docs.mjs` copies `docs/*.md` + root artifacts into the site at build time.
-The docs site (`docs-site/`, outside the module map's globs) has a home built from `CompileSeam.vue`,
-`SameSource.vue`, `WhyCards.vue`, `HowSteps.vue`, `DoorsCard.vue`, `HomeGallery.vue` and
-`IsIsntTable.vue`; `/start` and `/3d` are pages.
+The docs site (`docs-site/`, outside the module map's globs) has a home built from `CompileSeam.vue`
+(the first screen; its plan and controls: `home-plan.js`), then the sections `docs-site/index.md`
+names, in its order; `/start` and `/3d` are pages.
 `eval/` authorability harness, `dataset/` HF dataset generator, `scripts/` generators + smoke,
 `bench/` timings. Plan corpora: `examples/` is the shipped, user-facing example set (npm tarball,
 playground gallery, digest tables; `.claude/rules/examples.md`); `docs/gallery/` holds only the

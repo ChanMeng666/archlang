@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Why: the three PS-D1 cards, word for word (test/docs-home-copy.test.ts pins them). Each card
+// Why it exists: doors.json's one line on why it was made, then the three PS-D1 cards, word for word (test/docs-home-copy.test.ts pins them). Each card
 // shows its title and a small demo a reader can work without reading (RM-D312, RM-D314); the card's
 // sentence and its proof sit one layer down, in a fold on the same page. Every drawing, figure and
 // message is HOME, which sync-docs.mjs makes from HOME_PROOFS on every build, all on the showcase
@@ -11,6 +11,7 @@
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import { areaText } from "./facts-text.js";
 import { HOME } from "./home-data.js";
+import { whyLine } from "../../../site-shared/doors.json";
 
 /** The cards. `body` marks code with backticks; site-markdown.mjs reads this table. */
 const WHY = [
@@ -86,7 +87,8 @@ onBeforeUnmount(() => window.removeEventListener("hashchange", openOnHash));
 <template>
   <section class="why" aria-labelledby="why-title">
     <div class="why__inner">
-      <h2 id="why-title" class="why__title">Why use it</h2>
+      <h2 id="why-title" class="why__title">Why it exists</h2>
+      <p class="why__line">{{ whyLine }}</p>
       <div class="why__grid">
         <article v-for="c in WHY" :key="c.key" class="why-card" :data-why="c.key">
           <h3 :id="`why-${c.key}`" class="why-card__title">{{ c.title }}</h3>
@@ -257,13 +259,20 @@ onBeforeUnmount(() => window.removeEventListener("hashchange", openOnHash));
   padding-inline: 24px;
 }
 .why__title {
-  margin: 0 0 clamp(20px, 3vw, 32px);
+  margin: 0 0 12px;
   border: 0;
   padding: 0;
   font-family: var(--font-display);
   font-variation-settings: "wdth" 118;
   font-weight: 640;
   font-size: clamp(1.6rem, 3vw, 2.2rem);
+  color: var(--ink);
+}
+.why__line {
+  margin: 0 0 clamp(20px, 3vw, 32px);
+  max-width: 62ch;
+  font-size: 1.05rem;
+  line-height: 1.6;
   color: var(--ink);
 }
 .why__grid {
