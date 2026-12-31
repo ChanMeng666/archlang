@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.86.1] - 2026-12-31
+
 ### Added
 
 - The docs site has a page [What it's for](https://archlang.uk/use-cases): the five jobs one by one,

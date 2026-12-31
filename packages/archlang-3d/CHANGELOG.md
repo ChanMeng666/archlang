@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-31
+
 ### Changed
 
 - The README says where the core package now keeps the **Check a window** program for work offline:
