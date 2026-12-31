@@ -137,11 +137,23 @@ test.describe("the first drawing does not wait for describe()", () => {
       expect(visible.sameFont, at).toBe(true);
       expect(visible.count, at).toBe("4 rooms · 1 other space");
       if (width < firstWithAreas) {
+        // 416 and 475: only the room counts, then an ellipsis.
         expect(visible.onlyCount, at).toBe(true);
         expect(visible.short, at).toBe('" …"');
-      } else {
+      } else if (width < 1120) {
+        // 476 and 768: the compact area pair, not the whole sentence.
         expect(visible.short, at).toContain("72.48 m² net, 80 m² centreline");
         if (width === firstWithAreas) expect(visible.scroll, at).toBeLessThanOrEqual(0.95 * visible.available);
+      } else {
+        // 1120: the lede left the facts row, so the whole sentence fits and is not cut.
+        expect(visible.short, at).toBe("none");
+        expect(visible.onlyCount, at).toBe(false);
+        expect(visible.scroll, at).toBeLessThanOrEqual(visible.client);
+        expect(await line.evaluate((el) => getComputedStyle(el.querySelector("span:last-child")!).clipPath), at).toBe(
+          "none",
+        );
+        await expect(line, at).toContainText("floor area 72.48 m² (net, all spaces)");
+        await expect(line, at).toContainText("floor area 80 m² (to wall centre lines, all spaces)");
       }
     }
     await line.focus();
@@ -199,7 +211,8 @@ test.describe("the first drawing does not wait for describe()", () => {
       const line = await page.locator(".facts-line").boundingBox();
       const lede = await page.locator("#lede").boundingBox();
       expect(line!.height).toBeGreaterThan(34);
-      expect(line!.y + line!.height).toBeLessThanOrEqual(lede!.y);
+      // The lede sits in the header (RM9.875), above the facts line, and doubled type must not cover it.
+      expect(lede!.y + lede!.height).toBeLessThanOrEqual(line!.y);
     };
     await fits();
     release();
@@ -605,7 +618,7 @@ test.describe("an accessible drawing asked for before describe() is in", () => {
     // the accessible drawing, which it then makes without: the next time it asks, it gets it.
     let asked = 0;
     await page.route(CHUNK, (route) => {
-      const worker = /\/compile-worker-/.test(route.request().headers()["referer"] ?? "");
+      const worker = /\/compile-worker-/.test(route.request().headers().referer ?? "");
       return worker && ++asked <= 2 ? route.abort() : route.continue();
     });
     await page.goto(`/${await shareHash(SIMPLE_PLAN)}`);

@@ -212,6 +212,44 @@ header {
   flex: 1;
 }
 
+/* What this site is, beside the plan's name (card RM9.875). Served bytes that stay VISIBLE: hidden
+   only in a walk on a short window (walk3d.css) and in edit mode on a short phone while a shared
+   plan's notice and 3D warnings leave it no room (panels.css). It takes the spare room of the
+   header's one row before the spacer does, on two lines where one does not fit. */
+header > .lede {
+  flex: 1000 1 12em;
+  max-width: max-content;
+  min-width: 0;
+  margin: 0;
+  padding: 0 6px;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--ink-muted);
+  text-wrap: balance;
+}
+/* Narrower than a header row that holds it: a strip of its own right under the header, so the header
+   keeps its height. `--lede-strip: 0px` closes it. */
+@media (max-width: 1099.98px) {
+  html {
+    --lede-strip: 22px;
+  }
+  header {
+    margin-bottom: var(--lede-strip);
+  }
+  header > .lede {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(100% + 1px);
+    max-width: none;
+    min-height: var(--lede-strip);
+    max-height: calc(var(--lede-strip) * 4);
+    padding: min(3px, var(--lede-strip)) 16px;
+    overflow: hidden;
+    background: var(--paper-panel);
+  }
+}
+
 /* ── Share and More (⋯) — the header's two menus (ruling PG-D5), one panel style ──── */
 .tools {
   position: relative;
@@ -1267,7 +1305,7 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
    longer than its box scrolls inside it (the editor, the Facts and Checks panels, the menus).
    The drawing and the 3D canvas take every touch for pan and orbit (`touch-action: none`), so a
    page that scrolled under them could not be scrolled back: the header, the stage toolbar and
-   the facts row with the lede are all on the first screen instead. In view mode the workspace is
+   the facts row are all on the first screen instead, with the lede under the header. In view mode the workspace is
    the drawing alone; in edit mode it shows ONE view at a time (`main[data-mview]`,
    mobile-views.ts), so each gets the full screen instead of a third of it. 16px side gutters,
    44px touch targets (above), and nothing wider than the viewport.
@@ -2030,14 +2068,6 @@ html:not([data-mode="edit"]) .pane:has(#preview.active) #walkFromPlan {
   display: block;
 }
 
-/* First-visit knobs tip (RM9.238): hide rules only — visual dress is inline in index.html so it
-   stays off the startup CSS chunk (compilerPath budget). */
-.knobs-tip[hidden],
-html.pg-other .knobs-tip,
-html.pg-knobs-tip-spent .knobs-tip,
-html[data-mode="edit"] .knobs-tip {
-  display: none;
-}
 #walkFromPlan[aria-pressed="true"] {
   color: var(--paper);
   background: var(--ink);
