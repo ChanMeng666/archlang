@@ -93,7 +93,8 @@ function undeclaredUsages(file: string, text: string, byCommand: Map<string, Set
   const bad: string[] = [];
   // Every spelling of the command: the scoped package via npx (with or without `-y`), the global
   // `archlang` bin, and its `arch` alias.
-  const invocation = /(?:npx (?:-y )?@chanmeng666\/archlang|\barch(?:lang)?)\s+([a-z][a-z-]*)((?:\s+[^\n`|]*)?)/g;
+  const invocation =
+    /(?:npx (?:-y )?@chanmeng666\/archlang(?:@latest)?|\barch(?:lang)?)\s+([a-z][a-z-]*)((?:\s+[^\n`|]*)?)/g;
   text.split("\n").forEach((line, i) => {
     for (const hit of line.matchAll(invocation)) {
       const flags = byCommand.get(hit[1]!);
@@ -117,7 +118,12 @@ describe("docs never document a flag the command doesn't take", () => {
   });
 
   it("checks every spelling of the command, not only the `arch` alias", () => {
-    for (const cli of ["archlang", "npx -y @chanmeng666/archlang", "npx @chanmeng666/archlang"]) {
+    for (const cli of [
+      "archlang",
+      "npx -y @chanmeng666/archlang",
+      "npx -y @chanmeng666/archlang@latest",
+      "npx @chanmeng666/archlang",
+    ]) {
       const bad = undeclaredUsages("canary.md", `Run \`${cli} fix plan.arch --write\` to apply.`, byCommand);
       expect(bad, cli).toHaveLength(1);
       expect(bad[0]).toContain("--write");

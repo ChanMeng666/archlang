@@ -74,7 +74,7 @@ for (const c of manifest.commands) {
   for (const a of c.aliases ?? []) flagsOf.set(a, flags);
 }
 /** Every way an invocation can name the CLI: the global bin, its alias, or the scoped package via npx. */
-const CLI = /^(?:archlang|arch|npx (?:-y )?@chanmeng666\/archlang)(?=\s)/;
+const CLI = /^(?:archlang|arch|npx (?:-y )?@chanmeng666\/archlang(?:@latest)?)(?=\s)/;
 
 /** Flag tokens (`--long`, `-x`) written anywhere in a piece of prose. */
 const flagTokens = (text: string): string[] => text.match(/(?<![\w-])--?[a-zA-Z][\w-]*/g) ?? [];
