@@ -959,6 +959,7 @@ describe("the outside contributions on /extend", () => {
       item(4, "dependabot[bot]", "Bot"),
       item(5, "helper[bot]"),
       item(6, null),
+      item(7, "ghost"),
       item(9, "someone"),
       item(3, "someone"),
     ];

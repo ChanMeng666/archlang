@@ -41,8 +41,8 @@ With Node.js 20 or later, run `npx archlang-mep plan.arch`. [Source and MIT lice
 
 ## What contributors added
 
-People outside the project wrote these changes, and they are now part of ArchLang. Each line says what
-a change lets you do and links its pull request. Names are GitHub accounts.
+People outside the project wrote these changes and design notes, and ArchLang has merged them. Each line
+says what one lets you do and links its pull request. Names are GitHub accounts.
 
 **[LB-Mike](https://github.com/LB-Mike)**
 
@@ -56,8 +56,8 @@ a change lets you do and links its pull request. Names are GitHub accounts.
 - Round a corner more tightly than half the wall's thickness and still get a clean outline. [#2266](https://github.com/ChanMeng666/archlang/pull/2266)
 - Draw a curved wall that goes past a half circle, right to both its ends. [#2265](https://github.com/ChanMeng666/archlang/pull/2265)
 - Let a curved wall run almost along another wall without stray lines across the plan. [#2253](https://github.com/ChanMeng666/archlang/pull/2253)
-- Keep slanted walls in line, or at a set distance, when you edit a plan. [#2207](https://github.com/ChanMeng666/archlang/pull/2207)
-- Draw your own dimensions over a plan with the same ticks ArchLang uses. [#1146](https://github.com/ChanMeng666/archlang/pull/1146)
+- Be told when an edit moves two slanted walls out of line, or off the distance you set. [#2207](https://github.com/ChanMeng666/archlang/pull/2207)
+- In your own editor, draw dimensions over a plan with the same ticks ArchLang uses. [#1146](https://github.com/ChanMeng666/archlang/pull/1146)
 
 **[luhtfiimanal](https://github.com/luhtfiimanal)**
 
@@ -65,12 +65,12 @@ a change lets you do and links its pull request. Names are GitHub accounts.
 
 **[mzbgq29-ui](https://github.com/mzbgq29-ui)**
 
-- Trust the check for forbidden install commands in the Claude plugin, which now also reads hidden folders. [#2665](https://github.com/ChanMeng666/archlang/pull/2665)
+- Rely on a check that no text file in the Claude plugin, hidden folders included, mentions `npx` or `uvx`. [#2665](https://github.com/ChanMeng666/archlang/pull/2665)
 
 **[gerontec](https://github.com/gerontec)**
 
 - See rooms counted apart from halls, storage and garages in the 3D replay's facts. [#2460](https://github.com/ChanMeng666/archlang/pull/2460)
-- Read each stair landing's height, and how many steps come before it, from `describe`. [#2264](https://github.com/ChanMeng666/archlang/pull/2264)
+- Read how many risers lead up to each stair landing, and its height, with `describe --facts stairs`. [#2264](https://github.com/ChanMeng666/archlang/pull/2264)
 - Mark a roof or a roof window as existing, to be demolished or new. [#1906](https://github.com/ChanMeng666/archlang/pull/1906)
 - Place a window in a sloping roof and see its outline on the plan. [#1787](https://github.com/ChanMeng666/archlang/pull/1787)
 - Draw a barn or pocket door with two leaves that slide apart. [#1783](https://github.com/ChanMeng666/archlang/pull/1783)
@@ -85,7 +85,7 @@ a change lets you do and links its pull request. Names are GitHub accounts.
 
 **[dh1011](https://github.com/dh1011)**
 
-- Print each door's and window's size on its tag, in centimetres. [#1399](https://github.com/ChanMeng666/archlang/pull/1399)
+- Print each door's and window's width on its tag, in centimetres. [#1399](https://github.com/ChanMeng666/archlang/pull/1399)
 
 **[sugarzzzcccsss](https://github.com/sugarzzzcccsss)**
 
@@ -93,7 +93,7 @@ a change lets you do and links its pull request. Names are GitHub accounts.
 
 **[Br4inergy](https://github.com/Br4inergy)**
 
-- Read a room's name without a door or window tag printed over it. [#265](https://github.com/ChanMeng666/archlang/pull/265)
+- Place a room's name yourself and have door and window tags avoid it. [#265](https://github.com/ChanMeng666/archlang/pull/265)
 - Open a DXF with its text in the right place and turned the right way, accents included. [#262](https://github.com/ChanMeng666/archlang/pull/262)
 
 **[ZygmuntJakub](https://github.com/ZygmuntJakub)**

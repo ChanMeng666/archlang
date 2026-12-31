@@ -40,8 +40,8 @@ With Node.js 20 or later, run `npx archlang-mep plan.arch`. [Source and MIT lice
 
 ## What contributors added
 
-People outside the project wrote these changes, and they are now part of ArchLang. Each line says what
-a change lets you do and links its pull request. Names are GitHub accounts.
+People outside the project wrote these changes and design notes, and ArchLang has merged them. Each line
+says what one lets you do and links its pull request. Names are GitHub accounts.
 
 <!-- contributions -->
 

@@ -42,7 +42,7 @@
       "pr": 2665,
       "author": "mzbgq29-ui",
       "url": "https://github.com/ChanMeng666/archlang/pull/2665",
-      "lets": "Trust the check for forbidden install commands in the Claude plugin, which now also reads hidden folders."
+      "lets": "Rely on a check that no text file in the Claude plugin, hidden folders included, mentions `npx` or `uvx`."
     },
     {
       "pr": 2460,
@@ -78,7 +78,7 @@
       "pr": 2264,
       "author": "gerontec",
       "url": "https://github.com/ChanMeng666/archlang/pull/2264",
-      "lets": "Read each stair landing's height, and how many steps come before it, from `describe`."
+      "lets": "Read how many risers lead up to each stair landing, and its height, with `describe --facts stairs`."
     },
     {
       "pr": 2253,
@@ -90,7 +90,7 @@
       "pr": 2207,
       "author": "LB-Mike",
       "url": "https://github.com/ChanMeng666/archlang/pull/2207",
-      "lets": "Keep slanted walls in line, or at a set distance, when you edit a plan."
+      "lets": "Be told when an edit moves two slanted walls out of line, or off the distance you set."
     },
     {
       "pr": 1906,
@@ -150,7 +150,7 @@
       "pr": 1399,
       "author": "dh1011",
       "url": "https://github.com/ChanMeng666/archlang/pull/1399",
-      "lets": "Print each door's and window's size on its tag, in centimetres."
+      "lets": "Print each door's and window's width on its tag, in centimetres."
     },
     {
       "pr": 1381,
@@ -168,7 +168,7 @@
       "pr": 1146,
       "author": "LB-Mike",
       "url": "https://github.com/ChanMeng666/archlang/pull/1146",
-      "lets": "Draw your own dimensions over a plan with the same ticks ArchLang uses."
+      "lets": "In your own editor, draw dimensions over a plan with the same ticks ArchLang uses."
     },
     {
       "pr": 533,
@@ -180,7 +180,7 @@
       "pr": 265,
       "author": "Br4inergy",
       "url": "https://github.com/ChanMeng666/archlang/pull/265",
-      "lets": "Read a room's name without a door or window tag printed over it."
+      "lets": "Place a room's name yourself and have door and window tags avoid it."
     },
     {
       "pr": 262,

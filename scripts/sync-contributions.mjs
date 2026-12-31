@@ -54,8 +54,8 @@ const ownerOf = (repository) => repository.split("/")[0];
 export function merge(items, old) {
   const lets = new Map(old.merged.map((r) => [r.pr, r.lets]));
   const merged = items
-    // GitHub answers `user: null` for a deleted account, which leaves nobody to credit.
-    .filter((i) => i.user !== null && !isInside(old.repository, i.user.login, i.user.type))
+    // GitHub answers `user: null` or the placeholder `ghost` for a deleted account: nobody to credit.
+    .filter((i) => i.user !== null && i.user.login !== "ghost" && !isInside(old.repository, i.user.login, i.user.type))
     .map((i) => ({ pr: i.number, author: i.user.login, url: i.html_url, lets: lets.get(i.number) ?? "" }))
     .sort((a, b) => b.pr - a.pr);
   return { $comment: COMMENT, repository: old.repository, merged };
