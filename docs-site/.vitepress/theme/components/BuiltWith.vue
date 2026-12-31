@@ -191,11 +191,11 @@ const resolved = rows.map((row) => {
 }
 /* A phone shows the tiles as one row to swipe, the next one always in sight, each with its picture,
    credit and note (RM9.880). The row scrolls, never the page; its padding leaves room for a focus outline. */
-@media (max-width: 720px) {
+@media screen and (max-width: 720px) {
   .built-with__tiles {
     grid-template-columns: none;
     grid-auto-flow: column;
-    grid-auto-columns: min(86%, 340px);
+    grid-auto-columns: min(86%, 320px);
     gap: 14px;
     margin-inline: -24px;
     padding: 4px 24px 10px;

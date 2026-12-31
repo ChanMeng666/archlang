@@ -271,7 +271,7 @@ const PLANS: ReadonlyArray<{ example: ExampleName; caption: string }> = [
 }
 /* A phone shows the six cards as one row to swipe, the next one always in sight, not six screens' worth
    of column (RM9.880). The row scrolls, never the page; its padding leaves room for a focus outline. */
-@media (max-width: 560px) {
+@media screen and (max-width: 560px) {
   .home-gallery__grid {
     grid-template-columns: none;
     grid-auto-flow: column;
@@ -287,8 +287,15 @@ const PLANS: ReadonlyArray<{ example: ExampleName; caption: string }> = [
   .home-gallery__item {
     scroll-snap-align: start;
   }
-  /* No poster shows on a phone until a badge is pressed, and the band above says the same line. */
-  .home-gallery__inner:not(:has([data-show="3d"])) .home-gallery__limits {
+  /* The line shows whenever a poster does (a pressed badge, hover or focus); the band above says it too. */
+  .home-gallery__inner:not(
+      :has(
+        [data-show="3d"],
+        .home-gallery__open:hover .home-gallery__3d,
+        .home-gallery__open:focus-visible .home-gallery__3d
+      )
+    )
+    .home-gallery__limits {
     display: none;
   }
   .home-gallery__note,

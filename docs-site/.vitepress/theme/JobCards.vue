@@ -28,6 +28,8 @@ interface Step {
 
 const jobs = JOBS.jobs.map((job) => ({
   ...job,
+  // The home card has no Limit line, so a job that reads stronger without one says it here in few words.
+  getsAtHome: [job.gets, job.homeLimit].filter(Boolean).join(" "),
   links: job.examples.map((e) => ({
     ...cardHref(e.url),
     parts: textParts(e.text),
@@ -77,7 +79,7 @@ const NARROW = "(max-width: 767px)";
           />
         </picture>
         <div class="job__text">
-          <p class="job__gets">{{ job.gets }}</p>
+          <p class="job__gets">{{ full ? job.gets : job.getsAtHome }}</p>
 
           <p v-if="!full" class="job__more">
             <a :href="`/use-cases#job-${job.id}`"
@@ -159,7 +161,7 @@ const NARROW = "(max-width: 767px)";
       </article>
       <p v-if="full" class="jobs__note">{{ communityNote }}</p>
       <p class="jobs__not-for">{{ JOBS.notFor }}</p>
-      <p v-if="!full" class="jobs__built"><a href="#built-with-title">See what other people have built with it&nbsp;↓</a></p>
+      <p v-if="!full" class="jobs__built"><a href="/#built-with-title">See what other people have built with it&nbsp;↓</a></p>
     </div>
   </section>
 </template>

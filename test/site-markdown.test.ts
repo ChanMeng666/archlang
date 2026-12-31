@@ -394,11 +394,11 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
     const people = JSON.parse(readFileSync("site-shared/community.json", "utf8"));
     const band = md.slice(md.indexOf("## What it's for"), md.indexOf("## How it works"));
     const cards = jobs.map(
-      (j: { id: string; title: string; gets: string; picture: { alt: string; src: string } }) =>
-        `### ${j.title}\n\n![${j.picture.alt}](${j.picture.src})\n\n${j.gets}\n\n[Examples, steps and the limit: ${j.title} →](/use-cases#job-${j.id})`,
+      (j: { id: string; title: string; gets: string; homeLimit?: string; picture: { alt: string; src: string } }) =>
+        `### ${j.title}\n\n![${j.picture.alt}](${j.picture.src})\n\n${j.gets}${j.homeLimit ? ` ${j.homeLimit}` : ""}\n\n[Examples, steps and the limit: ${j.title} →](/use-cases#job-${j.id})`,
     );
     expect(cards).toHaveLength(5);
-    const below = "[See what other people have built with it ↓](#built-with-title)";
+    const below = "[See what other people have built with it ↓](/#built-with-title)";
     expect(band.trimEnd()).toBe(["## What it's for", ...cards, notFor, below].join("\n\n"));
     // The band names no project, so the independence note stands with the projects (RM-D288).
     for (const e of people.community) expect(band, e.name).not.toContain(literal(e.name));

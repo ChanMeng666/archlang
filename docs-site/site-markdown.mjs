@@ -463,7 +463,7 @@ export function siteMarkdown(src, deps) {
         [
           `### ${job.title}`,
           `![${job.picture.alt}](${job.picture.src})`,
-          job.gets,
+          [job.gets, job.homeLimit].filter(Boolean).join(" "),
           `[${plain(moreLabel)}: ${job.title} →](${moreHref}${job.id})`,
         ].join("\n\n"),
       );

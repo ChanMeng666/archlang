@@ -44,6 +44,9 @@ The social image keeps its own tagline.
 ### The five jobs
 
 One picture, one sentence, one place to start and one limit each. A job is shown only if a real example exists.
+Since RM9.880 the home page shows a job's title, picture and sentence with one link; its examples, where to
+start and its limit are on `/use-cases`. The first and the website job keep their limit, in few words, in the
+home page's sentence.
 
 | Job | What they get | Evidence to show | Start here | Limit |
 |---|---|---|---|---|

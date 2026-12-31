@@ -287,7 +287,7 @@ onBeforeUnmount(() => window.removeEventListener("hashchange", openOnHash));
 }
 /* A phone shows the three cards as one row to swipe, the next one always in sight (RM9.880). The row
    scrolls, never the page; its padding leaves room for a focus outline. */
-@media (max-width: 560px) {
+@media screen and (max-width: 560px) {
   .why__grid {
     grid-template-columns: none;
     grid-auto-flow: column;
@@ -306,6 +306,8 @@ onBeforeUnmount(() => window.removeEventListener("hashchange", openOnHash));
   }
 }
 .why-card {
+  /* The hidden label in its summary is placed against the card, so that it moves with it in the row. */
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;

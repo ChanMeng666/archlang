@@ -318,6 +318,18 @@ test.describe("home on a phone", () => {
       const m = await page.evaluate(
         (rows) => ({
           over: document.documentElement.scrollWidth - window.innerWidth,
+          // The home wrapper clips, so the document never grows: measure what each band draws outside its
+          // row and outside a box that scrolls by itself, too.
+          past: [...document.querySelectorAll<HTMLElement>(".VPHome section *")]
+            .filter((el) => {
+              const box = el.getBoundingClientRect();
+              if (box.width === 0 || box.right <= window.innerWidth + 0.5) return false;
+              for (let up = el.parentElement; up && !up.matches(".VPHome"); up = up.parentElement)
+                if (/auto|scroll/.test(getComputedStyle(up).overflowX)) return false;
+              return true;
+            })
+            .map((el) => `${el.tagName}.${el.getAttribute("class")}`),
+          bands: document.querySelectorAll(".VPHome section").length,
           screens: document.documentElement.scrollHeight / window.innerHeight,
           rows: rows.map((sel) => {
             const el = document.querySelector<HTMLElement>(sel)!;
@@ -333,6 +345,8 @@ test.describe("home on a phone", () => {
         ROWS,
       );
       expect(m.over, "the page scrolls sideways").toBeLessThanOrEqual(0);
+      expect(m.bands).toBe(9);
+      expect(m.past, "clipped at the right edge").toEqual([]);
       expect(m.rows).toEqual(ROWS.map((sel) => ({ sel, scrolls: true, oneRow: true, nextInSight: true })));
       // 13.98 when written; the room is for another machine's fonts.
       if (width === 390) expect(m.screens).toBeLessThan(15);
@@ -345,7 +359,13 @@ test.describe("home on a phone", () => {
     // The band above says the same line, so the gallery's own waits for a poster.
     await expect(page.locator(".same-source__limits")).toBeVisible();
     await expect(page.locator(".home-gallery__limits")).toBeHidden();
-    await page.locator(".home-gallery__badge").first().click();
+    const badge = page.locator(".home-gallery__badge").first();
+    await badge.click();
+    await expect(page.locator(".home-gallery__limits")).toBeVisible();
+    await badge.click();
+    await expect(page.locator(".home-gallery__limits")).toBeHidden();
+    // Hover shows the poster too.
+    await page.locator(".home-gallery__item", { has: badge }).first().locator(".home-gallery__open").hover();
     await expect(page.locator(".home-gallery__limits")).toBeVisible();
   });
 
@@ -360,9 +380,13 @@ test.describe("home on a phone", () => {
       hrefs.push((await job.locator("a").getAttribute("href"))!);
       expect(hrefs.at(-1)).toBe(`/use-cases#${await job.getAttribute("id")}`);
     }
-    await page.goto(hrefs.at(-1)!);
+    // One from the middle of the page, clicked: a wrong height for a picture above it would show here.
     await hydrated(page);
-    await expect(page.locator(new URL(page.url()).hash)).toBeInViewport();
+    await jobs.nth(2).locator("a").click();
+    await page.waitForURL(`**${hrefs[2]}`);
+    const heading = page.locator(`${hrefs[2]!.slice(hrefs[2]!.indexOf("#"))} .job__title`);
+    await expect.poll(async () => (await heading.boundingBox())!.y).toBeGreaterThanOrEqual(0);
+    await expect.poll(async () => (await heading.boundingBox())!.y).toBeLessThan(844 / 2);
     for (const href of hrefs) await expect(page.locator(href.slice(href.indexOf("#")))).toHaveCount(1);
   });
 });
@@ -404,7 +428,7 @@ test.describe("the newcomer's questions", () => {
         };
         await page.goto("/");
         await hydrated(page);
-        await page.locator(`.VPHome a[href="#${id}"]`).first().click();
+        await page.locator(`.VPHome a:is([href="#${id}"], [href="/#${id}"])`).first().click();
         await inPlace("clicked");
         await page.goto("about:blank");
         await page.goto(`/#${id}`);

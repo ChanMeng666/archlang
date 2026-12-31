@@ -1,5 +1,5 @@
 {
-  "$comment": "What ArchLang is for: the five jobs, in the order every surface shows them, plus one line on who it is for (the top of the home page) and one on when to use something else. The home page, /use-cases, the README and llms.txt read this file and never retype it. `who` is one sentence on the people who have this job, and `steps` the two to four steps that do it, each a thing the reader can do today: what to do, then the text to type or run (`code`) and the page to do it on (`link`), where the step has them; both are on /use-cases alone. `gets` is what the reader gets and `limit` what it does not do. `picture` is one before-and-after drawing: docs-site/job-pictures.mjs draws it with the compiler at build time, `src` with the two sides next to each other and `narrow` with one above the other, and the build fails when a size here is not the drawing's. `examples` are real things to open; `authorOf` names a site-shared/community.json entry by the same author, whose name to show with that example. `community` names entries of site-shared/community.json: read the author, licence, wording and picture there, and show the project with that file's `communityNote`; `communityUse` says what those projects show here. `start` is where to begin. Every `url` is absolute; the `src` of a picture is a path on archlang.uk (put https://archlang.uk in front of it elsewhere), to load with <img>, never inline. `alt` describes both files of its picture.",
+  "$comment": "What ArchLang is for: the five jobs, in the order every surface shows them, plus one line on who it is for (the top of the home page) and one on when to use something else. The home page, /use-cases, the README and llms.txt read this file and never retype it. `who` is one sentence on the people who have this job, and `steps` the two to four steps that do it, each a thing the reader can do today: what to do, then the text to type or run (`code`) and the page to do it on (`link`), where the step has them; both are on /use-cases alone. `gets` is what the reader gets and `limit` what it does not do; the home page's cards have no limit line, so `homeLimit`, where a job has one, is said there right after `gets`. `picture` is one before-and-after drawing: docs-site/job-pictures.mjs draws it with the compiler at build time, `src` with the two sides next to each other and `narrow` with one above the other, and the build fails when a size here is not the drawing's. `examples` are real things to open; `authorOf` names a site-shared/community.json entry by the same author, whose name to show with that example. `community` names entries of site-shared/community.json: read the author, licence, wording and picture there, and show the project with that file's `communityNote`; `communityUse` says what those projects show here. `start` is where to begin. Every `url` is absolute; the `src` of a picture is a path on archlang.uk (put https://archlang.uk in front of it elsewhere), to load with <img>, never inline. `alt` describes both files of its picture.",
   "whoFor": "For landlords, renovators and app builders.",
   "notFor": "A one-off sketch is quicker by hand; for permit drawings, BIM or photographs of a finished room, use another tool.",
   "jobs": [
@@ -67,7 +67,8 @@
           "url": "https://archlang.uk/javascript"
         }
       ],
-      "limit": "Your product decides the rooms and where they go; ArchLang draws and checks them."
+      "limit": "Your product decides the rooms and where they go; ArchLang draws and checks them.",
+      "homeLimit": "Your AI or your product decides the rooms; ArchLang draws and checks them."
     },
     {
       "id": "property",
@@ -97,16 +98,21 @@
           }
         },
         {
-          "text": "Find the line `window on r_bed2.bottom width 1400` in the text and change 1400 to 1800. Sizes are in millimetres, so that window is now 1.8 m wide, and the drawing follows."
+          "text": "Find the line `window on r_bed2.bottom width 1400` in the text and change 1400 to 1800. Sizes are in millimetres, so that window is now 1.8 m wide, and the drawing follows. Under “Share & export”, download the PDF, DXF, SVG or PNG."
         },
         {
-          "text": "Under “Share & export”, download the PDF, DXF, SVG or PNG."
-        },
-        {
-          "text": "For your own flat, write its rooms as in the renovation steps below, or ask your AI for the text. Keep the text in a file whose name ends in `.arch`. When the building changes, paste it back into the editor, change the number and export again.",
+          "text": "For your own flat, give your AI the room sizes and where the doors and windows are. To know ArchLang, it needs the ArchLang app in ChatGPT, or, if it can run commands, the prompt that installs ArchLang for it; the link below has both. Put your own rooms in place of these and send it the text:",
+          "code": "Write my flat as an ArchLang plan. Sizes are inside each room, width x depth, in mm.\n\nRooms:\n- Living: 4150 x 3800\n- Bedroom: 3550 x 3800\n- Hall: 4150 x 1600\n- Bathroom: 3550 x 1600\n\nWhich rooms touch:\n- Bedroom is to the right of Living.\n- Hall is below Living.\n- Bathroom is below Bedroom and to the right of Hall.\n\nDoors:\n- from outside into Hall, 900 wide, in its bottom wall\n- between Hall and Living, 800 wide\n- between Living and Bedroom, 800 wide\n- between Hall and Bathroom, 800 wide\n\nWindows:\n- Living, top wall, 1800 wide\n- Bedroom, top wall, 1200 wide\n\nI have not measured the walls: tell me what thickness you used.\nCompile the plan with ArchLang and list any problem it reports.\nGive me the plan's text and the area of each room.",
           "link": {
-            "text": "Ask your AI for a plan",
+            "text": "Get ArchLang into your AI",
             "url": "https://archlang.uk/start"
+          }
+        },
+        {
+          "text": "Put the text it returns in place of the text in the editor, and compare each room's size and area with your own, because an AI can get a number or a wall wrong. Export as before, and keep the text in a file whose name ends in `.arch` for the next change. You can also write the text by hand, as the renovation steps show.",
+          "link": {
+            "text": "The renovation steps",
+            "url": "https://archlang.uk/use-cases#job-renovation"
           }
         }
       ],
@@ -244,7 +250,8 @@
           "url": "https://archlang.uk/embed"
         }
       ],
-      "limit": "On a built site, the drawing changes at the next build."
+      "limit": "On a built site, the drawing changes at the next build.",
+      "homeLimit": "On a built site, it changes at the next build."
     },
     {
       "id": "extend",

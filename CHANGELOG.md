@@ -25,8 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   each with a picture, what you get, and a link to its examples, steps and limit.
 - The docs home page is over a third shorter on a phone. The three proofs, the projects by other people and
   the example plans are each a row to swipe. How an agent uses the command line moved to the first job on
-  [What it's for](https://archlang.uk/use-cases). The comment that opens `examples/garden-loft.arch` now
-  says where that plan is shown.
+  [What it's for](https://archlang.uk/use-cases). The steps there for a business with measured buildings now
+  give a text to copy, for your room sizes, doors and windows, to send to your AI. The comment that opens
+  `examples/garden-loft.arch` now says where that plan is shown.
 - The README now shows five things ArchLang is for, each with a picture, examples and its limit, before
   it asks you to install or paste anything, and it is less than half as long. The two programs for a
   first extension moved from the README to `examples/write-an-extension.md`, which the package includes for
