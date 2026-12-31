@@ -187,6 +187,12 @@ export const LANGUAGE_ENTRIES = defineEntries({
     "let x = frobnicate(2)   # error",
     "let frobnicate(n) = n * 2\nlet x = frobnicate(2)   # fixed: defined with let",
   ),
+  E_UNKNOWN_LINT_CODE: e(
+    "A lint code to leave out does not exist.",
+    "`lint(source, { skip })` (and `lintWithCoverage`, `lintCoverage`) was given something that is no lint code, usually a misspelt one, or a value that is no list. Running the rules anyway would show the caller findings it asked not to have, and a renamed code would go unnoticed, so no rule runs and the coverage report is `null`. A compile warning (`W_ROOM_OVERLAP`) is refused too, since lint does not decide it. The message names the first such entry, at most 64 characters of it, and counts the others; a near code is a did-you-mean hint. It is reported at source offset 0, since the fault is the option and not the source, before the plan is read. Only a library caller sees this code: neither the CLI nor the hosted servers take `skip`.",
+    "Pass codes that `lint()` reports, spelt as it reports them. For a finding an author means, write `expect` in the plan instead. Leave `skip` out to run every rule.",
+    'lint(source, { skip: ["W_ROOM_MISING_DEFINING"] })   # error: no such lint code; did you mean "W_ROOM_MISSING_DEFINING"?',
+  ),
   E_UNKNOWN_PROFILE: e(
     "The lint profile asked for does not exist.",
     "`lint(source, { profile })` (and `lintWithCoverage`, `lintCoverage`, `lintReport`) was given a name that is no built-in profile (`LINT_PROFILE_NAMES` lists them), usually a misspelt one. Running the default ruleset instead would report a plan clean under a profile it was never held to, so no rule runs and the coverage report is `null`. The message echoes at most 64 characters of the name and lists the profiles; a near one is a did-you-mean hint. It is reported at source offset 0, since the fault is the option and not the source, before the plan is read. In the library, no profile or the empty string is the default ruleset and is no error. A bad `ruleset` number is reported beside it (`E_RULESET_VALUE`). The CLI (exit 3) and the hosted servers refuse an unknown profile themselves, the empty string among them, so only a library caller sees this code.",

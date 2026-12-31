@@ -3282,7 +3282,8 @@ the other checks were skipped.
 
 An entry gives its `reason` and `why`, and what it applies to: `rooms`, `roomIds` and `level` for
 rooms, `levels` for whole storeys, `cap` for the limit an `enclosure-budget` skip met, and `codes` for
-the warnings a `plan-budget` or `arrival-budget` skip left unfinished on those `levels`.
+the warnings a `plan-budget` or `arrival-budget` skip left unfinished on those `levels`, or those a
+`caller-skipped` one left out.
 
 A skip names its rooms the way a message does,
 by label, with the ids in `roomIds`; an id appears in the names only where a room has no
@@ -3290,6 +3291,7 @@ label, as in every lint message. The reasons:
 
 | `reason` | Filed by | When |
 |---|---|---|
+| `caller-skipped` | any family | the program calling the library left the codes out with `skip` ([Leaving checks out](#leaving-checks-out)); `codes` lists them |
 | `no-uses` | room, reachability, privacy, daylight, contents and orientation checks | a room with no `uses` whose label classifies to no use |
 | `no-site` | orientation | the plan declares no `site` and has a bedroom, living or dining room with a window, so no window has a compass facing |
 | `no-orientation` | orientation | the plan's `site` writes neither a `street` nor a `hemisphere` (only a `boundary`, a `ground` or a `datum`), so it names no equator side, and the plan has a bedroom, living or dining room with a window |
@@ -3345,6 +3347,27 @@ when anything was skipped, and nothing when nothing was:
 ```
   lint coverage: skipped orientation (the plan declares no site).
 ```
+
+### Leaving checks out
+
+A program that lints after every edit can leave out the codes it doesn't use, and save the time they take:
+
+```js
+const { diagnostics, coverage } = lintWithCoverage(src, { skip: ["W_ROOM_MISSING_DEFINING"] });
+```
+
+- A rule runs only while one of its codes is wanted. When some are, it runs and the skipped ones are left out.
+- The other findings, their hints and their fixes stay as they were. A finding that one rule leaves to
+  another is still left to it, so after a skip neither may say it: `W_LABEL_PIECE_MISSING` leaves a missing
+  bed to `W_ROOM_MISSING_DEFINING`. On a plan too large to check in full (`plan-budget`), the steps a
+  skipped rule leaves go to the others, which may then report more.
+- `coverage` names the codes left out (`caller-skipped`). `lint()` returns only the findings, so read
+  `lintWithCoverage()` where silence could be taken for a pass.
+- An `expect` for a skipped code is not judged, so it is never `W_EXPECT_UNFULFILLED`.
+- Anything that is no lint code is refused with `E_UNKNOWN_LINT_CODE`, and no rule runs.
+
+`skip` is an option of the library alone. The CLI and the MCP server don't take it, so `--strict` can't be
+passed by skipping. To mark one finding as meant, write `expect` in the plan.
 
 ### Profiles
 

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A program that calls the library can leave out lint checks it doesn't use:
+  `lint(source, { skip: ["W_ROOM_MISSING_DEFINING"] })`. Their rules are not run, which saves the time they
+  take, and every other finding stays as it was. `lintWithCoverage()` names the codes left out under
+  `caller-skipped`, and an `expect` for one of them is not judged. A name that is no lint code is
+  `E_UNKNOWN_LINT_CODE`, and no rule runs. The CLI and the MCP server don't take `skip`
+  (#2771).
+
 ### Changed
 
 - The playground opens on the resizable one-bed flat (`examples/knob-flat.arch`) instead of Laneway House, so a first visit can change the plan by dragging a number, without opening Source. The product line sits beside the plan's name, on the first screen of a desktop and of a phone. The first-visit tip names one action on a control that is on screen, and on a screen too small for it the tip is not shown, including after the Knobs panel is opened.

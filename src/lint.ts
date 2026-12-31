@@ -45,7 +45,7 @@ import { LINT_RULES } from "./lint/rules/index.js";
 import { carryOverprint } from "./lint/overprint-ref.js";
 import { carryRule, stampRuleProfile } from "./lint/rule-ref.js";
 import { LINT_PROFILES, type LintOptions, type LintRuleset, resolveRuleset } from "./lint/ruleset.js";
-import { validateProfile, validateRuleset } from "./lint/ruleset-values.js";
+import { validateProfile, validateRuleset, validateSkip } from "./lint/ruleset-values.js";
 import { roofsAbove } from "./lint/roofs-above.js";
 import { shareDoorStatements } from "./lint/door-statements.js";
 import { buildingContexts as contextsOf, lintStoreys } from "./lint/storeys.js";
@@ -134,9 +134,12 @@ export { LINT_RULES } from "./lint/rules/index.js";
 /**
  * Lint ArchLang `source` and return architectural-soundness warnings. Returns `[]`
  * when the plan has fatal errors (resolution failed — there is nothing sound to
- * check; compile/validate surfaces those). A `profile` that is no built-in one, or a `ruleset`
- * number no rule can use, is refused as its own error with no rule run (`E_UNKNOWN_PROFILE`,
- * `E_RULESET_VALUE`). Never throws.
+ * check; compile/validate surfaces those). A `profile` that is no built-in one, a `skip` that names
+ * no lint code, or a `ruleset` number no rule can use, is refused as its own error with no rule run
+ * (`E_UNKNOWN_PROFILE`, `E_UNKNOWN_LINT_CODE`, `E_RULESET_VALUE`). Never throws.
+ *
+ * With `skip`, silence is not a pass for the codes left out, and nothing here says which they were:
+ * {@link lintWithCoverage}'s `coverage` does.
  *
  * **Multi-storey** (`level <n> { … }`): every storey is a building in its own right —
  * each needs its own reachable rooms and its own windows — so the rules run per level and
@@ -158,7 +161,7 @@ export function lint(source: string, opts: LintOptions = {}): Diagnostic[] {
  * rules produces both. `diagnostics` is exactly what `lint()` returns, element for element;
  * the report sits beside it and never inside it, so nothing that reads diagnostics can see a
  * difference. `coverage` is `null` when nothing ran: the plan does not resolve, or the
- * `profile` or `ruleset` is refused ({@link lint}). `layers` is
+ * `profile`, `skip` or `ruleset` is refused ({@link lint}). `layers` is
  * {@link LINT_CODE_LAYERS}, each code's soundness layer (ADR 0032), beside the diagnostics and
  * never inside them: `taste()` reads it to cap on validity warnings only. Pure.
  */
@@ -232,18 +235,20 @@ function lintRun(
   const rules: LintRuleset = resolveRuleset(profileRules, opts.ruleset);
   // A non-finite or out-of-range number would reach the rules and their grids: refuse the
   // ruleset before the plan is resolved, so no rule ever reads one (`E_RULESET_VALUE`).
-  const bad = [...unknown, ...validateRuleset(rules)];
+  const bad = [...unknown, ...validateSkip(opts.skip, Object.keys(LINT_CODE_LAYERS)), ...validateRuleset(rules)];
   if (bad.length > 0) return { diagnostics: bad, coverage: null, layers: LINT_CODE_LAYERS };
   const { ir, levels, plan, diagnostics } = resolved ?? resolvePlan(source, opts);
   if (!ir) return { diagnostics: [], coverage: null, layers: LINT_CODE_LAYERS };
   // A compile with plugins draws with their registry; so does a drafting rule (AF27).
   const runtime = opts.plugins?.length ? { registry: createRegistry(opts.plugins) } : undefined;
   const notes: SkipNote[] = [];
+  const skip: ReadonlySet<string> = new Set(opts.skip);
   // Misses are known only after all profiles have run. Reuse the primary
   // pass's lazy room names, including its own storey and use information.
   const roomNames: RoomNames = new Map();
   const out = lintResolved(ir, levels, rules, work, plan, runtime, notes, {
     roomNames,
+    skip,
     offWall: standalone && diagnostics.length ? offWallReports(diagnostics) : undefined,
   });
   const reported = notes.length;
@@ -271,6 +276,7 @@ function lintRun(
     notes,
     roomNames,
     opts.includeExpectationReason === true,
+    skip,
     (profile, checksFor, planSteps) => {
       const probe = builtin(profile);
       if (building?.tol !== probe.tolMm)
@@ -319,6 +325,9 @@ function lintRun(
 interface StoreyPass {
   offWall?: ReturnType<typeof offWallReports>;
   checks?: readonly LintRule[];
+  /** The codes the caller left out ({@link LintOptions.skip}). The context keeps every rule: a hint of
+   *  another rule is still tried against all of them, so skipping never changes what it offers. */
+  skip?: ReadonlySet<string>;
   roomNames?: RoomNames;
 }
 
@@ -630,24 +639,36 @@ function lintOne(
     : undefined;
   for (const rule of checks) {
     current = rule;
+    const unwanted = pass?.skip?.size ? rule.codes.filter((c) => pass.skip!.has(c)) : [];
+    if (unwanted.length > 0) {
+      const none = unwanted.length === rule.codes.length;
+      notes.push({
+        rule: rule.name,
+        family: rule.family,
+        reason: "caller-skipped",
+        ...(level !== undefined ? { level } : {}),
+        ...(none ? {} : { codes: unwanted }),
+      });
+      if (none) continue;
+    }
     if (uncertain && rule.codes.every((code) => uncertain.has(code))) {
       ctx.skip("arrival-budget");
       continue;
     }
-    const held = unread ? rule.codes.filter((c) => OPEN_RUN_CODES.has(c)) : [];
-    const all = held.length === rule.codes.length;
+    const held = unread ? rule.codes.filter((c) => OPEN_RUN_CODES.has(c) && !unwanted.includes(c)) : [];
+    const all = held.length + unwanted.length === rule.codes.length;
     if (held.length > 0)
       notes.push({
         rule: rule.name,
         family: rule.family,
         reason: unread === "plan-budget" ? unread : "open-run-budget",
         ...(level !== undefined ? { level } : {}),
-        ...(all ? {} : { codes: held }),
+        ...(all && unwanted.length === 0 ? {} : { codes: held }),
       });
     if (all) continue;
     try {
       for (const d of rule.check(ctx))
-        if (held.length === 0 || !held.includes(d.code ?? "")) out.push(withFixProvenance(d));
+        if (!held.includes(d.code ?? "") && !unwanted.includes(d.code ?? "")) out.push(withFixProvenance(d));
     } catch (err) {
       if (err !== gridRefused) throw err;
       ctx.skip("plan-budget");

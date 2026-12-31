@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**208 errors** · **148 warnings**
+**209 errors** · **148 warnings**
 
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
@@ -206,6 +206,7 @@ Errors can never be expected.
 | [`E_TYPE`](#e_type) | error | Type mismatch. |
 | [`E_UNKNOWN_COMPONENT`](#e_unknown_component) | error | Unknown component. |
 | [`E_UNKNOWN_FN`](#e_unknown_fn) | error | Unknown function. |
+| [`E_UNKNOWN_LINT_CODE`](#e_unknown_lint_code) | error | A lint code to leave out does not exist. |
 | [`E_UNKNOWN_PROFILE`](#e_unknown_profile) | error | The lint profile asked for does not exist. |
 | [`E_UNKNOWN_REF`](#e_unknown_ref) | error | Unknown reference. |
 | [`E_VERT_SIZE`](#e_vert_size) | error | Vertical circulation must have a positive size. |
@@ -3742,6 +3743,18 @@ let x = frobnicate(2)   # error
 ```arch static
 let frobnicate(n) = n * 2
 let x = frobnicate(2)   # fixed: defined with let
+```
+
+## E_UNKNOWN_LINT_CODE
+
+*error* — A lint code to leave out does not exist.
+
+**Cause.** `lint(source, { skip })` (and `lintWithCoverage`, `lintCoverage`) was given something that is no lint code, usually a misspelt one, or a value that is no list. Running the rules anyway would show the caller findings it asked not to have, and a renamed code would go unnoticed, so no rule runs and the coverage report is `null`. A compile warning (`W_ROOM_OVERLAP`) is refused too, since lint does not decide it. The message names the first such entry, at most 64 characters of it, and counts the others; a near code is a did-you-mean hint. It is reported at source offset 0, since the fault is the option and not the source, before the plan is read. Only a library caller sees this code: neither the CLI nor the hosted servers take `skip`.
+
+**Fix.** Pass codes that `lint()` reports, spelt as it reports them. For a finding an author means, write `expect` in the plan instead. Leave `skip` out to run every rule.
+
+```arch static
+lint(source, { skip: ["W_ROOM_MISING_DEFINING"] })   # error: no such lint code; did you mean "W_ROOM_MISSING_DEFINING"?
 ```
 
 ## E_UNKNOWN_PROFILE

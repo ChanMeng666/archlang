@@ -828,4 +828,11 @@ export interface LintOptions extends AnalyzeOptions {
    *  string, `NaN`, …) `lint()` runs no rule and returns one `E_RULESET_VALUE` per bad value
    *  (`validateRuleset`, `./ruleset-values.ts`). */
   ruleset?: Partial<LintRuleset>;
+  /** Lint codes this caller does not use. A rule runs only while one of its codes is wanted, and a
+   *  finding of a skipped code is left out; every other finding is as it was (past the plan's total of
+   *  steps, others may judge more: `MAX_LINT_PLAN_STEPS`). A name that is no
+   *  lint code runs no rule: `lint()` returns `E_UNKNOWN_LINT_CODE` (`validateSkip`,
+   *  `./ruleset-values.ts`). `lint()` returns findings only, so read `lintWithCoverage()` to know
+   *  what was left out. An author who means a finding writes `expect` in the plan instead (ADR 0041). */
+  skip?: readonly string[];
 }
