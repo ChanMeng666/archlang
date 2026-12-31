@@ -561,11 +561,14 @@ describe("the plan a first visit opens", () => {
     expect(lint(source, { world: libs }), `${name} (the default)`).toEqual([]);
   });
 
-  it("is a small plan, three rooms on one storey, and `Start here` opens on First Room (card RM9.232)", () => {
+  it("is a small plan, four rooms on one storey, with knobs, and `Start here` opens on First Room (cards RM9.232, RM9.875)", () => {
+    // knob-flat (card RM9.875) has four rooms: Living / Kitchen, Bedroom, Entry, Bath. The previous
+    // opening plan, laneway-house, had three; the pin moves with the plan, and no example file is edited.
     const d = describePlan(source, { world: libs });
-    expect(d.rooms?.length, `${name}: rooms`).toBe(3);
+    expect(d.rooms?.length, `${name}: rooms`).toBe(4);
     expect(compile(source, { noCache: true, world: libs }).pages ?? [], `${name}: storeys`).toHaveLength(0);
     expect(readRows().find((r) => r.group === "Start here")?.name).toBe("first-room");
+    expect(name, "the opening plan is the knobs example").toBe("knob-flat");
   });
 });
 

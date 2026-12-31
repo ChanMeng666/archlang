@@ -146,7 +146,11 @@
         line-height: 1.4;
         color: var(--ink);
       }
-      .pz-viewport:has(> .knobs:not([hidden])) > .knobs-tip {
+      /* A later `display: flex` beats `.knobs-tip[hidden]` in chrome.css, so the show rule itself
+         stops when the tip is spent, hidden, or this visit is not a plain first open. */
+      html:not(.pg-knobs-tip-spent):not(.pg-other):not([data-mode="edit"])
+        .pz-viewport:has(> .knobs:not([hidden]))
+        > .knobs-tip:not([hidden]) {
         display: flex;
       }
       /* One action for the panel as it stands: folded, open it; open, drag its first slider. */
@@ -198,9 +202,13 @@
         }
       }
       /* No room between the switch and Walk at the top and the toolbar or the panel at the foot: no
-         tip (card RM9.847). The heights are the stage's: the open panel takes up to half of it. */
+         tip (card RM9.847). The heights are the stage's: the open panel takes up to half of it.
+         Same :has() as the show rule: that selector's :has(> .knobs) is more specific than a
+         doubled class, so a weaker hide would leave the tip on screen. */
       @container (height < 170px) {
-        .pz-viewport > .knobs-tip.knobs-tip {
+        html:not(.pg-knobs-tip-spent):not(.pg-other):not([data-mode="edit"])
+          .pz-viewport:has(> .knobs:not([hidden]))
+          > .knobs-tip:not([hidden]) {
           display: none;
         }
       }
