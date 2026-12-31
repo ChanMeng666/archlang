@@ -19,7 +19,7 @@ interface Job {
   gets: string;
   limit: string;
   picture: Picture & { alt: string; narrow: Picture };
-  examples: { text: string; url: string }[];
+  examples: { text: string; url: string; authorOf?: string }[];
   community: string[];
   communityUse?: string;
   start: { text: string; url: string }[];
@@ -103,7 +103,11 @@ suite("the five jobs (site-shared/jobs.json)", () => {
     expect(named.length).toBeGreaterThan(0);
     for (const n of named) expect(known).toContain(n);
     for (const j of JOBS.jobs) expect(j.communityUse !== undefined, j.id).toBe(j.community.length > 0);
-    const copy = JSON.stringify(JOBS.jobs.map((j) => ({ ...j, community: [] })));
+    const credited = JOBS.jobs.flatMap((j) => j.examples.flatMap((e) => e.authorOf ?? []));
+    expect(credited).toHaveLength(1);
+    for (const n of credited) expect(known).toContain(n);
+    const words = (e: Job["examples"][number]) => ({ text: e.text, url: e.url });
+    const copy = JSON.stringify(JOBS.jobs.map((j) => ({ ...j, community: [], examples: j.examples.map(words) })));
     for (const e of community) {
       expect(copy).not.toContain(e.author);
       expect(copy).not.toContain(e.name);

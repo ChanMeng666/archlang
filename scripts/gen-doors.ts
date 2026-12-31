@@ -171,7 +171,8 @@ export function renderDoorsBlock(d: Doors, orderKey: string): string {
   const order = d.order[orderKey];
   if (!order) throw new Error(`doors.json has no order "${orderKey}"`);
   const compact = orderKey === "llms";
-  // The root README opens with the headline and the canonical line, so its block carries the doors only;
+  // The root README opens with the headline, the canonical line and a playground link, so its block carries the doors
+  // only;
   // every other surface states the canonical line under its heading.
   const readme = orderKey === "readme";
   // Consecutive bullets form one list; the README's agent prompt is a chunk of its own between them.
@@ -187,11 +188,7 @@ export function renderDoorsBlock(d: Doors, orderKey: string): string {
     .filter((c) => c.length > 0)
     .map((c) => c.join("\n"))
     .join("\n\n");
-  // The README's block opens instead with the door for someone who is just looking; the agent
-  // prompt still comes straight after it.
-  const intro = readme
-    ? `Just looking? [Open the playground](${d.doors.playground.url}) — no install.\n\n`
-    : `${d.canonicalLine}\n\n`;
+  const intro = readme ? "" : `${d.canonicalLine}\n\n`;
   return `${START}\n## Try it\n\n${intro}${body}\n${END}`;
 }
 
@@ -232,7 +229,7 @@ export const openingSentence = (d: Doors): string => `**${d.headline}** ${d.cano
 
 /** The line under the README's card: something to do before anything to install or paste. */
 export const playgroundLine = (d: Doors): string =>
-  `**See it move:** [open the playground](${d.doors.playground.url}) and change a number. No install.`;
+  `**See it move:** [open the playground](${d.doors.playground.url}) and edit a plan. No install.`;
 
 /** `text` with `slot` written, refused unless it holds the slot once. */
 function slotFilled(text: string, slot: string, value: string, template: string): string {

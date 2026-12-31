@@ -298,7 +298,7 @@ describe("the sites and the root README carry the doors.json values", () => {
       "pill-npm.svg",
       ".github/readme/card.svg",
       playgroundLine(doors),
-      "\n## What it is for\n",
+      "\n## What it's for\n",
       "\n## What you get\n",
       "<!-- doors:start -->",
       "\n## Try it\n",
@@ -353,13 +353,13 @@ describe("the sites and the root README carry the doors.json values", () => {
     expect([...sequence].sort((a, b) => a - b)).toEqual(sequence);
   });
 
-  it("the README's Try it opens with the playground for someone just looking, then the agent prompt", () => {
+  it("the README's Try it opens with the agent prompt; the playground link stands above the jobs", () => {
     const text = read("README.md");
     const block = text.slice(text.indexOf("<!-- doors:start -->"), text.indexOf("<!-- doors:end -->"));
     const lines = block.split("\n").filter((l) => l.trim() !== "");
     expect(lines[1]).toBe("## Try it");
-    expect(lines[2]).toBe(`Just looking? [Open the playground](${doors.doors.playground.url}) — no install.`);
-    expect(lines[3]).toMatch(/^\*\*Your coding agent:\*\* paste this prompt\.$/);
+    expect(text.indexOf(playgroundLine(doors))).toBeLessThan(text.indexOf("\n## What it's for\n"));
+    expect(lines[2]).toMatch(/^\*\*Your coding agent:\*\* paste this prompt\.$/);
     // The ChatGPT door carries the prompt to try; the claude.ai door links to /start's steps.
     expect(block).toContain(doors.doors.chatgpt.example);
     expect(block).toContain(`(${startDoorUrl(doors, "claudeai")})`);

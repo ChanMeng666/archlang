@@ -1,5 +1,5 @@
 {
-  "$comment": "What ArchLang is for: the five jobs, in the order every surface shows them, plus one line on when to use something else. The page, README and site surfaces read this file and never retype it. `gets` is what the reader gets and `limit` what it does not do. `picture` is one before-and-after drawing: docs-site/job-pictures.mjs draws it with the compiler at build time, `src` with the two sides next to each other and `narrow` with one above the other, and the build fails when a size here is not the drawing's. `examples` are real things to open. `community` names entries of site-shared/community.json: read the author, licence, wording and picture there, and show the project with that file's `communityNote`; `communityUse` says what those projects show here. `start` is where to begin. Every `url` is absolute; the `src` of a picture is a path on archlang.uk (put https://archlang.uk in front of it elsewhere), to load with <img>, never inline. `alt` describes both files of its picture.",
+  "$comment": "What ArchLang is for: the five jobs, in the order every surface shows them, plus one line on when to use something else. The page, README and site surfaces read this file and never retype it. `gets` is what the reader gets and `limit` what it does not do. `picture` is one before-and-after drawing: docs-site/job-pictures.mjs draws it with the compiler at build time, `src` with the two sides next to each other and `narrow` with one above the other, and the build fails when a size here is not the drawing's. `examples` are real things to open; `authorOf` names a site-shared/community.json entry by the same author, whose name to show with that example. `community` names entries of site-shared/community.json: read the author, licence, wording and picture there, and show the project with that file's `communityNote`; `communityUse` says what those projects show here. `start` is where to begin. Every `url` is absolute; the `src` of a picture is a path on archlang.uk (put https://archlang.uk in front of it elsewhere), to load with <img>, never inline. `alt` describes both files of its picture.",
   "notFor": "A one-off sketch is quicker by hand; for permit drawings, BIM or photographs of a finished room, use another tool.",
   "jobs": [
     {
@@ -57,7 +57,7 @@
       },
       "examples": [],
       "community": ["hausverwaltung"],
-      "communityUse": "Property management software that attaches a flat's exported files. Its picture uses made-up data.",
+      "communityUse": "Property management software that attaches a flat's exported files. Its own picture, among the projects by other people, uses made-up data.",
       "start": [
         {
           "text": "The JavaScript library",
@@ -92,6 +92,7 @@
         },
         {
           "text": "Two real houses drawn with ArchLang",
+          "authorOf": "archlang-section",
           "url": "https://archlang.uk/extend#houses-drawn-with-archlang"
         }
       ],
@@ -168,7 +169,7 @@
         }
       ],
       "community": ["archlang-mep", "archlang-roof", "archlang-section", "tree-sitter-archlang-floorplan"],
-      "communityUse": "Service sheets, a timber roof frame, building sections and an editor grammar, made by other people.",
+      "communityUse": "Service sheets, a timber roof frame, building sections and an editor grammar.",
       "start": [
         {
           "text": "Packages, and how to write your own",

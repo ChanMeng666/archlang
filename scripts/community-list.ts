@@ -269,6 +269,15 @@ export function whatLead(what: string): string {
   return what;
 }
 
+/**
+ * What a project's picture text says it is not, beyond the compliance check {@link Community.communityNote}
+ * already rules out for all of them: "not a structural design" for the roof frame, else nothing.
+ */
+export function whatNot(e: CommunityEntry): string {
+  const not = /\bis (not an? (?!compliance check)[^.]*?)(?: or a compliance check)?\./.exec(e.picture?.alt ?? "")?.[1];
+  return not ? `, ${not}` : "";
+}
+
 /** A separately hosted maintainer example keeps its credit, outside the third-party picture grid. */
 function externalExample(c: Community, e: OfficialEntry, style: "readme" | "llms"): string[] {
   if (!e.external) return [];
@@ -304,7 +313,7 @@ export function renderBlock(c: Community, style: Style): string {
       pictureGrid(c),
       "",
       ...c.community.map(
-        (e) => `- [${e.name}](${e.page}): ${whatLead(e.what)}, by ${e.author} (independent ${e.tier})`,
+        (e) => `- [${e.name}](${e.page}): ${whatLead(e.what)}${whatNot(e)}, by ${e.author} (independent ${e.tier})`,
       ),
       "",
       `What each does in full and how to start it: [the whole list](https://archlang.uk/extend), also [as JSON](${c.json}). [Add your project](${c.criteria}).`,

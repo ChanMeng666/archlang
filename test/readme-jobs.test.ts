@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import MarkdownIt from "markdown-it";
 import { describe, expect, it } from "vitest";
-import { END, loadCommunity, START } from "../scripts/community-list.js";
+import { END, loadCommunity, START, whatNot } from "../scripts/community-list.js";
 import { EXTENSION_FILE, extensionFile, JOBS, loadDoors, readmeFill } from "../scripts/gen-doors.js";
 import { loadJobs, renderJobs } from "../scripts/readme-jobs.js";
 import { linkableExamples } from "../scripts/readme-permalinks.js";
@@ -40,7 +40,7 @@ function visibleWords(markdown: string): number {
 }
 
 describe("the README's five jobs", () => {
-  const section = readme.split("\n## What it is for\n")[1]!.split("\n## ")[0]!;
+  const section = readme.split("\n## What it's for\n")[1]!.split("\n## ")[0]!;
   const parts = section.split("\n### ").slice(1);
 
   it("has the five of jobs.json, in order, each with every field", () => {
@@ -76,7 +76,14 @@ describe("the README's five jobs", () => {
         named++;
       }
     expect(named).toBeGreaterThanOrEqual(5);
-    expect(section).toContain(community.communityNote);
+    // The note stands in full once, beside the projects' pictures; the jobs say the short of it and link there.
+    expect(section).toContain("independent and not reviewed. [Their pictures, and what that means](#built-by-others)");
+    expect(readme.split(community.communityNote)).toHaveLength(2);
+    expect(readme.split("\n## Built by others\n")[1]!.trimStart().startsWith(community.communityNote)).toBe(true);
+    // The two houses are another person's work: the author is read from community.json.
+    const houses = jobs.jobs.flatMap((j) => j.examples).find((e) => e.authorOf)!;
+    const author = community.community.find((x) => x.name === houses.authorOf)!.author;
+    expect(section).toContain(`](${houses.url}) by ${author}`);
     expect(section.trimEnd().endsWith(jobs.notFor)).toBe(true);
     const unknown = { ...jobs, jobs: [{ ...jobs.jobs[0]!, community: ["nobody"] }] };
     expect(() => renderJobs(unknown, community)).toThrow(/nobody, which is not in community\.json/);
@@ -91,6 +98,14 @@ describe("the README's five jobs", () => {
   });
 });
 
+describe("the README's list of projects", () => {
+  it("says what each is, and what the roof frame is not", () => {
+    const said = community.community.map(whatNot);
+    expect(said.filter((s) => s !== "")).toEqual([", not a structural design"]);
+    expect(readme).toContain("A timber roof frame, not a structural design, by ");
+  });
+});
+
 describe("the README's length", () => {
   it("counts what is read, not markup, addresses, comments or alt text", () => {
     expect(
@@ -98,7 +113,7 @@ describe("the README's length", () => {
     ).toBe(4);
   });
 
-  it("stays under 1,000 words of its own (2,492 with the package list before RM9.873)", () => {
+  it("stays under 1,000 words without the list of other people's projects (1,846 before RM9.873)", () => {
     // The list of other people's projects grows with each one, so it is not part of the ceiling.
     const own = readme.slice(0, readme.indexOf(START)) + readme.slice(readme.indexOf(END));
     const words = visibleWords(own);

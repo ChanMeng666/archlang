@@ -5,7 +5,7 @@
  * retyped, with that file's note. {@link renderJobs} is pure so `test/readme-jobs.test.ts` can
  * regenerate it in memory.
  *
- * GitHub and npm both show this file, so every address is absolute; a phone gets the narrow picture.
+ * GitHub and npm both show this file, so every address is absolute. On GitHub a phone gets the narrow picture.
  */
 
 import { readFileSync } from "node:fs";
@@ -21,6 +21,8 @@ export const NARROW_BELOW_PX = 700;
 interface Link {
   text: string;
   url: string;
+  /** The `community.json` entry whose author also made this example. */
+  authorOf?: string;
 }
 export interface Job {
   id: string;
@@ -41,14 +43,21 @@ export interface Jobs {
 
 export const loadJobs = (): Jobs => JSON.parse(readFileSync(resolve(ROOT, "site-shared/jobs.json"), "utf8")) as Jobs;
 
-const links = (list: Link[]): string => list.map((l) => `[${l.text}](${l.url})`).join(" · ");
+function entry(c: Community, name: string, id: string): Community["community"][number] {
+  const e = c.community.find((x) => x.name === name);
+  if (!e) throw new Error(`jobs.json: ${id} names ${name}, which is not in community.json`);
+  return e;
+}
 
 function renderJob(job: Job, c: Community): string {
   const projects = job.community.map((name) => {
-    const e = c.community.find((x) => x.name === name);
-    if (!e) throw new Error(`jobs.json: ${job.id} names ${name}, which is not in community.json`);
+    const e = entry(c, name, job.id);
     return `[${e.name}](${e.page}) by ${e.author} (independent ${e.tier})`;
   });
+  const links = (list: Link[]): string =>
+    list
+      .map((l) => `[${l.text}](${l.url})${l.authorOf ? ` by ${entry(c, l.authorOf, job.id).author}` : ""}`)
+      .join(" · ");
   return [
     `### ${job.title}`,
     "",
@@ -71,9 +80,9 @@ function renderJob(job: Job, c: Community): string {
 /** The whole section, heading included. */
 export function renderJobs(j: Jobs, c: Community): string {
   return [
-    "## What it is for",
+    "## What it's for",
     ...j.jobs.map((job) => renderJob(job, c)),
-    `**The projects by other people named above.** ${c.communityNote} [Their pictures](#built-by-others).`,
+    "The projects by other people are independent and not reviewed. [Their pictures, and what that means](#built-by-others).",
     `**When to use something else.** ${j.notFor}`,
   ].join("\n\n");
 }

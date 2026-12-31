@@ -16,9 +16,9 @@
 
 <a href="https://playground.archlang.uk"><img src="./.github/readme/card.svg" width="100%" alt="A coding agent writes ArchLang source from a brief. ArchLang compiles it into a dimensioned three-room studio plan and shows the room areas. Preliminary electrical and plumbing sheets come from archlang-mep by bytesCaleb (MIT), an independent community package. ArchLang's maintainers have not reviewed the package. The sheets are not a compliance check. One dimension changes, the plan redraws and a lint finding appears and clears. The studio rises and turns a full circle in the 3D preview."></a>
 
-**See it move:** [open the playground](https://playground.archlang.uk) and change a number. No install.
+**See it move:** [open the playground](https://playground.archlang.uk) and edit a plan. No install.
 
-## What it is for
+## What it's for
 
 ### Your app or AI agent needs floor plans
 
@@ -42,7 +42,7 @@ One text file per property that exports to PDF, DXF, SVG and PNG.
   <img src="https://archlang.uk/job-pictures/property.svg" width="100%" alt="One text file, two-bed.arch, listing the rooms, walls, doors and windows of a flat. Next, the same flat's drawing as four files: PDF, DXF, SVG and PNG." />
 </picture>
 
-- **By other people:** [hausverwaltung](https://github.com/gerontec/hausverwaltung) by gerontec (independent tool). Property management software that attaches a flat's exported files. Its picture uses made-up data.
+- **By other people:** [hausverwaltung](https://github.com/gerontec/hausverwaltung) by gerontec (independent tool). Property management software that attaches a flat's exported files. Its own picture, among the projects by other people, uses made-up data.
 - **Start here:** [The JavaScript library](https://archlang.uk/javascript) · [From text to a DXF floor plan](https://archlang.uk/text-to-dxf-floor-plan)
 - **Limit:** Not permit drawings, no BIM or IFC.
 
@@ -55,7 +55,7 @@ Walls from tape measurements; existing, demolished and new work on one plan.
   <img src="https://archlang.uk/job-pictures/renovation.svg" width="100%" alt="The floor plan of a flat with a separate kitchen, dining room and living room. Next, the renovation on the same plan: the two walls between those rooms come out, dashed in red, and leave one room named Kitchen / Dining / Living; the new walls of a closet and an ensuite are purple, and the other walls stay." />
 </picture>
 
-- **Examples:** [A flat renovation on one sheet](https://archlang.uk/examples#flat-renovation) · [Two real houses drawn with ArchLang](https://archlang.uk/extend#houses-drawn-with-archlang)
+- **Examples:** [A flat renovation on one sheet](https://archlang.uk/examples#flat-renovation) · [Two real houses drawn with ArchLang](https://archlang.uk/extend#houses-drawn-with-archlang) by gerontec
 - **Start here:** [Start from a photo, a sketch or a PDF](https://archlang.uk/from-an-image) · [How walls are written](https://archlang.uk/reference#wall)
 - **Limit:** Check it against the building; clearances are advisory.
 
@@ -82,11 +82,11 @@ Your own element or drawing sheet, without a fork.
 </picture>
 
 - **Examples:** [Draw a desk of your own](https://archlang.uk/extend#without-a-fork)
-- **By other people:** [archlang-mep](https://www.npmjs.com/package/archlang-mep) by bytesCaleb (independent package), [archlang-roof](https://www.npmjs.com/package/archlang-roof) by gerontec (independent package), [archlang-section](https://github.com/gerontec/archlang-section) by gerontec (independent tool), [tree-sitter-archlang-floorplan](https://github.com/cweiske/tree-sitter-archlang-floorplan) by cweiske (independent tool). Service sheets, a timber roof frame, building sections and an editor grammar, made by other people.
+- **By other people:** [archlang-mep](https://www.npmjs.com/package/archlang-mep) by bytesCaleb (independent package), [archlang-roof](https://www.npmjs.com/package/archlang-roof) by gerontec (independent package), [archlang-section](https://github.com/gerontec/archlang-section) by gerontec (independent tool), [tree-sitter-archlang-floorplan](https://github.com/cweiske/tree-sitter-archlang-floorplan) by cweiske (independent tool). Service sheets, a timber roof frame, building sections and an editor grammar.
 - **Start here:** [Packages, and how to write your own](https://archlang.uk/extend)
 - **Limit:** Independent packages, not reviewed.
 
-**The projects by other people named above.** Independent projects by other people. ArchLang's maintainers have not reviewed them, listing is not an endorsement, and none of them is a compliance check. [Their pictures](#built-by-others).
+The projects by other people are independent and not reviewed. [Their pictures, and what that means](#built-by-others).
 
 **When to use something else.** A one-off sketch is quicker by hand; for permit drawings, BIM or photographs of a finished room, use another tool.
 
@@ -121,8 +121,6 @@ https://github.com/user-attachments/assets/879a4b71-415e-4848-a4af-db9c879d6a71
 
 <!-- doors:start -->
 ## Try it
-
-Just looking? [Open the playground](https://playground.archlang.uk) — no install.
 
 **Your coding agent:** paste this prompt.
 
@@ -187,7 +185,7 @@ Independent projects by other people. ArchLang's maintainers have not reviewed t
 - [archlang-mep](https://www.npmjs.com/package/archlang-mep): Preliminary electrical and plumbing sheets, by bytesCaleb (independent package)
 - [@webwriter/floor-plan](https://www.npmjs.com/package/@webwriter/floor-plan): A WebWriter widget to draw and furnish a measured floor plan, by webwriter-app (independent tool)
 - [archlang-section](https://github.com/gerontec/archlang-section): Rudimentary building sections, by gerontec (independent tool)
-- [archlang-roof](https://www.npmjs.com/package/archlang-roof): A timber roof frame, by gerontec (independent package)
+- [archlang-roof](https://www.npmjs.com/package/archlang-roof): A timber roof frame, not a structural design, by gerontec (independent package)
 - [hausverwaltung](https://github.com/gerontec/hausverwaltung): Property and facility management for residential buildings, by gerontec (independent tool)
 - [tree-sitter-archlang-floorplan](https://github.com/cweiske/tree-sitter-archlang-floorplan): A Tree-sitter parser for `.arch` files, by cweiske (independent tool)
 
@@ -204,17 +202,19 @@ What each does in full and how to start it: [the whole list](https://archlang.uk
 
 ## Limits
 
-Plan drawings in the core; no BIM or IFC, not permit drawings; it does not read images; clearances are advisory.
+Plan drawings in the core. It does not read images. Clearances are advisory.
 
 "3D preview: walls, openings, floors, stairs, furniture, outdoor surfaces and fences in plain colours, and the terrain a plan writes; any other ground is the viewer's, not part of the building and not in the file; the viewer hides the roof until you show it, and it is pitched where the plan declares its slopes; no sections, elevations or BIM."
 
 ## For your agent
 
-Point it at [`AGENTS.md`](AGENTS.md), or give it the whole language in one call:
+To draw plans, give it the whole language in one call, or the one-page [`spec.llm.md`](spec.llm.md):
 
 ```bash
 npx -y @chanmeng666/archlang context
 ```
+
+To change ArchLang itself, clone the repository and point it at [`AGENTS.md`](AGENTS.md).
 
 [MCP clients](https://archlang.uk/mcp) · [Agents](https://archlang.uk/agents) · [Full overview](docs/overview.md) · [Language reference](docs/language-reference.md)
 
