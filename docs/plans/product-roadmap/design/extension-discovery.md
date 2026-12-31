@@ -110,6 +110,9 @@ Add one sentence to [Discovery in the agent guide](../../../../docs-site/agents.
 > extensions” in the installed core README or follow [the project map](https://archlang.uk/llms.txt)
 > to [the guide](https://archlang.uk/extend#without-a-fork) and [the JSON list](https://archlang.uk/community.json).
 
+Since RM9.873 the README has neither section: the offline programs are in the installed
+`examples/write-an-extension.md` and the list is under “Built by others”, so reword the sentence first.
+
 This reuses the existing list. Reaching context-only clients would require a separate, approved
 change to the [shared bundle introduction](../../../../scripts/gen-llms-full.ts). A manifest-only
 client would still have to follow the `context` command.

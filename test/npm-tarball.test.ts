@@ -90,6 +90,8 @@ describe("npm tarball (npm pack --dry-run)", () => {
     // The umbrella skill ships beside the task skills it lists; the root holds no SKILL.md.
     expect(paths).toContain("skills/archlang/SKILL.md");
     expect(paths.filter((p) => p.startsWith("skills/")).length).toBeGreaterThan(1);
+    // The README and the 3D and web component READMEs send an offline reader here.
+    expect(paths).toContain("examples/write-an-extension.md");
   });
 
   // test:dist runs this file after building. The source-only shards have no dist/.

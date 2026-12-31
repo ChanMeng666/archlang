@@ -28,8 +28,8 @@ function fromPreview(text: string): Target {
   const name = link[1]!;
   const packages = /npm install ([^`\r\n]+)/.exec(text)?.[1]?.split(" ");
   if (!packages?.includes(name)) throw new Error("Install command omits the core");
-  const step = /\*\*([^*\n]+)\*\* in\s+`node_modules\/([^`\n]+)\/README\.md`/.exec(text);
-  if (!step || step[2] !== name) throw new Error("Missing local README pointer");
+  const step = /\*\*([^*\n]+)\*\* in\s+`node_modules\/([^`\n]+)\/examples\/write-an-extension\.md`/.exec(text);
+  if (!step || step[2] !== name) throw new Error("Missing local example pointer");
   const prose = text.replaceAll(/\s+/g, " ");
   expect(prose.includes("doesn't check your minimum window width"), "limits of the preview").toBe(true);
   const edit = "change `width 1200` to `width 1400` and rerun `node window.mjs`. Both minimums now pass.";
@@ -39,20 +39,26 @@ function fromPreview(text: string): Target {
 
 function example(cwd: string, target: Target, core: Pack) {
   if (target.name !== core.name) throw new Error("Wrong core package");
-  const path = join(cwd, "node_modules", target.name, "README.md");
-  if (!existsSync(path)) throw new Error("Core README missing from the install");
-  const readme = readFileSync(path, "utf8").replaceAll("\r\n", "\n");
+  const installed = (file: string) => {
+    const path = join(cwd, "node_modules", target.name, file);
+    if (!existsSync(path)) throw new Error(`Core ${file} missing from the install`);
+    return readFileSync(path, "utf8").replaceAll("\r\n", "\n");
+  };
+  const readme = installed("README.md");
   expect(readme.includes(`[${target.name}](${links.start})`), "core entry in the package list").toBe(true);
-  const version = /Find its version in\s+`([^`\n]+)`/.exec(readme)?.[1];
+  const file = /\]\((examples\/[^)\s]+\.md)\)/.exec(readme)?.[1];
+  expect(file, "the README's link to the offline programs").toBe("examples/write-an-extension.md");
+  const page = installed(file!);
+  const version = /Find its version in\s+`([^`\n]+)`/.exec(page)?.[1];
   expect(version).toBe(`node_modules/${target.name}/package.json`);
   expect(JSON.parse(readFileSync(join(cwd, version!), "utf8"))).toMatchObject({
     name: core.name,
     version: core.version,
   });
 
-  const heading = /<summary>[^<·\n]*· (Check [^<\n]+?) or /.exec(readme)?.[1];
+  const heading = /^# [^·\n]*· (Check [^\n]+?) or /m.exec(page)?.[1];
   if (!heading || (target.heading && target.heading !== heading)) throw new Error("Missing check heading");
-  const section = readme.split(`\n#### ${heading}\n`)[1]?.split("\n#### ")[0];
+  const section = page.split(`\n## ${heading}\n`)[1]?.split("\n## ")[0];
   if (!section) throw new Error("Missing check section");
   expect(section).toContain("Save as `window.mjs` and run `node window.mjs`");
   expect(section).toContain("`1000 pass` and `1400 reject`");
@@ -155,7 +161,7 @@ describe.skipIf(!existsSync("dist/index.js"))("first check from packed README fi
     const cwd = install(web);
     const text = readFileSync(join(cwd, "node_modules", web.name, "README.md"), "utf8");
     const target = fromPreview(text);
-    expect(() => example(cwd, target, core)).toThrow("Core README missing from the install");
+    expect(() => example(cwd, target, core)).toThrow("Core README.md missing from the install");
     const result = run(cwd, example(project, target, core));
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("ERR_MODULE_NOT_FOUND");

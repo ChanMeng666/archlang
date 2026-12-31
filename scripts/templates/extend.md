@@ -52,9 +52,13 @@ The ArchLang maintainers build these packages and examples. External examples ha
 Both [JavaScript library](/javascript) examples below use the same build. Checked against `@chanmeng666/archlang`
 %ARCHLANG_VERSION%; import only from the package root, `@chanmeng666/archlang`.
 For a new project, install that release with `npm install @chanmeng666/archlang@%ARCHLANG_VERSION%`.
-If your package differs, start with its `README.md`. Two builds can have the same version.
+If your package differs, use the copy of both programs inside it. Two builds can have the same version.
 
 ### Without a fork
+
+For work offline, releases after 1.86.0 carry both programs in
+`node_modules/@chanmeng666/archlang/examples/write-an-extension.md`; from 1.75.0 to 1.86.0 they are in the
+package's `README.md`.
 
 <!-- extension:start -->
 - **I want to read facts or check a plan.** Use the JavaScript library directly. No registration needed.
@@ -62,8 +66,7 @@ If your package differs, start with its `README.md`. Two builds can have the sam
 
 Both programs use Node.js 18 or later and the package root. Each includes its own plan.
 Save either block in your project beside `node_modules`. `ERR_MODULE_NOT_FOUND` means the package is
-not installed there: a global install or `npx` does not count. Releases after 1.74.1 also carry both
-blocks in the README inside the package, for work offline.
+not installed there: a global install or `npx` does not count.
 
 #### Check a window
 

@@ -41,7 +41,7 @@ ArchLang turns a short text file into a floor plan with exact sizes, and points 
 ## Packages and extensions
 
 The packages and tools built on ArchLang that we know of, also as JSON: https://archlang.uk/community.json
-[Write your first extension](https://archlang.uk/extend#without-a-fork) online. Offline, releases after 1.74.1 carry it in the package's README.md, under “First extension”.
+[Write your first extension](https://archlang.uk/extend#without-a-fork) online. Offline, releases after 1.86.0 carry it in the package's examples/write-an-extension.md (from 1.75.0 to 1.86.0, in its README.md).
 
 Official packages and examples by the ArchLang maintainers
 - [@chanmeng666/archlang](https://archlang.uk/start): The compiler and the `archlang` CLI: `.arch` source to SVG, PNG, DXF and PDF, with `describe`, `lint` and fixes. Start: `npx -y @chanmeng666/archlang compile plan.arch`. Licence MIT.
