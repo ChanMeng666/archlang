@@ -88,6 +88,7 @@ export const FIXTURE_FAMILIES: ReadonlySet<string> = new Set([
   "kitchen_sink",
   "stove",
   "hob",
+  "cooktop",
   "oven",
   "fridge",
   "counter",

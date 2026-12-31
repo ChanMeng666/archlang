@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Changed
+
+- In the 3D preview, a `hob` or a `cooktop` no longer has an oven under it. It is the same glass
+  plate and four burners set in an ordinary base cabinet with doors, for a kitchen whose oven
+  stands elsewhere. A `stove` still has its oven and looks exactly as before. The plan drawing,
+  the facts and the checks do not change.
+- A `cooktop` now rises with the other kitchen fixtures in the replay, as a `hob` and a `stove`
+  already did.
+- For code that reads the family tables: `T0_FAMILIES` has a new `cooktop` family, which takes the
+  words `cooktop` and `hob` from `stove`, so those pieces now carry the asset `t0:cooktop`.
+  `FURNITURE_HEIGHT_MM` lists both at 900, as `stove`; a piece turned off the quarter turns, drawn as a grey
+  box, was 750 high.
+
 ## [0.20.4] - 2026-12-31
 
 ### Changed
