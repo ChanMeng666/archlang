@@ -58,9 +58,10 @@ describe.each(READMES)("%s carries the 3D preview honestly", (file) => {
 
 describe("the root README's plan and 3D pairs", () => {
   const text = read("README.md");
-  it("its Limits line quotes the 3D preview's limits line verbatim (V2 round 1)", () => {
-    const limits = text.split("\n").find((l) => l.startsWith("Limits: "));
-    expect(limits, "the README's Limits line").toBeTruthy();
+  it("its Limits section quotes the 3D preview's limits line verbatim (V2 round 1)", () => {
+    const limits = text.split("\n## Limits\n")[1]?.split("\n## ")[0];
+    expect(limits, "the README's Limits section").toBeTruthy();
+    expect(limits).toContain("no BIM or IFC, not permit drawings; it does not read images; clearances are advisory");
     expect(limits).toContain(`"${PREVIEW_LIMITS}"`);
   });
   it("opens each 3D poster in the playground on the 3D view", () => {

@@ -142,7 +142,7 @@ export const PAGE_SURFACES: readonly (Surface & { template: string })[] = [
   {
     file: "README.md",
     style: "readme",
-    anchor: "## For your agent",
+    anchor: "## Limits",
     template: "scripts/templates/README.md",
   },
 ];
@@ -257,6 +257,18 @@ function pictureGrid(c: Community): string {
   return ["<table>", ...rows, "</table>"].join("\n");
 }
 
+/**
+ * What a project is, for the README's short list: its `what` up to the first comma, colon, bracket or full
+ * stop that leaves three words or more. /extend, `llms.txt` and the served JSON carry the whole of it.
+ */
+export function whatLead(what: string): string {
+  for (const m of what.matchAll(/[,:](?=\s)| \(|\.(?=\s|$)/g)) {
+    const lead = what.slice(0, m.index);
+    if (lead.split(" ").length >= 3) return lead;
+  }
+  return what;
+}
+
 /** A separately hosted maintainer example keeps its credit, outside the third-party picture grid. */
 function externalExample(c: Community, e: OfficialEntry, style: "readme" | "llms"): string[] {
   if (!e.external) return [];
@@ -275,7 +287,7 @@ export function renderBlock(c: Community, style: Style): string {
       "## Packages and extensions",
       "",
       `The packages and tools built on ArchLang that we know of, also as JSON: ${c.json}`,
-      `${start} online. Offline, releases after 1.74.1 carry it in the package's README.md, under “First extension”.`,
+      `${start} online. Offline, releases after 1.86.0 carry it in the package's examples/write-an-extension.md (from 1.75.0 to 1.86.0, in its README.md).`,
       "",
       "Official packages and examples by the ArchLang maintainers",
       ...c.official.flatMap((e) => [listLine(e), ...externalExample(c, e, style)]),
@@ -285,26 +297,22 @@ export function renderBlock(c: Community, style: Style): string {
     ].join("\n");
   } else if (style === "readme") {
     body = [
-      "## Packages and extensions",
+      "## Built by others",
       "",
-      `The packages and tools built on ArchLang that we know of, in one list (also [as JSON](${c.json})).`,
-      "",
-      "What the community projects make, one picture each:",
+      c.communityNote,
       "",
       pictureGrid(c),
       "",
-      "**Official packages and examples by the ArchLang maintainers**",
+      ...c.community.map(
+        (e) => `- [${e.name}](${e.page}): ${whatLead(e.what)}, by ${e.author} (independent ${e.tier})`,
+      ),
       "",
-      officialTable(c),
+      `What each does in full and how to start it: [the whole list](https://archlang.uk/extend), also [as JSON](${c.json}). [Add your project](${c.criteria}).`,
+      "",
+      `**From the ArchLang maintainers:** ${c.official.map((e) => `[${e.name}](${e.page})`).join(" · ")}`,
       "",
       ...c.official.flatMap((e) => externalExample(c, e, style)),
-      "**Community**, built by others:",
-      "",
-      communityTable(c),
-      "",
-      `${c.communityNote} [Listing criteria](${c.criteria}).`,
-      "",
-      `${start} online or open the two programs below offline.`,
+      `**Make your own:** ${start} online, or offline from [\`examples/write-an-extension.md\`](examples/write-an-extension.md), which npm installs with the package.`,
     ].join("\n");
   } else {
     // /extend shows these packages as cards first (components/PackageCards.vue, card RM9.231), so

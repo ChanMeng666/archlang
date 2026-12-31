@@ -13,6 +13,7 @@ import {
   loadDoors,
   MESSAGE,
   messageFilled,
+  playgroundLine,
   renderDoorsBlock,
   SURFACES,
   startDoorUrl,
@@ -291,21 +292,46 @@ describe("the sites and the root README carry the doors.json values", () => {
     for (const key of ["agents", "editOneRoom", "fromAnImage"]) expect(sheet).toContain(`links.${key}`);
   });
 
-  it("the README's Try it is the generated block, right after the card and before the plans (PS-D7)", () => {
+  it("the README shows before it asks: card, playground link, jobs, plans, Try it, why, others, limits, agent (RM-D477)", () => {
     const text = read("README.md");
-    const pills = text.indexOf("pill-npm.svg");
-    const card = text.indexOf(".github/readme/card.svg");
-    const start = text.indexOf("<!-- doors:start -->");
-    const grid = text.indexOf("## What you get");
-    expect(pills).toBeGreaterThan(0);
-    expect(card).toBeGreaterThan(pills);
-    expect(start).toBeGreaterThan(card);
-    expect(grid).toBeGreaterThan(start);
-    // Nothing but the card sits between the pills and the doors, so Try it stays on the first screen.
-    expect(text.slice(pills, start).match(/^## /gm)).toBeNull();
-    // S2's one-line stopgap is folded into the block, not left beside it.
-    expect(text).not.toContain("No install: [");
-    expect(text.match(/^## Try it$/gm)).toHaveLength(1);
+    const sequence = [
+      "pill-npm.svg",
+      ".github/readme/card.svg",
+      playgroundLine(doors),
+      "\n## What it is for\n",
+      "\n## What you get\n",
+      "<!-- doors:start -->",
+      "\n## Try it\n",
+      "\n## Why it exists\n",
+      "\n## Built by others\n",
+      "\n## Limits\n",
+      "\n## For your agent\n",
+    ];
+    const at = sequence.map((s) => text.indexOf(s));
+    for (const [i, s] of sequence.entries()) {
+      expect(at[i], s).toBeGreaterThan(0);
+      expect(text.split(s), `${s} once`).toHaveLength(2);
+    }
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(text.match(/^## /gm)).toHaveLength(7);
+    // Nothing but the card and the playground line sits between the pills and the jobs, so a visitor can
+    // try a plan right after the first screen.
+    const card = text
+      .slice(at[1], at[3])
+      .split("\n")
+      .filter((l) => l !== "");
+    expect(card).toHaveLength(2);
+    expect(card[1]).toContain(`](${doors.doors.playground.url})`);
+  });
+
+  it("the README says why ArchLang exists in the words of doors.json, once and in at most three lines", () => {
+    const text = read("README.md");
+    const why = text.split("\n## Why it exists\n")[1]!.split("\n<!-- community:start -->")[0]!;
+    const lines = why.split("\n").filter((l) => l !== "");
+    expect(lines[0]).toBe(doors.whyLine);
+    expect(lines.length).toBeLessThanOrEqual(3);
+    expect(text.split(doors.whyLine)).toHaveLength(2);
+    expect(read("scripts/templates/README.md")).not.toContain(doors.whyLine);
   });
 
   it("the README leads its doors with the coding agent's prompt as one copyable block, in README order", () => {

@@ -19,6 +19,11 @@
  * The root README is written whole (card RM9.241) from its template `scripts/templates/README.md`,
  * which holds the doors block and the package list empty: the local hook refuses a hand edit of any
  * `gen:doors` artifact, hand-written part included, so the README's words live in the template.
+ * Its headline, playground line, five jobs (`scripts/readme-jobs.ts`) and reason come from
+ * `site-shared/` through one slot each (card RM9.873).
+ *
+ * `examples/write-an-extension.md` carries the /extend page's two self-contained programs inside the npm
+ * package, for work offline: the same text and the same code, from the same sources.
  */
 
 import { readFileSync, writeFileSync } from "node:fs";
@@ -31,8 +36,11 @@ import {
   PAGE_SURFACES as COMMUNITY_PAGE_SURFACES,
   SERVED as COMMUNITY_JSON,
   SURFACES as COMMUNITY_SURFACES,
+  generatedNote,
+  loadCommunity,
   writeCommunity,
 } from "./community-list.js";
+import { loadJobs, renderJobs } from "./readme-jobs.js";
 
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
 
@@ -94,7 +102,7 @@ interface DoorsSurface {
  * holds this block and the package list empty; `writeCommunity` writes the file, with this block
  * filled in first ({@link readmeFill}). The README is never read back.
  */
-export const README_SURFACE: DoorsSurface = { file: "README.md", order: "readme", anchor: "## What you get" };
+export const README_SURFACE: DoorsSurface = { file: "README.md", order: "readme", anchor: "## Why it exists" };
 
 /** The surfaces with a hand-written part: {@link main} reads each back and replaces only its block. */
 export const BLOCK_SURFACES: readonly DoorsSurface[] = [
@@ -214,15 +222,27 @@ export function doorsTemplateText(text: string, template: string): string {
 
 /** Where the README's template takes its opening sentence. */
 export const MESSAGE = "<!-- message -->";
+/** Where it takes the playground line, the five jobs and the reason ArchLang exists. */
+export const PLAYGROUND = "<!-- playground -->";
+export const JOBS = "<!-- jobs -->";
+export const WHY = "<!-- why -->";
 
 /** What the README opens with: the headline, then the canonical line. */
 export const openingSentence = (d: Doors): string => `**${d.headline}** ${d.canonicalLine}`;
 
-/** The README's template with its opening written from doors.json, refused unless it holds the slot once. */
-export function messageFilled(d: Doors, text: string, template: string): string {
-  if (text.split(MESSAGE).length !== 2) throw new Error(`${template}: keep ${MESSAGE} exactly once`);
-  return text.replace(MESSAGE, () => openingSentence(d));
+/** The line under the README's card: something to do before anything to install or paste. */
+export const playgroundLine = (d: Doors): string =>
+  `**See it move:** [open the playground](${d.doors.playground.url}) and change a number. No install.`;
+
+/** `text` with `slot` written, refused unless it holds the slot once. */
+function slotFilled(text: string, slot: string, value: string, template: string): string {
+  if (text.split(slot).length !== 2) throw new Error(`${template}: keep ${slot} exactly once`);
+  return text.replace(slot, () => value);
 }
+
+/** The README's template with its opening written from doors.json. */
+export const messageFilled = (d: Doors, text: string, template: string): string =>
+  slotFilled(text, MESSAGE, openingSentence(d), template);
 
 /** Keep the installed check self-contained and use its actual plan and element in both copyable programs. */
 function extensionExamples(text: string, proof: string): string {
@@ -233,30 +253,48 @@ function extensionExamples(text: string, proof: string): string {
   });
 }
 
-/** Fill the extension page and the README from the same start, before the package lists go in. */
+const installedProof = (): string =>
+  readFileSync(resolve(ROOT, "tools/extend-without-fork/installed_proof.mjs"), "utf8").replaceAll("\r\n", "\n");
+
+/** The two offline programs, where npm ships them. */
+export const EXTENSION_FILE = "examples/write-an-extension.md";
+const EXTEND_TEMPLATE = "scripts/templates/extend.md";
+
+/** {@link EXTENSION_FILE}, whole: the part of the /extend page between its `extension` markers, one page of its own. */
+export function extensionFile(template = readFileSync(resolve(ROOT, EXTEND_TEMPLATE), "utf8")): string {
+  const text = template.replaceAll("\r\n", "\n");
+  const start = /<!-- extension:start -->\n([\s\S]+?)\n<!-- extension:end -->/.exec(text)?.[1];
+  if (!start) throw new Error(`${EXTEND_TEMPLATE}: missing extension start markers`);
+  return [
+    generatedNote(EXTEND_TEMPLATE),
+    "# A first extension, offline · Check a window or draw a desk",
+    "",
+    "Checked against the build that ships this file. Find its version in",
+    "`node_modules/@chanmeng666/archlang/package.json`. The [website](https://archlang.uk/extend) can be newer.",
+    "",
+    extensionExamples(start, installedProof()).replace(/^#### /gm, "## "),
+    "",
+  ].join("\n");
+}
+
+/** Fill the extension page and the README, before the package lists go in. */
 export function readmeFill(
   d: Doors,
   examples: ReturnType<typeof linkableExamples>,
   surfaces: readonly { file: string; template: string }[] = COMMUNITY_PAGE_SURFACES,
 ): (file: string, text: string) => string {
-  const proof = readFileSync(resolve(ROOT, "tools/extend-without-fork/installed_proof.mjs"), "utf8");
+  const proof = installedProof();
   return (file, text) => {
     if (file === "docs-site/extend.md") return extensionExamples(text, proof);
     if (file !== README_SURFACE.file) return text;
     const s = README_SURFACE;
     const template = surfaces.find((p) => p.file === file)?.template;
     if (template === undefined) throw new Error(`${file}: no template row in scripts/community-list.ts PAGE_SURFACES`);
-    const doors = applyDoors(
-      messageFilled(d, doorsTemplateText(text, template), template),
-      renderDoorsBlock(d, s.order),
-      s.anchor,
-    );
-    const extend = readFileSync(resolve(ROOT, "scripts/templates/extend.md"), "utf8");
-    const start = /<!-- extension:start -->\n([\s\S]+?)\n<!-- extension:end -->/.exec(extend)?.[1];
-    if (!start || !doors.includes("<!-- extension-start -->")) throw new Error("missing extension start markers");
-    return refreshPermalinks(doors, examples).replace("<!-- extension-start -->", () =>
-      extensionExamples(start, proof),
-    );
+    let filled = messageFilled(d, doorsTemplateText(text, template), template);
+    filled = slotFilled(filled, PLAYGROUND, playgroundLine(d), template);
+    filled = slotFilled(filled, JOBS, renderJobs(loadJobs(), loadCommunity()), template);
+    filled = slotFilled(filled, WHY, d.whyLine, template);
+    return refreshPermalinks(applyDoors(filled, renderDoorsBlock(d, s.order), s.anchor), examples);
   };
 }
 
@@ -272,17 +310,24 @@ export function main(): void {
   // The root README is written whole from its template, doors block and permalinks included.
   writeCommunity(readmeFill(d, examples));
   process.stdout.write(`✓ doors block and permalinks in ${README_SURFACE.file}\n`);
+  writeFileSync(resolve(ROOT, EXTENSION_FILE), extensionFile());
+  process.stdout.write(`✓ ${EXTENSION_FILE}\n`);
 }
 
 /** Every file `gen:doors` writes (`scripts/generators.ts`). */
 export const DOORS_ARTIFACTS: readonly string[] = [
-  ...new Set([...SURFACES.map((s) => s.file), ...COMMUNITY_SURFACES.map((s) => s.file), COMMUNITY_JSON]),
+  ...new Set([
+    ...SURFACES.map((s) => s.file),
+    ...COMMUNITY_SURFACES.map((s) => s.file),
+    COMMUNITY_JSON,
+    EXTENSION_FILE,
+  ]),
 ];
 
 /**
  * The files `gen:doors` rewrites only in part (`partial` in `scripts/generators.ts`): every surface it
  * reads back to keep what lies outside its block. The templated surfaces (`README.md`,
- * `docs-site/extend.md`) and the served `community.json` are written whole from their sources.
+ * `docs-site/extend.md`), the served `community.json` and {@link EXTENSION_FILE} are written whole from their sources.
  */
 export const DOORS_PARTIAL: readonly string[] = [
   ...new Set([...BLOCK_SURFACES.map((s) => s.file), ...COMMUNITY_BLOCK_SURFACES.map((s) => s.file)]),

@@ -86,6 +86,7 @@
     "llms.txt": "gen:doors",
     "docs-site/extend.md": "gen:doors",
     "docs-site/public/community.json": "gen:doors",
+    "examples/write-an-extension.md": "gen:doors",
     "packages/mcp/src/playground-libs.json": "gen:mcp-playground-libs",
     "packages/mcp/capabilities.md": "gen:mcp-capabilities",
     "packages/mcp-worker/http-contract.openapi.json": "gen:mcp-http-contract",
