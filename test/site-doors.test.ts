@@ -103,20 +103,25 @@ describe("doors.json", () => {
       flagsOf.set(c.name, f);
       for (const a of c.aliases ?? []) flagsOf.set(a, f);
     }
-    const invocation = /(?:npx (?:-y )?@chanmeng666\/archlang|\barch(?:lang)?)\s+([a-z][a-z-]*)((?:\s+[^\n`|]*)?)/g;
+    const invocation =
+      /(?:npx (?:-y )?@chanmeng666\/archlang(?:@latest)?|\barch(?:lang)?)\s+([a-z][a-z-]*)((?:\s+[^\n`|]*)?)/g;
     const verbs = [...flagsOf.keys(), "help"].join("|");
     const bareArch = new RegExp(String.raw`(?<![\w./@-])arch\s+(?:${verbs}|<cmd>|--help|--version)\b`);
+    const checked = new Set<string>();
     for (const s of strings(doors)) {
       expect(s, s).not.toMatch(bareArch);
       expect(s, s).not.toMatch(/npx @chanmeng666\/archlang(?![\w-])/);
       for (const hit of s.matchAll(invocation)) {
         const flags = flagsOf.get(hit[1]!);
         if (!flags) continue;
+        checked.add(hit[1]!);
         for (const flag of (hit[2] ?? "").match(/(?<![\w-])--?[a-zA-Z][\w-]*/g) ?? []) {
           expect(flags.has(flag), `${s}: ${flag} is not a flag of ${hit[1]}`).toBe(true);
         }
       }
     }
+    // The agent prompt's commands were read, however they name the package's version.
+    expect([...checked]).toEqual(expect.arrayContaining(["spec", "compile", "finish"]));
   });
 
   it("keeps the copy guardrails (no novelty, hype, counts or 'no signup')", () => {

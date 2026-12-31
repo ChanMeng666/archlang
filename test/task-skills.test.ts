@@ -146,6 +146,9 @@ describe("the invocation check itself", () => {
     expect(faults("npx -y @chanmeng666/archlang furnish plan.arch")).toEqual(["`furnish` is not an arch command"]);
     expect(invocations("Run `archlang fix plan.arch --write` now.")).toEqual(["archlang fix plan.arch --write"]);
     expect(invocations("Run `npx -y @chanmeng666/archlang spec`.")).toEqual(["npx -y @chanmeng666/archlang spec"]);
+    expect(faults("npx -y @chanmeng666/archlang@latest furnish plan.arch")).toEqual([
+      "`furnish` is not an arch command",
+    ]);
     // An inline alternation checks every command it names; in a fence `|` is a pipe, not an alternation.
     expect(invocations("`archlang lint|finish --code W_X`").flatMap(faults)).toEqual([
       "`--code` is not a flag of `arch finish`",
