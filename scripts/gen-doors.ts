@@ -171,6 +171,9 @@ function agentPromptDoor(d: Doors): string {
   ].join("\n");
 }
 
+/** The page with the five jobs of `site-shared/jobs.json` in full. */
+const USE_CASES = "https://archlang.uk/use-cases";
+
 export function renderDoorsBlock(d: Doors, orderKey: string): string {
   const order = d.order[orderKey];
   if (!order) throw new Error(`doors.json has no order "${orderKey}"`);
@@ -192,7 +195,9 @@ export function renderDoorsBlock(d: Doors, orderKey: string): string {
     .filter((c) => c.length > 0)
     .map((c) => c.join("\n"))
     .join("\n\n");
-  const intro = readme ? "" : `${d.canonicalLine}\n\n`;
+  // The file that maps the site for a machine also says who ArchLang is for, from jobs.json.
+  const who = compact ? `${loadJobs().whoFor} [What it's for](${USE_CASES}), five jobs step by step.\n\n` : "";
+  const intro = readme ? "" : `${d.canonicalLine}\n\n${who}`;
   return `${START}\n## Try it\n\n${intro}${body}\n${END}`;
 }
 

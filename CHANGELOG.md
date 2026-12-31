@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The docs site has a page [What it's for](https://archlang.uk/use-cases): the five jobs one by one,
+  each with who has it, a picture, examples to open, the steps to do it, and its limit. The home page now
+  says who ArchLang is for and links there, and so does `llms.txt`.
+
 ### Changed
 
 - The playground opens on the resizable one-bed flat (`examples/knob-flat.arch`) instead of Laneway House, so a first visit can change the plan by dragging a number, without opening Source. The product line sits beside the plan's name, on the first screen of a desktop and of a phone. The first-visit tip names one action on a control that is on screen, and on a screen too small for it the tip is not shown, including after the Knobs panel is opened.
@@ -28,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- On the docs site, "Plan source" on the [3D page](https://archlang.uk/3d) and "Raw source" under a
+  gallery plan open the plan's text. A click showed the site's 404 page.
 - A second `expect` before the same element now gets an error that says an element takes only one
   and names the warning already expected. It points to the second `expect`, as before.
   The old message was `Expected a valid target for …`, which did not name the limit (#2608).

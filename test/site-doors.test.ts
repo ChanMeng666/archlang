@@ -145,6 +145,13 @@ describe("generated doors blocks", () => {
     expect(text.split("<!-- doors:end -->").length - 1).toBe(1);
   });
 
+  it("the llms.txt block says who ArchLang is for and links the page of the five jobs, and the README's does not", () => {
+    const { whoFor } = JSON.parse(read("site-shared/jobs.json"));
+    const line = `${whoFor} [What it's for](https://archlang.uk/use-cases), five jobs step by step.`;
+    expect(read("llms.txt").split(line)).toHaveLength(2);
+    expect(read("README.md")).not.toContain(whoFor);
+  });
+
   it("a second, stale block is refused, not left alone", () => {
     const block = renderDoorsBlock(doors, "llms");
     const twice = `intro\n${block}\nmiddle\n${block.replace(CHATGPT, "https://example.invalid")}\n## Next\n`;
