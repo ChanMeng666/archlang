@@ -951,8 +951,9 @@ const framedOn = (window, svg, fail) => {
     }
     for (const door of [true, false]) {
       const text = planAt(shown, { width, door });
-      const errors = compile(text, { noCache: true, drawingOnly: true }).errors.map((d) => d.code);
-      const found = [...errors, ...lint(text).map((d) => d.code)].join(", ");
+      // Every diagnostic, so a compile warning counts as well as an error.
+      const compiled = compile(text, { noCache: true }).diagnostics.map((d) => d.code);
+      const found = [...compiled, ...lint(text).map((d) => d.code)].join(", ");
       if (found !== (door ? "" : code)) {
         homeFailures.push(
           `HOME_PROOFS.hero: ${file}, ${width} wide, ${door ? "with" : "without"} its door: found "${found}"`,

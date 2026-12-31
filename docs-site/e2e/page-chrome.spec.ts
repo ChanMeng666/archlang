@@ -218,13 +218,21 @@ test.describe("the hero's plan", () => {
           },
         ),
       );
+    // Every line has the text's own line height, whatever face its words are set in.
+    const lines = (await h.code.textContent())!.replace(/\n$/, "").split("\n").length;
+    const { height, line } = await h.code.evaluate((e) => ({
+      height: e.getBoundingClientRect().height,
+      line: Number.parseFloat(getComputedStyle(e).lineHeight),
+    }));
+    expect(height).toBeCloseTo(lines * line, 1);
     const at = await boxes();
     await h.door.focus();
     await page.keyboard.press("Enter");
     await expect(h.message).toHaveText(HERO.finding.message);
     await expect(h.flagged).toHaveCount(1);
     await expect(h.code).toContainText("# door between");
-    await expect(h.live).toContainText("has no door or opening");
+    // Said once, and what changed comes first: the width did not.
+    await expect(h.live).toHaveText(`The bedroom door is out. ${HERO.finding.message}`);
     await expect(page.getByRole("button", { name: "Put the bedroom door back" })).toBeFocused();
     expect(await boxes()).toEqual(at);
     await page.keyboard.press("Enter");
@@ -246,6 +254,65 @@ test.describe("the hero's plan", () => {
     await page.waitForTimeout(800);
     expect(await h.size.inputValue(), "the demonstration ends where it arrives").toBe(max);
     await expect(h.live).toContainText(`${max} mm wide`);
+  });
+
+  test("See it move leaves the address and the history alone, and a phone keeps the headline", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+    await hydrated(page);
+    const before = { url: page.url(), length: await page.evaluate(() => history.length) };
+    await page.getByRole("link", { name: "See it move" }).click();
+    const h = hero(page);
+    await expect(h.size).toHaveValue((await h.size.getAttribute("max"))!);
+    expect({ url: page.url(), length: await page.evaluate(() => history.length) }).toEqual(before);
+    await expect(page.locator(".seam-hero h1")).toBeInViewport({ ratio: 1 });
+    await expect(page.locator(".action--main")).toBeInViewport({ ratio: 1 });
+    await expect(h.drawing).toBeInViewport({ ratio: 1 });
+  });
+
+  test("pressed twice, See it move still goes to the end once", async ({ page }) => {
+    await page.goto("/");
+    await hydrated(page);
+    const h = hero(page);
+    await page.getByRole("link", { name: "See it move" }).dblclick();
+    const max = (await h.size.getAttribute("max"))!;
+    await expect(h.size).toHaveValue(max);
+    await page.waitForTimeout(800);
+    expect(await h.size.inputValue()).toBe(max);
+  });
+
+  test("a change by hand stops the demonstration, also one that sends only an input event", async ({ page }) => {
+    await page.goto("/");
+    await hydrated(page);
+    const h = hero(page);
+    const written = await h.size.inputValue();
+    const min = (await h.size.getAttribute("min"))!;
+    await page.getByRole("link", { name: "See it move" }).click();
+    await expect(h.size).not.toHaveValue(written);
+    // A screen reader sets the value with no pointer and no key.
+    await h.size.evaluate((el: HTMLInputElement, value) => {
+      el.value = value;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    }, min);
+    await page.waitForTimeout(800);
+    expect(await h.size.inputValue()).toBe(min);
+  });
+
+  test("a new width with the door out: both are marked, and each is said when it changes", async ({ page }) => {
+    await page.goto("/");
+    await hydrated(page);
+    const h = hero(page);
+    await h.door.click();
+    await expect(h.live).toHaveText(`The bedroom door is out. ${HERO.finding.message}`);
+    await h.size.press("End");
+    const max = (await h.size.getAttribute("max"))!;
+    await expect(h.message).toHaveText(HERO.finding.message);
+    await expect(h.flagged).toHaveCount(1);
+    await expect(h.changed).toHaveCount(2);
+    await expect(h.live).toHaveText(new RegExp(`^Living ${max} mm wide, [\\d.]+ m²\\. Room "Bedroom"`));
+    await h.door.click();
+    await expect(h.live).toHaveText("The bedroom door is back. No problems found.");
+    await expect(h.size).toHaveValue(max);
   });
 
   test("under reduced motion the change is one step", async ({ page }) => {

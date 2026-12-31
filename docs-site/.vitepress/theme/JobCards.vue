@@ -3,17 +3,23 @@
 // read too, so nothing here retypes a sentence, a link or a limit (docs/plans/public-surfaces/value-first.md).
 // One card a job, in the file's order: its before-and-after picture (one with the two sides next to each
 // other, one with them stacked for a narrow screen), what the reader gets, examples to open, where to
-// start and the limit. A community project keeps its author, licence and the independence note of
-// site-shared/community.json; its own picture is in the Built with band below. The file's `notFor` line
-// closes the band. The first card also holds how an agent uses the CLI, one layer down.
+// start and the limit. A community project keeps its author and licence; the independence note of
+// site-shared/community.json is said once, under the cards, for all of them. Their own pictures are in the
+// Built with band below. The file's `notFor` line closes the band. The first card also holds how an agent
+// uses the CLI, one layer down.
 // site-markdown.mjs reads this component for /index.md.
-import { community, communityNote, entryNote } from "../../../site-shared/community.json";
+import { community, communityNote } from "../../../site-shared/community.json";
 import JOBS from "../../../site-shared/jobs.json";
+import { linkAuthor } from "./job-links.js";
 import { cardHref, textParts } from "./package-text.js";
 
 const jobs = JOBS.jobs.map((job) => ({
   ...job,
-  links: job.examples.map((e) => ({ ...cardHref(e.url), parts: textParts(e.text) })),
+  links: job.examples.map((e) => ({
+    ...cardHref(e.url),
+    parts: textParts(e.text),
+    author: linkAuthor(e, community),
+  })),
   start: job.start.map((s) => ({ ...cardHref(s.url), parts: textParts(s.text) })),
   projects: job.community.map((name) => {
     const entry = community.find((e) => e.name === name);
@@ -59,7 +65,7 @@ const NARROW = "(max-width: 767px)";
                   ><code v-if="p.kind === 'code'">{{ p.text }}</code
                   ><template v-else>{{ p.text }}</template></template
                 ></a
-              >
+              ><template v-if="l.author"> by {{ l.author }}</template>
             </li>
             <li v-if="job.projects.length > 0">
               <template v-for="(e, i) in job.projects" :key="e.name"
@@ -69,7 +75,6 @@ const NARROW = "(max-width: 767px)";
                 }})</template
               >. {{ job.communityUse }}
               <a href="#built-with-title">See {{ job.projects.length > 1 ? "their pictures" : "it" }} below</a>.
-              <small class="job__note">{{ job.projects.length > 1 ? communityNote : entryNote }}</small>
             </li>
           </ul>
 
@@ -102,6 +107,7 @@ const NARROW = "(max-width: 767px)";
           </details>
         </div>
       </article>
+      <p class="jobs__note">{{ communityNote }}</p>
       <p class="jobs__not-for">{{ JOBS.notFor }}</p>
     </div>
   </section>
@@ -185,12 +191,6 @@ const NARROW = "(max-width: 767px)";
   font-weight: 600;
   text-decoration: underline;
 }
-.job__note {
-  display: block;
-  margin-top: 4px;
-  font-size: 0.85rem;
-  line-height: 1.45;
-}
 .job__limit {
   margin: 16px 0 0;
   font-size: 0.95rem;
@@ -235,10 +235,18 @@ const NARROW = "(max-width: 767px)";
   color: var(--plum-deep);
   user-select: none;
 }
-.jobs__not-for {
+.jobs__note {
   margin: 0;
   padding: clamp(18px, 2.5vw, 28px) 0 0;
   border-top: 1px solid var(--hairline);
+  max-width: 80ch;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: var(--ink-muted);
+}
+.jobs__not-for {
+  margin: 0;
+  padding: 14px 0 0;
   max-width: 70ch;
   font-size: 1.05rem;
   line-height: 1.55;

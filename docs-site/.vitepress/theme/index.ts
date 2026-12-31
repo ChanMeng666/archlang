@@ -2,7 +2,9 @@
 // Self-hosted fonts (no CDN — keeps builds deterministic, matching ArchLang's
 // zero-dependency ethos), brand-token overrides, and a slot-wrapped Layout that
 // adds the compile-seam hero and the brand-family footer.
-import DefaultTheme from "vitepress/theme";
+// Without VitePress's own Inter: this site sets its own faces (below), and with the full entry every
+// page preloads Inter, 68 kB nothing draws, ahead of its style sheet.
+import DefaultTheme from "vitepress/theme-without-fonts";
 import type { Theme } from "vitepress";
 
 import "@fontsource-variable/archivo/wdth.css";

@@ -73,14 +73,6 @@
   margin-right: var(--vp-offset, calc(50% - 50vw));
 }
 
-/* The bands are below the first screen: the browser lays each one out as it comes near, so the first
-   paint waits for the hero alone (a phone paints about 0.1 s sooner). Find-in-page and links to an
-   id inside a band still reach it. */
-.VPHome .vp-doc section {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 900px;
-}
-
 /* A doc page's h2 is a dimension line with witness ticks (doc-pages.css); the landing
    sections draw their own headings, so the ticks would float alone above each one. */
 .VPHome .vp-doc h2::before,

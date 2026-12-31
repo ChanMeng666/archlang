@@ -80,11 +80,13 @@ describe("the hero", () => {
       m.slice(1),
     );
     expect(actions).toEqual([
-      ["action action--main", "#hero-plan", "See it move"],
+      ["action action--main vp-raw", "#hero-plan", "See it move"],
       ["action", "/start", "Ask your AI for one"],
       ["action", "/javascript", "Put it in your product"],
     ]);
     expect(seam).toContain('id="hero-plan"');
+    // One link to /start on the first screen.
+    expect(seam.match(/href="\/start"/g)).toHaveLength(1);
   });
 
   it("offers the two primaries at equal weight: ChatGPT and the agent prompt", () => {
@@ -207,6 +209,14 @@ describe("the five jobs, why it exists and the brand line", () => {
     ]);
   });
 
+  // WebKit measures a band it has not laid out by its guessed height, so a link to an id below it stops
+  // short of the place or past it. Chromium, the one browser the docs e2e runs in, does not.
+  it("lays every band out at once, so that a link into the page stops at its place", () => {
+    const files = readdirSync(THEME, { recursive: true, encoding: "utf8" }).filter((f) => /\.(?:vue|css)$/.test(f));
+    expect(files.length).toBeGreaterThan(20);
+    for (const f of files) expect(read(`${THEME}/${f.replaceAll("\\", "/")}`), f).not.toContain("content-visibility:");
+  });
+
   it("reads every job, its projects and the not-for line from the shared files, never retyped", () => {
     const vue = read(`${THEME}/JobCards.vue`);
     const { jobs, notFor } = JSON.parse(read("site-shared/jobs.json")) as {
@@ -217,9 +227,14 @@ describe("the five jobs, why it exists and the brand line", () => {
     for (const field of ["job.title", "job.picture.alt", "job.gets", "job.links", "job.start", "job.limit"])
       expect(vue, field).toContain(field);
     expect(vue).toContain("{{ JOBS.notFor }}");
-    // A project is shown with its author, licence and the note on independence.
-    for (const field of ["e.author", "e.licence", "communityNote", "entryNote", "job.communityUse"])
-      expect(vue, field).toContain(field);
+    // A project is shown with its author, licence.
+    for (const field of ["e.author", "e.licence", "job.communityUse"]) expect(vue, field).toContain(field);
+    // An example made by a community author says so (job-links.js; test/site-markdown.test.ts runs it).
+    expect(vue).toContain("author: linkAuthor(e, community)");
+    expect(vue).toContain('<template v-if="l.author"> by {{ l.author }}</template>');
+    // The note on independence, once for the whole band.
+    expect(vue.match(/\{\{ communityNote \}\}/g)).toHaveLength(1);
+    expect(vue).not.toContain("entryNote");
     const copy = [notFor, ...jobs.flatMap((j) => [j.title, j.gets, j.limit, ...j.examples.map((e) => e.url)])];
     expect(copy.length).toBeGreaterThan(jobs.length * 3);
     for (const text of copy) expect(vue).not.toContain(text);
@@ -325,11 +340,11 @@ describe("the copy keeps the guardrails", () => {
   /** Copy with the decided wording that uses a word in its plain sense taken out. */
   const visible = (f: string) =>
     copyOf(read(f))
+      // The family's brand line (ADR 0010, brand/README.md), in the footer alone: "designs" is a noun there.
+      .replace(f === `${THEME}/TitleBlockFooter.vue` ? ">Designs that compile.<" : "", "")
       // The PS-D1 wording itself says "only" in the plain sense.
       .replace("only what depends on it moves", "")
       .replace(/plan drawings only/gi, "")
-      // The family's brand line (ADR 0010, brand/README.md): "designs" is a noun there.
-      .replace(">Designs that compile.<", "")
       // An option of the browser's scrollIntoView, not copy.
       .replace('{ block: "nearest"', "")
       // CSS that survives in a component's inline style values.

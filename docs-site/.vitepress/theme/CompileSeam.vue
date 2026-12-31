@@ -72,13 +72,20 @@ const playground = computed(() =>
 );
 
 // The result, said once: a drag or the demonstration is many changes, so the live region speaks when
-// they have stopped.
+// they have stopped. What changed since it last spoke comes first, then what the plan says now.
 const said = ref("");
 let sayTimer: ReturnType<typeof setTimeout> | undefined;
+let told = { width: width.value, door: door.value };
 watch([width, door], () => {
   clearTimeout(sayTimer);
   sayTimer = setTimeout(() => {
-    said.value = `${written.room} ${width.value} mm wide, ${roomArea.value}. ${verdict.value}`;
+    const now = { width: width.value, door: door.value };
+    const changes = [
+      now.door === told.door ? "" : `The bedroom door is ${now.door ? "back" : "out"}.`,
+      now.width === told.width ? "" : `${written.room} ${now.width} mm wide, ${roomArea.value}.`,
+    ].filter(Boolean);
+    told = now;
+    if (changes.length > 0) said.value = [...changes, verdict.value].join(" ");
   }, 500);
 });
 
@@ -135,7 +142,10 @@ onBeforeUnmount(() => {
           <p class="tagline">{{ canonicalLine }}</p>
 
           <p class="actions">
-            <a class="action action--main" href="#hero-plan" @click.exact.prevent="seeItMove">See it move</a>
+            <!-- vp-raw: VitePress's router takes a click on a link before this handler can, changes the
+                 address and jumps; it leaves a link with this class alone. The href is for a reader
+                 without JavaScript. -->
+            <a class="action action--main vp-raw" href="#hero-plan" @click.exact.prevent="seeItMove">See it move</a>
             <a class="action" href="/start">Ask your AI for one</a>
             <a class="action" href="/javascript">Put it in your product</a>
           </p>
@@ -187,6 +197,7 @@ onBeforeUnmount(() => {
                 :disabled="!mounted"
                 @pointerdown="stopDemo"
                 @keydown="stopDemo"
+                @input="stopDemo"
               />
             </label>
             <button type="button" class="door-toggle" :disabled="!mounted" @click="toggleDoor">
@@ -197,7 +208,7 @@ onBeforeUnmount(() => {
           </div>
 
           <p class="verdict" :class="{ 'verdict--problem': problem }">
-            <span class="verdict__who">ArchLang says</span>
+            <span v-if="problem" class="verdict__who">ArchLang says</span>
             <span class="verdict__text">{{ verdict }}</span>
           </p>
           <p class="visually-hidden" aria-live="polite">{{ said }}</p>
@@ -232,7 +243,6 @@ onBeforeUnmount(() => {
           </div>
 
           <p class="hero-links">
-            <a href="/start">New here? Get a floor plan from your AI&nbsp;→</a>
             <a :href="NO_INSTALL.playground.url" target="_blank" rel="noopener">Or open a plan in the playground&nbsp;↗</a>
             <a href="#ways-in">claude.ai, VS Code and the rest&nbsp;↓</a>
           </p>
@@ -649,6 +659,16 @@ onBeforeUnmount(() => {
   font-size: 11px;
   line-height: 1.5;
   color: var(--src-fg);
+}
+/* The text's own line height is the only one: a keyword, a comment or a marked number is in another
+   face (or, while that face loads, in a fallback), and would make its line a pixel taller. */
+.code code {
+  display: block;
+  padding: 0;
+  font: inherit;
+}
+.code :deep(span) {
+  line-height: 0;
 }
 .code:focus-visible {
   outline: 2px solid var(--redline);

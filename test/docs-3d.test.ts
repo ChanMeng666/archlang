@@ -8,7 +8,7 @@
  *   packages/archlang-3d/test/docs-site.test.ts, which can import the package);
  * - the plans, files and links come from `docs-site/public/3d/manifest.json` (gen:3d-assets), every
  *   route exists, and a GLB the manifest does not record as validator-clean fails the build;
- * - no component names a 3D file; the band sits right after the hero; `/3d` is in PAGE_META, the
+ * - no component names a 3D file; the band has one place on the home page, after its three proofs; `/3d` is in PAGE_META, the
  *   nav and the sidebar.
  * The wording bans live with the rest of the copy guardrails, in test/docs-home-copy.test.ts.
  */

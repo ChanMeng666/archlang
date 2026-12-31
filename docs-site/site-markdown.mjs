@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { demoMarkdown } from "./demos.mjs";
 import { HOME_3D_PLAN, pageOrder, previewLines, sizeLabel, threeDAssets, VIEW3D_PARAM } from "./three-d.mjs";
 import { planAt, shownPlan, writtenPlan } from "./.vitepress/theme/home-plan.js";
+import { linkAuthor } from "./.vitepress/theme/job-links.js";
 import { standaloneFile } from "../playground/scripts/example-rows.mjs";
 
 /**
@@ -179,6 +180,7 @@ export function siteMarkdown(src, deps) {
     features,
     demos,
     pagePictures,
+    jobs: jobsFile,
   } = deps;
   const read = (...p) => readFileSync(join(repo, ...p), "utf8").replace(/\r\n/g, "\n");
   const raw = withVersion(read(src), JSON.parse(read("package.json")).version);
@@ -422,7 +424,7 @@ export function siteMarkdown(src, deps) {
     return `## ${heading}\n\n${out.join("\n\n")}\n\n`;
   });
   // The five jobs (JobCards.vue): jobs.json's fields in the component's order, the community projects
-  // with their author, licence and note from community.json, the first job's fold, and `notFor`.
+  // with their author and licence, the first job's fold, community.json's note for them all, and `notFor`.
   text = text.replace(/^<JobCards \/>\n*/m, () => {
     const vue = read(theme, "JobCards.vue");
     const heading = plain(pull(vue, /<h2 id="jobs-title"[^>]*>([\s\S]*?)<\/h2>/, "JobCards' heading")[1]);
@@ -443,19 +445,20 @@ export function siteMarkdown(src, deps) {
       /<span[^>]*>([^<]*)<\/span>/g,
       "$1",
     );
-    const { jobs, notFor } = JSON.parse(read("site-shared", "jobs.json"));
+    const { jobs, notFor } = jobsFile ?? JSON.parse(read("site-shared", "jobs.json"));
     const c = JSON.parse(read("site-shared", "community.json"));
-    const list = (links) => links.map((l) => `- [${l.text}](${l.url})`);
+    const list = (links) =>
+      links.map((l) => {
+        const author = linkAuthor(l, c.community);
+        return `- [${l.text}](${l.url})${author ? ` by ${literal(author)}` : ""}`;
+      });
     const cards = jobs.map((job) => {
       const projects = job.community.map((name) => {
         const e = c.community.find((x) => x.name === name);
         if (!e) throw new Error(`site-markdown: community.json has no ${name}, which jobs.json names`);
         return `[${literal(e.name)}](${e.page}) by ${literal(e.author)} (${e.licence})`;
       });
-      const community =
-        projects.length > 0
-          ? [`- ${projects.join(", ")}. ${job.communityUse} ${projects.length > 1 ? c.communityNote : c.entryNote}`]
-          : [];
+      const community = projects.length > 0 ? [`- ${projects.join(", ")}. ${job.communityUse}`] : [];
       return [
         `### ${job.title}`,
         `![${job.picture.alt}](${job.picture.src})`,
@@ -466,7 +469,7 @@ export function siteMarkdown(src, deps) {
         ...(job.id === "app" ? [`#### ${foldTitle}`, detail, textFence(term)] : []),
       ].join("\n\n");
     });
-    return `${[`## ${heading}`, ...cards, notFor].join("\n\n")}\n\n`;
+    return `${[`## ${heading}`, ...cards, c.communityNote, notFor].join("\n\n")}\n\n`;
   });
   // The home page's sections, each read out of its own component (the hero last, because it
   // goes on top of everything else).
@@ -722,7 +725,7 @@ export function siteMarkdown(src, deps) {
       `[Open this plan in the Playground](${hero.link})`,
       `- **${primaries[0]}:** [${doorsFile.doors.chatgpt.label}](${doorsFile.doors.chatgpt.url}) (${doorsFile.doors.chatgpt.note})`,
       `**${primaries[1]}:**\n\n${textFence(doorsFile.agentPrompt.join("\n"))}`,
-      `Or open a plan in the [${doorsFile.doors.playground.label}](${doorsFile.doors.playground.url}). New here? [Get a floor plan from your AI](/start).`,
+      `Or open a plan in the [${doorsFile.doors.playground.label}](${doorsFile.doors.playground.url}).`,
       proof,
       text.replace(/^\n+/, ""),
     ].join("\n\n");

@@ -278,13 +278,12 @@ the hall partition rather than at the 500 mm that would trip `W_POCKET_RUN`.
 
 ### Garden Loft
 
-_A small loft whose room schedule the home page reads back as facts._
+_A small loft: three rooms, each with its fittings._
 
 **3 rooms, 35 m²**, at `scale 1:50` — deliberately the smallest plan still worth
-*describing*. It is the plan the home page reads its own room schedule from, which is the
-constraint that shaped it: three rooms, so the derived table fits in a band beside the
-drawing, but a real fit-out behind each one — a kitchen run with a wall behind it, a bath
-with three fixtures, a door into every room.
+*describing*: three rooms, so the table `describe` derives stays short, but a real fit-out
+behind each one — a kitchen run with a wall behind it, a bath with three fixtures, a door
+into every room.
 
 There is no `paper` block here. The title block says `NOT TO SCALE`, and the SVG scales
 to whatever box it is dropped into. That is what a web page wants; a

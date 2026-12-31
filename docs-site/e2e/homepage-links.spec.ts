@@ -301,9 +301,11 @@ test.describe("home above the fold", () => {
 
 /** The first-contact answers (V1 round 1): a way in for a newcomer, the checks, what a language gives. */
 test.describe("the newcomer's questions", () => {
-  test("the hero links /start, the check card links the catalogues, and the language paragraph", async ({ page }) => {
+  test("the hero links /start once, the check card links the catalogues, and the language paragraph", async ({
+    page,
+  }) => {
     await page.goto("/");
-    await expect(page.locator(".hero-links a[href='/start']")).toHaveText(/New here\? Get a floor plan from your AI/);
+    await expect(page.locator(".seam-hero a[href='/start']")).toHaveText("Ask your AI for one");
     // The check card's links sit in its fold (RM-D314: one layer down, on the same page): open it.
     const fold = page.locator('.why-card[data-why="check"] .why-card__fold');
     await expect(fold).not.toHaveAttribute("open");
@@ -316,6 +318,33 @@ test.describe("the newcomer's questions", () => {
     await expect(page.locator("#what-a-language-gives")).toBeVisible();
     await expect(page.locator("#what-a-language-gives")).toHaveText("What writing it as a language gives you");
   });
+
+  // The bands between the hero and these places are tall, so a wrong height for any of them shows here.
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 1280, height: 800 },
+  ]) {
+    for (const id of ["ways-in", "built-with-title"]) {
+      test(`a link to #${id} stops at its place at ${viewport.width}px, clicked or opened`, async ({ page }) => {
+        await page.setViewportSize(viewport);
+        const at = page.locator(`#${id}`);
+        const top = async () => (await at.boundingBox())!.y;
+        const inPlace = async (how: string) => {
+          await expect(at, how).toBeInViewport();
+          await expect.poll(top, { message: how }).toBeGreaterThanOrEqual(0);
+          await expect.poll(top, { message: how }).toBeLessThan(200);
+        };
+        await page.goto("/");
+        await hydrated(page);
+        await page.locator(`.VPHome a[href="#${id}"]`).first().click();
+        await inPlace("clicked");
+        await page.goto("about:blank");
+        await page.goto(`/#${id}`);
+        await hydrated(page);
+        await inPlace("opened");
+      });
+    }
+  }
 
   test("a link to the language paragraph opens its fold", async ({ page }) => {
     await page.goto("/#what-a-language-gives");

@@ -47,7 +47,7 @@ suite("the plan in every state the controls reach", () => {
     const source = H.planAt(RAW, state);
     expect(source.split("\n")).toHaveLength(RAW.split("\n").length);
     expect(H.writtenPlan(H.planAt(RAW, { ...state, door: true })).width).toBe(state.width);
-    expect(compile(source, { noCache: true }).errors).toEqual([]);
+    expect(compile(source, { noCache: true }).diagnostics).toEqual([]);
     const room = describe(source).rooms.find((r) => r.label === written.room)!;
     expect(room.area_m2).toBeCloseTo((state.width * 3200) / 1e6, 2);
     expect(lint(source).map((d) => d.code)).toEqual(state.door ? [] : ["W_ROOM_DISCONNECTED"]);
@@ -99,6 +99,19 @@ suite("what the page marks", () => {
     const polygon = shown.slice(shown.lastIndexOf("<polygon", shown.indexOf('class="is-flagged"')));
     expect(polygon.slice(0, polygon.indexOf(">"))).toContain(`${room.bbox.x},${room.bbox.y}`);
     expect(H.markRoom(svg, undefined)).toBe(svg);
+  });
+
+  it("a new width and no door at once: both marks, and the same finding", () => {
+    for (const width of H.WIDTHS.filter((w) => w !== written.width)) {
+      const source = H.planAt(RAW, { width, door: false });
+      const [finding] = lint(source);
+      const shown = H.markRoom(H.markChanged(draw(source), words), finding!.span);
+      expect(marked(shown), String(width)).toHaveLength(2);
+      expect(marked(shown)).toContain(String(width));
+      expect(shown.match(/class="is-flagged"/g)).toHaveLength(1);
+      const html = H.markSize((highlightArch as (s: string) => string)(source), source, written.width);
+      expect(html).toContain(`<span class="knob is-changed">${width}</span>`);
+    }
   });
 
   it.each(H.WIDTHS)("at %i the text marks the one number the control edits", (width) => {

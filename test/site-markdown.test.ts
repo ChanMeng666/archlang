@@ -230,7 +230,7 @@ const PAGE_PICTURES = pagePictures(
 /** A name as Markdown text: its `_` and `*` are not emphasis. */
 const literal = (s: string): string => s.replace(/[\\*_`]/g, "\\$&");
 
-const render = (src: string): string =>
+const render = (src: string, more: object = {}): string =>
   siteMarkdown(src, {
     repo: process.cwd(),
     compile,
@@ -244,6 +244,7 @@ const render = (src: string): string =>
     features: FEATURES,
     demos: DEMOS,
     pagePictures: PAGE_PICTURES,
+    ...more,
   });
 
 suite("siteMarkdown over every SITE_PAGES row", () => {
@@ -277,6 +278,33 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
     expect(fig?.pictures.length).toBeGreaterThan(0);
     for (const p of fig?.pictures ?? []) expect(md).toContain(`![${p.alt}](${p.src})`);
     expect(md).not.toContain("<PagePictures");
+  });
+
+  // A fixture of its own: whether site-shared/jobs.json uses the field today does not matter here.
+  it("names the author of an example whose job says whose it is, and only there", () => {
+    const { jobs, notFor } = JSON.parse(readFileSync("site-shared/jobs.json", "utf8"));
+    const people = JSON.parse(readFileSync("site-shared/community.json", "utf8"));
+    const e = people.community[0];
+    const url = "https://archlang.uk/x";
+    const withAuthor = (authorOf: string) => ({
+      notFor,
+      jobs: [
+        {
+          ...jobs[0],
+          examples: [
+            { text: "Theirs", url, authorOf },
+            { text: "Ours", url },
+          ],
+          community: [],
+        },
+        ...jobs.slice(1),
+      ],
+    });
+    const md = render("docs-site/index.md", { jobs: withAuthor(e.name) });
+    expect(md).toContain(`- [Theirs](${url}) by ${literal(e.author)}\n- [Ours](${url})\n`);
+    expect(() => render("docs-site/index.md", { jobs: withAuthor("nobody") })).toThrow(
+      '"Theirs" names nobody, which is not in community.json',
+    );
   });
 
   it("the home copy carries the hero and every section, in the page's order", () => {
@@ -330,16 +358,22 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
       expect(starts[i], job.id).toBeGreaterThan(0);
       const card = band.slice(starts[i], starts[i + 1]);
       expect(card, job.id).toContain(`![${job.picture.alt}](${job.picture.src})\n\n${job.gets}\n`);
-      for (const l of [...job.examples, ...job.start]) expect(card, job.id).toContain(`- [${l.text}](${l.url})`);
+      for (const l of [...job.examples, ...job.start]) {
+        const author = people.community.find((x: { name: string }) => x.name === l.authorOf)?.author;
+        const by = author ? ` by ${literal(author)}` : "";
+        expect(card, job.id).toContain(`- [${l.text}](${l.url})${by}\n`);
+      }
       for (const name of job.community) {
         const e = people.community.find((x: { name: string }) => x.name === name);
         expect(card, name).toContain(`[${literal(name)}](${e.page}) by ${literal(e.author)} (${e.licence})`);
       }
-      const note = job.community.length > 1 ? people.communityNote : people.entryNote;
-      if (job.community.length > 0) expect(card, job.id).toContain(`${job.communityUse} ${note}`);
+      if (job.community.length > 0) expect(card, job.id).toContain(`. ${job.communityUse}\n`);
       expect(card, job.id).toContain(`**Limit.** ${job.limit}`);
     }
-    expect(band.trimEnd().endsWith(notFor)).toBe(true);
+    // The independence note once, for every project above it.
+    expect(band.trimEnd().endsWith(`${people.communityNote}\n\n${notFor}`)).toBe(true);
+    expect(band.split(people.communityNote)).toHaveLength(2);
+    expect(band).not.toContain(people.entryNote);
     // What the two dropped bands said that is still useful, in the first job.
     const app = band.slice(starts[0], starts[1]);
     expect(app).toContain("#### How an agent uses it");

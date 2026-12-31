@@ -24,7 +24,8 @@
 > **Amended (2026-12-31, owner ruling).** The docs hero no longer types its source. It
 > draws one small plan (`docs/lessons/jobs/home-plan.arch`) with the real `compile()` from the text shown
 > under it, and the visitor changes that text with two controls: the width of a room, and a door taken
-> out or put back. Nothing plays by itself; "See it move" plays one change, once, and under
+> out or put back. The message shown with the door out is `lint()`'s own, taken when the site is built and
+> checked at every width, so the browser does not load the linter for it. Nothing plays by itself; "See it move" plays one change, once, and under
 > `prefers-reduced-motion` makes it in one step. **§5**'s other rules stand: SSR renders the settled
 > state, the drawing keeps one window so nothing shifts, and no picture is pre-baked.
 > `FactsSection.vue` is gone, and "Designs that compile." is in the footer.

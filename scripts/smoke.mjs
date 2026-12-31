@@ -312,8 +312,14 @@ export function docsChecks() {
   const syncSrc = readFileSync(join(ROOT, "docs-site", "sync-docs.mjs"), "utf8");
   return [
     // Homepage marker: the line that names the category, under the h1 (CompileSeam.vue). It is
-    // written there and pinned by test/docs-home-copy.test.ts, and no other page is a home page.
-    docsPage("/", contentType("text/html"), contains("A declarative language for floor plans.")),
+    // written there and pinned by test/docs-home-copy.test.ts, and no other page is a home page. The second is the plan
+    // a visitor changes, which the page before it did not have.
+    docsPage(
+      "/",
+      contentType("text/html"),
+      contains("A declarative language for floor plans."),
+      contains('id="hero-plan"'),
+    ),
     // The crawler policy and the sitemap that carries it. Both are static files, so
     // the only way they break is a deploy that dropped public/ — which is exactly the
     // class of failure this script runs after a deploy to catch.
