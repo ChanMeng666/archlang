@@ -18,22 +18,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   error that points to it. `archlang lint` now suggests a further `expect` line for an element that already has
   one. In `ast --json` the first stays in `expectation`, and the others are in the new `moreExpectations` (#2608).
 - A program that calls the library can leave out lint checks it doesn't use:
-  `lint(source, { skip: ["W_ROOM_MISSING_DEFINING"] })`. Their rules are not run, which saves the time they
-  take. Every other finding stays, though a hint or a fix may differ where it took account of a change a
-  skipped rule offers, or of a limit the rules share. `lintWithCoverage()` names the codes left out under
-  `caller-skipped`, and an `expect` for one of them is not judged. A name that is no lint rule's code is
-  `E_UNKNOWN_LINT_CODE`, and no rule runs. The CLI and the MCP server don't take `skip` (#2771).
+  `lint(source, { skip: ["W_ROOM_MISSING_DEFINING"] })`. A rule is not run when all the codes it reports are left
+  out, which saves the time it takes. If only some are, it still runs and those findings are dropped. Every other
+  finding stays, though a hint or a fix may differ where it took account of a change a skipped rule offers, or of
+  a limit the rules share. `lintWithCoverage()` names the codes left out under `caller-skipped`, and an `expect`
+  for one of them is not judged. If a name is not the code of a lint rule, you get `E_UNKNOWN_LINT_CODE` and no
+  rule runs. The CLI and the MCP server don't take `skip` (#2771).
 
 ### Changed
 
+- The moving picture at the top of the README now tells one short story: a text file becomes a floor plan, one
+  number changes, and ArchLang points out a bedroom with no door until the line is added. It then shows electrical
+  and plumbing sheets from a community package, and the 3D preview.
 - In the playground, the panel of sliders is called **Change a number** (it was "Knobs"), and each slider has one
-  box that both shows its value and takes a typed one, where the value was there twice. The line under the
-  drawing also says why a hall, an entry, a storage or utility space or a garage is not among the rooms: "Entry
-  is a hall, so it is not counted as a room". On a phone, tap the line to read it.
+  box that both shows its value and takes a typed one. Before, the value was shown twice. The two examples made for
+  it say "(adjustable)" in their names. The line under the drawing also says why a hall, an entry, a storage or
+  utility space or a garage is not among the rooms: "Entry is a hall, so it is not counted as a room". On a phone,
+  tap the line to read it.
 - In the 3D preview, a `hob` or a `cooktop` no longer has an oven under it: it stands on a base cabinet with doors.
   A `stove` keeps its oven (`@chanmeng666/archlang-3d` 0.21.0, #2781).
-- The playground and the embedded player no longer carry a stand-in for `modulepreload`. Only a browser without its
-  own (Safari before 17, Firefox before 115) used it, to fetch files a little early, and it loads the same files
+- The playground and the embedded player no longer carry a small script that stands in for the browser's
+  `modulepreload` feature. Only a browser without its own (Safari before 17, Firefox before 115) used it, to fetch files a little early, and it loads the same files
   without it. The player is about 220 bytes smaller, gzipped.
 
 ## [1.86.1] - 2026-12-31
