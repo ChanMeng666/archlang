@@ -389,10 +389,11 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .facts-line[data-area]:not(:focus) > span:nth-child(1) {
+  .facts-line[data-area]:not(:focus) > span:nth-of-type(1) {
     flex-shrink: 0;
   }
-  .facts-line[data-area]:not(:focus) > span:nth-child(2) {
+  /* The count sits between the spans as a text node, so the names are the second span. */
+  .facts-line[data-area]:not(:focus) > span:nth-of-type(2) {
     flex-shrink: 1000;
   }
 }
@@ -409,6 +410,7 @@
     position: absolute;
     width: 1px;
     height: 1px;
+    overflow: hidden;
     clip-path: inset(50%);
   }
   .facts-line[data-area]:not(:focus)::after {
