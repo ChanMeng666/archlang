@@ -108,7 +108,8 @@ test.describe("the first drawing does not wait for describe()", () => {
     release();
     await waitForPlan(page);
     const line = page.locator("#facts").getByRole("note");
-    const text = "74 lines of ArchLang → 4 rooms · 1 other space (Hall) · total floor area 72.48 m² inside the walls";
+    const text =
+      "74 lines of ArchLang → 4 rooms · 1 other space (Hall) · total floor area 72.48 m² inside the walls · halls are not counted as rooms";
     await expect(line).toHaveText(text);
     expect(await stage.boundingBox()).toEqual(before);
     // A screen reader hears what a desktop shows, at every width.
@@ -124,7 +125,7 @@ test.describe("the first drawing does not wait for describe()", () => {
         return {
           short: getComputedStyle(el, "::after").content,
           clipped: spans.filter((span) => getComputedStyle(span).clipPath !== "none").length,
-          cut: spans.filter((span) => span.scrollWidth > span.clientWidth).length,
+          cut: spans.map((span) => span.scrollWidth > span.clientWidth),
           count: el.childNodes[1]?.textContent,
           client: el.clientWidth,
           scroll: el.scrollWidth,
@@ -135,16 +136,46 @@ test.describe("the first drawing does not wait for describe()", () => {
       expect(seen.scroll, at).toBeLessThanOrEqual(seen.client);
       expect(seen.count, at).toBe("4 rooms · 1 other space");
       if (width < firstWhole) {
-        expect(seen.clipped, at).toBe(3);
+        expect(seen.clipped, at).toBe(4);
         expect(seen.short, at).toContain("72.48 m² inside the walls");
       } else {
         expect(seen.short, at).toBe("none");
-        expect([seen.clipped, seen.cut], at).toEqual([0, 0]);
+        expect(seen.clipped, at).toBe(0);
+        // Why the hall is no room takes what the counts and the area leave (RM9.884), and has it all here from 1120.
+        expect(seen.cut, at).toEqual([false, false, false, width < 1120]);
       }
     }
     await page.setViewportSize({ width: 390, height: 844 });
     await line.focus();
     await expect(line.locator("span").last()).toBeInViewport({ ratio: 1 });
+  });
+
+  test("a phone reads why a space is no room over the open number panel, in no more rows than before", async ({
+    page,
+  }) => {
+    const flat = readFileSync(new URL("../../examples/knob-flat.arch", import.meta.url), "utf8");
+    for (const size of [
+      { width: 390, height: 844 },
+      { width: 320, height: 568 },
+    ]) {
+      await page.setViewportSize(size);
+      await page.goto(`/${await shareHash(flat)}`);
+      await waitForPlan(page);
+      const row = page.locator(".facts-row");
+      expect((await row.boundingBox())!.height, "one line of text").toBeLessThan(40);
+      await page.locator(".knobs-head").click();
+      const line = page.locator("#facts .facts-line");
+      await line.focus();
+      await expect(line).toContainText("Entry is a hall, so it is not counted as a room");
+      expect((await row.boundingBox())!.height).toBeLessThan(40);
+      const covered = await line.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return [r.top + 3, (r.top + r.bottom) / 2, r.bottom - 3].filter(
+          (y) => !el.contains(document.elementFromPoint(r.left + r.width / 2, y)),
+        );
+      });
+      expect(covered, `${size.width}px`).toEqual([]);
+    }
   });
 
   test("long names of other spaces give way before the area does", async ({ page }) => {
@@ -158,18 +189,16 @@ test.describe("the first drawing does not wait for describe()", () => {
     const line = page.locator("#facts .facts-line");
     await expect(line).toContainText(`4 spaces (${names.join(", ")}) · total floor area 24 m² inside the walls`);
     const cut = () => line.locator("span").evaluateAll((els) => els.map((el) => el.scrollWidth > el.clientWidth));
-    expect(await cut()).toEqual([false, true, false]);
+    expect((await cut()).slice(0, 3)).toEqual([false, true, false]);
     // scrollWidth is a whole number; an ellipsis needs only a fraction of a pixel.
-    const short = await line
-      .locator("span")
-      .last()
-      .evaluate((el) => {
-        const text = document.createRange();
-        text.selectNodeContents(el);
-        return text.getBoundingClientRect().width - el.getBoundingClientRect().width;
-      });
+    const area = line.locator("span").nth(2);
+    const short = await area.evaluate((el) => {
+      const text = document.createRange();
+      text.selectNodeContents(el);
+      return text.getBoundingClientRect().width - el.getBoundingClientRect().width;
+    });
     expect(short).toBeLessThanOrEqual(0.01);
-    await expect(line.locator("span").last()).toBeInViewport({ ratio: 1 });
+    await expect(area).toBeInViewport({ ratio: 1 });
     await line.focus();
     await expect(line.locator("span").nth(1)).toBeInViewport({ ratio: 1 });
     await expect(line.locator("span").last()).toBeInViewport({ ratio: 1 });

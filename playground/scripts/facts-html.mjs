@@ -9,6 +9,6 @@ import { factsParts } from "../src/facts-line.js";
  */
 export function prerenderFacts(source, summary, level, escapeHtml) {
   const { parts, area } = factsParts(source, [summary], level);
-  const [prefix, count, names, detail] = parts.map(escapeHtml);
-  return `<span class="facts-line" data-prerendered tabindex="0" role="note" aria-label="${prefix}${count}${names}${detail}" data-area="${escapeHtml(area)}"><span>${prefix}</span>${count}<span>${names}</span><span>${detail}</span></span>`;
+  const [prefix, count, names, detail, why] = parts.map(escapeHtml);
+  return `<span class="facts-line" data-prerendered tabindex="0" role="note" aria-label="${prefix}${count}${names}${detail}${why}" data-area="${escapeHtml(area)}"><span>${prefix}</span>${count}<span>${names}</span><span>${detail}</span><span>${why}</span></span>`;
 }

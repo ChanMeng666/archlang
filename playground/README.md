@@ -65,8 +65,11 @@ consumes the built core (`../dist/index.js`). Deployed at
   After a zone id or label, completing `fill` inserts a quoted colour or keeps the one you wrote.
   A room named `zone` can start a new line after `door between` and still get room choices after `and`.
 - **Preview:** live SVG with **pan / zoom / fit** and a floating toolbar; a **facts
-  strip**, one line from `describe()`: the rooms, the other spaces by the names on the drawing, and
-  the floor area inside the walls (the Facts tab also has the area to wall centre lines); and a
+  strip**, one line from `describe()`: the rooms, the other spaces by the names on the drawing,
+  the floor area inside the walls (the Facts tab also has the area to wall centre lines), and why the
+  other spaces are not counted as rooms ("Entry is a hall, so it is not counted as a room"; a narrow
+  line shows it when it is tapped or focused). **Change a number** has a slider for each number at the
+  top of the plan, with one box beside it that shows the value and takes a typed one; and a
   **Walking paths** toggle (Paths) that overlays the human-**circulation** routes
   (`compile(..., { overlays: ["circulation"] })` — entrance→room walks + pinch markers); beside it
   a **Check for problems** toggle (Checks) that rings what compile and lint warn about, as `arch preview --review`
@@ -148,7 +151,7 @@ consumes the built core (`../dist/index.js`). Deployed at
     the facts after the drawing (`html[data-facts="pending"]` until then, `failed` if the chunk
     did not load). If both loads fail, the stage shows both warnings.
   - Every render's compile, describe and lint run in a module Web Worker (`compile-worker.ts`), and
-    so does a dragged knob's.
+    so does a dragged slider's.
     - Sequence numbers drop stale replies, so the last edit wins.
     - If the worker cannot be made, fails to load, or gives no answer within 8 s, the page compiles
       instead.
