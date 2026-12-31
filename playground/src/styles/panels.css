@@ -298,12 +298,8 @@
   color: var(--redline-ink);
 }
 
-/* The stage's foot (ruling PG-D6), under the drawing and the 3D preview alike: the facts line on
-   the left (facts-strip.ts), the page's lede on the right, one row. The lede is served bytes and
-   stays VISIBLE: never display:none, never off screen. Too narrow for both, it wraps under the
-   facts, whole. Hidden only under edit mode's Facts and Checks tabs (main.ts), in a walk on a short
-   window (walk3d.css), and in edit mode on a short phone while a shared plan's notice and 3D warnings
-   leave it no room (below). */
+/* The stage's foot (ruling PG-D6), under the drawing and the 3D preview alike: the facts line
+   (facts-strip.ts). Hidden only under edit mode's Facts and Checks tabs (main.ts). */
 .facts-row {
   container-type: inline-size;
   font-size: 12px;
@@ -320,21 +316,6 @@
 }
 .facts-row[hidden] {
   display: none;
-}
-.facts-row > .lede {
-  /* Two lines fit beside the facts. Give the introduction first claim on
-     spare room until it fits on one. */
-  flex: 4 0 30em;
-  max-width: max-content;
-  min-width: 0;
-  margin: 0 0 0 auto;
-  padding: 0 10px;
-  text-wrap: balance;
-  font-family: var(--font-body);
-  font-size: 11.5px;
-  line-height: 1.4;
-  color: var(--ink-muted);
-  text-align: right;
 }
 /* A plain line has no focus expansion. Give it its natural width, including
    a level or a storey total. Keep one line in flow even when focus lifts it. */
@@ -354,8 +335,7 @@
 .facts:empty {
   display: none;
 }
-/* Reserve the same space for the compact counts while describe() is pending.
-   Below the desktop row width, put the introduction underneath in every state. */
+/* Reserve the same space for the compact counts while describe() is pending. */
 .facts:has([data-shape], [data-areas]) {
   flex: 1 0 35em;
   container-type: inline-size;
@@ -363,10 +343,6 @@
 @container (width < 85em) {
   .facts-row > .facts {
     flex-basis: 100%;
-  }
-  .facts-row > .lede {
-    flex-basis: 100%;
-    padding-block: 6px;
   }
 }
 /* The facts line (card P3): one plain sentence, figures in the mono face's tabular digits. */
@@ -2288,25 +2264,21 @@
     top: 10px;
   }
 }
-/* The one state with no room for the page's lede (PG-D6): editing a shared plan with warnings on the
-   shortest phones, with storeys or under 340px wide, until its notice is dismissed. In view mode the
-   lede always stays. */
+/* The one state with no room for the page's lede (chrome.css `header > .lede`): editing a shared plan
+   with warnings on the shortest phones, with storeys or under 340px wide, until its notice is
+   dismissed. In view mode the lede always stays. */
 @media (max-width: 620px) and (480px <= height <= 600px) {
-  html[data-mode="edit"]
-    .pane:has(.shared-notice):has(#storeys:not([hidden])):has(
+  html[data-mode="edit"]:has(.shared-notice):has(#storeys:not([hidden])):has(
       #preview3d.active .p3d-stage:not([data-walk]) > .p3d-notice:not([hidden])
-    )
-    .facts-row
-    > .lede {
-    display: none;
+    ) {
+    --lede-strip: 0px;
   }
 }
 @media (max-width: 340px) and (480px <= height <= 600px) {
-  html[data-mode="edit"]
-    .pane:has(.shared-notice):has(#preview3d.active .p3d-stage:not([data-walk]) > .p3d-notice:not([hidden]))
-    .facts-row
-    > .lede {
-    display: none;
+  html[data-mode="edit"]:has(.shared-notice):has(
+      #preview3d.active .p3d-stage:not([data-walk]) > .p3d-notice:not([hidden])
+    ) {
+    --lede-strip: 0px;
   }
 }
 .p3d-notice p {
@@ -2846,7 +2818,6 @@ html:not([data-mode="edit"]) .p3d-stage > .knobs {
   .pz-toolbar button[data-layer="checks"],
   .pz-toolbar button[data-pz="paths"],
   .shared-notice-dismiss,
-  .facts-row > .lede,
   .room-card dt,
   .knobs-head,
   .knob-name,
