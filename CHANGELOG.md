@@ -23,8 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The playground opens on the resizable one-bed flat (`examples/knob-flat.arch`) instead of Laneway House, so a first visit can change the plan by dragging a number, without opening Source. The product line sits beside the plan's name, on the first screen of a desktop and of a phone. The first-visit tip names one action on a control that is on screen, and on a screen too small for it the tip is not shown, including after the Knobs panel is opened.
 - The README and the docs home page now open with "Floor plans your AI can write, and you can check.",
   followed by what ArchLang does in plain words. The descriptions of the `@chanmeng666/archlang` and
-  `@chanmeng666/archlang-mcp` packages, the VS Code README and `llms.txt` now carry that plain description too, and the playground's
+  `@chanmeng666/archlang-mcp` packages, the VS Code README and `llms.txt` now carry that plain description too, the MCP registry entry says the same in short, and the playground's
   product line is the new headline.
+- The prompt to copy for a coding agent (README, home page, `/start`, playground) now runs `@chanmeng666/archlang@latest`.
+  Without a version, `npx` can run an older copy already on the computer, such as a global install. The install
+  guide says how to get the newest one.
 - The docs home page opens on a small plan you can change: set the living room's width, or take a door
   out, and the drawing, its text and ArchLang's message follow. Below it are five jobs ArchLang is for,
   each with a picture, what you get, and a link to its examples, steps and limit.
