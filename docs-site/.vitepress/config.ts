@@ -962,7 +962,8 @@ export default defineConfig({
     // The plum mark reads on both the light docs chrome and the dark mobile nav.
     logo: "/brand/archlang-icon-plum.svg",
     // Six slots (public-surfaces PS-D6 and value-first.md § 3): Try it · What it's for · Gallery ·
-    // Docs ▾ · Playground ↗ · GitHub, in one row from 960 px (docs-site/e2e/page-chrome.spec.ts).
+    // Docs ▾ · Playground ↗ · GitHub. The row shows from 1152 px (theme/style.css), where all six fit
+    // beside the sidebar; below it the hamburger lists them (docs-site/e2e/page-chrome.spec.ts).
     // A visitor's first clicks are "get a plan", "is it for me" and "see plans"; every reference page
     // lives once, under Docs. The contributor-only ADRs stay in the sidebar (below). The
     // wider brand family (ArchCanvas, npm) is in the title-block footer's Ecosystem cell.

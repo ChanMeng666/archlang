@@ -353,7 +353,8 @@ const NARROW = "(max-width: 767px)";
   padding: 4px 0;
 }
 .job__step-link {
-  display: inline-block;
+  display: block;
+  width: fit-content;
   font-weight: 600;
   text-decoration: underline;
 }
