@@ -9219,7 +9219,7 @@ LB-Mike 报告并修好：三个可选包的名字改为常量，集中在 `src/
 
 **验收。** 设计稿定稿后另开实现卡。没用新写法的平面图，SVG、`describe()`、`lint()` 逐字节不变。
 
-**进展（2026-12-30）。** 设计稿 #2736 已合。第一步 `allow <kind> [within <mm>]` 由 LB-Mike 写（[#2739](https://github.com/ChanMeng666/archlang/pull/2739)），收尾 [RM9.859](#rm9-859) 随 #2747 合入，已随 1.85.0 发布。第二步 `clear left` 与 `clear right` 也由他写完（[#2753](https://github.com/ChanMeng666/archlang/pull/2753)），等下次发布。补一条测试：单侧的件数上限（`left_omitted`、`right_omitted`），并入 [RM9.865](#rm9-865)。
+**进展（2026-12-30）。** 设计稿 #2736 已合。第一步 `allow <kind> [within <mm>]` 由 LB-Mike 写（[#2739](https://github.com/ChanMeng666/archlang/pull/2739)），收尾 [RM9.859](#rm9-859) 随 #2747 合入，已随 1.85.0 发布。第二步 `clear left` 与 `clear right` 也由他写完（[#2753](https://github.com/ChanMeng666/archlang/pull/2753)），已随 1.86.0 发布。补一条测试：单侧的件数上限（`left_omitted`、`right_omitted`），并入 [RM9.865](#rm9-865)。
 
 ## 找错与审查留下的卡（2026-12-30 第三批）
 
