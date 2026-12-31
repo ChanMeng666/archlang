@@ -66,6 +66,9 @@ pre-JS h1 and lede; the shared-plan attribution strip; `/s/<id>` and its PNG pre
 
 ## 3. Decisions (PS-D)
 
+**Changed on 2026-12-31 (RM-D477): PS-D1's canonical line and h1, PS-D2's home hero, PS-D6's nav and PS-D7's order.
+The current text is in [value-first.md](value-first.md) §§ 2 and 3; it wins over the wording below.**
+
 - **PS-D1 · One message, plain words, developer room.**
   - *What* (the canonical line, everywhere): **"Floor plans as code. Your AI writes ArchLang; the
     compiler draws a precise, dimensioned plan and tells it what's wrong."** The docs h1 stays

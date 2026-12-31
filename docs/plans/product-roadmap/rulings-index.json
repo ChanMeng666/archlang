@@ -313,9 +313,9 @@
     {"id":"RM-D310","question":"RM9.211（#1754）更正 `examples/studio.arch` 头注释，只回显源码的四处摘要（clause-order、finish-furnish、repair、fix）随之移动；SVG、`describe()`、`lint()` 载荷不动","ruling":"批准这几处回显摘要重钉。","section":"§6.110","anchor":"rm-d310","supersedes":[],"supersededBy":[]},
     {"id":"RM-D311","question":"外部 PR #1657 嵌入路径约超上限 533 B，抬上限归所有者","ruling":"暂不抬上限","section":"§6.110","anchor":"rm-d311","supersedes":[],"supersededBy":[]},
     {"id":"RM-D312","question":"PS-F2 与 RM-D306 规定页面只按 PS-F1 定位的阻塞改，而真人样本仍为 0","ruling":"只为这一次改版解除门槛。","section":"§6.111","anchor":"rm-d312","supersedes":[],"supersededBy":[]},
-    {"id":"RM-D313","question":"是否加一句大白话作为第二条公开口号","ruling":"不设第二条口号。","section":"§6.111","anchor":"rm-d313","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D313","question":"是否加一句大白话作为第二条公开口号","ruling":"（已由 RM-D477 推翻，2026-12-31）不设第二条口号。","section":"§6.111","anchor":"rm-d313","supersedes":[],"supersededBy":["RM-D477"]},
     {"id":"RM-D314","question":"页面是否改为面向零基础访客","ruling":"受众不变，阅读难度降到最低。","section":"§6.111","anchor":"rm-d314","supersedes":[],"supersededBy":[]},
-    {"id":"RM-D315","question":"成就与外部采用怎么展示","ruling":"只放能点开核对的收录与报道，只点名 `site-shared/community.json` 里的包。","section":"§6.111","anchor":"rm-d315","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D315","question":"成就与外部采用怎么展示","ruling":"（点名范围由 RM-D477 放宽到已合并 PR 的作者）只放能点开核对的收录与报道，只点名 `site-shared/community.json` 里的包。","section":"§6.111","anchor":"rm-d315","supersedes":[],"supersededBy":[]},
     {"id":"RM-D316","question":"所有者个人频道上的教程与入门短片能否放进公共页面","ruling":"可以。","section":"§6.111","anchor":"rm-d316","supersedes":[],"supersededBy":[]},
     {"id":"RM-D317","question":"四个社区条目里只有 `archlang-mep` 有成果图，其余三个只有名字；图用作者仓库里的，还是我们自己出","ruling":"钉住版本，在本机用我们自己的示例出图。","section":"§6.112","anchor":"rm-d317","supersedes":[],"supersededBy":[]},
     {"id":"RM-D318","question":"本机试跑之后，要不要自研替代品，把生态握在自己手里","ruling":"不自研水电、屋架与编辑器。","section":"§6.112","anchor":"rm-d318","supersedes":[],"supersededBy":[]},
@@ -476,6 +476,7 @@
     {"id":"RM-D473","question":"要不要让房间由四周的墙得出（#2613，RM9.702），以及预期的警告要不要默认不列出（#2608）","ruling":"所有者同意（2026-12-29）：","section":"§6.169","anchor":"rm-d473","supersedes":[],"supersededBy":[]},
     {"id":"RM-D474","question":"找错第 17 至 20 轮留下的四个小问题怎样定","ruling":"受托（2026-12-29，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d474","supersedes":[],"supersededBy":[]},
     {"id":"RM-D475","question":"门窗能不能「从墙面量到最近的一边」写位置（#2613，RM9.798）；`eval/rubric.md` 里一个过时的词；同一层里各房间地面高低不同（#2693，RM9.796）","ruling":"所有者同意（2026-12-30）：","section":"§6.169","anchor":"rm-d475","supersedes":[],"supersededBy":[]},
-    {"id":"RM-D476","question":"家具净空的 `allow <kind>` 可不可以不写理由（#2736，RM9.826）；ADR 0041 不收没有理由的 `allow`，也不许预期 `correctness` 警告","ruling":"受托（2026-12-30）：","section":"§6.169","anchor":"rm-d476","supersedes":[],"supersededBy":[]}
+    {"id":"RM-D476","question":"家具净空的 `allow <kind>` 可不可以不写理由（#2736，RM9.826）；ADR 0041 不收没有理由的 `allow`，也不许预期 `correctness` 警告","ruling":"受托（2026-12-30）：","section":"§6.169","anchor":"rm-d476","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D477","question":"公共页面是否改为先讲“给谁用、有什么用”（计划）","ruling":"所有者同意（2026-12-31）：","section":"§6.169","anchor":"rm-d477","supersedes":["RM-D313"],"supersededBy":[]}
   ]
 }
