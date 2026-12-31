@@ -90,8 +90,8 @@ test.describe("opening measurements", () => {
       });
       const walk = chunkWalkOf(fileURLToPath(new URL("../dist/", import.meta.url)));
       const { firstUsePath } = walk.indexPaths();
-      // The static budget omits the three independent dynamic entries:
-      // the compiler worker itself, the gallery samples and the Knobs tip.
+      // The static budget omits the four independent dynamic entries:
+      // the compiler worker itself, the Knobs panel's extras, the Knobs tip and the gallery samples.
       // Compare both directions so an extra blocking download fails the test.
       const extras = [...new Set(loaded)].filter((f) => !firstUsePath.includes(f));
       expect(extras.map((f) => f.replace(/-[\w-]{8}\.js$/, "")).sort()).toEqual([

@@ -59,16 +59,17 @@ consumes the built core (`../dist/index.js`). Deployed at
   holds every way to get a plan of your own and "Continue this plan with your AI": **Open in
   Claude ↗**, **Open in ChatGPT ↗** (the plan's share link in the host's URL, as the note beside
   them says; a plan too long is copied instead; an edit drops them to the bare host) and **Copy for
-  LLM**. The stage toolbar is **− + ⤢ ⛶ · Checks · Paths**, one row on a phone too.
+  LLM**. The stage toolbar is **− + Fit ⛶ · Check for problems · Walking paths**, one row on a phone too.
 - **Editor:** syntax highlighting, inline lint (from the compiler's `diagnostics`),
   and **autocomplete** (reuses the core `completion()` language service).
   After a zone id or label, completing `fill` inserts a quoted colour or keeps the one you wrote.
   A room named `zone` can start a new line after `door between` and still get room choices after `and`.
 - **Preview:** live SVG with **pan / zoom / fit** and a floating toolbar; a **facts
-  strip** showing `describe()` totals (rooms/doors/windows/area/entrance); and a
-  **Paths** toggle that overlays the human-**circulation** routes
+  strip**, one line from `describe()`: the rooms, the other spaces by the names on the drawing, and
+  the floor area inside the walls (the Facts tab also has the area to wall centre lines); and a
+  **Walking paths** toggle (Paths) that overlays the human-**circulation** routes
   (`compile(..., { overlays: ["circulation"] })` — entrance→room walks + pinch markers); beside it
-  a **Checks** toggle that rings what compile and lint warn about, as `arch preview --review`
+  a **Check for problems** toggle (Checks) that rings what compile and lint warn about, as `arch preview --review`
   does (2D only: it leaves with the drawing in the 3D view; in view mode its findings list floats
   over the drawing, in edit mode it is the Checks tab's first section).
   The Checks lists in plan and 3D views and the Lint panel label matched warnings

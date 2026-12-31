@@ -1,8 +1,9 @@
 /**
  * The facts line under the drawing: one plain sentence of how much source drew how much plan,
- * "57 lines of ArchLang → 3 rooms · 45.05 m² (net)", computed from the source and describe()'s
- * rooms and totals of the storey on screen. Under the 3D preview's combined view ("All", card PG5b)
- * it is every storey's, added up. Both use the same words as the static page (`factsParts`).
+ * "57 lines of ArchLang → 3 rooms · total floor area 45.05 m² inside the walls", computed from the
+ * source and describe()'s rooms and totals of the storey on screen. Under the 3D preview's combined
+ * view ("All", card PG5b) it is every storey's, added up. Both use the same words as the static page
+ * (`factsParts`).
  */
 import type { SceneSummary } from "archlang";
 import { factsParts } from "./facts-line.js";
@@ -57,18 +58,16 @@ export function renderFacts(
   line.className = "facts-line";
   if (!ok || !summary?.totals) line.textContent = FIX_ERRORS;
   else {
-    const { parts, areas } =
+    const { parts, area } =
       allStoreys && allStoreys.length > 1
         ? factsParts(source, allStoreys, "all")
         : factsParts(source, [summary], level);
-    const [prefix, count, kinds, detail] = parts;
-    if (prefix) {
-      line.tabIndex = 0;
-      line.setAttribute("role", "note");
-      line.setAttribute("aria-label", parts.join(""));
-      line.dataset.areas = areas;
-      line.append(span(prefix), count, span(kinds), span(detail));
-    } else line.textContent = count;
+    const [prefix, count, names, detail] = parts;
+    line.tabIndex = 0;
+    line.setAttribute("role", "note");
+    line.setAttribute("aria-label", parts.join(""));
+    line.dataset.area = area;
+    line.append(span(prefix), count, span(names), span(detail));
   }
   el.replaceChildren(line);
 }

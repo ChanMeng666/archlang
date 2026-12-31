@@ -126,7 +126,7 @@ test.describe("boot", { tag: "@prod" }, () => {
       // The facts line was written again, for the plan the compile drew…
       await expect(page.locator("#facts")).not.toHaveText(served ?? "");
       await expect(page.locator("#facts")).toHaveText(
-        "74 lines of ArchLang → 4 rooms · 1 other space (hall) · floor area 72.48 m² (net, all spaces) · floor area 80 m² (to wall centre lines, all spaces)",
+        "74 lines of ArchLang → 4 rooms · 1 other space (Hall) · total floor area 72.48 m² inside the walls",
       );
       const line = page.locator("#facts .facts-line");
       if (size.width === 390) {

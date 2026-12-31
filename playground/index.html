@@ -215,7 +215,7 @@
       /* Folded and open panels place the tip at different heights, so each has its own
          floor. Measured on the built page: under 600 px the tip clears the switch, the
          toolbar and Walk from a 226 px stage folded and from 360 px open; from 600 to
-         900 px those floors are 166 px and 240 px. */
+         900 px a folded panel needs no more than the 170 px above, and an open one 240 px. */
       @media (width < 600px) {
         @container (height < 226px) {
           html:not(.pg-knobs-tip-spent):not(.pg-other):not([data-mode="edit"])
@@ -233,13 +233,6 @@
         }
       }
       @media (600px <= width <= 900px) {
-        @container (height < 166px) {
-          html:not(.pg-knobs-tip-spent):not(.pg-other):not([data-mode="edit"])
-            .pz-viewport:has(> .knobs:not([open]):not([hidden]))
-            > .knobs-tip:not([hidden]) {
-            display: none;
-          }
-        }
         @container (height < 240px) {
           html:not(.pg-knobs-tip-spent):not(.pg-other):not([data-mode="edit"])
             .pz-viewport:has(> .knobs[open]:not([hidden]))
@@ -303,7 +296,7 @@
            vite.config.js (`headline`), never retyped here. -->
       <p class="lede" id="lede"><!--doors:headline--></p>
       <div class="spacer"></div>
-      <button id="sourceToggle" class="hd-btn" type="button" aria-pressed="false" title="Show the ArchLang source beside the drawing">Source</button>
+      <button id="sourceToggle" class="hd-btn" type="button" aria-pressed="false" title="Open the text this plan is drawn from, beside the drawing">Source <span class="hd-note">plan text</span></button>
       <!-- Share (ruling PG-D5): every way the plan leaves the page, in one menu. Startup enables
            PNG immediately and holds a press until the drawing is ready. The other buttons wait
            for that render. The PDF and GLB writers load on their first click. -->
@@ -473,7 +466,7 @@
           <!-- Walk from the plan (view mode only): place a visitor, then the 3D tab's Walk enters
                first person. Edit mode hides this button — its tabs already expose 3D, and the 3D
                panel's Walk is the one entry there (Priority 3 UX; keep off walk3d.ts). -->
-          <button id="walkFromPlan" type="button" aria-pressed="false" title="Pick a position on the plan and drag to face a direction">Walk</button>
+          <button id="walkFromPlan" type="button" aria-pressed="false" title="Pick a spot on the plan and drag to face a direction, then look around from there in 3D">Walk inside</button>
           <span class="lv-group" id="storeys" role="group" aria-label="Storey" hidden></span>
         </div>
         <div id="preview" class="tabview active" role="tabpanel" aria-labelledby="tab-preview">
@@ -494,8 +487,8 @@
               <!-- Checks (card P6; on the stage since PG-D3): a layer of the drawing, like Paths. It
                    rings what compile and lint warn about, as `arch preview --review` does. The rings
                    are 2D only, so it leaves with the drawing when the 3D preview is on screen. -->
-              <button id="checks" data-layer="checks" type="button" aria-pressed="false" title="Ring what compile and lint warn about, as arch preview --review does">Checks</button>
-              <button data-pz="paths" type="button" aria-pressed="false" title="Toggle circulation paths overlay" aria-label="Toggle circulation paths">Paths</button>
+              <button id="checks" data-layer="checks" type="button" aria-pressed="false" title="Circle what ArchLang warns about on the drawing, and list it"><span>Check for</span> problems</button>
+              <button data-pz="paths" type="button" aria-pressed="false" title="Draw the walk from the entrance or the stair to each room">Walking paths</button>
             </div>
           </div>
         </div>

@@ -49,7 +49,8 @@ describe("parseWaste", () => {
 
 describe("quantitiesHtml", () => {
   const q = read().quantities!;
-  const html = quantitiesHtml(q, labels);
+  const centreline = read().totals.floor_area_m2;
+  const html = quantitiesHtml(q, labels, centreline);
 
   it("shows every figure of the block, by its convention", () => {
     for (const heading of [
@@ -72,26 +73,32 @@ describe("quantitiesHtml", () => {
     }
     for (const d of q.doors) expect(html).toContain(`<td>${d.kind}</td>`);
     expect(q.doors.reduce((n, d) => n + d.count, 0)).toBe(2);
-    expect(html).toContain(`>${q.floor_area_net_m2}<`);
+  });
+
+  it("gives the floor area both ways, each with where it is measured", () => {
+    // 5.8 × 3.8 m inside the 200 mm walls, less the 100 mm partition; 6 × 4 m to the centre lines.
+    expect([q.floor_area_net_m2, centreline]).toEqual([21.66, 24]);
+    expect(html).toContain('<td>Net floor area, inside the walls (m²)</td><td class="num">21.66</td>');
+    expect(html).toContain('<td>Floor area to wall centre lines (m²)</td><td class="num">24</td>');
   });
 
   it("escapes a label, and falls back to the id", () => {
     expect(html).toContain("Living &lt;room&gt;");
     expect(html).not.toContain("<room>");
-    expect(quantitiesHtml(q, new Map())).toContain("<td>a</td>");
+    expect(quantitiesHtml(q, new Map(), centreline)).toContain("<td>a</td>");
   });
 
   it("names waste only when the author gave one", () => {
     expect(html).not.toContain("waste");
     const withWaste = read(10).quantities!;
-    const out = quantitiesHtml(withWaste, labels);
+    const out = quantitiesHtml(withWaste, labels, centreline);
     expect(out).toContain("Waste you entered (%)");
     expect(out).toContain(`>${withWaste.floor_area_with_waste_m2}<`);
   });
 
   it("an omitted figure is a dash, never a zero, and an omitted storey of faces says why", () => {
     const { length_face_mm: _f, ...wall } = q.walls[0]!;
-    const out = quantitiesHtml({ ...q, walls: [wall], faces_omitted: "too-much-work" }, labels);
+    const out = quantitiesHtml({ ...q, walls: [wall], faces_omitted: "too-much-work" }, labels, centreline);
     expect(out).toContain(">—<");
     expect(out).toContain("Face lengths are omitted on this storey: too-much-work.");
   });

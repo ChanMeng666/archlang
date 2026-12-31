@@ -1,8 +1,8 @@
 // @ts-check
 /**
- * The facts line's words (room-facts.ts re-exports them): "57 lines of ArchLang → 3 rooms ·
- * 45.05 m² (net)", from describe()'s rooms and totals on screen. Pure, no DOM, every figure
- * describe()'s.
+ * The facts line's words (room-facts.ts re-exports them): "57 lines of ArchLang → 3 rooms · total
+ * floor area 45.05 m² inside the walls", from describe()'s rooms and totals on screen. Pure, no
+ * DOM, every figure describe()'s.
  *
  * Plain JavaScript so that `scripts/gen-static.mjs`, which writes the default plan's facts line
  * into the served page from Node with no TypeScript loader (card MP5), and the app (facts-strip.ts)
@@ -37,27 +37,62 @@ export function sourceLines(source) {
 
 /** @typedef {Pick<import("archlang").SceneSummary, "rooms" | "totals">} Storey */
 
-// Match the replay's order and plurals without loading the 3D package on the view path.
-// room-facts.test.ts compares both lines on the same plans.
-const plurals = new Map([
-  ["hall", "halls"],
-  ["entry", "entries"],
+/** The spaces the line counts beside the rooms, each with its word (hall and circulation are one). */
+const kindWords = new Map([
+  ["hall", "hall"],
+  ["circulation", "hall"],
+  ["entry", "entry"],
   ["storage", "storage"],
   ["utility", "utility"],
-  ["garage", "garages"],
+  ["garage", "garage"],
 ]);
 
+/** How many different names the line says, how much of one, and how far into a label it reads. */
+const NAMES = 4;
+const NAME_LENGTH = 32;
+const LABEL_READ = 256;
+
 /**
- * Count each space once, and each of its kinds once (hall and circulation are one kind).
- * Read only describe()'s uses, which already include any inference from a label.
+ * A space's own name as one short run of text, or "" when its label draws none. Line breaks and
+ * other control characters become a space, and the invisible direction marks go: an override in a
+ * label would otherwise turn the rest of the sentence round. A right-to-left name is isolated (U+2068
+ * and U+2069), so it keeps its place in the list.
  *
- * The full line joins the prefix, counts, kinds and detail. A short version of
- * the same areas fits beside the counts at intermediate widths.
+ * @param {string | undefined} label
+ * @returns {string}
+ */
+function shortName(label) {
+  if (!label) return "";
+  const clean = label
+    .slice(0, LABEL_READ)
+    .replace(/[\u061c\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069]/g, "")
+    .replace(/[\s\p{Cc}]+/gu, " ")
+    .trim();
+  const letters = [...clean];
+  const name =
+    letters.length > NAME_LENGTH
+      ? `${letters
+          .slice(0, NAME_LENGTH - 1)
+          .join("")
+          .trimEnd()}…`
+      : clean;
+  return /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/.test(name) ? `\u2068${name}\u2069` : name;
+}
+
+/**
+ * The full line joins the source, the counts, the names of the other spaces and the floor area.
+ * `area` is the figure alone, which fits beside the counts on a phone.
+ *
+ * A space is "other" when all its uses are (describe()'s uses, which include any inference from a
+ * label). It is called what the drawing calls it, in the drawing's order; a space with no name on the
+ * drawing is called by its kind. The area is one figure and says where it is measured: inside the
+ * walls (describe()'s net area), or to the wall centre lines when a storey on screen has no net area.
+ * The Facts tab has both (takeoff-panel.ts).
  *
  * @param {string} source
  * @param {readonly Storey[]} storeys
  * @param {number | null | "all"} level
- * @returns {{parts: [string, string, string, string], areas: string}}
+ * @returns {{parts: [string, string, string, string], area: string}}
  */
 export function factsParts(source, storeys, level) {
   let rooms = 0;
@@ -66,23 +101,18 @@ export function factsParts(source, storeys, level) {
   /** @type {number | undefined} */
   let net = 0;
   /** @type {Map<string, number>} */
-  const counts = new Map();
-  /** @type {Set<string>} */
-  const kinds = new Set();
+  const names = new Map();
+  let unnamed = 0;
   for (const { totals, rooms: spaces } of storeys) {
     rooms += totals.rooms;
     centre += totals.floor_area_m2;
     net = net === undefined || totals.net_floor_area_m2 === undefined ? undefined : net + totals.net_floor_area_m2;
-    space: for (const { uses } of spaces) {
-      if (!uses.length) continue;
-      kinds.clear();
-      for (const use of uses) {
-        const kind = use === "circulation" ? "hall" : use;
-        if (!plurals.has(kind)) continue space;
-        kinds.add(kind);
-      }
+    for (const { uses, label } of spaces) {
+      if (!uses.length || !uses.every((use) => kindWords.has(use))) continue;
       other++;
-      for (const kind of kinds) counts.set(kind, (counts.get(kind) ?? 0) + 1);
+      const name = shortName(label) || [...new Set(uses.map((use) => kindWords.get(use)))].join(" and ");
+      if (names.has(name) || names.size < NAMES) names.set(name, (names.get(name) ?? 0) + 1);
+      else unnamed++;
     }
   }
 
@@ -91,24 +121,14 @@ export function factsParts(source, storeys, level) {
   const prefix = `${lines} line${lines === 1 ? "" : "s"} of ArchLang → `;
   const plain = rooms - other;
   const roomText = `${plain} room${plain === 1 ? "" : "s"}`;
-  // describe() rounds to 0.01 m². Round the sums once, after adding the storeys.
-  if (level === "all") {
-    centre = Math.round(centre * 100) / 100;
-    if (net !== undefined) net = Math.round(net * 100) / 100;
-  }
-  if (!other) return { parts: ["", `${prefix}${roomText} · ${areaText(net, centre)}${where}`, "", ""], areas: "" };
-
-  const words = [];
-  for (const [kind, many] of plurals) {
-    const n = counts.get(kind);
-    if (n) words.push(n === 1 ? kind : many);
-  }
-  const spaces = `${other} ${plain ? "other " : ""}space${other === 1 ? "" : "s"}`;
-  const count = plain ? `${roomText} · ${spaces}` : spaces;
-  const netText = net === undefined ? "" : `floor area ${net} m² (net, all spaces) · `;
-  const detail = ` · ${netText}floor area ${centre} m² (to wall centre lines, all spaces)${where}`;
-  const areas = `all spaces · ${net === undefined ? "" : `${net} m² net, `}${centre} m² centreline`;
-  return { parts: [prefix, count, ` (${words.join(", ")})`, detail], areas };
+  const spaceText = `${other} ${plain ? "other " : ""}space${other === 1 ? "" : "s"}`;
+  const count = !other ? roomText : plain ? `${roomText} · ${spaceText}` : spaceText;
+  const list = [...names].map(([name, n]) => (n === 1 ? name : `${name} ×${n}`)).join(", ");
+  const nameText = other ? ` (${list}${unnamed ? ` and ${unnamed} more` : ""})` : "";
+  // describe() rounds to 0.01 m². Round the sum once, after adding the storeys.
+  const sum = Math.round((net ?? centre) * 100) / 100;
+  const area = `${sum} m² ${net === undefined ? "to wall centre lines" : "inside the walls"}`;
+  return { parts: [prefix, count, nameText, ` · total floor area ${area}${where}`], area };
 }
 
 /**
