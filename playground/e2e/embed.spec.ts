@@ -96,6 +96,7 @@ test.describe("opening measurements", () => {
       const extras = [...new Set(loaded)].filter((f) => !firstUsePath.includes(f));
       expect(extras.map((f) => f.replace(/-[\w-]{8}\.js$/, "")).sort()).toEqual([
         "assets/compile-worker",
+        "assets/knob-extras",
         "assets/knobs-tip",
         "assets/samples",
       ]);

@@ -139,6 +139,10 @@ test.describe("the first drawing does not wait for describe()", () => {
       if (width < firstWithAreas) {
         expect(visible.onlyCount, at).toBe(true);
         expect(visible.short, at).toBe('" …"');
+      } else if (visible.short === "none") {
+        // The lede left the facts row (RM9.875), so a wide foot can show the whole sentence.
+        await expect(line, at).toContainText("72.48 m²");
+        await expect(line, at).toContainText("80 m²");
       } else {
         expect(visible.short, at).toContain("72.48 m² net, 80 m² centreline");
         if (width === firstWithAreas) expect(visible.scroll, at).toBeLessThanOrEqual(0.95 * visible.available);
@@ -199,7 +203,8 @@ test.describe("the first drawing does not wait for describe()", () => {
       const line = await page.locator(".facts-line").boundingBox();
       const lede = await page.locator("#lede").boundingBox();
       expect(line!.height).toBeGreaterThan(34);
-      expect(line!.y + line!.height).toBeLessThanOrEqual(lede!.y);
+      // The lede sits in the header (RM9.875), above the facts line, and doubled type must not cover it.
+      expect(lede!.y + lede!.height).toBeLessThanOrEqual(line!.y);
     };
     await fits();
     release();

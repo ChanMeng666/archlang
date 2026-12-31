@@ -212,6 +212,17 @@
           display: none;
         }
       }
+      /* On a short stage the tip, placed above the toolbar, runs into the Plan | 3D switch.
+         230px is the first height that cleared both in the built page (512×360). */
+      @media (max-width: 900px) {
+        @container (height < 230px) {
+          html:not(.pg-knobs-tip-spent):not(.pg-other):not([data-mode="edit"])
+            .pz-viewport:has(> .knobs:not([hidden]))
+            > .knobs-tip:not([hidden]) {
+            display: none;
+          }
+        }
+      }
     </style>
   </head>
   <body>

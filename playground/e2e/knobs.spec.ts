@@ -126,8 +126,12 @@ test.describe("knobs", () => {
     await tabThroughTools(page);
     await expect(tip).toBeVisible();
 
-    // A short landscape viewport has room for one row above the toolbar.
+    // A short landscape stage cannot hold the tip between the switch and the toolbar: it stays hidden.
     await page.setViewportSize({ width: 568, height: 320 });
+    await expect(tip).toBeHidden();
+    // Tall enough for that row: the tip sits below the switch and above the toolbar.
+    await page.setViewportSize({ width: 512, height: 360 });
+    await expect(tip).toBeVisible();
     const box = (await tip.boundingBox())!;
     const view = (await page.locator(".stage-switch").boundingBox())!;
     expect(box.y).toBeGreaterThanOrEqual(view.y + view.height);
@@ -142,7 +146,7 @@ test.describe("knobs", () => {
   });
 
   test("the raised tip stays under the pointer through mouse release", async ({ page }) => {
-    await page.setViewportSize({ width: 427, height: 300 });
+    await page.setViewportSize({ width: 512, height: 360 });
     await page.goto("/");
     await waitForPlan(page);
     const dismiss = page.locator("#knobsTipDismiss");
@@ -215,12 +219,12 @@ test.describe("knobs", () => {
       await held;
       await route.continue();
     });
+    const asked = page.waitForRequest(/knobs-tip-/);
     await page.goto("/");
     await expect(page.locator(".pz-stage svg")).toBeVisible();
     const zoomOut = page.getByRole("button", { name: "Zoom out" });
     await zoomOut.focus();
     await expect(zoomOut).toBeFocused();
-    const asked = page.waitForRequest(/knobs-tip-/);
     release();
     await asked;
     await expect(page.locator("#knobsTip")).toBeVisible();
