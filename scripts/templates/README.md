@@ -15,17 +15,13 @@
 
 <a href="https://playground.archlang.uk"><img src="./.github/readme/card.svg" width="100%" alt="A coding agent writes ArchLang source from a brief. ArchLang compiles it into a dimensioned three-room studio plan and shows the room areas. Preliminary electrical and plumbing sheets come from archlang-mep by bytesCaleb (MIT), an independent community package. ArchLang's maintainers have not reviewed the package. The sheets are not a compliance check. One dimension changes, the plan redraws and a lint finding appears and clears. The studio rises and turns a full circle in the 3D preview."></a>
 
-<!-- doors:start -->
-<!-- doors:end -->
+<!-- playground -->
 
-<!-- Image is decorative under the one text link (RM9.236 (7)): one destination, one announcement. -->
-<img src="./.github/readme/tutorial.webp" width="420" alt="" />
-
-[Follow the beginner tutorial on YouTube](https://youtu.be/29oJ8GRLVBQ). Pick the chapter for the AI tool you use, then try drawing your first room.
+<!-- jobs -->
 
 ## What you get
 
-Each drawing is compiled from a file in [`examples/showcase/`](examples/showcase). Click a plan to open its source in the playground, then change a number and watch it redraw; click a 3D preview to open it on the 3D view.
+Each drawing is compiled from a file in [`examples/showcase/`](examples/showcase). Click one to open it in the playground.
 
 <table>
 <tr>
@@ -40,10 +36,6 @@ Each drawing is compiled from a file in [`examples/showcase/`](examples/showcase
 
 Same source, plan and 3D preview. The 3D preview is extruded from the same .arch file by the separate archlang-3d package, and checked against the plan: every 3D element comes from the plan's elements, and every solid is closed. [What the 3D preview shows →](https://archlang.uk/3d) · [Try it in 3D →](https://playground.archlang.uk/#z=zVvdj-O2EX_fv4LwvuwC9kYfltZ7xRW4NE3T9toUl8uzQUu0xawsOhS13k1w_3sxQ1Ii9bU-3KXoPSwsifzNJ2dIztw1-cCfmKx5zsgPoqnZG0KJOotVrYRkL2RPj7x8IQV8IqIilMh2fCnUHflYMFIryZgivCZKEFUwUgmpCkKr_Ooan3GO_ViLRhVLUusnjcxrQkkpqgPZUUnOXBWEPTH5Qkr-xKsDkUIcAc-83bEc34jKIwBcLXEYItOyXJJaUS7x3ZkpxKlBDtWxDbO0HC4xXpNcNLuSXV2TgvFDoUhT5UwCn7TKYZwqqCLiiclSiMeacHVH3hHFjzuQlUlJM4aEKTkJUbavasVOJBfnyijk6tqwv6PVo5nwC1Pq5e7qVNKKLHoWWpDfrwhpKq5qcjxeEXKQPCdJcEXIiZ6YJO9ichJSScrVFSF1RktGwjdhACNyfqwJbZQgtCyviLFUc8KBBcubkmklXcEbrhgSI1ZXOBxfFOzI61PBJHNe7kRT5VS-kJtVnCbBEv_ekptwEwyewuQen_RI_XRFyCcgfE0-ngXJGlW_0egrdBqiCimaQ4HW09ZZGds4plsSRmu1OrNaeRPQE-5ALJYpLiryjtxE6yBYrqIkCG5Xf9ZPYZAGwS0BmyKQM-FbcoNjlzAQJoT3gX3SE7QqUIK3f8Q_RP7bhx9__vd35Pv3P_744Q26OXoNygcO3-QvS1IX4sykUUhWCvpYL0mjeMnVi78AEBPc60_zem0X1iNXWcGqVc6r9ptB7Nbh3R-qhJI9sZKEZPE3CS5H9qUQcmEXahwEgfFbvZbzt3KLeiGEUEVugmVwS8y_mv_GSLwOguc4CgJS0h0ryeInGL2wY0hTs5qI_Z5nTNMy67xHA21haACkJYM01psejR9oWXYkNA1WKfmibarp1EpUrC-Kti2S2UQ9MlEQBM_hxhEFRy80_o6qopWg7AOjnxAHGHBuPeB1B_wX9KqFxz-kDXpgM8xbHwQaYdBxr3UU9XT0sxn9DTlRUM2iI2WBNKlMVJlkqk_N-K-xOiA7qkpBorWjqvc42pfIIMxY3awHpAGQlgzS2Kx7NP5pRn9DvsP1YwxjQcyicvWH5M60LGuyl-Jokhh7VkxyIcHbyYlKxTFGha3rEyJOrCI7ps6MVaTVBSzjlmkc-UmTuDbJnHIJu4B9iYsJ4yjF3Nyl9jPmVkp-bahUTK5UIysi9uTMIUfWhOtwkAlZMbk06Dq1GVgb0KnCfNom5T2XtVpp8U2ivTMZCBI5z9_WiuRckuZEzjxXBUjciWzQwRTrNeaV4FYbIkw3wTOMNSNtFtdr1R-Kng6wVp54CK_n9Celm8BX6Wq1WpFcCFnjT3wLjyBJvt1LUSkQXceOOyVOAL4GK6Kta0WlcgWtz8A0r85U5j0wExbqkqNgneHbFNGGDqo02oDGxuinQ9UxYUdlNY6ov1NF7ifwWpaVMDOvrHPi-_ytwLfWP0epWN9VBEPbUDfRgHEd8CfcX3-kijxcxDUO7-Hb-NNRaAMBknACHUbN16mYGX05YOeHLmK-Wy8ZR31oUUWjRrxEq2Frd6OHkv7G8q11GtFp6m4nlIK0r0g0SilOBzrX0WsW3CjJQY9HvR2SuLeIYC2Ks7OM9AvIY2qrA1BlTYUqMp5huTTD9_yZ5cMlBw40vRwcUoYKriM7edQlUzAEL0sSJj5KRmt2ZHbd94waBxNGnZBhYKtkMnbMI5Rsr6bjQnrp9HhzwfRRh5A2tEYPydwKH9Xi0KvSh8k44XqVDgQ3lBwaSHTuZrYWewpHzdvO5faNrLhqJAN3329zVj8S_EMPlFcw3_E_sd_XTJEoRkeAFAF7AQiTvPJiSoeqt5jbrMBDqyI3sOlagklu2y3LMzjWnma4TdAsTOKhCH3e0FSGOXT7bnu3SWaY28Ext2DlfoCoTWchfXljH9LVPcb3Ed1moqpFybaK7krmEMP1aixsiMX3LbHAJYZpxrPz3HkIArbeX46xY6byysmfVVbAdlCcVlr2fdnUhdnxgR6NrzrKozWvXMV1AcSIklhJwMbrVms4rgd2zoZIPRskBsx3uTGwTFC1lTRznRgV5EO27CVB8JxYRBw41BfbZnTHK6YGmL75Ol95cK03hnqmdQGab_Fs4PS4TC1jbi7tQHL58jpGGCWzICVtqly-bGtePb6GFQXzWFnBarXdS8Z-G2XMV1e0mUczPjyE8Zb8vbc-X9HYmVdsu5c8P7BX2Yvv--y5K1Anijf6bo5ROEaYQItHDH2kaOOuCXBcTQbfPZd4XGCnEm_aWubcjGQVt7ZS6o89PNkczHk0CJbruI22EazlKJ2dq0MsHAjgLLtet5PBo_XGycZq5HgaKRP7PbNRD0XM9FEjfAiCZdIlgXs4aUSzXFF57JJIuEmCpb58cyNUx1imZqDwLLYt6fGkj1WxryM83_Z4cc1uMrO2Oy4Z2VTW8nDB5li-EDug0Z0zWZXDsdLcDfMaDm32OKnOAg7IoqxhDtyG6jNlQcv90p6jR5xn4Mz-BqQf7u7dAOqeml3DNZXylu8oZJjaoBym7sIbBzVv-1FmFBl3TF0WfAU553UxiKajuN2C_iLB1202ukBudHxtaWNw7cNhkgTLdRp4521cX1IoqmC9zcGipxgkuH5O7sc9-LLZaZx8xmyev1XmaETMngYu2CDYwG7dBpvI3jrMabxd1JsQ9JG0021aNou6JXgZ2OYrgj0kX5MzEDONvqKYXwsMxfwyMDja7wSV-cgKcnaGYTjvFBBAt3DGeR1FL50IWfUh3ZgNAfigb9bbAHqNxS3c60p6hDrhTjSKxHcJgQ0AOVCZwy0Izuoqe36tzZYQQPAaY77B7lXIJLXxQ9ckWPbYFfacapkOMztWijPU3_TFUqPshcRhq-luzwRKacre93nVKRNNosS5HhzDYD7GBktHDkQaTiLgNd_2TEp6rlwGoj4DUTI2_QSX9idqb8Bu0rRHOtzo3fMkadaR1nxHPb7HCeegaoJ_z9Rc2a-TnuqA7jMsU3vD_R2MX4zokefMKuEkypeDqFpNhLoWGPZ-h_qC9SbGY7D3kIRe-TDU5cMxkqxHUougA5QpRnoPFhry9eDJ8KAx9NOQrHVk8FttbxBm41wWr2FbgXc9Rmkf9ZQRtcHSaBFPVHGht5uOSjQmGmLtYP7HWVQjwJKxvB5fGkZobd80waQ9BdBbF7qI6swPk2kAXMlnqvSVtFcLNkkRTivonVYorIaPSIMl807jPg_A1HPkVGH-AaMXOujtWQWaFbUiv_eWpq-OTyPDp_1ndLTneukmsA-feiFdR9PtATY2uOycsV0M726znARFzaY_DTFKdAkKo8Q6HVxNHCkvd-JZR4cEJyXe5igeTIGIaCwW9yaArbpwMjIlTGDKJr18hiYCrj4-RReurDeYtFs76Wa3-xVuAfVWsj13mMMFPLvpR59UnErfdZuYdAdIl9wyKiVntc5R_MiqGkpwsEWoagutfXxPM6qL4oONIWRRw_u22x2GUDNcgoHd82Q4vFiyU53j3hpLt1E8vTURjboUJo6-ECbZfBVuNMzncQN216KgAzmnVntO6l-g2G3-Wgf7pI0gDxNOWjfVthRNdTAhLMGJ66gLfw_mANkeU15BwHPBFyHAEeVzIRQ7naB0gyXn2jKyDMPYc8B46IBwq7E9cXNVkd6jtccCVf82uSlz5t5yrzvbblrrfPqju2m-__uHnz7aZhpVQMwx7WX1sKuF3MDzkXK4wWC6UY2SXLK69tpkaIXYrKobrtgtlMpNJx00YOhL6JJXplZIiWQ07_fSOO1p3d7XVK0RHYvnsoFQ0-hGtPkGnv9FS05EFt9DBf-SjhwQmsx25ODVm837jooWF3fk2Cp_u_mzbTk3qfcjSnVKhuYv_yHGFpgbuNjzfm8wMt84P8y0uMVrOw10c4lmxfR7YO0j4zJrSoqNG3NCoKdoRaX9tiK8S3IV9R5G91qX_LacUSLYGWR7f4J-U1GfyLfGjRcOkfneIlwkBl9r1un7QSFiZ3_2nVlSi0khMipPTNnryo6OWXOaTtTrL8I7FpfOX_XoBblYjh3LI6snxymM12JHkdO_9K3pVI2cxiXbvTovx47lsaVzP6ATTdCJP5vOkdbKNpO5Hq_pbHp0_gWhzwAvRukY5_rcpqWr0SYfbJP9v27zgb9PgufA9NNW8-8EG0vwJg1j_6f-ve7g9e9oE-sg0v6WlEOrY2S464h1PTE3cLyMH7pNO7o5XArjZCVOV9bqe0wUBa0OWJS_qEsJA7XTSGNVim0u-BGq9m3hX7_T9ZeJThcYMOhLqfxuNY-KSZZOq4V5N0sGR_To4OqeIoMf55qjfHwY3u-AwTA3ha-_Ul2nfB0fh_cImPXaUTCYiG8-TrWkDAjo8T0KNoKeRPbIlEPJoiMpJ85itfmCVjIMnZOqh4_gR1FnYXg3a2AYMCQSzxGJL1c_jL6oBcnvRem8n5oK92e145imR9uXlFzQlzQy3VRmu04t3YsUTzU0gSs7XVObtnlpPTXDOIAz6f6yjie0qsdfn8hgfNwbnw6ZclrAtJ_6U6J-O5m35R4pE451u6Bl3Sv1rpS-cfsX2vA2UZCNIOgP67FTc7EkJseajZAhv8jo3_KnM7AjzUYJbmfHD9iWhQ7OVefE8WZMsVQVqtk5UrS-N-wg8qqvbbidbqtBKK_bIR1tqxmB8ppqEMdXbFsRXr_Ck4JyzLD_xUlXUxWZtope9QoydosVjSlUH_hgmbgCtKHT1ohDr-0jaguNbQztECsQ3FyYTSPCtuULIeJgBgKaV6XYsT6A6ynBuLcj2pgC489RYNzzgIdpDcYXit-DfEi-GKLrCRrBGFdhPNOemHpCuSo8Olv_ZXvnsbSXHBcr1kRnX7UbL5B2qnU2KK9oZgw2Tb4KTPQwi-P32gTQrJM-BKPBfXT-SPnWcOGtts1o-XYCcWB2tNdURIu8voxu1zneA9nu_LomSGTU6YF8mLjzG4R-u4noNc2Nx38z-JUU4O5L5pPAOJ6XByyYF0mD0UzQoeGdpeKqtP978iTFLyxTw__Kqfeukp6r7e6FLN7JrHhPq4N5Dze1iyiI0lUYrYJYv60a_A-mi58-rIJQv5LsiWPlYfFugeQ_Xf0X&3d)
 
-3D preview: walls, openings, floors, stairs, furniture, outdoor surfaces and fences in plain colours, and the terrain a plan writes; any other ground is the viewer's, not part of the building and not in the file; the viewer hides the roof until you show it, and it is pitched where the plan declares its slopes; no sections, elevations or BIM.
-
-More plans from `examples/showcase/`:
-
 <table>
 <tr>
 <td width="33%" align="center" valign="top"><a href="https://playground.archlang.uk/#z=vVtvj9s20n-_n2KwedHdO-9Wki3ZTpEHyNP22qLXBEhSBA8OhUtLtMVbWTRIKt5tke_-YIakRMnyrnO9JC82lsz5zR8OZ4ZD-hl8KxtlHpgq4Ee548-BgRb1tuI32kjFH2DDdqJ6gFI2msNGKmCQy2ZfcTgIU8KDbOot5KWoCsXrCRwU2-95AUo2dXHxDBjs2QdeII1jQ2QMlKgq2EtZAasLYLBmu7WUsObFLbwrOWijODcgNBgJpuRQS4WEdUFPW6YKXl88899q2ZhyAto-7StWIylTitVbXsD6AZje89xY8Ep8EPUWlJQ7uJJ7XuPTQRQc5GZDCLw26uEaFXAMd40WOT3tK_YQkHoJnKHuhMlLtIQTxZvGkokatNiWBuQGhEF8LQzI2g71NvpKO201ikQSsDuOY4SymkJFKCxXUmsQ5hsrIxM1WhCFm-Cbi2dQN0pz9dDqcScK_ZUV34M6yCtr02vYsJwV_JsRrW4KUbeGU02tL55BIQ9WfM60sRJvFKKHGqGRGKzlgaMD1IU8wJo9oOKsBqZyOLCqmsChlJrDtmJ_8AIK2awrThyk0kC2lrWztuFKsZzfwks_fMuqChVFD9QD7s7AB64NGcIqzMhDK1Hf6W7OrX_yDwjlTHkL77khnTVZFdZS2ufWqto0xUNnUM8I59f6MdpFW-ezZoZSVoXG9YF-UbFDPQHm1fKLZM_VVlZs4tZIKQ2YZn17Qf592V-6l_DnBUBTC6Nht7sA2CpRQBpdAOzZnit4OYW9VEYxYS4AdM4qDvHzOMIRhdhpYI2RVs0LcA7Y7GloyYum4u47fCMMJ3bg9aPh9KLkO6H3JVc8eLnGcMDUA1zdTNMomtzMoii6hqt4GR090d9rP9I-XQB8RMYV_8AriOHyBwowsKmkVJdQcloO0yiKnFjP4MXn-Oew37x-_cvbW3jDc8MwWGqaIMVzIypRc6ZgL6uHraz1BPh9zvcm8JIrBnnJdhuueOHNl0tVc3Xt4Lu1erzqrnB-7ULCFYRBzq4gXmz5tV9CsjFc0aLCIMjBPOxtFCxZXdx-dguRpKJ4oVaHHOgfM3AVTaJrcP-0-INDvIii-3geRVCxNa_g8v23l9BoruGQ26kFIyo-gKTV10Ii-fUAMpl2kP_r16pDbnCKzMNp-JJRYqLpgyvEQ7GvZmn4Yb6wDhtHw4dlQg_T4Wfv4gv_-cIawon5PcWer30UuyTtpnEaTZIZEpLsNkCRgLlQeVMxI2TtVNFG1kNdXJ4jMK9Aayp8cY-ieBn-SaOdnRypN9NuzdUA3GZEC04LtwceDcB_odFfU7g7m4VdMN1kTB2bq3jqpyNO8VPirEsP3tSd3fu2fouoTga52YicPybDmpmyczeL3aqJLO6TpFPzHzZfIpHjQPQnvY3XOlgfWXKMjh7TeYluhOFnIVMx0JoumiyizhnDz85JyT3Cz3GS0oP_1LfhL0Gp4cWxT8e2_EPWtu6Ay5-p-jiQm_3pEDuR21rF9OTpbDENFvYrO3iUec7UnhtRb49YkBjO3vMhi3TA4ue2VjqDy8eLISeTl4HvxmEU6PlpGpo7TpO0fcK4fhXHwRvFCtFoSOIogvzgYcdm6GebPOBrsOnDqeByinvZix0uLbzrlU6YYLBW4Vi7UvHTiKoQ9XYCufxAOYzfs9yg0z-AKRXnsLXJWTdqw3KunwNz0F2RD2tOpaLpV-Nf6YA11X2T_l6hkvXWbQAoUE7aZBnsM2yCk41BBJyN7Yrer7BuMrQ7wGnr_MzOBDlBQmsuoqpoHAPlODDMry19tujoU0fv5-GNF_7yBCLsMYx3npKFvtHzmjDbzIefrQyhPPZzaomz9nPfTdoi8tLOv60ZqIKncg_4veFKSIUrEPZMGUFJBx3wT1_c-Ejtvf5j4EoW8Pch7u-Qs7qWBgquxAf-vCuQ0AfG66N2sh38SH3Uc6B2-4Q1E21PuuKfCnJbZ9uS3lVUVKML5ThIU3LlxlIdVXIncNEZRol6e9saD2f24OzRDjGlyO9qrjVZ8c9PTGUfB-B31m8eQT_lNh_HxFzdBfPaYcWhpLMzpKKpPyWU87pzQ58b_lQAbFGHYfDjxRfYBnz3-vWbt5-djw8XxWqjZE3dAlul3hq5xxiEHmRXljZMGWxkmBIoBmlMtSDqA1PFAOyQw5qbA-cezu5h8D0zgEXHEeQiQMSt4uqQD0CpNh-FpW9Q2Dg9BxmHD7BpNZPy-OVtxTePAC5bQNmYVvtnR90f7CrokdYPVdkuj7j-kCheSFdRW8VG9XTgzECSjdkwzlxqCYyGddy40fAb0tFD2Xc086csx9yeu2Pg-kIjDOgbZmCetvj46lbRfvoEBxwx4IBG7BhYVGKAX6Atpmf5E6_1ANiXhKPSB_XimQwcxYAJtoDGxf90DiPGoZpzVAH6hhnIzoLG0cce6fteWIzYMLhI0-g6WAcUon1cduvgh7DH5jpsXsSu3dnrcQXL5nboYDjau77D7BT2S8J6nO2jGiq0RpbH7MigSBCs3q79ateuawiO9Upce5T6mA1umitszVhGXjyqS0YWOrJZ-WKZbJt0eTCQ9di4QcSiIoCIZ_MB8cLTdkm4pza9DNReMyyMtiPThv2kRmFFQnjYhNQga2zaC2p-S9UjuAbXtnbovXYqssKkS3OiYYGBYbcL6m7k8ZXG5q-trDSkyTLDMThk6Bi-n-n4yxp8nUBRbbpcHM97P2C_9h3ftqx7DroSBVe66zO3a8C5qnMCXhe4fViLjayKbvQjjmxL_K2z8woZ9TYK6TKY_uyJ6bdgd2NgdqFm809wJotWeW3aDWzPIxdDkL5TWc2_SGn00y_fv3r70-tXb5_D74Pu8u9Y34vaLky7yRht0H_jG5a26467TVZVjkHF6607D2IWD89U_s12ax14q9s-2BONbq_ooKDge1Oiw_m9qAMnOSiEEPLnb5gWYof1b5ZGk5s4ja5v_ucK_7cPWJlobgBbnd3o7ns_OE6ycPTMja64gVev37z7EV7Av2gg5psJYECbANJMYJrZ1_h3PsO_cTSjQbEdi5uA3wgOzwAFNgOi29tlW9eTSMTlXwL-DvFvrWju5W99XbwqX6ROf__Tq-9ev3_7HHKm-Y7XZgIbcc_Rr0Rl7N8b0ygb0tw6_exyuXMwZG7L2kMe1HUYXDS2DuLUmcqNJ8mPNwFJMlYGz_q0yGtFisouMQdM48F4by87nDJxODo5Idmhy3zxMp6FwYlUmp7mEpDOpsmiq2JCgjCSpumTWdkyzY5N4XYTWFB3u4mTpRhNxuwUCq91C7Icwzg5oQMjY7xppUmiEzu7R2aVENbSGKyADOD5wSPbkFEhXNnrUcadY8AWq9OAbXwW23Aml8v_bCY9Rr-4SCgVPqlrQDGP0qi3d6bJitJTPt7VMVHc8mo9ZXYGXZItszG6LxAS__Hrm1c_vfv1zfdfgNfNzc0NvP920p2bT9wmG7-xSaVRtTCN4njyx7ZYHRgbEWkpuKSxSKP2dOkejw1F3TUhOog107iBC1GcX_rUmEQOyB2BnQDSpeSrnK1FzU2AR-0HDIMObunRlnh-kDq0toMR6MY0thMHSH3Z0ug0fS6ZWSmW39kachpFk-ks9Z3nWagLUYf2H9xfGbH8XrBaBsLZcK_cdRVruKmfAQxi95nn1u3RAuMZathTsTvH6iQel3SMVhQvqFmPVypw39CGh6Rr1OMk3i_OlABX6CRZRmdLENLOP5F2zVm9WrMgqk1b4sWx0OEsua3JyOyI4sVmlWMnfLPhfNXZJaPSL-3bpZ0ZV_EPlJMbZpMnln2dcAmZNH2MlKkdlsT27AN7ypN4dqTchuV0toTyngmVRn8Fik6xVhXbUSl0tZj21OpNWH8LREa3Fccpmxdc3wH9sYsOzT1vsed42oPgShpmMARYNt32vYOzZ82rTul4unCNbYeWptF9mgZaE9-TgGsp73TJq41Dwzb5NOs8IXLxyMkWL3rChSbYdMfWFCO4PWgeMwqOMc06jGJtAeXDROwjIm5ZukjdtiZPx-q2u-mhUg-V4Symp5F6iYNgBkG_RZo9IZMu5YEr-zX1L-u8xAMNub8hLTdVo8su4vvi9LRSWBuGOs1HdfLNzxMqIcgwjY3mQ8TpRf7gqH5sQm1vZoWHskHwb8tQxyxphcZy6p66d6IOG54dYo05Qxvam59GxMOfvwgxXTwCgU0kJdd8CBDORNRTKuvpFNrQ94FHzJcrES4GXzr382Yb8sMGdDAFimvdqww8TCDsopUV13X6OGI_uOJWPg5yRG9VeoBQ3-CW6FgIaOq7gb9Q9d_TOWlDbtu3fnRuCCFQN2nXaz-jjaBRuUC99C4tzqnmiLpIjUGpS70jKF3Kny_JXtl4BnmUdDF7krRv5_4ljRNZyKzc1_a_IPvHCeo5W_aDPt1IchxNPoxvGyWKbWd614W22xLNt7Q1ivw0zNpp6DnNGG4um9oEXvw4cBqHRXj2GLA28sO58mJJ0wXXR2HpbviqlLL4j7DT_54tsuRsoZ3HrDSeWZ2HThvbzjkehS-ELgfblCfAF0-I_gxewkZx_EEBq2mjvlac3W3wOsaaKbzQCoViB023NPAyOa0mfe2roH5D315L91cdn0Ep111bt-ZAdtHGXi73BxZ4XHF7lKTVqp0lu5Lw7Gw-WEkjtZ3V7QtsnN_9-D388Ob1r6----zMeteS6J7B6kC30sk2vUvbdrLjNLrH9HtMvccics_8MfgVdZhDWluXjtJaztxybm9ETQOE8SvjtvPtOuj9J3-fxqpAm1AHiJ-PRcAjptUhVOAmILUXBadYp-O9A3eJ6v_o_tQRFJ4qHJsx7SxBQPNszBL-5GxwOWyRhurGcaguNQSoU09PZArbH7iK8b7MJJ66m8o0JfEsStuLNm73EM9iZ61FOwJPL2ch9WwRIqdJyDWdhhIFk9Pyse8yO96qYx-cLd9ZxUfM6X440fcN9ysBx3Fx_JD1HCU745cGwe24H4iluxq34TVOiMjvuMGbUf2fMoRu_nF0_Gk37o1nNa-O4UMZx8c_8luKj72io__bmNEtHl3TpFNPlHnW3ZFd2iB_miBNzyHYS2N4scLTOdslwU5CthwWqE9QzdHh0-QJqjWvbb_Vjp936zh2-68j6wQ_2mmTyylj5RXddO66GDddS44q12kU7sAfoSYjfBK1LhXuxDG0JEQ8nfb7QO0RzRgNHZ2cQ5LLWmx8msyOqOjGa3psd-GjXkLhs8sdrpBs0-qjhNkn0OUPuauLb6YYsqZBNl-Me-4RzWx6RAM7oZQ7kA-nDm-HavzBT0A-H5DjnyP_6n4qN-JQpcRjlbWzNmIupv3ryUl0vDRYtXMUdNMkG5meoRQ-xYz1gu0PzyxiSm2-oAOKH--T474H7VRkY3zYDvYpS8oSs1l_7R1DeMpu87q0uafjnrra25eHyPFJFNsB_sswVph09l8R5tNgmt1a8crNSRZ1CXngF8NZpja6S50jM20U2-1l58QUR-JgedsfXhx7nGZ1sRemO4oIjXvKTe1tFGsDSsdp_9cX7VFdeMtg1t4y6HV8D1zZJgRuuzEu_B0E_A1spZMlfVkW7X2DIXocj8CXnHbItKqnHTTJPFyNWR96PGpS6omz7Mmo2YXnjJZMkBTD8EwZ3QhT-d9h7pX8N8_N0a9C7YURxQ71av0Aly9VXv6T1Vv3HuPoZRIl2U2c3ERT-7ZuKCVdvn3TvlL8g9B4Pfzy5SVx_3jx_w"><img src="./examples/showcase/courtyard-home.drawing.svg" width="100%" alt="A single-storey family house wrapped round a paved courtyard with a rill pool. Opens in the playground." /></a><br><sub>Courtyard home</sub></td>
@@ -52,70 +44,51 @@ More plans from `examples/showcase/`:
 </tr>
 </table>
 
-## Why text
+https://github.com/user-attachments/assets/879a4b71-415e-4848-a4af-db9c879d6a71
 
-- **Exact.** Areas and reachability are computed, not estimated; the same text gives the same drawing, byte for byte.
-- **Draw from a tape measurement.** On a horizontal or vertical wall, [`face left` or `face right`](https://archlang.uk/reference#wall) holds the measured edge as you change the thickness. Use [`at 600 from face end to jamb`](https://archlang.uk/reference#openings-by-relation) to hold the near edge of a window as its width changes.
-- **Start with measured walls.** Put one point in each room with [`room id=hall from walls at (1000,1000)`](https://archlang.uk/reference#room). ArchLang finds the outline between horizontal and vertical walls and flags two points that share one floor.
-- **Change one line, see what moved.** Edit a number and just what depends on it moves; `impact --lock` proves the rest didn't.
-- **It checks itself.** An unreachable room or an opening off its wall comes back as a message with a code and a fix your AI can apply; checks other than reachability and area are advisory. [The checks →](https://archlang.uk/analysis) · [Error codes →](https://archlang.uk/errors)
-- **Record a deliberate warning.** Put `expect W_ROOM_TOO_SMALL reason "Meter cupboard"` before the room. The [warning](https://archlang.uk/analysis#expected-warnings) stays visible by default and still counts in scores. Use `--hide-expected` with `lint`, `validate` or `compile` to see a count instead. Strict checks and `next` skip that one finding. In `preview --review --json`, read the warning in `marks[].message` and the reason in `marks[].expectation.reason`.
+[Watch the full film on YouTube (3:16)](https://youtu.be/oCg3tBTlVvI)
 
-**What writing it as a language gives you.** Rooms, walls, doors and windows have names, so the compiler can measure each room and check how the rooms connect; some mistakes come back as a message with a code that points at the exact place in the text, often with a fix (other checks are advisory); the same text gives the same bytes every time, and `impact` shows which parts of the drawing a change moved. [More →](https://archlang.uk/#what-a-language-gives)
+<!-- doors:start -->
+<!-- doors:end -->
 
-An independent test by MeltFlex (November 2026) ran the same brief through ArchLang; its author sells a 3D design tool and is not affiliated with this project. [The test →](https://www.meltflexai.com/blog/claude-floor-plan-skill)
+<!-- Image is decorative under the one text link (RM9.236 (7)): one destination, one announcement. -->
+<img src="./.github/readme/tutorial.webp" width="420" alt="" />
 
-Limits: plan drawings in the core; no BIM or IFC, not permit drawings; it does not read images; clearances are advisory. The 3D preview's limits, as the line under the plan pairs above says: "3D preview: walls, openings, floors, stairs, furniture, outdoor surfaces and fences in plain colours, and the terrain a plan writes; any other ground is the viewer's, not part of the building and not in the file; the viewer hides the roof until you show it, and it is pitched where the plan declares its slopes; no sections, elevations or BIM."
-
-Draw [stairs](https://archlang.uk/reference#vertical-circulation-—-stair-elevator-escalator-v1-21) across [several floors](https://archlang.uk/reference#levels-—-a-multi-storey-building-v1-21) and enter lengths in [feet and inches](https://archlang.uk/reference#imperial-input).
+[Follow the beginner tutorial on YouTube](https://youtu.be/29oJ8GRLVBQ), with a chapter for each AI tool.
 
 Starting from a photo? [archlang.uk/from-an-image](https://archlang.uk/from-an-image) · Change one room? [archlang.uk/edit-one-room](https://archlang.uk/edit-one-room)
 
-## Put plans in your own site or repository
+## Why it exists
 
-- **A Markdown site** (VitePress, Astro, Docusaurus): draw the `arch` code blocks when the site builds. [Setup →](https://archlang.uk/embed#in-a-markdown-site)
+<!-- why -->
 
-  ```bash
-  npm install --save-dev @chanmeng666/archlang-markdown @chanmeng666/archlang
-  ```
-- **A GitHub repository**: [`actions/compile`](actions/compile) turns each `.arch` file into an SVG in GitHub Actions, for a README or a pull request.
-- **Any web page**: the `<arch-plan>` element. [How to →](https://archlang.uk/embed)
+[The checks](https://archlang.uk/analysis) · [Everything it can do](https://archlang.uk/features)
+
+An independent test by MeltFlex (November 2026) ran the same brief through ArchLang; its author sells a 3D design tool and is not affiliated with this project. [The test →](https://www.meltflexai.com/blog/claude-floor-plan-skill)
 
 <!-- community:start -->
 <!-- community:end -->
 
-<details>
-<summary>First extension offline · Check a window or draw a desk</summary>
+## Limits
 
-Checked against the build that ships this README. Find its version in
-`node_modules/@chanmeng666/archlang/package.json`. The website can be newer.
+Plan drawings in the core, not permit drawings. It does not read images. Clearances are advisory.
 
-<!-- extension-start -->
-
-</details>
+"3D preview: walls, openings, floors, stairs, furniture, outdoor surfaces and fences in plain colours, and the terrain a plan writes; any other ground is the viewer's, not part of the building and not in the file; the viewer hides the roof until you show it, and it is pitched where the plan declares its slopes; no sections, elevations or BIM."
 
 ## For your agent
 
-This page is all a person needs. Everything else is written for agents: clone the repo and point yours at [`AGENTS.md`](AGENTS.md), or give it the whole language in one call:
+To draw plans, give it the whole language in one call, or the one-page [`spec.llm.md`](spec.llm.md):
 
 ```bash
 npx -y @chanmeng666/archlang context
 ```
 
-MCP clients: [archlang.uk/mcp](https://archlang.uk/mcp) · Agents: [archlang.uk/agents](https://archlang.uk/agents) · [Full overview](docs/overview.md) · [Language reference](docs/language-reference.md)
+To change ArchLang itself, clone the repository and point it at [`AGENTS.md`](AGENTS.md).
 
-Local MCP server: [Install in VS Code](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522archlang%2522%252C%2522type%2522%253A%2522stdio%2522%252C%2522command%2522%253A%2522npx%2522%252C%2522args%2522%253A%255B%2522-y%2522%252C%2522%2540chanmeng666%252Farchlang-mcp%2522%255D%257D) · [Install in VS Code Insiders](https://vscode.dev/redirect?url=vscode-insiders%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522archlang%2522%252C%2522type%2522%253A%2522stdio%2522%252C%2522command%2522%253A%2522npx%2522%252C%2522args%2522%253A%255B%2522-y%2522%252C%2522%2540chanmeng666%252Farchlang-mcp%2522%255D%257D). Hosted MCP server: [Install in VS Code](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522archlang%2522%252C%2522type%2522%253A%2522http%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fmcp.archlang.uk%252Fmcp%2522%257D) · [Install in VS Code Insiders](https://vscode.dev/redirect?url=vscode-insiders%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522archlang%2522%252C%2522type%2522%253A%2522http%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fmcp.archlang.uk%252Fmcp%2522%257D). Install in Cursor: [the links on archlang.uk/mcp](https://archlang.uk/mcp#install-the-floor-plan-mcp-server).
+[MCP clients](https://archlang.uk/mcp) · [Agents](https://archlang.uk/agents) · [Full overview](docs/overview.md) · [Language reference](docs/language-reference.md)
 
-https://github.com/user-attachments/assets/879a4b71-415e-4848-a4af-db9c879d6a71
-
-[Watch the full film on YouTube (3:16)](https://youtu.be/oCg3tBTlVvI)
-
-[What's new →](https://archlang.uk/whats-new)
-
-[Related work and open questions →](https://archlang.uk/related-work)
+[What's new](https://archlang.uk/whats-new) · [Related work and open questions](https://archlang.uk/related-work) · [Pin a version and check its build](https://archlang.uk/install#pin-a-version-and-check-where-it-was-built)
 
 <sub>[Release notes](https://github.com/ChanMeng666/archlang/blob/main/CHANGELOG.md) (installed: `node_modules/@chanmeng666/archlang/CHANGELOG.md`) · [Contributing](CONTRIBUTING.md) · [MIT](LICENSE)</sub>
 
 <sub>ArchCanvas is a hosted app built on ArchLang. Maintained by [Chan Meng](https://github.com/ChanMeng666), a single maintainer; written with AI coding agents and checked in CI. [Governance](GOVERNANCE.md).</sub>
-
-<sub>Current releases are published from [`release.yml`](https://github.com/ChanMeng666/archlang/blob/main/.github/workflows/release.yml) by tokenless OIDC, with npm provenance: an SLSA v1 attestation that names the tag and commit a release was built from. An older version may have none, so check before you pin. In a project that installs it, `npm audit signatures --json --include-attestations` lists the package under `verified` only when it is attested, and `npm view @chanmeng666/archlang@<version> dist.attestations` shows a `predicateType` of `https://slsa.dev/provenance/v1` (it prints nothing for a version without one). Pin a version in a skill or CI with `npx -y @chanmeng666/archlang@<version> <cmd>`.</sub>

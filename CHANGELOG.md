@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The docs home page opens on a small plan you can change: set the living room's width, or take a door
   out, and the drawing, its text and ArchLang's message follow. Below it are five jobs ArchLang is for,
   each with a picture, examples, where to start and its limit.
+- The README now shows five things ArchLang is for, each with a picture, examples and its limit, before
+  it asks you to install or paste anything, and it is less than half as long. The two programs for a
+  first extension moved from the README to `examples/write-an-extension.md`, which the package includes for
+  work offline. How to pin a version and check where it was built is now on the
+  [install page](https://archlang.uk/install#pin-a-version-and-check-where-it-was-built).
 
 ## [1.86.0] - 2026-12-31
 

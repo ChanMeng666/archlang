@@ -27,7 +27,8 @@ npm install @chanmeng666/archlang
 ```
 
 Follow **Check a window** in
-`node_modules/@chanmeng666/archlang/README.md`. In the example's `window.mjs`, change
+`node_modules/@chanmeng666/archlang/examples/write-an-extension.md` (core 1.86.0 and earlier: in its
+`README.md`). In the example's `window.mjs`, change
 `width 1200` to `width 1400` and rerun `node window.mjs`. Both minimums now pass.
 
 **The default build depends on the core at run time.** `dist/arch-plan.js` and the site's

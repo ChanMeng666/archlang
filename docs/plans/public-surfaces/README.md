@@ -163,6 +163,11 @@ The current text is in [value-first.md](value-first.md) §§ 2 and 3; it wins ov
   (item 6) is two tables: plan and 3D preview pairs, then a row of three. The agent prompt in
   Try it (item 5) sits in a fold under its lead line. The tutorial, a picture link and its text
   link, follows Try it; the product film stays at item 10.
+
+  Revised 2026-12-31 (RM-D477, card RM9.873). The order is now: headline and canonical line, card, a
+  link to the playground, the five jobs, what you get (the plan tables and the film), Try it with the
+  tutorial, why, built by others, limits, for your agent. The two offline extension programs are in
+  `examples/write-an-extension.md`, which npm ships.
 - **PS-D8 · The card: brief → plan → change → check.** Built from a **real** agent-gallery pair,
   with the real compiler, and every typed line real.
   - It opens on a checkable figure (rooms and m², exact area) and keeps the lint ring raised and
@@ -334,7 +339,9 @@ See the [first-use observations](first-use.md) for the route inventory, operator
   - The nav has 5 slots and the topic pages stay linked.
   - No caption is over 20 words.
   - The h1 sub-line is pinned.
-- **README.** It reaches Try it within one screen at GitHub's 1012 px column. The card stays within
+- **README.** It reaches a link to the playground right after its first screen at GitHub's 1012 px column
+  (RM-D477; before 2026-12-31, Try it within one screen). It shows at most 1,000 words
+  of its own, the community block aside (`test/readme-jobs.test.ts`). The card stays within
   the profile card's 619 KiB ceiling ([RM-D187](../product-roadmap/rulings.md#rm-d187)). npm matches
   after the patch release.
 - **All surfaces.** Every door string equals `doors.json`; one canonical line; no guardrail word; no

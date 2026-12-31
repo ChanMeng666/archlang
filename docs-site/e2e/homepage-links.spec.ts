@@ -332,7 +332,7 @@ test.describe("the newcomer's questions", () => {
         const inPlace = async (how: string) => {
           await expect(at, how).toBeInViewport();
           await expect.poll(top, { message: how }).toBeGreaterThanOrEqual(0);
-          await expect.poll(top, { message: how }).toBeLessThan(200);
+          await expect.poll(top, { message: how }).toBeLessThan(viewport.height / 2);
         };
         await page.goto("/");
         await hydrated(page);

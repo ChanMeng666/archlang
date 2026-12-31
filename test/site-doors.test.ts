@@ -13,6 +13,7 @@ import {
   loadDoors,
   MESSAGE,
   messageFilled,
+  playgroundLine,
   renderDoorsBlock,
   SURFACES,
   startDoorUrl,
@@ -291,21 +292,48 @@ describe("the sites and the root README carry the doors.json values", () => {
     for (const key of ["agents", "editOneRoom", "fromAnImage"]) expect(sheet).toContain(`links.${key}`);
   });
 
-  it("the README's Try it is the generated block, right after the card and before the plans (PS-D7)", () => {
+  it("the README shows before it asks: card, playground link, jobs, plans, Try it, why, others, limits, agent (RM-D477)", () => {
     const text = read("README.md");
-    const pills = text.indexOf("pill-npm.svg");
-    const card = text.indexOf(".github/readme/card.svg");
-    const start = text.indexOf("<!-- doors:start -->");
-    const grid = text.indexOf("## What you get");
-    expect(pills).toBeGreaterThan(0);
-    expect(card).toBeGreaterThan(pills);
-    expect(start).toBeGreaterThan(card);
-    expect(grid).toBeGreaterThan(start);
-    // Nothing but the card sits between the pills and the doors, so Try it stays on the first screen.
-    expect(text.slice(pills, start).match(/^## /gm)).toBeNull();
+    const sequence = [
+      "pill-npm.svg",
+      ".github/readme/card.svg",
+      playgroundLine(doors),
+      "\n## What it's for\n",
+      "\n## What you get\n",
+      "<!-- doors:start -->",
+      "\n## Try it\n",
+      "\n## Why it exists\n",
+      "\n## Built by others\n",
+      "\n## Limits\n",
+      "\n## For your agent\n",
+    ];
+    const at = sequence.map((s) => text.indexOf(s));
+    for (const [i, s] of sequence.entries()) {
+      expect(at[i], s).toBeGreaterThan(0);
+      expect(text.split(s), `${s} once`).toHaveLength(2);
+    }
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(text.match(/^## /gm)).toHaveLength(7);
     // S2's one-line stopgap is folded into the block, not left beside it.
     expect(text).not.toContain("No install: [");
-    expect(text.match(/^## Try it$/gm)).toHaveLength(1);
+    // Nothing but the card and the playground line sits between the pills and the jobs, so a visitor can
+    // try a plan right after the first screen.
+    const card = text
+      .slice(at[1], at[3])
+      .split("\n")
+      .filter((l) => l !== "");
+    expect(card).toHaveLength(2);
+    expect(card[1]).toContain(`](${doors.doors.playground.url})`);
+  });
+
+  it("the README says why ArchLang exists in the words of doors.json, once and in at most three lines", () => {
+    const text = read("README.md");
+    const why = text.split("\n## Why it exists\n")[1]!.split("\n<!-- community:start -->")[0]!;
+    const lines = why.split("\n").filter((l) => l !== "");
+    expect(lines[0]).toBe(doors.whyLine);
+    expect(lines.length).toBeLessThanOrEqual(3);
+    expect(text.split(doors.whyLine)).toHaveLength(2);
+    expect(read("scripts/templates/README.md")).not.toContain(doors.whyLine);
   });
 
   it("the README leads its doors with the coding agent's prompt as one copyable block, in README order", () => {
@@ -325,13 +353,13 @@ describe("the sites and the root README carry the doors.json values", () => {
     expect([...sequence].sort((a, b) => a - b)).toEqual(sequence);
   });
 
-  it("the README's Try it opens with the playground for someone just looking, then the agent prompt", () => {
+  it("the README's Try it opens with the agent prompt; the playground link stands above the jobs", () => {
     const text = read("README.md");
     const block = text.slice(text.indexOf("<!-- doors:start -->"), text.indexOf("<!-- doors:end -->"));
     const lines = block.split("\n").filter((l) => l.trim() !== "");
     expect(lines[1]).toBe("## Try it");
-    expect(lines[2]).toBe(`Just looking? [Open the playground](${doors.doors.playground.url}) — no install.`);
-    expect(lines[3]).toMatch(/^\*\*Your coding agent:\*\* paste this prompt\.$/);
+    expect(text.indexOf(playgroundLine(doors))).toBeLessThan(text.indexOf("\n## What it's for\n"));
+    expect(lines[2]).toMatch(/^\*\*Your coding agent:\*\* paste this prompt\.$/);
     // The ChatGPT door carries the prompt to try; the claude.ai door links to /start's steps.
     expect(block).toContain(doors.doors.chatgpt.example);
     expect(block).toContain(`(${startDoorUrl(doors, "claudeai")})`);
