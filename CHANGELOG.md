@@ -7,37 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.86.1] - 2026-12-31
+
 ### Added
 
 - The docs site has a page [What it's for](https://archlang.uk/use-cases): the five jobs one by one,
-  each with who has it, a picture, examples to open, the steps to do it, and its limit. The home page now
+  each with who has it, a picture, examples to open, the steps to do it, and its limit. For a business with
+  measured buildings there is a text to copy, for your room sizes, doors and windows, to send to your AI. The home page now
   says who ArchLang is for and links there, and so does `llms.txt`.
 
 ### Changed
 
-- The playground's buttons say what they do: **Checks** is now **Check for problems**, **Paths** is
-  **Walking paths**, **Walk** is **Walk inside**, and **Source** has the note "plan text". The line under
+- In the playground, the buttons on the drawing say what they do: **Checks** is now **Check for problems**,
+  **Paths** is **Walking paths** and **Walk** is **Walk inside**. **Source** has the note "plan text". The
+  Checks tab and the Walk button in the 3D view keep their names. The line under
   the drawing gives one floor area, measured inside the walls, on a phone too, and on a phone it
-  names the storey it is of. The area to wall centre lines is in the Facts tab, which opens with Source. That line also calls a hall or another such space by its name on the
-  drawing ("Entry"), and by its kind only when it has no name.
+  names the storey it is of. The area to wall centre lines is in the Facts tab: press Source, then Facts.
+  That line also calls a hall or another such space by its name on the drawing ("Entry"), and by its kind
+  only when it has no name.
 - The playground opens on the resizable one-bed flat (`examples/knob-flat.arch`) instead of Laneway House, so a first visit can change the plan by dragging a number, without opening Source. The product line sits beside the plan's name, on the first screen of a desktop and of a phone. The first-visit tip names one action on a control that is on screen, and on a screen too small for it the tip is not shown, including after the Knobs panel is opened.
 - The README and the docs home page now open with "Floor plans your AI can write, and you can check.",
   followed by what ArchLang does in plain words. The descriptions of the `@chanmeng666/archlang` and
-  `@chanmeng666/archlang-mcp` packages, the VS Code README and `llms.txt` now carry that plain description too, the MCP registry entry says the same in short, and the playground's
-  product line is the new headline.
+  `@chanmeng666/archlang-mcp` packages, the VS Code README and `llms.txt` now carry that plain description
+  too, the MCP registry entry says the same in short, and the playground's product line is the new headline.
 - The prompt to copy for a coding agent (README, home page, `/start`, playground) now runs `@chanmeng666/archlang@latest`.
   Without a version, `npx` can run an older copy already on the computer, such as a global install. The install
   guide says how to get the newest one.
 - The docs home page opens on a small plan you can change: set the living room's width, or take a door
   out, and the drawing, its text and ArchLang's message follow. Below it are five jobs ArchLang is for,
   each with a picture, what you get, and a link to its examples, steps and limit.
-- The docs home page is over a third shorter on a phone. The three proofs, the projects by other people and
-  the example plans are each a row to swipe. How an agent uses the command line moved to the first job on
-  [What it's for](https://archlang.uk/use-cases). The steps there for a business with measured buildings now
-  give a text to copy, for your room sizes, doors and windows, to send to your AI. The comment that opens
-  `examples/garden-loft.arch` now says where that plan is shown.
+- On a phone, the three proofs, the projects by other people and the example plans on the docs home page are
+  each a row to swipe.
 - The README now shows five things ArchLang is for, each with a picture, examples and its limit, before
-  it asks you to install or paste anything, and it is less than half as long. The two programs for a
+  it asks you to install or paste anything, and there is less than half as much to read. The two programs for a
   first extension moved from the README to `examples/write-an-extension.md`, which the package includes for
   work offline. How to pin a version and check where it was built is now on the
   [install page](https://archlang.uk/install#pin-a-version-and-check-where-it-was-built).

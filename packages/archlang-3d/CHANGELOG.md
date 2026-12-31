@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.20.4] - 2026-12-31
+
+### Changed
+
+- The README says where the core package now keeps the **Check a window** program for work offline:
+  `examples/write-an-extension.md`. Up to core 1.86.0 it was in the core package's `README.md`.
+
 ## [0.20.3] - 2026-12-30
 
 ### Fixed
