@@ -2,7 +2,7 @@
 // has loaded. The fingerprints gen-static writes (example-rows.mjs `showcaseDigests`, Node's crypto)
 // must be what the page computes for the same text (source-digest.js, Web Crypto), whatever its line
 // ends, and must name every showcase row, First Room and the first row among them, and nothing else.
-// The default (card RM9.232: laneway-house) is a top-level example, known by its text, so it has none.
+// The default (card RM9.875: knob-flat) is a top-level example, known by its text, so it has none.
 import { webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -23,6 +23,7 @@ describe("built-in plan fingerprints", () => {
     expect(digests).toHaveProperty(rows[0]!.name);
     expect(digests).toHaveProperty("first-room");
     expect(digests).not.toHaveProperty("laneway-house");
+    expect(digests).not.toHaveProperty("knob-flat");
   });
 
   it("are what the page computes for each plan's text, with LF or CRLF line ends", async () => {

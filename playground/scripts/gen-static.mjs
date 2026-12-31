@@ -1099,7 +1099,8 @@ const LIVE_RENDER = { annotate: true, accessible: false };
  * same built core as the pages above, with the options the app's own render uses (`LIVE_RENDER`),
  * so the bytes are a function of the source alone and equal what the app would draw. A visit on
  * this plan therefore does not compile at boot (card MP5, ruling MP-D4): the drawing, the facts
- * line and, in `#planData`, the source, its describe() and its warning count are all here; the
+ * line and, in `#planData`, the source, its describe(), its warning count and the statements its
+ * knobs are read from (`knobPlan`, card RM9.875) are all here; the
  * compiler compiles on first use (the browser's idle time only imports it). A `#z=` link or a saved draft opens another plan, which
  * index.html's head script hides this one (and its facts line) for, and the app compiles at once.
  *
@@ -1133,12 +1134,10 @@ function prerenderIndex(rows, row, thumbs) {
   const result = compile(source, LIVE_RENDER);
   const whole = describe(source);
   if (result.errors.length > 0 || !result.svg) fail(`${row.name}: the default example does not compile.`);
-  // The page holds no knobs (card MP5): main.ts draws those only from a compile, which a visit on
-  // the built-in plan no longer makes at boot. A default with a top-level `let` (a knob,
-  // src/knobs.ts) would show them only once the compiler is in.
-  if ((result.ast?.body ?? []).some((s) => s.kind === "let")) {
-    fail(`${row.name}: the default example has a top-level \`let\` (a knob); the built-in page draws no knobs.`);
-  }
+  // A visit on the built-in plan compiles nothing at boot, so what its knobs are read from
+  // (src/knobs.ts) comes with it, in the shape a render sends (src/compile-worker.ts `knobPlan`).
+  const knobBody = (result.ast?.body ?? []).filter((s) => s.kind === "let" || s.kind === "assign");
+  const knobPlan = knobBody.length > 0 ? { grid: result.ast.grid, body: knobBody } : undefined;
   // A plan with storeys (card SR4c): the built-in drawing is the LOWEST storey's page, the one the
   // live render shows first (main.ts `show`, `selectPage(pages, null)`), and the storeys' numbers
   // and names go into `#planData`, so main.ts mounts the storey switcher with the drawing, before
@@ -1218,7 +1217,7 @@ function prerenderIndex(rows, row, thumbs) {
   const builtIns = showcaseDigests(repo, rows, Object.keys(LARGE_EXAMPLES));
   // A click can mark the built-in drawing before the browser loads the compiler.
   const hasImports = !!result.ast?.imports.length;
-  const data = escapeJsonLd({ source, summary: d, warnings, pages, builtIns, hasImports });
+  const data = escapeJsonLd({ source, summary: d, warnings, pages, builtIns, hasImports, knobPlan });
 
   // Function replacements: neither the SVG nor a label may splice `$&` back in (v1.36).
   writeFileSync(

@@ -348,6 +348,13 @@ suite("against every assignment", () => {
     expect(seen.passing).toBeGreaterThan(20);
     expect(seen.failing).toBeGreaterThan(20);
     expect(seen.gained).toBeGreaterThan(3);
+    expect(seen.max0.count).toBeGreaterThan(0);
+    expect(seen.max0.windows).toBeGreaterThan(0);
+    expect(seen.max0.fixtures).toBeGreaterThan(0);
+    expect(seen.max0.fewer).toBeLessThanOrEqual(0);
+    expect(seen.max0.passing).toBeGreaterThan(5);
+    expect(seen.max0.failing).toBeGreaterThan(40);
+    expect(seen.max0.countPassing).toBeGreaterThanOrEqual(1);
   });
 });
 

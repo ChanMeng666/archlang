@@ -461,6 +461,8 @@ test.describe("plan gallery", () => {
       )
       .toBeGreaterThan(0);
     const cardBox = await planCard(page, ROWS[0]!.label).boundingBox();
+    // Opening the gallery scrolls the current card into view (RM9.875: that card is no longer near the top).
+    const openedAt = await panel(page).evaluate((p) => p.scrollTop);
     // Bring every thumbnail in (the panel scrolls) and wait for all of them.
     await panel(page).evaluate((p) => {
       p.scrollTop = p.scrollHeight;
@@ -475,9 +477,9 @@ test.describe("plan gallery", () => {
           ),
       )
       .toBe(0);
-    await panel(page).evaluate((p) => {
-      p.scrollTop = 0;
-    });
+    await panel(page).evaluate((p, top) => {
+      p.scrollTop = top;
+    }, openedAt);
     expect(await planCard(page, ROWS[0]!.label).boundingBox(), "a card after every thumbnail loaded").toEqual(cardBox);
     expect(await box(page), "the stage box after every thumbnail loaded").toEqual(stage);
   });

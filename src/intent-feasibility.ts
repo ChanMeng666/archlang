@@ -342,8 +342,8 @@ export const minimumRooms = (count?: { min?: number; max?: number }): number =>
  * credited to only one entry. Adding their areas also assumes non-overlapping floors.
  *
  * - a `roomsInclude[i].areaM2` band becomes a floor (`min`) and, when its concept is named by no
- *   other entry, a ceiling (`max`) on that concept. The channel requires `count.min` (see {@link minimumRooms})
- *   of the concept's rooms inside the band, so a band whose `count.min` is 0 demands nothing and
+ *   other entry, a ceiling (`max`) on that concept. The channel requires {@link minimumRooms} of
+ *   the concept's rooms inside the band, so a band whose minimum is 0 demands nothing and
  *   is not lowered;
  * - a stated `count.min` above 1 becomes a `room-count` on the concept, read by
  *   {@link proveInfeasible} only as "at least n rooms". A concept named by two entries keeps

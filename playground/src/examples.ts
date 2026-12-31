@@ -565,12 +565,13 @@ export async function exampleSource(label: string): Promise<string | undefined> 
 }
 
 /**
- * The row a first, unshared, unsaved visit opens, by name (card RM9.232): a small plan of three
- * rooms that reads top to bottom, not the showcase's first row. A literal on one line, because
+ * The row a first, unshared, unsaved visit opens, by name (cards RM9.232, RM9.875): a small plan of
+ * four rooms whose three `let`s are knobs, so it can be changed at once without opening Source, not
+ * the showcase's first row. A literal on one line, because
  * gen-static and the e2e read it from this file's text (scripts/example-rows.mjs
  * `parseDefaultExampleRow`): the built-in drawing is this plan's.
  */
-const DEFAULT_EXAMPLE_NAME = "laneway-house";
+const DEFAULT_EXAMPLE_NAME = "knob-flat";
 
 /** The preset a first, unshared, unsaved visit loads: the label of the row {@link DEFAULT_EXAMPLE_NAME} names. */
 export const DEFAULT_EXAMPLE: string = EXAMPLE_ROWS.find(([name]) => name === DEFAULT_EXAMPLE_NAME)![1];

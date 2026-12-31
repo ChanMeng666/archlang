@@ -201,7 +201,7 @@ function identityJsonLd() {
 }
 
 /**
- * Fill index.html's lede (ruling PG-D6: the sentence at the right of the stage's foot) with the
+ * Fill index.html's lede (ruling PG-D6, card RM9.875: the sentence beside the plan's name) with the
  * headline from site-shared/doors.json (RM-D477), the one copy every public surface reads, so the
  * page never retypes it. HTML-escaped; a missing slot fails the build.
  */

@@ -514,8 +514,8 @@ const inlineFont = () => async (body, _res, ctx) => {
 async function playgroundChecks() {
   return [
     // Markers are the app's mount points in playground/index.html + embed.html.
-    // The `<h1` and lede assertions cover the crawlable prose (ruling PG-D6): the heading is the
-    // header's brand, the lede the headline at the foot of the stage. A crawler runs no
+    // The `<h1` and lede assertions cover the crawlable prose (ruling PG-D6, card RM9.875): the heading is the
+    // header's brand, the lede the headline beside the plan's name. A crawler runs no
     // JavaScript, so if those bytes are not in the SERVED html the page has no prose at
     // all — and a bundler config change or a stray `display: none` is exactly how that
     // would happen without any other check noticing. The same holds for the drawing: the
