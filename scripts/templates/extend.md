@@ -9,10 +9,22 @@ from it. Packages other people made come first; ArchLang's own follow.
 
 ## Community packages
 
+Made by other people and grouped by what each is for. **Made something with ArchLang?**
+[Add your project](/reference#community-packages): the listing criteria say what a project needs.
+
 <PackageCards list="community" />
 
-**Made something with ArchLang?** [Add your project](/reference#community-packages): the listing
-criteria say what a project needs.
+### Houses drawn with ArchLang
+
+gerontec drew [two houses in Bavaria](https://gerontec.github.io/archlang-houses/) with ArchLang, from the
+basement to the roof. Each has a 3D page and floor plans. The author calls the roof frames
+“a preliminary design, not a structural proof”.
+
+- [House 1](https://gerontec.github.io/archlang-houses/house-1/?lang=en): two homes under one roof.
+- [House 2](https://gerontec.github.io/archlang-houses/house-2/?lang=en): an apartment house with three dormers.
+
+This is independent work on the author's own site. ArchLang's maintainers have not reviewed the
+designs, a link here is not an endorsement, and none of the drawings is a compliance check.
 
 ### The archlang-mep sheets
 
@@ -26,17 +38,12 @@ are available only with the `nz` rules.
 
 With Node.js 20 or later, run `npx archlang-mep plan.arch`. [Source and MIT licence](https://github.com/bytesCaleb/archlang-mep)
 
-## Houses drawn with ArchLang
+## What contributors added
 
-gerontec drew [two houses in Bavaria](https://gerontec.github.io/archlang-houses/) with ArchLang, from the
-basement to the roof. Each has a 3D page and floor plans. The author calls the roof frames
-“a preliminary design, not a structural proof”.
+People outside the project wrote these changes, and they are now part of ArchLang. Each line says what
+a change lets you do and links its pull request. Names are GitHub accounts.
 
-- [House 1](https://gerontec.github.io/archlang-houses/house-1/?lang=en): two homes under one roof.
-- [House 2](https://gerontec.github.io/archlang-houses/house-2/?lang=en): an apartment house with three dormers.
-
-This is the author's own work on the author's own site. ArchLang's maintainers have not reviewed the
-designs, and a link here is not an endorsement.
+<!-- contributions -->
 
 ## ArchLang packages
 

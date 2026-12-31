@@ -1,11 +1,16 @@
 {
-  "$comment": "The list of packages and tools built on ArchLang that we know of. `npm run gen:doors` writes it into README.md, docs-site/extend.md and llms.txt, and copies it to docs-site/public/community.json (served at https://archlang.uk/community.json). No versions here: npm, tags and the marketplaces carry them. The one exception is a picture's `made`, which records what the picture was made with (RM-D317). Each community entry has one `picture` of what it produces, or null, which every surface shows as `noPicture`; under a picture, its caption names the entry, its author and licence, and `independent <tier>, <pictureNote>`. Community wording comes from each project's own README.",
+  "$comment": "The list of packages and tools built on ArchLang that we know of. `npm run gen:doors` writes it into README.md, docs-site/extend.md and llms.txt, and copies it to docs-site/public/community.json (served at https://archlang.uk/community.json). No versions here: npm, tags and the marketplaces carry them. The one exception is a picture's `made`, which records what the picture was made with (RM-D317). Each community entry has one `picture` of what it produces, or null, which every surface shows as `noPicture`; under a picture, its caption names the entry, its author and licence, and `independent <tier>, <pictureNote>`. Community wording comes from each project's own README. The /extend page shows the community entries under `groups`, by what each is for: an entry names its `group`, and `makes` says in a few words what it produces.",
   "criteria": "https://archlang.uk/reference#community-packages",
   "json": "https://archlang.uk/community.json",
   "communityNote": "Independent projects by other people. ArchLang's maintainers have not reviewed them, listing is not an endorsement, and none of them is a compliance check.",
   "entryNote": "An independent project by another person. ArchLang's maintainers have not reviewed it, listing is not an endorsement, and it is not a compliance check.",
   "noPicture": "No picture yet.",
   "pictureNote": "not reviewed by ArchLang's maintainers",
+  "groups": [
+    { "id": "products-that-use-floor-plans", "title": "Products that use floor plans" },
+    { "id": "more-drawings-from-your-plan", "title": "More drawings from your plan" },
+    { "id": "editors-and-syntax", "title": "Editors and syntax" }
+  ],
   "official": [
     {
       "name": "@chanmeng666/archlang",
@@ -91,6 +96,8 @@
   "community": [
     {
       "name": "archlang-mep",
+      "group": "more-drawings-from-your-plan",
+      "makes": "Preliminary electrical and plumbing sheets",
       "tier": "package",
       "author": "bytesCaleb",
       "what": "Preliminary electrical and plumbing sheets, setting-out schedules and a material take-off for ArchLang plans. Not a compliance check.",
@@ -113,6 +120,8 @@
     },
     {
       "name": "@webwriter/floor-plan",
+      "group": "products-that-use-floor-plans",
+      "makes": "A floor plan you can draw and furnish on a web page",
       "tier": "tool",
       "author": "webwriter-app",
       "what": "A WebWriter widget to draw and furnish a measured floor plan, powered by ArchLang.",
@@ -136,6 +145,8 @@
     },
     {
       "name": "archlang-section",
+      "group": "more-drawings-from-your-plan",
+      "makes": "Building sections cut through your plan",
       "tier": "tool",
       "author": "gerontec",
       "what": "Rudimentary building sections (Schnitte) for ArchLang floor plans as SVG, PNG and DXF, read from ArchLang's exports; also a stair check.",
@@ -159,6 +170,8 @@
     },
     {
       "name": "archlang-roof",
+      "group": "more-drawings-from-your-plan",
+      "makes": "A timber roof frame with a cut list",
       "tier": "package",
       "author": "gerontec",
       "what": "A timber roof frame (ridge beam, rafters, headers round chimneys and roof windows) for an ArchLang plan and a PV module layout for its gable roof, with a framing plan, a cut list and an optional preliminary design for the structural engineer (EN 1995-1-1 with the German National Annex). Not a structural proof, and not an electrical or fire-safety design.",
@@ -182,6 +195,8 @@
     },
     {
       "name": "hausverwaltung",
+      "group": "products-that-use-floor-plans",
+      "makes": "Property records with each flat's floor plan attached",
       "tier": "tool",
       "author": "gerontec",
       "what": "Property and facility management for residential buildings (PHP and MariaDB, German user interface). It attaches ArchLang's exported PDF, SVG, PNG and DXF files to flats and properties as links, so a new export shows at once. It does not read what is in them.",
@@ -204,6 +219,8 @@
     },
     {
       "name": "tree-sitter-archlang-floorplan",
+      "group": "editors-and-syntax",
+      "makes": "Coloured syntax and error messages for plans in Emacs",
       "tier": "tool",
       "author": "cweiske",
       "what": "A Tree-sitter parser for `.arch` files. In Emacs, `archlang-ts-mode` highlights syntax and shows diagnostics from `archlang validate` with Flycheck or Flymake. `tools/archlang-live` refreshes the browser preview when you save the plan.",

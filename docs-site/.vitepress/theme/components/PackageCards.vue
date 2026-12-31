@@ -1,73 +1,99 @@
 <script setup lang="ts">
 // The /extend page's package cards (card RM9.231), read from site-shared/community.json, the one
 // list every surface shares (RM-D288): it names no project that is not there (RM-D315) and prints no
-// count. `list="community"`: one card per community entry, each with its author, its licence in plain
+// count. `list="community"`: the entries under community.json's `groups` (card RM9.876), each group with
+// its marking once under the heading (`entryNote` for one entry, `communityNote` for more; RM-D288,
+// never retyped). A card opens with what its project makes, then shows its author, its licence in plain
 // words ("Free to use" under an OSI-approved licence or CC0-1.0), where to get it and its source
-// (one link when the two are the same page), community.json's own marking for one entry (`entryNote`,
-// never retyped) and its start line in a fold. Each card shows
+// (one link when the two are the same page) and its start line in a fold. Each card shows
 // its entry's own picture (card RM9.241): community.json's `picture`, registered once there with its
 // alt and how it was made, linked to the full-size file; an entry with none keeps a drafting-grid
-// preview (tier badge + start command + `noPicture`), never an empty framed box.
+// preview (tier badge + start command + `noPicture`), never an empty framed box. Under it stands the
+// caption of RM-D317, worded as `pictureCaption` in scripts/community-list.ts.
 // `list="official"`: plain package tiles and separate repositories with a real example. site-markdown.mjs writes both for
 // /extend.md.
-import { community, entryNote, noPicture, official } from "../../../../site-shared/community.json";
+import {
+  community,
+  communityNote,
+  entryNote,
+  groups,
+  noPicture,
+  official,
+  pictureNote,
+} from "../../../../site-shared/community.json";
 import { textParts } from "../package-text";
 import PackageCard from "./PackageCard.vue";
 
 defineProps<{ list: "community" | "official" }>();
+
+const size = (group: string) => community.filter((e) => e.group === group).length;
 </script>
 
 <template>
-  <ul v-if="list === 'community'" class="package-cards package-cards--community">
-    <li v-for="e in community" :key="e.name" class="package-cards__item package-cards__item--pictured">
-      <a v-if="e.picture" class="package-cards__picture" :href="e.picture.src"
-        ><img
-          :src="e.picture.src"
-          :alt="e.picture.alt"
-          :width="e.picture.width"
-          :height="e.picture.height"
-          loading="lazy"
-          decoding="async"
-      /></a>
-      <p v-else class="package-cards__picture package-cards__picture--none">
-        <span class="package-cards__none-kind">{{ e.tier }}</span>
-        <code class="package-cards__none-use">{{ e.use }}</code>
-        <span class="package-cards__none-label">{{ noPicture }}</span>
-      </p>
-      <div class="package-cards__text">
-        <PackageCard :name="e.name" :page="e.page" :author="e.author" :what="e.what" />
-        <p class="package-cards__where">
-          Free to use ({{ e.licence }} licence) ·
-          <template v-if="e.page !== e.source"
-            ><a :href="e.page" target="_blank" rel="noopener">Get it on {{ e.on }} ↗</a> ·
-            <a :href="e.source" target="_blank" rel="noopener">Source code ↗</a></template
-          ><a v-else :href="e.source" target="_blank" rel="noopener">Source code on {{ e.on }} ↗</a>
-        </p>
-        <p class="package-cards__note">{{ entryNote }}</p>
-        <details class="package-cards__start">
-          <summary>How to start</summary>
-          <p>
-            <template v-for="(p, j) in textParts(e.use)" :key="j"
-              ><code v-if="p.kind === 'code'">{{ p.text }}</code
-              ><a v-else-if="p.kind === 'link'" :href="p.href" target="_blank" rel="noopener">{{ p.text }} ↗</a
-              ><template v-else>{{ p.text }}</template></template
-            >
-          </p>
-        </details>
-        <details v-if="e.picture" class="package-cards__start">
-          <summary>How the picture was made</summary>
-          <p>
-            Made with {{ e.picture.made.with }}. Input:
-            <template v-for="(p, j) in textParts(e.picture.made.input)" :key="j"
-              ><code v-if="p.kind === 'code'">{{ p.text }}</code
-              ><template v-else>{{ p.text }}</template></template
-            >.<template v-if="e.picture.made.command"> Command: {{ e.picture.made.command }}.</template>
-            Changes: {{ e.picture.made.changes }}
-          </p>
-        </details>
-      </div>
-    </li>
-  </ul>
+  <template v-if="list === 'community'">
+    <template v-for="g in groups" :key="g.id">
+      <h3 :id="g.id" tabindex="-1">
+        {{ g.title }} <a class="header-anchor" :href="`#${g.id}`" :aria-label="`Permalink to “${g.title}”`">&#8203;</a>
+      </h3>
+      <p v-if="size(g.id) === 1" class="package-cards__note">{{ entryNote }}</p>
+      <p v-else class="package-cards__note">{{ communityNote }}</p>
+      <ul class="package-cards package-cards--community">
+        <template v-for="e in community" :key="e.name">
+          <li v-if="e.group === g.id" class="package-cards__item package-cards__item--pictured">
+            <h4 class="package-cards__makes">{{ e.makes }}</h4>
+            <div class="package-cards__figure">
+              <a v-if="e.picture" class="package-cards__picture" :href="e.picture.src"
+                ><img
+                  :src="e.picture.src"
+                  :alt="e.picture.alt"
+                  :width="e.picture.width"
+                  :height="e.picture.height"
+                  loading="lazy"
+                  decoding="async"
+              /></a>
+              <p v-else class="package-cards__picture package-cards__picture--none">
+                <span class="package-cards__none-kind">{{ e.tier }}</span>
+                <code class="package-cards__none-use">{{ e.use }}</code>
+                <span class="package-cards__none-label">{{ noPicture }}</span>
+              </p>
+              <p class="package-cards__caption">{{ e.name }} by {{ e.author }} · {{ e.licence }} licence · independent {{ e.tier }}, {{ pictureNote }}</p>
+            </div>
+            <div class="package-cards__text">
+              <PackageCard :name="e.name" :page="e.page" :author="e.author" :what="e.what" />
+              <p class="package-cards__where">
+                Free to use ({{ e.licence }} licence) ·
+                <template v-if="e.page !== e.source"
+                  ><a :href="e.page" target="_blank" rel="noopener">Get it on {{ e.on }} ↗</a> ·
+                  <a :href="e.source" target="_blank" rel="noopener">Source code ↗</a></template
+                ><a v-else :href="e.source" target="_blank" rel="noopener">Source code on {{ e.on }} ↗</a>
+              </p>
+              <details class="package-cards__start">
+                <summary>How to start</summary>
+                <p>
+                  <template v-for="(p, j) in textParts(e.use)" :key="j"
+                    ><code v-if="p.kind === 'code'">{{ p.text }}</code
+                    ><a v-else-if="p.kind === 'link'" :href="p.href" target="_blank" rel="noopener">{{ p.text }} ↗</a
+                    ><template v-else>{{ p.text }}</template></template
+                  >
+                </p>
+              </details>
+              <details v-if="e.picture" class="package-cards__start">
+                <summary>How the picture was made</summary>
+                <p>
+                  Made with {{ e.picture.made.with }}. Input:
+                  <template v-for="(p, j) in textParts(e.picture.made.input)" :key="j"
+                    ><code v-if="p.kind === 'code'">{{ p.text }}</code
+                    ><template v-else>{{ p.text }}</template></template
+                  >.<template v-if="e.picture.made.command"> Command: {{ e.picture.made.command }}.</template>
+                  Changes: {{ e.picture.made.changes }}
+                </p>
+              </details>
+            </div>
+          </li>
+        </template>
+      </ul>
+    </template>
+  </template>
   <ul v-else class="package-cards package-cards--official">
     <li
       v-for="e in official"
@@ -146,7 +172,18 @@ defineProps<{ list: "community" | "official" }>();
     grid-template-columns: minmax(0, 1fr);
   }
 }
+/* What the project makes, over the picture and the name on every width. */
+.package-cards__makes {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 1.1rem;
+  line-height: 1.35;
+}
+.package-cards__figure {
+  min-width: 0;
+}
 .package-cards__text {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -212,8 +249,20 @@ defineProps<{ list: "community" | "official" }>();
   font-size: 0.78rem;
   line-height: 1.4;
 }
-.package-cards__where,
 .package-cards__note {
+  margin: 8px 0 0;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+.package-cards__caption {
+  margin: 8px 0 0;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+.package-cards__where {
   margin: 0;
   font-size: 0.8rem;
   line-height: 1.5;

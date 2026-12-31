@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   followed by what ArchLang does in plain words. The descriptions of the `@chanmeng666/archlang` and
   `@chanmeng666/archlang-mcp` packages, the VS Code README and `llms.txt` now carry that plain description too, and the line under
   the playground's drawing is the new headline.
+- The docs site's [packages page](https://archlang.uk/extend) groups community projects by what they are
+  for, and each opens with what it makes. The page now also lists what outside contributors added to
+  ArchLang, with the pull request for each change.
 
 ## [1.86.0] - 2026-12-31
 

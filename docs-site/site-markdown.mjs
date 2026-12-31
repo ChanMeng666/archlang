@@ -567,8 +567,10 @@ export function siteMarkdown(src, deps) {
     );
   });
   // The /extend page's cards (components/PackageCards.vue): every field a community card shows, read
-  // from community.json as the component reads it (its one-entry marking included), each card's
-  // picture linked to its full-size file with how it was made, or the no-picture words; then
+  // from community.json as the component reads it, under the same group headings, what it makes before
+  // its name, its picture linked to its full-size file with its caption and how it was made, or the
+  // no-picture words. The page says the marking once per group; here every entry carries its own
+  // (`entryNote`), as in the served community.json, so one line read alone still has it. Then
   // ArchLang's own packages as the official tiles show them. A start line that is a command is code,
   // as the full list's tables write it.
   const startLine = (use) => (/^(npx|npm|git|claude)\b/.test(use) ? `\`${use}\`` : use);
@@ -578,19 +580,31 @@ export function siteMarkdown(src, deps) {
       ? `[Source code on ${e.on}](${e.source}).`
       : `Get it on [${e.on}](${e.page}), [source code](${e.source}).`;
   /** A card's picture as the card shows it, its "How the picture was made" fold opened. */
-  const cardPicture = (c, p) => {
-    if (!p) return c.noPicture;
+  const cardPicture = (c, p, caption = "") => {
+    if (!p) return `${c.noPicture}${caption}`;
     const command = p.made.command ? ` Command: ${p.made.command}.` : "";
-    return `[![${p.alt}](${p.src})](${p.src})\n  How the picture was made: Made with ${p.made.with}. Input: ${p.made.input}.${command} Changes: ${p.made.changes}`;
+    return `[![${p.alt}](${p.src})](${p.src})${caption}\n  How the picture was made: Made with ${p.made.with}. Input: ${p.made.input}.${command} Changes: ${p.made.changes}`;
   };
   text = text.replace(/^<PackageCards list="community" \/>$/m, () => {
     const c = JSON.parse(read("site-shared", "community.json"));
-    return c.community
-      .map(
-        (e) =>
-          `- [${literal(e.name)}](${e.page}) by ${literal(e.author)}: ${e.what} Free to use (${e.licence} licence). ${getIt(e)} ${c.entryNote} How to start: ${startLine(e.use)}\n  ${cardPicture(c, e.picture)}`,
-      )
-      .join("\n");
+    // `pictureCaption` in scripts/community-list.ts, whose words the card's caption has too.
+    const caption = (e) =>
+      literal(`${e.name} by ${e.author} · ${e.licence} licence · independent ${e.tier}, ${c.pictureNote}`);
+    const known = new Set(c.groups.map((g) => g.id));
+    for (const e of c.community)
+      if (!known.has(e.group))
+        throw new Error(`site-markdown: ${e.name} is in no group of community.json ("${e.group}")`);
+    return c.groups
+      .map((g) => {
+        const cards = c.community
+          .filter((e) => e.group === g.id)
+          .map(
+            (e) =>
+              `**${literal(e.makes)}**\n\n- [${literal(e.name)}](${e.page}) by ${literal(e.author)}: ${e.what} Free to use (${e.licence} licence). ${getIt(e)} ${c.entryNote} How to start: ${startLine(e.use)}\n  ${cardPicture(c, e.picture, `\n  ${caption(e)}`)}`,
+          );
+        return [`### ${g.title}`, ...cards].join("\n\n");
+      })
+      .join("\n\n");
   });
   if (text.includes('<PackageCards list="community">'))
     throw new Error(`${src}: <PackageCards list="community"> takes no content now; write it self-closing`);
