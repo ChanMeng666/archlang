@@ -163,11 +163,11 @@
           }
         },
         {
-          "text": "Add a line above the last `}` for each wall that changes. This one comes out, so it is drawn dashed; write `new` in place of `demolish` for a wall that goes in. The two pairs of numbers are its ends, across and then down, in millimetres from the middle of the outer wall at the top left. That wall is 200 thick, so add 100 to what you measure from its inside face. 4000 is the room's depth plus 200: use your own depth plus 200.",
+          "text": "Add a line above the last `}` for each wall that changes. This one comes out, so it is drawn dashed; write `new` in place of `demolish` for a wall that goes in. The two pairs of numbers are its ends, across and then down, in millimetres from the middle of the outer wall at the top left. That wall is 200 thick, so add 100 to what you measure from its inside face to the middle of the wall that changes. 4000 is the room's depth plus 200: use your own depth plus 200.",
           "code": "  wall partition thickness 100 status demolish { (2000,0) (2000,4000) }"
         },
         {
-          "text": "Add each other room beside one you have, with a door between them and a window, above the last `}`. Write its own width, in millimetres, and the same depth as the room beside it. If the depths differ, write `size` in place of `clear` in both rooms, and add 150 to each width and 200 to each depth for the walls.",
+          "text": "Add each other room beside one you have, with a door between them and a window, above the last `}`. Give each room its own `id`, and name the room it stands beside after `right-of` and `between`. Write its own width, in millimetres, and the same depth as the room beside it. If the depths differ, write `size` in place of `clear` in every room and add the walls yourself: 100 for each outer side and 50 for each side shared with another room. For these two rooms that is 150 on each width and 200 on each depth; a room between two others gets 100 on its width.",
           "code": "  room id=bedroom right-of living align top clear 3550x3800 label \"Bedroom\" uses bedroom\n  door between living and bedroom at 1000 from start width 900\n  window on bedroom.top at 900 from end width 1200",
           "link": {
             "text": "Two measured rooms, side by side",

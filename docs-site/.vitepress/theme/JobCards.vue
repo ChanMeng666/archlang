@@ -107,7 +107,7 @@ const NARROW = "(max-width: 767px)";
                   ><code v-if="p.kind === 'code'">{{ p.text }}</code
                   ><template v-else>{{ p.text }}</template></template
                 >
-                <CopyBox v-if="s.code" :text="s.code" :label="`the text of step ${i + 1}`" />
+                <CopyBox v-if="s.code" :text="s.code" :label="`the text of step ${i + 1}: ${job.title}`" />
                 <a
                   v-if="s.link"
                   class="job__step-link"

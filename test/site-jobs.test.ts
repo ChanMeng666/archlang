@@ -165,21 +165,60 @@ suite("the five jobs (site-shared/jobs.json)", () => {
       clean(own(s));
       expect(core.describe(s).rooms).toHaveLength(2);
     }
-    // Rooms of different depths: `size` in both, 150 wider and 200 deeper, whichever is the deeper one.
-    expect(next!.text).toContain("add 150 to each width and 200 to each depth");
-    const both = added(next!.code!);
-    for (const depth of [3150, 4400]) {
-      const uneven = both.replace("3550x3800", `3550x${depth}`);
-      expect(
-        core
-          .lint(uneven)
-          .concat(core.compile(uneven).diagnostics)
-          .map((d) => d.code),
-      ).toContain("E_ROOM_CLEAR_EDGE");
-      const sized = uneven.replace(/clear (\d+)x(\d+)/g, (_, w, d) => `size ${+w + 150}x${+d + 200}`);
-      expect(sized.match(/ size /g)).toHaveLength(2);
-      clean(sized);
-    }
+    // Rooms of different depths: `size` in each, with the walls' share the step names. The net area is
+    // the taped one where one kind of wall stands along a whole edge, so a wrong share shows there.
+    const said = /add the walls yourself: (\d+) for each outer side and (\d+) for each side shared/.exec(next!.text)!;
+    const [outer, shared] = [+said[1]!, +said[2]!];
+    expect(next!.text).toContain(`that is ${outer + shared} on each width and ${2 * outer} on each depth`);
+    expect(next!.text).toContain(`a room between two others gets ${2 * shared} on its width`);
+    const third = next!
+      .code!.replaceAll("bedroom", "office")
+      .replace("Bedroom", "Office")
+      .replace("right-of living", "right-of bedroom")
+      .replace("between living", "between bedroom");
+    const depths = (source: string, sizes: [w: number, d: number][], shallow: number): void => {
+      let i = 0;
+      const clear = source.replace(/clear \d+x\d+/g, () => `clear ${sizes[i++]!.join("x")}`);
+      expect(i).toBe(sizes.length);
+      const codes = [...core.lint(clear), ...core.compile(clear).diagnostics].map((d) => d.code);
+      expect(codes).toContain("E_ROOM_CLEAR_EDGE");
+      i = 0;
+      const sized = clear.replace(/clear (\d+)x(\d+)/g, (_, w, d) => {
+        const ends = Number(i === 0) + Number(i === sizes.length - 1);
+        i++;
+        return `size ${+w + ends * outer + (2 - ends) * shared}x${+d + 2 * outer}`;
+      });
+      // A third room in a row is reached through the bedroom, and lint says so.
+      clean(sized, sizes.length > 2 ? ["W_ROOM_VIA_PRIVATE"] : []);
+      const [w, d] = sizes[shallow]!;
+      expect(core.describe(sized).rooms[shallow]!.net_area_m2).toBeCloseTo((w * d) / 1e6, 2);
+    };
+    const two = added(next!.code!);
+    depths(
+      two,
+      [
+        [4150, 3800],
+        [3550, 3150],
+      ],
+      1,
+    );
+    depths(
+      two,
+      [
+        [4150, 3800],
+        [3550, 4400],
+      ],
+      0,
+    );
+    depths(
+      added(`${next!.code!}\n${third}`),
+      [
+        [4150, 3800],
+        [3550, 3150],
+        [3000, 4400],
+      ],
+      1,
+    );
     // The wall's two ends lie on the outer walls' centrelines, 200 further apart than the room is deep.
     expect(wall!.text).toContain("4000 is the room's depth plus 200");
     expect(core.describe(home).rooms[0]!.bbox).toMatchObject({ y: 0, h: 4000 });

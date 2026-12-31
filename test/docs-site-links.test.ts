@@ -757,10 +757,14 @@ describe("absolute archlang.uk fragments in READMEs", () => {
     const text = readFileSync("site-shared/jobs.json", "utf8");
     const links = [...text.matchAll(/"url": "https:\/\/archlang\.uk([^"#]*)(?:#[^"]*)?"/g)].map((m) => m[1]!);
     expect(links.length).toBeGreaterThan(10);
-    // A step may link an example's own text, which the site serves from examples/.
+    // A step may link an example's own text, which the site serves from examples/, all but a few.
+    const left = readFileSync("docs-site/sync-docs.mjs", "utf8")
+      .split("const EXCLUDED_EXAMPLES = [")[1]!
+      .split("\n];")[0]!;
+    expect(left).toContain('["imports.arch"');
     const example = (route: string) =>
       /^\/examples\/[a-z0-9-]+\.arch$/.test(route) &&
-      route !== "/examples/imports.arch" && // the one example the site leaves out (sync-docs.mjs)
+      !left.includes(`["${route.slice(10)}"`) &&
       existsSync(route.slice(1));
     for (const route of links) expect(ROUTES.has(route) || example(route), route).toBe(true);
     expect(siteFragmentProblems(text)).toEqual([]);
