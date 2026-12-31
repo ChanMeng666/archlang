@@ -740,6 +740,13 @@
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   text-align: right;
+  /* No spin buttons: they take a digit's room even unseen, and the slider and arrow keys step. */
+  appearance: textfield;
+}
+.knob-num::-webkit-inner-spin-button,
+.knob-num::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
 }
 .knob-num:focus-visible {
   outline: 2px solid var(--plum-deep);
@@ -749,7 +756,8 @@
   border-color: var(--redline);
 }
 .knob-num:disabled {
-  opacity: 0.5;
+  background: transparent;
+  -webkit-text-fill-color: var(--ink);
 }
 .knob-unit {
   font-size: 12px;

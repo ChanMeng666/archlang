@@ -101,7 +101,7 @@ test.describe("knobs", () => {
   }) => {
     await page.goto("/");
     await waitForPlan(page);
-    await expectPlanNamed(page, "Resizable Flat (knobs)");
+    await expectPlanNamed(page, "Resizable Flat (adjustable)");
     await expect(panel(page)).toBeVisible();
     await expect(knob(page, "LIVING")).toBeVisible();
     const tip = page.locator("#knobsTip");
@@ -368,7 +368,7 @@ test.describe("knobs", () => {
     await page.goto(`/${await shareHash(src)}`);
     await waitForPlan(page);
     // Opened word for word, it is the example.
-    await expectPlanNamed(page, "Resizable Flat (knobs)");
+    await expectPlanNamed(page, "Resizable Flat (adjustable)");
     await expect(page.locator("#planName")).toHaveText("Resizable Flat");
     await knob(page, "DEPTH").fill("6000");
     await expectPlanNamed(page, { neutral: "Edited plan" });
@@ -402,7 +402,7 @@ test.describe("knobs", () => {
       // A first visit already opens on knob-flat (RM9.875): pick another plan first so this pick is a change.
       await pickPlan(page, "Laneway House");
       await waitForPlan(page);
-      await pickPlan(page, "Resizable Flat (knobs)");
+      await pickPlan(page, "Resizable Flat (adjustable)");
       expect(await draft(), "the picked plan is not saved yet").not.toBe(src);
       // Press the slider's right end and hold: the plan is drawn at that value, the knob not let go.
       const width = await viewBoxWidth(page);
@@ -623,6 +623,24 @@ test.describe("knobs: exact value and area readout", () => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
     });
   }
+
+  // The box is the only place the number shows, so a cut digit would be a wrong number.
+  test("a five-digit value shows whole in its box", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 844 });
+    await openFlat(page);
+    const widths = await num(page, "LIVING").evaluate((el: HTMLInputElement) => {
+      const style = getComputedStyle(el);
+      const pen = document.createElement("canvas").getContext("2d")!;
+      pen.font = style.font;
+      return {
+        look: style.appearance,
+        text: pen.measureText("12300").width,
+        room: el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+      };
+    });
+    expect(widths.look, "no spin buttons, which would take a digit's room").toBe("textfield");
+    expect(widths.room).toBeGreaterThanOrEqual(widths.text);
+  });
 
   test("typing 5000 gives the plan bytes dragging to 5000 gives", async ({ page, browser }) => {
     await openFlat(page);
