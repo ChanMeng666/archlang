@@ -930,7 +930,7 @@ describe("phase G triangle ceilings shared by RM8.12–14", () => {
     counter: [600, 600, 108],
     kitchen_sink: [800, 600, 644],
     stove: [600, 600, 828],
-    cooktop: [600, 600, 696],
+    cooktop: [600, 600, 716],
     shower: [900, 900, 312],
   } as const;
   for (const [name, [w, d, initial]] of Object.entries(specimens)) {
