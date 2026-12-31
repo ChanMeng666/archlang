@@ -247,7 +247,7 @@ for (const [i, tab] of tabs.entries()) {
     }
     for (const [name, el] of Object.entries(views)) el.classList.toggle("active", name === tab.dataset.tab);
     fadeIn(from !== tab.dataset.tab ? views[tab.dataset.tab ?? ""] : undefined, from);
-    // The stage's foot (facts and lede, PG-D6) is the drawing's and the 3D preview's; edit mode's
+    // The stage's foot (the facts, PG-D6) is the drawing's and the 3D preview's; edit mode's
     // Facts and Checks tabs say the facts themselves.
     factsRow.hidden = tab.dataset.tab !== "preview" && tab.dataset.tab !== "preview3d";
     // Leaving the 3D tab stops its playback (opening it is handled below).
@@ -798,6 +798,8 @@ interface BuiltInPlan {
    * the lowest storey's, the one the live render shows first; absent for a single-storey plan.
    */
   pages?: LevelPage[];
+  /** What its knobs are read from, as a render sends it (`CompileResult.knobPlan`, card RM9.875). */
+  knobPlan?: PlanNode;
   /** Every deferred plan's fingerprint (`#planData`, card SR4c): basename → `sourceDigest`. */
   builtIns?: Record<string, string>;
 }
@@ -840,8 +842,13 @@ const knobsPanel = mountKnobsPanel({
   // (`keepKnob`). Its compile runs in the worker like any render's (card MP8); the panel acts on
   // the verdict when it lands (a value that does not compile snaps back, and what waited for the
   // knob is of that plan again at once: Checks had said it does not compile).
-  tryRender: (source, back) => {
+  // On the built-in plan the first move is the use that brings the app up; undefined when it does not come.
+  tryRender: async (source, back) => {
     if (!back) cancelPick();
+    if (!isUp) {
+      await up();
+      if (!isUp) return undefined;
+    }
     return back && settledWanted() ? render(source) : renderKnob(source);
   },
   commit: keepKnob,
@@ -1475,8 +1482,8 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   // The facts of the one-storey plan built into the page are there already.
   const builtIn = planData?.source === source && !planData.pages ? planData.summary : undefined;
   knobsPanel.sync(source, result.knobPlan as PlanNode | undefined, result.whole ?? builtIn);
-  // A plan that already has knobs needs no tip pointing at them (RM9.238).
-  if (result.knobPlan) knobsTip?.dismiss();
+  // The tip is about the plan a first visit opens (RM9.238): any other drawing ends it.
+  if (planData && source !== planData.source) knobsTip?.dismiss();
   return true;
 }
 
@@ -1849,6 +1856,7 @@ async function choose(): Promise<Choice> {
       levelSwitch.set(built.pages, activeLevel, false);
     }
     setStatus("ok", okStatus(built.warnings));
+    knobsPanel.sync(built.source, built.knobPlan, built.pages ? undefined : built.summary);
     docChosen();
   }
   return { sharedSrc, savedSrc, built };
@@ -1877,14 +1885,13 @@ let busyTimer: ReturnType<typeof setTimeout> | undefined;
 const chosen = choose();
 // First-visit knobs tip (RM9.238): a plain visit never calls start() until the first compile
 // (`importWhenIdle` only warms modules), so the tip is mounted as soon as the visit is known —
-// otherwise Try / Dismiss would sit in the served HTML with no handler. Dynamic import keeps
+// otherwise Dismiss would sit in the served HTML with no handler. Dynamic import keeps
 // the module off the compilerPath startup walk.
 const tipReady = chosen
   .then(async ({ sharedSrc, savedSrc }) => {
     const { mountKnobsTip } = await import("./knobs-tip.js");
     knobsTip = mountKnobsTip({
       el: document.getElementById("knobsTip"),
-      openPlan: (label) => switchPlan(label),
       eligible: !editing && sharedSrc === null && savedSrc === null,
     });
     if (knobsTip.visible()) document.documentElement.classList.remove("pg-knobs-tip-spent");

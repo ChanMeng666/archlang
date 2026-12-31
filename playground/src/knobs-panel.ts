@@ -50,10 +50,11 @@ interface KnobsPanelOpts {
   getSource: () => string;
   /**
    * Compile and show `source` (in the worker, card MP8); settles with whether it compiled without
-   * errors, or null when another request's drawing landed instead (a newer one superseded it).
+   * errors, or null when another request's drawing landed instead (a newer one superseded it), or
+   * undefined when nothing can compile (the compiler did not load; the page has said so).
    * `back`: the last value that compiled, after one that did not; no release may follow.
    */
-  tryRender: (source: string, back?: boolean) => Promise<boolean | null>;
+  tryRender: (source: string, back?: boolean) => Promise<boolean | null | undefined>;
   /** Keep `source`, which compiled; `final` when the slider was let go (or stepped by a key). */
   commit: (source: string, final: boolean) => void;
   /** A short status message. */
@@ -274,6 +275,12 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
     void tryRender(candidate).then((ok) => {
       if (mine !== ticket) return; // a newer move decides
       pending = false;
+      if (ok === undefined) {
+        own = null;
+        show(name, k.value);
+        refresh();
+        return;
+      }
       // Another drawing landed instead (an edit, a plan picked), or the document changed while
       // this compiled: the verdict is not about the document this move was read from.
       if (ok === null || getSource() !== doc) {
@@ -315,10 +322,28 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
     if (final || getSource() === source) docAtBase = source;
   }
 
+  function facts(source: string, summary: SceneSummary | undefined) {
+    if (!owed || source !== base) return;
+    owed = false;
+    whole = summary;
+    if (unsettled) settle(source);
+    // Of a version passed on the way, they are not what the gesture began on: that one's areas never came.
+    else if (source === start) ref ??= summary;
+    unsettled = false;
+  }
+
   return {
     el: panel,
     sync(source, plan, summary) {
       const next = extractKnobs(source, plan);
+      const sameNames = next.length === knobs.length && next.every((k, i) => k.name === knobs[i]!.name);
+      if (source === base && source !== own && sameNames) {
+        // The same document drawn again (the built-in plan's first compile, a theme): its rows stay,
+        // so a slider being dragged is not taken from under the pointer, and so do its facts.
+        if (owed && summary) facts(source, summary);
+        refresh();
+        return;
+      }
       if (unsettled) {
         // The gesture that ended on `base` never had its facts: the next one begins there.
         start = base;
@@ -339,8 +364,7 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
         start = source;
         ext?.clear();
       }
-      const same = mine && next.length === knobs.length && next.every((k, i) => k.name === knobs[i]!.name);
-      if (same) {
+      if (mine && sameNames) {
         // The panel's own rewrite: new spans and values, the ranges it started with.
         knobs = next.map((k, i) => ({ ...k, min: knobs[i]!.min, max: knobs[i]!.max, step: knobs[i]!.step }));
         refresh();
@@ -350,15 +374,7 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
       panel.hidden = knobs.length === 0;
       build();
     },
-    facts(source, summary) {
-      if (!owed || source !== base) return;
-      owed = false;
-      whole = summary;
-      if (unsettled) settle(source);
-      // Of a version passed on the way, they are not what the gesture began on: that one's areas never came.
-      else if (source === start) ref ??= summary;
-      unsettled = false;
-    },
+    facts,
     refresh,
   };
 }

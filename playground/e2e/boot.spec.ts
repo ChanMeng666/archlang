@@ -22,8 +22,8 @@ const HEADLINE: string = JSON.parse(
 
 /**
  * Ruling PG-D6: exactly one H1, the header's brand, "ArchLang Playground" as real, visible text; no
- * intro band; the lede is the headline, word for word, small and visible at the right of the
- * stage's foot (the facts row), not in the facts themselves.
+ * intro band; the lede is the headline, word for word, small and visible beside the plan's name
+ * in the header (card RM9.875), not in the facts.
  */
 async function expectHeadingAndLede(page: Page, styled = true): Promise<void> {
   const h1 = page.locator("h1");
@@ -35,7 +35,7 @@ async function expectHeadingAndLede(page: Page, styled = true): Promise<void> {
   await expect(page.locator(".intro, section.intro")).toHaveCount(0);
   const lede = page.locator(".lede");
   await expect(lede).toHaveCount(1);
-  await expect(page.locator(".facts-row > p.lede")).toHaveCount(1);
+  await expect(page.locator("header > p.lede")).toHaveCount(1);
   await expect(page.locator("#facts .lede")).toHaveCount(0);
   await expect(lede).toHaveText(HEADLINE);
   // Visible, not hidden text: a lede that is display:none is a cloaking pattern, not content.
@@ -244,7 +244,9 @@ test.describe("boot", { tag: "@prod" }, () => {
     await expect(page.locator("#sourceToggle")).toHaveAttribute("data-status", "err");
   });
 
-  test("serves one H1 in the header and the lede in the facts line before any JavaScript runs", async ({ page }) => {
+  test("serves one H1 in the header and the lede beside the plan's name before any JavaScript runs", async ({
+    page,
+  }) => {
     // `waitUntil: "commit"` returns as soon as the response's first bytes are committed —
     // before the module script has loaded, let alone executed. Anything asserted here is
     // therefore in the SERVED HTML, which is all a search or answer crawler ever sees
@@ -259,18 +261,16 @@ test.describe("boot", { tag: "@prod" }, () => {
     await page.goto("/");
     await waitForPlan(page);
     await expectHeadingAndLede(page);
-    // The lede sits at the right of the facts line, beside the facts, on one row at this width.
-    const [facts, lede] = await Promise.all([
-      page.locator("#facts").boundingBox(),
-      page.locator(".facts-row .lede").boundingBox(),
+    // The lede sits beside the plan's name, in the header, on one row at this width.
+    const [name, lede] = await Promise.all([
+      page.locator("#planName").boundingBox(),
+      page.locator("header > .lede").boundingBox(),
     ]);
-    if (!facts || !lede) throw new Error("missing a box");
-    expect(lede.x, "the lede is right of the facts").toBeGreaterThanOrEqual(facts.x + facts.width);
-    expect(Math.abs(lede.y + lede.height / 2 - (facts.y + facts.height / 2)), "on the facts' row").toBeLessThan(8);
+    if (!name || !lede) throw new Error("missing a box");
+    expect(lede.x, "the lede is right of the plan's name").toBeGreaterThanOrEqual(name.x + name.width);
+    expect(Math.abs(lede.y + lede.height / 2 - (name.y + name.height / 2)), "on the header's row").toBeLessThan(12);
   });
-  test("the facts and the lede are the stage's foot under the 3D preview too, not the drawing's alone", async ({
-    page,
-  }) => {
+  test("the facts stay the stage's foot under the 3D preview, and the lede stays in the header", async ({ page }) => {
     await page.goto("/#3d");
     await expect(page.locator("html[data-booting]")).toHaveCount(0, { timeout: 15_000 });
     await expect(page.locator("#preview3d")).toHaveClass(/\bactive\b/);
@@ -290,7 +290,7 @@ test.describe("boot", { tag: "@prod" }, () => {
     await page.locator("#tab-facts").click();
     await expect(page.locator("#factsRow")).toBeHidden();
     await page.locator("#tab-preview").click();
-    await expect(page.locator(".facts-row .lede")).toBeVisible();
+    await expect(page.locator("header > .lede")).toBeVisible();
   });
 
   test("populates the plan gallery and the lint-profile selector", async ({ page }) => {
@@ -316,7 +316,7 @@ test.describe("boot", { tag: "@prod" }, () => {
 test.describe("boot without JavaScript", { tag: "@prod" }, () => {
   test.use({ javaScriptEnabled: false });
 
-  test("the page still shows the default drawing, the H1 in the header and the lede in the facts line", async ({
+  test("the page still shows the default drawing, the H1 in the header and the lede beside the plan's name", async ({
     page,
   }) => {
     // The drawing is written into index.html at build time (scripts/gen-static.mjs), so a

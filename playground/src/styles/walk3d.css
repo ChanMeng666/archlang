@@ -492,8 +492,8 @@
   }
 }
 @media (max-height: 620px) {
-  .pane:has(#preview3d.active .p3d-stage[data-walk]) .facts-row > .lede {
-    display: none;
+  html:has(#preview3d.active .p3d-stage[data-walk]) {
+    --lede-strip: 0px;
   }
 }
 @media (max-width: 620px) {
