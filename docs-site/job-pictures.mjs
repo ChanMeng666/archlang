@@ -11,8 +11,11 @@
 //   renovation  a smaller `scale`; no furniture, floors, balcony, dimensions or areas; three room names
 //               shortened and two names moved; the marked walls are recoloured
 //   website     put on a sheet, for larger words; the two marked numbers are recoloured
-//   extend      put on a sheet, for larger words; the room's name is moved off the desk and its area
+//   extend      the plan of the page the job links to, with a door added, in the text and the drawing;
+//               put on a sheet, for larger words; the room's name is moved off the desk and its area
 //               left out; long lines are cut; the desk is recoloured
+//
+// A text file's bar says its sizes are in millimetres.
 //
 // Load these files with <img> only. Every file numbers its ids from the start (`sheet`, `j1-…`), so two
 // of them written inline in one page would share ids and take each other's patterns.
@@ -23,7 +26,7 @@
 // picture is shown 358 pixels wide (a 390-pixel phone less its margins).
 //
 // `jobPictures()` fails the build when a picture cannot show what it claims: a plan stops compiling,
-// a line it shows is gone or too long for its side, a marked wall or room is not drawn, a word would be
+// a room has no way in, a line it shows is gone or too long for its side, a marked wall or room is not drawn, a word would be
 // too small, a part of a drawing would be cropped, or jobs.json records another size.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -119,6 +122,8 @@ export const JOB_PICTURES = {
   },
   extend: {
     height: 460,
+    // The page's workshop has no door, which ArchLang itself points out as a room with no way in.
+    door: ["  window id=light on shop.top width 1200\n", "  door on shop.right at center width 900\n"],
     // Off the desk, which stands where the name would.
     edits: [['label "Workshop"', 'label "Workshop" at (2000,2250)']],
   },
@@ -161,6 +166,12 @@ export function jobPictures(repo, core, jobs, table = JOB_PICTURES) {
     if (err || !out.svg) throw new Error(`job-pictures: ${what} does not compile: ${err?.message ?? "no SVG"}`);
     return out.svg.replace(SHEET_PARTS, "");
   };
+  /** Every room of a plan a picture shows can be walked into: the site says ArchLang points out one that cannot. */
+  const walkable = (source, what, opts = {}) => {
+    const { rooms } = describe(source, opts).access;
+    const shut = rooms.filter((r) => !r.reachable).map((r) => r.id);
+    if (rooms.length === 0 || shut.length > 0) fail(`${what}: no way into ${shut.join(", ") || "any room"}`);
+  };
   const leavesOf = (svg) => layers(svg).flatMap((g) => g.leaves);
 
   // ── The pieces a side is made of ─────────────────────────────────────────────────────────────
@@ -179,7 +190,7 @@ export function jobPictures(repo, core, jobs, table = JOB_PICTURES) {
     return `<text x="${x + indent * CODE_ADVANCE}" y="${y}" font-family="${MONO}" font-size="${MIN_TEXT}" fill="${fill}">${body}</text>`;
   };
   /** A window: a bar with a name, and its body under it. */
-  const frame = (h, name, body, { web = false } = {}) =>
+  const frame = (h, name, body, { web = false, sizes = false } = {}) =>
     box(1, 1, SIDE - 2, h - 2) +
     `<path d="M1 ${BAR}H${SIDE - 1}" stroke="${c["ink-muted"]}" stroke-width="2"/>` +
     (web
@@ -187,6 +198,7 @@ export function jobPictures(repo, core, jobs, table = JOB_PICTURES) {
           .map((x) => `<circle cx="${x}" cy="24" r="7" fill="none" stroke="${c["ink-muted"]}" stroke-width="2"/>`)
           .join("") + text(92, 31, name, { size: 20, fill: c["ink-muted"] })
       : text(PAD, 32, name, { size: 22, weight: 700 })) +
+    (sizes ? text(SIDE - PAD, 31, "sizes in mm", { size: 20, fill: c["ink-muted"], anchor: "end" }) : "") +
     body;
   /** Words broken into lines of at most `max` characters. */
   const wrap = (s, max) => {
@@ -266,8 +278,10 @@ export function jobPictures(repo, core, jobs, table = JOB_PICTURES) {
           fileH,
           `Your AI writes ${show.plan.split("/").pop()}`,
           code.map((l, i) => codeLine(PAD, BAR + 34 + i * CODE_LINE, l)).join(""),
+          { sizes: true },
         )}</g>`;
       const source = edited(read(show.plan), show.edits, show.plan);
+      walkable(source, show.plan);
       const facts = describe(source);
       const rooms = facts.rooms.map((r) => `{"id":"${r.id}","net_area_m2":${r.net_area_m2}}`);
       const edge = facts.access.edges.find((e) => show.edge.every((id) => e.between.includes(id)));
@@ -290,7 +304,9 @@ export function jobPictures(repo, core, jobs, table = JOB_PICTURES) {
       const fit = Math.floor((H - BAR - 24) / CODE_LINE);
       const shown = code.length > fit ? [...code.slice(0, fit - 1).map(cut), "  …"] : code.map(cut);
       const name = show.plan.split("/").pop();
-      const before = frame(H, name, shown.map((l, i) => codeLine(PAD, BAR + 34 + i * CODE_LINE, l)).join(""));
+      const lines = shown.map((l, i) => codeLine(PAD, BAR + 34 + i * CODE_LINE, l)).join("");
+      const before = frame(H, name, lines, { sizes: true });
+      walkable(source, show.plan);
       const stem = name.replace(/\.arch$/, "");
       const w = (SIDE - 20) / 2;
       const h = (H - 20) / 2;
@@ -325,6 +341,8 @@ export function jobPictures(repo, core, jobs, table = JOB_PICTURES) {
         show.edits,
         show.plan,
       );
+      walkable(read(show.before), show.before);
+      walkable(source, show.plan);
       const counted = describe(source).wall_status?.walls ?? [];
       for (const [status, ids] of Object.entries(show.status)) {
         const found = counted.filter((w) => w.status === status).map((w) => w.id);
@@ -367,7 +385,9 @@ export function jobPictures(repo, core, jobs, table = JOB_PICTURES) {
         H,
         "studio.md",
         note.map((l, i) => codeLine(PAD, BAR + 34 + i * CODE_LINE, l, { marks: show.marks })).join(""),
+        { sizes: true },
       );
+      walkable(show.source, "website");
       const svg = drawing(onSheet(show.source, "1:150"), "website");
       const dims = leavesOf(svg).filter((l) => show.marks.some((m) => l.startsWith("<text") && l.includes(`>${m}<`)));
       if (dims.length !== show.marks.length) fail(`website: the drawing writes ${dims.length} of the marked numbers`);
@@ -391,10 +411,12 @@ export function jobPictures(repo, core, jobs, table = JOB_PICTURES) {
     },
     /** A word ArchLang does not know, and its message; then the same plan with that element added. */
     extend(show, H) {
-      const lines = workshopPlan.split("\n");
+      const [after, door] = show.door;
+      const shown = edited(workshopPlan, [[after, after + door]], "the workshop plan");
+      const lines = shown.split("\n");
       const at = lines.findIndex((l) => l.trimStart().startsWith(`${deskpad.keyword} `));
-      const error = compile(workshopPlan, { noCache: true }).diagnostics.find((d) => d.severity === "error");
-      if (at < 0 || !error || lineOf(workshopPlan, error.span?.start ?? 0) !== at)
+      const error = compile(shown, { noCache: true }).diagnostics.find((d) => d.severity === "error");
+      if (at < 0 || !error || lineOf(shown, error.span?.start ?? 0) !== at)
         fail("extend: the plan without the element has no error on the line shown");
       const y = (i) => BAR + 34 + i * CODE_LINE;
       const end = y(lines.length - 1);
@@ -405,10 +427,11 @@ export function jobPictures(repo, core, jobs, table = JOB_PICTURES) {
           lines.map((l, i) => codeLine(PAD, y(i), cut(l), i === at ? { fill: c["redline-ink"] } : {})).join("") +
           box(PAD, end + 36, SIDE - 2 * PAD, 64, { stroke: c.redline }) +
           text(SIDE / 2, end + 76, error?.message ?? "", { size: 24, fill: c["redline-ink"], anchor: "middle" }),
+        { sizes: true },
       );
-      const svg = drawing(onSheet(edited(workshopPlan, show.edits, "the workshop plan"), "1:100"), "extend", {
-        plugins: [registerElement(deskpad)],
-      });
+      const plugins = [registerElement(deskpad)];
+      walkable(shown, "extend", { plugins });
+      const svg = drawing(onSheet(edited(shown, show.edits, "the workshop plan"), "1:100"), "extend", { plugins });
       const own = leavesOf(svg).filter((l) => l.includes(` data-arch-kind="${deskpad.kind}"`));
       if (own.length !== 1) fail(`extend: the drawing holds ${own.length} shapes of the ${deskpad.keyword}`);
       const marked = noAreas(emphasise(svg, own, emphasisCss(c.plum, c["plum-deep"])));

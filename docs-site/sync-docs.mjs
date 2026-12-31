@@ -112,6 +112,7 @@ const SITE_PAGES = [
   ["docs-site/text-to-dxf-floor-plan.md", "text-to-dxf-floor-plan.md"],
   ["docs-site/check-a-floor-plan.md", "check-a-floor-plan.md"],
   ["docs-site/3d.md", "3d.md"],
+  ["docs-site/use-cases.md", "use-cases.md"],
   ["docs-site/words.md", "words.md"],
   ["docs-site/features.md", "features.md"],
   ["docs-site/vs-code.md", "vs-code.md"],

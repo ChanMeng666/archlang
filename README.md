@@ -22,20 +22,20 @@
 
 ### Your app or AI agent needs floor plans
 
-Drawings, room areas and connections as data, and error messages an agent can act on. No drawing engine to write.
+Drawings, and each room's area and connections as data. Mistakes come back as messages your code or an AI agent (an AI that runs tools on its own) can act on. No drawing engine to write.
 
 <picture>
   <source media="(max-width: 700px)" srcset="https://archlang.uk/job-pictures/app.narrow.svg" />
   <img src="https://archlang.uk/job-pictures/app.svg" width="100%" alt="A request to an AI for a studio flat of about 35 m², and under it studio.arch, the text the AI wrote: lines for rooms, a door and a window. Next, ArchLang's drawing of that text: a living and sleeping room, a hall and a bathroom, and under it each room's area and a door connection as data." />
 </picture>
 
-- **Examples:** [Plans written by an AI agent, each with its brief](https://archlang.uk/gallery) · [The data `describe --json` returns](https://archlang.uk/agents#example-describe-as-a-verification-channel)
+- **Examples:** [Plans written by an AI agent, each with its brief](https://archlang.uk/gallery) · [A plan's rooms, areas and doors, as data](https://archlang.uk/agents#example-describe-as-a-verification-channel)
 - **Start here:** [Use ArchLang from an AI agent](https://archlang.uk/agents) · [The JavaScript library](https://archlang.uk/javascript)
-- **Limit:** Your product still owns the design choices.
+- **Limit:** Your product decides the rooms and where they go; ArchLang draws and checks them.
 
 ### Your business works with measured buildings
 
-One text file per property that exports to PDF, DXF, SVG and PNG.
+One text file per property that exports to PDF, SVG, PNG and DXF (for CAD programs).
 
 <picture>
   <source media="(max-width: 700px)" srcset="https://archlang.uk/job-pictures/property.narrow.svg" />
@@ -44,7 +44,7 @@ One text file per property that exports to PDF, DXF, SVG and PNG.
 
 - **By other people:** [hausverwaltung](https://github.com/gerontec/hausverwaltung) by gerontec (independent tool). Property management software that attaches a flat's exported files. Its own picture, among the projects by other people, uses made-up data.
 - **Start here:** [The JavaScript library](https://archlang.uk/javascript) · [From text to a DXF floor plan](https://archlang.uk/text-to-dxf-floor-plan)
-- **Limit:** Not permit drawings, no BIM or IFC.
+- **Limit:** Not permit drawings, and no BIM or IFC (the building models architects exchange).
 
 ### You are measuring or renovating a real house
 
@@ -65,7 +65,7 @@ The drawing is rebuilt from the text, so the two agree.
 
 <picture>
   <source media="(max-width: 700px)" srcset="https://archlang.uk/job-pictures/website.narrow.svg" />
-  <img src="https://archlang.uk/job-pictures/website.svg" width="100%" alt="A Markdown note with a plan written in it, its room size 4800x3200 in purple. Next, the web page built from the note: the drawing of that room, with 4800 and 3200 in purple on its dimension lines." />
+  <img src="https://archlang.uk/job-pictures/website.svg" width="100%" alt="A Markdown note with a plan written in it, its room size in millimetres, 4800x3200, in purple. Next, the web page built from the note: the drawing of that room, with 4800 and 3200 in purple on its dimension lines." />
 </picture>
 
 - **Examples:** [In a Markdown site](https://archlang.uk/embed#in-a-markdown-site) · [In a GitHub repository, with an action](https://github.com/ChanMeng666/archlang/tree/main/actions/compile) · [On any page, with `<arch-plan>`](https://archlang.uk/embed#the-arch-plan-element)
@@ -74,11 +74,11 @@ The drawing is rebuilt from the text, so the two agree.
 
 ### You want to add something it lacks
 
-Your own element or drawing sheet, without a fork.
+Your own element or drawing sheet, without a fork (your own copy of ArchLang to maintain).
 
 <picture>
   <source media="(max-width: 700px)" srcset="https://archlang.uk/job-pictures/extend.narrow.svg" />
-  <img src="https://archlang.uk/job-pictures/extend.svg" width="100%" alt="A workshop plan's text with a deskpad line marked in red and the message: Unknown statement &quot;deskpad&quot;. Next, the same room with a desk outlined in purple, once the deskpad element is added." />
+  <img src="https://archlang.uk/job-pictures/extend.svg" width="100%" alt="A workshop plan's text with a deskpad line marked in red and the message: Unknown statement &quot;deskpad&quot;. Next, the same room, with its door and window and a desk outlined in purple, once the deskpad element is added." />
 </picture>
 
 - **Examples:** [Draw a desk of your own](https://archlang.uk/extend#without-a-fork)

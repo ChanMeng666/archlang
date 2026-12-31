@@ -367,8 +367,8 @@ test.describe("the hero's plan", () => {
  *    verified non-vacuous by putting the breakpoint back and watching them go red.
  */
 test.describe("the nav bar fits the viewport", () => {
-  /** The five slots (PS-D6), as config.ts's `nav` spells them. */
-  const NAV_SLOTS = ["Try it", "Gallery", "Docs", "Playground", "GitHub"] as const;
+  /** The six slots (PS-D6, value-first.md § 3), as config.ts's `nav` spells them. */
+  const NAV_SLOTS = ["Try it", "What it's for", "Gallery", "Docs", "Playground", "GitHub"] as const;
 
   /** The last real child of the desktop menu, or `null` when the hamburger is up. */
   const lastItemOverhang = (page: import("@playwright/test").Page) =>

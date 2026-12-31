@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `caller-skipped`, and an `expect` for one of them is not judged. A name that is no lint code is
   `E_UNKNOWN_LINT_CODE`, and no rule runs. The CLI and the MCP server don't take `skip`
   (#2771).
+- The docs site has a page [What it's for](https://archlang.uk/use-cases): the five jobs one by one,
+  each with who has it, a picture, examples to open, the steps to do it, and its limit. The home page now
+  says who ArchLang is for and links there, and so does `llms.txt`.
 
 ### Changed
 
@@ -37,6 +40,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- On the docs site, "Plan source" on the [3D page](https://archlang.uk/3d) and "Raw source" under a
+  gallery plan open the plan's text. A click showed the site's 404 page.
 - A second `expect` before the same element now gets an error that says an element takes only one
   and names the warning already expected. It points to the second `expect`, as before.
   The old message was `Expected a valid target for …`, which did not name the limit (#2608).

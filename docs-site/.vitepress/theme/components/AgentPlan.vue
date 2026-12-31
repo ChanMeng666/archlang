@@ -68,7 +68,8 @@ const highlighted = computed(() => (plan.value ? highlightArch(plan.value.source
       <pre><code v-html="highlighted"></code></pre>
     </details>
     <p class="agent-plan-links">
-      <a :href="`/gallery/${plan.id}.arch`">Raw source</a>
+      <!-- `target` keeps the router from taking a text file for a page and showing its 404. -->
+      <a :href="`/gallery/${plan.id}.arch`" target="_self">Raw source</a>
     </p>
   </div>
   <p v-else class="agent-plan-missing">No gallery plan named “{{ id }}”.</p>
