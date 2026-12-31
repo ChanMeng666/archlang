@@ -1,11 +1,13 @@
 {
-  "$comment": "What ArchLang is for: the five jobs, in the order every surface shows them, plus one line on when to use something else. The page, README and site surfaces read this file and never retype it. `gets` is what the reader gets and `limit` what it does not do. `picture` is one before-and-after drawing: docs-site/job-pictures.mjs draws it with the compiler at build time, `src` with the two sides next to each other and `narrow` with one above the other, and the build fails when a size here is not the drawing's. `examples` are real things to open; `authorOf` names a site-shared/community.json entry by the same author, whose name to show with that example. `community` names entries of site-shared/community.json: read the author, licence, wording and picture there, and show the project with that file's `communityNote`; `communityUse` says what those projects show here. `start` is where to begin. Every `url` is absolute; the `src` of a picture is a path on archlang.uk (put https://archlang.uk in front of it elsewhere), to load with <img>, never inline. `alt` describes both files of its picture.",
+  "$comment": "What ArchLang is for: the five jobs, in the order every surface shows them, plus one line on who it is for (the top of the home page) and one on when to use something else. The home page, /use-cases, the README and llms.txt read this file and never retype it. `who` is one sentence on the people who have this job, and `steps` the two to four steps that do it, each a thing the reader can do today: what to do, then the text to type or run (`code`) and the page to do it on (`link`), where the step has them; both are on /use-cases alone. `gets` is what the reader gets and `limit` what it does not do. `picture` is one before-and-after drawing: docs-site/job-pictures.mjs draws it with the compiler at build time, `src` with the two sides next to each other and `narrow` with one above the other, and the build fails when a size here is not the drawing's. `examples` are real things to open; `authorOf` names a site-shared/community.json entry by the same author, whose name to show with that example. `community` names entries of site-shared/community.json: read the author, licence, wording and picture there, and show the project with that file's `communityNote`; `communityUse` says what those projects show here. `start` is where to begin. Every `url` is absolute; the `src` of a picture is a path on archlang.uk (put https://archlang.uk in front of it elsewhere), to load with <img>, never inline. `alt` describes both files of its picture.",
+  "whoFor": "For landlords and property managers, home renovators, and people who build apps or websites.",
   "notFor": "A one-off sketch is quicker by hand; for permit drawings, BIM or photographs of a finished room, use another tool.",
   "jobs": [
     {
       "id": "app",
       "title": "Your app or AI agent needs floor plans",
-      "gets": "Drawings, room areas and connections as data, and error messages an agent can act on. No drawing engine to write.",
+      "who": "You run a rental website and want a plan on every listing, or you are building a chat assistant that answers with one.",
+      "gets": "Drawings, and each room's area and connections as data. Mistakes come back as messages that say what is wrong, so your code or an AI agent (an AI that runs tools on its own) can fix them. No drawing engine to write.",
       "picture": {
         "src": "/job-pictures/app.svg",
         "width": 1232,
@@ -23,11 +25,38 @@
           "url": "https://archlang.uk/gallery"
         },
         {
-          "text": "The data `describe --json` returns",
+          "text": "A plan's rooms, areas and doors, as data",
           "url": "https://archlang.uk/agents#example-describe-as-a-verification-channel"
         }
       ],
       "community": [],
+      "steps": [
+        {
+          "text": "Open a plan an AI wrote and read it beside the request it was given.",
+          "link": {
+            "text": "Plans an AI wrote",
+            "url": "https://archlang.uk/gallery"
+          }
+        },
+        {
+          "text": "Ask for one yourself: pick a way in, such as the ArchLang app in ChatGPT.",
+          "link": {
+            "text": "Every way in",
+            "url": "https://archlang.uk/start"
+          }
+        },
+        {
+          "text": "In your own JavaScript project, install the library:",
+          "code": "npm install @chanmeng666/archlang"
+        },
+        {
+          "text": "Save the example program as `plans.mjs` and run `node plans.mjs`. It writes three plans, 4000, 5000 and 6000 mm wide, and prints each one's area.",
+          "link": {
+            "text": "The example program",
+            "url": "https://archlang.uk/javascript#generate-floor-plans-from-parameters"
+          }
+        }
+      ],
       "start": [
         {
           "text": "Use ArchLang from an AI agent",
@@ -38,12 +67,13 @@
           "url": "https://archlang.uk/javascript"
         }
       ],
-      "limit": "Your product still owns the design choices."
+      "limit": "Your product decides which rooms there are and where they go; ArchLang draws and checks them."
     },
     {
       "id": "property",
       "title": "Your business works with measured buildings",
-      "gets": "One text file per property that exports to PDF, DXF, SVG and PNG.",
+      "who": "You rent out several flats, manage buildings for other owners, or measure homes and hand over the drawing.",
+      "gets": "One text file per property that exports to PDF, SVG and PNG, and to DXF for CAD programs.",
       "picture": {
         "src": "/job-pictures/property.svg",
         "width": 1232,
@@ -58,6 +88,24 @@
       "examples": [],
       "community": ["hausverwaltung"],
       "communityUse": "Property management software that attaches a flat's exported files. Its own picture, among the projects by other people, uses made-up data.",
+      "steps": [
+        {
+          "text": "Open the two-bedroom flat and press “Open in the editor”. The editor runs in your browser.",
+          "link": {
+            "text": "The two-bedroom flat",
+            "url": "https://playground.archlang.uk/examples/two-bed.html"
+          }
+        },
+        {
+          "text": "Find the line `window on r_bed2.bottom width 1400` in the text and change 1400 to 1800. Sizes are in millimetres, so that window is now 1.8 m wide, and the drawing follows."
+        },
+        {
+          "text": "Under “Share & export”, download the PDF, DXF, SVG or PNG."
+        },
+        {
+          "text": "Copy the text into a file whose name ends in `.arch` and keep it with the property's papers. When the building changes, change the number and export again."
+        }
+      ],
       "start": [
         {
           "text": "The JavaScript library",
@@ -68,11 +116,12 @@
           "url": "https://archlang.uk/text-to-dxf-floor-plan"
         }
       ],
-      "limit": "Not permit drawings, no BIM or IFC."
+      "limit": "Not permit drawings, and no BIM or IFC (the building models architects exchange)."
     },
     {
       "id": "renovation",
       "title": "You are measuring or renovating a real house",
+      "who": "You measure your own home before work starts, and want to show a builder which walls go and which are new.",
       "gets": "Walls from tape measurements; existing, demolished and new work on one plan.",
       "picture": {
         "src": "/job-pictures/renovation.svg",
@@ -97,6 +146,30 @@
         }
       ],
       "community": [],
+      "steps": [
+        {
+          "text": "Measure a room from wall to wall, in millimetres: 4.15 m is 4150."
+        },
+        {
+          "text": "Open the editor, press “Source” if the text is not showing, and put this plan in place of the text there. `clear 4150x3800` is the room you measured, 4150 mm wide and 3800 mm deep: write your own two numbers.",
+          "code": "plan \"My home\" {\n  room id=living at (0,0) clear 4150x3800 label \"Living\" uses living\n  walls from rooms exterior 200 partition 100\n  window on living.top at 900 from end width 1200\n  door on living.bottom at 800 from start width 900\n}",
+          "link": {
+            "text": "The editor, in your browser",
+            "url": "https://playground.archlang.uk/"
+          }
+        },
+        {
+          "text": "Add a line above the last `}` for each wall that changes. This one comes out, so it is drawn dashed; write `new` in place of `demolish` for a wall that goes in. The two pairs of numbers are its ends, in millimetres from the plan's top-left corner.",
+          "code": "  wall partition thickness 100 status demolish { (2000,0) (2000,4000) }"
+        },
+        {
+          "text": "Add your other rooms the same way, each placed beside one you have.",
+          "link": {
+            "text": "Two measured rooms, side by side",
+            "url": "https://archlang.uk/reference#by-its-clear-size-clear-w-x-d"
+          }
+        }
+      ],
       "start": [
         {
           "text": "Start from a photo, a sketch or a PDF",
@@ -112,6 +185,7 @@
     {
       "id": "website",
       "title": "Your website, docs or repository shows plans",
+      "who": "You write a property page, a how-to or project notes, and want the plan in it to stay up to date.",
       "gets": "The drawing is rebuilt from the text, so the two agree.",
       "picture": {
         "src": "/job-pictures/website.svg",
@@ -122,7 +196,7 @@
           "width": 600,
           "height": 1032
         },
-        "alt": "A Markdown note with a plan written in it, its room size 4800x3200 in purple. Next, the web page built from the note: the drawing of that room, with 4800 and 3200 in purple on its dimension lines."
+        "alt": "A Markdown note with a plan written in it, its room size in millimetres, 4800x3200, in purple. Next, the web page built from the note: the drawing of that room, with 4800 and 3200 in purple on its dimension lines."
       },
       "examples": [
         {
@@ -139,6 +213,26 @@
         }
       ],
       "community": [],
+      "steps": [
+        {
+          "text": "Put these two lines in the page's HTML. They draw one of the example plans.",
+          "code": "<script type=\"module\" src=\"https://archlang.uk/arch-plan.js\"></script>\n<arch-plan src=\"https://archlang.uk/examples/one-room.arch\"></arch-plan>",
+          "link": {
+            "text": "What the two lines do",
+            "url": "https://archlang.uk/embed#the-arch-plan-element"
+          }
+        },
+        {
+          "text": "Save that example's text as `plan.arch`, put it on your site next to the page, and write `src=\"plan.arch\"` in the second line.",
+          "link": {
+            "text": "The example's text",
+            "url": "https://archlang.uk/examples/one-room.arch"
+          }
+        },
+        {
+          "text": "In `plan.arch`, change the window's `width 1500` (millimetres) to `width 2000` and reload the page: the drawing has a wider window."
+        }
+      ],
       "start": [
         {
           "text": "Embed a floor plan in a web page",
@@ -150,7 +244,8 @@
     {
       "id": "extend",
       "title": "You want to add something it lacks",
-      "gets": "Your own element or drawing sheet, without a fork.",
+      "who": "You write programs, and your trade has a symbol or a sheet that ArchLang does not draw.",
+      "gets": "Your own element or drawing sheet, without a fork (a copy of ArchLang you would have to keep up to date).",
       "picture": {
         "src": "/job-pictures/extend.svg",
         "width": 1232,
@@ -160,7 +255,7 @@
           "width": 600,
           "height": 1032
         },
-        "alt": "A workshop plan's text with a deskpad line marked in red and the message: Unknown statement \"deskpad\". Next, the same room with a desk outlined in purple, once the deskpad element is added."
+        "alt": "A workshop plan's text with a deskpad line marked in red and the message: Unknown statement \"deskpad\". Next, the same room, with its door and window and a desk outlined in purple, once the deskpad element is added."
       },
       "examples": [
         {
@@ -170,6 +265,29 @@
       ],
       "community": ["archlang-mep", "archlang-roof", "archlang-section", "tree-sitter-archlang-floorplan"],
       "communityUse": "Service sheets, a timber roof frame, building sections and an editor grammar.",
+      "steps": [
+        {
+          "text": "Look through what other people have added; yours may be there.",
+          "link": {
+            "text": "Packages built on ArchLang",
+            "url": "https://archlang.uk/extend"
+          }
+        },
+        {
+          "text": "In an empty folder, with Node.js 18 or later, install the library:",
+          "code": "npm install @chanmeng666/archlang"
+        },
+        {
+          "text": "Save the desk program there as `desk.mjs`, run `node desk.mjs` and open `desk.svg`: the blue outline is an element ArchLang does not have.",
+          "link": {
+            "text": "The desk program",
+            "url": "https://archlang.uk/extend#draw-a-desk"
+          }
+        },
+        {
+          "text": "Change `deep 700` to `deep 900` and run it again: the desk is 900 mm deep. Then draw your own shape in its place."
+        }
+      ],
       "start": [
         {
           "text": "Packages, and how to write your own",

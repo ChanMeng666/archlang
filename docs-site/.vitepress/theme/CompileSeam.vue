@@ -33,6 +33,8 @@ import {
 import { stripHeaderComments } from "./strip-header-comments.js";
 // Every door comes from the one doors file every public surface reads (test/site-doors.test.ts).
 import { agentPrompt, canonicalLine, headline, doors as NO_INSTALL } from "../../../site-shared/doors.json";
+// Who it is for, from the file that holds the five jobs (test/docs-home-copy.test.ts).
+import { whoFor } from "../../../site-shared/jobs.json";
 import CopyBox from "./components/CopyBox.vue";
 
 // The plan sync-docs.mjs read and checked (HOME_PROOFS.hero), without its leading comment: that is
@@ -140,6 +142,8 @@ onBeforeUnmount(() => {
           <p class="category">A declarative language for floor plans.</p>
 
           <p class="tagline">{{ canonicalLine }}</p>
+
+          <p class="who">{{ whoFor }} <a href="/use-cases">See what it's for</a></p>
 
           <p class="actions">
             <!-- vp-raw: VitePress's router takes a click on a link before this handler can, changes the
@@ -338,6 +342,23 @@ onBeforeUnmount(() => {
   font-size: 1.08rem;
   line-height: 1.55;
   color: var(--src-fg);
+}
+.who {
+  margin: 10px 0 0;
+  max-width: 32rem;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  color: var(--src-fg);
+}
+.who a {
+  font-weight: 600;
+  color: var(--plum-deep);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.who a:focus-visible {
+  outline: 2px solid var(--redline);
+  outline-offset: 2px;
 }
 
 .free {
