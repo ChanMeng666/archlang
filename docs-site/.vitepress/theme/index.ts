@@ -19,7 +19,6 @@ import Layout from "./Layout.vue";
 import { defineAsyncComponent, hydrateOnVisible } from "vue";
 import ArchLiveWidget from "./components/ArchLive.vue";
 import SheetGrid from "./SheetGrid.vue";
-import FactsSection from "./FactsSection.vue";
 import WhyCards from "./WhyCards.vue";
 import HowSteps from "./HowSteps.vue";
 import IsIsntTable from "./IsIsntTable.vue";
@@ -41,7 +40,6 @@ export default {
   enhanceApp({ app }) {
     app.component("ArchLive", ArchLive);
     app.component("SheetGrid", SheetGrid);
-    app.component("FactsSection", FactsSection);
     app.component("WhyCards", WhyCards);
     app.component("HowSteps", HowSteps);
     app.component("IsIsntTable", IsIsntTable);

@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   followed by what ArchLang does in plain words. The descriptions of the `@chanmeng666/archlang` and
   `@chanmeng666/archlang-mcp` packages, the VS Code README and `llms.txt` now carry that plain description too, and the line under
   the playground's drawing is the new headline.
+- The docs home page opens on a small plan you can change: set the living room's width, or take a door
+  out, and the drawing, its text and ArchLang's message follow. Below it are five jobs ArchLang is for,
+  each with a picture, examples, where to start and its limit.
 
 ## [1.86.0] - 2026-12-31
 

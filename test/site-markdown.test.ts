@@ -36,11 +36,14 @@ import {
   validateIntent,
 } from "../src/index.js";
 import * as coreModule from "../src/index.js";
+import { stripHeaderComments } from "../docs-site/.vitepress/theme/strip-header-comments.js";
 import { runArch } from "./helpers/cli.js";
 import { mkTmp } from "./helpers/tmp.js";
 // The same, for demos.mjs.
 // @ts-expect-error plain .mjs module without declarations
 import * as demosModule from "../docs-site/demos.mjs";
+// @ts-expect-error plain .js module without declarations
+import { planAt as planAtUntyped } from "../docs-site/.vitepress/theme/home-plan.js";
 // Imported statically, not by a computed specifier like the two below, so that the local gate's
 // import graph runs this file when words.mjs changes; its export is typed where it is used.
 // @ts-expect-error plain .mjs module without declarations
@@ -51,6 +54,8 @@ import * as featuresModule from "../docs-site/features.mjs";
 // The same, for page-pictures.mjs.
 // @ts-expect-error plain .mjs module without declarations
 import * as pagePicturesModule from "../docs-site/page-pictures.mjs";
+
+const planAt = planAtUntyped as (source: string, state: { width: number; door: boolean }) => string;
 
 // Plain `.mjs` modules (no declaration files): loaded by a computed specifier so the
 // typechecker does not need to resolve them.
@@ -141,16 +146,10 @@ suite("furnished flat community comparison", () => {
   });
 });
 
-/**
- * The home hero sync-docs would inject. The real one is an agent-gallery pair, which no test may
- * read (test/agent-gallery.test.ts's isolation law), so this is a stand-in of the same shape on an
- * example: the transform is what is under test, not the pair.
- */
+/** The home hero's plan as sync-docs injects it (HOME_PROOFS.hero), with a stand-in link. */
 const HERO = {
-  id: "one-room",
-  model: "A stand-in model",
-  brief: "A stand-in brief.\nOn two lines.",
-  source: readFileSync("examples/one-room.arch", "utf8").replace(/\r\n/g, "\n"),
+  id: "home-plan",
+  source: readFileSync("docs/lessons/jobs/home-plan.arch", "utf8").replace(/\r\n/g, "\n"),
   link: "https://playground.archlang.uk/#z=stand-in",
 };
 
@@ -231,16 +230,16 @@ const PAGE_PICTURES = pagePictures(
 /** A name as Markdown text: its `_` and `*` are not emphasis. */
 const literal = (s: string): string => s.replace(/[\\*_`]/g, "\\$&");
 
-const render = (src: string, hero: typeof HERO | { [k: string]: unknown } = HERO): string =>
+const render = (src: string): string =>
   siteMarkdown(src, {
     repo: process.cwd(),
     compile,
-    describe,
+    lint,
     encodePlanHash,
     levelSvgName: (name: string, level: number) => `${name}.L${level}.svg`,
     playground: "https://playground.archlang.uk",
     exampleCount: EXAMPLE_COUNT,
-    hero,
+    hero: HERO,
     words: WORDS,
     features: FEATURES,
     demos: DEMOS,
@@ -280,7 +279,7 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
     expect(md).not.toContain("<PagePictures");
   });
 
-  it("the home copy carries the hero, every section and the facts band, in the page's order", () => {
+  it("the home copy carries the hero and every section, in the page's order", () => {
     const md = render("docs-site/index.md");
     const file = JSON.parse(readFileSync("site-shared/doors.json", "utf8"));
     const opening =
@@ -297,31 +296,60 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
     expect(md).toContain(
       `${EXAMPLE_COUNT} example plans, every one compiled and checked in CI · SVG · PDF · DXF · PNG · MIT`,
     );
-    // The hero sync-docs chose: its brief quoted line by line, its model named, its source and link.
-    expect(md).toContain(`The brief below was given to ${HERO.model}`);
-    // The plan is credited to the model and to `archlang finish`, which completed it (SR4b).
-    expect(md).toContain(`written by ${HERO.model}, then completed with \`archlang finish\``);
-    expect(md).toContain(HERO.brief.replace(/^/gm, "> "));
-    expect(md).toContain(HERO.source.trimEnd());
+    // The three ways on: the first moves the plan, so the copy says what to change and what comes back.
+    expect(md).toContain("[Ask your AI for one](/start) · [Put it in your product](/javascript)");
+    expect(md).toContain("Change the width of the living room, 3600,");
+    const shown = stripHeaderComments(HERO.source);
+    expect(shown.startsWith('plan "')).toBe(true);
+    expect(md).toContain(`\`\`\`arch\n${shown.trimEnd()}\n\`\`\``);
+    const without = planAt(shown, { width: 3600, door: false });
+    expect(md).toContain(`Take out the bedroom door and ArchLang says:\n\n> ${lint(without)[0]!.message}\n`);
     expect(md).toContain(`[Open this plan in the Playground](${HERO.link})`);
-    // A fallback hero with no brief gets no quote and no model line.
-    const bare = render("docs-site/index.md", { ...HERO, model: null, brief: null });
-    expect(bare).not.toContain("The brief below was given to");
-    expect(bare).toContain(`The plan below is \`${HERO.id}.arch\``);
     const sections = [
-      "## Same source, plan and 3D preview",
-      "## Why use it",
+      "## What it's for",
       "## How it works",
+      "## Why it exists",
+      "## Same source, plan and 3D preview",
+      "## Built with ArchLang",
       "## Plans written in ArchLang",
       "## What it is, and what it isn't",
-      "## Reads its own plans",
-      "## An interface, not just an image.",
+      "## Start here",
       "## Topics",
     ];
     const at = sections.map((h) => md.indexOf(h));
     for (const [i, pos] of at.entries()) expect(pos, sections[i]).toBeGreaterThan(0);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
-    expect(md).toContain("| Room | Use | Area | Adj. |");
+    // The five jobs: every field of jobs.json, each project's author and licence, and `notFor`.
+    const { jobs, notFor } = JSON.parse(readFileSync("site-shared/jobs.json", "utf8"));
+    const people = JSON.parse(readFileSync("site-shared/community.json", "utf8"));
+    const band = md.slice(md.indexOf("## What it's for"), md.indexOf("## How it works"));
+    const starts = jobs.map((j: { title: string }) => band.indexOf(`### ${j.title}\n`));
+    expect(starts).toHaveLength(5);
+    expect([...starts].sort((a: number, b: number) => a - b)).toEqual(starts);
+    for (const [i, job] of jobs.entries()) {
+      expect(starts[i], job.id).toBeGreaterThan(0);
+      const card = band.slice(starts[i], starts[i + 1]);
+      expect(card, job.id).toContain(`![${job.picture.alt}](${job.picture.src})\n\n${job.gets}\n`);
+      for (const l of [...job.examples, ...job.start]) expect(card, job.id).toContain(`- [${l.text}](${l.url})`);
+      for (const name of job.community) {
+        const e = people.community.find((x: { name: string }) => x.name === name);
+        expect(card, name).toContain(`[${literal(name)}](${e.page}) by ${literal(e.author)} (${e.licence})`);
+      }
+      const note = job.community.length > 1 ? people.communityNote : people.entryNote;
+      if (job.community.length > 0) expect(card, job.id).toContain(`${job.communityUse} ${note}`);
+      expect(card, job.id).toContain(`**Limit.** ${job.limit}`);
+    }
+    expect(band.trimEnd().endsWith(notFor)).toBe(true);
+    // What the two dropped bands said that is still useful, in the first job.
+    const app = band.slice(starts[0], starts[1]);
+    expect(app).toContain("#### How an agent uses it");
+    expect(app).toMatch(/describe city-apartment\.arch --json\n\{ "rooms": \d+,/);
+    expect(app).toContain("[one-page spec](/spec)");
+    // Why it exists opens on doors.json's line; the last band is every way in.
+    expect(md).toContain(`## Why it exists\n\n${file.whyLine}\n\n- **Exact.**`);
+    const start = md.slice(md.indexOf("## Start here"), md.indexOf("## Topics"));
+    expect(start.match(/^### /gm)).toHaveLength(file.order.docsHome.length);
+    expect(start).toContain(file.doors.claudeai.url);
     expect(md).toContain("**Limits.** Plan drawings only");
     expect(md).toMatch(
       /\[!\[[^\]]*independent community package[^\]]*\]\(\/community\/furnished-flat-mep\.svg\)\]\(\/extend#community-packages\)/,
@@ -331,7 +359,7 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
     );
     // How: the four step tiles in HowSteps.vue's order (titles and bodies, RM9.236 (3)), then the
     // formats line with its PNG nuance.
-    const how = md.slice(md.indexOf("## How it works"), md.indexOf("## Built with ArchLang"));
+    const how = md.slice(md.indexOf("## How it works"), md.indexOf("## Why it exists"));
     const howVue = readFileSync("docs-site/.vitepress/theme/HowSteps.vue", "utf8");
     const steps = [...howVue.matchAll(/title: "([^"]+)",\s*body: "([^"]+)",/g)].map((m) => [m[1]!, m[2]!]);
     expect(steps).toHaveLength(4);
@@ -343,7 +371,7 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
     expect(how).toContain("[New to these words? See them in pictures →](/words)");
     // And the one beside it, to what it can do in pictures.
     expect(how).toContain("[See what it can do, in pictures →](/features)");
-    // Built with ArchLang: between How and the gallery, every community.json entry with its author,
+    // Built with ArchLang: between the 3D band and the gallery, every community.json entry with its author,
     // the note verbatim, and the listings.
     const community = JSON.parse(readFileSync("site-shared/community.json", "utf8"));
     const built = md.slice(md.indexOf("## Built with ArchLang"), md.indexOf("## Plans written in ArchLang"));
@@ -374,9 +402,9 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
   it("the home copy's 3D band: the package's lines, the plan beside its poster, the replay and a link opening in 3D", () => {
     const md = render("docs-site/index.md");
     const lines = previewLines(process.cwd());
-    const band = md.slice(md.indexOf(`## ${lines.title}\n`), md.indexOf("## Why use it"));
+    const band = md.slice(md.indexOf(`## ${lines.title}\n`), md.indexOf("## Built with ArchLang"));
     expect(band.length).toBeGreaterThan(0);
-    // Right after the hero: the hero's playground link, then the band.
+    // After the hero and its playground link.
     expect(md.indexOf(`[Open this plan in the Playground](${HERO.link})`)).toBeLessThan(md.indexOf(band));
     const a = threeDAssets(process.cwd()).find((x) => x.name === HOME_3D_PLAN)!;
     expect(band).toContain(lines.rest);
@@ -569,7 +597,7 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
       const md = siteMarkdown("page.md", {
         repo,
         compile,
-        describe,
+        lint,
         encodePlanHash,
         levelSvgName: () => "",
         playground: "",
@@ -629,7 +657,7 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
       const md = siteMarkdown("page.md", {
         repo,
         compile,
-        describe,
+        lint,
         encodePlanHash,
         levelSvgName: () => "",
         playground: "",

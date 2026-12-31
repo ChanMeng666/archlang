@@ -190,10 +190,9 @@ describe("the plans come from the 3D manifest", () => {
 });
 
 describe("where the 3D preview sits on the site", () => {
-  it("the band comes right after the hero, before the Why cards", () => {
+  it("the band comes right after the Why cards, before the community (value-first § 4)", () => {
     const home = read("docs-site/index.md");
-    const body = home.replace(/^---\n[\s\S]*?\n---\n/, "").trim();
-    expect(body.startsWith("<SameSource />\n\n<WhyCards />")).toBe(true);
+    expect(home).toContain("\n<WhyCards />\n\n<SameSource />\n\n<BuiltWith />\n");
     expect(read(`${THEME}/home.css`)).toContain(".VPHome .vp-doc .same-source,");
   });
 

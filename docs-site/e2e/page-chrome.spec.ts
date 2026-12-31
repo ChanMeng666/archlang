@@ -16,18 +16,17 @@
  *    over the title block answers the only question that matters — is anything from the
  *    aside on top of it?
  *
- * 2. THE HERO TELLS BRIEF → SOURCE → PLAN. `CompileSeam.vue` opens on a real agent-gallery
- *    brief in a chat bubble, then streams the agent's ArchLang and paints the sheet as each
- *    line compiles, and the whole run settles within eight seconds. `stripHeaderComments`
- *    narrows what the ANIMATION streams; the file and its `#z=` permalink are untouched
- *    (byte-compared in homepage-links.spec.ts; the two specs pull in opposite directions on
- *    purpose).
+ * 2. THE HERO'S PLAN MOVES WHEN A VISITOR MOVES IT, AND ONLY THEN. `CompileSeam.vue` draws a small
+ *    plan with the real compile() from the text under it. Two controls change that text; the page
+ *    marks what changed, says the compiler's own message, and keeps every box where it was. With no
+ *    JavaScript the same plan is there, complete, without the controls.
  *
  * Deliberately UNTAGGED (no `@prod`): both assert the state of the LOCAL build, and
  * against a lagging production deploy a red here would mean nothing.
  */
-import { expect, test } from "@playwright/test";
-import { type HomeHero, homeHero } from "./fixtures.js";
+import { expect, type Page, test } from "@playwright/test";
+import { srcFromHash } from "../../playground/src/share.js";
+import { type HomeHero, homeHero, hydrated } from "./fixtures.js";
 
 /** Desktop widths where the aside is displayed at all (VitePress shows it from 1280). */
 const WIDE = [
@@ -140,122 +139,134 @@ test.describe("the On this page outline is bounded by its own column", () => {
   });
 });
 
-test.describe("the hero tells brief → source → plan, and finishes inside eight seconds", () => {
-  // The pair the hero streams, as the build emitted it (home-data.js). The gallery behind it is not
-  // pinned corpus, so this compares the page with the build, never with the gallery's files.
+test.describe("the hero's plan", () => {
   // Read when the block runs, not at collection: home-data.js exists only after a docs build, and
   // the nightly `@prod` job builds nothing yet Playwright loads this file before it applies `--grep`.
   let HERO!: HomeHero;
-  let SOURCE!: string;
   test.beforeAll(() => {
     HERO = homeHero();
-    SOURCE = HERO.source.replace(/\r\n/g, "\n");
   });
 
-  test("the final state is server-rendered: the brief, the whole plan, the drawing", async ({ page }) => {
-    // Reduced motion is the state a visitor who asked for no motion sees, and it is also the
-    // SSR state: compile() is isomorphic, so the server renders the settled hero.
+  const hero = (page: Page) => {
+    const at = page.locator(".seam-hero");
+    return {
+      size: at.getByRole("slider", { name: "Living width" }),
+      door: at.locator(".door-toggle"),
+      drawing: at.locator(".sheet__svg"),
+      changed: at.locator(".sheet__svg text.is-changed"),
+      flagged: at.locator(".sheet__svg .is-flagged"),
+      message: at.locator(".verdict__text"),
+      code: at.locator(".code code"),
+      live: at.locator(".sheet__live [aria-live]"),
+      open: at.locator(".sheet__open"),
+    };
+  };
+
+  test("with no JavaScript the first screen is the whole plan, its text and no dead control", async ({ browser }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1280, height: 800 } });
+    const page = await context.newPage();
+    await page.goto("/");
+    const h = hero(page);
+    await expect(h.drawing.locator("svg")).toBeVisible();
+    await expect(h.drawing).toContainText("Bedroom");
+    const text = (await h.code.textContent()) ?? "";
+    expect(text.startsWith('plan "')).toBe(true);
+    expect(HERO.source.endsWith(text), "the text shown is the file's, without its opening comment").toBe(true);
+    await expect(h.message).toHaveText("No problems found.");
+    await expect(page.locator(".seam-hero .controls")).toBeHidden();
+    // "See it move" is a link to the plan it cannot move.
+    await expect(page.locator(".action--main")).toHaveAttribute("href", "#hero-plan");
+    await expect(page.locator("#hero-plan")).toBeVisible();
+    await context.close();
+  });
+
+  test("the keyboard changes the size: the numbers are marked in the text and the drawing", async ({ page }) => {
+    await page.goto("/");
+    await hydrated(page);
+    const h = hero(page);
+    await expect(h.changed).toHaveCount(0);
+    const before = (await h.drawing.textContent()) ?? "";
+    await h.size.focus();
+    await page.keyboard.press("ArrowRight");
+    const width = await h.size.inputValue();
+    await expect(h.size).toHaveAttribute("aria-valuetext", `${width} mm`);
+    await expect(h.code.locator(".knob.is-changed")).toHaveText(width);
+    // The dimension and the room's area, and nothing else.
+    await expect(h.changed).toHaveCount(2);
+    const marked = await h.changed.allTextContents();
+    expect(marked).toContain(width);
+    for (const word of marked) expect(before).not.toContain(word);
+    await expect(h.live).toContainText(`${width} mm wide`);
+    // The link opens the plan as it stands.
+    expect(await srcFromHash(new URL((await h.open.getAttribute("href"))!).hash)).toBe(await h.code.textContent());
+    await page.keyboard.press("ArrowLeft");
+    await expect(h.changed).toHaveCount(0);
+    await expect(h.open).toHaveAttribute("href", HERO.link);
+  });
+
+  test("the door comes out and goes back, with the compiler's own message, and nothing moves", async ({ page }) => {
+    await page.goto("/");
+    await hydrated(page);
+    await page.evaluate(() => document.fonts.ready);
+    const h = hero(page);
+    const boxes = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll(".seam-hero :is(.sheet__svg, .controls, .door-toggle, .verdict, .code)")].map(
+          (e) => {
+            const r = e.getBoundingClientRect();
+            return [r.x, r.y, r.width, r.height].map(Math.round).join(" ");
+          },
+        ),
+      );
+    const at = await boxes();
+    await h.door.focus();
+    await page.keyboard.press("Enter");
+    await expect(h.message).toHaveText(HERO.finding.message);
+    await expect(h.flagged).toHaveCount(1);
+    await expect(h.code).toContainText("# door between");
+    await expect(h.live).toContainText("has no door or opening");
+    await expect(page.getByRole("button", { name: "Put the bedroom door back" })).toBeFocused();
+    expect(await boxes()).toEqual(at);
+    await page.keyboard.press("Enter");
+    await expect(h.message).toHaveText("No problems found.");
+    await expect(h.flagged).toHaveCount(0);
+  });
+
+  test("nothing plays by itself; See it move plays once and leaves the focus on the size", async ({ page }) => {
+    await page.goto("/");
+    await hydrated(page);
+    const h = hero(page);
+    const written = await h.size.inputValue();
+    await page.waitForTimeout(1200);
+    expect(await h.size.inputValue()).toBe(written);
+    await page.getByRole("link", { name: "See it move" }).click();
+    await expect(h.size).toBeFocused();
+    const max = (await h.size.getAttribute("max"))!;
+    await expect(h.size).toHaveValue(max);
+    await page.waitForTimeout(800);
+    expect(await h.size.inputValue(), "the demonstration ends where it arrives").toBe(max);
+    await expect(h.live).toContainText(`${max} mm wide`);
+  });
+
+  test("under reduced motion the change is one step", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
-    await expect(page.locator(".seam-hero")).toHaveAttribute("data-phase", "settled");
-    await expect(page.locator(".code-chrome__status")).toHaveText("compiled");
-    if (HERO.brief) await expect(page.locator(".chat__bubble")).toHaveText(HERO.brief.trim());
-    else await expect(page.locator(".chat__bubble"), "a fallback hero has no brief to show").toHaveCount(0);
-    const typed = (await page.locator(".code-pre code").textContent()) ?? "";
-    expect(typed.trimStart().startsWith('plan "')).toBe(true);
-    // The header comment stays in the file and out of the stream.
-    expect(typed).not.toContain(SOURCE.split("\n")[0]!);
-    await expect(page.locator(".sheet__svg svg")).toBeVisible();
-    await page.waitForTimeout(1200);
-    await expect(page.locator(".seam-hero"), "reduced motion must never start the run").toHaveAttribute(
-      "data-phase",
-      "settled",
-    );
-  });
-
-  test("the run opens on the brief bubble, then streams the source, then settles within 8 s", async ({ page }) => {
-    // Record every phase change with its time, and what the source pane held at that moment.
-    await page.addInitScript(() => {
-      type Mark = { phase: string; t: number; typed: number; bubble: boolean };
-      const marks: Mark[] = [];
-      (window as unknown as { __phases: Mark[] }).__phases = marks;
-      const watch = () => {
-        const hero = document.querySelector(".seam-hero");
-        if (!hero) return requestAnimationFrame(watch);
-        const note = () =>
-          marks.push({
-            phase: hero.getAttribute("data-phase") ?? "",
-            t: performance.now(),
-            typed: (document.querySelector(".code-pre code")?.textContent ?? "").length,
-            bubble: !!document.querySelector(".chat__bubble")?.textContent?.trim(),
-          });
-        note();
-        new MutationObserver(note).observe(hero, { attributes: true, attributeFilter: ["data-phase"] });
-      };
-      requestAnimationFrame(watch);
+    await hydrated(page);
+    const h = hero(page);
+    await page.evaluate(() => {
+      const seen: string[] = [];
+      (window as unknown as { __seen: string[] }).__seen = seen;
+      const at = document.querySelector(".size__label strong")!;
+      new MutationObserver(() => seen.push(at.textContent ?? "")).observe(at, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+      });
     });
-    await page.goto("/");
-    await page.waitForFunction(
-      () => {
-        const m = (window as unknown as { __phases: { phase: string }[] }).__phases;
-        return m.some((x) => x.phase === "brief") && m[m.length - 1]!.phase === "settled";
-      },
-      null,
-      { timeout: 20_000 },
-    );
-    const marks = await page.evaluate(
-      () =>
-        (window as unknown as { __phases: { phase: string; t: number; typed: number; bubble: boolean }[] }).__phases,
-    );
-    const brief = marks.find((m) => m.phase === "brief")!;
-    const typing = marks.find((m) => m.phase === "typing" && m.t >= brief.t)!;
-    const settled = marks.filter((m) => m.phase === "settled" && m.t > brief.t).pop()!;
-    expect(brief.typed, "the brief must arrive alone, before any source").toBe(0);
-    expect(brief.bubble).toBe(!!HERO.brief);
-    expect(typing.t).toBeGreaterThan(brief.t);
-    expect(settled.t - brief.t, "the whole run must finish within 8 s").toBeLessThan(8000);
-  });
-
-  test("the first characters streamed are `plan`, not a comment", async ({ page }) => {
-    await page.goto("/");
-    await page.waitForFunction(
-      () => {
-        const t = document.querySelector(".code-pre code")?.textContent ?? "";
-        return t.length > 0 && t.length < 400;
-      },
-      null,
-      { timeout: 20_000 },
-    );
-    const head = (await page.locator(".code-pre code").textContent()) ?? "";
-    expect(head.startsWith("plan"), `the hero began streaming "${head.slice(0, 40)}…"`).toBe(true);
-  });
-
-  test("the drawing is back on the sheet soon after the source starts", async ({ page }) => {
-    // The SSR'd page carries the final SVG and play() blanks it, so "an svg exists" proves
-    // nothing: watch for the blank, then for the re-ink.
-    await page.addInitScript(() => {
-      const s = { blanked: null as number | null, reInk: null as number | null };
-      (window as unknown as { __ink: typeof s }).__ink = s;
-      const tick = () => {
-        const host = document.querySelector(".sheet__svg");
-        if (host && !host.querySelector("svg")) {
-          if (s.blanked === null) s.blanked = performance.now();
-        } else if (host && s.blanked !== null && s.reInk === null) {
-          s.reInk = performance.now();
-        }
-        if (s.reInk === null) requestAnimationFrame(tick);
-      };
-      requestAnimationFrame(tick);
-    });
-    await page.goto("/", { waitUntil: "commit" });
-    await page.waitForFunction(
-      () => (window as unknown as { __ink: { reInk: number | null } }).__ink.reInk !== null,
-      null,
-      { timeout: 20_000 },
-    );
-    const ink = await page.evaluate(() => (window as unknown as { __ink: { blanked: number; reInk: number } }).__ink);
-    // The brief holds the sheet blank for under a second; the first statements then draw.
-    expect(ink.reInk - ink.blanked, "the sheet stayed empty too long after the hero rewound").toBeLessThan(3000);
+    await page.getByRole("link", { name: "See it move" }).click();
+    const max = (await h.size.getAttribute("max"))!;
+    await expect(h.size).toHaveValue(max);
+    expect(await page.evaluate(() => (window as unknown as { __seen: string[] }).__seen)).toEqual([`${max} mm`]);
   });
 });
 

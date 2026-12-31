@@ -260,7 +260,7 @@ _A one-bedroom laneway cottage, furnished room by room._
 
 The signature example: a one-bedroom laneway cottage of **3 rooms and 48.75 m²**
 (Living / Kitchen 27.3, Bedroom 13.2, Bath 8.25) with **4 doors and 4 windows**, on a
-7.5 × 6.5 m footprint. It is the plan the home page's hero types out.
+7.5 × 6.5 m footprint.
 
 Nothing in it is positioned by hand. Every opening is pinned to a run distance along a
 named wall (`on w_lane at 2100`), every fixture resolves against a room or the wall behind

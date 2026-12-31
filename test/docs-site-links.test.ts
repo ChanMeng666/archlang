@@ -960,9 +960,9 @@ describe("hrefs hard-coded in the site's HTML and Vue sources", () => {
   });
 
   it("the pages a component renders on come from the pages, Layout.vue's slots and imports", () => {
-    // `/` names <HowSteps />, which imports DoorsCard (`id="ways-in"`); CompileSeam sits in
+    // `/` names <StartHere />, which imports DoorsCard (`id="ways-in"`); CompileSeam sits in
     // Layout's `#home-hero-before` slot, so only the `layout: home` page renders it.
-    expect([...componentsOn("/")]).toEqual(expect.arrayContaining(["HowSteps", "DoorsCard", "CompileSeam"]));
+    expect([...componentsOn("/")]).toEqual(expect.arrayContaining(["StartHere", "DoorsCard", "CompileSeam"]));
     expect(componentsOn("/reference").has("CompileSeam")).toBe(false);
     expect(componentsOn("/reference").has("TitleBlockFooter")).toBe(true);
     expect(pagesOf(`${THEME}/CompileSeam.vue`).map((h) => h.page)).toEqual(["/"]);

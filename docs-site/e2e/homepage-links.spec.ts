@@ -2,8 +2,8 @@
  * The home page's drawings are DOORS into the playground, and its two primaries are on the
  * first screen.
  *
- * Every plan pictured on the landing page (the hero's agent-gallery pair, the home gallery and
- * the "Reads its own plans" band) carries an "Open in Playground" link whose `#z=` payload is
+ * Every plan pictured on the landing page (the hero's plan, the 3D band and the home gallery)
+ * carries an "Open in Playground" link whose `#z=` payload is
  * minted at BUILD time by `docs-site/sync-docs.mjs` (reusing `scripts/gen-permalink.mjs`'s
  * `encodePlanHash`). Nothing in a browser would notice if that map went stale or a card pointed
  * at a plan it is not showing, so this decodes every real href through the PLAYGROUND's own
@@ -48,10 +48,7 @@ const PROMPT: string = DOORS_FILE.agentPrompt.join("\n");
 const GALLERY_PLANS = [
   ...read(...THEME, "HomeGallery.vue").matchAll(/\{ example: "([^"]+)", caption: "[^"]+" \}/g),
 ].map((m) => m[1]!);
-/** The facts band's plan, from FactsSection.vue. */
-const FACTS_PLAN = /const PLAN = "([^"]+)"/.exec(read(...THEME, "FactsSection.vue"))![1]!;
-/** The hero as the build emitted it (home-data.js): an agent-gallery pair, or its fallback. The
- *  gallery is not pinned corpus, so the hero is checked against the build, never its files. */
+/** The hero's plan as the build emitted it (home-data.js). */
 // A function, not a constant: the generated home-data.js exists only after a docs build, and the
 // nightly `@prod` job builds nothing yet Playwright loads this file before it applies `--grep`.
 const HERO = () => homeHero();
@@ -65,7 +62,7 @@ const SWAP_PLANS = GALLERY_PLANS.filter((p) => ASSETS_3D.some((a) => a.name === 
  *  publishes it (its import-free twin when it has one; card SR2). The home page shows the
  *  showcase set since card SR4. */
 const exampleSource = (name: string) => read(standaloneFile(ROOT, name));
-const heroSource = () => HERO().source.replace(/\r\n/g, "\n");
+const heroSource = () => read(HERO().file);
 
 async function decode(href: string | null): Promise<string | null> {
   expect(href, "a playground link must be a real href, not a click handler").toBeTruthy();
@@ -126,16 +123,15 @@ test.describe("every home-page drawing opens its own plan in the playground", ()
     expect(GALLERY_PLANS.length).toBeGreaterThanOrEqual(6);
     expect(GALLERY_PLANS.length).toBeLessThanOrEqual(8);
     expect(HERO().id).toBeTruthy();
-    expect(FACTS_PLAN).toBeTruthy();
   });
 
   test("each `#z=` href decodes to the plan the page pictures beside it", async ({ page }) => {
     await page.goto("/");
     const links = page.locator('a[href*="playground.archlang.uk/#z="]');
-    // the hero sheet + the 3D band + one per gallery plan + the facts band
-    await expect(links).toHaveCount(1 + 1 + GALLERY_PLANS.length + 1);
+    // the hero's plan + the 3D band + one per gallery plan
+    await expect(links).toHaveCount(1 + 1 + GALLERY_PLANS.length);
 
-    expect(await decode(await page.locator(".seam-hero .sheet__ctl--open").getAttribute("href"))).toBe(heroSource());
+    expect(await decode(await page.locator(".seam-hero .sheet__open").getAttribute("href"))).toBe(heroSource());
     // The 3D band pictures BAND's drawing and opens that plan, on the 3D preview (`&3d`).
     const band = page.locator(".same-source");
     // The plan's drawing alone (sync-docs' HOME_DRAWINGS, card SR4c), not its A3 sheet.
@@ -145,7 +141,6 @@ test.describe("every home-page drawing opens its own plan in the playground", ()
     const bandHref = await band.locator(".same-source__open").getAttribute("href");
     expect(bandHref?.endsWith(`&${VIEW3D_PARAM}`), `${bandHref} must open the 3D preview`).toBe(true);
     expect(await decode(bandHref)).toBe(exampleSource(BAND.name));
-    expect(await decode(await page.locator(".facts__open").getAttribute("href"))).toBe(exampleSource(FACTS_PLAN));
 
     const items = page.locator(".home-gallery__item");
     await expect(items).toHaveCount(GALLERY_PLANS.length);
@@ -243,8 +238,10 @@ test.describe("every home-page drawing opens its own plan in the playground", ()
 });
 
 /**
- * The front door: both primaries (ChatGPT and the agent prompt, PS-D2) are visible WITHOUT
- * scrolling at the two viewports peers are judged at, and the home never scrolls sideways.
+ * The front door. "See it move" and the plan it moves are on the first screen at the two viewports
+ * peers are judged at (value-first § 3, card RM9.872). Both primaries (ChatGPT and the agent prompt,
+ * PS-D2) are there too on a desktop screen; on a phone they come right below the plan. The home
+ * never scrolls sideways.
  */
 async function bottomOf(page: Page, selector: string): Promise<number> {
   const box = await page.locator(selector).boundingBox();
@@ -265,11 +262,13 @@ test("the contrast check reads the nested label on a filled home action", async 
 });
 
 test.describe("home above the fold", () => {
-  for (const [width, height] of [
-    [1280, 800],
-    [390, 844],
+  for (const [width, height, primaries] of [
+    [1280, 800, "above the fold"],
+    [390, 844, "right below the plan"],
   ] as const) {
-    test(`both primaries are above the fold at ${width}x${height}`, async ({ page }) => {
+    test(`the plan and its controls are above the fold, both primaries ${primaries}, at ${width}x${height}`, async ({
+      page,
+    }) => {
       await page.setViewportSize({ width, height });
       await page.goto("/");
       const chatgpt = page.locator(".primary--chatgpt");
@@ -280,8 +279,16 @@ test.describe("home above the fold", () => {
       await expect(prompt.locator(".primary__title")).toHaveText("Copy the prompt for your agent");
       expect((await prompt.locator(".copybox__text").textContent())?.trim()).toBe(PROMPT);
       await expect(prompt.getByRole("button", { name: "Copy the prompt for your agent" })).toBeVisible();
-      for (const sel of [".primary--chatgpt", ".primary--prompt"]) {
+      const first = [".action--main", ".seam-hero .sheet__svg", ".seam-hero .controls"];
+      if (primaries === "above the fold") first.push(".primary--chatgpt", ".primary--prompt");
+      for (const sel of first) {
         expect(await bottomOf(page, sel), `${sel} ends inside the first screen`).toBeLessThanOrEqual(height);
+      }
+      if (primaries !== "above the fold") {
+        // The next thing under the plan's own pane.
+        const under = (await chatgpt.boundingBox())!.y - (await bottomOf(page, ".pane--sheet"));
+        expect(under).toBeGreaterThanOrEqual(0);
+        expect(under).toBeLessThanOrEqual(40);
       }
       // Equal weight: the two cards are the same width at both viewports.
       const [a, b] = [await chatgpt.boundingBox(), await prompt.boundingBox()];
