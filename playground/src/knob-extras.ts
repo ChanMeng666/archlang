@@ -4,9 +4,11 @@
  * asks for it whenever it builds its rows, which it does for any plan it is given, knobs or not,
  * so the chunk is fetched once the first plan has compiled.
  *
- * - A number input beside each slider with the slider's `min`, `max` and `step`. A value outside
- *   them (or between two steps) is refused with its bounds on the row, never clamped; a valid one
- *   goes through the very path a slider let go on takes (`commit`), so the plan is the same bytes.
+ * - A number input beside each slider with the slider's `min`, `max` and `step`, in the place of the
+ *   plain value (card RM9.884): one number per row, read and changed in the same box. A value outside
+ *   the bounds (or between two steps) is refused with them on the row, never clamped, and the refusal
+ *   says the value the plan keeps; a valid one goes through the very path a slider let go on takes
+ *   (`commit`), so the plan is the same bytes.
  * - After a gesture ends (slider let go, value confirmed, Reset) the readout lists the rooms whose
  *   area changed against the version the gesture started from (knob-delta.ts, from the two
  *   `describe()` summaries the page already has). It is cleared when the next gesture starts, so an
@@ -19,6 +21,8 @@ import type { Knob } from "./knobs.js";
 export interface KnobRow {
   /** The slider; its parent is the knob's row. */
   input: HTMLInputElement;
+  /** The value as plain text, on screen until the row has its number input. */
+  out: HTMLElement;
 }
 
 export interface Extras {
@@ -71,8 +75,9 @@ export function mountExtras(panel: HTMLElement, commit: (name: string, value: nu
     build(knobs, rows) {
       inputs.clear();
       for (const k of knobs) {
-        const row = rows.get(k.name)?.input.parentElement;
-        if (!row) continue;
+        const parts = rows.get(k.name);
+        const row = parts?.input.parentElement;
+        if (!parts || !row) continue;
         // Idempotent: a build on rows that already have inputs replaces them, never adds a second.
         for (const old of row.querySelectorAll(".knob-numbox, .knob-err")) old.remove();
         const id = `knob-num-${k.name}`;
@@ -93,11 +98,15 @@ export function mountExtras(panel: HTMLElement, commit: (name: string, value: nu
         err.setAttribute("role", "alert");
         err.dataset.knobErr = k.name;
         const entry = { input, err, sent: input.value };
+        const unit = knobInputUnit(k);
         const confirm = () => {
           if (input.value === entry.sent) return;
           entry.sent = input.value;
           const verdict = checkKnobInput(k, input.value);
-          if (!verdict.ok) return refuse(k.name, verdict.message);
+          if (!verdict.ok) {
+            const kept = `${parts.input.value}${unit && ` ${unit}`}`;
+            return refuse(k.name, `${verdict.message} The plan keeps ${kept}.`);
+          }
           accept(k.name);
           commit(k.name, verdict.value);
         };
@@ -110,7 +119,6 @@ export function mountExtras(panel: HTMLElement, commit: (name: string, value: nu
         input.addEventListener("keydown", (e) => {
           if ((e as KeyboardEvent).key === "Enter") confirm();
         });
-        const unit = knobInputUnit(k);
         const wrap = document.createElement("span");
         wrap.className = "knob-numbox";
         wrap.append(input);
@@ -121,6 +129,7 @@ export function mountExtras(panel: HTMLElement, commit: (name: string, value: nu
           wrap.append(u);
         }
         row.append(wrap, err);
+        parts.out.hidden = true;
         inputs.set(k.name, entry);
       }
     },

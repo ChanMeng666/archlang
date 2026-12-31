@@ -361,7 +361,8 @@
 /* One row, whatever the plan (ruling PG-D6): a long line (a storey's "· level 1" at a phone's
    width, card SR4c) is cut with an ellipsis instead of wrapping, so the stage's foot, and the stage
    above it, keep their height from plan to plan. The names of the other spaces give way before the
-   area does; the whole line is still the element's text, and focus shows it. */
+   area does, and why they are no rooms before that; the whole line is still the element's text, and
+   focus shows it. */
 .facts .facts-line {
   min-width: 0;
   max-width: 100%;
@@ -396,6 +397,10 @@
   /* The count sits between the spans as a text node, so the names are the second span. */
   .facts-line[data-area]:not(:focus) > span:nth-of-type(2) {
     flex-shrink: 1000;
+  }
+  /* Why the other spaces are no rooms takes what the rest leaves, and never a pixel of it. */
+  .facts-line[data-area]:not(:focus) > span:nth-of-type(4) {
+    flex: 1 1 0;
   }
   /* Any share of the cut, however small, would put an ellipsis on the area. */
   .facts-line[data-area]:not(:focus) > span:nth-of-type(2):not(:empty) + span {
@@ -436,7 +441,7 @@
 .facts .facts-line[tabindex]:focus {
   position: absolute;
   inset: auto 0 0;
-  z-index: 2;
+  z-index: 8; /* over the number panel and the tip, which stand on the row */
   background: var(--paper-panel);
   white-space: normal;
   overflow-wrap: anywhere;
@@ -717,10 +722,9 @@
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-/* The exact value beside a slider (knob-extras.ts), its refusal, and the area readout. */
+/* The exact value beside a slider, in the place of `.knob-value` (knob-extras.ts), its refusal, and
+   the area readout. */
 .knob-numbox {
-  grid-column: 1 / -1;
-  justify-self: end;
   display: inline-flex;
   align-items: baseline;
   gap: 4px;

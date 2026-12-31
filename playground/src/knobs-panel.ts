@@ -1,5 +1,5 @@
 /**
- * The Knobs panel: one slider per knob of the plan on screen (knobs.ts), in the drawing's
+ * The "Change a number" panel: one slider per knob of the plan on screen (knobs.ts), in the drawing's
  * lower-left corner (a bottom sheet on a phone). A native `<details>`, so it folds with a click or
  * the keyboard; each slider is a native `<input type=range>` with its own `<label>`.
  *
@@ -64,7 +64,7 @@ interface KnobsPanelOpts {
 /** How long a moving slider waits before the plan is compiled again. */
 const DRAG_DEBOUNCE_MS = 120;
 /** What a disabled panel says. */
-export const KNOBS_STALE_NOTE = "Fix the source to use knobs";
+export const KNOBS_STALE_NOTE = "Fix the source to change these numbers";
 
 /** The exact-value input and readout, fetched once; a failed fetch is tried again on the next build. */
 const loadExtras = lazyOnce(() => import("./knob-extras.js"));
@@ -130,8 +130,8 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
   function build() {
     list.replaceChildren();
     rows.clear();
-    // Count plus a quiet drag cue so a first open of a knobs plan is self-explaining (RM9.238).
-    summary.textContent = `Knobs (${knobs.length}) · drag a number`;
+    // What the panel is for, in plain words, and how many numbers it has (RM9.238, RM9.884).
+    summary.textContent = `Change a number (${knobs.length})`;
     for (const k of knobs) {
       const id = `knob-${k.name}`;
       const row = document.createElement("div");
@@ -162,6 +162,7 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
       // Drag discoverability (RM9.238): a clear handle cue on every slider.
       input.title = "Drag to change this number and watch the plan redraw";
       input.setAttribute("aria-description", "Draggable. Drag to change this number and watch the plan redraw.");
+      // The value until the number input is there (knob-extras.ts puts it in this one's place).
       const out = document.createElement("output");
       out.className = "knob-value";
       out.htmlFor = id;
