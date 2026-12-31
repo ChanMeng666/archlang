@@ -1,0 +1,39 @@
+# The flat of examples/showcase/renovation.arch before its works, as that plan's header describes it:
+# a separate kitchen, dining room and living room, a second bedroom off the hall, and a store. The
+# walls between the kitchen, the dining room and the living room are the two that plan demolishes.
+# Not an example: only the renovation job's picture reads it (docs-site/job-pictures.mjs).
+plan "Flat 14, Elm Court: before the works" {
+  units mm
+  grid 50
+  paper A3 portrait
+  scale 1:125
+
+  room id=r_kitchen at (0,0) size 3400x3400 label "Kitchen" uses kitchen
+  room id=r_dining at (0,3400) size 3400x4100 label "Dining" uses dining
+  room id=r_living at (3400,3900) size 3000x3600 label "Living" uses living
+  room id=r_hall polygon (3400,0) (5400,0) (5400,2700) (11400,2700) (11400,3900) (3400,3900) label "Hall" uses hall
+  room id=r_bath at (5400,0) size 3000x2700 label "Bath" uses bath
+  room id=r_store at (8400,0) size 3000x2700 label "Store" uses storage
+  room id=r_bed2 at (6400,3900) size 2000x3600 label "Bed 2" uses bedroom
+  room id=r_bed at (8400,3900) size 3000x3600 label "Bed 1" uses bedroom
+
+  walls from rooms exterior 300 partition 100
+
+  door id=d_front on r_hall.top at 1000 from start width 1000 swing inward
+  door between r_hall and r_kitchen at 2800 from start width 800 swing into r_kitchen
+  door between r_kitchen and r_dining at 1700 from start width 800 swing into r_dining
+  door between r_hall and r_living at 700 from start width 800 swing into r_living
+  door between r_hall and r_bath at 600 from r_bath.left width 800 swing into r_bath
+  door between r_hall and r_store at 600 from start width 800 swing into r_store
+  door between r_hall and r_bed2 at 1350 from start width 800 swing into r_bed2
+  door between r_hall and r_bed at 550 from start width 800 hinge near end swing into r_bed
+  door glazed_sliding on r_living.bottom at 1500 from start width 2400
+
+  window on r_kitchen.top at 2400 from start width 700
+  window on r_kitchen.left at 1800 from start width 800
+  window on r_dining.left at 1900 from start width 1400
+  window on r_bath.top at 2300 from start width 800
+  window on r_store.top at 1800 from start width 800
+  window on r_bed2.bottom at 1500 from start width 600
+  window on r_bed.bottom at 1500 from start width 1400
+}

@@ -283,8 +283,11 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
   it("the home copy carries the hero, every section and the facts band, in the page's order", () => {
     const md = render("docs-site/index.md");
     const file = JSON.parse(readFileSync("site-shared/doors.json", "utf8"));
-    expect(md.startsWith("# Designs that compile.\n\nA declarative language for floor plans.\n\n")).toBe(true);
-    expect(md).toContain(file.canonicalLine);
+    const opening =
+      "# Floor plans your AI can write, and you can check.\n\nA declarative language for floor plans.\n\n";
+    expect(md.startsWith(`${opening}${file.canonicalLine}\n\n`)).toBe(true);
+    // The headline is printed once.
+    expect(md.split(file.headline)).toHaveLength(2);
     // Both primaries, with their doors.json values.
     expect(md).toContain("**Use it in ChatGPT:**");
     expect(md).toContain(file.doors.chatgpt.url);

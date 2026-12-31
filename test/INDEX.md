@@ -893,6 +893,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/site-datum.test.ts` — `site { … datum <mm> "<system>" }` (BW15.1, issue #1106): ±0's absolute elevation and its vertical datum's name, a label. Imports `src/index.ts`, `src/parser.ts`, `src/plan-json.ts`, `src/registry.ts`, `test/helpers/rectilinear-rooms-law.ts`.
 - `test/site-doors.test.ts` — `site-shared/doors.json` is the single source of every door (ChatGPT, claude.ai connector, coding agent, VS Code, playground). Imports `src/manifest.ts`.
 - `test/site-films.test.ts` — `site-shared/films.json` is the single source of the how-to films the public pages show.
+- `test/site-jobs.test.ts` — `site-shared/jobs.json` is the single source of what ArchLang is for: five jobs, each with a real example, a place to start, a limit and one before-and-after picture. Imports `src/index.ts`.
 - `test/site-lockstep.test.ts` — Site lockstep gate — the "change one, change the other" laws for the two sites.
 - `test/site-markdown.test.ts` — The raw-markdown copies of the hand-written docs pages (`/<route>.md`) are produced by `docs-site/site-markdown.mjs`. Imports `src/index.ts`, `test/helpers/cli.ts`, `test/helpers/tmp.ts`.
 - `test/site-metrics.test.ts` — The site metrics fact module (`src/analyze/site-metrics.ts`; RM9.9): each closed form against an independent reading. Imports `src/analyze/site-metrics.ts`, `src/ast.ts`, `src/geometry/arc.ts`, `src/geometry/band.ts`.

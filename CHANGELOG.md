@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The README and the docs home page now open with "Floor plans your AI can write, and you can check.",
+  followed by what ArchLang does in plain words. The descriptions of the `@chanmeng666/archlang` and
+  `@chanmeng666/archlang-mcp` packages, the VS Code README and `llms.txt` now carry that plain description too, and the line under
+  the playground's drawing is the new headline.
+
 ## [1.86.0] - 2026-12-31
 
 ### Added

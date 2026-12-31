@@ -43,6 +43,8 @@ import { PICTURE_ROUTE as FEATURE_PICTURES } from "../docs-site/features.mjs";
 // @ts-expect-error plain .mjs module without declarations
 import { PICTURE_ROUTE } from "../docs-site/words.mjs";
 // @ts-expect-error plain .mjs module without declarations
+import { PICTURE_ROUTE as JOB_PICTURE_ROUTE } from "../docs-site/job-pictures.mjs";
+// @ts-expect-error plain .mjs module without declarations
 import { PICTURE_ROUTE as PAGE_PICTURE_ROUTE } from "../docs-site/page-pictures.mjs";
 
 const SYNC = "docs-site/sync-docs.mjs";
@@ -194,6 +196,8 @@ describe("no sync-docs output is tracked by git", () => {
       // The content pages' figures and pictures (docs-site/page-pictures.mjs).
       "docs-site/.vitepress/theme/page-pictures-data.js",
       `docs-site/public${PAGE_PICTURE_ROUTE}/check-a-floor-plan/no-door.svg`,
+      // The five jobs' pictures (docs-site/job-pictures.mjs).
+      `docs-site/public${JOB_PICTURE_ROUTE}/app.svg`,
       // The simulated demos' data and pictures (docs-site/demos.mjs).
       "docs-site/.vitepress/theme/demos-data.js",
       `docs-site/public${DEMO_PICTURES}/chat.draft.svg`,
