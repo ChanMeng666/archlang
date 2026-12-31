@@ -23,9 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `archlang suggest`, the MCP tool and the playground now try each door or window in your plan before
   offering it. Every suggestion compiles and clears the warning it answers. Before, one could be
   too tall for a low wall, name two walls at once, reuse an ID or open an entrance onto water.
-  Among similar places, those that add no new warning come first. If nothing fits, the command
-  prints `No suitable opening was found.` instead of `no topology suggestions`.
-- `suggest` also gives `insertAt` on a plan without storeys when its last `}` is inside a comment.
+  Among similar places, those that add no new warning come first. With nothing to offer, also when
+  nothing is wrong, the command prints `No suitable opening was found.` instead of
+  `no topology suggestions`.
+- `suggest --json` also gives `insertAt` on a plan without storeys when its last `}` is inside a comment.
   Insert the statement there. Without `insertAt`, the last `}` is still the right place.
 
 ## [1.85.0] - 2026-12-30
