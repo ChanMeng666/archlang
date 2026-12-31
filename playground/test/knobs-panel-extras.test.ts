@@ -60,6 +60,62 @@ suite("knobs panel extras", () => {
     expect(viewport.querySelectorAll(".knobs-delta")).toHaveLength(1);
   });
 
+  /** The row's numbers on screen: the plain value, the number input, or (never) both. */
+  const shownNumbers = (name: string) => {
+    const row = viewport.querySelector(`input[data-knob="${name}"]`)!.parentElement!;
+    return [...row.querySelectorAll<HTMLElement>("output, input[type=number]")]
+      .filter((el) => !el.hidden)
+      .map((el) => [el.localName, (el as HTMLInputElement).value]);
+  };
+
+  it("one number per slider: plain until the chunk is there, then the input, which follows the slider (RM9.884)", async () => {
+    const panel = mount();
+    panel.sync(flat, planOf(flat), describe(flat));
+    expect(viewport.querySelector("summary")!.textContent).toBe("Change a number (3)");
+    // The chunk is slow, or never comes: the value is still on screen.
+    expect(shownNumbers("LIVING")).toEqual([["output", "4500 mm"]]);
+    await settleChunk();
+    for (const [name, value] of Object.entries({ LIVING: "4500", BEDROOM: "3300", DEPTH: "5400" }))
+      expect(shownNumbers(name)).toEqual([["input", value]]);
+    const { slider } = await dragTo(panel, 5000);
+    expect(shownNumbers("LIVING")).toEqual([["input", "5000"]]);
+    expect(slider.getAttribute("aria-valuetext")).toBe("5000 mm");
+    // Another plan's rows are built anew.
+    const other = flat.replace("let LIVING = 4500", "let LIVING = 4.8m");
+    doc = other;
+    panel.sync(other, planOf(other), describe(other));
+    await vi.waitFor(() => expect(shownNumbers("LIVING")).toEqual([["input", "4800"]]), { timeout: 5000 });
+    // The slider still speaks in the unit the source is written in.
+    expect(viewport.querySelector('input[data-knob="LIVING"]')!.getAttribute("aria-valuetext")).toBe("4.8 m");
+  });
+
+  it("an expression has no slider and no number of its own", async () => {
+    const panel = mount();
+    const derived = flat.replace("let BEDROOM = 3300", "let BEDROOM = LIVING - 1200");
+    doc = derived;
+    panel.sync(derived, planOf(derived), describe(derived));
+    await settleChunk();
+    expect(viewport.querySelector("summary")!.textContent).toBe("Change a number (2)");
+    expect([...viewport.querySelectorAll<HTMLElement>("input.knob-num")].map((i) => i.dataset.knobNum)).toEqual([
+      "LIVING",
+      "DEPTH",
+    ]);
+  });
+
+  it("a refused value stays in the box, and the refusal says the value the plan keeps", async () => {
+    const panel = mount();
+    panel.sync(flat, planOf(flat), describe(flat));
+    await settleChunk();
+    await dragTo(panel, 5000);
+    const num = viewport.querySelector<HTMLInputElement>('input[data-knob-num="LIVING"]')!;
+    num.value = "9000";
+    num.dispatchEvent(new dom.window.Event("change"));
+    expect(num.value).toBe("9000");
+    expect(viewport.querySelector('[data-knob-err="LIVING"]')!.textContent).toBe(
+      "9000 mm is outside 2700–6300 mm, in steps of 50. The plan keeps 5000 mm.",
+    );
+  });
+
   it("after a value that did not compile, the next gesture compares areas against what is kept", async () => {
     const panel = mount();
     panel.sync(flat, planOf(flat), describe(flat));

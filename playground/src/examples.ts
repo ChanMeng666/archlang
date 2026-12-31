@@ -332,7 +332,7 @@ const EXAMPLE_ROWS = [
   ],
   [
     "row-houses",
-    "Row Houses (knobs)",
+    "Row Houses (adjustable)",
     "Scripting & composition",
     // Blurb: A terrace of two-storey houses written once and placed along the street: change one of three numbers and every house follows.
   ],
@@ -350,7 +350,7 @@ const EXAMPLE_ROWS = [
   ],
   [
     "knob-flat",
-    "Resizable Flat (knobs)",
+    "Resizable Flat (adjustable)",
     "Scripting & composition",
     // Blurb: A one-bedroom flat sized by three numbers at its top: change one and the walls, doors, fixtures and dimensions follow.
   ],

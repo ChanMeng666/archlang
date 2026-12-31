@@ -16,6 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `caller-skipped`, and an `expect` for one of them is not judged. A name that is no lint rule's code is
   `E_UNKNOWN_LINT_CODE`, and no rule runs. The CLI and the MCP server don't take `skip` (#2771).
 
+### Changed
+
+- In the playground, the panel of sliders is called **Change a number** (it was "Knobs"), and each slider has one
+  box that both shows its value and takes a typed one, where the value was there twice. The line under the
+  drawing also says why a hall, an entry, a storage or utility space or a garage is not among the rooms: "Entry
+  is a hall, so it is not counted as a room". On a phone, tap the line to read it.
+
 ## [1.86.1] - 2026-12-31
 
 ### Added
