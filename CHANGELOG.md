@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The docs site has a page [What it's for](https://archlang.uk/use-cases): the five jobs one by one,
+  each with who has it, a picture, examples to open, the steps to do it, and its limit. The home page now
+  says who ArchLang is for and links there, and so does `llms.txt`.
+
 ### Changed
 
 - The README and the docs home page now open with "Floor plans your AI can write, and you can check.",

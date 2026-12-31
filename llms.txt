@@ -17,6 +17,8 @@ of the project for large language models and AI agents.
 
 ArchLang turns a short text file into a floor plan with exact sizes, and points out problems such as a room with no way in. Change one number and it redraws.
 
+For landlords and property managers, home renovators, and people who build apps or websites. [What it's for](https://archlang.uk/use-cases), five jobs step by step.
+
 - **ChatGPT, no install:** [ArchLang app in ChatGPT](https://chatgpt.com/plugins/plugin_asdk_app_6acf8381cca08191bfb3eb7305fb6970)
 - **claude.ai, no install:** add `https://mcp.archlang.uk/mcp` as a custom connector
 - **Coding agent:** `claude mcp add --transport http archlang https://mcp.archlang.uk/mcp`, or `npx -y skills add ChanMeng666/archlang --yes`

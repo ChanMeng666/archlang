@@ -428,7 +428,7 @@ export function siteMarkdown(src, deps) {
   // has the first job's fold; `full`, on /use-cases, has who each job is for and its steps instead.
   text = text.replace(/^<JobCards( full)? \/>\n*/m, (_, full) => {
     const vue = read(theme, "JobCards.vue");
-    const heading = plain(pull(vue, /<h2 id="jobs-title"[^>]*>([\s\S]*?)<\/h2>/, "JobCards' heading")[1]);
+    const heading = plain(pull(vue, /<h2 v-if="!full" id="jobs-title"[^>]*>([\s\S]*?)<\/h2>/, "JobCards' heading")[1]);
     const labels = [...vue.matchAll(/<p class="job__label">([^<]+)<\/p>/g)].map((m) => m[1]);
     if (labels.length !== 3) throw new Error("site-markdown: JobCards' three list labels changed shape");
     const foldTitle = pull(

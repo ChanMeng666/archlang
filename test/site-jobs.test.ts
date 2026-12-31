@@ -16,16 +16,19 @@ type Picture = { src: string; width: number; height: number };
 interface Job {
   id: string;
   title: string;
+  who: string;
   gets: string;
   limit: string;
   picture: Picture & { alt: string; narrow: Picture };
   examples: { text: string; url: string; authorOf?: string }[];
   community: string[];
   communityUse?: string;
+  steps: { text: string; code?: string; link?: { text: string; url: string } }[];
   start: { text: string; url: string }[];
 }
 interface Jobs {
   $comment: string;
+  whoFor: string;
   notFor: string;
   jobs: Job[];
 }
@@ -50,14 +53,14 @@ suite("the five jobs (site-shared/jobs.json)", () => {
       [
         "app",
         "Your app or AI agent needs floor plans",
-        "Drawings, room areas and connections as data, and error messages an agent can act on. No drawing engine to write.",
-        "Your product still owns the design choices.",
+        "Drawings, and each room's area and connections as data. Mistakes come back as messages your code or an AI agent (an AI that runs tools on its own) can act on. No drawing engine to write.",
+        "Your product decides the rooms and where they go; ArchLang draws and checks them.",
       ],
       [
         "property",
         "Your business works with measured buildings",
-        "One text file per property that exports to PDF, DXF, SVG and PNG.",
-        "Not permit drawings, no BIM or IFC.",
+        "One text file per property that exports to PDF, SVG, PNG and DXF (for CAD programs).",
+        "Not permit drawings, and no BIM or IFC (the building models architects exchange).",
       ],
       [
         "renovation",
@@ -74,13 +77,40 @@ suite("the five jobs (site-shared/jobs.json)", () => {
       [
         "extend",
         "You want to add something it lacks",
-        "Your own element or drawing sheet, without a fork.",
+        "Your own element or drawing sheet, without a fork (your own copy of ArchLang to maintain).",
         "Independent packages, not reviewed.",
       ],
     ]);
     expect(JOBS.notFor).toBe(
       "A one-off sketch is quicker by hand; for permit drawings, BIM or photographs of a finished room, use another tool.",
     );
+    expect(JOBS.whoFor).toBe(
+      "For landlords and property managers, home renovators, and people who build apps or websites.",
+    );
+  });
+
+  it("says who has each job, and two to four steps that do it", () => {
+    for (const j of JOBS.jobs) {
+      expect(j.who, j.id).toMatch(/^You .+\.$/);
+      expect(j.steps.length, j.id).toBeGreaterThanOrEqual(2);
+      expect(j.steps.length, j.id).toBeLessThanOrEqual(4);
+      for (const { text, code, link } of j.steps) {
+        expect(text, j.id).toMatch(code ? /^[A-Z].+[.:]$/ : /^[A-Z].+\.$/);
+        if (link) expect(link.url).toMatch(/^https:\/\/(playground\.)?archlang\.uk\//);
+      }
+    }
+  });
+
+  // A reader who does not write code meets these words here, so each is said in plain words beside it.
+  it("explains a developer's word where it uses one, and gives the unit with every size", () => {
+    for (const j of JOBS.jobs) {
+      const prose = [j.title, j.who, j.gets, j.communityUse ?? "", j.limit, ...j.steps.map((s) => s.text)].join("\n");
+      expect(prose, j.id).not.toMatch(/\b(CLI|CI|npx|stdout|repo)\b/);
+      if (/\bagents?\b/.test(prose)) expect(prose, j.id).toContain("an AI agent (an AI that runs tools on its own)");
+      if (/\bfork\b/.test(prose)) expect(prose, j.id).toContain("a fork (your own copy of ArchLang");
+      const typed = j.steps.map((s) => `${s.text}\n${s.code ?? ""}`).join("\n");
+      if (/\b\d{3,}\b/.test(typed)) expect(prose, j.id).toMatch(/\bmm\b|millimetres/);
+    }
   });
 
   it("gives every job something real to open and somewhere to start", () => {
@@ -94,6 +124,47 @@ suite("the five jobs (site-shared/jobs.json)", () => {
         if (inRepo) expect(existsSync(inRepo), url).toBe(true);
       }
     }
+  });
+
+  // Each step is followed as written: the edit it asks for is made, and the plan before and after it compiles.
+  it("asks in its steps for edits that work, and raise no warning", () => {
+    const job = (id: string) => JOBS.jobs.find((j) => j.id === id)!;
+    const clean = (source: string, ignore: (string | undefined)[] = []) => {
+      expect(core.compile(source).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+      expect(core.lint(source).map((d) => d.code)).toEqual(ignore);
+      return core.compile(source).svg;
+    };
+    const change = (source: string, from: string, to: string): string => {
+      expect(source.split(from), from).toHaveLength(2);
+      return source.replace(from, to);
+    };
+
+    const line = /`(window on [^`]+)` in the text and change (\d+) to (\d+)/.exec(job("property").steps[1]!.text)!;
+    const flat = readFileSync("examples/two-bed.arch", "utf8");
+    // The flat's scale has no paper, and says so before the edit too.
+    const scale = core.lint(flat).map((d) => d.code);
+    expect(scale).toEqual(["W_SCALE_WITHOUT_PAPER"]);
+    const wider = change(flat, line[1]!, line[1]!.replace(line[2]!, line[3]!));
+    expect(clean(wider, scale)).not.toBe(clean(flat, scale));
+
+    const [, paste, wall] = job("renovation").steps;
+    const home = paste!.code!;
+    clean(home);
+    const added = (l: string): string => `${home.slice(0, home.lastIndexOf("}"))}${l}\n}`;
+    for (const status of ["demolish", "new"]) {
+      const source = added(wall!.code!.replace("demolish", status));
+      clean(source);
+      expect(core.describe(source).wall_status!.counts, status).toMatchObject({ [status]: 1 });
+    }
+    expect(paste!.text).toContain("`clear 4150x3800`");
+    clean(home.replace("clear 4150x3800", "clear 5200x3150"));
+
+    const site = job("website").steps;
+    const file = /src="https:\/\/archlang\.uk\/(examples\/[a-z0-9-]+\.arch)"/.exec(site[0]!.code!)![1]!;
+    expect(site[1]!.link!.url).toBe(`https://archlang.uk/${file}`);
+    const [, from, to] = /`(width \d+)` \(millimetres\) to `(width \d+)`/.exec(site[2]!.text)!;
+    const plan = readFileSync(file, "utf8");
+    expect(clean(change(plan, from!, to!))).not.toBe(clean(plan));
   });
 
   it("names community projects by their community.json entry, and never retypes an author", () => {
@@ -181,6 +252,27 @@ suite("their before-and-after pictures (docs-site/job-pictures.mjs)", () => {
     expect(message).toBe('Unknown statement "deskpad"');
     expect(files["extend.svg"]).toContain(`>${message.replaceAll('"', "&quot;")}<`);
     expect(JOBS.jobs[4]!.examples.map((e) => e.url)).toEqual(["https://archlang.uk/extend#without-a-fork"]);
+  });
+
+  it("gives the workshop the way in that ArchLang asks for, and refuses any plan with a shut room", () => {
+    const line = JOB_PICTURES.extend!.door as string[];
+    expect(files["extend.svg"]).toContain(`>${line[1]!.trim()}<`);
+    // The leaf's swing: an arc of the door's own width.
+    expect(files["extend.svg"]).toMatch(/A-DOOR"[^>]*>[\s\S]*? A 900 900 /);
+    const shut = withRow("extend", { door: [line[0]!, ""] });
+    expect(() => jobPictures(process.cwd(), core, JOBS, shut)).toThrow(/extend: no way into shop/);
+    const closed = withRow("app", {
+      edits: [
+        ...(JOB_PICTURES.app!.edits as unknown[]),
+        ["  door between hall and bath at 1100 from start width 800 swing into bath\n", ""],
+      ],
+    });
+    expect(() => jobPictures(process.cwd(), core, JOBS, closed)).toThrow(/no way into bath/);
+  });
+
+  it("says the unit beside every text file it shows", () => {
+    for (const id of ["app", "property", "website", "extend"])
+      for (const f of [`${id}.svg`, `${id}.narrow.svg`]) expect(files[f], f).toContain(">sizes in mm<");
   });
 
   it("shows the renovation's own walls: the flat before is that plan's existing and demolished walls", () => {

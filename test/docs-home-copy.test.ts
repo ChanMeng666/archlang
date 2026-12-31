@@ -74,6 +74,17 @@ describe("the hero", () => {
     expect(read("docs-site/site-markdown.mjs")).toMatch(/<p class="free">/);
   });
 
+  // Card RM9.874: a landlord reading the first screen finds themselves on it.
+  it("says who it is for, from jobs.json, and links to the page of the five jobs", () => {
+    expect(seam).toMatch(/import \{ whoFor \} from "\.\.\/\.\.\/\.\.\/site-shared\/jobs\.json"/);
+    expect(seam).toMatch(
+      /<p class="who">\{\{ whoFor \}\} <a href="\/use-cases">See what it's for<\/a><\/p>\s*<p class="actions">/,
+    );
+    const { whoFor } = JSON.parse(read("site-shared/jobs.json"));
+    expect(whoFor).toContain("landlords");
+    expect(seam).not.toContain(whoFor);
+  });
+
   // Value-first § 3 (card RM9.872): "See it move" is the main button, then the two ways on.
   it("has three buttons, in order, the first of them the one that moves the plan", () => {
     const actions = [...seam.matchAll(/<a class="(action[^"]*)" href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map((m) =>
@@ -240,6 +251,23 @@ describe("the five jobs, why it exists and the brand line", () => {
     for (const text of copy) expect(vue).not.toContain(text);
   });
 
+  it("draws /use-cases with the same component, which holds none of the page's words either", () => {
+    const page = read("docs-site/use-cases.md");
+    expect(page.match(/^<JobCards full \/>$/gm)).toHaveLength(1);
+    expect(page).toContain('import JobCards from "./.vitepress/theme/JobCards.vue";');
+    const vue = read(`${THEME}/JobCards.vue`);
+    const { whoFor, jobs } = JSON.parse(read("site-shared/jobs.json")) as {
+      whoFor: string;
+      jobs: { title: string; who: string; steps: { text: string; code?: string }[] }[];
+    };
+    const words = [
+      whoFor,
+      ...jobs.flatMap((j) => [j.title, j.who, ...j.steps.flatMap((s) => [s.text, s.code ?? j.who])]),
+    ];
+    expect(words.length).toBeGreaterThan(20);
+    for (const text of words) for (const file of [vue, page]) expect(file).not.toContain(text);
+  });
+
   it("says why it was made, from doors.json, above the three proofs", () => {
     const vue = read(`${THEME}/WhyCards.vue`);
     expect(vue).toMatch(/<h2 id="why-title"[^>]*>Why it exists<\/h2>\s*<p class="why__line">\{\{ whyLine \}\}<\/p>/);
@@ -320,6 +348,7 @@ describe("the copy keeps the guardrails", () => {
     `${THEME}/TitleBlockFooter.vue`,
     "docs-site/index.md",
     "docs-site/start.md",
+    "docs-site/use-cases.md",
     // The words in pictures (card RM9.235): its page, its cards' words and its component.
     "docs-site/words.md",
     "docs-site/words.mjs",

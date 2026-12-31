@@ -2,7 +2,7 @@
  * The docs site's Docs menu and sidebar are grouped by what a visitor wants to do (card RM9.231):
  * try it, have your AI draw a plan, change a plan, put a plan on a website, look something up, with
  * the contributors' "Design" group last in the sidebar. Held here, from `config.ts`'s source: the top
- * nav keeps its five slots (public-surfaces PS-D6); both lists name their groups from the one
+ * nav keeps its six slots (public-surfaces PS-D6, value-first.md § 3); both lists name their groups from the one
  * `TASK_GROUPS` table, in its order; every sidebar group starts folded, so only the current page's
  * group is open (VitePress opens the group holding the active link); a menu group links only pages
  * its sidebar group also holds; no page is listed twice in either; and every docs page, hand-written
@@ -70,11 +70,11 @@ describe("the Docs menu and the sidebar, grouped by task", () => {
     expect(sideGroups.length).toBeGreaterThan(0);
   });
 
-  it("keeps the five top-level slots (PS-D6)", () => {
+  it("keeps the six top-level slots (PS-D6, value-first.md § 3)", () => {
     const top = [...nav.matchAll(/^ {6}\{ text: "([^"]+)"/gm)].map((m) => m[1]);
     // "Docs" opens a block of its own, so its `text:` sits on the next line.
     expect(nav).toMatch(/^ {6}\{\n {8}text: "Docs",$/m);
-    expect(top).toEqual(["Try it", "Gallery", "Playground", "GitHub"]);
+    expect(top).toEqual(["Try it", "What it's for", "Gallery", "Playground", "GitHub"]);
   });
 
   it("names the menu's groups from TASK_GROUPS, in its order", () => {
@@ -111,6 +111,11 @@ describe("the Docs menu and the sidebar, grouped by task", () => {
         `${label} lists these twice`,
       ).toEqual([]);
     }
+  });
+
+  it("opens what it's for from the sidebar's first group, and from its own slot, not the menu (card RM9.874)", () => {
+    expect(sideGroups[0]!.links.slice(0, 2)).toEqual(["/start", "/use-cases"]);
+    expect(menuGroups.flatMap((g) => g.links)).not.toContain("/use-cases");
   });
 
   it("opens the words in pictures from the first group, in the menu and the sidebar (card RM9.235)", () => {

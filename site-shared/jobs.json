@@ -7,7 +7,7 @@
       "id": "app",
       "title": "Your app or AI agent needs floor plans",
       "who": "You run a rental website and want a plan on every listing, or you are building a chat assistant that answers with one.",
-      "gets": "Drawings, and each room's area and connections as data. Mistakes come back as messages that say what is wrong, so your code or an AI agent (an AI that runs tools on its own) can fix them. No drawing engine to write.",
+      "gets": "Drawings, and each room's area and connections as data. Mistakes come back as messages your code or an AI agent (an AI that runs tools on its own) can act on. No drawing engine to write.",
       "picture": {
         "src": "/job-pictures/app.svg",
         "width": 1232,
@@ -67,13 +67,13 @@
           "url": "https://archlang.uk/javascript"
         }
       ],
-      "limit": "Your product decides which rooms there are and where they go; ArchLang draws and checks them."
+      "limit": "Your product decides the rooms and where they go; ArchLang draws and checks them."
     },
     {
       "id": "property",
       "title": "Your business works with measured buildings",
       "who": "You rent out several flats, manage buildings for other owners, or measure homes and hand over the drawing.",
-      "gets": "One text file per property that exports to PDF, SVG and PNG, and to DXF for CAD programs.",
+      "gets": "One text file per property that exports to PDF, SVG, PNG and DXF (for CAD programs).",
       "picture": {
         "src": "/job-pictures/property.svg",
         "width": 1232,
@@ -245,7 +245,7 @@
       "id": "extend",
       "title": "You want to add something it lacks",
       "who": "You write programs, and your trade has a symbol or a sheet that ArchLang does not draw.",
-      "gets": "Your own element or drawing sheet, without a fork (a copy of ArchLang you would have to keep up to date).",
+      "gets": "Your own element or drawing sheet, without a fork (your own copy of ArchLang to maintain).",
       "picture": {
         "src": "/job-pictures/extend.svg",
         "width": 1232,
