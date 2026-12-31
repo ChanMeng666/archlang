@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The README and the docs home page now open with "Floor plans your AI can write, and you can check.",
+  followed by what ArchLang does in plain words. The descriptions of the `@chanmeng666/archlang` and
+  `@chanmeng666/archlang-mcp` packages, the VS Code README and `llms.txt` now carry that plain description too, and the line under
+  the playground's drawing is the new headline.
+- The README now shows five things ArchLang is for, each with a picture, examples and its limit, before
+  it asks you to install or paste anything, and it is less than half as long. The two programs for a
+  first extension moved from the README to `examples/write-an-extension.md`, which the package includes for
+  work offline. How to pin a version and check where it was built is now on the
+  [install page](https://archlang.uk/install#pin-a-version-and-check-where-it-was-built).
+
 ## [1.86.0] - 2026-12-31
 
 ### Added

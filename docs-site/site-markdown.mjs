@@ -658,9 +658,10 @@ export function siteMarkdown(src, deps) {
   });
   if (src === "docs-site/index.md") {
     const vue = read(theme, "CompileSeam.vue");
-    const h1 = pull(vue, /<h1 class="headline">([\s\S]*?)<\/h1>/, "CompileSeam's headline")[1];
-    const sub = plain(pull(h1, /<span class="headline__sub">([\s\S]*?)<\/span>/, "CompileSeam's sub-headline")[1]);
-    const title = plain(h1.replace(/<span class="headline__sub">[\s\S]*?<\/span>/, ""));
+    if (!vue.includes('<h1 class="headline">{{ headline }}</h1>')) {
+      throw new Error("site-markdown: CompileSeam's h1 is no longer doors.json's headline");
+    }
+    const category = plain(pull(vue, /<p class="category">([\s\S]*?)<\/p>/, "CompileSeam's category line")[1]);
     if (!/<p class="tagline">\{\{ canonicalLine \}\}<\/p>/.test(vue)) {
       throw new Error("site-markdown: CompileSeam's lede is no longer doors.json's canonicalLine");
     }
@@ -682,8 +683,8 @@ export function siteMarkdown(src, deps) {
         ]
       : [`The plan below is \`${hero.id}.arch\`:`];
     text = [
-      `# ${title}`,
-      sub,
+      `# ${doorsFile.headline}`,
+      category,
       doorsFile.canonicalLine,
       free,
       `- **${primaries[0]}:** [${doorsFile.doors.chatgpt.label}](${doorsFile.doors.chatgpt.url}) (${doorsFile.doors.chatgpt.note})`,

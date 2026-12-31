@@ -15,14 +15,14 @@ import {
   watchForProblems,
 } from "./fixtures.js";
 
-/** The canonical line (PS-D1), the page's lede (ruling PG-D6), read from doors.json, never retyped. */
-const CANONICAL_LINE: string = JSON.parse(
+/** The headline (RM-D477), the page's lede (ruling PG-D6), read from doors.json, never retyped. */
+const HEADLINE: string = JSON.parse(
   readFileSync(new URL("../../site-shared/doors.json", import.meta.url), "utf8"),
-).canonicalLine;
+).headline;
 
 /**
  * Ruling PG-D6: exactly one H1, the header's brand, "ArchLang Playground" as real, visible text; no
- * intro band; the lede is the canonical line, word for word, small and visible at the right of the
+ * intro band; the lede is the headline, word for word, small and visible at the right of the
  * stage's foot (the facts row), not in the facts themselves.
  */
 async function expectHeadingAndLede(page: Page, styled = true): Promise<void> {
@@ -37,7 +37,7 @@ async function expectHeadingAndLede(page: Page, styled = true): Promise<void> {
   await expect(lede).toHaveCount(1);
   await expect(page.locator(".facts-row > p.lede")).toHaveCount(1);
   await expect(page.locator("#facts .lede")).toHaveCount(0);
-  await expect(lede).toHaveText(CANONICAL_LINE);
+  await expect(lede).toHaveText(HEADLINE);
   // Visible, not hidden text: a lede that is display:none is a cloaking pattern, not content.
   await expect(lede).toBeVisible();
   // Small, muted text (once the page's styles are in: the pre-hydration read may beat them).
