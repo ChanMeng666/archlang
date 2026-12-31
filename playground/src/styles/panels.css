@@ -245,8 +245,9 @@
   white-space: nowrap;
 }
 /* A phone, or a desktop stage beside the editor: a layer's words stand on two lines, so the toolbar
-   stays one row and no wider than the space kept for it (`--card-right`, the tip's `right`). */
-@container (width < 560px) {
+   stays one row and no wider than the space kept for it (`--card-right`, the tip's `right`). Below
+   720 px the words on one line would also reach under the room card (12 + 340 px from the left). */
+@container (width < 720px) {
   .pz-toolbar button:is([data-layer="checks"], [data-pz="paths"]) {
     width: min-content;
     line-height: 1.1;
