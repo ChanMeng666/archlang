@@ -42,13 +42,12 @@ import {
 import type { BBox } from "../geometry/rect.js";
 import {
   clipHalfPlane,
+  effectiveVertices,
   pointInPolygon,
-  polygonArea,
   polygonBounds,
   polygonLabelPoint,
   polygonSelfIntersects,
   rectInsidePolygon,
-  VERTEX_EPS,
 } from "../geometry/polygon.js";
 import {
   defaultFootprint,
@@ -127,34 +126,23 @@ function resolveFootprint(
   ctx: ResolveCtx,
 ): RFurniture {
   chargeSteps(points.length * 4);
-  const poly: Point[] = [];
-  const same = (a: Point, b: Point): boolean => Math.abs(a.x - b.x) < VERTEX_EPS && Math.abs(a.y - b.y) < VERTEX_EPS;
-  for (const expr of points) {
-    const p = ctx.snapPt(ctx.evalPt(expr));
-    const previous = poly.at(-1);
-    if (!previous || !same(previous, p)) poly.push(p);
-  }
-  if (poly.length > 1 && same(poly[0]!, poly.at(-1)!)) poly.pop();
-  const noArea = poly.length < 3 || polygonArea(poly) <= VERTEX_EPS;
-  const selfIntersects = polygonSelfIntersects(poly);
-  if (selfIntersects || noArea) {
+  const ring = points.map((p) => ctx.snapPt(ctx.evalPt(p)));
+  const poly = effectiveVertices(ring);
+  if (poly.length < 3 || polygonSelfIntersects(poly))
     ctx.diag({
       severity: "error",
       code: "E_FURN_POLYGON",
-      message: selfIntersects
-        ? `Furniture "${ctx.id}" has a self-intersecting footprint`
-        : `Furniture "${ctx.id}" needs a footprint with at least three non-collinear vertices`,
+      message: `Furniture "${ctx.id}" needs three or more corners and no crossing edges`,
       span: n.span,
     });
-  }
-  const b = polygonBounds(poly);
+  const b = polygonBounds(ring);
   return {
     kind: "furniture",
     id: ctx.id,
     category: n.category,
     at: pointAt(b.x, b.y),
     size: { w: b.w, h: b.h },
-    poly,
+    poly: poly.length < 3 ? ring : poly,
     label: n.label !== undefined ? ctx.evalStr(n.label) : undefined,
     ...(n.room ? { room: n.room } : {}),
     span: n.span,
@@ -200,6 +188,7 @@ export const furniture: ElementDef = {
     // room-relative `in <room> centered|anchor …`.
     let at: FurnitureNode["at"];
     let polygon: FurnitureNode["polygon"];
+    const straightOnly = () => ctx.fail("A furniture polygon takes straight edges, and only label and in <room>");
     let against: FurnitureNode["against"];
     let place: FurnitureNode["place"];
     let room: string | undefined;
@@ -209,10 +198,9 @@ export const furniture: ElementDef = {
     if (ctx.isKeyword("polygon")) {
       ctx.next();
       polygon = [];
-      while (ctx.isType("lparen")) polygon.push(ctx.parsePoint());
-      if (ctx.isKeyword("arc") && ctx.peek(1).type !== "equals")
-        ctx.fail("A furniture polygon takes straight edges only. Remove the `arc` clause");
-      if (polygon.length < 3) ctx.fail("A furniture polygon needs at least three points");
+      do polygon.push(ctx.parsePoint());
+      while (ctx.isType("lparen"));
+      if (ctx.isKeyword("arc") && ctx.peek(1).type !== "equals") straightOnly();
     } else if (ctx.isKeyword("against") && !ctx.isKeyword("wall", 1)) {
       // `against <room>.<edge> [offset <mm>]` (ADR 0028 §5a, ADR 0029 §2): the edge is read
       // through the group's datum reader at resolve, which refuses anything else.
@@ -417,12 +405,14 @@ export const furniture: ElementDef = {
         },
       },
     ];
-    readClauses(ctx, "furniture", polygon ? clauses.filter(({ word }) => word === "label" || word === "in") : clauses);
-    if (
-      polygon &&
-      clauses.some((clause) => clause.at?.() ?? (ctx.isKeyword(clause.word) && ctx.peek(1).type !== "equals"))
-    )
-      ctx.fail("A furniture polygon takes only label and in <room> clauses");
+    // An outline has its own size and no front, so every other clause is refused at its word.
+    readClauses(
+      ctx,
+      "furniture",
+      polygon
+        ? clauses.map((c) => (c.word === "label" || c.word === "in" ? c : { ...c, read: straightOnly }))
+        : clauses,
+    );
     // A word that begins no statement here, so nothing that parsed is refused.
     if (isClause(ctx, "allow") && !ctx.isStatementStart("allow"))
       ctx.fail("`allow` follows the depth of a `clear` zone, e.g. `clear sides <mm>`, on the same line");
@@ -724,13 +714,6 @@ export const furniture: ElementDef = {
     return f.poly ?? rectCorners(f.at.x, f.at.y, f.size.w, f.size.h);
   },
 
-  measures(resolved): number[] {
-    const f = resolved as RFurniture;
-    return f.poly
-      ? [f.size.w, f.size.h, ...f.poly.map((p, i) => length(sub(p, f.poly![(i + 1) % f.poly!.length]!)))]
-      : [];
-  },
-
   /**
    * The primitives this piece draws, for the drawing budget (`MAX_DRAW_UNITS`): its symbol is
    * drawn once into a throwaway list, at its own footprint, by the very `fixtureGlyph` that
@@ -754,7 +737,7 @@ export const furniture: ElementDef = {
   render(resolved, ctx: RenderCtx): SceneNode[] {
     const f = resolved as RFurniture;
     const { theme, sizes } = ctx;
-    if (f.poly) return renderFootprint(f, f.poly, f.label ? polygonLabelPoint(f.poly) : f.at, ctx);
+    if (f.poly) return renderFootprint(f, f.poly, polygonLabelPoint(f.poly), ctx);
     const deg = f.rotate ?? 0;
     const cx = f.at.x + f.size.w / 2;
     const cy = f.at.y + f.size.h / 2;
@@ -1852,15 +1835,13 @@ export function furnitureLabelPrim(
     baseline: "central",
   };
   const { w: estimate, h } = textExtent(prim);
-  const ink = inkExtent(prim);
-  const w = Math.max(estimate, ink.w);
+  const w = Math.max(estimate, inkExtent(prim).w);
   const fits = (width: number, height: number): boolean =>
     width <= size.w &&
     height <= size.h &&
     (!ring || rectInsidePolygon({ x: centre.x - width / 2, y: centre.y - height / 2, w: width, h: height }, ring));
-  const height = ring ? Math.max(h, ink.h) : h;
-  if (fits(w, height)) return prim;
-  if (size.h > size.w && fits(height, w)) return { ...prim, rotate: -90 };
+  if (fits(w, h)) return prim;
+  if (size.h > size.w && fits(h, w)) return { ...prim, rotate: -90 };
   return null;
 }
 
