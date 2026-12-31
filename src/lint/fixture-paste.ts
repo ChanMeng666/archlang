@@ -49,7 +49,7 @@ import { costedOverlapIndex, type GridBox } from "../geometry/grid-index.js";
 import type { FurnitureAnchor, Point } from "../ast.js";
 import { canonicalFixture } from "../elements/fixture-families.js";
 import { isUnderlay, defaultFootprint, orientationMatters } from "../fixtures-catalog.js";
-import { cutPlaneLayer, frontClearanceMm, requiresWall } from "../fixtures-catalog-facts.js";
+import { cutPlaneLayer, requiresWall } from "../fixtures-catalog-facts.js";
 import { doorLeaves, segmentsOfWall, type WallSegment } from "../geometry.js";
 import { arcOffset, arcPointAt, arcSteps } from "../geometry/arc.js";
 import { sectorIntersectsRect } from "../geometry/swing-overlap.js";
@@ -69,6 +69,7 @@ import {
   bedHead,
   clearancesClear,
   curvedNear,
+  frontNeedMm,
   isWc,
   roomOf,
   wcWorld,
@@ -309,7 +310,7 @@ function wallAhead(ctx: PlacementContext, f: FrontOf): number | "curved" {
   const facts = wallFacts(ctx, f);
   if (facts.ahead !== undefined) return facts.ahead;
   ctx.payPlacement?.(2 * ctx.wallSegs.length);
-  const [front] = clearStrips(rectOf(f), f.rotate, "front", frontClearanceMm(f.category));
+  const [front] = clearStrips(rectOf(f), f.rotate, "front", frontNeedMm(ctx.rules, f.category));
   const mid = (front!.lo + front!.hi) / 2;
   const line = { ...front!, lo: mid - 1, hi: mid + 1 };
   let ahead = Infinity;
@@ -344,7 +345,7 @@ function screenOf(ctx: PlacementContext, f: FrontOf): readonly ScreenBody[] | "m
       DEMOLISHED.set(ctx.wallSegs, gone);
     }
     pay(readSteps(segments.length + ctx.wallSegs.length));
-    const [front] = clearStrips(rectOf(f), f.rotate, "front", frontClearanceMm(f.category));
+    const [front] = clearStrips(rectOf(f), f.rotate, "front", frontNeedMm(ctx.rules, f.category));
     const { u, face } = front!;
     const zone = frontClearanceRect(f, front!.depth);
     const out: ScreenBody[] = [];
@@ -858,7 +859,7 @@ export function placementClear(
     if (inApproach(o, fr, ctx.rules.doorwayLandingMm)) return false;
   }
   // Check the proposed piece's front, then every existing front it could block.
-  const clearance = frontClearanceMm(category);
+  const clearance = frontNeedMm(ctx.rules, category);
   const piece = { at: { x: fr.x, y: fr.y }, size: { w: fr.w, h: fr.h }, rotate, category };
   if (clearance > 0) {
     pay?.(others.length);
@@ -866,7 +867,7 @@ export function placementClear(
   }
   pay?.(others.length);
   for (const f of others) {
-    const c = frontClearanceMm(f.category);
+    const c = frontNeedMm(ctx.rules, f.category);
     if (c > 0 && blocksFrontAt(ctx, f, c, piece, self)) return false;
   }
   if (!pay && placementsSpent(ctx)) return false; // refused just now, and filed there

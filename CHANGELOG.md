@@ -15,6 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   skipped rule offers, or of a limit the rules share. `lintWithCoverage()` names the codes left out under
   `caller-skipped`, and an `expect` for one of them is not judged. A name that is no lint rule's code is
   `E_UNKNOWN_LINT_CODE`, and no rule runs. The CLI and the MCP server don't take `skip` (#2771).
+- A program that calls the library can set the clear depth `W_FURN_CLEARANCE` asks in front of a piece, by
+  category: `lint(source, { ruleset: { frontClearanceByCategoryMm: { wc: 533 } } })`. The figure may be deeper or
+  shallower than the catalogue's, and the hints follow it. A shallower `clear front` in the plan still doesn't
+  silence the warning. Only a category with a clearance in the catalogue can be set; any other name, or a
+  figure that is not a number above 0, is `E_RULESET_VALUE`. Unset, nothing changes. `furnish` and
+  `finish` keep the catalogue's figures (#2773).
 
 ## [1.86.1] - 2026-12-31
 

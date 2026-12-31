@@ -202,6 +202,11 @@ piece whose declared `clear front` is at least its catalogue clearance is judged
 declaration cannot silence `W_FURN_CLEARANCE`: both are measured, and both can warn. Every
 undeclared piece is judged exactly as before.
 
+*Amended 2026-12-31:* whoever runs lint may give a category another figure,
+`lint(source, { ruleset: { frontClearanceByCategoryMm: { wc: 533 } } })`, deeper or shallower than the
+catalogue's. That figure is then the floor. The plan still cannot lower it, and only a category
+with a `clearanceMm` takes one, so no piece gains a default clearance.
+
 *Amended 2026-12-30:* a zone may name what is allowed to stand in it, `clear front|sides <mm> [allow <kind>
 [within <mm>]]…`. A piece of that kind (by catalogue family) is no obstacle in that zone; walls, columns,
 swings and every other piece still are. `within`, never on `front`, runs from the declaring piece's back edge

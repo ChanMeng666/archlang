@@ -3425,8 +3425,9 @@ How they measure:
 - **Single or double** comes from the bedroom's bed, never its label: a `double_bed`, a `bed`
   wider than 1200 mm, or two beds (a twin room, held to the double's figures) make a double. A
   bedroom with no bed is held to the single figure and files `no-bed`.
-- Not yet: the WC's front clearance (IRC R307.1) and the bedroom escape window (IRC R310;
-  Approved Document B 2.10) wait for their rules. Their numbers are kept, unused, with their
+- Not yet: the WC's front clearance (IRC R307.1), which a program can set itself
+  ([below](#the-clear-depth-in-front-of-a-piece)), and the bedroom escape window (IRC R310;
+  Approved Document B 2.10), which waits for its rule. Their numbers are kept, unused, with their
   sources (`DEFERRED_PROFILE_NUMBERS` in `src/lint/ruleset.ts`; noted 2026-10-24). The WC's side
   clearance landed with `W_WC_SIDE_CLEARANCE` (2026-10-25).
 
@@ -3467,6 +3468,30 @@ under the accessibility thresholds (two of its seven warnings):
 > Profiles are **advisory soundness checks, never a building-code compliance
 > guarantee.** Real accessibility and code review depend on jurisdiction; treat these
 > as a helpful nudge, not a sign-off.
+
+#### The clear depth in front of a piece
+
+`W_FURN_CLEARANCE` holds a piece to the clearance the [catalogue](furniture.md) lists for its category, such as
+450 mm for a `wc`. A program that calls the library can give its own figures, deeper or shallower:
+
+```js
+lint(source, { ruleset: { frontClearanceByCategoryMm: { wc: 533, chest_of_drawers: 500 } } });
+```
+
+- A category left out keeps the catalogue's figure. An entry covers the other names of the same piece, so `wc`
+  covers a `toilet`. An entry under a piece's own name comes first, then the deepest of the others.
+- Only a category that has a figure in the catalogue can be set, to a number above 0. Any other name or value is
+  `E_RULESET_VALUE`, and no rule runs.
+- The figure is a floor, as the catalogue's is: a shallower `clear front` in the plan doesn't silence the warning.
+- Every position a lint hint offers is checked against the same figures.
+- It sets how deep the space is, not what counts as standing in it. Another sanitary fixture, a worktop or a
+  column in front of a sink, basin or WC still counts only when it leaves less than `frontBodyDepthMm` (330 mm). To
+  hold those to 533 mm too, set that key as well; it applies to all three.
+- `furnish` and `finish` take no ruleset, so they place pieces by the catalogue's figures. Under a deeper figure,
+  `lint()` can warn about a room they furnished.
+- `describe --facts clearances` also gives the catalogue's figure (`catalogue_front_mm`).
+
+It is an option of the library alone: the CLI and the MCP server take only named profiles, and none of those sets it.
 
 ## Taste — a separate score that never gates
 

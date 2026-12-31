@@ -155,7 +155,7 @@ export const CATALOG_FIXES: Readonly<Record<string, string>> = {
   E_ROOM_WALL_DEPENDENCY: "Give the wall explicit points or give the room an independent shape.",
   E_ROOM_WALL_LIMIT: "Simplify the walls or give the room an explicit shape.",
   E_ROOM_WALL_SHAPE: "Use horizontal and vertical walls on this storey or draw an explicit room.",
-  E_RULESET_VALUE: "Pass a finite number within the range (above 0 for `minStandableMm`), or leave the key out to keep its default; `null` turns off a rule whose field allows it.",
+  E_RULESET_VALUE: "Pass a finite number within the range (above 0 for `minStandableMm` and `frontClearanceByCategoryMm`), or leave the key out to keep its default; `null` turns off a rule whose field allows it.",
   E_RUN_TOO_LONG: "Check the footprint's long side; a real run is a few metres. Model a long concourse as a `room` with several runs in it.",
   E_SECTION_AXIS: "Give the two ends the same `x` (a vertical cut) or the same `y` (a horizontal one), at the length the cut should run.",
   E_SECTION_DUP: "Rename one of the two marks, or delete the repeated line.",

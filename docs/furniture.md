@@ -150,7 +150,8 @@ furniture wardrobe against bed.right clear front 600
   correct plans. Declared, it is measured against solid pieces, wall bodies, door swings and columns (an
   obstacle that only touches the zone at a point or along a line leaves it clear). A catalogued
   clearance is a floor: a declared `clear front` shallower than it does not silence
-  `W_FURN_CLEARANCE`; both are measured.
+  `W_FURN_CLEARANCE`; both are measured. A program that calls `lint()` can set another figure for a
+  category ([analysis](analysis.md#the-clear-depth-in-front-of-a-piece)).
 - **`clear left <mm>` and `clear right <mm>`** ask for one side only, such as the open side of a single bed
   in a corner: `clear right 750`. Write both to give each side its own depth; `clear sides` with either is
   `E_FURN_CLEAR`. Left and right are the piece's own, the left and right of its symbol at `rotate 0` with its

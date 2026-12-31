@@ -41,7 +41,7 @@ import {
   requiresWall,
 } from "../../fixtures-catalog-facts.js";
 import type { LintContext, LintRule } from "../context.js";
-import { aboveAt, isWc, roomOf } from "../clearance-measure.js";
+import { aboveAt, frontEntry, frontNeedMm, isWc, roomOf } from "../clearance-measure.js";
 import {
   chargeFixtureReads,
   checksAppliances,
@@ -56,6 +56,7 @@ import {
   WALL_COLLISION_SLACK_MM,
 } from "../fixture-paste.js";
 import { deficitMm, frontGapMm, mm } from "../measure.js";
+import { cite } from "../rule-ref.js";
 import { shrinkWords } from "../shrink-hint.js";
 import { floorColumns } from "../standing-columns.js";
 import { drawStorey } from "../plan-steps.js";
@@ -252,7 +253,7 @@ const IN_FRONT_STEPS = 2;
  * fixture, a worktop or a column that leaves nobody room to get there ({@link frontBlockers}). Other fixtures
  * retain the free-standing check.
  *
- * The message states the catalogued clearance, the depth actually left, and the
+ * The message states the clearance asked ({@link frontNeedMm}), the depth actually left, and the
  * shortfall. Every remedy stays a **hint**: moving or shrinking the obstruction is a
  * choice of geometry, and turning the fixture is not the bounded rewrite it looks
  * like — for a fixture whose facing means anything, the back-against-a-wall rule
@@ -283,12 +284,12 @@ export const furnClearance: LintRule = {
       );
     };
     for (const f of furniture) {
-      const clear = frontClearanceMm(f.category);
+      const clear = frontNeedMm(ctx.rules, f.category);
       if (clear <= 0) continue;
-      // The catalogue's number is a FLOOR (ADR 0029 §4, amended 2026-10-23): a declared `clear
+      // The number, the ruleset's own or else the catalogue's, is a FLOOR (ADR 0029 §4, amended 2026-10-23): a declared `clear
       // front` at least as deep replaces it (that piece is judged by `W_FURN_CLEAR_FRONT`); a
       // shallower one cannot silence it, and both are measured. Nor can one with an `allow`: what it
-      // lets into the declared zone would otherwise be let into the catalogue's.
+      // lets into the declared zone would otherwise be let into this one.
       if (f._clear?.front !== undefined && f._clear.front >= clear && !f._clear.frontAllow) continue;
       const zone = frontClearanceRect(f, clear);
       // The pieces that meet the zone at all: no other can block it ({@link frontBlockers}).
@@ -347,7 +348,7 @@ export const furnClearance: LintRule = {
         beside && body !== null && pieces.length > 0 && opensWithout(metered, f, clear, pieces, beside.piece)
           ? { name: pieceName(beside.piece), by: deficitMm(body, beside.gap).short }
           : undefined;
-      out.push({
+      const found: Diagnostic = {
         severity: "warning",
         code: "W_FURN_CLEARANCE",
         ...at(f),
@@ -367,7 +368,9 @@ export const furnClearance: LintRule = {
           `${column && !away ? "Turn" : "Or turn"} "${fn}" (\`rotate 0|90|180|270\`) so its front faces clear floor — its back must stay on a wall.`,
           `Or move "${fn}" to a wall run with ${required} mm of free floor in front of it${column ? `, clear of column "${column.id}"` : ""}.`,
         ],
-      });
+      };
+      const entry = frontEntry(ctx.rules, f.category);
+      out.push(entry === undefined ? found : cite(ctx.rules, `frontClearanceByCategoryMm.${entry}`, found));
     }
     for (const stop of allowance.refused) ctx.skip(stop === "budget" ? "front-budget" : stop);
     filePairSkips(ctx.skip, pairs);
@@ -641,7 +644,7 @@ export const furnitureWallCollision: LintRule = {
   }),
 };
 
-/** No front crosses farther than the catalogue's deepest one. WC and hob side strips
+/** No front crosses farther than the catalogue's deepest one, or the ruleset's own. WC and hob side strips
  *  use the active profile instead. A hob drawn into a piece lies inside its footprint. */
 const MAX_FRONT = maxOf(CATALOG_CATEGORIES.map(frontClearanceMm));
 
@@ -670,7 +673,8 @@ export function offsetSearch(ctx: LintContext) {
     return glass({ minX: x, minY: y, maxX: x + w, maxY: y + h }).map((i) => ctx.windows[i]!);
   };
   const wc = ctx.rules.wcSideClearanceMm ?? 0;
-  const pad = Math.max(MAX_FRONT, wc, ctx.rules.hobLandingMm ?? 0) + VERTEX_EPS;
+  const fronts = Object.values(ctx.rules.frontClearanceByCategoryMm).map((front) => front ?? 0);
+  const pad = Math.max(MAX_FRONT, maxOf([0, ...fronts]), wc, ctx.rules.hobLandingMm ?? 0) + VERTEX_EPS;
   /** Is `f` clear of everything where it stands as `moved`? `beside`: pieces the same hint adds, few enough to
    *  read each time. */
   const clear = (moved: BBox, f: RFurniture, beside: readonly RFurniture[] = []): boolean => {
@@ -685,7 +689,7 @@ export function offsetSearch(ctx: LintContext) {
       if (g === f || liesUnder(f.category, g.category)) continue;
       const r = rectOf(g);
       if (rectsOverlap(moved, r)) return false;
-      const reach = Math.max(frontClearanceMm(g.category), isWc(g.category) ? wc : 0);
+      const reach = Math.max(frontNeedMm(ctx.rules, g.category), isWc(g.category) ? wc : 0);
       if (!reach) continue;
       box.minX = Math.min(box.minX, r.x - reach - VERTEX_EPS);
       box.minY = Math.min(box.minY, r.y - reach - VERTEX_EPS);
