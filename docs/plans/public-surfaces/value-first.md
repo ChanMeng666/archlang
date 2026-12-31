@@ -50,7 +50,7 @@ One picture, one sentence, one place to start and one limit each. A job is shown
 | Your app or AI agent needs floor plans | Drawings, room areas and connections as data, and error messages an agent can act on. No drawing engine to write. | agent gallery with its briefs; `describe --json` | `/agents`, `/javascript` | your product still owns the design choices |
 | Your business works with measured buildings | One text file per property that exports to PDF, DXF, SVG and PNG | `hausverwaltung` (attaches a flat's exported files; say that its picture uses made-up data) | `/javascript`, `/text-to-dxf-floor-plan` | not permit drawings, no BIM or IFC |
 | You are measuring or renovating a real house | Walls from tape measurements; existing, demolished and new work on one plan | `renovation.arch`; a link to gerontec's two houses, no copied picture until the author agrees | `/from-an-image`, `/reference#wall` | check against the building; clearances are advisory |
-| Your website, docs or repository shows plans | The drawing is rebuilt from the text, so the two agree | `archlang-markdown`, `actions/compile`, `<arch-plan>` | `/embed` | the drawing changes at the next build, not by itself |
+| Your website, docs or repository shows plans | The drawing is rebuilt from the text, so the two agree | `archlang-markdown`, `actions/compile`, `<arch-plan>` | `/embed` | on a built site, the drawing changes at the next build |
 | You want to add something it lacks | Your own element or drawing sheet, without a fork | archlang-mep, archlang-roof, archlang-section, tree-sitter grammar | `/extend` | independent packages, not reviewed |
 
 Say when not to use it, in one line under the jobs: a one-off sketch is quicker by hand; for permit
@@ -78,8 +78,9 @@ drawings, BIM or photographs of a finished room use another tool.
 | RM-D306 and PS-F2: pages change only for blockages PS-F1 found | exempt for this round, as RM-D312 did for the last one; PS-F1 stays parked |
 | RM-D315: only `community.json` projects are named | also authors of merged pull requests, by GitHub handle, linked to the pull request |
 
-The first four changes and the nav slot were in the proposal the owner accepted. The new hero was its mock-up. The rest
-follows from them and is the coordinator's reading.
+In the proposal the owner accepted: the h1, RM-D313, the README order, the nav slot and naming pull-request
+authors. The new hero was its mock-up. The canonical line, the README's opening sentence and the PS-F2 exemption
+follow from them and are the coordinator's reading.
 
 RM-D317 stands: each community picture keeps its short caption (author, licence, independent, not reviewed).
 
@@ -96,7 +97,7 @@ Each is one pull request; neighbours may share one.
 | [RM9.872](../product-roadmap/cards.md#rm9-872) Home page | Hero: new copy, one plan with a size control and a remove-the-door control. Add the brand line to the footer. Then jobs, how it works, the three proofs, 3D, community, gallery, limits, start. Drop the "Reads its own plans" and "Built for agents" bands; their content moves into job 1. | hero is static and correct without JS; `/javascript` and home paint budgets hold |
 | [RM9.873](../product-roadmap/cards.md#rm9-873) README | One sentence → card → five jobs → what you get → try it → why (three lines) → built by others → limits → for your agent. Reference bullets move to `/features` and `/reference`. The offline extension blocks move to a file under `examples/`, which npm ships; the core README and the `archlang-3d` and `web-component` READMEs link to it. | the README's visible text is at most half of today's; `package-first-check` and `tools-extend-without-fork` tests run the moved blocks |
 | [RM9.874](../product-roadmap/cards.md#rm9-874) `/use-cases` | One section per job: picture, what you get, a real example, where to start, limit. In the nav as "What it's for", before Gallery. | in the sitemap, `PAGE_META` and `llms.txt` |
-| [RM9.875](../product-roadmap/cards.md#rm9-875) Playground | The product line moves next to the plan's name. The playground opens on `knob-flat.arch`, which already has knobs, in place of `laneway-house` (no example is edited: PS-D10). The first tip then names one action on the plan being shown. No new code in the startup chunk. | a first visitor can change the shown plan without opening Source; `startup-chunks.baseline.json` holds |
+| [RM9.875](../product-roadmap/cards.md#rm9-875) Playground | The product line moves next to the plan's name. The playground opens on `knob-flat.arch`, which already has knobs, in place of `laneway-house` (no example is edited: PS-D10). `playground-examples-rows.test.ts` pins three rooms for the opening plan; this one has four, so that pin moves. The first tip then names one action on the plan being shown. No new code in the startup chunk. | a first visitor can change the shown plan without opening Source; `startup-chunks.baseline.json` holds |
 | [RM9.876](../product-roadmap/cards.md#rm9-876) Community | Group projects by job, each led by what it produces. The caption under each picture stays (RM-D317); the note on every card is said once per group. Real houses get their own picture, with the author's yes. A generated list of merged outside pull requests: who, what it lets you do, link. | the independence and not-a-compliance-check wording (RM-D288) is still visible beside every group |
 | [RM9.877](../product-roadmap/cards.md#rm9-877) Listings | GitHub description, npm package descriptions, VS Code, ChatGPT and Claude directory texts, YouTube descriptions: all from RM9.870. The npm texts that a test pins are already done there. | the listings record in growth is updated; nothing that feeds `plugins/archlang/` changes while CASE-341598A0 is open |
 | [RM9.878](../product-roadmap/cards.md#rm9-878) Card animation | `.github/readme/card.svg`: the first five seconds carry one story, text → drawing → change a number → problem found. Shorter loop. It stays byte-identical to the profile card (RM-D187), so the profile repo changes in the same step. The last frame keeps its tagline and licence (RM-D319). | the still first frame alone says what the product is |
@@ -111,7 +112,6 @@ value and should be live before any promotion in January.
   baseline. This finds bad copy. It does not prove that people understand ([first-use.md](first-use.md)).
 - **Counters (RM9.223).** First full UTC week after a batch goes live against the week before: the two
   counters of RM9.223 (the L4 load ratio and the L5 share-edit proxy). A batch that makes both worse is reverted (RM-D312's rule).
-  `edit_ok` is read beside them; it decides nothing.
 - **What people write.** Issues and discussions that begin with their own use. That is the real signal.
 
 ## 6. Not in this plan
