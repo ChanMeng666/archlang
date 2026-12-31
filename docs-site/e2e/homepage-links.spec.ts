@@ -299,6 +299,74 @@ test.describe("home above the fold", () => {
   }
 });
 
+/**
+ * The home page on a phone (card RM9.880): it was 22 screens long at 390 px. Three bands are rows to
+ * swipe there, so the row must scroll and the page must not; and each job keeps one link, to the place
+ * on /use-cases that has the rest of it.
+ */
+test.describe("home on a phone", () => {
+  const ROWS = [".why__grid", ".built-with__tiles", ".home-gallery__grid"];
+
+  for (const [width, height] of [
+    [390, 844],
+    [320, 568],
+  ] as const)
+    test(`the rows scroll at ${width}px, the page does not`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto("/");
+      await hydrated(page);
+      const m = await page.evaluate(
+        (rows) => ({
+          over: document.documentElement.scrollWidth - window.innerWidth,
+          screens: document.documentElement.scrollHeight / window.innerHeight,
+          rows: rows.map((sel) => {
+            const el = document.querySelector<HTMLElement>(sel)!;
+            const items = [...el.children].map((c) => c.getBoundingClientRect());
+            return {
+              sel,
+              scrolls: getComputedStyle(el).overflowX === "auto" && el.scrollWidth > el.clientWidth,
+              oneRow: new Set(items.map((b) => Math.round(b.top))).size === 1,
+              nextInSight: items[1]!.left < window.innerWidth - 16,
+            };
+          }),
+        }),
+        ROWS,
+      );
+      expect(m.over, "the page scrolls sideways").toBeLessThanOrEqual(0);
+      expect(m.rows).toEqual(ROWS.map((sel) => ({ sel, scrolls: true, oneRow: true, nextInSight: true })));
+      // 13.98 when written; the room is for another machine's fonts.
+      if (width === 390) expect(m.screens).toBeLessThan(15);
+    });
+
+  test("the 3D preview's limits show when a card shows its 3D preview", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+    await hydrated(page);
+    // The band above says the same line, so the gallery's own waits for a poster.
+    await expect(page.locator(".same-source__limits")).toBeVisible();
+    await expect(page.locator(".home-gallery__limits")).toBeHidden();
+    await page.locator(".home-gallery__badge").first().click();
+    await expect(page.locator(".home-gallery__limits")).toBeVisible();
+  });
+
+  test("each job's one link stops at that job on /use-cases", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+    const jobs = page.locator(".jobs .job");
+    await expect(jobs).toHaveCount(5);
+    const hrefs: string[] = [];
+    for (const job of await jobs.all()) {
+      await expect(job.locator("a")).toHaveCount(1);
+      hrefs.push((await job.locator("a").getAttribute("href"))!);
+      expect(hrefs.at(-1)).toBe(`/use-cases#${await job.getAttribute("id")}`);
+    }
+    await page.goto(hrefs.at(-1)!);
+    await hydrated(page);
+    await expect(page.locator(new URL(page.url()).hash)).toBeInViewport();
+    for (const href of hrefs) await expect(page.locator(href.slice(href.indexOf("#")))).toHaveCount(1);
+  });
+});
+
 /** The first-contact answers (V1 round 1): a way in for a newcomer, the checks, what a language gives. */
 test.describe("the newcomer's questions", () => {
   test("the hero links /start once, the check card links the catalogues, and the language paragraph", async ({

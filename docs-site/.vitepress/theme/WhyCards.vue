@@ -285,6 +285,26 @@ onBeforeUnmount(() => window.removeEventListener("hashchange", openOnHash));
     grid-template-columns: 1fr;
   }
 }
+/* A phone shows the three cards as one row to swipe, the next one always in sight (RM9.880). The row
+   scrolls, never the page; its padding leaves room for a focus outline. */
+@media (max-width: 560px) {
+  .why__grid {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: min(86%, 340px);
+    align-items: start;
+    gap: 16px;
+    margin-inline: -24px;
+    padding: 4px 24px 10px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: 24px;
+  }
+  .why-card {
+    scroll-snap-align: start;
+  }
+}
 .why-card {
   display: flex;
   flex-direction: column;
@@ -544,6 +564,14 @@ onBeforeUnmount(() => window.removeEventListener("hashchange", openOnHash));
   font-size: 0.98rem;
   line-height: 1.6;
   color: var(--ink-muted);
+}
+@media (max-width: 560px) {
+  .demo__stage {
+    height: 180px;
+  }
+  .why__lang {
+    margin-top: 14px;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .demo__stage--pair img,
