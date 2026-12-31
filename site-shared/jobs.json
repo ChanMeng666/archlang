@@ -101,15 +101,15 @@
           "text": "Find the line `window on r_bed2.bottom width 1400` in the text and change 1400 to 1800. Sizes are in millimetres, so that window is now 1.8 m wide, and the drawing follows. Under “Share & export”, download the PDF, DXF, SVG or PNG."
         },
         {
-          "text": "For your own flat, give your AI the room sizes and where the doors and windows are. To know ArchLang, it needs the ArchLang app in ChatGPT, or, if it can run commands, the prompt that installs ArchLang for it; the link below has both. Put your own rooms in place of these and send it the text:",
-          "code": "Write my flat as an ArchLang plan. Sizes are inside each room, width x depth, in mm.\n\nRooms:\n- Living: 4150 x 3800\n- Bedroom: 3550 x 3800\n- Hall: 4150 x 1600\n- Bathroom: 3550 x 1600\n\nWhich rooms touch:\n- Bedroom is to the right of Living.\n- Hall is below Living.\n- Bathroom is below Bedroom and to the right of Hall.\n\nDoors:\n- from outside into Hall, 900 wide, in its bottom wall\n- between Hall and Living, 800 wide\n- between Living and Bedroom, 800 wide\n- between Hall and Bathroom, 800 wide\n\nWindows:\n- Living, top wall, 1800 wide\n- Bedroom, top wall, 1200 wide\n\nI have not measured the walls: tell me what thickness you used.\nCompile the plan with ArchLang and list any problem it reports.\nGive me the plan's text and the area of each room.",
+          "text": "For your own flat, give your AI the room sizes and where the doors and windows are. To know ArchLang, it needs one of these, all behind the link below: the app in ChatGPT, the connector in claude.ai, or, for an AI that runs commands, the prompt that installs ArchLang. Put your own rooms in place of these and send it the text:",
+          "code": "Write my flat as an ArchLang plan. Sizes are inside each room, width x depth, in mm.\n\nRooms:\n- Living: 4150 x 3800\n- Bedroom: 3550 x 3800\n- Hall: 4150 x 1600\n- Bathroom: 3550 x 1600\n\nWhich rooms touch:\n- Bedroom is to the right of Living.\n- Hall is below Living.\n- Bathroom is below Bedroom and to the right of Hall.\n\nDoors:\n- from outside into Hall, 900 wide, in its bottom wall\n- between Hall and Living, 800 wide\n- between Living and Bedroom, 800 wide\n- between Hall and Bathroom, 800 wide\n\nWindows:\n- Living, top wall, 1800 wide\n- Bedroom, top wall, 1200 wide\n\nLeft, right, top and bottom are as on the drawing.\nI have not measured how thick the walls are, or how far along its wall each door and window is: tell me what you used.\nAdd no rooms, doors, windows or furniture that I have not listed. If something is missing or does not fit, ask me.\nCompile the plan with ArchLang and list any problem it reports.\nGive me the plan's text and the area of each room.",
           "link": {
             "text": "Get ArchLang into your AI",
             "url": "https://archlang.uk/start"
           }
         },
         {
-          "text": "Put the text it returns in place of the text in the editor, and compare each room's size and area with your own, because an AI can get a number or a wall wrong. Export as before, and keep the text in a file whose name ends in `.arch` for the next change. You can also write the text by hand, as the renovation steps show.",
+          "text": "Put the text it returns in place of the text in the editor from step 1, and compare each room's size and area, and the place of each door and window, with your own, because an AI can get a number or a wall wrong. Export as before, and keep the text in a file whose name ends in `.arch` for the next change. You can also write the text by hand, as the renovation steps show.",
           "link": {
             "text": "The renovation steps",
             "url": "https://archlang.uk/use-cases#job-renovation"
