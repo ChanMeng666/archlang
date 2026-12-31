@@ -239,31 +239,30 @@ The current text is in [value-first.md](value-first.md) §§ 2 and 3; it wins ov
 
 ### Docs home
 
-1. **Hero:** the h1, the sub-line and the canonical line; two equal primaries (ChatGPT and the
-   agent prompt); a text link to the playground; the compile seam (brief → source → sheet).
-2. **Same source, plan and 3D preview:** the 3D band (PS-D11), immediately under the hero.
-3. **Why:** the three PS-D1 cards, each with a real demo (Exact slider, Change-one-line switch,
-   Checks switch); the PS-D1 sentences sit in a fold under each card.
-4. **How:** four caption tiles ([RM-D313](../product-roadmap/rulings.md#rm-d313)), then the doors
-   card and the film (side by side on a wide screen); links to `/words` and `/features`.
-5. **Built with ArchLang:** community packages and the “Also listed in” row
-   ([RM-D315](../product-roadmap/rulings.md#rm-d315)).
-6. **Gallery:** six furnished plans, ≤ 20-word captions, “selected examples, not a benchmark”.
-7. **What it is / what it isn't**, **Reads its own plans**, **For agents**, and a **Topics** row —
-   each heading open with one line; tables, drawings and long sentences in folds.
+The order and the hero are [`value-first.md`](value-first.md) § 3's (revised 2026-12-31).
 
-Revised 2026-12-18 (card RM9.229); list aligned 2026-12-21 (RM9.236 (1)). The owner asked for pages
-that show before they tell ([RM-D312](../product-roadmap/rulings.md#rm-d312)); commands, codes and
-function names sit one layer down ([RM-D314](../product-roadmap/rulings.md#rm-d314)). Open on the
-page: the hero, the 3D band, each Why card's title with a demo (a slider, two switches), four How
-tiles ([RM-D313](../product-roadmap/rulings.md#rm-d313): a caption, not a slogan), a **Built with
-ArchLang** band after How ([RM-D315](../product-roadmap/rulings.md#rm-d315)), the gallery, and each
-later section's heading with one line. In a fold on the same page: each Why card's PS-D1 sentence
-and proof, the language paragraph, the is/isn't table and its links, the facts band's drawing and
-schedule, and the agents band's long sentence and terminal sample. Reworded, not kept: the three
-How steps' titles and bodies, and the facts band's eyebrow. The numbered list above matches that
-live order (the revision note is not a rewrite of the How bodies — they moved into smaller print
-on the tiles).
+1. **Hero:** the h1, the category line and the canonical line; three buttons, "See it move" the main
+   one, then "Ask your AI for one" and "Put it in your product"; beside them a small plan drawn live
+   from the text under it, with two controls (a room's width, a door). The two equal primaries,
+   ChatGPT and the agent prompt, come just below; then text links to the playground and to every way in.
+2. **What it's for:** the five jobs of `site-shared/jobs.json` (picture, one sentence, examples, where to
+   start, limit); the independence note once for the band; the `notFor` line. How an agent uses the
+   CLI is a fold in the first job.
+3. **How it works:** four caption tiles ([RM-D313](../product-roadmap/rulings.md#rm-d313)) and the
+   film; links to `/words` and `/features`.
+4. **Why it exists:** `whyLine`, then the three PS-D1 cards, each with a real demo (Exact slider,
+   Change-one-line switch, Checks switch); the PS-D1 sentences sit in a fold under each card.
+5. **Same source, plan and 3D preview:** the 3D band (PS-D11).
+6. **Built with ArchLang:** community packages and the “Also listed in” row
+   ([RM-D315](../product-roadmap/rulings.md#rm-d315)).
+7. **Gallery:** six furnished plans, ≤ 20-word captions, “selected examples, not a benchmark”.
+8. **What it is / what it isn't:** open with one line; the table and its links in a fold.
+9. **Start here:** the doors card (`#ways-in`), then the **Topics** row.
+
+The owner's rule that pages show before they tell
+([RM-D312](../product-roadmap/rulings.md#rm-d312)) stands, and so does keeping commands, codes and
+function names one layer down ([RM-D314](../product-roadmap/rulings.md#rm-d314)). The bands "Reads its
+own plans" and "Built for agents" are gone.
 
 New page **/start**, titled "Get a floor plan from your AI in 60 seconds": the doors by friction,
 one screen each with a real capture of the result.
@@ -335,7 +334,8 @@ See the [first-use observations](first-use.md) for the route inventory, operator
   - The drawing takes ≥ 70 % of the 1280 px viewport.
   - At most 5 header controls.
 - **Docs home.**
-  - Both primaries are above the fold at 1280×800 and 390×844.
+  - The plan, its two controls and "See it move" are on the first screen at 1280×800 and 390×844. Both
+    primaries are there too at 1280×800; at 390×844 they come right under the plan.
   - The nav has 5 slots and the topic pages stay linked.
   - No caption is over 20 words.
   - The h1 sub-line is pinned.
