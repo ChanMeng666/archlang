@@ -465,7 +465,7 @@ export function siteMarkdown(src, deps) {
       const projects = job.community.map((name) => {
         const e = c.community.find((x) => x.name === name);
         if (!e) throw new Error(`site-markdown: community.json has no ${name}, which jobs.json names`);
-        return `[${literal(e.name)}](${e.page}) by ${literal(e.author)} (${e.licence})`;
+        return `[${literal(e.name)}](${e.page}) by ${literal(e.author)} (${full ? `${e.licence}, independent ${e.tier}, not reviewed` : e.licence})`;
       });
       const community = projects.length > 0 ? [`- ${projects.join(", ")}. ${job.communityUse}`] : [];
       return [
@@ -718,8 +718,8 @@ export function siteMarkdown(src, deps) {
     if (!/<p class="tagline">\{\{ canonicalLine \}\}<\/p>/.test(vue)) {
       throw new Error("site-markdown: CompileSeam's lede is no longer doors.json's canonicalLine");
     }
-    if (!/<p class="who">\{\{ whoFor \}\} <a href="\/use-cases">See what it's for<\/a><\/p>/.test(vue)) {
-      throw new Error("site-markdown: CompileSeam's audience line is no longer jobs.json's whoFor and its link");
+    if (!/<p class="who"><a href="\/use-cases">\{\{ whoFor \}\}<\/a><\/p>/.test(vue)) {
+      throw new Error("site-markdown: CompileSeam's audience line is no longer jobs.json's whoFor as a link");
     }
     const { whoFor } = jobsFile ?? JSON.parse(read("site-shared", "jobs.json"));
     const free = plain(pull(vue, /<p class="free">([\s\S]*?)<\/p>/, "CompileSeam's free line")[1]);
@@ -746,7 +746,7 @@ export function siteMarkdown(src, deps) {
       `# ${doorsFile.headline}`,
       category,
       doorsFile.canonicalLine,
-      `${whoFor} [See what it's for](/use-cases)`,
+      `[${whoFor}](/use-cases)`,
       actions.map(([, href, label]) => `[${label}](${href})`).join(" · "),
       free,
       `ArchLang drew the plan on this page from this text. Change the width of the ${room.toLowerCase()} room, ${width} mm, and the drawing and its area change with it:`,

@@ -143,7 +143,8 @@ onBeforeUnmount(() => {
 
           <p class="tagline">{{ canonicalLine }}</p>
 
-          <p class="who">{{ whoFor }} <a href="/use-cases">See what it's for</a></p>
+          <!-- One line on a phone: the plan and its slider stay on the first screen (homepage-links.spec.ts). -->
+          <p class="who"><a href="/use-cases">{{ whoFor }}</a></p>
 
           <p class="actions">
             <!-- vp-raw: VitePress's router takes a click on a link before this handler can, changes the
@@ -732,6 +733,13 @@ onBeforeUnmount(() => {
 
 /* ── Mobile: the message, the plan, then the doors; the seam goes horizontal ── */
 @media (max-width: 767px) {
+  /* Room for the audience line: the slider still ends on a 390x844 first screen. */
+  .who {
+    margin-top: 6px;
+  }
+  .actions {
+    margin-top: 14px;
+  }
   .seam-hero__stage {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto var(--seam-w) auto auto;

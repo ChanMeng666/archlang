@@ -328,7 +328,8 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
       for (const l of [...job.examples, ...job.start]) expect(part, job.id).toContain(`- [${l.text}](${l.url})`);
       for (const name of job.community) {
         const e = people.community.find((x: { name: string }) => x.name === name);
-        expect(part, name).toContain(`[${literal(name)}](${e.page}) by ${literal(e.author)} (${e.licence})`);
+        const said = `(${e.licence}, independent ${e.tier}, not reviewed)`;
+        expect(part, name).toContain(`[${literal(name)}](${e.page}) by ${literal(e.author)} ${said}`);
       }
       expect(part, job.id).toContain(`**Limit.** ${job.limit}`);
     }
@@ -343,7 +344,7 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
     const file = JSON.parse(readFileSync("site-shared/doors.json", "utf8"));
     const opening =
       "# Floor plans your AI can write, and you can check.\n\nA declarative language for floor plans.\n\n";
-    const who = `${JSON.parse(readFileSync("site-shared/jobs.json", "utf8")).whoFor} [See what it's for](/use-cases)`;
+    const who = `[${JSON.parse(readFileSync("site-shared/jobs.json", "utf8")).whoFor}](/use-cases)`;
     expect(md.startsWith(`${opening}${file.canonicalLine}\n\n${who}\n\n`)).toBe(true);
     // The headline is printed once.
     expect(md.split(file.headline)).toHaveLength(2);

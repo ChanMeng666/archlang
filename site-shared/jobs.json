@@ -1,6 +1,6 @@
 {
   "$comment": "What ArchLang is for: the five jobs, in the order every surface shows them, plus one line on who it is for (the top of the home page) and one on when to use something else. The home page, /use-cases, the README and llms.txt read this file and never retype it. `who` is one sentence on the people who have this job, and `steps` the two to four steps that do it, each a thing the reader can do today: what to do, then the text to type or run (`code`) and the page to do it on (`link`), where the step has them; both are on /use-cases alone. `gets` is what the reader gets and `limit` what it does not do. `picture` is one before-and-after drawing: docs-site/job-pictures.mjs draws it with the compiler at build time, `src` with the two sides next to each other and `narrow` with one above the other, and the build fails when a size here is not the drawing's. `examples` are real things to open; `authorOf` names a site-shared/community.json entry by the same author, whose name to show with that example. `community` names entries of site-shared/community.json: read the author, licence, wording and picture there, and show the project with that file's `communityNote`; `communityUse` says what those projects show here. `start` is where to begin. Every `url` is absolute; the `src` of a picture is a path on archlang.uk (put https://archlang.uk in front of it elsewhere), to load with <img>, never inline. `alt` describes both files of its picture.",
-  "whoFor": "For landlords and property managers, home renovators, and people who build apps or websites.",
+  "whoFor": "For landlords, renovators and app builders.",
   "notFor": "A one-off sketch is quicker by hand; for permit drawings, BIM or photographs of a finished room, use another tool.",
   "jobs": [
     {
@@ -103,7 +103,11 @@
           "text": "Under “Share & export”, download the PDF, DXF, SVG or PNG."
         },
         {
-          "text": "Copy the text into a file whose name ends in `.arch` and keep it with the property's papers. When the building changes, change the number and export again."
+          "text": "For your own flat, write its rooms as in the renovation steps below, or ask your AI for the text. Keep the text in a file whose name ends in `.arch`. When the building changes, paste it back into the editor, change the number and export again.",
+          "link": {
+            "text": "Ask your AI for a plan",
+            "url": "https://archlang.uk/start"
+          }
         }
       ],
       "start": [
@@ -159,11 +163,12 @@
           }
         },
         {
-          "text": "Add a line above the last `}` for each wall that changes. This one comes out, so it is drawn dashed; write `new` in place of `demolish` for a wall that goes in. The two pairs of numbers are its ends, in millimetres from the plan's top-left corner.",
+          "text": "Add a line above the last `}` for each wall that changes. This one comes out, so it is drawn dashed; write `new` in place of `demolish` for a wall that goes in. The two pairs of numbers are its ends, across and then down, in millimetres from the middle of the outer wall at the top left. That wall is 200 thick, so add 100 to what you measure from its inside face. 4000 is the room's depth plus 200: use your own depth plus 200.",
           "code": "  wall partition thickness 100 status demolish { (2000,0) (2000,4000) }"
         },
         {
-          "text": "Add your other rooms the same way, each placed beside one you have.",
+          "text": "Add each other room beside one you have, with a door between them and a window, above the last `}`. Write its own width, in millimetres, and the same depth as the room beside it. If the depths differ, write `size` in place of `clear` in both rooms, and add 150 to each width and 200 to each depth for the walls.",
+          "code": "  room id=bedroom right-of living align top clear 3550x3800 label \"Bedroom\" uses bedroom\n  door between living and bedroom at 1000 from start width 900\n  window on bedroom.top at 900 from end width 1200",
           "link": {
             "text": "Two measured rooms, side by side",
             "url": "https://archlang.uk/reference#by-its-clear-size-clear-w-x-d"

@@ -823,3 +823,31 @@ test.describe("the gallery's 2D/3D swap", () => {
     }
   });
 });
+
+// The router takes a click on any address of this site whose ending it does not know for a page, and
+// shows the 404 page. A `.arch` file is text, so its links opt out; only a real click shows whether they do.
+test.describe("links to a plan's text", () => {
+  test("/use-cases saves the example under the name its step asks for", async ({ page }) => {
+    await page.goto("/use-cases");
+    await hydrated(page);
+    const saved = page.waitForEvent("download");
+    await page.locator('.job__steps a[href$=".arch"]').click();
+    expect((await saved).suggestedFilename()).toBe("plan.arch");
+  });
+
+  for (const [from, text] of [
+    ["/3d", "Plan source"],
+    ["/gallery", "Raw source"],
+  ] as const)
+    test(`${from} "${text}" opens the text`, async ({ page }) => {
+      await page.goto(from);
+      await hydrated(page);
+      const link = page.getByRole("link", { name: text, exact: true }).first();
+      const href = (await link.getAttribute("href"))!;
+      const got = page.waitForResponse((r) => new URL(r.url()).pathname === href);
+      // A server that names no type for `.arch` makes the browser save the file: no page to wait for.
+      await link.click({ noWaitAfter: true });
+      expect((await got).status()).toBe(200);
+      await expect(page.locator(".NotFound")).toHaveCount(0);
+    });
+});

@@ -758,7 +758,10 @@ describe("absolute archlang.uk fragments in READMEs", () => {
     const links = [...text.matchAll(/"url": "https:\/\/archlang\.uk([^"#]*)(?:#[^"]*)?"/g)].map((m) => m[1]!);
     expect(links.length).toBeGreaterThan(10);
     // A step may link an example's own text, which the site serves from examples/.
-    const example = (route: string) => /^\/examples\/[a-z0-9-]+\.arch$/.test(route) && existsSync(route.slice(1));
+    const example = (route: string) =>
+      /^\/examples\/[a-z0-9-]+\.arch$/.test(route) &&
+      route !== "/examples/imports.arch" && // the one example the site leaves out (sync-docs.mjs)
+      existsSync(route.slice(1));
     for (const route of links) expect(ROUTES.has(route) || example(route), route).toBe(true);
     expect(siteFragmentProblems(text)).toEqual([]);
   });

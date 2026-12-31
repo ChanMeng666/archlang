@@ -77,9 +77,7 @@ describe("the hero", () => {
   // Card RM9.874: a landlord reading the first screen finds themselves on it.
   it("says who it is for, from jobs.json, and links to the page of the five jobs", () => {
     expect(seam).toMatch(/import \{ whoFor \} from "\.\.\/\.\.\/\.\.\/site-shared\/jobs\.json"/);
-    expect(seam).toMatch(
-      /<p class="who">\{\{ whoFor \}\} <a href="\/use-cases">See what it's for<\/a><\/p>\s*<p class="actions">/,
-    );
+    expect(seam).toMatch(/<p class="who"><a href="\/use-cases">\{\{ whoFor \}\}<\/a><\/p>\s*<p class="actions">/);
     const { whoFor } = JSON.parse(read("site-shared/jobs.json"));
     expect(whoFor).toContain("landlords");
     expect(seam).not.toContain(whoFor);

@@ -6,12 +6,14 @@
 // One card a job, in the file's order: its before-and-after picture (one with the two sides next to each
 // other, one with them stacked for a narrow screen), what the reader gets, examples to open, where to
 // start and the limit. A community project keeps its author and licence; the independence note of
-// site-shared/community.json is said once, under the cards, for all of them. Their own pictures are in the
+// site-shared/community.json is said once, under the cards, for all of them; on /use-cases, where a jump
+// link can land past it, each project also says so beside its name. Their own pictures are in the
 // Built with band below, or on /extend. The file's `notFor` line closes the list. On the home page the
 // first card also holds how an agent uses the CLI, one layer down.
 // site-markdown.mjs reads this component for /index.md and /use-cases.md.
 import { community, communityNote } from "../../../site-shared/community.json";
 import JOBS from "../../../site-shared/jobs.json";
+import CopyBox from "./components/CopyBox.vue";
 import { linkAuthor } from "./job-links.js";
 import { cardHref, textParts } from "./package-text.js";
 
@@ -90,7 +92,7 @@ const NARROW = "(max-width: 767px)";
               <template v-for="(e, i) in job.projects" :key="e.name"
                 ><template v-if="i > 0">, </template
                 ><a :href="e.page" target="_blank" rel="noopener">{{ e.name }}</a> by {{ e.author }} ({{
-                  e.licence
+                  full ? `${e.licence}, independent ${e.tier}, not reviewed` : e.licence
                 }})</template
               >. {{ job.communityUse }}
               <a :href="full ? '/extend#community-packages' : '#built-with-title'">See {{ job.projects.length > 1 ? "their pictures" : "it" }}{{ full ? "" : " below" }}</a>.
@@ -105,13 +107,14 @@ const NARROW = "(max-width: 767px)";
                   ><code v-if="p.kind === 'code'">{{ p.text }}</code
                   ><template v-else>{{ p.text }}</template></template
                 >
-                <pre v-if="s.code" class="job__code" tabindex="0"><code>{{ s.code }}</code></pre>
+                <CopyBox v-if="s.code" :text="s.code" :label="`the text of step ${i + 1}`" />
                 <a
                   v-if="s.link"
                   class="job__step-link"
                   :href="s.link.href"
                   :target="s.link.external ? '_blank' : undefined"
                   :rel="s.link.external ? 'noopener' : undefined"
+                  :download="s.link.href.endsWith('.arch') ? 'plan.arch' : undefined"
                   >{{ s.link.text }}</a
                 >
               </li>
@@ -234,7 +237,6 @@ const NARROW = "(max-width: 767px)";
 }
 .job__links a:focus-visible,
 .job__step-link:focus-visible,
-.job__code:focus-visible,
 .jobs__jump a:focus-visible {
   outline: 2px solid var(--redline);
   outline-offset: 2px;
@@ -357,24 +359,6 @@ const NARROW = "(max-width: 767px)";
   width: fit-content;
   font-weight: 600;
   text-decoration: underline;
-}
-.job__code {
-  margin: 8px 0;
-  padding: 10px 14px;
-  overflow-x: auto;
-  border: 1px solid var(--src-border);
-  border-radius: 4px;
-  background: var(--src-surface);
-  font-family: var(--font-mono);
-  font-size: 12.5px;
-  line-height: 1.6;
-  color: var(--src-fg);
-}
-.job__code code {
-  padding: 0;
-  background: none;
-  font: inherit;
-  color: inherit;
 }
 @media (max-width: 767px) {
   .job {

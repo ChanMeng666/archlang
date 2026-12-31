@@ -84,9 +84,7 @@ suite("the five jobs (site-shared/jobs.json)", () => {
     expect(JOBS.notFor).toBe(
       "A one-off sketch is quicker by hand; for permit drawings, BIM or photographs of a finished room, use another tool.",
     );
-    expect(JOBS.whoFor).toBe(
-      "For landlords and property managers, home renovators, and people who build apps or websites.",
-    );
+    expect(JOBS.whoFor).toBe("For landlords, renovators and app builders.");
   });
 
   it("says who has each job, and two to four steps that do it", () => {
@@ -147,7 +145,7 @@ suite("the five jobs (site-shared/jobs.json)", () => {
     const wider = change(flat, line[1]!, line[1]!.replace(line[2]!, line[3]!));
     expect(clean(wider, scale)).not.toBe(clean(flat, scale));
 
-    const [, paste, wall] = job("renovation").steps;
+    const [, paste, wall, next] = job("renovation").steps;
     const home = paste!.code!;
     clean(home);
     const added = (l: string): string => `${home.slice(0, home.lastIndexOf("}"))}${l}\n}`;
@@ -157,7 +155,34 @@ suite("the five jobs (site-shared/jobs.json)", () => {
       expect(core.describe(source).wall_status!.counts, status).toMatchObject({ [status]: 1 });
     }
     expect(paste!.text).toContain("`clear 4150x3800`");
-    clean(home.replace("clear 4150x3800", "clear 5200x3150"));
+    // Another room size, as the steps say to write it: the wall's end and the next room follow the depth.
+    const own = (s: string): string =>
+      s.replace("4150x3800", "5200x3150").replace("3550x3800", "3550x3150").replace("(2000,4000)", "(2000,3350)");
+    clean(own(home));
+    clean(own(added(wall!.code!)));
+    for (const s of [added(next!.code!), added(`${wall!.code!}\n${next!.code!}`)]) {
+      clean(s);
+      clean(own(s));
+      expect(core.describe(s).rooms).toHaveLength(2);
+    }
+    // Rooms of different depths: `size` in both, 150 wider and 200 deeper, whichever is the deeper one.
+    expect(next!.text).toContain("add 150 to each width and 200 to each depth");
+    const both = added(next!.code!);
+    for (const depth of [3150, 4400]) {
+      const uneven = both.replace("3550x3800", `3550x${depth}`);
+      expect(
+        core
+          .lint(uneven)
+          .concat(core.compile(uneven).diagnostics)
+          .map((d) => d.code),
+      ).toContain("E_ROOM_CLEAR_EDGE");
+      const sized = uneven.replace(/clear (\d+)x(\d+)/g, (_, w, d) => `size ${+w + 150}x${+d + 200}`);
+      expect(sized.match(/ size /g)).toHaveLength(2);
+      clean(sized);
+    }
+    // The wall's two ends lie on the outer walls' centrelines, 200 further apart than the room is deep.
+    expect(wall!.text).toContain("4000 is the room's depth plus 200");
+    expect(core.describe(home).rooms[0]!.bbox).toMatchObject({ y: 0, h: 4000 });
 
     const site = job("website").steps;
     const file = /src="https:\/\/archlang\.uk\/(examples\/[a-z0-9-]+\.arch)"/.exec(site[0]!.code!)![1]!;
