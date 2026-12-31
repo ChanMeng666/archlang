@@ -12,6 +12,8 @@
   already did.
 - For code that reads the family tables: `T0_FAMILIES` has a new `cooktop` family, which takes the
   words `cooktop` and `hob` from `stove`, so those pieces now carry the asset `t0:cooktop`.
+  `FURNITURE_HEIGHT_MM` lists both at 900, as `stove`; a piece turned off the quarter turns, drawn as a grey
+  box, was 750 high.
 
 ## [0.20.4] - 2026-12-31
 

@@ -930,6 +930,7 @@ describe("phase G triangle ceilings shared by RM8.12–14", () => {
     counter: [600, 600, 108],
     kitchen_sink: [800, 600, 644],
     stove: [600, 600, 828],
+    cooktop: [600, 600, 696],
     shower: [900, 900, 312],
   } as const;
   for (const [name, [w, d, initial]] of Object.entries(specimens)) {
@@ -1235,6 +1236,7 @@ describe("V5, V6: the catalogue's names", () => {
   });
 
   // The core draws a hob and a cooktop with the stove's symbol; in 3D they have no oven (issue #2781).
+  // So their `appliance` tint, the oven door, is on purpose not among the cooktop's slots.
   const SPLIT: Readonly<Record<string, readonly string[]>> = { stove: ["t0:stove", "t0:cooktop", "t0:cooktop"] };
   it("registers every word of a built family's row, all to one generator but a split row's, and no word the catalogue lacks", () => {
     for (const f of Object.keys(SPLIT)) expect(rows.map((r) => r[0])).toContain(f);
