@@ -2,7 +2,7 @@
   "headline": "Floor plans your AI can write, and you can check.",
   "canonicalLine": "ArchLang turns a short text file into a floor plan with exact sizes, and points out problems such as a room with no way in. Change one number and it redraws.",
   "whyLine": "A floor plan makes promises: these walls meet, every room has a way in, the areas are what the drawing says. ArchLang was written so a computer can check them.",
-  "todo": "The Cursor and VS Code one-click MCP install links (cursor://anysphere.cursor-deeplink/mcp/install and vscode:mcp/install) on docs-site/mcp.md and the README follow the vendors' docs and are not yet checked by hand in those apps; they stay out of the doors until they are.",
+  "todo": "The Cursor and VS Code one-click MCP install links (cursor://anysphere.cursor-deeplink/mcp/install and vscode:mcp/install) on docs-site/mcp.md follow the vendors' docs and are not yet checked by hand in those apps; they stay out of the doors until they are.",
   "doors": {
     "chatgpt": {
       "label": "ArchLang app in ChatGPT",

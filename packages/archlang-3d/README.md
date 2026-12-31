@@ -25,7 +25,8 @@ Needs Node 20 or newer. The core,
 [`@chanmeng666/archlang`](https://www.npmjs.com/package/@chanmeng666/archlang), is a peer dependency at `^1.76.0`.
 
 Even a 3D preview that matches the plan doesn't check your minimum window width.
-Try **Check a window** in `node_modules/@chanmeng666/archlang/README.md`.
+Try **Check a window** in `node_modules/@chanmeng666/archlang/examples/write-an-extension.md`
+(core 1.86.0 and earlier: in its `README.md`).
 In the example's `window.mjs`, change `width 1200` to `width 1400` and rerun `node window.mjs`.
 Both minimums now pass.
 

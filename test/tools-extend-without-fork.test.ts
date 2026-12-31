@@ -507,6 +507,7 @@ suite("the extension page programs in an empty project with only the offline pac
   let root: string;
   let cwd: string;
   let readme: string;
+  let offline: string;
   const page = readFileSync("docs-site/extend.md", "utf8");
 
   beforeAll(async () => {
@@ -529,6 +530,7 @@ suite("the extension page programs in an empty project with only the offline pac
       copyFileSync(join(from, path), join(pkg, path));
     }
     readme = readFileSync(join(pkg, "README.md"), "utf8");
+    offline = readFileSync(join(pkg, "examples/write-an-extension.md"), "utf8");
   }, 45_000);
   afterAll(() => rmSync(root, { recursive: true, force: true }));
 
@@ -536,6 +538,7 @@ suite("the extension page programs in an empty project with only the offline pac
     const address = "https://archlang.uk/extend#without-a-fork";
     expect(readme).toContain(address);
     expect(readFileSync("llms.txt", "utf8")).toContain(address);
+    expect(readme).toContain("](examples/write-an-extension.md)");
   });
 
   function program(name: string) {
@@ -545,7 +548,7 @@ suite("the extension page programs in an empty project with only the offline pac
       if (!block) throw new Error(`Missing program for ${name}`);
       return block;
     };
-    const source = extract(readme);
+    const source = extract(offline);
     expect(source).toBe(extract(page));
     return source;
   }
