@@ -47,11 +47,11 @@ One picture, one sentence, one place to start and one limit each. A job is shown
 
 | Job | What they get | Evidence to show | Start here | Limit |
 |---|---|---|---|---|
-| Your app or AI agent needs floor plans | Drawings, room areas and connections as data, and error messages an agent can act on. No drawing engine to write. | agent gallery with its briefs; `describe --json` | `/agents`, `/javascript` | your product still owns the design choices |
-| Your business works with measured buildings | One text file per property that exports to PDF, DXF, SVG and PNG | `hausverwaltung` (attaches a flat's exported files; say that its picture uses made-up data) | `/javascript`, `/text-to-dxf-floor-plan` | not permit drawings, no BIM or IFC |
+| Your app or AI agent needs floor plans | Drawings, and each room's area and connections as data. Mistakes come back as messages your code or an AI agent (an AI that runs tools on its own) can act on. No drawing engine to write. | agent gallery with its briefs; `describe --json` | `/agents`, `/javascript` | your product decides the rooms and where they go; ArchLang draws and checks them |
+| Your business works with measured buildings | One text file per property that exports to PDF, SVG, PNG and DXF (for CAD programs) | `hausverwaltung` (attaches a flat's exported files; say that its picture uses made-up data) | `/javascript`, `/text-to-dxf-floor-plan` | not permit drawings, and no BIM or IFC (the building models architects exchange) |
 | You are measuring or renovating a real house | Walls from tape measurements; existing, demolished and new work on one plan | `renovation.arch`; a link to gerontec's two houses, no copied picture until the author agrees | `/from-an-image`, `/reference#wall` | check against the building; clearances are advisory |
 | Your website, docs or repository shows plans | The drawing is rebuilt from the text, so the two agree | `archlang-markdown`, `actions/compile`, `<arch-plan>` | `/embed` | on a built site, the drawing changes at the next build |
-| You want to add something it lacks | Your own element or drawing sheet, without a fork | archlang-mep, archlang-roof, archlang-section, tree-sitter grammar | `/extend` | independent packages, not reviewed |
+| You want to add something it lacks | Your own element or drawing sheet, without a fork (your own copy of ArchLang to maintain) | archlang-mep, archlang-roof, archlang-section, tree-sitter grammar | `/extend` | independent packages, not reviewed |
 
 Say when not to use it, in one line under the jobs: a one-off sketch is quicker by hand; for permit
 drawings, BIM or photographs of a finished room use another tool.
@@ -73,7 +73,7 @@ drawings, BIM or photographs of a finished room use another tool.
 | RM-D313: no second plain-language line | withdrawn: the plain line becomes the main one |
 | PS-D7: README order and opening sentence | the order in RM9.873; it opens with the headline and the canonical line. "Reaches Try it within one screen" (README.md § 7) becomes "reaches a link to the playground". |
 | PS-D2: ChatGPT and the agent prompt side by side in the home hero | "See it move" is the main button in the hero. ChatGPT and the agent prompt keep equal weight just below it. Door order on every other surface stands. |
-| PS-D6: five nav slots | six, with "What it's for" before Gallery. The row must still fit from 960 px; if it does not, the page goes under Docs. |
+| PS-D6: five nav slots | six, with "What it's for" before Gallery. The row shows from 1152 px, where it fits on one line; below that the menu button holds all six. |
 | ADR 0010 § 5: the hero types source into a live compile | the hero still runs the real `compile()` on a visible source; the visitor changes it with controls instead of watching it typed. SSR, layout-shift and reduced-motion rules stand. |
 | RM-D306 and PS-F2: pages change only for blockages PS-F1 found | exempt for this round, as RM-D312 did for the last one; PS-F1 stays parked |
 | RM-D315: only `community.json` projects are named | also authors of merged pull requests, by GitHub handle, linked to the pull request |

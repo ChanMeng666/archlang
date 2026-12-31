@@ -307,12 +307,45 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
     );
   });
 
+  it("the /use-cases copy carries every field of the five jobs, steps included", () => {
+    const md = render("docs-site/use-cases.md");
+    const { jobs, notFor } = JSON.parse(readFileSync("site-shared/jobs.json", "utf8"));
+    const people = JSON.parse(readFileSync("site-shared/community.json", "utf8"));
+    expect(md.startsWith("# What it's for\n\n")).toBe(true);
+    const starts = jobs.map((j: { title: string }) => md.indexOf(`\n## ${j.title}\n`));
+    for (const [i, job] of jobs.entries()) {
+      expect(starts[i], job.id).toBeGreaterThan(i ? starts[i - 1] : 0);
+      const part = md.slice(starts[i], starts[i + 1]);
+      expect(part, job.id).toContain(`\n\n${job.who}\n\n![${job.picture.alt}](${job.picture.src})\n\n${job.gets}\n`);
+      const at = job.steps.map((s: { text: string }, n: number) => part.indexOf(`\n${n + 1}. ${s.text}`));
+      expect(Math.min(...at), job.id).toBeGreaterThan(part.indexOf("\nStep by step:\n"));
+      for (const s of job.steps) {
+        if (s.link) expect(part, job.id).toContain(`[${s.link.text}](${s.link.url})`);
+        // The text to type is whole, in a fence of its own inside its step.
+        const typed = part.replaceAll("\n   ", "\n");
+        if (s.code) expect(typed, job.id).toContain(`\n\`\`\`text\n${s.code}\n\`\`\`\n`);
+      }
+      for (const l of [...job.examples, ...job.start]) expect(part, job.id).toContain(`- [${l.text}](${l.url})`);
+      for (const name of job.community) {
+        const e = people.community.find((x: { name: string }) => x.name === name);
+        const said = `(${e.licence}, independent ${e.tier}, not reviewed)`;
+        expect(part, name).toContain(`[${literal(name)}](${e.page}) by ${literal(e.author)} ${said}`);
+      }
+      expect(part, job.id).toContain(`**Limit.** ${job.limit}`);
+    }
+    expect(md.split(people.communityNote)).toHaveLength(2);
+    expect(md).toContain(`${people.communityNote}\n\n${notFor}\n`);
+    // The agent's fold is the home page's.
+    expect(md).not.toContain("How an agent uses it");
+  });
+
   it("the home copy carries the hero and every section, in the page's order", () => {
     const md = render("docs-site/index.md");
     const file = JSON.parse(readFileSync("site-shared/doors.json", "utf8"));
     const opening =
       "# Floor plans your AI can write, and you can check.\n\nA declarative language for floor plans.\n\n";
-    expect(md.startsWith(`${opening}${file.canonicalLine}\n\n`)).toBe(true);
+    const who = `[${JSON.parse(readFileSync("site-shared/jobs.json", "utf8")).whoFor}](/use-cases)`;
+    expect(md.startsWith(`${opening}${file.canonicalLine}\n\n${who}\n\n`)).toBe(true);
     // The headline is printed once.
     expect(md.split(file.headline)).toHaveLength(2);
     // Both primaries, with their doors.json values.
@@ -326,7 +359,7 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
     );
     // The three ways on: the first moves the plan, so the copy says what to change and what comes back.
     expect(md).toContain("[Ask your AI for one](/start) · [Put it in your product](/javascript)");
-    expect(md).toContain("Change the width of the living room, 3600,");
+    expect(md).toContain("Change the width of the living room, 3600 mm,");
     const shown = stripHeaderComments(HERO.source);
     expect(shown.startsWith('plan "')).toBe(true);
     expect(md).toContain(`\`\`\`arch\n${shown.trimEnd()}\n\`\`\``);

@@ -106,7 +106,8 @@ function press(e: MouseEvent, name: string): void {
         </template>
         <a :href="a.glb.href" :download="`${a.name}.glb`">Download GLB ({{ a.glbSize }})</a> ·
         <a :href="a.link3d" target="_blank" rel="noopener">Open in Playground (3D) ↗</a> ·
-        <a :href="`/examples/${a.name}.arch`">Plan source</a>
+        <!-- `target` keeps the router from taking a text file for a page and showing its 404. -->
+        <a :href="`/examples/${a.name}.arch`" target="_self">Plan source</a>
         <template v-if="PAGES.get(a.name)">
           · <a class="example-page" :href="PAGES.get(a.name)" :aria-label="`Plan and source: ${a.name}.arch`">Plan and source →</a></template
         >

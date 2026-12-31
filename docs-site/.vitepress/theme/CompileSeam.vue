@@ -33,6 +33,8 @@ import {
 import { stripHeaderComments } from "./strip-header-comments.js";
 // Every door comes from the one doors file every public surface reads (test/site-doors.test.ts).
 import { agentPrompt, canonicalLine, headline, doors as NO_INSTALL } from "../../../site-shared/doors.json";
+// Who it is for, from the file that holds the five jobs (test/docs-home-copy.test.ts).
+import { whoFor } from "../../../site-shared/jobs.json";
 import CopyBox from "./components/CopyBox.vue";
 
 // The plan sync-docs.mjs read and checked (HOME_PROOFS.hero), without its leading comment: that is
@@ -140,6 +142,9 @@ onBeforeUnmount(() => {
           <p class="category">A declarative language for floor plans.</p>
 
           <p class="tagline">{{ canonicalLine }}</p>
+
+          <!-- One line on a phone: the plan and its slider stay on the first screen (homepage-links.spec.ts). -->
+          <p class="who"><a href="/use-cases">{{ whoFor }}</a></p>
 
           <p class="actions">
             <!-- vp-raw: VitePress's router takes a click on a link before this handler can, changes the
@@ -338,6 +343,23 @@ onBeforeUnmount(() => {
   font-size: 1.08rem;
   line-height: 1.55;
   color: var(--src-fg);
+}
+.who {
+  margin: 10px 0 0;
+  max-width: 32rem;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  color: var(--src-fg);
+}
+.who a {
+  font-weight: 600;
+  color: var(--plum-deep);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.who a:focus-visible {
+  outline: 2px solid var(--redline);
+  outline-offset: 2px;
 }
 
 .free {
@@ -711,6 +733,13 @@ onBeforeUnmount(() => {
 
 /* ── Mobile: the message, the plan, then the doors; the seam goes horizontal ── */
 @media (max-width: 767px) {
+  /* Room for the audience line: the slider still ends on a 390x844 first screen. */
+  .who {
+    margin-top: 6px;
+  }
+  .actions {
+    margin-top: 14px;
+  }
   .seam-hero__stage {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto var(--seam-w) auto auto;

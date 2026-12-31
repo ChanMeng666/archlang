@@ -37,6 +37,8 @@ export interface Job {
   limit: string;
 }
 export interface Jobs {
+  /** Who ArchLang is for, one line: the home page's first screen and `llms.txt`. */
+  whoFor: string;
   notFor: string;
   jobs: Job[];
 }

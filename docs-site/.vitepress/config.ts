@@ -319,6 +319,11 @@ const PAGE_META = [
     "A separate package extrudes a 3D preview from the plan's .arch file: walls, openings, floors, stairs, furniture, outdoor surfaces and fences; a replay and a GLB.",
   ],
   [
+    "/use-cases",
+    "What it's for: five jobs, step by step",
+    "What ArchLang is for, one section per job: floor plans in an app, property papers, a renovation, a website and your own symbols, with examples, steps and limits.",
+  ],
+  [
     "/words",
     "Floor plan words in pictures",
     "Ten words about floor plans and ArchLang, from room and wall to compile and check, each shown on the same small house with one plain sentence.",
@@ -956,8 +961,10 @@ export default defineConfig({
     // The ArchLang spark mark beside the "ArchLang" site title in the nav bar.
     // The plum mark reads on both the light docs chrome and the dark mobile nav.
     logo: "/brand/archlang-icon-plum.svg",
-    // Five slots (public-surfaces PS-D6): Try it · Gallery · Docs ▾ · Playground ↗ · GitHub.
-    // A visitor's first two clicks are "get a plan" and "see plans"; every reference page
+    // Six slots (public-surfaces PS-D6 and value-first.md § 3): Try it · What it's for · Gallery ·
+    // Docs ▾ · Playground ↗ · GitHub. The row shows from 1152 px (theme/style.css), where all six fit
+    // beside the sidebar; below it the hamburger lists them (docs-site/e2e/page-chrome.spec.ts).
+    // A visitor's first clicks are "get a plan", "is it for me" and "see plans"; every reference page
     // lives once, under Docs. The contributor-only ADRs stay in the sidebar (below). The
     // wider brand family (ArchCanvas, npm) is in the title-block footer's Ecosystem cell.
     // VitePress appends the external ↗ icon itself, so no manual arrow in any text.
@@ -965,11 +972,12 @@ export default defineConfig({
     // The Docs menu and the sidebar are grouped by what a visitor wants to do (card RM9.231), in
     // TASK_GROUPS' order and words; the sidebar adds the contributors' "Design" group last. The menu's
     // groups hold a subset of the same group's sidebar links (test/docs-nav-groups.test.ts): a menu
-    // group leaves out the pages a top slot already opens (/start, /gallery) and the comparison pages
+    // group leaves out the pages a top slot already opens (/start, /use-cases, /gallery) and the comparison pages
     // that search brings readers to (/floor-plans-as-code and the like), so it stays short; the
     // sidebar holds every page.
     nav: [
       { text: "Try it", link: "/start" },
+      { text: "What it's for", link: "/use-cases" },
       { text: "Gallery", link: "/gallery" },
       {
         text: "Docs",
@@ -1042,6 +1050,7 @@ export default defineConfig({
         collapsed: true,
         items: [
           { text: "Get a plan from your AI", link: "/start" },
+          { text: "What it's for", link: "/use-cases" },
           { text: "Words in pictures", link: "/words" },
           { text: "What it can do, in pictures", link: "/features" },
           { text: "Install it on your computer", link: "/install" },
@@ -1115,7 +1124,7 @@ export default defineConfig({
         items: [{ text: "Architecture decisions", link: "/adr" }, ...ADRS],
       },
     ],
-    // No socialLinks: GitHub is the nav's fifth slot, so an icon beside it would say it twice.
+    // No socialLinks: GitHub is the nav's last slot, so an icon beside it would say it twice.
     search: { provider: "local" },
     // The site-wide footer is rendered by TitleBlockFooter.vue (layout-bottom slot),
     // a drawing title block carrying the project/license/issued cells plus the
