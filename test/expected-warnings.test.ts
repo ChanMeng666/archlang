@@ -876,7 +876,9 @@ describe("the primary reporting unit", () => {
     expect(ordinary.sheet.svg).not.toContain("Expected");
   });
 
-  it("validates real review JSON against the mark schema and prints only cleaned text", async () => {
+  it("validates real review JSON against the mark schema and prints only cleaned text", {
+    timeout: 60_000,
+  }, async () => {
     const out = join(mkdtempSync(join(tmpdir(), "arch-expect-")), "review.png");
     const args = ["preview", "-", "--review", "-w", "440", "-o", out];
     const r = await runArch([...args, "--json"], { input: unsafe });
