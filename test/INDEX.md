@@ -1141,7 +1141,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/helpers/id-rename-law.ts` — imports `test/helpers/byte-identity-payload.ts`.
 - `test/helpers/impact-coverage.ts` — imports `src/impact-coverage.ts`.
 - `test/helpers/impact-digest.ts` — imports `src/impact.ts`, `src/world.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/impact-coverage.ts`, `test/tables/id-deltas.ts`.
-- `test/helpers/intent-matching.ts` — imports `src/index.ts`, `src/intent-feasibility.ts`.
+- `test/helpers/intent-matching.ts` — imports `src/index.ts`.
 - `test/helpers/interiors-meet.ts` — imports `src/ast.ts`.
 - `test/helpers/invert-roof-changes.ts` — imports `src/diff-roofs.ts`.
 - `test/helpers/joinery-before-face-buckets.ts` — imports `src/ast.ts`, `src/compile-work.ts`, `src/draw-meter.ts`, `src/geometry/arc.ts`, `src/geometry/band.ts`, `src/geometry/grid-index.ts`, `src/geometry/intersect.ts`, `src/geometry/joinery-classify.ts`, `src/geometry/joinery-settle.ts`, `src/scene.ts`.

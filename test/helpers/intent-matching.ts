@@ -1,9 +1,24 @@
 /** Seeded plans and briefs for the room matching of an intent check (RM9.684b), judged a second way. */
 import { describe, type Intent, intentScope, validateIntent } from "../../src/index.js";
-import { minimumRooms } from "../../src/intent-feasibility.js";
 
 const source = "brief";
 type Entry = NonNullable<Intent["roomsInclude"]>[number];
+
+/** docs/intent.md: the minimum defaults to 1, or to 0 when the maximum is 0. Written here so the
+ *  oracle does not import the product's `minimumRooms`. */
+const least = (b?: { min?: number; max?: number }): number => b?.min ?? (b?.max === 0 ? 0 : 1);
+
+/** Stable text for an entry: key order is not part of the ask. */
+const canon = (v: unknown): unknown =>
+  Array.isArray(v)
+    ? v.map(canon)
+    : v && typeof v === "object"
+      ? Object.fromEntries(
+          Object.keys(v as object)
+            .sort()
+            .map((k) => [k, canon((v as Record<string, unknown>)[k])]),
+        )
+      : v;
 
 export const room = (id: string, x: number, width: number, label: string): string =>
   `room id=${id} at (${x},0) size ${width}x4000 label "${label}"`;
@@ -58,7 +73,8 @@ interface Drawn {
   net: number;
 }
 
-/** The pre-RM9.684 assignment, kept for comparison with 1.82.0. */
+/** The pre-RM9.684 assignment, kept for comparison with 1.82.0. The `?? 1` is 1.82.0's default;
+ *  do not replace it with the later `{ max: 0 }` rule. */
 export function previousOwners(drawn: Pick<Drawn, "concepts">[], entries: Entry[]): number[] {
   const matches = entries.map((e) => drawn.flatMap((r, i) => (r.concepts.includes(e.concept) ? [i] : [])));
   const first = drawn.map((_, r) => matches.findIndex((m) => m.includes(r)));
@@ -103,7 +119,7 @@ function grade(
     n >= (b.min ?? least) && n <= (b.max ?? Number.POSITIVE_INFINITY);
   entries.forEach((e, k) => {
     const mine = drawn.filter((_, r) => owners[r] === k);
-    const min = minimumRooms(e.count);
+    const min = least(e.count);
     g.filled += Math.min(min, mine.length);
     check(within(mine.length, e.count ?? {}, min));
     if (e.areaM2) {
@@ -116,7 +132,7 @@ function grade(
         within(
           mine.reduce((n, r) => n + r.windows, 0),
           e.windows,
-          minimumRooms(e.windows),
+          least(e.windows),
         ),
       );
     for (const f of e.fixtures ?? [])
@@ -162,8 +178,10 @@ function best(drawn: Drawn[], entries: Entry[], spares: number) {
  * bounded method finds the best miss every time.
  *
  * The original sample is kept, then a second sample of the same size draws `max: 0` on room counts,
- * window counts and fixture counts (RM9.857). Those briefs are judged the same way; their disagreements
- * join `wrong`, and `max0` records how often each zero maximum was drawn.
+ * window counts and fixture counts (RM9.857). A brief whose product check meets more checks than
+ * every assignment, whose `ok` differs, that loses a 1.82.0 pass, or whose verdicts change with
+ * order, joins `wrong`. A brief that meets fewer checks than the exhaustive miss is counted in
+ * `fewer` or `max0.fewer`. `max0` records how often each zero maximum was drawn.
  */
 export function compare(seed: number, briefs: number) {
   const seen = {
@@ -172,7 +190,7 @@ export function compare(seed: number, briefs: number) {
     gained: 0,
     fewer: 0,
     wrong: [] as string[],
-    max0: { count: 0, windows: 0, fixtures: 0, briefs: 0, fewer: 0, passing: 0, failing: 0 },
+    max0: { count: 0, windows: 0, fixtures: 0, fewer: 0, passing: 0, failing: 0, countPassing: 0 },
   };
   judgeSample(seed, briefs, false, seen);
   judgeSample(seed ^ 0x9e3779b9, briefs, true, seen);
@@ -193,10 +211,10 @@ function judgeSample(
       count: number;
       windows: number;
       fixtures: number;
-      briefs: number;
       fewer: number;
       passing: number;
       failing: number;
+      countPassing: number;
     };
   },
 ) {
@@ -244,7 +262,7 @@ function judgeSample(
         if (windows === 2) e.windows = { min: 0, max: r.windows };
         if (r.beds && pick(2)) e.fixtures = [{ category: "bed", min: 1 }];
         if (zero) {
-          const z = pick(4);
+          const z = pick(5);
           if (z === 0) e.count = { max: 0 };
           if (z === 1) e.windows = { max: 0 };
           if (z === 2) e.fixtures = [{ category: "bed", max: 0 }];
@@ -255,26 +273,19 @@ function judgeSample(
         }
         return e;
       });
-    let hit = false;
+    let countMax0 = false;
     for (const e of entries) {
       if (e.count?.max === 0) {
         seen.max0.count++;
-        hit = true;
+        countMax0 = true;
       }
-      if (e.windows?.max === 0) {
-        seen.max0.windows++;
-        hit = true;
-      }
-      if (e.fixtures?.some((f) => f.max === 0)) {
-        seen.max0.fixtures++;
-        hit = true;
-      }
+      if (e.windows?.max === 0) seen.max0.windows++;
+      if (e.fixtures?.some((f) => f.max === 0)) seen.max0.fixtures++;
     }
-    if (hit) seen.max0.briefs++;
     const rooms = pick(2) ? drawn.length - pick(2) : undefined;
 
     // Policy B: one hall more than the brief names is excused, and a hall no entry matches is that hall.
-    const named = entries.reduce((n, e) => n + (e.concept === "hall" ? minimumRooms(e.count) : 0), 0);
+    const named = entries.reduce((n, e) => n + (e.concept === "hall" ? least(e.count) : 0), 0);
     const halls = drawn.filter((r) => isHall(r.label));
     const counted = rooms === undefined || rooms === drawn.length || halls.length > named;
     const free = halls.some((r) => !entries.some((e) => r.concepts.includes(e.concept)));
@@ -298,11 +309,13 @@ function judgeSample(
     if (met === top.asked) {
       if (zero) seen.max0.passing++;
       else seen.passing++;
+      if (countMax0) seen.max0.countPassing++;
     } else if (zero) seen.max0.failing++;
     else seen.failing++;
 
     // Entries that ask the same are interchangeable: the first of them in the brief gets the first rooms.
-    const text = entries.map((e) => JSON.stringify(e));
+    // Key order is not part of the ask: `{ windows, count }` and `{ count, windows }` are the same.
+    const text = entries.map((e) => JSON.stringify(canon(e)));
     const drawnOrder = shuffled(entries.map((_, k) => k));
     const order = drawnOrder.map((k, at) => {
       const nth = drawnOrder.slice(0, at).filter((j) => text[j] === text[k]).length;
