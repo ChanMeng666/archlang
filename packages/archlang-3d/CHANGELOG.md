@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.21.0] - 2027-01-01
+
 ### Changed
 
 - In the 3D preview, a `hob` or a `cooktop` no longer has an oven under it. It is the same glass
