@@ -605,7 +605,9 @@ test.describe("boot without compiling (card MP5)", { tag: "@prod" }, () => {
     await expect(page.locator("#storeys")).toBeVisible();
     await expect(buttons).toHaveText(levels.map((n) => `L${n}`));
     await expect(buttons.first()).toHaveAttribute("aria-pressed", "true");
-    await expect(page.locator("#facts")).toHaveText(new RegExp(` · level ${levels[0]}$`));
+    await expect(page.locator("#facts")).toHaveText(
+      new RegExp(` · level ${levels[0]} · halls are not counted as rooms$`),
+    );
     await expect(page.locator(".pz-stage svg")).toContainText("Hall");
     expect(seen, "the switcher needs no compile").toEqual([]);
     const before = await page.locator(".pz-stage svg").innerHTML();
