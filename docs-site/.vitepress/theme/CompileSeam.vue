@@ -1,196 +1,128 @@
 <script setup lang="ts">
-// The landing hero: "The Compile Boundary" (ADR 0010 §5), told as brief → source → plan.
+// The landing hero: "The Compile Boundary" (ADR 0010 §5), with the plan in the visitor's hands
+// (docs/plans/public-surfaces/value-first.md § 3, card RM9.872).
 //
-// Left, the SOURCE world: what ArchLang is (the h1, the category line and the canonical line) and the
-// two ways to get a plan now, at equal weight (PS-D2): the ChatGPT app, and the prompt for a
-// coding agent. Right, across the plum seam, the SHEET world: a real agent-gallery pair. The
-// brief arrives as a chat message, the agent's ArchLang streams in, and the compiled plan draws
-// itself line by line.
+// Left, the SOURCE world: what ArchLang is (the h1, the category line and the canonical line), then
+// three ways on, and under them the two ways to get a plan now, at equal weight: the ChatGPT app and
+// the prompt for a coding agent. Right, across the plum seam, the SHEET world: one small plan, drawn
+// by the real compile() from the text shown under it, and two controls that change that text: the
+// width of a room, and a door taken out or put back. Every number and message is the compiler's.
 //
-// SSR & hydration: compile() is pure and isomorphic, so the server renders the FINAL state (the
-// whole source and the final SVG). The client rewinds only after mount, once, when the hero is on
-// screen and motion is allowed, and the whole run takes under eight seconds.
-import { ref, shallowRef, computed, onMounted, onBeforeUnmount, watch } from "vue";
-import { compile, describe } from "archlang";
+// SSR & hydration: compile(), describe() and lint() are pure and isomorphic, so the server renders the
+// plan as written, complete, and the client starts from the same state. The controls are in the HTML,
+// disabled until Vue has mounted, so nothing moves when they wake; with scripting off CSS hides them.
+// Nothing plays by itself: "See it move" does, once, and under reduced motion it makes the change in
+// one step.
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { compile, describe, lint } from "archlang";
+import { toBase64Url } from "archlang/share";
 import { EXAMPLE_COUNT, HOME } from "./home-data.js";
 import { areaText, count } from "./facts-text.js";
 import { highlightArch } from "./arch-highlight.js";
+import {
+  drawnWords,
+  FRAME,
+  frameDrawing,
+  markChanged,
+  markRoom,
+  markSize,
+  planAt,
+  WIDTHS,
+  writtenPlan,
+} from "./home-plan.js";
 import { stripHeaderComments } from "./strip-header-comments.js";
 // Every door comes from the one doors file every public surface reads (test/site-doors.test.ts).
 import { agentPrompt, canonicalLine, headline, doors as NO_INSTALL } from "../../../site-shared/doors.json";
 import CopyBox from "./components/CopyBox.vue";
 
-// The hero pair, chosen in sync-docs.mjs's HOME_PROOFS and copied byte for byte from
-// docs/gallery/: the brief as given, the plan as the agent delivered it (after one `arch finish`).
-// The gallery is not pinned corpus, so sync-docs falls back rather than fail: another gallery
-// entry, or an example with no brief (then there is no bubble and no wait for one).
-const PAIR = HOME.hero;
+// The plan sync-docs.mjs read and checked (HOME_PROOFS.hero), without its leading comment: that is
+// for a reader of the file.
+const PLAN = HOME.hero;
 const PROMPT = agentPrompt.join("\n");
+const raw: string = stripHeaderComments(PLAN.source);
+const written = writtenPlan(raw);
+const STEP = WIDTHS[1]! - WIDTHS[0]!;
 
-// The source, minus its leading prose header: those comment lines are for a reader of the FILE,
-// and in the animation they are seconds of an empty sheet before the first line that draws. The
-// file itself is untouched, and the playground link below carries all of it.
-const raw: string = stripHeaderComments(PAIR.source);
-const PLAYGROUND = PAIR.link;
-
-// ── Timing. The brief sits alone for BRIEF_MS, then the source streams in over TYPE_MS: the
-//    whole run is under eight seconds whatever the pair's length, because the rate is derived
-//    from it rather than fixed. ─────────────────────────────────────────────────────────────
-const BRIEF_MS = PAIR.brief ? 900 : 0;
-const TYPE_MS = 6200;
-const SPEED = raw.length / (TYPE_MS / 1000); // characters per second
-
-const finalSvg = compile(raw, { noCache: true }).svg;
-
-// Anti-CLS: reserve the paper at the final drawing's exact aspect ratio.
-function aspectFromSvg(svg: string): string {
-  const m = svg.match(/viewBox="\s*([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)"/);
-  if (m) {
-    const w = Number(m[3]);
-    const h = Number(m[4]);
-    if (w > 0 && h > 0) return `${w} / ${h}`;
-  }
-  return "420 / 297";
-}
-const paperAspect = aspectFromSvg(finalSvg);
-
-// The sheet's title strip, DERIVED: the plan's name, its room count and area, from describe().
-const heroFacts = describe(raw);
-
-// ── Display state: starts FINAL for a hydration-safe first render; the client rewinds it. ──
-const typed = ref(raw);
-const displaySvg = shallowRef(finalSvg);
-const phase = ref<"settled" | "brief" | "typing">("settled");
+const width = ref(written.width);
+const door = ref(true);
 const mounted = ref(false);
 
-// The tokenizer is GENERATED from src/grammar/tokens.ts (scripts/gen-grammars.ts), the tables
-// the VS Code grammar and the playground use, coloured once in style.css.
-const highlightedTyped = computed(() => highlightArch(typed.value));
+const source = computed(() => planAt(raw, { width: width.value, door: door.value }));
+const draw = (text: string) => compile(text, { noCache: true, drawingOnly: true, annotate: true }).svg;
+const writtenWords = drawnWords(draw(raw));
+const problem = computed(() => lint(source.value)[0]);
+const drawing = computed(() =>
+  frameDrawing(markRoom(markChanged(draw(source.value), writtenWords), problem.value?.span)),
+);
+const code = computed(() => markSize(highlightArch(source.value), source.value, written.width));
+const facts = computed(() => describe(source.value));
+const roomArea = computed(() => {
+  const words = drawnWords(drawing.value);
+  return words[words.indexOf(written.room) + 1] ?? "";
+});
+const verdict = computed(() => problem.value?.message ?? "No problems found.");
 
-// UTF-16 index just past each newline: a compile per completed line keeps every intermediate
-// drawing valid and holds compiles to one per frame.
-const lineEnds: number[] = (() => {
-  const ends: number[] = [];
-  for (let i = 0; i < raw.length; i++) if (raw[i] === "\n") ends.push(i + 1);
-  ends.push(raw.length);
-  return ends;
-})();
-
-let rafId = 0;
-let briefTimer: ReturnType<typeof setTimeout> | undefined;
-let startTime = 0;
-let nextLineEnd = 0;
-let hasRun = false;
-
-// `displaySvg` is only ever assigned from a clean compile, so an erroring prefix leaves the
-// previous drawing on the stage.
-function compileAt(end: number) {
-  const prefix = raw.slice(0, end);
-  const open = (prefix.match(/{/g) || []).length;
-  const close = (prefix.match(/}/g) || []).length;
-  const balanced = prefix + "\n" + "}".repeat(Math.max(0, open - close));
-  const r = compile(balanced, { noCache: true });
-  if (!r.errors.length && r.svg) displaySvg.value = r.svg;
-}
-
-function tick(now: number) {
-  if (!startTime) startTime = now;
-  const elapsed = (now - startTime) / 1000;
-  const charIndex = Math.min(raw.length, Math.floor(elapsed * SPEED));
-  typed.value = raw.slice(0, charIndex);
-  let crossed = -1;
-  // `nextLineEnd < lineEnds.length` is the in-range check the `!` asserts.
-  while (nextLineEnd < lineEnds.length && charIndex >= lineEnds[nextLineEnd]!) {
-    crossed = lineEnds[nextLineEnd]!;
-    nextLineEnd++;
-  }
-  // The last tick displays finalSvg immediately. Compiling its prefix here would
-  // only assign a drawing that finish() replaces before Vue can paint it.
-  if (charIndex >= raw.length) {
-    finish();
-    return;
-  }
-  if (crossed >= 0) compileAt(crossed);
-  rafId = requestAnimationFrame(tick);
-}
-
-/** The run is over: the final source and drawing. A natural end scrolls the code back to its top
- *  smoothly (M31); a Stop, and reduced motion, put it there at once. */
-function finish(smooth = true) {
-  cancelAnimationFrame(rafId);
-  clearTimeout(briefTimer);
-  typed.value = raw;
-  displaySvg.value = finalSvg;
-  phase.value = "settled";
-  const el = preEl.value;
-  if (!el) return;
-  const still = !smooth || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  el.scrollTo({ top: 0, behavior: still ? "instant" : "smooth" });
-}
-
-/** The control under the sheet: Stop while the run plays (WCAG 2.2.2, U17), Replay once settled. */
-function toggleRun() {
-  if (phase.value === "settled") play();
-  else finish(false);
-}
-
-function play() {
-  cancelAnimationFrame(rafId);
-  clearTimeout(briefTimer);
-  hasRun = true;
-  startTime = 0;
-  nextLineEnd = 0;
-  typed.value = "";
-  displaySvg.value = "";
-  phase.value = "brief";
-  briefTimer = setTimeout(() => {
-    phase.value = "typing";
-    rafId = requestAnimationFrame(tick);
-  }, BRIEF_MS);
-}
-
-// Keep the streaming source scrolled to its last line.
-const preEl = ref<HTMLElement | null>(null);
-watch(
-  typed,
-  () => {
-    const el = preEl.value;
-    if (el && phase.value === "typing") el.scrollTop = el.scrollHeight;
-  },
-  { flush: "post" },
+/** The link opens the plan as it stands: the build's own link until something changes. */
+const playground = computed(() =>
+  source.value === raw
+    ? PLAN.link
+    : `${NO_INSTALL.playground.url}/#src=${toBase64Url(new TextEncoder().encode(source.value))}`,
 );
 
-let observer: IntersectionObserver | null = null;
-const rootEl = ref<HTMLElement | null>(null);
-const storyEl = ref<HTMLElement | null>(null);
+// The result, said once: a drag or the demonstration is many changes, so the live region speaks when
+// they have stopped.
+const said = ref("");
+let sayTimer: ReturnType<typeof setTimeout> | undefined;
+watch([width, door], () => {
+  clearTimeout(sayTimer);
+  sayTimer = setTimeout(() => {
+    said.value = `${written.room} ${width.value} mm wide, ${roomArea.value}. ${verdict.value}`;
+  }, 500);
+});
+
+const planEl = ref<HTMLElement | null>(null);
+const sizeEl = ref<HTMLInputElement | null>(null);
+
+/** "See it move": the focus goes to the size control, and the room grows (or goes back) before it. */
+const DEMO_WIDTH = WIDTHS[WIDTHS.length - 1]!;
+let demoTimer: ReturnType<typeof setInterval> | undefined;
+const stopDemo = () => clearInterval(demoTimer);
+function seeItMove() {
+  stopDemo();
+  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  sizeEl.value?.focus({ preventScroll: true });
+  planEl.value?.scrollIntoView({ block: "nearest", behavior: still ? "instant" : "smooth" });
+  const to = width.value === DEMO_WIDTH ? written.width : DEMO_WIDTH;
+  if (still) {
+    width.value = to;
+    return;
+  }
+  const step = () => {
+    width.value += Math.sign(to - width.value) * STEP;
+    if (width.value === to) stopDemo();
+  };
+  demoTimer = setInterval(step, 350);
+}
+
+function toggleDoor() {
+  stopDemo();
+  door.value = !door.value;
+}
 
 onMounted(() => {
   mounted.value = true;
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return; // stay final
-  observer = new IntersectionObserver(
-    (entries) => {
-      for (const e of entries) if (e.isIntersecting && !hasRun) play();
-    },
-    { threshold: 0.5 },
-  );
-  // The sheet column, not the whole hero: on a phone the hero is taller than the screen, and the
-  // run starts only once the sheet it draws on is half in view (U17).
-  const target = storyEl.value ?? rootEl.value;
-  if (target) observer.observe(target);
 });
-
 onBeforeUnmount(() => {
-  cancelAnimationFrame(rafId);
-  clearTimeout(briefTimer);
-  observer?.disconnect();
+  stopDemo();
+  clearTimeout(sayTimer);
 });
 </script>
 
 <template>
-  <section ref="rootEl" class="seam-hero" :data-phase="phase" aria-label="ArchLang: floor plans as code">
+  <section class="seam-hero" aria-label="ArchLang: floor plans as code">
     <div class="seam-hero__stage">
       <!-- SOURCE WORLD -->
-      <div class="pane pane--source">
+      <div class="pane pane--source pane--message">
         <div class="src-inner">
           <!-- The headline and the longer line below are doors.json's (ADR 0010). The small line
                between them is written here: it names the category for a crawler, outside the h1
@@ -200,12 +132,86 @@ onBeforeUnmount(() => {
 
           <p class="tagline">{{ canonicalLine }}</p>
 
+          <p class="actions">
+            <a class="action action--main" href="#hero-plan" @click.exact.prevent="seeItMove">See it move</a>
+            <a class="action" href="/start">Ask your AI for one</a>
+            <a class="action" href="/javascript">Put it in your product</a>
+          </p>
+
           <!-- What it costs, on the first screen (owner, 2026-12-11): a Product Hunt reader asked for
                pricing up front. The playground needs no account; the ChatGPT and claude.ai hosts do,
                so this never says "no signup" (test/docs-home-copy.test.ts). -->
           <p class="free">Free and open source (MIT). No account needed for the playground.</p>
+        </div>
+      </div>
 
-          <!-- The two ways to get a plan now, at equal weight (PS-D2, docs home). -->
+      <!-- THE SEAM -->
+      <div class="seam" aria-hidden="true"></div>
+
+      <!-- SHEET WORLD: the plan, its two controls, what the compiler says, and its text -->
+      <div class="pane pane--sheet">
+        <div id="hero-plan" ref="planEl" class="sheet">
+          <div class="sheet__title">
+            <span>{{ facts.plan }}</span
+            ><span>{{ count(facts.totals.rooms, "room") }}</span
+            ><span>{{ areaText(facts.totals.net_floor_area_m2, facts.totals.floor_area_m2) }}</span>
+          </div>
+          <!-- eslint-disable vue/no-v-html -->
+          <div
+            class="sheet__svg"
+            role="img"
+            :aria-label="`The floor plan drawn from the text: ${written.room} ${width} mm wide, ${roomArea}, beside a bedroom ${door ? 'with a door between them' : 'with no door'}.`"
+            :style="{ aspectRatio: `${FRAME.width} / ${FRAME.height}` }"
+            v-html="drawing"
+          ></div>
+
+          <div class="controls" role="group" aria-label="Change the plan">
+            <label class="size">
+              <span class="size__label"
+                >{{ written.room }} width <strong>{{ width }} mm</strong></span
+              >
+              <input
+                ref="sizeEl"
+                v-model.number="width"
+                class="size__input"
+                type="range"
+                :min="WIDTHS[0]"
+                :max="DEMO_WIDTH"
+                :step="STEP"
+                :aria-label="`${written.room} width`"
+                :aria-valuetext="`${width} mm`"
+                :disabled="!mounted"
+                @pointerdown="stopDemo"
+                @keydown="stopDemo"
+              />
+            </label>
+            <button type="button" class="door" :disabled="!mounted" @click="toggleDoor">
+              {{ door ? "Take out the bedroom door" : "Put the bedroom door back" }}
+            </button>
+          </div>
+
+          <p class="verdict" :class="{ 'verdict--problem': problem }">
+            <span class="verdict__who">ArchLang says</span>
+            <span class="verdict__text">{{ verdict }}</span>
+          </p>
+          <p class="visually-hidden" aria-live="polite">{{ said }}</p>
+
+          <pre class="code" :aria-label="`The plan's text, ${PLAN.id}.arch`" tabindex="0"><code v-html="code"></code></pre>
+          <!-- eslint-enable vue/no-v-html -->
+          <a
+            class="sheet__open plan-open"
+            :href="playground"
+            :aria-label="`Open in Playground: ${facts.plan} (${PLAN.id}.arch)`"
+            target="_blank"
+            rel="noopener"
+            >Open in Playground&nbsp;↗</a
+          >
+        </div>
+      </div>
+
+      <!-- SOURCE WORLD again: the two ways to get a plan now, at equal weight (PS-D2, docs home). -->
+      <div class="pane pane--source pane--doors">
+        <div class="src-inner">
           <div class="primaries">
             <a class="primary primary--chatgpt" :href="NO_INSTALL.chatgpt.url" target="_blank" rel="noopener">
               <span class="primary__title">Use it in ChatGPT</span>
@@ -219,7 +225,6 @@ onBeforeUnmount(() => {
           </div>
 
           <p class="hero-links">
-            <a href="/start">New here? Get a floor plan from your AI&nbsp;→</a>
             <a :href="NO_INSTALL.playground.url" target="_blank" rel="noopener">Or open a plan in the playground&nbsp;↗</a>
             <a href="#ways-in">claude.ai, VS Code and the rest&nbsp;↓</a>
           </p>
@@ -231,55 +236,6 @@ onBeforeUnmount(() => {
             {{ EXAMPLE_COUNT }} example plans, every one compiled and checked in CI · SVG · PDF · DXF · PNG ·
             MIT
           </p>
-        </div>
-      </div>
-
-      <!-- THE SEAM -->
-      <div class="seam" aria-hidden="true"></div>
-
-      <!-- SHEET WORLD: brief → source → plan -->
-      <div class="pane pane--sheet">
-        <div ref="storyEl" class="story">
-          <figure v-if="PAIR.brief" class="chat">
-            <figcaption class="chat__who">The brief, as given to {{ PAIR.model }}</figcaption>
-            <blockquote class="chat__bubble">{{ PAIR.brief }}</blockquote>
-          </figure>
-
-          <div class="code-stage" :data-phase="phase">
-            <div class="code-chrome">
-              <!-- The credit wraps rather than ellipsises, so `arch finish` is never cut off. -->
-              <span class="code-chrome__file">{{ PAIR.id }}.arch<template v-if="PAIR.model"> · by {{ PAIR.model }}, then arch finish</template></span>
-              <span class="code-chrome__status">{{
-                phase === "typing" ? "compiling" : phase === "brief" ? "reading the brief" : "compiled"
-              }}</span>
-            </div>
-            <!-- eslint-disable-next-line vue/no-v-html -->
-            <pre ref="preEl" class="code-pre"><code v-html="highlightedTyped"></code><span v-if="phase === 'typing'" class="caret" aria-hidden="true"></span></pre>
-          </div>
-
-          <div class="sheet">
-            <div class="sheet__title">
-              <span>{{ heroFacts.plan }}</span><span>{{ count(heroFacts.totals.rooms, "room") }}</span
-              ><span>{{ areaText(heroFacts.totals.net_floor_area_m2, heroFacts.totals.floor_area_m2) }}</span>
-            </div>
-            <div class="sheet__body" :style="{ aspectRatio: paperAspect }">
-              <!-- eslint-disable-next-line vue/no-v-html -->
-              <div class="sheet__svg" v-html="displaySvg"></div>
-            </div>
-            <div class="sheet__foot">
-              <button v-if="mounted" type="button" class="sheet__ctl" @click="toggleRun">
-                {{ phase === "settled" ? "↻ Replay" : "■ Stop" }}
-              </button>
-              <a
-                class="sheet__ctl sheet__ctl--open plan-open"
-                :href="PLAYGROUND"
-                :aria-label="`Open in Playground: ${heroFacts.plan} (${PAIR.id}.arch)`"
-                target="_blank"
-                rel="noopener"
-                >Open in Playground&nbsp;↗</a
-              >
-            </div>
-          </div>
         </div>
       </div>
     </div>
@@ -295,7 +251,8 @@ onBeforeUnmount(() => {
 .seam-hero__stage {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--seam-w) minmax(0, 1fr);
-  min-height: min(84vh, 780px);
+  grid-template-rows: auto 1fr;
+  grid-template-areas: "message seam sheet" "doors seam sheet";
 }
 
 /* ── Panes ──────────────────────────────────────────────────────────────── */
@@ -305,11 +262,19 @@ onBeforeUnmount(() => {
 }
 .pane--source {
   background: var(--src-bg);
-  padding: clamp(28px, 4vw, 56px) clamp(24px, 4vw, 60px);
-  align-items: center;
+  align-items: flex-start;
   justify-content: flex-end;
 }
+.pane--message {
+  grid-area: message;
+  padding: clamp(24px, 3vw, 44px) clamp(24px, 4vw, 60px) 0;
+}
+.pane--doors {
+  grid-area: doors;
+  padding: 0 clamp(24px, 4vw, 60px) clamp(24px, 3vw, 44px);
+}
 .pane--sheet {
+  grid-area: sheet;
   background: var(--paper);
   /* two-tier drafting grid: 8px minor, 40px major */
   background-image:
@@ -317,7 +282,7 @@ onBeforeUnmount(() => {
     repeating-linear-gradient(to bottom, var(--grid-line) 0 1px, transparent 1px 8px),
     repeating-linear-gradient(to right, var(--grid-line) 0 1px, transparent 1px 40px),
     repeating-linear-gradient(to bottom, var(--grid-line) 0 1px, transparent 1px 40px);
-  padding: clamp(16px, 2vw, 24px) clamp(24px, 4vw, 60px);
+  padding: clamp(24px, 3vw, 44px) clamp(24px, 4vw, 60px);
   align-items: center;
   justify-content: flex-start;
 }
@@ -361,6 +326,48 @@ onBeforeUnmount(() => {
   font-weight: 600;
   line-height: 1.5;
   color: var(--src-fg);
+}
+
+/* ── The three ways on: one filled, two outlined ─────────────────────────── */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  margin: 20px 0 0;
+}
+.action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 6px 16px;
+  border: 1px solid var(--src-rule);
+  border-radius: 3px;
+  background: var(--src-surface);
+  font-family: var(--font-body);
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-decoration: none;
+  color: var(--src-fg);
+  transition:
+    border-color var(--dur-press) var(--ease-out),
+    background-color var(--dur-press) var(--ease-out);
+}
+.action:hover {
+  border-color: var(--redline);
+}
+.action--main {
+  border-color: var(--redline-ink);
+  background: var(--redline-ink); /* white on it is 6.5:1 */
+  color: #fff;
+}
+.action--main:hover {
+  background: var(--redline);
+}
+.action:focus-visible {
+  outline: 2px solid var(--redline);
+  outline-offset: 2px;
 }
 
 /* ── The two primaries: one grid, two equal columns, the same box for each ───── */
@@ -457,118 +464,9 @@ onBeforeUnmount(() => {
   color: var(--src-muted);
 }
 
-/* ── Right: brief → source → plan ────────────────────────────────────────── */
-.story {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  width: 100%;
-  max-width: 500px;
-}
-.chat {
-  margin: 0;
-  align-self: flex-end;
-  max-width: 92%;
-}
-.chat__who {
-  margin: 0 0 4px;
-  text-align: right;
-  font-family: var(--font-display);
-  font-variation-settings: "wdth" 86;
-  font-weight: 600;
-  font-size: 10.5px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--ink-muted);
-}
-.chat__bubble {
-  margin: 0;
-  padding: 8px 12px;
-  border: 1px solid var(--hairline);
-  border-radius: 14px 14px 4px 14px;
-  background: var(--paper-panel);
-  font-family: var(--font-body);
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--ink);
-}
-.seam-hero[data-phase="brief"] .chat__bubble {
-  animation: bubble-in var(--dur-base) var(--ease-out) both;
-}
-@keyframes bubble-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-}
-
-.code-stage {
-  border: 1px solid var(--src-border);
-  border-radius: 4px;
-  background: var(--src-surface);
-  overflow: hidden;
-}
-.code-chrome {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 6px 12px;
-  border-bottom: 1px solid var(--src-border);
-  font-family: var(--font-display);
-  font-variation-settings: "wdth" 86;
-  font-weight: 600;
-  font-size: 10.5px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-.code-chrome__file {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  color: var(--src-muted);
-}
-.code-chrome__status {
-  flex: none;
-  color: var(--plum-deep);
-  transition: color var(--dur-fast) var(--ease-out);
-}
-.code-stage[data-phase="settled"] .code-chrome__status {
-  color: var(--src-muted);
-}
-.code-pre {
-  position: relative;
-  height: 92px;
-  margin: 0;
-  padding: 8px 14px;
-  overflow: hidden;
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  line-height: 1.55;
-  color: var(--src-fg);
-  white-space: pre-wrap;
-  word-break: break-word;
-  scrollbar-width: none;
-}
-.code-pre::-webkit-scrollbar {
-  display: none;
-}
-.caret {
-  display: inline-block;
-  width: 7px;
-  height: 1.05em;
-  margin-left: 1px;
-  vertical-align: text-bottom;
-  background: var(--plum);
-  animation: caret-blink 1s steps(2, start) infinite;
-}
-@keyframes caret-blink {
-  50% {
-    opacity: 0;
-  }
-}
-
 /* ── The seam ────────────────────────────────────────────────────────────── */
 .seam {
+  grid-area: seam;
   position: relative;
   background: var(--plum);
 }
@@ -584,12 +482,14 @@ onBeforeUnmount(() => {
   opacity: 0.85;
 }
 
-/* ── Sheet (draws itself) ────────────────────────────────────────────────── */
+/* ── The plan: its drawing, its controls, what the compiler says, its text ── */
 .sheet {
   width: 100%;
+  max-width: 520px;
   background: var(--paper-panel);
   border: 1px solid var(--hairline);
   box-shadow: 0 1px 0 var(--hairline), 0 18px 40px -24px rgb(28 36 48 / 35%);
+  scroll-margin-block: calc(var(--vp-nav-height, 64px) + 8px) 8px;
 }
 .sheet__title {
   display: flex;
@@ -603,93 +503,213 @@ onBeforeUnmount(() => {
   font-size: 10.5px;
   letter-spacing: 0.13em;
   text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
   color: var(--ink-muted);
 }
 .sheet__title span:first-child {
   color: var(--ink);
 }
-.sheet__body {
-  position: relative;
-  width: 100%;
-}
 .sheet__svg {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 8px;
+  width: 100%;
+  overflow: hidden;
 }
 .sheet__svg :deep(svg) {
+  display: block;
   width: 100%;
   height: 100%;
-  object-fit: contain;
 }
-.sheet__foot {
-  display: flex;
+/* What a control changed, marked the same way in the drawing and in the text. The marks are the
+   site's: a style on the compiler's own words and shapes. */
+.sheet__svg :deep(.is-changed) {
+  fill: var(--plum-deep);
+  font-weight: 700;
+}
+.sheet__svg :deep(.is-flagged) {
+  fill: color-mix(in srgb, var(--redline) 18%, var(--paper-panel));
+}
+.controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 16px;
+  padding: 10px 14px;
   border-top: 1px solid var(--hairline);
 }
-.sheet__ctl {
-  flex: 1;
+/* With no script the controls could do nothing, so they are not shown; the plan and its text are. */
+@media (scripting: none) {
+  .controls {
+    display: none;
+  }
+}
+.size {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.size__label {
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--ink);
+}
+.size__label strong {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.size__input {
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--redline-ink);
+  cursor: pointer;
+}
+.size__input:focus,
+.size__input:focus-visible {
+  outline: 2px solid var(--redline);
+  outline-offset: 2px;
+}
+.door {
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid var(--src-rule);
+  border-radius: 3px;
+  background: var(--paper-panel);
+  font-family: var(--font-body);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ink);
+  cursor: pointer;
+  transition: border-color var(--dur-press) var(--ease-out);
+}
+.door:hover:not(:disabled) {
+  border-color: var(--redline);
+}
+.door:focus-visible {
+  outline: 2px solid var(--redline);
+  outline-offset: 2px;
+}
+/* Two lines are kept for the message, so nothing under it moves when it comes and goes. */
+.verdict {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 10px;
+  min-height: calc(2 * 1.4 * 14px + 16px);
+  margin: 0;
+  padding: 8px 14px;
+  border-top: 1px solid var(--hairline);
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--ink);
+}
+.verdict--problem {
+  background: color-mix(in srgb, var(--redline) 8%, var(--paper-panel));
+}
+.verdict--problem .verdict__text {
+  font-weight: 600;
+  color: var(--redline-ink);
+}
+.verdict__who {
+  font-size: 12.5px;
+  color: var(--ink-muted);
+}
+.code {
+  margin: 0;
+  padding: 10px 14px;
+  overflow-x: auto;
+  border-top: 1px solid var(--src-border);
+  background: var(--src-surface);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--src-fg);
+}
+.code:focus-visible {
+  outline: 2px solid var(--redline);
+  outline-offset: -2px;
+}
+.code :deep(.knob) {
+  border-bottom: 1px dashed currentcolor;
+}
+.code :deep(.knob.is-changed) {
+  border-bottom-style: solid;
+  background: color-mix(in srgb, var(--plum) 18%, transparent);
+  font-weight: 700;
+  color: var(--plum-deep);
+}
+/* The one comment in the text shown is the door taken out. */
+.code :deep(.ahl-comment) {
+  background: color-mix(in srgb, var(--redline) 12%, transparent);
+}
+.sheet__open {
   display: block;
   padding: 7px 14px;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
+  border-top: 1px solid var(--hairline);
   font-family: var(--font-display);
   font-variation-settings: "wdth" 86;
   font-weight: 600;
   font-size: 10.5px;
   letter-spacing: 0.13em;
   text-transform: uppercase;
-  color: var(--ink-muted);
   text-align: center;
   text-decoration: none;
-  transition:
-    color var(--dur-press) var(--ease-out),
-    background-color var(--dur-press) var(--ease-out),
-    scale var(--dur-press) var(--ease-out);
-}
-.sheet__ctl + .sheet__ctl {
-  border-left: 1px solid var(--hairline);
-}
-.sheet__ctl:hover:not(:disabled) {
   color: var(--redline-ink);
+}
+.sheet__open:hover {
   background: color-mix(in srgb, var(--redline) 7%, transparent);
 }
-.sheet__ctl:focus-visible {
+.sheet__open:focus-visible {
   outline: 2px solid var(--redline);
   outline-offset: -2px;
 }
-.sheet__ctl:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.sheet__ctl--open {
-  color: var(--redline-ink);
-}
 
-/* ── Mobile: stack the panes, the seam goes horizontal ───────────────────── */
+/* ── Mobile: the message, the plan, then the doors; the seam goes horizontal ── */
 @media (max-width: 767px) {
   .seam-hero__stage {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto var(--seam-w) auto;
-    min-height: 0;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto var(--seam-w) auto auto;
+    grid-template-areas: "message" "seam" "sheet" "doors";
   }
-  .pane--source {
-    justify-content: center;
-    padding: 24px 16px 28px;
-  }
+  .pane--source,
   .pane--sheet {
     justify-content: center;
-    padding: 28px 16px 36px;
+  }
+  .pane--message {
+    padding: 18px 16px;
+  }
+  .pane--sheet {
+    padding: 18px 16px 24px;
+  }
+  .pane--doors {
+    padding: 4px 16px 28px;
   }
   .headline {
-    font-size: 1.9rem;
+    font-size: 1.75rem;
+  }
+  .category {
+    margin-top: 8px;
   }
   .tagline {
-    margin-top: 12px;
+    margin-top: 10px;
     font-size: 1rem;
+    line-height: 1.45;
+  }
+  .actions {
+    margin-top: 14px;
+  }
+  .action--main {
+    flex-basis: 100%;
+  }
+  .action {
+    flex: 1 1 auto;
+    padding-inline: 10px;
+  }
+  .free {
+    font-size: 0.85rem;
+  }
+  .code {
+    font-size: 10.5px;
   }
   .primaries {
     margin-top: 16px;
@@ -707,11 +727,8 @@ onBeforeUnmount(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .caret,
-  .seam-hero[data-phase="brief"] .chat__bubble {
-    animation: none;
-  }
-  .sheet__ctl,
+  .action,
+  .door,
   .primary--chatgpt {
     transition: none;
   }
