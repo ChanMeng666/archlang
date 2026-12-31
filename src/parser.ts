@@ -2941,6 +2941,12 @@ class Parser {
     return this.#refused(t, msg, def.planLevelOnly);
   }
 
+  /** An `expect` prefix starts here, not a call of or an assignment to a binding of that name. */
+  #atExpectation(): boolean {
+    const t = this.#peek();
+    return t.type === "ident" && t.value === "expect" && !this.#isTrailer(this.#peek(1));
+  }
+
   #parseExpectation() {
     const start = this.#next().start;
     const code = this.#eatIdent();
@@ -2963,8 +2969,14 @@ class Parser {
     if (!reason.value.trim()) this.#fail("An expected warning needs a non-blank reason", reason);
     const target = this.#peek();
     const def = target.type === "ident" && this.registry.byKeyword.get(target.value);
-    if (!def || !targets.includes(def.kind) || (def.contextual && !def.contextual(this.#ctx)))
+    if (!def || !targets.includes(def.kind) || (def.contextual && !def.contextual(this.#ctx))) {
+      // Recovery resumes at the second prefix, so the element it stands before is still read.
+      if (this.#atExpectation())
+        this.#fail(`An element takes only one \`expect\` prefix, and this one already expects ${code.value}`, target, {
+          hint: "Keep one `expect` and delete the rest. A warning without one is reported as usual and fails strict validation.",
+        });
       this.#fail(`Expected a valid target for ${code.value}`, target, { hint: expectationTargetHint(code.value) });
+    }
     return { code: code.value, reason: reason.value, span: this.#spanFrom(start) };
   }
 
@@ -2975,11 +2987,7 @@ class Parser {
    */
   #parseOneBodyStatement(components: Map<string, ComponentDef>, selfName?: string): Statement {
     // Never recurse on another prefix or carry a pending prefix across recovery.
-    const first = this.#peek();
-    const prefix =
-      first.type === "ident" && first.value === "expect" && !this.#isTrailer(this.#peek(1))
-        ? this.#parseExpectation()
-        : undefined;
+    const prefix = this.#atExpectation() ? this.#parseExpectation() : undefined;
     const t = this.#peek();
     const node = this.#readBodyStatement(t, components, selfName);
     if (prefix && node.kind !== "error") node.expectation = prefix;

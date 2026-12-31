@@ -32,6 +32,7 @@ import { reviewSheetAndWarnings } from "../src/cli/review.js";
 import { countAnalysisSteps } from "../src/analysis-steps.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { storeyAllowance } from "../src/lint/storey-allowance.js";
+import { EXPECTABLE_CODES, expectationTargets } from "../src/expectation-targets.js";
 import { lintWork, LINT_RULES } from "../src/lint.js";
 import { parse } from "../src/parser.js";
 import { runArch } from "./helpers/cli.js";
@@ -172,6 +173,116 @@ describe("expect syntax", () => {
       expect(compile(source).errors).toEqual([]);
       expect(lint(source).map((d) => d.code)).toEqual([code, "W_ROOM_DISCONNECTED", "W_NO_ENTRANCE"]);
     }
+  });
+});
+
+describe("a second expect on one element", () => {
+  const refusal = (first: string) =>
+    `An element takes only one \`expect\` prefix, and this one already expects ${first}`;
+  const hint =
+    "Keep one `expect` and delete the rest. A warning without one is reported as usual and fails strict validation.";
+  const host = "wall id=w exterior thickness 200 {(0,0) (6000,0)}";
+  /** What stands before the element, and the element, for every kind that can take a prefix. */
+  const elements: Record<string, readonly [head: string, element: string]> = {
+    room: ["", 'room id=e at (0,0) size 5000x3000 label "玄关"'],
+    furniture: ["", 'furniture id=e sofa at (0,0) size 2000x800 label ""'],
+    wall: ["", "wall id=e exterior thickness 200 {(0,0) (6000,0)}"],
+    outdoor: ["", "outdoor id=e patio at (0,0) size 2000x2000"],
+    dim: ["", "dim (0,0)->(3000,0) offset 500"],
+    stair: ["", "stair id=e at (500,900) size 900x3600 dir up"],
+    elevator: ["", "elevator id=e at (0,0) size 1600x1800"],
+    escalator: ["", "escalator id=e at (0,0) size 1000x6000 dir up"],
+    section: ["", "section A (0,1500)->(5000,1500) look north"],
+    door: [host, "door id=e on w at 3000 width 1000"],
+    window: [host, "window id=e on w at 3000 width 1000"],
+    opening: [host, "opening id=e on w at 3000 width 1000"],
+  };
+  const kinds = [...new Set(EXPECTABLE_CODES.flatMap((c) => expectationTargets(c)!))].sort();
+
+  it("covers every kind a code can be expected on", () => {
+    expect(Object.keys(elements).sort()).toEqual(kinds);
+  });
+
+  it.each(kinds)("on a %s names the limit at the second one, and deleting either clears it", (kind) => {
+    const [head, element] = elements[kind]!;
+    const codes = EXPECTABLE_CODES.filter((c) => expectationTargets(c)!.includes(kind));
+    const [one, two] = [codes[0]!, codes.at(-1)!].map((c) => `expect ${c} reason "Existing house"`);
+    const atPlan = (s: string) => plan(`${head} ${s}`);
+    const nested = [
+      (s: string) => plan(`level 1 { ${head}\n  ${s} }`),
+      (s: string) => plan(`for i in 0..1 { ${head} ${s} }`),
+      (s: string) => plan(`component unit() { ${head} ${s} } place unit() as u at (0,0) rotate 90 mirror x`),
+    ];
+    // A `section` is a plan-level statement.
+    for (const wrap of kind === "section" ? [atPlan] : [atPlan, ...nested]) {
+      // A comment and a blank line do not end a prefix.
+      const source = wrap(`${one} # kept\n\n  ${two}\n  ${element}`);
+      const at = source.lastIndexOf("expect");
+      expect(compile(source).diagnostics).toEqual([
+        {
+          severity: "error",
+          code: "E_PARSE",
+          message: refusal(codes[0]!),
+          span: { start: at, end: at + "expect".length },
+          hints: [hint],
+        },
+      ]);
+      const bare = compile(wrap(element));
+      expect(bare.errors).toEqual([]);
+      for (const kept of [one, two]) {
+        const c = compile(wrap(`${kept}\n  ${element}`));
+        expect(c.errors).toEqual([]);
+        expect(c.svg).toBe(bare.svg);
+      }
+    }
+  });
+
+  it("leaves the unmarked warning in the report and fails strict, as the hint says", () => {
+    const other = 'expect W_ROOM_DISCONNECTED reason "No way in"';
+    const both = plan(`north up ${prefix} ${other} ${room}`);
+    expect(compile(both).errors.map((d) => d.message)).toEqual([refusal(code)]);
+    for (const [gone, unmarked] of [
+      [other, "W_ROOM_DISCONNECTED"],
+      [prefix, code],
+    ] as const) {
+      const report = lintReport(both.replace(gone, ""), { strict: true });
+      expect(report.ok).toBe(false);
+      expect(report.diagnostics.find((d) => d.code === unmarked)).not.toHaveProperty("expectation");
+      expect(report.diagnostics.filter((d) => d.expectation)).toHaveLength(1);
+    }
+  });
+
+  it("reports each prefix past the first once, and still reads the last one's target", () => {
+    const second = 'expect W_ROOM_DISCONNECTED reason "b"';
+    const third = 'expect W_ROOM_NOT_ENCLOSED reason "c"';
+    const three = plan(`${prefix} ${second} ${third} ${room}`);
+    expect(compile(three).diagnostics.map((d) => [d.message, d.span!.start])).toEqual([
+      [refusal(code), three.indexOf(second)],
+      [refusal("W_ROOM_DISCONNECTED"), three.indexOf(third)],
+    ]);
+    const wrong = plan(`${prefix} expect W_DIM_INSIDE reason "b" ${room}`);
+    expect(compile(wrong).diagnostics.map((d) => d.message)).toEqual([
+      refusal(code),
+      "Expected a valid target for W_DIM_INSIDE",
+    ]);
+  });
+
+  it.each([
+    "component unit() { }",
+    "for i in 0..1 { }",
+    "let n = 2",
+    "column at (0,0) size 100x100",
+    "door on w at 900 width 900",
+    "expect = 3",
+    "expect()",
+    "",
+  ])("keeps the message of another wrong target: %s", (next) => {
+    const source = plan(`component expect() { } ${prefix} ${next}`);
+    expect(compile(source).diagnostics[0]).toMatchObject({
+      code: "E_PARSE",
+      message: `Expected a valid target for ${code}`,
+      hints: [`Use ${code} on room.`],
+    });
   });
 });
 

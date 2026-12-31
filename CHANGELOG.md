@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A second `expect` before the same element now gets an error that says an element takes only one
+  and names the warning already expected. It points to the second `expect`, as before.
+  The old message only said `Expected a valid target` (#2608).
+
 ## [1.86.0] - 2026-12-31
 
 ### Added
