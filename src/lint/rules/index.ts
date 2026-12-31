@@ -163,7 +163,7 @@ export const LINT_RULES: readonly LintRule[] = [
   boundaryNoWall,
   floorUnassigned,
   roomOutsideShell,
-  // Furniture relations (ADR 0029 §6): a declared `clear front|sides` measured short, and the
+  // Furniture relations (ADR 0029 §6): a declared `clear` zone measured short, and the
   // undeclared PS2.11 seat check (a chair at a table facing away from it). Appended LAST, in
   // this order, so no existing diagnostic moves within the array.
   furnClearDeclared,

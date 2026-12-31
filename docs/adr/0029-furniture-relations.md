@@ -204,7 +204,7 @@ undeclared piece is judged exactly as before.
 
 *Amended 2026-12-30:* a zone may name what is allowed to stand in it, `clear front|sides <mm> [allow <kind>
 [within <mm>]]…`. A piece of that kind (by catalogue family) is no obstacle in that zone; walls, columns,
-swings and every other piece still are. `within`, on `sides` only, runs from the declaring piece's back edge
+swings and every other piece still are. `within`, never on `front`, runs from the declaring piece's back edge
 towards its front, and an allowed piece counts again when the part of it in the zone ends beyond it. It needs no
 reason ([ADR 0041](0041-expected-warnings.md)). A `clear front` with an `allow` no longer
 replaces the catalogue's clearance at any depth: `W_FURN_CLEARANCE` keeps running beside
