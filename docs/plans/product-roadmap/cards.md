@@ -9204,7 +9204,7 @@ LB-Mike 报告并修好：三个可选包的名字改为常量，集中在 `src/
 
 <a id="rm9-826"></a>
 
-### RM9.826 · 床边净空：只管一侧，并允许床头柜（外部用户，issue 2731） — `todo` · P1 · 未估 · 依赖无
+### RM9.826 · 床边净空：只管一侧，并允许床头柜（外部用户，issue 2731） — `done`（#2739、#2753） · P1 · 未估 · 依赖无
 
 **现状。** LB-Mike 提议，已在 1.84.0 的候选版上核实。床两侧写 `clear sides 750` 又放了床头柜，`W_FURN_CLEAR_SIDES` 只报床头柜挡 750 mm，真正离床太近的衣柜一字不提；这条警告又不许写 `expect`。单人床靠墙角时，也没法只要求敞开的那一侧。
 
@@ -9219,7 +9219,7 @@ LB-Mike 报告并修好：三个可选包的名字改为常量，集中在 `src/
 
 **验收。** 设计稿定稿后另开实现卡。没用新写法的平面图，SVG、`describe()`、`lint()` 逐字节不变。
 
-**进展（2026-12-30）。** 设计稿 #2736 已合。第一步 `allow <kind> [within <mm>]` 由 LB-Mike 写（[#2739](https://github.com/ChanMeng666/archlang/pull/2739)），收尾 [RM9.859](#rm9-859) 随 #2747 合入，已随 1.85.0 发布。下一步 `clear left` 与 `clear right` 由 LB-Mike 写，我们不派。
+**进展（2026-12-30）。** 设计稿 #2736 已合。第一步 `allow <kind> [within <mm>]` 由 LB-Mike 写（[#2739](https://github.com/ChanMeng666/archlang/pull/2739)），收尾 [RM9.859](#rm9-859) 随 #2747 合入，已随 1.85.0 发布。第二步 `clear left` 与 `clear right` 也由他写完（[#2753](https://github.com/ChanMeng666/archlang/pull/2753)），等下次发布。补一条测试：单侧的件数上限（`left_omitted`、`right_omitted`），并入 [RM9.865](#rm9-865)。
 
 ## 找错与审查留下的卡（2026-12-30 第三批）
 
@@ -9459,7 +9459,7 @@ AF54：没有位置的门报错、位置过滤缺直接的测试、README 一句
 
 ### RM9.865 · `allow` 的编辑器补全和 JSON schema — `todo` · 未估 · 依赖 RM9.859
 
-编辑器在 `allow` 后面应给家具种类，不给会被拒的 `wall`、`column`、`door`。JSON schema 也要拒绝它们。`W_FURN_CLEAR_SIDES` 说的「差多少」要往上取整，照它挪了警告就消失。
+编辑器在 `allow` 后面应给家具种类，不给会被拒的 `wall`、`column`、`door`。JSON schema 也要拒绝它们。`W_FURN_CLEAR_SIDES` 说的「差多少」要往上取整，照它挪了警告就消失。再补一条测试：`clear left`、`clear right` 的 `left_omitted` 与 `right_omitted`。
 
 <a id="rm9-866"></a>
 
@@ -9476,6 +9476,22 @@ AF54：没有位置的门报错、位置过滤缺直接的测试、README 一句
 **要做。** 有编号的墙也写出这段关系，读回时原样还原；没有编号的墙维持现状。先看 [ADR 0028](../../adr/0028-rooms-primary-derived-walls.md) 对这种写法的约定。
 
 **验收。** 来回一次后改 `width`，近边不动；没有用这种写法的图，Plan JSON 逐字节不变。
+
+<a id="rm9-868"></a>
+
+### RM9.868 · 床侧和床尾之间的方角也要能查（外部用户，issue 2731） — `todo` · 未估 · 依赖 RM9.826
+
+**现状。** 写了 `clear front 750 clear sides 750` 的床，方角里放一把椅子没有警告，绕床走的人却要经过那里。所有者在 #2736 定了另开一张卡：默认就算进去会改变已有的图。
+
+**要做。** 先出一页设计：用什么写法打开它、只写一侧时算哪个角、`allow` 归哪个区域。不默认打开。
+
+**验收。** 设计稿定稿后另开实现卡。没用新写法的图逐字节不变。
+
+<a id="rm9-869"></a>
+
+### RM9.869 · 警告里的冠词：`a exterior wall` 应是 `an exterior wall` — `todo` · 未估 · 依赖无
+
+1.85.0 与 1.86.0 都有：`W_FURN_CLEAR_SIDES` 说 “but a exterior wall leaves 50 mm”。所有把墙的类别接在冠词后面的句子都要对，逐条列出并各有一条测试。
 
 ## 社区作品
 

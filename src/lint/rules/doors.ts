@@ -645,7 +645,7 @@ const keyOf = (d: RDoor): string | RDoor => doorStatement(d) ?? d;
  *  - a deeper clear floor asked inside an exit (the pull side, under `accessibility-advisory`) is clear too;
  *  - a door that shares its latch jamb with another (two leaves written by hand, {@link isDoubleDoorPair}) still
  *    does: once parted, the two are doors with no pier between them, which is `W_OPENING_OVERLAP`;
- *  - no declared `clear front` or `clear sides` of a piece that has its depth today is cut short by a leaf;
+ *  - no declared `clear` zone of a piece that has its depth today is cut short by a leaf;
  *  - and a pocket panel has its run of wall.
  *
  * It must also go with every change offered before it in the run, whichever door and rule that was for: with both

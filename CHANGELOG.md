@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.86.0] - 2026-12-31
+
 ### Added
 
 - Ask for clear space on one side of a piece with `clear left <mm>` or `clear right <mm>`, for example
@@ -18,10 +20,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `archlang suggest` checks that adding a proposed door or window compiles without errors and
-  clears the warning it addresses. Within each preference tier it puts openings that add no
-  warnings first. It avoids ambiguous wall names and duplicate IDs, and looks for walkable
-  ground outside an entrance.
+- `archlang suggest`, the MCP tool and the playground now try each door or window in your plan before
+  offering it. Every suggestion compiles and clears the warning it answers. Before, one could be
+  too tall for a low wall, name two walls at once, reuse an ID or open an entrance onto water.
+  Among similar places, those that add no new warning come first. With nothing to offer, also when
+  nothing is wrong, the command prints `No suitable opening was found.` instead of
+  `no topology suggestions`.
+- `suggest --json` also gives `insertAt` on a plan without storeys when its last `}` is inside a comment.
+  Insert the statement there. Without `insertAt`, the last `}` is still the right place.
 
 ## [1.85.0] - 2026-12-30
 

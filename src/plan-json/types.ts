@@ -333,7 +333,7 @@ export interface FurnitureJson extends InstanceMark {
 /** A kind of piece that may stand in a declared clear zone. */
 export interface ClearAllowJson {
   kind: string;
-  /** How far (mm) from the piece's back edge it may reach; on `sides` only. */
+  /** How far (mm) from the piece's back edge it may reach; never on `front`. */
   within?: number;
 }
 
