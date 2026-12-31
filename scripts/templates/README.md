@@ -13,7 +13,7 @@
 
 </div>
 
-<a href="https://playground.archlang.uk"><img src="./.github/readme/card.svg" width="100%" alt="A coding agent writes ArchLang source from a brief. ArchLang compiles it into a dimensioned three-room studio plan and shows the room areas. Preliminary electrical and plumbing sheets come from archlang-mep by bytesCaleb (MIT), an independent community package. ArchLang's maintainers have not reviewed the package. The sheets are not a compliance check. One dimension changes, the plan redraws and a lint finding appears and clears. The studio rises and turns a full circle in the 3D preview."></a>
+<a href="https://playground.archlang.uk"><img src="./.github/readme/card.svg" width="100%" alt="A short text file for a two-room flat becomes a floor plan with its dimensions. One number changes and the plan redraws. ArchLang points out that the bedroom has no door, the missing line is added, and no problem is left. Then electrical and plumbing sheets for a studio, drawn by archlang-mep, an independent community package by bytesCaleb: ArchLang's maintainers have not reviewed it, and it is not a compliance check. Last, the studio's 3D preview turns beside its plan."></a>
 
 <!-- playground -->
 
