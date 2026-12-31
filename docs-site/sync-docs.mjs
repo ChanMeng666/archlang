@@ -36,9 +36,14 @@ import { featuresPage, PICTURE_ROUTE as FEATURE_PICTURES } from "./features.mjs"
 import { jobPictures, JOBS, PICTURE_ROUTE as JOB_PICTURE_ROUTE } from "./job-pictures.mjs";
 import { insertFigures, PICTURE_ROUTE as PAGE_PICTURE_ROUTE, pagePictures } from "./page-pictures.mjs";
 import { PICTURE_ROUTE, wordsPage } from "./words.mjs";
+import { loadContributions } from "../scripts/contributions.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, "..");
+
+// Stops the build at an outside contribution /extend cannot show: one with no sentence on what it
+// lets a reader do. `gen:doors` writes the list into the page; this reads the same file, offline.
+loadContributions();
 
 /** Where an example's "Open in Playground" link points. */
 const PLAYGROUND = PLAYGROUND_ORIGIN;

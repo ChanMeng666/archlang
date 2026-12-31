@@ -42,6 +42,10 @@ export interface CommunityEntry extends Entry {
   tier: "package" | "tool";
   /** Where it is published: "npm" or "GitHub". */
   on: string;
+  /** What it is for: the `id` of one of {@link Community.groups} (card RM9.876). */
+  group: string;
+  /** What it produces, in a few words: /extend's card says this before the project's name. */
+  makes: string;
   /** One real picture of what it produces (card RM9.241, RM-D317), or null when there is none yet. */
   picture: Picture | null;
 }
@@ -68,6 +72,8 @@ export interface Community {
   noPicture: string;
   /** The marking a picture's caption ends with, after "independent <tier>" ({@link pictureCaption}). */
   pictureNote: string;
+  /** /extend's community groups, in page order; `id` is the heading's anchor, `title` slugified. */
+  groups: { id: string; title: string }[];
   official: OfficialEntry[];
   community: CommunityEntry[];
 }
@@ -80,7 +86,7 @@ export const pictureFile = (p: Picture): string => `./docs-site/public${p.src}`;
 
 /**
  * The one line under a picture (RM-D317): the entry, its author, its licence and its marking, all from
- * the registration. `BuiltWith.vue` writes the same line from the same fields.
+ * the registration. `BuiltWith.vue` and `PackageCards.vue` write the same line from the same fields.
  */
 export const pictureCaption = (c: Community, e: CommunityEntry): string =>
   `${e.name} by ${e.author} · ${e.licence} licence · independent ${e.tier}, ${c.pictureNote}`;

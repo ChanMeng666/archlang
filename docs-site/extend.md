@@ -10,10 +10,22 @@ from it. Packages other people made come first; ArchLang's own follow.
 
 ## Community packages
 
+Made by other people and grouped by what each is for. **Made something with ArchLang?**
+[Add your project](/reference#community-packages): the listing criteria say what a project needs.
+
 <PackageCards list="community" />
 
-**Made something with ArchLang?** [Add your project](/reference#community-packages): the listing
-criteria say what a project needs.
+### Houses drawn with ArchLang
+
+gerontec drew [two houses in Bavaria](https://gerontec.github.io/archlang-houses/) with ArchLang, from the
+basement to the roof. Each has a 3D page and floor plans. The author calls the roof frames
+“a preliminary design, not a structural proof”.
+
+- [House 1](https://gerontec.github.io/archlang-houses/house-1/?lang=en): two homes under one roof.
+- [House 2](https://gerontec.github.io/archlang-houses/house-2/?lang=en): an apartment house with three dormers.
+
+This is independent work on the author's own site. ArchLang's maintainers have not reviewed the
+designs, a link here is not an endorsement, and none of the drawings is a compliance check.
 
 ### The archlang-mep sheets
 
@@ -27,17 +39,66 @@ are available only with the `nz` rules.
 
 With Node.js 20 or later, run `npx archlang-mep plan.arch`. [Source and MIT licence](https://github.com/bytesCaleb/archlang-mep)
 
-## Houses drawn with ArchLang
+## What contributors added
 
-gerontec drew [two houses in Bavaria](https://gerontec.github.io/archlang-houses/) with ArchLang, from the
-basement to the roof. Each has a 3D page and floor plans. The author calls the roof frames
-“a preliminary design, not a structural proof”.
+People outside the project wrote these changes and design notes, and ArchLang has merged them. Each line
+says what one lets you do and links its pull request. Names are GitHub accounts.
 
-- [House 1](https://gerontec.github.io/archlang-houses/house-1/?lang=en): two homes under one roof.
-- [House 2](https://gerontec.github.io/archlang-houses/house-2/?lang=en): an apartment house with three dormers.
+**[LB-Mike](https://github.com/LB-Mike)**
 
-This is the author's own work on the author's own site. ArchLang's maintainers have not reviewed the
-designs, and a link here is not an endorsement.
+- Ask for clear space on one side of a piece of furniture, such as a bed with its other side against a wall. [#2753](https://github.com/ChanMeng666/archlang/pull/2753)
+- Name what may stand in a clear zone, such as a bedside table beside a bed, so it raises no warning. [#2739](https://github.com/ChanMeng666/archlang/pull/2739)
+- Read how one-sided clear zones were designed, with the cases they had to cover. [#2736](https://github.com/ChanMeng666/archlang/pull/2736)
+- Use ArchLang in a Vite app without adding any settings. [#2732](https://github.com/ChanMeng666/archlang/pull/2732)
+- Get the net area of a room beside a curved wall that only just touches a straight one. [#2730](https://github.com/ChanMeng666/archlang/pull/2730)
+- Draw a free-standing wall at exactly the length you wrote. [#2435](https://github.com/ChanMeng666/archlang/pull/2435)
+- Put a tight curve or a short run beside a wall corner and keep the wall solid. [#2330](https://github.com/ChanMeng666/archlang/pull/2330)
+- Round a corner more tightly than half the wall's thickness and still get a clean outline. [#2266](https://github.com/ChanMeng666/archlang/pull/2266)
+- Draw a curved wall that goes past a half circle, right to both its ends. [#2265](https://github.com/ChanMeng666/archlang/pull/2265)
+- Let a curved wall run almost along another wall without stray lines across the plan. [#2253](https://github.com/ChanMeng666/archlang/pull/2253)
+- Be told when an edit moves two slanted walls out of line, or off the distance you set. [#2207](https://github.com/ChanMeng666/archlang/pull/2207)
+- In your own editor, draw dimensions over a plan with the same ticks ArchLang uses. [#1146](https://github.com/ChanMeng666/archlang/pull/1146)
+
+**[luhtfiimanal](https://github.com/luhtfiimanal)**
+
+- Read a worked-out proposal for a room whose floor sits lower than the rest of its storey, which ArchLang does not draw yet. [#2733](https://github.com/ChanMeng666/archlang/pull/2733)
+
+**[mzbgq29-ui](https://github.com/mzbgq29-ui)**
+
+- Rely on a check that no text file in the Claude plugin, hidden folders included, mentions `npx` or `uvx`. [#2665](https://github.com/ChanMeng666/archlang/pull/2665)
+
+**[gerontec](https://github.com/gerontec)**
+
+- See rooms counted apart from halls, storage and garages in the 3D replay's facts. [#2460](https://github.com/ChanMeng666/archlang/pull/2460)
+- Read how many risers lead up to each stair landing, and its height, with `describe --facts stairs`. [#2264](https://github.com/ChanMeng666/archlang/pull/2264)
+- Mark a roof or a roof window as existing, to be demolished or new. [#1906](https://github.com/ChanMeng666/archlang/pull/1906)
+- Place a window in a sloping roof and see its outline on the plan. [#1787](https://github.com/ChanMeng666/archlang/pull/1787)
+- Draw a barn or pocket door with two leaves that slide apart. [#1783](https://github.com/ChanMeng666/archlang/pull/1783)
+- Say which edges of a roof are eaves, gables or walls, and get its sloping faces. [#1657](https://github.com/ChanMeng666/archlang/pull/1657)
+- Find the door that leads nowhere when ArchLang says a room cannot be reached. [#1600](https://github.com/ChanMeng666/archlang/pull/1600)
+- See the railing round a balcony in the 3D model. [#1586](https://github.com/ChanMeng666/archlang/pull/1586)
+- See stair landings in 3D as slabs, with headroom under them. [#1583](https://github.com/ChanMeng666/archlang/pull/1583)
+- Build a 3D model of a house with an annex and several openings in a row through a floor. [#1580](https://github.com/ChanMeng666/archlang/pull/1580)
+- Build a 3D model of a house with a basement. [#1573](https://github.com/ChanMeng666/archlang/pull/1573)
+- Lay floor boards at their real size, with seams that carry on from room to room. [#1381](https://github.com/ChanMeng666/archlang/pull/1381)
+- Turn a stair with tapered steps instead of a flat landing. [#533](https://github.com/ChanMeng666/archlang/pull/533)
+
+**[dh1011](https://github.com/dh1011)**
+
+- Print each door's and window's width on its tag, in centimetres. [#1399](https://github.com/ChanMeng666/archlang/pull/1399)
+
+**[sugarzzzcccsss](https://github.com/sugarzzzcccsss)**
+
+- Plot a DXF with the right line thickness for each layer. [#1172](https://github.com/ChanMeng666/archlang/pull/1172)
+
+**[Br4inergy](https://github.com/Br4inergy)**
+
+- Place a room's name yourself and have door and window tags avoid it. [#265](https://github.com/ChanMeng666/archlang/pull/265)
+- Open a DXF with its text in the right place and turned the right way, accents included. [#262](https://github.com/ChanMeng666/archlang/pull/262)
+
+**[ZygmuntJakub](https://github.com/ZygmuntJakub)**
+
+- Export a PDF with Polish, Czech, Turkish, Greek or Cyrillic labels. [#106](https://github.com/ChanMeng666/archlang/pull/106)
 
 ## ArchLang packages
 

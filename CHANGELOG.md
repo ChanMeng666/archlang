@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   first extension moved from the README to `examples/write-an-extension.md`, which the package includes for
   work offline. How to pin a version and check where it was built is now on the
   [install page](https://archlang.uk/install#pin-a-version-and-check-where-it-was-built).
+- The docs site's [packages page](https://archlang.uk/extend) groups community projects by what they are
+  for, and each opens with what it makes. The page now also lists what outside contributors added to
+  ArchLang, with the pull request for each change.
 
 ### Fixed
 
