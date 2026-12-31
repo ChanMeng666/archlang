@@ -16,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `caller-skipped`, and an `expect` for one of them is not judged. A name that is no lint rule's code is
   `E_UNKNOWN_LINT_CODE`, and no rule runs. The CLI and the MCP server don't take `skip` (#2771).
 
+### Fixed
+
+- A room is no longer refused as crossing itself (`E_ROOM_POLY_SELF_INTERSECT`) where a curve peels off a
+  straight edge, or off another curve, along its tangent. The curve's end is rounded, so it can cross that
+  edge again a few millimetres on; the two now count as touching while they part by 0.01 mm at most.
+
 ## [1.86.1] - 2026-12-31
 
 ### Added

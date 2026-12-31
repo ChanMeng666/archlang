@@ -46,7 +46,7 @@ import { chargeSteps, closest, MAX_EVAL_STEPS } from "../expr.js";
 import { fixesFrom, ownStatement, roomAlignAxisFix, roomAlignFix } from "../fix-producers.js";
 import { noteIdUse, recordWordSpan, wordSpanOf } from "../id-spans.js";
 import { type ClearEdge, type ClearInput, recordClearInput, refuseClear, SHARED_EDGE } from "../room-clear.js";
-import { ARC_STEP_DEG, type Arc, arcExtremes, arcFromChord, minArcRadius } from "../geometry/arc.js";
+import { ARC_STEP_DEG, type Arc, arcAngleOffset, arcExtremes, arcFromChord, minArcRadius } from "../geometry/arc.js";
 import { type EdgeLoop, edgeIsNull, edgeStart, loopAreaFrom, loopBBox } from "../geometry/band.js";
 import { toPathLoop } from "../geometry/joinery.js";
 import {
@@ -1361,8 +1361,32 @@ function validationEdges(edges: EdgeLoop): EdgeLoop {
   return boundary;
 }
 
+/** How far apart two edges on one tangent may come before they meet again and still count as one contact
+ * (mm). An arc through rounded points stands a hair off the tangent it was drawn to, so it can cross that
+ * tangent again a few millimetres on. The two are then far less than a micron apart, and about a hundredth
+ * of a millimetre when every point is a whole millimetre. */
+const TANGENT_GAP_MM = 0.01;
+
+/** How far edge `e`, followed from its joint, bows to one side of the chord from there to `p`: 0 for a line,
+ * negative to the other side, and up to the whole diameter where the arc reaches `p` the long way round. */
+function bowFrom(e: EdgeLoop[number], atStart: boolean, p: Point): number {
+  if (e.t === "line") return 0;
+  const { r, sweep } = e.arc;
+  const offset = arcAngleOffset(e.arc, p);
+  const turned = atStart ? offset : Math.abs(sweep) - offset;
+  const bow = 2 * r * Math.sin(turned / 4) ** 2;
+  return sweep > 0 === atStart ? bow : -bow;
+}
+
+/** Whether the edge `into` a joint and the edge `out` of it meet again at `p` only because the points
+ * were rounded: they come no further apart than {@link TANGENT_GAP_MM} before it. An edge that goes back
+ * along the other passes this, and is a crossing where the next edge leaves. */
+const sameContact = (into: EdgeLoop[number], out: EdgeLoop[number], p: Point): boolean =>
+  Math.abs(bowFrom(into, false, p) - bowFrom(out, true, p)) <= TANGENT_GAP_MM;
+
 /** A repeated vertex or any interior contact (including a tangency) makes
- * the ring non-simple. Adjacent edges may meet again away from their joint.
+ * the ring non-simple. Adjacent edges may meet again away from their joint:
+ * a crossing too, unless {@link sameContact} puts it down to rounding.
  * Two edges already share both ends, so only a retrace could cross, ruled
  * out by the zero-area check. */
 function curvedSelfIntersects(edges: EdgeLoop): boolean {
@@ -1410,10 +1434,13 @@ function curvedSelfIntersects(edges: EdgeLoop): boolean {
     chargeSteps(work - planning);
   }
   let joint: Point | undefined;
+  // The two edges at `joint`: the one that ends there, and the one that starts there.
+  let into = edges[0]!;
+  let out = edges[0]!;
   let hit = false;
   const cut = (p: Point) => {
     chargeSteps(1);
-    if (!joint || Math.hypot(p.x - joint.x, p.y - joint.y) > ON_MM) hit = true;
+    if (!joint || (Math.hypot(p.x - joint.x, p.y - joint.y) > ON_MM && !sameContact(into, out, p))) hit = true;
   };
   for (let k = 0; k < n; k++) {
     const first = order ? order[k]!.i : k;
@@ -1429,6 +1456,7 @@ function curvedSelfIntersects(edges: EdgeLoop): boolean {
       // curveCrossings only records interior cuts, not endpoint-to-endpoint hits.
       if (a.x === b.x && a.y === b.y) return true;
       joint = j === i + 1 ? b : i === 0 && j === n - 1 ? a : undefined;
+      [into, out] = j === i + 1 ? [edges[i]!, edges[j]!] : [edges[j]!, edges[i]!];
       curveCrossings(curves[i]!, curves[j]!, cut, cut, ON_MM, true);
       if (hit) return true;
     }

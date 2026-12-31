@@ -72,6 +72,82 @@ it("allows shared endpoints, repeated straight vertices and tangent joins but re
   expect(errors(room(`${half} arc (-1000,0) radius 1000 ccw`))).toEqual(["E_ROOM_POLY_DEGENERATE"]);
 });
 
+// A curve that peels off a straight edge, or off another curve, on one tangent: the outline comes
+// round the curve to (0,0) and turns straight back along the other edge.
+const micron = (v: number) => Math.round(v * 1000) / 1000;
+type Way = "cw" | "ccw";
+function peel(r: number, turned: number, other: number, angle: number, mirrored: boolean): string {
+  const at = (x: number, y: number) => {
+    const v = mirrored ? -y : y;
+    const [c, s] = [Math.cos(angle), Math.sin(angle)];
+    return `(${micron(c * x - s * v)},${micron(s * x + c * v)})`;
+  };
+  const to = (way: Way) => (mirrored === (way === "cw") ? "ccw" : "cw");
+  const onCircle = (radius: number, a: number): [number, number] => [
+    radius * Math.sin(a),
+    radius - radius * Math.cos(a),
+  ];
+  const start = onCircle(r, turned);
+  // `other`: 0 is a straight edge, a radius curves the same way as the first, a negative one the other way.
+  const [x, y] = other ? onCircle(other, other > 0 ? 0.6 : -0.6) : [20000, 0];
+  const second = other ? `arc ${at(x, y)} radius ${Math.abs(other)} ${to(other > 0 ? "cw" : "ccw")}` : at(x, y);
+  return `${at(...start)} arc ${at(0, 0)} radius ${r} ${to("ccw")} ${second} ${at(20000, y)} ${at(20000, 20000)} ${at(start[0], 20000)}`;
+}
+
+it("accepts a curve that peels off an edge along its tangent, whichever side its rounded end falls", () => {
+  const refused: string[] = [];
+  for (const [r, others] of [
+    [600, [0, 3000, -900]],
+    [1287.5, [0, 5000, -1287.5]],
+    [3000, [0, 9000, -6000]],
+  ] as const)
+    for (const other of others)
+      for (const angle of [0, Math.PI / 2, Math.PI / 4, Math.atan2(3, 4), 0.4])
+        for (const mirrored of [false, true])
+          for (const turned of [0.5, 0.9, 1.1, 1.3]) {
+            const src = room(peel(r, turned, other, angle, mirrored));
+            if (errors(src).length) refused.push(src);
+          }
+  expect(refused).toEqual([]);
+});
+
+it("measures the floor beside a curve that peels off a wall", () => {
+  const path = "(-3000,8000) (-3000,-600) (1345.437,-600) (1345.437,3286.196) arc (0,2000) radius 1287.5 cw (0,8000)";
+  // The circle's centre is (1287.5,2000). The floor is the block to the left of the curve's far end, less
+  // what is left of the straight edge above y = 2000 and outside the curve.
+  const under = (w: number) => (w * Math.sqrt(1287.5 ** 2 - w * w) + 1287.5 ** 2 * Math.asin(w / 1287.5)) / 2;
+  const floor = 4345.437 * 8600 - (1345.437 * 6000 - under(1287.5) - under(1345.437 - 1287.5));
+  for (const shape of variants(path)) expect(describe(room(shape)).rooms[0]!.area_m2).toBeCloseTo(floor / 1e6, 2);
+});
+
+it("still rejects an edge that crosses the curve it leaves", () => {
+  // The straight edge leans into the curve, so the two part by `gap` mm before they meet again.
+  const lean = (gap: number) => {
+    const x = (Math.sqrt(8 * gap * 1287.5) / (2 * 1287.5)) * 6000;
+    return `(-3000,8000) (-3000,-600) (1345.437,-600) (1345.437,3286.196) arc (0,2000) radius 1287.5 cw (${micron(x)},8000)`;
+  };
+  for (const gap of [0.02, 1, 50])
+    for (const path of variants(lean(gap))) expect(errors(room(path))).toEqual([crossing]);
+  for (const path of variants(lean(0.005))) expect(errors(room(path))).toEqual([]);
+  // Two curves of one radius that bend apart, 2.5 mm at most, and cross 100 mm from the joint.
+  const curves = "(-891.471,458.447) arc (0,0) radius 1000 cw arc (-529.426,-121.167) radius 1000 cw";
+  for (const path of variants(`${curves} (-3000,-121.167) (-3000,3000) (-891.471,3000)`))
+    expect(errors(room(path))).toEqual([crossing]);
+});
+
+it("still rejects an edge that cuts across the far end of nearly a whole circle, beside the joint", () => {
+  for (const path of variants("(2,-999.998) arc (0,-1000) radius 1000 cw major (500,-999) (500,-2000) (0,-2000)"))
+    expect(errors(room(path))).toEqual([crossing]);
+});
+
+it("still rejects an edge that goes back along the one it leaves", () => {
+  for (const back of [
+    "(-5000,0) arc (0,-5000) radius 5000 cw arc (-1400,-4800) radius 5000 ccw (-1400,-9000) (-5000,-9000)",
+    "(-5000,0) arc (0,-5000) radius 5000 cw (3000,-5000) (1000,-5000) (1000,-9000) (-5000,-9000)",
+  ])
+    expect(errors(room(back)), back).toEqual([crossing]);
+});
+
 it("accepts the compiler's minimum radius even when the raw chord is a fraction of a micron longer", () => {
   for (const path of variants("(0,0) arc (1000.0004,0) radius 400 cw (500,-200)")) {
     const src = room(path);
