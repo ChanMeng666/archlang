@@ -46,6 +46,8 @@ suite("one clause of an element, changed", () => {
       `${SOFA} clear sides 700 allow side_table within 600`,
       "k: clear sides 700 mm → 700 mm allow side_table within 600 mm",
     ],
+    [SOFA, `${SOFA} clear left 600`, "k: clear left none → 600 mm"],
+    [`${SOFA} clear left 600`, `${SOFA} clear right 600`, "k: clear left 600 mm → none, clear right none → 600 mm"],
     [SOFA, `${SOFA} mirror clear front 600`, "k: mirrored; clear front none → 600 mm"],
     [SOFA, `${SOFA} mirror label "Settee"`, "k: changed"],
     [SOFA, `${SOFA} label "Settee"`, "k: changed"],

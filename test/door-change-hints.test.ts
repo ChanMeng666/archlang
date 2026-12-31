@@ -508,6 +508,13 @@ describe("a piece that asks for clear space", () => {
     expect(only(room(table), SWING).hints![0]).toContain("hinge right");
   });
 
+  it("a zone on one side minds a leaf on that side only", () => {
+    const on = (side: string) => swap(room(""), "clear sides 600", `clear ${side} 600`);
+    // The other hinge puts the leaf on the sofa's own left.
+    expect(only(on("left"), SWING).hints![0]).not.toContain("hinge right");
+    expect(only(on("right"), SWING).hints![0]).toContain("hinge right");
+  });
+
   it("one that is short already takes nothing from the hint", () => {
     const src = room("furniture box at (4500,1000) size 100x100");
     const d = only(src, SWING);

@@ -71,6 +71,7 @@ import {
 } from "../src/grammar/tokens.js";
 import { OPERATORS } from "../src/grammar/lexical-rules.js";
 import {
+  CLEAR_ZONES,
   USE_KINDS,
   FURNITURE_ANCHORS,
   SCHEDULE_SUBJECTS,
@@ -730,7 +731,7 @@ function rules(): [string, string][] {
     // ADR 0029 §3), a catalogued code, and an order-free run cannot leave one out without the other.
     [
       "furniture-clause",
-      `"size" ws dims | "label" ws string | "rotate" ws expr | "facing" rws ref | "mirror" | "clear" rws ( "front" | "sides" ) ws expr furn-allow* | "in" rws ref`,
+      `"size" ws dims | "label" ws string | "rotate" ws expr | "facing" rws ref | "mirror" | "clear" rws ( ${CLEAR_ZONES.map((z) => `"${z}"`).join(" | ")} ) ws expr furn-allow* | "in" rws ref`,
     ],
     // `ident` also takes the furniture clause words the parser refuses (ALLOW_NO_KIND, including
     // `mirror`, `allow` and `within`). The resolver refuses ALLOW_KEPT, a repeated family and

@@ -82,8 +82,10 @@ const SAMPLES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   },
   "furniture rotate|facing": { "facing <id>": "facing t" },
   "furniture clear": {
-    "sides <mm> [allow <kind> [within <mm>]]…": "sides 100 allow nightstand within 600 allow chair",
+    "right <mm> [allow <kind> [within <mm>]]…": "right 100 allow nightstand within 600 allow chair",
     front: "front 100 allow bench",
+    sides: "sides 100",
+    left: "left 100",
   },
   "furniture size": { "<W>x<H>": "1500x2000" },
   "stair body": {

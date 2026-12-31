@@ -721,8 +721,17 @@ export interface RFurniture extends RBase {
   _facing?: string;
   /** The `facing` clause's UTF-16 span, for the settle pass's refusals. */
   _facingSpan?: Span;
-  /** `clear front|sides <mm> [allow <kind> [within <mm>]]…` (ADR 0029 §4), evaluated. Present only when declared. */
-  _clear?: { front?: number; sides?: number; frontAllow?: readonly RClearAllow[]; sidesAllow?: readonly RClearAllow[] };
+  /** `clear front|sides|left|right <mm> [allow <kind> [within <mm>]]…` (ADR 0029 §4), evaluated. Present only when declared. */
+  _clear?: {
+    front?: number;
+    sides?: number;
+    left?: number;
+    right?: number;
+    frontAllow?: readonly RClearAllow[];
+    sidesAllow?: readonly RClearAllow[];
+    leftAllow?: readonly RClearAllow[];
+    rightAllow?: readonly RClearAllow[];
+  };
   /** The author wrote this piece's `id=` (set only then). Read by lint's seat hint. Internal. */
   _idAuthored?: true;
   /** `against wall <id|category>`: the id of the one wall it resolved to, namespaced by a

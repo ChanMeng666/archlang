@@ -473,6 +473,14 @@ const POSITIVE: Snippet[] = [
         `  furniture id=b bed against r1.top offset 2000 clear front 700 allow bench clear sides 500 allow nightstand within 600`,
     ),
   },
+  {
+    keyword: "furniture",
+    note: "one clear side: `clear left|right <mm>`",
+    src: plan(
+      `${BOX}\n  room id=r1 at (0,0) size 8000x5000 uses bedroom\n` +
+        `  furniture id=b bed against r1.top offset 2000 clear left 700 clear right 500 allow nightstand within 600`,
+    ),
+  },
 
   // --- dim -------------------------------------------------------------------
   {
@@ -2139,8 +2147,10 @@ describe("reference examples and their boundaries", () => {
     ]);
     expect(ERROR_CATALOG.E_FURN_ROTATE!.cause).toContain("multiple of 90");
     expect(ELEMENT_GRAMMAR.furniture).toContain("multiple of 90");
-    expect(ELEMENT_GRAMMAR.furniture).toContain("[clear front|sides <mm> [allow <kind> [within <mm>]]…]");
-    expect(reference).toContain("[rotate <degrees> | facing <id>] [mirror] [clear front <mm> [<allow>]…]");
+    expect(ELEMENT_GRAMMAR.furniture).toContain("[clear front|sides|left|right <mm> [allow <kind> [within <mm>]]…]");
+    expect(reference).toContain(
+      "[rotate <degrees> | facing <id>] [mirror] [clear front|sides|left|right <mm> [<allow>]…]…",
+    );
     expect(reference).toContain("<allow> = allow <kind> [within <mm>]");
     expect(
       errorsOf(plan("furniture bed at (0,0) size 1500x2000 rotate -90 clear sides 750 allow bedside_table within 600")),

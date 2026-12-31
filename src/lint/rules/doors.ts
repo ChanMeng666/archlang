@@ -15,6 +15,7 @@ import { connectorClearWidth } from "../../analyze/access-graph.js";
 import { rectOf } from "../../analyze/size-rect.js";
 import { activeLeafWidth } from "../../analyze/connector-checks.js";
 import { edgeIds } from "../../analyze/edge-ids.js";
+import { CLEAR_ZONES } from "../../ast.js";
 import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { fixesFrom } from "../../fix-producers.js";
@@ -937,7 +938,7 @@ function storeyDoors(ctx: LintContext): StoreyDoors {
 
   // The zones `W_FURN_CLEAR_FRONT` and `W_FURN_CLEAR_SIDES` read, and what each measures against as it is.
   const zones = furniture.flatMap((f) =>
-    (["front", "sides"] as const).flatMap((zone) => {
+    CLEAR_ZONES.flatMap((zone) => {
       const depthMm = f._clear?.[zone];
       return depthMm === undefined ? [] : [{ f, zone, depthMm, short: undefined as boolean | undefined }];
     }),

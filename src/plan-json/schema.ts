@@ -75,6 +75,24 @@ const WALL_POINT_SCHEMA = /* @__PURE__ */ pure(() => ({
   },
 }));
 
+/** What may stand in a clear zone along a side. */
+const SIDE_ALLOW = {
+  type: "array",
+  items: {
+    type: "object",
+    additionalProperties: false,
+    required: ["kind"],
+    properties: {
+      kind: { type: "string", description: "A furniture kind, matched by family." },
+      within: {
+        type: "number",
+        exclusiveMinimum: 0,
+        description: "How far (mm) from the piece's back edge it may reach.",
+      },
+    },
+  },
+} as const;
+
 /** {@link InstanceMark}: the `instance` key every row schema accepts. */
 const INSTANCE_MARKER = {
   type: "string",
@@ -573,6 +591,16 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
           },
           clear_front: { type: "number", exclusiveMinimum: 0, description: "Declared clear depth (mm) in front." },
           clear_sides: { type: "number", exclusiveMinimum: 0, description: "Declared clear depth (mm) at each side." },
+          clear_left: {
+            type: "number",
+            exclusiveMinimum: 0,
+            description: "Declared clear depth (mm) on the piece's own left; not beside clear_sides.",
+          },
+          clear_right: {
+            type: "number",
+            exclusiveMinimum: 0,
+            description: "Declared clear depth (mm) on the piece's own right; not beside clear_sides.",
+          },
           clear_allow: {
             type: "object",
             additionalProperties: false,
@@ -587,22 +615,9 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
                   properties: { kind: { type: "string", description: "A furniture kind, matched by family." } },
                 },
               },
-              sides: {
-                type: "array",
-                items: {
-                  type: "object",
-                  additionalProperties: false,
-                  required: ["kind"],
-                  properties: {
-                    kind: { type: "string", description: "A furniture kind, matched by family." },
-                    within: {
-                      type: "number",
-                      exclusiveMinimum: 0,
-                      description: "How far (mm) from the piece's back edge it may reach.",
-                    },
-                  },
-                },
-              },
+              sides: SIDE_ALLOW,
+              left: SIDE_ALLOW,
+              right: SIDE_ALLOW,
             },
           },
           label: { type: "string", description: "Label for the generic rectangle fallback." },

@@ -2936,7 +2936,7 @@ furniture <kind> [id=<id>] against wall <ref> [segment <n>|<selector>] [offset <
 furniture <kind> [id=<id>] in <room> centered [size <w>x<h>] [label …] [rotate …]
 furniture <kind> [id=<id>] in <room> anchor <a> [flush] [inset <mm>] [size <w>x<h>] [label …] [rotate …]
 furniture <kind> [id=<id>] against <room>.<edge> [offset <mm>] [size <along>x<depth>] [label …]
-… [rotate <degrees> | facing <id>] [mirror] [clear front <mm> [<allow>]…] [clear sides <mm> [<allow>]…] [in <room>]
+… [rotate <degrees> | facing <id>] [mirror] [clear front|sides|left|right <mm> [<allow>]…]… [in <room>]
 <allow> = allow <kind> [within <mm>]
 ```
 
@@ -3048,13 +3048,16 @@ checks the rest in closed form; it never searches for a layout.
   (`E_FACING_SYMMETRIC`), and a turn that would put a catalogued piece's back on its short side is
   `E_FACING_TRANSPOSED`. `facing` never moves the piece.
 - `clear front <mm>` and `clear sides <mm>` declare a depth to keep free in front, or along both
-  edges beside the back. They draw nothing; `describe()` reports the measured free depth and lint
+  edges beside the back. `clear left <mm>` and `clear right <mm>` ask for one of those edges, each with a depth
+  of its own; neither may stand beside `clear sides`, which is both. Left and right are the piece's own: its symbol's at
+  `rotate 0`, with the back at the top. They turn with the piece, and `mirror` swaps them. (`side left` after
+  `against wall` is a side of the wall instead.) The clauses draw nothing; `describe()` reports the measured free depth and lint
   warns when a solid piece, a wall body, a door swing or a column stands inside it
   (`W_FURN_CLEAR_FRONT`, `W_FURN_CLEAR_SIDES`). Nothing has a default, and a catalogued
   clearance is a floor: a `clear front` shallower than it does not silence `W_FURN_CLEARANCE`.
 - `allow <kind> [within <mm>]`, after a zone's depth, names a kind of piece that is no obstacle in that
   zone: `clear sides 750 allow bedside_table within 600`. Repeat it for another kind. Kinds match by
-  family. `within`, on `sides` only, is measured from the piece's back edge towards its front: the part of
+  family. `within`, on any zone but `front`, is measured from the piece's back edge towards its front: the part of
   the allowed piece beside it must end inside that distance. Walls, columns and door swings always count, and
   a `clear front` with an `allow` does not silence `W_FURN_CLEARANCE` at any depth. Both words are read only on the line of the
   word before them, and not before `=` or `(`, so write `within 600`, not `within (600)`. A clause word is no kind (`at` and
