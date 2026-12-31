@@ -78,7 +78,7 @@ const batchTable = <T>(pick: (f: T0Family) => T | undefined): Record<string, T> 
  * a grey box (`test/t0.test.ts` reads the core's table). `double_bed` is built by the bed's
  * generator and `dining_table` by the table's, as their catalogue rows are separate families.
  * One row is built as two families: the core draws a stove, a hob and a cooktop alike, but only a
- * `stove` has an oven under it (issue #2781).
+ * `stove` has an oven under it (card RM9.886).
  */
 export const T0_FAMILIES: Readonly<Record<string, readonly string[]>> = {
   bed: ["bed", "double_bed"],

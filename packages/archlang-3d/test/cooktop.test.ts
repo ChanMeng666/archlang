@@ -1,9 +1,8 @@
 /**
  * A cooktop without an oven (card RM9.886, issue #2781). `hob` and `cooktop` are a cooking surface
- * set in a base unit; only `stove` has an oven under it, and its model does not move. The size,
- * symmetry and corner checks every family passes are `t0.test.ts`'s.
+ * set in a base unit; only `stove` has an oven under it, its shells pinned in `mesh.test.ts`. The
+ * size, symmetry and corner checks every family passes are `t0.test.ts`'s.
  */
-import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   adaptPlan,
@@ -62,22 +61,6 @@ function seen(n: MeshNode, turn: number, share: number, y: number): string | und
 const TURNS = [0, 90, 180, 270] as const;
 
 describe("RM9.886 a cooktop without an oven", () => {
-  it("keeps the stove as it was, byte for byte", () => {
-    // Measured on f62f98624, before the two were parted.
-    const pins: Array<[number, number, string]> = [
-      [300, 600, "a03fcdf4ed54f5b80befee23c03540a341c622809b1cbe6201d31d00419bb1a6"],
-      [600, 600, "3f527597e548feea6e96cbd66bb1010feec47a79d3233ebef35b3be88d360d34"],
-      [760, 635, "0bda902f6628747948149a7c5e7a84e971b8e4d4976784b6438392e1b19dee2b"],
-      [1200, 600, "540acd9771ae4a69fccdcff2f77cd8591dd4c128a29f49a1838d71c6cc904cd4"],
-    ];
-    for (const [w, d, sha] of pins) {
-      const now = createHash("sha256")
-        .update(JSON.stringify(shellsOf(t0LocalParts("stove", w, d))))
-        .digest("hex");
-      expect(now, `stove ${w} × ${d}`).toBe(sha);
-    }
-  });
-
   it("builds hob and cooktop from one model and stove from another", () => {
     expect(["stove", "hob", "cooktop"].map(assetFor)).toEqual(["t0:stove", "t0:cooktop", "t0:cooktop"]);
   });

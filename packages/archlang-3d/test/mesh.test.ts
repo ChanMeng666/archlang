@@ -417,6 +417,22 @@ describe("Mesh3D determinism and budget", () => {
     expectByteRows(rows);
   });
 
+  it("keeps the stove's shells byte for byte, its oven with them", () => {
+    // At f62f98624, before `hob` and `cooktop` left the stove's model (card RM9.886).
+    const pins = [
+      [300, 600, "a03fcdf4ed54f5b80befee23c03540a341c622809b1cbe6201d31d00419bb1a6"],
+      [600, 600, "3f527597e548feea6e96cbd66bb1010feec47a79d3233ebef35b3be88d360d34"],
+      [760, 635, "0bda902f6628747948149a7c5e7a84e971b8e4d4976784b6438392e1b19dee2b"],
+      [1200, 600, "540acd9771ae4a69fccdcff2f77cd8591dd4c128a29f49a1838d71c6cc904cd4"],
+    ] as const;
+    expectByteRows(
+      pins.map(([w, d, hash]): ByteRow => {
+        const shells = (t0LocalParts("stove", w, d) ?? []).map((p) => partShell(p));
+        return [`stove ${w} × ${d}`, hash, digest(shells)];
+      }),
+    );
+  });
+
   it("builds a single storey within 2 s", () => {
     const t = performance.now();
     buildMesh(adapted(laneway).scene);
