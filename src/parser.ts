@@ -2972,9 +2972,13 @@ class Parser {
     if (!def || !targets.includes(def.kind) || (def.contextual && !def.contextual(this.#ctx))) {
       // Recovery resumes at the second prefix, so the element it stands before is still read.
       if (this.#atExpectation())
-        this.#fail(`An element takes only one \`expect\` prefix, and this one already expects ${code.value}`, target, {
-          hint: "Keep one `expect` and delete the rest. A warning without one is reported as usual and fails strict validation.",
-        });
+        this.#fail(
+          `An element takes only one \`expect\` prefix, and this element already expects ${code.value}`,
+          target,
+          {
+            hint: "Keep one `expect` and delete the rest. The other warning still fails strict validation: change the plan so it clears.",
+          },
+        );
       this.#fail(`Expected a valid target for ${code.value}`, target, { hint: expectationTargetHint(code.value) });
     }
     return { code: code.value, reason: reason.value, span: this.#spanFrom(start) };
