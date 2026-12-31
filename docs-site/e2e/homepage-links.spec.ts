@@ -299,6 +299,98 @@ test.describe("home above the fold", () => {
   }
 });
 
+/**
+ * The home page on a phone (card RM9.880): it was 22 screens long at 390 px. Three bands are rows to
+ * swipe there, so the row must scroll and the page must not; and each job keeps one link, to the place
+ * on /use-cases that has the rest of it.
+ */
+test.describe("home on a phone", () => {
+  const ROWS = [".why__grid", ".built-with__tiles", ".home-gallery__grid"];
+
+  for (const [width, height] of [
+    [390, 844],
+    [320, 568],
+  ] as const)
+    test(`the rows scroll at ${width}px, the page does not`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto("/");
+      await hydrated(page);
+      const m = await page.evaluate(
+        (rows) => ({
+          over: document.documentElement.scrollWidth - window.innerWidth,
+          // The home wrapper clips, so the document never grows: measure what each band draws outside its
+          // row and outside a box that scrolls by itself, too.
+          past: [...document.querySelectorAll<HTMLElement>(".VPHome section *")]
+            .filter((el) => {
+              const box = el.getBoundingClientRect();
+              if (box.width === 0 || box.right <= window.innerWidth + 0.5) return false;
+              for (let up = el.parentElement; up && !up.matches(".VPHome"); up = up.parentElement)
+                if (/auto|scroll/.test(getComputedStyle(up).overflowX)) return false;
+              return true;
+            })
+            .map((el) => `${el.tagName}.${el.getAttribute("class")}`),
+          bands: document.querySelectorAll(".VPHome section").length,
+          screens: document.documentElement.scrollHeight / window.innerHeight,
+          rows: rows.map((sel) => {
+            const el = document.querySelector<HTMLElement>(sel)!;
+            const items = [...el.children].map((c) => c.getBoundingClientRect());
+            return {
+              sel,
+              scrolls: getComputedStyle(el).overflowX === "auto" && el.scrollWidth > el.clientWidth,
+              oneRow: new Set(items.map((b) => Math.round(b.top))).size === 1,
+              nextInSight: items[1]!.left < window.innerWidth - 16,
+            };
+          }),
+        }),
+        ROWS,
+      );
+      expect(m.over, "the page scrolls sideways").toBeLessThanOrEqual(0);
+      expect(m.bands).toBe(9);
+      expect(m.past, "clipped at the right edge").toEqual([]);
+      expect(m.rows).toEqual(ROWS.map((sel) => ({ sel, scrolls: true, oneRow: true, nextInSight: true })));
+      // 13.98 when written; the room is for another machine's fonts.
+      if (width === 390) expect(m.screens).toBeLessThan(15);
+    });
+
+  test("the 3D preview's limits show when a card shows its 3D preview", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+    await hydrated(page);
+    // The band above says the same line, so the gallery's own waits for a poster.
+    await expect(page.locator(".same-source__limits")).toBeVisible();
+    await expect(page.locator(".home-gallery__limits")).toBeHidden();
+    const badge = page.locator(".home-gallery__badge").first();
+    await badge.click();
+    await expect(page.locator(".home-gallery__limits")).toBeVisible();
+    await badge.click();
+    await expect(page.locator(".home-gallery__limits")).toBeHidden();
+    // Hover shows the poster too.
+    await page.locator(".home-gallery__item", { has: badge }).first().locator(".home-gallery__open").hover();
+    await expect(page.locator(".home-gallery__limits")).toBeVisible();
+  });
+
+  test("each job's one link stops at that job on /use-cases", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+    const jobs = page.locator(".jobs .job");
+    await expect(jobs).toHaveCount(5);
+    const hrefs: string[] = [];
+    for (const job of await jobs.all()) {
+      await expect(job.locator("a")).toHaveCount(1);
+      hrefs.push((await job.locator("a").getAttribute("href"))!);
+      expect(hrefs.at(-1)).toBe(`/use-cases#${await job.getAttribute("id")}`);
+    }
+    // One from the middle of the page, clicked: a wrong height for a picture above it would show here.
+    await hydrated(page);
+    await jobs.nth(2).locator("a").click();
+    await page.waitForURL(`**${hrefs[2]}`);
+    const heading = page.locator(`${hrefs[2]!.slice(hrefs[2]!.indexOf("#"))} .job__title`);
+    await expect.poll(async () => (await heading.boundingBox())!.y).toBeGreaterThanOrEqual(0);
+    await expect.poll(async () => (await heading.boundingBox())!.y).toBeLessThan(844 / 2);
+    for (const href of hrefs) await expect(page.locator(href.slice(href.indexOf("#")))).toHaveCount(1);
+  });
+});
+
 /** The first-contact answers (V1 round 1): a way in for a newcomer, the checks, what a language gives. */
 test.describe("the newcomer's questions", () => {
   test("the hero links /start once, the check card links the catalogues, and the language paragraph", async ({
@@ -336,7 +428,7 @@ test.describe("the newcomer's questions", () => {
         };
         await page.goto("/");
         await hydrated(page);
-        await page.locator(`.VPHome a[href="#${id}"]`).first().click();
+        await page.locator(`.VPHome a:is([href="#${id}"], [href="/#${id}"])`).first().click();
         await inPlace("clicked");
         await page.goto("about:blank");
         await page.goto(`/#${id}`);

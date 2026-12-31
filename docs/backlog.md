@@ -2350,8 +2350,8 @@ get a second sentence for after HX.1; the pinned manifests do not). Four surface
   (`scripts/risk-tier.mjs`) goes in its own small PR.
 - **Step (b), at the next release** through `release:pin` (owner-only): `packages/mcp/server.json` (at most
   100 characters; a change needs the shim version bump in `package.json` and both `server.json` fields,
-  `.claude/rules/mcp.md`), and the `.mcpb` manifest that copies its description. **One wording, true today and after HX.1:** "Compile, lint, repair .arch floor plans. Tools return SVG, ASCII, JSON; the CLI adds DXF and PDF." (97 characters). It
-  describes what the package's tools return and sends DXF and PDF to the CLI; it carries no hosted-only
+  `.claude/rules/mcp.md`), and the `.mcpb` manifest that copies its description. **The wording is set** (RM9.881): the plain "Floor plans your AI can write, and you can check: drawn to exact sizes, with problems listed." (93 characters) replaced the one written here. It
+  names no format, and it carries no hosted-only
   claim, because the `.mcpb` bundle that copies it runs the local stdio server. The hosted-only fact (a DXF
   download URL) goes only on surfaces that describe the hosted server: `docs-site/mcp.md`, the hosted
   `read_me`, `docs/integrations.md`, the skill's "When the CLI cannot run" section.

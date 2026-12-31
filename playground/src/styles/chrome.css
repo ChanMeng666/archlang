@@ -180,6 +180,11 @@ header {
   cursor: progress;
   opacity: 0.55;
 }
+/* What Source is, in the button itself: a title is not seen on a touch screen. */
+.hd-note {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
 /* Source pressed = edit mode is on */
 .hd-btn[aria-pressed="true"] {
   border-color: var(--plum-deep);
@@ -873,6 +878,7 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
 /* Source's dot: the plan is compiling (ink) or broken (redline). Source is where the diagnostics
    are, so the dot says where to look; the live region says what it is. */
 #sourceToggle {
+  column-gap: 0.3em;
   position: relative;
 }
 #sourceToggle::after {
@@ -1608,6 +1614,14 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
   }
   #share > summary > [aria-hidden="true"] {
     display: none;
+  }
+}
+/* Source's note under its name up to 560 px at any height, so the header keeps the rows it has. */
+@media (max-width: 560px) {
+  #sourceToggle {
+    flex-direction: column;
+    padding: 2px 4px;
+    line-height: 1.15;
   }
 }
 

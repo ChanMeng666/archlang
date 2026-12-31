@@ -134,15 +134,20 @@ Then repeat the `npx` command in that folder.
 
 ## Update or remove it
 
-These commands apply to the global install from step 2.
-
-To update to the newest version:
+To update a global install (step 2) to the newest version:
 
 ```bash
 npm i -g @chanmeng666/archlang@latest
 ```
 
-To remove it:
+If you use `npx`, it can run an older copy that is already on your computer, such as one installed with
+`npm i -g`. Ask for the newest one with `@latest`:
+
+```bash
+npx -y @chanmeng666/archlang@latest --version
+```
+
+To remove a global install:
 
 ```bash
 npm rm -g @chanmeng666/archlang

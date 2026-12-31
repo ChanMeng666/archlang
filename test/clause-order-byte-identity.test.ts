@@ -194,7 +194,8 @@ const BASELINE: [string, string, string][] = [
     WHOLE.of("examples/garden-loft.arch"),
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 0b5dc494)
     // RM9.438: example source edited (was 98da3472). CV13 (was 5e89d1d7): example source edited (chairs added); CV11-examples (was 34d4975b): example source edited (hob landings added)
-    "b6e2b3e39e2cde3eb81a1b866a842e9736e0e0b0f361647bec77df390d6e40c4",
+    // RM9.880: the comment that opens examples/garden-loft.arch corrected at the same length, and this digest reads the source text; its SVG, describe() and lint() are byte-identical (was b6e2b3e3).
+    "b8ab438493e4855b782ac8928013bb7668535b19828d8336c56ac38b9919d189",
     "examples/garden-loft.arch",
   ],
   [

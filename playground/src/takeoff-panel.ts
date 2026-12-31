@@ -48,8 +48,10 @@ function table(title: string, heads: readonly string[], rows: ReadonlyArray<read
  * One storey's figures as HTML. Each column names its convention, as the field it reads does, so a
  * figure copied out of the panel says what it measures. A column the plan has no figure for (the
  * wall areas of a plan with no height) is left out, as `takeoff --format md` leaves it out.
+ * `centreline`: the storey's `floor_area_m2`, which the block does not repeat. The facts line under
+ * the drawing says the inside figure only, so this is where the other one is read.
  */
-export function quantitiesHtml(q: Quantities, labelOf: ReadonlyMap<string, string>): string {
+export function quantitiesHtml(q: Quantities, labelOf: ReadonlyMap<string, string>, centreline: number): string {
   const split = q.walls.some((w) => w.status !== undefined);
   const areas = q.walls.some((w) => w.face_area_before_openings_m2 !== undefined);
   const walls = table(
@@ -88,7 +90,8 @@ export function quantitiesHtml(q: Quantities, labelOf: ReadonlyMap<string, strin
     "Floor",
     ["Figure", "Value"],
     [
-      ["Net floor area (m²)", num(q.floor_area_net_m2)],
+      ["Net floor area, inside the walls (m²)", num(q.floor_area_net_m2)],
+      ["Floor area to wall centre lines (m²)", num(centreline)],
       ...(q.waste_pct !== undefined
         ? [
             ["Waste you entered (%)", num(q.waste_pct)],
@@ -199,7 +202,7 @@ export function mountTakeoff(el: HTMLElement, deps: TakeoffDeps): TakeoffPanel {
       ? `Level ${shown.level}${shown.name ? ` (${shown.name})` : ""}. The CSV holds every storey.`
       : "";
     const labelOf = new Map((s.rooms ?? []).map((r) => [r.id, roomName(r)]));
-    output.innerHTML = quantitiesHtml(s.quantities!, labelOf);
+    output.innerHTML = quantitiesHtml(s.quantities!, labelOf, s.totals.floor_area_m2);
   }
 
   box.addEventListener("input", () => update(last.source, last.level));

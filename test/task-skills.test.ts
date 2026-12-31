@@ -74,7 +74,7 @@ for (const c of manifest.commands) {
   for (const a of c.aliases ?? []) flagsOf.set(a, flags);
 }
 /** Every way an invocation can name the CLI: the global bin, its alias, or the scoped package via npx. */
-const CLI = /^(?:archlang|arch|npx (?:-y )?@chanmeng666\/archlang)(?=\s)/;
+const CLI = /^(?:archlang|arch|npx (?:-y )?@chanmeng666\/archlang(?:@latest)?)(?=\s)/;
 
 /** Flag tokens (`--long`, `-x`) written anywhere in a piece of prose. */
 const flagTokens = (text: string): string[] => text.match(/(?<![\w-])--?[a-zA-Z][\w-]*/g) ?? [];
@@ -146,6 +146,9 @@ describe("the invocation check itself", () => {
     expect(faults("npx -y @chanmeng666/archlang furnish plan.arch")).toEqual(["`furnish` is not an arch command"]);
     expect(invocations("Run `archlang fix plan.arch --write` now.")).toEqual(["archlang fix plan.arch --write"]);
     expect(invocations("Run `npx -y @chanmeng666/archlang spec`.")).toEqual(["npx -y @chanmeng666/archlang spec"]);
+    expect(faults("npx -y @chanmeng666/archlang@latest furnish plan.arch")).toEqual([
+      "`furnish` is not an arch command",
+    ]);
     // An inline alternation checks every command it names; in a fence `|` is a pipe, not an alternation.
     expect(invocations("`archlang lint|finish --code W_X`").flatMap(faults)).toEqual([
       "`--code` is not a flag of `arch finish`",

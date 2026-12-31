@@ -152,11 +152,6 @@ const PLANS: ReadonlyArray<{ example: ExampleName; caption: string }> = [
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-@media (max-width: 560px) {
-  .home-gallery__grid {
-    grid-template-columns: 1fr;
-  }
-}
 .home-gallery__item {
   margin: 0;
 }
@@ -194,6 +189,11 @@ const PLANS: ReadonlyArray<{ example: ExampleName; caption: string }> = [
   .home-gallery__art > img {
     height: 160px;
     padding: 10px;
+  }
+}
+@media (max-width: 560px) {
+  .home-gallery__art > img {
+    height: 144px;
   }
 }
 /* The 3D poster lies over the drawing: shown on hover or focus of the card's link, or while the
@@ -268,6 +268,41 @@ const PLANS: ReadonlyArray<{ example: ExampleName; caption: string }> = [
   font-size: 13px;
   line-height: 1.5;
   color: var(--ink-muted);
+}
+/* A phone shows the six cards as one row to swipe, the next one always in sight, not six screens' worth
+   of column (RM9.880). The row scrolls, never the page; its padding leaves room for a focus outline. */
+@media screen and (max-width: 560px) {
+  .home-gallery__grid {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: min(78%, 300px);
+    gap: 14px;
+    margin-inline: -24px;
+    padding: 4px 24px 10px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: 24px;
+  }
+  .home-gallery__item {
+    scroll-snap-align: start;
+  }
+  /* The line shows whenever a poster does (a pressed badge, hover or focus); the band above says it too. */
+  .home-gallery__inner:not(
+      :has(
+        [data-show="3d"],
+        .home-gallery__open:hover .home-gallery__3d,
+        .home-gallery__open:focus-visible .home-gallery__3d
+      )
+    )
+    .home-gallery__limits {
+    display: none;
+  }
+  .home-gallery__note,
+  .home-gallery__facts,
+  .home-gallery__page {
+    line-height: 1.5;
+  }
 }
 .home-gallery__facts {
   margin: 2px 0 0;

@@ -45,18 +45,18 @@ export function emptyPathsReason(summary: SceneSummary | null): string | undefin
   if (!rooms.length) return "This storey has no rooms to reach.";
   if (access.open_runs_omitted) return "Too many demolished walls to check the connections.";
   if (!circulation && !access.hasEntrance)
-    return "Paths found no entrance or reachable stair, lift or escalator on this storey.";
+    return "No entrance or reachable stair, lift or escalator found on this storey.";
   if (circulation?.blocked?.length) return "No clear way in. Check for furniture or columns blocking the path.";
   // Several rooms may fail for different reasons. Give one concrete cause without listing rooms.
   switch (circulation?.unmeasured?.[0]?.reason) {
     case "below_grid_resolution":
-      return "Paths could not measure a walk. A room is too small for the walking grid.";
+      return "Could not measure a walk. A room is too small for the walking grid.";
     case "no_threshold":
       return "No clear way in. Check for obstructions at doorways and stair landings.";
     case "no_door_route":
       return "No walk found. A room has no door connection to a way in.";
     case "by_shaft_only":
-      return "Paths starts at the outside doors here. A room is reachable only by stair, lift or escalator.";
+      return "The walk starts at the outside doors here. A room is reachable only by stair, lift or escalator.";
     default:
       return "No continuous walk from a way in to a room. Check connections and clearances.";
   }
