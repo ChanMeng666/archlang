@@ -81,7 +81,8 @@ function shortName(label) {
 
 /**
  * The full line joins the source, the counts, the names of the other spaces and the floor area.
- * `area` is the figure alone, which fits beside the counts on a phone.
+ * `area` is the figure alone, which fits beside the counts on a phone; it names its storey first, so
+ * a narrow row that is cut never passes one storey's area off as the house's.
  *
  * A space is "other" when all its uses are (describe()'s uses, which include any inference from a
  * label). It is called what the drawing calls it, in the drawing's order; a space with no name on the
@@ -116,7 +117,7 @@ export function factsParts(source, storeys, level) {
     }
   }
 
-  const where = level === "all" ? ` · all ${storeys.length} storeys` : level === null ? "" : ` · level ${level}`;
+  const storey = level === "all" ? `all ${storeys.length} storeys` : level === null ? "" : `level ${level}`;
   const lines = sourceLines(source);
   const prefix = `${lines} line${lines === 1 ? "" : "s"} of ArchLang → `;
   const plain = rooms - other;
@@ -128,7 +129,8 @@ export function factsParts(source, storeys, level) {
   // describe() rounds to 0.01 m². Round the sum once, after adding the storeys.
   const sum = Math.round((net ?? centre) * 100) / 100;
   const area = `${sum} m² ${net === undefined ? "to wall centre lines" : "inside the walls"}`;
-  return { parts: [prefix, count, nameText, ` · total floor area ${area}${where}`], area };
+  const detail = ` · total floor area ${area}${storey && ` · ${storey}`}`;
+  return { parts: [prefix, count, nameText, detail], area: storey ? `${storey}: ${area}` : area };
 }
 
 /**

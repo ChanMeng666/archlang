@@ -7,7 +7,7 @@ const prefix = /[1-9]\d* lines? of ArchLang → /.source;
 const rooms = /[1-9]\d* rooms?/.source;
 const area = /\d+(?:\.\d+)? m² (?:inside the walls|to wall centre lines)/.source;
 const spaces = `(?:${rooms} · [1-9]\\d* other spaces?|[1-9]\\d* spaces?)`;
-const detail = ` · total floor area (${area})(?: · level -?\\d+)?`;
+const detail = ` · total floor area (${area})(?: · (level -?\\d+))?`;
 /** `name`: what a name may hold, one line of text on the page and escaped text in the served HTML. */
 const names = (/** @type {string} */ name) => ` \\(${name}+\\)`;
 
@@ -24,9 +24,9 @@ const served = new RegExp(
 export function servedFacts(html) {
   const found = served.exec(html);
   if (found) {
-    const [, label, short, prefixText, plain, count, nameText = "", detailText, figure] = found;
+    const [, label, short, prefixText, plain, count, nameText = "", detailText, figure, storey] = found;
     const text = prefixText + (plain ?? count) + nameText + detailText;
-    if (text === label && short === figure) return text;
+    if (text === label && short === (storey ? `${storey}: ${figure}` : figure)) return text;
   }
   throw new Error("Missing or malformed prerendered plan facts");
 }

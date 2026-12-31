@@ -396,6 +396,10 @@
   .facts-line[data-area]:not(:focus) > span:nth-of-type(2) {
     flex-shrink: 1000;
   }
+  /* Any share of the cut, however small, would put an ellipsis on the area. */
+  .facts-line[data-area]:not(:focus) > span:nth-of-type(2):not(:empty) + span {
+    flex-shrink: 0;
+  }
 }
 @container (width < 92em) {
   .facts .facts-line[data-area]:not(:focus) {
@@ -420,6 +424,12 @@
     .facts-line[data-area]:not(:focus)::after {
       content: " · " attr(data-area) " …" / "";
     }
+  }
+}
+/* The smallest phones: the counts and the area need the gutters. */
+@container (width < 27em) {
+  .facts .facts-line[data-area]:not(:focus) {
+    padding-inline: 4px;
   }
 }
 .facts .facts-line[tabindex]:focus {

@@ -148,7 +148,7 @@ test.describe("the first drawing does not wait for describe()", () => {
   });
 
   test("long names of other spaces give way before the area does", async ({ page }) => {
-    const names = ["North", "South", "East", "West"].map((n) => `${n} corridor to the garden rooms`);
+    const names = ["North", "South", "East", "West"].map((n) => `${n} corridor to the garden`);
     const plan = `plan "Halls" {\n  units mm\n${names
       .map((n, i) => `  room at (${i * 2000},0) size 2000x3000 label "${n}" uses hall`)
       .join("\n")}\n}`;
@@ -159,10 +159,37 @@ test.describe("the first drawing does not wait for describe()", () => {
     await expect(line).toContainText(`4 spaces (${names.join(", ")}) · total floor area 24 m² inside the walls`);
     const cut = () => line.locator("span").evaluateAll((els) => els.map((el) => el.scrollWidth > el.clientWidth));
     expect(await cut()).toEqual([false, true, false]);
+    // scrollWidth is a whole number; an ellipsis needs only a fraction of a pixel.
+    const short = await line
+      .locator("span")
+      .last()
+      .evaluate((el) => {
+        const text = document.createRange();
+        text.selectNodeContents(el);
+        return text.getBoundingClientRect().width - el.getBoundingClientRect().width;
+      });
+    expect(short).toBeLessThanOrEqual(0.01);
     await expect(line.locator("span").last()).toBeInViewport({ ratio: 1 });
     await line.focus();
     await expect(line.locator("span").nth(1)).toBeInViewport({ ratio: 1 });
     await expect(line.locator("span").last()).toBeInViewport({ ratio: 1 });
+  });
+
+  test("a phone says which storey its area is of", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(
+      `/${await shareHash(`plan "Two" {
+  units mm
+  level 0 { room at (0,0) size 4000x3000 }
+  level 1 { room at (0,0) size 5000x3000 }
+}`)}`,
+    );
+    await waitForPlan(page);
+    const line = page.locator("#facts .facts-line");
+    const shown = () => line.evaluate((el) => getComputedStyle(el, "::after").content);
+    expect(await shown()).toContain("level 0: 12 m² inside the walls");
+    await page.locator("#view3d").click();
+    await expect.poll(shown).toContain("all 2 storeys: 27 m² inside the walls");
   });
 
   test("a long plain line fits in full for the current level and for all storeys", async ({ page }) => {
@@ -308,7 +335,7 @@ test.describe("the first drawing does not wait for describe()", () => {
     await expect(pending(page)).toHaveCount(1, { timeout: 15_000 });
     const paths = page.locator('[data-pz="paths"]');
     const notice = page.locator("#status");
-    const reason = "Paths found no entrance or reachable stair, lift or escalator on this storey.";
+    const reason = "No entrance or reachable stair, lift or escalator found on this storey.";
     await paths.click();
     await expect(page.locator("html[data-rendering]")).toHaveCount(0);
     await expect(pending(page)).toHaveCount(1);

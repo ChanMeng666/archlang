@@ -94,7 +94,7 @@ suite("the served and live facts line", () => {
     const floor = { ...summary, totals: { ...summary.totals } };
     delete floor.totals.net_floor_area_m2;
     const html = prerenderFacts(source, floor, 2, escapeHtml);
-    expect(html).toContain('data-area="9 m² to wall centre lines"');
+    expect(html).toContain('data-area="level 2: 9 m² to wall centre lines"');
     const text = servedFacts(row(html));
     expect(text).toBe(
       "4 lines of ArchLang → 2 spaces (entry, Entry &amp; &quot;hall&quot;) · total floor area 9 m² to wall centre lines · level 2",

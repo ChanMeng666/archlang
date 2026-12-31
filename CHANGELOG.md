@@ -17,8 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The playground's buttons say what they do: **Checks** is now **Check for problems**, **Paths** is
   **Walking paths**, **Walk** is **Walk inside**, and **Source** has the note "plan text". The line under
-  the drawing gives one floor area, measured inside the walls, on a phone too; the Facts tab adds the
-  area to wall centre lines. That line also calls a hall or another such space by its name on the
+  the drawing gives one floor area, measured inside the walls, on a phone too, and on a phone it
+  names the storey it is of. The area to wall centre lines is in the Facts tab, which opens with Source. That line also calls a hall or another such space by its name on the
   drawing ("Entry"), and by its kind only when it has no name.
 - The playground opens on the resizable one-bed flat (`examples/knob-flat.arch`) instead of Laneway House, so a first visit can change the plan by dragging a number, without opening Source. The product line sits beside the plan's name, on the first screen of a desktop and of a phone. The first-visit tip names one action on a control that is on screen, and on a screen too small for it the tip is not shown, including after the Knobs panel is opened.
 - The README and the docs home page now open with "Floor plans your AI can write, and you can check.",
