@@ -300,9 +300,9 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
         ...jobs.slice(1),
       ],
     });
-    const md = render("docs-site/index.md", { jobs: withAuthor(e.name) });
+    const md = render("docs-site/use-cases.md", { jobs: withAuthor(e.name) });
     expect(md).toContain(`- [Theirs](${url}) by ${literal(e.author)}\n- [Ours](${url})\n`);
-    expect(() => render("docs-site/index.md", { jobs: withAuthor("nobody") })).toThrow(
+    expect(() => render("docs-site/use-cases.md", { jobs: withAuthor("nobody") })).toThrow(
       '"Theirs" names nobody, which is not in community.json',
     );
   });
@@ -325,7 +325,12 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
         const typed = part.replaceAll("\n   ", "\n");
         if (s.code) expect(typed, job.id).toContain(`\n\`\`\`text\n${s.code}\n\`\`\`\n`);
       }
-      for (const l of [...job.examples, ...job.start]) expect(part, job.id).toContain(`- [${l.text}](${l.url})`);
+      for (const l of [...job.examples, ...job.start]) {
+        const author = people.community.find((x: { name: string }) => x.name === l.authorOf)?.author;
+        const by = author ? ` by ${literal(author)}` : "";
+        expect(part, job.id).toContain(`- [${l.text}](${l.url})${by}\n`);
+      }
+      if (job.community.length > 0) expect(part, job.id).toContain(`. ${job.communityUse}\n`);
       for (const name of job.community) {
         const e = people.community.find((x: { name: string }) => x.name === name);
         const said = `(${e.licence}, independent ${e.tier}, not reviewed)`;
@@ -335,8 +340,11 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
     }
     expect(md.split(people.communityNote)).toHaveLength(2);
     expect(md).toContain(`${people.communityNote}\n\n${notFor}\n`);
-    // The agent's fold is the home page's.
-    expect(md).not.toContain("How an agent uses it");
+    // How an agent uses it, in the first job: it was on the home page until RM9.880.
+    const app = md.slice(starts[0], starts[1]);
+    expect(app).toContain("\n### How an agent uses it\n");
+    expect(app).toMatch(/describe city-apartment\.arch --json\n\{ "rooms": \d+,/);
+    expect(app).toContain("[one-page spec](/spec)");
   });
 
   it("the home copy carries the hero and every section, in the page's order", () => {
@@ -380,38 +388,20 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
     const at = sections.map((h) => md.indexOf(h));
     for (const [i, pos] of at.entries()) expect(pos, sections[i]).toBeGreaterThan(0);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
-    // The five jobs: every field of jobs.json, each project's author and licence, and `notFor`.
+    // The five jobs: title, picture, what the reader gets and one link, to the same job on /use-cases,
+    // which has every other field (the test above). `notFor` stays here.
     const { jobs, notFor } = JSON.parse(readFileSync("site-shared/jobs.json", "utf8"));
     const people = JSON.parse(readFileSync("site-shared/community.json", "utf8"));
     const band = md.slice(md.indexOf("## What it's for"), md.indexOf("## How it works"));
-    const starts = jobs.map((j: { title: string }) => band.indexOf(`### ${j.title}\n`));
-    expect(starts).toHaveLength(5);
-    expect([...starts].sort((a: number, b: number) => a - b)).toEqual(starts);
-    for (const [i, job] of jobs.entries()) {
-      expect(starts[i], job.id).toBeGreaterThan(0);
-      const card = band.slice(starts[i], starts[i + 1]);
-      expect(card, job.id).toContain(`![${job.picture.alt}](${job.picture.src})\n\n${job.gets}\n`);
-      for (const l of [...job.examples, ...job.start]) {
-        const author = people.community.find((x: { name: string }) => x.name === l.authorOf)?.author;
-        const by = author ? ` by ${literal(author)}` : "";
-        expect(card, job.id).toContain(`- [${l.text}](${l.url})${by}\n`);
-      }
-      for (const name of job.community) {
-        const e = people.community.find((x: { name: string }) => x.name === name);
-        expect(card, name).toContain(`[${literal(name)}](${e.page}) by ${literal(e.author)} (${e.licence})`);
-      }
-      if (job.community.length > 0) expect(card, job.id).toContain(`. ${job.communityUse}\n`);
-      expect(card, job.id).toContain(`**Limit.** ${job.limit}`);
-    }
-    // The independence note once, for every project above it.
-    expect(band.trimEnd().endsWith(`${people.communityNote}\n\n${notFor}`)).toBe(true);
-    expect(band.split(people.communityNote)).toHaveLength(2);
-    expect(band).not.toContain(people.entryNote);
-    // What the two dropped bands said that is still useful, in the first job.
-    const app = band.slice(starts[0], starts[1]);
-    expect(app).toContain("#### How an agent uses it");
-    expect(app).toMatch(/describe city-apartment\.arch --json\n\{ "rooms": \d+,/);
-    expect(app).toContain("[one-page spec](/spec)");
+    const cards = jobs.map(
+      (j: { id: string; title: string; gets: string; homeLimit?: string; picture: { alt: string; src: string } }) =>
+        `### ${j.title}\n\n![${j.picture.alt}](${j.picture.src})\n\n${j.gets}${j.homeLimit ? ` ${j.homeLimit}` : ""}\n\n[Examples, steps and the limit: ${j.title} →](/use-cases#job-${j.id})`,
+    );
+    expect(cards).toHaveLength(5);
+    const below = "[See what other people have built with it ↓](/#built-with-title)";
+    expect(band.trimEnd()).toBe(["## What it's for", ...cards, notFor, below].join("\n\n"));
+    // The band names no project, so the independence note stands with the projects (RM-D288).
+    for (const e of people.community) expect(band, e.name).not.toContain(literal(e.name));
     // Why it exists opens on doors.json's line; the last band is every way in.
     expect(md).toContain(`## Why it exists\n\n${file.whyLine}\n\n- **Exact.**`);
     const start = md.slice(md.indexOf("## Start here"), md.indexOf("## Topics"));
@@ -445,7 +435,7 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
     expect(built.length).toBeGreaterThan(0);
     for (const e of community.community)
       expect(built).toContain(`- [${literal(e.name)}](${e.page}) by ${literal(e.author)}: `);
-    expect(built).toContain(community.communityNote);
+    expect(built).toContain(`${community.communityNote} [How to start with each](/extend#community-packages) · `);
     expect(built).toContain(`[Add your project](${community.criteria})`);
     expect(built).toContain(`[ChatGPT](${file.doors.chatgpt.url})`);
     expect(built).toMatch(/\[Open VSX\]\(https:\/\/open-vsx\.org\//);

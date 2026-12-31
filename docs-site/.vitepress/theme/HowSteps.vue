@@ -112,11 +112,6 @@ const NOTE =
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-@media (max-width: 480px) {
-  .how__steps {
-    grid-template-columns: 1fr;
-  }
-}
 .how__step {
   margin: 0;
   padding: 0;
@@ -177,6 +172,30 @@ const NOTE =
   font-size: 0.95rem;
   line-height: 1.55;
   color: var(--ink-muted);
+}
+/* A phone lists the steps, each with its pictogram beside its words (RM9.880). */
+@media (max-width: 480px) {
+  .how__steps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .how__step {
+    display: grid;
+    grid-template-columns: 64px minmax(0, 1fr);
+    column-gap: 16px;
+    align-content: start;
+  }
+  .how__pic {
+    grid-row: 1 / span 2;
+    margin: 2px 0 0;
+  }
+  .how__step-title {
+    margin-bottom: 2px;
+  }
+  .how__step-body {
+    max-width: none;
+    line-height: 1.45;
+  }
 }
 .how__note {
   margin: clamp(20px, 3vw, 28px) 0 0;

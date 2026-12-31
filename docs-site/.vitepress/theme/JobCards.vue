@@ -1,16 +1,17 @@
 <script setup lang="ts">
 // The five jobs: what ArchLang is for, read from site-shared/jobs.json, which the README reads too, so
 // nothing here retypes a sentence, a link or a limit (docs/plans/public-surfaces/value-first.md).
-// Two places draw them: a band of the home page, and with `full` the page /use-cases, which adds who
-// has each job and the steps that do it, and leaves out the agent's fold.
-// One card a job, in the file's order: its before-and-after picture (one with the two sides next to each
-// other, one with them stacked for a narrow screen), what the reader gets, examples to open, where to
-// start and the limit. A community project keeps its author and licence; the independence note of
-// site-shared/community.json is said once, under the cards, for all of them; on /use-cases, where a jump
-// link can land past it, each project also says so beside its name. Their own pictures are in the
-// Built with band below, or on /extend. The file's `notFor` line closes the list. On the home page the
-// first card also holds how an agent uses the CLI, one layer down.
-// site-markdown.mjs reads this component for /index.md and /use-cases.md.
+// Two places draw them. The home page's band has one card a job, in the file's order: its title, its
+// before-and-after picture (one with the two sides next to each other, one with them stacked for a narrow
+// screen), what the reader gets, and one link to that job on /use-cases (RM9.880: with everything on the
+// card the band alone was seven phone screens). With `full`, on the page /use-cases, a card adds who has
+// the job, examples to open, the steps that do it, where to start and the limit, and the first card holds
+// how an agent uses the CLI, one layer down. A community project there keeps its author and licence and
+// says beside its name that it is independent (a jump link can land past the note); the independence note
+// of site-shared/community.json is said once, under the cards, for all of them. The home band names no
+// project, so it has no note: the Built with band below has the projects and the note.
+// The file's `notFor` line closes both lists. site-markdown.mjs reads this component for /index.md and
+// /use-cases.md.
 import { community, communityNote } from "../../../site-shared/community.json";
 import JOBS from "../../../site-shared/jobs.json";
 import CopyBox from "./components/CopyBox.vue";
@@ -27,6 +28,8 @@ interface Step {
 
 const jobs = JOBS.jobs.map((job) => ({
   ...job,
+  // The home card has no Limit line, so a job that reads stronger without one says it here in few words.
+  getsAtHome: [job.gets, job.homeLimit].filter(Boolean).join(" "),
   links: job.examples.map((e) => ({
     ...cardHref(e.url),
     parts: textParts(e.text),
@@ -76,30 +79,35 @@ const NARROW = "(max-width: 767px)";
           />
         </picture>
         <div class="job__text">
-          <p class="job__gets">{{ job.gets }}</p>
+          <p class="job__gets">{{ full ? job.gets : job.getsAtHome }}</p>
 
-          <p class="job__label">Examples</p>
-          <ul class="job__links">
-            <li v-for="l in job.links" :key="l.href">
-              <a :href="l.href" :target="l.external ? '_blank' : undefined" :rel="l.external ? 'noopener' : undefined"
-                ><template v-for="(p, i) in l.parts" :key="i"
-                  ><code v-if="p.kind === 'code'">{{ p.text }}</code
-                  ><template v-else>{{ p.text }}</template></template
-                ></a
-              ><template v-if="l.author"> by {{ l.author }}</template>
-            </li>
-            <li v-if="job.projects.length > 0">
-              <template v-for="(e, i) in job.projects" :key="e.name"
-                ><template v-if="i > 0">, </template
-                ><a :href="e.page" target="_blank" rel="noopener">{{ e.name }}</a> by {{ e.author }} ({{
-                  full ? `${e.licence}, independent ${e.tier}, not reviewed` : e.licence
-                }})</template
-              >. {{ job.communityUse }}
-              <a :href="full ? '/extend#community-packages' : '#built-with-title'">See {{ job.projects.length > 1 ? "their pictures" : "it" }}{{ full ? "" : " below" }}</a>.
-            </li>
-          </ul>
+          <p v-if="!full" class="job__more">
+            <a :href="`/use-cases#job-${job.id}`"
+              >Examples, steps and the limit<span class="visually-hidden">: {{ job.title }}</span>&nbsp;→</a
+            >
+          </p>
 
           <template v-if="full">
+            <p class="job__label">Examples</p>
+            <ul class="job__links">
+              <li v-for="l in job.links" :key="l.href">
+                <a :href="l.href" :target="l.external ? '_blank' : undefined" :rel="l.external ? 'noopener' : undefined"
+                  ><template v-for="(p, i) in l.parts" :key="i"
+                    ><code v-if="p.kind === 'code'">{{ p.text }}</code
+                    ><template v-else>{{ p.text }}</template></template
+                  ></a
+                ><template v-if="l.author"> by {{ l.author }}</template>
+              </li>
+              <li v-if="job.projects.length > 0">
+                <template v-for="(e, i) in job.projects" :key="e.name"
+                  ><template v-if="i > 0">, </template
+                  ><a :href="e.page" target="_blank" rel="noopener">{{ e.name }}</a> by {{ e.author }} ({{ e.licence }}, independent
+                  {{ e.tier }}, not reviewed)</template
+                >. {{ job.communityUse }}
+                <a href="/extend#community-packages">See {{ job.projects.length > 1 ? "their pictures" : "it" }}</a>.
+              </li>
+            </ul>
+
             <p class="job__label">Step by step</p>
             <ol class="job__steps">
               <li v-for="(s, i) in job.steps" :key="i">
@@ -119,40 +127,41 @@ const NARROW = "(max-width: 767px)";
                 >
               </li>
             </ol>
-          </template>
 
-          <p class="job__label">Where to start</p>
-          <ul class="job__links">
-            <li v-for="l in job.start" :key="l.href">
-              <a :href="l.href" :target="l.external ? '_blank' : undefined" :rel="l.external ? 'noopener' : undefined"
-                ><template v-for="(p, i) in l.parts" :key="i"
-                  ><code v-if="p.kind === 'code'">{{ p.text }}</code
-                  ><template v-else>{{ p.text }}</template></template
-                ></a
-              >
-            </li>
-          </ul>
+            <p class="job__label">Where to start</p>
+            <ul class="job__links">
+              <li v-for="l in job.start" :key="l.href">
+                <a :href="l.href" :target="l.external ? '_blank' : undefined" :rel="l.external ? 'noopener' : undefined"
+                  ><template v-for="(p, i) in l.parts" :key="i"
+                    ><code v-if="p.kind === 'code'">{{ p.text }}</code
+                    ><template v-else>{{ p.text }}</template></template
+                  ></a
+                >
+              </li>
+            </ul>
 
-          <p class="job__limit"><strong>Limit.</strong> {{ job.limit }}</p>
+            <p class="job__limit"><strong>Limit.</strong> {{ job.limit }}</p>
 
-          <details v-if="!full && job.id === 'app'" class="job__fold">
-            <summary>How an agent uses it</summary>
-            <p class="job__detail">
-              These commands run in a terminal; <code>npx</code> downloads ArchLang and runs one of them.
-              Every <code>archlang</code> command takes <code>--json</code> and returns a deterministic exit code;
-              <code>archlang context</code> prints the language, the workflow and the error catalog as one bundle for a
-              system prompt (<code>llms-full.txt</code>); and <code>SKILL.md</code> is the write&nbsp;→&nbsp;compile&nbsp;→&nbsp;describe&nbsp;→&nbsp;repair
-              loop an agent follows. <code>describe</code> returns rooms, areas, adjacency and an access graph, and
-              <code>lint</code> says what is wrong, so an agent reads a plan without an image. The language fits in a
-              <a href="/spec">one-page spec</a>.
-            </p>
-            <pre class="job__term" tabindex="0" aria-label="describe --json on city-apartment.arch"><span class="job__prompt">$</span> npx -y @chanmeng666/archlang describe city-apartment.arch --json
+            <details v-if="job.id === 'app'" class="job__fold">
+              <summary>How an agent uses it</summary>
+              <p class="job__detail">
+                These commands run in a terminal; <code>npx</code> downloads ArchLang and runs one of them.
+                Every <code>archlang</code> command takes <code>--json</code> and returns a deterministic exit code;
+                <code>archlang context</code> prints the language, the workflow and the error catalog as one bundle for a
+                system prompt (<code>llms-full.txt</code>); and <code>SKILL.md</code> is the write&nbsp;→&nbsp;compile&nbsp;→&nbsp;describe&nbsp;→&nbsp;repair
+                loop an agent follows. <code>describe</code> returns rooms, areas, adjacency and an access graph, and
+                <code>lint</code> says what is wrong, so an agent reads a plan without an image. The language fits in a
+                <a href="/spec">one-page spec</a>.
+              </p>
+              <pre class="job__term" tabindex="0" aria-label="describe --json on city-apartment.arch"><span class="job__prompt">$</span> npx -y @chanmeng666/archlang describe city-apartment.arch --json
 { "rooms": 7, "doors": 8, "windows": 7, "floor_area_m2": 71.28 }</pre>
-          </details>
+            </details>
+          </template>
         </div>
       </article>
-      <p class="jobs__note">{{ communityNote }}</p>
+      <p v-if="full" class="jobs__note">{{ communityNote }}</p>
       <p class="jobs__not-for">{{ JOBS.notFor }}</p>
+      <p v-if="!full" class="jobs__built"><a href="/#built-with-title">See what other people have built with it&nbsp;↓</a></p>
     </div>
   </section>
 </template>
@@ -231,15 +240,29 @@ const NARROW = "(max-width: 767px)";
   padding: 2px 0;
 }
 .job__links a,
+.job__more a,
+.jobs__built a,
 .job__detail a {
   font-weight: 600;
   text-decoration: underline;
 }
 .job__links a:focus-visible,
+.job__more a:focus-visible,
+.jobs__built a:focus-visible,
 .job__step-link:focus-visible,
 .jobs__jump a:focus-visible {
   outline: 2px solid var(--redline);
   outline-offset: 2px;
+}
+.job__more {
+  margin: 10px 0 0;
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+.jobs__built {
+  margin: 10px 0 0;
+  font-size: 0.95rem;
+  line-height: 1.5;
 }
 .job__limit {
   margin: 16px 0 0;
@@ -296,7 +319,8 @@ const NARROW = "(max-width: 767px)";
 }
 .jobs__not-for {
   margin: 0;
-  padding: 14px 0 0;
+  padding: clamp(18px, 2.5vw, 28px) 0 0;
+  border-top: 1px solid var(--hairline);
   max-width: 70ch;
   font-size: 1.05rem;
   line-height: 1.55;
@@ -305,6 +329,10 @@ const NARROW = "(max-width: 767px)";
 /* /use-cases: one column inside a doc page, whose own headings and lists are ruled and spaced apart. */
 .jobs--full {
   padding: 0;
+}
+.jobs--full .jobs__not-for {
+  padding-top: 14px;
+  border-top: 0;
 }
 .jobs--full .jobs__inner {
   max-width: none;
@@ -363,6 +391,10 @@ const NARROW = "(max-width: 767px)";
 @media (max-width: 767px) {
   .job {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .jobs:not(.jobs--full) .job {
+    gap: 10px;
+    padding-block: 15px;
   }
   /* The stacked picture is 600 units wide: wider than that it only gets taller. */
   .job__picture {

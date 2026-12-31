@@ -70,7 +70,8 @@ const resolved = rows.map((row) => {
         </li>
       </ul>
       <p class="built-with__note">
-        {{ communityNote }} <a :href="criteria">Add your project</a>
+        {{ communityNote }} <a href="/extend#community-packages">How to start with each</a> ·
+        <a :href="criteria">Add your project</a>
       </p>
       <p class="built-with__listed">
         <span class="built-with__listed-label">Also listed in</span>
@@ -113,11 +114,6 @@ const resolved = rows.map((row) => {
   margin: 0;
   padding: 0;
   list-style: none;
-}
-@media (max-width: 720px) {
-  .built-with__tiles {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 .built-with__tile {
   display: flex;
@@ -192,6 +188,25 @@ const resolved = rows.map((row) => {
 .built-with__none-label {
   font-size: 0.78rem;
   line-height: 1.4;
+}
+/* A phone shows the tiles as one row to swipe, the next one always in sight, each with its picture,
+   credit and note (RM9.880). The row scrolls, never the page; its padding leaves room for a focus outline. */
+@media screen and (max-width: 720px) {
+  .built-with__tiles {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: min(86%, 320px);
+    gap: 14px;
+    margin-inline: -24px;
+    padding: 4px 24px 10px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: 24px;
+  }
+  .built-with__tile {
+    scroll-snap-align: start;
+  }
 }
 .built-with__note,
 .built-with__listed {

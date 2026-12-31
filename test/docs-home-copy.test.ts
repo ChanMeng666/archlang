@@ -241,7 +241,9 @@ describe("the five jobs, why it exists and the brand line", () => {
     // An example made by a community author says so (job-links.js; test/site-markdown.test.ts runs it).
     expect(vue).toContain("author: linkAuthor(e, community)");
     expect(vue).toContain('<template v-if="l.author"> by {{ l.author }}</template>');
-    // The note on independence, once for the whole band.
+    // The home band's one link a job, to its place on /use-cases, where everything else about it is.
+    expect(vue).toMatch(/:href="`\/use-cases#job-\$\{job\.id\}`"/);
+    // The note on independence, once for the whole page of jobs.
     expect(vue.match(/\{\{ communityNote \}\}/g)).toHaveLength(1);
     expect(vue).not.toContain("entryNote");
     const copy = [notFor, ...jobs.flatMap((j) => [j.title, j.gets, j.limit, ...j.examples.map((e) => e.url)])];
