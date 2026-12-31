@@ -289,6 +289,10 @@ describe("up to four expects on one element", () => {
       [`${prefix} ${four.join(" ")}`, [repeated(code)]],
       [five, [refusal]],
       [`${five} expect W_ROOM_NO_FIXTURE reason "y" ${prefix}`, [refusal]],
+      // Unfinished, misspelt or malformed, a fifth is still that one mistake.
+      ...["", " W_ROOM_TOO_NARROW", " W_ROOM_TOO_NARROW reason", " W_FAKE reason 42", ' * reason "x"'].map(
+        (rest) => [`${four.join(" ")} expect${rest}`, [refusal]] as const,
+      ),
       [`${four.join(" ")} expect W_DIM_INSIDE reason "not on a room, but moot"`, [refusal]],
     ] as const) {
       const { plan: tree, diagnostics } = parse(plan(`${body} ${room} ${after}`));
@@ -679,6 +683,21 @@ describe("the primary reporting unit", () => {
       { level: 2, code: "W_STAIR_NO_VOID", expectation: { span: { start: input.indexOf(note) } } },
     ]);
     expect(misses(input)).toMatchObject([{ level: 3, span: { start: input.lastIndexOf(note) } }]);
+    // A second code beside it is judged on the stair's own storey, in either order.
+    const steep = 'expect W_STAIR_TOO_STEEP reason "old"';
+    for (const pair of [`${note} ${steep}`, `${steep} ${note}`]) {
+      const two = input.replaceAll(note, pair);
+      expect(compile(two).errors).toEqual([]);
+      expect(matches(two)).toMatchObject([
+        { level: 1, code: "W_STAIR_TOO_STEEP", expectation: { span: { start: two.indexOf(steep) } } },
+        { level: 2, code: "W_STAIR_NO_VOID", expectation: { span: { start: two.indexOf(note) } } },
+      ]);
+      expect(
+        misses(two)
+          .map((d) => `${d.level} ${d.message.split(" ")[4]}`)
+          .sort(),
+      ).toEqual(["3 W_STAIR_NO_VOID", "3 W_STAIR_TOO_STEEP"]);
+    }
   });
 
   it("marks the bed in the window rule and reports a miss after moving it clear", () => {
@@ -1071,8 +1090,35 @@ describe("any built-in ruleset, one pass each", () => {
       expect(r.coverage?.families.flatMap((f) => f.skipped ?? [])).toContainEqual(
         expect.objectContaining({ reason: "plan-budget", codes: [miss, code] }),
       );
+      // The same with both codes on one room.
+      const alias = 'expect W_ALIAS_MATCH reason "test"';
+      for (const pair of [`${prefix} ${alias}`, `${alias} ${prefix}`]) {
+        const one = lintWithCoverage(plan(`${pair} ${fixedTargets.room}`));
+        expect(one.diagnostics.filter((d) => d.code === miss)).toMatchObject([
+          { message: expect.stringContaining("W_ALIAS_MATCH") },
+        ]);
+        expect(one.coverage?.families.flatMap((f) => f.skipped ?? [])).toContainEqual(
+          expect.objectContaining({ reason: "plan-budget", codes: [miss, code] }),
+        );
+      }
     } finally {
       spy.mockRestore();
+    }
+  });
+
+  it("settles two prefixes on one room by different rulesets", () => {
+    const alias = 'expect W_ALIAS_MATCH reason "stale"';
+    for (const pair of [`${alias}\n  ${prefix}`, `${prefix}\n  ${alias}`]) {
+      const source = flat.replace("room id=r_bed2", `${pair}\n  room id=r_bed2`);
+      const missed = {
+        message: 'No built-in ruleset reported W_ALIAS_MATCH on room "Bedroom 2".',
+        span: { start: source.indexOf(alias), end: source.indexOf(alias) + alias.length },
+      };
+      expect(lint(source)).toMatchObject([{ code: miss, ...missed }]);
+      expect(lint(source, { profile: uk })).toMatchObject([
+        { code, expectation: { span: { start: source.indexOf(prefix) } } },
+        { code: miss, ...missed },
+      ]);
     }
   });
 

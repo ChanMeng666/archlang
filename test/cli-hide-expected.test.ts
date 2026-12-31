@@ -172,6 +172,7 @@ it("suggests a second prefix after a door moves off a demolished wall, and takin
   expect(tips(none.stderr)).toEqual([]);
 });
 
+// Changed with the owner's decision of 2027-01-01 (ADR 0041): one prefix used to leave no room for a second.
 it.each(["window", "opening"])("a missed prefix on the re-hosted %s leaves room for another", async (kind) => {
   const input = remodel(`expect W_OPENING_AT_JUNCTION reason "Old junction" ${kind} at (500,0) width 1600`);
   const r = await runArch(["lint", "-"], { input });
@@ -226,6 +227,7 @@ it.each([
   expect(tips(r.stderr)).toEqual([]);
 });
 
+// Changed with the owner's decision of 2027-01-01 (ADR 0041): one prefix used to leave no room for a second.
 it("offers a line beside an existing prefix whose own warning is outside the display filter", async () => {
   const input = single.replace(code, "W_ALIAS_MATCH");
   const r = await runArch(["lint", "-", "--code", code], { input });

@@ -9569,7 +9569,7 @@ AF54：没有位置的门报错、位置过滤缺直接的测试、README 一句
 
 ### RM9.854 · 写了第二条 `expect` 时，报错说清楚（外部用户，issue 2608） — `done`（#2761） · P1 · 未估 · 依赖无
 
-现在只说「Expected a valid target」。改成一个构件只能写一条 `expect`，位置指向第二条。允许写多条是另一件事，等所有者定（[RM-D457](rulings.md#rm-d457)）。
+现在只说「Expected a valid target」。改成一个构件只能写一条 `expect`，位置指向第二条。允许写多条是另一件事，当时按 [RM-D457](rulings.md#rm-d457) 不做；后来所有者同意最多四条（[RM-D478](rulings.md#rm-d478)，[RM9.885](#rm9-885)）。
 
 <a id="rm9-855"></a>
 

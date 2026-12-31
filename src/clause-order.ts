@@ -29,11 +29,11 @@ import type { ParseCtx } from "./registry.js";
 
 /** A group child is a clause. Recover past a well-formed prefix, and any that follow it, so the
  * rest of the group is not misread as top-level statements. One error for the whole run. */
-export function refuseClauseExpectation(ctx: ParseCtx, message: string, hint?: string): void {
+export function refuseClauseExpectation(ctx: ParseCtx, message: string): void {
   const { start, end } = ctx.peek();
   const wellFormed = () => ctx.peek(1).type === "ident" && ctx.isKeyword("reason", 2) && ctx.peek(3).type === "string";
   if (!wellFormed()) ctx.fail(message);
-  ctx.diag({ severity: "error", code: "E_PARSE", message, span: { start, end }, ...(hint ? { hints: [hint] } : {}) });
+  ctx.diag({ severity: "error", code: "E_PARSE", message, span: { start, end } });
   do for (let i = 0; i < 4; i++) ctx.next();
   while (ctx.peek().type === "ident" && ctx.peek().value === "expect" && wellFormed());
 }

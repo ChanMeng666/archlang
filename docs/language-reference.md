@@ -5344,8 +5344,8 @@ only that storey's rows and the plan-wide ones are reported; keeps are plan-wide
 storey's keeps are reported on each `--level` export).
 
 An `expect` prefix is omitted from Plan JSON v1. Its `dropped[]` row has
-`clause: "extension"`, `annotation: "expect"` and `text: "expect"`. The `count` and
-`ids` cover the expanded elements on that storey. For example, a prefix on room `a`
+`clause: "extension"`, `annotation: "expect"` and `text: "expect"`. The `count` is the
+number of prefixes on that storey's expanded elements, and `ids` names each of those elements once. For example, a prefix on room `a`
 in a plan without `level` blocks produces this row.
 
 ```json

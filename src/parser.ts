@@ -2952,14 +2952,25 @@ class Parser {
    * out, and the element is still read. */
   #parseExpectations(): Expectation[] {
     const kept: Expectation[] = [];
-    while (this.#atExpectation()) {
-      if (kept.length === MAX_EXPECTATIONS)
-        refuseClauseExpectation(
-          this.#ctx,
-          "An element takes at most four `expect` prefixes",
+    while (this.#atExpectation() && kept.length < MAX_EXPECTATIONS) this.#parseExpectation(kept);
+    if (this.#atExpectation()) {
+      this.#report({
+        severity: "error",
+        message: "An element takes at most four `expect` prefixes",
+        code: "E_PARSE",
+        span: tokenSpan(this.#peek()),
+        hints: [
           "Keep four and delete the rest. If this element has another warning, strict validation fails until you change the plan to clear it.",
+        ],
+      });
+      // Every prefix past the fourth goes, well formed or not, so one mistake is one error.
+      while (this.#atExpectation())
+        do this.#next();
+        while (
+          !this.#isStatementKeyword(this.#peek()) &&
+          this.#peek().type !== "rcurly" &&
+          this.#peek().type !== "eof"
         );
-      else this.#parseExpectation(kept);
     }
     const target = this.#peek();
     const def = target.type === "ident" && this.registry.byKeyword.get(target.value);

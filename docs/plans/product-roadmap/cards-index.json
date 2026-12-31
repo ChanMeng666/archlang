@@ -875,7 +875,7 @@
     {"id":"RM9.851","title":"扶梯上方没有洞时要提醒","status":"todo","depends":"依赖 RM9.781","rulings":[],"topic":"找错与审查留下的卡（2026-12-30 第三批）","anchor":"rm9-851"},
     {"id":"RM9.852","title":"按墙面写的墙，厚度变化处停在写的那一点（外部用户，issue 2613）","status":"todo","depends":"依赖 RM9.798","rulings":[],"topic":"找错与审查留下的卡（2026-12-30 第三批）","anchor":"rm9-852"},
     {"id":"RM9.853","title":"朝没画出来的天井，玻璃门和窗的采光结论要一样","status":"todo","depends":"依赖 RM9.819","rulings":[],"topic":"找错与审查留下的卡（2026-12-30 第三批）","anchor":"rm9-853"},
-    {"id":"RM9.854","title":"写了第二条 `expect` 时，报错说清楚（外部用户，issue 2608）","status":"done","depends":"依赖无","rulings":["RM-D457"],"topic":"找错与审查留下的卡（2026-12-30 第三批）","anchor":"rm9-854"},
+    {"id":"RM9.854","title":"写了第二条 `expect` 时，报错说清楚（外部用户，issue 2608）","status":"done","depends":"依赖无","rulings":["RM-D457","RM-D478"],"topic":"找错与审查留下的卡（2026-12-30 第三批）","anchor":"rm9-854"},
     {"id":"RM9.855","title":"`repair` 的说明和复查","status":"todo","depends":"依赖 RM9.794","rulings":[],"topic":"找错与审查留下的卡（2026-12-30 第三批）","anchor":"rm9-855"},
     {"id":"RM9.856","title":"近边写法的几处小余项（外部用户，issue 2613）","status":"todo","depends":"依赖 RM9.798","rulings":[],"topic":"找错与审查留下的卡（2026-12-30 第三批）","anchor":"rm9-856"},
     {"id":"RM9.857","title":"随机对照测试要抽到「最多 0 个」","status":"done","depends":"依赖 RM9.766","rulings":[],"topic":"找错与审查留下的卡（2026-12-30 第三批）","anchor":"rm9-857"},
