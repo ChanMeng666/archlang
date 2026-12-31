@@ -422,8 +422,10 @@
    7 · LINKS
    ========================================================================== */
 
-/* The landing CTAs (.agents__btn, styled in home.css) are CONTROLS, not prose
-   links — exclude them from the link-colour rules entirely. Otherwise
+/* The landing CTAs (.agents__btn; the home page no longer draws one, and the class stays in
+   these selectors because each `:not()` counts towards their specificity, which every page's
+   links are balanced against) are CONTROLS, not prose links — exclude them from the
+   link-colour rules entirely. Otherwise
    `.vp-doc a:visited` (specificity 0,2,1) outranks `.vp-doc .agents__btn--solid`
    (0,2,0) and, once /agents has been visited, repaints the solid CTA's text
    --redline-ink on its own --redline-ink ground: invisible until hovered.
@@ -431,7 +433,7 @@
    only TIE :visited and then depend on home.css loading after this file.
 
    `.plan-open` is the same argument for the home page's "Open in Playground"
-   controls (the sheet cards' bottom strip, the facts band): they are title-block
+   controls (the hero's plan, the sheet cards' bottom strip): they are title-block
    chrome carrying their own hover, and a prose underline on a full-width control
    strip reads as a broken rule. One marker class for all of them, excluded once
    here, rather than a specificity race per component. */

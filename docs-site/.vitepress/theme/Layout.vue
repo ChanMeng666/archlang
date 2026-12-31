@@ -3,7 +3,7 @@
 // official slots: the "Compile Boundary" hero above the homepage body
 // (home-hero-before) and the title-block footer site-wide (layout-bottom).
 import { nextTick, onMounted, onUnmounted } from "vue";
-import DefaultTheme from "vitepress/theme";
+import DefaultTheme from "vitepress/theme-without-fonts";
 import CompileSeam from "./CompileSeam.vue";
 import TitleBlockFooter from "./TitleBlockFooter.vue";
 

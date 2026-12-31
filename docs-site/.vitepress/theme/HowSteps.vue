@@ -1,9 +1,8 @@
 <script setup lang="ts">
-// How: four picture tiles, then the doors card and the film. Each tile is a small pictogram drawn
+// How: four picture tiles, then the film. Each tile is a small pictogram drawn
 // with the brand's tokens, a title and a body of a dozen words at most, in plain language (RM-D312,
 // RM-D314). The four titles are a caption of the steps, never a slogan (RM-D313): they stay here,
 // out of the hero, the page title and every meta. site-markdown.mjs reads STEPS and NOTE for /index.md.
-import DoorsCard from "./components/DoorsCard.vue";
 import FilmFacade from "./components/FilmFacade.vue";
 import { HOME } from "./home-data.js";
 
@@ -74,8 +73,7 @@ const NOTE =
       <p class="how__words"><a href="/words">New to these words? See them in pictures&nbsp;→</a></p>
       <!-- And one beside it, to every feature in a picture (/features). -->
       <p class="how__features"><a href="/features">See what it can do, in pictures&nbsp;→</a></p>
-      <div class="how__doors">
-        <DoorsCard />
+      <div class="how__film">
         <FilmFacade :poster="HOME.check.cleared" />
       </div>
     </div>
@@ -84,7 +82,6 @@ const NOTE =
 
 <style scoped>
 .how {
-  /* Tighter band (RM9.237): keep PS §4 order, shorten the stack with doors+film side by side. */
   padding-block: clamp(48px, 7vw, 96px) 0;
 }
 .how__inner {
@@ -208,27 +205,9 @@ const NOTE =
 .how__features a:hover {
   color: var(--redline-ink);
 }
-.how__doors {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: clamp(16px, 2.5vw, 28px);
-  align-items: start;
-}
-@media (min-width: 900px) {
-  /* Doors card beside the film: one denser band instead of a stacked 1.9 screens (RM9.237). */
-  .how__doors {
-    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-    gap: clamp(20px, 3vw, 36px);
-  }
-}
-.how__doors :deep(.film) {
+.how__film :deep(.film) {
   width: 100%;
   max-width: 720px;
   margin: 0;
-}
-@media (min-width: 900px) {
-  .how__doors :deep(.film) {
-    max-width: none;
-  }
 }
 </style>

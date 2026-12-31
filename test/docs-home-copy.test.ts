@@ -8,10 +8,8 @@
  * every surface's copy is checked against. The e2e specs (homepage-links, page-chrome) prove the
  * built page; this fails in `check:quick` the moment a word moves.
  *
- * The hero displays an agent-gallery pair, but the gallery is not pinned corpus (the isolation
- * law in test/agent-gallery.test.ts): nothing here reads it, only the hero's wiring.
+ * The hero's plan and its two controls are test/docs-home-plan.test.ts's.
  */
-import { exampleNames } from "./helpers/corpus.js";
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { describe as describePlan } from "../src/index.js";
@@ -76,6 +74,21 @@ describe("the hero", () => {
     expect(read("docs-site/site-markdown.mjs")).toMatch(/<p class="free">/);
   });
 
+  // Value-first § 3 (card RM9.872): "See it move" is the main button, then the two ways on.
+  it("has three buttons, in order, the first of them the one that moves the plan", () => {
+    const actions = [...seam.matchAll(/<a class="(action[^"]*)" href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map((m) =>
+      m.slice(1),
+    );
+    expect(actions).toEqual([
+      ["action action--main vp-raw", "#hero-plan", "See it move"],
+      ["action", "/start", "Ask your AI for one"],
+      ["action", "/javascript", "Put it in your product"],
+    ]);
+    expect(seam).toContain('id="hero-plan"');
+    // One link to /start on the first screen.
+    expect(seam.match(/href="\/start"/g)).toHaveLength(1);
+  });
+
   it("offers the two primaries at equal weight: ChatGPT and the agent prompt", () => {
     const titles = [...seam.matchAll(/<span class="primary__title">([^<]+)<\/span>/g)].map((m) => m[1]);
     expect(titles).toEqual(["Use it in ChatGPT", "Copy the prompt for your agent"]);
@@ -113,12 +126,8 @@ describe("the hero", () => {
     expect(rowsModule.readExampleRows(process.cwd()).length).toBeGreaterThan(0);
   });
 
-  it("shows the pair sync-docs chose, and survives one with no brief", () => {
-    expect(seam).toContain("const PAIR = HOME.hero;");
-    expect(seam).toContain('<figure v-if="PAIR.brief" class="chat">');
-    const sync = read("docs-site/sync-docs.mjs");
-    const fallback = /hero: \{ gallery: "[^"]+", fallback: "([^"]+)" \}/.exec(sync)?.[1];
-    expect(exampleNames(), "HOME_PROOFS.hero's fallback must be an example").toContain(`${fallback}.arch`);
+  it("draws the plan sync-docs read and checked", () => {
+    expect(seam).toContain("const PLAN = HOME.hero;");
   });
 });
 
@@ -159,21 +168,20 @@ describe("the Why cards say exactly what PS-D1 decided", () => {
   });
 });
 
-// Card SR4c: the "built for agents" band shows a `describe --json` run in a terminal, typed into
-// docs-site/index.md. The figures are the plan's, so they are recomputed here from the file the
-// command names: a change to the plan that moves one fails until the band says what the compiler says.
-describe("the agents band's describe output is the compiler's", () => {
-  const page = read("docs-site/index.md");
-  const term = page.slice(page.indexOf('<div class="agents__term"'));
-  const block = term.slice(0, term.indexOf("</div>"));
+// Card SR4c: the first job's fold shows a `describe --json` run in a terminal, typed into
+// JobCards.vue. The figures are the plan's, so they are recomputed here from the file the
+// command names: a change to the plan that moves one fails until the fold says what the compiler says.
+describe("the first job's describe output is the compiler's", () => {
+  const vue = read(`${THEME}/JobCards.vue`);
+  const term = vue.slice(vue.indexOf('<pre class="job__term"'));
+  const block = term.slice(0, term.indexOf("</pre>"));
 
   it("names a showcase plan and prints its describe() totals, key by key", () => {
-    expect(page).toContain('<div class="agents__term"');
-    const file = /describe ([a-z0-9-]+)\.arch/.exec(block)?.[1];
+    expect(vue).toContain('<pre class="job__term"');
+    const file = /describe ([a-z0-9-]+)\.arch --json/.exec(block)?.[1];
     expect(file, "the command names a plan").toBeTruthy();
     const totals = describePlan(read(`examples/showcase/${file}.arch`)).totals as unknown as Record<string, number>;
-    // Each key is printed in its own span: `<span class="agents__key">"rooms"</span>: 7`.
-    const shown = [...block.matchAll(/"([a-z_0-9]+)"<\/span>: ([^\s,}<]+)/g)].map((m) => [m[1]!, m[2]!] as const);
+    const shown = [...block.matchAll(/"([a-z_0-9]+)": ([^\s,}<]+)/g)].map((m) => [m[1]!, m[2]!] as const);
     expect(shown.map(([k]) => k)).toEqual(["rooms", "doors", "windows", "floor_area_m2"]);
     // The value as `describe --json` prints it, character for character: the same number written
     // another way (`71.280`, `7.0`) is not what the command prints.
@@ -181,6 +189,65 @@ describe("the agents band's describe output is the compiler's", () => {
       expect(typeof totals[key], `${file}: totals.${key} is a number`).toBe("number");
       expect(printed, `${file}: totals.${key}`).toBe(JSON.stringify(totals[key]));
     }
+  });
+});
+
+// Card RM9.872: the page's order (value-first § 4), and what its new bands read.
+describe("the five jobs, why it exists and the brand line", () => {
+  it("puts the sections in the decided order", () => {
+    const page = read("docs-site/index.md");
+    expect([...page.matchAll(/^<(\w+) \/>$/gm)].map((m) => m[1])).toEqual([
+      "JobCards",
+      "HowSteps",
+      "WhyCards",
+      "SameSource",
+      "BuiltWith",
+      "HomeGallery",
+      "IsIsntTable",
+      "StartHere",
+      "TopicsRow",
+    ]);
+  });
+
+  // WebKit measures a band it has not laid out by its guessed height, so a link to an id below it stops
+  // short of the place or past it. Chromium, the one browser the docs e2e runs in, does not.
+  it("lays every band out at once, so that a link into the page stops at its place", () => {
+    const files = readdirSync(THEME, { recursive: true, encoding: "utf8" }).filter((f) => /\.(?:vue|css)$/.test(f));
+    expect(files.length).toBeGreaterThan(20);
+    for (const f of files) expect(read(`${THEME}/${f.replaceAll("\\", "/")}`), f).not.toContain("content-visibility:");
+  });
+
+  it("reads every job, its projects and the not-for line from the shared files, never retyped", () => {
+    const vue = read(`${THEME}/JobCards.vue`);
+    const { jobs, notFor } = JSON.parse(read("site-shared/jobs.json")) as {
+      jobs: { title: string; gets: string; limit: string; examples: { url: string }[]; start: { url: string }[] }[];
+      notFor: string;
+    };
+    expect(vue).toMatch(/import JOBS from "\.\.\/\.\.\/\.\.\/site-shared\/jobs\.json"/);
+    for (const field of ["job.title", "job.picture.alt", "job.gets", "job.links", "job.start", "job.limit"])
+      expect(vue, field).toContain(field);
+    expect(vue).toContain("{{ JOBS.notFor }}");
+    // A project is shown with its author, licence.
+    for (const field of ["e.author", "e.licence", "job.communityUse"]) expect(vue, field).toContain(field);
+    // An example made by a community author says so (job-links.js; test/site-markdown.test.ts runs it).
+    expect(vue).toContain("author: linkAuthor(e, community)");
+    expect(vue).toContain('<template v-if="l.author"> by {{ l.author }}</template>');
+    // The note on independence, once for the whole band.
+    expect(vue.match(/\{\{ communityNote \}\}/g)).toHaveLength(1);
+    expect(vue).not.toContain("entryNote");
+    const copy = [notFor, ...jobs.flatMap((j) => [j.title, j.gets, j.limit, ...j.examples.map((e) => e.url)])];
+    expect(copy.length).toBeGreaterThan(jobs.length * 3);
+    for (const text of copy) expect(vue).not.toContain(text);
+  });
+
+  it("says why it was made, from doors.json, above the three proofs", () => {
+    const vue = read(`${THEME}/WhyCards.vue`);
+    expect(vue).toMatch(/<h2 id="why-title"[^>]*>Why it exists<\/h2>\s*<p class="why__line">\{\{ whyLine \}\}<\/p>/);
+    expect(vue).toMatch(/import \{ whyLine \} from "\.\.\/\.\.\/\.\.\/site-shared\/doors\.json"/);
+  });
+
+  it("ends every page on the brand line", () => {
+    expect(read(`${THEME}/TitleBlockFooter.vue`)).toContain('<p class="tblock__line">Designs that compile.</p>');
   });
 });
 
@@ -239,7 +306,8 @@ describe("the copy keeps the guardrails", () => {
     `${THEME}/components/BuiltWith.vue`,
     `${THEME}/HomeGallery.vue`,
     `${THEME}/IsIsntTable.vue`,
-    `${THEME}/FactsSection.vue`,
+    `${THEME}/JobCards.vue`,
+    `${THEME}/StartHere.vue`,
     `${THEME}/TopicsRow.vue`,
     `${THEME}/door-copy.json`,
     `${THEME}/components/DoorsCard.vue`,
@@ -272,9 +340,13 @@ describe("the copy keeps the guardrails", () => {
   /** Copy with the decided wording that uses a word in its plain sense taken out. */
   const visible = (f: string) =>
     copyOf(read(f))
+      // The family's brand line (ADR 0010, brand/README.md), in the footer alone: "designs" is a noun there.
+      .replace(f === `${THEME}/TitleBlockFooter.vue` ? ">Designs that compile.<" : "", "")
       // The PS-D1 wording itself says "only" in the plain sense.
       .replace("only what depends on it moves", "")
       .replace(/plan drawings only/gi, "")
+      // An option of the browser's scrollIntoView, not copy.
+      .replace('{ block: "nearest"', "")
       // CSS that survives in a component's inline style values.
       .replace(/inline-block|display: block|title block/g, "")
       // A file name features.mjs reads a plan from, not copy (the showcase's "first room" plan).

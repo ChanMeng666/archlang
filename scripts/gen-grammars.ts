@@ -284,9 +284,9 @@ const HL_COMMENT = String.raw`(#[^\n]*)`;
 /**
  * A double-quoted string with `\"`/`\\` escapes — with the CLOSING quote optional
  * and newlines excluded from the body. That optionality is a DELIBERATE divergence
- * from `RULES`: CompileSeam re-highlights a growing PREFIX of the source on every
- * animation frame, and a strict `"…"` makes a half-typed `label "Livi` flicker
- * between "string" and "stray quote + identifier" on every keystroke.
+ * from `RULES`: ArchLive re-highlights the source as a reader types it, and a
+ * strict `"…"` makes a half-typed `label "Livi` flicker between "string" and
+ * "stray quote + identifier" on every keystroke.
  */
 const HL_STRING = String.raw`("(?:[^"\\\n]|\\.)*"?)`;
 /** A bare `.5`, which neither `RULES.number` nor `RULES.dimension` covers. */
@@ -323,8 +323,7 @@ export function renderHighlighter(): string {
  * file can never become a fifth place a syntax colour has to be kept in step.
  *
  * Two consumers, both rendering the result through Vue's \`v-html\`:
- *   - CompileSeam.vue — the landing hero's typing pane, re-highlighting a growing
- *     PREFIX of the source on every animation frame;
+ *   - CompileSeam.vue — the landing hero's plan text, which its two controls edit;
  *   - components/ArchLive.vue — the coloured <pre> under the transparent textarea.
  *
  * So it must be (a) XSS-safe by construction: every character it emits is escaped,
