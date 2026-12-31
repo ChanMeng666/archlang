@@ -872,6 +872,8 @@
     {"id":"RM9.865","title":"`allow` 的编辑器补全和 JSON schema","status":"todo","depends":"依赖 RM9.859","rulings":[],"topic":"找错与审查留下的卡（2026-12-30 第三批）","anchor":"rm9-865"},
     {"id":"RM9.866","title":"用到才加载的部分，每处保护都要有测试","status":"todo","depends":"依赖 RM9.845","rulings":[],"topic":"找错与审查留下的卡（2026-12-30 第三批）","anchor":"rm9-866"},
     {"id":"RM9.867","title":"写在墙上的 `to jamb`，Plan JSON 里要看得出来","status":"todo","depends":"依赖 RM9.798","rulings":[],"topic":"找错与审查留下的卡（2026-12-30 第三批）","anchor":"rm9-867"},
+    {"id":"RM9.868","title":"床侧和床尾之间的方角也要能查（外部用户，issue 2731）","status":"todo","depends":"依赖 RM9.826","rulings":[],"topic":"找错与审查留下的卡（2026-12-30 第三批）","anchor":"rm9-868"},
+    {"id":"RM9.869","title":"警告里的冠词：`a exterior wall` 应是 `an exterior wall`","status":"todo","depends":"依赖无","rulings":[],"topic":"找错与审查留下的卡（2026-12-30 第三批）","anchor":"rm9-869"},
     {"id":"RM9.727","title":"用一套自愿公开的完整设计走通投稿、审核与撤下","status":"todo","depends":"依赖 AF40","rulings":["RM-D87"],"topic":"社区作品 / 网友创意画廊（2026-12-29）","anchor":"rm9-727"},
     {"id":"RM9.728","title":"在网站成批浏览网友作品并分享单件设计","status":"parked","depends":"依赖 RM9.727","rulings":[],"topic":"社区作品 / 网友创意画廊（2026-12-29）","anchor":"rm9-728"},
     {"id":"RM9.729","title":"作者从演练场或本机文件轻松投稿到画廊","status":"parked","depends":"依赖 RM9.727、RM9.728","rulings":[],"topic":"社区作品 / 网友创意画廊（2026-12-29）","anchor":"rm9-729"},
