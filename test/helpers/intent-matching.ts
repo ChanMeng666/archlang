@@ -144,11 +144,7 @@ function best(drawn: Drawn[], entries: Entry[], spares: number) {
     const { concepts, label } = drawn[r]!;
     const options = entries.flatMap((e, k) => (concepts.includes(e.concept) ? [k] : []));
     if (options.length === 0) options.push(-1);
-    else if (
-      left > 0 &&
-      isHall(label) &&
-      !entries.some((e) => e.count?.max === 0 && concepts.includes(e.concept))
-    )
+    else if (left > 0 && isHall(label) && !entries.some((e) => e.count?.max === 0 && concepts.includes(e.concept)))
       options.push(-2);
     for (const k of options) {
       owners[r] = k;
@@ -193,7 +189,15 @@ function judgeSample(
     gained: number;
     fewer: number;
     wrong: string[];
-    max0: { count: number; windows: number; fixtures: number; briefs: number; fewer: number; passing: number; failing: number };
+    max0: {
+      count: number;
+      windows: number;
+      fixtures: number;
+      briefs: number;
+      fewer: number;
+      passing: number;
+      failing: number;
+    };
   },
 ) {
   const pick = seeded(seed);
