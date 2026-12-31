@@ -716,8 +716,10 @@ describe("the /extend page", () => {
     const ids = (headingIds(page) as { vp: string }[]).map((h) => h.vp);
     for (const id of [
       "community-packages",
+      "houses-drawn-with-archlang",
       "archlang-packages",
       "the-archlang-mep-sheets",
+      "for-developers",
       "without-a-fork",
       "contribute-to-archlang-itself",
     ]) {
@@ -1083,5 +1085,14 @@ describe("the docs home's Built with band", () => {
       if (row.url) expect(vue.includes(row.url), `retyped ${row.url}`).toBe(false);
     }
     expect(vue).not.toMatch(/\b\d[\d,.]*\s*(stars?|downloads?|installs?|points?)\b/i);
+  });
+
+  it("keeps the Built with heading clear of the nav when the page opens on #built-with-title", () => {
+    const doors = read("docs-site/.vitepress/theme/components/DoorsCard.vue");
+    const margin = /scroll-margin-top:\s*([^;]+);/.exec(doors)?.[1];
+    expect(margin, "DoorsCard's scroll-margin-top").toBe("calc(var(--vp-nav-height, 64px) + 16px)");
+    const title = /\.built-with__title\s*\{([^}]+)\}/.exec(vue)?.[1] ?? "";
+    expect(title).toContain(`scroll-margin-top: ${margin}`);
+    expect(vue).toContain('id="built-with-title"');
   });
 });

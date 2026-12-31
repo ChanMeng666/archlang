@@ -35,7 +35,7 @@ import { featuresPage, PICTURE_ROUTE as FEATURE_PICTURES } from "./features.mjs"
 import { jobPictures, JOBS, PICTURE_ROUTE as JOB_PICTURE_ROUTE } from "./job-pictures.mjs";
 import { insertFigures, PICTURE_ROUTE as PAGE_PICTURE_ROUTE, pagePictures } from "./page-pictures.mjs";
 import { PICTURE_ROUTE, wordsPage } from "./words.mjs";
-import { loadContributions } from "../scripts/sync-contributions.mjs";
+import { loadContributions } from "../scripts/contributions.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, "..");

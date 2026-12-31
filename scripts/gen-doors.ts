@@ -16,7 +16,7 @@
  * `scripts/community-list.ts`): a block in `llms.txt`, the whole of `docs-site/extend.md` from its
  * template `scripts/templates/extend.md`, and the served `docs-site/public/community.json`. The page
  * also takes the merged outside contributions from `site-shared/contributions.json` (card RM9.876,
- * `scripts/sync-contributions.mjs`); a contribution without its sentence stops the run.
+ * `scripts/contributions.mjs`); a contribution without its sentence stops the run.
  *
  * The root README is written whole (card RM9.241) from its template `scripts/templates/README.md`,
  * which holds the doors block and the package list empty: the local hook refuses a hand edit of any
@@ -34,7 +34,7 @@ import { fileURLToPath } from "node:url";
 import { linkableExamples, refreshPermalinks } from "./readme-permalinks.js";
 import { isDirectRun } from "./direct-run.js";
 // @ts-expect-error plain .mjs module without declarations
-import { contributionsFilled, loadContributions } from "./sync-contributions.mjs";
+import { contributionsFilled, loadContributions } from "./contributions.mjs";
 import {
   BLOCK_SURFACES as COMMUNITY_BLOCK_SURFACES,
   PAGE_SURFACES as COMMUNITY_PAGE_SURFACES,

@@ -48,9 +48,7 @@ index of what the names and headers don't say.
   advisory (always exits 0) and measures cross-engine determinism of the output bytes.
 - Generators outside the drift gate: `gen:font-cjk` (Python + fonttools + network), `gen:3d-assets`
   (Chromium and ffmpeg; CI's `3D package suite pass` checks freshness), `sync:showcase` (reads the
-  sibling `archlang-showcase` checkout; only its render `gen:showcase` is in `gen:all`),
-  `sync:contributions` (GitHub's read-only API; run it after merging an outside PR, write the new row's
-  `lets` in `site-shared/contributions.json`, then `gen:doors`, which puts the list on `/extend`).
+  sibling `archlang-showcase` checkout; only its render `gen:showcase` is in `gen:all`).
 - `gen:plugin` and `gen:agent-manifests` write the plugin and other hosts' files from `skills/` (edit
   `skills/`, never the copies; details `docs/integrations.md`); `gen:doors` writes the "Try it" blocks
   from `site-shared/doors.json`. `build:mcpb`/`prove:mcpb` and `build:openai-plugin`/`prove:openai-plugin`
