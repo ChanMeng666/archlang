@@ -1143,8 +1143,9 @@ element in the same block. The quoted reason must contain a non-whitespace chara
 For example, put `expect W_ROOM_TOO_SMALL reason "Meter cupboard"` before a small
 room. The [warning stays in the report by default](analysis.md#expected-warnings).
 The [error catalogue](error-codes.md) lists which elements can take each code.
-A second prefix, a group such as `walls from rooms`, a code for a different kind
-of element or a `correctness` warning is a source error. A room inside a `strip` and an
+An element whose warnings are all meant takes up to four prefixes, one for each code.
+The same code twice, a fifth prefix, a group such as `walls from rooms`, a code for a
+different kind of element or a `correctness` warning is a source error. A room inside a `strip` and an
 `open` or `between` clause inside `walls from rooms` cannot take a prefix.
 Write a standalone element to attach an expectation.
 

@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- An element can carry up to four `expect` prefixes, one for each warning you mean to keep. The front door of
+  an old house may stand close to a wall junction and also open across another doorway:
+  write an `expect` line with its own reason for each, and `--strict` passes. Each one is checked on
+  its own, so one that no longer applies is reported alone. The same code twice, or a fifth prefix, is an
+  error that points to it. `archlang lint` now suggests a further `expect` line for an element that already has
+  one. In `ast --json` the first stays in `expectation`, and the others are in the new `moreExpectations` (#2608).
 - A program that calls the library can leave out lint checks it doesn't use:
   `lint(source, { skip: ["W_ROOM_MISSING_DEFINING"] })`. Their rules are not run, which saves the time they
   take. Every other finding stays, though a hint or a fix may differ where it took account of a change a

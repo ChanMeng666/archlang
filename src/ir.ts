@@ -145,6 +145,7 @@ import { barriersOf, wallAtEdge } from "./wall-band.js";
 import { MAX_ELEMENTS, rootZoneFrame, Scope, expandScope, keepValueOf, stampProvenance } from "./ir/expand.js";
 import { instanceKeepPlan } from "./ir/instance-keeps.js";
 import type { ExpectedWarning, InstanceBody, KeepState } from "./ir/side-tables.js";
+import { expectationsOf } from "./expectation-prefixes.js";
 import {
   ceilingOfIr,
   droppedForErrorValue,
@@ -2581,9 +2582,10 @@ function resolveBody(
       if (el.kind === "door" && needsDoorRun(el)) el.host = bind(el.host);
       const def = registry.byKind.get(el.kind);
       if (e.node.expectation) {
+        const prefixes = expectationsOf(e.node);
         expected ??= [];
-        expected.push({ element: el, prefix: e.node.expectation });
-        prefixedElements.add(el);
+        for (const prefix of prefixes) expected.push({ element: el, prefix });
+        prefixedElements.set(el, prefixes);
       }
       if (el.kind === "roof_window" && el.roof) {
         if (el.status === "demolish") oldWindow ??= el;

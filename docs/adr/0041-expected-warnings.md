@@ -46,6 +46,11 @@ the program calling the library, as `profile` and `ruleset` are: which checks it
 written in a plan and marks nothing as meant. The CLI and the MCP server do not take it, so it cannot pass
 `--strict`. `coverage` names the codes left out, and an `expect` for one of them is not judged.
 
+*Amended 2027-01-01 (decided by the owner):* one element may carry up to four prefixes, each with its own code
+and its own reason. The rule was one. The front door of an old house can have two warnings that are both
+meant, and one prefix left the second to fail every strict run. See "How many prefixes?". Nothing else
+in this decision changes.
+
 ## Binding
 
 ### Where to write it
@@ -65,9 +70,11 @@ own span separate from the element's span. Read `expect` contextually so `expect
 with at least one non-whitespace character after decoding. Reject `reason ""`, a dangling
 prefix or an ineligible target at the offending token, even in an unused component.
 
-**How many prefixes?** Reject a second prefix. This bounds the work to one expectation per element
-and keeps the annotation short. If two different warnings on the same element are intentional,
-the author cannot pass strict validation while both remain.
+**How many prefixes?** Up to four on one element, each with its own code and its own reason. The limit bounds
+the work and stops a pile of prefixes from hiding real problems. Reject the same code twice at the second
+code, and a fifth prefix at the prefix itself. Every code must suit the element. Judge each prefix on its
+own: it marks its own warning or reports its own miss, whatever the order. Until 2027-01-01 a second
+prefix was rejected.
 
 **Which warnings qualify?** Use an exact lookup in `LINT_CODE_CATEGORIES`.
 Admit `suspicious`, `style` and `pedantic` warnings. Reject `E_ROOM_SIZE` and
@@ -119,7 +126,7 @@ on category grounds.
 **One or all?** Within each reporting unit mark the first matching warning in rule
 emission order. Marking every match would let a second defect pass strict validation.
 Index declarations by unit and code, then visit each finding and each outstanding
-declaration once per ruleset. Charge each expanded record to the step budget before
+declaration once per ruleset. Charge each prefix of an expanded record to the step budget before
 allocation. Share the source reason and keep match state off the cached parse tree.
 
 ## What consumers see
@@ -202,7 +209,7 @@ Both cap a taste score of 0.8 at 0.5 and neither plan is sound in evaluation.
 
 ## Source and Plan JSON
 
-- **Formatting.** Have `fmt` print the prefix on its own line at the target's indentation.
+- **Formatting.** Have `fmt` print each prefix on its own line at the target's indentation, in source order.
   Keep comments in order, quote the decoded reason with the language's string escaper and
   preserve the attachment on reparse. Formatting twice must give the same text. An inline
   prefix would crowd the element line. `ast --json` can show the original prefix and span

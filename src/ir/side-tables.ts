@@ -12,7 +12,8 @@
  * `stepsSpent` records what a resolution's meter counted, and `evaluationSteps` (`./side-table-reads.ts`) reads it back.
  */
 
-import type { NodeBase, Point, ZoneNode } from "../ast.js";
+import type { Point, ZoneNode } from "../ast.js";
+import type { Expectation } from "../expectation-prefixes.js";
 import type { Span } from "../diagnostics.js";
 import type { Expr } from "../expr.js";
 import type { Standing } from "../host-spot.js";
@@ -32,14 +33,14 @@ export const wallRoomSource = new WeakMap<ResolvedElement, { point: Point; walls
 /** Zone headers to explain when drawing, by written site and source file. */
 export const zoneFillHints = new WeakMap<ResolvedPlan, ReadonlyMap<ZoneNode, string | undefined>>();
 
-/** In expansion order, before demolition. No mutable match state in the resolution memo. */
+/** One row per prefix, in expansion then source order, before demolition. No mutable match state in the resolution memo. */
 export interface ExpectedWarning {
   element: ResolvedElement;
-  prefix: NonNullable<NodeBase["expectation"]>;
+  prefix: Expectation;
 }
 export const expectedWarnings = new WeakMap<ResolvedPlan, readonly ExpectedWarning[]>();
-/** A whole-statement deletion would leave this element's prefix behind, even on a miss. */
-export const prefixedElements = new WeakSet<ResolvedElement>();
+/** A whole-statement deletion would leave this element's prefixes behind, even on a miss. */
+export const prefixedElements = new WeakMap<ResolvedElement, readonly Expectation[]>();
 /** Reuse the resolver's family index. Only a literal can be quoted as an edit in a hint. */
 export type ClearEntry = RClearAllow & { source?: Expr };
 export const clearByFamily = new WeakMap<readonly RClearAllow[], ReadonlyMap<string, ClearEntry>>();
@@ -48,7 +49,8 @@ export const furnitureNames = new WeakMap<ResolvedPlan, { taken: ReadonlySet<str
 
 /** Lint checks for an existing `expect` by object identity, even when the prefix did not match. */
 export function carryPrefix<T extends ResolvedElement>(from: T, copy: T): T {
-  if (from !== copy && prefixedElements.has(from)) prefixedElements.add(copy);
+  const prefixes = prefixedElements.get(from);
+  if (prefixes) prefixedElements.set(copy, prefixes);
   return copy;
 }
 

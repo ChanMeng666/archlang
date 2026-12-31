@@ -623,7 +623,7 @@ export function buildLintContext(
                     kind: "kind" in el ? el.kind : undefined,
                     placement: "kind" in el && el.kind === "room" ? el._placement : undefined,
                     derived: "_derived" in el && !!el._derived,
-                    prefixed: "kind" in el && prefixedElements.has(el),
+                    prefixed: "kind" in el ? prefixedElements.get(el) : undefined,
                     ...(level !== undefined ? { level } : {}),
                     ...(pairedWith !== undefined ? { pairedWith } : {}),
                   }),
