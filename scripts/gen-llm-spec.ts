@@ -1068,7 +1068,7 @@ ${elementLines}
 
 ## Scripting
 
-- \`expect <CODE> reason "…"\` before an element marks one matching lint warning (except \`correctness\`). Misses warn. \`next\` skips matches. Score and eval count them.
+- \`expect <CODE> reason "…"\` before an element marks one matching lint warning (except \`correctness\`); up to 4 per element, each a different code. Misses warn. \`next\` skips matches. Score and eval count them.
 - \`let NAME = expr\` — bind a constant. \`NAME = expr\` — reassign an existing binding
   (**deprecated**: \`W_REASSIGN_DEPRECATED\`; bind a new name).
 - \`let f(a, b) = expr\` — a pure value-function; only yours and the built-ins are callable: \`${BUILTIN_NAMES.join(" ")}\`.

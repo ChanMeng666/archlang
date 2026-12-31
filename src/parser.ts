@@ -1,6 +1,7 @@
 /** Recursive-descent parser: tokens -> PlanNode. Registry-driven element dispatch. */
 
 import { expectationTargetHint } from "./expectation-hint.js";
+import { type Expectation, MAX_EXPECTATIONS } from "./expectation-prefixes.js";
 import { EXPECTABLE_CODES, expectationTargets, INELIGIBLE_WARNINGS, NON_ELEMENT_CODES } from "./expectation-targets.js";
 import { echoName } from "./element-name.js";
 import { COMPONENT_KEEP_REFUSED, mayStandInComponent } from "./keep-forms.js";
@@ -2947,11 +2948,42 @@ class Parser {
     return t.type === "ident" && t.value === "expect" && !this.#isTrailer(this.#peek(1));
   }
 
-  #parseExpectation() {
+  /** The next element's prefixes. A repeated code, or a prefix past the limit, is reported and left
+   * out, and the element is still read. */
+  #parseExpectations(): Expectation[] {
+    const kept: Expectation[] = [];
+    while (this.#atExpectation() && kept.length < MAX_EXPECTATIONS) this.#parseExpectation(kept);
+    if (this.#atExpectation()) {
+      this.#report({
+        severity: "error",
+        message: "An element takes at most four `expect` prefixes",
+        code: "E_PARSE",
+        span: tokenSpan(this.#peek()),
+        hints: [
+          "Keep four and delete the rest. If this element has another warning, strict validation fails until you change the plan to clear it.",
+        ],
+      });
+      // Every prefix past the fourth goes, well formed or not, so one mistake is one error.
+      while (this.#atExpectation())
+        do this.#next();
+        while (
+          !this.#isStatementKeyword(this.#peek()) &&
+          this.#peek().type !== "rcurly" &&
+          this.#peek().type !== "eof"
+        );
+    }
+    const target = this.#peek();
+    const def = target.type === "ident" && this.registry.byKeyword.get(target.value);
+    for (const { code } of kept)
+      if (!def || !expectationTargets(code)!.includes(def.kind) || (def.contextual && !def.contextual(this.#ctx)))
+        this.#fail(`Expected a valid target for ${code}`, target, { hint: expectationTargetHint(code) });
+    return kept;
+  }
+
+  #parseExpectation(kept: Expectation[]): void {
     const start = this.#next().start;
     const code = this.#eatIdent();
-    const targets = expectationTargets(code.value);
-    if (!targets) {
+    if (!expectationTargets(code.value)) {
       const name = `"${echoName(code.value)}"`;
       if (NON_ELEMENT_CODES.has(code.value)) {
         const scope = code.value === "W_NO_ENTRANCE" ? "the whole plan or storey" : "a feature of the plan or sheet";
@@ -2967,21 +2999,15 @@ class Parser {
     this.#eatKeyword("reason");
     const reason = this.#eat("string");
     if (!reason.value.trim()) this.#fail("An expected warning needs a non-blank reason", reason);
-    const target = this.#peek();
-    const def = target.type === "ident" && this.registry.byKeyword.get(target.value);
-    if (!def || !targets.includes(def.kind) || (def.contextual && !def.contextual(this.#ctx))) {
-      // Recovery resumes at the second prefix, so the element it stands before is still read.
-      if (this.#atExpectation())
-        this.#fail(
-          `An element takes only one \`expect\` prefix, and this element already expects ${code.value}`,
-          target,
-          {
-            hint: "Keep one `expect` and delete the rest. If this element has another warning, strict validation fails until you change the plan to clear it.",
-          },
-        );
-      this.#fail(`Expected a valid target for ${code.value}`, target, { hint: expectationTargetHint(code.value) });
-    }
-    return { code: code.value, reason: reason.value, span: this.#spanFrom(start) };
+    if (kept.some((p) => p.code === code.value))
+      this.#report({
+        severity: "error",
+        message: `${code.value} is already expected on this element`,
+        code: "E_PARSE",
+        span: tokenSpan(code),
+        hints: ["Delete this prefix, or name the element's other warning. Each code is written once per element."],
+      });
+    else kept.push({ code: code.value, reason: reason.value, span: this.#spanFrom(start) });
   }
 
   /**
@@ -2990,11 +3016,14 @@ class Parser {
    * blocks. `selfName` permits a component body to call itself recursively.
    */
   #parseOneBodyStatement(components: Map<string, ComponentDef>, selfName?: string): Statement {
-    // Never recurse on another prefix or carry a pending prefix across recovery.
-    const prefix = this.#atExpectation() ? this.#parseExpectation() : undefined;
+    // Never carry a pending prefix across recovery.
+    const prefixes = this.#atExpectation() ? this.#parseExpectations() : undefined;
     const t = this.#peek();
     const node = this.#readBodyStatement(t, components, selfName);
-    if (prefix && node.kind !== "error") node.expectation = prefix;
+    if (prefixes && node.kind !== "error") {
+      node.expectation = prefixes[0];
+      if (prefixes.length > 1) node.moreExpectations = prefixes.slice(1);
+    }
     node.span = this.#spanFrom(t.start);
     return node;
   }

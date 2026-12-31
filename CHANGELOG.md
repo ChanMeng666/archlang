@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- An element can carry up to four `expect` prefixes, one for each warning you mean to keep. The front door of
+  an old house may stand close to a wall junction and also open across another doorway:
+  write an `expect` line with its own reason for each, and `--strict` passes. Each one is checked on
+  its own, so one that no longer applies is reported alone. The same code twice, or a fifth prefix, is an
+  error that points to it. `archlang lint` now suggests a further `expect` line for an element that already has
+  one. In `ast --json` the first stays in `expectation`, and the others are in the new `moreExpectations` (#2608).
 - A program that calls the library can leave out lint checks it doesn't use:
   `lint(source, { skip: ["W_ROOM_MISSING_DEFINING"] })`. Their rules are not run, which saves the time they
   take. Every other finding stays, though a hint or a fix may differ where it took account of a change a
@@ -22,6 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   box that both shows its value and takes a typed one, where the value was there twice. The line under the
   drawing also says why a hall, an entry, a storage or utility space or a garage is not among the rooms: "Entry
   is a hall, so it is not counted as a room". On a phone, tap the line to read it.
+
+- The playground and the embedded player no longer carry a stand-in for `modulepreload`. Only a browser without its
+  own (Safari before 17, Firefox before 115) used it, to fetch files a little early, and it loads the same files
+  without it. The player is about 220 bytes smaller, gzipped.
 
 ## [1.86.1] - 2026-12-31
 

@@ -3178,7 +3178,17 @@ plan "Store" {
 }
 ```
 
-Use one prefix per element and a quoted, nonblank reason. Errors, compile warnings,
+Give each prefix a quoted, nonblank reason. If an element has several warnings and all are
+meant, write one prefix for each code, up to four:
+
+```arch static
+expect W_OPENING_AT_JUNCTION reason "Existing house, the door stays"
+expect W_LEAF_ACROSS_DOORWAY reason "Existing house, the door stays"
+door id=front on w at 2000 width 1010 hinge near end
+```
+
+Their order does not matter. Each one marks its own warning, and one that no longer
+applies is reported alone. The same code twice or a fifth prefix is an error. Errors, compile warnings,
 `correctness` findings and warnings about the whole plan cannot be expected.
 The prefix belongs on a standalone element. A `room` inside a `strip` and an `open`
 or `between` clause inside `walls from rooms` cannot take one.
@@ -3201,7 +3211,7 @@ The first matching warning stays in the report by default. Its `expectation.span
 to the prefix. Strict checks and `next` skip it. Scores and evaluation still count it.
 
 For the first listed warning on a standalone element that can still take an `expect`
-prefix, `archlang lint` prints one example at the end. If the warning is intentional,
+prefix for it, `archlang lint` prints one example at the end. If the warning is intentional,
 paste the example just before the element, on the same line or the line above it,
 and replace the sample reason with your own.
 Check `archlang explain W_ROOM_TOO_SMALL` or the [error catalogue](error-codes.md)
