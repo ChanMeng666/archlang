@@ -33,6 +33,7 @@ const ECOSYSTEM = [
         <img class="tblock__mark" src="/brand/archlang-icon-plum.svg" alt="" width="26" height="26" />
         <div>
           <p class="tblock__name"><b>Arch</b>Lang</p>
+          <p class="tblock__line">Designs that compile.</p>
           <p class="tblock__blurb">{{ CANONICAL_LINE }}</p>
         </div>
       </div>
@@ -122,6 +123,14 @@ const ECOSYSTEM = [
 }
 .tblock__name b {
   color: var(--redline-ink);
+}
+/* The family's brand line (brand/README.md), beside the mark it belongs to. */
+.tblock__line {
+  margin: 4px 0 0;
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
 }
 .tblock__blurb {
   margin: 6px 0 0;

@@ -1,17 +1,19 @@
 // Plain-markdown rendering of the HAND-WRITTEN docs-site pages (SITE_PAGES in
 // sync-docs.mjs), published at `/<route>.md`. Pure apart from reading the repo: the build
-// facts it needs (the compiler, `describe`, the permalink codec) are INJECTED, so
+// facts it needs (the compiler, `lint`, the permalink codec) are INJECTED, so
 // `test/site-markdown.test.ts` can run the very same transform over every SITE_PAGES row
 // without the built `dist/`.
 //
 // Contract: nothing is dropped silently. A Vue component is replaced by its text (the
-// home page's feature cards and facts band are read out of their component sources), and
+// home page's sections are read out of their component sources), and
 // any markup this file cannot map is a build error — a silent drop would publish a page
 // with a hole in it.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { demoMarkdown } from "./demos.mjs";
 import { HOME_3D_PLAN, pageOrder, previewLines, sizeLabel, threeDAssets, VIEW3D_PARAM } from "./three-d.mjs";
+import { planAt, shownPlan, writtenPlan } from "./.vitepress/theme/home-plan.js";
+import { linkAuthor } from "./.vitepress/theme/job-links.js";
 import { standaloneFile } from "../playground/scripts/example-rows.mjs";
 
 /**
@@ -148,18 +150,18 @@ const literal = (s) => s.replace(/[\\*_`]/g, "\\$&");
  * @param {{
  *   repo: string,
  *   compile: (source: string, opts: object) => { pages?: Array<{ level: number }> },
- *   describe: (source: string) => any,
  *   encodePlanHash: (source: string) => string,
  *   levelSvgName: (name: string, level: number) => string,
  *   playground: string,
  *   exampleCount: number,
- *   hero: { id: string, model: string | null, brief: string | null, source: string, link: string },
+ *   lint: (source: string) => Array<{ message: string }>,
+ *   hero: { id: string, source: string, link: string },
  *   words?: { cards: Array<{ word: string, sentence: string, alt: string, picture: { src: string }, source?: string, message?: string, formats?: Array<{ id: string, name: string }> }> },
  *   features?: { cards: Array<{ title: string, sentence: string, link: { href: string, text: string }, pictures: Array<{ src: string, alt: string, caption?: string }>, code?: { lang: string, text: string }, message?: string, facts?: { rooms: Array<{ label: string, area: string }>, total: string, counts: string }, formats?: Array<{ id: string, name: string }>, lines?: { lead: string, rest: string, limits: string }, demo?: string }> },
  *   demos?: { demos: Record<string, object> },
  *   pagePictures?: { figures: Array<{ id: string, pictures: Array<{ src: string, alt: string, caption?: string }>, messages?: string[], caption?: string }> },
  * }} deps `exampleCount` is how many example plans the build compiled (the home proof line's N);
- *   `hero` is the plan sync-docs chose for the home hero (HOME_PROOFS.hero); `words` is the /words
+ *   `hero` is the home hero's plan (HOME_PROOFS.hero in sync-docs); `words` is the /words
  *   page's cards as sync-docs computed them (`wordsPage()` in words.mjs), `features` the /features
  *   page's tiles (`featuresPage()` in features.mjs), `demos` the simulated demos (`demosPage()` in
  *   demos.mjs), `pagePictures` the content pages' figures (`pagePictures()` in page-pictures.mjs)
@@ -168,7 +170,7 @@ export function siteMarkdown(src, deps) {
   const {
     repo,
     compile,
-    describe,
+    lint,
     encodePlanHash,
     levelSvgName,
     playground,
@@ -178,6 +180,7 @@ export function siteMarkdown(src, deps) {
     features,
     demos,
     pagePictures,
+    jobs: jobsFile,
   } = deps;
   const read = (...p) => readFileSync(join(repo, ...p), "utf8").replace(/\r\n/g, "\n");
   const raw = withVersion(read(src), JSON.parse(read("package.json")).version);
@@ -392,7 +395,7 @@ export function siteMarkdown(src, deps) {
       .join("\n\n"),
   );
 
-  // The home page: hero (CompileSeam.vue), feature cards (SheetGrid.vue), facts (FactsSection.vue).
+  // The home page: feature cards (SheetGrid.vue).
   text = text.replace(/^<SheetGrid \/>\n*/m, () => {
     const vue = read(theme, "SheetGrid.vue");
     const heading = plain(pull(vue, /<h2 class="dimdiv__label">([\s\S]*?)<\/h2>/, "SheetGrid's section heading")[1]);
@@ -420,36 +423,53 @@ export function siteMarkdown(src, deps) {
     });
     return `## ${heading}\n\n${out.join("\n\n")}\n\n`;
   });
-  text = text.replace(/^<FactsSection \/>\n*/m, () => {
-    const vue = read(theme, "FactsSection.vue");
-    const plan = pull(vue, /const PLAN = "([^"]+)"/, "FactsSection's PLAN")[1];
-    const eyebrow = plain(pull(vue, /<p class="facts__eyebrow">([\s\S]*?)<\/p>/, "FactsSection's eyebrow")[1]);
-    const title = plain(pull(vue, /<h2 class="facts__title">([\s\S]*?)<\/h2>/, "FactsSection's title")[1]);
-    const lede = plain(pull(vue, /<p class="facts__lede">([\s\S]*?)<\/p>/, "FactsSection's lede")[1]);
-    // The longer sentence, in the band's fold on the page.
-    const detail = plain(pull(vue, /<p class="facts__detail">([\s\S]*?)<\/p>/, "FactsSection's detail")[1]);
-    const source = example(plan);
-    const facts = describe(source);
-    const rows = facts.rooms.map(
-      (r) => `| ${r.label} | ${r.uses.join(", ") || "—"} | ${r.area_m2} m² | ${r.adjacent.length} |`,
+  // The five jobs (JobCards.vue): jobs.json's fields in the component's order, the community projects
+  // with their author and licence, the first job's fold, community.json's note for them all, and `notFor`.
+  text = text.replace(/^<JobCards \/>\n*/m, () => {
+    const vue = read(theme, "JobCards.vue");
+    const heading = plain(pull(vue, /<h2 id="jobs-title"[^>]*>([\s\S]*?)<\/h2>/, "JobCards' heading")[1]);
+    const labels = [...vue.matchAll(/<p class="job__label">([^<]+)<\/p>/g)].map((m) => m[1]);
+    if (labels.length !== 2) throw new Error("site-markdown: JobCards' two list labels changed shape");
+    const foldTitle = pull(
+      vue,
+      /<details v-if="job\.id === 'app'"[^>]*>\s*<summary>([^<]+)<\/summary>/,
+      "JobCards' fold",
+    )[1];
+    const detail = plain(
+      pull(vue, /<p class="job__detail">([\s\S]*?)<\/p>/, "JobCards' detail")[1].replace(
+        /<a href="([^"]+)">([^<]+)<\/a>/g,
+        "[$2]($1)",
+      ),
     );
-    const t = facts.totals;
-    return (
-      [
-        `## ${title}`,
-        `*${eyebrow}*`,
-        lede,
-        detail,
-        `The room schedule below is \`describe()\` on [\`${standaloneFile(repo, plan)}\`](${playgroundLink(source)}), the plan drawn at \`/examples/${plan}.svg\`:`,
-        [
-          "| Room | Use | Area | Adj. |",
-          "|---|---|---:|---:|",
-          ...rows,
-          `| Total | ${t.rooms} rooms | ${t.floor_area_m2} m² | ${t.doors + t.windows} |`,
-        ].join("\n"),
-        `${t.doors} doors · ${t.windows} windows · ${facts.access.hasEntrance ? "an entrance" : "no entrance"} · ${facts.access.rooms.every((r) => r.reachable) ? "every room reachable" : "a room cannot be reached"}`,
-      ].join("\n\n") + "\n\n"
+    const term = pull(vue, /<pre class="job__term"[^>]*>([\s\S]*?)<\/pre>/, "JobCards' terminal")[1].replace(
+      /<span[^>]*>([^<]*)<\/span>/g,
+      "$1",
     );
+    const { jobs, notFor } = jobsFile ?? JSON.parse(read("site-shared", "jobs.json"));
+    const c = JSON.parse(read("site-shared", "community.json"));
+    const list = (links) =>
+      links.map((l) => {
+        const author = linkAuthor(l, c.community);
+        return `- [${l.text}](${l.url})${author ? ` by ${literal(author)}` : ""}`;
+      });
+    const cards = jobs.map((job) => {
+      const projects = job.community.map((name) => {
+        const e = c.community.find((x) => x.name === name);
+        if (!e) throw new Error(`site-markdown: community.json has no ${name}, which jobs.json names`);
+        return `[${literal(e.name)}](${e.page}) by ${literal(e.author)} (${e.licence})`;
+      });
+      const community = projects.length > 0 ? [`- ${projects.join(", ")}. ${job.communityUse}`] : [];
+      return [
+        `### ${job.title}`,
+        `![${job.picture.alt}](${job.picture.src})`,
+        job.gets,
+        `${labels[0]}:\n\n${[...list(job.examples), ...community].join("\n")}`,
+        `${labels[1]}:\n\n${list(job.start).join("\n")}`,
+        `**Limit.** ${job.limit}`,
+        ...(job.id === "app" ? [`#### ${foldTitle}`, detail, textFence(term)] : []),
+      ].join("\n\n");
+    });
+    return `${[`## ${heading}`, ...cards, c.communityNote, notFor].join("\n\n")}\n\n`;
   });
   // The home page's sections, each read out of its own component (the hero last, because it
   // goes on top of everything else).
@@ -473,7 +493,10 @@ export function siteMarkdown(src, deps) {
     );
     // The checks links sit beside the "check" card, as WhyCards.vue draws them.
     const items = cards.map(([, k, t, b]) => `- **${t}** ${b}${k === "check" ? ` ${checks.join(" · ")}` : ""}`);
-    return `## ${heading}\n\n${items.join("\n")}\n\n### ${lang[1]}\n\n${lang[2]}\n\n`;
+    if (!vue.includes('<p class="why__line">{{ whyLine }}</p>')) {
+      throw new Error("site-markdown: WhyCards no longer opens with doors.json's whyLine");
+    }
+    return `## ${heading}\n\n${doorsFile.whyLine}\n\n${items.join("\n")}\n\n### ${lang[1]}\n\n${lang[2]}\n\n`;
   });
   text = text.replace(/^<HowSteps \/>\n*/m, () => {
     const vue = read(theme, "HowSteps.vue");
@@ -498,9 +521,6 @@ export function siteMarkdown(src, deps) {
     const film = read(theme, "components", "FilmFacade.vue");
     const filmId = pull(film, /const FILM_ID = "([^"]+)"/, "FilmFacade's FILM_ID")[1];
     const filmTitle = pull(film, /const FILM_TITLE = "([^"]+)"/, "FilmFacade's FILM_TITLE")[1];
-    const doors = doorsFile.order.docsHome.map(
-      (id) => `### ${doorCopy[id].heading}\n\n${doorCopy[id].body}\n\n${doorMarkdown(doorsFile, id)}`,
-    );
     return (
       [
         `## ${heading}`,
@@ -508,7 +528,6 @@ export function siteMarkdown(src, deps) {
         note,
         `[${plain(wordsLabel)}](${wordsHref})`,
         `[${plain(featuresLabel)}](${featuresHref})`,
-        ...doors,
         `[${filmTitle} (YouTube)](https://youtu.be/${filmId})`,
       ].join("\n\n") + "\n\n"
     );
@@ -665,6 +684,15 @@ export function siteMarkdown(src, deps) {
       ].join("\n\n") + "\n\n"
     );
   });
+  // The last band (StartHere.vue): every way in, as its doors card shows them.
+  text = text.replace(/^<StartHere \/>\n*/m, () => {
+    const vue = read(theme, "StartHere.vue");
+    const heading = plain(pull(vue, /<h2 id="start-title"[^>]*>([\s\S]*?)<\/h2>/, "StartHere's heading")[1]);
+    const doors = doorsFile.order.docsHome.map(
+      (id) => `### ${doorCopy[id].heading}\n\n${doorCopy[id].body}\n\n${doorMarkdown(doorsFile, id)}`,
+    );
+    return `${[`## ${heading}`, ...doors].join("\n\n")}\n\n`;
+  });
   text = text.replace(/^<TopicsRow \/>\n*/m, () => {
     const topics = [...read(theme, "topics.ts").matchAll(/\{ href: "([^"]+)", label: "([^"]+)" \}/g)];
     if (topics.length !== 5) throw new Error(`site-markdown: parsed ${topics.length} of 5 topics in topics.ts`);
@@ -687,49 +715,35 @@ export function siteMarkdown(src, deps) {
       "{{ EXAMPLE_COUNT }}",
       String(exampleCount),
     );
-    // The hero is the one sync-docs chose (HOME_PROOFS.hero, with its fallbacks), injected rather
-    // than re-read here, so the copy says exactly what the page shows.
+    // The three ways on. The first moves a control on the page, so the copy names what it changes.
+    const actions = [...vue.matchAll(/<a class="action" href="([^"]+)">([^<]+)<\/a>/g)];
+    if (actions.length !== 2)
+      throw new Error(`site-markdown: found ${actions.length} of 2 hero links in CompileSeam.vue`);
+    // The hero is the plan sync-docs read and checked (HOME_PROOFS.hero), injected rather than re-read
+    // here, so the copy says exactly what the page shows; its finding is lint()'s own.
     if (!hero) throw new Error("site-markdown: the home page needs the hero sync-docs chose (deps.hero)");
-    const heroLines = hero.brief
-      ? [
-          `The brief below was given to ${hero.model}; the plan under it was written by ${hero.model}, then completed with \`archlang finish\`:`,
-          hero.brief.trim().replace(/^/gm, "> "),
-        ]
-      : [`The plan below is \`${hero.id}.arch\`:`];
+    // Without the comment that opens the file, as the page shows it.
+    const heroPlan = shownPlan(hero.source);
+    const { width, room } = writtenPlan(heroPlan);
+    const finding = lint(planAt(heroPlan, { width, door: false }))[0]?.message;
+    if (!finding) throw new Error("site-markdown: the hero's plan without its door raises no finding");
     text = [
       `# ${doorsFile.headline}`,
       category,
       doorsFile.canonicalLine,
+      actions.map(([, href, label]) => `[${label}](${href})`).join(" · "),
       free,
+      `ArchLang drew the plan on this page from this text. Change the width of the ${room.toLowerCase()} room, ${width}, and the drawing and its area change with it:`,
+      fence(heroPlan.trimEnd()),
+      `Take out the bedroom door and ArchLang says:\n\n> ${finding}`,
+      `[Open this plan in the Playground](${hero.link})`,
       `- **${primaries[0]}:** [${doorsFile.doors.chatgpt.label}](${doorsFile.doors.chatgpt.url}) (${doorsFile.doors.chatgpt.note})`,
       `**${primaries[1]}:**\n\n${textFence(doorsFile.agentPrompt.join("\n"))}`,
-      `Or open a plan in the [${doorsFile.doors.playground.label}](${doorsFile.doors.playground.url}). New here? [Get a floor plan from your AI](/start).`,
+      `Or open a plan in the [${doorsFile.doors.playground.label}](${doorsFile.doors.playground.url}).`,
       proof,
-      ...heroLines,
-      fence(hero.source.trimEnd()),
-      `[Open this plan in the Playground](${hero.link})`,
       text.replace(/^\n+/, ""),
     ].join("\n\n");
   }
-
-  // The home page's agents band (a hand-written <section>).
-  text = text.replace(
-    /^<section[\s\S]*?^<\/section>\n?/gm,
-    (block) =>
-      `${stripTags(
-        block
-          .replace(/<a [^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g, "[$2]($1)")
-          .replace(/<code[^>]*>([\s\S]*?)<\/code>/g, "`$1`")
-          .replace(/<br \/>/g, "\n")
-          .replace(/<h2[^>]*>([\s\S]*?)<\/h2>/, "## $1\n"),
-      )
-        .replace(/&nbsp;/g, " ")
-        .replace(/&rarr;/g, "->")
-        .split("\n")
-        .map((l) => l.trim())
-        .filter((l, i, a) => l || (a[i - 1] && a[i - 1] !== ""))
-        .join("\n")}\n`,
-  );
 
   // Whatever markup is left outside fences and inline code is a hole: fail the build.
   const prose = text.replace(/```[\s\S]*?```/g, "").replace(/`[^`]*`/g, ""); // a code span may wrap lines
