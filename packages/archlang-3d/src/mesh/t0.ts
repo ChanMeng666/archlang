@@ -77,6 +77,8 @@ const batchTable = <T>(pick: (f: T0Family) => T | undefined): Record<string, T> 
  * word of the core's family row (`FIXTURE_FAMILIES`), so no alias of a built family falls back to
  * a grey box (`test/t0.test.ts` reads the core's table). `double_bed` is built by the bed's
  * generator and `dining_table` by the table's, as their catalogue rows are separate families.
+ * One row is built as two families: the core draws a stove, a hob and a cooktop alike, but only a
+ * `stove` has an oven under it (issue #2781).
  */
 export const T0_FAMILIES: Readonly<Record<string, readonly string[]>> = {
   bed: ["bed", "double_bed"],
@@ -87,7 +89,8 @@ export const T0_FAMILIES: Readonly<Record<string, readonly string[]>> = {
   fridge: ["fridge", "refrigerator"],
   counter: ["counter", "worktop"],
   kitchen_sink: ["kitchen_sink", "sink"],
-  stove: ["stove", "hob", "cooktop"],
+  stove: ["stove"],
+  cooktop: ["cooktop", "hob"],
   shower: ["shower"],
   wc: ["wc", "toilet"],
   basin: ["basin", "lavatory"],
@@ -115,6 +118,7 @@ export const T0_HEIGHT_MM: Readonly<Record<string, number>> = {
   counter: 900,
   kitchen_sink: 1160,
   stove: 910,
+  cooktop: 910,
   shower: 2000,
   wc: 800,
   basin: 990,
@@ -173,11 +177,28 @@ export const T0_MATERIALS: Readonly<Record<string, readonly Exclude<MaterialSlot
   counter: ["stone", "metal", "paint", "rubber"],
   kitchen_sink: ["stone", "metal", "paint", "rubber"],
   stove: ["stone", "metal", "appliance", "screen", "paint", "rubber"],
+  cooktop: ["stone", "metal", "screen", "paint", "rubber"],
   shower: ["ceramic", "metal", "glass"],
   wc: ["ceramic", "metal", "water"],
   basin: ["wood", "ceramic", "metal"],
   ...batchTable((f) => f.materials),
 };
+
+/** The cooking surface on a 900 mm worktop: a dark glass plate and four burner rings. */
+function cookingSurface(W: number, D: number): Part[] {
+  const [hw, hd] = [W / 2, D / 2];
+  const r = Math.min(W, D) * 0.11;
+  const rings = [-1, 1].flatMap((sx) =>
+    [-1, 1].map((sz) => {
+      const [x, z] = [sx * W * 0.22, sz * D * 0.2];
+      return P("metal", x - r, x + r, z - r, z + r, 906, 910, {
+        round: true,
+        holes: [{ x0: x - r * 0.62, x1: x + r * 0.62, z0: z - r * 0.62, z1: z + r * 0.62, round: true }],
+      });
+    }),
+  );
+  return [P("screen", -hw + 30, hw - 30, -hd + 30, hd - 50, 900, 906, { radius: 12 }), ...rings];
+}
 
 /** Each generator: the piece's width W and depth D (mm, local frame) → its parts. */
 const GENERATORS: Readonly<Record<string, (W: number, D: number) => Part[]>> = {
@@ -319,16 +340,6 @@ const GENERATORS: Readonly<Record<string, (W: number, D: number) => Part[]>> = {
   },
   stove(W, D) {
     const [hw, hd] = [W / 2, D / 2];
-    const r = Math.min(W, D) * 0.11;
-    const rings = [-1, 1].flatMap((sx) =>
-      [-1, 1].map((sz) => {
-        const [x, z] = [sx * W * 0.22, sz * D * 0.2];
-        return P("metal", x - r, x + r, z - r, z + r, 906, 910, {
-          round: true,
-          holes: [{ x0: x - r * 0.62, x1: x + r * 0.62, z0: z - r * 0.62, z1: z + r * 0.62, round: true }],
-        });
-      }),
-    );
     const bar = Math.min(W * 0.32, 220);
     return [
       ...cabinet(W, D, { fronts: false }),
@@ -337,10 +348,11 @@ const GENERATORS: Readonly<Record<string, (W: number, D: number) => Part[]>> = {
       P("appliance", -hw + 30, hw - 30, hd - 40, hd - 22, 160, 760, { radius: 10 }),
       P("screen", -hw + W * 0.15, hw - W * 0.15, hd - 22, hd - 18, 300, 640, { axis: "z", radius: 10 }),
       P("metal", -bar, bar, hd - 22, hd - 4, 790, 808, { axis: "x", round: true }),
-      P("screen", -hw + 30, hw - 30, -hd + 30, hd - 50, 900, 906, { radius: 12 }),
-      ...rings,
+      ...cookingSurface(W, D),
     ];
   },
+  // Set in the worktop of an ordinary base unit: the oven, if any, is elsewhere.
+  cooktop: (W, D) => [...cabinet(W, D), ...cookingSurface(W, D)],
   shower(W, D) {
     const [hw, hd] = [W / 2, D / 2];
     const rim = clamp(Math.min(W, D) * 0.06, 10, 50);
@@ -706,7 +718,7 @@ export function t0Shells(f: Furniture, floor: number): { shells: Array<Shell | n
   return { shells, holesDropped: dropped.holes };
 }
 
-const worktops = new Set(["t0:counter", "t0:kitchen_sink", "t0:stove", "t0:dishwasher"]);
+const worktops = new Set(["t0:counter", "t0:kitchen_sink", "t0:stove", "t0:cooktop", "t0:dishwasher"]);
 
 /** A directed edge distinguishes a neighbour across the joint from one on the same side. */
 const edge = (a: Pt, b: Pt) => `${a[0]},${a[1]}:${b[0]},${b[1]}`;

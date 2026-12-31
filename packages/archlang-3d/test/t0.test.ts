@@ -731,7 +731,7 @@ describe("RM8.13 kitchen and bathroom details", () => {
     for (const x of [-440_000, 440_000]) expect(at(rim!, 60)).toContainEqual([x, 450_000]);
   });
 
-  for (const name of ["counter", "kitchen_sink", "stove", "dishwasher"]) {
+  for (const name of ["counter", "kitchen_sink", "stove", "cooktop", "dishwasher"]) {
     it(`${name} has a continuous stone surface with a 6 mm bevel on the front only`, () => {
       const hw = name === "kitchen_sink" ? 400 : 300;
       const stone = fixture(name, hw * 2, 600).filter((s) => s.slot === "stone");
@@ -782,6 +782,7 @@ describe("RM8.13 kitchen and bathroom details", () => {
     ["counter", 600, 600, 0],
     ["kitchen_sink", 800, 600, 3],
     ["stove", 600, 600, 4],
+    ["cooktop", 600, 600, 4],
     ["dishwasher", 600, 600, 0],
   ] as const) {
     it(`${name} keeps its ${holes} through holes and every solid across the review sizes`, () => {
@@ -816,6 +817,7 @@ describe("RM8.13 kitchen and bathroom details", () => {
       [0, "counter"],
       [90, "kitchen_sink"],
       [180, "stove"],
+      [180, "cooktop"],
       [270, "dishwasher"],
     ] as const) {
       for (const hand of [1, -1]) {
@@ -1232,8 +1234,16 @@ describe("V5, V6: the catalogue's names", () => {
     expect(bad).toEqual([]);
   });
 
-  it("registers every word of a built family's row, all to one generator, and no word the catalogue lacks", () => {
+  // The core draws a hob and a cooktop with the stove's symbol; in 3D they have no oven (issue #2781).
+  const SPLIT: Readonly<Record<string, readonly string[]>> = { stove: ["t0:stove", "t0:cooktop", "t0:cooktop"] };
+  it("registers every word of a built family's row, all to one generator but a split row's, and no word the catalogue lacks", () => {
+    for (const f of Object.keys(SPLIT)) expect(rows.map((r) => r[0])).toContain(f);
     for (const row of rows) {
+      const split = SPLIT[row[0] as string];
+      if (split) {
+        expect(row.map(builtBy), row.join(",")).toEqual(split);
+        continue;
+      }
       const assets = new Set(row.map(builtBy));
       if (!row.some((w) => builtBy(w))) continue;
       expect([...assets], row.join(",")).toHaveLength(1);
