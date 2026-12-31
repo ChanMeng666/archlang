@@ -21,6 +21,7 @@
    代理改图后换进程接手、量净宽与跨项目复用，见[两份可重放委托](design/agent-continuation.md)和[开发顺序](v3.md#agent-continuation)。
    量诊断与守卫、写明一次通过说明了什么，见[向 Rattle 学什么](design/borrow-rattle.md)和[开发顺序](v3.md#borrow-rattle)。
    双门改稿后怎样对照平面、详图、数量和修订，见[四页交付的十一项职责](design/four-sheets.md#scope)、[独立回读与离线接手](design/four-sheets.md#readback)及[AF128–AF136 顺序](v3.md#four-sheets)。
+   收图、改稿与算量怎样共用证据，见[回读与交接的分工](design/interop.md#owners)、[算量依据](design/quantity-review.md#evidence)和[AF137–AF153 顺序](v3.md#quantity-review)。
 2. 取卡从 `npm run -s lookup -- next`（`handoff.md` §2）开始，顺序只按 `npm run -s lookup -- order`（`v3.md` §3）。遇到依赖，先核对已合并的 PR。旧阶段日期不挡开工（RM-D27）。
 3. 按编号读当前工作树原文，例如 `npm run -s lookup -- RM9.211 RM-D195 UF.6`。找不到编号时先查[前缀表](../../agents/ids.md)。按主题查[卡片索引](cards-index.md)或[裁定索引](rulings-index.md)，脚本和代理用同内容的 `cards-index.json`、`rulings-index.json`（例如 `jq '.cards[]|select(.status=="todo")' cards-index.json`），再按需读 §2、§4 和卡内出处。已裁短的卡保留锚点和结项说明，旧批次见 `archlang-lab/plans/product-roadmap/cards-done.md`，后续批次从同库 `index.json` 按 `closed-cards` 找包，在包内按原编号查。
 4. 本计划的卡大多是**对已有卡的排序和打包**。打包卡落地时，被打包的原卡（backlog 的 `U.*`、`PS*`、`CRF*` 等）同时裁掉，不要留两份记录。
