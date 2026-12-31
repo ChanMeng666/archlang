@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   drawing also says why a hall, an entry, a storage or utility space or a garage is not among the rooms: "Entry
   is a hall, so it is not counted as a room". On a phone, tap the line to read it.
 
+- The playground and the embedded player no longer carry a stand-in for `modulepreload`. Only a browser without its
+  own (Safari before 17, Firefox before 115) used it, to fetch files a little early, and it loads the same files
+  without it. The player is about 220 bytes smaller, gzipped.
+
 ## [1.86.1] - 2026-12-31
 
 ### Added

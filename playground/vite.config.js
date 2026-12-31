@@ -288,6 +288,10 @@ export default defineConfig({
     outDir: "dist",
     emptyOutDir: true,
     modulePreload: {
+      // No polyfill: it only fetches the preloads early on a browser that has none of its own
+      // (Safari before 17, Firefox before 115), which loads the same modules by its imports. Every
+      // page would carry it, and embed.html's budget is the tightest.
+      polyfill: false,
       // Both pages already have the compiler and its runtime when they request the site reader.
       // Keep the parallel preload of the shared geometry, without listing the compiler twice.
       resolveDependencies: (file, deps) =>
