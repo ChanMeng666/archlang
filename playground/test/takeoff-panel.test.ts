@@ -78,8 +78,8 @@ describe("quantitiesHtml", () => {
   it("gives the floor area both ways, each with where it is measured", () => {
     // 5.8 × 3.8 m inside the 200 mm walls, less the 100 mm partition; 6 × 4 m to the centre lines.
     expect([q.floor_area_net_m2, centreline]).toEqual([21.66, 24]);
-    expect(html).toContain('<td>Net floor area, inside the walls (m²)</td><td class="num">21.66</td>');
-    expect(html).toContain('<td>Floor area to wall centre lines (m²)</td><td class="num">24</td>');
+    expect(html).toContain('<td>Net floor area, inside the walls (m²)</td><td class="to-n">21.66</td>');
+    expect(html).toContain('<td>Floor area to wall centre lines (m²)</td><td class="to-n">24</td>');
   });
 
   it("escapes a label, and falls back to the id", () => {

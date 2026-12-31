@@ -1210,14 +1210,7 @@ test.describe("Share & export copies, and the stage toolbar", () => {
     await page.goto("/");
     await waitForPlan(page);
     const toolbar = page.locator(".pz-toolbar");
-    expect(await toolbar.locator("button").evaluateAll((bs) => bs.map((b) => b.textContent?.trim()))).toEqual([
-      "−",
-      "+",
-      "Fit",
-      "⛶",
-      "Check for problems",
-      "Walking paths",
-    ]);
+    await expect(toolbar.locator("button")).toHaveText(["−", "+", "Fit", "⛶", "Check for problems", "Walking paths"]);
     // Fit is a word, named as before; Fullscreen says whether it is on.
     await expect(toolbar.locator("[data-pz='fit']")).toHaveAccessibleName("Fit to view");
     await expect(toolbar.locator("[data-pz='full']")).toHaveAttribute("aria-pressed", "false");

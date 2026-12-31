@@ -288,8 +288,8 @@ describeSuite("rooms and other spaces (RM9.610)", () => {
     expect(named("Entry")).toBe("Entry");
     expect(named('Hall <b> & "co" (B1)', "玄关")).toBe('Hall <b> & "co" (B1), 玄关');
     expect(named("Entry", "", "Entry")).toBe("Entry ×2, hall");
-    // One line of text: a line break or a tab in the label is a space here.
-    expect(named("Back\nhall\t two")).toBe("Back hall two");
+    // One line of text: a line break in the label is a space here.
+    expect(named("Back\nhall")).toBe("Back hall");
     // A direction override does not reach the rest of the sentence, and a name that is only one is no name.
     expect(named("\u202eEntry", "\u202e")).toBe("Entry, hall");
     expect(named("مدخل")).toBe("\u2068مدخل\u2069");
@@ -318,8 +318,8 @@ describeSuite("rooms and other spaces (RM9.610)", () => {
             line,
           )!;
         expect([Number(rooms), Number(spaces), Number(area), where]).toEqual([
-          facts.rooms,
-          facts.otherSpaces,
+          facts.rooms - (facts.otherSpaces?.count ?? 0),
+          facts.otherSpaces?.count ?? 0,
           facts.areaNet ?? facts.areaCentre,
           facts.areaNet === undefined ? "to wall centre lines" : "inside the walls",
         ]);

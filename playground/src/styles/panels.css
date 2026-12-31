@@ -253,9 +253,6 @@
     white-space: normal;
   }
 }
-.pz-toolbar button > span {
-  white-space: nowrap;
-}
 /* Pressed is ink, as every other pressed chip on the stage is; redline stays for errors (U15). */
 .pz-toolbar button.active,
 .pz-toolbar button.active:hover {
@@ -382,21 +379,22 @@
   cursor: help;
 }
 /* `pre`, not `nowrap`: each part is a box of its own here, and keeps the spaces at its ends. */
-.facts-line[data-area]:not(:focus) {
-  display: flex;
-  white-space: pre;
-}
-.facts-line[data-area]:not(:focus) > span {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.facts-line[data-area]:not(:focus) > span:nth-child(1) {
-  flex-shrink: 0;
-}
-.facts-line[data-area]:not(:focus) > span:nth-child(2) {
-  flex-shrink: 1000;
+@container (width >= 58em) {
+  .facts-line[data-area]:not(:focus) {
+    display: flex;
+    white-space: pre;
+  }
+  .facts-line[data-area]:not(:focus) > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .facts-line[data-area]:not(:focus) > span:nth-child(1) {
+    flex-shrink: 0;
+  }
+  .facts-line[data-area]:not(:focus) > span:nth-child(2) {
+    flex-shrink: 1000;
+  }
 }
 @container (width < 92em) {
   .facts .facts-line[data-area]:not(:focus) {
@@ -407,9 +405,6 @@
    reveals it above the row without moving the drawing. The short visual copy of the area has an empty
    text alternative. */
 @container (width < 58em) {
-  .facts-line[data-area]:not(:focus) {
-    display: block;
-  }
   .facts-line[data-area]:not(:focus) > span {
     position: absolute;
     width: 1px;
