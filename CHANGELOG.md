@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Draw a furniture footprint with `furniture <kind> polygon (x,y) …`. The outline is used for
+  collision, clearance and walking checks. It appears in `describe()` and round-trips through
+  Plan JSON. The 3D preview shows a plain block and records the approximation (#2783).
+
 - A program that calls the library can leave out lint checks it doesn't use:
   `lint(source, { skip: ["W_ROOM_MISSING_DEFINING"] })`. Their rules are not run, which saves the time they
   take. Every other finding stays, though a hint or a fix may differ where it took account of a change a

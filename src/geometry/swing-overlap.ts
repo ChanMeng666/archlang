@@ -1,20 +1,11 @@
 /**
  * Door swings against rectangles, for lint, furnishing and repair.
  * Leaf pairs are also used by compiler fixes, so they live in swing-pair.
- * Polygon sweeps charge the step meter per footprint edge before clipping.
+ * Callers reserve the polygon sweep's edge reads before measuring it.
  */
 import type { Point } from "../ast.js";
 import { add, type DoorSwing, length, mul, normal, type RectXYWH, sub, unit, type Vec } from "../geometry.js";
-import { chargeSteps } from "../expr.js";
-import {
-  clipHalfPlane,
-  cross3,
-  distPointToSegment,
-  pointInPolygon,
-  polygonEdges,
-  segmentsProperlyCross,
-  VERTEX_EPS,
-} from "./polygon.js";
+import { cross3, distPointToSegment, pointInPolygon, segmentsProperlyCross, VERTEX_EPS } from "./polygon.js";
 import { vecInCone } from "./swing-pair.js";
 export { isDoubleDoorPair, swingsCollide, swingsCollideAsIndependent, inflateSwing } from "./swing-pair.js";
 
@@ -40,22 +31,36 @@ export function swingGap(s: DoorSwing, r: RectXYWH): number {
 
 /** Minimum gap from a simple footprint to the closed swept sector. */
 export function swingGapToPolygon(s: DoorSwing, poly: readonly Point[]): number {
-  chargeSteps(poly.length * 8);
   const h = s.hinge;
   if (pointInPolygon(h.x, h.y, poly)) return 0;
   const orient = Math.sign(cross3(h, s.farJamb, s.leafEnd));
-  const wedge = clipHalfPlane(
-    clipHalfPlane(poly, (p) => orient * cross3(h, s.farJamb, p)),
-    (p) => orient * cross3(h, p, s.leafEnd),
-  );
+  const sides = [(p: Point) => orient * cross3(h, s.farJamb, p), (p: Point) => orient * cross3(h, p, s.leafEnd)];
   let gap = Infinity;
-  for (const [a, b] of polygonEdges(wedge)) {
-    gap = Math.min(gap, Math.max(0, distPointToSegment(h, a, b) - s.radius));
-  }
-  if (gap === 0) return 0;
-  // Outside the wedge a closest pair reaches one of the two radial edges.
-  for (const tip of [s.farJamb, s.leafEnd]) {
-    for (const [a, b] of polygonEdges(poly)) {
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i]!;
+    const b = poly[(i + 1) % poly.length]!;
+    let lo = 0;
+    let hi = 1;
+    // Clip the edge alone. Closing clipped pieces would introduce artificial edges
+    // along the two rays when a concave outline leaves and re-enters the wedge.
+    for (const side of sides) {
+      const from = side(a);
+      const to = side(b);
+      if (from < 0 && to < 0) {
+        lo = 1;
+        hi = 0;
+        break;
+      }
+      if (from < 0) lo = Math.max(lo, from / (from - to));
+      else if (to < 0) hi = Math.min(hi, from / (from - to));
+    }
+    if (lo <= hi) {
+      const at = (t: number): Point => ({ x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) });
+      gap = Math.min(gap, Math.max(0, distPointToSegment(h, at(lo), at(hi)) - s.radius));
+      if (gap === 0) return 0;
+    }
+    // Outside the wedge a closest pair reaches one of the two radial edges.
+    for (const tip of [s.farJamb, s.leafEnd]) {
       if (segmentsProperlyCross(a, b, h, tip)) return 0;
       gap = Math.min(
         gap,

@@ -124,7 +124,7 @@ export const wcSideClearance: LintRule = {
     const need = ctx.rules.wcSideClearanceMm;
     if (need === null) return [];
     chargeSteps(ctx.furniture.length);
-    const wcs = ctx.furniture.filter((f) => isWc(f.category) && wcHalf(rectOf(f), f.rotate) < need);
+    const wcs = ctx.furniture.filter((f) => !f.poly && isWc(f.category) && wcHalf(rectOf(f), f.rotate) < need);
     if (wcs.length === 0) return [];
     elementSite(wcs[0]!);
     const all = wcWorld(ctx.furniture, ctx, chargeSteps);
@@ -245,7 +245,7 @@ export const accessibleWcSideWall: LintRule = {
   check(ctx: LintContext): Diagnostic[] {
     const max = ctx.rules.wcAccessibleSideWallMaxMm;
     if (max === null) return [];
-    const wcs = ctx.furniture.filter((f) => isWc(f.category) && labelSaysAccessible(roomOf(f, ctx)?.label));
+    const wcs = ctx.furniture.filter((f) => !f.poly && isWc(f.category) && labelSaysAccessible(roomOf(f, ctx)?.label));
     if (wcs.length === 0) return [];
     // Walls only: a basin or a cistern duct beside the pan holds no grab rail.
     const world = wcWorld([], ctx);

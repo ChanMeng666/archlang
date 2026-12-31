@@ -258,7 +258,17 @@ function floorOf(r: RRoom, tol: number): Floor {
  */
 function furnitureOf(f: RFurniture, mirrored: ReadonlySet<string> | null, ledger: Assumption[]): Furniture {
   const rotate = f.rotate ?? 0;
-  let asset = assetFor(f.category);
+  let asset = f.poly ? "greybox" : assetFor(f.category);
+  if (f.poly) {
+    ledger.push({
+      kind: "furniture",
+      id: f.id,
+      field: "asset",
+      value: "greybox",
+      provenance: "default",
+      rule: "furniture-polygon-as-bounding-block",
+    });
+  }
   // Handed at THIS piece's size (its own width and depth: the plan box turned back), so a bicycle
   // stood along its depth, symmetric there, is never greyed for want of its reflection (red-team
   // N3, PR #463).

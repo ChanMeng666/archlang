@@ -67,6 +67,7 @@ import { edgesOf, sideCover } from "../../geometry/slab-intervals.js";
 import { doorLeaves, type DoorSwing, hasClosingSegment } from "../../geometry.js";
 import { sectorIntersectsRect } from "../../geometry/swing-overlap.js";
 import { VERTEX_EPS } from "../../geometry/polygon.js";
+import { clippedFootprintBounds } from "../../furniture-relation.js";
 import { type BBox, rectOverlapAmounts, rectsOverlap } from "../../geometry/rect.js";
 import { MAX_STEP_RISERS } from "../../elements/outdoor-steps.js";
 import { overlapsArea } from "../../elements/stair.js";
@@ -2046,16 +2047,31 @@ export const furnitureOnStair: LintRule = {
     }
     if (f.stairs.some((sf) => sf.headUnread)) ctx.skip("block-stair");
     const out: Diagnostic[] = [];
-    for (const piece of ctx.furniture) {
+    pieces: for (const piece of ctx.furniture) {
       const foot = rectOf(piece);
       for (const sf of f.stairs) {
-        const hit = zones.find((z) => z.sf === sf && zoneReads(z, piece.category) && rectsOverlap(foot, z.rect));
+        let footprint: BBox = foot;
+        let hit: StairZone | undefined;
+        for (const z of zones) {
+          if (z.sf !== sf || !zoneReads(z, piece.category) || !rectsOverlap(foot, z.rect)) continue;
+          if (piece.poly) {
+            if (!charge(f, 8 * piece.poly.length)) {
+              ctx.skip("stair-budget");
+              break pieces;
+            }
+            const bounds = clippedFootprintBounds(piece.poly, z.rect);
+            if (!bounds || !rectsOverlap(bounds, z.rect)) continue;
+            footprint = bounds;
+          }
+          hit = z;
+          break;
+        }
         if (hit === undefined) continue;
         const name = pieceName(piece);
         const r = hit.rect;
         const span = `x ${mm(r.x)}–${mm(r.x + r.w)}, y ${mm(r.y)}–${mm(r.y + r.h)}`;
         const stair = stairName(sf.v, ctx);
-        const { ox, oy } = rectOverlapAmounts(foot, r);
+        const { ox, oy } = rectOverlapAmounts(footprint, r);
         const covered = `Furniture "${name}" stands on ${stair}: it covers ${mm(ox)} × ${mm(oy)} mm of`;
         out.push({
           severity: "warning",

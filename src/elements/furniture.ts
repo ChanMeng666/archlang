@@ -161,27 +161,16 @@ function resolveFootprint(
   };
 }
 
-function renderFootprint(f: RFurniture, poly: Point[], { theme, sizes }: RenderCtx): SceneNode[] {
+function renderFootprint(f: RFurniture, points: Point[], centre: Point, { theme, sizes }: RenderCtx): SceneNode[] {
   const nodes: SceneNode[] = [
     {
       layer: "furniture",
-      prim: { t: "polygon", pts: poly },
+      prim: { t: "polygon", pts: points },
       paint: { fill: theme.furnitureFill, stroke: theme.furnitureStroke, width: sizes.thin },
     },
   ];
-  if (f.label) {
-    const center = polygonLabelPoint(poly);
-    const label = furnitureLabelPrim(f.label, center, f.size, sizes.furnFont);
-    if (label) {
-      const estimate = textExtent(label);
-      const ink = inkExtent(label);
-      const width = Math.max(estimate.w, ink.w);
-      const height = Math.max(estimate.h, ink.h);
-      const [w, h] = label.rotate ? [height, width] : [width, height];
-      if (rectInsidePolygon({ x: center.x - w / 2, y: center.y - h / 2, w, h }, poly))
-        nodes.push({ layer: "furniture", prim: label, paint: { fill: theme.furnitureLabel } });
-    }
-  }
+  const label = f.label ? furnitureLabelPrim(f.label, centre, f.size, sizes.furnFont, f.poly) : null;
+  if (label) nodes.push({ layer: "furniture", prim: label, paint: { fill: theme.furnitureLabel } });
   return nodes;
 }
 
@@ -221,6 +210,8 @@ export const furniture: ElementDef = {
       ctx.next();
       polygon = [];
       while (ctx.isType("lparen")) polygon.push(ctx.parsePoint());
+      if (ctx.isKeyword("arc") && ctx.peek(1).type !== "equals")
+        ctx.fail("A furniture polygon takes straight edges only. Remove the `arc` clause");
       if (polygon.length < 3) ctx.fail("A furniture polygon needs at least three points");
     } else if (ctx.isKeyword("against") && !ctx.isKeyword("wall", 1)) {
       // `against <room>.<edge> [offset <mm>]` (ADR 0028 §5a, ADR 0029 §2): the edge is read
@@ -317,7 +308,7 @@ export const furniture: ElementDef = {
     const turn: Pick<FurnitureNode, "mirror" | "rotate" | "rotateSpan" | "facing"> = {};
     let clear: FurnitureClear | undefined;
     let trailingRoom: string | undefined;
-    readClauses(ctx, "furniture", [
+    const clauses: Parameters<typeof readClauses>[2] = [
       {
         word: "size",
         rank: 1,
@@ -425,12 +416,16 @@ export const furniture: ElementDef = {
           if (room === undefined) pendRefSpan("room", r);
         },
       },
-    ]);
+    ];
+    readClauses(ctx, "furniture", polygon ? clauses.filter(({ word }) => word === "label" || word === "in") : clauses);
+    if (
+      polygon &&
+      clauses.some((clause) => clause.at?.() ?? (ctx.isKeyword(clause.word) && ctx.peek(1).type !== "equals"))
+    )
+      ctx.fail("A furniture polygon takes only label and in <room> clauses");
     // A word that begins no statement here, so nothing that parsed is refused.
     if (isClause(ctx, "allow") && !ctx.isStatementStart("allow"))
       ctx.fail("`allow` follows the depth of a `clear` zone, e.g. `clear sides <mm>`, on the same line");
-    if (polygon && (size || turn.rotate !== undefined || turn.facing || turn.mirror || clear))
-      ctx.fail("A furniture polygon takes only label and in <room> clauses");
     const node: FurnitureNode = {
       kind: "furniture",
       id,
@@ -759,7 +754,7 @@ export const furniture: ElementDef = {
   render(resolved, ctx: RenderCtx): SceneNode[] {
     const f = resolved as RFurniture;
     const { theme, sizes } = ctx;
-    if (f.poly) return renderFootprint(f, f.poly, ctx);
+    if (f.poly) return renderFootprint(f, f.poly, f.label ? polygonLabelPoint(f.poly) : f.at, ctx);
     const deg = f.rotate ?? 0;
     const cx = f.at.x + f.size.w / 2;
     const cy = f.at.y + f.size.h / 2;
@@ -785,18 +780,7 @@ export const furniture: ElementDef = {
     // label is no exception: text is never mirrored, so it reads bottom to top on the plain
     // piece and on its reflection alike (`test/glyph-chirality.test.ts` pins both).
     if (nodes && f._mirror) nodes = mirrorGlyph(nodes, cx);
-    if (!nodes) {
-      nodes = [];
-      nodes.push({
-        layer: "furniture",
-        prim: { t: "polygon", pts: rectCorners(rect.x, rect.y, rect.w, rect.h) },
-        paint: { fill: theme.furnitureFill, stroke: theme.furnitureStroke, width: sizes.thin },
-      });
-      // The label stays at the centre (rotation-invariant), upright when it fits, turned along a
-      // tall piece when only that fits, and not drawn at all when neither does (card AL4).
-      const label = f.label ? furnitureLabelPrim(f.label, pointAt(cx, cy), f.size, sizes.furnFont) : null;
-      if (label) nodes.push({ layer: "furniture", prim: label, paint: { fill: theme.furnitureLabel } });
-    }
+    nodes ??= renderFootprint(f, rectCorners(rect.x, rect.y, rect.w, rect.h), pointAt(cx, cy), ctx);
     return deg === 0 ? nodes : nodes.map((n) => rotateNode(n, pointAt(cx, cy), deg));
   },
   /**
@@ -818,12 +802,14 @@ export const furniture: ElementDef = {
     const el = resolved as RFurniture;
     const { id, reflected } = t;
     const r = t.rect(el.at, el.size);
+    const out: RFurniture = { ...el, id, at: r.at, size: r.size };
+    if (el.room !== undefined) out.room = t.nsId(el.room);
     if (el.poly) {
       chargeSteps(el.poly.length);
-      return { ...el, id, at: r.at, size: r.size, poly: el.poly.map((p) => t.point(p)) };
+      out.poly = el.poly.map((p) => t.point(p));
+      return out;
     }
     const deg = t.quarterTurn(el.rotate);
-    const out: RFurniture = { ...el, id, at: r.at, size: r.size };
     if (deg) out.rotate = deg;
     else delete out.rotate;
     // TWO handed facts cross here, and they are INDEPENDENT — different fields,
@@ -855,7 +841,6 @@ export const furniture: ElementDef = {
     // reflecting `place` composes back to the plain symbol.
     if (reflected !== (el._mirror === true)) out._mirror = true;
     else delete out._mirror;
-    if (el.room !== undefined) out.room = t.nsId(el.room);
     if (el._facing !== undefined) out._facing = t.nsId(el._facing);
     if (el._againstWall !== undefined) out._againstWall = t.nsId(el._againstWall);
     return out;
@@ -1856,6 +1841,7 @@ export function furnitureLabelPrim(
   centre: Point,
   size: { w: number; h: number },
   furnFont: number,
+  ring?: readonly Point[],
 ): Extract<ScenePrim, { t: "text" }> | null {
   const prim: Extract<ScenePrim, { t: "text" }> = {
     t: "text",
@@ -1866,9 +1852,15 @@ export function furnitureLabelPrim(
     baseline: "central",
   };
   const { w: estimate, h } = textExtent(prim);
-  const w = Math.max(estimate, inkExtent(prim).w);
-  if (w <= size.w && h <= size.h) return prim;
-  if (size.h > size.w && w <= size.h && h <= size.w) return { ...prim, rotate: -90 };
+  const ink = inkExtent(prim);
+  const w = Math.max(estimate, ink.w);
+  const fits = (width: number, height: number): boolean =>
+    width <= size.w &&
+    height <= size.h &&
+    (!ring || rectInsidePolygon({ x: centre.x - width / 2, y: centre.y - height / 2, w: width, h: height }, ring));
+  const height = ring ? Math.max(h, ink.h) : h;
+  if (fits(w, height)) return prim;
+  if (size.h > size.w && fits(height, w)) return { ...prim, rotate: -90 };
   return null;
 }
 

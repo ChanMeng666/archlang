@@ -128,12 +128,10 @@ List the vertices in perimeter order. The last vertex joins back to the first. C
 accept the same expressions and variables as `at (x,y)`.
 
 ```arch
-furniture island id=kitchen_island polygon
-  (0,483)
-  (0,0)
-  (2007,0)
-  (2007,1422)
-  (940,1422)
+plan "Island" {
+  furniture island id=kitchen_island polygon
+    (0,483) (0,0) (2007,0) (2007,1422) (940,1422)
+}
 ```
 
 The plan draws a filled footprint and uses it as an obstacle in furniture overlap,

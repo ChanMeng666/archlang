@@ -21,7 +21,7 @@ import type { Diagnostic } from "../../diagnostics.js";
 import { fixesFrom } from "../../fix-producers.js";
 import { doorHingeFlipFix, pocketRunFix } from "../../lint-fix-producers.js";
 import { doorLeaves, doorSwing, mixedJambs, type DoorLike, type DoorSwing, wallFaceProbes } from "../../geometry.js";
-import { VERTEX_EPS } from "../../geometry/polygon.js";
+import { distToPolygonEdge, pointInPolygon, VERTEX_EPS } from "../../geometry/polygon.js";
 import {
   sectorIntersectsRect,
   swingGapToPolygon,
@@ -116,6 +116,7 @@ export const swingObstructed: LintRule = {
     // Read for every leaf before a remedy is tried: the two share one allowance, and a warning comes first.
     const onColumns = swings.map(({ s }) => standing.hits(s));
     const extra = pairAllowance(ctx.building.planSteps);
+    const footprints = pairAllowance(ctx.building.planSteps, 0);
     // The earlier door owns the pair. When its first leaf meets a column, check its other
     // leaf too, since the ordinary first-obstruction pass will not reach that leaf.
     const collision = (i: number, behindColumn: boolean) => {
@@ -142,18 +143,26 @@ export const swingObstructed: LintRule = {
       return null;
     };
     /** What the pieces `hits` and the columns `posts` take from leaf `s`, as prose. */
-    const obstruction = (s: DoorSwing, hits: readonly RFurniture[], posts: readonly ColumnHit[]) => {
+    const obstruction = (
+      s: DoorSwing,
+      hits: readonly { f: RFurniture; gap: number }[],
+      posts: readonly ColumnHit[],
+    ) => {
       let missedPiece = false;
       let missedColumn = false;
       let clearanceOnly = true;
       // Keep the original list verbatim for contact. In a mixed list each
       // entry needs its own datum, since a gap is measured from the leaf.
       const each = [
-        ...hits.map((f) => {
+        ...hits.map(({ f, gap }) => {
           const r = rectOf(f);
-          const gap = clr > 0 ? (f.poly ? swingGapToPolygon(s, f.poly) : swingGap(s, r)) : 0;
           if (gap > VERTEX_EPS) missedPiece = true;
-          return { name: `"${pieceName(f)}"`, distance: distPointToRect(s.hinge, r), gap };
+          const distance = f.poly
+            ? pointInPolygon(s.hinge.x, s.hinge.y, f.poly)
+              ? 0
+              : distToPolygonEdge(s.hinge, f.poly)
+            : distPointToRect(s.hinge, r);
+          return { name: `"${pieceName(f)}"`, distance, gap };
         }),
         ...posts.map((p, k) => {
           const gap = clr > 0 ? swingGap(s, p.rect) : 0;
@@ -197,14 +206,20 @@ export const swingObstructed: LintRule = {
       // source order): the first is worded exactly as when it is the only one (RM-D332), the rest
       // follow it, so a host can see the problem grow when the leaf meets one more piece.
       const near = d.on ? [] : furniture;
-      const meets = (sw: DoorSwing, f: RFurniture): boolean => {
+      const meetingGap = (sw: DoorSwing, f: RFurniture, measure = false): number | null => {
         const box = rectOf(f);
-        if (!f.poly) return sectorIntersectsRect(sw, box, clr);
-        if (swingGap(sw, box) > clr) return false;
+        if (!f.poly) return sectorIntersectsRect(sw, box, clr) ? (measure && clr > 0 ? swingGap(sw, box) : 0) : null;
+        if (swingGap(sw, box) > clr || !footprints.take(12 * f.poly.length)) return null;
         const gap = swingGapToPolygon(sw, f.poly);
-        return gap === 0 || gap + VERTEX_EPS < clr;
+        return gap === 0 || gap + VERTEX_EPS < clr ? gap : null;
       };
-      const hits = near.filter((f) => meets(s, f));
+      const hits: Array<{ f: RFurniture; gap: number }> = [];
+      for (const f of near) {
+        if (footprints.stop) break;
+        const gap = meetingGap(s, f, true);
+        if (footprints.stop) break;
+        if (gap !== null) hits.push({ f, gap });
+      }
       const posts = onColumns[i]!;
       const met = hits.length + posts.length > 0 ? obstruction(s, hits, posts) : null;
       const { missedPiece = false, missedColumn = false, clearanceOnly = false } = met ?? {};
@@ -228,7 +243,8 @@ export const swingObstructed: LintRule = {
       const offColumns = standing.clears(d.at, 2 * d.width, 2 + Math.ceil(Math.log2(Math.max(2, d.width))));
       const clears = (sw: DoorSwing | null): boolean =>
         sw !== null &&
-        !near.some((f) => meets(sw, f)) &&
+        !near.some((f) => footprints.stop || meetingGap(sw, f) !== null) &&
+        !footprints.stop &&
         offColumns(sw) &&
         swings.every((o) => o.d === d || !sameStanding(d, o.d) || !swingsCollideAsIndependent(sw, o.s, clr));
       // Every other change is held to the whole proof ({@link doorChanges}): only one that is clean is named.
@@ -345,6 +361,7 @@ export const swingObstructed: LintRule = {
       }
     }
     if (swings.length > 0) standing.file();
+    for (const stop of footprints.refused) ctx.skip(stop === "budget" ? "furniture-budget" : stop);
     return out;
   },
 };

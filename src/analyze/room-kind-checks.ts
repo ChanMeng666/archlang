@@ -2,9 +2,15 @@
  * The room kinds only `lint()` asks about.
  * Apart because the playground's compiler and describe chunks take whole files (`src/compile-path.ts`, `src/describe-path.ts`), and neither reads this.
  */
-import type { UseKind } from "../ast.js";
+import type { Point, UseKind } from "../ast.js";
 import type { BBox } from "../geometry/rect.js";
-import { rectInsidePolygon } from "../geometry/polygon.js";
+import {
+  distPointToSegment,
+  pointInPolygon,
+  rectInsidePolygon,
+  segmentsProperlyCross,
+  VERTEX_EPS,
+} from "../geometry/polygon.js";
 import { roomRing, ROOM_CONTAINMENT_SLACK_MM } from "./rooms.js";
 import { roomUses } from "./room-uses.js";
 import type { RoomBox } from "./rooms.js";
@@ -28,6 +34,48 @@ import type { RoomName } from "./room-kinds.js";
 export function rectInRoomBox(fr: BBox, b: RoomBox, slack: number = ROOM_CONTAINMENT_SLACK_MM): boolean {
   const m = Math.min(slack, fr.w / 2, fr.h / 2);
   return rectInsidePolygon({ x: fr.x + m, y: fr.y + m, w: fr.w - 2 * m, h: fr.h - 2 * m }, roomRing(b));
+}
+
+/** Whether the whole furniture outline lies on the floor. An edge touching a room vertex
+ *  may pass out through it, so read the intervals between those contacts as well. */
+export function outlineInRoomBox(
+  outline: readonly Point[],
+  box: RoomBox,
+  take: (reads: number) => boolean,
+): boolean | undefined {
+  const ring = box.poly;
+  if (!ring) {
+    if (!take(outline.length)) return undefined;
+    const slack = ROOM_CONTAINMENT_SLACK_MM;
+    return outline.every(
+      ({ x, y }) =>
+        x >= box.x - slack && x <= box.x + box.w + slack && y >= box.y - slack && y <= box.y + box.h + slack,
+    );
+  }
+  for (let i = 0; i < outline.length; i++) {
+    if (!take(4 * ring.length)) return undefined;
+    const a = outline[i]!;
+    const b = outline[(i + 1) % outline.length]!;
+    if (!pointInPolygon(a.x, a.y, ring)) return false;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const cuts: number[] = [0, 1];
+    for (let j = 0; j < ring.length; j++) {
+      const p = ring[j]!;
+      const q = ring[(j + 1) % ring.length]!;
+      if (segmentsProperlyCross(a, b, p, q)) return false;
+      if (distPointToSegment(p, a, b) > VERTEX_EPS) continue;
+      const t = Math.abs(dx) >= Math.abs(dy) ? (p.x - a.x) / dx : (p.y - a.y) / dy;
+      if (t > 0 && t < 1) cuts.push(t);
+    }
+    if (!take(cuts.length * (ring.length + 1 + Math.ceil(Math.log2(cuts.length))))) return undefined;
+    cuts.sort((p, q) => p - q);
+    for (let j = 1; j < cuts.length; j++) {
+      const t = (cuts[j - 1]! + cuts[j]!) / 2;
+      if (!pointInPolygon(a.x + dx * t, a.y + dy * t, ring)) return false;
+    }
+  }
+  return true;
 }
 
 /** As {@link isOpenAir}, but a winter garden, which can have a roof, is not: the overlay checks it for a

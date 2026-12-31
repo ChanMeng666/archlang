@@ -12,7 +12,7 @@ import { isDerivedWall, wallRef } from "../../wall-ref.js";
 import { backCandidateEdges, backEdgeForRotate, rotateForBackEdge, type RectEdge } from "../../analyze.js";
 import { rectOf } from "../../analyze/size-rect.js";
 import { backedEdgeList, wallBackedEdges } from "../../fixture-backing.js";
-import { rectInRoomBox } from "../../analyze/room-kind-checks.js";
+import { outlineInRoomBox, rectInRoomBox } from "../../analyze/room-kind-checks.js";
 import { frontClearanceRect, isAgainstWall } from "../../analyze/fixture-clearance.js";
 import type { D4 } from "../../algebra/d4.js";
 import { actOnQuarterTurn, inverse } from "../../algebra/d4-ops.js";
@@ -65,6 +65,7 @@ import { PAIR_WARNING_STEPS } from "../pair-steps.js";
 import { pairReads } from "../pair-steps.js";
 import { maxOf, minOf } from "../../many.js";
 import { pieceName, writtenLabel } from "../../element-name.js";
+import { clippedFootprintBounds } from "../../furniture-relation.js";
 
 /** File why {@link pairAllowance} stopped a rule, if it did. */
 export function filePairSkips(skip: LintContext["skip"], pairs: StoreyAllowance): void {
@@ -328,7 +329,10 @@ export const furnClearance: LintRule = {
       let beside: { piece: RFurniture; gap: number } | undefined;
       const blockers = frontBlockers(metered, f, clear, others, curved);
       for (const g of blockers) {
-        const rect = rectOf(g);
+        const poly = g.kind === "furniture" ? g.poly : undefined;
+        if (poly && !pairs.take(pairReads(8 * poly.length))) break;
+        const rect = poly ? clippedFootprintBounds(poly, zone, 2 * VERTEX_EPS) : rectOf(g);
+        if (!rect) continue;
         // So does it a column the fixture is drawn into.
         if (g.kind === "column" && drawnInto(f, g)) continue;
         // W_FURNITURE_OVERLAP already names this pair. Keep looking for a separate
@@ -505,7 +509,7 @@ export const fixtureBackToRoom: LintRule = {
     const reads = polyRooms.reduce((n, r) => n + r.poly!.length, backingReads(wallSegs.length));
     const pairs = pairAllowance(building.planSteps);
     for (const f of furniture) {
-      if (!orientationMatters(f.category)) continue;
+      if (f.poly || !orientationMatters(f.category)) continue;
       if (!pairs.take(pairReads(reads))) break;
       const cx = f.at.x + f.size.w / 2;
       const cy = f.at.y + f.size.h / 2;
@@ -585,8 +589,13 @@ export const fixtureWrongRoom: LintRule = {
       const rect = roomRects.get(f.room);
       if (!rect) continue;
       // Four point tests and four edge crossings per ring edge, then the name lookup on a miss.
-      if (!pairs.take(pairReads(8 * (rect.poly?.length ?? 4)))) break;
-      if (!rectInRoomBox(rectOf(f), rect)) {
+      const inside = f.poly
+        ? outlineInRoomBox(f.poly, rect, (reads) => pairs.take(pairReads(reads)))
+        : pairs.take(pairReads(8 * (rect.poly?.length ?? 4)))
+          ? rectInRoomBox(rectOf(f), rect)
+          : undefined;
+      if (inside === undefined) break;
+      if (!inside) {
         if (!pairs.take(PAIR_WARNING_STEPS + pairReads(rooms.length))) break;
         const name = pieceName(f);
         const declared = rooms.find((r) => r.id === f.room);

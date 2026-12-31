@@ -1632,6 +1632,16 @@ describe("V5: a handed family is built as the plan draws it", () => {
     expect(known.levels[0]?.furniture[0]?.asset).toBe("t0:piano");
   });
 
+  it("uses a plain block for an outlined piece and records the footprint approximation", () => {
+    const sc = scene(
+      "furniture island id=i polygon (500,500) (2500,500) (2500,1000) (1000,1000) (1000,2000) (500,2000)",
+    );
+    expect(sc.levels[0]?.furniture[0]).toMatchObject({ asset: "greybox", size: { w: 2_000_000, d: 1_500_000 } });
+    expect(sc.meta.assumptions).toContainEqual(
+      expect.objectContaining({ id: "i", rule: "furniture-polygon-as-bounding-block", value: "greybox" }),
+    );
+  });
+
   // Red-team N3, PR #463: only a piece handed at ITS size needs its reflection. A bicycle laid
   // along its width is greyed when that is unknown; one stood along its depth is symmetric there
   // and is built. `size` is the plan box: turned a quarter, a 600 x 1800 box is a piece 1800 wide

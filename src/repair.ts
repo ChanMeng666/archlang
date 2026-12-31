@@ -115,7 +115,7 @@ import { verticalsOf } from "./vertical.js";
 import { type ArrivingRun, arrivalRuns } from "./vertical-links.js";
 import { mergedLength, rectOverlapAmounts, rectsOverlap } from "./geometry/rect.js";
 import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "./geometry/door-rects.js";
-import { wallIntrusion, wallIntrusionDepth } from "./geometry/wall-intrusion.js";
+import { polygonWallIntrusionDepth, wallIntrusion, wallIntrusionDepth } from "./geometry/wall-intrusion.js";
 import {
   distPointToWallSegment,
   onWallReach,
@@ -124,10 +124,11 @@ import {
   type DoorSwing,
   type WallSegment,
 } from "./geometry.js";
-import { sectorIntersectsRect } from "./geometry/swing-overlap.js";
+import { sectorIntersectsRect, swingGapToPolygon } from "./geometry/swing-overlap.js";
 import { vecInCone } from "./geometry/swing-pair.js";
 import { costedOverlapIndex } from "./geometry/grid-index.js";
-import { pointInPolygon } from "./geometry/polygon.js";
+import { pointInPolygon, polygonsOverlap, rectRing, VERTEX_EPS } from "./geometry/polygon.js";
+import { clippedFootprintBounds } from "./furniture-relation.js";
 import { DEFAULT_RULESET, LINT_RULES, lint } from "./lint.js";
 import { type BuildingContext, buildLintContext, type LintContext } from "./lint/context.js";
 import { canonicalFixture } from "./elements/fixture-families.js";
@@ -756,6 +757,12 @@ function pushIntoRoom(fr: BBox, room: BBox, grid: number): { dx: number; dy: num
   return { dx: newX - fr.x, dy: newY - fr.y };
 }
 
+interface RepairFootprint {
+  id: string;
+  rect: BBox;
+  poly?: readonly Point[];
+}
+
 /** Separate `fr` from the earlier-placed piece it most overlaps, pushing it along the
  *  axis of least overlap away from that piece's centre. "ambiguous" when the centres
  *  coincide on the chosen axis; null when it overlaps nothing. `others` are the pieces
@@ -763,7 +770,7 @@ function pushIntoRoom(fr: BBox, room: BBox, grid: number): { dx: number; dy: num
  *  pair never chases itself), each with the id the change log/report names it by. */
 function computeOverlapPush(
   fr: BBox,
-  others: Array<{ id: string; rect: BBox }>,
+  others: RepairFootprint[],
   grid: number,
   own: OwnFrame | undefined,
 ): { dx: number; dy: number; hitId: string } | { ambiguous: true; hitId: string } | null {
@@ -775,6 +782,7 @@ function computeOverlapPush(
     const over = rectOverlapAmounts(fr, other.rect);
     const [ox, oy] = [exact(over.ox), exact(over.oy)];
     if (ox <= 1 || oy <= 1) continue;
+    if (other.poly && !clippedFootprintBounds(other.poly, fr)) continue;
     const area = ox * oy;
     if (!worst || area > worst.area) worst = { id: other.id, o: other.rect, ox, oy, area };
   }
@@ -831,7 +839,7 @@ interface FixCtx {
   /** The frame the piece's statement is written in, when a `place` carried it. The piece and every
    *  box and wall here are then measured from that instance's origin ({@link viewsOf}). */
   own?: OwnFrame;
-  earlier: Array<{ id: string; rect: BBox }>;
+  earlier: RepairFootprint[];
   walls: RWall[];
   landings: BBox[];
   swingHits: () => DoorSwing[] | null;
@@ -1422,6 +1430,7 @@ interface Occupant {
   span?: Span;
   /** Resolved rect — the live one when `piece` is set. */
   rect: BBox;
+  poly?: readonly Point[];
   rotate: number;
   room?: BBox;
   piece?: Piece;
@@ -1520,18 +1529,35 @@ function hardConflictsOf(
   const rect = (f: RFurniture): BBox => ({ x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h });
   const overlapSeen = (f: RFurniture, b: BBox): boolean => {
     const view = viewOf(f);
-    return rectsOverlap(view.rect(rect(f)), view.rect(b));
+    const target = view.rect(b);
+    if (!rectsOverlap(view.rect(rect(f)), target)) return false;
+    if (!f.poly) return true;
+    const hit = clippedFootprintBounds(f.poly.map(view.point), target);
+    return hit !== null && rectsOverlap(hit, target);
   };
   const inSwing = (f: RFurniture, leaves: readonly DoorSwing[]): boolean => {
     const view = viewOf(f);
     const fr = view.rect(rect(f));
-    return leaves.some((leaf) => sectorIntersectsRect(view.swing(leaf), fr, DEFAULT_RULESET.swingClearanceMm));
+    const clearance = DEFAULT_RULESET.swingClearanceMm;
+    let poly: Point[] | undefined;
+    return leaves.some((leaf) => {
+      const seen = view.swing(leaf);
+      if (!sectorIntersectsRect(seen, fr, clearance)) return false;
+      if (!f.poly) return true;
+      poly ??= f.poly.map(view.point);
+      const gap = swingGapToPolygon(seen, poly);
+      return gap === 0 || gap + VERTEX_EPS < clearance;
+    });
   };
   for (let i = 0; i < furniture.length; i++)
     for (let j = i + 1; j < furniture.length; j++) {
       const a = furniture[i]!;
       const b = furniture[j]!;
-      if (!collidesInPlan(a.category, b.category) || !overlapSeen(a, rect(b))) continue;
+      if (!collidesInPlan(a.category, b.category)) continue;
+      if (a.poly || b.poly) {
+        if (!rectsOverlap(rect(a), rect(b))) continue;
+        if (!polygonsOverlap(a.poly ?? rectRing(rect(a)), b.poly ?? rectRing(rect(b)), VERTEX_EPS)) continue;
+      } else if (!overlapSeen(a, rect(b))) continue;
       const [p, q] = a.id < b.id ? [a.id, b.id] : [b.id, a.id];
       out.set(`overlap|${p}|${q}`, { refs: [p, q], would: (me) => `overlap "${me === p ? q : p}"` });
     }
@@ -1542,7 +1568,9 @@ function hardConflictsOf(
   let short = false;
   for (const f of columns.length > 0 ? furniture : []) {
     if (isUnderlay(f.category)) continue;
-    const hit = take(pairReads(columns.length)) ? columns.filter((c) => intoColumn(rect(f), c)) : null;
+    const hit = take(pairReads(columns.length))
+      ? columns.filter((c) => intoColumn(rect(f), c) && (!f.poly || overlapSeen(f, c.rect)))
+      : null;
     short = hit === null || !take(PAIR_WARNING_STEPS * hit.length);
     if (short) break;
     for (const c of hit!) drawn.push([f, c.column]);
@@ -1557,7 +1585,14 @@ function hardConflictsOf(
       read = { walls: seen, segs: seen.flatMap((w) => segmentsOfWall(w)), openings: seen.flatMap((w) => w.openings) };
     const { segs, openings } = read;
     const fr = view.rect(rect(f));
-    if (segs.some((s) => wallIntrusionDepth(fr, s, openings) > SLACK_MM))
+    const poly = f.poly?.map(view.point);
+    if (
+      segs.some(
+        (s) =>
+          (poly ? polygonWallIntrusionDepth(poly, fr, s, openings, chargeSteps) : wallIntrusionDepth(fr, s, openings)) >
+          SLACK_MM,
+      )
+    )
       out.set(`wall|${f.id}`, { refs: [f.id], would: intoWall });
   }
   // A door on a stair landing stands above the pieces on the floor.
@@ -1599,11 +1634,15 @@ function opensClear(
   stored: (r: BBox) => boolean,
   view: OriginView,
 ): boolean {
-  const rects = furniture
-    .filter((f) => !isServiceCounter(f.category))
-    .map((f) => ({ x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h }))
-    .filter((r) => !stored(r))
-    .map(view.rect);
+  const landing = doorLandingRect(o, DEFAULT_RULESET.doorwayLandingMm);
+  if (!landing) return false;
+  const rects = furniture.flatMap((f) => {
+    if (isServiceCounter(f.category)) return [];
+    const rect = { x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h };
+    if (stored(rect)) return [];
+    const hit = f.poly && rectsOverlap(rect, landing) ? clippedFootprintBounds(f.poly, landing) : rect;
+    return hit ? [view.rect(hit)] : [];
+  });
   return openingBlock(view.hosted(o), DEFAULT_RULESET.doorwayLandingMm, rects)?.blocked === false;
 }
 
@@ -2852,6 +2891,7 @@ function placementChecks(ir: ResolvedPlan, standing: RFurniture[], stairs: reado
       category: rf.category,
       ...(rf.span && !rf._file ? { span: rf.span } : {}),
       rect: { x: rf.at.x, y: rf.at.y, w: rf.size.w, h: rf.size.h },
+      ...(rf.poly ? { poly: rf.poly } : {}),
       rotate: rf.rotate ?? 0,
       ...(room ? { room } : {}),
     };
@@ -2860,10 +2900,14 @@ function placementChecks(ir: ResolvedPlan, standing: RFurniture[], stairs: reado
    *  ({@link collidesInPlan}, the predicate `W_FURNITURE_OVERLAP` reads), at its live position —
    *  what the piece yields to. A sofa does not yield to the rug under it, nor a wall-hung TV to
    *  the sideboard under it: lint reads neither pair as an overlap, so the mover must not either. */
-  const earlierThan = (ord: number, category: string, view: OriginView): Array<{ id: string; rect: BBox }> =>
+  const earlierThan = (ord: number, category: string, view: OriginView): RepairFootprint[] =>
     occupants
       .filter((o) => o.ord < ord && collidesInPlan(category, o.category))
-      .map((o) => ({ id: o.ref, rect: view.rect(rectOfOccupant(o)) }));
+      .map((o) => ({
+        id: o.ref,
+        rect: view.rect(rectOfOccupant(o)),
+        ...(o.poly ? { poly: o.poly.map(view.point) } : {}),
+      }));
   /** What {@link nextFix} reads round a piece of `category` standing at `at` on the plan, in the view
    *  of the instance that draws it. */
   const around = (
@@ -2894,6 +2938,7 @@ function placementChecks(ir: ResolvedPlan, standing: RFurniture[], stairs: reado
     return true;
   };
   const problem = (o: Occupant): string | null => {
+    if (o.poly) return null; // The final lint pass reports conflicts on fixed outlines.
     const fr = rectOfOccupant(o);
     const rf = standing[o.ord]!;
     const own = rf._instance !== undefined ? frames.get(rf._instance) : undefined;
@@ -3236,7 +3281,8 @@ function repairStorey(
           (o) =>
             o.ord === p.ord ||
             !collidesInPlan(p.f.category, o.category) ||
-            !rectsOverlap(r, view.rect(rectOfOccupant(o))),
+            !rectsOverlap(r, view.rect(rectOfOccupant(o))) ||
+            (o.poly !== undefined && !clippedFootprintBounds(o.poly.map(view.point), r)),
         ) &&
         (home === undefined || rectInRoomBox(r, home))
       );
@@ -3542,7 +3588,11 @@ function repairStorey(
     if (isUnderlay(o.category)) continue;
     if (!take(pairReads(columnsStanding.length))) break;
     const r = rectOfOccupant(o);
-    const [first, ...more] = new Set(columnsStanding.filter((p) => intoColumn(r, p)).map((p) => p.column));
+    const [first, ...more] = new Set(
+      columnsStanding
+        .filter((p) => intoColumn(r, p) && (!o.poly || clippedFootprintBounds(o.poly, p.rect)))
+        .map((p) => p.column),
+    );
     if (first !== undefined)
       note(
         o.id,

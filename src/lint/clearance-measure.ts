@@ -28,6 +28,7 @@ import {
   stripRect,
   type DeclaredWorld,
   clipToRect,
+  clippedFootprintBounds,
   type Strip,
 } from "../furniture-relation.js";
 import { measureStrip, measureStripToColumns } from "../furniture-strips.js";
@@ -45,7 +46,7 @@ import { approachGapMm, distPointToRect, shortfall, WALL_COLLISION_SLACK_MM } fr
 import { pairReads } from "./pair-steps.js";
 import { behindCloset, storedBehind } from "./reach-in-closet.js";
 import { approachColumns } from "./standing-columns.js";
-import { polygonBounds, RING_READS_PER_STEP, rectRing, VERTEX_EPS } from "../geometry/polygon.js";
+import { RING_READS_PER_STEP, rectRing, VERTEX_EPS } from "../geometry/polygon.js";
 import { maxOf, minOf } from "../many.js";
 import { pieceName } from "../element-name.js";
 
@@ -80,11 +81,17 @@ export function piecesInApproach(
   if (!landing) return [];
   const gapOf = gapInto(d, depth);
   return ctx.furniture.flatMap((piece) => {
-    const r = rectOf(piece);
-    return counts(piece) && rectsOverlap(landing, r) && !storedBehind(ctx, d, r)
-      ? [{ piece, short: shortfall(depth, gapOf(r)) }]
-      : [];
+    const hit = counts(piece) ? approachHit(ctx, d, piece, landing) : null;
+    return hit ? [{ piece, short: shortfall(depth, gapOf(hit)) }] : [];
   });
+}
+
+function approachHit(ctx: LintContext, d: RDoor | ROpening, piece: RFurniture, landing: BBox): BBox | null {
+  const box = rectOf(piece);
+  if (!rectsOverlap(landing, box) || storedBehind(ctx, d, box)) return null;
+  if (!piece.poly) return box;
+  chargeSteps(8 * piece.poly.length);
+  return clippedFootprintBounds(piece.poly, landing);
 }
 
 /** The parts of columns in `landing`, the approach of `d`, but for one in the room behind a reach-in closet
@@ -124,15 +131,8 @@ export function blockedApproach(
   if (column) return { ...column, depth, short: shortfall(depth, column.gap) };
   if (raised) return null;
   for (const piece of furniture) {
-    const box = rectOf(piece);
-    if (!counts(piece) || !rectsOverlap(landing, box) || storedBehind(ctx, d, box)) continue;
-    let hit = box;
-    if (piece.poly) {
-      chargeSteps(piece.poly.length * 4);
-      const clipped = clipToRect(piece.poly, landing);
-      if (Math.abs(area2(clipped)) <= VERTEX_EPS) continue;
-      hit = polygonBounds(clipped);
-    }
+    const hit = counts(piece) ? approachHit(ctx, d, piece, landing) : null;
+    if (!hit) continue;
     const gap = gapOf(hit);
     return { blocker: piece, depth, gap, short: shortfall(depth, gap) };
   }

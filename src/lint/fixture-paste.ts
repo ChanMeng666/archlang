@@ -54,7 +54,7 @@ import { doorLeaves, segmentsOfWall, type WallSegment } from "../geometry.js";
 import { arcOffset, arcPointAt, arcSteps } from "../geometry/arc.js";
 import { sectorIntersectsRect } from "../geometry/swing-overlap.js";
 import { intoColumn } from "../analyze/column-inside.js";
-import { pointInPolygon, polygonArea, polygonBounds, RING_READS_PER_STEP, VERTEX_EPS } from "../geometry/polygon.js";
+import { pointInPolygon, polygonArea, RING_READS_PER_STEP, VERTEX_EPS } from "../geometry/polygon.js";
 import { roomRing } from "../geometry/room-ring.js";
 import { type BBox, rectOverlapAmounts, rectsOverlap } from "../geometry/rect.js";
 import { doorLandingRect } from "../geometry/door-rects.js";
@@ -63,7 +63,14 @@ import type { RColumn, RDoor, RFurniture, ROpening, RRoom } from "../ir.js";
 import { fmt2, snapToGrid } from "../num-format.js";
 import { backEdgeOfDeg } from "../algebra/d4.js";
 import { hasColumnBox } from "../plugin-shape.js";
-import { clearStrips, clipToRect, polygonStandoff, type Strip, wallBody } from "../furniture-relation.js";
+import {
+  clearStrips,
+  clipToRect,
+  clippedFootprintBounds,
+  polygonStandoff,
+  type Strip,
+  wallBody,
+} from "../furniture-relation.js";
 import {
   aboveAt,
   bedHead,
@@ -545,10 +552,10 @@ function inFront<T extends FrontOf>(
   const zone = frontClearanceRect(f, clear);
   let rect = rectOf(g);
   if (g.poly && rectsOverlap(zone, rect)) {
-    if (!takeFront(ctx, readSteps(g.poly.length))) return false;
-    const clipped = clipToRect(g.poly, zone);
-    if (polygonArea(clipped) <= VERTEX_EPS) return false;
-    rect = polygonBounds(clipped);
+    if (!takeFront(ctx, readSteps(8 * g.poly.length))) return false;
+    const hit = clippedFootprintBounds(g.poly, zone, 2 * VERTEX_EPS);
+    if (!hit) return false;
+    rect = hit;
   }
   const { ox, oy } = rectOverlapAmounts(zone, rect);
   if (ox <= 0 || oy <= 0) return false; // before any catalogue lookup: most pairs stand apart
