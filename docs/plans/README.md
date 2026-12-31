@@ -17,7 +17,7 @@ Multi-session plans. Start with `npm run -s lookup -- next` or pass exact card, 
 | `borrow-archify-section/` | What to learn from archify and archlang-section (BW cards) | BW cards in this plan’s README |
 | `modularity-and-flywheel.md` | Package splits, arc-wall defects, jurisdiction data, a content-free diagnostics flywheel | MX cards in this file |
 | `hosted-export.md` | A hosted DXF download URL, wording of public tool descriptions, a time-boxed PDF test | RM9.38 to RM9.40 in `product-roadmap/` |
-| `public-surfaces/` | Playground, docs home and README rework | closed: `3d.md` is still read by a test |
+| `public-surfaces/` | Playground, docs home and README rework; now who it is for and why (`value-first.md`) | RM9.870 to RM9.878 in `product-roadmap/` |
 | `archlang-3d/` | A pointer to the archived 3D programme | archived: plan and ADR drafts are in the lab |
 | `showcase-redesign/` | Redraw every public example and 3D preview from one showcase set (`examples/showcase/`); product problems found while drawing it (cards SR7.x) | SR7.x details in § 4a, scheduling in `product-roadmap/` |
 
