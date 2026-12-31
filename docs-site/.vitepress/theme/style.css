@@ -155,7 +155,7 @@
    follow with no edit here.
 
    GLOBAL rather than scoped on purpose: both call sites (CompileSeam.vue's
-   typing pane and components/ArchLive.vue's editor underlay) render the HTML
+   plan text and components/ArchLive.vue's editor underlay) render the HTML
    through `v-html`, and Vue stamps no data-v attribute on v-html children — a
    scoped rule could only reach them through :deep(), in two places instead of
    one. The weld between this list and what the tokenizer can emit is

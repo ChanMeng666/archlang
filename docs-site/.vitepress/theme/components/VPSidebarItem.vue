@@ -23,7 +23,7 @@
   Reapply these overrides when updating the upstream component.
 -->
 <script setup lang="ts">
-import { VPLink, type DefaultTheme } from 'vitepress/theme'
+import { VPLink, type DefaultTheme } from 'vitepress/theme-without-fonts'
 import { computed, watch } from 'vue'
 import { useSidebarControl } from 'vitepress/dist/client/theme-default/composables/sidebar.js'
 
