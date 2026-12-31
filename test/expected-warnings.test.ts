@@ -180,7 +180,7 @@ describe("a second expect on one element", () => {
   const refusal = (first: string) =>
     `An element takes only one \`expect\` prefix, and this element already expects ${first}`;
   const hint =
-    "Keep one `expect` and delete the rest. The other warning still fails strict validation: change the plan so it clears.";
+    "Keep one `expect` and delete the rest. If this element has another warning, strict validation fails until you change the plan to clear it.";
   const host = "wall id=w exterior thickness 200 {(0,0) (6000,0)}";
   /** What stands before the element, and the element, for every kind that can take a prefix. */
   const elements: Record<string, readonly [head: string, element: string]> = {

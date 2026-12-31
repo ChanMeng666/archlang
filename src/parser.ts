@@ -2976,7 +2976,7 @@ class Parser {
           `An element takes only one \`expect\` prefix, and this element already expects ${code.value}`,
           target,
           {
-            hint: "Keep one `expect` and delete the rest. The other warning still fails strict validation: change the plan so it clears.",
+            hint: "Keep one `expect` and delete the rest. If this element has another warning, strict validation fails until you change the plan to clear it.",
           },
         );
       this.#fail(`Expected a valid target for ${code.value}`, target, { hint: expectationTargetHint(code.value) });
