@@ -19,6 +19,7 @@ interface Job {
   who: string;
   gets: string;
   limit: string;
+  homeLimit?: string;
   picture: Picture & { alt: string; narrow: Picture };
   examples: { text: string; url: string; authorOf?: string }[];
   community: string[];
@@ -80,6 +81,11 @@ suite("the five jobs (site-shared/jobs.json)", () => {
         "Your own element or drawing sheet, without a fork (your own copy of ArchLang to maintain).",
         "Independent packages, not reviewed.",
       ],
+    ]);
+    // Two jobs read stronger without their limit, so the home card, which has no limit line, says it in few words.
+    expect(JOBS.jobs.flatMap((j) => (j.homeLimit ? [[j.id, j.homeLimit]] : []))).toEqual([
+      ["app", "Your AI or your product decides the rooms; ArchLang draws and checks them."],
+      ["website", "On a built site, it changes at the next build."],
     ]);
     expect(JOBS.notFor).toBe(
       "A one-off sketch is quicker by hand; for permit drawings, BIM or photographs of a finished room, use another tool.",
@@ -144,6 +150,44 @@ suite("the five jobs (site-shared/jobs.json)", () => {
     expect(scale).toEqual(["W_SCALE_WITHOUT_PAPER"]);
     const wider = change(flat, line[1]!, line[1]!.replace(line[2]!, line[3]!));
     expect(clean(wider, scale)).not.toBe(clean(flat, scale));
+
+    // The text to give an AI describes a flat that can be drawn: its rooms, as it places them, with its doors
+    // and windows and the walls the renovation steps use, have the sizes it lists, and lint asks for no more
+    // than the bathroom's fixtures.
+    const brief = job("property").steps[2]!.code!;
+    const sizes = [...brief.matchAll(/^- (\w+): (\d+) x (\d+)$/gm)].map((m) => [m[1]!, +m[2]!, +m[3]!] as const);
+    expect(sizes.map(([name]) => name)).toEqual(["Living", "Bedroom", "Hall", "Bathroom"]);
+    // An AI told less puts openings where it likes and fills the bathroom: the text says what to leave alone.
+    expect(brief).toContain("Add no rooms, doors, windows or furniture that I have not listed.");
+    expect(brief).toContain("how far along its wall each door and window is: tell me what you used.");
+    // `place` below is these three lines, in ArchLang.
+    expect(/Which rooms touch:\n([\s\S]+?)\n\n/.exec(brief)![1]!.split("\n")).toEqual([
+      "- Bedroom is to the right of Living.",
+      "- Hall is below Living.",
+      "- Bathroom is below Bedroom and to the right of Hall.",
+    ]);
+    const place = ["at (0,0)", "right-of Living align top", "below Living align left", "right-of Hall align top"];
+    const wide = (words: RegExp) => +words.exec(brief)![1]!;
+    // Each room has an outer and a shared wall on both axes: 100 and 50 of it lie inside its `size`.
+    const asked = [
+      'plan "Brief" {',
+      ...sizes.map(([name, w, d], i) => {
+        const uses = ["living", "bedroom", "hall", "bath"][i];
+        return `  room id=${name} ${place[i]} size ${w + 150}x${d + 150} label "${name}" uses ${uses}`;
+      }),
+      "  walls from rooms exterior 200 partition 100",
+      `  door on Hall.bottom at 1000 from start width ${wide(/from outside into Hall, (\d+) wide/)}`,
+      `  door between Hall and Living at 1000 from start width ${wide(/between Hall and Living, (\d+) wide/)}`,
+      `  door between Living and Bedroom at 2600 from start width ${wide(/between Living and Bedroom, (\d+) wide/)}`,
+      `  door between Hall and Bathroom at 900 from start width ${wide(/between Hall and Bathroom, (\d+) wide/)}`,
+      `  window on Living.top at 2000 from start width ${wide(/Living, top wall, (\d+) wide/)}`,
+      `  window on Bedroom.top at 1800 from start width ${wide(/Bedroom, top wall, (\d+) wide/)}`,
+      "}",
+    ].join("\n");
+    clean(asked, ["W_ROOM_NO_FIXTURE"]);
+    expect(core.describe(asked).rooms.map((r) => r.net_area_m2)).toEqual(
+      sizes.map(([, w, d]) => expect.closeTo((w * d) / 1e6, 2)),
+    );
 
     const [, paste, wall, next] = job("renovation").steps;
     const home = paste!.code!;

@@ -73,6 +73,26 @@
   margin-right: var(--vp-offset, calc(50% - 50vw));
 }
 
+/* A phone: less paper between the bands, and no Topics row, because the footer right below it lists the
+   same five links (topics.ts; RM9.880). */
+@media (max-width: 767px) {
+  .VPHome .vp-doc .same-source,
+  .VPHome .vp-doc .why,
+  .VPHome .vp-doc .how,
+  .VPHome .vp-doc .built-with,
+  .VPHome .vp-doc .home-gallery,
+  .VPHome .vp-doc .isisnt,
+  .VPHome .vp-doc .start-here {
+    padding-top: 26px;
+  }
+  .VPHome .vp-doc .topics {
+    display: none;
+  }
+  .VPContent.is-home .VPHome {
+    margin-bottom: 24px;
+  }
+}
+
 /* A doc page's h2 is a dimension line with witness ticks (doc-pages.css); the landing
    sections draw their own headings, so the ticks would float alone above each one. */
 .VPHome .vp-doc h2::before,

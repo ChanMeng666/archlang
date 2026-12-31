@@ -1,12 +1,12 @@
-# A 35 m² garden loft — the plan the docs home page reads its own facts from.
+# A 35 m² garden loft: shown on the examples page of the docs site and in the playground.
 #
-# Deliberately the smallest plan worth DESCRIBING: three rooms, so `describe()`'s room
-# table fits in a band beside the drawing, but a real one — a kitchen run with a wall
-# behind it, a bath with three fixtures, a door into every room. `scale 1:50` is
-# annotation here (there is no `paper` block), which is what a web page wants: the
-# caption says 1:50 and the SVG scales to whatever box it is dropped into. Nothing but
-# the walls carries a coordinate — openings are pinned to a run along a named wall and
-# fixtures resolve against their room or the wall behind them.
+# A small plan with a full describe() report: three rooms, a kitchen run with a wall
+# behind it, a bath with three fixtures, a door into every room. There is no `paper`
+# block, so `scale 1:50` sets no sheet scale: the title block says NOT TO SCALE, and the
+# SVG scales to whatever box it is dropped into, which is what a web page wants. Walls
+# and rooms carry coordinates; doors and windows are pinned to a run along a named wall,
+# and fixtures resolve against their room or the wall behind them, so moving a wall
+# moves each opening and fixture it holds.
 plan "Garden Loft" {
   units mm
   grid 50

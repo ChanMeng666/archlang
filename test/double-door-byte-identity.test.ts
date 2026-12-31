@@ -239,7 +239,7 @@ const MAIN_SOURCES: [path: string, payload: string, source: string, undo: [branc
   [
     "examples/garden-loft.arch",
     "bbad4083970424309f87e6aecbfdead523e5ef183dfca714b8e13c0a66ddc9a7", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 6cbb83a3). RM9.299: fridge redrawn (was f007f564). net room stamps and basis note (was dc48ea98); CV13 (was 869e2d6a): example source edited (chairs added)
-    "f38979fb0d254c94527e2bdc97b3aace3e8391e0a3e1fe929da7dc6e7df5adb4", // CV13 (was e5124b3f): example source edited (chairs added)
+    "90745712a9acd32053f024d8a55d9c7e134df43163a320508486b48c3ee6bf28", // RM9.880: the comment that opens the example corrected at the same length, and this digest is the source text's own; the payload above is unchanged (was f38979fb). CV13 (was e5124b3f): example source edited (chairs added)
     [
       // RM9.438: undo the basin's move off the shower first, so the rows below rebuild the same source.
       [

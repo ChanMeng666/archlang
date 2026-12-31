@@ -296,6 +296,11 @@ onBeforeUnmount(() => observer?.disconnect());
   margin: 8px 0 0;
   font-size: 14.5px;
 }
+@media (max-width: 720px) {
+  .same-source__links {
+    line-height: 1.5;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .same-source__fig--3d:not([data-state="poster"]):not([data-state="failed"]) .same-source__poster {
     transition: none;
