@@ -428,7 +428,11 @@ export function siteMarkdown(src, deps) {
     const heading = plain(pull(vue, /<h2 id="jobs-title"[^>]*>([\s\S]*?)<\/h2>/, "JobCards' heading")[1]);
     const labels = [...vue.matchAll(/<p class="job__label">([^<]+)<\/p>/g)].map((m) => m[1]);
     if (labels.length !== 2) throw new Error("site-markdown: JobCards' two list labels changed shape");
-    const foldTitle = pull(vue, /<details v-if="job\.id === 'app'"[^>]*>\s*<summary>([^<]+)<\/summary>/, "JobCards' fold")[1];
+    const foldTitle = pull(
+      vue,
+      /<details v-if="job\.id === 'app'"[^>]*>\s*<summary>([^<]+)<\/summary>/,
+      "JobCards' fold",
+    )[1];
     const detail = plain(
       pull(vue, /<p class="job__detail">([\s\S]*?)<\/p>/, "JobCards' detail")[1].replace(
         /<a href="([^"]+)">([^<]+)<\/a>/g,
@@ -696,7 +700,8 @@ export function siteMarkdown(src, deps) {
     );
     // The three ways on. The first moves a control on the page, so the copy names what it changes.
     const actions = [...vue.matchAll(/<a class="action" href="([^"]+)">([^<]+)<\/a>/g)];
-    if (actions.length !== 2) throw new Error(`site-markdown: found ${actions.length} of 2 hero links in CompileSeam.vue`);
+    if (actions.length !== 2)
+      throw new Error(`site-markdown: found ${actions.length} of 2 hero links in CompileSeam.vue`);
     // The hero is the plan sync-docs read and checked (HOME_PROOFS.hero), injected rather than re-read
     // here, so the copy says exactly what the page shows; its finding is lint()'s own.
     if (!hero) throw new Error("site-markdown: the home page needs the hero sync-docs chose (deps.hero)");

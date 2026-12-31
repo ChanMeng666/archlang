@@ -7,8 +7,8 @@ plan "Small flat" {
   scale 1:125
   dims auto rooms
 
-  room id=living at (0,0) size 3600x3200 label "Living" uses living
-  room id=bedroom right-of living size 2700x3200 label "Bedroom" uses bedroom
+  room id=living at (0,0) size 3600x3200 label "Living"
+  room id=bedroom right-of living size 2700x3200 label "Bedroom"
   walls from rooms exterior 200 partition 100
 
   door on living.bottom at center width 900

@@ -150,7 +150,9 @@ onBeforeUnmount(() => {
 
       <!-- SHEET WORLD: the plan, its two controls, what the compiler says, and its text -->
       <div class="pane pane--sheet">
-        <div id="hero-plan" ref="planEl" class="sheet">
+        <div class="sheet">
+          <!-- What "See it move" brings into view: the drawing, the controls and the message. -->
+          <div id="hero-plan" ref="planEl" class="sheet__live">
           <div class="sheet__title">
             <span>{{ facts.plan }}</span
             ><span>{{ count(facts.totals.rooms, "room") }}</span
@@ -185,8 +187,10 @@ onBeforeUnmount(() => {
                 @keydown="stopDemo"
               />
             </label>
-            <button type="button" class="door" :disabled="!mounted" @click="toggleDoor">
-              {{ door ? "Take out the bedroom door" : "Put the bedroom door back" }}
+            <button type="button" class="door-toggle" :disabled="!mounted" @click="toggleDoor">
+              <!-- Both labels share one cell, so the button keeps its size; one of them shows. -->
+              <span :class="{ off: !door }">Take out the bedroom door</span>
+              <span :class="{ off: door }">Put the bedroom door back</span>
             </button>
           </div>
 
@@ -195,6 +199,7 @@ onBeforeUnmount(() => {
             <span class="verdict__text">{{ verdict }}</span>
           </p>
           <p class="visually-hidden" aria-live="polite">{{ said }}</p>
+          </div>
 
           <pre class="code" :aria-label="`The plan's text, ${PLAN.id}.arch`" tabindex="0"><code v-html="code"></code></pre>
           <!-- eslint-enable vue/no-v-html -->
@@ -225,6 +230,7 @@ onBeforeUnmount(() => {
           </div>
 
           <p class="hero-links">
+            <a href="/start">New here? Get a floor plan from your AI&nbsp;→</a>
             <a :href="NO_INSTALL.playground.url" target="_blank" rel="noopener">Or open a plan in the playground&nbsp;↗</a>
             <a href="#ways-in">claude.ai, VS Code and the rest&nbsp;↓</a>
           </p>
@@ -302,6 +308,9 @@ onBeforeUnmount(() => {
   letter-spacing: -0.02em;
   line-height: 1.05;
   font-size: clamp(2.1rem, 3.6vw, 2.9rem);
+  /* The three lines the site's font sets it in, kept while a narrower fallback font shows, so nothing
+     under it moves when the font arrives. */
+  min-height: 3.15em;
   color: var(--src-fg);
 }
 .category {
@@ -489,6 +498,9 @@ onBeforeUnmount(() => {
   background: var(--paper-panel);
   border: 1px solid var(--hairline);
   box-shadow: 0 1px 0 var(--hairline), 0 18px 40px -24px rgb(28 36 48 / 35%);
+}
+.sheet__live {
+  position: relative;
   scroll-margin-block: calc(var(--vp-nav-height, 64px) + 8px) 8px;
 }
 .sheet__title {
@@ -568,7 +580,15 @@ onBeforeUnmount(() => {
   outline: 2px solid var(--redline);
   outline-offset: 2px;
 }
-.door {
+.door-toggle span {
+  grid-area: 1 / 1;
+}
+.door-toggle .off {
+  visibility: hidden;
+}
+.door-toggle {
+  display: grid;
+  place-items: center;
   min-height: 44px;
   padding: 6px 12px;
   border: 1px solid var(--src-rule);
@@ -582,10 +602,10 @@ onBeforeUnmount(() => {
   cursor: pointer;
   transition: border-color var(--dur-press) var(--ease-out);
 }
-.door:hover:not(:disabled) {
+.door-toggle:hover:not(:disabled) {
   border-color: var(--redline);
 }
-.door:focus-visible {
+.door-toggle:focus-visible {
   outline: 2px solid var(--redline);
   outline-offset: 2px;
 }
@@ -595,7 +615,8 @@ onBeforeUnmount(() => {
   grid-template-columns: auto minmax(0, 1fr);
   align-items: baseline;
   gap: 10px;
-  min-height: calc(2 * 1.4 * 14px + 16px);
+  box-sizing: border-box;
+  min-height: calc(2 * 1.4 * 14px + 17px);
   margin: 0;
   padding: 8px 14px;
   border-top: 1px solid var(--hairline);
@@ -686,6 +707,7 @@ onBeforeUnmount(() => {
   }
   .headline {
     font-size: 1.75rem;
+    min-height: 0;
   }
   .category {
     margin-top: 8px;
@@ -726,9 +748,23 @@ onBeforeUnmount(() => {
   }
 }
 
+/* The headline takes three lines from here down, as on a wide screen. */
+@media (max-width: 400px) {
+  .headline {
+    min-height: 3.15em;
+  }
+}
+
+/* A very narrow phone: the message needs a third line. */
+@media (max-width: 379px) {
+  .verdict {
+    min-height: calc(3 * 1.4 * 14px + 17px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .action,
-  .door,
+  .door-toggle,
   .primary--chatgpt {
     transition: none;
   }

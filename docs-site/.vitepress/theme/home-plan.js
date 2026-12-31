@@ -18,7 +18,7 @@ const DOOR = /^ {2}door between living and bedroom\b[^\n]*$/m;
  * keeps its place while a size changes: the walls and the dimension lines of the widest state. The
  * north arrow and the scale bar lie wholly outside it.
  */
-export const FRAME = { x: -1700, y: -350, width: 9350, height: 5300 };
+export const FRAME = { x: -1700, y: -350, width: 9600, height: 5300 };
 
 /**
  * What the source says as written: the room's width and name.

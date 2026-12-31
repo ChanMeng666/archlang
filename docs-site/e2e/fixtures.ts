@@ -86,19 +86,17 @@ export function tableRowCount(table: string): number {
   return (block?.[1] ?? "").split("\n").filter((l) => /^\s*\["/.test(l)).length;
 }
 
-/** The home hero as sync-docs.mjs chose and emitted it (HOME_PROOFS.hero, with its fallbacks). */
+/** The home hero's plan as sync-docs.mjs checked and emitted it (HOME_PROOFS.hero). */
 export interface HomeHero {
   id: string;
-  model: string | null;
-  brief: string | null;
+  file: string;
   source: string;
   link: string;
 }
 
 /**
  * `HOME.hero` out of the GENERATED `docs-site/.vitepress/theme/home-data.js` that the built site
- * was made from. The hero shows an agent-gallery pair, and the gallery is not pinned corpus, so the
- * suite compares the page with what the build emitted, never with the gallery's own files.
+ * was made from.
  */
 export function homeHero(): HomeHero {
   return homeData<{ hero: HomeHero }>().hero;

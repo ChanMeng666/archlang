@@ -347,7 +347,7 @@ describe("arrived", () => {
 function docsBuild(hash: string, second = "showcase"): Files {
   const map = JSON.stringify({ "index.md": hash, [`${second}.md`]: hash });
   const html = (slug: string) =>
-    `An interface, not just an image.<script type="module" src="/assets/app.${hash}.js"></script>` +
+    `A declarative language for floor plans.<script type="module" src="/assets/app.${hash}.js"></script>` +
     `<link rel="modulepreload" href="/assets/${slug}.md.${hash}.lean.js">` +
     `<link rel="preload stylesheet" href="/assets/style.${hash}.css" as="style">` +
     `<link href="/assets/hint.${hash}.woff2" rel="preload" as="font">` +
@@ -1073,7 +1073,7 @@ describe("docs smoke during a deploy", () => {
   const module = `<script type="module" src="${entry}"></script>`;
   const preload = `<link href='${chunk}' rel='modulepreload'>`;
   const page = (tags: string) =>
-    new Response(`An interface, not just an image.${tags}`, { headers: { "content-type": "text/html" } });
+    new Response(`A declarative language for floor plans.${tags}`, { headers: { "content-type": "text/html" } });
   const js = () => new Response("0", { headers: { "content-type": "text/javascript" } });
   const missing = () => new Response("", { status: 404, headers: { "cf-ray": "abc-ORD", "cf-cache-status": "HIT" } });
   const run = (path: string) =>
