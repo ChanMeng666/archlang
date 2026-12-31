@@ -40,7 +40,16 @@ import {
   type WallSegment,
 } from "../geometry.js";
 import type { BBox } from "../geometry/rect.js";
-import { clipHalfPlane, pointInPolygon } from "../geometry/polygon.js";
+import {
+  clipHalfPlane,
+  pointInPolygon,
+  polygonArea,
+  polygonBounds,
+  polygonLabelPoint,
+  polygonSelfIntersects,
+  rectInsidePolygon,
+  VERTEX_EPS,
+} from "../geometry/polygon.js";
 import {
   defaultFootprint,
   drawingSpec,
@@ -112,6 +121,70 @@ function isMirrorClause(ctx: ParseCtx): boolean {
   return after !== "equals" && after !== "lparen";
 }
 
+function resolveFootprint(
+  n: FurnitureNode,
+  points: NonNullable<FurnitureNode["polygon"]>,
+  ctx: ResolveCtx,
+): RFurniture {
+  chargeSteps(points.length * 4);
+  const poly: Point[] = [];
+  const same = (a: Point, b: Point): boolean => Math.abs(a.x - b.x) < VERTEX_EPS && Math.abs(a.y - b.y) < VERTEX_EPS;
+  for (const expr of points) {
+    const p = ctx.snapPt(ctx.evalPt(expr));
+    const previous = poly.at(-1);
+    if (!previous || !same(previous, p)) poly.push(p);
+  }
+  if (poly.length > 1 && same(poly[0]!, poly.at(-1)!)) poly.pop();
+  const noArea = poly.length < 3 || polygonArea(poly) <= VERTEX_EPS;
+  const selfIntersects = polygonSelfIntersects(poly);
+  if (selfIntersects || noArea) {
+    ctx.diag({
+      severity: "error",
+      code: "E_FURN_POLYGON",
+      message: selfIntersects
+        ? `Furniture "${ctx.id}" has a self-intersecting footprint`
+        : `Furniture "${ctx.id}" needs a footprint with at least three non-collinear vertices`,
+      span: n.span,
+    });
+  }
+  const b = polygonBounds(poly);
+  return {
+    kind: "furniture",
+    id: ctx.id,
+    category: n.category,
+    at: pointAt(b.x, b.y),
+    size: { w: b.w, h: b.h },
+    poly,
+    label: n.label !== undefined ? ctx.evalStr(n.label) : undefined,
+    ...(n.room ? { room: n.room } : {}),
+    span: n.span,
+  };
+}
+
+function renderFootprint(f: RFurniture, poly: Point[], { theme, sizes }: RenderCtx): SceneNode[] {
+  const nodes: SceneNode[] = [
+    {
+      layer: "furniture",
+      prim: { t: "polygon", pts: poly },
+      paint: { fill: theme.furnitureFill, stroke: theme.furnitureStroke, width: sizes.thin },
+    },
+  ];
+  if (f.label) {
+    const center = polygonLabelPoint(poly);
+    const label = furnitureLabelPrim(f.label, center, f.size, sizes.furnFont);
+    if (label) {
+      const estimate = textExtent(label);
+      const ink = inkExtent(label);
+      const width = Math.max(estimate.w, ink.w);
+      const height = Math.max(estimate.h, ink.h);
+      const [w, h] = label.rotate ? [height, width] : [width, height];
+      if (rectInsidePolygon({ x: center.x - w / 2, y: center.y - h / 2, w, h }, poly))
+        nodes.push({ layer: "furniture", prim: label, paint: { fill: theme.furnitureLabel } });
+    }
+  }
+  return nodes;
+}
+
 /** Consume an optional `flush` modifier, recording its own UTF-16 span (so the
  *  "flush on a centred piece" diagnostic can point at the word, not the statement).
  *  Returns a spreadable partial so an absent `flush` adds no keys at all. */
@@ -137,13 +210,19 @@ export const furniture: ElementDef = {
     // Position: absolute `at (x,y)`, wall-anchored `against wall <id> …`, or
     // room-relative `in <room> centered|anchor …`.
     let at: FurnitureNode["at"];
+    let polygon: FurnitureNode["polygon"];
     let against: FurnitureNode["against"];
     let place: FurnitureNode["place"];
     let room: string | undefined;
     /** The `in <room>` of a room-relative placement: a trailing `in` says it again. */
     let roomSpan: Span | undefined;
     let againstEdge: FurnitureAgainstEdge | undefined;
-    if (ctx.isKeyword("against") && !ctx.isKeyword("wall", 1)) {
+    if (ctx.isKeyword("polygon")) {
+      ctx.next();
+      polygon = [];
+      while (ctx.isType("lparen")) polygon.push(ctx.parsePoint());
+      if (polygon.length < 3) ctx.fail("A furniture polygon needs at least three points");
+    } else if (ctx.isKeyword("against") && !ctx.isKeyword("wall", 1)) {
       // `against <room>.<edge> [offset <mm>]` (ADR 0028 §5a, ADR 0029 §2): the edge is read
       // through the group's datum reader at resolve, which refuses anything else.
       const agTok = ctx.next();
@@ -350,11 +429,14 @@ export const furniture: ElementDef = {
     // A word that begins no statement here, so nothing that parsed is refused.
     if (isClause(ctx, "allow") && !ctx.isStatementStart("allow"))
       ctx.fail("`allow` follows the depth of a `clear` zone, e.g. `clear sides <mm>`, on the same line");
+    if (polygon && (size || turn.rotate !== undefined || turn.facing || turn.mirror || clear))
+      ctx.fail("A furniture polygon takes only label and in <room> clauses");
     const node: FurnitureNode = {
       kind: "furniture",
       id,
       category,
       ...(at ? { at } : {}),
+      ...(polygon ? { polygon } : {}),
       ...(against ? { against } : {}),
       ...(againstEdge ? { againstEdge } : {}),
       ...(place ? { place } : {}),
@@ -393,6 +475,7 @@ export const furniture: ElementDef = {
     if (backed !== undefined)
       noteIdUse("room", backed.slice(0, Math.max(0, backed.lastIndexOf("."))), n, "againstEdge");
     const id = ctx.id;
+    if (n.polygon) return resolveFootprint(n, n.polygon, ctx);
     // Authored dims: plan w×h for `at`/`in`, wall-relative along×depth for `against`. When
     // `size` is omitted, a fixture with a catalogued footprint takes it under every placement
     // (closed-form, never a guess); a kind with none is the E_FURN_SIZE error. `against` reads
@@ -643,7 +726,14 @@ export const furniture: ElementDef = {
 
   bounds(resolved): Point[] {
     const f = resolved as RFurniture;
-    return rectCorners(f.at.x, f.at.y, f.size.w, f.size.h);
+    return f.poly ?? rectCorners(f.at.x, f.at.y, f.size.w, f.size.h);
+  },
+
+  measures(resolved): number[] {
+    const f = resolved as RFurniture;
+    return f.poly
+      ? [f.size.w, f.size.h, ...f.poly.map((p, i) => length(sub(p, f.poly![(i + 1) % f.poly!.length]!)))]
+      : [];
   },
 
   /**
@@ -657,6 +747,7 @@ export const furniture: ElementDef = {
    */
   drawCost(resolved): number {
     const f = resolved as RFurniture;
+    if (f.poly) return f.poly.length + 2;
     const deg = f.rotate ?? 0;
     const swap = deg === 90 || deg === 270;
     const pw = swap ? f.size.h : f.size.w;
@@ -668,6 +759,7 @@ export const furniture: ElementDef = {
   render(resolved, ctx: RenderCtx): SceneNode[] {
     const f = resolved as RFurniture;
     const { theme, sizes } = ctx;
+    if (f.poly) return renderFootprint(f, f.poly, ctx);
     const deg = f.rotate ?? 0;
     const cx = f.at.x + f.size.w / 2;
     const cy = f.at.y + f.size.h / 2;
@@ -714,7 +806,7 @@ export const furniture: ElementDef = {
    */
   cadPart(resolved): CadPart | undefined {
     const f = resolved as RFurniture;
-    if (drawingSpec(f.category) === null) return undefined;
+    if (f.poly || drawingSpec(f.category) === null) return undefined;
     const deg = f.rotate ?? 0;
     const swap = deg === 90 || deg === 270;
     const name = `FURN-${f.category}-${swap ? f.size.h : f.size.w}x${swap ? f.size.w : f.size.h}`;
@@ -726,6 +818,10 @@ export const furniture: ElementDef = {
     const el = resolved as RFurniture;
     const { id, reflected } = t;
     const r = t.rect(el.at, el.size);
+    if (el.poly) {
+      chargeSteps(el.poly.length);
+      return { ...el, id, at: r.at, size: r.size, poly: el.poly.map((p) => t.point(p)) };
+    }
     const deg = t.quarterTurn(el.rotate);
     const out: RFurniture = { ...el, id, at: r.at, size: r.size };
     if (deg) out.rotate = deg;

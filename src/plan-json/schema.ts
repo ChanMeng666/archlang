@@ -537,6 +537,13 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
               "Furniture category, e.g. bed, sofa, wc, basin, stove. The category `id` requires a nonempty id field.",
           },
           id: { type: "string", description: "Unique furniture id." },
+          polygon: {
+            type: "array",
+            items: POINT_SCHEMA,
+            minItems: 3,
+            description:
+              "An implicitly closed simple footprint. Replaces placement on input; x/y/width/height give its extent on output.",
+          },
           room: { type: "string", description: "Owning room id (`in <room>`)." },
           x: { type: "number", description: "Top-left corner X in millimetres (resolved footprint)." },
           y: { type: "number", description: "Top-left corner Y in millimetres (resolved footprint)." },

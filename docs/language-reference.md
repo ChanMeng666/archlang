@@ -2937,6 +2937,7 @@ furniture <kind> [id=<id>] in <room> centered [size <w>x<h>] [label …] [rotate
 furniture <kind> [id=<id>] in <room> anchor <a> [flush] [inset <mm>] [size <w>x<h>] [label …] [rotate …]
 furniture <kind> [id=<id>] against <room>.<edge> [offset <mm>] [size <along>x<depth>] [label …]
 … [rotate <degrees> | facing <id>] [mirror] [clear front|sides|left|right <mm> [<allow>]…]… [in <room>]
+furniture <kind> [id=<id>] polygon (x,y) (x,y) (x,y) … [label "<text>"] [in <room>]
 <allow> = allow <kind> [within <mm>]
 ```
 
@@ -2950,7 +2951,11 @@ wall from its first point to its next, `side left` is on your right as the plan 
 door's `swing in` opens to and `retaining right` marks. On a closed wall whose points run clockwise on
 the page, `side left` is inside. With `in <room>` instead of `side`, the room picks the face.
 
-Omit `size` only for a kind with a catalogued footprint, even at an absolute point.
+A `polygon` placement takes its footprint from at least three vertices in perimeter order.
+Coordinates accept expressions, and the last edge closes back to the first vertex. A polygon
+accepts `label` and `in <room>`. See [polygonal footprints](furniture.md#polygonal-footprints).
+
+For rectangular placements, omit `size` only for a kind with a catalogued footprint, even at an absolute point.
 For example, `furniture wc at (0,0)` uses 400 × 700 mm. A sofa needs a size.
 
 Every **catalogued** kind draws a real

@@ -821,6 +821,29 @@
             "type": "string",
             "description": "Unique furniture id."
           },
+          "polygon": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "x",
+                "y"
+              ],
+              "properties": {
+                "x": {
+                  "type": "number",
+                  "description": "X coordinate in millimetres (origin top-left, +x right)."
+                },
+                "y": {
+                  "type": "number",
+                  "description": "Y coordinate in millimetres (+y DOWN, screen convention)."
+                }
+              }
+            },
+            "minItems": 3,
+            "description": "An implicitly closed simple footprint. Replaces placement on input; x/y/width/height give its extent on output."
+          },
           "room": {
             "type": "string",
             "description": "Owning room id (`in <room>`)."

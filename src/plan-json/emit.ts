@@ -345,6 +345,13 @@ function emitOpening(o: OpeningJson): string {
 
 function emitFurniture(f: FurnitureJson): string {
   let line = `  furniture ${idAttr(f.id)}${f.category}`;
+  const labelClause = f.label !== undefined ? ` label ${q(f.label)}` : "";
+  if (f.polygon) {
+    line += ` polygon ${f.polygon.map((p) => `(${num(p.x)},${num(p.y)})`).join(" ")}`;
+    line += labelClause;
+    if (f.room) line += ` in ${f.room}`;
+    return line;
+  }
   let placedIn = false;
   // `against wall`'s `size` is WALL-relative (along × depth) while `width`/`height`
   // carry the plan-axis footprint, so a piece the resolver turned a quarter has them
@@ -382,7 +389,7 @@ function emitFurniture(f: FurnitureJson): string {
     line += ` at (${num(f.x ?? 0)},${num(f.y ?? 0)})`;
   }
   if (typeof sizeW === "number" && typeof sizeH === "number") line += ` size ${num(sizeW)}x${num(sizeH)}`;
-  if (f.label !== undefined) line += ` label ${q(f.label)}`;
+  line += labelClause;
   if (typeof f.facing === "string") line += ` facing ${f.facing}`;
   else if (typeof f.rotate === "number" && !f.against_wall && !f.against_edge)
     line += ` rotate ${num(mod360(f.rotate))}`;

@@ -128,6 +128,12 @@ const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.m
 
 /** Euclidean distance from a point to the nearest edge of an axis-aligned rect
  *  (0 inside). Used to inflate furniture footprints by the body radius. */
+function footprintDistance(px: number, py: number, { rect, poly }: Pick<VerticalObstacle, "rect" | "poly">): number {
+  const distance = distPointToRect(px, py, rect);
+  if (!poly) return distance;
+  return pointInPolygon(px, py, poly) ? 0 : distToPolygonEdge({ x: px, y: py }, poly);
+}
+
 function distPointToRect(px: number, py: number, r: BBox): number {
   const dx = Math.max(r.x - px, px - (r.x + r.w), 0);
   const dy = Math.max(r.y - py, py - (r.y + r.h), 0);
@@ -519,7 +525,7 @@ function landingProbe(
   bodyRadius: number,
   atFoot: boolean,
 ): (p: Point, edge: Point) => boolean {
-  const solid = solidFurniture(furniture as RFurniture[]).map((f) => rectOf(f));
+  const solid = solidFurniture(furniture as RFurniture[]).map((f) => ({ rect: rectOf(f), poly: f.poly }));
   const holes = voids.map((v) => rectOf(v));
   const reaches = walls.map(capReach);
   const inBox = (p: Point, rb: RoomBox): boolean =>
@@ -550,7 +556,11 @@ function landingProbe(
         if (!cut) return false;
       }
     }
-    for (const f of solid) if (distPointToRect(p.x, p.y, f) <= bodyRadius) return false;
+    for (const f of solid) {
+      if (distPointToRect(p.x, p.y, f.rect) > bodyRadius) continue;
+      if (f.poly) chargeSteps(f.poly.length);
+      if (footprintDistance(p.x, p.y, f) <= bodyRadius) return false;
+    }
     for (const h of holes) if (pointInRect(p.x, p.y, h)) return false;
     for (const o of runs) {
       if (pointInRect(p.x, p.y, o.rect)) return false;
@@ -1441,7 +1451,7 @@ function buildGrid(
   // footprint, whose halo is suppressed outside its entry edge(s) — you have to be able
   // to stand at the foot of a flight to use it (see `src/vertical.ts`).
   const obstacles: VerticalObstacle[] = [
-    ...solidFurniture(furniture).map((f) => ({ rect: rectOf(f), open: [] as VerticalObstacle["open"] })),
+    ...solidFurniture(furniture).map((f) => ({ rect: rectOf(f), poly: f.poly, open: [] as VerticalObstacle["open"] })),
     ...withArrivalEdges(verticalObstacles(verticals, lifts), arrivals),
     // A floor void blocks the cells inside it — you cannot walk across a hole — with the
     // body-radius halo suppressed on EVERY edge: you can stand at the railing. Same
@@ -1487,12 +1497,17 @@ function buildGrid(
 
   // Clearance erosion, scanned per furniture piece over its body-radius-inflated bbox
   // rather than per cell over every piece — the same predicate on the same cells.
+  let footprintSteps = 0;
   for (const ob of obstacles) {
     const fr = ob.rect;
     const entryRoom = ob.run ? entranceStairs.get(ob.run) : undefined;
     const foot = ob.open[0];
     const [ix0, ix1] = window(fr.x - bodyRadius, fr.x + fr.w + bodyRadius, minX, nx);
     const [iy0, iy1] = window(fr.y - bodyRadius, fr.y + fr.h + bodyRadius, minY, ny);
+    if (ob.poly) {
+      footprintSteps += Math.max(0, ix1 - ix0 + 1) * Math.max(0, iy1 - iy0 + 1) * ob.poly.length;
+      if (footprintSteps > MAX_EVAL_STEPS) return null;
+    }
     for (let iy = iy0; iy <= iy1; iy++) {
       const cy = minY + (iy + 0.5) * cell;
       for (let ix = ix0; ix <= ix1; ix++) {
@@ -1523,7 +1538,7 @@ function buildGrid(
             continue;
           }
         }
-        if (distPointToRect(cx, cy, fr) <= bodyRadius) {
+        if (footprintDistance(cx, cy, ob) <= bodyRadius) {
           eroded[k] = 1;
           free[k] = 0;
         }
@@ -1769,7 +1784,7 @@ export function toExtentFrame(
     })),
     doors: plan.doors.map((d) => ({ ...at(d), [PLAN_CONNECTOR]: d, ...(d._foot ? { _foot: at(d._foot) } : {}) })),
     openings: plan.openings.map((o) => ({ ...at(o), [PLAN_CONNECTOR]: o })),
-    furniture: plan.furniture.map(at),
+    furniture: plan.furniture.map((f) => (f.poly ? { ...at(f), poly: f.poly.map(p) } : at(f))),
     verticals: plan.verticals.map(run),
     voids: plan.voids.map(at),
   };

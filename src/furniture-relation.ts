@@ -400,9 +400,10 @@ export function readStrip(
     const y1 = y + f.size.h;
     if (x > rx1 || y > ry1 || x1 < r.x || y1 < r.y || least(x, y, x1, y1) >= next) continue;
     if (touches(x, y, x1, y1)) continue;
-    if (pairs && !pairs.take(POLYGON_STEPS)) return null;
-    if (world.tally) world.tally.steps += POLYGON_STEPS;
-    const at = polygonStandoff(s, rectPoly({ x, y, w: f.size.w, h: f.size.h }));
+    const steps = f.poly?.length ?? POLYGON_STEPS;
+    if (pairs && !pairs.take(steps)) return null;
+    if (world.tally) world.tally.steps += steps;
+    const at = polygonStandoff(s, f.poly ?? rectPoly({ x, y, w: f.size.w, h: f.size.h }));
     if (at !== null && letIn?.allows(f)) {
       const passed = letIn.passed;
       if (passed) passed.set(index, Math.min(at, passed.get(index) ?? at));

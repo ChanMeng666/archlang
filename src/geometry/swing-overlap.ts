@@ -1,10 +1,20 @@
 /**
  * Door swings against rectangles, for lint, furnishing and repair.
  * Leaf pairs are also used by compiler fixes, so they live in swing-pair.
+ * Polygon sweeps charge the step meter per footprint edge before clipping.
  */
 import type { Point } from "../ast.js";
 import { add, type DoorSwing, length, mul, normal, type RectXYWH, sub, unit, type Vec } from "../geometry.js";
-import { VERTEX_EPS } from "./polygon.js";
+import { chargeSteps } from "../expr.js";
+import {
+  clipHalfPlane,
+  cross3,
+  distPointToSegment,
+  pointInPolygon,
+  polygonEdges,
+  segmentsProperlyCross,
+  VERTEX_EPS,
+} from "./polygon.js";
 import { vecInCone } from "./swing-pair.js";
 export { isDoubleDoorPair, swingsCollide, swingsCollideAsIndependent, inflateSwing } from "./swing-pair.js";
 
@@ -26,6 +36,37 @@ function toRect(p: Point, r: RectXYWH): Vec {
 export function swingGap(s: DoorSwing, r: RectXYWH): number {
   const near = toRect(s.hinge, r);
   return sectorGap(s, r, near, length(near));
+}
+
+/** Minimum gap from a simple footprint to the closed swept sector. */
+export function swingGapToPolygon(s: DoorSwing, poly: readonly Point[]): number {
+  chargeSteps(poly.length * 8);
+  const h = s.hinge;
+  if (pointInPolygon(h.x, h.y, poly)) return 0;
+  const orient = Math.sign(cross3(h, s.farJamb, s.leafEnd));
+  const wedge = clipHalfPlane(
+    clipHalfPlane(poly, (p) => orient * cross3(h, s.farJamb, p)),
+    (p) => orient * cross3(h, p, s.leafEnd),
+  );
+  let gap = Infinity;
+  for (const [a, b] of polygonEdges(wedge)) {
+    gap = Math.min(gap, Math.max(0, distPointToSegment(h, a, b) - s.radius));
+  }
+  if (gap === 0) return 0;
+  // Outside the wedge a closest pair reaches one of the two radial edges.
+  for (const tip of [s.farJamb, s.leafEnd]) {
+    for (const [a, b] of polygonEdges(poly)) {
+      if (segmentsProperlyCross(a, b, h, tip)) return 0;
+      gap = Math.min(
+        gap,
+        distPointToSegment(tip, a, b),
+        distPointToSegment(h, a, b),
+        distPointToSegment(a, h, tip),
+        distPointToSegment(b, h, tip),
+      );
+    }
+  }
+  return gap;
 }
 
 /** Reuse the nearest point and its distance when the clearance check already has them. */

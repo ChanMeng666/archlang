@@ -14,6 +14,7 @@
 import type { ColumnPart } from "../analyze/column-parts.js";
 import { backEdgeOfDeg } from "../algebra/d4.js";
 import type { Point } from "../ast.js";
+import { chargeSteps } from "../expr.js";
 import { DOOR_HEAD } from "../datum.js";
 import { canonicalFixture } from "../elements/fixture-families.js";
 import { hasColumnBox } from "../plugin-shape.js";
@@ -44,7 +45,7 @@ import { approachGapMm, distPointToRect, shortfall, WALL_COLLISION_SLACK_MM } fr
 import { pairReads } from "./pair-steps.js";
 import { behindCloset, storedBehind } from "./reach-in-closet.js";
 import { approachColumns } from "./standing-columns.js";
-import { RING_READS_PER_STEP, rectRing, VERTEX_EPS } from "../geometry/polygon.js";
+import { polygonBounds, RING_READS_PER_STEP, rectRing, VERTEX_EPS } from "../geometry/polygon.js";
 import { maxOf, minOf } from "../many.js";
 import { pieceName } from "../element-name.js";
 
@@ -121,12 +122,21 @@ export function blockedApproach(
     if (!column || gap < column.gap) column = { blocker: part.column, gap };
   }
   if (column) return { ...column, depth, short: shortfall(depth, column.gap) };
-  const piece = raised
-    ? undefined
-    : furniture.find((f) => counts(f) && rectsOverlap(landing, rectOf(f)) && !storedBehind(ctx, d, rectOf(f)));
-  if (!piece) return null;
-  const gap = gapOf(rectOf(piece));
-  return { blocker: piece, depth, gap, short: shortfall(depth, gap) };
+  if (raised) return null;
+  for (const piece of furniture) {
+    const box = rectOf(piece);
+    if (!counts(piece) || !rectsOverlap(landing, box) || storedBehind(ctx, d, box)) continue;
+    let hit = box;
+    if (piece.poly) {
+      chargeSteps(piece.poly.length * 4);
+      const clipped = clipToRect(piece.poly, landing);
+      if (Math.abs(area2(clipped)) <= VERTEX_EPS) continue;
+      hit = polygonBounds(clipped);
+    }
+    const gap = gapOf(hit);
+    return { blocker: piece, depth, gap, short: shortfall(depth, gap) };
+  }
+  return null;
 }
 
 /**

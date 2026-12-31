@@ -24,6 +24,7 @@ import { doorLeaves, doorSwing, mixedJambs, type DoorLike, type DoorSwing, wallF
 import { VERTEX_EPS } from "../../geometry/polygon.js";
 import {
   sectorIntersectsRect,
+  swingGapToPolygon,
   isDoubleDoorPair,
   swingGap,
   swingsCollide,
@@ -150,7 +151,7 @@ export const swingObstructed: LintRule = {
       const each = [
         ...hits.map((f) => {
           const r = rectOf(f);
-          const gap = clr > 0 ? swingGap(s, r) : 0;
+          const gap = clr > 0 ? (f.poly ? swingGapToPolygon(s, f.poly) : swingGap(s, r)) : 0;
           if (gap > VERTEX_EPS) missedPiece = true;
           return { name: `"${pieceName(f)}"`, distance: distPointToRect(s.hinge, r), gap };
         }),
@@ -196,7 +197,14 @@ export const swingObstructed: LintRule = {
       // source order): the first is worded exactly as when it is the only one (RM-D332), the rest
       // follow it, so a host can see the problem grow when the leaf meets one more piece.
       const near = d.on ? [] : furniture;
-      const hits = near.filter((f) => sectorIntersectsRect(s, rectOf(f), clr));
+      const meets = (sw: DoorSwing, f: RFurniture): boolean => {
+        const box = rectOf(f);
+        if (!f.poly) return sectorIntersectsRect(sw, box, clr);
+        if (swingGap(sw, box) > clr) return false;
+        const gap = swingGapToPolygon(sw, f.poly);
+        return gap === 0 || gap + VERTEX_EPS < clr;
+      };
+      const hits = near.filter((f) => meets(s, f));
       const posts = onColumns[i]!;
       const met = hits.length + posts.length > 0 ? obstruction(s, hits, posts) : null;
       const { missedPiece = false, missedColumn = false, clearanceOnly = false } = met ?? {};
@@ -220,7 +228,7 @@ export const swingObstructed: LintRule = {
       const offColumns = standing.clears(d.at, 2 * d.width, 2 + Math.ceil(Math.log2(Math.max(2, d.width))));
       const clears = (sw: DoorSwing | null): boolean =>
         sw !== null &&
-        !near.some((f) => sectorIntersectsRect(sw, rectOf(f), clr)) &&
+        !near.some((f) => meets(sw, f)) &&
         offColumns(sw) &&
         swings.every((o) => o.d === d || !sameStanding(d, o.d) || !swingsCollideAsIndependent(sw, o.s, clr));
       // Every other change is held to the whole proof ({@link doorChanges}): only one that is clean is named.

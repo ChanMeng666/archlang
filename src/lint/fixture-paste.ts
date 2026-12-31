@@ -54,7 +54,7 @@ import { doorLeaves, segmentsOfWall, type WallSegment } from "../geometry.js";
 import { arcOffset, arcPointAt, arcSteps } from "../geometry/arc.js";
 import { sectorIntersectsRect } from "../geometry/swing-overlap.js";
 import { intoColumn } from "../analyze/column-inside.js";
-import { pointInPolygon, RING_READS_PER_STEP, VERTEX_EPS } from "../geometry/polygon.js";
+import { pointInPolygon, polygonArea, polygonBounds, RING_READS_PER_STEP, VERTEX_EPS } from "../geometry/polygon.js";
 import { roomRing } from "../geometry/room-ring.js";
 import { type BBox, rectOverlapAmounts, rectsOverlap } from "../geometry/rect.js";
 import { doorLandingRect } from "../geometry/door-rects.js";
@@ -222,7 +222,7 @@ const FIXED_PIECES = new Set([
 ]);
 
 /** A fixture whose front is measured: its footprint, quarter-turn and category. */
-type FrontOf = Pick<RFurniture, "at" | "size" | "rotate" | "category">;
+type FrontOf = Pick<RFurniture, "at" | "size" | "rotate" | "category" | "poly">;
 
 /** Only an offset trial supplies a meter. Its front checks can share cached wall facts
  *  with other placements on the storey, so pay for those scans on a miss. `W_FURN_CLEARANCE` hands in
@@ -542,8 +542,14 @@ function inFront<T extends FrontOf>(
   onCurve?: () => void,
 ): boolean | Near<T> {
   const { category } = g;
-  const rect = rectOf(g);
   const zone = frontClearanceRect(f, clear);
+  let rect = rectOf(g);
+  if (g.poly && rectsOverlap(zone, rect)) {
+    if (!takeFront(ctx, readSteps(g.poly.length))) return false;
+    const clipped = clipToRect(g.poly, zone);
+    if (polygonArea(clipped) <= VERTEX_EPS) return false;
+    rect = polygonBounds(clipped);
+  }
   const { ox, oy } = rectOverlapAmounts(zone, rect);
   if (ox <= 0 || oy <= 0) return false; // before any catalogue lookup: most pairs stand apart
   if (!checksAppliances(f.category)) return !requiresWall(category) && rectsOverlap(zone, rect);
@@ -834,7 +840,15 @@ export function placementClear(
   }
   pay?.(ctx.furniture.length);
   const others = ctx.furniture.filter((f) => f !== self && !liesUnder(category, f.category));
-  if (others.some((f) => rectsOverlap(fr, rectOf(f)))) return false;
+  if (
+    others.some((f) => {
+      if (!rectsOverlap(fr, rectOf(f))) return false;
+      if (!f.poly) return true;
+      if (!takeFront(ctx, readSteps(f.poly.length))) return true;
+      return polygonArea(clipToRect(f.poly, fr)) > VERTEX_EPS;
+    })
+  )
+    return false;
   const { parts } = floorColumns(ctx);
   if (parts.length > 0 && !takeFront(ctx, readSteps(parts.length))) return false;
   if (parts.some((p) => intoColumn(fr, p))) return false;

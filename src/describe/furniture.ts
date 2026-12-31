@@ -34,6 +34,7 @@ export function furnitureSummaries(
   const furniture: FurnitureSummary[] = furnEls.map((f) => ({
     id: f.id,
     category: f.category,
+    ...(f.poly ? { polygon: f.poly } : {}),
     ...(f.label !== undefined ? { label: f.label } : {}),
     ...(f.room !== undefined ? { room: f.room } : {}),
     ...(f.rotate ? { rotate: f.rotate } : {}),

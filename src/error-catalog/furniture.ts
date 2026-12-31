@@ -15,6 +15,13 @@ export const FURNITURE_ENTRIES = defineEntries({
     "furniture bed at (0,0) size 0x2000   # error",
     "furniture bed at (0,0) size 900x2000   # fixed: a positive size",
   ),
+  E_FURN_POLYGON: e(
+    "Furniture needs a simple polygon footprint with positive area.",
+    "The snapped vertices are collinear, collapse to fewer than three effective vertices, or form a self-intersection.",
+    "List at least three non-collinear vertices in perimeter order and use a finer grid if points snap together.",
+    "furniture island polygon (0,0) (1000,0) (2000,0)",
+    "furniture island polygon (0,0) (1000,0) (1000,1000)",
+  ),
   E_FURN_ROOM: e(
     "Furniture placed `in` an unknown room.",
     "A furniture item names a room with `in <roomId>`, but no room has that id.",
