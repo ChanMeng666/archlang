@@ -37,10 +37,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in the DXF files themselves and checks that all three moved by the ordered distance. It names the entity that
   stayed behind and how far off it is, and answers `undetermined` when a file does not settle the question.
   It changes no command and no drawing.
-- In the repository only: [tools/quantity-review](tools/quantity-review/README.md) reads two traced
+- In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md) reads two traced
   records that draw the same plan and shows which window follows the wall when the room grows.
   Coordinates alone stay pending. So does a note with a mismatched scale, end or storey.
-- In the repository only: the [door width example](tools/door-widths/README.md) lists each doorway with its
+- In the repository only: the [door width example](https://github.com/ChanMeng666/archlang/blob/main/tools/door-widths/README.md) lists each doorway with its
   drawn width, its leaves, the deduction behind `estimatedClearWidth` and the narrowest figure on the
   route to each room, a doorway or a stair flight. Supply a section of the real door to add the widths at the stop and at the
   handle. Without one they read as unknown, with the reason (card AF106).
@@ -95,7 +95,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the escalator passes, if the heights of the storeys it climbs are written, the check reads only the
   part of the run where an incline of at most 35° can meet the floor, with landings of any length. A
   run too short for a landing at 35° is read at one line, the floor's share of the rise. On the
-  reported storey, you can draw a `void` over the full length and width of the run. To keep
+  reported storey, you can draw a `void` over the full length and width of the run. To accept
   the warning, put `expect W_STAIR_NO_VOID` with a reason on the `escalator` that receives it.
   The `W_NO_ENTRANCE` hint for an escalator tells you which stops to align when changing direction,
   including a mirrored or rotated component.
@@ -139,7 +139,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   they were.
 - When part of a drawing does not load, the playground's 3D tab no longer keeps showing the plan
   from before. It says what did not load, and draws again once a plan can be drawn.
-- When a room outline follows a shallow step in an axis-aligned exterior wall,
+- **Behaviour change.** When a room outline follows a shallow step in an axis-aligned exterior wall,
   `dims auto` now measures to the outer face of the projecting run even when the
   longer run crosses the middle of the plan. The room boundary at the step stays
   on the dimension chain.
@@ -161,7 +161,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `An opening has no clear span`, `an 800 mm window`, `A urinal`. Only the wording changes: codes,
   positions and fixes stay as they were.
 - **Behaviour change.** A room named `庭院`, `天井`, `采光井`, `露台`, `Light well` or `Lightwell`
-  is now open to the sky wherever a `Courtyard` is, as it already was for daylight. A `uses`
+  is now open to the sky wherever a `Courtyard` is, not for daylight alone. A `uses`
   clause still decides first. On plans with such a room:
   - `keep site coverage` and `keep site far` take out a ring of exterior wall with only that room in it,
     and list it in `courts_left_out`. On a 600 m² lot, a 124.44 m² house round a 14.44 m² `庭院`
@@ -178,10 +178,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   areas and enclosure. `未封阳台` and `未封闭阳台` say the balcony is open, so they count as outdoors
   everywhere. Floor totals do not change: they count every room, a `Courtyard` too. No
   plan in the examples or the test corpus changes.
-- Daylight checks read more Chinese names. `封露台` counts as indoors, as `封阳台` does, and `未封闭阳台` and
-  `未封闭露台` as outdoors. `主卧带阳台` and `客厅带庭院` are the bedroom and the living room, while
-  `带泳池的露台` is still a terrace and `热带庭院` a courtyard. `带顶的露台` has a roof and counts as
-  indoors. `2号庭院` and `天井二` count as outdoors, as `2号阳台` and `阳台二` do.
+- The new Chinese names are read as a whole. `未封闭阳台`, `未封闭露台`, `2号庭院`, `天井二`, `带泳池的露台`
+  and `热带庭院` count as outdoors for daylight. `封阳台`, `封露台` and `带顶的露台` stay indoors, and
+  `主卧带阳台` and `客厅带庭院` are still the bedroom and the living room.
 - **Behaviour change.** `W_ACCESSIBLE_WC_SIDE_WALL` now judges a pan exactly twice the figure wide (1000 mm
   at the default 500 mm), as its page says. Lint used to leave it out as too wide, so a plan with such a pan
   and no wall flush with its side can gain a warning and fail `lint --strict`. A wider pan is still left out.
@@ -191,7 +190,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   extents. `W_SWING_OBSTRUCTED` counts furniture that only touches the leaf. `W_ROOM_TOO_NARROW` asks 900 mm of
   a UK hall. An unknown `rail` edge is `E_PARSE`, not `E_OUTDOOR_RAIL`. Rooms are adjacent across up to
   200 mm by default, and "Family Laundry" reads as a living room.
-- The soil band of a `retaining` wall keeps its full width up to an inside corner with an arc. It could
+- **Behaviour change.** The soil band of a `retaining` wall keeps its full width up to an inside corner with an arc. It could
   taper along the whole edge towards such a corner. It now narrows only where the other edge is the
   nearer one. A band that ends in a point, as on a short arc between two inside corners, can change
   shape too. Drawings of these walls change.
@@ -219,9 +218,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`wing(W+300)` to `wing(W+500)`), a shared offset beside `X[i+1]` or `X[i][0]`, and one entry of
   one list when several loops over lists stand together.
 - The report of `transform --scale` gives the move of every piece of furniture with no `id=`. It used to
-  list many of them as removed and added. It now lists at most 50 diagnostics each under `broke` and
-  `healed`, errors first, and counts the rest in `broke_omitted` and `healed_omitted`. The `impact`
-  command still lists them all.
+  list many of them as removed and added.
+- **Behaviour change.** The report of `transform --scale` now lists at most 50 diagnostics each under
+  `broke` and `healed`, errors first, and counts the rest in `broke_omitted` and `healed_omitted`. It
+  used to list them all, as the `impact` command still does.
 - **Behaviour change.** When a loop that calls a component makes another number of turns and what places
   each turn was rewritten in the same edit (a function, a `let` made in the turn, or the component's own
   furniture statement), `impact` and `diff` now say they cannot determine whether its pieces moved. They used to match the turns in order, though the first one may be the one taken

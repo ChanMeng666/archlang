@@ -2,7 +2,13 @@
 
 ## [Unreleased]
 
-## [0.21.1] - 2027-01-01
+## [0.22.0] - 2027-01-01
+
+### Added
+
+- Scene3D windows can carry an optional `floorSide` (`1`, `-1`, `"both"` or `"neither"`): the side the
+  floor is on, written only where the exact curve and the floor mesh disagree. It needs ArchLang core
+  1.89.0 or later. The schema of 0.21.0 refuses this field.
 
 ### Fixed
 
