@@ -2,8 +2,8 @@
  * How wide a door from outside is left by what stands just inside it (RM9.777): furniture, columns, flights
  * and lifts. Read by the walk (`./nav-grid.ts`) for entrances alone.
  *
- * The width is read between the two jambs and the shapes, never off a box round them. Jambs and shapes are
- * joined by their shortest distance. Somebody walking in has to cross every row of shapes that runs from one
+ * The width is read between the two jambs, the wall's own face beside them and the shapes, never off a box round
+ * them, and they are joined by their shortest distance. Somebody walking in has to cross every row of shapes that runs from one
  * jamb to the other, and crosses a row at its widest joint; the row whose widest joint is least is what holds
  * the door. So one piece leaves the distance from its edge to the far jamb, a piece across the whole door the
  * distance it stands off, and of several gaps side by side the widest counts. A door nothing stands at keeps
@@ -46,6 +46,8 @@ interface Doorway {
   /** Half the doorway's width, and half the wall's thickness. */
   w: number;
   h: number;
+  /** The wall's two ends, as far along it as its faces run. */
+  ends: readonly [number, number];
 }
 
 /** What is left of one entrance. */
@@ -76,6 +78,7 @@ function doorwayOf(c: RDoor | ROpening, host: WallSegment, floor: (p: Point) => 
     v: onPlus ? n : { x: -n.x, y: -n.y },
     w: c.width / 2,
     h: host.thickness / 2,
+    ends: [-along, len - along],
   };
 }
 
@@ -123,8 +126,8 @@ function meets(a: Point, b: Point, r: BBox): boolean {
   return t0 <= t1;
 }
 
-/** How far a rectangle stands from the jamb `a`–`b`, a run through the wall's thickness. */
-const jambGap = (a: Point, b: Point, r: BBox): number =>
+/** How far a rectangle stands from the segment `a`–`b`. */
+const lineGap = (a: Point, b: Point, r: BBox): number =>
   meets(a, b, r)
     ? 0
     : minOf([
@@ -198,10 +201,15 @@ function rowAt(
   near: number[],
   pay: (steps: number) => boolean,
 ): EntranceLeft | null {
-  const [a, b] = jambsOf(d) as [[Point, Point], [Point, Point]];
+  // Each side: the jamb, then the wall's own face beside it, which somebody going round a piece walks along.
+  const [a, b] = jambsOf(d).map((jamb, side) => {
+    const run = side === 0 ? Math.max(d.ends[0], -d.w - reachMm()) : Math.min(d.ends[1], d.w + reachMm());
+    return [jamb, [jamb[1], place(d, run, d.h)]];
+  }) as [Array<[Point, Point]>, Array<[Point, Point]>];
+  const toSide = (side: Array<[Point, Point]>, r: BBox): number => gap(minOf(side.map(([p, q]) => lineGap(p, q, r))));
   // The row from jamb to jamb whose widest joint is least: a bottleneck search over the shapes near the door.
   const gap = (g: number): number => (g <= TOUCH_MM ? 0 : g);
-  const key = near.map((i) => gap(jambGap(a[0], a[1], shapes[i]!.rect)));
+  const key = near.map((i) => toSide(a, shapes[i]!.rect));
   const from = near.map(() => -1);
   const done = new Set<number>();
   let left = 2 * d.w;
@@ -215,7 +223,7 @@ function rowAt(
     if (k < 0 || key[k]! >= left) break;
     done.add(k);
     const r = shapes[near[k]!]!.rect;
-    const end = Math.max(key[k]!, gap(jambGap(b[0], b[1], r)));
+    const end = Math.max(key[k]!, toSide(b, r));
     if (end < left) {
       left = end;
       last = k;
@@ -266,11 +274,17 @@ export function laneIn<T>(
   }
 }
 
-/** Is `p` on the floor beside the doorway, where the shapes that hold it stand? */
-export function besideDoorway({ doorway: d }: EntranceLeft, p: Point): boolean {
-  const u = (p.x - d.at.x) * d.u.x + (p.y - d.at.y) * d.u.y;
-  const v = (p.x - d.at.x) * d.v.x + (p.y - d.at.y) * d.v.y;
-  return v >= d.h && v <= d.h + reachMm() && Math.abs(u) <= d.w + reachMm();
+/** Is a point on the floor round the doorway and the shapes near it, as far as a shape may stand from the door? */
+export function roundDoorway({ doorway: d, near, shapes }: EntranceLeft): (p: Point) => boolean {
+  const ps = near.flatMap((i) => ringIn(d, shapes[i]!.rect));
+  const reach = reachMm();
+  const wide = maxOf([d.w, ...ps.map((p) => Math.abs(p.x))]) + reach;
+  const deep = maxOf([d.h, ...ps.map((p) => p.y)]) + reach;
+  return (p) => {
+    const u = (p.x - d.at.x) * d.u.x + (p.y - d.at.y) * d.u.y;
+    const v = (p.x - d.at.x) * d.v.x + (p.y - d.at.y) * d.v.y;
+    return v >= d.h && v <= deep && Math.abs(u) <= wide;
+  };
 }
 
 /** What a doorway is left once the shapes `gone` are out of it. */

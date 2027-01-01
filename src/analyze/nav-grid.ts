@@ -37,7 +37,7 @@ import {
 import { roomBox, EXTERIOR_NODE, type AccessEdge, type AccessGraph, type BBox, type RoomBox } from "../analyze.js";
 import { rectOf } from "./size-rect.js";
 import { doorColumnWidths, WALK_COLUMN } from "./door-column-width.js";
-import { besideDoorway, type EntranceLeft, laneIn, leftAt, whatStands } from "./entrance-left.js";
+import { roundDoorway, type EntranceLeft, laneIn, leftAt, whatStands } from "./entrance-left.js";
 import { roomUses } from "./room-uses.js";
 import { doubleSpan, edgeConnector, type NarrowerLeaf, narrowerLeaf, pairSpan } from "./door-pair-spans.js";
 import { pointInRect } from "../geometry/rect.js";
@@ -2169,7 +2169,8 @@ export function buildNav(
           ks = lane ?? ks;
         } else {
           if (!pay(roomCells[ri]!.length)) return { kind: "none" };
-          tight.push({ cells: roomCells[ri]!.filter((k) => besideDoorway(held, { x: g.minX + ((k % g.nx) + 0.5) * g.cell, y: g.minY + (Math.floor(k / g.nx) + 0.5) * g.cell })), clear });
+          const round = roundDoorway(held);
+          tight.push({ cells: roomCells[ri]!.filter((k) => round({ x: g.minX + ((k % g.nx) + 0.5) * g.cell, y: g.minY + (Math.floor(k / g.nx) + 0.5) * g.cell })), clear });
         }
         if (reads > readCap) return { kind: "none" };
         if (ks.length === 0) closes();
