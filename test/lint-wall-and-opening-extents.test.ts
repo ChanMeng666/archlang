@@ -3,7 +3,8 @@
 import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it, vi } from "vitest";
 import * as wallFaces from "../src/analyze/wall-faces.js";
-import { compile, lint, lintWithCoverage, planToJson } from "../src/index.js";
+import { compile, lint, lintReport, lintWithCoverage, makeVirtualWorld, planToJson } from "../src/index.js";
+import { ownerOfSpan } from "../src/diagnostic-owner.js";
 import { lintWork } from "../src/lint.js";
 import { buildLintContext } from "../src/lint/context.js";
 import { wallOutsideShell } from "../src/lint/rules/enclosure.js";
@@ -546,6 +547,106 @@ window on a at 300 width 900`,
     const ds = lint(plan(body)).filter((d) => /^W_OPENING_|CORNER/.test(d.code!));
     expect(ds.map((d) => d.code).sort()).toEqual([other, code].sort());
     expect(ds.find((d) => d.code === code)!.message).toContain(past);
+  });
+});
+
+describe("an opening centred past a free end (RM9.828)", () => {
+  const code = "W_OPENING_PAST_WALL_END";
+  const wall = (path: string) => `wall id=w partition thickness 400 { ${path} }`;
+  const line = wall("(0,0) (3000,0)");
+  const at = (kind: string, x: number, y = 0) => `${kind} at (${x},${y}) width 800 wall w`;
+
+  it("fails strict lint even when the resolver accepts the whole window outside the wall", () => {
+    const src = plan(`${line}\n${at("window", 3500)}`);
+    expect(compile(src).diagnostics).toEqual([]);
+    const strict = lintReport(src, { strict: true });
+    expect(strict.ok).toBe(false);
+    expect(strict.diagnostics.map((d) => d.code)).toEqual([code]);
+    const [d] = lint(src);
+    expect(d!.message).toContain("runs 900 mm past the free end of its wall at x 3000 (its span is x 3100–3900)");
+    expect(src.slice(d!.span!.start, d!.span!.end)).toBe(at("window", 3500));
+    expect(d!.hints!.join(" ")).not.toContain("use width");
+    const move = /`(at \([^)]+\))`/.exec(d!.hints![0]!)![1]!;
+    const fixed = src.replace("at (3500,0)", move);
+    for (const s of [fixed, fixed.replace("width 800", "width 700"), src.replace("(3000,0)", "(3900,0)")]) {
+      expect(compile(s).diagnostics).toEqual([]);
+      expect(lintReport(s, { strict: true }).ok).toBe(true);
+    }
+  });
+
+  it.each(["door", "window", "opening"])("checks %s jambs at both ends in either direction", (kind) => {
+    for (const path of ["(0,0) (3000,0)", "(3000,0) (0,0)"]) {
+      for (const x of [2600, 2600.125, 3000, 3050, 3400, 3500, 3600, 5000]) {
+        for (const centre of [x, 3000 - x]) {
+          const src = plan(`${wall(path)}\n${at(kind, centre)}`);
+          const ds = warnings(src, code);
+          expect(ds, src).toHaveLength(x === 2600 ? 0 : 1);
+          if (x === 5000)
+            expect(compile(src).diagnostics.map((d) => d.code)).toEqual([`W_${kind.toUpperCase()}_OFF_WALL`]);
+        }
+      }
+    }
+    expect(warnings(plan(`${line}\n${at(kind, 1500, 900)}`), code)).toEqual([]);
+  });
+
+  it.each(["door", "window", "opening"])("measures %s jambs past either end of a curved wall", (kind) => {
+    // Beyond the east end by atan(1/6) radians. Parallel jambs span a chord on the inner face.
+    for (const path of ["(0,0) arc (6000,0) radius 3000 cw", "(6000,0) arc (0,0) radius 3000 ccw"]) {
+      const src = plan(`${wall(path)}\n${at(kind, 6000, 500)}`);
+      expect(compile(src).diagnostics).toEqual([]);
+      const ds = lint(src).filter((d) => d.code === code);
+      expect(ds).toHaveLength(1);
+      expect(ds[0]!.message).toContain(
+        `${kind === "window" ? 895 : 925} mm past the free end of its wall at (6000, 0)`,
+      );
+      expect(warnings(src.replace("6000,500", "6000,-500"), code)).toEqual([]);
+    }
+  });
+
+  it("distinguishes a free end from an internal vertex, a continuation and a closed corner", () => {
+    const past = at("window", 3500);
+    for (const host of [
+      wall("(0,0) (3000,0) (7000,0)"),
+      wall("(0,2000) (0,0) (3000,0) (3000,2000)"),
+      wall("(0,0) (3000,0) (3000,2000) (0,2000) close"),
+      wall("(0,0) (3000,0) (3000,100) (0,100) close"),
+      `${line}\nwall partition thickness 400 { (7000,0) (3000,0) }`,
+    ]) {
+      expect(warnings(plan(`${host}\n${past}`), code), host).toEqual([]);
+    }
+    expect(warnings(plan(`${wall("(0,0) (1500,0) (3000,0)")}\n${past}`), code)).toHaveLength(1);
+  });
+
+  it("quotes the checked centre without rounding a jamb back outside", () => {
+    const src = plan(`${wall("(0,0) (3000.875,0)")}\n${at("window", 3500.875)}`);
+    const [d] = warnings(src, code);
+    const move = /`(at \([^)]+\))`/.exec(d!.hints![0]!)![1]!;
+    expect(move).toBe("at (2600.875, 0)");
+    expect(warnings(src.replace("at (3500.875,0)", move), code)).toEqual([]);
+  });
+
+  it("does not suggest a one-ended extension for a span passing both ends", () => {
+    const src = plan(`${line}\nwindow at (3500,0) width 9000 wall w`);
+    const [d] = warnings(src, code);
+    expect(d!.hints).toContain("Move the window to a longer clear stretch of wall.");
+    expect(d!.hints!.join(" ")).not.toContain("extend");
+  });
+
+  it("keeps the source and storey of each transformed instance", () => {
+    const lib = plan(`component Bay() {\n${line}\n${at("window", 3500)}\n}`);
+    const world = makeVirtualWorld({ "bay.arch": lib });
+    const src = plan(`import "bay.arch": Bay
+level 1 { place Bay() as a at (0,0) rotate 90 }
+level 2 { place Bay() as a at (0,0) mirror x
+place Bay() as b at (6000,0) rotate 270 mirror y }`);
+    expect(compile(src, { world }).diagnostics).toEqual([]);
+    const ds = lint(src, { world }).filter((d) => d.code === code);
+    expect(ds.map((d) => [d.file, d.level, ownerOfSpan(d.span)?.id])).toEqual([
+      ["bay.arch", 1, "a.window_1"],
+      ["bay.arch", 2, "a.window_1"],
+      ["bay.arch", 2, "b.window_1"],
+    ]);
+    for (const d of ds) expect(d.message).toContain("runs 900 mm past");
   });
 });
 

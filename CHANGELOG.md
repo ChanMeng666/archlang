@@ -14,6 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: Code PRs from this repository's `integration/` branches now run the full
   platform matrix. When that run proves the merged tree, `main` skips the duplicate work.
 
+### Fixed
+
+- `lint` now reports `W_OPENING_PAST_WALL_END` when the centre of a door, window or cased
+  opening lies beyond a free wall end, even if both jambs are beyond it. Ordinary compilation
+  is unchanged.
+
 ## [1.87.0] - 2027-01-01
 
 ### Added

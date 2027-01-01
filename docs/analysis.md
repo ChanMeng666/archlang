@@ -3041,9 +3041,12 @@ its continuous straight wall run, or the length along its host arc. The run carr
 the wall's in-line vertices and over another wall of the same thickness drawn on along the
 same line, and reads the same from every wall on it. It gives the maximum width at the drawn
 centre, allowing for the jamb clearance `E_OPENING_NIB` requires at meeting walls. An opening
-can reach a free end, but not pass it: `W_OPENING_PAST_WALL_END` fires when an opening that
-fits its run runs past an end where no wall meets it, and quotes how far; with a wall meeting
-the run between its centre and the end it passes, `W_OPENING_AT_JUNCTION` is the one report.
+can reach a free end. When it passes an end where no wall meets it, `W_OPENING_PAST_WALL_END`
+reports how far the outer jamb goes past. This includes a door, window or cased opening whose
+centre or even both jambs lie beyond the end of the straight run or arc. If the centre is on
+the run and the opening is wider than the run, only `W_OPENING_LONGER_THAN_WALL` reports the
+overrun. When another wall meets the run between the centre and the end the opening passes,
+`W_OPENING_AT_JUNCTION` reports that junction instead.
 `W_OPENING_AT_JUNCTION`, `W_OPENING_OVERLAP` and `W_DOOR_NEAR_CORNER` read the same whole run,
 so a wall, an opening or a corner just past an in-line vertex or a joint counts too.
 
