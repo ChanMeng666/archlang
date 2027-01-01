@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `archlang fix` and the editor's preferred quick fix correct a misspelt word only
+  when that edit alone clears the error and causes no other. `heights 2100` at
+  the end of a door's line used to become `height 2100`, which set the storey
+  height of the whole building. It is now a suggestion, as is every correction
+  that would add a plan-wide setting. Use `--unsafe` to apply suggestions.
 - **Behaviour change.** `lint` and design brief checks now use measured floor
   areas for rectangles, polygons, curved rooms and rooms found from walls.
   A room or total that rounds to a minimum or maximum can still miss it.
