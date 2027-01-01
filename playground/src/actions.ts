@@ -7,7 +7,7 @@
  */
 import type { Scene } from "archlang";
 import { compile } from "./compiler.js";
-import { EDIT_ADVICE, KEEP_MEASURES, SHEET_RENDERERS } from "./keep-measures-core.js";
+import { EDIT_ADVICE, KEEP_MEASURES, SHEET_RENDERERS } from "./drawing-tools.js";
 import { copyText, TextNotReady } from "./copy-text.js";
 import { OPENING_FAILED } from "./opening-reader.js";
 import { withPlan, worldFor } from "./lib-world.js";

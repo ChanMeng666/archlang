@@ -43,6 +43,10 @@ import accessible from "../../examples/accessible.arch?raw";
 import themed from "../../examples/themed.arch?raw";
 import materials from "../../examples/materials.arch?raw";
 import { LARGE_EXAMPLES, LARGE_HOMES } from "./large-examples.js";
+import { libFilesFor } from "./libs.js";
+import { openingsReady } from "./openings-page.js";
+import { siteKeepsUrlFor } from "./site-keeps-page.js";
+import { toolsFor } from "./tools-page.js";
 import { builtInNameFor, lfSource, sourceDigest } from "./source-digest.js";
 
 // ───────────────────────────────────────────────────────────────────────────────
@@ -415,7 +419,11 @@ const LAZY_SOURCES: Partial<Record<string, () => Promise<string>>> = {
  * main.ts hands it to the compile client, which loads them before such a render.
  */
 export { libFilesFor } from "./libs.js";
-export { openingsReady } from "./openings-page.js";
+/** A shared plan is compared with these sources, so its notice's words load with them. */
+export { SHARED_PLAN_NOTICE, shouldShowSharedNotice } from "./share-attribution.js";
+export { toolsFor, warmTools } from "./tools-page.js";
+/** What main.ts's compile client loads before a render that needs it (`createCompileClient`). */
+export const CLIENT_LOADS = { filesFor: libFilesFor, openingsReady, toolsFor, siteKeepsFor: siteKeepsUrlFor };
 
 /** The deferred sources loaded so far, by basename: an unedited one is then an example word for word. */
 const LOADED: Record<string, string> = {};

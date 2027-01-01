@@ -66,6 +66,11 @@ export const ALLOW: readonly Seam[] = [
   },
   {
     file: "playground/tsconfig.json",
+    specifier: "paths archlang/scene-annotations",
+    why: "every drawing of the playground's page carries the annotations, which its first use loads without the tables beside them (RM9.926)",
+  },
+  {
+    file: "playground/tsconfig.json",
     specifier: "paths archlang/keep-measures-path",
     why: "types for the keep measures' build entry come from src/: the build emits no declaration for dist/keep-measures-path.js (card RM9.627)",
   },
@@ -128,6 +133,11 @@ export const ALLOW: readonly Seam[] = [
     file: "playground/vite.config.js",
     specifier: "alias archlang/opening-measure",
     why: "the playground loads the near-jamb calculation from its own build entry (RM9.845)",
+  },
+  {
+    file: "playground/vite.config.js",
+    specifier: "alias archlang/scene-annotations",
+    why: "every drawing of the playground's page carries the annotations, which its first use loads without the tables beside them (RM9.926)",
   },
   {
     file: "playground/vite.config.js",
@@ -400,6 +410,11 @@ export const ALLOW: readonly Seam[] = [
     file: "vitest.config.ts",
     specifier: "alias archlang/opening-measure",
     why: "the playground loads the near-jamb calculation from its own build entry (RM9.845)",
+  },
+  {
+    file: "vitest.config.ts",
+    specifier: "alias archlang/scene-annotations",
+    why: "every drawing of the playground's page carries the annotations, which its first use loads without the tables beside them (RM9.926)",
   },
   {
     file: "vitest.config.ts",

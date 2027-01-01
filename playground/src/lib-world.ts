@@ -12,6 +12,8 @@ import { OPENING_FAILED, withOpeningRetry } from "./opening-reader.js";
 import { mentionsDormer, openingsReady } from "./openings-page.js";
 import { openingReader } from "./site-keeps-page.js";
 import { soon } from "./site-keeps.js";
+// By the gallery's module, which every page that runs this has: on its own it would be one more request.
+import { toolsFor } from "./examples.js";
 import { type LibFiles, libFilesFor, libFilesNow } from "./libs.js";
 
 /**
@@ -41,20 +43,23 @@ export function withPlan<T>(source: string, read: () => T | Promise<T>, localOnl
   const files = libFilesNow(source);
   const loading = !localOnly && !files && libFilesFor(source);
   function prepare(map?: LibFiles, force = false): T | Promise<T> {
-    const ready = force
+    const opening = force
       ? openingReader()
       : localOnly
         ? mentionsDormer(source) && openingReader()
         : openingsReady(source, map);
-    if (!ready && !force) return withOpeningRetry(read, () => prepare(map, true));
+    const tools = localOnly ? undefined : toolsFor(source, force);
+    // Each is a promise only while it loads.
+    const loads = [opening, tools].filter((load) => load instanceof Promise);
+    const go = () =>
+      force || (opening && (tools || localOnly)) ? read() : withOpeningRetry(read, () => prepare(map, true));
+    if (!loads.length) return go();
     // A speculative load may be for a label. Let the real reader decide
     // on failure, but never repeat a confirmed miss after a failed load.
-    if (ready && typeof ready !== "string")
-      return soon(ready).then((url) => {
-        if (!url && force) throw OPENING_FAILED;
-        return read();
-      });
-    return read();
+    return Promise.all(loads.map((load) => soon(load))).then((urls) => {
+      if (force && !urls.some(Boolean)) throw OPENING_FAILED;
+      return go();
+    });
   }
   return loading ? loading.catch(() => undefined).then(prepare) : prepare(files);
 }
