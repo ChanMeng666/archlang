@@ -2,8 +2,7 @@ plan "P" {
   wall id=s exterior thickness 200 { (0,0) (4000,0) (4000,4000) (0,4000) close }
   room id=r at (0,0) size 4000x4000 label "Bedroom" uses bedroom
   door id=d at (2000,4000) width 900 wall s hinge left swing out
-  window id=w at (1500,0) width 1800 wall s sill 900
-  furniture bed at (2050,100) size 1500x2000
+  window id=w at (2000,0) width 900 wall s
   furniture wardrobe at (100,2600) size 1200x600 rotate 180 clear front 700
   furniture cabinet at (100,1600) size 1200x400
 }
