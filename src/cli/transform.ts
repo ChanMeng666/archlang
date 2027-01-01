@@ -1210,6 +1210,12 @@ class Reader {
         const named = lifts && !(DOOR_LIFTS as readonly string[]).includes(this.peek(1)?.value ?? "");
         const clause = named ? undefined : (table[t.value] ?? CLAUSES[t.value]);
         const afterOperator = prev !== undefined && OPENERS.has(prev.type);
+        // `clear corners` takes no number, and its word is no name.
+        if (owner.kind === "furniture" && t.value === "clear" && this.peek(1)?.value === "corners") {
+          cls = "-";
+          this.i += 2;
+          continue;
+        }
         if (clause !== undefined && !afterOperator) {
           // The void over a stair keeps the stair's size.
           cls = owner.follows && t.value === "size" ? "F" : clause;

@@ -187,7 +187,8 @@ suite("the same stops in the resolver's keep-outs and in hints", () => {
     const ways: Record<string, (f: Frame) => string> = {
       across: (f) => `wall id=x exterior thickness 200 { ${f.at([0, 2600])} ${f.at([8000, 2600])} }`,
       // It passes the line part-way along its arc, about 500 mm past the joint whichever way it bows.
-      curved: (f) => `wall id=x exterior thickness 200 { ${f.at([2500, 3100])} arc ${f.at([5500, 3100])} radius 20000 }`,
+      curved: (f) =>
+        `wall id=x exterior thickness 200 { ${f.at([2500, 3100])} arc ${f.at([5500, 3100])} radius 20000 }`,
       low: () => "",
     };
     let offered = 0;

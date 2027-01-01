@@ -122,7 +122,8 @@ suite("v1.21 levels — parsing + the either/or shape", () => {
     const notSettings = new Set(["component", "import", "strip", "level"]);
     const settings = cases.filter((c) => !notSettings.has(c));
     expect(settings.length).toBeGreaterThan(10);
-    expect([...settings, "sheet text"].sort()).toEqual([...PLAN_SETTING_KEYWORDS].sort());
+    // `sheet text` and `datum level` are two words, read before the switch.
+    expect([...settings, "sheet text", "datum level"].sort()).toEqual([...PLAN_SETTING_KEYWORDS].sort());
 
     // RR.11: the parser's message, the catalogue remedy and the language reference's § Levels list
     // each name every form; the first two read one phrase, the docs list is checked here.

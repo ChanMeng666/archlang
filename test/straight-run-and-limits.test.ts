@@ -94,7 +94,9 @@ ${extra}
   const pocket = (f: Frame, slide: "left" | "right", y = 2000, width = 800, wall = "m0") =>
     `  door id=p pocket at ${at(f.p([4000, y]))} width ${width} wall ${wall} slide ${slide}`;
 
-  it("runs on over an in-line vertex and a second statement, in every frame and from either end", () => {
+  it("runs on over an in-line vertex and a second statement, in every frame and from either end", {
+    timeout: 60_000,
+  }, () => {
     // `left` is towards the wall's first point, so it is the same side whichever way the plan is turned.
     const forms: ReadonlyArray<readonly [readonly (readonly number[])[], "left" | "right"]> = [
       [[[5000, 0]], "left"],

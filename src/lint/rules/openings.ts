@@ -37,6 +37,8 @@
  *  - A curved host is measured only at its two ends ({@link junctionsOn}).
  *  - A curved wall that only touches a straight host, without its centreline crossing the host's, is not read
  *    (`src/wall-bodies.ts`), and neither is a square end that reaches a run at under 5 degrees.
+ *  - A wall that starts inside a straight host and leaves it at a slant past the host's end is read by where its
+ *    faces leave the host's, which is past that end, so what stands in the last stretch is not reported.
  *  - A wall's own return too short to reach either face of its run, standing in an opening past the
  *    corner, is reported by no rule until the opening clears it.
  *  - `E_OPENING_NIB` reads `junctionSpans` alone, so a relational opening can compile onto a wall only this
@@ -934,13 +936,18 @@ function moveHints(
   ];
   const out: string[] = [];
   let starts: Array<number | null> | undefined;
-  /** Do the carried openings keep their rooms and runs when they move as far? Paid for before each is read. */
-  const serve = (shift: number): boolean => {
-    if (runs.length === 0) return true;
-    if (!work.take(ctx.rooms.length)) return false;
+  /** What `check` says of the leaves at `to`, or null where they or the carried openings lose their rooms or runs. */
+  const serve = (to: readonly Landing[], shift: number): string | null => {
+    // Both positions read the rooms. The ambiguity check rebuilds the access graph as well.
+    if (!work.take(ctx.rooms.length)) return null;
     const rings = ctx.rooms.reduce((n, room) => n + (room.poly?.length ?? 4), 0);
-    return work.take(2 * runs.length * (1 + rings)) && carriedServe(ctx, o.seg, runs, shift);
+    const connections = (to.length + runs.length) * 2 + (checkMove ? ctx.connectors.length + ctx.openRuns.length : 0);
+    if (!work.take(js.length + connections * (1 + rings) + to.length * ctx.wallSegs.length)) return null;
+    const result = check(to.map(({ at }, i) => ({ el: u.leaves[i]!.el, at })));
+    return result !== null && carriedServe(ctx, o.seg, runs, shift) ? result : null;
   };
+  // A leaf measured from the other one has no position to round: it goes as far as that one does.
+  const root = carried?.roots.size === 1 ? u.leaves.findIndex(({ el }) => carried.roots.has(el)) : -1;
   for (const dir of carried?.runs === null ? [] : ([-1, 1] as const)) {
     let m = clearMove(ctx, u, ks, dir, work);
     if (work.stop) return out;
@@ -950,16 +957,23 @@ function moveHints(
       starts = u.leaves.map((leaf) => hostStart(ctx, leaf));
     }
     const from = starts;
-    // Quote whole millimetres only where the opening still clears once they are written back:
-    // else the next whole position beside it that does, or the checked one in full.
+    // Quote whole millimetres only where the opening still clears, and keeps its rooms, once they are
+    // written back: else the next whole position beside it that does, or the checked one in full.
     let point = coord;
     let along = mm;
     let asked = false;
-    // Where the clause as written puts each leaf, which is what the rooms and the carried openings are asked of.
-    let landed: readonly Landing[] = m.placed;
+    let result: string | null = null;
     if (coord === mm || from.some((start) => start !== null)) {
-      const quoted = (to: Landing, i: number): Landing =>
+      const written = (to: Landing, i: number): Landing =>
         coord === mm || from[i] !== null ? quotedLanding(ctx, u.leaves[i]!, to, from[i]!) : to;
+      const quoted = (to: Landing, i: number): Landing => {
+        if (root < 0 || i === root) return written(to, i);
+        const [leaf, r] = [u.leaves[i]!, u.leaves[root]!];
+        const exact = landingAt(ctx, r, to.asked + (r.lo + r.hi - leaf.lo - leaf.hi) / 2);
+        const q = written(exact, root);
+        const at = { x: to.at.x + q.at.x - exact.at.x, y: to.at.y + q.at.y - exact.at.y };
+        return { at, s: to.s + q.s - exact.s, asked: to.asked + q.asked - exact.asked };
+      };
       const near = m.placed.map(quoted);
       const off = near.map((q, i) => q.s - m!.placed[i]!.s);
       if (off.some((d) => !(Math.abs(d) <= EPS))) {
@@ -973,29 +987,22 @@ function moveHints(
         );
         const [lo, hi] = [m.lo + off[0]!, m.hi + off[0]!];
         // The keep-outs of a carried opening are in the coordinates of the whole span.
-        const clears = together && !Number.isNaN(lo) && !ks.some((k) => hits(k, lo, hi)) && serve(lo - u.lo);
-        if (work.stop) return out;
-        if (clears) landed = near;
-        else {
+        const clears = together && !Number.isNaN(lo) && !ks.some((k) => hits(k, lo, hi));
+        if (clears) result = serve(near, lo - u.lo);
+        else if (together) {
           const moved = Math.abs(a.asked - (a.leaf.lo + a.leaf.hi) / 2);
-          const whole = together ? clearMove(ctx, u, ks, dir, work, quoted, moved + 2) : null;
-          const fits = whole !== null && serve(whole.lo - u.lo);
-          if (work.stop) return out;
-          if (fits) m = whole;
-          else point = along = pasted;
-          landed = m.placed;
-          asked = true;
+          const whole = clearMove(ctx, u, ks, dir, work, quoted, moved + 2);
+          if (whole) result = serve(whole.placed, whole.lo - u.lo);
+          if (whole && result !== null) m = whole;
         }
+        if (work.stop) return out;
+        if (result === null) point = along = pasted;
+        asked = !clears || result === null;
       }
     }
-    // Both positions read the rooms. The ambiguity check rebuilds the access graph as well.
-    if (!work.take(ctx.rooms.length)) return out;
-    const rings = ctx.rooms.reduce((n, room) => n + (room.poly?.length ?? 4), 0);
-    const connections =
-      (m.placed.length + runs.length) * 2 + (checkMove ? ctx.connectors.length + ctx.openRuns.length : 0);
-    if (!work.take(js.length + connections * (1 + rings) + m.placed.length * ctx.wallSegs.length)) return out;
-    const result = check(landed.map(({ at }, i) => ({ el: u.leaves[i]!.el, at })));
-    if (result === null || !carriedServe(ctx, o.seg, runs, m.lo - u.lo + landed[0]!.s - m.placed[0]!.s)) continue;
+    result ??= serve(m.placed, m.lo - u.lo);
+    if (work.stop) return out;
+    if (result === null) continue;
     const near = nearestNib(o, m.lo, m.hi, js);
     const leaves =
       near === null

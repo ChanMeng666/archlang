@@ -103,8 +103,9 @@ still overrides the first one's value (the last one wins), and is
 [`W_SETTING_REPEATED`](error-codes.md#w_setting_repeated), on the later line with the earlier one
 named; so is a field written twice in one `site { … }` or `title { … }` block. A clause of the
 earlier statement the later one does not write still applies, and the warning says so: a `height`'s
-`clear`, a `scale` or `north` `hidden`, a `theme <name> { … }` block's keys; keep one statement and
-move such a clause onto it. Lists that append
+`clear`, a `scale` or `north` `hidden`, a `theme <name> { … }` block's keys, a `title` block's
+fields; keep one statement and move such a clause onto it. For a `title` the warning also names the
+fields it overrides. Lists that append
 (`axes`, `notes`), flags that only turn on (`schedule`, `legend`, `hidden`) and the keyed
 `theme { … }` and `style` blocks are not repeats.
 
@@ -2533,7 +2534,9 @@ its **main-axis extent** with `size <main>`, and may override the shared cross w
 `strip` is pure sugar: it expands to ordinary absolute-placed rooms during resolve,
 so everything downstream — walls, doors, relational references **to** the strip's
 rooms — is unchanged. It is a **plan-level block only** (nesting it inside a
-component, control-flow block, or another strip is `E_STRIP_NEST`); a room that
+component, control-flow block, `level`, or another strip is `E_STRIP_NEST`). A plan with `level`
+blocks takes no strip at all: write its rooms in their `level`, each with an `id` and `right-of`, `left-of`, `below` or
+`above` the one before, with the same `gap`. A room that
 supplies no cross dimension while the strip supplies none is `E_STRIP_SIZE`.
 
 ```
@@ -2589,7 +2592,8 @@ slanted or curved wall the plan's `grid` can carry the point beside the wall; th
 opening then stands on the wall's line straight across from it. An
 unknown/ambiguous wall is [`E_ATTACH_WALL_REF`](error-codes.md); a position past
 the wall is `E_ATTACH_POS_RANGE`, whose fix moves the opening to the nearest place at
-that end where it fits. The fix needs review where a column stands in front of it.
+that end where it fits. The fix needs review where a column stands in front of that place, or where another wall meets
+the host between its ends, since the place then chooses which room the opening is in.
 
 **`<pos>` is an expression (v1.27.0).** It takes the same arithmetic every other
 numeric slot does — literals, `let` bindings, unit suffixes, calls — so a
@@ -3000,7 +3004,7 @@ furniture <kind> [id=<id>] against wall <ref> [segment <n>|<selector>] [offset <
 furniture <kind> [id=<id>] in <room> centered [size <w>x<h>] [label …] [rotate …]
 furniture <kind> [id=<id>] in <room> anchor <a> [flush] [inset <mm>] [size <w>x<h>] [label …] [rotate …]
 furniture <kind> [id=<id>] against <room>.<edge> [offset <mm>] [size <along>x<depth>] [label …]
-… [rotate <degrees> | facing <id>] [mirror] [clear front|sides|left|right <mm> [<allow>]…]… [in <room>]
+… [rotate <degrees> | facing <id>] [mirror] [clear front|sides|left|right <mm> [<allow>]…]… [clear corners [<allow>]…] [in <room>]
 <allow> = allow <kind> [within <mm>]
 ```
 
@@ -3119,6 +3123,14 @@ checks the rest in closed form; it never searches for a layout.
   warns when a solid piece, a wall body, a door swing or a column stands inside it
   (`W_FURN_CLEAR_FRONT`, `W_FURN_CLEAR_SIDES`). Nothing has a default, and a catalogued
   clearance is a floor: a `clear front` shallower than it does not silence `W_FURN_CLEARANCE`.
+- `clear corners` declares the rectangle where `clear front` meets each side written, as deep as that side one way
+  and as the front the other. It takes no depth, and without `clear front` and a side it is
+  [`E_FURN_CLEAR`](error-codes.md). `describe()` gives each corner as `clear.corners.left|right`:
+  `{ side, front, short }`. `short` is the shortest straight move, sideways or ahead, that takes the worst obstacle
+  out of the rectangle, and 0 when it is clear. Lint reports the worse corner once, as `W_FURN_CLEAR_SIDES`,
+  unless the front or side warning of the same piece already names what stands there. `allow <kind>` after it lets a
+  kind stand in the corners, listed as each corner's `allowed`; an `allow` on `front` or a side does not reach them,
+  and `within` is an error here, as on `front`.
 - `allow <kind> [within <mm>]`, after a zone's depth, names a kind of piece that is no obstacle in that
   zone: `clear sides 750 allow bedside_table within 600`. Repeat it for another kind. Kinds match by
   family. `within`, on any zone but `front`, is measured from the piece's back edge towards its front: the part of
@@ -3138,7 +3150,8 @@ Five symbols draw their own seats inside their footprint, which is the whole zon
 `bar_counter` (stools along its front). Do not add a `chair`, `office_chair`, `outdoor_chair` or
 `stool` there: one that stands on a drawn seat, or within `seatTableReachMm` behind it, is drawn
 twice ([`W_SEAT_DRAWN_TWICE`](error-codes.md)). To place the seats yourself, write the plain piece
-(`table`, `desk`, `counter`) instead.
+(`table`, also for a bar, or `desk`) instead. A `counter` needs a wall behind it and clear floor where
+the stools stand, and a long `island` draws a hob.
 
 **Room-relative placement (v1.13).** `in <room> centered` centres the fixture in
 that room's box; `in <room> anchor <a> [inset <mm>]` snaps it to a corner or edge.
@@ -5372,6 +5385,15 @@ is inserted ahead of it, so a lock on one, on a name neither version carries, or
 only above the lowest storey is refused with `E_LOCK_UNNAMED` and also exits 2. A lock also
 works with `--set`.
 
+**The placement rule is locked too.** An element that stays where it is counts as changed when another rule places it (`at center` → `at 2000 from start`, `at (4000,0)` → `right-of a`), or when a name its placement reads is defined another way.
+Two rules that agree today can part at the next edit: on a wall that grows, a door `at center` moves and
+one `at 2000 from start` does not. Spaces and comments are no change. Nor are arithmetic on written numbers
+(`1000+1000`), `50%` for `center`, `a.north` for `a.top`, the rooms of `between` in the other order, a
+default written out (`align top`, `gap 0`), or a room or top-level `let` that was only renamed. A component's parameter, a `for`
+variable or a `let` inside a body that was renamed is reported, and so is a rule written in some other
+equivalent way. The violation quotes both clauses. Put the old clause back, or drop the id from
+`--lock`.
+
 Locks check only the lowest storey. If a checked id also occurs on a higher storey in either
 version, `lock.lowest_only` lists it. For example, if both storeys have a room with `id=a`
 and only the upper room changes, `lock.lowest_only` contains `a` and `lock.ok` can still be true.
@@ -5547,7 +5569,7 @@ a `level` block has no floor to belong to — that is
 [`E_LEVEL_MIX`](error-codes.md#e_level_mix), reported on the offending statement. What
 stays outside (and applies to **every** level):
 
-- every plan **setting** — `units`, `grid`, `paper`, `scale`, `height`, `north`, `site`,
+- every plan **setting** — `units`, `grid`, `paper`, `scale`, `height`, `datum level`, `north`, `site`,
   `dims`, `title`, `axes`, `schedule`, `legend`, `notes`, `accTitle`/`accDescr`,
   `theme`/`style`, `show route` and `sheet text`;
 - **declarations** — `component` and `import`;
@@ -5847,7 +5869,12 @@ crosses it (a room drawn to a wall's inner face stops there, so the line of a pa
 the wall it meets). The wall's own other edges count too, so a wall bent round a corner reads as
 the same route drawn as two walls. A body alongside never counts: a lining in front of the shell,
 a new wall on a demolished wall's line, or a wall drawn along the outline keeps its figures, since
-beyond it is the building's edge, not a room. Two straight edges run alongside when they turn by
+beyond it is the building's edge, not a room. A room drawn to the shell's centreline covers the shell's
+body too, so where only a room's floor covers the line inside a body alongside, the line one wall
+thickness past that body decides: a lining on the shell keeps its figures, one on a partition is
+`interior`, also where the partition is two walls that touch. It moves on like this at most three times.
+Where an open cavity stands behind the wall a lining is on, the lining keeps its figures, as the two
+leaves do. Two straight edges run alongside when they turn by
 less than 5° and, over the longer of them, one's line moves less than the probed wall's thickness
 (at least 1 mm) sideways from the other's, so a lining drawn on whole millimetres a hair off the
 shell's line still runs alongside it, while a short nib square to a short wall still crosses it.
@@ -6476,7 +6503,9 @@ The returned `PlanDiff` reports:
   a lock too, curved edges included (there exactly; here a curved edge is the same within 10 mm at
   each end), and such a room that also moved is `moved`. A `moved` room has the same shape at
   another position and carries only its `offset` (`dx`, `dy` in mm, +y down the page), no
-  area fields. The offset is the translation that carries the room's floor vertices onto the
+  area fields. A room that stands where it stood by another rule (`at (4000,0)` → `right-of a`) is
+  `changed`, with `placementBefore` and `placementAfter`; a `relabeled` room carries those two as well.
+  The offset is the translation that carries the room's floor vertices onto the
   new ones within 10 mm each, also when the ring is written from another vertex or in the
   other direction (a circle: its centre); it is never read off the bbox.
 - **`openings`** — doors, windows, and openings `added` / `removed` / `resized` (before/after
@@ -6487,7 +6516,7 @@ The returned `PlanDiff` reports:
   `hostBefore`/`hostAfter` name the wall as a
   person would (`wall "p"`, `the partition between "a" and "b"`,
   `the exterior wall derived from the rooms`, `no wall`), `relationBefore`/`relationAfter`
-  quote a relational placement as written, and `betweenBefore` gives the spaces before. They pair by
+  quote a relational placement as written (when only the position changed, the whole clause, up to 80 characters), and `betweenBefore` gives the spaces before. They pair by
   a written `id=`, and with none by the place they stand, as in
   [`impact`](analysis.md#following-an-automatic-id-across-drafts): put a door in ahead of two others and it is the one row. A row with
   `by_number: true` compares two that only the order written pairs,
@@ -6549,7 +6578,8 @@ The returned `PlanDiff` reports:
   [circulation](#circulation) model.
 - **`totals`** — floor area and room count before and after.
 - **`summary`** — human-readable one-line sentences describing each change above: rooms,
-  then openings. A new placement rule on the same wall between the same spaces gives
+  then openings. A room that another rule puts in the same place gives `… placement rule changed: …`.
+  A new placement rule on the same wall between the same spaces gives
   `… placement rule changed: …`. A change of wall or joined spaces gives
   `… re-hosted: …` or `… joins … → …`. These lines follow any width change.
   Next come furniture, then walls (`Moved the partition between "a" and "b" 500 mm

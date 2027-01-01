@@ -19,6 +19,12 @@
  * place. Hosted openings are separate from their wall. Each violation carries the spans on the
  * sides that exist.
  *
+ * **Another rule is a change** (RM9.917). An element that stands where it stood is a violation when the
+ * clause that places it says something else (`at center` → `at 2000 from start`, `at (4000,0)` → `right-of a`),
+ * also when the `place` round it does, or when a name that clause reads is given by another expression
+ * (`let HALF = 2000` → `W / 2`). `src/analyze/placement-rule.ts` says which two writings are one rule.
+ * The plain row-only {@link checkLocks} is given no rules and reads none.
+ *
  * Pure, synchronous, deterministic. After indexing the rows, each locked id costs map
  * lookups and at most a linear comparison of that element's geometry and fields.
  * Its points, and a plugin's whole value, are charged to the step meter before they are compared.
@@ -26,6 +32,7 @@
 
 import { an } from "./article.js";
 import { chargeSteps, withStepMeter } from "./expr.js";
+import { near as suggestions } from "./opening-measure.js";
 import { keyOf, reservePluginValue, sameFingerprint } from "./id-deltas.js";
 import { asideDetail, geometryChange, pieceDetail } from "./impact-geometry.js";
 import type { ResolvedElement, RRoom } from "./ir.js";
@@ -108,6 +115,9 @@ export interface ResolvedLockSide extends LockSide {
   elements: ReadonlyMap<string, ResolvedLockElement>;
 }
 
+/** @internal How the placement rule of an element on both sides changed (RM9.917), as its row says it. */
+type RuleOf = (before: ResolvedElement, after: ResolvedElement) => string | undefined;
+
 /** The part of an `ImpactChange` the lock reads. */
 interface ChangeLike {
   id?: string;
@@ -182,9 +192,10 @@ export function checkLocks(
   before: LockSide | null,
   after: LockSide | null,
   changed: readonly ChangeLike[],
+  rule?: RuleOf,
 ): ImpactLock {
   // An independent meter for the extra geometry scans. Never certify a partial comparison.
-  const result = withStepMeter(0, () => compareLocks(ids, before, after, changed));
+  const result = withStepMeter(0, () => compareLocks(ids, before, after, changed, rule));
   return "value" in result ? result.value : compareLocks(ids, null, null, []);
 }
 
@@ -193,8 +204,11 @@ function compareLocks(
   before: ResolvedLockSide | null,
   after: ResolvedLockSide | null,
   changed: readonly ChangeLike[],
+  rule?: RuleOf,
 ): ImpactLock {
   const locked = [...new Set(ids)];
+  /** Both sides' elements, for a did-you-mean: made once, and only for a name neither side has. */
+  let names: Map<string, ResolvedLockElement> | undefined;
   const out: ImpactLock = {
     ok: false,
     checked: before !== null && after !== null,
@@ -211,6 +225,8 @@ function compareLocks(
     const spans = { ...(a?.span ? { before: a.span } : {}), ...(b?.span ? { after: b.span } : {}) };
     if (!a && !b) {
       const upper = before.upper.has(id) || after.upper.has(id);
+      if (!upper) names ??= new Map([...before.elements, ...after.elements]);
+      const near = names && !upper ? suggestions()?.hint(id, names, ([k, e]) => [e.written && k]) : undefined;
       out.refused.push({
         code: "E_LOCK_UNNAMED",
         id,
@@ -219,7 +235,7 @@ function compareLocks(
           : `The lock "${id}" names no element in either version of the plan.`,
         hint: upper
           ? "Lock elements of the lowest storey."
-          : `A lock names an element by the id= written on it: write id=${id} on the element you mean, or lock an id the plan writes.`,
+          : `${near ? `${near} ` : ""}A lock names an element by the id= written on it: write id=${id} on the element you mean, or lock an id the plan writes.`,
       });
       continue;
     }
@@ -243,9 +259,14 @@ function compareLocks(
     const oneSided = !a ? "added" : !b ? "removed" : undefined;
     const row = byId.get(id);
     const aside = oneSided ? undefined : asideChange(a!, b!);
-    const c = oneSided
+    let c: ChangeLike | ReturnType<typeof changeOf> = oneSided
       ? { kind: (a ?? b)!.kind, change: oneSided, detail: oneSided }
       : (changeOf(row, a!, b!) ?? (aside ? { kind: b!.kind, change: "changed", detail: aside } : undefined));
+    if (!c && rule && a?.resolved && b?.resolved) {
+      // Where it stood, and put there by something else: the next edit can part the two.
+      const detail = rule(a.resolved, b.resolved);
+      if (detail) c = { kind: b.kind, change: "changed", detail };
+    }
     if (!c) continue;
     const kind = word((b ?? a)!.kind);
     const swung = a?.swing !== undefined && b?.swing !== undefined && a.swing !== b.swing;

@@ -244,6 +244,7 @@ export type {
   WallHeightRow,
   FurnitureSummary,
   ClearFact,
+  CornerFact,
   VerticalSummary,
   StairFlightSummary,
   StairLandingSummary,

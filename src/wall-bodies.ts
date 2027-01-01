@@ -237,7 +237,8 @@ export function wallBodySpans(host: WallSegment, bodies: readonly WallBody[], sp
     const ends = { a: here(s.a), b: here(s.b) };
     const stands = (end: End): boolean => Math.abs(ends[end].y) <= h + MEET_TOL_MM;
     // Does the centreline, a curve's by its tangent, run from this end to a face of the host? Then `junctionSpans`
-    // has read the wall by its faces there, and where it gave no footprint the wall stands past this stretch of the run.
+    // is the reading, by its faces there. It may have given no footprint: where that lies past this segment of the host.
+    // Then the wall stands on the next segment, or leaves by a slant over the host's own end, which nothing reads.
     const reads = (end: End): boolean => {
       const way = leaving(s, end);
       if (!way || (s.arc && !stands(end))) return false;

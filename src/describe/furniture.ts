@@ -9,6 +9,7 @@
 
 import { CLEAR_ZONES } from "../ast.js";
 import type { RColumn, RDoor, RFurniture, RWall as RWallFact } from "../ir.js";
+import { clearCorners, measureCorner } from "../furniture-corners.js";
 import { type DeclaredWorld, clearWorldOf, measureClear } from "../furniture-relation.js";
 import { RING_READS_PER_STEP, VERTEX_EPS } from "../geometry/polygon.js";
 import { atDblDig, fmt3 } from "../num-format.js";
@@ -59,11 +60,15 @@ export function copyFurnitureRows(rows: readonly FurnitureSummary[]): FurnitureS
       const omitted = row.clear[`${zone}_omitted`];
       if (omitted) clear[`${zone}_omitted`] = { ...omitted };
     }
+    const { corners, corners_omitted: missed } = row.clear;
+    if (corners)
+      clear.corners = Object.fromEntries(Object.entries(corners).map(([side, fact]) => [side, copyFact(fact)]));
+    if (missed) clear.corners_omitted = { ...missed };
     return { ...row, clear };
   });
 }
 
-const copyFact = (fact: ClearFact): ClearFact => ({
+const copyFact = <T extends Pick<ClearFact, "allowed">>(fact: T): T => ({
   ...fact,
   ...(fact.allowed ? { allowed: [...fact.allowed] } : {}),
 });
@@ -132,6 +137,23 @@ function clearFacts(
       measured: depthFact(measured, declared),
       ...(passed ? allowedIds(world.furniture, passed, measured, lists) : {}),
       ...(columnsOmitted ? { columns_omitted: columnsOmitted } : {}),
+    };
+  }
+  for (const corner of clearCorners(f)) {
+    const passed = c.cornersAllow && new Map<number, number>();
+    const m = measureCorner(corner, f, world, pairs, undefined, passed);
+    if (!m) {
+      out.corners_omitted = { reason: pairs.stop! };
+      break;
+    }
+    out.corners = {
+      ...out.corners,
+      [corner.side]: {
+        side: corner.beside.depth,
+        front: corner.ahead.depth,
+        short: m.short,
+        ...(passed ? allowedIds(world.furniture, passed, Number.POSITIVE_INFINITY, lists) : {}),
+      },
     };
   }
   return out;

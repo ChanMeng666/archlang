@@ -9,7 +9,7 @@ import type { LexResult, Token } from "./lexer.js";
 import { describeToken as describe, IMPERIAL_FORMS, lex, lexUnmemoised } from "./lexer.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
 import { commitRefSpans, recordIdSpan, recordRoofClause, recordWordSpan, takeRefSpans } from "./id-spans.js";
-import { LEVEL_MIX_FIX } from "./level-mix-fix.js";
+import { LEVEL_MIX_FIX, STRIP_PLACE } from "./level-mix-fix.js";
 import { capDiagnostics, isLimitClass, MAX_DIAGNOSTICS } from "./diagnostics.js";
 import type {
   AssignNode,
@@ -44,7 +44,6 @@ import type {
   NorthCardinal,
   RepeatedSettingSlot,
   RouteKind,
-  ScheduleSubject,
   SiteDatum,
   SiteField,
   SiteTerrain,
@@ -82,7 +81,15 @@ import {
 } from "./expr.js";
 import { fixesFrom, spellingFix } from "./fix-producers.js";
 import type { Theme } from "./theme.js";
-import { isNumericThemeKey, resolveThemeKey, resolveStyleKey, THEMES } from "./theme.js";
+import {
+  DEFAULT_THEME,
+  isNumericThemeKey,
+  resolveThemeKey,
+  resolveStyleKey,
+  STYLE_KEYS,
+  THEME_ALIASES,
+  THEMES,
+} from "./theme.js";
 import { fmt3, MAX_ANGLE_DEG, MODEL_RANGE_MM, outOfRangeDiagnostic, plainDigits } from "./num-format.js";
 import { isDisallowedConfigValue } from "./sanitize.js";
 import { fnv1a } from "./hash.js";
@@ -240,12 +247,11 @@ const PLAN_SCOPE: BodyScope = { block: false, component: false };
 
 /** A clause of a setting statement that a later statement of the same setting may leave in force
  *  (`W_SETTING_REPEATED`): `key` tells two statements' clauses apart, `text` is how the source
- *  wrote it, `merges` marks keys that layer whatever the later statement writes. */
+ *  wrote it where that is not the key, `span` is the statement that wrote it where it is not always the last (a `title`). */
 interface SettingClause {
   key: string;
-  text: string;
-  /** A `theme { … }` key, named with the other surviving keys as "`wall`, `text` keys". */
-  themeKey?: true;
+  text?: string;
+  span?: Span;
 }
 /** One write of a {@link REPEATED_SETTING_SLOTS} slot: where, and the clauses it set. */
 interface SettingWrite {
@@ -253,7 +259,7 @@ interface SettingWrite {
   clauses: readonly SettingClause[];
 }
 /** A trailing `hidden`, which no later statement of the setting turns off. */
-const HIDDEN_CLAUSE: readonly SettingClause[] = Object.freeze([{ key: "hidden", text: "hidden" }]);
+const HIDDEN_CLAUSE: readonly SettingClause[] = Object.freeze([{ key: "hidden" }]);
 
 /** A diagnostic's `expected`, `expectedAt` and `expectedMore` (AF4), in that order. */
 function expectedFields(e: Expected | undefined): Pick<Diagnostic, "expected" | "expectedAt" | "expectedMore"> {
@@ -369,6 +375,12 @@ export function blockBodySpan(body: Statement[]): Span | undefined {
 /** How a zone's colour is written, quoted by both refusals of one. */
 const ZONE_COLOUR = /^#[0-9a-f]{6}$/i;
 const ZONE_FILL_HINT = 'write it quoted, with six hex digits: `fill "#b9d9fa"`';
+
+/** The hint naming the key of `keys` that a misspelt `word` of a `theme` or `style` block is nearest to (RM9.793). */
+const nearKey = (word: string, keys: object): string[] | undefined => {
+  const near = spelling(word, Object.keys(keys).sort());
+  return near ? [`did you mean \`${near.word}\`?`] : undefined;
+};
 
 // Native private names let the browser build shorten the parser's internal vocabulary.
 // Element parsers still see the same public ParseCtx.
@@ -970,7 +982,7 @@ class Parser {
             if (!this.#eatHidden(plan, "north")) {
               plan.north = this.#parseNorth();
               const hidden = this.#eatHidden(plan, "north");
-              this.#settingWritten("north", this.#spanFrom(start), undefined, hidden ? HIDDEN_CLAUSE : []);
+              this.#settingWritten("north", this.#spanFrom(start), hidden ? HIDDEN_CLAUSE : []);
             }
             plan.northSpan = this.#spanFrom(start);
             break;
@@ -988,8 +1000,13 @@ class Parser {
             if (this.#eatHidden(plan, "title")) break;
             const n = this.#parseTitle(kw);
             n.span = this.#spanFrom(start);
-            plan.title = n;
-            this.#settingWritten("title", n.span);
+            // A second block merges field by field: one it does not write keeps the earlier value.
+            plan.title = { ...plan.title, ...n };
+            this.#settingWritten(
+              "title",
+              n.span,
+              TITLE_FIELDS.filter((f) => TITLE_FIELD_KEY[f] in n).map((f) => ({ key: f, span: n.span })),
+            );
             break;
           }
           case "axes": {
@@ -1025,9 +1042,8 @@ class Parser {
               this.#settingWritten(
                 "theme",
                 this.#spanFrom(start),
-                undefined,
                 // Each key merges on its own: a later block's key overrides only that key.
-                r.keyWords.map(([key, word]) => ({ key: `theme ${key}`, text: word, themeKey: true as const })),
+                r.keyWords.map(([key, word]) => ({ key, text: word })),
               );
             if (r.from !== undefined) this.#settingWritten("theme from", this.#spanFrom(start));
             if (r.base !== undefined) {
@@ -1299,7 +1315,10 @@ class Parser {
       this.#report({
         severity: "error",
         code: "E_LEVEL_MIX",
-        message: `"${s.kind}" cannot sit at plan level in a multi-storey plan. ${LEVEL_MIX_FIX}`,
+        message:
+          s.kind === "strip"
+            ? STRIP_PLACE
+            : `"${s.kind}" cannot sit at plan level in a multi-storey plan. ${LEVEL_MIX_FIX}`,
         span: s.span,
       });
     }
@@ -1426,39 +1445,59 @@ class Parser {
    * `W_SETTING_REPEATED` (RM-D145): a setting written a second time overrides the first's value (the
    * later one wins, as it always did), so the later statement is flagged and the earlier one is named
    * in `relatedSpans`. A clause of the earlier statement the later one does not reset still applies
-   * (`clauses`: a `height`'s `clear`, a `scale`/`north` `hidden`, a `theme`'s `{ … }` keys, which
-   * merge), and the warning names it, so deleting the earlier line is never the advice when it would
-   * change the plan. `seen` is the map the slot lives in: the plan's, or one `site`/`title` block's.
+   * (`clauses`: a `height`'s `clear`, a `scale`/`north` `hidden`, a `theme`'s `{ … }` keys and a
+   * `title`'s fields, which merge), and the warning names it, so deleting the earlier line is never the
+   * advice when it would change the plan. A `title` is nothing but its fields, so its warning also names
+   * the ones overridden. A third statement is read against every clause still in force, not the second
+   * one's alone. `seen` is the map the slot lives in: the plan's, or one `site`/`title` block's.
    */
   #settingWritten(
     slot: RepeatedSettingSlot,
     span: Span,
-    seen: Map<RepeatedSettingSlot, SettingWrite> = this.#settingsWritten,
     clauses: readonly SettingClause[] = [],
+    seen: Map<RepeatedSettingSlot, SettingWrite> = this.#settingsWritten,
   ): void {
     const earlier = seen.get(slot);
-    seen.set(slot, { span, clauses });
-    if (earlier === undefined) return;
+    const title = slot === "title";
+    // A `theme`'s clauses are its keys, named together as "`wall`, `text` keys".
+    const theme = slot === "theme";
     // What the earlier statement set that this one leaves alone: a clause, or a `theme` key, this
-    // one does not write. A key both write is overridden like the value, so it is not named.
-    const survive = earlier.clauses.filter((c) => !clauses.some((x) => x.key === c.key));
-    const plain = survive.filter((c) => !c.themeKey).map((c) => `\`${c.text}\``);
-    const keys = survive.filter((c) => c.themeKey).map((c) => `\`${c.text}\``);
-    const parts = [...plain, ...(keys.length > 0 ? [`${keys.join(", ")} ${keys.length === 1 ? "key" : "keys"}`] : [])];
-    const kept = parts.join(" and ");
-    const one = plain.length + keys.length === 1;
+    // one does not write. A key both write is `lost`, overridden like the value.
+    const left: SettingClause[] = [];
+    const plain: string[] = [];
+    const lost: string[] = [];
+    // The last statement first, which editors read as the text this one replaced; then each block whose
+    // fields were still in force.
+    const at = new Set([earlier?.span]);
+    for (const c of earlier?.clauses ?? []) {
+      at.add(c.span);
+      const again = clauses.some((x) => x.key === c.key);
+      if (!again) left.push(c);
+      (again ? lost : plain).push(`\`${c.text ?? c.key}\``);
+    }
+    seen.set(slot, { span, clauses: [...left, ...clauses] });
+    if (!earlier) return;
+    const many = left[1];
+    const kept = plain[0] && (theme ? `${plain.join(", ")} key${many ? "s" : ""}` : plain.join(" and "));
     this.#report({
       severity: "warning",
       code: "W_SETTING_REPEATED",
       message:
-        `\`${slot}\` is written again: the earlier one's value is overridden by this one` +
-        (kept ? `, and the earlier ${kept} still ${one ? "applies" : "apply"}` : ""),
+        `\`${slot}\` is written again` +
+        (title
+          ? lost[0]
+            ? `, overriding the earlier ${lost.join(", ")}`
+            : ""
+          : ": the earlier one's value is overridden by this one") +
+        (kept ? `, and the earlier ${kept} still ${many ? "apply" : "applies"}` : ""),
       span,
-      relatedSpans: [{ span: earlier.span, message: `the earlier \`${slot}\`, its value overridden` }],
+      relatedSpans: [...at].flatMap((span) =>
+        span ? { span, message: `the earlier \`${slot}\`${title ? "" : ", its value overridden"}` } : [],
+      ),
       hints: [
         kept
-          ? `keep one \`${slot}\` statement, moving ${kept} onto it: deleting the earlier line would drop ${one ? "it" : "them"}`
-          : `keep one \`${slot}\` statement: delete the earlier or the later one`,
+          ? `keep one \`${slot}\` statement, moving ${kept} onto it: deleting the earlier line would drop ${many ? "them" : "it"}`
+          : `keep one \`${slot}\` statement: delete the earlier ${title ? "" : "or the later "}one`,
       ],
     });
   }
@@ -1517,7 +1556,7 @@ class Parser {
       plan.clearSpan = clear.span;
     }
     const clauses = clear ? [{ key: "clear", text: this.src.slice(clear.span.start, clear.span.end) }] : [];
-    this.#settingWritten("height", this.#spanFrom(t.start), undefined, clauses);
+    this.#settingWritten("height", this.#spanFrom(t.start), clauses);
   }
 
   /** `<word> <expr>` when the next token is `word`: the expression and the clause's span. */
@@ -1567,7 +1606,7 @@ class Parser {
     plan.scale = `${plainDigits(a)}:${plainDigits(b)}`;
     plan.scaleSpan = this.#spanFrom(t.start);
     const hidden = this.#eatHidden(plan, "scale");
-    this.#settingWritten("scale", this.#spanFrom(t.start), undefined, hidden ? HIDDEN_CLAUSE : []);
+    this.#settingWritten("scale", this.#spanFrom(t.start), hidden ? HIDDEN_CLAUSE : []);
   }
 
   /**
@@ -1625,23 +1664,13 @@ class Parser {
    */
   #parseScheduleSetting(plan: PlanNode): void {
     this.#next();
-    const st = this.#eatIdent();
-    const subject = st.value;
-    if (!(SCHEDULE_SUBJECTS as readonly string[]).includes(subject)) {
-      const hint = closest(subject, [...SCHEDULE_SUBJECTS]);
-      this.#fail(
-        `Unknown schedule subject "${subject}"${hint ? ` — did you mean "${hint}"?` : ""}` +
-          ` (available: ${SCHEDULE_SUBJECTS.join(", ")})`,
-        st,
-        { expected: SCHEDULE_SUBJECTS },
-      );
-    }
-    if ((subject as ScheduleSubject) === "outdoor") {
+    const subject = this.#eatVocab(SCHEDULE_SUBJECTS, "schedule subject");
+    if (subject === "outdoor") {
       // No modifier: the next line's first word always starts the next statement.
       plan.outdoorSchedule = true;
-    } else if ((subject as ScheduleSubject) === "fixtures") {
+    } else if (subject === "fixtures") {
       plan.fixtureSchedule = true;
-    } else if ((subject as ScheduleSubject) === "openings") {
+    } else if (subject === "openings") {
       plan.openingSchedule = true;
       if (
         this.#isKeyword(SCHEDULE_MODIFIERS.openings) &&
@@ -1749,8 +1778,8 @@ class Parser {
 
   /**
    * One value from a closed vocabulary, spanned on the OFFENDING WORD with a `closest()`
-   * did-you-mean — the `schedule` variant of the pattern, factored out because `site` has
-   * two such fields. `what` names the slot in the message ("street direction").
+   * did-you-mean: a `schedule`'s subject, and two `site` fields. `what` names the slot in the message
+   * ("street direction").
    */
   #eatVocab<T extends string>(values: readonly T[], what: string): T {
     const t = this.#eatIdent();
@@ -1810,7 +1839,7 @@ class Parser {
     // A field written twice in one block: the later one wins (RM-D145).
     const fields = new Map<RepeatedSettingSlot, SettingWrite>();
     const written = (field: SiteField, from: Token): void =>
-      this.#settingWritten(`site … ${field}`, this.#spanFrom(from.start), fields);
+      this.#settingWritten(`site … ${field}`, this.#spanFrom(from.start), [], fields);
     while (!this.#isType("rcurly") && !this.#isType("eof")) {
       const f = this.#peek();
       if (f.type !== "ident") {
@@ -1849,13 +1878,12 @@ class Parser {
           ground = g;
           groundSpan = span;
         } else {
-          this.#report({
-            severity: "error",
-            code: "E_GROUND_RANGE",
-            message: `The site's \`ground ${plainDigits(g)}\` is outside ±${plainDigits(MAX_HEIGHT)} mm (100 m) of the datum`,
-            span,
-            hints: ["write the ground level in millimetres relative to the datum storey's floor, e.g. `ground -450`"],
-          });
+          this.#wrong(
+            kw,
+            `The site's \`ground ${plainDigits(g)}\` is outside ±${plainDigits(MAX_HEIGHT)} mm (100 m) of the datum`,
+            { code: "E_GROUND_RANGE" },
+            ["write the ground level in millimetres relative to the datum storey's floor, e.g. `ground -450`"],
+          );
         }
       } else if (f.value === "datum") {
         this.#next();
@@ -1893,13 +1921,12 @@ class Parser {
     ) {
       const choices = FIELDS.map((field) => `a \`${field}\``);
       const last = choices.pop();
-      this.#report({
-        severity: "error",
-        code: "E_SITE_NO_STREET",
-        message: `\`site\` declares nothing — write ${choices.join(", ")} or ${last}`,
-        span,
-        hints: ["add `street north|south|east|west` inside the block, e.g. `site { street south }`"],
-      });
+      this.#wrong(
+        t,
+        `\`site\` declares nothing — write ${choices.join(", ")} or ${last}`,
+        { code: "E_SITE_NO_STREET" },
+        ["add `street north|south|east|west` inside the block, e.g. `site { street south }`"],
+      );
       return;
     }
     const first = siteBlock(plan);
@@ -1957,15 +1984,9 @@ class Parser {
         after.line !== n.line ||
         (after.type === "ident" && after.start > n.end));
     const refuse = (message: string): undefined => {
-      this.#report({
-        severity: "error",
-        code: "E_SITE_DATUM",
-        message,
-        span: this.#spanFrom(kw.start),
-        hints: [
-          "write ±0's absolute elevation in millimetres, then its vertical datum's name: `datum 680960 \"DHHN2016\"`",
-        ],
-      });
+      this.#wrong(kw, message, { code: "E_SITE_DATUM" }, [
+        "write ±0's absolute elevation in millimetres, then its vertical datum's name: `datum 680960 \"DHHN2016\"`",
+      ]);
       return undefined;
     };
     if (!literal) {
@@ -2080,7 +2101,7 @@ class Parser {
           ? `A terrain point's z lies within ±${plainDigits(MAX_HEIGHT)} mm (100 m) of ±0`
           : undefined;
     if (message === undefined) return { x, y, z, span };
-    this.#report({ severity: "error", code: "E_TERRAIN_POINT", message, span });
+    this.#wrong(open, message, { code: "E_TERRAIN_POINT" });
     return undefined;
   }
 
@@ -2249,7 +2270,7 @@ class Parser {
         this.#fail(`Unknown title field "${t.value}"`, t, { near: TITLE_FIELDS });
       this.#next();
       node[TITLE_FIELD_KEY[t.value as TitleField]] = this.#eatString();
-      this.#settingWritten(`title … ${t.value as TitleField}`, this.#spanFrom(t.start), fields);
+      this.#settingWritten(`title … ${t.value as TitleField}`, this.#spanFrom(t.start), [], fields);
     }
     this.#eat("rcurly");
     return node;
@@ -2323,6 +2344,7 @@ class Parser {
             message: `Unknown theme key "${keyTok.value}"`,
             code: "W_UNKNOWN_THEME_KEY",
             span: tokenSpan(keyTok),
+            hints: nearKey(keyTok.value, { ...THEME_ALIASES, ...DEFAULT_THEME }),
           });
           if (this.#isType("string") || this.#isType("number")) this.#next();
           else this.#fail(`Expected a value for theme key "${keyTok.value}"`, undefined, { expected: KEY_VALUE });
@@ -2379,6 +2401,7 @@ class Parser {
           message: `Unknown style key "${keyTok.value}" for "${kind}"`,
           code: "W_UNKNOWN_STYLE_KEY",
           span: tokenSpan(keyTok),
+          hints: nearKey(STYLE_KEYS[kind] ? keyTok.value : kind, STYLE_KEYS[kind] ?? STYLE_KEYS),
         });
         if (this.#isType("string") || this.#isType("number")) this.#next();
         else this.#fail(`Expected a value for style key "${keyTok.value}"`, undefined, { expected: KEY_VALUE });
@@ -2677,12 +2700,7 @@ class Parser {
       params.push(this.#declName(t, "local"));
       if (t.value !== "_" && seen.has(t.value)) {
         const name = t.value.length > 48 ? `${t.value.slice(0, 48)}…` : t.value;
-        this.#report({
-          severity: "error",
-          code: "E_REDEF",
-          message: `Parameter "${name}" is already defined in the same list`,
-          span: tokenSpan(t),
-        });
+        this.#wrong(t, `Parameter "${name}" is already defined in the same list`, { code: "E_REDEF" });
       }
       seen.add(t.value);
       if (this.#isType("comma")) this.#next();
@@ -2846,15 +2864,15 @@ class Parser {
       },
     ],
     // `strip` is a plan-level block only. Inside a component/control-flow block (or
-    // another strip), consume it for clean recovery and report E_STRIP_NEST.
+    // another strip, or a `level`, whose plan has no place for one), consume it for clean recovery and
+    // report E_STRIP_NEST.
     [
       "strip",
       {
         opens: false,
         read: (t) => {
           this.#parseStrip();
-          const msg = `"strip" is only allowed at plan level, not inside a block, component, or another strip`;
-          return this.#refused(t, msg, { code: "E_STRIP_NEST" });
+          return this.#refused(t, STRIP_PLACE, { code: "E_STRIP_NEST" });
         },
       },
     ],
@@ -2885,6 +2903,11 @@ class Parser {
     ],
     ["let", { opens: true, read: () => this.#parseLet() }],
   ]);
+
+  /** Report the error `code` over the source read since `t`. */
+  #wrong(t: Token, message: string, { code }: { code: string }, hints?: string[]): void {
+    this.#report({ severity: "error", code, message, span: this.#spanFrom(t.start), ...(hints ? { hints } : {}) });
+  }
 
   /** Report the consumed statement and keep its place in the body for recovery. */
   #refused(t: Token, message: string, { code } = { code: "E_PARSE" }, hints?: string[]): Statement {
@@ -3117,12 +3140,7 @@ class Parser {
    *  the parser recurses no further however deep the source goes. */
   #skipTooDeepBlock(): Statement[] {
     const open = this.#next();
-    this.#report({
-      severity: "error",
-      message: `Blocks are nested too deeply (limit ${MAX_NEST_DEPTH}); this block was not read`,
-      code: "E_PARSE",
-      span: tokenSpan(open),
-    });
+    this.#refused(open, `Blocks are nested too deeply (limit ${MAX_NEST_DEPTH}); this block was not read`);
     let depth = 1;
     while (depth > 0 && !this.#isType("eof")) {
       const t = this.#next();
@@ -3369,29 +3387,24 @@ class Parser {
   #parseStrip(): StripNode {
     const strip = this.#stripHeader();
     this.#eat("lcurly");
-    // Retain only the starts of rejected strips. Report each at its close,
+    // Retain only the first tokens of rejected strips. Report each at its close,
     // innermost first, just as for a single nested strip.
-    const starts: number[] = [];
+    const nested: Token[] = [];
     for (;;) {
       if (this.#isType("rcurly") || this.#isType("eof")) {
         this.#eat("rcurly");
-        const nestStart = starts.pop();
-        if (nestStart === undefined) return strip;
-        this.#report({
-          severity: "error",
-          message: `"strip" is only allowed at plan level, not inside another strip`,
-          code: "E_STRIP_NEST",
-          span: this.#spanFrom(nestStart),
-        });
+        const first = nested.pop();
+        if (!first) return strip;
+        this.#refused(first, STRIP_PLACE, { code: "E_STRIP_NEST" });
         continue;
       }
       if (this.#isKeyword("strip")) {
-        const start = this.#peek().start;
+        const first = this.#peek();
         this.#stripHeader();
-        if (starts.length + 1 >= MAX_NEST_DEPTH && this.#isType("lcurly")) this.#skipTooDeepBlock();
+        if (nested.length + 1 >= MAX_NEST_DEPTH && this.#isType("lcurly")) this.#skipTooDeepBlock();
         else {
           this.#eat("lcurly");
-          starts.push(start);
+          nested.push(first);
         }
         continue;
       }
@@ -3402,7 +3415,7 @@ class Parser {
           'A room inside a strip cannot take an "expect" prefix. Write it as a standalone room.',
         );
       const room = this.#parseStripRoom();
-      if (!starts.length) strip.rooms.push(room);
+      if (!nested.length) strip.rooms.push(room);
     }
   }
 
