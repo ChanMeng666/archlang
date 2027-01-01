@@ -105,5 +105,6 @@ The edit is `machine-applicable` only when the source shows which wall was meant
 
 Either way, every room the opening stands in or on must be one it joins once attached, those of
 a placed component included. Where there are two, the wall must show one on each face, and no face may show
-the floors of two rooms: a wall that runs across the end of a missing partition divides neither. Otherwise
+the floors of two rooms: a wall that runs across the end of a missing partition divides neither. A placed component does not see
+the rooms around it, so in one that holds no room the edit always waits. Otherwise
 the same edit is `maybe-incorrect`, and its title asks whether that is the wall meant.

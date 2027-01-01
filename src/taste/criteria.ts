@@ -19,6 +19,7 @@
  * messages by label; ids go only in `evidence[].ids`.
  */
 
+import { an } from "../article.js";
 import { outsideConnectors } from "../../site-shared/outside-connectors.js";
 import { type AccessEdge, EXTERIOR_NODE } from "../analyze.js";
 import { accessDigraph } from "../analyze/access-graph.js";
@@ -880,7 +881,7 @@ const R6: TasteCriterionDef = {
     const good = pieces - mismatches;
     const p = ramp({ num: BigInt(good), den: BigInt(pieces) }, { num: 0n, den: 1n }, { num: 1n, den: 1n });
     const message = first
-      ? `A ${first.category} stands in ${first.names.get(first.room)}, whose uses do not fit it: ` +
+      ? `${an(first.category, "A")} stands in ${first.names.get(first.room)}, whose uses do not fit it: ` +
         `${mismatches} of ${plural(pieces, "judged piece")} ${mismatches === 1 ? "is" : "are"} in a room of the wrong use.`
       : `Every judged piece (${plural(pieces, "piece")}: plumbing, kitchen fittings, beds) stands in a room of its use.`;
     return {

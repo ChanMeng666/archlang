@@ -316,9 +316,11 @@ describe("off-wall placements (RM9.637)", () => {
     const ds = compile(src).diagnostics;
     expect(ds.map((d) => d.code)).toEqual(["W_WINDOW_OFF_WALL", "W_DOOR_OFF_WALL"]);
     expect(ds[1]!.fixes).toBeUndefined();
+    // The component holds no room, so its window waits for review (RM9.915).
     const { applied, output } = applyFixes(
       src,
       ds.flatMap((d) => d.fixes ?? []),
+      { maxApplicability: "maybe-incorrect" },
     );
     expect(applied).toHaveLength(1);
     expect(output).toContain("window on shell at 50% width 900");

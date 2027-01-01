@@ -12,6 +12,7 @@
  * `compile()` and the playground's accessible preview receive. A compile without captions leaves
  * the `<desc>` empty.
  */
+import { an } from "../article.js";
 import { type AccessGraph, EXTERIOR_NODE } from "../analyze.js";
 import { doorFacesBalcony } from "../analyze/storey-walk.js";
 import { edgeConnector } from "../analyze/door-pair-spans.js";
@@ -88,11 +89,7 @@ function entranceClause(graph: AccessGraph, inp: SpokenInputs, names: readonly s
     if (said.length === SPOKEN_ENTRANCE_CAP) rest += p.ways;
     else if (p.rooms > 1) {
       const many = `${counted(p.rooms)} rooms called ${p.name}`;
-      said.push(
-        p.ways === p.rooms
-          ? `${p.kind === "opening" ? "an" : "a"} ${p.kind} to each of ${many}`
-          : `${counted(p.ways)} ${p.kind}s to ${many}`,
-      );
+      said.push(p.ways === p.rooms ? `${an(p.kind)} to each of ${many}` : `${counted(p.ways)} ${p.kind}s to ${many}`);
     } else said.push(p.ways > 1 ? `${counted(p.ways)} ${p.kind}s to ${p.name}` : `the ${p.kind} to ${p.name}`);
   }
   return `entrance${total === 1 ? "" : "s"} via ${said.join(", ")}${rest > 0 ? `, and ${rest} more` : ""}`;

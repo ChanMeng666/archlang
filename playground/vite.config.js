@@ -259,6 +259,8 @@ export default defineConfig({
       // The site keeps' reader (src/site-keeps-path.ts): a lazy chunk of its own, loaded with the
       // first source that writes `keep site` (src/site-keeps-core.ts), likewise before the bare name.
       "archlang/site-keeps-path": resolve(__dirname, "../dist/site-keeps-path.js"),
+      // The lint door's build entry (src/lint-path.ts), for what checks an edit's place (card RM9.704), likewise.
+      "archlang/lint-path": resolve(__dirname, "../dist/lint-path.js"),
       // What measures the other keeps (src/keep-measures-path.ts, card RM9.627), likewise.
       "archlang/keep-measures-path": resolve(__dirname, "../dist/keep-measures-path.js"),
       "archlang/opening-measure": resolve(__dirname, "../dist/opening-measure.js"),
@@ -267,6 +269,9 @@ export default defineConfig({
       // The PDF door's build entry (src/pdf-path.ts, backlog U.18), likewise: the exporter in a
       // chunk of its own, loaded with pdfkit on the first PDF download.
       "archlang/pdf-path": resolve(__dirname, "../dist/pdf-path.js"),
+      // Where a name may be cut (src/text-cuts.ts, card RM9.900), likewise: the facts line is on every
+      // visit's path, which loads no compiler.
+      "archlang/text-cuts": resolve(__dirname, "../dist/text-cuts.js"),
       archlang: resolve(__dirname, "../dist/index.js"),
       // archlang-3d is read from its source, as it always was: its published `exports` name a
       // dist/ this build has no reason to need. The longer key goes first (prefix match).

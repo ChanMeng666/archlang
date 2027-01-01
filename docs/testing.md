@@ -146,6 +146,7 @@ build. The table gives one Linux run per suite on Node 24 with no `dist/`, using
 | Under `tools/` | Source and data read by the check | Seconds |
 |---|---|---:|
 | `bed-access/check.mjs` | Core plan resolution, description and door leaves, `passage.mjs`, turning-space categories, `room.arch` | 7.07 |
+| `door-widths/check.mjs` | Core description, `example.arch`, `section.json`, the `docs/lessons/entry-route` plans, `examples/two-storey.arch` and inline plans | 7.21 |
 | `dishwasher-door/check.mjs` | Core geometry, placement, impact, lint and description, turning-space categories, `example.arch` and inline plans. The exit tests bundle the core entry. | 15.68 |
 | `reusable-parts/check.mjs` | Parser, resolution and virtual files, `replay.mjs` and CLI, `parts.json`, `cases.json`, `task.json`, `results.txt`, cabin, guest pair and both plans in `parts/` | 10.66 |
 | `stair-elevations/check.mjs` | Core compilation, overrides, description, lint and resolution, 3D adaptation, mesh and sections, `stair.arch` | 3.76 |
@@ -319,6 +320,9 @@ table literal. Record the measured tree and the patch in the baseline's header.
   whether `archlang fix --dry-run` restored the original bytes. Add `--sample` for the two
   inputs used in `test/slip-sweep.test.ts`. The full report is in the repository at
   `docs/plans/ai-first-language/slip-sweep.md`.
+- **Printed text, pasted back.** `npx tsx scripts/paste-sweep.ts` takes the same edits, pastes each fix, quoted
+  statement and `suggest` candidate where it points and counts what the plan raises then. `--draws N` takes
+  more edits, `--jobs N` runs plans side by side. The report is `docs/plans/ai-first-language/paste-sweep.md`.
 - **Prove a sweep can fail before trusting it to pass.** Plant a change (append bytes to one baseline
   file), confirm the sweep names that file, then restore. Pair each file with its own digest (join on
   the name) rather than stripping text.

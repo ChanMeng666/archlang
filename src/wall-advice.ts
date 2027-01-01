@@ -1,0 +1,253 @@
+/**
+ * The edits that put an opening on a wall, held to what stands in the way besides `keepOuts` (RM9.704): a wall
+ * whose end stands against the run on its cap, a curve that passes it part-way along (`./wall-bodies.ts`), and a
+ * column in front of a door or doorway. An off-wall edit also has to show that its wall is the one meant (RM9.915).
+ *
+ * It is marked free of side effects, so a page whose chunk only names this file's importers leaves it out.
+ *
+ * Every compile but the playground page's first has these. The page loads them with `lint`, which its editor
+ * waits for: until then it shows no edit, and takes `EDIT_ADVICE` (`./publish-fixes.ts`), which leaves all to review.
+ */
+
+import { pointAt } from "./algebra/coordinates.js";
+import { connectorConnection, connectorFaces } from "./analyze/connectors.js";
+import { DEFAULT_TOL, pointInRoomBox, pointOnRoomEdge, roomBox, type RoomBox } from "./analyze/rooms.js";
+import type { Point } from "./ast.js";
+import {
+  attachPosFix,
+  type Doorway,
+  type Meant,
+  type PositionFix,
+  UNCHECKED,
+  type WallChecks,
+} from "./attach-pos-fix.js";
+import { DIAGNOSTIC_STEPS, tryChargeAdvice } from "./expr.js";
+import { distPointToWallSegment, segmentDirAt, segmentsOfWall, type WallSegment } from "./geometry.js";
+import { wallEndFaces } from "./geometry/free-ends.js";
+import { convexMeet, rectRing } from "./geometry/polygon.js";
+import { alongHost, clearAt, type Stretch } from "./host-spot.js";
+import type { RDoor, ROpening, RRoom, RWall, RWindow } from "./ir.js";
+import {
+  activeLeafWidth,
+  FLUSH_MM,
+  JUNCTION_EPS,
+  MEET_TOL_MM,
+  openBoundaryIds,
+  requiredOpeningNib,
+  standingJunctionSpans,
+} from "./opening-junctions.js";
+import { pairReads } from "./lint/pair-steps.js";
+import { type EditAdvice, publishFixes } from "./publish-fixes.js";
+import { bodyReads, DOORWAY_LANDING_MM, type WallBody, wallBodies, wallBodySpans } from "./wall-bodies.js";
+
+/** A read of `n` plain comparisons, as `lint` counts it. A small one is covered by the diagnostic's fixed charge. */
+const pay = (n: number): boolean => pairReads(n) <= DIAGNOSTIC_STEPS || tryChargeAdvice(pairReads(n));
+
+/** What the edits of one group of walls share: it is read once, however many openings want a place. */
+interface Group {
+  segs: number;
+  voided: ReadonlySet<string>;
+  list: readonly WallBody[];
+  /** {@link isCapped} of an end, by the wall and the end. */
+  caps: Map<string, boolean>;
+}
+
+const GROUPS = new WeakMap<readonly RWall[], Group>();
+
+/** The group's ends and curves, or null past the allowance. */
+function groupOf(walls: readonly RWall[], all: readonly WallSegment[]): Group | null {
+  const had = GROUPS.get(walls);
+  if (had?.segs === all.length) return had;
+  if (!pay(4 * all.length)) return null;
+  const voided = openBoundaryIds(walls);
+  const closed = new Set(walls.filter((w) => w.closed).map((w) => w.id));
+  const list = wallBodies(all, voided, (id) => !closed.has(id));
+  const group: Group = { segs: all.length, voided, list, caps: new Map() };
+  GROUPS.set(walls, group);
+  return group;
+}
+
+/**
+ * Is this end of a wall drawn with its square cap? The answer `./ir/side-tables.ts` holds is not settled while a
+ * group resolves, so it is asked here, of the ends whose cap could reach `host` and the walls that touch them.
+ * Past the allowance an end counts as capped: the place is then refused, never offered wrongly.
+ */
+function isCapped(
+  { s }: WallBody,
+  end: "a" | "b",
+  host: WallSegment,
+  walls: readonly RWall[],
+  { segs, caps }: Group,
+): boolean {
+  const p = s[end];
+  if (distPointToWallSegment(p, host) > host.thickness + s.thickness + MEET_TOL_MM) return false;
+  const key = `${s.wallId}|${end}`;
+  const had = caps.get(key);
+  if (had !== undefined) return had;
+  if (!tryChargeAdvice(segs)) return true;
+  const near = walls.filter(
+    (w) =>
+      w.status !== "demolish" &&
+      segmentsOfWall(w).some(
+        (o) => o.wallId === s.wallId || distPointToWallSegment(p, o) <= (o.thickness + s.thickness) / 2 + MEET_TOL_MM,
+      ),
+  );
+  const n = near.reduce((k, w) => k + segmentsOfWall(w).length, 0);
+  const own = near.findIndex((w) => w.id === s.wallId);
+  const capped =
+    near.length === 1 || !tryChargeAdvice(n * n) || !wallEndFaces(near)?.[own]?.[end === "a" ? "start" : "end"];
+  caps.set(key, capped);
+  return capped;
+}
+
+const CHECKS: WallChecks = {
+  bodies(host, all, walls, flush = false) {
+    const group = groupOf(walls, all);
+    if (!group) return null;
+    if (host.arc || group.list.length === 0) return [];
+    if (!pay(bodyReads(group.list))) return null;
+    const near = group.list.flatMap((b): WallBody[] => {
+      // The host itself is not in its own way.
+      if (
+        b.s.wallId === host.wallId &&
+        !b.s.arc &&
+        distPointToWallSegment(b.s.a, host) + distPointToWallSegment(b.s.b, host) <= MEET_TOL_MM
+      )
+        return [];
+      const cap = {
+        a: b.cap.a && isCapped(b, "a", host, walls, group),
+        b: b.cap.b && isCapped(b, "b", host, walls, group),
+      };
+      return b.s.arc || cap.a || cap.b ? [{ ...b, cap }] : [];
+    });
+    if (near.length === 0) return [];
+    const need = requiredOpeningNib(host.thickness);
+    return wallBodySpans(host, near, standingJunctionSpans(host, all, group.voided)).flatMap(
+      ({ lo, hi, foot }): Stretch[] => {
+        if (foot === undefined) return [];
+        const strip: Stretch = { lo: lo - need, hi: hi + need };
+        // A cased opening can use the wall's face as its jamb, as `keepOuts` has it.
+        if (flush)
+          strip.allows = (c, half) => {
+            const gap = Math.max(lo - c - half, c - half - hi);
+            return gap >= -JUNCTION_EPS && gap <= FLUSH_MM;
+          };
+        return [strip];
+      },
+    );
+  },
+  // A column a placed component draws is not in the group, and is not seen.
+  front(o, at, run, entries) {
+    if (o.kind === "window" || o.doorKind === "garage") return "";
+    const d = segmentDirAt(run, at);
+    const corner = (x: number, y: number): Point => pointAt(at.x + d.x * x - d.y * y, at.y + d.y * x + d.x * y);
+    const w = o.width / 2;
+    // A hinged leaf swings as far out as it is wide. Nothing else leaves the wall.
+    const swings = o.kind === "door" && (!o.doorKind || o.doorKind === "double");
+    const deep = Math.max(DOORWAY_LANDING_MM, swings ? activeLeafWidth(o) : 0) + run.thickness / 2;
+    const landing = [corner(-w, -deep), corner(w, -deep), corner(w, deep), corner(-w, deep)];
+    if (!pay(entries.length)) return UNCHECKED;
+    const columns = entries.flatMap(({ resolved: e }) => (e?.kind === "column" ? [e] : []));
+    if (columns.length > DIAGNOSTIC_STEPS && !tryChargeAdvice(columns.length)) return UNCHECKED;
+    return columns.some((e) => convexMeet(landing, rectRing({ ...e.at, ...e.size })))
+      ? ", where a column stands in front of it"
+      : "";
+  },
+};
+
+/** Advice steps {@link wallIsMeant} is charged for a room's corner: first whether the point is in the room or on
+ *  its edge, then, for an edit that still stands, the reads of both faces of the wall at three stations. */
+const POINT_STEPS = 2;
+const FACE_STEPS = 6;
+
+const afford = (steps: number): boolean => steps <= DIAGNOSTIC_STEPS || tryChargeAdvice(steps);
+
+/** The rooms whose bounding box comes within `reach` of `p`, each corner of theirs charged `steps`. None when they
+ *  cannot be paid for. The caller has paid for the list. */
+function boxesNear(rooms: readonly RRoom[], p: Point, reach: number, steps: number): Map<string, RoomBox> | undefined {
+  const boxes = new Map<string, RoomBox>();
+  let corners = 0;
+  for (const r of rooms) {
+    const { at, size } = r;
+    if (p.x < at.x - reach || p.x > at.x + size.w + reach || p.y < at.y - reach || p.y > at.y + size.h + reach)
+      continue;
+    boxes.set(r.id, roomBox(r));
+    corners += r.poly?.length ?? 4;
+  }
+  return afford(steps * corners) ? boxes : undefined;
+}
+
+/** What a title says when the author, not the geometry, has to say which wall was meant. */
+const WHICH_WALL = ", if that is the wall you meant";
+
+/**
+ * Does the source show that an opening written at `from`, off every wall, belongs on the wall it would land on
+ * at `at` (RM9.915)? The nearest wall alone shows nothing: the opening's own wall may have been moved or deleted,
+ * and how far away it is cannot tell a slip of the pen from that. Two things do:
+ *
+ * - its `wall <ref>` matches this one wall, by id or as the only wall of its category; or
+ * - it stands on the boundary of exactly two rooms, and the wall divides the same two.
+ *
+ * Either way every room `from` stands in or on must be one the opening joins once attached, so it never leaves
+ * its room, and an opening between two rooms never becomes one to the outside. Two such rooms must be what the
+ * wall's two faces show. Where a face shows no floor, or the floors of two rooms, what the opening joins is read
+ * off the edges near it, which a wall across the end of a missing partition touches too. `rooms` holds those of
+ * placed components. Out of steps, or in a
+ * component that holds no room, nothing is shown.
+ */
+function wallIsMeant(
+  o: RDoor | RWindow | ROpening,
+  at: Point,
+  run: WallSegment,
+  walls: readonly RWall[],
+  { ref, rooms, placed }: Meant,
+): boolean {
+  // A placed component does not see the rooms around it, so one with none of its own cannot say what was joined.
+  if (placed && !rooms.length) return false;
+  if (!afford((ref ? walls.length : 0) + 2 * rooms.length)) return false;
+  const named =
+    !!ref && walls.filter((w) => w.status !== "demolish" && (w.id === ref || w.category === ref)).length === 1;
+  const from = boxesNear(rooms, o.at, DEFAULT_TOL, POINT_STEPS);
+  if (!from) return false;
+  let edges = 0;
+  const near: string[] = [];
+  for (const [id, box] of from) {
+    const on = pointOnRoomEdge(o.at, box, DEFAULT_TOL);
+    if (on) edges++;
+    if (on || pointInRoomBox(o.at, box)) near.push(id);
+  }
+  if (near.length > 2 || (!named && (edges !== 2 || near.length !== 2))) return false;
+  // Further than the opening's own width and the wall's reach, a room's floor and edges are not read.
+  const boxes = boxesNear(rooms, at, o.width + run.thickness + DEFAULT_TOL, FACE_STEPS);
+  if (!boxes) return false;
+  const c = { at, host: run, width: o.width };
+  const faces = connectorFaces(c, boxes, undefined, DEFAULT_TOL);
+  if (!faces || faces.some((f) => f.cover.length > 1)) return false;
+  if (near.length === 2 && !faces.every((f) => f.cover.length === 1 && near.includes(f.cover[0]!.id))) return false;
+  const { between, ambiguous } = connectorConnection(c, boxes, DEFAULT_TOL, "probe", undefined, faces);
+  return !ambiguous && near.every((id) => between.includes(id));
+}
+
+const checked: PositionFix = /* @__PURE__ */ Object.assign(
+  (...[f, others]: Parameters<PositionFix>) => attachPosFix(f, others, CHECKS),
+  {
+    key: "",
+    stands: ((o, at, half, run, all, walls, own, meant) => {
+      const bodies = CHECKS.bodies(run, all, walls, o.kind === "opening");
+      if (!bodies) return UNCHECKED;
+      const c = alongHost(run, at);
+      if (!run.arc && (c === undefined || !clearAt(c, half, bodies))) return null;
+      const leaf: Doorway = { kind: o.kind, width: o.width, ...(o.kind === "door" ? { doorKind: o.doorKind } : {}) };
+      const front = CHECKS.front(
+        leaf,
+        at,
+        run,
+        own.map((resolved) => ({ resolved })),
+      );
+      return !meant || wallIsMeant(o, at, run, walls, meant) ? front : front + WHICH_WALL;
+    }) satisfies PositionFix["stands"],
+  },
+);
+
+/** `EDIT_ADVICE` with every place it offers checked. */
+export const WALL_ADVICE: EditAdvice = { attachPosFix: checked, publishFixes };

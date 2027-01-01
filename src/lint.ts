@@ -18,8 +18,9 @@
 
 import type { NavStats } from "./analyze/nav-grid.js";
 import { noteAnalysisSteps } from "./analysis-steps.js";
+import { carryHint } from "./lint/carried.js";
 import { checkExpectations, expectUnfulfilled, type RoomNames } from "./lint/rules/expectations.js";
-import { resolvePlan } from "./resolve-full.js";
+import { resolutionAsWritten, resolvePlan } from "./resolve-full.js";
 import { protectFixes } from "./publish-fixes.js";
 import { roomUses } from "./analyze/room-uses.js";
 import { createRegistry, type Runtime } from "./registry.js";
@@ -238,7 +239,9 @@ function lintRun(
   // ruleset before the plan is resolved, so no rule ever reads one (`E_RULESET_VALUE`).
   const bad = [...unknown, ...validateSkip(opts.skip, Object.keys(LINT_CODE_LAYERS)), ...validateRuleset(rules)];
   if (bad.length > 0) return { diagnostics: bad, coverage: null, layers: LINT_CODE_LAYERS };
-  const { ir, levels, plan, diagnostics } = resolved ?? resolvePlan(source, opts);
+  const { ir, levels, plan, diagnostics } = resolved
+    ? resolutionAsWritten(source, resolved, opts)
+    : resolvePlan(source, opts);
   if (!ir) return { diagnostics: [], coverage: null, layers: LINT_CODE_LAYERS };
   // A compile with plugins draws with their registry; so does a drafting rule (AF27).
   const runtime = opts.plugins?.length ? { registry: createRegistry(opts.plugins) } : undefined;
@@ -639,6 +642,7 @@ function lintOne(
         ...(ctx.building.arrivalRooms.length ? [] : ["W_NO_ENTRANCE"]),
       ])
     : undefined;
+  const carried = carryHint(ctx);
   for (const rule of checks) {
     current = rule;
     const unwanted = pass?.skip?.size ? rule.codes.filter((c) => pass.skip!.has(c)) : [];
@@ -669,8 +673,11 @@ function lintOne(
       });
     if (all) continue;
     try {
-      for (const d of rule.check(ctx))
-        if (!held.includes(d.code ?? "") && !unwanted.includes(d.code ?? "")) out.push(withFixProvenance(d));
+      for (const d of rule.check(ctx)) {
+        if (held.includes(d.code ?? "") || unwanted.includes(d.code ?? "")) continue;
+        const hint = carried(d);
+        out.push(withFixProvenance(hint ? carry(d, { ...d, hints: [...d.hints!, hint] }) : d));
+      }
     } catch (err) {
       if (err !== gridRefused) throw err;
       ctx.skip("plan-budget");

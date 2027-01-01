@@ -406,7 +406,7 @@ describe("rename", () => {
       'Not renamed: "den" is already declared in the same scope.',
     );
     expect(() => h.rename(IDS, uri, pos(IDS, IDS.indexOf("id=f1") + 4), "f2")).toThrow(
-      "Not renamed: only a room's or a wall's id can be renamed, and this is the id of a `furniture`.",
+      "Not renamed: only the id of a room, of a wall or of an opening that another is measured from can be renamed, and this is the id of a `furniture`.",
     );
   });
 });

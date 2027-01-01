@@ -8,6 +8,7 @@
  * Move hints use the step meter for bounded work when checking the proposed footprint.
  */
 
+import { an } from "../../article.js";
 import { actOnQuarterTurn, inverse } from "../../algebra/d4-ops.js";
 import { CLEAR_ZONES } from "../../ast.js";
 import { pointInRoomBox } from "../../analyze.js";
@@ -64,7 +65,7 @@ function obstaclePhrase(o: DeclaredObstacle, ctx: LintContext): { prose: string;
     case "furniture":
       return { prose: `the ${pieceName(o.piece)}`, hint: `"${o.piece.id}"` };
     case "wall":
-      return { prose: `a ${o.seg.category} wall`, hint: wallRef(ctx.ir.walls, o.seg) };
+      return { prose: `${an(o.seg.category)} wall`, hint: wallRef(ctx.ir.walls, o.seg) };
     case "swing":
       return { prose: "a door's swing", hint: `the swing of door "${o.door.id}"` };
     case "column":
@@ -308,7 +309,7 @@ export const seatFacingAway: LintRule = {
         severity: "warning",
         code: "W_SEAT_FACING_AWAY",
         ...at(s),
-        message: `${/^[aeiou]/i.test(pieceName(s)) ? "An" : "A"} ${pieceName(s)}${inRoomPhrase(s, ctx)} faces away from the ${pieceName(nearest)} beside it.`,
+        message: `${an(pieceName(s), "A")}${inRoomPhrase(s, ctx)} faces away from the ${pieceName(nearest)} beside it.`,
         hints: [hint],
       });
     }
@@ -490,7 +491,7 @@ export const seatDrawnTwice: LintRule = {
         severity: "warning",
         code: "W_SEAT_DRAWN_TWICE",
         ...where,
-        message: `${/^[aeiou]/i.test(pieceName(s)) ? "An" : "A"} ${pieceName(s)}${inRoomPhrase(s, ctx)} stands on a seat the ${pieceName(host)} already draws: its symbol draws its own seats, so the plan shows two.`,
+        message: `${an(pieceName(s), "A")}${inRoomPhrase(s, ctx)} stands on a seat the ${pieceName(host)} already draws: its symbol draws its own seats, so the plan shows two.`,
         hints: [
           referenced
             ? faced.has(s.id)
@@ -498,10 +499,10 @@ export const seatDrawnTwice: LintRule = {
               : "Deleting this seat renumbers a later piece. Give that piece an explicit id and update its `facing` references first."
             : conflict
               ? "Deleting seats here could duplicate an id. Give the later automatically numbered piece a unique id first."
-              : `Delete "${s.id}"${prefixes ? ` and its expect prefix${prefixes.length > 1 ? "es" : ""}` : ""}: a \`${family}\` draws its seats inside its own footprint, which is the whole zone, seats included.`,
+              : `Delete "${s.id}"${prefixes ? ` and its expect prefix${prefixes.length > 1 ? "es" : ""}` : ""}: ${an(`\`${family}\``)} draws its seats inside its own footprint, which is the whole zone, seats included.`,
           ...(plain
             ? [
-                `Or keep the separate seats and write the ${pieceName(host)} as a \`${plain}\`, which draws no seat of its own.`,
+                `Or keep the separate seats and write the ${pieceName(host)} as ${an(`\`${plain}\``)}, which draws no seat of its own.`,
               ]
             : []),
         ],
@@ -785,7 +786,7 @@ export const seatFacingWall: LintRule = {
         severity: "warning",
         code: "W_SEAT_FACING_WALL",
         ...at(f),
-        message: `${/^[aeiou]/i.test(name) ? "An" : "A"} ${name}${inRoomPhrase(f, ctx)} has its front against a wall, with no floor in front of it to sit down from.`,
+        message: `${an(name, "A")}${inRoomPhrase(f, ctx)} has its front against a wall, with no floor in front of it to sit down from.`,
         hints: [
           quarter !== null
             ? `Turn ${which} a quarter turn (\`rotate ${quarter[0]}\` or \`rotate ${quarter[1]}\`, whichever puts its back on a wall): it is drawn deeper than it is wide, so a long side is its back. Or move it off the wall.`

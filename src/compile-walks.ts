@@ -6,11 +6,11 @@
  * @internal Not part of the package surface (`src/index.ts` does not export it).
  */
 import { SHEET_RENDERERS } from "./sheet-renderers.js";
-import { chunkOptions, memoised } from "./compile-memo.js";
+import { chunkOptions, memoised } from "./compile-drawing.js";
 import { captionsIn } from "./describe/caption.js";
 import { SPOKEN } from "./describe/spoken.js";
 import type { SiteKeepReader } from "./keep.js";
-import { EDIT_ADVICE } from "./publish-fixes.js";
+import { EDIT_ADVICE, type EditAdvice } from "./publish-fixes.js";
 import { KEEP_MEASURES } from "./keep-measure.js";
 import { circulationWalks } from "./overlays/circulation.js";
 import { compileUncachedWithoutErrorCard } from "./pipeline.js";
@@ -22,8 +22,13 @@ const IN_WORDS = playgroundCaptions();
 
 /** `compileWithoutErrorCard`, with a `"circulation"` overlay drawn when asked for. Uses the same spoken
  *  captions and memo as `compile()`.
- *  `site` measures the plan's site keeps, as there. */
-export function compileWithWalks(source: string, opts: CompileOptions = {}, site?: SiteKeepReader): CompileResult {
+ *  `site` measures the plan's site keeps, as there. `advice` checks its edits. */
+export function compileWithWalks(
+  source: string,
+  opts: CompileOptions = {},
+  site?: SiteKeepReader,
+  advice: EditAdvice = EDIT_ADVICE,
+): CompileResult {
   return memoised(
     source,
     chunkOptions(opts, ["headroom", "woflv"]),
@@ -38,10 +43,10 @@ export function compileWithWalks(source: string, opts: CompileOptions = {}, site
         circulationWalks,
         IN_WORDS,
         site,
-        EDIT_ADVICE,
+        advice,
         KEEP_MEASURES,
       ),
-    "",
+    advice.attachPosFix.key,
     site,
   );
 }

@@ -62,8 +62,8 @@ export const FIX_PRODUCERS: readonly FixProducer[] = [
       W_OPENING_OFF_WALL: "opening-off-wall",
     },
     when: {
-      [MA]: "a single-line statement has a literal point and one nearest placement written as a percentage on a wall it names or that divides the two rooms it stands between",
-      [MI]: "the statement spans lines or does not show which wall was meant or the fix breaks a tie or changes the nearest wall or needs a distance",
+      [MA]: "a single-line statement has a literal point with one nearest placement written as a percentage on a wall it names or that divides the two rooms it stands between",
+      [MI]: "the statement spans lines or does not show which wall was meant or the fix breaks a tie or changes the nearest wall or needs a distance or a column stands in front",
     },
   },
   {
@@ -136,8 +136,12 @@ export const FIX_PRODUCERS: readonly FixProducer[] = [
   {
     producer: "src/attach-pos-fix.ts#attachPosFix",
     stage: "compile",
-    applicability: [MA],
+    applicability: [MA, MI],
     codes: { E_ATTACH_POS_RANGE: "attach-pos-range" },
+    when: {
+      [MA]: "no column of the plan stands in front of the new place",
+      [MI]: "a column stands in front of the new place",
+    },
   },
   {
     producer: "src/datum.ts#heightRangeDiagnostic",

@@ -18,6 +18,7 @@
  * `E_STEP_LIMIT`, and the plan then resolves to no elements.
  */
 
+import { an } from "./article.js";
 import { doorwayJambs } from "./elements/curved-jambs.js";
 import { indexRoofWalls } from "./roof-ring.js";
 import type { ExprPoint, LevelNode, PlanNode, Point, RoomEdge } from "./ast.js";
@@ -464,7 +465,7 @@ export const siteExtras = (
 
 /** A preview can lack measures or position advice. Neither result can answer an editor. */
 const servicesKey = (keeps: KeepMeasures | undefined, move: PositionAdvice["attachPosFix"]) =>
-  (keeps ? "" : "|k0") + (move ? "" : "|no-edits");
+  (keeps ? "" : "|k0") + (move?.key ?? "|no-edits");
 
 /**
  * Resolve a plan, honouring `level` blocks: one {@link ResolvedPlan} per storey.
@@ -1581,7 +1582,7 @@ function resolveBody(
     const subject = ctx.id ? `${kind.charAt(0).toUpperCase()}${kind.slice(1)} "${ctx.id}"` : `\`${kind}\``;
     // Proof only, never the name-times-itself signal a size reads: a coordinate is as often a
     // plain function of a counter (`at (t*600, t*t)`, a parabola) as a length.
-    noteDimension(ctx, subject, `a coordinate of a \`${kind}\``, e, v, node.span);
+    noteDimension(ctx, subject, `a coordinate of ${an(`\`${kind}\``)}`, e, v, node.span);
   };
   const evalStr = (e: Expr): string => {
     const before = refusalHits;
@@ -1911,6 +1912,7 @@ function resolveBody(
     delete ctx.datums;
     if (refusals.length > 0) refusals = [];
     openingFixes = [];
+    ctx.entries = grp.entries;
     // The group's OWN elements resolved so far, in source order (never a descendant's).
     ctx.group = () => {
       chargeSteps(grp.entries.length + 1);

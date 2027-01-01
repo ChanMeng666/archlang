@@ -86,7 +86,7 @@ points in the same order, and have the same text and zero offset. With
 | Regenerating the whole file for a small edit | Rooms you had settled drift | Edit in place and check with `archlang impact --against old.arch --lock <ids>`; see [Change one room](edit-one-room.md). |
 | Locking an element that has no written id | `E_LOCK_UNNAMED` | Write `id=` on the element in both versions. |
 | `--set` with a name that is not a top-level `let` | `E_SET_OVERRIDE` | Name a top-level `let` the message lists, or compare two files with `--against`. |
-| Editing a file that changed since you read it | `E_STALE_SOURCE`, exit `4` | Re-read the file and redo the edit; pass `--expected-hash` (the `source_hash` of a `--json` run) to `fix`, `repair` and `finish` to get this guard. |
+| Editing a file that changed since you read it | `E_STALE_SOURCE`, exit `4` | Re-read the file and redo the edit; pass `--expected-hash` (the `source_hash` that `archlang fmt plan.arch --json` prints without writing the file; `validate`, `lint`, `describe` and `compile` print none) to `fix`, `repair` and `finish` to get this guard. |
 | Breaking a declared invariant | `W_KEEP_VIOLATED` with a signed residual in mm | The edit moved something a `keep` holds; undo it, or change the keep deliberately. |
 
 ## Exit codes

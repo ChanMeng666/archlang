@@ -226,6 +226,35 @@ it("sees the rooms of a placed component", () => {
   }
 });
 
+it("asks in a placed component that holds no room, which cannot see the rooms around it", () => {
+  const src = (inside: string[], outside: string[], kind: Kind, ref: string) =>
+    [
+      'plan "P" {',
+      "component c() {",
+      "wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }",
+      `${kind} id=d at (3000,900) width 900${ref}`,
+      ...inside,
+      "}",
+      "place c() as s at (0,0)",
+      ...outside,
+      "}",
+    ].join("\n");
+  const rooms = ["room id=b at (0,0) size 6000x500", "room id=a at (0,500) size 6000x3500"];
+  const whole = ["room id=a at (0,0) size 6000x4000"];
+  for (const kind of KINDS)
+    for (const ref of [" wall shell", " wall exterior"]) {
+      // The door stands in a, and the nearest stretch of the wall is b's.
+      const out = src([], rooms, kind, ref);
+      expect(offWall(out).fixes![0]!.title).toMatch(/, if that is the wall you meant$/);
+      expect(fixed(out)).toBe(out);
+      if (kind !== "window") expect(between(fixed(out, true), kind)).toEqual(["exterior", "b"]);
+      // Rooms of its own are seen, and so is the plan that places nothing.
+      expect(fixed(src(whole, [], kind, ref))).toContain(`${kind} id=d on shell at 15% width 900`);
+      const bare = plan(src([], [], kind, ref).split("\n").slice(2, 4));
+      expect(fixed(bare)).toContain(`${kind} id=d on shell at 15% width 900`);
+    }
+});
+
 it("says both that a column stands in front and that the wall is a guess", () => {
   const column = "column at (700,200) size 300x300";
   const title = (ref: string) => offWall(plan([...f1("door", { x: 1000, y: 900, ref }), column])).fixes![0]!.title;

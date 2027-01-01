@@ -21,10 +21,11 @@
  * drawing reads it. The caller charges for the scan.
  */
 
-import { determinant, difference, distanceBetween, innerProduct, pointAt } from "./algebra/coordinates.js";
+import { difference, distanceBetween, pointAt } from "./algebra/coordinates.js";
 import type { Point } from "./ast.js";
 import { segmentLength, type WallSegment } from "./geometry.js";
 import { type Arc, arcTangentAt } from "./geometry/arc.js";
+import { cross2, dot2 } from "./geometry/intersect.js";
 import { maxOf, minOf } from "./many.js";
 import { type JunctionSpan, JUNCTION_EPS, MEET_TOL_MM, PARALLEL_SIN, sameSeg, unitOf } from "./opening-junctions.js";
 
@@ -47,6 +48,10 @@ export interface WallBody {
 /** What {@link wallBodySpans} reads for these, at its most: a count for the caller's charge. A wall end away from
  *  the host is a few comparisons, and a curve's two faces are met with both of the host's. */
 export const bodyReads = (bodies: readonly WallBody[]): number => bodies.reduce((n, { s }) => n + (s.arc ? 40 : 4), 0);
+
+/** The clear depth a door or doorway keeps in front of each wall face (mm): `doorwayLandingMm`'s default, and what
+ *  an off-wall edit looks for a column in (`src/wall-advice.ts`). */
+export const DOORWAY_LANDING_MM = 300;
 
 /** The direction a segment leaves by at one of its ends. */
 function leaving(s: WallSegment, end: End): Point | null {
@@ -80,8 +85,7 @@ export function wallBodies(
         const next = of[ring ? (j + n) % n : j];
         if (!next) return { cap: capped(id, end === "a" ? "start" : "end"), on: false };
         const [u, v] = [leaving(s, end), leaving(next, end === "a" ? "b" : "a")];
-        const on =
-          !!s.arc && !!next.arc && !!u && !!v && innerProduct(u, v) < 0 && Math.abs(determinant(u, v)) < PARALLEL_SIN;
+        const on = !!s.arc && !!next.arc && !!u && !!v && dot2(u, v) < 0 && Math.abs(cross2(u, v)) < PARALLEL_SIN;
         return { cap: false, on };
       };
       const [a, b] = [at("a"), at("b")];
@@ -214,7 +218,7 @@ export function wallBodySpans(host: WallSegment, bodies: readonly WallBody[], sp
   const h = host.thickness / 2;
   const here = (p: Point): Point => {
     const d = difference(p, host.a);
-    return pointAt(innerProduct(d, u), determinant(u, d));
+    return pointAt(dot2(d, u), cross2(u, d));
   };
   const read = new Map<string, JunctionSpan[]>();
   const key = (s: WallSegment): string => `${s.wallId}#${s.index}`;
@@ -232,15 +236,27 @@ export function wallBodySpans(host: WallSegment, bodies: readonly WallBody[], sp
     const mine: Array<Span & { meets: Point }> = [];
     const ends = { a: here(s.a), b: here(s.b) };
     const stands = (end: End): boolean => Math.abs(ends[end].y) <= h + MEET_TOL_MM;
+    // Does the centreline, a curve's by its tangent, run from this end to a face of the host? Then `junctionSpans`
+    // has read the wall by its faces there, and where it gave no footprint the wall stands past this stretch of the run.
+    const reads = (end: End): boolean => {
+      const way = leaving(s, end);
+      if (!way || (s.arc && !stands(end))) return false;
+      const sin = cross2(u, way);
+      const on = s.arc ? 2 * Math.max(host.thickness, s.thickness) : segmentLength(s);
+      return (
+        Math.abs(sin) >= PARALLEL_SIN &&
+        [-h, h].some((c) => {
+          const t = (ends[end].y - c) / sin;
+          return t >= -MEET_TOL_MM && t <= on + MEET_TOL_MM;
+        })
+      );
+    };
     for (const end of ENDS) {
       const p = ends[end];
-      if (!cap[end] || Math.abs(p.y) > h + 2 * half + MEET_TOL_MM) continue;
-      // An end `junctionSpans` has read is its own.
-      if (had.some((j) => !s.arc || (stands(end) && (!j.meets || distanceBetween(j.meets, s[end]) <= JUNCTION_EPS))))
-        continue;
+      if (!cap[end] || Math.abs(p.y) > h + 2 * half + MEET_TOL_MM || reads(end)) continue;
       const way = leaving(s, end);
       if (!way) continue;
-      const d = pointAt(innerProduct(way, u), determinant(u, way));
+      const d = pointAt(dot2(way, u), cross2(u, way));
       if (Math.abs(d.y) < PARALLEL_SIN) continue;
       const back = s.arc ? 0 : Math.min(segmentLength(s), s.thickness);
       const at = (t: number, side: number): Point => pointAt(p.x + d.x * t - d.y * side, p.y + d.y * t + d.x * side);
@@ -272,10 +288,12 @@ export function wallBodySpans(host: WallSegment, bodies: readonly WallBody[], sp
             const foot = had.find((j) => !j.meets || distanceBetween(j.meets, s[end]) <= JUNCTION_EPS);
             // One footprint over both of the curve's ends is no reading of this one alone.
             if (foot && !foot.meets && stands(end === "a" ? "b" : "a")) continue;
+            if (!foot && reads(end)) continue;
             const left = x - p.lo > p.hi - x;
             if (foot && Math.abs(left ? foot.lo - p.lo : foot.hi - p.hi) <= TANGENT_SLACK_MM) continue;
             if (foot) gone.add(foot);
-          } else for (const j of had) gone.add(j);
+          } else if (had.length === 0 && reads(end)) continue;
+          else for (const j of had) gone.add(j);
         }
         const mid = (span.lo + span.hi) / 2;
         mine.push({ ...span, meets: pointAt(host.a.x + u.x * mid, host.a.y + u.y * mid) });
