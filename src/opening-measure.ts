@@ -138,7 +138,9 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
     const origin = "word" in pos.from ? word : "room edge";
     const from = (face ? "face " : "") + word;
     const markText = word.length <= 80 ? from : "…";
-    const hook = "hook" in result ? result.hook : mark;
+    // A face combines snapped wall coordinates and half a thickness. Recover
+    // that sum before checking the centre, never round a written gap.
+    const hook = "hook" in result ? (face ? tick(result.hook) : result.hook) : mark;
     const end = direction === 1 ? run.r1 : run.r0;
     const roundTo = (n: number, round = Math.floor) => (grid ? tick(round(n / grid) * grid) : n);
     const reading = { hook, gap, direction, word, unit, ...written };
