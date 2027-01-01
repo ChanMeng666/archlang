@@ -3,7 +3,7 @@
 import { describe as suite, expect, it } from "vitest";
 import { runArch } from "./helpers/cli.js";
 import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
-import { compile, finish, lint } from "../src/index.js";
+import { compile, finish } from "../src/index.js";
 import { NAMES, overflows as measureOverflows, srcOf, world, wroteSheet } from "./helpers/finish-shared.js";
 
 // Share the first pass on a shipped example only. Keep the options distinct, and
@@ -74,18 +74,6 @@ suite("finish law 3 — an already-sheeted plan is a byte no-op for the sheet st
       expect(again.unresolved.filter((u) => u.stage === "sheet")).toEqual([]);
     }
   }, 120000);
-});
-
-suite("finish names each room lint still says lacks a piece (RM9.933)", () => {
-  for (const name of NAMES)
-    it(name, () => {
-      const r = firstPass(name);
-      const named = r.unresolved.filter((u) => u.room !== undefined && u.scope === undefined).length;
-      const warned = lint(r.source, { world }).filter(
-        (d) => d.code === "W_ROOM_MISSING_DEFINING" && d.expectation === undefined,
-      ).length;
-      expect(warned).toBeLessThanOrEqual(named);
-    }, 120000);
 });
 
 suite("finish law 5 — a sheet finish wrote holds the drawing", () => {

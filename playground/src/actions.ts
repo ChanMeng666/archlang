@@ -253,7 +253,7 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
     const { finishPanel } = els;
     if (finishPanel && (result.changed || m > 0 || finishPanel.hidden))
       core.showFinish(finishPanel, result, {
-        // The notes may say "rerun with --reissue", a CLI flag. Offer it here when — and only
+        // The panel's words for the core's `reissue: true`: offer the button when — and only
         // when — reissuing would actually change the sheet (`paper`/`scale`, nothing else).
         reissues: () => {
           const now = getSource();

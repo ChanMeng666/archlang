@@ -147,6 +147,7 @@ export interface FinishNote {
   level?: number;
   /**
    * The diagnostic codes furnishing that room, or writing that sheet statement, would have raised;
+   * or `W_ROOM_MISSING_DEFINING` on a room that holds furniture, where `lint` still warns of it;
    * or, on a `paper` note, `E_STEP_LIMIT` when the step budget stopped the stage choosing the sheet.
    */
   codes?: string[];
@@ -891,7 +892,12 @@ export function sheetStage(
     if (pick.sheet) {
       if (paper && plan.paper && plan.paperSpan) {
         if (paper.size !== plan.paper.size || paper.orientation !== plan.paper.orientation)
-          edits.replace("paper", plan.paperSpan, paperText, "the drawing does not fit the authored sheet (`reissue`)");
+          edits.replace(
+            "paper",
+            plan.paperSpan,
+            paperText,
+            "the drawing does not fit the authored sheet (`reissue: true`)",
+          );
       } else if (paper)
         edits.addPaper(
           paperText,
@@ -904,7 +910,7 @@ export function sheetStage(
             "scale",
             plan.scaleSpan,
             scaleText,
-            "the drawing does not fit any sheet at the authored scale (`reissue`)",
+            "the drawing does not fit any sheet at the authored scale (`reissue: true`)",
           );
       } else if (denom !== undefined)
         edits.addScale(

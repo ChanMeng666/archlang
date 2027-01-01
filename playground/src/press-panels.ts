@@ -35,21 +35,23 @@ export function showFinish(panel: HTMLElement, result: FinishResult, { reissues,
     panel.innerHTML = `<p class="repair-none">Nothing to finish — the sheet already has everything finish adds.</p>${outside}`;
     return;
   }
+  const canReissue = asked.length > 0 && reissues();
+  // The core's reasons name its own option. Here that is a button, where there is one.
+  const said = (reason: string): string =>
+    reason
+      .replace(
+        "; rerun with `reissue: true` to let finish choose the sheet",
+        canReissue ? "; press Reissue sheet to let finish choose the sheet" : "",
+      )
+      .replace("(`reissue: true`)", "(Reissue sheet)");
   const changeRows = result.changes
     .map(
       (c) =>
         `<li><code>${escapeHtml(c.text)}</code> <span class="repair-cat">${escapeHtml(c.stage)}` +
         `${c.room ? ` · ${escapeHtml(c.room)}` : ""}${c.kind === "replaced" ? " · replaced" : ""}</span>` +
-        `<span class="repair-reason">${escapeHtml(c.reason)}</span></li>`,
+        `<span class="repair-reason">${escapeHtml(said(c.reason))}</span></li>`,
     )
     .join("");
-  const canReissue = asked.length > 0 && reissues();
-  // The core's note names its own option. Here that is a button, where there is one.
-  const said = (reason: string): string =>
-    reason.replace(
-      "; rerun with `reissue: true` to let finish choose the sheet",
-      canReissue ? "; press Reissue sheet to let finish choose the sheet" : "",
-    );
   const unresolvedRows = asked
     .map((u) => {
       // A whole-plan note (e.g. "the plan does not compile") names no statement or room.

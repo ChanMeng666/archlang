@@ -1,7 +1,6 @@
 /**
- * RM9.933. `finish` keeps its own list of what a room requires, and names as well each piece
- * `W_ROOM_MISSING_DEFINING` will still warn of: a room it says nothing of gets no such warning.
- * Its sheet notes name the option as the door that prints them calls it.
+ * `finish` names every piece `W_ROOM_MISSING_DEFINING` will still warn of in a furnished room, after its own
+ * list, and its sheet reasons call the reissue option what the door that prints them calls it (RM9.933).
  */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -31,7 +30,11 @@ suite("finish names what lint still warns is missing", () => {
     expect(notes(src)).toEqual([
       `"bath" holds every piece finish asks of its use; ${TUB}; finish fills only empty rooms`,
     ]);
-    expect(finish(src, { only: "furnish" })).toMatchObject({ changed: false, source: src });
+    expect(finish(src, { only: "furnish" })).toMatchObject({
+      changed: false,
+      source: src,
+      unresolved: [{ codes: [CODE] }],
+    });
   });
   it("its own list first, then what only lint misses", () => {
     expect(notes(plan(bath(["wc"])))).toEqual([
@@ -61,6 +64,44 @@ suite("finish names what lint still warns is missing", () => {
     ]);
     expect(finish(src, { only: "furnish" }).unresolved.map((u) => [u.room, u.level])).toEqual([["bath", 1]]);
   });
+  // A basin that stands in the next room and reaches into this one: `finish` reads the footprint, `lint` the
+  // centre (`basinNextDoor`).
+  const reach = (...more: string[]) =>
+    plan([
+      "wall id=w exterior thickness 100 { (0,0) (9000,0) (9000,3000) (0,3000) close }",
+      "room id=b at (0,0) size 3000x3000 uses bath",
+      "room id=n at (3000,0) size 3000x3000 uses hall",
+      "furniture wc in b anchor top-left",
+      "furniture shower in b anchor bottom-left",
+      "furniture basin at (2800,100) size 500x400",
+      ...more,
+    ]);
+  const BASIN = `"b" holds every piece finish asks of its use; \`lint\` also warns (\`${CODE}\`) — bath: \`basin\` missing; finish fills only empty rooms`;
+  it("a basin whose centre is in the next room, with no door to it", () => {
+    expect(warns(reach())).toBe(1);
+    const note = finish(reach(), { only: "furnish" }).unresolved.find((u) => u.room === "b");
+    expect(note).toMatchObject({ reason: BASIN, codes: [CODE] });
+  });
+  it("and with an opening to it: neither asks", () => {
+    const src = reach(
+      "wall id=p partition thickness 100 { (3000,1000) (3000,3000) }",
+      "opening id=o on p at 1000 width 900",
+    );
+    expect(warns(src)).toBe(0);
+    expect(finish(src, { only: "furnish" }).unresolved.map((u) => u.room)).not.toContain("b");
+  });
+  it("a basin this run stands in the room next door is counted: the note is of the plan returned", () => {
+    const src = reach(
+      "room id=c at (-3000,0) size 3000x3000 uses wc",
+      "wall id=q exterior thickness 100 { (0,3000) (-3000,3000) (-3000,0) (0,0) }",
+      "opening id=o at (0,1500) width 800 wall w",
+    );
+    expect(warns(src)).toBe(1);
+    const r = finish(src, { only: "furnish" });
+    expect(r.changes.map((c) => c.text).join("\n")).toContain("furniture basin ");
+    expect(warns(r.source)).toBe(0);
+    expect(r.unresolved.map((u) => u.room)).not.toContain("b");
+  });
   it("a warning the author expects is not named", () => {
     const src = plan([`expect ${CODE} reason "A wash room"`, ...bath(["wc", "basin"])]);
     expect(lint(src).find((d) => d.code === CODE)?.expectation).toBeDefined();
@@ -83,6 +124,17 @@ suite("a sheet note names the option as its door does", () => {
   it("the library: `reissue: true`", () => {
     const [note] = finish(src, { only: "sheet" }).unresolved;
     expect(note!.reason).toMatch(/; rerun with `reissue: true` to let finish choose the sheet$/);
+  });
+  it("the reason of a replaced sheet, too", async () => {
+    const opts = { only: "sheet", reissue: true } as const;
+    expect(finish(src, opts).changes.map((c) => c.reason)).toContainEqual(expect.stringContaining("(`reissue: true`)"));
+    const file = join(mkTmp("finish-"), "p.arch");
+    writeFileSync(file, src);
+    const args = ["finish", file, "--only", "sheet", "--reissue", "--dry-run"];
+    for (const out of [(await runArch([...args, "--json"])).stdout, (await runArch(args)).stderr]) {
+      expect(out).toContain("(`--reissue`)");
+      expect(out).not.toContain("reissue: true");
+    }
   });
   it("the CLI: `--reissue`, as JSON and as text", async () => {
     const file = join(mkTmp("finish-"), "p.arch");

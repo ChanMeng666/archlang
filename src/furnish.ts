@@ -525,7 +525,7 @@ export function furnishStage(
         : roomAreaMm2(room) / 1e6 > MAX_ROOM_AREA_M2
           ? `${where} ${what}; it is larger than ${MAX_ROOM_AREA_M2} m², which the furnish table does not cover; finish fills only empty dwelling rooms`
           : `${where} ${what}; finish fills only empty rooms`;
-    note(room, reason);
+    note(room, reason, "linted" in r && r.linted.length > 0 ? [JUDGED_BY_PIECES] : undefined);
   };
 
   /**
@@ -557,8 +557,19 @@ export function furnishStage(
    * Every note of the stage: its own, the partly furnished rooms, then the rooms outside the
    * table, each in storey and room order. Called once, at the return.
    */
-  const reported = (): FinishNote[] => {
-    for (const f of fills) for (const p of f.reported) partly(p);
+  const reported = (inserts: FurnishStageResult["inserts"] = []): FinishNote[] => {
+    // The run may have stood the basin in the next room: ask the lint of the plan it returns, whose codes
+    // are `before` by now (RM9.933). A room of this file moved by what was written before it.
+    const warned = ({ span, _file }: RRoom): boolean => {
+      if (!span) return false;
+      const by = _file ? 0 : inserts.reduce((n, { at, text }) => (at <= span.start ? n + text.length : n), 0);
+      return before.lacking?.has(siteKey({ span: { start: span.start + by, end: span.end }, _file })) === true;
+    };
+    for (const f of fills)
+      for (const p of f.reported) {
+        if ("strayed" in p || p.linted.length === 0 || warned(p.room)) partly(p);
+        else if (p.missing.length > 0) partly({ ...p, linted: [] });
+      }
     for (const f of fills) for (const room of f.unlisted) unlisted(room);
     return unresolved;
   };
@@ -1288,14 +1299,15 @@ export function furnishStage(
 
   const written = runs.filter((r) => r.lines.length > 0);
   if (written.length === 0) return none(reported(), checks, rooms);
+  const inserts = written.map((r) => ({ at: r.at, text: r.wrap(r.lines) }));
   return {
     source: render([]),
     changes,
-    unresolved: reported(),
+    unresolved: reported(inserts),
     changed: true,
     checks,
     rooms,
-    inserts: written.map((r) => ({ at: r.at, text: r.wrap(r.lines) })),
+    inserts,
   };
 }
 
