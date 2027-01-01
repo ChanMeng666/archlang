@@ -584,7 +584,10 @@ test.describe("header actions", () => {
     await page.locator(".embed-close").click();
 
     // Switch to the upper storey: the snippet follows the drawing on screen.
-    await page.locator('#storeys button[data-level="2"]').click();
+    // The switcher marks a storey once its drawing has landed: until then L1 is on screen, and Embed gives L1.
+    const upper = page.locator('#storeys button[data-level="2"]');
+    await upper.click();
+    await expect(upper).toHaveAttribute("aria-pressed", "true");
     await openShare(page);
     await page.locator("#embed").click();
     await expect(page.locator(".embed-dialog").getByLabel(/this example's drawing/)).toHaveValue(

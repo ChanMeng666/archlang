@@ -2737,10 +2737,11 @@ ${added}`.split("\n");
           writeFileSync(join(dir, f), `expect(lint(readFileSync("${f === reader ? staged : other}"))).toEqual([]);`);
         }
         writeFileSync(join(dir, "test/.durations.json"), JSON.stringify(Object.fromEntries(cut.map((f) => [f, 999]))));
-        git("add", "-A");
-        git("commit", "-qm", "base");
+        // Each process costs on Windows. One `add` stages everything and the commit leaves tools/ out, so the
+        // sample is staged and not committed; commit's own maintenance process is off.
         writeFileSync(join(dir, staged), "a");
-        git("add", staged);
+        git("add", "-A");
+        git("-c", "maintenance.auto=false", "commit", "-qm", "base", "--", ":!tools");
         writeFileSync(join(dir, other), "b");
         const args = ["scripts/check-quick.mjs", "--base", "HEAD", "--list", "--max", "0"];
         const out = execFileSync(process.execPath, args, { cwd: dir, encoding: "utf8" });
@@ -2751,7 +2752,7 @@ ${added}`.split("\n");
           expect(out).not.toContain(`+ ${file}`);
         }
       });
-    }, 5_000);
+    }, 30_000);
 
     it("gives the refusal step table for #2522 priority over cheaper import walkers inside HAND_SECS", () => {
       const af9 = "test/af9-fixes.test.ts";

@@ -65,6 +65,7 @@ import { compileErrorStatus } from "./error-status.js";
 import { mountShell } from "./shell.js";
 import { fillGlbNote } from "./glb-note.js";
 import { sparesData } from "./save-data.js";
+import { whenIdle } from "./when-idle.js";
 import type { PlanHit } from "./interact.js";
 import type { MarkCtx, Marks } from "./mark-live.js";
 import { KEYS, readStr, writeStr } from "./storage.js";
@@ -2128,14 +2129,12 @@ async function start({ sharedSrc, savedSrc, built }: Choice): Promise<void> {
  * the gallery's samples group (data from the examples chunk), and nothing more: no compile, no
  * describe, no render, the built-in drawing stays the element it is.
  * The first use compiles (`up`). Never under Save-Data or on a 2g connection, where a visit pays
- * only for what it uses. No deadline is passed to `requestIdleCallback`, so the browser is never
- * forced into it; one without it (Safari) waits `IDLE_FALLBACK_MS` after `load`. A failed import
+ * only for what it uses. `whenIdle` (when-idle.ts) says how the wait is made. A failed import
  * says nothing (the drawing is all there): the loaders forget it, and a use tries again.
  *
  * Once the modules are in, the page is up as far as the e2e specs' `waitForPlan` can see
  * (`data-booting` goes): every control works, the uses that need a compile making one.
  */
-const IDLE_FALLBACK_MS = 3000;
 function warmOpenings() {
   if (!sparesData(navigator)) void openingUrlFor().catch(() => {});
 }
@@ -2154,10 +2153,7 @@ function importWhenIdle() {
       },
       (err: unknown) => console.warn("The compiler did not load in the background (a use retries):", err),
     );
-  const go = () => {
-    if ("requestIdleCallback" in window) requestIdleCallback(warm);
-    else setTimeout(warm, IDLE_FALLBACK_MS);
-  };
+  const go = () => whenIdle(warm);
   if (document.readyState === "complete") go();
   else window.addEventListener("load", go, { once: true });
 }

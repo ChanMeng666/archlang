@@ -24,7 +24,7 @@ import type { ParamDoc, Registry } from "./registry.js";
 import { BUILTIN_REGISTRY } from "./element-docs.js";
 import { pluginDefOf } from "./registry.js";
 import { lex, type Token } from "./lexer.js";
-import { parse } from "./parser.js";
+import { parse, parseUnmemoised } from "./parser.js";
 import { exprChildren } from "./cursor.js";
 import { statementReads } from "./cursor-reads.js";
 import { eachStatement, nodeAt, statementBodies, statementExprs } from "./cursor-walk.js";
@@ -51,7 +51,7 @@ import { defaultFootprint, fixtureSpec } from "./fixtures-catalog.js";
 // on a large plan (library.arch, museum.arch).
 import { rerollInRange, type RerollOptions } from "./reroll.js";
 import { ATTRIBUTE_KEYWORDS, SCHEDULE_MODIFIERS, STATEMENT_STARTS, TITLE_FIELDS } from "./grammar/tokens.js";
-import { eachIdName, idDefinition, renameId, type RenameOutcome } from "./lsp-ids.js";
+import { eachIdName, idDefinition, jambNames, renameId, type RenameOutcome } from "./lsp-ids.js";
 
 // ---- keyword catalog (one place; T5.4 will source this from grammar/tokens) ----
 
@@ -443,7 +443,7 @@ function furniturePrefixes(tokens: Token[], getPlan: () => PlanNode | undefined)
 }
 
 const JAMB_HELP =
-  "Measure from the named mark to the near jamb. The hinge can be at either end. With `face`, start at the wall face towards the opening.";
+  "Measure from the named mark to the near jamb. The hinge can be at either end. With `face`, start at the wall face towards the opening. With an opening id, measure outwards from its .start or .end in the target run.";
 
 function openingLead(s: Statement | null | undefined) {
   if (s?.kind === "door" || s?.kind === "opening" || s?.kind === "window")
@@ -453,6 +453,7 @@ function openingLead(s: Statement | null | undefined) {
 /** Probe the proposed phrase in the actual opening slot. This keeps a length
  * expression, a datum, and an unrelated use of `from` distinct. */
 function jambItem(
+  items: CompletionItem[],
   source: string,
   tokens: Token[],
   i: number,
@@ -468,7 +469,7 @@ function jambItem(
   const after = next?.type === "ident" && inTok(next, offset) ? tokens[i + 2] : next;
   if (isIdentTok(after, "to") || isIdentTok(after, "jamb") || isIdentTok(after, "face")) return;
   const label = origin ? "face" : to ? "jamb" : "to jamb";
-  const extra = origin ? "face start to jamb" : label;
+  const extra = origin ? "probe.start to jamb" : label;
   const end = tokens[i]!.end;
   const probe =
     source.slice(0, end) +
@@ -477,10 +478,18 @@ function jambItem(
     (isIdentTok(after, "width") ? "" : " width 800") +
     " " +
     source.slice(after?.start ?? source.length);
-  const { plan } = parseForEditor(probe, registry);
+  const { plan } = parseUnmemoised(probe, registry);
   const at = tokens[from]!.start;
   const pos = plan && openingLead(nodeAt(plan, at).stmt)?.pos;
-  if (pos?.kind === "from" && pos.jamb?.span.start === at) return { label, kind: "keyword", doc: JAMB_HELP };
+  if (!plan || pos?.kind !== "from" || pos.jamb?.span.start !== at) return;
+  if (origin) {
+    for (const id of jambNames(plan, pos, registry))
+      for (const end of ["start", "end"]) {
+        const name = `${id}.${end}`;
+        items.push({ label: name, kind: "variable", insertText: name + " to jamb" });
+      }
+  }
+  return { label, kind: "keyword", doc: JAMB_HELP };
 }
 
 /** Last completed token before the word being typed, for contextual completions. */
@@ -1139,7 +1148,7 @@ export function completion(
       doc: "Put a point inside a room enclosed by horizontal and vertical walls.",
     });
   }
-  const jamb = !text && jambItem(source, tokens, anchor, offset, registry);
+  const jamb = !text && jambItem(items, source, tokens, anchor, offset, registry);
   if (jamb) items.push(jamb);
   const dims = (i: number) => isIdentTok(tokens[i], "dims") && tokens[i - 1]?.type !== "equals";
   if (!text && dims(anchor)) items.push({ label: "auto", kind: "keyword" });
