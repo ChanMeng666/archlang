@@ -209,6 +209,8 @@ export const READERS: Readonly<Record<string, Reader>> = {
     );
   },
   unifiedDiff: (s) => core.unifiedDiff(s, core.format(s)),
+  windowFloorSide: (s) =>
+    eachStorey(s, (ir) => ir.elements.filter((e) => e.kind === "window").map(core.windowFloorSide(ir.elements))),
 };
 
 /** The public functions that read no plan, by reason. */
