@@ -75,7 +75,7 @@ import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { inDecimals, isDecimal, onDecimals } from "../../decimal-reading.js";
 import { DIAGNOSTIC_STEPS } from "../../expr.js";
-import { fmt3, snapToGrid } from "../../num-format.js";
+import { fmt3, roundAway, snapToGrid } from "../../num-format.js";
 import {
   distPointToWallSegment,
   doorSwing,
@@ -466,7 +466,11 @@ function snappedCentre(ctx: LintContext, o: OnRun, shift: number): { s: number; 
   const g = ctx.ir.grid;
   const p = segmentPointAlong(o.seg, c);
   if (!(g > 0)) return { s: c, at: p };
-  const at = { x: snapToGrid(p.x, g), y: snapToGrid(p.y, g) };
+  return centreAt(o, { x: snapToGrid(p.x, g), y: snapToGrid(p.y, g) });
+}
+
+/** The along-run centre of `o` standing at `at`, or NaN where that is off its run. */
+function centreAt(o: OnRun, at: Point): { s: number; at: Point } {
   if (o.seg.arc) {
     const span = arcOpeningVoid(o.seg.arc, at, 0, o.seg.thickness);
     return { s: span ? span[0] : Number.NaN, at };
@@ -475,6 +479,24 @@ function snappedCentre(ctx: LintContext, o: OnRun, shift: number): { s: number; 
   // Off the run after snapping (an angled wall): no checked position here.
   if (Math.abs(cross(u, sub(at, o.seg.a))) > MEET_TOL_MM) return { s: Number.NaN, at };
   return { s: dot(sub(at, o.seg.a), u), at };
+}
+
+/** Is `o` placed by a distance along its wall (`on <wall> at 2500`), not by a point? */
+const byDistance = (ctx: LintContext, o: OnRun): boolean =>
+  o.el._placement === "attached" && !isDerivedWall(ctx.ir.walls, o.seg);
+
+/** {@link snappedCentre} as a clause in whole millimetres puts it: off the axes, and wherever a coordinate has
+ *  a fraction, the quoted number is not the checked one. A clause of another form quotes its own. */
+function quotedCentre(ctx: LintContext, o: OnRun, shift: number): { s: number; at: Point } {
+  const to = snappedCentre(ctx, o, shift);
+  if (Number.isNaN(to.s) || o.el._relation || o.el._jamb || o.el._instance !== undefined) return to;
+  if (byDistance(ctx, o)) {
+    const pos = wallPosition(ctx, o.seg, to.s);
+    return snappedCentre(ctx, o, to.s + roundAway(pos) - pos - (o.lo + o.hi) / 2);
+  }
+  const g = ctx.ir.grid;
+  const written = (v: number): number => (g > 0 ? snapToGrid(roundAway(v), g) : roundAway(v));
+  return centreAt(o, { x: written(to.at.x), y: written(to.at.y) });
 }
 
 /** Where one leaf of a moved unit lands: its grid-snapped point and along-run centre. */
@@ -521,6 +543,7 @@ export function clearMove(
   ks: readonly Keepout[],
   dir: 1 | -1,
   work = doorwayAllowance(ctx),
+  land = snappedCentre,
 ): { shift: number; lo: number; hi: number; placed: Placed[] } | null {
   const g = ctx.ir.grid > 0 ? ctx.ir.grid : 1;
   const centre = (l: OnRun): number => (l.lo + l.hi) / 2;
@@ -545,7 +568,7 @@ export function clearMove(
       if (shift === 0) return null; // nothing to clear
       if (!work.take(3 * u.leaves.length + ks.length)) return null;
       const q = Math.ceil(Math.abs(shift) / g - EPS) * g * dir;
-      const placed: Placed[] = u.leaves.map((leaf) => ({ leaf, ...snappedCentre(ctx, leaf, q) }));
+      const placed: Placed[] = u.leaves.map((leaf) => ({ leaf, ...land(ctx, leaf, q) }));
       if (placed.some((p) => Number.isNaN(p.s))) return null;
       const d = placed[0]!.s - centre(u.leaves[0]!);
       const nlo = u.lo + d;
@@ -637,14 +660,14 @@ export function movedJamb(ctx: LintContext, el: Hosted, at: Point): string | und
 }
 
 /** The source clause that puts `el` at `at` — in the form it was written in. */
-function placeClause(ctx: LintContext, o: OnRun, at: Point, s: number, coord: typeof mm): string {
+function placeClause(ctx: LintContext, o: OnRun, at: Point, s: number, coord: typeof mm, along: typeof mm): string {
   // A relational opening is quoted in its own form, measured from the start of its run
   // (ADR 0028 §5): never the internal name of its host.
   const rel = o.el._relation ? relationalClause(o.el._relation, ctx.rooms, at) : undefined;
   if (rel !== undefined) return rel;
   // A derived host has no id to write (ADR 0028 §3): the clause is then the point.
-  return o.el._placement === "attached" && !isDerivedWall(ctx.ir.walls, o.seg)
-    ? `on ${o.seg.wallId} at ${mm(wallPosition(ctx, o.seg, s))}`
+  return byDistance(ctx, o)
+    ? `on ${o.seg.wallId} at ${along(wallPosition(ctx, o.seg, s))}`
     : `at (${coord(at.x)}, ${coord(at.y)})`;
 }
 
@@ -756,9 +779,29 @@ function moveHints(
   const ks = keepouts(ctx, o, u, all, js);
   const out: string[] = [];
   for (const dir of [-1, 1] as const) {
-    const m = clearMove(ctx, u, ks, dir, work);
+    let m = clearMove(ctx, u, ks, dir, work);
     if (work.stop) return out;
     if (!m) continue;
+    // Quote whole millimetres only where the opening still clears once they are written back:
+    // else the next whole position beside it that does, or the checked one in full.
+    let point = coord;
+    let along = mm;
+    if (coord === mm || byDistance(ctx, o)) {
+      const off = m.placed.map((p) => quotedCentre(ctx, p.leaf, p.s - (p.leaf.lo + p.leaf.hi) / 2).s - p.s);
+      if (off.some((d) => !(Math.abs(d) <= EPS))) {
+        if (!work.take(ks.length * off.length)) return out;
+        const clears = m.placed.every(({ leaf, s }, i) => {
+          const half = (leaf.hi - leaf.lo) / 2;
+          return !Number.isNaN(off[i]!) && !ks.some((k) => hits(k, s + off[i]! - half, s + off[i]! + half));
+        });
+        if (!clears) {
+          const whole = clearMove(ctx, u, ks, dir, work, quotedCentre);
+          if (work.stop) return out;
+          if (whole && whole.shift <= m.shift + 2) m = whole;
+          else point = along = pasted;
+        }
+      }
+    }
     // Both positions read the rooms. The ambiguity check rebuilds the access graph as well.
     if (!work.take(ctx.rooms.length)) return out;
     const rings = ctx.rooms.reduce((n, room) => n + (room.poly?.length ?? 4), 0);
@@ -773,7 +816,7 @@ function moveHints(
         : `, ${mm(near.nib)} mm from ${near.j.boundary ? "the edge of the nearest open boundary" : "the nearest meeting wall's face"}`;
     let printable = true;
     const clause = (p: Placed): string => {
-      if (!p.leaf.el._jamb) return `\`${placeClause(ctx, p.leaf, p.at, p.s, coord)}\``;
+      if (!p.leaf.el._jamb) return `\`${placeClause(ctx, p.leaf, p.at, p.s, point, along)}\``;
       const text = movedJamb(ctx, p.leaf.el, p.at);
       if (!text) printable = false;
       return `\`at ${text}\``;
@@ -1127,7 +1170,7 @@ export const openingPastWallEnd = {
       const max = outside ? 0 : widestAtCentre(o, length, js, ctx.ir.grid);
       if (outside && !moves.length) moves.push(`Move the ${kind} back along its wall.`);
       const extend = endKind === "free" && (!outside || (!run.arc && el.width <= length + EPS));
-      const extension = outside ? Math.ceil(over - EPS) : over;
+      const extension = Math.ceil(over - EPS);
       // Beyond an end there is no doorway on the run from which to name a room.
       const name = outside ? `The ${kind}` : cap(openingName(ctx, o.el));
       const wallEnd = endKind === "joined" ? "end" : "free end";
@@ -1141,7 +1184,7 @@ export const openingPastWallEnd = {
         code: "W_OPENING_PAST_WALL_END",
         ...ctx.at(o.el),
         // A curve's span past its end has no point on the curve to quote: name the end alone.
-        message: `${name} runs ${mm(over)} mm past the ${wallEnd} of its wall at ${runCoord(run, at)}${run.arc ? "" : ` (its span is ${runSpan(run, o.lo, o.hi)})`}. ${why}`,
+        message: `${name} runs ${over < 0.5 ? "less than 1" : mm(over)} mm past the ${wallEnd} of its wall at ${runCoord(run, at)}${run.arc ? "" : ` (its span is ${runSpan(run, o.lo, o.hi)})`}. ${why}`,
         hints: [
           ...moves,
           ...(max > 0 ? [`Or use width ${fmt3(max)}, the widest that fits at this centre.`] : []),

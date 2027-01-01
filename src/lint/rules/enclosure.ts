@@ -1715,7 +1715,9 @@ function scanShortEnds(
   );
   /** The slit in front of one end of `w`, if there is one. */
   const slitAt = (w: RWall, { e, from, seg, which }: ReturnType<typeof endsOfWall>[number]): ShortEnd | undefined => {
-    if (w.arcs?.[seg]) return;
+    // A face wall's end paired with a wall of another thickness is no loose end: the other runs on from it,
+    // whether the step stops flush or keeps its cap for a wall that crosses there.
+    if (w.arcs?.[seg] || w._step?.[which ? "end" : "start"]) return;
     const len = Math.hypot(e.x - from.x, e.y - from.y);
     if (len < EPS) return;
     const d = { x: (e.x - from.x) / len, y: (e.y - from.y) / len };
@@ -1779,7 +1781,8 @@ function scanShortEnds(
  * Per free end of every open, straight-ended wall (a closed wall has none), against every OTHER
  * wall's STRAIGHT segments (a curved wall is not a target: its drawn cap and band are not worth
  * approximating, and `examples/hexagon-pavilion`'s spokes, 50 mm from its drum as drawn, stay unjudged).
- * Two walls ending toward each other on one line are one finding. A curved end
+ * Two walls ending toward each other on one line are one finding. An end where a measured face only
+ * changes thickness is not free: the wall goes on. A curved end
  * segment is not judged (no straight line to carry on). The walls ahead of each end are found through an
  * index and counted before they are read ({@link shortEnds}): past the storey's steps or the plan's total the
  * slits found stand and the walls after them are not judged, which the coverage report says. Walls are named by kind and the line they
