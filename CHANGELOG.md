@@ -32,13 +32,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and polygonal traces. Privacy hints use this test when looking for a shared wall.
   Intent feedback now leaves open the possibility of a door where point contact was
   not measured.
-- `W_STAIR_NO_VOID` no longer warns on an intermediate storey when the landings of a long escalator
-  can put its incline clear of the floor there. With written storey heights it used to spread the
-  rise over the whole run, landings included. It now warns only if floor covers every place where an
-  incline of at most 35° can meet that storey. A floor that covers only part of that stretch no longer
-  gets a warning. Stairs are judged as before.
 - **Behaviour change.** `W_STAIR_NO_VOID` now warns when a floor covers an escalator without an
-  opening across the run. Existing plans can gain a warning and fail `lint --strict`. On the
+  opening across the run. Existing plans can gain a warning and fail `lint --strict`. On a storey
+  the escalator passes, if the heights of the storeys it climbs are written, the check reads only the
+  part of the run where an incline of at most 35° can meet the floor, with landings of any length. A
+  run too short for a landing at 35° is read at one line, the floor's share of the rise. On the
   reported storey, you can draw a `void` over the full length and width of the run. To keep
   the warning, put `expect W_STAIR_NO_VOID` with a reason on the `escalator` that receives it.
   The `W_NO_ENTRANCE` hint for an escalator tells you which stops to align when changing direction,
