@@ -19,8 +19,7 @@ export const withoutLabels = (source: string) => source.replace(/\\[\\"]/g, " ")
 const writesGeometry = (source: string): boolean =>
   /(?:\b|\d)(?:terrain\b|roof_window\b|from\s+walls\s+at\b|face\s+(?:left|right)\s*\{)/.test(withoutLabels(source));
 
-let url: string | undefined;
-let loading: Promise<string> | undefined;
+let url: string | Promise<string> | undefined;
 
 /**
  * Where the compile job loads the reader from, for compiling `source`: undefined (synchronously, no
@@ -32,18 +31,13 @@ let loading: Promise<string> | undefined;
 export function siteKeepsUrlFor(source: string): Promise<string> | string | undefined {
   // Resolve wall faces and room enclosures before hosting openings.
   if (!writesSiteKeep(source) && !writesGeometry(source)) return undefined;
-  if (url !== undefined) return url;
-  loading ??= import("./site-keeps-core.js").then(
-    (m) => {
-      url = m.SITE_KEEPS_URL;
-      return url;
-    },
+  return (url ??= import("./site-keeps-core.js").then(
+    (m) => (url = m.SITE_KEEPS_URL),
     (err: unknown) => {
-      loading = undefined;
+      url = undefined;
       throw err;
     },
-  );
-  return loading;
+  ));
 }
 
 /** A source can mention a jamb without measuring one. Only a call to the

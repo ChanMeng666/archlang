@@ -16,7 +16,12 @@ function mentionsOpening(source: string) {
   if (mentionsJamb(source)) return true;
   if (!source.includes("dormer")) return false;
   const code = /\\[\r\n]/.test(source) ? source : withoutLabels(source);
-  return /(?:\b|\d)roof\b/.test(code) && /(?:\b|\d)dormer\b(?![ \t]*[=(])/.test(code);
+  // A clause follows the pitch, never an operator. Keep incomplete clauses
+  // for the parser, but skip variable definitions, calls and arithmetic.
+  const pitch = code.indexOf("pitch");
+  if (pitch < 0) return false;
+  const tail = code.slice(pitch).replace(/(?:[=+*/(-]|\d\s*(?:eaves|pitch|ceiling|slope|flat)\b)\s*dormer\b/g, " ");
+  return /(?:\b|\d)dormer\b(?![ \t]*[=(])/.test(tail);
 }
 
 export const needsOpenings = (source: string, files?: Readonly<Record<string, string>>) =>

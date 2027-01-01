@@ -76,8 +76,7 @@ export const pendingMeasures: KeepMeasures = {
   evaluateKeeps: unreadKeeps,
   evaluateStacked: unreadKeeps,
 };
-export const drawingPending = (error: unknown): error is Error =>
-  error === DRAWING_PENDING || error === OPENING_FAILED;
+export const drawingPending = (error: unknown): error is Error => error === DRAWING_PENDING || error === OPENING_FAILED;
 
 /** The strip's words over a drawing whose keeps were not all checked. */
 export const KEEPS_NOT_CHECKED = "This plan's keeps were not checked.";

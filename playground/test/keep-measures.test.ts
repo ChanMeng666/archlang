@@ -302,6 +302,12 @@ suite("selecting the opening reader before compilation", () => {
     }
     expect(openingsReady(plain.replace("阁楼", "dormer") + "\n}")).toBeUndefined();
     expect(openingsReady('plan "图" { room id=dormer at (0,0) size 4000x3000 label "" }')).toBeUndefined();
+    const named = plain
+      .replace("wall id=shell", "let dormer = 470\n wall id=shell")
+      .replace("500 ridge x pitch 40 eaves 1720", "dormer ridge x pitch 30 + dormer / 47 eaves dormer * 4");
+    expect(core.compile(named + "\n}").errors).toEqual([]);
+    expect(openingsReady(named + "\n}")).toBeUndefined();
+    expect(needsOpenings(named + " dormer up 2000 6000 eaves 2800 pitch 5\n}")).toBe(true);
     const drawing = plain + "dormer up 2000 6000 eaves 2800 pitch 5 ceiling 2400\n}";
     expect(core.compile(drawing).errors).toEqual([]);
     expect(needsSheetRenderers(drawing)).toBe(false);
