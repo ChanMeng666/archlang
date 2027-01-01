@@ -140,12 +140,17 @@ function buildIndex(source: string, registry: Registry): IdIndex | undefined {
   // The datum reader reports the entire `against` clause for diagnostics. Only the edge
   // token names its room. A comment or an offset expression can repeat the same spelling.
   const edges = new Map<number, Span>();
+  let hasAnchor = false;
   eachStatement(plan, (s) => {
+    if (s.kind === "door" || s.kind === "window" || s.kind === "opening") {
+      const pos = (s.attach ?? ("between" in s ? s.between : undefined))?.pos;
+      if (pos?.kind === "from" && pos.jamb?.opening) hasAnchor = true;
+    }
     if (s.kind !== "furniture" || !s.againstEdge) return;
     const edge = refSpanOf(s, "againstEdge");
     if (edge) edges.set(s.againstEdge.span.start, edge);
   });
-  const symbols = symbolsOf(source, scopes, read, edges, plan.comments);
+  const symbols = symbolsOf(source, scopes, read, edges, plan.comments, hasAnchor);
   return { plan, symbols, diagnostics: value.diagnostics, categories, rooms, read, reached };
 }
 
@@ -161,17 +166,19 @@ export function symbolsOf(
   read?: Set<number>,
   edges?: ReadonlyMap<number, Span>,
   comments: readonly Comment[] = lex(source).comments,
+  hasAnchor = false,
 ): IdSymbol[] {
   // Offer rename for openings only when the resolver actually read a jamb.
   // Use declaration spans so a component shared by several scopes stays one symbol.
   const anchors = new Set<Span>();
-  for (const scope of scopes) {
-    for (const u of scope.uses) {
-      if (u.kind !== "jamb") continue;
-      const d = scope.decls.get(u.ref);
-      if (d?.span && (d.kind === "door" || d.kind === "window" || d.kind === "opening")) anchors.add(d.span);
+  if (hasAnchor)
+    for (const scope of scopes) {
+      for (const u of scope.uses) {
+        if (u.kind !== "jamb") continue;
+        const d = scope.decls.get(u.ref);
+        if (d?.span && (d.kind === "door" || d.kind === "window" || d.kind === "opening")) anchors.add(d.span);
+      }
     }
-  }
   const symbols = new Map<string, IdSymbol>();
   /** Which declaration each use span names: one, or the rename of both is refused. */
   const owner = new Map<string, IdSymbol>();

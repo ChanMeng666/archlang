@@ -605,7 +605,9 @@ function pickRun(
   const hints = (): string[] => pickHints(where, runPicks([edgesOf(b.a.id, A), edgesOf(b.b.id, B)], runs), ctx);
   const pair = `"${b.a.id}" and "${b.b.id}"`;
   const pos = b.pos;
-  let why = pos.kind === "default" ? "no position says which" : `\`at ${posText(pos)}\` does not say which`;
+  const elide = pos.kind === "from" && pos.jamb?.opening && pos.jamb.span.end - pos.jamb.gapSpan.start > 80;
+  let why =
+    pos.kind === "default" ? "no position says which" : `\`at ${elide ? "…" : posText(pos)}\` does not say which`;
   if (pos.kind === "from" && !pos.jamb?.opening && "datum" in pos.from) {
     const name = pos.from.datum;
     const edge = readEdge(name, pos.from.span, ctx, what, (d) =>

@@ -3,6 +3,10 @@ import { expect, it } from "vitest";
 import { compile, describe, lint, makeVirtualWorld, planFromJson, planToJson } from "../src/index.js";
 import { format } from "../src/format.js";
 import { completion, definition, rename } from "../src/lsp.js";
+import { parse } from "../src/parser.js";
+import { resolveAll } from "../src/resolve-full.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
+import { BED, L_RING, STATEMENT } from "./tables/rectilinear-rooms-plans.js";
 import { impact } from "../src/impact.js";
 import { repair } from "../src/repair.js";
 import { suggestTopology } from "../src/suggest.js";
@@ -268,4 +272,33 @@ it("keeps work and output bounded for chains, a ring and a quoted reference", ()
   const text = plan(wall + " " + follow.replace("sky.start", id + ".start"));
   expect(refusal(text, id + ".start", "E_UNKNOWN_REF")).not.toContain(id);
   expect(JSON.stringify(compile(text).diagnostics).length).toBeLessThan(1000);
+});
+
+it("charges both lookup paths when the anchor is not placed", () => {
+  for (const [id, code, steps] of [
+    ["sky", "E_OPENING_DATUM", 312],
+    ["spy", "E_UNKNOWN_REF", 312],
+    ["skyy", "E_UNKNOWN_REF", 316],
+  ] as const) {
+    const src = plan(`${wall} ${fixed} door id=d on w at 400 from ${id}.start to jamb width 800`);
+    refusal(src, id + ".start", code);
+    expect(evaluationSteps(resolveAll(parse(src).plan!))).toBe(steps);
+  }
+});
+
+it("keeps the host ambiguity and its checked alternatives with bounded output", () => {
+  const pos = "400 from " + "z".repeat(60000) + ".end to jamb";
+  const src = plan(
+    `room id=liv polygon ${L_RING} ${BED} ${STATEMENT} door id=d between liv and bed at ${pos} width 800`,
+  );
+  const [d] = compile(src).diagnostics;
+  expect(d?.code).toBe("E_OPENING_HOST_AMBIGUOUS");
+  expect(JSON.stringify(d).length).toBeLessThan(1000);
+  const alternatives = d!.hints!.map((line) => line.split("`")[1]!);
+  expect(alternatives).toHaveLength(2);
+  for (const choice of alternatives)
+    for (const width of [800, 900]) {
+      const edited = src.replace(`between liv and bed at ${pos}`, choice).replace("width 800", `width ${width}`);
+      expect(compile(edited).errors).toEqual([]);
+    }
 });
