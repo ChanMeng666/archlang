@@ -433,7 +433,9 @@ export function renameId(
     const named = idNameAt(index.plan, offset);
     if (!named) return undefined;
     if (!RENAMED_KINDS.includes(named.kind))
-      return { refused: `only a room's or a wall's id can be renamed, and this is the id of a \`${named.kind}\`` };
+      return {
+        refused: `only the id of a room, of a wall or of an opening that another is measured from can be renamed, and this is the id of a \`${named.kind}\``,
+      };
     const sp = named.statement.span;
     if (index.plan.imports.length === 0 && sp && !index.reached.some((r) => r.has(sp.start)))
       return {

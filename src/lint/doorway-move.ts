@@ -15,6 +15,9 @@
  * warning standing makes `arch fix` ping-pong (`dimSwapFix`'s lesson). The nearer direction is
  * offered, both on a tie.
  *
+ * Openings measured from the one that moves go with it (RM9.911), each held to the same checks where it
+ * lands, and the title names them.
+ *
  * Rewrite a literal `_lead` on a wall or a room relation, or just the editable gap
  * of a `to jamb` position. Skip one placed `at (x,y)`, one `open between` derives, one
  * a placed component draws (its edit belongs in the component's frame), or a double door's pair.
@@ -25,17 +28,23 @@ import { rectOf } from "../analyze/size-rect.js";
 import type { FixSuggestion } from "../diagnostics.js";
 import { doorLeaves, segmentLength } from "../geometry.js";
 import { sectorIntersectsRect, swingsCollide } from "../geometry/swing-overlap.js";
+import { DOORWAY_WIDTH_MM } from "../geometry/door-rects.js";
 import type { BBox } from "../geometry/rect.js";
-import type { RDoor, RFurniture, ROpening, RStair } from "../ir.js";
+import type { RDoor, RFurniture, ROpening, RStair, RWindow } from "../ir.js";
 import { fmt3 as numStr } from "../num-format.js";
 import { relationText } from "../opening-relation.js";
 import { verticalRect } from "../vertical.js";
 import { sameStanding } from "./run-standing.js";
 import { relationalClause } from "./relational-clause.js";
+import { carriedNames } from "./carried.js";
 import type { LintContext } from "./context.js";
 import { mm } from "./measure.js";
 import {
+  carriedKeepouts,
+  carriedRuns,
+  carriedServe,
   clearMove,
+  doorwayAllowance,
   movedJamb,
   junctionLookup,
   type Keepout,
@@ -55,6 +64,8 @@ export interface DoorwayMove {
   text: string;
   clause?: string;
   shift: number;
+  /** The openings measured from it, which move as far. */
+  carried?: string;
 }
 
 /**
@@ -67,7 +78,6 @@ export function doorwayMoves(
   blocked: (moved: RDoor | ROpening) => boolean,
   counts: (f: RFurniture) => boolean = () => true,
 ): DoorwayMove[] {
-  if (el._jambAnchor) return [];
   const lead = el._jamb?.editable ? { span: el._jamb.gapSpan, from: undefined } : el._lead;
   const seg = el.host;
   // Not an imported module's statement: its offsets are that module's (design §3; red team N6).
@@ -78,7 +88,22 @@ export function doorwayMoves(
   const u = moveUnit(o, all);
   if (u.leaves.length > 1) return [];
   const js = junctionLookup(ctx)(o);
-  const ks: Keepout[] = keepouts(ctx, o, u, all, js);
+  const work = doorwayAllowance(ctx);
+  if (el._jambAnchor && !work.take(3 * all.length)) return [];
+  const carried = el._jambAnchor ? carriedRuns(ctx, u.leaves, all) : undefined;
+  const runs = carried?.runs ?? [];
+  if (carried?.runs === null) return [];
+  if (
+    runs.length &&
+    !work.take(
+      runs.length * (all.length + 2 * ctx.wallSegs.length + ctx.rooms.length + ctx.furniture.length + ctx.doors.length),
+    )
+  )
+    return [];
+  // A door on a stair landing is checked at its own level, which this search does not read twice.
+  if (runs.some((p) => p.el.kind === "door" && p.el.on)) return [];
+  const still = runs.length ? all.filter((p) => p !== o && !runs.includes(p)) : all;
+  const ks: Keepout[] = keepouts(ctx, o, u, still, js);
   const horiz = seg.a.y === seg.b.y;
   const len = segmentLength(seg);
   const reach = ctx.rules.doorwayLandingMm + seg.thickness / 2;
@@ -95,10 +120,28 @@ export function doorwayMoves(
   const inWay = furniture.filter((f) => counts(f) && !storedBehind(ctx, el, rectOf(f)));
   const columns = approachColumns(ctx).standing();
   if (columns === null) return [];
-  for (const r of [...inWay.map(rectOf), ...columns.map((c) => c.rect).filter((r) => !behindCloset(ctx, el, r))]) {
-    const [c0, c1] = horiz ? [r.y, r.y + r.h] : [r.x, r.x + r.w];
-    if (c0 < across + reach && c1 > across - reach) ks.push(spanOf(r));
-  }
+  const inApproach = (c: RDoor | ROpening, pieces: readonly RFurniture[]): Keepout[] =>
+    [...pieces.map(rectOf), ...columns.map((x) => x.rect).filter((r) => !behindCloset(ctx, c, r))]
+      .filter((r) => {
+        const [c0, c1] = horiz ? [r.y, r.y + r.h] : [r.x, r.x + r.w];
+        return c0 < across + reach && c1 > across - reach;
+      })
+      .map(spanOf);
+  ks.push(...inApproach(el, inWay));
+  /** Is a carried opening one whose approach the warning reads at a door's width? */
+  const walked = (c: RDoor | RWindow | ROpening): c is RDoor | ROpening =>
+    c.kind !== "window" && c.width <= DOORWAY_WIDTH_MM && !(c.kind === "door" && c.doorKind === "garage");
+  ks.push(
+    ...carriedKeepouts(ctx, u, runs, still, (p) => {
+      const c = p.el;
+      return walked(c)
+        ? inApproach(
+            c,
+            ctx.furniture.filter((f) => counts(f) && !storedBehind(ctx, c, rectOf(f))),
+          )
+        : [];
+    }),
+  );
   /** The flights that meet the landing the door stands on, taken in by 1 mm as `W_SWING_OVER_STAIR` reads them. */
   let flights: BBox[] = [];
   if (on) {
@@ -119,7 +162,7 @@ export function doorwayMoves(
   const same = servesSame(ctx);
   const clr = ctx.rules.swingClearanceMm;
   const swings = ctx.doors
-    .filter((d) => d !== el && sameStanding(d, el.kind === "door" ? el : {}))
+    .filter((d) => d !== el && !runs.some((p) => p.el === d) && sameStanding(d, el.kind === "door" ? el : {}))
     .flatMap((d) => doorLeaves(d));
   const standing = leafColumns(ctx);
   const found: DoorwayMove[] = [];
@@ -128,23 +171,31 @@ export function doorwayMoves(
     if (!m || m.lo < bayLo - 1e-6 || m.hi > bayHi + 1e-6) continue;
     const { at, s } = m.placed[0]!;
     const moved = { ...el, at };
+    if (!carriedServe(ctx, seg, runs, m.lo - u.lo)) continue;
+    const by = { x: at.x - el.at.x, y: at.y - el.at.y };
+    const taken = runs.map(({ el: c }) => ({ ...c, at: { x: c.at.x + by.x, y: c.at.y + by.y } }));
+    if (taken.some((c) => (walked(c) && blocked(c)) || (c.kind !== "window" && !standing.offDoorway(c)))) continue;
     if (blocked(moved) || same([{ el, at }]) === null || !standing.offDoorway(moved)) continue;
     if (
-      moved.kind === "door" &&
-      !doorLeaves(moved).every(
-        (sw) =>
-          !furniture.some((f) => sectorIntersectsRect(sw, rectOf(f), clr)) &&
-          !flights.some((r) => sectorIntersectsRect(sw, r, 0)) &&
-          standing.clears(sw.hinge, sw.radius, 1)(sw) &&
-          swings.every((t) => !swingsCollide(sw, t, clr)),
+      [moved, ...taken].some(
+        (c) =>
+          c.kind === "door" &&
+          !doorLeaves(c).every(
+            (sw) =>
+              !furniture.some((f) => sectorIntersectsRect(sw, rectOf(f), clr)) &&
+              !flights.some((r) => sectorIntersectsRect(sw, r, 0)) &&
+              standing.clears(sw.hinge, sw.radius, 1)(sw) &&
+              swings.every((t) => !swingsCollide(sw, t, clr)),
+          ),
       )
     )
       continue;
+    const also = runs.length ? { carried: carriedNames(carried!.els) } : {};
     // The position alone (`at <pos>`), so the rest of the statement keeps its bytes (red team N9).
     let text: string | undefined;
     if (el._jamb) {
       const gap = movedJamb(ctx, el, at);
-      if (gap) found.push({ span: lead.span, text: gap.split(" ")[0]!, clause: `at ${gap}`, shift: m.shift });
+      if (gap) found.push({ span: lead.span, text: gap.split(" ")[0]!, clause: `at ${gap}`, shift: m.shift, ...also });
       continue;
     }
     if (el._relation) {
@@ -156,7 +207,7 @@ export function doorwayMoves(
       const total = ctx.wallSegs.filter((t) => t.wallId === seg.wallId).reduce((a, t) => a + segmentLength(t), 0);
       text = `at ${numStr(lead.from === "end" ? total - pos : pos)}${lead.from ? ` from ${lead.from}` : ""}`;
     }
-    if (text !== undefined) found.push({ span: lead.span, text, shift: m.shift });
+    if (text !== undefined) found.push({ span: lead.span, text, shift: m.shift, ...also });
   }
   const near = minOf(found.map((f) => f.shift));
   return found.filter((f) => f.shift === near);
@@ -172,7 +223,7 @@ export function doorwayMoveFix(moves: readonly DoorwayMove[], what: string, piec
     ? null
     : moves.map(
         (m): FixSuggestion => ({
-          title: `move the ${what} ${mm(m.shift)} mm along its wall (\`${m.clause ?? m.text}\`), so its landing misses ${piece}`,
+          title: `move the ${what} ${mm(m.shift)} mm along its wall (\`${m.clause ?? m.text}\`), so its landing misses ${piece}${m.carried ? `; this also moves ${m.carried}, measured from its jamb` : ""}`,
           applicability: "maybe-incorrect",
           fixId: "doorway-move",
           edits: [{ span: m.span, newText: m.text }],

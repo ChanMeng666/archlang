@@ -189,6 +189,7 @@ ${lead}
   derives every wall; \`open between\` leaves one shared edge open.
 - door: \`${pick("doorBetween")}\`
   \`at <mm> from start|end\` sets the centre. \`at 600 from face end to jamb\` leaves 600 mm clear.
+  \`at 400 from <id>.start|end to jamb\` measures from a door or window already placed.
   On an outside edge, use \`${pick("doorOn")}\`
 - window: \`${pick("window")}\`
 - furniture: \`${pick("furniture")}\`
