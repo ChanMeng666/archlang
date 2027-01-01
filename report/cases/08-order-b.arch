@@ -1,0 +1,9 @@
+plan "P" {
+  wall id=s exterior thickness 200 { (0,0) (8000,0) (8000,4000) (0,4000) close }
+  room id=r at (0,0) size 8000x4000 label "Living" uses living
+  door id=d at (4000,4000) width 900 wall s hinge left swing out
+  window id=w at (4000,0) width 1600 wall s
+  dim (0,0)->(3000,0) offset -800
+  dim (5000,0)->(8000,0) offset -800
+  dim (2000,0)->(6000,0) offset -800
+}

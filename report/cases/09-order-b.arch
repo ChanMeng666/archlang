@@ -1,0 +1,11 @@
+plan "A" {
+  wall id=shell exterior thickness 200 { (0,0) (9000,0) (9000,3000) (0,3000) close }
+  wall id=w1 partition thickness 100 { (3000,0) (3000,3000) }
+  wall id=w2 partition thickness 100 { (6000,0) (6000,3000) }
+  door id=d0 at (0,1500) width 1100 wall shell
+  door id=d1 at (3000,1500) width 700 wall w1
+  door id=d2 at (6000,1500) width 700 wall w2
+  room id=r1 at (0,0) size 3000x3000 label "Front" uses hall
+  room id=r3 at (6000,0) size 3000x3000 label "Back" uses hall
+  room id=r2 at (3000,0) size 3000x3000 label "Middle" uses hall
+}

@@ -1,0 +1,4 @@
+plan "P" {
+  room id=a at (0,0) size 7000x5000 label "A" uses living
+  room id=b at (6000,0) size 6000x5000 label "B" uses dining
+}
