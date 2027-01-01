@@ -19,9 +19,11 @@ function check(source: string, adjacent: boolean, adjacencyTolMm?: number) {
 
 const tangent = pair("circle at (0,0) radius 2000", "circle at (4000,0) radius 2000");
 
-it("excludes two externally tangent circles in both directions", () => {
+it("excludes external and internal tangency in both directions", () => {
   expect(compile(tangent).diagnostics).toEqual([]);
   check(tangent, false);
+  check(pair("circle at (0,0) radius 2000", "circle at (100,0) radius 1900"), false);
+  check(pair("circle at (0,0) radius 2000", "circle at (4000.001,0) radius 2000"), false);
   check(pair("circle at (0,0) radius 1500", "circle at (2100,2800) radius 2000"), false);
 });
 
