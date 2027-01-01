@@ -509,7 +509,7 @@ function settleChrome(
     if (s.label) scaleBar.label = scaleBarLabel(scaleBar).replace(".", s.label[1]!);
   }
   const x0 =
-    t && (margin === undefined ? Math.max(t.x0, scaleBarEnd(scaleBar) + refDim * GAP_F) : right - margin - t.w);
+    t && (margin === undefined ? Math.max(t.x0, s.x0, scaleBarEnd(scaleBar) + refDim * GAP_F) : right - margin - t.w);
   return { ...chrome, scaleBar, titleBlock: t && { ...t, x0: x0! } };
 }
 

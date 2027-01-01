@@ -320,6 +320,7 @@ const NOTHING_DRAWN: Omit<DrawnExtent, "w" | "h"> = {
   beyond: NOTHING_BEYOND,
   ink: NOTHING_BEYOND,
   across: NOTHING_BEYOND,
+  text: NOTHING_BEYOND,
 };
 
 /**

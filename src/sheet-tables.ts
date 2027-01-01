@@ -973,10 +973,10 @@ function scanNote(note: string, width: number, limit: number, room: number, line
   return count;
 }
 
-/** One note of `notes` word-wrapped to {@link NOTE_LINE_CHARS} (see {@link scanNote}). */
-export function wrapNote(note: string, width = NOTE_LINE_CHARS, notes = 1): string[] {
+/** One note word-wrapped to {@link NOTE_LINE_CHARS}, and to `room` ems ({@link notesRoom}) where the table draws it (see {@link scanNote}). */
+export function wrapNote(note: string, width = NOTE_LINE_CHARS, room = Number.POSITIVE_INFINITY): string[] {
   const out: string[] = [];
-  scanNote(note, width, Number.POSITIVE_INFINITY, notesRoom(notes), out);
+  scanNote(note, width, Number.POSITIVE_INFINITY, room, out);
   return out;
 }
 /** Gap between the two tables when both are drawn. */
@@ -1495,7 +1495,10 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
     // The schedules leave a gap after themselves; the legend does not, so add one after it.
     if (legend) x += gap;
     const lines = notesData.flatMap((note, i) =>
-      wrapNote(note, NOTE_LINE_CHARS, notesData.length).map((text, k) => ({ no: k === 0 ? `${i + 1}.` : "", text })),
+      wrapNote(note, NOTE_LINE_CHARS, notesRoom(notesData.length)).map((text, k) => ({
+        no: k === 0 ? `${i + 1}.` : "",
+        text,
+      })),
     );
     const wide = notesShift(notesData.length) * FONT;
     const noW = refDim * (NOTES_NO + wide);

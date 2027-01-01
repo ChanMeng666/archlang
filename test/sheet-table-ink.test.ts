@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { compile, describe as facts, lint } from "../src/index.js";
 import type { Scene, SceneNode } from "../src/scene.js";
-import { notesRowCount, wrapNote } from "../src/sheet-tables.js";
+import { notesRowCount } from "../src/sheet-tables.js";
 import { robotoWidth } from "./helpers/roboto.js";
 
 const scene = (src: string): Scene => {
@@ -152,9 +152,9 @@ describe("NOTES", () => {
   });
 
   it("breaks between words where it can, and drops no character", () => {
-    const note = `${W(12)} ${W(12)} ${W(12)} ${W(12)}`;
-    expect(wrapNote(note)).toEqual([`${W(12)} ${W(12)} ${W(12)}`, W(12)]);
-    expect(wrapNote(W(100)).join("")).toBe(W(100));
+    const lines = (note: string) => scene(sheet(`notes "${note}"`)).chrome!.tables!.notes!.lines.map((l) => l.text);
+    expect(lines(`${W(12)} ${W(12)} ${W(12)} ${W(12)}`)).toEqual([`${W(12)} ${W(12)} ${W(12)}`, W(12)]);
+    expect(lines(W(100)).join("")).toBe(W(100));
   });
 
   it("warns nothing new: the sheet still fits", () => {
