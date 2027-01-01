@@ -151,7 +151,7 @@ const undrawn = (src: string): number =>
   compile(src, { overlays: ["headroom"] }).diagnostics.filter((d) => d.code === "W_HEADROOM_NOT_DRAWN").length;
 const wing = (name: string): string => `  room id=w at (6100,-100) size 3000x4200 ${name}`;
 
-/** Is a bedroom lit by the one window it has, onto the room? */
+/** Is a bedroom lit by its one glazed door, onto the room? */
 const lit = (name: string): boolean =>
   !lint(
     plan(
@@ -160,7 +160,7 @@ const lit = (name: string): boolean =>
       "  wall exterior thickness 200 { (0,0) (6000,0) (6000,3000) (0,3000) close }",
       "  wall id=p partition thickness 100 { (4000,0) (4000,3000) }",
       "  door on bed.left at center width 900",
-      "  window on p at center width 1200",
+      "  door glazed_sliding on p at center width 1200",
     ),
   ).some((d) => d.code === "W_BEDROOM_NO_WINDOW");
 /** Ambiguous names: daylight alone reads them as outdoors. */
