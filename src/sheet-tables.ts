@@ -73,7 +73,7 @@ import { outdoorAreaTotal } from "./describe/shared.js";
 import { openingCount, openingTypeRows, type OpeningRow } from "./opening-schedule.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
 import { drawsCoreBand } from "./elements/wall-core-band.js";
-import { cellCount, clusterCut, fitEnd, hasWide, inkWidth, noteCut, textWidth } from "./text-metrics.js";
+import { cellCount, clusterCut, fitEnd, hasWide, inkEnd, inkWidth, noteCut, textWidth } from "./text-metrics.js";
 import { nameOrId, writtenLabel } from "./element-name.js";
 
 // ---- schedule data -----------------------------------------------------------
@@ -902,26 +902,47 @@ export const MAX_NOTE_LINES = 200;
 export const clip = (s: string, max: number): string =>
   fitEnd(s, 0, max) >= s.length ? s : `${s.slice(0, clusterCut(s, fitEnd(s, 0, max - 3)))}...`;
 
-/** {@link clip}, for the ROOM SCHEDULE, which has never cut a name: only one holding a wide character
- *  is cut, so a sheet in Latin letters keeps its bytes. */
+/**
+ * `s` as it prints in a cell `w` wide, from the left pad: itself while it draws ({@link inkWidth})
+ * short of the cell's right rule, else cut to draw a pad short of it, the cut marked with `...`.
+ * After {@link clip}, whose count of characters a run of wide letters outdraws.
+ */
+export const fitted = (s: string, w: number, pad: number, fs: number): string => {
+  const room = (w - pad) / fs;
+  return inkEnd(s, room) < s.length ? `${s.slice(0, inkEnd(s, room - pad / fs - inkWidth("...", 1)))}...` : s;
+};
+
+/** {@link clip}, for the ROOM SCHEDULE, which never cut a Latin name by its count of characters: only
+ *  one holding a wide character is, so a name that fits its cell ({@link fitted}) keeps its bytes. */
 const clipWide = <T extends { name: string }>(row: T, max: number): T =>
   hasWide(row.name) ? { ...row, name: clip(row.name, max) } : row;
 
+/** What the NOTES number column takes of the text column, in ems, so that the last of `notes` numbers
+ *  starts inside the frame. Nothing up to nine notes; the table is never wider for it. */
+const notesShift = (notes: number): number =>
+  notes < 10 ? 0 : inkWidth(`${notes}.`, 1) + 0.2 - (NOTES_NO - (NOTES_NO + NOTES_TEXT) * 0.02) / FONT;
+/** The ems a NOTES line has from its start to the table's right rule. */
+const notesRoom = (notes: number): number => NOTES_TEXT / FONT - notesShift(notes);
+
 /**
- * Count and optionally collect lines in the same pass. Spaces collapse between words.
+ * Count and optionally collect lines in the same pass. A line holds `width` characters and draws
+ * within `room` ems. Spaces collapse between words.
  * A newline or the end of the note closes even a blank paragraph, but a final word
  * cut exactly to the edge has already closed its line. Stop at the requested count.
  */
-function scanNote(note: string, width: number, limit: number, lines?: string[]): number {
+function scanNote(note: string, width: number, limit: number, room: number, lines?: string[]): number {
   const wide = hasWide(note);
   let count = 0;
   let before = 0;
   let words: string[] = [];
+  const space = inkWidth(" ", 1);
   let len = -1; // Each word adds a space before it, the first one free.
+  let ink = -space;
   const flush = (): boolean => {
     lines?.push(words.join(" "));
     words = [];
     len = -1;
+    ink = -space;
     return ++count >= limit;
   };
   for (const [word] of note.matchAll(/[^ \n]+|\n|$/g)) {
@@ -931,9 +952,11 @@ function scanNote(note: string, width: number, limit: number, lines?: string[]):
       continue;
     }
     let start = 0;
-    for (let fit = fitEnd(word, start, width, wide); fit < word.length; fit = fitEnd(word, start, width, wide)) {
+    const end = (ems: number) => Math.min(fitEnd(word, start, width, wide), inkEnd(word, ems, start));
+    while (end(room) < word.length) {
       if (len > 0 && flush()) return count;
-      const cut = noteCut(word, start, fit);
+      // Half an em short of the rule, as a cut cell stops short of its own.
+      const cut = noteCut(word, start, end(room - 0.5));
       if (lines) words.push(word.slice(start, cut));
       if (flush()) return count;
       start = cut;
@@ -941,17 +964,19 @@ function scanNote(note: string, width: number, limit: number, lines?: string[]):
     if (start === word.length) continue;
     const rest = word.slice(start);
     const size = 1 + cellCount(rest, wide);
-    if (len > 0 && len + size > width && flush()) break;
+    const drawn = space + inkWidth(rest, 1);
+    if (len > 0 && (len + size > width || ink + drawn > room) && flush()) break;
     len += size;
+    ink += drawn;
     if (lines) words.push(rest);
   }
   return count;
 }
 
-/** One note word-wrapped to {@link NOTE_LINE_CHARS} (see {@link scanNote}). */
-export function wrapNote(note: string, width = NOTE_LINE_CHARS): string[] {
+/** One note of `notes` word-wrapped to {@link NOTE_LINE_CHARS} (see {@link scanNote}). */
+export function wrapNote(note: string, width = NOTE_LINE_CHARS, notes = 1): string[] {
   const out: string[] = [];
-  scanNote(note, width, Number.POSITIVE_INFINITY, out);
+  scanNote(note, width, Number.POSITIVE_INFINITY, notesRoom(notes), out);
   return out;
 }
 /** Gap between the two tables when both are drawn. */
@@ -987,7 +1012,7 @@ const fixtureRowCount = (s: FixtureSchedule): number => 3 + s.rows.length;
 export function noteLineCount(notes: readonly string[], limit = MAX_NOTE_LINES + 1): number {
   let n = 0;
   for (const s of notes) {
-    n += scanNote(s, NOTE_LINE_CHARS, limit - n);
+    n += scanNote(s, NOTE_LINE_CHARS, limit - n, notesRoom(notes.length));
     if (n >= limit) return n;
   }
   return n;
@@ -1133,7 +1158,7 @@ export function planLegend(input: {
  * width, except the words a column holds: the DOOR & WINDOW SCHEDULE's TYPE words
  * ({@link openingTypeRows}); the OUTDOOR SCHEDULE's KIND words; the LEGEND's names. The NOTES column
  * is FIXED (each note wraps to it), so one empty note stands for them all and no note is wrapped
- * here. The one column read otherwise is ROOM(S) under the plan's own word for the outside, whose
+ * here. The DOOR & WINDOW SCHEDULE's WIDTH figures are read too. The one column read otherwise is ROOM(S) under the plan's own word for the outside, whose
  * cells name the rooms each opening serves. Only a door on an exterior wall can name the outside,
  * and those doors' cells are read as drawn (`exteriorCells`, from `exteriorDoorCells`, which the
  * caller derives once per storey under its own step allowance). The other cells are bounded from the
@@ -1253,15 +1278,26 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
   let x = b.minX;
   let bottom = top;
   /** The next table of the row, `rows` deep, with `gap` after it. */
-  const placed = (cols: readonly { w: number }[], rows: number, key: string, gap: number, pad?: number): TableBox => {
+  const placed = (
+    cols: readonly { w: number }[],
+    rows: number,
+    key: string,
+    gap: number,
+    pad?: number,
+    most = 9,
+  ): TableBox => {
     const w = cols.reduce((s, c) => s + c.w, 0);
     const h = tableRowsHeight(refDim, rows);
-    const box = { x0: x, y0: top, w, h, rowH, fs, pad: pad ?? w * 0.02, caption: text.word(key) };
+    const box = { x0: x, y0: top, w, h, rowH, fs, pad: pad ?? Math.min(w * 0.02, fs * most), caption: text.word(key) };
     x += w + gap;
     bottom = Math.max(bottom, top + h);
     return box;
   };
   const gap = refDim * TABLE_GAP;
+  const inCell = <T extends { name: string }>(row: T, w: number, pad: number): T => {
+    const name = fitted(row.name, w, pad, fs);
+    return name === row.name ? row : { ...row, name };
+  };
 
   let schedule: ScheduleTableBox | null = null;
   if (sched) {
@@ -1277,21 +1313,17 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
     // Each zone group adds two more: its heading and its subtotal (none when unzoned, so
     // the height — and therefore the whole sheet's layout — is unchanged). Counted by
     // `scheduleRowCount`, which the sheet fit rule reserves with.
+    // The padding the three-column table had (2% of NO. + NAME + the old AREA width), in
+    // the same float order, so the NO. and NAME cells keep their place (see PAD_AREA_W).
+    const pad = (refDim * COL_NO + refDim * COL_NAME + refDim * PAD_AREA_W) * 0.02;
+    const box = placed(cols, scheduleRowCount(sched), "room_schedule", gap, pad);
     schedule = {
-      // The padding the three-column table had (2% of NO. + NAME + the old AREA width), in
-      // the same float order, so the NO. and NAME cells keep their place (see PAD_AREA_W).
-      ...placed(
-        cols,
-        scheduleRowCount(sched),
-        "room_schedule",
-        gap,
-        (refDim * COL_NO + refDim * COL_NAME + refDim * PAD_AREA_W) * 0.02,
-      ),
+      ...box,
       cols,
-      rows: sched.rows.map((r) => clipWide(r, NAME_CHARS)),
+      rows: sched.rows.map((r) => inCell(clipWide(r, NAME_CHARS), cols[1]!.w, pad)),
       total_m2: sched.total_m2,
       ...(sched.net_total_m2 !== undefined ? { net_total_m2: sched.net_total_m2 } : {}),
-      groups: sched.groups.map((g) => clipWide(g, ZONE_HEADING_CHARS)),
+      groups: sched.groups.map((g) => inCell(clipWide(g, ZONE_HEADING_CHARS), box.w, pad)),
     };
   }
 
@@ -1325,14 +1357,22 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
       ),
       col("hand", COL_HAND, "start", ["left", "right"]),
     ];
+    // A figure that would start left of its column widens it, as a long TYPE word does: never cut.
+    const figures = openingData.map((r) => text.num(r.width));
+    const spare = cols.reduce((s, c) => s + c.w, 0) * 0.02;
+    for (const f of figures) {
+      const ink = inkWidth(f, fs);
+      if (ink > cols[2]!.w - spare) cols[2]!.w = ink + fs;
+    }
     captionHeld(cols, "opening_schedule");
+    const box = placed(cols, openingRowCount(openingData.length), "opening_schedule", gap, undefined, 0.9);
     openings = {
-      ...placed(cols, openingRowCount(openingData.length), "opening_schedule", gap),
+      ...box,
       cols,
       rows: openingData.map((r, i) => ({
         ...r,
-        rooms: roomCells[i]!,
-        width: text.num(r.width),
+        rooms: fitted(roomCells[i]!, roomsW, box.pad, fs),
+        width: figures[i]!,
         type: text.word(r.type),
         hand: text.word(r.hand),
       })),
@@ -1355,8 +1395,9 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
       col("outdoor_area", COL_OUT_AREA, "end"),
     ];
     captionHeld(cols, "outdoor_schedule");
+    const box = placed(cols, outdoorRowCount(outdoorData), "outdoor_schedule", gap);
     const cells = (r: OutdoorScheduleRow): string[] => [
-      clip(r.name, OUT_NAME_CHARS),
+      fitted(clip(r.name, OUT_NAME_CHARS), cols[0]!.w, box.pad, fs),
       text.word(r.kind),
       areaCell(r.area_m2),
     ];
@@ -1367,14 +1408,17 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
             const slice = outdoorData.rows.slice(at, at + g.count);
             at += g.count;
             return {
-              heading: g.path === undefined ? text.word("no_zone") : clip(g.name, OUT_HEADING_CHARS),
+              heading:
+                g.path === undefined
+                  ? text.word("no_zone")
+                  : fitted(clip(g.name, OUT_HEADING_CHARS), box.w, box.pad, fs),
               cells: slice.map(cells),
               subtotal: areaCell(g.subtotal_m2),
             };
           })
         : [{ cells: outdoorData.rows.map(cells) }];
     outdoor = {
-      ...placed(cols, outdoorRowCount(outdoorData), "outdoor_schedule", gap),
+      ...box,
       cols,
       blocks,
       total: areaCell(outdoorData.total_m2),
@@ -1426,29 +1470,39 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
     // A name with a wide character is held whatever key wrote it: a floor row's second word, `floor`,
     // and a board row's are not the row's own key.
     const swatchW = refDim * LEGEND_SWATCH;
-    const nameW = legendRows.reduce(
+    let nameW = legendRows.reduce(
       (n, e) => (legendWorded(e, text) || hasWide(e.name) ? Math.max(n, inkWidth(e.name, fs) + fs) : n),
       holds(refDim * legendNameColumn(legendRows), ["legend"]),
     );
+    // Any other row that would still cross the frame is held too. A zone's own name is cut instead.
+    for (const e of legendRows) {
+      const ink = e.kind === "zone" ? 0 : inkWidth(e.name, fs);
+      if (ink > nameW - (swatchW + nameW) * 0.02) nameW = ink + fs;
+    }
+    const box = placed([{ w: swatchW }, { w: nameW }], legendRowCount(legendRows.length), "legend", 0);
     legend = {
-      ...placed([{ w: swatchW }, { w: nameW }], legendRowCount(legendRows.length), "legend", 0),
-      entries: [...legendRows],
+      ...box,
+      entries: legendRows.map((e) => (e.kind === "zone" ? inCell(e, nameW, box.pad) : e)),
       swatchW,
     };
   }
 
   // NOTES close the row on the right, in a FIXED-width column: each note is word-wrapped to
-  // it (`wrapNote`), so authored text adds rows — which the sheet fit and the drawing budget
-  // count — and never width. The drawn lines are the notes in source order, numbered.
+  // it (`wrapNote`), so a note adds rows — which the sheet fit and the drawing budget
+  // count — and never width. Only a caption `sheet text` writes, too long for the frame, widens it. The drawn lines are the notes in source order, numbered.
   let notes: NotesTableBox | undefined;
   if (notesData) {
     // The schedules leave a gap after themselves; the legend does not, so add one after it.
     if (legend) x += gap;
     const lines = notesData.flatMap((note, i) =>
-      wrapNote(note).map((text, k) => ({ no: k === 0 ? `${i + 1}.` : "", text })),
+      wrapNote(note, NOTE_LINE_CHARS, notesData.length).map((text, k) => ({ no: k === 0 ? `${i + 1}.` : "", text })),
     );
-    const noW = refDim * NOTES_NO;
-    notes = { ...placed([{ w: noW }, { w: refDim * NOTES_TEXT }], 1 + lines.length, "notes", 0), noW, lines };
+    const wide = notesShift(notesData.length) * FONT;
+    const noW = refDim * (NOTES_NO + wide);
+    let textW = refDim * (NOTES_TEXT - wide);
+    const caption = inkWidth(text.word("notes"), fs);
+    if (caption > (noW + textW) * 0.98) textW = caption + fs - noW;
+    notes = { ...placed([{ w: noW }, { w: textW }], 1 + lines.length, "notes", 0, undefined, 0.9), noW, lines };
   }
 
   return {

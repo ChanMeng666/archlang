@@ -81,7 +81,7 @@ import { BARN_LAP } from "./elements/door-panels.js";
 import { ROOF_LAYER } from "./elements/roof.js";
 import { OUTDOOR_LAYERS } from "./elements/outdoor.js";
 import { SILL_PROJECTION } from "./elements/window.js";
-import { type fmtMm, fmtWidthCm } from "./num-format.js";
+import { fmtMm, fmtWidthCm, WIDTH_CM_FLOOR } from "./num-format.js";
 import { chargeSteps, MAX_EVAL_STEPS, tryChargeSteps, withStepMeter } from "./expr.js";
 import { RING_READS_PER_STEP } from "./geometry/polygon.js";
 import type { SheetText } from "./sheet-text.js";
@@ -98,7 +98,7 @@ export interface OpeningRow {
   /** The room(s) it opens onto, by name (`label`, else id), joined by ` / `; `exterior`
    *  for the outside; `-` when it sits on no room edge. */
   rooms: string;
-  /** Nominal width in mm, through {@link fmtMm}. */
+  /** Nominal width in mm ({@link openingWidth}). */
   width: string;
   /** A door's kind (`hinged` when none was written); a window's, or `window` when none was. */
   type: string;
@@ -182,9 +182,12 @@ export function openingType(e: RDoor | RWindow): string {
   return e.kind === "door" ? (e.doorKind ?? "hinged") : (e.windowKind ?? "window");
 }
 
+/** A row's WIDTH figure: {@link fmtMm}, or `<0.01` for a width that would round to 0, as a tag prints it. */
+export const openingWidth = (mm: number): string => (fmtMm(mm) === "0" ? WIDTH_CM_FLOOR : fmtMm(mm));
+
 /**
- * The schedule rows with only what the table's WIDTH can read without a probe: each row's TYPE
- * word, which may widen its column (`planTableWidth`, `src/sheet-tables.ts`). The ROOM(S) cells are
+ * The schedule rows with only what the table's WIDTH can read without a probe: each row's width and
+ * TYPE word, either of which may widen its column (`planTableWidth`, `src/sheet-tables.ts`). The ROOM(S) cells are
  * left empty; no room is probed, so no geometry runs. Doors first, then windows, as
  * {@link openingRows} lists them.
  */
@@ -195,7 +198,7 @@ export function openingTypeRows(elements: readonly ResolvedElement[]): OpeningRo
     kind: e.kind,
     id: e.id,
     rooms: "",
-    width: "",
+    width: openingWidth(e.width),
     type: openingType(e),
     hand: "-",
   }));
