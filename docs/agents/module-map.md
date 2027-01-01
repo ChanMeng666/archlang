@@ -749,6 +749,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `wall-faces.ts` | **Walled faces** — the closed regions of floor a storey's wall bodies enclose, and how much of each one the rooms cover (plan-soundness PS2.4: `W_FLOOR_UNASSIGNED`, `W_ROOM_OUTSIDE_SHELL`). | none |
 | `walled-courts.ts` | The open air a storey's own walls close in (card RM9.613): a door onto it is no way into the building. | none |
 | `woflv.ts` | `describe --facts woflv` (card RM9.75, owner ruling RM-D189): per room, the floor under each clear-height band of `describe --facts headroom` and the area the German Wohnflächenverordnung counts of it (WoFlV §4 Nr. 1–2: floor with a clear… | charges the step meter |
+| `written-contacts.ts` | Where a room meets the face of a wall, by the lengths as written (RM9.839). | charges the step meter |
 
 ## `src/backends/`
 

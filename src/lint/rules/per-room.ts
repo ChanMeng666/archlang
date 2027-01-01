@@ -729,12 +729,13 @@ export const perRoomRules: LintRule = {
               ctx.work.wetRoomReads = (ctx.work.wetRoomReads ?? 0) + reads;
               if (building) ctx.work.wetRoomIndexes = (ctx.work.wetRoomIndexes ?? 0) + 1;
             };
-            gap = r.circle
-              ? largestPerimeterGapCircle(r.circle.c, r.circle.r, segs, rules.tolMm)
+            const { circle, poly } = r._contact ?? r;
+            gap = circle
+              ? largestPerimeterGapCircle(circle.c, circle.r, segs, rules.tolMm)
               : r.edges
                 ? largestPerimeterGapEdges(r.edges, segs, rules.tolMm, "wall", pay)
-                : r.poly
-                  ? largestPerimeterGapRing(r.poly, ir.walls, rules.tolMm, segs, pay)
+                : poly
+                  ? largestPerimeterGapRing(poly, ir.walls, rules.tolMm, segs, pay)
                   : largestPerimeterGap(rect, ir.walls, rules.tolMm, segs, pay);
           });
         if (stop) ctx.skip(stop === "budget" ? "enclosure-budget" : stop, r);

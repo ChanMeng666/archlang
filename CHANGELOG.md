@@ -93,6 +93,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the names that MCP errors quote are also shortened between whole letters. An emoji, a flag or a
   letter with marks at the cut is kept or dropped whole. Latin and Chinese names are cut where
   they were.
+- **Behaviour change.** A room written in feet and inches up to the face of a wall now counts as
+  touching it in `describe`, `lint`, `suggest` and the access graph, even if rounding each length
+  draws them too far apart to touch. One rounding each is enough on a wall thicker than 400 mm, and
+  a thinner wall needs a sum of them: a `14in` wall at `8ft` and a room from `8ft + 112*0.0625in`
+  changes too. A `16in` wall at `8ft` and a room from `8ft8in` used to report `W_ROOM_DISCONNECTED`, `W_BEDROOM_NO_WINDOW` or `W_ROOM_NOT_ENCLOSED`.
+  Warnings that depend on the new connection can now appear. A gap written in the source
+  is still a gap, and plans in millimetres, drawings and printed sizes are unchanged.
 
 ### Added
 
