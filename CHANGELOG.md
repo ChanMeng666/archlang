@@ -93,6 +93,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The playground now loads its compiler in the background after you open it, even if nothing on the
   page is moving. In Chromium browsers, that load could wait until something on the page was redrawn.
   With data saving on, or on a 2g connection, it still loads only when you need it.
+- The editor example `tools/editor-host` says why each wall move failed (card AF107). `wall-move.mjs`
+  takes the positions to try and the host's own record. It tells apart rounding by the grid, an
+  opening that does not fit and an entrance that now opens into another room. A check that never ran reads
+  `not checked`, never a pass or a broken lock. Each fix the compiler suggests is applied to the
+  draft and listed with the requirement it gives up. The example is not part of the npm package.
 
 ## [1.88.0] - 2027-01-01
 
