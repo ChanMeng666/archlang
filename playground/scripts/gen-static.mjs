@@ -92,6 +92,7 @@ const DOCS = "https://archlang.uk";
 const OG_IMAGE = `${ORIGIN}/brand/archlang-og.png`;
 /** The ids the docs JSON-LD defines (site-shared/identity.json); these pages reference them. */
 const IDENTITY = JSON.parse(readFileSync(join(repo, "site-shared", "identity.json"), "utf8"));
+const DOORS = JSON.parse(readFileSync(join(repo, "site-shared", "doors.json"), "utf8"));
 
 // ───────────────────────────────────────────────────────────────────────────────
 // Inputs: the row table, and the built core.
@@ -758,7 +759,7 @@ const siteFooter = ({ sheet, plans }) => `    <footer class="site band band--she
           <img src="/brand/archlang-icon-plum.svg" alt="" width="26" height="26" />
           <div>
             <p class="tblock__name"><b>Arch</b>Lang</p>
-            <p class="tblock__blurb">A small declarative language that compiles to professional SVG floor plans. Every drawing on this site was produced by the compiler from the source printed beside it.</p>
+            <p class="tblock__blurb">${escapeHtml(DOORS.canonicalLine)} Every drawing on this site was produced by the compiler from the source printed beside it.</p>
           </div>
         </div>
         <div class="tblock__grid">
