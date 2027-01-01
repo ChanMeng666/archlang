@@ -93,7 +93,7 @@ group("a use the language does not have", () => {
     );
     for (const code of ["E_UNKNOWN_REF", "E_WALLS_FROM_NO_ROOMS"]) {
       const d = failures(src).find((x) => x.code === code)!;
-      expect(diagnosticToJson(src, d).fix).toContain("A room is missing while its line has an error.");
+      expect(diagnosticToJson(src, d).fix).toContain("A room is missing while its own line has an error.");
     }
     expect(errors(src.replace("0,0", "(0,0)"))).toEqual([]);
   });
