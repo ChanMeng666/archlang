@@ -35,7 +35,7 @@ const list = (words: readonly string[]): string =>
 
 /** `words` as a list, the first {@link LISTED} by name. */
 const capped = (words: readonly string[]): string =>
-  list(words.length > LISTED ? [...words.slice(0, LISTED), `${words.length - LISTED} more`] : words);
+  list(words.length > LISTED ? [...words.filter((_, i) => i < LISTED), `${words.length - LISTED} more`] : words);
 
 /**
  * Every chain number, thickness figure and tag still printed over something it should not be, in the

@@ -146,11 +146,6 @@ export const ALLOW: readonly Seam[] = [
   },
   {
     file: "playground/vite.config.js",
-    specifier: "alias archlang/annotation-settle",
-    why: "every drawing of the playground's page clears its printed numbers, which its first use loads without the tables beside them (RM9.713)",
-  },
-  {
-    file: "playground/vite.config.js",
     specifier: "alias archlang/scene-annotations",
     why: "every drawing of the playground's page carries the annotations, which its first use loads without the tables beside them (RM9.926)",
   },

@@ -464,7 +464,8 @@ function* thicknessPlaces(s: Settling, t: Item): Generator<Try> {
     (p, q) => off(p) - off(q) || coarse(p.a.x + p.b.x - q.a.x - q.b.x) || coarse(p.a.y + p.b.y - q.a.y - q.b.y),
   );
   const openings = ir.elements.filter(isOpening);
-  for (const run of runs.slice(0, RUNS)) {
+  runs.splice(RUNS);
+  for (const run of runs) {
     const len = Math.hypot(run.b.x - run.a.x, run.b.y - run.a.y);
     const dir = unit(sub(run.b, run.a));
     const step = Math.max(len / STATIONS, sizes.dimFont / 2);
