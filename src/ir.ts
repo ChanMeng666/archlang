@@ -463,9 +463,23 @@ export const siteExtras = (
       }
     : undefined;
 
-/** A preview can lack measures, name suggestions or position advice. No such result can answer an editor. */
+/** A preview can lack measures or position advice. Neither result can answer an editor. */
 const servicesKey = (keeps: KeepMeasures | undefined, move: PositionAdvice["attachPosFix"]) =>
-  (keeps?.near?.() ? "" : keeps ? "|k1" : "|k0") + (move?.key ?? "|no-edits");
+  (keeps ? "" : "|k0") + (move?.key ?? "|no-edits");
+
+/** {@link memoisedBySiteKeeps}, less an error read before the name suggestions were in: it is read again with them. */
+function memoised<V extends { diagnostics: Diagnostic[] }>(
+  cache: Map<string, V>,
+  key: string,
+  site: SiteKeepReader | undefined,
+  keeps: KeepMeasures | undefined,
+  compute: () => V,
+): V {
+  const out = memoisedBySiteKeeps(cache, RESOLVE_CACHE_MAX, key, site, compute);
+  if (keeps && !keeps.near?.() && out.diagnostics.some((d) => d.severity === "error"))
+    for (const [k, v] of cache) if (v === out) cache.delete(k);
+  return out;
+}
 
 /**
  * Resolve a plan, honouring `level` blocks: one {@link ResolvedPlan} per storey.
@@ -513,7 +527,7 @@ export function resolveAllWith(
     return { ir, diagnostics, levels: [] };
   }
   const key = `${idToken(ast)}:${idToken(registry)}:${idToken(world)}${servicesKey(keeps, attachPosFix)}`;
-  return memoisedBySiteKeeps(levelsCache, RESOLVE_CACHE_MAX, key, site, () =>
+  return memoised(levelsCache, key, site, keeps, () =>
     twoReadings((before) =>
       before !== undefined
         ? resolveLevelsImpl(
@@ -1255,7 +1269,7 @@ function resolveCached(
   // Extras that hold what is handed in alone are a plain plan's: its key is the one it has with none.
   const { siteReader, attachPosFix, keepMeasures, pluginChecks: _checks, ...rest } = extras ?? {};
   const key = `${idToken(ast)}:${idToken(registry)}:${idToken(world)}:${extrasKey(Object.keys(rest).length > 0 ? rest : undefined)}${servicesKey(keepMeasures, attachPosFix)}`;
-  return memoisedBySiteKeeps(resolveCache, RESOLVE_CACHE_MAX, key, siteReader, () => {
+  return memoised(resolveCache, key, siteReader, keepMeasures, () => {
     // A storey is read again with its building (`resolveAllWith`), never alone.
     if (extras?.level) return resolveImpl(ast, registry, world, extras);
     return twoReadings((before) =>
