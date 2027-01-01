@@ -190,8 +190,9 @@ export function compileUncachedWithoutErrorCard(
   // resolve (AST→IR, the single place semantics live) → render. `resolveAll` is the
   // level-aware resolve: one ResolvedPlan per `level` block (none → one plan, as before).
   const linked = plan ? link(plan, world, registry) : null;
-  const resolve = (ast: PlanNode) => resolveAllWith(site, ast, registry, world, advice?.attachPosFix, keeps, checks);
-  const resolved = linked ? resolve(linked.plan) : null;
+  const resolved = linked
+    ? resolveAllWith(site, linked.plan, registry, world, advice?.attachPosFix, keeps, checks)
+    : null;
   // A terrain no wall stands on yields to an error the stages report (parse, import, resolve; RM9.112,
   // RM9.124 (1)): any of them may have dropped the wall that stands on it, and they are the errors
   // `resolvePlan()` sees too. The errors only `compile()` adds below, from its options and budgets (a
@@ -379,7 +380,9 @@ export function compileUncachedWithoutErrorCard(
   // A truncated error still blocks rendering above and yields E_DIAGNOSTIC_LIMIT here; the layer's own
   // error is always kept.
   const diagnostics = capDiagnostics(all, source.length, false, layerError);
-  advice?.publishFixes(source, linked?.plan, diagnostics, registry, world, resolve);
+  advice?.publishFixes(source, linked?.plan, diagnostics, registry, world, resolved, (ast, spent) =>
+    advice.resolveAllUnmemoisedWith(site, ast, registry, world, spent, keeps, checks),
+  );
   // Preserve report order, then resolve each file's spans together so they share one line table.
   const errors: CompileError[] = [];
   const warnings: CompileError[] = [];

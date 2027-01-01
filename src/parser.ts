@@ -115,7 +115,7 @@ import type { KeepForm, KeepGrade, KeepNode, KeepRef } from "./ast.js";
 import { splitDatum } from "./room-datums.js";
 import type { PaperOrientation, PaperSize } from "./grammar/tokens.js";
 import { PAPER_ORIENTATIONS, PAPER_SIZES } from "./grammar/tokens.js";
-import type { ChromeHide, SheetTextNode } from "./ast.js";
+import { type ChromeHide, PLAN_SETTING_KEYWORDS, type SheetTextNode } from "./ast.js";
 import { isSheetTextKey, MAX_SHEET_WORD, type SheetTextEntry, sheetTextKeys, sheetTextRefusal } from "./sheet-text.js";
 import { checkWhileDeprecation, pluginStatements } from "./while-deprecation.js";
 import { MAX_HEIGHT } from "./datum.js";
@@ -134,14 +134,9 @@ export interface ParseResult {
  *  (`src/grammar/tokens.ts`) so the parser and the editor grammars stay in sync. */
 const FIXED_STATEMENT_STARTS: readonly string[] = STATEMENT_STARTS;
 
-/** The {@link STATEMENT_STARTS} that write a part of the plan. Every other one sets something for the
- *  whole plan, so a word added to the grammar counts as a setting until it is named here. */
-const BODY_STARTS = new Set("let component import for if while strip level zone place keep expect".split(" "));
-
-/** Whether a statement that begins with `word` sets something for the whole plan (`height`, `grid`, `set`).
- *  A plan with one more setting compiles, so nothing would report that a typo in one door's line had
- *  lowered the building (RM9.930). */
-const setsPlan = (word: string): boolean => STATEMENT_STARTS.includes(word) && !BODY_STARTS.has(word);
+/** The words that begin a statement for the whole plan: the settings (`sheet` of `sheet text`), a default,
+ *  the route shown and the storey heights count from. */
+const PLAN_WIDE = new Set([...PLAN_SETTING_KEYWORDS.map((k) => k.split(" ")[0]), "set", "show", "datum"]);
 
 /** The longest word {@link glued} splits: a number written out longer is no slip (AF4). */
 const MAX_GLUED_WORD = 40;
@@ -460,12 +455,14 @@ class Parser {
   /**
    * Throw a parse error at `t`. With `near`, the closed set of words that could stand at `t`, a
    * misspelling of one of them (AF2, {@link spelling}) adds a did-you-mean hint and a fix that
-   * rewrites `t` alone, even when the error is spanned on a whole statement. The fix is
+   * rewrites `t` alone, even when the error is spanned on a whole statement. The fix can become
    * machine-applicable only when `t` is no word of the language ({@link isLanguageWord}: a word
    * spelled right in the wrong place is never rewritten), its word stands nowhere else in the
    * source, `near` is a closed list of words, not the one word a position expected, and the word
-   * written would not set something for the whole plan ({@link setsPlan}). The report's publisher then
-   * tries the edit and keeps the tier only where it holds (`proveSpelling`, `src/publish-fixes.ts`). Parsing is
+   * written would not set something for the whole plan ({@link PLAN_WIDE}): a plan with one more setting
+   * compiles, so nothing would report that a typo in one door's line had lowered the building (RM9.930).
+   * `parse()` marks such a fix and leaves it a suggestion; the report's publisher tries the edit and
+   * raises it where it holds (`proveSpelling`, `src/publish-fixes.ts`). Parsing is
    * not metered, so the search runs only while the error can still be reported: past
    * `MAX_DIAGNOSTICS` it is dropped, and so the work is bounded whatever the source's size.
    * A word of `near` glued to the number after it (`x3000`, which the lexer reads as one name) gets
@@ -497,7 +494,7 @@ class Parser {
       near!.length > 1 &&
       !this.#isLanguageWord(t.value) &&
       !this.#elsewhere(t.value) &&
-      !(at.statement && setsPlan(s.word));
+      !(at.statement && PLAN_WIDE.has(s.word));
     throw new ParseError({
       severity: "error",
       message: msg,

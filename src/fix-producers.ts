@@ -732,35 +732,33 @@ export function furnitureCategoryFix(word: Span | undefined, near: string): FixS
 /**
  * AF2's did-you-mean fix (TypeScript's spelling codefix) for a word of a closed list (a keyword,
  * a clause word, a room use): write the word {@link import("./expr.js").spelling} found over the
- * misspelt word at `span`, and nothing else. `machine-applicable` only when the caller vouches for
- * the position (`closed`: the misspelt word is no word of the language and stands nowhere else in
- * the source, and the candidates are a closed list of words for that position, never the one word
- * it expected) and no other candidate was as near (`unique`). A list is not a grammar: its candidate
- * can still be a word that statement does not take (`column … widt` reads `width`), so the report's
- * publisher tries the edit before it keeps the tier (`proveSpelling`, `src/publish-fixes.ts`).
- * Otherwise `maybe-incorrect`.
+ * misspelt word at `span`, and nothing else. A list is not a grammar: its candidate can still be a word
+ * that statement does not take (`column … widt` reads `width`), so the fix is `machine-applicable` only
+ * once the edit was tried (`proven`, by `proveSpelling`, `src/publish-fixes.ts`). Until then it is
+ * `maybe-incorrect`, and one worth trying is kept in {@link spellingCandidates}: the caller vouches for
+ * the position (`closed`: the misspelt word is no word of the language and stands nowhere else in the
+ * source, and the candidates are a closed list of words for that position, never the one word it
+ * expected) and no other candidate was as near (`unique`).
  */
 export function spellingFix(
   span: Span | undefined,
   s: { word: string; unique: boolean } | null,
   closed: boolean,
+  proven = false,
 ): FixSuggestion[] | null {
   if (!span || !s) return null;
-  return [
-    {
-      title: `write \`${s.word}\``,
-      applicability: closed && s.unique ? "machine-applicable" : "maybe-incorrect",
-      fixId: "spelling",
-      edits: [{ span, newText: s.word }],
-    },
-  ];
+  const fix: FixSuggestion = {
+    title: `write \`${s.word}\``,
+    applicability: proven ? "machine-applicable" : "maybe-incorrect",
+    fixId: "spelling",
+    edits: [{ span, newText: s.word }],
+  };
+  if (closed && s.unique) spellingCandidates.add(fix);
+  return [fix];
 }
 
-/** A {@link spellingFix} the report's publisher could not vouch for: the same edit, `maybe-incorrect`. */
-export function spellingGuess({ title, edits }: FixSuggestion): FixSuggestion {
-  const [edit] = edits;
-  return { ...spellingFix(edit!.span, { word: edit!.newText, unique: false }, false)![0]!, title };
-}
+/** The {@link spellingFix}es to try, by identity: a report shares the parser's own objects. */
+export const spellingCandidates = new WeakSet<FixSuggestion>();
 
 /** One alternative an AF9 producer turns into a fix: the edit and its title. */
 export interface PosEdit {

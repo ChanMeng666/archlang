@@ -1,13 +1,23 @@
 /**
  * RM9.930: a did-you-mean is machine-applicable (the editor's preferred fix, and the one `archlang fix`
- * applies) only when the source with that edit alone has lost the error and gained none, and never when
- * the word would set something for the whole plan. A word list chose the word; only the compiler knows
- * whether the statement takes it.
+ * applies) only when a trial of that edit alone has lost the error and gained none, and never when the word
+ * would set something for the whole plan. A word list chose the word; only the compiler knows whether the
+ * statement takes it. Two gained errors are allowed, an id the slip hid a repeat of (`E_DUP_ID`) and a later
+ * slip with a fix of its own; the drawing budget is not asked; and the trials share one step budget.
  */
 import { describe, expect, it } from "vitest";
 import { applyFixes, codeActions, compile } from "../src/index.js";
 import type { Diagnostic } from "../src/index.js";
+import { PLAN_SETTING_KEYWORDS } from "../src/ast.js";
+import { compileDrawing } from "../src/compile-drawing.js";
+import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { KEYWORDS, STATEMENT_STARTS } from "../src/grammar/tokens.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
+import { parse } from "../src/parser.js";
+import { STEPS_PER_CHARACTER } from "../src/publish-fixes.js";
+import { BUILTIN_REGISTRY } from "../src/registry.js";
+import { resolveAllUnmemoised, resolvePlan } from "../src/resolve-full.js";
+import { makeVirtualWorld, NULL_WORLD } from "../src/world.js";
 import { runArch } from "./helpers/cli.js";
 
 const errors = (src: string): Diagnostic[] =>
@@ -85,6 +95,47 @@ describe("a fix that would set something for the whole plan is a suggestion", ()
     }
   });
 
+  /** A whole statement for each word that sets something for the plan, so that only its spelling is wrong. */
+  const WIDE: Record<string, string> = {
+    units: "mm",
+    grid: "50",
+    paper: "A4 landscape",
+    scale: "1:50",
+    height: "2100",
+    north: "up",
+    site: "{ street north }",
+    dims: "auto all",
+    title: '{ project "x" }',
+    axes: "{ x at 0 }",
+    schedule: "rooms",
+    legend: "",
+    notes: '"x"',
+    accTitle: '"x"',
+    accDescr: '"x"',
+    theme: "blueprint",
+    style: 'room { fill "#ffffff" }',
+    sheet: 'text { total "S" }',
+    set: "door swing out",
+    show: "route ped",
+    datum: "level 1",
+  };
+  it("whatever the whole statement is: every setting, `set`, `show route` and `datum level`", () => {
+    const named = PLAN_SETTING_KEYWORDS.map((k) => k.split(" ")[0]!);
+    expect(Object.keys(WIDE).sort()).toEqual([...named, "set", "show", "datum"].sort());
+    for (const [word, rest] of Object.entries(WIDE))
+      for (const before of [`${DOOR} `, `${DOOR}\n`])
+        for (const typo of [`${word}s`, `${word}x`, word[0]! + word.slice(2)]) {
+          const src = plan([`${before}${typo} ${rest}`]);
+          expect([typo, before, preferred(src)]).toEqual([typo, before, undefined]);
+        }
+    for (const [typo, word] of [
+      ["shows route ped", "show"],
+      ['sheets text { total "S" }', "sheet"],
+      ["datums level 1", "datum"],
+    ])
+      expect(spelling(plan([`${DOOR} ${typo}`]))).toEqual([[MI, word]]);
+  });
+
   it("but a word of a clause's own closed list keeps its fix", () => {
     const rooms = ["room id=a at (0,0) size 3000x6000", "room id=b at (3000,0) size 3000x6000"];
     expect(spelling(plan([...rooms, "keep equal widthh a b"]))).toEqual([[MA, "width"]]);
@@ -147,6 +198,126 @@ describe("a fix that holds stays preferred", () => {
     const done = JSON.parse((await runArch(["fix", "-", "--dry-run", "--json"], { input })).stdout);
     expect(done).toMatchObject({ ok: true, unresolved: [] });
   }, 30_000);
+});
+
+describe("a later slip of its own does not hold a fix back", () => {
+  const fixed = async (input: string) =>
+    JSON.parse((await runArch(["fix", "-", "--dry-run", "--json"], { input })).stdout);
+
+  it("two in one list of uses, in every frame", async () => {
+    const rooms = (map = TURNS[0]![1], backwards = false) => {
+      const [x, y] = [map(1000, 1000), map(5000, 4000)];
+      const at = [Math.min(x[0], y[0]), Math.min(x[1], y[1])];
+      const size = [Math.abs(x[0] - y[0]), Math.abs(x[1] - y[1])];
+      return plan([`room id=a at (${at.join(",")}) size ${size.join("x")} uses bedrom kitchn`], map, backwards);
+    };
+    for (const [, map] of TURNS)
+      for (const backwards of [false, true]) {
+        const first = preferred(rooms(map, backwards))!;
+        expect(first.word).toBe("bedroom");
+        const second = preferred(first.out)!;
+        expect(second.word).toBe("kitchen");
+        expect(codes(second.out)).toEqual([]);
+      }
+    expect(await fixed(rooms())).toMatchObject({ ok: true, unresolved: [], passes: 2 });
+  }, 30_000);
+
+  it("one in a storey whose own word is misspelt", async () => {
+    const input = 'plan "P" {\nlevle 1 {\nroom id=a at (0,0) size 3000x3000 uses bedrom\n}\n}';
+    expect(await fixed(input)).toMatchObject({ ok: true, unresolved: [] });
+  }, 30_000);
+
+  it("but a later error with no fix, or one before it, does", () => {
+    expect(spelling(plan(["room id=a at (0,0) size 4000x3000 uses bedrom qqqqqq"]))).toEqual([[MI, "bedroom"]]);
+    expect(spelling(plan(["window casement on w1 at 2000 from start width 900 panels 2 widht 9"]))).toEqual([
+      [MI, "panel"],
+    ]);
+  });
+});
+
+describe("a trial reads what the report read", () => {
+  const room = (uses: string, at = "(0,0)") => `room id=a at ${at} size 3000x3000 uses ${uses}`;
+
+  it("on a storey and in a component", () => {
+    const storeys = `plan "P" {\nlevel 1 {\n${room("bedroom")}\n}\nlevel 2 {\n${room("bedrom")}\n}\n}`;
+    expect(spelling(storeys)).toEqual([[MA, "bedroom"]]);
+    const component = `plan "P" {\ncomponent c() {\n${room("bedrom")}\n}\nplace c() at (0,0) as one\nplace c() at (9000,0) as two\n}`;
+    expect(spelling(component)).toEqual([[MA, "bedroom"]]);
+    // What the component draws once it is read overlaps the plan's own room.
+    const clash = component
+      .replace("\nplace", "\nroom id=b at (1000,0) size 3000x3000\nplace")
+      .replace(/\}$/, "walls from rooms exterior 200 partition 100\n}");
+    expect(codes(clash.replace("bedrom", "bedroom"))).toEqual(codes(clash).slice(1));
+    expect(spelling(clash)).toEqual([[MA, "bedroom"]]);
+  });
+
+  it("with the modules it imports, whose own errors stay known", () => {
+    const main = (call: string) => `plan "P" {\nimport "lib.arch": bed\n${room("bedrom")}\n${call}\n}`;
+    const world = makeVirtualWorld({
+      "lib.arch": 'plan "L" { component bed() { furniture bed at (100,100) size 1400x2000 } }',
+    });
+    const report = (src: string, opts = {}) => {
+      const ds = compile(src, { ...opts, noCache: true }).diagnostics.filter((d) => d.severity === "error");
+      return [ds.map((d) => d.code), ds.flatMap((d) => d.fixes ?? []).map((f) => f.applicability)];
+    };
+    expect(report(main("bed()"), { world })).toEqual([["E_PARSE"], [MA]]);
+    expect(report(main(""))).toEqual([["E_PARSE", "E_IMPORT_NOT_FOUND"], [MA]]);
+    // Read at last, the call names a component the lost module never gave.
+    expect(report(main("bed()"))).toEqual([["E_PARSE", "E_IMPORT_NOT_FOUND"], [MI]]);
+  });
+});
+
+describe("the trials are bounded", () => {
+  const SLIPS = ["bedrom", "kitchn", "livng", "dinig", "bathh", "halll", "storge"];
+  const slipped = (extra = "") =>
+    plan([extra, ...SLIPS.map((uses, i) => `room id=r${i} at (${30000 + i * 4000},0) size 3000x3000 uses ${uses}`)]);
+
+  it("by steps, not by number: every one is tried while the budget lasts, wherever it stands", () => {
+    expect(spelling(slipped()).map(([tier]) => tier)).toEqual(SLIPS.map(() => MA));
+    const untaken = "column at (3000,3000) size 200x200 widths 9\n";
+    const five = ["widths", "widtth", "wiidth", "wwidth", "widdth"].map((w) => untaken.replace("widths", w)).join("");
+    expect(spelling(slipped(five)).map(([tier]) => tier)).toEqual([...Array(5).fill(MI), ...SLIPS.map(() => MA)]);
+  });
+
+  it("the report's own resolution and its trials add up to one budget", () => {
+    const loop = (turns: number) => `for i in 1..${turns} { let x = i + 1 }`;
+    for (const turns of [150_000, 300_000]) {
+      const src = slipped(loop(turns));
+      const spent = evaluationSteps(resolveAllUnmemoised(parse(src).plan!, BUILTIN_REGISTRY, NULL_WORLD));
+      // A trial reads one room more than the report did: a few steps beside the loop's.
+      const each = spent + STEPS_PER_CHARACTER * src.length;
+      const tried = Math.min(SLIPS.length, Math.floor((MAX_EVAL_STEPS - spent) / each));
+      expect(tried).toBeGreaterThan(0);
+      expect(tried).toBeLessThan(SLIPS.length);
+      expect(spelling(src).map(([tier]) => tier)).toEqual(SLIPS.map((_, i) => (i < tried ? MA : MI)));
+    }
+  }, 30_000);
+
+  it("a capped report tries none: it does not say what was wrong before", () => {
+    const src = slipped(Array.from({ length: 600 }, (_, i) => `door on no${i} at 100 from start width 900`).join("\n"));
+    expect(codes(src)).toContain("E_DIAGNOSTIC_LIMIT");
+    expect(new Set(spelling(src).map(([tier]) => tier))).toEqual(new Set([MI]));
+  });
+
+  it("no trial takes a place in the parser's memo", () => {
+    const kept = Array.from({ length: 31 }, (_, i) => `plan "kept ${i}" { room id=a at (0,0) size ${3000 + i}x3000 }`);
+    const src = slipped();
+    parse(src);
+    const before = kept.map((k) => parse(k).plan);
+    compile(src, { noCache: true });
+    expect(kept.map((k) => parse(k).plan === before[kept.indexOf(k)])).toEqual(kept.map(() => true));
+  });
+});
+
+describe("where nothing is tried, a spelling fix is a suggestion", () => {
+  it("in `parse()` and in the embed, and `compile()` and `resolvePlan()` agree", () => {
+    const src = plan(["room id=a at (0,0) size 6000x6000 uses bedrom"]);
+    const tiers = (ds: readonly Diagnostic[]) => ds.flatMap((d) => d.fixes ?? []).map((f) => f.applicability);
+    expect(tiers(parse(src).diagnostics)).toEqual([MI]);
+    expect(tiers(compileDrawing(src).diagnostics)).toEqual([MI]);
+    expect(tiers(compile(src).diagnostics)).toEqual([MA]);
+    expect(tiers(resolvePlan(src).diagnostics)).toEqual([MA]);
+  });
 });
 
 /** Every word of the grammar with one letter added or dropped, after ten complete statements. */

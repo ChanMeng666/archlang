@@ -17,7 +17,7 @@ import type { AnalyzeOptions } from "./analyze.js";
 import { PLUGIN_CHECKS } from "./plugin-shape-check.js";
 import { noteAnalysisSteps } from "./analysis-steps.js";
 import { readingOf, withWrittenContacts, worldOver } from "./analyze/written-contacts.js";
-import { evaluationSteps } from "./ir/side-table-reads.js";
+import { evaluationSteps } from "./ir/evaluation-steps.js";
 
 /**
  * Run parse → link → resolve (the same pipeline as `compile`, semantics live in
@@ -44,8 +44,11 @@ export function resolvePlanWith(
   opts: AnalyzeOptions = {},
 ): { ir: ResolvedPlan | null; diagnostics: Diagnostic[]; levels: ResolvedLevel[]; plan?: PlanNode } {
   const registry = opts.plugins?.length ? createRegistry(opts.plugins) : BUILTIN_REGISTRY;
-  const drawn = resolveParsed(source, parse(source, registry), registry, opts.world ?? NULL_WORLD, (a, r, w) =>
-    resolveAllWith(site, a, r, w, EDIT_ADVICE.attachPosFix, KEEP_MEASURES, PLUGIN_CHECKS),
+  const resolve = (a: PlanNode, r: Registry, w: World) =>
+    resolveAllWith(site, a, r, w, EDIT_ADVICE.attachPosFix, KEEP_MEASURES, PLUGIN_CHECKS);
+  const world = opts.world ?? NULL_WORLD;
+  const drawn = resolveParsed(source, parse(source, registry), registry, world, resolve, parse, (a, spent) =>
+    EDIT_ADVICE.resolveAllUnmemoisedWith(site, a, registry, world, spent, KEEP_MEASURES, PLUGIN_CHECKS),
   );
   return readAsWritten(site, source, drawn, opts);
 }
@@ -97,7 +100,8 @@ export function readAsWritten<
   return { ...drawn, ir: found.ir, levels: found.levels };
 }
 
-/** Shared link, resolve and diagnostic handling for analysis and unmemoised repair trials. */
+/** Shared link, resolve and diagnostic handling for analysis and unmemoised repair trials. `trial` is for a
+ *  report a person reads: its spelling fixes are tried (`proveSpelling`), and elsewhere they stay suggestions. */
 export function resolveParsed(
   source: string,
   { plan, diagnostics: parseDiags }: ParseResult,
@@ -105,6 +109,7 @@ export function resolveParsed(
   world: World,
   resolve: (ast: PlanNode, registry: Registry, world: World) => PlanResolution,
   parseModule = parse,
+  trial?: (ast: PlanNode, stepsBefore: number) => PlanResolution,
 ): ReturnType<typeof resolvePlanWith> {
   const linked = plan ? link(plan, world, registry, parseModule) : null;
   const resolved = linked ? resolve(linked.plan, registry, world) : null;
@@ -115,7 +120,7 @@ export function resolveParsed(
     source.length,
   );
 
-  publishFixes(source, linked?.plan, diagnostics, registry, world, resolve);
+  publishFixes(source, linked?.plan, diagnostics, registry, world, resolved, trial);
   const hasError = diagnostics.some((d) => d.severity === "error");
   const ok = resolved !== null && !hasError;
   // The linked plan rides along only for a read that walks the source (`describe --facts
