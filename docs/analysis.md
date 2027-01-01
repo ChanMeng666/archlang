@@ -3423,6 +3423,10 @@ How they measure:
   a room: under these profiles every per-use floor of `W_ROOM_TOO_SMALL` (the WC's and bathroom's
   too) reads the net area and says "of net floor". Where the net area is omitted the drawn area
   stands in and the hint says `gross-area`. The generic 4 m² floor is still read as drawn.
+  `W_ROOM_TOO_SMALL` checks the measured area to the nearest whole mm², with
+  halves up. Equality passes. A 3.995 m² room prints 4 m² and still falls
+  short of 4 m², so the warning gives the measured 3.995 m². The same precision
+  applies to [floor-area limits in a brief](intent.md#floor-area-limits).
 - **Widths** are clear: a rectangular room's short side between the inner faces of the walls
   along it (the drawn edge where no wall backs it). A polygon or circle room is not measured
   (`non-rectangular-room`). A passage (a room used as hall, circulation or entry) is held to the
