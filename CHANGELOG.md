@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A kitchen island can have stools along one side: `furniture island at (1200,1500) size 2400x1000 seating bottom
+  stools 3 overhang 300 clear behind 900`. An island drawn with `polygon` names the two corners of one edge,
+  `seating edge from (x,y) to (x,y)`. The size or outline you write is the finished worktop: the cabinets under it stop
+  `overhang` short of that side. The plan draws the stools and a dashed line at the cabinets, and `describe()` and
+  Plan JSON carry them. One island takes one seated side for now; a second is `E_FURN_SEATING`. An island
+  without the clause is unchanged. The outline must have no corner that turns inward.
+
 ### Changed
 
 - What reads and works out a `roof` and a `roof_window` now loads with the code for dormers and measured jambs.

@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 828 exports (272 values, 556 types), 489 flagged (63 values).
+Totals: 832 exports (274 values, 558 types), 493 flagged (65 values).
 
 ## `src/algebra/d4.ts`
 
@@ -236,6 +236,7 @@ Totals: 828 exports (272 values, 556 types), 489 flagged (63 values).
 | `FurnitureClear` | type | none |
 | `FurnitureNode` | type | none |
 | `FurniturePlace` | type | none |
+| `FurnitureSeating` | type | none |
 | `HEMISPHERES` | value | none |
 | `Hemisphere` | type | none |
 | `IfNode` | type | none |
@@ -250,6 +251,7 @@ Totals: 828 exports (272 values, 556 types), 489 flagged (63 values).
 | `LEVEL_SHARED_KINDS` | value | none |
 | `LetNode` | type | `playground` |
 | `LevelNode` | type | none |
+| `MAX_STOOLS` | value | none |
 | `NORTH_DIRS` | value | none |
 | `NodeBase` | type | none |
 | `NorthCardinal` | type | none |
@@ -293,9 +295,11 @@ Totals: 828 exports (272 values, 556 types), 489 flagged (63 values).
 | `RouteKind` | type | none |
 | `RouteNode` | type | none |
 | `SCHEDULE_SUBJECTS` | value | none |
+| `SEATING_SIDES` | value | none |
 | `SITE_FIELDS` | value | none |
 | `STRIP_DIRS` | value | none |
 | `ScheduleSubject` | type | none |
+| `SeatingSide` | type | none |
 | `SectionNode` | type | none |
 | `SegmentSelect` | type | none |
 | `SetNode` | type | none |

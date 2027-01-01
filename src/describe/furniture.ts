@@ -7,11 +7,13 @@
  * a storey's allowance and a total over the storeys, as `lint()` draws them (`src/lint/plan-steps.ts`).
  */
 
-import { CLEAR_ZONES } from "../ast.js";
-import type { RColumn, RDoor, RFurniture, RWall as RWallFact } from "../ir.js";
+import { CLEAR_ZONES, type Point } from "../ast.js";
+import { seatingOf } from "../elements/seating.js";
+import type { RColumn, RDoor, RFurniture, RSeating, RWall as RWallFact } from "../ir.js";
 import { clearCorners, measureCorner } from "../furniture-corners.js";
 import { type DeclaredWorld, clearWorldOf, measureClear } from "../furniture-relation.js";
 import { RING_READS_PER_STEP } from "../geometry/polygon.js";
+import { roundAway } from "../num-format.js";
 import type { PlanSteps } from "../lint/plan-steps.js";
 import { type StoreyAllowance, pairAllowance, storeyAllowance } from "../lint/storey-allowance.js";
 import type { ClearFact, FurnitureSummary } from "./types.js";
@@ -43,6 +45,7 @@ export function furnitureSummaries(
     ...(f._relation !== undefined ? { relation: f._relation } : {}),
     ...(f._facing !== undefined ? { facing: f._facing } : {}),
     ...(f._clear && clearWorld ? { clear: clearFacts(f, f._clear, clearWorld, allowance, pairs, lists) } : {}),
+    ...(f._seating ? seatingFacts(f, f._seating) : {}),
   }));
   return furniture;
 }
@@ -51,6 +54,15 @@ export function furnitureSummaries(
 export function copyFurnitureRows(rows: readonly FurnitureSummary[]): FurnitureSummary[] {
   return rows.map((row) => {
     const copy = { ...row, ...(row.polygon ? { polygon: row.polygon.map((p) => ({ ...p })) } : {}) };
+    if (row.cabinet) copy.cabinet = row.cabinet.map((p) => ({ ...p }));
+    if (row.seating)
+      copy.seating = row.seating.map((s) => ({
+        ...s,
+        from: { ...s.from },
+        to: { ...s.to },
+        stools: s.stools.map((p) => ({ ...p })),
+        facing: { ...s.facing },
+      }));
     if (!row.clear) return copy;
     const clear: NonNullable<FurnitureSummary["clear"]> = {};
     for (const zone of CLEAR_ZONES) {
@@ -67,6 +79,26 @@ export function copyFurnitureRows(rows: readonly FurnitureSummary[]): FurnitureS
     if (missed) clear.corners_omitted = { ...missed };
     return { ...copy, clear };
   });
+}
+
+const thousandths = (v: number): number => roundAway(v * 1000) / 1000 + 0;
+
+/** The seated side of an island, to a thousandth of a millimetre; the direction keeps its digits. */
+function seatingFacts(f: RFurniture, s: RSeating): Pick<FurnitureSummary, "seating" | "cabinet"> {
+  const { from, to, out, centres, cabinet } = seatingOf(f)!;
+  const at = (p: Point): Point => ({ x: thousandths(p.x), y: thousandths(p.y) });
+  return {
+    seating: [
+      {
+        from: at(from),
+        to: at(to),
+        overhang: s.overhang,
+        stools: centres.map(at),
+        facing: { x: 0 - out.x, y: 0 - out.y },
+      },
+    ],
+    cabinet: cabinet.map(at),
+  };
 }
 
 const copyFact = <T extends Pick<ClearFact, "allowed">>(fact: T): T => ({

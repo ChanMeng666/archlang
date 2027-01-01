@@ -22,6 +22,7 @@ import type {
   RelAlign,
   RelDir,
   RouteKind,
+  SeatingSide,
   SiteNode,
   SiteNodeWithoutStreet,
   SheetTextNode,
@@ -750,11 +751,30 @@ export interface RFurniture extends RBase {
     corners?: true;
     cornersAllow?: readonly RClearAllow[];
   };
+  /** The `seating` clause of an island, checked. Present only when written. Every coordinate that follows from it is
+   *  worked out from the piece as it stands ({@link import("../elements/seating.js").seatingOf}), so a moved, turned
+   *  or mirrored piece keeps its stools on the same side. */
+  _seating?: RSeating;
+  /** Set on a stool that {@link RFurniture._seating} places, never on a written piece: the island it belongs to
+   *  (`src/seating-stools.ts`). Such a stool is in no plan's `elements`. */
+  _seatOf?: RFurniture;
   /** The author wrote this piece's `id=` (set only then). Read by lint's seat hint. Internal. */
   _idAuthored?: true;
   /** `against wall <id|category>`: the id of the one wall it resolved to, namespaced by a
    *  `place` frame as the piece's own id is. Read only by `describe --facts depends`. Internal. */
   _againstWall?: string;
+}
+/** One seated side of an island, evaluated. */
+export interface RSeating {
+  /** A rectangle's own side, read before its `mirror` and `rotate`, or the index of an outline's edge: from corner
+   *  `edge` of {@link RFurniture.poly} to the next. */
+  edge: SeatingSide | number;
+  stools: number;
+  overhang: number;
+  /** `clear behind <mm>`. */
+  behind?: number;
+  span: Span;
+  stoolsSpan: Span;
 }
 /** One `allow` of a declared clear zone, evaluated: the kind as written, matched by catalogue family. */
 export interface RClearAllow {

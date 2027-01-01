@@ -441,6 +441,24 @@ export interface FurnitureSummary {
     /** A corner not in `corners` was not measured. */
     corners_omitted?: { reason: "budget" | "plan-budget" };
   };
+  /** The seated side of an island (`seating`): one row today. Present only when written. */
+  seating?: SeatingFact[];
+  /** With `seating`: the outline of the cabinets under the worktop, short of it by the overhang on the seated side.
+   *  The piece's own outline is the worktop's. */
+  cabinet?: Point[];
+}
+
+/** One seated side of an island, in plan coordinates. */
+export interface SeatingFact {
+  /** The ends of the worktop's side. */
+  from: Point;
+  to: Point;
+  /** How far the worktop passes the cabinets there. */
+  overhang: number;
+  /** The middle of each stool, in order from `from` to `to`; each takes 400 × 400 mm of floor. */
+  stools: Point[];
+  /** The way a sitter looks, as a unit vector: straight in, across the side. */
+  facing: Point;
 }
 
 /** One corner of `clear corners`: its two depths, as `clear` declares them, and how far the worst obstacle

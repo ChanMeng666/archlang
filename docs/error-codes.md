@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**210 errors** · **148 warnings**
+**211 errors** · **148 warnings**
 
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
@@ -68,6 +68,7 @@ Errors can never be expected.
 | [`E_FURN_POLYGON`](#e_furn_polygon) | error | Furniture needs a simple polygon footprint with positive area. |
 | [`E_FURN_ROOM`](#e_furn_room) | error | Furniture placed `in` an unknown room. |
 | [`E_FURN_ROTATE`](#e_furn_rotate) | error | Furniture rotation must be a quarter-turn. |
+| [`E_FURN_SEATING`](#e_furn_seating) | error | Invalid `seating` on an island. |
 | [`E_FURN_SIZE`](#e_furn_size) | error | Furniture needs a positive size: written, or its kind's catalogued footprint. |
 | [`E_GROUND_RANGE`](#e_ground_range) | error | A site's `ground` level is more than 100 m from the datum. |
 | [`E_HEIGHT_RANGE`](#e_height_range) | error | A height is outside the range a storey can be built at. |
@@ -1257,6 +1258,24 @@ furniture wc at (0,0) size 400x700 rotate 45   # error: not a quarter-turn
 
 ```arch static
 furniture wc at (0,0) size 400x700 rotate 180   # fixed: a quarter-turn
+```
+
+## E_FURN_SEATING
+
+*error* — Invalid `seating` on an island.
+
+**Cause.** `seating <edge> stools <n> overhang <mm> [clear behind <mm>]` puts stools along one side of an `island` placed `at (x,y)`, or drawn with a convex `polygon`. A rectangle names its own `top`, `right`, `bottom` or `left`, read before `mirror` and `rotate`. A polygon names both ends of one straight edge, in either order. The count is a whole number, each stool needs 400 mm of that edge, and the overhang must leave the cabinets every side the worktop has. An island takes one seated side for now.
+
+**Fix.** Follow the message: name the two ends of one edge, write fewer stools or a smaller overhang, or keep one `seating` clause and place the other stools as `furniture stool`.
+
+```arch static
+furniture island at (0,0) size 2000x1000 seating bottom stools 6 overhang 300   # error: six stools need 2400 mm
+```
+
+**Fixed.**
+
+```arch static
+furniture island at (0,0) size 2000x1000 seating bottom stools 3 overhang 300   # fixed: 667 mm each
 ```
 
 ## E_FURN_SIZE

@@ -326,7 +326,7 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
   "furniture": {
     "forms": [
       {
-        "usage": "furniture [id=…] <category> (at (x,y) | against wall <id|category> [segment <n>] [offset <mm>] [side left|right] | against <room>.<edge> [offset <mm>] | in <roomId> (centered | anchor <a> [flush] [inset <mm>])) [size <W>x<H>] [label \"…\"] [rotate <deg> | facing <id>] [mirror] [clear front|sides|left|right <mm> [allow <kind> [within <mm>]]…] [clear corners [allow <kind>]…] [in <roomId>]",
+        "usage": "furniture [id=…] <category> (at (x,y) | against wall <id|category> [segment <n>] [offset <mm>] [side left|right] | against <room>.<edge> [offset <mm>] | in <roomId> (centered | anchor <a> [flush] [inset <mm>])) [size <W>x<H>] [label \"…\"] [rotate <deg> | facing <id>] [mirror] [clear front|sides|left|right <mm> [allow <kind> [within <mm>]]…] [clear corners [allow <kind>]…] [seating (top|right|bottom|left|edge from (x,y) to (x,y)) stools <n> overhang <mm> [clear behind <mm>]] [in <roomId>]",
         "params": [
           {
             "name": "id",
@@ -379,6 +379,14 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
             "required": false
           },
           {
+            "name": "seating",
+            "syntax": "(top|right|bottom|left|edge from (x,y) to (x,y)) stools <n> overhang <mm> [clear behind <mm>]",
+            "required": false,
+            "placements": [
+              "at (x,y)"
+            ]
+          },
+          {
             "name": "in",
             "syntax": "<roomId>",
             "required": false,
@@ -415,6 +423,7 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
       "E_FURN_POLYGON",
       "E_FURN_ROOM",
       "E_FURN_ROTATE",
+      "E_FURN_SEATING",
       "E_FURN_SIZE",
       "E_PLACE_POLY",
       "E_PLACE_REF",
