@@ -24,8 +24,10 @@ import {
   edgeEnd,
   edgeMid,
   loopWinding,
+  loopBBox,
   pointKey,
 } from "./geometry/band.js";
+import { boxesMeet } from "./geometry/grid-index.js";
 import { chainLoops } from "./geometry/joinery.js";
 import type { Point } from "./ast.js";
 import { SIDE_NORMAL } from "./algebra/d4.js";
@@ -394,6 +396,8 @@ export function facadeAt(profile: FacadeProfile, out: 1 | -1, v: number): number
  *  landing together must not emit a zero-length span. */
 export const TICK_TOL = 0.5;
 
+const roomsOf = (ir: ResolvedPlan) => ir.elements.filter((r): r is RRoom => r.kind === "room");
+
 /** The measurement coordinate space: room rectangles when there are rooms (the
  *  coordinate space room boundaries live in), else the wall centerlines. Null when
  *  there is nothing to measure.
@@ -401,16 +405,11 @@ export const TICK_TOL = 0.5;
  *  An arc-edged room (card ARC2) is measured side by side ({@link arcRoomSides}). */
 export function measureExtent(ir: ResolvedPlan): Bounds | null {
   const b = emptyBounds();
-  const rooms = ir.elements.filter((el): el is RRoom => el.kind === "room");
+  const rooms = roomsOf(ir);
   for (const r of rooms) {
-    if (r.edges) {
-      const s = arcRoomSides(r, r.edges);
-      extendBounds(b, s.minX, s.minY);
-      extendBounds(b, s.maxX, s.maxY);
-      continue;
-    }
-    extendBounds(b, r.at.x, r.at.y);
-    extendBounds(b, r.at.x + r.size.w, r.at.y + r.size.h);
+    const s = arcRoomSides(r);
+    extendBounds(b, s.minX, s.minY);
+    extendBounds(b, s.maxX, s.maxY);
   }
   if (rooms.length === 0) {
     for (const w of ir.walls) {
@@ -437,22 +436,23 @@ export function measureExtent(ir: ResolvedPlan): Bounds | null {
  * collinear on it (a half disc on its diameter, a lens) has no corner box and takes the true
  * extent on both sides.
  */
-function arcRoomSides(r: RRoom, edges: NonNullable<RRoom["edges"]>): Bounds {
-  const s: Bounds = { minX: r.at.x, minY: r.at.y, maxX: r.at.x + r.size.w, maxY: r.at.y + r.size.h };
+function arcRoomSides(r: RRoom): Bounds {
+  const { at, size, edges } = r;
+  const s = roomExtent({ at, size });
+  if (!edges) return s;
   const c = emptyBounds();
   for (const p of roomCorners(r)) extendBounds(c, p.x, p.y);
-  // A straight edge along the line `axis = v`, running some length across the other axis.
-  const straightOn = (axis: "x" | "y", v: number): boolean => {
-    const across = axis === "x" ? "y" : "x";
-    return edges.some((e) => e.t === "line" && e.a[axis] === v && e.b[axis] === v && e.a[across] !== e.b[across]);
-  };
-  if (c.minX < c.maxX) {
-    if (straightOn("x", c.minX)) s.minX = c.minX;
-    if (straightOn("x", c.maxX)) s.maxX = c.maxX;
-  }
-  if (c.minY < c.maxY) {
-    if (straightOn("y", c.minY)) s.minY = c.minY;
-    if (straightOn("y", c.maxY)) s.maxY = c.maxY;
+  // A straight edge along the line axis = v must have length across it.
+  for (const [axis, across, lo, hi] of [
+    ["x", "y", "minX", "maxX"],
+    ["y", "x", "minY", "maxY"],
+  ] as const) {
+    if (c[lo] >= c[hi]) continue;
+    for (const key of [lo, hi]) {
+      const v = c[key];
+      if (edges.some((e) => e.t === "line" && e.a[axis] === v && e.b[axis] === v && e.a[across] !== e.b[across]))
+        s[key] = v;
+    }
   }
   return s;
 }
@@ -570,32 +570,29 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
   const base = sideLines(ext);
   const o = { ...base };
   const contact: Partial<Record<Side, Point>> = {};
-  const missed: Side[] = [];
-  for (const s of SIDES) {
-    const pr = probeSide(ir.walls, ext, s);
-    probes[s] = pr;
-    o[s] = outlineOuter(profiles[SIDE_AXIS[s]], s, ext, pr, ir.grid);
-    if (!pr && o[s] === base[s]) missed.push(s);
-  }
+  const missed = SIDES.filter((s) => {
+    probes[s] = probeSide(ir.walls, ext, s);
+    o[s] = outlineOuter(profiles[SIDE_AXIS[s]], s, ext, probes[s], ir.grid);
+    return !probes[s] && o[s] === base[s];
+  });
   if (
     (ir.autoDims === "overall" || ir.autoDims === "all") &&
     (h.segs.length || v.segs.length) &&
     missed.length &&
-    h.curves.length
+    (h.rings.length || h.split.size)
   ) {
     // A side can belong to several rooms. A straight side chosen by
     // arcRoomSides may also be inside the room's true extent. In that
     // case a detached ring cannot supply the missing end.
-    const rooms = ir.elements.filter((r): r is RRoom => r.kind === "room");
-    const samples = {} as Record<Side, Point[]>;
-    for (const s of missed)
-      samples[s] = rooms.flatMap((r) =>
-        Math.abs(sideLines(roomExtent(r))[s] - base[s]) <= 1e-9
-          ? roomEdges(r).flatMap((e) => [edgeStart(e), edgeMid(e)])
-          : [],
-      );
-    const sidesFor = (edges: EdgeLoop) =>
-      missed.filter((s) => !rooms.length || samples[s].some((p) => loopWinding(edges, p)));
+    const rooms = roomsOf(ir).map(
+      (r) => [roomExtent(r), roomEdges(r).flatMap((e) => [edgeStart(e), edgeMid(e)])] as const,
+    );
+    const sidesFor = (edges: EdgeLoop) => {
+      if (!rooms.length) return missed;
+      const box = loopBBox(edges);
+      const inside = rooms.filter(([b, points]) => boxesMeet(b, box) && points.some((p) => loopWinding(edges, p)));
+      return missed.filter((s) => inside.some(([b]) => Math.abs(sideLines(b)[s] - base[s]) <= 1e-9));
+    };
     const gaps = new Set<Side>();
     if (h.split.size) {
       // Walk only unique continuations. An open face and its chord
@@ -615,6 +612,7 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
     }
     for (const [edges, allowance] of h.rings) {
       const sides = sidesFor(edges);
+      if (!sides.length) continue;
       for (const e of edges)
         if (e.t === "arc")
           for (const p of arcExtremes(e.arc))
