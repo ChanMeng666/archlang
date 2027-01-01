@@ -49,6 +49,7 @@ import { wallEndsOf } from "../ir/side-tables.js";
 import { arcExtremes } from "../geometry/arc.js";
 import { boxesMeet, type GridBox } from "../geometry/grid-index.js";
 import { bodyReads, TANGENT_SLACK_MM, type WallBody, wallBodies, wallBodySpans } from "../wall-bodies.js";
+import { maxOf, minOf } from "../many.js";
 import { pairReads } from "./pair-steps.js";
 import { pairAllowance, type StoreyAllowance } from "./storey-allowance.js";
 
@@ -322,10 +323,10 @@ function payReads(m: Memo, n: number): boolean {
 }
 
 const boxOf = (points: readonly Point[], by: number): GridBox => ({
-  minX: Math.min(...points.map((p) => p.x)) - by,
-  minY: Math.min(...points.map((p) => p.y)) - by,
-  maxX: Math.max(...points.map((p) => p.x)) + by,
-  maxY: Math.max(...points.map((p) => p.y)) + by,
+  minX: minOf(points.map((p) => p.x)) - by,
+  minY: minOf(points.map((p) => p.y)) - by,
+  maxX: maxOf(points.map((p) => p.x)) + by,
+  maxY: maxOf(points.map((p) => p.y)) + by,
 });
 
 /** A cap's outline lies within a wall's thickness and a half of its end, whichever way the wall turns. */

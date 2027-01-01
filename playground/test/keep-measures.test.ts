@@ -379,8 +379,8 @@ suite("selecting the opening reader before compilation", () => {
     const asks = vi.fn<typeof openingsReady>((_text, _files, force) => (force ? openingUrlFor() : undefined));
     const late = vi.fn();
     const edit = createCompileClient(undefined, { openingsReady: asks, onOpeningReady: late });
-    // Another text: the page keeps the answer it gave the first one.
-    const again = typo.replace('"P"', '"Q"');
+    // The same text, which was resolved above without suggestions: that answer is not kept for this one.
+    const again = typo;
     const jobOf = (seq: number, source: string) => ({
       ...req(seq, source),
       lintProfile: "",
