@@ -160,8 +160,8 @@ backend:
 - **Area** — the shoelace formula. `describe().rooms[].area_m2`, the drawn area label, the
   `schedule rooms` row and Plan JSON's `area` all read that one number.
 - **Adjacency** — two rooms are adjacent when their **boundaries share a run of positive
-  length**: an edge of one and an edge of the other are parallel, no further apart than a
-  fixed 200 mm whatever the walls' thickness, and overlap along that direction. This is the same
+  length**: an edge of one and an edge of the other are parallel, no further apart than
+  200 mm (the default) whatever the walls' thickness, and overlap along that direction. This is the same
   question the rectangle rule asks — a shared corner still does not count — asked of edges
   at any angle, so a trapezoid's sloping party wall joins the room behind it.
 - **Containment** — a door, window or cased opening is attributed to a polygon room by its
