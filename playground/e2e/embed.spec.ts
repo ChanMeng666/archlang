@@ -227,7 +227,9 @@ test.describe("opening measurements", () => {
       const plain = GABLE.replace(/ dormer.*$/m, "");
       await page.goto(await url(plain));
       await expect(page.locator(".pz-stage svg")).toContainText("Attic");
-      expect(requests).toHaveLength(1);
+      // The editor page runs the same file twice, on the page and in its worker; the embed has no worker.
+      expect(new Set(requests).size).toBe(1);
+      if (embed) expect(requests).toHaveLength(1);
       // The outline of the roof, the drawing's one dashed shape.
       await expect(page.locator(".pz-stage svg polygon[stroke-dasharray]")).toHaveCount(1);
     });
