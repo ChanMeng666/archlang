@@ -888,7 +888,7 @@
     {"id":"RM9.862","title":"插件输入的检查补齐","status":"todo","depends":"依赖 RM9.808","rulings":[],"topic":"找错与审查留下的卡（2026-12-30 第三批）","anchor":"rm9-862"},
     {"id":"RM9.863","title":"扶梯方向的提示，上层镜像时也要成立","status":"todo","depends":"依赖 RM9.781","rulings":[],"topic":"找错与审查留下的卡（2026-12-30 第三批）","anchor":"rm9-863"},
     {"id":"RM9.864","title":"`suggest` 要按用户自己的规则排序","status":"todo","depends":"依赖 RM9.773","rulings":[],"topic":"找错与审查留下的卡（2026-12-30 第三批）","anchor":"rm9-864"},
-    {"id":"RM9.865","title":"`allow` 的编辑器补全和 JSON schema","status":"todo","depends":"依赖 RM9.859","rulings":[],"topic":"找错与审查留下的卡（2026-12-30 第三批）","anchor":"rm9-865"},
+    {"id":"RM9.865","title":"`allow` 的编辑器补全和 JSON schema","status":"done","depends":"依赖 RM9.859","rulings":[],"topic":"找错与审查留下的卡（2026-12-30 第三批）","anchor":"rm9-865"},
     {"id":"RM9.866","title":"用到才加载的部分，每处保护都要有测试","status":"todo","depends":"依赖 RM9.845","rulings":[],"topic":"找错与审查留下的卡（2026-12-30 第三批）","anchor":"rm9-866"},
     {"id":"RM9.867","title":"写在墙上的 `to jamb`，Plan JSON 里要看得出来","status":"todo","depends":"依赖 RM9.798","rulings":[],"topic":"找错与审查留下的卡（2026-12-30 第三批）","anchor":"rm9-867"},
     {"id":"RM9.868","title":"床侧和床尾之间的方角也要能查（外部用户，issue 2731）","status":"todo","depends":"依赖 RM9.826","rulings":[],"topic":"找错与审查留下的卡（2026-12-30 第三批）","anchor":"rm9-868"},
