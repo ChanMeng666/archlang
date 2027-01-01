@@ -769,7 +769,7 @@ export function createCompileClient(
     timeoutMs?: number;
     filesFor?: FilesFor;
     /** Page-only dynamic import. Workers load its URL before running the job. */
-    openingsReady?: typeof import("./site-keeps-page.js").openingsReady;
+    openingsReady?: typeof import("./openings-page.js").openingsReady;
     onOpeningReady?: (seq: number, source: string) => void;
     /**
      * Where the reader of `keep site …` loads from, for a source that writes one

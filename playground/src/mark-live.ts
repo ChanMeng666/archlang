@@ -7,7 +7,7 @@
 import type { PlanHit } from "./interact.js";
 import { libFilesNow } from "./libs.js";
 import { sameSource } from "./mark-span.js";
-import { openingsReady } from "./site-keeps-page.js";
+import { openingsReady } from "./openings-page.js";
 import { wallAt, wallOverlay } from "./wall-overlay.js";
 import type { WallPath, WallReply, WallRequest } from "./wall-paths.js";
 

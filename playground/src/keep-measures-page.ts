@@ -3,7 +3,8 @@
  * source writes one or needs the sheet or ground renderer in the same chunk. The main page has both with
  * its compiler and does not use this module.
  */
-import { needsOpenings } from "./site-keeps-page.js";
+import { OPENING_FAILED } from "./opening-reader.js";
+import { mentionsJamb } from "./openings-page.js";
 import { lex, unreadKeeps } from "./compiler.js";
 import { siteKeepsNow } from "./site-keeps.js";
 
@@ -23,7 +24,7 @@ export const writesKeep = (source: string): boolean => /(?:\b|\d)keep\b/.test(so
 // Ground layers also include fences and retaining bands. An imported component
 // may draw any of them without spelling its keywords in the importing plan.
 export const needsSheetRenderers = (source: string): boolean =>
-  /(?:schedule|legend|notes|outdoor|fence|retaining|import)\b/.test(source) || needsOpenings(source);
+  /(?:schedule|legend|notes|outdoor|fence|retaining|import)\b/.test(source) || mentionsJamb(source);
 
 let loaded: Tools | undefined;
 let loading: Promise<KeepMeasures> | undefined;
@@ -76,7 +77,7 @@ export const pendingMeasures: KeepMeasures = {
   evaluateStacked: unreadKeeps,
 };
 export const drawingPending = (error: unknown): error is Error =>
-  error === DRAWING_PENDING || (!!loaded && error === loaded.OPENING_FAILED);
+  error === DRAWING_PENDING || error === OPENING_FAILED;
 
 /** The strip's words over a drawing whose keeps were not all checked. */
 export const KEEPS_NOT_CHECKED = "This plan's keeps were not checked.";

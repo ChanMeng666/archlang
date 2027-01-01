@@ -25,7 +25,8 @@ import {
   pendingMeasures,
 } from "./keep-measures-page.js";
 import { siteKeepsNow, soon, terrainUnchecked, uncheckedNotice } from "./site-keeps.js";
-import { openingsReady, siteKeepsUrlFor } from "./site-keeps-page.js";
+import { openingsReady } from "./openings-page.js";
+import { siteKeepsUrlFor } from "./site-keeps-page.js";
 import { readShared, SHARED_PLAN_NOTICE_SHORT, shareIdFromHash } from "./embed-share.js";
 import { LINK_TOO_LARGE_NOTICE, unreadableLink } from "./share.js";
 import { createSharedNotice } from "./shared-notice.js";

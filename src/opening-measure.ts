@@ -26,6 +26,9 @@ import {
   wallPoints,
 } from "./opening-relation.js";
 
+// The playground preloads one reader for measured jambs and dormer openings.
+export { readDormers, resolveDormers, transformDormer } from "./elements/roof-dormers.js";
+
 type Offset = Extract<AttachPos, { kind: "from" }>;
 type Kind = "door" | "window" | "opening";
 

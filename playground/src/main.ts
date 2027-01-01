@@ -56,7 +56,7 @@ import { has3dFlag, hasEditFlag, set3dFlag, setEditFlag, updateHash } from "./sh
 import { SHARED_PLAN_NOTICE, shouldShowSharedNotice } from "./share-attribution.js";
 import { createSharedNotice } from "./shared-notice.js";
 import { lazyOnce } from "./lazy-once.js";
-import { openingUrlFor, openingsReady, siteKeepsUrlFor } from "./site-keeps-page.js";
+import { openingUrlFor, siteKeepsUrlFor } from "./site-keeps-page.js";
 import { mountGallery } from "./gallery.js";
 import { mountNudge } from "./nudge.js";
 import type { KnobsTip } from "./knobs-tip.js";
@@ -2028,7 +2028,7 @@ async function start({ sharedSrc, savedSrc, built }: Choice): Promise<void> {
   // source that may `import` waits for the bundled library modules first (libs.ts, card SR8.2).
   compiler ??= jobs.createCompileClient(undefined, {
     filesFor: examples.libFilesFor,
-    openingsReady,
+    openingsReady: examples.openingsReady,
     async onOpeningReady(seq, source) {
       if (inFlight?.seq === seq) await inFlight.done;
       if (seq !== renderSeq || source !== currentSource()) return;
