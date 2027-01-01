@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A search result or a shared link for archlang.uk or the playground now says what ArchLang does for you, in the
   same sentence as the home page. The VS Code extension's line in the stores opens with the home page's heading.
+- When two straight `face` walls meet flush at a change of thickness, the step now falls at the
+  written point (#2613). For a 720 mm wall followed by a 450 mm wall at 5 m, the thick part
+  ends at 5 m. `W_WALL_FACE_OVERRUN` now suggests endpoint coordinates for a missed corner.
 
 ## [1.87.0] - 2027-01-01
 
