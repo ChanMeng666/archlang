@@ -364,23 +364,28 @@ export function computeRoomClearances(
       return out;
     };
     const starts: number[][] = [];
-    /** Where a person stands on stepping through entrance `i`: across its whole width, the first floor of the room
-     *  past the wall, straight in. Read once, whatever mask is flooded. `null` when the steps for it are refused. */
-    const startsOf = (i: number): number[] | null => {
-      if (starts[i]) return starts[i]!;
-      const { el, at } = onPerim[i]!;
+    /** Where a person stands on stepping through an entrance: across its whole width, the first floor of the room
+     *  past the wall, straight in. Entrance `i` is read in two parts, its middle (`2i`) and, where that leaves floor
+     *  unreached, the rest (`2i + 1`), each once whatever mask is flooded. `null`: the steps for it are refused. */
+    const startsOf = (n: number): number[] | null => {
+      if (starts[n]) return starts[n]!;
+      const { el, at } = onPerim[n >> 1]!;
+      const middle = n % 2 === 0;
       const d = doorway(el, at, inwardFrom(rb, at, tolMm).dy !== 0);
       const half = Math.min(nx + ny, Math.floor(Math.max(0, el.width / 2 - small / 2) / small));
-      // Straight in, the wall ends half its thickness and the tolerance from the doorway's point.
-      const deep = Math.min(nx + ny, Math.ceil((d.half + tolMm) / small) + 2);
+      // Straight in, a cell is off the wall when its centre is past half the thickness and the tolerance. The
+      // first cell's centre is at most half a cell behind the doorway's point. Two lines of cells are walked
+      // where the point is on the line between them, and four where a ring's side is on one too.
+      const deep = Math.min(nx + ny, Math.floor((d.half + tolMm) / small + 0.5) + 2);
       const across = 2 * (reachOf(d) + TIE_MM);
       const window = Math.min(nx, Math.ceil(across / cellW) + 3) * Math.min(ny, Math.ceil(across / cellH) + 3);
-      const reads = (2 * half + 1) * (rb.poly ? rb.poly.length + Math.max(window, 4 * deep) : 4 * deep);
+      const reads = (middle ? 1 : 2 * half) * (rb.poly ? rb.poly.length + Math.max(window, 4 * deep) : 2 * deep);
       if (stairs && !stairs.take(Math.ceil(reads / RING_READS_PER_STEP))) return null;
       const out = new Set<number>();
-      for (let o = -half; o <= half; o++) for (const k of startsAt(d.spot(o * small), d, o === 0, deep)) out.add(k);
+      for (let o = middle ? 0 : -half; o <= (middle ? 0 : half); o++)
+        if (middle || o !== 0) for (const k of startsAt(d.spot(o * small), d, middle, deep)) out.add(k);
       const cells = [...out];
-      starts[i] = cells;
+      starts[n] = cells;
       return cells;
     };
     /** The clear floor of a mask, and how much of it the entrances reach. */
@@ -388,8 +393,8 @@ export function computeRoomClearances(
       let totalFree = 0;
       for (let k = 0; k < free.length; k++) if (free[k]) totalFree++;
 
-      // Seed BFS from the doorways ({@link startsOf}). Where a piece stands on that floor there is no stepping past it, so a doorway
-      // closed from jamb to jamb contributes no seed (it's sealed).
+      // Seed BFS from the doorways ({@link startsOf}). Where a piece stands on that floor there is no stepping past
+      // it, so a doorway closed from jamb to jamb contributes no seed (it's sealed).
       const seen = new Uint8Array(nx * ny);
       const queue: number[] = [];
       const seed = (k: number): void => {
@@ -411,8 +416,8 @@ export function computeRoomClearances(
         }
       };
       spread();
-      for (let i = 0; i < onPerim.length && queue.length < totalFree; i++) {
-        const from = startsOf(i);
+      for (let n = 0; n < 2 * onPerim.length && queue.length < totalFree; n++) {
+        const from = startsOf(n);
         if (!from) {
           stairs!.short();
           return { reached: totalFree, totalFree, seen: free };

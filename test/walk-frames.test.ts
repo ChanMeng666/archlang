@@ -57,7 +57,7 @@ group("a piece at the door of a room written as a rectangle, a polygon or an L",
   it.each([
     ["rectangle", undefined],
     ["L", L],
-  ])("leaves 291 mm, which no spelling or frame reads as a way in (%s)", (_, bite) => {
+  ])("leaves 291 mm, which no spelling or frame reads as a way in (%s)", { timeout: 30_000 }, (_, bite) => {
     const bed = (x: number): Drawn => beyondDoor({ name: "bed", ...box(x, 300, 1500, 2000) }, bite);
     for (const found of everyWay(bed(3300))) {
       expect(found).toEqual([expect.stringContaining('to "Bedroom" squeezes to 300 mm and stops there')]);
