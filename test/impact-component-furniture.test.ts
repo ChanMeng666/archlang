@@ -167,3 +167,17 @@ it("separates identically labelled beds and tracks a call with no parameters", (
   const def = wing + "\ncomponent spare() { wing(w) }";
   check(plan("wing(0)\nspare()", 5000, def), plan("spare()", 5200, def), [kept, gone]);
 });
+
+it("keeps an isolated numeric argument correction but refuses a changed call with an identical peer", () => {
+  const pair = plan("wing(0)\nwing(5000)");
+  const corrected = plan("wing(0)\nwing(5200)");
+  check(pair, corrected, [row("bed_2", "moved", right)], 1);
+  check(corrected, pair, [row("bed_2", "moved", left)], 1);
+  check(plan("wing(0)\nwing(0)"), corrected, [uncertain("bed_2", "added"), uncertain("bed_2", "removed")], 1);
+  check(pair, plan("wing(3000)\nwing(5200)"), [
+    uncertain("bed_1", "added"),
+    uncertain("bed_1", "removed"),
+    uncertain("bed_2", "added"),
+    uncertain("bed_2", "removed"),
+  ]);
+});

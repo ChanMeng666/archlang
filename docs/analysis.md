@@ -2706,7 +2706,9 @@ partial list replacement or several coordinates edited together can stay undecid
   For example, given `wing(0)` and `wing(w)`, delete the first call and change `w` from 5000
   to 5200. The first bed is removed. The second moves 200 mm right and takes the first
   bed's number. The row says `previously bed_2`. The separate `id_deltas` check can still
-  decline to translate that number. Identical calls, a changed argument or a list
+  decline to translate that number. A single numeric argument corrected in a direct call
+  also keeps its piece when the rest of the plan body is unchanged and neither draft has
+  a duplicate of that call. Identical calls, a changed expression or a list
   subscript can leave the identity uncertain. Equal pieces cancel. The report lists
   remaining possible moves separately as `removed` and `added` with the note
   `cannot determine whether this piece moved`. Use `place` with a different name for each

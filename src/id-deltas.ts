@@ -211,6 +211,41 @@ function callContexts(plan: PlanNode, intern: (key: string) => number) {
   return contexts;
 }
 
+/** An isolated correction to a numeric argument of a direct call, as in editEvidence.
+ *  Require the rest of the plan body to agree and both call expressions to be unique. */
+function correctedCall(a: PlanNode, b: PlanNode, site: (s: object) => number) {
+  if (a.body.length !== b.body.length) return;
+  chargeSteps(a.body.length);
+  let change: { from: number; to: number } | undefined;
+  const unchanged = new Set<number>();
+  for (const [i, x] of a.body.entries()) {
+    const y = b.body[i]!;
+    if (site(x) === site(y)) {
+      if (x.kind === "instance") unchanged.add(site(x));
+      continue;
+    }
+    if (
+      change ||
+      x.kind !== "instance" ||
+      y.kind !== "instance" ||
+      x.name !== y.name ||
+      x.args.length !== y.args.length
+    )
+      return;
+    chargeSteps(x.args.length);
+    let corrected = false;
+    for (const [j, arg] of x.args.entries()) {
+      const next = y.args[j]!;
+      if (site(arg) === site(next)) continue;
+      if (corrected || arg.t !== "num" || next.t !== "num") return;
+      corrected = true;
+    }
+    if (!corrected) return;
+    change = { from: site(x), to: site(y) };
+  }
+  return change && !unchanged.has(change.from) && !unchanged.has(change.to) ? change : undefined;
+}
+
 /** Intern the actual chain of bare calls across drafts, including enclosing iterations.
  *  Use argument expressions so wing(w) survives a change to w. Keep long expressions
  *  out of per-piece keys. Only the comparison reads this trace. */
@@ -237,6 +272,7 @@ export function furnitureCalls(a: Draft, b: Draft, before: BindingSide, after: B
       }
       return n;
     };
+    const correction = correctedCall(a.plan!, b.plan!, site);
     const index = (side: Draft, { trace, storeys }: BindingSide) => {
       const out = new Map<RFurniture, CallKey | null>();
       if (!trace.hasBareCalls) return out;
@@ -257,7 +293,10 @@ export function furnitureCalls(a: Draft, b: Draft, before: BindingSide, after: B
               bare = true;
               const { call, file } = frame;
               chargeSteps(1 + (file?.length ?? 0));
-              path = intern(JSON.stringify([path, contexts.get(call), site(call), file]));
+              const signature = site(call);
+              const direct = file === undefined && contexts.get(call) === 0;
+              const key = direct && correction?.to === signature ? correction.from : signature;
+              path = intern(JSON.stringify([path, contexts.get(call), key, file]));
               if (indexed.has(call)) known = false;
             } else {
               const { name, item, ref } = frame;
