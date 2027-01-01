@@ -9,13 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Behaviour change.** The walk reads a plan the same however it is written or turned. A room written
-  as a `polygon`, an L-shaped room too, could miss `W_PATH_TOO_NARROW` where a piece stood at its door:
-  a 291 mm gap read as a 700 mm walk. It now reads as the rectangle does, 300 mm and no way in. Where
-  a plan's sides are not whole multiples of the grid cell (100 mm in a dwelling), a half turn or a mirror could add or
-  remove `W_PATH_TOO_NARROW`. The cells now stand in the middle of the plan, so every frame gives one
-  answer. On such plans a walk in `describe().circulation` can move by a few cells, and a warning can
-  appear or go.
+- **Behaviour change.** A room written as a `polygon`, an L-shaped room too, could miss `W_PATH_TOO_NARROW`
+  where a piece stood at its door: a 291 mm gap read as a 700 mm walk. It now reads as the rectangle does,
+  300 mm and no way in.
 - **Behaviour change.** `W_ROOM_NO_CLEAR_PATH` now reports a rectangular room whose doorway is closed from
   jamb to jamb, as it did for a polygon. A door with floor open beside the piece is no longer called
   closed because its middle is covered. Existing plans can gain or lose this warning.

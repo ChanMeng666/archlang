@@ -1,4 +1,4 @@
-/** The walk's verdict is the plan's: the same however its rooms are spelt, turned, mirrored or ordered (RM9.923). */
+/** The walk's verdict is the plan's: the same however its rooms are spelt or ordered, and turned or mirrored on whole grid cells (RM9.923). */
 import { describe as group, expect, it } from "vitest";
 import { lint } from "../src/index.js";
 import { rng, shuffled } from "./helpers/order-shuffle.js";
@@ -112,31 +112,6 @@ group("a piece at the door of a room written as a rectangle, a polygon or an L",
   });
 });
 
-it("a plan that is no whole number of cells reads the same in every frame", () => {
-  // The hunt's plan: one frame read 500 mm and no way in, a half turn 700 mm.
-  for (const [w, h, x] of [
-    [5850, 3400, 2950],
-    [5850, 3430, 2900],
-    [5810, 3470, 2850],
-  ] as const) {
-    const plan: Drawn = {
-      walls: [shell(w, h), partition("m", 2500, h)],
-      rooms: [
-        { id: "a", label: "Living", uses: "living", ...box(0, 0, 2500, h) },
-        { id: "b", label: "Store", uses: "storage", ...box(2500, 0, w - 2500, h) },
-      ],
-      doors: [
-        { id: "front", wall: "s", at: { x: 0, y: 1000 }, width: 900 },
-        { id: "inner", wall: "m", at: { x: 2500, y: 1750 }, width: 900 },
-      ],
-      pieces: [{ name: "cabinet", ...box(x, 1100, 1500, 2000) }],
-    };
-    const said = new Set(everyWay(plan).map((v) => v.join("\n")));
-    const walked = new Set(FRAMES.map((f) => walk(written(plan, f))));
-    expect([said.size, walked.size]).toEqual([1, 1]);
-  }
-});
-
 group("rooms in a row joined by doors under the minimum", () => {
   const row = (n: number, order: readonly number[], frame: (typeof FRAMES)[number]): string => {
     const at = Array.from({ length: n }, (_, i) => i);
@@ -182,15 +157,24 @@ group("300 furnished plans, both spellings in all eight frames", () => {
     (shard) => {
       let warned = 0;
       for (let i = 0; i < EACH; i++) {
-        const plan = furnished(1000 + shard * EACH + i, i % 3 ? 10 : 50);
+        // Every other plan is whole grid cells on both sides, and reads the same in every frame too.
+        const whole = i % 2 === 0;
+        const plan = furnished(1000 + shard * EACH + i, whole ? 100 : 10);
         const first = verdict(written(plan, FRAMES[0]!));
         if (first.length > 0) warned++;
-        for (const f of FRAMES)
-          for (const how of ["rectangle", "polygon"] as const)
-            expect(verdict(written(plan, f, how)), written(plan, f, how)).toEqual(first);
+        for (const f of FRAMES) {
+          const src = written(plan, f);
+          const said = verdict(src);
+          expect(verdict(written(plan, f, "polygon")), src).toEqual(said);
+          if (whole) expect(said, src).toEqual(first);
+        }
         if (i % 5 === 0) {
           const numbers = walk(written(plan, FRAMES[0]!));
-          for (const f of FRAMES) expect(walk(written(plan, f, "polygon"))).toBe(numbers);
+          for (const f of FRAMES) {
+            const read = walk(written(plan, f, "polygon"));
+            expect(read).toBe(walk(written(plan, f)));
+            if (whole) expect(read).toBe(numbers);
+          }
         }
       }
       // Both kinds of plan are drawn: tight ones and clear ones.

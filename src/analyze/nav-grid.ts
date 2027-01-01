@@ -1162,12 +1162,10 @@ function distPointToSeg(px: number, py: number, ax: number, ay: number, bx: numb
  * `src/index.ts` does not re-export it.
  */
 export interface NavExtent {
-  /** The corner the cells are laid from: half of what whole cells leave over in from the rooms' min corner. */
   minX: number;
   minY: number;
-  /** The rooms' own width and height (mm), which the cells cover. */
-  w: number;
-  h: number;
+  maxX: number;
+  maxY: number;
   /** Cell size (mm) — `navCellSizeMm` of the extent's area. */
   cell: number;
   nx: number;
@@ -1197,8 +1195,8 @@ export function navExtent(rooms: readonly RRoom[]): NavExtent | null {
   let cell = navCellSizeMm(W * H);
   // `W * H` can overflow to Infinity for a finite W and H; fall back to the longer side.
   if (!Number.isFinite(cell)) cell = Math.max(MIN_CELL_MM, Math.max(W, H));
-  let nx = Math.max(1, Math.floor(W / cell));
-  let ny = Math.max(1, Math.floor(H / cell));
+  let nx = Math.max(1, Math.ceil(W / cell));
+  let ny = Math.max(1, Math.ceil(H / cell));
   // The area budget bounds nx·ny only when both axes span at least one cell; a plan huge
   // on one axis and thin on the other is clamped to one cell on the thin axis and so
   // allocates W/cell cells. Past the hard cap the cell is DOUBLED (a coarser grid, still
@@ -1206,15 +1204,10 @@ export function navExtent(rooms: readonly RRoom[]): NavExtent | null {
   // budget keeps nx·ny near MAX_CELLS (250k), far under MAX_GRID_CELLS.
   while (nx * ny > MAX_GRID_CELLS) {
     cell *= 2;
-    nx = Math.max(1, Math.floor(W / cell));
-    ny = Math.max(1, Math.floor(H / cell));
+    nx = Math.max(1, Math.ceil(W / cell));
+    ny = Math.max(1, Math.ceil(H / cell));
   }
-  // Whole cells rarely fit the rooms exactly. Laid from the min corner, the odd part all fell on the far side, so a
-  // half turn put every cell centre somewhere else. The whole cells stand in the middle instead, and the strip left
-  // along each side is under half a cell, where the outer wall is: the cells of a turned or mirrored plan are the
-  // turned or mirrored cells. Overhanging both sides would do that too, but moves the outer cells into the wall,
-  // where a passage beside it reads wider than it is.
-  return { minX: minX - (nx * cell - W) / 2, minY: minY - (ny * cell - H) / 2, w: W, h: H, cell, nx, ny };
+  return { minX, minY, maxX, maxY, cell, nx, ny };
 }
 
 /** How near a free end's face (mm) a point is on it: float noise on a coordinate. */
@@ -1455,6 +1448,8 @@ function buildGrid(
   if (!ex) return null;
   const { minX, minY, cell, nx, ny } = ex;
   reserveNavCells?.(nx * ny);
+  const W = ex.maxX - minX;
+  const H = ex.maxY - minY;
 
   // Obstacles: furniture footprints (halo on every side) plus each vertical run's
   // footprint, whose halo is suppressed outside its entry edge(s) — you have to be able
@@ -1572,7 +1567,7 @@ function buildGrid(
   // body CENTRE's freedom and `centreFreedomToClearWidth` adds back the body diameter
   // the erosion took out. A cell with no furniture in reach reads BIG (an open room),
   // so it never sets the bottleneck — only doors and furniture gaps do.
-  const BIG = ex.w + ex.h;
+  const BIG = W + H;
   const D = distanceTransform4(nx, ny, furnObstacle);
   /** The clearance of a cell the furniture leaves free. */
   const clearanceOf = (k: number): number => (D[k]! >= 0 ? centreFreedomToClearWidth(D[k]!, cell, bodyRadius) : BIG);
@@ -1825,11 +1820,10 @@ const NO_ELEMENTS: Parameters<typeof toExtentFrame>[1] = {
   voids: [],
 };
 
-/** The rooms' min corner — the origin {@link toExtentFrame} moves a plan to. */
+/** The nav extent's min corner — the origin {@link toExtentFrame} moves a plan to. */
 export function extentOrigin(rooms: readonly RRoom[]): Point {
-  if (!navExtent(rooms)) return { x: 0, y: 0 };
-  const rects = rooms.map((r) => roomBox(r));
-  return { x: minOf(rects.map((r) => r.x)), y: minOf(rects.map((r) => r.y)) };
+  const ex = navExtent(rooms);
+  return ex ? { x: ex.minX, y: ex.minY } : { x: 0, y: 0 };
 }
 
 /** Shared nav-grid setup for both the facts and overlay entry points: the grid, each
