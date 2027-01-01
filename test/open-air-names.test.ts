@@ -209,7 +209,7 @@ describe("the plans round it", () => {
         "  }",
         "  site { boundary (-1000,-1000) (31000,-1000) (31000,20000) (-1000,20000) }",
         "  place Home() as a at (0,0)",
-        "  place Home() as b at (15000,0) mirror x",
+        "  place Home() as b at (25000,0) mirror x",
         "  keep site coverage max 50%",
       );
     const [k] = describePlan(src("天井")).keeps!;
