@@ -222,7 +222,7 @@ render Markdown arch fences as image links, drawing the lowest storey by default
 | `--format, -f <svg\|png>` | image format for the blocks (default svg) |
 | `--keep-source` | keep each rendered block's source after its image, folded in a &lt;details&gt; element |
 | `--in-place` | update the file itself: each block stays, folded, under its image (&lt;name&gt;-&lt;n&gt;.&lt;ext&gt;); a rerun changes only images whose plan changed |
-| `--expected-hash <sha256>` | refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result); checked first, under --dry-run and -o too, and again just before writing: a narrower race, not a lock |
+| `--expected-hash <sha256>` | refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result). Checked after usage validation (also with --dry-run and -o) and again just before writing. This narrows the race window without locking the file |
 | `--width, -w <px>` | page width hint in pixels |
 | `--scale, -s <n>` | raster scale for the PNG backend (ignored by the non-raster formats) |
 | `--overlay <circulation\|headroom\|woflv>[,…]` | draw opt-in overlays, as a comma list or the flag repeated: circulation walks + bottleneck markers, headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT, and the ridge of a gable roof, lining or not, layer A-ROOF), woflv (the WoFlV AREAS table of describe --facts woflv, layer A-AREA-WOFL); an unknown name is a usage error; default output is unchanged |
@@ -588,7 +588,7 @@ canonical formatting
 | Flag | Does |
 | --- | --- |
 | `--write` | format the file in place |
-| `--expected-hash <sha256>` | refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result); checked first, under --dry-run and -o too, and again just before writing: a narrower race, not a lock |
+| `--expected-hash <sha256>` | refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result). Checked after usage validation (also with --dry-run and -o) and again just before writing. This narrows the race window without locking the file |
 | `--json` | structured result on stdout, messages on stderr. Previews report `lossless: false` if decoding replaced invalid UTF-8 |
 | `--quiet, -q` | suppress human messages on stderr |
 
@@ -611,7 +611,7 @@ explicit source-to-source corrector (furniture out of walls) + change log
 | Flag | Does |
 | --- | --- |
 | `--out, -o <file\|->` | output file for the corrected source, or '-' for stdout (default: stdout). Invalid UTF-8 produces a warning on stderr when streaming source to stdout |
-| `--expected-hash <sha256>` | refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result); checked first, under --dry-run and -o too, and again just before writing: a narrower race, not a lock |
+| `--expected-hash <sha256>` | refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result). Checked after usage validation (also with --dry-run and -o) and again just before writing. This narrows the race window without locking the file |
 | `--import-root <dir>` | read `import`ed .arch files up to 1 MiB under this directory (default: working directory) or the entry directory (working directory for stdin). Paths outside both roots, other extensions and larger files are refused |
 | `--json` | structured result on stdout, messages on stderr. Previews report `lossless: false` if decoding replaced invalid UTF-8 |
 | `--quiet, -q` | suppress human messages on stderr |
@@ -639,8 +639,8 @@ apply the machine-applicable fix suggestions on a plan's diagnostics (bounded fi
 | `--dry-run` | compute the result but do not write it (the diff preview still prints) |
 | `--backup` | before rewriting a file in place, save the original bytes to &lt;file&gt;.bak |
 | `--force` | keep a pass even if it raises the error count, adds an error code on an edited element or breaks a hard keep |
-| `--refactor <name>` | instead of applying fixes, run one refactoring that keeps the plan the same. Choose `inline-let:&lt;name&gt;`, `extract-let:&lt;name&gt;=&lt;number&gt;[@&lt;line&gt;[:&lt;col&gt;],…\|@all]` or `relative-room:&lt;id&gt;`. Exit 2 on SVG, describe() or lint() changes. Only `relative-room` may change the target's placement and the two corresponding counts in describe().freedom. It keeps spans and requires exactly one reference eligible for a provenance hint. Even a dry run of `relative-room` refuses invalid UTF-8 (invalid-text, exit 2) |
-| `--expected-hash <sha256>` | refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result); checked first, under --dry-run and -o too, and again just before writing: a narrower race, not a lock |
+| `--refactor <name>` | instead of applying fixes, run one refactoring that keeps the plan the same. Choose `inline-let:&lt;name&gt;`, `extract-let:&lt;name&gt;=&lt;number&gt;[@&lt;line&gt;[:&lt;col&gt;],…\|@all]` or `relative-room:&lt;id&gt;`. Exit 2 on SVG, describe() or lint() changes. Only `relative-room` may change the target's placement and the two corresponding counts in describe().freedom. It keeps spans and requires exactly one reference eligible for a provenance hint. Even a dry run of `relative-room` refuses invalid UTF-8 (invalid-text, exit 2). Combining --refactor with --unsafe or --force is a usage error (exit 3), also with --dry-run |
+| `--expected-hash <sha256>` | refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result). Checked after usage validation (also with --dry-run and -o) and again just before writing. This narrows the race window without locking the file |
 | `--import-root <dir>` | read `import`ed .arch files up to 1 MiB under this directory (default: working directory) or the entry directory (working directory for stdin). Paths outside both roots, other extensions and larger files are refused |
 | `--json` | structured result on stdout, messages on stderr. Previews report `lossless: false` if decoding replaced invalid UTF-8 |
 | `--quiet, -q` | suppress human messages on stderr |
@@ -686,7 +686,7 @@ furnish the rooms that hold no furniture, then add the sheet statements a plan l
 | `--reissue` | allow `paper` and `scale` (nothing else) to be replaced when the drawing does not fit the authored sheet |
 | `--dry-run` | compute the result but do not write it (the diff preview still prints) |
 | `--backup` | before rewriting a file in place, save the original bytes to &lt;file&gt;.bak |
-| `--expected-hash <sha256>` | refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result); checked first, under --dry-run and -o too, and again just before writing: a narrower race, not a lock |
+| `--expected-hash <sha256>` | refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result). Checked after usage validation (also with --dry-run and -o) and again just before writing. This narrows the race window without locking the file |
 | `--import-root <dir>` | read `import`ed .arch files up to 1 MiB under this directory (default: working directory) or the entry directory (working directory for stdin). Paths outside both roots, other extensions and larger files are refused |
 | `--json` | structured result on stdout, messages on stderr. Previews report `lossless: false` if decoding replaced invalid UTF-8 |
 | `--quiet, -q` | suppress human messages on stderr |
@@ -716,7 +716,7 @@ offer a proven-equivalent `for` loop for a repeated statement run
 | Flag | Does |
 | --- | --- |
 | `--write` | apply every non-overlapping suggestion and re-verify the combined result's compiled SVG is byte-identical to the original before writing (no --dry-run/--backup: a failed re-verify writes nothing, and every suggestion is already proven byte-for-byte before it is offered) |
-| `--expected-hash <sha256>` | refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result); checked first, under --dry-run and -o too, and again just before writing: a narrower race, not a lock |
+| `--expected-hash <sha256>` | refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result). Checked after usage validation (also with --dry-run and -o) and again just before writing. This narrows the race window without locking the file |
 | `--import-root <dir>` | read `import`ed .arch files up to 1 MiB under this directory (default: working directory) or the entry directory (working directory for stdin). Paths outside both roots, other extensions and larger files are refused |
 | `--json` | structured result on stdout, messages on stderr. Previews report `lossless: false` if decoding replaced invalid UTF-8 |
 | `--quiet, -q` | suppress human messages on stderr |
@@ -763,11 +763,11 @@ scale a whole plan by one factor: coordinates and outline lengths are rewritten,
 
 | Flag | Does |
 | --- | --- |
-| `--scale <k>` | the factor, a plain decimal of at most 9 digits from 0.01 to 100 (`0.9` shrinks by a tenth). Rewritten: points, a room's, void's, outdoor surface's or strip's `size`, a room's `clear` (so that the room between its wall centrelines scales), `radius`, `gap`, an opening's or a piece's position along its wall, `axes`, the `site` boundary, and the numbers in each `let` read as one of those. For top-level `let` names, `lets.scaled` lists declarations with a rewritten number. `lets.follows` lists names that follow the scale without any number rewritten in their own declaration, including aliases, areas, zero and values unchanged by rounding. Left as written: wall `thickness`, an opening's `width`/`head`/`sill`, furniture, column and stair sizes, risers, every `height`, `grid`, `scale`, `paper`, a position in `%`, and every number of a `keep` |
+| `--scale <k>` | the factor, a plain decimal of at most 9 digits from 0.01 to 100 (`0.9` shrinks by a tenth). Rewritten: points, a room's, void's, outdoor surface's or strip's `size`, a room's `clear` (so that the room between its wall centrelines scales), `radius`, `gap`, an opening's or a piece's position along its wall, `axes`, the `site` boundary, and the numbers in each `let` read as one of those. `lets.scaled` lists each top-level `let` with a rewritten number by name, including functions and declarations inside top-level `zone` blocks. `lets.follows` lists names that follow the scale without any number rewritten in their own declaration, including aliases, areas, zero and values unchanged by rounding. Left as written: wall `thickness`, an opening's `width`/`head`/`sill`, furniture, column and stair sizes, risers, every `height`, `grid`, `scale`, `paper`, a position in `%`, and every number of a `keep` |
 | `--out, -o <file\|->` | output file for the scaled source, or '-' for stdout (default: rewrite the input file in place) |
 | `--dry-run` | compute the result but do not write it (the diff preview still prints) |
 | `--backup` | before rewriting a file in place, save the original bytes to &lt;file&gt;.bak |
-| `--expected-hash <sha256>` | refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result); checked first, under --dry-run and -o too, and again just before writing: a narrower race, not a lock |
+| `--expected-hash <sha256>` | refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result). Checked after usage validation (also with --dry-run and -o) and again just before writing. This narrows the race window without locking the file |
 | `--json` | structured result on stdout, messages on stderr |
 | `--quiet, -q` | suppress human messages on stderr |
 
@@ -913,8 +913,8 @@ print the full bundled agent context (spec + workflow + CLI + errors)
 
 | Flag | Does |
 | --- | --- |
-| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 239 KB bundle (default, unchanged) |
-| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 239 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 64 KB; errors = the diagnostic catalog, 111 KB) |
+| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 240 KB bundle (default, unchanged) |
+| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 240 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 65 KB; errors = the diagnostic catalog, 111 KB) |
 | `--for <topic,…>` | print up to 8 comma-separated spec topics by section (rules, start, structure, clauses, scripting, keywords, cli, examples) or element keyword (door, furniture, …). Openings, furniture, stairs and storeys include typed signatures. For rules,start alone, plain text adds a final score --taste tip. JSON omits it. Unknown names list all topics and suggest close matches. |
 | `--json` | structured result on stdout, messages on stderr |
 
@@ -927,7 +927,7 @@ $ archlang context
 # one screen for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes
 $ archlang context --level starter
 
-# just the diagnostic catalog (111 KB) — read one section instead of paying for the whole 239 KB bundle
+# just the diagnostic catalog (111 KB) — read one section instead of paying for the whole 240 KB bundle
 $ archlang context --section errors
 
 # just the door and furniture lines of the spec, each with its clauses, codes and an error corrected
@@ -970,7 +970,7 @@ convert an OpenPlan3D plan (JSON) to .arch source, reporting what it left out
 
 | Flag | Does |
 | --- | --- |
-| `--from <openplan3d>` | the format of the input file (required); openplan3d is the one there is |
+| `--from <openplan3d>` | the input format (required). OpenPlan3D JSON must be valid UTF-8. Invalid bytes give E_IMPORT_FORMAT (exit 2) before any output file is written |
 | `--format <web\|handoff>` | read the file as an OpenPlan3D web project (centimetres) or prepared RoomPlan interchange file (metres) instead of detecting which, as OpenPlan3D does |
 | `--out, -o <file\|->` | output file for the .arch source, or '-' for stdout (default: stdout) |
 | `--json` | structured result on stdout, messages on stderr |

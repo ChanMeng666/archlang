@@ -392,6 +392,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | Module | Summary | Budget |
 | --- | --- | --- |
 | `actions-path.ts` | A build entry, not a package export (card 3.18), the third of the playground's four (after `src/compile-path.ts` and `src/first-use-path.ts`, before `src/lint-path.ts`): the core values the header actions run only when a button is pressed… | none |
+| `allow-kinds.ts` | Catalogue suggestions for a furniture clear zone. Custom identifiers remain legal. | none |
 | `analysis-steps.ts` | The steps analysis outside a resolution spends under meters of its own: room adjacency in `describe()` (`meteredAdjacency`, `src/describe/adjacency.ts`) runs under a fresh step meter per storey and reports what that meter counted here, as… | none |
 | `analysis-tally.ts` | The compiler reports work. Keep opening, closing and stopping a tally in analysis-steps so the read-only embed does not load proof code. | none |
 | `analyze.ts` | Shared semantic-analysis layer for the agent-facing tools. | none |
@@ -583,7 +584,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `scene-memo.ts` | One Scene per resolved plan and drawing options, shared by `compile()` and `lint()`. | none |
 | `scene-plain.ts` | `toScene` with no caption's words, for what reads a Scene and never prints one. Apart because the playground takes whole files (`src/compile-path.ts`), and `compile()` draws by `drawScene`. | none |
 | `scene.ts` | Backend-neutral **Scene IR** — the keystone drawing intermediate. | none |
-| `scope-trace.ts` | What bound each name an element read, recorded beside one resolution (card RM2.3, PS4.7). Only `impact` asks ({@link traceScopes}); in any other resolution every site is one comparison and allocates nothing. | none |
+| `scope-trace.ts` | What bound each name an element read, recorded beside one resolution (card RM2.3, PS4.7). Only `impact` asks ({@link traceScopes}); in any other resolution every site is one comparison and allocates nothing. | charges the step meter |
 | `segment-select.ts` | Segment selectors (plan card PS3.5): `segment north\|south\|east\|west` and `segment containing <room>.<edge>`, written wherever `segment <n>` is. A selector is an ALIAS: it resolves to the one segment index the number would name, and from… | charges the step meter |
 | `setting-slots.ts` | The settings a plan may write once, by slot. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `share.ts` | `@chanmeng666/archlang/share`: the browser-safe half of the playground's `#z=` share link, `#z=<base64url(deflate-raw(utf8))>`, for every consumer with no `zlib` (the playground page and its short-link Worker, the hosted MCP Worker, the… | none |
