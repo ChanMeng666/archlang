@@ -56,51 +56,69 @@ const TRACE_SPANS = [1, 4, 16];
 /** Vertices written in whole millimetres can bend a straight run by this much (mm). */
 const ROUNDED_BEND = Math.SQRT2;
 
-/** Do the edges from vertex `i` to `i + 2k` turn about a circle that shares a run with `arc`?
- * The circle is the one through the first, middle and last vertex, so a straight run has none.
- * Every edge must be a tessellation step or less, with its vertices on that circle. */
-function tracesArc(arc: Arc, edges: EdgeLoop, i: number, k: number, tol: number, rounding: number): boolean {
-  const at = (n: number): Point => edgeStart(edges[(i + n) % edges.length]!);
-  const a = at(0);
-  const b = at(k);
-  const c = at(2 * k);
-  const [bx, by, cx, cy] = [b.x - a.x, b.y - a.y, c.x - a.x, c.y - a.y];
-  const [ab2, ac2] = [bx * bx + by * by, cx * cx + cy * cy];
-  const cross = bx * cy - by * cx;
-  // How far the middle vertex leaves the chord. Vertices on the rim itself need no margin for rounding.
-  const bend = Math.abs(cross) / Math.sqrt(ac2);
-  const onRim = (p: Point): boolean => Math.abs(distanceBetween(p, arc.center) - arc.r) <= VERTEX_EPS;
-  if (!(bend > ROUNDED_BEND || (bend > VERTEX_EPS && onRim(a) && onRim(b) && onRim(c)))) return false;
-  const dx = (cy * ab2 - by * ac2) / (2 * cross);
-  const dy = (bx * ac2 - cx * ab2) / (2 * cross);
-  const center = { x: a.x + dx, y: a.y + dy };
+/** A span of edges, from vertex `i` to `i + 2k`, read as an arc. */
+interface Span {
+  arc: Arc;
+  /** Its middle vertex. */
+  mid: Point;
+  i: number;
+  k: number;
+  /** Could whole-millimetre vertices have bent a straight run this far? */
+  faint: boolean;
+}
+
+const vertexAt = (edges: EdgeLoop, n: number): Point => edgeStart(edges[n % edges.length]!);
+
+/** The circle through a span's first, middle and last vertex. A straight run has none. */
+function spanAt(edges: EdgeLoop, i: number, k: number): Span | undefined {
+  const a = vertexAt(edges, i);
+  const mid = vertexAt(edges, i + k);
+  const b = vertexAt(edges, i + 2 * k);
+  const [mx, my, bx, by] = [mid.x - a.x, mid.y - a.y, b.x - a.x, b.y - a.y];
+  const [m2, b2] = [mx * mx + my * my, bx * bx + by * by];
+  const cross = mx * by - my * bx;
+  // How far the middle vertex leaves the chord.
+  const bend = Math.abs(cross) / Math.sqrt(b2);
+  if (!(bend > VERTEX_EPS)) return undefined;
+  const dx = (by * m2 - my * b2) / (2 * cross);
+  const dy = (mx * b2 - bx * m2) / (2 * cross);
   const r = Math.sqrt(dx * dx + dy * dy);
-  // Most runs are nowhere near the arc. Settle those before reading any more of them.
-  if (distanceBetween(center, arc.center) + Math.abs(r - arc.r) > tol + rounding) return false;
   const half = (chord: number): number => Math.asin(Math.min(1, chord / (2 * r)));
-  const sweep = Math.sign(cross) * 2 * (half(Math.sqrt(ab2)) + half(distanceBetween(b, c)));
-  const fit = { center, r, a, b: c, start: Math.atan2(-dy, -dx), sweep };
+  const sweep = Math.sign(cross) * 2 * (half(Math.sqrt(m2)) + half(distanceBetween(mid, b)));
+  const arc = { center: { x: a.x + dx, y: a.y + dy }, r, a, b, start: Math.atan2(-dy, -dx), sweep };
+  return { arc, mid, i, k, faint: bend <= ROUNDED_BEND };
+}
+
+/** Every edge of a trace is a tessellation step or less, with its vertices on one circle
+ * that shares a run with the arc. A faint bend counts only with its vertices on the rim itself. */
+function tracesArc(arc: Arc, edges: EdgeLoop, span: Span, tol: number, rounding: number): boolean {
+  const { center, r, a, b } = span.arc;
+  // Most spans are nowhere near the arc.
+  const gap = Math.abs(r - arc.r);
+  if (gap > tol || gap + distanceBetween(center, arc.center) > tol + rounding) return false;
+  const onRim = (p: Point): boolean => Math.abs(distanceBetween(p, arc.center) - arc.r) <= VERTEX_EPS;
+  if (span.faint && !(onRim(a) && onRim(span.mid) && onRim(b))) return false;
   const slack = r * STEP_SAG + VERTEX_EPS;
   let longest = 0;
   let off = 0;
-  for (let n = 0; n < 2 * k; n++) {
-    if (edges[(i + n) % edges.length]!.t !== "line") return false;
-    longest = Math.max(longest, distanceBetween(at(n), at(n + 1)));
-    off = Math.max(off, Math.abs(distanceBetween(at(n), center) - r));
+  for (let n = span.i; n < span.i + 2 * span.k; n++) {
+    if (edges[n % edges.length]!.t !== "line") return false;
+    const p = vertexAt(edges, n);
+    longest = Math.max(longest, distanceBetween(p, vertexAt(edges, n + 1)));
+    off = Math.max(off, Math.abs(distanceBetween(p, center) - r));
     if (longest > r * STEP_CHORD + slack || off > slack) return false;
   }
-  return shareArc(arc, fit, tol - off, rounding, longest ** 2 / (8 * r));
+  return shareArc(arc, span.arc, tol - off, rounding, longest ** 2 / (8 * r));
 }
 
 /** Does a faceted run of one ring follow an arc of the other? */
-function followsArc(edges: EdgeLoop, arcs: EdgeLoop, tol: number, rounding: number): boolean {
-  return arcs.some(
-    (e) =>
-      e.t === "arc" &&
-      edges.some((_, i) =>
-        TRACE_SPANS.some((k) => 2 * k < edges.length && tracesArc(e.arc, edges, i, k, tol, rounding)),
-      ),
+function followsArc(edges: EdgeLoop, others: EdgeLoop, tol: number, rounding: number): boolean {
+  const arcs = others.flatMap((e) => (e.t === "arc" ? [e.arc] : []));
+  if (arcs.length === 0) return false;
+  const spans = edges.flatMap((_, i) =>
+    TRACE_SPANS.flatMap((k) => (2 * k < edges.length ? (spanAt(edges, i, k) ?? []) : [])),
   );
+  return spans.some((span) => arcs.some((arc) => tracesArc(arc, edges, span, tol, rounding)));
 }
 
 /** Rooms share a boundary run within a partition thickness. Ignore roundoff at a
