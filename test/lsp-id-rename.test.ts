@@ -353,10 +353,10 @@ describe("RM9.53: a rename that cannot be proved is refused with its reason", ()
 
   it("the id of any other element: out of scope here", () => {
     expect(refusal(BASE, "d1 on", "front")).toBe(
-      "only a room's or a wall's id can be renamed, and this is the id of a `door`",
+      "only the id of a room, of a wall or of an opening that another is measured from can be renamed, and this is the id of a `door`",
     );
     expect(refusal(BASE, "sofa1 sofa", "couch")).toBe(
-      "only a room's or a wall's id can be renamed, and this is the id of a `furniture`",
+      "only the id of a room, of a wall or of an opening that another is measured from can be renamed, and this is the id of a `furniture`",
     );
   });
 

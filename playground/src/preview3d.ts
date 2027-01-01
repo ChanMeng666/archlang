@@ -579,6 +579,7 @@ export function mountPreview3d(
     parkedTurn = undefined;
     play?.();
     turn?.();
+    walk.back();
   };
 
   const stop = () => {
@@ -868,6 +869,7 @@ export function mountPreview3d(
     window.__preview3dGl = gl;
     if (gl) watchContext(gl, next);
     clearLost();
+    walk.back();
     host.dataset.view = view;
     top.hidden = false;
     scrub.hidden = false;
