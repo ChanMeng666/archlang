@@ -2283,12 +2283,13 @@ dimensioned by its `R` leader alone. Every other side ends at the room's true ex
 included (an apse's round end, a stadium's two, a half disc's curved side), as does each side of
 an axis whose written vertices all lie on one line (a half disc on its diameter, a lens).
 
-**What reads the ring as a fine polygon.** Grids, adjacency, containment and overlap read the
+**What reads the ring as a fine polygon.** Grids, containment and overlap read the
 arc as chords at the absolute angles k · 7.5° about its centre (the angles of a `room circle`'s
-48-gon), between its exact ends, so two rooms either side of one curve share its vertices. The
-net area, the label pin and `W_ROOM_NOT_ENCLOSED` read the true curve. `W_BOUNDARY_NO_WALL` does
-not judge a curve two rooms share, as it does not judge a `room circle`'s: only their straight
-edges share a run. The chords stand at most 100 mm off the curve, the slack a room's containment
+48-gon), between its exact ends, so two rooms either side of one curve share its vertices.
+Room adjacency compares the arcs themselves. They must share a length of boundary within
+tolerance. A common endpoint alone does not count. Net area, the label pin and
+`W_ROOM_NOT_ENCLOSED` also read the true curve. `W_BOUNDARY_NO_WALL` checks only straight
+edges for a shared run. The chords stand at most 100 mm off the curve, the slack a room's containment
 allows: R ≤ 46,705 mm (100 / (1 − cos 3.75°)) for an arc of 7.5° or more. An arc past it is
 [`E_ROOM_ARC_SAG`](error-codes.md): write the curve as straight edges, or with a smaller radius.
 

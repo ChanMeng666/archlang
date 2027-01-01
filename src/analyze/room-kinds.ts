@@ -34,7 +34,10 @@ function shareArc(a: Arc, b: Arc, tol: number, rounding: number): boolean {
   const turn = 2 * Math.PI;
   const distance = Math.abs((a.start + a.sweep / 2 - (b.start + b.sweep / 2)) % turn);
   const reach = (Math.abs(a.sweep) + Math.abs(b.sweep)) / 2;
-  return reach - Math.min(distance, turn - distance) > 16 * Number.EPSILON + (offset + rounding) / Math.min(a.r, b.r);
+  // Bound the angle at a common endpoint using the centre offset as a chord.
+  const rMin = Math.min(a.r, b.r);
+  const angle = 2 * Math.asin(Math.min(1, offset / (2 * rMin)));
+  return reach - Math.min(distance, turn - distance) > angle + 16 * Number.EPSILON + rounding / rMin;
 }
 
 const chordRatio = 2 * Math.sin((ARC_STEP_DEG * Math.PI) / 360);
