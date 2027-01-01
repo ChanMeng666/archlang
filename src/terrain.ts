@@ -639,7 +639,9 @@ export function interiorWalls<W extends ProbedWall>(walls: readonly W[], rooms: 
       const p = line.at((from + t) / 2);
       const on = near.filter((r) => pointInPolygon(p.x, p.y, r.ring));
       const by = on.filter((r) => !r.far);
-      if (by.length === 0) return false;
+      // Past a body a room covered, one alongside with no room over it (the other leaf of a double wall)
+      // is crossed in the same way; on the wall's own line it is the building's edge, as it always was.
+      if (by.length === 0 && (on.length === 0 || layers === MAX_LINING_LAYERS)) return false;
       const next = layers && !by.some((r) => r.wall) ? maxOf(on.map((r) => (r.far ? r.far + 1 : 0))) : 0;
       if (next !== past) {
         if (!clear()) return false;

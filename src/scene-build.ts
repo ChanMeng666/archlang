@@ -1773,7 +1773,11 @@ export function drawScene(
   // they are outside the dimension reach and shift nothing.
   if (chrome.tables) {
     // A legend swatch's tint is read with the theme its element is drawn with (`SwatchThemes`).
-    const swatchThemes = { room: ctxFor("room").theme, outdoor: ctxFor("outdoor").theme };
+    const swatchThemes = {
+      room: ctxFor("room").theme,
+      outdoor: ctxFor("outdoor").theme,
+      furniture: ctxFor("furniture").theme,
+    };
     pushAll(nodes, sheetTableNodes(chrome.tables, theme, sizes, wording, swatchThemes));
   }
 

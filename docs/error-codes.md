@@ -1987,7 +1987,7 @@ level 2 { room at (0,0) size 3000x3000 }   # fixed: each level once
 
 **Cause.** A plan is either single-storey (no `level` block) or entirely made of them: anything that draws belongs to exactly one storey, so a room/wall/door/`for`/`strip`/component call at plan level next to a `level` block has no storey to belong to.
 
-**Fix.** Move the statement inside the `level` block it belongs to. Only settings (`units`/`grid`/`paper`/`scale`/`height`/`datum level`/`north`/`site`/`dims`/`title`/`axes`/`schedule`/`legend`/`notes`/`accTitle`/`accDescr`/`theme`/`style`/`sheet text`), `component`/`import` declarations, the plan-global `let`/`set`, a `keep stacked` or `keep site`, and a plan-level `section` mark stay outside — they apply to every level. A plan with `level` blocks takes no `strip`, beside them or inside one: write its rooms in the `level`, the first `at (x,y)` and each next one `right-of`, `left-of`, `below` or `above` the one before, with the same `gap`.
+**Fix.** Move the statement inside the `level` block it belongs to. Only settings (`units`/`grid`/`paper`/`scale`/`height`/`datum level`/`north`/`site`/`dims`/`title`/`axes`/`schedule`/`legend`/`notes`/`accTitle`/`accDescr`/`theme`/`style`/`sheet text`), `component`/`import` declarations, the plan-global `let`/`set`, a `keep stacked` or `keep site`, and a plan-level `section` mark stay outside — they apply to every level. A plan with `level` blocks takes no `strip`, beside them or inside one: write its rooms in the `level`, each with an `id`, the first `at (x,y)` and each next one `right-of`, `left-of`, `below` or `above` the one before, with the same `gap`.
 
 ```arch static
 plan "H" {
@@ -3562,7 +3562,7 @@ for i in 0..100 { for j in 0..100 { let x = i } }   # fixed: ten thousand iterat
 
 **Cause.** A `strip` block appears inside a component, a control-flow block, a `level`, or another `strip`. Strips place rooms and are only legal as direct plan-level statements of a plan with no `level` block.
 
-**Fix.** Move the `strip` to the plan body, alongside the other elements. A plan with `level` blocks takes no `strip`, beside them or inside one: write its rooms in the `level`, the first `at (x,y)` and each next one `right-of`, `left-of`, `below` or `above` the one before, with the same `gap`.
+**Fix.** Move the `strip` to the plan body, alongside the other elements. A plan with `level` blocks takes no `strip`, beside them or inside one: write its rooms in the `level`, each with an `id`, the first `at (x,y)` and each next one `right-of`, `left-of`, `below` or `above` the one before, with the same `gap`.
 
 ```arch static
 component c() { strip right at (0,0) gap 0 { … } }   # error: nested strip
@@ -6817,7 +6817,7 @@ room at (0,0) size 4000x3000
 
 **Cause.** Some symbols draw their own seats inside their footprint, which is the whole zone, seats included: a `dining_table`'s and a `meeting_table`'s chairs (one at each end, more along the sides), a `workstation`'s desk chairs along its two long sides, a `reception_desk`'s staff chair inside its L, and a `bar_counter`'s stools along its front. A separate `chair`, `office_chair`, `outdoor_chair` or `stool` (`barstool`) whose footprint overlaps one of those drawn seats, or stands within `seatTableReachMm` (600 mm) behind it where a second seat would be pulled up to the same place, is drawn twice. Which pieces draw seats, and where, is read off the seat layout each one's symbol is drawn by, so a seat at a side the symbol leaves free (a desk pod's end, a bar's back, a visitor's side of the reception desk) is never reported. Seat and piece must stand in the same room (or both in none). `seatTableReachMm: null` turns the rule off.
 
-**Fix.** Delete the separate seat if safe. The fix is for a single unnamed seat. It is withheld if deleting seats could break a `facing` reference or shift an automatic id onto a later written furniture id. Alternatively, keep the seats and draw the place with a piece that draws none of its own: a `table` for a dining or meeting table, a `desk` for a workstation, an `island` for a bar counter (a `counter` needs a wall behind it and clear floor where the stools stand). The fix is `maybe-incorrect`: which of the two is meant is the author's call.
+**Fix.** Delete the separate seat if safe. The fix is for a single unnamed seat. It is withheld if deleting seats could break a `facing` reference or shift an automatic id onto a later written furniture id. Alternatively, keep the seats and draw the place with a piece that draws none of its own: a `table` for a dining or meeting table or a bar counter, a `desk` for a workstation. For a bar, a `counter` needs a wall behind it and clear floor where the stools stand, and a long `island` draws a hob. The fix is `maybe-incorrect`: which of the two is meant is the author's call.
 
 ```arch static
 furniture dining_table at (0,0) size 1800x1000

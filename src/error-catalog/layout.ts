@@ -9,7 +9,7 @@ import { defineEntries, e } from "./entry.js";
 
 /** What `STRIP_PLACE` (`src/level-mix-fix.ts`) says, in full and here because the compile path does not hold the catalogue. */
 export const STRIP_LEVEL_FIX =
-  "A plan with `level` blocks takes no `strip`, beside them or inside one: write its rooms in the `level`, the first `at (x,y)` and each next one `right-of`, `left-of`, `below` or `above` the one before, with the same `gap`.";
+  "A plan with `level` blocks takes no `strip`, beside them or inside one: write its rooms in the `level`, each with an `id`, the first `at (x,y)` and each next one `right-of`, `left-of`, `below` or `above` the one before, with the same `gap`.";
 
 export const LAYOUT_ENTRIES = defineEntries({
   E_SEGMENT_SELECT: e(
