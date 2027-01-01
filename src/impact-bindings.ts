@@ -660,4 +660,30 @@ export class StoreyBindings {
     }
     return [...out.values()].sort((p, q) => cmp(p.name, q.name) || cmp(p.key, q.key));
   }
+
+  /**
+   * The first binding behind `names` that is given another way, whatever its value (RM9.917): `2000` and
+   * `W / 2` are one length until `W` changes. Two written numbers are no other way. `names` are the before
+   * side's, each with its name on the after side; `at` picks the scope they are read in on each side.
+   */
+  redefined(names: ReadonlyMap<string, string>, at: (s: TracedStorey) => ScopeAt | undefined): BindingPair | undefined {
+    const [x, y] = [this.a && at(this.a), this.b && at(this.b)];
+    const ps = x && this.A.trace.read(x, new Set(names.keys()));
+    const qs = y && this.B.trace.read(y, new Set(names.values()));
+    const todo = [...names].map(([was, is]) => this.all.pairOf(is, ps?.get(was)?.binding, qs?.get(is)?.binding));
+    const seen = new Set<BindingPair>();
+    for (const p of todo) {
+      if (seen.has(p) || (!p.a && !p.b)) continue;
+      seen.add(p);
+      if (!this.B.trace.spend(1)) return undefined;
+      const [was, is] = [p.a && readsOfBinding(p.a), p.b && readsOfBinding(p.b)];
+      if (this.all.rewritten(p) && (!was || !is || was.size + is.size > 0)) return p;
+      for (const [name, bs] of is ?? []) {
+        const as = [...(was?.get(name) ?? [])];
+        if (!this.B.trace.spend(1 + bs.size)) return undefined;
+        [...bs].forEach((b, i) => todo.push(this.all.pairOf(name, as[i], b)));
+      }
+    }
+    return undefined;
+  }
 }
