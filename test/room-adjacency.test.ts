@@ -1,6 +1,6 @@
 /** Room adjacency needs a shared boundary run, including on a curve. */
 import { expect, it } from "vitest";
-import { compile, describe, makeVirtualWorld, validateIntent } from "../src/index.js";
+import { compile, describe, feedbackForResult, makeVirtualWorld, validateIntent } from "../src/index.js";
 
 const pair = (a: string, b: string) => `plan "Pair" {
   units mm
@@ -28,10 +28,9 @@ it("excludes external and internal tangency in both directions", () => {
 });
 
 it("does not offer a shared wall for an unmet intent at a tangent", () => {
-  const result = validateIntent(
-    pair("circle at (0,0) radius 2000 uses living", "circle at (4000,0) radius 2000 uses bedroom"),
-    { adjacency: { requiredEdges: { "living-room": ["bedroom"] }, source: "join the rooms" } },
-  );
+  const source = pair("circle at (0,0) radius 2000 uses living", "circle at (4000,0) radius 2000 uses bedroom");
+  const brief = { adjacency: { requiredEdges: { "living-room": ["bedroom"] }, source: "join the rooms" } };
+  const result = validateIntent(source, brief);
   expect(result.assertions[0]!.contact).toEqual({
     kind: "no-shared-wall",
     a: "a",
@@ -39,6 +38,68 @@ it("does not offer a shared wall for an unmet intent at a tangent", () => {
     touch: "unmeasured",
     via: [],
   });
+  const [prompt] = feedbackForResult(result);
+  expect(prompt).toContain("Contact at a point was not measured");
+  expect(prompt).not.toContain("no door can join them directly");
+  expect(prompt).toContain("`door at (x,y) width <mm>`");
+  for (const width of [800, 900]) {
+    const door = prompt!.split("`")[1]!.replaceAll("(x,y)", "(2000,0)").replaceAll("<mm>", String(width));
+    const wall = "wall partition thickness 100 { (2000,-1200) (2000,1200) }";
+    const joined = source.replaceAll("}", `  ${wall}\n  ${door}\n}`);
+    expect(compile(joined).errors).toEqual([]);
+    expect(validateIntent(joined, brief).violations).toEqual([]);
+    check(joined, false);
+  }
+});
+
+it("allows for a rounded arc centre and charges its offset against the partition tolerance", () => {
+  const cap = "polygon (3536,-3536) arc (5000,0) radius 5000 cw (8000,0) (8000,-3536)";
+  check(pair("circle at (0,0) radius 5000", cap), true);
+  check(pair("circle at (0,0) radius 5000", cap), false, 0);
+  check(pair("circle at (0,0) radius 4801", cap), true);
+  check(pair("circle at (0,0) radius 4800", cap), false);
+});
+
+it("uses the same boundary rule for circles and pairs of semicircles", () => {
+  const forms = (x: number) => [
+    `circle at (${x},0) radius 2000`,
+    `polygon (${x - 2000},0) arc (${x + 2000},0) radius 2000 cw arc (${x - 2000},0) radius 2000 cw`,
+  ];
+  for (const a of forms(0)) {
+    for (const distance of [3999, 4000, 201, 200, 0.125, 0]) {
+      for (const b of forms(distance)) check(pair(a, b), distance <= 200);
+    }
+  }
+});
+
+it("recognises successive chords tracing the rim, in either direction", () => {
+  const rim = Array.from({ length: 48 }, (_, i) => {
+    const angle = (i * Math.PI) / 24;
+    return `(${(2000 * Math.cos(angle)).toFixed(9)},${(2000 * Math.sin(angle)).toFixed(9)})`;
+  });
+  const circle = "circle at (0,0) radius 2000";
+  check(pair(circle, `polygon ${rim.join(" ")}`), true);
+  check(pair(circle, `polygon ${rim.slice().reverse().join(" ")}`), true);
+  check(pair(circle, `polygon ${rim.join(" ")}`), false, 4);
+  check(pair(circle, `polygon ${rim[0]} ${rim[1]} (3000,0)`), false);
+});
+
+it("does not turn a split tangent into a faceted rim", () => {
+  check(
+    pair("circle at (0,0) radius 2000", "polygon (2000,-0.01) (2000,0) (2000,0.01) (3000,1000) (3000,-1000)"),
+    false,
+  );
+});
+
+it("keeps decimal arcs meeting at one endpoint separate after translation", () => {
+  check(
+    pair(
+      "polygon (20000000.1,9998999.85) arc (20001000.45,10000000.2) radius 1000.35 cw (20000000.1,10000000.2)",
+      "polygon (20001000.45,10000000.2) arc (20000000.1,10001000.55) radius 1000.35 cw " +
+        "(20000000.1,10001200.62) (20001200.52,10001200.62) (20001200.52,10000000.2)",
+    ),
+    false,
+  );
 });
 
 it("excludes a straight tangent parallel to a tessellation chord", () => {

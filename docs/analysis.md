@@ -86,7 +86,7 @@ matter — run it yourself for the full object):
 | `rooms[].net_area_m2` | **net internal** area in m², rounded to 2 dp: the floor no wall stands on — the room's own shape less every part of it a wall's band covers, each band as the drawing draws it (faces, an end that nothing meets flush at its last point and a square cap at any other, mitred joints and corners of two straight walls, true arcs; openings not cut). A wall on the edge takes half of itself, a wall standing on the floor takes what it stands on. Always `<= area_m2`, and equal to it when no wall touches the room. Computed exactly in closed form, or **absent** when it cannot be, or when the storey has spent its net-area total (a count per storey, rooms in element order; then `totals.net_floor_area_m2` is absent too). This is the figure to quote as a room's floor area (rule: [ADR 0027](adr/0027-net-internal-area.md)) |
 | `rooms[].floor_polygon` | the room's floor as a closed ring: a rectangle's four corners, or the polygon's own vertices. This — not `bbox` — is the room's shape |
 | `rooms[].bbox` | the room's **vertex extent**. For a polygon room it is the box the ring fits in, which is bigger than the floor |
-| `rooms[].adjacent` | ids of rooms whose walls touch this one within tolerance (a shared corner alone doesn't count) |
+| `rooms[].adjacent` | ids of rooms sharing a length of boundary within tolerance (a point alone does not count) |
 | `rooms[].adjacent_omitted` | **Present only when the room's adjacency list could not be completed.** `"budget"` means the next measurement would exceed the storey's 5,000,000 steps (about 94 overlapping round rooms reach this limit). `"plan-budget"` means it would exceed the 20,000,000 steps shared across all storeys. In either case, `adjacent: []` leaves adjacency unknown. `describe()` measures storeys lowest first and rooms in element order. The top-level summary reuses the lowest storey's lists. `--level` filters the result without resetting either budget. |
 | `doors[].instance` / `windows[].instance` / `openings[].instance` | the name of the [placed instance](#instances--the-composition-as-facts-v122) that created the element, including the full path for a nested placement (such as `east.inner`). Absent on a plan-level element, even if its wall belongs to an instance. |
 | `doors[].between` / `openings[].between` | the one or two spaces the connector joins. The [access graph](#the-access-graph) distinguishes the outside from a room whose id is `exterior`. On a wall at least twice as thick as the contact tolerance (400 mm by default), the centre and jamb probes read the floor 1 mm past each face. On thinner walls they stand one wall thickness from the centreline. On a thick wall, if the centre misses the floor on one side but the clear span covers just one room there, that room counts if the opening centre touches its edge within the original tolerance. See [how ties are resolved](#the-access-graph) |
@@ -214,17 +214,23 @@ rooms either side of one curve cut it at the same canonical vertices; where one 
 vertex the other lacks (a curve split at an arbitrary point), they can overlap by up to that
 sagitta along it, and the room-overlap check holds such a pair to it.
 
-**Where curves meet.** Two rooms are `adjacent` when they share a boundary run.
-Two concentric arcs share a run where their angles overlap along a positive length
-and their radii differ by at most the adjacency tolerance.
-A circle can share part of its rim with an arc-edged room. Two circles tangent at
-one point, or a circle tangent to a straight wall, share no such run.
-If two circular rooms cross and their floors overlap, the test for parallel runs
-within tolerance still uses their polygonal rings.
+**Where curves meet.** Two rooms are `adjacent` when they share a length of boundary
+within the adjacency tolerance. Overlapping floor areas alone do not qualify.
+A `circle` and a ring drawn with two semicircles follow the same rule. Two arcs
+must overlap in angle beyond the uncertainty in their endpoints. The distance
+between their centres plus the difference in their radii must fit within the
+tolerance. This allows for a centre that shifts when an author rounds a vertex.
+An internal or external tangency alone does not count.
+
+A polygon can trace the curve with two or more consecutive inscribed chords.
+Each chord must span at most 7.5° and its midpoint must lie inside the rim by
+a measurable distance within tolerance. A straight tangent, even one split
+into several edges, does not follow the rim.
 
 A door at a tangent point can still connect the rooms. It appears in
 `describe().doors[].between` and carries reachability, as it does for the
-aquarium's rotunda (ADR 0005).
+aquarium's rotunda (ADR 0005). When an intent check could not measure point
+contact, its prompt leaves the door position for the author to check.
 
 ## The sheet
 

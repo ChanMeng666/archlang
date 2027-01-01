@@ -2,12 +2,12 @@
  * What a room is used for and which rooms touch, for `lint()` and `describe()`.
  * Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this.
  */
-import { distanceBetween } from "../algebra/coordinates.js";
+import { distanceBetween, midpointOf } from "../algebra/coordinates.js";
 import type { UseKind } from "../ast.js";
 import { overlap1d } from "../geometry/rect.js";
-import type { Arc } from "../geometry/arc.js";
+import { ARC_STEP_DEG, type Arc, arcContainsRay, distPointToArc } from "../geometry/arc.js";
+import type { Edge, EdgeLoop } from "../geometry/band.js";
 import { collinearOverlapLength, VERTEX_EPS } from "../geometry/polygon.js";
-import { ringsAdjacent } from "../geometry/rings-adjacent.js";
 import { namesOpenAir } from "../vocabulary-match.js";
 import { floorEdges, type RoomBox } from "./rooms.js";
 import { nameOrId } from "../element-name.js";
@@ -21,23 +21,45 @@ export const openAir = (room: RoomName, context?: "headroom"): boolean =>
 /** Does the room read as open to the sky (a terrace, a yard)? */
 export const isOpenAir = (room: RoomName): boolean => openAir(room);
 
-/** Parallel curves are concentric. The partition tolerance applies across their radii.
- * The sweeps overlap when their midpoints are closer around the circle than the sum
- * of their half widths. This works across the angle seam and in either direction. */
-function shareArc(a: Arc, b: Arc, tol: number): boolean {
+/** A centre offset and a radius difference spend the same partition tolerance.
+ * Count a full circle as one sweep, with no special case for crossing floors. */
+function shareArc(a: Arc, b: Arc, tol: number, rounding: number): boolean {
   const offset = distanceBetween(a.center, b.center);
-  if (Math.abs(a.r - b.r) > tol || offset > VERTEX_EPS) return false;
+  const gap = Math.abs(a.r - b.r);
+  if (gap + (offset <= rounding ? 0 : offset) > tol) return false;
+  // External separation and either kind of tangency cannot supply a run.
+  if (offset >= a.r + b.r - rounding || (offset > rounding && Math.abs(offset - gap) <= rounding)) return false;
+  // Compare sweep midpoints around the seam. Allow for both centre solves and
+  // the precision of the original coordinates when two endpoints coincide.
   const turn = 2 * Math.PI;
   const distance = Math.abs((a.start + a.sweep / 2 - (b.start + b.sweep / 2)) % turn);
   const reach = (Math.abs(a.sweep) + Math.abs(b.sweep)) / 2;
-  // Allow for rounding of the angles and the two independent centre solves.
-  return reach - Math.min(distance, turn - distance) > 16 * Number.EPSILON + offset / Math.min(a.r, b.r);
+  return reach - Math.min(distance, turn - distance) > 16 * Number.EPSILON + (offset + rounding) / Math.min(a.r, b.r);
 }
 
-/** Only a circular room has a single edge, its full turn. */
-function circleOf(box: RoomBox): Arc | undefined {
-  const edge = box.edges?.length === 1 ? box.edges[0] : undefined;
-  return edge?.t === "arc" ? edge.arc : undefined;
+const chordRatio = 2 * Math.sin((ARC_STEP_DEG * Math.PI) / 360);
+
+/** Both endpoints lie on the rim. The midpoint must fall inside it by a
+ * measurable amount, even when a tangent has been split into short edges. */
+function inscribed(arc: Arc, edge: Edge, tol: number): boolean {
+  if (edge.t !== "line") return false;
+  const { a, b } = edge;
+  if (distanceBetween(a, b) > arc.r * chordRatio + VERTEX_EPS) return false;
+  const mid = midpointOf(a, b);
+  const sag = arc.r - distanceBetween(mid, arc.center);
+  return (
+    sag > VERTEX_EPS &&
+    sag <= tol &&
+    arcContainsRay(arc, mid) &&
+    distPointToArc(a, arc) <= VERTEX_EPS &&
+    distPointToArc(b, arc) <= VERTEX_EPS
+  );
+}
+
+/** A faceted trace follows the rim through successive inscribed chords.
+ * A single straight edge, even one parallel to a chord, cannot establish that. */
+function tracesArc(arc: Arc, edges: EdgeLoop, i: number, tol: number): boolean {
+  return inscribed(arc, edges[i]!, tol) && inscribed(arc, edges[(i + 1) % edges.length]!, tol);
 }
 
 /** Rooms share a boundary run within a partition thickness. Ignore roundoff at a
@@ -46,24 +68,18 @@ export function roomsAdjacent(a: RoomBox, b: RoomBox, tol: number): boolean {
   const scale = Math.max(Math.abs(a.x), Math.abs(a.y), a.w, a.h, Math.abs(b.x), Math.abs(b.y), b.w, b.h);
   const rounding = 8 * Number.EPSILON * scale;
   if (a.poly || b.poly) {
-    const p = circleOf(a);
-    const q = circleOf(b);
-    if (p && q && a.poly && b.poly) {
-      const d = distanceBetween(p.center, q.center);
-      const gap = Math.abs(p.r - q.r);
-      if (d === 0) return gap <= tol;
-      // Crossing circles have overlapping floors. Preserve their existing test for
-      // parallel runs within the partition tolerance. Neither tangency crosses.
-      return d > gap + rounding && d < p.r + q.r - rounding && ringsAdjacent(a.poly, b.poly, tol);
-    }
-    // A chord can run parallel to a tangent, or miss a shared subarc entirely.
     // The ring pairs charged by describe cover every pair of exact edges.
+    const edgesA = floorEdges(a);
     const edgesB = floorEdges(b);
-    for (const x of floorEdges(a)) {
-      for (const y of edgesB) {
-        if (x.t === "line" && y.t === "line") {
-          if (collinearOverlapLength(x.a, x.b, y.a, y.b, tol) > rounding) return true;
-        } else if (x.t === "arc" && y.t === "arc" && shareArc(x.arc, y.arc, tol)) return true;
+    for (let i = 0; i < edgesA.length; i++) {
+      const x = edgesA[i]!;
+      for (let j = 0; j < edgesB.length; j++) {
+        const y = edgesB[j]!;
+        if (x.t === "arc") {
+          if (y.t === "arc" ? shareArc(x.arc, y.arc, tol, rounding) : tracesArc(x.arc, edgesB, j, tol)) return true;
+        } else if (y.t === "arc") {
+          if (tracesArc(y.arc, edgesA, i, tol)) return true;
+        } else if (collinearOverlapLength(x.a, x.b, y.a, y.b, tol) > rounding) return true;
       }
     }
     return false;
