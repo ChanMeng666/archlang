@@ -75,6 +75,15 @@ describe("a wall that reaches the host by its square end only", () => {
       const d = compile(src).diagnostics.find((x) => x.code === "W_DOOR_OFF_WALL")!;
       expect(d.fixes ?? []).toEqual([]);
     }
+    // Nor does the one for a position past the wall's end.
+    const past = (y: number) =>
+      compile(
+        plan(
+          `wall id=n exterior thickness 300 { (0,0) (6000,0) }\nwall partition thickness 120 { (5500,${y}) (5500,3000) }\ndoor on n at 7000 width 800`,
+        ),
+      ).diagnostics.find((x) => x.code === "E_ATTACH_POS_RANGE")!.fixes!;
+    expect(past(400)[0]!.edits[0]!.newText).toBe("on n at 5600");
+    expect(past(200)[0]!.edits[0]!.newText).toBe("on n at 4890");
     const clear = compile(off(260)).diagnostics.find((x) => x.code === "W_DOOR_OFF_WALL")!;
     expect(clear.fixes!.map((f) => f.applicability)).toEqual(["machine-applicable"]);
   });

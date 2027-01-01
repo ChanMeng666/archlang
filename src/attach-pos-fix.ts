@@ -2,7 +2,7 @@
 import type { OpeningAttach, Point } from "./ast.js";
 import { percentOf, refusedArcs, straightTrack } from "./attach.js";
 import type { FixSuggestion } from "./diagnostics.js";
-import { tryChargeAdvice } from "./expr.js";
+import { DIAGNOSTIC_STEPS, tryChargeAdvice } from "./expr.js";
 import { segmentDirAt, segmentLength, segmentPointAlong, type WallSegment } from "./geometry.js";
 import { jambsFit } from "./geometry/arc.js";
 import {
@@ -78,7 +78,7 @@ function bodiesOn(host: WallSegment, all: readonly WallSegment[], voided: Readon
 /**
  * The last word on attaching an opening `o` whose point was off its wall at `at`, `half` its length either way
  * along `run` (RM9.704): `null` where a wall stands in the way, and a note for the edit's title, which a person
- * then confirms, where a column of the group stands in the doorway's approach. Empty where neither does. A
+ * then confirms, where a column of the group stands in the doorway's approach or the steps to look ran out. Empty where neither does. A
  * column a placed component draws is not in the group, and is not seen.
  */
 attachPosFix.stands = (
@@ -90,7 +90,8 @@ attachPosFix.stands = (
   walls: readonly RWall[],
   own: readonly ResolvedElement[],
 ): string | null => {
-  if (!tryChargeAdvice(BODY_STEPS * all.length + own.length)) return null;
+  const cost = BODY_STEPS * all.length + own.length;
+  if (cost > DIAGNOSTIC_STEPS && !tryChargeAdvice(cost)) return ", not checked for a wall or a column in the way";
   const c = alongHost(run, at);
   if (!run.arc && (c === undefined || !clearAt(c, half, bodiesOn(run, all, openBoundaryIds(walls))))) return null;
   if (o.kind === "window" || (o.kind === "door" && o.doorKind === "garage")) return "";
