@@ -230,7 +230,10 @@ past the front's, both read for the same obstacle; a move one way keeps an obsta
 is read whole along the move and not by the part inside. Obstacles are those of the strips, and a touch leaves
 it clear. It is a rectangle and not a quarter circle, so it joins the two strips without a step. The code is
 `W_FURN_CLEAR_SIDES`, once for a piece, for the worse corner, and a hint gives the direction, because only that one
-is enough. An obstacle the front or side warning of the same piece names is not named again.
+is enough. An obstacle the front or side warning of the same piece names is not named again. The
+hint says to move a piece only when it is clear where it would stand: not in a wall, another piece, another room or a
+zone someone keeps clear, and no `facing` has to turn. Otherwise it gives the distance and the direction alone. It
+never says to move a wall, a door or a column.
 
 `clear corners allow <kind>` lets a kind stand there. An `allow` belongs to the zone it follows, so one on `front` or a
 side does not reach a corner, nor the reverse: joined, they would let a side's `allow chair` hide a chair in the

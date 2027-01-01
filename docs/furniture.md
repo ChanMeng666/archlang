@@ -170,7 +170,7 @@ furniture wardrobe against bed.right clear front 600
   deep as its side and the front. It needs `clear front` and a side. Nothing asks for it by default. A chair
   beyond the foot and to the side stands in neither strip, and only `clear corners` finds it. The warning is
   `W_FURN_CLEAR_SIDES`, once for a piece, for the worse corner. It gives the shortest straight move that clears
-  the corner, and the hint says which way. It does not name again what the front or the side already reports.
+  the corner, and the hint says which way. It tells you to move a piece only where that piece would fit. It does not name again what the front or the side already reports.
   An `allow` on the front or the sides does not reach the corners: write `clear corners allow bench` for a bench
   that is longer than the bed is wide.
 - **`allow <kind> [within <mm>]`** after a `clear` zone names a kind of piece that may stand in it, such

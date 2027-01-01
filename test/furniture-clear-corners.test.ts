@@ -91,13 +91,16 @@ suite("the page's table: what is in the square beside the foot", () => {
     expect(shorts(src)).toEqual([0, 450]);
     expect(clears(src).map((d) => d.message)).toEqual([expect.stringContaining("a door's swing is 450 mm inside it")]);
     expect(clears(src.replace(" clear corners", ""))).toEqual([]);
-    // Either move of the hint clears it: the door goes down its wall, or the bed up.
+    // The bed stands against its wall, so no move is offered: only how far in the swing is.
     expect(clears(src)[0]!.hints).toEqual([
-      'Move the swing of door "d" 450 mm down the page or "bed" 450 mm up the page, or drop `clear corners` on "bed" if that corner may be used.',
+      'Free that corner of the swing of door "d", whose shortest way out is 450 mm down the page, or drop `clear corners` on "bed" if that corner may be used.',
     ]);
     expect(inCorner(src.replace("(6000,2900)", "(6000,3350)"))).toEqual([]);
     expect(inCorner(src.replace("(6000,2900)", "(6000,3349)"))).toHaveLength(1);
-    expect(inCorner(src.replace("(3600,150)", "(3600,-300)"))).toEqual([]);
+    // With floor behind it, the bed is what moves.
+    const off = src.replace("(3600,150)", "(3600,650)").replace("(6000,2900)", "(6000,3400)");
+    expect(clears(off)[0]!.hints![0]).toMatch(/^Move "bed" 450 mm up the page, away from the swing of door "d", or/);
+    expect(clears(off.replace("(3600,650)", "(3600,200)"))).toEqual([]);
   });
 
   it("a bench across the foot goes forward, though less would take its end out sideways", () => {
@@ -370,18 +373,19 @@ suite("what stands there", () => {
       "up the page",
     ],
     ["a column", "  column id=p at (4200,2250) size 200x200", 300, "a column", "left"],
-  ])("%s: either may move, a column only by the bed", (_, line, short, prose, way) => {
+  ])("%s: only the bed is moved, and only where it fits", (_, line, short, prose, way) => {
     const src = room(`${bed()}\n${line}`);
     expect(shorts(src)).toEqual([0, short]);
     const [d, ...rest] = clears(src);
     expect(rest).toEqual([]);
     expect(d!.message).toContain(`${prose} is ${short} mm inside it`);
-    const other = { left: "right", "up the page": "down the page" }[way]!;
-    const back = `"bed" ${short} mm ${way}`;
-    expect(d!.hints![0]).toMatch(
-      line.includes("column")
-        ? `Move ${back}, away from column "p", or drop`
-        : `Move wall "p" ${short} mm ${other} or ${back}, or drop`,
+    const out = way === "left" ? "right" : "down the page";
+    const it = line.includes("column") ? 'column "p"' : 'wall "p"';
+    // Up the page is the wall behind the bed.
+    expect(d!.hints![0]).toContain(
+      way === "left"
+        ? `Move "bed" ${short} mm left, away from ${it}, or drop`
+        : `Free that corner of ${it}, whose shortest way out is ${short} mm ${out}, or drop`,
     );
     const [dx, dy] = way === "left" ? [1, 0] : [0, 1];
     const shifted = (by: number) =>
@@ -400,11 +404,95 @@ suite("what stands there", () => {
       bare(`  furniture id=bed bed at (${-n},0) size 900x2000 ${ALL}
   wall id=p partition thickness 100 { (1420,2060) (1500,3500) }`);
     const [d] = clears(src(0));
-    const by = Number(/^Move wall "p" \d+ mm right or "bed" (\d+) mm left, or/.exec(d!.hints![0]!)![1]);
+    const by = Number(/^Move "bed" (\d+) mm left, away from wall "p", or/.exec(d!.hints![0]!)![1]);
     expect(by - facts(src(0)).corners!.right!.short).toBeGreaterThanOrEqual(0);
     expect(by - facts(src(0)).corners!.right!.short).toBeLessThan(1);
     expect(inCorner(src(by))).toEqual([]);
     expect(inCorner(src(by - 1))).toHaveLength(1);
+  });
+
+  it.each([
+    ["into a wall", "", piece("c", "chair", 3800, 2200), "size 6000x5000", "size 6000x3200"],
+    ["into another piece", piece("t", "table", 3700, 3000, 800, 800), piece("c", "chair", 3800, 2200), "", ""],
+    [
+      "through a wall",
+      "  wall id=p partition thickness 50 { (0,2775) (6000,2775) }\n  room id=r2 at (0,2775) size 6000x2225",
+      piece("c", "chair", 3800, 2300).replace(" in r", ""),
+      "size 6000x5000",
+      "size 6000x2775",
+    ],
+    [
+      "into a zone another piece keeps clear",
+      "  furniture id=sofa sofa at (3300,3950) size 2200x800 rotate 180 in r clear front 700",
+      piece("c", "chair", 3800, 2200),
+      "",
+      "",
+    ],
+    [
+      "where a `facing` looks at it",
+      "  furniture id=tv tv_unit at (3400,4500) size 1200x300 facing c",
+      piece("c", "chair", 3800, 2200),
+      "",
+      "",
+    ],
+    [
+      "by hand, when `against` placed it",
+      "  wall id=p partition thickness 50 { (3700,2100) (4600,2100) }",
+      "  furniture id=c chair against wall p offset 400 side left size 450x450",
+      "",
+      "",
+    ],
+  ])("does not say to move the piece %s", (_, other, chair, from, to) => {
+    const src = room(`${bed()}\n${other}\n${chair}`)
+      .replace(from, to)
+      .replace(to.includes("3200") ? "6000,5000) (0,5000" : "", to.includes("3200") ? "6000,3200) (0,3200" : "")
+      .replace(to.includes("3200") ? "(0,4000)" : "", to.includes("3200") ? "(0,2600)" : "");
+    const hint = clears(src).find((d) => d.message.includes("chair is"))!.hints![0]!;
+    expect(hint).not.toContain('Move "c"');
+    expect(hint).toMatch(/^Free that corner of "c", whose shortest way out is \d+ mm [a-z ]+, or drop/);
+  });
+
+  it("a move it offers, pasted back, clears the corner and warns of nothing new", () => {
+    const next = rng(23);
+    const loud = (src: string) =>
+      lint(src)
+        .filter((d) => /^W_(FURN|FURNITURE|SWING|WINDOW|DOOR)/.test(d.code!))
+        .map((d) => `${d.code} ${d.message}`);
+    const seen = { c: 0, bed: 0, free: 0 };
+    for (let i = 0; i < 120; i++) {
+      const turn = next(0, 3) * 90;
+      const [w, h] = turn % 180 ? [2000, 1500] : [1500, 2000];
+      const [bx, by] = [next(9, 30) * 100, next(9, 22) * 100];
+      // About the bed, where its corners are.
+      const near = (from: number, size: number) =>
+        next(0, 1) ? from + size + next(0, 7) * 100 : Math.max(200, from - next(1, 10) * 100);
+      const [x, y, px, py] = [near(bx, w!), near(by, h!), near(bx, w!), near(by, h!)];
+      const at = (bedAt: string, c: string) =>
+        room(
+          `  furniture double_bed id=bed at ${bedAt} size ${w}x${h} rotate ${turn} in r ${ALL}\n  furniture id=c chair at ${c} size 450x450 in r\n  column id=p at (${px},${py}) size 200x200`,
+        );
+      const src = at(`(${bx},${by})`, `(${x},${y})`);
+      const [d] = lint(src).filter((q) => q.message.includes(" corner between "));
+      if (!d) continue;
+      const m = /^Move "(c|bed)" (\d+) mm (left|right|up|down)/.exec(d.hints![0]!);
+      if (!m) {
+        seen.free++;
+        continue;
+      }
+      const n = Number(m[2]);
+      const [dx, dy] = { left: [-n, 0], right: [n, 0], up: [0, -n], down: [0, n] }[m[3]!]!;
+      const after =
+        m[1] === "c" ? at(`(${bx},${by})`, `(${x + dx!},${y + dy!})`) : at(`(${bx + dx!},${by + dy!})`, `(${x},${y})`);
+      seen[m[1] as "c" | "bed"]++;
+      const was = new Set(loud(src));
+      expect(loud(after), after).not.toContain(`${d.code} ${d.message}`);
+      // What stood second in the corner may now be named; nothing else may.
+      expect(
+        loud(after).filter((q) => !was.has(q) && !q.includes(" corner between ")),
+        `${src}\n${d.hints![0]}`,
+      ).toEqual([]);
+    }
+    expect(Math.min(seen.c, seen.bed, seen.free), JSON.stringify(seen)).toBeGreaterThan(3);
   });
 
   it("rounds a fraction up, and up again to the plan's grid", () => {
@@ -571,7 +659,6 @@ suite("the readers", () => {
   });
 
   it("the editor offers the word", () => {
-    const src = room(`${bed("clear front 750 clear ")}`);
     const labels = (clear: string, after = clear) => {
       const src = room(bed(clear));
       return completion(src, src.indexOf(after) + after.length).map((i) => i.label);

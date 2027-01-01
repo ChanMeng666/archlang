@@ -25,6 +25,7 @@ import {
   measureCorner,
   obstacleOf,
 } from "../../furniture-corners.js";
+import type { Point } from "../../ast.js";
 import type { WallSegment } from "../../geometry.js";
 import { VERTEX_EPS } from "../../geometry/polygon.js";
 import { type BBox, mergedLength, overlap1d } from "../../geometry/rect.js";
@@ -32,6 +33,7 @@ import {
   type Axis,
   type DeclaredObstacle,
   clearWorldOf,
+  type DeclaredWorld,
   facingTurn,
   frontOf,
   frontRayHit,
@@ -84,6 +86,25 @@ function obstaclePhrase(o: DeclaredObstacle, ctx: LintContext): { prose: string;
 /** Round a move up to whole grid steps so snapping preserves the requested clearance. */
 const gridMove = (by: number, grid: number): number => (grid > 0 ? Math.ceil(by / grid - 1e-9) * grid : by);
 
+/** Where `piece` stands moved `distance` along `u`, when it can be written so and is clear there, in its room. */
+function movedTo(
+  ctx: LintContext,
+  piece: RFurniture,
+  u: Axis,
+  distance: number,
+  clear: ReturnType<typeof offsetSearch>["clear"],
+): BBox | undefined {
+  if (piece._placement !== undefined && piece._placement !== "absolute") return;
+  const fr = rectOf(piece);
+  const moved = { ...fr, x: fr.x + u.x * distance, y: fr.y + u.y * distance };
+  const room = piece.room && ctx.roomRects.get(piece.room);
+  if (room) {
+    if (room.poly) chargeSteps(8 * room.poly.length);
+    if (!rectInRoomBox(moved, room)) return;
+  }
+  if (clear(moved, piece)) return moved;
+}
+
 /** Check the proposed move in the declaring piece's frame, including a possible grid snap. */
 function moveBackHint(
   ctx: LintContext,
@@ -92,24 +113,60 @@ function moveBackHint(
   by: number,
   clear: ReturnType<typeof offsetSearch>["clear"],
 ): string | undefined {
-  if (piece._placement !== undefined && piece._placement !== "absolute") return;
   const { u } = frontOf(rectOf(f), f.rotate ?? 0);
   const distance = gridMove(by, ctx.ir.grid);
-  const fr = rectOf(piece);
-  const moved = { ...fr, x: fr.x - u.x * distance, y: fr.y - u.y * distance };
-  const room = piece.room && ctx.roomRects.get(piece.room);
-  if (room) {
-    if (room.poly) chargeSteps(8 * room.poly.length);
-    if (!rectInRoomBox(moved, room)) return;
-  }
-  if (clear(moved, piece)) return `Move "${piece.id}" back ${pasted(distance)} mm toward the back of "${f.id}".`;
+  if (movedTo(ctx, piece, { x: -u.x, y: -u.y } as Axis, distance, clear))
+    return `Move "${piece.id}" back ${pasted(distance)} mm toward the back of "${f.id}".`;
 }
 
-/** A move along `way` on the page, as a hint says it; `back` is the opposite one. */
-const moveWords = (way: Axis, back: boolean): string => {
-  const sign = back ? -1 : 1;
-  return way.x !== 0 ? (way.x * sign > 0 ? "right" : "left") : way.y * sign > 0 ? "down the page" : "up the page";
+/** Pays from the step meter the caller runs under. */
+const METERED: StoreyAllowance = {
+  refused: new Set(),
+  take(steps) {
+    chargeSteps(steps);
+    return true;
+  },
 };
+
+/** Has every zone and corner `g` declares its depth in `world`? */
+const zonesFree = (g: RFurniture, world: DeclaredWorld): boolean =>
+  CLEAR_ZONES.every((zone) => {
+    const depth = g._clear?.[zone];
+    return depth === undefined || measureClear(g, zone, depth, world, METERED, METERED)!.measured >= depth;
+  }) && clearCorners(g).every((c) => measureCorner(c, g, world, METERED)!.short === 0);
+
+/** Can `piece` be moved so? Not into a wall, a piece, another room or a zone someone keeps clear, its own
+ *  included, and not where a `facing` would have to turn. */
+function canMove(
+  ctx: LintContext,
+  piece: RFurniture,
+  u: Axis,
+  distance: number,
+  world: DeclaredWorld,
+  clear: ReturnType<typeof offsetSearch>["clear"],
+): boolean {
+  const { furniture } = ctx;
+  chargeSteps(3 * furniture.length + ctx.rooms.length);
+  if (piece._facing !== undefined || furniture.some((g) => g._facing === piece.id)) return false;
+  const moved = movedTo(ctx, piece, u, distance, clear);
+  if (!moved) return false;
+  const [was, is] = [rectOf(piece), moved].map((b) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 })) as [Point, Point];
+  for (const { id } of ctx.rooms) {
+    const box = ctx.roomRects.get(id);
+    if (box?.poly) chargeSteps(2 * box.poly.length);
+    if (box && pointInRoomBox(was, box) !== pointInRoomBox(is, box)) return false;
+  }
+  const there = { ...piece, at: { x: moved.x, y: moved.y } };
+  const alone = { furniture: [there], segments: [], swings: [], columns: [] };
+  return (
+    furniture.every((g) => g === piece || !g._clear || zonesFree(g, alone)) &&
+    (!piece._clear || zonesFree(there, { ...world, furniture: world.furniture.filter((g) => g !== piece) }))
+  );
+}
+
+/** A move along `u` on the page, as a hint says it. */
+const moveWords = (u: Axis): string =>
+  u.x !== 0 ? (u.x > 0 ? "right" : "left") : u.y > 0 ? "down the page" : "up the page";
 
 /** Where each zone is, in a warning. */
 const ZONE_PHRASE = { front: "in front", sides: "at each side", left: "on its left", right: "on its right" } as const;
@@ -206,22 +263,30 @@ export const furnClearDeclared: LintRule = {
         const short = Math.max(1, Math.ceil(worst.short - VERTEX_EPS));
         const distance = pasted(gridMove(short, ir.grid));
         const [side, ahead] = [pasted(corner.beside.depth), pasted(corner.ahead.depth)];
-        // Only one direction is enough, and the piece may go the other way instead. Whether a column can move is
-        // not in the plan, so only the piece is offered.
-        const back = `"${f.id}" ${distance} mm ${moveWords(way, true)}`;
-        const there = `${o.hint} ${distance} mm ${moveWords(way, false)}`;
-        const move =
-          by.kind === "furniture"
-            ? `Move ${there}`
-            : by.kind === "column"
-              ? `Move ${back}, away from ${o.hint}`
-              : `Move ${there} or ${back}`;
+        // Only one direction is enough. A move is offered once it is known to fit; whether a wall, a door or a
+        // column can move is not in the plan, so for those only the piece is.
+        const move = (piece: RFurniture, back: boolean): string | undefined => {
+          if (stopped) return;
+          const u = back ? ({ x: -way.x, y: -way.y } as Axis) : way;
+          const fit = drawStorey(ctx.building.planSteps, spent, () => {
+            search ??= offsetSearch(ctx);
+            return canMove(ctx, piece, u, gridMove(short, ir.grid), world, search.clear);
+          });
+          spent += fit.spent;
+          if (fit.stop) stopped = true;
+          else if (fit.value)
+            return `Move "${piece.id}" ${distance} mm ${moveWords(u)}${back ? `, away from ${o.hint}` : ""}`;
+        };
+        const hint =
+          (by.kind === "furniture" ? move(by.piece, false) : undefined) ??
+          move(f, true) ??
+          `Free that corner of ${o.hint}, whose shortest way out is ${distance} mm ${moveWords(way)}`;
         out.push({
           severity: "warning",
           code: "W_FURN_CLEAR_SIDES",
           ...at(f),
           message: `The ${pieceName(f)}${inRoomPhrase(f, ctx)} needs the ${side} by ${ahead} mm corner between its front and its ${corner.side} clear, but ${o.prose} is ${short} mm inside it.`,
-          hints: [`${move}, or drop \`clear corners\` on "${f.id}" if that corner may be used.`],
+          hints: [`${hint}, or drop \`clear corners\` on "${f.id}" if that corner may be used.`],
         });
       }
     }
