@@ -366,7 +366,7 @@ parse + resolve + lint, no render (is it valid & sound?)
 | `--strict, --fail-on-warning` | unexpected warnings fail too (exit 2) |
 | `--hide-expected` | omit warnings matched by expect and count them (--json: hidden_expected). Totals and exit status stay the same |
 | `--graph <graph.json>` | also check which rooms the plan joins, by a door or a cased opening or, between storeys, a stair or lift, against an intended graph (bare dict or {input_graph:{…}}); write L1/hall for a repeated id. A mismatch, a shared label or a connection back to the same room fails the check (exit 2). Use an id from graph.ambiguous_rooms[].write or remove the self-connection listed in graph.self_connections |
-| `--intent <intent.json>` | gate the plan against a brief's intent JSON; a failing gating assertion (room count/existence/area/windows) → exit 2. Adjacency/reachability score but never gate. Composes with --graph. |
+| `--intent <intent.json>` | gate the plan against a brief's intent JSON; a failing gating assertion (room count/existence/area/dimensions, total or gross area, fixture counts, windows, or one of these that cannot be measured) → exit 2. Adjacency/reachability score but never gate. Composes with --graph. |
 | `--feedback` | with --intent, append a deterministic per-violation correction prompt (advisory data, never applied) |
 | `--profile <residential-basic\|accessibility-advisory\|cn-residential-advisory\|uk-residential-advisory\|us-residential-advisory>` | lint under this advisory ruleset too (as `lint --profile`); its own warnings rank as `next` tier profile |
 | `--taste <generic\|cn-residential-advisory\|uk-residential-advisory\|us-residential-advisory>` | let `next` fall back to the lowest-scoring taste criterion (ADR 0032); never gates |

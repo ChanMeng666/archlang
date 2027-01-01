@@ -283,7 +283,7 @@ const INTENT_FLAG: ManifestFlag = {
   flag: "--intent",
   arg: "<intent.json>",
   description:
-    "gate the plan against a brief's intent JSON; a failing gating assertion (room count/existence/area/windows) → exit 2. Adjacency/reachability score but never gate. Composes with --graph.",
+    "gate the plan against a brief's intent JSON; a failing gating assertion (room count/existence/area/dimensions, total or gross area, fixture counts, windows, or one of these that cannot be measured) → exit 2. Adjacency/reachability score but never gate. Composes with --graph.",
 };
 const FEEDBACK_FLAG: ManifestFlag = {
   flag: "--feedback",
