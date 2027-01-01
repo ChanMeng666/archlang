@@ -2,8 +2,8 @@
  * RM9.930: a did-you-mean is machine-applicable (the editor's preferred fix, and the one `archlang fix`
  * applies) only when a trial of that edit alone has lost the error and gained none, and never when the word
  * would set something for the whole plan. A word list chose the word; only the compiler knows whether the
- * statement takes it. Two gained errors are allowed, an id the slip hid a repeat of (`E_DUP_ID`) and a later
- * slip with a fix of its own; the drawing budget is not asked; and the trials share one step budget.
+ * statement takes it. Three gained errors are allowed: an id the slip hid a repeat of (`E_DUP_ID`), an import that
+ * cannot be read and a later slip with a fix of its own; the drawing budget is not asked; and the trials share one step budget.
  */
 import { describe, expect, it } from "vitest";
 import { applyFixes, codeActions, compile } from "../src/index.js";
@@ -17,7 +17,7 @@ import { parse } from "../src/parser.js";
 import { STEPS_PER_CHARACTER } from "../src/publish-fixes.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { resolveAllUnmemoised, resolvePlan } from "../src/resolve-full.js";
-import { makeVirtualWorld, NULL_WORLD } from "../src/world.js";
+import { makeVirtualWorld, NULL_WORLD, type World } from "../src/world.js";
 import { runArch } from "./helpers/cli.js";
 
 const errors = (src: string): Diagnostic[] =>
@@ -168,14 +168,27 @@ describe("a fix that leaves an error, or adds one, is a suggestion", () => {
       }
   });
 
-  it("a statement that overlaps another once it is read", () => {
-    const rooms = (second: string) =>
-      plan(["room id=a at (0,0) size 6000x6000", second, "walls from rooms exterior 200 partition 100"]);
-    const src = rooms("room id=b at (3000,0) size 6000x6000 uses bedrom");
-    expect(codes(src)).toEqual(["E_PARSE"]);
-    expect(codes(src.replace("bedrom", "bedroom"))).toEqual(["E_ROOMS_OVERLAP"]);
-    expect(spelling(src)).toEqual([[MI, "bedroom"]]);
-    expect(spelling(rooms("room id=b at (6000,0) size 6000x6000 uses bedrom"))).toEqual([[MA, "bedroom"]]);
+  it("a room that overlaps another once it is read, and not one whose overlap was reported", () => {
+    for (const [, map] of TURNS)
+      for (const backwards of [false, true]) {
+        const room = (head: string, x: number, tail = "") => {
+          const [p, q] = [map(x, 0), map(x + 6000, 6000)];
+          return `${head} at (${Math.min(p[0], q[0])},${Math.min(p[1], q[1])}) size 6000x6000${tail}`;
+        };
+        const rooms = (second: string) =>
+          plan([room("room id=a", 0), second, "walls from rooms exterior 200 partition 100"], map, backwards);
+        // No statement begins with `rom`, so nothing knows of a second room until the word is right.
+        const hidden = rooms(room("rom id=b", 3000));
+        expect(codes(hidden)).toEqual(["E_PARSE"]);
+        expect(codes(hidden.replace("rom id", "room id"))).toEqual(["E_ROOMS_OVERLAP"]);
+        expect(spelling(hidden)).toEqual([[MI, "room"]]);
+        expect(spelling(rooms(room("rom id=b", 6000)))).toEqual([[MA, "room"]]);
+        // The rest of a statement is read past a misspelt use, so this overlap stands before the edit and after it.
+        const known = rooms(room("room id=b", 3000, " uses bedrom"));
+        expect(codes(known)).toEqual(["E_PARSE", "E_ROOMS_OVERLAP"]);
+        expect(codes(known.replace("bedrom", "bedroom"))).toEqual(["E_ROOMS_OVERLAP"]);
+        expect(spelling(known)).toEqual([[MA, "bedroom"]]);
+      }
   });
 });
 
@@ -241,14 +254,16 @@ describe("a trial reads what the report read", () => {
   it("on a storey and in a component", () => {
     const storeys = `plan "P" {\nlevel 1 {\n${room("bedroom")}\n}\nlevel 2 {\n${room("bedrom")}\n}\n}`;
     expect(spelling(storeys)).toEqual([[MA, "bedroom"]]);
-    const component = `plan "P" {\ncomponent c() {\n${room("bedrom")}\n}\nplace c() at (0,0) as one\nplace c() at (9000,0) as two\n}`;
+    const component = `plan "P" {\ncomponent c() {\n${room("bedrom")}\n}\nplace c() as one at (0,0)\nplace c() as two at (9000,0)\n}`;
+    expect(codes(component)).toEqual(["E_PARSE"]);
     expect(spelling(component)).toEqual([[MA, "bedroom"]]);
-    // What the component draws once it is read overlaps the plan's own room.
-    const clash = component
-      .replace("\nplace", "\nroom id=b at (1000,0) size 3000x3000\nplace")
-      .replace(/\}$/, "walls from rooms exterior 200 partition 100\n}");
-    expect(codes(clash.replace("bedrom", "bedroom"))).toEqual(codes(clash).slice(1));
-    expect(spelling(clash)).toEqual([[MA, "bedroom"]]);
+    // Once `rom` is read, two rooms of the placed component overlap under its own walls.
+    const inside = (x: number) =>
+      `plan "P" {\ncomponent c() {\n${room("bedroom")}\nrom id=b at (${x},0) size 3000x3000\nwalls from rooms exterior 200 partition 100\n}\nplace c() as one at (0,0)\n}`;
+    expect(codes(inside(1000))).toEqual(["E_PARSE"]);
+    expect(codes(inside(1000).replace("rom id", "room id"))).toEqual(["E_ROOMS_OVERLAP"]);
+    expect(spelling(inside(1000))).toEqual([[MI, "room"]]);
+    expect(spelling(inside(3000))).toEqual([[MA, "room"]]);
   });
 
   it("with the modules it imports, whose own errors stay known", () => {
@@ -262,8 +277,34 @@ describe("a trial reads what the report read", () => {
     };
     expect(report(main("bed()"), { world })).toEqual([["E_PARSE"], [MA]]);
     expect(report(main(""))).toEqual([["E_PARSE", "E_IMPORT_NOT_FOUND"], [MA]]);
-    // Read at last, the call names a component the lost module never gave.
-    expect(report(main("bed()"))).toEqual([["E_PARSE", "E_IMPORT_NOT_FOUND"], [MI]]);
+    // The call is read past the misspelt use, so its unknown component stands before the edit and after it.
+    expect(report(main("bed()"))).toEqual([["E_PARSE", "E_IMPORT_NOT_FOUND", "E_UNKNOWN_COMPONENT"], [MA]]);
+    // `plac` hides the call: read at last, it names a component the lost module never gave.
+    const call = 'plan "P" {\nimport "lib.arch": bed\nplac bed() as one at (0,0)\n}';
+    expect(report(call, { world })).toEqual([["E_PARSE"], [MA]]);
+    expect(report(call)).toEqual([["E_PARSE", "E_IMPORT_NOT_FOUND"], [MI]]);
+  });
+
+  it("and a file that cannot be read says nothing of the word `import`", () => {
+    const slip = 'plan "P" {\nimpor "lib.arch": bed\nroom id=a at (0,0) size 3000x3000\n}';
+    const read = (world: World) => {
+      const errors = (src: string) =>
+        compile(src, { world, noCache: true }).diagnostics.filter((d) => d.severity === "error");
+      return [
+        errors(slip.replace("impor ", "import ")).map((d) => d.code),
+        errors(slip)
+          .flatMap((d) => d.fixes ?? [])
+          .map((f) => f.applicability),
+      ];
+    };
+    expect(read(NULL_WORLD)).toEqual([["E_IMPORT_NOT_FOUND"], [MA]]);
+    for (const code of ["E_IMPORT_OUTSIDE_ROOT", "E_IMPORT_NOT_ARCH", "E_IMPORT_TOO_LARGE"])
+      expect(read({ read: () => null, refusal: () => ({ code, message: "refused" }) })).toEqual([[code], [MA]]);
+    // A file that is read and lacks the name is an error of this statement.
+    expect(read(makeVirtualWorld({ "lib.arch": 'plan "L" { component sofa() { } }' }))).toEqual([
+      ["E_IMPORT_NOT_EXPORTED"],
+      [MI],
+    ]);
   });
 });
 

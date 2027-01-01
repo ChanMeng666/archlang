@@ -111,7 +111,7 @@ export const FIX_PRODUCERS: readonly FixProducer[] = [
     applicability: [MA, MI],
     codes: { E_PARSE: "spelling" },
     when: {
-      [MA]: "either the word is none the language or the plan knows and one word of a closed list alone is within the distance limit or a room's `id` is followed by its name with no `=` and a trial of that edit alone clears the error and sets nothing for the whole plan and adds no error but a repeated id or a later misspelt word with a fix of its own",
+      [MA]: "either the word is none the language or the plan knows and one word of a closed list alone is within the distance limit or a room's `id` is followed by its name with no `=` and a trial of that edit alone clears the error and sets nothing for the whole plan and adds no error but a repeated id or an import that cannot be read or a later misspelt word with a fix of its own",
       [MI]: "the position expected one word or the word is one the language or the plan knows or another candidate is within the limit or the word is a closed-list word glued to the number after it or the edit leaves or adds an error or would set something for the whole plan or no trial was made as in `parse()` and the embed and past the step budget",
     },
   },

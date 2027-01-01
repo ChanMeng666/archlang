@@ -124,8 +124,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that a piece of furniture may omit `at` and `size`.
 - **Behaviour change.** `archlang fix` and the editor's preferred quick fix correct a misspelt word
   only after trying that edit alone. The error must go, and no other error may appear
-  except a repeated id that the misspelt statement hid, or a later misspelt word
-  with a fix of its own. The trial does not check the drawing size limit. The trials
+  except a repeated id that the misspelt statement hid, an imported file that
+  cannot be read, or a later misspelt word with a fix of its own. The trial does not check the drawing size limit. The trials
   share the input checks' work limit; words left untried stay suggestions.
   `parse()` and the embed try nothing, so there every spelling fix is a
   suggestion. `heights 2100` at
