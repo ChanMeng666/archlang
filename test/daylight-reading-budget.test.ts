@@ -13,15 +13,16 @@ import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { resolvePlan } from "../src/resolve-full.js";
 
 /** What each storey's meter has already spent, so that a small plan can meet the real limit. */
-const spent = vi.hoisted(() => ({ before: 0 }));
+const spent = vi.hoisted(() => ({ before: 0, plan: false }));
 vi.mock("../src/lint/plan-steps.js", async (original) => {
   const real = await original<typeof import("../src/lint/plan-steps.js")>();
   const drawStorey: typeof real.drawStorey = (plan, used, fn) =>
-    real.drawStorey(plan, Math.max(used, spent.before), fn);
+    real.drawStorey(spent.plan ? { left: 0 } : plan, Math.max(used, spent.before), fn);
   return { ...real, drawStorey };
 });
 afterEach(() => {
   spent.before = 0;
+  spent.plan = false;
 });
 
 const PLAN = `plan "P" {
@@ -76,6 +77,26 @@ describe("past the step count", () => {
     expect(found(PLAN)).toEqual([]);
     expect([...unread(PLAN, "daylight"), ...unread(PLAN, "rooms")]).toEqual(expect.arrayContaining(["a", "b", "s"]));
     expect(unread(PLAN, "orientation")).toEqual(["a", "b", "s"]);
+  });
+
+  it("lint() names the warnings of daylight alone when the plan's total is what ran out", () => {
+    const src = TWO.replace("level 0 {", "site { hemisphere north }\nlevel 0 {");
+    const stopped = () =>
+      lintWithCoverage(src)
+        .coverage!.families.flatMap((f) => (f.skipped ?? []).map((s) => ({ ...s, family: f.family })))
+        .filter((s) => s.reason === "plan-budget" && s.roomIds)
+        .map((s) => `${s.family} ${s.level}: ${s.codes!.join()} ${s.roomIds!.join()}`);
+    expect(stopped()).toEqual([]);
+    spent.plan = true;
+    expect(stopped().sort()).toEqual([
+      "daylight 0: W_HABITABLE_NO_WINDOW b",
+      "daylight 1: W_HABITABLE_NO_WINDOW b",
+      "orientation 0: W_ROOM_NOT_EQUATOR_FACING a,b,s",
+      "orientation 1: W_ROOM_NOT_EQUATOR_FACING a,b,s",
+      "rooms 0: W_BEDROOM_NO_WINDOW a,s",
+      "rooms 1: W_BEDROOM_NO_WINDOW a,s",
+    ]);
+    expect(found(src)).toEqual([]);
   });
 
   it("taste() does not judge the two criteria on daylight, and a brief's window is unmeasured", () => {

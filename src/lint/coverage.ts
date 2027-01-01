@@ -476,7 +476,7 @@ export function foldCoverage(
       const whole = n.reason === "plan-budget" || n.reason === "arrival-budget" || wallEnd;
       const asked = n.reason === "caller-skipped";
       const key = n.room
-        ? `${n.reason}|room|${n.level ?? ""}`
+        ? `${n.reason}|room|${n.level ?? ""}|${whole ? codesOf(n).join(" ") : ""}`
         : `${n.reason}|plan|${whole ? [n.rule, ...(n.inRun ? ["in-run"] : []), ...(n.codes ?? [])].join(" ") : (n.cap ?? "")}`;
       let g = groups.get(key);
       if (!g) {

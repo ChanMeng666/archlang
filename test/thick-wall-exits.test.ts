@@ -137,10 +137,12 @@ room id=a at (${x},0) size 4000x1800 uses living`;
   expect(describe(fixed).windows[0]!.room).toBeNull();
   expect(hint(plan(body))).toContain("No `exterior` wall");
   expect(hint(fixed)).toContain("No `exterior` wall");
-  // A narrow window right at the corner still meets the ordinary 200 mm rule.
+  // A narrow window right at the corner is within 200 mm of the room's edge, but its glass ends at x=5950 at the
+  // most: the room stands past the wall's end, with no floor behind the window.
   const narrow = plan(`${body}\nwindow id=v on w at 5850 width 300`);
   expect(compile(narrow).errors).toEqual([]);
-  expect(describe(narrow).windows[0]!.room).toBe(x === 6000 ? "a" : null);
+  expect(describe(narrow).windows[0]!.room).toBeNull();
+  expect(hint(narrow)).toContain("No `exterior` wall");
 });
 
 it("still suggests an almost parallel wall and credits a window on it", () => {
