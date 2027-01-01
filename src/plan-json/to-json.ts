@@ -217,7 +217,10 @@ function placements(elements: readonly ResolvedElement[], walls: readonly RWall[
   return (e: Cut): Pick<OpeningJson, "relation" | "on"> | undefined => {
     const wall = onWall(e);
     if (wall === undefined && !relationTravels(e)) return undefined;
-    if (e._jamb?.opening && (lost ??= lostAnchors()).has(e._jamb.opening)) return undefined;
+    if (e._jamb?.opening) {
+      lost ??= lostAnchors();
+      if (lost.has(e._jamb.opening)) return undefined;
+    }
     return wall === undefined ? { relation: relationJson(e._relation!) } : { on: { wall, at: jambAt(e._jamb!) } };
   };
 }
@@ -1240,10 +1243,7 @@ export interface CarriedInstances {
  * Each body is the instance's own resolution in its LOCAL frame ({@link instanceBodiesOf}),
  * projected by the very code that projects the root.
  */
-function carryInstances(
-  ir: ResolvedPlan,
-  registry: Registry,
-): CarriedInstances | { refusal: Diagnostic } | undefined {
+function carryInstances(ir: ResolvedPlan, registry: Registry): CarriedInstances | { refusal: Diagnostic } | undefined {
   const bodies = instanceBodiesOf(ir);
   if (bodies.size === 0) return undefined;
   const statements = ir.elements.filter((e) => e.kind === "walls" && e._instance !== undefined);
