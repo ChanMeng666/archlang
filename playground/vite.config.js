@@ -35,7 +35,7 @@ const OPENING_ENTRY = "opening-measure.js";
 function openingChunks() {
   if (!existsSync(CORE_DIST + "index.js")) return new Set();
   const entry = readFileSync(CORE_DIST + OPENING_ENTRY, "utf8");
-  const jamb = /^import \{\s*jambText,\s*measureOpening\s*\} from "\.\/([\w-]+\.js)";/m.exec(entry)?.[1];
+  const jamb = /^import \{\s*jambText,\s*measureOpening,\s*near\s*\} from "\.\/([\w-]+\.js)";/m.exec(entry)?.[1];
   const dormer = /^import \{\s*readDormers,\s*resolveDormers,\s*transformDormer\s*\} from "\.\/([\w-]+\.js)";/m.exec(
     entry,
   )?.[1];

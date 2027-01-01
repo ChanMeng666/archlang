@@ -52,6 +52,21 @@
       "coverage": "upstream limit"
     },
     {
+      "functions": [
+        "src/analyze/placement-rule.ts:ClauseReader.expr",
+        "src/analyze/placement-rule.ts:ClauseReader.read"
+      ],
+      "bound": "Each step enters a child of a parsed expression. The parser limits nesting to MAX_NEST_DEPTH.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": ["src/analyze/placement-rule.ts:loneLets.go"],
+      "bound": "Each step enters a child statement body. The parser limits block depth to MAX_NEST_DEPTH.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
       "functions": ["src/analyze/exterior-tree.ts:exteriorBuildings.among"],
       "bound": "Four containment edges per descent. Each outline has at least one edge, so loops squared cannot exceed MAX_KEEP_SITE_TESTS.",
       "test": "test/keep-site.test.ts",
@@ -560,6 +575,11 @@
       "gap": "No depth guarantee. See RM9.759.",
       "test": "test/scope-trace.test.ts",
       "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/terrain.ts:interiorWalls.covered", "src/terrain.ts:interiorWalls.covered.clear"],
+      "bound": "Each descent passes layers - 1, from MAX_LINING_LAYERS (3). At 0 no body alongside is looked past, so clear makes no call.",
+      "test": "test/advice-that-works.test.ts"
     },
     {
       "functions": ["src/while-deprecation.ts:walk"],

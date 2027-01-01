@@ -247,6 +247,13 @@ it.each([800, 900])("replays a measured move at width %i in the written frame", 
   }
 });
 
+it("names a dotted opening that is outside this group, cut to a bounded length", () => {
+  const src = plan(`${wall} ${fixed} ${follow.replace("sky.start", "x.sky.start")}`);
+  expect(refusal(src, "x.sky.start")).toContain("`x.sky`");
+  const id = `x.${"z".repeat(60000)}`;
+  expect(refusal(src.replace("x.sky.start", `${id}.start`), `${id}.start`).length).toBeLessThan(200);
+});
+
 it("keeps the mullion check and never advises moving the anchor to change its own gap", () => {
   const src = edge(sky + "\n" + next.replace("400 from", "50 from"));
   const code = "W_OPENING_OVERLAP";
@@ -277,8 +284,8 @@ it("keeps work and output bounded for chains, a ring and a quoted reference", ()
 it("charges both lookup paths when the anchor is not placed", () => {
   for (const [id, code, steps] of [
     ["sky", "E_OPENING_DATUM", 312],
-    ["spy", "E_UNKNOWN_REF", 312],
-    ["skyy", "E_UNKNOWN_REF", 316],
+    ["spy", "E_UNKNOWN_REF", 315],
+    ["skyy", "E_UNKNOWN_REF", 319],
   ] as const) {
     const src = plan(`${wall} ${fixed} door id=d on w at 400 from ${id}.start to jamb width 800`);
     refusal(src, id + ".start", code);

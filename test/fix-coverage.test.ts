@@ -13,13 +13,19 @@ import { ERROR_CATALOG } from "../src/error-catalog.js";
 
 /** The codes with a span edit when U.17 measured them (26 of 270), plus AF2's did-you-mean
  *  fix on `E_LAYOUT_REF` and `E_PARSE`, and AF9's moves and skeletons for refused openings and
- *  blocked doorways. */
+ *  blocked doorways, and RM9.793's nearest name for a wall, room or other id that names nothing. */
 const WITH_EDIT_FLOOR = [
   "E_ARC_RADIUS",
   "E_ATTACH_POS_RANGE",
+  "E_ATTACH_WALL_REF",
+  "E_DIM_CURVE_REF",
   "E_DOOR_KIND_CLAUSE",
+  "E_DOOR_LANDING",
   "E_DOOR_OPEN_RANGE",
   "E_DOOR_WIDTH",
+  "E_FACING_TARGET",
+  "E_FURN_AGAINST",
+  "E_FURN_ROOM",
   "E_HEIGHT_RANGE",
   "E_LAYOUT_REF",
   "E_OPENING_ABOVE_WALL",
@@ -29,10 +35,13 @@ const WITH_EDIT_FLOOR = [
   "E_OPENING_NO_SHARED_WALL",
   "E_OPENING_WIDTH",
   "E_PARSE",
+  "E_PLACE_REF",
+  "E_ROOF_WALL",
   "E_ROOM_ALIGN",
   "E_ROOM_ALIGN_AXIS",
   "E_ROOM_ARC_RADIUS",
   "E_SILL_ABOVE_HEAD",
+  "E_WALL_BETWEEN_ROOM",
   "E_WINDOW_KIND_CLAUSE",
   "E_WINDOW_WIDTH",
   "W_ALIAS_MATCH",
@@ -46,6 +55,7 @@ const WITH_EDIT_FLOOR = [
   "W_OPENING_OFF_WALL",
   "W_POCKET_RUN",
   "W_SWING_OBSTRUCTED",
+  "W_SWING_ROOM_NOT_ADJACENT",
   "W_UNKNOWN_FURNITURE",
   "W_WHILE_DEPRECATED",
   "W_WINDOW_OFF_WALL",
