@@ -16,6 +16,8 @@ server over IPC when an `arch` document opens.
   request that allows `refactor.rewrite` can also turn repeated statements into a `for` loop.
   Hovering over a wall's `face left` or `face right` shows the measured edge relative to the direction of travel.
   On a door, window or cased opening, completion offers `face` and `to jamb` after a length and `from`.
+  Completion probes the placement pass for `.start` and `.end`. Go to definition and rename follow the
+  opening id in a measured reference and leave its suffix intact.
   Hover explains which jamb the length reaches and how that differs from selecting a hinge.
   The core follows component calls and placements from each storey for definition
   and rename. A possible call in a recovered statement can block a partial

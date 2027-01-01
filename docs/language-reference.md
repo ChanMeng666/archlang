@@ -1646,6 +1646,7 @@ window [id=<name>] … on <room>.<edge> [at <pos>] width <mm> …
 window [id=<name>] … on <room>.<edge> at corner <room>.<edge> width <mm> …
 <pos>  :=  center  |  <mm> from start|end  |  <mm> from <room>.<edge>  |  axis <label>
         |  <mm> from [face] (start|end|<room>.<edge>) to jamb
+        |  <mm> from <opening-id>.(start|end) to jamb
 ```
 
 An opening may be placed by the rooms instead of by a wall
@@ -1786,19 +1787,20 @@ two such windows are ordinary windows: `W_OPENING_AT_JUNCTION` reports each.
 **Measure to the near jamb.** On a horizontal or vertical run, add `to jamb` to
 measure to the first edge of the cut. The centre lies half the width farther along.
 The hinge can be at either end. Add `face` to start at the face of the perpendicular
-wall towards the opening. Without it the tape starts at the stated end or room edge.
+wall towards the opening. Without it the tape starts at the stated end, room edge or jamb.
 
 ```arch
 plan "Tape" {
   room id=a at (0,0) size 4000x3600
   room id=b right-of a size 4000x3600
   walls from rooms exterior 200 partition 100
-  window on a.top at 600 from face end to jamb width 1200
+  window id=sky on a.top at 600 from face end to jamb width 1200
+  window id=next on a.top at 400 from sky.start to jamb width 800
   door between a and b at 800 from face a.top to jamb width 800
 }
 ```
 
-The window starts 600 mm in from the partition face at x = 3950. Its centre is at
+The window `sky` starts 600 mm in from the partition face at x = 3950. Its centre is at
 (2750, 0). The door starts 800 mm from the inside face at y = 100. Changing its
 width to 1000 moves its centre from (4000, 1300) to (4000, 1400) and leaves the
 first jamb at y = 900.
@@ -1810,6 +1812,32 @@ would change the width or gap. The full cut must fit on one body within the run.
 A cut past the end of a named wall gives `E_ATTACH_POS_RANGE`. The usual junction
 warning on a named wall and nib refusal on a room relation still apply.
 To use `transform --scale`, first write the equivalent centre position.
+
+**Measure from an opening already placed.** In the example, `sky` spans
+x = 2150 to 3350. Start at its first jamb, walk 400 mm towards the start
+of the run and cut another 800 mm in that direction. The centre of `next`
+is at (1350, 0). To work the other way, place `next` first at `1350 from start`
+and place `sky` at `400 from next.end to jamb`.
+
+Read `.start` and `.end` in the direction of the **target run**. On a room
+edge or shared run, `.start` is the smaller x or y. On a named wall it is
+the jamb nearer the wall's first point. Measure outwards, away from the
+opening. Leave out `face` and keep `to jamb`.
+
+| Opening being placed | Available anchors |
+| --- | --- |
+| Door | An earlier door |
+| Window | Any door or an earlier window |
+| Cased opening | Any door or window or an earlier cased opening |
+
+Within a kind, earlier means earlier after expansion. A window can measure
+from a door written below it. A door cannot measure from a window. Use a
+unique explicit id in the same group and storey. Each placed component
+reads its own ids. Both cuts must be on the same straight segment and the
+anchor must fit wholly within the target run. A jamb cannot choose between
+several shared runs. Unknown names give `E_UNKNOWN_REF`. A declared but
+unavailable anchor, including a corner window, a generated cut, a cycle or
+a reference to the opening itself, gives `E_OPENING_DATUM`.
 
 **The same datums on a wall.** `on <wall> at <mm> from start|end`,
 `on <wall> at <mm> from <room>.<edge>` and `on <wall> at axis <label>` read the run of an
