@@ -1,8 +1,9 @@
 name: Main red alarm
 
 # Post-merge detection. Branch protection is strict (a PR must contain main's tip), so what this
-# catches is a break on a main-only leg (Node 18, Node 20, Windows: an ordinary PR skips them, a
-# train PR runs them) or a flake, on the push run of a code push. A records-only push runs Node 22
+# catches on a code push is a platform break or a flake. Ordinary PRs skip the Node 18, Node 20
+# and Windows shards. Same-repository `train/`, `release/` and `integration/` code PRs run them.
+# A records-only push runs Node 22
 # only (ci.yml header), so a platform break a record causes shows first in nightly's issue. A
 # records run re-reads the run of its direct `before` when it ends and fails if that run has been
 # re-run and is red or still running; it does not follow a chain of records runs back to the last
