@@ -18,6 +18,7 @@
  * `E_STEP_LIMIT`, and the plan then resolves to no elements.
  */
 
+import { an } from "./article.js";
 import { doorwayJambs } from "./elements/curved-jambs.js";
 import { indexRoofWalls } from "./roof-ring.js";
 import type { ExprPoint, LevelNode, PlanNode, Point, RoomEdge } from "./ast.js";
@@ -1584,7 +1585,7 @@ function resolveBody(
     const subject = ctx.id ? `${kind.charAt(0).toUpperCase()}${kind.slice(1)} "${ctx.id}"` : `\`${kind}\``;
     // Proof only, never the name-times-itself signal a size reads: a coordinate is as often a
     // plain function of a counter (`at (t*600, t*t)`, a parabola) as a length.
-    noteDimension(ctx, subject, `a coordinate of a \`${kind}\``, e, v, node.span);
+    noteDimension(ctx, subject, `a coordinate of ${an(`\`${kind}\``)}`, e, v, node.span);
   };
   const evalStr = (e: Expr): string => {
     const before = refusalHits;

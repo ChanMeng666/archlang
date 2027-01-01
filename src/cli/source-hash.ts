@@ -197,7 +197,7 @@ export function readGuarded(
         code: usageErrorFor(
           io,
           command,
-          `--expected-hash takes the SHA-256 of the input file's bytes as 64 hex digits (the \`source_hash\` a --json run reports), got "${raw}"`,
+          `--expected-hash takes the SHA-256 of the input file's bytes as 64 hex digits (the \`source_hash\` that \`archlang ${command} --json\` reports), got "${raw}"`,
         ),
       };
     expected = raw.toLowerCase();

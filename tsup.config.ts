@@ -104,5 +104,20 @@ export default defineConfig({
       external: EXTERNAL,
       outDir: "dist",
     });
+    // `dist/text-cuts.js`: where a name may be cut (`src/text-cuts.ts`, card RM9.900), for the same reason in a
+    // file of its own: the playground's facts line reads it on every visit, and as an entry of the build above it
+    // would share a chunk with the compiler, which a visit does not load. Not exported, not in the tarball.
+    await build({
+      config: false,
+      entry: { "text-cuts": "src/text-cuts.ts" },
+      format: ["esm"],
+      splitting: false,
+      clean: false,
+      dts: false,
+      sourcemap: true,
+      target: TARGET,
+      external: EXTERNAL,
+      outDir: "dist",
+    });
   },
 });

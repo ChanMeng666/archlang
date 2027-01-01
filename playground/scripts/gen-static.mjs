@@ -126,8 +126,7 @@ function readDefaultRow() {
  * reader would get. A missing `dist/` is a hard exit rather than a fallback: the
  * alternative is a deploy of every example page with no drawing on it.
  */
-async function loadCore() {
-  const entry = join(repo, "dist", "index.js");
+async function loadCore(entry = join(repo, "dist", "index.js")) {
   try {
     return await import(pathToFileURL(entry).href);
   } catch (err) {
@@ -1208,7 +1207,7 @@ function prerenderIndex(rows, row, thumbs) {
   // `data-prerendered` lets index.html's head-script class `pg-other` hide the line for a visit
   // that opens another plan, as it hides the drawing. In the JSON every `<` is escaped, so no
   // text in it can close the <script> element.
-  const facts = prerenderFacts(source, d, level, escapeHtml);
+  const facts = prerenderFacts(source, d, level, escapeHtml, cuts);
   // (The JSON's element is index.html's own: this script writes no element of that kind.)
   // `warnings`: the count main.ts's status rests on ("ready", or "N warnings"), from this compile.
   // `pages`: the storeys (number and name) of a plan with `level` blocks, the switcher's buttons.
@@ -1242,6 +1241,8 @@ function prerenderIndex(rows, row, thumbs) {
 const rows = readRows();
 const dates = exampleDates(rows);
 const core = await loadCore();
+/** The rule for cutting a name (card RM9.900), the file the page's own facts line reads. */
+const cuts = await loadCore(join(repo, "dist", "text-cuts.js"));
 // Every compile here is the playground's (card SR8.2): with a World over the library modules it
 // bundles (playground/src/libs.ts), so a showcase plan's `import`s resolve as they do there, and a
 // plan that imports nothing compiles as it does with no World.

@@ -5,6 +5,7 @@
  * Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`): the embed page,
  * which shows a drawing and no keep's verdict, loads this with a source that writes one (card RM9.627).
  */
+import { an } from "./article.js";
 import type { KeepNode, KeepRef, Point } from "./ast.js";
 import type { diag as makeDiagnostic } from "./diag.js";
 import type { Diagnostic, RelatedSpan, Span } from "./diagnostics.js";
@@ -472,8 +473,8 @@ function readLine(ix: StoreyIndex, ctx: KeepStoreyCtx, ref: KeepRef, text: strin
     if (el.kind !== "room") {
       return {
         code: "E_KEEP_MEASURE",
-        message: `A ${el.kind} has no ${datumWordName(word, ref.word)} to measure: only a rectangular room exposes datums`,
-        hint: `\`${written}\` in \`${text}\` names a ${el.kind}`,
+        message: `${an(el.kind, "A")} has no ${datumWordName(word, ref.word)} to measure: only a rectangular room exposes datums`,
+        hint: `\`${written}\` in \`${text}\` names ${an(el.kind)}`,
       };
     }
     const r = el as RRoom;
@@ -522,7 +523,7 @@ function readLine(ix: StoreyIndex, ctx: KeepStoreyCtx, ref: KeepRef, text: strin
       message:
         el.kind === "room"
           ? "A room is not a line: name one of its edges or centre lines"
-          : `A ${el.kind} is not a line a keep can align`,
+          : `${an(el.kind, "A")} is not a line a keep can align`,
       hint: `\`${written}\` in \`${text}\`${el.kind === "room" ? `: write \`${ref.id}.left\`, \`${ref.id}.cx\`, …` : ""}`,
     };
   }
@@ -640,7 +641,7 @@ function readExtent(
     if (measure === "depth") {
       return {
         code: "E_KEEP_MEASURE",
-        message: `A ${el.kind} has no depth to compare: \`keep equal\` reads an opening's width`,
+        message: `${an(el.kind, "A")} has no depth to compare: \`keep equal\` reads an opening's width`,
         hint: `\`${written}\` in \`${text}\`; write \`keep equal width …\``,
       };
     }
@@ -653,7 +654,7 @@ function readExtent(
   }
   return {
     code: "E_KEEP_MEASURE",
-    message: `A ${el.kind} has no ${measure} \`keep equal\` compares: name rooms or openings`,
+    message: `${an(el.kind, "A")} has no ${measure} \`keep equal\` compares: name rooms or openings`,
     hint: `\`${written}\` in \`${text}\``,
   };
 }
@@ -953,7 +954,7 @@ function measureOffset(
       return {
         code: "E_KEEP_MEASURE",
         message: "An offset is measured from a datum (a room edge or centre line, an axis or a straight wall)",
-        hint: `\`${keepRefText(node.from)}\` in \`${text}\` names a ${el.kind}`,
+        hint: `\`${keepRefText(node.from)}\` in \`${text}\` names ${an(el.kind)}`,
       };
     }
   }
@@ -1025,7 +1026,7 @@ function measureMinClear(
   if (el.kind !== "room") {
     return {
       code: "E_KEEP_MEASURE",
-      message: `A ${el.kind} has no clear span: a clear span is measured in a room`,
+      message: `${an(el.kind, "A")} has no clear span: a clear span is measured in a room`,
       hint: `\`${ref.id}\` in \`${text}\``,
     };
   }
@@ -1225,7 +1226,7 @@ export function evaluateStacked(
             ? `A ${(el as RRoom).circle ? "circle" : "polygon"} room has no rectangular footprint to stack`
             : el.kind === "void"
               ? "A polygon void has no rectangular footprint to stack"
-              : `A ${el.kind} has no rectangular footprint to stack: name a rectangular room, a stair, a lift, an escalator or a void`,
+              : `${an(el.kind, "A")} has no rectangular footprint to stack: name a rectangular room, a stair, a lift, an escalator or a void`,
           `\`${target.id}\` in \`${text}\` on level ${fmt3(lv)}`,
         );
         failed = true;

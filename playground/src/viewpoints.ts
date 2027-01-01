@@ -2,6 +2,7 @@
  * Treat both as untrusted. Only known fields and bounded coordinates reach the camera. */
 import type { Daylight, ViewState } from "@chanmeng666/archlang-3d/browser";
 import type { Vec3, WalkPose } from "@chanmeng666/archlang-3d";
+import { clusterCut } from "archlang/text-cuts";
 
 export interface Shot {
   view: ViewState;
@@ -89,7 +90,7 @@ export function readBookmarks(data: string): Bookmark[] {
     return rows.slice(0, MAX_VIEWS).flatMap((row) => {
       const shot = readShot(row);
       return shot && object(row) && typeof row.name === "string" && row.name.trim()
-        ? [{ ...shot, name: row.name.slice(0, 80) }]
+        ? [{ ...shot, name: row.name.slice(0, clusterCut(row.name, 80)) }]
         : [];
     });
   } catch {

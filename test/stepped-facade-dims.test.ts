@@ -17,7 +17,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
-import { compile, lint } from "../src/index.js";
+import { compile, lint, makeVirtualWorld } from "../src/index.js";
 import type { Scene } from "../src/scene.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -352,4 +352,181 @@ suite("dims auto overall beside an arc-edged room: a bulge past a straight facad
         expect(figures(placedApse(`${rot ? ` rotate ${rot}` : ""}${mirror}`))).toEqual(want);
       });
     }
+});
+
+suite("shallow steps in the measured facade (RM9.706)", () => {
+  const step = `plan "Step" {
+  wall exterior thickness 600 { (0,0) (4000,0) }
+  wall exterior thickness 320 { (4000,0) (4000,-450) }
+  wall exterior thickness 400 { (4000,-450) (6000,-450) }
+  wall exterior thickness 500 { (6000,-450) (6000,4000) }
+  wall exterior thickness 300 { (6000,4000) (0,4000) }
+  wall exterior thickness 350 { (0,4000) (0,0) }
+  room polygon (0,0) (4000,0) (4000,-450) (6000,-450) (6000,4000) (0,4000)
+  dims auto all
+}`;
+
+  // The short north run reaches -650. The longer run stops at -300.
+  // West to east is -175 to 6250, north to south is -650 to 4150.
+  for (const [mode, expected] of [
+    ["overall", ["4800"]],
+    ["rooms", ["450", "4000"]],
+    ["all", ["450", "4000", "4800"]],
+    ["walls", ["350", "50", "550", "3550", "300"]],
+  ] as const) {
+    it(`keeps the full west chain for dims auto ${mode}`, () => {
+      const texts = allDimTexts(step.replace("auto all", `auto ${mode}`));
+      expect(texts.filter((t) => t.vertical && t.x < -175).map((t) => t.value)).toEqual(expected);
+      if (mode === "overall") expect(texts.filter((t) => !t.vertical).map((t) => t.value)).toEqual(["6425"]);
+    });
+  }
+
+  const body = step.slice(step.indexOf("  wall"), step.indexOf("  dims"));
+  const placed = (walls: string, transform: string, mode = "overall") => `plan "Placed" {
+    dims auto ${mode}
+    component shell() {
+      ${walls}
+    }
+    place shell() as a at (20000,20000) ${transform}
+  }`;
+
+  it("reads the same faces in all eight frames and with the walls drawn backwards", () => {
+    const reversed = body.replaceAll(/\{ (\([^)]*\)) (\([^)]*\)) \}/g, "{ $2 $1 }");
+    expect(reversed).toContain("{ (6000,-450) (4000,-450) }");
+    for (const rotation of [0, 90, 180, 270]) {
+      const expected = rotation % 180 === 0 ? ["h6425", "v4800"] : ["h4800", "v6425"];
+      for (const mirror of ["", " mirror x"]) {
+        for (const walls of [body, reversed])
+          expect(figures(placed(walls, `rotate ${rotation}${mirror}`))).toEqual(expected);
+      }
+    }
+  });
+
+  const ring = (points: string, room = true): string => `plan "Outline" {
+    dims auto overall
+    wall exterior thickness 200 { ${points} close }
+    ${room ? `room polygon ${points}` : ""}
+  }`;
+
+  it("includes a projecting bay in the middle, either end or both ends, with and without rooms", () => {
+    for (const north of [
+      "(0,0) (3500,0) (3500,-150) (5000,-150) (5000,0) (6000,0)",
+      "(0,-150) (900,-150) (900,0) (6000,0)",
+      "(0,0) (4000,0) (4000,-150) (5200,-150) (6000,-150)",
+      "(0,-150) (900,-150) (900,0) (4000,0) (4000,-120) (6000,-120)",
+    ]) {
+      for (const room of [true, false])
+        expect(figures(ring(`${north} (6000,4000) (0,4000)`, room))).toEqual(["h6200", "v4350"]);
+    }
+  });
+
+  it("keeps the outline of a deep L, a U and a turned rectangle", () => {
+    expect(figures(ring("(0,0) (4000,0) (4000,-1500) (6000,-1500) (6000,4000) (0,4000)"))).toEqual(["h6200", "v5700"]);
+    const u = "(0,-1700) (900,-1700) (900,0) (4000,0) (4000,-1200) (6000,-1200) (6000,4000) (0,4000)";
+    expect(figures(ring(u))).toEqual(["h6200", "v5900"]);
+    // A 6200 by 4200 outside rectangle with direction (0.8, 0.6).
+    expect(figures(ring("(0,0) (4800,3600) (2400,6800) (-2400,3200)"))).toEqual(["h7480", "v7080"]);
+  });
+
+  // The room vertices on the short run's inner face snap to the grid.
+  // Before translation the outer faces are at 1000 - thickness/2 and 5100.
+  for (const [grid, dy, thickness, snapped, height] of [
+    [1, 0, 125, 1063, "4162.5"],
+    [1, -6100, 125, -5037, "4162.5"],
+    [50, 0, 150, 1100, "4175"],
+  ] as const) {
+    it(`keeps the projecting face when the room snaps to grid ${grid} at y offset ${dy}`, () => {
+      const inner = 1000 + dy + thickness / 2;
+      const src = `plan "Snapped step" {
+        grid ${grid}
+        dims auto overall
+        wall exterior thickness 300 { (1000,${1200 + dy}) (5000,${1200 + dy}) }
+        wall exterior thickness 200 { (5000,${1200 + dy}) (5000,${1000 + dy}) }
+        wall exterior thickness ${thickness} { (5000,${1000 + dy}) (7000,${1000 + dy}) }
+        wall exterior thickness 200 { (7000,${1000 + dy}) (7000,${5000 + dy}) (1000,${5000 + dy}) (1000,${1200 + dy}) }
+        room polygon (1100,${1350 + dy}) (5100,${1350 + dy}) (5100,${inner}) (6900,${inner}) (6900,${4900 + dy}) (1100,${4900 + dy})
+      }`;
+      const expected = ["h6200", `v${height}`];
+      expect(figures(src)).toEqual(expected);
+      // Either fix for W_GRID_SNAPPED should keep the same outside dimensions.
+      const snaps = (plan: string) => compile(plan).diagnostics.filter((d) => d.code === "W_GRID_SNAPPED");
+      expect(snaps(src)).toHaveLength(2);
+      for (const fixed of [src.replaceAll(`,${inner})`, `,${snapped})`), src.replace(`grid ${grid}`, "grid 0.5")]) {
+        expect(snaps(fixed)).toEqual([]);
+        expect(figures(fixed)).toEqual(expected);
+      }
+    });
+  }
+
+  it("requires contact along the edge, excluding a gap and a corner alone after translation", () => {
+    const offset = (y: number, start: number): string => `plan "Contact" {
+      grid 0.001
+      dims auto overall
+      room at (0,12000.1) size 6000x4000
+      wall exterior thickness 200 { (0,12000.1) (6000,12000.1) (6000,16000.1) (0,16000.1) close }
+      wall exterior thickness 300.2 { (${start},${y}) (7000,${y}) }
+    }`;
+    // The inner face at 12000.1 meets the room. Outer faces are 11699.9 and 16100.1.
+    expect(figures(offset(11850, 4000))).toEqual(["h6200", "v4400.2"]);
+    // On a fine grid the minimum allowance covers half a millimetre, but not ten.
+    expect(figures(offset(11849.5, 4000))).toEqual(["h6200", "v4400.7"]);
+    expect(figures(offset(11840, 4000))).toEqual(["h6200", "v4200"]);
+    expect(figures(offset(11850, 6000))).toEqual(["h6200", "v4200"]);
+    expect(figures(offset(10000, 4000))).toEqual(["h6200", "v4200"]);
+  });
+
+  it("keeps the farther face of a thicker recessed run and both jambs of a window on the return", () => {
+    expect(figures(step.replaceAll("-450", "-50").replace("auto all", "auto overall"))).toEqual(["h6425", "v4450"]);
+    const walls = body
+      .replaceAll("-450", "-600")
+      .replace("thickness 400", "thickness 150")
+      .replace("wall exterior thickness 500", "wall id=e exterior thickness 200");
+    const src = placed(`${walls}  window id=w on e at 400 width 320`, "", "all");
+    // From -675 to the jambs at -360 and -40, then to 4150.
+    expect(allChains(src)).toContainEqual(["315", "320", "4190"]);
+    expect(codes(src)).not.toContain("W_OPENING_NOT_DIMENSIONED");
+  });
+
+  it("still leaves a courtyard window to the two hand dimensions suggested by lint", () => {
+    const outside = body.slice(0, body.indexOf("  room"));
+    for (const [court, transform, reverse] of [
+      ["(1200,1200) (4800,1200) (4800,2800) (1200,2800)", "rotate 90", false],
+      ["(4800,1200) (1200,1200) (1200,2800) (4800,2800)", "mirror x", true],
+    ] as const) {
+      for (const x of [2800, 3000]) {
+        const walls = `${outside}
+          wall id=court exterior thickness 200 { ${court} close }
+          window id=w on court at ${reverse ? 4800 - x : x - 1200} width 800`;
+        const before = placed(walls, transform, "all");
+        expect(compile(before).errors).toEqual([]);
+        const warning = lint(before).find((d) => d.code === "W_OPENING_NOT_DIMENSIONED");
+        expect(warning?.hints?.[0]).toContain("from the nearest corner to each jamb");
+        const dims = `dim (1200,1200)->(${x - 400},1200) offset -500
+          dim (4800,1200)->(${x + 400},1200) offset 500`;
+        const after = placed(`${walls}\n${dims}`, transform, "all");
+        expect(compile(after).errors).toEqual([]);
+        expect(codes(after)).not.toContain("W_OPENING_NOT_DIMENSIONED");
+      }
+    }
+  });
+
+  it("measures each storey's imported instances independently", () => {
+    const world = makeVirtualWorld({ "step.arch": `plan "Library" {\n component unit() {\n${body} }\n}` });
+    const src = `plan "Storeys" {
+      import "step.arch": unit
+      dims auto overall
+      level 1 { place unit() as a at (0,0) }
+      level 2 { place unit() as b at (10000,0) rotate 90 mirror x }
+    }`;
+    const out = compile(src, { world, noCache: true });
+    expect(out.errors).toEqual([]);
+    expect(
+      out.pages?.map((p) =>
+        p.scene.nodes.flatMap((n) => (n.layer === "dims" && n.prim.t === "text" ? [n.prim.value] : [])),
+      ),
+    ).toEqual([
+      ["6425", "4800"],
+      ["4800", "6425"],
+    ]);
+  });
 });
