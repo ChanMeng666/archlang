@@ -25,9 +25,9 @@ wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
 
 suite("the article goes by the sound of the word", () => {
   const AN =
-    "exterior interior armchair island office_chair umbrella upright opening escalator ottoman 8 80 800 8000 8.5 11 18 18.5";
+    "exterior interior armchair island office_chair umbrella upright opening escalator ottoman 8 80 800 8000 8.5 11 18 18.5 11000 18000 11000.5 uninsulated unintended uneven hour hourglass L-shaped l_sofa S onerous";
   const A =
-    "partition room bed urinal utility_sink unit used european one one-seater WC 1 110 180 1100 1800 900 沙发".split(
+    "partition room bed urinal utility_sink unit used european one one-seater one_seater unit uniform U-shaped u_sofa U WC SOFA Hängesessel 1 110 180 1100 1800 110000 1100.5 900 沙发".split(
       " ",
     );
   it("takes `an` before a vowel sound and `a` before any other", () => {
@@ -96,6 +96,14 @@ furniture id=s sofa at (3000,1000) size 2000x900 facing e`,
       "a misspelt kind",
       `${SHELL}furniture id=c ofice_chair at (2000,2000) size 600x600`,
       'Furniture "c" is an "ofice_chair", which is not',
+    ],
+    ["an arc's chord of 18 m", "wall exterior thickness 100 { (0,0) arc (18000,0) radius 1000 }", "an 18000 mm chord"],
+    [
+      "a wall of the author's own category",
+      `room id=r at (0,0) size 4000x3000
+wall uninsulated thickness 100 { (0,0) (4000,0) }
+window on r.top at center width 900`,
+      "an uninsulated: the edge",
     ],
     [
       "a retaining wall drawn around a room",
