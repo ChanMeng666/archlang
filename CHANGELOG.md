@@ -25,8 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   codes in `skip`, line breaks on SVG error cards and room labels in DXF metadata. Text plans and sheet
   notes also keep common Devanagari conjuncts such as क्ष and the flags of England, Scotland and
   Wales together.
-- `describe()` now excludes point contacts from room adjacency, including tangent circles
-  and corners affected by rounding. Overlapping floors alone do not make rooms adjacent.
+- **Behaviour change.** `describe()` now excludes point contacts from room adjacency, including
+  tangent circles and corners affected by rounding. Existing plans can lose entries from
+  `rooms[].adjacent`. Overlapping floors alone do not make rooms adjacent.
   Circles and arcs use the same test for a shared boundary, including rounded endpoints
   and polygonal traces. Privacy hints use this test when looking for a shared wall.
   Intent feedback now leaves open the possibility of a door where point contact was
@@ -37,8 +38,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the warning, put `expect W_STAIR_NO_VOID` with a reason on the `escalator` that receives it.
   The `W_NO_ENTRANCE` hint for an escalator tells you which stops to align when changing direction,
   including a mirrored or rotated component.
-- `lint` now reports `W_OPENING_PAST_WALL_END` when the centre of a door, window or cased
-  opening lies beyond a free wall end. It also reports an opening that clears the junction
+- **Behaviour change.** `lint` now reports `W_OPENING_PAST_WALL_END` when the centre of a door,
+  window or cased opening lies beyond a free wall end. Existing plans can gain this warning and
+  fail `lint --strict`. It also reports an opening that clears the junction
   but lies wholly past the end of a straight wall where another wall meets it. A distant
   opening can receive this warning in addition to the compiler's `W_*_OFF_WALL` warning.
   Compilation is unchanged.
