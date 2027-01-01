@@ -35,6 +35,7 @@ import { expectedWarnings, yieldedWalls } from "../ir/side-tables.js";
 import { BUILTIN_REGISTRY, createRegistry, type Registry } from "../registry.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { DOOR_KIND_CLAUSES, TITLE_FIELDS } from "../grammar/tokens.js";
+import { edgeRoomName } from "../attach.js";
 import { roomAreaMm2, DEFAULT_TOL, type AccessGraph, type AnalyzeOptions } from "../analyze.js";
 import { buildDoorAccessGraph } from "../analyze/access-graph.js";
 import { roomUses } from "../analyze/room-uses.js";
@@ -165,22 +166,73 @@ function losesSegment(grid: WallGrid, e: RDoor | RWindow | ROpening, category: s
   return back?.wallId !== e.host?.wallId || back?.index !== e.host?.index;
 }
 
-/** Keep a relational gap only if its anchor will still cut this wall.
- * Walk the three placement passes once, so a point fallback can itself
- * be checked before the next reference. The host loss is reported by rehosted. */
-function lostAnchors(ir: ResolvedPlan, passes: (RDoor[] | RWindow[] | ROpening[])[]): Set<string> {
-  const lost = new Set<string>();
-  let grid: WallGrid | undefined;
-  for (const cuts of passes) {
-    for (const e of cuts) {
-      if (!e._jambAnchor || !e.host || e._instance !== undefined) continue;
-      if (relationTravels(e) && !(e._jamb?.opening && lost.has(e._jamb.opening))) continue;
-      grid ??= new WallGrid([...drawnView(ir).walls]);
-      if (losesSegment(grid, e, e.host.category)) lost.add(e.id);
-    }
-  }
-  return lost;
+type Cut = RDoor | RWindow | ROpening;
+
+/** The walls `on <id>` can name on the way back: each has a written id that picks it alone. A
+ *  demolished wall is left out, since an opening that names it is refused, and so is an id over 80 characters,
+ *  as in what `src/opening-measure.ts` prints: a loop's every row would repeat it. */
+function namedWalls(elements: readonly ResolvedElement[], walls: readonly RWall[]): Set<string> {
+  const names = (w: RWall) => w._idAuthored && !w._derived && w.status !== "demolish" && w.id.length <= 80;
+  const ids = new Set(walls.filter(names).map((w) => w.id));
+  // `on` reads a category too, so a word that is also another wall's category names both. So does
+  // `i.top` where an instance `i` has a wall `top` and the plan a room `i`.
+  for (const w of walls) if (w.category !== w.id) ids.delete(w.category);
+  const rooms = new Set(elements.filter((e) => e.kind === "room").map((e) => e.id));
+  for (const id of ids) if (rooms.has(edgeRoomName(id))) ids.delete(id);
+  return ids;
 }
+
+/** A `to jamb` measure as its `at` text, the gap as the millimetres it came to. */
+const jambAt = ({ gap, face, word }: NonNullable<Cut["_jamb"]>): string =>
+  `${num(gap)} from ${face ? "face " : ""}${word} to jamb`;
+
+/**
+ * How one frame's openings are written: by `relation`, by `on` (a `to jamb` measure on a wall with
+ * a written id, RM9.867) or, where neither comes back, by their point. A point puts the centre
+ * back, and a later change of `width` would then move the jamb that was measured.
+ *
+ * `walls` are all that stood in the frame, the derived ones too. Linear in them and in the
+ * elements, both read only when an opening measures to a jamb.
+ */
+function placements(elements: readonly ResolvedElement[], walls: readonly RWall[]) {
+  let named: Set<string> | undefined;
+  let lost: Set<string> | undefined;
+  const onWall = (e: Cut): string | undefined => {
+    if (!e._jamb || !e.host || e._relation || e._instance !== undefined) return undefined;
+    named ??= namedWalls(elements, walls);
+    return named.has(e.host.wallId) ? e.host.wallId : undefined;
+  };
+  /** Keep a measured gap only if its anchor will still cut this wall. Walk the three placement
+   *  passes once, so a point fallback can itself be checked before the next reference. The host
+   *  loss is reported by {@link rehosted}. */
+  const lostAnchors = (): Set<string> => {
+    const out = new Set<string>();
+    let grid: WallGrid | undefined;
+    for (const kind of ["door", "window", "opening"])
+      for (const e of elements) {
+        if (e.kind !== kind || !isOpening(e) || !e._jambAnchor || !e.host || e._instance !== undefined) continue;
+        if ((relationTravels(e) || onWall(e)) && !(e._jamb?.opening && out.has(e._jamb.opening))) continue;
+        grid ??= new WallGrid([...walls]);
+        if (losesSegment(grid, e, e.host.category)) out.add(e.id);
+      }
+    return out;
+  };
+  return (e: Cut): Pick<OpeningJson, "relation" | "on"> | undefined => {
+    const wall = onWall(e);
+    if (wall === undefined && !relationTravels(e)) return undefined;
+    if (e._jamb?.opening) {
+      lost ??= lostAnchors();
+      if (lost.has(e._jamb.opening)) return undefined;
+    }
+    return wall === undefined ? { relation: relationJson(e._relation!) } : { on: { wall, at: jambAt(e._jamb!) } };
+  };
+}
+
+/** The walls of a component's body: those it writes, then those it derives. */
+const bodyWalls = (local: readonly ResolvedElement[], registry: Registry): RWall[] => [
+  ...local.filter((e): e is RWall => e.kind === "wall" && e.points.length > 0),
+  ...local.flatMap((e) => yieldedWalls(registry.byKind.get(e.kind), e)),
+];
 
 /**
  * Openings that would move to another wall or be rejected on import. The document writes an
@@ -200,10 +252,15 @@ function rehosted(storey: ResolvedPlan, carried: boolean, registry: Registry): s
   const after = new Map<string, WallSegment>();
   if (storey.drawn) for (const e of storey.elements) if (isOpening(e) && e.host) after.set(e.id, e.host);
   const out: string[] = [];
-  const check = (list: readonly ResolvedElement[], among: RWall[], prefix = ""): void => {
+  const check = (
+    list: readonly ResolvedElement[],
+    among: RWall[],
+    travels: ReturnType<typeof placements>,
+    prefix = "",
+  ): void => {
     let grid: WallGrid | undefined;
     for (const e of list) {
-      if (!isOpening(e) || e._instance !== undefined || relationTravels(e)) continue;
+      if (!isOpening(e) || e._instance !== undefined || travels(e)) continue;
       if (e.kind === "opening" && e._derived) continue;
       const id = prefix + e.id;
       grid ??= new WallGrid(among);
@@ -227,11 +284,10 @@ function rehosted(storey: ResolvedPlan, carried: boolean, registry: Registry): s
   };
   if (carried)
     for (const [name, { local }] of instanceBodiesOf(storey)) {
-      const written = local.filter((e): e is RWall => e.kind === "wall" && e.points.length > 0);
-      const derived = local.flatMap((e) => yieldedWalls(registry.byKind.get(e.kind), e));
-      check(local, [...written, ...derived], `${name}.`);
+      const among = bodyWalls(local, registry);
+      check(local, among, placements(local, among), `${name}.`);
     }
-  check(elements, [...walls]);
+  check(elements, [...walls], placements(storey.elements, walls));
   return out;
 }
 
@@ -265,6 +321,18 @@ const isOpening = (e: ResolvedElement): e is RDoor | RWindow | ROpening =>
  */
 export function resolvedToJson(
   ir: ResolvedPlan,
+  tol: number = DEFAULT_TOL,
+  carried?: CarriedInstances,
+  keeps: readonly KeepJson[] = [],
+): PlanJson {
+  return frameJson(ir, drawnView(ir).walls, tol, carried, keeps);
+}
+
+/** {@link resolvedToJson} of one frame. `among` are all the walls an opening could stand on there:
+ *  a component's body lists in `ir` only the ones it writes. */
+function frameJson(
+  ir: ResolvedPlan,
+  among: readonly RWall[],
   tol: number = DEFAULT_TOL,
   carried?: CarriedInstances,
   keeps: readonly KeepJson[] = [],
@@ -368,7 +436,7 @@ export function resolvedToJson(
   // Doors, windows and cased openings in a single array **in source order** — they
   // share render layers, so preserving their interleaving keeps draw order stable.
   // An opening an `open between` clause derived is exported as the clause, never as a row.
-  let lost: Set<string> | undefined;
+  const written = placements(ir.elements, among);
   const openings: OpeningJson[] = ir.elements
     .filter(
       (e): e is RDoor | RWindow | ROpening =>
@@ -376,10 +444,9 @@ export function resolvedToJson(
     )
     .map((e) => {
       const base: OpeningJson = { kind: e.kind, id: e.id, ...(e._written ?? e.at), width: e.width };
-      const anchor = e._jamb?.opening;
-      if (anchor && relationTravels(e)) lost ??= lostAnchors(ir, [doorEls, windowEls, openingEls]);
-      if (relationTravels(e) && !(anchor && lost?.has(anchor))) base.relation = relationJson(e._relation!);
-      else if (e.host?.category !== undefined) base.wall = e.host.category;
+      const by = written(e);
+      Object.assign(base, by);
+      if (!by?.relation && e.host?.category !== undefined) base.wall = e.host.category;
       if (e.kind === "door") {
         // A door's clauses are emitted only when its KIND accepts them, because
         // `emitOpening` below turns this payload back into source: writing `hinge` on
@@ -819,8 +886,9 @@ function droppedFromStorey(
   // Every row's `id` is written as `id=…`, so an element whose id the resolver made up comes back
   // with an authored one (`_idAuthored`, which a lint hint reads to name an element by its id).
   // An opening's `on <wall> at <pos>` form is not reported beside it, though a hint quotes that form
-  // too: the document restates a position by its result, and `at (x, y)` is then the clause the way
-  // back has, so its hints quote what its author would edit. An id has no such restatement: written,
+  // too: a `to jamb` measure comes back as `on` (`placements`), and any other position is restated by
+  // its result, so `at (x, y)` is the clause the way back has and its hints quote what its author
+  // would edit. An id has no such restatement: written,
   // it claims an author who did not write it. A wall the point no longer finds is `opening host`.
   const autoIds = elements
     .filter((e) => {
@@ -1038,7 +1106,7 @@ export function planToJson(
   const carriedOf = new Map<ResolvedPlan, CarriedInstances | undefined>();
   for (const s of levels.length > 0 ? [ir, ...levels.map((l) => l.ir)] : [ir]) {
     if (carriedOf.has(s)) continue;
-    const c = carryInstances(s);
+    const c = carryInstances(s, registry);
     if (c && "refusal" in c) return { diagnostics: [...diagnostics, c.refusal] };
     carriedOf.set(s, c);
   }
@@ -1179,7 +1247,7 @@ export interface CarriedInstances {
  * Each body is the instance's own resolution in its LOCAL frame ({@link instanceBodiesOf}),
  * projected by the very code that projects the root.
  */
-function carryInstances(ir: ResolvedPlan): CarriedInstances | { refusal: Diagnostic } | undefined {
+function carryInstances(ir: ResolvedPlan, registry: Registry): CarriedInstances | { refusal: Diagnostic } | undefined {
   const bodies = instanceBodiesOf(ir);
   if (bodies.size === 0) return undefined;
   const statements = ir.elements.filter((e) => e.kind === "walls" && e._instance !== undefined);
@@ -1232,7 +1300,7 @@ function carryInstances(ir: ResolvedPlan): CarriedInstances | { refusal: Diagnos
       );
     const keeps = keepsIn.get(p.name) ?? [];
     kept += keeps.length;
-    const body = bodyJson(ir, own.local, keeps);
+    const body = bodyJson(ir, own.local, keeps, registry);
     const key = placedKey(body);
     let seen = keysOf.get(p.component);
     if (seen === undefined) {
@@ -1271,9 +1339,15 @@ function placedKey(body: PlanBodyJson): string {
 
 /** One instance's LOCAL elements as a {@link PlanBodyJson}: projected exactly as the root is
  *  (they carry no `_instance`, so their relational clauses are kept as written). */
-function bodyJson(ir: ResolvedPlan, local: readonly ResolvedElement[], keeps: KeepJson[]): PlanBodyJson {
+function bodyJson(
+  ir: ResolvedPlan,
+  local: readonly ResolvedElement[],
+  keeps: KeepJson[],
+  registry: Registry,
+): PlanBodyJson {
   const walls = local.filter((e): e is RWall => e.kind === "wall" && e.points.length > 0);
-  const j = resolvedToJson({ ...ir, elements: [...local], walls, drawn: undefined, instances: undefined });
+  const body = { ...ir, elements: [...local], walls, drawn: undefined, instances: undefined };
+  const j = frameJson(body, bodyWalls(local, registry));
   return {
     rooms: j.rooms,
     walls: j.walls,

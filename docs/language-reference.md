@@ -1847,9 +1847,18 @@ several shared runs. Unknown names give `E_UNKNOWN_REF`. A declared but
 unavailable anchor, including a corner window, a generated cut, a cycle or
 a reference to the opening itself, gives `E_OPENING_DATUM`.
 
-Plan JSON keeps a room relation's measured gap. If the anchor would come
-back on another segment, the export reports the lost opening host and
-writes the dependent opening at its resolved point instead.
+Plan JSON keeps a measured gap. On a room relation it is in `relation`. On a
+wall with a written `id` it is in `on`, such as
+`{ "wall": "p", "at": "900 from start to jamb" }`, with the gap in millimetres.
+Change `width` in the document and the measured jamb stays put. When you pass
+the document back, `on` sets the position and `x` and `y` are not read. To move
+the opening, edit `on.at`, or remove `on` and edit `x` and `y`. On a wall with
+no written `id`, or an `id` over 80 characters or one that could also name
+another wall or a room edge, the export writes the resolved point alone. It
+does the same on a wall with `status demolish`, as in a component whose door a
+new wall outside takes over. If the anchor would come back on
+another segment, the export reports the lost opening host and writes the
+dependent opening at its resolved point instead.
 
 **The same datums on a wall.** `on <wall> at <mm> from start|end`,
 `on <wall> at <mm> from <room>.<edge>` and `on <wall> at axis <label>` read the run of an
@@ -5470,7 +5479,7 @@ the four kinds stay in the report below.
 | `keep` | a `keep` that reads an axis, another storey, the lot or a flattened instance; every other one is a row of `keeps` |
 | `poche hatch` | `scale` or `angle` on a wall of the default `poche` material |
 | `door landing` | a door's `on <stair>.landing`: the document lists the stair's landings (`verticals`) and has no field for which door stands on one, so the door comes back on the floor, at its own height |
-| `opening host` | which wall a door, window or opening stands in. For a hosted opening, the document writes the point and wall category, so another wall of that category at the same point can take the opening on import. If no wall matched the requested category, the document omits that restriction. The report includes an opening that had no host and gains one on import. It also covers a demolished host replaced by a wall of another category, or an exported category that names the demolished wall by id, which makes the compiler reject the opening. The outer ring derived by `walls from rooms` always has the id `exterior`. An opening in a carried instance (`components`/`instances`) is named by its plan id (`u.o`). A flattened instance's openings are covered by `place` |
+| `opening host` | which wall a door, window or opening stands in. For a hosted opening written by neither `relation` nor `on`, the document writes the point and wall category, so another wall of that category at the same point can take the opening on import. If no wall matched the requested category, the document omits that restriction. The report includes an opening that had no host and gains one on import. It also covers a demolished host replaced by a wall of another category, or an exported category that names the demolished wall by id, which makes the compiler reject the opening. The outer ring derived by `walls from rooms` always has the id `exterior`. An opening in a carried instance (`components`/`instances`) is named by its plan id (`u.o`). A flattened instance's openings are covered by `place` |
 | `dim radius` | under `dims auto overall`, `rooms` or `all`, that a `dim radius` measures an arc: the document writes it as two points and its text, so `dims auto` draws the same radius a second time. `ids` names the walls |
 | `circle` | a circular room: the document keeps its 48-sided polygon |
 | `label at` | a room's `label … at` position |

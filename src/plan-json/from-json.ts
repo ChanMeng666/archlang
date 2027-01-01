@@ -522,7 +522,13 @@ function validateRows(
   rows("walls", validateWall);
   if (base === "" && o.walls_from_rooms !== undefined)
     validateWallsFromRooms(o.walls_from_rooms, "/walls_from_rooms", val);
-  rows("openings", validateOpening);
+  // An export writes its host's category beside an `on` that names the wall by its id.
+  let categories: Map<unknown, unknown> | undefined;
+  const categoryOf = (id: string): unknown => {
+    categories ??= new Map((Array.isArray(o.walls) ? o.walls : []).filter(isObj).map((w) => [w.id, w.category]));
+    return categories.get(id);
+  };
+  rows("openings", (r, path, v, inComponent) => validateOpening(r, path, v, inComponent, categoryOf));
   rows("furniture", validateFurniture);
   rows("dims", validateDim);
   rows("columns", validateColumn);
@@ -898,7 +904,13 @@ function validateRelation(r: unknown, path: string, kind: unknown, val: Validato
   return ok;
 }
 
-function validateOpening(o: unknown, path: string, val: Validator, inComponent: boolean): void {
+function validateOpening(
+  o: unknown,
+  path: string,
+  val: Validator,
+  inComponent: boolean,
+  categoryOf: (wall: string) => unknown,
+): void {
   if (!isObj(o)) {
     val.err(path, "expected an object");
     return;
@@ -933,9 +945,15 @@ function validateOpening(o: unknown, path: string, val: Validator, inComponent: 
   if (!hasXY && !hasOn && !hasRel)
     val.err(path, "needs either numeric x and y, an `on` { wall, at } attachment, or a `relation`");
   if (hasRel && hasOn) val.ignore(`${path}/on`, "on");
-  if (isStr(o.wall) && (hasRel || (hasOn && o.wall !== onWall))) val.ignore(`${path}/wall`, "wall");
-  // Only a relation travels with the complete point it resolved to. An `on` is input-only.
-  if ((hasOn || hasRel) && !(hasRel && hasXY)) {
+  // A relation, and an `on` measured `to jamb`, travel with the complete point they resolved to,
+  // that `on` beside its wall's category too (RM9.867). Any other `on` is input-only.
+  const exported = hasRel || (hasOn && / to jamb$/.test((o.on as { at: string }).at));
+  if (
+    isStr(o.wall) &&
+    (hasRel || (hasOn && o.wall !== onWall && !(exported && hasXY && o.wall === categoryOf(onWall))))
+  )
+    val.ignore(`${path}/wall`, "wall");
+  if ((hasOn || hasRel) && !(exported && hasXY)) {
     if (isNum(o.x)) val.ignore(`${path}/x`, "x");
     if (isNum(o.y)) val.ignore(`${path}/y`, "y");
   }
