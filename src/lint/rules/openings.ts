@@ -76,7 +76,7 @@ import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { inDecimals, isDecimal, onDecimals } from "../../decimal-reading.js";
 import { DIAGNOSTIC_STEPS } from "../../expr.js";
-import { fmt3, snapToGrid } from "../../num-format.js";
+import { fmt3, roundAway, snapToGrid } from "../../num-format.js";
 import {
   distPointToWallSegment,
   doorSwing,
@@ -373,11 +373,11 @@ const nibNeed = (ctx: LintContext, seg: WallSegment): number => nibOf(ctx, seg).
 
 /** A point on the host run, as the coordinate a reader looks up: `x 3050` on a horizontal
  *  run, `y 3650` on a vertical one, `(x, y)` otherwise. */
-function runCoord(seg: WallSegment, s: number): string {
+function runCoord(seg: WallSegment, s: number, coord = mm): string {
   const p = segmentPointAlong(seg, s);
-  if (!seg.arc && seg.a.y === seg.b.y) return `x ${mm(p.x)}`;
-  if (!seg.arc && seg.a.x === seg.b.x) return `y ${mm(p.y)}`;
-  return `(${mm(p.x)}, ${mm(p.y)})`;
+  if (!seg.arc && seg.a.y === seg.b.y) return `x ${coord(p.x)}`;
+  if (!seg.arc && seg.a.x === seg.b.x) return `y ${coord(p.y)}`;
+  return `(${coord(p.x)}, ${coord(p.y)})`;
 }
 
 /** A span on the host run: `x 3100–4000`, or `(x, y)–(x, y)` off the axes. */
@@ -472,28 +472,56 @@ export function keepouts(
 
 const hits = (k: Keepout, lo: number, hi: number): boolean => k.lo < hi - EPS && k.hi > lo + EPS;
 
-/** The along-run centre `o` lands at when moved by `shift`, after the resolver's grid snap. */
-function snappedCentre(ctx: LintContext, o: OnRun, shift: number): { s: number; at: Point } {
-  const c = (o.lo + o.hi) / 2 + shift;
+/** A landing: the opening's point, its along-run centre, and the distance along the run that was asked for. */
+interface Landing {
+  at: Point;
+  s: number;
+  asked: number;
+}
+
+/** Where the along-run distance `c` puts `o`'s centre, after the resolver's grid snap. */
+function landingAt(ctx: LintContext, o: OnRun, c: number): Landing {
   const g = ctx.ir.grid;
   const p = segmentPointAlong(o.seg, c);
-  if (!(g > 0)) return { s: c, at: p };
+  if (!(g > 0)) return { s: c, at: p, asked: c };
   const at = { x: snapToGrid(p.x, g), y: snapToGrid(p.y, g) };
+  return { s: stationOf(o, at), at, asked: c };
+}
+
+/** The along-run centre of `o` standing at `at`, or NaN where that is off its run. */
+function stationOf(o: OnRun, at: Point): number {
   if (o.seg.arc) {
     const span = arcOpeningVoid(o.seg.arc, at, 0, o.seg.thickness);
-    return { s: span ? span[0] : Number.NaN, at };
+    return span ? span[0] : Number.NaN;
   }
   const u = unitOf(sub(o.seg.b, o.seg.a))!;
   // Off the run after snapping (an angled wall): no checked position here.
-  if (Math.abs(cross(u, sub(at, o.seg.a))) > MEET_TOL_MM) return { s: Number.NaN, at };
-  return { s: dot(sub(at, o.seg.a), u), at };
+  if (Math.abs(cross(u, sub(at, o.seg.a))) > MEET_TOL_MM) return Number.NaN;
+  return dot(sub(at, o.seg.a), u);
+}
+
+/** Where `o`'s segment starts along its wall, for an opening placed by a distance along it (`on <wall> at 2500`);
+ *  null for one placed by a point. Reads every wall and segment once: the caller pays ({@link hostReads}). */
+const hostStart = (ctx: LintContext, o: OnRun): number | null =>
+  o.el._placement === "attached" && !isDerivedWall(ctx.ir.walls, o.seg) ? wallPosition(ctx, o.seg, 0) : null;
+
+const hostReads = (ctx: LintContext, o: OnRun): number =>
+  o.el._placement === "attached" ? ctx.ir.walls.length + ctx.wallSegs.length : 0;
+
+/** `to` as a clause in whole millimetres puts it: off the axes, and wherever a coordinate has a fraction,
+ *  the quoted number is not the checked one. A clause of another form quotes its own. `start`: {@link hostStart}. */
+function quotedLanding(ctx: LintContext, o: OnRun, to: Landing, start: number | null): Landing {
+  if (Number.isNaN(to.s) || o.el._relation || o.el._jamb || o.el._instance !== undefined) return to;
+  if (start !== null) return landingAt(ctx, o, roundAway(start + to.s) - start);
+  const g = ctx.ir.grid;
+  const written = (v: number): number => (g > 0 ? snapToGrid(roundAway(v), g) : roundAway(v));
+  const at = { x: written(to.at.x), y: written(to.at.y) };
+  return { ...to, at, s: stationOf(o, at) };
 }
 
 /** Where one leaf of a moved unit lands: its grid-snapped point and along-run centre. */
-export interface Placed {
+export interface Placed extends Landing {
   leaf: OnRun;
-  at: Point;
-  s: number;
 }
 
 /** One search allowance per rule and storey. A refusal is not evidence that no move exists. */
@@ -526,6 +554,7 @@ const sortReads = (n: number) => n * (1 + Math.ceil(Math.log2(n + 1)));
  * The smallest move of `u` in direction `dir` (towards `seg.b` for +1) that clears every
  * keep-out, or null. Walks the keep-outs it collides with, at most once each, then checks the
  * grid-snapped position (every leaf moved by the same snapped amount); a count, never a time.
+ * `land` says where a landing really puts a leaf, and a move of more than `within` is not looked for.
  */
 export function clearMove(
   ctx: LintContext,
@@ -533,6 +562,8 @@ export function clearMove(
   ks: readonly Keepout[],
   dir: 1 | -1,
   work = doorwayAllowance(ctx),
+  land: (to: Landing, leaf: number) => Landing = (to) => to,
+  within = Infinity,
 ): { shift: number; lo: number; hi: number; placed: Placed[] } | null {
   const g = ctx.ir.grid > 0 ? ctx.ir.grid : 1;
   const centre = (l: OnRun): number => (l.lo + l.hi) / 2;
@@ -555,9 +586,13 @@ export function clearMove(
     }
     if (edge === undefined) {
       if (shift === 0) return null; // nothing to clear
-      if (!work.take(3 * u.leaves.length + ks.length)) return null;
       const q = Math.ceil(Math.abs(shift) / g - EPS) * g * dir;
-      const placed: Placed[] = u.leaves.map((leaf) => ({ leaf, ...snappedCentre(ctx, leaf, q) }));
+      if (Math.abs(q) > within) return null;
+      if (!work.take(3 * u.leaves.length + ks.length)) return null;
+      const placed: Placed[] = u.leaves.map((leaf, i) => ({
+        leaf,
+        ...land(landingAt(ctx, leaf, centre(leaf) + q), i),
+      }));
       if (placed.some((p) => Number.isNaN(p.s))) return null;
       const d = placed[0]!.s - centre(u.leaves[0]!);
       const nlo = u.lo + d;
@@ -572,6 +607,7 @@ export function clearMove(
     }
     if (!Number.isFinite(edge)) return null; // ran off the end of the run
     shift = edge - (dir > 0 ? u.lo : u.hi);
+    if (Math.abs(shift) > within) return null;
   }
   return null;
 }
@@ -760,15 +796,13 @@ export function movedJamb(ctx: LintContext, el: Hosted, at: Point): string | und
 }
 
 /** The source clause that puts `el` at `at` — in the form it was written in. */
-function placeClause(ctx: LintContext, o: OnRun, at: Point, s: number, coord: typeof mm): string {
+function placeClause(ctx: LintContext, o: OnRun, at: Point, along: string | null, coord: typeof mm): string {
   // A relational opening is quoted in its own form, measured from the start of its run
   // (ADR 0028 §5): never the internal name of its host.
   const rel = o.el._relation ? relationalClause(o.el._relation, ctx.rooms, at) : undefined;
   if (rel !== undefined) return rel;
   // A derived host has no id to write (ADR 0028 §3): the clause is then the point.
-  return o.el._placement === "attached" && !isDerivedWall(ctx.ir.walls, o.seg)
-    ? `on ${o.seg.wallId} at ${mm(wallPosition(ctx, o.seg, s))}`
-    : `at (${coord(at.x)}, ${coord(at.y)})`;
+  return along !== null ? `on ${o.seg.wallId} at ${along}` : `at (${coord(at.x)}, ${coord(at.y)})`;
 }
 
 /** The direction word for a move along `seg`: towards the run's end it heads for. */
@@ -896,26 +930,79 @@ function moveHints(
     ),
   ];
   const out: string[] = [];
+  let starts: Array<number | null> | undefined;
+  /** Do the carried openings keep their rooms and runs when they move as far? Paid for before each is read. */
+  const serve = (shift: number): boolean => {
+    if (runs.length === 0) return true;
+    if (!work.take(ctx.rooms.length)) return false;
+    const rings = ctx.rooms.reduce((n, room) => n + (room.poly?.length ?? 4), 0);
+    return work.take(2 * runs.length * (1 + rings)) && carriedServe(ctx, o.seg, runs, shift);
+  };
   for (const dir of carried?.runs === null ? [] : ([-1, 1] as const)) {
-    const m = clearMove(ctx, u, ks, dir, work);
+    let m = clearMove(ctx, u, ks, dir, work);
     if (work.stop) return out;
     if (!m) continue;
+    if (!starts) {
+      if (!work.take(u.leaves.reduce((n, leaf) => n + hostReads(ctx, leaf), 0))) return out;
+      starts = u.leaves.map((leaf) => hostStart(ctx, leaf));
+    }
+    const from = starts;
+    // Quote whole millimetres only where the opening still clears once they are written back:
+    // else the next whole position beside it that does, or the checked one in full.
+    let point = coord;
+    let along = mm;
+    let asked = false;
+    // Where the clause as written puts each leaf, which is what the rooms and the carried openings are asked of.
+    let landed: readonly Landing[] = m.placed;
+    if (coord === mm || from.some((start) => start !== null)) {
+      const quoted = (to: Landing, i: number): Landing =>
+        coord === mm || from[i] !== null ? quotedLanding(ctx, u.leaves[i]!, to, from[i]!) : to;
+      const near = m.placed.map(quoted);
+      const off = near.map((q, i) => q.s - m!.placed[i]!.s);
+      if (off.some((d) => !(Math.abs(d) <= EPS))) {
+        if (!work.take(ks.length * off.length)) return out;
+        // Leaves rounded by different amounts, along the wall or across it, are no longer one double door.
+        const [a, b] = [m.placed[0]!, near[0]!];
+        const together = m.placed.every(
+          ({ at }, i) =>
+            Math.abs(near[i]!.at.x - at.x - b.at.x + a.at.x) <= EPS &&
+            Math.abs(near[i]!.at.y - at.y - b.at.y + a.at.y) <= EPS,
+        );
+        const [lo, hi] = [m.lo + off[0]!, m.hi + off[0]!];
+        // The keep-outs of a carried opening are in the coordinates of the whole span.
+        const clears = together && !Number.isNaN(lo) && !ks.some((k) => hits(k, lo, hi)) && serve(lo - u.lo);
+        if (work.stop) return out;
+        if (clears) landed = near;
+        else {
+          const moved = Math.abs(a.asked - (a.leaf.lo + a.leaf.hi) / 2);
+          const whole = together ? clearMove(ctx, u, ks, dir, work, quoted, moved + 2) : null;
+          const fits = whole !== null && serve(whole.lo - u.lo);
+          if (work.stop) return out;
+          if (fits) m = whole;
+          else point = along = pasted;
+          landed = m.placed;
+          asked = true;
+        }
+      }
+    }
     // Both positions read the rooms. The ambiguity check rebuilds the access graph as well.
     if (!work.take(ctx.rooms.length)) return out;
     const rings = ctx.rooms.reduce((n, room) => n + (room.poly?.length ?? 4), 0);
     const connections =
       (m.placed.length + runs.length) * 2 + (checkMove ? ctx.connectors.length + ctx.openRuns.length : 0);
     if (!work.take(js.length + connections * (1 + rings) + m.placed.length * ctx.wallSegs.length)) return out;
-    const result = check(m.placed.map((p) => ({ el: p.leaf.el, at: p.at })));
-    if (result === null || !carriedServe(ctx, o.seg, runs, m.lo - u.lo)) continue;
+    const result = check(landed.map(({ at }, i) => ({ el: u.leaves[i]!.el, at })));
+    if (result === null || !carriedServe(ctx, o.seg, runs, m.lo - u.lo + landed[0]!.s - m.placed[0]!.s)) continue;
     const near = nearestNib(o, m.lo, m.hi, js);
     const leaves =
       near === null
         ? ""
         : `, ${mm(near.nib)} mm from ${near.j.boundary ? "the edge of the nearest open boundary" : "the nearest meeting wall's face"}`;
     let printable = true;
-    const clause = (p: Placed): string => {
-      if (!p.leaf.el._jamb) return `\`${placeClause(ctx, p.leaf, p.at, p.s, coord)}\``;
+    const clause = (p: Placed, i: number): string => {
+      const start = from[i]!;
+      const distance = start === null ? null : along(start + (asked ? p.asked : p.s));
+      if (!p.leaf.el._jamb) return `\`${placeClause(ctx, p.leaf, p.at, distance, point)}\``;
       const text = movedJamb(ctx, p.leaf.el, p.at);
       if (!text) printable = false;
       return `\`at ${text}\``;
@@ -924,8 +1011,8 @@ function moveHints(
       o.el._instance !== undefined && (!o.el._jamb || pair)
         ? ""
         : pair
-          ? ` — ${(carried ? m.placed.filter((p) => carried.roots.has(p.leaf.el)) : m.placed).map((p) => `${clause(p)} for "${p.leaf.el.id}"`).join(" and ")}`
-          : ` — ${clause(m.placed[0]!)}`;
+          ? ` — ${m.placed.flatMap((p, i) => (!carried || carried.roots.has(p.leaf.el) ? [`${clause(p, i)} for "${p.leaf.el.id}"`] : [])).join(" and ")}`
+          : ` — ${clause(m.placed[0]!, 0)}`;
     out.push(
       `Move ${subject} ${mm(m.shift)} mm along the wall ${towards(o.seg, dir)}, to ${runSpan(o.seg, m.lo, m.hi)}${leaves}; that position was checked clear of every junction and opening on the run, and ${pair ? "the pair" : "it"} ${result}${printable ? edit : ""}.${follow.length ? ` This also moves ${carriedNames(follow)} ${mm(m.shift)} mm, measured from its jamb; checked clear there too.` : ""}`,
     );
@@ -1173,6 +1260,21 @@ function wallEndKind(
   return joined ? "joined" : "free";
 }
 
+/** What extending the wall at `end` also asks of an opening placed by a distance along that wall (`on <wall>
+ *  at 400`): counted from there, it would be carried off with the end. */
+function countedFrom(ctx: LintContext, el: Hosted, end: Point, work: StoreyAllowance): string {
+  if (el._placement !== "attached" || !el.host || !work.take(ctx.wallSegs.length)) return "";
+  const own = ctx.wallSegs.filter((s) => s.wallId === el.host!.wallId);
+  const is = (p: Point | undefined): boolean => p !== undefined && Math.hypot(p.x - end.x, p.y - end.y) <= EPS;
+  const [first, last] = [is(own[0]?.a), is(own.at(-1)?.b)];
+  if (!first && !last) return "";
+  const lead = el.kind === "window" ? undefined : el._lead;
+  if (!lead) return ", then check where its `on` position puts it";
+  return (lead.from === "end" ? last : first)
+    ? ", and add the same length to its `on` distance, which is measured from that end"
+    : "";
+}
+
 /**
  * `W_OPENING_PAST_WALL_END`: a door, window or cased opening past a free end of its
  * straight run ({@link inLineRunOf}) or its host arc. A span wholly beyond a joined end
@@ -1275,7 +1377,11 @@ export const openingPastWallEnd = {
       const fit = max > 0 && all && el._jambAnchor ? narrowed(ctx, work, own, max, all) : { width: max, note: "" };
       if (outside && !moves.length) moves.push(`Move the ${kind} back along its wall.`);
       const extend = endKind === "free" && (!outside || (!run.arc && el.width <= length + EPS));
-      const extension = outside ? Math.ceil(over - EPS) : over;
+      // The new end snaps to the grid, off the axes by up to a step short of the line's own length.
+      const step = ctx.ir.grid || 1;
+      const slant = ctx.ir.grid > 0 && (!!run.arc || (run.a.x !== run.b.x && run.a.y !== run.b.y));
+      const extension = (Math.ceil(over / step - EPS) + (slant ? 1 : 0)) * step;
+      const counted = extend && countedFrom(ctx, o.el, run[end], work);
       // Beyond an end there is no doorway on the run from which to name a room.
       const name = outside ? `The ${kind}` : cap(openingName(ctx, o.el));
       const wallEnd = endKind === "joined" ? "end" : "free end";
@@ -1289,14 +1395,18 @@ export const openingPastWallEnd = {
         code: "W_OPENING_PAST_WALL_END",
         ...ctx.at(o.el),
         // A curve's span past its end has no point on the curve to quote: name the end alone.
-        message: `${name} runs ${mm(over)} mm past the ${wallEnd} of its wall at ${runCoord(run, at)}${run.arc ? "" : ` (its span is ${runSpan(run, o.lo, o.hi)})`}. ${why}`,
+        message: `${name} runs ${over < 0.5 ? "less than 1" : mm(over)} mm past the ${wallEnd} of its wall at ${runCoord(run, at)}${run.arc ? "" : ` (its span is ${runSpan(run, o.lo, o.hi)})`}. ${why}`,
         hints: [
           ...moves,
           ...(fit.width > 0
             ? [`Or use width ${fmt3(fit.width)}, the widest that fits at this centre.${fit.note}`]
             : []),
           ...(max > 0 && fit.width === 0 && fit.note ? [fit.note] : []),
-          ...(extend ? [`Or extend the wall at least ${mm(extension)} mm past ${runCoord(run, at)} to carry it.`] : []),
+          ...(extend
+            ? [
+                `Or extend the wall at least ${pasted(extension)} mm past ${runCoord(run, at, pasted)} to carry it${counted || ""}.`,
+              ]
+            : []),
           ...(identify ? [idHint(ctx, o.el)] : []),
         ],
       });
