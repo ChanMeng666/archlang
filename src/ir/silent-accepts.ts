@@ -30,6 +30,19 @@ const quotable = (v: number): boolean => Number.isFinite(v) && Math.abs(v) <= MO
 export const METRE_ROOM_SIDE_MM = 100;
 /** A wall thinner than this (mm) reads as metres: a wall in metres (`thickness 0.2`) is under 10. */
 export const METRE_WALL_THICKNESS_MM = 10;
+/**
+ * Furniture reads as metres when BOTH sides are below this (mm): `size 1.8x0.9`. Measured (RM9.927)
+ * on the 5,525 written sizes of every tracked plan and docs example: the smallest positive side is
+ * 50 mm (a mirror's depth) and the smallest larger side 200 mm (a bollard), so the limit warns on
+ * none of them. It still holds a 9 m counter written in metres.
+ */
+export const METRE_FURNITURE_SIDE_MM = 10;
+/**
+ * One side below this (mm) is enough, whatever the other one is (`size 1800x0.9`): no piece is thinner
+ * than a millimetre, and a depth in metres is under 1. A side of 1 to 10 mm beside a long one may be
+ * a real pane or panel (`1200x5`), so it is quiet.
+ */
+export const METRE_FURNITURE_ONE_SIDE_MM = 1;
 
 /**
  * The hint of `W_LENGTH_IN_METRES` in a plan whose `units ft` or `units in` was refused (RM9.33): the
@@ -39,7 +52,8 @@ export const METRE_WALL_THICKNESS_MM = 10;
  */
 function imperialHint(m: { unit: "ft" | "in"; src: string }, what: string, values: readonly number[], span?: Span) {
   const text = span ? m.src.slice(span.start, span.end) : "";
-  if (!/^[\d.]+(\s*x\s*[\d.]+)?$/.test(text)) return [];
+  // A side already in millimetres (`1800x0.9`) is no count of feet either.
+  if (!/^[\d.]+(\s*x\s*[\d.]+)?$/.test(text) || values.some((v) => v >= METRE_ROOM_SIDE_MM)) return [];
   // A room's `size` or `clear`: two sides, each in feet after `units ft`.
   const size = what === "size" || what === "clear";
   const feet = m.unit === "ft" && (size || values[0]! < 1);
@@ -53,7 +67,9 @@ function imperialHint(m: { unit: "ft" | "in"; src: string }, what: string, value
  * `W_LENGTH_IN_METRES`: `values`, as written, read as millimetres although they look like metres.
  * `what` is the clause (`size`, `thickness`), `subject` the element; the hint quotes the clause
  * written in millimetres, or, in a plan that wrote `units ft` or `units in`, in that unit
- * ({@link imperialHint}). Returns whether it reported.
+ * ({@link imperialHint}). Only a value under `limit` is taken for metres: in `size 1800x0.9` the
+ * hint leaves 1800 alone. No hint where even that reading is under {@link METRE_WALL_THICKNESS_MM}:
+ * the clause it gave would still be too small. Returns whether it reported.
  */
 export function noteMetres(
   ctx: Pick<ResolveCtx, "diag" | "unitMeant" | "sameFile">,
@@ -61,16 +77,20 @@ export function noteMetres(
   what: string,
   values: readonly number[],
   span: Span | undefined,
+  limit = METRE_ROOM_SIDE_MM,
 ): boolean {
-  if (!values.every((v) => quotable(v) && quotable(v * 1000) && v > 0)) return false;
+  const inMm = values.map((v) => (v < limit ? v * 1000 : v));
+  if (!values.every((v, i) => quotable(inMm[i]!) && v > 0)) return false;
   const written = values.map(fmt3).join(" x ");
   const asMm = values.map((v) => `${fmt3(v)} mm`).join(" x ");
-  const meant = values.map((v) => fmt3(v * 1000)).join("x");
+  const meant = inMm.map(fmt3).join("x");
   // An imported component's lengths are its own module's, which this plan's `units` says nothing of.
   const hints =
     ctx.unitMeant && ctx.sameFile(undefined)
       ? imperialHint(ctx.unitMeant, what, values, span)
-      : [`If you meant metres, write \`${what} ${meant}\`.`];
+      : inMm.every((v) => v >= METRE_WALL_THICKNESS_MM)
+        ? [`If you meant metres, write \`${what} ${meant}\`.`]
+        : [];
   ctx.diag({
     severity: "warning",
     code: "W_LENGTH_IN_METRES",
@@ -185,6 +205,23 @@ export function noteDimension(
 /** The written room `size` reads as metres: both sides positive and under {@link METRE_ROOM_SIDE_MM}. */
 export const roomSizeLooksMetric = (w: number, h: number): boolean =>
   w > 0 && h > 0 && w < METRE_ROOM_SIDE_MM && h < METRE_ROOM_SIDE_MM;
+
+/**
+ * A written furniture `size` `written`, drawn as `drawn`, said out loud: metres (`size 1.8x0.9`,
+ * `W_LENGTH_IN_METRES`), else a side `grid` moved (`W_GRID_SNAPPED`).
+ */
+export function noteFurnitureSize(
+  ctx: Pick<ResolveCtx, "diag" | "grid" | "unitMeant" | "sameFile">,
+  subject: string,
+  written: readonly [number, number],
+  drawn: readonly [number, number],
+  span: Span | undefined,
+): void {
+  const metres =
+    Math.max(...written) < METRE_FURNITURE_SIDE_MM || Math.min(...written) < METRE_FURNITURE_ONE_SIDE_MM;
+  if (metres && noteMetres(ctx, subject, "size", written, span, METRE_FURNITURE_SIDE_MM)) return;
+  noteSnap(ctx, subject, "size", written, drawn, span);
+}
 
 /** The written wall thickness reads as metres: positive and under {@link METRE_WALL_THICKNESS_MM}. */
 export const thicknessLooksMetric = (t: number): boolean => t > 0 && t < METRE_WALL_THICKNESS_MM;
