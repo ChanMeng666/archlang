@@ -31,7 +31,7 @@
  *    on the floor it stands on (`drawnLeaders`, kept beside the Scene), so it does not "run out of
  *    the room"; and a text or a `dims auto` number that crosses a leader is over it;
  *  - the `dims auto` numbers the Scene was drawn with (`drawnAutoDims`, kept beside it by
- *    `toScene`) placed by {@link dimTextPrim} (the arithmetic `dim.render` letters them with), at
+ *    `toScene`) placed by {@link dimNumber} (the arithmetic `dim.render` letters them with), at
  *    the Scene's own `sizes`: every wall-thickness figure where card AL5's re-station left it (off
  *    every label, or not drawn), or, past that pass's count, where it was first drawn; and each
  *    chain span's dimension line and its two ticks, by {@link chainStrokes} (the strokes `dim.render`
@@ -179,7 +179,7 @@ import type { DrawnAutoDims } from "../../scene-build.js";
 import { autoDimensions, drawnAutoDims, drawnLeaders } from "../../scene-drawn.js";
 import type { SharedScene } from "../../scene-memo.js";
 import { meteredScene } from "../../scene-memo-read.js";
-import { chainStrokes, type DimStroke, dimStrokes, dimTextPrim } from "../../elements/dim.js";
+import { chainStrokes, type DimStroke, dimStrokes } from "../../elements/dim.js";
 import { titleBlockMetrics, titleRows, titleRowStacks } from "../../chrome-layout.js";
 import { stampedValueEnd, titleRowFits, titleValueEnd, titleValueFits, titleValueOutside } from "../../title-fit.js";
 import { drawBudgetDiagnostic } from "../../draw-budget.js";
@@ -213,6 +213,8 @@ import { distPointToArc } from "../../geometry/arc.js";
 import { loopWinding } from "../../geometry/band.js";
 import { openingName, wallNamed } from "../element-phrases.js";
 import type { LintContext, LintRule } from "../context.js";
+import { dimNumber } from "../../annotation-settle.js";
+import { clashReports } from "./annotation-clashes.js";
 import { citeOverprint } from "../overprint-ref.js";
 import type { LabelPart, OverprintItemJson, OverprintKind } from "../../diagnostic-json.js";
 import { echoLabel, echoName, isCut, writtenLabel } from "../../element-name.js";
@@ -413,14 +415,19 @@ export function roomFinder(rooms: readonly RRoom[], cap = MAX_ANNOTATION_WORK): 
   };
 }
 
-export const annotationOverlap: LintRule = {
+/** The overprints of a room's label, and of a `dims auto` figure or line on what is not another figure. */
+const labelAndSymbolOverlap = {
   name: "annotation-overlap",
   family: "annotation",
   layer: "drafting",
   category: "style",
   stage: "drafting",
   codes: ["W_ANNOTATION_OVERLAP"],
-  check(ctx: LintContext): Diagnostic[] {
+  check(ctx: LintContext, count: { past?: boolean } = {}): Diagnostic[] {
+    const skip = (): void => {
+      count.past = true;
+      ctx.skip("annotation-budget");
+    };
     const { ir } = ctx;
     const hasSymbols = ir.elements.some(isSymbolElement);
     const hasMarks = ir.elements.some(
@@ -432,7 +439,7 @@ export const annotationOverlap: LintRule = {
     if (rooms.length === 0 && !(ir.autoDims && (hasSymbols || hasMarks))) return [];
     const drawn = drawnStorey(ctx);
     if (drawn === null) {
-      ctx.skip("annotation-budget");
+      skip();
       return [];
     }
     const { scene } = drawn;
@@ -548,7 +555,7 @@ export const annotationOverlap: LintRule = {
     // The `dims auto` numbers, as drawn: laid out with the labels' boxes, so a thickness figure the
     // drawing moved off a label, or left out, is read where it is drawn, or not at all (card AL5).
     const numbers = drawn.layout.dims.map((dm) => {
-      const prim = dimTextPrim(dm, scene.sizes, wording.mm);
+      const prim = dimNumber(dm, scene.sizes, wording.mm);
       return { dm, prim, text: textBox(prim) };
     });
     // Each chain span's dimension line and its two ticks, as drawn (card SR7.74): the strokes
@@ -609,7 +616,7 @@ export const annotationOverlap: LintRule = {
       numbers.length * markParts +
       callouts.length * labels.length;
     if (pairs > MAX_ANNOTATION_WORK) {
-      ctx.skip("annotation-budget");
+      skip();
       return [];
     }
     let work = pairs;
@@ -760,7 +767,7 @@ export const annotationOverlap: LintRule = {
       const outside = leaves(l.ink, floorOf(l.room));
       if (doors.length > 0 || wall || outside) fabric.push({ l, doors, wall, outside });
     }
-    if (fabricWork > MAX_ANNOTATION_WORK) ctx.skip("annotation-budget");
+    if (fabricWork > MAX_ANNOTATION_WORK) skip();
     else
       for (const f of fabric) {
         const e = hitOn(f.l);
@@ -842,7 +849,7 @@ export const annotationOverlap: LintRule = {
       if (onLabels.length > 0) perCallout.push({ nb: co.nb, kind: co.kind, over: onLabels });
     }
     if (spent) {
-      ctx.skip("annotation-budget");
+      skip();
       return [];
     }
     // A chain span's line or ticks through a symbol, a section mark or a ground surface's label (card
@@ -1139,6 +1146,21 @@ export const annotationOverlap: LintRule = {
       out.push(citeOverprint(warning, { subject: { kind: "dim-line", text: co.nb.prim.value }, over: under }));
     }
     return out;
+  },
+} satisfies LintRule;
+
+export const annotationOverlap: LintRule = {
+  ...labelAndSymbolOverlap,
+  check(ctx: LintContext): Diagnostic[] {
+    const count: { past?: boolean } = {};
+    const found = labelAndSymbolOverlap.check(ctx, count);
+    // What the drawing could not clear among its own numbers and tags (card RM9.713). A storey past the
+    // count above is left whole, and its one note is filed.
+    if (count.past || (!ctx.ir.autoDims && !ctx.ir.openingSchedule)) return found;
+    const drawn = drawnStorey(ctx);
+    const clashes = drawn && clashReports(ctx, drawn.scene, drawn.layout.dims);
+    if (!clashes) ctx.skip("annotation-budget");
+    return clashes ? [...found, ...clashes] : found;
   },
 };
 

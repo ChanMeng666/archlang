@@ -27,7 +27,7 @@ import { dependsFacts, indexStatements, listSteps } from "../src/analyze/depends
 import { provenanceFacts, indexProvenance } from "../src/analyze/placement-written.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { wall } from "../src/elements/wall.js";
-import { offsetSupport } from "../src/elements/roof.js";
+import { offsetSupport } from "../src/elements/roof-body.js";
 
 const digest = (s: string) => allStoreysDigestWithDiagnostics({ compile, describe, lint }, s);
 const mixed = `wall id=wn exterior thickness 400 { (0,0) (4485,0) }

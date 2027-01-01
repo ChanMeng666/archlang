@@ -406,6 +406,8 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
     // The way out past the chair quotes the width of the door, so its text differs as well.
     expect(p.diagnostics!.notes).toEqual([
       { kind: "finding-changed", draft: null, code: "W_EXIT_APPROACH_BLOCKED", ids: ["d_front"], level: null },
+      // What the chair leaves of the door is another width too.
+      { kind: "finding-changed", draft: null, code: "W_PATH_TOO_NARROW", ids: ["hall"], level: null },
       { kind: "finding-changed", draft: null, code: "W_SWING_OBSTRUCTED", ids: ["d_front"], level: null },
     ]);
     expect(p.blocked).toEqual([{ reason: "diagnostics-not-compared", notes: ["finding-changed"] }]);

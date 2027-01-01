@@ -1,13 +1,19 @@
 /**
  * Shared profile arithmetic for roof construction and the exterior reader.
  * This private build entry also keeps the ordinary wall and height calculations
- * in their own chunks when the playground defers dormer construction.
+ * in their own chunks when the playground defers what only a roof runs.
  */
 import type { RRoofSurface } from "./ir.js";
 export { halfWidths } from "./roof-ring.js";
 export { heightRangeDiagnostic, isDrawableHeight } from "./datum.js";
 // What a suggestion reads too (`src/near-name.ts`), for the same reason.
 export { idSpellingFix } from "./fix-producers.js";
+// And what `src/elements/roof-body.ts` and the files it is loaded with read from the rest of the core: one of
+// those missing here would share a built file with them, which `playground/scripts/core-files.mjs` refuses.
+export { noteDoorway } from "./attach.js";
+export { isClause } from "./clause-order.js";
+export { parseWallStatus } from "./elements/wall.js";
+export { noteDimension } from "./ir/silent-accepts.js";
 
 /** Float noise on a coordinate or a height, mm. */
 export const NOISE = 1e-6;

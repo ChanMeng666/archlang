@@ -38,6 +38,10 @@
  * A read-only embed shows diagnostic messages and the error card, never edits. The main page
  * passes EDIT_ADVICE from the keep-measures entry for the verified suggestions an editor needs.
  *
+ * What only a plan with a `roof` runs is reached from here, but the playground swaps the built file that holds it for
+ * forwarders and loads it with the opening reader (`src/elements/roof-body.ts`, `openingFiles` in
+ * `playground/scripts/core-files.mjs`).
+ *
  * `lex` reads a keep off the words of a source, for the embed's notice that it was not checked
  * (`playground/src/keep-measures-page.ts`). A compile runs it, so it adds no code either.
  *
