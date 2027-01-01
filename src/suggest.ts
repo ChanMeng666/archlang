@@ -376,16 +376,25 @@ function furnitureBlockedRuns(e: Edge, rect: BBox, furniture: BBox[]): Array<[nu
   return out;
 }
 
+/** A leaf hinged exactly in line with a piece's end still meets it. Small enough never to move a printed position. */
+const TOUCH = 1e-4;
+
 /** The same along-edge intervals for a door in wall run `run`, read on BOTH sides of the wall and
  *  from its faces, as `lint` reads a landing and a leaf: in a thick wall a leaf reaches farther than
- *  a strip measured from the room's edge. Charge one read per piece before calling. */
-function furnitureAlongWall(e: Edge, run: Run, depth: number, furniture: BBox[]): Array<[number, number]> {
+ *  a strip measured from the room's edge. Only pieces beside the stretch `on` count. Charge one read per piece before calling. */
+function furnitureAlongWall(
+  e: Edge,
+  run: Run,
+  on: { lo: number; hi: number },
+  depth: number,
+  furniture: BBox[],
+): Array<[number, number]> {
   const line = e.axis === "h" ? run.a.y : run.a.x;
   const reach = run.thickness / 2 + depth;
   const out: Array<[number, number]> = [];
   for (const f of furniture) {
     const [pLo, pHi, lo, hi] = e.axis === "h" ? [f.y, f.y + f.h, f.x, f.x + f.w] : [f.x, f.x + f.w, f.y, f.y + f.h];
-    if (pHi > line - reach && pLo < line + reach && hi > e.lo && lo < e.hi) out.push([lo, hi]);
+    if (pHi > line - reach && pLo < line + reach && hi > on.lo && lo < on.hi) out.push([lo - TOUCH, hi + TOUCH]);
   }
   return out;
 }
@@ -1085,7 +1094,7 @@ function suggestStorey(
       }
       if (bothSides) {
         chargeSteps(furniture.length + occupied.length);
-        occupied = [...occupied, ...furnitureAlongWall(e, run, LEAF_DEPTH, furniture)];
+        occupied = [...occupied, ...furnitureAlongWall(e, run, on, LEAF_DEPTH, furniture)];
       }
       if (occupied !== blocked) {
         chargeSteps(sortCost(occupied.length));
@@ -1221,10 +1230,16 @@ function suggestStorey(
     // First a place clear of furniture on both sides. Without one, a place clear on this side
     // alone is still tried, but the paste has to prove that it meets no piece (`tight`).
     const furnished = kind === "door" && furniture.length > 0;
+    const blockedFor = new Map<Host, Array<[number, number]>>();
     for (const bothSides of furnished ? [true, false] : [false]) {
       for (const { host, segment } of choices) {
-        chargeSteps(1 + occupied.length);
-        const blocked = !to && kind === "door" ? [...occupied, ...closedRuns(room, e, segment)] : occupied;
+        chargeSteps(1);
+        let blocked = blockedFor.get(host) ?? occupied;
+        if (!to && kind === "door" && blocked === occupied) {
+          chargeSteps(occupied.length);
+          blocked = [...occupied, ...closedRuns(room, e, segment)];
+          blockedFor.set(host, blocked);
+        }
         const on = only ? { ...host, runs: [segment] } : host;
         const candidate = onHost(room, e, on, blocked, kind, to, bothSides);
         if (!candidate) continue;

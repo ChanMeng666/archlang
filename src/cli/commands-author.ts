@@ -886,7 +886,8 @@ export function cmdReroll(args: Args, io: CliIo): number {
  * For a room with no path back, a building with no entrance, a bath reachable only
  * through a bedroom, or a windowless bedroom, prints ready-to-paste `door`/`window`
  * statements (furniture-aware, each referencing its wall by a stable ref — an authored
- * id or a unique category — or absolute coordinates) plus a rationale.
+ * id or a unique category — or absolute coordinates) plus a rationale, and under it each
+ * warning that pasting the statement would add.
  */
 export function cmdSuggest(args: Args, io: CliIo): number {
   return withSource(io, args, (source, input) => {
@@ -911,7 +912,13 @@ export function cmdSuggest(args: Args, io: CliIo): number {
     const lines: string[] = [];
     for (const s of suggestions) {
       lines.push(`${s.code}: ${s.problem}${s.level !== undefined ? ` (level ${s.level})` : ""}`);
-      for (const c of s.candidates) lines.push(`  ${c.insertText}\n    → ${c.rationale}`);
+      for (const c of s.candidates) {
+        lines.push(`  ${c.insertText}\n    → ${c.rationale}`);
+        for (const w of c.warnings ?? []) {
+          const where = w.level !== undefined ? ` (level ${w.level})` : "";
+          lines.push(`    ! adds ${w.code}${where}: ${w.message}`);
+        }
+      }
     }
     io.stdout.write(lines.join("\n") + "\n");
     return EXIT.OK;

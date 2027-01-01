@@ -77,6 +77,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `flush` to clear the wall. They also show that a `garage` door takes `lift`.
 - `W_HABITABLE_NO_WINDOW` names the wall of a curved bay window. It used to say that no `exterior` wall
   runs along the room's outside edge when the bay stood out farther than the wall tolerance.
+- `suggest` keeps a door clear of furniture on both sides of the wall. It used to check only the room
+  the door was for. If no stretch fits, it no longer offers a door that hits a piece there.
+- `suggest` says when a choice would add warnings: the choice lists them in `warnings`, with the code and
+  message of each. Among equally good routes, choices that add none still come first.
+- On a plan with a `grid`, `suggest` prints coordinates and widths that fall on the grid, so pasting a
+  choice no longer adds `W_GRID_SNAPPED`.
 
 ### Added
 
