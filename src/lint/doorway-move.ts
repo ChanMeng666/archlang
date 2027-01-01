@@ -32,6 +32,7 @@ import { DOORWAY_WIDTH_MM } from "../geometry/door-rects.js";
 import type { BBox } from "../geometry/rect.js";
 import type { RDoor, RFurniture, ROpening, RStair, RWindow } from "../ir.js";
 import { fmt3 as numStr } from "../num-format.js";
+import { jambText } from "../opening-measure.js";
 import { relationText } from "../opening-relation.js";
 import { verticalRect } from "../vertical.js";
 import { sameStanding } from "./run-standing.js";
@@ -56,7 +57,7 @@ import {
 } from "./rules/openings.js";
 import { behindCloset, storedBehind } from "./reach-in-closet.js";
 import { approachColumns, leafColumns } from "./standing-columns.js";
-import { maxOf, minOf } from "../many.js";
+import { maxOf, minOf, pushAll } from "../many.js";
 
 /** One move: the edit over the opening's lead clause, and how far it goes. */
 export interface DoorwayMove {
@@ -66,6 +67,8 @@ export interface DoorwayMove {
   shift: number;
   /** The openings measured from it, which move as far. */
   carried?: string;
+  /** Their own gaps, kept as written: {@link doorwayMoveFix} claims them. */
+  holds?: { span: { start: number; end: number }; newText: string }[];
 }
 
 /**
@@ -127,12 +130,13 @@ export function doorwayMoves(
         return c0 < across + reach && c1 > across - reach;
       })
       .map(spanOf);
-  ks.push(...inApproach(el, inWay));
+  pushAll(ks, inApproach(el, inWay));
   /** Is a carried opening one whose approach the warning reads at a door's width? */
   const walked = (c: RDoor | RWindow | ROpening): c is RDoor | ROpening =>
     c.kind !== "window" && c.width <= DOORWAY_WIDTH_MM && !(c.kind === "door" && c.doorKind === "garage");
-  ks.push(
-    ...carriedKeepouts(ctx, u, runs, still, (p) => {
+  pushAll(
+    ks,
+    carriedKeepouts(ctx, u, runs, still, (p) => {
       const c = p.el;
       return walked(c)
         ? inApproach(
@@ -165,6 +169,12 @@ export function doorwayMoves(
     .filter((d) => d !== el && !runs.some((p) => p.el === d) && sameStanding(d, el.kind === "door" ? el : {}))
     .flatMap((d) => doorLeaves(d));
   const standing = leafColumns(ctx);
+  // A carried doorway can have a fix of its own, worked out from where it stands now. Claiming its gap
+  // makes the two conflict, so one pass never applies both.
+  const holds = runs.flatMap(({ el: c }) => {
+    const text = c.kind !== "window" && c._jamb?.editable && jambGapText(c);
+    return text ? [{ span: c._jamb!.gapSpan, newText: text }] : [];
+  });
   const found: DoorwayMove[] = [];
   for (const dir of [-1, 1] as const) {
     const m = clearMove(ctx, u, ks, dir);
@@ -190,7 +200,7 @@ export function doorwayMoves(
       )
     )
       continue;
-    const also = runs.length ? { carried: carriedNames(carried!.els) } : {};
+    const also = runs.length ? { carried: carriedNames(carried!.els), holds } : {};
     // The position alone (`at <pos>`), so the rest of the statement keeps its bytes (red team N9).
     let text: string | undefined;
     if (el._jamb) {
@@ -213,6 +223,13 @@ export function doorwayMoves(
   return found.filter((f) => f.shift === near);
 }
 
+/** The gap of a measured opening as its source writes it, or nothing where the spelling differs. */
+function jambGapText(c: RDoor | ROpening): string | undefined {
+  const r = c._jamb!;
+  const text = jambText(r, r.hook + r.direction * (r.gap + c.width / 2), c.width)?.split(" ")[0];
+  return text?.length === r.gapSpan.end - r.gapSpan.start ? text : undefined;
+}
+
 /**
  * The fix for `W_DOORWAY_BLOCKED`: each of {@link doorwayMoves}' moves. Always `maybe-incorrect`: the
  * piece could move instead (`arch repair`'s remedy, ADR 0011 §5), and moving a door moves where the
@@ -226,7 +243,7 @@ export function doorwayMoveFix(moves: readonly DoorwayMove[], what: string, piec
           title: `move the ${what} ${mm(m.shift)} mm along its wall (\`${m.clause ?? m.text}\`), so its landing misses ${piece}${m.carried ? `; this also moves ${m.carried}, measured from its jamb` : ""}`,
           applicability: "maybe-incorrect",
           fixId: "doorway-move",
-          edits: [{ span: m.span, newText: m.text }],
+          edits: [{ span: m.span, newText: m.text }, ...(m.holds ?? [])],
         }),
       );
 }

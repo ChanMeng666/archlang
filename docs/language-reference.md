@@ -1819,6 +1819,10 @@ of the run and cut another 800 mm in that direction. The centre of `next`
 is at (1350, 0). To work the other way, place `next` first at `1350 from start`
 and place `sky` at `400 from next.end to jamb`.
 
+Moving `sky` or changing its width also moves `next`. A warning that suggests
+either names what goes along. A position or narrower width it quotes for `sky` was
+checked with `next` where it lands.
+
 Read `.start` and `.end` in the direction of the **target run**. On a room
 edge or shared run, `.start` is the smaller x or y. On a named wall it is
 the jamb nearer the wall's first point. Measure outwards, away from the

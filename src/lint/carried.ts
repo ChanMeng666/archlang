@@ -21,7 +21,10 @@ const EPS = 1e-6;
 
 /** How many carried openings a sentence names before it counts the rest, and how far it counts. */
 const MAX_NAMED = 3;
-const MAX_COUNTED = 100;
+export const MAX_COUNTED = 100;
+
+/** The most carried openings a move is searched for. Past it the warning names them and quotes no place. */
+export const MAX_CARRIED = 20;
 const MAX_NAME = 60;
 
 interface Index {
@@ -65,6 +68,20 @@ export function carriedBy(ctx: LintContext, el: Hosted, most = Infinity): Hosted
   const out = [...(from.get(el.id) ?? [])];
   for (let i = 0; i < out.length && out.length < most; i++) for (const e of from.get(out[i]!.id) ?? []) out.push(e);
   return out.length > most ? out.slice(0, most) : out;
+}
+
+/** Does moving `el` move `other`? Reads up from `other`, so a long chain after it costs nothing. */
+export function carries(ctx: LintContext, el: Hosted, other: Hosted): boolean {
+  if (!el._jambAnchor) return false;
+  const { byId } = indexOf(ctx);
+  // Only as far as a chain that a move is searched for.
+  for (let at: Hosted | undefined = other, i = 0; at && i <= MAX_CARRIED; i++) {
+    const id = anchorId(at);
+    if (id === undefined) return false;
+    if (id === el.id) return true;
+    at = byId.get(id);
+  }
+  return false;
 }
 
 /** +1 when `el` lies towards `seg.b` from the mark it is measured from, -1 when towards `seg.a`. */

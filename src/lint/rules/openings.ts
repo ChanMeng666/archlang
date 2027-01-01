@@ -89,7 +89,7 @@ import { arcContainsRay, arcParamAt } from "../../geometry/arc.js";
 import { openingOnLine } from "../../geometry/band.js";
 import { arcOpeningVoid } from "../../geometry/arc-opening.js";
 import { isDoubleDoorPair } from "../../geometry/swing-overlap.js";
-import { carriedBy, carriedNames, resizeShifts, staysOnRun } from "../carried.js";
+import { carriedBy, carriedNames, carries, MAX_CARRIED, MAX_COUNTED, resizeShifts, staysOnRun } from "../carried.js";
 import type { LintContext, LintRule } from "../context.js";
 import { mm, pasted } from "../measure.js";
 import { type Hosted, KIND_WORD, openBoundaryPhrase, openingName, wallPhrase } from "../element-phrases.js";
@@ -643,11 +643,12 @@ export function carriedRuns(ctx: LintContext, leaves: readonly OnRun[], all: rea
   const roots = new Set(mine);
   const els = new Set<Hosted>();
   for (const l of leaves)
-    for (const el of carriedBy(ctx, l.el)) {
+    for (const el of carriedBy(ctx, l.el, MAX_COUNTED)) {
       roots.delete(el);
       if (!mine.has(el)) els.add(el);
     }
   if (els.size === 0) return { roots, els: [], runs: [] };
+  if (els.size > MAX_CARRIED) return { roots, els: [...els], runs: null };
   const runs = all.filter((p) => els.has(p.el));
   const seg = leaves[0]!.seg;
   // A leaf of a double door whose other leaf stays behind would be pulled out of its pair.
@@ -876,6 +877,8 @@ function moveHints(
   if (runs.length && !work.take(runs.length * (all.length + 2 * ctx.wallSegs.length))) return [];
   const pair = u.leaves.length > 1;
   const subject = pair ? `${what} with its other leaf (one double door)` : what;
+  // The other leaf of a double door can be measured from this one: it follows, with no clause to edit.
+  const follow = carried ? [...u.leaves.flatMap(({ el }) => (carried.roots.has(el) ? [] : [el])), ...carried.els] : [];
   const still = runs.length ? all.filter((p) => !runs.includes(p)) : all;
   const ks = [
     ...keepouts(ctx, o, u, still, js),
@@ -918,12 +921,12 @@ function moveHints(
           ? ` — ${(carried ? m.placed.filter((p) => carried.roots.has(p.leaf.el)) : m.placed).map((p) => `${clause(p)} for "${p.leaf.el.id}"`).join(" and ")}`
           : ` — ${clause(m.placed[0]!)}`;
     out.push(
-      `Move ${subject} ${mm(m.shift)} mm along the wall ${towards(o.seg, dir)}, to ${runSpan(o.seg, m.lo, m.hi)}${leaves}; that position was checked clear of every junction and opening on the run, and ${pair ? "the pair" : "it"} ${result}${printable ? edit : ""}.${runs.length ? ` This also moves ${carriedNames(carried!.els)} ${mm(m.shift)} mm, measured from its jamb; checked clear there too.` : ""}`,
+      `Move ${subject} ${mm(m.shift)} mm along the wall ${towards(o.seg, dir)}, to ${runSpan(o.seg, m.lo, m.hi)}${leaves}; that position was checked clear of every junction and opening on the run, and ${pair ? "the pair" : "it"} ${result}${printable ? edit : ""}.${follow.length ? ` This also moves ${carriedNames(follow)} ${mm(m.shift)} mm, measured from its jamb; checked clear there too.` : ""}`,
     );
   }
   if (out.length === 0 && carried?.els.length) {
     out.push(
-      `No position along this run was found that clears it and everything measured from it. Moving ${subject} also moves ${carriedNames(carried.els)}. Measure from \`start\` or \`end\` there first to move it alone.`,
+      `No checked position is quoted for it. Moving ${subject} also moves ${carriedNames(carried.els)}. Measure from \`start\` or \`end\` there first to move it alone.`,
     );
   } else if (out.length === 0) {
     if (!work.take(sortReads(ks.length) + 2 * ks.length)) return [];
@@ -1455,12 +1458,8 @@ export const openingOverlap = {
     const movesOf = (o: OnRun, what: string, other: OnRun): string[] => {
       // Moving an anchor keeps every distance to what is measured from it, so it never parts the two.
       if (o.el._jambAnchor) {
-        if (!work.take(all.length)) return [];
-        const taken = carriedBy(ctx, o.el);
-        if (taken.includes(other.el))
-          return [
-            `Moving ${what} also moves ${carriedNames([other.el, ...taken.filter((el) => el !== other.el)])}, so these two stay as far apart.`,
-          ];
+        if (carries(ctx, o.el, other.el))
+          return [`Moving ${what} also moves ${carriedNames([other.el])}, so these two stay as far apart.`];
       }
       // The junctions are read for every pair, as they were: on a wall drawn as several runs in
       // line that read is counted too (`runJunctionsWithin`), and it comes before the search's own.
