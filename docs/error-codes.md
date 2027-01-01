@@ -1577,7 +1577,7 @@ plan "H" {
 
 *error* — A room has fewer windows than the brief wants, or more.
 
-**Cause.** An intent `roomsInclude[].windows` requires at least one window in a concept's room(s) (e.g. "give the bedroom a window"), but the plan places fewer than the required count. A `glazed_sliding` door to the outside and a `roof_window` over the room count too (the roof window only when no `facing` is asked). The same code reports more windows than `windows.max` allows; `max: 0` allows no glazing of any kind.
+**Cause.** An intent `roomsInclude[].windows` requires at least one window in a concept's room(s) (e.g. "give the bedroom a window"), but the plan places fewer than the required count. A `glazed_sliding` door to the outside and a `roof_window` over the room count too (the roof window only when no `facing` is asked), and a window between two rooms indoors does not. The same code reports more windows than `windows.max` allows; `max: 0` allows no glazing of any kind.
 
 **Fix.** Add a `window` on one of that room's walls; over a `max`, remove one. Gating tier: this failure DOES fail `validateIntent`'s `ok`.
 

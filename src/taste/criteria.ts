@@ -23,8 +23,8 @@ import { an } from "../article.js";
 import { outsideConnectors } from "../../site-shared/outside-connectors.js";
 import { type AccessEdge, EXTERIOR_NODE } from "../analyze.js";
 import { accessDigraph } from "../analyze/access-graph.js";
-import { thickHost } from "../analyze/connectors.js";
-import { aspectContactReads, indoorPane } from "../analyze/daylight.js";
+import { connectorConnection, faceProbe, isOnHost, onFace, thickHost } from "../analyze/connectors.js";
+import { aspectContactReads } from "../analyze/daylight.js";
 import { doorFacesBalcony } from "../analyze/storey-walk.js";
 import { dwellingReading } from "../analyze/dwelling.js";
 import { entranceCandidates, entranceInputs } from "../analyze/entrance.js";
@@ -36,7 +36,7 @@ import { DOOR_HEAD, WINDOW_HEAD, WINDOW_SILL } from "../datum.js";
 import type { Point, UseKind } from "../ast.js";
 import type { LevelSummary, SceneSummary } from "../describe.js";
 import { fixtureSpec } from "../fixtures-catalog.js";
-import { segmentsOfWall } from "../geometry.js";
+import { segmentsOfWall, wallFaceProbes } from "../geometry.js";
 import { type LatticePoint, latticeArea2, minAreaRect, minRectCost } from "../geometry/min-rect.js";
 import type { RDoor, ResolvedPlan, RFurniture, ROpening, ROutdoor, RRoofWindow, RRoom } from "../ir.js";
 import { keepStateOfIr } from "../ir/side-tables.js";
@@ -1208,20 +1208,33 @@ function aspectRooms(s: TasteStorey, work: Work) {
   return { near: roomsByConnector(rects, DEFAULT_TOL), indoor };
 }
 
-const indoorPaneOf = (
+/** A connection can fall back to two edge contacts on the SAME side of a partition.
+ * Require the named rooms to hold opposite face probes, including on a courtyard wall. */
+function indoorPane(
   el: StoreyLight["windows"][number]["el"],
   { near, indoor }: ReturnType<typeof aspectRooms>,
   work: Work,
-): boolean =>
-  indoorPane(
-    el,
-    near,
-    (id) => indoor.has(id),
-    DEFAULT_TOL,
-    (reads) => {
-      work.n += reads;
-    },
-  );
+): boolean {
+  if (!el.host || !isOnHost(el)) return false;
+  const rects = near(el);
+  work.n += 1 + rects.size;
+  const thick = !!thickHost(el, DEFAULT_TOL);
+  for (const box of rects.values()) work.n += aspectContactReads(box, thick);
+  const { between, ambiguous } = connectorConnection(el, rects, DEFAULT_TOL, "probe", (reads) => {
+    work.n += reads;
+  });
+  if (ambiguous || between.length !== 2 || !between.every((id) => indoor.has(id))) return false;
+  const { dist, arc } = faceProbe(el, DEFAULT_TOL);
+  const { minus, plus } = wallFaceProbes(el.host, el.at, dist);
+  const holds = (id: string, point: Point) => {
+    const box = rects.get(id)!;
+    work.n += 2 * (arc && box.edges ? box.edges.length : (box.poly?.length ?? 4));
+    return onFace(point, box, !!arc);
+  };
+  const a = between[0]!;
+  const b = between[1]!;
+  return (holds(a, minus) && holds(b, plus)) || (holds(b, minus) && holds(a, plus));
+}
 
 /**
  * R12 · dwelling aspect. Pool the windows and glazed doors that look outside
@@ -1282,7 +1295,7 @@ const R12: TasteCriterionDef = {
         if (outlook === undefined) continue;
         if (needsAspectProbe(window)) {
           index ??= aspectRooms(s, work);
-          if (indoorPaneOf(el, index, work)) {
+          if (indoorPane(el, index, work)) {
             indoorWindow ??= s;
             continue;
           }

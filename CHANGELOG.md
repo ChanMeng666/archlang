@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   faces of its walls, as it already measured the depth. It used to compare the drawn size,
   which runs to the wall centrelines, with the 2700 mm of clear width a parked car needs.
   A garage drawn 2800 mm wide in 200 mm walls is 2600 mm clear and is now reported.
+  An existing plan can gain this warning and fail `lint --strict`.
+  `examples/hillside-villa.arch` is such a plan, and now says `expect` with the reason.
 - **Behaviour change.** A window between two rooms indoors no longer counts as daylight, as a
   `door glazed_sliding` there never did. `W_BEDROOM_NO_WINDOW` and `W_HABITABLE_NO_WINDOW` can
   appear on a plan whose only window looks into another room, and name that window.

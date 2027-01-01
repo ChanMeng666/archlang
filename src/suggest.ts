@@ -49,7 +49,7 @@ import { storeyWalkDigraph, buildingGround } from "./analyze/storey-walk.js";
 import { closedAlongEdge } from "./analyze/egress-walk.js";
 import { isCirculation } from "./analyze/room-kind-checks.js";
 import { wetRoomsOnlyViaBedroom } from "./analyze/fixture-clearance.js";
-import { litOtherwise, otherLight, type RoofLit } from "./analyze/daylight.js";
+import { litOtherwise, otherLight, type RoofLit, windowLacked } from "./analyze/daylight.js";
 import { buildingContexts } from "./lint/storeys.js";
 import type { LevelNode } from "./ast.js";
 import type { BBox } from "./geometry/rect.js";
@@ -1305,7 +1305,10 @@ function suggestStorey(
       }
       if (raw.length > 0) {
         add({
-          problem: `Bedroom "${label}" has no window.`,
+          problem: `Bedroom "${label}" has ${windowLacked(
+            windows.find((w) => light.indoorWindows.has(w) && windowServesRoom(w, room.id, roomRects, tol, wallSegs)),
+            "no window",
+          )}.`,
           code: "W_BEDROOM_NO_WINDOW",
           roomId: room.id,
           candidates: sortRaw(raw),

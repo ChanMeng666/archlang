@@ -23,7 +23,7 @@ import {
   largestPerimeterGapCircle,
   largestPerimeterGapRing,
 } from "../../analyze/perimeter-gap.js";
-import { litOtherwise, type OtherLight, otherLight } from "../../analyze/daylight.js";
+import { litOtherwise, type OtherLight, otherLight, windowLacked } from "../../analyze/daylight.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { zoneFixtureCategories } from "../../fixtures-catalog-facts.js";
 import { areaNeedsPrecision, floorMeasureMm2, wholeMm2 } from "../../area-reading.js";
@@ -150,8 +150,11 @@ export const windowLights = (ctx: LintContext, w: RWindow, id: string): boolean 
 
 /** What a room no window lights lacks: `plain`, or the window of its own that looks into another room. */
 export function lackedWindow(ctx: LintContext, r: RRoom, plain: string): string {
-  const w = ctx.windows.find((x) => otherLightOf(ctx).indoorWindows.has(x) && serves(ctx, x, r.id));
-  return w ? `no window to the outside (\`${w.id}\` looks into another room)` : plain;
+  const { indoorWindows } = otherLightOf(ctx);
+  return windowLacked(
+    ctx.windows.find((w) => indoorWindows.has(w) && serves(ctx, w, r.id)),
+    plain,
+  );
 }
 
 /**
@@ -191,9 +194,10 @@ export function lacksZoneFixture(ctx: LintContext, r: RRoom): boolean {
  * door on each side — and 5400 for a double, which is what the residential codes and the
  * trade both land on. It is deliberately NOT the rounder 3000: this field obeys the same
  * calibration rule the fixture catalog's clearances do ("tight enough that a normal layout
- * never trips it"), and a 5500 mm double garage is a normal, buildable layout that 3000 would
- * warn about — `examples/hillside-villa.arch`'s is exactly one. A garage that trips this is
- * genuinely too narrow to park in, not merely snug.
+ * never trips it"), and a double garage 5500 mm clear is a normal, buildable layout that 3000
+ * would warn about. The width is the clear one, between the walls' inner faces (RM9.936):
+ * `examples/hillside-villa.arch`'s garage is 5500 mm to the wall centrelines and 5200 mm clear, so
+ * it is 200 mm short for its two cars, and says so with an `expect`.
  */
 const CAR_BAY_WIDTH_MM = 2700;
 

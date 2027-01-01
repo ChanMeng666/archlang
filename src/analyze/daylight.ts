@@ -4,7 +4,10 @@
  * `W_HABITABLE_NO_WINDOW`, `W_ROOM_NOT_EQUATOR_FACING`), by `suggest`, and through `storey-light.ts` by the
  * intent check and the taste layer, so they agree.
  *
- * Pure and deterministic. Charge the active step meter for each glazed door credited to a room.
+ * It also says which windows light no room, because they stand between two rooms indoors ({@link indoorPane}).
+ *
+ * Pure and deterministic. The active step meter is charged for each window, for the reads that tell what
+ * stands on its two sides, and for each glazed door credited to a room.
  */
 
 import type { RDoor, ResolvedPlan, RRoofWindow, RRoom, RWindow } from "../ir.js";
@@ -105,7 +108,7 @@ export function otherLight(
     if (e.kind === "window") {
       near ??= roomsByConnector(roomRects, tol);
       chargeSteps(1);
-      if (indoorPane(e, near, (id) => roomRects.has(id) && !outdoors(id), tol)) indoorWindows.add(e);
+      if (indoorPane(e, near, (id) => roomRects.has(id) && !outdoors(id), tol, chargeSteps)) indoorWindows.add(e);
       continue;
     }
     if (e.kind !== "door" || e.doorKind !== "glazed_sliding") continue;
@@ -164,7 +167,7 @@ export function indoorPane(
   near: ReturnType<typeof roomsByConnector>,
   isIndoor: (id: string) => boolean,
   tol: number,
-  pay: (reads: number) => void = () => {},
+  pay: (reads: number) => void,
 ): boolean {
   if (!el.host || !isOnHost(el)) return false;
   const rects = near(el);
@@ -178,6 +181,10 @@ export function indoorPane(
   const [a, b] = between as [string, string];
   return (on(0, a) && on(1, b)) || (on(0, b) && on(1, a));
 }
+
+/** What a room no window lights lacks: `plain`, or, where a window `into` another room indoors is its own, that. */
+export const windowLacked = (into: RWindow | undefined, plain: string): string =>
+  into ? `no window to the outside (\`${into.id}\` looks into another room)` : plain;
 
 /** Does {@link OtherLight} light room `id`: a glazed door of its own, or a window in the roof over it? */
 export const litOtherwise = (light: OtherLight, id: string): boolean =>

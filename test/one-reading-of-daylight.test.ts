@@ -366,6 +366,11 @@ window on p at 2600 width 1200`);
       "The bedroom on the left of the plan has no window to the outside (`window_1` looks into another room).",
       "The bedroom on the right of the plan has no window to the outside (`window_1` looks into another room).",
     ]);
+    // `suggest` gives the reason in the same words.
+    const problems = suggestTopology(src).filter((x) => x.code === "W_BEDROOM_NO_WINDOW");
+    expect(problems.length).toBeGreaterThan(0);
+    for (const x of problems)
+      expect(x.problem).toMatch(/has no window to the outside \(`window_1` looks into another room\)\.$/);
     expect(windowDetail(src, { min: 1 })[0]).toBe(false);
     expect(criterion(src, "R7").measured).toEqual({ num: 0, den: 2 });
     // `describe()` still says which room each window is in.
@@ -732,6 +737,14 @@ ${roofWindow(2000)}`);
       message: "The habitable rooms face outside only through windows in the roof: the dwelling has no aspect.",
       evidence: [{ ids: [], fact: "habitable rooms face outside only through roof windows" }],
     });
+  });
+  it("R12 reads what stands behind a window at its centre, where its two ends can disagree", () => {
+    const src = plan(`wall id=w partition thickness 200 { (0,3000) (9000,3000) }
+room id=a at (3000,0) size 4000x3000 label "Living"
+room id=b at (1000,3100) size 2500x3000 label "Kitchen"
+room id=c at (3500,3100) size 1500x3000 label "Bedroom"
+window id=o on w at 2900 width 600`);
+    expect(criterion(src, "R12")).toMatchObject({ measured: { num: 1, den: 1 }, evidence: [{ ids: ["o"] }] });
   });
   it("a criterion's cost still bounds its work with many roof windows over one room", () => {
     const many = Array.from({ length: 300 }, (_, i) => `roof_window at (${400 + i * 14},1000) width 10 length 10`);

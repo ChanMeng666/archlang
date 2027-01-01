@@ -1300,7 +1300,8 @@ function windowOffers(
 }
 
 /** A `room-windows` check over a concept's ASSIGNED rooms (same claim pool as
- *  `room-area`): count the plan's windows whose host room is one this concept claimed;
+ *  `room-area`): count the plan's windows whose host room is one this concept claimed, but for one
+ *  between two rooms indoors, which lights neither (the daylight rules' answer);
  *  pass when the count is within `[min, max ?? ∞]`. A `facing` on the predicate restricts
  *  the count to windows whose wall faces that compass direction. The `facing` clause of the
  *  detail only appears when a facing is asserted.
