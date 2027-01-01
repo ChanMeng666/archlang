@@ -45,7 +45,8 @@ export async function vectorPdf(scene: Scene): Promise<VectorPdf> {
     onDiagnostic: (d) => {
       // Let the download action display the refusal. Rasterising cannot fix the page size.
       if (d.severity === "error") throw new Error(`${d.code}: ${d.message}`);
-      if (d.code === "W_PDF_SCALE_REDUCED") note = d.message;
+      if (d.code === "W_PDF_SCALE_REDUCED" || d.code === "W_PDF_COLOR_UNSUPPORTED")
+        note = note ? `${note} ${d.message}` : d.message;
       else undrawn++;
     },
   });

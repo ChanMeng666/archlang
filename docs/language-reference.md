@@ -6107,7 +6107,9 @@ Friendly keys (`wall`, `room`, `furniture`, `wallFill`, `wallHatch`, `door`,
 `window`, `background`) alias the canonical theme fields; you can also use the
 canonical names (`wallStroke`, `roomFill`, …). Unknown keys warn and are
 ignored. Colours are strings, `lineWeight` is a number, `font` is a CSS
-`font-family`. Programmatic overrides use the canonical field names:
+`font-family`. SVG keeps a colour as you wrote it. A PDF draws hex digits, `rgb()`, `hsl()` and the
+basic CSS names. It draws any other form, such as `oklch()`, in grey and reports
+`W_PDF_COLOR_UNSUPPORTED`. Programmatic overrides use the canonical field names:
 
 ```ts
 compile(src, { theme: { wallStroke: "#0000ff", lineWeight: 0.5 } });

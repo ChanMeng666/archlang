@@ -52,7 +52,7 @@
 import type { Point } from "../ast.js";
 import type { Paint, PathLoop, Scene, SceneNode } from "../scene.js";
 import { AREA_BASIS_NOTE, RENDER_PASSES } from "../scene.js";
-import type { Theme } from "../theme.js";
+import { hslToHex, type Theme } from "../theme.js";
 import {
   areaNoteFooter,
   historicalNorth,
@@ -104,13 +104,52 @@ const PDF_EPOCH_MS = 0;
 /** A paint with the dash the node is drawn with (`effDash`: any even number of lengths, where a paint's own is a pair). */
 type DashedPaint = Omit<Paint, "dash"> & { dash?: readonly number[] };
 
+/** Degrees in one unit of a CSS angle; a bare number is degrees. */
+const ANGLES: Record<string, number> = { "": 1, deg: 1, grad: 0.9, rad: 180 / Math.PI, turn: 360 };
+
+const byteHex = (n: number): string =>
+  Math.round(Math.min(255, Math.max(0, n)))
+    .toString(16)
+    .padStart(2, "0");
+
+/**
+ * A CSS colour in a form pdfkit reads, or null where it paints nothing. pdfkit takes hex digits and
+ * names, and skips any other string without a word, leaving the last colour on (or black). So
+ * `rgb()` and `hsl()`, in the comma and the space form, become hex digits, with alpha digits where
+ * they carry an alpha ({@link alphaHex}). What is not one of these comes back as written: `reads`
+ * ({@link colourReader}) then says whether pdfkit knows it.
+ */
+function ink(colour: string): string | null {
+  const c = colour.trim().toLowerCase();
+  if (c === "none" || c === "transparent") return null;
+  if (c === "currentcolor") return "#000000"; // No element of the SVG sets `color`.
+  if (c === "rebeccapurple") return "#663399"; // The one CSS name pdfkit's table lacks.
+  const call = /^(rgb|hsl)a?\(([^()]*)\)$/.exec(c);
+  if (!call) return colour;
+  const args = call[2]!
+    .trim()
+    .split(/\s*[,/]\s*|\s+/)
+    .map((v) => /^([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)(%|deg|grad|rad|turn)?$/.exec(v));
+  if (args.length < 3 || args.length > 4 || args.includes(null)) return colour;
+  const [x, y, z, a] = args.map((m) => ({ n: Number(m![1]), unit: m![2] ?? "" }));
+  const share = (v: { n: number; unit: string }, whole: number): number => (v.unit === "%" ? (v.n / 100) * whole : v.n);
+  const unit = (n: number): number => Math.min(1, Math.max(0, n));
+  let hex: string;
+  if (call[1] === "rgb") hex = `#${[x!, y!, z!].map((v) => byteHex(share(v, 255))).join("")}`;
+  else {
+    const turn = (x!.n * (ANGLES[x!.unit] ?? Number.NaN)) / 360;
+    if (Number.isNaN(turn)) return colour;
+    hex = hslToHex(turn - Math.floor(turn), unit(y!.n / 100), unit(z!.n / 100));
+  }
+  const alpha = a ? unit(share(a, 1)) : 1;
+  return alpha < 1 ? hex + byteHex(alpha * 255) : hex;
+}
+
 /** Resolve a Paint fill to a concrete PDF colour, or null for no fill. */
 function fillColor(paint: DashedPaint, theme: Theme): string | null {
   const f = paint.fill;
-  if (!f || f === "none") return null;
   // SVG hatch pattern refs have no PDF equivalent → fill with the poché base.
-  if (f.startsWith("url(")) return theme.pocheBase;
-  return f;
+  return f ? ink(f.startsWith("url(") ? theme.pocheBase : f) : null;
 }
 
 function regionPath(loops: Point[][]): string {
@@ -137,7 +176,7 @@ function loopsPath(loops: PathLoop[]): string {
 
 // PDF's zero-width pen is a visible device hairline. SVG omits that stroke.
 const strokeColor = (paint: DashedPaint): string | null =>
-  paint.width !== 0 && paint.stroke && paint.stroke !== "none" ? paint.stroke : null;
+  paint.width !== 0 && paint.stroke ? ink(paint.stroke) : null;
 
 /** PDFKit treats the last byte as blue. Split CSS alpha off before it reads the RGB channels. */
 function alphaHex(colour: string | null | undefined): { rgb: string; opacity: number } | undefined {
@@ -149,6 +188,8 @@ function alphaHex(colour: string | null | undefined): { rgb: string; opacity: nu
 
 /** Opacity persists in the PDF graphics state. Keep it local to this path, separately for each paint. */
 function paintPath(doc: any, fill: string | null, stroke: string | null): void {
+  fill &&= ink(fill);
+  stroke &&= ink(stroke);
   const f = alphaHex(fill);
   const s = alphaHex(stroke);
   if (f || s) doc.save();
@@ -405,8 +446,27 @@ function patternCell(markup: string, unit: number): PatternCell {
   return { w: w * unit, h: h * unit, rotate, base, ink, ops: ops.join("\n") };
 }
 
-/** A colour pdfkit reads as a pattern's paint without a name table: `#rgb` or `#rrggbb`. */
-const HEX_COLOUR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+/** Whether pdfkit knows a colour: `#rgb`, `#rrggbb`, or a name in its own table, asked of the class itself. */
+function colourReader(PDFDocument: any): (colour: string) => boolean {
+  return (c) =>
+    /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(c) ||
+    (/^[a-z]+$/i.test(c) && PDFDocument.prototype._normalizeColor.call({ spotColors: {} }, c) !== null);
+}
+
+/** What a colour pdfkit does not know is drawn in: a grey that hides neither lines nor words. */
+const UNREAD_COLOUR = "#808080";
+
+/** Draw each colour pdfkit does not know in {@link UNREAD_COLOUR} and note it, where pdfkit would keep the last one. */
+function catchUnread(doc: any, reads: PatternCtx["reads"], unread: Set<string>): void {
+  const set = doc._setColor;
+  doc._setColor = (colour: unknown, stroke: boolean): unknown => {
+    if (typeof colour === "string" && !reads(colour)) {
+      unread.add(colour);
+      colour = UNREAD_COLOUR;
+    }
+    return set.call(doc, colour, stroke);
+  };
+}
 
 /** What {@link drawPatterned} reads, built once per {@link toPdf}. */
 interface PatternCtx {
@@ -421,9 +481,13 @@ interface PatternCtx {
   cells: Map<string, { cell: PatternCell | null; pdf?: unknown }>;
   /** A ground surface's or a room floor's knock-out: one clip path per label box, each the mask's frame and that box. */
   holes: Map<SceneNode, string[]>;
+  /** See {@link colourReader}. */
+  reads: (colour: string) => boolean;
+  /** Colours pdfkit does not know, as met: a pattern's here, every other's in {@link catchUnread}. */
+  unread: Set<string>;
 }
 
-function patternCtx(scene: Scene, unit: number): PatternCtx {
+function patternCtx(scene: Scene, unit: number, reads: PatternCtx["reads"]): PatternCtx {
   const specs = new Map<string, HatchSpec>();
   for (const h of scene.hatches) if (!specs.has(hatchId(h))) specs.set(hatchId(h), h);
   const { theme, sizes } = scene;
@@ -439,6 +503,8 @@ function patternCtx(scene: Scene, unit: number): PatternCtx {
     unit,
     cells: new Map(),
     holes: knockouts(scene),
+    reads,
+    unread: new Set(),
   };
 }
 
@@ -512,16 +578,20 @@ function drawPatterned(doc: any, node: SceneNode, paint: DashedPaint, theme: The
   }
   const { cell } = entry;
   if (cell === null) return false;
-  // A pattern's colour must be one pdfkit can write, or `fill` throws; a theme colour it cannot
-  // read (`rgb(…)`) keeps the stand-in, as every other fill of that colour does.
-  const ink = alphaHex(cell.ink);
-  if (cell.ink !== null && !ink && !HEX_COLOUR.test(cell.ink)) return false;
+  // A pattern's colour must be one pdfkit can write, or `fill` throws: any other keeps the stand-in
+  // and is reported.
+  const marks = cell.ink && ink(cell.ink);
+  const clear = alphaHex(marks);
+  if (marks && !clear && !pats.reads(marks)) {
+    pats.unread.add(marks);
+    return false;
+  }
   const ring = regionPath(prim.region);
   if (cell.base !== null) {
     doc.path(ring);
     applyPaint(doc, { ...paint, fill: cell.base, stroke: "none" }, theme);
   }
-  if (cell.ink !== null) {
+  if (marks) {
     doc.save();
     // The region is clipped in drawing space, less the label knock-out (one clip per hole, see
     // `knockouts`); then a box covering it is filled in the pattern's frame: the SVG's swatch frame
@@ -552,8 +622,8 @@ function drawPatterned(doc: any, node: SceneNode, paint: DashedPaint, theme: The
     const pad = Math.max(cell.w, cell.h);
     doc.rect(x0 - pad, y0 - pad, x1 - x0 + pad * 2, y1 - y0 + pad * 2);
     entry.pdf ??= doc.pattern([0, 0, cell.w, cell.h], cell.w, cell.h, cell.ops);
-    if (ink) doc.fillOpacity(ink.opacity);
-    doc.fill([entry.pdf, ink?.rgb ?? cell.ink]);
+    if (clear) doc.fillOpacity(clear.opacity);
+    doc.fill([entry.pdf, clear?.rgb ?? marks]);
     doc.restore();
   }
   if (strokeColor(paint)) {
@@ -571,11 +641,14 @@ function drawPatterned(doc: any, node: SceneNode, paint: DashedPaint, theme: The
  */
 interface TextCtx {
   pick: FontPlan["faceFor"] | null;
+  /**
+   * How far under a text's own point its baseline lies, in ems: half of the bundled face's ascent less
+   * its descent, which is what the SVG's `dominant-baseline="central"` means. One figure for every face:
+   * the baseline is the first face's, so the PNG sets Chinese, Latin and mixed lines on the same one.
+   */
+  central: number;
   record?: string[];
 }
-
-/** The ordinary context: everything in Roboto. */
-const ROBOTO_ONLY: TextCtx = { pick: null };
 
 /** Options for {@link toPdf}. */
 export interface PdfOptions {
@@ -605,10 +678,6 @@ export interface PdfHost {
   font: Uint8Array;
 }
 
-// The shipped ArchLang CJK Sans has an ascender of 1160 units per 1000 em.
-// Match pdfkit's top-aligned CJK text even when the line begins in Roboto.
-const CJK_ASCENT_EM = 1160 / 1000;
-
 /** Match SVG's default spacing on each drawn line, including the keys used for font lookup.
  * After plainText blanks unsafe characters, only ordinary spaces collapse. Keep non-breaking spaces. */
 function pdfLine(raw: string): string {
@@ -624,9 +693,10 @@ function drawText(
   size: number,
   anchor: string,
   rotate: number | undefined,
-  color: string,
-  mixedBlock = false,
+  rawColor: string,
 ): void {
+  const color = ink(rawColor);
+  if (color === null) return;
   const value = pdfLine(rawValue);
   if (ctx.record) {
     ctx.record.push(value);
@@ -648,21 +718,17 @@ function drawText(
   let x = at.x;
   if (anchor === "middle") x -= w / 2;
   else if (anchor === "end") x -= w;
-  // pdfkit places the text box top at y; nudge up to centre on the baseline point.
-  const y = at.y - size * 0.5;
+  const baseline = at.y + size * ctx.central;
   if (rotate !== undefined || fill) doc.save();
   if (fill) doc.fillOpacity(fill.opacity);
   if (rotate !== undefined) doc.rotate(rotate, { origin: [at.x, at.y] });
-  const baseline = y + size * CJK_ASCENT_EM;
   if (runs) {
     for (const run of runs()) {
       doc.font(run.family).text(run.text, x, baseline, { lineBreak: false, baseline: "alphabetic" });
       x = doc.x; // With wrapping off, pdfkit advances x by this run’s shaped width.
     }
-  } else if (mixedBlock) {
-    doc.text(value, x, baseline, { lineBreak: false, baseline: "alphabetic" });
   } else {
-    doc.text(value, x, y, { lineBreak: false });
+    doc.text(value, x, baseline, { lineBreak: false, baseline: "alphabetic" });
   }
   if (rotate !== undefined || fill) doc.restore();
 }
@@ -736,23 +802,12 @@ function drawNode(doc: any, node: SceneNode, scene: Scene, ctx: TextCtx, pats: P
       applyPaint(doc, paint, theme);
       break;
     case "text": {
-      // Use the same baseline for neighbouring lines in a mixed-face paragraph.
-      // A paragraph with no mixed line retains its original PDF operators.
-      const mixedBlock = !!ctx.pick && prim.block?.lines.some((s) => typeof ctx.pick!(pdfLine(s)) === "function");
+      // Text with no fill of its own is black, as in the SVG; one filled `none` is not drawn.
+      const color = paint.fill || "#000000";
       // One call per drawn line (`textLines`): a wrapped name's lines land where the SVG's
       // `<tspan>`s and the DXF's TEXT entities do.
       for (const line of textLines(prim)) {
-        drawText(
-          doc,
-          ctx,
-          line.at,
-          line.value,
-          prim.size,
-          prim.anchor,
-          prim.rotate,
-          fillColor(paint, theme) ?? "#000000",
-          mixedBlock,
-        );
+        drawText(doc, ctx, line.at, line.value, prim.size, prim.anchor, prim.rotate, color);
       }
       break;
     }
@@ -860,7 +915,7 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
   const vbX = page ? page.x : b.minX - m.left;
   const vbY = page ? page.y : b.minY - m.top;
 
-  const pats = patternCtx(scene, k);
+  const pats = patternCtx(scene, k, colourReader(PDFDocument));
   const { texts, translucent, before } = survey(scene, pats);
 
   // `info.CreationDate` is the ONLY variable input pdfkit has (see the header): it
@@ -877,6 +932,7 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
     ...(host ? { font: null } : {}),
   });
   if (before) holdPaths(doc);
+  catchUnread(doc, pats.reads, pats.unread);
 
   // Embed the bundled Unicode font and select it for the whole page, exactly as the
   // PNG backend does. Without this pdfkit draws with its standard-14 Helvetica face
@@ -894,10 +950,11 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
   // Whatever no face can draw is reported, never silently lost.
   const fonts = await planFonts(texts, host?.font);
   for (const d of glyphDiagnostics(fonts.missing, "PDF")) opts.onDiagnostic?.(d);
-  let ctx = ROBOTO_ONLY;
+  // pdfkit scales a face's metrics to 1000 units an em.
+  const ctx: TextCtx = { pick: null, central: (doc._font.ascender + doc._font.descender) / 2000 };
   if (fonts.cjk) {
     doc.registerFont(fonts.cjk.family, fonts.cjk.path);
-    ctx = { pick: fonts.faceFor };
+    ctx.pick = fonts.faceFor;
   }
   const chunks: Uint8Array[] = [];
   const done = new Promise<void>((resolve, reject) => {
@@ -934,6 +991,17 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
   doc.restore();
   doc.end();
   await done;
+  if (pats.unread.size > 0) {
+    const list = [...pats.unread].map((c) => `"${c}"`).join(", ");
+    opts.onDiagnostic?.(
+      diag(
+        "W_PDF_COLOR_UNSUPPORTED",
+        `PDF cannot draw ${pats.unread.size === 1 ? "the colour" : "the colours"} ${list}, so what uses ${pats.unread.size === 1 ? "it" : "them"} is grey, or a plain fill where it is a pattern's lines.`,
+        undefined,
+        { hints: ["Write it as hex digits, rgb(…), hsl(…) or a basic CSS name."] },
+      ),
+    );
+  }
   return concat(chunks);
 }
 
@@ -946,7 +1014,7 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
  */
 function survey(scene: Scene, pats: PatternCtx): { texts: string[]; translucent: boolean; before: boolean } {
   const texts: string[] = [];
-  const ctx: TextCtx = { pick: null, record: texts };
+  const ctx: TextCtx = { pick: null, central: 0, record: texts };
   let translucent = false;
   // Every property is a method that returns the recorder itself, so chained pdfkit calls
   // (`doc.polygon(…).fill(…)`) are absorbed. `pattern` returns nothing, so `pats` keeps its cells

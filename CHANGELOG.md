@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- PDF theme and `style` colours written as `rgb()` or `hsl()` now match the SVG, with or without an
+  alpha value. They used to come out black, white or in the colour of the shape before, with no
+  message. `transparent` and `none` draw nothing, and a floor or ground pattern takes a named colour. The new warning
+  `W_PDF_COLOR_UNSUPPORTED` names a colour a PDF cannot draw, such as `oklch()`, and draws it in grey.
+- PDF text now sits at the same height as in the SVG and PNG, in every font and at every angle. It was
+  about 0.16 em too low in Latin letters and 0.27 em in Chinese, Japanese and Korean, enough for a
+  Chinese dimension text to touch its line.
 - **Behaviour change.** `lint` and design brief checks now use measured floor
   areas for rectangles, polygons, curved rooms and rooms found from walls.
   A room or total that rounds to a minimum or maximum can still miss it.

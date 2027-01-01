@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**209 errors** · **148 warnings**
+**209 errors** · **149 warnings**
 
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
@@ -317,6 +317,7 @@ Errors can never be expected.
 | [`W_OPENING_PAST_WALL_END`](#w_opening_past_wall_end) | warning | An opening runs past the end of its wall. |
 | [`W_OUTDOOR_OVERLAPS_ROOM`](#w_outdoor_overlaps_room) | warning | A ground surface is laid over a room's floor. |
 | [`W_PATH_TOO_NARROW`](#w_path_too_narrow) | warning | The walk to a room squeezes below a passable width. |
+| [`W_PDF_COLOR_UNSUPPORTED`](#w_pdf_color_unsupported) | warning | The PDF cannot draw a colour the plan names. |
 | [`W_PDF_SCALE_REDUCED`](#w_pdf_scale_reduced) | warning | The PDF page would exceed 14,400 points at the declared scale. |
 | [`W_POCKET_RUN`](#w_pocket_run) | warning | A pocket door has no wall to slide into. |
 | [`W_REASSIGN_DEPRECATED`](#w_reassign_deprecated) | warning | Reassignment (`NAME = expr`) is deprecated and will be removed in a future major version. |
@@ -6278,6 +6279,28 @@ outdoor paving at (0,4000) size 5000x2000   # fixed: beside the floor
 ```arch static
 door at (4000,1500) width 600
 furniture cabinet at (3600,300) size 700x1200   # lint: the way through squeezes below 700 mm
+```
+
+## W_PDF_COLOR_UNSUPPORTED
+
+*warning* — The PDF cannot draw a colour the plan names.
+
+**Expect.** This warning cannot be expected.
+
+**Cause.** SVG hands a colour to the viewer as written. A PDF takes hex digits, `rgb()`, `hsl()` and the basic CSS names. Shapes and words in any other colour come out grey, and a pattern in it comes out as a plain fill.
+
+**Fix.** Write the colour as hex digits, `rgb(…)`, `hsl(…)` or a basic CSS name.
+
+```arch static
+theme { wall: "oklch(0.5 0.2 30)" }
+wall exterior thickness 200 { (0,0) (4000,0) }   # compile -f pdf
+```
+
+**Fixed.**
+
+```arch static
+theme { wall: "#b00020" }
+wall exterior thickness 200 { (0,0) (4000,0) }   # compile -f pdf
 ```
 
 ## W_PDF_SCALE_REDUCED
