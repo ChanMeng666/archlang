@@ -222,6 +222,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   keeps the line of the last finished one until another walk starts. Screen readers hear the same
   states, and Stop, Esc and the movement keys report alike. Editing the drawing clears both records. An
   arrival does not check clear widths or accessibility.
+- `windowFloorSide(elements)` gives readers of a resolved storey the plan's inside
+  choice for each window, including curved rooms and voids.
+- The missing-window hint for a living room, dining room or kitchen can now name
+  the thin exterior wall of a deep bay that opens into the room. A partition
+  across the mouth rules out that bay even when its ends are close to the room.
 
 ## [1.88.0] - 2027-01-01
 
