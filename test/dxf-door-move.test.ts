@@ -12,187 +12,39 @@ import {
   changeAsOrdered,
   check,
   draw,
+  EXIT,
   FAULTS,
   loose,
   moved,
   NOT_READ,
   ORDER,
-  type Order,
-  sameDrawn,
   type SecondReader,
   secondReader,
   send,
   source,
   stated,
 } from "../scripts/dxf-receiver/door-move.js";
-import { sha256 } from "../scripts/dxf-receiver/receiver.js";
 import { compile } from "../src/index.js";
 import { groupOf } from "./helpers/dxf.js";
+import {
+  BAD,
+  badProblem,
+  CASES,
+  cut,
+  line,
+  MAIN,
+  type Alter,
+  NEW_AT,
+  onLayerZero,
+  readersDiffer,
+  receive,
+  resized,
+} from "./helpers/door-move-cases.js";
 
-type Alter = (after: string, before: string) => string;
-interface Case {
-  before: string;
-  after: string;
-  order: Order;
-}
-const MAIN: Case = { before: source, after: moved(source), order: ORDER };
-
-/** Send a case, alter the later file (or any), record its new digest as a careful sender would, and check. */
-function receive(
-  c: Case = MAIN,
-  alter?: Alter,
-  options: { file?: string; scale?: number | null; second?: SecondReader; both?: boolean } = {},
-) {
-  const folder = mkdtempSync(join(tmpdir(), "door-move-"));
-  try {
-    send(folder, { before: c.before, after: c.after }, c.order);
-    const level = c.order.level === null ? "" : `.L${c.order.level}`;
-    const names = { before: `before${level}.dxf`, after: options.file ?? `after${level}.dxf` };
-    const text = (name: string) => readFileSync(join(folder, name), "utf8");
-    const [was, now] = [text(names.before), text(names.after)];
-    const record = JSON.parse(text("record.json"));
-    const put = (name: string, dxf: string) => {
-      writeFileSync(join(folder, name), dxf);
-      record.dxfSha256[name] = sha256(dxf);
-      if (options.scale !== undefined) record.scale[name] = options.scale;
-    };
-    if (alter) put(names.after, alter(now, was));
-    if (alter && options.both) put(names.before, alter(was, was));
-    writeFileSync(join(folder, "record.json"), JSON.stringify(record));
-    return check(folder, options.second);
-  } finally {
-    rmSync(folder, { recursive: true, force: true });
-  }
-}
 const brief = (r: ReturnType<typeof receive>) => r.findings.map((f) => `${f.severity} ${f.what} ${f.subject}`);
 
 const [before] = stated(source);
 const [after] = stated(moved(source));
-const NEW_AT: Point = [5000, -4000];
-
-/** Every length of the file multiplied, as a CAD program does when it converts a unit or a sheet. */
-function resized(dxf: string, by: number, insunits: number): string {
-  const lines = dxf.split("\n");
-  const from = lines.findIndex((l, i) => l === "BLOCKS" && lines[i - 1] === "2");
-  for (let i = from + 1; i + 1 < lines.length; i += 2) {
-    const code = Number(lines[i]);
-    if ((code >= 10 && code <= 14) || (code >= 20 && code <= 24) || code === 40) {
-      lines[i + 1] = String(Math.round(Number(lines[i + 1]) * by * 1e4) / 1e4);
-    }
-  }
-  return lines.join("\n").replace("$INSUNITS\n70\n4\n", `$INSUNITS\n70\n${insunits}\n`);
-}
-
-/** The moved door drawn loose, its arc cut into straight pieces. */
-function cut(dxf: string, pieces: number, by = 0, at: Point = NEW_AT): string {
-  const body = ["0", "LWPOLYLINE", "5", "FF00", "330", "1F", "100", "AcDbEntity", "8", "A-DOOR"];
-  body.push("100", "AcDbPolyline", "90", String(pieces + 1), "70", "0");
-  for (let i = 0; i <= pieces; i++) {
-    // From straight down (shut) to straight left (open), about the hinge 450 mm above the door's centre.
-    const a = ((270 - (90 * i) / pieces) * Math.PI) / 180;
-    body.push("10", (at[0] + by + 900 * Math.cos(a)).toFixed(4), "20", (at[1] + 450 + 900 * Math.sin(a)).toFixed(4));
-  }
-  return appended(loose(dxf, at, { leaf: [0, 0] }), body);
-}
-
-const line = (handle: string, layer: string, a: Point, b: Point) => [
-  ...["0", "LINE", "5", handle, "330", "1F", "100", "AcDbEntity", "8", layer, "100", "AcDbLine"],
-  ...["10", String(a[0]), "20", String(a[1]), "11", String(b[0]), "21", String(b[1])],
-];
-
-/* Other drawings of the same kind of move. */
-const wallCase = (points: (d: number) => string, at: (d: number) => string, clause: string, by: Point): Case => {
-  const plan = (d: number) => `plan "case" {
-  units mm
-  dims auto all
-  wall id=shell exterior thickness 200 { (-6000,-6000) (9000,-6000) (9000,9000) (-6000,9000) close }
-  wall id=p partition thickness 100 { ${points(d)} }
-  door id=inside at ${at(d)} width 900 wall p ${clause}
-  door id=entry at (0,9000) width 900 wall shell
-  window id=east at (9000,0) width 1800 wall shell
-}
-`;
-  return { before: plan(0), after: plan(1), order: { level: null, doors: ["inside"], by } };
-};
-const placed = (how: string, by: Point): Case => {
-  const plan = (x: number, y: number) => `plan "placed" {
-  units mm
-  dims auto all
-  component part() {
-    wall id=p partition thickness 100 { (0,0) (3000,0) }
-    door id=inside at (1000,0) width 900 wall p hinge right swing in
-  }
-  place part() as k at (${x},${y}) ${how}
-  wall id=shell exterior thickness 200 { (-6000,-6000) (9000,-6000) (9000,9000) (-6000,9000) close }
-}
-`;
-  return { before: plan(0, 0), after: plan(...by), order: { level: null, doors: ["k.inside"], by } };
-};
-const two = readFileSync("scripts/dxf-receiver/two-storey.arch", "utf8");
-const twoAfter = (() => {
-  const end = two.indexOf("  level 2 ");
-  const ground = two
-    .slice(0, end)
-    .replace("{ (4000,0) (4000,6000) }", "{ (4500,0) (4500,6000) }")
-    .replace("at (0,0) size 4000x6000", "at (0,0) size 4500x6000")
-    .replace("at (4000,0) size 5000x6000", "at (4500,0) size 4500x6000")
-    .replace("at (4000,1500)", "at (4500,1500)")
-    .replace("at (4000,4500)", "at (4500,4500)");
-  return ground + two.slice(end);
-})();
-const CASES: Record<string, Case> = {
-  "a wall across the page": wallCase(
-    (d) => `(-3000,${500 * d}) (4000,${500 * d})`,
-    (d) => `(0,${500 * d})`,
-    "swing in",
-    [0, 500],
-  ),
-  "the same wall written back to front": wallCase(
-    (d) => `(4000,${500 * d}) (-3000,${500 * d})`,
-    (d) => `(0,${500 * d})`,
-    "hinge right swing out",
-    [0, 500],
-  ),
-  "a wall at 45 degrees": wallCase(
-    (d) => `(${-3000 + 400 * d},${-3000 - 300 * d}) (${3000 + 400 * d},${3000 - 300 * d})`,
-    (d) => `(${400 * d},${-300 * d})`,
-    "hinge right swing in",
-    [400, -300],
-  ),
-  "a wall at 30.1 degrees": wallCase(
-    (d) => `(0,${500 * d}) (4326,${2508 + 500 * d})`,
-    (d) => `(2163,${1254 + 500 * d})`,
-    "hinge left swing out",
-    [0, 500],
-  ),
-  "a move of less than the wall is thick": wallCase(
-    (d) => `(${60 * d},-3000) (${60 * d},4000)`,
-    (d) => `(${60 * d},0)`,
-    "",
-    [60, 0],
-  ),
-  "a move of exactly the wall's thickness": wallCase(
-    (d) => `(${100 * d},-3000) (${100 * d},4000)`,
-    (d) => `(${100 * d},0)`,
-    "",
-    [100, 0],
-  ),
-  "a door slid along a wall that stays": wallCase(
-    () => "(0,-3000) (0,4000)",
-    (d) => `(0,${1200 * d})`,
-    "swing out",
-    [0, 1200],
-  ),
-  "a placed component": placed("", [0, 500]),
-  "a mirrored component": placed("mirror x", [0, 500]),
-  "a turned component": placed("rotate 90", [500, 0]),
-  "two doors of one storey of two": {
-    before: two,
-    after: twoAfter,
-    order: { level: 1, doors: ["inner", "back"], by: [500, 0] },
-  },
-};
-
 suite("a partition and its door moved 500 mm, read back from the DXF (AF108)", () => {
   it("compiles the example cleanly, before and after", () => {
     for (const text of [source, moved(source)]) expect(compile(text).diagnostics).toEqual([]);
@@ -247,8 +99,15 @@ suite("a partition and its door moved 500 mm, read back from the DXF (AF108)", (
     expect(report.storeys[0]!.files[1]!.sameAsOwnExport).toBe(false);
     for (const f of report.findings) expect(f.entity).toMatch(/^(LINE|ARC) [0-9A-F]+ on A-/);
     // How far off, and which entity: the old place is 500 mm to the west.
-    for (const f of report.findings.filter((x) => x.what === "leaf" || x.what === "arc")) {
-      expect(f.off_mm).toEqual([-500, 0]);
+    for (const f of report.findings.filter((x) => x.what !== "another layer")) {
+      expect(f.off_mm, f.what).toEqual([-500, 0]);
+      if (f.what === "opening edge") {
+        // The old partition's own wall ends, not the shell's: at x 4500, 3550 and 4450 down.
+        expect(f.entity).toMatch(/on A-WALL-INTR$/);
+        expect([-3550, -4450]).toContain(f.measured![0]![1]);
+        expect(f.measured![0]![0]).toBe(4500);
+        continue;
+      }
       expect(f.expected![0]).toEqual([5000, -3550]);
       expect(f.measured![0]).toEqual([4500, -3550]);
     }
@@ -257,6 +116,69 @@ suite("a partition and its door moved 500 mm, read back from the DXF (AF108)", (
   it("covers every planted fault", () => {
     expect(Object.keys(FAULTS)).toHaveLength(4);
   });
+
+  it.each(Object.keys(BAD))("refuses %s", (name) => {
+    expect(badProblem(BAD[name]!)).toBeNull();
+  });
+
+  it("names the old opening when the door has moved and the wall has not, in a wall at any angle", () => {
+    for (const name of ["a wall across the page", "a wall at 45 degrees", "a door slid along a wall that stays"]) {
+      const c = CASES[name]!;
+      const edges = receive(c, (_now, was) => was).findings.filter((f) => f.what === "opening edge");
+      expect(edges, name).toHaveLength(2);
+      for (const f of edges) {
+        expect(f.off_mm![0], name).toBeCloseTo(0 - c.order.by[0], 2);
+        expect(f.off_mm![1], name).toBeCloseTo(c.order.by[1], 2);
+      }
+    }
+  });
+
+  it("says how closely each file fixes a point, and measures none past a millimetre", () => {
+    expect(receive().storeys[0]!.tolerance_mm).toEqual({
+      before: { point: 0.0002, cut_arc: 0.001 },
+      after: { point: 0.0002, cut_arc: 0.001 },
+    });
+    const metres = receive(MAIN, (dxf) => resized(dxf, 1 / 1000, 6));
+    expect(metres.verdict).toBe("moved together");
+    expect(metres.storeys[0]!.tolerance_mm.after).toEqual({ point: 0.2, cut_arc: 1 });
+    const coarse = receive(MAIN, BAD["a sheet at 1:100 in metres"]!.alter, { scale: 100 });
+    expect(coarse.findings).toHaveLength(1);
+    expect(coarse.findings[0]!.detail).toContain("only known to 20 mm");
+    // At 1:2 in metres a point is good to 0.4 mm and the centre of a cut arc only to 2: the arc is not judged.
+    const half = receive(MAIN, (dxf) => resized(cut(dxf, 16), 1 / 2000, 6), { scale: 2 });
+    expect(half.verdict).toBe("undetermined");
+    expect(half.findings[0]!.detail).toContain("known only to 2 mm");
+    expect(receive(MAIN, (dxf) => resized(dxf, 1 / 2000, 6), { scale: 2 }).verdict).toBe("moved together");
+  });
+
+  it("takes what a block holds on layer 0 for the insert's layer", () => {
+    expect(onLayerZero(after!.dxf)).not.toBe(after!.dxf);
+    expect(receive(MAIN, onLayerZero).findings).toEqual([]);
+    // The insert on another layer is still on another layer.
+    const both = receive(MAIN, (dxf) => FAULTS["the same block on another layer"]!(onLayerZero(dxf), dxf));
+    expect(brief(both)).toEqual(Array(2).fill("fail another layer door:inside"));
+  });
+
+  it("keeps an exit code for a check that did not run", () => {
+    const folder = mkdtempSync(join(tmpdir(), "door-move-"));
+    try {
+      send(folder);
+      const run = (...args: string[]) =>
+        spawnSync(process.execPath, ["--import", "tsx", "scripts/dxf-receiver/door-move.ts", ...args], {
+          encoding: "utf8",
+          env: { ...process.env, ARCHLANG_DXF_PYTHON: join(folder, "no-python-here") },
+        });
+      const without = run("--receive", folder);
+      expect(without.status).toBe(EXIT["check did not run"]);
+      expect(without.stdout).toBe("");
+      expect(without.stderr).toContain("says nothing about the files");
+      expect(without.stderr).toContain("ARCHLANG_DXF_PYTHON");
+      expect(run().status).toBe(EXIT.usage);
+      expect(new Set(Object.values(EXIT)).size).toBe(Object.keys(EXIT).length);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  }, 60_000);
 
   it("finds what is left behind beside a door that is right", () => {
     const old: Point = [-500, 0];
@@ -669,34 +591,15 @@ suite("a partition and its door moved 500 mm, read back from the DXF (AF108)", (
     }
   });
 
-  // CI's builds job installs the pinned reader, where check:dxf runs the clean handoff.
+  // CI's test shards have no ezdxf. Its builds job does, and check:dxf there runs this same comparison.
   const python = process.env.ARCHLANG_DXF_PYTHON ?? (process.platform === "win32" ? "python" : "python3");
   const hasReader = spawnSync(python, ["-I", "-c", "import ezdxf"]).status === 0;
   it.skipIf(!hasReader && !process.env.ARCHLANG_DXF_PYTHON)(
     "takes the same lines and arcs as ezdxf from every drawing above",
     () => {
-      const files: Record<string, string> = {
-        before: before!.dxf,
-        after: after!.dxf,
-        cut: cut(after!.dxf, 16),
-        metres: resized(after!.dxf, 1 / 1000, 6),
-        stretched: after!.dxf.replace("-4000\n50\n270\n", "-4000\n41\n2\n50\n270\n"),
-        mirrored: after!.dxf.replace("-4000\n50\n270\n", "-4000\n41\n-1\n50\n270\n"),
-        arrayed: after!.dxf.replace("-4000\n50\n270\n", "-4000\n70\n3\n50\n270\n"),
-      };
-      for (const [name, fault] of Object.entries(FAULTS)) files[name] = fault(after!.dxf, before!.dxf);
-      for (const [name, c] of Object.entries(CASES)) {
-        for (const s of stated(c.after)) files[`${name} ${s.level}`] = s.dxf;
-      }
-      const { version, probes } = secondReader(python)(files);
-      expect(version).toMatch(/^\d/);
-      for (const [name, dxf] of Object.entries(files)) {
-        expect(probes[name]!.error, name).toBeUndefined();
-        const mine = draw(dxf);
-        expect(mine.arcs.length + mine.runs.length, name).toBeGreaterThan(0);
-        expect(sameDrawn(probes[name]!.drawn, mine), name).toBe(true);
-      }
-      expect(draw(files.stretched!).problems).toHaveLength(1);
+      const { compared, differ } = readersDiffer(python);
+      expect(differ).toEqual([]);
+      expect(compared).toBeGreaterThan(40);
       expect(receive(MAIN, FAULTS["only the old swing arc"], { second: secondReader(python) }).verdict).toBe("failed");
     },
     120_000,

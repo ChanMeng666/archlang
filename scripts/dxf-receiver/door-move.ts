@@ -190,7 +190,10 @@ const said = (f: OpeningFact) => `${f.at.join(",")} width ${f.width} ${f.hinge ?
 
 /* ---------- What a DXF draws ---------- */
 
-/** An entity of the file: its handle finds it again, `layers` are its own and those of the inserts above it. */
+/**
+ * An entity of the file: its handle finds it again, `layers` are its own and those of the inserts above it.
+ * What a block holds on layer `0` is drawn on the layer of the insert, so that is the layer it has here.
+ */
 export interface Where {
   type: string;
   handle: string;
@@ -207,7 +210,7 @@ export interface Arc extends Where {
   ends: [Point, Point];
   middle: Point;
 }
-/** An open polyline on a door layer: perhaps an arc some program cut into straight pieces. */
+/** The straight stretch of a polyline, on any layer: lines, or an arc some program cut into pieces. */
 export interface Run extends Where {
   points: Point[];
 }
@@ -263,26 +266,72 @@ export function draw(dxf: string): Drawn {
   };
   if (!text.trimEnd().endsWith("\nEOF")) out.problems.push("the file does not end with EOF: it is cut short");
   let drawn = 0;
+  /** A polyline's curved edges as arcs, and each stretch of straight ones as a run. */
+  const polyline = (r: DxfRecord, where: Where, m: Matrix, refuseCurve: (() => void) | null) => {
+    const points: { at: Point; bulge: number }[] = [];
+    for (const [code, value] of r.pairs) {
+      if (code === 10) points.push({ at: [Number(value), 0], bulge: 0 });
+      else if (code === 20 && points.length) points.at(-1)!.at[1] = Number(value);
+      else if (code === 42 && points.length) points.at(-1)!.bulge = Number(value);
+    }
+    if (Number(groupOf(r, 70) ?? 0) & 1 && points.length > 1) points.push({ at: points[0]!.at, bulge: 0 });
+    let run: Point[] = [];
+    const flush = () => {
+      if (run.length > 1) out.runs.push({ ...where, points: run });
+      run = [];
+    };
+    for (const [i, { at: p, bulge: b }] of points.entries()) {
+      run.push(apply(m, p));
+      const q = points[i + 1]?.at;
+      if (b === 0 || !q || (p[0] === q[0] && p[1] === q[1])) continue;
+      flush();
+      if (refuseCurve) {
+        refuseCurve();
+        return;
+      }
+      // The bulge is the tangent of a quarter of the angle, positive when the arc runs anticlockwise.
+      const d = sub(q, p);
+      const half: Point = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+      const left: Point = [0 - d[1], d[0]];
+      const centre = apply(m, add(half, left, (1 - b * b) / (4 * b)));
+      const start = apply(m, p);
+      const middle = apply(m, add(half, left, 0 - b / 2));
+      out.arcs.push({
+        ...where,
+        centre,
+        radius: Math.hypot(...sub(start, centre)),
+        ends: [start, apply(m, q)],
+        middle,
+      });
+    }
+    flush();
+  };
   const walk = (records: readonly DxfRecord[], m: Matrix, layers: string[], names: string[]) => {
     for (const r of records) {
       if (++drawn > MAX_DRAWN) return;
       const num = (code: number, missing = 0) => Number(groupOf(r, code) ?? missing);
       const point = (x: number): Point => [num(x), num(x + 10)];
+      const own = (groupOf(r, 8) ?? "0").toUpperCase();
       const where: Where = {
         type: r.type,
         handle: groupOf(r, 5) ?? "",
-        layers: [...layers, (groupOf(r, 8) ?? "0").toUpperCase()],
+        layers: [...layers, own === "0" ? (layers.at(-1) ?? own) : own],
         blocks: names,
       };
-      const family = familyOf(where);
+      // On any layer: an old arc can be parked anywhere, and what is not read cannot be ruled out.
       const unread = (why: string) => {
-        if (family) out.problems.push(`${r.type} ${where.handle} on ${where.layers.at(-1)}: ${why}`);
+        out.problems.push(`${r.type} ${where.handle} on ${where.layers.at(-1)}: ${why}`);
       };
+      const even = () => {
+        const [x, y] = [Math.hypot(m[0], m[1]), Math.hypot(m[2], m[3])];
+        return Math.abs(x - y) <= 1e-9 * x && Math.abs(m[0] * m[2] + m[1] * m[3]) <= 1e-9 * x * y;
+      };
+      const stretched = "its block is stretched, so it is no longer an arc";
       if (r.type === "INSERT") {
         const name = (groupOf(r, 2) ?? "").toUpperCase();
         const inner: Where = { ...where, blocks: [...names, name] };
         const refuse = (why: string) => {
-          if (familyOf(inner)) out.problems.push(`INSERT ${where.handle} of ${name}: ${why}`);
+          out.problems.push(`INSERT ${where.handle} of ${name}: ${why}`);
         };
         const block = blocks.get(groupOf(r, 2) ?? "");
         if (!block) refuse("its block is not in the file");
@@ -298,24 +347,25 @@ export function draw(dxf: string): Drawn {
         }
       } else if (r.type === "LINE") out.strokes.push({ ...where, ends: [apply(m, point(10)), apply(m, point(11))] });
       else if (r.type === "ARC") {
-        const [x, y] = [Math.hypot(m[0], m[1]), Math.hypot(m[2], m[3])];
         if (num(230, 1) < 0) unread("it is drawn from behind");
-        else if (Math.abs(x - y) > 1e-9 * x || Math.abs(m[0] * m[2] + m[1] * m[3]) > 1e-9 * x * y) {
-          unread("its block is stretched, so it is no longer an arc");
-        } else {
+        else if (!even()) unread(stretched);
+        else {
           const [centre, radius, from] = [point(10), num(40), num(50)];
           const sweep = (((num(51) - from) % 360) + 360) % 360 || 360;
           const on = (deg: number) =>
             apply(m, add(centre, [Math.cos(deg * RAD) * radius, Math.sin(deg * RAD) * radius]));
           const ends: [Point, Point] = [on(from), on(from + sweep)];
-          out.arcs.push({ ...where, centre: apply(m, centre), radius: radius * x, ends, middle: on(from + sweep / 2) });
+          out.arcs.push({
+            ...where,
+            centre: apply(m, centre),
+            radius: radius * Math.hypot(m[0], m[1]),
+            ends,
+            middle: on(from + sweep / 2),
+          });
         }
-      } else if (r.type === "LWPOLYLINE" && family === "door") {
-        const values = (code: number) => r.pairs.filter(([c]) => c === code).map(([, v]) => Number(v));
-        const ys = values(20);
-        if (values(42).some((v) => v !== 0) || num(70) & 1 || num(230, 1) < 0) {
-          unread("only an open polyline of straight pieces is read");
-        } else out.runs.push({ ...where, points: values(10).map((vx, i) => apply(m, [vx, ys[i]!])) });
+      } else if (r.type === "LWPOLYLINE") {
+        if (num(230, 1) < 0) unread("it is drawn from behind");
+        else polyline(r, where, m, even() ? null : () => unread(stretched));
       } else if (r.type === "DIMENSION") {
         if (names.length > 0 || (num(70) & 7) > 1) continue;
         const written = groupOf(r, 1) ?? "";
@@ -325,7 +375,10 @@ export function draw(dxf: string): Drawn {
         const span =
           num(70) & 1 ? Math.hypot(...d) : Math.abs(dot(d, [Math.cos(num(50) * RAD), Math.sin(num(50) * RAD)]));
         if (printed) out.dimensions.push({ handle: where.handle, printed, span });
-      } else if (!NOT_GEOMETRY.has(r.type)) unread("this kind of entity is not read");
+      } else if (r.type === "CIRCLE" ? familyOf(where) : !NOT_GEOMETRY.has(r.type)) {
+        // A whole circle on a furniture layer is no part of a door; any other kind could be drawn as one.
+        unread("this kind of entity is not read");
+      }
     }
   };
   walk(
@@ -344,6 +397,13 @@ export function draw(dxf: string): Drawn {
 const UNIT_MM: Record<number, number> = { 1: 25.4, 2: 304.8, 4: 1, 5: 10, 6: 1000 };
 /** Coordinates and angles are written to four decimals, so each may be off by half the last one. */
 const HALF_DIGIT = 0.00005;
+/** How far a point can be from where the file's author put it, when one unit of the file is `factor` mm. */
+const pointTolerance = (factor: number) => 4 * HALF_DIGIT * Math.max(1, factor);
+/** The circle of a cut arc is fitted to three rounded points, which a quarter turn magnifies about fivefold. */
+const CUT = 5;
+/** Past this, "in place" would say too little about a door, so the file is not measured. */
+export const MAX_TOLERANCE_MM = 1;
+const tooCoarse = (mm: number) => mm > MAX_TOLERANCE_MM + 1e-9;
 
 /**
  * Model millimetres per unit of the file. `$INSUNITS` and the stated drawing scale give one answer and the
@@ -356,6 +416,11 @@ export function restore(drawn: Drawn, scale: unknown): { factor: number } | { re
     return { reason: "the record states no drawing scale" };
   }
   const factor = mm * scale;
+  if (tooCoarse(pointTolerance(factor))) {
+    return {
+      reason: `one unit of the file is ${factor} mm, and coordinates are written to four decimals: positions are only known to ${round(pointTolerance(factor))} mm, and ${MAX_TOLERANCE_MM} mm is the most this check accepts`,
+    };
+  }
   let counted = 0;
   for (const { handle, printed, span } of drawn.dimensions) {
     const digits = /^\d{1,9}(?:\.(\d{1,6}))?$/.exec(printed);
@@ -388,7 +453,7 @@ interface Swing extends Arc {
  */
 export function asArc(run: Run, tolerance: number): Swing | null {
   const p = run.points;
-  if (p.length < 3) return null;
+  if (p.length < 3 || Math.hypot(...sub(p[0]!, p.at(-1)!)) <= tolerance) return null;
   const [a, b, c] = [p[0]!, p[p.length >> 1]!, p.at(-1)!];
   const [u, v] = [sub(b, a), sub(c, a)];
   const twice = 2 * (u[0] * v[1] - u[1] * v[0]);
@@ -425,7 +490,7 @@ interface Model {
 function toModel(drawn: Drawn, factor: number): Model {
   const mm = (p: Point): Point => [p[0] * factor, p[1] * factor];
   // An insertion point, a point in the block and, for what is turned, two angles over the part's own length.
-  const tolerance = (reach: number) => 4 * HALF_DIGIT * Math.max(1, factor) + 2 * reach * HALF_DIGIT * RAD;
+  const tolerance = (reach: number) => pointTolerance(factor) + 2 * reach * HALF_DIGIT * RAD;
   const problems = [...drawn.problems];
   const arcs = drawn.arcs.map(
     (arc): Swing => ({
@@ -438,13 +503,23 @@ function toModel(drawn: Drawn, factor: number): Model {
       pieces: 1,
     }),
   );
-  for (const run of drawn.runs) {
-    // The circle is fitted to three rounded points, which a quarter turn magnifies about fivefold.
-    const arc = asArc({ ...run, points: run.points.map(mm) }, 5 * tolerance(0));
-    if (arc) arcs.push(arc);
-    else problems.push(`LWPOLYLINE ${run.handle} on ${run.layers.at(-1)}: its points are not on one arc`);
-  }
   const strokes = drawn.strokes.map((s): Stroke => ({ ...s, ends: [mm(s.ends[0]), mm(s.ends[1])] }));
+  for (const run of drawn.runs) {
+    const points = run.points.map(mm);
+    const arc = asArc({ ...run, points }, CUT * tolerance(0));
+    const door = familyOf(run) === "door";
+    if (arc && door && tooCoarse(CUT * tolerance(0))) {
+      problems.push(
+        `LWPOLYLINE ${run.handle} on ${run.layers.at(-1)}: at this scale its arc is known only to ${round(CUT * tolerance(0))} mm`,
+      );
+      continue;
+    }
+    if (arc) arcs.push(arc);
+    // Three corners always lie on some circle, so off the door layers the pieces are kept as lines as well.
+    if (arc && door) continue;
+    const { points: _points, ...where } = run;
+    for (let i = 0; i + 1 < points.length; i++) strokes.push({ ...where, ends: [points[i]!, points[i + 1]!] });
+  }
   return { tolerance, strokes, arcs, problems };
 }
 
@@ -462,6 +537,7 @@ export interface Finding {
     | "not as ordered"
     | "readers disagree"
     | "opening edge"
+    | "opening closed"
     | "wall not at opening"
     | "leaf"
     | "leaf outline"
@@ -497,6 +573,104 @@ interface Sheet {
   measured: Map<string, Measured>;
   /** The wall lines that meet the opening's two edges, and the edges: what must not stay behind. */
   hosts: Map<string, { edges: Stroke[]; faces: Stroke[] }>;
+  /** Every leaf and arc entity that some door of the source accounts for. */
+  claimed: Set<Where>;
+}
+
+/** Whether a line runs for more than a point inside the box `t0..t1` by `s0..s1` of an opening's own axes. */
+function enters(line: readonly Point[], t: [number, number], s: [number, number], least: number): boolean {
+  const [a, b] = [line[0]!, line[1]!];
+  const d = sub(b, a);
+  let [from, to] = [0, 1];
+  for (const [k, lo, hi] of [
+    [0, ...t],
+    [1, ...s],
+  ] as const) {
+    if (d[k] === 0) {
+      if (a[k] < lo || a[k] > hi) return false;
+      continue;
+    }
+    const [u, v] = [(lo - a[k]) / d[k], (hi - a[k]) / d[k]];
+    from = Math.max(from, Math.min(u, v));
+    to = Math.min(to, Math.max(u, v));
+  }
+  return (to - from) * Math.hypot(...d) > least;
+}
+
+/** An arc as 32 short lines, for the question whether it crosses an opening. */
+function chords(arc: Arc): [Point, Point][] {
+  const [s, m] = [sub(arc.ends[0], arc.centre), sub(arc.middle, arc.centre)];
+  // Twice the angle to the middle is the whole arc, whichever way it runs.
+  const sweep = 2 * Math.atan2(across(m, unit(s)), dot(m, unit(s))) || 2 * Math.PI;
+  const on = (k: number): Point => {
+    const [cos, sin] = [Math.cos((sweep * k) / 32), Math.sin((sweep * k) / 32)];
+    return add(arc.centre, [s[0] * cos - s[1] * sin, s[0] * sin + s[1] * cos]);
+  };
+  return Array.from({ length: 32 }, (_, k) => [on(k), on(k + 1)]);
+}
+
+/** The openings of a fact's width in walls of its direction, each found by its own two wall ends. */
+function gapsOf(walls: readonly Stroke[], fact: OpeningFact, t: number) {
+  const ends = walls.flatMap((s) => {
+    const [a, b] = s.ends.map(
+      (p): Point => [dot(sub(p, fact.at), fact.along), across(sub(p, fact.at), fact.along)],
+    ) as [Point, Point];
+    if (Math.abs(a[0] - b[0]) > t || Math.abs(a[1] - b[1]) <= t) return [];
+    return [{ s, t: a[0], lo: Math.min(a[1], b[1]), hi: Math.max(a[1], b[1]) }];
+  });
+  const faced = (e: (typeof ends)[number], sign: number) =>
+    [e.lo, e.hi].every((v) =>
+      walls.some((w) => {
+        const own = w.ends.map((p): Point => [dot(sub(p, fact.at), fact.along), across(sub(p, fact.at), fact.along)]);
+        return [own, [...own].reverse()].some(
+          ([p, q]) => Math.hypot(p![0] - e.t, p![1] - v) <= t && Math.abs(q![1] - v) <= t && sign * (q![0] - e.t) > t,
+        );
+      }),
+    );
+  return ends
+    .filter((e) => faced(e, -1))
+    .flatMap((e) =>
+      ends
+        .filter(
+          (f) => Math.abs(f.t - e.t - fact.width) <= 2 * t && Math.abs(f.lo - e.lo) <= t && Math.abs(f.hi - e.hi) <= t,
+        )
+        .filter((f) => faced(f, 1))
+        .map((f) => {
+          // The same point of the wall's thickness as the stated position has: its middle.
+          const mid = (e.lo + e.hi) / 2;
+          const left: Point = [0 - fact.along[1], fact.along[0]];
+          const at = (k: number) => add(add(fact.at, fact.along, k), left, mid);
+          return { edges: [e.s, f.s] as [Stroke, Stroke], at: [at(e.t), at(f.t)] as [Point, Point] };
+        }),
+    );
+}
+
+/**
+ * The quarter circle from the far edge to the open leaf, drawn as loose lines end to end; empty unless the
+ * lines go all the way. Each step must go on round the hinge, so the leaf's own end line is not taken for one.
+ */
+function looseArc(strokes: readonly Stroke[], want: ReturnType<typeof partsOf>, w: number, t: number): Stroke[] {
+  const from = sub(want.shut, want.hinge);
+  const way = Math.sign(across(sub(want.tip, want.hinge), unit(from)));
+  const turn = (p: Point) => {
+    const d = sub(p, want.hinge);
+    return Math.atan2(way * across(d, unit(from)), dot(d, unit(from)));
+  };
+  const round = strokes.filter((s) => s.ends.every((p) => Math.abs(Math.hypot(...sub(p, want.hinge)) - w) <= t));
+  const out: Stroke[] = [];
+  let at = want.shut;
+  while (Math.hypot(...sub(at, want.tip)) > t) {
+    const next = round.flatMap((s) =>
+      ([s.ends, [s.ends[1], s.ends[0]]] as const)
+        .filter(([a, b]) => Math.hypot(...sub(a, at)) <= t && turn(b) > turn(at) + t / w)
+        .map(([, b]) => ({ s, b })),
+    );
+    if (next.length === 0) return [];
+    out.push(...next.map((n) => n.s));
+    at = next[0]!.b;
+  }
+  // One straight line from edge to leaf is no arc.
+  return out.length > 1 ? out : [];
 }
 
 /** Measure one storey's file against what its source states. Every position comes from an entity of the file. */
@@ -509,10 +683,12 @@ function measure(file: string, facts: readonly OpeningFact[], model: Model, find
   const walls = model.strokes.filter((s) => familyOf(s) === "wall");
   const glass = model.strokes.filter((s) => familyOf(s) === "window");
   const claimed = new Set<Where>();
-  const sheet: Sheet = { model, measured: new Map(), hosts: new Map() };
-  // With something unread on a door or wall layer, a part that is not found may be that thing.
+  const sheet: Sheet = { model, measured: new Map(), hosts: new Map(), claimed };
+  // With something in the file unread, a part that is not found may be that thing.
   const lost = model.problems.length > 0 ? "open" : "fail";
-  const missing: (() => void)[] = [];
+  const strayed = new Set<Stroke>();
+  /** Looked for last, and told in this order: the opening, the leaf, the arc. */
+  const missing: [(() => void)[], (() => void)[], (() => void)[]] = [[], [], []];
 
   for (const fact of facts) {
     const subject = `${fact.kind}:${fact.id}`;
@@ -533,6 +709,7 @@ function measure(file: string, facts: readonly OpeningFact[], model: Model, find
     );
     const host = { edges: [] as Stroke[], faces: [] as Stroke[] };
     sheet.hosts.set(fact.id, host);
+    const astray: Omit<Finding, "file">[] = [];
     for (const [name, sign] of [
       ["edgeStart", -1],
       ["edgeEnd", 1],
@@ -543,7 +720,7 @@ function measure(file: string, facts: readonly OpeningFact[], model: Model, find
       const here = ahead.filter((s) => reach(s) - near <= tolerance(0));
       const expected = add(fact.at, fact.along, sign * half);
       if (here.length === 0) {
-        say({
+        astray.push({
           severity: lost,
           what: "opening edge",
           subject,
@@ -554,7 +731,7 @@ function measure(file: string, facts: readonly OpeningFact[], model: Model, find
       }
       const at = add(fact.at, fact.along, sign * near);
       if (Math.abs(near - half) > tolerance(0)) {
-        say({
+        astray.push({
           severity: "fail",
           what: "opening edge",
           subject,
@@ -601,6 +778,59 @@ function measure(file: string, facts: readonly OpeningFact[], model: Model, find
       }
     }
 
+    if (astray.length === 2) {
+      // Neither edge is here. Another opening of this width, in a wall of this direction, is where it stayed.
+      missing[0].push(() => {
+        const taken = new Set([...strayed, ...[...sheet.hosts.values()].flatMap((h) => h.edges)]);
+        const gaps = gapsOf(walls, fact, tolerance(0)).filter((g) => !g.edges.some((e) => taken.has(e)));
+        const [gap] = gaps;
+        if (gaps.length !== 1 || !gap) {
+          for (const f of astray) say(f);
+          return;
+        }
+        // Not this door's host: what stands there is reported here, once.
+        for (const e of gap.edges) strayed.add(e);
+        for (const [k, name] of (["edgeStart", "edgeEnd"] as const).entries()) {
+          const expected = [want.start, want.end][k]!;
+          const at = gap.at[k]!;
+          parts[name] = at;
+          say({
+            severity: "fail",
+            what: "opening edge",
+            subject,
+            entity: named(gap.edges[k]!),
+            detail: `the wall's opening is not at this ${fact.kind}`,
+            expected: [at4(expected)],
+            measured: [at4(at)],
+            off_mm: at4(sub(at, expected)),
+          });
+        }
+      });
+    } else for (const f of astray) say(f);
+
+    if (host.edges.length === 2) {
+      // Between the edges the wall is open from face to face, both faces included.
+      const sides = host.edges.flatMap((s) => s.ends.map(side));
+      const t = tolerance(0);
+      const shut = (s: Where, lines: readonly (readonly Point[])[]) => {
+        const own = lines.map((ends) => ends.map((p): Point => [along(p), side(p)]));
+        if (
+          !own.some((l) => enters(l, [2 * t - half, half - 2 * t], [Math.min(...sides) - t, Math.max(...sides) + t], t))
+        )
+          return;
+        say({
+          severity: "fail",
+          what: "opening closed",
+          subject,
+          entity: named(s),
+          detail: "a wall line runs through the opening",
+          measured: [at4(lines[0]![0]!), at4(lines.at(-1)!.at(-1)!)],
+        });
+      };
+      for (const s of walls) if (!host.edges.includes(s)) shut(s, [s.ends]);
+      for (const a of model.arcs) if (familyOf(a) === "wall" && a.pieces === 1) shut(a, chords(a));
+    }
+
     if (fact.kind === "window") {
       const panes = glass.filter(
         (s) =>
@@ -644,9 +874,78 @@ function measure(file: string, facts: readonly OpeningFact[], model: Model, find
       }
     };
 
+    // The swing: a quarter circle about the hinge from the open leaf to the far edge.
+    const bow = unit(add(sub(want.tip, want.hinge), sub(want.shut, want.hinge)));
+    const fits = (arc: Swing, by: Point) => {
+      const slack = arc.pieces > 1 ? CUT : 1;
+      const on = (p: Point, q: Point) => Math.hypot(...sub(p, add(q, by))) <= slack * tolerance(w);
+      return (
+        on(arc.centre, want.hinge) &&
+        ((on(arc.ends[0], want.tip) && on(arc.ends[1], want.shut)) ||
+          (on(arc.ends[1], want.tip) && on(arc.ends[0], want.shut))) &&
+        on(arc.middle, add(want.hinge, bow, w))
+      );
+    };
+    const take = (arc: Swing) => {
+      const from = sub(want.tip, want.hinge);
+      const tipFirst = dot(sub(arc.ends[0], arc.centre), from) > dot(sub(arc.ends[1], arc.centre), from);
+      parts.arcCentre = arc.centre;
+      parts.arcOpen = arc.ends[tipFirst ? 0 : 1];
+      parts.arcShut = arc.ends[tipFirst ? 1 : 0];
+      row.arc = {
+        form: arc.pieces > 1 ? "straight pieces" : "arc",
+        pieces: arc.pieces,
+        error_mm: Math.ceil(arc.error_mm * 1e4) / 1e4,
+      };
+    };
+    const arcs = model.arcs.filter((a) => fits(a, [0, 0]));
+    // Before the leaf: these lines meet it at its tip, and are not part of its outline.
+    const pieces = arcs.length > 0 ? [] : looseArc(model.strokes, want, w, tolerance(w));
+    for (const s of pieces) claimed.add(s);
+    if (arcs.length > 0) {
+      for (const a of arcs) claimed.add(a);
+      take(arcs[0]!);
+      report("arc", arcs);
+    } else if (pieces.length > 0) {
+      say({
+        severity: "open",
+        what: "arc",
+        subject,
+        entity: pieces.slice(0, 4).map(named).join("; "),
+        detail: `${pieces.length} loose lines stand where the swing arc belongs: the file does not say they are one`,
+        expected: [at4(want.hinge), at4(want.tip), at4(want.shut)],
+      });
+    } else {
+      missing[2].push(() => {
+        const loose = model.arcs.filter(
+          (a) => !claimed.has(a) && familyOf(a) === "door" && fits(a, sub(a.centre, want.hinge)),
+        );
+        const one = loose.length === 1 ? loose[0]! : null;
+        if (one) {
+          claimed.add(one);
+          take(one);
+        }
+        say({
+          severity: one ? "fail" : lost,
+          what: "arc",
+          subject,
+          detail: one
+            ? "the swing arc is not at this door"
+            : `no swing arc at this door, and ${loose.length} others of its size and direction stand unexplained`,
+          expected: [at4(want.hinge), at4(want.tip), at4(want.shut)],
+          ...(one
+            ? {
+                entity: named(one),
+                measured: [at4(one.centre), at4(parts.arcOpen!), at4(parts.arcShut!)],
+                off_mm: at4(sub(one.centre, want.hinge)),
+              }
+            : {}),
+        });
+      });
+    }
+
     // The leaf: the line from the hinge to where the leaf stands open, then the rest of its outline.
-    const other = (s: Where) => familyOf(s) !== "wall" && familyOf(s) !== "window";
-    const leaves = model.strokes.filter((s) => other(s) && pair(s.ends, want.hinge, want.tip, w));
+    const leaves = model.strokes.filter((s) => pair(s.ends, want.hinge, want.tip, w));
     if (leaves.length > 0) {
       const [leaf] = leaves;
       for (const l of leaves) claimed.add(l);
@@ -682,7 +981,7 @@ function measure(file: string, facts: readonly OpeningFact[], model: Model, find
         });
       }
     } else {
-      missing.push(() => {
+      missing[1].push(() => {
         const loose = model.strokes.filter((s) => {
           if (claimed.has(s) || familyOf(s) !== "door") return false;
           const d = sub(s.ends[1], s.ends[0]);
@@ -707,8 +1006,9 @@ function measure(file: string, facts: readonly OpeningFact[], model: Model, find
             if (touching) claimed.add(touching);
           }
         }
+        // A leaf that stands elsewhere is wrong whatever else the file holds unread.
         say({
-          severity: lost,
+          severity: one ? "fail" : lost,
           what: "leaf",
           subject,
           detail: one
@@ -725,67 +1025,9 @@ function measure(file: string, facts: readonly OpeningFact[], model: Model, find
         });
       });
     }
-
-    // The swing: a quarter circle about the hinge from the open leaf to the far edge.
-    const bow = unit(add(sub(want.tip, want.hinge), sub(want.shut, want.hinge)));
-    const fits = (arc: Swing, by: Point) => {
-      const slack = arc.pieces > 1 ? 5 : 1;
-      const on = (p: Point, q: Point) => Math.hypot(...sub(p, add(q, by))) <= slack * tolerance(w);
-      return (
-        on(arc.centre, want.hinge) &&
-        ((on(arc.ends[0], want.tip) && on(arc.ends[1], want.shut)) ||
-          (on(arc.ends[1], want.tip) && on(arc.ends[0], want.shut))) &&
-        on(arc.middle, add(want.hinge, bow, w))
-      );
-    };
-    const take = (arc: Swing) => {
-      const from = sub(want.tip, want.hinge);
-      const tipFirst = dot(sub(arc.ends[0], arc.centre), from) > dot(sub(arc.ends[1], arc.centre), from);
-      parts.arcCentre = arc.centre;
-      parts.arcOpen = arc.ends[tipFirst ? 0 : 1];
-      parts.arcShut = arc.ends[tipFirst ? 1 : 0];
-      row.arc = {
-        form: arc.pieces > 1 ? "straight pieces" : "arc",
-        pieces: arc.pieces,
-        error_mm: Math.ceil(arc.error_mm * 1e4) / 1e4,
-      };
-    };
-    const arcs = model.arcs.filter((a) => other(a) && fits(a, [0, 0]));
-    if (arcs.length > 0) {
-      for (const a of arcs) claimed.add(a);
-      take(arcs[0]!);
-      report("arc", arcs);
-    } else {
-      missing.push(() => {
-        const loose = model.arcs.filter(
-          (a) => !claimed.has(a) && familyOf(a) === "door" && fits(a, sub(a.centre, want.hinge)),
-        );
-        const one = loose.length === 1 ? loose[0]! : null;
-        if (one) {
-          claimed.add(one);
-          take(one);
-        }
-        say({
-          severity: lost,
-          what: "arc",
-          subject,
-          detail: one
-            ? "the swing arc is not at this door"
-            : `no swing arc at this door, and ${loose.length} others of its size and direction stand unexplained`,
-          expected: [at4(want.hinge), at4(want.tip), at4(want.shut)],
-          ...(one
-            ? {
-                entity: named(one),
-                measured: [at4(one.centre), at4(parts.arcOpen!), at4(parts.arcShut!)],
-                off_mm: at4(sub(one.centre, want.hinge)),
-              }
-            : {}),
-        });
-      });
-    }
   }
   // Only now is it known which leaves and arcs belong to a door that is where it should be.
-  for (const look of missing) look();
+  for (const look of missing.flat()) look();
   for (const s of [...model.arcs, ...model.strokes]) {
     if (familyOf(s) !== "door" || claimed.has(s)) continue;
     say({
@@ -800,7 +1042,7 @@ function measure(file: string, facts: readonly OpeningFact[], model: Model, find
   return sheet;
 }
 
-/** What the later file must no longer hold: the moved door's old wall, and the old door on any layer at all. */
+/** What the later file must no longer hold: the moved door's old wall, and the old door on any layer. */
 function leftBehind(file: string, was: Sheet, now: Sheet, fact: OpeningFact, findings: Finding[]) {
   const { strokes, arcs, tolerance } = now.model;
   const same = (a: Point, b: Point) => Math.hypot(...sub(a, b)) <= tolerance(fact.width);
@@ -833,15 +1075,39 @@ function leftBehind(file: string, was: Sheet, now: Sheet, fact: OpeningFact, fin
       if (on && !held.some((h) => overlap(h, on))) say(s, "a wall line still stands where the moved wall was");
     }
   }
-  // Entities on door layers are already accounted for; this finds the old door parked on some other layer.
+  // Entities on door layers are already accounted for. This finds the old door parked on any other layer, a
+  // wall's or a window's included. An arc is known by its centre and radius, so a trimmed one is found too.
   const want = partsOf(fact);
-  const at = (ends: [Point, Point], a: Point, b: Point) =>
-    (same(ends[0], a) && same(ends[1], b)) || (same(ends[0], b) && same(ends[1], a));
-  for (const s of strokes)
-    if (familyOf(s) === null && at(s.ends, want.hinge, want.tip)) say(s, "the old leaf is still drawn");
-  for (const a of arcs)
-    if (familyOf(a) === null && same(a.centre, want.hinge) && at(a.ends, want.tip, want.shut))
-      say(a, "the old swing arc is still drawn");
+  const w = fact.width;
+  const parked = (s: Where) => familyOf(s) !== "door" && !now.claimed.has(s);
+  for (const s of strokes) {
+    const [a, b] = s.ends;
+    if (!parked(s)) continue;
+    if ((same(a, want.hinge) && same(b, want.tip)) || (same(b, want.hinge) && same(a, want.tip))) {
+      say(s, "the old leaf is still drawn");
+    }
+  }
+  const found = arcs.filter((a) => {
+    const slack = (a.pieces > 1 ? CUT : 1) * tolerance(w);
+    return parked(a) && Math.hypot(...sub(a.centre, want.hinge)) <= slack && Math.abs(a.radius - w) <= slack;
+  });
+  for (const a of found) say(a, "the old swing arc is still drawn");
+  // The same arc as loose lines: chords of the old quarter circle that together cover half of it or more.
+  const drawnAs = new Set(found.map((a) => a.handle));
+  const [u, v] = [unit(sub(want.tip, want.hinge)), unit(sub(want.shut, want.hinge))];
+  const chordsOf = strokes.filter(
+    (s) =>
+      parked(s) &&
+      !drawnAs.has(s.handle) &&
+      s.ends.every((p) => {
+        const d = sub(p, want.hinge);
+        return Math.abs(Math.hypot(...d) - w) <= tolerance(w) && Math.min(dot(d, u), dot(d, v)) >= 0 - tolerance(w);
+      }),
+  );
+  const angle = chordsOf.reduce((sum, s) => sum + 2 * Math.asin(Math.min(1, Math.hypot(...sub(...s.ends)) / 2 / w)), 0);
+  if (chordsOf.length > 1 && angle >= Math.PI / 4) {
+    say(chordsOf[0]!, `the old swing arc is still drawn, as ${chordsOf.length} lines`);
+  }
 }
 
 /** The glazing lines of one file that the other lacks. Lines on one another are counted, not merged. */
@@ -879,12 +1145,16 @@ export function compareStorey(
   const findings: Finding[] = [];
   const sheets: Partial<Record<(typeof VERSIONS)[number], Sheet>> = {};
   const factor: Record<string, number | null> = {};
+  /** How closely each file fixes a point, and the centre of an arc cut into pieces. */
+  const tolerance_mm: Record<string, { point: number; cut_arc: number } | null> = {};
   for (const version of VERSIONS) {
     const { drawn, name } = files[version];
     for (const problem of drawn.problems)
       findings.push({ severity: "open", what: "cannot read", file: name, subject: "DXF", detail: problem });
     const back = restore(drawn, scale[version]);
     factor[version] = "factor" in back ? back.factor : null;
+    const near = "factor" in back ? pointTolerance(back.factor) : null;
+    tolerance_mm[version] = near === null ? null : { point: round(near), cut_arc: round(CUT * near) };
     if ("reason" in back)
       findings.push({ severity: "open", what: "unit or scale", file: name, subject: "DXF", detail: back.reason });
     else {
@@ -912,7 +1182,16 @@ export function compareStorey(
       const [was, now] = [before.measured.get(fact.id), after.measured.get(fact.id)];
       const target = fact.kind === "door" && order.doors.includes(fact.id);
       const by: Point = target ? [order.by[0], 0 - order.by[1]] : [0, 0];
-      const slack = (before.model.tolerance(fact.width) + after.model.tolerance(fact.width)) * 5;
+      const slack = [
+        [before, was],
+        [after, now],
+      ] as const;
+      const allowed = (part: string) =>
+        slack.reduce(
+          (sum, [sheet, m]) =>
+            sum + sheet.model.tolerance(fact.width) * (part.startsWith("arc") && (m?.arc?.pieces ?? 1) > 1 ? CUT : 1),
+          0,
+        );
       const names = [
         "edgeStart",
         "edgeEnd",
@@ -923,7 +1202,7 @@ export function compareStorey(
         const [a, b] = [was?.parts[part], now?.parts[part]];
         shift[part] = a && b ? at4(sub(b, a)) : null;
         // A part already reported as out of place is not reported a second time.
-        if (a && b && !known.has(subject) && Math.hypot(...sub(sub(b, a), by)) > slack) {
+        if (a && b && !known.has(subject) && Math.hypot(...sub(sub(b, a), by)) > allowed(part)) {
           findings.push({
             severity: "fail",
             what: "moved otherwise",
@@ -963,7 +1242,7 @@ export function compareStorey(
         });
     }
   }
-  return { mm_per_unit: factor, moves, findings };
+  return { mm_per_unit: factor, tolerance_mm, moves, findings };
 }
 
 export const verdictOf = (findings: readonly Pick<Finding, "severity">[]): Verdict =>
@@ -1011,7 +1290,12 @@ export const secondReader =
       encoding: "utf8",
       maxBuffer: 1 << 28,
     });
-    if (run.status !== 0) throw new Error(run.stderr || String(run.error ?? "ezdxf reader failed"));
+    if (run.status !== 0) {
+      const why = run.error?.message ?? run.stderr.trim().split("\n").at(-1);
+      throw new Error(
+        `The second reader needs Python with ezdxf (e2e/requirements.txt); set ARCHLANG_DXF_PYTHON to it. "${python}" answered: ${why}`,
+      );
+    }
     return JSON.parse(run.stdout);
   };
 
@@ -1235,15 +1519,25 @@ export const FAULTS: Record<string, (after: string, before: string) => string> =
     ),
 };
 
+/** Exit codes: a verdict's own, and two that are no verdict on the files. */
+export const EXIT = { "moved together": 0, failed: 1, usage: 2, undetermined: 3, "check did not run": 4 } as const;
+
 if (isDirectRun(import.meta.url)) {
   const [, , mode, folder] = process.argv;
   if ((mode !== "--send" && mode !== "--receive") || !folder) {
-    throw new Error("door-move.ts --send <folder> | --receive <folder>");
-  }
-  if (mode === "--send") send(folder);
-  else {
-    const report = check(folder, secondReader(process.env.ARCHLANG_DXF_PYTHON ?? "python3"));
-    console.log(JSON.stringify(report, null, 2));
-    process.exitCode = { "moved together": 0, failed: 1, undetermined: 3 }[report.verdict];
+    console.error("door-move.ts --send <folder> | --receive <folder>");
+    process.exitCode = EXIT.usage;
+  } else {
+    try {
+      if (mode === "--send") send(folder);
+      else {
+        const report = check(folder, secondReader(process.env.ARCHLANG_DXF_PYTHON ?? "python3"));
+        console.log(JSON.stringify(report, null, 2));
+        process.exitCode = EXIT[report.verdict];
+      }
+    } catch (e) {
+      console.error(`The check did not run, so this says nothing about the files. ${(e as Error).message}`);
+      process.exitCode = EXIT["check did not run"];
+    }
   }
 }

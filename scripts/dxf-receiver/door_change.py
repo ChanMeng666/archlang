@@ -1,13 +1,14 @@
 """Second reader for door-change.ts and, with --move, for door-move.ts: the same facts, read by ezdxf."""
 import io
 import json
+import math
 from pathlib import Path
 import re
 import sys
 from tempfile import TemporaryDirectory
 
 import ezdxf
-from ezdxf.math import Matrix44, Vec3
+from ezdxf.math import Matrix44, Vec2, Vec3, bulge_to_arc
 
 QUARTER = {0: (1, 0), 90: (0, 1), 180: (-1, 0), 270: (0, -1)}
 
@@ -211,17 +212,26 @@ def drawn(doc, data):
                 return
             kind = e.dxftype()
             handle = e.dxf.handle
-            own = [*layers, e.dxf.get("layer", "0").upper()]
+            layer = e.dxf.get("layer", "0").upper()
+            # What a block holds on layer 0 is drawn on the layer of its insert.
+            own = [*layers, layers[-1] if layer == "0" and layers else layer]
             where = {"type": kind, "handle": handle, "layers": own, "blocks": names}
-            found = family(own, names)
 
             def put(p):
                 q = matrix.transform((p[0], p[1], 0))
                 return [q.x, q.y]
 
             def unread(why):
-                if found:
-                    out["problems"].append(f"{kind} {handle} on {own[-1]}: {why}")
+                out["problems"].append(f"{kind} {handle} on {own[-1]}: {why}")
+
+            def even():
+                x = matrix.transform_direction((1, 0, 0))
+                y = matrix.transform_direction((0, 1, 0))
+                size = x.magnitude
+                return abs(size - y.magnitude) <= 1e-9 * size and abs(x.dot(y)) <= 1e-9 * size * y.magnitude
+
+            stretched = "its block is stretched, so it is no longer an arc"
+            size = matrix.transform_direction((1, 0, 0)).magnitude
 
             behind = e.dxf.is_supported("extrusion") and e.dxf.get("extrusion", (0, 0, 1))[2] < 0
             if kind == "INSERT":
@@ -236,18 +246,15 @@ def drawn(doc, data):
                 )
                 if why is None:
                     walk(block, e.matrix44() * matrix, own, [*names, name])
-                elif family(own, [*names, name]):
+                else:
                     out["problems"].append(f"INSERT {handle} of {name}: {why}")
             elif kind == "LINE":
                 out["strokes"].append({**where, "ends": [put(e.dxf.start), put(e.dxf.end)]})
             elif kind == "ARC":
-                x = matrix.transform_direction((1, 0, 0))
-                y = matrix.transform_direction((0, 1, 0))
-                size = x.magnitude
                 if behind:
                     unread("it is drawn from behind")
-                elif abs(size - y.magnitude) > 1e-9 * size or abs(x.dot(y)) > 1e-9 * size * y.magnitude:
-                    unread("its block is stretched, so it is no longer an arc")
+                elif not even():
+                    unread(stretched)
                 else:
                     middle = e.dxf.start_angle + ((e.dxf.end_angle - e.dxf.start_angle) % 360 or 360) / 2
                     start, mid, end = e.vertices([e.dxf.start_angle, middle, e.dxf.end_angle])
@@ -255,11 +262,33 @@ def drawn(doc, data):
                         **where, "centre": put(e.dxf.center), "radius": e.dxf.radius * size,
                         "ends": [put(start), put(end)], "middle": put(mid),
                     })
-            elif kind == "LWPOLYLINE" and found == "door":
-                if e.has_arc or e.closed or behind:
-                    unread("only an open polyline of straight pieces is read")
-                else:
-                    out["runs"].append({**where, "points": [put(p) for p in e.get_points("xy")]})
+            elif kind == "LWPOLYLINE":
+                if behind:
+                    unread("it is drawn from behind")
+                    continue
+                points = [(Vec2(x, y), b) for x, y, b in e.get_points("xyb")]
+                if e.closed and len(points) > 1:
+                    points.append((points[0][0], 0))
+                run = []
+                for i, (p, bulge) in enumerate(points):
+                    run.append(put(p))
+                    q = points[i + 1][0] if i + 1 < len(points) else None
+                    if bulge == 0 or q is None or (p.x, p.y) == (q.x, q.y):
+                        continue
+                    if len(run) > 1:
+                        out["runs"].append({**where, "points": run})
+                    run = []
+                    if not even():
+                        unread(stretched)
+                        break
+                    centre, start, end, radius = bulge_to_arc(p, q, bulge)
+                    half = start + ((end - start) % math.tau) / 2
+                    out["arcs"].append({
+                        **where, "centre": put(centre), "radius": radius * size, "ends": [put(p), put(q)],
+                        "middle": put(centre + Vec2.from_angle(half, radius)),
+                    })
+                if len(run) > 1:
+                    out["runs"].append({**where, "points": run})
             elif kind == "DIMENSION":
                 if names or e.dimtype > 1:
                     continue
@@ -272,7 +301,7 @@ def drawn(doc, data):
                 span = d.magnitude if e.dimtype == 1 else abs(d.dot(axis))
                 if printed:
                     out["dimensions"].append({"handle": handle, "printed": printed, "span": span})
-            elif kind not in NOT_GEOMETRY:
+            elif family(own, names) if kind == "CIRCLE" else kind not in NOT_GEOMETRY:
                 unread("this kind of entity is not read")
 
     walk(doc.modelspace(), Matrix44(), [], [])

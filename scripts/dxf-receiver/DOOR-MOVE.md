@@ -29,6 +29,9 @@ reads only that folder.
 | `moved together` | 0 | Every part was found once, where the source puts it, and moved as ordered. |
 | `failed` | 1 | The files show something wrong. |
 | `undetermined` | 3 | The files do not settle it. Nothing was assumed. |
+| none | 4 | The check did not run, for example because Python has no ezdxf. The reason is on standard error, and it says nothing about the files. |
+
+A wrong command line exits with 2.
 
 ## What is measured
 
@@ -36,13 +39,13 @@ Each part is measured in both files, and the difference is the distance it moved
 
 | Part | Read from |
 | --- | --- |
-| The opening's two edges | The nearest wall end on either side of the door, and the wall faces that run on from it |
+| The opening's two edges | The nearest wall end on either side of the door, and the wall faces that run on from it. No wall line may run through the opening between them. |
 | The leaf | The line from the hinge to the end of the open leaf, and the outline round it |
 | The swing arc | Its centre, its two ends and its middle |
 | A window | The opening's two edges and the glazing lines |
 
 Blocks are opened first, with their insertion point, base point, turn, scale and mirroring, also
-when one block holds another. A door redrawn as loose lines is read the same way.
+when one block holds another. What a block holds on layer `0` counts as being on the layer of its insert. A door redrawn as loose lines is read the same way.
 
 Where each part belongs comes from the source: the opening's position and width, the direction of the wall it stands in, and
 the `hinge` and `swing` read along that direction as the language reference defines them. The
@@ -54,9 +57,15 @@ file's `$INSUNITS` and the scale in the record. The dimensions printed in the fi
 dimension that prints 9000 has to span 9000 mm after the conversion. An unknown unit, a missing scale, a
 contradiction or a file with no dimension gives `undetermined`.
 
+The report's `tolerance_mm` says how closely the file fixes a point, and the centre of an arc cut into pieces. It
+takes coordinates to be written to four decimals. In millimetres that is 0.0002 mm. A file in metres
+gives 0.2 mm, and the same file as a sheet at 1:100 gives 20 mm, which could hide a door that is out of place.
+Past 1 mm the answer is `undetermined`.
+
 **An arc cut into straight pieces** is accepted as an open polyline of at least two pieces. The circle is fitted to the
 polyline's own points. The report gives the number of pieces and `error_mm`, the most the pieces
-can lie away from the true arc. For a 900 mm door in 16 pieces that is about 1.1 mm.
+can lie away from the true arc. For a 900 mm door in 16 pieces that is about 1.1 mm. When the arc is
+there only as loose lines, the answer is `undetermined`.
 
 ## Mistakes it catches
 
@@ -69,11 +78,11 @@ file's SHA-256:
 - **The whole old drawing** under the new name.
 - **The same block on another layer.** The door is in the right place and its insert is not on `A-DOOR`.
 
-It also reports an old leaf, arc or wall line left in the file beside the new ones, and a front door
-or window that moved.
+It also reports an old leaf or arc left in the file beside the new ones, on any layer and also as a
+polyline; an old wall line left on a wall layer; a wall line across the opening; and a front door or window that moved.
 
-The result is `undetermined` when two arcs or two leaves fit the same door, when something on a door
-layer is of a kind these readers do not read and a part is missing, or when the two readers differ.
+The result is `undetermined` when two arcs or two leaves fit the same door, when the file holds a
+curve or block these readers do not read, on any layer, or when the two readers differ.
 
 ## What a pass does not tell you
 
