@@ -650,18 +650,22 @@ function summarizeStorey(
   const fenceEls = ir.elements.filter((e): e is RFence => e.kind === "fence");
 
   const roomRects = new Map<string, RoomBox>(roomEls.map((r) => [r.id, roomBox(r)]));
+  // Extents and shared edges are the drawn ones, not the wall faces an opening is read across (`RRoom._contact`).
+  const drawnRects = roomEls.some((r) => r._contact)
+    ? new Map<string, RoomBox>(roomEls.map((r) => [r.id, roomBox({ ...r, _contact: undefined })]))
+    : roomRects;
 
   // Under a step meter of its own: past it, the rooms it did not reach have no list.
   let adjacency = adjacencies?.byStorey.get(ir);
   if (!adjacency) {
-    adjacency = meteredAdjacency(roomEls, roomRects, tol, adjacencies?.plan);
+    adjacency = meteredAdjacency(roomEls, drawnRects, tol, adjacencies?.plan);
     adjacencies?.byStorey.set(ir, adjacency);
     noteAnalysisSteps(adjacency.steps);
   }
   // The storey's wall bands, once: every room's net area reads them.
   const bands = storeyNetAreaBands(ir.walls);
 
-  const rooms: RoomSummary[] = roomSummaries(roomEls, roomRects, adjacency, bands);
+  const rooms: RoomSummary[] = roomSummaries(roomEls, drawnRects, adjacency, bands);
 
   // Which rooms' perimeters does this opening sit on? (≤2 for a door, 1 for a window.)
   // Shared with the lint connectivity rules — see analyze.ts.
@@ -712,7 +716,7 @@ function summarizeStorey(
   // probe cannot decide — it is NOT a datum for anything else: a courtyard plan's midpoint
   // lies in the courtyard, i.e. outside the building. Cheap and deterministic to compute
   // up front.
-  const planCenter: Point = planCenterOfRooms(roomRects);
+  const planCenter: Point = planCenterOfRooms(drawnRects);
 
   // The plan's declared `north`, as clockwise quarter-turns off the page top. Zero for
   // the default `north up`, in which case the compass answer IS the page answer and no
@@ -953,14 +957,14 @@ function summarizeStorey(
     if (y > maxY) maxY = y;
   };
   for (const w of ir.walls) for (const p of w.points) ext(p.x, p.y);
-  for (const rect of roomRects.values()) {
+  for (const rect of drawnRects.values()) {
     ext(rect.x, rect.y);
     ext(rect.x + rect.w, rect.y + rect.h);
   }
   const bbox = minX === Infinity ? { w: 0, h: 0 } : { w: maxX - minX, h: maxY - minY };
   // The drawing already knows where each pair of straight wall ends meets.
   // Read those faces without changing the sheet's square-cap fit calculation.
-  const ob = outerFaceBounds(ir.walls, [...roomRects.values()], "drawn");
+  const ob = outerFaceBounds(ir.walls, [...drawnRects.values()], "drawn");
   const bbox_outer = Number.isFinite(ob.minX) ? { w: ob.maxX - ob.minX, h: ob.maxY - ob.minY } : { w: 0, h: 0 };
 
   const union = ir._roomUnions;

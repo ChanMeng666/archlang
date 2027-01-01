@@ -14,7 +14,7 @@
 import { POSITION_ADVICE } from "./attach-pos-fix.js";
 import type { PlanNode } from "./ast.js";
 import type { AnalyzeOptions } from "./analyze.js";
-import { resolvePlanWith } from "./resolve-plan.js";
+import { readAsWritten, resolvePlanWith } from "./resolve-plan.js";
 import type { Diagnostic } from "./diagnostics.js";
 import {
   levelBlocks,
@@ -78,3 +78,10 @@ export function resolvePlan(
 ): { ir: ResolvedPlan | null; diagnostics: Diagnostic[]; levels: ResolvedLevel[]; plan?: PlanNode } {
   return resolvePlanWith(siteKeepReader, source, opts);
 }
+
+/** The resolution `compile()` drew `source` from, read by the written lengths as {@link resolvePlan}'s is. */
+export const resolutionAsWritten = <T extends ReturnType<typeof resolvePlan>>(
+  source: string,
+  drawn: T,
+  opts: AnalyzeOptions = {},
+): T => readAsWritten(siteKeepReader, source, drawn, opts);

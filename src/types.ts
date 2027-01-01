@@ -127,8 +127,8 @@ export interface CompileOptions {
    *
    * **Opt-in and total**: when set, `svg` and `scene` carry the view and nothing else —
    * there is no side-by-side. When absent, every byte of every surface is what it was
-   * before this option existed, which `test/iso-byte-identity.test.ts` pins over all
-   * thirty shipped examples. Folded into the compile cache key.
+   * before this option existed, which `test/iso-byte-identity.test.ts` pins over every
+   * shipped example. Folded into the compile cache key.
    *
    * It is a **picture, not a measurement**. `describe()` and `lint()` take no view
    * option and never learn it exists; nothing derived from the view is reported

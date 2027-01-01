@@ -4,12 +4,13 @@
  */
 import { JSDOM } from "jsdom";
 import { describe } from "archlang";
+import * as cuts from "archlang/text-cuts";
 import { afterEach, beforeEach, describe as suite, expect, it, vi } from "vitest";
 import { FACTS_LINE, servedFacts } from "../scripts/check-facts.mjs";
 import { prerenderFacts } from "../scripts/facts-html.mjs";
 import { escapeHtml } from "../src/escape.js";
-import { factsLine } from "../src/facts-line.js";
 import { renderFacts, renderFactsOwed } from "../src/facts-strip.js";
+import { factsLine } from "../src/room-facts.js";
 import { mountRoomIndex } from "../src/room-index.js";
 
 const SRC = `plan "P" {\n  units mm\n  wall exterior thickness 150 { (0,0) (6000,0) (6000,4000) (0,4000) close }\n  room id=main at (0,0) size 6000x4000 label "Main"\n}`;
@@ -67,7 +68,7 @@ suite("the served and live facts line", () => {
     it(`serves the same nodes, attributes and words as renderFacts for ${expected}`, () => {
       const summary = describe(source);
       expect(summary.ok).toBe(true);
-      const html = prerenderFacts(source, summary, null, escapeHtml);
+      const html = prerenderFacts(source, summary, null, escapeHtml, cuts);
       expect(servedFacts(row(html))).toBe(escapeHtml(expected));
       expect(expected).toMatch(FACTS_LINE);
 
@@ -93,7 +94,7 @@ suite("the served and live facts line", () => {
     expect(summary.ok).toBe(true);
     const floor = { ...summary, totals: { ...summary.totals } };
     delete floor.totals.net_floor_area_m2;
-    const html = prerenderFacts(source, floor, 2, escapeHtml);
+    const html = prerenderFacts(source, floor, 2, escapeHtml, cuts);
     expect(html).toContain('data-area="level 2: 9 m² to wall centre lines"');
     const text = servedFacts(row(html));
     expect(text).toBe(
@@ -103,7 +104,7 @@ suite("the served and live facts line", () => {
   });
 
   it("rejects partial, mislabelled or malformed facts in the smoke and boot checks", () => {
-    const html = row(prerenderFacts(split, describe(split), null, escapeHtml));
+    const html = row(prerenderFacts(split, describe(split), null, escapeHtml, cuts));
     for (const bad of [
       html.replace(' role="note"', ""),
       html.replace("1 other space", "2 other spaces"), // plausible label, wrong count

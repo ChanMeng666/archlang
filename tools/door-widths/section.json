@@ -1,0 +1,15 @@
+{
+  "sections": [
+    {
+      "level": 1,
+      "id": "inside",
+      "nominal_mm": 1049,
+      "angle_deg": 90,
+      "datum": "hinge-side edge of the drawn opening, along the wall",
+      "leaf_face": { "at_mm": 29, "surface": "face of the open leaf on the passage side" },
+      "stop": { "at_mm": 1029, "surface": "face of the stop on the latch side" },
+      "handle": { "at_mm": 74, "surface": "outermost point of the handle on the passage side" },
+      "source": "Synthetic section, no built door"
+    }
+  ]
+}

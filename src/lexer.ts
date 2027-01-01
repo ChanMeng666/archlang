@@ -497,10 +497,12 @@ export function lexImpl(src: string, fragment = false): LexResult {
       continue;
     }
 
-    // Unknown character
+    // Consume a whole code point. Offsets and columns still count UTF-16 units.
+    advance();
+    if (src.codePointAt(startIdx)! > 0xffff) advance();
     const unexpected: LexError = {
-      message: `Unexpected character ${JSON.stringify(c)}`,
-      span: { start: startIdx, end: startIdx + 1 },
+      message: `Unexpected character ${JSON.stringify(src.slice(startIdx, i))}`,
+      span: { start: startIdx, end: i },
     };
     // A `;` that ends its line (only blanks, a `#` comment or EOF follow) is the habit of
     // terminating a statement; say so. A `;` mid-line gets no hint.
@@ -508,7 +510,6 @@ export function lexImpl(src: string, fragment = false): LexResult {
       unexpected.hints = ["statements end at the line break; delete the `;`"];
     }
     report(unexpected);
-    advance();
   }
 
   push("eof", "", line, col, i);
