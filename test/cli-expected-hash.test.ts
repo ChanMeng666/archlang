@@ -1,7 +1,16 @@
 /** --expected-hash: a stale read refuses before anything is computed or written; --expected-hash: a matching read writes, and reports the revisions; --expected-has… */
 
 import { sha256 as sha } from "./helpers/digest.js";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -180,6 +189,41 @@ room at (6000,0) size 3000x2000
     expect(readFileSync(image, "utf8")).toBe("old image");
     if (!flags.length) expect(existsSync(output)).toBe(false);
     else if (output !== file) expect(readFileSync(output, "utf8")).toBe("old document");
+  });
+
+  it("checks refactor usage before a stale hash, a missing file or invalid text", async () => {
+    const bytes = bad(inline);
+    seed(bytes);
+    const missing = join(dir, "missing.arch");
+    for (const input of [[file, "--expected-hash", STALE], [missing], [file]]) {
+      const args = ["fix", ...input, "--refactor", "inline-let:", "--backup"];
+      const write = await runArch(args);
+      expect(write.status).toBe(3);
+      expect(write.stderr).toContain("--refactor:");
+      expect(await runArch([...args, "--dry-run"])).toEqual(write);
+    }
+    untouched(bytes);
+    expect(readdirSync(dir)).toEqual(["plan.arch"]);
+  });
+
+  it.each(["--unsafe", "--force"])("refuses %s with a refactor identically in preview and write mode", async (flag) => {
+    const bytes = bad(inline);
+    seed(bytes);
+    const other = join(dir, "other.arch");
+    for (const target of [file, other]) {
+      for (const mode of [[], ["--json"]]) {
+        const args = ["fix", file, "--refactor", "inline-let:W", flag, "--backup", "-o", target, ...mode];
+        const dry = await runArch([...args, "--dry-run"]);
+        const write = await runArch(args);
+        expect(write).toEqual(dry);
+        expect(write.status).toBe(3);
+        expect(write.stderr).toContain(`${flag} chooses among fixes; --refactor applies none`);
+        expect(write.stdout).toBe("");
+        untouched(bytes);
+        expect(existsSync(target + ".bak")).toBe(false);
+        expect(existsSync(other)).toBe(false);
+      }
+    }
   });
 
   it("md refuses invalid UTF-8 on stdin and before streaming Markdown", async () => {

@@ -70,6 +70,35 @@ describe("T4.4 — per-element style overrides", () => {
 });
 
 describe("T4.4 — opt-in poché derivation (`theme from`)", () => {
+  it.each([
+    ["#abc", "#aabbcc"],
+    ["#ABC", "#AABBCC"],
+    [" #AbC ", " #AAbbCC "],
+    ["#09f", "#0099ff"],
+    ["#abc8", "#aabbcc88"],
+    ["#AbC0", "#AAbbCC00"],
+    ["#123F", "#112233FF"],
+  ])("draws theme from %s byte-for-byte like %s", (short, full) => {
+    const draw = (wall: string) => compile(withDirective(`theme from "${wall}"`), { noCache: true });
+    const expected = draw(full);
+    const actual = draw(short);
+    expect(expected.diagnostics).toEqual([]);
+    expect(actual.diagnostics).toEqual([]);
+    expect(expected.svg).toContain(`stroke="${full}"`);
+    expect(actual.svg).toBe(expected.svg);
+  });
+
+  it("derives both wall tints from RGB and keeps the alpha form's stroke only", () => {
+    expect(derivePoche("#abc")).toEqual({ wallStroke: "#aabbcc", pocheBase: "#e9ebec", pocheHatch: "#aeb8c1" });
+    expect(derivePoche("#abc8")).toEqual({ wallStroke: "#aabbcc88" });
+  });
+
+  it("leaves other wall paints alone", () => {
+    for (const wall of ["", "red", "abc", "#ab", "#abz", "#abcde", "#abc def", "var(--ink, #abc)"]) {
+      expect(derivePoche(wall)).toEqual({ wallStroke: wall });
+    }
+  });
+
   it("derives exact pocheBase/pocheHatch deterministically", () => {
     const wall = "#1b3a5c";
     const p = derivePoche(wall);

@@ -121,10 +121,8 @@
  * doors, windows and cased openings {@link alignOpenings} pairs as `id_deltas` says (RM9.509; `diffPlans` too, RM9.575), a
  * derived wall or `open between` whose rooms were renamed and a wall with no `id=` when one was
  * written ahead of it or taken away, which pair as `diffPlans` pairs them, and furniture with no written id, which {@link alignFurniture} pairs by its statement and then its
- * geometry, and leaves as removed and added when neither says which piece is which (two calls of
- * one component without `place` share its statement, so their pieces pair across the calls in
- * expansion order: deleting the first call and moving the second reads as the first moved and
- * the second removed); a storey
+ * geometry. Pieces from bare component calls follow their call when identifiable. An uncertain
+ * move is listed as removed and added. A storey
  * above the lowest is compared only with the one of its own number, so a renumbered or added storey
  * has no rows and is `not_compared`, and a lock reads the lowest storey only; and
  * an element whose position comes
@@ -232,6 +230,8 @@ import { chargeSteps, closest, MAX_EVAL_STEPS, withStepMeter } from "./expr.js";
 import type { ResolvedElement, ResolvedPlan, RFurniture, ROpening, RRoofWindow, RRoom, RStair, RWall } from "./ir.js";
 import {
   elementKey,
+  furnitureCalls,
+  type FurnitureCalls,
   idDeltas,
   idWritten,
   keyOf,
@@ -593,6 +593,8 @@ const letChangePhrase = (l: ImpactLet): string =>
       : `${l.before ?? "(none)"} → ${l.after ?? "(none)"}`;
 
 interface Side {
+  /** Bare call identities, shared by the storeys of this draft. */
+  calls?: FurnitureCalls;
   /** One key per source statement, shared by its instances on every storey. */
   statementKeys: Map<Statement, string>;
   /** The facts read so far, by storey, and what they spent of the side's one budget. */
@@ -770,7 +772,9 @@ function bindingsOf(
   const defs = definitionsOf(before.side.plan!, after.side.plan!);
   const a = traceSide(before.source, before.side, defs[0]!, before.opts);
   const b = a && traceSide(after.source, after.side, defs[1]!, after.opts);
-  return b && new BindingChanges(a, b);
+  if (!a || !b) return undefined;
+  furnitureCalls(before.side, after.side, a, b);
+  return new BindingChanges(a, b);
 }
 
 function traceSide(
@@ -1132,7 +1136,19 @@ export function impactOf(
       if (areas.renames) alignRenames(A, B, areas.renames, displayIds, numbered);
       openings = low === high ? alignOpenings(A, B, numbered, displayIds) : undefined;
       const read = openings?.moves.size ? { ...diff, openings: areas.openings!(openings.moves) } : diff;
-      buildChanges(A, B, read, report, areas, rows, displayIds, lets.storeys(low, high), lets, why);
+      buildChanges(
+        A,
+        B,
+        read,
+        report,
+        areas,
+        rows,
+        displayIds,
+        lets.storeys(low, high),
+        lets,
+        why,
+        match?.pairs.uncertain,
+      );
       markNumbered(A, B, report.changed, openings);
       if (others)
         above = otherStoreys(A, B, others, beforeOpts, opts, areas, ids, lets, why, upper, match?.pairs.loops);
@@ -1271,7 +1287,19 @@ function otherStoreys(
       chargeSteps(8 * both);
       const openings = alignOpenings(a, b, ids?.(level), displayIds);
       const diff = openings?.moves.size ? { ...read.diff, openings: read.areas.openings!(openings.moves) } : read.diff;
-      buildChanges(a, b, diff, out, read.areas, undefined, displayIds, lets.storeys(level, level), lets, why);
+      buildChanges(
+        a,
+        b,
+        diff,
+        out,
+        read.areas,
+        undefined,
+        displayIds,
+        lets.storeys(level, level),
+        lets,
+        why,
+        match?.pairs.uncertain,
+      );
       chargeSteps(both + out.changed.length);
       markNumbered(a, b, out.changed, openings);
       // These, `sameElements` and `furnitureSentTo` are a few passes over what `storeySide` charged for.
@@ -1458,7 +1486,7 @@ function alignFurniture(A: Side, B: Side, loops?: FurnitureMatch["pairs"]["loops
     // A new automatic id can be spelled like an id the old plan wrote on another piece.
     for (const b of g.b) {
       const was = written(A, b.id);
-      if (was && partner.get(was) !== b) remove(was);
+      if (was && !partner.has(was)) remove(was);
     }
   }
   rekeySide(A, moves);
@@ -1810,6 +1838,7 @@ function buildChanges(
   reads: StoreyBindings,
   lets: BindingChanges,
   budget: WhyBudget,
+  uncertain?: ReadonlySet<RFurniture>,
 ): void {
   // 2. Element and wall changes, by id (internal ids stay internal: `name` is what is shown).
   const nodes = new Map<string, Node>();
@@ -1903,7 +1932,17 @@ function buildChanges(
     // Marked for demolition where it stands alone: absent from the diff's side, as such a wall is.
     if (!(inA && inB) && (inA ? A : B).demolished.has(id)) continue;
     if (!inA || !inB) {
-      set(inB ? "added" : "removed", inB ? "added" : "removed");
+      const change = inB ? "added" : "removed";
+      const piece = (inB ? B : A).bodies.get(id);
+      if (piece?.kind === "furniture" && (inB ? B : A).calls?.get(piece) === "budget")
+        set(
+          change,
+          `${change} (cannot determine whether this piece moved because call comparison reached its bounded work limit)`,
+          change,
+        );
+      else if (piece?.kind === "furniture" && uncertain?.has(piece))
+        set(change, `${change} (cannot determine whether this piece moved)`, change);
+      else set(change, change);
       continue;
     }
     const pa = A.at.get(id);
@@ -1942,6 +1981,13 @@ function buildChanges(
       set("resized", `resized (${mm(sa.w)} × ${mm(sa.h)} → ${mm(sb.w)} × ${mm(sb.h)})`, "resized");
     else if (kind !== "room" && move) set("moved", move);
     else set("changed", asideOnly(A.aside.get(id), B.aside.get(id)) ?? "changed", "changed");
+    if (kind === "furniture" && A.calls) {
+      const piece = A.bodies.get(id);
+      if (piece?.kind === "furniture" && A.calls.has(piece) && piece.id !== B.traced.get(id)) {
+        const old = quotes(id, piece.id.length) ? piece.id : NOT_LISTED;
+        detail.set(id, `${detail.get(id)} (previously ${old})`);
+      }
+    }
     if (kind === "stair") {
       const from = A.stairs.get(id);
       const to = B.stairs.get(id);
@@ -2054,6 +2100,10 @@ function buildChanges(
     // geometric change, keep looking for its cause even if the wall also thickened.
     const node = nodes.get(key);
     if (node?.replacedWall && node.change === "rethickened") return "edited";
+    if (uncertain) {
+      const piece = B.bodies.get(key) ?? A.bodies.get(key);
+      if (piece?.kind === "furniture" && uncertain.has(piece)) return "unexplained";
+    }
     if (edited(key)) return "edited";
     if (isLetNode(key)) {
       const p = lets.of(key);
