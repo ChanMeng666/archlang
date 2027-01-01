@@ -36,6 +36,7 @@
  * make `describe()` report the storey's `heights` block with default heights.
  */
 
+import { an } from "./article.js";
 import type { DoorNode, LevelNode, OpeningNode, PlanNode, Statement, WallNode, WindowNode } from "./ast.js";
 import { nonElementKind } from "./elements/drawing-facets.js";
 import type { Diagnostic, FixSuggestion, Span } from "./diagnostics.js";
@@ -137,7 +138,7 @@ export function heightRangeDiagnostic(
   return {
     severity: "error",
     code: "E_HEIGHT_RANGE",
-    message: `${subject} has a \`${clause}\` of ${fmtMessage(value)} mm — ${bound} and no more than ${MAX_HEIGHT} mm (100 m)`,
+    message: `${subject} has ${an(`\`${clause}\``)} of ${fmtMessage(value)} mm — ${bound} and no more than ${MAX_HEIGHT} mm (100 m)`,
     ...(span ? { span } : {}),
     ...(span && fixable
       ? {

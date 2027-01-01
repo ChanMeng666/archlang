@@ -4,32 +4,7 @@ import { compile, describe, lint, resolvePlan } from "../src/index.js";
 import { openingRows } from "../src/sheet-table-nodes.js";
 import { planToJson } from "../src/plan-json/to-json.js";
 import { planFromJson } from "../src/plan-json/emit.js";
-
-const survey = `plan "Haus" {
-  units mm
-  dims auto walls
-  north 74
-  accTitle "Haus: Erdgeschoß"
-  level 1 "Erdgeschoß" {
-    wall id=w_aussenflur exterior thickness 720 { (360,360) (7190,360) }
-    wall id=w_aussenkuecheflur exterior thickness 660 { (7190,360) (7190,7640) }
-    wall id=w_aussenkueche exterior thickness 720 { (360,7640) (7190,7640) }
-    wall id=w_aussenterasse exterior thickness 720 { (360,360) (360,7640) }
-    wall id=w_kuecheflur partition thickness 200 { (720,2660) (4520,2660) }
-    wall id=w_flurbad partition thickness 210 { (4625,720) (4625,2900) }
-    wall id=w_kuechebad partition thickness 200 { (4620,2050) (6790,2050) }
-    column id=saeule at (3280,4065) size 430x440
-    room id=flur from walls at (1000,1000) label "Flur" uses hall
-    door on w_kuecheflur at 3220 width 840 swing out hinge near end
-    door id=haustuer on w_aussenflur at 3535 width 1010 hinge near end
-    room id=kueche from walls at (1000,3000) label "Küche" uses kitchen
-    room id=bad from walls at (5000,1000) label "Bad" uses bath
-  }
-}`;
-const twin = survey
-  .replace("from walls at (1000,1000)", "at (360,360) size 4265x2300")
-  .replace("from walls at (1000,3000)", "polygon (4625,2050) (7190,2050) (7190,7640) (360,7640) (360,2660) (4625,2660)")
-  .replace("from walls at (5000,1000)", "at (4625,360) size 2565x1690");
+import { axisOriginal as original, axisSurvey as survey, axisTwin as twin } from "./helpers/haus-plans.js";
 
 it("recovers the hall, six-corner kitchen and optional bath, leaving the endpoints in place", () => {
   const d = describe(survey);
@@ -55,12 +30,6 @@ it("recovers the hall, six-corner kitchen and optional bath, leaving the endpoin
 });
 
 it("distinguishes the original report from the corrected 10 mm strip", () => {
-  const original = twin
-    .replace("at (360,360) size 4265x2300", "at (710,710) size 3820x1860")
-    .replace(
-      "polygon (4625,2050) (7190,2050) (7190,7640) (360,7640) (360,2660) (4625,2660)",
-      "polygon (710,2750) (4625,2750) (4625,2140) (6880,2140) (6880,7270) (710,7270)",
-    );
   expect(
     describe(original)
       .rooms.slice(0, 2)
@@ -90,7 +59,7 @@ it("does not stretch the bath partition to earn a dimension tick", () => {
   }
 });
 
-it("keeps the junction and access warnings but recognises the closed bath and daylight", () => {
+it("keeps the junction and access warnings and checks daylight without flagging the inferred bath", () => {
   const warnings = lint(survey).map((d) => d.code);
   expect(warnings).toContain("W_OPENING_AT_JUNCTION");
   expect(warnings).toContain("W_ROOM_DISCONNECTED");

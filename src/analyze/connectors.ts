@@ -39,13 +39,13 @@ import {
 import { cross2, dot2, lineCircleParams, lineLineParams, subArc } from "../geometry/intersect.js";
 import { type Edge, loopWinding } from "../geometry/band.js";
 import { crossPoints } from "../geometry/joinery.js";
-import { roomEdges } from "../geometry/room-ring.js";
 import type { RoomBox } from "./rooms.js";
 import { edgeRoomPoints, edgeRoomProbes } from "../vertical.js";
 import {
   DEFAULT_TOL,
   doorConnections,
   EXTERIOR_NODE,
+  floorEdges,
   pointInRoomBox,
   roomRing,
   roomsAtPoint,
@@ -240,8 +240,6 @@ export function faceArc(arc: Arc, at: Point, from: number, to: number, side: "mi
   const inward = (side === "plus") === arc.sweep > 0;
   return arcOffset(span, inward ? -dist : dist);
 }
-
-const floorEdges = (box: RoomBox) => box.edges ?? roomEdges({ at: box, size: box, poly: box.poly });
 
 const edgeDistance = (p: Point, e: Edge) =>
   e.t === "line" ? distPointToSegment(p, e.a, e.b) : distPointToArc(p, e.arc);
@@ -480,6 +478,8 @@ export function connectorConnection(
   tol: number,
   policy: AmbiguityPolicy = "probe",
   pay?: (reads: number) => void,
+  /** Reuse the face reading when the caller also needs the unoccupied side for daylight. */
+  measuredFaces?: [FaceReading, FaceReading],
 ): { between: string[]; ambiguous: boolean; straddles?: string[] } {
   if (c.openRun) return { between: [...c.openRun.between], ambiguous: false };
   if (c._foot) {
@@ -489,7 +489,7 @@ export function connectorConnection(
   // Count contacts at the original tolerance. A third edge within half a thick wall
   // must not send an otherwise decided pair through the ambiguity policy.
   const touching = roomsAtPoint(c.at, roomRects, tol);
-  const faces = connectorFaces(c, roomRects, pay, tol);
+  const faces = measuredFaces ?? connectorFaces(c, roomRects, pay, tol);
   // A connector that is not ON its host — a free `door at` far from every wall is still
   // given the nearest segment — has no faces of its own: it keeps the edge-touch answer and
   // straddles nothing. (The 3+-room policy probes it as it always has.)

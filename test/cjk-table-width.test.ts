@@ -283,23 +283,63 @@ const before = (() => {
   };
 })();
 
-it("text with no wide character is cut and wrapped where a count of characters put it", () => {
+it("clips excess marks by whole groups and keeps a space separate from the marks after it", () => {
+  const mark = "\u0301";
+  const base = "ab" + mark.repeat(4);
+  expect(clip(base + mark.repeat(2) + "tail", 10)).toBe(base + "...");
+  expect(clip("é" + mark.repeat(5) + "tail", 7)).toBe("...");
+  expect(clip("ab " + mark.repeat(7) + "tail", 6)).toBe("ab ...");
+});
+
+it("checks non-wide text against the former cuts and whole groups of accents", () => {
   let seed = 556;
   const next = (n: number): number => {
-    seed = (seed * 1103515245 + 12345) % 2147483648;
+    seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
     return seed % n;
   };
   const pieces = [" ", " ", "\n", "a", "Word", "é́", "́".repeat(7), "😀", "—", "Ш", "x".repeat(70), "ﾊﾝｶｸ"];
+  const hits = pieces.map(() => 0);
+  const differences = { space: 0, first: 0, marks: 0 };
   for (let k = 0; k < 1500; k++) {
     let s = "";
-    for (let j = next(30); j > 0; j--) s += pieces[next(pieces.length)];
+    for (let j = next(30); j > 0; j--) {
+      const index = next(pieces.length);
+      hits[index]!++;
+      s += pieces[index];
+    }
     // A surrogate pair plus four marks takes six UTF-16 units. Below that a whole cluster
     // may exceed the line, unlike the old cut. Actual notes use 57. Keep testing narrow clips.
     const width = 6 + next(60);
     expect(wrapNote(s, width)).toEqual(before.wrap(s, width));
-    expect(clip(s, width)).toBe(before.clip(s, width));
-    expect(clip(s, width - 4)).toBe(before.clip(s, width - 4));
+    for (const max of [width, width - 4]) {
+      const old = before.clip(s, max);
+      let expected = old;
+      if (s.length > max && s[max - 3] === "\u0301") {
+        // Count backwards in code points from a cut before the only mark in this alphabet.
+        // A space stands alone. Otherwise the preceding base starts the first group.
+        const prefix = Array.from(s.slice(0, max - 3));
+        let start = prefix.length;
+        while (start > 0 && prefix[start - 1] === "\u0301") start--;
+        if (start > 0 && prefix[start - 1] !== " ") start--;
+        prefix.length -= (prefix.length - start) % 5;
+        expected = prefix.join("") + "...";
+        if (expected !== old) {
+          if (expected.length > old.length) {
+            expect(expected).toBe(old.slice(0, -3) + " ...");
+            differences.space++;
+          } else if (start === 0 && expected === "..." && s[0] !== "\u0301") {
+            differences.first++;
+          } else {
+            expect(old.slice(expected.length - 3, -3)).toMatch(/^\u0301+$/u);
+            differences.marks++;
+          }
+        }
+      }
+      expect(clip(s, max), `sample ${k}, width ${max}`).toBe(expected);
+    }
   }
+  expect(Math.min(...hits)).toBeGreaterThan(1500);
+  expect(differences).toEqual({ space: 39, first: 11, marks: 66 });
 });
 
 it("keeps the last syllable or joined emoji whole at every interior NOTES cut", () => {

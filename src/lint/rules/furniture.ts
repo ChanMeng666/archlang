@@ -8,6 +8,7 @@
  * use what remains for host and obstacle scans, ordering, room and placement checks.
  */
 
+import { an } from "../../article.js";
 import { isDerivedWall, wallRef } from "../../wall-ref.js";
 import { backCandidateEdges, backEdgeForRotate, rotateForBackEdge, type RectEdge } from "../../analyze.js";
 import { rectOf } from "../../analyze/size-rect.js";
@@ -145,7 +146,7 @@ export const furnitureOverlap: LintRule = {
             without === null
               ? ["Move or resize one piece so they don't intersect; leave a walkway between them."]
               : [
-                  `A \`${under.category}\` already draws a \`${hung.category}\` on it, so the plan shows two: delete the \`${hung.category}\`, or draw the unit under a wall-hung \`${hung.category}\` as a \`${without}\`, which draws none.`,
+                  `${an(`\`${under.category}\``, "A")} already draws ${an(`\`${hung.category}\``)} on it, so the plan shows two: delete the \`${hung.category}\`, or draw the unit under a wall-hung \`${hung.category}\` as ${an(`\`${without}\``)}, which draws none.`,
                 ],
         });
       }
@@ -656,7 +657,7 @@ export const furnitureWallCollision: LintRule = {
           severity: "warning",
           code: "W_FURNITURE_WALL_COLLISION",
           ...at(f),
-          message: `Furniture "${name}" penetrates ${where ? "the" : /^[aeiou]/i.test(hit.category) ? "an" : "a"} ${hit.category} wall${where} — ${mm(depth)} mm into its ${mm(hit.thickness)} mm thickness.`,
+          message: `Furniture "${name}" penetrates ${where ? `the ${hit.category}` : an(hit.category)} wall${where} — ${mm(depth)} mm into its ${mm(hit.thickness)} mm thickness.`,
           hints: offer(
             "Move or resize it so it clears the wall.",
             (generic) => (f.poly ? generic : collisionHint(f, fr, wall, ctx, search, generic)),

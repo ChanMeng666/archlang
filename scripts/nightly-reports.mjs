@@ -17,8 +17,11 @@ export default class NightlyFilesReporter {
   }
 }
 
+// `alerts` says in words when a total cannot be trusted: shards are missing, two platforms that ran the
+// same suite counted different totals, or the timing table does not hold every file that ran.
 export function mergeReports(dir) {
   const summary = ["## Test files by platform\n\n"];
+  const alerts = [];
   function collect(prefix, { total }, accept) {
     const missing = [];
     for (let shard = 1; shard <= total; shard++) {
@@ -34,16 +37,22 @@ export function mergeReports(dir) {
     return { complete: missing.length === 0, status: `${total - missing.length}/${total} shards${gaps}` };
   }
 
+  const totals = new Map();
   for (const platform of platforms) {
     const { os, node } = platform;
+    const name = `${os} / Node ${node}`;
     let files = 0;
     const counts = collect(`test-files-${os}-${node}`, platform, (count) => {
       if (!Number.isSafeInteger(count) || count < 0 || !Number.isSafeInteger(files + count))
         throw new Error("invalid file count");
       files += count;
     });
-    summary.push(`- ${os} / Node ${node}: ${files} files, ${counts.status}\n`);
+    summary.push(`- ${name}: ${files} files, ${counts.status}\n`);
+    if (counts.complete) totals.set(name, files);
+    else alerts.push(`${name}: the file total is incomplete, ${counts.status}`);
   }
+  if (new Set(totals.values()).size > 1)
+    alerts.push(`File totals differ: ${[...totals].map(([name, files]) => `${name} ${files}`).join(", ")}`);
 
   const durations = new Map();
   const { complete, status } = collect("test-durations", ubuntu22, (part) => {
@@ -55,6 +64,11 @@ export function mergeReports(dir) {
     }
     for (const [file, seconds] of rows) durations.set(file, seconds);
   });
+  const timed = totals.get(`${ubuntu22.os} / Node ${ubuntu22.node}`);
+  if (complete && timed !== undefined && timed !== durations.size)
+    alerts.push(`Ubuntu Node 22 ran ${timed} files but test-durations.json has ${durations.size}`);
+  // Ahead of the lists below, which are what a long summary loses.
+  if (alerts.length) summary.push("\n**Check the file totals:**\n\n", ...alerts.map((a) => `- ${a}\n`));
   summary.push(
     "\n## Shard reports\n\n",
     `- test-durations: ${status}\n`,
@@ -87,14 +101,16 @@ export function mergeReports(dir) {
   // GitHub discards a step summary over 1 MiB. Preserve shard gaps and whole lines on overflow.
   const bytes = Buffer.from(summary.join(""));
   const limit = 1024 * 1024;
-  if (bytes.length <= limit) return { summary: bytes.toString(), table };
+  if (bytes.length <= limit) return { summary: bytes.toString(), table, alerts };
   const note = `\nDetails truncated (step summary limit). Windows totals: ${near.length} near limit, ${byDefault.length} over the default threshold.\n`;
   const end = bytes.lastIndexOf("\n", limit - Buffer.byteLength(note) - 1);
-  return { summary: bytes.toString("utf8", 0, end + 1) + note, table };
+  return { summary: bytes.toString("utf8", 0, end + 1) + note, table, alerts };
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
-  const { summary, table } = mergeReports("nightly-parts");
+  const { summary, table, alerts } = mergeReports("nightly-parts");
+  // An annotation on the run's page, so a wrong total is seen without opening the summary.
+  for (const alert of alerts) console.log(`::warning title=Nightly test files::${alert}`);
   appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
   if (table) writeFileSync("test-durations.json", `${JSON.stringify(table, null, 2)}\n`);
 }

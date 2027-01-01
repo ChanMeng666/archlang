@@ -180,6 +180,8 @@ export interface Opening {
 
 export interface RWall extends RBase {
   kind: "wall";
+  /** Ends paired across a thickness change on one surveyed face, in traversal order. */
+  _step?: { start?: true; end?: true };
   category: string;
   thickness: number;
   /** Resolved hatch material (always a known material; defaults to "poche"). */
@@ -374,6 +376,9 @@ export interface RRoom extends RBase {
   kind: "room";
   /** Face-to-face x and y spans in exact decimal millimetres, only for `dims auto rooms clear`. */
   _clearSize?: readonly [string, string];
+  /** The shape the analysis reads where the written lengths put an edge on a wall's face and the
+   *  rounded ones do not (`src/analyze/written-contacts.ts`). Never drawn, never printed. */
+  _contact?: { at: Point; size: { w: number; h: number }; poly?: Point[]; circle?: { c: Point; r: number } };
   /** `floor <pattern>`, read only by the drawing and the legend. Never reaches `describe()` or `lint()`. */
   floor?: FloorMaterial;
   /** `floor boards …`, read only by the drawing and the legend, as {@link RRoom.floor}. */
@@ -449,6 +454,7 @@ export interface RRoom extends RBase {
 }
 export interface RDoor extends RBase {
   _jamb?: import("../opening-measure.js").JambReading;
+  _jambAnchor?: true;
   kind: "door";
   /** Jamb direction on a curved host. */
   jambs?: import("../geometry/arc.js").JambForm;
@@ -581,6 +587,7 @@ export interface WindowCorner {
 }
 export interface RWindow extends RBase {
   _jamb?: import("../opening-measure.js").JambReading;
+  _jambAnchor?: true;
   jambs?: "radial";
   kind: "window";
   at: Point;
@@ -631,6 +638,7 @@ export interface RWindow extends RBase {
 }
 export interface ROpening extends RBase {
   _jamb?: import("../opening-measure.js").JambReading;
+  _jambAnchor?: true;
   kind: "opening";
   /** Jamb direction on a curved host. */
   jambs?: import("../geometry/arc.js").JambForm;
@@ -733,6 +741,9 @@ export interface RFurniture extends RBase {
     sidesAllow?: readonly RClearAllow[];
     leftAllow?: readonly RClearAllow[];
     rightAllow?: readonly RClearAllow[];
+    /** `clear corners`; only beside `front` and a side. */
+    corners?: true;
+    cornersAllow?: readonly RClearAllow[];
   };
   /** The author wrote this piece's `id=` (set only then). Read by lint's seat hint. Internal. */
   _idAuthored?: true;

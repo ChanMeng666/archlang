@@ -40,6 +40,7 @@ export const CORE_ALIASES = {
   "archlang/site-keeps-path": "src/site-keeps-path.ts",
   "archlang/keep-measures-path": "src/keep-measures-path.ts",
   "archlang/opening-measure": "src/opening-measure.ts",
+  "archlang/text-cuts": "src/text-cuts.ts",
   archlang: "src/index.ts",
   "@chanmeng666/archlang-3d/browser": "packages/archlang-3d/src/browser.ts",
   "@chanmeng666/archlang-3d": "packages/archlang-3d/src/index.ts",

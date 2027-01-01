@@ -27,6 +27,7 @@ import { type AccessEdge, EXTERIOR_NODE, type StoreyGround } from "../../analyze
 import { storeyGroundOf } from "../../analyze/ground-walk.js";
 import { edgeNames } from "../edge-names.js";
 import type { Diagnostic } from "../../diagnostics.js";
+import { echoName } from "../../element-name.js";
 import { capFirst } from "../../naming.js";
 import type { RVertical } from "../../vertical.js";
 import { escalatorTravel, roomToward, type VerticalConnection, type VerticalStop } from "../../vertical-links.js";
@@ -131,7 +132,8 @@ function storeyGap(ctx: LintContext, level: number): Gap {
         const travel = up ? "down" : "up";
         const pair = dead.stops.length === 2;
         const direction = up ? "up" : "down";
-        const ahead = (n: number) => (n === level ? undefined : neighbours(n)?.[up ? "above" : "below"]);
+        const forward = (n: number) => neighbours(n)?.[up ? "above" : "below"];
+        const ahead = (n: number) => (n === level ? undefined : forward(n));
         const behind = neighbours(other.level)?.[up ? "below" : "above"];
         // Changing the boarding stop can turn the previous leg one-way and strand
         // the stop behind it. A stop with its own entrance stays reachable.
@@ -144,20 +146,28 @@ function storeyGap(ctx: LintContext, level: number): Gap {
         const change = (n: number) => `write the stop on level ${n} as \`dir ${direction}\``;
         // Changing the middle of three identical stops opens both legs. If
         // another leg follows, cover it too, without listing an entire shaft.
-        let edit = change(protect || blocked ? next.level : other.level);
+        const changed = protect || blocked ? next.level : other.level;
+        // Even at the requested destination a changed arrow can point to another stop beyond it.
+        const match = (n: number, previous: number) =>
+          `Match level ${n} to level ${forward(n)?.level ?? previous} in position and orientation so the high ends agree.`;
+        let align = match(changed, other.level);
+        let edit = change(changed);
         const last = onward && ahead(onward.level);
         if (onward && last) {
-          if (last.level !== level)
+          if (last.level !== level) {
             edit += ` and set every stop from level ${onward.level} through level ${level} to \`dir ${direction}\``;
-          else if (blocked && last.run.kind === "escalator" && last.run.dir === travel)
+            align += " Match each further changed stop to the next in that direction, or the previous one at the end.";
+          } else if (blocked && last.run.kind === "escalator" && last.run.dir === travel) {
             edit += ` and, for the leg from level ${onward.level} to level ${level}, ${change(level)}`;
+            align += ` ${match(level, onward.level)}`;
+          }
         }
         return {
           message:
             pair && here.length === 1
               ? `${own}, and the escalator that stops here only carries people away from it: both its stops write \`dir ${travel}\`.`
               : `${own}, and the escalator from level ${other.level} to level ${next.level} only carries people the other way.`,
-          hint: `Escalator \`${dead.id}\` travels ${travel} between levels ${other.level} and ${next.level}: ${edit} to carry people toward level ${level}, or draw a second escalator that travels this way. Or: ${ADD_DOOR}`,
+          hint: `Escalator \`${echoName(dead.id)}\` travels ${travel} between levels ${other.level} and ${next.level}: ${edit} to carry people toward level ${level}. ${align} For a shared \`component\`, use a separate copy for the changed stop. For the same local run, match \`at\`, \`rotate\` and \`mirror\` on the \`place\` statements. Keep the \`void\` over the run. Or draw a second escalator that travels this way. Or: ${ADD_DOOR}`,
         };
       }
     }

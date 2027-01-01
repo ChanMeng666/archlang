@@ -8,11 +8,11 @@ import {
   walkBuilding,
   walkRoute,
 } from "@chanmeng666/archlang-3d";
-import { followRoute } from "./walk-follow.js";
+import { followRoute, type RouteState, routeText } from "./walk-follow.js";
 import { walkPicking } from "./walk-pick.js";
 import type { Presentation, ViewControl, ViewState } from "@chanmeng666/archlang-3d/browser";
 import { walkMap } from "./walk-map.js";
-import { walkSettings, stick } from "./walk-controls.js";
+import { freeLookText, walkSettings, stick } from "./walk-controls.js";
 import { rotate, walkMotion } from "./walk-motion.js";
 import { closePanel, isPanelClosing, openPanel, panelSlowOutMs, shutPanel } from "./panel-motion.js";
 import { reducedMotion } from "./stage3d.js";
@@ -25,6 +25,7 @@ interface Destination {
   pose: WalkPose;
 }
 
+const closedDoor = "Closed door · Click the door or aim and press E.";
 const keys = new Set(["w", "a", "s", "d", "arrowleft", "arrowright", "arrowup", "arrowdown"]);
 
 export function mountWalk(
@@ -132,6 +133,12 @@ export function mountWalk(
   let search: ReturnType<typeof walkRoute> | undefined;
   let destination = "";
   let faceRoom = false;
+  // How the last walk ended, and the same words while the visitor is away and cannot read them.
+  let ended = "";
+  let unheard = "";
+  let blurred = false;
+  /** The walk a first click began, in case a second click makes it a jump. */
+  let click: { pose: WalkPose; undo: () => void } | undefined;
   const banner = document.createElement("div");
   banner.className = "walk-route";
   banner.hidden = true;
@@ -159,7 +166,7 @@ export function mountWalk(
   }
   function blocked(at: WalkPose, next: WalkPose) {
     if (!presentation()?.blocked(at, next)) return false;
-    settings.message("Closed door · Click the door or aim and press E.");
+    settings.message(closedDoor);
     return true;
   }
   const pick = walkPicking(
@@ -170,8 +177,16 @@ export function mountWalk(
     () => session?.pose,
     (pose, jump) => {
       if (!available()) return;
-      if (!session) enter(undefined, pose);
-      else travel(pose, "Floor point", jump, false);
+      if (!session) return enter(undefined, pose);
+      if (!jump) {
+        stop();
+        click = { pose, undo: map.record() };
+      }
+      travel(pose, "Floor point", jump, false);
+      if (jump) {
+        if (click?.pose === pose) click.undo();
+        click = undefined;
+      }
     },
     () => settings.message("Choose clear floor space."),
     operate,
@@ -186,16 +201,25 @@ export function mountWalk(
     }
     return floors;
   }
-  function cancelRoute() {
+  /** Every way a walk ends passes here, so a key, a button and a closed door report alike. */
+  function cancelRoute(state: RouteState = "stopped", note?: string) {
     if (!route && !search) return;
+    map.route(state, destination, state === "arrived" ? route : undefined);
     route = search = undefined;
     stage.removeAttribute("data-routing");
+    // Hiding the focused Stop button would leave the keyboard on the page.
+    if (banner.contains(document.activeElement)) canvas.focus({ preventScroll: true });
     banner.hidden = true;
-    map.route();
+    ended = note ?? routeText(state, destination);
+    settings.message(ended);
   }
   function travel(pose: WalkPose, label: string, jump: boolean, face: boolean) {
     if (!session || !available()) return;
-    if (jump) return go(pose);
+    if (jump) {
+      go(pose);
+      settings.message("Jumped: " + label);
+      return;
+    }
     stop();
     destination = label;
     faceRoom = face;
@@ -203,6 +227,8 @@ export function mountWalk(
     banner.hidden = false;
     stage.setAttribute("data-routing", "");
     search = walkRoute(floors, session.pose, pose, { allowRoomFallback: faceRoom });
+    map.route("finding", label);
+    settings.message(routeText("finding", label), true);
     queue();
   }
   function navigate(dt: number) {
@@ -213,13 +239,13 @@ export function mountWalk(
         const result = search.next();
         if (result.done) {
           if (!result.value) {
-            cancelRoute();
-            settings.message("No clear route found. Choose another point or use Jump.");
+            cancelRoute("none", routeText("none", destination) + ". Choose another point or use Jump.");
             return;
           }
           search = undefined;
           route = followRoute(result.value, faceRoom);
-          map.route(route);
+          map.route("walking", destination, route);
+          settings.message(routeText("walking", destination), true);
           break;
         }
       } while (performance.now() - start < 7);
@@ -235,19 +261,18 @@ export function mountWalk(
         update = route.step(floor, update.pose, dt / slices, reduced, blocked);
       }
       if (!update) {
-        cancelRoute();
-        settings.message("Route blocked. Choose another point.");
+        cancelRoute("blocked", routeText("blocked", destination) + ". Choose another point.");
         return;
       }
       session.pose = update.pose;
       if (update.blocked) {
-        cancelRoute();
+        cancelRoute("blocked", closedDoor);
         draw();
         return;
       }
       const label = destination + " · " + (route.remaining / 1000).toFixed(1) + " m";
       if (instruction.textContent !== label) instruction.textContent = label;
-      if (update.done) cancelRoute();
+      if (update.done) cancelRoute("arrived");
       draw();
     }
     if (search || route) queue();
@@ -270,13 +295,32 @@ export function mountWalk(
     last = undefined;
     dirty = false;
   }
-  function suspend() {
+  /** `here`: the visitor still sees the stage. Otherwise `back` repeats how the walk ended. */
+  function suspend(here = false) {
     stop();
+    if (!here && settings.said === ended) unheard = ended;
     map.expand(false, false);
-    settings.hide();
+    settings.hide(here);
   }
-  window.addEventListener("blur", suspend);
-  document.addEventListener("pointerlockchange", stop);
+  function back() {
+    if (!unheard || blurred || !available()) return;
+    settings.message(unheard);
+    unheard = "";
+  }
+  window.addEventListener("blur", () => {
+    blurred = true;
+    suspend();
+  });
+  window.addEventListener("focus", () => {
+    blurred = false;
+    back();
+  });
+  document.addEventListener("pointerlockchange", () => {
+    const walking = route || search;
+    stop();
+    // The way out of free look must stay readable beside the end of the walk.
+    if (walking && settings.locked()) settings.message(ended + " · " + freeLookText);
+  });
   canvas.addEventListener("blur", () => {
     if (!route && !search) stop();
   });
@@ -320,6 +364,7 @@ export function mountWalk(
     stop();
     pick.reset();
     marked = undefined;
+    unheard = "";
     session = undefined;
     // Rebuild lazily on re-entry, including after a camera change without a mesh swap.
     floors = [];
@@ -475,7 +520,7 @@ export function mountWalk(
   });
   rooms.addEventListener("change", () => {
     const at = choices[rooms.selectedIndex];
-    if (at) go(at.pose);
+    if (at) travel(at.pose, at.name, true, false);
     canvas.focus({ preventScroll: true });
   });
 
@@ -656,6 +701,7 @@ export function mountWalk(
 
   return {
     stop: suspend,
+    back,
     resize() {
       if (!session) return;
       settings.resize();
@@ -764,6 +810,7 @@ export function mountWalk(
       mesh?: Mesh3D,
     ) {
       const saved = resume ? session : undefined;
+      const note = unheard || (route || search ? "Route stopped. The view changed." : "");
       unsubscribe?.();
       leave();
       view = next;
@@ -803,6 +850,9 @@ export function mountWalk(
         return { floors, destinations, installMap: () => map.bind(source, floors, names) };
       };
       if (saved) enter(saved);
+      // Leaving cleared the message. Say why a walk in progress ended, in the new drawing.
+      if (session) unheard = note;
+      back();
     },
   };
 }

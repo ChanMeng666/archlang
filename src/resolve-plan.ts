@@ -15,6 +15,9 @@ import { type Diagnostic, capDiagnostics } from "./diagnostics.js";
 import { withoutTerrainMissOnError } from "./terrain-diagnostics.js";
 import type { AnalyzeOptions } from "./analyze.js";
 import { PLUGIN_CHECKS } from "./plugin-shape-check.js";
+import { noteAnalysisSteps } from "./analysis-steps.js";
+import { readingOf, withWrittenContacts, worldOver } from "./analyze/written-contacts.js";
+import { evaluationSteps } from "./ir/side-table-reads.js";
 
 /**
  * Run parse → link → resolve (the same pipeline as `compile`, semantics live in
@@ -41,9 +44,57 @@ export function resolvePlanWith(
   opts: AnalyzeOptions = {},
 ): { ir: ResolvedPlan | null; diagnostics: Diagnostic[]; levels: ResolvedLevel[]; plan?: PlanNode } {
   const registry = opts.plugins?.length ? createRegistry(opts.plugins) : BUILTIN_REGISTRY;
-  return resolveParsed(source, parse(source, registry), registry, opts.world ?? NULL_WORLD, (a, r, w) =>
+  const drawn = resolveParsed(source, parse(source, registry), registry, opts.world ?? NULL_WORLD, (a, r, w) =>
     resolveAllWith(site, a, r, w, EDIT_ADVICE.attachPosFix, KEEP_MEASURES, PLUGIN_CHECKS),
   );
+  return readAsWritten(site, source, drawn, opts);
+}
+
+/** The steps {@link readAsWritten} noted for each resolution it has read. It reads none twice, and notes
+ *  them again, so a count does not depend on what was read before (as `meteredScene` does). */
+const read = new WeakMap<ResolvedPlan, number>();
+
+/**
+ * A resolution with its rooms on the wall faces the written lengths meet (`withWrittenContacts`). For
+ * {@link resolvePlanWith}, and for an analysis handed the resolution `compile()` drew from.
+ */
+export function readAsWritten<
+  T extends { ir: ResolvedPlan | null; diagnostics: Diagnostic[]; levels: ResolvedLevel[]; plan?: PlanNode },
+>(site: SiteKeepReader | undefined, source: string, drawn: T, opts: AnalyzeOptions = {}): T {
+  const { ir, levels, diagnostics, plan } = drawn;
+  // Without an imperial literal nothing was rounded, and the drawn lengths are the written ones.
+  if (!ir || !plan?.imperial) return drawn;
+  const before = read.get(ir);
+  if (before !== undefined) {
+    noteAnalysisSteps(before);
+    return drawn;
+  }
+  let noted = 0;
+  const note = (steps: number): void => {
+    noted += steps;
+    noteAnalysisSteps(steps);
+  };
+  const registry = opts.plugins?.length ? createRegistry(opts.plugins) : BUILTIN_REGISTRY;
+  const world = opts.world ?? NULL_WORLD;
+  // Work the drawing's own count knows nothing of, so it is noted for a caller that budgets a `describe()`.
+  const resolve = (a: PlanNode, r: Registry, w: World) => {
+    const res = resolveAllWith(site, a, r, w, EDIT_ADVICE.attachPosFix, KEEP_MEASURES, PLUGIN_CHECKS);
+    note(evaluationSteps(res));
+    return res;
+  };
+  const found = withWrittenContacts(
+    { ir, levels, diagnostics },
+    (reading) => {
+      const { text, world: modules, origin } = readingOf(source, world, reading);
+      const twin = resolveParsed(text, parse(text, registry), registry, modules, resolve);
+      return twin.ir && { res: { ...twin, ir: twin.ir }, origin };
+    },
+    // A world of its own is a stage key of its own, so this resolution is shared with nobody.
+    () => resolve(plan, registry, worldOver(world)),
+    note,
+  );
+  read.set(found.ir, noted);
+  return { ...drawn, ir: found.ir, levels: found.levels };
 }
 
 /** Shared link, resolve and diagnostic handling for analysis and unmemoised repair trials. */

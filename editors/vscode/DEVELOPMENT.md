@@ -16,6 +16,8 @@ server over IPC when an `arch` document opens.
   request that allows `refactor.rewrite` can also turn repeated statements into a `for` loop.
   Hovering over a wall's `face left` or `face right` shows the measured edge relative to the direction of travel.
   On a door, window or cased opening, completion offers `face` and `to jamb` after a length and `from`.
+  Completion probes the placement pass for `.start` and `.end`. Go to definition and rename follow the
+  opening id in a measured reference and leave its suffix intact.
   Hover explains which jamb the length reaches and how that differs from selecting a hinge.
   The core follows component calls and placements from each storey for definition
   and rename. A possible call in a recovered statement can block a partial
@@ -23,6 +25,9 @@ server over IPC when an `arch` document opens.
   reason. Resolved ids in label expressions use the same reference index as
   ids outside strings. Recovery uses the completion scope for unfinished reads.
   The core supplies completion and hover text for `zone` and `strip`.
+  After `allow` in a furniture clearance, the core filters the fixture catalogue by the
+  parser and resolver exclusions and the families already named in that zone.
+  The handler replaces the whole kind using the core's identifier span and `insertText`.
   In a room shape slot the core offers `from walls at` with a complete point. Rename follows bindings used in that point.
   Zone completions use the core's `insertText` for both a partial word and an empty slot.
   The core checks the statement start so a room named `zone` on a continuation line keeps its room completions.

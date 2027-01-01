@@ -1,6 +1,6 @@
 {
   "name": "@chanmeng666/archlang",
-  "version": "1.87.0",
+  "version": "1.88.0",
   "description": "ArchLang turns a short text file into a floor plan with exact sizes, and points out problems such as a room with no way in. Change one number and it redraws.",
   "keywords": [
     "architecture",
@@ -56,6 +56,8 @@
     "dist",
     "!dist/error-catalog.js",
     "!dist/error-catalog.js.map",
+    "!dist/text-cuts.js",
+    "!dist/text-cuts.js.map",
     "!dist/compile-path.js",
     "!dist/compile-path.js.map",
     "!dist/describe-path.js",
@@ -78,6 +80,8 @@
     "!dist/keep-measures-path.js.map",
     "!dist/opening-measure.js",
     "!dist/opening-measure.js.map",
+    "!dist/roof-dormer-tools.js",
+    "!dist/roof-dormer-tools.js.map",
     "examples",
     "spec.llm.md",
     "llms-full.txt",

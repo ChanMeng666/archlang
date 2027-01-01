@@ -5,10 +5,9 @@
  * `src/elements/room.ts`): its exact shape (`circle`, the authored ring), the DISCRETISED ring
  * `poly` (the literal vertices of a straight-edged ring, the fixed-step tessellation of a curved
  * one, `ARC_STEP_DEG`), and `at`/`size` (the bounding box). A consumer whose answer is right on
- * the discretisation (a grid, a flood-fill, adjacency, containment within a tolerance) reads
- * {@link roomRing}; one whose answer would be wrong on a chord (an area, a boundary integral, an
- * extent, a vertex chain a reader sees) reads the exact function here instead, so a curved edge
- * is added in this module and not at every consumer.
+ * the discretisation (a grid, a flood-fill, containment within a tolerance) reads
+ * {@link roomRing}. Room adjacency uses {@link roomEdges} to compare the actual boundary
+ * runs. Area, boundary integrals, extents and visible vertex chains also use exact geometry.
  *
  * Straight rings on the 0.0001 mm grid use integer shoelace products. Off-grid and arc-edged
  * rings use the first vertex as origin to avoid cancellation far from the model origin.
@@ -95,9 +94,9 @@ export function measuredRingAreaMm2(ring: readonly Point[]): number {
 }
 
 /**
- * A room's floor area in mm² — the ONE expression every area reader shares
- * (`describe().rooms[].area_m2`, the room schedule, Plan JSON, the too-small lint, the
- * drawn area label). A rectangle uses its side lengths. A polygon is
+ * A room's floor area in mm² for display and wall deductions. The schedule,
+ * Plan JSON and drawn area label share this reading. Floor limits use
+ * `floorMeasureMm2` in `area-reading.ts` before rounding. A rectangle uses its side lengths. A polygon is
  * measured by the shoelace formula, which is exact (not sampled) for any simple ring; a
  * circle by πR², exact.
  */

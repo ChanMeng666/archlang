@@ -6,7 +6,7 @@
  * with the way each piece looks from each room, so none of them can call a room windowless that another
  * calls lit, whatever order the rooms are written in. Kept off the compile path.
  *
- * Pure and deterministic; charges the step meter: none.
+ * Pure and deterministic. Glazed door credits use the active step meter through otherLight.
  */
 
 import { type CompassLetter, openingFacing, planCenterOfRooms, toCompass } from "../site.js";

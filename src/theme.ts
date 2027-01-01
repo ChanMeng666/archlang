@@ -388,6 +388,8 @@ export function hslToHex(h: number, s: number, l: number): string {
  * existing plans (which carry the default poché) stay byte-identical.
  */
 export function derivePoche(wall: string): Partial<Theme> {
+  // Expand the stroke too, preserving case and padding. Eight-digit colours stay stroke-only.
+  if (/^#[0-9a-f]{3,4}$/i.test(wall.trim())) wall = wall.replaceAll(/[0-9a-f]/gi, "$&$&");
   const hsl = hexToHsl(wall);
   if (!hsl) return { wallStroke: wall };
   const clamp = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);

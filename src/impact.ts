@@ -121,10 +121,8 @@
  * doors, windows and cased openings {@link alignOpenings} pairs as `id_deltas` says (RM9.509; `diffPlans` too, RM9.575), a
  * derived wall or `open between` whose rooms were renamed and a wall with no `id=` when one was
  * written ahead of it or taken away, which pair as `diffPlans` pairs them, and furniture with no written id, which {@link alignFurniture} pairs by its statement and then its
- * geometry, and leaves as removed and added when neither says which piece is which (two calls of
- * one component without `place` share its statement, so their pieces pair across the calls in
- * expansion order: deleting the first call and moving the second reads as the first moved and
- * the second removed); a storey
+ * geometry. Pieces from bare component calls follow their call when identifiable. An uncertain
+ * move is listed as removed and added. A storey
  * above the lowest is compared only with the one of its own number, so a renumbered or added storey
  * has no rows and is `not_compared`, and a lock reads the lowest storey only; and
  * an element whose position comes
@@ -232,6 +230,8 @@ import { chargeSteps, closest, MAX_EVAL_STEPS, withStepMeter } from "./expr.js";
 import type { ResolvedElement, ResolvedPlan, RFurniture, ROpening, RRoofWindow, RRoom, RStair, RWall } from "./ir.js";
 import {
   elementKey,
+  furnitureCalls,
+  type FurnitureCalls,
   idDeltas,
   idWritten,
   keyOf,
@@ -406,6 +406,14 @@ export interface ImpactTotals {
   net_area_m2?: ImpactAreaDelta;
 }
 
+/** A room with no `changed[]` row whose net area is not what it was: its outline stands, and a wall on
+ *  or in it does not (RM9.712). */
+export interface ImpactNetArea {
+  name: string;
+  id: string;
+  net_area_m2: ImpactAreaDelta;
+}
+
 /** One element that stayed put although a dependency changed. */
 export interface ImpactHeld {
   name: string;
@@ -515,6 +523,8 @@ export interface ImpactStoreyChanges {
   contacts_omitted?: "budget";
   unknown?: ImpactUnknown[];
   totals: ImpactTotals;
+  /** As {@link ImpactReport.net_areas}, for this storey. */
+  net_areas?: ImpactNetArea[];
 }
 
 /** `ImpactReport.keeps`. */
@@ -574,6 +584,9 @@ export interface ImpactReport {
    *  `coverage.other_storeys` says which were compared, so a storey with no entry can be told from one
    *  nobody read. */
   other_storeys?: ImpactStoreyChanges[];
+  /** The lowest storey's rooms with no row in `changed` whose net area changed (RM9.712, appended):
+   *  with the rows they account for the change of the net total. Absent when there is none. */
+  net_areas?: ImpactNetArea[];
   /** Which storeys of each side every part of this report compared (RM9.381, appended). */
   coverage: ImpactCoverage;
   /** The report as human lines (sections Lets / Changed / Held, Unknown dependencies and
@@ -593,6 +606,8 @@ const letChangePhrase = (l: ImpactLet): string =>
       : `${l.before ?? "(none)"} → ${l.after ?? "(none)"}`;
 
 interface Side {
+  /** Bare call identities, shared by the storeys of this draft. */
+  calls?: FurnitureCalls;
   /** One key per source statement, shared by its instances on every storey. */
   statementKeys: Map<Statement, string>;
   /** The facts read so far, by storey, and what they spent of the side's one budget. */
@@ -766,11 +781,14 @@ function emptyIndexes(): Omit<
 function bindingsOf(
   before: { source: string; side: Side; opts: ImpactOptions },
   after: { source: string; side: Side; opts: ImpactOptions },
+  numbersOnly?: boolean,
 ): BindingChanges | undefined {
   const defs = definitionsOf(before.side.plan!, after.side.plan!);
   const a = traceSide(before.source, before.side, defs[0]!, before.opts);
   const b = a && traceSide(after.source, after.side, defs[1]!, after.opts);
-  return b && new BindingChanges(a, b);
+  if (!a || !b) return undefined;
+  furnitureCalls(before.side, after.side, a, b, numbersOnly);
+  return new BindingChanges(a, b);
 }
 
 function traceSide(
@@ -1055,7 +1073,10 @@ export interface ImpactSeen {
 export function impactOf(
   before: string,
   after: string,
-  opts: ImpactOptions,
+  /** `numbersOnly`: the caller has compared the two plans, and they hold the same elements in the same
+   *  order, `after` being `before` with only its numbers rewritten (`transform --scale`). Two texts
+   *  alone never say so. */
+  opts: ImpactOptions & { numbersOnly?: boolean },
   compiled?: { before: readonly Diagnostic[]; after: readonly Diagnostic[] },
   seen?: ImpactSeen,
   /** Do not read the bindings: they ran out part way through the report (below). */
@@ -1079,7 +1100,7 @@ export function impactOf(
   });
   const lets =
     ok && !unread && "value" in elements
-      ? bindingsOf({ source: before, side: A, opts: beforeOpts }, { source: after, side: B, opts })
+      ? bindingsOf({ source: before, side: A, opts: beforeOpts }, { source: after, side: B, opts }, opts.numbersOnly)
       : undefined;
   const compared = lets !== undefined;
   const match = compared ? alignFurniture(A, B) : undefined;
@@ -1132,7 +1153,19 @@ export function impactOf(
       if (areas.renames) alignRenames(A, B, areas.renames, displayIds, numbered);
       openings = low === high ? alignOpenings(A, B, numbered, displayIds) : undefined;
       const read = openings?.moves.size ? { ...diff, openings: areas.openings!(openings.moves) } : diff;
-      buildChanges(A, B, read, report, areas, rows, displayIds, lets.storeys(low, high), lets, why);
+      buildChanges(
+        A,
+        B,
+        read,
+        report,
+        areas,
+        rows,
+        displayIds,
+        lets.storeys(low, high),
+        lets,
+        why,
+        match?.pairs.uncertain,
+      );
       markNumbered(A, B, report.changed, openings);
       if (others)
         above = otherStoreys(A, B, others, beforeOpts, opts, areas, ids, lets, why, upper, match?.pairs.loops);
@@ -1170,6 +1203,7 @@ export function impactOf(
     ...(roofs?.windows.length ? { roof_windows: roofs.windows } : {}),
     ...(roofs?.omitted ? { roofs_omitted: roofs.omitted } : {}),
     ...(above?.length ? { other_storeys: above } : {}),
+    ...(report.net_areas ? { net_areas: report.net_areas } : {}),
     coverage: coverageOf(storeysRead(A), storeysRead(B), {
       elements: ok && !compared,
       others: others !== undefined && above === undefined,
@@ -1181,7 +1215,7 @@ export function impactOf(
   const unreadCodes = new Set(floorsOmitted ? ["W_FLOOR_UNASSIGNED"] : []);
   for (const side of [A, B]) for (const code of side.uncheckedTransfers?.keys() ?? []) unreadCodes.add(code);
   if (unreadCodes.size) tail.coverage.diagnostics.not_read = [...unreadCodes];
-  const { summary: _summary, ...head } = report;
+  const { summary: _summary, net_areas: _net, ...head } = report;
   const out: ImpactReport = opts.lock
     ? {
         ...head,
@@ -1265,13 +1299,25 @@ function otherStoreys(
       const read = areas.storey!(level)!; // both sides resolved, and both have this level
       const displayIds = new Map(match?.displayIds);
       if (read.areas.renames) alignRenames(a, b, read.areas.renames, displayIds, ids?.(level));
-      const out = { changed: [] as ImpactChange[], held: [] as ImpactHeld[] };
+      const out: Pick<ImpactReport, "changed" | "held" | "net_areas"> = { changed: [], held: [] };
       // Charged here, on this run's own meter: the lowest storey's calls have none, and would spend their caller's.
       const both = (a.ir?.elements.length ?? 0) + (b.ir?.elements.length ?? 0);
       chargeSteps(8 * both);
       const openings = alignOpenings(a, b, ids?.(level), displayIds);
       const diff = openings?.moves.size ? { ...read.diff, openings: read.areas.openings!(openings.moves) } : read.diff;
-      buildChanges(a, b, diff, out, read.areas, undefined, displayIds, lets.storeys(level, level), lets, why);
+      buildChanges(
+        a,
+        b,
+        diff,
+        out,
+        read.areas,
+        undefined,
+        displayIds,
+        lets.storeys(level, level),
+        lets,
+        why,
+        match?.pairs.uncertain,
+      );
       chargeSteps(both + out.changed.length);
       markNumbered(a, b, out.changed, openings);
       // These, `sameElements` and `furnitureSentTo` are a few passes over what `storeySide` charged for.
@@ -1280,16 +1326,23 @@ function otherStoreys(
       for (const [e, k] of keys?.key ?? []) findings.key.set(e, k);
       for (const [e, k] of keys?.piece ?? []) findings.piece.set(e, k);
       const unknown = unknownOf(a, b, displayIds);
-      if (out.changed.length + out.held.length + unknown.length === 0 && !a.contactsTruncated && !a.contactsOmitted)
+      const { net_areas, ...rows } = out;
+      if (
+        out.changed.length + out.held.length + unknown.length === 0 &&
+        !net_areas &&
+        !a.contactsTruncated &&
+        !a.contactsOmitted
+      )
         return [];
       return [
         {
           level,
-          ...out,
+          ...rows,
           ...(a.contactsTruncated ? { contacts_truncated: true as const } : {}),
           ...(a.contactsOmitted ? { contacts_omitted: "budget" as const } : {}),
           ...(unknown.length > 0 ? { unknown } : {}),
           totals: totalsOf(read.areas),
+          ...(net_areas ? { net_areas } : {}),
         },
       ];
     }),
@@ -1458,7 +1511,7 @@ function alignFurniture(A: Side, B: Side, loops?: FurnitureMatch["pairs"]["loops
     // A new automatic id can be spelled like an id the old plan wrote on another piece.
     for (const b of g.b) {
       const was = written(A, b.id);
-      if (was && partner.get(was) !== b) remove(was);
+      if (was && !partner.has(was)) remove(was);
     }
   }
   rekeySide(A, moves);
@@ -1803,13 +1856,14 @@ function buildChanges(
   A: Side,
   B: Side,
   diff: StoreyDiff,
-  report: Pick<ImpactReport, "changed" | "held">,
+  report: Pick<ImpactReport, "changed" | "held" | "net_areas">,
   areas: DiffAreas,
   roofRows: ReadonlyMap<string, RoofChange | RoofWindowChange> | undefined,
   displayIds: ReadonlyMap<string, string>,
   reads: StoreyBindings,
   lets: BindingChanges,
   budget: WhyBudget,
+  uncertain?: ReadonlySet<RFurniture>,
 ): void {
   // 2. Element and wall changes, by id (internal ids stay internal: `name` is what is shown).
   const nodes = new Map<string, Node>();
@@ -1903,7 +1957,17 @@ function buildChanges(
     // Marked for demolition where it stands alone: absent from the diff's side, as such a wall is.
     if (!(inA && inB) && (inA ? A : B).demolished.has(id)) continue;
     if (!inA || !inB) {
-      set(inB ? "added" : "removed", inB ? "added" : "removed");
+      const change = inB ? "added" : "removed";
+      const piece = (inB ? B : A).bodies.get(id);
+      if (piece?.kind === "furniture" && (inB ? B : A).calls?.get(piece) === "budget")
+        set(
+          change,
+          `${change} (cannot determine whether this piece moved because call comparison reached its bounded work limit)`,
+          change,
+        );
+      else if (piece?.kind === "furniture" && uncertain?.has(piece))
+        set(change, `${change} (cannot determine whether this piece moved)`, change);
+      else set(change, change);
       continue;
     }
     const pa = A.at.get(id);
@@ -1942,6 +2006,13 @@ function buildChanges(
       set("resized", `resized (${mm(sa.w)} × ${mm(sa.h)} → ${mm(sb.w)} × ${mm(sb.h)})`, "resized");
     else if (kind !== "room" && move) set("moved", move);
     else set("changed", asideOnly(A.aside.get(id), B.aside.get(id)) ?? "changed", "changed");
+    if (kind === "furniture" && A.calls) {
+      const piece = A.bodies.get(id);
+      if (piece?.kind === "furniture" && A.calls.has(piece) && piece.id !== B.traced.get(id)) {
+        const old = quotes(id, piece.id.length) ? piece.id : NOT_LISTED;
+        detail.set(id, `${detail.get(id)} (previously ${old})`);
+      }
+    }
     if (kind === "stair") {
       const from = A.stairs.get(id);
       const to = B.stairs.get(id);
@@ -1997,14 +2068,15 @@ function buildChanges(
     const drow = B.derivedRows.get(key) ?? (unknownAfter.has(key) ? undefined : A.derivedRows.get(key));
     if (row?.hostWallIds) chargeSteps(2 * row.hostWallIds.length);
     const hosts = row?.hostWallIds && new Set(row.hostWallIds);
-    for (const id of row?.on ?? drow?.on ?? [])
-      if (id !== row?.hostWallId && !hosts?.has(id)) out.push({ via: "on", key: id });
-    if (hosts) for (const id of hosts) out.push({ via: "host", key: id });
-    if (row?.hostWallId !== undefined) {
-      const side = B.rows.has(key) ? B : A;
-      const host = derivedWallKey(row.hostWallId);
-      out.push({ via: "host", key: side.derived.has(host) ? host : row.hostWallId });
+    let host = row?.hostWallId;
+    if (host !== undefined) {
+      const ring = derivedWallKey(host);
+      if ((B.rows.has(key) ? B : A).derived.has(ring)) host = ring;
     }
+    // Against the host's own key: a room can have the name of the ring that hosts (RM9.712).
+    for (const id of row?.on ?? drow?.on ?? []) if (id !== host && !hosts?.has(id)) out.push({ via: "on", key: id });
+    if (hosts) for (const id of hosts) out.push({ via: "host", key: id });
+    if (host !== undefined) out.push({ via: "host", key: host });
     for (const a of row?.axes ?? []) out.push({ via: "axis", key: `axis\u0000${a}` });
     // Each name as the element's own scope and instance bind it, and only where its value there changed; and
     // what the `place … at` of its instance, and of each round it, reads: that moves every element in it.
@@ -2054,6 +2126,10 @@ function buildChanges(
     // geometric change, keep looking for its cause even if the wall also thickened.
     const node = nodes.get(key);
     if (node?.replacedWall && node.change === "rethickened") return "edited";
+    if (uncertain) {
+      const piece = B.bodies.get(key) ?? A.bodies.get(key);
+      if (piece?.kind === "furniture" && uncertain.has(piece)) return "unexplained";
+    }
     if (edited(key)) return "edited";
     if (isLetNode(key)) {
       const p = lets.of(key);
@@ -2225,6 +2301,14 @@ function buildChanges(
       ...(because ? {} : { because_omitted: "budget" as const }),
     });
   }
+  // 4. The rooms left as they were whose walls were not: one pass, beside the rows and not among them.
+  const net: ImpactNetArea[] = [];
+  for (const id of ids) {
+    if (nodes.has(id) || A.kind.get(id) !== "room" || B.kind.get(id) !== "room") continue;
+    const { net_area_m2 } = roomAreas(id, A.traced.get(id) ?? id, "changed", undefined, areas);
+    if (net_area_m2?.delta) net.push({ name: nameOfId(id), id: displayIds.get(id) ?? id, net_area_m2 });
+  }
+  if (net.length > 0) report.net_areas = net.sort((x, y) => cmp(x.name, y.name));
   report.changed.sort((x, y) => cmp(x.name, y.name) || cmp(x.change, y.change));
   report.held.sort((x, y) => cmp(x.name, y.name));
 }
@@ -3188,6 +3272,18 @@ const UNKNOWN_WORD: Partial<Record<ImpactUnknown["reason"], string>> = {
   budget: "not listed (step budget exhausted)",
 };
 
+/** The `net_areas` of one storey as lines, in the words `impact` and `diff` share. */
+export function netAreaLines(
+  rooms: readonly ImpactNetArea[] | undefined,
+  where = "",
+  named = (name: string): string => name,
+): string[] {
+  if (!rooms) return [];
+  const row = ({ name, net_area_m2: { before, after, delta } }: ImpactNetArea): string =>
+    `  room ${named(name)} ${before} m² → ${after} m² (${delta > 0 ? "+" : ""}${delta} m²)`;
+  return [`Net area changed${where}, outline the same (${rooms.length}):`, ...rooms.map(row)];
+}
+
 function summaryOf(
   r: ImpactReport,
   budget: WhyBudget,
@@ -3298,6 +3394,8 @@ function summaryOf(
     head(`Held on level ${s.level}`, s.held.length);
     held(s);
   }
+  pushAll(out, netAreaLines(r.net_areas, "", own));
+  for (const s of others) pushAll(out, netAreaLines(s.net_areas, ` on level ${s.level}`, own));
   unknown("Unknown dependencies", r.unknown);
   for (const s of others) unknown(`Unknown dependencies on level ${s.level}`, s.unknown);
   const ids = r.id_deltas;
@@ -3373,8 +3471,7 @@ function summaryOf(
 
 /** The result of {@link applyLetOverride}. */
 export type LetOverride =
-  | { ok: true; source: string; name: string; before: string; after: string }
-  | { ok: false; diagnostics: Diagnostic[] };
+  { ok: true; source: string; name: string; before: string; after: string } | { ok: false; diagnostics: Diagnostic[] };
 
 /**
  * `--set NAME=value`: the source with the expression of the root plan's top-level

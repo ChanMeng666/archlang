@@ -85,6 +85,7 @@ import { isGroundSurfacePattern } from "../src/export/ground-pattern.js";
 import { tintUnderPattern } from "../src/sheet-table-nodes.js";
 import { DEFAULT_THEME, mergeTheme, THEMES, type Theme } from "../src/theme.js";
 import { examples } from "./helpers/corpus.js";
+import { readPdf } from "./helpers/pdf-content.js";
 import { curveDimCases } from "./tables/curve-dims.js";
 import { worldFor } from "./helpers/world.js";
 
@@ -333,6 +334,27 @@ describe("PDF export", () => {
     }
     return;
   }
+
+  it("prints complete prefixes before marked letters and emoji in the zone legend", async () => {
+    const names = [
+      "น้ำ",
+      "نَّ",
+      "שָׁ",
+      "👍🏽",
+      "🇯🇵",
+      "क्ष",
+      "\u{1f3f4}\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}",
+    ];
+    const prefixes = names.map((_, i) => String.fromCharCode(65 + i).repeat(12));
+    const zones = names.map(
+      (glyph, i) => `zone z${i} "${prefixes[i]}${glyph}tail" fill "#aabbcc" {
+        outdoor paving at (${i * 2500},0) size 2500x2500
+      }`,
+    );
+    const scene = sceneOf(`plan "P" { legend\n${zones.join("\n")} }`);
+    const printed = pdfStrings(await toPdf(scene));
+    for (const prefix of prefixes) expect(printed).toContain(prefix + "...");
+  });
 
   it.each(curveDimCases)(
     "prints each curve call-out once or less ($name, $mode)",
@@ -897,6 +919,90 @@ describe("PDF export", () => {
   // Themes.
 
   describe("theme", () => {
+    it.each([
+      ["#000f", "#000000"],
+      ["#123F", "#112233"],
+      ["#aabbcc88", "#aabbcc"],
+    ])("keeps the RGB channels of %s in wall strokes and room fills", async (colour, rgb) => {
+      const s = planOf(`plan "RGBA" {
+        theme from "${colour}"
+        theme { room: "${colour}" }
+        wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }
+        room id=r at (0,0) size 4000x3000 label ""
+      }`);
+      const pdf = await toPdf(s);
+      // Read through the graphics state: the path now stands between a colour and its paint (RM9.899).
+      const { paints } = readPdf(pdf);
+      expect(paints.some((p) => p.op === "S" && p.stroke === rgbOp(rgb))).toBe(true);
+      expect(paints.some((p) => p.op === "f" && p.fill === rgbOp(rgb))).toBe(true);
+      if (colour === "#aabbcc88") {
+        const text = Buffer.from(pdf).toString("latin1");
+        expect(text.startsWith("%PDF-1.4")).toBe(true);
+        expect(text).toContain("/CA 0.533333\n");
+        expect(text).toContain("/ca 0.533333\n");
+      }
+    });
+
+    it("scopes distinct fill and stroke alpha to one path, including zero opacity", async () => {
+      const triangle: SceneNode = {
+        layer: "floor",
+        prim: {
+          t: "polygon",
+          pts: [
+            { x: 0, y: 0 },
+            { x: 400, y: 0 },
+            { x: 400, y: 500 },
+          ],
+        },
+        paint: { fill: "#AbC8", stroke: "#1230", width: 10 },
+      };
+      const solid = { ...triangle, paint: { fill: "#abcdef", stroke: "#456789", width: 10 } };
+      const pdf = await toPdf({ ...scene, nodes: [triangle, solid] });
+      const text = Buffer.from(pdf).toString("latin1");
+      expect(text).toContain("/ca 0.533333\n");
+      expect(text).toContain("/CA 0\n");
+      const ops = pageOps(pdf);
+      // The path stands between its colours and the paint, and nothing else does (RM9.899).
+      const path = "0 0 m\n400 0 l\n400 500 l\nh\n";
+      const translucent = `${rgbOp("#aabbcc")} scn\n/DeviceRGB CS\n${rgbOp("#112233")} SCN\n${path}B\n`;
+      expect(ops).toContain(`\n${translucent}Q\n`);
+      expect(ops).toContain(`\n${rgbOp("#abcdef")} scn\n/DeviceRGB CS\n${rgbOp("#456789")} SCN\n${path}B\n`);
+      expect(ops).toMatch(/\nq\n(?:\/Gs\d+ gs\n){2}\/DeviceRGB cs\n/);
+      expect(ops.match(/^\/Gs\d+ gs$/gm)).toHaveLength(2);
+    });
+
+    it("uses the RGB part for the page, lettering and pattern ink too", async () => {
+      const s = planOf(`plan "Legend" {
+        legend
+        theme { background: "#1234" annotation: "#5678" pocheHatch: "#abCDeF88" }
+        wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }
+      }`);
+      const pdf = await toPdf(s);
+      const ops = pageOps(pdf);
+      const page = readPdf(pdf).paints[0]!;
+      expect([page.op, page.fill]).toEqual(["f", rgbOp("#112233")]);
+      expect(ops).toContain(`\n${rgbOp("#556677")} scn\nq\n`);
+      expect(ops).toContain(`\n${rgbOp("#556677")} SCN\n`);
+      expect(ops).toContain(`\n${rgbOp("#abcdef")} /P1 scn\n`);
+    });
+
+    it("keeps the original PDF when an alpha colour has nothing to paint", async () => {
+      const unused = planOf(`plan "P" {
+        theme { wall: "#1234" wallFill: "#abcd" wallHatch: "#12345678" annotationMuted: "#fff0" }
+        room id=r at (0,0) size 4000x3000 label "Room"
+      }`);
+      const pdf = await toPdf(unused);
+      expect(Buffer.from(pdf).toString("latin1", 0, 8)).toBe("%PDF-1.3");
+      expect(pdf).toEqual(await toPdf(scene));
+    });
+
+    it("keeps empty page and scale colours distinct from an unpainted path", async () => {
+      const s = planOf('plan "Page" { theme { background: "" annotation: "" } room at (0,0) size 3000x3000 }');
+      const ops = pageOps(await toPdf(s));
+      expect(ops.match(/ re\nf\n/g)).toHaveLength(2);
+      expect(ops).toContain(" re\nS\n");
+    });
+
     it("writes the plan's own theme colours as PDF colour ops", async () => {
       const s = planOf(THEMED);
       const ops = pageOps(await toPdf(s));

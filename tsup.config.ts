@@ -66,6 +66,8 @@ export default defineConfig({
     "src/keep-measures-path.ts",
     // Isolate the near-jamb calculation for the playground (RM9.845).
     "src/opening-measure.ts",
+    // Keep the shared roof helpers apart from the lazy reader (EMBED-SLIM6).
+    "src/roof-dormer-tools.ts",
   ],
   format: ["esm"],
   dts: { entry: ["src/index.ts", "src/cli.ts", "src/cli/link.ts", "src/share.ts"] },
@@ -93,6 +95,21 @@ export default defineConfig({
     await build({
       config: false,
       entry: { "error-catalog": "src/error-catalog.ts" },
+      format: ["esm"],
+      splitting: false,
+      clean: false,
+      dts: false,
+      sourcemap: true,
+      target: TARGET,
+      external: EXTERNAL,
+      outDir: "dist",
+    });
+    // `dist/text-cuts.js`: where a name may be cut (`src/text-cuts.ts`, card RM9.900), for the same reason in a
+    // file of its own: the playground's facts line reads it on every visit, and as an entry of the build above it
+    // would share a chunk with the compiler, which a visit does not load. Not exported, not in the tarball.
+    await build({
+      config: false,
+      entry: { "text-cuts": "src/text-cuts.ts" },
       format: ["esm"],
       splitting: false,
       clean: false,

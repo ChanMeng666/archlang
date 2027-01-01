@@ -19,6 +19,7 @@ const REQUIRED_VALUES = [
   "loopsToPolygons",
   "doorSwing",
   "doorLeaves",
+  "windowFloorSide",
   "hatchKey",
   "hatchOf",
   "makeVirtualWorld",

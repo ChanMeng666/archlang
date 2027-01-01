@@ -90,6 +90,16 @@ suite("finish law 6 — a source that does not compile is returned untouched", (
     });
 });
 
+// These two laws read the same first pass. Keep only its immutable source text.
+const finished = new Map<string, string>();
+function finishedExample(name: string): string {
+  const hit = finished.get(name);
+  if (hit !== undefined) return hit;
+  const source = finish(srcOf(name), { world }).source;
+  finished.set(name, source);
+  return source;
+}
+
 suite("finish — fill only what is missing, delete nothing", () => {
   it("a bare plan gains all six statements, on a sheet it fits", () => {
     const r = finish(BARE, { only: "sheet" });
@@ -139,9 +149,9 @@ suite("finish — fill only what is missing, delete nothing", () => {
   for (const name of NAMES)
     it(`${name}: every authored byte survives, in order`, () => {
       const src = srcOf(name);
-      const r = finish(src, { world });
-      expect(isSubsequence(src, r.source)).toBe(true);
-      for (const line of src.split("\n")) if (line.trim().startsWith("#")) expect(r.source).toContain(line);
+      const source = finishedExample(name);
+      expect(isSubsequence(src, source)).toBe(true);
+      for (const line of src.split("\n")) if (line.trim().startsWith("#")) expect(source).toContain(line);
     }, 30_000);
 
   it("the title block invents no date and no author: the project is the plan's own name", () => {
@@ -478,7 +488,7 @@ suite("finish — where the statements land (edge layouts)", () => {
 
   for (const name of NAMES)
     it(`${name}: fmt, then finish, is a no-op on a finished plan`, () => {
-      const formatted = format(finish(srcOf(name), { world }).source);
+      const formatted = format(finishedExample(name));
       const again = finish(formatted, { world });
       expect(again.source).toBe(formatted);
       expect(again.changed).toBe(false);
@@ -598,8 +608,7 @@ suite("finish — the title it writes fits its row: no W_TITLE_OVERFLOW from fin
   it("a cut keeps whole a mark after its base, ZWJ sequences, skin tones, variation selectors, tag flags and flag pairs (SR4b.7)", () => {
     // Each name puts one of those sequences where a code-point cut would split it; the value
     // keeps the sequence whole or leaves it out. Widths count UTF-16 units, so the padding is
-    // measured from `most`, the row's own count. (Not kept whole, by design: conjoining Hangul
-    // jamo, virama conjuncts, prepended marks, CR LF: `graphemeBoundaries`, `src/finish.ts`.)
+    // measured from `most`, the row's own count.
     const y = (n: number): string => "y".repeat(n);
     const cases: Array<[string, string]> = [
       // the card's: `Cafe` + U+0301, where the cut would keep the `e` and drop its accent

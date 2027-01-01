@@ -10,9 +10,10 @@
  * are off, ask for no access graph and file no skip, so default `lint()` is byte-identical.
  */
 
+import { an } from "../../article.js";
 import { onPerimeter, openingContact } from "../../analyze/connector-facts.js";
 import { EXTERIOR_NODE, pointInRoomBox, roomAreaMm2 } from "../../analyze.js";
-import { largestPerimeterGapEdges } from "../../analyze/edge-cover.js";
+import { largestPerimeterGapEdges, type PerimeterSegment } from "../../analyze/edge-cover.js";
 import { rectOf } from "../../analyze/size-rect.js";
 import { isBedroom, isKitchen, isWetRoom, roomUses } from "../../analyze/room-uses.js";
 import { isCirculation, isGarage } from "../../analyze/room-kind-checks.js";
@@ -23,10 +24,9 @@ import {
   largestPerimeterGapRing,
 } from "../../analyze/perimeter-gap.js";
 import { litOtherwise, type OtherLight, otherLight } from "../../analyze/daylight.js";
-import type { WallSegment } from "../../geometry.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { zoneFixtureCategories } from "../../fixtures-catalog-facts.js";
-import { areaNeedsPrecision } from "../../area-reading.js";
+import { areaNeedsPrecision, floorMeasureMm2, wholeMm2 } from "../../area-reading.js";
 import { fmt2, fmtWritten, plainDigits, roundArea } from "../../num-format.js";
 import { deficitMm } from "../measure.js";
 import { missedDoorHints } from "../missed-doors.js";
@@ -231,7 +231,7 @@ function noFixtureHint(ctx: LintContext, r: RRoom): string {
   if ("stmts" in paste)
     return `Place the fixtures that make it a ${noun(r)} (nothing to import) — e.g. ${paste.stmts.map((s) => `\`${s}\``).join(" and ")}.`;
   const fp = paste.footprint;
-  return `Place the fixtures that make it a ${noun(r)} (nothing to import), ${named}: a \`${paste.item.category}\`${fp ? ` (${fmt2(fp.along)} along a wall, ${fmt2(fp.depth)} deep)` : ""} does not fit, because ${pasteFailureWhy(ctx, paste.failure)}.`;
+  return `Place the fixtures that make it a ${noun(r)} (nothing to import), ${named}: ${an(`\`${paste.item.category}\``)}${fp ? ` (${fmt2(fp.along)} along a wall, ${fmt2(fp.depth)} deep)` : ""} does not fit, because ${pasteFailureWhy(ctx, paste.failure)}.`;
 }
 
 /** The `W_ROOM_NO_FIXTURE` hint's {@link pasteSet} of a room, taken once per lint context and
@@ -633,25 +633,16 @@ export const perRoomRules: LintRule = {
       // Where the net area is omitted, the coverage report says why: the storey's total or the room's own cap.
       const omitted = byNet && net === undefined ? netAreaOmissionOf(ctx, r) : null;
       if (omitted !== null) ctx.skip(omitted === "budget" ? "net-area-budget" : "net-area-cap", r);
-      const mm2 = net ?? roomAreaMm2(r);
-      // Limits keep their historical precision, independently of the printed area.
-      // Residential profiles use whole mm², outline rules use hundredths after conversion.
-      // Placed outlines use the same half-step tolerance as their printed rows.
-      // A rectangle's authored dimensions are independent of placement. Keep
-      // the legacy product and conversion order for its minimum-area check.
-      const printed = roundArea(mm2);
-      const a = byNet
-        ? roundArea(mm2, 1_000_000)
-        : r.poly || r.circle || r.edges
-          ? printed
-          : Math.round(((r.size.w * r.size.h) / 1_000_000) * 100) / 100;
+      // Both outline minima and intent limits read the floor before
+      // display rounding. A measured wall deduction still reads net floor.
+      const a =
+        net !== undefined && net !== roomAreaMm2(r)
+          ? roundArea(net, 1_000_000)
+          : wholeMm2(floorMeasureMm2(r)) / 1_000_000;
       if (floor !== null && a < floor.m2) {
-        // Quote at most whole mm². If that would erase the shortfall, use the
-        // reading that triggered the warning, which is strictly below the limit.
-        const whole = byNet ? a : roundArea(mm2, 1_000_000);
-        const precise = whole < floor.m2 ? whole : a;
-        const expand = areaNeedsPrecision(printed, precise, floor.m2);
-        const shown = expand ? fmtWritten(precise) : String(printed);
+        const printed = roundArea(net ?? roomAreaMm2(r));
+        const expand = areaNeedsPrecision(printed, a, floor.m2);
+        const shown = expand ? fmtWritten(a) : String(printed);
         const limit = expand ? plainDigits(floor.m2) : byNet ? fmtWritten(floor.m2) : fmt2(floor.m2);
         const noun = floor.double
           ? "a double bedroom"
@@ -739,12 +730,13 @@ export const perRoomRules: LintRule = {
               ctx.work.wetRoomReads = (ctx.work.wetRoomReads ?? 0) + reads;
               if (building) ctx.work.wetRoomIndexes = (ctx.work.wetRoomIndexes ?? 0) + 1;
             };
-            gap = r.circle
-              ? largestPerimeterGapCircle(r.circle.c, r.circle.r, segs, rules.tolMm)
+            const { circle, poly } = r._contact ?? r;
+            gap = circle
+              ? largestPerimeterGapCircle(circle.c, circle.r, segs, rules.tolMm)
               : r.edges
                 ? largestPerimeterGapEdges(r.edges, segs, rules.tolMm, "wall", pay)
-                : r.poly
-                  ? largestPerimeterGapRing(r.poly, ir.walls, rules.tolMm, segs, pay)
+                : poly
+                  ? largestPerimeterGapRing(poly, ir.walls, rules.tolMm, segs, pay)
                   : largestPerimeterGap(rect, ir.walls, rules.tolMm, segs, pay);
           });
         if (stop) ctx.skip(stop === "budget" ? "enclosure-budget" : stop, r);
@@ -914,15 +906,26 @@ const DOUBLE_HINT = `It reads as a double bedroom from its bed: a \`double_bed\`
 
 /** The open runs of the storey ({@link LintContext.openRuns}, B3a) as wall segments of
  *  their own span: what a perimeter-cover measure counts as closing the edge. */
-function openRunSegs(ctx: LintContext): WallSegment[] {
-  return ctx.openRuns.flatMap((c, index) => {
+function openRunSegs(ctx: LintContext): PerimeterSegment[] {
+  return ctx.openRuns.flatMap<PerimeterSegment>((c, index) => {
     const h = c.host;
     if (!h) return [];
     if (h.arc) {
       const mid = arcParamAt(h.arc, c.at);
       const half = c.width / arcLength(h.arc) / 2;
       const arc = subArc(h.arc, Math.max(0, mid - half), Math.min(1, mid + half));
-      return [{ a: arc.a, b: arc.b, arc, thickness: h.thickness, category: h.category, wallId: h.wallId, index }];
+      return [
+        {
+          openRun: true,
+          a: arc.a,
+          b: arc.b,
+          arc,
+          thickness: h.thickness,
+          category: h.category,
+          wallId: h.wallId,
+          index,
+        },
+      ];
     }
     const dx = h.b.x - h.a.x;
     const dy = h.b.y - h.a.y;
@@ -932,6 +935,7 @@ function openRunSegs(ctx: LintContext): WallSegment[] {
     const uy = (dy / len) * (c.width / 2);
     return [
       {
+        openRun: true,
         a: { x: c.at.x - ux, y: c.at.y - uy },
         b: { x: c.at.x + ux, y: c.at.y + uy },
         thickness: h.thickness,

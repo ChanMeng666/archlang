@@ -672,14 +672,14 @@
               },
               "at": {
                 "type": "string",
-                "description": "Position along the wall: a percentage (\"40%\"), millimetres (\"1200\"), \"center\" or an offset such as \"600 from face end to jamb\"."
+                "description": "Position along the wall: a percentage (\"40%\"), millimetres (\"1200\"), \"center\" or an offset such as \"600 from face end to jamb\" or \"400 from sky.start to jamb\"."
               }
             }
           },
           "relation": {
             "type": "object",
             "additionalProperties": false,
-            "description": "Relational placement (ADR 0028 §5), alternative to x/y on input: `between` two rooms (the wall on their shared edge) or `edge` (`<room>.top|bottom|left|right`, the exterior wall on it), at `at` (`center`, `<mm> from start|end|<room>.<edge>`, `<mm> from [face] start|end|<room>.<edge> to jamb`, `axis <label>`; a window on an edge may leave it out).",
+            "description": "Relational placement (ADR 0028 §5), alternative to x/y on input: `between` two rooms (the wall on their shared edge) or `edge` (`<room>.top|bottom|left|right`, the exterior wall on it), at `at` (`center`, `<mm> from start|end|<room>.<edge>`, `<mm> from [face] start|end|<room>.<edge> to jamb`, `<mm> from <opening-id>.start|end to jamb`, `axis <label>`; a window on an edge may leave it out).",
             "properties": {
               "between": {
                 "type": "array",
@@ -963,6 +963,10 @@
             "exclusiveMinimum": 0,
             "description": "Declared clear depth (mm) on the piece's own right; not beside clear_sides."
           },
+          "clear_corners": {
+            "type": "boolean",
+            "description": "Keep clear the rectangle where clear_front meets each declared side too; needs clear_front and a side."
+          },
           "clear_allow": {
             "type": "object",
             "additionalProperties": false,
@@ -979,7 +983,7 @@
                   "properties": {
                     "kind": {
                       "type": "string",
-                      "description": "A furniture kind, matched by family."
+                      "description": "A furniture kind such as bedside_table or chair, matched by family. You can use your own kind. The compiler rejects size, label, rotate, facing, mirror, clear, in, id, at, against, segment, offset, side, centered, anchor, flush, inset, allow, within, any, door, wall, column."
                     }
                   }
                 }
@@ -995,7 +999,7 @@
                   "properties": {
                     "kind": {
                       "type": "string",
-                      "description": "A furniture kind, matched by family."
+                      "description": "A furniture kind such as bedside_table or chair, matched by family. You can use your own kind. The compiler rejects size, label, rotate, facing, mirror, clear, in, id, at, against, segment, offset, side, centered, anchor, flush, inset, allow, within, any, door, wall, column."
                     },
                     "within": {
                       "type": "number",
@@ -1016,7 +1020,7 @@
                   "properties": {
                     "kind": {
                       "type": "string",
-                      "description": "A furniture kind, matched by family."
+                      "description": "A furniture kind such as bedside_table or chair, matched by family. You can use your own kind. The compiler rejects size, label, rotate, facing, mirror, clear, in, id, at, against, segment, offset, side, centered, anchor, flush, inset, allow, within, any, door, wall, column."
                     },
                     "within": {
                       "type": "number",
@@ -1037,12 +1041,28 @@
                   "properties": {
                     "kind": {
                       "type": "string",
-                      "description": "A furniture kind, matched by family."
+                      "description": "A furniture kind such as bedside_table or chair, matched by family. You can use your own kind. The compiler rejects size, label, rotate, facing, mirror, clear, in, id, at, against, segment, offset, side, centered, anchor, flush, inset, allow, within, any, door, wall, column."
                     },
                     "within": {
                       "type": "number",
                       "exclusiveMinimum": 0,
                       "description": "How far (mm) from the piece's back edge it may reach."
+                    }
+                  }
+                }
+              },
+              "corners": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "description": "A furniture kind such as bedside_table or chair, matched by family. You can use your own kind. The compiler rejects size, label, rotate, facing, mirror, clear, in, id, at, against, segment, offset, side, centered, anchor, flush, inset, allow, within, any, door, wall, column."
                     }
                   }
                 }

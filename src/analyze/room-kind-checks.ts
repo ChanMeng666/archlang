@@ -78,9 +78,11 @@ export function outlineInRoomBox(
   return true;
 }
 
-/** As {@link isOpenAir}, but a winter garden, which can have a roof, is not: the overlay checks it for a
- *  missing lining, and a glazed door onto it opens onto a room (`daylight.ts`). */
+/** A winter garden can have a roof, so the overlay checks it for a missing lining. */
 export const isOpenAirForHeadroom = (room: RoomName): boolean => openAir(room, "headroom");
+
+/** The same outdoor names for a window's outlook and the other side of a glazed door. */
+export const isOpenAirForDaylight = (room: RoomName): boolean => openAir(room, "daylight");
 
 /** Does the room read as a garage (or a carport / parking space)? */
 export const isGarage = (room: { label?: string; id: string; uses?: UseKind[] }): boolean =>

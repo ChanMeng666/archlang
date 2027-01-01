@@ -134,6 +134,7 @@ export const ELEMENT_EXPRS: ExpressionRows<AstElement> = {
       if (depth !== undefined) out.push(depth);
       for (const a of s.clear?.[`${zone}Allow`] ?? []) if (a.within !== undefined) out.push(a.within);
     }
+    for (const a of s.clear?.cornersAllow ?? []) if (a.within !== undefined) out.push(a.within);
   },
   dim: (s, out) => {
     // `from`/`to` are placeholders with no source position on the curve form — see the

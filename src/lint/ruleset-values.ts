@@ -15,6 +15,7 @@ import type { Diagnostic } from "../diagnostics.js";
 import { diag } from "../diag.js";
 import { closest } from "../expr.js";
 import { fmt3, MODEL_RANGE_MM } from "../num-format.js";
+import { clusterCut } from "../text-metrics.js";
 import { DEFAULT_RULESET, LINT_PROFILE_NAMES, type LintRuleset, type TableKey } from "./ruleset.js";
 
 /** The ruleset keys typed `number | null`: `null` turns their rule off. */
@@ -157,7 +158,7 @@ const namedAs = (v: unknown): string =>
   typeof v !== "string"
     ? `(${typeof v === "number" ? "a number" : whatItIs(v)}, not a name)`
     : v.length > PROFILE_ECHO_CHARS
-      ? `${JSON.stringify(v.slice(0, PROFILE_ECHO_CHARS))}…`
+      ? `${JSON.stringify(v.slice(0, clusterCut(v, PROFILE_ECHO_CHARS)))}…`
       : JSON.stringify(v);
 
 /** The known name a misspelt one is nearest to, or `null`. */

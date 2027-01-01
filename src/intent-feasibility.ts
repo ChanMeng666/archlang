@@ -82,12 +82,10 @@ export interface InfeasibilityProof {
  * How far a demand must pass its ceiling before it is called a conflict: 0.005 m² per room it
  * counts, plus 0.005 m², the bound of `describe()`'s display rounding (0.01 m²). A plan's rooms
  * and total are judged on figures that can each sit up to that far below the exact area: the
- * eval reads `describe()`'s printed areas, and the intent channel falls back to them for the
- * whole total when any room's exact area does not reproduce its printed one
- * (`exactTotalFloorArea`, `src/intent.ts`). So three bedrooms of exactly 12.004 m² pass a floor
- * of 12.004 while the printed total, 36.00 m², passes a ceiling of 36.005, and calling 36.012
- * above 36.005 a conflict would be false. The slack also covers the float sum: three rooms of
- * 0.1 m² add to 0.30000000000000004. Only the sound direction is lost: a brief within that
+ * intent channel can fall back to the printed total for an inconsistent summary
+ * or an unavailable overlap reading
+ * (`exactTotalFloorArea`, `src/intent.ts`). Keep the conservative allowance
+ * for those readings. Only the sound direction is lost: a brief within that
  * slack of its ceiling is never called impossible.
  */
 const slackMm2 = (rooms: number): bigint => (BigInt(rooms) + 1n) * 5_000n;
