@@ -1190,7 +1190,8 @@ function reserveControl(statement: Statement): void {
   for (const list of lists)
     for (const s of list) {
       if (BUILTIN_REGISTRY.byKind.has(s.kind)) continue;
-      if (statementReads(s) === null) throw new StepLimitSignal({});
+      // One whose expression is only too deep to read has its fields: it is compared, and listed as unknown.
+      if (statementReads(s, undefined, MAX_STATEMENT_DEPTH) === null) throw new StepLimitSignal({});
       for (const children of statementBodies(s)) lists.push(children);
     }
 }

@@ -2982,7 +2982,7 @@ class Parser {
       return node;
     } catch (e) {
       if (!plugin || e instanceof ParseError) throw e;
-      return this.#fail("Invalid plugin statement", t);
+      this.#fail("Invalid plugin statement", t);
     }
   }
 

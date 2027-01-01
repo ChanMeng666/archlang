@@ -457,3 +457,40 @@ it("a plugin that is a class instance with private fields is named too", () => {
   }
   expect(everyReader(SRC, new Box() as unknown as ElementDef)[0]!.hints?.[0]).toContain("The `let` statement");
 });
+
+group("an imperial length, read as drawn and again as written", () => {
+  const src = `plan "P" {
+  wall id=w exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }
+  room id=hall at (0,0) size 4000x3000 label "Hall"
+  box 3ft
+}`;
+  it.each(["parse", "resolve"])("a plugin whose `%s` refuses a fraction still has its plan read", (where) => {
+    const seen: number[] = [];
+    const whole = (at: string, mm: number) => {
+      if (at !== where) return;
+      seen.push(mm);
+      if (!Number.isInteger(mm)) throw new Error("whole millimetres only");
+    };
+    const plugins = [
+      plugin({
+        parse(ctx: any) {
+          const { line } = ctx.eatKeyword("box");
+          const size = ctx.eatNumber();
+          whole("parse", size);
+          return { kind: "box", id: "", line, size };
+        },
+        resolve(n: any, ctx: any) {
+          whole("resolve", n.size);
+          return { kind: "box", id: ctx.id, span: n.span };
+        },
+      }),
+    ];
+    const errorsOf = (r: { diagnostics: { severity: string }[] }) =>
+      r.diagnostics.filter((d) => d.severity === "error");
+    expect(errorsOf(compile(src, { plugins }))).toEqual([]);
+    expect(errorsOf(describe(src, { plugins }))).toEqual([]);
+    expect(lint(src, { plugins }).filter((d) => d.severity === "error")).toEqual([]);
+    expect(seen).toContain(914);
+    expect(seen.some((mm) => !Number.isInteger(mm))).toBe(true);
+  });
+});

@@ -3,6 +3,7 @@
  * Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and `compile()` runs these steps itself (`src/pipeline.ts`).
  */
 import { parse, type ParseResult } from "./parser.js";
+import { StepLimitSignal } from "./expr.js";
 import { link } from "./import.js";
 import { EDIT_ADVICE, type EditAdvice, publishFixes } from "./publish-fixes.js";
 import { resolveAllWith, type PlanResolution, type ResolvedLevel, type ResolvedPlan } from "./ir.js";
@@ -96,8 +97,14 @@ export function readAsWritten<
     { ir, levels, diagnostics },
     (reading) => {
       const { text, world: modules, origin } = readingOf(source, world, reading);
-      const twin = resolveParsed(text, parse(text, registry), registry, modules, resolve);
-      return twin.ir && { res: { ...twin, ir: twin.ir }, origin };
+      try {
+        const twin = resolveParsed(text, parse(text, registry), registry, modules, resolve);
+        return twin.ir && { res: { ...twin, ir: twin.ir }, origin };
+      } catch (e) {
+        // A plugin that took the drawn lengths may throw at the written ones: the drawn reading stands.
+        if (!opts.plugins?.length || e instanceof StepLimitSignal) throw e;
+        return null;
+      }
     },
     // A world of its own is a stage key of its own, so this resolution is shared with nobody.
     () => resolve(plan, registry, worldOver(world)),

@@ -86,16 +86,21 @@ const STATEMENT_EXPRS: ExpressionRows<Statement> = {
  * `clear front|sides <mm>`) were once read here only, outside {@link STATEMENT_EXPRS}, so the
  * LSP's rename and references missed a `let` used in them. They joined the table when the
  * shipped examples first wrote `against <room>.<edge> offset` (PS2.11a), which
- * `test/cursor-exhaustive.test.ts` reads.
+ * `test/cursor-exhaustive.test.ts` reads. `limit` is how deep an expression may nest: a caller that
+ * asks only whether the statement has its fields gives its own.
  */
-export function statementReads(s: Statement, plugin?: ElementDef): StatementReads | null | undefined {
+export function statementReads(
+  s: Statement,
+  plugin?: ElementDef,
+  limit = MAX_NEST_DEPTH,
+): StatementReads | null | undefined {
   if (!plugin && !isPluginStatement(s)) return readRow(STATEMENT_EXPRS, s);
-  if (currentStepSite()) return checkedReads(s, plugin);
-  const result = withStepMeter(0, () => checkedReads(s, plugin));
+  if (currentStepSite()) return checkedReads(s, plugin, limit);
+  const result = withStepMeter(0, () => checkedReads(s, plugin, limit));
   return "value" in result ? result.value : null;
 }
 
-function checkedReads(s: Statement, plugin?: ElementDef): StatementReads | null | undefined {
+function checkedReads(s: Statement, plugin: ElementDef | undefined, limit: number): StatementReads | null | undefined {
   try {
     if (!plugin) {
       if (!hasStatementRow(s.kind)) return undefined;
@@ -112,7 +117,9 @@ function checkedReads(s: Statement, plugin?: ElementDef): StatementReads | null 
       if (s.kind === "let" || s.kind === "assign" || s.kind === "instance" || s.kind === "place") names.add(s.name);
       if (s.kind === "for") names.add(s.varName);
       addStatementIds(s, names as Set<string>, names as Set<string>);
-      return [...names].every((n) => typeof n === "string") && wellFormed(exprs, true) ? { exprs, ids: [] } : null;
+      return [...names].every((n) => typeof n === "string") && wellFormed(exprs, limit, true)
+        ? { exprs, ids: [] }
+        : null;
     }
     if (!plugin.reads) return undefined;
     const r = plugin.reads(s as AstElement);
@@ -122,7 +129,8 @@ function checkedReads(s: Statement, plugin?: ElementDef): StatementReads | null 
     const ids = r.ids ?? [];
     chargeSteps((Array.isArray(r.exprs) ? r.exprs.length : 0) + (Array.isArray(ids) ? ids.length : 0));
     const exprs = [...new Set(r.exprs.filter((e) => e !== undefined))];
-    if (Array.isArray(ids) && ids.every((i) => typeof i === "string") && wellFormed(exprs)) return { exprs, ids };
+    if (Array.isArray(ids) && ids.every((i) => typeof i === "string") && wellFormed(exprs, limit))
+      return { exprs, ids };
   } catch (e) {
     // The plan's budget ran out: that is the resolution's to report, not a malformed `reads`.
     if (e instanceof StepLimitSignal) throw e;
@@ -140,14 +148,14 @@ function checkedReads(s: Statement, plugin?: ElementDef): StatementReads | null 
  * charged to the step meter (RM9.287). A throw while checking is the caller's to catch. Spans are the
  * editor's to check (`src/lsp.ts`): nothing else reads a plugin expression's span.
  */
-function wellFormed(exprs: readonly unknown[], allowSharing = false): boolean {
+function wellFormed(exprs: readonly unknown[], limit: number, allowSharing = false): boolean {
   const seen = new Set<unknown>();
   // The same tree height as a parsed expression, including the leaf. Every
   // reader (including references and rename) receives the whole tree or none.
   let depth = 0;
   const ok = (e: Expr): boolean => {
     chargeSteps(1);
-    if (depth >= MAX_NEST_DEPTH || seen.has(e) || typeof e?.t !== "string") return false;
+    if (depth >= limit || seen.has(e) || typeof e?.t !== "string") return false;
     seen.add(e);
     // The lists read before the children: a string's parts and a function literal's parameters,
     // each charged by its length before it is walked or copied.
