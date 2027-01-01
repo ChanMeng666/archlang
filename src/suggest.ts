@@ -1049,7 +1049,7 @@ function suggestStorey(
           if (!c.host.arc && c.host.thickness / 2 > tol && reached.length > 1) return;
           let id: string | undefined = touching[0] ?? reached[0];
           if (id === undefined && run.arc) {
-            chargeSteps(corners + wallSegs.length);
+            // It pays for its own reads of the rooms and walls.
             id = arcWindowRoom(c, roomRects, tol, wallSegs, chargeSteps) ?? undefined;
           }
           if (id !== room.id) return;

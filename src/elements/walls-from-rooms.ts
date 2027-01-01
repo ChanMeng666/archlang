@@ -273,7 +273,7 @@ export const wallsFromRooms: ElementDef = {
         const onEdge = r.picks ? openOneEdge(r.picks, r.clause!, clauses, pairs, tExt, tInt, ctx) : [];
         const d: Diagnostic = {
           severity: "error",
-          ...refusalText(r, onEdge),
+          ...refusalText(r, onEdge, r.rooms.length < set.length),
           code: r.code,
           span: clause?.span ?? n.span,
         };
@@ -799,13 +799,16 @@ function openOneEdge(
 function refusalText(
   r: { code: string; rooms: string[]; why: string },
   onEdge: readonly string[],
+  others: boolean,
 ): { message: string; hints: string[] } {
   switch (r.code) {
     case "E_ROOM_NOT_RECTANGLE":
       return {
         message: `\`walls from rooms\` derives walls from rectangular or rectilinear rooms only: ${r.why}`,
         hints: [
-          `Leave the room out with \`except ${r.rooms.join(" ")}\` and draw its walls by hand, or split it into rectangles.`,
+          others
+            ? `Leave the room out with \`{ except ${r.rooms.join(" ")} }\` and draw its walls by hand.`
+            : "Replace the statement with a wall round the room: `except` would leave no room to derive walls from.",
         ],
       };
     case "E_ROOMS_OVERLAP":
@@ -818,6 +821,9 @@ function refusalText(
         message: `\`walls from rooms\` needs the rooms to tile one connected floor: ${r.why}`,
         hints: [
           "Write the leftover floor (a corridor, a lobby) as a room of its own, so every part of the floor belongs to a room and the rooms meet edge to edge.",
+          ...(r.why.includes("a hole must")
+            ? ["For a courtyard, cover the whole hole, out to the wall centrelines, with an `outdoor` surface."]
+            : []),
           // Only where a whole part can be left out (RM9.33): `except` mends no hole and no pinch.
           ...(r.why.includes("separate parts")
             ? [

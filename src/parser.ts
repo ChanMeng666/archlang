@@ -33,7 +33,6 @@ import type {
   StripNode,
   StripRoomChild,
   TitleNode,
-  UseKind,
   WhileNode,
   ZoneNode,
 } from "./ast.js";
@@ -89,7 +88,7 @@ import { fnv1a } from "./hash.js";
 import { idToken } from "./identity.js";
 import type { ElementDef, ParseCtx, Registry } from "./registry.js";
 import { BUILTIN_REGISTRY, pluginDefOf } from "./registry.js";
-import { floorClause, roomUsesExpected, roomUsesOutdoorHint } from "./elements/room.js";
+import { floorClause, readUses, roomUsesOutdoorHint } from "./elements/room.js";
 import {
   missingClause,
   readClauses,
@@ -3459,16 +3458,8 @@ class Parser {
         word: "uses",
         rank: 2,
         read: (keep) => {
-          this.#next();
-          const uses: UseKind[] = [];
-          while (this.#peek().type === "ident" && USE_SET.has(this.#peek().value)) {
-            uses.push(this.#next().value as UseKind);
-          }
-          if (uses.length === 0)
-            this.#fail(roomUsesExpected(this.#peek().value || undefined, this.#peek().type), undefined, {
-              near: USE_KINDS,
-            });
-          if (keep) tail.uses = uses;
+          const uses = readUses(this.#ctx, (msg) => this.#fail(msg, undefined, { near: USE_KINDS }));
+          if (keep && uses) tail.uses = uses;
         },
       },
       floorClause(this.#ctx, 3, floor),
