@@ -119,7 +119,12 @@ const ELEMENT_DOCS: Readonly<Record<ElementKind, Required<Pick<ElementDef, "doc"
         optional: true,
         doc: "Which way the panel travels to open (sliding family only), along the wall's direction.",
       },
-      { name: "open", type: "number", optional: true, doc: "How far the panel is drawn open, 0–1 (default 0.5)." },
+      {
+        name: "open",
+        type: "number",
+        optional: true,
+        doc: "How far the panel is drawn open, 0–1 (sliding family only; default 0.5).",
+      },
       {
         name: "lift",
         type: "standard|high <mm>|vertical",
@@ -160,8 +165,18 @@ const ELEMENT_DOCS: Readonly<Record<ElementKind, Required<Pick<ElementDef, "doc"
     doc: "A furniture item: an outlined rectangle with an optional label.",
     params: [
       { name: "category", type: "name", doc: "Furniture category, e.g. bed or sofa." },
-      { name: "at", type: "point", doc: "Top-left corner (x, y) in mm." },
-      { name: "size", type: "WxH", doc: "Width × height in mm." },
+      {
+        name: "at",
+        type: "point",
+        optional: true,
+        doc: "Top-left corner (x, y) in mm, unless `against` or `in` places the piece.",
+      },
+      {
+        name: "size",
+        type: "WxH",
+        optional: true,
+        doc: "Width × height in mm; a catalogued category has a default footprint.",
+      },
       { name: "label", type: "string", optional: true, doc: "Label (supports {interpolation})." },
     ],
   },

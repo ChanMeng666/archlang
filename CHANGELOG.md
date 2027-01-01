@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Editor completion keeps the room and wall ids on the statement after a door
+  that ends with `swing in`. It offers a function's parameters while you type
+  the body, and another room inside `around [a …]` and `except a …`. Inside a
+  `component`, `level`, `strip`, loop or condition it offers only statements
+  that can stand there. `paper`, `legend`, `site`, `notes`, `keep` and `expect`
+  now have completion and hover help. Hover and Go to definition no longer take
+  the `x` of an unfinished `1500x` for a parameter named `x`. Hover says that only
+  the sliding family of doors takes `open`, and that a piece of furniture may
+  omit `at` and `size`.
 - **Behaviour change.** `lint` and design brief checks now use measured floor
   areas for rectangles, polygons, curved rooms and rooms found from walls.
   A room or total that rounds to a minimum or maximum can still miss it.

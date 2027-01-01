@@ -41,6 +41,7 @@ import {
 } from "./lsp-scope.js";
 import { diagnosticToJson, type DiagnosticJson } from "./diagnostic-json.js";
 import { rankFixes } from "./fix-apply.js";
+import { BODY_CLAUSES } from "./elements/walls-from-rooms.js";
 import { FIXTURE_CATEGORIES, hasFixtureGlyph } from "./elements/fixtures-glyphs.js";
 import { canonicalFixture } from "./elements/fixture-families.js";
 import { defaultFootprint, fixtureSpec } from "./fixtures-catalog.js";
@@ -75,6 +76,12 @@ const SETTING_KW: Record<string, string> = {
   let: "Bind a value or define a value-function: `let NAME = …` / `let f(a) = …`.",
   component: "Define a reusable parameterised sub-plan.",
   import: 'Import components from a module: `import "lib.arch": a, b`.',
+  paper: "The sheet the drawing is issued on, e.g. `paper A3 landscape`. Annotations then keep one size on paper.",
+  legend: "Draw a table of the hatches, wall statuses, window kinds and zone colours the plan uses.",
+  site: "The plot: `site { street south boundary (0,0) (20000,0) (20000,15000) (0,15000) }`.",
+  notes: 'General notes, numbered in a table on the sheet: `notes "Check sizes on site"`.',
+  keep: "A relation to hold as the plan changes, e.g. `keep align hall.top bath.top`.",
+  expect: 'Accept one lint warning on the next element: `expect W_ROOM_TOO_SMALL reason "Meter cupboard"`.',
 };
 const CONTROL_KW: Record<string, string> = {
   zone: 'Group statements in `zone wing "Wing" { … }`. Use `fill "#b9d9fa"` before the body for outdoor surfaces.',
@@ -266,6 +273,22 @@ function visible(a: Analysis, i: number, caret: number, offset = caret): boolean
 
 const scopeSize = (b: Binding): number => (b.scope ? b.scope.end - b.scope.start : Infinity);
 
+/** Whether the `x` at token `i` is a size's sign: two values never stand side by side, so an `x` after one
+ *  (`1500x`, `w x`) is no name (RM9.931). */
+function isSizeSign(a: Analysis, i: number): boolean {
+  // In a run of `x`, every second one is a sign: count back to the word before the run.
+  let first = i;
+  while (isIdentTok(a.tokens[first - 1], "x")) first--;
+  const before = a.tokens[first - 1];
+  if (!isIdentTok(a.tokens[i], "x") || !before) return false;
+  const value =
+    ["number", "rparen", "rbracket"].includes(before.type) ||
+    (before.type === "ident" &&
+      !RECOVERY_PREFIXES.has(before.value) &&
+      a.bindings.some((b) => b.name === before.value));
+  return (i - first) % 2 === (value ? 0 : 1);
+}
+
 /** What the word at `offset` means, to show it. In text that was not read (a statement being typed),
  *  the binding of its name in the innermost block around it; an id is still none. */
 function bindingAt(a: Analysis, source: string, offset: number): Occurrence | undefined {
@@ -274,6 +297,7 @@ function bindingAt(a: Analysis, source: string, offset: number): Occurrence | un
   const tok = nameAt(a.tokens, source, offset);
   if (!tok) return undefined;
   const i = tokenFrom(a.tokens, tok.start);
+  if (isSizeSign(a, i)) return undefined;
   if (a.tokens[i - 1]?.type === "equals" && isIdentTok(a.tokens[i - 2], "id")) return undefined;
   let to: Binding | undefined;
   for (const [index, b] of a.bindings.entries())
@@ -373,6 +397,15 @@ export function hover(source: string, offset: number, registry: Registry = BUILT
       return { contents: `**in** — ${doc}`, span };
     }
   }
+  // `legend` and `site` are common names and values too: explain a statement's word only where it can begin one.
+  if (STATEMENTS.has(word)) {
+    const i = tokenFrom(a.tokens, tok.start);
+    const [prev, next] = [a.tokens[i - 1], a.tokens[i + 1]];
+    if (next?.type === "equals" || (next?.type === "lparen" && word !== "for" && word !== "if" && word !== "while"))
+      return null;
+    if (prev && prev.type !== "string" && (VALUE_PREFIXES.has(prev.value) || isNamed(a.tokens, i, NAMING))) return null;
+    if (prev?.line === tok.line && isIdentTok(prev) && RECOVERY_PREFIXES.has(prev.value)) return null;
+  }
   if (Object.hasOwn(SETTING_KW, word)) return { contents: `**${word}** — ${SETTING_KW[word]}`, span };
   if (Object.hasOwn(CONTROL_KW, word)) return { contents: `**${word}** — ${CONTROL_KW[word]}`, span };
   if (isBuiltin(word) && a.tokens[tokenFrom(a.tokens, tok.end)]?.type === "lparen")
@@ -431,7 +464,13 @@ function furniturePrefixes(tokens: Token[], getPlan: () => PlanNode | undefined)
             const t = tokens[i]!;
             if (!isIdentTok(t, "furniture")) continue;
             const prev = tokens[i - 1];
-            if (t.start === s.span.start || !prev || prev.type === "string" || !RECOVERY_PREFIXES.has(prev.value))
+            if (
+              t.start === s.span.start ||
+              !prev ||
+              prev.type === "string" ||
+              !RECOVERY_PREFIXES.has(prev.value) ||
+              (isIdentTok(prev, "in") && !isNamed(tokens, i, NAMING))
+            )
               starts.add(t.start);
           }
         }
@@ -541,7 +580,7 @@ function zoneFillItem(
       // A broken outer header can swallow a whole block. Fall back to the line boundary
       // only if the error contains the opener. Even then, `between` or `and` can name a room.
       if (stmt?.kind !== "error" || !stmt.span || !open || stmt.span.start >= open.start) return;
-      if (before.line === zone.line || (before.type === "ident" && NAMING.has(before.value))) return;
+      if (before.line === zone.line || isNamed(tokens, id - 1, NAMING)) return;
     }
   }
   const clause = 'fill "#b9d9fa"';
@@ -734,11 +773,28 @@ const OPERATORS = new Set(exprContinuations(true));
 const VALUE_PREFIXES = new Set(["=", "(", ",", "!", ...OPERATORS]);
 const NAME_PREFIXES = new Set(["datum", "let", "for", "if", "while", "in", "on", "against", "place"]);
 
+/** Whether the word at `i` is the name or value the word before it takes: `on <wall>`, `in <room>`. The
+ *  `in` of a door's `swing in` takes none, so what follows it begins a clause or a statement (RM9.931).
+ *  A loop variable, a category and an id can be called `swing` too. */
+function isNamed(tokens: Token[], i: number, prefixes: ReadonlySet<string>): boolean {
+  const before = tokens[i - 1];
+  if (before?.type !== "ident" || !prefixes.has(before.value)) return false;
+  if (before.value !== "in" || !isIdentTok(tokens[i - 2], "swing")) return true;
+  const lead = tokens[i - 3];
+  return (
+    lead?.type === "equals" ||
+    isIdentTok(lead, "for") ||
+    isIdentTok(lead, "furniture") ||
+    isIdentTok(tokens[idAt(tokens, i - 5) - 3], "furniture")
+  );
+}
+
 /** An unfinished declaration can lack its name, number or parameter list.
  * Exclude uses as values, including `if level - 1`, but keep negative storeys. */
 function idHeader(tokens: Token[], i: number): boolean {
   const prev = tokens[i - 1];
-  if (prev && prev.type !== "string" && (VALUE_PREFIXES.has(prev.value) || NAME_PREFIXES.has(prev.value))) return false;
+  if (prev && prev.type !== "string" && (VALUE_PREFIXES.has(prev.value) || isNamed(tokens, i, NAME_PREFIXES)))
+    return false;
   const next = tokens[i + 1]!;
   if (next.type === "minus" && isIdentTok(tokens[i], "level") && tokens[i + 2]?.type === "number") return true;
   return next.type === "string" || (next.type !== "equals" && next.type !== "lparen" && !OPERATORS.has(next.value));
@@ -928,7 +984,7 @@ function referenceHead(
       before?.type === "equals" ||
       isIdentTok(before, "for") ||
       closesFurniturePrefix(i - 1) ||
-      (before?.type === "ident" && NAMING.has(before.value))
+      isNamed(tokens, i, NAMING)
     )
       continue;
     if (REFERENCE_HEADS.has(t.value)) return { at: i, placed };
@@ -982,6 +1038,15 @@ function referenceSlot(
   }
 }
 
+/** The `around` or `except` whose list of rooms goes on after the token at `anchor`, or undefined. A
+ *  bracket ends the list of `around`; that of `except` ends at the body's next clause or its line. */
+function roomList(tokens: Token[], anchor: number): number | undefined {
+  let i = anchor;
+  while (isIdentTok(tokens[i]) && !(BODY_CLAUSES as readonly string[]).includes(tokens[i]!.value)) i--;
+  if (tokens[i]?.type === "lbracket") return isIdentTok(tokens[i - 1], "around") ? i - 1 : undefined;
+  return i < anchor && isIdentTok(tokens[i], "except") && tokens[i]!.line === tokens[anchor]!.line ? i : undefined;
+}
+
 /**
  * The completion list of a reference slot (see {@link referenceSlot}): the room and wall ids this
  * file declares where the cursor can see them (a `component` or `level` body its own, the plan its
@@ -1004,10 +1069,11 @@ function referenceItems(
   let start = next?.end === offset && (next.type === "comma" || next.type === "lparen") ? anchor + 1 : anchor;
   while (tokens[start]?.type === "comma" && tokens[start - 1]?.type === "ident") start -= 2;
   const list = tokens[start]?.type === "lparen" && isIdentTok(tokens[start - 1], "wall");
-  const selector = list ? start - 1 : anchor;
+  const rooms = list ? undefined : roomList(tokens, anchor);
+  const selector = list ? start - 1 : (rooms ?? anchor);
   const t = tokens[selector];
   if (t?.type !== "ident") return null;
-  const wrapped = !list && /[\r\n]/.test(source.slice(t.end, offset));
+  const wrapped = !list && rooms === undefined && /[\r\n]/.test(source.slice(t.end, offset));
   if (wrapped && !(["against", "on", "and"].includes(t.value) && next?.type === "ident" && inTok(next, offset)))
     return null;
   let head = referenceHead(tokens, selector, closesFurniturePrefix);
@@ -1023,7 +1089,11 @@ function referenceItems(
   const relational = ["right-of", "left-of", "below", "above"].includes(t.value);
   const own = relational ? names.find((d) => d.what === "room" && d.at === head.at)?.name : undefined;
   const exclude = t.value === "and" ? tokens[selector - 1]?.value : own;
-  const visible = names.filter((d) => d.scope === scope && !(d.what === "room" && d.name === exclude));
+  const listed = new Set([
+    exclude,
+    ...tokens.slice(selector + 1, rooms === undefined ? 0 : anchor + 1).map((r) => r.value),
+  ]);
+  const visible = names.filter((d) => d.scope === scope && !(d.what === "room" && listed.has(d.name)));
   const of = (what: Declared["what"]): CompletionItem[] =>
     visible
       .filter((d) => d.what === what)
@@ -1072,6 +1142,55 @@ function textAt(tokens: Token[], offset: number): "text" | "expr" | null {
   if (raw.includes("#", start) && lex(raw.slice(start), true).comments.at(-1)?.span.end === raw.length - start)
     return "text";
   return "expr";
+}
+
+/**
+ * The words that begin a statement at `offset`, asked of the parser (RM9.931): two words no statement
+ * begins with stand there instead, and the error on the first says what would have been read. Undefined at
+ * plan level, where every statement begins, and where no statement begins or the parser does not say.
+ */
+function statementsAt(
+  source: string,
+  tokens: Token[],
+  anchor: number,
+  offset: number,
+  blocks: number[],
+  registry: Registry,
+): ReadonlySet<string> | undefined {
+  if (blocks.length < 2) return undefined;
+  const typed = tokens[anchor + 1];
+  const [start, end] = typed?.type === "ident" && inTok(typed, offset) ? [typed.start, typed.end] : [offset, offset];
+  const { diagnostics } = parseUnmemoised(`${source.slice(0, start)} _ _ ${source.slice(end)}`, registry);
+  const d = diagnostics.find((d) => d.expected && (d.expectedAt ?? d.span?.start) === start + 1);
+  const words = d?.expectedMore ? undefined : d?.expected;
+  return words?.includes("room") ? new Set(words) : undefined;
+}
+
+/** The parameters of the value function whose body is being typed at `anchor`: until its first value is
+ *  complete the parser keeps no `let` to read them from (RM9.931). */
+function bodyParams(tokens: Token[], anchor: number, offset: number, source: string): Binding[] {
+  let i = anchor;
+  const own = new Set<number>();
+  for (; i >= 0 && !isIdentTok(tokens[i], "let"); i--) if (isIdentTok(tokens[i])) own.add(i);
+  const name = tokens[i + 1];
+  if (i < 0 || !isIdentTok(name) || tokens[i + 2]?.type !== "lparen") return [];
+  const params: Token[] = [];
+  let j = i + 3;
+  for (; isIdentTok(tokens[j]); j += tokens[j + 1]?.type === "comma" ? 2 : 1) params.push(tokens[j]!);
+  if (tokens[j]?.type !== "rparen" || tokens[j + 1]?.type !== "equals" || anchor <= j) return [];
+  const names = params.map((p) => p.value);
+  // A later statement's word ends the body, and so does a line break after a whole value.
+  for (const k of own)
+    if (k > j && !names.includes(tokens[k]!.value) && !["if", "else"].includes(tokens[k]!.value))
+      if (STATEMENTS.has(tokens[k]!.value) || BUILTIN_REGISTRY.byKeyword.has(tokens[k]!.value)) return [];
+  const last = tokens[anchor]!;
+  if (!VALUE_PREFIXES.has(last.value) && source.slice(last.end, offset).includes(sourceLineBreak(source))) return [];
+  return params.map((p) => ({
+    name: p.value,
+    nameSpan: { start: p.start, end: p.end },
+    kind: "param",
+    detail: `parameter ${p.value} of ${name!.value}`,
+  }));
 }
 
 /**
@@ -1175,18 +1294,23 @@ export function completion(
   // statement body has its own scope. Its opener stays in the tree even at an unfinished EOF.
   const block = a && scope && scope.blocks.length > 1 ? nodeAt(a.plan, scope.open.start) : undefined;
   const nested = block && (block.component || block.path.some((s) => statementBodies(s).length > 0));
-  for (const kw of Object.keys(SETTING_KW)) {
-    if ((kw === "height" || kw === "level" || kw === "strip") && nested) continue;
-    items.push({ label: kw, kind: "keyword", doc: SETTING_KW[kw] });
-  }
-  for (const kw of Object.keys(CONTROL_KW)) items.push({ label: kw, kind: "keyword", doc: CONTROL_KW[kw] });
+  const starts = text ? undefined : statementsAt(source, tokens, anchor, offset, scope?.blocks ?? [], registry);
+  // `else` and a loop's `in` begin no statement, and `sheet text` is the plan's alone.
+  // A strip reads `strip` only to refuse it.
+  const begins = (word: string): boolean =>
+    !((nested || starts) && (word === "height" || word === "level" || word === "strip")) &&
+    (!starts || starts.has(word) || (!STATEMENTS.has(word) && word !== "sheet"));
+  const docs: Record<string, string> = { ...SETTING_KW, ...CONTROL_KW };
+  for (const kw of new Set([...Object.keys(docs), ...STATEMENT_STARTS]))
+    if (begins(kw)) items.push({ label: kw, kind: "keyword", doc: docs[kw] });
   for (const def of registry.order)
-    items.push({
-      label: def.keyword,
-      kind: "element",
-      detail: elementSignature(def.keyword, def.params),
-      doc: def.doc,
-    });
+    if (!starts || starts.has(def.keyword))
+      items.push({
+        label: def.keyword,
+        kind: "element",
+        detail: elementSignature(def.keyword, def.params),
+        doc: def.doc,
+      });
   for (const [name, sig] of Object.entries(BUILTIN_SIGS)) items.push({ label: name, kind: "function", detail: sig });
 
   if (a) {
@@ -1197,6 +1321,7 @@ export function completion(
       const previous = locals.get(b.name);
       if (!previous || scopeSize(b) < scopeSize(previous)) locals.set(b.name, b);
     }
+    for (const b of bodyParams(tokens, anchor, offset, source)) locals.set(b.name, b);
     for (const b of locals.values()) {
       const kind: CompletionKind = b.kind === "component" ? "component" : b.kind === "fn" ? "function" : "variable";
       items.push({ label: b.name, kind, detail: b.detail });
