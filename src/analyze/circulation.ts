@@ -227,6 +227,9 @@ export interface BlockedRoom {
    * resolution. That is the only case the diagnostic calls a seal.
    */
   widestWayInMm: number;
+  /** The stairs and lifts, by id, that close the door from outside, where the furniture is not what seals the
+   *  room. Absent otherwise. */
+  runs?: string[];
 }
 
 const radiusStep = (cell: number): number => Math.max(1, Math.round(cell / 2));
@@ -409,6 +412,34 @@ export function computeCirculation(
   };
 
   /**
+   * The rooms a stair or lift at an entrance seals, of the candidates furniture alone does not ({@link Nav}'s
+   * `closedBy`): reached once those runs are gone. One more grid, only for a plan with such an entrance.
+   */
+  const runsSealed = (cand: number[], known: ReadonlySet<string>, runs: readonly string[]): Set<string> | null => {
+    const left = cand.filter((ri) => !known.has(rooms[ri]!.id));
+    if (left.length === 0 || runs.length === 0) return new Set();
+    const control = buildNav(
+      rooms,
+      walls,
+      doors,
+      openings,
+      [],
+      verticals.filter((v) => !runs.includes(v.id)),
+      voids,
+      access,
+      tol,
+      bodyRadiusMm,
+      shafts,
+      undefined,
+      stats,
+      share.deadEnds,
+    );
+    if (control.kind === "none") return null;
+    const reach = reachableFromAny(control.g, control.sources);
+    return new Set(left.filter((ri) => control.roomCells[ri]!.some((k) => reach[k])).map((ri) => rooms[ri]!.id));
+  };
+
+  /**
    * The widest way in to each sealed room — see {@link BlockedRoom.widestWayInMm}.
    * One descending ladder shared by every blocked room, so the cost is bounded by the
    * ladder (at most six grids at the default radius, including a point) rather than multiplied by the rooms,
@@ -423,6 +454,27 @@ export function computeCirculation(
     const pending = new Set(ids);
     const found = new Map<string, number>();
     const step = radiusStep(cell);
+    /** The rooms walked to from the floor past an entrance a body of this grid's size does not fit through:
+     *  the width left there is known exactly, so no smaller body has to be tried. */
+    const pastTight = (nv: Exclude<Nav, { kind: "none" }>): void => {
+      if (nv.tight.length === 0) return;
+      chargeSteps(2 * nv.g.free.length + pending.size);
+      const widest = widestBottleneck(
+        nv.g,
+        nv.tight.flatMap((t) => t.cells),
+        nv.tight.flatMap((t) => t.cells.map(() => t.clear)),
+      );
+      for (const id of pending) {
+        let best = 0;
+        for (const k of nv.roomCells[indexOf.get(id)!]!) best = Math.max(best, widest[k]!);
+        if (best > 0) found.set(id, Math.max(found.get(id) ?? 0, Math.min(best, caps?.get(id) ?? Infinity)));
+      }
+    };
+    const settle = (r: number): void => {
+      for (const id of pending) if ((found.get(id) ?? 0) >= 2 * (r - step)) pending.delete(id);
+    };
+    pastTight(nav);
+    settle(bodyRadiusMm);
     for (let next = bodyRadiusMm; next > 0 && pending.size > 0; ) {
       const r = Math.max(0, next - step);
       next = r;
@@ -446,7 +498,11 @@ export function computeCirculation(
         share.deadEnds,
       );
       if (nv.kind === "none") return null;
-      if (nv.kind === "empty") continue;
+      pastTight(nv);
+      if (nv.kind === "empty") {
+        settle(r);
+        continue;
+      }
       // A wider door elsewhere might itself be blocked. Read the widths of the entrances
       // and carved thresholds actually used, just as for a full-size walk.
       const widest = widestBottleneck(nv.g, nv.sources, nv.sourceClear);
@@ -503,10 +559,18 @@ export function computeCirculation(
   };
 
   // A partial search cannot establish that even a point is blocked.
-  const sealed = furnitureSealed(blockedCandidates(nav));
+  const candidates = blockedCandidates(nav);
+  const sealed = furnitureSealed(candidates);
   if (!sealed) return null;
-  const blocked = measureWaysIn(sealed, nav.g.cell);
+  const closedBy = nav.closedBy;
+  const byRuns = runsSealed(candidates, new Set(sealed), closedBy);
+  if (!byRuns) return null;
+  const blocked = measureWaysIn(
+    rooms.flatMap(({ id }) => (sealed.includes(id) || byRuns.has(id) ? [id] : [])),
+    nav.g.cell,
+  )?.map((b) => (byRuns.has(b.roomId) ? { ...b, runs: closedBy } : b));
   if (!blocked) return null;
+  sealed.push(...byRuns);
   if (nav.kind === "empty") {
     const unmeasured = classifyUnmeasured(nav, new Set(), new Set(sealed));
     return {

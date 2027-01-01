@@ -253,6 +253,7 @@ const lineOf = (e: ResolvedElement): WallLike => e as unknown as WallLike;
 function barriers(
   ir: ResolvedPlan,
   spend: (n: number) => boolean,
+  onWater: (p: Point) => boolean,
 ): { segs: Seg[]; jambs: Set<string>; ways: Array<{ at: Point; r: number }> } | null {
   const lines: Array<{ el: WallLike; thickness: number; wall: boolean }> = ir.walls.map((w) => ({
     el: w,
@@ -296,8 +297,10 @@ function barriers(
     if (e.kind !== "door" && e.kind !== "opening") continue;
     const c = e as RDoor | ROpening;
     if (!c.host) continue;
-    const { onPlus, onMinus } = doorwaySides(c, onFloor);
+    const { onPlus, onMinus, plus, minus } = doorwaySides(c, onFloor);
     if (onPlus || onMinus) continue;
+    // A gate onto water leads nowhere, so the wall stands shut there, as `egress` reads it (RM9.777).
+    if (onWater(plus) || onWater(minus)) continue;
     if (!spend(segs.length)) return null;
     ways.push({ at: c.at, r: c.width / 2 });
     const host = c.host.wallId;
@@ -435,7 +438,8 @@ function closedRegions(ir: ResolvedPlan, surfaces: readonly Surface[]): Regions 
   // wall's, which way is out), stair and lift reads, and the surfaces every door does.
   if (!spend(edges + lines + (4 * ways + verticals.length) * corners + 2 * ways * edges)) return none;
 
-  const built = barriers(ir, spend);
+  const isWater = (t: number | undefined): boolean => t !== undefined && !groundWalkable(surfaces[t]!.o.surface);
+  const built = barriers(ir, spend, (p) => isWater(topmost(surfaces, p)));
   if (!built) return none;
   let bars = built.segs;
   const idle: Array<{ gate: RFurniture; offset: number }> = [];
@@ -461,7 +465,6 @@ function closedRegions(ir: ResolvedPlan, surfaces: readonly Surface[]): Regions 
   const degree = new Map<string, number>();
   for (const s of bars) for (const p of [s.a, s.b]) degree.set(cornerKey(p), (degree.get(cornerKey(p)) ?? 0) + 1);
   const loose = (p: Point) => degree.get(cornerKey(p)) === 1 && !built.jambs.has(cornerKey(p));
-  const isWater = (t: number | undefined): boolean => t !== undefined && !groundWalkable(surfaces[t]!.o.surface);
   const sides = (a: Point, b: Point) => {
     const len = Math.hypot(b.x - a.x, b.y - a.y);
     const [nx, ny] = [(-(b.y - a.y) / len) * SIDE_MM, ((b.x - a.x) / len) * SIDE_MM];
