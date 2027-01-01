@@ -31,7 +31,6 @@
  * disagree about which way a window looks.
  */
 
-import { openingContact } from "../../analyze/connector-facts.js";
 import { roomUses } from "../../analyze/room-uses.js";
 import { windowServesRoom } from "../../analyze/connector-checks.js";
 import type { Diagnostic } from "../../diagnostics.js";
@@ -76,7 +75,7 @@ export const roomNotEquatorFacing: LintRule = {
         return (
           isHabitable(r) &&
           rect &&
-          (ctx.windows.some((w) => openingContact(w, rect, ctx.roomRects, ctx.rules.tolMm)) ||
+          (ctx.windows.some((w) => windowServesRoom(w, r.id, ctx.roomRects, ctx.rules.tolMm, ctx.wallSegs)) ||
             otherLightOf(ctx).glazedDoors.has(r.id))
         );
       });

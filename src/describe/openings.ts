@@ -10,7 +10,7 @@ import type { RDoor, ROpening, RWindow } from "../ir.js";
 import { relationText } from "../opening-relation.js";
 import { connectorConnection, type RoomBox } from "../analyze.js";
 import { reportedSpaces } from "../analyze/access-graph.js";
-import { arcWindowRoom, roomsAtOpening } from "../analyze/connector-facts.js";
+import { mainRoom, roomsOfWindow } from "../analyze/connector-facts.js";
 import type { WallSegment } from "../geometry.js";
 import { openingFacing, toCompass } from "../site.js";
 import { atMicron } from "../datum.js";
@@ -71,7 +71,7 @@ export function doorSummaries(
 
 /**
  * One summary per window. `segs` is the storey's lazily-built wall segments (read only for a window
- * on an arc edge); `planCenter` and `northTurns` are the facing inputs `summarize` computes once.
+ * on an arc edge); `outdoors` says which rooms are open to the sky; `planCenter` and `northTurns` are the facing inputs `summarize` computes once.
  */
 export function windowSummaries(
   windowEls: readonly RWindow[],
@@ -81,16 +81,14 @@ export function windowSummaries(
   planCenter: Point,
   northTurns: 0 | 1 | 2 | 3,
   segs: () => WallSegment[],
+  outdoors?: (id: string) => boolean,
 ): WindowSummary[] {
   return windowEls.map((w) => {
-    const { touching, reached } = roomsAtOpening(w, roomRects, tol);
-    const edgeRoom = touching[0] ?? reached[0] ?? null;
-    // A window on an arc edge no room touches is attributed from the shape (`windowRoom`'s rule
-    // in analyze.ts, PS0.12). Its facing is asked exactly as before, of the edge room only.
-    const room =
-      edgeRoom ??
-      (w.host?.arc ? arcWindowRoom({ at: w.at, width: w.width, host: w.host }, roomRects, tol, segs()) : null);
-    const box = edgeRoom ? (roomRects.get(edgeRoom) ?? null) : null;
+    const { ids, edge } = roomsOfWindow(w, roomRects, tol, segs);
+    const room = mainRoom(w, ids, roomRects, tol, outdoors) ?? null;
+    // The facing is asked of a room whose edge the window is on, never of one only the shape of an
+    // arc gives it (PS0.12).
+    const box = edge && room !== null ? roomRects.get(room)! : null;
     const facingPage = openingFacing(w, box, planCenter, roomRects, tol);
     return {
       id: w.id,

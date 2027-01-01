@@ -31,9 +31,10 @@ import type { CompassWord, Hemisphere, SiteNode } from "./ast.js";
 import type { Point } from "./ast.js";
 import type { BBox, RoomBox } from "./analyze.js";
 import { pointOnRoomEdge } from "./analyze.js";
-import { openingFacePoint } from "./analyze/connector-facts.js";
+import { frontage, openingFacePoint } from "./analyze/connector-facts.js";
 import { onFace, openingSides } from "./analyze/connectors.js";
 import type { RWindow } from "./ir.js";
+import { normal, segmentDirAt } from "./geometry.js";
 import { LETTERS_CW, toCompass as d4ToCompass } from "./algebra/d4.js";
 import { actOnLetter, D4_HALF_TURN } from "./algebra/d4-letters.js";
 import { pure } from "./pure.js";
@@ -157,11 +158,12 @@ function normalFacing(x: number, y: number): CompassLetter {
   return Math.abs(y) >= Math.abs(x) - 1e-6 ? (y < 0 ? "N" : "S") : x < 0 ? "W" : "E";
 }
 
-/** The outward direction is opposite the crossing into this room. On a
- *  thick wall the closest side of a rectangle may be a different wall.
- *  Keep the original probe for a bay that touches no edge. */
+/** The outward direction is opposite the crossing into this room, read across
+ *  the opening's own wall: first on a thick wall's face, then along the clear
+ *  span. Keep the original probe for a room on neither side or on both,
+ *  and for a bay that touches no edge. */
 export function openingFacing(
-  w: Pick<RWindow, "at" | "host">,
+  w: Pick<RWindow, "at" | "width" | "host">,
   room: RoomBox | null,
   planCenter: Point,
   rooms: Map<string, RoomBox>,
@@ -169,6 +171,11 @@ export function openingFacing(
 ): CompassLetter {
   const p = room && openingFacePoint(w, room, rooms, tol);
   if (p) return normalFacing(w.at.x - p.x, w.at.y - p.y);
+  if (room && w.host) {
+    const [minus, plus] = frontage(w, rooms, tol).map((side) => [...side.keys()].some((id) => rooms.get(id) === room));
+    const n = normal(segmentDirAt(w.host, w.at));
+    if (plus !== minus) return plus ? normalFacing(-n.x, -n.y) : normalFacing(n.x, n.y);
+  }
   return windowFacingPage(w.at, room && pointOnRoomEdge(w.at, room, tol) ? room : null, w.host, planCenter, rooms, tol);
 }
 
@@ -179,8 +186,9 @@ export function openingFacing(
  *
  * - **With a host room** (the common case): facing is which of the room's four edges the
  *   window point `at` lies closest to — top → `"N"`, bottom → `"S"`, left → `"W"`, right →
- *   `"E"`. Ties (a corner window equidistant from two edges) resolve to the horizontal
- *   edge first (`N`/`S`), then to `N`/`W` — a fixed, documented order so output is stable.
+ *   `"E"`. A straight host wall leaves only the two edges along it, so a window near a corner
+ *   faces the way its own wall does. Ties resolve to the horizontal edge first (`N`/`S`), then
+ *   to `N`/`W` — a fixed, documented order so output is stable.
  * - **Without a rectangular host room** — either none was found, or the host is a POLYGON
  *   or CIRCLE room, whose bounding box would answer for an edge the window is not on —
  *   the outward side is found by **probing the window's own wall**: sample past each
@@ -210,7 +218,12 @@ export function windowFacingPage(
     const dBottom = Math.abs(at.y - (roomRect.y + roomRect.h));
     const dLeft = Math.abs(at.x - roomRect.x);
     const dRight = Math.abs(at.x - (roomRect.x + roomRect.w));
-    if (Math.min(dTop, dBottom) <= Math.min(dLeft, dRight)) return dTop <= dBottom ? "N" : "S";
+    // A straight wall fixes the axis. Near a corner the closest edge can be another wall's.
+    const level =
+      host && !host.arc
+        ? Math.abs(host.a.y - host.b.y) <= Math.abs(host.a.x - host.b.x)
+        : Math.min(dTop, dBottom) <= Math.min(dLeft, dRight);
+    if (level) return dTop <= dBottom ? "N" : "S";
     return dLeft <= dRight ? "W" : "E";
   }
   if (host) {

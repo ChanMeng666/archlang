@@ -67,6 +67,7 @@ import { WALL_STATUSES, type WallStatus } from "./grammar/tokens.js";
 import type { Diagnostic } from "./diagnostics.js";
 import { roomBox, DEFAULT_TOL, type AnalyzeOptions, type RoomBox } from "./analyze.js";
 import { accessGraphOf, buildDoorAccessGraph } from "./analyze/access-graph.js";
+import { openAir } from "./analyze/room-kinds.js";
 import { storeyGroundOf } from "./analyze/ground-walk.js";
 import { rectOf } from "./analyze/size-rect.js";
 import { resolvePlanWith } from "./resolve-plan.js";
@@ -726,7 +727,16 @@ function summarizeStorey(
     if (segsMemo === null) segsMemo = ir.walls.flatMap((x) => segmentsOfWall(x));
     return segsMemo;
   };
-  const windows: WindowSummary[] = windowSummaries(windowEls, roomRects, tol, heights, planCenter, northTurns, segs);
+  const windows: WindowSummary[] = windowSummaries(
+    windowEls,
+    roomRects,
+    tol,
+    heights,
+    planCenter,
+    northTurns,
+    segs,
+    (id) => roomEls.some((r) => r.id === id && openAir(r, "daylight")),
+  );
 
   const openings: OpeningSummary[] = openingSummaries(openingEls, roomRects, tol, heights);
 

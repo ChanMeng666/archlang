@@ -11,7 +11,7 @@ import { firstFloor, openingReach } from "../../analyze/connectors.js";
 import { pointInRoomBox, pointOnRoomEdge, roomRing } from "../../analyze.js";
 import { rectOf } from "../../analyze/size-rect.js";
 import { isBedroom, roomUses } from "../../analyze/room-uses.js";
-import { arcWindowRoom, roomsAtOpening } from "../../analyze/connector-facts.js";
+import { arcWindowRoom, roomsOfWindow } from "../../analyze/connector-facts.js";
 import type { Point, UseKind } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { CATALOG_CATEGORIES, defaultFootprint, fixtureSpec } from "../../fixtures-catalog.js";
@@ -165,8 +165,7 @@ function arcWindowUnattributed(ctx: LintContext, r: RRoom): boolean {
   return ctx.windows.some(
     (w) =>
       w.host?.arc !== undefined &&
-      roomsAtOpening(w, ctx.roomRects, tol).reached.length === 0 &&
-      arcWindowRoom({ at: w.at, width: w.width, host: w.host }, ctx.roomRects, tol, ctx.wallSegs) === null &&
+      roomsOfWindow(w, ctx.roomRects, tol, () => ctx.wallSegs).ids.length === 0 &&
       ctx.wallSegs.some(
         (s) =>
           s.arc !== undefined &&

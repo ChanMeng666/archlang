@@ -1,7 +1,7 @@
 /**
  * What lights each room, for the readers outside `lint` (card RM9.569): the intent check's window count
- * and the taste criteria R7 and R12. A window serves the rooms `windowServesRoom` says (every room it
- * touches, where `describe().windows[].room` names the first alone); the rest is `daylight.ts`'s own
+ * and the taste criteria R7 and R12. A window serves the rooms `windowServesRoom` says (where
+ * `describe().windows[].room` names the main one alone); the rest is `daylight.ts`'s own
  * answer ({@link roofLitRooms}, {@link otherLight}). All is asked over every storey as `lint` asks it,
  * with the way each piece looks from each room, so none of them can call a room windowless that another
  * calls lit, whatever order the rooms are written in. Kept off the compile path.
@@ -13,7 +13,7 @@ import { type CompassLetter, openingFacing, planCenterOfRooms, toCompass } from 
 import { northQuarterTurns } from "../algebra/d4.js";
 import { segmentsOfWall, type WallSegment } from "../geometry.js";
 import type { RDoor, ResolvedPlan, RRoofWindow, RRoom, RWindow } from "../ir.js";
-import { arcWindowRoom, roomsAtOpening } from "./connector-facts.js";
+import { roomsOfWindow } from "./connector-facts.js";
 import { otherLight, roofLitRooms } from "./daylight.js";
 import { roomBox } from "./rooms.js";
 
@@ -53,14 +53,9 @@ export function buildingLight(irs: readonly ResolvedPlan[], tol: number): Storey
     const windows = ir.elements
       .filter((e): e is RWindow => e.kind === "window")
       .map((el) => {
-        // `windowServesRoom` asked of every room at once: the rooms whose edge the window is on, or,
-        // on an arc edge no room touches, the one the shape gives it.
-        const { reached: touching } = roomsAtOpening(el, rects, tol);
-        if (touching.length > 0 || !el.host?.arc)
-          return { el, rooms: touching.map((room) => ({ room, facing: facing(el, room, true) })) };
-        segs ??= ir.walls.flatMap((w) => segmentsOfWall(w));
-        const room = arcWindowRoom({ at: el.at, width: el.width, host: el.host }, rects, tol, segs);
-        return { el, rooms: room === null ? [] : [{ room, facing: facing(el, room, false) }] };
+        // `windowServesRoom` asked of every room at once.
+        const { ids, edge } = roomsOfWindow(el, rects, tol, () => (segs ??= ir.walls.flatMap((w) => segmentsOfWall(w))));
+        return { el, rooms: ids.map((room) => ({ room, facing: facing(el, room, edge) })) };
       });
 
     const other = new Map<string, RoomLight>();

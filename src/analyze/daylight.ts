@@ -10,9 +10,18 @@
 import type { RDoor, ResolvedPlan, RRoofWindow, RRoom } from "../ir.js";
 import { chargeSteps } from "../expr.js";
 import { overlapIndex } from "../geometry/grid-index.js";
-import { openingContact } from "./connector-facts.js";
-import { connectorConnection, connectorFaces, EXTERIOR_NODE, isOnHost } from "./connectors.js";
+import { segmentsOfWall, type WallSegment } from "../geometry.js";
+import { frontage, roomsOfWindow } from "./connector-facts.js";
+import {
+  connectorConnection,
+  connectorFaces,
+  EXTERIOR_NODE,
+  type FaceReading,
+  isOnHost,
+  JAMB_PROBE_INSET_MM,
+} from "./connectors.js";
 import { isOpenAirForDaylight } from "./room-kind-checks.js";
+import { charge } from "./ring-charge.js";
 import { pointInRoomBox, type RoomBox, roomBox } from "./rooms.js";
 
 /** A storey's glazed doors to the outside by the room each lights, and the roof windows by the room each lights. */
@@ -68,14 +77,21 @@ export function roofLitRooms(irs: readonly ResolvedPlan[]): RoofLit[] {
   return floors.map((f) => f.lit);
 }
 
+/** The floors on one side of a glazed door, with the length (mm) of its clear span each one takes. */
+type Side = ReadonlyMap<string, number>;
+
+/** One face of a door's wall, as {@link Side}. */
+const faceSide = (f: FaceReading): Side => new Map(f.cover.map(({ id, mm }) => [id, mm]));
+
 /**
- * The storey's {@link OtherLight}. A `glazed_sliding` door lights the room on one face of its wall when
- * the other face is outside, or is a room read as open to the sky (a terrace, not a winter garden, which
- * has a roof): the same pane written as a window counts there. One between two rooms indoors lights
- * neither. A partition can face a courtyard drawn as a gap. The gap admits light without
- * becoming an entrance. Faces are the access graph's `"probe"` reading, taken without the ground surfaces, so a door
- * onto a pond still lets light in. `roofLit` is this storey's {@link roofLitRooms}; without it the plan
- * is one storey and its own roof windows are read.
+ * The storey's {@link OtherLight}. A `glazed_sliding` door lights every room a window in its place would
+ * serve (`roomsOfWindow`), as long as daylight reaches the other side of its wall: part of a room
+ * read as open to the sky is there (a terrace, not a winter garden, which has a roof), or no indoor room is,
+ * or more of its clear span is left empty than a partition between two rooms takes up. One between
+ * two rooms indoors lights neither. A partition can face a courtyard drawn as a gap. The gap admits light
+ * without becoming an entrance. A door that stands on a stair's landing, or on no wall, keeps the access
+ * graph's `"probe"` reading, taken without the ground surfaces. `roofLit` is this storey's
+ * {@link roofLitRooms}; without it the plan is one storey and its own roof windows are read.
  */
 export function otherLight(
   ir: ResolvedPlan,
@@ -96,38 +112,37 @@ export function otherLight(
     openAir ??= new Set(rooms.filter(isOpenAirForDaylight).map((r) => r.id));
     return openAir.has(id);
   };
+  let segs: WallSegment[] | undefined;
   for (const e of ir.elements) {
     if (e.kind !== "door" || e.doorKind !== "glazed_sliding") continue;
-    const faces =
-      e.host?.category === "partition" && isOnHost(e) ? connectorFaces(e, roomRects, undefined, tol)! : undefined;
-    const exposed = faces?.find((face, i) => {
-      const other = faces[1 - i]!;
-      if (!other.holders.length && !other.cover.length) return true;
-      // A drawn court can occupy the opposite face. Check every room
-      // across the clear span before sharing its light between rooms.
-      return face.cover.length === 2 && other.holders.every(outdoors) && other.cover.every(({ id }) => outdoors(id));
-    });
-    // With a clear view on one side, the span can cross two floors on the
-    // other. Passage can be ambiguous on a thick wall. For light, test each
-    // of those floors for the same contact a window would need.
-    if (exposed?.cover.length === 2) {
-      for (const { id } of exposed.cover) {
-        if (openingContact(e, roomRects.get(id)!, roomRects, tol)) credit(id, e);
+    if (!e.host || e._foot || !isOnHost(e)) {
+      const { between, ambiguous } = connectorConnection(e, roomRects, tol);
+      if (ambiguous || between.length !== 2) continue;
+      for (const [i, id] of between.entries()) {
+        const other = between[1 - i]!;
+        if (roomRects.has(id) && (other === EXTERIOR_NODE || outdoors(other))) credit(id, e);
       }
       continue;
     }
-    const { between, ambiguous } = connectorConnection(e, roomRects, tol, "probe", undefined, faces);
-    if (ambiguous) continue;
-    if (exposed && between.length === 1) {
-      credit(between[0]!, e);
-      continue;
-    }
-    if (between.length !== 2) continue;
-    for (const [i, id] of between.entries()) {
-      if (!roomRects.has(id)) continue;
-      const other = between[1 - i]!;
-      if (other !== EXTERIOR_NODE && !outdoors(other)) continue;
-      credit(id, e);
+    const { ids, edge } = roomsOfWindow(e, roomRects, tol, () => (segs ??= ir.walls.flatMap((w) => segmentsOfWall(w))));
+    if (ids.length === 0) continue;
+    const sides = edge
+      ? frontage(e, roomRects, tol)
+      : connectorFaces(e, roomRects, charge, tol)!.map((f) => faceSide(f));
+    const span = e.width - 2 * Math.min(JAMB_PROBE_INSET_MM, e.width / 4);
+    const daylit = (side: Side) => {
+      let indoor = 0;
+      for (const [id, mm] of side) {
+        if (outdoors(id)) return true;
+        indoor += mm;
+      }
+      return indoor === 0 || span - indoor > tol;
+    };
+    for (const id of ids) {
+      // A bay serves the room through the chord, which neither face holds. Its light comes from the convex side.
+      const near = sides.flatMap((side, i) => (side.has(id) ? [i] : []));
+      const from = near.length > 0 ? near : [e.host.arc!.sweep > 0 ? 1 : 0];
+      if (from.some((i) => daylit(sides[1 - i]!))) credit(id, e);
     }
   }
   return { glazedDoors, roofLit };

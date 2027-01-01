@@ -18,7 +18,7 @@ import {
   thickHost,
 } from "./connectors.js";
 import type { AccessConnector } from "./connectors.js";
-import { arcWindowRoom, openingContact, roomsAtOpening } from "./connector-facts.js";
+import { arcWindowRoom, fronts, roomsAtOpening } from "./connector-facts.js";
 import { perimeterReach } from "./edge-cover.js";
 
 export { activeLeafWidth } from "../opening-junctions.js";
@@ -144,11 +144,10 @@ export function missedRooms(
 }
 
 /**
- * Does window `w` serve room `id`: on that room's perimeter (every room it touches, so a
- * window on a shared straight wall serves both, as the daylight rules always read it), or,
- * on an arc edge no room touches, attributed to it by {@link arcWindowRoom}? The lint side of
- * `describe().windows[].room`, which is the first room the window's point touches
- * ({@link roomsAtOpening}) or else that same {@link arcWindowRoom} answer.
+ * Does window `w` serve room `id`: on that room's perimeter, with the room's floor next to the wall
+ * along the window ({@link fronts}), so a window on a shared straight wall serves both rooms and one
+ * beside a partition serves its own side alone; or, on an arc edge that serves no room that way,
+ * attributed to it by {@link arcWindowRoom}? `describe().windows[].room` is one of these rooms (`mainRoom`).
  */
 export function windowServesRoom(
   w: { at: Point; width: number; host: WallSegment | null },
@@ -157,9 +156,8 @@ export function windowServesRoom(
   tol: number,
   segs: readonly WallSegment[] = [],
 ): boolean {
-  const box = roomRects.get(id);
-  if (!box) return false;
-  if (openingContact(w, box, roomRects, tol)) return true;
-  if (!w.host?.arc || roomsAtOpening(w, roomRects, tol).reached.length > 0) return false;
+  if (!roomRects.has(id)) return false;
+  if (fronts(w, id, roomRects, tol)) return true;
+  if (!w.host?.arc || [...roomRects.keys()].some((other) => fronts(w, other, roomRects, tol))) return false;
   return arcWindowRoom({ at: w.at, width: w.width, host: w.host }, roomRects, tol, segs) === id;
 }

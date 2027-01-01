@@ -4,12 +4,18 @@
  */
 import { pointAt, translated } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
-import { distPointToWallSegment, type WallSegment } from "../geometry.js";
+import { distPointToWallSegment, normal, segmentDirAt, type WallSegment } from "../geometry.js";
+import { ARC_STEP_DEG } from "../geometry/arc.js";
+import { dot2 } from "../geometry/intersect.js";
+import { polygonSignedArea2, VERTEX_EPS } from "../geometry/polygon.js";
 import { charge } from "./ring-charge.js";
 import type { RoomBox } from "./rooms.js";
-import { pointInRoomBox, pointOnRoomEdge } from "./rooms.js";
+import { pointInRoomBox, pointOnRoomEdge, roomRing } from "./rooms.js";
 import {
   connectorFaces,
+  type FaceReading,
+  isOnHost,
+  JAMB_PROBE_INSET_MM,
   openingFloors,
   openingReach,
   roomOfFace,
@@ -37,13 +43,12 @@ function segmentsCross(p1: Point, p2: Point, q1: Point, q2: Point): boolean {
  *    faces first. Only when both centre probes miss, try one full wall thickness from
  *    the centreline, the ordinary distance on thinner walls. A floor tracing the arc
  *    may leave a small gap behind the face. Only a window can use this second reading.
- *    A shared boundary goes to the room covering more of the span, ties to `roomRects`
- *    order. If both faces name rooms, take the first room in that order.
+ *    A shared boundary goes to the room covering more of the span. Break ties, and a choice
+ *    between the two faces, by id, never by the order the rooms are written in.
  * 2. **The bay.** A room drawn to the arc's CHORD leaves the bay between chord and curve on
  *    no room's floor, so neither probe lands anywhere. Then the probe is carried on along the
  *    concave normal (towards the arc's centre) to where it crosses the chord, and one wall
- *    thickness past it. The first room in `roomRects` order whose floor holds that point and
- *    whose edge holds the crossing serves the window (the bay opens into it there), provided
+ *    thickness past it. The first room by id whose floor holds that point and whose edge holds the crossing serves the window (the bay opens into it there), provided
  *    no other wall runs between the window and the probe: a wall standing on the chord at the
  *    crossing, or crossing the way in, closes the bay off, and the window then serves no
  *    room. The window's CENTRE decides, as it does on a straight wall: a bay whose chord two
@@ -72,13 +77,8 @@ export function arcWindowRoom(
     const n = face.holders.length;
     if (n) pay(n + 2 * (n - 1) * face.cover.length);
   }
-  const a = roomOfFace(minus);
-  const b = roomOfFace(plus);
-  if (a !== undefined && b !== undefined) {
-    pay(roomRects.size);
-    for (const id of roomRects.keys()) if (id === a || id === b) return id;
-  }
-  if (a !== undefined || b !== undefined) return (a ?? b)!;
+  const [a, b] = [minus, plus].map((f: FaceReading) => roomOfFace({ ...f, holders: [...f.holders].sort() }));
+  if (a !== undefined || b !== undefined) return firstId(a, b)!;
   // The bay: along the concave normal from the window centre to the chord a–b.
   const ux0 = arc.center.x - w.at.x;
   const uy0 = arc.center.y - w.at.y;
@@ -103,12 +103,16 @@ export function arcWindowRoom(
     if (!g.arc && segmentsCross(w.at, probe, g.a, g.b)) return null;
   }
   pay(roomRects.size);
+  let found: string | undefined;
   for (const [id, box] of roomRects) {
     pay(2 * (box.poly?.length ?? 4));
-    if (pointInRoomBox(probe, box) && pointOnRoomEdge(crossing, box, tol)) return id;
+    if (pointInRoomBox(probe, box) && pointOnRoomEdge(crossing, box, tol)) found = firstId(found, id);
   }
-  return null;
+  return found ?? null;
 }
+
+const firstId = (a: string | undefined, b: string | undefined) =>
+  a === undefined || (b !== undefined && b < a) ? b : a;
 
 type HostedPoint = Pick<AccessConnector, "at" | "host">;
 
@@ -184,4 +188,221 @@ export function roomsAtOpening(c: HostedPoint, rooms: Map<string, RoomBox>, tol:
     if (p) reached.push(id);
   }
   return { touching, reached };
+}
+
+/** A window, or a glazed door read as one. */
+export type Pane = HostedPoint & { width: number };
+
+/** A stretch of a room's outline beside the wall: `u` along the host from the opening's centre, `v` across
+ *  it along the left normal. `plus` when the floor lies on the `+v` side of the stretch. */
+interface Stretch {
+  id: string;
+  u0: number;
+  v0: number;
+  u1: number;
+  v1: number;
+  plus: boolean;
+}
+
+const ARC_STEP = (ARC_STEP_DEG * Math.PI) / 180;
+
+/** The stretches of every room's outline within reach of the pane's clear span, across or along the host.
+ *  An edge square to the host has no length along it and gives none. On an arc `u` and `v` follow the
+ *  curve, so a long straight edge is cut at the ring's own step. */
+function stretches(c: Pane, host: NonNullable<Pane["host"]>, rooms: ReadonlyMap<string, RoomBox>, tol: number) {
+  const half = c.width / 2 - Math.min(JAMB_PROBE_INSET_MM, c.width / 4);
+  const { arc } = host;
+  const t = segmentDirAt(host, c.at);
+  const n = normal(t);
+  const from = (p: Point, o: Point): Point => pointAt(p.x - o.x, p.y - o.y);
+  const r = arc ? Math.hypot(c.at.x - arc.center.x, c.at.y - arc.center.y) : 0;
+  const s = arc && arc.sweep < 0 ? -1 : 1;
+  const local = (p: Point): Point => {
+    if (!arc) {
+      const d = from(p, c.at);
+      return pointAt(dot2(d, t), dot2(d, n));
+    }
+    const d = from(p, arc.center);
+    return pointAt(r * Math.atan2(dot2(d, t), -s * dot2(d, n)), s * (r - Math.hypot(d.x, d.y)));
+  };
+  const band = openingReach(c, tol) + 1 + r * (1 - Math.cos(ARC_STEP / 2));
+  const reach = half + band;
+  const out: Stretch[] = [];
+  charge(rooms.size);
+  for (const [id, box] of rooms) {
+    if (
+      box.x > c.at.x + reach ||
+      box.x + box.w < c.at.x - reach ||
+      box.y > c.at.y + reach ||
+      box.y + box.h < c.at.y - reach
+    )
+      continue;
+    const ring = roomRing(box);
+    charge(2 * ring.length);
+    const turn = polygonSignedArea2(ring);
+    ring.forEach((p, i) => {
+      const q = ring[(i + 1) % ring.length]!;
+      const e = from(q, p);
+      const len2 = dot2(e, e);
+      if (len2 === 0) return;
+      const near = dot2(from(c.at, p), e) / len2;
+      const foot = translated(p, e, near);
+      const off2 = (foot.x - c.at.x) ** 2 + (foot.y - c.at.y) ** 2;
+      if (off2 > reach * reach) return;
+      const d = Math.sqrt((reach * reach - off2) / len2);
+      const lo = Math.max(0, near - d);
+      const hi = Math.min(1, near + d);
+      if (hi <= lo) return;
+      const cuts = arc ? Math.min(64, Math.ceil(((hi - lo) * Math.sqrt(len2)) / (r * ARC_STEP))) : 1;
+      charge(cuts);
+      for (let k = 0; k < cuts; k++) {
+        const a = local(translated(p, e, lo + ((hi - lo) * k) / cuts));
+        const b = local(translated(p, e, lo + ((hi - lo) * (k + 1)) / cuts));
+        const du = b.x - a.x;
+        const dv = b.y - a.y;
+        // A curved run that passes the far side of the centre wraps round.
+        if (arc && Math.abs(du) > Math.PI * r) continue;
+        let k0 = 0;
+        let k1 = 1;
+        const clip = (at: number, by: number, max: number) => {
+          if (by === 0) {
+            if (Math.abs(at) > max) k1 = -1;
+            return;
+          }
+          const [x, y] = [(-max - at) / by, (max - at) / by];
+          k0 = Math.max(k0, Math.min(x, y));
+          k1 = Math.min(k1, Math.max(x, y));
+        };
+        clip(a.x, du, half);
+        clip(a.y, dv, band);
+        if ((k1 - k0) * Math.abs(du) <= VERTEX_EPS) continue;
+        out.push({
+          id,
+          u0: a.x + du * k0,
+          v0: a.y + dv * k0,
+          u1: a.x + du * k1,
+          v1: a.y + dv * k1,
+          plus: du * turn > 0,
+        });
+      }
+    });
+  }
+  return out;
+}
+
+/** The floors along each side of a pane's wall, `[minus, plus]` ({@link wallFaceProbes}): each room's length
+ *  (mm) of the clear span over which its floor is the first one beyond the wall. */
+export type Frontage = [Map<string, number>, Map<string, number>];
+
+const frontages = new WeakMap<HostedPoint, { rooms: ReadonlyMap<string, RoomBox>; tol: number; read: Frontage }>();
+
+/**
+ * Which floors a window really looks onto, read along its clear span rather than at its centre. The
+ * centre's edge test alone reaches one tolerance past the end of a room, so it hands a window to the room on
+ * the other side of a partition. A floor behind another, as seen from the wall, has no frontage either.
+ *
+ * Between two consecutive ends of the {@link stretches} each room's outline crosses a straight line out of
+ * the wall at a fixed list of depths, which pair into the floors on that line. A floor lies on the side it
+ * extends to farther, so a room drawn a little over the wall keeps its own side.
+ */
+export function frontage(c: Pane, rooms: ReadonlyMap<string, RoomBox>, tol: number): Frontage {
+  const kept = frontages.get(c);
+  if (kept && kept.rooms === rooms && kept.tol === tol) return kept.read;
+  const read: Frontage = [new Map(), new Map()];
+  if (!c.host || !isOnHost(c)) return read;
+  const all = stretches(c, c.host, rooms, tol);
+  const lo = (x: Stretch) => Math.min(x.u0, x.u1);
+  const hi = (x: Stretch) => Math.max(x.u0, x.u1);
+  all.sort((a, b) => lo(a) - lo(b));
+  const ends = [...new Set(all.flatMap((x) => [x.u0, x.u1]))].sort((a, b) => a - b);
+  let open: Stretch[] = [];
+  let next = 0;
+  for (let i = 1; i < ends.length; i++) {
+    const a = ends[i - 1]!;
+    const b = ends[i]!;
+    const mid = (a + b) / 2;
+    if (b - a <= VERTEX_EPS) continue;
+    while (next < all.length && lo(all[next]!) < mid) open.push(all[next++]!);
+    open = open.filter((x) => hi(x) > mid);
+    charge(1 + open.length);
+    const lines = new Map<string, { v: number; plus: boolean }[]>();
+    for (const x of open) {
+      const v = x.v0 + ((x.v1 - x.v0) * (mid - x.u0)) / (x.u1 - x.u0);
+      const line = lines.get(x.id);
+      if (line) line.push({ v, plus: x.plus });
+      else lines.set(x.id, [{ v, plus: x.plus }]);
+    }
+    const starts: { id: string; side: 0 | 1; at: number }[] = [];
+    for (const [id, line] of lines) {
+      line.sort((p, q) => p.v - q.v);
+      line.forEach(({ v, plus }, k) => {
+        const end = line[k + 1];
+        if (plus) {
+          const far = end?.v ?? Infinity;
+          starts.push(v + far >= 0 ? { id, side: 1, at: v } : { id, side: 0, at: -far });
+        } else if (k === 0) starts.push({ id, side: 0, at: -v });
+      });
+    }
+    const first = [Infinity, Infinity];
+    for (const { side, at } of starts) first[side] = Math.min(first[side]!, at);
+    const counted = new Set<string>();
+    for (const { id, side, at } of starts) {
+      // Floors drawn to the two faces of one thin partition differ by rounding at most.
+      if (at > Math.max(0, first[side]!) + 1 || counted.has(side + id)) continue;
+      counted.add(side + id);
+      read[side].set(id, (read[side].get(id) ?? 0) + b - a);
+    }
+  }
+  frontages.set(c, { rooms, tol, read });
+  return read;
+}
+
+/** Does the pane serve this room: does its centre reach the room's edge, and the room front its clear span? A
+ *  pane that is on no wall has no span to read and keeps the edge alone. */
+export const fronts = (c: Pane, id: string, rooms: Map<string, RoomBox>, tol: number): boolean =>
+  openingContact(c, rooms.get(id)!, rooms, tol) !== undefined &&
+  (!isOnHost(c) || frontage(c, rooms, tol).some((side) => side.has(id)));
+
+/** Every room a window serves, in room order: the rooms it {@link fronts}, or else the one the shape of an
+ *  arc gives it ({@link arcWindowRoom}). `segs` is read only for the latter. */
+export function roomsOfWindow(
+  w: Pane & { host: WallSegment | null },
+  rooms: Map<string, RoomBox>,
+  tol: number,
+  segs: () => readonly WallSegment[],
+  pay?: (reads: number) => void,
+): { ids: string[]; edge: boolean } {
+  const ids = [...rooms.keys()].filter((id) => fronts(w, id, rooms, tol));
+  if (ids.length > 0 || !w.host?.arc) return { ids, edge: true };
+  const id = arcWindowRoom({ at: w.at, width: w.width, host: w.host }, rooms, tol, segs(), pay);
+  return { ids: id === null ? [] : [id], edge: false };
+}
+
+/** The one room `describe().windows[].room` names: of the rooms the window serves, an indoor one before one
+ *  `outdoors`, then the one with the longest frontage, then one that reaches the wall's centreline, then the
+ *  first id. The order the rooms are written in never decides. */
+export function mainRoom(
+  w: Pane,
+  ids: readonly string[],
+  rooms: Map<string, RoomBox>,
+  tol: number,
+  outdoors: (id: string) => boolean = () => false,
+): string | undefined {
+  const read = ids.length > 1 ? frontage(w, rooms, tol) : undefined;
+  const rank = (id: string) => ({
+    id,
+    indoor: ids.length < 2 || !outdoors(id),
+    mm: Math.max(read?.[0].get(id) ?? 0, read?.[1].get(id) ?? 0),
+    touch: pointOnRoomEdge(w.at, rooms.get(id)!, tol),
+  });
+  return ids
+    .map(rank)
+    .reduce<ReturnType<typeof rank> | undefined>((a, b) => {
+      if (!a) return b;
+      if (a.indoor !== b.indoor) return b.indoor ? b : a;
+      const d = b.mm - a.mm;
+      if (Math.abs(d) > 1) return d > 0 ? b : a;
+      if (a.touch !== b.touch) return b.touch ? b : a;
+      return b.id < a.id ? b : a;
+    }, undefined)?.id;
 }
