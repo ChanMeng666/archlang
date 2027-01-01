@@ -37,6 +37,8 @@
  *  - A curved host is measured only at its two ends ({@link junctionsOn}).
  *  - A curved wall that only touches a straight host, without its centreline crossing the host's, is not read
  *    (`src/wall-bodies.ts`), and neither is a square end that reaches a run at under 5 degrees.
+ *  - A wall that starts inside a straight host and leaves it at a slant past the host's end is read by where its
+ *    faces leave the host's, which is past that end, so what stands in the last stretch is not reported.
  *  - A wall's own return too short to reach either face of its run, standing in an opening past the
  *    corner, is reported by no rule until the opening clears it.
  *  - `E_OPENING_NIB` reads `junctionSpans` alone, so a relational opening can compile onto a wall only this

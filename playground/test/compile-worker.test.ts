@@ -6,7 +6,7 @@
  * (the worker and the page draw byte-identical plans; typing into a big plan is never a long task).
  */
 import { readFileSync } from "node:fs";
-import { compile, describe, lint, THEMES } from "archlang";
+import { compile, describe, diagnosticToJson, lint, THEMES } from "archlang";
 import { afterEach, beforeAll, describe as suite, expect, it } from "vitest";
 import {
   type CompileRequest,
@@ -22,6 +22,7 @@ import {
 } from "../src/compile-worker.js";
 import { xmlText } from "../../src/text-safe.js";
 import { spokenCaption } from "../../test/helpers/spoken-caption.js";
+import { buildLlmPrompt } from "../src/llm-prompt-text.js";
 import { extractKnobs } from "../src/knobs.js";
 
 /**
@@ -533,5 +534,36 @@ suite("createCompileClient", () => {
     const client = createCompileClient();
     expect(client.where()).toBe("page");
     expect(plain(await client.run(req(src)))).toBe(plain(runCompileJob(req(src))));
+  });
+});
+
+suite("the advice a request's edits are checked by (RM9.704)", () => {
+  const src = `plan "P" {\n  wall id=n exterior thickness 200 { (0,0) (6000,0) }\n  door on n at 7000 width 900\n}`;
+  const found = (lintProfile: string | null) =>
+    runCompileJob(req(src, { lintProfile, lintUrl: LINT_URL })).diagnostics.find(
+      (d) => d.code === "E_ATTACH_POS_RANGE",
+    )!;
+
+  it("is the editor's own for a request that asks for lint, and leaves every place to review otherwise", async () => {
+    await loadLint(LINT_URL);
+    for (const round of [1, 2]) {
+      expect(
+        found("").fixes!.map((f) => f.applicability),
+        `${round}`,
+      ).toEqual(["machine-applicable"]);
+      expect(
+        found(null).fixes!.map((f) => f.applicability),
+        `${round}`,
+      ).toEqual(["maybe-incorrect"]);
+    }
+  });
+
+  it("a prompt for an assistant carries the catalogue's advice, and neither edit", () => {
+    const d = found(null);
+    const facts = describe(src);
+    const text = buildLlmPrompt({ source: src, facts, diagnostics: [diagnosticToJson(src, d)] });
+    expect(text).toContain("E_ATTACH_POS_RANGE");
+    expect(text).not.toContain(d.fixes![0]!.edits[0]!.newText);
+    expect(text).not.toContain("move it to");
   });
 });

@@ -57,6 +57,16 @@ describe("E_ATTACH_POS_RANGE: the fix moves the opening to where it fits", () =>
       ["on p at 1450"],
     ],
     [
+      // The meeting wall ends at 2940 and its nib at 3040, on the segment before: the vertex ends no run (RM9.704).
+      "a wall meeting the run just before an in-line vertex",
+      [
+        "wall id=p partition thickness 100 { (0,0) (3000,0) (4000,0) }",
+        "wall partition thickness 100 { (2890,0) (2890,3000) }",
+        "opening on p at 4400 width 980",
+      ],
+      ["on p at 2250"],
+    ],
+    [
       "an opening written later",
       [BOX, P, "door on p at 3400 width 800", "opening on p at 2300 width 700"],
       ["on p at 1450"],
@@ -100,6 +110,8 @@ describe("E_ATTACH_POS_RANGE: the fix moves the opening to where it fits", () =>
     const out = applyFixes(
       src,
       raised(src, "E_ATTACH_POS_RANGE").flatMap((d) => d.fixes ?? []),
+      // Where another wall meets the host between its ends, the fix needs review (RM9.704).
+      { maxApplicability: "maybe-incorrect" },
     ).output;
     expect(fixed(src)).toEqual(want);
     expect(codes(out)).toEqual([]);
@@ -151,11 +163,13 @@ describe("E_ATTACH_POS_RANGE: the fix moves the opening to where it fits", () =>
       ],
     ],
     [
-      // The meeting wall ends at 2940 and its nib at 3040, on the segment before: 960 are left.
+      // 960 are left past the last wall's nib at 3040, and less than 980 between every two walls.
       "a wall meeting the run just before an in-line vertex",
       [
         "wall id=p partition thickness 100 { (0,0) (3000,0) (4000,0) }",
         "wall partition thickness 100 { (2890,0) (2890,3000) }",
+        "wall partition thickness 100 { (1900,0) (1900,3000) }",
+        "wall partition thickness 100 { (950,0) (950,3000) }",
         "opening on p at 4400 width 980",
       ],
     ],
