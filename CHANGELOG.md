@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Behaviour change.** A lock (`impact --lock`, `impact(…, { lock })` and the MCP `impact` and `edit`
+  tools) now reports an element that stays in place but is placed by another rule. Examples are a door
+  changed from `at center` to `at 2000 from start`, or a room changed from `at (4000,0)` to `right-of a`.
+  It also reports one whose placement reads a name that is defined another way (`let HALF = 2000` →
+  `W / 2`). Such a check used to pass and now exits with status 2. `impact`, `diff` and `diffPlans()` list
+  the rewritten element as `changed` and quote both clauses. `diffPlans().rooms` can now carry
+  `change: "changed"`, with `placementBefore` and `placementAfter`. Spaces, comments, arithmetic on written numbers,
+  `50%` for `center` and written-out defaults are not changes.
+- `impact` and `diff` now list an edited `axes` position and a zone whose label or `fill` changed, or that was
+  added or removed. They used to say that nothing changed. The rows have kind `axis` or `zone` and no `id`.
 - **Behaviour change.** `lint` and design brief checks now use measured floor
   areas for rectangles, polygons, curved rooms and rooms found from walls.
   A room or total that rounds to a minimum or maximum can still miss it.

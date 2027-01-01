@@ -61,7 +61,7 @@ Locked (3): 1 changed, 0 refused
 
 The exit code is `2`. A lock reports an element that moved, resized, was re-hosted, changed its
 placement rule, swing or kind, vanished or appeared. Switching a door from a wall reference
-to a room edge can change that rule even at the same position. A new room label alone passes.
+to a room edge, or a room from `at (4000,0)` to `right-of r_hall`, changes that rule even at the same position. A new room label alone passes.
 Each report carries the element's position before
 and after; with `--against`, in both files.
 

@@ -8,7 +8,9 @@
  * or was re-hosted, and `describe(…, { facts: ["depends"] })` (PS4.1) says what each element
  * was derived from. Four sections:
  *
- * - **changed**: every element that changed between the sides (rooms, openings and walls as
+ * - **changed**: every element that changed between the sides, one that stands where it stood by another
+ *   placement rule included (RM9.917, `src/analyze/placement-rule.ts`: such a row moves and holds nothing),
+ *   and each axis and author-written zone (rooms, openings and walls as
  *   `diffPlans` classifies them; other kinds, and openings whose centres or jambs moved on the
  *   same wall, from their resolved position), each with `why`: the dependency chain from it back to a
  *   root that itself changed. The chain follows `on`, `hostWallId` (`host`), `axes` and

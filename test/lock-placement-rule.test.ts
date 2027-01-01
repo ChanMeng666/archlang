@@ -297,9 +297,10 @@ it("an upper storey's rule has its row, and a `for` body's", () => {
 });
 
 it("quotes a long clause cut, never whole", () => {
-  const long = `(${Array.from({ length: 15000 }, () => "0").join("+")}+W)`;
+  const long = `max(${"0,".repeat(30000)}W)`;
   const at = (x: string) => plan("let W = 4000", A, `room id=b at (${x},0) size 4000x4000`);
   const r = impact(at("4000"), at(long), { lock: ["b"] });
+  expect(r.ok).toBe(true);
   expect(r.lock!.ok).toBe(false);
   expect(JSON.stringify(r.changed).length + JSON.stringify(r.lock).length).toBeLessThan(1500);
 });
