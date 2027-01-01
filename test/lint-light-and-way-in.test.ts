@@ -130,6 +130,16 @@ ${upper}
     expect(warnings(glass)).toEqual([]);
   });
 
+  it.each([1200, 1800])("checks a %i mm slider facing a light well across a partition", (width) => {
+    const src = living(`door sliding between liv and side at center width ${width}`, 'label "Light well"');
+    const solid = warnings(src);
+    expect(solid).toHaveLength(1);
+    expect(solid[0]?.hints?.[1]).toContain("plain `sliding` is a solid panel");
+    const glass = src.replace("door sliding", "door glazed_sliding");
+    expect(warnings(glass)).toEqual([]);
+    expect(warnings(glass.replace("Light well", "Enclosed porch"))).toHaveLength(1);
+  });
+
   it("still reports a plain exterior door and accepts an exterior window", () => {
     const src = living("door on liv.bottom at center width 1000 swing into liv");
     expect(warnings(src)).toHaveLength(1);

@@ -167,3 +167,20 @@ it("names the affected opening in measurement refusals", () => {
   expect(problem(shared(775, 800, 50))).toContain('Door "n"');
   expect(problem(shared(1, 800, 0, "opening"), "E_OPENING_NIB")).toContain('Opening "n"');
 });
+
+it("reads a decimal face on the grid without rounding a written gap onto it", () => {
+  const src = free("600 from face end to jamb", 800.4, "(0.3,0) (4000.3,0)").replace(
+    "wall id=f",
+    "grid 0.1 wall partition thickness 200.4 { (4000.3,0) (4000.3,3000) } wall id=f",
+  );
+  // 4000.3 - 100.2 - 600 - 400.2
+  expect(placed(src).at.x).toBe(2899.9);
+  expect(problem(src.replace("600 from", "600.000000001 from"))).toContain("would snap");
+  const off = src.replace("600 from", "600.05 from");
+  const why = problem(off);
+  for (const gap of ["600", "600.1"]) {
+    const hint = `at ${gap} from face end to jamb`;
+    expect(why).toContain(hint);
+    expect(placed(off.replace("at 600.05 from face end to jamb", hint)).at.x).toBe(gap === "600" ? 2899.9 : 2899.8);
+  }
+});
