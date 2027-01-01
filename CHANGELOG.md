@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Behaviour change.** A DXF now carries the north arrow and the title block, each where the SVG and
+  PDF draw it and on a layer of its own, `A-ANNO-NRTH` and `A-ANNO-TTLB`. The file's extents hold them.
+  `north hidden` and `title hidden` leave them out, and the file is then the one written before. The
+  scale bar is still not written, because a DXF is at true size.
 - **Behaviour change.** `lint` and design brief checks now use measured floor
   areas for rectangles, polygons, curved rooms and rooms found from walls.
   A room or total that rounds to a minimum or maximum can still miss it.
