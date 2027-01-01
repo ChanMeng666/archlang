@@ -106,7 +106,7 @@ export const CATALOG_FIXES: Readonly<Record<string, string>> = {
   E_OPENING_WIDTH: "Give the opening a positive `width`.",
   E_OUTDOOR_POLY_DEGENERATE: "Give the ring at least 3 corners that are not all on one line. For a balcony, use `at (x,y) size WxH`; a polygonal balcony is deferred by name, not supported.",
   E_OUTDOOR_POLY_SELF_INTERSECT: "Reorder the vertices so the ring is a simple polygon, walking the outline once without crossing back over itself.",
-  E_OUTDOOR_RAIL: "Delete the clause, or make the surface an `outdoor balcony`. For an unknown word, use one of the six edge words.",
+  E_OUTDOOR_RAIL: "Delete the clause, or make the surface an `outdoor balcony`.",
   E_OUTDOOR_SIZE: "Give it a positive `size W x H` — the surface's extent in plan. For a shape that is not a rectangle, use the `polygon` spelling instead.",
   E_OUTDOOR_STEPS: "Write the steps on a rectangular surface other than a `balcony` or `water` (a raised platform is a `deck`), with `risers` 2 to 64 and a positive `going` and `drop`. For steps off a ring, or narrower than the surface, put a small rectangular `paving` at its edge and write them there.",
   E_OUT_OF_RANGE: "For dimensions and coordinates, check the units. A 30 m wall is `30000` or `30m`. Split sites larger than about 33 km into several plans. For `lo..hi`, use offsets from zero such as `0..2`.",

@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { compile, describe, describeLevel } from "../../src/index.js";
+import * as cuts from "../../src/text-cuts.js";
 import { prerenderFacts } from "../scripts/facts-html.mjs";
 import { escapeHtml } from "../src/escape.js";
 import { parseViewBox } from "../src/stage-frame.js";
@@ -33,7 +34,7 @@ export async function paperHouse(page: Page) {
   const warnings = result.diagnostics.filter((d) => d.severity === "warning").length;
   const hasImports = !!result.ast?.imports.length;
   const data = JSON.stringify({ source, summary, warnings, pages, hasImports }).replaceAll("<", "\\u003c");
-  const facts = prerenderFacts(source, summary, 1, escapeHtml);
+  const facts = prerenderFacts(source, summary, 1, escapeHtml, cuts);
 
   const first = result.pages![0]!.svg;
   const viewBox = (svg: string) => /^<svg[^>]* viewBox="([^"]+)"/.exec(svg)![1]!;

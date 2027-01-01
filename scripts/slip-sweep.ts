@@ -25,7 +25,7 @@ import type { World } from "../src/world.js";
 import { isDirectRun } from "./direct-run.js";
 
 const CASCADE_ABOVE = 3;
-const SEED = 116;
+export const SEED = 116;
 const ROOT = fileURLToPath(new URL("../examples/", import.meta.url));
 const SAMPLE = ["accessible.arch", "one-room.arch"];
 export const OPERATORS = Object.freeze([
@@ -40,12 +40,12 @@ export const OPERATORS = Object.freeze([
 ] as const);
 type Operator = (typeof OPERATORS)[number];
 
-interface Input {
+export interface Input {
   file: string;
   source: string;
 }
 
-interface Edit extends Span {
+export interface Edit extends Span {
   operator: Operator;
   before: string;
   after: string;
@@ -214,13 +214,32 @@ export function plant(source: string, edit: Edit) {
   return source.slice(0, start) + after + source.slice(end);
 }
 
+export const folderOf = (file: string): string => dirname(join(ROOT, file));
+/** An example's own world: imports resolve from the folder the plan is in. */
+export const worldOf = (file: string): World => makeNodeWorld(folderOf(file), ROOT);
+
+/** One seeded edit per operator with a site in this file, and how many sites each had. Draw 0 is the sweep's own. */
+export function drawn(file: string, edits: Edit[], draw = 0): { edit: Edit; sites: number }[] {
+  const pools = new Map<Operator, Edit[]>();
+  for (const edit of edits) {
+    const pool = pools.get(edit.operator) ?? [];
+    pool.push(edit);
+    pools.set(edit.operator, pool);
+  }
+  return [...pools].map(([op, pool]) => {
+    const key = `${SEED}:${file}:${op}${draw ? `:${draw}` : ""}`;
+    const at = Number.parseInt(sha256Hex(key).slice(0, 8), 16);
+    return { edit: pool[at % pool.length]!, sites: pool.length };
+  });
+}
+
 // The paired lint entry avoids counting W_DOOR_OFF_WALL twice.
-function diagnose(source: string, world: World) {
+export function diagnose(source: string, world: World) {
   return [...compile(source, { world }).diagnostics, ...lintAfterCompile(source, { world })];
 }
 
 export async function measure(input: Input, edit: Edit) {
-  const cwd = dirname(join(ROOT, input.file));
+  const cwd = folderOf(input.file);
   const source = plant(input.source, edit);
   const world = makeNodeWorld(cwd, ROOT);
   const diagnostics = diagnose(source, world);
@@ -243,7 +262,7 @@ export async function sweep(inputs: Input[]) {
   const sites = new Map<Operator, number>();
   for (const input of inputs) {
     const { file, source } = input;
-    const world = makeNodeWorld(dirname(join(ROOT, file)), ROOT);
+    const world = worldOf(file);
     const ds = diagnose(source, world);
     if (ds.length) {
       excluded.push(`${file} (${ds[0]!.code})`);
@@ -253,16 +272,9 @@ export async function sweep(inputs: Input[]) {
     if (!edits.length) throw new Error(`${file}: no editable text`);
     // Only draw from eligible sites. Every operator must have a nonempty
     // population across the corpus, even in sample mode.
-    const pools = new Map<Operator, Edit[]>();
-    for (const edit of edits) {
-      const pool = pools.get(edit.operator) ?? [];
-      pool.push(edit);
-      pools.set(edit.operator, pool);
-    }
-    for (const [op, pool] of pools) {
-      sites.set(op, (sites.get(op) ?? 0) + pool.length);
-      const draw = Number.parseInt(sha256Hex(`${SEED}:${file}:${op}`).slice(0, 8), 16);
-      rows.push(await measure(input, pool[draw % pool.length]!));
+    for (const { edit, sites: n } of drawn(file, edits)) {
+      sites.set(edit.operator, (sites.get(edit.operator) ?? 0) + n);
+      rows.push(await measure(input, edit));
     }
   }
   const missing = OPERATORS.filter((op) => !sites.get(op));

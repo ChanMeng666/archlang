@@ -1,0 +1,14 @@
+plan "Garden workshop P1" {
+  units mm
+  let width = 20ft
+  let depth = 15ft
+  level 1 {
+    wall id=northwall exterior thickness 8in { (0,0) (width,0) }
+    wall id=eastwall exterior thickness 8in { (width,0) (width,depth) }
+    wall id=southwall exterior thickness 8in { (width,depth) (0,depth) }
+    wall id=westwall exterior thickness 8in { (0,depth) (0,0) }
+    window id=W1 on northwall at center width 1200mm
+    door id=D1 barn on westwall at 5ft from end width 3ft
+    roof overhang 1ft wall (northwall,eastwall,southwall,westwall)
+  }
+}

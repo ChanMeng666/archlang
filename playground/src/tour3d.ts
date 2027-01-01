@@ -159,7 +159,7 @@ export function tourControls(
     start(route: Bookmark[]) {
       if (!route.length) return;
       stop();
-      walk.stop();
+      walk.stop(true);
       views = route;
       stage.setAttribute("data-tour", "");
       bar.hidden = false;

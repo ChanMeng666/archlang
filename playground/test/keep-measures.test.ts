@@ -6,6 +6,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import * as core from "archlang";
 import { checkDormerPreflight } from "../../test/helpers/dormer-preflight.js";
 import { roofDormerLawRows } from "../../test/helpers/roof-dormer-law.js";
+import { DORMER_CASES, dormerAtWing, dormerCase } from "../../test/tables/dormer-at-wing-plans.js";
 import { parseUnmemoised } from "../../src/parser.js";
 import { fileURLToPath } from "node:url";
 import { describe as suite, expect, it, vi } from "vitest";
@@ -364,10 +365,22 @@ suite("selecting the opening reader before compilation", () => {
     expect(jambText(...args)).toBe("600 from start to jamb");
   });
 
-  checkDormerPreflight();
+  const dormersRead = checkDormerPreflight();
 
-  it("exercises the dormer law corpus and damaged clauses with the real parser", () => {
-    for (const { src } of roofDormerLawRows(fileURLToPath(new URL("../../", import.meta.url)))) parseUnmemoised(src);
+  it("reads a dormer in every dormer plan, and none in the law's plans, which write none", () => {
+    const root = new URL("../../", import.meta.url);
+    const attic = readFileSync(new URL("packages/archlang-3d/test/fixtures/roofs/dormer-attic.arch", root), "utf8");
+    for (const src of [dormerAtWing(), ...Object.values(DORMER_CASES).map(dormerCase), attic]) {
+      expect(parseUnmemoised(src).diagnostics, src).toEqual([]);
+      expect(dormersRead.has(src), src).toBe(true);
+    }
+    for (const { name, src } of roofDormerLawRows(fileURLToPath(root))) {
+      parseUnmemoised(src);
+      expect(dormersRead.has(src), name).toBe(false);
+    }
+  });
+
+  it("exercises damaged dormer clauses with the real parser", () => {
     for (const value of ["h1eaves", "1720", "1720.5", '68"']) {
       for (const clause of ["dormer", "dormer left", "dormer up ;", "dormer up 2000 6000 eaves 2800 pitch"]) {
         const text = `plan "P" { roof overhang 500 ridge x pitch 40 eaves ${value} ${clause} }`;
