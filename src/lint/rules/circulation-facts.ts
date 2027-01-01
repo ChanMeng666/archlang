@@ -141,6 +141,11 @@ interface View {
 const walkView = (ctx: LintContext): View => ({ from: "walk", access: ctx.walkAccess(), ways: ctx.walkWays() });
 const fullView = (ctx: LintContext): View => ({ from: "nearest", access: ctx.arrivalAccess(), ways: null });
 
+/** Files the skip for a walk that was not measured because the run's count of doorway reads was spent. */
+function skipSpent(ctx: LintContext): void {
+  if ((ctx.work.doorwayReads ?? 0) >= MAX_DOORWAY_READS) ctx.skip("plan-budget");
+}
+
 /**
  * {@link circulationOf} for a rule, declaring to the coverage report (PS2.13) a storey whose
  * walk is not measured because it has rooms and no way in. A plan with no room has nothing to
@@ -153,7 +158,7 @@ function measuredCirculationOf(ctx: LintContext, from: "walk" | "nearest" = "wal
   if (circ && circ.rooms.length === 0 && circ.blocked === undefined && ctx.building.arrivalShafts.length > 0)
     ctx.skip("arrival-no-floor");
   // The run's count of doorway reads was spent before this storey's walk was measured.
-  if (!circ && ctx.access().hasEntrance && (ctx.work.doorwayReads ?? 0) >= MAX_DOORWAY_READS) ctx.skip("plan-budget");
+  if (!circ && ctx.access().hasEntrance) skipSpent(ctx);
   // TODO(coverage): the model is also null for a degenerate extent (zero-width or non-finite
   // room bounds, `navExtent` in `src/analyze/nav-grid.ts`) and when `buildGrid` returns null
   // (`buildNav`'s "none"). Neither is reached by a real plan; when one is, declare it here with
@@ -471,10 +476,10 @@ const MAX_NAMED = 3;
 const listedShort = (xs: readonly string[]): string =>
   xs.length > MAX_NAMED + 1 ? `${xs.slice(0, MAX_NAMED).join(", ")} and ${xs.length - MAX_NAMED} more` : listed(xs);
 
-/** Pays for what a hint reads at a doorway, out of the run's one count of it (`MAX_DOORWAY_READS`). Past that count
+/** Pays for what a hint reads at a doorway, out of the run's one count of it (`MAX_HINT_READS`). Past that count
  *  the hint names no piece and the rule files `hint-budget`. */
 function heldPay(ctx: LintContext): (n: number) => boolean {
-  const pay = doorwayPay(ctx.work);
+  const pay = doorwayPay(ctx.work, "doorwayHintReads");
   return (n) => {
     const paid = pay(n);
     if (!paid) ctx.skip("hint-budget");
@@ -1756,6 +1761,7 @@ export const pathTooNarrow: LintRule = {
       (id) => seals.walk.has(id) || (facts.walk.get(id)?.bottleneckClearWidthMm ?? min) < min,
     );
     const emptied = tight.length > 0 ? emptiedCirculation(ctx) : null;
+    if (emptied && !emptied.model) skipSpent(ctx);
     if (emptied?.model) {
       const [fact, seal] = [factIn(emptied.model), blockedIn(emptied.model)];
       for (const id of tight) {

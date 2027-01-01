@@ -14,8 +14,11 @@
  * Of several gaps, the widest can lead into a dead end. So each is measured ({@link gapsOf}): a walk starts at the
  * width of the gap it is behind, and pays for every gap it goes through after that (`./nav-grid.ts`).
  *
- * The work is bounded: one run reads at most {@link MAX_DOORWAY_READS} shapes, counted before they are read and
- * charged to the step meter, and an entrance is measured once for all the grids over the same furniture.
+ * The work is bounded: one count, held by a {@link DoorwayWork}, stands for at most {@link MAX_DOORWAY_READS} shapes
+ * read for the walks and {@link MAX_HINT_READS} for the hints. They are counted before they are read and charged to
+ * the step meter. All storeys of one `describe()` or `lint()` share a count; `repair`, `furnish` and the overlay
+ * keep one of their own for each model they measure. Within a count an entrance is measured once for all the grids
+ * over the same furniture.
  *
  * The whole doorway counts, also where one panel of a `slide` door is fixed: which half stays shut is not read.
  *
@@ -402,23 +405,33 @@ export function gapsOf(held: EntranceLeft, pay: (steps: number) => boolean): Gap
 
 /** The side of the gap `x` that is away from the doorway, as a direction. */
 export function outOf({ doorway: d }: EntranceLeft, x: Gap): Point {
-  const face = place(d, 0, d.h);
+  const face = place(d, 0, -d.h);
   const n = { x: x.to.y - x.from.y, y: x.from.x - x.to.x };
   const side = n.x * ((x.from.x + x.to.x) / 2 - face.x) + n.y * ((x.from.y + x.to.y) / 2 - face.y);
   return (side || n.x * d.v.x + n.y * d.v.y) < 0 ? { x: -n.x, y: -n.y } : n;
 }
 
+/** Is `p` in the thickness of the wall, between the jambs? */
+export const betweenJambs = ({ doorway: d }: EntranceLeft, p: Point): boolean => {
+  const [x, y] = [p.x - d.at.x, p.y - d.at.y];
+  return Math.abs(x * d.u.x + y * d.u.y) <= d.w && Math.abs(x * d.v.x + y * d.v.y) <= d.h;
+};
+
 /** Does the segment `a`–`b` meet a shape near the doorway? */
 export const behindShape = ({ near, shapes }: EntranceLeft, a: Point, b: Point): boolean =>
   near.some((i) => meets(a, b, shapes[i]!.rect) && lineGap(a, b, shapes[i]!).g === 0);
 
-/** What one `describe()` or `lint()` run may read, in shapes, of the doorways the plan is entered by: for the walks
- *  and for the hints together. A count, never a time. */
-export const MAX_DOORWAY_READS = 1_500_000;
+/** What one {@link DoorwayWork} may read, in shapes, of the doorways the plan is entered by, to measure the walks.
+ *  A count, never a time. */
+export const MAX_DOORWAY_READS = 1_000_000;
 
-/** A run's count of them. */
+/** And for the hints, apart: those of one storey take nothing from the walks of the next. */
+export const MAX_HINT_READS = 500_000;
+
+/** The counts of them. */
 export interface DoorwayWork {
   doorwayReads?: number;
+  doorwayHintReads?: number;
 }
 
 /** What is left of an entrance, and its gaps. */
@@ -440,16 +453,17 @@ export function doorwaysOver(work: DoorwayWork, solids?: readonly RFurniture[]):
   return found;
 }
 
-/** Pays for shape reads out of {@link MAX_DOORWAY_READS}, and as steps. Once it refuses, it refuses for good. */
+/** Pays for shape reads out of the walks' count or the hints', and as steps. Once it refuses, it refuses for good. */
 export const doorwayPay =
-  (work: DoorwayWork): ((n: number) => boolean) =>
+  (work: DoorwayWork, count: keyof DoorwayWork = "doorwayReads"): ((n: number) => boolean) =>
   (n) => {
-    const before = work.doorwayReads ?? 0;
-    if (before + n > MAX_DOORWAY_READS) {
-      work.doorwayReads = MAX_DOORWAY_READS;
+    const most = count === "doorwayReads" ? MAX_DOORWAY_READS : MAX_HINT_READS;
+    const before = work[count] ?? 0;
+    if (before + n > most) {
+      work[count] = most;
       return false;
     }
-    work.doorwayReads = before + n;
+    work[count] = before + n;
     chargeSteps(Math.floor((before + n) / RING_READS_PER_STEP) - Math.floor(before / RING_READS_PER_STEP));
     return true;
   };

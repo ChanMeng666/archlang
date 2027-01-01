@@ -89,8 +89,10 @@ export interface LintWork {
   inLineRunTests?: number;
   /** Wet-room wall-end indexes built, including the runs left by demolished walls. */
   wetRoomIndexes?: number;
-  /** The shapes read at the doors from outside, for the walks and their hints (`MAX_DOORWAY_READS`). */
+  /** The shapes read at the doors from outside for the walks (`MAX_DOORWAY_READS`), and for the hints
+   *  (`MAX_HINT_READS`). */
   doorwayReads?: number;
+  doorwayHintReads?: number;
   /** Wet-room segment, indexed endpoint and incident end reads, charged before the work. */
   wetRoomReads?: number;
 }

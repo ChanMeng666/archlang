@@ -244,6 +244,21 @@ export interface WayIn {
   gap?: Gap;
 }
 
+const WIDEST_START = new WeakMap<WidthStarts, Map<number, number>>();
+
+/** By cell, the widest of the starts there, the first of equals. */
+function widestStarts(starts: WidthStarts): Map<number, number> {
+  let at = WIDEST_START.get(starts);
+  if (at) return at;
+  at = new Map();
+  for (const [i, k] of starts.cells.entries()) {
+    const was = at.get(k);
+    if (was === undefined || starts.clear[i]! > starts.clear[was]!) at.set(k, i);
+  }
+  WIDEST_START.set(starts, at);
+  return at;
+}
+
 /** Of a widest search from `starts`, the entrance the best cell of `cells` is reached through: the start it comes from,
  *  or a narrower gap it goes through on the way. */
 function wayTo(
@@ -260,11 +275,8 @@ function wayTo(
     const x = starts.over.get(at);
     if (x && (!over || x.gap.width < over.gap.width)) over = x;
   }
-  let best = -1;
-  starts.cells.forEach((k, i) => {
-    if (k === at && (best < 0 || starts.clear[i]! > starts.clear[best]!)) best = i;
-  });
-  if (best < 0) return undefined;
+  const best = widestStarts(starts).get(at);
+  if (best === undefined) return undefined;
   return over && over.gap.width < starts.clear[best]!
     ? { doors: [over.id], width: over.gap.width, gap: over.gap }
     : { doors: [starts.ids[best]!], width: starts.clear[best]!, gap: starts.gaps[best] };

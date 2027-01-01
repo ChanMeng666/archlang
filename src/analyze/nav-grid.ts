@@ -39,6 +39,7 @@ import { rectOf } from "./size-rect.js";
 import { doorColumnWidths, WALK_COLUMN } from "./door-column-width.js";
 import {
   behindShape,
+  betweenJambs,
   DEFAULT_BODY_RADIUS_MM,
   type DoorwayWork,
   doorwayPay,
@@ -2283,7 +2284,9 @@ export function buildNav(
           const was = starts.over.get(k);
           if (!was || x.width < was.gap.width) starts.over.set(k, { id, gap: x });
         }
-        for (const k of pastGap(g, held, x, ri, bodyRadius)) startAt(k, Math.min(door, x.width), id, x);
+        const past = pastGap(g, held, x, ri, bodyRadius, payDoorway);
+        if (!past) return { kind: "none" };
+        for (const k of past) startAt(k, Math.min(door, x.width), id, x);
       }
     for (const [i, k] of ks.entries()) {
       const width = Math.min(door, behind[i]?.width ?? clear);
@@ -2359,25 +2362,40 @@ function cellsAlong(g: NavGrid, a: Point, b: Point): number[] {
 }
 
 /** The nearest free cells of the room `ri` straight past the gap `x`, as far as a body `bodyRadius` wide either way
- *  has to step back from the two sides of it. */
-function pastGap(g: NavGrid, held: EntranceLeft, x: Gap, ri: number, bodyRadius: number): number[] {
+ *  has to step back from the two sides of it. `null` where `pay` refuses. */
+function pastGap(
+  g: NavGrid,
+  held: EntranceLeft,
+  x: Gap,
+  ri: number,
+  bodyRadius: number,
+  pay: (n: number) => boolean,
+): number[] | null {
   const mid = { x: (x.from.x + x.to.x) / 2, y: (x.from.y + x.to.y) / 2 };
   const n = outOf(held, x);
-  const floor = (k: number): boolean => g.roomIdx[k] === ri && !g.opened?.[k] && !!(g.free[k] || g.floorEroded?.[k]);
-  let least = Infinity;
-  let out: number[] = [];
-  const near = cellsAt(g, mid, 1 + Math.ceil(bodyRadius / g.cell)).filter((k) => g.free[k] && floor(k));
-  const far = near.map((k) => {
+  const beyond = (p: Point): number => (p.x - mid.x) * n.x + (p.y - mid.y) * n.y;
+  const round = 1 + Math.ceil(bodyRadius / g.cell);
+  if (!pay((2 * round + 2) ** 2)) return null;
+  const isFloor = (k: number): boolean => g.roomIdx[k] === ri && !g.opened?.[k] && !!(g.free[k] || g.floorEroded?.[k]);
+  // On the near side of the gap, and in the thickness of the wall between the jambs, no floor is asked for.
+  const open = (k: number): boolean => {
     const c = cellCentre(g, k);
-    return (c.x - mid.x) * n.x + (c.y - mid.y) * n.y < 0 ? Infinity : Math.hypot(c.x - mid.x, c.y - mid.y);
-  });
-  for (const i of near.keys()) {
-    if (far[i]! > least || far[i] === Infinity) continue;
-    const c = cellCentre(g, near[i]!);
-    if (behindShape(held, mid, c) || !cellsAlong(g, mid, c).every(floor)) continue;
-    if (far[i]! < least) out = [];
-    least = far[i]!;
-    out.push(near[i]!);
+    return isFloor(k) || beyond(c) <= 0 || betweenJambs(held, c);
+  };
+  const far = (k: number): number => {
+    const c = cellCentre(g, k);
+    return Math.hypot(c.x - mid.x, c.y - mid.y);
+  };
+  const near = cellsAt(g, mid, round)
+    .filter((k) => g.free[k] && isFloor(k) && beyond(cellCentre(g, k)) >= 0)
+    .sort((a, b) => far(a) - far(b) || a - b);
+  const out: number[] = [];
+  for (const k of near) {
+    if (out.length > 0 && far(k) > far(out[0]!)) break;
+    const c = cellCentre(g, k);
+    if (!cellsAlong(g, mid, c).every(open)) continue;
+    if (!pay(held.near.length)) return null;
+    if (!behindShape(held, mid, c)) out.push(k);
   }
   return out;
 }
