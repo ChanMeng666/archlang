@@ -73,7 +73,7 @@ import { outdoorAreaTotal } from "./describe/shared.js";
 import { openingCount, openingTypeRows, type OpeningRow } from "./opening-schedule.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
 import { drawsCoreBand } from "./elements/wall-core-band.js";
-import { cellCount, clusterCut, clusterEnd, fitEnd, hasWide, inkWidth, JOINS, textWidth } from "./text-metrics.js";
+import { cellCount, clusterCut, fitEnd, hasWide, inkWidth, noteCut, textWidth } from "./text-metrics.js";
 import { nameOrId, writtenLabel } from "./element-name.js";
 
 // ---- schedule data -----------------------------------------------------------
@@ -906,17 +906,6 @@ export const clip = (s: string, max: number): string =>
  *  is cut, so a sheet in Latin letters keeps its bytes. */
 const clipWide = <T extends { name: string }>(row: T, max: number): T =>
   hasWide(row.name) ? { ...row, name: clip(row.name, max) } : row;
-
-/** Stop before the first cluster crossing the edge, or take it whole on an otherwise empty
- *  line. Keep the bounded fallback for mark runs beyond the supported cluster length. */
-function noteCut(note: string, from: number, fit: number): number {
-  const cut = clusterCut(note, fit, from);
-  const c = note[cut]!;
-  if (fit > cut && (/[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]/.test(c) || JOINS.test(c))) {
-    return fit - Number(note.codePointAt(fit - 1)! > 0xffff);
-  }
-  return cut > from ? cut : clusterEnd(note, from);
-}
 
 /**
  * Count and optionally collect lines in the same pass. Spaces collapse between words.

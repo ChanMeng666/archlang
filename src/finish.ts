@@ -542,7 +542,7 @@ const TRAILING = new Set([" ", "\t", ",", ";", ":", "(", "-", "–", "—", "/",
 // SR4b.7 also rules out a title ending just before ANY mark, even one outside
 // the drawing subset. Freeze the old General_Category M veto to Unicode 17.0
 // (contiguous ranges of Mark in DerivedGeneralCategory.txt) across engines.
-const TITLE_EXTENDER = new RegExp(
+export const TITLE_EXTENDER = new RegExp(
   "^[\u200d\u{1f3fb}-\u{1f3ff}\u{e0020}-\u{e007f}" +
     "\u0300-\u036f\u0483-\u0489\u0591-\u05bd\u05bf\u05c1-\u05c2\u05c4-\u05c5\u05c7\u0610-\u061a\u064b-\u065f" +
     "\u0670\u06d6-\u06dc\u06df-\u06e4\u06e7-\u06e8\u06ea-\u06ed\u0711\u0730-\u074a\u07a6-\u07b0\u07eb-\u07f3" +

@@ -2,11 +2,16 @@
 import { expect, it } from "vitest";
 import { combineLevels } from "../src/cli/combine-levels.js";
 import { echoName, ECHO_NAME_MAX } from "../src/element-name.js";
-import { fittedProject } from "../src/finish.js";
-import { compile, finish, lint, renderAscii, renderErrorSvg, toDxf } from "../src/index.js";
+import { fittedProject, TITLE_EXTENDER } from "../src/finish.js";
+import { compile, finish, lint, planFromJson, renderAscii, renderErrorSvg, toDxf } from "../src/index.js";
 import { clip, wrapNote } from "../src/sheet-tables.js";
 import { clusterEnd } from "../src/text-metrics.js";
 import { legendZoneName } from "../src/zone-fill.js";
+
+// Spell out invisible tags so the flags stay distinct in editors.
+const england = "\u{1f3f4}\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}";
+const scotland = "\u{1f3f4}\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}";
+const wales = "\u{1f3f4}\u{e0067}\u{e0062}\u{e0077}\u{e006c}\u{e0073}\u{e007f}";
 
 // Expected copies before the ellipsis in a combined title and on a 24-column text grid.
 const cases = [
@@ -15,10 +20,48 @@ const cases = [
   ["שָׁ", 26, 19],
   ["👍🏽", 21, 9],
   ["🇯🇵", 21, 9],
+  [england, 21, 9],
+  [scotland, 21, 9],
+  [wales, 21, 9],
   ["👩🏽‍💻", 21, 9],
   ["क्ष", 13, 9],
   ["क्‍षि", 8, 6],
 ] as const;
+
+it("keeps subdivision tags with the black flag without swallowing the following text", () => {
+  const flag = "\u{1f3f4}";
+  for (let n = 0; n <= 6; n++) {
+    const tagged = flag + "\u{e0020}".repeat(n);
+    expect(clusterEnd(tagged + "!", 0)).toBe(tagged.length);
+  }
+  expect(clusterEnd(england + "\u{e0061}", 0)).toBe(england.length);
+  expect(clusterEnd("X\u{e0061}", 0)).toBe(1);
+});
+
+it("recommends a title prefix before the England flag even when part of the tag would fit", () => {
+  const prefix = "y".repeat(21);
+  const plan = (name: string) => `plan "P" { room at (0,0) size 4000x3000 title { project "${name}" } }`;
+  const [d] = lint(plan(prefix + england + "zz")).filter((item) => item.code === "W_TITLE_OVERFLOW");
+  expect(d!.hints![0]).toContain("to 21 characters or fewer");
+  expect(compile(plan(prefix)).errors).toEqual([]);
+  expect(lint(plan(prefix)).filter((item) => item.code === "W_TITLE_OVERFLOW")).toEqual([]);
+});
+
+it.each(["👍🏽", "น้ำ", england])("quotes only complete %s in Plan JSON and lint options", (glyph) => {
+  const source = 'plan "P" { room at (0,0) size 4000x3000 }';
+  for (let i = 1; i <= glyph.length; i++) {
+    const keep = i === glyph.length ? glyph : "";
+    const key = "a".repeat(60 - i);
+    const option = "a".repeat(64 - i);
+    const value = option + glyph + "tail";
+    const doc = { plan: "P", rooms: [], walls: [], openings: [], furniture: [], [key + glyph + "tail"]: true };
+    const warning = planFromJson(doc).diagnostics.find((d) => d.code === "W_JSON_UNKNOWN_KEY");
+    expect(warning?.message).toBe(`plan JSON /${key}${keep}…: unknown key, ignored`);
+    const quoted = `"${option}${keep}"…`;
+    expect(lint(source, { profile: value })[0]?.message).toContain(`Unknown lint profile ${quoted},`);
+    expect(lint(source, { skip: [value] })[0]?.message).toContain(`Unknown lint code ${quoted} in`);
+  }
+});
 
 it.each(cases)("keeps %s whole on either side of a cut", (glyph) => {
   expect(clusterEnd(`_${glyph}!`, 1)).toBe(1 + glyph.length);
@@ -113,6 +156,15 @@ it("preserves the extra title veto for marks outside the drawing set across engi
   for (const mark of ["\u09be", "\u0897", "\u{1e5ee}"]) {
     expect(fittedProject(lead + "a" + mark + "tail", null)).toBe(lead + "…");
   }
+});
+
+it("pins the Unicode 17 title exclusions independently of the host Unicode version", () => {
+  let count = 0;
+  for (let cp = 0; cp <= 0x10ffff; cp++) {
+    if (TITLE_EXTENDER.test(String.fromCodePoint(cp))) count++;
+  }
+  // Unicode 17 General_Category M, ZWJ, skin tones and tag characters.
+  expect(count).toBe(2645);
 });
 
 it("keeps a word followed by punctuation at the end of the project row", () => {

@@ -335,7 +335,15 @@ describe("PDF export", () => {
   }
 
   it("prints complete prefixes before marked letters and emoji in the zone legend", async () => {
-    const names = ["น้ำ", "نَّ", "שָׁ", "👍🏽", "🇯🇵", "क्ष"];
+    const names = [
+      "น้ำ",
+      "نَّ",
+      "שָׁ",
+      "👍🏽",
+      "🇯🇵",
+      "क्ष",
+      "\u{1f3f4}\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}",
+    ];
     const prefixes = names.map((_, i) => String.fromCharCode(65 + i).repeat(12));
     const zones = names.map(
       (glyph, i) => `zone z${i} "${prefixes[i]}${glyph}tail" fill "#aabbcc" {

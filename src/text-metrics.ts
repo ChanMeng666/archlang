@@ -124,14 +124,15 @@ export const hasWide = (text: string): boolean => text.search(WIDE) >= 0;
 /**
  * End of the cluster starting at a code-point boundary in the string. A fixed subset of UAX #29,
  * independent of the host's Unicode version. The sticky match always starts at the supplied index.
- * Pair regional indicators, keep common emoji (including skin tones) joined through ZWJ, and attach
+ * Pair regional indicators, keep subdivision tags with their black flag, keep common emoji
+ * (including skin tones) joined through ZWJ, and attach
  * Latin and symbol marks, Hebrew points, Arabic, Devanagari and Thai vowel marks, Hangul finals,
  * kana voicing marks, ZWNJ and variation selectors. A word break consumes only its space.
  * Devanagari consonants linked by virama stay together, including a nukta or optional ZWJ.
  * These are bounded matches, independent of dictionary breaks or host property tables.
  */
 const CLUSTER =
-  / |(?:[\u0915-\u0939\u0958-\u095f](?:\u093c?\u094d\u200d?[\u0915-\u0939\u0958-\u095f]){1,3}|[\u{1f1e6}-\u{1f1ff}]{2}|[\u2194\u2195\u2600-\u27bf\u2b1b\u{1f000}-\u{1faff}](?:[\ufe0f\u{1f3fb}-\u{1f3ff}]?\u200d[\u2194\u2195\u2600-\u27bf\u2b1b\u{1f000}-\u{1faff}]){0,7}|.)[\ufe00-\ufe0f\u{1f3fb}-\u{1f3ff}\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f\u3099\u309a\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7\u0610-\u061a\u064b-\u065f\u0670\u0900-\u0903\u093a-\u093c\u093e-\u094f\u0e31\u0e33-\u0e3a\u0e47-\u0e4e\u1160-\u11ff\ud7b0-\ud7ff\u200c\u200d]{0,4}/gsuy;
+  / |(?:[\u0915-\u0939\u0958-\u095f](?:\u093c?\u094d\u200d?[\u0915-\u0939\u0958-\u095f]){1,3}|\u{1f3f4}[\u{e0020}-\u{e007f}]{1,6}|[\u{1f1e6}-\u{1f1ff}]{2}|[\u2194\u2195\u2600-\u27bf\u2b1b\u{1f000}-\u{1faff}](?:[\ufe0f\u{1f3fb}-\u{1f3ff}]?\u200d[\u2194\u2195\u2600-\u27bf\u2b1b\u{1f000}-\u{1faff}]){0,7}|.)[\ufe00-\ufe0f\u{1f3fb}-\u{1f3ff}\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f\u3099\u309a\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7\u0610-\u061a\u064b-\u065f\u0670\u0900-\u0903\u093a-\u093c\u093e-\u094f\u0e31\u0e33-\u0e3a\u0e47-\u0e4e\u1160-\u11ff\ud7b0-\ud7ff\u200c\u200d]{0,4}/gsuy;
 export function clusterEnd(text: string, start: number): number {
   CLUSTER.lastIndex = start;
   CLUSTER.test(text);
@@ -161,7 +162,9 @@ export const spacingMarks = (s: string): number =>
 
 /** Flags, keycaps and emoji presentation sequences. A variation selector cannot turn a letter into an emoji. */
 export const emojiCluster = (s: string): boolean =>
-  /^(?:[\u{1f1e6}-\u{1f1ff}]{2}|[#*0-9©®\u203c-\u{10ffff}][\u200d\u20e3\ufe0f\u{1f3fb}-\u{1f3ff}])/u.test(s);
+  /^(?:[\u{1f1e6}-\u{1f1ff}]{2}|[#*0-9©®\u203c-\u{10ffff}][\u200d\u20e3\ufe0f\u{1f3fb}-\u{1f3ff}\u{e0020}-\u{e007f}])/u.test(
+    s,
+  );
 
 /** For line breaking, keep the word boundaries and one UTF-16 unit per estimated advance.
  *  Count every spacing mark and two units for a composite emoji. Only the breaker sees this spelling. */
@@ -181,7 +184,18 @@ export function textBases(text: string): string {
 
 /** A character drawn on the one before it: a Hangul vowel or final consonant (a syllable written
  *  decomposed, as macOS names files), or a kana voicing mark. */
-export const JOINS = /[\u1160-\u11ff\ud7b0-\ud7ff\u3099\u309a]/;
+const JOINS = /[\u1160-\u11ff\ud7b0-\ud7ff\u3099\u309a]/;
+
+/** Stop before the first cluster crossing the edge, or take it whole on an otherwise empty
+ *  line. Keep the bounded fallback for mark runs beyond the supported cluster length. */
+export function noteCut(note: string, from: number, fit: number): number {
+  const cut = clusterCut(note, fit, from);
+  const c = note[cut]!;
+  if (fit > cut && (/[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]/.test(c) || JOINS.test(c))) {
+    return fit - Number(note.codePointAt(fit - 1)! > 0xffff);
+  }
+  return cut > from ? cut : clusterEnd(note, from);
+}
 
 /**
  * What the UTF-16 unit at `i` counts, in hundredths of the em. In a text with no wide character
