@@ -11,6 +11,10 @@ const VAR: T[] = [
   { ...E0, name: "reverse", reverse: true }, { ...E0, name: "shuffle", shuffle: 7 }, { ...E0, name: "split", split: true },
   { ...E0, name: "splitStatements", splitStatements: true }, { ...E0, name: "poly", poly: true }, { ...E0, name: "m", units: "m" },
 ];
+// The same plan on a 5-inch (127 mm) lattice, in mm and in feet and inches.
+const SNAP: T = { ...E0, name: "snap", snap: 127 }, FT: T = { ...SNAP, name: "ft", units: "ft" };
+// Synthetic plans made to spend a budget: two transforms only.
+const HEAVY = /grid-index|analysis-meter-law|boundary-no-wall-skip|furniture-lint\.test\.ts#[89]|repair\.test\.ts#2$|joinery-pipeline\.test\.ts#3/;
 const rows: any[] = []; let skipped: Record<string, number> = {};
 const bases = corpus();
 const t0 = Date.now();
@@ -20,6 +24,7 @@ bases.forEach((b, i) => {
   const skip = (k: string) => { skipped[k] = (skipped[k] ?? 0) + 1; };
   try {
     r = resolvePlan(b.src, { world: makeVirtualWorld(b.files) });
+    r.src = b.src;
     if (!r.ir) return skip("no ir");
     const bad = [...r.diagnostics, ...r.levels.flatMap((l: any) => l.diagnostics)].find((d: any) => d.severity === "error");
     if (bad) return skip("base error");
@@ -28,14 +33,18 @@ bases.forEach((b, i) => {
   } catch (e) { return skip(e instanceof Unsupported ? `unsupported: ${e.message}` : `throw ${(e as Error).message.slice(0, 80)}`); }
   if (f0.errors.length) return skip("P0 error " + f0.errors[0].slice(0, 60));
   rows.push({ base: b.name, t: "e", codes: f0.codes });
-  for (const t of VAR) {
+  let fs: any, ss = "";
+  try { ss = emit(r, SNAP); fs = facts(ss); } catch { /* unsupported */ }
+  const todo = HEAVY.test(b.name) ? VAR.filter((t) => t.name === "r90" || t.name === "t(5000,-3000)") : fs && !fs.errors.length ? [...VAR, FT] : VAR;
+  for (const t of todo) {
+    const [b0, src0] = t === FT ? [fs, ss] : [f0, s0];
     try {
-      const s = emit(r, t); if (s === s0) continue;
+      const s = emit(r, t); if (s === src0) continue;
       const f = facts(s);
       const row: any = { base: b.name, t: t.name, same: 1 };
       if (f.errors.length) { row.err = f.errors.slice(0, 3); }
       else {
-        const c = multiDiff(f0.codes, f.codes), l = multiDiff(f0.lint, f.lint), h = multiDiff(f0.hints, f.hints), d = mapDiff(f0.desc, f.desc), sc = mapDiff(f0.score, f.score);
+        const c = multiDiff(b0.codes, f.codes), l = multiDiff(b0.lint, f.lint), h = multiDiff(b0.hints, f.hints), d = mapDiff(b0.desc, f.desc), sc = mapDiff(b0.score, f.score);
         if (c.length) row.codes = c; if (l.length) row.lint = l; if (h.length) row.hints = h; if (d.length) row.desc = d.slice(0, 12); if (sc.length) row.score = sc;
       }
       if (Object.keys(row).length > 3) delete row.same;

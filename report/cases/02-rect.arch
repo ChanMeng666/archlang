@@ -1,0 +1,10 @@
+plan "P" {
+  wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,4000) (0,4000) close }
+  wall id=mid partition thickness 100 { (4000,0) (4000,4000) }
+  room id=a at (0,0) size 4000x4000 label "Living" uses living
+  room id=b at (4000,0) size 4000x4000 label "Store" uses storage
+  furniture shelf at (4050,1000) size 600x2000
+  door id=front at (2000,4000) width 900 wall shell
+  door id=inner at (4000,2000) width 900 wall mid hinge left swing in
+  window at (2000,0) width 1600 wall shell
+}

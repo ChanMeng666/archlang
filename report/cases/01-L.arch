@@ -1,0 +1,11 @@
+plan "P" {
+  wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,6000) (4500,6000) (4500,4000) (0,4000) close }
+  wall id=mid partition thickness 100 { (3000,0) (3000,4000) }
+  room id=a at (0,0) size 3000x4000 label "Living" uses living
+  room id=b polygon (3000,0) (6000,0) (6000,6000) (4500,6000) (4500,4000) (3000,4000) label "Bedroom" uses bedroom
+  furniture bed at (3300,300) size 1500x2000
+  door id=front at (1500,4000) width 900 wall shell
+  door id=inner at (3000,2000) width 900 wall mid hinge left swing in
+  window at (1500,0) width 1600 wall shell
+  window at (4500,0) width 1200 wall shell
+}

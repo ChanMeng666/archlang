@@ -15,6 +15,7 @@ export interface T {
   splitStatements?: boolean; // the wall written as two statements
   poly?: boolean; // rectangles as polygons
   units?: "m" | "cm" | "ft";
+  snap?: number; // round every number to this lattice first (mm)
 }
 const I: T["m"] = [1, 0, 0, 1];
 export const E0: T = { name: "e", m: I, t: { x: 0, y: 0 } };
@@ -77,7 +78,7 @@ export function emit(r: any, t: T): string {
   const M = mapper(t);
   const rand = rng(t.shuffle ?? 1);
   const n = (v: number): string => {
-    const s = dec(v);
+    const s = dec(t.snap ? Math.sign(v) * Math.max(v === 0 ? 0 : 1, Math.round(Math.abs(v) / t.snap)) * t.snap : v);
     if (!t.units) return s;
     const neg = s.startsWith("-");
     const u = neg ? s.slice(1) : s;
@@ -102,9 +103,10 @@ export function emit(r: any, t: T): string {
   const ringStr = (ring: P[]) => ring.map(pt).join(" ");
   const storey = (ir: any, lvl: number | undefined): string[] => {
     const out: string[] = [];
-    const els = [...ir.elements];
+    // Walls derived from rooms are in `ir.walls` only.
+    const els = [...ir.walls.filter((w: any) => !ir.elements.includes(w)), ...ir.elements];
     const defaultH = ir.storeyHeight;
-    const halves = new Map<string, { at: P; end: P }>();
+    const halves = new Map<string, P[]>(); // the second statement's points
     for (const e of els) {
       const k = e.kind;
       if (e._plugin) throw new Unsupported("plugin");
@@ -124,7 +126,7 @@ export function emit(r: any, t: T): string {
           if (sp.length > pts.length) {
             const at = sp.findIndex((p, i) => p !== pts[i]);
             walls.push({ id: wid, pts: sp.slice(0, at + 1), closed: false }, { id: `${wid}_b`, pts: sp.slice(at), closed: false });
-            halves.set(e.id, { at: sp[at]!, end: sp[sp.length - 1]! });
+            halves.set(e.id, sp.slice(at));
           }
         }
         if (!walls.length) walls.push({ id: wid, pts, closed: e.closed });
@@ -174,7 +176,7 @@ export function emit(r: any, t: T): string {
         l += ` at ${pt(e.at)} width ${n(e.width)}`;
         if (w) {
             const b2 = halves.get(w.id);
-            const far = b2 && Math.hypot(e.at.x - b2.end.x, e.at.y - b2.end.y) < Math.hypot(b2.at.x - b2.end.x, b2.at.y - b2.end.y);
+            const far = b2?.some((p, i) => i > 0 && onSeg(e.at, b2[i - 1]!, p));
             l += ` wall ${id(w.id)}${far ? "_b" : ""}`;
           }
         const dk = e.doorKind ?? "hinged";
@@ -184,7 +186,7 @@ export function emit(r: any, t: T): string {
             const fl = M.reflected !== rev;
             l += ` swing ${fl ? (e.swing === "in" ? "out" : "in") : e.swing}`;
           }
-          if (e.slide) l += ` slide ${rev ? swap(e.slide) : e.slide}`;
+          if (e.slide && ["sliding", "pocket", "barn", "bifold"].includes(dk)) l += ` slide ${rev ? swap(e.slide) : e.slide}`;
           if (e.lift) { if (e.lift.kind && e.lift.kind !== 'sectional') l += ` lift ${e.lift.kind}`; }
           if (e._head !== undefined || e.lift) l += ` head ${n(e.head)}`;
         }
@@ -303,7 +305,7 @@ export function emit(r: any, t: T): string {
   if (!multi) {
     if (ir0.storeyHeight !== 3000) head.push(`height ${n(ir0.storeyHeight)}`);
     body.push(...storey(ir0, undefined));
-  } else for (const l of r.levels) body.push(`level ${l.level} height ${n(l.ir.storeyHeight)} {\n    ${storey(l.ir, l.level).join("\n    ")}\n  }`);
+  } else for (const l of r.levels) body.push(`level ${l.level}${l.ir.storeyHeight !== 3000 || /\bheight\s+3(000|m)\b/.test(r.src ?? "") ? ` height ${n(l.ir.storeyHeight)}` : ""} {\n    ${storey(l.ir, l.level).join("\n    ")}\n  }`);
   return `plan "P" {\n  ${[...head, ...comps.values(), ...body].join("\n  ")}\n}\n`;
 }
 
@@ -314,6 +316,8 @@ function arcText(a: any, to: P, pt: (p: P) => string, fl: boolean, n: (v: number
   const cw = sweep > 0 !== fl;
   return `arc ${pt(to)} radius ${n(a.r)} ${cw ? "cw" : "ccw"}${Math.abs(sweep) > Math.PI + 1e-9 ? " major" : ""}`;
 }
+
+const onSeg = (p: P, a: P, b: P): boolean => Math.abs(Math.hypot(p.x - a.x, p.y - a.y) + Math.hypot(p.x - b.x, p.y - b.y) - Math.hypot(a.x - b.x, a.y - b.y)) < 1e-6;
 
 /** Add a collinear vertex in the longest axis-aligned edge, at a whole mm and clear of every opening. */
 function splitLongest(pts: P[], closed: boolean, openings: any[]): P[] {

@@ -14,14 +14,15 @@ export const norm = (s: string): string => names(s)
 export interface Facts { codes: string[]; lint: string[]; hints: string[]; desc: Map<string, string>; score: Map<string, string>; errors: string[] }
 const POS = new Set(["x", "y", "at", "bbox", "bbox_outer", "points", "floor_polygon", "polygon", "centreline_at", "caption", "diagnostics", "freedom", "derived_walls", "from", "to", "no", "span", "rotate", "mirror", "instances", "relation", "units", "path", "route", "line", "dxf_handle", "sheet", "floor_arcs", "plan", "center", "cx", "cy", "centre", "label_at", "toward", "side", "hinge", "swing", "slide", "rail", "walls", "facingPage", "counts", "hostWallId", "entranceId", "position", "adjacent_order"]);
 export function facts(src: string, scores = true): Facts {
-  const d: Any = describe(src);
-  const ds = lint(src);
+  return factsOf(describe(src) as Any, lint(src) as Any, scores ? (taste(src) as Any) : undefined);
+}
+export function factsOf(d: Any, ds: Any[], t?: Any): Facts {
   const desc = new Map<string, string>();
   const walk = (v: Any, path: string) => {
     if (v === null || typeof v !== "object") { desc.set(path, JSON.stringify(typeof v === "string" ? norm(v) : v)); return; }
     if (Array.isArray(v)) {
       if (v.every((x) => x === null || typeof x !== "object")) { desc.set(path, JSON.stringify([...v].map(String).sort())); return; }
-      const ids = v.map((x, i) => x?.id ?? x?.doorId ?? x?.roomId ?? x?.room ?? x?.name ?? (x?.level !== undefined ? `L${x.level}` : undefined) ?? i);
+      const ids = v.map((x, i) => (x?.fromRoomId ? `${x.fromRoomId}>${x.toRoomId}` : undefined) ?? x?.id ?? x?.doorId ?? x?.roomId ?? x?.room ?? x?.name ?? (x?.level !== undefined ? `L${x.level}` : undefined) ?? i);
       v.forEach((x, i) => walk(x, `${path}[${ids[i]}${ids.indexOf(ids[i]) !== i ? `#${i}` : ""}]`));
       return;
     }
@@ -30,8 +31,7 @@ export function facts(src: string, scores = true): Facts {
   };
   walk(d, "");
   const score = new Map<string, string>();
-  if (scores) {
-    const t: Any = taste(src);
+  if (t) {
     score.set("score", String(t.score)); score.set("uncapped", String(t.uncapped));
     const cr = Array.isArray(t.criteria) ? t.criteria : Object.entries(t.criteria ?? {}).map(([id, v]) => ({ id, ...(v as Any) }));
     for (const c of cr) score.set(c.id, JSON.stringify([c.score, c.measured ?? null]));
