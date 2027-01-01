@@ -184,30 +184,36 @@ export type FurnitureCalls = ReadonlyMap<RFurniture, CallKey | null> | null;
  *  and identical calls in opposite arms of an if are different calls. */
 function callContexts(plan: PlanNode, intern: (key: string) => number) {
   const contexts = new Map<object, number>();
-  const walk = (body: readonly Statement[], parent: number) => {
+  const pending: { body: readonly Statement[]; parent: number }[] = [];
+  const enqueue = (body: readonly Statement[], parent: number) => {
+    if (!body.length) return;
     chargeSteps(body.length);
-    for (const s of body) {
-      if (s.kind === "instance" || s.kind === "furniture") contexts.set(s, parent);
-      if (s.kind === "if") {
-        reserveValue(s.cond);
-        const test = intern(keyOf(s.cond));
-        walk(s.then, intern(`then:${parent}:${test}`));
-        if (s.else) walk(s.else, intern(`else:${parent}:${test}`));
-      } else {
-        for (const list of statementBodies(s)) walk(list, parent);
-      }
-    }
+    pending.push({ body, parent });
   };
-  walk(plan.body, 0);
+  enqueue(plan.body, 0);
   const seen = new Set<ComponentDef>();
   walkComponents(plan.components, (c) => {
     chargeSteps(1);
     if (seen.has(c)) return false;
     seen.add(c);
     chargeSteps(c.name.length + (c.file?.length ?? 0));
-    walk(c.body, intern(JSON.stringify([c.file, c.name])));
+    enqueue(c.body, intern(JSON.stringify([c.file, c.name])));
     return true;
   });
+  while (pending.length) {
+    const { body, parent } = pending.pop()!;
+    for (const s of body) {
+      if (s.kind === "instance" || s.kind === "furniture") contexts.set(s, parent);
+      if (s.kind === "if") {
+        reserveValue(s.cond);
+        const test = intern(keyOf(s.cond));
+        enqueue(s.then, intern(`then:${parent}:${test}`));
+        if (s.else) enqueue(s.else, intern(`else:${parent}:${test}`));
+      } else {
+        for (const list of statementBodies(s)) enqueue(list, parent);
+      }
+    }
+  }
   return contexts;
 }
 
