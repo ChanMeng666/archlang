@@ -58,6 +58,9 @@ export function roomBox(r: RoomShape & { poly?: Point[] }): RoomBox {
  */
 export const roomRing = (b: RoomBox): Point[] => b.poly ?? rectRing(b);
 
+/** Exact boundary for shared runs and connector face probes. */
+export const floorEdges = (box: RoomBox) => box.edges ?? roomEdges({ at: box, size: box, poly: box.poly });
+
 /** A room's exact floor area in mm² (`src/geometry/room-ring.ts`, the room-ring seam). */
 export { roomAreaMm2 } from "../geometry/room-ring.js";
 

@@ -133,8 +133,11 @@ function outsideWallsAlong(ctx: LintContext, r: RRoom): string[] {
       const b = ring[(i + 1) % ring.length]!;
       return distPointToSegment(chord, a, b) <= VERTEX_EPS && Math.abs(dot2(dir, sub(b, a))) <= VERTEX_EPS;
     });
-    if (!along) return;
-    if (pointInRoomBox({ x: chord.x + dir.x, y: chord.y + dir.y }, box)) return false;
+    // An inward bow or an arc shared across rooms can still take a
+    // window near an end. Leave those to the ordinary samples below.
+    if (!along || pointInRoomBox({ x: chord.x + dir.x, y: chord.y + dir.y }, box)) return;
+    charge(2 * ring.length);
+    if (!pointOnRoomEdge(s.a, box, VERTEX_EPS) || !pointOnRoomEdge(s.b, box, VERTEX_EPS)) return;
     return canGlaze(at, chord, dir, depth, s);
   }
 

@@ -32,7 +32,7 @@ import {
   type RWindow,
 } from "@chanmeng666/archlang";
 import { DEFAULT_CURVE_TOL_MM, floorCircleRing, floorRingOfEdges, tessellateLine, tessellateLoops } from "../curves.js";
-import { insideOf } from "../mesh/openings.js";
+import { windowSides } from "../mesh/openings.js";
 import { SlabCuts } from "../mesh/slab-cuts.js";
 import { assetFor, handedAt, isHandedAsset } from "../mesh/t0.js";
 import { um, umPoint, roundUm } from "../units.js";
@@ -988,6 +988,7 @@ function levelOf(
   // An older peer has only the polygon reading.
   const read = (core as Partial<typeof core>).windowFloorSide;
   if (read && els.some((r) => r.kind === "room" && (r.circle || r.edges))) {
+    const meshSide = windowSides(result);
     let sideOf: ReturnType<typeof read> | undefined;
     for (const o of openings) {
       if (o.kind !== "window") continue;
@@ -995,7 +996,7 @@ function levelOf(
       if (w?.kind !== "window" || !w.host || w.host.thickness < 2 * core.DEFAULT_RULESET.tolMm) continue;
       sideOf ??= read(els);
       const side = sideOf(w);
-      if (side !== insideOf(o, um(w.host.thickness), result)) o.floorSide = side ?? "neither";
+      if (side !== meshSide(o, um(w.host.thickness))) o.floorSide = side ?? "neither";
     }
   }
   return result;

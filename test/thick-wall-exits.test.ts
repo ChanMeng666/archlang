@@ -1,7 +1,8 @@
 /** Exact curved contacts and the outside of a door through a thick wall (RM9.743). */
-import { expect, it } from "vitest";
-import { compile, describe, lint, makeVirtualWorld } from "../src/index.js";
+import { expect, it, vi } from "vitest";
+import { compile, describe, lint, makeVirtualWorld, windowFloorSide } from "../src/index.js";
 import { resolvePlan } from "../src/resolve-full.js";
+import * as connectors from "../src/analyze/connectors.js";
 import { connectorConnection, connectorFaces } from "../src/analyze/connectors.js";
 import { outwardProbe } from "../src/analyze/outward-probe.js";
 import { buildLintContext } from "../src/lint/context.js";
@@ -274,6 +275,54 @@ it.each(["", "rotate 90", "mirror x", "rotate 270 mirror x"])(
     }
   },
 );
+
+it.each(["shared", "inward"])("keeps ordinary window samples on a %s arc", (kind) => {
+  const shared = kind === "shared";
+  for (const pose of ["", "rotate 90", "mirror x", "rotate 270 mirror x"]) {
+    for (const reverse of [false, true]) {
+      const end = shared ? 8000 : 6000;
+      const run = reverse ? `(${end},3000) arc (0,3000)` : `(0,3000) arc (${end},3000)`;
+      const rooms = shared ? ["a", "b"] : ["a"];
+      const draw = (windows = "") =>
+        plan(`grid 0
+          component Wing() {
+            wall id=w exterior thickness 200 { ${run} radius ${shared ? 32125 : 21500} ${shared !== reverse ? "cw" : "ccw"} }
+            room id=a at (0,3000) size ${shared ? 4000 : 6000}x4000 uses living
+            ${shared ? "room id=b at (4000,3000) size 4000x4000 uses living" : ""}
+          }
+          place Wing() as k at (12500.5,9000.5) ${pose}
+          ${windows}`);
+      const hints = lint(draw()).filter((d) => d.code === "W_HABITABLE_NO_WINDOW");
+      const hosts = hints.map((d) => d.hints![0]!.split("`")[3]);
+      expect(hosts).toEqual(rooms.map(() => "k.w"));
+      for (const width of [800, 1000]) {
+        const fixed = draw(
+          hosts.map((host, i) => `window on ${host} at ${(i === 0) !== reverse ? 25 : 75}% width ${width}`).join("\n"),
+        );
+        expect(compile(fixed).errors).toEqual([]);
+        expect(describe(fixed).windows.map((w) => w.room)).toEqual(rooms.map((id) => "k." + id));
+        expect(hint(fixed)).toBeUndefined();
+      }
+    }
+  }
+});
+
+it("bounds exact plan floor reads without skipping a window on the floor edge", () => {
+  const src = plan(`grid 0 wall id=w exterior thickness 720 { (0,0) (6000,0) }
+    room id=far circle at (3000,6000) radius 1000
+    room id=near circle at (3000,1361) radius 1000
+    window on w at 50% width 800`);
+  const { elements } = resolvePlan(src).ir!;
+  const w = elements.find((e) => e.kind === "window")!;
+  const read = windowFloorSide(elements);
+  const calls = vi.spyOn(connectors, "onFace");
+  try {
+    expect(read(w)).toBe(1);
+    expect(calls.mock.calls.map(([, b]) => b.y)).toEqual([361]);
+  } finally {
+    calls.mockRestore();
+  }
+});
 
 it.each([200, 399])("keeps the bay closed at a partition or a neighbouring room (%i mm wall)", (t) => {
   for (const obstacle of [
