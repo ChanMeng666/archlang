@@ -158,6 +158,305 @@ export const exemptions = [
   },
 ];
 
+/** What the author is told today. The page's middle column opens with it. */
+type ReadingClass = "Warned" | "Not warned yet" | "Not checked";
+
+/**
+ * A row of "It compiles, but it means something else". `read` takes the fact out of
+ * `describe --json`; `reads` is its value on the surprising plan, `means` on the corrected one.
+ * `describe` gives no position for a piece or a door leaf, so a `probe` adds a piece or a
+ * `clear` clause that measures the free floor. The probe never reaches `validate`.
+ */
+export interface Reading {
+  write: string;
+  class: ReadingClass;
+  /** The warning of a "Warned" row. */
+  code?: string;
+  /** The rule card of a "Not warned yet" row. */
+  card?: string;
+  wrong: string;
+  right: string;
+  probe?: (plan: string) => string;
+  read: (facts: any) => unknown;
+  reads: unknown;
+  means: unknown;
+}
+
+const before = (plan: string, text: string) => `${plan.slice(0, plan.lastIndexOf("}"))}  ${text}\n}`;
+
+const study = ({ head = "", room = 'size 5000x4000 label "Study" uses office', body = "" }) => `plan "Study" {
+  ${head}
+  room id=r at (0,0) ${room}
+  walls from rooms exterior 200 partition 100
+  door on r.bottom at center width 900
+  window on r.right width 1400
+  ${body}
+}`;
+
+/** The same bottom wall, written from left to right or (`reversed`) from right to left. */
+export const bottomDoor = (swing: string, reversed = false) => `plan "Front door" {
+  room id=r at (0,0) size 5000x4000 label "Study" uses office
+  wall id=front exterior thickness 200 { ${reversed ? "(5000,4000) (0,4000)" : "(0,4000) (5000,4000)"} }
+  wall exterior thickness 200 { (5000,4000) (5000,0) (0,0) (0,4000) }
+  door on front at 50% width 900 ${swing}
+  window on r.right width 1400
+}`;
+
+/** A box facing the front door. Its free front ends at the leaf (1523 mm) or at the wall (2300 mm). */
+export const facingDoor = (plan: string) => before(plan, "furniture box at (2250,1200) size 500x400 clear front 2400");
+
+export const freeFront = (d: any) => Math.round(d.furniture[0].clear.front.measured);
+
+export const sideDoor = (at: string, below = false) => `plan "Side door" {
+  room id=a at (0,0) size 4000x4000 label "Kitchen store" uses storage
+  room id=b at ${below ? "(0,4000)" : "(4000,0)"} size 4000x4000 label "Study" uses office
+  walls from rooms exterior 200 partition 100
+  door on a.left at center width 900
+  window on b.${below ? "bottom" : "right"} width 1400
+  door between a and b ${at}
+}`;
+
+const sofa = (rest: string, edge = "top") => `furniture sofa against r.${edge} ${rest}`;
+export const sofaPlan = (rest: string, edge = "top") =>
+  study({ body: sofa(rest, edge) }).replace(
+    "window on r.right",
+    edge === "right" ? "window on r.top" : "window on r.right",
+  );
+
+/** Ask for more free floor than the room has, so both ends measure to the wall. */
+export const measureEnds = (plan: string) => plan.replace(/(furniture sofa .*)/, "$1 clear left 9000 clear right 9000");
+
+/** The free floor beside the piece's two ends, the shorter first. */
+export const freeEnds = (d: any) =>
+  [d.furniture[0].clear.left, d.furniture[0].clear.right].map((c) => Math.round(c.measured)).sort((a, b) => a - b);
+
+const windows = (body: string) => `plan "Windows" {
+  room id=r at (0,0) size 7000x4000 label "Study" uses office
+  walls from rooms exterior 200 partition 100
+  door on r.bottom at center width 900
+  ${body}
+}`;
+export const namedWindows = (first: string, id = "") => windows(`${first}\n  window ${id}on r.top width 1400`);
+
+const washroom = (use: string) => `plan "Washroom" {
+  room id=r at (0,0) size 2400x2400 ${use}
+  walls from rooms exterior 200 partition 100
+  door on r.bottom at center width 800
+  window on r.top width 600
+  furniture wc against r.left offset 800
+  furniture basin in r anchor top-right flush
+}`;
+
+const shell = (room: string) => `plan "Shell" {
+  wall id=w exterior thickness 200 { (0,0) (5000,0) (5000,4000) (0,4000) close }
+  ${room}
+  door on w at 60% width 900
+  furniture sofa at (500,100) size 1800x900
+}`;
+
+const roomWidth = (d: any) => d.rooms[0].bbox.w;
+
+/** In page order. A column's code spans must occur in that plan, so the page quotes what ran. */
+export const readings: Reading[] = [
+  {
+    write: "`scale 1:50` and no paper size",
+    class: "Warned",
+    code: "W_SCALE_WITHOUT_PAPER",
+    wrong: study({ head: "scale 1:50" }),
+    right: study({ head: "paper A3\n  scale 1:50" }),
+    read: (d) => d.sheet?.scale_denominator ?? null,
+    reads: null,
+    means: 50,
+  },
+  {
+    write: "`grid 100`, then a room with `size 4950x4000`",
+    class: "Warned",
+    code: "W_GRID_SNAPPED",
+    wrong: study({ head: "grid 100", room: 'size 4950x4000 label "Study" uses office' }),
+    right: study({ head: "grid 50", room: 'size 4950x4000 label "Study" uses office' }),
+    read: roomWidth,
+    reads: 5000,
+    means: 4950,
+  },
+  {
+    write: "Furniture sized in metres: `sofa … size 1.8x0.9`",
+    class: "Not warned yet",
+    card: "RM9.927",
+    wrong: sofaPlan("offset 2500 size 1.8x0.9"),
+    right: sofaPlan("offset 2500 size 1800x900"),
+    probe: measureEnds,
+    read: freeEnds,
+    reads: [2399, 2399],
+    means: [1500, 1500],
+  },
+  {
+    write: "A `wc` and a `basin` in a room that says `uses living`",
+    class: "Not warned yet",
+    card: "RM9.791",
+    wrong: washroom("uses living"),
+    right: washroom("uses wc"),
+    read: (d) => d.rooms[0].uses,
+    reads: ["living"],
+    means: ["wc"],
+  },
+  {
+    write: "Walls, a door and furniture, but no `room`",
+    class: "Not warned yet",
+    card: "RM9.792",
+    wrong: shell(""),
+    right: shell("room id=r at (0,0) size 5000x4000"),
+    read: (d) => [d.totals.rooms, d.totals.floor_area_m2],
+    reads: [0, 0],
+    means: [1, 20],
+  },
+  {
+    write: "A room with no `label`",
+    class: "Not checked",
+    wrong: study({ room: "size 5000x4000 uses office" }),
+    right: study({}),
+    read: (d) => d.rooms[0].label ?? null,
+    reads: null,
+    means: "Study",
+  },
+  {
+    write: 'A room with `label "Bedroom"` and `uses office`',
+    class: "Not checked",
+    wrong: study({ room: 'size 5000x4000 label "Bedroom" uses office' }),
+    right: study({ room: 'size 5000x4000 label "Bedroom" uses bedroom' }),
+    read: (d) => d.rooms[0].uses,
+    reads: ["office"],
+    means: ["bedroom"],
+  },
+  {
+    write: "Nothing at all for a desk the brief asks for",
+    class: "Not checked",
+    wrong: study({}),
+    right: study({ body: "furniture desk in r anchor top flush size 1400x700" }),
+    read: (d) => d.furniture.length,
+    reads: 0,
+    means: 1,
+  },
+  {
+    write: '`furniture bed … label "Guest bed"`',
+    class: "Not checked",
+    wrong: study({
+      room: 'size 5000x4000 label "Bedroom" uses bedroom',
+      body: 'furniture bed in r anchor top flush size 1500x2000 label "Guest bed"',
+    }),
+    right: study({
+      room: 'size 5000x4000 label "Guest bedroom" uses bedroom',
+      body: "furniture bed in r anchor top flush size 1500x2000",
+    }),
+    read: (d) => [d.rooms[0].label, d.furniture[0].category, d.furniture[0].label ?? null],
+    reads: ["Bedroom", "bed", "Guest bed"],
+    means: ["Guest bedroom", "bed", null],
+  },
+  {
+    write: "`sofa against r.top offset 1000 size 1600x900` to leave 1000 mm beside the sofa",
+    class: "Not checked",
+    wrong: sofaPlan("offset 1000 size 1600x900"),
+    right: sofaPlan("offset 1900 size 1600x900"),
+    probe: measureEnds,
+    read: freeEnds,
+    reads: [100, 3100],
+    means: [1000, 2200],
+  },
+  {
+    write: "`door between a and b at 1000 from start width 900` to start the door at 1000 mm",
+    class: "Not checked",
+    wrong: sideDoor("at 1000 from start width 900"),
+    right: sideDoor("at 1000 from start to jamb width 900"),
+    read: (d) => d.doors[1].centreline_at.y,
+    reads: 1000,
+    means: 1450,
+  },
+  {
+    write: "`swing out` on a bottom wall drawn from left to right",
+    class: "Not checked",
+    wrong: bottomDoor("swing out"),
+    right: bottomDoor("swing outward"),
+    probe: facingDoor,
+    read: freeFront,
+    reads: 1523,
+    means: 2300,
+  },
+  {
+    write: "`for i in 1..3` to get three windows",
+    class: "Not checked",
+    wrong: windows("for i in 1..3 { window on r.top at i * 1700 from start width 900 }"),
+    right: windows("for i in 1..4 { window on r.top at i * 1700 from start width 900 }"),
+    read: (d) => d.windows.length,
+    reads: 2,
+    means: 3,
+  },
+  {
+    write: "A new window above a `window` that has no id",
+    class: "Not checked",
+    wrong: namedWindows("window on r.left width 900"),
+    right: namedWindows("window on r.left width 900", "id=w_main "),
+    // The top window is the one that was there first.
+    read: (d) => d.windows.find((w: { facing: string }) => w.facing === "N").id,
+    reads: "window_2",
+    means: "w_main",
+  },
+  {
+    write: "`12ft + 12ft` for a length you measured as 24 ft",
+    class: "Not checked",
+    wrong: study({ head: "let W = 12ft + 12ft", room: 'size W x 4000 label "Study" uses office' }),
+    right: study({ head: "let W = 24ft", room: 'size W x 4000 label "Study" uses office' }),
+    read: roomWidth,
+    reads: 7316,
+    means: 7315,
+  },
+];
+
+const READINGS_HEADER = "What you write|How ArchLang reads it|What to write instead";
+
+const cells = (line: string) =>
+  line
+    .trim()
+    .replace(/^\||\|$/g, "")
+    .split(/(?<!\\)\|/)
+    .map((s) => s.trim());
+
+/** Each row has one example, in order, and says which class it is in. Its code spans come from the plans. */
+export function checkReadings(page: string, examples: Reading[] = readings): void {
+  const lines = page.split("\n");
+  const start = lines.findIndex((line) => cells(line).join("|") === READINGS_HEADER);
+  if (start < 0) throw new Error(`${PAGE}: missing the table "${READINGS_HEADER}"`);
+  const rows: string[][] = [];
+  for (let i = start + 2; lines[i]?.trim(); i++) rows.push(cells(lines[i]!));
+  const names = (list: string[]) => list.join("\n");
+  if (names(rows.map((r) => r[0]!)) !== names(examples.map((e) => e.write))) {
+    const odd = rows.find((r, i) => r[0] !== examples[i]?.write)?.[0] ?? examples[rows.length]?.write;
+    throw new Error(`${PAGE}: row and example differ: ${odd}`);
+  }
+  rows.forEach((row, i) => {
+    const e = examples[i]!;
+    const fail = (why: string) => new Error(`${PAGE}: ${e.write}: ${why}`);
+    if (row.length !== 3) throw fail("expected three columns");
+    if (!row[1]!.startsWith(`**${e.class}.** `)) throw fail(`expected the class "${e.class}"`);
+    const codes = Array.from(row[1]!.matchAll(/`([EW]_[^`]+)`/g), (m) => m[1]!);
+    if (codes.join() !== (e.code ?? "")) throw fail(`expected [${e.code ?? ""}], found [${codes}]`);
+    for (const [column, plan] of [
+      [row[0]!, e.wrong],
+      [row[2]!, e.right],
+    ] as const) {
+      for (const [, span] of column.matchAll(/`([^`]+)`/g)) {
+        // A command is not plan text. "…" stands for the part of the line that does not matter.
+        if (span!.startsWith("archlang ")) continue;
+        let from = 0;
+        for (const part of span!.split(" … ")) {
+          const at = plan.indexOf(part, from);
+          // "no `label`" and "no `room`" name what is missing.
+          if (at < 0 !== column.includes(`no \`${span}\``)) throw fail(`\`${span}\` is not what the plan says`);
+          from = at + part.length;
+        }
+      }
+    }
+  });
+}
+
 /** Check both directions. A repeated row cannot borrow another row's example. */
 export function checkRows(page: string, examples: Row[]): void {
   const remaining = new Map<string, string[]>();
@@ -170,12 +469,6 @@ export function checkRows(page: string, examples: Row[]): void {
     remaining.set(mistake, []);
   }
   const lines = page.split("\n");
-  const cells = (line: string) =>
-    line
-      .trim()
-      .replace(/^\||\|$/g, "")
-      .split(/(?<!\\)\|/)
-      .map((s) => s.trim());
   let tables = 0;
   for (let i = 0; i < lines.length; i++) {
     if (cells(lines[i]!).join("|") !== "Mistake|What you see|Fix") continue;
