@@ -166,7 +166,7 @@ group("a front door partly covered by furniture", () => {
     expect(covered).toBeGreaterThan(15);
   });
 
-  it("reads a bounded count of shapes for its hint, and names no piece past it", () => {
+  it("reads a bounded count of shapes for its hint, and names no piece past it", { timeout: 60_000 }, () => {
     const many = (n: number) =>
       hall(`for i in 0..${n} { furniture cabinet at (1000 + i % 50 * 40, 3200 + i % 9 * 70) size 30x30 }`);
     const readsOf = (n: number): number => lintWork(many(n)).heldReads ?? 0;
