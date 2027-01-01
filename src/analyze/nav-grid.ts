@@ -1162,7 +1162,7 @@ function distPointToSeg(px: number, py: number, ax: number, ay: number, bx: numb
  * `src/index.ts` does not re-export it.
  */
 export interface NavExtent {
-  /** The corner the cells are laid from: the rooms' min corner, less half of what whole cells overhang. */
+  /** The corner the cells are laid from: half of what whole cells leave over in from the rooms' min corner. */
   minX: number;
   minY: number;
   /** The rooms' own width and height (mm), which the cells cover. */
@@ -1197,8 +1197,8 @@ export function navExtent(rooms: readonly RRoom[]): NavExtent | null {
   let cell = navCellSizeMm(W * H);
   // `W * H` can overflow to Infinity for a finite W and H; fall back to the longer side.
   if (!Number.isFinite(cell)) cell = Math.max(MIN_CELL_MM, Math.max(W, H));
-  let nx = Math.max(1, Math.ceil(W / cell));
-  let ny = Math.max(1, Math.ceil(H / cell));
+  let nx = Math.max(1, Math.floor(W / cell));
+  let ny = Math.max(1, Math.floor(H / cell));
   // The area budget bounds nx·ny only when both axes span at least one cell; a plan huge
   // on one axis and thin on the other is clamped to one cell on the thin axis and so
   // allocates W/cell cells. Past the hard cap the cell is DOUBLED (a coarser grid, still
@@ -1206,12 +1206,14 @@ export function navExtent(rooms: readonly RRoom[]): NavExtent | null {
   // budget keeps nx·ny near MAX_CELLS (250k), far under MAX_GRID_CELLS.
   while (nx * ny > MAX_GRID_CELLS) {
     cell *= 2;
-    nx = Math.max(1, Math.ceil(W / cell));
-    ny = Math.max(1, Math.ceil(H / cell));
+    nx = Math.max(1, Math.floor(W / cell));
+    ny = Math.max(1, Math.floor(H / cell));
   }
-  // Whole cells rarely fit the rooms exactly. Laid from the min corner, all of the overhang fell past the far
-  // side, so a half turn put every cell centre somewhere else. Shared between both sides, the cells of a turned or
-  // mirrored plan are the turned or mirrored cells, and there are no more of them.
+  // Whole cells rarely fit the rooms exactly. Laid from the min corner, the odd part all fell on the far side, so a
+  // half turn put every cell centre somewhere else. The whole cells stand in the middle instead, and the strip left
+  // along each side is under half a cell, where the outer wall is: the cells of a turned or mirrored plan are the
+  // turned or mirrored cells. Overhanging both sides would do that too, but moves the outer cells into the wall,
+  // where a passage beside it reads wider than it is.
   return { minX: minX - (nx * cell - W) / 2, minY: minY - (ny * cell - H) / 2, w: W, h: H, cell, nx, ny };
 }
 

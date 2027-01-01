@@ -173,8 +173,10 @@ are therefore resolution-bounded rather than exact: each room is rasterised over
 bounding box and every cell whose **centre** falls outside the ring is dropped before the
 flood-fill, so an L's notch is never counted as floor and the reachable-area number lands
 within a cell of the true area (see [Grid resolution](#grid-resolution--why-cellsizemm-is-worth-reading)).
-The doorway seed is the free cell nearest the connector, since "step inward perpendicular
-to the edge" has no direction on a ring.
+A doorway on a side square to the page is stepped in from across that side, as in a rectangle,
+so a rectangle written as a `polygon`, or an L with the same door, reads the same. On a slanted or
+curved side the walk starts at the floor nearest the doorway. Either way it stops at the first floor
+a piece closes and never starts behind it.
 
 Two rules keep the rectangle they are written about, and say so rather than guess:
 `W_FIXTURE_BACK_TO_ROOM` does not fire inside a polygon room (no north/south/east/west
@@ -495,12 +497,11 @@ plan preserves, never by page order:
   nearest (straight line) to its own entrance, then by its offsets from the room's centre; its
   seed point sits on the same 1/1024 mm lattice as every input coordinate.
 
-So on a plan whose rooms span a whole number of cells, `place … rotate r mirror m` of it
-reports exactly the same circulation — every walk, bottleneck, detour, entrance, key route and
-sealed room — as the unplaced plan (the equivariance oracle checks this on every single-storey
-shipped example and on random plans). A plan whose extent is not a whole number of cells
-has its last cell spill past one edge, and a turn moves that spill: there a number can still
-move by a cell.
+The cells themselves stand in the **middle** of the rooms' extent. Where a side is not a whole
+number of cells, half of what is left over lies along each edge, where the outer walls are. So
+`place … rotate r mirror m` of a plan reports the same circulation — every walk, bottleneck,
+detour, entrance, key route and sealed room — as the unplaced plan. Between sizes the grid still
+rounds: a passage beside a wall can read up to a few cells wider than it is, the same in every frame.
 
 A wall thinner than a cell still blocks: besides every cell whose centre its band covers, the
 grid blocks every cell its **centreline** passes through, so an 80 mm partition on a 100 mm grid
@@ -526,7 +527,7 @@ Two advisory lint rules read this model, and the same model backs the opt-in
 tells you how coarse.** Room areas, adjacency and the access graph come from exact
 rectangle arithmetic. Circulation distances and clear widths are read off a raster, so
 they are quantised to the cell — treat them as "about", never as a dimension to build to.
-The grid is anchored at the rooms' min corner and samples everything relative to it (snapped
+The grid is centred on the rooms and samples everything relative to it (snapped
 to 1/1024 mm), so moving a whole plan changes no circulation number — exactly, except in the
 vanishing case of a relative coordinate within about one float ulp of a half-quantum.
 
@@ -543,7 +544,8 @@ what stays fixed, and cost is what is capped:
 
 The per-room occupancy grid behind `W_ROOM_NO_CLEAR_PATH` follows the same rule on a
 proportionate budget: `max(100 mm, ceil(sqrt(roomArea / 25 000)))`, so every room up to
-250 m² is measured at 100 mm.
+250 m² is measured at 100 mm. It starts at the first floor straight in from the doorway, across the
+doorway's whole width. Where pieces stand on all of that floor, the room cannot be entered.
 
 This matters because the numbers a large plan most needs are the ones a cell-count-based
 grid destroyed: at 100 × 60 m the cell used to reach 775 mm, so a 900 mm door was a
