@@ -87,7 +87,7 @@ export const DEFAULT_THEME: Theme = {
 };
 
 /** Friendly directive aliases → canonical {@link Theme} keys. */
-const ALIASES: Record<string, keyof Theme> = {
+export const THEME_ALIASES: Record<string, keyof Theme> = {
   background: "bg",
   wall: "wallStroke",
   wallFill: "pocheBase",
@@ -104,12 +104,9 @@ const ALIASES: Record<string, keyof Theme> = {
 export function resolveThemeKey(key: string): keyof Theme | null {
   const owns = (o: object, k: string): boolean => Object.hasOwn(o, k);
   if (owns(DEFAULT_THEME, key)) return key as keyof Theme;
-  if (owns(ALIASES, key)) return ALIASES[key]!;
+  if (owns(THEME_ALIASES, key)) return THEME_ALIASES[key]!;
   return null;
 }
-
-/** The keys a `theme { … }` block takes, as written. */
-export const themeKeys = (): string[] => [...Object.keys(ALIASES), ...Object.keys(DEFAULT_THEME)];
 
 /**
  * Named theme bases. `theme <name> { … }` merges the named base over the default

@@ -51,9 +51,8 @@ import {
 } from "./fixtures-glyphs.js";
 import { type ClearEntry, clearByFamily } from "../ir/side-tables.js";
 import { noteDimension, noteSnap } from "../ir/silent-accepts.js";
-import { fixesFrom, furnitureCategoryFix, idSpellingFix } from "../fix-producers.js";
-import { type NearName, nearName, ownId, wallNames } from "../near-name.js";
-import { noteIdUse, notingIds, pendRefSpan, recordWordSpan, refSpanOf, wordSpanOf } from "../id-spans.js";
+import { fixesFrom, furnitureCategoryFix } from "../fix-producers.js";
+import { noteIdUse, notingIds, pendRefSpan, recordWordSpan, wordSpanOf } from "../id-spans.js";
 import { mirrorGlyph } from "./glyph-chirality.js";
 import { mapSceneNode } from "./glyph-lib.js";
 import { chargeSteps, indelDistance, tryChargeAdvice } from "../expr.js";
@@ -386,8 +385,6 @@ export const furniture: ElementDef = {
   resolve(node, ctx: ResolveCtx): RFurniture {
     const n = node as FurnitureNode;
     noteIdUse("room", n.room, n, "room");
-    const inRoom = refSpanOf(n, "room");
-    if (inRoom && n.span) recordWordSpan(n.span, inRoom);
     noteIdUse("wall", n.against?.wall, n.against?.wallSpan);
     noteIdUse("", n.facing?.target, n, "facing");
     // `against r.top offset r.cx`: the edge is read through the clause's span, which may write the
@@ -914,14 +911,12 @@ function placeAgainst(
   span: Span | undefined,
   picked: { segment?: number; wall?: string },
 ): { at: Point; size: { w: number; h: number }; rotate: number } | null {
-  const err = (message: string, near?: NearName): null => {
+  const err = (message: string): null => {
     ctx.diag({
       severity: "error",
       message: `Furniture "${id}" ${message}`,
       code: "E_FURN_AGAINST",
       span,
-      hints: near?.hints,
-      ...fixesFrom(idSpellingFix(ag.wallSpan, near)),
     });
     return null;
   };
@@ -939,12 +934,11 @@ function placeAgainst(
     return null;
   }
   if (matches.length === 0) {
-    return ctx.unplacedWall?.(ag.wall)
-      ? err(`is placed \`against wall ${ag.wall}\`, but wall "${ag.wall}" could not be placed (see its own error)`)
-      : err(
-          `is placed \`against wall ${ag.wall}\` but no wall has that id or category`,
-          nearName(ag.wall, ctx.walls, wallNames),
-        );
+    return err(
+      ctx.unplacedWall?.(ag.wall)
+        ? `is placed \`against wall ${ag.wall}\`, but wall "${ag.wall}" could not be placed (see its own error)`
+        : `is placed \`against wall ${ag.wall}\` but no wall has that id or category`,
+    );
   }
   if (matches.length > 1)
     return err(`\`against wall ${ag.wall}\` matches ${matches.length} walls — reference a unique wall id`);
@@ -1117,7 +1111,6 @@ function placeInRoom(
 ): { at: Point; rotate?: number; size?: { w: number; h: number }; turned?: boolean } | null {
   const room = ctx.rooms.find((r): r is RRoom => r.id === roomId);
   if (!room || room._unplaced) {
-    const near = room ? undefined : nearName(roomId, ctx.rooms, (r) => (r._unplaced ? [] : ownId(r)));
     ctx.diag({
       severity: "error",
       message: room
@@ -1125,8 +1118,6 @@ function placeInRoom(
         : `Furniture "${id}" is placed \`in ${roomId}\`, but no room has that id`,
       code: "E_PLACE_REF",
       span,
-      hints: near?.hints,
-      ...fixesFrom(idSpellingFix(span && wordSpanOf(span), near)),
     });
     return null;
   }
@@ -1652,19 +1643,11 @@ function settleFacing(f: RFurniture, own: readonly ResolvedElement[], diag: (d: 
   const rect =
     t === f ? "is the piece itself" : t === undefined ? "is not an element of this plan or component" : facingTarget(t);
   if (typeof rect === "string") {
-    const near = t
-      ? undefined
-      : nearName(target, own, (e) => (e === f || typeof facingTarget(e) === "string" ? [] : ownId(e)));
     diag({
       severity: "error",
       code: "E_FACING_TARGET",
       message: `Furniture "${f.id}" faces "${target}", which ${rect}`,
       span,
-      hints: near?.hints,
-      // The clause ends with the name.
-      ...fixesFrom(
-        idSpellingFix(f._facingSpan && { ...f._facingSpan, start: f._facingSpan.end - target.length }, near),
-      ),
     });
     return;
   }

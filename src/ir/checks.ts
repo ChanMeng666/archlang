@@ -12,9 +12,6 @@
  * distance tests with the wall as the step site (`src/elements/wall-soil-band.ts`).
  */
 
-import { fixesFrom, idSpellingFix } from "../fix-producers.js";
-import { wordSpanOf } from "../id-spans.js";
-import { nearName } from "../near-name.js";
 import { ownedSpan } from "../diagnostic-owner.js";
 import type { PlanNode, Point } from "../ast.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
@@ -625,18 +622,11 @@ export function checkFurnitureRooms(
   for (const [id, kind] of refused) if (kind === "room") roomIds.add(id);
   for (const el of elements) {
     if (el.kind === "furniture" && el.room !== undefined && !roomIds.has(el.room)) {
-      // An instance names its own rooms, without its prefix.
-      const own = el._instance === undefined ? "" : `${el._instance}.`;
-      const near = nearName(el.room.slice(own.length), elements, (r) =>
-        r.kind === "room" && r._idAuthored && r.id.startsWith(own) ? [r.id.slice(own.length)] : [],
-      );
       const d: Diagnostic = {
         severity: "error",
         message: `Furniture "${el.id}" is placed \`in ${el.room}\` but no room has that id`,
         code: "E_FURN_ROOM",
         span: el.span,
-        hints: near?.hints,
-        ...fixesFrom(idSpellingFix(el.span && wordSpanOf(el.span), near)),
       };
       diagnostics.push(stampProvenance(d, undefined, el._file));
     }

@@ -23,9 +23,7 @@
  * the walls standing on it, and the pieces it reads are charged to the step meter before the read.
  */
 
-import { fixesFrom, idSpellingFix } from "../fix-producers.js";
 import { noteIdUse } from "../id-spans.js";
-import { nearName, ownId } from "../near-name.js";
 import { type Point, ROOM_EDGES, type WallsFromRoomsNode, type WallsPairClause, type WallsPairRoom } from "../ast.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
 import type { EvalReport, Expr } from "../expr.js";
@@ -198,14 +196,11 @@ export const wallsFromRooms: ElementDef = {
     for (const x of n.except) {
       noteIdUse("room", x.id, x.span);
       if (roomIds.has(x.id) || gone.includes(x.id)) continue;
-      const near = nearName(x.id, rooms, ownId);
       ctx.diag({
         severity: "error",
         message: `\`except ${x.id}\` names no room written beside it: \`walls from rooms\` derives from the rooms of the plan or component it is written in, so only those can be left out`,
         code: "E_WALL_BETWEEN_ROOM",
         span: x.span,
-        hints: near?.hints,
-        ...fixesFrom(idSpellingFix(x.span, near)),
       });
     }
     const excluded = new Set(n.except.map((x) => x.id));
@@ -698,19 +693,11 @@ function resolvePairs(
             : undefined;
       if (why === undefined) continue;
       ok = false;
-      // Never a room this clause would be refused for, nor the other one it names.
-      const near = r
-        ? undefined
-        : nearName(x.id, rooms, (o) =>
-            o.circle || slanted?.has(o.id) || excluded.has(o.id) || o.id === c.a.id || o.id === c.b.id ? [] : ownId(o),
-          );
       ctx.diag({
         severity: "error",
         message: `\`${word} ${c.a.id} and ${c.b.id}\` cannot name "${x.id}": it ${why}`,
         code: "E_WALL_BETWEEN_ROOM",
         span: x.span,
-        hints: near?.hints,
-        ...fixesFrom(idSpellingFix(x.span, near)),
       });
     }
     const key = JSON.stringify([c.a.id, c.b.id].sort());

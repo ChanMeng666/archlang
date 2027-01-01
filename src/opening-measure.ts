@@ -16,7 +16,7 @@ import type { OpeningRelation } from "./ir.js";
 import { MODEL_RANGE_MM, plainDigits, snapToGrid } from "./num-format.js";
 import { collectJambNames, onRun, placedCut } from "./opening-anchor.js";
 import { noteIdUse } from "./id-spans.js";
-import { nearName } from "./near-name.js";
+import { didYouMean, nearNames } from "./near-name.js";
 import { JUNCTION_EPS, sameSeg, standingJunctionSpans } from "./opening-junctions.js";
 import {
   hostedDatumDistance,
@@ -135,8 +135,15 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
         chargeSteps(1);
         if (opening.includes(".")) return error("Use an opening in this group and storey.");
         if (entry === undefined) {
-          const near = nearName(opening, ctx.jambs ?? [], ([id, e]) => (e?.idAuthored && placedCut(e) ? [id] : []));
-          return error(`Unknown opening ${name} in this group and storey.`, "E_UNKNOWN_REF", span, near?.hints);
+          const near = didYouMean(
+            nearNames(opening, ctx.jambs ?? [], ([id, e]) => (e?.idAuthored && placedCut(e) ? [id] : [])),
+          );
+          return error(
+            `Unknown opening ${name} in this group and storey.`,
+            "E_UNKNOWN_REF",
+            span,
+            near === undefined ? near : [near],
+          );
         }
         if (kind === "door" && entry?.node.kind === "window")
           return error(

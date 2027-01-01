@@ -86,7 +86,6 @@ import {
   type RoofSupport,
 } from "../roof-ring.js";
 import { noteIdUse, pendRefSpan } from "../id-spans.js";
-import { type NearName, nearName, ownId } from "../near-name.js";
 import { wallPhraseOf } from "../wall-phrase.js";
 import { noteDoorway, wallClauseAt } from "../attach.js";
 import { isClause } from "../clause-order.js";
@@ -307,12 +306,12 @@ const wallName = (w: RWall) => (w._derived ? wallPhraseOf(w) : `"${shortWallId(w
 /** Pick the wall ring the `overhang` sugar follows, or report why it cannot. */
 function selectRing(n: RoofNode, ctx: ResolveCtx, overhang: number, verge: number): RWall | RRoof {
   const { id, walls } = ctx;
-  const diag = (code: string, why: string, detail?: () => string, tail = "", near?: NearName): RRoof => {
+  const diag = (code: string, why: string, detail?: () => string, tail = ""): RRoof => {
     const ring: Point[] = [];
     const start = `Roof "${id}" ${why}`;
     // The built-in resolver returns the stamped report. A custom context
     // returning void still receives the complete refusal without the hint.
-    const out: unknown = ctx.diag({ severity: "error", message: start + tail, code, span: n.span, hints: near?.hints });
+    const out: unknown = ctx.diag({ severity: "error", message: start + tail, code, span: n.span });
     if (detail && out && typeof out === "object" && "message" in out)
       roofAdvice.set(ring, () => {
         const extra = detail();
@@ -326,14 +325,7 @@ function selectRing(n: RoofNode, ctx: ResolveCtx, overhang: number, verge: numbe
     const named = walls.find((w) => w.id === n.wall);
     if (named && named.status !== "demolish" && hasClosingSegment(named)) return named;
     const ref = `wall "${shortWallId(n.wall)}"`;
-    if (!named)
-      return diag(
-        "E_ROOF_WALL",
-        `names ${ref}, which this plan does not declare`,
-        undefined,
-        "",
-        nearName(n.wall, walls, (w) => (hasClosingSegment(w) && w.status !== "demolish" ? ownId(w) : [])),
-      );
+    if (!named) return diag("E_ROOF_WALL", `names ${ref}, which this plan does not declare`);
     const follows = `follows ${ref}, which is `;
     if (named.status === "demolish")
       return diag("E_ROOF_WALL", follows + "marked `status demolish`. Name a wall that stays.");

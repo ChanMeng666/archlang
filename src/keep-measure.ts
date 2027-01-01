@@ -10,7 +10,7 @@ import type { diag as makeDiagnostic } from "./diag.js";
 import type { Diagnostic, RelatedSpan, Span } from "./diagnostics.js";
 import { type Frame, tp } from "./frame.js";
 import { chargeSteps, closest, stepSite } from "./expr.js";
-import { nearName } from "./near-name.js";
+import { didYouMean as question, nearFixes, nearNames, nearRooms } from "./near-name.js";
 import { segmentsOfWall, type WallSegment } from "./geometry.js";
 import type { RColumn, RRoom, RVoid, ResolvedElement, ResolvedPlan, RWall } from "./ir.js";
 import { capFirst, makeNaming, type Naming, type NameableRoom, nameableOf } from "./naming.js";
@@ -1179,10 +1179,10 @@ export function evaluateStacked(
       const didYouMean = (id: string, on: typeof s): string => {
         chargeSteps(levels.length * storeys.length);
         const every = levels.map((l) => storeys.find((x) => x.level === l));
-        const near = nearName(id, indexFor(on), ([k, e]) =>
+        const near = nearNames(id, indexFor(on), ([k, e]) =>
           STACKED_KINDS.has(e.kind) && every.every((x) => x?.authored(k) && indexFor(x).has(k)) ? [k] : [],
         );
-        return near ? ` (${near.hints[0]})` : "";
+        return near.length ? ` (${question(near)})` : "";
       };
       // Dropped on this level for the error value (AF3): its own report is the one report.
       if (!el && droppedForErrorValue(s.ir).includes(target.id)) {
@@ -1293,5 +1293,9 @@ export function evaluateStacked(
 
 /** What the resolver is handed to measure keeps with (`resolveAllWith`, `src/ir.ts`). Every entry of the package hands it in. */
 // The playground loads the near-jamb calculation separately before resolving a measured opening.
-export const KEEP_MEASURES = { evaluateKeeps, evaluateStacked, measureOpening };
-export type KeepMeasures = typeof KEEP_MEASURES;
+export const KEEP_MEASURES = { evaluateKeeps, evaluateStacked, measureOpening, nearFixes, nearRooms };
+/** An embed that loads none of them answers a wrong name without a suggestion. */
+export type KeepMeasures = Omit<typeof KEEP_MEASURES, "nearFixes" | "nearRooms"> & {
+  nearFixes?: typeof nearFixes;
+  nearRooms?: typeof nearRooms;
+};

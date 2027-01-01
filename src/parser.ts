@@ -82,8 +82,15 @@ import {
 } from "./expr.js";
 import { fixesFrom, spellingFix } from "./fix-producers.js";
 import type { Theme } from "./theme.js";
-import { isNumericThemeKey, resolveThemeKey, resolveStyleKey, STYLE_KEYS, themeKeys, THEMES } from "./theme.js";
-import { nearName } from "./near-name.js";
+import {
+  DEFAULT_THEME,
+  isNumericThemeKey,
+  resolveThemeKey,
+  resolveStyleKey,
+  STYLE_KEYS,
+  THEME_ALIASES,
+  THEMES,
+} from "./theme.js";
 import { fmt3, MAX_ANGLE_DEG, MODEL_RANGE_MM, outOfRangeDiagnostic, plainDigits } from "./num-format.js";
 import { isDisallowedConfigValue } from "./sanitize.js";
 import { fnv1a } from "./hash.js";
@@ -134,14 +141,6 @@ export interface ParseResult {
  *  per-parse, so recovery is plugin-aware). Sourced from the one grammar file
  *  (`src/grammar/tokens.ts`) so the parser and the editor grammars stay in sync. */
 const FIXED_STATEMENT_STARTS: readonly string[] = STATEMENT_STARTS;
-
-/** The key `style <kind> { … }` most likely meant, or the kind, where the key is one that kind takes. */
-function nearStyle(kind: string, key: string) {
-  const keys = Object.hasOwn(STYLE_KEYS, kind) ? STYLE_KEYS[kind]! : undefined;
-  return keys
-    ? nearName(key, Object.keys(keys), (k) => [k])
-    : nearName(kind, Object.keys(STYLE_KEYS), (k) => [resolveStyleKey(k, key) !== null && k]);
-}
 
 /** The longest word {@link glued} splits: a number written out longer is no slip (AF4). */
 const MAX_GLUED_WORD = 40;
@@ -2332,7 +2331,7 @@ class Parser {
             message: `Unknown theme key "${keyTok.value}"`,
             code: "W_UNKNOWN_THEME_KEY",
             span: tokenSpan(keyTok),
-            hints: this.#reportable() ? nearName(keyTok.value, themeKeys(), (k) => [k])?.hints : undefined,
+            ...this.#nearKey(keyTok.value, { ...THEME_ALIASES, ...DEFAULT_THEME }),
           });
           if (this.#isType("string") || this.#isType("number")) this.#next();
           else this.#fail(`Expected a value for theme key "${keyTok.value}"`, undefined, { expected: KEY_VALUE });
@@ -2351,6 +2350,12 @@ class Parser {
       this.#eat("rcurly");
     }
     return { base, ...(baseSpan ? { baseSpan } : {}), theme, keyWords: [...keyWords] };
+  }
+
+  /** The key of `keys` a misspelt `word` of a `theme` or `style` block is nearest to (RM9.793). */
+  #nearKey(word: string, keys: object): { hints?: string[] } {
+    const near = this.#reportable() && word.length <= 64 ? spelling(word, Object.keys(keys).sort()) : null;
+    return near ? { hints: [`did you mean \`${near.word}\`?`] } : {};
   }
 
   /** Eat a string value, blanking it (with a diagnostic) if it carries a
@@ -2389,7 +2394,9 @@ class Parser {
           message: `Unknown style key "${keyTok.value}" for "${kind}"`,
           code: "W_UNKNOWN_STYLE_KEY",
           span: tokenSpan(keyTok),
-          hints: this.#reportable() ? nearStyle(kind, keyTok.value)?.hints : undefined,
+          ...(Object.hasOwn(STYLE_KEYS, kind)
+            ? this.#nearKey(keyTok.value, STYLE_KEYS[kind]!)
+            : this.#nearKey(kind, STYLE_KEYS)),
         });
         if (this.#isType("string") || this.#isType("number")) this.#next();
         else this.#fail(`Expected a value for style key "${keyTok.value}"`, undefined, { expected: KEY_VALUE });

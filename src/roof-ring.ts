@@ -12,7 +12,6 @@ import { wallHasArc } from "./geometry.js";
 import { polygonSelfIntersects } from "./geometry/polygon.js";
 import { ringTurns } from "./elements/roof-edges.js";
 import { noteIdUse } from "./id-spans.js";
-import { type NearName, nearName, ownId } from "./near-name.js";
 import { fmtMessage } from "./num-format.js";
 
 export type RoofSupport = RWall | RoofWallRing;
@@ -95,8 +94,8 @@ export function listedRing(refs: NonNullable<RoofNode["walls"]> | RWall[], ctx?:
   const byId = ctx && (ctx.roofWallIndex?.() ?? indexRoofWalls(ctx.walls));
   const walls: RWall[] = [];
   const seen = new Map<string, number>();
-  const fail = (i: number, message: string, code: "E_ROOF_WALL" | "E_ROOF_CURVED" = "E_ROOF_WALL", near?: NearName) => {
-    ctx?.diag({ severity: "error", code, span: refs[i]!.span, message, hints: near?.hints });
+  const fail = (i: number, message: string, code: "E_ROOF_WALL" | "E_ROOF_CURVED" = "E_ROOF_WALL") => {
+    ctx?.diag({ severity: "error", code, span: refs[i]!.span, message });
     return null;
   };
   // A proposed list has no source references, diagnostics or effect on the wall index.
@@ -114,12 +113,7 @@ export function listedRing(refs: NonNullable<RoofNode["walls"]> | RWall[], ctx?:
     }
     const name = `Wall "${shortWallId(id)}"`;
     if (seen.has(id)) return fail(i, `${name} repeats member ${seen.get(id)! + 1}.`);
-    if (!w) {
-      const near = nearName(id, ctx?.walls ?? [], (o) =>
-        openExterior(o) && !wallHasArc(o) && !seen.has(o.id) ? ownId(o) : [],
-      );
-      return fail(i, `${name} is missing on this storey.`, undefined, near);
-    }
+    if (!w) return fail(i, `${name} is missing on this storey.`);
     if (!openExterior(w)) return fail(i, `${name} must be a standing open exterior wall.`);
     chargeSteps(w.points.length);
     if (ctx) noteDoorway(w.points, Infinity);
