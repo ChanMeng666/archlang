@@ -261,6 +261,10 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
             "E_ATTACH_POS_RANGE",
           );
         }
+        case "missing-support":
+          return reject("No wall continues from this mark along the run.");
+        case "ambiguous-support":
+          return reject("Several walls continue from this mark along the run. Name one wall.");
         case "missing-body":
         case "multiple-bodies":
           return error(
