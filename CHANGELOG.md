@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: Code PRs from this repository's `integration/` branches now run the full
   platform matrix. When that run proves the merged tree, `main` skips the duplicate work.
 
+### Fixed
+
+- `theme from "#abc"` now draws the same wall outlines, fill and hatching as `theme from "#aabbcc"`.
+  A colour with transparency such as `#abc8` also draws exactly like its long form, `#aabbcc88`.
+
 ## [1.87.0] - 2027-01-01
 
 ### Added
