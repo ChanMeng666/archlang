@@ -288,9 +288,19 @@ function stretches(
 function showing(s: Pick<Stretch, "a" | "b" | "over" | "near">, pay: Pay): void {
   if (s.over.length === 0) return;
   pay(s.over.length);
-  const ends = s.over.map((f) => [depthAt(f, s.a), depthAt(f, s.b)] as const);
-  for (const [p, q] of ends) s.near = Math.min(s.near, Math.max(p, q));
-  s.over = s.over.filter((_, i) => minOf(ends[i] as readonly [number, number]) <= s.near + behind());
+  const readDepth = (f: Seen): number => {
+    const a = depthAt(f, s.a);
+    const b = depthAt(f, s.b);
+    s.near = Math.min(s.near, Math.max(a, b));
+    return Math.min(a, b);
+  };
+  if (s.over.length === 1) {
+    const depth = readDepth(s.over[0]!);
+    if (!(depth <= s.near + behind())) s.over = [];
+    return;
+  }
+  const depths = s.over.map(readDepth);
+  s.over = s.over.filter((_, i) => depths[i]! <= s.near + behind());
 }
 
 /** The corners of what stands still that a split height is looked for at (`Context`, `sloped.ts`), sorted both ways. */
@@ -503,15 +513,16 @@ class Stills {
     const { faces, spans } = this.over([Math.min(lo, grid[below(ends, lo)] ?? lo), hi]);
     this.pay(faces.length + spans.length);
     const points: Pt[] = [];
-    for (const f of faces) points.push([f.u0, depthOf(f, f.u0)], [f.u1, depthOf(f, f.u1)]);
-    for (const c of spans) points.push([c.u0, 0], [c.u1, 0]);
-    const along = new Ranges(faces.map((x) => ({ x, lo: x.u0, hi: x.u1 })));
     const away = new Ranges(
       faces.map((x) => {
-        const [d0, d1] = [depthOf(x, x.u0), depthOf(x, x.u1)];
+        const d0 = depthOf(x, x.u0);
+        const d1 = depthOf(x, x.u1);
+        points.push([x.u0, d0], [x.u1, d1]);
         return { x, lo: Math.min(d0, d1), hi: Math.max(d0, d1) };
       }),
     );
+    for (const c of spans) points.push([c.u0, 0], [c.u1, 0]);
+    const along = new Ranges(faces.map((x) => ({ x, lo: x.u0, hi: x.u1 })));
     this.known = { version: this.version, lo, hi, corners: new Corners(points), along, away };
     return this.known;
   }

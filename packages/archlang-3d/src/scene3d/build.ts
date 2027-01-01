@@ -43,7 +43,6 @@ import {
   type MixedHeightJoint,
   ownershipBeside,
   type Point,
-  wallOwnership,
 } from "../walls/ownership.js";
 import { roofJoints } from "../walls/roof-joints.js";
 import { DormerAllowance, dormersOmitted, NO_PLANES } from "./dormers.js";
@@ -557,6 +556,8 @@ function cornerWindows() {
   };
 }
 
+type WallQueries = Pick<Beside, "outlineOf" | "forJoints">;
+
 /** One storey's walls and openings, through the core's joinery. */
 function wallsAndOpenings(
   ir: ResolvedPlan,
@@ -566,13 +567,8 @@ function wallsAndOpenings(
   mirroredDoors: ReadonlySet<string> | null,
   sample: ((p: Point) => void) | undefined,
   most: number | undefined,
-): { walls: Wall[]; openings: Opening[]; footprint: Ring3[] } & Pick<Beside, "gone" | "outlineOf" | "exactOutline"> {
-  const {
-    standing: own,
-    exactOutline,
-    gone,
-    outlineOf,
-  } = ownershipBeside(
+): { walls: Wall[]; openings: Opening[]; footprint: Ring3[] } & Omit<Beside, "standing"> {
+  const { standing: own, ...beside } = ownershipBeside(
     ir.walls,
     (ir.drawn?.walls ?? []).filter((w) => w.status === "demolish"),
     (loops) => tessellateLoops(loops, tol, sample),
@@ -655,7 +651,7 @@ function wallsAndOpenings(
     thickness: um(o.wall.thickness),
     cuts: cutsOf.get(o.index) ?? [],
   }));
-  return { walls, openings, footprint: own.outline.map((r) => r.map(wallPoint)), gone, outlineOf, exactOutline };
+  return { walls, openings, footprint: own.outline.map((r) => r.map(wallPoint)), ...beside };
 }
 
 /**
@@ -802,7 +798,7 @@ function levelOf(
   steps: ReadonlyMap<string, StepsFact> | undefined,
   hasAbove: boolean,
   roofed: boolean,
-  outlines: Beside["outlineOf"][],
+  queries: WallQueries[],
   most: number | undefined,
   sheet?: SheetFacts,
 ): Level {
@@ -835,7 +831,7 @@ function levelOf(
           samples.push(q);
         }
       : undefined;
-  const { walls, openings, footprint, gone, outlineOf, exactOutline } = wallsAndOpenings(
+  const { walls, openings, footprint, gone, outlineOf, forJoints, exactOutline } = wallsAndOpenings(
     ir,
     byId,
     tol,
@@ -844,7 +840,7 @@ function levelOf(
     sample,
     most,
   );
-  outlines.push(outlineOf);
+  queries.push({ outlineOf, forJoints });
   sheet?.outlines?.push(exactOutline);
   const demolished = demolishedOf(gone, walls, ledger, authored);
   for (const w of demolished) {
@@ -1040,8 +1036,8 @@ export function assembleScene(
   const standing = storeys.map((s) => standingRoofs(s, ledger));
   const allowance = opts.dormered && new DormerAllowance(opts.dormered);
   const written = (first.ir.site ?? first.ir.siteWithoutStreet)?.terrain !== undefined;
-  /** Each storey's outline of some of its walls, for `house`. */
-  const outlines: Beside["outlineOf"][] = [];
+  /** Each storey's wall join, also used for joint warnings and the house outline. */
+  const queries: WallQueries[] = [];
   const levels = storeys.map((s, i) =>
     levelOf(
       s,
@@ -1059,7 +1055,7 @@ export function assembleScene(
       opts.steps?.[i],
       i + 1 < storeys.length,
       standing.some((roofs) => roofs.length > 0),
-      outlines,
+      queries,
       written ? 0 : undefined,
       opts.sheet,
     ),
@@ -1200,8 +1196,8 @@ export function assembleScene(
     const walls = (storeys[i] as Storey).ir.walls;
     const measure = roofJoints(lv, levels, walls, tol, ledger, jointCuts);
     fitLandingDoors(lv, levels[i - 1], levels);
-    if (joints)
-      for (const joint of measureJoints(wallOwnership(walls), measure)) joints.push({ ...joint, level: lv.level });
+    if (joints && walls.some((w) => w.height !== walls[0]!.height))
+      for (const joint of measureJoints(queries[i]!.forJoints(), measure)) joints.push({ ...joint, level: lv.level });
   });
   const groundZ = groundZOf(first.ir, levels, opts.datumLevel, ledger);
   const groundLevels = groundLevelsOf(first.ir, levels, opts.datumLevel, groundZ);
@@ -1214,7 +1210,7 @@ export function assembleScene(
     if (free.size === 0) return;
     const kept = (storeys[i] as Storey).ir.walls.filter((_, k) => !free.has(lv.walls[k] as Wall));
     // Cut where the walls themselves are, so the slab stays flush with a round wall that a garden wall ends in.
-    lv.house = (outlines[i] as Beside["outlineOf"])(kept).map(ring);
+    lv.house = queries[i]!.outlineOf(kept).map(ring);
   });
   const heights = { zero: zeroOf(levels, opts.datumLevel), ground: groundZ, written: groundLevels !== undefined };
   const terrain = terrainOf(first.ir.site ?? first.ir.siteWithoutStreet, levels, opts.datumLevel, heights, ledger);

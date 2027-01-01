@@ -84,6 +84,8 @@ export interface HouseStack {
 /** What was worked out under one allowance, so that a row of flues does not pay for its start once for each. */
 interface Known {
   boxes: Map<readonly Pt[], ReturnType<typeof boxOf>>;
+  /** Separate from contactsOf, whose charge depends on whether it has read the ring before. */
+  stackBoxes: Map<readonly Pt[], ReturnType<typeof boxOf>>;
   contacts: [Map<readonly Pt[], Contact[]>, Map<readonly Pt[], Contact[]>];
   own: Map<Wall, HouseStack | undefined>;
   /** Whether the row that a flue is in begins at one built on the house. */
@@ -93,7 +95,13 @@ const KNOWN = new WeakMap<Meter, Known>();
 function knownOf(cuts: Meter): Known {
   let known = KNOWN.get(cuts);
   if (!known) {
-    known = { boxes: new Map(), contacts: [new Map(), new Map()], own: new Map(), row: new Map() };
+    known = {
+      boxes: new Map(),
+      stackBoxes: new Map(),
+      contacts: [new Map(), new Map()],
+      own: new Map(),
+      row: new Map(),
+    };
     KNOWN.set(cuts, known);
   }
   return known;
@@ -432,6 +440,15 @@ export function sharedStack(
   lv: Level,
   cuts: Meter,
 ): { plan: Polygon; on: string; reason: string } | undefined {
+  // Keep the original ring charges on hits too, so later roof and slab decisions have the same allowance.
+  const { stackBoxes } = knownOf(cuts);
+  const boundsOf = (ring: readonly Pt[]) => {
+    const known = stackBoxes.get(ring);
+    if (known) return known;
+    const box = boxOf(ring);
+    stackBoxes.set(ring, box);
+    return box;
+  };
   let next = w;
   const seen = new Set<Wall>();
   let first: { plan: Polygon; on: string; reason: string } | undefined;
@@ -446,7 +463,7 @@ export function sharedStack(
       return width !== undefined && width <= HOUSE_STACK_MAX_UM + LEVEL_UM ? first : undefined;
     }
     if (!cuts.charge(piece.outer.length)) return;
-    const bounds = boxOf(piece.outer);
+    const bounds = boundsOf(piece.outer);
     let owner: Wall | undefined;
     for (const other of lv.walls) {
       const p = other.footprint[0];
@@ -455,7 +472,7 @@ export function sharedStack(
       // Sharing a side requires touching boxes. Distant low partitions
       // should cost a scan, never a full comparison of their edges.
       if (!cuts.charge(p.outer.length)) return;
-      if (!boxesNear(bounds, boxOf(p.outer), 0)) continue;
+      if (!boxesNear(bounds, boundsOf(p.outer), 0)) continue;
       if (!cuts.charge((piece.outer.length + p.outer.length) ** 2)) return;
       const loop = sharedLoop(piece.outer, p.outer);
       if (!loop) continue;

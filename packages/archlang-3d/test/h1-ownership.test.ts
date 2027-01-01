@@ -133,6 +133,30 @@ describe("H1 on the synthetic stress plans s1…s11", () => {
   };
   const TALL = "wall id=tall partition thickness 100 height 3000 { (0,2000) (6000,2000) }";
 
+  it("keeps joint order and reads a separate wall's boundary only once", () => {
+    const source = `plan "p" { units mm
+      ${TALL}
+      wall id=right partition thickness 300 height 1200 { (5000,0) (5000,4000) }
+      wall id=left partition thickness 300 height 1200 { (1000,0) (1000,4000) }
+      wall id=apart partition thickness 100 height 1500 { (8000,0) (8000,4000) }
+    }`;
+    const o = wallOwnership(storeys(source)[0]!.walls);
+    const piece = o.owned[3]!.pieces[0]!;
+    let reads = 0;
+    piece.outer = piece.outer.map(({ x, y }) => ({
+      get x() {
+        reads++;
+        return x;
+      },
+      y,
+    }));
+    expect(mixedHeightJoints(o).map((j) => [j.owner.id, j.notched.id])).toEqual([
+      ["right", "tall"],
+      ["left", "tall"],
+    ]);
+    expect(reads).toBe(piece.outer.length);
+  });
+
   it("does not report a butt joint: a lower wall whose cap ends on the taller wall's face", () => {
     expect(joints(`${TALL} wall id=low partition thickness 300 height 1200 { (3000,0) (3000,1800) }`)).toEqual([]);
   });

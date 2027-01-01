@@ -21,6 +21,7 @@ import {
   type Point,
   type RWall,
 } from "@chanmeng666/archlang";
+import { type Box, BoxTree } from "../mesh/box-tree.js";
 
 export type { Point };
 
@@ -369,6 +370,8 @@ export type GoneWall = Pick<OwnedWall, "wall" | "pieces" | "body">;
 /** What {@link ownershipBeside} finds. */
 export interface Beside {
   standing: Ownership;
+  /** The same join with the core's chords and no extra cuts from demolished walls, for mixed-height warnings. */
+  forJoints: () => Ownership;
   /** Joined faces of the standing walls before curves are divided into chords. */
   exactOutline: readonly EdgeLoop[];
   gone: GoneWall[];
@@ -406,7 +409,8 @@ export function ownershipBeside(
   const all = [...standing, ...gone];
   const both = gone.length > 0 ? joinerOf(all)(solidOf(all)) : null;
   const joined = joinOf(standing);
-  const [without, within] = [cutsOf(joined), cutsOf(joined, both)];
+  const without = cutsOf(joined);
+  const within = both ? cutsOf(joined, both) : without;
   const corners = (cut: Cuts): number =>
     cornersOf([...ringsByFace(joined.solid, cut.solid, tessellateGone).values()].flat());
   const apart = both !== null && corners(within) - corners(without) > most;
@@ -416,6 +420,7 @@ export function ownershipBeside(
   const bodies = ringsByFace(both, alone ?? cut.body, tessellateGone);
   return {
     standing: standing.length > 0 ? ownershipIn(joined, tessellate, cut) : wallOwnership([]),
+    forJoints: () => ownershipIn(joined, loopsToPolygons, without),
     exactOutline: joined.solid?.result.outline ?? [],
     outlineOf: (some) => {
       if (some.length === 0) return [];
@@ -454,10 +459,26 @@ export const TOUCH_TOL_MM = 0.02;
 export function piecesTouch(a: Piece, b: Piece, tol = TOUCH_TOL_MM): boolean {
   const near = (p: Point, rs: Ring[]): boolean =>
     rs.some((r) => r.some((q, i) => segDist(p, q, r[(i + 1) % r.length] as Point) <= tol));
-  return (
-    ringsOf(a).some((r) => r.some((p) => near(p, ringsOf(b)))) ||
-    ringsOf(b).some((r) => r.some((p) => near(p, ringsOf(a))))
-  );
+  const left = ringsOf(a);
+  const right = ringsOf(b);
+  return left.some((r) => r.some((p) => near(p, right))) || right.some((r) => r.some((p) => near(p, left)));
+}
+
+/** BoxTree tests strict overlap. Pad both walls so even a contact exactly at the tolerance reaches piecesTouch. */
+function jointBox({ pieces }: OwnedWall): Box {
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (const piece of pieces)
+    for (const ring of ringsOf(piece))
+      for (const { x, y } of ring) {
+        x0 = Math.min(x0, x);
+        y0 = Math.min(y0, y);
+        x1 = Math.max(x1, x);
+        y1 = Math.max(y1, y);
+      }
+  return [x0 - TOUCH_TOL_MM, y0 - TOUCH_TOL_MM, x1 + TOUCH_TOL_MM, y1 + TOUCH_TOL_MM];
 }
 
 export interface MixedHeightJoint {
@@ -498,10 +519,16 @@ export function measureJoints(
 ): MixedHeightJoint[] {
   const out: MixedHeightJoint[] = [];
   const { owned } = own;
+  if (owned.length < 2 || owned.every((o) => o.wall.height === owned[0]!.wall.height)) return out;
+  // File the whole storey first. The tree returns candidates in drawing order, including across split pieces.
+  const boxes = owned.map(jointBox);
+  const tree = new BoxTree<{ box: Box; at: number }>();
+  for (const [at, box] of boxes.entries()) if (owned[at]!.pieces.length) tree.add({ at, box });
   const solo = new Map<number, Joined>();
-  for (let i = 0; i < owned.length; i++) {
-    for (let j = i + 1; j < owned.length; j++) {
-      const a = owned[i] as OwnedWall;
+  for (const [i, a] of owned.entries()) {
+    if (!a.pieces.length) continue;
+    for (const { at: j } of tree.near(boxes[i]!)) {
+      if (j <= i) continue;
       const b = owned[j] as OwnedWall;
       if (a.wall.height === b.wall.height) continue;
       if (!a.pieces.some((p) => b.pieces.some((q) => piecesTouch(p, q)))) continue;

@@ -238,6 +238,35 @@ describe("chimney openings in the built roof", () => {
     }
   });
 
+  it("reuses a neighbour's bounds without changing the scan charges", () => {
+    const source = `wall id=apart partition thickness 100 height 3500 { (6000,1000) (6000,3000) }
+      ${ring(2000, 1500, "first")}
+      ${ring(2600, 1500, "next")}`;
+    const lv = built(plan(source)).scene.levels[0]!;
+    const next = lv.walls.find((w) => w.id === "next")!;
+    const piece = lv.walls.find((w) => w.id === "apart")!.footprint[0]!;
+    let reads = 0;
+    piece.outer = new Proxy(piece.outer, {
+      get(points, key, receiver) {
+        if (key === "0") reads++;
+        return Reflect.get(points, key, receiver);
+      },
+    });
+    const charges: number[] = [];
+    const meter = { charge: (n: number) => charges.push(n) > 0 };
+    expect(sharedStack(next, lv, meter)?.on).toBe("first");
+    // The later house contact check has its own cache. Only the initial scan concerns this neighbour.
+    const scan = [1 + lv.walls.length, next.footprint[0]!.outer.length, piece.outer.length];
+    expect(charges.slice(0, scan.length)).toEqual(scan);
+    charges.length = 0;
+    expect(reads).toBe(1);
+    expect(sharedStack(next, lv, meter)?.on).toBe("first");
+    expect(charges.slice(0, scan.length)).toEqual(scan);
+    expect(reads).toBe(1);
+    expect(sharedStack(next, lv, { ...meter })?.on).toBe("first");
+    expect(reads).toBe(2);
+  });
+
   it("reserves each neighbour scan and its edge pairs before walking the row", () => {
     const source = [2000, 2600, 3200].map((x, i) => ring(x, 1500, `stack${i}`)).join("\n");
     const lv = built(plan(source)).scene.levels[0]!;
