@@ -3,7 +3,7 @@
   "name": "io.github.ChanMeng666/archlang-mcp",
   "title": "ArchLang",
   "description": "Floor plans your AI can write, and you can check: drawn to exact sizes, with problems listed.",
-  "version": "0.2.79",
+  "version": "0.2.80",
   "repository": {
     "url": "https://github.com/ChanMeng666/archlang",
     "source": "github",
@@ -27,7 +27,7 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "@chanmeng666/archlang-mcp",
-      "version": "0.2.79",
+      "version": "0.2.80",
       "runtimeHint": "npx",
       "transport": {
         "type": "stdio"
