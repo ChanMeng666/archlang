@@ -1005,9 +1005,9 @@ while i < COUNT {
   had not moved where it is drawn without the move, draws the plan and warns `W_LABEL_LIMIT` at the
   plan header for each storey where it stopped, while `lint` skips those rules there. 2,000 small rooms
   whose long names bury one another would spend about 470,000,000; no shipped example spends 550,000 a
-  storey. The largest shipped
-  example spends under 6,000 steps and is estimated at under 5,000; a 24-storey
-  tower of 200 flats a floor is estimated at about 108,000.
+  storey. Every shipped
+  example spends at most a hundredth of the step limit and is estimated at under a tenth of
+  the drawing limit; a 24-storey tower of 200 flats a floor is estimated at about 108,000.
 
 **`while` is deprecated** (`W_WHILE_DEPRECATED`) and will be removed in a
 future major version: it is the one construct that needs a reassignment to
@@ -2007,10 +2007,25 @@ room-name size down to its furniture-label size. The area figure stays at its si
 name reaches it and then goes down with the name, so it never stands larger than the name. A
 label that fits does not change at all.
 
-A label that clears at no height is drawn in the form that leaves the least of it buried, and
+A label that clears at no height is placed once more: at a clear place nearby on its own floor,
+or on the floor of a room next to it on the same storey, never outside the building. A label in
+another room is joined to its own by a **leader**, a thin line that ends in a dot on its room's
+floor ([ADR 0035](adr/0035-room-label-leaders.md)). In the plan below the bathroom is 600 mm wide,
+so its name stands in the hall:
+
+```arch
+plan "Leader" {
+  units mm
+  room id=a at (0,0) size 600x3000 label "Bathroom"
+  room id=b at (600,0) size 5000x4000 label "Hall"
+  walls from rooms exterior 200 partition 100
+}
+```
+
+Where there is no such place the label is drawn in the form that leaves the least of it buried, and
 `W_ANNOTATION_OVERLAP` reports it; one wholly on a piece keeps its size, since a smaller name is
-no less on it. No leader line is drawn. A `label … at (x,y)` pin keeps its size, as it keeps its
-place, and an `outdoor` surface's label and the figure of a room with no name do not shrink. Text
+no less on it. A `label … at (x,y)` pin keeps its size, as it keeps its
+place, and is never given a leader, and an `outdoor` surface's label and the figure of a room with no name do not shrink. Text
 is never mirrored, so a mirrored `place` may choose a different form or height from its twin.
 
 Width is an estimate covering two faces, character by character, taking the wider of Roboto (what
@@ -5035,6 +5050,7 @@ plan "Haus" {
     name "RAUM"
     area "FLÄCHE BIS WANDACHSE (m²)"
     net_area "NETTOFLÄCHE (m²)"
+    area_basis "Raumflächen ohne Wände (* Raumumriss)"
     subtotal "ZWISCHENSUMME"
     total "SUMME"
     no_zone "(ohne Zone)"
@@ -5114,7 +5130,8 @@ widths, a scale or angle in a legend row (`Mauerwerk x1,5`), the scale bar (`0,5
 **What it never reaches.** `describe()` does not read the block and its numbers keep their point, as
 do Plan JSON and every coordinate. `lint()` messages stay English. A DXF's numeric fields keep their
 point; its `TEXT` entities are drawn text, so they carry the comma as the SVG does. The accessible
-`<title>` and `<desc>`, the CLI's messages and the review sheet stay English, and the deprecated `--view`
+`<title>` and `<desc>`, the CLI's messages and the review sheet stay English, as do the markers and
+footnotes of the `woflv` overlay's table, and the deprecated `--view`
 draws no sheet. Plan JSON has no field for the block: an export reports it in `dropped`, the words
 counted under `sheet text` and the mark on a `decimal mark` row of its own.
 
@@ -6243,10 +6260,10 @@ is fixed by the compiler:
 |---|---|---|
 | `brief` | the frame: plan name and units, `site`, `level`s, `let`s, `keep`s on the brief's numbers, and the plan-level `axes`, `grid` and `north` | (plan-level, no element kind) |
 | `rooms` | the room graph on a grid, with the footprints that hold their place above every partition | `room`, `stair`, `elevator`, `escalator`, `void`, `outdoor` |
-| `walls` | the enclosure, derived (`walls from rooms`) or written | `wall`, `walls`, `column`, `roof`, `fence` |
+| `walls` | the enclosure, derived (`walls from rooms`) or written | `wall`, `walls`, `column`, `roof`, `roof_window`, `fence` |
 | `openings` | everything cut into a wall | `door`, `window`, `opening` |
 | `fixtures` | fixtures and furniture | `furniture` |
-| `drafting` | the sheet: dimensions, labels, schedule, legend, title; every finding counts and taste is reported | `dim` |
+| `drafting` | the sheet: dimensions, labels, schedule, legend, title; every finding counts and taste is reported | `dim`, `section`, `route` |
 
 Inside a stage the order that reads best is: in `walls`, columns, then the exterior walls
 (`category exterior`), then the interior ones, then fences (a `roof` is in this stage too); in
@@ -6556,7 +6573,9 @@ candidate: otherwise it is reported as `removed` and `added`, not guessed at. A 
 one `removed` and two `added`. Roof windows pair by an `id=` written on both sides, then the same way by centre, size, host and footprint.
 
 **Noise thresholds** keep sub-perceptual jitter out of the diff: a room counts as *resized* only
-past **0.05 m²** of area drift or **10 mm** on any bbox edge; a circulation change is reported only
+past **0.05 m²** of area drift or **10 mm** on any bbox edge (the drift is between the areas
+`describe()` reports, rounded to 0.01 m², so a true drift between 0.04 and 0.06 m² can fall on
+either side); a circulation change is reported only
 past **250 mm** of walk distance or **50 mm** of pinch width; a roof's outline, eaves or ridge only past
 **10 mm**, and its pitch or fall direction only past **0.05°**. Differences below these are ignored.
 A room that is measured on one side and blocked by furniture (`circulation.blocked`) or
@@ -7018,9 +7037,10 @@ column, so an offset on line 1 reads the same `col` as without it, while its spa
   `archlang preview`, and `archlang md`. The card renderer is exported as `renderErrorSvg`
   (see [ADR 0009](adr/0009-ai-first-context-and-distribution.md)).
 
-`annotate`, `overlays`, `accessible`, `drawingOnly` and `onError: "svg"` are the only options
-that change SVG output, and all are opt-in — the default `compile(source)` is byte-stable and
-snapshot-tested.
+Every option that changes the SVG is opt-in: `width`, `theme`, `annotate`, `overlays`, `accessible`,
+`drawingOnly`, `onError: "svg"` and the deprecated `view`, and the ones that supply what a plan
+names or imports (`plugins`, `hatches`, `themes`, `world`). `noCache` changes no output. The default
+`compile(source)` is byte-stable and snapshot-tested.
 
 ### Source anchors (annotate mode)
 
@@ -7033,10 +7053,10 @@ focus it without a second model of the drawing:
 - **`data-arch-id`** is the element's **resolved id** — the explicit `id=` if you wrote one,
   otherwise the deterministic auto id (e.g. `room_1`).
 - **`data-arch-kind`** is the element's kind. Anchors are stamped on **every element kind
-  except `wall`**, so the value is currently one of `room`, `door`, `window`, `opening`,
-  `furniture`, `dim`, or `column`. Treat this as **open-ended, not a closed enum** — the set
-  is exactly the non-wall members of the compiler's `ElementKind` union and grows whenever a
-  new element kind is added, so a consumer should switch on the kinds it knows and tolerate
+  except walls (`wall` and `walls`)**, so the value is currently one of `room`, `door`, `window`, `opening`,
+  `furniture`, `dim`, `column`, `stair`, `elevator`, `escalator`, `void`, `outdoor`, `fence`, `roof`,
+  `roof_window`, `section`, or `route` (once `show route` draws it). Treat this as **open-ended, not
+  a closed enum** — the set grows when a new element kind is added, so a consumer should switch on the kinds it knows and tolerate
   unrecognized ones rather than assume a fixed list.
 - **`data-arch-label`** is what the plan *calls* this element: the authored `label`, which is
   the very string the drawing's own `<text>` prints. An unlabelled fixture or ground surface

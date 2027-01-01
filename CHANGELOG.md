@@ -142,6 +142,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   taper along the whole edge towards such a corner. It now narrows only where the other edge is the
   nearer one. A band that ends in a point, as on a short arc between two inside corners, can change
   shape too. Drawings of these walls change.
+- Sentences in the docs that said something the compiler does not do. They cover which furniture may
+  stand over a table, the leader of a room label moved off a narrow room, the pieces
+  `W_FOOTPRINT_TRANSPOSED` judges, when a balcony counts as ground, how the walk grid is sized, when
+  `walls[].height` is present, the conventional entry side of a lift in `symmetry`, rounding in the semantic diff,
+  the options that change the SVG, the values of `data-arch-kind`, the stage of `roof_window`,
+  `section` and `route`, where `source_hash` comes from, and thirteen skip reasons of `lint` that had
+  no row. The `expect` example now raises the warning it marks, and the German sheet example has no
+  English line left. The help of `validate --intent`, the cause of `E_IMPORT_OUTSIDE_ROOT` and the
+  description of the MCP `compile` tool are corrected too. No drawing or finding changes.
 
 ### Added
 

@@ -1418,7 +1418,7 @@ import "lib/missing.arch": a   # error
 
 *error* — An imported module lies outside both the import root and the entry directory.
 
-**Cause.** The `archlang` CLI reads an `import` only from inside its import root (the directory it was started in, or the directory `--import-root <dir>` names) or from under the compiled plan's own directory. The path is resolved with symbolic links and junctions followed, so a `..`, an absolute path, a drive letter or a link must still resolve under one of the two roots. A library beside or below the plan, or in a sibling directory under the root, still imports; one above both does not.
+**Cause.** The `archlang` CLI reads an `import` only from inside its import root (the directory it was started in, or the directory `--import-root <dir>` names) or from under the compiled plan's own directory. The path is written relative to the importing file and resolved with symbolic links and junctions followed, so a `..`, a drive letter or a link must still resolve under one of the two roots. A leading `/` is ignored: `/lib/x.arch` reads as `lib/x.arch` beside the importing file. A library beside or below the plan, or in a sibling directory under the root, still imports; one above both does not.
 
 **Fix.** Run `archlang` from a directory that contains both the plan and the library, or pass `--import-root <dir>` naming a directory that contains them.
 

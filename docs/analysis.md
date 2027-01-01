@@ -547,20 +547,21 @@ The grid is anchored at the rooms' min corner and samples everything relative to
 to 1/1024 mm), so moving a whole plan changes no circulation number — exactly, except in the
 vanishing case of a relative coordinate within about one float ulp of a half-quantum.
 
-The cell is derived from the plan's own area: a **target cell size bounded by a total
-cell budget**, `cell = max(100 mm, ceil(sqrt(planArea / 250 000)))`. So resolution is
-what stays fixed, and cost is what is capped:
+The cell is derived from the area of the box round the storey's rooms: a **target cell size
+bounded by a total cell budget**, `cell = max(100 mm, ceil(sqrt(boxArea / 250 000)))`. So
+resolution is what stays fixed, and cost is what is capped:
 
-- Every plan up to **2500 m²** — which is every dwelling — grids at exactly **100 mm**.
-- Past that the cell grows as `sqrt(area)`: `examples/museum.arch` (100 × 60 m) sits at
+- Every storey whose box is at most **2500 m²**, such as 50 × 50 m, grids at exactly
+  **100 mm**. An L-shaped or scattered storey counts the empty part of its box too.
+- Past that the cell grows as `sqrt(boxArea)`: `examples/museum.arch` (100 × 60 m) sits at
   **155 mm**, and four times the area only doubles the cell.
 - The grid never exceeds ~250 000 cells whatever the shape, so the budget alone bounds
   the work; there is no per-axis clamp (one would re-introduce the scale-relative
   quantisation this replaces on a long, thin building).
 
 The per-room occupancy grid behind `W_ROOM_NO_CLEAR_PATH` follows the same rule on a
-proportionate budget: `max(100 mm, ceil(sqrt(roomArea / 25 000)))`, so every room up to
-250 m² is measured at 100 mm.
+proportionate budget: `max(100 mm, ceil(sqrt(roomBoxArea / 25 000)))`, so every room whose own
+box is at most 250 m² is measured at 100 mm.
 
 This matters because the numbers a large plan most needs are the ones a cell-count-based
 grid destroyed: at 100 × 60 m the cell used to reach 775 mm, so a 900 mm door was a
@@ -1261,7 +1262,7 @@ Three layers, each with its own group:
 |-------|----------------|-------------|
 | `shell` | the walls, in **maximal-line normal form**: collinear pieces of one thickness that overlap or touch merge into one segment, so splitting a wall into statements changes nothing | wall thickness only — a wall's category, material and hatch are not read (a hatch is laid on page axes and does not turn with the building) |
 | `rooms` | each room's floor — a rectangle's or polygon's ring, a circle's centre and radius | the room's `uses`, never its label text; a room with no `uses` clause takes the uses `describe().rooms[].uses` reports for it, classified from its label (or its id when it has none) |
-| `full` | everything drawn as building: the rooms, every opening (each handed choice its symbol draws: a hinged door's hinge side and swing, a non-hinged door's slide side, a sliding or glazed sliding door's track, a barn, bifold or garage panel's face, and how far a sliding, glazed sliding, barn, bifold or pocket panel is drawn `open`; a window's kind, a written window `hinge`, and a window's and a cased opening's jambs), the furniture (footprint, category, the back vector when the catalogue gives the symbol a back, and the handedness of a symbol that is drawn handed), the stairs, lifts and escalators (footprint, the way the arrow points, a stair's break-line hand), the columns, floor voids and roof outlines (footprints), the ground surfaces (outline and kind, and a balcony's railed edges) and the fences (each run's segments) — each read as a placed, mirrored instance really draws it | as `rooms`, plus kind and width, category, run kind and direction, surface kind or fence style |
+| `full` | everything drawn as building: the rooms, every opening (each handed choice its symbol draws: a hinged door's hinge side and swing, a non-hinged door's slide side, a sliding or glazed sliding door's track, a barn, bifold or garage panel's face, and how far a sliding, glazed sliding, barn, bifold or pocket panel is drawn `open`; a window's kind, a written window `hinge`, and a window's and a cased opening's jambs), the furniture (footprint, category, the back vector when the catalogue gives the symbol a back, and the handedness of a symbol that is drawn handed), the stairs, lifts and escalators (footprint, the way the arrow points, a stair's break-line hand, and a lift's conventional entry side: the bottom edge, or where a `place` carries it, even where a wall there makes the walk enter by another side), the columns, floor voids and roof outlines (footprints), the ground surfaces (outline and kind, and a balcony's railed edges) and the fences (each run's segments) — each read as a placed, mirrored instance really draws it | as `rooms`, plus kind and width, category, run kind and direction, surface kind or fence style |
 
 Each layer reports:
 
@@ -2261,7 +2262,7 @@ a `status demolish` wall among them. So a row's `id` joins it to that block's ro
 | `points[]` | always | the centreline's vertices `{ x, y }` in mm, as resolved and not rounded; a curved edge puts `arc: { radius, dir, major? }` on the point it arrives at, as in Plan JSON |
 | `closed` | always | whether the wall requests a closing segment. Even when true, it adds a segment from the last point to the first only with at least three points |
 | `status` | when written | `existing`, `demolish` or `new`, as `wall_status` reports it |
-| `height` | when the plan authors a height | mm, the figure of `heights.walls[].height`. Absent when no `height` is written on the plan, a storey or a wall; absent too when the `heights` block is there for another reason (a `slab`, a `clear`, a datum, a ground level or a terrain), where `heights.walls[]` prints the default storey height |
+| `height` | when the plan authors a height | mm, the figure of `heights.walls[].height`. Absent when the plan writes no `height` on the plan, a storey or a wall, no window `sill` or `head` and no `head` on a door or cased opening. When only a `sill` or `head` is written, this is the default storey height. Absent too when the `heights` block is there for another reason (a `slab`, a `clear`, a datum, a ground level or a terrain), where `heights.walls[]` prints the default storey height |
 | `material` | on an authored wall with a hatch material of its own | the material's name |
 | `spec` | on a derived piece | the `derived_walls[].name` it is a piece of |
 | `ring` | on a derived ring | `outer`, or `inner` for a courtyard's |
@@ -2344,8 +2345,11 @@ A door or cased opening to the outside is a way out, with these exceptions:
 
 - one onto a balcony leads to that balcony, which a person can cross to another door onto it, and
   no further. This holds on every storey, so a balcony door beside a front door is no way out
-  here, though `access.entrances` lists it. A balcony the drawing joins to the ground (it writes
-  `steps`, or it or a deck it touches meets paving or a lawn) is ground;
+  here, though `access.entrances` lists it. A balcony the drawing joins to the ground is ground.
+  It is joined where it, or a deck or balcony it touches in turn, meets a surface a person walks on
+  (`paving`, `patio`, `lawn`, `gravel`, `driveway`, `sand` or `soil`; not `planting` or `water`), or
+  where such a deck writes `steps`. On a storey not entered from below, touching any deck is enough.
+  A balcony itself cannot write `steps` (`E_OUTDOOR_STEPS`);
 - one into a courtyard leads to the courtyard: open air that the storey's walls close in on every
   side, whichever walls they are (one ring, or the walls of the rooms around it), and on no room.
   A door in a wall does not open the region; a gap with no wall does. A courtyard leads out only
@@ -3264,16 +3268,19 @@ how many warnings stand, in how many distinct codes, and the leading codes.
 ### Expected warnings
 
 A deliberate exception belongs directly before the element that triggers the warning.
-For example, this store is smaller than the default minimum.
+For example, this meter room is smaller than the default minimum.
 
 ```arch
-plan "Store" {
+plan "Meter room" {
   expect W_ROOM_TOO_SMALL reason "Only the meter and fuse box go here"
-  room id=store at (0,0) size 1500x2000
+  room id=meters at (0,0) size 1500x2000
   walls from rooms exterior 100 partition 100
-  door on store.bottom at center width 800
+  door on meters.bottom at center width 800
 }
 ```
+
+A room whose use reads as storage, from `uses storage` or a name such as `store`, has no default
+minimum and raises no such warning.
 
 Give each prefix a quoted, nonblank reason. If an element has several warnings and all are
 meant, write one prefix for each code, up to four:
@@ -3404,6 +3411,19 @@ label, as in every lint message. The reasons:
 | `no-orientation` | orientation | the plan's `site` writes neither a `street` nor a `hemisphere` (only a `boundary`, a `ground` or a `datum`), so it names no equator side, and the plan has a bedroom, living or dining room with a window |
 | `single-storey` | storey matching | a `stair`, `elevator` or `escalator` on a plan with one storey |
 | `arc-window-unattributed` | daylight | a room bounded by a curved wall edge whose window the shape attributes to no room (neither face probe finds a floor, and no bay opens into a room through the chord) |
+| `enclosure-budget` | enclosure, room and daylight checks | a counted limit stopped the reading of the storey's walls and regions; `cap`, where it is given, names it. What a rule had found stands |
+| `enclosure-pieces` | enclosure checks | the empty floor of a walled region could not be split into pieces, so `W_FLOOR_UNASSIGNED` judged that region only by the share the rooms cover |
+| `open-exterior-run` | enclosure checks | an exterior wall has a free end, so `W_WALL_OUTSIDE_SHELL` does not judge the storey |
+| `unmeasured-floor` | enclosure checks | `W_WALL_OUTSIDE_SHELL` needs the floor that carries a wall outside the shell, and it could not be measured |
+| `net-area-cap` | room checks | under a profile that reads net areas, a room's own net area could not be measured, so `W_ROOM_TOO_SMALL` judged its drawn area |
+| `net-area-budget` | room checks | the same, because the rooms before it had spent the storey's limit for net areas |
+| `outdoor-budget` | outdoor checks | some ground surfaces and the rooms have too many vertices to compare: `W_OUTDOOR_OVERLAPS_ROOM` does not judge those surfaces |
+| `annotation-budget` | annotation checks | the drawing, or its texts and symbols, would pass a counted limit: `W_ANNOTATION_OVERLAP` or `W_DIM_THICKNESS_UNPLACED` does not finish the storey |
+| `chain-line-budget` | annotation checks | the lines and ticks of the `dims auto` chains are too many to read against the symbols, section marks and ground labels: `W_ANNOTATION_OVERLAP` reports none of those lines. Its other reports stand |
+| `curved-wc-wall` | furniture checks | a curved wall stands beside a WC: `W_WC_SIDE_CLEARANCE` and `W_ACCESSIBLE_WC_SIDE_WALL` do not judge that WC |
+| `wide-wc-pan` | furniture checks | a WC in a room whose label says it is accessible is so wide that no side wall can stand within the profile's distance of its centreline: `W_ACCESSIBLE_WC_SIDE_WALL` does not judge it |
+| `block-stair` | stair checks, furniture checks | a turning stair is read in part: the head of the flight from below is not read where that stair and the one on this storey differ, or `W_STAIR_TOO_STEEP` has more riser counts to try than it tries |
+| `curved-landing-wall` | stair checks | a curved wall stands near a stair's landing: `W_STAIR_NO_LANDING` does not judge that landing |
 | `non-rectangular-room` | room and furniture checks | a polygon room: the garage-width and garage-depth checks decline a `uses garage` one (the depth check a circle one too), the fixture-orientation check (`W_FIXTURE_BACK_TO_ROOM`) any one, and under a residential-advisory profile `W_ROOM_TOO_NARROW` a polygon or circle room it would ask a width |
 | `no-entrance` | reachability, circulation walk, privacy checks | a storey with rooms and no way in (`W_NO_ENTRANCE` still runs) |
 | `arrival-budget` | reachability, circulation walk, privacy and stair checks | the search for transfers ran out of steps on this storey. Only direct arrivals are known. See `vertical.transfers_omitted` for the affected levels |
