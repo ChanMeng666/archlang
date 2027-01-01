@@ -48,7 +48,7 @@ import { isCorner } from "../corner-nib.js";
 import { wallEndsOf } from "../ir/side-tables.js";
 import { bodyReads, type WallBody, wallBodies, wallBodySpans } from "../wall-bodies.js";
 import { pairReads } from "./pair-steps.js";
-import { storeyAllowance, type StoreyAllowance } from "./storey-allowance.js";
+import { pairAllowance, type StoreyAllowance } from "./storey-allowance.js";
 
 /** Float dust on whole-millimetre geometry. */
 const EPS = 1e-6;
@@ -116,7 +116,7 @@ function memoOf(ctx: LintContext): Memo {
       views: new Map(),
       junctions: new Map(),
       bodies: null,
-      steps: storeyAllowance(ctx.building.planSteps),
+      steps: pairAllowance(ctx.building.planSteps),
     };
     MEMOS.set(ctx.wallSegs, m);
   }
@@ -287,8 +287,9 @@ const NOTHING_OPEN: ReadonlySet<string> = new Set();
 
 /**
  * Every wall standing in `host`'s run: `standingJunctionSpans`, and the wall ends and curves it does not read
- * (`src/wall-bodies.ts`). Those are charged to a storey's allowance of their own and to the plan's total before they
- * are read; past either the run keeps the first reading and the rule files `opening-budget` or `plan-budget`.
+ * (`src/wall-bodies.ts`). Past a storey's first steps (`FREE_PAIR_STEPS`) those are charged to an allowance of its own
+ * and to the plan's total before they are read. Past either the run keeps the first reading, and the rule files
+ * `opening-budget` or `plan-budget`.
  */
 export function spansOn(ctx: LintContext, host: WallSegment, everyWall: boolean): JunctionSpan[] {
   const m = memoOf(ctx);
@@ -296,7 +297,7 @@ export function spansOn(ctx: LintContext, host: WallSegment, everyWall: boolean)
   if (host.arc) return spans;
   const pay = (reads: number): boolean => {
     if (m.steps.take(pairReads(reads))) return true;
-    ctx.skip(m.steps.stop === "plan-budget" ? "plan-budget" : "opening-budget");
+    ctx.skip(m.steps.stop === "plan-budget" ? "plan-budget" : "opening-budget", undefined, undefined, undefined, true);
     return false;
   };
   if (!m.bodies) {

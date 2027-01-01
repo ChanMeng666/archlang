@@ -153,7 +153,7 @@ function groupsOf(changed: readonly ImpactChange[], ir: ResolvedPlan | null | un
 }
 
 /** What the text says last: a storey's own figures (`coverage`'s `not_read` has them too), and what no row
- *  shows beside that: the plan's settings
+ *  shows beside that: the plan's settings, but for its `axes`, which have rows
  *  (an edit of one that moves an element shows as that element's row), the zone an element is in (not in
  *  its fingerprint) and the `keep` statements (`impact` reports those under `keeps`). */
 const ALSO_NOT_READ = ["level.height", "level.clear", "level.slab", "plan.settings", "element.zone", "keep"];

@@ -191,7 +191,7 @@ export interface BuildingContext {
   underRoofs?: readonly ResolvedPlan[];
   /** Dimension statements drawn on several storeys. A single storey cannot choose a new tier for them. */
   sharedDims?: ReadonlySet<string>;
-  /** The door statements (`doorStatement`, `./door-statements.ts`) that draw a door on two storeys or more, each with
+  /** The door and furniture statements (`doorStatement`, `./door-statements.ts`) that draw one on two storeys or more, each with
    *  those storeys: an edit to one changes them all. Set by `lint()` alone; absent when there is none. */
   sharedDoors?: ReadonlyMap<string, readonly number[]>;
   /** What the author wrote for THIS storey: its `level` block's statements and the plan's shared ones.
@@ -493,7 +493,14 @@ export interface LintRule {
 }
 
 /** Where {@link LintContext.skip} sends a note; the default drops it. */
-export type SkipSink = (reason: LintSkipReason, room?: RRoom, cap?: EnclosureBudgetCap, host?: WallSegment) => void;
+export type SkipSink = (
+  reason: LintSkipReason,
+  room?: RRoom,
+  cap?: EnclosureBudgetCap,
+  host?: WallSegment,
+  /** `SkipNote.inRun` (`./coverage.ts`). */
+  inRun?: boolean,
+) => void;
 const DROP_SKIP: SkipSink = () => {};
 
 export function buildLintContext(

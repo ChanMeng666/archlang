@@ -13,6 +13,7 @@ import {
 } from "../src/index.js";
 import { compileDrawing } from "../src/compile-path.js";
 import { EDIT_ADVICE, KEEP_MEASURES, SHEET_RENDERERS } from "../src/keep-measures-path.js";
+import { WALL_ADVICE } from "../src/wall-advice.js";
 import { protectFixes } from "../src/publish-fixes.js";
 import { parse } from "../src/parser.js";
 import type { Diagnostic } from "../src/index.js";
@@ -522,7 +523,7 @@ describe("edit advice in the compiler chunk", () => {
       clearCache();
       const embed = () => compileDrawing(source, {}, undefined, undefined, KEEP_MEASURES);
       const editor = () =>
-        compileDrawing(source, {}, undefined, undefined, KEEP_MEASURES, SHEET_RENDERERS, EDIT_ADVICE);
+        compileDrawing(source, {}, undefined, undefined, KEEP_MEASURES, SHEET_RENDERERS, WALL_ADVICE);
       if (first === "embed") embed();
       else editor();
       const preview = embed();
@@ -535,6 +536,22 @@ describe("edit advice in the compiler chunk", () => {
       );
       clearCache();
       expect(JSON.stringify(edited.diagnostics)).toBe(JSON.stringify(compile(source).diagnostics));
+    }
+  });
+
+  it("keeps a page's unchecked edits apart from the editor's, whichever is compiled first", () => {
+    const source = plan(`${wall(4000)}\ndoor on w at 4200 width 800`);
+    const tier = (advice: typeof EDIT_ADVICE) =>
+      compileDrawing(source, {}, undefined, undefined, KEEP_MEASURES, SHEET_RENDERERS, advice).diagnostics.flatMap(
+        (d) => d.fixes?.map((f) => f.applicability) ?? [],
+      );
+    for (const order of [
+      [EDIT_ADVICE, WALL_ADVICE],
+      [WALL_ADVICE, EDIT_ADVICE],
+    ]) {
+      clearCache();
+      for (const advice of [...order, ...order])
+        expect(tier(advice)).toEqual([advice === EDIT_ADVICE ? "maybe-incorrect" : "machine-applicable"]);
     }
   });
 
@@ -559,7 +576,7 @@ describe("edit advice in the compiler chunk", () => {
     const embed = compileDrawing(source);
     expect(embed.diagnostics.map((d) => d.code)).toContain("E_DOOR_KIND_CLAUSE");
     expect(embed.diagnostics.some((d) => d.fixes)).toBe(false);
-    const editor = compileDrawing(source, {}, undefined, undefined, undefined, SHEET_RENDERERS, EDIT_ADVICE);
+    const editor = compileDrawing(source, {}, undefined, undefined, undefined, SHEET_RENDERERS, WALL_ADVICE);
     expect(editor.diagnostics.find((d) => d.code === "E_DOOR_KIND_CLAUSE")?.fixes?.[0]?.edits[0]?.newText).toMatch(
       /slide left $/,
     );
@@ -571,7 +588,7 @@ describe("edit advice in the compiler chunk", () => {
       undefined,
       KEEP_MEASURES,
       SHEET_RENDERERS,
-      EDIT_ADVICE,
+      WALL_ADVICE,
     ).diagnostics;
     expect(d?.hints?.[0]).toContain("remove a comment");
     expect(d?.fixes).toBeUndefined();

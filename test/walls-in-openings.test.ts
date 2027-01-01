@@ -19,6 +19,7 @@ import type { EditAdvice } from "../src/publish-fixes.js";
 import { WALL_ADVICE } from "../src/wall-advice.js";
 import { spansOn } from "../src/lint/in-line-run.js";
 import type { LintContext } from "../src/lint/context.js";
+import { foldCoverage } from "../src/lint/coverage.js";
 import { pairReads } from "../src/lint/pair-steps.js";
 import * as allowance from "../src/lint/storey-allowance.js";
 import { segmentsOfWall } from "../src/geometry.js";
@@ -227,6 +228,94 @@ describe("how far out a column counts as in front", () => {
     // Each leaf of a double door is half as wide.
     expect(fixOf(far(1200), "door at double")).toBe("maybe-incorrect");
     expect(fixOf(far(1400), "door at double")).toBe(AUTO);
+    // A folded pair comes out by half the opening, and a garage door's panel stands as deep as it is drawn.
+    for (const o of ["door at bifold", "door at garage"]) {
+      for (const y of [450, 1290, -1590]) expect(fixOf(far(y), o), `${o} ${y}`).toBe("maybe-incorrect");
+      for (const y of [1310, -1610]) expect(fixOf(far(y), o), `${o} ${y}`).toBe(AUTO);
+    }
+  });
+});
+
+describe("the fix for a position past the wall's end, where it chooses a room (RM9.704)", () => {
+  const office = (over: string, q = "wall id=q partition thickness 100 { (6000,2000) (6000,4000) }") => `
+  wall id=w exterior thickness 200 { (0,0) (9000,0) (9000,4000) (0,4000) close }
+  wall id=p partition thickness 100 { (0,2000) (9000,2000) }
+  ${q}
+  room id=a at (0,0) size 9000x2000 label "Hall" uses hall
+  room id=b at (0,2000) size 6000x2000 label "Office" uses office
+  room id=c at (6000,2000) size 3000x2000 label "Store" uses storage
+  door on w at 4000 width 900
+  door on w at 12000 width 900
+  ${over}`;
+  const fixOf = (src: string) => compile(src).diagnostics.find((d) => d.code === "E_ATTACH_POS_RANGE")!.fixes![0]!;
+
+  it("needs review where another wall meets the host between its ends", () => {
+    for (const q of [
+      "wall id=q partition thickness 100 { (6000,2000) (6000,4000) }",
+      "wall id=q partition thickness 100 { (6000,4000) (6000,2000) }",
+      "wall id=q partition thickness 100 { (6000,2050) (6000,4000) }",
+      "wall id=q partition thickness 100 { (6000,1000) (6000,4000) }",
+      "wall id=q partition thickness 100 { (5000,1500) arc (7000,1500) radius 1000 ccw }",
+      "component c() { wall id=q partition thickness 100 { (0,0) (0,2000) } }\n  place c() as i at (6000,2000)",
+    ]) {
+      const src = plan(office("door id=d on p at 101% width 900", q));
+      const fix = fixOf(src);
+      expect([fix.edits[0]!.newText, fix.applicability], q).toEqual(["on p at 92.777%", "maybe-incorrect"]);
+      expect(fix.title).toBe(
+        "move it to 92.777%, the nearest position where it fits. Another wall meets this one, so check that it is in the right room",
+      );
+      expect(applyFixes(src, [fix]).output).toBe(src);
+    }
+    // Chosen, it would leave the Office shut off, which is why a person confirms it.
+    const src = plan(office("door id=d on p at 101% width 900"));
+    const out = applyFixes(src, [fixOf(src)], { maxApplicability: "maybe-incorrect" }).output;
+    expect(
+      lint(out)
+        .filter((d) => d.code === "W_ROOM_DISCONNECTED")
+        .map((d) => d.message)[0],
+    ).toContain("Office");
+  });
+
+  it("stays automatic where nothing is chosen: walls that meet it at its ends alone", () => {
+    for (const q of [
+      "",
+      "wall id=q partition thickness 100 { (9000,2000) (9500,2000) }",
+      "wall id=q partition thickness 100 status demolish { (6000,2000) (6000,4000) }",
+    ])
+      expect(fixOf(plan(office("door id=d on p at 101% width 900", q))).applicability, q).toBe("machine-applicable");
+  });
+
+  it("keeps a pocket door's panel off a vertex, which ends the space it slides in", () => {
+    const body = (run: string, slide: string) =>
+      plan(`wall id=n partition thickness 100 { ${run} }\ndoor pocket on n at 9000 width 1000 ${slide}`);
+    // The panel needs 1050 past its jamb, so 2050 with the door: a last segment of 1500 has no room for both.
+    for (const [run, slide, at] of [
+      ["(0,0) (4000,0)", "slide left", "on n at 3500"],
+      ["(0,0) (1500,0) (4000,0)", "slide left", "on n at 3500"],
+      ["(0,0) (2500,0) (4000,0)", "slide left", "on n at 2000"],
+    ] as const) {
+      const src = body(run, slide);
+      const fix = fixOf(src);
+      expect(fix.edits[0]!.newText, run).toBe(at);
+      expect(codes(applyFixes(src, [fix]).output), run).toEqual([]);
+    }
+  });
+
+  it("reads the whole straight run at the end, past a vertex", () => {
+    const body = (run: string, at: string) =>
+      plan(
+        `wall id=n partition thickness 100 { ${run} }\nwall partition thickness 120 { (2870,80) (2870,3000) }\ndoor on n at ${at} width 900`,
+      );
+    for (const [run, at] of [
+      ["(0,0) (3000,0) (3900,0)", "5000"],
+      ["(3900,0) (3000,0) (0,0)", "-5"],
+    ] as const) {
+      const src = body(run, at);
+      const fix = fixOf(src);
+      expect(fix.edits[0]!.newText).toBe(fixOf(body(run.replace("(3000,0) ", ""), at)).edits[0]!.newText);
+      expect(fix.applicability).toBe("maybe-incorrect");
+      expect(codes(applyFixes(src, [fix], { maxApplicability: "maybe-incorrect" }).output)).toEqual([]);
+    }
   });
 });
 
@@ -333,6 +422,29 @@ window at (${x},1500) width 300 wall w`;
 });
 
 describe("the search is bounded", () => {
+  it("says it was the search for walls that stopped, whichever rule asked for it", () => {
+    const rules = ["opening-overlap", "opening-past-wall-end", "opening-at-junction"].map((name) => ({
+      name,
+      family: "openings" as const,
+      codes: [`W_${name}`],
+    }));
+    const note = (rule: string, inRun?: boolean) => ({
+      rule,
+      family: "openings" as const,
+      reason: "opening-budget" as const,
+      ...(inRun ? { inRun } : {}),
+    });
+    const why = (...notes: ReturnType<typeof note>[]) =>
+      foldCoverage(rules, notes, [], 1).families[0]!.skipped!.map((s) => s.why);
+    const walls = "the step limit stopped the search for walls that stand in openings on this storey";
+    for (const r of rules) expect(why(note(r.name, true)), r.name).toEqual([walls]);
+    expect(why(note("opening-past-wall-end"), note("opening-past-wall-end", true))).toEqual([
+      "the step limit stopped the wall-end check for openings on this storey",
+      walls,
+    ]);
+    expect(why(note("opening-overlap"))).toEqual(["the step limit stopped the opening-overlap check on this storey"]);
+  });
+
   const src = plan(
     Array.from(
       { length: 12 },
@@ -352,7 +464,7 @@ describe("the search is bounded", () => {
     const run = (left: number, stop?: "plan-budget") => {
       const asked: number[] = [];
       const skipped: string[] = [];
-      const make = vi.spyOn(allowance, "storeyAllowance").mockImplementation(() => ({
+      const make = vi.spyOn(allowance, "pairAllowance").mockImplementation(() => ({
         refused: new Set(),
         stop,
         take: (n) => {
@@ -382,9 +494,30 @@ describe("the search is bounded", () => {
     expect(run(list + scan - 1)).toEqual({ found: 0, asked: [list, scan], skipped: ["opening-budget"] });
     expect(run(list - 1)).toEqual({ found: 0, asked: [list], skipped: ["opening-budget"] });
     expect(run(0, "plan-budget").skipped).toEqual(["plan-budget"]);
-    // The plan's own total is what it is asked of.
-    const wallSegs = ir.walls.flatMap((w) => segmentsOfWall(w));
-    spansOn({ ir, wallSegs, building, skip: () => {} } as unknown as LintContext, wallSegs[0]!, false);
-    expect(building.planSteps.left).toBe(1e6 - list - scan);
+    // A storey's first steps are free, and every one past them comes off the plan's own total.
+    const many = resolvePlan(
+      plan(
+        Array.from(
+          { length: 60 },
+          (_, i) => `wall id=w${i} partition thickness 100 { (0,${i * 900}) (6000,${i * 900}) }`,
+        ).join("\n"),
+      ),
+    ).ir!;
+    const spent = (free: number): number => {
+      const wallSegs = many.walls.flatMap((w) => segmentsOfWall(w));
+      const planSteps = { left: 1e6 };
+      const real = allowance.pairAllowance;
+      const make = vi.spyOn(allowance, "pairAllowance").mockImplementation((total) => real(total, free));
+      try {
+        const ctx = { ir: many, wallSegs, building: { planSteps }, skip: () => {} } as unknown as LintContext;
+        for (const host of wallSegs) spansOn(ctx, host, false);
+      } finally {
+        make.mockRestore();
+      }
+      return 1e6 - planSteps.left;
+    };
+    const all = spent(0);
+    expect(all).toBeGreaterThan(10);
+    expect(spent(10)).toBe(all - 10);
   });
 });

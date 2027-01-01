@@ -61,8 +61,9 @@ function invertRoom(r: RoomChange): RoomChange {
       return { id: r.id, change: "removed", areaBeforeM2: r.areaAfterM2, label: r.label };
     case "removed":
       return { id: r.id, change: "added", areaAfterM2: r.areaBeforeM2, label: r.label };
+    case "changed":
     case "relabeled":
-      return { id: r.id, change: "relabeled" };
+      return { id: r.id, change: r.change, placementBefore: r.placementAfter, placementAfter: r.placementBefore };
     case "resized":
       return {
         id: r.id,

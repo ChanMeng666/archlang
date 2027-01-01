@@ -48,7 +48,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   opening can receive this warning in addition to the compiler's `W_*_OFF_WALL` warning.
   Compilation is unchanged.
 - Behaviour change: `lint` reports more openings that a wall stands in or that miss their wall, so a plan can gain warnings. `W_OPENING_AT_JUNCTION` counts a wall that reaches a straight host by its square end only, and a curved wall that crosses the host part-way along itself, the same as one drawn with a vertex at the crossing. `W_OPENING_PAST_WALL_END` reports an opening beyond an arc's end where another wall meets it, one wholly beyond its wall's own corner, and says when the wall stops at an `open between` boundary instead of naming another wall. Every plan compiles as before (RM9.704, RM9.903).
-- Automatic off-wall fixes no longer put an opening across such a wall. Where a column stands in front of the doorway, the fix needs review instead of applying by itself. The same holds for the fix of a position past the wall's end (`E_ATTACH_POS_RANGE`) (RM9.704).
+- Automatic off-wall fixes no longer put an opening across such a wall. Where a column stands in front of the doorway, within the reach of a hinged or folded leaf or of a garage door's panel as drawn without `lift`, the fix needs review instead of applying by itself. The same holds for the fix of a position past the wall's end (`E_ATTACH_POS_RANGE`), which also needs review where another wall meets the host between its ends, since the place then chooses which room the opening is in. That fix reads the whole straight run at the wall's end, past a vertex on it (RM9.704).
 - Behaviour change: `fix` attaches an opening that stands off every wall only when the plan shows which wall was meant: the statement names it (`wall <id>`, or a category with one wall), or the opening stands on the boundary of the two rooms that wall divides. Either way, every room it stands in or beside must be one it still joins, and in a placed component that holds no room the edit always waits. It used to take the nearest wall, so an interior door whose partition had been moved or deleted could become an exterior door. Any other off-wall edit now waits for review (`--unsafe`), and editors no longer mark it as the preferred fix. Warnings and drawings are unchanged (RM9.915).
 - In the repository only: When the release workflow fails, `release:ship` no longer reports its own
   cancellation of the store wait as a second error. It cleans up failed OpenAI ZIP downloads and
@@ -164,7 +164,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`wing(W+300)` to `wing(W+500)`), a shared offset beside `X[i+1]` or `X[i][0]`, and one entry of
   one list when several loops over lists stand together.
 - The report of `transform --scale` gives the move of every piece of furniture with no `id=`. It used to
-  list many of them as removed and added.
+  list many of them as removed and added. It now lists at most 50 diagnostics each under `broke` and
+  `healed`, errors first, and counts the rest in `broke_omitted` and `healed_omitted`. The `impact`
+  command still lists them all.
 - **Behaviour change.** When a loop that calls a component makes another number of turns and what places
   each turn was rewritten in the same edit (a function, a `let` made in the turn, or the component's own
   furniture statement), `impact` and `diff` now say they cannot determine whether its pieces moved. They used to match the turns in order, though the first one may be the one taken
@@ -180,9 +182,58 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   1 mm" instead of "0 mm". The length it gives for extending the wall is rounded up to a whole
   millimetre, or to the plan's grid, and is measured from the end as written. For an opening placed
   with `on <wall> at`, the hint also says when its position has to change with the wall.
+- **Behaviour change.** A lock (`impact --lock`, `impact(…, { lock })` and the MCP `impact` and `edit`
+  tools) now reports an element that stays in place but is placed by another rule. Examples are a door
+  changed from `at center` to `at 2000 from start`, or a room changed from `at (4000,0)` to `right-of a`.
+  It also reports one whose placement reads a name that is defined another way (`let HALF = 2000` →
+  `W / 2`). Such a check used to pass and now exits with status 2. `impact` and `diff` list both
+  as `changed`: the row quotes the two clauses, or names what is defined another way. `diffPlans()` lists
+  only an element whose own clause was rewritten. Its `rooms` can now carry
+  `change: "changed"`, with `placementBefore` and `placementAfter`. Spaces, comments, arithmetic on written numbers,
+  `50%` for `center`, written-out defaults and renaming a top-level `let` are not changes. Renaming a
+  component's parameter or a `for` variable is reported.
+- `impact` and `diff` now list an edited `axes` position and a zone whose label or `fill` changed, or that was
+  added or removed. They used to say that nothing changed. The rows have kind `axis` or `zone` and no `id`.
+- **Behaviour change.** A second `title { … }` block now keeps the earlier block's fields that it does
+  not write, as the documentation said. Before, it dropped them all. A plan with two blocks can gain
+  rows in its title block, in every export and in Plan JSON. `W_SETTING_REPEATED` names the fields
+  that still apply and the fields overridden. A third statement of any setting now names every clause
+  still in force, also one only the first wrote.
+- **Behaviour change.** `style furniture { fill: … }` under `theme rendered` now also drops the pale
+  wash of a `timber`, `carpeting` or `stone` floor, as the documentation said and as
+  `theme rendered { furniture: … }` did. The furniture swatches of a `legend` are now drawn with the
+  plan's `style furniture` block, fill and stroke, under every theme, as the pieces are. Before, they
+  kept the theme's own colours.
+- **Behaviour change.** In a plan with `terrain`, a lining on the outside wall now reports its ground
+  figures in `describe --json` when the room is drawn to the wall's centreline. Before, it reported
+  `ground_omitted: "interior"`. A lining on a partition between rooms stays `interior`, also when the
+  partition is two walls that touch. Where the two walls stand apart round an open cavity, its lining
+  can now report ground figures, as the two walls already did.
+- Hints that did not help when followed: a `strip` beside or inside `level` blocks no longer gets
+  sent from `E_LEVEL_MIX` to `E_STRIP_NEST` and back. Both now say to place each room.
+  `E_ROOF_CEILING` no longer suggests a `flat` for two linings that never meet.
+  `W_SEAT_DRAWN_TWICE` suggests a `table` in place of a `bar_counter`, not a `counter`, which
+  needs a wall and clear floor in front. `E_LEVEL_MIX` lists `datum level` among the settings
+  that stay beside the levels.
+- An error about a name that is not in the plan now gives the nearest one that
+  is: a wall, room, stair or other element named by an opening, furniture, a
+  curve dimension, a roof, `walls from rooms`, `facing` or a stair landing, and
+  the room in a door's `swing into`. When one name alone is nearest,
+  `arch fix --unsafe` can write it. Names equally near are all listed (at most
+  three), in name order. A dotted name is looked up in its own instance only.
+  Nothing is suggested when no name is near. The opening a distance is measured
+  from, `keep stacked`, `arch lock` and the room refactorings give the hint too.
+  An unknown `theme` or `style` key names one nearest key. No plan compiles
+  differently. (RM9.793)
 
 ### Added
 
+- Ask for the corner between a bed's foot and its side with `clear corners`, for example
+  `clear front 750 clear sides 750 clear corners`. It keeps free the rectangle where the front meets each side you
+  wrote, takes no depth of its own, and needs `clear front` and a side. A short corner is `W_FURN_CLEAR_SIDES`,
+  with the shortest move that clears it and the direction. `clear corners allow bench` lets that kind of piece stand there. `describe --json` reports each corner in
+  `furniture[].clear.corners`, and Plan JSON carries `clear_corners` and `clear_allow.corners`. Plans without it are unchanged.
+- Completion after a furniture `clear` offers the zones the statement has not written yet.
 - Measure from an opening already placed on the same segment with `at 400 from sky.start to jamb`
   or `at 400 from sky.end to jamb`. The editor offers available jambs and follows their ids
   for rename and go to definition.
@@ -225,6 +276,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   keeps the line of the last finished one until another walk starts. Screen readers hear the same
   states, and Stop, Esc and the movement keys report alike. Editing the drawing clears both records. An
   arrival does not check clear widths or accessibility.
+- `windowFloorSide(elements)` gives readers of a resolved storey the plan's inside
+  choice for each window, including curved rooms and voids.
+- The missing-window hint for a living room, dining room or kitchen can now name
+  the thin exterior wall of a deep bay that opens into the room. A partition
+  across the mouth rules out that bay even when its ends are close to the room.
+- The editor example `tools/editor-host` can widen a room whose width is an expression (card AF105).
+  When `edit` answers `expression`, `parameter-edit.mjs` changes the one number the host allows, lists
+  everything that moved and checks the draft against the host's own record. It stops when the number
+  reaches anything the host did not list, a room that only gains or loses net area included. The
+  examples for a shared set, a door type and one door's width name such rooms too, and
+  so does the receipt in `packages/web-component/examples/streamdown`. The example is not part of the
+  npm package.
+- In the repository only: [tools/quantity-review](tools/quantity-review/README.md) also lists the walls
+  to check again when the plan did not change, by height, remodel status and category. A renamed or
+  split wall is offered as a candidate to confirm, never matched on its own.
 
 ## [1.88.0] - 2027-01-01
 

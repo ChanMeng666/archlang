@@ -1,15 +1,18 @@
 /**
  * The edits that put an opening on a wall, held to what stands in the way besides `keepOuts` (RM9.704): a wall
  * whose end stands against the run on its cap, a curve that passes it part-way along (`./wall-bodies.ts`), and a
- * column in front of a door or doorway. An off-wall edit also has to show that its wall is the one meant (RM9.915).
+ * column in front of a door or doorway. Where another wall meets the host between its ends, a position past the
+ * wall's end is moved to one of several rooms, which a person confirms. An off-wall edit also has to show that
+ * its wall is the one meant (RM9.915).
  *
  * It is marked free of side effects, so a page whose chunk only names this file's importers leaves it out.
  *
- * Every compile but the playground page's first has these. The page loads them with `lint`, which its editor
- * waits for: until then it shows no edit, and takes `EDIT_ADVICE` (`./publish-fixes.ts`), which leaves all to review.
+ * Every compile has these but the playground page's own outside its editor, which takes `EDIT_ADVICE`
+ * (`./publish-fixes.ts`): it leaves every place to review. The page offers no edit there, and the prompt it copies for
+ * an assistant carries the catalogue's advice, never an edit. The editor's compile loads these with `lint`.
  */
 
-import { pointAt } from "./algebra/coordinates.js";
+import { distanceBetween, pointAt } from "./algebra/coordinates.js";
 import { connectorConnection, connectorFaces } from "./analyze/connectors.js";
 import { DEFAULT_TOL, pointInRoomBox, pointOnRoomEdge, roomBox, type RoomBox } from "./analyze/rooms.js";
 import type { Point } from "./ast.js";
@@ -22,8 +25,10 @@ import {
   type WallChecks,
 } from "./attach-pos-fix.js";
 import { DIAGNOSTIC_STEPS, tryChargeAdvice } from "./expr.js";
-import { distPointToWallSegment, segmentDirAt, segmentsOfWall, type WallSegment } from "./geometry.js";
+import { distPointToWallSegment, segmentDirAt, segmentLength, segmentsOfWall, type WallSegment } from "./geometry.js";
+import { arcSteps, arcTessellate } from "./geometry/arc.js";
 import { wallEndFaces } from "./geometry/free-ends.js";
+import { cross2, sub2 } from "./geometry/intersect.js";
 import { convexMeet, rectRing } from "./geometry/polygon.js";
 import { alongHost, clearAt, type Stretch } from "./host-spot.js";
 import type { RDoor, ROpening, RRoom, RWall, RWindow } from "./ir.js";
@@ -100,51 +105,117 @@ function isCapped(
   return capped;
 }
 
+/** How far a door's leaf comes out of the wall, at its most (`./elements/door-panels.ts`): a hinged leaf its width, a
+ *  folded one its half, a garage door's panel as deep as it is drawn with no `lift`. A panel that slides stays by the wall. */
+function reachOf(o: Doorway): number {
+  if (!o.doorKind || o.doorKind === "double") return activeLeafWidth(o);
+  if (o.doorKind === "bifold") return o.width / 2;
+  return o.doorKind === "garage" ? Math.min(o.width / 2, 1200) : 0;
+}
+
+/** A wall segment's centreline as straight pieces. */
+const pieces = (s: WallSegment): readonly Point[] => (s.arc ? arcTessellate(s.arc) : [s.a, s.b]);
+
+/** Where `s` meets `host`: an end of it that stands against the host, or a crossing of the centrelines. */
+function contacts(s: WallSegment, host: WallSegment, line: readonly Point[], reach: number): Point[] {
+  const met = [s.a, s.b].filter((p) => distPointToWallSegment(p, host) <= reach);
+  const other = pieces(s);
+  for (let i = 1; i < line.length; i++)
+    for (let j = 1; j < other.length; j++) {
+      const [p, q, o] = [line[i - 1]!, line[i]!, other[j - 1]!];
+      const [d, e] = [sub2(q, p), sub2(other[j]!, o)];
+      const den = cross2(d, e);
+      if (den === 0) continue;
+      const [t, u] = [cross2(sub2(o, p), e) / den, cross2(sub2(o, p), d) / den];
+      if (t >= 0 && t <= 1 && u >= 0 && u <= 1) met.push(pointAt(p.x + d.x * t, p.y + d.y * t));
+    }
+  return met;
+}
+
+/** {@link WallChecks.choice} of a wall, by how many segments its group had: one read for all the openings on it. */
+const CHOICES = new WeakMap<RWall, { of: number; note: string }>();
+
+/** What stands in `host` besides what `keepOuts` reads: {@link WallChecks.bodies} without the vertices. */
+function standing(
+  host: WallSegment,
+  all: readonly WallSegment[],
+  walls: readonly RWall[],
+  flush = false,
+): Stretch[] | null {
+  const group = groupOf(walls, all);
+  if (!group) return null;
+  if (host.arc || group.list.length === 0) return [];
+  if (!pay(bodyReads(group.list))) return null;
+  const near = group.list.flatMap((b): WallBody[] => {
+    // The host itself is not in its own way.
+    if (
+      b.s.wallId === host.wallId &&
+      !b.s.arc &&
+      distPointToWallSegment(b.s.a, host) + distPointToWallSegment(b.s.b, host) <= MEET_TOL_MM
+    )
+      return [];
+    const cap = {
+      a: b.cap.a && isCapped(b, "a", host, walls, group),
+      b: b.cap.b && isCapped(b, "b", host, walls, group),
+    };
+    return b.s.arc || cap.a || cap.b ? [{ ...b, cap }] : [];
+  });
+  if (near.length === 0) return [];
+  const need = requiredOpeningNib(host.thickness);
+  return wallBodySpans(host, near, standingJunctionSpans(host, all, group.voided)).flatMap(
+    ({ lo, hi, foot }): Stretch[] => {
+      if (foot === undefined) return [];
+      const strip: Stretch = { lo: lo - need, hi: hi + need };
+      // A cased opening can use the wall's face as its jamb, as `keepOuts` has it.
+      if (flush)
+        strip.allows = (c, half) => {
+          const gap = Math.max(lo - c - half, c - half - hi);
+          return gap >= -JUNCTION_EPS && gap <= FLUSH_MM;
+        };
+      return [strip];
+    },
+  );
+}
+
 const CHECKS: WallChecks = {
-  bodies(host, all, walls, flush = false) {
-    const group = groupOf(walls, all);
-    if (!group) return null;
-    if (host.arc || group.list.length === 0) return [];
-    if (!pay(bodyReads(group.list))) return null;
-    const near = group.list.flatMap((b): WallBody[] => {
-      // The host itself is not in its own way.
-      if (
-        b.s.wallId === host.wallId &&
-        !b.s.arc &&
-        distPointToWallSegment(b.s.a, host) + distPointToWallSegment(b.s.b, host) <= MEET_TOL_MM
-      )
-        return [];
-      const cap = {
-        a: b.cap.a && isCapped(b, "a", host, walls, group),
-        b: b.cap.b && isCapped(b, "b", host, walls, group),
-      };
-      return b.s.arc || cap.a || cap.b ? [{ ...b, cap }] : [];
+  bodies(host, all, walls, panel) {
+    const found = standing(host, all, walls);
+    if (!found || host.arc || !(panel.a > 0 || panel.b > 0)) return found;
+    // `W_POCKET_RUN` takes a vertex on a straight run for the end of the panel's space.
+    const len = segmentLength(host);
+    const stops = all.flatMap((s): Stretch[] => {
+      const v = s.wallId === host.wallId && !s.arc ? alongHost(host, s.a) : undefined;
+      return v !== undefined && v > MEET_TOL_MM && v < len - MEET_TOL_MM ? [{ lo: v - panel.b, hi: v + panel.a }] : [];
     });
-    if (near.length === 0) return [];
-    const need = requiredOpeningNib(host.thickness);
-    return wallBodySpans(host, near, standingJunctionSpans(host, all, group.voided)).flatMap(
-      ({ lo, hi, foot }): Stretch[] => {
-        if (foot === undefined) return [];
-        const strip: Stretch = { lo: lo - need, hi: hi + need };
-        // A cased opening can use the wall's face as its jamb, as `keepOuts` has it.
-        if (flush)
-          strip.allows = (c, half) => {
-            const gap = Math.max(lo - c - half, c - half - hi);
-            return gap >= -JUNCTION_EPS && gap <= FLUSH_MM;
-          };
-        return [strip];
-      },
-    );
+    return [...found, ...stops];
+  },
+  choice(wall, segs, all) {
+    const had = CHOICES.get(wall);
+    if (had?.of === all.length) return had.note;
+    const others = all.filter((s) => s.wallId !== wall.id && s.thickness > 0);
+    const count = (of: readonly WallSegment[]) => of.reduce((n, s) => n + (s.arc ? arcSteps(s.arc) : 1), 0);
+    if (!pay(8 * count(segs) * count(others))) return ", not checked for a wall that meets this one";
+    // A wall that returns to its start has no end: what meets it there meets it between rooms too.
+    const [a, b] = [segs[0]!.a, segs.at(-1)!.b];
+    const ends = distanceBetween(a, b) <= MEET_TOL_MM ? [] : [a, b];
+    const meets = segs.some((host) => {
+      const line = pieces(host);
+      return others.some((s) => {
+        const reach = (host.thickness + s.thickness) / 2 + MEET_TOL_MM;
+        return contacts(s, host, line, reach).some((p) => ends.every((e) => distanceBetween(p, e) > reach));
+      });
+    });
+    const note = meets ? ". Another wall meets this one, so check that it is in the right room" : "";
+    CHOICES.set(wall, { of: all.length, note });
+    return note;
   },
   // A column a placed component draws is not in the group, and is not seen.
   front(o, at, run, entries) {
-    if (o.kind === "window" || o.doorKind === "garage") return "";
+    if (o.kind === "window") return "";
     const d = segmentDirAt(run, at);
     const corner = (x: number, y: number): Point => pointAt(at.x + d.x * x - d.y * y, at.y + d.y * x + d.x * y);
     const w = o.width / 2;
-    // A hinged leaf swings as far out as it is wide. Nothing else leaves the wall.
-    const swings = o.kind === "door" && (!o.doorKind || o.doorKind === "double");
-    const deep = Math.max(DOORWAY_LANDING_MM, swings ? activeLeafWidth(o) : 0) + run.thickness / 2;
+    const deep = Math.max(DOORWAY_LANDING_MM, o.kind === "door" ? reachOf(o) : 0) + run.thickness / 2;
     const landing = [corner(-w, -deep), corner(w, -deep), corner(w, deep), corner(-w, deep)];
     if (!pay(entries.length)) return UNCHECKED;
     const columns = entries.flatMap(({ resolved: e }) => (e?.kind === "column" ? [e] : []));
@@ -233,7 +304,7 @@ const checked: PositionFix = /* @__PURE__ */ Object.assign(
   {
     key: "",
     stands: ((o, at, half, run, all, walls, own, meant) => {
-      const bodies = CHECKS.bodies(run, all, walls, o.kind === "opening");
+      const bodies = standing(run, all, walls, o.kind === "opening");
       if (!bodies) return UNCHECKED;
       const c = alongHost(run, at);
       if (!run.arc && (c === undefined || !clearAt(c, half, bodies))) return null;
