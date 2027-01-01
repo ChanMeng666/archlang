@@ -11,12 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A search result or a shared link for archlang.uk or the playground now says what ArchLang does for you, in the
   same sentence as the home page. The VS Code extension's line in the stores opens with the home page's heading.
+- **Behaviour change for doors, windows and cased openings placed by room.** If a wall stops at
+  an `open between` boundary and only a wall marked `status demolish` continues past it, a plan with
+  a jamb too close to that end used to compile and now fails with `E_OPENING_NIB`. Use the position
+  given in the hint.
 
 ### Fixed
 
 - A partition marked `status demolish` no longer blocks a door, window or cased opening on a wall
-  it meets. The partition still appears dashed on the plan. Where a wall ends at an open boundary,
-  a demolished extension no longer hides a short jamb at the free end.
+  it meets. The partition still appears dashed on the plan.
 
 ## [1.87.0] - 2027-01-01
 

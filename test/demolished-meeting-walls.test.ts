@@ -40,6 +40,18 @@ it.each([
   expect(codes(remodel(wall.replace("demolish", "existing"), cut))).toEqual(["E_OPENING_NIB"]);
 });
 
+it("reports the demolished host when a second demolished wall is close to the jamb", () => {
+  const src = plan(
+    "Removal",
+    room,
+    "wall id=host exterior thickness 200 status demolish { (0,4000) (4000,4000) }",
+    "wall id=branch partition thickness 100 status demolish { (2550,0) (2550,4000) }",
+    "opening on r.bottom at center width 900",
+  );
+  expect(codes(src)).toEqual(["E_OPENING_ON_DEMOLISHED_WALL"]);
+  expect(codes(src.replaceAll("demolish", "existing"))).toEqual(["E_OPENING_NIB"]);
+});
+
 it("keeps the demolished host refusal and checks each remaining length separately", () => {
   expect(codes(remodel(old, "door on partition_1 at center width 900"))).toEqual(["E_OPENING_ON_DEMOLISHED_WALL"]);
   const upper = old.replace("(2000,4000)", "(2000,2000)");
