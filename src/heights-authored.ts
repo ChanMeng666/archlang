@@ -23,7 +23,12 @@ export function plansAuthorHeights(plan: PlanNode): boolean {
   if (plan.height !== undefined) return true;
   const root: Calls = { comps: plan.components };
   const todo: [readonly Statement[], Calls][] = [[plan.body, root]];
+  /** Each name once from each place. */
+  const asked = new Map<Calls, Set<string>>();
   const call = (name: string, from: Calls): void => {
+    const names = asked.get(from) ?? new Set();
+    if (names.has(name)) return;
+    asked.set(from, names.add(name));
     const to = calledIn(name, from);
     if (to) todo.push([to.def.body, to.calls]);
   };
@@ -48,7 +53,9 @@ export function plansAuthorHeights(plan: PlanNode): boolean {
   return false;
 }
 
-/** The statements {@link plansAuthorHeights} reads again, each from another place. */
+/** The statements {@link plansAuthorHeights} reads again, each from another place. Past them the answer can be
+ *  "no" for a height only such a place reaches: the plan then reads as one that writes none, with the default
+ *  heights, as every plan did whose height only a helper's helper wrote. */
 const MAX_REREAD = 300_000;
 
 /** {@link plansAuthorHeights} for one statement; the lists it holds go to `inner`. */

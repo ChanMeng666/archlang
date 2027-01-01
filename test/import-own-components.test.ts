@@ -7,10 +7,14 @@
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, lint, makeVirtualWorld } from "../src/index.js";
 import { impact } from "../src/impact.js";
+import type { Statement } from "../src/ast.js";
+import { bindingSide, definitionsOf } from "../src/impact-bindings.js";
 import { storeySharedStatements } from "../src/ir/shared-statements.js";
 import { link } from "../src/import.js";
 import { parse } from "../src/parser.js";
 import { refactor } from "../src/refactor.js";
+import { resolvePlan } from "../src/resolve-full.js";
+import { MAX_TRACE_WORK, traceScopes } from "../src/scope-trace.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 
 const plan = (...body: string[]): string => `plan "P" {\n  units mm\n  ${body.join("\n  ")}\n}\n`;
@@ -178,7 +182,9 @@ suite("the readers of the source follow the same component", () => {
     const files = { "m.arch": plan(box("s2", 2000), "component s1() { s2() }") };
     const s = `plan "P" {\n import "m.arch": s1\n ${box("s2", 777)}\n level 1 { s1() }\n level 2 { s1() }\n level 3 { s2() }\n}`;
     const linked = link(parse(s, BUILTIN_REGISTRY).plan!, makeVirtualWorld(files), BUILTIN_REGISTRY).plan;
-    const shared = [...storeySharedStatements(linked)].filter((x) => x.kind === "room") as { label?: unknown }[];
+    const shared = [...(storeySharedStatements(linked) as ReadonlySet<Statement>)].filter((x) => x.kind === "room") as {
+      label?: unknown;
+    }[];
     expect(shared).toHaveLength(1);
     expect(JSON.stringify(shared[0]!.label)).toContain('"s2"');
     expect(linked.components.get("s2")!.body).not.toContain(shared[0]);
@@ -256,6 +262,86 @@ suite("a helper reached only through another component", () => {
       }
   });
 
+  // `b` calls `x(q)`: the plan's own where the plan calls `b`, and `a`'s where `a` does.
+  const TWO = [
+    "component x(z) { room id=r at (z,0) size 700 x 300 }",
+    "place b() as p at (0,9000)",
+    "place a() as g at (0,0)",
+  ];
+  const WHY = (r: ReturnType<typeof impact>, id: string) => r.changed.find((c) => c.id === id)?.why.map((w) => w.name);
+
+  it("`impact` names the parameter of each component one call can run", () => {
+    const after = { ...files(), "b.arch": files()["b.arch"].replace("1000", "1500") };
+    const worlds = { beforeWorld: makeVirtualWorld(files()), world: makeVirtualWorld(after) };
+    for (const imports of [ba, [...ba].reverse()]) {
+      const src = plan(...imports, ...TWO);
+      const r = impact(src, src, worlds);
+      expect(WHY(r, "p.r")).toEqual(["z", "q"]);
+      expect(WHY(r, "g.r")).toEqual(["w", "q"]);
+    }
+  });
+
+  it("an argument is written out once however many components its call can run, within the trace's bound", () => {
+    const n = 40;
+    const many: Files = { "b.arch": plan("component b() { x(1000) }") };
+    for (let i = 0; i < n; i++)
+      many[`a${i}.arch`] = plan(
+        'import "b.arch": b',
+        `component x(w${i}) { room id=r at (w${i},${i * 400}) size 300 x 300 }`,
+        `component a${i}() { b() }`,
+      );
+    const each = Array.from({ length: n }, (_, i) => i);
+    const src = plan(
+      ...each.map((i) => `import "a${i}.arch": a${i}`),
+      ...each.map((i) => `place a${i}() as g${i} at (0,0)`),
+    );
+    const world = makeVirtualWorld(many);
+    const ast = resolvePlan(src, { world }).plan!;
+    const defs = definitionsOf(ast)![0]!;
+    const call = [...defs.values()].find((d) => d.def.name === "b")!;
+    expect(call.runs.get("x")!.size).toBe(n);
+    let reads = 0;
+    const statement = call.def.body[0] as { args: unknown[] };
+    const arg = statement.args[0] as { value: number };
+    const { value } = arg;
+    Object.defineProperty(arg, "value", { enumerable: true, get: () => value + 0 * reads++ });
+    const side = (room?: number) => {
+      const { trace } = traceScopes(() => undefined);
+      if (room !== undefined) trace.spend(MAX_TRACE_WORK - room);
+      const before = trace.work;
+      return { side: bindingSide(src, ast, defs, trace, new Map()), work: trace.work - before };
+    };
+    const whole = side();
+    expect(whole.side).toBeDefined();
+    expect(reads).toBeLessThanOrEqual(2);
+    expect(whole.work).toBeGreaterThanOrEqual(n);
+    expect(side(whole.work).side).toBeDefined();
+    expect(side(whole.work - 1).side).toBeUndefined();
+  });
+
+  it("withholds a fix that would change another storey, whichever component each storey's call runs", () => {
+    const shared: Files = {
+      "b.arch": plan("component b() { x() }"),
+      "a.arch": plan(
+        'import "b.arch": b',
+        "component x() { room id=r at (0,0) size 3000x3000 }",
+        "component a() { b() }",
+      ),
+    };
+    const own =
+      "component x() { wall id=w exterior thickness 200 { (0,0) (5000,0) }\n door id=d on w at 1000 width 900 head 2700 }";
+    const levels = ["height 2400 { b() }", "height 3000 { b() }", "{ a() }", "{ a() }"];
+    for (const order of [levels, [...levels].reverse()]) {
+      const src = plan(...ba, own, ...order.map((l, i) => `level ${i + 1} ${l}`));
+      const above = compile(src, at(shared)).diagnostics.filter((d) => d.code === "E_OPENING_ABOVE_WALL");
+      expect(above).toHaveLength(1);
+      expect(above[0]!.fixes).toBeUndefined();
+      const linked = link(parse(src, BUILTIN_REGISTRY).plan!, makeVirtualWorld(shared), BUILTIN_REGISTRY).plan;
+      const kinds = [...(storeySharedStatements(linked) as ReadonlySet<Statement>)].map((s) => s.kind).sort();
+      expect(kinds).toEqual(["door", "instance", "instance", "room", "wall"]);
+    }
+  });
+
   it("is refused by `refactor` in either import order", () => {
     for (const [, imports] of orders) {
       const src = plan(...imports, "place a() as g at (0,0)", "room id=k at (0,9000) size 2500x2500");
@@ -277,6 +363,11 @@ suite("a helper reached only through another component", () => {
     const r = facts(src, deep);
     expect(r.rooms.map((x) => x.id)).toEqual(["k"]);
     expect(r.depends!.omitted).toBe("budget");
+    const edit = refactor(src, { kind: "extract-let", name: "BAY", literal: "2500", at: "all" }, at(deep));
+    expect(edit.ok ? "" : edit.reason).toBe("too-large");
+    const storeys = plan('import "p0.arch": p0', "level 1 { p0() }", "level 2 { p0() }");
+    const linked = link(parse(storeys, BUILTIN_REGISTRY).plan!, makeVirtualWorld(deep), BUILTIN_REGISTRY).plan;
+    expect(storeySharedStatements(linked)).toBe("all");
     expect(impact(src, src, { beforeWorld: makeVirtualWorld(deep), world: makeVirtualWorld(deep) }).ok).toBe(true);
   }, 60_000);
 });

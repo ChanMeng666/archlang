@@ -135,14 +135,15 @@ export function definitionsOf(...plans: readonly PlanNode[]): Array<Map<Componen
   return sides;
 }
 
-/** Read the bindings a plan writes: each statement once, each component body once. */
+/** Read the bindings a plan writes: each statement once, each component body once. Undefined when the trace
+ *  has no room left for a call that can run more than one component. */
 export function bindingSide(
   source: string,
   plan: PlanNode,
   defs: ReadonlyMap<ComponentDef, Defined>,
   trace: ScopeTrace,
   storeys: Map<number | undefined, TracedStorey>,
-): BindingSide {
+): BindingSide | undefined {
   const side: BindingSide = { groups: new Map(), groupOf: new Map(), texts: new Map(), trace, storeys };
   const bind = (
     file: string | undefined,
@@ -184,10 +185,18 @@ export function bindingSide(
         bind(file, s, owner, s.name, `assign:${keyOf(s.value)}`, "", false);
       } else if (s.kind === "place" || s.kind === "instance") {
         const one = calledIn(s.name, calls)?.def;
-        for (const def of within?.runs.get(s.name) ?? (one ? [one] : []))
+        const runs = within?.runs.get(s.name) ?? new Set(one ? [one] : []);
+        if (runs.size === 0) continue;
+        // Each argument is written out once. Another component it can go to costs its text once more.
+        const args = s.args.map((a) => `arg:${keyOf(a)}`);
+        let length = 0;
+        for (const a of args) length += a.length;
+        let steps = (runs.size - 1) * length;
+        for (const def of runs) steps += def.params.length;
+        if (!trace.spend(steps)) return;
+        for (const def of runs)
           def.params.forEach((p, k) => {
-            const a = s.args[k];
-            bind(file, s, `args:${defs.get(def)!.key}`, p, `arg:${a ? keyOf(a) : ""}`, "", false);
+            bind(file, s, `args:${defs.get(def)!.key}`, p, args[k] ?? "arg:", "", false);
           });
       }
       // A `zone` opens no scope: its bindings are those of the block it stands in.
@@ -211,7 +220,7 @@ export function bindingSide(
     }
     walk(d.def.body, `component ${d.key}`, [`component ${d.key}`], d);
   }
-  return side;
+  return trace.exhausted ? undefined : side;
 }
 
 /** The bindings of two plans, compared. */

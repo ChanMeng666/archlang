@@ -102,6 +102,8 @@ export interface Calls {
   up?: Calls;
   /** {@link calledIn} already made for a component called from here, by the components of its file. */
   made?: Map<ReadonlyMap<string, ComponentDef>, Calls>;
+  /** What {@link calledIn} answered here, by name: a lookup walks every file on the way to the plan. */
+  found?: Map<string, { def: ComponentDef; calls: Calls } | undefined>;
 }
 
 /** The nearest of `at` and those above it whose components have `name`. */
@@ -118,6 +120,12 @@ const wholeFiles = new WeakMap<ReadonlyMap<string, ComponentDef>, Calls>();
  * was called from; one of the compiled source looks where it was found; a whole file looks nowhere else.
  */
 export function calledIn(name: string, from: Calls): { def: ComponentDef; calls: Calls } | undefined {
+  from.found ??= new Map();
+  if (!from.found.has(name)) from.found.set(name, lookUp(name, from));
+  return from.found.get(name);
+}
+
+function lookUp(name: string, from: Calls): { def: ComponentDef; calls: Calls } | undefined {
   const at = nearest(name, from);
   if (!at) return undefined;
   const def = at.comps.get(name)!;

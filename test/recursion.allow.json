@@ -401,7 +401,7 @@
       "coverage": "nearby only"
     },
     {
-      "functions": ["src/ir/shared-statements.ts:storeySharedStatements.visit"],
+      "functions": ["src/ir/shared-statements.ts:sharedOf.visit"],
       "bound": "The parser bounds child blocks by MAX_NEST_DEPTH. Component calls go on an explicit work list.",
       "test": "test/non-finite.test.ts",
       "coverage": "upstream limit"

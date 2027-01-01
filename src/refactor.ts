@@ -845,7 +845,9 @@ export function refactor(source: string, request: RefactorRequest, opts: Analyze
     });
   const { name } = request;
   const imported = importedNames(original.ast, opts);
-  if (imported.unread || imported.spelled.has(name))
+  if (imported.unread)
+    return refuse("too-large", "the imported components call each other in more ways than a refactoring reads");
+  if (imported.spelled.has(name))
     return refuse(
       "imported-name",
       `an imported component also writes \`${name}\`: it would read this plan's \`let\`, whether or not it runs here`,

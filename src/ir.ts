@@ -1721,7 +1721,9 @@ function resolveBody(
       }
       if ((drawnBy.get(node) ?? 0) > 1) return true;
       const building = buildingOf.get(ast);
-      return building !== undefined && storeySharedStatements(building).has(node);
+      if (building === undefined) return false;
+      const shared = storeySharedStatements(building);
+      return shared === "all" || shared.has(node);
     },
     ...(world.now ? { now: () => world.now!() } : {}),
     diag: pushDiag,

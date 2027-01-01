@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   called that one, and so on up to your plan; a file imported whole (`import … as`) looks only in itself.
   `describe()` now lists the heights of a plan whose only `height`, `sill` or `head` is written in a
   component that an imported component calls, as it does when all of it is in one file.
+  Plan JSON, the quantities and the lint read those heights too. `W_STAIR_TOO_STEEP` and
+  `W_STAIR_RISER_TOO_HIGH` used to skip the storey height of such a plan and can now appear.
   `impact`, `describe --facts depends`, `refactor` and the lint read the same component, whatever
   the order of the imports.
 - **Behaviour change.** `lint` and design brief checks now use measured floor
