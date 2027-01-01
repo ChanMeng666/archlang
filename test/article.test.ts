@@ -265,7 +265,7 @@ function typed(file: string, text: string): string[] {
       ? literal(e.whenTrue) && literal(e.whenFalse)
       : ts.isStringLiteralLike(e) && an(e.text).startsWith("a ");
   const see = (e: ts.Expression) => {
-    if (!literal(e)) out.push(text.slice(ts.skipTrivia(text, e.pos), e.end));
+    if (!literal(e)) out.push(text.slice(e.pos, e.end).trim());
   };
   const last = (e: ts.Expression): string =>
     ts.isStringLiteralLike(e)
