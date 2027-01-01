@@ -4,13 +4,36 @@ import { describe as suite, expect, it } from "vitest";
 import { runArch } from "./helpers/cli.js";
 import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 import { compile, finish } from "../src/index.js";
-import { NAMES, overflows, srcOf, world, wroteSheet } from "./helpers/finish-shared.js";
+import { NAMES, overflows as measureOverflows, srcOf, world, wroteSheet } from "./helpers/finish-shared.js";
+
+// Share the first pass on a shipped example only. Keep the options distinct, and
+// always run the fixpoint check and the independent corpus count on fresh calls.
+const firstPasses = new Map<string, ReturnType<typeof finish>>();
+function firstPass(name: string, reissue?: boolean) {
+  const key = `${reissue}:${name}`;
+  let pass = firstPasses.get(key);
+  if (!pass) {
+    pass = finish(srcOf(name), reissue === undefined ? { world } : { world, reissue });
+    firstPasses.set(key, pass);
+  }
+  return structuredClone(pass);
+}
+
+const overflowCodes = new Map<string, readonly string[]>();
+function overflows(src: string) {
+  let found = overflowCodes.get(src);
+  if (!found) {
+    found = Object.freeze(measureOverflows(src));
+    overflowCodes.set(src, found);
+  }
+  return found;
+}
 
 suite("finish law 1 — fixpoint: finishing a finished plan changes nothing", () => {
   for (const name of NAMES)
     it(`${name}: finish(finish(s)) === finish(s), with and without reissue`, async () => {
       for (const reissue of [false, true]) {
-        const once = finish(srcOf(name), { world, reissue });
+        const once = firstPass(name, reissue);
         const twice = finish(once.source, { world, reissue });
         expect(twice.source).toBe(once.source);
         expect(twice.changed).toBe(false);
@@ -38,12 +61,12 @@ suite("finish law 3 — an already-sheeted plan is a byte no-op for the sheet st
       expect(r.source).toBe(src);
       expect(r.changed).toBe(false);
       expect(r.changes).toEqual([]);
-      expect(finish(src, { world }).changes.filter((c) => c.stage === "sheet")).toEqual([]);
+      expect(firstPass(name).changes.filter((c) => c.stage === "sheet")).toEqual([]);
     }, 120000);
 
   it("a multi-storey plan that finish has completed is a byte no-op, pages and all", () => {
     for (const name of ["two-storey", "townhouse"]) {
-      const done = finish(srcOf(name), { world }).source;
+      const done = firstPass(name).source;
       expect(compile(done, { world, noCache: true }).pages?.length).toBeGreaterThan(1);
       const again = finish(done, { world });
       expect(again.source).toBe(done);
@@ -56,19 +79,19 @@ suite("finish law 3 — an already-sheeted plan is a byte no-op for the sheet st
 suite("finish law 5 — a sheet finish wrote holds the drawing", () => {
   for (const name of NAMES)
     it(`${name}: no W_SCALE_OVERFLOW / W_DRAWING_OVERFLOW once finish has written paper or scale`, () => {
-      const r = finish(srcOf(name), { world });
+      const r = firstPass(name);
       if (wroteSheet(r)) expect(overflows(r.source)).toEqual([]);
       // Without `reissue` an authored sheet is kept, so an overflow can only be one the
       // input already had — and then it is reported, never passed over in silence.
       if (overflows(r.source).length > 0) {
-        expect(overflows(srcOf(name))).toEqual(overflows(r.source));
+        expect(measureOverflows(srcOf(name))).toEqual(overflows(r.source));
         expect(r.unresolved.some((u) => u.reason.includes("--reissue"))).toBe(true);
       }
     }, 120000);
 
   for (const name of NAMES)
     it(`${name}: with reissue no example is left overflowing`, () => {
-      expect(overflows(finish(srcOf(name), { world, reissue: true }).source)).toEqual([]);
+      expect(overflows(firstPass(name, true).source)).toEqual([]);
     }, 120000);
 
   // Since fix/examples-sound (2026-10-27) no shipped example overflows as authored, so the
@@ -86,7 +109,7 @@ suite("finish law 5 — a sheet finish wrote holds the drawing", () => {
     expect(asWas).not.toBe(srcOf("materials"));
     expect(overflows(asWas).length).toBeGreaterThan(0);
     const kept = finish(asWas, { world });
-    expect(overflows(kept.source)).toEqual(overflows(asWas));
+    expect(measureOverflows(kept.source)).toEqual(overflows(asWas));
     expect(kept.unresolved.some((u) => u.reason.includes("--reissue"))).toBe(true);
     expect(overflows(finish(asWas, { world, reissue: true }).source)).toEqual([]);
   }, 120000);
