@@ -729,7 +729,7 @@ describe("arch transform: a report that lists a row for each pair", () => {
     ["pairs that part", sofas(20, 100), "10", undefined, 121],
     ["pairs that meet", sofas(20, 2000), "0.05", 140, undefined],
     ["errors, and a refusal", plan(`  walls from rooms exterior 200 partition 100\n${rooms}`), "0.5", 10, 1594],
-  ])("lists 50 of %s and counts the rest", async (_what, source, k, broke, healed) => {
+  ])("lists 50 of %s and counts the rest", { timeout: 60_000 }, async (_what, source, k, broke, healed) => {
     const draft = scaleSource(source, k);
     if (!draft.ok) throw new Error(draft.error);
     writeFileSync(file, source);

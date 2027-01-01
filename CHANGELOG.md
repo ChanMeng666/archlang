@@ -20,9 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - The fix for `E_PLACE_POLY` starts with `at (x,y)`, which works for every polygon.
   - The quick reference says that a column's `at` is its top-left corner, and the language reference shows how to
     centre one on two axes.
-- `W_HABITABLE_NO_WINDOW` finds a curved bay beside a room that holds only part of its mouth, on thin and thick
-  walls. Where the middle of the bay lights another room or stands behind a wall, the hint says where on the
-  wall the window goes, for example `at 25%`.
+- `W_HABITABLE_NO_WINDOW` names the wall of a curved bay that opens into the room, on thin and thick walls and
+  where the room holds only part of the bay's mouth. It names a place where `describe()` gives the window to the
+  room once the plan's `grid` has moved it. Where the middle of the wall is not such a place, the hint says where
+  the window goes, for example `at 25%`. Where a 1200 mm window does not fit there, it says how wide one can be.
+  A partition across the mouth rules the bay out, even when its ends are close to the room.
 - The editor, rename and the dependency report hold what a plugin hands back to one check. A plugin
   whose statement lacks its fields, whose `reads` carries a span that cannot be read, or whose
   `resolve` throws no longer makes hover, completion, go to definition, signature help, a refactor
@@ -229,6 +231,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Ask for the corner between a bed's foot and its side with `clear corners`, for example
+  `clear front 750 clear sides 750 clear corners`. It keeps free the rectangle where the front meets each side you
+  wrote, takes no depth of its own, and needs `clear front` and a side. A short corner is `W_FURN_CLEAR_SIDES`,
+  with the shortest move that clears it and the direction. `clear corners allow bench` lets that kind of piece stand there. `describe --json` reports each corner in
+  `furniture[].clear.corners`, and Plan JSON carries `clear_corners` and `clear_allow.corners`. Plans without it are unchanged.
+- Completion after a furniture `clear` offers the zones the statement has not written yet.
 - Measure from an opening already placed on the same segment with `at 400 from sky.start to jamb`
   or `at 400 from sky.end to jamb`. The editor offers available jambs and follows their ids
   for rename and go to definition.
@@ -273,15 +281,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   arrival does not check clear widths or accessibility.
 - `windowFloorSide(elements)` gives readers of a resolved storey the plan's inside
   choice for each window, including curved rooms and voids.
-- The missing-window hint for a living room, dining room or kitchen can now name
-  the thin exterior wall of a deep bay that opens into the room. A partition
-  across the mouth rules out that bay even when its ends are close to the room.
-- Ask for the corner between a bed's foot and its side with `clear corners`, for example
-  `clear front 750 clear sides 750 clear corners`. It keeps free the rectangle where the front meets each side you
-  wrote, takes no depth of its own, and needs `clear front` and a side. A short corner is `W_FURN_CLEAR_SIDES`,
-  with the shortest move that clears it and the direction. `clear corners allow bench` lets that kind of piece stand there. `describe --json` reports each corner in
-  `furniture[].clear.corners`, and Plan JSON carries `clear_corners` and `clear_allow.corners`. Plans without it are unchanged.
-- Completion after a furniture `clear` offers the zones the statement has not written yet.
 
 ## [1.88.0] - 2027-01-01
 

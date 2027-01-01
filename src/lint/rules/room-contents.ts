@@ -12,7 +12,7 @@ import { firstFloor, openingReach } from "../../analyze/connectors.js";
 import { pointInRoomBox, pointOnRoomEdge, roomRing } from "../../analyze.js";
 import { rectOf } from "../../analyze/size-rect.js";
 import { isBedroom, roomUses } from "../../analyze/room-uses.js";
-import { arcWindowRoom, roomsAtOpening } from "../../analyze/connector-facts.js";
+import { arcWindowRoom, chargeFloorProbes, roomsAtOpening } from "../../analyze/connector-facts.js";
 import type { Point, UseKind } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { CATALOG_CATEGORIES, defaultFootprint, fixtureSpec } from "../../fixtures-catalog.js";
@@ -31,7 +31,11 @@ import { charge } from "../../analyze/ring-charge.js";
 import { meterStorey } from "../storey-steps.js";
 import { dot2, lineLineParams } from "../../geometry/intersect.js";
 import type { RFurniture, RRoom } from "../../ir.js";
-import { fmt2 } from "../../num-format.js";
+import { fmt2, snapToGrid } from "../../num-format.js";
+import { onDecimals } from "../../decimal-reading.js";
+import { percentOf } from "../../attach.js";
+import { openingOnLine } from "../../geometry/band.js";
+import { junctionSpans } from "../../opening-junctions.js";
 import { FALLBACK_USE_VOCABULARY, normalizeLabel, USE_VOCABULARY } from "../../vocabulary.js";
 import { judgesAsDwelling, type LintContext, type LintRule } from "../context.js";
 import {
@@ -93,67 +97,33 @@ interface RingEdge {
   out: Point;
 }
 
-/** The room `describe().windows[].room` gives a window at `at` on `host`. Charged before it is read. */
-function roomLitAt(ctx: LintContext, at: Point, host: WallSegment): string | null {
-  const tol = ctx.rules.tolMm;
-  for (const f of ctx.roomRects.values()) charge(2 * (f.poly?.length ?? 4));
-  const { touching, reached } = roomsAtOpening({ at, host }, ctx.roomRects, tol);
-  return touching[0] ?? reached[0] ?? arcWindowRoom({ at, width: 0, host }, ctx.roomRects, tol, ctx.wallSegs);
+/** The width the hints of `suggest` give a window. A bay that takes one this wide needs no word on width. */
+const COMMON_WINDOW_MM = 1200;
+
+/** Where on a wall a bay takes its window: `text` is what the hint adds to the wall's name. */
+interface BayPlace {
+  k: number;
+  /** A wall stands on the bay's mouth: only a sample of the room's edge beside the wall's body can name it. */
+  sealed: boolean;
+  text: string;
 }
 
-/**
- * Where along the curved wall `s` a window lights room `r` through the mouth of a bay: one of
- * {@link BAY_SAMPLES}, the first that passes. `null`: a bay of this room, closed at its mouth or
- * taken by another room, that no window lights it through. `undefined`: no bay, or one this room
- * holds a part of, so the samples of the room's edges decide.
- *
- * A bay stands clear of the room's edge by its depth, so no distance from the edge finds it, and its
- * ends are near the edge even when its mouth is walled up. Look from the window to the curve's
- * centre: the mouth is where that line meets the chord, and it must lie on an edge the curve bulges
- * out past. No other room's floor may stand from the mouth to the wall's far face and no wall on the
- * mouth. Then {@link roomLitAt} decides, so the hint and `describe()` agree.
- */
-function bayPlace(ctx: LintContext, r: RRoom, edges: readonly RingEdge[], s: WallSegment): number | null | undefined {
-  const arc = s.arc!;
+/** The room `describe().windows[].room` gives a window of this width at `at` on `host`. Charged before it is read. */
+function roomLitAt(ctx: LintContext, at: Point, width: number, host: WallSegment): string | null {
   const tol = ctx.rules.tolMm;
-  const reach = openingReach({ at: s.a, host: s }, tol);
-  const clear = (p: number, q: number, u: number, v: number): boolean =>
-    Math.min(p, q) - reach > Math.max(u, v) || Math.max(p, q) + reach < Math.min(u, v);
-  charge(edges.length);
-  const near = edges.filter(({ a, b }) => !clear(s.a.x, s.b.x, a.x, b.x) && !clear(s.a.y, s.b.y, a.y, b.y));
-  if (near.length === 0) return undefined;
-  const ends = [s.a, s.b].every((p) => near.some(({ a, b }) => distPointToSegment(p, a, b) <= reach));
-  const chord = sub(s.b, s.a);
-  let bay = false;
-  for (const k of BAY_SAMPLES) {
-    charge(near.length);
-    const at = arcPointAt(arc, k);
-    const inward = sub(arc.center, at);
-    const hit = lineLineParams(at, inward, s.a, chord);
-    if (!hit || hit.s <= 0 || hit.u < 0 || hit.u > 1) continue;
-    const mouth = { x: s.a.x + chord.x * hit.u, y: s.a.y + chord.y * hit.u };
-    const past = sub(at, mouth);
-    if (!near.some(({ a, b, out }) => distPointToSegment(mouth, a, b) <= reach && dot2(out, past) > 0)) continue;
-    const depth = Math.hypot(past.x, past.y);
-    bay ||= ends && depth > reach;
-    const end = depth + s.thickness / 2 + 1;
-    const dir = { x: past.x / depth, y: past.y / depth };
-    const taken = firstFloor(mouth, dir, ctx.roomRects, 0, end, ctx.roomRects.get(r.id), charge).distance <= end;
-    if (!taken) {
-      charge(ctx.wallSegs.length);
-      if (ctx.wallSegs.some((g) => g !== s && distPointToWallSegment(mouth, g) <= g.thickness / 2)) continue;
-      const lit = roomLitAt(ctx, at, s);
-      if (lit === r.id) return k;
-      if (lit === null) continue;
-    }
-    // A whole bay whose middle another room has is that room's, whatever floor is left beside it.
-    if (bay && k === 0.5) return null;
-  }
-  return bay ? null : undefined;
+  const rooms = ctx.roomRects;
+  charge(rooms.size);
+  let corners = 0;
+  for (const f of rooms.values()) corners += f.poly?.length ?? 4;
+  charge(corners);
+  chargeFloorProbes(host.thickness, tol, rooms.size, corners);
+  const { touching, reached } = roomsAtOpening({ at, host }, rooms, tol);
+  return touching[0] ?? reached[0] ?? arcWindowRoom({ at, width, host }, rooms, tol, ctx.wallSegs);
 }
 
-/** ``(`at <n>%`)`` of the point `k` along segment `s`, as `window on <wall>` reads it: of the whole wall. */
-function atPercent(ctx: LintContext, s: WallSegment, k: number): string {
+/** Where segment `s` starts along its wall, and the wall's whole length: what `window on <wall> at <n>%` measures. */
+function runOf(ctx: LintContext, s: WallSegment): { before: number; total: number } {
+  charge(ctx.wallSegs.length);
   let before = 0;
   let total = 0;
   for (const g of ctx.wallSegs) {
@@ -161,15 +131,94 @@ function atPercent(ctx: LintContext, s: WallSegment, k: number): string {
     total += segmentLength(g);
     if (g.index < s.index) before += segmentLength(g);
   }
-  return ` (\`at ${fmt2(((before + k * segmentLength(s)) / total) * 100)}%\`)`;
+  return { before, total };
+}
+
+/**
+ * Where along the curved wall `s` a window lights room `r` through the mouth of a bay: the first of
+ * {@link BAY_SAMPLES} that looks into the room past no wall and no other room's floor, else the first that
+ * lights it. `null`: a bay of this room that no sample lights it through. `undefined`: no bay, or
+ * one this room holds a part of, so the samples of the room's edges decide.
+ *
+ * A bay stands clear of the room's edge by its depth, so no distance from the edge finds it, and its
+ * ends are near the edge even when its mouth is walled up. Each sample is read where the author's
+ * `at <n>%` puts the window, grid and all. Look from there to the curve's centre: the mouth is where
+ * that line meets the chord, and it must lie on an edge the curve bulges out past. No other room's
+ * floor may stand behind the wall, and no wall on the mouth of a bay in a thin wall.
+ * Then {@link roomLitAt} decides, so the hint and `describe()` agree.
+ */
+function bayPlace(ctx: LintContext, r: RRoom, edges: readonly RingEdge[], s: WallSegment): BayPlace | null | undefined {
+  const arc = s.arc!;
+  const tol = ctx.rules.tolMm;
+  const own = ctx.roomRects.get(r.id);
+  const reach = openingReach({ at: s.a, host: s }, tol);
+  const clear = (p: number, q: number, u: number, v: number): boolean =>
+    Math.min(p, q) - reach > Math.max(u, v) || Math.max(p, q) + reach < Math.min(u, v);
+  charge(edges.length);
+  const near = edges.filter(({ a, b }) => !clear(s.a.x, s.b.x, a.x, b.x) && !clear(s.a.y, s.b.y, a.y, b.y));
+  if (near.length === 0) return undefined;
+  charge(2 * near.length);
+  const ends = [s.a, s.b].every((p) => near.some(({ a, b }) => distPointToSegment(p, a, b) <= reach));
+  const { before, total } = runOf(ctx, s);
+  const chord = sub(s.b, s.a);
+  const len = segmentLength(s);
+  // A jamb keeps clear of a wall that meets the curve's end, as W_OPENING_AT_JUNCTION asks.
+  charge(4 * ctx.wallSegs.length);
+  const nib = Math.max(ctx.rules.minJunctionNibMm, s.thickness * ctx.rules.junctionNibThicknessRatio);
+  let from = 0;
+  let to = len;
+  for (const j of junctionSpans(s, ctx.wallSegs)) {
+    if (j.lo <= 0) from = Math.max(from, j.hi + nib);
+    else to = Math.min(to, j.lo - nib);
+  }
+  // The grid rounds a width too, perhaps up.
+  const step = ctx.ir.grid > 0 ? ctx.ir.grid * Math.ceil(50 / ctx.ir.grid) : 50;
+  const snap = (v: number): number => onDecimals(snapToGrid(v, ctx.ir.grid));
+  let bay = false;
+  let blocked: BayPlace | undefined;
+  for (const k of BAY_SAMPLES) {
+    charge(near.length);
+    const pct = fmt2(((before + k * len) / total) * 100);
+    const on = arcPointAt(arc, (percentOf(total, Number(pct)) - before) / len);
+    const at = openingOnLine({ x: snap(on.x), y: snap(on.y) }, s) ?? on;
+    const hit = lineLineParams(at, sub(arc.center, at), s.a, chord);
+    if (!hit || hit.s <= 0 || hit.u < 0 || hit.u > 1) continue;
+    const mouth = { x: s.a.x + chord.x * hit.u, y: s.a.y + chord.y * hit.u };
+    const past = sub(at, mouth);
+    if (!near.some(({ a, b, out }) => distPointToSegment(mouth, a, b) <= reach && dot2(out, past) > 0)) continue;
+    const depth = Math.hypot(past.x, past.y);
+    bay ||= ends && depth > reach;
+    const dir = { x: past.x / depth, y: past.y / depth };
+    const behind = s.thickness / 2 + 1;
+    if (firstFloor(at, dir, ctx.roomRects, 0, behind, own, charge).distance <= behind) continue;
+    charge(ctx.wallSegs.length);
+    const walled = ctx.wallSegs.some((g) => g !== s && distPointToWallSegment(mouth, g) <= g.thickness / 2);
+    const sealed = walled && bay;
+    if (sealed && s.thickness < 2 * tol) continue;
+    const along = arcAngleOffset(arc, at) * arc.r;
+    const widest = Math.max(0, Math.floor((2 * Math.min(along - from, to - along)) / step) * step);
+    if (roomLitAt(ctx, at, Math.min(widest, COMMON_WINDOW_MM), s) !== r.id) continue;
+    const words = [
+      ...(pct === "50" ? [] : [`\`at ${pct}%\``]),
+      ...(widest === 0
+        ? ["close to a wall or to its end"]
+        : widest < COMMON_WINDOW_MM
+          ? [`up to ${fmt2(widest)} mm wide`]
+          : []),
+    ];
+    const place = { k, sealed, text: words.length > 0 ? ` (${words.join(", ")})` : "" };
+    if (!walled && widest > 0 && firstFloor(mouth, dir, ctx.roomRects, 0, depth, own, charge).distance > depth)
+      return place;
+    if (!blocked || (blocked.sealed && !sealed)) blocked = place;
+  }
+  return blocked ?? (bay ? null : undefined);
 }
 
 /**
  * Ids of the `exterior` walls along the room's own edge with no room on their far side,
  * sampled at ¼, ½ and ¾ of each ring edge and probed {@link OUTSIDE_PROBE_MM} outward (the
  * side the room's floor is not on): an exterior wall shared with an attached wing is not an
- * outside face. Each comes with the place to write where a bay is all the wall offers and the
- * bay's middle will not do, else `""`.
+ * outside face. Each comes with the {@link BayPlace} text where a bay is all the wall offers, else `""`.
  */
 function outsideWallsAlong(ctx: LintContext, r: RRoom): Map<string, string> {
   const box = ctx.roomRects.get(r.id)!;
@@ -190,10 +239,10 @@ function outsideWallsAlong(ctx: LintContext, r: RRoom): Map<string, string> {
   }
   charge(ctx.wallSegs.length);
   const outside = ctx.wallSegs.filter((s) => s.category === "exterior");
-  const bays = new Map<WallSegment, number | null>();
+  const bays = new Map<WallSegment, BayPlace | null>();
   for (const s of outside) {
-    const k = s.arc && bayPlace(ctx, r, edges, s);
-    if (k !== undefined) bays.set(s, k);
+    const place = s.arc && bayPlace(ctx, r, edges, s);
+    if (place !== undefined) bays.set(s, place);
   }
   const out = new Map<string, string>();
   for (const { a, b, out: n } of edges) {
@@ -204,7 +253,8 @@ function outsideWallsAlong(ctx: LintContext, r: RRoom): Map<string, string> {
       let gap: number | undefined;
       charge(outside.length);
       for (const s of outside) {
-        if (out.has(s.wallId) || bays.has(s)) continue;
+        const bay = bays.get(s);
+        if (out.has(s.wallId) || bay === null || bay?.sealed === false) continue;
         const distance = distPointToWallSegment(p, s);
         // A perpendicular return near an endpoint cannot take this window.
         if (
@@ -219,22 +269,21 @@ function outsideWallsAlong(ctx: LintContext, r: RRoom): Map<string, string> {
           gap ??= firstFloor(p, n, ctx.roomRects, 0, farthest, box).distance;
           if (gap <= distance + s.thickness / 2 + 1) continue;
         }
-        out.set(s.wallId, "");
+        out.set(s.wallId, bay?.text ?? "");
       }
     }
   }
   // A wall found above takes the window anywhere along the room: no place to give.
-  const best = new Map<string, { s: WallSegment; k: number }>();
-  for (const [s, k] of bays) {
-    if (k === null || out.has(s.wallId)) continue;
+  const best = new Map<string, BayPlace>();
+  for (const [s, place] of bays) {
+    if (place === null || place.sealed || out.has(s.wallId)) continue;
     const had = best.get(s.wallId);
-    if (!had || Math.abs(k - 0.5) < Math.abs(had.k - 0.5)) best.set(s.wallId, { s, k });
+    if (!had || Math.abs(place.k - 0.5) < Math.abs(had.k - 0.5)) best.set(s.wallId, place);
   }
-  for (const [id, { s, k }] of best) {
+  for (const [id, { text }] of best) {
     // Include the authored-id lookup and its text in the hint.
     charge(ctx.ir.walls.length + id.length + 1);
-    if (k !== 0.5) charge(ctx.wallSegs.length);
-    out.set(id, k === 0.5 ? "" : atPercent(ctx, s, k));
+    out.set(id, text);
   }
   return out;
 }

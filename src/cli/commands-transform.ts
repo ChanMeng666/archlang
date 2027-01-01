@@ -25,7 +25,7 @@ import {
   writeBackWorld,
 } from "./io.js";
 import { readGuarded, sha256Hex } from "./source-hash.js";
-import { pushAll } from "../many.js";
+import { pushAll, spliceAll } from "../many.js";
 import { plural } from "./summary.js";
 import { parseScale, scaleSource, type TransformDraft } from "./transform.js";
 import { type CheckRefusal, type CheckRefusalReason, compareScaled } from "./transform-check.js";
@@ -61,7 +61,7 @@ function listed(report: ImpactReport): Listed {
     ].slice(0, MAX_DIAGNOSTICS_LISTED);
     diagnostics[key] = first.map(([d]) => d);
     diagnostics[`${key}_omitted`] = more;
-    summary.splice(at, all.length, ...first.map(([, line]) => line), `  and ${more} more`);
+    spliceAll(summary, at, all.length, [...first.map(([, line]) => line), `  and ${more} more`]);
   }
   return { ...report, diagnostics, summary };
 }
