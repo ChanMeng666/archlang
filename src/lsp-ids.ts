@@ -146,6 +146,9 @@ function buildIndex(source: string, registry: Registry): IdIndex | undefined {
       const pos = (s.attach ?? ("between" in s ? s.between : undefined))?.pos;
       if (pos?.kind === "from" && pos.jamb?.opening) hasAnchor = true;
     }
+    // `on center.top at center`: the placement is read through its whole span, and the position
+    // words there can spell the room's name. Only the edge token names it (RM9.712).
+    if ("attach" in s && s.attach?.span && s.attach.wallSpan) edges.set(s.attach.span.start, s.attach.wallSpan);
     if (s.kind !== "furniture" || !s.againstEdge) return;
     const edge = refSpanOf(s, "againstEdge");
     if (edge) edges.set(s.againstEdge.span.start, edge);
@@ -435,7 +438,7 @@ export function renameId(
     if (!named) return undefined;
     if (!RENAMED_KINDS.includes(named.kind))
       return {
-        refused: `only a room's or a wall's id can be renamed, and this is the id of ${an(`\`${named.kind}\``)}`,
+        refused: `only the id of a room, of a wall or of an opening that another is measured from can be renamed, and this is the id of ${an(`\`${named.kind}\``)}`,
       };
     const sp = named.statement.span;
     if (index.plan.imports.length === 0 && sp && !index.reached.some((r) => r.has(sp.start)))

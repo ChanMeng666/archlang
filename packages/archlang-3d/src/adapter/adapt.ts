@@ -55,14 +55,12 @@ export interface AdaptOptions {
 }
 
 /**
- * The first core release that carries every export this package reads: the seam (`resolvePlan`,
+ * The supported peer floor. Later optional exports are feature-detected. The seam (`resolvePlan`,
  * ADR 0031) arrived in 1.44.0, `hatchKey`/`hatchOf` (card A0b) in 1.45.0, `treadCount` (the
  * stairs, amendment 2026-11-06 to ADR 0031) in 1.57.0, `winderTreads` (a `winders` landing's
  * treads, amendment 2026-11-14) in 1.61.0, `roofValleys` (card RM9.314) and `dormeredSurfaces` (card
- * RM9.430) in 1.76.0. An older core still builds everything but the stairs
- * (`stair-no-flights`), a `winders` landing's treads (`stair-winders-not-read`), the valleys and the
- * wall dormers; only a core
- * without `resolvePlan` or `hatchKey` is refused, `E3D_CORE_TOO_OLD`. Kept equal to the
+ * RM9.430) in 1.76.0. Without `windowFloorSide`, window trim uses the floor polygons.
+ * Only a core without `resolvePlan` or `hatchKey` is refused, `E3D_CORE_TOO_OLD`. Kept equal to the
  * `peerDependencies` floor (`test/package-meta.test.ts`).
  */
 export const MIN_CORE = "1.76.0";
