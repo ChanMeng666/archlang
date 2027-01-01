@@ -5,6 +5,7 @@
  * Merged into `ERROR_CATALOG` by `mergeFamilies` in `src/error-catalog.ts`; each code is written once, as its key.
  */
 
+import { STRIP_LEVEL_FIX } from "../level-mix-fix.js";
 import { defineEntries, e } from "./entry.js";
 
 export const LAYOUT_ENTRIES = defineEntries({
@@ -79,8 +80,8 @@ export const LAYOUT_ENTRIES = defineEntries({
   ),
   E_STRIP_NEST: e(
     "Illegal `strip` nesting.",
-    "A `strip` block appears inside a component, a control-flow block, or another `strip`. Strips place rooms and are only legal as direct plan-level statements.",
-    "Move the `strip` to the plan body, alongside the other elements.",
+    "A `strip` block appears inside a component, a control-flow block, a `level`, or another `strip`. Strips place rooms and are only legal as direct plan-level statements of a plan with no `level` block.",
+    `Move the \`strip\` to the plan body, alongside the other elements. ${STRIP_LEVEL_FIX}`,
     "component c() { strip right at (0,0) gap 0 { … } }   # error: nested strip",
     "component c() { }\nstrip right at (0,0) gap 0 { room size 3000x3000 room size 3000x3000 }   # fixed: at plan level",
   ),

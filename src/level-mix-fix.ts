@@ -10,3 +10,11 @@ import { LEVEL_MIX_STAYS_OUTSIDE } from "./ast.js";
 
 /** What `E_LEVEL_MIX` asks of the author: move the statement into its level; what may stay outside. */
 export const LEVEL_MIX_FIX = `Move the statement inside the \`level\` block it belongs to. Only ${LEVEL_MIX_STAYS_OUTSIDE} stay outside — they apply to every level.`;
+
+/**
+ * Where a `strip`'s rooms go in a plan of `level` blocks, which has no place for the `strip` itself: beside
+ * the levels it is `E_LEVEL_MIX`, inside one `E_STRIP_NEST`. Both entries and both messages quote it, so
+ * neither sends the author to the other.
+ */
+export const STRIP_LEVEL_FIX =
+  "A plan with `level` blocks takes no `strip`, beside them or inside one: write its rooms in their `level`, the first with `at (x,y)`, each next one `right-of`, `left-of`, `below` or `above` the one before, with the strip's `gap`.";

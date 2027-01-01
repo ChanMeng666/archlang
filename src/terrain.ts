@@ -401,6 +401,10 @@ const boxOf = (pts: readonly Point[]): Box => {
   return [x0, x1, y0, y1];
 };
 
+/** How many bodies alongside one probe line looks past in turn (a lining on a lining on a shell is
+ *  two); what stands behind more keeps the room's answer. It bounds the lines a stack of walls asks. */
+const MAX_LINING_LAYERS = 8;
+
 /** What can cover a probe line: a room's ring, or one edge's body of a wall (its wall, the edge's
  *  index among the wall's edges, and its direction when straight or its arc when curved). */
 interface Cover {
@@ -460,7 +464,10 @@ export function alongside(c: { dir?: Point; arc?: Arc }, e: { dir?: Point; arc?:
  * at that face, so the line of a partition that meets another wall, at its end or across its middle,
  * runs through that wall's body between two rooms. A body alongside never covers: a shell behind a
  * lining (straight, or curved round the same centre), an outer leaf, a demolished wall under its
- * replacement or the outline under a wall drawn along it is the building's edge, not a room. Each
+ * replacement or the outline under a wall drawn along it is the building's edge, not a room. Nor does the
+ * floor of a room drawn over such a body, to the shell's centreline: where a line is covered by rooms alone
+ * inside a body alongside, the line one probe's distance past that body's far face is asked instead (past
+ * up to {@link MAX_LINING_LAYERS} in turn), so a lining on a shell is exterior, one on a partition not. Each
  * line is cut wherever it crosses an edge of a ring or a body that covers it, and the middle of each
  * piece is tested (`pointInPolygon`), which decides the whole piece, as it crosses no boundary. So an
  * edge on the building's outline, or one that runs out past the rooms and the walls, leaves its wall
@@ -485,6 +492,8 @@ export function alongside(c: { dir?: Point; arc?: Arc }, e: { dir?: Point; arc?:
  *   that misses it cannot meet it, and no point of the line can lie in it); once its `k` cuts are
  *   found, k·⌈log₂ k⌉ for sorting them and {@link interiorProbeSteps}`(c)` for each of its `k + 1`
  *   pieces.
+ * A body alongside whose box meets the line's is read as the others are (its points are in `c`, its
+ * crossings in `k`), and a line past it is charged as a probe line of its own.
  * A wall's edges are read in order, the `+normal` face (`wallFaceProbes`' `plus`) then the other,
  * stopping at the first line that is not covered. The box tests are at most probe lines × covers (a
  * fourteenth of a step each); the rest is in the points near each line.
@@ -563,14 +572,27 @@ export function interiorWalls<W extends ProbedWall>(walls: readonly W[], rooms: 
     sum[k[0] * (G + 1) + k[2]]!;
   const seen = new Int32Array(C).fill(-1);
   let lines = 0;
-  /** Is the probe line of `w`'s edge number `edge` (straight along `dir`, or on `arc`) covered over
-   *  its whole run, by covers that are not alongside it at the probe's distance `dist`? */
-  const covered = (line: FaceLine, w: W, edge: number, probed: { dir?: Point; arc?: Arc }, dist: number): boolean => {
+  /** Is the probe line at distance `d` off `w`'s edge number `edge` (straight along `dir`, or on `arc`)
+   *  covered from `from` to `to`, by covers that are not alongside it at the probe's distance `dist`?
+   *  Where a room covers it inside a body alongside, the line past that body is asked instead. */
+  const covered = (
+    face: Face,
+    d: number,
+    w: W,
+    edge: number,
+    probed: { dir?: Point; arc?: Arc },
+    dist: number,
+    from = 0,
+    to = 1,
+    layers = MAX_LINING_LAYERS,
+  ): boolean => {
+    const line = face.at(d);
     const [x0, x1, y0, y1] = line.box;
     const k = cells(line.box);
     const walk = area(k) + listedIn(k);
     chargeSteps(Math.ceil(Math.min(walk, C) / RING_READS_PER_STEP));
     const near: Cover[] = [];
+    const beside: Cover[] = [];
     lines++;
     const take = (i: number): void => {
       const c = covers[i]!;
@@ -579,9 +601,9 @@ export function interiorWalls<W extends ProbedWall>(walls: readonly W[], rooms: 
         x0 <= c.box[1] &&
         c.box[2] <= y1 &&
         y0 <= c.box[3] &&
-        (!c.wall || ((c.wall !== w || c.edge !== edge) && !alongside(c, probed, dist)))
+        (c.wall !== w || c.edge !== edge)
       )
-        near.push(c);
+        (c.wall && alongside(c, probed, dist) ? beside : near).push(c);
     };
     if (walk <= C) {
       for (let x = k[0]; x <= k[1]; x++)
@@ -593,19 +615,34 @@ export function interiorWalls<W extends ProbedWall>(walls: readonly W[], rooms: 
           }
     } else for (let i = 0; i < C; i++) take(i);
     let c = 0;
-    for (const r of near) c += r.ring.length;
+    const both = [...near, ...beside];
+    for (const r of both) c += r.ring.length;
     chargeSteps(Math.ceil(c / RING_READS_PER_STEP));
     const cuts: number[] = [];
-    for (const r of near) line.cuts(r.ring, cuts);
+    for (const r of both) line.cuts(r.ring, cuts);
     chargeSteps(sortSteps(cuts.length) + (cuts.length + 1) * interiorProbeSteps(c));
     cuts.sort((x, y) => x - y);
-    let from = 0;
-    for (const t of [...cuts, 1]) {
+    // The run of pieces that lie in bodies alongside, and the distance of the line past them.
+    let start = from;
+    let past = 0;
+    const clear = (): boolean => !past || covered(face, past, w, edge, probed, dist, start, from, layers - 1);
+    for (const t of [...cuts, to]) {
+      if (t <= from || t > to) continue;
       const p = line.at((from + t) / 2);
-      if (!near.some((r) => pointInPolygon(p.x, p.y, r.ring))) return false;
+      const on = (r: Cover): boolean => pointInPolygon(p.x, p.y, r.ring);
+      const by = near.filter(on);
+      if (by.length === 0) return false;
+      let next = 0;
+      if (layers > 0 && !by.some((r) => r.wall))
+        for (const r of beside) if (on(r)) next = Math.max(next, ...r.ring.map(face.depth).map((x) => x + dist));
+      if (next !== past) {
+        if (!clear()) return false;
+        start = from;
+        past = next;
+      }
       from = t;
     }
-    return true;
+    return clear();
   };
   for (const w of walls) {
     if (w.retaining !== undefined) continue;
@@ -618,8 +655,8 @@ export function interiorWalls<W extends ProbedWall>(walls: readonly W[], rooms: 
       const { plus, minus } = wallFaceProbes(arc ? { a, b, arc } : { a, b }, mid, dist);
       const e = arc ? { arc } : { dir: { x: b.x - a.x, y: b.y - a.y } };
       inside =
-        covered(faceLine(a, b, arc, mid, plus), w, edge, e, dist) &&
-        covered(faceLine(a, b, arc, mid, minus), w, edge, e, dist);
+        covered(faceOf(a, b, arc, mid, plus, dist), dist, w, edge, e, dist) &&
+        covered(faceOf(a, b, arc, mid, minus, dist), dist, w, edge, e, dist);
       return inside;
     });
     if (probed && inside) out.add(w);
@@ -634,6 +671,29 @@ interface FaceLine {
   box: Box;
   /** Push each `t` strictly inside `(0, 1)` where the line meets an edge of `ring`. */
   cuts(ring: readonly Point[], out: number[]): void;
+}
+
+/** One face of an edge: its line at a distance, and how far off the edge a point lies on that side. */
+interface Face {
+  at(d: number): FaceLine;
+  depth(p: Point): number;
+}
+
+/** The face of the edge `a → b` (on `arc` when curved) whose probe, `dist` off the edge's middle `mid`,
+ *  is `probe`. Towards an arc's centre a line stops at the centre. */
+function faceOf(a: Point, b: Point, arc: Arc | undefined, mid: Point, probe: Point, dist: number): Face {
+  const u = { x: (probe.x - mid.x) / dist, y: (probe.y - mid.y) / dist };
+  const R = (p: Point): number => Math.hypot(p.x - arc!.center.x, p.y - arc!.center.y);
+  const inward = arc !== undefined && R(probe) < arc.r;
+  return {
+    at: (d) => {
+      const k = inward ? Math.min(d, arc.r) : d;
+      return faceLine(a, b, arc, mid, d === dist ? probe : { x: mid.x + u.x * k, y: mid.y + u.y * k });
+    },
+    depth: arc
+      ? (p) => (inward ? arc.r - R(p) : R(p) - arc.r)
+      : (p) => (p.x - mid.x) * u.x + (p.y - mid.y) * u.y,
+  };
 }
 
 /** The edge `a → b` (on `arc` when curved) offset onto the face whose probe at the edge's middle

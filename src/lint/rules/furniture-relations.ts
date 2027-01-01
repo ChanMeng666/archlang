@@ -328,7 +328,8 @@ const SEATLESS: Readonly<Record<string, string>> = {
   dining_table: "table",
   meeting_table: "table",
   workstation: "desk",
-  bar_counter: "counter",
+  // Not `counter`: it needs a wall behind it, and the clear floor in front where the stools stand.
+  bar_counter: "island",
 };
 
 /** Do two boxes share floor (a positive overlap on both axes, past float noise)? */
@@ -501,7 +502,7 @@ export const seatDrawnTwice: LintRule = {
               : `Delete "${s.id}"${prefixes ? ` and its expect prefix${prefixes.length > 1 ? "es" : ""}` : ""}: a \`${family}\` draws its seats inside its own footprint, which is the whole zone, seats included.`,
           ...(plain
             ? [
-                `Or keep the separate seats and write the ${pieceName(host)} as a \`${plain}\`, which draws no seat of its own.`,
+                `Or keep the separate seats and write the ${pieceName(host)} as ${plain === "island" ? "an" : "a"} \`${plain}\`, which draws no seat of its own.`,
               ]
             : []),
         ],

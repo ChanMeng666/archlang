@@ -9,7 +9,7 @@ import type { LexResult, Token } from "./lexer.js";
 import { describeToken as describe, IMPERIAL_FORMS, lex, lexUnmemoised } from "./lexer.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
 import { commitRefSpans, recordIdSpan, recordRoofClause, recordWordSpan, takeRefSpans } from "./id-spans.js";
-import { LEVEL_MIX_FIX } from "./level-mix-fix.js";
+import { LEVEL_MIX_FIX, STRIP_LEVEL_FIX } from "./level-mix-fix.js";
 import { capDiagnostics, isLimitClass, MAX_DIAGNOSTICS } from "./diagnostics.js";
 import type {
   AssignNode,
@@ -244,8 +244,9 @@ const PLAN_SCOPE: BodyScope = { block: false, component: false };
 interface SettingClause {
   key: string;
   text: string;
-  /** A `theme { … }` key, named with the other surviving keys as "`wall`, `text` keys". */
-  themeKey?: true;
+  /** A `theme { … }` key or a `title { … }` field, named with the others that survive as
+   *  "`wall`, `text` keys". */
+  noun?: "key" | "field";
 }
 /** One write of a {@link REPEATED_SETTING_SLOTS} slot: where, and the clauses it set. */
 interface SettingWrite {
@@ -988,8 +989,18 @@ class Parser {
             if (this.#eatHidden(plan, "title")) break;
             const n = this.#parseTitle(kw);
             n.span = this.#spanFrom(start);
-            plan.title = n;
-            this.#settingWritten("title", n.span);
+            // A second block merges field by field: one it does not write keeps the earlier value.
+            plan.title = { ...plan.title, ...n };
+            this.#settingWritten(
+              "title",
+              n.span,
+              undefined,
+              TITLE_FIELDS.filter((f) => n[TITLE_FIELD_KEY[f]] !== undefined).map((f) => ({
+                key: f,
+                text: f,
+                noun: "field",
+              })),
+            );
             break;
           }
           case "axes": {
@@ -1027,7 +1038,7 @@ class Parser {
                 this.#spanFrom(start),
                 undefined,
                 // Each key merges on its own: a later block's key overrides only that key.
-                r.keyWords.map(([key, word]) => ({ key: `theme ${key}`, text: word, themeKey: true as const })),
+                r.keyWords.map(([key, word]) => ({ key: `theme ${key}`, text: word, noun: "key" as const })),
               );
             if (r.from !== undefined) this.#settingWritten("theme from", this.#spanFrom(start));
             if (r.base !== undefined) {
@@ -1299,7 +1310,7 @@ class Parser {
       this.#report({
         severity: "error",
         code: "E_LEVEL_MIX",
-        message: `"${s.kind}" cannot sit at plan level in a multi-storey plan. ${LEVEL_MIX_FIX}`,
+        message: `"${s.kind}" cannot sit at plan level in a multi-storey plan. ${s.kind === "strip" ? STRIP_LEVEL_FIX : LEVEL_MIX_FIX}`,
         span: s.span,
       });
     }
@@ -1426,9 +1437,10 @@ class Parser {
    * `W_SETTING_REPEATED` (RM-D145): a setting written a second time overrides the first's value (the
    * later one wins, as it always did), so the later statement is flagged and the earlier one is named
    * in `relatedSpans`. A clause of the earlier statement the later one does not reset still applies
-   * (`clauses`: a `height`'s `clear`, a `scale`/`north` `hidden`, a `theme`'s `{ … }` keys, which
-   * merge), and the warning names it, so deleting the earlier line is never the advice when it would
-   * change the plan. `seen` is the map the slot lives in: the plan's, or one `site`/`title` block's.
+   * (`clauses`: a `height`'s `clear`, a `scale`/`north` `hidden`, a `theme`'s `{ … }` keys and a
+   * `title`'s fields, which merge), and the warning names it, so deleting the earlier line is never the
+   * advice when it would change the plan. A `title` is nothing but its fields, so its warning also names
+   * the ones overridden, and a third block is read against every field written before it. `seen` is the map the slot lives in: the plan's, or one `site`/`title` block's.
    */
   #settingWritten(
     slot: RepeatedSettingSlot,
@@ -1437,28 +1449,36 @@ class Parser {
     clauses: readonly SettingClause[] = [],
   ): void {
     const earlier = seen.get(slot);
-    seen.set(slot, { span, clauses });
-    if (earlier === undefined) return;
+    const title = slot === "title";
+    const again = (c: SettingClause): boolean => clauses.some((x) => x.key === c.key);
     // What the earlier statement set that this one leaves alone: a clause, or a `theme` key, this
     // one does not write. A key both write is overridden like the value, so it is not named.
-    const survive = earlier.clauses.filter((c) => !clauses.some((x) => x.key === c.key));
-    const plain = survive.filter((c) => !c.themeKey).map((c) => `\`${c.text}\``);
-    const keys = survive.filter((c) => c.themeKey).map((c) => `\`${c.text}\``);
-    const parts = [...plain, ...(keys.length > 0 ? [`${keys.join(", ")} ${keys.length === 1 ? "key" : "keys"}`] : [])];
+    const survive = (earlier?.clauses ?? []).filter((c) => !again(c));
+    seen.set(slot, { span, clauses: title ? [...survive, ...clauses] : clauses });
+    if (earlier === undefined) return;
+    const named = (cs: readonly SettingClause[]): string[] => cs.map((c) => `\`${c.text}\``);
+    const plain = named(survive.filter((c) => !c.noun));
+    const keys = named(survive.filter((c) => c.noun));
+    const noun = title ? "field" : "key";
+    const parts = [...plain, ...(keys.length > 0 ? [`${keys.join(", ")} ${noun}${keys.length === 1 ? "" : "s"}`] : [])];
     const kept = parts.join(" and ");
     const one = plain.length + keys.length === 1;
+    const lost = named(earlier.clauses.filter(again));
+    const over = title
+      ? lost.length > 0 && `the earlier ${lost.join(", ")} ${lost.length === 1 ? "is" : "are"} overridden by this one`
+      : "the earlier one's value is overridden by this one";
     this.#report({
       severity: "warning",
       code: "W_SETTING_REPEATED",
       message:
-        `\`${slot}\` is written again: the earlier one's value is overridden by this one` +
+        `\`${slot}\` is written again${over ? `: ${over}` : ""}` +
         (kept ? `, and the earlier ${kept} still ${one ? "applies" : "apply"}` : ""),
       span,
-      relatedSpans: [{ span: earlier.span, message: `the earlier \`${slot}\`, its value overridden` }],
+      relatedSpans: [{ span: earlier.span, message: `the earlier \`${slot}\`${title ? "" : ", its value overridden"}` }],
       hints: [
         kept
           ? `keep one \`${slot}\` statement, moving ${kept} onto it: deleting the earlier line would drop ${one ? "it" : "them"}`
-          : `keep one \`${slot}\` statement: delete the earlier or the later one`,
+          : `keep one \`${slot}\` statement: delete the earlier ${title ? "" : "or the later "}one`,
       ],
     });
   }
@@ -2846,14 +2866,14 @@ class Parser {
       },
     ],
     // `strip` is a plan-level block only. Inside a component/control-flow block (or
-    // another strip), consume it for clean recovery and report E_STRIP_NEST.
+    // another strip, or a `level`, whose plan has no place for one), consume it for clean recovery and report E_STRIP_NEST.
     [
       "strip",
       {
         opens: false,
         read: (t) => {
           this.#parseStrip();
-          const msg = `"strip" is only allowed at plan level, not inside a block, component, or another strip`;
+          const msg = `"strip" is only allowed at plan level, not inside a block, component, or another strip. ${STRIP_LEVEL_FIX}`;
           return this.#refused(t, msg, { code: "E_STRIP_NEST" });
         },
       },
