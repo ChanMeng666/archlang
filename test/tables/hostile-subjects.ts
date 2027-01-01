@@ -210,7 +210,23 @@ export const READERS: Readonly<Record<string, Reader>> = {
   },
   unifiedDiff: (s) => core.unifiedDiff(s, core.format(s)),
   windowFloorSide: (s) =>
-    eachStorey(s, (ir) => ir.elements.filter((e) => e.kind === "window").map(core.windowFloorSide(ir.elements))),
+    eachStorey(s, (ir) => {
+      const read = core.windowFloorSide(ir.elements);
+      const windows = ir.elements.filter((e) => e.kind === "window");
+      if (windows.length) return windows.map(read);
+      // On a storey without a window, try a thick wall along the first room's
+      // north edge. Move the window with the room and read the original floors.
+      const room = ir.elements.find((e) => e.kind === "room");
+      if (!room) return [];
+      const { x, y } = room.at;
+      const [probe] = ofKind(
+        `plan "Probe" { grid 0 wall id=w exterior thickness 400 { (${x},${y}) (${x + room.size.w},${y}) }
+          window on w at 50% width 800 }`,
+        "window",
+      );
+      if (!probe?.host) throw new Error("Could not resolve the window on the north edge");
+      return [read(probe)];
+    }),
 };
 
 /** The public functions that read no plan, by reason. */
