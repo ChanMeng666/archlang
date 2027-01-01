@@ -1,7 +1,7 @@
 /**
  * One answer to "has this room a window?" (card RM9.569): a glazed door to the outside and a window in
  * the roof over a room count for `lint`, the intent check, the taste criteria and `describe()`'s
- * facts alike. A plan with ordinary windows only reads as it did.
+ * facts alike. A court can be a room without an authored use or a gap beyond a partition.
  */
 
 import { describe, expect, it } from "vitest";
@@ -13,6 +13,7 @@ import {
   feedbackForResult,
   type Intent,
   lint,
+  makeVirtualWorld,
   suggestTopology,
   taste,
   validateIntent,
@@ -93,6 +94,116 @@ door glazed_sliding between bed and o at center width 1800`);
     expect(readings(beside("uses hall"))).toEqual(all(false));
   });
 
+  const pane = "door id=pane glazed_sliding";
+  const court = (opening: string, neighbour = "", site = "") =>
+    plan(`${site}
+room id=bed at (0,0) size 4000x3000 uses bedroom
+${neighbour}
+wall id=p partition thickness 100 { (4000,0) (4000,3000) }
+wall id=s exterior thickness 200 { (0,0) (6000,0) (6000,3000) (0,3000) close }
+door on bed.left at center width 900
+${opening} on p at center width 1200`);
+  const side = (name: string) => `room id=c at (4000,0) size 2000x3000 label "${name}"`;
+
+  it.each(["天井", "庭院", "阳台", "露台", "Court", "Light well", "Porch", "Inner LIGHT-well 2"])(
+    "counts the east aspect through either kind of glazing onto %s",
+    (name) => {
+      for (const kind of ["window id=pane", pane]) {
+        const src = court(kind, side(name));
+        expect(criterion(src, "R12")).toMatchObject({
+          score: 0.5,
+          evidence: [{ ids: ["pane"], fact: "habitable windows face E" }],
+        });
+        expect(readings(src)).toEqual(all(true));
+      }
+    },
+  );
+
+  it("requires the whole outdoor name at the end, and respects an explicit use", () => {
+    for (const other of [
+      ...["阳台门厅", "小庭院房", "Courtney", "Porcher", "Porch room", "Well", "Light stair well", "Winter garden"].map(
+        side,
+      ),
+      `${side("天井")} uses hall`,
+      `${side("Porch")} uses entry`,
+    ]) {
+      expect(criterion(court("window", other), "R12").score, other).toBe(0);
+      expect(readings(court(pane, other)), other).toEqual(all(false));
+    }
+    const empty = 'room id=light_well at (4000,0) size 2000x3000 label ""';
+    expect(readings(court(pane, empty))).toEqual(all(true));
+  });
+
+  it("looks across a gap beyond a partition without making an entrance", () => {
+    for (const kind of ["window id=pane", pane]) {
+      const src = court(kind, "", "site { hemisphere north }");
+      expect(readings(src)).toEqual(all(true));
+      expect(windowDetail(src, { min: 1, facing: "E" })[0]).toBe(true);
+      expect(windowDetail(src, { min: 1, facing: "W" })[0]).toBe(false);
+      expect(lint(src).map((d) => d.code)).toContain("W_ROOM_NOT_EQUATOR_FACING");
+      expect(criterion(src, "R12").score).toBe(0.5);
+      expect(describePlan(src).access.entrances).not.toContain("pane");
+    }
+    expect(describePlan(court(pane)).doors.find((d) => d.id === "pane")?.between).toEqual(["bed"]);
+    expect(readings(court("door sliding"))).toEqual(all(false));
+  });
+
+  it("recognises a court in both placements of an imported upper-storey bay", () => {
+    const world = makeVirtualWorld({
+      "lib.arch": `plan "Lib" { component Bay() {
+  room id=bed polygon (0,0) (4000.5,0) (4000.5,1500) (4000.5,3000) (0,3000) label "卧室" uses bedroom
+  room id=c at (4000.5,0) size 2000x3000 label "天井"
+  wall id=p partition thickness 100 { (4000.5,0) (4000.5,3000) }
+  door id=g glazed_sliding on p at center width 1200
+}}`,
+    });
+    const src = `plan "Upper" {
+grid 0
+import "lib.arch": Bay
+level 0 { room at (0,0) size 6000x3000 uses hall }
+level 1 {
+  place Bay() as a at (0,0) rotate 90 mirror x
+  place Bay() as b at (12000,0)
+}
+}`;
+    expect(compile(src, { world }).errors).toEqual([]);
+    expect(lint(src, { world }).map((d) => d.code)).not.toContain("W_BEDROOM_NO_WINDOW");
+    const { criteria } = taste(src, { world });
+    expect(criteria.find((r) => r.id === "R7")?.measured).toEqual({ num: 2, den: 2 });
+    expect(criteria.find((r) => r.id === "R12")).toMatchObject({
+      score: 1,
+      evidence: [{ level: 1, ids: ["a.g", "b.g"] }],
+    });
+  });
+
+  it("reads each room in a row of equally named courts", () => {
+    const src = plan(`for i in 0..2 {
+  room at (i*7000,0) size 4000x3000 uses bedroom
+  room at (i*7000+4000,0) size 2000x3000 label "庭院"
+  wall partition thickness 100 { (i*7000+4000,0) (i*7000+4000,3000) }
+  door glazed_sliding at (i*7000+4000,1500) width 1200
+}`);
+    expect(criterion(src, "R7").measured).toEqual({ num: 2, den: 2 });
+    expect(lint(src).map((d) => d.code)).not.toContain("W_BEDROOM_NO_WINDOW");
+  });
+
+  it("respects the rounded face of a thick partition and rejects an off-wall door", () => {
+    const onWall = (edge: number, other: string) =>
+      plan(`grid 0
+room id=bed at (0,0) size ${edge} x 3000 uses bedroom
+${other}
+wall id=p partition thickness 533 { (4000,0) (4000,3000) }
+${pane} on p at center width 1200`);
+    expect(criterion(onWall(3733, ""), "R12").score).toBe(0.5);
+    expect(criterion(onWall(3732, ""), "R12").score).toBe(0);
+    expect(criterion(onWall(3733, "room at (4267,0) size 3000x3000 uses hall"), "R12").score).toBe(0);
+    const off = plan(`room id=bed at (0,0) size 3000x3000 uses bedroom
+wall id=p partition thickness 100 { (4000,0) (4000,3000) }
+${pane} at (3000,1500) width 1200`);
+    expect(compile(off).diagnostics.map((d) => d.code)).toContain("W_DOOR_OFF_WALL");
+    expect(criterion(off, "R12").score).toBe(0);
+  });
+
   it("a window onto a terrace lights the bedroom, whichever room is written first", () => {
     const T = 'room id=t at (0,0) size 2000x4000 label "Terrace"';
     const BED = "room id=bed at (2000,0) size 4000x4000 uses bedroom";
@@ -151,18 +262,22 @@ window id=w on x at ${at} width 1200`);
     });
   });
 
-  it("keeps the window from an open living and dining area into an unoccupied courtyard", () => {
-    // The other wing wraps around the court. No room occupies the space north of the pane.
-    const src = plan(`room id=a at (2000,5000) size 3000x3000 uses living
+  it("lights both rooms on the same side of a four-sided court, with one aspect", () => {
+    for (const kind of ["window id=w", pane]) {
+      const src = plan(`room id=a at (2000,5000) size 3000x3000 uses living
 room id=b at (5000,5000) size 3000x3000 uses dining
 room id=gallery polygon (0,0) (10000,0) (10000,8000) (8000,8000) (8000,2000) (2000,2000) (2000,8000) (0,8000) uses hall
 wall id=x partition thickness 200 { (2000,5000) (8000,5000) }
 wall partition thickness 200 { (2000,5000) (2000,2000) (8000,2000) (8000,5000) }
-window id=w on x at center width 1200`);
-    expect(criterion(src, "R12")).toMatchObject({
-      score: 0.5,
-      evidence: [{ ids: ["w"], fact: "habitable windows face N" }],
-    });
+${kind} on x at center width 1200`);
+      for (const reading of tasteWork(src)) expect(reading.work, reading.id).toBeLessThanOrEqual(reading.cost);
+      expect(lint(src).map((d) => d.code)).not.toContain("W_HABITABLE_NO_WINDOW");
+      expect(criterion(src, "R7").measured).toEqual({ num: 2, den: 2 });
+      expect(criterion(src, "R12")).toMatchObject({
+        score: 0.5,
+        evidence: [{ ids: [kind === pane ? "pane" : "w"], fact: "habitable windows face N" }],
+      });
+    }
   });
 
   it.each([

@@ -9,8 +9,8 @@
 
 import type { RDoor, ResolvedPlan, RRoofWindow, RRoom } from "../ir.js";
 import { overlapIndex } from "../geometry/grid-index.js";
-import { connectorConnection, EXTERIOR_NODE } from "./connectors.js";
-import { isOpenAirForHeadroom } from "./room-kind-checks.js";
+import { connectorConnection, connectorFaces, EXTERIOR_NODE, isOnHost } from "./connectors.js";
+import { isOpenAirForDaylight } from "./room-kind-checks.js";
 import { pointInRoomBox, type RoomBox, roomBox } from "./rooms.js";
 
 /** A storey's glazed doors to the outside by the room each lights, and the roof windows by the room each lights. */
@@ -70,7 +70,8 @@ export function roofLitRooms(irs: readonly ResolvedPlan[]): RoofLit[] {
  * The storey's {@link OtherLight}. A `glazed_sliding` door lights the room on one face of its wall when
  * the other face is outside, or is a room read as open to the sky (a terrace, not a winter garden, which
  * has a roof): the same pane written as a window counts there. One between two rooms indoors lights
- * neither. Faces are the access graph's `"probe"` reading, taken without the ground surfaces, so a door
+ * neither. A partition can face a courtyard drawn as a gap. The gap admits light without
+ * becoming an entrance. Faces are the access graph's `"probe"` reading, taken without the ground surfaces, so a door
  * onto a pond still lets light in. `roofLit` is this storey's {@link roofLitRooms}; without it the plan
  * is one storey and its own roof windows are read.
  */
@@ -85,11 +86,29 @@ export function otherLight(
   let openAir: Set<string> | undefined;
   for (const e of ir.elements) {
     if (e.kind !== "door" || e.doorKind !== "glazed_sliding") continue;
-    const { between, ambiguous } = connectorConnection(e, roomRects, tol, "probe");
-    if (ambiguous || between.length !== 2) continue;
-    openAir ??= new Set(rooms.filter(isOpenAirForHeadroom).map((r) => r.id));
-    for (const [id, other] of [between, [between[1]!, between[0]!]] as [string, string][]) {
-      if (!roomRects.has(id) || (other !== EXTERIOR_NODE && !openAir.has(other))) continue;
+    const faces = e.host?.category === "partition" && isOnHost(e) ? connectorFaces(e, roomRects, undefined, tol) : null;
+    const { between, ambiguous, straddles } = connectorConnection(
+      e,
+      roomRects,
+      tol,
+      "probe",
+      undefined,
+      faces ?? undefined,
+    );
+    if (ambiguous || !between.length) continue;
+    // The edge fallback can name two rooms on the same side. Only credit both
+    // if the span actually straddles them and the opposite face is empty.
+    const gap =
+      faces?.some((f) => !f.holders.length && !f.cover.length) &&
+      (between.length === 1 || (straddles?.length === 2 && between.every((id) => straddles.includes(id))));
+    if (!gap && between.length !== 2) continue;
+    for (const [i, id] of between.entries()) {
+      if (!roomRects.has(id)) continue;
+      const other = between[1 - i];
+      if (!gap && other !== EXTERIOR_NODE) {
+        openAir ??= new Set(rooms.filter(isOpenAirForDaylight).map((r) => r.id));
+        if (!openAir.has(other!)) continue;
+      }
       const list = glazedDoors.get(id);
       if (list) list.push(e);
       else glazedDoors.set(id, [e]);

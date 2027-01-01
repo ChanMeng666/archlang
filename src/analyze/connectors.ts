@@ -480,6 +480,8 @@ export function connectorConnection(
   tol: number,
   policy: AmbiguityPolicy = "probe",
   pay?: (reads: number) => void,
+  /** Reuse the face reading when the caller also needs the unoccupied side for daylight. */
+  measuredFaces?: [FaceReading, FaceReading],
 ): { between: string[]; ambiguous: boolean; straddles?: string[] } {
   if (c.openRun) return { between: [...c.openRun.between], ambiguous: false };
   if (c._foot) {
@@ -489,7 +491,7 @@ export function connectorConnection(
   // Count contacts at the original tolerance. A third edge within half a thick wall
   // must not send an otherwise decided pair through the ambiguity policy.
   const touching = roomsAtPoint(c.at, roomRects, tol);
-  const faces = connectorFaces(c, roomRects, pay, tol);
+  const faces = measuredFaces ?? connectorFaces(c, roomRects, pay, tol);
   // A connector that is not ON its host — a free `door at` far from every wall is still
   // given the nearest segment — has no faces of its own: it keeps the edge-touch answer and
   // straddles nothing. (The 3+-room policy probes it as it always has.)

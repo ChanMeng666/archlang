@@ -266,6 +266,7 @@ function readAs(id: string): string {
     matchesLivingDining(id),
     namesOpenAir(id),
     namesOpenAir(id, "headroom"),
+    namesOpenAir(id, "daylight"),
     nonResidentialWord(id),
   ]);
 }

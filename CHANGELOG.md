@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   same sentence as the home page. The VS Code extension's line in the stores opens with the home page's heading.
 - In the repository only: Code PRs from this repository's `integration/` branches now run the full
   platform matrix. When that run proves the merged tree, `main` skips the duplicate work.
+- A `glazed_sliding` door facing a courtyard left empty across a partition now lets in daylight
+  like a window there. Daylight checks also recognise rooms named `天井`, `庭院`, `阳台`, `露台`,
+  `Court`, `Light well` or `Porch` as outdoors unless you give them a `uses` clause.
 
 ## [1.87.0] - 2027-01-01
 

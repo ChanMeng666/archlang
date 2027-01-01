@@ -5,7 +5,7 @@
 import type { UseKind } from "../ast.js";
 import { overlap1d } from "../geometry/rect.js";
 import { ringsAdjacent } from "../geometry/rings-adjacent.js";
-import { namesOpenAir } from "../vocabulary-match.js";
+import { namesOpenAir, type OpenAirContext } from "../vocabulary-match.js";
 import { roomRing } from "./rooms.js";
 import type { RoomBox } from "./rooms.js";
 import { nameOrId } from "../element-name.js";
@@ -13,7 +13,7 @@ import { nameOrId } from "../element-name.js";
 export type RoomName = { label?: string; id: string; uses?: UseKind[] };
 
 /** As `roomUses` reads: an authored `uses` wins, else its label, else its id. */
-export const openAir = (room: RoomName, context?: "headroom"): boolean =>
+export const openAir = (room: RoomName, context?: OpenAirContext): boolean =>
   !(room.uses && room.uses.length > 0) && namesOpenAir(nameOrId(room), context);
 
 /** Does the room read as open to the sky (a terrace, a yard)? */

@@ -3495,6 +3495,15 @@ usage (exit `3`: an unknown profile, or `--taste` together with `--brief`) fails
 `describe()` nor `lint()` reads it, and it draws nothing. The decision is
 [ADR 0032](adr/0032-taste-separate-score.md).
 
+For daylight, a court can be a gap between rooms. A window or a `glazed_sliding` door looking
+across that gap counts even on a `partition`. The door does not become an entrance. If you draw
+the court as a room, leave out `uses` and give it an outdoor name. The daylight checks read
+the last word of the label, or the id if the label is absent or empty. They recognise
+`Courtyard`, `Terrace`, `Balcony`, `Court`, `Porch`, `天井`, `庭院`, `阳台` and `露台`, among
+others, and the phrase `Light well`. A separate number at the end is ignored. `Courtney` and
+`阳台门厅` stay indoors. For an enclosed porch, write its use, for example `uses entry`.
+A winter garden counts as indoors.
+
 Each criterion reads the facts `describe` reports (room uses, access depths, windows, net
 areas) and, where `describe` rounds, the exact room rings, door positions and wall
 centrelines; each cites its source. A ramp `a → b` scores 0 at `a` and 1 at `b`, linear between.
@@ -3508,7 +3517,7 @@ ramp anchor.
 | R7 daylight ratio | light | glazing (width × (head − sill); a roof window's width × length) over net floor area, per habitable room, a glazed door to the outside and a roof window over the room included; target 8 % (`generic`, `uk-` and `us-residential-advisory`), 1/7 (`cn-residential-advisory`) | 0 → the target | IRC R303.1 [S]; [GB 50096-2011 §7.1.5][gb50096-daylight] [V] for `cn` |
 | R9 proportion | geometry | per habitable, bath or WC room, long ÷ short side of the minimum-area rectangle enclosing its floor (from the shape, never the bounding box; a circle reads 1) | habitable 3 → 2, bath or WC 3.5 → 2.5 | Palladio, *I Quattro Libri* I.xxi (preferred room shapes, the longest 2:1), as read in Mitrović, "Andrea Palladio's Villa Cornaro in Piombino Dese", *Nexus Network Journal* 6(2), 2004 [S]; ResPlan aspect p95 [prior] |
 | R11 kitchen–dining link | zoning | the share of kitchens with a living or dining use, or a door or opening to such a room (homes only) | 0 → 1 | Alexander 139 [V]; ResPlan 99 % [prior] |
-| R12 dwelling aspect | light | the number of compass sides that habitable rooms face through windows or glazed doors to the outside. A courtyard left as a gap between rooms counts as outside. A glazed door onto that gap counts only if it is in an `exterior` wall. A courtyard drawn as a room counts as open air only if it has no `uses` and the last word of its label (or id if the label is empty or absent) is a recognised English outdoor term such as `Courtyard`, `Terrace` or `Balcony`. A separate number at the end is ignored. A winter garden counts as indoors. A window between two indoor rooms gives no aspect. If the rooms on either side are unclear, the window still counts. A shared window counts once, taking the first facing in N, E, S, W order among the habitable rooms it serves. Roof windows add no side. Homes score 0 for none, 0.5 for one (0 if it is the pole side of a `site`) and 1 for two or more | — | London Plan D6, LPG C4.1 [S] |
+| R12 dwelling aspect | light | the number of compass sides that habitable rooms face through windows or glazed doors to the outside. A court counts as outside as described above. A window between two indoor rooms gives no aspect. If the rooms on either side are unclear, the window still counts. A shared pane counts once, taking the first facing in N, E, S, W order among the habitable rooms it serves. Roof windows add no side. Homes score 0 for none, 0.5 for one (0 if it is the pole side of a `site`) and 1 for two or more | — | London Plan D6, LPG C4.1 [S] |
 | R14 common area at the heart | circulation | the best rank, by total depth on the access graph, of a living or dining room | rank n → ⌈n/3⌉ | Alexander 129; Hanson 1998 |
 | R15 night-zone contiguity | zoning | the share of bedroom pairs (joined without going outside) that open onto a common hall or corridor | 0 → 1 | 动静分区; Alexander 136 [V] |
 | R16 corner doors | circulation | per door into a room under 15 m² (not a hall), whether the nearer jamb is within max(wall thickness, 600 mm) of the room's corner; rectilinear rooms only | 0 → 1 | Alexander 196 [V]; ResPlan jamb-to-corner p50 [prior] |
