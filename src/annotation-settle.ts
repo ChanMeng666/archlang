@@ -118,7 +118,7 @@ export interface Clash {
 const MOVES: readonly Kind[] = ["chain", "thickness", "tag"];
 const NUMBERS: readonly Kind[] = ["chain", "number"];
 /** What each kind may not be printed over. A later kind gives way to an earlier one, so it lists it. */
-const CLASHES: Readonly<Partial<Record<Kind, readonly Kind[]>>> = {
+export const CLASHES: Readonly<Partial<Record<Kind, readonly Kind[]>>> = {
   chain: NUMBERS,
   thickness: [...NUMBERS, "thickness", "wall"],
   tag: [...NUMBERS, "thickness", "label", "tag"],
@@ -243,13 +243,13 @@ export class Sheet {
     this.items.push({ ...i, box, area: i.value === undefined ? 0 : clippedArea(i.ring, i.ring) });
   }
 
-  /** Index everything once; `false` when the storey is past the count. */
-  index(): boolean {
+  /** Index `items` once; `false` when the storey is past the count. */
+  index(items: readonly Item[] = this.items): boolean {
     if (!this.pay(this.items.length)) return false;
     let sum = 0;
-    for (const i of this.items) sum += extent(i.box);
-    this.grid = new GridIndex(Math.max(1, sum / (2 * this.items.length || 1)));
-    for (const i of this.items) if (!this.insert(i)) return false;
+    for (const i of items) sum += extent(i.box);
+    this.grid = new GridIndex(Math.max(1, sum / (2 * items.length || 1)));
+    for (const i of items) if (!this.insert(i)) return false;
     return true;
   }
   private insert(i: Item): boolean {

@@ -10,7 +10,7 @@
  */
 
 import { midpointOf } from "../../algebra/coordinates.js";
-import { type Clash, movers, Sheet } from "../../annotation-settle.js";
+import { CLASHES, type Clash, movers, Sheet } from "../../annotation-settle.js";
 import type { OverprintItemJson } from "../../diagnostic-json.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { echoName } from "../../element-name.js";
@@ -27,6 +27,8 @@ import { citeOverprint } from "../overprint-ref.js";
 const LISTED = 6;
 
 type Item = Clash["text"];
+
+const UNDER = new Set(Object.values(CLASHES).flat());
 
 const list = (words: readonly string[]): string =>
   words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
@@ -47,7 +49,8 @@ function annotationClashes(
 ): Clash[] | null {
   // Twice the drawing's count, so a storey it could still read through is one the lint can too.
   const sheet = new Sheet(ir, nodes, dims, sizes, 2);
-  if (!sheet.index()) return null;
+  // Only what a text may be printed over: the lines and symbols are for finding a place.
+  if (!sheet.index(sheet.items.filter((i) => UNDER.has(i.kind)))) return null;
   const out: Clash[] = [];
   for (const text of movers(sheet)) {
     const over = sheet.under(text);
