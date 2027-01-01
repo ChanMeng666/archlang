@@ -44,6 +44,7 @@ import { drawnView, type RDim, type RDoor, type ResolvedPlan, type ROpening, typ
 import { type ElementNodes, sectorOf, segmentEntersRing, shapesOf } from "./label-fit.js";
 import { COLLIDE_MIN, underLabels, wallQuads } from "./label-placement.js";
 import { openBoundaryIds } from "./opening-junctions.js";
+import { maxOf, pushAll } from "./many.js";
 import { taggable, tagOf } from "./opening-schedule.js";
 import type { RenderSizes, SceneNode, ScenePrim } from "./scene.js";
 import { sheetText } from "./sheet-text.js";
@@ -417,7 +418,7 @@ function* thicknessPlaces(s: Settling, t: Item): Generator<Try> {
         { length: 2 * STATIONS + 1 },
         (_, k) => first + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * step,
       );
-      stations.push(gap, len - gap, ...cuts.flatMap((c) => [c.lo, c.hi]));
+      pushAll(stations, [gap, len - gap, ...cuts.flatMap((c) => [c.lo, c.hi])]);
       if (!s.sheet.pay(stations.length * (cuts.length + 1))) return;
       stations.sort((p, q) => coarse(Math.abs(p - first) - Math.abs(q - first)) || p - q);
       const free = stations.filter((v) => v >= gap && v <= len - gap && !cuts.some((c) => v > c.lo && v < c.hi));
@@ -456,7 +457,7 @@ function* tagPlaces(s: Settling, t: Item): Generator<Try> {
   const fs = s.sheet.sizes.dimFont;
   const dir = segmentDirAt(o.host, o.at);
   const n = normal(dir);
-  const reach = (u: Point): number => Math.max(...t.ring.map((p) => (p.x - was.x) * u.x + (p.y - was.y) * u.y));
+  const reach = (u: Point): number => maxOf(t.ring.map((p) => (p.x - was.x) * u.x + (p.y - was.y) * u.y));
   const half = o.host.thickness / 2;
   const step = fs / 2;
   const wide = Math.ceil((o.width / 2 + reach(dir)) / step) + TAG_ALONG;
@@ -507,7 +508,7 @@ export function settleAnnotations(
   nodes: SceneNode[],
   entries: ElementNodes[],
   sizes: RenderSizes,
-  pageHolds: () => boolean,
+  pageHolds: (drawn: readonly SceneNode[]) => boolean,
 ): void {
   const sheet = new Sheet(
     ir,
@@ -573,7 +574,7 @@ export function settleAnnotations(
   const kept = [...nodes];
   const els = entries.map((e) => e.el);
   settle();
-  if (nodes.every((n, i) => n === kept[i]) || pageHolds()) return;
+  if (nodes.every((n, i) => n === kept[i]) || pageHolds(nodes)) return;
   for (let i = 0; i < nodes.length; i++) nodes[i] = kept[i]!;
   entries.forEach((e, i) => {
     e.el = els[i]!;

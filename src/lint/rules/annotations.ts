@@ -415,14 +415,18 @@ export function roomFinder(rooms: readonly RRoom[], cap = MAX_ANNOTATION_WORK): 
 }
 
 /** The overprints of a room's label, and of a `dims auto` figure or line on what is not another figure. */
-const labelAndSymbolOverlap: LintRule = {
+const labelAndSymbolOverlap = {
   name: "annotation-overlap",
   family: "annotation",
   layer: "drafting",
   category: "style",
   stage: "drafting",
   codes: ["W_ANNOTATION_OVERLAP"],
-  check(ctx: LintContext): Diagnostic[] {
+  check(ctx: LintContext, count: { past?: boolean } = {}): Diagnostic[] {
+    const skip = (): void => {
+      count.past = true;
+      ctx.skip("annotation-budget");
+    };
     const { ir } = ctx;
     const hasSymbols = ir.elements.some(isSymbolElement);
     const hasMarks = ir.elements.some(
@@ -434,7 +438,7 @@ const labelAndSymbolOverlap: LintRule = {
     if (rooms.length === 0 && !(ir.autoDims && (hasSymbols || hasMarks))) return [];
     const drawn = drawnStorey(ctx);
     if (drawn === null) {
-      ctx.skip("annotation-budget");
+      skip();
       return [];
     }
     const { scene } = drawn;
@@ -611,7 +615,7 @@ const labelAndSymbolOverlap: LintRule = {
       numbers.length * markParts +
       callouts.length * labels.length;
     if (pairs > MAX_ANNOTATION_WORK) {
-      ctx.skip("annotation-budget");
+      skip();
       return [];
     }
     let work = pairs;
@@ -762,7 +766,7 @@ const labelAndSymbolOverlap: LintRule = {
       const outside = leaves(l.ink, floorOf(l.room));
       if (doors.length > 0 || wall || outside) fabric.push({ l, doors, wall, outside });
     }
-    if (fabricWork > MAX_ANNOTATION_WORK) ctx.skip("annotation-budget");
+    if (fabricWork > MAX_ANNOTATION_WORK) skip();
     else
       for (const f of fabric) {
         const e = hitOn(f.l);
@@ -844,7 +848,7 @@ const labelAndSymbolOverlap: LintRule = {
       if (onLabels.length > 0) perCallout.push({ nb: co.nb, kind: co.kind, over: onLabels });
     }
     if (spent) {
-      ctx.skip("annotation-budget");
+      skip();
       return [];
     }
     // A chain span's line or ticks through a symbol, a section mark or a ground surface's label (card
@@ -1142,14 +1146,16 @@ const labelAndSymbolOverlap: LintRule = {
     }
     return out;
   },
-};
+} satisfies LintRule;
 
 export const annotationOverlap: LintRule = {
   ...labelAndSymbolOverlap,
   check(ctx: LintContext): Diagnostic[] {
-    const found = labelAndSymbolOverlap.check(ctx);
-    // What the drawing could not clear among its own numbers and tags (card RM9.713).
-    if (!ctx.ir.autoDims && !ctx.ir.openingSchedule) return found;
+    const count: { past?: boolean } = {};
+    const found = labelAndSymbolOverlap.check(ctx, count);
+    // What the drawing could not clear among its own numbers and tags (card RM9.713). A storey past the
+    // count above is left whole, and its one note is filed.
+    if (count.past || (!ctx.ir.autoDims && !ctx.ir.openingSchedule)) return found;
     const drawn = drawnStorey(ctx);
     const clashes = drawn && clashReports(ctx, drawn.scene, drawn.layout.dims);
     if (!clashes) ctx.skip("annotation-budget");

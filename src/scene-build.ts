@@ -1259,14 +1259,7 @@ export function drawScene(
   opts: CompileOptions,
   runtime: Runtime,
   work: CompileWork | undefined,
-  {
-    sheetTableNodes,
-    openingRows,
-    openingTagNodes,
-    sceneLegend,
-    annotateScene,
-    settleAnnotations,
-  }: typeof SCENE_RENDERERS,
+  { sheetTableNodes, openingRows, openingTagNodes, sceneLegend, annotateScene, settle }: typeof SCENE_RENDERERS,
   /** How this storey is reached, for the circulation overlay alone (`compile()` reads it off the
    *  whole building when that overlay is asked for; M.4). Nothing else reads it. */
   arrivals: StoreyArrivals | undefined = undefined,
@@ -1743,7 +1736,7 @@ export function drawScene(
 
   // Card RM9.713: a chain number, thickness figure or tag still printed over another moves to clear paper
   // (`src/annotation-settle.ts`). Node for node, so every range above still holds.
-  if (ir.autoDims || ir.openingSchedule) settleAnnotations(plan, nodes, autoDims, sizes, () => pageHolds(nodes));
+  if (ir.autoDims || ir.openingSchedule) settle(plan, nodes, autoDims, sizes, pageHolds);
 
   // A shown route's label moves off the walls and the labels as they finally stand (RM9.114), last,
   // so nothing above reads where it went; a plan with no labelled route shown is untouched.

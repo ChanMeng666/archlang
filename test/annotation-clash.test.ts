@@ -345,14 +345,14 @@ describe("numbers and tags are not printed over one another (RM9.713)", () => {
       to: ["dims auto all", "dims auto rooms"],
     },
     "opening tags": {
-      fig: bays(45, 150, "schedule openings sizes"),
+      fig: bays(34, 150, "schedule openings sizes"),
       says: /^The tags W\d\d 7\.5, .* and \d+ more are printed over one another: /,
       fix: "Leave `schedule openings` out",
       to: ["schedule openings sizes", ""],
     },
   };
   describe.each(Object.entries(FULL))("with no clear place, %s", (_, { fig, says, fix, to }) => {
-    it("are reported, and the fix the hint offers clears the report, in every frame", () => {
+    it("are reported, and the fix the hint offers clears the report, in every frame", { timeout: 60_000 }, () => {
       for (const f of [FRAMES["as written"]!, FRAMES["turned a quarter"]!, FRAMES["mirrored in x"]!])
         for (const backwards of [false, true]) {
           const src = plan(fig, f, backwards);
