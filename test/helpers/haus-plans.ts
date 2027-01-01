@@ -8,6 +8,15 @@ export const groundFace = read("ground-face");
 export const groundAxis = read("ground-axis");
 export const withBath = (src: string) => src.replace("# room id=bad", "room id=bad");
 
+export const floors = [
+  { named: false, end: 6790 },
+  { named: true, end: 6790 },
+  { named: true, end: 6860 },
+].map(({ named, end }) => {
+  const variant = (src: string) => (named ? withBath(src) : src).replace("6790", String(end));
+  return { named, end, face: variant(groundFace), axis: variant(groundAxis) };
+});
+
 // The two #2608 outlines differ only along the bottom of the kitchen. The kitchen door id
 // (for locks) and schedule are test additions. No window or bath door was reported.
 export const filed = read("filed");

@@ -36,6 +36,7 @@ function entranceWarning(src: string) {
   const junctions = lint(src).filter((d) => d.code === "W_OPENING_AT_JUNCTION");
   expect(junctions).toHaveLength(1);
   const warning = junctions[0]!;
+  if (!warning.span) throw new Error("Missing entrance warning span");
   expect(src.slice(warning.span.start, warning.span.end)).toContain("door id=haustuer");
   expect(warning.message).toContain("120 mm");
   return warning;
@@ -100,8 +101,11 @@ it("distinguishes the two kitchen readings and holds the tape jamb through a res
     ok: false,
     violations: [{ id: "kitchen", change: "moved" }],
   });
+  // With the partition starting on the west axis, the filed offset fits the tape reading.
+  const fromAxis = filed.replace("(720,2660)", "(360,2660)");
+  expect(sheet(fromAxis).cuts[0]).toEqual(["kitchen", "w_kuecheflur", 3580, 2660, 3160, 4000]);
   const fromEast = tape.replace("2440 from face start", "520 from face end");
-  expect(sheet(fromEast)).toEqual(sheet(kitchens[0]!.control));
+  expect(sheet(fromEast)).toEqual(sheet(tape));
 });
 
 it("detects the omitted west half wall and verifies the optional entrance move", { timeout: 3000 }, () => {
