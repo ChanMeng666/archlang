@@ -126,7 +126,7 @@ import { linter } from "@codemirror/lint";
 import { tags as t } from "@lezer/highlight";
 // The compiler door's compile (card 3.19: compile() without the error card, which the gutter never draws).
 import { compile } from "./compiler.js";
-import { preparePlan, worldFor } from "./lib-world.js";
+import { withPlan, worldFor } from "./lib-world.js";
 import { EDIT_ADVICE, KEEP_MEASURES, SHEET_RENDERERS } from "./keep-measures-core.js";
 import { siteKeepReader } from "./site-keeps-core.js";
 import { proseHtml } from "./prose.js";
@@ -244,10 +244,10 @@ export function archLintEntries(text, diagnostics) {
  * The compiler's diagnostics of \`text\`, as the linter below reads them unless it is handed
  * another source of them (the playground hands it its compile worker's, card MP6).
  */
-export const compileDiagnostics = async (text) => {
-  await preparePlan(text);
-  return compile(text, { noCache: true, ...worldFor(text) }, siteKeepReader, undefined, KEEP_MEASURES, SHEET_RENDERERS, EDIT_ADVICE).diagnostics;
-};
+export const compileDiagnostics = async (text) =>
+  withPlan(text, () =>
+    compile(text, { noCache: true, ...worldFor(text) }, siteKeepReader, undefined, KEEP_MEASURES, SHEET_RENDERERS, EDIT_ADVICE).diagnostics
+  );
 
 /**
  * A CodeMirror linter that surfaces the compiler's diagnostics inline. \`diagnosticsOf(text)\`

@@ -895,14 +895,21 @@ interface HostFit {
   need: number;
 }
 
-/** {@link hostFit}'s reading of the group's walls, shared by every host of one placement. */
-export function meetingWalls(ctx: RelationCtx): { segs: WallSegment[]; voided: ReadonlySet<string> } {
-  return { segs: ctx.walls.flatMap((w) => segmentsOfWall(w)), voided: openBoundaryIds(ctx.walls) };
+/** Host selection still sees demolished walls (ADR 0028 §5). Count every segment
+ *  for the existing scan charges, but only standing walls can meet or carry on a host. */
+export function meetingWalls(ctx: RelationCtx) {
+  let count = 0;
+  const segs = ctx.walls.flatMap((w) => {
+    const parts = segmentsOfWall(w);
+    count += parts.length;
+    return w.status === "demolish" ? [] : parts;
+  });
+  return { segs, count, voided: openBoundaryIds(ctx.walls) };
 }
 
-function hostFit(host: WallSegment, run: Run, { segs, voided }: ReturnType<typeof meetingWalls>): HostFit {
-  chargeSteps(segs.length + 1);
-  if (voided.size > 0) chargeSteps(2 * segs.length); // a scan past each end of the host
+function hostFit(host: WallSegment, run: Run, { segs, count, voided }: ReturnType<typeof meetingWalls>): HostFit {
+  chargeSteps(count + 1);
+  if (voided.size > 0) chargeSteps(2 * count); // a scan past each end of the host
   const [bl, bh] = extent(host, run);
   // Reverse the ends of each junction interval when the host runs backwards.
   const forward = along(run, host.a) === bl;
@@ -1611,7 +1618,7 @@ function placeCorner(
     );
   }
   const walls = meetingWalls(ctx);
-  chargeSteps(walls.segs.length + 1);
+  chargeSteps(walls.count + 1);
   const box = cornerBlock(corner, host, other);
   const third = walls.segs.find(
     (s) => !sameSeg(s, host) && !sameSeg(s, other) && s.thickness > 0 && standsInBlock(s, box),
