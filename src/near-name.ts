@@ -18,7 +18,6 @@ import type { DimNode, DoorNode, FurnitureNode, NodeBase, Point, RoofNode, Walls
 import type { Diagnostic, Span } from "./diagnostics.js";
 import { chargeSteps, currentSteps, indelDistance, MAX_EVAL_STEPS, spelling } from "./expr.js";
 import { hasClosingSegment, wallHasArc } from "./geometry.js";
-import { openingBody } from "./furniture-facing.js";
 import { idSpellingFix } from "./fix-producers.js";
 import { refSpanOf } from "./id-spans.js";
 import type { ResolvedElement, RFurniture, RRoom, RWall } from "./ir.js";
@@ -58,28 +57,30 @@ export function nearNames<T>(
   chargeSteps(n);
   const seen = new Map<string, number>();
   for (const t of things) for (const id of new Set(namesOf(t))) if (id) seen.set(id, (seen.get(id) ?? 0) + 1);
-  const all = [...seen.keys()].filter((id) => seen.get(id) === 1);
-  let dot = name.lastIndexOf(".");
-  // Each start of the name is tried against every name: charged as one more look through them.
-  while (dot > 0) {
-    const own = name.slice(0, dot + 1);
+  let all = [...seen.keys()].filter((id) => seen.get(id) === 1);
+  let own = "";
+  // The longest start that is an instance. Each is tried against every name: one more look through them.
+  for (let dot = name.lastIndexOf("."); dot > 0 && !own; dot = name.lastIndexOf(".", dot - 1)) {
     if (currentSteps() + all.length > SEARCH_STEPS) return [];
     chargeSteps(all.length);
-    if (placed.has(name.slice(0, dot)) || all.some((id) => id.startsWith(own)))
-      return nearNames(name.slice(own.length), all, (id) => [id.startsWith(own) && id.slice(own.length)]).map(
-        (id) => own + id,
-      );
-    dot = name.lastIndexOf(".", dot - 1);
+    const start = name.slice(0, dot + 1);
+    if (placed.has(name.slice(0, dot)) || all.some((id) => id.startsWith(start))) own = start;
   }
-  const near = spelling(name, all, undefined, { steps });
+  if (own) all = all.filter((id) => id.startsWith(own)).map((id) => id.slice(own.length));
+  const word = name.slice(own.length);
+  if (!searched(word)) return [];
+  const near = spelling(word, all, undefined, { steps });
   if (!near) return [];
-  if (near.unique) return [near.word];
+  if (near.unique) return [own + near.word];
   const far = (id: string): number => {
-    chargeSteps((name.length + 1) * (id.length + 1));
-    return indelDistance(name.toLowerCase(), id.toLowerCase());
+    chargeSteps((word.length + 1) * (id.length + 1));
+    return indelDistance(word.toLowerCase(), id.toLowerCase());
   };
   const least = far(near.word);
-  return all.filter((id) => spelling(name, [id]) && far(id) === least).sort();
+  return all
+    .filter((id) => spelling(word, [id]) && far(id) === least)
+    .sort()
+    .map((id) => own + id);
 }
 
 /** The question a did-you-mean asks, or undefined with no name to offer. */
@@ -87,7 +88,11 @@ export const didYouMean = (near: readonly string[]): string | undefined =>
   near.length ? `did you mean \`${near.slice(0, TIES).join("` or `")}\`?` : undefined;
 
 /** {@link didYouMean} of {@link nearNames}. */
-const nearHint = <T>(...args: Parameters<typeof nearNames<T>>): string | undefined => didYouMean(nearNames(...args));
+const nearHint = <T>(
+  name: string,
+  things: Iterable<T> & ({ length: number } | { size: number }),
+  namesOf: (t: T) => readonly (string | false | undefined)[],
+): string | undefined => didYouMean(nearNames(name, things, namesOf));
 
 /** What the resolver lends {@link nearFixes}: the lists the refused statement's own lookup read, and the
  *  plan's groups, each instance's name among them. */
@@ -272,7 +277,7 @@ const facesIt = (e: ResolvedElement): boolean =>
   e.kind === "room"
     ? !e.poly && !e._unplaced
     : e.kind === "door" || e.kind === "window" || e.kind === "opening"
-      ? openingBody(e) !== null
+      ? !!e.host && !e.host.arc && (e.host.a.x === e.host.b.x || e.host.a.y === e.host.b.y)
       : e.kind === "furniture";
 const rooms = (own: readonly ResolvedElement[]): RRoom[] => own.filter((e): e is RRoom => e.kind === "room");
 
@@ -309,5 +314,5 @@ function nearRooms(
 }
 
 /** What the rest of the core reads, behind one call the playground forwards to its lazy reader. */
-export const near = (): Near => ({ hint: nearHint, fixes: nearFixes, rooms: nearRooms });
-type Near = { hint: typeof nearHint; fixes: typeof nearFixes; rooms: typeof nearRooms } | undefined;
+export const near = (): Near => ({ hint: nearHint, report: nearFixes, rooms: nearRooms });
+type Near = { hint: typeof nearHint; report: typeof nearFixes; rooms: typeof nearRooms } | undefined;

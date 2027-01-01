@@ -1531,7 +1531,7 @@ function resolveBody(
     if (activeEntry) ownerOf.set(out, activeEntry);
     // The did-you-mean of a name that names nothing.
     // Not through `ctx.walls`: that read counts as the statement's own, and would drop its report.
-    extras.keepMeasures?.near?.()?.fixes(d, out, e?.node, () => [ctx, wallsNow, groups]);
+    extras.keepMeasures?.near?.()?.report(d, out, e?.node, () => [ctx, wallsNow, groups]);
     return out;
   };
   /** The root cause (AF3 or a malformed plugin result) stays when its element and

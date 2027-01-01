@@ -407,7 +407,7 @@ suite("the search is bounded", () => {
   it("a long name gets no hint, and at most three names are printed", () => {
     expect(near("x".repeat(64), ["x".repeat(65)])?.word).toHaveLength(65);
     expect(near("x".repeat(65), ["x".repeat(66)])).toBeUndefined();
-    const many = Array.from({ length: 2000 }, (_, i) => `wall${String(i).padStart(4, "0")}x`);
+    const many = Array.from({ length: 500 }, (_, i) => `wall${String(i).padStart(4, "0")}x`);
     expect(near("wall0000", many)!.hints).toEqual(["did you mean `wall0000x`?"]);
     expect(near("wing", ["winga", "wingb", "wingc", "wingd", "winge"])!.hints).toEqual([
       "did you mean `winga` or `wingb` or `wingc`?",

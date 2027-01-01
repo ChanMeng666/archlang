@@ -377,12 +377,14 @@ suite("selecting the opening reader before compilation", () => {
     expect(hint()).toBe("did you mean `shaft`?");
     // The editor asks for the reader whatever the plan says, and has the library's own answer.
     const edit = createCompileClient(undefined, { openingsReady });
-    const job = { ...req(4, typo), lintProfile: "", lintUrl: new URL("lint-core.ts", SRC).href };
+    // Another text: the page keeps the answer it gave the first one.
+    const again = typo.replace('"P"', '"Q"');
+    const job = { ...req(4, again), lintProfile: "", lintUrl: new URL("lint-core.ts", SRC).href };
     const told = await edit.run(job);
     expect(job.openingUrl).toBe(await openingUrlFor());
     stub.mockRestore();
     expect(told?.diagnostics[0]?.hints).toEqual(["did you mean `hall`?"]);
-    expect(JSON.stringify(told?.diagnostics)).toBe(JSON.stringify(core.compile(typo).diagnostics));
+    expect(JSON.stringify(told?.diagnostics)).toBe(JSON.stringify(core.compile(again).diagnostics));
   });
 
   const dormersRead = checkDormerPreflight();

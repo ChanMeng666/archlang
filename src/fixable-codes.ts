@@ -119,12 +119,6 @@ export const FIX_PRODUCERS: readonly FixProducer[] = [
     producer: "src/fix-producers.ts#idSpellingFix",
     stage: "compile",
     applicability: [MI],
-    codes: { E_LAYOUT_REF: "spelling" },
-  },
-  {
-    producer: "src/near-name.ts#nearFixes",
-    stage: "compile",
-    applicability: [MI],
     codes: {
       E_ATTACH_WALL_REF: "spelling",
       E_DIM_CURVE_REF: "spelling",
@@ -132,6 +126,7 @@ export const FIX_PRODUCERS: readonly FixProducer[] = [
       E_FACING_TARGET: "spelling",
       E_FURN_AGAINST: "spelling",
       E_FURN_ROOM: "spelling",
+      E_LAYOUT_REF: "spelling",
       E_PLACE_REF: "spelling",
       E_ROOF_WALL: "spelling",
       E_WALL_BETWEEN_ROOM: "spelling",
