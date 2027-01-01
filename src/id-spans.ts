@@ -121,7 +121,7 @@ export interface IdDecl {
 /** One successful lookup of an element by id: the name looked up, and its source range. */
 export interface IdUse {
   /** The kind the lookup reads (`swing into` a room, `on` a wall); `""` when it reads any element. */
-  kind: "room" | "wall" | "";
+  kind: "room" | "wall" | "jamb" | "";
   ref: string;
   /** The reference as written; it may hold more than the id (`hall.top`, `facing hall`). Absent
    *  when the lookup site knows no span: a rename of what it names is then refused. */
@@ -200,7 +200,7 @@ export function closeIdScope(): void {
  * is refused rather than half done (`src/lsp-ids.ts`).
  */
 export function noteIdUse(
-  kind: "room" | "wall" | "",
+  kind: "room" | "wall" | "jamb" | "",
   ref: string | undefined,
   at: Span | object | undefined,
   field?: string,

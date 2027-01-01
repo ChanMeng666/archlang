@@ -753,6 +753,7 @@ function moveHints(
   if (!work.take(3 * all.length + js.length + 2 * ctx.wallSegs.length)) return [];
   const u = moveUnit(o, all);
   if (!work.take(all.length * (1 + u.leaves.length))) return [];
+  if (u.leaves.some((leaf) => leaf.el._jambAnchor)) return [];
   const pair = u.leaves.length > 1;
   const subject = pair ? `${what} with its other leaf (one double door)` : what;
   const ks = keepouts(ctx, o, u, all, js);

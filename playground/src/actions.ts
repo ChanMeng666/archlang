@@ -22,6 +22,7 @@ import { mountSnapshots } from "./snapshots.js";
 import { KEYS, readStr, writeStr } from "./storage.js";
 import { lazyOnce } from "./lazy-once.js";
 import { sparesData } from "./save-data.js";
+import { whenIdle } from "./when-idle.js";
 import { withLinkLevel } from "./levels.js";
 import { saveBlob, sourceDownload, svgToPng } from "./raster-export.js";
 // The page's events (ruling RM-D86): a download, a copy and a link made are counted by kind only.
@@ -62,17 +63,13 @@ let fixText: FixText | undefined;
 const loadFixText = lazyOnce(async (): Promise<FixText> => (fixText = await import("./fix-text.js")));
 /** Load them ahead of a press, silently: the press that needs them says so if they do not come. */
 const warmFixText = () => void loadFixText().catch(() => {});
-/** A browser with no `requestIdleCallback` (Safari) waits this long instead, as main.ts's idle import does. */
-const IDLE_FALLBACK_MS = 3000;
 /**
  * Load them when the browser has time to spare (main.ts calls it once a drawing is on screen), so
  * Copy for LLM works offline from then on. Not under Save-Data or on 2g (ruling MP-D4), where the
  * pointer, the focus or a press on a button that copies a prompt loads them.
  */
 export function warmFixTextWhenIdle(): void {
-  if (sparesData(navigator)) return;
-  if ("requestIdleCallback" in window) requestIdleCallback(warmFixText);
-  else setTimeout(warmFixText, IDLE_FALLBACK_MS);
+  if (!sparesData(navigator)) whenIdle(warmFixText);
 }
 /** The message of a load failure, for the status. */
 const reason = (err: unknown) => (err as { message?: string })?.message ?? err;

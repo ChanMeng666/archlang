@@ -371,6 +371,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `walk3d.ts` | Playground controls for the 3D preview's eye-level camera. Loaded with the 3D tab only. | none |
 | `wall-overlay.ts` | The sheet and the screen-only overlay have separate, synchronously transformed hosts. Replacing a highlight mid-glide leaves both hosts and their animations running. | none |
 | `wall-paths.ts` | On-demand wall geometry. The joined SVG and Scene have no individual wall spans. Resolve only after a wall click or a caret on an authored wall. With imports each link creates a new plan, so even a warm parser may need a full resolution. | none |
+| `when-idle.ts` | The playground's one wait for the browser's idle time (ruling MP-D4): main.ts's idle import and the header actions' warm-up (actions.ts) load through it. | none |
 
 ## `playground/worker/`
 
@@ -527,7 +528,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `lock.ts` | The lock check (preview-and-remodel card B1, decision D6): `impact(before, after, { lock })` and `arch impact --against old.arch --lock <id,…>`. A lock names elements that must not change between two versions of a plan; it is checked… | charges the step meter |
 | `lot-line.ts` | Which pages of a multi-storey plan draw the `site { boundary … }` lot line (card SR7.2): the storeys that draw ground, else the lowest storey. Drawing only: `describe()` reports the lot on every storey whatever this decides. | none |
 | `lower-landings.ts` | The `outdoor` surfaces another flight's foot reaches, found once per storey by the resolver. Apart from `src/steps-height.ts` (card RM9.500), which reads them back for `describe()` and lint. Charged to the step meter before anything is… | charges the step meter |
-| `lsp-ids.ts` | Go to definition and rename for room and wall ids (RM9.53, design `docs/plans/product-roadmap/design/rm9.53-id-navigation.md`). | none |
+| `lsp-ids.ts` | Go to definition and rename for room, wall and opening anchor ids (RM9.53, design `docs/plans/product-roadmap/design/rm9.53-id-navigation.md`). | none |
 | `lsp-scope.ts` | Which binding every name of a plan means, for the language services (`src/lsp.ts`): one walk of the AST in the order `src/ir/expand.ts` runs it (RM9.560). Its rules, each the compiler's: | none |
 | `lsp.ts` | Pure language-services core for the ArchLang LSP (T5.3). | none |
 | `manifest.ts` | CLI capability manifest — the whole `archlang` API surface as one structured document, so an AI agent can discover commands, flags, formats, elements, lint profiles, error codes, and fixture categories in a single `archlang manifest… | none |
@@ -540,6 +541,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `num-format-literal.ts` | Lossless DXF coordinates with the historical non-finite fallback. Apart because the playground takes whole files (`src/compile-path.ts`), and no drawing prints one. | none |
 | `num-format-ratio.ts` | How a ratio is printed (`keep site coverage`, `keep site far`, ADR 0038). Apart from `./num-format.ts` because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no drawing prints one. | none |
 | `num-format.ts` | The one deterministic number → string formatter (round to N decimals, strip the `-0`). Previously copy-pasted in scene-build, the SVG/DXF backends, the expression evaluator and the source formatter — same shape, three precisions. Output… | none |
+| `opening-anchor.ts` | A physical cut in the live declaration index, shared by placement and editor probes. The caller charges the step meter for each lookup. | none |
 | `opening-junctions.ts` | Where other walls meet a host wall's run: the measure `W_OPENING_AT_JUNCTION` reports with (`src/lint/rules/openings.ts`) and a relational opening is refused by (`E_OPENING_NIB`, ADR 0028 §5), so a wall both read is measured one way. The… | none |
 | `opening-measure.ts` | Opening measurements in the author's frame. The embed loads this with other measurements only when requested. Ordinary positions never enter this path. The step meter pays for wall points, meeting intervals and printed spans. | charges the step meter; Prepay at most two moves and one width against the run, host and neighbours. |
 | `opening-relation.ts` | Openings by relation (ADR 0028 §5): where a `door\|window\|opening` stands when its position is written against the rooms rather than against a wall. | charges the step meter |
@@ -676,7 +678,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `connector-facts.ts` | What a connector or window does for the rooms beside it, for `lint()` and `describe()`. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
 | `connectors.ts` | Connector (door / opening / window) helpers of the analysis layer: which rooms a connector joins, the wall faces it opens onto, and which room a window serves. | none |
 | `contacts.ts` | Contact facts (plan-soundness card PS4.5): which room edges an element written at fixed coordinates lies ON, so `arch impact` can say it stayed while that edge moved. | none |
-| `daylight.ts` | What lights a room besides a `window` in its walls (card RM9.528): a glazed door to the outside, and a window in the roof over it. Read by the daylight rules (`W_BEDROOM_NO_WINDOW`, `W_HABITABLE_NO_WINDOW`, `W_ROOM_NOT_EQUATOR_FACING`)… | none |
+| `daylight.ts` | What lights a room besides a `window` in its walls (card RM9.528): a glazed door to the outside, and a window in the roof over it. Read by the daylight rules (`W_BEDROOM_NO_WINDOW`, `W_HABITABLE_NO_WINDOW`, `W_ROOM_NOT_EQUATOR_FACING`)… | charges the step meter |
 | `demolished-runs.ts` | The runs a `status demolish` wall leaves open between two rooms, as connectors (`openRunsOf`; preview-and-remodel B3a, card RM9.543). | none |
 | `depends.ts` | `describe --facts depends` (plan-soundness card PS4.1): per element, what it is derived from. Opt-in; a summary that does not ask for it is unchanged by a byte. | none |
 | `door-column-width.ts` | How much of a doorway a column leaves open (RM9.503). The walk reads the same exposed parts as the landing check. A part within 1 mm of either face, including one inside the reveal, limits the width right at the threshold. Farther away it… | none |

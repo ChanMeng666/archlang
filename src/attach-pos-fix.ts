@@ -26,6 +26,7 @@ import { meetingWalls, wallPoints, type RelationCtx } from "./opening-relation.j
 /** An internal resolver service. A read-only preview has no edit clients. */
 export interface PositionAdvice {
   attachPosFix?: typeof POSITION_ADVICE;
+  jambs?: RelationCtx["jambs"];
   measureOpening?: typeof import("./opening-measure.js").measureOpening;
 }
 

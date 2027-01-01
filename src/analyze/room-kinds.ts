@@ -8,14 +8,14 @@ import { overlap1d } from "../geometry/rect.js";
 import { ARC_STEP_DEG, type Arc, arcContainsRay, distPointToArc } from "../geometry/arc.js";
 import type { Edge, EdgeLoop } from "../geometry/band.js";
 import { collinearOverlapLength, VERTEX_EPS } from "../geometry/polygon.js";
-import { namesOpenAir } from "../vocabulary-match.js";
+import { namesOpenAir, type OpenAirContext } from "../vocabulary-match.js";
 import { floorEdges, type RoomBox } from "./rooms.js";
 import { nameOrId } from "../element-name.js";
 
 export type RoomName = { label?: string; id: string; uses?: UseKind[] };
 
 /** As `roomUses` reads: an authored `uses` wins, else its label, else its id. */
-export const openAir = (room: RoomName, context?: "headroom"): boolean =>
+export const openAir = (room: RoomName, context?: OpenAirContext): boolean =>
   !(room.uses && room.uses.length > 0) && namesOpenAir(nameOrId(room), context);
 
 /** Does the room read as open to the sky (a terrace, a yard)? */
