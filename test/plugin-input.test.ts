@@ -206,3 +206,29 @@ it("one request asks plugins for no more than one budget of reads", () => {
   expect(hover(src, LET, createRegistry([def]))?.contents).toContain("let D");
   expect(asked).toBe(1);
 });
+
+it.each([
+  ["a rotated and mirrored component", "component c() { box (D,0) }\n  place c() as a at (0,0) rotate 90 mirror x"],
+  ["a loop", "for i in 0..1 { box (D,i) }"],
+  ["a zone", "zone z { box (D,0) }"],
+  ["a branch not taken", "if false { box (D,0) }"],
+])("a faulty plugin statement in %s neither throws nor is edited", (_, body) => {
+  const src = `plan "P" {\n  units mm\n  let D = 100\n  ${body}\n}`;
+  const at = src.indexOf("D =");
+  const over = { transform: (e: Loose, ctx: any) => ({ ...e, id: ctx.id }) };
+  const good = plugin({ ...over, reads: (s: Loose) => ({ exprs: [s.at.x, s.at.y] }) });
+  expect(compile(src, { plugins: [good] }).errors).toEqual([]);
+  expect(renameOutcome(src, at, "W", createRegistry([good]))).toMatchObject({
+    edits: [{ span: { start: at } }, { span: { start: src.indexOf("(D") + 1 } }],
+  });
+  for (const fault of [
+    { reads: boom },
+    { reads: () => ({ exprs: [cycle] }) },
+    { parse: (ctx: any) => (box(ctx).at ? boom() : 0) },
+    { parse: (ctx: any) => ({ ...box(ctx), kind: "let", name: trap }) },
+  ]) {
+    const registry = createRegistry([plugin({ ...over, ...fault })]);
+    expect(hover(src, at, registry)?.contents).toContain("let D");
+    expect(renameOutcome(src, at, "W", registry)).toBeNull();
+  }
+});
