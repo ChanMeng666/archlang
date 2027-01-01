@@ -1,18 +1,18 @@
 #!/usr/bin/env node
-// Is this push to `main` already proven by a train or release PR's full CI run? Run by ci.yml's `changes` job on
+// Is this push to `main` already proven by a PR's full CI run? Run by ci.yml's `changes` job on
 // a push to `refs/heads/main` only; when it says `proven=true`, every leg of that run reports its
 // check green without running (ci.yml header). Zero dependencies; reads the REST API with a token.
 //
 // Proven iff ALL hold, for the pushed commit M:
 //   a. M has exactly two parents (a merge commit: `gh pr merge --merge`), and the push's `before`
 //      is M^1 (the push moved `main` from M^1 to M);
-//   b. tree(M) == tree(M^2): the merge added nothing to the train head's tree;
+//   b. tree(M) == tree(M^2): the merge added nothing to the PR head's tree;
 //   c. M^1 is an ancestor of M^2 (compare API `ahead`, `behind_by` 0, merge base M^1): every earlier
-//      `main` tip is too, so the PR run's merge ref (train head onto the `main` of its day) had
+//      `main` tip is too, so the PR run's merge ref (PR head onto the `main` of its day) had
 //      tree(M^2), which is tree(M);
 //   d. a completed, successful run of THIS workflow exists with head_sha M^2, event `pull_request`,
-//      a `train/` or `release/` head branch and this repository as head and base repository (the run object is
-//      the run's latest attempt, so a re-run that failed or is still running does not count), last
+//      a `train/`, `release/` or `integration/` head branch and this repository as both head and base
+//      (the latest attempt counts, so a re-run that failed or is still running does not qualify), last
 //      updated within MAX_PROOF_AGE_MS of this run's creation, whose pull request has base `main`,
 //      that head, and (on `main`) was merged as M (looked up by commit, then, as that index can lag
 //      a merge, by head branch: the same conditions on the same fields either way);
@@ -25,7 +25,7 @@
 //                                   GITHUB_SHA, GITHUB_RUN_ID, GITHUB_TOKEN, PUSH_BEFORE; optional
 //                                   GITHUB_API_URL, GITHUB_OUTPUT, GITHUB_STEP_SUMMARY)
 //
-// Read-only check of one run (for a train PR before it merges): would it prove its merge?
+// Read-only check of one PR run before it merges: would it prove its merge?
 //   node scripts/ci-proven.mjs --run <run id> [--repo owner/name]
 //     checks d (with an OPEN pull request) and e; token from GITHUB_TOKEN, GH_TOKEN or `gh auth token`;
 //     prints `proves: yes|no (<reason>)`; exit 0 yes, 1 no, 2 usage or API error.
@@ -33,8 +33,8 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-/** Head branches whose PR runs every leg (ci.yml's Verdict names the same two): trains and release PRs. */
-export const FULL_LEG_PREFIXES = ["train/", "release/"];
+/** Same-repository code PRs with these prefixes run every leg. Keep in sync with ci.yml's Verdict. */
+export const FULL_LEG_PREFIXES = ["train/", "release/", "integration/"];
 
 /** The proving run must have been last updated within this long of the push (24 h). */
 export const MAX_PROOF_AGE_MS = 24 * 60 * 60 * 1000;
@@ -84,7 +84,8 @@ export const COVERED_JOBS = ["Windows early tests"];
 
 /**
  * The marker steps a step-guarded leaf runs when it skips its work (ci.yml). A proving run in which
- * one of them succeeded skipped that job's work. test/ci-proven.test.ts pins these names to ci.yml.
+ * one of them succeeded skipped that job's work. Keep the historical "train" name so earlier
+ * runs remain readable. test/ci-proven.test.ts pins these names to ci.yml.
  */
 export const NOTHING_TO_RUN_STEPS = [
   "Record-only change, nothing to run on this leg",
@@ -182,8 +183,7 @@ export function trainPull(run, pulls, { repo, mergedAs }) {
   if (!match)
     return {
       ok: false,
-      reason:
-        mergedAs === undefined ? "no open train pull request into main" : `no train pull request merged as ${mergedAs}`,
+      reason: mergedAs === undefined ? "no matching open PR into main" : `no matching PR merged as ${mergedAs}`,
     };
   return { ok: true, reason: `pull request #${match.number}` };
 }
@@ -269,18 +269,18 @@ export async function prove(get, { repo, sha, runId, before }) {
     .filter((r) => isTrainRun(r, { repo, headSha: p2, workflowId }))
     .sort((a, b) => b.id - a.id)
     .slice(0, 3);
-  if (candidates.length === 0) return no(`no successful train PR run of this workflow for ${p2}`);
+  if (candidates.length === 0) return no(`no eligible successful PR run of this workflow for ${p2}`);
   const reasons = [];
   for (const run of candidates) {
     const v = await provesWith(get, run, { repo, at: current.created_at, mergedAs: sha });
-    if (v.ok) return { proven: true, reason: `train PR run ${run.id} at ${p2}: ${v.reason}`, proof: run.html_url };
+    if (v.ok) return { proven: true, reason: `PR run ${run.id} at ${p2}: ${v.reason}`, proof: run.html_url };
     reasons.push(`run ${run.id}: ${v.reason}`);
   }
   return no(reasons.join("; "));
 }
 
 /**
- * The read-only check of one run (`--run`): would a merge of its train PR, pushed now, be proven by
+ * The read-only check of one run (`--run`): would a merge of its PR, pushed now, be proven by
  * it? Conditions d (with the PR still open) and e. Returns `{ proven, reason }`.
  */
 export async function checkRun(get, { repo, runId, now }) {
@@ -291,7 +291,7 @@ export async function checkRun(get, { repo, runId, now }) {
   if (!SHA.test(run.head_sha ?? "")) return no("unexpected run response");
   if (!isTrainRun(run, { repo, headSha: run.head_sha, workflowId: workflow.id }))
     return no(
-      `not a completed, successful train PR run of ci.yml (event ${run.event}, branch ${run.head_branch}, ${run.status}/${run.conclusion})`,
+      `not a completed, successful PR run of ci.yml on an eligible branch (event ${run.event}, branch ${run.head_branch}, ${run.status}/${run.conclusion})`,
     );
   const v = await provesWith(get, run, { repo, at: now, mergedAs: undefined });
   return v.ok ? { proven: true, reason: v.reason, proof: run.html_url } : no(v.reason);
