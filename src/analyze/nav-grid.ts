@@ -1745,8 +1745,7 @@ export function toExtentFrame(
   const at = <T extends { at: Point }>(e: T): T => ({ ...e, at: p(e.at) });
   const run = (v: RVertical): RVertical =>
     isBlockStair(v) ? { ...at(v), flights: v.flights.map(at), landings: v.landings.map(at) } : at(v);
-  return {
-    rooms: plan.rooms.map((r) => ({
+  const room = <R extends Omit<RRoom["_contact"] & object, "size"> & Pick<RRoom, "edges" | "_contact">>(r: R): R => ({
       ...at(r),
       ...(r.poly ? { poly: r.poly.map(p) } : {}),
       ...(r.circle ? { circle: { ...r.circle, c: p(r.circle.c) } } : {}),
@@ -1761,7 +1760,10 @@ export function toExtentFrame(
             ),
           }
         : {}),
-    })),
+      ...(r._contact ? { _contact: room(r._contact) } : {}),
+    });
+  return {
+    rooms: plan.rooms.map((r) => room(r)),
     walls: plan.walls.map((w) => ({
       ...w,
       points: movedPoints(w.points, p),

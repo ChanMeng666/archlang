@@ -15,6 +15,7 @@ import { type Diagnostic, capDiagnostics } from "./diagnostics.js";
 import { withoutTerrainMissOnError } from "./terrain-diagnostics.js";
 import type { AnalyzeOptions } from "./analyze.js";
 import { PLUGIN_CHECKS } from "./plugin-shape-check.js";
+import { withWrittenContacts, writtenSource, writtenWorld } from "./analyze/written-contacts.js";
 
 /**
  * Run parse → link → resolve (the same pipeline as `compile`, semantics live in
@@ -41,9 +42,41 @@ export function resolvePlanWith(
   opts: AnalyzeOptions = {},
 ): { ir: ResolvedPlan | null; diagnostics: Diagnostic[]; levels: ResolvedLevel[]; plan?: PlanNode } {
   const registry = opts.plugins?.length ? createRegistry(opts.plugins) : BUILTIN_REGISTRY;
-  return resolveParsed(source, parse(source, registry), registry, opts.world ?? NULL_WORLD, (a, r, w) =>
+  const drawn = resolveParsed(source, parse(source, registry), registry, opts.world ?? NULL_WORLD, (a, r, w) =>
     resolveAllWith(site, a, r, w, EDIT_ADVICE.attachPosFix, KEEP_MEASURES, PLUGIN_CHECKS),
   );
+  return readAsWritten(site, source, drawn, opts);
+}
+
+/** The storeys already read by {@link readAsWritten}, which reads none twice. */
+const read = new WeakSet<ResolvedPlan>();
+
+/**
+ * A resolution with its rooms on the wall faces the written lengths meet (`withWrittenContacts`). For
+ * {@link resolvePlanWith}, and for an analysis handed the resolution `compile()` drew from.
+ */
+export function readAsWritten<
+  T extends { ir: ResolvedPlan | null; diagnostics: Diagnostic[]; levels: ResolvedLevel[]; plan?: PlanNode },
+>(site: SiteKeepReader | undefined, source: string, drawn: T, opts: AnalyzeOptions = {}): T {
+  const { ir, levels, diagnostics, plan } = drawn;
+  // Without an imperial literal nothing was rounded, and the drawn lengths are the written ones.
+  if (!ir || !plan?.imperial || read.has(ir)) return drawn;
+  const registry = opts.plugins?.length ? createRegistry(opts.plugins) : BUILTIN_REGISTRY;
+  const world = opts.world ?? NULL_WORLD;
+  const resolve = (a: PlanNode, r: Registry, w: World) =>
+    resolveAllWith(site, a, r, w, EDIT_ADVICE.attachPosFix, KEEP_MEASURES, PLUGIN_CHECKS);
+  const found = withWrittenContacts(
+    { ir, levels, diagnostics },
+    () => {
+      const text = writtenSource(source);
+      const twin = resolveParsed(text, parse(text, registry), registry, writtenWorld(world), resolve);
+      return twin.ir && { ...twin, ir: twin.ir };
+    },
+    // A world of its own is a stage key of its own, so this resolution is shared with nobody.
+    () => resolve(plan, registry, Object.create(world) as World),
+  );
+  read.add(found.ir);
+  return { ...drawn, ir: found.ir, levels: found.levels };
 }
 
 /** Shared link, resolve and diagnostic handling for analysis and unmemoised repair trials. */
