@@ -21,7 +21,7 @@
  * `f4548db`, the last tree before the datum layer, by a script that imported the digest bodies in
  * `test/helpers/byte-identity-digest.ts` — never a lookalike.
  *
- * The corpus is still all thirty, and the ones named in `AUTHORS_HEIGHT` are read the way
+ * The corpus is still all, and the ones named in `AUTHORS_HEIGHT` are read the way
  * that module's header describes: their baseline rows are checked against the plan's
  * height-free derivation, because a plan that authors the vertical datum reports it and so
  * is no longer the text that was measured. That is a fact about the DATUM, not about the
