@@ -52,6 +52,12 @@ it("does not offer a shared wall for an unmet intent at a tangent", () => {
   }
 });
 
+it.each(["(3536,3536)", "(0,5100)"])("excludes arc endpoint contact with a shifted centre from %s", (end) => {
+  const a = "polygon (0,-5000) arc (5000,0) radius 5000 cw (0,0)";
+  const b = `polygon (5000,0) arc ${end} radius 5000 cw (6000,6000) (6000,0)`;
+  check(pair(a, b), false);
+});
+
 it("allows for a rounded arc centre and charges its offset against the partition tolerance", () => {
   const cap = "polygon (3536,-3536) arc (5000,0) radius 5000 cw (8000,0) (8000,-3536)";
   check(pair("circle at (0,0) radius 5000", cap), true);
