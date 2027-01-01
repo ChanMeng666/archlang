@@ -391,6 +391,72 @@ const bay = `plan "Bay" {
   wall id=bow exterior thickness 200 { (3000,4000) arc (1000,4000) radius 1000 cw }
 }`;
 
+it("sites a window on the wall and the part of a bay that the missing-window hint names", () => {
+  type Pt = [number, number];
+  const turns: Array<(p: Pt) => Pt> = [
+    ([x, y]) => [x, y],
+    ([x, y]) => [12000 - y, x],
+    ([x, y]) => [12000 - x, 12000 - y],
+    ([x, y]) => [12000 - x, y],
+  ];
+  for (const [t, turn] of turns.entries()) {
+    const box = (x: number, y: number, w: number, h: number) => {
+      const [a, b] = [turn([x, y]), turn([x + w, y + h])];
+      return `at (${Math.min(a[0], b[0])},${Math.min(a[1], b[1])}) size ${Math.abs(a[0] - b[0])}x${Math.abs(a[1] - b[1])}`;
+    };
+    for (const back of [false, true]) {
+      const cw = (t === 3) !== back ? "ccw" : "cw";
+      const points = (ps: Pt[]) => (back ? [...ps].reverse() : ps).map((p) => `(${turn(p).join(",")})`);
+      const arc = (ps: string[], r: number) => `${ps[0]} arc ${ps[1]} radius ${r} ${cw}`;
+      const shared = points([
+        [6000, 300],
+        [6000, 4300],
+      ]);
+      const [from, , , to] = points([
+        [9000, 300],
+        [6000, 300],
+        [6000, 4300],
+        [6000, 5300],
+      ]);
+      const alone = points([
+        [6000, 600],
+        [6000, 3400],
+      ]);
+      const two = `room id=n ${box(0, 1700, 6000, 4300)} uses storage`;
+      const cases: Array<[string, boolean]> = [
+        // The bay all to itself, and one whose middle lights the room next door: its own wall, then one run of a longer wall.
+        [`room id=l ${box(0, 0, 6000, 4000)} USE\n  wall exterior id=bay thickness 200 { ${arc(alone, 1400)} }`, false],
+        [
+          `room id=l ${box(0, -5700, 6000, 7400)} USE\n  ${two}\n  wall exterior id=bay thickness 200 { ${arc(shared, 3000)} }`,
+          true,
+        ],
+        [
+          `room id=l ${box(0, -5700, 6000, 7400)} USE\n  ${two}\n  wall exterior id=bay thickness 200 { ${from} ${arc(shared, 3000)} ${to} }`,
+          true,
+        ],
+      ];
+      for (const [body, placed] of cases) {
+        const source = (use: string) => `plan "P" {\n  ${body.replace("USE", `uses ${use}`)}\n}`;
+        const hint = lint(source("living")).find((d) => d.code === "W_HABITABLE_NO_WINDOW")!.hints![0]!;
+        expect(hint, source("living")).toContain("Add a `window` on wall `bay`");
+        const place = /`bay` \(`at ([\d.]+)%`\)/.exec(hint)?.[1];
+        expect(place !== undefined, source("living")).toBe(placed);
+        const choices = suggestTopology(source("bedroom")).find((s) => s.roomId === "l")!.candidates;
+        expect(choices, source("bedroom")).toHaveLength(1);
+        const at = Number(/^window on bay at ([\d.]+)% /.exec(choices[0]!.insertText)![1]);
+        // Every place from the one to the other lights this room: they are on the same part of the wall.
+        for (let i = 0; i <= 4; i++) {
+          const pct = at + ((Number(place ?? 50) - at) * i) / 4;
+          const pasted = paste(source("living"), `window on bay at ${pct}% width 300`);
+          expect(describe(pasted).windows[0]!.room, pasted).toBe("l");
+        }
+        const fixed = lint(paste(source("living"), choices[0]!.insertText));
+        expect(fixed.filter((d) => d.code === "W_HABITABLE_NO_WINDOW")).toEqual([]);
+      }
+    }
+  }
+});
+
 it("offers a window on the bay itself and no door on its chord", () => {
   const hints = suggestTopology(bay);
   expect(hints.map((h) => h.code)).toEqual(["W_BEDROOM_NO_WINDOW"]);
