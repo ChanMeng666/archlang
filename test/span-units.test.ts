@@ -170,8 +170,10 @@ describe("operand type errors (RM9.769)", () => {
     ['let a = "text" let x = sqrt(«a»)', number, "4", "9"],
     ["let x = len(«1 + 2»)", '"len" expects an array or string but got number', "[]", "[0]"],
     ["let x = 1 + «[2,3]»", "Expected a number but got array", "2", "3"],
+    ["let x = true && «-(1 + 2)»", "Expected a boolean but got number", "true", "false"],
     ["let x = 1 + «!false»", "Expected a number but got boolean", "2", "3"],
     ['let x = 1 + «["2"][0]»', number, "2", "3"],
+    ['let x = 1 + «([["2"]])[0][0]»', number, "2", "3"],
     ["let x = sqrt(«str(4)»)", number, "4", "9"],
     ['let x = 1 + sqrt(2 * («"屋🏠"» + 3))', number, "4", "9"],
     ['let f(n) = 2 * «n» let x = f("2")', number, "2", "3"],
@@ -193,6 +195,17 @@ describe("operand type errors (RM9.769)", () => {
     }
   });
 
+  it("keeps the public operator spans and non-type diagnostics unchanged", () => {
+    const src = plan("let a = -[3][0] let b = 1 / 0 let c = sqrt(-1)");
+    const stmt = parse(src).plan!.body.find((s) => s.kind === "let");
+    if (stmt?.kind !== "let" || stmt.value.t !== "unary" || stmt.value.e.t !== "index") throw new Error("Missing AST");
+    expect(text(src, stmt.value.span!)).toBe("-");
+    expect(text(src, stmt.value.e.span!)).toBe("[0]");
+    const ds = compile(src).diagnostics;
+    expect(text(src, only(ds, "E_DIV_ZERO").span!)).toBe("1 / 0");
+    expect(text(src, only(ds, "E_DOMAIN").span!)).toBe("sqrt(-1)");
+  });
+
   it("preserves short circuiting and checks each independent operand", () => {
     expect(compile(plan('let a = false && "skip" let b = true || "skip"')).errors).toEqual([]);
     const src = plan('let n = "s" + "s"');
@@ -210,7 +223,8 @@ describe("operand type errors (RM9.769)", () => {
       let twice(n) = n * 2
       component box(p) { wall w thickness 100 { (1000,0) (twice(p),0) } }
     }`;
-    const run = (body: string) => compile(src, { world: makeVirtualWorld({ "lib.arch": body }), noCache: true });
+    const run = (body: string, entry = src) =>
+      compile(entry, { world: makeVirtualWorld({ "lib.arch": body }), noCache: true });
     const start = lib.indexOf("n *");
     const d = only(run(lib).diagnostics, "E_TYPE");
     expect(d).toMatchObject({ file: "lib.arch", level: 2, message: number, span: { start, end: start + 1 } });
@@ -219,6 +233,7 @@ describe("operand type errors (RM9.769)", () => {
     expect(json.line).toBeUndefined();
     for (const value of ["100", "200"]) {
       expect(run(lib.slice(0, start) + value + lib.slice(start + 1)).errors).toEqual([]);
+      expect(run(lib, src.replace('"2"', value)).errors).toEqual([]);
     }
   });
 });
