@@ -29,11 +29,13 @@ interface Source {
   wall: RWall;
   written: readonly Point[];
   covered?: [boolean, boolean];
+  thinner?: [Source?, Source?];
   corners: [Source?, Source?];
 }
 
 type End = 0 | 1;
 const ends = [0, 1] as const;
+const OVERRUN_EPS_MM = 1e-6;
 const pointSpan = (s: Source, index: number): Span | undefined => {
   const node = s.entry?.node;
   const p = node?.kind === "wall" && node.points[index];
@@ -92,6 +94,7 @@ export function wallSurvey(
   ownerOf: Map<Diagnostic, Entry>,
 ) {
   const sources = new Map<Entry, Source>();
+  let jointNumber = 0;
   function convert(entries: readonly Entry[], onFailure?: () => void): void {
     chargeSteps(2 * entries.length);
     const runs: MeasuredRun[] = [];
@@ -171,10 +174,19 @@ export function wallSurvey(
       const s = group[i]!;
       const e = s.entry!;
       s.wall.points = axis.points;
-      if (axis.step) s.wall._step = axis.step;
       s.covered = axis.covered;
       if (e.frame) s.written = s.written.map((p) => tp(e.frame!, p));
       for (const k of ends) {
+        const step = axis.thinner?.[k];
+        if (step) {
+          const thin = group[step.run]!;
+          s.thinner ??= [];
+          s.thinner[k] = thin;
+          s.wall._step ??= {};
+          thin.wall._step ??= {};
+          s.wall._step[k ? "end" : "start"] = ++jointNumber;
+          thin.wall._step[step.end ? "end" : "start"] = -jointNumber;
+        }
         const joint = axis.corners[k];
         if (joint) s.corners[k] = group[joint.run];
       }
@@ -337,14 +349,16 @@ function joint(a: Run, b: Run): Witness | undefined {
       // A mitre reaches the other wall along its edge. Only a retained
       // square cap can project beyond that face at a measured step.
       const which = end ? "end" : "start";
-      if (run.s.wall._step?.[which] && (wallEndsOf(run.s.wall)?.[which] || isOpenBoundary(other.s.wall))) continue;
+      const step = run.s.thinner?.[end];
+      if (step && (wallEndsOf(run.s.wall)?.[which] || isOpenBoundary(other.s.wall))) continue;
       const at = run.axis[end];
       const sign = end ? 1 : -1;
-      const reach = sign * dot2(sub2(run.band[end]!, at), run.d);
+      // The retained square cap has a known reach, even at fractional stations.
+      const reach = step ? half : sign * dot2(sub2(run.band[end]!, at), run.d);
       const distance =
         ((other.s.wall.thickness / 2) * Math.sign(rate * sign) - dot2(sub2(at, other.axis[0]), normal)) / (rate * sign);
       const excess = reach - distance;
-      if (!(excess > 0) || (best && best.excess >= excess)) continue;
+      if (!(excess > OVERRUN_EPS_MM) || (best && best.excess >= excess)) continue;
       const side = perp(run.d);
       const cap = [run.band[end]!, run.band[3 - end]!, translated(at, side, -half), translated(at, side, half)];
       if (!touches(cap, other.band)) continue;
@@ -380,7 +394,7 @@ function endpointHint(
   };
   const sign = end ? 1 : -1;
   const common = (p: Point) => `Use ${point(p, run, true)} for both measured endpoints.`;
-  const step = run.s.wall._step?.[end ? "end" : "start"];
+  const step = run.s.thinner?.[end];
   const mate = target === other.index ? 0 : 1;
   if (
     !step &&
@@ -424,12 +438,23 @@ function endpointHint(
     const delta = { x: retreat(run.d.x, other.d.x), y: retreat(run.d.y, other.d.y) };
     return `Move this endpoint to ${point(translated(from, delta, -sign))}.`;
   }
-  // Moving only the thick end would split the joint and expose the thin cap.
-  // Allow for the cap even if the transverse axis also crosses the new station.
-  const trim = grid ? Math.ceil(excess / grid) * grid : excess + (slope || (step && other.d.x && other.d.y) ? 1e-6 : 0);
+  // A perpendicular crossing retains the cap only at the station itself.
+  // Move both ends one drawing increment (or grid step) clear of that axis.
+  // A sloping crossing can still intersect the new station, so allow for the cap.
+  let trim = grid ? Math.ceil(excess / grid) * grid : excess;
+  if (step && dot2(run.d, other.d) === 0) {
+    const pitch = grid || 0.01;
+    trim = Math.min(trim, (1 + Math.floor(OVERRUN_EPS_MM / pitch)) * pitch);
+  } else if (!grid && (slope || step)) trim += OVERRUN_EPS_MM;
   if (trim < length) {
     const p = translated(from, run.d, -sign * trim);
-    return step ? common(p) : `Move this endpoint to ${point(p)}.`;
+    if (step) {
+      const id = step.entry?.idAuthored && step.entry.node.id;
+      // Fall back to thickness for anonymous walls and keep the hint bounded.
+      const name = id && id.length <= 64 ? ` id=${id}` : ` (${fmtMessage(step.wall.thickness)} mm)`;
+      return `Use ${point(p)} for both measured endpoints on this wall and the adjoining thinner wall${name}. Leave the crossing wall in place.`;
+    }
+    return `Move this endpoint to ${point(p)}.`;
   }
   return "Check the corner coordinates. Use a common face vertex or a common centreline joint.";
 }
