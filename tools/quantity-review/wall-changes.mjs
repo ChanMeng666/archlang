@@ -177,10 +177,11 @@ function fieldsOf(a, b) {
 
   const steps = new Set(a.edges.map((e) => e.forward));
   const turned = a.line === b.line && b.edges.length > 0 && !b.edges.every((e) => steps.has(e.forward));
-  const line = ({ points, follows }, way) => ({ ...ends(points), follows: clip(follows), ...(turned && { drawn: way }) });
-  const lines = { field: "line", before: line(a, "one way"), after: line(b, "the other way") };
+  const line = ({ points, follows }) => ({ ...ends(points), follows: clip(follows) });
+  const lines = { field: "line", before: line(a), after: line(b) };
+  const startsSame = JSON.stringify(a.points) === JSON.stringify(b.points);
   if (a.line !== b.line) out.value.push(lines);
-  else if (turned || a.follows !== b.follows) out.basis.push(lines);
+  else if (!startsSame || a.follows !== b.follows) out.basis.push(lines);
   else out.same.push("line");
 
   // `retaining left` is read along the wall, so a wall drawn from its other end names the other side.
@@ -215,10 +216,7 @@ const clipped = (rows) =>
       : {
           ...row,
           ...Object.fromEntries(
-            ["before", "after"].map((s) => [
-              s,
-              row[s].written ? { ...row[s], written: clip(row[s].written) } : row[s],
-            ]),
+            ["before", "after"].map((s) => [s, row[s].written ? { ...row[s], written: clip(row[s].written) } : row[s]]),
           ),
         },
   );
@@ -272,7 +270,8 @@ function pair(before, after, { identical, sameProject }) {
     const linked = new Set();
     const link = (test) => {
       const found = [];
-      for (const a of left) for (const b of right) if (!linked.has(a) && !linked.has(b) && test(a, b)) found.push([a, b]);
+      for (const a of left)
+        for (const b of right) if (!linked.has(a) && !linked.has(b) && test(a, b)) found.push([a, b]);
       for (const wall of found.flat()) linked.add(wall);
       links.push(...found);
     };
@@ -384,7 +383,16 @@ export function compareReadings(a, b, coverage, { identical = false } = {}) {
 }
 
 // What `impact` leaves out of a storey and this script does not read either.
-const readHere = ["category", "demolished", "height", "load_bearing", "material", "retaining", "status", "within_tolerance"];
+const readHere = [
+  "category",
+  "demolished",
+  "height",
+  "load_bearing",
+  "material",
+  "retaining",
+  "status",
+  "within_tolerance",
+];
 const notRead = (coverage) =>
   [...new Set([coverage.elements, coverage.other_storeys].flatMap((part) => part?.not_read ?? []))]
     .filter((name) => !readHere.includes(name.replace(/^wall\./, "")))

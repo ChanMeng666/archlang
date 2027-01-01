@@ -1020,6 +1020,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/tools-host-side.test.ts` — The offline host-side replay checks a door's directed wall, opening and panel against hand measurements. Imports `src/index.ts`.
 - `test/tools-mask-to-plan.test.ts` — The mask-to-plan recipe (card G3, `docs/import.md`), held without Python: the committed outputs of `tools/mask-to-plan/` on its worked example. Imports `src/index.ts`.
 - `test/tools-plan-to-geojson.test.ts` — The converter recipe (`tools/plan-to-geojson/`, language reference § Convert Plan JSON to another format): the committed example is what the two commands write, the output keeps the rules of RFC 7946, and the script's... Imports `src/geometry/arc.ts`, `src/index.ts`.
+- `test/tools-quantity-review-wall-changes.test.ts` — Two drafts with the same plan (AF138): which walls to check again for height and remodel status, and when a wall has no proven counterpart. Imports `src/index.ts`.
 - `test/tools-quantity-review.test.ts` — Two traced records that draw the same plan (AF137): which window follows the wall, and when that stays pending. Imports `src/index.ts`.
 - `test/tools-receiver.test.ts` — AF41: two npm releases of the same kitchen, a bill of pieces, a door order and a Python handoff. Imports `src/index.ts`.
 - `test/tools-remodel.test.ts` — The remodel reconciliation recipe (`tools/remodel/`, card RM9.217): the commands its README gives a reader still pass on the plans in the repository, and the redirected report is JSON whose figures are the README's.

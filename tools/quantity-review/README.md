@@ -5,6 +5,8 @@ wall. The other measures it from the west end. The drawings are identical until 
 grows. This offline example reads the reason from each record and leaves it pending when the
 record gives none.
 
+A second example lists [the walls to check again when the plan did not change](#the-plan-is-the-same-what-about-the-walls).
+
 From the repository root with workspace dependencies installed, run
 
 ```sh
@@ -101,3 +103,56 @@ chain. It covers one rectangular room with four straight walls, windows and barn
 not read PDFs, guess a constraint or write back to the host. The [tests](../../test/tools-quantity-review.test.ts)
 repeat the mapping on every side, with the wall drawn both ways, and inside turned and mirrored
 components.
+
+## The plan is the same. What about the walls?
+
+A floor plan is a horizontal cut, so it draws the same whatever the wall height. Raise one wall
+from 2700 to 3000 mm and `impact` lists no change. Its `coverage` says why: it does not read
+`wall.height` or `wall.status`. The figure measured from that wall still has to be checked again.
+
+```sh
+node tools/quantity-review/wall-changes.mjs tools/quantity-review/north-2700.arch tools/quantity-review/north-3000.arch
+```
+
+The command prints JSON and writes no files. Here `impactChanged` is 0 and the row for the ground
+floor's `north` has a height of 2700 before, 3000 after and a `deltaMm` of 300. It exits 0 when
+both drafts were read, whatever changed, and 1 when one was not.
+
+Each row pairs walls of one storey and sorts what it read about them.
+
+| List | Meaning |
+| --- | --- |
+| `value` | The height, remodel status, category, thickness, hatch, line or mark is different |
+| `basis` | The value is the same and is written another way, such as a wall's own `height 3000` against one from its storey |
+| `same` | The value and the way it is written are both the same |
+| `unknown` | One or both drafts do not say |
+
+A wall with no `height` of its own takes its storey's, then the plan's. When none is written the
+height is null, not 3000. `previewMm` shows the default that a 3D preview would stand the wall at.
+Going from a written 3000 to nothing is therefore listed under `basis`, and from 2700 to nothing
+under `unknown`. A wall with no `status` is `existing`, as the language defines it.
+
+### Which wall is it?
+
+| `match` | When | What to do |
+| --- | --- | --- |
+| `matched` | The same storey, component instance and typed id. A generated name such as `partition_2` also needs the same line, with no other wall on it | Read the lists |
+| `candidate` | One wall fits by its line or its generated name | Confirm it before reusing an earlier check |
+| `split`, `merged` | The pieces fill the other draft's wall exactly | Confirm it, even if one piece kept the id |
+| `ambiguous` | Several walls fit equally well, or walls exchanged names | Decide by hand |
+| `only before`, `only after` | Nothing fits | Look for it, or treat it as added or removed |
+
+Two plans with different names give candidates only. The script cannot tell a wall that was
+deleted and drawn again under the same id from the original.
+
+`wallsUnchanged` is true only when both drafts were read on every storey, every wall is matched
+and nothing is left in `value`, `basis` or `unknown`. The one exception is a height missing from both
+drafts. It does not make the result false but stays listed under `unknown`. `gaps` names a draft that does not compile, a storey only one draft has or one
+that was not compared. `notRead` names what nobody compared: the storey's own `height`, `clear`
+and `slab`, and the wall's construction. A hatch is a drawing pattern, so a brick hatch does not
+say the wall is brick.
+
+Each draft is one file of up to 65,536 characters, 1000 walls and 4000 wall points, with no
+`import`. A name may have 128 characters. Past a limit the whole draft is unread. The
+[tests](../../test/tools-quantity-review-wall-changes.test.ts) also compare every pair with the
+drafts exchanged.
