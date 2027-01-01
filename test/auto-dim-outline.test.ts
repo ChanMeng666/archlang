@@ -122,6 +122,31 @@ it("measures each storey's imported projection in its own frame", () => {
   for (const page of out.pages!) checkOverall(page.scene);
 });
 
+it("leaves a detached slope off a shell with a window", () => {
+  const room = `room at (0,0) size 6000x4000 label "厅"
+    wall id=s exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+    window on s at 2300 width 1200`;
+  checkOverall(drawing(room));
+  for (const slope of ["(3400,-2000) (5900,-1900)", "(3400,-2000) (3401,-1900)"]) {
+    expect(figures(drawing(`${room}
+      wall exterior thickness 200 { ${slope} }`))).toEqual(["6200", "4200"]);
+  }
+});
+
+it("keeps a sloped corner through all frames, an extra vertex and a cut", () => {
+  for (const angle of [0, 90, 180, 270]) {
+    for (const mirror of ["", "mirror x"]) {
+      const body = slant.replace("wall exterior", "wall id=n exterior").replace("(4000,0)", "(2000,0) (4000,0)");
+      checkOverall(drawing(`component wing() {
+        ${body}
+        ${onSlant}
+        window on n at 3000 width 900
+      }
+      place wing() as w at (15000.25,8000.5) rotate ${angle} ${mirror}`));
+    }
+  }
+});
+
 const round = 'room circle at (3000,1500) radius 750.5 label "厅"';
 const shell = "wall exterior thickness 200 { (0,0) (6000,0) arc (6000,3000) radius 1500.5 cw (0,3000) close }";
 const chamfer = `wall exterior thickness 200 {

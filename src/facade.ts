@@ -67,7 +67,7 @@ export interface SideGeom {
   line: number | null;
   /** Half the hosting wall's thickness (0 without one). */
   half: number;
-  /** Along-axis outer extent (the two outer corners), always lo < hi. */
+  /** Chain limits. At a straight corner an opening pier stops there even beside a bay. */
   lo: number;
   hi: number;
   /** A curved face the chain reaches beyond the straight outline. */
@@ -90,6 +90,8 @@ export interface ProfileSeg {
   hi: number;
   a0: number;
   c0: number;
+  c1: number;
+  half: number;
   faceOff: number;
   m: number;
   /** The segment's two DRAWN faces, each `[along, cross]` of one end then the other: the
@@ -106,7 +108,7 @@ export interface FacadeProfile {
   /** Along-spans (`[lo,hi]`, full wall band incl. the bulge) covered by an `arc` edge. */
   curves: ProfileCurve[];
   /** The horizontal pass collects exterior bands for both axes. */
-  rings: [edges: EdgeLoop, allowance: number][];
+  rings: EdgeLoop[];
   split: Set<EdgeLoop>;
   /** An open seam left an end of this axis unresolved. */
   uncertain?: boolean;
@@ -150,11 +152,8 @@ export function facadeProfile(walls: readonly RWall[], axis: "h" | "v"): FacadeP
     // Retain the actual outer arc faces once. Where the author split a
     // drum across walls, the two directed faces continue across the seams.
     if (axis === "h" && outer && w.arcs && w.category === "exterior") {
-      // Where the arc itself is already the room boundary, a mixed shell
-      // retains the authored apse or bay convention. A drum has no straight facade.
-      const drum = f.segs!.every((s) => s.arc);
-      if (hole) profile.rings.push([outer, drum ? 0 : w.thickness / 2]);
-      else if (drum) {
+      if (hole) profile.rings.push(outer);
+      else if (f.segs!.every((s) => s.arc)) {
         // Only runs meeting at an authored endpoint can share a seam.
         // Independent open arcs elsewhere leave the room spans alone.
         for (const p of [f.segs![0]!.a, f.segs!.at(-1)!.b]) {
@@ -182,6 +181,8 @@ export function facadeProfile(walls: readonly RWall[], axis: "h" | "v"): FacadeP
         hi: Math.max(a0, a0 + dAl),
         a0,
         c0: crossOf(s.a),
+        c1: crossOf(s.b),
+        half: s.thickness / 2,
         faceOff: (s.thickness / 2) * Math.sqrt(1 + m * m),
         m,
         // A straight segment's faces are lines.
@@ -507,30 +508,15 @@ export function probeSide(walls: RWall[], ext: Bounds, side: Side): { line: numb
 }
 
 /**
- * Keep the midpoint host for openings. A parallel run can extend the outer face where
- * its band meets the measured edge over a positive length. Allow for room vertices
- * snapping across the band, as for balcony rails.
+ * The midpoint probe locates openings. Measure the shell on its own faces.
+ * In a wall-only plan even the cap of a perpendicular run can set the end.
+ * At a room, a parallel wall has to overlap the edge and reach it, allowing
+ * for snapping an inner face within the host half-width or the drawing
+ * tolerance. A slope can meet the edge at a single vertex. Take its
+ * actual mitre, including the part past that vertex.
  *
- * When {@link probeSide} found no wall line, use the outermost wall face across the
- * measured extent, never inboard of the extent edge `base` itself.
- *
- * The probe can miss both legs of a stepped facade when they straddle the
- * bounding-box midpoint. Falling back to the extent edge — the ROOM boundary, a wall
- * thickness or more inside the outermost leg — would offset every chain on that side
- * from a line inside the wall, landing the innermost chain on the outer leg's face. Reading the outline puts the baseline where the building
- * actually ends.
- *
- * In this fallback a segment takes part when its centreline reaches into `[lo,hi]`. It is then
- * read on its own two DRAWN faces ({@link ProfileSeg.faces}), each clipped to the span and
- * evaluated at the clipped ends, ON the face: a straight face's cross coordinate is linear along
- * it, so its extremes are there. Only a segment's own faces count, so how walls are grouped into
- * statements, and where a run has a vertex, change nothing. The span is widened by the mitre
- * limit (`reach`), because the measured span is in centreline (or room) terms and a corner's
- * mitre stands up to that far beyond its vertex; an axis-parallel face reads `c0 ± h` wherever
- * it is clipped, so an orthogonal plan reads exactly what it always did. The face LINE is never
- * extended past the wall's end: exact only for an infinite line, on a wall nearly perpendicular
- * to the axis it landed metres away (RM9.37). A curve contributes nothing (its face is not a
- * line); `base` still bounds the answer from inside.
+ * Without a host, keep clipping runs that extend beyond the rooms to the
+ * measured span. A garden wall can continue far beyond the building.
  */
 function outlineOuter(
   profile: FacadeProfile,
@@ -538,18 +524,30 @@ function outlineOuter(
   ext: Bounds,
   probe: ReturnType<typeof probeSide>,
   grid: number,
+  hasRooms: boolean,
 ): number {
   const out = SIDE_OUT[side];
   const base = sideLines(ext)[side];
   const [lo, hi] = sideSpan(ext, SIDE_AXIS[side]);
-  let best = probe ? out * probe.line + probe.half : out * base;
+  let best = probe && hasRooms ? out * probe.line + probe.half : out * base;
   for (const s of profile.segs) {
-    if (probe) {
-      if (s.m !== 0 || Math.abs(s.c0 - base) > s.faceOff + Math.max(1, Math.min(grid / 2, s.faceOff))) continue;
-      if (Math.min(hi, s.hi) - Math.max(lo, s.lo) > CONTACT_EPS) best = Math.max(best, out * s.c0 + s.faceOff);
-      continue;
+    if (probe && hasRooms) {
+      if (Math.min(hi, s.hi) - Math.max(lo, s.lo) <= CONTACT_EPS) continue;
+      const snap = Math.max(1, Math.min(grid / 2, s.half, probe.half));
+      const end = Math.max(out * s.c0, out * s.c1);
+      if (Math.abs(end - out * base) > s.half + snap + CONTACT_EPS) continue;
+      if (s.m === 0) {
+        best = Math.max(best, end + s.faceOff);
+        continue;
+      }
     }
+    const whole = !hasRooms || (s.lo >= lo - CONTACT_EPS && s.hi <= hi + CONTACT_EPS);
+    if (probe && !whole) continue;
     for (const [a1, c1, a2, c2] of s.faces) {
+      if (whole) {
+        best = Math.max(best, out * c1!, out * c2!);
+        continue;
+      }
       const u = Math.max(lo, Math.min(a1!, a2!));
       const w = Math.min(hi, Math.max(a1!, a2!));
       if (u <= w)
@@ -570,28 +568,30 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
   const base = sideLines(ext);
   const o = { ...base };
   const contact: Partial<Record<Side, Point>> = {};
-  const missed = SIDES.filter((s) => {
+  const hasRooms = ir.elements.some((e) => e.kind === "room");
+  for (const s of SIDES) {
     probes[s] = probeSide(ir.walls, ext, s);
-    o[s] = outlineOuter(profiles[SIDE_AXIS[s]], s, ext, probes[s], ir.grid);
-    return !probes[s] && o[s] === base[s];
-  });
+    o[s] = outlineOuter(profiles[SIDE_AXIS[s]], s, ext, probes[s], ir.grid, hasRooms);
+  }
+  // An opening on a straight facade still measures to its corner.
+  // The overall and walls chains reach the outermost face of the bay.
+  const corners = { ...o };
   if (
-    (ir.autoDims === "overall" || ir.autoDims === "all") &&
+    (ir.autoDims === "overall" || ir.autoDims === "all" || ir.autoDims === "walls") &&
     (h.segs.length || v.segs.length) &&
-    missed.length &&
     (h.rings.length || h.split.size)
   ) {
-    // A side can belong to several rooms. A straight side chosen by
-    // arcRoomSides may also be inside the room's true extent. In that
-    // case a detached ring cannot supply the missing end.
+    // Only a ring containing part of a room on the measured side can
+    // extend that end. A chamfer can supply a straight face there while
+    // the arc still projects beyond it.
     const rooms = roomsOf(ir).map(
-      (r) => [roomExtent(r), roomEdges(r).flatMap((e) => [edgeStart(e), edgeMid(e)])] as const,
+      (r) => [arcRoomSides(r), roomEdges(r).flatMap((e) => [edgeStart(e), edgeMid(e)])] as const,
     );
     const sidesFor = (edges: EdgeLoop) => {
-      if (!rooms.length) return missed;
+      if (!rooms.length) return SIDES;
       const box = loopBBox(edges);
       const inside = rooms.filter(([b, points]) => boxesMeet(b, box) && points.some((p) => loopWinding(edges, p)));
-      return missed.filter((s) => inside.some(([b]) => Math.abs(sideLines(b)[s] - base[s]) <= 1e-9));
+      return SIDES.filter((s) => inside.some(([b]) => Math.abs(sideLines(b)[s] - base[s]) <= 1e-9));
     };
     const gaps = new Set<Side>();
     if (h.split.size) {
@@ -603,14 +603,14 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
           ? chainLoops(faces, pointKey)
           : faces.map((e) => ({ edges: [e] as EdgeLoop, closed: false }));
       for (const { edges, closed } of runs) {
-        if (closed) h.rings.push([edges, 0]);
+        if (closed) h.rings.push(edges);
         else {
           edges.push({ t: "line", a: edgeEnd(edges.at(-1)!), b: edgeStart(edges[0]!) });
           for (const s of sidesFor(edges)) gaps.add(s);
         }
       }
     }
-    for (const [edges, allowance] of h.rings) {
+    for (const edges of h.rings) {
       const sides = sidesFor(edges);
       if (!sides.length) continue;
       for (const e of edges)
@@ -618,13 +618,16 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
           for (const p of arcExtremes(e.arc))
             for (const s of sides) {
               const at = p[crossKey(s)];
-              if (SIDE_OUT[s] * (at - base[s]) > allowance + 1e-9 && SIDE_OUT[s] * (at - o[s]) > 0) {
+              if (SIDE_OUT[s] * (at - o[s]) > 1e-9) {
                 o[s] = at;
+                if (!probes[s] || ir.autoDims !== "all") corners[s] = at;
                 contact[s] = p;
               }
             }
     }
-    for (const s of gaps) if (!contact[s]) (SIDE_AXIS[s] === "h" ? v : h).uncertain = true;
+    for (const s of gaps) {
+      if (!contact[s] && !probes[s] && o[s] === base[s]) (SIDE_AXIS[s] === "h" ? v : h).uncertain = true;
+    }
   }
   const mk = (side: Side, lo: Side, hi: Side, sign: 1 | -1): SideGeom => ({
     axis: SIDE_AXIS[side],
@@ -635,8 +638,8 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
     outer: o[side],
     line: probes[side]?.line ?? null,
     half: probes[side]?.half ?? 0,
-    lo: o[lo],
-    hi: o[hi],
+    lo: corners[lo],
+    hi: corners[hi],
     sign,
   });
   return {
@@ -775,6 +778,7 @@ function meetsAcrossWidth(g: SideGeom, v: number, half: number, end: number, lin
  * undimensioned.
  */
 export function wallChainTicks(walls: readonly RWall[], g: SideGeom): number[] | null {
+  if (g.profile.uncertain) return null;
   const met = wallsMeetingFacade(walls, g);
   if (met.length === 0) return null;
   const ticks = [g.lo, g.hi];
