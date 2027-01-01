@@ -187,7 +187,9 @@ Give the assistant these rules with the edit request:
 - Before writing, run `archlang impact` with `--lock` on every id the request did not name.
 - After writing, run `archlang validate plan.arch --strict` and report the `impact` result.
 - To make sure it edits the revision you meant, pass `--expected-hash <sha256>` to `fix`, `repair` or
-  `finish`; the hash is the `source_hash` of a `--json` run. A file that changed in between is
+  `finish`; the hash is the `source_hash` that `archlang fmt plan.arch --json` prints without writing
+  the file. `fix`, `repair` and `finish` print it too; `validate`, `lint`, `describe` and `compile` do
+  not. A file that changed in between is
   refused with `E_STALE_SOURCE` and exit `4`.
 
 ## Storeys that must line up

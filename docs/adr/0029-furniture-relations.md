@@ -50,6 +50,7 @@ lint, never solved.** Nothing here searches, and every case with no single answe
       [size WxH] [label "…"]
       [rotate 0|90|180|270 | facing <id>]
       [clear front <mm> [<allow>]…] [clear sides <mm> [<allow>]… | [clear left <mm> [<allow>]…] [clear right <mm> [<allow>]…]]
+      [clear corners [<allow>]…]
       [in <room>]
 
     <allow> = allow <kind> [within <mm>]
@@ -223,6 +224,30 @@ strip twice. The code is `W_FURN_CLEAR_SIDES`; on a piece whose left is not the 
 `left of` and `right of` stay refused (Alternatives): they need the target's frame, and this needs only the piece's
 own, as `front` does.
 
+*Amended 2027-01-01:* `clear corners` asks for the rectangle where the written `front` meets each written side, as
+deep as that side one way and as the front the other. The strips stop at the footprint's own edges, so a chair
+just beyond the foot and to the side stood in neither of them. It takes no depth, since a second copy of a number
+can disagree with the first, and without `clear front` and a side it is `E_FURN_CLEAR`. Nothing has it by default.
+There is none at the head, because there is no `clear back`.
+
+What is reported is the **shortest straight move that clears the rectangle**, out past the side's depth or ahead
+past the front's, both read for the same obstacle; a move one way keeps an obstacle within the other depth, so it
+is read whole along the move and not by the part inside. Obstacles are those of the strips, and a touch leaves
+it clear. It is a rectangle and not a quarter circle, so it joins the two strips without a step. The code is
+`W_FURN_CLEAR_SIDES`, once for a piece, for the worse corner, and a hint gives the direction, because only that one
+is enough. An obstacle the front or side warning of the same piece names is not named again. The
+hint says to move a piece only when an edit of that one statement does it and the piece is clear where it would
+stand. Its whole footprint stays in the room that holds it, off every other piece and out of every zone someone keeps
+clear, its own included; in a wall by at most the 30 mm `W_FURNITURE_WALL_COLLISION` also lets pass. No `facing` has to
+turn, and no `keep` measures the piece. A piece in a placed component is moved in the component's own frame, and the
+hint names the component. Where a statement draws the piece more than once (a component placed twice, a `for`, a
+storey repeated) no move is offered. Without a move the hint gives the distance and the direction on the page alone.
+It never says to move a wall, a door or a column.
+
+`clear corners allow <kind>` lets a kind stand there. An `allow` belongs to the zone it follows, so one on `front` or a
+side does not reach a corner, nor the reverse: joined, they would let a side's `allow chair` hide a chair in the
+corner. `within` is an error there, as on `front`, since the rectangle starts where the piece ends.
+
 ### 5. Facts
 
 `describe()`'s `furniture[]` row gains, each only when declared, so every other row is unchanged:
@@ -238,9 +263,11 @@ own, as `front` does.
   read (as a room's `adjacent_omitted`); `measured` is then the depth to everything else. A zone with
   an `allow` lists up to 50 ids of pieces let in that stand nearer than `measured`, once each in
   source order, in `allowed`. The list may be shorter if it reaches its work limit.
-  `allowed_omitted` counts any remaining qualifying ids.
+  `allowed_omitted` counts any remaining qualifying ids. With `clear corners` the key `corners` holds
+  `{ left?, right? }`, each `{ side, front, short }`, where `short` is the move above and 0 is clear. A corner the
+  step budget did not reach is absent, `allowed` and `allowed_omitted` list what `allow` let in, and `corners_omitted` gives the `reason`.
 
-Plan JSON gains `against_edge`, `facing`, `clear_front`, `clear_sides`, `clear_left`, `clear_right` and `clear_allow` on `FurnitureJson`,
+Plan JSON gains `against_edge`, `facing`, `clear_front`, `clear_sides`, `clear_left`, `clear_right`, `clear_corners` and `clear_allow` on `FurnitureJson`,
 additive, and round-trips them; a payload with `facing` re-emits `facing <id>` and not its
 resolved `rotate`.
 
@@ -249,7 +276,7 @@ resolved `rotate`.
 | Code | When | Default |
 |---|---|---|
 | `W_FURN_CLEAR_FRONT` | a declared `clear front` measures short | on (declared only) |
-| `W_FURN_CLEAR_SIDES` | a declared `clear sides` measures short on either side, or a `clear left` or `clear right` on its own | on (declared only) |
+| `W_FURN_CLEAR_SIDES` | a declared `clear sides` measures short on either side, a `clear left` or `clear right` on its own, or a `clear corners` rectangle that is not free | on (declared only) |
 | `W_SEAT_FACING_AWAY` | undeclared: a seat with a table or desk within 600 mm whose front ray enters no table or desk within 600 mm | on |
 
 Messages name things as a person would ("The wardrobe in Bedroom 2 needs 600 mm clear in front;
@@ -307,7 +334,7 @@ is explained one by one and a real defect is fixed, never blessed.
 | `E_FACING_CONFLICT` | `Furniture "<id>" states its turn twice, by facing and by rotate (or by against); keep one` |
 | `E_FACING_SYMMETRIC` | `A <category> has no front, so it cannot face anything; drop facing` |
 | `E_FACING_TRANSPOSED` | `Facing "<t>" puts the back of <category> "<id>" on its short side; write size <h>x<w>` |
-| `E_FURN_CLEAR` | `clear <zone> needs a positive depth in mm, or is written twice`; `clear sides` stands beside `clear left` or `clear right`; an `allow` names a kind twice, or `any`, `door`, `wall` or `column`, or its `within` is not positive, is too large or is on `clear front` |
+| `E_FURN_CLEAR` | `clear <zone> needs a positive depth in mm, or is written twice`; `clear sides` stands beside `clear left` or `clear right`; `clear corners` stands without `clear front` and a side; an `allow` names a kind twice, or `any`, `door`, `wall` or `column`, or its `within` is not positive, is too large or is on `clear front` |
 | `E_FURN_AGAINST` (reused) | the §2 cases, each naming the room edge |
 
 Each has a catalogue entry in `src/error-catalog.ts` with an executed example, a span on the
