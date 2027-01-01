@@ -71,7 +71,7 @@ describe("W_ACCESSIBLE_WC_SIDE_WALL: a pan of exactly twice the figure", () => {
 });
 
 describe("limits the pages state", () => {
-  const cause = (code: keyof typeof ERROR_CATALOG): string => ERROR_CATALOG[code].cause;
+  const cause = (code: keyof typeof ERROR_CATALOG): string => ERROR_CATALOG[code]!.cause;
 
   it("W_CONNECTOR_AMBIGUOUS measures each room's cover from 50 mm inside the jamb", () => {
     const door = (x: number): string =>
@@ -134,7 +134,7 @@ describe("limits the pages state", () => {
       for (const edge of ["sideways", "west"]) expect(codes(kind, edge)).toEqual(["E_PARSE"]);
     expect(codes("deck", "top")).toContain("E_OUTDOOR_RAIL");
     expect(codes("balcony", "top")).toEqual([]);
-    expect(ERROR_CATALOG.E_OUTDOOR_RAIL.message).not.toContain("unknown");
+    expect(ERROR_CATALOG.E_OUTDOOR_RAIL!.message).not.toContain("unknown");
   });
 
   it("rooms are adjacent across up to 200 mm, whatever stands between them", () => {
@@ -185,7 +185,7 @@ describe("limits the pages state", () => {
       const src = readFileSync(`examples/${name}.arch`, "utf8");
       const edited = src.replace(`let T = ${was} `, `let T = ${now} `);
       expect(edited).not.toBe(src);
-      expect(JSON.stringify(impact(src, edited)), name).toContain("unexplained");
+      expect(JSON.stringify(impact(src, edited)), name).toContain(`"why":[],"root":"unexplained"`);
     }
   });
 });
