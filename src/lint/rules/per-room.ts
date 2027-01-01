@@ -679,7 +679,7 @@ export const perRoomRules: LintRule = {
       }
 
       // A bedroom needs natural light / egress.
-      if (isBedroom(r) && roomHasWindow(ctx, r) === false) {
+      if (isBedroom(r) && roomHasWindow(ctx, r, ["W_BEDROOM_NO_WINDOW"]) === false) {
         out.push({
           severity: "warning",
           code: "W_BEDROOM_NO_WINDOW",

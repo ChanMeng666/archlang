@@ -166,6 +166,25 @@ window id=pane at (3000,0) width 1200 wall n
         });
   });
 
+  it("the schedule names both rooms of a gap the window is centred on, and no other pair on one side", () => {
+    const left = room("b", 0, 0, 2950, 3000, "uses living");
+    const right = (tail: string) => room("c", 3050, 0, 2950, 3000, tail);
+    for (const [other, x, want] of [
+      [right("uses living"), 3000, "b / c"],
+      [right("uses living"), 3000.5, "b / c"], // within 1 mm of the same length
+      [right("uses living"), 2999, "b"],
+      [right("uses living"), 3040, "c"],
+      [right('label "天井"'), 3000, "b"],
+    ] as const)
+      everywhere((frame, reversed) => {
+        const shape = { ...beside(x, 900, 200, [left, other]), walls: [facade("exterior", 200)] };
+        const src = write(shape, frame, reversed, "schedule openings");
+        const named = cell(src).split(" / ").sort().join(" / ");
+        expect(named).toBe(want);
+        expect(named).toContain(describePlan(src).windows[0]!.room);
+      });
+  });
+
   it("the schedule keeps the order the rooms are written in", () => {
     const living = room("living", 0, 0, 6000, 3000, 'label "Living"');
     const bath = room("bath", 0, -3000, 6000, 3000, 'label "Bath"');

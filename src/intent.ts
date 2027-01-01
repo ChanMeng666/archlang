@@ -1339,10 +1339,13 @@ function checkRoomWindows(
     };
   }
   // Past the step count a storey's windows have no rooms, which is not a count of none.
-  chargeSteps(assigned.length);
-  const wanted = new Set(assigned);
-  const unread = storeysOf(summary).some((s, k) => light?.[k]?.stop && s.rooms.some((r) => wanted.has(r)));
-  if (unread) return { predicate: p, pass: false, unread: true, detail: INTENT_BUDGET };
+  // Nothing is charged where every storey was read, so the matching keeps the steps it always had.
+  if (light?.some((s) => s.stop)) {
+    chargeSteps(assigned.length);
+    const wanted = new Set(assigned);
+    const unread = storeysOf(summary).some((s, k) => light[k]?.stop && s.rooms.some((r) => wanted.has(r)));
+    if (unread) return { predicate: p, pass: false, unread: true, detail: INTENT_BUDGET };
+  }
   // By element: one window, glazed door or roof window may light two rooms of the concept.
   const found = tally(assigned, windowOffers(assigned, summary, letter, light));
   const pass = missBy(p, found) === 0;

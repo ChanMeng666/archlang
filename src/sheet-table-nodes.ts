@@ -33,7 +33,7 @@ import {
   type TagFrame,
 } from "./opening-schedule.js";
 import type { LabelGroup } from "./label-placement.js";
-import { connectorConnection, EXTERIOR_NODE, isOnHost } from "./analyze/connectors.js";
+import { connectorConnection, connectorFaces, EXTERIOR_NODE, isOnHost } from "./analyze/connectors.js";
 import { fronts, frontage, mainRoom } from "./analyze/frontage.js";
 import { charge } from "./analyze/ring-charge.js";
 import { DEFAULT_TOL } from "./analyze/rooms.js";
@@ -717,7 +717,8 @@ export function openingRows(elements: readonly ResolvedElement[], text: SheetTex
   const { doors, windows } = taggable(elements);
   const { roomRects, named } = cellNamer(elements, text);
   // Only door rows name the exterior. A window's row names the room `describe()` gives it (`mainRoom`) and the
-  // room across the wall, chosen the same way, in the order the rooms are written in.
+  // room across the wall, chosen the same way, in the order the rooms are written in. Centred on a gap between
+  // two rooms that take the same length of it, with none across, it names both: neither holds its centre.
   const rooms = elements.filter((e): e is RRoom => e.kind === "room");
   const openAirRooms = new Set(rooms.filter((r) => openAir(r, "daylight")).map((r) => r.id));
   const main = (w: RWindow, ids: readonly string[]) =>
@@ -731,11 +732,21 @@ export function openingRows(elements: readonly ResolvedElement[], text: SheetTex
     }
     if (first === undefined) return [];
     const [minus, plus] = frontage(w, roomRects, DEFAULT_TOL);
-    const across = (minus.get(first) ?? 0) > (plus.get(first) ?? 0) ? plus : minus;
-    const second = main(
+    const [near, across, k] = (minus.get(first) ?? 0) > (plus.get(first) ?? 0) ? [minus, plus, 0] : [plus, minus, 1];
+    let second = main(
       w,
       served.filter((id) => across.has(id)),
     );
+    if (second === undefined) {
+      const even = served.filter(
+        (id) =>
+          id !== first &&
+          openAirRooms.has(id) === openAirRooms.has(first) &&
+          Math.abs((near.get(id) ?? 0) - near.get(first)!) <= 1,
+      );
+      if (even.length > 0 && connectorFaces(w, roomRects, charge, DEFAULT_TOL)![k]!.holders.length === 0)
+        second = main(w, even);
+    }
     return served.filter((id) => id === first || id === second);
   };
   // Past the step count no window of the storey has a room, as in `describe()`.

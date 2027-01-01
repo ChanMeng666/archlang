@@ -227,7 +227,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   on that room's own stretch of wall. `windows[].room` in `describe` no longer depends on the order the
   rooms are written in. For a window between an indoor room and a terrace, it names the indoor room.
   The door and window schedule follows the same rule. It names the room `describe` does and, on a wall
-  between two rooms, the one across it.
+  between two rooms, the one across it. For a window centred on a gap between two rooms, it
+  names both.
 - Reading which rooms the windows light now has a step limit. Past it, `windows[].room_omitted` gives the
   reason and `describe --room` keeps those windows, `lint` lists the rooms whose daylight it did not judge, a
   brief's `windows` reports `E_INTENT_UNMEASURED`, and the schedule prints `-` for each window.
