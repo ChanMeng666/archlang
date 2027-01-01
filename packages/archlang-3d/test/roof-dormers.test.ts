@@ -21,6 +21,9 @@ import { buildScene3D } from "../src/scene3d/build.js";
 import { DormerAllowance, dormerWork, MAX_DORMER_WORK } from "../src/scene3d/dormers.js";
 import { WORLD } from "./corpus.js";
 import { inside } from "./probe.js";
+import { checkDormerPreflight } from "../../../test/helpers/dormer-preflight.js";
+
+checkDormerPreflight();
 
 const tan = (deg: number): number => Math.tan((deg * Math.PI) / 180);
 const GABLE = "roof overhang 500 wall shell ridge x pitch 40 eaves 1720 ceiling 1500";

@@ -34,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   If a partition ended on the part of the thick wall that used to extend past the step,
   it may now leave a gap that joins two rooms inferred from the surrounding walls, so
   extend the partition to meet the thinner wall.
+- Embedded drawings load less JavaScript up front. The player downloads support for dormers and measurements
+  to door or window jambs when a plan needs it.
 
 ### Fixed
 

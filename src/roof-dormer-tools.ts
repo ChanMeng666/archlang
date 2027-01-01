@@ -1,0 +1,31 @@
+/**
+ * Shared profile arithmetic for roof construction and the exterior reader.
+ * This private build entry also keeps the ordinary wall and height calculations
+ * in their own chunks when the playground defers dormer construction.
+ */
+import type { RRoofSurface } from "./ir.js";
+export { halfWidths } from "./roof-ring.js";
+export { heightRangeDiagnostic, isDrawableHeight } from "./datum.js";
+
+/** Float noise on a coordinate or a height, mm. */
+export const NOISE = 1e-6;
+
+/** One stretch of a height profile across the ridge: `z0` high at `c0`, `z1` at `c1`, `c0 < c1`. */
+interface Reach {
+  c0: number;
+  c1: number;
+  z0: number;
+  z1: number;
+}
+
+export type Axis = "x" | "y";
+
+/** A rectangular patch as a profile along the axis its height varies on. */
+export function reachOf(s: RRoofSurface, c: Axis): Reach {
+  const [a, b] = [s.ring[0]!, s.ring[2]!];
+  return { c0: a[c], c1: b[c], z0: s.z[0]!, z1: s.z[2]! };
+}
+
+/** The height at `c`, exactly the patch's own at its two ends. */
+export const on = ({ c0, c1, z0, z1 }: Reach, c: number): number =>
+  c === c0 || z0 === z1 ? z0 : c === c1 ? z1 : z0 + ((z1 - z0) * (c - c0)) / (c1 - c0);

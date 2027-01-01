@@ -78,6 +78,8 @@
     "!dist/keep-measures-path.js.map",
     "!dist/opening-measure.js",
     "!dist/opening-measure.js.map",
+    "!dist/roof-dormer-tools.js",
+    "!dist/roof-dormer-tools.js.map",
     "examples",
     "spec.llm.md",
     "llms-full.txt",
