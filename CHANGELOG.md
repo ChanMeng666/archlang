@@ -44,6 +44,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   but lies wholly past the end of a straight wall where another wall meets it. A distant
   opening can receive this warning in addition to the compiler's `W_*_OFF_WALL` warning.
   Compilation is unchanged.
+- Behaviour change: `lint` reports more openings that a wall stands in or that miss their wall, so a plan can gain warnings. `W_OPENING_AT_JUNCTION` counts a wall that reaches a straight host by its square end only, and a curved wall that crosses the host part-way along itself, the same as one drawn with a vertex at the crossing. `W_OPENING_PAST_WALL_END` reports an opening beyond an arc's end where another wall meets it, one wholly beyond its wall's own corner, and says when the wall stops at an `open between` boundary instead of naming another wall. Every plan compiles as before (RM9.704, RM9.903).
+- Automatic off-wall fixes no longer put an opening across such a wall. Where a column stands in front of the doorway the fix needs review instead of applying by itself (RM9.704).
+- Behaviour change: `fix` attaches an opening that stands off every wall only when the plan shows which wall was meant: the statement names it (`wall <id>`, or a category with one wall), or the opening stands on the boundary of the two rooms that wall divides. It used to take the nearest wall, so an interior door whose partition had been moved or deleted could become an exterior door. Any other off-wall edit now waits for review (`--unsafe`), and editors no longer mark it as the preferred fix. Warnings and drawings are unchanged (RM9.915).
 - In the repository only: When the release workflow fails, `release:ship` no longer reports its own
   cancellation of the store wait as a second error. It cleans up failed OpenAI ZIP downloads and
   replaces the ZIP in `--out` only after a successful download.
@@ -65,15 +68,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   outdoors for daylight and now count as indoors. A room whose only daylight came
   through a glazed door to one of them may gain a no-window warning and fail
   `windows: {min: 1}` with `E_INTENT_NO_WINDOW`. R7 and R12 scores may decrease.
-- Behaviour change: `lint` reports more openings that a wall stands in or that miss their wall, so a plan can gain warnings. `W_OPENING_AT_JUNCTION` counts a wall that reaches a straight host by its square end only, and a curved wall that crosses the host part-way along itself, the same as one drawn with a vertex at the crossing. `W_OPENING_PAST_WALL_END` reports an opening beyond an arc's end where another wall meets it, one wholly beyond its wall's own corner, and says when the wall stops at an `open between` boundary instead of naming another wall. Every plan compiles as before (RM9.704, RM9.903).
-- Automatic off-wall fixes no longer put an opening across such a wall. Where a column stands in front of the doorway the fix needs review instead of applying by itself (RM9.704).
-- Behaviour change: `fix` attaches an opening that stands off every wall only when the plan shows which wall was meant: the statement names it (`wall <id>`, or a category with one wall), or the opening stands on the boundary of the two rooms that wall divides. It used to take the nearest wall, so an interior door whose partition had been moved or deleted could become an exterior door. Any other off-wall edit now waits for review (`--unsafe`), and editors no longer mark it as the preferred fix. Warnings and drawings are unchanged (RM9.915).
 
 ### Added
 
 - Measure from an opening already placed on the same segment with `at 400 from sky.start to jamb`
   or `at 400 from sky.end to jamb`. The editor offers available jambs and follows their ids
   for rename and go to definition.
+- The playground now loads its compiler in the background after you open it, even if nothing on the
+  page is moving. In Chromium browsers, that load could wait until something on the page was redrawn.
+  With data saving on, or on a 2g connection, it still loads only when you need it.
 
 ## [1.88.0] - 2027-01-01
 

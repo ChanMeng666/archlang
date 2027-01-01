@@ -11,7 +11,7 @@
  * they hand the reader on (`compileWithoutErrorCard`, `describeWithoutClearHeights`), and a plan
  * resolved with none says of each site keep that it was not checked, never that it holds.
  */
-import { attachPosFix } from "./attach-pos-fix.js";
+import { POSITION_ADVICE } from "./attach-pos-fix.js";
 import type { PlanNode } from "./ast.js";
 import type { AnalyzeOptions } from "./analyze.js";
 import { resolvePlanWith } from "./resolve-plan.js";
@@ -41,7 +41,7 @@ export function resolve(
   registry: Registry = BUILTIN_REGISTRY,
   world: World = NULL_WORLD,
 ): { ir: ResolvedPlan; diagnostics: Diagnostic[] } {
-  return resolveWith(siteKeepReader, ast, registry, world, attachPosFix, KEEP_MEASURES, PLUGIN_CHECKS);
+  return resolveWith(siteKeepReader, ast, registry, world, POSITION_ADVICE, KEEP_MEASURES, PLUGIN_CHECKS);
 }
 
 /** {@link resolveAllWith} with the site keeps' reader: one resolved plan per storey, memoised. */
@@ -50,7 +50,7 @@ export function resolveAll(
   registry: Registry = BUILTIN_REGISTRY,
   world: World = NULL_WORLD,
 ): PlanResolution {
-  return resolveAllWith(siteKeepReader, ast, registry, world, attachPosFix, KEEP_MEASURES, PLUGIN_CHECKS);
+  return resolveAllWith(siteKeepReader, ast, registry, world, POSITION_ADVICE, KEEP_MEASURES, PLUGIN_CHECKS);
 }
 
 /** Resolve a throwaway parsed plan, with the site keeps' reader, without inserting it or its storeys into any stage memo. */
@@ -59,9 +59,9 @@ export function resolveAllUnmemoised(ast: PlanNode, registry: Registry, world: W
   if (blocks.length)
     return twoReadings<PlanResolution>((before) =>
       // biome-ignore format: one line per call, as the other entries write it
-      resolveLevelsImpl(siteKeepReader, ast, blocks, registry, world, resolveImpl, makeLevelPlan, before ?? 0, attachPosFix, KEEP_MEASURES, PLUGIN_CHECKS),
+      resolveLevelsImpl(siteKeepReader, ast, blocks, registry, world, resolveImpl, makeLevelPlan, before ?? 0, POSITION_ADVICE, KEEP_MEASURES, PLUGIN_CHECKS),
     );
-  const extras = siteExtras(siteKeepReader, attachPosFix, KEEP_MEASURES, PLUGIN_CHECKS);
+  const extras = siteExtras(siteKeepReader, POSITION_ADVICE, KEEP_MEASURES, PLUGIN_CHECKS);
   return twoReadings<PlanResolution>((stepsBefore) => ({
     ...resolveImpl(ast, registry, world, stepsBefore === undefined ? extras : { ...extras, stepsBefore }),
     levels: [],

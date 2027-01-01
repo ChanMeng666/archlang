@@ -62,7 +62,7 @@ export const FIX_PRODUCERS: readonly FixProducer[] = [
       W_OPENING_OFF_WALL: "opening-off-wall",
     },
     when: {
-      [MA]: "a single-line statement has a literal point and one nearest placement written as a percentage, and names that wall or stands on the boundary of the two rooms it divides",
+      [MA]: "a single-line statement has a literal point and one nearest placement written as a percentage on a wall it names or that divides the two rooms it stands between",
       [MI]: "the statement spans lines, nothing shows which wall was meant, or the fix breaks a tie or changes the nearest wall or needs a distance",
     },
   },
@@ -134,7 +134,7 @@ export const FIX_PRODUCERS: readonly FixProducer[] = [
     codes: { E_ARC_DOORWAY_WIDTH: "arc-doorway-width" },
   },
   {
-    producer: "src/attach-pos-fix.ts#rangeFix",
+    producer: "src/attach-pos-fix.ts#attachPosFix",
     stage: "compile",
     applicability: [MA],
     codes: { E_ATTACH_POS_RANGE: "attach-pos-range" },

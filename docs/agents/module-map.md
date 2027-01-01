@@ -371,6 +371,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `walk3d.ts` | Playground controls for the 3D preview's eye-level camera. Loaded with the 3D tab only. | none |
 | `wall-overlay.ts` | The sheet and the screen-only overlay have separate, synchronously transformed hosts. Replacing a highlight mid-glide leaves both hosts and their animations running. | none |
 | `wall-paths.ts` | On-demand wall geometry. The joined SVG and Scene have no individual wall spans. Resolve only after a wall click or a caret on an authored wall. With imports each link creates a new plan, so even a warm parser may need a full resolution. | none |
+| `when-idle.ts` | The playground's one wait for the browser's idle time (ruling MP-D4): main.ts's idle import and the header actions' warm-up (actions.ts) load through it. | none |
 
 ## `playground/worker/`
 
