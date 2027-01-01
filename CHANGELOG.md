@@ -191,6 +191,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   1 mm" instead of "0 mm". The length it gives for extending the wall is rounded up to a whole
   millimetre, or to the plan's grid, and is measured from the end as written. For an opening placed
   with `on <wall> at`, the hint also says when its position has to change with the wall.
+- The report of `transform --scale` gives the move of every piece of furniture with no `id=`. It used to
+  list many of them as removed and added. It now lists at most 50 diagnostics each under `broke` and
+  `healed`, errors first, and counts the rest in `broke_omitted` and `healed_omitted`. The `impact`
+  command still lists them all.
 
 ### Added
 
