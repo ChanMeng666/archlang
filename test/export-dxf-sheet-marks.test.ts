@@ -93,6 +93,24 @@ describe("DXF sheet marks", () => {
     expect(dxfStructureProblems(dxf)).toEqual([]);
   });
 
+  it("sets a wide north word where the SVG sets it, past the tip", () => {
+    const { svg, scene } = compiled(plan('north right\n  sheet text { north "NORDEN" }'));
+    const word = texts(toDxf(scene), NORTH);
+    expect(word.map((t) => t.v)).toEqual(["NORDEN"]);
+    expect(svgTexts(svg).some((t) => t.v === "NORDEN" && same(t, word[0]!))).toBe(true);
+  });
+
+  it("writes a title a CAD program would read codes in as it was typed", () => {
+    const title = "20%%d ^J 厨房";
+    const { scene } = compiled(plan(`title { project "${title}" }`));
+    expect(scene.chrome!.titleBlock!.rows[0]!.v).toBe(title);
+    const dxf = toDxf(scene);
+    // `%%%` is the code for one percent sign, `^ ` for a caret and `\U+XXXX` for a character, so a
+    // reader shows the title: ezdxf reads this back as `20%%d ^J 厨房`.
+    expect(texts(dxf, TITLE).map((t) => t.v)).toEqual(["PROJECT", "20%%%%%%d ^ J \\U+53A8\\U+623F"]);
+    expect(dxfStructureProblems(dxf)).toEqual([]);
+  });
+
   it("draws the title block's frame, rules and words where the SVG does, a stacked row included", () => {
     const long = 'title { project "MMMMWWWWMMMMWWWWMMMM" drawn_by "ABC" }';
     for (const head of [TITLED, long, `paper a3 landscape\n  scale 1:50\n  ${TITLED}`]) {

@@ -2,7 +2,7 @@
 
 import type { Point } from "../ast.js";
 import { northBearingDeg } from "../algebra/d4.js";
-import { historicalNorth, titleRowLines } from "../chrome-layout.js";
+import { historicalNorth, northWordAt, titleRowLines } from "../chrome-layout.js";
 import type { Scene, SceneNode } from "../scene.js";
 
 /** The north arrow's CAD layer. */
@@ -26,13 +26,15 @@ export function sheetMarks(scene: Scene): SceneNode[] {
     add(layer, { t: "text", at, value, size, anchor, baseline: "central" });
   if (!scene.northHidden) {
     const { cx, cy, r, fs } = chrome.north ?? historicalNorth(scene.bounds, sizes.margin, sizes.refDim);
-    const rad = (northBearingDeg(scene.north) * Math.PI) / 180;
+    const deg = northBearingDeg(scene.north);
+    const rad = (deg * Math.PI) / 180;
     const [s, c] = [Math.sin(rad), Math.cos(rad)];
     const turned = (x: number, y: number): Point => ({ x: cx + x * c - y * s, y: cy + x * s + y * c });
     const pts = [turned(0, -r), turned(-r * 0.5, r * 0.6), turned(0, r * 0.25), turned(r * 0.5, r * 0.6)];
     add(NORTH_ARROW_LAYER, { t: "polygon", pts });
     // The word stays upright at the pointing end, as in the SVG.
-    text(NORTH_ARROW_LAYER, turned(0, -(r + fs * 0.8)), scene.northLabel ?? "N", fs, "middle");
+    const word = scene.northLabel ?? "N";
+    text(NORTH_ARROW_LAYER, northWordAt(cx, cy, r, fs, deg, word), word, fs, "middle");
   }
   const tb = chrome.titleBlock;
   if (tb) {
