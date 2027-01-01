@@ -5350,7 +5350,7 @@ works with `--set`.
 Two rules that agree today can part at the next edit: on a wall that grows, a door `at center` moves and
 one `at 2000 from start` does not. Spaces and comments are no change. Nor are arithmetic on written numbers
 (`1000+1000`), `50%` for `center`, `a.north` for `a.top`, the rooms of `between` in the other order, a
-default written out (`align top`, `gap 0`), or a renamed room or `let`. A rule written in some other
+default written out (`align top`, `gap 0`), or a room or `let` that the clause names and that was only renamed. A rule written in some other
 equivalent way is reported. The violation quotes both clauses. Put the old clause back, or drop the id from
 `--lock`.
 

@@ -221,6 +221,8 @@ suite("a name the rule reads", () => {
     ]);
     expect(r.changed).toEqual([]);
     expect(r.lets.map((l) => l.name)).toEqual(["H"]);
+    const twice = (body: string) => plan(`let f(x) = ${body}`, A, "room id=b at (f(2000),0) size 4000x4000");
+    expect(impact(twice("x * 2"), twice("x + 2000"), { lock: ["b"] }).lock!.ok).toBe(false);
     // Two steps away, and the argument of a component.
     const far = (q: string) => plan("let W = 4000", `let Q = ${q}`, "let H = Q", A, B, WALLS, door("at H from start"));
     expect(impact(far("2000"), far("W / 2"), { lock: ["k"] }).lock!.ok).toBe(false);

@@ -663,7 +663,7 @@ export class StoreyBindings {
 
   /**
    * The first binding behind `names` that is given another way, whatever its value (RM9.917): `2000` and
-   * `W / 2` are one length until `W` changes. Two written numbers are no other way. `names` are the before
+   * `W / 2` are one length until `W` changes. Two written numbers are no other way; two functions are. `names` are the before
    * side's, each with its name on the after side; `at` picks the scope they are read in on each side.
    */
   redefined(names: ReadonlyMap<string, string>, at: (s: TracedStorey) => ScopeAt | undefined): BindingPair | undefined {
@@ -677,7 +677,8 @@ export class StoreyBindings {
       seen.add(p);
       if (!this.B.trace.spend(1)) return undefined;
       const [was, is] = [p.a && readsOfBinding(p.a), p.b && readsOfBinding(p.b)];
-      if (this.all.rewritten(p) && (!was || !is || was.size + is.size > 0)) return p;
+      const fn = [p.a, p.b].some((x) => x?.values.some((v) => v.t === "fn"));
+      if (this.all.rewritten(p) && (fn || !was || !is || was.size + is.size > 0)) return p;
       for (const [name, bs] of is ?? []) {
         const as = [...(was?.get(name) ?? [])];
         if (!this.B.trace.spend(1 + bs.size)) return undefined;
