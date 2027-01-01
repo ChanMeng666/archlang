@@ -9,8 +9,6 @@ follows is [editing a door in a document](../../docs/plans/product-roadmap/desig
 
 For edits across processes, see [handing over a draft](#handing-a-draft-to-a-second-process)
 and [keeping a confirmed door width when the partition moves](#keeping-a-confirmed-door-width).
-When `edit` refuses a room width because it is an expression, see
-[widening a room through a number the host allows](#widening-a-room-whose-width-is-an-expression).
 
 Written against this repository's source after `@chanmeng666/archlang` 1.74.1; `host.mjs` uses only
 `compile()` and `lint()`. Copy `host.mjs` into your own project and install the package beside it:
@@ -585,8 +583,11 @@ The host's record holds `source`, `now`, the `order` from
 - `room` is the room that may change, and `parameter` the one number that may. With `null`, only a
   width written as a plain number may change.
 - `affects` says what each object may do in answer, such as `inside: "moved"`. A wall without an id
-  goes by the name `impact()` gives it. A move or a resize under 10 mm reads `changed` there and is
-  let through for an object on the list.
+  goes by the name `impact()` gives it. The word must be the one `impact()` uses, and `impact()` has
+  one word for each object. So an object that is `moved` may read the number only in its position, and
+  one that is `resized` only in its position, `size` or `width`. A sill or a label that reads it too
+  gives `field-not-granted`. A room that moves an edge by less than 10 mm reads `changed`. That word
+  covers any change the object makes, so write it only when that is meant.
 - `keep` lists the openings that hold still.
 
 The parameter must be the only binding of that name anywhere in the plan, and be written as plain
@@ -602,9 +603,13 @@ written for `split`. Both are held against the grant, and both read the host aga
 changes. One extra newline in the host's text is `changed-draft`. Each refusal has a `step` that says
 what to do next. It can name a right to ask the host for, and never grants one.
 
-`deliver(readHost, result, request, block)` looks at the text that is really handed over. The checked
-bytes pass with the fingerprint they have. Other line endings, or more or fewer newlines at the end, are
-checked again and get a new fingerprint. Any other difference is refused, and `text` is the checked draft.
+`deliver(readHost, result, request, block)` looks at the text that is really handed over. `result`
+carries a digest of the order and the grant. If the host has withdrawn or changed either since, the
+answer is `changed-order`. It then runs the request again, so a result put together by hand, or one
+that belongs to another request, gives `nothing-checked`. The checked bytes pass with the fingerprint
+they have. Other line endings, or more or fewer newlines at the end, are checked again and get a new
+fingerprint. Any other difference is refused, and `text` is the checked draft. When the draft no longer
+stands there is no `text`, and `next` is the host's own.
 
 `candidate(source, grant, request)` is the part without the AF104 order, for other plans of one storey.
 `test/tools-editor-host-parameter-edit.test.ts` follows each step on the plan mirrored, turned and

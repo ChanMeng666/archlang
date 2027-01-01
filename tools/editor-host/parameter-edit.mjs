@@ -120,6 +120,22 @@ function readsOutside(ast, name, allowed) {
   return readsOf(ast, name).filter((r) => !inside.has(r));
 }
 
+/** Where an object may read the number, by what the grant lets it do. `changed` lets it read anywhere. */
+const PLACE = ["at", "attach", "rel"];
+const FIELDS = { moved: PLACE, resized: [...PLACE, "size", "width"] };
+
+/** The other fields of the granted objects that read `name`. */
+function fieldsOutside(ast, name, affects) {
+  const found = [];
+  for (const s of ast.body) {
+    if (!isText(s.id) || !Object.hasOwn(affects, s.id) || affects[s.id] === "changed") continue;
+    const allowed = Object.hasOwn(FIELDS, affects[s.id]) ? FIELDS[affects[s.id]] : FIELDS.resized;
+    for (const [field, value] of Object.entries(s))
+      if (!allowed.includes(field) && readsOf(value, name).length) found.push({ id: s.id, field });
+  }
+  return found;
+}
+
 /** Whether a grant could ever cover `name`: one plain number, bound once, read only by objects with ids. */
 function grantable(source, ast, name) {
   const set = applyLetOverride(source, name, "0");
@@ -181,13 +197,15 @@ function judge(source, ast, draft, grant, request, parameter) {
   const cut = affected.length - LIMITS.granted;
   const shown = { affected: affected.slice(0, LIMITS.granted), ...(cut > 0 ? { affectedOmitted: cut } : {}) };
   const stop = (code, more) => ({ ...no(code, more), ...shown });
-  // impact() calls a move or a resize of under 10 mm "changed".
   const outside = affected.filter(
-    ({ id, change }) => !Object.hasOwn(grant.affects, id) || (change !== grant.affects[id] && change !== "changed"),
+    ({ id, change }) => !Object.hasOwn(grant.affects, id) || change !== grant.affects[id],
   );
   if (outside.length) return stop("outside-grant", short(outside));
   if (report.lock.violations.length) return stop("lock-changed", short(report.lock.violations.map((v) => v.id)));
   if (report.lock.refused.length) return stop("lock-unchecked", short(report.lock.refused.map((r) => r.id)));
+  // impact() gives each object one word, and "moved" hides a sill or a label that changed with it.
+  const wider = request.via === undefined ? [] : fieldsOutside(ast, request.via, grant.affects);
+  if (wider.length) return stop("field-not-granted", short(wider));
   if (parameter) {
     // impact() has no row for an axis, another `let`, or a branch that did not run. So each read
     // must stand in a root statement whose id the grant names.
@@ -273,10 +291,18 @@ function nextStep({ code, parameter, reads = [] }) {
     case "width-not-reached":
       return "Repeat the request with another `to`.";
     case "outside-grant":
+    case "field-not-granted":
       return "Show the host `affected`. Only the host can widen the grant.";
     case "changed-draft":
     case "changed-number":
       return "Read `next` again and start from it.";
+    case "changed-order":
+      return "Ask the host for its current terms and propose again.";
+    case "nothing-checked":
+      return "Propose again and pass on the result as it comes.";
+    case "other-text":
+    case "other-drawing":
+      return "Hand over `text` as it is.";
     default:
       return "Stop here and keep `next`.";
   }
@@ -293,6 +319,9 @@ function readable({ source, order, now } = {}) {
   if (!Number.isFinite(now) || !Number.isFinite(order.expires)) return no("missing-time");
   return now >= order.expires ? no("expired") : null;
 }
+
+/** What the host allowed when it answered: the whole order and the whole grant. */
+const termsOf = ({ order, grant }) => digest({ order, grant });
 
 /**
  * Try one request on the host's current draft. `next` is the text to go on editing: the checked draft
@@ -318,7 +347,7 @@ export function propose(readHost, request, options) {
   return {
     answer: "next-draft",
     ...checked,
-    fingerprint: { parent: host.order.parent, draft: digest(draft) },
+    fingerprint: { parent: host.order.parent, draft: digest(draft), terms: termsOf(host) },
     next: draft,
   };
 }
@@ -326,26 +355,54 @@ export function propose(readHost, request, options) {
 const lines = (text) => text.replace(/\r\n?/g, "\n").replace(/\n+$/, "");
 
 /**
- * The block that is really handed over. The checked bytes pass as they are. Other line endings or
- * another end of file are checked again and get a fingerprint of their own. Anything else is refused
- * and the checked text stays.
+ * The block that is really handed over. `result` may be made up, so the request is run again and must
+ * give the same text under the same terms. The checked bytes then pass as they are. Other line endings
+ * or another end of file are checked again and get a fingerprint of their own. Any other text is
+ * refused, and `text` is the checked draft. When the draft itself no longer stands there is no `text`.
  */
-export function deliver(readHost, result, request, block) {
-  if (result?.answer !== "next-draft" || digest(result.next) !== result.fingerprint.draft)
-    return { answer: "refused", reason: { code: "nothing-checked" } };
+export function deliver(readHost, result, request, block, options) {
+  const host = structuredClone(readHost());
+  const gone = ({ reason }, now = host) => ({
+    answer: "refused",
+    reason,
+    step: nextStep(reason),
+    next: now?.source ?? null,
+  });
+  if (result?.answer !== "next-draft") return gone(no("nothing-checked"));
   const { next, fingerprint } = result;
-  const stop = (reason) => ({ answer: "refused", reason, text: next, fingerprint: fingerprint.draft });
-  const host = readHost();
-  const late = readable(host);
-  if (late) return stop(late.reason);
-  if (host.order.parent !== fingerprint.parent) return stop({ code: "changed-draft", field: "parent" });
+  const late = (now) =>
+    readable(now) ??
+    (now.order.parent !== fingerprint?.parent
+      ? no("changed-draft", { field: "parent" })
+      : termsOf(now) !== fingerprint.terms
+        ? no("changed-order")
+        : null);
+  const first = late(host);
+  if (first) return gone(first);
+  const again = propose(readHost, request, options);
+  // Terms that changed meanwhile are the reason to give, whatever the run made of them.
+  const then = readHost();
+  const second = late(then);
+  if (second) return gone(second, then);
+  if (again.answer !== "next-draft") return gone(again, { source: again.next });
+  if (again.next !== next || !same(again.fingerprint, fingerprint)) return gone(no("nothing-checked"));
+
+  const keep = ({ reason }) => ({
+    answer: "refused",
+    reason,
+    step: nextStep(reason),
+    text: next,
+    fingerprint: fingerprint.draft,
+  });
   if (block === next) return { answer: "deliver", text: next, fingerprint: fingerprint.draft, rechecked: false };
   if (typeof block !== "string" || block.length > LIMITS.source || lines(block) !== lines(next))
-    return stop({ code: "other-text" });
-  const { ast } = compile(host.source);
-  const again = judge(host.source, ast, block, host.grant, request);
-  if (!again.ok) return stop(again.reason);
-  if (compile(block).svg !== compile(next).svg) return stop({ code: "other-drawing" });
+    return keep(no("other-text"));
+  const held = judge(host.source, compile(host.source).ast, block, host.grant, request);
+  if (!held.ok) return keep(held);
+  if (compile(block).svg !== compile(next).svg) return keep(no("other-drawing"));
+  const now = readHost();
+  const last = late(now);
+  if (last) return gone(last, now);
   return { answer: "deliver", text: block, fingerprint: digest(block), rechecked: true };
 }
 

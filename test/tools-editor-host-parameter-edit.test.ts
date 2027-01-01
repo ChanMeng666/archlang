@@ -48,7 +48,7 @@ group("4500 to 5000", () => {
       widthMm: 4900,
       warnings: ["W_BEDROOM_NO_WINDOW"],
       checks: { insideMoveMm: 500, locks: { ok: true, locked: ["entry", "east"] } },
-      fingerprint: { parent: digest(start), draft: digest(wider) },
+      fingerprint: { parent: digest(start), draft: digest(wider), terms: expect.any(String) },
       next: wider,
     });
     expect(lint(start).map((d) => d.code)).toEqual(row.warnings);
@@ -288,6 +288,60 @@ group("what stops it", () => {
       kept(start, REQUEST, { code: "missing-or-unsupported", field }, grant);
   });
 
+  const WINDOW = "window id=p on bedroom.top at";
+  it.each([
+    ["only its sill", `${WINDOW} 2000 from start width 900 sill (split - 3600)`, "moved", "outside-grant"],
+    [
+      "its place and sill",
+      `${WINDOW} (split - 2500) from start width 900 sill (split - 3600)`,
+      "moved",
+      "field-not-granted",
+    ],
+    [
+      "its width and sill",
+      `${WINDOW} 2000 from start width (split - 3600) sill (split - 3600)`,
+      "resized",
+      "field-not-granted",
+    ],
+    [
+      "its place and label",
+      'furniture bed id=p at (split - 3500,3000) size 1400x2000 label "{split}"',
+      "moved",
+      "field-not-granted",
+    ],
+  ])("an object granted one change that changes %s", (_, line, change, code) => {
+    const source = put(start, "  walls from", `  ${line}\n  walls from`);
+    const affects = { ...host.grant.affects, p: change };
+    kept(source, REQUEST, { code, objects: [expect.objectContaining({ id: "p" })] }, { affects });
+  });
+
+  it("the same object that only does what it was granted", () => {
+    const source = put(start, "  walls from", `  ${WINDOW} (split - 2500) from start width 900\n  walls from`);
+    const affects = { ...host.grant.affects, p: "moved" };
+    expect(candidate(source, { ...host.grant, affects }, REQUEST).ok).toBe(true);
+  });
+
+  it("a label on the room itself, and on the directly bound route", () => {
+    kept(put(start, "uses bedroom", 'label "B {split}" uses bedroom'), REQUEST, {
+      code: "field-not-granted",
+      objects: [{ id: "bedroom", field: "label" }],
+    });
+    const source = put(direct(), "uses bedroom", 'label "B {span}" uses bedroom');
+    expect(run(hostFor(source, { parameter: "span" }), SPAN)).toMatchObject({
+      edit: "ok",
+      reason: { code: "field-not-granted" },
+      next: source,
+    });
+  });
+
+  it("an edge that moves under 10 mm, until the host writes `changed`", () => {
+    const near = { ...REQUEST, set: "size.w=4405", to: "4505" };
+    const first = candidate(start, host.grant, near);
+    expect(first.reason).toMatchObject({ code: "outside-grant", objects: [{ id: "bedroom" }, { id: "living" }] });
+    const affects = { ...host.grant.affects, bedroom: "changed", living: "changed" };
+    expect(candidate(start, { ...host.grant, affects }, near).ok).toBe(true);
+  });
+
   it("an id that is also the name of an object method is not granted by accident", () => {
     const source = put(
       start,
@@ -330,7 +384,8 @@ group("the host's text changes", () => {
 
 group("the block that is handed over", () => {
   const row = run(host);
-  const give = (block: unknown, read = () => host): Any => deliver(read, row, REQUEST, block);
+  const give = (block: unknown, read = () => host, result = row, request: Any = REQUEST): Any =>
+    deliver(read, result, request, block, without);
 
   it("keeps the fingerprint of the checked bytes, and gives other line endings one of their own", () => {
     expect(give(row.next)).toEqual({ answer: "deliver", text: wider, fingerprint: digest(wider), rechecked: false });
@@ -340,7 +395,7 @@ group("the block that is handed over", () => {
     }
   });
 
-  it("refuses any other text and keeps the checked one", () => {
+  it("refuses any other text, keeps the checked one and says to hand that over", () => {
     for (const block of [
       put(wider, "  # keep this note\n", ""),
       put(wider, "width 1800", "width 1799"),
@@ -348,20 +403,99 @@ group("the block that is handed over", () => {
       start,
       "",
       undefined,
-    ])
-      expect(give(block)).toEqual({
+    ]) {
+      const no = give(block);
+      expect(no).toEqual({
         answer: "refused",
         reason: { code: "other-text" },
+        step: "Hand over `text` as it is.",
         text: wider,
         fingerprint: digest(wider),
       });
+      expect(give(no.text).answer).toBe("deliver");
+    }
   });
 
-  it("refuses once the host has moved on, or when nothing was checked", () => {
-    expect(give(wider, () => ({ ...host, source: `${start}\n` }))).toMatchObject({ reason: { code: "changed-draft" } });
-    expect(give(wider, () => hostFor(wider))).toMatchObject({ reason: { code: "changed-draft" } });
-    expect(deliver(() => host, run(hostFor(start, { parameter: null })), REQUEST, wider).answer).toBe("refused");
-    expect(deliver(() => host, { ...row, next: start }, REQUEST, start).reason.code).toBe("nothing-checked");
+  const gone = (no: Any, code: string, next: string) => {
+    expect(no).toMatchObject({ answer: "refused", reason: { code }, next });
+    expect(no.step).toEqual(expect.any(String));
+    expect(no).not.toHaveProperty("text");
+  };
+
+  const grant = (change: Any) => ({ ...host, grant: { ...host.grant, ...change } });
+  const order = (change: Any) => ({ ...host, order: { ...host.order, ...change } });
+  const moved = { ...host.order.move, toMm: 5200 };
+  it.each([
+    ["the parameter withdrawn", grant({ parameter: null }), "changed-order"],
+    ["an object taken off the list", grant({ affects: { bedroom: "resized" } }), "changed-order"],
+    ["a grant made wider", grant({ affects: { ...host.grant.affects, east: "moved" } }), "changed-order"],
+    ["no grant at all", { ...host, grant: undefined }, "changed-order"],
+    ["another position ordered", order({ move: moved }), "changed-order"],
+    ["another confirmed door width", order({ confirmed: { door: "inside", widthMm: 1049 } }), "changed-order"],
+    ["the order expired", { ...host, now: host.order.expires }, "expired"],
+    ["one more newline", { ...host, source: `${start}\n` }, "changed-draft"],
+    ["another draft with an order of its own", hostFor(wider), "changed-draft"],
+  ])("does not deliver after the check with %s, at any read", (_, later: Any, code) => {
+    for (const block of [wider, `${wider}\n`]) {
+      let reads = 0;
+      const count = () => {
+        reads++;
+        return host;
+      };
+      expect(give(block, count).answer).toBe("deliver");
+      for (let at = 1; at <= reads; at++) {
+        let n = 0;
+        gone(
+          give(block, () => (++n >= at ? later : host)),
+          code,
+          later.source,
+        );
+      }
+    }
+  });
+
+  it("does not trust a result that was put together by hand", () => {
+    const other = candidate(start, host.grant, { ...REQUEST, set: "size.w=5100", to: "5200" }).draft;
+    const made = (next: string, more = {}) => ({
+      answer: "next-draft",
+      next,
+      fingerprint: { ...row.fingerprint, draft: digest(next), ...more },
+    });
+    for (const result of [
+      made(start),
+      made(other),
+      made(wider, { draft: digest(start) }),
+      made(wider, { extra: 1 }),
+      run(hostFor(start, { parameter: null })),
+      null,
+      {},
+    ] as Any[])
+      gone(
+        give(result?.next ?? wider, () => host, result),
+        "nothing-checked",
+        start,
+      );
+    gone(
+      give(wider, () => host, { ...row, fingerprint: undefined }),
+      "changed-draft",
+      start,
+    );
+    gone(
+      give(wider, () => host, made(wider, { terms: undefined })),
+      "changed-order",
+      start,
+    );
+    // The result is real, but this request never made it.
+    gone(
+      give(wider, () => host, row, { ...REQUEST, set: "size.w=4901" }),
+      "width-not-reached",
+      start,
+    );
+    gone(
+      give(wider, () => host, row, null),
+      "missing-or-unsupported",
+      start,
+    );
   });
 });
 
