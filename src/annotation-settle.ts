@@ -16,7 +16,8 @@
  *     side, then to another straight wall of that thickness on the same axis; where every such place
  *     crosses a dimension or axis line, the first that crosses nothing else;
  *  3. an **opening tag**, off a number, a room's or ground surface's name or another tag: to the clear
- *     place nearest its opening, never with a wall between the two.
+ *     place nearest its opening, never with a wall between the two. Tags printed over one another are set
+ *     out afresh with every tag of the same walls, in the order their openings stand.
  *
  * Room names do not move here: their own passes are done. Ties go by position, never by the order the
  * statements are written in.
@@ -84,6 +85,8 @@ interface Item {
   owner?: string;
   dm?: RDim;
   opening?: Opening;
+  /** Taken off the sheet while its crowd is set out again. */
+  lifted?: boolean;
   /** Stands across nothing but its own kind of line: a dimension or axis line, which chain numbers cross. */
   datum?: boolean;
 }
@@ -203,7 +206,7 @@ class Sheet {
   near(box: Box, self: Item): Item[] {
     const found = this.grid.queryBox(box);
     this.pay(found.length + 1);
-    return found.filter((i) => i !== self && boxesMeet(i.box, box));
+    return found.filter((i) => i !== self && !i.lifted && boxesMeet(i.box, box));
   }
 
   /** What `text` is printed over, past the 2 % the label passes and the lint read a text by. */
@@ -357,7 +360,10 @@ function* thicknessPlaces(s: Settling, t: Item): Generator<Try> {
   const runs: WallSegment[] = [];
   for (const w of ir.walls) {
     if (open.has(w.id) || w.thickness !== Math.round(thick * 1e6) / 1e6) continue;
-    for (const g of segmentsOfWall(w)) if (!g.arc && (level ? g.a.y === g.b.y : g.a.x === g.b.x)) runs.push(g);
+    for (const g of segmentsOfWall(w))
+      if (!g.arc && (level ? g.a.y === g.b.y : g.a.x === g.b.x))
+        // Read one way whichever way the wall is written.
+        runs.push(g.a.x > g.b.x || g.a.y > g.b.y ? { ...g, a: g.b, b: g.a } : g);
   }
   s.sheet.pay(ir.walls.length + runs.length);
   runs.sort(
@@ -373,25 +379,26 @@ function* thicknessPlaces(s: Settling, t: Item): Generator<Try> {
       const dir = unit(sub(run.b, run.a));
       const step = Math.max(len / STATIONS, sizes.dimFont / 2);
       const from = (centre.x - run.a.x) * dir.x + (centre.y - run.a.y) * dir.y;
-      // From the station the figure has (on a wall it is not on, the nearest one there), outwards.
+      // The spans an opening takes, each with half a number's height beside it.
+      const gap = (sizes.dimFont * DIGIT) / 2;
+      if (!s.sheet.pay(openings.length)) return;
+      const cuts = openings
+        .filter((o) => o.host?.wallId === run.wallId && o.host.index === run.index)
+        .map((o) => {
+          const c = (o.at.x - run.a.x) * dir.x + (o.at.y - run.a.y) * dir.y;
+          return { lo: c - o.width / 2 - gap, hi: c + o.width / 2 + gap };
+        });
+      // From the station the figure has (on a wall it is not on, the nearest one there), outwards, with both
+      // ends of every clear stretch: in a tight wall only an end of one may be clear.
       const first = Math.min(Math.max(from, 0), len);
       const stations = Array.from(
         { length: 2 * STATIONS + 1 },
         (_, k) => first + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * step,
       );
-      const gap = sizes.dimFont;
-      if (!s.sheet.pay(openings.length * stations.length)) return;
-      const free = stations.filter(
-        (v) =>
-          v >= gap &&
-          v <= len - gap &&
-          !openings.some(
-            (o) =>
-              o.host?.wallId === run.wallId &&
-              o.host.index === run.index &&
-              Math.abs((o.at.x - run.a.x) * dir.x + (o.at.y - run.a.y) * dir.y - v) < o.width / 2 + gap,
-          ),
-      );
+      stations.push(gap, len - gap, ...cuts.flatMap((c) => [c.lo, c.hi]));
+      if (!s.sheet.pay(stations.length * (cuts.length + 1))) return;
+      stations.sort((p, q) => coarse(Math.abs(p - first) - Math.abs(q - first)) || p - q);
+      const free = stations.filter((v) => v >= gap && v <= len - gap && !cuts.some((c) => v > c.lo && v < c.hi));
       for (const calloutFrom of [dm.calloutFrom === true, dm.calloutFrom !== true])
         for (const v of free) {
           const by = sub(translated(run.a, dir, v), centre);
@@ -427,13 +434,12 @@ function* tagPlaces(s: Settling, t: Item): Generator<Try> {
   const n = normal(dir);
   const reach = (u: Point): number => Math.max(...t.ring.map((p) => (p.x - was.x) * u.x + (p.y - was.y) * u.y));
   const half = o.host.thickness / 2;
-  const own = (was.x - o.at.x) * n.x + (was.y - o.at.y) * n.y < 0 ? -1 : 1;
   const step = fs / 2;
   const wide = Math.ceil((o.width / 2 + reach(dir)) / step) + TAG_ALONG;
   // A wide opening's lattice is coarser, never longer.
   const stride = Math.max(1, Math.ceil(wide / 16));
   const places: { at: Point; face: Point; d: number }[] = [];
-  for (const side of [own, -own])
+  for (const side of [1, -1])
     for (let k = 0; k <= TAG_OFF; k++)
       for (let j = -wide; j <= wide; j += stride) {
         const out = half + fs * 0.2 + reach(n) + k * step;
@@ -444,7 +450,8 @@ function* tagPlaces(s: Settling, t: Item): Generator<Try> {
         });
       }
   s.sheet.pay(places.length);
-  places.sort((p, q) => p.d - q.d);
+  // A tie goes by position, so neither the way the wall is written nor the old place counts.
+  places.sort((p, q) => p.d - q.d || coarse(p.at.y - q.at.y) || coarse(p.at.x - q.at.x));
   for (const p of places) {
     const by = sub(p.at, was);
     if (s.sheet.walled(p.face, p.at, t)) continue;
@@ -490,24 +497,53 @@ export function settleAnnotations(
   const reach = emptyBox();
   for (const i of sheet.items)
     for (const p of [pointAt(i.box.minX, i.box.minY), pointAt(i.box.maxX, i.box.maxY)]) grow(reach, p);
+  const place = (t: Item, within?: Box): boolean => {
+    const places = t.kind === "chain" ? chainPlaces : t.kind === "thickness" ? thicknessPlaces : tagPlaces;
+    for (const p of places(s, t)) {
+      const ok = sheet.clear(t, p.ring, within, p.lines);
+      if (sheet.spent) return false;
+      if (!ok) continue;
+      p.take();
+      sheet.move(t, p.ring);
+      return true;
+    }
+    return false;
+  };
+  const tags = order.filter((t) => t.kind === "tag");
+  tags.sort((p, q) => coarse(p.opening!.at.y - q.opening!.at.y) || coarse(p.opening!.at.x - q.opening!.at.x));
+  const hostOf = (t: Item): string => `${t.opening!.host?.wallId}#${t.opening!.host?.index}`;
+  /** Set out afresh every tag of the walls where one tag is over another: all of them, or none. */
+  const setOut = (within?: Box): void => {
+    const walls = new Set<string>();
+    for (const t of tags) for (const o of sheet.under(t)) if (o.kind === "tag") walls.add(hostOf(t)).add(hostOf(o));
+    const crowd = tags.filter((t) => walls.has(hostOf(t)));
+    if (crowd.length === 0 || sheet.spent) return;
+    const before = crowd.map((t) => ({ t, ring: t.ring, drawn: [nodes[t.at]!, nodes[t.at + 1]!] as const }));
+    for (const t of crowd) t.lifted = true;
+    const all = crowd.every((t) => {
+      const ok = place(t, within);
+      if (ok) t.lifted = false;
+      return ok;
+    });
+    for (const { t, ring, drawn } of before) {
+      t.lifted = false;
+      if (all) continue;
+      sheet.move(t, ring);
+      [nodes[t.at], nodes[t.at + 1]] = drawn;
+    }
+  };
   const settle = (within?: Box): boolean => {
     let left = false;
+    let tagged = false;
     for (const t of order) {
-      if (sheet.under(t).length === 0) continue;
-      const places = t.kind === "chain" ? chainPlaces : t.kind === "thickness" ? thicknessPlaces : tagPlaces;
-      let moved = false;
-      for (const place of places(s, t)) {
-        const ok = sheet.clear(t, place.ring, within, place.lines);
-        if (sheet.spent) return false;
-        if (!ok) continue;
-        place.take();
-        sheet.move(t, place.ring);
-        moved = true;
-        break;
+      if (t.kind === "tag" && !tagged) {
+        tagged = true;
+        setOut(within);
       }
-      left ||= !moved;
+      if (sheet.under(t).length > 0 && !place(t, within)) left = true;
+      if (sheet.spent) return false;
     }
-    return left && !sheet.spent;
+    return left;
   };
   if (!settle(reach)) return;
   const kept = [...nodes];

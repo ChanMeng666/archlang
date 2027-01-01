@@ -213,6 +213,7 @@ import { distPointToArc } from "../../geometry/arc.js";
 import { loopWinding } from "../../geometry/band.js";
 import { openingName, wallNamed } from "../element-phrases.js";
 import type { LintContext, LintRule } from "../context.js";
+import { clashReports } from "./annotation-clashes.js";
 import { citeOverprint } from "../overprint-ref.js";
 import type { LabelPart, OverprintItemJson, OverprintKind } from "../../diagnostic-json.js";
 import { echoLabel, echoName, isCut, writtenLabel } from "../../element-name.js";
@@ -413,7 +414,8 @@ export function roomFinder(rooms: readonly RRoom[], cap = MAX_ANNOTATION_WORK): 
   };
 }
 
-export const annotationOverlap: LintRule = {
+/** The overprints of a room's label, and of a `dims auto` figure or line on what is not another figure. */
+const labelAndSymbolOverlap: LintRule = {
   name: "annotation-overlap",
   family: "annotation",
   layer: "drafting",
@@ -1139,6 +1141,19 @@ export const annotationOverlap: LintRule = {
       out.push(citeOverprint(warning, { subject: { kind: "dim-line", text: co.nb.prim.value }, over: under }));
     }
     return out;
+  },
+};
+
+export const annotationOverlap: LintRule = {
+  ...labelAndSymbolOverlap,
+  check(ctx: LintContext): Diagnostic[] {
+    const found = labelAndSymbolOverlap.check(ctx);
+    // What the drawing could not clear among its own numbers and tags (card RM9.713).
+    if (!ctx.ir.autoDims && !ctx.ir.openingSchedule) return found;
+    const drawn = drawnStorey(ctx);
+    const clashes = drawn && clashReports(ctx, drawn.scene, drawn.layout.dims);
+    if (!clashes) ctx.skip("annotation-budget");
+    return clashes ? [...found, ...clashes] : found;
   },
 };
 
