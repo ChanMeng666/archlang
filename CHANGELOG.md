@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   720-to-450 mm step at 5000 mm in 1.87.0, the step now falls at 4640 mm. The wall area
   changes with it. Set the shared point to the position you measured, here 5000 mm. Moving
   only the thick wall's end back by half its thickness still gives the previous result.
+  If a partition ended on the part of the thick wall that used to extend past the step,
+  it may now leave a gap that joins two rooms inferred from the surrounding walls, so
+  extend the partition to meet the thinner wall.
 
 ## [1.87.0] - 2027-01-01
 
