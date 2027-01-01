@@ -103,6 +103,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   opening that does not fit and an entrance that now opens into another room. A check that never ran reads
   `not checked`, never a pass or a broken lock. Each fix the compiler suggests is applied to the
   draft and listed with the requirement it gives up. The example is not part of the npm package.
+- The editor example `tools/editor-host` can widen a room whose width is an expression (card AF105).
+  When `edit` answers `expression`, `parameter-edit.mjs` changes the one number the host allows, lists
+  everything that moved and checks the draft against the host's own record. It stops when the number
+  reaches anything the host did not list. The example is not part of the npm package.
 - An example for a person who receives drawings, run from a checkout of the repository
   (`scripts/dxf-receiver`). `door-move.ts` measures a moved door's wall opening, leaf and swing arc
   in the DXF files themselves and checks that all three moved by the ordered distance. It names the entity that

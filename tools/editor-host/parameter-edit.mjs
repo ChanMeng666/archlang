@@ -1,0 +1,391 @@
+// Widen a room whose width is an expression, through the one number the host allows to change.
+// Writes no file. The room's width never decides what may be edited: only the host's grant does.
+//
+// edit() is asked first and keeps the last word on a width it can edit itself. When it answers
+// `expression`, and for no other refusal, the granted parameter is changed in a copy, impact() lists
+// everything that reached, and the AF104 receiver (continuation.mjs) decides.
+import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual as same } from "node:util";
+import { applyLetOverride, compile, edit, impact, lint, resolvePlan } from "@chanmeng666/archlang";
+import { example as confirmedMove, plan, review } from "./continuation.mjs";
+import { digest } from "./handoff.mjs";
+
+/** Counts, never time. A longer list says how many it left out. */
+export const LIMITS = Object.freeze({ source: 65536, listed: 8, granted: 32 });
+
+const NUMBER = /^[1-9][0-9]*$/;
+const PARTITION = 'the partition between "bedroom" and "living"';
+const isText = (v) => typeof v === "string" && v !== "";
+
+/** The two-room plan with the width bound directly, for comparison. */
+export const direct = (span = 4400) =>
+  plan({ grid: 1 })
+    .replace("let split = 5000", `let span = ${span}`)
+    .replace("size (split - 100)", "size span")
+    .replace("at (split,100) size (11900 - split)", "at (span + 100,100) size (11800 - span)");
+
+/**
+ * The host's record. `order` is the AF104 one. `grant` names the room that may be widened, the one
+ * number that may change (`null`: only the room's own literal), what each object may do in answer, by
+ * id or by impact()'s name for a wall without one, and what must hold still.
+ */
+export function hostFor(source, { from = 4500, to = 5000, parameter = "split" } = {}) {
+  const { order } = confirmedMove().host;
+  return {
+    source,
+    order: {
+      ...order,
+      parent: digest(source),
+      confirmed: { door: "inside", widthMm: 900 },
+      move: { ...order.move, fromMm: from, toMm: to },
+    },
+    grant: {
+      room: "bedroom",
+      parameter,
+      affects: { bedroom: "resized", living: "resized", inside: "moved", [PARTITION]: "moved" },
+      keep: ["entry", "east"],
+    },
+    now: 1,
+  };
+}
+
+const no = (code, more = {}) => ({ ok: false, reason: { code, ...more } });
+const short = (list) => ({
+  objects: list.slice(0, LIMITS.listed),
+  ...(list.length > LIMITS.listed ? { omitted: list.length - LIMITS.listed } : {}),
+});
+
+function grantProblem(grant) {
+  const { room, parameter, affects, keep, ...rest } = grant ?? {};
+  if (!isText(room)) return "grant.room";
+  if (parameter !== null && !isText(parameter)) return "grant.parameter";
+  if (!affects || typeof affects !== "object" || Array.isArray(affects)) return "grant.affects";
+  const allowed = Object.values(affects);
+  if (allowed.length > LIMITS.granted || !allowed.every(isText)) return "grant.affects";
+  if (!Array.isArray(keep) || !keep.length || keep.length > LIMITS.granted || !keep.every(isText)) return "grant.keep";
+  const extra = Object.keys(rest)[0];
+  return extra ? `grant.${extra}` : null;
+}
+
+function requestProblem(request) {
+  const { room, old, set, via, to, ...rest } = request ?? {};
+  if (!isText(room)) return "request.room";
+  if (!isText(old)) return "request.old";
+  if (!isText(set)) return "request.set";
+  if (via !== undefined && !isText(via)) return "request.via";
+  if (to !== undefined && !(typeof to === "string" && NUMBER.test(to))) return "request.to";
+  const extra = Object.keys(rest)[0];
+  return extra ? `request.${extra}` : null;
+}
+
+/** Visit every node of a parsed plan once. Components, and what each can see, are kept in Maps. */
+function walk(root, visit) {
+  const seen = new Set();
+  const stack = [root];
+  while (stack.length) {
+    const node = stack.pop();
+    if (node === null || typeof node !== "object" || seen.has(node)) continue;
+    seen.add(node);
+    visit(node);
+    for (const value of node instanceof Map ? node.values() : Object.values(node)) stack.push(value);
+  }
+}
+
+function readsOf(root, name) {
+  const found = [];
+  walk(root, (node) => {
+    if (node.t === "ref" && (name === undefined || node.name === name)) found.push(node);
+  });
+  return found;
+}
+
+/** How often `name` is bound anywhere: a `let`, an assignment, a loop, or a parameter of anything. */
+function bindingsOf(ast, name) {
+  let count = 0;
+  walk(ast, (node) => {
+    if ((node.kind === "let" || node.kind === "assign") && node.name === name) count++;
+    if (node.kind === "for" && node.varName === name) count++;
+    if (Array.isArray(node.params) && node.params.some((p) => (p?.name ?? p) === name)) count++;
+  });
+  return count;
+}
+
+const lineOf = (source, at) => source.slice(0, at).split(/\r\n|\r|\n/).length;
+const rootRoom = (ast, id) => ast.body.find((s) => s.kind === "room" && s.id === id);
+
+/** The root plan's `let`s the width of `id` reads. Naming them gives no right to change them. */
+function widthReads(ast, id) {
+  const lets = new Set(ast.body.filter((s) => s.kind === "let").map((s) => s.name));
+  const names = readsOf(rootRoom(ast, id)?.size?.w).map((r) => r.name);
+  return [...new Set(names)].filter((name) => lets.has(name)).sort();
+}
+
+const widthOf = (source, id) =>
+  resolvePlan(source).ir?.elements.find((e) => e.kind === "room" && e.id === id)?.size?.w ?? null;
+
+/** What impact() says changed, for the host to read. */
+const rowOf = (c) => ({
+  id: c.id ?? c.name,
+  kind: c.kind,
+  change: c.change,
+  detail: c.detail,
+  ...(c.net_area_m2 ? { netAreaM2: c.net_area_m2 } : {}),
+});
+
+/** One number replaced in a copy, or why not. */
+function override(source, ast, name, to) {
+  const set = applyLetOverride(source, name, to);
+  if (!set.ok) return no("not-a-parameter", { parameter: name });
+  if (bindingsOf(ast, name) !== 1) return no("ambiguous-parameter", { parameter: name });
+  if (!NUMBER.test(set.before)) return no("not-a-number", { parameter: name });
+  if (set.source === source) return no("unchanged", { parameter: name });
+  return { ok: true, draft: set.source, number: { parameter: name, before: set.before, after: set.after } };
+}
+
+/** Hold a draft against the grant. `affected` is there on a refusal too, once the two were compared. */
+function judge(source, ast, draft, grant, request, parameter) {
+  const drawn = compile(draft);
+  const errors = drawn.diagnostics.filter((d) => d.severity === "error");
+  if (errors.length || !drawn.svg)
+    return no("not-compiled", { codes: [...new Set(errors.map((d) => d.code ?? "error"))] });
+  const report = impact(source, draft, { lock: grant.keep });
+  const { coverage } = report;
+  if (
+    !report.ok ||
+    ["elements", "diagnostics", "keeps"].some((part) => coverage?.[part]?.status !== "compared") ||
+    report.unknown?.length ||
+    report.contacts_truncated ||
+    report.contacts_omitted ||
+    !report.lock?.checked
+  )
+    return no("not-compared");
+  const affected = report.changed.map(rowOf);
+  const stop = (code, more) => ({ ...no(code, more), affected });
+  // impact() calls a move or a resize of under 10 mm "changed".
+  const outside = affected.filter(
+    ({ id, change }) => !Object.hasOwn(grant.affects, id) || (change !== grant.affects[id] && change !== "changed"),
+  );
+  if (outside.length) return stop("outside-grant", short(outside));
+  if (report.lock.violations.length) return stop("lock-changed", short(report.lock.violations.map((v) => v.id)));
+  if (report.lock.refused.length) return stop("lock-unchecked", short(report.lock.refused.map((r) => r.id)));
+  if (parameter) {
+    // impact() has no row for an axis, another `let`, or a branch that did not run. So each read
+    // must stand in a root statement whose id the grant names.
+    const named = new Set();
+    for (const s of ast.body)
+      if (isText(s.id) && Object.hasOwn(grant.affects, s.id)) for (const r of readsOf(s, parameter)) named.add(r);
+    const hidden = readsOf(ast, parameter).filter((r) => !named.has(r));
+    if (hidden.length) {
+      const lines = hidden.map((r) => (r.span ? lineOf(source, r.span.start) : 0));
+      return stop("unreported-read", { parameter, line: Math.min(...lines) });
+    }
+  }
+  const wanted = Number(request.set.slice("size.w=".length));
+  const width = widthOf(draft, request.room);
+  if (width !== wanted) return stop("width-not-reached", { wantedMm: wanted, widthMm: width });
+  const fresh = [...new Set(report.diagnostics.broke.map((d) => d.code))].sort();
+  if (fresh.length) return stop("new-warnings", { codes: fresh });
+  const keeps = ["broke", "added", "removed"].flatMap((k) => report.keeps?.[k] ?? []);
+  if (keeps.length) return stop("keep-changed", short(keeps.map((k) => k.keep)));
+  return { ok: true, affected, widthMm: width, warnings: [...new Set(lint(draft).map((d) => d.code))].sort() };
+}
+
+/**
+ * The draft one request makes, held against the grant alone. Pure, and not limited to the AF104
+ * plan. `edit` is what edit() answered: `ok`, or its own reason.
+ */
+export function candidate(source, grant, request) {
+  const bad = grantProblem(grant) ?? requestProblem(request);
+  if (bad) return { edit: null, ...no("missing-or-unsupported", { field: bad }) };
+  const { room, old, set, via, to } = request;
+  if (room !== grant.room) return { edit: null, ...no("target-not-granted", { room }) };
+
+  const direct = edit(source, source, { room, old, set, lock: grant.keep, ...(via === undefined ? {} : { via }) });
+  const said = { edit: direct.ok ? "ok" : direct.reason };
+  const { ast, diagnostics } = compile(source);
+  const reads = ast ? widthReads(ast, room).slice(0, LIMITS.listed) : [];
+  if (direct.ok) {
+    if ((via ?? null) !== grant.parameter) return { ...said, ...no("parameter-not-granted", { reads }) };
+    // `to` belongs to the other route. Ignoring it would hide a request that asks for two things.
+    if (to !== undefined) return { ...said, ...no("missing-or-unsupported", { field: "request.to" }) };
+    const number = { parameter: via ?? null, before: direct.old, after: direct.replacement };
+    return {
+      ...said,
+      route: "edit",
+      number,
+      draft: direct.source,
+      ...judge(source, ast, direct.source, grant, request),
+    };
+  }
+  if (direct.reason !== "expression")
+    return {
+      ...said,
+      ...no(direct.reason, {
+        ...(direct.parameter ? { parameter: direct.parameter } : {}),
+        ...(direct.line ? { line: direct.line } : {}),
+      }),
+    };
+
+  if (!via || via !== grant.parameter) return { ...said, ...no("parameter-not-granted", { reads }) };
+  if (String(widthOf(source, room)) !== old) return { ...said, ...no("changed-number") };
+  // A repeated setting drops text from the parsed plan, and a cut list can hide that one did.
+  const lost = diagnostics.find((d) => d.code === "W_SETTING_REPEATED" || d.code === "W_DIAGNOSTIC_LIMIT");
+  if (lost) return { ...said, ...no("not-compared", { codes: [lost.code] }) };
+  if (to === undefined) return { ...said, ...no("number-missing", { parameter: via }) };
+  const made = override(source, ast, via, to);
+  if (!made.ok) return { ...said, ...made };
+  const { number, draft } = made;
+  return { ...said, route: "parameter", number, draft, ...judge(source, ast, draft, grant, request, via) };
+}
+
+/** What to do after a refusal. It names a right to ask for, and never the number to write. */
+function nextStep({ code, parameter, reads = [] }) {
+  switch (code) {
+    case "parameter-not-granted":
+      return reads.length
+        ? `Ask the host whether ${reads.join(" or ")} may change. Once the grant names it, repeat the request with it as \`via\`.`
+        : "The width reads no top-level number. Keep `next`.";
+    case "parameter":
+    case "via-mismatch":
+      return `The width is ${parameter}. If the grant names it, repeat the request with \`via\` set to ${parameter}.`;
+    case "number-missing":
+      return `Repeat the request with \`to\`, the new number for ${parameter}. It is checked, not worked out.`;
+    case "width-not-reached":
+      return "Repeat the request with another `to`.";
+    case "outside-grant":
+      return "Show the host `affected`. Only the host can widen the grant.";
+    case "changed-draft":
+    case "changed-number":
+      return "Read `next` again and start from it.";
+    default:
+      return "Stop here and keep `next`.";
+  }
+}
+
+const refused = ({ reason, ...found }, next) => {
+  const { draft: _, ok: __, ...rest } = found;
+  return { answer: "refused", reason, ...rest, step: nextStep(reason), next };
+};
+
+function readable({ source, order, now } = {}) {
+  if (typeof source !== "string" || source.length > LIMITS.source) return no("unverified", { field: "source" });
+  if (digest(source) !== order?.parent) return no("changed-draft", { field: "parent" });
+  if (!Number.isFinite(now) || !Number.isFinite(order.expires)) return no("missing-time");
+  return now >= order.expires ? no("expired") : null;
+}
+
+/**
+ * Try one request on the host's current draft. `next` is the text to go on editing: the checked draft
+ * when everything held, or else the host's own text.
+ */
+export function propose(readHost, request, options) {
+  const host = structuredClone(readHost());
+  const bad = readable(host);
+  if (bad) return refused(bad, host?.source ?? null);
+  const found = candidate(host.source, host.grant, structuredClone(request));
+  if (!found.ok) return refused(found, host.source);
+  const { ok: _, draft, ...checked } = found;
+  if (found.route === "parameter") {
+    const delivery = { parent: host.source, order: structuredClone(host.order), draft };
+    const { answer, reason, checks } = review(readHost, delivery, options);
+    if (answer !== "next-draft") return refused({ ...checked, reason, checks }, readHost().source);
+    checked.checks = checks;
+  }
+  const now = readHost();
+  const late =
+    readable(now) ?? (same(now.order, host.order) && same(now.grant, host.grant) ? null : no("changed-order"));
+  if (late) return refused({ ...checked, ...late }, now.source);
+  return {
+    answer: "next-draft",
+    ...checked,
+    fingerprint: { parent: host.order.parent, draft: digest(draft) },
+    next: draft,
+  };
+}
+
+const lines = (text) => text.replace(/\r\n?/g, "\n").replace(/\n+$/, "");
+
+/**
+ * The block that is really handed over. The checked bytes pass as they are. Other line endings or
+ * another end of file are checked again and get a fingerprint of their own. Anything else is refused
+ * and the checked text stays.
+ */
+export function deliver(readHost, result, request, block) {
+  if (result?.answer !== "next-draft" || digest(result.next) !== result.fingerprint.draft)
+    return { answer: "refused", reason: { code: "nothing-checked" } };
+  const { next, fingerprint } = result;
+  const stop = (reason) => ({ answer: "refused", reason, text: next, fingerprint: fingerprint.draft });
+  const host = readHost();
+  const late = readable(host);
+  if (late) return stop(late.reason);
+  if (host.order.parent !== fingerprint.parent) return stop({ code: "changed-draft", field: "parent" });
+  if (block === next) return { answer: "deliver", text: next, fingerprint: fingerprint.draft, rechecked: false };
+  if (typeof block !== "string" || block.length > LIMITS.source || lines(block) !== lines(next))
+    return stop({ code: "other-text" });
+  const { ast } = compile(host.source);
+  const again = judge(host.source, ast, block, host.grant, request);
+  if (!again.ok) return stop(again.reason);
+  if (compile(block).svg !== compile(next).svg) return stop({ code: "other-drawing" });
+  return { answer: "deliver", text: block, fingerprint: digest(block), rechecked: true };
+}
+
+export const REQUEST = Object.freeze({ room: "bedroom", old: "4400", set: "size.w=4900", via: "split", to: "5000" });
+
+/** The runs the README describes. Each later host holds the text the one before accepted. */
+export function example(options) {
+  const start = plan({ split: 4500, grid: 1 });
+  const on = (host, request) => propose(() => host, request, options);
+  const asked = hostFor(start, { parameter: null });
+  const widened = on(hostFor(start), REQUEST);
+  const conflict = { ...REQUEST, old: "4900", set: "size.w=8900", to: "9000" };
+  const span = { room: "bedroom", old: "4400", set: "size.w=4900", via: "span" };
+  const derived = direct()
+    .replace("let span = 4400", "let span = 4400\n  let split = span + 100")
+    .replace("at (span + 100,100)", "at (split,100)");
+  return {
+    notGranted: on(asked, REQUEST),
+    widened,
+    conflict: on(hostFor(widened.next, { from: 5000, to: 9000 }), conflict),
+    direct: on(hostFor(direct(), { parameter: "span" }), span),
+    derived: on(hostFor(derived, { parameter: "span" }), span),
+  };
+}
+
+/** The report as text. */
+export function present(row) {
+  const { number, reason } = row;
+  const facts = Object.entries(reason ?? {})
+    .filter(([key, value]) => key !== "code" && typeof value !== "object")
+    .map(([key, value]) => ` ${key}=${value}`);
+  const out = [
+    `edit() says ${row.edit ?? "nothing, not asked"}; ${row.answer}${reason ? `: ${reason.code}${facts.join("")}` : ""}` +
+      `${reason?.codes ? ` ${reason.codes.join(", ")}` : ""}`,
+  ];
+  if (number) out.push(`  ${number.parameter ?? "size.w"}: ${number.before} -> ${number.after}`);
+  for (const a of row.affected ?? [])
+    out.push(
+      `  ${a.kind} ${a.id}: ${a.detail}${a.netAreaM2 ? `; net ${a.netAreaM2.before} -> ${a.netAreaM2.after} m²` : ""}`,
+    );
+  if (row.warnings) out.push(`  warnings still there: ${row.warnings.join(", ") || "none"}`);
+  if (row.step) out.push(`  next: ${row.step}`);
+  return `${out.join("\n")}\n`;
+}
+
+/** The command: `args` are its arguments, `out`/`err` write text; returns the exit code. */
+export function main(args, out, err, options) {
+  if (args.length > 1 || (args.length === 1 && args[0] !== "--json")) {
+    err("usage: node parameter-edit.mjs [--json]\n");
+    return 2;
+  }
+  const rows = example(options);
+  if (args.length) out(`${JSON.stringify(rows, null, 2)}\n`);
+  else for (const [name, row] of Object.entries(rows)) out(`${name}\n${present(row)}\n`);
+  return 0;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url))
+  process.exitCode = main(
+    process.argv.slice(2),
+    (t) => process.stdout.write(t),
+    (t) => process.stderr.write(t),
+  );

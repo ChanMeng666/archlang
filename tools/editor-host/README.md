@@ -9,6 +9,8 @@ follows is [editing a door in a document](../../docs/plans/product-roadmap/desig
 
 For edits across processes, see [handing over a draft](#handing-a-draft-to-a-second-process)
 and [keeping a confirmed door width when the partition moves](#keeping-a-confirmed-door-width).
+When `edit` refuses a room width because it is an expression, see
+[widening a room through a number the host allows](#widening-a-room-whose-width-is-an-expression).
 
 Written against this repository's source after `@chanmeng666/archlang` 1.74.1; `host.mjs` uses only
 `compile()` and `lint()`. Copy `host.mjs` into your own project and install the package beside it:
@@ -552,6 +554,61 @@ This covers one storey and one straight wall made by `walls from rooms`. It does
 to rooms or furniture. An opening on a curved wall has its ends `not checked`. `LIMITS` holds the
 most candidates, openings and edits it takes. `test/tools-editor-host-wall-move.test.ts` repeats
 the four positions and the ways out with the plan turned, mirrored and written backwards.
+
+## Widening a room whose width is an expression
+
+After `npm run build`, run
+
+```sh
+node tools/editor-host/parameter-edit.mjs
+```
+
+Add `--json` for the full report. The bedroom is written `size (split - 100) x 7800`. Asked for
+4900 mm, `edit()` answers `expression`, since the width is not one number it can replace. The host
+can allow a change to `split` instead.
+
+| Run | What `edit()` says | Answer |
+|---|---|---|
+| `notGranted` | `expression` | `parameter-not-granted`. It names `split` as the number the width reads |
+| `widened` | `expression` | `split` goes from 4500 to 5000. 3.80 m² of net floor passes from the living room to the bedroom. The comments and `W_BEDROOM_NO_WINDOW` stay |
+| `conflict` | `expression` | 9000 leaves no room for the entrance (`E_OPENING_NIB`). `next` is still the 5000 text |
+| `direct` | `ok` | The width is written `span`, so the draft is `edit()`'s own |
+| `derived` | `unreported-read` | Another `let` reads `span`. That refusal stands and nothing is tried |
+
+`propose(readHost, request)` takes the fields `edit()` takes and, for an expression, `to`: the new
+number for the parameter in `via`. The number is checked against the width asked for. It is never
+worked out from it.
+
+The host's record holds `source`, `now`, the `order` from
+[the section above](#keeping-a-confirmed-door-width) and a `grant`:
+
+- `room` is the room that may change, and `parameter` the one number that may. With `null`, only a
+  width written as a plain number may change.
+- `affects` says what each object may do in answer, such as `inside: "moved"`. A wall without an id
+  goes by the name `impact()` gives it. A move or a resize under 10 mm reads `changed` there and is
+  let through for an object on the list.
+- `keep` lists the openings that hold still.
+
+The parameter must be the only binding of that name anywhere in the plan, and be written as plain
+digits. A formula, parentheses or a unit stops it, and so does a loop, a component or an inner `let`
+that uses the name again. Each place that reads the number must be in a root statement whose id is in
+`affects`. An axis, another `let` or an `if` gives `unreported-read` with its line, since `impact()`
+may say nothing about it. An object outside the list gives `outside-grant`, and `affected` shows
+everything the change reached.
+
+A draft from `split` then goes to the receiver in `continuation.mjs`, which has the last word on the
+door, the partition and the position the order names. A draft from `edit()` does not: that order is
+written for `split`. Both are held against the grant, and both read the host again before `next`
+changes. One extra newline in the host's text is `changed-draft`. Each refusal has a `step` that says
+what to do next. It can name a right to ask the host for, and never grants one.
+
+`deliver(readHost, result, request, block)` looks at the text that is really handed over. The checked
+bytes pass with the fingerprint they have. Other line endings, or more or fewer newlines at the end, are
+checked again and get a new fingerprint. Any other difference is refused, and `text` is the checked draft.
+
+`candidate(source, grant, request)` is the part without the AF104 order, for other plans of one storey.
+`test/tools-editor-host-parameter-edit.test.ts` follows each step on the plan mirrored, turned and
+written backwards.
 
 ## What the door editor does not do
 

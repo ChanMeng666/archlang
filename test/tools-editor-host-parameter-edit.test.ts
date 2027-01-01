@@ -1,0 +1,465 @@
+/** A room width written as an expression changes only through the number the host granted (AF105). */
+import { cpSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { build } from "esbuild";
+import { describe as group, expect, it } from "vitest";
+import { compile, describe, edit, lint } from "../src/index.js";
+import { settleWorkerRpc } from "./helpers/event-loop.js";
+import { mkTmp } from "./helpers/tmp.js";
+// @ts-expect-error plain repository example outside the TypeScript program
+import { plan } from "../tools/editor-host/continuation.mjs";
+// @ts-expect-error plain repository example outside the TypeScript program
+import { digest } from "../tools/editor-host/handoff.mjs";
+// @ts-expect-error plain repository example outside the TypeScript program
+import * as tool from "../tools/editor-host/parameter-edit.mjs";
+
+const { candidate, deliver, direct, hostFor, LIMITS, main, propose, REQUEST } = tool;
+
+type Any = any;
+/** One swap that must happen, so a fixture never silently stays the plain plan. */
+function put(source: string, old: string, now: string): string {
+  expect(source.split(old)).toHaveLength(2);
+  return source.replace(old, () => now);
+}
+const without = { separate: false };
+const run = (host: Any, request: Any = REQUEST): Any => propose(() => host, request, without);
+
+const start: string = put(plan({ split: 4500, grid: 1 }), "  let split", "  # keep this note\n  let split");
+const wider = put(start, "split = 4500", "split = 5000");
+const host = hostFor(start);
+const ROOM = { room: "bedroom", old: "4400", set: "size.w=4900" };
+const SPAN = { ...ROOM, via: "span" };
+
+group("4500 to 5000", () => {
+  const row = run(host);
+
+  it("edit() itself refuses the expression, with or without the name", () => {
+    for (const request of [ROOM, { ...ROOM, via: "split" }])
+      expect(edit(start, start, request)).toMatchObject({ ok: false, reason: "expression" });
+  });
+
+  it("replaces one number, keeps the comment and the warning, and passes AF104", () => {
+    expect(row).toMatchObject({
+      answer: "next-draft",
+      edit: "expression",
+      route: "parameter",
+      number: { parameter: "split", before: "4500", after: "5000" },
+      widthMm: 4900,
+      warnings: ["W_BEDROOM_NO_WINDOW"],
+      checks: { insideMoveMm: 500, locks: { ok: true, locked: ["entry", "east"] } },
+      fingerprint: { parent: digest(start), draft: digest(wider) },
+      next: wider,
+    });
+    expect(lint(start).map((d) => d.code)).toEqual(row.warnings);
+  });
+
+  it("moves 3.80 m² of net floor from one room to the other, and lists all it reached", () => {
+    // By hand: 500 mm of wall travel over a net depth of 7600 mm.
+    expect(row.affected.map((a: Any) => [a.id, a.change, a.netAreaM2?.delta])).toEqual([
+      ["bedroom", "resized", 3.8],
+      ["inside", "moved", undefined],
+      ["living", "resized", -3.8],
+      ['the partition between "bedroom" and "living"', "moved", undefined],
+    ]);
+    expect(describe(row.next).rooms.map((r) => r.net_area_m2)).toEqual([36.1, 51.3]);
+  });
+
+  it("returns the 5000 text, byte for byte, after 9000 does not fit", () => {
+    const next = run(hostFor(wider, { from: 5000, to: 9000 }), {
+      ...REQUEST,
+      old: "4900",
+      set: "size.w=8900",
+      to: "9000",
+    });
+    expect(next).toMatchObject({
+      answer: "refused",
+      reason: { code: "not-compiled", codes: ["E_OPENING_NIB"] },
+      next: wider,
+    });
+    expect(next).not.toHaveProperty("draft");
+  });
+});
+
+it("a directly bound width stays with edit(), and `to` is not silently ignored there", () => {
+  const source = direct();
+  const bound = hostFor(source, { parameter: "span" });
+  const row = run(bound, SPAN);
+  expect(row).toMatchObject({ answer: "next-draft", edit: "ok", route: "edit", next: direct(4900) });
+  expect(row).not.toHaveProperty("checks");
+  const own: Any = edit(source, source, { ...SPAN, lock: ["entry", "east"] });
+  expect(own.source).toBe(row.next);
+  expect(run(bound, { ...SPAN, to: "4900" })).toMatchObject({ reason: { field: "request.to" }, next: source });
+  // Writable for edit() is not granted by the host.
+  expect(run(hostFor(source), SPAN)).toMatchObject({
+    edit: "ok",
+    reason: { code: "parameter-not-granted" },
+    next: source,
+  });
+});
+
+it("only a grant for the literal itself lets a literal width change", () => {
+  const source = put(start, "size (split - 100)", "size 4400");
+  const narrow = put(put(source, "  walls from", "  # walls from"), "  door id=inside", "  # door id=inside");
+  for (const text of [source, narrow]) {
+    expect(candidate(text, host.grant, ROOM)).toMatchObject({
+      ok: false,
+      edit: "ok",
+      reason: { code: "parameter-not-granted" },
+    });
+  }
+  const grant = { ...host.grant, parameter: null, affects: { bedroom: "resized" } };
+  const own = candidate(source, grant, ROOM);
+  expect([own.edit, own.route, own.number]).toEqual(["ok", "edit", { parameter: null, before: "4400", after: "4900" }]);
+});
+
+group("what stops it", () => {
+  const kept = (source: string, request: Any, reason: Any, grant: Any = {}, extra: Any = {}) => {
+    const base = hostFor(source);
+    const row = run({ ...base, grant: { ...base.grant, ...grant } }, request);
+    expect(row).toMatchObject({ answer: "refused", reason, next: source, ...extra });
+    expect(row).not.toHaveProperty("draft");
+    expect(typeof row.step).toBe("string");
+    return row;
+  };
+
+  it("another derived binding keeps edit()'s own unreported-read", () => {
+    const source = put(
+      put(direct(), "= 4400", "= 4400\n  let split = span + 100"),
+      "at (span + 100,100)",
+      "at (split,100)",
+    );
+    const row = run(hostFor(source, { parameter: "span" }), { ...SPAN, to: "4900" });
+    expect(row).toMatchObject({ edit: "unreported-read", reason: { code: "unreported-read", line: 5 }, next: source });
+    expect(row).not.toHaveProperty("number");
+  });
+
+  it.each([
+    ["another let", "  let half = split / 2\n"],
+    ["an axis", "  axes { x at 0, split }\n"],
+    ["a branch that did not run", "  if split > 6000 { column id=post at (3000,3000) size 200x200 }\n"],
+    ["an element that does not move", "  column id=post at (min(split, 300),3000) size 200x200\n"],
+  ])("a second read in %s, which impact() cannot answer for", (_, line) => {
+    const source = put(start, "  room id=bedroom", `${line}  room id=bedroom`);
+    expect(compile(source).errors).toEqual([]);
+    kept(source, REQUEST, { code: "unreported-read", parameter: "split", line: 6 }, {}, { edit: "expression" });
+  });
+
+  it("an extra room that reads the number is shown, not changed", () => {
+    const source = put(start, "  walls from", "  room id=store at (100,8100) size split x 1500\n  walls from");
+    const row = kept(source, REQUEST, { code: "outside-grant", objects: [{ id: "store", change: "resized" }, {}] });
+    expect(row.affected.map((a: Any) => a.id)).toContain("store");
+    expect(row.step).toContain("Only the host");
+    // The AF104 receiver is not what noticed: the grant did.
+    expect(row).not.toHaveProperty("checks");
+  });
+
+  it("lists a bounded number of objects and counts the rest", () => {
+    const posts = Array.from(
+      { length: 30 },
+      (_, i) => `  column id=p${i} at (split - 500,${300 + i * 250}) size 100x100\n`,
+    );
+    const { reason } = candidate(put(start, "  walls from", `${posts.join("")}  walls from`), host.grant, REQUEST);
+    expect([reason.code, reason.objects.length, reason.omitted]).toEqual(["outside-grant", LIMITS.listed, 22]);
+  });
+
+  it("a room or a number the host did not grant", () => {
+    kept(
+      start,
+      { ...REQUEST, room: "living", old: "7400", set: "size.w=6900" },
+      { code: "target-not-granted" },
+      {},
+      { edit: null },
+    );
+    kept(start, { ...REQUEST, via: "other" }, { code: "parameter-not-granted", reads: ["split"] });
+    kept(start, ROOM, { code: "parameter-not-granted", reads: ["split"] });
+    kept(start, REQUEST, { code: "parameter-not-granted", reads: ["split"] }, { parameter: null });
+    kept(start, REQUEST, { code: "outside-grant" }, { affects: { ...host.grant.affects, inside: "resized" } });
+  });
+
+  it.each([
+    [
+      "a component parameter",
+      "  component cell(split) { room id=r at (0,0) size split x 900 }\n",
+      "ambiguous-parameter",
+    ],
+    ["a loop variable", "  for split in 1..2 { }\n", "ambiguous-parameter"],
+    ["an inner let", "  if 1 > 2 { let split = 7 }\n", "ambiguous-parameter"],
+    ["a second let", "  let split = 4500\n", "not-a-parameter"],
+  ])("the same name in %s", (_, line, code) => {
+    const source = put(start, "  room id=bedroom", `${line}  room id=bedroom`);
+    expect(compile(source).errors).toEqual([]);
+    kept(source, REQUEST, { code });
+  });
+
+  it.each(["4000 + 500", "(4500)", "4.5m", "4500.0"])("a binding written %s", (text) => {
+    const source = put(start, "split = 4500", `split = ${text}`);
+    expect(describe(source).rooms[0]!.bbox.w).toBe(4400);
+    kept(source, REQUEST, { code: "not-a-number", parameter: "split" });
+  });
+
+  it("a width bound to a formula, even when the formula reads the granted number", () => {
+    const source = put(
+      put(start, "split = 4500", "split = 4500\n  let wide = split - 100"),
+      "size (split - 100)",
+      "size wide",
+    );
+    kept(source, REQUEST, { code: "unreported-read", line: 6 }, {}, { edit: "expression" });
+  });
+
+  it("a number that gives another width, a stale old width and the same number again", () => {
+    kept(start, { ...REQUEST, to: "4900" }, { code: "width-not-reached", wantedMm: 4900, widthMm: 4800 });
+    kept(start, { ...REQUEST, old: "4401" }, { code: "changed-number" });
+    kept(start, { ...REQUEST, set: "size.w=4400", to: "4500" }, { code: "unchanged" });
+  });
+
+  it("text the parser dropped could have read the number", () => {
+    kept(put(start, "  grid 1\n", "  grid 1\n  grid 1\n"), REQUEST, {
+      code: "not-compared",
+      codes: ["W_SETTING_REPEATED"],
+    });
+  });
+
+  it("a new warning, a broken keep and a fixed opening that moves", () => {
+    const limit = put(start, "  walls from", "  keep area living >= 50m2\n  walls from");
+    const wide = { ...REQUEST, set: "size.w=6900", to: "7000" };
+    expect(candidate(start, host.grant, wide).ok).toBe(true);
+    const row = candidate(limit, host.grant, wide);
+    expect(row.ok).toBe(false);
+    expect(["keep-changed", "new-warnings"]).toContain(row.reason.code);
+    // `entry` stands at a share of the living room, so it follows the wall.
+    const entry = put(start, "at 2900 from end", "at 40%");
+    const allowed = { ...host.grant.affects, entry: "moved" };
+    kept(entry, REQUEST, { code: "lock-changed", objects: ["entry"] }, { affects: allowed });
+    kept(entry, REQUEST, { code: "outside-grant", objects: [{ id: "entry" }] });
+  });
+
+  it("a position the AF104 order does not name, though the grant would pass it", () => {
+    const row = run(host, { ...REQUEST, set: "size.w=4901", to: "5001" });
+    expect(row).toMatchObject({
+      answer: "refused",
+      reason: { code: "requirement", field: "after.partition" },
+      next: start,
+    });
+    expect(candidate(start, host.grant, { ...REQUEST, set: "size.w=4901", to: "5001" }).ok).toBe(true);
+  });
+
+  it("a request or a grant it cannot read in full", () => {
+    for (const [request, field] of [
+      [{ ...REQUEST, approved: true }, "request.approved"],
+      [{ ...REQUEST, to: 5000 }, "request.to"],
+      [{ ...REQUEST, to: "5000 # wider" }, "request.to"],
+      [{ ...REQUEST, room: undefined }, "request.room"],
+      [null, "request.room"],
+    ] as const)
+      kept(start, request, { code: "missing-or-unsupported", field });
+    for (const [grant, field] of [
+      [{ parameter: undefined }, "grant.parameter"],
+      [{ affects: null }, "grant.affects"],
+      [{ keep: [] }, "grant.keep"],
+      [{ write: true }, "grant.write"],
+    ] as const)
+      kept(start, REQUEST, { code: "missing-or-unsupported", field }, grant);
+  });
+
+  it("an id that is also the name of an object method is not granted by accident", () => {
+    const source = put(
+      start,
+      "  walls from",
+      "  column id=constructor at (split - 500,3000) size 100x100\n  walls from",
+    );
+    kept(source, REQUEST, { code: "outside-grant", objects: [{ id: "constructor" }] });
+  });
+});
+
+group("the host's text changes", () => {
+  it("one extra newline is another draft, before the check and at adoption", () => {
+    const source = `${start}\n`;
+    expect(run({ ...host, source })).toMatchObject({
+      reason: { code: "changed-draft" },
+      edit: undefined,
+      next: source,
+    });
+    for (const [change, code] of [
+      [{ source }, "changed-draft"],
+      [{ now: host.order.expires }, "expired"],
+      [{ grant: { ...host.grant, parameter: null } }, "changed-order"],
+    ] as const) {
+      const later = { ...host, ...change };
+      // The last read: the host answers the earlier ones as it did when the check began.
+      let reads = 0;
+      const count = () => {
+        reads++;
+        return host;
+      };
+      propose(count, REQUEST, without);
+      const last = reads;
+      for (let at = 2; at <= last; at++) {
+        let n = 0;
+        const row = propose(() => (++n >= at ? later : host), REQUEST, without);
+        expect(row).toMatchObject({ answer: "refused", reason: { code }, next: later.source });
+      }
+    }
+  });
+});
+
+group("the block that is handed over", () => {
+  const row = run(host);
+  const give = (block: unknown, read = () => host): Any => deliver(read, row, REQUEST, block);
+
+  it("keeps the fingerprint of the checked bytes, and gives other line endings one of their own", () => {
+    expect(give(row.next)).toEqual({ answer: "deliver", text: wider, fingerprint: digest(wider), rechecked: false });
+    for (const block of [wider.replaceAll("\n", "\r\n"), wider.trimEnd(), `${wider}\n`]) {
+      expect(give(block)).toEqual({ answer: "deliver", text: block, fingerprint: digest(block), rechecked: true });
+      expect(digest(block)).not.toBe(digest(wider));
+    }
+  });
+
+  it("refuses any other text and keeps the checked one", () => {
+    for (const block of [
+      put(wider, "  # keep this note\n", ""),
+      put(wider, "width 1800", "width 1799"),
+      put(wider, "  grid 1", "   grid 1"),
+      start,
+      "",
+      undefined,
+    ])
+      expect(give(block)).toEqual({
+        answer: "refused",
+        reason: { code: "other-text" },
+        text: wider,
+        fingerprint: digest(wider),
+      });
+  });
+
+  it("refuses once the host has moved on, or when nothing was checked", () => {
+    expect(give(wider, () => ({ ...host, source: `${start}\n` }))).toMatchObject({ reason: { code: "changed-draft" } });
+    expect(give(wider, () => hostFor(wider))).toMatchObject({ reason: { code: "changed-draft" } });
+    expect(deliver(() => host, run(hostFor(start, { parameter: null })), REQUEST, wider).answer).toBe("refused");
+    expect(deliver(() => host, { ...row, next: start }, REQUEST, start).reason.code).toBe("nothing-checked");
+  });
+});
+
+// Each variant draws the same two rooms another way. `to` is worked out by hand.
+const swap = (pairs: [string, string][]) => pairs.reduce((text, [a, b]) => put(text, a, b), start);
+const SIZES = "size (split - 100) x 7800";
+const VARIANTS: [string, string, Any, string, string[]][] = [
+  ["as drawn", start, {}, "5000", []],
+  [
+    "mirrored",
+    swap([
+      ["split = 4500", "split = 7500"],
+      ["at (100,100) size (split - 100)", "at (split,100) size (11900 - split)"],
+      ["at (split,100) size (11900 - split) x 7800 uses living", "at (100,100) size (split - 100) x 7800 uses living"],
+      ["2900 from end", "2900 from start"],
+      ["living.right", "living.left"],
+    ]),
+    {},
+    "7000",
+    [],
+  ],
+  [
+    "turned, one room above the other",
+    swap([
+      [SIZES, "size (split - 100) x 3800"],
+      ["at (split,100) size (11900 - split) x 7800", "at (100,3900) size (split - 100) x 4000"],
+      ["at 2900 from end", "at 1500 from start"],
+    ]),
+    { east: "moved", "the exterior wall derived from the rooms": "resized" },
+    "5000",
+    ["entry"],
+  ],
+  [
+    "written backwards",
+    (() => {
+      const lines = swap([["(split - 100)", "(-100 + split)"]]).split("\n");
+      const at = lines.findIndex((l) => l.includes("room id=bedroom"));
+      return [...lines.slice(0, at), ...lines.slice(at, -2).reverse(), ...lines.slice(-2)].join("\n");
+    })(),
+    {},
+    "5000",
+    [],
+  ],
+];
+
+it.each(VARIANTS)(
+  "each refusal's next step works when it is followed: %s",
+  (_, source, affects, to, keep) => {
+    expect(compile(source).errors).toEqual([]);
+    const grant: Any = { ...host.grant, parameter: null, ...(keep.length ? { keep } : {}) };
+    const first = candidate(source, grant, ROOM);
+    expect(first).toMatchObject({ edit: "expression", reason: { code: "parameter-not-granted", reads: ["split"] } });
+    grant.parameter = first.reason.reads[0];
+    const named = { ...ROOM, via: grant.parameter };
+    const second = candidate(source, grant, named);
+    expect(second.reason).toEqual({ code: "number-missing", parameter: "split" });
+    const wrong = candidate(source, grant, { ...named, to: String(Number(to) + 1) });
+    if (Object.keys(affects).length) {
+      expect(wrong.reason.code).toBe("outside-grant");
+      for (const o of wrong.affected)
+        if (!Object.hasOwn(grant.affects, o.id)) grant.affects = { ...grant.affects, [o.id]: o.change };
+    } else expect(wrong.reason).toMatchObject({ code: "width-not-reached", wantedMm: 4900 });
+    const done = candidate(source, grant, { ...named, to });
+    expect(done).toMatchObject({ ok: true, widthMm: 4900, number: { after: to } });
+    expect(done.draft).toBe(source.replace(/split = \d+/, `split = ${to}`));
+    expect(describe(done.draft).rooms.find((r) => r.id === "bedroom")!.bbox.w).toBe(4900);
+  },
+  15_000,
+);
+
+it("the step for a directly bound width works too, for two widths", () => {
+  const source = direct();
+  const { grant } = hostFor(source, { parameter: "span" });
+  const first = candidate(source, grant, ROOM);
+  expect(first.reason).toEqual({ code: "parameter", parameter: "span" });
+  for (const mm of [4900, 4100])
+    expect(candidate(source, grant, { ...ROOM, set: `size.w=${mm}`, via: first.reason.parameter })).toMatchObject({
+      ok: true,
+      draft: direct(mm),
+    });
+});
+
+// The shards have no dist/. Stage the programs beside one package made from source, so that the
+// command runs as written, with the AF104 receiver in a process of its own.
+it("the command runs all five cases with the receiver in another process", async () => {
+  await settleWorkerRpc();
+  const dir = mkTmp("parameter-edit-");
+  cpSync("tools/editor-host", join(dir, "host"), { recursive: true });
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "@chanmeng666/archlang", exports: "./core.mjs" }));
+  await build({
+    entryPoints: ["src/index.ts"],
+    bundle: true,
+    platform: "node",
+    packages: "external",
+    format: "esm",
+    outfile: join(dir, "core.mjs"),
+  });
+  const staged = await import(/* @vite-ignore */ join(dir, "host", "parameter-edit.mjs"));
+  let text = "";
+  expect(
+    staged.main(
+      ["--json"],
+      (t: string) => (text += t),
+      () => {},
+    ),
+  ).toBe(0);
+  const rows = JSON.parse(text);
+  expect(Object.entries(rows).map(([name, r]: [string, Any]) => [name, r.edit, r.answer, r.reason?.code])).toEqual([
+    ["notGranted", "expression", "refused", "parameter-not-granted"],
+    ["widened", "expression", "next-draft", undefined],
+    ["conflict", "expression", "refused", "not-compiled"],
+    ["direct", "ok", "next-draft", undefined],
+    ["derived", "unreported-read", "refused", "unreported-read"],
+  ]);
+  expect(rows.conflict.next).toBe(rows.widened.next);
+}, 90_000);
+
+it("prints the same runs as text and refuses an option it does not know", () => {
+  let out = "";
+  let err = "";
+  const io = [(t: string) => (out += t), (t: string) => (err += t)] as const;
+  expect(main(["--jsn"], ...io, without)).toBe(2);
+  expect([out, err]).toEqual(["", "usage: node parameter-edit.mjs [--json]\n"]);
+  expect(main([], ...io, without)).toBe(0);
+  for (const words of ["split: 4500 -> 5000", "net 32.3 -> 36.1 m²", "not-compiled E_OPENING_NIB", "line=5"])
+    expect(out).toContain(words);
+});
