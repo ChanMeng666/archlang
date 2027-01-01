@@ -14,6 +14,7 @@ import { prefixedElements } from "../ir/side-tables.js";
 import { type D4, D4_IDENTITY, fromSpelling } from "../algebra/d4.js";
 import type { PlanNode, Point, Statement } from "../ast.js";
 import type { AccessConnector, AccessGraph, MainEntranceFact, RoomBox } from "../analyze.js";
+import type { PerimeterSegment } from "../analyze/edge-cover.js";
 import { openRunsRead } from "../analyze/demolished-runs.js";
 import { roomBox } from "../analyze.js";
 import { buildDoorAccessGraph } from "../analyze/access-graph.js";
@@ -25,7 +26,7 @@ import type { StairArrival, StairRoofRead } from "../analyze/stair-headroom.js";
 import { arrivalWays, entranceInputs, mainEntranceOf, walkAccessGraph } from "../analyze/entrance.js";
 import { walkWays } from "../analyze/walk-ways.js";
 import type { Diagnostic } from "../diagnostics.js";
-import { segmentsOfWall, type WallSegment } from "../geometry.js";
+import { isOpenBoundary, segmentsOfWall, type WallSegment } from "../geometry.js";
 import type {
   RColumn,
   RDoor,
@@ -291,7 +292,7 @@ export interface LintContext {
   /** Per-room extent: bbox, plus the floor ring for a `room polygon`. */
   roomRects: Map<string, RoomBox>;
   /** Every wall segment, hoisted once (several rules scan them per room/fixture). */
-  wallSegs: WallSegment[];
+  wallSegs: PerimeterSegment[];
   wallOpenings: Array<{ at: { x: number; y: number }; width: number }>;
   /**
    * The modeled door/opening access graph for this storey — rooms joined to each other
@@ -581,7 +582,9 @@ export function buildLintContext(
     openRuns,
     ...(openRunsStop ? { openRunsStop } : {}),
     roomRects,
-    wallSegs: ir.walls.flatMap((w) => segmentsOfWall(w).map((s) => ({ ...s }))),
+    wallSegs: ir.walls.flatMap((w) =>
+      segmentsOfWall(w).map((s) => (isOpenBoundary(w) ? { ...s, openRun: true } : { ...s })),
+    ),
     wallOpenings: ir.walls.flatMap((w) => w.openings),
     access,
     mainEntrance: mainOf,

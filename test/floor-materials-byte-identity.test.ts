@@ -270,7 +270,7 @@ const BASELINE: [string, string][] = STAIR.digestFirst([
   ["inline:floor-words-as-names", "89a77d19635b2be937fc429d75ff7351d41da9e49d475ea3210acd8bcdf13137"],
   // net room stamps and basis note (was 9b944d37); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was a3401d81); SR7.37 (was 8d3b15bc; label mask)
   // RM9.718 (was a54a11c0). W_HABITABLE_NO_WINDOW hint only.
-  ["inline:floor-old-words-rendered", "893be2dd6a5bfbb48afdae0ad44ece3bd8d4e97b9c2a79e3dc4e5d195f8e428c"],
+  ["inline:floor-old-words-rendered", "b0b369b6f86465b389cc021eee2c7e01d85f850128491c0f3aabc396c98ea238"],
   // net room stamps and basis note (was 89bfb73c); SR7.37 (was ef4ef5eb; label mask)
   ["inline:outdoor-old-kinds-rendered", "437ba0d2a414e7b66b78d08df7893d5a2a8f4d8ae356590f57722ff42767a77a"],
 ]);

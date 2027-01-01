@@ -168,6 +168,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `impact` and `diff` now follow the surviving component call when an earlier call is deleted
   and a change to a parameter moves its furniture. When the calls cannot be told apart, the
   reports list the pieces removed and added and say the move is uncertain.
+- `W_ROOM_NOT_ENCLOSED` now counts the part of a bathroom or WC edge inside a crossing
+  straight wall. This avoids false warnings where a partition meets a thick wall, including
+  after a Plan JSON round trip (#2613). A demolished curved wall no longer hides a gap
+  where it crosses the room edge.
 
 ## [1.87.0] - 2027-01-01
 
