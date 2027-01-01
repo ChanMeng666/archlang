@@ -17,7 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   including in rooms with curved edges. A measured area equal to the limit passes.
   `W_ROOM_TOO_SMALL` uses the same whole-square-millimetre precision for rectangles,
   polygons and rooms found from walls. A room measuring 3.995 m² now warns at a
-  4 m² minimum even though the schedule shows 4 m².
+  4 m² minimum even though the schedule shows 4 m². When a printed net total
+  hides a measured excess, `scope` includes `net_total.measured_m2` alongside it.
 
 ## [1.87.0] - 2027-01-01
 

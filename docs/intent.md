@@ -489,7 +489,10 @@ including exactly 0.005 m², is `undetermined`. For example, 12.00 m² against a
 of 11.995 m² is too close to call. A maximum met on centrelines also holds net,
 since walls can only reduce floor area. The printed net figure may exceed the
 maximum by up to 0.005 m² through rounding. A room measuring 12 m² on both bases
-is `within` a maximum of 12 m². An unavailable reading is `unmeasured`. Neither
+is `within` a maximum of 12 m². If the outline exceeds the maximum, a printed
+net figure whose rounding interval straddles the maximum is `undetermined`.
+A printed 12 m² still suffices for a maximum of 12.005 m².
+An unavailable reading is `unmeasured`. Neither
 `undetermined` nor `unmeasured` counts toward `holds`. A clear miss is `outside`,
 as in this example.
 
@@ -510,7 +513,9 @@ same number read net falls short, so `holds` is `false`: a brief that meant 12 m
 A `totalAreaM2` band carries `net_total`, the plan's net floor and its verdict, the same way, but
 that verdict is judged before any rounding. `net_m2` is the printed total, a sum of rooms each
 rounded to 0.01 m², so close to a bound it can read on the other side of it: four rooms of
-21.73576 m² print 86.96 and cover 86.94304 m², which is `outside` a minimum of 86.95. Floor that
+21.73576 m² print 86.96 and cover 86.94304 m², which is `outside` a minimum of 86.95.
+If a known net total exceeds the maximum but its printed sum fits, `net_total.measured_m2`
+gives the measured total beside `net_m2`. Floor that
 rooms share counts once in it, even where they overlap by too little for `W_ROOM_OVERLAP`. Where
 measuring the shared floor would pass the plan's work limits, the total is known only as a range,
 and a bound inside that range is `undetermined`. Where `describe()` gives no net total (a room, or

@@ -237,6 +237,18 @@ it("keeps both ceilings independent of the floor spelling and the printed hundre
   }
 });
 
+it("distinguishes a hidden excess from a proved net pass", () => {
+  const areaM2 = { max: 9, source };
+  const brief = { roomsInclude: [{ concept: "a", areaM2 }], totalAreaM2: areaM2 };
+  const read = (h: number) => judge(plan("grid 0", room(`1000x${h}`)), brief).scope.bases;
+  const miss = read(9004.9997);
+  expect(miss[0]?.net).toEqual([{ room: "a", net_m2: 9, verdict: "undetermined" }]);
+  expect(miss[1]?.net_total).toEqual({ net_m2: 9, measured_m2: 9.005, verdict: "outside" });
+  const met = read(9000);
+  expect(met[0]?.net).toEqual([{ room: "a", net_m2: 9, verdict: "within" }]);
+  expect(met[1]?.net_total).toEqual({ net_m2: 9, verdict: "within" });
+});
+
 it("keeps a semicircular end on the same side of a limit in all eight placements", () => {
   // The rectangle plus a half disk of radius 1000 mm falls just below
   // 9,004,999.5 mm². The schedule reads 9 m² at either location.
@@ -277,9 +289,34 @@ it("keeps the short side of a slender room at a distant origin", () => {
 it("retains fractional mm² on both sides of a slender floor's rounding point", () => {
   // The extra strip contributes 0.48 or 0.51 mm².
   for (const h of ["0.300000016", "0.300000017"]) {
-    for (const shape of [`at (0,0) size 30000000x${h}`, `polygon (0,0) (30000000,0) (30000000,${h}) (0,${h})`])
-      areaPasses(plan("grid 0", `room ${shape} uses bedroom`), 9, h === "0.300000016");
+    for (const shape of [`at (0,0) size 30000000x${h}`, `polygon (0,0) (30000000,0) (30000000,${h}) (0,${h})`]) {
+      const src = plan("grid 0", `room ${shape} uses bedroom`);
+      const pass = h === "0.300000016";
+      areaPasses(src, 9, pass);
+      for (const y of [-33000000.1, 33000000.1]) {
+        const placed = plan(
+          "grid 0",
+          `component unit() { room ${shape} uses bedroom }`,
+          `place unit() as a at (0,${y})`,
+        );
+        areaPasses(placed, 9, pass);
+      }
+      expect(judge(src, { totalAreaM2: { max: 9, source } }).scope.bases[0]?.net_total).toEqual(
+        pass ? { net_m2: 9, verdict: "within" } : { net_m2: 9, measured_m2: 9.000001, verdict: "outside" },
+      );
+    }
   }
+});
+
+it("checks a floor found from walls against the same inclusive ceilings", () => {
+  const src = plan(
+    "grid 0",
+    "wall exterior thickness 100 { (0,0) (3000,0) (3000,3001.5) (0,3001.5) close }",
+    "room from walls at (500,500) uses bedroom",
+  );
+  expect(describe(src).rooms[0]?.area_m2).toBe(9);
+  areaPasses(src, 9, false);
+  areaPasses(src, 9.0045, true);
 });
 
 it("checks the measured floor in both copies of an imported component", () => {
@@ -490,6 +527,7 @@ it("14. a centreline ceiling met exactly also holds net", () => {
   expect(ceiling(bare, 12.005)).toEqual(["within", true]);
   expect(ceiling(bare, 11.994999)).toEqual(["outside", false]);
   expect(ceiling(plan(room("3200x4200"), walls), 12.005)).toEqual(["within", false]);
+  expect(ceiling(plan(room("3200x4200"), walls), 12.004999)).toEqual(["undetermined", false]);
   expect(ceiling(plan(room("3001.5x4000")), 12.006)).toEqual(["within", true]);
 });
 

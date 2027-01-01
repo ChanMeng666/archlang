@@ -5,14 +5,20 @@ import { chargeSteps } from "./expr.js";
 import { edgeStart } from "./geometry/band.js";
 import type { RoomShape } from "./geometry/room-ring.js";
 import { measurementTick } from "./measurement-grid.js";
-import { type Dec, decAdd, decMul, decOf, decSub, fmt2, roundAway } from "./num-format.js";
+import { type Dec, decAdd, decOf, decSub, fmt2, roundAway } from "./num-format.js";
+
+export const decMul = (a: Dec, b: Dec): Dec => ({ units: a.units * b.units, scale: a.scale + b.scale });
 
 // Remove placement noise near the measurement grid. Keep finer dimensions
 // in decimal because even a small change to a short side can cross a limit.
-function offset(mm: number, origin: number): Dec {
+function offset(mm: number, origin: number, extent: number): Dec {
   const d = mm - origin;
   const q = measurementTick(d);
   const noise = 2 * Number.EPSILON * Math.max(Math.abs(mm), Math.abs(origin), Math.abs(d));
+  // A component carries its original span through placement. Two distinct
+  // short sides can produce the same pair of translated coordinates.
+  const span = d < 0 ? -extent : extent;
+  if (span !== d && Math.abs(d - span) <= noise) return decOf(span);
   if (Math.abs(d - q / 1e6) <= noise) return { units: BigInt(q), scale: 6 };
   return decSub(decOf(mm), decOf(origin));
 }
@@ -42,6 +48,7 @@ export function floorMeasureMm2(room: RoomShape | RoomSummary): Dec {
   // Take triangles from one vertex. The closing edge contributes zero.
   const first = ring[0]!;
   const origin = "t" in first ? edgeStart(first) : first;
+  const size = summary ? room.bbox : room.size;
   const local = (summary ? arcs : room.edges) ? chordOffset : offset;
   let twice = decOf(0);
   let bulge = 0;
@@ -49,8 +56,8 @@ export function floorMeasureMm2(room: RoomShape | RoomSummary): Dec {
   let y = twice;
   for (const e of ring) {
     const p = "t" in e ? edgeStart(e) : e;
-    const u = local(p.x, origin.x);
-    const v = local(p.y, origin.y);
+    const u = local(p.x, origin.x, size.w);
+    const v = local(p.y, origin.y, size.h);
     twice = decAdd(twice, decSub(decMul(x, v), decMul(y, u)));
     x = u;
     y = v;

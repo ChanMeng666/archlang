@@ -112,8 +112,6 @@ export const decAdd = (a: Dec, b: Dec): Dec => {
   return { units: unitsAt(a, scale) + unitsAt(b, scale), scale };
 };
 
-export const decMul = (a: Dec, b: Dec): Dec => ({ units: a.units * b.units, scale: a.scale + b.scale });
-
 export const decSub = (a: Dec, b: Dec): Dec => decAdd(a, { ...b, units: -b.units });
 
 /** Two finite, non-negative numbers in the same decimal units. Only the round-tripping

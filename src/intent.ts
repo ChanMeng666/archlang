@@ -43,11 +43,10 @@ import {
   proveInfeasible,
 } from "./intent-feasibility.js";
 import { makeNaming, type NameableRoom, sizeWords } from "./naming.js";
-import { areaNeedsPrecision, floorMeasureMm2, wholeMm2 } from "./area-reading.js";
+import { areaNeedsPrecision, decMul, floorMeasureMm2, wholeMm2 } from "./area-reading.js";
 import {
   type Dec,
   decAdd,
-  decMul,
   decOf,
   decSub,
   fmt2,
@@ -1200,13 +1199,11 @@ function checkRoomExists(
 const creditedRooms = Symbol("creditedRooms");
 /** True where fewer of those rooms than the brief asks for meet the band on their net area. */
 const netShort = Symbol("netShort");
-type AreaAssertion = AssertionResult & { [creditedRooms]?: readonly RoomSummary[]; [netShort]?: boolean };
+type AreaOffers = ReadonlyMap<RoomSummary, Offer & { area: number; netReading: NetVerdict }>;
+type AreaAssertion = AssertionResult & { [creditedRooms]?: AreaOffers; [netShort]?: boolean };
 
 /** What each room offers a `room-area` band, judged on its exact area (RM9.1). */
-function areaOffers(
-  p: Extract<Predicate, { kind: "room-area" }>,
-  rooms: readonly RoomSummary[],
-): ReadonlyMap<RoomSummary, Offer & { area: number }> {
+function areaOffers(p: Extract<Predicate, { kind: "room-area" }>, rooms: readonly RoomSummary[]): AreaOffers {
   // Reserve one row per room for this check and one for the net evidence.
   chargeSteps(2 * rooms.length);
   const lo = p.minM2 ?? 0;
@@ -1214,7 +1211,8 @@ function areaOffers(
   return new Map(
     rooms.map((r) => {
       const a = exactRoomArea(r);
-      return [r, { area: a, n: a >= lo && a <= hi ? 1 : 0, net: netInBand(p, r) === "within" }];
+      const netReading = netVerdict(r.net_area_m2, p.minM2, p.maxM2, a);
+      return [r, { area: a, n: a >= lo && a <= hi ? 1 : 0, net: netReading === "within", netReading }];
     }),
   );
 }
@@ -1248,7 +1246,7 @@ function checkRoomArea(
       reading = ` (measured ${offer.area} m²)`;
   }
   const result = { predicate: p, pass, detail: detail + reading };
-  Object.defineProperty(result, creditedRooms, { value: assigned });
+  Object.defineProperty(result, creditedRooms, { value: offers });
   const banded = p.minM2 !== undefined || p.maxM2 !== undefined;
   const short = banded && net < p.min;
   Object.defineProperty(result, netShort, { value: short });
@@ -2816,8 +2814,9 @@ export interface IntentBasis {
   /** A total-area band only: the plan's net floor (`totals.net_floor_area_m2`, summed over the
    *  storeys) and whether the plan's net floor is in the band. The verdict reads the floor BEFORE
    *  rounding: `net_m2` adds figures each rounded to 0.01 m², so near a bound it can stand on the
-   *  other side of it from the verdict. */
-  net_total?: { net_m2?: number; verdict: NetVerdict };
+   *  other side of it from the verdict. When the printed total hides a
+   *  measured excess, `measured_m2` gives the reading behind that decision. */
+  net_total?: { net_m2?: number; measured_m2?: number; verdict: NetVerdict };
 }
 
 /** What a brief's check covered, kept apart from how it scored (AF31). The score's definition and
@@ -2860,17 +2859,23 @@ const BASIS_WORDS: Partial<Record<Predicate["kind"], string>> = {
  * already met on centrelines holds net, since walls only deduct area. */
 const NET_PRINT_HALF_STEP = 0.005;
 
-function netVerdict(net: number | undefined, min: number | undefined, max: number | undefined): NetVerdict {
+function netVerdict(
+  net: number | undefined,
+  min: number | undefined,
+  max: number | undefined,
+  outline: number,
+): NetVerdict {
   if (net === undefined) return "unmeasured";
   if (min !== undefined && Math.abs(decimalDifference(net, min)) <= NET_PRINT_HALF_STEP) return "undetermined";
-  return (min === undefined || net > min) && (max === undefined || decimalDifference(net, max) <= NET_PRINT_HALF_STEP)
-    ? "within"
-    : "outside";
+  if (max !== undefined && max !== INF) {
+    const excess = decimalDifference(net, max);
+    if (excess > NET_PRINT_HALF_STEP) return "outside";
+    // When the outline misses, a rounded net reading alone cannot prove a close pass.
+    // At the lower endpoint even the largest possible reading meets the ceiling.
+    if (outline > max && excess > -NET_PRINT_HALF_STEP) return "undetermined";
+  }
+  return min === undefined || net > min ? "within" : "outside";
 }
-
-/** The verdict on a room-area band read on the room's net area. */
-const netInBand = (p: Extract<Predicate, { kind: "room-area" }>, r: RoomSummary): NetVerdict =>
-  netVerdict(r.net_area_m2, p.minM2, p.maxM2 === INF ? undefined : p.maxM2);
 
 /** The least and the most a floor can be, in mm²: equal when it was measured. */
 interface AreaRange {
@@ -2953,13 +2958,8 @@ export function storeyNetRange(ir: ResolvedPlan): AreaRange | undefined {
   const floorOf = new Map<RRoom, KnownFloor>();
   const byArea = new Map<object, KnownFloor & { seen: Set<string> }>();
   for (const [i, r] of rooms.entries()) {
-    let own = nets[i];
+    const own = nets[i];
     if (own === undefined) return undefined;
-    // With no walls to deduct, use the same outline as the area band.
-    if (!ir.walls.length && !Number.isInteger(own)) {
-      chargeSteps(1);
-      own = Number(decText(floorMeasureMm2(r)));
-    }
     const area = union?.covered.get(r.id);
     if (!area) {
       floorOf.set(r, { net: own, rooms: [r] });
@@ -3007,14 +3007,26 @@ export function storeyNetRange(ir: ResolvedPlan): AreaRange | undefined {
     return { lo: most(all), hi: sum(all) };
   }
   for (const { floors, shared } of new Set(groupOf.values())) {
-    const whole =
+    // A single floor without a wall deduction uses the limit measurement.
+    // A polygon on the display grid can hide a fraction even in an integer reading.
+    const first = floors[0]!;
+    const single = floors.length === 1 && first.rooms.length === 1 ? first.rooms[0] : undefined;
+    let whole =
       floors.length === 1
-        ? floors[0]!.net
+        ? first.net
         : roomUnion(
             floors.flatMap((f) => f.rooms),
             () => bands,
             tryChargeSteps,
           )?.netMm2;
+    if (
+      single &&
+      (single.poly || !Number.isInteger(first.net)) &&
+      (!ir.walls.length || first.net === roomAreaMm2(single))
+    ) {
+      chargeSteps(1);
+      whole = Number(decText(floorMeasureMm2(single)));
+    }
     const added = sum(floors);
     range.lo += whole ?? Math.max(most(floors), added - shared);
     range.hi += whole ?? added;
@@ -3025,7 +3037,12 @@ export function storeyNetRange(ir: ResolvedPlan): AreaRange | undefined {
 /** The plan's net floor against a band: judged once over every storey's unrounded floor, to the
  *  whole mm² {@link exactTotalFloorArea} is, so no room's or storey's rounding reaches the verdict.
  *  The storeys share one step budget, whatever their number. */
-function netTotalVerdict(irs: readonly ResolvedPlan[], min: number, max: number): NetVerdict {
+function netTotalVerdict(
+  irs: readonly ResolvedPlan[],
+  min: number,
+  max: number,
+  printed: number,
+): NonNullable<IntentBasis["net_total"]> {
   let lo = 0;
   let hi = 0;
   let used = 0;
@@ -3033,14 +3050,15 @@ function netTotalVerdict(irs: readonly ResolvedPlan[], min: number, max: number)
     const read = withStepMeter(used, () => storeyNetRange(ir));
     used = read.used;
     const range = "value" in read ? read.value : undefined;
-    if (!range) return "unmeasured";
+    if (!range) return { verdict: "unmeasured" };
     lo += range.lo;
     hi += range.hi;
   }
   lo = roundArea(lo, 1_000_000);
   hi = roundArea(hi, 1_000_000);
-  if (hi < min || lo > max) return "outside";
-  return lo >= min && hi <= max ? "within" : "undetermined";
+  if (lo === hi && lo > max && printed <= max) return { measured_m2: lo, verdict: "outside" };
+  if (hi < min || lo > max) return { verdict: "outside" };
+  return { verdict: lo >= min && hi <= max ? "within" : "undetermined" };
 }
 
 /**
@@ -3079,10 +3097,10 @@ export function intentScope(
     const base: IntentBasis = { path: pathOf(a), reads };
     if (p.kind === "room-area" && (p.minM2 !== undefined || p.maxM2 !== undefined)) {
       const assigned = (a as AreaAssertion)[creditedRooms] ?? [];
-      base.net = assigned.map((r) => ({
+      base.net = Array.from(assigned, ([r, offer]) => ({
         room: r.id,
         ...(r.net_area_m2 !== undefined ? { net_m2: r.net_area_m2 } : {}),
-        verdict: netInBand(p, r),
+        verdict: offer.netReading,
       }));
       base.needs = p.min;
     }
@@ -3093,10 +3111,13 @@ export function intentScope(
         summary.ok && !a.unread && nets.every((n) => n !== undefined)
           ? roundHundredths(nets.reduce((t, n) => t! + n!, 0)!)
           : undefined;
-      base.net_total = {
-        ...(net !== undefined ? { net_m2: net } : {}),
-        verdict: net === undefined ? "unmeasured" : netTotalVerdict(storeyIrs(source, opts), p.minM2, p.maxM2),
-      };
+      base.net_total =
+        net === undefined
+          ? { verdict: "unmeasured" }
+          : {
+              net_m2: net,
+              ...netTotalVerdict(storeyIrs(source, opts), p.minM2, p.maxM2, net),
+            };
     }
     bases.push(base);
   }
