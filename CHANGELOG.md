@@ -64,6 +64,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The playground and the embed page load what reads and works out a `roof` and a `roof_window` only for a plan
+  that writes one (or imports a file that does), with the code for dormers and measured jambs. Every other plan
+  downloads less before its first drawing. No drawing or message changes.
 - The playground downloads less code before it first draws. What draws schedules, legends, notes and outdoor
   areas, measures `keep` rules and checks suggested edits loads before the first drawing only for a plan that
   needs it or comes from a link or a draft, and otherwise just after it. Every drawing and message is the same as

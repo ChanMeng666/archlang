@@ -25,7 +25,7 @@ import {
 } from "../src/keep-measures-page.js";
 import { siteKeepsNow, soon } from "../src/site-keeps.js";
 import { loadOpenings, jambText, measureOpening, near } from "../src/opening-reader.js";
-import { needsOpenings, openingsReady } from "../src/openings-page.js";
+import { mentionsJamb, mentionsRoof, needsOpenings, openingsReady } from "../src/openings-page.js";
 import { openingUrlFor, siteKeepsUrlFor, writesSiteKeep } from "../src/site-keeps-page.js";
 
 const SRC = new URL("../src/", import.meta.url);
@@ -217,20 +217,27 @@ suite("selecting the opening reader before compilation", () => {
     for (const text of Object.values(BUNDLED_LIBS)) expect(needsOpenings(text)).toBe(false);
   });
 
-  it("skips the reader for every example without a jamb token, including the front page", () => {
+  it("skips the reader for every example with no jamb or roof token, including the front page", () => {
     const root = new URL("../../examples/", import.meta.url);
     const checked: string[] = [];
     const comments: string[] = [];
+    const roofs: string[] = [];
     for (const file of readdirSync(root, { recursive: true, encoding: "utf8" })) {
       if (!file.endsWith(".arch")) continue;
       const text = readFileSync(new URL(file.replaceAll("\\", "/"), root), "utf8");
-      const hasJamb = lex(text).tokens.some((t) => t.type === "ident" && t.value === "jamb");
-      if (!hasJamb) {
+      const words = new Set(lex(text).tokens.flatMap((t) => (t.type === "ident" ? [t.value] : [])));
+      if (!words.has("jamb")) {
         checked.push(file);
         if (/\bjamb\b/.test(text)) comments.push(file);
-        expect(openingsReady(text), file).toBeUndefined();
+        expect(mentionsJamb(text), file).toBe(false);
       }
+      const roof = words.has("roof") || words.has("roof_window");
+      expect(mentionsRoof(text), file).toBe(roof);
+      if (roof) roofs.push(file);
+      else if (!words.has("jamb")) expect(openingsReady(text), file).toBeUndefined();
     }
+    expect(roofs.length).toBeGreaterThan(5);
+    expect(checked.length - roofs.length).toBeGreaterThan(40);
     expect(checked.length).toBeGreaterThan(40);
     expect(comments).toContain("laneway-house.arch");
     expect(comments.length).toBeGreaterThanOrEqual(15);
@@ -440,14 +447,22 @@ suite("selecting the opening reader before compilation", () => {
     expect(needsOpenings(text)).toBe(true);
   });
 
-  it("prepares the first dormer in a drawing or an import without requesting the sheet renderer", async () => {
-    const plain = `plan "阁楼" {
-      wall id=shell exterior thickness 300 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+  it("prepares the first roof in a drawing or an import without requesting the sheet renderer", async () => {
+    const walls = `plan "阁楼" {
+      wall id=shell exterior thickness 300 { (0,0) (9000,0) (9000,7000) (0,7000) close }`;
+    const plain = `${walls}
       roof overhang 500 ridge x pitch 40 eaves 1720`;
-    for (const tail of ["", " # dormer up", "\n dormer = 1", "\n dormer()", " # dormer"]) {
-      expect(openingsReady(plain + tail + "\n}")).toBeUndefined();
+    for (const tail of ["", " # roof overhang 500", "\n dormer = 1", "\n dormer()", " # dormer", "\n roofs = 1"]) {
+      expect(openingsReady(walls + tail + "\n}")).toBeUndefined();
     }
-    expect(openingsReady(plain.replace("阁楼", "dormer") + "\n}")).toBeUndefined();
+    expect(openingsReady(walls.replace("阁楼", "dormer") + "\n}")).toBeUndefined();
+    // `roof` and `roof_window` start statements the compiler reads with the reader's code.
+    for (const text of [
+      plain,
+      plain.replace("\n      roof", " roof"),
+      walls + "\n roof_window at (1,1) width 1 length 1",
+    ])
+      expect(needsOpenings(text + "\n}"), text).toBe(true);
     expect(openingsReady('plan "图" { room id=dormer at (0,0) size 4000x3000 label "" }')).toBeUndefined();
     const named = plain
       .replace("wall id=shell", "let dormer = 470\n wall id=shell")
