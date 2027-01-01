@@ -50,7 +50,12 @@ their path and reason (`E_IMPORT_FORMAT`), and nothing is written.
 
 Lengths become millimetres exactly (×10 from centimetres, ×1000 from metres), rounded to the nearest
 0.001 mm with halves away from zero. Ids are kept where they are ArchLang identifiers and rewritten
-otherwise (`--json` lists every rewrite under `ids`).
+otherwise (`--json` lists every rewrite under `ids`). A wall called `exterior` or `partition` becomes
+`w_exterior` or `w_partition`, because `on exterior` names a wall by its category.
+
+An import that succeeds compiles. A door or window taller than its wall keeps its `head` at the top
+of the wall. A window whose sill is at or above the top of its wall is left out, and so is anything
+with a thickness, width or side that rounds to 0 mm. The report lists each one.
 
 ### What is left out
 

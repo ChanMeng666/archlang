@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- An OpenPlan3D import that succeeds now compiles. A door, opening or window taller than its wall
+  stops at the top of the wall: a 210 cm door in a 200 cm wall gets `head 2000`, not `head 2100`,
+  which the compiler refused. A window that starts at or above the top of its wall is left out, and so
+  is a wall, door, window, opening, stair or column with a side that rounds to 0 mm. An opening at the
+  very end of a wall no longer rounds past it. Each cut and each omission is in the report.
+- **Behaviour change.** An OpenPlan3D wall called `exterior` or `partition` is imported as `w_exterior`
+  or `w_partition`, listed under `ids`. An opening `on partition` matched every partition, not
+  the wall with that id. Drawings do not change.
+- The OpenPlan3D import report lists two fields it used to lose without a word: a wall's `height` when
+  its two end heights replace it, and a room's `details.roomType` that is not text.
+- `planJsonToArch` and `planFromJson` refuse a sparse array with `E_JSON_SCHEMA` at the first hole.
+  They used to throw a `TypeError`. `openPlan3dToArch` does the same with `E_IMPORT_FORMAT` for
+  `stories` and `sections`.
 - **Behaviour change.** `lint` and design brief checks now use measured floor
   areas for rectangles, polygons, curved rooms and rooms found from walls.
   A room or total that rounds to a minimum or maximum can still miss it.
