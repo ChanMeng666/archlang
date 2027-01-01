@@ -9,20 +9,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- A search result or a shared link for archlang.uk or the playground now says what ArchLang does for you, in the
-  same sentence as the home page. The VS Code extension's line in the stores opens with the home page's heading.
-- In the repository only: Code PRs from this repository's `integration/` branches now run the full
-  platform matrix. When that run proves the merged tree, `main` skips the duplicate work.
-- In the repository only: Tests compare a surveyed ground floor and its doors with hand-written centreline
-  plans. Separate window controls check both ends of the top wall. The tests also check floor and wall
-  outlines and opening cuts in the 3D preview.
-- In the repository only: when the release workflow succeeds but an extension store fails,
-  `release:ship` still checks each channel, publishes to ClawHub if approved and fetches the OpenAI ZIP.
-  It reports the failure and, while approval stands, shows how to retry the failed jobs and resume.
-- **Behaviour change for doors, windows and cased openings placed by room.** If a wall stops at
-  an `open between` boundary and only a wall marked `status demolish` continues past it, a plan with
-  a jamb too close to that end used to compile and now fails with `E_OPENING_NIB`. Use the position
-  given in the hint.
 - When two straight `face` walls meet flush at a change of thickness, the step now falls at the
   written point (#2613). For a 720 mm wall followed by a 450 mm wall at 5 m, the thick part
   ends at 5 m, even with a return or partition just beyond the step. `W_WALL_FACE_OVERRUN`
@@ -34,12 +20,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   If a partition ended on the part of the thick wall that used to extend past the step,
   it may now leave a gap that joins two rooms inferred from the surrounding walls, so
   extend the partition to meet the thinner wall.
-- Embedded drawings load less JavaScript up front. The player downloads support for dormers and measurements
-  to door or window jambs when a plan needs it.
-- In the repository only: the net area, repair, lint hint and finish tests reuse repeated
-  calculations while keeping the same examples and assertions.
-- `transform --scale` now lists top-level functions and `let` declarations inside top-level
-  `zone` blocks when it rewrites their numbers. The scaled source stays the same.
+- **Behaviour change for doors, windows and cased openings placed by room.** If a wall stops at
+  an `open between` boundary and only a wall marked `status demolish` continues past it, a plan with
+  a jamb too close to that end used to compile and now fails with `E_OPENING_NIB`. Use the position
+  given in the hint.
+- After `allow` in a furniture clearance, the editor suggests furniture kinds and omits families
+  already allowed in that zone. Choosing a kind just before `within` keeps the limit.
+  The Plan JSON schema describes custom kinds, gives examples and names the words the compiler rejects.
+  `W_FURN_CLEAR_FRONT` and `W_FURN_CLEAR_SIDES` now report a shortfall that matches the displayed
+  distances and round the suggested move up to a whole number of grid steps.
 - `import --from openplan3d` now names the input and exits 2 without writing if the JSON contains
   invalid UTF-8. Previously it could silently replace invalid bytes in a name. A single leading
   UTF-8 byte order mark is now accepted.
@@ -47,12 +36,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and without `--dry-run`, even on a file with invalid UTF-8. A malformed `--refactor` now exits 3
   before checking the input, which previously gave exit 4 for a stale `--expected-hash`, exit 1
   for a missing file or exit 2 for invalid UTF-8 on a write.
-- In the repository only: The `arch-render` self-test also runs when the `md` command changes.
-- After `allow` in a furniture clearance, the editor suggests furniture kinds and omits families
-  already allowed in that zone. Choosing a kind just before `within` keeps the limit.
-  The Plan JSON schema describes custom kinds, gives examples and names the words the compiler rejects.
-  `W_FURN_CLEAR_FRONT` and `W_FURN_CLEAR_SIDES` now report a shortfall that matches the displayed
-  distances and round the suggested move up to a whole number of grid steps.
+- `transform --scale` now lists top-level functions and `let` declarations inside top-level
+  `zone` blocks when it rewrites their numbers. The scaled source stays the same.
+- Embedded drawings load less JavaScript up front. The player downloads support for dormers and measurements
+  to door or window jambs when a plan needs it.
+- A search result or a shared link for archlang.uk or the playground now says what ArchLang does for you, in the
+  same sentence as the home page. The VS Code extension's line in the stores opens with the home page's heading.
+- In the repository only: code PRs from this repository's `integration/` branches now run the full
+  platform matrix. When that run proves the merged tree, `main` skips the duplicate work.
+- In the repository only: tests compare a surveyed ground floor and its doors with hand-written centreline
+  plans. Separate window controls check both ends of the top wall. The tests also check floor and wall
+  outlines and opening cuts in the 3D preview.
+- In the repository only: when the release workflow succeeds but an extension store fails,
+  `release:ship` still checks each channel, publishes to ClawHub if approved and fetches the OpenAI ZIP.
+  It reports the failure and, while approval stands, shows how to retry the failed jobs and resume.
+- In the repository only: the net area, repair, lint hint and finish tests reuse repeated
+  calculations while keeping the same examples and assertions.
+- In the repository only: the `arch-render` self-test also runs when the `md` command changes.
 
 ### Fixed
 
