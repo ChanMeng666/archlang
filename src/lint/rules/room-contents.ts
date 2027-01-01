@@ -102,6 +102,11 @@ function bayOnEdge(
   side: number,
 ): boolean {
   const tol = ctx.rules.tolMm;
+  const reach = openingReach({ at: s.a, host: s }, tol);
+  // The mouth lies on the chord, so a chord that stays clear of the edge has none there.
+  const clear = (p: number, q: number, u: number, v: number): boolean =>
+    Math.min(p, q) - reach > Math.max(u, v) || Math.max(p, q) + reach < Math.min(u, v);
+  if (clear(s.a.x, s.b.x, a.x, b.x) || clear(s.a.y, s.b.y, a.y, b.y)) return false;
   const chord = sub(s.b, s.a);
   charge(BAY_SAMPLES.length);
   return BAY_SAMPLES.some((k) => {
@@ -110,7 +115,6 @@ function bayOnEdge(
     const hit = lineLineParams(at, inward, s.a, chord);
     if (!hit || hit.s <= 0 || hit.u < 0 || hit.u > 1) return false;
     const mouth = { x: s.a.x + chord.x * hit.u, y: s.a.y + chord.y * hit.u };
-    const reach = openingReach({ at, host: s }, tol);
     if (distPointToSegment(mouth, a, b) > reach || side * dot2(n, sub(at, mouth)) <= 0) return false;
     // From the mouth, or from a floor that fills part of the bay, out past the wall.
     const len = Math.hypot(inward.x, inward.y);
@@ -134,7 +138,7 @@ function outsideWallsAlong(ctx: LintContext, r: RRoom): string[] {
   const ring = roomRing(box);
   const floors = [...ctx.roomRects.values()];
   const farthest = ctx.wallSegs.reduce((d, s) => Math.max(d, s.thickness + 1), OUTSIDE_PROBE_MM);
-  const out: string[] = [];
+  const out = new Set<string>();
   for (let i = 0; i < ring.length; i++) {
     const a = ring[i]!;
     const b = ring[(i + 1) % ring.length]!;
@@ -147,15 +151,15 @@ function outsideWallsAlong(ctx: LintContext, r: RRoom): string[] {
       // A bay may open off this edge beside a neighbour that hides its middle.
       if (t === 0.5) {
         for (const s of ctx.wallSegs) {
-          if (s.category !== "exterior" || !s.arc || out.includes(s.wallId)) continue;
-          if (bayOnEdge(ctx, r, s, s.arc, a, b, n, side)) out.push(s.wallId);
+          if (s.category !== "exterior" || !s.arc) continue;
+          if (bayOnEdge(ctx, r, s, s.arc, a, b, n, side)) out.add(s.wallId);
         }
       }
       const probe = { x: p.x + side * n.x * OUTSIDE_PROBE_MM, y: p.y + side * n.y * OUTSIDE_PROBE_MM };
       if (floors.some((other) => pointInRoomBox(probe, other))) continue;
       let gap: number | undefined;
       for (const s of ctx.wallSegs) {
-        if (s.category !== "exterior" || out.includes(s.wallId)) continue;
+        if (s.category !== "exterior" || out.has(s.wallId)) continue;
         const distance = distPointToWallSegment(p, s);
         const tol = ctx.rules.tolMm;
         // A perpendicular return near an endpoint cannot take this window.
@@ -171,11 +175,11 @@ function outsideWallsAlong(ctx: LintContext, r: RRoom): string[] {
           gap ??= firstFloor(p, { x: side * n.x, y: side * n.y }, ctx.roomRects, 0, farthest, box).distance;
           if (gap <= distance + s.thickness / 2 + 1) continue;
         }
-        out.push(s.wallId);
+        out.add(s.wallId);
       }
     }
   }
-  return out;
+  return [...out];
 }
 
 /**
