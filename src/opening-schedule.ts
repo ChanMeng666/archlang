@@ -166,19 +166,9 @@ export function floorSidesAt(host: WallSegment, at: Point, boxes: readonly RoomB
   );
 }
 
-/**
- * Read the inside of each window on one resolved storey as the drawing does.
- * Positive is the host's normal in traversal order, negative its opposite.
- * A void counts as inside. An unhosted window has no known inside.
- */
-export function windowFloorSide(elements: readonly ResolvedElement[]): (w: RWindow) => 1 | -1 | "both" | null {
-  const boxes = floorBoxes(elements);
-  return (w) => windowSide(w, boxes);
-}
-
-function windowSide(w: RWindow, boxes: readonly RoomBox[]): 1 | -1 | "both" | null {
-  if (!w.host) return null;
-  const { plus, minus } = floorSidesAt(w.host, w.at, boxes);
+/** The floor on either side of a hosted window, in traversal order. */
+export function windowSide(host: WallSegment, at: Point, boxes: readonly RoomBox[]): 1 | -1 | "both" | null {
+  const { plus, minus } = floorSidesAt(host, at, boxes);
   return plus ? (minus ? "both" : 1) : minus ? -1 : null;
 }
 
@@ -384,7 +374,7 @@ function openingObstacle(o: RDoor | RWindow | ROpening, boxes: readonly RoomBox[
       else hi += back;
     }
   } else if (o.kind === "window") {
-    const side = windowSide(o, boxes);
+    const side = windowSide(seg, o.at, boxes);
     if (side && side !== "both") {
       projectsPlus = side === -1;
       reach = h + seg.thickness * SILL_PROJECTION;

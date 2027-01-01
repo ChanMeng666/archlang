@@ -40,7 +40,8 @@ import { clearLexCache } from "./lexer.js";
 import { clearLineTableCache } from "./diagnostics.js";
 import { clearParseCache, parseUnmemoised, type ParseResult } from "./parser.js";
 import type { Registry } from "./registry.js";
-import { clearResolveCache } from "./ir.js";
+import { clearResolveCache, type ResolvedElement, type RWindow } from "./ir.js";
+import { floorBoxes, windowSide } from "./opening-schedule.js";
 import { clearSceneMemo } from "./scene-memo.js";
 import { clearKeptJoins } from "./geometry/joinery-keep.js";
 import { resetRerollCache } from "./reroll.js";
@@ -713,9 +714,19 @@ export type { JoineryResult, JoinerySplit } from "./geometry/joinery.js";
 export type { Edge, EdgeLoop } from "./geometry/band.js";
 export type { Arc } from "./geometry/arc.js";
 export { doorLeaves, doorSwing } from "./geometry.js";
-export { windowFloorSide } from "./opening-schedule.js";
 export type { DoorLike, DoorSwing } from "./geometry.js";
 export type { DoorHinge, DoorSwingDir } from "./grammar/tokens.js";
+
+/**
+ * Read the inside of each window on one resolved storey as the drawing does.
+ * Positive is the host's normal in traversal order, negative its opposite.
+ * A void counts as inside. An unhosted window has no known inside.
+ */
+export function windowFloorSide(elements: readonly ResolvedElement[]): (w: RWindow) => 1 | -1 | "both" | null {
+  const boxes = floorBoxes(elements);
+  return (w) => (w.host ? windowSide(w.host, w.at, boxes) : null);
+}
+
 // How many tread divisions the plan draws on a flight of a given run: a stepped solid read from
 // it keeps its treads on the drawing's tread lines (ADR 0031, amendment 2026-11-06).
 export { treadCount } from "./elements/vertical-glyphs.js";
