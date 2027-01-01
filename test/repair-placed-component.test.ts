@@ -770,7 +770,12 @@ ${levels.map((l, i) => `  level ${i} { ${l} }`).join("\n")}
       [0, "g.f2"],
       [1, "h.f0"],
       [1, "h.f2"],
+      [1, "h.f1"],
     ]);
+    const final = r.unresolved.at(-1)!;
+    expect(final.reason).toBe('at its final position it overlaps "h.f2" — adjust manually');
+    expect(mirrored.slice(final.span!.start, final.span!.end)).toContain("furniture id=f1");
+    expect(lint(r.source).filter((d) => d.code === "W_FURNITURE_OVERLAP" && d.level === 1)).toHaveLength(1);
   });
 
   it("checks how far the moved fixture is from a wall at its final position", () => {
@@ -808,7 +813,8 @@ ${levels.map((l, i) => `  level ${i} { ${l} }`).join("\n")}
     const r = repair(src);
     expect(furniture(r.source).find((f) => f.id === "h.f1")).toMatchObject({ at: { x: -3950, y: 500 }, rotate: 270 });
     expect(r.changes.filter((c) => c.id === "h.f1").map((c) => c.kind)).toEqual(["moved", "rotated"]);
-    expect(r.unresolved.map((u) => u.id)).toEqual(["h.f0", "h.f2"]);
+    expect(r.unresolved.map((u) => u.id)).toEqual(["h.f0", "h.f2", "h.f1"]);
+    expect(r.unresolved[2]!.reason).toBe('at its final position it overlaps "h.f2" — adjust manually');
     expect(r.unresolved[0]!.reason).toContain("left in place");
   });
 
@@ -902,7 +908,9 @@ ${levels.map((l, i) => `  level ${i} { ${l} }`).join("\n")}
     ]);
     const said = r.unresolved.filter((u) => u.reason.includes("need different edits"));
     expect(said.map((u) => u.level)).toEqual([0]);
-    expect(said[0]!.reason).toMatch(/^proposed move: pushed clear of wall "p"/);
+    expect(said[0]!.reason).toMatch(
+      /^at its final position it penetrates wall "p" — proposed move: pushed clear of wall "p"/,
+    );
     expect(said[0]!.reason).toMatch(/— its position is left as written$/);
     expect(said[0]!.reason).not.toContain("proposed turn:");
     expect(said[0]!.reason).not.toContain("rotate 90");

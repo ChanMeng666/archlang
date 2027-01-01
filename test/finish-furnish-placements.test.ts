@@ -302,6 +302,7 @@ function wallChecks(near: boolean, divider: boolean) {
 it("keeps the table in the unobstructed dining room", () => {
   const { result } = wallChecks(false, false);
   expect(result.changes.find((c) => c.room === "r")?.text).toContain("dining_table");
+  expect(result.unresolved.filter((n) => n.room === "r")).toEqual([]);
 });
 
 it("still checks the dining room partition after ignoring distant walls", () => {
@@ -315,6 +316,22 @@ it("defers the dining table to the ordinary checks when the wall allowance is sp
   const { result, submitted } = wallChecks(true, true);
   expect(submitted).toBe(true);
   expect(result.changes.find((c) => c.room === "r")?.text).toContain("dining_table in r anchor center");
+  expect(result.unresolved.filter((n) => n.reason.includes("wall check was incomplete"))).toMatchObject([
+    {
+      stage: "furnish",
+      room: "r",
+      reason:
+        'The extra wall check was incomplete for piece 1 (\`dining_table\`) in "r". Check its footprint against the walls before using this layout.',
+    },
+  ]);
+});
+
+it("does not ask for a wall check on a floor with no wall", () => {
+  const result = furnish(plan(dining));
+  expect(result.changes.map((c) => c.text)).toEqual([
+    "furniture dining_table in r anchor center size 1800x1500 rotate 0",
+  ]);
+  expect(result.unresolved).toEqual([]);
 });
 
 const gridWalls = "walls from rooms exterior 200 partition 200";

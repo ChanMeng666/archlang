@@ -83,7 +83,7 @@ import { inReachIn, landingFor, reachInRooms, storedBehind } from "./lint/reach-
 import { wallPhraseOf, wallRef } from "./wall-ref.js";
 import { CLI_NAME } from "./command-name.js";
 import { parse } from "./parser.js";
-import { newRepairErrors, repairErrors, resolvedRepairErrors } from "./repair-check.js";
+import { finalBlockers, newRepairErrors, repairErrors, resolvedRepairErrors } from "./repair-check.js";
 import { checkedPlan } from "./format.js";
 import { fmt3 as numStr, snapToGrid } from "./num-format.js";
 import {
@@ -895,8 +895,8 @@ interface FixCtx {
  * position repair may not rewrite is reported with exactly the fault the mover would
  * have corrected — one priority list behind both the change log and the report.
  */
-function nextFix(fr: BBox, ctx: FixCtx): NextFix {
-  const wall = computeWallPush(fr, ctx.walls, ctx.grid);
+function nextFix(fr: BBox, ctx: FixCtx, checkedWalls = false): NextFix {
+  const wall = checkedWalls ? null : computeWallPush(fr, ctx.walls, ctx.grid);
   if (wall === "ambiguous")
     return { ambiguous: "is centred on a wall — move it onto one side, then re-run", problem: "straddles a wall" };
   if (wall && "angled" in wall)
@@ -1528,7 +1528,8 @@ const isGarageDoor = (d: RDoor | ROpening): boolean => d.kind === "door" && d.do
 
 /** Made out here: a conflict is kept between trials, and a callback made beside a view or the openings
  *  read through one would keep them with it (as `inSwing` in {@link hardConflictsOf} is apart too). */
-const intoWall = (): string => "push it into a wall";
+const intoWall = (walls: RWall[], wallId: string, take: TakeSteps) => () =>
+  take(walls.length) ? `push it into ${echoName(wallRef(walls, { wallId }))}` : "push it into a wall";
 
 /**
  * Every **hard conflict** in one storey's arrangement, keyed by the identities involved —
@@ -1640,10 +1641,13 @@ function hardConflictsOf(
       const poly = ring.map(view.point);
       return segs.some((s) => polygonWallIntrusionDepth(poly, fr, s, openings, pay) > SLACK_MM);
     };
-    if (
-      f.poly ? once(`wall|${f.id}`, outlined(f.poly)) : segs.some((s) => wallIntrusionDepth(fr, s, openings) > SLACK_MM)
-    )
-      out.set(`wall|${f.id}`, { refs: [f.id], would: intoWall });
+    // An outline cannot move. Keep its cached verdict and the same per-piece conflict key.
+    const hit = f.poly ? undefined : segs.find((s) => wallIntrusionDepth(fr, s, openings) > SLACK_MM);
+    if (hit || (f.poly && once(`wall|${f.id}`, outlined(f.poly))))
+      out.set(`wall|${f.id}`, {
+        refs: [f.id],
+        would: hit ? intoWall(walls, hit.wallId, take) : () => "push it into a wall",
+      });
   }
   // A door on a stair landing stands above the pieces on the floor.
   for (const d of [...doors.filter((d) => !d.on), ...cased]) {
@@ -2209,7 +2213,9 @@ function noteDependentPlacements(result: RepairResult, { book, world, refusals, 
     if (reasons) reasons.add(reason);
     else noted.set(at, new Set([reason]));
   };
+  const take = ownAllowance();
   const recheck = new Map<string, RepairNote>();
+  const held = new Map<string, RepairNote>();
   // A pin describes just one run. Only the net change across both orbits tells us
   // whether the caller's position or turn really stayed as written.
   result.unresolved = result.unresolved.filter((u) => {
@@ -2223,6 +2229,10 @@ function noteDependentPlacements(result: RepairResult, { book, world, refusals, 
         return false;
       }
       if (turn && pin.afterTurn) u.reason = pin.afterTurn;
+      if (pin.refused === "moved") {
+        if (take(1)) held.set(at, u);
+        else u.reason = `the final placement check reached its work limit — ${u.reason}`;
+      }
     }
     if (u.reason.startsWith(COLUMN_NOTE)) onColumn.add(at);
     else remember(at, u.reason);
@@ -2253,7 +2263,7 @@ function noteDependentPlacements(result: RepairResult, { book, world, refusals, 
     const original = (f: RFurniture) => book.get(`${st.level ?? ""}|${f.id}`);
     const movedIds = new Set(pieces.filter((f) => moved.has(key(st.level, original(f)))).map((f) => f.id));
     let checks: ReturnType<typeof placementChecks> | undefined;
-    const take = ownAllowance();
+    let blockers: ReturnType<typeof finalBlockers> | undefined;
     for (const [ord, f] of pieces.entries()) {
       const span = original(f);
       if (f.poly) {
@@ -2284,6 +2294,10 @@ function noteDependentPlacements(result: RepairResult, { book, world, refusals, 
       if (!span) continue;
       const at = key(st.level, span);
       const removed = recheck.get(at);
+      const kept = held.get(at);
+      // A surviving refusal explains the trial. A withdrawn one must leave only the final fault.
+      const actual = removed || kept ? (blockers ??= finalBlockers(st.ir, pieces, take))(f) : null;
+      if (kept && actual) kept.reason = `${actual} — ${kept.reason}`;
       if (removed) {
         // Only affected storeys need a second reading. Populate all the occupants
         // once, with their actual positions and turns, never the discarded trial's.
@@ -2291,12 +2305,13 @@ function noteDependentPlacements(result: RepairResult, { book, world, refusals, 
         const stairs = floors.get(st.level) ?? [];
         let reason: string | null;
         // Reserve the storey's occupant list once and the obstacle lists per check.
-        if (take((checks ? 0 : pieces.length) + st.ir.elements.length + stairs.length)) {
+        if (actual) reason = `${actual} — adjust manually`;
+        else if (take((checks ? 0 : pieces.length) + st.ir.elements.length + stairs.length)) {
           if (!checks) {
             checks = placementChecks(st.ir, pieces, stairs, pay);
             for (const [i, piece] of pieces.entries()) checks.occupants.push(checks.occupantOf(piece, i));
           }
-          reason = checks.problem(checks.occupants[ord]!);
+          reason = checks.problem(checks.occupants[ord]!, true);
         } else reason = "the final placement check reached its work limit — check the placement manually";
         if (reason !== null && !noted.get(at)?.has(reason)) {
           result.unresolved.push({ ...removed, reason });
@@ -3074,7 +3089,7 @@ function placementChecks(ir: ResolvedPlan, standing: RFurniture[], stairs: reado
     curveReads -= reads;
     return true;
   };
-  const problem = (o: Occupant): string | null => {
+  const problem = (o: Occupant, final = false): string | null => {
     if (o.poly) return null; // {@link noteDependentPlacements} reports it.
     const fr = rectOfOccupant(o);
     const rf = standing[o.ord]!;
@@ -3087,12 +3102,17 @@ function placementChecks(ir: ResolvedPlan, standing: RFurniture[], stairs: reado
         ? (v.ambiguous ?? `${v.problem} — repair's fixpoint ended before it could be placed; adjust manually`)
         : `${v.problem} — ${why}`;
     const view = viewFor(own);
-    const fix = nextFix(view.rect(fr), {
-      ...around(own, fr, o.ord, o.category, o.room),
-      category: o.category,
-      rotate: o.rotate,
-      pay: payCurves,
-    });
+    // finalBlockers has already read the wall solids and both sides of each pair.
+    const fix = nextFix(
+      view.rect(fr),
+      {
+        ...around(own, fr, final ? 0 : o.ord, o.category, o.room),
+        category: o.category,
+        rotate: o.rotate,
+        pay: payCurves,
+      },
+      final,
+    );
     if (fix !== null) return say(fix);
     const verdict = orientationVerdict(
       view.rect(fr),
