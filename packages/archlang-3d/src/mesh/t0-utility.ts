@@ -9,7 +9,7 @@
  * hand. Three families hang on the wall at a ledgered height (`mountMm`): the wall cabinet, the hood
  * and the urinal.
  */
-import { cabinet, clamp, MAX_DOORS, P, type Part, pair, span, type T0Family } from "./t0-kit.js";
+import { boxOf, cabinet, clamp, MAX_DOORS, P, type Part, pair, seated, span, type T0Family } from "./t0-kit.js";
 
 /** A bar handle across the front, centred, `half` either side, at height `y`. */
 const bar = (half: number, z0: number, z1: number, y: number): Part =>
@@ -349,28 +349,29 @@ export const T0_UTILITY: Readonly<Record<string, T0Family>> = {
     names: ["bar_counter"],
     heightMm: 1050,
     materials: ["wood", "cushion", "stone", "metal", "rubber"],
-    gen(W, D) {
+    // `drawBarCounter`: the top over the back of the footprint, the overhang, a footrail, and the
+    // stools on the front band.
+    ...seated("bar_counter", (W, D, plan) => {
       const [hw, hd] = [W / 2, D / 2];
-      // `drawBarCounter`: the top over the BACK 62% of the depth, the overhang, a footrail, and
-      // 1.2 stools per counter-depth of run, [1, 8], seated on the front band.
-      const zt = -hd + D * 0.62;
-      const n = clamp(Math.round((W / D) * 1.2), 1, 8);
-      const r = Math.min((0.4 * W) / n, 0.3 * D, 200);
-      const stools = span(n, hw, 0).map(([a, b]) => (a + b) / 2);
+      const zt = boxOf(plan.top).z1;
       return [
         P("rubber", -hw + 40, hw - 40, -hd + 40, zt - 120, 0, 80),
         P("wood", -hw, hw, -hd, zt - 90, 80, 1020),
         P("stone", -hw, hw, -hd, zt, 1020, 1050, { radius: 8 }),
         P("metal", -hw + 40, hw - 40, zt - 70, zt - 40, 180, 210, { axis: "x", round: true }),
-        ...stools.flatMap((c) => [
-          P("cushion", c - r, c + r, hd - 2 * r, hd, 720, 770, { round: true }),
-          P("metal", c - 22, c + 22, hd - r - 22, hd - r + 22, 0, 720, { round: true }),
-          ...(n <= 6
-            ? [P("metal", c - r * 0.75, c + r * 0.75, hd - r * 1.75, hd - r * 0.25, 0, 12, { round: true })]
-            : []),
-        ]),
+        ...plan.seats.flatMap(({ at: { x, y: z }, w }) => {
+          const r = w / 2;
+          const post = Math.min(22, r * 0.6);
+          return [
+            P("cushion", x - r, x + r, z - r, z + r, 720, 770, { round: true }),
+            P("metal", x - post, x + post, z - post, z + post, 0, 720, { round: true }),
+            ...(plan.seats.length <= 6
+              ? [P("metal", x - r * 0.75, x + r * 0.75, z - r * 0.75, z + r * 0.75, 0, 12, { round: true })]
+              : []),
+          ];
+        }),
       ];
-    },
+    }),
   },
   pantry: {
     names: ["pantry", "tall_cabinet", "larder"],

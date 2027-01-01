@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `symbolSeating(category, { w, h })` in the library says where a symbol that draws its own seats puts
+  its top and each seat, measured from the centre of the piece: a `dining_table`, `meeting_table`,
+  `outdoor_table`, `workstation`, `reception_desk`, `bar_counter`, `vanity`, `piano` or `picnic_table`,
+  by any of its names. It gives nothing for other furniture. The 3D preview builds these pieces from it.
+  No drawing, fact or check changes.
+
 ### Fixed
 
 - **Behaviour change.** `lint` and design brief checks now use measured floor

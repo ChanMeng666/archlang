@@ -42,7 +42,6 @@ import { rectRing } from "../geometry/polygon.js";
 import {
   bulgeArc,
   centerOf,
-  CHAIR_BAND,
   clamp,
   clampCount,
   dashedPoly,
@@ -51,6 +50,7 @@ import {
   polar,
   rectPoly,
   roundedL,
+  seatedTop,
   scallopPath,
   shortSide,
   tableChairs,
@@ -388,7 +388,7 @@ export function drawSunLounger(r: Rect, g: GlyphCtx): SceneNode[] {
  * Prim count: `2 + 2 x chairs`, i.e. 18 at the catalogued 2400x1200 (3 a side and 2 ends).
  */
 export function drawMeetingTable(r: Rect, g: GlyphCtx): SceneNode[] {
-  const top = insetRect(r, CHAIR_BAND);
+  const top = seatedTop(r);
   const st = shortSide(top);
   g.rounded(top, st * 0.14);
   g.roundedDetail(insetRect(top, 0.04), st * 0.1);
@@ -431,10 +431,10 @@ export function drawReceptionDesk(r: Rect, g: GlyphCtx): SceneNode[] {
   const y0 = r.y;
   const x1 = r.x + r.w;
   const y1 = r.y + r.h;
-  const runY = y0 + r.h * 0.42; // the front face of the back run
-  const retX = x0 + r.w * 0.3; // the inner face of the left-hand return
+  const inner = receptionCorner(r);
+  const { x: retX, y: runY } = inner;
   const e = s * 0.05;
-  g.path(roundedL(r, pointAt(retX, runY), e, "exit"), g.body);
+  g.path(roundedL(r, inner, e, "exit"), g.body);
   // The transaction ledge, a step in from the two outer (visitor) faces, held clear of the fillets.
   const led = s * 0.12;
   g.horizontal(y0 + led, x0 + led, x1 - led);
@@ -448,13 +448,17 @@ export function drawReceptionDesk(r: Rect, g: GlyphCtx): SceneNode[] {
   return g.nodes;
 }
 
+/** The inside corner of the L {@link drawReceptionDesk} draws: the front face of the back run and the inner
+ *  face of the left-hand return. */
+export const receptionCorner = (r: Rect): Point => pointAt(r.x + r.w * 0.3, r.y + r.h * 0.42);
+
 /**
  * The staff chair {@link drawReceptionDesk} draws at footprint `r`, from the footprint alone: in
  * the open quadrant inside the L, its back to the far side. The drawer draws it and
  * `W_SEAT_DRAWN_TWICE` reads it (`familySeats`), one layout.
  */
 export function receptionChair(r: Rect): ChairSpot {
-  const runY = r.y + r.h * 0.42; // the front face of the back run
+  const runY = receptionCorner(r).y;
   const y1 = r.y + r.h;
   const cs = Math.max(0, Math.min(r.h * 0.34, r.w * 0.14));
   const cc = pointAt(r.x + r.w * 0.62, runY + (y1 - runY) * 0.58);
@@ -712,11 +716,9 @@ const POD_TUCK = 0.3;
  * Prim count: `8 x desks per side`, i.e. 16 for a two-a-side pod.
  */
 export function drawWorkstation(r: Rect, g: GlyphCtx): SceneNode[] {
-  const band = shortSide(r) * POD_BAND;
   const horizontal = r.w >= r.h;
-  const top: Rect = horizontal
-    ? rectangle(r.x, r.y + band, r.w, r.h - 2 * band)
-    : rectangle(r.x + band, r.y, r.w - 2 * band, r.h);
+  const top = workstationTop(r);
+  const spots = workstationChairs(r);
   const st = Math.max(0, shortSide(top));
   g.rounded(top, st * 0.02);
   const C = centerOf(r);
@@ -730,8 +732,7 @@ export function drawWorkstation(r: Rect, g: GlyphCtx): SceneNode[] {
     scr,
     g.basin,
   );
-  const perSide = clampCount(runLen / (2.2 * band), 1, 4);
-  const along = (i: number): number => (runLen * (2 * i + 1 - perSide)) / (2 * perSide);
+  const perSide = spots.length / 2;
   const at = (u: number, v: number): Point => (horizontal ? pointAt(C.x + u, C.y + v) : pointAt(C.x + v, C.y + u));
   for (let i = 1; i < perSide; i++) {
     const u = (runLen * (2 * i - perSide)) / (2 * perSide);
@@ -741,15 +742,22 @@ export function drawWorkstation(r: Rect, g: GlyphCtx): SceneNode[] {
   const mh = depth * 0.04;
   const off = scr + depth * 0.06;
   for (let i = 0; i < perSide; i++) {
-    const u = along(i);
+    const { x, y } = spots[2 * i]!.off;
+    const u = horizontal ? x : y;
     for (const sgn of [-1, 1]) {
       const m = at(u, sgn * (off + mh / 2));
       const half = horizontal ? pointAt(mw / 2, mh / 2) : pointAt(mh / 2, mw / 2);
       g.roundedDetail(rectangle(m.x - half.x, m.y - half.y, 2 * half.x, 2 * half.y), mh * 0.35, g.blank);
     }
   }
-  drawChairs(g, workstationChairs(r));
+  drawChairs(g, spots);
   return g.nodes;
+}
+
+/** The worktop {@link drawWorkstation} draws at footprint `r`: `r` less the chair band along each long side. */
+export function workstationTop(r: Rect): Rect {
+  const band = shortSide(r) * POD_BAND;
+  return r.w >= r.h ? rectangle(r.x, r.y + band, r.w, r.h - 2 * band) : rectangle(r.x + band, r.y, r.w - 2 * band, r.h);
 }
 
 /**
@@ -760,9 +768,7 @@ export function drawWorkstation(r: Rect, g: GlyphCtx): SceneNode[] {
 export function workstationChairs(r: Rect): ChairSpot[] {
   const band = shortSide(r) * POD_BAND;
   const horizontal = r.w >= r.h;
-  const top: Rect = horizontal
-    ? rectangle(r.x, r.y + band, r.w, r.h - 2 * band)
-    : rectangle(r.x + band, r.y, r.w - 2 * band, r.h);
+  const top = workstationTop(r);
   const C = centerOf(r);
   const runLen = horizontal ? top.w : top.h;
   const depth = horizontal ? top.h : top.w;

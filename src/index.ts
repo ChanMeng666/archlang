@@ -883,6 +883,11 @@ export type { Theme, StyleMap } from "./theme.js";
 export { FIXTURE_FAMILY_MATERIALS } from "./elements/fixtures-glyphs.js";
 export { FIXTURE_MATERIALS, familyMaterials } from "./elements/fixture-families.js";
 export type { FamilyMaterials, FixtureMaterial } from "./elements/fixtures-glyphs.js";
+// Where a symbol that draws its own seats puts its top and its seats, by the functions its drawer
+// reads, so `@chanmeng666/archlang-3d` builds the piece the plan draws (card RM9.934).
+export { symbolSeating } from "./elements/symbol-seating.js";
+export type { SeatingBox, SymbolSeat, SymbolSeating } from "./elements/symbol-seating.js";
+export type { SeatBack } from "./elements/glyph-lib.js";
 // Config sanitization: denylist for untrusted .arch config; trusted
 // CompileOptions skip it. `fnv1a` keys the per-stage memo caches.
 export { isDisallowedConfigValue } from "./sanitize.js";

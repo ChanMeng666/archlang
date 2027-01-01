@@ -52,6 +52,7 @@ const SEAM_VALUES: ReadonlyArray<readonly [name: string, module: string]> = [
   ["hatchKey", "hatches.ts"],
   ["hatchOf", "hatches.ts"],
   ["treadCount", "elements/vertical-glyphs.ts"],
+  ["symbolSeating", "elements/symbol-seating.ts"],
   ["winderTreads", "vertical.ts"],
   ["roofValleys", "analyze/roof-valleys.ts"],
   ["dormeredSurfaces", "analyze/roof-valleys.ts"],

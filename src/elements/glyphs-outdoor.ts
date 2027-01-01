@@ -53,7 +53,7 @@
 import { pointAt, rectangle } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import type { PathEdge, PathLoop, SceneNode } from "../scene.js";
-import type { GlyphCtx, Rect } from "./glyph-lib.js";
+import type { ChairSpot, GlyphCtx, Rect, SeatBack } from "./glyph-lib.js";
 import {
   bulgeArc,
   centerOf,
@@ -370,11 +370,10 @@ function patioChair(g: GlyphCtx, box: Rect): void {
  */
 export function drawOutdoorTable(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = shortSide(r);
-  const band = s * PATIO_BAND;
-  const top: Rect = rectangle(r.x + band, r.y + band, r.w - 2 * band, r.h - 2 * band);
+  const top = patioTop(r);
+  const spots = patioChairs(r);
   const c = centerOf(r);
-  const round = Math.abs(r.w - r.h) <= 0.2 * Math.max(r.w, r.h);
-  if (round) {
+  if (patioRound(r)) {
     if (top.w === top.h) g.dot(c, Math.max(0, top.w / 2), g.body, "thin");
     else g.path(ovalPath(c.x, c.y, top.w / 2, top.h / 2), g.body);
   } else {
@@ -384,8 +383,7 @@ export function drawOutdoorTable(r: Rect, g: GlyphCtx): SceneNode[] {
   }
   g.ring(c, s * 0.025, "extraThin");
 
-  const cw = band * 0.9;
-  const vis = band * (1 - PATIO_TUCK);
+  const { w: cw, vis } = spots[0]!;
   // ONE chair is drawn — back on top, centred on the top's upper edge — and every other chair is
   // that chair carried by an exact isometry: a quarter-turn about the table's centre (the very
   // arithmetic `furniture.render()` turns a whole symbol by), then a shift along its side. Chairs
@@ -412,23 +410,47 @@ export function drawOutdoorTable(r: Rect, g: GlyphCtx): SceneNode[] {
               : pointAt(c.x + dy, c.y - dx);
       return pointAt(q.x + tx, q.y + ty);
     };
-  const at = (along: number, back: "top" | "bottom" | "left" | "right"): void => {
+  for (const { off, back } of spots) {
     const map =
       back === "top"
-        ? turned(0, along - c.x, 0)
+        ? turned(0, off.x, 0)
         : back === "right"
-          ? turned(90, reach, along - c.y)
+          ? turned(90, reach, off.y)
           : back === "bottom"
-            ? turned(180, along - c.x, 0)
-            : turned(270, -reach, along - c.y);
+            ? turned(180, off.x, 0)
+            : turned(270, -reach, off.y);
     for (const n of proto) g.nodes.push(mapSceneNode(n, map, false));
+  }
+  return g.nodes;
+}
+
+/** The top {@link drawOutdoorTable} draws at footprint `r`: `r` less the chair band on every side. */
+export const patioTop = (r: Rect): Rect => insetRect(r, PATIO_BAND);
+
+/** Whether {@link drawOutdoorTable} draws a round top at footprint `r`. */
+export const patioRound = (r: Rect): boolean => Math.abs(r.w - r.h) <= 0.2 * Math.max(r.w, r.h);
+
+/** The chairs {@link drawOutdoorTable} draws at footprint `r`, in draw order, from the footprint alone. */
+export function patioChairs(r: Rect): ChairSpot[] {
+  const band = shortSide(r) * PATIO_BAND;
+  const top = patioTop(r);
+  const c = centerOf(r);
+  const vis = band * (1 - PATIO_TUCK);
+  const spots: ChairSpot[] = [];
+  const at = (along: number, back: SeatBack): void => {
+    const side = back === "top" || back === "left" ? -1 : 1;
+    const off =
+      back === "top" || back === "bottom"
+        ? pointAt(along - c.x, side * (top.h / 2 + vis / 2))
+        : pointAt(side * (top.w / 2 + vis / 2), along - c.y);
+    spots.push({ c, off, back, w: band * 0.9, vis, tuck: PATIO_TUCK });
   };
-  if (round) {
+  if (patioRound(r)) {
     at(c.x, "top");
     at(c.y, "right");
     at(c.x, "bottom");
     at(c.y, "left");
-    return g.nodes;
+    return spots;
   }
   const horizontal = r.w >= r.h;
   const runStart = horizontal ? top.x : top.y;
@@ -441,7 +463,7 @@ export function drawOutdoorTable(r: Rect, g: GlyphCtx): SceneNode[] {
   }
   at(horizontal ? c.y : c.x, horizontal ? "left" : "top");
   at(horizontal ? c.y : c.x, horizontal ? "right" : "bottom");
-  return g.nodes;
+  return spots;
 }
 
 /**
@@ -1119,21 +1141,24 @@ export function drawBoulder(r: Rect, g: GlyphCtx): SceneNode[] {
 export function drawPicnicTable(r: Rect, g: GlyphCtx): SceneNode[] {
   const { long: L, short: S } = axes(r);
   const rad = S * 0.03;
-  g.rounded(axisRect(r, L * 0.03, L * 0.97, -S * 0.22, S * 0.22), rad);
+  const [top, ...benches] = picnicBoxes(r);
+  g.rounded(top, rad);
   for (const b of [-S / 15, S / 15]) {
     g.seg(axisPt(r, L * 0.03, b), axisPt(r, L * 0.97, b), "extraThin");
   }
-  for (const [b0, b1] of [
-    [-S * 0.48, -S * 0.31],
-    [S * 0.31, S * 0.48],
-  ] as const) {
-    g.rounded(axisRect(r, L * 0.07, L * 0.93, b0, b1), rad);
-  }
+  for (const bench of benches) g.rounded(bench, rad);
   for (const a of [L * 0.13, L * 0.87]) {
     g.seg(axisPt(r, a, -S * 0.31), axisPt(r, a, -S * 0.22), "extraThin");
     g.seg(axisPt(r, a, S * 0.22), axisPt(r, a, S * 0.31), "extraThin");
   }
   return g.nodes;
+}
+
+/** The top {@link drawPicnicTable} draws at footprint `r`, then its two benches. */
+export function picnicBoxes(r: Rect): [top: Rect, ...benches: [Rect, Rect]] {
+  const { long: L, short: S } = axes(r);
+  const bench = (b0: number, b1: number): Rect => axisRect(r, L * 0.07, L * 0.93, b0, b1);
+  return [axisRect(r, L * 0.03, L * 0.97, -S * 0.22, S * 0.22), bench(-S * 0.48, -S * 0.31), bench(S * 0.31, S * 0.48)];
 }
 
 /**

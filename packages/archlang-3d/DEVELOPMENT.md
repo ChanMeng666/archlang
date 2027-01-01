@@ -258,6 +258,10 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   A split allows two crossings per nearby flue edge, enough to enter and leave a convex part.
   If a cut exceeds the allowance or fails the polygon checks, the complete original roof
   stays in place and the ledger records `roof-chimney-cut-unresolved` for each affected ring.
+  A family whose symbol draws its own seats (`seated`, `t0-kit.ts`: a dining, meeting, patio or picnic table,
+  a workstation, a reception desk, a bar counter, a vanity, a piano) is built on the top and the seats the core's
+  `symbolSeating` gives, so no chair band or seat count is written here; a core without it leaves a grey box,
+  ledgered (`furniture-seats-not-read`).
   A wall-hung family hangs at a ledgered mount (`T0_MOUNT_MM`; a television by its top,
   `T0_HUNG_FROM_TOP`); a piece taller than its storey's walls (a tree) is built at its default
   height and ledgered (`furniture-above-walls`, `furniture-hung-above-walls`); a handed one

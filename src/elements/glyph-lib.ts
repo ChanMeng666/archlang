@@ -918,7 +918,10 @@ export interface ChairSpot {
 }
 
 /** The chair-zone band of a seated table, as a fraction of the footprint's short side. */
-export const CHAIR_BAND = 0.22;
+const CHAIR_BAND = 0.22;
+
+/** The top of a dining or a meeting table with the footprint `r`: `r` less the chair-zone band on every side. */
+export const seatedTop = (r: Rect): Rect => insetRect(r, CHAIR_BAND);
 
 /** The spacing of a seated table's chairs along a side, in chair-zone bands. */
 const CHAIR_PITCH = 2.2;
@@ -932,7 +935,7 @@ const CHAIR_TUCK = 0.3;
 /** Long sides first, then one chair at either end. Only the cap differs between dining and meeting tables. */
 export function tableChairs(r: Rect, maxPerSide: 4 | 6): ChairSpot[] {
   const band = shortSide(r) * CHAIR_BAND;
-  const top = insetRectXY(r, band, band);
+  const top = seatedTop(r);
   const horizontal = r.w >= r.h;
   const runLen = horizontal ? top.w : top.h;
   const perSide = clampCount(runLen / (CHAIR_PITCH * band), 1, maxPerSide);
