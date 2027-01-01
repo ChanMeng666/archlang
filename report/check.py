@@ -27,21 +27,23 @@ def bez(q, t):
 class Grid:
     """Collinear/curve cover lookup on sampled points."""
     def __init__(s, cell): s.c, s.g = cell, collections.defaultdict(list)
-    def add(s, a, b):
-        n = max(1, int(max(abs(a[0]-b[0]), abs(a[1]-b[1])) / s.c) + 1)
-        seen = set()
+    def add(s, a, b, slack=0):
+        n = max(1, int(max(abs(a[0]-b[0]), abs(a[1]-b[1])) / s.c) + 1); seen = set()
         for i in range(n * 2 + 1):
             x, y = a[0] + (b[0]-a[0]) * i / (2*n), a[1] + (b[1]-a[1]) * i / (2*n); k = (math.floor(x/s.c), math.floor(y/s.c))
-            if k not in seen: seen.add(k); s.g[k].append((a, b))
-    def dist(s, p):
-        k = (math.floor(p[0]/s.c), math.floor(p[1]/s.c)); best = 9e9
-        for dx in (-1, 0, 1):
-            for dy in (-1, 0, 1):
-                for a, b in s.g.get((k[0]+dx, k[1]+dy), ()):
-                    vx, vy = b[0]-a[0], b[1]-a[1]; L = vx*vx + vy*vy
-                    t = 0 if L == 0 else max(0, min(1, ((p[0]-a[0])*vx + (p[1]-a[1])*vy) / L))
-                    best = min(best, math.hypot(a[0]+t*vx-p[0], a[1]+t*vy-p[1]))
+            if k not in seen: seen.add(k); s.g[k].append((a[0], a[1], b[0]-a[0], b[1]-a[1], slack))
+    def dist(s, p, enough=.02):
+        """Distance to the nearest segment less its slack; stops at the first one within `enough` mm."""
+        kx, ky = math.floor(p[0]/s.c), math.floor(p[1]/s.c); best = 9e9; px, py = p
+        for dx, dy in NEAR:
+            for ax, ay, vx, vy, slack in s.g.get((kx+dx, ky+dy), ()):
+                L = vx*vx + vy*vy; t = 0 if L == 0 else max(0, min(1, ((px-ax)*vx + (py-ay)*vy) / L))
+                q = math.hypot(ax+t*vx-px, ay+t*vy-py) - slack
+                if q < best:
+                    best = q
+                    if q <= enough: return max(0, q)
         return best
+NEAR = sorted(((x, y) for x in (-1, 0, 1) for y in (-1, 0, 1)), key=lambda c: abs(c[0]) + abs(c[1]))
 
 def strokes(dxf):
     """Stroked DXF geometry on the page: polylines of points with their layer."""
@@ -79,7 +81,7 @@ def check(job):
     if m and sm and not reduced and abs(1 / (k * MM) - int(sm[1])) > int(sm[1]) * 1e-4: B('SCALE', f'1:{1/(k*MM):.3f} written 1:{sm[1]}')
     if sc and m and not reduced and abs(1 / (k * MM) - int(sc.split(':')[1])) > .01: B('SCALEROW', f'{sc} drawn 1:{1/(k*MM):.3f}')
     # the page rectangle as drawn gives the working factor (six decimals in the file); above, the page size gave the true one
-    bg = pdf.fills[0][0][0][0]; kd = math.dist(bg[1], bg[2]) / vb[2]; n['worst factor error ppm'] = 0
+    bg = pdf.fills[0][0][0][0]; kd = math.dist(bg[1], bg[2]) / vb[2]
     if abs(kd / k - 1) > 1e-4: B('FACTOR', f'{kd/k-1:.2e}')
     k = kd; to = lambda p: (p[0] / k + vb[0], p[1] / k + vb[1])
     # --- text
@@ -126,7 +128,9 @@ def check(job):
         if c and min(c) > .02 and not v.startswith('Room areas'): B('DXFTEXTPOS', f'{v!r} {min(c):.3f} mm')
         if e.num(40) <= 0: B('DXFTEXTH', v)
     # --- dimensions, both files
-    G = Grid(max(vb[2], vb[3]) / 60)
+    shape = [f(*e.pt(c)) for e, (f, _), _ in dxf.flat() if e.kind == 'LINE' for c in (10, 11)] or [(0, 0), (1000, 1000)]
+    span = max(max(p[i] for p in shape) - min(p[i] for p in shape) for i in (0, 1)); cell = max(5, span / 400)
+    G = Grid(cell)
     ends = set()
     for (e, w, dash, col) in pdf.segs:
         q = [to(x) for x in e[1:]]
@@ -148,11 +152,12 @@ def check(job):
         hit = min((abs(math.dist(*l) - d['measure']) for l in d['lines']), default=9)
         if hit > .012: B('DIMLINE', f'{s} line off {hit:.4f}')
     # --- geometry both ways
-    arcs = []; F = Grid(max(vb[2], vb[3]) / 60); layers = collections.Counter(); ext = [9e9, 9e9, -9e9, -9e9]
+    F = Grid(cell); layers = collections.Counter(); ext = [9e9, 9e9, -9e9, -9e9]
     for e, pts, o in strokes(dxf):
         layers[e.layer] += 1; n['strokes'] += 1
         if e.kind == 'LINE': F.add(*pts)
-        else: arcs.append((pts, e.num(40)))
+        else:
+            for a, b in zip(pts, pts[1:]): F.add(a, b, 8e-4 * e.num(40))
         for p in pts: ext = [min(ext[0], p[0]), min(ext[1], p[1]), max(ext[2], p[0]), max(ext[3], p[1])]
         if e.layer == 'A-FLOR' and e.kind != 'CIRCLE' or e.layer == 'A-FLOR': continue
         r = e.num(40) if e.kind in ('ARC', 'CIRCLE') else 0
@@ -161,16 +166,8 @@ def check(job):
     txt = [t for t in svg]
     for (e, w, dash, col) in pdf.segs:
         q = [to(x) for x in e[1:]]; p = [q[0], q[1], ((q[0][0]+q[1][0])/2, (q[0][1]+q[1][1])/2)] if e[0] == 'L' else [bez(q, i / 6) for i in range(7)]
-        worst = max(F.dist(x) for x in p); R = 0
-        if e[0] == 'C' and worst > tol:
-            # every sample on one true arc (centre from its chord polyline's ends and middle is not assumed: use the radius)
-            for pts, r in arcs:
-                A = Grid(max(vb[2], vb[3]) / 60); 
-                if min(math.dist(x, p[0]) for x in pts) > r * .06 + tol or min(math.dist(x, p[-1]) for x in pts) > r * .06 + tol: continue
-                for a, b in zip(pts, pts[1:]): A.add(a, b)
-                w2 = max(A.dist(x) for x in p); 
-                if w2 < worst: worst, R = w2, r
-        if worst > tol + 8e-4 * R: n['PDF only stroke'] += 1; bad.append(('PDF-not-DXF', page['stem'], f'{e[0]} {[tuple(round(v, 1) for v in x) for x in (q[0], q[-1])]} w {w*MM:.3f}mm col {tuple(round(c,2) for c in col)}'))
+        worst = max(F.dist(x) for x in p)
+        if worst > tol: n['PDF only stroke'] += 1; bad.append(('PDF-not-DXF', page['stem'], f'{e[0]} {[tuple(round(v, 1) for v in x) for x in (q[0], q[-1])]} w {w*MM:.3f}mm col {tuple(round(c,2) for c in col)}'))
     # --- layers
     for e, _, _ in dxf.flat():
         if e.layer not in dxf.layers: B('LAYER?', e.layer)

@@ -2,7 +2,7 @@
 
 Base: `origin/main` at `c3bf5f5b9`, Linux, Node, `npm run build`. No product file was changed.
 
-**Answer.** Yes, for everything that is measured. In 3,096 (2,496 still being measured) page pairs (one DXF and one PDF each) every printed dimension, scale, paper size, page count, wall, arc, door, window, layer and room area agreed with the source and with the other file. The three confirmed problems are about what is drawn around the geometry: theme colours and text height in the PDF, and the sheet furniture missing from the DXF.
+**Answer.** Yes, for everything that is measured. In 3,096 page pairs (one DXF and one PDF each) every printed dimension, scale, paper size, page count, wall, arc, door, window, layer and room area agreed with the source and with the other file. The three confirmed problems are about what is drawn around the geometry: theme colours and text height in the PDF, and the sheet furniture missing from the DXF.
 
 | # | Severity | Problem |
 | --- | --- | --- |
@@ -15,19 +15,19 @@ Base: `origin/main` at `c3bf5f5b9`, Linux, Node, `npm run build`. No product fil
 
 | Set | Cases | Page pairs | Refused | Pages with a measuring mismatch |
 | --- | ---: | ---: | ---: | ---: |
-| All 68 files under `examples/`, each as written, with no paper, and on A0 to A4 at 1:20, 50, 100, 200, 500 and automatic | 2,176 | 2,496 | 0 | still running |
+| All 68 files under `examples/`, each as written, with no paper, and on A0 to A4 at 1:20, 50, 100, 200, 500 and automatic (portrait and landscape in turn) | 2,176 | 2,496 | 0 | 0 |
 | Random plans, seeds 58000 to 58599, own expected values | 600 | 600 | 0 | 0 |
 
 F2 is in every one of these pages and F3 in every DXF of them that has sheet furniture. Neither is counted in the last column. F1 needs a colour function in the theme, which no example uses, so it came from separate probes.
 
 Two independent pairs of readers opened the files: a DXF reader and a PDF content-stream reader written for this hunt (`report/readers.py`), and ezdxf 1.4.5 plus MuPDF 1.28.7. Compared on each page:
 
-- **Dimensions.** Random: 6,633 `DIMENSION` entities, and 1,502 hand-placed ones whose length the generator worked out itself. The printed number, the group 42 value, the distance between the definition points, ezdxf's own measurement and the line drawn in the PDF agree.
-- **Scale and paper.** Random: 495 pages with a paper, all at the stated scale and the ISO size, one page per file.
-- **Geometry.** Random: 102,801 DXF strokes found again in the PDF, and the other way round, plus 819 doors, 826 windows and 266 curved walls against the generator's values.
-- **Text.** Same strings in SVG, DXF and PDF, Chinese, accented and combining letters included. Random: 29,723 strings.
+- **Dimensions.** Random: 6,633 `DIMENSION` entities, and 1,502 hand-placed ones whose length the generator worked out itself. Examples: 76,512. The printed number, the group 42 value, the distance between the definition points, ezdxf's own measurement and the line drawn in the PDF agree.
+- **Scale and paper.** Random: 495 pages with a paper, all at the stated scale and the ISO size, one page per file. The PDF writes its scale factor to six decimals, which is 0.005 % off at 1:500 (0.06 mm across an A0 sheet). Examples: 2,396 pages, same result.
+- **Geometry.** Random: 102,801 DXF strokes found again in the PDF, and the other way round, plus 819 doors, 826 windows and 266 curved walls against the generator's values. Examples: 3,409,868 strokes.
+- **Text.** Same strings in SVG, DXF and PDF, Chinese, accented and combining letters included. Random: 29,723 strings. Examples: 300,249.
 - **Layers, extents, file health.** Every layer and line type used is declared, `$EXTMIN` and `$EXTMAX` hold the drawing, and the ezdxf audit reports nothing.
-- **Room outlines on `A-AREA`.** 228 rooms in the examples as written: polygon plus bulge area equals `describe()` to 0.01 m².
+- **Room outlines on `A-AREA`.** 228 rooms in the examples as written: polygon plus bulge area equals `describe()` to 0.01 m². Across the random plans and the examples as written or without a paper, all 11,652 straight loop edges lie on a drawn `A-FLOR` line.
 - **Hatches.** DXF pitch and angle against the SVG pattern: five wall materials at three scale and angle pairs, and eight room floors.
 - **Hand probes.** 22 small plans: rotated and mirrored components, angled walls, all door and window kinds, feet and inches, coordinates near 30 km, 1:1 and 1:2500, remodel statuses, ground surfaces.
 
@@ -36,6 +36,7 @@ Two independent pairs of readers opened the files: a DXF reader and a PDF conten
 - Emoji become `?` in DXF, and characters missing from the embedded fonts are reported by `W_GLYPH_UNSUPPORTED` in PDF.
 - Wall poché is a flat fill in PDF, and so is `floor boards` (ruling RM-D192 and the changelog).
 - The fill of a curved wall is cut in 7.5° steps in both files. The visible faces are true arcs.
+- `gallery-l` prints `2000` where the points are 1999.992 mm apart: the example writes `text "2000"` itself, on coordinates rounded to 0.01 mm.
 - Room-loop polylines exist only in DXF, and a file with no entities carries no extents.
 
 Left out because cards already cover them: labels, title blocks and scale bars that leave the page (RM9.715), transparent PDF colours (RM9.899), the walk overlay's continuous DXF line (hunt-34).
@@ -97,7 +98,7 @@ plan "T" {
 
 **Expected.** The same height in both. The SVG asks for `dominant-baseline="central"` at the text's own point (y = -687.5 for the first), and the comment in `drawText` says it means to "centre on the baseline point".
 
-**How widespread.** All of it. The PDF baseline is 0.55 em below the anchor for Roboto and 0.66 em for the Chinese font, on all 29,448 strings placed in the random set. Numbers, room names, tables and title-block values all sit low.
+**How widespread.** All of it. The PDF baseline is 0.55 em below the anchor for Roboto and 0.66 em for the Chinese font, on all 29,448 strings placed in the random set and all 298,367 placed in the examples. Numbers, room names, tables and title-block values all sit low.
 
 **Where.** `src/export/pdf.ts`, `drawText`: `const y = at.y - size * 0.5` centres a box one em high, then the baseline is put a whole font ascent below its top (`CJK_ASCENT_EM` is 1.16). Ascent minus half an em is the offset measured.
 
@@ -143,6 +144,7 @@ At 1:500 a 0.2 mm gap is close to or below the width of the line, so the outline
 - No AutoCAD, LibreCAD or QCAD: the DXF was read by programs, never plotted.
 - Pen widths on paper were not compared systematically between DXF and PDF.
 - Hatch line positions inside the PDF were compared by eye and by a rough pixel match only.
+- 1,882 example strings and 275 random ones were compared as text but not by position, because the PDF splits them or the same words are written with characters it lacks.
 - The two sets above were compiled in one process through `compile`, `toDxf` and `toPdf` with the options the CLI passes. Only the reported problems were rerun through the CLI itself.
 - `npm run check:quick`, the test suite and the docs build were not run: no product or docs file changed.
 
@@ -156,7 +158,12 @@ O=$(mktemp -d)
 for i in 0 1 2 3; do node report/dump.mjs random "$O/r" $i 4 600 & done; wait
 for i in 0 1 2 3; do node report/dump.mjs examples "$O/e" $i 4 & done; wait
 python3 -B report/check.py "$O/r" --ez
-python3 -B report/check.py "$O/e" --ez              # the slow one, about 15 minutes on 4 cores
+python3 -B report/rooms.py "$O/r"; python3 -B report/rooms.py "$O/e"
+node report/areas.mjs
+node report/probes.mjs "$O/p"; python3 -B report/check.py "$O/p" --ez; python3 -B report/hatches.py "$O/p"
+python3 -B report/check.py "$O/e" --ez              # the slow one, about 7 minutes on 4 cores
 ```
 
-`check.py` lists `PDF-not-DXF` for the sheet furniture of F3. Every other heading it prints is a mismatch to look into.
+`check.py` lists three things that are not mismatches: `PDF-not-DXF` (the scale bar and title block of F3), `DXF-not-PDF` on `A-ANNO-TEXT` circles (134 leader dots, which the PDF fills and does not stroke; a separate pass found all 134 as filled discs in the right place) and `DIM` on `gallery-l`. The hand probes also list six edges of filled shapes (a legend swatch and a walk marker), one tab shown as a space, and one scale-bar label off the page (RM9.715). Any other heading needs a look.
+
+As a control, moving the end of one wall line by 3 mm and one wall arc's radius by 5 mm in a finished DXF made the checker report each of them.
