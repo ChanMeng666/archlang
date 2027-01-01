@@ -4838,7 +4838,7 @@ The page grows to hold the row when it exceeds the available space.
 | Column | Contents |
 |--------|----------|
 | `NO.` | 1-based **source order**, zero-padded to a uniform width (`01`…`09`, `001`…`100`). |
-| `NAME` | The room's `label`, falling back to its `id` when unlabelled. A name with Chinese, Japanese or Korean characters is clipped to the column with `...`. |
+| `NAME` | The room's `label`, falling back to its `id` when unlabelled. A name with Chinese, Japanese or Korean characters is clipped to the column with `...`. Any other name can run into the empty half of the next column, and is clipped there. |
 | `AREA (CENTRELINE, m²)` | The room's area on wall centrelines, to two decimals — the same number `describe()` reports as `rooms[].area_m2`. |
 | `NET AREA (m²)` | The room's net internal area, the floor no wall stands on: its area less every wall band inside it, to two decimals — `describe()`'s `rooms[].net_area_m2`. `-` when that is omitted, and then the net TOTAL is `-` too. |
 
@@ -4872,7 +4872,7 @@ plan "Net stamp" {
 |--------|----------|
 | `TAG` | The tag drawn beside the opening. |
 | `ROOM(S)` | The room(s) it opens onto, by name — a door's are `describe().doors[].between`, `exterior` for the outside; a window lists the room it serves (`describe().windows[].room`) and, on a wall between two rooms, the other one too. Clipped to the column with `...`. |
-| `WIDTH` | The nominal width in mm. |
+| `WIDTH` | The nominal width in mm, to two decimals. A width that would round to `0` prints `<0.01`. The column widens for a longer figure. |
 | `TYPE` | A door's kind (`hinged`, `sliding`, …); a window's kind, or `window` for a window with none. |
 | `HAND` | A hinged door's hand, by the EN 12519 / DIN 107 convention: stand on the side it opens into (the pull side), face it, and the hinge is on your `left` or `right`. North American (ANSI/BHMA) handing is read from the other side, so an inswing door reads the other way there. Read off the drawn leaf, so it does not depend on which way the wall's points run; `-` for anything else. |
 
@@ -4957,8 +4957,8 @@ row says nothing about parking duty or a count of cars.
 
 **`notes "…"`** draws the sheet's general notes as a numbered **NOTES** table in source
 order; a statement may carry several strings and repeated statements append. The text
-column is a fixed width: a note wraps onto further unnumbered lines at its spaces (a `\n`
-always breaks; a run with no space, such as a Chinese sentence, breaks where the line is full), so long text makes the table taller, never wider, and the sheet fit counts
+column is a fixed width, narrower by the room a two- or three-digit number needs: a note wraps onto further unnumbered lines at its spaces (a `\n`
+always breaks; a run with no space, such as a Chinese sentence, breaks where the line is full, and a line in wide letters is full sooner), so long text makes the table taller, never wider, and the sheet fit counts
 every wrapped line. Notes past 200 lines of 57 characters are refused with `E_DRAWING_LIMIT`. A line holds
 about 35 Chinese characters, but that limit counts them like letters, so such notes can draw more lines.
 A line break keeps a letter with its marks and a joined emoji together. The fixed set covers
@@ -4985,7 +4985,8 @@ a reader cannot read off the plan unaided:
 - one row per **window kind** in use and one for a `glazed_sliding` door, each swatch the real
   symbol. The other door kinds have no row;
 - last, one row per **zone** whose `fill` colours a ground surface, its swatch that colour and its
-  name the zone's label ([zone colours](#colouring-a-zones-ground-surfaces)).
+  name the zone's label ([zone colours](#colouring-a-zones-ground-surfaces)). A long name widens the
+  table, and one past 40 characters is cut with `...`.
 
 If rounding would give two hatch rows the same name, the legend prints their scale and angle
 values in full.
@@ -5145,7 +5146,7 @@ counted under `sheet text` and the mark on a `decimal mark` row of its own.
 **Fit.** A table column widens for a word you wrote, so a longer word is not clipped, and the page
 grows with it as it does for any table. The title block has a fixed width: a caption and value that
 no longer fit their row, or a value too long for it on its own (about 25 Latin letters, or 16 Chinese,
-Japanese or Korean characters), raise [`W_TITLE_OVERFLOW`](error-codes.md). A longer word in a stamp is placed and
+Japanese or Korean characters), a storey's name included, raise [`W_TITLE_OVERFLOW`](error-codes.md). A longer word in a stamp is placed and
 shrunk like a longer room name, and `W_ANNOTATION_OVERLAP` reads it as it is drawn.
 
 **Refused**, each as `E_PARSE`: an unknown key (with a did-you-mean), a key written twice, a second
