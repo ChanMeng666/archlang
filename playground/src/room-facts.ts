@@ -75,6 +75,8 @@ export interface RoomCardFacts {
   neighbours: string[];
   doors: number;
   windows: number;
+  /** Was reading which rooms the windows serve stopped at its step limit? `windows` then counts none of them. */
+  windowsUnread?: boolean;
   /** Its cased openings (leaf-less), describe()'s `openings`. */
   openings: number;
 }
@@ -96,17 +98,20 @@ export function roomCardFacts(
     neighbours: room.adjacent.map((id) => names.get(id) ?? id),
     doors: summary.doors.filter(touches).length,
     windows: summary.windows.filter((w) => w.room === room.id).length,
+    ...(summary.windows.some((w) => w.room_omitted) ? { windowsUnread: true } : {}),
     openings: summary.openings.filter(touches).length,
   };
 }
 
-/** A room's openings in plain words, only the kinds it has: "2 doors · 1 window · 6 openings", or "none". */
-export function openingsText(f: Pick<RoomCardFacts, "doors" | "windows" | "openings">): string {
+/** A room's openings in plain words, only the kinds it has: "2 doors · 1 window · 6 openings", or "none".
+ *  Windows nobody matched to rooms are said so: "1 door · windows not checked". */
+export function openingsText(f: Pick<RoomCardFacts, "doors" | "windows" | "openings" | "windowsUnread">): string {
   const parts = [
     [f.doors, "door"],
     [f.windows, "window"],
     [f.openings, "opening"],
   ] as const;
   const said = parts.filter(([n]) => n > 0).map(([n, one]) => `${n} ${one}${n === 1 ? "" : "s"}`);
+  if (f.windowsUnread) said.push("windows not checked");
   return said.length > 0 ? said.join(" · ") : "none";
 }

@@ -10,7 +10,7 @@
 import type { RDoor, ResolvedPlan, RRoofWindow, RRoom } from "../ir.js";
 import { chargeSteps } from "../expr.js";
 import { overlapIndex } from "../geometry/grid-index.js";
-import { frontage, fronts } from "./connector-facts.js";
+import { frontage, fronts } from "./frontage.js";
 import { connectorConnection, EXTERIOR_NODE, isOnHost, JAMB_PROBE_INSET_MM } from "./connectors.js";
 import { isOpenAirForDaylight } from "./room-kind-checks.js";
 import { pointInRoomBox, type RoomBox, roomBox } from "./rooms.js";

@@ -68,6 +68,7 @@ const archStream = StreamLanguage.define({
     if (state.walls && /[){}]/.test(stream.peek())) state.walls = false;
     if (stream.match(/^[(){}]/)) return "bracket";
 
+    if (binding !== 2 && !state.walls && stream.match(/^[A-Za-z_][A-Za-z0-9_]*\.(?:start|end)(?=[ \t]+to[ \t]+jamb\b)/)) return "variableName";
     if (binding !== 2 && !state.walls && stream.match(/^to[ \t]+jamb\b/)) return "propertyName";
     // Identifier / keyword.
     const id = stream.match(/^[A-Za-z_][A-Za-z0-9_]*/);

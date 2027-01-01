@@ -94,7 +94,7 @@ matter — run it yourself for the full object):
 | `doors[].lift` | `{ kind, rises_mm, overhead_depth_mm, clear_depth_mm, headroom_mm, headroom_to }`: where the open panel of a `garage` door goes. **Present only on a door that writes [`lift`](language-reference.md#door-kinds-v125).** `rises_mm` is how far the panel goes up the wall above the head (absent on `lift vertical` with no `head` written) and `overhead_depth_mm` how far it reaches into the room there: the panel alone, with no allowance for track or springs. `clear_depth_mm` runs from the inner face of the door's wall to the nearest wall face opposite, the least over the door's width: any wall counts, whatever its height and whatever opening is cut in it, a `status demolish` wall and a wall that only touches the line of a jamb do not. It is `0` where a wall meets the door's own wall between the jambs, and absent where no wall stands opposite. Nothing compares the two depths for you. `clear_depth_omitted: "budget"` stands in its place when the plan's `lift` doors times their storey's wall edges come to more than 1,000,000. [`headroom_mm`](#the-headroom-over-a-sectional-door) runs from the head to the lowest point above the panel and `headroom_to` says what that point is on |
 | `doors[].on` | `{ stair, landing }`: the landing of a turning stair the door stands on (`on <stair>.landing [<n>]`), counted from 1 as a person climbs. **Present only on such a door.** Where the plan writes a height, the door also has `sill` (its threshold above this storey's floor) and `level`, which is the landing's `level_mm` in `--facts stairs` value for value, and `head` is measured from the same floor. `between` names the room the stair climbs from (where its first flight stands), not the one drawn under the landing |
 | `doors[].centreline_at` / `openings[].centreline_at` | where an opening placed `between` two rooms landed: `{x, y}`, the centre of its span on its host wall's centreline, in plan mm. Its `from start` counts from the shared run, so the source alone does not show this. **Present only on a `between` door or cased opening** |
-| `windows[].room` | the room beside the window on its own wall. The window's centre must reach the room's edge, or its face on a thick wall, and the room's floor must be the first one beyond the wall somewhere along the glass, so a window past a partition belongs to its own side. If several rooms qualify, an indoor room comes before one open to the sky, then those within 1 mm of the longest stretch of glass, then one whose edge is at the wall's centreline, then the first id. The order you write the rooms in never matters. On an `arc` wall, if neither test finds a room, the window uses the face probes above. If both probes on a thick wall miss, the window looks again one wall thickness from the centreline. For a bay outside a room drawn to the arc's chord, the probe continues one wall thickness past the chord along the inward normal, unless a wall blocks the way. `null` when no room is found. If the reading stops at a step limit, every window of the storey has `room: null` and `room_omitted` gives the reason (`budget` for the storey, `plan-budget` across storeys). `facing` is then read from the wall alone |
+| `windows[].room` | the room beside the window on its own wall. The window's centre must reach the room's edge, or its face on a thick wall, and the room's floor must be the first one beyond the wall somewhere along the glass, so a window past a partition belongs to its own side. If several rooms qualify, an indoor room comes before one open to the sky, then those within 1 mm of the longest stretch of glass, then one whose edge is at the wall's centreline, then the first id. The order you write the rooms in never matters. On an `arc` wall, if neither test finds a room, the window uses the face probes above. If both probes on a thick wall miss, the window looks again one wall thickness from the centreline. For a bay outside a room drawn to the arc's chord, the probe continues one wall thickness past the chord along the inward normal, unless a wall blocks the way. `null` when no room is found. If the reading stops at a step limit, every window of the storey has `room: null` and `room_omitted` gives the reason (`budget` for the storey, `plan-budget` across storeys); `--room` then keeps them all. `facing` is then read from the wall alone |
 | `windows[].kind` | the window's kind word (`fixed`, `casement`, `tilt`, `tilt_turn`, `sliding`), only when the source wrote one. The hinge side is not here, as a door's is not. |
 | `windows[].facing` | the **true compass** direction the window's wall faces (`N`/`S`/`E`/`W`), away from the room it serves. The wall sets the direction, even beside a corner. It is read against the plan's [`north`](language-reference.md#plan-level-settings) setting. Under the default `north up` the top of the drawing is north, so a top-edge window faces `N`; under `north right` compass north points at the page's right edge, so a right-edge window faces `N` and a top-edge one faces `W`. A `north <deg>` bearing snaps to the nearest cardinal (an exact 45° tie rounds clockwise) |
 | `windows[].facingPage` | the same direction **before** `north` is applied — `N` = toward the top of the drawing. **Present only when the declared `north` actually turns the answer**, so a plan on the default `north up` is unchanged |
@@ -3544,6 +3544,42 @@ under the accessibility thresholds (two of its seven warnings):
 > guarantee.** Real accessibility and code review depend on jurisdiction; treat these
 > as a helpful nudge, not a sign-off.
 
+## Outdoor room names
+
+A room whose name has one outdoor meaning is open to the sky for every check that asks:
+`Courtyard`, `Terrace`, `Balcony`, `Patio`, `Deck`, `Garden`, `Yard`, `Light well`, `Lightwell`,
+`庭院`, `天井`, `采光井` and `露台`, among others. A room with a `uses` clause is indoors, whatever its name.
+
+| Where | What an open-air room does |
+|---|---|
+| `keep site coverage` and `keep site far` | a ring of exterior wall standing free inside a building, with only open-air rooms in it, is a court: its area is taken out and listed in `courts_left_out` |
+| `W_EXTERIOR_RING_OPEN` | the room needs no closed shell, and it is open ground where the check looks along a gap |
+| `totals.gross_internal_area_leaves_out` | the room is not listed |
+| `--facts woflv` | the room has no counted area: `withheld_by: ["open-air"]` |
+| `--overlay headroom` | the room is not reported for a missing roof lining |
+| Daylight | glazing that faces the room lights the one behind it |
+
+`Court`, `Porch` and `阳台` can also mean a room under a roof, so they act in the daylight row
+alone. `未封阳台`, `没有封阳台` and `未封闭阳台` say the balcony is open and act in every row.
+
+`封闭露台`, `封露台`, `封顶露台` and `室内天井` are indoors in every row. Walls round a courtyard or a light
+well can leave it open to the sky, so `封闭庭院`, `封天井` and `封闭天井` are outdoors in every
+row. In a name with `带` ("with") or `连` ("joined to") the room stands before that
+word, so `主卧带露台` and `客厅连露台` are indoors. With `的` it stands after: `带泳池的露台` is a
+terrace, and `带露台的主卧` a bedroom. `热带庭院` is a tropical courtyard, where `热带` is one word, as
+`绿化带` is in `绿化带庭院`.
+A roof in the name, as in `带顶的露台` or `天井带玻璃顶`, makes the place indoors.
+An English name from the list keeps its reading in the other rows when it is qualified: `Enclosed terrace`, `Glazed balcony` and `Indoor pool` are open air there and indoors
+for daylight.
+
+A `uses` clause only ever makes a room indoors. Write one on a garden or terrace that has a roof.
+To have a `阳台`, `Court` or `Porch` count as open air in every row, give it a name from the list,
+or draw it as an `outdoor` surface.
+
+The name never moves a room's own area. `totals.floor_area_m2` and `net_floor_area_m2` add up
+every `room`, a `Courtyard` like a `庭院`, and `gross_internal_area_m2` reads the walls alone. To
+keep a court out of the floor totals, draw it as an `outdoor` surface.
+
 ## Taste — a separate score that never gates
 
 `lint` reports plain defects. Whether a plan is *good* — the living room at the heart, the
@@ -3578,12 +3614,12 @@ The daylight checks read the end of the label, or the id if the label is absent
 or empty. They recognise `Courtyard`, `Terrace`, `Balcony`, `Court`, `Porch`,
 `Light well`, `Lightwell`, `天井`, `采光井`, `庭院`, `阳台` and `露台`, among others.
 A number can follow with or without a space, as in `Court 1`, `porch2` and `阳台1`.
-Balcony names can also include a prefix or a number, as in `南阳台`, `主卧阳台`,
-`2号阳台` and `阳台二`.
+A Chinese name can also include a prefix or a number, as in `南阳台`, `主卧阳台`,
+`2号阳台`, `2楼露台` and `天井二`.
 
 Walls around a courtyard, garden or yard can leave it open to the sky.
 `Enclosed courtyard` still admits daylight. The words `enclosed`, `closed` and
-`封` or `封闭` indicate an indoor space only with `porch`, `balcony`, `terrace`, `veranda`,
+`封` or `封闭` indicate an indoor space only with `porch`, `balcony`, `terrace`, `veranda`, `verandah`,
 `loggia`, `deck`, `阳台` or `露台`. The words `indoor` and `室内` apply to every name,
 including `Indoor pool` and `室内天井`.
 
@@ -3601,9 +3637,7 @@ storey, except for rooms lit from the roof, and its [coverage](#coverage-what-li
 the rooms under `enclosure-budget` or `plan-budget`. The taste criteria R7 and R12 then report
 `taste-budget`, and a brief's `windows` reports `E_INTENT_UNMEASURED`.
 
-This reading applies only to daylight. A walled room labelled `庭院` lets light into
-the adjoining room through glass, and its floor still counts towards the plan's
-floor area. The name alone does not change how walls enclose rooms.
+What the same names mean for areas and enclosure is in [outdoor room names](#outdoor-room-names).
 
 Each criterion reads the facts `describe` reports (room uses, access depths, windows, net
 areas) and, where `describe` rounds, the exact room rings, door positions and wall

@@ -4,7 +4,8 @@
  * names a window by its room, reads this one answer. Past either count nothing of it stands: a room no window
  * was found for could still have one. Like the fixture checks' steps, these are not noted to the analysis tally.
  */
-import { frontage, roomsOfWindow } from "../analyze/connector-facts.js";
+import { roomsOfWindow } from "../analyze/connector-facts.js";
+import { frontage } from "../analyze/frontage.js";
 import { type OtherLight, litOtherwise, otherLight, roofLitRooms } from "../analyze/daylight.js";
 import type { RRoom, RWindow } from "../ir.js";
 import type { LintContext } from "./context.js";

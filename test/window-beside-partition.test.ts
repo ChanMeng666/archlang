@@ -139,12 +139,44 @@ ${order.join("\n")}
 wall id=n partition thickness 100 { (0,0) (6000,0) }
 window id=pane at (3000,0) width 1200 wall n
 }`;
-      return `${describePlan(src).windows[0]!.room} ${cell(src)}`;
+      // The cell keeps the order the two rooms are written in.
+      const named = cell(src).split(" / ").sort().join(" / ");
+      return `${describePlan(src).windows[0]!.room}: ${named}`;
     });
     expect(all).toHaveLength(24);
-    expect(new Set(all).size, [...new Set(all)].join(" | ")).toBe(1);
-    expect(all[0]!.split(" ")[0]).toBe("b");
-    expect(all[0]!.split(" ").slice(1)).toContain("b");
+    // c is the longer of the two above the wall.
+    expect([...new Set(all)]).toEqual(["b: b / c"]);
+  });
+
+  it("the schedule names the room describe() does, and the one across the wall", () => {
+    const rooms = (list: Room[]) => [list, [...list].reverse()];
+    const court = room("a", 0, 0, 3000, 3000, 'label "天井"');
+    const bed = room("b", 3000, 0, 3000, 3000, "uses bedroom");
+    for (const [list, x] of [
+      [[court, bed], 3000],
+      [[court, bed], 2900],
+      [[A, B], 3000.5],
+    ] as const)
+      for (const order of rooms([...list]))
+        everywhere((frame, reversed) => {
+          const src = write(beside(x, 1200, 300, order), frame, reversed, "schedule openings");
+          const named = describePlan(src).windows[0]!.room;
+          expect(named).toBe(list[0] === court ? "b" : "a");
+          expect(cell(src)).toBe(named);
+        });
+  });
+
+  it("the schedule keeps the order the rooms are written in", () => {
+    const living = room("living", 0, 0, 6000, 3000, 'label "Living"');
+    const bath = room("bath", 0, -3000, 6000, 3000, 'label "Bath"');
+    for (const [list, want] of [
+      [[living, bath], "Living / Bath"],
+      [[bath, living], "Bath / Living"],
+    ] as const)
+      everywhere((frame, reversed) => {
+        const shape: Shape = { ...beside(3000, 1200, 100, [...list]), walls: [facade("partition", 100)] };
+        expect(cell(write(shape, frame, reversed, "schedule openings"))).toBe(want);
+      });
   });
 
   it("reads each placing of a component on its own, and an upper storey as the lowest", () => {
@@ -376,6 +408,12 @@ describe("a glazed door lights what a window in its place does", () => {
     ["Glazed court", false], // glass closes it, as on a winter garden
     ["Glazed courtyard 2", false],
     ["Glazed balcony", false],
+    ["Glazed terrace", false],
+    ["Glazed veranda", false],
+    ["Glazed verandah", false],
+    ["Enclosed verandah", false],
+    ["Glazed loggia", false],
+    ["Glazed deck", false],
     ["Court", true],
     ["中庭", false], // an atrium usually has a roof
   ])("across from a room called %s: daylight is %s", (name, lit) => {

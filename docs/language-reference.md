@@ -1646,6 +1646,7 @@ window [id=<name>] … on <room>.<edge> [at <pos>] width <mm> …
 window [id=<name>] … on <room>.<edge> at corner <room>.<edge> width <mm> …
 <pos>  :=  center  |  <mm> from start|end  |  <mm> from <room>.<edge>  |  axis <label>
         |  <mm> from [face] (start|end|<room>.<edge>) to jamb
+        |  <mm> from <opening-id>.(start|end) to jamb
 ```
 
 An opening may be placed by the rooms instead of by a wall
@@ -1786,19 +1787,20 @@ two such windows are ordinary windows: `W_OPENING_AT_JUNCTION` reports each.
 **Measure to the near jamb.** On a horizontal or vertical run, add `to jamb` to
 measure to the first edge of the cut. The centre lies half the width farther along.
 The hinge can be at either end. Add `face` to start at the face of the perpendicular
-wall towards the opening. Without it the tape starts at the stated end or room edge.
+wall towards the opening. Without it the tape starts at the stated end, room edge or jamb.
 
 ```arch
 plan "Tape" {
   room id=a at (0,0) size 4000x3600
   room id=b right-of a size 4000x3600
   walls from rooms exterior 200 partition 100
-  window on a.top at 600 from face end to jamb width 1200
+  window id=sky on a.top at 600 from face end to jamb width 1200
+  window id=next on a.top at 400 from sky.start to jamb width 800
   door between a and b at 800 from face a.top to jamb width 800
 }
 ```
 
-The window starts 600 mm in from the partition face at x = 3950. Its centre is at
+The window `sky` starts 600 mm in from the partition face at x = 3950. Its centre is at
 (2750, 0). The door starts 800 mm from the inside face at y = 100. Changing its
 width to 1000 moves its centre from (4000, 1300) to (4000, 1400) and leaves the
 first jamb at y = 900.
@@ -1810,6 +1812,36 @@ would change the width or gap. The full cut must fit on one body within the run.
 A cut past the end of a named wall gives `E_ATTACH_POS_RANGE`. The usual junction
 warning on a named wall and nib refusal on a room relation still apply.
 To use `transform --scale`, first write the equivalent centre position.
+
+**Measure from an opening already placed.** In the example, `sky` spans
+x = 2150 to 3350. Start at its first jamb, walk 400 mm towards the start
+of the run and cut another 800 mm in that direction. The centre of `next`
+is at (1350, 0). To work the other way, place `next` first at `1350 from start`
+and place `sky` at `400 from next.end to jamb`.
+
+Read `.start` and `.end` in the direction of the **target run**. On a room
+edge or shared run, `.start` is the smaller x or y. On a named wall it is
+the jamb nearer the wall's first point. Measure outwards, away from the
+opening. Leave out `face` and keep `to jamb`.
+
+| Opening being placed | Available anchors |
+| --- | --- |
+| Door | An earlier door |
+| Window | Any door or an earlier window |
+| Cased opening | Any door or window or an earlier cased opening |
+
+Within a kind, earlier means earlier after expansion. A window can measure
+from a door written below it. A door cannot measure from a window. Use a
+unique explicit id in the same group and storey. Each placed component
+reads its own ids. Both cuts must be on the same straight segment and the
+anchor must fit wholly within the target run. A jamb cannot choose between
+several shared runs. Unknown names give `E_UNKNOWN_REF`. A declared but
+unavailable anchor, including a corner window, a generated cut, a cycle or
+a reference to the opening itself, gives `E_OPENING_DATUM`.
+
+Plan JSON keeps a room relation's measured gap. If the anchor would come
+back on another segment, the export reports the lost opening host and
+writes the dependent opening at its resolved point instead.
 
 **The same datums on a wall.** `on <wall> at <mm> from start|end`,
 `on <wall> at <mm> from <room>.<edge>` and `on <wall> at axis <label>` read the run of an
@@ -4816,7 +4848,7 @@ plan "Net stamp" {
 | Column | Contents |
 |--------|----------|
 | `TAG` | The tag drawn beside the opening. |
-| `ROOM(S)` | The room(s) it opens onto, by name — a door's are `describe().doors[].between`, `exterior` for the outside; a window lists the room it serves (`describe().windows[].room`) and, on a wall between two rooms, the other one too. A room that ends before the glass is not listed. Clipped to the column with `...`. |
+| `ROOM(S)` | The room(s) it opens onto, by name — a door's are `describe().doors[].between`, `exterior` for the outside; a window lists the room it serves (`describe().windows[].room`) and, on a wall between two rooms, the one across it, chosen the same way. A room that ends before the glass is not listed. If that reading reaches its step limit, every window shows `-`. Clipped to the column with `...`. |
 | `WIDTH` | The nominal width in mm. |
 | `TYPE` | A door's kind (`hinged`, `sliding`, …); a window's kind, or `window` for a window with none. |
 | `HAND` | A hinged door's hand, by the EN 12519 / DIN 107 convention: stand on the side it opens into (the pull side), face it, and the hinge is on your `left` or `right`. North American (ANSI/BHMA) handing is read from the other side, so an inswing door reads the other way there. Read off the drawn leaf, so it does not depend on which way the wall's points run; `-` for anything else. |
@@ -5191,7 +5223,7 @@ every `level` (`E_KEEP_PLACEMENT`): each is measured once, over every storey.
 - **A ring of exterior wall standing inside a building** is read by what stands in it. With a
   room under a roof in it (the inner leaf of a cavity wall, a stair or lift shaft in exterior
   wall), it is the building's own floor and nothing is taken out. With only open-air rooms in it
-  (a courtyard, a terrace), it is a court: taken out, and listed in `courts_left_out[]` (`rooms`,
+  (a courtyard, a terrace, a `庭院`: [outdoor room names](analysis.md#outdoor-room-names)), it is a court: taken out, and listed in `courts_left_out[]` (`rooms`,
   `area_m2`, `level`). With no room in it, the keep is unknown (`ring-inside-building-unread`,
   listed in `unread_rings[]`) and the ring is left out of the figure, so what is measured is the
   least the buildings can be.

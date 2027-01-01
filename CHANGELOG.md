@@ -44,6 +44,75 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   but lies wholly past the end of a straight wall where another wall meets it. A distant
   opening can receive this warning in addition to the compiler's `W_*_OFF_WALL` warning.
   Compilation is unchanged.
+- In the repository only: When the release workflow fails, `release:ship` no longer reports its own
+  cancellation of the store wait as a second error. It cleans up failed OpenAI ZIP downloads and
+  replaces the ZIP in `--out` only after a successful download.
+- On a decimal grid, a gap from a wall face that already fits the grid now compiles
+  even when the face calculation picks up a rounding error. A missing or ambiguous
+  supporting wall has its own explanation.
+- A `glazed_sliding` door facing a courtyard left empty across a partition now lets in daylight
+  like a window there. Daylight checks also recognise rooms named `天井`, `庭院`, `阳台`, `露台`,
+  `Court`, `Light well`, `Lightwell` or `Porch` as outdoors unless you give them a `uses` clause.
+  This includes `采光井` and balcony names such as `南阳台`, `2号阳台` and `阳台二`.
+  An `Enclosed courtyard`, `Enclosed garden` or `Enclosed yard` still admits daylight.
+  Enclosed or glazed porches, food courts and sports courts stay indoors.
+- **Behaviour change.** A room named `庭院`, `天井`, `采光井`, `露台`, `Light well` or `Lightwell`
+  is now open to the sky wherever a `Courtyard` is, as it already was for daylight. A `uses`
+  clause still decides first. On plans with such a room:
+  - `keep site coverage` and `keep site far` take out a ring of exterior wall with only that room in it,
+    and list it in `courts_left_out`. On a 600 m² lot, a 124.44 m² house round a 14.44 m² `庭院`
+    measured 0.2074 and now measures 0.183333. A keep that was broken can hold.
+  - `lint` no longer reports `W_EXTERIOR_RING_OPEN` for walls round that room alone, and
+    `gross_internal_area_leaves_out` no longer lists it. Where such a room lies in a gap between
+    other walls, the warning can appear or read differently.
+  - `describe --facts woflv` names the reason it has no counted area: `withheld_by` was `[]` and is now
+    `["open-air"]`. It had no counted area before either.
+  - The headroom overlay no longer reports it for a missing roof lining. Where no roof lining reaches
+    the room, it no longer reports a curved room or a slab too thick for the storey below.
+
+  `Court`, `Porch`, `阳台`, `中庭` and names such as `封闭露台` or `室内天井` keep their
+  areas and enclosure. `未封阳台` and `未封闭阳台` say the balcony is open, so they count as outdoors
+  everywhere. Floor totals do not change: they count every room, a `Courtyard` too. No
+  plan in the examples or the test corpus changes.
+- Daylight checks read more Chinese names. `封露台` counts as indoors, as `封阳台` does, and `未封闭阳台` and
+  `未封闭露台` as outdoors. `主卧带阳台` and `客厅带庭院` are the bedroom and the living room, while
+  `带泳池的露台` is still a terrace and `热带庭院` a courtyard. `带顶的露台` has a roof and counts as
+  indoors. `2号庭院` and `天井二` count as outdoors, as `2号阳台` and `阳台二` do.
+- **Behaviour change.** When a glazed door now lights a room across a court, an intent
+  with `windows: {max: 0}` can report `E_INTENT_NO_WINDOW`. A bedroom's
+  `expect W_BEDROOM_NO_WINDOW` can now produce `W_EXPECT_UNFULFILLED`.
+  With a known equator side, `W_ROOM_NOT_EQUATOR_FACING` may replace the no-window
+  warning. The R7 daylight and R12 aspect scores may increase.
+  Conversely, `Enclosed terrace`, `Indoor balcony` and `Indoor pool` used to count as
+  outdoors for daylight and now count as indoors. A room whose only daylight came
+  through a glazed door to one of them may gain a no-window warning and fail
+  `windows: {min: 1}` with `E_INTENT_NO_WINDOW`. R7 and R12 scores may decrease.
+- **Behaviour change.** A window now belongs to the rooms beside it on its own wall. A window wholly on
+  one side of a partition no longer lights the room on the other side, so that room may gain
+  `W_BEDROOM_NO_WINDOW` or `W_HABITABLE_NO_WINDOW` and fail a brief's `windows: {min: 1}`. Add a window
+  on that room's own stretch of wall. `windows[].room` in `describe` no longer depends on the order the
+  rooms are written in. For a window between an indoor room and a terrace, it names the indoor room.
+  The door and window schedule follows the same rule. It names the room `describe` does and, on a wall
+  between two rooms, the one across it.
+- Reading which rooms the windows light now has a step limit. Past it, `windows[].room_omitted` gives the
+  reason and `describe --room` keeps those windows, `lint` lists the rooms whose daylight it did not judge, a
+  brief's `windows` reports `E_INTENT_UNMEASURED`, and the schedule prints `-` for each window.
+- **Behaviour change.** A window near a corner now faces the way its own wall does. It could report the
+  side wall's direction, which also affected `W_ROOM_NOT_EQUATOR_FACING`, a brief's `facing` and R12.
+- **Behaviour change.** A `glazed_sliding` door with daylight on one side now lights the same rooms as a
+  window in its place. This covers a door in front of two courts, a court beside part of the glass and a door
+  shared by two rooms. Their no-window warnings disappear. An `expect` on one can then produce
+  `W_EXPECT_UNFULFILLED`, and a brief with `windows: {max: 0}` can report `E_INTENT_NO_WINDOW`.
+- **Behaviour change.** For daylight, a `Glazed` balcony, terrace, veranda, loggia, deck, court or courtyard now
+  counts as indoors, so glass facing it admits no daylight.
+- More Chinese names say whether a place is closed over: `没封阳台`, `没有封阳台` and `无封阳台` are outdoors in every
+  check, and `封 阳台`, `封南阳台`, `封窗阳台` and `封顶露台` are indoors. `绿化带庭院` is a courtyard.
+
+### Added
+
+- Measure from an opening already placed on the same segment with `at 400 from sky.start to jamb`
+  or `at 400 from sky.end to jamb`. The editor offers available jambs and follows their ids
+  for rename and go to definition.
 
 ## [1.88.0] - 2027-01-01
 
@@ -108,41 +177,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `impact` and `diff` now follow the surviving component call when an earlier call is deleted
   and a change to a parameter moves its furniture. When the calls cannot be told apart, the
   reports list the pieces removed and added and say the move is uncertain.
-- A `glazed_sliding` door facing a courtyard left empty across a partition now lets in daylight
-  like a window there. Daylight checks also recognise rooms named `天井`, `庭院`, `阳台`, `露台`,
-  `Court`, `Light well`, `Lightwell` or `Porch` as outdoors unless you give them a `uses` clause.
-  This includes `采光井` and balcony names such as `南阳台`, `2号阳台` and `阳台二`.
-  An `Enclosed courtyard`, `Enclosed garden` or `Enclosed yard` still admits daylight.
-  Enclosed or glazed porches, food courts and sports courts stay indoors.
-- **Behaviour change.** When a glazed door now lights a room across a court, an intent
-  with `windows: {max: 0}` can report `E_INTENT_NO_WINDOW`. A bedroom's
-  `expect W_BEDROOM_NO_WINDOW` can now produce `W_EXPECT_UNFULFILLED`.
-  With a known equator side, `W_ROOM_NOT_EQUATOR_FACING` may replace the no-window
-  warning. The R7 daylight and R12 aspect scores may increase.
-  Conversely, `Enclosed terrace`, `Indoor balcony` and `Indoor pool` used to count as
-  outdoors for daylight and now count as indoors. A room whose only daylight came
-  through a glazed door to one of them may gain a no-window warning and fail
-  `windows: {min: 1}` with `E_INTENT_NO_WINDOW`. R7 and R12 scores may decrease.
-- **Behaviour change.** A window now belongs to the rooms beside it on its own wall. A window wholly on
-  one side of a partition no longer lights the room on the other side, so that room may gain
-  `W_BEDROOM_NO_WINDOW` or `W_HABITABLE_NO_WINDOW` and fail a brief's `windows: {min: 1}`. Add a window
-  on that room's own stretch of wall. `windows[].room` in `describe` no longer depends on the order the
-  rooms are written in. For a window between an indoor room and a terrace, it names the indoor room.
-  The door and window schedule no longer lists a room that ends before the window, and between two equal
-  rooms it names the same one as `describe`.
-- Reading which rooms the windows light now has a step limit. Past it, `windows[].room_omitted` gives the
-  reason, `lint` lists the rooms whose daylight it did not judge, and a brief's `windows` reports
-  `E_INTENT_UNMEASURED`.
-- **Behaviour change.** A window near a corner now faces the way its own wall does. It could report the
-  side wall's direction, which also affected `W_ROOM_NOT_EQUATOR_FACING`, a brief's `facing` and R12.
-- **Behaviour change.** A `glazed_sliding` door with daylight on one side now lights the same rooms as a
-  window in its place. This covers a door in front of two courts, a court beside part of the glass and a door
-  shared by two rooms. Their no-window warnings disappear. An `expect` on one can then produce
-  `W_EXPECT_UNFULFILLED`, and a brief with `windows: {max: 0}` can report `E_INTENT_NO_WINDOW`.
-- **Behaviour change.** For daylight, `主卧带阳台` now counts as the bedroom and `Glazed court` as an indoor room,
-  as do other glazed balconies, terraces and courtyards, so glass facing them admits no daylight.
-  `封露台` now counts as indoors too. `未封阳台`, `未封闭阳台` and `热带庭院` count as outdoors. `中庭` still counts as
-  indoors.
 
 ## [1.87.0] - 2027-01-01
 

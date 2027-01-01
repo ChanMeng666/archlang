@@ -2,13 +2,11 @@
  * Room names against the vocabulary, for `lint()` and `describe()`.
  * Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this.
  */
+import type { UseKind } from "./ast.js";
+import { nameOrId } from "./element-name.js";
 import { tokensOf, prepareEntry, matchPrepared } from "./vocabulary.js";
 
-/**
- * An outdoor name gives a room no UseKind. Enclosure, roof closure, site keeps
- * and WoFlV read this list. A porch can itself be an enclosed annex, so the
- * extra names that admit daylight belong to the daylight reading alone.
- */
+/** English outdoor names, open to the sky for every reader. Such a name gives a room no UseKind. */
 const PREPARED_OPEN_AIR = prepareEntry({
   canonical: [
     "terrace",
@@ -33,7 +31,10 @@ const PREPARED_OPEN_AIR = prepareEntry({
 
 export type OpenAirContext = "headroom" | "daylight";
 
-const DAYLIGHT_NAMES = prepareEntry({ canonical: ["court", "porch", "lightwell"], aliases: [] });
+// A porch can be an enclosed annex, a court can be for sport, and a 阳台 is often glazed in.
+// These names admit daylight, but leave the areas and the enclosure as they were.
+const DAYLIGHT_ONLY = new Set(["court", "porch", "阳台"]);
+const MORE_NAMES = prepareEntry({ canonical: ["court", "porch", "lightwell"], aliases: [] });
 const LIGHT_WELL = prepareEntry({ canonical: ["light well"], aliases: [] });
 const INDOOR_COURTS = new Set([
   "food",
@@ -60,47 +61,64 @@ const INDOOR_COURTS = new Set([
 
 // A wall around a garden or courtyard can leave it open to the sky.
 // Only these names imply an indoor space when qualified as enclosed.
-const ENCLOSABLE = new Set(["porch", "balcony", "terrace", "veranda", "loggia", "deck", "阳台", "露台"]);
+const BALCONIES = ["porch", "balcony", "terrace", "veranda", "verandah", "loggia", "deck"];
+const ENCLOSABLE = new Set([...BALCONIES, "阳台", "露台"]);
 
-// Glass closes a balcony's open side or roofs a court over, as on a winter garden. 中庭 is not listed
-// anywhere here: an atrium usually has a roof, and an open one can be labelled 天井 or 庭院.
-const GLAZABLE = new Set([...ENCLOSABLE, "court", "courtyard"]);
+// Glass closes a balcony's open side or roofs a court over, as on a winter garden. 中庭 is listed nowhere
+// here: an atrium usually has a roof, and an open one can be labelled 天井 or 庭院.
+const GLAZABLE = new Set([...BALCONIES, "court", "courtyard"]);
 
-/** A Chinese prefix can name a direction or room, as in 南阳台 or 主卧阳台. */
-function chineseDaylightNoun(last: string): string | undefined {
-  if (/^(?:[0-9]+号阳台|阳台[一二三四五六七八九十]+)$/u.test(last)) return "阳台";
-  // 带 means "with": 主卧带阳台 is the bedroom, and its head noun stands before 带. In 热带, 温带, 寒带,
-  // 绿化带, 绿带, 林带 and 地带 it is part of the word.
-  const head = /^(\p{Script=Han}*?)(?<![热温寒化绿林地])带\p{Script=Han}/u.exec(last)?.[1] ?? last;
-  return /^\p{Script=Han}*(天井|庭院|阳台|露台|采光井)[0-9]*$/u.exec(head)?.[1];
+/** A Chinese prefix can name a direction, a storey or a room, as in 南阳台, 2楼露台 or 主卧阳台. */
+function chineseNoun(last: string, before = ""): string | undefined {
+  const name = /[带连的]$/u.test(before) || /^[带连]/u.test(last) ? before + last : last;
+  // A roof of its own: 带顶的露台, 天井带玻璃顶. Bounded, so a long label is read in one pass.
+  if (/(?:^|[^不没未])带[^的]{0,8}[顶盖](?:的|$)/u.test(name)) return undefined;
+  // The noun follows 的: 带泳池的露台 is a terrace, 带露台的主卧 a bedroom. Else it stands before 带 ("with")
+  // or 连 ("joined to"): 主卧带露台 is the bedroom. 热带, 地带, 绿化带, 绿带, 林带 and 大连 are words of their
+  // own, and so is 连廊.
+  const noun = name.slice(name.lastIndexOf("的") + 1);
+  const head = /^(|.*?[^热温寒地化绿林大不没未])[不没未]?(?:带|连(?!廊))\p{Script=Han}/u.exec(noun)?.[1] ?? noun;
+  const m =
+    /^(?:[0-9]+[号楼层])?\p{Script=Han}*(天井|庭院|阳台|露台|采光井)[0-9]*$|^(天井|庭院|阳台|露台|采光井)[一二三四五六七八九十]+$/u.exec(
+      head,
+    );
+  return m?.[1] ?? m?.[2];
 }
 
-/** 封 or 封闭 closes a balcony in, as in 封阳台, unless the word before it says it is not: 未封阳台. */
-const walledIn = (word: string): boolean => word.replace(/(?:未|不|非|无|没有?)封闭?/gu, "").includes("封");
+/** 未封, 没有封 and 未封闭 say the place was left open. */
+const LEFT_OPEN = /(?:[未不非没无]|没有)封闭?/gu;
 
-function daylightName(words: string[], last: string): boolean {
+/** 封 or 封闭 closes the place over, next to the noun or not (封阳台, 封南阳台, 封 阳台), unless the name says it
+ *  is not closed. 开封 is a city. */
+const closedOver = (words: string[]): boolean => /(?<!开)封/u.test(words.join("").replace(LEFT_OPEN, ""));
+
+/** The outdoor noun the name ends in, unless the name says the place is indoors or closed over. */
+function outdoorNoun(words: string[], last: string): string | undefined {
   const noun =
-    matchPrepared([last], DAYLIGHT_NAMES)?.word ??
+    matchPrepared([last], MORE_NAMES)?.word ??
     matchPrepared([last], PREPARED_OPEN_AIR)?.word ??
     matchPrepared(words.slice(-2), LIGHT_WELL)?.word ??
-    chineseDaylightNoun(last);
-  if (!noun) return false;
+    chineseNoun(last, words[words.length - 2]);
+  if (!noun) return undefined;
   const enclosable = ENCLOSABLE.has(noun);
-  return !words.some(
+  if (enclosable && closedOver(words)) return undefined;
+  const indoors = words.some(
     (w) =>
       w === "indoor" ||
       w.includes("室内") ||
-      (enclosable && (w === "enclosed" || w === "closed" || walledIn(w))) ||
+      (enclosable && (w === "enclosed" || w === "closed")) ||
       (GLAZABLE.has(noun) && w === "glazed") ||
       (noun === "court" && INDOOR_COURTS.has(w)),
   );
+  return indoors ? undefined : noun;
 }
 
 /**
  * Does this label name a place outdoors? Read off its last word, a spaced number apart ("Yard 2"): an
  * English head noun comes last, so "Roof terrace" is a terrace and "Garden shed" is a shed.
- * For headroom and daylight a winter garden can have a roof. For daylight
- * alone, also accept the whole final name, including the phrase "light well".
+ * This is the one reading of an outdoor name: enclosure, roof closure, site keeps and WoFlV ask it
+ * with no context. For headroom and daylight a winter garden can have a roof. For daylight alone an
+ * ambiguous name ({@link DAYLIGHT_ONLY}) is outdoors, and "Indoor pool" or "Enclosed terrace" is not.
  */
 export function namesOpenAir(text: string, context?: OpenAirContext): boolean {
   const head = tokensOf(text).filter((t) => !/^[0-9]+$/.test(t));
@@ -108,6 +126,17 @@ export function namesOpenAir(text: string, context?: OpenAirContext): boolean {
   if (last === undefined) return false;
   const before = head[head.length - 2];
   if (context && last === "garden" && before === "winter") return false;
-  if (context === "daylight") return daylightName(head, last);
-  return matchPrepared([last], PREPARED_OPEN_AIR) !== null;
+  if (context !== "daylight" && matchPrepared([last], PREPARED_OPEN_AIR)) return true;
+  const noun = outdoorNoun(head, last);
+  if (noun === undefined) return false;
+  // A 阳台 that says it was never glazed in has one meaning.
+  return (
+    context === "daylight" || !DAYLIGHT_ONLY.has(noun) || (noun === "阳台" && head.join("").search(LEFT_OPEN) >= 0)
+  );
 }
+
+export type RoomName = { label?: string; id: string; uses?: UseKind[] };
+
+/** As `roomUses` reads: an authored `uses` wins, else its label, else its id. */
+export const openAir = (room: RoomName, context?: OpenAirContext): boolean =>
+  !(room.uses && room.uses.length > 0) && namesOpenAir(nameOrId(room), context);

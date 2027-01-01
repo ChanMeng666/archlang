@@ -447,7 +447,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
               at: {
                 type: "string",
                 description:
-                  'Position along the wall: a percentage ("40%"), millimetres ("1200"), "center" or an offset such as "600 from face end to jamb".',
+                  'Position along the wall: a percentage ("40%"), millimetres ("1200"), "center" or an offset such as "600 from face end to jamb" or "400 from sky.start to jamb".',
               },
             },
           },
@@ -455,7 +455,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             type: "object",
             additionalProperties: false,
             description:
-              "Relational placement (ADR 0028 §5), alternative to x/y on input: `between` two rooms (the wall on their shared edge) or `edge` (`<room>.top|bottom|left|right`, the exterior wall on it), at `at` (`center`, `<mm> from start|end|<room>.<edge>`, `<mm> from [face] start|end|<room>.<edge> to jamb`, `axis <label>`; a window on an edge may leave it out).",
+              "Relational placement (ADR 0028 §5), alternative to x/y on input: `between` two rooms (the wall on their shared edge) or `edge` (`<room>.top|bottom|left|right`, the exterior wall on it), at `at` (`center`, `<mm> from start|end|<room>.<edge>`, `<mm> from [face] start|end|<room>.<edge> to jamb`, `<mm> from <opening-id>.start|end to jamb`, `axis <label>`; a window on an edge may leave it out).",
             properties: {
               between: {
                 type: "array",

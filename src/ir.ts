@@ -1479,7 +1479,7 @@ function resolveBody(
   let seeded = false;
   let rootNames: ReturnType<typeof assignIds>["names"];
   for (const grp of groups) {
-    const { names, seeds } = assignIds(grp.entries, registry, diagnostics);
+    const { names, seeds } = assignIds(grp, registry, diagnostics);
     if (seeds) seeded = true;
     if (!grp.frame) rootNames = names;
   }
@@ -1903,6 +1903,7 @@ function resolveBody(
     if (grp.frame && notingIds())
       for (const rec of keepSink.list) if (rec.frame === grp.frame && rec.file === undefined) noteKeepIds(rec.node);
     ctx.walls = grpWalls;
+    ctx.jambs = grp.jambs;
     let roofWalls: Map<string, RWall> | undefined;
     ctx.roofWallIndex = () => (roofWalls ??= indexRoofWalls(grpWalls));
     ctx.unplacedWall = (ref) => refusedWalls.has(ref);

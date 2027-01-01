@@ -18,7 +18,8 @@ import {
   thickHost,
 } from "./connectors.js";
 import type { AccessConnector } from "./connectors.js";
-import { arcWindowRoom, fronts, roomsAtOpening } from "./connector-facts.js";
+import { arcWindowRoom, roomsAtOpening } from "./connector-facts.js";
+import { fronts } from "./frontage.js";
 import { perimeterReach } from "./edge-cover.js";
 
 export { activeLeafWidth } from "../opening-junctions.js";

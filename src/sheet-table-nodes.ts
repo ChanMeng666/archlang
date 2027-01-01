@@ -3,7 +3,7 @@
  * Keeping the primitives here lets a drawing with no tables leave their renderer unloaded.
  */
 import { annotateScene } from "./scene-annotations.js";
-import { innerProduct, pointAt } from "./algebra/coordinates.js";
+import { pointAt } from "./algebra/coordinates.js";
 import type { Point } from "./ast.js";
 import {
   BOARDS_MATERIAL,
@@ -32,16 +32,14 @@ import {
   type TagFrame,
 } from "./opening-schedule.js";
 import type { LabelGroup } from "./label-placement.js";
-import {
-  connectorConnection,
-  EXTERIOR_NODE,
-  isOnHost,
-  JAMB_PROBE_INSET_MM,
-  openingReach,
-} from "./analyze/connectors.js";
-import { DEFAULT_TOL, roomRing } from "./analyze/rooms.js";
+import { connectorConnection, EXTERIOR_NODE, isOnHost } from "./analyze/connectors.js";
+import { fronts, frontage, mainRoom } from "./analyze/frontage.js";
+import { charge } from "./analyze/ring-charge.js";
+import { DEFAULT_TOL } from "./analyze/rooms.js";
+import { withStepMeter } from "./expr.js";
+import { openAir } from "./vocabulary-match.js";
 import { fmtMm } from "./num-format.js";
-import { type Bounds, normal, sub, unit, type WallSegment } from "./geometry.js";
+import type { Bounds, WallSegment } from "./geometry.js";
 import type { RDoor, RWindow, ResolvedElement, ResolvedPlan, RFurniture, RRoom } from "./ir.js";
 import type { WindowKind } from "./grammar/tokens.js";
 import type { FloorPattern, GroundMaterial, HatchSpec } from "./hatches.js";
@@ -53,7 +51,7 @@ import type { Theme } from "./theme.js";
 import { fixtureGlyph } from "./elements/fixtures-glyphs.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
 import { CORE_RATIO } from "./elements/wall-core-band.js";
-import { polygonEdges, rectRing, VERTEX_EPS } from "./geometry/polygon.js";
+import { rectRing } from "./geometry/polygon.js";
 import { pushAll } from "./many.js";
 import { cellOf, drawnLegend, legendEntries } from "./sheet-tables.js";
 import type {
@@ -717,44 +715,48 @@ export function sheetTableNodes(
 export function openingRows(elements: readonly ResolvedElement[], text: SheetText = PLAIN_SHEET_TEXT): OpeningRow[] {
   const { doors, windows } = taggable(elements);
   const { roomRects, named } = cellNamer(elements, text);
-  // Both kinds read the same contacts. Only door rows name the exterior, and a window's names a room only
-  // where that room runs beside the glass: its centre's contact reaches one tolerance past a room's end.
-  const beside = ({ at, host, width }: RWindow, id: string): boolean => {
-    if (id === EXTERIOR_NODE) return false;
-    if (!host || host.arc || !isOnHost({ at, host })) return true;
-    const dir = unit(sub(host.b, host.a));
-    const along = (p: Point) => innerProduct(sub(p, at), dir);
-    const across = (p: Point) => innerProduct(sub(p, at), normal(dir));
-    const half = width / 2 - Math.min(JAMB_PROBE_INSET_MM, width / 4);
-    return polygonEdges(roomRing(roomRects.get(id)!)).some(([a, b]) => {
-      const u = along(a);
-      const du = along(b) - u;
-      const lo = Math.max(-half, Math.min(u, u + du));
-      const hi = Math.min(half, Math.max(u, u + du));
-      const v = across(a) + ((across(b) - across(a)) * ((lo + hi) / 2 - u)) / du;
-      return hi - lo > VERTEX_EPS && Math.abs(v) <= openingReach({ at, host }, DEFAULT_TOL) + 1;
-    });
+  // Only door rows name the exterior. A window's row names the room `describe()` gives it (`mainRoom`) and the
+  // room across the wall, chosen the same way, in the order the rooms are written in.
+  const rooms = elements.filter((e): e is RRoom => e.kind === "room");
+  const openAirRooms = new Set(rooms.filter((r) => openAir(r, "daylight")).map((r) => r.id));
+  const main = (w: RWindow, ids: readonly string[]) =>
+    mainRoom(w, ids, roomRects, DEFAULT_TOL, (id) => openAirRooms.has(id));
+  const windowRooms = (w: RWindow): readonly string[] => {
+    const served = [...roomRects.keys()].filter((id) => fronts(w, id, roomRects, DEFAULT_TOL));
+    const first = main(w, served);
+    if (first === undefined ? w.host?.arc || !isOnHost(w) : !isOnHost(w)) {
+      const { between } = connectorConnection(w, roomRects, DEFAULT_TOL, "probe", charge);
+      return first === undefined || between.includes(first) ? between.filter((id) => id !== EXTERIOR_NODE) : [first];
+    }
+    if (first === undefined) return [];
+    const [minus, plus] = frontage(w, roomRects, DEFAULT_TOL);
+    const across = (minus.get(first) ?? 0) > (plus.get(first) ?? 0) ? plus : minus;
+    const second = main(
+      w,
+      served.filter((id) => across.has(id)),
+    );
+    return served.filter((id) => id === first || id === second);
   };
-  // A window over the boundary of two equal rooms names the first id, as `describe()` does.
-  const byId = new Map([...roomRects].sort(([a], [b]) => (a < b ? -1 : 1)));
+  // Past the step count no window of the storey has a room, as in `describe()`.
+  const read = withStepMeter(0, () => windows.map(windowRooms));
+  const windowCells = "value" in read ? read.value : windows.map(() => []);
   const rows: OpeningRow[] = [];
-  const addRow = (e: RDoor | RWindow, tag: string): void => {
-    const { between } = connectorConnection(e, e.kind === "door" ? roomRects : byId, DEFAULT_TOL);
+  const addRow = (e: RDoor | RWindow, tag: string, joins: readonly string[]): void => {
     rows.push({
       tag,
       kind: e.kind,
       id: e.id,
-      rooms: named(e.kind === "door" ? between : between.filter((id) => beside(e, id))),
+      rooms: named(joins),
       width: fmtMm(e.width),
       type: openingType(e),
       hand: e.kind === "door" ? (doorHand(e) ?? "-") : "-",
     });
   };
   doors.forEach((d, i) => {
-    addRow(d, tagOf("D", i, doors.length));
+    addRow(d, tagOf("D", i, doors.length), connectorConnection(d, roomRects, DEFAULT_TOL).between);
   });
   windows.forEach((w, i) => {
-    addRow(w, tagOf("W", i, windows.length));
+    addRow(w, tagOf("W", i, windows.length), windowCells[i]!);
   });
   return rows;
 }

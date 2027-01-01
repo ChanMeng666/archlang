@@ -5,9 +5,10 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { describe as describePlan, lint, lintWithCoverage, taste, validateIntent } from "../src/index.js";
+import { compile, describe as describePlan, lint, lintWithCoverage, taste, validateIntent } from "../src/index.js";
 import { meteredBuildingLight } from "../src/analyze/storey-light.js";
 import { DEFAULT_TOL } from "../src/analyze.js";
+import { describeRooms } from "../src/describe/select-rooms.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { resolvePlan } from "../src/resolve-full.js";
 
@@ -58,6 +59,14 @@ describe("past the step count", () => {
     expect(two.windows).toEqual(two.levels![0]!.windows);
   });
 
+  it("a list cut to one room keeps the windows it could not place", () => {
+    const one = () => describeRooms(describePlan(PLAN), ["s"]);
+    expect(one().windows).toEqual([]);
+    spent.before = MAX_EVAL_STEPS;
+    expect(one().windows).toMatchObject([{ id: "w", room: null, room_omitted: "budget" }]);
+    expect(one().freedom.elements.map((e) => e.id)).toContain("w");
+  });
+
   it("lint() judges no room's daylight and lists the rooms", () => {
     expect(found(PLAN).map((d) => d.code)).toEqual(
       expect.arrayContaining(["W_BEDROOM_NO_WINDOW", "W_ROOM_NOT_EQUATOR_FACING"]),
@@ -105,21 +114,33 @@ roof_window at (3000,1000) width 700 length 900
   });
 });
 
-it("a storey of windows past the count by itself is not read", { timeout: 60_000 }, () => {
+describe("a storey of windows past the count by itself", () => {
   // Each pane looks across 100 overlapping floors, all written beside it, each with a far side of 300 corners.
   const far = Array.from({ length: 301 }, (_, i) => `(${6000 - 20 * i},${i % 2 ? 3000 : 2000})`).join(" ");
   const rooms = Array.from({ length: 100 }, (_, i) => `room id=r${i} polygon (0,0) (6000,0) ${far}`);
-  const read = (n: number) => {
-    const panes = Array.from({ length: n }, () => "window at (3000,0) width 5900 wall n");
-    const src = `plan "P" {
+  const plan = (n: number, head = "") => `plan "P" {
 units mm
 grid 0
+${head}
 ${rooms.join("\n")}
 wall id=n exterior thickness 300 { (0,0) (6000,0) }
-${panes.join("\n")}
+${Array.from({ length: n }, () => "window at (3000,0) width 5900 wall n").join("\n")}
 }`;
-    return describePlan(src).windows.map((w) => `${w.room} ${w.room_omitted} ${w.facing}`);
-  };
-  expect(read(1)).toEqual(["r0 undefined N"]);
-  expect(read(180)).toEqual(Array(180).fill("null budget N"));
+
+  it("is not read", { timeout: 60_000 }, () => {
+    const read = (n: number) => describePlan(plan(n)).windows.map((w) => `${w.room} ${w.room_omitted} ${w.facing}`);
+    expect(read(1)).toEqual(["r0 undefined N"]);
+    expect(read(180)).toEqual(Array(180).fill("null budget N"));
+  });
+
+  it("has no room in the schedule either", { timeout: 60_000 }, () => {
+    const cells = (n: number) => {
+      const { svg } = compile(plan(n, "schedule openings"));
+      const texts = [...svg!.matchAll(/>([^<>]*)<\/text>/g)].map((m) => m[1]!);
+      const head = texts.indexOf("ROOM(S)");
+      return texts.flatMap((t, i) => (i > head && /^W0*[0-9]+$/.test(t) ? [texts[i + 1]] : [])).slice(0, n);
+    };
+    expect(cells(1)).toEqual(["r0"]);
+    expect(cells(180)).toEqual(Array(180).fill("-"));
+  });
 });

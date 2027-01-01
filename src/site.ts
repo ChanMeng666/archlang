@@ -31,7 +31,7 @@ import type { CompassWord, Hemisphere, SiteNode } from "./ast.js";
 import type { Point } from "./ast.js";
 import type { BBox, RoomBox } from "./analyze.js";
 import { pointOnRoomEdge } from "./analyze.js";
-import { frontage, openingFacePoint } from "./analyze/connector-facts.js";
+import { frontage, openingFacePoint } from "./analyze/frontage.js";
 import { onFace, openingSides } from "./analyze/connectors.js";
 import type { RWindow } from "./ir.js";
 import { normal, segmentDirAt } from "./geometry.js";
