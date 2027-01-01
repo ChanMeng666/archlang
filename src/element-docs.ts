@@ -169,7 +169,7 @@ const ELEMENT_DOCS: Readonly<Record<ElementKind, Required<Pick<ElementDef, "doc"
         name: "at",
         type: "point",
         optional: true,
-        doc: "Top-left corner (x, y) in mm, unless `against` or `in` places the piece.",
+        doc: "Top-left corner (x, y) in mm, unless `against`, or `in` with `centered` or `anchor`, places the piece.",
       },
       {
         name: "size",

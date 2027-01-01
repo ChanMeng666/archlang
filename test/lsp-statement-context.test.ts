@@ -6,7 +6,11 @@
  */
 import { describe, expect, it } from "vitest";
 import { compile, completion, definition, hover } from "../src/index.js";
-import { STATEMENT_STARTS } from "../src/grammar/tokens.js";
+import { BUILTIN_REGISTRY, createRegistry, type ElementDef, type Registry } from "../src/registry.js";
+import { STATEMENT_STARTS, TITLE_FIELDS } from "../src/grammar/tokens.js";
+import { parse } from "../src/parser.js";
+import { sheetTextKeys } from "../src/sheet-text.js";
+import { STYLE_KEYS, themeKeys } from "../src/theme.js";
 
 /** The source without its `|`, and where that stood. */
 const at = (marked: string): [src: string, offset: number] => [marked.replace("|", ""), marked.indexOf("|")];
@@ -96,6 +100,29 @@ describe("a function's parameters while its body is typed", () => {
     expect(ids('plan "P" {\nlet f(w, h) = 1 room at (0,0) size |\n}')).not.toContain("h");
     expect(ids('plan "P" {\nlet g = |\n}')).toEqual([]);
   });
+
+  it("a whole body ends at a word that cannot go on with it", () => {
+    for (const next of ["bed(|", "bed(1, |)", "x = |", "x = 1 + |", "for i in 0..|"])
+      for (const between of ["\n", " ", " # a note\n"]) {
+        const items = completion(...at(`plan "P" {\nlet w = 5\nlet f(w) = w * 2${between}${next}\n}`));
+        expect([next, items.find((i) => i.label === "w")?.detail]).toEqual([next, "let w = 5"]);
+      }
+  });
+
+  it("and goes on over a line break, or past a bound name that is a keyword elsewhere", () => {
+    for (const body of [
+      "w *\n|",
+      "w * 2\n+ |",
+      "(w\n+ |",
+      "w + grid * |",
+      "grid + room + |",
+      "if w > grid { w } else { |",
+    ])
+      expect([body, ids(`plan "P" {\nlet grid = 500\nlet room = 5\nlet f(w) = ${body}\n}`)]).toEqual([
+        body,
+        expect.arrayContaining(["w"]),
+      ]);
+  });
 });
 
 describe("a list of rooms takes another room", () => {
@@ -168,6 +195,67 @@ describe("a block offers the statements the parser begins there", () => {
       }
     });
 
+  /** One whole statement for each element of the registry, and for a plugin's contextual one. */
+  const ELEMENTS: Record<string, string> = {
+    wall: "wall exterior thickness 200 { (0,0) (6000,0) }",
+    room: "room at (0,0) size 3000x3000",
+    door: "door at (1000,0) width 900",
+    window: "window at (1000,0) width 900",
+    opening: "opening at (1000,0) width 900",
+    furniture: "furniture bed at (0,0) size 1400x2000",
+    dim: "dim (0,0)->(6000,0) offset 400",
+    column: "column at (0,0) size 200x200",
+    stair: "stair at (0,0) size 900x2500 dir up",
+    elevator: "elevator at (0,0) size 1500x1500",
+    escalator: "escalator at (0,0) size 1000x5000 dir up",
+    roof: "roof overhang 300",
+    roof_window: "roof_window at (1000,1000) width 800 length 1200",
+    void: "void at (0,0) size 1000x1000",
+    outdoor: "outdoor lawn at (0,0) size 3000x3000",
+    fence: "fence { (0,0) (6000,0) }",
+    walls: "walls from rooms exterior 200 partition 100",
+    section: "section A (0,0)->(6000,0) look left",
+    route: "route ped (0,0) (6000,0)",
+    beacon: "beacon at (0,0)",
+  };
+  const room = BUILTIN_REGISTRY.byKeyword.get("room")!;
+  const beacon = {
+    ...BUILTIN_REGISTRY.byKeyword.get("column")!,
+    keyword: "beacon",
+    kind: "beacon",
+    contextual: (ctx) => ctx.isKeyword("at", 1),
+    parse: (ctx) => {
+      ctx.eatKeyword("beacon");
+      ctx.eatKeyword("at");
+      const point = ctx.parsePoint();
+      return { kind: "beacon", at: point } as never;
+    },
+  } as ElementDef;
+  const registry: Registry = createRegistry([{ elements: [beacon] } as never]);
+
+  it("names every element there is", () => {
+    expect(room.keyword).toBe("room");
+    expect(Object.keys(ELEMENTS).sort()).toEqual([...registry.byKeyword.keys()].sort());
+  });
+
+  it.each([
+    ...BODIES,
+    ["else", "if false { } else {\n", "\n}"] as const,
+    ["zone", 'zone z "Z" {\n', "\n}"] as const,
+    ["a loop in a component", "component c() { for i in 0..1 {\n", "\n} }"] as const,
+    ["a zone in a storey", 'level 0 { zone z "Z" {\n', "\n} }"] as const,
+    ["strip", "strip right at (0,0) gap 0 height 3000 {\n", "\n}"] as const,
+    ["the plan", "", ""] as const,
+  ])("offers in %s exactly the elements it reads there", (name, open, close) => {
+    const src = `plan "P" {\n${open}|${close}\n}`;
+    const offered = completion(...at(src), registry).map((i) => i.label);
+    for (const [word, line] of Object.entries(ELEMENTS)) {
+      const statement = name === "strip" && word === "room" ? "room size 3000" : line;
+      const read = parse(src.replace("|", statement), registry).diagnostics.every((d) => d.severity !== "error");
+      expect([word, offered.includes(word)]).toEqual([word, read]);
+    }
+  });
+
   it("a strip takes rooms alone", () => {
     const offered = completion(...at('plan "P" {\nstrip right at (0,0) gap 0 height 3000 {\n|\n}\n}'));
     expect(offered.filter((i) => i.kind === "element").map((i) => i.label)).toEqual(["room"]);
@@ -178,6 +266,46 @@ describe("a block offers the statements the parser begins there", () => {
     for (const word of STATEMENT_STARTS) expect(labels('plan "P" {\n|\n}')).toContain(word);
     expect(labels('plan "P" {\nzone z "Z" {\n|\n}\n}')).toContain("room");
     expect(labels('plan "P" {\nzone z "Z" {\n|\n}\n}')).not.toContain("grid");
+  });
+});
+
+describe("a setting's own block offers its fields and no statement", () => {
+  const SITE = ["street", "hemisphere", "boundary", "ground", "datum", "terrain"];
+  it.each([
+    ["title { | }", TITLE_FIELDS],
+    ['title { project "x" | }', TITLE_FIELDS],
+    ['title {\n  project "x"\n  da|\n}', TITLE_FIELDS],
+    ["title { project | }", []],
+    ["site { | }", SITE],
+    ["site { street north | }", SITE],
+    ["site { street | }", ["north", "south", "east", "west"]],
+    ["site { terrain { | } }", ["tri"]],
+    ["axes { | }", ["x", "y"]],
+    ["axes { x at 0, 3000 | }", ["x", "y"]],
+    ["axes { x | }", ["at"]],
+    ["theme { | }", themeKeys()],
+    ['theme blueprint { bg "#ffffff" | }', themeKeys()],
+    ["style room { | }", Object.keys(STYLE_KEYS.room!)],
+    ['style wall { stroke "#000000" | }', Object.keys(STYLE_KEYS.wall!)],
+    ["style nothing { | }", []],
+    ["sheet text { | }", [...sheetTextKeys()]],
+    ['sheet text { total "S" | }', [...sheetTextKeys()]],
+    ["sheet text { total | }", []],
+  ])("%s", (block, fields) => {
+    for (const end of ["\n}", ""]) expect(labels(`plan "P" {\n${block}${end}`)).toEqual([...new Set(fields)]);
+  });
+
+  it("a value there takes what an expression takes", () => {
+    for (const block of ["axes { x at | }", "site { boundary (0,|) }"]) {
+      const offered = labels(`plan "P" {\nlet n = 1\n${block}\n}`);
+      expect(offered).toEqual(expect.arrayContaining(["n", "min"]));
+      expect(offered.filter((w) => STATEMENT_STARTS.includes(w) || w === "room" || w === "route")).toEqual([]);
+    }
+  });
+
+  it("an id or a zone of such a name opens no such block", () => {
+    expect(labels('plan "P" {\nzone site "Site" {\n|\n}\n}')).toContain("room");
+    expect(labels('plan "P" {\nlet site = true\nif site {\n|\n}\n}')).toContain("room");
   });
 });
 
@@ -207,6 +335,28 @@ describe("every statement word is offered and explained", () => {
       expect(hover(src, src.indexOf(word) + 1)).toBeNull();
       expect(hover(src, src.lastIndexOf(word) + 1)).toBeNull();
     }
+  });
+
+  it("nor in a list, a header or a clause, for every setting a name can be", () => {
+    for (const word of ["legend", "site", "notes", "paper", "keep", "expect"])
+      for (const line of [
+        `wall exterior thickness 200 around [hall ${word}]`,
+        `zone ${word} "Z" { }`,
+        `furniture bed in ${word} centered`,
+        `room id=c right-of ${word} size 2000x2000`,
+      ])
+        expect([line, hover(`${shell()}${line}\n}`, shell().length + line.indexOf(word) + 1)]).toEqual([line, null]);
+    const keep = "keep site setback front 3000";
+    expect(hover(`${shell()}${keep}\n}`, shell().length + 6)).toBeNull();
+    expect(hover(`${shell()}${keep}\n}`, shell().length + 1)?.contents).toContain("**keep**");
+  });
+
+  it("a setting whose value opens with a parenthesis is still explained", () => {
+    for (const line of ["height (2800 + 100)", "grid (50)", "height 2800", "if (1 > 0) { }", "for i in (0)..1 { }"])
+      expect([line, hover(`${shell()}${line}\n}`, shell().length + 1)?.contents]).toEqual([
+        line,
+        expect.stringContaining(line.split(" ")[0]!),
+      ]);
   });
 
   it("a setting after a line that ends in a clause word is still explained", () => {

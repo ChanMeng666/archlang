@@ -24,7 +24,10 @@ import type { ParamDoc, Registry } from "./registry.js";
 import { BUILTIN_REGISTRY } from "./element-docs.js";
 import { pluginDefOf } from "./registry.js";
 import { lex, type Token } from "./lexer.js";
-import { parse, parseUnmemoised } from "./parser.js";
+import { elementOpens, parse, parseUnmemoised } from "./parser.js";
+import { PLAN_SETTING_KEYWORDS } from "./ast.js";
+import { sheetTextKeys } from "./sheet-text.js";
+import { STYLE_KEYS, themeKeys } from "./theme.js";
 import { exprChildren } from "./cursor.js";
 import { statementReads } from "./cursor-reads.js";
 import { eachStatement, nodeAt, statementBodies, statementExprs } from "./cursor-walk.js";
@@ -51,7 +54,13 @@ import { defaultFootprint, fixtureSpec } from "./fixtures-catalog.js";
 // proving a candidate the request doesn't even overlap would be wasted work
 // on a large plan (library.arch, museum.arch).
 import { rerollInRange, type RerollOptions } from "./reroll.js";
-import { ATTRIBUTE_KEYWORDS, SCHEDULE_MODIFIERS, STATEMENT_STARTS, TITLE_FIELDS } from "./grammar/tokens.js";
+import {
+  ATTRIBUTE_KEYWORDS,
+  SCHEDULE_MODIFIERS,
+  STATEMENT_STARTS,
+  TITLE_FIELDS,
+  TOKEN_TEXT,
+} from "./grammar/tokens.js";
 import { eachIdName, idDefinition, jambNames, renameId, type RenameOutcome } from "./lsp-ids.js";
 
 // ---- keyword catalog (one place; T5.4 will source this from grammar/tokens) ----
@@ -77,7 +86,8 @@ const SETTING_KW: Record<string, string> = {
   component: "Define a reusable parameterised sub-plan.",
   import: 'Import components from a module: `import "lib.arch": a, b`.',
   paper: "The sheet the drawing is issued on, e.g. `paper A3 landscape`. Annotations then keep one size on paper.",
-  legend: "Draw a table of the hatches, wall statuses, window kinds and zone colours the plan uses.",
+  legend:
+    "Draw a table of the hatches, wall statuses, window kinds, glazed sliding doors and zone colours the plan uses. `legend all` adds the furniture symbols.",
   site: "The plot: `site { street south boundary (0,0) (20000,0) (20000,15000) (0,15000) }`.",
   notes: 'General notes, numbered in a table on the sheet: `notes "Check sizes on site"`.',
   keep: "A relation to hold as the plan changes, e.g. `keep align hall.top bath.top`.",
@@ -397,14 +407,11 @@ export function hover(source: string, offset: number, registry: Registry = BUILT
       return { contents: `**in** — ${doc}`, span };
     }
   }
-  // `legend` and `site` are common names and values too: explain a statement's word only where it can begin one.
-  if (STATEMENTS.has(word)) {
+  // `legend` and `site` are common names and values too: explain a statement's word only where the parser begins
+  // one. An `if` can also stand in an expression.
+  if (STATEMENTS.has(word) && word !== "if") {
     const i = tokenFrom(a.tokens, tok.start);
-    const [prev, next] = [a.tokens[i - 1], a.tokens[i + 1]];
-    if (next?.type === "equals" || (next?.type === "lparen" && word !== "for" && word !== "if" && word !== "while"))
-      return null;
-    if (prev && prev.type !== "string" && (VALUE_PREFIXES.has(prev.value) || isNamed(a.tokens, i, NAMING))) return null;
-    if (prev?.line === tok.line && isIdentTok(prev) && RECOVERY_PREFIXES.has(prev.value)) return null;
+    if (a.tokens[i + 1]?.type === "equals" || !probe(source.slice(0, tok.start), registry)?.begins) return null;
   }
   if (Object.hasOwn(SETTING_KW, word)) return { contents: `**${word}** — ${SETTING_KW[word]}`, span };
   if (Object.hasOwn(CONTROL_KW, word)) return { contents: `**${word}** — ${CONTROL_KW[word]}`, span };
@@ -1184,46 +1191,96 @@ function textAt(tokens: Token[], offset: number): "text" | "expr" | null {
 }
 
 /**
- * The words that begin a statement at `offset`, asked of the parser (RM9.931): two words no statement
- * begins with stand there instead, and the error on the first says what would have been read. Undefined at
- * plan level, where every statement begins, and where no statement begins or the parser does not say.
+ * What the parser would read after `before` (RM9.931): two words that are in no list stand there instead,
+ * and the report on the first says. `begins`: a statement begins there. `expected`: the words and tokens that
+ * may stand there, undefined where the report lists none or cuts its list. Null where the first word was
+ * read as a name or a value.
  */
-function statementsAt(
-  source: string,
-  tokens: Token[],
-  anchor: number,
-  offset: number,
-  blocks: number[],
-  registry: Registry,
-): ReadonlySet<string> | undefined {
-  if (blocks.length < 2) return undefined;
+function probe(before: string, registry: Registry): { begins: boolean; expected?: string[]; code?: string } | null {
+  const at = before.length + 1;
+  const d = parseUnmemoised(`${before} _ _ `, registry).diagnostics.find((d) => (d.expectedAt ?? d.span?.start) === at);
+  if (!d) return null;
+  return {
+    begins: d.message === 'Unknown statement "_"',
+    ...(d.expected && !d.expectedMore ? { expected: d.expected } : {}),
+    ...(d.code ? { code: d.code } : {}),
+  };
+}
+
+/** Where the word at the caret begins, or the caret itself. */
+function wordStart(tokens: Token[], anchor: number, offset: number): number {
   const typed = tokens[anchor + 1];
-  const [start, end] = typed?.type === "ident" && inTok(typed, offset) ? [typed.start, typed.end] : [offset, offset];
-  const { diagnostics } = parseUnmemoised(`${source.slice(0, start)} _ _ ${source.slice(end)}`, registry);
-  const d = diagnostics.find((d) => d.expected && (d.expectedAt ?? d.span?.start) === start + 1);
-  const words = d?.expectedMore ? undefined : d?.expected;
-  return words?.includes("room") ? new Set(words) : undefined;
+  return typed?.type === "ident" && inTok(typed, offset) ? typed.start : offset;
+}
+
+/** The words that begin a statement in the block at the caret, a contextual element's (`route`) too: the
+ *  parser lists it nowhere, for its word alone begins nothing. Undefined where no statement begins. */
+function statementsAt(before: string, registry: Registry): ReadonlySet<string> | undefined {
+  const found = probe(before, registry);
+  if (!found?.begins || !found.expected) return undefined;
+  const starts = new Set(found.expected);
+  // A strip takes rooms alone.
+  if (!starts.has("let")) return starts;
+  const scope = { block: true, component: !starts.has("roof") };
+  for (const def of registry.order) if (def.contextual && elementOpens(def, scope)) starts.add(def.keyword);
+  return starts;
+}
+
+/** The index of the word that leads the setting whose own braces open at `open` (`title {`, `style room {`,
+ *  `sheet text {`), or -1. The caller has ruled out a block of statements. */
+function settingLead(tokens: Token[], open: number): number {
+  for (let i = open - 1; i >= open - 2; i--)
+    if (isIdentTok(tokens[i]) && SETTING_BLOCKS.has(tokens[i]!.value) && tokens[i - 1]?.type !== "equals") return i;
+  return -1;
+}
+const SETTING_BLOCKS = new Set(PLAN_SETTING_KEYWORDS.map((k) => k.split(" ")[0]!));
+const TOKENS = new Set<string>(Object.values(TOKEN_TEXT));
+
+/** What a setting's own block takes after `before`, its text up to the caret: its fields, or the words of a
+ *  field's closed list; null where a value goes that an expression may give. */
+function fieldsAt(tokens: Token[], lead: number, before: string, registry: Registry): string[] | null {
+  const setting = tokens[lead]!.value;
+  const found = probe(`plan "" { ${before}`, registry);
+  if (!found) return null;
+  // These three report an unknown key, or cut their list, so the keys come from the table the parser reads.
+  if (found.code === "W_UNKNOWN_THEME_KEY") return themeKeys();
+  if (found.code === "W_UNKNOWN_STYLE_KEY") return Object.keys(STYLE_KEYS[tokens[lead + 1]!.value] ?? {});
+  if (setting === "sheet" && !found.expected) return [...sheetTextKeys()];
+  const { expected } = found;
+  const words = expected?.filter((w) => !TOKENS.has(w));
+  if (!expected || !words) return null;
+  const closed =
+    expected.includes(TOKEN_TEXT.rcurly) || expected.every((w) => !TOKENS.has(w) || w === TOKEN_TEXT.string);
+  return closed ? words : null;
 }
 
 /** The parameters of the value function whose body is being typed at `anchor`: until its first value is
- *  complete the parser keeps no `let` to read them from (RM9.931). */
-function bodyParams(tokens: Token[], anchor: number, offset: number, source: string): Binding[] {
+ *  complete the parser keeps no `let` to read them from (RM9.931). Whether the body goes on at the caret is
+ *  asked of the parser, by a name written there: read as a part of the `let`, or as the next statement. */
+function bodyParams(a: Analysis, tokens: Token[], anchor: number, source: string): Binding[] {
   let i = anchor;
-  const own = new Set<number>();
-  for (; i >= 0 && !isIdentTok(tokens[i], "let"); i--) if (isIdentTok(tokens[i])) own.add(i);
-  const name = tokens[i + 1];
-  if (i < 0 || !isIdentTok(name) || tokens[i + 2]?.type !== "lparen") return [];
+  const closers: string[] = [];
+  let depth = 0;
+  for (; i >= 0 && !isIdentTok(tokens[i], "let"); i--) {
+    const { type } = tokens[i]!;
+    if (type === "rparen" || type === "rbracket" || type === "rcurly") depth++;
+    else if (type === "lparen" || type === "lbracket" || type === "lcurly") {
+      if (depth > 0) depth--;
+      // An `if` without its `else` is no value.
+      else closers.push(type === "lparen" ? ")" : type === "lbracket" ? "]" : "} else { 0 }");
+    }
+  }
+  const [head, name] = [tokens[i], tokens[i + 1]];
+  if (!head || !isIdentTok(name) || tokens[i + 2]?.type !== "lparen") return [];
+  const { stmt } = nodeAt(a.plan, head.start);
+  if (stmt?.kind === "let" && (stmt.span?.end ?? 0) < tokens[anchor]!.start) return [];
   const params: Token[] = [];
   let j = i + 3;
   for (; isIdentTok(tokens[j]); j += tokens[j + 1]?.type === "comma" ? 2 : 1) params.push(tokens[j]!);
   if (tokens[j]?.type !== "rparen" || tokens[j + 1]?.type !== "equals" || anchor <= j) return [];
-  const names = params.map((p) => p.value);
-  // A later statement's word ends the body, and so does a line break after a whole value.
-  for (const k of own)
-    if (k > j && !names.includes(tokens[k]!.value) && !["if", "else"].includes(tokens[k]!.value))
-      if (STATEMENTS.has(tokens[k]!.value) || BUILTIN_REGISTRY.byKeyword.has(tokens[k]!.value)) return [];
-  const last = tokens[anchor]!;
-  if (!VALUE_PREFIXES.has(last.value) && source.slice(last.end, offset).includes(sourceLineBreak(source))) return [];
+  const before = `plan "" { ${source.slice(head.start, tokens[anchor]!.end)} `;
+  const body = parseUnmemoised(`${before}_ ${closers.join("")} }`).plan?.body[0];
+  if (body?.kind !== "let" || (body.span?.end ?? 0) <= before.length) return [];
   return params.map((p) => ({
     name: p.value,
     nameSpan: { start: p.start, end: p.end },
@@ -1336,12 +1393,19 @@ export function completion(
   // statement body has its own scope. Its opener stays in the tree even at an unfinished EOF.
   const block = a && scope && scope.blocks.length > 1 ? nodeAt(a.plan, scope.open.start) : undefined;
   const nested = block && (block.component || block.path.some((s) => statementBodies(s).length > 0));
-  const starts = text ? undefined : statementsAt(source, tokens, anchor, offset, scope?.blocks ?? [], registry);
+  const at = wordStart(tokens, anchor, offset);
+  const lead = block && !nested && !block.stmt ? settingLead(tokens, scope!.blocks[1]!) : -1;
+  if (lead >= 0) {
+    const fields = fieldsAt(tokens, lead, source.slice(tokens[lead]!.start, at), registry);
+    if (fields) return [...new Set(fields)].map((label) => ({ label, kind: "keyword" }));
+  }
+  const asked = nested || block?.stmt?.kind === "strip" || block?.stmt?.kind === "error";
+  const starts = lead >= 0 ? new Set<string>() : asked ? statementsAt(source.slice(0, at), registry) : undefined;
   // `else` and a loop's `in` begin no statement, and `sheet text` is the plan's alone.
   // A strip reads `strip` only to refuse it.
   const begins = (word: string): boolean =>
     !((nested || starts) && (word === "height" || word === "level" || word === "strip")) &&
-    (!starts || starts.has(word) || (!STATEMENTS.has(word) && word !== "sheet"));
+    (!starts || starts.has(word) || (lead < 0 && !STATEMENTS.has(word) && word !== "sheet"));
   const docs: Record<string, string> = { ...SETTING_KW, ...CONTROL_KW };
   for (const kw of new Set([...Object.keys(docs), ...STATEMENT_STARTS]))
     if (begins(kw)) items.push({ label: kw, kind: "keyword", doc: docs[kw] });
@@ -1363,7 +1427,7 @@ export function completion(
       const previous = locals.get(b.name);
       if (!previous || scopeSize(b) < scopeSize(previous)) locals.set(b.name, b);
     }
-    for (const b of bodyParams(tokens, anchor, offset, source)) locals.set(b.name, b);
+    for (const b of text ? [] : bodyParams(a, tokens, anchor, source)) locals.set(b.name, b);
     for (const b of locals.values()) {
       const kind: CompletionKind = b.kind === "component" ? "component" : b.kind === "fn" ? "function" : "variable";
       items.push({ label: b.name, kind, detail: b.detail });

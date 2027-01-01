@@ -98,6 +98,9 @@ const ALIASES: Record<string, keyof Theme> = {
   window: "windowPane",
 };
 
+/** Every key a `theme { … }` block reads: the aliases, then the canonical names. */
+export const themeKeys = (): string[] => [...Object.keys(ALIASES), ...Object.keys(DEFAULT_THEME)];
+
 /** Resolve a directive key (canonical or alias) to a Theme key, or null. Uses
  *  own-property checks so prototype keys (`__proto__`, `constructor`) resolve to
  *  null (rejected as unknown) rather than slipping through `in`. */
