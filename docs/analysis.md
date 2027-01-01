@@ -3498,11 +3498,20 @@ usage (exit `3`: an unknown profile, or `--taste` together with `--brief`) fails
 For daylight, a court can be a gap between rooms. A window or a `glazed_sliding` door looking
 across that gap counts even on a `partition`. The door does not become an entrance. If you draw
 the court as a room, leave out `uses` and give it an outdoor name. The daylight checks read
-the last word of the label, or the id if the label is absent or empty. They recognise
-`Courtyard`, `Terrace`, `Balcony`, `Court`, `Porch`, `天井`, `庭院`, `阳台` and `露台`, among
-others, and the phrase `Light well`. A separate number at the end is ignored. `Courtney` and
-`阳台门厅` stay indoors. For an enclosed porch, write its use, for example `uses entry`.
-A winter garden counts as indoors.
+the end of the label, or the id if the label is absent or empty. They recognise
+`Courtyard`, `Terrace`, `Balcony`, `Court`, `Porch`, `Light well`, `Lightwell`, `天井`,
+`庭院`, `阳台` and `露台`, among others. A number can follow with or without a space,
+as in `Court 1`, `porch2` and `阳台1`. Chinese names can include a prefix, as in
+`南阳台` or `主卧阳台`. A pane shared by two rooms on the same side of a court can
+light both rooms and gives the home one aspect.
+
+`Enclosed porch`, `Food court`, `Squash court`, `封闭阳台`, `Courtney`, `阳台门厅` and a
+winter garden count as indoors. To state a room's use explicitly, write a clause
+such as `uses entry` for an enclosed porch.
+
+This reading applies only to daylight. A walled room labelled `庭院` lets light into
+the adjoining room through glass, and its floor still counts towards the plan's
+floor area. The name alone does not change how walls enclose rooms.
 
 Each criterion reads the facts `describe` reports (room uses, access depths, windows, net
 areas) and, where `describe` rounds, the exact room rings, door positions and wall

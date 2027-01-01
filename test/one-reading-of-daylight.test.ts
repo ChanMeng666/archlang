@@ -135,6 +135,95 @@ ${opening} on p at center width 1200`);
     expect(readings(court(pane, empty))).toEqual(all(true));
   });
 
+  it.each([
+    "Enclosed porch",
+    "closed Porch2",
+    "Closed porch",
+    "indoor balcony",
+    "Indoor courtyard",
+    "Enclosed south terrace",
+    "Food court1",
+    "Indoor court",
+    "Squash court",
+    "Food court",
+    "Tennis Court",
+    "Indoor basketball court",
+    "badminton court",
+    "volleyball court",
+    "pickleball court",
+    "封闭 阳台",
+    "封闭阳台",
+    "封闭南阳台1",
+    "封闭式阳台",
+    "南封闭阳台",
+    "封闭 南阳台",
+    "北阳台门厅",
+    "Courtroom",
+    "庭院灯",
+    "中庭",
+    "露台厨房",
+    "Indoor Light Well",
+  ])("keeps an indoor neighbour called %s out of the daylight reading", (name) => {
+    const src = court(pane, side(name));
+    expect(lint(src).map((d) => d.code)).toContain("W_BEDROOM_NO_WINDOW");
+    expect(criterion(src, "R7").measured).toEqual({ num: 0, den: 1 });
+    expect(criterion(court("window", side(name)), "R12").score).toBe(0);
+  });
+
+  it.each(["court1", "porch2", "light_well2", "Lightwell", "阳台1", "南阳台", "主卧阳台", "北露台12", "内庭院2"])(
+    "recognises daylight from the label %s",
+    (name) => {
+      const src = court(pane, side(name));
+      expect(lint(src).map((d) => d.code)).not.toContain("W_BEDROOM_NO_WINDOW");
+      expect(criterion(court("window", side(name)), "R12").score).toBe(0.5);
+    },
+  );
+
+  it.each(["court1", "porch2", "light_well2", "Lightwell"])("reads %s as a fallback id", (name) => {
+    const byId = court(pane, `room id=${name} at (4000,0) size 2000x3000 label ""`);
+    expect(criterion(byId, "R12").score).toBe(0.5);
+  });
+
+  it("keeps the walled court in the floor area while counting its daylight", () => {
+    const src = court(pane, side("庭院"));
+    expect(describePlan(src).totals.floor_area_m2).toBe(18);
+    expect(describePlan(src).rooms.find((r) => r.id === "c")?.area_m2).toBe(6);
+    expect(criterion(src, "R7").measured).toEqual({ num: 1, den: 1 });
+  });
+
+  it.each([100, 533])("shares daylight across a drawn court on a %i mm partition", (thickness) => {
+    const shared = (kind: string, beyond: string) =>
+      plan(`room id=a at (0,0) size 3000x3000 uses bedroom
+room id=b at (3000,0) size 3000x3000 uses bedroom
+${beyond}
+wall id=x partition thickness ${thickness} { (0,0) (6000,0) }
+${kind} on x at 3000 width 1200`);
+    const yard = 'room id=c at (0,-3000) size 6000x3000 label "庭院"';
+    const split =
+      'room id=l at (0,-3000) size 3000x3000 label "Court"\nroom id=r at (3000,-3000) size 3000x3000 label "Porch"';
+    const dark = (src: string) => lint(src).filter((d) => d.code === "W_BEDROOM_NO_WINDOW");
+    for (const other of [yard, split]) {
+      for (const kind of ["window id=pane", pane]) {
+        const src = shared(kind, other);
+        expect(dark(src)).toHaveLength(0);
+        expect(criterion(src, "R7").measured).toEqual({ num: 2, den: 2 });
+        expect(criterion(src, "R12")).toMatchObject({
+          score: 0.5,
+          evidence: [{ ids: ["pane"], fact: "habitable windows face N" }],
+        });
+      }
+    }
+    expect(dark(shared(pane, `${yard} uses hall`))).toHaveLength(2);
+    expect(dark(shared(pane, `${split} uses hall`))).toHaveLength(2);
+    expect(dark(shared("door sliding", yard))).toHaveLength(2);
+  });
+
+  it("reports a stale no-window expectation once a court provides daylight", () => {
+    const src = court(pane, side("庭院"), 'expect W_BEDROOM_NO_WINDOW reason "No outside wall"');
+    expect(lint(src).map((d) => d.code)).toContain("W_EXPECT_UNFULFILLED");
+    expect(asked(src, { max: 0 }).violations.map((v) => v.code)).toContain("E_INTENT_NO_WINDOW");
+  });
+
   it("looks across a gap beyond a partition without making an entrance", () => {
     for (const kind of ["window id=pane", pane]) {
       const src = court(kind, "", "site { hemisphere north }");

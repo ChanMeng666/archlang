@@ -92,13 +92,20 @@ export function otherLight(
     else glazedDoors.set(id, [door]);
   };
   let openAir: Set<string> | undefined;
+  const outdoors = (id: string) => {
+    openAir ??= new Set(rooms.filter(isOpenAirForDaylight).map((r) => r.id));
+    return openAir.has(id);
+  };
   for (const e of ir.elements) {
     if (e.kind !== "door" || e.doorKind !== "glazed_sliding") continue;
     const faces =
       e.host?.category === "partition" && isOnHost(e) ? connectorFaces(e, roomRects, undefined, tol)! : undefined;
-    const exposed = faces?.find((_, i) => {
+    const exposed = faces?.find((face, i) => {
       const other = faces[1 - i]!;
-      return !other.holders.length && !other.cover.length;
+      if (!other.holders.length && !other.cover.length) return true;
+      // A drawn court can occupy the opposite face. Check every room
+      // across the clear span before sharing its light between rooms.
+      return face.cover.length === 2 && other.holders.every(outdoors) && other.cover.every(({ id }) => outdoors(id));
     });
     // With a clear view on one side, the span can cross two floors on the
     // other. Passage can be ambiguous on a thick wall. For light, test each
@@ -119,10 +126,7 @@ export function otherLight(
     for (const [i, id] of between.entries()) {
       if (!roomRects.has(id)) continue;
       const other = between[1 - i]!;
-      if (other !== EXTERIOR_NODE) {
-        openAir ??= new Set(rooms.filter(isOpenAirForDaylight).map((r) => r.id));
-        if (!openAir.has(other)) continue;
-      }
+      if (other !== EXTERIOR_NODE && !outdoors(other)) continue;
       credit(id, e);
     }
   }
