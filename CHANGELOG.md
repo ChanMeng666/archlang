@@ -161,7 +161,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`wing(W+300)` to `wing(W+500)`), a shared offset beside `X[i+1]` or `X[i][0]`, and one entry of
   one list when several loops over lists stand together.
 - The report of `transform --scale` gives the move of every piece of furniture with no `id=`. It used to
-  list many of them as removed and added.
+  list many of them as removed and added. It now lists at most 50 diagnostics each under `broke` and
+  `healed`, errors first, and counts the rest in `broke_omitted` and `healed_omitted`. The `impact`
+  command still lists them all.
 - **Behaviour change.** When a loop that calls a component makes another number of turns and what places
   each turn was rewritten in the same edit (a function, a `let` made in the turn, or the component's own
   furniture statement), `impact` and `diff` now say they cannot determine whether its pieces moved. They used to match the turns in order, though the first one may be the one taken
