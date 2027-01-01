@@ -18,7 +18,7 @@
 # sheet.
 #
 # THE GARAGE IS THE OTHER HALF OF THE RELEASE. `room … uses garage` is a use kind, so the
-# schedule reads "Garage" and `W_GARAGE_TOO_NARROW` measures it: 5.2 m inside, against the
+# schedule reads "Garage" and `W_GARAGE_TOO_NARROW` measures it: 5.5 m across, against the
 # 2.7 m one parked `car` needs. Its door is `door garage`, the sixth kind — a sectional
 # leaf that takes NO clause at all, because it parks OVERHEAD rather than swinging or
 # sliding, and the dashed rectangle inside the garage is that overhead projection. Which

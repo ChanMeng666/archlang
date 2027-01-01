@@ -192,7 +192,8 @@ eaves on the upper storey; and a `component` authored once — `ensuite() { … 
 bedrooms' ensuites, back to back on one wet wall, the second with `mirror x` so the pair
 face opposite ways.
 
-`archlang lint` raises no warnings and `archlang validate` is clean. Both bedrooms take the garden (equator) side, the
+`archlang lint` raises one warning, which the plan expects and gives its reason for: the garage is
+5200 mm clear between its walls, and two 2700 mm bays ask 5400. `archlang validate` is clean. Both bedrooms take the garden (equator) side, the
 street side upstairs is a study and a studio, the garage's 4800 mm sectional door takes the
 two cars it holds, and every room is reachable through a door at least 800 mm wide.
 
