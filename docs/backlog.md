@@ -199,8 +199,9 @@ file is a local-only render CI never installs. Bump the pin when a fixed Pillow 
 
 Root `overrides` carry three fixes that the parents' ranges do not reach. Drop each once its parent asks for
 a fixed version itself: `tinypool` 2 under `vitest` 3 (its `engines` leave out Node 18, but its code runs there:
-the Node 18 shards are the proof, and they run on a train or a push to `main`, not on an ordinary PR), `minimatch` 11 under `@vscode/vsce`, and `minimatch` 11 with `glob` 14 under
-`test-exclude` (nightly coverage, Node 22).
+the Node 18 shards verify this on same-repository `train/`, `release/` and `integration/` code PRs
+and on unproven code pushes to `main`), `minimatch` 11 under `@vscode/vsce`, and `minimatch` 11 with
+`glob` 14 under `test-exclude` (nightly coverage, Node 22).
 
 **A separate finding, not a vulnerability — RESOLVED 2026-09 by the hosting migration:**
 `docs-site/.vercel/.env.production.local` held a JWT. It was gitignored (by a `.vercel` line in

@@ -1,4 +1,4 @@
-/** scripts/ci-proven.mjs: when a push to `main` is proven by a train PR's full CI run. */
+/** scripts/ci-proven.mjs: when a PR's full CI run proves a push to `main`. */
 
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -128,6 +128,37 @@ const decide = (over?: Record<string, unknown>, before: string | undefined = P1)
 describe("scripts/ci-proven.mjs prove()", () => {
   it("proves a merge of a train PR whose run was full, and names that run", async () => {
     expect(await decide()).toEqual({ proven: true, reason: expect.stringContaining("run 100"), proof: PROOF });
+  });
+
+  const branchRun = (ref: string, full_name = REPO) => ({
+    [runsPath]: runs(trainRun({ head_branch: ref, head_repository: { full_name } })),
+    [pullsPath]: [pull({ head: { ref, sha: P2, repo: { full_name } } })],
+  });
+
+  it("proves a full integration PR and rejects forks and lookalikes before PR lookup", async () => {
+    expect(await decide(branchRun("integration/x"))).toMatchObject({ proven: true, proof: PROOF });
+    for (const rejected of [
+      branchRun("integration/x", "fork/repo"),
+      branchRun("xintegration/1"),
+      branchRun("Integration/x"),
+      branchRun("integration"),
+    ]) {
+      const { get, calls } = api(rejected);
+      expect((await prove(get, { repo: REPO, sha: M, runId: RUN_ID, before: P1 })).proven).toBe(false);
+      expect(calls).not.toContain(pullsPath);
+    }
+  });
+
+  it("refuses a green integration PR that ran the records-only marker instead of the work", async () => {
+    const jobs = fullJobs().map((j) =>
+      j.name === "Workspace builds"
+        ? job(j.name, { steps: [{ name: NOTHING_TO_RUN_STEPS[0], conclusion: "success" }] })
+        : j,
+    );
+    expect(await decide({ ...branchRun("integration/x"), [jobsPath]: jobsOf(jobs) })).toMatchObject({
+      proven: false,
+      reason: expect.stringContaining("Record-only change, nothing to run on this leg"),
+    });
   });
 
   it("needs a two-parent merge commit (a squash, a rebase or an octopus is not)", async () => {
@@ -384,7 +415,7 @@ describe("scripts/ci-proven.mjs checkRun() (the --run mode)", () => {
 
   it("says no, with the reason, otherwise", async () => {
     expect((await check(tableFor(trainRun({ head_branch: "feat/x" })))).reason).toContain("not a completed");
-    expect((await check(tableFor(trainRun(), [pull()]))).reason).toContain("no open train pull request");
+    expect((await check(tableFor(trainRun(), [pull()]))).reason).toContain("no matching open PR into main");
     expect((await check(tableFor(trainRun()), Date.parse(PUSHED) + 2 * MAX_PROOF_AGE_MS)).proven).toBe(false);
     const notFull = jobsOf(fullJobs().filter((j) => j.name !== "Node 20"));
     expect((await check({ ...tableFor(trainRun()), [jobsPath]: notFull })).reason).toContain("missing: Node 20");
@@ -578,7 +609,7 @@ const STEP_IFS: Record<string, string> = (() => {
   });
   return {
     "changes: Check out the push scripts": push,
-    "changes: Did a train PR's full run already prove this commit?": push,
+    "changes: Did a PR's full run already prove this commit?": push,
     "changes: Can the push's changed paths be classified?": push,
     "changes: Classify the changed paths":
       "github.event_name == 'pull_request' || (steps.range.outcome == 'success' && steps.range.outputs.range == 'true')",
@@ -750,7 +781,7 @@ describe("ci.yml and the proof agree", () => {
       "changes: Check out the changed tests",
       "changes: Check out the push scripts",
       "changes: Classify the changed paths",
-      "changes: Did a train PR's full run already prove this commit?",
+      "changes: Did a PR's full run already prove this commit?",
       "e2e-docs-shard: Upload flaky cases",
       "e2e-playground-chromium: Upload flaky cases",
       "e2e-playground-engines: Upload flaky cases",

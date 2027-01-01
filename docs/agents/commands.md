@@ -74,19 +74,21 @@ job map is in the `ci.yml` comments. See [which tests pin each part](ci-pins.md)
   run re-reads the run of its direct `before` when it ends and fails if that run has been re-run and is
   red or still running, or if GitHub cannot answer; it follows no longer chain (`ci.yml` header).
   Every record glob ends in `.md`, so no code file is ever a record.
-- **Code PRs.** Node 18, Node 20 and Windows report green with a job-summary line and run nothing on an
-  ordinary PR, but its changed test files that start a process or delete files run on Windows
-  (`windows-early`). The owner accepted the trade-off: the platform legs run on every unproven code push to
-  `main`, on train and release PRs and in nightly's `full-matrix`; a records push runs Node 22 only, covered by the
-  portable-path check (`test/no-control-bytes.test.ts`, in every Node 22 run), the release guard and
-  nightly. A break only on those legs appears after the merge, and law 2 below does not hold for them on
-  an ordinary PR. Node 22 always runs (checks plus seven shards). Reverse if a platform break caused by a
-  records change reaches a release tag or sits on `main` unseen for more than a day, if a break on a
-  main-only leg sits unseen on `main` past a release, or if Node 18/20 breaks cost more than the legs.
-- **Train PRs, release PRs and the proven push.** A `train/` or `release/` PR of this repository runs Node 18, Node 20 and Windows
-  in full when it is code. A push to `main` whose merge such a PR's full run already proved skips its
-  leaf jobs (`scripts/ci-proven.mjs` states the conditions; `node scripts/ci-proven.mjs --run <run id>`
-  answers read-only; `test/ci-proven.test.ts` pins `FULL_RUN_JOBS` and the step guards to `ci.yml`).
+- **Code PRs.** Node 22 always runs (checks plus seven shards). Ordinary PRs, including forks, skip
+  the Node 18, Node 20 and Windows shards. The checks report green with a summary, subject to
+  `windows-early` for changed tests that start processes, call git or delete files. The owner accepted
+  that platform breaks can surface after merge (law 2 below excludes these legs on ordinary PRs).
+  Unproven code pushes to `main` and nightly's `full-matrix` run all platforms. Records pushes run
+  Node 22 only, backed by `test/no-control-bytes.test.ts` in every Node 22 run, the release guard and
+  nightly. Reverse if a platform break caused by a records change reaches a release tag or sits on
+  `main` unseen for more than a day, if a break on a main-only leg sits unseen on `main` past a release,
+  or if Node 18/20 breaks cost more than the legs.
+- **Proven pushes.** Same-repo `train/`, `release/` and `integration/` code PRs run all platforms.
+  An `integration/` batch can sync and board a train. Under [law 3](#merging-a-pr), its merged head
+  needs its own `reviewed <full sha>` on the batch PR. Member reviews do not count.
+  When a full PR run proves the merge, `main` skips its leaf jobs. Check read-only with
+  `node scripts/ci-proven.mjs --run <run id>`. `test/ci-proven.test.ts` pins `FULL_RUN_JOBS` and
+  the step guards to `ci.yml`.
 - **E2E shards** run explicit spec lists balanced by measured seconds (`test/e2e-shards.test.ts`: each
   spec in exactly one list); rebalance from a run's log when a shard drifts.
 - **Vitest shard balance.** Refresh `test/.ci.durations.json` from three green PR runs about monthly
@@ -150,7 +152,7 @@ gh pr list --state open -L 100 --json number,headRefName -q '[.[]|select(.headRe
 gh api "repos/ChanMeng666/archlang/pulls?state=open&per_page=100" -q '[.[]|select(.head.ref|startswith("train/"))|.number]'
 ```
 
-One train at a time across sessions. Never name an ordinary same-repo branch `train/…` or `release/…`.
+One train at a time across sessions. Never name an ordinary same-repo branch `train/…`, `release/…` or `integration/…`.
 
 0. Run `node scripts/risk-tier.mjs`. Highest tier wins. Count both paths of a rename.
    - **Low** covers internal prose such as `.claude/rules/` Markdown. Merge on green CI.
