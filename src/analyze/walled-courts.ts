@@ -5,7 +5,7 @@
  * courtyard (`egress-walk.ts`). A region is shut unless
  *
  * - a door or cased opening with no room on either face (a gate in a garden wall) joins it to the outside,
- *   or to a region that is not shut. Two shut regions with a gate between them are one, under one key;
+ *   or to a region that is not shut. A gate with water before it on either face joins nothing (RM9.777). Two shut regions with a gate between them are one, under one key;
  * - a stair, lift or escalator stands in it, in no room: it leads out, as on any closed ground (RM1.3e);
  * - it lies over a room's floor or a region walled in on a storey below: that is a roof or a well, which the
  *   building's walks read (`buildingGround`, `storey-walk.ts`). What lies on the body of a wall below is neither: a
@@ -25,14 +25,16 @@
  *
  * A gap in the walls leaves no hole. Fences and water close nothing here. A storey past `wallFaces`' caps, or past
  * its building's {@link MAX_FLOOR_WORK}, has no shut region: each of its doors is read as it always was.
+ * Reading its gates against the surfaces charges the step meter.
  */
 
 import type { Point } from "../ast.js";
-import { groundRoute, groundWalkable, outdoorRing } from "../elements/outdoor.js";
+import { groundRoute, groundWalkable, outdoorRing, unwalkableAt } from "../elements/outdoor.js";
+import { chargeSteps } from "../expr.js";
 import { type Edge, type EdgeLoop, loopBBox } from "../geometry/band.js";
 import type { GridBox } from "../geometry/grid-index.js";
 import { crossPoints } from "../geometry/joinery.js";
-import { pointInPolygon, polygonInsideTest } from "../geometry/polygon.js";
+import { pointInPolygon, polygonInsideTest, RING_READS_PER_STEP } from "../geometry/polygon.js";
 import { roomExtent, roomRing } from "../geometry/room-ring.js";
 import type { RDoor, ResolvedPlan, ROpening, ROutdoor, RRoom } from "../ir.js";
 import { storeysOfIr } from "../ir/side-tables.js";
@@ -56,6 +58,8 @@ import { type WallFaces, wallFaces } from "./wall-faces.js";
 export interface WalledCourts {
   /** Is there one at all? */
   any: boolean;
+  /** Is one of the storey's gates left shut because it opens onto water? */
+  wetGate?: boolean;
   /** Only probes that could still be in an unread court qualify the entrance list. */
   uncertainAt?(p: Point): boolean;
   /**
@@ -635,6 +639,10 @@ export function walledCourts(
     if (q.size > 0) join(k, OUTSIDE);
   });
   const into: Array<{ id: string; p: Point; region: number }> = [];
+  let wetGate = false;
+  const wet = outdoors.some((o) => !groundWalkable(o.surface));
+  /** What reading the two faces of one gate against every surface takes, in steps. */
+  const gateSteps = Math.ceil((2 * outdoors.reduce((n, o) => n + (o.poly?.length ?? 4), 0)) / RING_READS_PER_STEP);
   for (const c of connectorsOf(ir)) {
     if (!c.host) continue;
     const sides = doorwaySides(c, onFloor);
@@ -644,6 +652,14 @@ export function walledCourts(
       const region = p && regionAt(p);
       if (p && region !== undefined) into.push({ id: c.id, p, region });
       continue;
+    }
+    // A gate onto water leads nowhere, as in `egress` ({@link unwalkableAt}).
+    if (wet) {
+      chargeSteps(gateSteps);
+      if (unwalkableAt(plus, outdoors) || unwalkableAt(minus, outdoors)) {
+        wetGate = true;
+        continue;
+      }
     }
     const [a, b] = [regionAt(plus), regionAt(minus)];
     if (a !== undefined && b !== undefined) {
@@ -781,6 +797,7 @@ export function walledCourts(
   const known = new Map<string, { spans: ReturnType<WalledCourts["along"]>; work: number }>();
   return {
     any: true,
+    wetGate,
     uncertainAt,
     at: (p) => keyOf(regionAt(p)),
     along: (a, b, pay) => {

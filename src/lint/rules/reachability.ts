@@ -29,7 +29,7 @@ import { opensOntoNoFloor } from "../../analyze/connector-checks.js";
 import { edgeNames } from "../edge-names.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import type { LintContext, LintRule } from "../context.js";
-import { closedGroundWords, OPEN_COURT, openGround } from "../ground-hint.js";
+import { closedGroundWords, openCourt, openGround } from "../ground-hint.js";
 import { capFirst } from "../../naming.js";
 import { missedDoorHints } from "../missed-doors.js";
 import { hasWayIn } from "./per-room.js";
@@ -92,7 +92,7 @@ export const reachability: LintRule = {
           const ground = storeyGroundOf(ctx.ir);
           const onto = `Its ${what} ${edgeNames(e, (n) => `"${n}"`)} opens onto ${closedGroundWords(ground, e.closedGround!, (n) => `"${n}"`)}, `;
           if (ground.courts)
-            return `${onto}walled in on every side: ${OPEN_COURT}, or put a door in an \`exterior\` wall that faces the outside.`;
+            return `${onto}walled in on every side: ${openCourt(ground)}, or put a door in an \`exterior\` wall that faces the outside.`;
           const open = openGround(ground, new Set([e.closedGround!]));
           return (
             onto +

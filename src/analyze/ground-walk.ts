@@ -70,6 +70,8 @@ export interface StoreyGround {
   /** What stands between the closed ground `key` and the ground a street or path reaches; `undefined`
    *  where the cap does not pay for reading it. */
   shutBy(key: string): ShutBy | undefined;
+  /** Does a gate in a garden wall open onto water, so that it opens nothing (RM9.777)? */
+  readonly wetGate?: boolean;
 }
 
 /** What a hint can open a closed ground through, on the side of the street or path. */
@@ -166,6 +168,9 @@ export function storeyGroundOf(ir: ResolvedPlan): StoreyGround {
       ...NO_GROUND,
       outdoors,
       courts: true,
+      get wetGate() {
+        return read().wetGate;
+      },
       mayClose: (includeUncertain) => read().any || (includeUncertain === true && !!read().uncertainAt),
       closedAt: (p, onUncertain) => {
         const top = topmost(surfaces, p);
@@ -192,6 +197,9 @@ export function storeyGroundOf(ir: ResolvedPlan): StoreyGround {
     g = {
       outdoors,
       courts: false,
+      get wetGate() {
+        return read().wetGate;
+      },
       get closedGroundOmitted() {
         return regions === NO_REGIONS ? ("budget" as const) : undefined;
       },
@@ -213,6 +221,7 @@ interface Regions {
   along: StoreyGround["closedAlong"];
   gatesOff: StoreyGround["gatesOff"];
   shutBy: StoreyGround["shutBy"];
+  wetGate?: boolean;
 }
 
 const NO_REGIONS: Regions = {
@@ -253,7 +262,8 @@ const lineOf = (e: ResolvedElement): WallLike => e as unknown as WallLike;
 function barriers(
   ir: ResolvedPlan,
   spend: (n: number) => boolean,
-): { segs: Seg[]; jambs: Set<string>; ways: Array<{ at: Point; r: number }> } | null {
+  onWater: (p: Point) => boolean,
+): { segs: Seg[]; jambs: Set<string>; ways: Array<{ at: Point; r: number }>; wetGate: boolean } | null {
   const lines: Array<{ el: WallLike; thickness: number; wall: boolean }> = ir.walls.map((w) => ({
     el: w,
     thickness: w.thickness,
@@ -292,12 +302,18 @@ function barriers(
   const jambs = new Set<string>();
   const ways: Array<{ at: Point; r: number }> = [];
   const onFloor = floorOf(ir);
+  let wetGate = false;
   for (const e of ir.elements) {
     if (e.kind !== "door" && e.kind !== "opening") continue;
     const c = e as RDoor | ROpening;
     if (!c.host) continue;
-    const { onPlus, onMinus } = doorwaySides(c, onFloor);
+    const { onPlus, onMinus, plus, minus } = doorwaySides(c, onFloor);
     if (onPlus || onMinus) continue;
+    // A gate onto water leads nowhere, so the wall stands shut there, as `egress` reads it (RM9.777).
+    if (onWater(plus) || onWater(minus)) {
+      wetGate = true;
+      continue;
+    }
     if (!spend(segs.length)) return null;
     ways.push({ at: c.at, r: c.width / 2 });
     const host = c.host.wallId;
@@ -306,7 +322,7 @@ function barriers(
       return outsideDisc(s, c.at, c.width / 2, jambs);
     });
   }
-  return { segs, jambs, ways };
+  return { segs, jambs, ways, wetGate };
 }
 
 /** Is a point on the floor of any of the storey's rooms? */
@@ -435,7 +451,8 @@ function closedRegions(ir: ResolvedPlan, surfaces: readonly Surface[]): Regions 
   // wall's, which way is out), stair and lift reads, and the surfaces every door does.
   if (!spend(edges + lines + (4 * ways + verticals.length) * corners + 2 * ways * edges)) return none;
 
-  const built = barriers(ir, spend);
+  const isWater = (t: number | undefined): boolean => t !== undefined && !groundWalkable(surfaces[t]!.o.surface);
+  const built = barriers(ir, spend, (p) => isWater(topmost(surfaces, p)));
   if (!built) return none;
   let bars = built.segs;
   const idle: Array<{ gate: RFurniture; offset: number }> = [];
@@ -461,7 +478,6 @@ function closedRegions(ir: ResolvedPlan, surfaces: readonly Surface[]): Regions 
   const degree = new Map<string, number>();
   for (const s of bars) for (const p of [s.a, s.b]) degree.set(cornerKey(p), (degree.get(cornerKey(p)) ?? 0) + 1);
   const loose = (p: Point) => degree.get(cornerKey(p)) === 1 && !built.jambs.has(cornerKey(p));
-  const isWater = (t: number | undefined): boolean => t !== undefined && !groundWalkable(surfaces[t]!.o.surface);
   const sides = (a: Point, b: Point) => {
     const len = Math.hypot(b.x - a.x, b.y - a.y);
     const [nx, ny] = [(-(b.y - a.y) / len) * SIDE_MM, ((b.x - a.x) / len) * SIDE_MM];
@@ -787,6 +803,7 @@ function closedRegions(ir: ResolvedPlan, surfaces: readonly Surface[]): Regions 
   return {
     at,
     along,
+    wetGate: built.wetGate,
     gatesOff: (key) => off.filter((g) => g.by.includes(key)),
     shutBy: (key) => {
       if (!hints) return undefined;

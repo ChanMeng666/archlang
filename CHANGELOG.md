@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Behaviour change.** A door from outside that furniture or a stair partly covers is now measured
+  between its jambs and the pieces. A 1000 mm front door with a cabinet over all but 550 mm of it read
+  940 mm clear, and `lint` said nothing. It now reads 550 mm, and `W_PATH_TOO_NARROW` names the
+  cabinet. Existing plans can gain this warning and fail `lint --strict`, and the widths in
+  `describe().circulation` can go down. Where no one fits through, `blocked[].widestWayInMm` is now the
+  width left at that door, which can be more or less than before.
+- **Behaviour change.** A stair, lift or escalator that closes the door from outside is now named.
+  `W_PATH_TOO_NARROW` says which one stands there, and `describe().circulation.blocked[]` lists its id in
+  the new `runs` field. Before, the rooms were only listed in `unmeasured` with `no_threshold`.
+- **Behaviour change.** A walled court whose only gate opens onto water is no longer a way in. `access`
+  said its rooms could be reached while `egress` found no way out. Existing plans can gain
+  `W_NO_ENTRANCE`. A `deck` drawn over the water at the gate makes it a way in again.
 - **Behaviour change.** `lint` and design brief checks now use measured floor
   areas for rectangles, polygons, curved rooms and rooms found from walls.
   A room or total that rounds to a minimum or maximum can still miss it.
