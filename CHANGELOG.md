@@ -71,6 +71,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Measure from an opening already placed on the same segment with `at 400 from sky.start to jamb`
   or `at 400 from sky.end to jamb`. The editor offers available jambs and follows their ids
   for rename and go to definition.
+- The playground now loads its compiler in the background after you open it, even if nothing on the
+  page is moving. In Chromium browsers, that load could wait until something on the page was redrawn.
+  With data saving on, or on a 2g connection, it still loads only when you need it.
 
 ## [1.88.0] - 2027-01-01
 
