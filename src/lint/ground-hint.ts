@@ -25,7 +25,7 @@ function moveGates(ground: StoreyGround, keys: ReadonlySet<string>): string[] {
  * How to open the closed grounds `keys`, by what stands between them and the street or path: a fence
  * takes a gap or a gate, a garden wall a gap, a door or an opening (a gate in it opens nothing), water a
  * deck. `null` where the building alone shuts them in, so no way is left but another door, and for a court
- * ({@link StoreyGround.courts}), whose callers say {@link OPEN_COURT} instead.
+ * ({@link StoreyGround.courts}), whose callers say {@link openCourt} instead.
  */
 export function openGround(ground: StoreyGround, keys: ReadonlySet<string>): string | null {
   if (ground.courts) return null;
@@ -37,7 +37,9 @@ export function openGround(ground: StoreyGround, keys: ReadonlySet<string>): str
   const ways = [
     ...moveGates(ground, keys),
     ...(any("fence") || all ? [`${gap} in the fence, or stand a \`garden_gate\` on it`] : []),
-    ...(any("wall") || all ? [`${gap} in the garden wall, or put a \`door\` or an \`opening\` in it`] : []),
+    ...(any("wall") || all
+      ? [`${gap} in the garden wall, or put a \`door\` or an \`opening\` in it${acrossWater(ground)}`]
+      : []),
     ...(any("water") || all ? ["lay a `deck` across the water"] : []),
   ];
   if (ways.length > 0) return `on the side the street or path is on, ${ways.join("; or ")}`;
@@ -46,13 +48,17 @@ export function openGround(ground: StoreyGround, keys: ReadonlySet<string>): str
     : null;
 }
 
+/** For a storey with a gate onto water, which opens nothing as it stands (RM9.777). */
+const acrossWater = (ground: StoreyGround): string =>
+  ground.wetGate ? " where no water lies past it, or lay a `deck` across the water at the gate there is" : "";
+
 /** What opens a walled court, where a wall of it can be opened: a gap, a door and an opening each do. */
-export const OPEN_COURT =
-  "if a garden wall stands between it and the outside, put a `door` or an `opening` in that wall";
+export const openCourt = (ground: StoreyGround): string =>
+  `if a garden wall stands between it and the outside, put a \`door\` or an \`opening\` in that wall${acrossWater(ground)}`;
 
 /** What a door opens onto, for the closed ground `key`: "the closed ground of `lawn`", "the courtyard `court`". */
 export function closedGroundWords(ground: StoreyGround, key: string, quote: (id: string) => string): string {
   const name = groundName(key);
-  if (!ground.courts) return `the closed ground of ${quote(name)}`;
+  if (!ground.courts && !ground.wetCourt(key)) return `the closed ground of ${quote(name)}`;
   return name.startsWith("@") ? "a courtyard" : `the courtyard ${quote(name)}`;
 }

@@ -22,7 +22,7 @@
  */
 
 import type { Point } from "../ast.js";
-import { convexParts, offsetRingOutward, offsetSupport } from "../elements/roof.js";
+import { convexParts, offsetRingOutward, offsetSupport } from "../elements/roof-body.js";
 import { hasClosingSegment } from "../geometry.js";
 import { arcContainsRay, polarPoint } from "../geometry/arc.js";
 import { type EdgeLoop, edgeStart, loopWinding, PointInterner, wallBand } from "../geometry/band.js";

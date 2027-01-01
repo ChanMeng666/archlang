@@ -4,7 +4,7 @@
  * does the same with tools-page.ts.
  */
 import { OPENING_FAILED } from "./opening-reader.js";
-import { needsSheetRenderers } from "./opening-preflight.js";
+import { needsSheetRenderers as needsTools } from "./opening-preflight.js";
 import { lex, unreadKeeps } from "./compiler.js";
 import { siteKeepsNow } from "./site-keeps.js";
 
@@ -12,8 +12,9 @@ type Tools = typeof import("./keep-measures-core.js");
 /** What this page draws with. It shows no suggestion, so what finds one may be absent. */
 type KeepMeasures = Omit<Tools["KEEP_MEASURES"], "near"> & Partial<Pick<Tools["KEEP_MEASURES"], "near">>;
 
-// The words that ask for the chunk are the main page's too.
-export { needsSheetRenderers };
+// The words that ask for the chunk are the main page's, and `dims`: `dims auto` numbers are cleared off one
+// another by code the main page always has (RM9.713), and this page only with the chunk.
+export const needsSheetRenderers = (source: string): boolean => needsTools(source) || /dims\b/.test(source);
 
 /**
  * Whether `source` may hold a keep: the word, anywhere, or a name ending in it. A number may touch it. Every such statement has it. One in a bundled library
@@ -41,6 +42,7 @@ const pending = {
   annotateSvg: unavailable,
   accessibleSvg: unavailable,
   openingTagNodes: unavailable,
+  place: unavailable,
   openingRows: unavailable,
   sceneLegend: unavailable,
 };

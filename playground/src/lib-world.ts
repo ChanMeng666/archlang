@@ -9,7 +9,7 @@
 import type { World } from "archlang";
 import { makeVirtualWorld } from "./compiler.js";
 import { OPENING_FAILED, withOpeningRetry } from "./opening-reader.js";
-import { mentionsDormer, openingsReady } from "./openings-page.js";
+import { mentionsRoof, openingsReady } from "./openings-page.js";
 import { openingReader } from "./site-keeps-page.js";
 import { SITE_KEEPS_WAIT_MS, soon } from "./site-keeps.js";
 // By the gallery's module, which every page that runs this has: on its own it would be one more request.
@@ -38,7 +38,7 @@ export const worldFor = (source: string): { world?: World } => worldOf(libFilesN
 
 /** A press or editor replacement can precede its render. Keep warm reads
  * synchronous (notably clipboard writes). Format and completion read only the document:
- * both parse dormers without resolving imports or measuring jambs. */
+ * both parse roofs without resolving imports or measuring jambs. */
 export function withPlan<T>(source: string, read: () => T | Promise<T>, localOnly = false): T | Promise<T> {
   const files = libFilesNow(source);
   const loading = !localOnly && !files && libFilesFor(source);
@@ -46,7 +46,7 @@ export function withPlan<T>(source: string, read: () => T | Promise<T>, localOnl
     const opening = force
       ? openingReader()
       : localOnly
-        ? mentionsDormer(source) && openingReader()
+        ? mentionsRoof(source) && openingReader()
         : openingsReady(source, map);
     const tools = localOnly ? undefined : toolsFor(source, force);
     // Each is a promise only while it loads.

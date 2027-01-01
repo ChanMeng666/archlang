@@ -27,7 +27,7 @@ import { area, edges } from "../analyze/charged-slabs.js";
 import { charge } from "../analyze/ring-charge.js";
 import { joinRoofs } from "../analyze/roof-valleys.js";
 import { atMicron } from "../datum.js";
-import { convexParts } from "../elements/roof.js";
+import { convexParts } from "../elements/roof-body.js";
 import { standingRoof } from "../elements/standing-roof.js";
 import { chargeSteps } from "../expr.js";
 import {

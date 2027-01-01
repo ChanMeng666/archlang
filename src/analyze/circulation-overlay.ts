@@ -165,13 +165,13 @@ export function computeCirculationOverlay(
   // A storey walked from its shafts is anchored at the first run's arrival edge, as its facts are.
   const entranceAt = doorAt === null ? back(nav.entrancePoint) : doorAt;
   if (entranceAt === undefined) return null;
-  const { g, seed, sources, sourceIds, sourceClear } = nav;
+  const { g, seed, sources, sourceIds, starts } = nav;
 
   // The same multi-source walk the facts measure: each room's path starts at its own
   // nearest entrance, and each pinch lies on the widest route from any entrance.
   const { dist, parent, from } = bfsNearest(g, sources);
   const pinchOf = new Int32Array(g.nx * g.ny).fill(-1);
-  const widest = widestBottleneck(g, sources, sourceClear, pinchOf);
+  const widest = widestBottleneck(g, starts.cells, starts.clear, pinchOf);
 
   // The same reachability-aware representative the facts measure to — a drawing that
   // ends somewhere else from the number it illustrates is worse than no drawing.
@@ -209,8 +209,8 @@ export function computeCirculationOverlay(
   }
 
   const held = runHold(openRunCaps(access, [...doors, ...openings], shafts), g, nav.roomCells, openRuns, o, {
-    cells: sources,
-    seed: sourceClear,
+    cells: starts.cells,
+    seed: starts.clear,
   });
   const overlayRooms: OverlayRoom[] = [];
   for (let ri = 0; ri < rooms.length; ri++) {

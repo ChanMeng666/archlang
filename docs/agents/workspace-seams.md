@@ -25,6 +25,7 @@ imports `archlang-3d` or `three`.
 | `playground/tsconfig.json` | `paths archlang/compile-path` | types for the compiler door's build entry come from src/: the build emits no declaration for dist/compile-path.js (card 3.19) |
 | `playground/tsconfig.json` | `paths archlang/site-keeps-path` | types for the site keeps' build entry come from src/: the build emits no declaration for dist/site-keeps-path.js (ADR 0038) |
 | `playground/tsconfig.json` | `paths archlang/opening-measure` | the playground loads the near-jamb calculation from its own build entry (RM9.845) |
+| `playground/tsconfig.json` | `paths archlang/annotation-settle` | every drawing of the playground's page clears its printed numbers, which its first use loads without the tables beside them (RM9.713) |
 | `playground/tsconfig.json` | `paths archlang/scene-annotations` | every drawing of the playground's page carries the annotations, which its first use loads without the tables beside them (RM9.926) |
 | `playground/tsconfig.json` | `paths archlang/lint-path` | types for the lint door's build entry come from src/: the build emits no declaration for dist/lint-path.js (card RM9.704) |
 | `playground/tsconfig.json` | `paths archlang/keep-measures-path` | types for the keep measures' build entry come from src/: the build emits no declaration for dist/keep-measures-path.js (card RM9.627) |
@@ -32,6 +33,7 @@ imports `archlang-3d` or `three`.
 | `playground/tsconfig.json` | `paths archlang/pdf-path` | types for the PDF door's build entry come from src/: the build emits no declaration for dist/pdf-path.js (backlog U.18) |
 | `playground/tsconfig.json` | `paths @chanmeng666/archlang-3d` | mirrors the Vite alias: archlang-3d is read from source, its published exports name a dist/ that may not be built |
 | `playground/tsconfig.json` | `paths @chanmeng666/archlang-3d/browser` | the browser entry is a second exports subpath of archlang-3d whose dist/ may not be built; without this mapping tsc cannot resolve what the Vite alias serves |
+| `playground/vite.config.js` | `alias archlang/annotation-settle` | every drawing of the playground's page clears its printed numbers, which its first use loads without the tables beside them (RM9.713) |
 | `playground/vite.config.js` | `alias archlang` | the playground consumes the built core (dist/index.js), keeping one import path |
 | `playground/vite.config.js` | `alias archlang/inspect-path` | the 3D inspector imports dist/inspect-path.js independently of the Checks overlay |
 | `playground/vite.config.js` | `alias archlang/review` | Checks overlay reads the review sheet, a CLI file with no export; listed before the bare name (prefix match) |
@@ -97,6 +99,7 @@ imports `archlang-3d` or `three`.
 | `vitest.config.ts` | `alias archlang/compile-path` | the playground's compiler door imports its build entry by name; to src/compile-path.ts, listed before the bare name (prefix match) |
 | `vitest.config.ts` | `alias archlang/site-keeps-path` | the playground's site keeps door imports its build entry by name; to src/site-keeps-path.ts, listed before the bare name (prefix match) |
 | `vitest.config.ts` | `alias archlang/opening-measure` | the playground loads the near-jamb calculation from its own build entry (RM9.845) |
+| `vitest.config.ts` | `alias archlang/annotation-settle` | every drawing of the playground's page clears its printed numbers, which its first use loads without the tables beside them (RM9.713) |
 | `vitest.config.ts` | `alias archlang/scene-annotations` | every drawing of the playground's page carries the annotations, which its first use loads without the tables beside them (RM9.926) |
 | `vitest.config.ts` | `alias archlang/lint-path` | the playground's lint door imports its build entry by name; to src/lint-path.ts, listed before the bare name (prefix match) |
 | `vitest.config.ts` | `alias archlang/keep-measures-path` | the playground's keep measures door imports its build entry by name; to src/keep-measures-path.ts, listed before the bare name (prefix match) |

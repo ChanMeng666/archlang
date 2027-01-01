@@ -91,6 +91,7 @@ import type { Theme } from "../theme.js";
 import { distPointToWallSegment, rectCorners, segmentsOfWall } from "../geometry.js";
 import {
   effectiveVertices,
+  pointInPolygon,
   polygonBounds,
   polygonLabelPoint,
   polygonSelfIntersects,
@@ -219,6 +220,13 @@ export function groundTintUnder(theme: Theme, material: string): string | undefi
 /** Can a person walk on this kind of ground? Only `water` says no (backlog 4.5). */
 export function groundWalkable(kind: OutdoorKind): boolean {
   return GROUND[kind].walkable;
+}
+
+/** Does `p` stand on ground nobody walks on? The last-drawn surface that holds it decides, so a deck drawn over
+ *  a pond is a bridge. */
+export function unwalkableAt(p: Point, outdoors: readonly ROutdoor[]): boolean {
+  const top = outdoors.filter((o) => pointInPolygon(p.x, p.y, outdoorRing(o))).at(-1);
+  return top !== undefined && !groundWalkable(top.surface);
 }
 
 /** Is this kind what a street, a drive or a path is drawn with: `paving`, `driveway` or `gravel`
