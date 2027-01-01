@@ -1529,7 +1529,8 @@ function resolveBody(
     diagSink.push(out);
     if (activeEntry) ownerOf.set(out, activeEntry);
     // The did-you-mean of a name that names nothing.
-    extras.keepMeasures?.nearFixes?.(d, out, e?.node, ctx, publishFixes);
+    // Not through `ctx.walls`: that read counts as the statement's own, and would drop its report.
+    extras.keepMeasures?.nearFixes?.(d, out, e?.node, () => ({ ctx, walls: wallsNow }));
     return out;
   };
   /** The root cause (AF3 or a malformed plugin result) stays when its element and
@@ -2883,7 +2884,7 @@ function resolveBody(
   stepSite(siteBeforeOverlaps?.span, siteBeforeOverlaps?.file, siteBeforeOverlaps?.frame);
   const before = diagnostics.length;
   checkFurnitureRooms(resolvedElements, diagnostics, refusedIds);
-  extras.keepMeasures?.nearRooms?.(diagnostics, before, resolvedElements, entries, publishFixes);
+  extras.keepMeasures?.nearRooms?.(diagnostics, before, resolvedElements, entries);
 
   // 5. Positioning axes (定位轴线): evaluated before the root group resolved (step 3(ii)),
   //    because they are part of its datum table; what they raised is reported HERE, after

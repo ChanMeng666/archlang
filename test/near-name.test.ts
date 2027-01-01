@@ -5,10 +5,10 @@
  * written, with the walls drawn backwards, and inside a component placed turned and mirrored.
  */
 import { describe as suite, expect, it } from "vitest";
-import { impact, lint } from "../src/index.js";
-import { applyFixes, compile } from "../src/index.js";
 import type { Diagnostic } from "../src/diagnostics.js";
+import { wall as wallDef } from "../src/elements/wall.js";
 import { chargeSteps, currentSteps, indelDistance, withStepMeter } from "../src/expr.js";
+import { applyFixes, compile, impact, lint, registerElement } from "../src/index.js";
 import { didYouMean, nearNames, SEARCH_STEPS } from "../src/near-name.js";
 import { makeVirtualWorld } from "../src/world.js";
 
@@ -378,5 +378,31 @@ suite("the search is bounded", () => {
     const src = plan(...BODY);
     expect(JSON.stringify(compile(src, { noCache: true }).diagnostics)).not.toContain("did you mean");
     expect(JSON.stringify(lint(src))).not.toContain("did you mean");
+  });
+
+  it("a plan setting that reads a room is still refused, not thrown, and a name of two letters is not guessed at", () => {
+    const early = ['plan "N" {', "  height hall.bottom", "  room id=hall at (0,0) size 3000x3000", "}"].join("\n");
+    expect(errors(early).map((d) => d.code)).toContain("E_DATUM_BEFORE_ROOMS");
+    expect(near("ab", ["AB", "ac"])).toBeUndefined();
+  });
+
+  it("the search never hides the report it is for, where a plugin left the wall list short", () => {
+    const plugin = registerElement({
+      ...wallDef,
+      resolve(node, ctx) {
+        const result = wallDef.resolve(node, ctx);
+        if (ctx.id === "west") Reflect.deleteProperty(result, "points");
+        return result;
+      },
+    });
+    const src = plan(
+      "wall id=north exterior thickness 200 { (0,0) (6000,0) }",
+      "wall id=east exterior thickness 200 { (6000,0) (6000,4000) }",
+      "wall id=south exterior thickness 200 { (6000,4000) (0,4000) }",
+      "wall id=west exterior thickness 200 { (0,4000) (0,0) }",
+      "roof overhang 300 wall (north,south,eastt)",
+    );
+    const got = compile(src, { plugins: [plugin] }).diagnostics;
+    expect(got.map((d) => [d.code, d.hints?.[0]])).toContainEqual(["E_ROOF_WALL", "did you mean `east`?"]);
   });
 });
