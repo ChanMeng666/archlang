@@ -103,7 +103,7 @@ ${upper}
     expect(json.fixes).toBeUndefined();
     const hint = json.hints?.[1];
     expect(hint).toBe(
-      "A `door glazed_sliding` counts when it opens outside, onto a terrace or balcony, or towards an open courtyard or light well across a partition. Plain `sliding` is solid. A `roof_window` counts on one roof slope above this room with no room in between. This check does not cover lights in flat roofs.",
+      "A glass sliding door counts when it is written `door glazed_sliding` and leads outside, to a terrace or to a balcony; plain `sliding` is a solid panel. A `roof_window` counts when it lies on one roof slope above this room and no room on a higher storey lies between. Accept the warning if a light well or a light in a flat roof lights the room.",
     );
     expect(json.fix).toBe(
       [
@@ -116,7 +116,6 @@ ${upper}
     const help = explain(code);
     expect(help).toContain(json.fix!);
     expect(help).toContain("onto a terrace or onto a balcony");
-    expect(help).toContain("a gap or a room labelled `Court` or `Light well` without `uses`");
     expect(help).toContain("enclosed winter garden");
     expect(help).toContain("`roof_windows[].roof` and `at`");
     expect(help).toContain("one pitched roof face");
@@ -131,10 +130,11 @@ ${upper}
     expect(warnings(glass)).toEqual([]);
   });
 
-  it.each([1200, 1800])("applies the light well hint on a partition with a %i mm slider", (width) => {
+  it.each([1200, 1800])("checks a %i mm slider facing a light well across a partition", (width) => {
     const src = living(`door sliding between liv and side at center width ${width}`, 'label "Light well"');
-    const [warning] = warnings(src);
-    expect(warning?.hints?.[1]).toContain("open courtyard or light well across a partition");
+    const solid = warnings(src);
+    expect(solid).toHaveLength(1);
+    expect(solid[0]?.hints?.[1]).toContain("plain `sliding` is a solid panel");
     const glass = src.replace("door sliding", "door glazed_sliding");
     expect(warnings(glass)).toEqual([]);
     expect(warnings(glass.replace("Light well", "Enclosed porch"))).toHaveLength(1);

@@ -3520,15 +3520,23 @@ usage (exit `3`: an unknown profile, or `--taste` together with `--brief`) fails
 `describe()` nor `lint()` reads it, and it draws nothing. The decision is
 [ADR 0032](adr/0032-taste-separate-score.md).
 
-For daylight, a court can be a gap between rooms. A window or a `glazed_sliding` door looking
-across that gap counts even on a `partition`. The door does not become an entrance. If you draw
-the court as a room, leave out `uses` and give it an outdoor name. The daylight checks read
+A courtyard or light well can be a gap between rooms or a room drawn on the plan.
+A window or a `door glazed_sliding` facing it admits daylight even on a `partition`.
+A plain `door sliding` has a solid panel. The daylight check does not turn a door into
+an entrance.
+
+When a glazed door spans two rooms on the same side of a partition, the check looks
+across the full opening. If the opposite side is empty or all the rooms touching it
+are open to the sky, the door lights each room that a window there would serve.
+Both rooms can receive daylight for R7. The shared pane counts once for R12.
+
+If you draw the court as a room, leave out `uses` and give it an outdoor name.
+The daylight checks read
 the end of the label, or the id if the label is absent or empty. They recognise
 `Courtyard`, `Terrace`, `Balcony`, `Court`, `Porch`, `Light well`, `Lightwell`, `天井`,
 `庭院`, `阳台` and `露台`, among others. A number can follow with or without a space,
 as in `Court 1`, `porch2` and `阳台1`. Chinese names can include a prefix, as in
-`南阳台` or `主卧阳台`. A pane shared by two rooms on the same side of a court can
-light both rooms and gives the home one aspect.
+`南阳台` or `主卧阳台`.
 
 `Enclosed porch`, `Food court`, `Squash court`, `封闭阳台`, `Courtney`, `阳台门厅` and a
 winter garden count as indoors. To state a room's use explicitly, write a clause
