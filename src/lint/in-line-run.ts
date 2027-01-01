@@ -35,6 +35,7 @@
 
 import type { Point } from "../ast.js";
 import { segmentLength, type WallSegment } from "../geometry.js";
+import { maxOf, minOf } from "../many.js";
 import {
   type JunctionSpan,
   MEET_TOL_MM,
@@ -321,12 +322,11 @@ function payReads(m: Memo, n: number): boolean {
   return true;
 }
 
-const boxOf = (points: readonly Point[], by: number): GridBox => ({
-  minX: Math.min(...points.map((p) => p.x)) - by,
-  minY: Math.min(...points.map((p) => p.y)) - by,
-  maxX: Math.max(...points.map((p) => p.x)) + by,
-  maxY: Math.max(...points.map((p) => p.y)) + by,
-});
+/** The box round `points`, grown by `by` on every side. */
+function boxOf(points: readonly Point[], by: number): GridBox {
+  const [xs, ys] = [points.map((p) => p.x), points.map((p) => p.y)];
+  return { minX: minOf(xs) - by, minY: minOf(ys) - by, maxX: maxOf(xs) + by, maxY: maxOf(ys) + by };
+}
 
 /** A cap's outline lies within a wall's thickness and a half of its end, whichever way the wall turns. */
 function indexed(list: readonly WallBody[]): BodyIndex {
