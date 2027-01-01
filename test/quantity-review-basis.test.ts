@@ -92,6 +92,32 @@ it("does not call a window centred because its coordinate is the middle", () => 
   expect(openingOf(points, "D1").status).toBe("mapped");
 });
 
+it("marks a pending opening in the plan itself, in fixed words", () => {
+  const mark = "# PENDING: traced coordinate only. What the next opening follows is not known.";
+  const marked = (record: Json) => {
+    const lines = draft(record)
+      .source.split("\n")
+      .map((line: string) => line.trim());
+    return lines.flatMap((line: string, i: number) =>
+      line.startsWith("#") ? [[line, lines[i + 1].split(" at ")[0]]] : [],
+    );
+  };
+  expect(marked(points)).toEqual([[mark, "window id=W1"]]);
+  expect(marked(centred)).toEqual([]);
+  expect(marked(west)).toEqual([]);
+  const rejected = edit(centred, (r) => {
+    Object.assign(r.basis[0], { symbol: "NOTE", note: "W1 follows the sink" });
+    r.basis.pop();
+  });
+  expect(marked(rejected)).toEqual([
+    [mark, "window id=W1"],
+    [mark, "door id=D1 barn"],
+  ]);
+  expect(draft(rejected).source).not.toContain("sink");
+  // It is still there after the edit, which is when it matters.
+  expect(resize(draft(points).source, "width", "25ft")).toContain(mark);
+});
+
 it("declines a lookalike of each explicit record", () => {
   // 10 ft from each end of a 20 ft wall looks centred. The two notes part company at 25 ft.
   const bothEnds = edit(west, (r) => {
@@ -224,6 +250,13 @@ it("leaves the same number on another storey pending", () => {
       }),
       "drawn for storey 2",
     );
+    // The symbols may mean something else on that storey's sheet.
+    expectPending(
+      edit(record, (r) => {
+        r.views[2].level = 2;
+      }),
+      "legend: drawn for storey 2",
+    );
     const upstairs = edit(record, (r) => r.openings.push({ ...r.openings[0], level: 2, centre: ["6ft", "0ft"] }));
     expectPending(upstairs, "another storey");
     expect(draft(upstairs).unresolved).toContainEqual({
@@ -272,6 +305,10 @@ it("keeps the imperial lengths and rounds a chain once", () => {
     mm: 610,
     roundedSeparately: { mm: 605, residualMm: -4.6 },
   });
+  const metric = edit(west, (r) => {
+    r.shell.overhang = "304.8mm";
+  });
+  expect(rows(metric)["shell.overhang"]).toMatchObject({ exactMm: 304.8, mm: 304.8, residualMm: 0 });
   const mixed = edit(west, (r) => {
     r.basis[0].parts = ["9ft", "304.8mm"];
   });
@@ -386,6 +423,8 @@ it("prints one report and fails on bad arguments or a narrower room", () => {
     [files, "usage"],
     [[...files, "25ft", "more"], "usage"],
     [[...files, "19ft"], "wider room"],
+    [[...files, "20ft"], "wider room"],
+    [[...files, "240in"], "wider room"],
     [[...files, "25"], "expected ft, in or mm"],
   ] as const) {
     err.mockClear();
@@ -409,6 +448,18 @@ it("stops on fields it does not read and on oversized records", () => {
   expect(broken((r) => (r.basis[0].parts = Array(65).fill("1in")))).toThrow("1 to 64");
   expect(broken((r) => (r.basis = Array(17).fill(r.basis[1])))).toThrow("expected 0 to 16");
   expect(broken((r) => (r.basis[0].note = "a".repeat(60_000)))).toThrow("record too large");
+  // A storey written as text used to drop the window and still exit 0.
+  expect(broken((r) => (r.openings[0].level = "1"))).toThrow("W1.level: expected a whole number");
+  expect(broken((r) => (r.openings[0].level = 1.5))).toThrow("W1.level: expected a whole number");
+  expect(broken((r) => (r.basis[0].level = "1"))).toThrow("basis.level: expected a whole number");
+  expect(broken((r) => (r.views[2].level = null))).toThrow("legend.level: expected a whole number");
+  expect(broken((r) => (r.frame.level = "1"))).toThrow("frame.level: expected a whole number");
+  // Lengths are written into the source, so refuse extra text by field before that.
+  const injected = "8in { (0,0) (9,0) } #";
+  for (const key of ["width", "depth", "thickness", "overhang"])
+    expect(broken((r) => (r.shell[key] = injected))).toThrow(`shell.${key}: expected ft, in or mm`);
+  expect(broken((r) => (r.openings[0].width = injected))).toThrow("W1.width: expected ft, in or mm");
+  expect(broken((r) => (r.openings[0].centre[0] = injected))).toThrow("W1.centre: expected ft, in or mm");
   const named = draft(edit(west, (r) => Object.assign(r, { project: "花园工坊", revision: "" })));
   expect(centre(named.source)).toEqual([3048, 0]);
 });

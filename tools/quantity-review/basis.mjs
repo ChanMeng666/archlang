@@ -76,6 +76,15 @@ function list(items, where, min, max) {
   check(Array.isArray(items) && items.length >= min && items.length <= max, `${where}: expected ${min} to ${max}`);
   return items;
 }
+// Check a length where it is read, before any of it can reach the source text.
+function length(value, where) {
+  try {
+    exact(value);
+  } catch (error) {
+    throw new Error(`${where}: ${error.message}`);
+  }
+}
+const storey = (level, where) => check(Number.isInteger(level), `${where}.level: expected a whole number`);
 const named = (id) => typeof id === "string" && /^[A-Za-z]\w{0,31}$/.test(id);
 const text = (s) => typeof s === "string" && s.length <= 80 && !/["\\{}\p{Cc}]/u.test(s);
 
@@ -84,18 +93,21 @@ function validate(record) {
   const { project, revision, frame, views, legend, shell, walls, openings, basis } = record;
   check(text(project) && text(revision), "unsupported project or revision text");
   fields(frame, "frame", ["level", "origin", "x", "y"]);
-  check(Number.isInteger(frame.level), "expected a numbered storey");
+  storey(frame.level, "frame");
   for (const view of list(views, "views", 1, 8)) {
     fields(view, "view", ["id", "page", "kind", "level", "scale", "mirrored", "check"]);
     check(named(view.id) && text(view.page), "unsupported view id or page");
     check(["plan", "detail", "legend"].includes(view.kind), `unsupported view kind on ${view.id}`);
     check(Number.isInteger(view.scale) && view.scale > 0 && view.scale <= 1000, `missing scale on ${view.id}`);
+    storey(view.level, view.id);
     fields(view.check, `${view.id}.check`, ["written", "paper"]);
+    for (const [key, value] of Object.entries(view.check)) length(value, `${view.id}.check.${key}`);
   }
   check(new Set(views.map((v) => v.id)).size === views.length, "duplicate view");
   fields(legend, "legend", ["view", "symbols"]);
   check(legend.symbols && Object.keys(legend.symbols).length <= 8, "unsupported legend");
   fields(shell, "shell", ["width", "depth", "thickness"], ["overhang"]);
+  for (const [key, value] of Object.entries(shell)) length(value, `shell.${key}`);
   for (const wall of list(walls, "walls", 4, 4)) {
     fields(wall, "wall", ["id", "from", "to"]);
     check(named(wall.id) && sideOf(wall), "expected a wall between two neighbouring corners");
@@ -105,12 +117,15 @@ function validate(record) {
     fields(opening, "opening", ["id", "level", "kind", "wall", "view", "centre", "width"]);
     check(named(opening.id), "unsupported opening id");
     check(["window", "barn door"].includes(opening.kind), `unsupported kind on ${opening.id}`);
-    list(opening.centre, `${opening.id}.centre`, 2, 2);
+    storey(opening.level, opening.id);
+    length(opening.width, `${opening.id}.width`);
+    for (const value of list(opening.centre, `${opening.id}.centre`, 2, 2)) length(value, `${opening.id}.centre`);
   }
   const ids = [...walls, ...openings.filter((o) => o.level === frame.level)].map((o) => o.id);
   check(new Set(ids).size === ids.length, "duplicate id");
   for (const note of list(basis, "basis", 0, 16)) {
     fields(note, "basis", ["opening", "level", "view", "on", "symbol"], ["from", "to", "parts", "note"]);
+    storey(note.level, "basis");
     check(note.note === undefined || text(note.note), "unsupported note text");
     check(
       openings.some((o) => o.id === note.opening),
@@ -142,7 +157,7 @@ function viewIssues(view, level) {
   if (exact(paper) * view.scale !== exact(written))
     issues.push(`${view.id}: ${paper} on paper at 1:${view.scale} is not the ${written} written there`);
   if (view.mirrored !== false) issues.push(`${view.id}: mirrored view`);
-  if (view.kind !== "legend" && view.level !== level) issues.push(`${view.id}: drawn for storey ${view.level}`);
+  if (view.level !== level) issues.push(`${view.id}: drawn for storey ${view.level}`);
   return issues;
 }
 
@@ -231,7 +246,11 @@ function write(record, rows) {
   const lines = walls.map(
     (w) => `wall id=${w.id} exterior thickness ${shell.thickness} { ${point(w.from)} ${point(w.to)} }`,
   );
-  lines.push(...rows.map((row) => row.statement));
+  // Keep the warning with the plan when it travels without this report. Fixed words only.
+  for (const row of rows) {
+    if (!row.relation) lines.push("# PENDING: traced coordinate only. What the next opening follows is not known.");
+    lines.push(row.statement);
+  }
   if (shell.overhang !== undefined) {
     const ring = Object.keys(sides).map((side) => walls.find((w) => sideOf(w) === side).id);
     lines.push(`roof overhang ${shell.overhang} wall (${ring})`);
@@ -377,7 +396,7 @@ function doorReadings(before, after) {
 function widen(result, width) {
   const { record, source, size } = result;
   const next = { ...size, width: exact(width) };
-  check(next.width >= size.width, "expected a wider room");
+  check(next.width > size.width, "expected a wider room");
   const edited = resize(source, "width", width);
   const before = drawn(source);
   const after = drawn(edited);

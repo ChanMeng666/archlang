@@ -12,7 +12,7 @@ npm run build
 node tools/quantity-review/basis.mjs tools/quantity-review/centred.json tools/quantity-review/from-west.json 25ft
 ```
 
-The third argument is the next room width. The command prints JSON and writes no files. It
+The third argument is the next room width. It must be wider than both records. The command prints JSON and writes no files. It
 exits 1 with a reason for a bad argument or a record it cannot read.
 
 ## Work it out by hand
@@ -28,7 +28,8 @@ the east. The entrance stays 5 ft from the north end of the west wall.
 
 All three plans draw the same SVG at 20 ft. Edit `let width` in any of them to try the next
 size. The third one will redraw with the window at 3048. That is where the coordinate is, not
-an answer about what the designer meant.
+an answer about what the designer meant. A `# PENDING` comment above a pending opening says so
+in the plan itself.
 
 ## What a record carries
 
@@ -55,7 +56,8 @@ has a lookalike.
 | Centred by coordinate | 10 ft is half of 20 ft and no note says so | Pending |
 
 It also stays pending if the legend and detail exchange scales or symbols, the detail is
-mirrored, or a note or opening with the same number comes from another storey. If the plan
+mirrored, or a note or opening with the same number comes from another storey. A legend
+from another storey explains nothing here either. If the plan
 view itself fails its scale, axes or storey check, there is no draft at all.
 
 `unresolved` lists what could not be recovered. For these records that is
@@ -69,7 +71,8 @@ view itself fails its scale, axes or storey check, there is no draft at all.
 
 ## Feet and inches
 
-ArchLang reads a length as whole millimetres. `conversions` keeps the written length beside
+ArchLang reads a length in feet or inches as whole millimetres. A length written in `mm` keeps
+its decimals, so `304.8mm` stays 304.8. `conversions` keeps the written length beside
 the exact value, the value used and the difference.
 
 | Written | Exact mm | Used mm | Residual |
