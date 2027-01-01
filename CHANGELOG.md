@@ -129,6 +129,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `未封闭露台` as outdoors. `主卧带阳台` and `客厅带庭院` are the bedroom and the living room, while
   `带泳池的露台` is still a terrace and `热带庭院` a courtyard. `带顶的露台` has a roof and counts as
   indoors. `2号庭院` and `天井二` count as outdoors, as `2号阳台` and `阳台二` do.
+- **Behaviour change.** `W_ACCESSIBLE_WC_SIDE_WALL` now judges a pan exactly twice the figure wide (1000 mm
+  at the default 500 mm), as its page says. Lint used to leave it out as too wide, so a plan with such a pan
+  and no wall flush with its side can gain a warning and fail `lint --strict`. A wider pan is still left out.
+- The documentation states limits the checks already had. `W_CONNECTOR_AMBIGUOUS` measures from 50 mm inside
+  each jamb, and `W_BOUNDARY_NO_WALL` to the centreline of the wall that ends the run. `W_HOB_UNDER_WINDOW`
+  needs the hob within 30 mm of the wall's face. `W_DIM_INSIDE` leaves out `offset 0` and a line past the room
+  extents. `W_SWING_OBSTRUCTED` counts furniture that only touches the leaf. `W_ROOM_TOO_NARROW` asks 900 mm of
+  a UK hall. An unknown `rail` edge is `E_PARSE`, not `E_OUTDOOR_RAIL`. Rooms are adjacent across up to a fixed
+  200 mm, and "Family Laundry" reads as a living room.
 
 ### Added
 

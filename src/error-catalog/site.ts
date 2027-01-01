@@ -100,9 +100,9 @@ export const SITE_ENTRIES = defineEntries({
     "outdoor deck polygon (0,0) (4000,0) (4000,4000) (0,4000)   # fixed: traced once around",
   ),
   E_OUTDOOR_RAIL: e(
-    "A `rail` clause on something that is not a balcony, or an unknown edge word.",
-    "`rail` names which edges carry a railing, and only a `balcony` has one. Written on any other ground surface it has no meaning — and a clause with no meaning is refused rather than silently dropped, so a plan never draws differently from what it says. The same code covers an edge word outside `top|bottom|left|right|all|none`.",
-    "Delete the clause, or make the surface an `outdoor balcony`. For an unknown word, use one of the six edge words.",
+    "A `rail` clause on something that is not a balcony.",
+    "`rail` names which edges carry a railing, and only a `balcony` has one. Written on any other ground surface it has no meaning — and a clause with no meaning is refused rather than silently dropped, so a plan never draws differently from what it says. An edge word outside `top|bottom|left|right|all|none` is `E_PARSE`, on any surface.",
+    "Delete the clause, or make the surface an `outdoor balcony`.",
     "outdoor deck at (0,0) size 3000x2000 rail all   # error: a deck has no railing",
     "outdoor deck at (0,0) size 3000x2000   # fixed: the clause deleted",
   ),

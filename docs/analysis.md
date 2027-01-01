@@ -160,8 +160,8 @@ backend:
 - **Area** — the shoelace formula. `describe().rooms[].area_m2`, the drawn area label, the
   `schedule rooms` row and Plan JSON's `area` all read that one number.
 - **Adjacency** — two rooms are adjacent when their **boundaries share a run of positive
-  length**: an edge of one and an edge of the other are parallel, no further apart than the
-  tolerance (one partition thickness), and overlap along that direction. This is the same
+  length**: an edge of one and an edge of the other are parallel, no further apart than a
+  fixed 200 mm whatever the walls' thickness, and overlap along that direction. This is the same
   question the rectangle rule asks — a shared corner still does not count — asked of edges
   at any angle, so a trapezoid's sloping party wall joins the room behind it.
 - **Containment** — a door, window or cased opening is attributed to a polygon room by its
@@ -2785,8 +2785,7 @@ partial list replacement or several coordinates edited together can stay undecid
   follow a changed value it reads (`min(W, 2000)`) is still held.
 - **`unexplained`** remains where a position is found by search rather than read from a name:
   a piece placed `flush` measures from the wall behind it, so a thicker wall moves it with no
-  recorded dependency (6 of the 26 single-number overrides of the examples' top-level lets,
-  all in `townhouse.arch`). An element of a `place` whose `at` was edited to a literal is
+  recorded dependency (`--set T=300` on `examples/two-storey.arch`, `--set T=400` on `examples/townhouse.arch`). An element of a `place` whose `at` was edited to a literal is
   `unexplained` too: its own statement did not change.
 - **A wall changes only in its own geometry** (points, arcs, closure, thickness); a door widened
   in it changes the door, not the wall.
@@ -2871,7 +2870,8 @@ door and the only way in reads as the balcony. It reports; it does not read the 
 
 The enclosure rules compare the rooms with the walls. `W_BOUNDARY_NO_WALL` fires when two
 rooms share an edge and more than a doorway's width of it (900 mm) has no wall, door, cased
-opening or fixed counter on it; two rooms that are each kitchen, dining or living are an
+opening or fixed counter on it, measured to where the room edges end (the centreline of a wall
+the rooms are drawn to, not its face); two rooms that are each kitchen, dining or living are an
 open-plan pair and are exempt. The pairs are compared in source order under a count of the
 storey's own (the evaluator's 5,000,000 steps); past it, which hundreds of rooms that overlap
 one another reach, or a storey whose walls, openings and furniture cost that much to index, the
@@ -3189,7 +3189,7 @@ beside the pan holds no rail. Measured as the side-clearance rule measures, hint
 
 Three more read a cooking surface (`stove`, `hob`, `cooktop`; the first two also the hob plate a
 long `island` draws, measured where it is drawn). `W_HOB_UNDER_WINDOW` fires when one
-stands against a window's wall across part of its span (the band the tall-unit rule reads): a
+stands against a window's wall, no more than 30 mm off its face, across part of its span: a
 curtain over the flames, and the reach across the burners to open it. `W_HOB_FRIDGE_GAP` fires when
 a fridge or other tall unit stands inside `hobLandingMm` (305 mm) of the hob's side, the worktop a
 cook lands a pan on. Both read every plan, a café's kitchen as a dwelling's. `W_HOB_NO_LANDING`

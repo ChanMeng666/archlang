@@ -2045,8 +2045,9 @@ which is advisory [`W_ALIAS_MATCH`](error-codes.md) asking you to pin the tag.
 Living and dining rooms classify from their label the same way: "Living", "Living Room" and
 "Lounge" read as `living`, "Dining" as `dining`, and "Kitchen / Living" as `kitchen living`.
 "Family Room" and "Sitting Room" classify through an alias (`W_ALIAS_MATCH` again), and that
-alias yields to any other kind the label names, except dining: "Family Bathroom" is a bath and
-"Family Foyer" an entry, while "Sitting / Dining" is both living and dining.
+alias yields to a bedroom, bath, WC, kitchen, entry, hall or garage the label names: "Family
+Bathroom" is a bath and "Family Foyer" an entry, while "Sitting / Dining" is both living and
+dining. It does not yield to the second list below: "Family Laundry" and "Family Store" are `living`.
 
 A label none of those words classifies falls back to a second list: "Store", "Storage",
 "Closet", "Wardrobe", "Pantry" and "Larder" read as `storage`, "Office" and "Study" as `office`,
