@@ -127,7 +127,7 @@ import {
 import { sectorIntersectsRect } from "./geometry/swing-overlap.js";
 import { vecInCone } from "./geometry/swing-pair.js";
 import { costedOverlapIndex } from "./geometry/grid-index.js";
-import { pointInPolygon } from "./geometry/polygon.js";
+import { pointInPolygon, VERTEX_EPS } from "./geometry/polygon.js";
 import { DEFAULT_RULESET, LINT_RULES, lint } from "./lint.js";
 import { type BuildingContext, buildLintContext, type LintContext } from "./lint/context.js";
 import { canonicalFixture } from "./elements/fixture-families.js";
@@ -165,8 +165,8 @@ import { voidPieces } from "./elements/void.js";
 import { pushAll } from "./many.js";
 import { echoName, nameOrId } from "./element-name.js";
 
-/** Intrusion (mm) past which a piece counts as colliding with a wall — mirrors lint. */
-const SLACK_MM = 30;
+/** Intrusion (mm) past which a piece counts as colliding with a wall — mirrors lint, its float tolerance included. */
+const SLACK_MM = 30 + VERTEX_EPS;
 /** How far (mm) a floating fixture may be from a wall and still be auto-snapped to it. */
 const MAX_SNAP_MM = 1200;
 /** Nesting depth the statement scan walks (matches resolve's component-depth cap). */

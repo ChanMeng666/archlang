@@ -9,6 +9,7 @@ import { isCorner } from "../corner-nib.js";
 import type { WallSegment } from "../geometry.js";
 import { arcLength } from "../geometry/arc.js";
 import { arcOpeningVoid } from "../geometry/arc-opening.js";
+import { VERTEX_EPS } from "../geometry/polygon.js";
 import type { RDoor } from "../ir.js";
 
 /**
@@ -28,7 +29,7 @@ export function tightestCorner(
   let worst: { have: number; corner: Point } | null = null;
   for (const end of ["a", "b"] as const) {
     const have = Math.max(0, end === "a" ? runs.toA : runs.toB);
-    if (have >= need) continue;
+    if (have >= need - VERTEX_EPS) continue;
     if (!isCorner(seg, end, wallSegs, ownRun)) continue;
     if (!worst || have < worst.have) worst = { have, corner: seg[end] };
   }

@@ -182,6 +182,10 @@ function floorOrWall(ctx: LintContext): (p: Point) => boolean {
  *    `for` share an `offset` expression, so no bump can separate them; flagging them
  *    would offer a fix that does not fix.
  *
+ * Each statement is reported once per placement, over one dimension it collides with
+ * ({@link overlapTree}), so a group drawn over each other gets one report fewer than it has
+ * members, in whatever order the statements are written.
+ *
  * A zero-offset dim is skipped for the same reason `dimInside` skips it — it sits ON its
  * measured segment by contract (the canonical wall-thickness call-out), and a bump would
  * have no side to move to. `dims auto` chains are synthesized at scene-build, never enter
@@ -222,7 +226,7 @@ export const dimOverlap: LintRule = {
       Math.abs(a.mid.y - b.mid.y) <= a.halfY + b.halfY + slack;
     const meet = (a: Band, b: Band): boolean => near(a, b) && parallel(a, b) && collide(a, b, back, fore);
     const out: Diagnostic[] = [];
-    const seen = new Set<string>();
+    const tree = overlapTree();
     // A single edit moves every copy, even across placements. Count the zero-offset
     // and degenerate copies too: if one does not need the edit, it cannot be shared.
     const drawnBy = byStatement(dims, dimKey);
@@ -268,45 +272,46 @@ export const dimOverlap: LintRule = {
         const later = a.rank > b.rank || (a.rank === b.rank && a.span.start > b.span.start) ? a : b;
         const other = later === b ? a : b;
         if (!over.has(later.dm)) over.set(later.dm, other);
-        if (seen.has(later.report)) continue;
-        seen.add(later.report);
-        // Every offset below is quoted or written in its statement's OWN source. A frame
-        // that reflects negated `offset` on the way into plan space (`dim.transform`), so
-        // the source value is the plan value times det(g); a turn leaves it alone. At root
-        // the sign is 1, and `1 * x` is `x` exactly.
-        const sLater = offsetSign(ctx, later.dm);
-        const sOther = offsetSign(ctx, other.dm);
-        const proposed =
-          sLater === null ? null : shared(later) ? retier(later, other, size, sLater) : freeTier(later, other, sLater);
-        const newOffset =
-          typeof proposed === "number" && proposed !== 0 && Math.abs(proposed) <= MODEL_RANGE_MM ? proposed : null;
-        const d: Diagnostic = {
-          severity: "warning",
-          code: "W_DIM_OVERLAP",
-          ...ctx.at(later.dm, undefined, other.dm.id),
-          message: `The dimension from ${pointWords(later.dm.from)} to ${pointWords(later.dm.to)} is drawn over the one from ${pointWords(other.dm.from)} to ${pointWords(other.dm.to)} — both land in the same chain tier (\`offset ${fmt2((sLater ?? 1) * later.dm.offset)}\` and \`offset ${fmt2((sOther ?? 1) * other.dm.offset)}\`), so their lines and texts collide.`,
-          hints: [
-            proposed === "budget"
-              ? cutShort
-              : newOffset === null
-                ? "No free tier was verified. Move the dimension to a clear margin or change its endpoints."
-                : `Move one of them out a tier — \`offset ${fmt2(newOffset)}\` clears the other's line and text.`,
-          ],
-          // Offered only when the colliding dim was written in the diagnostic's own source, and
-          // measured where it was written (`ctx.at` names its `file`, `RelatedSpan.file`).
-          ...(later.dm._file === other.dm._file
-            ? { relatedSpans: [{ ...ctx.at(other.dm), span: other.span, message: "overlaps this dimension" }] }
-            : {}),
-          ...(newOffset === null ? {} : fixesFrom(dimBumpFix(later.dm, newOffset))),
-        };
-        out.push(d);
-        if (d.fixes && shared(later)) {
-          const group = bumps.get(later.key);
-          if (!group) bumps.set(later.key, { offset: newOffset, reports: [d] });
-          else {
-            if (group.offset !== newOffset) group.offset = null;
-            group.reports.push(d);
-          }
+        tree.add(later, other);
+      }
+    }
+    for (const { later, other } of tree.reports(over)) {
+      // Every offset below is quoted or written in its statement's OWN source. A frame
+      // that reflects negated `offset` on the way into plan space (`dim.transform`), so
+      // the source value is the plan value times det(g); a turn leaves it alone. At root
+      // the sign is 1, and `1 * x` is `x` exactly.
+      const sLater = offsetSign(ctx, later.dm);
+      const sOther = offsetSign(ctx, other.dm);
+      const proposed =
+        sLater === null ? null : shared(later) ? retier(later, other, size, sLater) : freeTier(later, other, sLater);
+      const newOffset =
+        typeof proposed === "number" && proposed !== 0 && Math.abs(proposed) <= MODEL_RANGE_MM ? proposed : null;
+      const d: Diagnostic = {
+        severity: "warning",
+        code: "W_DIM_OVERLAP",
+        ...ctx.at(later.dm, undefined, other.dm.id),
+        message: `The dimension from ${pointWords(later.dm.from)} to ${pointWords(later.dm.to)} is drawn over the one from ${pointWords(other.dm.from)} to ${pointWords(other.dm.to)} — both land in the same chain tier (\`offset ${fmt2((sLater ?? 1) * later.dm.offset)}\` and \`offset ${fmt2((sOther ?? 1) * other.dm.offset)}\`), so their lines and texts collide.`,
+        hints: [
+          proposed === "budget"
+            ? cutShort
+            : newOffset === null
+              ? "No free tier was verified. Move the dimension to a clear margin or change its endpoints."
+              : `Move one of them out a tier — \`offset ${fmt2(newOffset)}\` clears the other's line and text.`,
+        ],
+        // Offered only when the colliding dim was written in the diagnostic's own source, and
+        // measured where it was written (`ctx.at` names its `file`, `RelatedSpan.file`).
+        ...(later.dm._file === other.dm._file
+          ? { relatedSpans: [{ ...ctx.at(other.dm), span: other.span, message: "overlaps this dimension" }] }
+          : {}),
+        ...(newOffset === null ? {} : fixesFrom(dimBumpFix(later.dm, newOffset))),
+      };
+      out.push(d);
+      if (d.fixes && shared(later)) {
+        const group = bumps.get(later.key);
+        if (!group) bumps.set(later.key, { offset: newOffset, reports: [d] });
+        else {
+          if (group.offset !== newOffset) group.offset = null;
+          group.reports.push(d);
         }
       }
     }
@@ -577,6 +582,84 @@ const pointWords = (p: Point): string => `(${fmt2(p.x)}, ${fmt2(p.y)})`;
  *  collapses to a zero-length placeholder). */
 function hasDrawnBand(dm: RDim): boolean {
   return !!dm.span && dm.offset !== 0 && length(sub(dm.to, dm.from)) > 0;
+}
+
+/** A dimension and the one it is reported over. */
+interface Overlap {
+  later: Band;
+  other: Band;
+}
+
+/** Does `a`'s statement stand before `b`'s in the order the rule reads them? */
+const before = (a: Band, b: Band): boolean => a.rank < b.rank || (a.rank === b.rank && a.span.start < b.span.start);
+
+/**
+ * Which collisions the rule reports. Each statement is first reported over the earliest one it
+ * meets that is written before it. Where that joins a whole group of colliding dimensions it is all
+ * there is. Statements written in another order can leave a group in parts, each with a first member
+ * nothing names (A and C, then B drawn over both): a collision between two parts then joins
+ * them, and every statement but the group's first is reported over its neighbour on the way to it. So
+ * a group of `n` always gets `n - 1` reports, and never one per pair.
+ *
+ * Holds at most one collision per statement beyond the first reports: one between two statements
+ * the held ones already join adds nothing.
+ */
+function overlapTree(): { add(later: Band, other: Band): void; reports(over: Map<RDim, Band>): Iterable<Overlap> } {
+  /** What each statement is reported over, in the order the collisions were met. */
+  const found = new Map<string, Overlap>();
+  const spare: Overlap[] = [];
+  const held = unionOf();
+  return {
+    add(later, other) {
+      if (!found.has(later.report)) found.set(later.report, { later, other });
+      else if (held.join(later.report, other.report)) spare.push({ later, other });
+    },
+    reports(over) {
+      const joined = unionOf();
+      for (const { later, other } of found.values()) joined.join(later.report, other.report);
+      for (const { later, other } of spare) {
+        if (!joined.join(later.report, other.report)) continue;
+        // Keep the part whose first member comes first. Turn the other part's reports round, from the
+        // dimension that meets it back to that part's own first member.
+        const path = (b: Band): Overlap[] => {
+          const out: Overlap[] = [];
+          for (let o = found.get(b.report); o; o = found.get(o.other.report)) out.push(o);
+          return out;
+        };
+        const [p, q] = [path(later), path(other)];
+        const turnOther = before(p.at(-1)?.other ?? later, q.at(-1)?.other ?? other);
+        const put = (o: Overlap): void => {
+          found.set(o.later.report, o);
+          over.set(o.later.dm, o.other);
+        };
+        put(turnOther ? { later: other, other: later } : { later, other });
+        for (const o of turnOther ? q : p) put({ later: o.other, other: o.later });
+      }
+      return found.values();
+    },
+  };
+}
+
+/** Which keys are joined: `join` answers whether it joined two that were apart. */
+function unionOf(): { join(a: string, b: string): boolean } {
+  const up = new Map<string, string>();
+  const root = (k: string): string => {
+    let at = k;
+    for (let next = up.get(at); next !== undefined; next = up.get(at)) {
+      const past = up.get(next);
+      if (past !== undefined) up.set(at, past);
+      at = next;
+    }
+    return at;
+  };
+  return {
+    join(a, b) {
+      const [p, q] = [root(a), root(b)];
+      if (p === q) return false;
+      up.set(p, q);
+      return true;
+    },
+  };
 }
 
 /** Float noise on how far a dimension moves, mm. */

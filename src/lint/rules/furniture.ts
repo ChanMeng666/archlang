@@ -612,7 +612,7 @@ export const furnitureWallCollision: LintRule = {
       let depth = 0;
       for (const s of wallSegs) {
         const d = wallIntrusionDepth(fr, s, wallOpenings, chargeSteps);
-        if (d > WALL_COLLISION_SLACK_MM) {
+        if (d > WALL_COLLISION_SLACK_MM + VERTEX_EPS) {
           hit = s;
           depth = d;
           break;

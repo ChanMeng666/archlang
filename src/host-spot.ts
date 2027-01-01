@@ -139,7 +139,7 @@ function straightRun(host: WallSegment, segs: readonly WallSegment[], voided: Re
  * Every stretch of `host` an opening keeps out of: past its ends, each wall meeting its straight run
  * with the nib a jamb needs beside it, for a door the corner nib of `W_DOOR_NEAR_CORNER`, and each
  * opening of `others` with a mullion's width. `panel` is what the opening itself slides into past its
- * jambs: wall of `host` with no opening in it. Reads each of `segs` at most seven times and each of
+ * jambs: wall of its straight run with no opening in it. Reads each of `segs` at most seven times and each of
  * `others` once: the caller charges for them.
  */
 export function keepOuts(
@@ -156,11 +156,12 @@ export function keepOuts(
   const inner = host.arc ? 1 - host.thickness / (2 * host.arc.r) : 1;
   const scale = chord ? inner : 1;
   const need = requiredOpeningNib(host.thickness) / scale;
-  const out: Stretch[] = [
-    { lo: -Infinity, hi: panel.a },
-    { lo: len - panel.b, hi: Infinity },
-  ];
   const { run, offset, owns } = straightRun(host, segs, voided);
+  // The opening stands on `host`; its panel may slide on along the straight run.
+  const out: Stretch[] = [
+    { lo: -Infinity, hi: Math.max(0, panel.a - offset) },
+    { lo: Math.min(len, segmentLength(run) - offset - panel.b), hi: Infinity },
+  ];
   for (const j of standingJunctionSpans(run, segs, voided))
     if (!owns(j.wall)) {
       const pad = need + ((j.hi - j.lo) * (1 / scale - 1)) / 2;

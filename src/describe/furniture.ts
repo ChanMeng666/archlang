@@ -10,7 +10,8 @@
 import { CLEAR_ZONES } from "../ast.js";
 import type { RColumn, RDoor, RFurniture, RWall as RWallFact } from "../ir.js";
 import { type DeclaredWorld, clearWorldOf, measureClear } from "../furniture-relation.js";
-import { RING_READS_PER_STEP } from "../geometry/polygon.js";
+import { RING_READS_PER_STEP, VERTEX_EPS } from "../geometry/polygon.js";
+import { atDblDig, fmt3 } from "../num-format.js";
 import type { PlanSteps } from "../lint/plan-steps.js";
 import { type StoreyAllowance, pairAllowance, storeyAllowance } from "../lint/storey-allowance.js";
 import type { ClearFact, FurnitureSummary } from "./types.js";
@@ -99,6 +100,13 @@ function allowedIds(
   return { ...(allowed.length ? { allowed } : {}), ...(omitted ? { allowed_omitted: omitted } : {}) };
 }
 
+/** A measured depth to 0.001 mm, as the sheet writes a computed length: the same number wherever
+ *  the plan stands. A real shortfall too small to show that way keeps its digits, so it never reads as met. */
+function depthFact(measured: number, declared: number): number {
+  const shown = Number(fmt3(measured));
+  return shown >= declared && measured < declared - VERTEX_EPS ? atDblDig(measured) : shown;
+}
+
 /** The declared clear zones of one piece, each with its measured free depth (ADR 0029 §4). */
 function clearFacts(
   f: RFurniture,
@@ -121,7 +129,7 @@ function clearFacts(
     const { measured, columnsOmitted } = depth;
     out[zone] = {
       declared,
-      measured,
+      measured: depthFact(measured, declared),
       ...(passed ? allowedIds(world.furniture, passed, measured, lists) : {}),
       ...(columnsOmitted ? { columns_omitted: columnsOmitted } : {}),
     };

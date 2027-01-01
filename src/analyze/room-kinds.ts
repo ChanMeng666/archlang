@@ -87,9 +87,12 @@ export function roomsAdjacent(a: RoomBox, b: RoomBox, tol: number): boolean {
     }
     return false;
   }
-  const vTouch = Math.abs(a.x + a.w - b.x) <= tol || Math.abs(b.x + b.w - a.x) <= tol;
+  // Any side of one against a parallel side of the other, as the rings above are read: two rooms
+  // that overlap and share the line of one wall have a length of boundary in common.
+  const near = (p: number, q: number): boolean => Math.abs(p - q) <= tol;
+  const vTouch = near(a.x + a.w, b.x) || near(b.x + b.w, a.x) || near(a.x, b.x) || near(a.x + a.w, b.x + b.w);
   if (vTouch && overlap1d(a.y, a.y + a.h, b.y, b.y + b.h) > rounding) return true;
-  const hTouch = Math.abs(a.y + a.h - b.y) <= tol || Math.abs(b.y + b.h - a.y) <= tol;
+  const hTouch = near(a.y + a.h, b.y) || near(b.y + b.h, a.y) || near(a.y, b.y) || near(a.y + a.h, b.y + b.h);
   if (hTouch && overlap1d(a.x, a.x + a.w, b.x, b.x + b.w) > rounding) return true;
   return false;
 }

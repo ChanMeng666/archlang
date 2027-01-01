@@ -20,7 +20,15 @@ import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { fixesFrom } from "../../fix-producers.js";
 import { doorHingeFlipFix, pocketRunFix } from "../../lint-fix-producers.js";
-import { doorLeaves, doorSwing, mixedJambs, type DoorLike, type DoorSwing, wallFaceProbes } from "../../geometry.js";
+import {
+  doorLeaves,
+  doorSwing,
+  mixedJambs,
+  type DoorLike,
+  type DoorSwing,
+  wallFaceProbes,
+  type WallSegment,
+} from "../../geometry.js";
 import { VERTEX_EPS } from "../../geometry/polygon.js";
 import {
   sectorIntersectsRect,
@@ -45,7 +53,7 @@ import { approachGapMm, deficitMm, distPointToRect, mm, shortfall } from "../mea
 import { fmt2, fmt3, fmtMessage, fmtWritten } from "../../num-format.js";
 import { cite } from "../rule-ref.js";
 import { tightestCorner } from "../door-nib.js";
-import { inLineRunOf } from "../in-line-run.js";
+import { type InLineView, inLineRunOf } from "../in-line-run.js";
 import { POCKET_RUN_DEFAULTS, pocketRunNeed } from "../../opening-junctions.js";
 import { approachColumns, type ColumnHit, leafColumns } from "../standing-columns.js";
 import { sameStanding } from "../run-standing.js";
@@ -1190,12 +1198,14 @@ const roomParkedIn = (
 function pocketFits(ctx: LintContext, d: RDoor): boolean {
   const seg = d.host;
   if (!seg) return false;
-  const openings = ctx.ir.walls.find((w) => w.id === seg.wallId)?.openings ?? [];
-  return (
-    pocketRunMm(d, seg, openings, d.slide === "right" ? "right" : "left") >=
-    pocketRunNeed(d.width, ctx.rules.pocketRunClearanceMm)
+  return panelFits(
+    pocketRunMm(ctx, d, seg, d.slide === "right" ? "right" : "left"),
+    pocketRunNeed(d.width, ctx.rules.pocketRunClearanceMm),
   );
 }
+
+/** Is a clear run of `have` enough? A run exactly as long as needed is, wherever the plan stands. */
+const panelFits = (have: number, need: number): boolean => have >= need - VERTEX_EPS;
 
 /** A run just shy of fitting must not read as a whole millimetre short, or as a fit. */
 function pocketDeficit(need: number, have: number) {
@@ -1214,9 +1224,11 @@ function pocketDeficit(need: number, have: number) {
  *
  * The panel disappears into a cavity inside the host wall, so the wall must continue
  * past the slide-side jamb by at least the door's own width plus end clearance. The run
- * is measured from that jamb, along the slide direction, to the end of the HOST SEGMENT
- * (a panel does not turn a corner) — and is then truncated at the near edge of any other
- * opening that falls inside it, because a panel cannot slide through a window either.
+ * is measured from that jamb, along the slide direction, to the end of the wall's STRAIGHT RUN
+ * (`src/lint/in-line-run.ts`, as the other opening rules read it: an in-line vertex, or a joint
+ * where another wall of the same thickness carries the line on, is no end, and a panel does not
+ * turn a corner) — and is then truncated at the near edge of any other opening of the run that
+ * falls inside it, because a panel cannot slide through a window either.
  * That truncation is the one thing this rule does that the reference it is modelled on
  * (planscript-rust `pocket_door_wall_run`, which counts wall length alone) does not.
  *
@@ -1241,7 +1253,7 @@ export const pocketRun: LintRule = {
   stage: "openings",
   codes: ["W_POCKET_RUN"],
   check(ctx: LintContext): Diagnostic[] {
-    const { doors, ir, rules, at, skip } = ctx;
+    const { doors, rules, at, skip } = ctx;
     const out: Diagnostic[] = [];
     for (const d of doors) {
       if (d.doorKind !== "pocket") continue;
@@ -1251,8 +1263,6 @@ export const pocketRun: LintRule = {
         skip("unsupported-host-geometry");
         continue;
       }
-      const wall = ir.walls.find((w) => w.id === seg.wallId);
-      const openings = wall ? wall.openings : [];
       // A `slide both` pair (card RM9.144) runs a leaf of `width/2` past EACH jamb: one warning per
       // short side, naming it, and no reversal fix, since both sides are needed.
       const pair = d.slide === "both";
@@ -1261,12 +1271,12 @@ export const pocketRun: LintRule = {
       for (const side of pair
         ? (["left", "right"] as const)
         : [d.slide === "right" ? ("right" as const) : ("left" as const)]) {
-        const have = pocketRunMm(d, seg, openings, side);
-        if (have >= need) continue;
+        const have = pocketRunMm(ctx, d, seg, side);
+        if (panelFits(have, need)) continue;
         // Only offer the reverse when it is PROVED to work — never as a guess.
         const reversed = side === "left" ? "right" : "left";
-        const reverse = pair ? 0 : pocketRunMm(d, seg, openings, reversed);
-        const reverseFits = !pair && reverse >= need;
+        const reverse = pair ? 0 : pocketRunMm(ctx, d, seg, reversed);
+        const reverseFits = !pair && panelFits(reverse, need);
         const run = pocketDeficit(need, have);
         const move = "Or move the door along its wall (`on <wall> at <pos>`) so the pocket lands on solid wall.";
         const lengthen = "Or lengthen the wall past the jamb by the shortfall.";
@@ -1301,41 +1311,54 @@ export const pocketRun: LintRule = {
   },
 };
 
+/** The openings in the walls of each straight run, read once per run: the run's own list of
+ *  segments ({@link InLineView}) is one array for all its members. */
+const RUN_OPENINGS = new WeakMap<InLineView["members"], readonly ROpeningOnWall[]>();
+type ROpeningOnWall = LintContext["ir"]["walls"][number]["openings"][number];
+
+function runOpenings(ctx: LintContext, { members }: InLineView): readonly ROpeningOnWall[] {
+  let found = RUN_OPENINGS.get(members);
+  if (!found) {
+    const ids = new Set(members.map((s) => s.wallId));
+    found = ctx.ir.walls.filter((w) => ids.has(w.id)).flatMap((w) => w.openings);
+    RUN_OPENINGS.set(members, found);
+  }
+  return found;
+}
+
 /**
- * Clear wall (mm) a pocket panel has to slide into: from the `side` jamb, along the
- * host segment, to whichever comes first — the end of the segment, or the near edge of
- * another opening on the same wall. Never negative.
+ * Clear wall (mm) a pocket panel has to slide into: from the `side` jamb, along the host's
+ * straight run ({@link inLineRunOf}), to whichever comes first — the end of the run, or the
+ * near edge of another opening on it. Never negative.
  *
  * Signed-projection arithmetic along the wall direction, so it is orientation-agnostic:
  * ArchLang's y-down convention (the reference is y-up) inverts nothing here, and none of
  * that project's handed outside-normal machinery is needed, because a slide direction is
  * defined along traversal — exactly as `hinge` is — not against an outward face.
  */
-function pocketRunMm(
-  d: RDoor,
-  seg: { a: { x: number; y: number }; b: { x: number; y: number }; thickness: number },
-  openings: ReadonlyArray<{ at: { x: number; y: number }; width: number }>,
-  side: "left" | "right",
-): number {
-  const vx = seg.b.x - seg.a.x;
-  const vy = seg.b.y - seg.a.y;
+function pocketRunMm(ctx: LintContext, d: RDoor, seg: WallSegment, side: "left" | "right"): number {
+  const view = inLineRunOf(ctx, seg);
+  const { a, b, thickness } = view.run;
+  const vx = b.x - a.x;
+  const vy = b.y - a.y;
   const len = Math.hypot(vx, vy);
   if (len === 0) return 0;
   const ux = vx / len;
   const uy = vy / len;
-  // +1 slides toward the segment's end, -1 toward its start — the same reading of
-  // `left`/`right` the renderer and `hinge` use.
+  // +1 slides toward the run's end, -1 toward its start — the same reading of
+  // `left`/`right` the renderer and `hinge` use (the run keeps the host's direction).
   const sd = side === "right" ? 1 : -1;
   const jx = d.at.x + ux * sd * (d.width / 2);
   const jy = d.at.y + uy * sd * (d.width / 2);
   const reach = (px: number, py: number): number => ((px - jx) * ux + (py - jy) * uy) * sd;
-  let run = Math.max(0, sd > 0 ? reach(seg.b.x, seg.b.y) : reach(seg.a.x, seg.a.y));
-  for (const o of openings) {
-    // The door itself, and anything on a different segment of the same polyline.
-    const perp = Math.abs((o.at.x - seg.a.x) * uy - (o.at.y - seg.a.y) * ux);
-    if (perp > Math.max(seg.thickness, 1)) continue;
+  let run = Math.max(0, sd > 0 ? reach(b.x, b.y) : reach(a.x, a.y));
+  for (const o of runOpenings(ctx, view)) {
+    // Anything on a segment that is not on this line.
+    const perp = Math.abs((o.at.x - a.x) * uy - (o.at.y - a.y) * ux);
+    if (perp > Math.max(thickness, 1)) continue;
     const near = reach(o.at.x, o.at.y) - o.width / 2;
-    if (near <= 0) continue; // behind the jamb, or the door's own opening
+    // Behind the jamb, or the door's own opening. One that starts at the jamb itself leaves no run.
+    if (near < -VERTEX_EPS) continue;
     run = Math.min(run, near);
   }
   return Math.max(0, run);

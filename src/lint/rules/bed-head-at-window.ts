@@ -8,6 +8,7 @@ import { fmtWritten } from "../../num-format.js";
 import { bedHead, windowBehindHead } from "../clearance-measure.js";
 import type { LintRule } from "../context.js";
 import { meteredFixtureCheck } from "../fixture-paste.js";
+import { pasted } from "../measure.js";
 import { PAIR_WARNING_STEPS, pairReads } from "../pair-steps.js";
 import { cite } from "../rule-ref.js";
 import { pairAllowance } from "../storey-allowance.js";
@@ -62,7 +63,7 @@ export const bedHeadAtWindow: LintRule = {
             severity: "warning",
             code: "W_BED_HEAD_AT_WINDOW",
             ...ctx.at(f),
-            message: `The head of the bed${where} overlaps ${fmtWritten(covered)} mm of a ${fmtWritten(w.width)} mm window with a sill ${fmtWritten(w.sill)} mm above the floor.`,
+            message: `The head of the bed${where} overlaps ${pasted(covered)} mm of a ${fmtWritten(w.width)} mm window with a sill ${fmtWritten(w.sill)} mm above the floor.`,
             hints: offer(fallback, () => {
               if (!slide) {
                 chargeSteps(ctx.rooms.length);

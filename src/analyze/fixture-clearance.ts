@@ -7,6 +7,7 @@ import type { Point } from "../ast.js";
 import { distPointToWallSegment, segmentsOfWall, type WallLike, type WallSegment } from "../geometry.js";
 import type { BBox } from "../geometry/rect.js";
 import type { Arc } from "../geometry/arc.js";
+import { VERTEX_EPS } from "../geometry/polygon.js";
 import { backEdgeForRotate, RECT_EDGES } from "../fixture-orientation.js";
 import { wallBackedEdges } from "../fixture-backing.js";
 import { isWetRoom } from "./room-uses.js";
@@ -96,7 +97,7 @@ export function isAgainstWall(
   let any = 0;
   for (const s of segs) {
     if (!s.arc) continue;
-    const near = (at: Point, by: number): boolean => distPointToWallSegment(at, s) - s.thickness / 2 <= by;
+    const near = (at: Point, by: number): boolean => distPointToWallSegment(at, s) - s.thickness / 2 <= by + VERTEX_EPS;
     const has = (near(p, tol) ? 1 : 0) | (near(q, tol) ? 2 : 0) | (near(middle, 2 * tol) ? 4 : 0);
     if (has === 7) return true;
     if (has > 0) close.push({ arc: s.arc, has });

@@ -146,7 +146,7 @@ export function wallIntrusionDepth(fr: BBox, s: WallSegment, openings: Cut[], pa
   const [fdLo, fdHi] = rectSpan(fr, f.d);
   const lo = Math.max(fdLo, f.lo);
   const hi = Math.min(fdHi, f.hi);
-  if (hi - lo <= 1) return 0;
+  if (hi - lo <= 1 + VERTEX_EPS) return 0;
   if (!bandMeetsRectOnPlanAxes(fr, s, f, half)) return 0;
   // Subtract opening spans that lie on this segment's line, measured along the run.
   pay?.(openings.length);
@@ -285,7 +285,7 @@ function depthInArc(fr: BBox, arc: Arc, thickness: number, openings: Cut[], pay?
   );
   if (!cuts && hit.runs.length === 1) {
     const [lo, hi] = hit.runs[0]!;
-    return hi - lo > 1 ? hit.depth : 0;
+    return hi - lo > 1 + VERTEX_EPS ? hit.depth : 0;
   }
   const { center, r } = arc;
   const sign = Math.sign(arc.sweep);
@@ -344,7 +344,7 @@ function depthInArc(fr: BBox, arc: Arc, thickness: number, openings: Cut[], pay?
   let deepest = 0;
   let from = 0;
   const finish = (end: number) => {
-    if (end - from > 1) deepest = Math.max(deepest, high - low);
+    if (end - from > 1 + VERTEX_EPS) deepest = Math.max(deepest, high - low);
     low = outer;
     high = inner;
   };
@@ -400,7 +400,7 @@ function solidRemains(lo: number, hi: number, voids: Array<[number, number]>, pa
   for (let i = 0; i < cuts.length - 1; i++) {
     const mid = (cuts[i]! + cuts[i + 1]!) / 2;
     const len = cuts[i + 1]! - cuts[i]!;
-    if (len <= 1) continue;
+    if (len <= 1 + VERTEX_EPS) continue;
     const inVoid = voids.some(([a, b]) => {
       pay?.(1);
       return mid > a && mid < b;
@@ -431,7 +431,7 @@ export type WallIntrusion = { depth: number } & ({ axis: "x" | "y"; center: numb
 export function wallIntrusion(fr: BBox, s: { a: Point; b: Point; thickness: number; arc?: Arc }): WallIntrusion | null {
   if (s.arc) {
     const hit = arcBandIntrusion(fr, s.arc, s.thickness);
-    return hit?.runs.some(([lo, hi]) => hi - lo > 1) ? { depth: hit.depth, axis: null } : null;
+    return hit?.runs.some(([lo, hi]) => hi - lo > 1 + VERTEX_EPS) ? { depth: hit.depth, axis: null } : null;
   }
   const f = segmentFrame(s);
   if (!f) return null;
@@ -441,7 +441,7 @@ export function wallIntrusion(fr: BBox, s: { a: Point; b: Point; thickness: numb
   const [fdLo, fdHi] = rectSpan(fr, f.d);
   const lo = Math.max(fdLo, f.lo);
   const hi = Math.min(fdHi, f.hi);
-  if (band <= 0 || hi - lo <= 1) return null;
+  if (band <= 0 || hi - lo <= 1 + VERTEX_EPS) return null;
   if (!bandMeetsRectOnPlanAxes(fr, s, f, h2)) return null;
   if (s.a.y === s.b.y) return { depth: band, axis: "y", center: s.a.y };
   if (s.a.x === s.b.x) return { depth: band, axis: "x", center: s.a.x };

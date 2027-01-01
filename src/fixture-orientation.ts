@@ -220,7 +220,7 @@ function backingScan(
     if (s.arc) continue;
     const isH = Math.abs(s.a.y - s.b.y) < VERTEX_EPS;
     const isV = Math.abs(s.a.x - s.b.x) < VERTEX_EPS;
-    const reach = wallReach(s.thickness, tol);
+    const reach = wallReach(s.thickness, tol) + VERTEX_EPS;
     let slo: number;
     let shi: number;
     if (e.axis === "h") {
@@ -233,12 +233,12 @@ function backingScan(
       shi = Math.max(s.a.y, s.b.y);
     }
     const ov = overlap1d(slo, shi, e.lo, e.hi);
-    if (ov <= 0) continue;
+    if (ov <= VERTEX_EPS) continue;
     covered.push([Math.max(slo, e.lo), Math.min(shi, e.hi)]);
     all.push(s);
     if (!best || ov > best.overlap) best = { seg: s, overlap: ov };
   }
-  if (!best || mergedLength(covered) < len * 0.5) return null;
+  if (!best || mergedLength(covered) < len * 0.5 - VERTEX_EPS) return null;
   return { all, best: best.seg };
 }
 

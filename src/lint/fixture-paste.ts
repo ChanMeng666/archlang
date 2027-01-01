@@ -830,7 +830,7 @@ export function placementClear(
     return false;
   }
   for (const s of ctx.wallSegs) {
-    if (wallIntrusionDepth(fr, s, ctx.wallOpenings, pay) > WALL_COLLISION_SLACK_MM) return false;
+    if (wallIntrusionDepth(fr, s, ctx.wallOpenings, pay) > WALL_COLLISION_SLACK_MM + VERTEX_EPS) return false;
   }
   pay?.(ctx.furniture.length);
   const others = ctx.furniture.filter((f) => f !== self && !liesUnder(category, f.category));

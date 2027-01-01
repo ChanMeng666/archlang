@@ -115,13 +115,16 @@ export interface Adjacency {
  * fewer pairs, so the lists are the same strings in the same order
  * (`test/room-adjacency-oracle.test.ts`).
  *
- * A pair the predicate can accept is never skipped. Two rectangles touch only when one's
- * edge coordinate (`x`, `x + w`, `y`, `y + h`) lies within `tol` of the facing edge of the
+ * A pair the predicate can accept is never skipped. Two rectangles side by side touch only when
+ * one's edge coordinate (`x`, `x + w`, `y`, `y + h`) lies within `tol` of the facing edge of the
  * other, so each rectangle asks four sorted key lists for the keys within `tol` of its own,
- * widened by far more than the rounding of `|a − b| <= tol`. A pair with a polygon (or
+ * widened by far more than the rounding of `|a − b| <= tol`. Two that overlap can instead have
+ * the SAME side in common (both tops on one line): those are read from the rectangles whose extent
+ * on one axis reaches this one's ({@link spanIndex}). A pair with a polygon (or
  * circle) side touches only along a shared run of edges, so their ring bounds, widened by
  * `tol` and far more than the slope and rounding allowance of `roomsAdjacent`, intersect.
- * 5,000 coincident rectangles share no edge, so they ask for no pair at all.
+ * A pile of coincident rectangles shares every edge, so each of its pairs is asked and paid for
+ * as a pair of rings is.
  *
  * A non-finite or negative `tol`, or a non-finite coordinate, takes the definition.
  */
@@ -204,9 +207,15 @@ function adjacencyRows(
   const top = keyed((b) => b.y);
   const bottom = keyed((b) => b.y + b.h);
 
+  const across = spanIndex(rects, minX, maxX);
+  const down = spanIndex(rects, minY, maxY);
+  /** Can the two have the same side on one line? Widened as the key windows are. */
+  const alike = (p: number, q: number): boolean => Math.abs(p - q) <= tol + (Math.abs(p) + tol) * 2 ** -40;
+
   const seen = new Int32Array(n).fill(-1);
   for (let i = 0; i < n; i++) {
     const cand: number[] = [];
+    let beside = -1;
     const take = (j: number): void => {
       if (seen[j] !== i) {
         seen[j] = i;
@@ -239,13 +248,30 @@ function adjacencyRows(
       };
       const lists = [left, right, top, bottom];
       const wins = [window(left, b.x + b.w), window(right, b.x), window(top, b.y + b.h), window(bottom, b.y)];
-      charge(rings.length + wins.reduce((t, [a, z]) => t + Math.max(0, z - a), 0), 0);
+      // The rectangles that can overlap this one, by whichever axis leaves fewer to read.
+      const [x, y] = [
+        across(minX[i]! - ringMargin, maxX[i]! + ringMargin),
+        down(minY[i]! - ringMargin, maxY[i]! + ringMargin),
+      ];
+      const over = x.to - x.from <= y.to - y.from ? x : y;
+      const reads = Math.max(0, over.to - over.from - FREE_SPAN_READS);
+      charge(rings.length + reads + wins.reduce((t, [a, z]) => t + Math.max(0, z - a), 0), 0);
       wins.forEach(([a, z], l) => {
         for (let k = a; k < z; k++) take(lists[l]!.ids[k]!);
       });
+      beside = cand.length;
+      for (let k = over.from; k < over.to; k++) {
+        const j = over.ids[k]!;
+        if (seen[j] === i || !near(i, j)) continue;
+        const o = boxes[j]!;
+        if (alike(b.x, o.x) || alike(b.x + b.w, o.x + o.w) || alike(b.y, o.y) || alike(b.y + b.h, o.y + o.h)) take(j);
+      }
+      beside = cand.length - beside;
       for (const j of rings) if (near(i, j)) take(j);
     }
     const id = roomEls[i]!.id;
+    // A pair found only by a side they have in common costs what it costs as two rings.
+    if (beside > 0) charge(0, beside * ringLength(b) ** 2);
     chargePairs(b, id, cand, boxes, ids, sortReads(cand.length));
     cand.sort((p, q) => p - q);
     const adjacent: string[] = [];
@@ -256,6 +282,53 @@ function adjacencyRows(
     }
     out.push(adjacent);
   }
+}
+
+/**
+ * Entries one rectangle may read from {@link spanIndex} at no charge: a count so small that the sorts
+ * before it already cost more, so a storey of ordinary size is charged what it always was. The
+ * rest are charged as the key lists are, before they are read.
+ */
+const FREE_SPAN_READS = 64;
+
+/**
+ * The rectangles `ids` by their extent on one axis. The query answers `[lo, hi]` with a slice of them,
+ * sorted by their lower end, that holds every one whose extent meets it: those starting by `hi`,
+ * from the first that any extent up to there still reaches `lo`. Two binary searches, no reads.
+ */
+function spanIndex(
+  ids: readonly number[],
+  min: Float64Array,
+  max: Float64Array,
+): (lo: number, hi: number) => { ids: readonly number[]; from: number; to: number } {
+  const order = [...ids].sort((p, q) => min[p]! - min[q]! || p - q);
+  const reach = new Float64Array(order.length);
+  let far = Number.NEGATIVE_INFINITY;
+  order.forEach((i, k) => {
+    far = Math.max(far, max[i]!);
+    reach[k] = far;
+  });
+  const first = (past: (k: number) => boolean): number => {
+    let a = 0;
+    let z = order.length;
+    while (a < z) {
+      const m = (a + z) >>> 1;
+      if (past(m)) z = m;
+      else a = m + 1;
+    }
+    return a;
+  };
+  return (lo, hi) => {
+    const to = first((k) => min[order[k]!]! > hi);
+    return {
+      ids: order,
+      from: Math.min(
+        to,
+        first((k) => reach[k]! >= lo),
+      ),
+      to,
+    };
+  };
 }
 
 /** {@link roomAdjacency} by its definition: {@link roomsAdjacent} over every ordered pair, each

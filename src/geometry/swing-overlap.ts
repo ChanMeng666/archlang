@@ -2,6 +2,7 @@
  * Door swings against rectangles, for lint, furnishing and repair.
  * Leaf pairs are also used by compiler fixes, so they live in swing-pair.
  */
+import { determinant } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import { add, type DoorSwing, length, mul, normal, type RectXYWH, sub, unit, type Vec } from "../geometry.js";
 import { VERTEX_EPS } from "./polygon.js";
@@ -54,16 +55,25 @@ function pointInRect(p: Point, r: RectXYWH, pad: number): boolean {
   return p.x >= r.x - pad && p.x <= r.x + r.w + pad && p.y >= r.y - pad && p.y <= r.y + r.h + pad;
 }
 
-/** Is point `p` within the 90° wedge of swing `s` (between the two bounding radii)? */
+/** Is point `p` within the 90° wedge of swing `s` (between the two bounding radii), or on one of
+ *  them? On means within {@link VERTEX_EPS} of its line, so a graze reads the same wherever the plan stands. */
 function pointInWedge(p: Point, s: DoorSwing): boolean {
-  return vecInCone(sub(p, s.hinge), sub(s.farJamb, s.hinge), sub(s.leafEnd, s.hinge));
+  const v = sub(p, s.hinge);
+  const shut = sub(s.farJamb, s.hinge);
+  const open = sub(s.leafEnd, s.hinge);
+  const side = Math.sign(determinant(shut, open));
+  return (
+    side * determinant(shut, v) >= -VERTEX_EPS * length(shut) &&
+    side * determinant(v, open) >= -VERTEX_EPS * length(open)
+  );
 }
 
 /**
  * A positive clearance is the minimum gap to the swept sector. At the
- * boundary the gap suffices, within the usual vertex tolerance. At zero
- * keep the original contact test, including a piece that grazes the leaf, and
- * add any piece that shares area with it, however the leaf is turned.
+ * boundary the gap suffices, within the usual vertex tolerance. At zero a
+ * piece exactly a leaf's radius from the hinge is clear, by the same tolerance.
+ * A piece that lies along the leaf obstructs it, and so does any piece that
+ * shares area with the swing, however the leaf is turned.
  */
 export function sectorIntersectsRect(s: DoorSwing, r: RectXYWH, clearance: number): boolean {
   if (clearance > 0) {
@@ -74,12 +84,13 @@ export function sectorIntersectsRect(s: DoorSwing, r: RectXYWH, clearance: numbe
     const gap = sectorGap(s, r, near, distance);
     return gap === 0 || gap + VERTEX_EPS < clearance;
   }
+  const e = VERTEX_EPS;
   const R = s.radius + clearance;
-  if (pointInRect(s.hinge, r, clearance)) return true;
-  // Nearest point of the rect to the hinge — if it is beyond the radius, no overlap.
+  if (pointInRect(s.hinge, r, clearance + e)) return true;
+  // Nearest point of the rect to the hinge — if it is at the radius or beyond, no overlap.
   const nx = Math.max(r.x, Math.min(s.hinge.x, r.x + r.w));
   const ny = Math.max(r.y, Math.min(s.hinge.y, r.y + r.h));
-  if (Math.hypot(nx - s.hinge.x, ny - s.hinge.y) > R) return false;
+  if (Math.hypot(nx - s.hinge.x, ny - s.hinge.y) >= R - e) return false;
   // The nearest point is within radius; accept if it (or any corner) is in the wedge.
   const pad = clearance;
   const corners: Point[] = [
@@ -90,15 +101,14 @@ export function sectorIntersectsRect(s: DoorSwing, r: RectXYWH, clearance: numbe
     { x: r.x - pad, y: r.y + r.h + pad },
   ];
   for (const c of corners) {
-    if (Math.hypot(c.x - s.hinge.x, c.y - s.hinge.y) <= R && pointInWedge(c, s)) return true;
+    if (Math.hypot(c.x - s.hinge.x, c.y - s.hinge.y) <= R + e && pointInWedge(c, s)) return true;
   }
   // Wedge interior points (leaf tip, mid-swing) landing inside the rect.
   const mid = add(s.hinge, mul(unit(add(sub(s.leafEnd, s.hinge), sub(s.farJamb, s.hinge))), s.radius));
   for (const p of [s.leafEnd, mid]) {
-    if (pointInRect(p, r, clearance)) return true;
+    if (pointInRect(p, r, clearance + e)) return true;
   }
   // A slanted leaf can cross the piece with none of those points inside it: ask for shared area, so that a
   // piece the leaf only touches is still clear (RM9.503).
-  const e = VERTEX_EPS;
   return r.w > 2 * e && r.h > 2 * e && swingGap(s, { x: r.x + e, y: r.y + e, w: r.w - 2 * e, h: r.h - 2 * e }) === 0;
 }
