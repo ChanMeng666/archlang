@@ -25,7 +25,7 @@
 | 3D | [RM9.844](cards.md#rm9-844)、[RM9.850](cards.md#rm9-850)；[RM9.666](cards.md#rm9-666) 余下；[RM4.1](cards.md#rm4-1) 最后（连 [RM9.838](cards.md#rm9-838)） | `packages/archlang-3d/`、`src/geometry/` |
 | 演练场、MCP 与导出 | [RM9.180](cards.md#rm9-180) 余下；[RM4.2](cards.md#rm4-2) 余下 | `playground/`、`packages/mcp-worker/` |
 | 公共页面 | [RM9.877](cards.md#rm9-877) | `docs-site/` |
-| 测试 | [RM9.698](cards.md#rm9-698)；[RM9.841](cards.md#rm9-841)；[RM9.599](cards.md#rm9-599)（与 2.0 一起，[RM-D453](rulings.md#rm-d453)）；[RM9.490](cards.md#rm9-490)、[TR14](cards.md#tr14)、[TR49](cards.md#tr49) | `.github/`、`test/` |
+| 测试 | [RM9.892](cards.md#rm9-892)（下次发版前）；[RM9.698](cards.md#rm9-698)；[RM9.841](cards.md#rm9-841)；[RM9.599](cards.md#rm9-599)（与 2.0 一起，[RM-D453](rulings.md#rm-d453)）；[RM9.490](cards.md#rm9-490)、[TR14](cards.md#tr14)、[TR49](cards.md#tr49) | `.github/`、`test/` |
 
 上表与复核优先项后[接手改图](v3.md#agent-continuation)，取 AF105、107、108（AF104 已合，[验收](design/agent-continuation.md)）。
 

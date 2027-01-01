@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - A search result or a shared link for archlang.uk or the playground now says what ArchLang does for you, in the
-  same sentence as the home page.
+  same sentence as the home page. The VS Code extension's line in the stores opens with the home page's heading.
 
 ## [1.87.0] - 2027-01-01
 
