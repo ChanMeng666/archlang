@@ -386,8 +386,21 @@ interface Resolution {
   activate(e: Entry | undefined): void;
 }
 
-/** The closed word each of these kinds is drawn by, which its resolver passes on unread. */
-const WORD_OF: Partial<Record<string, string>> = { stair: "dir", escalator: "dir", outdoor: "surface" };
+/** What each of these kinds is drawn by, which its resolver passes on unread. */
+const DRAWN_BY: Partial<Record<string, readonly [field: string, usable: (v: unknown) => boolean]>> = {
+  stair: ["dir", (v) => VERTICAL_DIRS.includes(v as never)],
+  escalator: ["dir", (v) => VERTICAL_DIRS.includes(v as never)],
+  outdoor: ["surface", (v) => OUTDOOR_KINDS.includes(v as never)],
+  section: ["name", (v) => typeof v === "string"],
+  route: ["points", (v) => Array.isArray(v) && !v.includes(undefined)],
+  fence: ["points", (v) => Array.isArray(v) && !v.includes(undefined)],
+};
+
+/** The field the drawing of `s` is made by, where `s` holds nothing usable there. */
+export function undrawable(s: { kind: string }): string | undefined {
+  const [field, usable] = DRAWN_BY[s.kind] ?? [];
+  return field && !usable!((s as Record<string, unknown>)[field]) ? field : undefined;
+}
 
 /** The plugin hooks of one resolution. All storeys and calls keep separate reports. */
 function forPlan({ registry, dropped, refusedIds, quietIds, planId, report, activate }: Resolution) {
@@ -550,11 +563,10 @@ function forPlan({ registry, dropped, refusedIds, quietIds, planId, report, acti
     kids: readonly ResolvedElement[],
     poisoned: Set<ResolvedElement>,
   ): boolean {
-    // A built-in statement a plugin built without the word its drawing is made by: the plan cannot be
+    // A built-in statement a plugin built without what its drawing is made by: the plan cannot be
     // drawn, and `withPluginInput` (`src/plugin-input.ts`) says so at the statement.
-    const word = WORD_OF[e.node.kind];
-    if (word && !(word in e.node) && isPluginStatement(e.node) && !pluginDefOf(registry, e.node.kind))
-      throw new TypeError(`no ${word}`);
+    const field = isPluginStatement(e.node) && !pluginDefOf(registry, e.node.kind) ? undrawable(e.node) : undefined;
+    if (field) throw new TypeError(`no ${field}`);
     if (def?.yieldsElements && def.yieldsElements !== BUILTIN_REGISTRY.byKind.get(el.kind)?.yieldsElements) {
       const saved = currentStepSite();
       stepSite(e.node.span, e.file, e.frame);

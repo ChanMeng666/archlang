@@ -10,13 +10,14 @@
  * Apart from the parser because the playground's compiler chunk takes no plugins and carries none of
  * this. It comes in where `PLUGIN_CHECKS` does (`src/plugin-shape-check.ts`).
  */
-import type { Statement } from "./ast.js";
+import type { AstElement, KeepNode, KeepRef, OpeningAttach, Statement } from "./ast.js";
 import { hasStatementRow, statementReads } from "./cursor-reads.js";
 import type { Diagnostic } from "./diagnostics.js";
 import { echoName } from "./element-name.js";
 import { StepLimitSignal } from "./expr.js";
 import { ParseError } from "./parser.js";
 import { BUILTIN_REGISTRY, type ElementDef, pluginDefOf } from "./registry.js";
+import { undrawable } from "./plugin-shape-check.js";
 import { pluginStatements } from "./while-deprecation.js";
 
 const MESSAGE = "Invalid plugin statement";
@@ -45,18 +46,23 @@ export function withPluginInput<T extends { diagnostics: Diagnostic[] }>(
   const parse = (def: ElementDef): ElementDef["parse"] => {
     return (ctx) => {
       const t = ctx.peek();
+      let node: unknown;
       let hint: string | undefined;
       try {
-        const node = def.parse(ctx);
-        // Reading the id is part of the check: a getter that throws is the plugin's fault to name.
-        void (node as { id?: unknown }).id;
-        if (ctx.peek() === t) hint = `The plugin for \`${echoName(def.keyword)}\` read nothing of the source.`;
-        else if (!first) hint = faultOf(node as Statement, byKind);
-        if (hint === undefined) return node;
+        node = def.parse(ctx);
       } catch (e) {
         if (e instanceof ParseError || e instanceof StepLimitSignal) throw e;
         hint = `The plugin for \`${echoName(def.keyword)}\` threw: ${textOf(e)}`;
       }
+      if (hint === undefined && ctx.peek() === t)
+        hint = `The plugin for \`${echoName(def.keyword)}\` read nothing of the source.`;
+      try {
+        hint ??= faultOf(node, byKind, first !== undefined);
+      } catch (e) {
+        if (e instanceof StepLimitSignal) throw e;
+        hint = `The statement the plugin returned cannot be read: ${textOf(e)}`;
+      }
+      if (hint === undefined) return node as AstElement;
       refused = true;
       const span = { start: t.start, end: t.end };
       throw new ParseError({ severity: "error", code: "E_PARSE", message: MESSAGE, span, hints: [hint] });
@@ -82,64 +88,153 @@ function textOf(e: unknown): string {
   }
 }
 
-/** Why the core cannot resolve `node`, or a statement inside it: undefined when it can. */
-function faultOf(node: Statement, byKind: ReadonlyMap<string, ElementDef>): string | undefined {
+/**
+ * Why the core cannot read `node`, or a statement inside it: undefined when it can. With `parsing`,
+ * only what the parse itself refuses: the plan was not resolved, so a statement that lacks a field
+ * may be one that is never run.
+ */
+function faultOf(node: unknown, byKind: ReadonlyMap<string, ElementDef>, parsing: boolean): string | undefined {
   const all = new Set([node]);
   // A set's walk reaches what is added during it, and a statement inside itself once.
-  for (const s of all) {
+  for (const value of all) {
+    if (typeof value !== "object" || value === null || Array.isArray(value) || !(value as Statement).kind)
+      return "The plugin returned something that is not a statement: an object with a `kind`.";
+    const s = value as Statement & Record<string, unknown>;
+    // The parser writes the span of the statement on it.
+    if (value === node && !(Object.getOwnPropertyDescriptor(s, "span")?.writable ?? Object.isExtensible(s)))
+      return "The statement the plugin returned is frozen, and the parser cannot write its span.";
+    // Reading the id is part of the check: a getter can throw.
+    void s.id;
+    const missing = (fields: readonly string[] = []) =>
+      fields.find((field) => field.split("|").every((f) => nil(s[f])));
+    const blocks = hasStatementRow(s.kind) ? BLOCKS[s.kind] : undefined;
+    let field = missing(blocks) ?? blocks?.find((f) => f !== "cond" && !Array.isArray(s[f]));
     // Its own def reads the node, whatever its fields are.
-    if (pluginDefOf({ byKind: byKind as Map<string, ElementDef> }, s.kind)) continue;
-    if (!hasStatementRow(s.kind)) return `No element of kind "${echoName(String(s.kind))}" is registered.`;
-    pluginStatements.add(s);
-    if (statementReads(s) === null)
-      return `The \`${s.kind}\` statement the plugin returned lacks a field of its kind, or holds one that cannot be read.`;
-    const missing = missingOf(s as unknown as Record<string, unknown>);
-    if (missing !== undefined)
-      return `The \`${s.kind}\` statement the plugin returned has no usable ${missing.replace(/\w+/g, "`$&`").replaceAll("|", ", ")}.`;
-    // The blocks of a control-flow statement, by field: `compile()` does not carry the cursor's walk.
-    const { body, then, else: other } = s as { body?: Statement[]; then?: Statement[]; else?: Statement[] };
-    for (const block of [body, then, other]) for (const child of block ?? []) all.add(child);
+    if (!parsing && field === undefined && !pluginDefOf({ byKind: byKind as Map<string, ElementDef> }, s.kind)) {
+      if (!hasStatementRow(s.kind)) return `No element of kind "${textOf(s.kind)}" is registered.`;
+      pluginStatements.add(s);
+      field = missing(requiredOf(s)) ?? undrawable(s) ?? within(s);
+      if (field === undefined && statementReads(s) === null)
+        return `The \`${s.kind}\` statement the plugin returned lacks a field of its kind, or holds one that cannot be read.`;
+    }
+    if (field !== undefined)
+      return `The \`${s.kind}\` statement the plugin returned has no usable ${field
+        .split("|")
+        .map((f) => `\`${f}\``)
+        .join(", ")}.`;
+    for (const f of blocks ?? []) if (f !== "cond") for (const child of s[f] as unknown[]) all.add(child);
+    if (s.kind === "if") for (const child of s.else ?? []) all.add(child);
   }
   return undefined;
 }
 
-/** The fields beside its expressions that the resolver reads of each kind without asking whether they
- *  are there (`src/ast.ts`); `a|b` is a placement with more than one spelling, of which one must be. */
-const REQUIRED: { [K in Statement["kind"]]?: readonly string[] } = {
-  wall: ["category", "points"],
-  room: ["at|polygon|circle|rel|seed"],
-  door: ["at|attach|between"],
-  window: ["at|attach|between"],
-  opening: ["at|attach|between"],
-  furniture: ["category"],
-  dim: ["from", "to"],
-  column: ["at"],
-  stair: ["dir", "at|pieces"],
-  elevator: ["at"],
-  escalator: ["at", "dir"],
-  roof: ["overhang|polygon"],
-  void: ["at|polygon"],
-  outdoor: ["at|polygon", "surface"],
-  fence: ["points"],
-  walls: ["except"],
-  section: ["name", "from", "to", "look"],
-  route: ["routeKind", "points"],
-  roof_window: ["at"],
-  strip: ["at"],
-  place: ["alias", "at"],
-  keep: ["form", "refs|x|room|axis|target|datum|sides|max"],
+/** What the parse reads of a control-flow statement (`checkWhileDeprecation`): its blocks, and the
+ *  condition of a `while`. By field: `compile()` does not carry the cursor's walk. */
+const BLOCKS: { [K in Statement["kind"]]?: readonly string[] } = {
+  for: ["body"],
+  while: ["cond", "body"],
+  if: ["then"],
+  level: ["body"],
+  zone: ["body"],
 };
 
-/** The first required field `s` lacks. A chain of points with a hole in it lacks its points. */
-function missingOf(s: Record<string, unknown>): string | undefined {
-  for (const field of REQUIRED[s.kind as Statement["kind"]] ?? [])
-    if (field.split("|").every((f) => s[f] === undefined || s[f] === null)) return field;
-  // A storey's name is part of the key it is kept under.
+/** The fields the resolver reads of each kind without asking whether they are there (`src/ast.ts`):
+ *  `a|b` is a choice, of which one must be. What a statement is drawn by is {@link undrawable}'s, and a
+ *  field left to neither is an expression ({@link statementReads}). */
+const REQUIRED: { [K in Statement["kind"]]?: readonly string[] } = {
+  wall: ["category", "points"],
+  room: ["at|polygon|circle|rel|seed", "size|clear|polygon|circle|seed"],
+  door: ["at|attach|between"],
+  window: ["at|attach"],
+  opening: ["at|attach|between"],
+  furniture: ["category", "at|against|againstEdge|place"],
+  dim: ["from", "to"],
+  column: ["at", "size"],
+  stair: ["at|pieces", "size|pieces"],
+  elevator: ["at", "size"],
+  escalator: ["at", "size"],
+  roof: ["overhang|polygon"],
+  void: ["at|polygon", "size|polygon"],
+  outdoor: ["at|polygon", "size|polygon"],
+  fence: ["points"],
+  walls: ["exterior", "partition", "except"],
+  section: ["from", "to", "look"],
+  route: ["routeKind", "points"],
+  roof_window: ["at", "width", "length"],
+  strip: ["at", "gap", "rooms"],
+  let: ["name", "value"],
+  assign: ["name", "value"],
+  for: ["varName", "iter"],
+  if: ["cond"],
+  instance: ["name", "args"],
+  place: ["name", "args", "alias", "at"],
+  set: ["over"],
+};
+
+/** The same for a `keep`, by its form. */
+const KEEPS: { [F in KeepNode["form"]]: readonly string[] } = {
+  align: ["refs"],
+  equal: ["measure", "refs"],
+  offset: ["x", "from", "mm"],
+  "min-clear": ["room", "mm"],
+  "on-axis": ["axis", "wall"],
+  stacked: ["target", "levels"],
+  fixed: ["datum", "mm"],
+  "site-setback": ["sides"],
+  "site-coverage": ["max"],
+  "site-far": ["max"],
+};
+const requiredOf = (s: Statement): readonly string[] | undefined =>
+  s.kind === "keep" ? (Object.hasOwn(KEEPS, s.form) ? KEEPS[s.form] : ["form"]) : REQUIRED[s.kind];
+
+/** The same inside a clause, asked only where the clause is written; `*` is each entry of a list. */
+const WITHIN: readonly string[] = [
+  "points.*",
+  "polygon.*",
+  "circle.c",
+  "seed.point",
+  "rel.dir",
+  "attach.wall",
+  "attach.pos",
+  "between.pos",
+  "againstEdge.edge",
+  "slope.pitch",
+  "pieces.*.at",
+  "refs.*",
+];
+
+const nil = (v: unknown): boolean => v === undefined || v === null;
+
+/** Does `v`, which is there, lack what `path` leads to? A clause on the way that is not there lacks nothing. */
+function lacks(v: unknown, [key, ...rest]: readonly string[]): boolean {
+  const inner = key === "*" ? Array.from(v as unknown[]) : [(v as Record<string, unknown>)[key!]];
+  return inner.some((x) => (nil(x) ? rest.length === 0 || key === "*" : rest.length > 0 && lacks(x, rest)));
+}
+
+/** Does a keep's target write the names of its form? */
+const named = (r: KeepRef): boolean =>
+  (r.t === "room" ? [r.room, r.word] : [r.t === "axis" ? r.label : r.id]).every((n) => typeof n === "string");
+
+/** What a clause of `s` lacks, by its path; or a storey's name (part of the key it is kept under) that
+ *  is no text. */
+function within(s: Statement & Record<string, unknown>): string | undefined {
   if (s.kind === "level" && s.name !== undefined && typeof s.name !== "string") return "name";
-  return ["points", "polygon"].find((f) => {
-    const chain = s[f];
-    return Array.isArray(chain) && chain.some((p) => !p?.x || !p.y);
-  });
+  const clause = WITHIN.find((path) => lacks(s, path.split(".")));
+  if (clause !== undefined) return clause.replaceAll(".*", "[]");
+  if (s.kind === "keep")
+    for (const key of ["refs", "x", "from", "room", "axis", "wall", "target", "datum"]) {
+      const refs = s[key] === undefined ? [] : Array.isArray(s[key]) ? s[key] : [s[key]];
+      if (!refs.every(named)) return key;
+    }
+  // `at <n> from <end>`: the one position whose value and end are both always written.
+  const host = s.kind === "door" || s.kind === "opening" ? "between" : "attach";
+  const pos = (s[host] as OpeningAttach | undefined)?.pos;
+  if (pos?.kind !== "from") return undefined;
+  return nil(pos.value)
+    ? `${host}.pos.value`
+    : !pos.from || !("word" in pos.from ? pos.from.word : pos.from.datum)
+      ? `${host}.pos.from`
+      : undefined;
 }
 
 /** `def` with another `parse`. Every other member is the plugin's own, called on the plugin's own

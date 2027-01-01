@@ -249,6 +249,7 @@ function everyReader(src: string, def: ElementDef) {
 group("a statement the plan cannot be resolved with is an error at it, for every reader (review round 1)", () => {
   const as = (over: Loose) => plugin({ parse: (ctx: any) => ({ ...box(ctx), at: undefined, ...over }) });
   const size = { w: num(1), h: num(1) };
+  const at = { x: num(0), y: num(0) };
   it.each<[string, Loose, string]>([
     ["a let without a value", { kind: "let", name: "X" }, "The `let` statement"],
     ["a loop without a range", { kind: "for", varName: "i", body: [] }, "The `for` statement"],
@@ -267,8 +268,21 @@ group("a statement the plan cannot be resolved with is an error at it, for every
       { kind: "outdoor", at: { x: num(0), y: num(0) }, size },
       "has no usable `surface`.",
     ],
+    ["a void without a size", { kind: "void", at }, "has no usable `size`, `polygon`."],
+    ["a room without a size", { kind: "room", at }, "has no usable `size`, `clear`, `polygon`, `circle`, `seed`."],
+    ["a ground without a size", { kind: "outdoor", surface: "lawn", at }, "has no usable `size`, `polygon`."],
+    ["a stair without a size", { kind: "stair", dir: "up", at }, "has no usable `size`, `pieces`."],
+    [
+      "a ground whose surface is undefined",
+      { kind: "outdoor", surface: undefined, at, size },
+      "has no usable `surface`.",
+    ],
+    ["a section without its name", { kind: "section", from: at, to: at, look: "north" }, "has no usable `name`."],
+    ["a piece with no placement", { kind: "furniture", category: "bed" }, "`at`, `against`, `againstEdge`, `place`."],
     ["a let inside a zone", { kind: "zone", body: [{ kind: "let", name: "X" }] }, "The `let` statement"],
+    ["a zone without a body", { kind: "zone" }, "The `zone` statement the plugin returned has no usable `body`."],
     ["a kind nobody registered", { kind: "Box" }, 'No element of kind "Box" is registered.'],
+    ["a kind on several lines", { kind: "B\n\tox" }, 'No element of kind "B ox" is registered.'],
     ["a kind that is a member of every object", { kind: "constructor" }, 'No element of kind "constructor"'],
   ])("%s", (_, over, hint) => {
     expect(everyReader(SRC, as(over))).toMatchObject([
@@ -285,6 +299,33 @@ group("a statement the plan cannot be resolved with is an error at it, for every
       expect(r.errors).toEqual([]);
       expect(r.svg).not.toBe("");
     }
+    // `impact()` compares the statements that were not run too.
+    for (const over of [{ kind: "let", name: "X" }, { kind: "for", varName: "i", body: [] }, { kind: "strip" }]) {
+      const inZone = { kind: "zone", body: [over] };
+      for (const s of [over, inZone])
+        expect(impact(src, src.replace("D = 100", "D = 200"), { plugins: [as(s)] }).ok).toBe(true);
+    }
+  });
+
+  it("a ground whose surface is undefined is the same error beside an outside door", () => {
+    const src = `plan "P" {
+  wall id=w exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }
+  room id=r at (0,0) size 4000x3000
+  door on w at 1000 width 900
+  box (0,0)
+}`;
+    const ground = { kind: "outdoor", surface: undefined, at: { x: num(0), y: num(-2000) } };
+    const errors = everyReader(src, as({ ...ground, size: { w: num(4000), h: num(2000) } }));
+    expect(errors).toMatchObject([{ hints: [expect.stringContaining("no usable `surface`")] }]);
+  });
+
+  it.each<[string, (s: Loose) => unknown, string]>([
+    ["null", () => null, "The plugin returned something that is not a statement"],
+    ["a list", (s) => [s], "The plugin returned something that is not a statement"],
+    ["a frozen statement", (s) => Object.freeze(s), "The statement the plugin returned is frozen"],
+  ])("the hint for %s does not say the plugin threw", (_, make, hint) => {
+    const def = plugin({ parse: (ctx: any) => make(box(ctx)) });
+    expect(everyReader(SRC, def)).toMatchObject([{ code: "E_PARSE", hints: [expect.stringContaining(hint)] }]);
   });
 
   it("a built-in kind replaced with its own `resolve` may return any shape", () => {
@@ -368,7 +409,9 @@ it("an id that throws after `ctx.parseIdOpt()` read one is an error at the state
 
 it("an id that throws without one is found once the plan cannot be resolved", () => {
   const def = plugin({ parse: (ctx: any) => Object.defineProperty(box(ctx), "id", { get: boom }) });
-  expect(everyReader(SRC, def)).toMatchObject([{ hints: ["The plugin for `box` threw: plugin fault"] }]);
+  expect(everyReader(SRC, def)).toMatchObject([
+    { hints: ["The statement the plugin returned cannot be read: plugin fault"] },
+  ]);
 });
 
 it.each<[string, () => unknown, string]>([

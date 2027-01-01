@@ -10,7 +10,9 @@ import { followsWalls } from "./roof-support.js";
 import { CLEAR_ZONES } from "./ast.js";
 import type { ComponentDef, PlanNode, Statement } from "./ast.js";
 import { type StatementIndex, walkComponents } from "./analyze/depends.js";
+import { statementReads } from "./cursor-reads.js";
 import { statementBodies } from "./cursor-walk.js";
+import { BUILTIN_REGISTRY } from "./registry.js";
 import type { RoofDiff } from "./diff-roofs.js";
 import { matchingVertex, sameCoordinate } from "./diff-shape.js";
 import { BUILTIN_NAMES } from "./builtins.js";
@@ -1002,6 +1004,15 @@ function selection() {
   return { record, args, signature };
 }
 
+/** A control statement a plugin built is read here by its fields, run or not: one without them, at any
+ *  depth, leaves the plan not compared, as one that cannot be read does. An element is not read so. */
+function reserveControl(statement: Statement): void {
+  if (BUILTIN_REGISTRY.byKind.has(statement.kind)) return;
+  if (statementReads(statement) === null) throw new StepLimitSignal({});
+  // `reserveStatement` has already refused one that stands inside itself.
+  for (const children of statementBodies(statement)) for (const child of children) reserveControl(child);
+}
+
 export function reservePluginStatements(plan: PlanNode | undefined): void {
   if (!plan) return;
   const seen = new Set<ComponentDef>();
@@ -1011,8 +1022,10 @@ export function reservePluginStatements(plan: PlanNode | undefined): void {
     for (const list of lists) {
       chargeSteps(2 * list.length);
       for (const s of list) {
-        if (isPluginStatement(s)) reserveStatement(s);
-        else for (const children of statementBodies(s)) lists.push(children);
+        if (isPluginStatement(s)) {
+          reserveStatement(s);
+          reserveControl(s);
+        } else for (const children of statementBodies(s)) lists.push(children);
       }
     }
   };

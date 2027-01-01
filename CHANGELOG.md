@@ -20,7 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   statement. `compile()`, `describe()` and the editor used to throw, or did not return when it read
   nothing. So is a statement of a built-in kind without the fields of that kind, or of a kind
   nobody registered, when the plan cannot be resolved with it: `compile()`, `describe()`, `lint()`
-  and `impact()` used to throw. The hint says what is missing, or what the plugin threw.
+  and `impact()` used to throw. The hint names a missing field of the statement, or quotes what the
+  plugin threw. For a value inside a field that is missing or cannot be read it may name the
+  statement alone.
 - **Behaviour change.** `lint` and design brief checks now use measured floor
   areas for rectangles, polygons, curved rooms and rooms found from walls.
   A room or total that rounds to a minimum or maximum can still miss it.

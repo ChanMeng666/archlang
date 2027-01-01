@@ -7259,7 +7259,9 @@ of three reasons:
   statement") at that statement, in `compile()` and in the editor alike. So is a
   statement of a built-in kind without the fields of that kind, or of a kind no
   element is registered for, when the plan cannot be resolved with it. The hint
-  says what is missing, or what the plugin threw.
+  names a missing field of the statement, or quotes what the plugin threw. For a
+  value inside a field that is missing or cannot be read it may name the
+  statement alone.
 - `no-statement`: the resolved element carries no span that finds its statement
   (its `resolve` dropped `span`), so the entry has no `span` either.
 
