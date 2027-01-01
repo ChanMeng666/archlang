@@ -1253,6 +1253,11 @@ use that centreline. Plan JSON exports it too. Formatting preserves the measured
   For example, if a 720 mm wall continues as a 450 mm wall at (5000,0), the
   thick part ends at x = 5000. The axes remain 135 mm apart. A transverse
   wall at the joint keeps the usual corner or crossing treatment.
+  If a 100 mm partition crosses at x = 5000, the thick end reaches x = 5360.
+  Its projection of 310 mm past the partition's far face at x = 5050 gives
+  `W_WALL_FACE_OVERRUN`. The thinner continuation leaves that end exposed.
+  With the grid off, move the shared endpoint of **both** measured walls to
+  (4999.99,0) to stop the projection. Leave the crossing partition in place.
 - A centreline endpoint or the middle of a run never requests a face corner.
   Starting the east face at (7520,1) leaves the top end unpaired. Its cap reaches
   x = 7880, 360 mm beyond the east face. `W_WALL_FACE_OVERRUN` reports the projection

@@ -12,7 +12,8 @@
  * taking it off opens no gap, no ring and no slit.
  *
  * Two ends paired at a measured change of thickness already meet flush. Only a transverse
- * axis at the joint can keep the cap. A flush step is connected, so it is never a free end.
+ * axis at the joint can keep the cap. When a mitre cuts the thicker end back, the thinner
+ * cap closes the shared face. A flush step is connected, so it is never a free end.
  *
  * **The storey below.** An end can meet a wall one storey down (RM-D430): a gable written to the eaves wall
  * under it, or one that stops at the knee line on the gable wall that goes on below. So an end whose cap
@@ -67,6 +68,7 @@ import { collectEnd, cornerSegments, type CornerWall, wallCorners } from "./corn
 import { costedBoxTree } from "./box-tree.js";
 import { boxesMeet, type GridBox } from "./grid-index.js";
 import { wallEndsOf } from "../ir/side-tables.js";
+import type { RWall } from "../ir/types.js";
 import { arcParamSigned, cross2, dot2, lineCircleParams, perp, sub2, subArc, unit2, type Vec2 } from "./intersect.js";
 import { convexMeet, polygonBounds, RING_READS_PER_STEP } from "./polygon.js";
 
@@ -97,6 +99,7 @@ interface End {
   seg: number;
   s: WallSegment;
   step?: boolean;
+  joint?: number;
 }
 
 /** The unit direction leaving a segment at one of its ends. */
@@ -195,12 +198,13 @@ interface First {
 function firstOfEach(walls: readonly EndWall[]): First[] {
   const seen = new Map<string, First>();
   const r = (v: number): number => Math.round(v / SAME_MM);
+  const keyOf = (p: Point) => `${r(p.x)},${r(p.y)}`;
   return walls.map((w, wall) => {
     const n = w.points.length;
-    const points = w.points.map((p) => `${r(p.x)},${r(p.y)}`);
+    const points = w.points.map(keyOf);
     const curve = (k: number, way: 1 | -1): string => {
       const a = w.arcs?.[k];
-      return a ? `${r(a.center.x)},${r(a.center.y)},${r(a.sweep * way)}` : "-";
+      return a ? `${keyOf(a.center)},${r(a.sweep * way)}` : "-";
     };
     const ahead = points.map((p, k) => `${p} ${curve(k, 1)}`).join(" ");
     // Backwards, the segment that leaves a point is the one that arrived at it; the last one stays the last.
@@ -216,16 +220,11 @@ function firstOfEach(walls: readonly EndWall[]): First[] {
 
 /** A wall's ends as the same wall written from its other end names them. */
 function reversedEnds({ start, end, kept }: WallEnds): WallEnds {
-  const turned = (f: WallEndFace): WallEndFace => ({
-    ...f,
-    plus: f.minus,
-    minus: f.plus,
-    ...(f.via && { via: [...f.via].reverse() }),
-  });
+  const turned = (f?: WallEndFace) => f && { ...f, plus: f.minus, minus: f.plus, via: f.via?.slice().reverse() };
   return {
-    ...(end && { start: turned(end) }),
-    ...(start && { end: turned(start) }),
-    ...(kept && { kept: { ...(kept.end && { start: true }), ...(kept.start && { end: true }) } }),
+    start: turned(end),
+    end: turned(start),
+    kept: kept && { start: kept.end, end: kept.start },
   };
 }
 
@@ -251,15 +250,16 @@ function sameCap(p: End, q: End): boolean {
 
 /** Does the end `e` carry on in line from a free end of the wall `w`: from the same point, the opposite way? */
 function carriesOn(e: End, w: EndWall, segs: readonly WallSegment[]): boolean {
-  const [head, last] = [segs[0], segs.at(-1)];
-  if (!head || !last) return false;
+  if (!segs.length) return false;
   const ends = wallEndsOf(w);
-  const [u, sides] = [leaving(e.s, e.which), [["start", head, head.a] as const, ["end", last, last.b] as const]];
-  return sides.some(([which, s, p]) => {
+  const u = leaving(e.s, e.which);
+  const meets = (s: WallSegment, which: Which) => {
+    const p = which === "start" ? s.a : s.b;
     if (!ends?.[which]?.free || distanceBetween(p, e.at) > SNAP_MM) return false;
     const v = leaving(s, which);
     return dot2(u, v) < 0 && Math.abs(cross2(u, v)) < SAME_WAY;
-  });
+  };
+  return meets(segs[0]!, "start") || meets(segs[segs.length - 1]!, "end");
 }
 
 /** |sin| under which two ends leave a point the same way, as two ends run in line (`./corners.ts`). */
@@ -420,7 +420,7 @@ export interface OtherWalls {
 export type EndWall = CornerWall & {
   status?: string;
   _capped?: WallEnds["kept"];
-  _step?: WallEnds["kept"];
+  _step?: RWall["_step"];
 };
 
 /**
@@ -440,16 +440,28 @@ export function wallEndFaces(
   // Ends on one point stand in each other's caps: a corner, or a junction that keeps them. Unless they are one cap.
   const intern = new PointInterner();
   const on = new Map<Point, End[]>();
+  const mitres = new Map<number, number>();
   const take = (e: End): void => {
     // Two stepped axes can be closer than the joinery snap. Keep their caps distinct.
-    e.step = walls[e.wall]!._step?.[e.which];
+    const step = walls[e.wall]!._step;
+    e.step = step?.[e.which];
+    e.joint = step?.joints?.[e.which];
+    // A thick mitre needs the thinner cap to fill the back of the joint.
+    // A mitre at the thin end alone must still stop on the written face.
+    const face = corners?.[e.wall]?.[e.which];
+    if (e.joint && e.joint > 0 && face) {
+      const d = leaving(e.s, e.which);
+      const a = dot2(sub2(e.at, face.plus), d);
+      const b = dot2(sub2(e.at, face.minus), d);
+      if (a !== b || face.via) mitres.set(e.joint, Math.max(a, b));
+    }
     collectEnd(on, e.step ? e.at : intern.get(e.at), e);
   };
   walls.forEach((w, wall) => {
     const own = segs[wall]!;
-    const head = own[0];
-    const last = own[own.length - 1];
-    if (!head || !last || w._derived?.open) return;
+    if (!own.length || w._derived?.open) return;
+    const head = own[0]!;
+    const last = own[own.length - 1]!;
     // A run that closes on itself has no end.
     if (own.length > 1 && distanceBetween(head.a, last.b) <= SNAP_MM) return;
     take({ wall, which: "start", at: head.a, seg: 0, s: head });
@@ -463,18 +475,18 @@ export function wallEndFaces(
   let out = corners && [...corners];
   for (const group of on.values()) {
     const firstEnd = group[0]!;
-    if (!group.every((e) => e === firstEnd || sameCap(firstEnd, e))) continue;
+    if (group.some((e) => e !== firstEnd && !sameCap(firstEnd, e))) continue;
     meets ??= capReader(walls, segs, (i) => corners?.[i], intern, true);
     const c: Cap = { e: firstEnd, ends: new Map(group.map((e) => [e.wall, e])) };
     // At a step test the full end face, with only coordinate tolerance along the run.
     // Grow an ordinary cap by the joinery snap so touching a face counts.
-    const { s, which, step, wall } = firstEnd;
-    // A paired mitre already closes the step. A square return still has to
-    // meet the written station, even if its end is within the joinery snap.
-    const face = step && corners?.[wall]?.[which];
-    if (face && (face.via || dot2(sub2(face.plus, face.minus), leaving(s, which)) !== 0)) continue;
+    const { s, which, step, joint } = firstEnd;
+    if (joint && mitres.has(joint)) continue;
     const cap = step ? capOf(s, which, SAME_MM, SAME_MM - s.thickness / 2, SNAP_MM) : capOf(s, which, SNAP_MM);
     if (meets(c, cap)) continue;
+    // Where the cutback reaches beyond the thinner cap, meet the recessed tip.
+    const fill = joint && mitres.get(-joint);
+    if (fill !== undefined && fill <= s.thickness / 2) continue;
     // Shrunk by it, or by what a thin wall can spare: the storey below has to pass under the cap.
     const less = Math.min(SNAP_MM, s.thickness / 8);
     const ends = [...c.ends.values()];
@@ -488,11 +500,14 @@ export function wallEndFaces(
     for (const e of ends) {
       const side = (k: 1 | -1): Point => {
         const f = offsetFace(e.s, k, e.s.thickness / 2);
-        return e.which === "start" ? faceStart(f) : faceEnd(f);
+        const tip = e.which === "start" ? faceStart(f) : faceEnd(f);
+        return fill ? translated(tip, leaving(e.s, e.which), fill) : tip;
       };
       const faces = { ...out[e.wall] };
-      if (kept) faces.kept = { ...faces.kept, [e.which]: true };
-      else faces[e.which] = { plus: side(1), minus: side(-1), free: !step };
+      if (kept) {
+        faces.kept ??= {};
+        faces.kept[e.which] = true;
+      } else faces[e.which] = { plus: side(1), minus: side(-1), free: fill ? undefined : !step };
       out[e.wall] = faces;
     }
   }

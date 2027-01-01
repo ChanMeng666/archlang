@@ -25,8 +25,8 @@ export interface AxisRun {
   points: [Point, Point];
   /** A corner or a continuation covering the full end width. */
   covered: [boolean, boolean];
-  /** An unequal flush continuation stops the body on the written station. */
-  step?: { start?: true; end?: true };
+  /** On the thick end only, the thinner continuation at the same written station. */
+  thinner?: [SurveyEnd?, SurveyEnd?];
   /** Only perpendicular joints shift the axis along the run. */
   corners: [SurveyEnd?, SurveyEnd?];
 }
@@ -93,10 +93,10 @@ export function wallAxes(runs: readonly MeasuredRun[], grid = 0): { axes: AxisRu
         if (offset !== other.offset) {
           axis.covered[end] = half < Math.abs(other.offset);
           partner.covered[other.end] = !axis.covered[end];
-          axis.step ??= {};
-          partner.step ??= {};
-          axis.step[end ? "end" : "start"] = true;
-          partner.step[other.end ? "end" : "start"] = true;
+          const thick = axis.covered[end] ? partner : axis;
+          thick.thinner ??= [];
+          if (axis.covered[end]) thick.thinner[other.end] = here;
+          else thick.thinner[end] = other;
         }
         continue;
       }
