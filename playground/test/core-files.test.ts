@@ -57,10 +57,19 @@ describe("the embed page's own modules (RM9.598)", () => {
     const embed = reachSrc("embed.ts");
     const page = new Set([...reachSrc("main.ts"), ...reachSrc("actions.ts")]);
     for (const f of ["share.ts", "stage-size.js", "error-status.ts"]) expect(embed, f).toContain(f);
-    for (const f of ["share-write.ts", "stage-frame.js", "notice-core.ts", "keep-measures-core.ts", "llm-prompt.ts"]) {
+    for (const f of ["share-write.ts", "stage-frame.js", "notice-core.ts", "drawing-tools.ts", "llm-prompt.ts"]) {
       expect(page, `${f}: the page reads it, so the name is not stale`).toContain(f);
       expect(embed.has(f), `embed.ts statically reaches ${f}`).toBe(false);
     }
+  });
+
+  it("neither page reaches the keeps' measures statically, nor the gallery the compiler (RM9.926)", () => {
+    for (const entry of ["embed.ts", "main.ts", "actions.ts", "compile-worker.ts", "examples.ts"])
+      expect(reachSrc(entry).has("keep-measures-core.ts"), `${entry} statically reaches the measures`).toBe(false);
+    // The gallery shows before the compiler is in, and tools-page.ts rides with it.
+    const gallery = reachSrc("examples.ts");
+    expect(gallery).toContain("tools-page.ts");
+    expect(gallery.has("compiler.ts"), "examples.ts statically reaches the compiler").toBe(false);
   });
 });
 

@@ -2346,12 +2346,17 @@ test.describe("startup chunks", () => {
     // Card RM9.285: the embed draws and never describes, so describe()'s chunk is not on its path.
     expect(embedPath, "describe() is not on the embed path").not.toContain(describes);
     const cardReach = reach([errorCard]);
-    // Card RM9.627: what measures a plan's keeps is on the first use's path, and the embed loads it
-    // through a dynamic import, for a source that writes a keep.
+    // Cards RM9.627 and RM9.926: what measures a plan's keeps, draws its tables and checks its edits is on neither
+    // the embed's path nor the first use's. Each page loads it through a dynamic import for a source that needs
+    // it, and the worker by its URL.
     const keepMeasures = one(/^keep-measures-[\w-]{8}\.js$/, "one keep-measures chunk");
     expect(imports(embedChunk, DYNAMIC), "the embed imports the keep measures dynamically").toContain(keepMeasures);
     expect(embedPath, "the keep measures are not on the embed path").not.toContain(keepMeasures);
-    expect(firstUsePath, "the keep measures are on the first use's path").toContain(keepMeasures);
+    expect(firstUsePath, "the keep measures are not on the first use's path").not.toContain(keepMeasures);
+    expect(reach([workerChunk]), "the compile worker does not import them").not.toContain(keepMeasures);
+    expect(viewDynamic, "a shared plan's visit asks for them beside the compiler").toContain(keepMeasures);
+    for (const file of viewPath)
+      expect(reach([keepMeasures]), `the worker runs the measures, which import ${file}`).not.toContain(file);
     const consumers: Record<string, string[]> = {
       describe: describeReach,
       keep: [keepMeasures],
