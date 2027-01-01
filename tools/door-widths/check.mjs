@@ -97,7 +97,8 @@ function measure(section, drawn, missing) {
   // Every position is on one line across the doorway, so the handle stands between the leaf's face and the stop.
   if (face && stop) {
     const width = Math.abs(stop.at_mm - face.at_mm);
-    if (!width || round(width) > round(drawn)) fail(`The section of ${section.id} does not fit its ${drawn} mm doorway`);
+    if (!width || round(width) > round(drawn))
+      fail(`The section of ${section.id} does not fit its ${drawn} mm doorway`);
   }
   if (face && stop && handle && (handle.at_mm - face.at_mm) * (handle.at_mm - stop.at_mm) > 0) {
     fail(`The handle of ${section.id} is not between the leaf's face and the stop`);

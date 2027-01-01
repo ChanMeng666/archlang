@@ -146,7 +146,7 @@ build. The table gives one Linux run per suite on Node 24 with no `dist/`, using
 | Under `tools/` | Source and data read by the check | Seconds |
 |---|---|---:|
 | `bed-access/check.mjs` | Core plan resolution, description and door leaves, `passage.mjs`, turning-space categories, `room.arch` | 7.07 |
-| `door-widths/check.mjs` | Core description, `example.arch`, `section.json`, the `docs/lessons/entry-route` plans, `examples/two-storey.arch` and inline plans | @@ |
+| `door-widths/check.mjs` | Core description, `example.arch`, `section.json`, the `docs/lessons/entry-route` plans, `examples/two-storey.arch` and inline plans | 7.21 |
 | `dishwasher-door/check.mjs` | Core geometry, placement, impact, lint and description, turning-space categories, `example.arch` and inline plans. The exit tests bundle the core entry. | 15.68 |
 | `reusable-parts/check.mjs` | Parser, resolution and virtual files, `replay.mjs` and CLI, `parts.json`, `cases.json`, `task.json`, `results.txt`, cabin, guest pair and both plans in `parts/` | 10.66 |
 | `stair-elevations/check.mjs` | Core compilation, overrides, description, lint and resolution, 3D adaptation, mesh and sections, `stair.arch` | 3.76 |
