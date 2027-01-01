@@ -7,6 +7,64 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.89.0] - 2027-01-01
+
+### Added
+
+- Ask for the corner between a bed's foot and its side with `clear corners`, for example
+  `clear front 750 clear sides 750 clear corners`. It keeps free the rectangle where the front meets each side you
+  wrote, takes no depth of its own, and needs `clear front` and a side. A short corner is `W_FURN_CLEAR_SIDES`,
+  with the shortest move that clears it and the direction. `clear corners allow bench` lets that kind of piece stand there. `describe --json` reports each corner in
+  `furniture[].clear.corners`, and Plan JSON carries `clear_corners` and `clear_allow.corners`. Plans without it are unchanged.
+- Completion after a furniture `clear` offers the zones the statement has not written yet.
+- Measure from an opening already placed on the same segment with `at 400 from sky.start to jamb`
+  or `at 400 from sky.end to jamb`. The editor offers available jambs and follows their ids
+  for rename and go to definition.
+  Lint hints that suggest moving or resizing `sky` name the openings that go with it.
+  A position quoted by `W_OPENING_AT_JUNCTION`, `W_OPENING_OVERLAP`, `W_OPENING_PAST_WALL_END` or
+  `W_CONNECTOR_AMBIGUOUS`, a narrower width and the `W_DOORWAY_BLOCKED` fix are checked with them
+  where they land, in the same rooms.
+- The playground now loads its compiler in the background after you open it, even if nothing on the
+  page is moving. In Chromium browsers, that load could wait until something on the page was redrawn.
+  With data saving on, or on a 2g connection, it still loads only when you need it.
+- The editor example `tools/editor-host` says why each wall move failed (card AF107). `wall-move.mjs`
+  takes the positions to try and the host's own record. It tells apart rounding by the grid, an
+  opening that does not fit and an entrance that now opens into another room. A check that never ran reads
+  `not checked`, never a pass or a broken lock. Each fix the compiler suggests is applied to the
+  draft and listed with the requirement it gives up. The example is not part of the npm package.
+- An example for a person who receives drawings, run from a checkout of the repository
+  (`scripts/dxf-receiver`). `door-move.ts` measures a moved door's wall opening, leaf and swing arc
+  in the DXF files themselves and checks that all three moved by the ordered distance. It names the entity that
+  stayed behind and how far off it is, and answers `undetermined` when a file does not settle the question.
+  It changes no command and no drawing.
+- In the repository only: [tools/quantity-review](tools/quantity-review/README.md) reads two traced
+  records that draw the same plan and shows which window follows the wall when the room grows.
+  Coordinates alone stay pending. So does a note with a mismatched scale, end or storey.
+- In the repository only: the [door width example](tools/door-widths/README.md) lists each doorway with its
+  drawn width, its leaves, the deduction behind `estimatedClearWidth` and the narrowest figure on the
+  route to each room, a doorway or a stair flight. Supply a section of the real door to add the widths at the stop and at the
+  handle. Without one they read as unknown, with the reason (card AF106).
+- The editor example `tools/editor-host` can widen a room whose width is an expression (card AF105).
+  When `edit` answers `expression`, `parameter-edit.mjs` changes the one number the host allows, lists
+  everything that moved and checks the draft against the host's own record. It stops when the number
+  reaches anything the host did not list. The example is not part of the npm package.
+- The editor example `tools/editor-host` records what became of each tool call (card AF110).
+  `receipts.mjs` tells the next person or program which checks never ran, which are unknown because no
+  reply came back, and which passed or failed. A call cancelled before it was sent is never read as a
+  refused drawing. It keeps the last verified draft apart from the one still open and names the next step.
+  It sends nothing by itself. The example is not part of the npm package.
+- In the playground's 3D walk, the map keeps the rooms you have visited apart from the routes you walked
+  to the end. A jump, a tour or a saved view counts a room as visited and never as a finished route. The
+  map says whether a walk is finding its way, walking, arrived, stopped, blocked or without a route, and
+  keeps the line of the last finished one until another walk starts. Screen readers hear the same
+  states, and Stop, Esc and the movement keys report alike. Editing the drawing clears both records. An
+  arrival does not check clear widths or accessibility.
+- `windowFloorSide(elements)` gives readers of a resolved storey the plan's inside
+  choice for each window, including curved rooms and voids.
+- The missing-window hint for a living room, dining room or kitchen can now name
+  the thin exterior wall of a deep bay that opens into the room. A partition
+  across the mouth rules out that bay even when its ends are close to the room.
+
 ### Fixed
 
 - **Behaviour change.** `lint` and design brief checks now use measured floor
@@ -179,62 +237,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   1 mm" instead of "0 mm". The length it gives for extending the wall is rounded up to a whole
   millimetre, or to the plan's grid, and is measured from the end as written. For an opening placed
   with `on <wall> at`, the hint also says when its position has to change with the wall.
-
-### Added
-
-- Ask for the corner between a bed's foot and its side with `clear corners`, for example
-  `clear front 750 clear sides 750 clear corners`. It keeps free the rectangle where the front meets each side you
-  wrote, takes no depth of its own, and needs `clear front` and a side. A short corner is `W_FURN_CLEAR_SIDES`,
-  with the shortest move that clears it and the direction. `clear corners allow bench` lets that kind of piece stand there. `describe --json` reports each corner in
-  `furniture[].clear.corners`, and Plan JSON carries `clear_corners` and `clear_allow.corners`. Plans without it are unchanged.
-- Completion after a furniture `clear` offers the zones the statement has not written yet.
-- Measure from an opening already placed on the same segment with `at 400 from sky.start to jamb`
-  or `at 400 from sky.end to jamb`. The editor offers available jambs and follows their ids
-  for rename and go to definition.
-  Lint hints that suggest moving or resizing `sky` name the openings that go with it.
-  A position quoted by `W_OPENING_AT_JUNCTION`, `W_OPENING_OVERLAP`, `W_OPENING_PAST_WALL_END` or
-  `W_CONNECTOR_AMBIGUOUS`, a narrower width and the `W_DOORWAY_BLOCKED` fix are checked with them
-  where they land, in the same rooms.
-- The playground now loads its compiler in the background after you open it, even if nothing on the
-  page is moving. In Chromium browsers, that load could wait until something on the page was redrawn.
-  With data saving on, or on a 2g connection, it still loads only when you need it.
-- The editor example `tools/editor-host` says why each wall move failed (card AF107). `wall-move.mjs`
-  takes the positions to try and the host's own record. It tells apart rounding by the grid, an
-  opening that does not fit and an entrance that now opens into another room. A check that never ran reads
-  `not checked`, never a pass or a broken lock. Each fix the compiler suggests is applied to the
-  draft and listed with the requirement it gives up. The example is not part of the npm package.
-- An example for a person who receives drawings, run from a checkout of the repository
-  (`scripts/dxf-receiver`). `door-move.ts` measures a moved door's wall opening, leaf and swing arc
-  in the DXF files themselves and checks that all three moved by the ordered distance. It names the entity that
-  stayed behind and how far off it is, and answers `undetermined` when a file does not settle the question.
-  It changes no command and no drawing.
-- In the repository only: [tools/quantity-review](tools/quantity-review/README.md) reads two traced
-  records that draw the same plan and shows which window follows the wall when the room grows.
-  Coordinates alone stay pending. So does a note with a mismatched scale, end or storey.
-- In the repository only: the [door width example](tools/door-widths/README.md) lists each doorway with its
-  drawn width, its leaves, the deduction behind `estimatedClearWidth` and the narrowest figure on the
-  route to each room, a doorway or a stair flight. Supply a section of the real door to add the widths at the stop and at the
-  handle. Without one they read as unknown, with the reason (card AF106).
-- The editor example `tools/editor-host` can widen a room whose width is an expression (card AF105).
-  When `edit` answers `expression`, `parameter-edit.mjs` changes the one number the host allows, lists
-  everything that moved and checks the draft against the host's own record. It stops when the number
-  reaches anything the host did not list. The example is not part of the npm package.
-- The editor example `tools/editor-host` records what became of each tool call (card AF110).
-  `receipts.mjs` tells the next person or program which checks never ran, which are unknown because no
-  reply came back, and which passed or failed. A call cancelled before it was sent is never read as a
-  refused drawing. It keeps the last verified draft apart from the one still open and names the next step.
-  It sends nothing by itself. The example is not part of the npm package.
-- In the playground's 3D walk, the map keeps the rooms you have visited apart from the routes you walked
-  to the end. A jump, a tour or a saved view counts a room as visited and never as a finished route. The
-  map says whether a walk is finding its way, walking, arrived, stopped, blocked or without a route, and
-  keeps the line of the last finished one until another walk starts. Screen readers hear the same
-  states, and Stop, Esc and the movement keys report alike. Editing the drawing clears both records. An
-  arrival does not check clear widths or accessibility.
-- `windowFloorSide(elements)` gives readers of a resolved storey the plan's inside
-  choice for each window, including curved rooms and voids.
-- The missing-window hint for a living room, dining room or kitchen can now name
-  the thin exterior wall of a deep bay that opens into the room. A partition
-  across the mouth rules out that bay even when its ends are close to the room.
 
 ## [1.88.0] - 2027-01-01
 

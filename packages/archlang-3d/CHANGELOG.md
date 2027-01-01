@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.21.1] - 2027-01-01
+
 ### Fixed
 
 - A narrow curved room beside a thick wall can now have its window sill, board and
