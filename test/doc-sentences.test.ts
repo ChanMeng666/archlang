@@ -73,7 +73,7 @@ it("finishes a plan that has another schedule with `schedule rooms`", () => {
 });
 
 it("narrows `levels[]` to the storey `--level` names", () => {
-  const notes = JSON.stringify(buildManifest().commands.find((c) => c.name === "describe"));
+  const notes = JSON.stringify(buildManifest("0.0.0").commands.find((c) => c.name === "describe"));
   expect(notes).not.toContain("carries every storey");
   expect(notes).toContain("`levels[]` holds that storey alone");
 });
