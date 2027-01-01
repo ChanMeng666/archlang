@@ -749,6 +749,18 @@ group("what else the change did", () => {
     expect(await kept(plan([1], ""), plan([0, 1]), plan([0, 1], ""))).toEqual([false]);
   });
 
+  it("so is a grid axis: its row stays when a storey is added below", async () => {
+    const plan = (levels: number[], x: number) =>
+      `plan "p" {\n  units mm\n  axes { x at 0, ${x} }\n${levels.map((n) => `  level ${n} {\n    room id=a${n} at (0,0) size 4000x4000\n  }\n`).join("")}}\n`;
+    const axes = async (after: string, from: string) =>
+      compared(await compare(after, { from, agreement: none }))
+        .changed.filter((c) => c.name.startsWith("axis"))
+        .map((c) => c.detail);
+    expect(await axes(plan([0, 1], 3500), plan([1], 3000))).toEqual(["moved 500 mm right"]);
+    expect(await axes(plan([0, 1], 3500), plan([0, 1], 3000))).toEqual(["moved 500 mm right"]);
+    expect(await axes(plan([0, 1], 3000), plan([1], 3000))).toEqual([]);
+  });
+
   it("a door or a piece with no `id=` is followed through a new number (RM9.575)", async () => {
     const plan = (...lines: string[]) =>
       `plan "p" {\n  units mm\n  room id=g at (0,0) size 12000x5000\n  wall id=n exterior thickness 200 { (0,0) (12000,0) }\n  ${lines.join("\n  ")}\n}\n`;

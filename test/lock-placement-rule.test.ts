@@ -7,8 +7,15 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
+import { indexStatements } from "../src/analyze/depends.js";
+import { PlacementRules, type RuleSide } from "../src/analyze/placement-rule.js";
 import { diffReport } from "../src/diff-report.js";
-import { diffPlans, impact, makeVirtualWorld } from "../src/index.js";
+import { bindingSide, BindingChanges, definitionsOf } from "../src/impact-bindings.js";
+import { diffPlans, impact, makeVirtualWorld, NULL_WORLD, parse } from "../src/index.js";
+import type { ResolvedPlan } from "../src/ir.js";
+import { BUILTIN_REGISTRY } from "../src/registry.js";
+import { resolveAllUnmemoised } from "../src/resolve-full.js";
+import { traceScopes } from "../src/scope-trace.js";
 import { runArch } from "./helpers/cli.js";
 
 const plan = (...lines: string[]): string => `plan "P" {\n${lines.join("\n")}\n}\n`;
@@ -214,13 +221,23 @@ suite("the same rule written another way is no change", () => {
 
 suite("a name the rule reads", () => {
   const half = (h: string, w = 4000) => plan(`let W = ${w}`, `let H = ${h}`, A, B, WALLS, door("at H from start"));
-  it("given by another expression is a change for a lock; the report has it under lets", () => {
+  it("given by another expression is a change, with a row that names it", () => {
     const r = impact(half("2000"), half("W / 2"), { lock: ["k", "a"] });
     expect(r.lock!.violations.map((v) => v.detail)).toEqual([
       "placement rule changed: it reads H, which is defined another way",
     ]);
-    expect(r.changed).toEqual([]);
-    expect(r.lets.map((l) => l.name)).toEqual(["H"]);
+    expect(r.changed).toMatchObject([
+      {
+        id: "k",
+        change: "changed",
+        detail: r.lock!.violations[0]!.detail,
+        root: "let",
+        why: [{ via: "param", name: "H" }],
+      },
+    ]);
+    expect(r.summary).toContain("    why: reads H (2000 → W / 2)");
+    expect(r.held).toEqual([]);
+    expect(diffReport(half("2000"), half("W / 2")).openings.changed).toMatchObject([{ id: "k" }]);
     const twice = (body: string) => plan(`let f(x) = ${body}`, A, "room id=b at (f(2000),0) size 4000x4000");
     expect(impact(twice("x * 2"), twice("x + 2000"), { lock: ["b"] }).lock!.ok).toBe(false);
     // Two steps away, and the argument of a component.
@@ -233,6 +250,66 @@ suite("a name the rule reads", () => {
         `place c(${v}) as u at (0,0)`,
       );
     expect(impact(arg("2000"), arg("W / 2"), { lock: ["u.k"] }).lock!.ok).toBe(false);
+  });
+  it("that another renamed name reads, or that is written another way, is no change", () => {
+    const named = (w: string, h: string, by = "/ 2") =>
+      plan(`let ${w} = 4000`, `let ${h} = ${w} ${by}`, A, B, WALLS, door(`at ${h} from start`));
+    for (const [x, y] of [
+      [named("W", "HALF"), named("WIDTH", "HALF")],
+      [named("W", "HALF"), named("WIDTH", "MID")],
+      [named("W", "HALF"), named("W", "HALF", "/ (1 + 1)")],
+      [named("W", "HALF"), named("WIDTH", "MID", "/ (1 + 1) # half")],
+    ] as const)
+      same(x, y, "k", "a", "b");
+    // Two names of one value: which of them it reads is not known from the value.
+    const two = (p: string, q: string, by: string) =>
+      plan(`let ${p} = 4000`, `let ${q} = 4000`, `let H = ${by} / 2`, A, B, WALLS, door("at H from start"));
+    expect(impact(two("V", "W", "V"), two("V", "W", "W"), { lock: ["k"] }).lock!.ok).toBe(false);
+  });
+  it("that is a parameter or the variable of a `for` keeps its name: another is reported", () => {
+    const inner = (n: string) =>
+      plan(`component c(${n}) { room id=r at (${n},0) size 900x900 }`, "place c(500) as x at (0,0)");
+    expect(impact(inner("w"), inner("v"), { lock: ["x.r"] }).lock!.ok).toBe(false);
+    const loop = (n: string) => plan(`for ${n} in 0..1 { room at (${n} * 3000,0) size 900x900 }`);
+    expect(impact(loop("i"), loop("j")).changed.length).toBeGreaterThan(0);
+  });
+  it("is looked behind once, in steps that grow with what it reads and not with the elements that read it", () => {
+    const work = (turns: number, doors: number): number => {
+      const text = (by: string) =>
+        plan(
+          "let S = 1",
+          "let t = 0",
+          `for i in 0..${turns} {\nlet u = ${by}\nt = t + u\n}`,
+          ...Array.from({ length: doors }, (_, k) => `column id=c${k} at (t + ${k * 900}, 0) size 300x300`),
+        );
+      const [x, y] = [text("i * S"), text("S * i * 1")];
+      const defs = definitionsOf(parse(x).plan!, parse(y).plan!);
+      const irs: ResolvedPlan[] = [];
+      const [a, b] = [x, y].map((src, k) => {
+        const ast = parse(src).plan!;
+        const { trace, value } = traceScopes(() => resolveAllUnmemoised(ast, BUILTIN_REGISTRY, NULL_WORLD));
+        irs.push(value.ir!);
+        return bindingSide(src, ast, defs[k]!, trace, new Map([[undefined, trace.storeys.get(value.ir!)!]]));
+      });
+      const rules = new PlacementRules(
+        [x, y].map((src, k) => {
+          const ast = parse(src).plan!;
+          return { plan: ast, index: indexStatements(ast), ir: irs[k]! };
+        }) as [RuleSide, RuleSide],
+        new Map(),
+        new Map(),
+      );
+      const storey = new BindingChanges(a!, b!).storeys(undefined, undefined);
+      const before = a!.trace.work + b!.trace.work;
+      for (let k = 0; k < doors; k++)
+        expect(storey.redefined(new Set(["t"]), rules, (s) => s.elements.get(`c${k}`))?.name).toBe("u");
+      return a!.trace.work + b!.trace.work - before;
+    };
+    const [one, twice, many] = [work(400, 1), work(800, 1), work(400, 50)];
+    // Each side's reads are paid for before they are copied.
+    expect(one).toBeGreaterThan(800);
+    expect(twice).toBeLessThan(2.1 * one);
+    expect(many - one).toBeLessThan(50 * 20);
   });
   it("given another number is judged by where the element went", () => {
     expect(impact(half("2000"), half("1000 + 1000"), { lock: ["k"] }).lock!.ok).toBe(true);
@@ -276,6 +353,22 @@ suite("F4: axes and zones have rows", () => {
     expect(impact(grid("3000"), grid("  3000 # edge")).changed).toEqual([]);
     const d = diffReport(grid("3000"), grid("3500", 'zone north "South"'));
     expect(d.other.changed.map((c) => `${c.kind} ${c.name}`)).toEqual(["axis A", "zone north"]);
+  });
+  it("an axis is the whole plan's: one row, whatever number of storeys", () => {
+    const three = (y: string, h: string) =>
+      plan(
+        "let G = 1000",
+        `let H = ${h}`,
+        `axes { x at 0, 4000\ny at 0, ${y} }`,
+        ...[1, 2, 3].map((n) => `level ${n} { zone z "${y}" { room id=a at (H,0) size 4000x4000 } }`),
+      );
+    const r = impact(three("3000", "1000"), three("3500", "G"));
+    const rows = (of: { kind: string; name: string }[]) => of.map((c) => `${c.kind} ${c.name}`);
+    expect(rows(r.changed)).toEqual(["axis A", "room a", "zone z"]);
+    expect(r.other_storeys!.map((s) => rows(s.changed))).toEqual([
+      ["room a", "zone z"],
+      ["room a", "zone z"],
+    ]);
   });
   it("on an upper storey, where a component's own namespace is no zone", () => {
     const two = (z: string) => plan(`level 1 { ${A} }`, `level 2 { zone n "${z}" { ${A} } }`);

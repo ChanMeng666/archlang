@@ -639,7 +639,7 @@ function roofRow(kind: string, r: Record<string, unknown>): Changed {
   };
 }
 /** The kinds written beside the storeys, for the whole plan. `impact` compares them with the lowest storey. */
-const WHOLE_PLAN: ReadonlySet<string> = new Set(["section"]);
+const WHOLE_PLAN: ReadonlySet<string> = new Set(["section", "axis"]);
 /**
  * Everything a report says changed. A roof or roof window of the two storeys the report's own lists are of
  * stands in those lists; every other one is in `roofs` and `roof_windows` alone. A report with no

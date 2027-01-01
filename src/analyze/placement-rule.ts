@@ -13,7 +13,8 @@
  * `50%` and `center`, and a window's position left out; `2000` and `2000 from start` on a wall; the two
  * rooms of `between` or the rooms of `around` in another order; `a.north` and `a.top`; an `align` or a
  * `gap` that says the default; a room or wall whose id changed and that the caller paired; a top-level
- * `let` that was only renamed. Any other difference in writing is one: a lock reports too much rather than too little.
+ * `let` that was only renamed, however many others read it. A name bound inside (a component's parameter,
+ * a `for` variable, a `let` in a body) keeps its name. Any other difference in writing is one: a lock reports too much rather than too little.
  *
  * Not read: a size, a thickness, a turn, a roof's outline (it has no `id=`, and its own comparison).
  *
@@ -196,9 +197,6 @@ class ClauseReader {
   }
 }
 
-/** A definition as written, whatever a plugin hung on it. */
-const definition = (e: Expr): string => new ClauseReader(AS_WRITTEN).expr(e);
-
 const pointsText = (ps: readonly (ExprPoint | undefined)[]): string => {
   const some = ps.filter((p): p is ExprPoint => p !== undefined);
   return `at ${some.slice(0, 4).map(ptStr).join(" ")}${some.length > 4 ? " …" : ""}`;
@@ -337,8 +335,8 @@ function clauseOf(s: Statement, r: ClauseReader, onEdge: boolean): { key: string
   }
 }
 
-/** The top-level `let`s bound once in the whole plan, by name, each with its definition. */
-function loneLets(plan: PlanNode): { bound: ReadonlySet<string>; lone: ReadonlyMap<string, string> } {
+/** The top-level `let`s bound once in the whole plan, by name in source order, each with what it is given. */
+function loneLets(plan: PlanNode): { bound: ReadonlySet<string>; lone: ReadonlyMap<string, Expr> } {
   const count = new Map<string, number>();
   const add = (name: string): void => void count.set(name, (count.get(name) ?? 0) + 1);
   const go = (body: readonly Statement[]): void => {
@@ -358,20 +356,31 @@ function loneLets(plan: PlanNode): { bound: ReadonlySet<string>; lone: ReadonlyM
     go(c.body);
     return true;
   });
-  const lone = new Map<string, string>();
-  for (const s of plan.body) if (s.kind === "let" && count.get(s.name) === 1) lone.set(s.name, definition(s.value));
+  const lone = new Map<string, Expr>();
+  for (const s of plan.body) if (s.kind === "let" && count.get(s.name) === 1) lone.set(s.name, s.value);
   return { bound: new Set(count.keys()), lone };
 }
 
 /** The top-level `let`s that only got another name, before to after: the definition is the same text and
- *  is the only one of that text on each side, and neither name is bound on the other side. */
+ *  is the only one of that text on each side, and neither name is bound on the other side. A definition
+ *  names an earlier such `let` by that one's own definition, so a chain of renamed names is read in one pass. */
 function renamedLets(a: PlanNode | undefined, b: PlanNode | undefined): ReadonlyMap<string, string> {
   const out = new Map<string, string>();
   if (!a || !b) return out;
   const [was, is] = [loneLets(a), loneLets(b)];
+  const numbers = new Map<string, number>();
   const gone = (mine: typeof was, theirs: typeof was): Map<string, string | null> => {
     const m = new Map<string, string | null>();
-    for (const [name, text] of mine.lone) if (!theirs.bound.has(name)) m.set(text, m.has(text) ? null : name);
+    const known = new Map<string, string>();
+    const as: Reader = { ...AS_WRITTEN, name: (n) => known.get(n) ?? n };
+    for (const [name, e] of mine.lone) {
+      if (theirs.bound.has(name)) continue;
+      const text = new ClauseReader(as).expr(e);
+      m.set(text, m.has(text) ? null : name);
+      const number = numbers.get(text) ?? numbers.size;
+      numbers.set(text, number);
+      known.set(name, `{${number}}`);
+    }
     return m;
   };
   const now = gone(is, was);
@@ -387,6 +396,7 @@ export class PlacementRules {
   /** Equal keys are one string, so comparing two rules of a long statement is one look. */
   private readonly pool = new Map<string, string>();
   private readonly memo = [new Map<object, Map<string, Rule | null>>(), new Map<object, Map<string, Rule | null>>()];
+  private readonly definitions = [0, 1].map(() => new Map<Expr, { key: string; literal: boolean }>());
   private readonly lets: ReadonlyMap<string, string>;
   /** The instances a renamed room or wall stands in: their statements are read apart. */
   private readonly renamedIn = new Set<string>();
@@ -499,6 +509,20 @@ export class PlacementRules {
         return { before: p.text, after: q.text, ...(p.form === q.form ? { numbers: true as const } : {}) };
     }
     return undefined;
+  }
+
+  /** What gives a name its value, as a rule reads it: two definitions of one key are one. `literal`: it
+   *  is no function and reads no datum or axis, so where it reads no binding either, another number there is
+   *  an edit of that number and of no rule. */
+  definition(k: 0 | 1, e: Expr): { key: string; literal: boolean } {
+    let d = this.definitions[k]!.get(e);
+    if (!d) {
+      const r = new ClauseReader(this.readerOf(k, ""));
+      const key = this.one(r.expr(e));
+      d = { key, literal: !/\[[^\]]*\.|^fn\(/.test(key) };
+      this.definitions[k]!.set(e, d);
+    }
+    return d;
   }
 
   /** A before-side bound name as the after side spells it. */

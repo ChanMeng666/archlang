@@ -17,8 +17,10 @@
  * expressions of the elements that stayed are read on the same count ({@link timesZero}), and past it no
  * name is left out for being multiplied by zero. Reading an element's names goes on counting the trace's own
  * work, so a side can run out here too ({@link BindingChanges.exhausted}): the report is then made again
- * without the bindings.
+ * without the bindings. Looking for a name that is given another way ({@link StoreyBindings.redefined})
+ * counts there as well, and settles each pair once a storey.
  */
+import type { PlacementRules } from "./analyze/placement-rule.js";
 import type { ComponentDef, LetNode, PlanNode, Statement } from "./ast.js";
 import { statementBodies } from "./cursor-walk.js";
 import { type Env, type Expr, MAX_EVAL_STEPS, type Value } from "./expr.js";
@@ -40,6 +42,8 @@ interface Group {
   name: string;
   /** Every expression bound to it there, in source order. */
   key: string;
+  /** Each is a written number. */
+  plain: boolean;
   topText: string;
   anyText: string;
 }
@@ -137,12 +141,14 @@ export function bindingSide(
     part: string,
     text: string,
     top: boolean,
+    value?: Expr,
   ): void => {
     const id = `${at}\u0000${name}`;
     const prev = side.groups.get(id);
     side.groups.set(id, {
       name,
       key: prev ? `${prev.key};${part}` : part,
+      plain: value?.t === "num" && prev?.plain !== false,
       topText: prev?.topText || (top ? text : ""),
       anyText: prev?.anyText || text,
     });
@@ -163,15 +169,15 @@ export function bindingSide(
       if (s.kind === "let") {
         const text = file === undefined ? letText(source, s) : "";
         side.texts.set(s, text);
-        bind(file, s, at, s.name, `let:${keyOf(s.value)}`, text, at === "");
+        bind(file, s, at, s.name, `let:${keyOf(s.value)}`, text, at === "", s.value);
       } else if (s.kind === "assign") {
         const owner = up.find((p) => side.groups.has(`${p}\u0000${s.name}`)) ?? at;
-        bind(file, s, owner, s.name, `assign:${keyOf(s.value)}`, "", false);
+        bind(file, s, owner, s.name, `assign:${keyOf(s.value)}`, "", false, s.value);
       } else if (s.kind === "place" || s.kind === "instance") {
         const def = map.get(s.name);
         def?.params.forEach((p, k) => {
           const a = s.args[k];
-          bind(file, s, `args:${defs.get(def)!.key}`, p, `arg:${a ? keyOf(a) : ""}`, "", false);
+          bind(file, s, `args:${defs.get(def)!.key}`, p, `arg:${a ? keyOf(a) : ""}`, "", false, a);
         });
       }
       // A `zone` opens no scope: its bindings are those of the block it stands in.
@@ -229,9 +235,32 @@ export class BindingChanges {
     return this.A.trace.exhausted || this.B.trace.exhausted;
   }
 
-  /** The two sides' storeys numbered `level`. */
+  private readonly storeyPairs = new Map<string, StoreyBindings>();
+
+  /** The two sides' storeys numbered `level`, one object for each pair: what it looked up is kept. */
   storeys(a: number | undefined, b: number | undefined): StoreyBindings {
-    return new StoreyBindings(this, this.A, this.B, this.A.storeys.get(a), this.B.storeys.get(b));
+    const key = `${a}:${b}`;
+    let s = this.storeyPairs.get(key);
+    if (!s) {
+      s = new StoreyBindings(this, this.A, this.B, this.A.storeys.get(a), this.B.storeys.get(b));
+      this.storeyPairs.set(key, s);
+    }
+    return s;
+  }
+
+  private anotherWay: boolean | undefined;
+
+  /** Whether any binding may be given another way at all: not when only written numbers changed. */
+  get redefinable(): boolean {
+    this.anotherWay ??= [this.A, this.B].some((side, k) => {
+      const other = (k === 0 ? this.B : this.A).groups;
+      for (const [id, g] of side.groups) {
+        const o = other.get(id);
+        if (o?.key !== g.key && !(o?.plain && g.plain)) return true;
+      }
+      return false;
+    });
+    return this.anotherWay;
   }
 
   private pair(name: string, a: Binding | undefined, b: Binding | undefined): BindingPair {
@@ -663,28 +692,113 @@ export class StoreyBindings {
 
   /**
    * The first binding behind `names` that is given another way, whatever its value (RM9.917): `2000` and
-   * `W / 2` are one length until `W` changes. Two written numbers are no other way; two functions are. `names` are the before
-   * side's, each with its name on the after side; `at` picks the scope they are read in on each side.
+   * `W / 2` are one length until `W` changes. Two definitions that read nothing are no other way, and
+   * `rules` says which two writings are one. `names` are the before side's; `at` picks the scope they are
+   * read in on each side.
+   *
+   * Each pair of bindings is looked behind once for the storey, whatever number of elements read it; what a
+   * look copies or walks is paid for first.
    */
-  redefined(names: ReadonlyMap<string, string>, at: (s: TracedStorey) => ScopeAt | undefined): BindingPair | undefined {
-    const [x, y] = [this.a && at(this.a), this.b && at(this.b)];
-    const ps = x && this.A.trace.read(x, new Set(names.keys()));
-    const qs = y && this.B.trace.read(y, new Set(names.values()));
-    const todo = [...names].map(([was, is]) => this.all.pairOf(is, ps?.get(was)?.binding, qs?.get(is)?.binding));
-    const seen = new Set<BindingPair>();
-    for (const p of todo) {
-      if (seen.has(p) || (!p.a && !p.b)) continue;
-      seen.add(p);
-      if (!this.B.trace.spend(1)) return undefined;
-      const [was, is] = [p.a && readsOfBinding(p.a), p.b && readsOfBinding(p.b)];
-      const fn = [p.a, p.b].some((x) => x?.values.some((v) => v.t === "fn"));
-      if (this.all.rewritten(p) && (fn || !was || !is || was.size + is.size > 0)) return p;
-      for (const [name, bs] of is ?? []) {
-        const as = [...(was?.get(name) ?? [])];
-        if (!this.B.trace.spend(1 + bs.size)) return undefined;
-        for (const b of bs) todo.push(this.all.pairOf(name, as.shift(), b));
-      }
+  redefined(
+    names: ReadonlySet<string>,
+    rules: PlacementRules,
+    at: (s: TracedStorey, side: 0 | 1) => ScopeAt | undefined,
+  ): BindingPair | undefined {
+    if (names.size === 0 || !this.all.redefinable) return undefined;
+    const [x, y] = [this.a && at(this.a, 0), this.b && at(this.b, 1)];
+    if (!this.B.trace.spend(names.size)) return undefined;
+    const now = new Map([...names].map((n) => [n, rules.nameAfter(n)]));
+    const ps = x && this.A.trace.read(x, names);
+    const qs = y && this.B.trace.read(y, new Set(now.values()));
+    for (const [was, is] of now) {
+      const [a, b] = [ps?.get(was)?.binding, qs?.get(is)?.binding];
+      const found = (a || b) && this.lookBehind(this.all.pairOf(is, a, b), rules);
+      if (found) return found;
     }
     return undefined;
+  }
+
+  /** What {@link lookBehind} found behind a pair; null for nothing. */
+  private readonly behindPair = new Map<BindingPair, BindingPair | null>();
+
+  private lookBehind(root: BindingPair, rules: PlacementRules): BindingPair | undefined {
+    const known = this.behindPair;
+    const seen = new Set<BindingPair>();
+    const stack: { p: BindingPair; next: Iterator<BindingPair>; open: boolean }[] = [];
+    /** Clean but for a pair still being looked behind: settled with the whole look. */
+    const waiting: BindingPair[] = [];
+    let p: BindingPair | undefined = root;
+    for (;;) {
+      if (p) {
+        let bad = known.get(p);
+        if (bad === undefined && seen.has(p)) stack.at(-1)!.open = true;
+        else if (bad === undefined) {
+          seen.add(p);
+          const behind = this.givenAnotherWay(p, rules) ? p : this.readsOfPair(p, rules);
+          if (!behind) return undefined; // the work ran out, which the trace says
+          if (Array.isArray(behind)) stack.push({ p, next: behind.values(), open: false });
+          else known.set(p, (bad = behind));
+        }
+        if (bad) {
+          for (const f of stack) known.set(f.p, bad);
+          return bad;
+        }
+      }
+      const top = stack.at(-1);
+      if (!top) break;
+      const step = top.next.next();
+      p = step.done ? undefined : step.value;
+      if (!step.done) continue;
+      stack.pop();
+      if (!top.open) known.set(top.p, null);
+      else {
+        waiting.push(top.p);
+        if (stack.length) stack.at(-1)!.open = true;
+      }
+    }
+    for (const q of waiting) known.set(q, null);
+    return undefined;
+  }
+
+  private givenAnotherWay({ a, b }: BindingPair, rules: PlacementRules): boolean {
+    if (!a || !b) return true;
+    if (!this.B.trace.spend(a.exprs.size + b.exprs.size)) return false;
+    const bs = b.exprs.values();
+    let differs = a.exprs.size !== b.exprs.size;
+    let literal = !differs && a.sources.length + b.sources.length === 0;
+    for (const e of a.exprs) {
+      const was = rules.definition(0, e);
+      const other = bs.next();
+      const is = other.done ? undefined : rules.definition(1, other.value);
+      differs ||= was.key !== is?.key;
+      literal &&= was.literal && is?.literal === true;
+    }
+    return differs && !literal;
+  }
+
+  /** The pairs the definitions of a pair read: by name, each side's in the order met. */
+  private readsOfPair({ a, b }: BindingPair, rules: PlacementRules): BindingPair[] | undefined {
+    const spend = (n: number): boolean => this.B.trace.spend(n);
+    for (const { sources } of [a!, b!]) {
+      if (!spend(1 + sources.length)) return undefined;
+      for (const found of sources) if (!spend(found.length)) return undefined;
+    }
+    const [was, is] = [readsOfBinding(a!), readsOfBinding(b!)];
+    const out: BindingPair[] = [];
+    const pair = (name: string, as: ReadonlySet<Binding> | undefined, bs: ReadonlySet<Binding> | undefined): void => {
+      const [i, j] = [as?.values(), bs?.values()];
+      for (;;) {
+        const [x, y] = [i?.next().value, j?.next().value];
+        if (!x && !y) return;
+        out.push(this.all.pairOf(name, x, y));
+      }
+    };
+    for (const [name, as] of was) {
+      const now = rules.nameAfter(name);
+      pair(now, as, is.get(now));
+      is.delete(now);
+    }
+    for (const [name, bs] of is) pair(name, undefined, bs);
+    return out;
   }
 }

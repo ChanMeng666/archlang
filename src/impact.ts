@@ -162,6 +162,7 @@
  */
 
 import {
+  type BindingPair,
   type BindingSide,
   BindingChanges,
   bindingSide,
@@ -1060,6 +1061,8 @@ interface Node {
   replacedWall?: "same thickness" | "new thickness";
   /** Nothing but its placement rule changed (RM9.917): it stands where it stood, so it moves and holds nothing. */
   ruleOnly?: true;
+  /** Its own clause is as it was: this binding, which the clause reads, is given another way. */
+  redefined?: string;
 }
 
 /**
@@ -1176,6 +1179,7 @@ export function impactOf(
         lets,
         why,
         match?.pairs.uncertain,
+        true,
       );
       markNumbered(A, B, report.changed, openings);
       if (others)
@@ -1874,9 +1878,16 @@ export function impactPaths(
  * The rows of what a storey has beside its elements (RM9.917): each axis by its label and each zone an
  * author wrote by its path. They have no `id`, so a lock names none of them. One pass over each list.
  */
-function planRows(A: Side, B: Side, budget: WhyBudget, letSteps: (names: Iterable<string>) => ImpactStep[]) {
+function planRows(
+  A: Side,
+  B: Side,
+  budget: WhyBudget,
+  letSteps: (names: Iterable<string>) => ImpactStep[],
+  lowest: boolean,
+) {
   const out: ImpactChange[] = [];
-  const axesOf = (s: Side) => new Map((s.ir?.axes ?? []).map((a) => [a.label, a]));
+  // Every storey carries the plan's own axes: their rows are in `changed[]` alone, as a `section`'s is.
+  const axesOf = (s: Side) => new Map(((lowest && s.ir?.axes) || []).map((a) => [a.label, a]));
   const zonesOf = (s: Side) => new Map((s.ir?.zones ?? []).filter((z) => !z.instance).map((z) => [z.path, z]));
   const keysOf = (a: ReadonlyMap<string, unknown>, b: ReadonlyMap<string, unknown>) => {
     chargeSteps(a.size + b.size);
@@ -1932,8 +1943,21 @@ function planRows(A: Side, B: Side, budget: WhyBudget, letSteps: (names: Iterabl
   return out;
 }
 
-/** What the lock asks of an element that stands where it stood (RM9.917): another rule, or a name its
- *  rule reads given by another expression. */
+type Placed = ResolvedElement | RWall;
+
+/** The name an element's placement reads that is given by another expression (RM9.917), for one whose own
+ *  clause is as it was. */
+function redefinedFor(rules: PlacementRules, reads: StoreyBindings, a: Placed, b: Placed): BindingPair | undefined {
+  const { own, places } = rules.names(0, a);
+  let p = reads.redefined(own, rules, (s, k) => s.elements.get((k === 0 ? a : b).id));
+  for (const [path, names] of places) p ??= reads.redefined(names, rules, (s) => s.places.get(path)?.at);
+  return p;
+}
+
+const redefinedText = (name: string): string =>
+  `placement rule changed: it reads ${name}, which is defined another way`;
+
+/** What the lock asks of an element that has no row, or one the lock lets pass (a new label). */
 function ruleOf(rules: PlacementRules, reads: StoreyBindings, budget: WhyBudget) {
   return (a: ResolvedElement, b: ResolvedElement): string | undefined => {
     const rule = rules.changed(a, b);
@@ -1941,12 +1965,8 @@ function ruleOf(rules: PlacementRules, reads: StoreyBindings, budget: WhyBudget)
       return pays(budget, rule.before.length + rule.after.length, 2)
         ? ruleDetail(rule)
         : `placement rule changed: ${NOT_LISTED}`;
-    const { own, places } = rules.names(0, a);
-    const after = (names: ReadonlySet<string>) => new Map([...names].map((n) => [n, rules.nameAfter(n)]));
-    let p = own.size ? reads.redefined(after(own), (s) => s.elements.get(a.id)) : undefined;
-    for (const [path, names] of places) p ??= reads.redefined(after(names), (s) => s.places.get(path)?.at);
-    if (!p) return undefined;
-    return `placement rule changed: it reads ${pays(budget, p.name.length, 2) ? p.name : NOT_LISTED}, which is defined another way`;
+    const p = redefinedFor(rules, reads, a, b);
+    return p && redefinedText(pays(budget, p.name.length, 2) ? p.name : NOT_LISTED);
   };
 }
 
@@ -1962,6 +1982,7 @@ function buildChanges(
   lets: BindingChanges,
   budget: WhyBudget,
   uncertain?: ReadonlySet<RFurniture>,
+  lowest = false,
 ): void {
   // 2. Element and wall changes, by id (internal ids stay internal: `name` is what is shown).
   const nodes = new Map<string, Node>();
@@ -1985,10 +2006,16 @@ function buildChanges(
     // stands: that it is another statement is no edit of one.
     const called = (s: Side, e: typeof a) => e?.kind === "furniture" && s.calls?.has(e as RFurniture);
     if (called(A, a) !== called(B, b)) return;
-    const rule = a && b && areas.rules?.changed(a, b);
-    if (!rule) return;
-    nodes.set(id, { change: "changed", brief: "placement rule changed", ruleOnly: true });
-    detail.set(id, ruleText(id, rule));
+    if (!a || !b || !areas.rules) return;
+    const rule = areas.rules.changed(a, b);
+    // Furniture with no written id can pair by where it stands, with a piece another loop makes: that the
+    // two read different names is no edit either.
+    const known = a.kind !== "furniture" || (idWritten(a, A.index) && idWritten(b as RFurniture, B.index));
+    const p = rule || !known ? undefined : redefinedFor(areas.rules, reads, a, b);
+    if (!rule && !p) return;
+    const node: Node = { change: "changed", brief: "placement rule changed", ruleOnly: true };
+    nodes.set(id, p ? { ...node, redefined: p.key } : node);
+    detail.set(id, rule ? ruleText(id, rule) : redefinedText(quotes(id, p!.name.length) ? p!.name : NOT_LISTED));
   };
   const roomById = new Map(
     diff.rooms.map((r) => [r.change === "removed" && displayIds.has(removedKey(r.id)) ? removedKey(r.id) : r.id, r]),
@@ -2344,8 +2371,9 @@ function buildChanges(
     const n = nodes.get(id);
     if (!n) continue;
     const end = endOf(id);
-    const { steps, root } = end;
-    const paid = stepsWithin(budget, chainOf(id, end));
+    const steps = n.redefined ? 1 : end.steps;
+    const root = n.redefined ? "let" : end.root;
+    const paid = stepsWithin(budget, n.redefined ? [stepOf({ via: "param", key: n.redefined })] : chainOf(id, end));
     const why = paid ?? [];
     const last = paid && steps > most ? why.pop() : undefined;
     const derived = B.derived.has(id) || (!B.kind.has(id) && A.derived.has(id));
@@ -2385,7 +2413,7 @@ function buildChanges(
     }
     return steps;
   };
-  for (const r of planRows(A, B, budget, letSteps)) report.changed.push(r);
+  for (const r of planRows(A, B, budget, letSteps, lowest)) report.changed.push(r);
 
   // 3. Held: on both sides, unchanged, with a direct dependency that changed, or a room edge
   // it lay on (before) whose line moved (PS4.5).

@@ -5375,8 +5375,9 @@ works with `--set`.
 Two rules that agree today can part at the next edit: on a wall that grows, a door `at center` moves and
 one `at 2000 from start` does not. Spaces and comments are no change. Nor are arithmetic on written numbers
 (`1000+1000`), `50%` for `center`, `a.north` for `a.top`, the rooms of `between` in the other order, a
-default written out (`align top`, `gap 0`), or a room or `let` that the clause names and that was only renamed. A rule written in some other
-equivalent way is reported. The violation quotes both clauses. Put the old clause back, or drop the id from
+default written out (`align top`, `gap 0`), or a room or top-level `let` that was only renamed. A component's parameter, a `for`
+variable or a `let` inside a body that was renamed is reported, and so is a rule written in some other
+equivalent way. The violation quotes both clauses. Put the old clause back, or drop the id from
 `--lock`.
 
 Locks check only the lowest storey. If a checked id also occurs on a higher storey in either
