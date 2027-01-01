@@ -103,8 +103,9 @@ still overrides the first one's value (the last one wins), and is
 [`W_SETTING_REPEATED`](error-codes.md#w_setting_repeated), on the later line with the earlier one
 named; so is a field written twice in one `site { … }` or `title { … }` block. A clause of the
 earlier statement the later one does not write still applies, and the warning says so: a `height`'s
-`clear`, a `scale` or `north` `hidden`, a `theme <name> { … }` block's keys; keep one statement and
-move such a clause onto it. Lists that append
+`clear`, a `scale` or `north` `hidden`, a `theme <name> { … }` block's keys, a `title` block's
+fields; keep one statement and move such a clause onto it. For a `title` the warning also names the
+fields it overrides. Lists that append
 (`axes`, `notes`), flags that only turn on (`schedule`, `legend`, `hidden`) and the keyed
 `theme { … }` and `style` blocks are not repeats.
 
@@ -2533,7 +2534,9 @@ its **main-axis extent** with `size <main>`, and may override the shared cross w
 `strip` is pure sugar: it expands to ordinary absolute-placed rooms during resolve,
 so everything downstream — walls, doors, relational references **to** the strip's
 rooms — is unchanged. It is a **plan-level block only** (nesting it inside a
-component, control-flow block, or another strip is `E_STRIP_NEST`); a room that
+component, control-flow block, `level`, or another strip is `E_STRIP_NEST`). A plan with `level`
+blocks takes no strip at all: write its rooms in their `level`, each with an `id` and `right-of`, `left-of`, `below` or
+`above` the one before, with the same `gap`. A room that
 supplies no cross dimension while the strip supplies none is `E_STRIP_SIZE`.
 
 ```
@@ -3145,7 +3148,8 @@ Five symbols draw their own seats inside their footprint, which is the whole zon
 `bar_counter` (stools along its front). Do not add a `chair`, `office_chair`, `outdoor_chair` or
 `stool` there: one that stands on a drawn seat, or within `seatTableReachMm` behind it, is drawn
 twice ([`W_SEAT_DRAWN_TWICE`](error-codes.md)). To place the seats yourself, write the plain piece
-(`table`, `desk`, `counter`) instead.
+(`table`, also for a bar, or `desk`) instead. A `counter` needs a wall behind it and clear floor where
+the stools stand, and a long `island` draws a hob.
 
 **Room-relative placement (v1.13).** `in <room> centered` centres the fixture in
 that room's box; `in <room> anchor <a> [inset <mm>]` snaps it to a corner or edge.
@@ -5563,7 +5567,7 @@ a `level` block has no floor to belong to — that is
 [`E_LEVEL_MIX`](error-codes.md#e_level_mix), reported on the offending statement. What
 stays outside (and applies to **every** level):
 
-- every plan **setting** — `units`, `grid`, `paper`, `scale`, `height`, `north`, `site`,
+- every plan **setting** — `units`, `grid`, `paper`, `scale`, `height`, `datum level`, `north`, `site`,
   `dims`, `title`, `axes`, `schedule`, `legend`, `notes`, `accTitle`/`accDescr`,
   `theme`/`style`, `show route` and `sheet text`;
 - **declarations** — `component` and `import`;
@@ -5863,7 +5867,12 @@ crosses it (a room drawn to a wall's inner face stops there, so the line of a pa
 the wall it meets). The wall's own other edges count too, so a wall bent round a corner reads as
 the same route drawn as two walls. A body alongside never counts: a lining in front of the shell,
 a new wall on a demolished wall's line, or a wall drawn along the outline keeps its figures, since
-beyond it is the building's edge, not a room. Two straight edges run alongside when they turn by
+beyond it is the building's edge, not a room. A room drawn to the shell's centreline covers the shell's
+body too, so where only a room's floor covers the line inside a body alongside, the line one wall
+thickness past that body decides: a lining on the shell keeps its figures, one on a partition is
+`interior`, also where the partition is two walls that touch. It moves on like this at most three times.
+Where an open cavity stands behind the wall a lining is on, the lining keeps its figures, as the two
+leaves do. Two straight edges run alongside when they turn by
 less than 5° and, over the longer of them, one's line moves less than the probed wall's thickness
 (at least 1 mm) sideways from the other's, so a lining drawn on whole millimetres a hair off the
 shell's line still runs alongside it, while a short nib square to a short wall still crosses it.

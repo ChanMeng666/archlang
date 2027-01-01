@@ -191,6 +191,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   component's parameter or a `for` variable is reported.
 - `impact` and `diff` now list an edited `axes` position and a zone whose label or `fill` changed, or that was
   added or removed. They used to say that nothing changed. The rows have kind `axis` or `zone` and no `id`.
+- **Behaviour change.** A second `title { … }` block now keeps the earlier block's fields that it does
+  not write, as the documentation said. Before, it dropped them all. A plan with two blocks can gain
+  rows in its title block, in every export and in Plan JSON. `W_SETTING_REPEATED` names the fields
+  that still apply and the fields overridden. A third statement of any setting now names every clause
+  still in force, also one only the first wrote.
+- **Behaviour change.** `style furniture { fill: … }` under `theme rendered` now also drops the pale
+  wash of a `timber`, `carpeting` or `stone` floor, as the documentation said and as
+  `theme rendered { furniture: … }` did. The furniture swatches of a `legend` are now drawn with the
+  plan's `style furniture` block, fill and stroke, under every theme, as the pieces are. Before, they
+  kept the theme's own colours.
+- **Behaviour change.** In a plan with `terrain`, a lining on the outside wall now reports its ground
+  figures in `describe --json` when the room is drawn to the wall's centreline. Before, it reported
+  `ground_omitted: "interior"`. A lining on a partition between rooms stays `interior`, also when the
+  partition is two walls that touch. Where the two walls stand apart round an open cavity, its lining
+  can now report ground figures, as the two walls already did.
+- Hints that did not help when followed: a `strip` beside or inside `level` blocks no longer gets
+  sent from `E_LEVEL_MIX` to `E_STRIP_NEST` and back. Both now say to place each room.
+  `E_ROOF_CEILING` no longer suggests a `flat` for two linings that never meet.
+  `W_SEAT_DRAWN_TWICE` suggests a `table` in place of a `bar_counter`, not a `counter`, which
+  needs a wall and clear floor in front. `E_LEVEL_MIX` lists `datum level` among the settings
+  that stay beside the levels.
 
 ### Added
 

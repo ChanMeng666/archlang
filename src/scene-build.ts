@@ -1243,6 +1243,9 @@ export function planTheme(ir: ResolvedPlan, opts: CompileOptions, runtime: Runti
   const base = themeBaseLookup(ir.themeBase, runtime);
   const themeFromLayer = ir.themeFrom ? derivePoche(ir.themeFrom) : undefined;
   const preStyle = mergeTheme(DEFAULT_THEME, base, themeFromLayer, ir.theme);
+  // `style furniture { fill }` is the one furniture colour `theme { furniture }` is, so it drops the
+  // tints a floor's wash is mixed from too (`mergeTheme` drops them for the furniture alone).
+  if (ir.styles?.furniture?.furnitureFill !== undefined) delete preStyle.materialTints;
   const theme = sanitizeTheme(mergeTheme(preStyle, opts.theme));
   return { preStyle, theme };
 }
@@ -1770,7 +1773,11 @@ export function drawScene(
   // they are outside the dimension reach and shift nothing.
   if (chrome.tables) {
     // A legend swatch's tint is read with the theme its element is drawn with (`SwatchThemes`).
-    const swatchThemes = { room: ctxFor("room").theme, outdoor: ctxFor("outdoor").theme };
+    const swatchThemes = {
+      room: ctxFor("room").theme,
+      outdoor: ctxFor("outdoor").theme,
+      furniture: ctxFor("furniture").theme,
+    };
     pushAll(nodes, sheetTableNodes(chrome.tables, theme, sizes, wording, swatchThemes));
   }
 

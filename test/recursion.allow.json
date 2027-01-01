@@ -577,6 +577,11 @@
       "coverage": "nearby only"
     },
     {
+      "functions": ["src/terrain.ts:interiorWalls.covered", "src/terrain.ts:interiorWalls.covered.clear"],
+      "bound": "Each descent passes layers - 1, from MAX_LINING_LAYERS (3). At 0 no body alongside is looked past, so clear makes no call.",
+      "test": "test/advice-that-works.test.ts"
+    },
+    {
       "functions": ["src/while-deprecation.ts:walk"],
       "bound": "Visits parsed child statement bodies up to MAX_NEST_DEPTH.",
       "test": "test/non-finite.test.ts",
