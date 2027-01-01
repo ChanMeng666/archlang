@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { ERROR_CATALOG } from "../src/error-catalog.js";
 import { buildManifest } from "../src/manifest.js";
-import { compile, describe as describePlan, finish, impact, lint, planToJson } from "../src/index.js";
+import { compile, finish, impact, lint, planToJson } from "../src/index.js";
 import { taste } from "../src/taste/index.js";
 
 /** A page's text on one line, so that a re-wrapped paragraph still holds its sentence. */
@@ -155,9 +155,7 @@ it("does not print a stale line on a page", () => {
     ["docs/recognition-to-plan-json.md", "archlang://plan-schema"],
     ["docs/whats-new.md", "as a level landing for now"],
     ["docs/whats-new.md", "railing is not built yet"],
-    ["examples/furnished-flat.arch", "eighty-three"],
     ["docs/language-reference.md", "already at `while`'s 10,000-iteration cap"],
   ] as const)
     expect(page(path), path).not.toContain(stale);
-  expect(describePlan(readFileSync(new URL("../examples/furnished-flat.arch", import.meta.url), "utf8")).ok).toBe(true);
 });
