@@ -27,7 +27,7 @@ import { meetingWalls, wallPoints, type RelationCtx } from "./opening-relation.j
 
 /** An internal resolver service. A read-only preview has no edit clients. */
 export interface PositionAdvice {
-  attachPosFix?: typeof attachPosFix;
+  attachPosFix?: typeof advice;
   jambs?: RelationCtx["jambs"];
   measureOpening?: typeof import("./opening-measure.js").measureOpening;
 }
@@ -127,7 +127,7 @@ function wallIsMeant(
  * wall the statement names, and `undefined` where the edit already waits for a person. A column a placed
  * component draws is not in the group, and is not seen.
  */
-attachPosFix.stands = (
+const stands = (
   o: RDoor | RWindow | ROpening,
   at: Point,
   half: number,
@@ -168,7 +168,7 @@ const SPOT_TRIES = 3;
  * between`). Where a leaf swings is not judged. Machine-applicable: the printed text is read back and
  * checked where it lands.
  */
-export function attachPosFix(
+function attachPosFix(
   f: OutOfRange,
   others: readonly Standing[],
 ): { code: "E_ATTACH_POS_RANGE"; fixes: FixSuggestion[]; stands: Standing } | undefined {
@@ -229,3 +229,7 @@ export function attachPosFix(
   }
   return undefined;
 }
+
+/** Both answers as the one service the resolver is handed. */
+const advice = Object.assign(attachPosFix, { stands });
+export { advice as attachPosFix };

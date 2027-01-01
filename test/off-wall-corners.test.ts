@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { applyFixes, compile, describe as describePlan, lint, resolvePlan } from "../src/index.js";
 import { stepsOf } from "../src/ir/side-tables.js";
+import { named } from "./helpers/off-wall.js";
 
 const corner = "The nearest point is a wall corner. Move along one wall segment.";
 const ring = "wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }";
@@ -30,7 +31,9 @@ function clean(src: string) {
   }
 }
 
-function paste(src: string, kind: string, where: string, review: boolean) {
+/** `review` false: applied unasked once the statement names its wall, and for review until then (RM9.915). */
+function paste(from: string, kind: string, where: string, review: boolean) {
+  const src = review ? from : named(from, warning(from, kind));
   const d = warning(src, kind);
   expect(d.hints).toBeUndefined();
   expect(d.fixes).toHaveLength(1);

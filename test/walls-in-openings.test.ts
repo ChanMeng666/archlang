@@ -6,10 +6,11 @@ import { describe, expect, it, vi } from "vitest";
 import { applyFixes, compile, type Diagnostic, lint, lintReport, resolvePlan } from "../src/index.js";
 import type { ResolvedPlan } from "../src/ir.js";
 import { spansOn } from "../src/lint/in-line-run.js";
-import type { LintContext } from "../src/lint/types.js";
+import type { LintContext } from "../src/lint/context.js";
 import { pairReads } from "../src/lint/pair-steps.js";
 import * as allowance from "../src/lint/storey-allowance.js";
 import { segmentsOfWall } from "../src/geometry.js";
+import { named } from "./helpers/off-wall.js";
 
 const AT = "W_OPENING_AT_JUNCTION";
 const PAST = "W_OPENING_PAST_WALL_END";
@@ -84,7 +85,8 @@ describe("a wall that reaches the host by its square end only", () => {
       ).diagnostics.find((x) => x.code === "E_ATTACH_POS_RANGE")!.fixes!;
     expect(past(400)[0]!.edits[0]!.newText).toBe("on n at 5600");
     expect(past(200)[0]!.edits[0]!.newText).toBe("on n at 4890");
-    const clear = compile(off(260)).diagnostics.find((x) => x.code === "W_DOOR_OFF_WALL")!;
+    const offWall = (s: string) => compile(s).diagnostics.find((x) => x.code === "W_DOOR_OFF_WALL")!;
+    const clear = offWall(named(off(260), offWall(off(260))));
     expect(clear.fixes!.map((f) => f.applicability)).toEqual(["machine-applicable"]);
   });
 });
