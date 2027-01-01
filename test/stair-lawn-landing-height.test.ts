@@ -3,18 +3,24 @@
  * whether a lower storey's rooms or closed exterior walls lie under the landing's middle, and no height.
  *
  * Each row of {@link ROWS} writes by hand what stands under the landing and how high its top is, checks that
- * height against the elevations `describe()` prints, and records the verdict of today beside it. A row whose
- * `height` is `"apart"` and whose `verdict` is `null` is a gap in the check, recorded and not endorsed: a
- * later card that reads written heights changes those rows, the height sweep and the charges, and says so. The
- * judgement table in words is
- * `docs/plans/product-roadmap/design/lawn-landing-height.md`.
+ * height against the elevations `describe()` prints, and records the verdict of today beside it.
+ *
+ * A row with a `knownGap` records a verdict that is wrong, or right only by luck. It is not endorsed: a later card
+ * that closes the gap changes that row, and a red row here is then the repair showing, not a break. The gaps are
+ * lawns apart in height and silent (`height`), ground that is there and reported missing (`roof-only`, `site`,
+ * `terrain`), a landing judged by its one middle point (`middle-only`), and a storey with no room, whose floor is
+ * never asked about (`no-room`). A card that reads written heights also changes the height sweep and the charges.
+ *
+ * The judgement table in words is `docs/plans/product-roadmap/design/lawn-landing-height.md`.
  */
 
 import { describe as suite, expect, it } from "vitest";
+import { onFootprint } from "../src/analyze/storey-walk.js";
 import { compile, type Diagnostic, describe as describePlan, lint, lintCoverage } from "../src/index.js";
 import { roofsAbove } from "../src/lint/roofs-above.js";
+import { buildLintContext } from "../src/lint/context.js";
 import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
-import { groundWork, MAX_STAIR_WORK } from "../src/lint/stair-facts.js";
+import { groundWork, MAX_STAIR_WORK, storeyStairs } from "../src/lint/stair-facts.js";
 import { lintStoreys } from "../src/lint/storeys.js";
 import { resolvePlan } from "../src/resolve-full.js";
 
@@ -38,6 +44,8 @@ interface Building {
   low?: string;
   /** The rooms and roofs of the middle storey, where the stair starts. */
   mid?: string;
+  /** The rooms of the top storey. */
+  top?: string;
   /** What the top storey draws beyond the stair's head. */
   ground?: string;
   /** What the plan says before its storeys. */
@@ -63,7 +71,7 @@ ${b.mid ?? room("r", ASIDE)}    outdoor paving at (0,3800) size 1000x1500
     stair id=s at (0,1000) size 1000x2800 dir up
   }
   level ${n2} "L${n2}"${height(2)} {
-${room("r", ASIDE)}    outdoor ${b.ground ?? LAWN}
+${b.top ?? room("r", ASIDE)}    outdoor ${b.ground ?? LAWN}
     stair id=s at (0,1000) size 1000x2800 dir down
   }
 }`;
@@ -91,6 +99,8 @@ interface Row {
   height: "level" | "apart" | "unread" | "nothing-under";
   /** Today's verdict at the head: `null` for silence. */
   verdict: string | null;
+  /** Why today's verdict is not to be relied on (the header). */
+  knownGap?: "height" | "roof-only" | "site" | "terrain" | "middle-only" | "no-room";
   skips?: string[];
 }
 
@@ -103,6 +113,7 @@ const ROWS: readonly Row[] = [
     gap: 2400,
     height: "apart",
     verdict: null,
+    knownGap: "height",
   },
   {
     name: "B: that hall and roof moved 2000 mm right, nothing under the landing",
@@ -144,6 +155,7 @@ const ROWS: readonly Row[] = [
     gap: 400,
     height: "apart",
     verdict: null,
+    knownGap: "height",
   },
   {
     name: "a flat roof at the lawn's level with no room or closed wall under it is not read",
@@ -153,6 +165,7 @@ const ROWS: readonly Row[] = [
     gap: 0,
     height: "level",
     verdict: NO_FLOOR,
+    knownGap: "roof-only",
   },
   {
     name: "no heights, a hall two storeys down under the landing",
@@ -183,6 +196,7 @@ const ROWS: readonly Row[] = [
     projection: false,
     height: "level",
     verdict: NO_FLOOR,
+    knownGap: "site",
   },
   {
     name: "sloping ground is not read: a terrain that passes the lawn's level under the landing's middle",
@@ -192,6 +206,7 @@ const ROWS: readonly Row[] = [
     projection: false,
     height: "unread",
     verdict: NO_FLOOR,
+    knownGap: "terrain",
   },
   {
     name: "a garden on storey 0 is the ground, whatever lies under it",
@@ -208,6 +223,7 @@ const ROWS: readonly Row[] = [
     gap: 2400,
     height: "apart",
     verdict: null,
+    knownGap: "height",
   },
   {
     name: "a hall under half of the landing, its edge on the middle",
@@ -215,6 +231,7 @@ const ROWS: readonly Row[] = [
     projection: true,
     height: "unread",
     verdict: null,
+    knownGap: "middle-only",
   },
   {
     name: "the same hall 1 mm short of the middle",
@@ -222,6 +239,7 @@ const ROWS: readonly Row[] = [
     projection: false,
     height: "unread",
     verdict: NO_FLOOR,
+    knownGap: "middle-only",
   },
   {
     name: "several faces: a strip 20 mm wide under the middle speaks for the whole landing",
@@ -229,6 +247,7 @@ const ROWS: readonly Row[] = [
     projection: true,
     height: "unread",
     verdict: null,
+    knownGap: "middle-only",
   },
   {
     name: "several faces: two halls under all but 20 mm of the landing, the middle between them",
@@ -236,6 +255,7 @@ const ROWS: readonly Row[] = [
     projection: false,
     height: "unread",
     verdict: NO_FLOOR,
+    knownGap: "middle-only",
   },
   {
     name: "several faces: two storeys share the landing at two heights",
@@ -246,6 +266,7 @@ const ROWS: readonly Row[] = [
     projection: true,
     height: "unread",
     verdict: null,
+    knownGap: "middle-only",
   },
   {
     name: "a closed exterior wall under the landing counts as a hall does",
@@ -270,7 +291,45 @@ const ROWS: readonly Row[] = [
     height: "unread",
     verdict: ENDS_600,
   },
+  {
+    name: "level: a roof with no room under it on the storey directly below, over a hall roofed 2400 mm lower",
+    plan: {
+      low: room("wide", UNDER) + roof(UNDER, "eaves 3000"),
+      mid: room("r", ASIDE) + roof(NORTH, "eaves 2400"),
+    },
+    projection: true,
+    top: { level: 1, eaves: 2400 },
+    gap: 0,
+    height: "level",
+    verdict: null,
+  },
+  {
+    name: "B with no room on the lawn's storey: nothing is under the landing and nothing is said",
+    plan: { low: room("wide", ASIDE) + roof(ASIDE, "eaves 3000"), top: "" },
+    projection: false,
+    height: "nothing-under",
+    verdict: null,
+    knownGap: "no-room",
+  },
 ];
+
+/** The lawn's storey of `src` as `lint()` reads it, and how often measuring its stairs asks what is under the lawn. */
+const lawnReads = (src: string): number => {
+  const { ir, levels, plan } = resolvePlan(src);
+  const top = lintStoreys(ir!, levels, DEFAULT_RULESET.tolMm, { plan, roofs: roofsAbove }).at(-1)!;
+  const { lawnInAir, ...rest } = top.building!;
+  let asked = 0;
+  storeyStairs(
+    buildLintContext(top.ir, DEFAULT_RULESET, [], {
+      ...rest,
+      lawnInAir: (p, spend) => {
+        asked++;
+        return lawnInAir!(p, spend);
+      },
+    }),
+  );
+  return asked;
+};
 
 /** The levels `describe()` prints, by storey number: `heights.elevation`, absent when no height is written. */
 const elevations = (src: string): Map<number, number | undefined> =>
@@ -289,6 +348,11 @@ suite("a lawn at a stair's head: what is under it, and what today's check says (
       expect(at.get(lawn)! - (at.get(row.top.level)! + row.top.eaves)).toBe(row.gap);
       expect(row.height).toBe(row.gap === 0 ? "level" : "apart");
     }
+    // What the row says is under the middle is what the lower storeys draw there.
+    const lower = resolvePlan(src).levels.slice(0, -1);
+    expect(lower.some((l) => onFootprint({ x: 500, y: 500 }, l.ir))).toBe(row.projection);
+    // A verdict the written heights contradict is always marked as a gap.
+    if (row.height === (row.verdict === null ? "apart" : "level")) expect(row.knownGap).toBeDefined();
     if (row.plan.heights === null) expect([...at.values()]).toEqual([undefined, undefined, undefined]);
 
     // The verdict, at the head of the one stair, on the lawn's storey.
@@ -301,6 +365,19 @@ suite("a lawn at a stair's head: what is under it, and what today's check says (
     // The check ran: silence above is a verdict on the projection, not a check left out.
     expect(skips(src)).toEqual(row.skips ?? []);
     expect(stairs(src).status).toBe(row.skips ? "partial" : "ran");
+  });
+
+  it("with no room on the lawn's storey the ground is never asked about, and the check still says it ran", () => {
+    const b = ROWS[1]!.plan;
+    expect(lawnReads(building(b))).toBe(1);
+    const bare = building({ ...b, top: "" });
+    expect(lawnReads(bare)).toBe(0);
+    expect(landings(bare)).toEqual([]);
+    expect(stairs(bare)).toMatchObject({ status: "ran" });
+    // Not the lawn alone: with no ground drawn at all beyond the head, that storey is as silent.
+    const none = bare.replace(`    outdoor ${LAWN}\n`, "");
+    expect(none).not.toBe(bare);
+    expect(landings(none)).toEqual([]);
   });
 
   it("the three storeys of A, B and C stand at 0, 3000 and 5400 mm", () => {
@@ -357,7 +434,15 @@ const TURNS = [
 suite("the same verdicts turned, mirrored and written backwards, and the hint pasted back", () => {
   /** A, B or C with each storey in a component, all three placed by `turn`; `back` writes the rings backwards.
    *  Without the roof, which no component may hold and no verdict above reads. */
-  const placed = (low: Box, mid: Box, turn: string, back: boolean, ground = "lawn", moved = false): string => {
+  const placed = (
+    low: Box,
+    mid: Box,
+    turn: string,
+    back: boolean,
+    ground = "lawn",
+    moved = false,
+    well = moved,
+  ): string => {
     const x = moved ? 3000 : 0;
     const pts = (b: Box): string => (back ? ring(b).split(" ").reverse().join(" ") : ring(b));
     return `plan "P" {
@@ -375,7 +460,7 @@ suite("the same verdicts turned, mirrored and written backwards, and the hint pa
     room id=r polygon ${pts(ASIDE)} label "Hall" uses hall
     outdoor ${ground} polygon ${pts([0, 0, 1000, 1000])}
     stair id=s at (${x},1000) size 1000x2800 dir down
-${moved ? "    void id=g at (3000,1000) size 1000x2800\n" : ""}  }
+${well ? "    void id=g at (3000,1000) size 1000x2800\n" : ""}  }
   level 0 height 3000 { place low() as g at (0,0)${turn} }
   level 1 height 2400 { place mid() as g at (0,0)${turn} }
   level 2 height 3000 { place top() as g at (0,0)${turn} }
@@ -416,6 +501,11 @@ ${moved ? "    void id=g at (3000,1000) size 1000x2800\n" : ""}  }
         `remedy ${i}`,
       ).toEqual([]);
     }
+    // Moved into the halls without that stairwell, it is owed one, and the hint does not say so.
+    const noWell = lint(placed(ASIDE, ASIDE, turn, back, "lawn", true, false)).map((d) => d.code);
+    expect(noWell).toContain("W_STAIR_NO_VOID");
+    expect(noWell).not.toContain("W_STAIR_NO_LANDING");
+    expect(hint).not.toMatch(/void|stairwell/);
   });
 });
 
