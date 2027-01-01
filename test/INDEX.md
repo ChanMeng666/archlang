@@ -93,6 +93,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/changelog-unreleased.test.ts` — CHANGELOG lines land under Unreleased, no released line is deleted, and a release PR is exempt.
 - `test/charge-order.test.ts` — Charged before the work, not only charged (card RM9.150): the costed overlap index (its fill, its walk and its priced fallback), `W_BOUNDARY_NO_WALL`'s boundary reads and the room-label relocation's `BoxSums` each pay... Imports `test/helpers/charge-order.ts`.
 - `test/check-drift.test.ts` — `scripts/check-drift.ts` runs `tsx scripts/gen-*.ts` generators in one process and every later one as a child once an artifact's bytes change; `scripts/direct-run.ts` runs a generator started directly, through a junct... Imports `src/cli/link.ts`.
+- `test/check-quick-vitest.test.ts` — The quick gate splits Vitest commands without losing a file or a failure. Imports `test/helpers/corpus.ts`, `test/helpers/tmp.ts`.
 - `test/check-quick-workspaces.test.ts` — `check:quick` and `typecheck:all` name the same workspaces.
 - `test/check-set.test.ts` — public check set: every case judged; each column derived from its sources. Imports `src/index.ts`, `src/lint/provenance.ts`, `src/lint/rule-ref.ts`.
 - `test/chimney-area.test.ts` — Sealed wall rings in the headroom bands, contour lines and WoFlV table (RM9.312). Imports `src/analyze/headroom.ts`, `src/analyze/woflv.ts`, `src/expr.ts`, `src/geometry/polygon.ts`, `src/index.ts`, `src/overlays/headroom.ts`, `src/overlays/woflv-table.ts`.
