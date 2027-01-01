@@ -1,6 +1,6 @@
 /** A physical cut in the live declaration index, shared by placement and editor probes.
  * The caller charges the step meter for each lookup. */
-import type { AttachPos } from "./ast.js";
+import { tryChargeAdvice } from "./expr.js";
 import type { Entry } from "./ir/expand.js";
 import type { ResolveGroup } from "./ir/groups.js";
 import type { WallSegment } from "./geometry.js";
@@ -30,9 +30,29 @@ export function onRun(cut: NonNullable<ReturnType<typeof placedCut>>, run: Run) 
   return c - half >= run.r0 - JUNCTION_EPS && c + half <= run.r1 + JUNCTION_EPS;
 }
 
-/** Only the editor registers a throwaway position. Observe the index at the
- * exact pass and statement that would read it, before any later cut exists. */
-export const jambProbes = new WeakMap<
-  AttachPos,
-  (entries: NonNullable<ResolveGroup["jambs"]>, run: Run, bodies: readonly WallSegment[]) => void
->();
+/** Intersect legal anchors across copies, at the exact pass and
+ * statement being completed. Only the editor registers a probe. */
+export function collectJambNames(
+  probe: { choices?: Set<string> },
+  entries: NonNullable<ResolveGroup["jambs"]>,
+  run: Run,
+  bodies: readonly WallSegment[],
+) {
+  if (probe.choices?.size === 0) return;
+  const previous = probe.choices;
+  const choices = new Set<string>();
+  probe.choices = choices;
+  if (!tryChargeAdvice(bodies.length + entries.size)) return;
+  const hosts = new Set<string>();
+  for (const body of bodies) {
+    if (!tryChargeAdvice(body.wallId.length + 1)) return;
+    hosts.add(body.wallId + ":" + body.index);
+  }
+  for (const [id, entry] of entries) {
+    if (id.length > 80 || (previous && !previous.has(id))) continue;
+    const cut = placedCut(entry);
+    if (!cut?.host || !onRun(cut, run)) continue;
+    if (!tryChargeAdvice(cut.host.wallId.length + 2 * (id.length + 16))) return;
+    if (hosts.has(cut.host.wallId + ":" + cut.host.index)) choices.add(id);
+  }
+}

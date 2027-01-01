@@ -27,8 +27,7 @@
  */
 
 import type { AttachPos, PlanNode, Statement } from "./ast.js";
-import { jambProbes, onRun, placedCut } from "./opening-anchor.js";
-import { tryChargeAdvice } from "./expr.js";
+import { jambProbes } from "./opening-relation.js";
 import { classifyLabelUses } from "./vocabulary.js";
 import { matchesLivingDining } from "./analyze/room-uses.js";
 import { namesOpenAir } from "./vocabulary-match.js";
@@ -531,28 +530,11 @@ export function renameId(
 /** A throwaway opening asks the same resolver as a real one. Intersect the
  * available local ids across copies without retaining their geometry. */
 export function jambNames(plan: PlanNode, pos: AttachPos, registry: Registry): string[] {
-  let choices: Set<string> | undefined;
-  jambProbes.set(pos, (entries, run, bodies) => {
-    if (choices?.size === 0) return;
-    const previous = choices;
-    choices = new Set();
-    if (!tryChargeAdvice(bodies.length + entries.size)) return;
-    const hosts = new Set<string>();
-    for (const body of bodies) {
-      if (!tryChargeAdvice(body.wallId.length + 1)) return;
-      hosts.add(body.wallId + ":" + body.index);
-    }
-    for (const [id, entry] of entries) {
-      if (id.length > 80 || (previous && !previous.has(id))) continue;
-      const cut = placedCut(entry);
-      if (!cut?.host || !onRun(cut, run)) continue;
-      if (!tryChargeAdvice(cut.host.wallId.length + 2 * (id.length + 16))) return;
-      if (hosts.has(cut.host.wallId + ":" + cut.host.index)) choices.add(id);
-    }
-  });
+  const probe: { choices?: Set<string> } = {};
+  jambProbes.set(pos, probe);
   try {
     resolveAllUnmemoised(plan, registry, NULL_WORLD);
-    return [...(choices ?? [])];
+    return [...(probe.choices ?? [])];
   } finally {
     jambProbes.delete(pos);
   }

@@ -14,11 +14,12 @@ import { measureJambs } from "./geometry/opening-jambs.js";
 import { alongHost, clearAt, keepOuts, panelOf } from "./host-spot.js";
 import type { OpeningRelation } from "./ir.js";
 import { MODEL_RANGE_MM, plainDigits, snapToGrid } from "./num-format.js";
-import { jambProbes, onRun, placedCut } from "./opening-anchor.js";
+import { collectJambNames, onRun, placedCut } from "./opening-anchor.js";
 import { noteIdUse } from "./id-spans.js";
 import { JUNCTION_EPS, sameSeg, standingJunctionSpans } from "./opening-junctions.js";
 import {
   hostedDatumDistance,
+  jambProbes,
   judgeLanding,
   meetingWalls,
   type OnRun,
@@ -127,7 +128,8 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
       const cut = placedCut(entry);
       const name = opening.length <= 80 ? `\`${opening}\`` : "…";
       if ("datum" in pos.from) noteIdUse("jamb", opening, pos.from.span);
-      if (ctx.jambs) jambProbes.get(pos)?.(ctx.jambs, run, bodies);
+      const probe = jambProbes.get(pos);
+      if (probe && ctx.jambs) collectJambNames(probe, ctx.jambs, run, bodies);
       if (!cut) {
         chargeSteps(1);
         if (opening.includes(".")) return error("Use an opening in this group and storey.");

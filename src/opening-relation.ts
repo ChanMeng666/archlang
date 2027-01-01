@@ -20,7 +20,7 @@
  * through one of its ends: the offset runs from that end into the run) or `axis <label>`
  * (a positioning axis crossing the run). Offsets measure to the centre unless they end
  * in `to jamb`. That form measures to the near edge from the mark or, with `face`,
- * the perpendicular wall face. A door and a cased opening need a position. A window
+ * the perpendicular wall face. A named jamb measures outwards from that cut. A door and a cased opening need a position. A window
  * defaults to `center`. Nothing is chosen: every case with no single answer refuses.
  *
  * **The nib is enforced, never slid.** A relational opening whose jamb comes nearer than
@@ -128,6 +128,10 @@ export function snapOpeningAt(pos: AttachPos, point: Point, snap: (p: Point) => 
 export function unsnappedOpeningAt(at: Point): Point | undefined {
   return beforeSnap.get(at);
 }
+
+/** Only the editor registers a throwaway position. The optional measurement
+ * reader fills it during placement. Never attach editor state to a cached AST. */
+export const jambProbes = new WeakMap<AttachPos, { choices?: Set<string> }>();
 
 /** What the placement needs from `ResolveCtx`. */
 export interface RelationCtx {
