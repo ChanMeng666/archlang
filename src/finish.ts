@@ -954,8 +954,11 @@ export function sheetStage(
       const wroteSheet = edits.changes.some((c) => c.statement === "paper" || c.statement === "scale");
       if (wroteSheet && (after.codes.has("W_SCALE_OVERFLOW") || after.codes.has("W_DRAWING_OVERFLOW")))
         return { ok: false, why: "the chosen sheet would still overflow", codes: [] };
-      was ??= sourceConflicts(source, env).conflicts;
-      for (const k of sourceConflicts(out, env).conflicts.keys())
+      const now = sourceConflicts(out, env);
+      if (!now)
+        return { ok: false, why: "comparing its furniture outlines reached the work limit", codes: ["E_STEP_LIMIT"] };
+      was ??= sourceConflicts(source, env)?.conflicts ?? new Map();
+      for (const k of now.conflicts.keys())
         if (!was.has(k))
           return {
             ok: false,

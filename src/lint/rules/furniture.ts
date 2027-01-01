@@ -170,13 +170,14 @@ export const furnitureOverlap: LintRule = {
           if (!polygonsOverlap(f.poly, part, VERTEX_EPS)) continue;
         }
         last = c;
-        if (!pairs.take(PAIR_WARNING_STEPS)) break onColumns;
-        const [ox, oy] = drawnBy(rects[i]!, parts, k);
+        if (!pairs.take(PAIR_WARNING_STEPS + (f.poly ? 8 * f.poly.length : 0))) break onColumns;
+        const { x, y, w, h } = drawnBy(rects[i]!, parts, k);
+        const into = (f.poly && clippedFootprintBounds(f.poly, { x, y, w, h })) || { w, h };
         out.push({
           severity: "warning",
           code: "W_FURNITURE_OVERLAP",
           ...at(f),
-          message: `Furniture "${pieceName(f)}" overlaps a column by ${mm(ox)}x${mm(oy)} mm.`,
+          message: `Furniture "${pieceName(f)}" overlaps a column by ${mm(into.w)}x${mm(into.h)} mm.`,
           hints: [`${move(f, c)}, or make it smaller: whether a column can move is not in the plan.`],
         });
       }
@@ -187,9 +188,9 @@ export const furnitureOverlap: LintRule = {
   },
 };
 
-/** How far a footprint is drawn into a column, along x and y: what it shares with the column's parts from
+/** Where a footprint is drawn into a column: what it shares with the column's parts from
  *  the `k`th on, which stand next to each other in `parts`. */
-function drawnBy(r: BBox, parts: readonly ColumnPart[], k: number): [number, number] {
+function drawnBy(r: BBox, parts: readonly ColumnPart[], k: number): BBox {
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
   for (let i = k; parts[i]?.column === parts[k]!.column; i++) {
     const p = parts[i]!;
@@ -199,7 +200,7 @@ function drawnBy(r: BBox, parts: readonly ColumnPart[], k: number): [number, num
     x1 = Math.max(x1, Math.min(r.x + r.w, p.rect.x + p.rect.w));
     y1 = Math.max(y1, Math.min(r.y + r.h, p.rect.y + p.rect.h));
   }
-  return [x1 - x0, y1 - y0];
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 }
 
 /**

@@ -29,6 +29,12 @@ export function swingGap(s: DoorSwing, r: RectXYWH): number {
   return sectorGap(s, r, near, length(near));
 }
 
+/** Does the leaf, or the `clearance` round it, meet the footprint? {@link sectorIntersectsRect}'s question of an outline. */
+export function swingMeetsPolygon(s: DoorSwing, poly: readonly Point[], clearance: number): boolean {
+  const gap = swingGapToPolygon(s, poly);
+  return gap === 0 || gap + VERTEX_EPS < clearance;
+}
+
 /** Minimum gap from a simple footprint to the closed swept sector. */
 export function swingGapToPolygon(s: DoorSwing, poly: readonly Point[]): number {
   const h = s.hinge;

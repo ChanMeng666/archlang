@@ -185,6 +185,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Draw a furniture footprint with `furniture <kind> polygon (x,y) …`. The outline is used for
   collision, clearance and walking checks. It appears in `describe()` and round-trips through
   Plan JSON. The 3D preview shows a plain block and records the approximation (#2783).
+  Every check reads the outline rather than the box round it, or leaves the piece out where it needs a front or a back.
+  `repair` does not move such a piece; `unresolved` names each one lint flags.
 - Ask for the corner between a bed's foot and its side with `clear corners`, for example
   `clear front 750 clear sides 750 clear corners`. It keeps free the rectangle where the front meets each side you
   wrote, takes no depth of its own, and needs `clear front` and a side. A short corner is `W_FURN_CLEAR_SIDES`,

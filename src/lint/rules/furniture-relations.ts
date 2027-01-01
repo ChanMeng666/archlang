@@ -8,13 +8,15 @@
  * Move hints use the step meter for bounded work when checking the proposed footprint.
  */
 
+import { partIn } from "../outline-steps.js";
+import { clipSteps, pieceMid } from "../../outline-reads.js";
 import { an } from "../../article.js";
 import { applyVec } from "../../algebra/d4-letters.js";
 import { actOnQuarterTurn, inverse } from "../../algebra/d4-ops.js";
 import { CLEAR_ZONES } from "../../ast.js";
 import { pointInRoomBox } from "../../analyze.js";
 import { rectOf } from "../../analyze/size-rect.js";
-import { rectInRoomBox } from "../../analyze/room-kind-checks.js";
+import { rectInRoomBox, outlineInRoomBox } from "../../analyze/room-kind-checks.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { canonicalFixture, seatDrawingFamilies } from "../../elements/fixture-families.js";
 import { drawnSeatLanes } from "../../elements/furniture-frame.js";
@@ -40,6 +42,7 @@ import {
   frontRayHit,
   measureClear,
   ownSideEdge,
+  clippedFootprintBounds,
 } from "../../furniture-relation.js";
 import type { RFurniture } from "../../ir.js";
 import { furnitureNames, keepStateOfIr, prefixedElements } from "../../ir/side-tables.js";
@@ -66,7 +69,7 @@ export function inRoomPhrase(f: RFurniture, ctx: LintContext, forHint = false): 
     (f.room !== undefined ? ctx.rooms.find((r) => r.id === f.room) : undefined) ??
     ctx.rooms.find((r) => {
       const box = ctx.roomRects.get(r.id);
-      return box !== undefined && pointInRoomBox({ x: f.at.x + f.size.w / 2, y: f.at.y + f.size.h / 2 }, box);
+      return box !== undefined && pointInRoomBox(pieceMid(f), box);
     });
   // A message names an unlabelled room by what it is; a hint by its id, the handle to edit by.
   return room ? ` in ${echoLabel(room) ?? (forHint ? room.id : ctx.nameOf(room))}` : "";
@@ -366,7 +369,11 @@ function seatRooms(ctx: LintContext, pairs: StoreyAllowance) {
     for (const r of ctx.rooms) {
       if (!pairs.take(pairReads(8 * (r.poly?.length ?? 4)))) return undefined;
       const box = ctx.roomRects.get(r.id);
-      if (box !== undefined && rectInRoomBox(fr, box)) {
+      const on =
+        box !== undefined &&
+        (f.poly ? outlineInRoomBox(f.poly, box, (reads) => pairs.take(pairReads(reads))) : rectInRoomBox(fr, box));
+      if (on === undefined) return undefined;
+      if (on) {
         rooms.set(f, r.id);
         return r.id;
       }
@@ -382,8 +389,16 @@ function seatWarning(ctx: LintContext, pairs: StoreyAllowance): boolean {
   return pairs.take(pairReads(ctx.rooms.reduce((n, r) => n + 1 + (r.poly?.length ?? 4), 0)));
 }
 
+/** The front ray `frontRayHit` reads, `reach` long, as a strip 1 mm wide to clip an outline to. */
+function rayOf(rect: BBox, turn: number, reach: number): BBox {
+  const { o, u } = frontOf(rect, turn);
+  return u.x === 0
+    ? { x: o.x - 0.5, y: Math.min(o.y, o.y + u.y * reach), w: 1, h: reach }
+    : { x: Math.min(o.x, o.x + u.x * reach), y: o.y - 0.5, w: reach, h: 1 };
+}
+
 /** The larger of the two axis gaps between two rectangles (0 when they overlap on both). */
-function gapMm(a: RFurniture, b: RFurniture): number {
+function gapMm(a: Pick<RFurniture, "at" | "size">, b: Pick<RFurniture, "at" | "size">): number {
   const dx = Math.max(b.at.x - (a.at.x + a.size.w), a.at.x - (b.at.x + b.size.w), 0);
   const dy = Math.max(b.at.y - (a.at.y + a.size.h), a.at.y - (b.at.y + b.size.h), 0);
   return Math.max(dx, dy);
@@ -416,20 +431,34 @@ export const seatFacingAway: LintRule = {
     const roomOf = seatRooms(ctx, pairs);
     const out: Diagnostic[] = [];
     seats: for (const s of furniture) {
-      if (s._facing !== undefined || !SEATS.has(canonicalFixture(s.category) ?? "")) continue;
+      if (s.poly || s._facing !== undefined || !SEATS.has(canonicalFixture(s.category) ?? "")) continue;
       const home = roomOf(s);
       if (home === undefined || !pairs.take(pairReads(tables.length))) break;
       const rect = rectOf(s);
       let nearest: RFurniture | undefined;
       let best = Infinity;
       for (const t of tables) {
-        const gap = gapMm(s, t);
+        let gap = gapMm(s, t);
         if (gap > reach) continue;
+        if (t.poly) {
+          if (!pairs.take(2 * clipSteps(t.poly))) break seats;
+          const near = clippedFootprintBounds(t.poly, {
+            x: rect.x - reach,
+            y: rect.y - reach,
+            w: rect.w + 2 * reach,
+            h: rect.h + 2 * reach,
+          });
+          if (!near) continue;
+          gap = gapMm(s, { at: near, size: near });
+        }
         const room = roomOf(t);
         if (room === undefined) break seats;
         if (room !== home) continue;
         if (!pairs.take(1)) break seats;
-        if ((frontRayHit(rect, s.rotate ?? 0, rectOf(t)) ?? Infinity) <= reach) continue seats;
+        const faces = t.poly
+          ? clippedFootprintBounds(t.poly, rayOf(rect, s.rotate ?? 0, reach)) !== null
+          : (frontRayHit(rect, s.rotate ?? 0, rectOf(t)) ?? Infinity) <= reach;
+        if (faces) continue seats;
         if (gap < best) {
           nearest = t;
           best = gap;
@@ -626,7 +655,9 @@ export const seatDrawnTwice: LintRule = {
       const rect = rectOf(s);
       const home = roomOf(s);
       if (home === undefined || !pairs.take(pairReads(laneReads))) break;
-      const host = hosts.find((h) => h.room === home && h.lanes.some((l) => boxesOverlap(l, rect)))?.piece;
+      const host = hosts.find(
+        (h) => h.room === home && h.lanes.some((l) => boxesOverlap(l, rect) && (!s.poly || partIn(ctx, s, l))),
+      )?.piece;
       if (host === undefined) continue;
       if (!seatWarning(ctx, pairs)) break;
       const family = canonicalFixture(host.category) ?? host.category;
@@ -903,7 +934,8 @@ export const seatFacingWall: LintRule = {
   codes: ["W_SEAT_FACING_WALL"],
   check(ctx: LintContext): Diagnostic[] {
     const { furniture, wallSegs, at, frameOf, work } = ctx;
-    const seats = furniture.filter((f) => isLoungeSeat(f.category));
+    // A seat drawn by its outline has no front.
+    const seats = furniture.filter((f) => !f.poly && isLoungeSeat(f.category));
     if (seats.length === 0) return [];
     const cuts = wallCutsOf(ctx.ir.elements);
     const out: Diagnostic[] = [];

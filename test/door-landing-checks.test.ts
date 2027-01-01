@@ -197,7 +197,7 @@ suite("the door checks on a stair landing", () => {
   it("`repair` counts no conflict of a piece on the floor with it", () => {
     const src = flat(N, ROOM, stair(), DOOR, "furniture bed at (9000,400) size 400x500");
     const withDoor = (s: string): string[] =>
-      [...sourceConflicts(s).conflicts.keys()].filter((k) => k.includes("|front|")).map((k) => k.split("|")[1]!);
+      [...sourceConflicts(s)!.conflicts.keys()].filter((k) => k.includes("|front|")).map((k) => k.split("|")[1]!);
     expect(withDoor(src)).toEqual([]);
     expect(withDoor(onFloor(src)).sort()).toEqual(["doorway", "swing"]);
   });

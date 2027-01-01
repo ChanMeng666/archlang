@@ -17,17 +17,19 @@
  * as the messages round them ({@link mm}). Reads only; `lint()` never sees it.
  */
 
+import { outlinesUnread, takeOutline, partsAlong } from "./outline-steps.js";
 import { DEFAULT_CLEAR_ALLOWANCE_MM } from "../analyze.js";
 import { connectorClearWidth } from "../analyze/access-graph.js";
 import { rectOf } from "../analyze/size-rect.js";
 import { frontClearanceMm, isTallUnit } from "../fixtures-catalog-facts.js";
 import type { DeclaredObstacle } from "../furniture-relation.js";
-import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "../geometry/door-rects.js";
+import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock, spanAxis } from "../geometry/door-rects.js";
 import type { ResolvedLevel, ResolvedPlan, RDoor, RFurniture, ROpening } from "../ir.js";
 import {
   columnsInApproach,
   blockedApproach,
   cooksOn,
+  footprintOf,
   curvedNear,
   hobNearHost,
   hobRect,
@@ -217,6 +219,9 @@ export interface ClearanceFacts {
   /** Every piece of furniture, with its catalogue front clearance. Present only when there is
    *  one, so a plan with no furniture reads as it always did. */
   furniture?: FurnitureFact[];
+  /** Present when the work limit left a piece drawn by its outline out of some measure above, which then
+   *  says nothing of that piece. */
+  outlines_unread?: true;
 }
 
 /** A length as the messages print it: whole millimetres, rounded ({@link mm}). */
@@ -244,7 +249,7 @@ const roomKey = (f: RFurniture, ctx: LintContext): { room?: string } => {
 function wcFacts(ctx: LintContext): WcFact[] {
   const need = ctx.rules.wcSideClearanceMm;
   if (need === null) return [];
-  const wcs = ctx.furniture.filter((f) => isWc(f.category));
+  const wcs = ctx.furniture.filter((f) => !f.poly && isWc(f.category));
   if (wcs.length === 0) return [];
   const world = wcWorld(ctx.furniture, ctx);
   return wcs.map((f): WcFact => {
@@ -263,7 +268,7 @@ function wcFacts(ctx: LintContext): WcFact[] {
 
 function furnitureFacts(ctx: LintContext): FurnitureFact[] {
   return ctx.furniture.map((f) => {
-    const front = frontClearanceMm(f.category);
+    const front = f.poly ? 0 : frontClearanceMm(f.category);
     return {
       id: f.id,
       category: f.category,
@@ -287,7 +292,7 @@ function tallUnitFacts(ctx: LintContext): TallUnitFact[] {
     category: f.category,
     ...roomKey(f, ctx),
     windows: bands.flatMap((b) => {
-      const c = windowCover(b, rectOf(f), tol);
+      const c = windowCover(b, footprintOf(f), tol, takeOutline(ctx));
       return c === null ? [] : [coverFact(b.w, c)];
     }),
   }));
@@ -300,7 +305,7 @@ function lowUnitFacts(ctx: LintContext): LowUnitFact[] {
   return ctx.furniture.flatMap((f) => {
     if (!isLowUnit(f.category)) return [];
     const windows = bands.flatMap((b) => {
-      const c = lowUnitCover(b, rectOf(f), tol);
+      const c = lowUnitCover(b, footprintOf(f), tol, takeOutline(ctx));
       return c === null ? [] : [coverFact(b.w, c)];
     });
     return windows.length === 0 ? [] : [{ id: f.id, category: f.category, ...roomKey(f, ctx), windows }];
@@ -315,21 +320,21 @@ function hobFacts(ctx: LintContext): HobFact[] {
   const landing = ctx.rules.hobLandingMm;
   const tall = ctx.furniture.filter((f) => isTallUnit(f.category));
   return hobs.map((f) => {
-    const r = hobRect(f)!;
-    const body = rectOf(f);
+    const body = footprintOf(f);
+    const r = f.poly ?? hobRect(f)!;
     const near = landing === null || tall.length === 0 ? null : hobSideGap(ctx, f, tall, landing);
     return {
       id: f.id,
       category: f.category,
       ...roomKey(f, ctx),
       windows: bands.flatMap((b) => {
-        const c = windowCover(b, r, tol);
+        const c = windowCover(b, r, tol, takeOutline(ctx));
         if (c === null) return [];
         return [
           {
             ...coverFact(b.w, c),
             off_face_mm: len(Math.max(0, hobNearHost(b, body) - b.w.host!.thickness / 2)),
-            under: pieceHobCover(b, f, tol) !== null,
+            under: pieceHobCover(b, f, tol, takeOutline(ctx)) !== null,
           },
         ];
       }),
@@ -369,7 +374,12 @@ function doorwayFacts(ctx: LintContext): DoorwayFact[] {
     if (area === null) return { ...base, approach: null, unmeasured: "host" };
     if (c.kind === "opening" && c.width > DOORWAY_WIDTH_MM) {
       const pieces = ctx.furniture.filter((f) => !isServiceCounter(f.category) && !storedBehind(ctx, c, rectOf(f)));
-      const block = openingBlock(c, depth, [...pieces.map(rectOf), ...(parts ?? []).map((p) => p.rect)])!;
+      const bodies = partsAlong(ctx, pieces, area, spanAxis(c, depth)!);
+      const block = openingBlock(
+        c,
+        depth,
+        [...bodies, ...(parts ?? [])].map((p) => p.rect),
+      )!;
       const columns = [...new Set((parts ?? []).map((p) => p.column.id))];
       return {
         ...base,
@@ -377,7 +387,7 @@ function doorwayFacts(ctx: LintContext): DoorwayFact[] {
         stretch: {
           clear_mm: len(block.stretch),
           need_mm: len(DOORWAY_WIDTH_MM),
-          pieces: block.inside.flatMap((i) => pieces[i]?.id ?? []),
+          pieces: [...new Set(block.inside.flatMap((i) => bodies[i]?.piece.id ?? []))],
           ...(columns.length > 0 ? { columns } : {}),
         },
       };
@@ -447,7 +457,7 @@ function stairFacts(ctx: LintContext): StairFact[] | null {
 function storeyClearances(ctx: LintContext): ClearanceFacts {
   const low = lowUnitFacts(ctx);
   const furniture = furnitureFacts(ctx);
-  return {
+  const facts: ClearanceFacts = {
     wcs: wcFacts(ctx),
     tall_units: tallUnitFacts(ctx),
     ...(low.length > 0 ? { low_units: low } : {}),
@@ -456,6 +466,7 @@ function storeyClearances(ctx: LintContext): ClearanceFacts {
     stairs: stairFacts(ctx),
     ...(furniture.length > 0 ? { furniture } : {}),
   };
+  return outlinesUnread(ctx) ? { ...facts, outlines_unread: true } : facts;
 }
 
 /**

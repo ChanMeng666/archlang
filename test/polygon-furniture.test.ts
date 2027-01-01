@@ -10,6 +10,8 @@ import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
 import { lintStoreys } from "../src/lint/storeys.js";
 import { resolvedToJson } from "../src/plan-json/to-json.js";
 import { allStoreysDigestWith, sha256 } from "./helpers/byte-identity-digest.js";
+import { outlinePurse, sourceConflicts } from "../src/repair.js";
+import { doorwayBlocked } from "../src/lint/rules/doorway.js";
 import { exampleNames } from "./helpers/corpus.js";
 
 const plan = (body: string): string => `plan "Polygon furniture" {
@@ -159,6 +161,184 @@ describe("polygonal furniture", () => {
     };
     expect(run(10_000).warnings).toHaveLength(1);
     expect(run(0)).toEqual({ warnings: [], skipped: ["plan-budget"] });
+  });
+
+  it("counts an outline's approach read against the plan's allowance", () => {
+    // More points than the steps a storey has before the plan's allowance is asked.
+    const top = Array.from({ length: 200 }, (_, i) => `(${1550 + 4 * i},${100 + (i % 2)})`).join(" ");
+    const src = plan(`wall id=w interior thickness 100 { (0,0) (4000,0) }
+      door on w at 50% width 900
+      furniture bench polygon ${top} (2450,100) (2450,300) (1550,300)`);
+    const { ir, levels } = core.resolvePlan(src);
+    const run = (left: number) => {
+      const [storey] = lintStoreys(ir!, levels, DEFAULT_RULESET.tolMm, { planSteps: { left } });
+      const skipped: string[] = [];
+      const ctx = buildLintContext(storey!.ir, DEFAULT_RULESET, [], storey!.building, (reason) => skipped.push(reason));
+      return { found: doorwayBlocked.check(ctx).map((d) => d.code), skipped: [...new Set(skipped)] };
+    };
+    expect(run(10_000)).toEqual({ found: ["W_DOORWAY_BLOCKED"], skipped: [] });
+    expect(run(0)).toEqual({ found: [], skipped: ["plan-budget"] });
+  });
+
+  describe("repair and outlines", () => {
+    /** `n` combs of `teeth` teeth, each box over the next. */
+    const combs = (n: number, teeth: number): string => {
+      const comb = (x: number, y: number): string => {
+        const step = 5000 / teeth;
+        const points = [
+          [x, y],
+          [x + 5000, y],
+        ];
+        for (let i = teeth - 1; i >= 0; i--) {
+          const a = x + i * step;
+          points.push([a + 40, y + 10], [a + 40, y + 2000], [a + 20, y + 2000], [a + 20, y + 10]);
+        }
+        return [...points, [x, y + 10]].map(([a, b]) => `(${a},${b})`).join(" ");
+      };
+      return Array.from({ length: n }, (_, i) => `furniture bench id=c${i} polygon ${comb(0, i * 15)}`).join("\n");
+    };
+    const counting = () => {
+      const purse = outlinePurse();
+      const asked: number[] = [];
+      const count = (steps: number): void => {
+        asked.push(steps);
+        purse(steps);
+      };
+      const pay = Object.assign(count, { known: purse.known });
+      return { pay, asked };
+    };
+
+    it("pays for each comparison before it is made, and stops at the limit", () => {
+      const few = counting();
+      expect(sourceConflicts(plan(combs(2, 10)), {}, few.pay)?.conflicts.size).toBe(1);
+      // Two rings of 43 points are paid for before the price of comparing them is reckoned.
+      expect(few.asked[0]).toBe(86);
+      expect(few.asked[1]).toBeGreaterThan(86);
+      const short = counting();
+      short.pay(4_999_900);
+      expect(sourceConflicts(plan(combs(2, 10)), {}, short.pay)).toBeNull();
+      expect(short.asked).toEqual([4_999_900, ...few.asked.slice(0, 2)]);
+    });
+
+    it("changes nothing and says so when the outlines are past the limit", () => {
+      const src = plan(`room id=k at (-500,-500) size 9000x9000
+        furniture wardrobe id=w at (-700,7000) size 1000x600 in k
+        ${combs(40, 50)}`);
+      const r = core.repair(src);
+      expect(r).toMatchObject({ source: src, changed: false, changes: [] });
+      expect(r.unresolved).toHaveLength(1);
+      expect(r.unresolved[0]).toMatchObject({ id: "plan", reason: expect.stringContaining("reached its work limit") });
+    });
+
+    it("names an outline lint flags and says repair does not move it", () => {
+      const src = plan(`room id=r at (0,0) size 4000x3000
+        wall id=w exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }
+        furniture counter id=u polygon (-300,1000) (900,1000) (900,1600) (-300,1600) in r
+        furniture counter id=v polygon (2000,1000) (2900,1000) (2900,1600) (2000,1600) in r`);
+      const codes = core.lint(src).map((d) => d.code);
+      expect(codes).toEqual(expect.arrayContaining(["W_FIXTURE_WRONG_ROOM", "W_FURNITURE_WALL_COLLISION"]));
+      const notes = core.repair(src).unresolved.filter((u) => /polygon/.test(u.reason));
+      expect(notes.map((u) => u.id)).toEqual(["u"]);
+      expect(notes[0]!.reason).toMatch(
+        /W_FURNITURE_WALL_COLLISION.*W_FIXTURE_WRONG_ROOM.*does not move a piece drawn by/,
+      );
+    });
+  });
+
+  it.each([
+    ["the rectangle's four corners", 80, "(-80,1000) (900,1000) (900,1600) (-80,1600)", "at (-80,1000) size 980x600"],
+    ["the same past the slack", 120, "(-120,1000) (900,1000) (900,1600) (-120,1600)", "at (-120,1000) size 1020x600"],
+  ])("gives an outline in a polygon room the rectangle's overhang: %s", (_, over, points, rect) => {
+    const room = "room id=k polygon (0,0) (6000,0) (6000,3000) (4000,3000) (4000,5000) (0,5000)\n";
+    const wrong = (piece: string) =>
+      core.lint(plan(`${room}furniture counter ${piece} in k`)).some((d) => d.code === "W_FIXTURE_WRONG_ROOM");
+    expect(wrong(rect)).toBe(over > 100);
+    expect(wrong(`polygon ${points}`)).toBe(over > 100);
+    // An L with the same side past the room's edge.
+    expect(wrong(`polygon (${-over},1000) (900,1000) (900,2500) (300,2500) (300,1600) (${-over},1600)`)).toBe(
+      over > 100,
+    );
+  });
+
+  /** The codes of `rules` a plan raises, with its outline and with the box round it. */
+  const twoWays = (src: string, outline: string, box: string, rules: RegExp) => {
+    const codes = (piece: string) =>
+      core.lint(plan(src.replace("PIECE", piece))).flatMap((d) => (rules.test(d.code ?? "") ? [d.code] : []));
+    expect(core.compile(plan(src.replace("PIECE", outline))).errors).toEqual([]);
+    return { outline: codes(outline), box: codes(box) };
+  };
+  const shell = `room id=k at (0,0) size 8000x6000 uses kitchen
+    room id=h right-of k size 4000x6000 uses hall
+    walls from rooms exterior 200 partition 100 { open between k and h }
+    `;
+
+  it.each([
+    [
+      "a wide opening",
+      `${shell}furniture bench PIECE`,
+      "polygon (6000,300) (7900,300) (7900,900) (6600,900) (6600,5100) (7900,5100) (7900,5700) (6000,5700)",
+      "at (6000,300) size 1900x5400",
+      /^W_DOORWAY_BLOCKED$/,
+    ],
+    [
+      "the floor before an exit",
+      `${shell}door on h.right at center width 1000 swing into h
+      furniture bench PIECE`,
+      "polygon (9000,300) (11400,300) (11400,900) (9600,900) (9600,4000) (9000,4000)",
+      "at (9000,300) size 2400x3700",
+      /^W_EXIT_APPROACH_BLOCKED$/,
+    ],
+    [
+      "a bed's clear corner",
+      `${shell}furniture bed at (1000,1000) size 1400x2000 clear front 800 clear sides 700 clear corners
+      furniture wardrobe PIECE`,
+      "polygon (2500,5000) (4500,5000) (4500,3000) (4000,3000) (4000,4500) (2500,4500)",
+      "at (2500,3000) size 2000x2000",
+      /^W_FURN_CLEAR_SIDES$/,
+    ],
+    [
+      "a window",
+      `${shell}window on k.top at center width 1200
+      furniture wardrobe PIECE`,
+      "polygon (1500,120) (3000,120) (3000,1200) (5500,1200) (5500,1800) (1500,1800)",
+      "at (1500,120) size 4000x1680",
+      /^W_FURNITURE_OVER_WINDOW$/,
+    ],
+  ])("reads the outline, not its box, at %s", (_, src, outline, box, rules) => {
+    const { outline: read, box: whole } = twoWays(src, outline, box, rules);
+    expect(whole).toHaveLength(1);
+    expect(read).toEqual([]);
+  });
+
+  it("still reports a wide opening an outline does narrow, with the width it leaves", () => {
+    const src = plan(`${shell}furniture bench id=u
+      polygon (6000,300) (7900,300) (7900,2700) (6600,2700) (6600,3600) (7900,3600) (7900,5700) (6000,5700)`);
+    const d = core.lint(src).find((d) => d.code === "W_DOORWAY_BLOCKED");
+    expect(d?.message).toContain("leaves 900 mm of its 5800 mm clear");
+  });
+
+  it("measures an overlap with a column on the outline", () => {
+    const over = (piece: string) =>
+      core
+        .lint(plan(`${shell}column at (2000,2000) size 400x400\n furniture bench ${piece}`))
+        .find((d) => d.message.includes("overlaps a column"))?.message;
+    expect(over("at (1000,1000) size 1300x1300")).toContain("by 300x300 mm");
+    // An L whose foot stands on the column's upper left, and whose box reaches as far as the rectangle.
+    expect(over("polygon (1000,1000) (2300,1000) (2300,1500) (2100,1500) (2100,2300) (1000,2300)")).toContain(
+      "by 100x300 mm",
+    );
+  });
+
+  it("finds the chair that faces away from an outline table it only shares a box with", () => {
+    const chair = (at: string) =>
+      core
+        .lint(
+          plan(`${shell}furniture table polygon (1000,1000) (3000,1000) (3000,1600) (1600,1600) (1600,3000) (1000,3000)
+          furniture chair ${at}`),
+        )
+        .some((d) => d.code === "W_SEAT_FACING_AWAY");
+    expect(chair("at (1700,2400) size 450x450")).toBe(true);
+    expect(chair("at (2000,1700) size 450x450 rotate 180")).toBe(false);
   });
 
   it.each(["size 1000x1000", "rotate 90", "arc (0,1000) radius 2000"])(

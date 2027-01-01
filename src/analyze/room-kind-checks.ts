@@ -7,6 +7,8 @@ import type { BBox } from "../geometry/rect.js";
 import {
   distPointToSegment,
   pointInPolygon,
+  polygonBounds,
+  polygonSignedArea2,
   rectInsidePolygon,
   segmentsProperlyCross,
   VERTEX_EPS,
@@ -36,22 +38,63 @@ export function rectInRoomBox(fr: BBox, b: RoomBox, slack: number = ROOM_CONTAIN
   return rectInsidePolygon({ x: fr.x + m, y: fr.y + m, w: fr.w - 2 * m, h: fr.h - 2 * m }, roomRing(b));
 }
 
-/** Whether the whole furniture outline lies on the floor. An edge touching a room vertex
- *  may pass out through it, so read the intervals between those contacts as well. */
+/**
+ * {@link rectInRoomBox} for a furniture outline, with the same overhang allowed: the outline lies on the
+ * floor, or does once each edge is taken in by the slack, or by half the piece's depth there where that is
+ * less. An outline that is a rectangle gets the rectangle's own answer. `undefined` when `take` refuses.
+ */
 export function outlineInRoomBox(
   outline: readonly Point[],
   box: RoomBox,
   take: (reads: number) => boolean,
 ): boolean | undefined {
-  const ring = box.poly;
-  if (!ring) {
-    if (!take(outline.length)) return undefined;
-    const slack = ROOM_CONTAINMENT_SLACK_MM;
-    return outline.every(
-      ({ x, y }) =>
-        x >= box.x - slack && x <= box.x + box.w + slack && y >= box.y - slack && y <= box.y + box.h + slack,
-    );
-  }
+  const ring = roomRing(box);
+  const n = outline.length;
+  if (!take(8 * ring.length + 2 * n)) return undefined;
+  const r = polygonBounds(outline);
+  const turn = polygonSignedArea2(outline);
+  if (Math.abs(turn) >= 2 * r.w * r.h * (1 - 1e-9)) return rectInRoomBox(r, box);
+  const on = ringOnFloor(outline, ring, take);
+  if (on !== false) return on;
+  // Each edge reads every other for the depth of the piece behind it, and each corner is tested once.
+  if (!take(2 * n * n)) return undefined;
+  const lines = outline.map((a, i) => {
+    const b = outline[(i + 1) % n]!;
+    const len = Math.hypot(b.x - a.x, b.y - a.y) * Math.sign(turn);
+    const u = { x: (a.y - b.y) / len, y: (b.x - a.x) / len };
+    const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const along = (p: Point): number => (p.x - m.x) * u.y - (p.y - m.y) * u.x;
+    const into = (p: Point): number => (p.x - m.x) * u.x + (p.y - m.y) * u.y;
+    let depth = 2 * ROOM_CONTAINMENT_SLACK_MM;
+    for (let j = 0; j < n; j++) {
+      const p = outline[j]!;
+      const q = outline[(j + 1) % n]!;
+      const [s, t] = [along(p), along(q)];
+      if (j === i || s * t > 0 || s === t) continue;
+      const d = into(p) + ((into(q) - into(p)) * s) / (s - t);
+      if (d > VERTEX_EPS) depth = Math.min(depth, d);
+    }
+    return { u, by: depth / 2 };
+  });
+  const inset = outline.map((p, i) => {
+    const { u, by } = lines[(i + n - 1) % n]!;
+    const { u: v, by: to } = lines[i]!;
+    const det = u.x * v.y - u.y * v.x;
+    // A corner on a straight run has one line through it.
+    return Math.abs(det) < 1e-6
+      ? { x: p.x + v.x * Math.min(by, to), y: p.y + v.y * Math.min(by, to) }
+      : { x: p.x + (by * v.y - to * u.y) / det, y: p.y + (to * u.x - by * v.x) / det };
+  });
+  return inset.every((p) => pointInPolygon(p.x, p.y, outline)) && ringOnFloor(inset, ring, take);
+}
+
+/** Does a closed ring lie on the floor `ring`? An edge touching a room vertex may pass out through it,
+ *  so the intervals between those contacts are read as well. */
+function ringOnFloor(
+  outline: readonly Point[],
+  ring: readonly Point[],
+  take: (reads: number) => boolean,
+): boolean | undefined {
   for (let i = 0; i < outline.length; i++) {
     if (!take(4 * ring.length)) return undefined;
     const a = outline[i]!;

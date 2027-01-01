@@ -139,6 +139,15 @@ clearance, and walking checks. A polygon draws without built-in fittings, so use
 corners to draw a rectangular island without a sink or hob. A polygon can take an
 optional `label` and `in <room>`. Set orientation and placement in the vertices.
 
+Lint reads the shape you drew, so a doorway, a window or a `clear` zone in the empty corner of an L is clear.
+A piece drawn this way has no front, back or sides. The checks that need one leave it out: the space in front of
+a fixture, a fixture's back to the room, the sides of a WC, the worktop beside a hob, and the way a seat faces.
+`in <room>` allows it the same 100 mm past the room's edge as a rectangle.
+
+`archlang repair` does not move a piece drawn by its outline. Where lint flags one for an overlap, a wall, a doorway, a door
+swing, a stair or the wrong room, `unresolved` names the piece: rewrite the points of its `polygon`. A plan with more
+outline comparisons than `repair` has steps for is returned unchanged, and `unresolved` says so.
+
 
 ## Relations: `facing`, `against <room>.<edge>`, `clear`
 

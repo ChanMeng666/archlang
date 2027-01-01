@@ -13,6 +13,7 @@
 import { an } from "../../article.js";
 import { backEdgeOfDeg } from "../../algebra/d4.js";
 import { rectOf } from "../../analyze/size-rect.js";
+import { takeOutline } from "../outline-steps.js";
 import { backingWallForRoomEdge } from "../../fixture-orientation.js";
 import { rectInRoomBox } from "../../analyze/room-kind-checks.js";
 import { intoColumn } from "../../analyze/column-inside.js";
@@ -30,6 +31,7 @@ import { snapToGrid } from "../../num-format.js";
 import { wallRef } from "../../wall-ref.js";
 import {
   cooksOn,
+  footprintOf,
   curvedNear,
   hobName,
   hobSideGap,
@@ -375,16 +377,17 @@ export const furnitureOverWindow: LintRule = {
     const bands = windowBands(ctx.windows, () => ctx.skip("curved-window-host"));
     const tol = ctx.rules.fixtureWallTolMm;
     const slide = slideSearch(ctx);
+    const take = takeOutline(ctx);
     const out: Diagnostic[] = [];
     for (const f of pieces) {
       const tall = isTallUnit(f.category);
       // One slide is worked out per piece, on its first window: each reads every other piece, so
       // a pile of windows in one place would otherwise cost a cube of the plan.
-      let slideOwed = true;
+      let slideOwed = !f.poly;
       for (const band of bands) {
         const { w } = band;
         if (!tall && !isFloorLength(w)) continue;
-        const cover = (tall ? windowCover : lowUnitCover)(band, rectOf(f), tol);
+        const cover = (tall ? windowCover : lowUnitCover)(band, footprintOf(f), tol, take);
         if (cover === null) continue;
         const name = pieceName(f);
         /** The hint with the general advice, and with the slide in its place when one fits. */
@@ -456,7 +459,7 @@ export function slideSearch(
       chargeSteps(2 * ctx.furniture.length);
       near = {
         counters: nearbyFurniture(ctx.furniture.filter((c) => isLandingCounter(c.category))),
-        hobs: nearbyFurniture(ctx.furniture.filter((h) => isCookingSurface(h.category))),
+        hobs: nearbyFurniture(ctx.furniture.filter((h) => !h.poly && isCookingSurface(h.category))),
       };
     }
     return near;
@@ -581,9 +584,9 @@ export const hobUnderWindow: LintRule = {
     const slide = slideSearch(ctx);
     const out: Diagnostic[] = [];
     for (const f of hobs) {
-      let slideOwed = true; // One slide per hob, as for `furnitureOverWindow`.
+      let slideOwed = !f.poly; // One slide per hob, as for `furnitureOverWindow`.
       for (const band of bands) {
-        const cover = pieceHobCover(band, f, tol);
+        const cover = pieceHobCover(band, f, tol, takeOutline(ctx));
         if (cover === null) continue;
         const { w } = band;
         /** The hint with the general advice, and with the slide in its place when one fits. */
@@ -795,7 +798,8 @@ export const hobNoLanding: LintRule = {
     // two rules above judge): the plate stands on the island's own worktop, drawn at least
     // `HOB_LANDING_MM` from the island's end with more beyond its far side (`hobEndGap`,
     // `elements/glyphs-kitchen.ts`), so the island is its landing (PR #1092 round 2).
-    const hobs = ctx.furniture.filter((f) => isCookingSurface(f.category));
+    // One drawn by its outline has no back, so no side to land a pan on.
+    const hobs = ctx.furniture.filter((f) => !f.poly && isCookingSurface(f.category));
     if (hobs.length === 0) return [];
     // NKBA's guidelines plan a home's kitchen: an office kitchenette or a café's is not judged.
     if (!judgesAsDwelling(ctx)) {
