@@ -14,7 +14,7 @@
  * way in MEASURED rather than printed as a zero, because a fabricated 0 mm is the same
  * defect 5.8 was filed over, one digit smaller.
  *
- * Trying the pieces at a door from outside out of it, for a hint, charges the step meter.
+ * Trying the pieces at a door from outside out of it, or the door wider, charges the step meter.
  *
  * The models are built at most once per `lint()` run and
  * memoised on the (per-run) LintContext identity.
@@ -69,7 +69,7 @@ import { MAX_ATTRIBUTION_MEASURES, MAX_PINCH_MEASURES } from "../work.js";
 import { passableDoorWidthMm } from "./doors.js";
 import { stairName } from "./stairs.js";
 import { cite } from "../rule-ref.js";
-import { type EntranceLeft, leftWithout } from "../../analyze/entrance-left.js";
+import { type EntranceLeft, leftAt, leftWithout, whatStands } from "../../analyze/entrance-left.js";
 import { chargeSteps } from "../../expr.js";
 import { RING_READS_PER_STEP } from "../../geometry/polygon.js";
 import { fileClosets, reachInRooms, walkedRound } from "../reach-in-closet.js";
@@ -1144,6 +1144,9 @@ function attributeBottlenecks(
   view: View,
   /** Where a column sets the width on the door path, for identifying repeat reports only. */
   columnPinches: Map<string, string>,
+  /** The door from outside that sets the width, where what stands by it would hold it under the minimum
+   *  however wide it were made: it is named, and widening it alone is not offered (RM9.777). */
+  crowded: Map<string, AccessEdge>,
   /** The run's measures, when the caller shares one count across two views (PS0.10). */
   measures?: { left: number; storeys: number },
   /** What the reading this re-measures went round, and the rooms it did not cross. */
@@ -1226,6 +1229,7 @@ function attributeBottlenecks(
   // cells it walks are free with the same clearance there (clearance comes from furniture; the
   // stamps on its own doors and on unwidened ones are the same).
   const unproved = new Set<string>();
+  const short = new Set<string>(); // measured with a set of its doors widened, and still under the minimum
   type Measured = { readings: ReadonlyMap<string, number>; own: ReadonlyMap<string, number> };
   const measure = (wider: ReadonlyMap<string, number>, own: ReadonlyMap<string, readonly AccessEdge[]>): Measured => {
     // A stair widened with a door on its landing takes the floor of its new width (RM9.491).
@@ -1317,6 +1321,7 @@ function attributeBottlenecks(
       const model = measure(widen(new Set(group.flatMap((roomId) => sets.get(roomId)!))), own);
       const unproven: string[] = [];
       for (const roomId of group) {
+        if (!clearsIn(model, roomId)) short.add(roomId);
         if (!clearsIn(model, roomId) || sets.get(roomId)!.some((e) => unproved.has(e.doorId))) continue;
         if (clearsAlone(model, roomId)) named.set(roomId, sets.get(roomId)!);
         else unproven.push(roomId);
@@ -1325,7 +1330,32 @@ function attributeBottlenecks(
       group = unproven.length === group.length ? unproven.slice(0, 1) : unproven;
     }
   }
+  const held = new Map<string, boolean>();
+  for (const [roomId, sets] of candidates) {
+    const [e, ...more] = sets[0]!;
+    if (named.has(roomId) || !short.has(roomId) || more.length > 0 || !view.access.entrances.includes(e!.doorId))
+      continue;
+    if (Math.round(e!.estimatedClearWidth) !== widthOf.get(roomId)) continue;
+    if (!held.has(e!.doorId)) held.set(e!.doorId, heldWhenWider(ctx, e!, solids));
+    if (held.get(e!.doorId)) crowded.set(roomId, e!);
+  }
   return named;
+}
+
+/** Does what stands by the entrance `e` leave less than the minimum once it is {@link clearingWidth} wide? */
+function heldWhenWider(ctx: LintContext, e: AccessEdge, solids: RFurniture[]): boolean {
+  const c = edgeConnector(e, connectorsById(ctx));
+  const room = ctx.rooms.find((r) => e.between.includes(r.id));
+  if (!c || !room || e.on) return false;
+  const width = clearingWidth(e, ctx);
+  const wider = e.leaves ? pairDoor(e, ctx, width) : { ...c, width };
+  if (!wider) return false;
+  const pay = (n: number): boolean => {
+    chargeSteps(Math.ceil(n / RING_READS_PER_STEP));
+    return true;
+  };
+  const left = leftAt(wider, wider, roomBox(room), whatStands(solids, ctx.verticals), pay);
+  return !!left && left.left < ctx.rules.minPathClearWidthMm;
 }
 
 /** Door-only widest-path capacity of every room, with `wider` connectors at their new widths. */
@@ -1717,12 +1747,14 @@ export const pathTooNarrow: LintRule = {
       return (widened?.get(roomId) ?? 0) >= min;
     };
     const columnPinches = new Map<string, string>();
+    const crowded = new Map<string, AccessEdge>();
     const namedWalk = attributeBottlenecks(
       ctx,
       widths(circ, seals.walk),
       warnedIn(facts.walk, seals.walk).filter((id) => !own.has(id) && !(emptied && reachIn.has(id))),
       walk,
       columnPinches,
+      crowded,
       measures,
     );
     const namedEmpty = emptied?.model
@@ -1732,6 +1764,7 @@ export const pathTooNarrow: LintRule = {
           warnedIn(facts.walk, seals.walk).filter((id) => reachIn.has(id)),
           walk,
           columnPinches,
+          crowded,
           measures,
           emptied.ground,
         )
@@ -1744,6 +1777,7 @@ export const pathTooNarrow: LintRule = {
             warnedIn(facts.full, seals.full).filter((id) => own.has(id)),
             full,
             columnPinches,
+            crowded,
             measures,
           )
         : null;
@@ -1946,8 +1980,9 @@ export const pathTooNarrow: LintRule = {
       }
       warned.add(r.id);
       const doors = named.get(r.id) ?? null;
-      if (already(doors)) continue;
-      for (const e of doors ?? []) reported.add(e.doorId);
+      const crowd = doors === null ? crowded.get(r.id) : undefined;
+      if (already(doors ?? (crowd ? [crowd] : null))) continue;
+      for (const e of doors ?? (crowd ? [crowd] : [])) reported.add(e.doorId);
       const w = rc.bottleneckClearWidthMm;
       // On a storey reached only by runs all narrower than the minimum, no door can clear the
       // walk (so none is named), and the hint says the run is what must widen (RM1.3b). The message
@@ -1977,7 +2012,7 @@ export const pathTooNarrow: LintRule = {
         severity: "warning",
         code: "W_PATH_TOO_NARROW",
         ...at(r),
-        message: `The walk from the entrance to ${nameOf(r)} squeezes to ${mm(w)} mm (${mm(shortfall(min, w))} mm below the ${mm(min)} mm minimum)${atRun ? ` — the bottleneck is the ${runWord}, ${mm(viaRun.widest)} mm wide` : (gap?.clause ?? (doors === null ? heldAt(r.id)?.clause : undefined) ?? namedClause(doors, w, ctx, viewOf(r.id)))}.`,
+        message: `The walk from the entrance to ${nameOf(r)} squeezes to ${mm(w)} mm (${mm(shortfall(min, w))} mm below the ${mm(min)} mm minimum)${atRun ? ` — the bottleneck is the ${runWord}, ${mm(viaRun.widest)} mm wide` : (gap?.clause ?? (doors === null ? heldAt(r.id)?.clause : undefined) ?? namedClause(doors ?? (crowd ? [crowd] : null), w, ctx, viewOf(r.id)))}.`,
         hints: gap
           ? [...gap.hints, ...mainEntranceHint(ctx, viewOf(r.id), unreached)]
           : viaRun === null

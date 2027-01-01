@@ -246,16 +246,27 @@ group("the hints for a front door that is not clear", () => {
     for (const x of [700, 3200]) expect(narrow(hall(stair, frame, door(x)))).toEqual([]);
   });
 
+  it("still names a door too narrow itself, once, where the piece beside it would hold a wider one", () => {
+    // A 600 mm door clears 540. The cabinet stands off its jamb, so a wider door would meet it.
+    const door = "door id=front at (2000,4000) width 600 swing out";
+    const src = (c: string) => hall(`furniture id=c cabinet at ${c} size 1100x400`).replace(/door id=front.*/, door);
+    const [beside, ...more] = narrow(src("(600,3500)"));
+    expect(more).toEqual([]);
+    expect(beside?.message).toContain('the bottleneck is the door from outside into "Hall", 540 mm clear');
+    expect(beside?.hints?.join(" ")).not.toContain("lets the walk clear");
+    const [clear] = narrow(src("(200,1000)"));
+    expect(clear?.hints?.join(" ")).toContain("lets the walk clear the 700 mm minimum");
+    const width = /`width (\d+)`/.exec(clear!.hints!.join(" "))![1]!;
+    // As wide as the hint for a clear door says, and still held.
+    expect(narrow(src("(600,3500)").replace("width 600", `width ${width}`))).toHaveLength(1);
+    expect(narrow(src("(200,1000)").replace("width 600", `width ${width}`))).toEqual([]);
+  });
+
   it("does not offer a second door, which leaves the front door shut", () => {
-    for (const way of [
-      "door id=side at (4000,1000) width 1000 swing out",
-      "opening id=side at (4000,2500) width 900",
-    ]) {
-      const [d, ...more] = narrow(hall(`${stair}\n${way}`));
-      expect(more).toEqual([]);
-      expect(d?.message).toContain('the stair in "Hall" stands across the door from outside');
-      expect(d?.hints?.join(" ")).not.toContain("second way in");
-    }
+    const [d, ...more] = narrow(hall(`${stair}\nopening id=side at (4000,2500) width 900`));
+    expect(more).toEqual([]);
+    expect(d?.message).toContain('the stair in "Hall" stands across the door from outside');
+    expect(d?.hints?.join(" ")).not.toContain("second way in");
   });
 
   it("is silent under the high end of a flight and under a high landing, which are walked beneath", () => {
@@ -348,9 +359,19 @@ group("a walled court whose only gate opens onto water", () => {
     for (const body of dry) expect(read(court(body, frame))).toEqual({ way: true, out: true });
   });
 
-  it("agrees where the plan draws a street, and its hints open the court", () => {
-    const street = "outdoor lawn at (0,3100) size 4000x2800\noutdoor paving at (-3000,8000) size 12000x2000";
-    for (const body of [pond, `${pond}\n${street}`]) {
+  const far = "outdoor paving at (-3000,8000) size 12000x2000";
+  it.each(FRAMES)("agrees where the plan draws a street, whatever lies in the court (%s)", (frame) => {
+    for (const inside of ["", "outdoor lawn at (0,3100) size 4000x2800", "outdoor paving at (0,3100) size 4000x2800"]) {
+      expect(read(court(`${inside}\n${pond}\n${far}`, frame)), inside).toEqual({ way: false, out: false });
+      const bridge = "outdoor deck at (1400,6100) size 1200x1900";
+      expect(read(court(`${inside}\n${pond}\n${far}\n${bridge}`, frame)), inside).toEqual({ way: true, out: true });
+    }
+  });
+
+  it("says so, and its hints open the court, with a street and without", () => {
+    const street = `outdoor lawn at (0,3100) size 4000x2800\n${far}`;
+    const paved = `outdoor paving at (0,3100) size 4000x2800`;
+    for (const body of [pond, `${pond}\n${street}`, `${pond}\n${far}`, `${pond}\n${paved}`]) {
       expect(read(court(body))).toEqual({ way: false, out: false });
       const hint = lint(court(body))
         .find((d) => d.code === "W_NO_ENTRANCE")!

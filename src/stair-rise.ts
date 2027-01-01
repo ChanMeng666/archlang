@@ -13,6 +13,10 @@ import { runFrame } from "./elements/vertical-glyphs.js";
 import type { RStair } from "./ir.js";
 import { flightsOf, isBlockStair, pastLanding, verticalRect, winderTreads } from "./vertical.js";
 
+/** The highest riser a drawing may state (mm): Approved Document K (2013) Table 1.1, a private stair, the default of
+ *  the ruleset's `stairDrawnMaxRiseMm`. */
+export const STAIR_MAX_RISE_MM = 220;
+
 /** The tread divisions each flight of `v` draws, in climbing order: the glyph's own count
  *  ({@link runFrame}: its written `risers` less one, else from its run), which the 3D preview builds
  *  its treads on. */
