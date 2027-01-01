@@ -116,7 +116,7 @@ function memoOf(ctx: LintContext): Memo {
       views: new Map(),
       junctions: new Map(),
       bodies: null,
-      steps: storeyAllowance(undefined),
+      steps: storeyAllowance(ctx.building.planSteps),
     };
     MEMOS.set(ctx.wallSegs, m);
   }
@@ -287,8 +287,8 @@ const NOTHING_OPEN: ReadonlySet<string> = new Set();
 
 /**
  * Every wall standing in `host`'s run: `standingJunctionSpans`, and the wall ends and curves it does not read
- * (`src/wall-bodies.ts`). Those are charged to a storey's allowance of their own before they are read; past it
- * the run keeps the first reading and the rule files `opening-budget`.
+ * (`src/wall-bodies.ts`). Those are charged to a storey's allowance of their own and to the plan's total before they
+ * are read; past either the run keeps the first reading and the rule files `opening-budget` or `plan-budget`.
  */
 export function spansOn(ctx: LintContext, host: WallSegment, everyWall: boolean): JunctionSpan[] {
   const m = memoOf(ctx);
@@ -296,7 +296,7 @@ export function spansOn(ctx: LintContext, host: WallSegment, everyWall: boolean)
   if (host.arc) return spans;
   const pay = (reads: number): boolean => {
     if (m.steps.take(pairReads(reads))) return true;
-    ctx.skip("opening-budget");
+    ctx.skip(m.steps.stop === "plan-budget" ? "plan-budget" : "opening-budget");
     return false;
   };
   if (!m.bodies) {

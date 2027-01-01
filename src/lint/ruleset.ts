@@ -12,12 +12,8 @@ import { MIN_OUTSIDE_SHELL_M2 } from "../analyze/open-shell.js";
 import { FIXTURE_WALL_TOL_MM } from "../fixture-orientation.js";
 import { HOB_LANDING_MM } from "../fixtures-catalog.js";
 import { MODEL_RANGE_MM } from "../num-format.js";
-import {
-  DOORWAY_LANDING_MM,
-  JUNCTION_NIB_DEFAULTS,
-  MIN_DOOR_WIDTH_MM,
-  POCKET_RUN_DEFAULTS,
-} from "../opening-junctions.js";
+import { JUNCTION_NIB_DEFAULTS, MIN_DOOR_WIDTH_MM, POCKET_RUN_DEFAULTS } from "../opening-junctions.js";
+import { DOORWAY_LANDING_MM } from "../wall-bodies.js";
 
 /** Tunable thresholds for the lint rules. All distances in mm, areas in m². */
 export interface LintRuleset {

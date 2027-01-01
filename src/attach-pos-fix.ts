@@ -2,8 +2,8 @@
 import type { OpeningAttach, Point } from "./ast.js";
 import { percentOf, refusedArcs, straightTrack } from "./attach.js";
 import type { FixSuggestion } from "./diagnostics.js";
-import { DIAGNOSTIC_STEPS, tryChargeAdvice } from "./expr.js";
-import { segmentDirAt, segmentLength, segmentPointAlong, type WallSegment } from "./geometry.js";
+import { tryChargeAdvice } from "./expr.js";
+import { segmentLength, segmentPointAlong, type WallSegment } from "./geometry.js";
 import { jambsFit } from "./geometry/arc.js";
 import {
   alongHost,
@@ -16,17 +16,15 @@ import {
   type Stretch,
 } from "./host-spot.js";
 import type { RDoor, ResolvedElement, ROpening, RWall, RWindow } from "./ir.js";
-import { pointAt } from "./algebra/coordinates.js";
-import { convexMeet, rectRing } from "./geometry/polygon.js";
-import { DOORWAY_LANDING_MM, openBoundaryIds, requiredOpeningNib, standingJunctionSpans } from "./opening-junctions.js";
-import { wallBodies, wallBodySpans } from "./wall-bodies.js";
 import { fmt3 as numStr } from "./num-format.js";
 import { meetingWalls, wallPoints, type RelationCtx } from "./opening-relation.js";
 
 /** An internal resolver service. A read-only preview has no edit clients. */
 export interface PositionAdvice {
-  attachPosFix?: typeof POSITION_ADVICE;
+  attachPosFix?: PositionFix;
   jambs?: RelationCtx["jambs"];
+  /** The statements of the group being resolved, and what each has come to. */
+  entries?: Entries;
   measureOpening?: typeof import("./opening-measure.js").measureOpening;
 }
 
@@ -62,50 +60,22 @@ export function printedAttachment(
   return { offset, length, at: snap(segmentPointAlong(host, Math.min(Math.max(offset, 0), length))) };
 }
 
-/** Advice steps {@link bodiesOn} is charged for a segment: two passes to list it and up to 40 reads of a curve. */
-const BODY_STEPS = 4;
-
-/** The nib kept to each wall `keepOuts` does not read on a straight host: one standing against it on its cap, or
- *  a curve passing it part-way along (`./wall-bodies.ts`). The ends are not settled yet, so every one is asked. */
-function bodiesOn(host: WallSegment, all: readonly WallSegment[], voided: ReadonlySet<string>): Stretch[] {
-  const need = requiredOpeningNib(host.thickness);
-  return wallBodySpans(
-    host,
-    wallBodies(all, voided, () => true),
-    standingJunctionSpans(host, all, voided),
-  ).flatMap((j) => (j.foot === undefined ? [] : [{ lo: j.lo - need, hi: j.hi + need }]));
+/** What a checked search adds (`./wall-advice.ts`). */
+export interface WallChecks {
+  /** The stretches of `host` taken by walls {@link keepOuts} does not read, or null past the allowance. */
+  bodies(host: WallSegment, all: readonly WallSegment[], walls: readonly RWall[], flush?: boolean): Stretch[] | null;
+  /** What to add to an edit's title for a column in front of a door or doorway standing at `at`. */
+  front(o: Doorway, at: Point, run: WallSegment, entries: Entries): string;
 }
 
-/**
- * The last word on attaching an opening `o` whose point was off its wall at `at`, `half` its length either way
- * along `run` (RM9.704): `null` where a wall stands in the way, and a note for the edit's title, which a person
- * then confirms, where a column of the group stands in the doorway's approach or the steps to look ran out. Empty where neither does. A
- * column a placed component draws is not in the group, and is not seen.
- */
-const stands = (
-  o: RDoor | RWindow | ROpening,
-  at: Point,
-  half: number,
-  run: WallSegment,
-  all: readonly WallSegment[],
-  walls: readonly RWall[],
-  own: readonly ResolvedElement[],
-): string | null => {
-  const cost = BODY_STEPS * all.length + own.length;
-  if (cost > DIAGNOSTIC_STEPS && !tryChargeAdvice(cost)) return ", not checked for a wall or a column in the way";
-  const c = alongHost(run, at);
-  if (!run.arc && (c === undefined || !clearAt(c, half, bodiesOn(run, all, openBoundaryIds(walls))))) return null;
-  if (o.kind === "window" || (o.kind === "door" && o.doorKind === "garage")) return "";
-  const d = segmentDirAt(run, at);
-  const corner = (x: number, y: number): Point => pointAt(at.x + d.x * x - d.y * y, at.y + d.y * x + d.x * y);
-  const w = o.width / 2;
-  // A leaf swings as far out as it is wide.
-  const deep = Math.max(DOORWAY_LANDING_MM, o.width) + run.thickness / 2;
-  const landing = [corner(-w, -deep), corner(w, -deep), corner(w, deep), corner(-w, deep)];
-  return own.some((e) => e.kind === "column" && convexMeet(landing, rectRing({ ...e.at, ...e.size })))
-    ? ", where a column stands in front of it"
-    : "";
-};
+/** A group's statements, as far as they are resolved. */
+type Entries = readonly { resolved?: ResolvedElement }[];
+
+/** What {@link WallChecks.front} needs to know of an opening. */
+export type Doorway = Pick<RDoor | RWindow | ROpening, "kind" | "width"> & Pick<Standing, "doorKind">;
+
+/** Ends the title of an edit nothing has checked so, which a person then confirms. */
+export const UNCHECKED = ", not checked for a wall or a column in the way";
 
 /** How many grid steps further in a position is tried, when the one found reads back off by a snap. */
 const SPOT_TRIES = 3;
@@ -117,11 +87,13 @@ const SPOT_TRIES = 3;
  * door's run, on the wall's end segment alone: turning the corner would put the opening on another side. None when
  * nothing there fits, and none on a wall that hosts nothing (coming down, or voided by an `open
  * between`). Where a leaf swings is not judged. Machine-applicable: the printed text is read back and
- * checked where it lands.
+ * checked where it lands. With `checks`, neither a wall of theirs nor a column of the opening's group is in the way, or the
+ * title says so and a person confirms it.
  */
 export function attachPosFix(
   f: OutOfRange,
   others: readonly Standing[],
+  checks?: WallChecks,
 ): { code: "E_ATTACH_POS_RANGE"; fixes: FixSuggestion[]; stands: Standing } | undefined {
   const { attach, wall, segs, total, past, rel } = f;
   // A wall that comes down or is not built hosts nothing, and what stands on a placed component's
@@ -137,10 +109,11 @@ export function attachPosFix(
   const points = 1 + wallPoints(rel.walls);
   if (!tryChargeAdvice(rel.walls.length + 7 * points + others.length)) return undefined;
   const { segs: all, voided } = meetingWalls(rel);
-  if (!tryChargeAdvice(BODY_STEPS * all.length)) return undefined;
+  const bodies = checks ? checks.bodies(host, all, rel.walls) : [];
+  if (!bodies) return undefined;
   const outs = [
     ...keepOuts(host, all, voided, f.door, others, panelOf({ ...rel.leaf, width: f.width }), f.parallel),
-    ...bodiesOn(host, all, voided),
+    ...bodies,
   ];
   const len = segmentLength(host);
   const before = past ? total - len : 0;
@@ -158,9 +131,13 @@ export function attachPosFix(
     const lands = alongHost(host, p);
     if (lands !== undefined && clearAt(lands, half, outs)) {
       const at = f.unit === "mm" ? text : `${text}%`;
+      const kind = f.door ? "door" : f.parallel ? "opening" : "window";
+      const note = checks
+        ? checks.front({ ...rel.leaf, kind, width: f.width }, p, host, (rel as PositionAdvice).entries ?? [])
+        : UNCHECKED;
       const fix: FixSuggestion = {
-        title: `move it to ${at}, the nearest position where it fits`,
-        applicability: "machine-applicable",
+        title: `move it to ${at}, the nearest position where it fits${note}`,
+        applicability: note ? "maybe-incorrect" : "machine-applicable",
         fixId: "attach-pos-range",
         edits: [{ span: attach.span, newText: `on ${attach.wall} at ${at}` }],
       };
@@ -181,6 +158,27 @@ export function attachPosFix(
   return undefined;
 }
 
-/** Both searches as the one service a resolution is handed: the fix for a position past the wall's end, and the
- *  last word on the edit for an opening off its wall. */
-export const POSITION_ADVICE = Object.assign(attachPosFix, { stands });
+/** The two searches a resolution is handed: the fix for a position past the wall's end, and the last word on
+ *  attaching an opening that was off its wall, by the title it adds to the edit: `null` refuses the place. */
+export type PositionFix = ((f: OutOfRange, others: readonly Standing[]) => ReturnType<typeof attachPosFix>) & {
+  stands(
+    o: RDoor | RWindow | ROpening,
+    at: Point,
+    half: number,
+    run: WallSegment,
+    all: readonly WallSegment[],
+    walls: readonly RWall[],
+    own: readonly ResolvedElement[],
+  ): string | null;
+  /** What tells its results apart in a memo key: one that looks for nothing in the way has other edits. */
+  key: string;
+};
+
+/** Both as the playground's page has them before its editor loads: every edit waits for review. */
+export const POSITION_ADVICE: PositionFix = Object.assign(
+  (...[f, others]: Parameters<PositionFix>) => attachPosFix(f, others),
+  {
+    stands: () => UNCHECKED,
+    key: "|unchecked",
+  },
+);

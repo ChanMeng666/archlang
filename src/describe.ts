@@ -69,6 +69,7 @@ import { roomBox, DEFAULT_TOL, type AnalyzeOptions, type RoomBox } from "./analy
 import { accessGraphOf, buildDoorAccessGraph } from "./analyze/access-graph.js";
 import { storeyGroundOf } from "./analyze/ground-walk.js";
 import { rectOf } from "./analyze/size-rect.js";
+import type { EditAdvice } from "./publish-fixes.js";
 import { resolvePlanWith } from "./resolve-plan.js";
 import { gapOwners } from "./analyze/room-holding-most.js";
 import { buildingGround, storeyWalkEdges } from "./analyze/storey-walk.js";
@@ -1143,11 +1144,12 @@ export function describeSource(
   opts: DescribeOptions,
   optInFacts?: OptInFacts,
   site?: SiteKeepReader,
+  advice?: EditAdvice,
 ): SceneSummary {
   const w = opts.wastePct;
   if (w !== undefined && !(Number.isFinite(w) && w >= 0 && w <= MAX_WASTE_PCT))
     throw new RangeError(`describe: wastePct must be a number from 0 to ${MAX_WASTE_PCT}, got ${String(w)}`);
-  const { ir, diagnostics, levels, plan } = resolvePlanWith(site, source, opts);
+  const { ir, diagnostics, levels, plan } = resolvePlanWith(site, source, opts, advice);
   // Each storey summarised under its own net-area total (U.22, `summarize`).
   return summarizeResolved(ir, diagnostics, levels, opts, plan, optInFacts, source);
 }
@@ -1155,7 +1157,7 @@ export function describeSource(
 /**
  * `site`, when given, measures the plan's site keeps (`siteKeepReader`, `src/keep-site.ts`): the
  * playground hands it in once it has loaded it, and without it a site keep's row is
- * `holds: false`, `unknown: ["not-loaded"]`.
+ * `holds: false`, `unknown: ["not-loaded"]`. `advice` is the compile's own, so the two share one resolution.
  *
  * `describe()` without the readers of the {@link HANDED_IN_FACTS} and of the net floor rings: every other option, and every summary that asks for none of them, is `describe()`'s. The playground's `describe` chunk serves it as its
  * `describe` (`src/describe-path.ts`), so that chunk does not carry the readers. Not part of the
@@ -1170,12 +1172,13 @@ export function describeWithoutClearHeights(
   source: string,
   opts: DescribeWithoutClearHeightsOptions = {},
   site?: SiteKeepReader,
+  advice?: EditAdvice,
 ): SceneSummary {
   const asked: readonly DescribeFact[] = opts.facts ?? [];
   const missing = HANDED_IN_FACTS.find((f) => asked.includes(f));
   if (missing) throw new RangeError(`describe: this build has no reader of the "${missing}" fact`);
   if (opts.netFloorRings) throw new RangeError("describe: this build has no reader of netFloorRings");
-  return describeSource(source, opts, undefined, site);
+  return describeSource(source, opts, undefined, site, advice);
 }
 
 /** @internal Takeoff reads the same summary, choosing its wall grouping on the same resolve. The

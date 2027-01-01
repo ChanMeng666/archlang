@@ -2,7 +2,7 @@
  * The resolver as every entry of the package runs it: with the reader of the site keeps
  * (`siteKeepReader`, `src/keep-site.ts`; ADR 0038), the measures of every other keep
  * (`KEEP_MEASURES`, `src/keep-measure.ts`) and the checks of a plugin's results
- * (`PLUGIN_CHECKS`, `src/plugin-shape-check.ts`) handed in.
+ * (`PLUGIN_CHECKS`, `src/plugin-shape-check.ts`) handed in, and what checks an opening's new place (`WALL_ADVICE`, `src/wall-advice.ts`).
  *
  * Apart because the playground's compiler and describe chunks take whole files
  * (`src/compile-path.ts`, `src/describe-path.ts`): the resolver itself (`src/ir.ts`,
@@ -11,7 +11,7 @@
  * they hand the reader on (`compileWithoutErrorCard`, `describeWithoutClearHeights`), and a plan
  * resolved with none says of each site keep that it was not checked, never that it holds.
  */
-import { POSITION_ADVICE } from "./attach-pos-fix.js";
+import { WALL_ADVICE } from "./wall-advice.js";
 import type { PlanNode } from "./ast.js";
 import type { AnalyzeOptions } from "./analyze.js";
 import { readAsWritten, resolvePlanWith } from "./resolve-plan.js";
@@ -41,7 +41,7 @@ export function resolve(
   registry: Registry = BUILTIN_REGISTRY,
   world: World = NULL_WORLD,
 ): { ir: ResolvedPlan; diagnostics: Diagnostic[] } {
-  return resolveWith(siteKeepReader, ast, registry, world, POSITION_ADVICE, KEEP_MEASURES, PLUGIN_CHECKS);
+  return resolveWith(siteKeepReader, ast, registry, world, WALL_ADVICE.attachPosFix, KEEP_MEASURES, PLUGIN_CHECKS);
 }
 
 /** {@link resolveAllWith} with the site keeps' reader: one resolved plan per storey, memoised. */
@@ -50,7 +50,7 @@ export function resolveAll(
   registry: Registry = BUILTIN_REGISTRY,
   world: World = NULL_WORLD,
 ): PlanResolution {
-  return resolveAllWith(siteKeepReader, ast, registry, world, POSITION_ADVICE, KEEP_MEASURES, PLUGIN_CHECKS);
+  return resolveAllWith(siteKeepReader, ast, registry, world, WALL_ADVICE.attachPosFix, KEEP_MEASURES, PLUGIN_CHECKS);
 }
 
 /** Resolve a throwaway parsed plan, with the site keeps' reader, without inserting it or its storeys into any stage memo. */
@@ -59,9 +59,9 @@ export function resolveAllUnmemoised(ast: PlanNode, registry: Registry, world: W
   if (blocks.length)
     return twoReadings<PlanResolution>((before) =>
       // biome-ignore format: one line per call, as the other entries write it
-      resolveLevelsImpl(siteKeepReader, ast, blocks, registry, world, resolveImpl, makeLevelPlan, before ?? 0, POSITION_ADVICE, KEEP_MEASURES, PLUGIN_CHECKS),
+      resolveLevelsImpl(siteKeepReader, ast, blocks, registry, world, resolveImpl, makeLevelPlan, before ?? 0, WALL_ADVICE.attachPosFix, KEEP_MEASURES, PLUGIN_CHECKS),
     );
-  const extras = siteExtras(siteKeepReader, POSITION_ADVICE, KEEP_MEASURES, PLUGIN_CHECKS);
+  const extras = siteExtras(siteKeepReader, WALL_ADVICE.attachPosFix, KEEP_MEASURES, PLUGIN_CHECKS);
   return twoReadings<PlanResolution>((stepsBefore) => ({
     ...resolveImpl(ast, registry, world, stepsBefore === undefined ? extras : { ...extras, stepsBefore }),
     levels: [],
@@ -76,7 +76,7 @@ export function resolvePlan(
   source: string,
   opts: AnalyzeOptions = {},
 ): { ir: ResolvedPlan | null; diagnostics: Diagnostic[]; levels: ResolvedLevel[]; plan?: PlanNode } {
-  return resolvePlanWith(siteKeepReader, source, opts);
+  return resolvePlanWith(siteKeepReader, source, opts, WALL_ADVICE);
 }
 
 /** The resolution `compile()` drew `source` from, read by the written lengths as {@link resolvePlan}'s is. */
@@ -84,4 +84,4 @@ export const resolutionAsWritten = <T extends ReturnType<typeof resolvePlan>>(
   source: string,
   drawn: T,
   opts: AnalyzeOptions = {},
-): T => readAsWritten(siteKeepReader, source, drawn, opts);
+): T => readAsWritten(siteKeepReader, source, drawn, opts, WALL_ADVICE);

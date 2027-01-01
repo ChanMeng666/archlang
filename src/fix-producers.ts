@@ -539,8 +539,7 @@ export function offWallFix(
         }
         const front = (ctx as PositionAdvice).attachPosFix?.stands(o, landed, half, run, all, walls, own);
         if (front === null) continue;
-        if (front) near.unique = false;
-        if (tied || wrapped.has(node.width)) near.unique = false;
+        if (front || tied || wrapped.has(node.width)) near.unique = false;
         const fixes = reprint(
           ctx,
           node,

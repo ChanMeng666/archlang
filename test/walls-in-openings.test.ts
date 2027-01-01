@@ -3,8 +3,20 @@
  * something (RM9.903). Every plan here was silent, or worded wrongly, before `src/wall-bodies.ts`.
  */
 import { describe, expect, it, vi } from "vitest";
-import { applyFixes, compile, type Diagnostic, lint, lintReport, resolvePlan } from "../src/index.js";
+import {
+  applyFixes,
+  compile,
+  describe as describePlan,
+  type Diagnostic,
+  lint,
+  lintReport,
+  resolvePlan,
+} from "../src/index.js";
+import { compileDrawing } from "../src/compile-drawing.js";
 import type { ResolvedPlan } from "../src/ir.js";
+import { EDIT_ADVICE, KEEP_MEASURES, SHEET_RENDERERS } from "../src/keep-measures-path.js";
+import type { EditAdvice } from "../src/publish-fixes.js";
+import { WALL_ADVICE } from "../src/wall-advice.js";
 import { spansOn } from "../src/lint/in-line-run.js";
 import type { LintContext } from "../src/lint/context.js";
 import { pairReads } from "../src/lint/pair-steps.js";
@@ -57,9 +69,35 @@ describe("a wall that reaches the host by its square end only", () => {
   });
 
   it("does not count an end that is drawn without its cap", () => {
-    // The stem's end is a corner it shares with a wall that runs along the host, clear of it.
-    const src = `${stem(215)}\nwall partition thickness 120 { (3000,215) (5000,215) }`;
-    expect(codes(plan(src))).toEqual([]);
+    // Its cap would reach the host, but the end is a corner it shares with a wall that runs along the host, clear of it.
+    const src = `${stem(200)}\nwall partition thickness 80 { (3000,200) (5000,200) }`;
+    expect(codes(plan(stem(200)))).toEqual([AT]);
+    for (const how of FRAMES) expect(codes(placed(src, how)), how).toEqual([]);
+  });
+
+  it("leaves a wall whose centreline reaches the host to its faces, with or without a vertex there", () => {
+    // The partition's face is at x 3215, 165 from the window. Its cap, read at the depth of the centreline, is at 3065.
+    for (const run of ["(0,0) (3000,0) (6000,0)", "(0,0) (6000,0)", "(6000,0) (3000,0) (0,0)", "(6000,0) (0,0)"])
+      for (const wall of ["(3150,0) (5150,2000)", "(5150,2000) (3150,0)"]) {
+        const body = (x: number) =>
+          `wall id=n exterior thickness 300 { ${run} }\nwall partition thickness 120 { ${wall} }\nwindow at (${x},0) width 800 wall n`;
+        for (const how of FRAMES) {
+          expect(codes(placed(body(2650), how)), `${run} ${how}`).toEqual([]);
+          expect(codes(placed(body(2900), how)), `${run} ${how}`).toEqual([AT]);
+        }
+      }
+  });
+
+  it("gives one verdict with and without a vertex, at every place and angle", () => {
+    for (const end of ["(5150,2000)", "(4000,2000)", "(3150,2000)", "(1150,2000)", "(6150,900)"])
+      for (const x of [2940, 3060, 3150])
+        for (let at = 2100; at <= 4100; at += 200) {
+          const body = (run: string) =>
+            `wall id=n exterior thickness 300 { ${run} }\nwall partition thickness 120 { (${x},0) ${end} }\nwindow at (${at},0) width 800 wall n`;
+          expect(codes(plan(body("(0,0) (3000,0) (6000,0)"))), `${end} ${x} ${at}`).toEqual(
+            codes(plan(body("(0,0) (6000,0)"))),
+          );
+        }
   });
 
   it("reads an upper storey and a wall drawn by a component", () => {
@@ -84,6 +122,19 @@ describe("a wall that reaches the host by its square end only", () => {
       ).diagnostics.find((x) => x.code === "E_ATTACH_POS_RANGE")!.fixes!;
     expect(past(400)[0]!.edits[0]!.newText).toBe("on n at 5600");
     expect(past(200)[0]!.edits[0]!.newText).toBe("on n at 4890");
+    // An end with no cap is no obstacle, and a cased opening can use a wall's face as its jamb.
+    const corner = `${off(200).slice(0, -2)}\nwall partition thickness 80 { (3000,200) (5000,200) }\n}`;
+    expect(
+      compile(corner)
+        .diagnostics.flatMap((x) => x.fixes ?? [])
+        .map((f) => f.applicability),
+    ).toEqual(["machine-applicable"]);
+    const flush = (kind: string) =>
+      compile(plan(stem(160, HOSTS[0], kind).replace("(2700,0)", "(2540,-600)"))).diagnostics.flatMap(
+        (x) => x.fixes ?? [],
+      );
+    expect(flush("opening")).toHaveLength(1);
+    expect(flush("door")).toEqual([]);
     const clear = compile(off(260)).diagnostics.find((x) => x.code === "W_DOOR_OFF_WALL")!;
     expect(clear.fixes!.map((f) => f.applicability)).toEqual(["machine-applicable"]);
   });
@@ -153,6 +204,72 @@ describe("an off-wall fix with a column in front of the doorway", () => {
     for (const c of ["column at (3000,150) size 300x300", "column at (2350,1100) size 300x300", ""])
       expect(fixOf(src(c)).applicability).toBe("machine-applicable");
     expect(fixOf(src("column at (2350,150) size 300x300", "window")).applicability).toBe("machine-applicable");
+  });
+});
+
+describe("how far out a column counts as in front", () => {
+  const fixOf = (column: string, opening: string) =>
+    compile(
+      plan(
+        `wall id=n exterior thickness 200 { (0,0) (9000,0) }\n${column}\n${opening.replace("at", "at (4500,-700) width 2400")} wall n`,
+      ),
+    ).diagnostics.find((d) => d.code?.endsWith("_OFF_WALL"))!.fixes![0]!.applicability;
+  const AUTO = "machine-applicable";
+
+  it("is a hinged leaf's width, and 300 mm for anything that does not swing", () => {
+    const far = (y: number) => `column at (4350,${y}) size 300x300`;
+    for (const o of ["opening at", "door at sliding", "door at pocket"]) {
+      expect(fixOf(far(200), o), o).toBe("maybe-incorrect");
+      expect(fixOf(far(450), o), o).toBe(AUTO);
+    }
+    expect(fixOf(far(2000), "door at")).toBe("maybe-incorrect");
+    expect(fixOf(far(2600), "door at")).toBe(AUTO);
+    // Each leaf of a double door is half as wide.
+    expect(fixOf(far(1200), "door at double")).toBe("maybe-incorrect");
+    expect(fixOf(far(1400), "door at double")).toBe(AUTO);
+  });
+});
+
+describe("the fix for a position past the wall's end, with a column in front (RM9.704)", () => {
+  const src = (column: string, kind = "door") =>
+    plan(`wall id=n exterior thickness 200 { (0,0) (6000,0) }\n${column}\n${kind} on n at 7000 width 900`);
+  const fixOf = (s: string, advice?: EditAdvice) =>
+    (advice
+      ? compileDrawing(s, {}, undefined, undefined, KEEP_MEASURES, SHEET_RENDERERS, advice)
+      : compile(s)
+    ).diagnostics.find((d) => d.code === "E_ATTACH_POS_RANGE")!.fixes![0]!;
+
+  it("asks for review there, and stays automatic elsewhere", () => {
+    const blocked = src("column at (5400,150) size 300x300");
+    const fix = fixOf(blocked);
+    expect([fix.applicability, fix.title]).toEqual([
+      "maybe-incorrect",
+      "move it to 5550, the nearest position where it fits, where a column stands in front of it",
+    ]);
+    expect(applyFixes(blocked, [fix]).output).toBe(blocked);
+    for (const s of [
+      src(""),
+      src("column at (1000,150) size 300x300"),
+      src("column at (5400,150) size 300x300", "window"),
+    ])
+      expect(fixOf(s).applicability).toBe("machine-applicable");
+    // The column may be written after the opening.
+    const after = src("").replace("width 900", "width 900\ncolumn at (5400,150) size 300x300");
+    expect(fixOf(after).applicability).toBe("maybe-incorrect");
+  });
+
+  it("the page's compile without the checks leaves every place to review, in a result of its own", () => {
+    const s = src("");
+    const page = fixOf(s, EDIT_ADVICE);
+    expect(page.applicability).toBe("maybe-incorrect");
+    expect(page.title).toContain("not checked for a wall or a column in the way");
+    expect(fixOf(s).applicability).toBe("machine-applicable");
+    expect(fixOf(s, WALL_ADVICE)).toEqual(fixOf(s));
+    expect(describePlan(s).diagnostics).toEqual(compile(s).diagnostics);
+    expect(resolvePlan(s).diagnostics).toEqual(compile(s).diagnostics);
+    const off = plan("wall id=n exterior thickness 200 { (0,0) (6000,0) }\ndoor at (2500,-700) width 900 wall n");
+    const d = compileDrawing(off, {}, undefined, undefined, KEEP_MEASURES, SHEET_RENDERERS, EDIT_ADVICE).diagnostics;
+    expect(d[0]!.fixes!.map((f) => f.applicability)).toEqual(["maybe-incorrect"]);
   });
 });
 
@@ -231,11 +348,13 @@ describe("the search is bounded", () => {
 
   it("charges before it reads, and says when it stopped", () => {
     const ir = resolvePlan(src).ir as ResolvedPlan;
-    const run = (left: number) => {
+    const building = { planSteps: { left: 1e6 } };
+    const run = (left: number, stop?: "plan-budget") => {
       const asked: number[] = [];
       const skipped: string[] = [];
       const make = vi.spyOn(allowance, "storeyAllowance").mockImplementation(() => ({
         refused: new Set(),
+        stop,
         take: (n) => {
           asked.push(n);
           left -= n;
@@ -245,7 +364,12 @@ describe("the search is bounded", () => {
       try {
         // A list of its own each time: the rules remember what they read by it.
         const wallSegs = ir.walls.flatMap((w) => segmentsOfWall(w));
-        const ctx = { ir, wallSegs, skip: (reason: string) => skipped.push(reason) } as unknown as LintContext;
+        const ctx = {
+          ir,
+          wallSegs,
+          building,
+          skip: (reason: string) => skipped.push(reason),
+        } as unknown as LintContext;
         return { found: spansOn(ctx, wallSegs[0]!, false).length, asked, skipped };
       } finally {
         make.mockRestore();
@@ -257,5 +381,10 @@ describe("the search is bounded", () => {
     expect(run(list + scan)).toEqual({ found: 1, asked: [list, scan], skipped: [] });
     expect(run(list + scan - 1)).toEqual({ found: 0, asked: [list, scan], skipped: ["opening-budget"] });
     expect(run(list - 1)).toEqual({ found: 0, asked: [list], skipped: ["opening-budget"] });
+    expect(run(0, "plan-budget").skipped).toEqual(["plan-budget"]);
+    // The plan's own total is what it is asked of.
+    const wallSegs = ir.walls.flatMap((w) => segmentsOfWall(w));
+    spansOn({ ir, wallSegs, building, skip: () => {} } as unknown as LintContext, wallSegs[0]!, false);
+    expect(building.planSteps.left).toBe(1e6 - list - scan);
   });
 });

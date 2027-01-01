@@ -2589,7 +2589,7 @@ slanted or curved wall the plan's `grid` can carry the point beside the wall; th
 opening then stands on the wall's line straight across from it. An
 unknown/ambiguous wall is [`E_ATTACH_WALL_REF`](error-codes.md); a position past
 the wall is `E_ATTACH_POS_RANGE`, whose fix moves the opening to the nearest place at
-that end where it fits.
+that end where it fits. The fix needs review where a column stands in front of it.
 
 **`<pos>` is an expression (v1.27.0).** It takes the same arithmetic every other
 numeric slot does — literals, `let` bindings, unit suffixes, calls — so a
