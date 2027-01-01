@@ -19,8 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Behaviour change.** `W_ROOM_NO_CLEAR_PATH` now reports a rectangular room whose doorway is closed from
   jamb to jamb, as it did for a polygon. A door with floor open beside the piece is no longer called
   closed because its middle is covered. Existing plans can gain or lose this warning.
-- `W_PATH_TOO_NARROW` no longer gives more or fewer findings when the `room` statements are reordered.
-  The room nearest the entrance names a shared door first.
+- **Behaviour change.** `W_PATH_TOO_NARROW` no longer gives more or fewer findings when the `room`
+  statements are reordered. The room nearest the entrance names a shared door first, and a room behind it is
+  still reported where another door on its way is narrow too. A plan that lists its far rooms first can gain
+  findings, mostly under `accessibility-advisory` with its 900 mm minimum. They name no door that was not named before.
 - **Behaviour change.** A door from outside that furniture or a stair partly covers is now measured
   between its jambs and the pieces. A 1000 mm front door with a cabinet over all but 550 mm of it read
   940 mm clear, and `lint` said nothing. It now reads 550 mm, and `W_PATH_TOO_NARROW` names the

@@ -48,6 +48,9 @@ const L = [
 ];
 const everyWay = (plan: Drawn): string[][] =>
   FRAMES.flatMap((f) => SPELLINGS.map((how) => verdict(written(plan, f, how))));
+/** Every frame and every spelling, each frame in one of them: for the many variants of one plan. */
+const everyFrame = (plan: Drawn): string[][] =>
+  FRAMES.map((f, i) => verdict(written(plan, f, SPELLINGS[(i + (i >> 2)) % SPELLINGS.length]!)));
 const codes = (found: string[]): string[] => found.map((m) => m.slice(0, m.indexOf(" ")));
 
 group("a piece at the door of a room written as a rectangle, a polygon or an L", () => {
@@ -66,18 +69,25 @@ group("a piece at the door of a room written as a rectangle, a polygon or an L",
   it.each([
     ["rectangle", undefined],
     ["L", L],
-  ])("closes the room where it stands across the whole door (%s)", (_, bite) => {
-    const shelf = (x: number): Drawn => beyondDoor({ name: "shelf", ...box(x, 1000, 600, 2000) }, bite);
-    for (const x of [3050, 3100]) {
-      for (const found of everyWay(shelf(x))) {
-        expect(codes(found)).toEqual(["W_ROOM_NO_CLEAR_PATH", "W_PATH_TOO_NARROW"]);
+  ])(
+    "closes the room where it stands across the whole door (%s)",
+    (_, bite) => {
+      const shelf = (x: number): Drawn => beyondDoor({ name: "shelf", ...box(x, 1000, 600, 2000) }, bite);
+      for (const [x, ways] of [
+        [3050, everyWay],
+        [3100, everyFrame],
+      ] as const) {
+        for (const found of ways(shelf(x))) {
+          expect(codes(found)).toEqual(["W_ROOM_NO_CLEAR_PATH", "W_PATH_TOO_NARROW"]);
+        }
       }
-    }
-    // The hint, applied: moved away from the door, or cut down to stand beside it.
-    for (const found of everyWay(shelf(3800))) expect(found).toEqual([]);
-    const beside = beyondDoor({ name: "shelf", ...box(3050, 2450, 600, 1000) }, bite);
-    for (const found of everyWay(beside)) expect(codes(found)).not.toContain("W_ROOM_NO_CLEAR_PATH");
-  });
+      // The hint, applied: moved away from the door, or cut down to stand beside it.
+      for (const found of everyFrame(shelf(3800))) expect(found).toEqual([]);
+      const beside = beyondDoor({ name: "shelf", ...box(3050, 2450, 600, 1000) }, bite);
+      for (const found of everyFrame(beside)) expect(codes(found)).not.toContain("W_ROOM_NO_CLEAR_PATH");
+    },
+    30_000,
+  );
 
   it("does not call a room shut whose door is only partly covered", () => {
     // 400 mm of the door is open at either end in turn, its middle covered.

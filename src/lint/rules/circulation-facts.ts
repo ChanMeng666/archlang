@@ -2008,9 +2008,10 @@ export const pathTooNarrow: LintRule = {
       });
     }
     const routeDoor = circ.routes.length ? columnOnRoute(ctx) : undefined;
+    // One route speaks for the room it starts from: the narrowest.
     const routes = circ.routes.flatMap((rt, i) => {
       const r = roomById.get(rt.fromRoomId);
-      return r ? [{ r, rt, i, key: [rt.walkDistanceMm] }] : [];
+      return r ? [{ r, rt, i, key: [rt.bottleneckClearWidthMm, rt.walkDistanceMm] }] : [];
     });
     for (const { r: from, rt, i } of nearestFirst(routes)) {
       slot = rooms.length + i;
