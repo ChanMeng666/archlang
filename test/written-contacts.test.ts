@@ -6,9 +6,15 @@
  * The oracle is the same plan written in exact decimal millimetres by hand, which no imperial
  * literal and none of this code reaches.
  */
-import { describe as suite, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { describe as suite, expect, it, vi } from "vitest";
 import { compile, describe, lint, planToJson, planFromJson, format, resolvePlan, type World } from "../src/index.js";
+import { countAnalysisSteps } from "../src/analysis-steps.js";
+import { worldOver } from "../src/analyze/written-contacts.js";
 import { roomBox } from "../src/analyze.js";
+import { MAX_EVAL_STEPS } from "../src/expr.js";
+import { cellsFilled, GridIndex } from "../src/geometry/grid-index.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import type { RRoom } from "../src/ir.js";
 import { suggestTopology } from "../src/suggest.js";
 import { makeVirtualWorld } from "../src/world.js";
@@ -196,7 +202,141 @@ place C(8ft9in) as v at (12000,0) mirror x
   });
 });
 
+/** One 16in wall on 8ft with its face at 8ft8in, and `rooms`. */
+const beside = (rooms: string): string => `plan "p" {
+  wall id=w exterior thickness 16in { (0,8ft) (6000,8ft) }
+  ${rooms}
+}`;
+const at = (y: string): string => `room id=r at (0,${y}) size 6000x3000`;
+
+suite("a choice the written lengths change is not rounding", () => {
+  // Drawn, 8ft8in is 204 mm past 8ft. Written, it is 203.2 mm past.
+  const over = "8ft8in - 8ft > 203.5";
+
+  it("in the branch of an `if` statement", () => {
+    for (const y of ["12ft", "8ft8.5in", "8ft9in"]) {
+      expect(room(beside(`if ${over} { ${at(y)} } else { ${at("8ft8in")} }`))._contact).toBeUndefined();
+    }
+    // The same statement in both readings is still corrected.
+    expect(room(beside(`if 8ft8in - 8ft > 200 { ${at("8ft8in")} } else { ${at("12ft")} }`))._contact).toBeDefined();
+  });
+
+  it("in the value of an `if` expression, however small the step", () => {
+    for (const y of ["12ft", "8ft8.5in", "8ft9in"])
+      expect(room(beside(at(`if ${over} { ${y} } else { 8ft8in }`)))._contact).toBeUndefined();
+    expect(room(beside(at(`if ${over} { 8ft8in } else { 12ft }`)))._contact).toBeUndefined();
+  });
+
+  it("in which wall is drawn", () => {
+    const wall = (y: string) => `wall id=w exterior thickness 16in { (0,${y}) (6000,${y}) }`;
+    const src = (a: string) => `plan "p" {
+  if ${over} { ${wall(a)} } else { ${wall("8ft")} }
+  ${at("8ft8in")}
+}`;
+    expect(room(src("7ft"))._contact).toBeUndefined();
+    expect(room(src("8ft"))._contact).toBeUndefined();
+  });
+
+  it("nor is an edge drawn more than half the wall off its face", () => {
+    // 640 sixteenths are 40in = 1016 mm, drawn 1280 mm: 264 mm of drift against a 203 mm half.
+    const src = (n: number) => `plan "p" {
+  wall id=w exterior thickness 16in { (0,0) (6000,0) }
+  ${at(`8in+${n}*0.0625in-${n / 16}in`)}
+}`;
+    expect(room(src(320))._contact).toBeDefined();
+    expect(room(src(640))._contact).toBeUndefined();
+  });
+});
+
+suite("the caller's world", () => {
+  const src = `plan "p" {\nimport "lib.arch": C\nplace C() as u at (0,0)\n}`;
+  const lib = `plan "l" {\ncomponent C() {${body("16in", "8ft", "8ft8in")}\n}\n}`;
+  /** Every member reads a private field, so each works only when called on the instance. */
+  class PrivateWorld implements World {
+    #files = new Map([["lib.arch", lib]]);
+    get entry() {
+      return this.#files.has("main.arch") ? "" : "main.arch";
+    }
+    isEntry(path: string) {
+      return !this.#files.has(path) && path === "main.arch";
+    }
+    read(path: string) {
+      return this.#files.get(path) ?? null;
+    }
+    refusal(path: string) {
+      return this.#files.has(path) ? undefined : { code: "E_IMPORT_ROOT", message: path };
+    }
+    now() {
+      return new Date(this.#files.size);
+    }
+  }
+
+  it("may be frozen", () => {
+    const world = Object.freeze(makeVirtualWorld({ "lib.arch": lib }, () => new Date(0)));
+    expect(reached(src, world)).toEqual(TOUCHES);
+    for (const code of LOST) expect(codes(src, world)).not.toContain(code);
+  });
+
+  it("may keep private fields", () => {
+    const world = new PrivateWorld();
+    expect(reached(src, world)).toEqual(TOUCHES);
+    for (const code of LOST) expect(codes(src, world)).not.toContain(code);
+    const over = worldOver(world);
+    expect([over.entry, over.isEntry!("main.arch"), over.read("lib.arch"), over.read("x")]).toEqual([
+      "main.arch",
+      true,
+      lib,
+      null,
+    ]);
+    expect([over.refusal!("x")?.message, over.now!().getTime()]).toEqual(["x", 1]);
+  });
+
+  it("keeps a member it lacks absent", () => {
+    expect(Object.keys(worldOver({ read: () => null }))).toEqual(["read"]);
+  });
+});
+
 suite("bounded work", () => {
+  it("pays for the cells of its indexes before it fills them", () => {
+    const wall = (i: number, side: number) => `wall partition thickness 16in { (${i}ft,0) (${i + side}ft,${side}ft) }`;
+    const long = Array.from({ length: 200 }, (_, i) => wall(i, 1500));
+    const mixed = Array.from({ length: 1000 }, (_, i) => wall(2 * i, i % 50 ? 1 : 1500));
+    for (const walls of [long, mixed]) {
+      const src = `plan "p" {\n${walls.join("\n")}\nroom at (0,-20ft) size 10ftx10ft\n}`;
+      let cells = 0;
+      const insert = GridIndex.prototype.insert;
+      const spy = vi.spyOn(GridIndex.prototype, "insert").mockImplementation(function (this: GridIndex<unknown>, b, x) {
+        cells += cellsFilled(b, this.cellSize);
+        insert.call(this, b, x);
+      });
+      try {
+        const { value, steps } = countAnalysisSteps(() => resolvePlan(src));
+        expect(value.ir).not.toBeNull();
+        expect(cells).toBeGreaterThan(walls.length);
+        // Ten steps a cell at the least, so no budget of steps fills more than a tenth as many cells.
+        expect(10 * cells).toBeLessThan(steps);
+        expect(cells).toBeLessThan(MAX_EVAL_STEPS / 10);
+      } finally {
+        spy.mockRestore();
+      }
+    }
+  });
+
+  it("notes every further resolution, and none for a plan in millimetres", () => {
+    const src = plan("16in", "8ft", "8ft8in");
+    const { value, steps } = countAnalysisSteps(() => resolvePlan(src));
+    const once = evaluationSteps({ ir: value.ir!, levels: value.levels });
+    expect(once).toBeGreaterThan(0);
+    // The exact reading, the half-way one, and the plan resolved again to carry the contact.
+    expect(steps).toBeGreaterThan(3 * once);
+    expect(countAnalysisSteps(() => resolvePlan(plan("406", "2438", "2642"))).steps).toBe(0);
+    // A caller that budgets a `describe()` or a `lint()` sees them too.
+    const of = (run: (s: string) => unknown, s: string) => countAnalysisSteps(() => run(s)).steps;
+    const metric = plan("406", "2438", "2641");
+    for (const run of [(s: string) => describe(s), (s: string) => lint(s)])
+      expect(of(run, src) - of(run, metric)).toBeGreaterThan(2 * once);
+  });
+
   const rooms = (n: number, at: (i: number) => [number, number]): RRoom[] => {
     const rows = Array.from({ length: n }, (_, i) => {
       const [x, y] = at(i).map((v) => `${v}ft`);
@@ -241,6 +381,19 @@ suite("what does not move", () => {
     const r = describe(src).rooms[0]!;
     const m = describe(metric).rooms[0]!;
     expect([r.bbox, r.area_m2, r.floor_polygon]).toEqual([m.bbox, m.area_m2, m.floor_polygon]);
+  });
+
+  it("the circulation overlay stays rounded, and the docs list what does", () => {
+    const src = plan("16in", "8ft", "8ft8in");
+    const metric = plan("406", "2438", "2642");
+    const overlay = (s: string) => compile(s, { overlays: ["circulation"] }).svg;
+    expect(overlay(src)).toBe(overlay(metric));
+    const walks = (s: string) => describe(s).circulation?.rooms.filter((r) => r.walkDistanceMm != null).length ?? 0;
+    expect([walks(src), walks(metric)]).toEqual([1, 0]);
+    const docs = readFileSync("docs/analysis.md", "utf8").replace(/\s+/g, " ");
+    const list = /These also use the rounded lengths: ([^.]+)\./.exec(docs)?.[1];
+    for (const reader of ["opening schedule", "swing", "language server", "3D model", "`--overlay circulation`"])
+      expect(list).toContain(reader);
   });
 
   it("a site datum with a fraction of an inch does not stop the reading", () => {

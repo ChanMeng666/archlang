@@ -364,11 +364,20 @@ the room. An edge written at `8ft8.0625in` is a sixteenth of an inch away and
 does not touch. Sums, `let`s, component parameters, loops and imports are
 followed. The drawing, `bbox` and areas keep the rounded millimetres.
 
+Only rounding is corrected. Where a condition gives one answer for the rounded
+lengths and another for the written ones, the room and wall are read as drawn.
+An edge drawn further from the face than half the wall's thickness is also read
+as drawn. The comparison is bounded work: a plan past its step budget is read as
+drawn.
+
 This needs feet and inches in the source. A plan written in millimetres, or
 converted to them by `fmt` or Plan JSON, is read as drawn, so the same 1 mm is a
 gap. So is a room polygon with an `arc` edge, and an edge shared with another
-room. The opening schedule on the sheet, `flush` and a fixture's derived
-rotation also use the rounded lengths.
+room. These also use the rounded lengths: the opening schedule on the sheet,
+`flush`, a fixture's derived rotation, the side a door's swing takes from its
+rooms, the language server's diagnostics, the 3D model and the
+`--overlay circulation` drawing. The overlay can therefore leave out part of a
+walk that `describe().circulation` reports for the same plan.
 
 **After demolition.** Even for a thick `status demolish` wall, the access graph
 samples one former wall thickness from its centreline on both sides. Two different

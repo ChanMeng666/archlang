@@ -15,7 +15,9 @@ import { type Diagnostic, capDiagnostics } from "./diagnostics.js";
 import { withoutTerrainMissOnError } from "./terrain-diagnostics.js";
 import type { AnalyzeOptions } from "./analyze.js";
 import { PLUGIN_CHECKS } from "./plugin-shape-check.js";
-import { withWrittenContacts, writtenSource, writtenWorld } from "./analyze/written-contacts.js";
+import { noteAnalysisSteps } from "./analysis-steps.js";
+import { readingOf, withWrittenContacts, worldOver } from "./analyze/written-contacts.js";
+import { evaluationSteps } from "./ir/side-table-reads.js";
 
 /**
  * Run parse → link → resolve (the same pipeline as `compile`, semantics live in
@@ -63,17 +65,21 @@ export function readAsWritten<
   if (!ir || !plan?.imperial || read.has(ir)) return drawn;
   const registry = opts.plugins?.length ? createRegistry(opts.plugins) : BUILTIN_REGISTRY;
   const world = opts.world ?? NULL_WORLD;
-  const resolve = (a: PlanNode, r: Registry, w: World) =>
-    resolveAllWith(site, a, r, w, EDIT_ADVICE.attachPosFix, KEEP_MEASURES, PLUGIN_CHECKS);
+  // Work the drawing's own count knows nothing of, so it is noted for a caller that budgets a `describe()`.
+  const resolve = (a: PlanNode, r: Registry, w: World) => {
+    const res = resolveAllWith(site, a, r, w, EDIT_ADVICE.attachPosFix, KEEP_MEASURES, PLUGIN_CHECKS);
+    noteAnalysisSteps(evaluationSteps(res));
+    return res;
+  };
   const found = withWrittenContacts(
     { ir, levels, diagnostics },
-    () => {
-      const text = writtenSource(source);
-      const twin = resolveParsed(text, parse(text, registry), registry, writtenWorld(world), resolve);
-      return twin.ir && { ...twin, ir: twin.ir };
+    (reading) => {
+      const { text, world: modules, origin } = readingOf(source, world, reading);
+      const twin = resolveParsed(text, parse(text, registry), registry, modules, resolve);
+      return twin.ir && { res: { ...twin, ir: twin.ir }, origin };
     },
     // A world of its own is a stage key of its own, so this resolution is shared with nobody.
-    () => resolve(plan, registry, Object.create(world) as World),
+    () => resolve(plan, registry, worldOver(world)),
   );
   read.add(found.ir);
   return { ...drawn, ir: found.ir, levels: found.levels };
