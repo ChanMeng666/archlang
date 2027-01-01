@@ -463,9 +463,9 @@ export const siteExtras = (
       }
     : undefined;
 
-/** A preview can lack measures or position advice. Neither result can answer an editor. */
+/** A preview can lack measures, name suggestions or position advice. No such result can answer an editor. */
 const servicesKey = (keeps: KeepMeasures | undefined, move: PositionAdvice["attachPosFix"]) =>
-  (keeps ? "" : "|k0") + (move?.key ?? "|no-edits");
+  (keeps?.near?.() ? "" : keeps ? "|k1" : "|k0") + (move?.key ?? "|no-edits");
 
 /**
  * Resolve a plan, honouring `level` blocks: one {@link ResolvedPlan} per storey.
