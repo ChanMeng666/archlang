@@ -2,8 +2,6 @@
  * The climbs of a building's stairs, for `lint()`, `describe --facts stairs` and the 3D preview.
  * Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and a drawing reads one climb at a time (`climbRise`).
  */
-import type { ResolvedPlan } from "../ir.js";
-import { storeysOfIr } from "../ir/side-tables.js";
 import { type RVertical, verticalsOf } from "../vertical.js";
 import { type ShaftNeighbours, type NeighbourStorey, shaftNeighbours, climbsTo } from "./shaft-neighbours.js";
 
@@ -31,22 +29,6 @@ export function stairClimbs(levels: readonly NeighbourStorey[]): Array<Map<strin
     }
     return out;
   });
-}
-
-const climbsOf = new WeakMap<readonly ResolvedPlan[], Array<Map<string, StairClimb>>>();
-
-/** The runs `vs` of the storey `ir`, each stair with how far it climbs from there (`RStair._rise`): to its next stop,
- *  else the storey height. What a walk measures the headroom under a flight by. */
-export function withRise(ir: ResolvedPlan, vs: RVertical[] = verticalsOf(ir)): RVertical[] {
-  if (!vs.some((v) => v.kind === "stair")) return vs;
-  const building = storeysOfIr.get(ir);
-  let climbs = building && climbsOf.get(building);
-  if (building && !climbs) {
-    climbs = stairClimbs(building.map((b) => ({ level: b.level ?? 1, ir: b })));
-    climbsOf.set(building, climbs);
-  }
-  const own = building && climbs?.[building.indexOf(ir)];
-  return vs.map((v) => (v.kind === "stair" ? { ...v, _rise: own?.get(v.id)?.rise ?? ir.storeyHeight } : v));
 }
 
 /**

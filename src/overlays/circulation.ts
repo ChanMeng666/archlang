@@ -21,7 +21,7 @@ import { computeCirculationOverlay } from "../analyze/circulation-overlay.js";
 import { walkSolids } from "../analyze/column-parts.js";
 import { walkedFromShafts } from "../analyze/shaft-walk.js";
 import { buildingArrivals, type StoreyArrivals } from "../analyze/building-arrivals.js";
-import { withRise } from "../lint/shaft-climbs.js";
+import { withRise } from "../lint/climb-rise.js";
 import type { Point } from "../ast.js";
 import type { RColumn, RDoor, RFurniture, ROpening, RRoom, RVoid, ResolvedPlan } from "../ir.js";
 import type { Paint, RenderSizes, SceneNode } from "../scene.js";

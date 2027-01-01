@@ -101,7 +101,7 @@ import {
 import { type BuildingContext, buildLintContext } from "./lint/context.js";
 import { frontBlockers, inApproach } from "./lint/fixture-paste.js";
 import { pairReads } from "./lint/pair-steps.js";
-import { withRise } from "./lint/shaft-climbs.js";
+import { withRise } from "./lint/climb-rise.js";
 import { floorColumns } from "./lint/standing-columns.js";
 import { pasteFailureWhy } from "./lint/rules/per-room.js";
 import { pairAllowance } from "./lint/storey-allowance.js";

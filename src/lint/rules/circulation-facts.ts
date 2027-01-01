@@ -65,7 +65,7 @@ import { openingName, withStorey } from "../element-phrases.js";
 import type { LintContext, LintRule } from "../context.js";
 import { openingClauseOf } from "../../wall-ref.js";
 import { distPointToRect, mm, shortfall } from "../measure.js";
-import { withRise } from "../shaft-climbs.js";
+import { withRise } from "../climb-rise.js";
 import { widenedStair } from "../widened-stair.js";
 import { MAX_ATTRIBUTION_MEASURES, MAX_PINCH_MEASURES } from "../work.js";
 import { passableDoorWidthMm } from "./doors.js";
