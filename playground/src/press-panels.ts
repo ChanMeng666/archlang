@@ -43,15 +43,21 @@ export function showFinish(panel: HTMLElement, result: FinishResult, { reissues,
         `<span class="repair-reason">${escapeHtml(c.reason)}</span></li>`,
     )
     .join("");
+  const canReissue = asked.length > 0 && reissues();
+  // The core's note names its own option. Here that is a button, where there is one.
+  const said = (reason: string): string =>
+    reason.replace(
+      "; rerun with `reissue: true` to let finish choose the sheet",
+      canReissue ? "; press Reissue sheet to let finish choose the sheet" : "",
+    );
   const unresolvedRows = asked
     .map((u) => {
       // A whole-plan note (e.g. "the plan does not compile") names no statement or room.
       const what = u.statement ?? u.room;
       const codes = u.codes?.length ? ` (${u.codes.map(escapeHtml).join(", ")})` : "";
-      return `<li class="repair-un">${what ? `<code>${escapeHtml(what)}</code> ` : ""}${escapeHtml(u.reason)}${codes}</li>`;
+      return `<li class="repair-un">${what ? `<code>${escapeHtml(what)}</code> ` : ""}${escapeHtml(said(u.reason))}${codes}</li>`;
     })
     .join("");
-  const canReissue = asked.length > 0 && reissues();
   const n = result.changes.length;
   panel.innerHTML =
     `<div class="repair-head"><strong>Finish — ${n} change${n === 1 ? "" : "s"}` +
@@ -65,9 +71,7 @@ export function showFinish(panel: HTMLElement, result: FinishResult, { reissues,
     (unresolvedRows
       ? `<p class="repair-un-h">Left for you to resolve (finish never guesses):</p><ul class="repair-list">${unresolvedRows}</ul>`
       : "") +
-    outside +
-    // The core's note names the CLI flag; say what it is called here.
-    (canReissue ? `<p class="repair-un-h">Here, Reissue sheet does what <code>--reissue</code> does.</p>` : "");
+    outside;
   panel.querySelector(".finish-reissue")?.addEventListener("click", reissue);
 }
 

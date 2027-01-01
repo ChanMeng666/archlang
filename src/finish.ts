@@ -55,7 +55,7 @@ import { sourceLineAt, type Span } from "./diagnostics.js";
 import { escapeStr } from "./expr-source.js";
 import { withStepMeter } from "./expr.js";
 import { Data } from "./fix-apply.js";
-import { type FurnishCodes, furnishStage, gainedCodes } from "./furnish.js";
+import { type FurnishCodes, furnishStage, gainedCodes, JUDGED_BY_PIECES, siteKey } from "./furnish.js";
 import {
   axesDrawn,
   drawnView,
@@ -139,7 +139,8 @@ export interface FinishNote {
   /**
    * The room the note is about, when the `furnish` stage left one empty (every such room has a
    * note, one the furnish table has no row for included), or found one that holds furniture but
-   * lacks a piece its use requires (named in `reason`; never topped up).
+   * lacks a piece its use requires, or one `W_ROOM_MISSING_DEFINING` warns of (each named in
+   * `reason`; never topped up).
    */
   room?: string;
   /** The storey of {@link room} on a plan of several: the same id on two levels is two rooms. */
@@ -340,13 +341,15 @@ export function codesOf(source: string, env: AnalyzeOptions, memo: CodesMemo): C
     }
     return m;
   };
-  const codes = count([...compiled.diagnostics, ...lintAfterCompile(source, env)]);
+  const linted = lintAfterCompile(source, env);
+  const codes = count([...compiled.diagnostics, ...linted]);
+  const lacking = new Set(linted.filter((d) => d.code === JUDGED_BY_PIECES && !d.expectation).map(siteKey));
   const errors = compiled.diagnostics.some((d) => d.severity === "error");
   const profiles = new Map<string, Map<string, number>>();
   if (!errors)
     for (const profile of STRICTER_PROFILES)
       profiles.set(profile, count(lintAfterCompile(source, { ...env, profile }), profile));
-  const out: Codes = { errors, codes, profiles, ...(storeys.size > 0 ? { storeys } : {}) };
+  const out: Codes = { errors, codes, profiles, lacking, ...(storeys.size > 0 ? { storeys } : {}) };
   memo.set(source, out);
   return out;
 }
@@ -770,7 +773,9 @@ export function sheetStage(
   let denom: number | undefined; // the scale to WRITE
   let operative: number | undefined = authoredDenom ?? undefined; // the scale `dims` is chosen at
   const noSheet = "no sheet up to A0 holds the drawing at 1:500";
-  const rerun = "rerun with `--reissue` to let finish choose the sheet";
+  // The library's and the MCP tool's word for it. The CLI and the playground put their own in its place
+  // (RM9.933): `src/cli/commands-author.ts`, `playground/src/press-panels.ts`.
+  const rerun = "rerun with `reissue: true` to let finish choose the sheet";
 
   if (plan.scale !== undefined && authoredDenom === null) {
     unresolved.push({
