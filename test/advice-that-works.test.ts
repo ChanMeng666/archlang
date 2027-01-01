@@ -442,6 +442,25 @@ suite("a lining on the shell keeps its ground figures (L8)", () => {
     expect(round("room at (-2000,-2000) size 12000x12000")).toEqual(["interior", "interior"]);
   });
 
+  it("a room's edge on the probe line, or past it by any of the bodies' depths, is never run past", () => {
+    // The room ends `cut` mm outside the shell's centreline, from inside the lining to well past the shell:
+    // the lining is interior only where the floor goes on beyond the shell and every line it could ask.
+    for (const g of D4)
+      for (const [cut, want] of [
+        [-50, 500],
+        [0, 500],
+        [50, 500],
+        [100, 500],
+        [3000, "interior"],
+      ] as const) {
+        const line = lining(g, "l", 200, [
+          [100, 200],
+          [5900, 200],
+        ]);
+        expect(omitted(g, [line], [box(0, -cut, 6000, 4000)])).toMatchObject({ l: want });
+      }
+  });
+
   it("a long row of parallel walls that touch stays a small part of the step budget", () => {
     const room = [{ at: { x: -10000, y: -10000 }, size: { w: 200000, h: 200000 } }];
     const row = (n: number) =>
@@ -458,7 +477,7 @@ suite("a lining on the shell keeps its ground figures (L8)", () => {
       expect("value" in r && r.value.size).toBe(n);
       return r.used;
     };
-    expect(used(800)).toBeLessThan(MAX_EVAL_STEPS / 10);
+    expect(used(800)).toBeLessThan(MAX_EVAL_STEPS / 40);
     expect(used(800) / used(400)).toBeLessThan(4.5);
   });
 });

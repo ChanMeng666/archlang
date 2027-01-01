@@ -406,6 +406,12 @@ const boxOf = (pts: readonly Point[]): Box => {
  *  that keeps the room's answer. It bounds the lines a stack of walls asks. */
 const MAX_LINING_LAYERS = 3;
 
+/** How far off the edge a line can move at most, in probe distances, past bodies up to `thick` of them
+ *  thick. A body alongside turns by less than {@link PARALLEL_SIN} and drifts less than one probe
+ *  distance, so one that holds a line reaches less than 1.1 × `thick` + 1 past it, and the next line stands
+ *  one further on. */
+const liningReach = (thick: number): number => 1 + MAX_LINING_LAYERS * (1.1 * thick + 2);
+
 /** What can cover a probe line: a room's ring, or one edge's body of a wall (its wall, the edge's
  *  index among the wall's edges, and its direction when straight or its arc when curved). */
 interface Cover {
@@ -497,7 +503,9 @@ export function alongside(c: { dir?: Point; arc?: Arc }, e: { dir?: Point; arc?:
  *   pieces.
  * A body alongside that reaches the line's distance off the edge is read as the others are (its points are
  * in `c`, its crossings in `k`), a curved one costs ⌈points / 14⌉ to measure, and a line past one is charged
- * as a probe line of its own.
+ * as a probe line of its own. Beside a straight edge that line is asked only where no room's floor runs on
+ * past every line the piece could move to ({@link liningReach}), which costs ⌈points / 14⌉ a room's ring:
+ * a wall well inside a room is no shell and has no lining on one, so a row of them asks its own lines alone.
  * A wall's edges are read in order, the `+normal` face (`wallFaceProbes`' `plus`) then the other,
  * stopping at the first line that is not covered. The box tests are at most probe lines × covers (a
  * fourteenth of a step each); the rest is in the points near each line.
@@ -576,6 +584,8 @@ export function interiorWalls<W extends ProbedWall>(walls: readonly W[], rooms: 
     sum[k[0] * (G + 1) + k[2]]!;
   const seen = new Int32Array(C).fill(-1);
   let lines = 0;
+  let thickest = 0;
+  for (const w of bodies) thickest = Math.max(thickest, w.thickness);
   /** Is the probe line `k0` probe distances off `w`'s edge number `edge` (straight along `dir`, or on `arc`)
    *  covered from `from` to `to`, by covers that are not alongside it at the probe's distance `dist`?
    *  Where a room covers it inside a body alongside, the line past that body is asked instead. */
@@ -643,6 +653,11 @@ export function interiorWalls<W extends ProbedWall>(walls: readonly W[], rooms: 
       // is crossed in the same way; on the wall's own line it is the building's edge, as it always was.
       if (by.length === 0 && (on.length === 0 || layers === MAX_LINING_LAYERS)) return false;
       const next = layers && !by.some((r) => r.wall) ? maxOf(on.map((r) => (r.far ? r.far + 1 : 0))) : 0;
+      // Floor that runs on past every line the piece could move to covers them all: none is asked.
+      if (next && by.some((r) => floorRunsOn(line, r.ring, from, t, k0, liningReach(thickest / dist)))) {
+        from = t;
+        continue;
+      }
       if (next !== past) {
         if (!clear()) return false;
         start = from;
@@ -651,6 +666,40 @@ export function interiorWalls<W extends ProbedWall>(walls: readonly W[], rooms: 
       from = t;
     }
     return clear();
+  };
+  /** Is the strip beside the edge, from `from` to `to` along it and from `k0` to `k1` off it, all on the
+   *  floor of `ring`, which holds the piece of the line at `k0`? When no edge of the ring enters it. */
+  const floorRunsOn = (
+    line: FaceLine,
+    ring: readonly Point[],
+    from: number,
+    to: number,
+    k0: number,
+    k1: number,
+  ): boolean => {
+    const { along } = line;
+    if (!along) return false;
+    chargeSteps(Math.ceil(ring.length / RING_READS_PER_STEP));
+    // A piece ends where a ring's edge crosses the line, so an edge on the strip's end stays out. One along
+    // the line itself does not: the floor may lie on its other side.
+    const eps = 1e-9;
+    return ring.every((p, i) => {
+      const q = ring[(i + 1) % ring.length]!;
+      let [lo, hi] = [0, 1];
+      for (const [u, v, min, max] of [
+        [along(p), along(q), from + eps, to - eps],
+        [line.depth(p), line.depth(q), k0 - eps, k1],
+      ] as const) {
+        if (u === v) {
+          if (u <= min || u >= max) return true;
+          continue;
+        }
+        const [s, e] = [(min - u) / (v - u), (max - u) / (v - u)];
+        lo = Math.max(lo, Math.min(s, e));
+        hi = Math.min(hi, Math.max(s, e));
+      }
+      return lo >= hi;
+    });
   };
   for (const w of walls) {
     if (w.retaining !== undefined) continue;
@@ -679,6 +728,8 @@ interface FaceLine {
   cuts(ring: readonly Point[], out: number[]): void;
   /** How far off the edge a point lies on this face, in probe distances. */
   depth(p: Point): number;
+  /** Which `t` a point lies beside, on a straight edge only. */
+  along?(p: Point): number;
 }
 
 /** The edge `a → b` (on `arc` when curved) offset onto the face whose probe at the edge's middle
@@ -692,6 +743,7 @@ function faceLine(a: Point, b: Point, arc: Arc | undefined, mid: Point, probe: P
     const sq = o.x * o.x + o.y * o.y;
     return {
       depth: (q) => ((q.x - mid.x) * o.x + (q.y - mid.y) * o.y) / sq,
+      along: (q) => ((q.x - a.x) * d.x + (q.y - a.y) * d.y) / (d.x * d.x + d.y * d.y),
       at: (t) => ({ x: p.x + d.x * t, y: p.y + d.y * t }),
       box: boxOf([p, { x: p.x + d.x, y: p.y + d.y }]),
       cuts(ring, out) {
