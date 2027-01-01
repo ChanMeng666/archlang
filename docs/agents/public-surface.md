@@ -1096,7 +1096,7 @@ Totals: 821 exports (271 values, 550 types), 484 flagged (63 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `windowFloorSide` | value | `packages/archlang-3d` |
+| `windowFloorSide` | value | `packages/archlang-3d`, `test` |
 
 ## `src/parser.ts`
 
