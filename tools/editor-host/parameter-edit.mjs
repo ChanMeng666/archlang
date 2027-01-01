@@ -160,7 +160,9 @@ function judge(source, ast, draft, grant, request, parameter) {
   )
     return no("not-compared");
   const affected = report.changed.map(rowOf);
-  const stop = (code, more) => ({ ...no(code, more), affected });
+  const cut = affected.length - LIMITS.granted;
+  const shown = { affected: affected.slice(0, LIMITS.granted), ...(cut > 0 ? { affectedOmitted: cut } : {}) };
+  const stop = (code, more) => ({ ...no(code, more), ...shown });
   // impact() calls a move or a resize of under 10 mm "changed".
   const outside = affected.filter(
     ({ id, change }) => !Object.hasOwn(grant.affects, id) || (change !== grant.affects[id] && change !== "changed"),
@@ -187,7 +189,7 @@ function judge(source, ast, draft, grant, request, parameter) {
   if (fresh.length) return stop("new-warnings", { codes: fresh });
   const keeps = ["broke", "added", "removed"].flatMap((k) => report.keeps?.[k] ?? []);
   if (keeps.length) return stop("keep-changed", short(keeps.map((k) => k.keep)));
-  return { ok: true, affected, widthMm: width, warnings: [...new Set(lint(draft).map((d) => d.code))].sort() };
+  return { ok: true, ...shown, widthMm: width, warnings: [...new Set(lint(draft).map((d) => d.code))].sort() };
 }
 
 /**
@@ -227,6 +229,8 @@ export function candidate(source, grant, request) {
     };
 
   if (!via || via !== grant.parameter) return { ...said, ...no("parameter-not-granted", { reads }) };
+  // edit() stops at the expression before it reads the new width, so hold it to the same form here.
+  if (!/^size\.w=[1-9][0-9]*$/.test(set)) return { ...said, ...no("invalid-literal", { field: "request.set" }) };
   if (String(widthOf(source, room)) !== old) return { ...said, ...no("changed-number") };
   // A repeated setting drops text from the parsed plan, and a cut list can hide that one did.
   const lost = diagnostics.find((d) => d.code === "W_SETTING_REPEATED" || d.code === "W_DIAGNOSTIC_LIMIT");
@@ -366,6 +370,7 @@ export function present(row) {
     out.push(
       `  ${a.kind} ${a.id}: ${a.detail}${a.netAreaM2 ? `; net ${a.netAreaM2.before} -> ${a.netAreaM2.after} m²` : ""}`,
     );
+  if (row.affectedOmitted) out.push(`  and ${row.affectedOmitted} more`);
   if (row.warnings) out.push(`  warnings still there: ${row.warnings.join(", ") || "none"}`);
   if (row.step) out.push(`  next: ${row.step}`);
   return `${out.join("\n")}\n`;

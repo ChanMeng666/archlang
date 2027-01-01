@@ -7,7 +7,7 @@ import { compile, describe, edit, lint } from "../src/index.js";
 import { settleWorkerRpc } from "./helpers/event-loop.js";
 import { mkTmp } from "./helpers/tmp.js";
 // @ts-expect-error plain repository example outside the TypeScript program
-import { plan } from "../tools/editor-host/continuation.mjs";
+import { plan, RELATIVE } from "../tools/editor-host/continuation.mjs";
 // @ts-expect-error plain repository example outside the TypeScript program
 import { digest } from "../tools/editor-host/handoff.mjs";
 // @ts-expect-error plain repository example outside the TypeScript program
@@ -21,6 +21,7 @@ function put(source: string, old: string, now: string): string {
   expect(source.split(old)).toHaveLength(2);
   return source.replace(old, () => now);
 }
+const ABSOLUTE = "door id=entry at (9000,7900) width 900 wall exterior swing in";
 const without = { separate: false };
 const run = (host: Any, request: Any = REQUEST): Any => propose(() => host, request, without);
 
@@ -158,8 +159,14 @@ group("what stops it", () => {
       { length: 30 },
       (_, i) => `  column id=p${i} at (split - 500,${300 + i * 250}) size 100x100\n`,
     );
-    const { reason } = candidate(put(start, "  walls from", `${posts.join("")}  walls from`), host.grant, REQUEST);
+    const { reason, affected, affectedOmitted } = candidate(
+      put(start, "  walls from", `${posts.join("")}  walls from`),
+      host.grant,
+      REQUEST,
+    );
     expect([reason.code, reason.objects.length, reason.omitted]).toEqual(["outside-grant", LIMITS.listed, 22]);
+    // Thirty posts, two rooms, a door and the partition.
+    expect([affected.length, affectedOmitted]).toEqual([LIMITS.granted, 2]);
   });
 
   it("a room or a number the host did not grant", () => {
@@ -219,13 +226,20 @@ group("what stops it", () => {
     });
   });
 
+  it("a new width edit() would not read either", () => {
+    for (const width of ["4.9e3", "4900 # wide", "04900", "", "9".repeat(60_000) + "x"])
+      kept(start, { ...REQUEST, set: `size.w=${width}` }, { code: "invalid-literal", field: "request.set" });
+  });
+
   it("a new warning, a broken keep and a fixed opening that moves", () => {
-    const limit = put(start, "  walls from", "  keep area living >= 50m2\n  walls from");
-    const wide = { ...REQUEST, set: "size.w=6900", to: "7000" };
-    expect(candidate(start, host.grant, wide).ok).toBe(true);
-    const row = candidate(limit, host.grant, wide);
-    expect(row.ok).toBe(false);
-    expect(["keep-changed", "new-warnings"]).toContain(row.reason.code);
+    const entry9000 = put(start, RELATIVE, ABSOLUTE);
+    const far = { ...REQUEST, set: "size.w=8900", to: "9000" };
+    const reached = candidate(entry9000, host.grant, far);
+    expect(reached.reason.code).toBe("new-warnings");
+    expect(reached.reason.codes).toContain("W_ENTRANCE_INTO_PRIVATE");
+    const fixed = put(start, "  walls from", "  keep fixed bedroom.right at 4500\n  walls from");
+    expect(compile(fixed).errors).toEqual([]);
+    kept(fixed, REQUEST, { code: "keep-changed", objects: [expect.stringContaining("bedroom.right")] });
     // `entry` stands at a share of the living room, so it follows the wall.
     const entry = put(start, "at 2900 from end", "at 40%");
     const allowed = { ...host.grant.affects, entry: "moved" };
