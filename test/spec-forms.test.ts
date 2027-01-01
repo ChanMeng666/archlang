@@ -1917,8 +1917,8 @@ describe("spec.llm.md — the gate is not vacuous", () => {
     const keyword = "column";
     // In the form itself: the line may end in a `#` note, which is not grammar.
     const line = DOCUMENTED[keyword]!;
-    const note = line.includes("#") ? line.indexOf("#") : line.length;
-    const planted = `${line.slice(0, note)} [bollard <mm>] ${line.slice(note)}`;
+    const form = line.split("#")[0]!.trimEnd();
+    const planted = `${form} [bollard <mm>]${line.slice(form.length)}`;
     const exercise = POSITIVE.filter((s) => s.keyword === keyword)
       .map((s) => s.src)
       .join("\n");
