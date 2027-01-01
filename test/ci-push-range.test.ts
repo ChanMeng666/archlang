@@ -422,6 +422,16 @@ describe.skipIf(!HAS_BASH && !process.env.CI)("ci.yml's Verdict, run in bash", (
       "true false false false -",
     ],
     [
+      "integration prefix with different case",
+      { EVENT: "pull_request", CODE: "true", HEAD_REPO: REPO, HEAD_REF: "Integration/x" },
+      "true false false false -",
+    ],
+    [
+      "integration without the slash",
+      { EVENT: "pull_request", CODE: "true", HEAD_REPO: REPO, HEAD_REF: "integration" },
+      "true false false false -",
+    ],
+    [
       "a fork's release/ branch",
       { EVENT: "pull_request", CODE: "true", HEAD_REPO: "fork/repo", HEAD_REF: "release/1.0.0" },
       "true false false false -",

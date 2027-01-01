@@ -84,7 +84,8 @@ job map is in the `ci.yml` comments. See [which tests pin each part](ci-pins.md)
   `main` unseen for more than a day, if a break on a main-only leg sits unseen on `main` past a release,
   or if Node 18/20 breaks cost more than the legs.
 - **Proven pushes.** Same-repo `train/`, `release/` and `integration/` code PRs run all platforms.
-  Use `integration/` for batches of reviewed changes. This prefix allows sync and train boarding.
+  An `integration/` batch can sync and board a train. Under [law 3](#merging-a-pr), its merged head
+  needs its own `reviewed <full sha>` on the batch PR. Member reviews do not count.
   When a full PR run proves the merge, `main` skips its leaf jobs. Check read-only with
   `node scripts/ci-proven.mjs --run <run id>`. `test/ci-proven.test.ts` pins `FULL_RUN_JOBS` and
   the step guards to `ci.yml`.

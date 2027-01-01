@@ -137,7 +137,12 @@ describe("scripts/ci-proven.mjs prove()", () => {
 
   it("proves a full integration PR and rejects forks and lookalikes before PR lookup", async () => {
     expect(await decide(branchRun("integration/x"))).toMatchObject({ proven: true, proof: PROOF });
-    for (const rejected of [branchRun("integration/x", "fork/repo"), branchRun("xintegration/1")]) {
+    for (const rejected of [
+      branchRun("integration/x", "fork/repo"),
+      branchRun("xintegration/1"),
+      branchRun("Integration/x"),
+      branchRun("integration"),
+    ]) {
       const { get, calls } = api(rejected);
       expect((await prove(get, { repo: REPO, sha: M, runId: RUN_ID, before: P1 })).proven).toBe(false);
       expect(calls).not.toContain(pullsPath);

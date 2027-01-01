@@ -34,7 +34,9 @@ Coordination, for every platform:
   stands and the other syncs (owner ruling RM-D194).
 - **Reserve the full CI prefixes.** Code PRs from this repository's `train/`, `release/` and
   `integration/` branches run every platform. The coordinator uses `integration/<name>` for batches of
-  reviewed changes. Keep ordinary branches off all three prefixes. Forks get ordinary PR coverage.
+  reviewed changes. Under [law 3 of Merging a PR](commands.md#merging-a-pr), the merged `integration/`
+  head needs its own `reviewed <full sha>` on the batch PR. Member reviews do not count.
+  Keep ordinary branches off all three prefixes. Forks get ordinary PR coverage.
 - **Same pin protocol for every author.** A Codex- or Grok-authored PR gets the same fresh-context Claude
   review and `reviewed <full sha>` pin as any other (§ Merging); the author never merges.
 - **Push before the session ends.** A cloud VM is reclaimed; unpushed work is lost. Report state in the

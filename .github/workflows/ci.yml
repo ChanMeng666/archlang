@@ -259,7 +259,8 @@ jobs:
           fi
 
       # The changed tests to run on Windows now (header): only for a PR that changes a test and runs no
-      # Windows shard. Neither step can fail `changes`. The full Windows shards still run every file.
+      # Windows shard. Neither step can fail `changes`. If selection fails, this run skips Windows.
+      # Check a full-platform PR or the push to main after merge for Windows results.
       - name: Check out the changed tests
         id: early-tree
         continue-on-error: true
@@ -272,7 +273,7 @@ jobs:
       - name: Which changed tests behave differently on Windows?
         id: early
         if: github.event_name == 'pull_request' && steps.filter.outputs.tests == 'true' && steps.verdict.outputs.full_leg != 'true' && steps.early-tree.outcome == 'success'
-        run: node scripts/early-tests.mjs windows --base HEAD^1 || echo "::warning::Could not pick the tests to run on Windows early. The full Windows shards run them."
+        run: node scripts/early-tests.mjs windows --base HEAD^1 || echo "::warning::Test selection failed. This run skipped Windows. Check a full-platform PR or the push to main after merge for Windows results."
 
   # The Node 18 leg, in seven shards. Its `if` is FULL_LEG (see the header): true on every
   # unproven code push, merge_group and eligible code PR, and on any other PR only if `changes`
