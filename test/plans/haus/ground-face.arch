@@ -1,0 +1,24 @@
+plan "Haus" {
+  units mm
+  dims auto walls
+  north 74
+  accTitle "Haus: Erdgeschoß"
+
+  level 1 "Erdgeschoß" {
+    wall id=w_aussenflur exterior thickness 720 face left { (0,0) (7520,0) }
+    wall id=w_aussenkuecheflur exterior thickness 660 face left { (7520,0) (7520,8000) }
+    wall id=w_aussenkueche exterior thickness 720 face right { (0,8000) (7520,8000) }
+    wall id=w_aussenterasse exterior thickness 720 face right { (0,0) (0,8000) }
+
+    wall id=w_kuecheflur partition thickness 200 face left { (720,2560) (4520,2560) }
+    wall id=w_flurbad partition thickness 210 face right { (4520,720) (4520,2900) }
+    wall id=w_kuechebad partition thickness 200 face left { (4620,1950) (6790,1950) }
+
+    column id=saeule at (3280,4065) size 430x440
+    room id=flur from walls at (1000,1000) label "Flur" uses hall
+    door on w_kuecheflur at 3220 width 840 swing out hinge near end
+    door id=haustuer on w_aussenflur at 3535 width 1010 hinge near end
+    room id=kueche from walls at (1000,3000) label "Küche" uses kitchen
+    # room id=bad from walls at (5000,1000) label "Bad" uses bath
+  }
+}

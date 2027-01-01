@@ -13,7 +13,8 @@
  *      package.json version is newer than npm's, with a current `reviewed <sha>` comment by the owner) and that
  *      `main` is not red; waits for its checks; merges that exact head with a merge commit;
  *   2. waits for the merge commit's `ci.yml` push run and tags the commit the moment it is green;
- *   3. waits for `release.yml` and `publish-openvsx.yml` on the tag (their guards re-check everything);
+ *   3. waits for `release.yml` and `publish-openvsx.yml` on the tag. A failed release stops here.
+ *      A failed store run leaves the release incomplete but does not block the remaining steps.
  *   4. reads every channel back (npm, GitHub Release, MCP registry, Marketplace, Open VSX, jsDelivr),
  *      checks approval again before publishing the ClawHub skill, and downloads the OpenAI plugin ZIP.
  *      A withdrawal after tagging leaves the read-back and instructions available on a rerun too.
@@ -22,9 +23,18 @@
  * itself. Exit 1 on the first refusal, or when a channel does not show the release or a step was left.
  */
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import {
+  constants,
+  copyFileSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { redMessage, readMainState } from "./main-red.mjs";
@@ -137,12 +147,14 @@ function gh(args, input) {
 const IO = {
   gh,
   waitRun,
+  channels,
   verify,
   clawhub,
   stageSkill,
   openaiZip,
   report: (line) => console.log(line),
-  sleep: (ms) => sleep(ms),
+  error: (line) => console.error(line),
+  sleep: (ms, signal) => sleep(ms, undefined, { signal }),
   npmLatest: async () => (await npmDoc("@chanmeng666/archlang"))["dist-tags"].latest,
   mainState: () => readMainState(REPO, { timeoutMs: 20_000 }),
 };
@@ -166,14 +178,17 @@ function retryable(problem, advice) {
 }
 
 /** Call `probe` until it returns something, every `everyS` seconds for at most `minutes`. A probe that throws ends it. */
-async function until(what, probe, { everyS = 10, minutes = 60, io = IO } = {}) {
+async function until(what, probe, { everyS = 10, minutes = 60, io = IO, timeout } = {}) {
   const end = Date.now() + minutes * 60_000;
   for (;;) {
+    io.signal?.throwIfAborted();
     const got = await probe();
     if (got) return got;
-    if (Date.now() > end)
-      throw retryable(`${what}: still waiting after ${minutes} minutes`, "; run the same command again");
-    await io.sleep(everyS * 1000);
+    if (Date.now() > end) {
+      const message = `${what}: still waiting after ${minutes} minutes`;
+      throw timeout ? timeout(message) : retryable(message, "; run the same command again");
+    }
+    await io.sleep(everyS * 1000, io.signal);
   }
 }
 
@@ -196,12 +211,21 @@ export async function waitRun(sha, path, minutes, io = IO) {
       last = v.run ?? last;
       return v.state === "waiting" ? undefined : v;
     }),
-    { minutes, io },
+    {
+      minutes,
+      io,
+      timeout: (message) => {
+        const problem = last
+          ? message + (last.html_url ? ` at ${last.html_url}` : "")
+          : `${message}. No run seen. Check why ${path} did not start`;
+        return retryable(problem, ". Then run the same command again.");
+      },
+    },
   );
   if (done.state === "red")
     throw retryable(
       `${path} failed: ${done.run.html_url}`,
-      `\n  gh run rerun ${done.run.id} --failed   # then this command`,
+      `\n  gh run rerun ${done.run.id} --failed\n  Then run the same release:ship command.`,
     );
   say(`${path} is green: ${last.html_url}`);
 }
@@ -343,6 +367,9 @@ function publishSkill(dir, version, io) {
   return { ok: false, note: `ClawHub: publish failed: ${said}` };
 }
 
+const MARKETPLACE = "VS Code Marketplace";
+const OPEN_VSX = "Open VSX";
+
 /** Each channel's read-back: `[name, async () => true when it shows the release]`. */
 function channels(tag, version) {
   const manifest = (dir) => JSON.parse(fileAt(dir === "." ? "package.json" : `${dir}/package.json`, tag));
@@ -372,8 +399,8 @@ function channels(tag, version) {
         );
       },
     ],
-    [`VS Code Marketplace ${ext}`, async () => (await get(`${gallery}/${ext}/vspackage`)).ok],
-    [`Open VSX ${ext}`, async () => (await get(`https://open-vsx.org/api/ChanMeng/archlang/${ext}`)).ok],
+    [`${MARKETPLACE} ${ext}`, async () => (await get(`${gallery}/${ext}/vspackage`)).ok],
+    [`${OPEN_VSX} ${ext}`, async () => (await get(`https://open-vsx.org/api/ChanMeng/archlang/${ext}`)).ok],
     [
       `jsDelivr ${version}`,
       async () => (await get(`https://cdn.jsdelivr.net/npm/@chanmeng666/archlang@${version}/+esm`)).ok,
@@ -381,11 +408,12 @@ function channels(tag, version) {
   ];
 }
 
-export async function verify(tag, version, advise = say) {
+export async function verify(tag, version, advise = say, missing, io = IO) {
   const shown = await Promise.all(
-    channels(tag, version).map(async ([name, probe]) => {
-      const ok = await until(name, async () => probe().catch(() => false), { minutes: 10 }).catch(() => false);
+    io.channels(tag, version).map(async ([name, probe]) => {
+      const ok = await until(name, async () => probe().catch(() => false), { minutes: 10, io }).catch(() => false);
       say(`${ok ? "ok     " : "MISSING"} ${name}`);
+      if (!ok) missing?.(name);
       return ok;
     }),
   );
@@ -395,12 +423,24 @@ export async function verify(tag, version, advise = say) {
 }
 
 /** The OpenAI plugin ZIP `release.yml` built from the tag; the portal upload is browser work. */
-function openaiZip(commit, version, out) {
-  const { run } = runState(runsOf(commit), "release.yml");
-  const dir = resolve(out ?? mkdtempSync(join(tmpdir(), "archlang-openai-")));
+export function openaiZip(commit, version, out, io = IO) {
   try {
-    gh(["run", "download", String(run.id), "-R", REPO, "-n", "openai-plugin", "-D", dir]);
-    const zip = join(dir, `archlang-plugin-${version}.zip`);
+    const { run } = runState(runsOf(commit, io), "release.yml");
+    if (!run) throw new Error("no release.yml run found");
+    // gh extracts exclusively. Keep the last good ZIP until the fresh download is complete.
+    const dir = mkdtempSync(join(tmpdir(), "archlang-openai-"));
+    io.gh(["run", "download", String(run.id), "-R", REPO, "-n", "openai-plugin", "-D", dir]);
+    const name = `archlang-plugin-${version}.zip`;
+    const downloaded = join(dir, name);
+    if (!lstatSync(downloaded).isFile()) throw new Error(`${name} is not a file`);
+    const zip = out === undefined ? downloaded : resolve(out, name);
+    if (out !== undefined) {
+      mkdirSync(out, { recursive: true });
+      // Stage beside the destination so rename also works across a volume boundary with tmpdir.
+      const staged = join(out, `.${basename(dir)}.zip`);
+      copyFileSync(downloaded, staged, constants.COPYFILE_EXCL);
+      renameSync(staged, zip);
+    }
     return { ok: true, note: `OpenAI ZIP ready at ${zip} (docs/integrations.md § OpenAI plugin directory)` };
   } catch (e) {
     const how = `build it from ${tagName(version)}: npm run build:openai-plugin`;
@@ -435,37 +475,66 @@ export async function main(argv, io = IO) {
     throw error;
   }
   if (!hold) tagRelease(tag, commit, io, args);
-  // Both start from the tag's push. The Marketplace run does not wait for npm, and neither waits for ClawHub.
-  const results = await Promise.allSettled([
-    io.waitRun(commit, "release.yml", 60),
-    io.waitRun(commit, "publish-openvsx.yml", 30),
-  ]);
-  const failed = results.filter((r) => r.status === "rejected").map((r) => r.reason);
-  if (failed.length > 0) throw workflowFailure(failed, hold ?? reviewHold(args, io));
+  // Both runs start on the tag. A release failure stops local polling only.
+  const storePoll = new AbortController();
+  let storeError;
+  try {
+    await Promise.all([
+      io.waitRun(commit, "release.yml", 60),
+      io.waitRun(commit, "publish-openvsx.yml", 30, { ...io, signal: storePoll.signal }).catch((error) => {
+        storeError = error;
+        io.report(error.problem ?? error.message);
+      }),
+    ]);
+  } catch (error) {
+    storePoll.abort();
+    throw workflowFailure(storeError ? [error, storeError] : [error], hold ?? reviewHold(args, io));
+  }
   let retry;
-  const all = await io.verify(tag, version, (advice) => {
-    retry = advice;
-  });
+  const missing = [];
+  const all = await io.verify(
+    tag,
+    version,
+    (advice) => {
+      retry = advice;
+    },
+    (name) => missing.push(name),
+    io,
+  );
   // The tag has already started the registry workflows. Only the separate
   // ClawHub publication can still be stopped. A held resume stays read-only.
   let skill = prepareSkill(tag, version, hold, io);
-  const blocked = hold ?? reviewHold(args, io);
-  if (skill.dir) skill = blocked ? SKILL_HELD : publishSkill(skill.dir, version, io);
+  const beforePublish = hold ?? reviewHold(args, io);
+  if (skill.dir) skill = beforePublish ? SKILL_HELD : publishSkill(skill.dir, version, io);
+  const zip = io.openaiZip(commit, version, args.out, io);
+  // Approval can change during ClawHub publication or the ZIP download.
+  const blocked = beforePublish ?? reviewHold(args, io);
   if (retry && !blocked) io.report(retry);
-  const zip = io.openaiZip(commit, version, args.out);
   const upload = blocked
     ? ". Do not upload until approval is restored."
     : zip.ok
       ? ". Upload the ZIP in the portal."
       : "";
   const notes = [skill, { ...zip, note: zip.note + upload }];
+  if (storeError) {
+    // The workflow covers both stores. Only read-back tells us which version is missing where.
+    if (missing.length) notes.push({ ok: false, note: `Missing: ${missing.join(", ")}` });
+    const detail = blocked
+      ? `${storeError.problem ?? "publish-openvsx.yml failed"}. Leave failed jobs stopped.`
+      : storeError.message;
+    const storeMissing = missing.some((name) => name.startsWith(MARKETPLACE) || name.startsWith(OPEN_VSX));
+    const live = all || (missing.length > 0 && !storeMissing);
+    const status = live ? "Both stores already serve the new version. " : "";
+    notes.push({ ok: false, note: `Extension stores (${MARKETPLACE} and ${OPEN_VSX}): ${status}${detail}` });
+  }
   io.report(`\n${tag}: https://github.com/${REPO}/releases/tag/${tag}\n${notes.map((n) => `- ${n.note}`).join("\n")}`);
   io.report(
     "- Then: read inside the published .vsix, and draw https://archlang.uk/arch-plan-demo.html after the Deploy run.",
   );
   if (blocked) {
     io.report(`- Review hold after tagging: ${blocked}. The tag and its registry workflows are unaffected.`);
-    throw new Error(`${tag} already exists. No new ClawHub publication was made. See the review hold above.`);
+    const status = beforePublish ? "No new ClawHub publication was made. " : "";
+    throw new Error(`${tag} already exists. ${status}See the review hold and ClawHub result above.`);
   }
   if (!all || notes.some((n) => !n.ok)) throw new Error("a channel or step above is not done");
 }
@@ -478,8 +547,15 @@ const isEntry = (() => {
     return false;
   }
 })();
-if (isEntry)
-  main(process.argv.slice(2)).catch((e) => {
-    console.error(`release-ship: ${e.message}`);
-    process.exitCode = 1;
-  });
+
+export async function cli(argv, io = IO) {
+  try {
+    await main(argv, io);
+    return 0;
+  } catch (e) {
+    io.error(`release-ship: ${e.message}`);
+    return 1;
+  }
+}
+
+if (isEntry) process.exitCode = await cli(process.argv.slice(2));

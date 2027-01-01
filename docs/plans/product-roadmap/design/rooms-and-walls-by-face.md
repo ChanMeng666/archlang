@@ -616,11 +616,11 @@ Here both bodies lie below `y = 0`. Keep both stations at `x = 3000`.
 The measured face is flush at `y = 0`. One axis ends at `(3000,360)`
 and the other starts at `(3000,300)`. The 60 mm difference is intentional.
 There is no mitre or attempt to move one axis onto the other.
-`src/geometry/corners.ts` and `free-ends.ts` keep the ordinary meeting
-square caps. The thicker body reaches `x = 3360` and the thinner starts
-at `x = 2700`. The inside face therefore steps from 720 to 600 at 3360.
-The shared station locates the host ends. It does not trim the bodies.
-A uses the short link at the station and deducts the actual union.
+Both wall bodies stop at the shared station, so the inside face steps
+from 720 to 600 at `x = 3000`. In `src/geometry/free-ends.ts` a transverse
+axis at the joint keeps the usual T or crossing treatment. A return or
+partition beyond it does not extend the thick wall. The ends remain
+connected. A uses the short link at the station and deducts the actual union.
 
 Change only the second wall to `face right`. The 720 mm wall from
 `(0,0)` to `(3000,0)` occupies `0 ≤ y ≤ 720`. The 600 mm wall from
@@ -648,7 +648,9 @@ the signed difference (second minus first), the reached coordinate,
 the far face and the excess in mm. Relate the other endpoint's source
 span. At a T use the nearer end of the contacted run, first in written
 order on a tie. Report once per joint, choosing the larger excess,
-then source order for a tie.
+then source order for a tie. Give the corrected point in the coordinates
+of the source being edited. Label component coordinates in the hint
+so they are distinct from the storey coordinates in the message.
 
 - Take the top and right walls alone. Keep the top end at `(7520,0)`
   and start the right wall at `(7520,1)`.
