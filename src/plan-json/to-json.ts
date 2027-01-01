@@ -413,6 +413,16 @@ function frameJson(
       thickness: w.thickness,
       ...(heights ? { height: w.height } : {}),
       ...(w.status !== undefined ? { status: w.status } : {}),
+      // In the frame that wrote it. A placed row has none: a carried instance has it on its component's
+      // body, and one that is only flattened (an import, a nested `place`) has it nowhere, like its way back.
+      ...(w._face && w._instance === undefined
+        ? {
+            face: {
+              side: w._face.side,
+              points: w._face.points.map(({ x, y }) => ({ x, y })) as [PointJson, PointJson],
+            },
+          }
+        : {}),
       closed: w.closed,
       ...(w.material !== DEFAULT_MATERIAL ? { material: w.material } : {}),
       ...(w.material !== DEFAULT_MATERIAL && w.hatchScale !== 1 ? { material_scale: w.hatchScale } : {}),

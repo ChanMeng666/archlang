@@ -184,6 +184,9 @@ export interface RWall extends RBase {
    *  The optional joint numbers pair the two ends across placement and serialisation,
    *  positive at the thicker end and negative at its thinner continuation. */
   _step?: { start?: true; end?: true; joints?: { start?: number; end?: number } };
+  /** The measured run as written, snapped, in its own resolution group's frame: on every `face` wall
+   *  of a group that has a {@link _step}, which centrelines alone cannot state (RM9.928). */
+  _face?: { side: "left" | "right"; points: readonly Point[] };
   category: string;
   thickness: number;
   /** Resolved hatch material (always a known material; defaults to "poche"). */

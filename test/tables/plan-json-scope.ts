@@ -145,7 +145,7 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
   {
     form: "wall … face left|right",
     status: "by-result",
-    note: "RM9.700 exports the resolved centreline and imports an ordinary point wall",
+    note: "RM9.700 exports the resolved centreline and imports an ordinary point wall; where runs change thickness on one face, the run as written travels too (`walls[].face`, RM9.928), except in an instance that is only flattened (an import, a nested `place`)",
   },
   {
     form: "wall … between|around (a relational wall)",

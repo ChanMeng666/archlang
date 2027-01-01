@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Behaviour change.** Plan JSON keeps a change of thickness between two walls measured on one face. Two `face left`
+  walls, 720 mm and 450 mm, that meet at (5000,0) used to come back as plain centreline walls. The
+  thick one then ran 360 mm past the joint, the room's net area went from 22.78 to 22.68 m², and
+  nothing said so. In such a plan each `face` wall now also has
+  `"face": { "side": "left", "points": [...] }`, the run as written. The version is still 1, and every
+  other document is unchanged. On input `face` sets the wall and `points` is not
+  read: edit `face.points`, then `points` to match. `W_JSON_IGNORED_FIELD` says when the two differ,
+  and when a wall at such a step has lost its `face`. Version 1.88.0 warns that it does not know
+  the key and reads the centrelines as before.
 - **Behaviour change.** `lint` and design brief checks now use measured floor
   areas for rectangles, polygons, curved rooms and rooms found from walls.
   A room or total that rounds to a minimum or maximum can still miss it.
