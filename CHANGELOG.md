@@ -44,6 +44,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   side stays quiet, so a 5 mm pane (`size 1200x5`) passes and so does a slip such as `size 1600x2`.
   The drawing does not change, but a plan with the warning now fails `validate --strict`. For room
   sizes and wall thicknesses too, the hint is now left out where its clause would be reported again.
+- A room could be refused as crossing itself (`E_ROOM_POLY_SELF_INTERSECT`) where a curve peels off a
+  straight edge, or off another curve, along its tangent. The curve's end is rounded, so it can cross that
+  edge again. The outline is accepted when they part by no more than 0.01 mm before they meet again. It is
+  still refused where the far end of either edge lies within 0.01 mm of the other (#2784, thanks to @LB-Mike).
 - **Behaviour change.** `lint` and design brief checks now use measured floor
   areas for rectangles, polygons, curved rooms and rooms found from walls.
   A room or total that rounds to a minimum or maximum can still miss it.
