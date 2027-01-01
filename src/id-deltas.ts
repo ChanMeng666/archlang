@@ -1007,10 +1007,14 @@ function selection() {
 /** A control statement a plugin built is read here by its fields, run or not: one without them, at any
  *  depth, leaves the plan not compared, as one that cannot be read does. An element is not read so. */
 function reserveControl(statement: Statement): void {
-  if (BUILTIN_REGISTRY.byKind.has(statement.kind)) return;
-  if (statementReads(statement) === null) throw new StepLimitSignal({});
   // `reserveStatement` has already refused one that stands inside itself.
-  for (const children of statementBodies(statement)) for (const child of children) reserveControl(child);
+  const lists = [[statement]];
+  for (const list of lists)
+    for (const s of list) {
+      if (BUILTIN_REGISTRY.byKind.has(s.kind)) continue;
+      if (statementReads(s) === null) throw new StepLimitSignal({});
+      lists.push(...statementBodies(s));
+    }
 }
 
 export function reservePluginStatements(plan: PlanNode | undefined): void {

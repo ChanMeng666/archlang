@@ -205,10 +205,17 @@ const WITHIN: readonly string[] = [
 
 const nil = (v: unknown): boolean => v === undefined || v === null;
 
-/** Does `v`, which is there, lack what `path` leads to? A clause on the way that is not there lacks nothing. */
-function lacks(v: unknown, [key, ...rest]: readonly string[]): boolean {
-  const inner = key === "*" ? Array.from(v as unknown[]) : [(v as Record<string, unknown>)[key!]];
-  return inner.some((x) => (nil(x) ? rest.length === 0 || key === "*" : rest.length > 0 && lacks(x, rest)));
+/** Does `s` lack what `path` leads to? A clause on the way that is not there lacks nothing. */
+function lacks(s: object, path: string): boolean {
+  const keys = path.split(".");
+  let found: unknown[] = [s];
+  for (const key of keys) {
+    // `Array.from` makes a hole in a list an entry.
+    found = found.flatMap((v) => (key === "*" ? Array.from(v as unknown[]) : [(v as Record<string, unknown>)[key]]));
+    if ((key === "*" || key === keys[keys.length - 1]) && found.some(nil)) return true;
+    found = found.filter((v) => !nil(v));
+  }
+  return false;
 }
 
 /** Does a keep's target write the names of its form? */
@@ -219,7 +226,7 @@ const named = (r: KeepRef): boolean =>
  *  is no text. */
 function within(s: Statement & Record<string, unknown>): string | undefined {
   if (s.kind === "level" && s.name !== undefined && typeof s.name !== "string") return "name";
-  const clause = WITHIN.find((path) => lacks(s, path.split(".")));
+  const clause = WITHIN.find((path) => lacks(s, path));
   if (clause !== undefined) return clause.replaceAll(".*", "[]");
   if (s.kind === "keep")
     for (const key of ["refs", "x", "from", "room", "axis", "wall", "target", "datum"]) {

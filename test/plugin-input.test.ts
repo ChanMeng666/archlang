@@ -307,6 +307,14 @@ group("a statement the plan cannot be resolved with is an error at it, for every
     }
   });
 
+  it("a stair whose `dir` is a word of the plugin's own is drawn, as before", () => {
+    for (const kind of ["stair", "escalator"]) {
+      const r = compile(SRC, { plugins: [as({ kind, dir: "both", at, size: { w: num(1000), h: num(3000) } })] });
+      expect(r.errors).toEqual([]);
+      expect(r.svg).toContain("A-FLOR-STRS");
+    }
+  });
+
   it("a ground whose surface is undefined is the same error beside an outside door", () => {
     const src = `plan "P" {
   wall id=w exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }

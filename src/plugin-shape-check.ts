@@ -386,10 +386,11 @@ interface Resolution {
   activate(e: Entry | undefined): void;
 }
 
-/** What each of these kinds is drawn by, which its resolver passes on unread. */
+/** What each of these kinds is drawn by, which its resolver passes on unread. Only what cannot be drawn
+ *  is refused: a stair's `dir` that is no word of the grammar is drawn as it is written. */
 const DRAWN_BY: Partial<Record<string, readonly [field: string, usable: (v: unknown) => boolean]>> = {
-  stair: ["dir", (v) => VERTICAL_DIRS.includes(v as never)],
-  escalator: ["dir", (v) => VERTICAL_DIRS.includes(v as never)],
+  stair: ["dir", (v) => typeof v === "string"],
+  escalator: ["dir", (v) => typeof v === "string"],
   outdoor: ["surface", (v) => OUTDOOR_KINDS.includes(v as never)],
   section: ["name", (v) => typeof v === "string"],
   route: ["points", (v) => Array.isArray(v) && !v.includes(undefined)],
