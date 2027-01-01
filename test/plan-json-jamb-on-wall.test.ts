@@ -187,6 +187,17 @@ suite("names `on` cannot use alone", () => {
     expect(stands(back(json), "d")).toEqual([1350, 0, 900]);
   });
 
+  it("repeats no id over 80 characters in the rows a loop makes", () => {
+    for (const length of [80, 81]) {
+      const id = "p".repeat(length);
+      const loop = "for i in 0..40 { window on exterior at i*1000+300 from start to jamb width 600 }";
+      const { json } = exported(plan(`wall id=${id} exterior thickness 200 { (0,0) (50000,0) }\n${loop}`));
+      expect(json.openings).toHaveLength(40);
+      expect(json.openings.every((o) => o.on?.wall === (length === 80 ? id : undefined))).toBe(true);
+      back(json);
+    }
+  });
+
   it("writes the id where the source wrote the category", () => {
     const { json } = exported(plan(`${WALL}\ndoor id=d on exterior at 900 from start to jamb width 900`));
     expect(row(json, "d").on?.wall).toBe("p");

@@ -16,7 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   includes measures from another opening and openings inside a placed component. The version is
   still 1, and rows for other positions are unchanged. When you read such a document back, `on` sets
   the position. To move the opening, edit `on.at`, or remove `on` and edit `x` and `y`. Version
-  1.88.0 reads the same position, but warns that it does not use `x`, `y` and `wall`. The export no
+  1.88.0 reads the same position, but warns that it does not use `x`, `y` and `wall`. It refuses a
+  measure from another opening, which it does not know in `relation` either. The export no
   longer lists such an opening under `opening host`, because it comes back on its wall.
 - In a placed component, Plan JSON keeps a room relation measured from an opening on a wall that
   `walls from rooms` derives there. It used to write the resolved point instead.

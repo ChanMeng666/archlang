@@ -166,9 +166,11 @@ function losesSegment(grid: WallGrid, e: RDoor | RWindow | ROpening, category: s
 
 type Cut = RDoor | RWindow | ROpening;
 
-/** The walls `on <id>` can name on the way back: each has a written id that picks it alone. */
+/** The walls `on <id>` can name on the way back: each has a written id that picks it alone. An id
+ *  over 80 characters is left out, as `src/opening-measure.ts` leaves one out of what it prints: a
+ *  loop's every row would repeat it. */
 function namedWalls(elements: readonly ResolvedElement[], walls: readonly RWall[]): Set<string> {
-  const ids = new Set(walls.filter((w) => w._idAuthored && !w._derived).map((w) => w.id));
+  const ids = new Set(walls.filter((w) => w._idAuthored && !w._derived && w.id.length <= 80).map((w) => w.id));
   // `on` reads a category too, so a word that is also another wall's category names both. So does
   // `i.top` where an instance `i` has a wall `top` and the plan a room `i`.
   for (const w of walls) if (w.category !== w.id) ids.delete(w.category);
