@@ -29,6 +29,7 @@ for (const file of files) for (const l of readFileSync(file, "utf8").split("\n")
     else if (d.code === "W_OPENING_PAST_WALL_END" && side === "+") why.add("past the wall end");
     else if (d.code === "W_ROOM_TOO_SMALL" && side === "+") why.add("measured area");
     else if (d.code === "W_WALL_FACE_OVERRUN") why.add("overrun hint");
+    else if (d.code === "W_WALL_END_SHORT" && step) why.add(side === "+" ? "FINDING 1: new W_WALL_END_SHORT" : "face step");
     else if (demo && d.code === "E_OPENING_NIB") why.add("demolished wall");
     else if (removed) why.add("demolished wall");
     else if (step) why.add("face step");
