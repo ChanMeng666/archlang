@@ -19,10 +19,9 @@
  * while a choice lands on one side ({@link onTheWay}).
  *
  * Pure. Each resolution and each {@link contactsOf} opens its own step meter, and all of them are
- * noted (`noteAnalysisSteps`). Past any of them the drawn reading stands.
+ * noted (`readAsWritten`). Past any of them the drawn reading stands.
  */
 
-import { noteAnalysisSteps } from "../analysis-steps.js";
 import type { Point } from "../ast.js";
 import { chargeSteps, withStepMeter } from "../expr.js";
 import { segmentsOfWall, type WallSegment } from "../geometry.js";
@@ -351,11 +350,13 @@ const storeysOf = ({ ir, levels }: PlanResolution): ResolvedPlan[] => (levels.le
  * `drawn`, or a fresh resolution of the same plan whose rooms carry the contacts the written lengths
  * prove. `twinOf` resolves the plan under a reading and returns null when it has an error. `again`
  * resolves the plan anew: what the stage memo holds is shared with `compile()` and is never marked.
+ * `note` is told the steps each comparison spent.
  */
 export function withWrittenContacts(
   drawn: PlanResolution,
   twinOf: (reading: Reading) => Twin | null,
   again: () => PlanResolution,
+  note: (steps: number) => void,
 ): PlanResolution {
   const exact = twinOf("exact");
   if (!exact) return drawn;
@@ -367,7 +368,7 @@ export function withWrittenContacts(
       const run = withStepMeter(0, () =>
         contactsOf(ir, { ir: twins[i]!, origin: exact.origin }, half && { ir: halves![i]!, origin: half.origin }),
       );
-      noteAnalysisSteps(run.used);
+      note(run.used);
       return "value" in run ? run.value : new Map<number, Contact>();
     });
     return found.some((m) => m.size) ? found : undefined;

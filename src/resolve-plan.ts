@@ -50,8 +50,9 @@ export function resolvePlanWith(
   return readAsWritten(site, source, drawn, opts);
 }
 
-/** The storeys already read by {@link readAsWritten}, which reads none twice. */
-const read = new WeakSet<ResolvedPlan>();
+/** The steps {@link readAsWritten} noted for each resolution it has read. It reads none twice, and notes
+ *  them again, so a count does not depend on what was read before (as `meteredScene` does). */
+const read = new WeakMap<ResolvedPlan, number>();
 
 /**
  * A resolution with its rooms on the wall faces the written lengths meet (`withWrittenContacts`). For
@@ -62,13 +63,23 @@ export function readAsWritten<
 >(site: SiteKeepReader | undefined, source: string, drawn: T, opts: AnalyzeOptions = {}): T {
   const { ir, levels, diagnostics, plan } = drawn;
   // Without an imperial literal nothing was rounded, and the drawn lengths are the written ones.
-  if (!ir || !plan?.imperial || read.has(ir)) return drawn;
+  if (!ir || !plan?.imperial) return drawn;
+  const before = read.get(ir);
+  if (before !== undefined) {
+    noteAnalysisSteps(before);
+    return drawn;
+  }
+  let noted = 0;
+  const note = (steps: number): void => {
+    noted += steps;
+    noteAnalysisSteps(steps);
+  };
   const registry = opts.plugins?.length ? createRegistry(opts.plugins) : BUILTIN_REGISTRY;
   const world = opts.world ?? NULL_WORLD;
   // Work the drawing's own count knows nothing of, so it is noted for a caller that budgets a `describe()`.
   const resolve = (a: PlanNode, r: Registry, w: World) => {
     const res = resolveAllWith(site, a, r, w, EDIT_ADVICE.attachPosFix, KEEP_MEASURES, PLUGIN_CHECKS);
-    noteAnalysisSteps(evaluationSteps(res));
+    note(evaluationSteps(res));
     return res;
   };
   const found = withWrittenContacts(
@@ -80,8 +91,9 @@ export function readAsWritten<
     },
     // A world of its own is a stage key of its own, so this resolution is shared with nobody.
     () => resolve(plan, registry, worldOver(world)),
+    note,
   );
-  read.add(found.ir);
+  read.set(found.ir, noted);
   return { ...drawn, ir: found.ir, levels: found.levels };
 }
 

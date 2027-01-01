@@ -367,8 +367,9 @@ followed. The drawing, `bbox` and areas keep the rounded millimetres.
 Only rounding is corrected. Where a condition gives one answer for the rounded
 lengths and another for the written ones, the room and wall are read as drawn.
 An edge drawn further from the face than half the wall's thickness is also read
-as drawn. The comparison is bounded work: a plan past its step budget is read as
-drawn.
+as drawn. If the written lengths give a storey another number of rooms or of wall
+segments, that whole storey is read as drawn. The comparison is bounded work: a
+plan past its step budget is read as drawn.
 
 This needs feet and inches in the source. A plan written in millimetres, or
 converted to them by `fmt` or Plan JSON, is read as drawn, so the same 1 mm is a

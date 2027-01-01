@@ -8,7 +8,17 @@
  */
 import { readFileSync } from "node:fs";
 import { describe as suite, expect, it, vi } from "vitest";
-import { compile, describe, lint, planToJson, planFromJson, format, resolvePlan, type World } from "../src/index.js";
+import {
+  clearCache,
+  compile,
+  describe,
+  lint,
+  planToJson,
+  planFromJson,
+  format,
+  resolvePlan,
+  type World,
+} from "../src/index.js";
 import { countAnalysisSteps } from "../src/analysis-steps.js";
 import { worldOver } from "../src/analyze/written-contacts.js";
 import { roomBox } from "../src/analyze.js";
@@ -335,6 +345,20 @@ suite("bounded work", () => {
     const metric = plan("406", "2438", "2641");
     for (const run of [(s: string) => describe(s), (s: string) => lint(s)])
       expect(of(run, src) - of(run, metric)).toBeGreaterThan(2 * once);
+  });
+
+  it("notes the same steps each time, whether or not a contact was found", () => {
+    for (const y of ["9ft", "8ft8in"]) {
+      const src = beside(at(y));
+      expect(room(src)._contact !== undefined).toBe(y === "8ft8in");
+      for (const run of [(s: string) => resolvePlan(s), (s: string) => describe(s), (s: string) => lint(s)]) {
+        clearCache();
+        const count = () => countAnalysisSteps(() => run(src)).steps;
+        const first = count();
+        expect(first).toBeGreaterThan(0);
+        expect([y, count(), count()]).toEqual([y, first, first]);
+      }
+    }
   });
 
   const rooms = (n: number, at: (i: number) => [number, number]): RRoom[] => {
