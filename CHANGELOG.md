@@ -108,6 +108,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the warning, put `expect W_STAIR_NO_VOID` with a reason on the `escalator` that receives it.
   The `W_NO_ENTRANCE` hint for an escalator tells you which stops to align when changing direction,
   including a mirrored or rotated component.
+- **Behaviour change.** A room named `庭院`, `天井`, `采光井`, `露台`, `Light well` or `Lightwell`
+  is now open to the sky wherever a `Courtyard` is, as it already was for daylight. A `uses`
+  clause still decides first. On plans with such a room:
+  - `keep site coverage` and `keep site far` take out a ring of exterior wall with only that room in it,
+    and list it in `courts_left_out`. On a 600 m² lot, a 124.44 m² house round a 14.44 m² `庭院`
+    measured 0.2074 and now measures 0.183333. A keep that was broken can hold.
+  - `lint` no longer reports `W_EXTERIOR_RING_OPEN` for walls round that room alone, and
+    `gross_internal_area_leaves_out` no longer lists it. Where such a room lies in a gap between
+    other walls, the warning can appear or read differently.
+  - `describe --facts woflv` names the reason it has no counted area: `withheld_by` was `[]` and is now
+    `["open-air"]`. It had no counted area before either.
+  - The headroom overlay no longer reports it for a missing roof lining. Where no roof lining reaches
+    the room, it no longer reports a curved room or a slab too thick for the storey below.
+  `Court`, `Porch`, `阳台`, `中庭` and names such as `封闭露台` or `室内天井` keep their
+  areas and enclosure. `未封阳台` and `未封闭阳台` say the balcony is open, so they count as outdoors
+  everywhere. Floor totals do not change: they count every room, a `Courtyard` too. No
+  plan in the examples or the test corpus changes.
+- Daylight checks read more Chinese names. `封露台` counts as indoors, as `封阳台` does, and `未封闭阳台` and
+  `未封闭露台` as outdoors. `主卧带阳台` and `客厅带庭院` are the bedroom and the living room, while
+  `带泳池的露台` is still a terrace and `热带庭院` a courtyard. `带顶的露台` has a roof and counts as
+  indoors. `2号庭院` and `天井二` count as outdoors, as `2号阳台` and `阳台二` do.
 
 ### Added
 
