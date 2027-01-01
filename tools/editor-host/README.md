@@ -502,7 +502,7 @@ partition at x = 5000 mm. The south door `entry` and the window `east` must stay
 |---|---|---|
 | 8400 | 8400 | Everything checked holds |
 | 8405 | 8410 | Grid rounding. The wall lands 5 mm past the request and carries `entry` and `east` 10 mm east, so both locks fail |
-| 8410, 9000 | not checked | Jamb conflict at `entry` (`E_OPENING_NIB`). Nothing was drawn, so the locks never ran |
+| 8410, 9000 | not checked | `entry` does not fit (`E_OPENING_NIB`). The printed message says whether a jamb is too short or the opening runs past its wall. Nothing was drawn, so the locks never ran |
 | 9000, with `entry` written at a fixed point | 9000 | `entry` has not moved, but it now joins the outside to the bedroom |
 
 Each check has one of three results: `holds`, `changed` or `not checked`. A refused draft has no
@@ -518,11 +518,16 @@ candidates makes no difference, and a grant that fails never falls back to the n
 
 To split a movement between the edit and the grid, the table draws one position nearby that
 needs no rounding and scales the movement from there. This assumes the position follows the
-number in a straight line. Without such a neighbour `gridMm` is `not checked`.
+number in a straight line. Without such a neighbour `gridMm` is `not checked`. The grid is blamed
+for at most half its size on the wall, and one whole grid on an opening, which stands on two rounded
+lengths. A wall further off reads `wall-off-request`. A jump smaller than that, from an `if` in the
+plan, can still pass for rounding. A host draft whose wall is already rounded is refused
+(`rounded-parent`).
 
 For each opening the table also measures both ends against the wall that hosts it. A door whose
 centre touches a wall can still stick out past the corner. An entrance must keep its rooms, stand
 whole on its wall and lead outside. Any new compiler or lint warning stops a row from being ready.
+So does a `keep` that breaks, appears or goes. One that starts to hold does not.
 When the two drafts' warnings cannot be paired, for example after a door's own line is rewritten
 inside a component, `warnings` is `not checked` and its `notes` say why.
 
@@ -537,7 +542,7 @@ the wall wanted at 9000:
 | Put the wall at 9600, with `entry` in the bedroom | the wall's position and the entrance's rooms | the lock on `entry`, the entrance, `W_ENTRANCE_INTO_PRIVATE` |
 
 `restores` says whether undoing the change gives back the host's text exactly. None of these is
-granted, even when it draws. A fix the compiler suggests for a jamb conflict is applied and
+granted, even when it draws. A fix the compiler suggests for an opening that does not fit is applied and
 judged the same way, under `suggested`. 8400 is the last position that fits for this door width,
 grid, wall thickness and way of measuring. A 966 mm door on a 1 mm grid fits up to 8367.
 

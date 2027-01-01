@@ -58,7 +58,7 @@ group("the four positions on the 10 mm grid", () => {
   it("8410 and 9000 are jamb conflicts, and the locks were never run", () => {
     for (const row of [close, past]) {
       expect(row).toMatchObject({ landedMm: null, compiled: false, wall: "not checked", entrance: "not checked" });
-      expect(row.causes).toMatchObject([{ cause: "jamb-conflict", code: "E_OPENING_NIB", openings: ["entry"] }]);
+      expect(row.causes).toMatchObject([{ cause: "opening-does-not-fit", code: "E_OPENING_NIB", openings: ["entry"] }]);
       expect(row.locks).toEqual({
         status: "not checked",
         ids: [
@@ -192,9 +192,122 @@ it("a rounded position next to a refused one reports both reasons, and no landin
   const [row] = table(host, moves(8415)).rows;
   expect(row.causes).toMatchObject([
     { cause: "grid-drift", wallMm: "not checked" },
-    { cause: "jamb-conflict", openings: ["entry"] },
+    { cause: "opening-does-not-fit", openings: ["entry"] },
   ]);
   expect(row.landedMm).toBeNull();
+});
+
+const EAST = "  window id=east on living.right at center width 1800\n";
+
+it("a broken, added or removed keep stops a row, and one that starts to hold does not", () => {
+  const keep = (at: number) => `  keep fixed living.left at ${at}\n`;
+  const broken = parent.replace(EAST, EAST + keep(5000));
+  const change = { to: 8400 };
+  const held = table(record(broken, change), moves(8400));
+  expect(held).toMatchObject({ answer: "keep-parent", next: broken });
+  expect(held.rows[0]).toMatchObject({ granted: true, ready: false, keeps: { status: "changed" } });
+  expect(held.rows[0].causes).toEqual([
+    { cause: "keep", status: "broke", keep: "fixed living.left at 5000", level: null },
+  ]);
+  const ways: Any = tradeOffs(() => record(broken), 9000, [{ id: "a", change }]);
+  expect(ways.rows[0].unmet).toEqual(["keep fixed living.left at 5000"]);
+  for (const [source, old, put, status] of [
+    [parent, EAST, EAST + keep(5000), "added"],
+    [broken, keep(5000), "", "removed"],
+  ]) {
+    const [row] = table(record(source as string), [edit(old as string, put as string)]).rows;
+    expect(row.causes).toMatchObject([{ cause: "keep", status }]);
+    expect(row.ready).toBe(false);
+  }
+  const healed = parent.replace(EAST, EAST + keep(8400));
+  expect(table(record(healed, change), moves(8400))).toMatchObject({ accepted: "8400", rows: [{ ready: true }] });
+});
+
+it("blames the grid for at most half its size on the wall, and one grid on an opening", () => {
+  const [far] = table(host, [edit("let split = 5000", "let split = 8405")]).rows;
+  expect(far).toMatchObject({ requestedMm: 5000, landedMm: 8410 });
+  expect(far.causes[0]).toEqual({ cause: "wall-off-request", wallMm: 3410 });
+  expect(causes(far)).not.toContain("grid-drift");
+  expect(causes(far)).not.toContain("moved-by-grid");
+  // The entrance jumps 300 mm in an `if` between the two positions compared.
+  const other = RELATIVE.replace("2900", "2600");
+  const source = plan({ entry: `if split > 8402 {\n  ${other}\n  } else {\n  ${RELATIVE}\n  }` });
+  const [row] = table(record(source), moves(8405)).rows;
+  expect(row.causes).toMatchObject([
+    { cause: "grid-drift", wallMm: 5 },
+    { cause: "moved", opening: "entry", movedMm: { x: 310, y: 0 }, gridMm: "not checked" },
+    { cause: "moved-by-grid", opening: "east", movedMm: { x: 10, y: 0 } },
+    { cause: "new-warnings" },
+  ]);
+});
+
+it("refuses to start from a wall the grid has already moved, and its advice works", () => {
+  for (const split of [5005, 5004, 4996]) {
+    const source = plan({ split });
+    const report = table(record(source, { to: 8400 }), moves(8405, 8400));
+    expect(report).toMatchObject({
+      answer: "refused",
+      reason: { code: "rounded-parent", field: "parent.wall" },
+      rows: [],
+      next: source,
+    });
+    expect(present(report)).toContain(`grid 10 has already moved this wall from where split = ${split} puts it`);
+  }
+  for (const source of [plan({ split: 5010 }), plan({ split: 5005, grid: 1 }), plan({ split: 5005, grid: 5 })])
+    expect(table(record(source, { to: 8400 }), moves(8400))).toMatchObject({ accepted: "8400" });
+  // Rounding along the wall is not rounding of its position.
+  const deep = parent.replaceAll("x 7800", "x 7805");
+  expect(compile(deep).diagnostics.map((d) => d.code)).toContain("W_GRID_SNAPPED");
+  expect(table(record(deep), moves(8400)).rows[0]).toMatchObject({ wall: "holds", landedMm: 8400 });
+});
+
+it("does not call an opening too long for its wall a jamb conflict, and prints the compiler's words", () => {
+  for (const put of [RELATIVE.replace("width 900", "width 20000"), RELATIVE.replace("width 900", "width -900")]) {
+    const report = table(host, [edit(RELATIVE, put)]);
+    const [cause] = report.rows[0].causes;
+    const draft = parent.replace(RELATIVE, put);
+    expect(cause.message).toBe(compile(draft).diagnostics.find((d) => d.severity === "error")?.message);
+    expect(JSON.stringify(cause.cause) + present(report).replace(cause.message, "")).not.toMatch(/jamb/i);
+    expect(present(report)).toContain(cause.message);
+  }
+});
+
+it("leaves the rooms of an opening not checked when the host's draft had none to compare", () => {
+  const source = parent.replace(EAST, `  window id=w at (6000,12900) width 600 wall exterior\n${EAST}`);
+  const candidate = edit("(6000,12900)", "(6000,7900)");
+  const report = table(record(source, candidate.change), [candidate]);
+  expect(opening(report.rows[0], "w")).toMatchObject({ spaces: "not checked", joined: { before: null } });
+  expect(causes(report.rows[0])).not.toContain("reattached");
+  expect(report).toMatchObject({ answer: "keep-parent", next: source });
+  expect(present(report)).toContain("w (6000, 12900) -> (6000, 7900); centre free to move; rooms not checked");
+});
+
+it("refuses a missing host record instead of throwing", () => {
+  for (const none of [null, undefined, "plan"]) {
+    const refusal = {
+      answer: "refused",
+      reason: { code: "missing-or-unsupported", field: "host" },
+      rows: [],
+      next: null,
+    };
+    expect(table(none, moves(8400))).toEqual(refusal);
+    expect(tradeOffs(() => none, 9000, waysOut)).toEqual(refusal);
+  }
+  let reads = 0;
+  expect(changeTable(() => (reads++ ? null : host), moves(8400))).toMatchObject({ answer: "refused", next: null });
+});
+
+it("takes a change back to the host's own spelling of the number", () => {
+  const source = parent.replace("= 5000", "= 5000.0");
+  const change = { to: 8400, edits: [{ old: "let split = 5000.0\n", new: "let split = 5000.0\n  north up\n" }] };
+  const report: Any = tradeOffs(() => record(source), 9000, [
+    { id: "a", change: { to: 8400 } },
+    { id: "b", change },
+  ]);
+  expect(report.rows.map((r: Any) => [r.compiled, r.restores])).toEqual([
+    [true, true],
+    [true, true],
+  ]);
 });
 
 /** The same building written four other ways. Every position below was worked out by hand. */
@@ -289,7 +402,7 @@ group.each(writings)("%s", (_, { make, entry, shift, ways, unknown }) => {
     // The locks alone would let the backwards one through with its wall in the wrong place.
     expect(rows[1].locks.status).toBe(shift ? "changed" : "holds");
     for (const row of rows.slice(2)) {
-      expect(row.causes).toMatchObject([{ cause: "jamb-conflict", openings: [entry] }]);
+      expect(row.causes).toMatchObject([{ cause: "opening-does-not-fit", openings: [entry] }]);
       expect(row.locks.status).toBe("not checked");
     }
   }, 20_000);
@@ -344,7 +457,7 @@ it("a wider opening fails all three ways out, and moves the last position that f
   }
   const rows = table(record(source), moves(8367, 8368)).rows;
   expect(rows.map((r: Any) => r.ready)).toEqual([true, false]);
-  expect(causes(rows[1])).toEqual(["jamb-conflict"]);
+  expect(causes(rows[1])).toEqual(["opening-does-not-fit"]);
 });
 
 it("reads a second project from its own record", () => {
@@ -393,7 +506,7 @@ it("names every opening one statement draws when a refusal cannot tell them apar
   const door = `  ${RELATIVE.replace("2900", "4500")}\n`;
   const loose = order(record(source), { keep: ["east"], spaces: { east: ["living"] }, entrance: null });
   const row = table(loose, [{ id: "a", change: { to: 10400, edits: [{ old: door, new: "" }] } }]).rows[0];
-  expect(row.causes).toMatchObject([{ cause: "jamb-conflict", openings: ids }]);
+  expect(row.causes).toMatchObject([{ cause: "opening-does-not-fit", openings: ids }]);
 });
 
 it("keeps the report short when one statement draws many openings, or one line is very long", () => {
@@ -407,7 +520,7 @@ it("keeps the report short when one statement draws many openings, or one line i
   expect(row.errorsOmitted).toBeGreaterThan(0);
   expect(row.causes).toHaveLength(LIMITS.errors);
   const wide = row.causes.find((c: Any) => c.openingsCount);
-  expect(wide).toMatchObject({ cause: "jamb-conflict", openingsCount: 40 });
+  expect(wide).toMatchObject({ cause: "opening-does-not-fit", openingsCount: 40 });
   expect(wide.openings).toHaveLength(LIMITS.among);
   // The door's line is over the limit, so its suggested fix is left untried, not called a failure.
   const [long] = table(record(source.replace(loop, "")), moves(8410)).rows;
@@ -514,9 +627,9 @@ it("prints the three reasons in words, and takes no unknown argument", () => {
   expect(main([], (t: string) => out.push(t), err)).toBe(0);
   const text = out.join("");
   for (const line of [
-    "8400: requested 8400, landed 8400; locks holds; warnings holds; ready, granted",
+    "8400: requested 8400, landed 8400; locks holds; warnings holds; keeps holds; ready, granted",
     "why: grid rounding moved the wall 5 mm past the request",
-    "why: E_OPENING_NIB: jamb conflict at entry",
+    "why: E_OPENING_NIB: entry does not fit. Door",
     "why: entry now joins exterior and bedroom, was exterior and living",
     "9000: requested 9000, landed not checked; locks not checked;",
     "stop the wall at 8400: gives up wall at 9000;",

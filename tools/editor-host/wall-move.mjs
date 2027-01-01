@@ -8,7 +8,8 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual as same } from "node:util";
 import { applyLetOverride, compile, describe, impact, resolvePlan } from "@chanmeng666/archlang";
 import { search } from "../candidate-comparison/compare.mjs";
-import { diagnosticList } from "./changes.mjs";
+import { diagnosticList, editWindow } from "./changes.mjs";
+import { plan, RELATIVE } from "./continuation.mjs";
 import { digest } from "./handoff.mjs";
 
 export const HOLDS = "holds";
@@ -40,22 +41,7 @@ const sameSet = (a, b) => same([...a].sort(), [...b].sort());
 const verdict = (ok) => (ok ? HOLDS : CHANGED);
 const isList = (v) => Array.isArray(v) && v.every((s) => typeof s === "string" && s !== "");
 
-/** The brief's two rooms. `entry` is the whole line of the south door. */
-export function plan({ split = 5000, grid = 10, entry = RELATIVE } = {}) {
-  return `plan "Keep the latest width" {
-  units mm
-  grid ${grid}
-  let split = ${split}
-  room id=bedroom at (100,100) size (split - 100) x 7800 uses bedroom
-  room id=living at (split,100) size (11900 - split) x 7800 uses living
-  walls from rooms exterior 200 partition 100
-  door id=inside between bedroom and living at center width 900 swing into bedroom
-  ${entry}
-  window id=east on living.right at center width 1800
-}
-`;
-}
-export const RELATIVE = "door id=entry on living.bottom at 2900 from end width 900 swing into living";
+export { plan, RELATIVE };
 export const ABSOLUTE = "door id=entry at (9000,7900) width 900 wall exterior swing in";
 
 /** The host's record for that plan: which number may move, what stays put and which rooms each
@@ -142,11 +128,17 @@ function apply(source, { to, edits = [] }, parameter) {
   return set.ok ? set.source : null;
 }
 
-/** The change that takes `change` back, for a source whose parameter stood at `from`. */
-const inverse = ({ to, edits }, from) => ({
-  ...(to === undefined ? {} : { to: from }),
-  ...(edits ? { edits: edits.map((e) => ({ old: e.new, new: e.old })).reverse() } : {}),
-});
+/** The draft with the change taken back: the parameter's own text first, then each edit, last one first. */
+function undo(draft, source, { to, edits = [] }, parameter) {
+  let text = draft;
+  if (to !== undefined) {
+    const edited = edits.length ? apply(source, { edits }, parameter) : source;
+    const was = applyLetOverride(edited, parameter, String(to));
+    text = was.ok ? apply(text, { to: was.before }, parameter) : null;
+  }
+  const back = edits.map((e) => ({ old: e.new, new: e.old })).reverse();
+  return text === null || back.some((e) => e.old === "") ? null : apply(text, { edits: back }, parameter);
+}
 
 /** The one straight wall between the two rooms, by what it was derived from, never the nearest line. */
 function wallAt(ir, { between, axis }) {
@@ -205,13 +197,15 @@ function openingRow(id, before, after, order) {
   if (!a || !b) return { ...row, after: b ? { ...b.at } : null, centre: CHANGED, spaces: CHANGED, ends: NOT_CHECKED };
   const was = before.spaces.get(id);
   const now = after.spaces.get(id);
+  const expected = wanted ?? was?.names;
   const ends = endsOf(b);
   return {
     ...row,
     after: { ...b.at },
     movedMm: minus(b.at, a.at),
     centre: verdict(still(minus(b.at, a.at))),
-    spaces: now ? verdict(!now.straddles && sameSet(now.names, wanted ?? was?.names ?? [])) : NOT_CHECKED,
+    // With nothing to compare to, a room that is now known is not a change.
+    spaces: now && expected ? verdict(!now.straddles && sameSet(now.names, expected)) : NOT_CHECKED,
     joined: { before: was?.names ?? null, after: now?.names ?? null },
     ...(now?.straddles ? { straddles: now.straddles } : {}),
     host: { before: a.host?.wallId ?? null, after: b.host?.wallId ?? null },
@@ -236,7 +230,9 @@ const overall = (all) => (all.includes(CHANGED) ? CHANGED : all.includes(NOT_CHE
  * How much of each opening's movement the grid added. Needs a neighbouring position on the grid
  * that draws with no rounding: what an opening does on the way there, scaled to the request, is
  * what it does without rounding. Assumes the position follows the number in a straight line between
- * the two. `null` when neither neighbour can be drawn.
+ * the two. `null` when neither neighbour can be drawn. An opening stands on a position and a
+ * length, each rounded by at most half the grid, so more than one whole grid is something else, such as
+ * an `if` that switched: `null` too.
  */
 function gridShare(base, to) {
   const { plan, from, order, source, snaps } = base;
@@ -254,7 +250,8 @@ function gridShare(base, to) {
       const a = plan.openings.get(id)?.at;
       const p = probe.plan.openings.get(id)?.at;
       if (!a || !p) return null;
-      return minus(after, { x: a.x + (p.x - a.x) * scale, y: a.y + (p.y - a.y) * scale });
+      const share = minus(after, { x: a.x + (p.x - a.x) * scale, y: a.y + (p.y - a.y) * scale });
+      return Math.hypot(share.x, share.y) <= grid + TOLERANCE_MM ? share : null;
     };
   }
   return null;
@@ -266,10 +263,7 @@ function openingsAt(base, draft, span) {
   // The draft has no elements when it is refused, so look the statement up in the parent: the text
   // outside the edited window is the parent's, moved by the change in length.
   const { source } = base;
-  let p = 0;
-  while (p < source.length && source[p] === draft[p]) p++;
-  let s = 0;
-  while (s < Math.min(source.length, draft.length) - p && source.at(-1 - s) === draft.at(-1 - s)) s++;
+  const { p, s } = editWindow(source, draft);
   const carry = (at) => (at <= p ? at : at >= draft.length - s ? at + source.length - draft.length : null);
   const [start, end] = [carry(span.start), carry(span.end)];
   if (start === null || end === null) return [];
@@ -322,6 +316,7 @@ function check(base, change, { target = change.to, tryFixes = true } = {}) {
         openings,
         entrance: entrance && NOT_CHECKED,
         warnings: { status: NOT_CHECKED, new: [] },
+        keeps: { status: NOT_CHECKED, changed: [] },
         causes: [{ cause: "change-not-applied" }],
         ready: false,
       },
@@ -339,35 +334,40 @@ function check(base, change, { target = change.to, tryFixes = true } = {}) {
     ? [...new Set([...before.openings.keys(), ...after.openings.keys()])].filter((id) => {
         if (ids.includes(id)) return false;
         const r = openingRow(id, before, after, order);
-        return [r.centre, r.spaces, r.ends].includes(CHANGED);
+        const lost = r.spaces === NOT_CHECKED && r.joined?.before;
+        return [r.centre, r.spaces, r.ends].includes(CHANGED) || lost;
       })
     : [];
   row.openings = [...ids, ...others.slice(0, LIMITS.others)].map((id) => openingRow(id, before, after, order));
   if (others.length > LIMITS.others) row.openingsOmitted = others.length - LIMITS.others;
 
   // The grid. The compiler says a length was rounded. Where the wall stands says what that did.
+  // The wall is one rounded line, so the grid answers for half its own size and no more.
   const rounded = snaps > base.snaps;
   const drift = row.landedMm === null ? null : mm(row.landedMm - requestedMm);
+  const byGrid = rounded && (drift === null || Math.abs(drift) <= (after.ir.grid ?? 0) / 2 + TOLERANCE_MM);
   if (rounded) {
-    const share = after && change.to !== undefined && !change.edits ? gridShare(base, change.to) : null;
+    const share = byGrid && after && change.to !== undefined && !change.edits ? gridShare(base, change.to) : null;
     for (const o of row.openings) if (o.before && o.after) o.gridMm = share?.(o.id, o.after) ?? NOT_CHECKED;
-    causes.push({ cause: "grid-drift", code: "W_GRID_SNAPPED", wallMm: drift ?? NOT_CHECKED });
-  } else if (row.wall === CHANGED) causes.push({ cause: "wall-off-request", wallMm: drift });
-  else if (after && row.landedMm === null) causes.push({ cause: "wall-not-found" });
+  }
+  if (byGrid) causes.push({ cause: "grid-drift", code: "W_GRID_SNAPPED", wallMm: drift ?? NOT_CHECKED });
+  else if (row.wall === CHANGED) causes.push({ cause: "wall-off-request", wallMm: drift });
+  if (after && row.landedMm === null) causes.push({ cause: "wall-not-found" });
 
   // A refused draft has no positions, so nothing below it is known either.
   const fixes = [];
   const errors = drawing.diagnostics.filter((d) => d.severity === "error");
   if (errors.length > LIMITS.errors) row.errorsOmitted = errors.length - LIMITS.errors;
   for (const d of errors.slice(0, LIMITS.errors)) {
-    const jamb = d.code === "E_OPENING_NIB";
+    const fit = d.code === "E_OPENING_NIB";
     causes.push({
-      cause: jamb ? "jamb-conflict" : "not-compiled",
+      // The code covers a short jamb and an opening longer than its wall. The message says which.
+      cause: fit ? "opening-does-not-fit" : "not-compiled",
       code: d.code ?? null,
-      ...(jamb ? among(openingsAt(base, draft, d.span)) : {}),
+      ...(fit ? among(openingsAt(base, draft, d.span)) : {}),
       message: d.message,
     });
-    if (jamb) fixes.push(...(d.fixes ?? []));
+    if (fit) fixes.push(...(d.fixes ?? []));
   }
   if (!after && !errors.length) causes.push({ cause: "several-storeys" });
 
@@ -412,6 +412,16 @@ function check(base, change, { target = change.to, tryFixes = true } = {}) {
         new: [...new Set(after ? report.diagnostics.broke.map((d) => d.code) : [])].sort(),
         ...(list ? { notes: [...new Set(list.notes.map((n) => n.cause ?? n.kind))].sort() } : {}),
       };
+  // impact() moves a keep's own warning out of the diagnostics. One that now holds is no obstacle.
+  const keeps = (list?.keeps ?? []).filter((k) => k.status !== "healed");
+  row.keeps = after
+    ? {
+        status: verdict(!keeps.length),
+        changed: keeps.slice(0, LIMITS.others).map(({ status, keep, level }) => ({ status, keep, level })),
+        ...(keeps.length > LIMITS.others ? { omitted: keeps.length - LIMITS.others } : {}),
+      }
+    : { status: NOT_CHECKED, changed: [] };
+  for (const k of row.keeps.changed) causes.push({ cause: "keep", ...k });
   if (row.warnings.new.length) causes.push({ cause: "new-warnings", codes: row.warnings.new });
   const door = row.openings.find((o) => o.id === entrance);
   const linted = list?.raw.candidate.check;
@@ -428,7 +438,13 @@ function check(base, change, { target = change.to, tryFixes = true } = {}) {
             ),
           ]);
   row.causes = causes;
-  const all = [row.wall, row.locks.status, row.warnings.status, ...(row.entrance ? [row.entrance] : [])];
+  const all = [
+    row.wall,
+    row.locks.status,
+    row.warnings.status,
+    row.keeps.status,
+    ...(row.entrance ? [row.entrance] : []),
+  ];
   if (row.openingsOmitted) all.push(NOT_CHECKED);
   for (const o of row.openings) all.push(o.spaces, o.ends, ...(o.kept ? [o.centre] : []));
   row.ready = row.compiled && causes.length === 0 && all.every((s) => s === HOLDS);
@@ -463,10 +479,12 @@ function tradeOff(base, change, target) {
   if (row.entrance) put(unmet, "entrance", row.entrance);
   if (row.warnings.new.length) unmet.push(...row.warnings.new);
   else put(unmet, "warnings", row.warnings.status);
+  if (row.keeps.status === CHANGED) unmet.push(...row.keeps.changed.map((k) => `keep ${k.keep}`));
+  else put(unmet, "keeps", row.keeps.status);
   for (const c of row.causes)
-    if (["jamb-conflict", "not-compiled", "change-not-applied", "several-storeys"].includes(c.cause))
+    if (["opening-does-not-fit", "not-compiled", "change-not-applied", "several-storeys"].includes(c.cause))
       unmet.push(c.code ?? c.cause);
-  const back = draft === null ? null : apply(draft, inverse(change, base.from), base.order.move.parameter);
+  const back = draft === null ? null : undo(draft, base.source, change, base.order.move.parameter);
   return {
     change,
     compiled: row.compiled,
@@ -478,10 +496,27 @@ function tradeOff(base, change, target) {
   };
 }
 
+/**
+ * Whether the grid has already moved the wall. A wall that stands where its number puts it stays
+ * there when the number goes just under half a grid either way. One that was rounded is nearer to
+ * one of the two edges, so one of those steps carries it over. `null` when a step does not draw.
+ */
+function wallRounded(source, move, { ir, wall }, from) {
+  const step = 0.49 * ir.grid;
+  const beside = [from - step, from + step].map((to) => {
+    const text = apply(source, { to: mm(to) }, move.parameter);
+    return text === null ? null : (read(text, move).plan?.wall ?? null);
+  });
+  if (beside.some((at) => at !== null && !near(at, wall))) return true;
+  return beside.includes(null) ? null : false;
+}
+
 const refuse = (code, field, source) => ({ answer: "refused", reason: { code, field }, rows: [], next: source });
 
 /** The host's own draft, measured once. It must meet the host's record before anything moves. */
-function start({ source, order }) {
+function start(host) {
+  if (!host || typeof host !== "object") return refuse("missing-or-unsupported", "host", null);
+  const { source, order } = host;
   const missing = problem(order);
   if (missing) return refuse("missing-or-unsupported", missing, source);
   if (typeof source !== "string" || source.length > LIMITS.source) return refuse("unverified", "source", source);
@@ -492,6 +527,15 @@ function start({ source, order }) {
   const held = applyLetOverride(source, order.move.parameter, "0");
   const from = held.ok ? Number(held.before) : Number.NaN;
   if (!Number.isFinite(from)) return refuse("unverified", "move.parameter", source);
+  if (snaps) {
+    const moved = wallRounded(source, order.move, plan, from);
+    if (moved === null) return refuse("unverified", "parent.wall", source);
+    if (moved)
+      return {
+        ...refuse("rounded-parent", "parent.wall", source),
+        message: `grid ${plan.ir.grid} has already moved this wall from where ${order.move.parameter} = ${held.before} puts it. Write a number on the grid, or a finer grid, before moving the wall.`,
+      };
+  }
   for (const id of named(order)) {
     const row = openingRow(id, plan, plan, order);
     if (!row.after) return refuse("requirement", `parent.${id}`, source);
@@ -525,8 +569,8 @@ export function changeTable(readHost, candidates) {
     rows.push({ id, ...row, granted });
     if (granted && row.ready) taken = { id, draft };
   }
-  const now = readHost();
-  if (now.source !== host.source) return { ...refuse("changed-draft", "parent", now.source), rows };
+  const now = readHost() ?? {};
+  if (now.source !== host.source) return { ...refuse("changed-draft", "parent", now.source ?? null), rows };
   if (!same(now.order, host.order)) return { ...refuse("changed-order", "order", now.source), rows };
   return {
     answer: taken ? "next-draft" : "keep-parent",
@@ -584,8 +628,17 @@ function say(c) {
       return `${c.opening} moved by grid rounding (${c.movedMm.x}, ${c.movedMm.y}) mm`;
     case "moved":
       return `${c.opening} moved (${c.movedMm.x}, ${c.movedMm.y}) mm`;
-    case "jamb-conflict":
-      return `${c.code}: jamb conflict at ${c.openings.join(" or ") || "an opening"}${c.openingsCount ? ` (one of ${c.openingsCount})` : ""}`;
+    case "opening-does-not-fit":
+      return (
+        `${c.code}: ${c.openings.join(" or ") || "an opening"}` +
+        `${c.openingsCount ? ` (one of ${c.openingsCount})` : ""} does not fit. ${c.message}`
+      );
+    case "not-compiled":
+      return [c.code, c.message].filter(Boolean).join(": ");
+    case "wall-off-request":
+      return `the wall is ${c.wallMm} mm from the request, more than grid rounding explains`;
+    case "keep":
+      return `keep ${c.status}: ${c.keep}`;
     case "reattached":
       return `${c.opening} now joins ${c.to.map((s) => s || "nothing").join(" and ")}, was ${c.from.join(" and ")}`;
     case "off-host":
@@ -601,7 +654,8 @@ function say(c) {
 
 /** The report as text. */
 export function present(report) {
-  if (report.answer === "refused") return `refused: ${report.reason.code} ${report.reason.field}\n`;
+  if (report.answer === "refused")
+    return `refused: ${report.reason.code} ${report.reason.field}${report.message ? `. ${report.message}` : ""}\n`;
   const out = [];
   for (const r of report.rows) {
     if (r.relaxes) {
@@ -613,7 +667,7 @@ export function present(report) {
     }
     out.push(
       `${r.id}: requested ${r.requestedMm}, landed ${r.landedMm ?? NOT_CHECKED}; locks ${r.locks.status}; ` +
-        `warnings ${r.warnings.status}; ${r.ready ? "ready" : "not ready"}${r.granted ? ", granted" : ""}`,
+        `warnings ${r.warnings.status}; keeps ${r.keeps.status}; ${r.ready ? "ready" : "not ready"}${r.granted ? ", granted" : ""}`,
     );
     for (const o of r.openings)
       out.push(
