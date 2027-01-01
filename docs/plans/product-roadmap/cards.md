@@ -9733,9 +9733,11 @@ AF54：没有位置的门报错、位置过滤缺直接的测试、README 一句
 
 <a id="rm9-877"></a>
 
-### RM9.877 · 各目录的简介统一用主句 — `todo` · P2 · 未估 · 依赖 RM9.870
+### RM9.877 · 各目录的简介统一用主句 — `doing`（余两处等平台） · P2 · 未估 · 依赖 RM9.870
 
 **要做。** GitHub、npm、VS Code、ChatGPT、Claude 目录与 YouTube 的简介。
+
+**已做（2027-01-01）。** GitHub、npm、YouTube 已换成主句，growth 的收录记录已更新。**余：** Claude 连接器目录等截图修改审核完；两个插件目录等申诉结案。
 
 **验收。** growth 的收录记录已更新。插件申诉（RM-D322）结案前，不动会进 `plugins/archlang/` 的源。
 
