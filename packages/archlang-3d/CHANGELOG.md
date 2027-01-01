@@ -2,11 +2,19 @@
 
 ## [Unreleased]
 
+## [0.22.0] - 2027-01-01
+
+### Added
+
+- Scene3D windows can carry an optional `floorSide` (`1`, `-1`, `"both"` or `"neither"`): the side the
+  floor is on, written only where the exact curve and the floor mesh disagree. It needs ArchLang core
+  1.89.0 or later. The schema of 0.21.0 refuses this field.
+
 ### Fixed
 
 - A narrow curved room beside a thick wall can now have its window sill, board and
   reveal in the 3D preview even where the floor mesh stops short of the curve.
-  This fix requires the next ArchLang core release after 1.88.0. Earlier cores
+  This fix requires ArchLang core 1.89.0 or later. Earlier cores
   continue to use the floor polygons.
 - A section or elevation sheet no longer splits an emoji, a flag or a letter with its marks where it
   shortens a storey's or plan's name or breaks a row of text.
