@@ -776,6 +776,16 @@ function emptyIndexes(): Omit<
   };
 }
 
+/** Is one text the other with one number or name written differently? One walk from each end. */
+function oneWordDiffers(a: string, b: string): boolean {
+  const short = Math.min(a.length, b.length);
+  let start = 0;
+  while (start < short && a[start] === b[start]) start++;
+  let end = 0;
+  while (end < short - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
+  return [a, b].every((s) => /^\w*(\.\w+)?$/.test(s.slice(start, s.length - end)));
+}
+
 /** The bindings of both sides, each read off a resolution of its own (`src/impact-bindings.ts`); undefined
  *  when either was not read whole: a part of the bindings would say that an element did not follow one. */
 function bindingsOf(
@@ -787,7 +797,11 @@ function bindingsOf(
   const a = traceSide(before.source, before.side, defs[0]!, before.opts);
   const b = a && traceSide(after.source, after.side, defs[1]!, after.opts);
   if (!a || !b) return undefined;
-  furnitureCalls(before.side, after.side, a, b, numbersOnly);
+  // The modules the plans import are part of what changed, unless both read the same ones.
+  const sameModules =
+    before.opts.world === after.opts.world || before.side.plan!.imports.length + after.side.plan!.imports.length === 0;
+  const oneWord = sameModules && oneWordDiffers(before.source, after.source);
+  furnitureCalls(before.side, after.side, a, b, { numbersOnly, oneWord });
   return new BindingChanges(a, b);
 }
 

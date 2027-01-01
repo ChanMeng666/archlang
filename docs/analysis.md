@@ -2741,7 +2741,11 @@ partial list replacement or several coordinates edited together can stay undecid
   are not compared with it. When a loop makes another number of turns and what places each turn
   was rewritten as well, its pieces stay undecided: the turn taken away may have been the
   first. That is a number of the call (`wing(i*3000+300)`), a function or a `let` it
-  reads (`pos(i)`), or the furniture statement in the component. A `while` loop
+  reads (`pos(i)`), or the furniture statement in the component. For a loop over a range it
+  is also the value of a name from outside the loop (`wing(i*3000+W)`), however the call comes
+  to read it, unless the two drafts differ in one word only, as when `N` gives both the range
+  `0..N` and the pitch `W/N`. Turns over a list written out are known by their entries, so
+  they follow such a name. A `while` loop
   does not identify which iteration made the piece. Different nonempty labels
   rule out pairing two remaining pieces by their shared call alone.
 

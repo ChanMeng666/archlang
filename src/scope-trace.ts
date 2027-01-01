@@ -64,6 +64,10 @@ export function readsOfBinding(b: Binding): Map<string, Set<Binding>> {
   return out;
 }
 
+/** The one expression a binding was given, if it was given one. */
+const onlyExpr = (b: Binding | undefined): Expr | undefined =>
+  b?.exprs.size === 1 ? b.exprs.values().next().value : undefined;
+
 /** Where a statement stands: its scope, and when it ran. */
 export interface ScopeAt {
   scope: ScopeLike;
@@ -247,7 +251,7 @@ export class ScopeTrace {
     }
     b.values.push(value);
     if (expr) b.exprs.add(expr);
-    if (value.t === "fn") this.hasFormulas = true;
+    if (value.t === "fn" || (stmt.kind === "for" && expr?.t !== "arr")) this.hasFormulas = true;
     if (!read?.size) return;
     const found = [...read.values()].filter((r) => r !== b);
     if (stmt.kind === "let") this.hasFormulas = true;
@@ -274,6 +278,22 @@ export class ScopeTrace {
 
   get hasBareCalls(): boolean {
     return this.calls !== undefined;
+  }
+
+  private readonly lists = new Map<Expr, boolean>();
+  /** Is it a list whose items are all numbers, words or names? Read once for each list. */
+  private writtenOut(e: Expr | undefined): boolean {
+    if (e?.t !== "arr") return false;
+    let known = this.lists.get(e);
+    if (known === undefined) {
+      chargeSteps(e.items.length);
+      known = e.items.every((x) => {
+        const { t } = x.t === "unary" ? x.e : x;
+        return t === "num" || t === "str" || t === "bool" || t === "ref";
+      });
+      this.lists.set(e, known);
+    }
+    return known;
   }
 
   /** Membership alone still distinguishes ordinary pieces when call comparison stops. */
@@ -306,7 +326,9 @@ export class ScopeTrace {
           const source = first.stmt.iter.t === "arr" && read?.length === 1 ? read[0] : undefined;
           const ref = source?.values.length === 1 && source.values[0] === item ? source.name : undefined;
           const list = first.stmt.iter.t === "ref" && read?.length === 1 ? read[0] : first;
-          yield { name: first.name, item, ref, list: list?.values.length === 1 ? list.stmt : undefined };
+          // Each turn of a list written out is known by what is written there, and a turn of a range by its count.
+          const counted = !this.writtenOut(list === first ? first.stmt.iter : onlyExpr(list));
+          yield { name: first.name, item, ref, list: list?.values.length === 1 ? list.stmt : undefined, counted };
         }
         s = s.parent;
       }
