@@ -104,6 +104,8 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | TR47 | 五条最慢的测试拆到不同分片 | `done` | 依赖 TR46（#2184） |  | 第 9 轨 · CI 吞吐（RM-D37，2026-11-14 加；出处与重开… | [↗](cards.md#tr47) |
 | TR48 | 刷新 `test/.durations.json` | `done` | 依赖无 | RM-D417 | 第 9 轨 · CI 吞吐（RM-D37，2026-11-14 加；出处与重开… | [↗](cards.md#tr48) |
 | TR49 | 3D 回放测试两个浏览器偶尔画出不同的一帧 | `todo` | 依赖无 |  | 第 9 轨 · CI 吞吐（RM-D37，2026-11-14 加；出处与重开… | [↗](cards.md#tr49) |
+| TR50 | 合批 PR（`integration/`）跑全部平台，合并后主线不再重测 | `doing` | 依赖无 |  | 第 9 轨 · CI 吞吐（RM-D37，2026-11-14 加；出处与重开… | [↗](cards.md#tr50) |
+| TR51 | 最慢的几个测试文件去掉重复计算 | `doing` | 依赖无 |  | 第 9 轨 · CI 吞吐（RM-D37，2026-11-14 加；出处与重开… | [↗](cards.md#tr51) |
 | AF10 | 量纲：先管过大，再数维度 | `done` | 依赖无（第二步的警告也不依赖；升为错误要等 AF15） |  | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / B 波 · 修复推进到语义失分 | [↗](cards.md#af10) |
 | AF11 | lint 的可信度类别（RM-D60） | `done` | 依赖无 | RM-D60 | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / B 波 · 修复推进到语义失分 | [↗](cards.md#af11) |
 | AF12 | 源内的 `expect <CODE> reason "…"`（RM-D60） | `done` |  | RM-D60 RM-D457 | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / B 波 · 修复推进到语义失分 | [↗](cards.md#af12) |

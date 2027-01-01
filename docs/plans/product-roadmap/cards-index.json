@@ -97,6 +97,8 @@
     {"id":"TR47","title":"五条最慢的测试拆到不同分片","status":"done","depends":"依赖 TR46（#2184）","rulings":[],"topic":"第 9 轨 · CI 吞吐（RM-D37，2026-11-14 加；出处与重开…","anchor":"tr47"},
     {"id":"TR48","title":"刷新 `test/.durations.json`","status":"done","depends":"依赖无","rulings":["RM-D417"],"topic":"第 9 轨 · CI 吞吐（RM-D37，2026-11-14 加；出处与重开…","anchor":"tr48"},
     {"id":"TR49","title":"3D 回放测试两个浏览器偶尔画出不同的一帧","status":"todo","depends":"依赖无","rulings":[],"topic":"第 9 轨 · CI 吞吐（RM-D37，2026-11-14 加；出处与重开…","anchor":"tr49"},
+    {"id":"TR50","title":"合批 PR（`integration/`）跑全部平台，合并后主线不再重测","status":"doing","depends":"依赖无","rulings":[],"topic":"第 9 轨 · CI 吞吐（RM-D37，2026-11-14 加；出处与重开…","anchor":"tr50"},
+    {"id":"TR51","title":"最慢的几个测试文件去掉重复计算","status":"doing","depends":"依赖无","rulings":[],"topic":"第 9 轨 · CI 吞吐（RM-D37，2026-11-14 加；出处与重开…","anchor":"tr51"},
     {"id":"AF10","title":"量纲：先管过大，再数维度","status":"done","depends":"依赖无（第二步的警告也不依赖；升为错误要等 AF15）","rulings":[],"topic":"第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / B 波 · 修复推进到语义失分","anchor":"af10"},
     {"id":"AF11","title":"lint 的可信度类别（RM-D60）","status":"done","depends":"依赖无","rulings":["RM-D60"],"topic":"第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / B 波 · 修复推进到语义失分","anchor":"af11"},
     {"id":"AF12","title":"源内的 `expect <CODE> reason \"…\"`（RM-D60）","status":"done","depends":"","rulings":["RM-D60","RM-D457"],"topic":"第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / B 波 · 修复推进到语义失分","anchor":"af12"},
