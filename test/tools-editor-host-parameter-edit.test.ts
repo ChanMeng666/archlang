@@ -136,13 +136,19 @@ group("what stops it", () => {
 
   it.each([
     ["another let", "  let half = split / 2\n"],
-    ["an axis", "  axes { x at 0, split }\n"],
     ["a branch that did not run", "  if split > 6000 { column id=post at (3000,3000) size 200x200 }\n"],
     ["an element that does not move", "  column id=post at (min(split, 300),3000) size 200x200\n"],
   ])("a second read in %s, which impact() cannot answer for", (_, line) => {
     const source = put(start, "  room id=bedroom", `${line}  room id=bedroom`);
     expect(compile(source).errors).toEqual([]);
     kept(source, REQUEST, { code: "unreported-read", parameter: "split", line: 6 }, {}, { edit: "expression" });
+  });
+
+  it("an axis that reads it has a row of its own, which the grant does not name (RM9.917)", () => {
+    const source = put(start, "  room id=bedroom", "  axes { x at 0, split }\n  room id=bedroom");
+    expect(compile(source).errors).toEqual([]);
+    const objects = [expect.objectContaining({ id: "2", change: "moved" })];
+    kept(source, REQUEST, { code: "outside-grant", objects }, {}, { edit: "expression" });
   });
 
   it("an extra room that reads the number is shown, not changed", () => {

@@ -594,8 +594,8 @@ The host's record holds `source`, `now`, the `order` from
 The parameter must be the only binding of that name anywhere in the plan, and be written as plain
 digits. A formula, parentheses or a unit stops it, and so does a loop, a component or an inner `let`
 that uses the name again. Each place that reads the number must be in a root statement whose id is in
-`affects`. An axis, another `let` or an `if` gives `unreported-read` with its line, since `impact()`
-may say nothing about it. An object outside the list gives `outside-grant`, and `affected` shows
+`affects`. Another `let` or an `if` gives `unreported-read` with its line, since `impact()`
+may say nothing about it. An object outside the list, or an axis that moves, gives `outside-grant`, and `affected` shows
 everything the change reached.
 
 A draft from `split` then goes to the receiver in `continuation.mjs`, which has the last word on the

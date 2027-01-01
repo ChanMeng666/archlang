@@ -1050,6 +1050,12 @@ function openingDetail(o: OpeningChange, fits: boolean, move: string): string {
   return o.change === "resized" ? parts.join("; ") : `re-hosted: ${parts.join("; ").replace(/^re-hosted /, "")}`;
 }
 
+/** Whether both clauses of an opening's change name one host: only the position along it is written anew. */
+function sameHostWritten({ relationBefore: a, relationAfter: b }: OpeningChange): boolean {
+  const host = (text: string): string => (text.startsWith("at ") ? "" : text.split(" at ", 1)[0]!);
+  return a !== undefined && b !== undefined && host(a) === host(b);
+}
+
 // ---------------------------------------------------------------------------------------
 // The report
 
@@ -2124,14 +2130,18 @@ function buildChanges(
         : "";
     const o = openingById.get(`${kind}\u0000${id}`);
     if (o && (o.change === "resized" || o.change === "rehosted" || o.change === "changed")) {
+      // One that slid along the host it is written on is `moved`, by whatever rule it did.
+      const slid = o.change === "changed" && o.placementChanged && move && sameHostWritten(o);
       set(
-        o.change,
+        slid ? "moved" : o.change,
         openingDetail(o, quotes(id, openingNames(o)), move),
         o.change === "resized"
           ? `width ${mm(o.widthBeforeMm!)} → ${mm(o.widthAfterMm!)}`
-          : o.placementChanged
-            ? "placement rule changed"
-            : "re-hosted",
+          : slid
+            ? move
+            : o.placementChanged
+              ? "placement rule changed"
+              : "re-hosted",
       );
       if (o.change === "changed" && o.placementChanged && !move && sameElement(A, B, id))
         nodes.get(id)!.ruleOnly = true;

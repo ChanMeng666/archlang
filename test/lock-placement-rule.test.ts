@@ -117,6 +117,7 @@ suite("L1: an opening held by another rule at the same spot", () => {
     const r = impact(withDoor("at 2000 from start"), withDoor("at 1500 from start"), { lock: ["k"] });
     expect(r.changed).toMatchObject([{ id: "k", change: "moved", detail: "moved 500 mm up" }]);
     const both = impact(withDoor("at 2000 from start"), withDoor("at 1500 from end"));
+    expect(both.changed[0]!.change).toBe("moved");
     expect(both.changed[0]!.detail).toBe(
       "placement rule changed: between a and b at 2000 from start → between a and b at 1500 from end; moved 500 mm down",
     );
