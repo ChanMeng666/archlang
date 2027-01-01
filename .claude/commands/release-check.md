@@ -85,9 +85,10 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
    otherwise).
 
 5. **Gates green.** `npm run check:quick` and `npm run docs:build` locally; `check`, `check:drift`
-   and `typecheck:all` are the release PR's CI gates on GitHub (never the full suite locally). A green PR says nothing about
-   Node 18, Node 20 or Windows unless its branch starts `train/` or `release/`: name the release branch
-   `release/<version>`, so its PR runs every leg and the merge is proven (tag about a minute later).
+   and `typecheck:all` are the release PR's CI gates on GitHub (never the full suite locally).
+   Only code PRs from this repository's `train/`, `release/` and `integration/` branches run the full
+   Node 18, Node 20 and Windows suites. Keep ordinary branches off those prefixes. Name the release
+   branch `release/<version>` so its full run can prove the merge.
    Before merging the release PR, read both, for the commit it branches from:
 
    ```bash
@@ -99,7 +100,7 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
 
    The newest completed push run must be `main`'s head and `success` on every job, with `Node 18`,
    `Node 20` and `Windows (tests + drift)` listed; a proven run (its `Changed paths` summary names
-   the train PR run that proved it) skips every leaf job's work, so read that train run's jobs
+   the PR run that proved it) skips every leaf job's work, so read that PR run's jobs
    instead. A records-only push run (its `Changed paths` summary says "Record-only push") runs
    only Node 22. Read the newest full push run and check the latest nightly on `main` for
    environment drift. Every `Test …` shard, the drift step on each platform's last shard and the
@@ -108,8 +109,8 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
    `Secret scan` do not count here. The bump commit's own push run gates the publish.
    `release.yml`'s guard (`scripts/release-guard.sh`) refuses a tag whose commit lacks
    green required checks, and one whose own push run was not full (every job, Node 18, Node 20 and
-   Windows shards included, concluded `success` with no "nothing to run" step) or proven by a train or
-   release PR's full run (`scripts/release-ci-run.mjs`). A records-only push run is
+   Windows shards included, concluded `success` with no "nothing to run" step) or proven by an
+   eligible PR's full run (`scripts/release-ci-run.mjs`). A records-only push run is
    neither; the bump commit's never is one (it changes `package.json`).
 
    The version-bump PR lands directly (up to date, green), never through the train, merged by the
@@ -175,12 +176,12 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
 
 ## After the tag (human / external steps)
 
-- **`npm run release:ship -- <pr> --sha <reviewed head> --yes "<the owner's words>"` does the merge, the
-  tag, the waiting, ClawHub and the read-back of every channel** (`scripts/release-ship.mjs`). The PR's
-  body needs the line `Owner's yes for <version>: "<the owner's words>"` first. After a
-  failure, fix or rerun what it names, then run it again. The items below are what it relies
-  on, what to do when it stops, and the three steps it leaves: the published `.vsix`'s contents, the live
-  embed page and the OpenAI portal.
+- Put `Owner's yes for <version>: "<the owner's words>"` in the PR body before
+  `npm run release:ship -- <pr> --sha <reviewed head> --yes "<the owner's words>"` merges and tags.
+  `release.yml` failure stops it. With approval, fix or rerun the failed steps and repeat `release:ship`
+  unchanged. If only `publish-openvsx.yml` fails, read-back, ClawHub and the OpenAI ZIP still run before
+  exit 1. With approval, run the reported `gh run rerun <id> --failed` and resume as above. On hold,
+  skip retries, ClawHub publication and ZIP upload. Check the `.vsix`, live embed and OpenAI portal below.
 - **Tag the moment the bump commit's CI is green, then prove the embed URL.** The guard reads `ci.yml`
   only, not CodeQL or the deploy. A tag pushed before that fails "Guard the release" and publishes nothing:
   wait for the CI run, then

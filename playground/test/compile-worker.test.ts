@@ -212,6 +212,48 @@ suite("the first drawing does not wait for describe()", () => {
   };
   const facts = { whole: { rooms: [] } } as unknown as PlanFacts;
 
+  it("replays a worker miss once with the reader even if preflight missed it", async () => {
+    (globalThis as { Worker?: unknown }).Worker = HandWorker;
+    const attempts: boolean[] = [];
+    const client = createCompileClient(undefined, {
+      openingsReady: (_text, _files, force = false) => {
+        attempts.push(force);
+        return force ? "reader.js" : undefined;
+      },
+    });
+    const drawing = client.run(req(src));
+    const worker = HandWorker.last;
+    worker.reply({ seq: 1, openingFailed: true });
+    await Promise.resolve();
+    worker.reply({ seq: 1, ok: true, result: bare });
+    await expect(drawing).resolves.toEqual(bare);
+    expect(worker.posted).toHaveLength(2);
+    expect(worker.posted[1]).toMatchObject({ seq: 1, openingUrl: "reader.js" });
+    expect(attempts).toEqual([false, true]);
+    expect(client.where()).toBe("worker");
+  });
+
+  it("never dispatches a stale replay after the forced load", async () => {
+    (globalThis as { Worker?: unknown }).Worker = HandWorker;
+    let release!: (url: string) => void;
+    const loading = new Promise<string>((resolve) => {
+      release = resolve;
+    });
+    const client = createCompileClient(undefined, {
+      openingsReady: (_text, _files, force) => (force ? loading : undefined),
+    });
+    const older = client.run(req(src));
+    const worker = HandWorker.last;
+    worker.reply({ seq: 1, openingFailed: true });
+    await Promise.resolve();
+    const newer = client.run(req(src, { seq: 2 }));
+    release("reader.js");
+    worker.reply({ seq: 2, ok: true, result: bare });
+    expect(await newer).toEqual(bare);
+    expect(await older).toBeNull();
+    expect(worker.posted.map((job) => job.seq)).toEqual([1, 2]);
+  });
+
   it("from the worker: the facts of the drawing on screen arrive once, a stale drawing's never", async () => {
     (globalThis as { Worker?: unknown }).Worker = HandWorker;
     const got: [number, PlanFacts | null][] = [];

@@ -65,6 +65,7 @@ describe("what is refused", () => {
   it("an open same-repository PR against main, no train: nothing", () => {
     expect(ask()).toEqual([]);
     expect(ask({ expectHead: A })).toEqual([]);
+    expect(ask({ pr: pull({}, { ref: "integration/x" }), openHeads: ["integration/x"] })).toEqual([]);
   });
 
   it.each([

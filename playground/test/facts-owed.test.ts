@@ -4,12 +4,13 @@
  */
 import { JSDOM } from "jsdom";
 import { describe } from "archlang";
+import * as cuts from "archlang/text-cuts";
 import { afterEach, beforeEach, describe as suite, expect, it, vi } from "vitest";
 import { FACTS_LINE, servedFacts } from "../scripts/check-facts.mjs";
 import { prerenderFacts } from "../scripts/facts-html.mjs";
 import { escapeHtml } from "../src/escape.js";
-import { factsLine } from "../src/facts-line.js";
 import { renderFacts, renderFactsOwed } from "../src/facts-strip.js";
+import { factsLine } from "../src/room-facts.js";
 import { mountRoomIndex } from "../src/room-index.js";
 
 const SRC = `plan "P" {\n  units mm\n  wall exterior thickness 150 { (0,0) (6000,0) (6000,4000) (0,4000) close }\n  room id=main at (0,0) size 6000x4000 label "Main"\n}`;
@@ -57,7 +58,7 @@ suite("the served and live facts line", () => {
   }`;
   const plain = "5 lines of ArchLang → 1 room · total floor area 22.52 m² inside the walls";
   const withHall =
-    '4 lines of ArchLang → 1 room · 1 other space (Entry & "hall") · total floor area 9 m² inside the walls';
+    '4 lines of ArchLang → 1 room · 1 other space (Entry & "hall") · total floor area 9 m² inside the walls · Entry & "hall" is a hall, so it is not counted as a room';
   const row = (html: string) => `<div id="facts" class="facts">${html}</div>`;
 
   for (const [source, expected] of [
@@ -67,7 +68,7 @@ suite("the served and live facts line", () => {
     it(`serves the same nodes, attributes and words as renderFacts for ${expected}`, () => {
       const summary = describe(source);
       expect(summary.ok).toBe(true);
-      const html = prerenderFacts(source, summary, null, escapeHtml);
+      const html = prerenderFacts(source, summary, null, escapeHtml, cuts);
       expect(servedFacts(row(html))).toBe(escapeHtml(expected));
       expect(expected).toMatch(FACTS_LINE);
 
@@ -93,17 +94,17 @@ suite("the served and live facts line", () => {
     expect(summary.ok).toBe(true);
     const floor = { ...summary, totals: { ...summary.totals } };
     delete floor.totals.net_floor_area_m2;
-    const html = prerenderFacts(source, floor, 2, escapeHtml);
+    const html = prerenderFacts(source, floor, 2, escapeHtml, cuts);
     expect(html).toContain('data-area="level 2: 9 m² to wall centre lines"');
     const text = servedFacts(row(html));
     expect(text).toBe(
-      "4 lines of ArchLang → 2 spaces (entry, Entry &amp; &quot;hall&quot;) · total floor area 9 m² to wall centre lines · level 2",
+      "4 lines of ArchLang → 2 spaces (entry, Entry &amp; &quot;hall&quot;) · total floor area 9 m² to wall centre lines · level 2 · Entry &amp; &quot;hall&quot; is a hall; entries and halls are not counted as rooms",
     );
     expect(factsLine(source, floor, 2)).toMatch(FACTS_LINE);
   });
 
   it("rejects partial, mislabelled or malformed facts in the smoke and boot checks", () => {
-    const html = row(prerenderFacts(split, describe(split), null, escapeHtml));
+    const html = row(prerenderFacts(split, describe(split), null, escapeHtml, cuts));
     for (const bad of [
       html.replace(' role="note"', ""),
       html.replace("1 other space", "2 other spaces"), // plausible label, wrong count
@@ -113,11 +114,15 @@ suite("the served and live facts line", () => {
       html.replaceAll(" inside the walls", ""),
       html.replaceAll("(Entry &amp; &quot;hall&quot;)", "()"),
       html.replace("</span><span>", ""),
+      html.replace(/<span> · Entry[^<]*<\/span>/, "<span></span>"), // read out, but not on screen
+      html.replaceAll(/ · Entry &amp; &quot;hall&quot; is a[^<"]*/g, ""), // no reason at all
     ]) {
       expect(() => servedFacts(bad)).toThrow(/malformed/);
     }
     expect(plain.replace("1 room", "0 rooms")).not.toMatch(FACTS_LINE);
     expect(withHall.split(" · total floor area")[0]).not.toMatch(FACTS_LINE);
+    expect(withHall.split(" · Entry &")[0]).not.toMatch(FACTS_LINE);
+    expect(`${plain} · Entry is a hall, so it is not counted as a room`).not.toMatch(FACTS_LINE);
     expect(withHall.replace("9 m²", "unknown")).not.toMatch(FACTS_LINE);
   });
 });

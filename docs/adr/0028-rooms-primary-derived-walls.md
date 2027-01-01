@@ -355,6 +355,9 @@ is named as a boundary, not a wall, though it is a body here, and no hint sends 
 `between` a pair declared open. `between` keeps its rule: a run has one wall body, and an authored
 span beside a derived remainder refuses wherever the position falls.
 
+*Amended 2027-01-01:* A wall marked `status demolish` counts only when deciding which wall the
+opening lands on, never as a wall meeting the host or continuing past its end.
+
 - A door's position is **required**: the plan's own rule (`README.md` §4) is that a hosted door is
   held to a corner or a room edge, never centred by default. `center` is a word the author writes.
   A window's position defaults to `center`.
@@ -421,6 +424,14 @@ nominal width farther along. Resolve in the author's frame after wall
 placement. Refuse a grid change to the reading and a span outside its run.
 Keep the relational nib refusal and the named wall's junction warning.
 No opening slides to make it fit. All existing positions retain their meanings.
+
+*Amended 2027-01-01:* With `to jamb`, measure outwards from a named opening's
+`.start` or `.end` (the first or last jamb in this run's direction). The
+opening must lie on the same segment and wholly on this run. A door can use
+an earlier door. A window can use any door or an earlier window. A cased
+opening can use any door or window or an earlier cased opening. All
+references stay within the group and storey. Earlier means earlier in
+expanded source order within the kind.
 
 ### 5a. Furniture against a room edge
 

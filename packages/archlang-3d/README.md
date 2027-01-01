@@ -118,6 +118,11 @@ On a nonrectangular floor, a separate opening can fit inside the bend of an L-sh
 Where a slab cuts a window short, the frame rails shrink to leave glass visible as long as
 the sill is below the slab. The linings, sills and boards of paired corner windows
 meet on a diagonal. On a curved wall, the frame and glass are at most as deep as the wall.
+At a thick wall beside a narrow curved room, the preview uses the plan's curved
+floor edge to decide which side gets the sill.
+
+A `stove` is built with an oven under its burners. For a cooking surface set in a worktop, with the oven
+somewhere else, write `hob` or `cooktop`: the same burners over a base cabinet with doors.
 
 If overlapping rooms raise a floor finish, furniture placed with `in` follows its named
 room. Without a room name, it follows the highest finish under its centre.

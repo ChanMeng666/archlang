@@ -549,6 +549,7 @@ export function cadTurnOf(dir: Point): CadTurn {
  * present only on a derived wall, as `{ from }`, with an empty `open` on an `open between` run,
  * which the joinery reads to clear a crossing. Its underscore means what it means on the IR: no
  * public promise (ADR 0031).
+ * `_step` marks a change of thickness on a shared measured face for the same re-join.
  * `status` is present only when the plan wrote one, and `loadBearing` only on a wall annotated
  * `load_bearing` (RM9.63). `_capped`, no promise either, names the ends that keep their square cap for a
  * wall that is not in this list or not joined with this one (the storey below, or a standing wall beside a
@@ -559,6 +560,7 @@ export type SceneWall = Pick<
   | "category"
   | "status"
   | "loadBearing"
+  | "_step"
   | "_derived"
   | "thickness"
   | "points"

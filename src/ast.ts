@@ -86,6 +86,8 @@ export type ElementKind =
 export interface NodeBase {
   /** Source prefix outside the element's edit span. Expanded copies share this value. */
   expectation?: { code: string; reason: string; span: Span };
+  /** The prefixes after the first, in source order. Absent when there is at most one. */
+  moreExpectations?: NonNullable<NodeBase["expectation"]>[];
   id: string;
   line: number;
   /** UTF-16 span from the leading keyword to the last consumed token. */
@@ -467,7 +469,7 @@ export interface OpeningAttach {
 
 /**
  * Where a datum offset is measured from (ADR 0028 §5): an end of the run (`from start|end`,
- * in the direction of ADR 0028 §3), or a room edge (`from <room>.<edge>`, the dotted name as
+ * in the direction of ADR 0028 §3), a room edge or an opening jamb (the dotted name as
  * written, with its UTF-16 span).
  */
 export type AttachFrom = { word: "start" | "end" } | { datum: string; span: Span };
@@ -481,7 +483,12 @@ export type AttachFrom = { word: "start" | "end" } | { datum: string; span: Span
  */
 export type AttachPos =
   | { kind: "percent" | "mm" | "center"; value?: Expr }
-  | { kind: "from"; value: Expr; from: AttachFrom; jamb?: { face: boolean; gapSpan: Span; span: Span } }
+  | {
+      kind: "from";
+      value: Expr;
+      from: AttachFrom;
+      jamb?: { face: boolean; opening?: string; gapSpan: Span; span: Span };
+    }
   | { kind: "axis"; label: string; span: Span }
   | { kind: "corner"; edge: string; span: Span }
   | { kind: "default" };
@@ -653,15 +660,7 @@ export interface FurnitureAgainst {
 
 /** Anchor position inside a room box for `furniture … in <room> anchor <a>`. */
 export type FurnitureAnchor =
-  | "top-left"
-  | "top"
-  | "top-right"
-  | "left"
-  | "center"
-  | "right"
-  | "bottom-left"
-  | "bottom"
-  | "bottom-right";
+  "top-left" | "top" | "top-right" | "left" | "center" | "right" | "bottom-left" | "bottom" | "bottom-right";
 
 /** Every {@link FurnitureAnchor}, canonical order — parser/formatter/grammar source. */
 export const FURNITURE_ANCHORS: readonly FurnitureAnchor[] = Object.freeze([
@@ -771,6 +770,9 @@ export interface FurnitureClear {
   sidesAllow?: FurnitureAllow[];
   leftAllow?: FurnitureAllow[];
   rightAllow?: FurnitureAllow[];
+  /** `clear corners`: where `front` meets each written side. Its depths are theirs, so it is no {@link CLEAR_ZONES} word. */
+  corners?: { span: Span };
+  cornersAllow?: FurnitureAllow[];
   /** The span of a repeated `clear` zone, refused at resolve. */
   dupSpan?: Span;
 }

@@ -13,11 +13,11 @@ import { ownerOfSpan } from "./diagnostic-owner.js";
  * Explain has no plan and describes the allowed kinds for the code in general. */
 export function expectationExample(code: string, finding?: Diagnostic): string | undefined {
   const targets = expectationTargets(code);
-  if (!targets || (finding && !canAddExpectation(targets, ownerOfSpan(finding.span)))) return;
+  if (!targets || (finding && !canAddExpectation(code, ownerOfSpan(finding.span)))) return;
   const prefix = `expect ${code} reason "Explain why"`;
   return finding
     ? prefix
-    : `${prefix}  # If intentional, use as the only prefix on the flagged standalone ${targets.join(" or ")}.`;
+    : `${prefix}  # If intentional, write it before the flagged standalone ${targets.join(" or ")}. An element takes at most four, one per code.`;
 }
 
 /** Display only. Count matches in the requested slice, never in a different stage or filter. */

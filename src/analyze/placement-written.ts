@@ -78,7 +78,7 @@ export type ProvenanceHow = "literal" | "computed" | "relative" | "derived" | "u
 interface ProvenanceReads {
   /** Bound names: a `let`, a parameter, a `for` variable, a user function. */
   params?: string[];
-  /** Rooms whose datum is read (`r.right`, `from r.left`, `corner r.top`). */
+  /** Rooms and openings whose datum is read (`from r.left`, `from sky.start to jamb`). */
   on?: string[];
   /** Positioning-axis labels (`axis.3`, `at axis B`). */
   axes?: string[];
@@ -244,8 +244,8 @@ interface Parts {
   to?: string[];
   /** Dotted `<room>.<edge>` names read outside an expression. */
   datums?: string[];
-  /** Rooms read outside an expression and outside the relation's own targets. */
-  rooms?: string[];
+  /** Room and opening ids outside expressions and the relation's own targets. */
+  references?: string[];
   axes?: string[];
   align?: string;
   along?: string;
@@ -303,7 +303,7 @@ function partsOf(s: Statement): Parts | undefined {
       if (pos.kind === "from") {
         exprs.push(pos.value);
         if (pos.jamb) exprs.push(s.width);
-        if ("datum" in pos.from) datums.push(pos.from.datum);
+        if ("datum" in pos.from && !pos.jamb?.opening) datums.push(pos.from.datum);
       } else if (pos.kind === "axis") axes.push(pos.label);
       else if (pos.kind === "corner") datums.push(pos.edge);
       else if (pos.kind !== "default" && pos.value !== undefined) exprs.push(pos.value);
@@ -317,6 +317,7 @@ function partsOf(s: Statement): Parts | undefined {
         ...(!between ? { toHost: true as const } : {}),
         ...(!between && edge ? { edgeRoom: edge.room } : {}),
         datums,
+        ...(pos.kind === "from" && pos.jamb?.opening ? { references: [pos.jamb.opening] } : {}),
         axes,
         along: pos.kind,
       };
@@ -328,7 +329,7 @@ function partsOf(s: Statement): Parts | undefined {
         const datums = s.against.segmentSelect?.kind === "containing" ? [s.against.segmentSelect.edge] : [];
         // With no `side`, the room it is `in` says which face of the wall it stands on.
         const rooms = s.against.side === undefined && s.room !== undefined ? [s.room] : [];
-        return { exprs, relation: "against", to: [], toHost: true, datums, rooms };
+        return { exprs, relation: "against", to: [], toHost: true, datums, references: rooms };
       }
       if (s.againstEdge) {
         if (s.againstEdge.offset !== undefined) exprs.push(s.againstEdge.offset);
@@ -428,7 +429,7 @@ function writtenOf(parts: Parts | undefined): Written {
   if (!parts) return { to: [], literal: true, names: [], ids: [], axes: [], steps: 0 };
   if (!chargeNodes(parts.exprs)) return SPENT;
   const names = new Set<string>();
-  const ids = new Set<string>(parts.rooms);
+  const ids = new Set<string>(parts.references);
   const axes = new Set<string>(parts.axes);
   walkExprs(parts.exprs, names, ids, axes);
   for (const d of parts.datums ?? []) {

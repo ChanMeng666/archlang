@@ -197,8 +197,7 @@ export function textReaders(root: string, tests: string[]): Map<string, string> 
 }
 
 export type Unmoved =
-  | { proven: false; why: string }
-  | { proven: true; base: string; changed: string[]; readers: Map<string, string> };
+  { proven: false; why: string } | { proven: true; base: string; changed: string[]; readers: Map<string, string> };
 
 /** What the change set against `base` proves about `tests`: nothing, or that only `readers` can have moved. */
 export function unmoved(root: string, tests: string[], base = "origin/main"): Unmoved {

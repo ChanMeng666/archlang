@@ -7,6 +7,7 @@
  * nothing to the step meter (the attach-position probe only parses).
  */
 
+import { an } from "../article.js";
 import {
   CLEAR_ZONES,
   ARC_DIRS,
@@ -54,6 +55,7 @@ import { ROOM_TYPES } from "./room-type-uses.js";
 import type { PointJson, PlanJson } from "./types.js";
 import { validateKeep } from "./keep-json-read.js";
 import { pure } from "../pure.js";
+import { clusterCut } from "../text-metrics.js";
 
 /** The longest key quoted or searched for a near spelling, also used for echoed values. */
 export const KEY_MAX = 60;
@@ -63,7 +65,7 @@ const UNSEEN = /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu;
 
 /** A key or value echoed from the input: escaped so it stays on one line and reads as written, and cut when long. */
 export const printed = (key: string): string =>
-  JSON.stringify(key.length > KEY_MAX ? `${key.slice(0, KEY_MAX)}…` : key)
+  JSON.stringify(key.length > KEY_MAX ? `${key.slice(0, clusterCut(key, KEY_MAX))}…` : key)
     .slice(1, -1)
     .replace(UNSEEN, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 
@@ -199,14 +201,15 @@ function clearAllow(f: Record<string, unknown>, path: string, val: Validator): v
     val.err(at, "expected an object");
     return;
   }
-  for (const zone of CLEAR_ZONES) {
+  for (const zone of [...CLEAR_ZONES, "corners"] as const) {
     const list = lists[zone];
     if (list === undefined) continue;
     if (!Array.isArray(list)) {
       val.err(`${at}/${zone}`, "expected an array");
       continue;
     }
-    if (f[`clear_${zone}`] === undefined) val.err(`${at}/${zone}`, `needs \`clear_${zone}\``);
+    if (f[`clear_${zone}`] === undefined || f[`clear_${zone}`] === false)
+      val.err(`${at}/${zone}`, `needs \`clear_${zone}\``);
     for (const [i, a] of (list as unknown[]).entries()) {
       const here = `${at}/${zone}/${i}`;
       if (!isObj(a)) {
@@ -217,7 +220,7 @@ function clearAllow(f: Record<string, unknown>, path: string, val: Validator): v
       if (!(isStr(kind) && isLexWord(kind)) || ALLOW_NO_KIND.has(kind) || ALLOW_KEPT.has(kind))
         val.err(`${here}/kind`, "expected a furniture kind that `allow` takes");
       if (within === undefined) continue;
-      if (zone === "front") val.err(`${here}/within`, "does not belong to `front`");
+      if (zone === "front" || zone === "corners") val.err(`${here}/within`, `does not belong to \`${zone}\``);
       else if (!(isNum(within) && within > 0)) val.err(`${here}/within`, "expected a positive number");
     }
   }
@@ -257,7 +260,7 @@ function isAttachPosText(s: string): boolean {
   return st.kind === "opening" && st.attach?.span?.end === ATTACH_PROBE_HEAD.length + s.length;
 }
 const POS_SHAPE =
-  'expected a position as written after `at`: "40%", "1200", "center", "<mm> from start|end|<room>.<edge>", "<mm> from [face] start|end|<room>.<edge> to jamb" or "axis <label>"';
+  'expected a position as written after `at`: "40%", "1200", "center", "<mm> from start|end|<room>.<edge>", "<mm> from [face] start|end|<room>.<edge> to jamb", "<mm> from <opening-id>.start|end to jamb" or "axis <label>"';
 
 /** An optional number the emitter prints: finite when present (JSON cannot carry NaN, a caller can). */
 function optNum(v: unknown, path: string, val: Validator): void {
@@ -947,7 +950,7 @@ function validateOpening(o: unknown, path: string, val: Validator, inComponent: 
     if (!knownKind || (doorKind !== undefined && !knownDoor)) return;
     if (o.kind !== "door") val.ignore(`${path}/${key}`, key);
     else if (!inComponent && !DOOR_KIND_CLAUSES[(doorKind ?? "hinged") as DoorKind][key])
-      val.err(`${path}/${key}`, `only a sliding-family door has a \`${key}\` clause`);
+      val.err(`${path}/${key}`, `only a sliding-family door has ${an(`\`${key}\``)} clause`);
   };
   // The door value sets come from `DOOR_ENUMS` — the same table the parser, the
   // schema below and both `gen:*` generators read — so a JSON payload can never be
@@ -1055,6 +1058,13 @@ function validateFurniture(f: unknown, path: string, val: Validator, inComponent
     if ((zone === "left" || zone === "right") && f.clear_sides !== undefined)
       val.err(`${path}/${k}`, "cannot stand beside `clear_sides`, which is both sides");
   }
+  if (f.clear_corners !== undefined && typeof f.clear_corners !== "boolean")
+    val.err(`${path}/clear_corners`, "expected a boolean");
+  else if (
+    f.clear_corners === true &&
+    (f.clear_front === undefined || (f.clear_sides ?? f.clear_left ?? f.clear_right) === undefined)
+  )
+    val.err(`${path}/clear_corners`, "needs `clear_front` and `clear_sides`, `clear_left` or `clear_right`");
   clearAllow(f, path, val);
   if (f.rotate !== undefined) {
     const at = `${path}/rotate`;

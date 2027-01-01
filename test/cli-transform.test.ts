@@ -3,9 +3,10 @@
 import { existsSync, readFileSync, readdirSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { scaleSource } from "../src/cli/transform.js";
+import { scaleSource, type TransformDraft } from "../src/cli/transform.js";
+import { impactOf } from "../src/impact.js";
 import { sha256Hex } from "../src/cli/source-hash.js";
-import { compile } from "../src/index.js";
+import { compile, parse } from "../src/index.js";
 import { runArch } from "./helpers/cli.js";
 import { mkTmp } from "./helpers/tmp.js";
 
@@ -53,6 +54,43 @@ beforeEach(() => {
 });
 
 const json = (stdout: string): Record<string, any> => JSON.parse(stdout);
+/** Replay only the reported edits. Independently compare the original and final declaration spans. */
+function checkEdits(before: string, result: Pick<TransformDraft, "changes" | "source" | "lets" | "numbers">): void {
+  const starts = [0, ...Array.from(before.matchAll(/\r\n?|\n/g), (m) => m.index! + m[0].length)];
+  let end = 0;
+  let replay = "";
+  for (const { line, col, from, to } of result.changes) {
+    const start = starts[line - 1]! + col - 1;
+    expect(start).toBeGreaterThanOrEqual(end);
+    expect(before.slice(start, start + from.length)).toBe(from);
+    expect(to).not.toBe(from);
+    replay += before.slice(end, start) + to;
+    end = start + from.length;
+  }
+  expect(replay + before.slice(end)).toBe(result.source);
+  expect(result.numbers.scaled).toBe(result.changes.length);
+
+  const declarations = (text: string) => {
+    const { plan, diagnostics } = parse(text);
+    expect(diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    if (!plan) throw new Error("Missing plan");
+    const found: Array<{ name: string; text: string }> = [];
+    const visit = (body: typeof plan.body) => {
+      for (const s of body) {
+        if (s.kind === "zone") visit(s.body);
+        if (s.kind === "let") found.push({ name: s.name, text: text.slice(s.span!.start, s.span!.end) });
+      }
+    };
+    visit(plan.body);
+    return found;
+  };
+  const a = declarations(before);
+  const b = declarations(result.source);
+  expect(b.map((s) => s.name)).toEqual(a.map((s) => s.name));
+  const changed = a.filter((s, i) => s.text !== b[i]!.text).map((s) => s.name);
+  expect(result.lets.scaled).toEqual([...new Set(changed)].sort());
+}
+
 /** A text with every number replaced by one mark: what a scaling must not touch. */
 const frame = (text: string): string => text.replaceAll(/\d+(?:\.\d+)?/g, "#");
 /** Wrap statements in a plan with no grid. */
@@ -188,6 +226,11 @@ describe("arch transform --scale: which numbers scale", () => {
       "  furniture bed at (1000, 2000) size 900x2000 clear left 700 clear right 600",
       "  furniture bed at (500, 1000) size 900x2000 clear left 700 clear right 600",
     ],
+    [
+      "furniture: clear corners stay",
+      "  furniture bed at (1000, 2000) size 900x2000 clear front 700 clear sides 600 clear corners rotate 180",
+      "  furniture bed at (500, 1000) size 900x2000 clear front 700 clear sides 600 clear corners rotate 180",
+    ],
     ["column: size stays", "  column at (3000, 3000) size 300x300", "  column at (1500, 1500) size 300x300"],
     [
       "stair: footprint stays",
@@ -307,8 +350,89 @@ describe("arch transform --scale: names and expressions", () => {
     expect(out.lets).toEqual({ scaled: ["W"], fixed: [], unread: [], follows: ["A", "D", "X"] });
     const human = await runArch(["transform", file, "--scale", "2", "--dry-run"]);
     expect(human.status).toBe(0);
-    expect(human.stderr).toContain("let following the scale with no number rewritten: A, D, X");
+    expect(human.stderr).toContain("let following the scale with no number rewritten in its declaration: A, D, X");
     expect(readFileSync(file, "utf8")).toBe(expected);
+  });
+
+  it("distinguishes a reassignment from a rewrite in the let declaration", async () => {
+    const source = plan(`  let x = 0
+  while x < 9000 {
+    room at (x,0) size 3000x3000
+    x = x + 3000
+  }`);
+    writeFileSync(file, source);
+    const args = ["transform", file, "--scale", "2", "--dry-run"];
+    const preview = await runArch([...args, "--json"]);
+    expect(preview.status).toBe(0);
+    const out = JSON.parse(preview.stdout);
+    expect(out.source).toBe(source.replace("9000", "18000").replaceAll("3000", "6000"));
+    expect(out.lets).toEqual({ scaled: [], fixed: [], unread: [], follows: ["x"] });
+    checkEdits(source, out);
+    const human = await runArch(args);
+    expect(human.status).toBe(0);
+    expect(human.stderr).toContain("let following the scale with no number rewritten in its declaration: x\n");
+    expect(readFileSync(file, "utf8")).toBe(source);
+  });
+
+  it("reports each edited function and zone binding once, in JSON and on stderr", async () => {
+    const source = plan(`  # 200 and 3000 stay in this comment
+  let plus(n) = n + 200 + 50
+  zone core "中区" {
+    zone inner {
+      let W = 3000
+      let alias = W
+      let same(x) = x + 0
+      let spare = 42
+      let wallSize(t) = t + 20
+      room id=r at (0,0) size plus(alias) x same(W) label ""
+      walls from rooms exterior wallSize(180) partition 100
+    }
+  }`).replaceAll("\n", "\r\n");
+    writeFileSync(file, source);
+    const args = ["transform", file, "--scale", "2"];
+    const preview = await runArch([...args, "--dry-run"]);
+    expect(preview.status).toBe(0);
+    expect(preview.stderr).toContain("let scaled where written: W, plus\n");
+    expect(readFileSync(file, "utf8")).toBe(source);
+    const write = await runArch([...args, "--json"]);
+    expect(write.status).toBe(0);
+    const out = JSON.parse(write.stdout);
+    expect(out.lets).toEqual({
+      scaled: ["W", "plus"],
+      fixed: ["wallSize"],
+      follows: ["alias", "same"],
+      unread: ["spare"],
+    });
+    expect(out.source).toBe(source.replace("n + 200 + 50", "n + 400 + 100").replace("W = 3000", "W = 6000"));
+    expect(readFileSync(file, "utf8")).toBe(out.source);
+    checkEdits(source, out);
+    expect(compile(out.source).errors).toEqual([]);
+  });
+
+  it("accounts for the whole rewrite across scopes, rounding and unchanged text", () => {
+    const sources = [
+      H2,
+      plan(""),
+      plan(`  zone z { let f(x) = x + 10.5 }
+  let W = 3000
+  room at (0,0) size f(W) x 2000 label "3000"`),
+      plan(`  let W = 0
+  component bay() { zone z { let W = 3000
+    room at (0,0) size W x 4000 } }
+  place bay() as a at (6000,2000) rotate 90 mirror x
+  place bay() as b at (12000,2000)`),
+      plan(`  let W = 0
+  level 1 { room at (0,0) size 4000x2000 }
+  level 2 { zone z { let W = 3000
+    room at (0,0) size W x 2000 } }`),
+    ];
+    for (const source of sources) {
+      for (const factor of ["2", "1.000001"]) {
+        const result = scaleSource(source, factor);
+        if (!result.ok) throw new Error(result.error);
+        checkEdits(source, result);
+      }
+    }
   });
 
   it("keeps a loop's edit separate from a top-level let of the same name", async () => {
@@ -320,10 +444,11 @@ describe("arch transform --scale: names and expressions", () => {
     writeFileSync(file, source);
     const run = await runArch(["transform", file, "--scale", "2", "--dry-run", "--json"]);
     expect(run.status).toBe(0);
-    const out = json(run.stdout);
+    const out = JSON.parse(run.stdout);
     expect(out).toMatchObject({ changed: true, wrote: false });
     expect(out.lets).toEqual({ scaled: [], fixed: [], unread: ["W"], follows: [] });
     expect(out.source).toContain("let W = 6000");
+    checkEdits(source, out);
     expect(readFileSync(file, "utf8")).toBe(source);
   });
 
@@ -385,6 +510,9 @@ describe("arch transform --scale: names and expressions", () => {
       for (const body of [
         `wall id=w exterior thickness 200 { (0,0) (4000,0) } wall partition thickness 100 { (4000,0) (4000,3000) }\n${win.replace("a.top", "w")}`,
         `${rooms}\n${win}`,
+        face
+          ? `${rooms} window id=w on a.top at 1250 from end width 1200\nwindow on a.top at 400 from w.start to jamb width 800`
+          : `${rooms} door id=d on a.top at 1350 from start width 800\nwindow on a.top at 400 from d.end to jamb width 1200`,
         `${rooms}\nopening between a and b at 800 from ${face}a.top to jamb width 800`,
         `component flat() { ${rooms}\ndoor between a and b at 800 from ${face}start to jamb width 800 } place flat() as f at (0,0)`,
       ]) {
@@ -585,6 +713,60 @@ describe("arch transform --scale: rounding", () => {
   });
 });
 
+describe("arch transform: a report that lists a row for each pair", () => {
+  const rooms = Array.from(
+    { length: 60 },
+    (_, i) =>
+      `  room id=r${i} at (${i * 4000},0) size 4000x3000\n  door on r${i}.top at 700 from start width 900\n` +
+      `  furniture sofa at (${100 + i * 50},1000) size 2000x900`,
+  ).join("\n");
+  const sofas = (n: number, step: number) =>
+    plan(
+      `  room at (0,0) size 60000x40000 label "Hall"\n  for i in 0..${n} { furniture sofa at (5000 + i*${step}, 5000) size 2000x900 }`,
+    );
+  // [what, the plan, the factor, the rows left out of each list]
+  it.each<[string, string, string, number | undefined, number | undefined]>([
+    ["pairs that part", sofas(20, 100), "10", undefined, 121],
+    ["pairs that meet", sofas(20, 2000), "0.05", 140, undefined],
+    ["errors, and a refusal", plan(`  walls from rooms exterior 200 partition 100\n${rooms}`), "0.5", 10, 1594],
+  ])("lists 50 of %s and counts the rest", { timeout: 60_000 }, async (_what, source, k, broke, healed) => {
+    const draft = scaleSource(source, k);
+    if (!draft.ok) throw new Error(draft.error);
+    writeFileSync(file, source);
+    // The comparison `transform` makes: a plan that scaled is compared as the old one times the factor.
+    const all = impactOf(source, draft.source, {
+      numbersOnly: compile(draft.source).diagnostics.every((d) => d.severity !== "error"),
+    });
+    const run = ["transform", file, "--scale", k, "--dry-run"];
+    const { impact } = json((await runArch([...run, "--json"])).stdout);
+    for (const [key, title, more] of [
+      ["broke", "Broke", broke],
+      ["healed", "Healed", healed],
+    ] as const) {
+      const rows = all.diagnostics[key];
+      expect(all.summary).not.toContain(`  and ${more} more`);
+      const errorsFirst = [
+        ...rows.filter((d) => d.severity === "error"),
+        ...rows.filter((d) => d.severity !== "error"),
+      ];
+      expect(impact.diagnostics[key]).toEqual(more === undefined ? rows : errorsFirst.slice(0, 50));
+      expect(impact.diagnostics[`${key}_omitted`]).toBe(more);
+      if (more === undefined) continue;
+      expect(rows).toHaveLength(50 + more);
+      const at = impact.summary.indexOf(`${title} (${rows.length}):`);
+      expect(at).toBeGreaterThan(-1);
+      for (const [i, d] of impact.diagnostics[key].entries())
+        expect(impact.summary[at + 1 + i]).toContain(`: ${d.message}`);
+      expect(impact.summary[at + 51]).toBe(`  and ${more} more`);
+      expect(impact.summary[at + 52]).toMatch(/^\S/);
+      // The text a person reads: the rows once, then the count.
+      const said = (await runArch(run)).stderr;
+      if (key === "broke" || all.ok) expect(said).toContain(`  and ${more} more\n`);
+      if (!all.ok && key === "broke") expect(said).toContain(`(${rows.length} errors)`);
+    }
+  });
+});
+
 describe("arch transform: the write boundary", () => {
   const ARGS = ["--scale", "0.9"];
 
@@ -683,6 +865,7 @@ describe("arch transform --scale over the examples", () => {
     expect(refused[f]).toBeUndefined();
     expect([f, r.numbers.rounded]).toEqual([f, 0]);
     expect([f, frame(r.source)]).toEqual([f, frame(source)]);
+    checkEdits(source, r);
     expect(scaleSource(source, "2")).toEqual(r);
   });
 });

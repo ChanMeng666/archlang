@@ -35,7 +35,7 @@ for diagnostics. The full list of changes, version by version, is in
 | An L-shaped void with a railing | 1.55.0 | [Railed voids](#railed-voids) |
 | An OpenPlan3D plan read as `.arch` | 1.55.0 | [Import a plan](import.md#check-an-openplan3d-plan) |
 | A rewrite refused when the file changed underneath | 1.55.0 | [Change one room](edit-one-room.md#make-the-assistant-do-it-this-way) |
-| Sliders on a plan's numbers, in the playground | 1.56.0 | [Playground knobs](#playground-knobs) |
+| Sliders on a plan's numbers, in the playground | 1.56.0 | [Playground sliders](#playground-sliders) |
 | The review sheet's rings over the playground's drawing | 1.56.0 | [Playground checks](#playground-checks) |
 | The 3D preview beside its plan | 1.57.0 | [Plan and 3D preview](#plan-and-3d-preview) |
 | Winders on a quarter-turn landing | 1.58.0 | [Winders](#winders) |
@@ -452,7 +452,7 @@ plan "A small store" {
 }
 ```
 
-"Abstellraum" comes out at 2 mm, beside the door's swing. Write `Abstell- raum` and it breaks at the space; a word is never split on its own. A pinned `label … at (x,y)` keeps its size. A label that clears at no height is reported by `W_ANNOTATION_OVERLAP`, and no leader line is drawn. 2 mm is the size of furniture labels, the smallest lettering the sheet draws, and it is this drawing's own rule, no standard's minimum. Without `paper`, the steps end at that drawing's furniture-label size.
+"Abstellraum" comes out at 2 mm, beside the door's swing. Write `Abstell- raum` and it breaks at the space; a word is never split on its own. A pinned `label … at (x,y)` keeps its size. Later versions then look for a clear place in the next room and join the label to its own with a [leader](language-reference.md#room); a label with no such place is reported by `W_ANNOTATION_OVERLAP`. 2 mm is the size of furniture labels, the smallest lettering the sheet draws, and it is this drawing's own rule, no standard's minimum. Without `paper`, the steps end at that drawing's furniture-label size.
 
 Widths are now read character by character, in place of one figure for every letter: the wider of Roboto, which the PNG and the PDF draw, and Helvetica Bold, which a browser reaches for an SVG's room name. `WC` reads 0.83 of its size per character and "Utility" 0.4, so `W_ANNOTATION_OVERLAP` can report a name it used to pass, and drop one it used to report. This is an estimate covering those two faces, not a promise for every font.
 
@@ -621,7 +621,7 @@ plan "Railed well" {
 
 A rectangle names its sides instead, as a balcony does: `void at (5000,2000) size 2000x3000 rail top left`. The outline is one dashed line with a cross in each cell of the grid the ring's corners make (three for an L), and the walk, the stair checks and `finish` read the hole as those cells. The railing is a drawing: it has no height, and a void with no `rail` draws none. See [Void](language-reference.md#void--a-hole-in-the-floor-v129).
 
-## Playground knobs
+## Playground sliders
 
 In the [playground](https://playground.archlang.uk/), a top-level `let` can get a slider for a positive number literal, bare or in mm, cm or m. Declare it once and leave it unassigned. The slider depends on the literal and its name.
 

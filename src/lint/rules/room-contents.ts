@@ -7,6 +7,7 @@
  * an unclassified room shows, not a guess in these rules). None reads `site` or any other storey.
  */
 
+import { an } from "../../article.js";
 import { firstFloor, openingReach } from "../../analyze/connectors.js";
 import { pointInRoomBox, pointOnRoomEdge, roomRing } from "../../analyze.js";
 import { rectOf } from "../../analyze/size-rect.js";
@@ -94,7 +95,53 @@ function outsideWallsAlong(ctx: LintContext, r: RRoom): string[] {
   const ring = roomRing(box);
   const floors = [...ctx.roomRects.values()];
   const farthest = ctx.wallSegs.reduce((d, s) => Math.max(d, s.thickness + 1), OUTSIDE_PROBE_MM);
-  const out: string[] = [];
+  const out = new Set<string>();
+  const bays = new Map<WallSegment, boolean | undefined>();
+  const tol = ctx.rules.tolMm;
+
+  function canGlaze(at: Point, chord: Point, dir: Point, depth: number, s: WallSegment) {
+    const end = depth + s.thickness / 2 + 1;
+    if (firstFloor(chord, dir, ctx.roomRects, 0, end, box, charge).distance <= end) return false;
+    // A wall across the mouth closes the bay even if the longer
+    // probe lands on the room's floor beyond it.
+    charge(ctx.wallSegs.length);
+    if (ctx.wallSegs.some((g) => g !== s && distPointToWallSegment(chord, g) <= g.thickness / 2)) return false;
+    const w = { at, width: s.thickness < 2 * tol ? segmentLength(s) : 0, host: s };
+    if (s.thickness < 2 * tol) {
+      // An edge near the window takes priority over the chord in describe().
+      charge(floors.length);
+      for (const other of floors) {
+        charge(other.poly?.length ?? 4);
+        if (pointOnRoomEdge(at, other, tol)) return other === box;
+      }
+    }
+    return arcWindowRoom(w, ctx.roomRects, tol, ctx.wallSegs) === r.id;
+  }
+
+  // A short arc's ends may be within ordinary reach while the window
+  // itself is outside it. Decide a deep bay at the mouth, even when
+  // an extra vertex divides that edge. Other walls keep their samples.
+  function thinBay(s: WallSegment): boolean | undefined {
+    if (!s.arc) return;
+    const chord = { x: (s.a.x + s.b.x) / 2, y: (s.a.y + s.b.y) / 2 };
+    const at = arcPointAt(s.arc, 0.5);
+    const d = sub(at, chord);
+    const depth = Math.hypot(d.x, d.y);
+    if (depth <= tol) return;
+    const dir = { x: d.x / depth, y: d.y / depth };
+    charge(2 * ring.length);
+    const along = ring.some((a, i) => {
+      const b = ring[(i + 1) % ring.length]!;
+      return distPointToSegment(chord, a, b) <= VERTEX_EPS && Math.abs(dot2(dir, sub(b, a))) <= VERTEX_EPS;
+    });
+    // An inward bow or an arc shared across rooms can still take a
+    // window near an end. Leave those to the ordinary samples below.
+    if (!along || pointInRoomBox({ x: chord.x + dir.x, y: chord.y + dir.y }, box)) return;
+    charge(2 * ring.length);
+    if (!pointOnRoomEdge(s.a, box, VERTEX_EPS) || !pointOnRoomEdge(s.b, box, VERTEX_EPS)) return;
+    return canGlaze(at, chord, dir, depth, s);
+  }
+
   for (let i = 0; i < ring.length; i++) {
     const a = ring[i]!;
     const b = ring[(i + 1) % ring.length]!;
@@ -108,9 +155,23 @@ function outsideWallsAlong(ctx: LintContext, r: RRoom): string[] {
       if (floors.some((other) => pointInRoomBox(probe, other))) continue;
       let gap: number | undefined;
       for (const s of ctx.wallSegs) {
-        if (s.category !== "exterior" || out.includes(s.wallId)) continue;
+        if (s.category !== "exterior" || out.has(s.wallId)) continue;
+        if (s.arc && s.thickness < 2 * tol) {
+          if (!bays.has(s)) {
+            charge(1);
+            bays.set(s, thinBay(s));
+          }
+          const bay = bays.get(s);
+          if (bay !== undefined) {
+            if (bay) {
+              // Include the authored-id lookup and its text in the hint.
+              charge(ctx.ir.walls.length + s.wallId.length + 1);
+              out.add(s.wallId);
+            }
+            continue;
+          }
+        }
         const distance = distPointToWallSegment(p, s);
-        const tol = ctx.rules.tolMm;
         // A perpendicular return near an endpoint cannot take this window.
         // At a deep bay even the closest tangent can point across the
         // edge, especially if an extra vertex splits the chord.
@@ -124,16 +185,7 @@ function outsideWallsAlong(ctx: LintContext, r: RRoom): string[] {
           if (distPointToSegment(chord, a, b) > VERTEX_EPS || Math.abs(dot2(n, sub(s.a, s.b))) > VERTEX_EPS) continue;
           const at = arcPointAt(s.arc, 0.5);
           const depth = side * dot2(n, sub(at, chord));
-          if (depth <= 0) continue;
-          const end = depth + s.thickness / 2 + 1;
-          const dir = { x: side * n.x, y: side * n.y };
-          if (firstFloor(chord, dir, ctx.roomRects, 0, end, box, charge).distance <= end) continue;
-          // Even when the longer probe would land inside, a wall
-          // across the mouth of the bay rules it out.
-          charge(ctx.wallSegs.length);
-          if (ctx.wallSegs.some((g) => g !== s && distPointToWallSegment(chord, g) <= g.thickness / 2)) continue;
-          const w = { at, width: 0, host: s };
-          if (arcWindowRoom(w, ctx.roomRects, tol, ctx.wallSegs) === r.id) out.push(s.wallId);
+          if (depth > 0 && canGlaze(at, chord, { x: side * n.x, y: side * n.y }, depth, s)) out.add(s.wallId);
           continue;
         }
         if (s.thickness >= 2 * tol && pastWallEnd(p, s, tol)) continue;
@@ -143,11 +195,11 @@ function outsideWallsAlong(ctx: LintContext, r: RRoom): string[] {
           gap ??= firstFloor(p, { x: side * n.x, y: side * n.y }, ctx.roomRects, 0, farthest, box).distance;
           if (gap <= distance + s.thickness / 2 + 1) continue;
         }
-        out.push(s.wallId);
+        out.add(s.wallId);
       }
     }
   }
-  return out;
+  return [...out];
 }
 
 /**
@@ -866,7 +918,7 @@ export const tableNoSeat: LintRule = {
           }
         continue;
       }
-      const theTable = t.label ? `the ${spoken(t.category)} "${pieceName(t)}"` : `a ${spoken(t.category)}`;
+      const theTable = t.label ? `the ${spoken(t.category)} "${pieceName(t)}"` : an(spoken(t.category));
       // An auto id is never quoted: naming the table renumbers nothing, quoting `table_6` would
       // break the moment an earlier piece is named (ADR 0029 §6).
       const which =

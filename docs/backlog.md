@@ -199,8 +199,9 @@ file is a local-only render CI never installs. Bump the pin when a fixed Pillow 
 
 Root `overrides` carry three fixes that the parents' ranges do not reach. Drop each once its parent asks for
 a fixed version itself: `tinypool` 2 under `vitest` 3 (its `engines` leave out Node 18, but its code runs there:
-the Node 18 shards are the proof, and they run on a train or a push to `main`, not on an ordinary PR), `minimatch` 11 under `@vscode/vsce`, and `minimatch` 11 with `glob` 14 under
-`test-exclude` (nightly coverage, Node 22).
+the Node 18 shards verify this on same-repository `train/`, `release/` and `integration/` code PRs
+and on unproven code pushes to `main`), `minimatch` 11 under `@vscode/vsce`, and `minimatch` 11 with
+`glob` 14 under `test-exclude` (nightly coverage, Node 22).
 
 **A separate finding, not a vulnerability — RESOLVED 2026-09 by the hosting migration:**
 `docs-site/.vercel/.env.production.local` held a JWT. It was gitignored (by a `.vercel` line in
@@ -3105,8 +3106,12 @@ fault is the second kitchen; the taste budget margin is down to 1,002× (see 3.2
 ### SR.41 · RM9.37 residue (#1078) — `todo`
 
 Witness lines and the stretched page on skewed facades; the rotation step at 0°; curved sides read to the centreline
-bulge; probe-path undercounts on orthogonal plans; the SVG/PDF chrome fallback differs from stored chrome on 27 plans;
+bulge; the SVG/PDF chrome fallback differs from stored chrome on 27 plans;
 the near-axis trimmed mitre up to 1.25 mm; a single leaning wall reads h·tanθ short.
+
+~~The midpoint probe misses shallow steps in axis-aligned walls when the room outline follows
+the step~~ (fixed in RM9.706). The overall dimension can still fall short at a shallow projection
+with no room extending into it or at a shallow step in a sloping wall.
 
 ### SR.42 · BND.1 residue (#1081) — `todo`
 

@@ -64,7 +64,10 @@ export function addStatementIds(s: Statement, ids: Set<string>, axes?: Set<strin
     case "opening": {
       datumRoom(s.attach?.wall, ids);
       for (const pos of [s.attach?.pos, "between" in s ? s.between?.pos : undefined]) {
-        if (pos?.kind === "from" && "datum" in pos.from) datumRoom(pos.from.datum, ids);
+        if (pos?.kind === "from" && "datum" in pos.from) {
+          if (pos.jamb?.opening) ids.add(pos.jamb.opening);
+          else datumRoom(pos.from.datum, ids);
+        }
         if (pos?.kind === "axis") axes?.add(pos.label);
       }
       if ("between" in s && s.between) ids.add(s.between.a.id).add(s.between.b.id);

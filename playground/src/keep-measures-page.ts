@@ -3,7 +3,8 @@
  * source writes one or needs the sheet or ground renderer in the same chunk. The main page has both with
  * its compiler and does not use this module.
  */
-import { needsOpenings } from "./site-keeps-page.js";
+import { OPENING_FAILED } from "./opening-reader.js";
+import { mentionsJamb } from "./openings-page.js";
 import { lex, unreadKeeps } from "./compiler.js";
 import { siteKeepsNow } from "./site-keeps.js";
 
@@ -23,7 +24,7 @@ export const writesKeep = (source: string): boolean => /(?:\b|\d)keep\b/.test(so
 // Ground layers also include fences and retaining bands. An imported component
 // may draw any of them without spelling its keywords in the importing plan.
 export const needsSheetRenderers = (source: string): boolean =>
-  /(?:schedule|legend|notes|outdoor|fence|retaining|import)\b/.test(source) || needsOpenings(source);
+  /(?:schedule|legend|notes|outdoor|fence|retaining|import)\b/.test(source) || mentionsJamb(source);
 
 let loaded: Tools | undefined;
 let loading: Promise<KeepMeasures> | undefined;
@@ -32,7 +33,8 @@ let loading: Promise<KeepMeasures> | undefined;
 export const keepMeasuresNow = (): KeepMeasures | undefined => loaded?.KEEP_MEASURES;
 
 // A timeout can leave a keep unchecked, but must never produce a partial drawing.
-export const DRAWING_PENDING = new Error("Part of this drawing hasn't loaded yet. Reload the page to try again.");
+// Same notice, distinct identity: only an opening miss can request that reader.
+export const DRAWING_PENDING = new Error(OPENING_FAILED.message);
 function unavailable(): never {
   throw DRAWING_PENDING;
 }
@@ -75,8 +77,7 @@ export const pendingMeasures: KeepMeasures = {
   evaluateKeeps: unreadKeeps,
   evaluateStacked: unreadKeeps,
 };
-export const drawingPending = (error: unknown): error is Error =>
-  error === DRAWING_PENDING || (!!loaded && error === loaded.OPENING_FAILED);
+export const drawingPending = (error: unknown): error is Error => error === DRAWING_PENDING || error === OPENING_FAILED;
 
 /** The strip's words over a drawing whose keeps were not all checked. */
 export const KEEPS_NOT_CHECKED = "This plan's keeps were not checked.";

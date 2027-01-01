@@ -1,7 +1,11 @@
 /** release:ship refuses a PR the owner's yes and the review do not cover, and reads only the newest run of the workflow it waits for. */
 
-import { existsSync, readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { EventEmitter } from "node:events";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setImmediate, setTimeout as sleep } from "node:timers/promises";
+import { describe, expect, it, vi } from "vitest";
 import { SATELLITES } from "../scripts/release-prepare.js";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 import * as ship from "../scripts/release-ship.mjs";
@@ -342,17 +346,33 @@ describe("release:ship, the steps that write", () => {
     const steps: string[] = [];
     const report: string[] = [];
     const waits: string[] = [];
-    const run = () =>
-      ship.main(["7", "--sha", SHA, "--yes", WORDS], {
+    const errors: string[] = [];
+    const run = (entry = ship.main, overrides: object = {}, extra: string[] = []) =>
+      entry(["7", "--sha", SHA, "--yes", WORDS, ...extra], {
         ...io,
-        waitRun: (commit: string, path: string, minutes: number) => {
-          waits.push(`${commit} ${path} ${minutes}`);
-          return waitRun(commit, path, minutes, io);
+        error: (line: string) => errors.push(line),
+        sleep: async (_ms: number, signal: AbortSignal) => {
+          await new Promise<void>((resolve) => {
+            signal.addEventListener("abort", () => {
+              steps.push("polling stopped");
+              resolve();
+            });
+          });
         },
-        verify: async (name: string, _version: string, advise: (text: string) => void) => {
+        waitRun: (commit: string, path: string, minutes: number, polling = io) => {
+          waits.push(`${commit} ${path} ${minutes}`);
+          return waitRun(commit, path, minutes, polling);
+        },
+        verify: async (
+          name: string,
+          _version: string,
+          advise: (text: string) => void,
+          missing: (name: string) => void,
+        ) => {
           steps.push(`verify ${name}`);
           if (over.missingBundle) advise("gh run rerun --job <id>");
-          return !over.missingBundle;
+          if (typeof over.missingStore === "string") missing(over.missingStore);
+          return !over.missingBundle && !over.missingStore;
         },
         clawhub: (args: string[]) => {
           if (args[0] === "inspect") steps.push("inspect");
@@ -369,9 +389,419 @@ describe("release:ship, the steps that write", () => {
           return { ok: true, note: "OpenAI ZIP ready" };
         },
         report: (line: string) => report.push(line),
+        ...overrides,
       });
-    return { run, writes, steps, report, waits };
+    return { run, writes, steps, report, waits, errors, gh: io.gh };
   }
+
+  const publishRuns = (npm: string, stores: string | null) => [
+    [ciRun(1, "success"), ciRun(2, npm, "release.yml"), ciRun(3, stores, "publish-openvsx.yml")],
+  ];
+
+  it.each(["Open VSX", "VS Code Marketplace"])(
+    "finishes the other steps and reports a missing %s",
+    async (store) => {
+      const r = release({ runs: publishRuns("success", "failure"), missingStore: `${store} 1.4.0` });
+      expect(await r.run(ship.cli)).toBe(1);
+      expect(r.errors).toEqual(["release-ship: a channel or step above is not done"]);
+      expect(r.steps).toEqual([
+        "verify v1.76.0",
+        "inspect",
+        "stage v1.76.0",
+        'skill publish "staged" --slug archlang --name ArchLang --version 1.76.0',
+        `ZIP ${MERGE}`,
+      ]);
+      const summary = r.report.join("\n");
+      expect(summary).toContain(`Missing: ${store} 1.4.0`);
+      expect(summary).not.toContain("Both stores already serve the new version");
+      expect(summary).toContain("publish-openvsx.yml failed: run/3");
+      expect(summary).toContain("gh run rerun 3 --failed");
+      expect(summary).toContain("same release:ship command");
+      expect(summary).toContain("ClawHub: 1.76.0 submitted");
+      expect(summary).toContain("Upload the ZIP");
+    },
+    5_000,
+  );
+
+  it("requires a green store run even if read-back succeeds, then resumes without publishing twice", async () => {
+    const state = { tags: [tag], npm: "1.76.0", runs: publishRuns("success", "failure") };
+    const failed = release(state, "1.76.0");
+    await expect(failed.run()).rejects.toThrow(/not done/);
+    expect(failed.report.join("\n")).toContain("gh run rerun 3 --failed");
+    expect(failed.report.join("\n")).not.toContain("Missing:");
+    expect(failed.report.join("\n")).toContain("Both stores already serve the new version.");
+    const resumed = release({ ...state, runs: publishRuns("success", "success") }, "1.76.0");
+    expect(await resumed.run(ship.cli)).toBe(0);
+    expect(resumed.errors).toEqual([]);
+    expect(resumed.writes).toEqual([]);
+    expect(resumed.steps).toEqual(["verify v1.76.0", "inspect", `ZIP ${MERGE}`]);
+    expect(resumed.report.join("\n")).not.toMatch(/failed|rerun|Missing:/);
+  }, 5_000);
+
+  it.each(["success", "failure"])(
+    "stops at release.yml failure with store result %s",
+    async (stores) => {
+      const r = release({ tags: [tag], runs: publishRuns("failure", stores) });
+      await expect(r.run()).rejects.toThrow(/^release\.yml failed: run\/2\n +gh run rerun 2 --failed/);
+      expect([r.writes, r.steps]).toEqual([[], []]);
+      expect(r.report).toEqual(stores === "failure" ? ["publish-openvsx.yml failed: run/3"] : []);
+    },
+    5_000,
+  );
+
+  it("reports only the failed release when it cancels the store timer", async () => {
+    const r = release({ tags: [tag], runs: publishRuns("failure", null) });
+    const timer = vi.fn((ms: number, signal: AbortSignal) => sleep(ms, undefined, { signal }));
+    expect(await r.run(ship.cli, { sleep: timer })).toBe(1);
+    await setImmediate(); // The cancelled timer can reject after cli returns.
+    expect(timer).toHaveBeenCalledOnce();
+    expect(timer.mock.calls[0]![1].aborted).toBe(true);
+    expect(r.errors).toEqual([expect.stringContaining("release.yml failed: run/2")]);
+    expect([r.writes, r.steps, r.report]).toEqual([[], [], []]);
+  }, 5_000);
+
+  it("still reports a separate store error after stopping the poll", async () => {
+    const r = release({ tags: [tag], runs: publishRuns("failure", null) });
+    const fail = (_ms: number, signal: AbortSignal) =>
+      new Promise<void>((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(new Error("separate store failure")));
+      });
+    expect(await r.run(ship.cli, { sleep: fail })).toBe(1);
+    await setImmediate();
+    expect(r.report).toEqual(["separate store failure"]);
+  }, 5_000);
+
+  const pluginZip = "archlang-plugin-1.76.0.zip";
+  async function fetchZip(out: string | undefined, extract: (file: string) => void, stores = "success") {
+    const r = release({ tags: [tag], runs: publishRuns("success", stores) }, "1.76.0");
+    let command: string[] = [];
+    const gh = (args: string[]) => {
+      if (args[0] !== "run") return r.gh(args);
+      command = args;
+      extract(join(args.at(-1)!, pluginZip));
+      return "";
+    };
+    const extra = out === undefined ? [] : ["--out", out];
+    const status = await r.run(ship.cli, { gh, openaiZip: ship.openaiZip }, extra);
+    expect(command.slice(0, -1)).toEqual([
+      "run",
+      "download",
+      "2",
+      "-R",
+      "ChanMeng666/archlang",
+      "-n",
+      "openai-plugin",
+      "-D",
+    ]);
+    return { status, download: command.at(-1)!, summary: r.report.join("\n") };
+  }
+
+  it("cleans up the download and staging file when the ZIP destination is occupied", async () => {
+    const out = mkdtempSync(join(tmpdir(), "ship out-"));
+    const occupied = join(out, pluginZip);
+    mkdirSync(occupied);
+    writeFileSync(join(occupied, "keep"), "unrelated");
+    const result = await fetchZip(out, (file) => writeFileSync(file, "fresh", { flag: "wx" }));
+    expect(result.status).toBe(1);
+    expect(readFileSync(join(occupied, "keep"), "utf8")).toBe("unrelated");
+    expect(result.summary).toContain("npm run build:openai-plugin");
+    expect(result.summary).not.toMatch(/ZIP ready|Upload the ZIP/);
+    expect({ downloadLeft: existsSync(result.download), files: readdirSync(out) }).toEqual({
+      downloadLeft: false,
+      files: [pluginZip],
+    });
+  }, 5_000);
+
+  it.each([
+    { signal: "SIGINT", rejects: true },
+    { signal: "SIGTERM", rejects: true },
+    { signal: "SIGINT", rejects: false },
+    { signal: "SIGTERM", rejects: false },
+  ])(
+    "discards the partial ZIP on $signal (child rejects = $rejects)",
+    async ({ signal, rejects }) => {
+      const out = mkdtempSync(join(tmpdir(), "ship out-"));
+      const previous = join(out, pluginZip);
+      writeFileSync(previous, "previous");
+      const signals = new EventEmitter();
+      const kill = vi.fn();
+      const startDownload = (args: string[]) => {
+        writeFileSync(join(args.at(-1)!, pluginZip), "partial", { flag: "wx" });
+        const done = Promise.resolve().then(() => {
+          signals.emit(signal);
+          if (rejects) {
+            const error = new Error(`Command failed: gh ${args.join(" ")}`);
+            throw Object.assign(error, { signal, stderr: "killed" });
+          }
+        });
+        return Object.assign(done, { child: { kill } });
+      };
+      const r = release({ tags: [tag] }, "1.76.0");
+      expect(await r.run(ship.cli, { signals, startDownload, openaiZip: ship.openaiZip }, ["--out", out])).toBe(1);
+      expect(kill).toHaveBeenCalledOnce();
+      expect(signals.eventNames()).toEqual([]);
+      expect(r.report.join("\n")).toContain("ZIP download interrupted");
+      expect(r.report.join("\n")).not.toMatch(/ZIP ready|Upload the ZIP|Command failed|archlang-openai-|killed/);
+      expect(readdirSync(out)).toEqual([pluginZip]);
+      expect(readFileSync(previous, "utf8")).toBe("previous");
+    },
+    5_000,
+  );
+
+  it.each([
+    ["stderr", "artifact expired try again"],
+    ["path", "cannot write <download>"],
+    ["signal", "download terminated by signal"],
+    ["buffer", "download output exceeded the buffer limit"],
+  ])(
+    "keeps a rejected download on one line without the scratch path (%s)",
+    async (kind, detail) => {
+      const out = mkdtempSync(join(tmpdir(), "ship out-"));
+      const r = release({ tags: [tag] }, "1.76.0");
+      let scratch = "";
+      const startDownload = (args: string[]) => {
+        scratch = args.at(-1)!;
+        const error = new Error(`Command failed: gh ${args.join(" ")}\nprivate detail`);
+        const stderr = kind === "stderr" ? "  artifact expired\r\ntry again\n" : "";
+        return Promise.reject(
+          Object.assign(error, {
+            stderr: kind === "path" ? `cannot write ${scratch}` : stderr,
+            signal: kind === "signal" ? "SIGTERM" : null,
+            code: kind === "buffer" ? "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" : 1,
+          }),
+        );
+      };
+      expect(await r.run(ship.cli, { startDownload, openaiZip: ship.openaiZip }, ["--out", out])).toBe(1);
+      const output = [...r.report, ...r.errors].join("\n");
+      expect(scratch).not.toBe("");
+      expect(output).not.toContain(scratch);
+      expect(output).not.toMatch(/Command failed|private detail|Upload the ZIP/);
+      expect(output.split("\n")).toContain(
+        `- OpenAI: no new ZIP in --out (gh run download 2: ${detail}); build it from v1.76.0: npm run build:openai-plugin`,
+      );
+      expect(existsSync(scratch)).toBe(false);
+      expect(readdirSync(out)).toEqual([]);
+    },
+    5_000,
+  );
+
+  it.each([false, true])(
+    "removes a new --out only if still empty after failure (sibling = %s)",
+    async (sibling) => {
+      const out = join(mkdtempSync(join(tmpdir(), "ship out-")), "new");
+      const result = await fetchZip(out, (file) => {
+        writeFileSync(file, "partial", { flag: "wx" });
+        if (sibling) writeFileSync(join(out, "keep"), "unrelated");
+        throw new Error("download failed");
+      });
+      expect(result.status).toBe(1);
+      expect(existsSync(result.download)).toBe(false);
+      expect(existsSync(out)).toBe(sibling);
+      expect(result.summary).not.toContain("Could not clean up");
+      if (sibling) expect(readFileSync(join(out, "keep"), "utf8")).toBe("unrelated");
+    },
+    5_000,
+  );
+
+  it.each(["ETIMEDOUT", "ENOSPC"])(
+    "keeps the previous ZIP and unrelated files on %s",
+    async (code) => {
+      const out = mkdtempSync(join(tmpdir(), "ship 输出-"));
+      const other = ".archlang-openai-ABC123.zip";
+      writeFileSync(join(out, other), "unrelated");
+      writeFileSync(join(out, pluginZip), "previous");
+      const result = await fetchZip(out, (file) => {
+        writeFileSync(file, "partial", { flag: "wx" });
+        throw Object.assign(new Error(code), { code });
+      });
+      expect(result.status).toBe(1);
+      expect(result.summary).toContain(`no new ZIP in --out (${code})`);
+      expect(result.summary).not.toMatch(/ZIP ready|Upload the ZIP/);
+      expect(existsSync(result.download)).toBe(false);
+      expect(readdirSync(out).sort()).toEqual([other, pluginZip]);
+      expect(readFileSync(join(out, pluginZip), "utf8")).toBe("previous");
+      expect(readFileSync(join(out, other), "utf8")).toBe("unrelated");
+    },
+    5_000,
+  );
+
+  it("without --out keeps the reported ZIP and discards failed downloads", async () => {
+    const ready = await fetchZip(undefined, (file) => writeFileSync(file, "complete", { flag: "wx" }));
+    const path = join(ready.download, pluginZip);
+    expect(ready.status).toBe(0);
+    expect(ready.summary).toContain(`OpenAI ZIP ready at ${path} (`);
+    expect(ready.summary).toContain("Upload the ZIP");
+    const failed = await fetchZip(undefined, (file) => {
+      writeFileSync(file, "partial", { flag: "wx" });
+      throw new Error("download interrupted");
+    });
+    expect(failed.status).toBe(1);
+    expect(failed.summary).toContain("OpenAI: no ZIP (download interrupted)");
+    expect(failed.summary).not.toMatch(/ZIP ready|Upload the ZIP/);
+    expect(existsSync(failed.download)).toBe(false);
+    expect(readFileSync(path, "utf8")).toBe("complete");
+  }, 5_000);
+
+  it("resumes with --out by replacing only the downloaded plugin ZIP", async () => {
+    const out = mkdtempSync(join(tmpdir(), "ship out-"));
+    const file = pluginZip;
+    const other = join(out, "archlang-plugin-1.75.0.zip");
+    writeFileSync(other, "keep");
+    const download = async (stores: string, content: string) => {
+      const result = await fetchZip(
+        out,
+        (path) => {
+          // gh run download opens the destination exclusively.
+          writeFileSync(path, content, { flag: "wx" });
+          if (content === "partial") throw new Error("download interrupted");
+        },
+        stores,
+      );
+      if (content !== "partial") expect(result.summary).toContain(`OpenAI ZIP ready at ${join(out, file)} (`);
+      expect(existsSync(result.download)).toBe(false);
+      expect(readdirSync(out).sort()).toEqual(["archlang-plugin-1.75.0.zip", file]);
+      return result.status;
+    };
+    expect(await download("failure", "first")).toBe(1);
+    expect(readFileSync(join(out, file), "utf8")).toBe("first");
+    expect(await download("success", "second")).toBe(0);
+    expect(readFileSync(join(out, file), "utf8")).toBe("second");
+    expect(await download("success", "partial")).toBe(1);
+    expect(readFileSync(join(out, file), "utf8")).toBe("second");
+    expect(readFileSync(other, "utf8")).toBe("keep");
+  }, 5_000);
+
+  it("reports the failed store run before read-back can throw", async () => {
+    const r = release({ tags: [tag], runs: publishRuns("success", "failure") });
+    await expect(
+      r.run(ship.main, {
+        verify: ship.verify,
+        channels: () => {
+          expect(r.report).toEqual(["publish-openvsx.yml failed: run/3"]);
+          throw new Error("manifest read failed (502)");
+        },
+      }),
+    ).rejects.toThrow("manifest read failed (502)");
+    expect(r.report.join("\n")).not.toContain("rerun");
+  }, 5_000);
+
+  it("keeps the store link and ZIP fallback when the ZIP run lookup fails", async () => {
+    const r = release({ tags: [tag], runs: publishRuns("success", "failure") });
+    let readingZip = false;
+    const gh = (args: string[]) => {
+      if (readingZip && args.at(-1)?.includes("/actions/runs")) throw new Error("502 reading runs");
+      return r.gh(args);
+    };
+    const verify = async () => {
+      readingZip = true;
+      return true;
+    };
+    expect(await r.run(ship.cli, { gh, verify, openaiZip: ship.openaiZip })).toBe(1);
+    const summary = r.report.join("\n");
+    expect(summary).toContain("publish-openvsx.yml failed: run/3");
+    expect(summary).toContain("OpenAI: no ZIP (502 reading runs)");
+    expect(summary).toContain("npm run build:openai-plugin");
+    expect(summary).not.toContain("Upload the ZIP");
+  }, 5_000);
+
+  it("checks for a new hold after ClawHub and ZIP before either retry hint", async () => {
+    const comments = [[review()]];
+    const r = release({ tags: [tag], comments, runs: publishRuns("success", "failure"), missingBundle: true });
+    const openaiZip = () => {
+      comments[0] = held;
+      return { ok: true, note: "OpenAI ZIP ready" };
+    };
+    expect(await r.run(ship.cli, { openaiZip })).toBe(1);
+    const summary = [...r.report, ...r.errors].join("\n");
+    expect(summary).toContain("ClawHub: 1.76.0 submitted");
+    expect(summary).toContain("Review hold after tagging");
+    expect(summary).toContain("Do not upload");
+    expect(summary).not.toMatch(/No new ClawHub|gh run rerun|--failed|Upload the ZIP|same release:ship command/);
+  }, 5_000);
+
+  it.each([true, false])(
+    "explains store timeouts with a previously observed run: %s",
+    async (seen) => {
+      const pending = ciRun(3, null, "publish-openvsx.yml");
+      const runs = [[ciRun(1, "success")], [ciRun(2, "success", "release.yml")], seen ? [pending] : [], []];
+      const r = release({ tags: [tag], runs });
+      vi.useFakeTimers();
+      try {
+        const sleep = async () => vi.advanceTimersByTime(31 * 60_000);
+        expect(await r.run(ship.cli, { sleep })).toBe(1);
+      } finally {
+        vi.useRealTimers();
+      }
+      const summary = r.report.join("\n");
+      expect(summary).toContain("publish-openvsx.yml: still waiting");
+      if (seen) {
+        expect(summary).toContain("run/3");
+        expect(summary).not.toContain("did not start");
+      } else {
+        expect(summary).toContain("Check why publish-openvsx.yml did not start");
+        expect(summary).not.toContain("run/3");
+      }
+      expect(summary).not.toMatch(/gh run rerun|--failed/);
+      expect(r.steps).toContain(`ZIP ${MERGE}`);
+    },
+    5_000,
+  );
+
+  it.each(["Open VSX 1.4.0", "jsDelivr 1.76.0"])(
+    "reports real channel probe failures for %s",
+    async (missingName) => {
+      const names = [...PACKAGES, "GitHub Release", "VS Code Marketplace 1.4.0", "Open VSX 1.4.0", "jsDelivr 1.76.0"];
+      const checks = names.map((name) => [name, async () => name !== missingName]);
+      const r = release({ tags: [tag], runs: publishRuns("success", "failure") });
+      vi.useFakeTimers();
+      try {
+        const sleep = async () => vi.advanceTimersByTime(11 * 60_000);
+        expect(await r.run(ship.cli, { verify: ship.verify, channels: () => checks, sleep })).toBe(1);
+      } finally {
+        vi.useRealTimers();
+      }
+      const summary = r.report.join("\n");
+      expect(summary).toContain(`Missing: ${missingName}`);
+      expect(summary.includes("Both stores already serve the new version")).toBe(missingName.startsWith("jsDelivr"));
+    },
+    5_000,
+  );
+
+  it("keeps the release.yml recovery step in the release checklist", () => {
+    const checklist = readFileSync(new URL("../.claude/commands/release-check.md", import.meta.url), "utf8");
+    const section = checklist.slice(checklist.indexOf("## After the tag"), checklist.indexOf("- **Tag the moment"));
+    expect(section.replaceAll(/\s+/g, " ")).toContain(
+      "`release.yml` failure stops it. With approval, fix or rerun the failed steps and repeat `release:ship` unchanged.",
+    );
+  });
+
+  it("stops polling a pending store run when release.yml fails", async () => {
+    const runs = [
+      [ciRun(1, "success")],
+      [ciRun(2, "failure", "release.yml")],
+      [ciRun(3, null, "publish-openvsx.yml")],
+      [ciRun(3, "success", "publish-openvsx.yml")],
+    ];
+    const r = release({ tags: [tag], runs });
+    await expect(r.run()).rejects.toThrow(/release\.yml failed: run\/2/);
+    expect(r.steps).toEqual(["polling stopped"]);
+  }, 5_000);
+
+  it("keeps failed jobs stopped on a held resume or loss of approval before ClawHub", async () => {
+    for (const comments of [[held], [[review()], held], [[review()], null]]) {
+      const alreadyHeld = comments[0] === held;
+      const r = release({ comments, tags: [tag], runs: publishRuns("success", "failure"), missingBundle: true });
+      expect(await r.run(ship.cli)).toBe(1);
+      expect(r.writes).toEqual([]);
+      expect(r.steps).toEqual(["verify v1.76.0", "inspect", ...(alreadyHeld ? [] : ["stage v1.76.0"]), `ZIP ${MERGE}`]);
+      const summary = [...r.report, ...r.errors].join("\n");
+      expect(summary).toContain("Review hold after tagging");
+      expect(summary).toContain("publish-openvsx.yml failed: run/3");
+      expect(summary).toContain("Leave failed jobs stopped");
+      expect(summary).toContain("Do not upload");
+      expect(summary).not.toMatch(/gh run rerun|--failed|Upload the ZIP|same release:ship command/);
+    }
+  }, 5_000);
 
   it("keeps a withdrawn release stopped up to the tag, including on resume with no matching tag", async () => {
     for (const over of [

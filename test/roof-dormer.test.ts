@@ -27,6 +27,9 @@ import {
   roofValleys,
 } from "../src/index.js";
 import { TURNS, turnedPlan } from "./helpers/turned-plan.js";
+import { checkDormerPreflight } from "./helpers/dormer-preflight.js";
+
+checkDormerPreflight();
 
 const tan = (deg: number): number => Math.tan((deg * Math.PI) / 180);
 const plan = (body: string): string => `plan "Dormer" {\n  units mm\n  ${body}\n}\n`;

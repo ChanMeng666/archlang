@@ -68,12 +68,7 @@ export type EgressEnd =
 
 /** Why {@link egressWalk} leaves a connector out. */
 export type EgressSkip =
-  | "ambiguous"
-  | "onto-unwalkable-ground"
-  | "onto-roof"
-  | "no-ground-drawn"
-  | "enclosure-not-read"
-  | "joins-nothing";
+  "ambiguous" | "onto-unwalkable-ground" | "onto-roof" | "no-ground-drawn" | "enclosure-not-read" | "joins-nothing";
 
 /** Is a point of a storey on a wall's body, and which region closed in by walls holds it (-1: none)? */
 export interface EnclosureReader {
@@ -97,7 +92,7 @@ const RUN_TOUCH_MM = 0.5;
  *
  * - a door or cased opening onto an `outdoor balcony` leads to that balcony on EVERY storey, one
  *   with a door from the ground included, unless the balcony is joined to the ground as a deck is
- *   ({@link roofDecks}: it writes `steps`, or it or a slab it touches in turn touches ground) or, on
+ *   ({@link roofDecks}: it, or a slab it touches in turn, touches ground, or a deck it touches writes `steps`) or, on
  *   a storey not entered from below, touches a deck (a deck there is ground);
  * - on a storey entered from below (`fromBelow`, `levelsEnteredFromBelow`), a door to the outside is a
  *   way out only where its own storey draws ground outside it: a walkable `outdoor` surface that is

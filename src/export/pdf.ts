@@ -139,6 +139,57 @@ function loopsPath(loops: PathLoop[]): string {
 const strokeColor = (paint: DashedPaint): string | null =>
   paint.width !== 0 && paint.stroke && paint.stroke !== "none" ? paint.stroke : null;
 
+/** PDFKit treats the last byte as blue. Split CSS alpha off before it reads the RGB channels. */
+function alphaHex(colour: string | null | undefined): { rgb: string; opacity: number } | undefined {
+  const hex = colour?.trim();
+  if (!hex || !/^#(?:[0-9a-f]{4}|[0-9a-f]{8})$/i.test(hex)) return;
+  const full = hex.length === 5 ? hex.replaceAll(/[0-9a-f]/gi, "$&$&") : hex;
+  return { rgb: full.slice(0, 7), opacity: Number.parseInt(full.slice(7), 16) / 255 };
+}
+
+/** Opacity persists in the PDF graphics state. Keep it local to this path, separately for each paint. */
+function paintPath(doc: any, fill: string | null, stroke: string | null): void {
+  const f = alphaHex(fill);
+  const s = alphaHex(stroke);
+  if (f || s) doc.save();
+  if (f) {
+    doc.fillOpacity(f.opacity);
+    fill = f.rgb;
+  }
+  if (s) {
+    doc.strokeOpacity(s.opacity);
+    stroke = s.rgb;
+  }
+  if (fill !== null && stroke !== null) doc.fillAndStroke(fill, stroke);
+  else if (fill !== null) doc.fill(fill);
+  else if (stroke !== null) doc.stroke(stroke);
+  else doc.addContent("n"); // End the path unpainted. stroke() would draw it in the last pen.
+  if (f || s) doc.restore();
+}
+
+/**
+ * Write each path straight before the operator that paints or clips it, after the state set in
+ * between. PDF allows no other operator there (ISO 32000-1, 8.2), but pdfkit writes a colour when
+ * it paints, and the callers here set pens and opacity on a path already begun. State never moves
+ * a path, since no caller changes the matrix between the two. Only a drawing that
+ * paints a colour with alpha digits is written this way: any other keeps its bytes.
+ */
+function holdPaths(doc: any): void {
+  const add = doc.addContent;
+  let path: string[] = [];
+  doc.addContent = (op: string): unknown => {
+    if (/ (?:[mlcv]|re)$|^h$/.test(op)) {
+      path.push(op);
+      return doc;
+    }
+    if (/^(?:[fBW]\*?|S|n)(?: n)?$/.test(op)) {
+      for (const p of path) add.call(doc, p);
+      path = [];
+    }
+    return add.call(doc, op);
+  };
+}
+
 /** Apply fill/stroke/width/dash to the path currently built on `doc`. */
 function applyPaint(doc: any, paint: DashedPaint, theme: Theme): void {
   const fill = fillColor(paint, theme);
@@ -153,10 +204,7 @@ function applyPaint(doc: any, paint: DashedPaint, theme: Theme): void {
   // Solid where a length prints as 0, as the SVG's `0 0` is (`theme { lineWeight 0 }`): pdfkit refuses one.
   if (dash?.every((d) => d >= 0.005)) doc.dash(dash.length > 2 ? [...dash] : dash[0], { space: dash[1] });
   else doc.undash();
-  if (fill && stroke) doc.fillAndStroke(fill, stroke);
-  else if (fill) doc.fill(fill);
-  else if (stroke) doc.stroke(stroke);
-  else doc.addContent("n"); // end the path unpainted: `stroke()` would draw it in the last pen
+  paintPath(doc, fill || null, stroke);
 }
 
 // ---------------------------------------------------------------------------
@@ -466,7 +514,8 @@ function drawPatterned(doc: any, node: SceneNode, paint: DashedPaint, theme: The
   if (cell === null) return false;
   // A pattern's colour must be one pdfkit can write, or `fill` throws; a theme colour it cannot
   // read (`rgb(…)`) keeps the stand-in, as every other fill of that colour does.
-  if (cell.ink !== null && !HEX_COLOUR.test(cell.ink)) return false;
+  const ink = alphaHex(cell.ink);
+  if (cell.ink !== null && !ink && !HEX_COLOUR.test(cell.ink)) return false;
   const ring = regionPath(prim.region);
   if (cell.base !== null) {
     doc.path(ring);
@@ -503,7 +552,8 @@ function drawPatterned(doc: any, node: SceneNode, paint: DashedPaint, theme: The
     const pad = Math.max(cell.w, cell.h);
     doc.rect(x0 - pad, y0 - pad, x1 - x0 + pad * 2, y1 - y0 + pad * 2);
     entry.pdf ??= doc.pattern([0, 0, cell.w, cell.h], cell.w, cell.h, cell.ops);
-    doc.fill([entry.pdf, cell.ink]);
+    if (ink) doc.fillOpacity(ink.opacity);
+    doc.fill([entry.pdf, ink?.rgb ?? cell.ink]);
     doc.restore();
   }
   if (strokeColor(paint)) {
@@ -517,7 +567,7 @@ function drawPatterned(doc: any, node: SceneNode, paint: DashedPaint, theme: The
  * How {@link drawText} chooses a face. `pick` is `null` on every render whose text Roboto
  * fully covers — then no `doc.font` call is made at all, which is what keeps a plan with
  * no CJK byte-identical to the single-font exporter. `record`, when set, turns the whole
- * draw into a dry run that only collects the strings (see {@link collectTexts}).
+ * draw into a dry run that only collects the strings (see {@link survey}).
  */
 interface TextCtx {
   pick: FontPlan["faceFor"] | null;
@@ -580,13 +630,15 @@ function drawText(
   const value = pdfLine(rawValue);
   if (ctx.record) {
     ctx.record.push(value);
+    if (alphaHex(color)) doc.fillOpacity(); // Seen by the dry run ({@link survey}).
     return;
   }
   const face = ctx.pick?.(value);
   const runs = typeof face === "function" ? face : null;
   if (face && typeof face !== "function") doc.font(face.family);
   doc.undash();
-  doc.fontSize(size).fillColor(color);
+  const fill = alphaHex(color);
+  doc.fontSize(size).fillColor(fill?.rgb ?? color);
   let w = 0;
   if (runs) {
     for (const run of runs()) w += doc.font(run.family).widthOfString(run.text);
@@ -598,10 +650,9 @@ function drawText(
   else if (anchor === "end") x -= w;
   // pdfkit places the text box top at y; nudge up to centre on the baseline point.
   const y = at.y - size * 0.5;
-  if (rotate !== undefined) {
-    doc.save();
-    doc.rotate(rotate, { origin: [at.x, at.y] });
-  }
+  if (rotate !== undefined || fill) doc.save();
+  if (fill) doc.fillOpacity(fill.opacity);
+  if (rotate !== undefined) doc.rotate(rotate, { origin: [at.x, at.y] });
   const baseline = y + size * CJK_ASCENT_EM;
   if (runs) {
     for (const run of runs()) {
@@ -613,10 +664,19 @@ function drawText(
   } else {
     doc.text(value, x, y, { lineBreak: false });
   }
-  if (rotate !== undefined) doc.restore();
+  if (rotate !== undefined || fill) doc.restore();
 }
 
-function drawNode(doc: any, node: SceneNode, scene: Scene, ctx: TextCtx, pats: PatternCtx | null): void {
+/** Only floor hatches and legend swatches can use the pattern ink in PDF. */
+function usesPattern(node: SceneNode): boolean {
+  return (
+    node.prim.t === "hatch" &&
+    node.paint.fill?.startsWith("url(") === true &&
+    (node.layer === "floor" || node.layer === "annotations")
+  );
+}
+
+function drawNode(doc: any, node: SceneNode, scene: Scene, ctx: TextCtx, pats: PatternCtx): void {
   const { theme } = scene;
   const { prim } = node;
   // An opening's cover is there to be read, not seen: neither filled nor stroked, it draws nothing.
@@ -645,14 +705,7 @@ function drawNode(doc: any, node: SceneNode, scene: Scene, ctx: TextCtx, pats: P
       // legend swatch draw the SVG's own pattern (cards RM9.114 (2), RM9.122 (1)). One
       // `drawPatterned` declines (a Scene whose `hatches` lack the id, markup the reader refuses, an
       // ink pdfkit cannot write) falls through to the stand-ins below.
-      if (
-        pats !== null &&
-        prim.t === "hatch" &&
-        paint.fill?.startsWith("url(") === true &&
-        (node.layer === "floor" || node.layer === "annotations") &&
-        drawPatterned(doc, node, paint, theme, pats)
-      )
-        break;
+      if (usesPattern(node) && drawPatterned(doc, node, paint, theme, pats)) break;
       // The stand-ins: the walls' poché, and any pattern `drawPatterned` declined. A pattern
       // whose colour underneath shows instead: an `outdoor` surface's own
       // pattern, always drawn over its tint (`isGroundSurfacePattern`), and `tintUnderPattern`
@@ -790,7 +843,7 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
   const { theme, sizes, bounds: b } = scene;
   // Per-side margins from the shared chrome layout (match scene.width/height).
   // `toScene` already computed the layout; fall back for hand-built Scenes.
-  const m = (
+  const chrome =
     scene.chrome ??
     layoutChrome({
       bounds: b,
@@ -801,23 +854,29 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
       scale: scene.scale,
       hasPaper: !!scene.sheet,
       areaNote: scene[AREA_BASIS_NOTE] !== undefined,
-    })
-  ).margin;
+    });
+  const m = chrome.margin;
   const page = scene.sheet?.page;
   const vbX = page ? page.x : b.minX - m.left;
   const vbY = page ? page.y : b.minY - m.top;
+
+  const pats = patternCtx(scene, k);
+  const { texts, translucent, before } = survey(scene, pats);
 
   // `info.CreationDate` is the ONLY variable input pdfkit has (see the header): it
   // defaults to `new Date()` and the trailer `/ID` is an MD5 over the info dict, so
   // pinning it to the sentinel epoch makes the whole file a pure function of the Scene.
   // A fresh Date per call, so the module never shares a mutable object across renders.
   const doc = new PDFDocument({
+    // PDF transparency needs 1.4. A drawing that paints no colour with an alpha digit keeps the original header.
+    pdfVersion: translucent ? "1.4" : "1.3",
     size: [W * k, H * k],
     margin: 0,
     info: { CreationDate: new Date(PDF_EPOCH_MS) },
     // pdfkit's browser build carries no standard face to start on; the bundled one is selected below.
     ...(host ? { font: null } : {}),
   });
+  if (before) holdPaths(doc);
 
   // Embed the bundled Unicode font and select it for the whole page, exactly as the
   // PNG backend does. Without this pdfkit draws with its standard-14 Helvetica face
@@ -833,7 +892,7 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
   // render will draw: the optional CJK face is resolved, registered and embedded ONLY when
   // some string needs it, so every other PDF is byte-identical to the single-font one.
   // Whatever no face can draw is reported, never silently lost.
-  const fonts = await planFonts(collectTexts(scene), host?.font);
+  const fonts = await planFonts(texts, host?.font);
   for (const d of glyphDiagnostics(fonts.missing, "PDF")) opts.onDiagnostic?.(d);
   let ctx = ROBOTO_ONLY;
   if (fonts.cjk) {
@@ -859,15 +918,17 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
   doc.translate(-vbX, -vbY);
 
   // Background fills the whole padded page.
-  doc.rect(vbX, vbY, W, H).fill(theme.bg);
+  doc.rect(vbX, vbY, W, H);
+  paintPath(doc, theme.bg, null);
 
   // Element/wall primitives, bucketed by layer (deterministic draw order).
-  const pats = patternCtx(scene, k);
   for (const pass of RENDER_PASSES) {
     for (const node of scene.nodes) if (node.layer === pass && !isLast(node)) drawNode(doc, node, scene, ctx, pats);
   }
 
   drawChrome(doc, scene, ctx);
+  // Alpha in the headroom or WoFlV overlay alone leaves every operator drawn before it as it was (RM-D241).
+  if (translucent && !before) holdPaths(doc);
   drawLast(doc, scene, ctx, pats);
 
   doc.restore();
@@ -877,30 +938,38 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
 }
 
 /**
- * Every string {@link toPdf} will draw, in draw order — found by running the SAME draw
- * code (nodes, then chrome) against a do-nothing document with a recording
- * {@link TextCtx}, so the list cannot drift from what is actually drawn when a new piece
- * of chrome or a new text source appears.
+ * Every string {@link toPdf} will draw, in draw order, and whether any colour it draws with is
+ * written with alpha digits (`#000f` too, though it is opaque): `before` counts only what comes ahead
+ * of {@link drawLast}. Found by running the SAME draw code (page, nodes, then chrome) against a do-nothing
+ * document with a recording {@link TextCtx}, so neither can drift from what is actually drawn when a
+ * new piece of chrome, a new text source or a new source of colour appears.
  */
-function collectTexts(scene: Scene): string[] {
-  const record: string[] = [];
-  const ctx: TextCtx = { pick: null, record };
+function survey(scene: Scene, pats: PatternCtx): { texts: string[]; translucent: boolean; before: boolean } {
+  const texts: string[] = [];
+  const ctx: TextCtx = { pick: null, record: texts };
+  let translucent = false;
   // Every property is a method that returns the recorder itself, so chained pdfkit calls
-  // (`doc.polygon(…).fill(…)`) are absorbed. `drawText` returns before touching it.
+  // (`doc.polygon(…).fill(…)`) are absorbed. `pattern` returns nothing, so `pats` keeps its cells
+  // without a pattern object and the real run makes its own. Opacity is only ever set for a
+  // colour written with alpha digits.
   const recorder: any = new Proxy(
     {},
     {
-      get: () => () => recorder,
+      get: (_, name) => () => {
+        if (name === "fillOpacity" || name === "strokeOpacity") translucent = true;
+        return name === "pattern" ? undefined : recorder;
+      },
     },
   );
-  // No pattern context: a pattern draws no text, so the dry run takes the stand-ins.
+  paintPath(recorder, scene.theme.bg, null);
   for (const pass of RENDER_PASSES) {
     for (const node of scene.nodes)
-      if (node.layer === pass && !isLast(node)) drawNode(recorder, node, scene, ctx, null);
+      if (node.layer === pass && !isLast(node)) drawNode(recorder, node, scene, ctx, pats);
   }
   drawChrome(recorder, scene, ctx);
-  drawLast(recorder, scene, ctx, null);
-  return record;
+  const before = translucent;
+  drawLast(recorder, scene, ctx, pats);
+  return { texts, translucent, before };
 }
 
 /**
@@ -914,7 +983,7 @@ const isLast = (node: SceneNode): boolean =>
  * The headroom lines and their labels, after everything else on the page (RM-D241), so turning them
  * on changes no operator drawn before them and their glyphs join the font subset after every other.
  */
-function drawLast(doc: any, scene: Scene, ctx: TextCtx, pats: PatternCtx | null): void {
+function drawLast(doc: any, scene: Scene, ctx: TextCtx, pats: PatternCtx): void {
   for (const pass of RENDER_PASSES) {
     for (const node of scene.nodes) {
       if (node.layer === pass && isLast(node)) drawNode(doc, node, scene, ctx, pats);
@@ -954,9 +1023,8 @@ function drawChrome(doc: any, scene: Scene, ctx: TextCtx): void {
     const deg = northBearingDeg(scene.north);
     doc.save();
     doc.rotate(deg, { origin: [cx, cy] });
-    doc
-      .polygon([cx, cy - r], [cx - r * 0.5, cy + r * 0.6], [cx, cy + r * 0.25], [cx + r * 0.5, cy + r * 0.6])
-      .fill(theme.annotation);
+    doc.polygon([cx, cy - r], [cx - r * 0.5, cy + r * 0.6], [cx, cy + r * 0.25], [cx + r * 0.5, cy + r * 0.6]);
+    paintPath(doc, theme.annotation, null);
     doc.restore();
     const rad = (deg * Math.PI) / 180;
     const lx = cx + Math.sin(rad) * (r + fs * 0.8);
@@ -969,10 +1037,12 @@ function drawChrome(doc: any, scene: Scene, ctx: TextCtx): void {
     const { x0, y0, barLen, hgt, fs } = chrome.scaleBar;
     const label = scaleBarLabel(chrome.scaleBar);
     const half = barLen / 2;
-    doc.rect(x0, y0, half, hgt).fill(theme.annotation);
+    doc.rect(x0, y0, half, hgt);
+    paintPath(doc, theme.annotation, null);
     if (thin !== 0) {
       doc.lineWidth(thin).undash();
-      doc.rect(x0 + half, y0, half, hgt).stroke(theme.annotation);
+      doc.rect(x0 + half, y0, half, hgt);
+      paintPath(doc, null, theme.annotation);
     }
     drawText(doc, ctx, { x: x0, y: y0 + hgt + fs }, "0", fs, "start", undefined, theme.annotation);
     drawText(doc, ctx, { x: x0 + barLen, y: y0 + hgt + fs }, label, fs, "middle", undefined, theme.annotation);
@@ -987,7 +1057,8 @@ function drawChrome(doc: any, scene: Scene, ctx: TextCtx): void {
     const { x0, y0, w: boxW, h: boxH, rowH, fs, pad, rows } = tb;
     if (thin !== 0) {
       doc.lineWidth(thin).undash();
-      doc.rect(x0, y0, boxW, boxH).stroke(theme.annotation);
+      doc.rect(x0, y0, boxW, boxH);
+      paintPath(doc, null, theme.annotation);
     }
     rows.forEach((ln: TitleRow, i: number) => {
       const ly = titleRowLines(tb, i);
@@ -997,8 +1068,8 @@ function drawChrome(doc: any, scene: Scene, ctx: TextCtx): void {
         doc
           .lineWidth(thin * 0.5)
           .moveTo(x0, y0 + rowH * i)
-          .lineTo(x0 + boxW, y0 + rowH * i)
-          .stroke(theme.annotation);
+          .lineTo(x0 + boxW, y0 + rowH * i);
+        paintPath(doc, null, theme.annotation);
       }
     });
   }

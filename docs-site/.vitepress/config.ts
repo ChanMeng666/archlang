@@ -121,7 +121,7 @@ const PAGE_META = [
   [
     "/",
     "ArchLang — floor plans as code, compiled to SVG, DXF and PDF",
-    "ArchLang is an open-source (MIT) language for floor plans: write .arch source and compile it to SVG, DXF or PDF, with linting and geometric checks.",
+    "ArchLang turns a short text file into a floor plan with exact sizes, and points out problems such as a room with no way in. Change one number and it redraws.",
   ],
   [
     "/guide",

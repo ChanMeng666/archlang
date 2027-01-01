@@ -12,8 +12,7 @@ import { axisRectangle, planeOf, zAt } from "../geometry/roof-plane.js";
 import type { RRoof, RRoofDormer, RRoofSurface } from "../ir.js";
 import { atDblDig } from "../num-format.js";
 import { maxOf, minOf } from "../many.js";
-import { NOISE, reachOf, on } from "./roof-dormers.js";
-import type { Axis } from "./roof-dormers.js";
+import { type Axis, NOISE, reachOf, on } from "../roof-dormer-tools.js";
 
 /** The way in from the dormer's front, an axis unit. */
 export function wayIn({ cheeks: [{ line }] }: RRoofDormer): Point {

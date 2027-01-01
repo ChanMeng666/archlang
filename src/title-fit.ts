@@ -5,13 +5,19 @@
  */
 
 import { titleBlockMetrics } from "./chrome-layout.js";
-import { cellCount, EM_PER_CHAR, inkWidth } from "./text-metrics.js";
+import { cellCount, clusterCut, EM_PER_CHAR, fitEnd, inkWidth } from "./text-metrics.js";
 
 /**
  * The width a title-block VALUE is judged at, at font size `fs`: the shared estimate, with a CJK
  * character at the whole em it draws ({@link cellCount}).
  */
 export const titleValueWidth = (value: string, fs: number): number => cellCount(value) * fs * EM_PER_CHAR;
+
+/** The safe prefix the overflow hint recommends, in the same units as the source. */
+export function titleValueEnd(value: string): number {
+  const { w, fs, pad } = titleBlockMetrics(1);
+  return clusterCut(value, fitEnd(value, 0, (w - 2 * pad) / (fs * EM_PER_CHAR)));
+}
 
 /**
  * Does a title-block VALUE fit its row, as `W_TITLE_OVERFLOW` judges it: its estimated width

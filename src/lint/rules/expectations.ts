@@ -7,6 +7,7 @@
  * rules draw their metered geometry and navigation cells from the same allowance.
  */
 import { expectationTargetHint } from "../../expectation-hint.js";
+import { MAX_EXPECTATIONS } from "../../expectation-prefixes.js";
 import { echoLabel, echoName } from "../../element-name.js";
 import type { SkipNote } from "../coverage.js";
 import type { PlanSteps } from "../plan-steps.js";
@@ -88,14 +89,18 @@ interface Unit extends ExpectedWarning {
   primary?: string;
 }
 
-function pairHint(primary: string, code: string, otherCode?: string): string {
+function pairHint(primary: string, code: string, there: readonly Unit[] = []): string {
   const owner = `Only "${echoName(primary)}" receives this pair's warning.`;
-  if (otherCode === code) return `${owner} It already has an expect prefix.`;
-  if (otherCode) return `${owner} It predicts ${otherCode}. Choose which warning to expect there.`;
+  const codes = there.map((u) => u.prefix.code);
+  if (codes.includes(code))
+    return `${owner} It already ${codes.length > 1 ? `expects ${code}` : "has an expect prefix"}.`;
+  if (codes.length >= MAX_EXPECTATIONS)
+    return `${owner} It already expects ${codes.join(", ")}, the most one element takes. Choose which warnings to expect there.`;
+  if (codes.length) return `${owner} It already expects ${codes.join(", ")}. Put this prefix there too.`;
   return `Put the prefix on "${echoName(primary)}", the element that receives this pair's warning.`;
 }
 
-/** The rules' primary id, unique after expansion on its own storey. A stair passing
+/** The rules' primary id, unique after expansion on its own storey. A flight passing
  * through a floor is owned by the flight on the storey it climbs from. */
 export function checkExpectations(
   ir: ResolvedPlan,
@@ -116,20 +121,23 @@ export function checkExpectations(
 
   const units: Unit[] = [];
   const pending = new Map<string, Map<number | undefined, number>>();
-  const owners = new Map<number | undefined, Map<string, Unit>>();
+  // An element's units, one for each of its prefixes.
+  const owners = new Map<number | undefined, Map<string, Unit[]>>();
   let size = 0;
   for (const storey of levels.length ? levels : [{ ir, level: undefined }]) {
     const { level } = storey;
     size += storey.ir.elements.length + 1;
     const declarations = expectedWarnings.get(storey.ir);
     if (!declarations) continue;
-    const byId = new Map<string, Unit>();
+    const byId = new Map<string, Unit[]>();
     const groups = new Map<string, Unit>();
     owners.set(level, byId);
     for (const declaration of declarations) {
       const { element, prefix } = declaration;
       const key =
-        element.kind === "dim" && ONCE_PER_PLACEMENT_CODES.has(prefix.code) ? reportKey(element as RDim) : undefined;
+        element.kind === "dim" && ONCE_PER_PLACEMENT_CODES.has(prefix.code)
+          ? `${prefix.code} ${reportKey(element as RDim)}`
+          : undefined;
       let unit = key === undefined ? undefined : groups.get(key);
       if (!unit) {
         // The caller left a skipped code out, so nothing here says whether its author was right: it is
@@ -144,7 +152,9 @@ export function checkExpectations(
         }
         if (key !== undefined) groups.set(key, unit);
       }
-      byId.set(element.id, unit);
+      const own = byId.get(element.id);
+      if (own) own.push(unit);
+      else byId.set(element.id, [unit]);
     }
   }
 
@@ -156,18 +166,18 @@ export function checkExpectations(
       if (!owner?.id || owner.floor) continue;
       const byId = owners.get(owner.level ?? d.level);
       if (owner.pairedWith !== undefined) {
-        const partner = byId?.get(owner.pairedWith);
-        if (partner && partner.prefix.code === d.code) partner.primary ??= owner.id;
+        const partner = byId?.get(owner.pairedWith)?.find((u) => u.prefix.code === d.code);
+        if (partner) partner.primary ??= owner.id;
       }
-      const u = byId?.get(owner.id);
-      if (!u || u.element._file !== d.file || u.prefix.code !== d.code || u.last === findings) continue;
+      const u = byId?.get(owner.id)?.find((u) => u.prefix.code === d.code);
+      if (!u || u.element._file !== d.file || u.last === findings) continue;
       if (!u.matched) {
         u.matched = true;
-        const floors = pending.get(d.code)!;
+        const floors = pending.get(u.prefix.code)!;
         const left = floors.get(u.level)! - 1;
         if (left) floors.set(u.level, left);
         else floors.delete(u.level);
-        if (!floors.size) pending.delete(d.code);
+        if (!floors.size) pending.delete(u.prefix.code);
       }
       if (mark) {
         u.last = findings;
@@ -196,7 +206,7 @@ export function checkExpectations(
       for (const [code, floors] of pending) if (needed(code)) floors.clear();
       break;
     }
-    // Only a passing stair can be reported on a different floor from its owner.
+    // Only a passing flight can be reported on a different floor from its owner.
     const checksFor = (level?: number) =>
       checks.filter((rule) =>
         rule.codes.some((code) => (code === "W_STAIR_NO_VOID" ? pending.has(code) : pending.get(code)?.has(level))),
@@ -226,7 +236,6 @@ export function checkExpectations(
       incomplete.add(prefix.code);
       continue;
     }
-    const otherCode = primary === undefined ? undefined : owners.get(level)?.get(primary)?.prefix.code;
     // One prepaid diagnostic, even when both lint and taste asked for profiles.
     const diagnostic: Diagnostic = {
       severity: "warning",
@@ -238,7 +247,9 @@ export function checkExpectations(
       message: `No built-in ruleset reported ${prefix.code} on ${targetName(element, roomNames.get(level)!)}.`,
       hints: [
         expectationTargetHint(prefix.code) +
-          (primary !== undefined ? ` ${pairHint(primary, prefix.code, otherCode)}` : " Remove stale prefixes."),
+          (primary !== undefined
+            ? ` ${pairHint(primary, prefix.code, owners.get(level)?.get(primary))}`
+            : " Remove stale prefixes."),
       ],
     };
     for (const report of reports.values()) report.push(diagnostic);

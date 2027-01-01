@@ -86,6 +86,8 @@ const SAMPLES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     front: "front 100 allow bench",
     sides: "sides 100",
     left: "left 100",
+    // It needs the two it stands between.
+    "corners [allow <kind>]…": "corners allow bench clear front 500 clear sides 500",
   },
   "furniture size": { "<W>x<H>": "1500x2000" },
   "stair body": {
@@ -318,6 +320,7 @@ describe("a statement built from its signature", () => {
     for (const t of ["window", "opening"]) {
       expect(SPEC).toContain(SPEC_SIGNATURES[t]!.position!);
       expect(SPEC_SIGNATURES[t]!.position).toContain("at 600 from [face] end to jamb");
+      expect(SPEC_SIGNATURES[t]!.position).toContain("at 400 from sky.start to jamb");
     }
     expect(errors("window on a.top at 1500 width 900", "window").join()).toContain("E_OPENING_DATUM");
   });

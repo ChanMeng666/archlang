@@ -421,8 +421,11 @@ function arcRoomSides(r: RRoom, edges: NonNullable<RRoom["edges"]>): Bounds {
   return s;
 }
 
+const sideEdge = (ext: Bounds, side: Side): number =>
+  side === "bottom" ? ext.maxY : side === "top" ? ext.minY : side === "left" ? ext.minX : ext.maxX;
+
 /**
- * The exterior wall bounding one facade: the nearest wall segment PARALLEL to that
+ * The reference wall for openings on one facade: the nearest wall segment PARALLEL to that
  * facade at the matching edge of the measured extent, found with the same
  * nearest-segment idiom `openingRect` in `scene-build.ts` uses. Returns its centerline coordinate
  * and half thickness, or null when that side has no wall (then the caller falls back
@@ -433,12 +436,12 @@ function arcRoomSides(r: RRoom, edges: NonNullable<RRoom["edges"]>): Bounds {
  * `walls` order, which a `place` changes. The face is signed along the side's outward
  * normal and thickness is frame-free, so the pick commutes with every D4 frame and
  * translation. Two segments still tied share face and thickness, hence line and half:
- * the same answer, whichever is kept. Outermost is also what makes the dimension true —
- * the chains end where the drawn building ends.
+ * the same answer, whichever is kept. The chain limits also take in short runs away
+ * from the midpoint (see {@link sideGeoms}).
  */
 export function probeSide(walls: RWall[], ext: Bounds, side: Side): { line: number; half: number } | null {
   const horiz = SIDE_AXIS[side] === "h";
-  const cross = side === "bottom" ? ext.maxY : side === "top" ? ext.minY : side === "left" ? ext.minX : ext.maxX;
+  const cross = sideEdge(ext, side);
   const mid = horiz ? (ext.minX + ext.maxX) / 2 : (ext.minY + ext.maxY) / 2;
   const p: Point = horiz ? pointAt(mid, cross) : pointAt(cross, mid);
   // Signed so that "outermost" is always "largest", whichever way the side faces.
@@ -468,17 +471,20 @@ export function probeSide(walls: RWall[], ext: Bounds, side: Side): { line: numb
 }
 
 /**
- * A side's OUTER face when {@link probeSide} found no wall line: the outermost wall face
- * the facade outline has anywhere across the measured extent, and never inboard of the
- * extent edge `base` itself.
+ * Keep the midpoint host for openings. A parallel run can extend the outer face where
+ * its band meets the measured edge over a positive length. Allow for room vertices
+ * snapping across the band, as for balcony rails.
  *
- * This is the stepped facade: the probe fails there because the legs straddle the
+ * When {@link probeSide} found no wall line, use the outermost wall face across the
+ * measured extent, never inboard of the extent edge `base` itself.
+ *
+ * The probe can miss both legs of a stepped facade when they straddle the
  * bounding-box midpoint. Falling back to the extent edge — the ROOM boundary, a wall
  * thickness or more inside the outermost leg — would offset every chain on that side
  * from a line inside the wall, landing the innermost chain on the outer leg's face. Reading the outline puts the baseline where the building
  * actually ends.
  *
- * A segment takes part when its centreline reaches into `[lo,hi]`, as it always did. It is then
+ * In this fallback a segment takes part when its centreline reaches into `[lo,hi]`. It is then
  * read on its own two DRAWN faces ({@link ProfileSeg.faces}), each clipped to the span and
  * evaluated at the clipped ends, ON the face: a straight face's cross coordinate is linear along
  * it, so its extremes are there. Only a segment's own faces count, so how walls are grouped into
@@ -490,9 +496,23 @@ export function probeSide(walls: RWall[], ext: Bounds, side: Side): { line: numb
  * to the axis it landed metres away (RM9.37). A curve contributes nothing (its face is not a
  * line); `base` still bounds the answer from inside.
  */
-function outlineOuter(profile: FacadeProfile, out: 1 | -1, lo: number, hi: number, base: number): number {
-  let best = out * base;
+function outlineOuter(
+  profile: FacadeProfile,
+  side: Side,
+  ext: Bounds,
+  probe: ReturnType<typeof probeSide>,
+  grid: number,
+): number {
+  const out = SIDE_OUT[side];
+  const base = sideEdge(ext, side);
+  const [lo, hi] = SIDE_AXIS[side] === "h" ? [ext.minX, ext.maxX] : [ext.minY, ext.maxY];
+  let best = probe ? out * probe.line + probe.half : out * base;
   for (const s of profile.segs) {
+    if (probe) {
+      if (s.m !== 0 || Math.abs(s.c0 - base) > s.faceOff + Math.max(1, Math.min(grid / 2, s.faceOff))) continue;
+      if (Math.min(hi, s.hi) - Math.max(lo, s.lo) > CONTACT_EPS) best = Math.max(best, out * s.c0 + s.faceOff);
+      continue;
+    }
     for (const [a1, c1, a2, c2] of s.faces) {
       const u = Math.max(lo, Math.min(a1!, a2!));
       const w = Math.min(hi, Math.max(a1!, a2!));
@@ -505,19 +525,15 @@ function outlineOuter(profile: FacadeProfile, out: 1 | -1, lo: number, hi: numbe
 
 /** The four facades' chain geometry, derived once. */
 export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom> {
-  const probes = {} as Record<Side, { line: number; half: number } | null>;
-  for (const s of SIDES) probes[s] = probeSide(ir.walls, ext, s);
+  const probes = {} as Record<Side, ReturnType<typeof probeSide>>;
+  const o = {} as Record<Side, number>;
   // One profile per AXIS (not per side) — the two facades facing each other read the
   // same segments from opposite directions.
   const profiles = { h: facadeProfile(ir.walls, "h"), v: facadeProfile(ir.walls, "v") };
-  const outerOf = (s: Side): number => {
-    const pr = probes[s];
-    const base = s === "bottom" ? ext.maxY : s === "top" ? ext.minY : s === "left" ? ext.minX : ext.maxX;
-    if (pr) return pr.line + SIDE_OUT[s] * pr.half;
-    const [lo, hi] = SIDE_AXIS[s] === "h" ? [ext.minX, ext.maxX] : [ext.minY, ext.maxY];
-    return outlineOuter(profiles[SIDE_AXIS[s]], SIDE_OUT[s], lo, hi, base);
-  };
-  const o = { bottom: outerOf("bottom"), top: outerOf("top"), left: outerOf("left"), right: outerOf("right") };
+  for (const s of SIDES) {
+    probes[s] = probeSide(ir.walls, ext, s);
+    o[s] = outlineOuter(profiles[SIDE_AXIS[s]], s, ext, probes[s], ir.grid);
+  }
   const mk = (side: Side, lo: number, hi: number, sign: 1 | -1): SideGeom => ({
     axis: SIDE_AXIS[side],
     out: SIDE_OUT[side],

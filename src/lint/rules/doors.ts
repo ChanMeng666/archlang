@@ -40,7 +40,8 @@ import { provenForAll } from "../fix-for-all.js";
 import { storeyOf } from "../stair-redraw.js";
 import { entranceInputs, entranceWays } from "../../analyze/entrance.js";
 import { solidFurniture } from "../../fixture-layers.js";
-import { clearWorldOf, measureClear } from "../../furniture-relation.js";
+import { clearCorners, measureCorner } from "../../furniture-corners.js";
+import { clearWorldOf, type DeclaredWorld, measureClear } from "../../furniture-relation.js";
 import { approachGapMm, deficitMm, distPointToRect, mm, shortfall } from "../measure.js";
 import { fmt2, fmt3, fmtMessage, fmtWritten } from "../../num-format.js";
 import { cite } from "../rule-ref.js";
@@ -940,22 +941,36 @@ function storeyDoors(ctx: LintContext): StoreyDoors {
   const zones = furniture.flatMap((f) =>
     CLEAR_ZONES.flatMap((zone) => {
       const depthMm = f._clear?.[zone];
-      return depthMm === undefined ? [] : [{ f, zone, depthMm, short: undefined as boolean | undefined }];
+      if (depthMm === undefined) return [];
+      // Short of its depth, in this world; `undefined` when the steps ran out.
+      const read = (world: DeclaredWorld, allowance: StoreyAllowance): boolean | undefined => {
+        const m = measureClear(f, zone, depthMm, world, allowance, allowance);
+        return m && !m.columnsOmitted ? m.measured < depthMm : undefined;
+      };
+      return [{ read, short: undefined as boolean | undefined }];
     }),
   );
+  for (const f of furniture)
+    for (const corner of clearCorners(f))
+      zones.push({
+        read: (world, allowance) => {
+          const m = measureCorner(corner, f, world, allowance);
+          return m ? m.short > 0 : undefined;
+        },
+        short: undefined,
+      });
   let world: ReturnType<typeof clearWorldOf> | undefined;
   /** Do these leaves cut short a declared clear zone that has its depth today? */
   const clearNewlyShort = (door: RDoor, mine: readonly DoorSwing[], allowance: StoreyAllowance): boolean | "budget" => {
     const alone = { furniture: [], segments: [], columns: [], swings: mine.map((swing) => ({ door, swing })) };
     for (const z of zones) {
-      const m = measureClear(z.f, z.zone, z.depthMm, alone, allowance, allowance);
-      if (!m) return "budget";
-      if (m.measured >= z.depthMm) continue;
+      const cut = z.read(alone, allowance);
+      if (cut === undefined) return "budget";
+      if (!cut) continue;
       if (z.short === undefined) {
         world ??= clearWorldOf(furniture, ctx.ir.walls, doors, ctx.columns);
-        const today = measureClear(z.f, z.zone, z.depthMm, world, allowance, allowance);
-        if (!today || today.columnsOmitted) return "budget";
-        z.short = today.measured < z.depthMm;
+        z.short = z.read(world, allowance);
+        if (z.short === undefined) return "budget";
       }
       if (!z.short) return true;
     }
