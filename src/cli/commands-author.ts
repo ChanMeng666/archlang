@@ -678,6 +678,9 @@ export function cmdFinish(args: Args, io: CliIo): number {
 
   const world = makeNodeWorld(baseDirOf(io, input));
   const r = finish(source, { world, ...(only ? { only } : {}), ...(args.reissue ? { reissue: true } : {}) });
+  // A reason names the library's option: say the flag here.
+  for (const u of [...r.changes, ...r.unresolved])
+    if (u.stage === "sheet") u.reason = u.reason.replace("`reissue: true`", "`--reissue`");
   // A clean finish leaves -o untouched. Only compare imports for an actual change,
   // including previews, using the compile that supplies the input diagnostics.
   const output = r.changed ? writeBackWorld(io, args, input, read, "output") : undefined;

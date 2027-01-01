@@ -10,7 +10,7 @@
  * ({@link Cuts}), which the app reads through a bundler alias and that script from the built file.
  */
 
-/** @typedef {typeof import("archlang/text-cuts")} Cuts */
+/** @typedef {Pick<typeof import("archlang/text-cuts"), "clusterCut" | "cutPoints">} Cuts */
 
 /**
  * An area with its convention: net when describe() has it, else centreline.

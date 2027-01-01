@@ -1,22 +1,20 @@
 /**
  * What a connector or window does for the rooms beside it, for `lint()` and `describe()`.
  * Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this.
+ * Charges the step meter for the floor and edge reads of a window's or door's room.
  */
 import { pointAt, translated } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import { distPointToWallSegment, type WallSegment } from "../geometry.js";
 import { charge } from "./ring-charge.js";
+import { chargeSteps } from "../expr.js";
 import type { RoomBox } from "./rooms.js";
 import { pointInRoomBox, pointOnRoomEdge } from "./rooms.js";
-import {
-  connectorFaces,
-  openingFloors,
-  openingReach,
-  roomOfFace,
-  thickHost,
-  type AccessConnector,
-} from "./connectors.js";
+import { connectorFaces, type FaceReading, openingReach, roomOfFace, thickHost } from "./connectors.js";
+import { fronts, type HostedPoint, openingContact, type Pane } from "./frontage.js";
 import { around, boundsOfRoom, nearby, roomCandidates } from "./room-index.js";
+
+export { openingContact };
 
 /** Do the open segments p1–p2 and q1–q2 cross (a proper crossing, not a touch)? */
 function segmentsCross(p1: Point, p2: Point, q1: Point, q2: Point): boolean {
@@ -37,13 +35,12 @@ function segmentsCross(p1: Point, p2: Point, q1: Point, q2: Point): boolean {
  *    faces first. Only when both centre probes miss, try one full wall thickness from
  *    the centreline, the ordinary distance on thinner walls. A floor tracing the arc
  *    may leave a small gap behind the face. Only a window can use this second reading.
- *    A shared boundary goes to the room covering more of the span, ties to `roomRects`
- *    order. If both faces name rooms, take the first room in that order.
+ *    A shared boundary goes to the room covering more of the span. Break ties, and a choice
+ *    between the two faces, by id, never by the order the rooms are written in.
  * 2. **The bay.** A room drawn to the arc's CHORD leaves the bay between chord and curve on
  *    no room's floor, so neither probe lands anywhere. Then the probe is carried on along the
  *    concave normal (towards the arc's centre) to where it crosses the chord, and one wall
- *    thickness past it. The first room in `roomRects` order whose floor holds that point and
- *    whose edge holds the crossing serves the window (the bay opens into it there), provided
+ *    thickness past it. The first room by id whose floor holds that point and whose edge holds the crossing serves the window (the bay opens into it there), provided
  *    no other wall runs between the window and the probe: a wall standing on the chord at the
  *    crossing, or crossing the way in, closes the bay off, and the window then serves no
  *    room. The window's CENTRE decides, as it does on a straight wall: a bay whose chord two
@@ -72,13 +69,8 @@ export function arcWindowRoom(
     const n = face.holders.length;
     if (n) pay(n + 2 * (n - 1) * face.cover.length);
   }
-  const a = roomOfFace(minus);
-  const b = roomOfFace(plus);
-  if (a !== undefined && b !== undefined) {
-    pay(roomRects.size);
-    for (const id of roomRects.keys()) if (id === a || id === b) return id;
-  }
-  if (a !== undefined || b !== undefined) return (a ?? b)!;
+  const [a, b] = [minus, plus].map((f: FaceReading) => roomOfFace({ ...f, holders: [...f.holders].sort() }));
+  if (a !== undefined || b !== undefined) return firstId(a, b)!;
   // The bay: along the concave normal from the window centre to the chord a–b.
   const ux0 = arc.center.x - w.at.x;
   const uy0 = arc.center.y - w.at.y;
@@ -103,53 +95,16 @@ export function arcWindowRoom(
     if (!g.arc && segmentsCross(w.at, probe, g.a, g.b)) return null;
   }
   pay(roomRects.size);
+  let found: string | undefined;
   for (const [id, box] of roomRects) {
     pay(2 * (box.poly?.length ?? 4));
-    if (pointInRoomBox(probe, box) && pointOnRoomEdge(crossing, box, tol)) return id;
+    if (pointInRoomBox(probe, box) && pointOnRoomEdge(crossing, box, tol)) found = firstId(found, id);
   }
-  return null;
+  return found ?? null;
 }
 
-type HostedPoint = Pick<AccessConnector, "at" | "host">;
-
-// These per-room readers use the same two hits for the whole storey.
-// The schedule asks about an opening once and needs no cache.
-const floors = new WeakMap<
-  HostedPoint,
-  { rooms: Map<string, RoomBox>; tol: number; hits: ReturnType<typeof openingFloors> }
->();
-
-/** Retain the ordinary edge tolerance. Any extra reach is strictly along
- *  the normal, never along the host into a neighbouring room. */
-export function openingContact(
-  c: HostedPoint,
-  box: RoomBox,
-  rooms: Map<string, RoomBox>,
-  tol: number,
-  candidates?: () => Map<string, RoomBox>,
-): Point | undefined {
-  if (pointOnRoomEdge(c.at, box, tol)) return c.at;
-  return openingFacePoint(c, box, rooms, tol, candidates);
-}
-
-/** The actual contact along the host normal, for both reach and aspect. */
-export function openingFacePoint(
-  c: HostedPoint,
-  box: RoomBox,
-  rooms: Map<string, RoomBox>,
-  tol: number,
-  candidates?: () => Map<string, RoomBox>,
-) {
-  if (!c.host || c.host.thickness < 2 * tol) return undefined;
-  let cached = floors.get(c);
-  if (cached?.rooms !== rooms || cached.tol !== tol) {
-    // Only the first probe needs the nearby rooms. Key the two hits by the full
-    // storey so the cache neither retains a submap per opening nor repeats a scan.
-    cached = { rooms, tol, hits: openingFloors(c, candidates?.() ?? rooms, tol) };
-    floors.set(c, cached);
-  }
-  return cached.hits.find((h) => h.box === box)?.point;
-}
+const firstId = (a: string | undefined, b: string | undefined) =>
+  a === undefined || (b !== undefined && b < a) ? b : a;
 
 /**
  * A centre can reach a wall face beyond the ordinary edge tolerance. Use the
@@ -174,6 +129,12 @@ export function onPerimeter<T extends { el: HostedPoint }>(links: T[], rooms: Ma
   };
 }
 
+/** The two openingFloors probes have no pay callback. Include the room scan
+ * and firstFloor's point and edge reads, including at the exact threshold. */
+export function chargeFloorProbes(thickness: number, tol: number, rooms: number, corners: number) {
+  if (thickness >= 2 * tol) chargeSteps(2 * (rooms + 3 * corners));
+}
+
 /** The original edge contacts and the rooms reached at a wall face, both in source order. */
 export function roomsAtOpening(c: HostedPoint, rooms: Map<string, RoomBox>, tol: number) {
   const touching: string[] = [];
@@ -184,4 +145,19 @@ export function roomsAtOpening(c: HostedPoint, rooms: Map<string, RoomBox>, tol:
     if (p) reached.push(id);
   }
   return { touching, reached };
+}
+
+/** Every room a window serves, in room order: the rooms it {@link fronts}, or else the one the shape of an
+ *  arc gives it ({@link arcWindowRoom}). `segs` is read only for the latter. */
+export function roomsOfWindow(
+  w: Pane & { host: WallSegment | null },
+  rooms: Map<string, RoomBox>,
+  tol: number,
+  segs: () => readonly WallSegment[],
+  pay?: (reads: number) => void,
+): { ids: string[]; edge: boolean } {
+  const ids = [...rooms.keys()].filter((id) => fronts(w, id, rooms, tol));
+  if (ids.length > 0 || !w.host?.arc) return { ids, edge: true };
+  const id = arcWindowRoom({ at: w.at, width: w.width, host: w.host }, rooms, tol, segs(), pay);
+  return { ids: id === null ? [] : [id], edge: false };
 }

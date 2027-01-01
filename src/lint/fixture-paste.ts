@@ -54,7 +54,7 @@ import { doorLeaves, segmentsOfWall, type WallSegment } from "../geometry.js";
 import { arcOffset, arcPointAt, arcSteps } from "../geometry/arc.js";
 import { sectorIntersectsRect } from "../geometry/swing-overlap.js";
 import { intoColumn } from "../analyze/column-inside.js";
-import { pointInPolygon, RING_READS_PER_STEP, VERTEX_EPS } from "../geometry/polygon.js";
+import { pointInPolygon, polygonArea, RING_READS_PER_STEP, VERTEX_EPS } from "../geometry/polygon.js";
 import { roomRing } from "../geometry/room-ring.js";
 import { type BBox, rectOverlapAmounts, rectsOverlap } from "../geometry/rect.js";
 import { doorLandingRect } from "../geometry/door-rects.js";
@@ -63,12 +63,20 @@ import type { RColumn, RDoor, RFurniture, ROpening, RRoom } from "../ir.js";
 import { fmt2, snapToGrid } from "../num-format.js";
 import { backEdgeOfDeg } from "../algebra/d4.js";
 import { hasColumnBox } from "../plugin-shape.js";
-import { clearStrips, clipToRect, polygonStandoff, type Strip, wallBody } from "../furniture-relation.js";
+import {
+  clearStrips,
+  clipToRect,
+  clippedFootprintBounds,
+  polygonStandoff,
+  type Strip,
+  wallBody,
+} from "../furniture-relation.js";
 import {
   aboveAt,
   bedHead,
   clearancesClear,
   curvedNear,
+  frontNeedMm,
   isWc,
   roomOf,
   wcWorld,
@@ -222,7 +230,7 @@ const FIXED_PIECES = new Set([
 ]);
 
 /** A fixture whose front is measured: its footprint, quarter-turn and category. */
-type FrontOf = Pick<RFurniture, "at" | "size" | "rotate" | "category">;
+type FrontOf = Pick<RFurniture, "at" | "size" | "rotate" | "category" | "poly">;
 
 /** Only an offset trial supplies a meter. Its front checks can share cached wall facts
  *  with other placements on the storey, so pay for those scans on a miss. `W_FURN_CLEARANCE` hands in
@@ -276,7 +284,7 @@ interface WallFacts {
   screen?: readonly ScreenBody[] | "many";
 }
 
-/** The most walls, straight and curved, {@link screened} compares one appliance with. Past it, no wall
+/** The most walls, straight and curved, {@link screened} compares one piece with. Past it, no wall
  *  is read as standing between the two. */
 export const MAX_SCREEN_WALLS = 8;
 
@@ -309,7 +317,7 @@ function wallAhead(ctx: PlacementContext, f: FrontOf): number | "curved" {
   const facts = wallFacts(ctx, f);
   if (facts.ahead !== undefined) return facts.ahead;
   ctx.payPlacement?.(2 * ctx.wallSegs.length);
-  const [front] = clearStrips(rectOf(f), f.rotate, "front", frontClearanceMm(f.category));
+  const [front] = clearStrips(rectOf(f), f.rotate, "front", frontNeedMm(ctx.rules, f.category));
   const mid = (front!.lo + front!.hi) / 2;
   const line = { ...front!, lo: mid - 1, hi: mid + 1 };
   let ahead = Infinity;
@@ -344,7 +352,7 @@ function screenOf(ctx: PlacementContext, f: FrontOf): readonly ScreenBody[] | "m
       DEMOLISHED.set(ctx.wallSegs, gone);
     }
     pay(readSteps(segments.length + ctx.wallSegs.length));
-    const [front] = clearStrips(rectOf(f), f.rotate, "front", frontClearanceMm(f.category));
+    const [front] = clearStrips(rectOf(f), f.rotate, "front", frontNeedMm(ctx.rules, f.category));
     const { u, face } = front!;
     const zone = frontClearanceRect(f, front!.depth);
     const out: ScreenBody[] = [];
@@ -527,6 +535,10 @@ interface Near<T> {
  * Across the front, use the 1 mm tolerance of rectsOverlap so butted units stay clear. In depth,
  * even a 1 mm shortfall matters: ignore only floating-point noise there.
  *
+ * A free-standing piece blocks at the catalogue's depth or less whatever stands between. A deeper
+ * figure of the ruleset's own ({@link frontNeedMm}) can reach into the next room, so there walls hide
+ * the piece as they hide an appliance (card RM9.955).
+ *
  * In front of a sink, basin or WC an appliance blocks as soon as it enters the strip, unless walls
  * stand between the two ({@link screened}, card RM9.470). Another
  * sanitary fixture or a worktop often does so in a compact room and leaves the fixture usable from
@@ -542,17 +554,26 @@ function inFront<T extends FrontOf>(
   onCurve?: () => void,
 ): boolean | Near<T> {
   const { category } = g;
-  const rect = rectOf(g);
   const zone = frontClearanceRect(f, clear);
+  let rect = rectOf(g);
+  if (g.poly && rectsOverlap(zone, rect)) {
+    if (!takeFront(ctx, readSteps(8 * g.poly.length))) return false;
+    const hit = clippedFootprintBounds(g.poly, zone, 2 * VERTEX_EPS);
+    if (!hit) return false;
+    rect = hit;
+  }
   const { ox, oy } = rectOverlapAmounts(zone, rect);
   if (ox <= 0 || oy <= 0) return false; // before any catalogue lookup: most pairs stand apart
-  if (!checksAppliances(f.category)) return !requiresWall(category) && rectsOverlap(zone, rect);
-  if (cutPlaneLayer(category) !== "body") return false;
-  if (!requiresWall(category)) return rectsOverlap(zone, rect);
+  const free = !requiresWall(category);
+  if (checksAppliances(f.category) ? cutPlaneLayer(category) !== "body" : !free) return false;
+  if (free) {
+    if (!rectsOverlap(zone, rect)) return false;
+    if (clear <= frontClearanceMm(f.category)) return true;
+  }
   const upright = facesUpright(f);
   if (!(upright ? ox > 1 && oy > VERTEX_EPS : oy > 1 && ox > VERTEX_EPS)) return false;
   const family = canonicalFixture(category) ?? category;
-  if (WALL_APPLIANCES.has(family)) {
+  if (free || WALL_APPLIANCES.has(family)) {
     const gap = frontGapMm(rectOf(f), zone, rect, clear);
     const lo = upright ? Math.max(zone.x, rect.x) : Math.max(zone.y, rect.y);
     const between = screened(ctx, f, gap, lo, lo + (upright ? ox : oy));
@@ -834,7 +855,15 @@ export function placementClear(
   }
   pay?.(ctx.furniture.length);
   const others = ctx.furniture.filter((f) => f !== self && !liesUnder(category, f.category));
-  if (others.some((f) => rectsOverlap(fr, rectOf(f)))) return false;
+  if (
+    others.some((f) => {
+      if (!rectsOverlap(fr, rectOf(f))) return false;
+      if (!f.poly) return true;
+      if (!takeFront(ctx, readSteps(f.poly.length))) return true;
+      return polygonArea(clipToRect(f.poly, fr)) > VERTEX_EPS;
+    })
+  )
+    return false;
   const { parts } = floorColumns(ctx);
   if (parts.length > 0 && !takeFront(ctx, readSteps(parts.length))) return false;
   if (parts.some((p) => intoColumn(fr, p))) return false;
@@ -858,7 +887,7 @@ export function placementClear(
     if (inApproach(o, fr, ctx.rules.doorwayLandingMm)) return false;
   }
   // Check the proposed piece's front, then every existing front it could block.
-  const clearance = frontClearanceMm(category);
+  const clearance = frontNeedMm(ctx.rules, category);
   const piece = { at: { x: fr.x, y: fr.y }, size: { w: fr.w, h: fr.h }, rotate, category };
   if (clearance > 0) {
     pay?.(others.length);
@@ -866,7 +895,7 @@ export function placementClear(
   }
   pay?.(others.length);
   for (const f of others) {
-    const c = frontClearanceMm(f.category);
+    const c = f.poly ? 0 : frontNeedMm(ctx.rules, f.category);
     if (c > 0 && blocksFrontAt(ctx, f, c, piece, self)) return false;
   }
   if (!pay && placementsSpent(ctx)) return false; // refused just now, and filed there

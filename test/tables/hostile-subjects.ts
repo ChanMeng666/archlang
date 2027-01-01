@@ -273,6 +273,7 @@ export const NOT_READERS: readonly { why: string; names: readonly string[] }[] =
       "hslToHex",
       "derivePoche",
       "familyMaterials",
+      "symbolSeating",
       "mergeTheme",
       "isDisallowedConfigValue",
       "parseLockList",

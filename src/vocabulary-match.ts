@@ -2,6 +2,8 @@
  * Room names against the vocabulary, for `lint()` and `describe()`.
  * Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this.
  */
+import type { UseKind } from "./ast.js";
+import { nameOrId } from "./element-name.js";
 import { tokensOf, prepareEntry, matchPrepared } from "./vocabulary.js";
 
 /** English outdoor names, open to the sky for every reader. Such a name gives a room no UseKind. */
@@ -59,7 +61,12 @@ const INDOOR_COURTS = new Set([
 
 // A wall around a garden or courtyard can leave it open to the sky.
 // Only these names imply an indoor space when qualified as enclosed.
-const ENCLOSABLE = new Set(["porch", "balcony", "terrace", "veranda", "loggia", "deck", "阳台", "露台"]);
+const BALCONIES = ["porch", "balcony", "terrace", "veranda", "verandah", "loggia", "deck"];
+const ENCLOSABLE = new Set([...BALCONIES, "阳台", "露台"]);
+
+// Glass closes a balcony's open side or roofs a court over, as on a winter garden. 中庭 is listed nowhere
+// here: an atrium usually has a roof, and an open one can be labelled 天井 or 庭院.
+const GLAZABLE = new Set([...BALCONIES, "court", "courtyard"]);
 
 /** A Chinese prefix can name a direction, a storey or a room, as in 南阳台, 2楼露台 or 主卧阳台. */
 function chineseNoun(last: string, before = ""): string | undefined {
@@ -67,9 +74,10 @@ function chineseNoun(last: string, before = ""): string | undefined {
   // A roof of its own: 带顶的露台, 天井带玻璃顶. Bounded, so a long label is read in one pass.
   if (/(?:^|[^不没未])带[^的]{0,8}[顶盖](?:的|$)/u.test(name)) return undefined;
   // The noun follows 的: 带泳池的露台 is a terrace, 带露台的主卧 a bedroom. Else it stands before 带 ("with")
-  // or 连 ("joined to"): 主卧带露台 is the bedroom. 热带, 地带 and 大连 are words of their own, and so is 连廊.
+  // or 连 ("joined to"): 主卧带露台 is the bedroom. 热带, 地带, 绿化带, 绿带, 林带 and 大连 are words of their
+  // own, and so is 连廊.
   const noun = name.slice(name.lastIndexOf("的") + 1);
-  const head = /^(|.*?[^热温寒地大不没未])[不没未]?(?:带|连(?!廊))\p{Script=Han}/u.exec(noun)?.[1] ?? noun;
+  const head = /^(|.*?[^热温寒地化绿林大不没未])[不没未]?(?:带|连(?!廊))\p{Script=Han}/u.exec(noun)?.[1] ?? noun;
   const m =
     /^(?:[0-9]+[号楼层])?\p{Script=Han}*(天井|庭院|阳台|露台|采光井)[0-9]*$|^(天井|庭院|阳台|露台|采光井)[一二三四五六七八九十]+$/u.exec(
       head,
@@ -77,14 +85,12 @@ function chineseNoun(last: string, before = ""): string | undefined {
   return m?.[1] ?? m?.[2];
 }
 
-/** 未封 and 未封闭 say the place was left open. */
-const LEFT_OPEN = /[未不非]封闭?/gu;
+/** 未封, 没有封 and 未封闭 say the place was left open. */
+const LEFT_OPEN = /(?:[未不非没无]|没有)封闭?/gu;
 
-/** 封闭 in any word, or 封 right before the noun (封阳台, 封露台), unless the word says it is not closed. */
-function closedOver(word: string, noun: string): boolean {
-  const rest = word.replace(LEFT_OPEN, "");
-  return rest.includes("封闭") || rest.includes(`封${noun}`);
-}
+/** 封 or 封闭 closes the place over, next to the noun or not (封阳台, 封南阳台, 封 阳台), unless the name says it
+ *  is not closed. 开封 is a city. */
+const closedOver = (words: string[]): boolean => /(?<!开)封/u.test(words.join("").replace(LEFT_OPEN, ""));
 
 /** The outdoor noun the name ends in, unless the name says the place is indoors or closed over. */
 function outdoorNoun(words: string[], last: string): string | undefined {
@@ -95,12 +101,13 @@ function outdoorNoun(words: string[], last: string): string | undefined {
     chineseNoun(last, words[words.length - 2]);
   if (!noun) return undefined;
   const enclosable = ENCLOSABLE.has(noun);
+  if (enclosable && closedOver(words)) return undefined;
   const indoors = words.some(
     (w) =>
       w === "indoor" ||
       w.includes("室内") ||
-      (enclosable && (w === "enclosed" || w === "closed" || closedOver(w, noun))) ||
-      (noun === "porch" && w === "glazed") ||
+      (enclosable && (w === "enclosed" || w === "closed")) ||
+      (GLAZABLE.has(noun) && w === "glazed") ||
       (noun === "court" && INDOOR_COURTS.has(w)),
   );
   return indoors ? undefined : noun;
@@ -123,5 +130,13 @@ export function namesOpenAir(text: string, context?: OpenAirContext): boolean {
   const noun = outdoorNoun(head, last);
   if (noun === undefined) return false;
   // A 阳台 that says it was never glazed in has one meaning.
-  return context === "daylight" || !DAYLIGHT_ONLY.has(noun) || (noun === "阳台" && head.join().search(LEFT_OPEN) >= 0);
+  return (
+    context === "daylight" || !DAYLIGHT_ONLY.has(noun) || (noun === "阳台" && head.join("").search(LEFT_OPEN) >= 0)
+  );
 }
+
+export type RoomName = { label?: string; id: string; uses?: UseKind[] };
+
+/** As `roomUses` reads: an authored `uses` wins, else its label, else its id. */
+export const openAir = (room: RoomName, context?: OpenAirContext): boolean =>
+  !(room.uses && room.uses.length > 0) && namesOpenAir(nameOrId(room), context);

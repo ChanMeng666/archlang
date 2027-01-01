@@ -31,7 +31,8 @@ A downstream reader of a resolved plan (ADRs 0030, 0031); code map: `DEVELOPMENT
   frames only; `UPDATE_KEYFRAMES` adds an environment, never rewrites a mismatch). A change to the
   default path (closed doors, combined view) must leave them.
 - Furniture is T0 (`src/mesh/t0*.ts`): every catalogued family has a generator (`test/t0.test.ts`),
-  fitted exactly to the footprint, quarter turns only, integer µm. A generator is mirror-symmetric
+  fitted exactly to the footprint (a symbol that draws its own seats: to the top and seats the core's
+  `symbolSeating` gives, never a copied formula), quarter turns only, integer µm. A generator is mirror-symmetric
   unless the core draws the family handed (`T0_HANDED`, `handedAt`); a family handed only by a
   detail (taps, a plug) is built without the detail. Every default (height, mount, material,
   finish) is ledgered. Material slots equal `["body", ...FIXTURE_MATERIALS]` from the core

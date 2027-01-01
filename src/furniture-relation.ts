@@ -14,7 +14,7 @@ import { type ClearEntry, clearByFamily } from "./ir/side-tables.js";
 import { FAMILY_OF } from "./elements/fixtures-glyphs.js";
 import { solidFurniture } from "./fixture-layers.js";
 import type { BBox } from "./geometry/rect.js";
-import { polygonSignedArea2, rectRing, RING_READS_PER_STEP } from "./geometry/polygon.js";
+import { polygonSignedArea2, rectRing, RING_READS_PER_STEP, VERTEX_EPS } from "./geometry/polygon.js";
 import type { StepStop } from "./lint/plan-steps.js";
 import type { StoreyAllowance } from "./lint/storey-allowance.js";
 import type { RectEdge } from "./fixture-orientation.js";
@@ -128,8 +128,8 @@ export function stripRect(s: Strip): BBox {
   return s.u.x !== 0 ? { x: n0, y: s.lo, w: n1 - n0, h: s.hi - s.lo } : { x: s.lo, y: n0, w: s.hi - s.lo, h: n1 - n0 };
 }
 
-/** Clip a convex polygon to an axis-aligned rectangle (Sutherland–Hodgman). */
-export function clipToRect(poly: Point[], r: BBox): Point[] {
+/** Clip a simple polygon to a rectangle. The closed walk can bridge disconnected parts along the clip edges. */
+export function clipToRect(poly: readonly Point[], r: BBox): readonly Point[] {
   const edges: Array<[(p: Point) => number, number]> = [
     [(p) => p.x - r.x, 0],
     [(p) => r.x + r.w - p.x, 0],
@@ -140,24 +140,66 @@ export function clipToRect(poly: Point[], r: BBox): Point[] {
   for (const [f] of edges) {
     if (out.length === 0) break;
     const inp = out;
-    out = [];
+    const next: Point[] = [];
     for (let i = 0; i < inp.length; i++) {
       const p = inp[i]!;
       const q = inp[(i + 1) % inp.length]!;
       const fp = f(p);
       const fq = f(q);
-      if (fp >= 0) out.push(p);
+      if (fp >= 0) next.push(p);
       if (fp >= 0 !== fq >= 0) {
         const t = fp / (fp - fq);
-        out.push({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t });
+        next.push({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t });
       }
     }
+    out = next;
   }
   return out;
 }
 
 /** Twice the signed area of a polygon: {@link polygonSignedArea2}, the one shoelace sum. */
 export const area2 = polygonSignedArea2;
+
+/** Extent of the positive-area intersection. A doubled-back clip edge can run beyond its
+ *  floor, so only interior edges and rectangle corners on uncancelled edges set the extent. */
+export function clippedFootprintBounds(poly: readonly Point[], r: BBox, minArea2 = VERTEX_EPS): BBox | null {
+  const clipped = clipToRect(poly, r);
+  if (Math.abs(area2(clipped)) <= minArea2) return null;
+  const right = r.x + r.w;
+  const bottom = r.y + r.h;
+  const on = (a: number, b: number): boolean => Math.abs(a - b) <= VERTEX_EPS;
+  let x0 = Infinity;
+  let x1 = -Infinity;
+  let y0 = Infinity;
+  let y1 = -Infinity;
+  const include = (x: number, y: number): void => {
+    x0 = Math.min(x0, x);
+    x1 = Math.max(x1, x);
+    y0 = Math.min(y0, y);
+    y1 = Math.max(y1, y);
+  };
+  // A bridge travels in both directions. Its contributions to the interval
+  // immediately beside each corner cancel even when it was split into several edges.
+  const corners = [0, 0, 0, 0];
+  for (let i = 0; i < clipped.length; i++) {
+    const a = clipped[i]!;
+    const b = clipped[(i + 1) % clipped.length]!;
+    const side = on(a.y, r.y) && on(b.y, r.y) ? 0 : on(a.y, bottom) && on(b.y, bottom) ? 2 : -1;
+    if (side >= 0) {
+      const dir = Math.sign(b.x - a.x);
+      if (on(Math.min(a.x, b.x), r.x)) corners[side] = corners[side]! + dir;
+      if (on(Math.max(a.x, b.x), right)) corners[side + 1] = corners[side + 1]! + dir;
+    } else if (!(on(a.x, r.x) && on(b.x, r.x)) && !(on(a.x, right) && on(b.x, right))) {
+      include(a.x, a.y);
+      include(b.x, b.y);
+    }
+  }
+  if (corners[0]) include(r.x, r.y);
+  if (corners[1]) include(right, r.y);
+  if (corners[2]) include(r.x, bottom);
+  if (corners[3]) include(right, bottom);
+  return x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
+}
 
 /** The nearest standoff of a convex polygon inside the strip, or `null` when it does not
  *  overlap the strip with positive area. */
@@ -409,9 +451,13 @@ export function readStrip(
     const y1 = y + f.size.h;
     if (x > rx1 || y > ry1 || x1 < r.x || y1 < r.y || least(x, y, x1, y1) >= next) continue;
     if (touches(x, y, x1, y1)) continue;
-    if (pairs && !pairs.take(POLYGON_STEPS)) return null;
-    if (world.tally) world.tally.steps += POLYGON_STEPS;
-    const at = polygonStandoff(s, rectPoly({ x, y, w: f.size.w, h: f.size.h }));
+    const steps = f.poly ? 8 * f.poly.length : POLYGON_STEPS;
+    if (pairs && !pairs.take(steps)) return null;
+    if (world.tally) world.tally.steps += steps;
+    const hit = f.poly ? clippedFootprintBounds(f.poly, r, 1e-9) : null;
+    const at = f.poly
+      ? hit && least(hit.x, hit.y, hit.x + hit.w, hit.y + hit.h)
+      : polygonStandoff(s, rectPoly({ x, y, w: f.size.w, h: f.size.h }));
     if (at !== null && letIn?.allows(f)) {
       const passed = letIn.passed;
       if (passed) passed.set(index, Math.min(at, passed.get(index) ?? at));

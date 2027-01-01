@@ -34,6 +34,7 @@ import { roundArea, roundAway, roundHundredths } from "./num-format.js";
 import type { DescribeOptions, DiffHostFact, DiffWallFact, RoomSummary, SceneSummary } from "./describe.js";
 import { diffRoomsOf, describeWithAutoIds } from "./describe/diff-summary.js";
 import { indexStatements } from "./analyze/depends.js";
+import { PlacementRules, type RuleChange, ruleDetail, type RuleSide } from "./analyze/placement-rule.js";
 import type { Diagnostic } from "./diagnostics.js";
 import { type DiffFabric, diffFabricOf } from "./describe/fabric.js";
 import {
@@ -51,6 +52,7 @@ import {
   offsetPhrase,
   plainRing,
   ringTranslationOf,
+  sameCoordinate,
   sameRingInPlace,
   translationOf,
 } from "./diff-shape.js";
@@ -71,8 +73,9 @@ export interface RoomChange {
   label?: string;
   /** `moved`: the same shape at another position (appended; it used to read "resized").
    *  `reshaped` (appended, PS0.22): the same area inside the same bounding box, another outline (an L
-   *  turned inside its box); it used to be no change at all. */
-  change: "added" | "removed" | "resized" | "relabeled" | "moved" | "reshaped";
+   *  turned inside its box); it used to be no change at all.
+   *  `changed` (appended, RM9.917): it stands where it stood and another rule puts it there. */
+  change: "added" | "removed" | "resized" | "relabeled" | "moved" | "reshaped" | "changed";
   areaBeforeM2?: number;
   areaAfterM2?: number;
   /** Signed mm delta of each bbox edge in plan coordinates (after − before); "resized" only. */
@@ -80,6 +83,10 @@ export interface RoomChange {
   /** "moved" only: the translation (mm, after − before, +y down) that carries the room's shape
    *  onto its new one, read off the shape's own vertices (or a circle's centre). */
   offset?: { dx: number; dy: number };
+  /** "changed", and "relabeled" when the rule changed too: the clause that places it on each side, as
+   *  written (`at (4000, 0)`, `right-of a`), at most 80 characters. */
+  placementBefore?: string;
+  placementAfter?: string;
 }
 export interface OpeningChange {
   id: string;
@@ -95,7 +102,8 @@ export interface OpeningChange {
   /** When the wall or placement rule changed, including on a resize: the wall
    *  it stood in before and after, named as a person would (`wall "p"`, `the partition between
    *  "a" and "b"`, `the exterior wall derived from the rooms`; `no wall`), and its relational
-   *  placement as written (`between a and b`, `on r.top`) when it has one. */
+   *  placement as written (`between a and b`, `on r.top`) when it has one. Where that reads the same on both
+   *  sides and the rule changed, the whole clause that changed, at most 80 characters (`on w at center`). */
   hostBefore?: string;
   hostAfter?: string;
   relationBefore?: string;
@@ -740,11 +748,23 @@ interface HostSides {
   wallAfter: (key: string) => string;
 }
 
+/** The change of an opening's placement rule; not one of its numbers alone where it slid, which is a move. */
+function openingRule(
+  rules: PlacementRules,
+  a: DiffHostFact["element"],
+  b: DiffHostFact["element"],
+): RuleChange | undefined {
+  const rule = rules.changed(a, b);
+  const moved = !sameCoordinate(a.at.x, b.at.x) || !sameCoordinate(a.at.y, b.at.y);
+  return rule?.numbers && moved ? undefined : rule;
+}
+
 function diffOpenings(
   kind: "door" | "window" | "opening",
   before: OpeningLike[],
   after: OpeningLike[],
   hosts: HostSides,
+  rules: PlacementRules,
   renames: ReadonlyMap<string, string> = new Map(),
   moves: ReadonlyMap<string, string | null> = new Map(),
 ): OpeningChange[] {
@@ -768,21 +788,24 @@ function diffOpenings(
     const wallB = hb?.wall ?? null;
     // A renamed `open between` still stands on the boundary its rooms share, which has their names.
     const wallMoved = renamed === undefined && (wallA === null ? null : hosts.wallAfter(wallA)) !== wallB;
-    const ruleChanged = renamed === undefined && ha?.relation !== hb?.relation;
+    const rule = renamed === undefined && ha && hb ? openingRule(rules, ha.element, hb.element) : undefined;
     const sa = hosts.spaces.before(a);
     const sb = hosts.spaces.after(b);
     // Compared through the room pairing: under a shifted auto-id the same id names another
     // room, so a before-side room id is read as its after-side partner's.
     const spacesMoved = !sameSpaces(pairedSpaces(sa, hosts), sb);
-    const placementChanged = ruleChanged && !wallMoved && !spacesMoved;
+    const placementChanged = rule !== undefined && !wallMoved && !spacesMoved;
+    const relations = [ha?.relation, hb?.relation];
+    const written = renamed === undefined && rule && relations[0] !== relations[1];
+    const [wasPlaced, isPlaced] = placementChanged && !written ? [rule.before, rule.after] : relations;
     const extra: Partial<OpeningChange> = {
       ...(placementChanged ? { placementChanged: true as const } : {}),
-      ...(wallMoved || ruleChanged
+      ...(wallMoved || placementChanged || written
         ? {
             hostBefore: hosts.wallName.before(wallA),
             hostAfter: hosts.wallName.after(wallB),
-            ...(ha?.relation !== undefined ? { relationBefore: ha.relation } : {}),
-            ...(hb?.relation !== undefined ? { relationAfter: hb.relation } : {}),
+            ...(wasPlaced !== undefined ? { relationBefore: wasPlaced } : {}),
+            ...(isPlaced !== undefined ? { relationAfter: isPlaced } : {}),
           }
         : {}),
       ...(spacesMoved ? { betweenBefore: sa } : {}),
@@ -797,7 +820,7 @@ function diffOpenings(
         between: b.between ? sb : undefined,
         ...extra,
       });
-    else if (wallMoved || ruleChanged || spacesMoved)
+    else if (wallMoved || placementChanged || spacesMoved)
       out.push({
         id,
         kind,
@@ -873,6 +896,8 @@ export interface DiffAreas {
     openings: ReadonlyMap<string, string>;
   };
   openings?: (moves: ReadonlyMap<string, string | null>) => OpeningChange[];
+  /** The placement rules of the storey on both sides, for the kinds this diff has no row for (RM9.917). */
+  rules?: PlacementRules;
   roofs?: RoofDiff;
   /** The same comparison of one level both sides have (RM9.504): roofs and further storeys left out. */
   storey?: (level: number) => { diff: StoreyDiff; areas: DiffAreas } | undefined;
@@ -906,6 +931,7 @@ interface StoreySide {
   summary: Pick<SceneSummary, "rooms" | "doors" | "windows" | "openings" | "totals" | "input_graph" | "access">;
   rooms: ReturnType<typeof diffRoomsOf>;
   fabric: DiffFabric;
+  rule: RuleSide;
 }
 
 /** The rooms, openings and walls of one storey, written into `base`; returns the rooms it paired, and
@@ -913,12 +939,24 @@ interface StoreySide {
  *  With `areas`, also fills in the areas and pairs behind them ({@link DiffAreas}). */
 function diffStorey(
   base: Pick<PlanDiff, "rooms" | "openings" | "walls">,
-  { summary: before, rooms: roomsBefore, fabric: fabricBefore }: StoreySide,
-  { summary: after, rooms: roomsAfter, fabric: fabricAfter }: StoreySide,
+  { summary: before, rooms: roomsBefore, fabric: fabricBefore, rule: ruleBefore }: StoreySide,
+  { summary: after, rooms: roomsAfter, fabric: fabricAfter, rule: ruleAfter }: StoreySide,
   areas?: DiffAreas,
 ): { pairs: ReturnType<typeof matchRooms>; changedRooms: ReadonlyMap<string, string> } {
   const pairs = matchRooms(before.rooms, after.rooms, roomsBefore, roomsAfter);
+  const pairedAfter = new Map<string, string | null>();
+  // A before room with no partner maps to a name no after-side room can carry, so a door
+  // into a removed room never reads as joining an added one that reused its id.
+  let shifted = false;
+  for (const [a, b] of pairs) {
+    if (!a) continue;
+    pairedAfter.set(a.id, b?.id ?? null);
+    if (b && a.id !== b.id) shifted = true;
+  }
+  const renumbered = renumberedWalls(fabricBefore.walls, fabricAfter.walls, shifted ? pairedAfter : undefined);
+  const rules = new PlacementRules([ruleBefore, ruleAfter], pairedAfter, renumbered);
   if (areas) {
+    areas.rules = rules;
     areas.totals = { before: totalArea(before), after: totalArea(after) };
     for (const [side, rooms] of [
       [areas.rooms.before, before.rooms],
@@ -973,23 +1011,19 @@ function diffStorey(
         });
       // Same area, same box, another outline (PS0.22): read off the floor ring's own vertices.
       else if (roomReshaped(a, b)) base.rooms.push({ id: b.id, label: b.label, change: "reshaped" });
-      else if ((a.label ?? "") !== (b.label ?? "")) base.rooms.push({ id: b.id, label: b.label, change: "relabeled" });
+      else {
+        const [ra, rb] = [roomsBefore.get(a.id), roomsAfter.get(b.id)];
+        const rule = ra && rb && rules.changed(ra, rb);
+        const change = (a.label ?? "") !== (b.label ?? "") ? "relabeled" : "changed";
+        const placed = rule ? { placementBefore: rule.before, placementAfter: rule.after } : {};
+        if (rule || change === "relabeled") base.rooms.push({ id: b.id, label: b.label, change, ...placed });
+      }
     }
   }
 
   const wallsByKey = (ws: readonly DiffWallFact[]) => new Map(ws.map((w) => [w.key, w.name]));
   const namesBefore = wallsByKey(fabricBefore.walls);
   const namesAfter = wallsByKey(fabricAfter.walls);
-  const pairedAfter = new Map<string, string | null>();
-  // A before room with no partner maps to a name no after-side room can carry, so a door
-  // into a removed room never reads as joining an added one that reused its id.
-  let shifted = false;
-  for (const [a, b] of pairs) {
-    if (!a) continue;
-    pairedAfter.set(a.id, b?.id ?? null);
-    if (b && a.id !== b.id) shifted = true;
-  }
-  const renumbered = renumberedWalls(fabricBefore.walls, fabricAfter.walls, shifted ? pairedAfter : undefined);
   const byLine = renamedWalls(fabricBefore.walls, fabricAfter.walls, renumbered);
   const hosts: HostSides = {
     spaces: { before: spacesOf(before), after: spacesOf(after) },
@@ -1004,9 +1038,9 @@ function diffStorey(
   };
   const openRenames = renamedOpenings(before.openings, after.openings, hosts);
   const openings = (moves?: ReadonlyMap<string, string | null>): OpeningChange[] => [
-    ...diffOpenings("door", before.doors, after.doors, hosts, undefined, moves),
-    ...diffOpenings("window", before.windows, after.windows, hosts, undefined, moves),
-    ...diffOpenings("opening", before.openings, after.openings, hosts, openRenames, moves),
+    ...diffOpenings("door", before.doors, after.doors, hosts, rules, undefined, moves),
+    ...diffOpenings("window", before.windows, after.windows, hosts, rules, undefined, moves),
+    ...diffOpenings("opening", before.openings, after.openings, hosts, rules, openRenames, moves),
   ];
   if (areas) {
     areas.renames = { rooms: pairedAfter, walls: renumbered, openings: openRenames };
@@ -1019,7 +1053,7 @@ function diffStorey(
   const changedRooms = new Map<string, string>();
   const geometricRooms = new Set<string>();
   for (const r of base.rooms) {
-    if (r.change === "relabeled") continue;
+    if (r.change === "relabeled" || r.change === "changed") continue;
     changedRooms.set(r.id, nameOrId(r));
     if (r.change === "moved" || r.change === "resized" || r.change === "reshaped") geometricRooms.add(r.id);
   }
@@ -1035,18 +1069,24 @@ function diffStorey(
   return { pairs, changedRooms };
 }
 
+/** One side of a diff, resolved. */
+type Resolved = ReturnType<typeof describeWithAutoIds> & Pick<StoreySide, "rule">;
+
+function resolvedSide(source: string, opts: DescribeOptions): Resolved {
+  const side = describeWithAutoIds(source, opts);
+  const { plan, ir } = side.resolved;
+  return { ...side, rule: { plan, ir, index: plan && indexStatements(plan, opts.plugins) } };
+}
+
 /**
  * The comparison of level `n` with level `n`, for `impact`'s storeys above the lowest (RM9.504), or
  * undefined where a side has no such level. Both resolves are the ones the diff was made from.
  */
-function storeyDiffs(
-  a: ReturnType<typeof describeWithAutoIds>,
-  b: ReturnType<typeof describeWithAutoIds>,
-): NonNullable<DiffAreas["storey"]> {
+function storeyDiffs(a: Resolved, b: Resolved): NonNullable<DiffAreas["storey"]> {
   const read = (s: typeof a, level: number): StoreySide | undefined => {
     const summary = s.summary.levels?.find((l) => l.level === level);
     const ir = s.resolved.levels.find((l) => l.level === level)?.ir;
-    return summary && ir && { summary, rooms: diffRoomsOf(ir), fabric: diffFabricOf(ir) };
+    return summary && ir && { summary, rooms: diffRoomsOf(ir), fabric: diffFabricOf(ir), rule: { ...s.rule, ir } };
   };
   return (level) => {
     const [sa, sb] = [read(a, level), read(b, level)];
@@ -1071,8 +1111,8 @@ export function diffSides(
   optsB: DescribeOptions,
   areas?: DiffAreas,
 ): PlanDiff {
-  const sideA = describeWithAutoIds(sourceA, optsA);
-  const sideB = describeWithAutoIds(sourceB, optsB);
+  const sideA = resolvedSide(sourceA, optsA);
+  const sideB = resolvedSide(sourceB, optsB);
   const { summary: before, fabric: fabricBefore } = sideA;
   const { summary: after, fabric: fabricAfter } = sideB;
   const base: PlanDiff = {
@@ -1101,7 +1141,7 @@ export function diffSides(
   else {
     // `impact` pairs these itself, beside the elements it re-keys.
     const placed = placedOpenings(sideA.resolved, sideB.resolved, (side) =>
-      side.plan ? indexStatements(side.plan, (side === sideA.resolved ? optsA : optsB).plugins) : undefined,
+      side === sideA.resolved ? sideA.rule.index : sideB.rule.index,
     );
     if (placed?.moves.size) base.openings = own.openings!(placed.moves);
     placed?.mark(base.openings);
@@ -1176,6 +1216,10 @@ export function diffSides(
     if (r.change === "added") base.summary.push(`Added ${name(r.id, r.label)} (${m2(pair.afterMm2!)})`);
     else if (r.change === "removed") base.summary.push(`Removed ${name(r.id, r.label)} (${m2(pair.beforeMm2!)})`);
     else if (r.change === "relabeled") base.summary.push(`Relabeled ${r.id} to "${r.label ?? ""}"`);
+    else if (r.change === "changed")
+      base.summary.push(
+        `${name(r.id, r.label)} ${ruleDetail({ before: r.placementBefore!, after: r.placementAfter! })}`,
+      );
     else if (r.change === "moved") base.summary.push(`Moved ${name(r.id, r.label)} ${offsetPhrase(r.offset!)}`);
     else if (r.change === "reshaped") base.summary.push(`Reshaped ${name(r.id, r.label)} (same area, same extent)`);
     else {

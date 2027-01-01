@@ -183,6 +183,13 @@ export interface WallJson extends InstanceMark {
    * in no area, so it is in no `edges`/`input_graph` fact as a wall.
    */
   status?: WallStatus;
+  /**
+   * `face left|right` and the two points measured along that face (RM9.928). Emitted, beside the
+   * centreline in `points`, on the measured walls of a plan or component body where two of them
+   * change thickness on one face: the step between them cannot be read off centrelines. On input it
+   * is the run `planJsonToArch` writes back, and `points` is then not read.
+   */
+  face?: { side: "left" | "right"; points: [PointJson, PointJson] };
   /** Whether the polyline closes into a loop. */
   closed?: boolean;
   /** Hatch material (omitted when the default poché). */
@@ -207,10 +214,16 @@ export interface OpeningRelationJson {
 export interface OpeningJson extends InstanceMark {
   kind: "door" | "window" | "opening";
   id?: string;
-  /** The point its statement gives, on the plan's grid; the opening itself stands on its wall's line. */
+  /** The point its statement gives, on the plan's grid; the opening itself stands on its wall's line.
+   *  Not read when `on` or `relation` is present. */
   x?: number;
   y?: number;
-  /** Wall-attached placement (alternative to `x`/`y`). */
+  /**
+   * Wall-attached placement (alternative to `x`/`y`). Emitted, beside the written `x`/`y` and the
+   * host's category in `wall`, only for an opening measured `to jamb` on a wall with a written id
+   * (RM9.867): `wall` in it is that id, and `at` the measure with its gap in millimetres. On input
+   * it is the placement `planJsonToArch` writes back, and `x`/`y` are then not read.
+   */
   on?: OpeningOnJson;
   /**
    * A relational placement as written (ADR 0028 §5): `between` two rooms or `edge`, a room
@@ -283,6 +296,8 @@ export interface OpeningJson extends InstanceMark {
  * payload that gives `against_wall` without `rotate` is read exactly as before.
  */
 export interface FurnitureJson extends InstanceMark {
+  /** An implicitly closed footprint in place of a rectangular placement. */
+  polygon?: PointJson[];
   category: string;
   id?: string;
   room?: string;

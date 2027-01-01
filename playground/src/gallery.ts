@@ -16,6 +16,7 @@
  * click outside or a Tab out of it closes it. Its thumbnails are `loading="lazy"` inside a closed
  * `<details>`, which renders nothing, so none is fetched before the first open.
  */
+import { dropLast } from "archlang/text-cuts";
 import { animateMenu, closeMenu, isClosing } from "./menu-motion.js";
 import { cardText, splitLabel } from "./plan-label.js";
 
@@ -177,7 +178,7 @@ export function mountGallery(root: HTMLDetailsElement, onPick: (label: string) =
     } else if (e.key === "Backspace" && filter.value) {
       e.preventDefault();
       filter.focus();
-      filter.value = filter.value.slice(0, -1);
+      filter.value = dropLast(filter.value);
       applyFilter();
       return;
     } else return;

@@ -256,7 +256,9 @@ ${kind} on x at 3000 width 1200`);
       }
     }
     expect(dark(shared(pane, `${yard} uses hall`))).toHaveLength(2);
-    expect(dark(shared(pane, `${split} uses hall`))).toHaveLength(2);
+    // One court of the two is enough, as for a window there (RM9.906). Two indoor rooms are not.
+    expect(dark(shared(pane, `${split} uses hall`))).toHaveLength(0);
+    expect(dark(shared(pane, `${split} uses hall`.replace('"Court"', '"Court" uses hall')))).toHaveLength(2);
     expect(dark(shared("door sliding", yard))).toHaveLength(2);
   });
 
@@ -406,6 +408,38 @@ place u() as i at (20000,20000)${frame}`);
           }
   });
 
+  it.each(FRAMES)(
+    "a pane that faces undrawn ground for part of its width lights the room behind it, placed%s",
+    (frame) => {
+      // The clear span runs from y = 1000 to 2000. The other room takes it up to `to`.
+      for (const [to, lit] of [
+        [1500, true],
+        [3000, false],
+      ] as const)
+        for (const [kind, width] of [
+          ["window", 1100],
+          ["door glazed_sliding", 1100],
+        ] as const) {
+          const src = plan(`component u() {
+room id=bed at (0,0) size 4000x3000 uses bedroom
+room id=h at (4000,0) size 2000x${to} uses hall
+wall id=p partition thickness 100 { (4000,0) (4000,3000) }
+${kind} on p at center width ${width}
+}
+place u() as i at (20000,20000)${frame}`);
+          expect([kind, to, !lint(src).some((d) => d.code === "W_BEDROOM_NO_WINDOW")]).toEqual([kind, to, lit]);
+        }
+    },
+  );
+
+  it("does not take a room drawn past its own wall for another room", () => {
+    const src = plan(`room id=bed at (0,0) size 4000x3000 uses bedroom
+wall id=w exterior thickness 200 { (3000,0) (3000,3000) }
+window on w at center width 1200`);
+    expect(describePlan(src).windows).toHaveLength(1);
+    expect(lint(src).filter((d) => d.message.includes("looks into another room"))).toEqual([]);
+  });
+
   it("names the window of a living room that looks indoors, and reads no compass side from it", () => {
     const src = plan(`site { hemisphere north }
 room id=liv at (0,0) size 4000x3000 uses living
@@ -537,12 +571,12 @@ window id=w on y at center width 1200`);
     expect(criterion(src, "R12").evidence).toEqual([{ ids: ["w"], fact: "habitable windows face E" }]);
   });
 
-  it("keeps an ambiguous pane and takes E before W in either room order", () => {
+  it("keeps an ambiguous pane and takes N before S in either room order", () => {
     const a = "room id=a at (0,0) size 3000x3000 uses bedroom";
     const b = "room id=b at (3000,0) size 1500x1500 uses bedroom";
     const c = "room id=c at (3000,1500) size 1500x1500 uses bedroom";
-    // At the two corners the page facings are S and N. With north to the left,
-    // a, b and c look S, W and E, so choosing the first or last room would fail.
+    // Each room looks across the pane's own wall, also at its corner (RM9.705). With north to
+    // the left a looks S and b and c look N, so choosing the first or last room would fail.
     for (const rooms of [
       [a, b, c],
       [c, b, a],
@@ -551,7 +585,7 @@ window id=w on y at center width 1200`);
 ${rooms.join("\n")}
 wall id=y partition thickness 100 { (3000,0) (3000,3000) }
 window id=w on y at center width 1200`);
-      expect(criterion(src, "R12").evidence).toEqual([{ ids: ["w"], fact: "habitable windows face E" }]);
+      expect(criterion(src, "R12").evidence).toEqual([{ ids: ["w"], fact: "habitable windows face N" }]);
     }
   });
 

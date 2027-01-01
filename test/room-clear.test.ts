@@ -531,7 +531,11 @@ suite("clear <W>x<D>: where the form does not apply", () => {
     const facts = describePlan(src(200), { facts: ["depends"] });
     expect(facts.depends!.elements.find((e) => e.id === "a")!.params).toEqual(["t"]);
     const row = impact(src(200), src(300)).changed.find((c) => c.id === "a");
-    expect(row?.why?.map((w) => [w.via, w.name])).toEqual([["param", "t"]]);
+    // By way of the wall the thickness is written for (RM9.932).
+    expect(row?.why?.map((w) => [w.via, w.name])).toEqual([
+      ["on", "the exterior wall derived from the rooms"],
+      ["param", "t"],
+    ]);
     // The same room written `size` reads no wall.
     const sized = describePlan(src(200).replace("clear 3000x3000", "size 3200x3200"), { facts: ["depends"] });
     expect(sized.depends!.elements.find((e) => e.id === "a")!.params).toEqual([]);

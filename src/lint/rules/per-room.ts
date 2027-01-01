@@ -10,20 +10,18 @@
  * are off, ask for no access graph and file no skip, so default `lint()` is byte-identical.
  */
 
+import { pieceMid } from "../../outline-reads.js";
 import { an } from "../../article.js";
 import { onPerimeter, openingContact } from "../../analyze/connector-facts.js";
 import { EXTERIOR_NODE, pointInRoomBox, roomAreaMm2 } from "../../analyze.js";
 import { largestPerimeterGapEdges, type PerimeterSegment } from "../../analyze/edge-cover.js";
-import { rectOf } from "../../analyze/size-rect.js";
 import { isBedroom, isKitchen, isWetRoom, roomUses } from "../../analyze/room-uses.js";
 import { isCirculation, isGarage } from "../../analyze/room-kind-checks.js";
-import { windowServesRoom } from "../../analyze/connector-checks.js";
 import {
   largestPerimeterGap,
   largestPerimeterGapCircle,
   largestPerimeterGapRing,
 } from "../../analyze/perimeter-gap.js";
-import { litOtherwise, type OtherLight, otherLight, windowLacked } from "../../analyze/daylight.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { zoneFixtureCategories } from "../../fixtures-catalog-facts.js";
 import { areaNeedsPrecision, floorMeasureMm2, wholeMm2 } from "../../area-reading.js";
@@ -31,7 +29,7 @@ import { fmt2, fmtWritten, plainDigits, roundArea } from "../../num-format.js";
 import { deficitMm } from "../measure.js";
 import { missedDoorHints } from "../missed-doors.js";
 import type { UseKind } from "../../ast.js";
-import type { RDoor, RRoom, RWindow } from "../../ir.js";
+import type { RDoor, RRoom } from "../../ir.js";
 import { wallRoomSource } from "../../ir/side-tables.js";
 import type { LintContext, LintRule } from "../context.js";
 import { capFirst } from "../../naming.js";
@@ -43,6 +41,7 @@ import { innerFaceOfRoomEdge } from "../../fixture-orientation.js";
 import { RING_READS_PER_STEP } from "../../geometry/polygon.js";
 import { pairAllowance } from "../storey-allowance.js";
 import { payReads } from "../storey-steps.js";
+import { lackedWindow, roomHasWindow } from "../window-rooms.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands } from "../../analyze/net-area-memo.js";
 import { netAreaOmission } from "../../analyze/net-area-omission.js";
 import { itemWords, pasteSet, roomDefiningItems, withClearances } from "../defining.js";
@@ -130,45 +129,6 @@ const GROSS_AREA_HINT =
 const GROSS_AREA_BUDGET_HINT =
   "gross-area: this room's net area was not measured because the net-area work this storey may cost (a count, `MAX_NET_PLAN_WORK`) was spent on the rooms before it, so its drawn area, to the wall centrelines, was read instead; the clause measures net floor.";
 
-const OTHER_LIGHT = new WeakMap<LintContext["roomRects"], OtherLight>();
-/** The storey's {@link otherLight}, read once per lint context. */
-export function otherLightOf(ctx: LintContext): OtherLight {
-  let light = OTHER_LIGHT.get(ctx.roomRects);
-  if (light === undefined) {
-    light = otherLight(ctx.ir, ctx.rooms, ctx.roomRects, ctx.rules.tolMm, ctx.building.roofLit);
-    OTHER_LIGHT.set(ctx.roomRects, light);
-  }
-  return light;
-}
-
-const serves = (ctx: LintContext, w: RWindow, id: string): boolean =>
-  windowServesRoom(w, id, ctx.roomRects, ctx.rules.tolMm, ctx.wallSegs);
-
-/** Does window `w` light room `id`: on the room's edge, and not into another room indoors? */
-export const windowLights = (ctx: LintContext, w: RWindow, id: string): boolean =>
-  !otherLightOf(ctx).indoorWindows.has(w) && serves(ctx, w, id);
-
-/** What a room no window lights lacks: `plain`, or the window of its own that looks into another room. */
-export function lackedWindow(ctx: LintContext, r: RRoom, plain: string): string {
-  const { indoorWindows } = otherLightOf(ctx);
-  return windowLacked(
-    ctx.windows.find((w) => indoorWindows.has(w) && serves(ctx, w, r.id)),
-    plain,
-  );
-}
-
-/**
- * Does any window light the room? The one window-attribution fact the daylight rules read
- * (`W_BEDROOM_NO_WINDOW`, `W_HABITABLE_NO_WINDOW`): {@link windowServesRoom}, a window centred
- * on the room's own perimeter, or one on an arc edge that the shape attributes to it (PS0.12) —
- * the tests `describe().windows[].room` is built from, and not between two rooms
- * indoors (RM9.936). A glazed door to the outside and a roof
- * window over the room's floor count as one ({@link otherLight}).
- */
-export function roomHasWindow(ctx: LintContext, r: RRoom): boolean {
-  return ctx.windows.some((win) => windowLights(ctx, win, r.id)) || litOtherwise(otherLightOf(ctx), r.id);
-}
-
 /**
  * Would `W_ROOM_NO_FIXTURE` report this room: a wet room or kitchen with no fixture of its
  * zone whose footprint centre is on its floor? A wet room is asked for a wet fixture, else a
@@ -180,10 +140,7 @@ export function lacksZoneFixture(ctx: LintContext, r: RRoom): boolean {
   const rect = ctx.roomRects.get(r.id)!;
   const want = isWet ? WET_FIX : KITCHEN_FIX;
   return !ctx.furniture.some((f) => {
-    const fr = rectOf(f);
-    const cx = fr.x + fr.w / 2;
-    const cy = fr.y + fr.h / 2;
-    return want.has(f.category) && pointInRoomBox({ x: cx, y: cy }, rect);
+    return want.has(f.category) && pointInRoomBox(pieceMid(f), rect);
   });
 }
 
@@ -217,8 +174,7 @@ const PARKED_CATEGORIES: ReadonlySet<string> = new Set(["car"]);
 /** The parked cars in a garage: `car` fixtures whose centre lies in the room's rectangle. */
 function parkedCars(ctx: LintContext, rect: { x: number; y: number; w: number; h: number }): number {
   return ctx.furniture.filter((f) => {
-    const fr = rectOf(f);
-    return PARKED_CATEGORIES.has(f.category) && pointInRoomBox({ x: fr.x + fr.w / 2, y: fr.y + fr.h / 2 }, rect);
+    return PARKED_CATEGORIES.has(f.category) && pointInRoomBox(pieceMid(f), rect);
   }).length;
 }
 
@@ -345,8 +301,7 @@ export function bedroomBeds(ctx: LintContext, r: RRoom): BedReading {
   const rect = ctx.roomRects.get(r.id)!;
   const beds = ctx.furniture.filter((f) => {
     if (!BED_CATEGORIES.has(f.category)) return false;
-    const fr = rectOf(f);
-    return pointInRoomBox({ x: fr.x + fr.w / 2, y: fr.y + fr.h / 2 }, rect);
+    return pointInRoomBox(pieceMid(f), rect);
   });
   if (beds.length === 0) return "no-bed";
   if (beds.length >= 2) return "double";
@@ -720,12 +675,12 @@ export const perRoomRules: LintRule = {
       }
 
       // A bedroom needs natural light / egress.
-      if (isBedroom(r) && !roomHasWindow(ctx, r)) {
+      if (isBedroom(r) && roomHasWindow(ctx, r, ["W_BEDROOM_NO_WINDOW"]) === false) {
         out.push({
           severity: "warning",
           code: "W_BEDROOM_NO_WINDOW",
           ...at(r),
-          message: `${capFirst(nameOf(r, "bedroom"))} has ${lackedWindow(ctx, r, "no window")}.`,
+          message: `${capFirst(nameOf(r, "bedroom"))} has ${lackedWindow(ctx, r.id, "no window")}.`,
           hints: ["Add a `window` on an exterior wall of this room."],
         });
       }

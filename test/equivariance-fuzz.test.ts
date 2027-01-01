@@ -258,8 +258,10 @@ describe("pinned fuzz counterexamples", () => {
       vs.map((v) => v.key),
       `t:\n${explain(vs, 4)}`,
     ).toEqual([]);
-    // Not vacuous: P₀ resolves the window ON the corner, so it is a tie read N/S-first.
-    expect(windowOnTie(ctx.obs0, "g.o0")).toBe(true);
+    // Not vacuous: P₀ resolves the window ON the corner, which has been no tie since a window faces as its own
+    // wall does (RM9.705).
+    expect(ctx.obs0.ir!.elements.find((e) => e.id === "g.o0")).toMatchObject({ at: { x: 2000, y: 3300 } });
+    expect(windowOnTie(ctx.obs0, "g.o0")).toBe(false);
   });
 
   it("PS0.19: every element's violations of the witness are accounted for by a pinned class", () => {

@@ -118,6 +118,10 @@ export function omitNullOptions(json: unknown): unknown {
       if (!shape.items) return value;
       let copy: unknown[] | undefined;
       for (let i = 0; i < value.length; i++) {
+        // A hole, which `forEach` steps over, is refused as the `null` JSON writes for it, and the list
+        // is read no further. A room's `arcs` may hold `null`, and read a hole as one already.
+        if (!(i in value) && !shape.items.anyOf?.some((s) => s.type === "null"))
+          return [...(copy ?? value).slice(0, i), null];
         const next = visit(value[i], shape.items);
         if (next !== value[i]) {
           copy ??= value.slice();

@@ -132,12 +132,7 @@ export function resizeShifts(ctx: LintContext, el: Hosted, seg: WallSegment, wid
   return out;
 }
 
-const cutName = (id: string) =>
-  id.length > MAX_NAME
-    ? echoName(id)
-        .slice(0, MAX_NAME)
-        .replace(/[\ud800-\udbff]$/, "") + "…"
-    : id;
+const cutName = (id: string) => echoName(id, MAX_NAME);
 
 /** The carried openings as a sentence names them: `window "next"`, at most three and a count. */
 export function carriedNames(els: readonly Hosted[]): string {

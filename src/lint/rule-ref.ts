@@ -17,9 +17,15 @@ import type { UseKind } from "../ast.js";
 import type { Diagnostic } from "../diagnostics.js";
 import type { LintRuleset, TableKey } from "./ruleset.js";
 
-/** A provenance key: a scalar ruleset field, or a per-use table's entry `table.use`
+/** The table keyed by furniture category, not by use. */
+type CategoryTable = "frontClearanceByCategoryMm";
+
+/** A provenance key: a scalar ruleset field, or a table's entry, `table.use` or `table.category`
  *  (`minRoomAreaByUseM2.bedroom`), as the provenance table keys them. */
-export type RuleKey = Exclude<keyof LintRuleset, TableKey> | `${TableKey}.${UseKind}`;
+export type RuleKey =
+  | Exclude<keyof LintRuleset, TableKey>
+  | `${Exclude<TableKey, CategoryTable>}.${UseKind}`
+  | `${CategoryTable}.${string}`;
 
 /** The ruleset number a diagnostic was raised against, and the profile the run used. */
 export interface RuleRef {

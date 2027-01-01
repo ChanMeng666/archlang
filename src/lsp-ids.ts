@@ -41,6 +41,7 @@ import { echoName, writtenLabel } from "./element-name.js";
 import type { RRoom } from "./ir.js";
 import { type Comment, lex } from "./lexer.js";
 import { isLexWord } from "./lex-word.js";
+import { statementReads } from "./cursor-reads.js";
 import { eachExpr, eachStatement, statementBodies } from "./cursor-walk.js";
 import { resolveParsed } from "./resolve-plan.js";
 import { resolveAllUnmemoised } from "./resolve-full.js";
@@ -120,7 +121,17 @@ function idIndex(source: string, registry: Registry): IdIndex | undefined {
   return index;
 }
 
+/** A plugin that throws while the plan is resolved leaves no index: no id is navigated or renamed. */
 function buildIndex(source: string, registry: Registry): IdIndex | undefined {
+  try {
+    return indexOf(source, registry);
+  } catch (e) {
+    if (registry === BUILTIN_REGISTRY) throw e;
+    return undefined;
+  }
+}
+
+function indexOf(source: string, registry: Registry): IdIndex | undefined {
   const parsed = registry === BUILTIN_REGISTRY ? parse(source) : parse(source, registry);
   const plan = parsed.plan;
   if (!plan) return undefined;
@@ -314,7 +325,8 @@ export function eachIdName(plan: PlanNode, visit: (n: IdName) => void): void {
   eachStatement(plan, (s) => {
     const span = idSpanOf(s);
     if (span) visit({ span, kind: s.kind, node: s, statement: s });
-    if (s.kind === "strip")
+    // A plugin's strip that fails its check has no rooms to read.
+    if (s.kind === "strip" && statementReads(s))
       for (const r of s.rooms) {
         const sp = idSpanOf(r);
         if (sp) visit({ span: sp, kind: "room", node: r, statement: s });
@@ -523,7 +535,7 @@ export function renameId(
     return { start, end: start + (s.end - s.start) + (edited.has(key(s)) ? delta : 0) };
   };
   const after = buildIndex(renamed, registry);
-  if (!after) return { refused: `the plan would no longer parse with "${newName}"` };
+  if (!after) return { refused: `the plan could no longer be read with "${newName}"` };
   const fresh = errorsOf(after.diagnostics);
   if (fresh.length > 0) return { refused: `"${newName}" cannot be used here: ${fresh[0]!.message}` };
   if (

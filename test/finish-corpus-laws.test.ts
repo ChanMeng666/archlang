@@ -85,7 +85,7 @@ suite("finish law 5 — a sheet finish wrote holds the drawing", () => {
       // input already had — and then it is reported, never passed over in silence.
       if (overflows(r.source).length > 0) {
         expect(measureOverflows(srcOf(name))).toEqual(overflows(r.source));
-        expect(r.unresolved.some((u) => u.reason.includes("--reissue"))).toBe(true);
+        expect(r.unresolved.some((u) => u.reason.includes("`reissue: true`"))).toBe(true);
       }
     }, 120000);
 
@@ -110,7 +110,7 @@ suite("finish law 5 — a sheet finish wrote holds the drawing", () => {
     expect(overflows(asWas).length).toBeGreaterThan(0);
     const kept = finish(asWas, { world });
     expect(measureOverflows(kept.source)).toEqual(overflows(asWas));
-    expect(kept.unresolved.some((u) => u.reason.includes("--reissue"))).toBe(true);
+    expect(kept.unresolved.some((u) => u.reason.includes("`reissue: true`"))).toBe(true);
     expect(overflows(finish(asWas, { world, reissue: true }).source)).toEqual([]);
   }, 120000);
 });

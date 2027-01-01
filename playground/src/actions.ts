@@ -7,7 +7,7 @@
  */
 import type { Scene } from "archlang";
 import { compile } from "./compiler.js";
-import { EDIT_ADVICE, KEEP_MEASURES, SHEET_RENDERERS } from "./keep-measures-core.js";
+import { EDIT_ADVICE, KEEP_MEASURES, SHEET_RENDERERS } from "./drawing-tools.js";
 import { copyText, TextNotReady } from "./copy-text.js";
 import { OPENING_FAILED } from "./opening-reader.js";
 import { withPlan, worldFor } from "./lib-world.js";
@@ -88,7 +88,7 @@ interface ActionsCtx {
   flash: (msg: string, opts?: FlashOpts) => void;
   /** Export-clean SVG, empty if there is no drawing, undefined if exports are blocked (notice shown). */
   getCleanSvg: () => string | undefined;
-  getScene: () => Scene | null | undefined;
+  getScene: () => { source: string; read: () => Scene | null } | null | undefined;
   /**
    * The storey currently previewed, or `null` for a single-storey plan. Every export
    * writes the SELECTED page — `getCleanSvg`/`getScene` already carry it — so the file
@@ -253,7 +253,7 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
     const { finishPanel } = els;
     if (finishPanel && (result.changed || m > 0 || finishPanel.hidden))
       core.showFinish(finishPanel, result, {
-        // The notes may say "rerun with --reissue", a CLI flag. Offer it here when — and only
+        // The panel's words for the core's `reissue: true`: offer the button when — and only
         // when — reissuing would actually change the sheet (`paper`/`scale`, nothing else).
         reissues: () => {
           const now = getSource();
@@ -656,6 +656,13 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
     return load().finally(() => working(null));
   }
 
+  /** The Scene of the drawing on screen at this call, with whatever it needs that only the worker has loaded so far. */
+  const pressedScene = async (format: string) => {
+    const shown = getScene();
+    const scene = shown && withPlan(shown.source, shown.read);
+    return scene instanceof Promise ? preparing(format, () => scene) : scene;
+  };
+
   // ---- multi-format download (SVG vector · DXF vector · PDF vector · TXT ascii · PNG raster · GLB) ----
   async function downloadCurrent(format: string) {
     // One GLB at a time: a double click writes one file.
@@ -670,14 +677,14 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
       } else if (format === "svg") {
         saveBlob(new Blob([clean], { type: "image/svg+xml" }), "svg", level);
       } else if (format === "dxf") {
-        const scene = getScene();
+        const scene = await pressedScene("DXF");
         if (!scene) return;
         const { toDxf } = await preparing("DXF", loadActionsCore);
         const dxf = toDxf(scene, { roomAreas: true, onDiagnostic: (d) => flash(d.message) });
         saveBlob(new Blob([dxf], { type: "application/dxf" }), "dxf", level);
       } else if (format === "txt") {
         // The zero-dep ASCII plan — the same bytes `arch compile -f txt` emits.
-        const scene = getScene();
+        const scene = await pressedScene("TXT");
         if (!scene) return;
         const { renderAscii } = await preparing("TXT", loadActionsCore);
         saveBlob(new Blob([renderAscii(scene)], { type: "text/plain" }), "txt", level);
@@ -687,7 +694,7 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
         // The CLI's own vector PDF (`toPdf`), drawn in this browser from the Scene on screen:
         // pdfkit's browser build, the exporter and the bundled face are fetched on the first PDF
         // and at no other time, and the plan is sent nowhere.
-        const scene = getScene();
+        const scene = await pressedScene("PDF");
         if (!scene) return;
         const { bytes, note } = await preparing("PDF", async () => (await loadPdfExport()).planPdf(scene, clean));
         saveBlob(new Blob([bytes as BlobPart], { type: "application/pdf" }), "pdf", level);

@@ -791,7 +791,7 @@ change one number: what moved and why, what held, what broke
 | --- | --- |
 | `--set <NAME=value>` | override the root plan's top-level `let NAME` with a numeric literal (`4500` is mm, `4.5m`) and compare the plan before and after; refused with E_SET_OVERRIDE when NAME is not exactly one top-level let |
 | `--against <old.arch>` | compare the input (the new version) against this older file instead; exactly one of --set and --against |
-| `--lock <id[,id…]>` | elements that must not change: exit 2 with E_LOCKED_ELEMENT_CHANGED for each that moved, resized, was re-hosted, re-thickened, changed placement rule, swing or kind, vanished or appeared (a relabel is not a change), with its span on each side where it exists. A lock on an id not written as `id=` (an assigned `room_3` shifts) is refused with E_LOCK_UNNAMED. Only the lowest storey is checked. `lock.lowest_only` lists checked ids that also occur on higher storeys in either plan. `lock.ok` can still be true when only an upper occurrence changes. A side that does not parse is exit 2 with `{ ok: false, diagnostics, error_kind }` and no `lock` key: nothing is checked |
+| `--lock <id[,id…]>` | elements that must not change: exit 2 with E_LOCKED_ELEMENT_CHANGED for each that moved, resized, was re-hosted, re-thickened, changed placement rule, swing or kind, vanished or appeared (a relabel is not a change, and another placement rule at the same spot is one), with its span on each side where it exists. A lock on an id not written as `id=` (an assigned `room_3` shifts) is refused with E_LOCK_UNNAMED. Only the lowest storey is checked. `lock.lowest_only` lists checked ids that also occur on higher storeys in either plan. `lock.ok` can still be true when only an upper occurrence changes. A side that does not parse is exit 2 with `{ ok: false, diagnostics, error_kind }` and no `lock` key: nothing is checked |
 | `--import-root <dir>` | read `import`ed .arch files up to 1 MiB under this directory (default: working directory) or the entry directory (working directory for stdin). Paths outside both roots, other extensions and larger files are refused |
 | `--json` | structured result on stdout, messages on stderr |
 | `--quiet, -q` | suppress human messages on stderr |
@@ -913,8 +913,8 @@ print the full bundled agent context (spec + workflow + CLI + errors)
 
 | Flag | Does |
 | --- | --- |
-| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 241 KB bundle (default, unchanged) |
-| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 241 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 66 KB; errors = the diagnostic catalog, 111 KB) |
+| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 243 KB bundle (default, unchanged) |
+| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 243 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 66 KB; errors = the diagnostic catalog, 112 KB) |
 | `--for <topic,…>` | print up to 8 comma-separated spec topics by section (rules, start, structure, clauses, scripting, keywords, cli, examples) or element keyword (door, furniture, …). Openings, furniture, stairs and storeys include typed signatures. For rules,start alone, plain text adds a final score --taste tip. JSON omits it. Unknown names list all topics and suggest close matches. |
 | `--json` | structured result on stdout, messages on stderr |
 
@@ -927,7 +927,7 @@ $ archlang context
 # one screen for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes
 $ archlang context --level starter
 
-# just the diagnostic catalog (111 KB) — read one section instead of paying for the whole 241 KB bundle
+# just the diagnostic catalog (112 KB) — read one section instead of paying for the whole 243 KB bundle
 $ archlang context --section errors
 
 # just the door and furniture lines of the spec, each with its clauses, codes and an error corrected

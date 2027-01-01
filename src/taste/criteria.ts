@@ -24,7 +24,6 @@ import { outsideConnectors } from "../../site-shared/outside-connectors.js";
 import { type AccessEdge, EXTERIOR_NODE } from "../analyze.js";
 import { accessDigraph } from "../analyze/access-graph.js";
 import { connectorConnection, faceProbe, isOnHost, onFace, thickHost } from "../analyze/connectors.js";
-import { aspectContactReads } from "../analyze/daylight.js";
 import { doorFacesBalcony } from "../analyze/storey-walk.js";
 import { dwellingReading } from "../analyze/dwelling.js";
 import { entranceCandidates, entranceInputs } from "../analyze/entrance.js";
@@ -32,6 +31,7 @@ import { roomsByConnector } from "../analyze/room-index.js";
 import type { StoreyLight } from "../analyze/storey-light.js";
 import { DEFAULT_TOL, roomBox, type RoomBox } from "../analyze/rooms.js";
 import { isCirculation, isOpenAirForDaylight } from "../analyze/room-kind-checks.js";
+import { pieceMid } from "../outline-reads.js";
 import { DOOR_HEAD, WINDOW_HEAD, WINDOW_SILL } from "../datum.js";
 import type { Point, UseKind } from "../ast.js";
 import type { LevelSummary, SceneSummary } from "../describe.js";
@@ -360,6 +360,9 @@ interface Glazing {
   defaults: boolean | null;
 }
 
+/** Did reading which rooms some storey's windows light stop at its step count? Nothing is then judged on them. */
+const lightUnread = (storeys: readonly TasteStorey[]): boolean => storeys.some((s) => s.light.stop !== undefined);
+
 /** The glazed doors and roof windows a storey's rooms list: what R7 and R12 walk of them at most. */
 const lightEntries = (s: TasteStorey, doorVisits = 1): number =>
   [...s.light.other.values()].reduce((n, l) => n + doorVisits * l.doors.length + l.roof.length, 0);
@@ -369,7 +372,8 @@ const windowEntries = (s: TasteStorey): number => s.light.windows.reduce((n, w) 
 
 /**
  * The glazing of each room (`src/analyze/storey-light.ts`), built once per storey, one unit per piece
- * and room: the windows in source order but for those between two rooms indoors, each in every room it serves, then the glazed doors to the
+ * and room: the windows in source order, each in every room it lights (not one it looks from into another
+ * room indoors), then the glazed doors to the
  * outside and the roof windows over the room. A roof window over the edge rooms share lights each of
  * them, by an even share of its pane.
  */
@@ -380,12 +384,11 @@ function glazingByRoom(s: TasteStorey, work: Work): Map<string, Glazing[]> {
     if (list) list.push(g);
     else out.set(room, [g]);
   };
-  for (const { el, rooms, indoor } of s.light.windows) {
+  for (const { el, rooms, dark } of s.light.windows) {
     work.n += Math.max(1, rooms.length);
-    if (indoor) continue;
     const area = lattice(el.width) * (lattice(el.head) - lattice(el.sill));
     const defaults = el.sill === WINDOW_SILL && el.head === WINDOW_HEAD;
-    for (const { room } of rooms) add(room, { id: el.id, area, defaults });
+    for (const { room } of rooms) if (!dark.has(room)) add(room, { id: el.id, area, defaults });
   }
   const shares = new Map<RRoofWindow, bigint>();
   for (const { roof } of s.light.other.values())
@@ -426,6 +429,7 @@ const R7: TasteCriterionDef = {
       1,
     ),
   judge(storeys, profile, work) {
+    if (lightUnread(storeys)) return skipped("R7", "taste-budget", [], profile);
     const target = profile.daylightTarget;
     const pct = `${fmtRatio(target.num * 100n, target.den, 2)} %`;
     const items: number[] = [];
@@ -812,17 +816,24 @@ const R6: TasteCriterionDef = {
   id: "R6",
   weight: 1,
   // the dwelling reading (V) + names (V) + uses (V) + the elements (E) + the rings (Σ ring
-  // vertices) + per piece: one unit, plus a containment test over every ring when the piece names
-  // no room.
+  // vertices) + per piece: one unit, plus its outline's points and a containment test over every ring
+  // when the piece names no room.
   cost: (storeys) =>
     storeys.reduce((n, s) => {
       const rooms = irRoomsOf(s);
       const verts = rooms.reduce((k, r) => k + ringSize(r), 0);
       const pieces = s.ir.elements.filter((e): e is RFurniture => e.kind === "furniture");
       // Only a judged piece that names no room is looked up in the rings.
-      const lookups = pieces.filter((f) => f.room === undefined && r6Judges(f.category)).length;
+      const looked = pieces.filter((f) => f.room === undefined && r6Judges(f.category));
+      const points = looked.reduce((k, f) => k + (f.poly?.length ?? 0), 0);
       return (
-        n + 3 * s.summary.rooms.length + s.ir.elements.length + verts + pieces.length + lookups * (rooms.length + verts)
+        n +
+        3 * s.summary.rooms.length +
+        s.ir.elements.length +
+        verts +
+        pieces.length +
+        points +
+        looked.length * (rooms.length + verts)
       );
     }, 1),
   judge(storeys, _profile, work) {
@@ -847,8 +858,13 @@ const R6: TasteCriterionDef = {
         const zones = r6Zones(f.category);
         let room = f.room;
         if (room === undefined) {
-          // The footprint's centre, doubled so it stays on the lattice; the rings are doubled too.
-          const c = { x: 2n * lattice(f.at.x) + lattice(f.size.w), y: 2n * lattice(f.at.y) + lattice(f.size.h) };
+          // The footprint's centre, doubled so it stays on the lattice; the rings are doubled too. An outline's
+          // middle is a point inside it, which its box's centre need not be.
+          if (f.poly) work.n += f.poly.length;
+          const mid = pieceMid(f);
+          const c = f.poly
+            ? { x: 2n * lattice(mid.x), y: 2n * lattice(mid.y) }
+            : { x: 2n * lattice(f.at.x) + lattice(f.size.w), y: 2n * lattice(f.at.y) + lattice(f.size.h) };
           for (const r of rings) {
             work.n += 1 + r.ring.length;
             if (
@@ -1171,6 +1187,14 @@ const R11: TasteCriterionDef = {
 const needsAspectProbe = ({ el, rooms }: StoreyLight["windows"][number]): boolean =>
   rooms.length > 1 || (el.host?.thickness ?? 0) > 2 * DEFAULT_TOL;
 
+/** Reads outside connectorFaces' callback. roomsAtPoint walks the ring once.
+ * On each thick-wall normal firstFloor tests containment (boundary and winding)
+ * and can cross every exact edge, first building those edges for a straight ring. */
+function aspectContactReads(box: RoomBox, thick: boolean): number {
+  const e = box.poly?.length ?? 4;
+  return e + (thick ? 2 * (2 * e + (box.edges?.length ?? 2 * e)) : 0);
+}
+
 /** Cost and judge query the same source-ordered room index. Per face the connector
  * reads 2V + 3 plus the nearby rings. Each straight leg charges 2e for crossings
  * and at most (2e + 2)e for spans. An arc charges 5e and (4e + 2) · 2e instead.
@@ -1262,6 +1286,7 @@ const R12: TasteCriterionDef = {
     storeys.reduce((n, s) => n + 3 * s.summary.rooms.length + aspectWindowCost(s) + lightEntries(s, 2), 1),
   judge(storeys, _profile, work) {
     if (nonDwelling(storeys, work)) return skipped("R12", "non-dwelling");
+    if (lightUnread(storeys)) return skipped("R12", "taste-budget");
     const evidence = new EvidenceList();
     const all = new Set<CompassLetter>();
     let first: TasteStorey | undefined;

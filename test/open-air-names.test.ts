@@ -51,6 +51,14 @@ const OPEN = [
   "未封庭院",
   "未封阳台",
   "未封闭阳台",
+  "未 封阳台",
+  "没封阳台",
+  "没有封阳台",
+  "无封阳台",
+  "绿化带庭院",
+  "绿带庭院",
+  "林带庭院",
+  "地带庭院",
   "热带庭院",
   "亚热带 庭院",
   "庭院带水池",
@@ -82,6 +90,11 @@ const ROOFED = [
   "封闭露台",
   "封露台",
   "2号封露台",
+  "封阳台",
+  "封 阳台",
+  "封南阳台",
+  "封窗阳台",
+  "封顶露台",
   "主卧带露台",
   "主卧带 露台",
   "主卧 带 露台",
@@ -202,7 +215,7 @@ describe("an outdoor name reads alike everywhere", () => {
     expect(lit(label(name))).toBe(LIGHT_ALONE.includes(name));
   });
 
-  it.each(["Enclosed terrace", "Indoor pool", "Winter garden", "Closed balcony"])(
+  it.each(["Enclosed terrace", "Indoor pool", "Winter garden", "Closed balcony", "Glazed terrace", "Glazed verandah"])(
     "%s keeps the reading the areas always gave it",
     (name) => {
       expect(keeps(walled(label(name)))).toEqual(openCourt);
