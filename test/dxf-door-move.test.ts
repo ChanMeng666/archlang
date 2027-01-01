@@ -309,13 +309,17 @@ suite("a partition and its door moved 500 mm, read back from the DXF (AF108)", (
   });
 
   it("uses the same reader batch for the corresponding bad deliveries (RM9.948)", () => {
+    const disputed = "the same block on another layer";
     probe.mockImplementation((_python, _args, { input }) => {
       const files: Record<string, string> = JSON.parse(input);
       const probes = Object.fromEntries(Object.entries(files).map(([name, dxf]) => [name, { drawn: draw(dxf) }]));
+      // A disagreement in the batch must reach the individual verdict after the files are renamed.
+      if (probes[disputed]) probes[disputed].drawn.insunits = 6;
       return { status: 0, stdout: JSON.stringify({ version: "probe", probes }) };
     });
     const python = "probe-dxf-reader";
-    expect(readersDiffer(python).differ).toEqual([]);
+    expect(readersDiffer(python).differ).toEqual([disputed]);
+    expect(badProblem(BAD[disputed]!, secondReader(python))).toContain("readers disagree");
     for (const name of ["only the old swing arc", "only the old leaf"]) {
       expect(badProblem(BAD[name]!, secondReader(python))).toBeNull();
     }
@@ -326,7 +330,7 @@ suite("a partition and its door moved 500 mm, read back from the DXF (AF108)", (
     };
     expect(badProblem(other, secondReader(python))).toContain("moved together");
     expect(probe).toHaveBeenCalledTimes(2);
-  });
+  }, 5_000);
 
   it("covers every planted fault", () => {
     expect(Object.keys(FAULTS)).toHaveLength(4);
