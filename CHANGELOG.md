@@ -259,6 +259,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and on every storey a LEVEL caption from `sheet text` that meets the storey's name.
 - A north arrow pointing sideways no longer runs through its own word from `sheet text`, and the
   arrow and its word from `sheet text` stay on the page at every bearing.
+- The editor, rename and the dependency report hold what a plugin hands back to one check. A plugin
+  whose statement lacks its fields, whose `reads` carries a span that cannot be read, or whose
+  `resolve` throws no longer makes hover, completion, go to definition, signature help, a refactor
+  action or a rename throw. A name written in such a statement is not renamed. `impact()` reports a
+  plugin value that throws when it is compared as not compared, and accepts an element whose id is
+  not a string. A rename is refused when the plugin cannot resolve the renamed plan.
+- **Behaviour change.** A plugin whose `parse` throws, reads nothing of the source, or returns
+  something that is not a statement, is now the error `E_PARSE` ("Invalid plugin statement") at that
+  statement. `compile()`, `describe()` and the editor used to throw, or did not return when it read
+  nothing. So is a statement of a built-in kind without the fields of that kind, or of a kind
+  nobody registered, when the plan cannot be resolved with it: `compile()`, `describe()`, `lint()`
+  and `impact()` used to throw. The hint names a missing field of the statement, or quotes what the
+  plugin threw. For a value inside a field that is missing or cannot be read it may name the
+  statement alone.
+- The report of `transform --scale` gives the move of every piece of furniture with no `id=`. It used to
+  list many of them as removed and added.
+- **Behaviour change.** `W_TITLE_OVERFLOW` also reports a storey name from `level`, a value in wide
+  letters that leaves the title block's frame, the `not_to_scale` words, and on every storey a LEVEL
+  caption from `sheet text` that meets the storey's name.
 
 ### Added
 
@@ -334,6 +353,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is in reach. Even a point in line with that neighbour's face can now warn. For example,
   `dim clear (0,2950)->(2940,2950)` still reads 2840 mm with a left face at 100 mm,
   but warns if the partition at 3000 mm starts at y = 3000 mm beyond the open run.
+- At a change of thickness between two measured walls, a sloping wall paired
+  with the thicker end now keeps its mitre without leaving a notch in the
+  shared face. A return from (5000.2,360) to (6000,3000) beside the step
+  at (5000,0) still leaves a gap without a warning. Its end is 0.2 mm
+  away from the thicker axis endpoint and does not pair.
+  A partition opened over its whole span with `open between` no longer
+  extends either wall past the measured step.
+- `W_WALL_FACE_OVERRUN` now reports a thick end projecting past a crossing wall
+  even when a thinner wall continues in line. The hint identifies the two
+  measured endpoints to move together and leaves the crossing wall in place.
+  For a sloping end on a grid, it gives a point on that grid.
 
 ### Changed
 

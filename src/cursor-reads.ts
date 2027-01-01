@@ -16,6 +16,7 @@ import {
   type ExpressionRows,
   type StatementReads,
 } from "./cursor.js";
+import { addStatementIds } from "./analyze/statement-reads.js";
 import { type Expr, MAX_NEST_DEPTH, StepLimitSignal, chargeSteps, currentStepSite, withStepMeter } from "./expr.js";
 import { isPluginStatement } from "./parser.js";
 import type { ElementDef } from "./registry.js";
@@ -106,7 +107,12 @@ function checkedReads(s: Statement, plugin?: ElementDef): StatementReads | null 
         },
       });
       const exprs = [...unique];
-      return wellFormed(exprs, true) ? { exprs, ids: [] } : null;
+      // The fields its readers take without an expression: the names it binds and the ids it names.
+      const names = new Set<unknown>();
+      if (s.kind === "let" || s.kind === "assign" || s.kind === "instance" || s.kind === "place") names.add(s.name);
+      if (s.kind === "for") names.add(s.varName);
+      addStatementIds(s, names as Set<string>, names as Set<string>);
+      return [...names].every((n) => typeof n === "string") && wellFormed(exprs, true) ? { exprs, ids: [] } : null;
     }
     if (!plugin.reads) return undefined;
     const r = plugin.reads(s as AstElement);

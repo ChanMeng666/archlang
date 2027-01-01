@@ -180,8 +180,10 @@ export interface Opening {
 
 export interface RWall extends RBase {
   kind: "wall";
-  /** Ends paired across a thickness change on one surveyed face, in traversal order. */
-  _step?: { start?: true; end?: true };
+  /** Surveyed thickness changes in traversal order. Older Scenes carry only the flags.
+   *  The optional joint numbers pair the two ends across placement and serialisation,
+   *  positive at the thicker end and negative at its thinner continuation. */
+  _step?: { start?: true; end?: true; joints?: { start?: number; end?: number } };
   category: string;
   thickness: number;
   /** Resolved hatch material (always a known material; defaults to "poche"). */
@@ -263,7 +265,7 @@ export interface RWall extends RBase {
    * statement's. So a lint fix or
    * hint never quotes it and never edits its span, `arch fix`/`suggest` never emit it, and
    * `roof overhang` counts only the outer ring. Internal (the `_` prefix keeps it out of the
-   * SVG and the exports; the Scene carries `from`, and an empty `open` on an `open between` run,
+   * SVG and the exports; the Scene carries `from` and the `open between` flags needed
    * for the joinery alone, and nothing is promised about it).
    */
   _derived?: {

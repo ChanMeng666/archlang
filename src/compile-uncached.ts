@@ -19,6 +19,7 @@ import type { CompileOptions, CompileResult } from "./types.js";
 import { siteKeepReader } from "./keep-site.js";
 import { EDIT_ADVICE } from "./publish-fixes.js";
 import { KEEP_MEASURES } from "./keep-measure.js";
+import { withPluginInput } from "./plugin-input.js";
 import { PLUGIN_CHECKS } from "./plugin-shape-check.js";
 import { toIso } from "./view/iso.js";
 import { captionsIn } from "./describe/caption.js";
@@ -52,24 +53,26 @@ export function compileUncached(
         ...(opts.overlays?.includes("woflv") && !opts.drawingOnly ? [woflvTableLayer] : []),
       ];
   const layer = layers.length > 1 ? both(layers) : layers[0];
-  const result = compileUncachedWithoutErrorCard(
-    source,
-    opts,
-    SHEET_RENDERERS,
-    work,
-    read
-      ? (storeys, span, resolved, plan) => {
-          read(resolved, plan);
-          return layer?.(storeys, span);
-        }
-      : layer,
-    toIso,
-    circulationWalks,
-    IN_WORDS,
-    siteKeepReader,
-    EDIT_ADVICE,
-    KEEP_MEASURES,
-    PLUGIN_CHECKS,
+  const result = withPluginInput(opts.plugins, (plugins) =>
+    compileUncachedWithoutErrorCard(
+      source,
+      plugins === opts.plugins ? opts : { ...opts, plugins },
+      SHEET_RENDERERS,
+      work,
+      read
+        ? (storeys, span, resolved, plan) => {
+            read(resolved, plan);
+            return layer?.(storeys, span);
+          }
+        : layer,
+      toIso,
+      circulationWalks,
+      IN_WORDS,
+      siteKeepReader,
+      EDIT_ADVICE,
+      KEEP_MEASURES,
+      PLUGIN_CHECKS,
+    ),
   );
   if (result.errors.length > 0 && opts.onError === "svg") {
     // Opt-in only: a broken plan yields a self-describing error card instead of

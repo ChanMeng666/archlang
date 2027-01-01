@@ -1254,6 +1254,11 @@ use that centreline. Plan JSON exports it too. Formatting preserves the measured
   For example, if a 720 mm wall continues as a 450 mm wall at (5000,0), the
   thick part ends at x = 5000. The axes remain 135 mm apart. A transverse
   wall at the joint keeps the usual corner or crossing treatment.
+  If a 100 mm partition crosses at x = 5000, the thick end reaches x = 5360.
+  Its projection of 310 mm past the partition's far face at x = 5050 gives
+  `W_WALL_FACE_OVERRUN`. The thinner continuation leaves that end exposed.
+  With the grid off, move the shared endpoint of **both** measured walls to
+  (4999.99,0) to stop the projection. Leave the crossing partition in place.
 - A centreline endpoint or the middle of a run never requests a face corner.
   Starting the east face at (7520,1) leaves the top end unpaired. Its cap reaches
   x = 7880, 360 mm beyond the east face. `W_WALL_FACE_OVERRUN` reports the projection
@@ -7361,7 +7366,17 @@ of three reasons:
   or `reads` threw. Checking it never throws. The sweep takes nothing from such an
   element. The editor, which does not resolve, treats an id that no statement of
   the plan writes as naming nothing, and also treats as malformed an expression
-  whose span lies outside its statement, so it never edits there.
+  whose span lies outside its statement, so it never edits there. Nor does it
+  read a name such a statement binds (a `let` or a loop variable its `parse`
+  returned) that is not written where the statement puts it.
+  A `parse` that throws, reads no token, or returns something that is not a
+  statement, is not listed here: it is the error `E_PARSE` ("Invalid plugin
+  statement") at that statement, in `compile()` and in the editor alike. So is a
+  statement of a built-in kind without the fields of that kind, or of a kind no
+  element is registered for, when the plan cannot be resolved with it. The hint
+  names a missing field of the statement, or quotes what the plugin threw. For a
+  value inside a field that is missing or cannot be read it may name the
+  statement alone.
 - `no-statement`: the resolved element carries no span that finds its statement
   (its `resolve` dropped `span`), so the entry has no `span` either.
 

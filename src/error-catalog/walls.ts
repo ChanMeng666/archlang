@@ -149,9 +149,9 @@ export const WALLS_ENTRIES = defineEntries({
     "grid 5\nwall partition thickness 210 face left { (0,0) (4000,0) }",
   ),
   W_WALL_FACE_OVERRUN: w(
-    "An unpaired wall end projects past the other wall's far face.",
-    "At least one wall uses a measured face. The end still touches the transverse wall, but its cap sticks out. The compiler keeps the projection.",
-    "Check the reference lines and coordinates. To join the walls, use the same measured vertex or write both walls to the same centreline joint.",
+    "A wall end projects past the crossing wall's far face.",
+    "At least one wall uses a measured face. The cap projects even if a thinner wall continues in line. The compiler keeps the projection.",
+    "Check the reference lines and coordinates. At a thickness change, move both measured endpoints together. At a corner, use the same measured vertex or a common centreline joint.",
     "wall exterior thickness 720 face left { (0,0) (7520,0) }\nwall exterior thickness 660 face left { (7520,1) (7520,8000) }",
     "wall exterior thickness 720 face left { (0,0) (7520,0) }\nwall exterior thickness 660 face left { (7520,0) (7520,8000) }",
   ),
