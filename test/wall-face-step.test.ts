@@ -1,6 +1,6 @@
 /** The written station of a flush thickness change, from the end faces through drawing and room selection. */
 import { expect, it } from "vitest";
-import { loopArea } from "../src/geometry/band.js";
+import { type EdgeLoop, loopArea } from "../src/geometry/band.js";
 import { wallCorners } from "../src/geometry/corners.js";
 import { capReach } from "../src/geometry.js";
 import { compile, describe, joinWallSet, makeVirtualWorld, resolvePlan } from "../src/index.js";
@@ -309,11 +309,11 @@ const orientations = [
 
 // The two parallels at half the partition width intersect the horizontal wall faces.
 // Compare every edge, including the outer face and the short return to the step.
-function obliqueOutline(y: number, x: number) {
-  const dx = x - 5000.01;
+function obliqueOutline(y: number, x: number, start = 5000.01) {
+  const dx = x - start;
   const dy = 3000 - y;
   const length = Math.hypot(dx, dy);
-  const at = (height: number, side: number) => 5000.01 + (dx * (height - y) + side * 50 * length) / dy;
+  const at = (height: number, side: number) => start + (dx * (height - y) + side * 50 * length) / dy;
   const ring: [number, number][] = [
     [0, 0],
     [9000, 0],
@@ -326,6 +326,28 @@ function obliqueOutline(y: number, x: number) {
   else ring.push([at(450, -1), 450], [5000, 450], [5000, 720]);
   ring.push([0, 720]);
   return ring;
+}
+
+function expectOutline(rings: EdgeLoop[], ring: [number, number][], i: number) {
+  expect(rings).toHaveLength(1);
+  const edges = rings[0]!;
+  const expected = ring.map(([u, v]) => {
+    let x = i >= 4 ? -u : u;
+    let height = v;
+    for (let turn = 0; turn < i % 4; turn++) [x, height] = [-height, x];
+    return { x: x + (orientations[i] ? 10000 : 0), y: height };
+  });
+  if (i >= 4) expected.reverse();
+  const first = edges.findIndex((e) => e.t === "line" && e.a.x === expected[0]!.x && e.a.y === expected[0]!.y);
+  expect(first).toBeGreaterThanOrEqual(0);
+  expect(edges).toHaveLength(expected.length);
+  for (const [k, p] of expected.entries()) {
+    const e = edges[(first + k) % edges.length]!;
+    const q = expected[(k + 1) % expected.length]!;
+    if (e.t !== "line") throw new Error("Unexpected arc in the outline of straight walls");
+    expect(Math.hypot(e.a.x - p.x, e.a.y - p.y)).toBeLessThan(1e-6);
+    expect(Math.hypot(e.b.x - q.x, e.b.y - q.y)).toBeLessThan(1e-6);
+  }
 }
 
 it.each([
@@ -358,26 +380,51 @@ it.each([
       const corners = wallCorners(r.scene!.walls!);
       expect(y === 360 ? corners?.[0]?.[pair === step ? "end" : "start"] : corners?.[1]?.start).toBeDefined();
       const rings = joinWallSet(structuredClone(r.scene!.walls!), [])!.result.outline;
-      expect(rings).toHaveLength(1);
-      const edges = rings[0]!;
-      const expected = obliqueOutline(y, x).map(([u, v]) => {
-        let x = i >= 4 ? -u : u;
-        let height = v;
-        for (let turn = 0; turn < i % 4; turn++) [x, height] = [-height, x];
-        return { x: x + (transform ? 10000 : 0), y: height };
-      });
-      if (i >= 4) expected.reverse();
-      const first = edges.findIndex((e) => e.t === "line" && e.a.x === expected[0]!.x && e.a.y === expected[0]!.y);
-      expect(first).toBeGreaterThanOrEqual(0);
-      expect(edges).toHaveLength(expected.length);
-      for (const [k, p] of expected.entries()) {
-        const e = edges[(first + k) % edges.length]!;
-        const q = expected[(k + 1) % expected.length]!;
-        if (e.t !== "line") throw new Error("Unexpected arc in the outline of three straight walls");
-        expect(Math.hypot(e.a.x - p.x, e.a.y - p.y)).toBeLessThan(1e-6);
-        expect(Math.hypot(e.b.x - q.x, e.b.y - q.y)).toBeLessThan(1e-6);
+      expectOutline(rings, obliqueOutline(y, x), i);
+    }
+  }
+});
+
+it.each([6000, 7640, 8100])("closes the full outline at the exact grid station towards x=%i", (x) => {
+  const start = "(5000,360)";
+  const end = `(${x},3000)`;
+  for (const thick of [step, reversedStep]) {
+    const reversedThin = thick.replace("left { (5000,0) (9000,0)", "right { (9000,0) (5000,0)");
+    for (const pair of [thick, reversedThin]) {
+      for (const run of [`${start} ${end}`, `${end} ${start}`]) {
+        for (const [i, transform] of orientations.entries()) {
+          const r = compile(plan("grid 5\n" + placed(pair + across(run), transform)));
+          expect(r.diagnostics).toEqual([]);
+          const rings = joinWallSet(structuredClone(r.scene!.walls!), [])!.result.outline;
+          expectOutline(rings, obliqueOutline(360, x, 5000), i);
+        }
       }
     }
+  }
+});
+
+it("closes the shared face when separate oblique partitions meet both ends of the step", () => {
+  const body = step + across("(5000,360) (7640,3000)") + across("(5000,225) (4000,-2775)");
+  const ring = obliqueOutline(360, 7640, 5000);
+  // The second axis runs one unit left for three up, crossing y=0 at x=4925.
+  const offset = 50 / Math.sqrt(10);
+  const reach = (50 * Math.sqrt(10)) / 3;
+  ring.splice(
+    1,
+    0,
+    [4925 - reach, 0],
+    [4000 - 3 * offset, -2775 + offset],
+    [4000 + 3 * offset, -2775 - offset],
+    [4925 + reach, 0],
+  );
+  for (const [i, transform] of orientations.entries()) {
+    const r = compile(plan(placed(body, transform)));
+    expect(r.diagnostics).toEqual([]);
+    const walls = structuredClone(r.scene!.walls!);
+    const corners = wallCorners(walls);
+    expect(corners?.[0]?.end).toBeDefined();
+    expect(corners?.[1]?.start).toBeDefined();
+    expectOutline(joinWallSet(walls, [])!.result.outline, ring, i);
   }
 });
 
