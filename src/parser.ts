@@ -207,6 +207,13 @@ interface BodyScope {
   component: boolean;
 }
 
+/** Whether element `def` begins a statement of its own in `scope` (AF4): a plan-level element
+ *  does not in a block, nor a `roof` in a component; there each is read only to be refused. */
+export function elementOpens(def: ElementDef, scope: BodyScope): boolean {
+  if (def.planLevelOnly !== undefined && scope.block) return false;
+  return !((def.keyword === "roof" || def.keyword === "roof_window") && scope.component);
+}
+
 /**
  * A fixed statement word the body-statement parser dispatches on (AF4): how it is read, and whether
  * it can begin a statement inside a block. Otherwise `read` refuses it where it stands,
@@ -608,15 +615,8 @@ class Parser {
       const form = this.#bodyForms.get(w);
       if (form) return form.opens;
       const def = this.registry.byKeyword.get(w);
-      return def !== undefined && this.#elementOpens(def, scope);
+      return def !== undefined && elementOpens(def, scope);
     });
-  }
-
-  /** Whether element `def` begins a statement of its own in `scope` (AF4): a plan-level element
-   *  does not in a block, nor a `roof` in a component; there each is read only to be refused. */
-  #elementOpens(def: ElementDef, scope: BodyScope): boolean {
-    if (def.planLevelOnly !== undefined && scope.block) return false;
-    return !((def.keyword === "roof" || def.keyword === "roof_window") && scope.component);
   }
 
   /** How many times each word stands in this source as a name, counted once off the tokens: a
@@ -3117,7 +3117,7 @@ class Parser {
     const form = this.#bodyForms.get(t.value);
     if (form) return form.read(t, components, selfName);
     const def = this.#elementAt(t.value);
-    if (def && !this.#elementOpens(def, scope)) return this.#refuseElement(def, t);
+    if (def && !elementOpens(def, scope)) return this.#refuseElement(def, t);
     if (def) {
       this.#lastIdSpan = undefined;
       const outerRefs = takeRefSpans();

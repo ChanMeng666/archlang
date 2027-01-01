@@ -48,6 +48,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   straight edge, or off another curve, along its tangent. The curve's end is rounded, so it can cross that
   edge again. The outline is accepted when they part by no more than 0.01 mm before they meet again. It is
   still refused where the far end of either edge lies within 0.01 mm of the other (#2784, thanks to @LB-Mike).
+- Editor completion keeps the room and wall ids on the statement after a door
+  that ends with `swing in`. It offers a function's parameters until its body
+  ends, and another room inside `around [a …]` and `except a …`. Inside a
+  `component`, `level`, `strip`, loop or condition it offers only statements
+  that can stand there. The braces of `title`, `site`, `axes`, `theme`, `style`
+  and `sheet text` offer their own fields. `paper`, `legend`, `site`, `notes`,
+  `keep` and `expect` now have completion and hover help, and hover explains a
+  statement's word only where a statement begins, not in an id. Hover and Go to
+  definition no longer take the `x` of an unfinished `1500x` for a parameter
+  named `x`. Hover says that only the sliding family of doors takes `open`, and
+  that a piece of furniture may omit `at` and `size`.
 - **Behaviour change.** `lint` and design brief checks now use measured floor
   areas for rectangles, polygons, curved rooms and rooms found from walls.
   A room or total that rounds to a minimum or maximum can still miss it.
