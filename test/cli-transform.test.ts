@@ -752,7 +752,10 @@ describe("arch transform: a report that lists a row for each pair", () => {
       ];
       expect(impact.diagnostics[key]).toEqual(more === undefined ? rows : errorsFirst.slice(0, 50));
       expect(impact.diagnostics[`${key}_omitted`]).toBe(more);
-      if (more === undefined) continue;
+      if (more === undefined) {
+        if (!all.ok) expect(rows).toEqual([]);
+        continue;
+      }
       expect(rows).toHaveLength(50 + more);
       const at = impact.summary.indexOf(`${title} (${rows.length}):`);
       expect(at).toBeGreaterThan(-1);

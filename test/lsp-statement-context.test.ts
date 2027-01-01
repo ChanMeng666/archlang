@@ -13,7 +13,7 @@ import { sheetTextKeys } from "../src/sheet-text.js";
 import { STYLE_KEYS, themeKeys } from "../src/theme.js";
 
 /** The source without its `|`, and where that stood. */
-const at = (marked: string): [src: string, offset: number] => [marked.replace("|", ""), marked.indexOf("|")];
+const at = (marked: string): [src: string, offset: number] => [marked.replaceAll("|", ""), marked.indexOf("|")];
 const labels = (marked: string): string[] => completion(...at(marked)).map((i) => i.label);
 const ids = (marked: string): string[] =>
   completion(...at(marked))
@@ -249,7 +249,7 @@ describe("a block offers the statements the parser begins there", () => {
     const offered = completion(...at(src), registry).map((i) => i.label);
     for (const [word, line] of Object.entries(ELEMENTS)) {
       const statement = name === "strip" && word === "room" ? "room size 3000" : line;
-      const read = parse(src.replace("|", statement), registry).diagnostics.every((d) => d.severity !== "error");
+      const read = parse(src.replaceAll("|", statement), registry).diagnostics.every((d) => d.severity !== "error");
       expect([word, offered.includes(word)]).toEqual([word, read]);
     }
   });
