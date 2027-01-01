@@ -26,7 +26,7 @@ import { litOtherwise, type OtherLight, otherLight } from "../../analyze/dayligh
 import type { WallSegment } from "../../geometry.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { zoneFixtureCategories } from "../../fixtures-catalog-facts.js";
-import { areaNeedsPrecision } from "../../area-reading.js";
+import { areaNeedsPrecision, floorMeasureMm2, wholeMm2 } from "../../area-reading.js";
 import { fmt2, fmtWritten, plainDigits, roundArea } from "../../num-format.js";
 import { deficitMm } from "../measure.js";
 import { missedDoorHints } from "../missed-doors.js";
@@ -633,25 +633,16 @@ export const perRoomRules: LintRule = {
       // Where the net area is omitted, the coverage report says why: the storey's total or the room's own cap.
       const omitted = byNet && net === undefined ? netAreaOmissionOf(ctx, r) : null;
       if (omitted !== null) ctx.skip(omitted === "budget" ? "net-area-budget" : "net-area-cap", r);
-      const mm2 = net ?? roomAreaMm2(r);
-      // Limits keep their historical precision, independently of the printed area.
-      // Residential profiles use whole mm², outline rules use hundredths after conversion.
-      // Placed outlines use the same half-step tolerance as their printed rows.
-      // A rectangle's authored dimensions are independent of placement. Keep
-      // the legacy product and conversion order for its minimum-area check.
-      const printed = roundArea(mm2);
-      const a = byNet
-        ? roundArea(mm2, 1_000_000)
-        : r.poly || r.circle || r.edges
-          ? printed
-          : Math.round(((r.size.w * r.size.h) / 1_000_000) * 100) / 100;
+      // Both outline minima and intent limits read the floor before
+      // display rounding. A measured wall deduction still reads net floor.
+      const a =
+        net !== undefined && net !== roomAreaMm2(r)
+          ? roundArea(net, 1_000_000)
+          : wholeMm2(floorMeasureMm2(r)) / 1_000_000;
       if (floor !== null && a < floor.m2) {
-        // Quote at most whole mm². If that would erase the shortfall, use the
-        // reading that triggered the warning, which is strictly below the limit.
-        const whole = byNet ? a : roundArea(mm2, 1_000_000);
-        const precise = whole < floor.m2 ? whole : a;
-        const expand = areaNeedsPrecision(printed, precise, floor.m2);
-        const shown = expand ? fmtWritten(precise) : String(printed);
+        const printed = roundArea(net ?? roomAreaMm2(r));
+        const expand = areaNeedsPrecision(printed, a, floor.m2);
+        const shown = expand ? fmtWritten(a) : String(printed);
         const limit = expand ? plainDigits(floor.m2) : byNet ? fmtWritten(floor.m2) : fmt2(floor.m2);
         const noun = floor.double
           ? "a double bedroom"

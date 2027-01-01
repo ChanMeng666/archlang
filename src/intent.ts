@@ -28,12 +28,11 @@ import { resolvePlan, resolveAllUnmemoised } from "./resolve-full.js";
 import { diag as catalogDiag } from "./diag.js";
 import { type Diagnostic, sourceLineAt } from "./diagnostics.js";
 import { describe } from "./describe-full.js";
-import { measurementTick, twiceGridArea } from "./measurement-grid.js";
 import type { DescribeOptions, RoomSummary, SceneSummary } from "./describe.js";
 import { buildingLight, type StoreyLight } from "./analyze/storey-light.js";
 import type { GrossAreaReason } from "./analyze/gross-area.js";
 import { fullCircleArc } from "./geometry/arc.js";
-import { polygonLabelPoint, polygonSignedArea2 } from "./geometry/polygon.js";
+import { polygonLabelPoint } from "./geometry/polygon.js";
 import { ringWithArcs } from "./geometry/polygon-extra.js";
 import { isCirculationLabel, isCirculationRoom, roomsMatchingConcept } from "./intent-concepts.js";
 import {
@@ -44,10 +43,11 @@ import {
   proveInfeasible,
 } from "./intent-feasibility.js";
 import { makeNaming, type NameableRoom, sizeWords } from "./naming.js";
-import { areaNeedsPrecision } from "./area-reading.js";
+import { areaNeedsPrecision, floorMeasureMm2, wholeMm2 } from "./area-reading.js";
 import {
   type Dec,
   decAdd,
+  decMul,
   decOf,
   decSub,
   fmt2,
@@ -608,57 +608,22 @@ function totalFloorArea(summary: SceneSummary): number {
   return roundHundredths(storeys.reduce((n, s) => n + s.totals.floor_area_m2, 0));
 }
 
-/*
- * A floor-area band is a limit, so it is judged on the EXACT area, never on the printed one
- * (card RM9.1): `describe()` rounds each room to 0.01 m² and sums the rounded figures, so five
- * rooms of exactly 40.000 m² print 40.01. The exact area is read back from the geometry the
- * summary already carries unrounded: a `floor_circle` is πR², a size room gives both side lengths,
- * and a polygon gives its vertices and any arcs. Straight edges use 0.000001 mm coordinates. A total is rounded ONCE,
- * after summing, to a whole mm². A figure the geometry
- * does not reproduce, a room whose exact area does not round to its `area_m2` or a storey total
- * that differs from its printed components and rows, is judged as printed.
- */
-
-/** Both a placed polygon and a size room can produce the same JSON corners.
- * Read them on the same grid, without any dependence on object identity. */
-function straightAreaMm2(r: RoomSummary): Dec {
-  const { floor_polygon: ring, bbox } = r;
-  chargeSteps(ring.length);
-  if (ring.length === 4) {
-    const [a, b, c, d] = ring;
-    const { x, y, w, h } = bbox;
-    if (
-      a!.x === x &&
-      a!.y === y &&
-      b!.x === x + w &&
-      b!.y === y &&
-      c!.x === b!.x &&
-      c!.y === y + h &&
-      d!.x === x &&
-      d!.y === c!.y
-    )
-      return { units: BigInt(measurementTick(w)) * BigInt(measurementTick(h)), scale: 12 };
-  }
-  // One half of a square tick is 5 × 10⁻¹³ mm².
-  return { units: twiceGridArea(ring) * 5n, scale: 13 };
-}
-
-/** An arc-edged ring in mm² (card ARC2). Add each circular segment `(r²/2)(sweep − sin sweep)`
- *  to the shoelace relative to the first vertex. Circular segments are floating-point measurements. */
-function arcRingAreaMm2(r: RoomSummary): number {
-  const s = polygonSignedArea2(r.floor_polygon);
-  let bulge = 0;
-  for (const a of r.floor_arcs ?? []) bulge += (a.r * a.r * (a.sweep - Math.sin(a.sweep))) / 2;
-  return Math.abs(s / 2 + bulge);
-}
-
-/** A room's exact floor area in mm², unrounded, or `undefined` when it does not round to the
- *  room's printed `area_m2`. */
+/** Verify the row at display precision directly from the unrounded measurement.
+ * Rounding to whole mm² first can carry a value over a hundredth's midpoint.
+ * Only a caller-supplied figure inconsistent with the geometry needs the fallback. */
 function exactRoomMm2(r: RoomSummary): Dec | undefined {
-  const c = r.floor_circle;
-  const mm2 = c ? decOf(Math.PI * c.r * c.r) : r.floor_arcs ? decOf(arcRingAreaMm2(r)) : straightAreaMm2(r);
-  // RM9.763 relies on this two-stage evidence check: whole mm² must reproduce the printed row.
-  return roundArea(wholeMm2(mm2)) === r.area_m2 ? mm2 : undefined;
+  const mm2 = floorMeasureMm2(r);
+  if (roundArea(Number(decText(mm2))) === r.area_m2) return mm2;
+
+  // The display uses its own coordinate grid. A four-corner summary can
+  // come from either a size or a polygon, including after a JSON round trip.
+  const room = outlineRoom(r);
+  if (roundArea(roomAreaMm2(room)) === r.area_m2) return mm2;
+  if (!room.poly) {
+    chargeSteps(r.floor_polygon.length);
+    if (roundArea(roomAreaMm2({ size: room.size, poly: r.floor_polygon })) === r.area_m2) return mm2;
+  }
+  return undefined;
 }
 
 /** A room's exact floor area in m², to a whole mm², or its printed `area_m2`. */
@@ -713,19 +678,11 @@ function overlappingTotalMm2(summary: SceneSummary): Dec | undefined {
     const seen = new Set<object>();
     for (const [i, room] of rooms.entries()) {
       const row = s.rooms[i]!;
-      let own = roomAreaMm2(room);
-      // The summary cannot distinguish a size from an axis-aligned four-point
-      // polygon. Retry the original ring only when the rectangle misses its row.
-      if (!room.poly && roundArea(own) !== row.area_m2) {
-        chargeSteps(row.floor_polygon.length);
-        own = roomAreaMm2({ size: room.size, poly: row.floor_polygon });
-      }
-      if (roundArea(own) !== row.area_m2) return undefined;
+      const own = exactRoomMm2(row);
+      if (own === undefined) return undefined;
       const area = union?.covered.get(room.id);
       if (!area) {
-        const row = s.rooms[i]!;
-        const single = row.floor_circle || row.floor_arcs ? decOf(own) : straightAreaMm2(row);
-        mm2 = decAdd(mm2, single);
+        mm2 = decAdd(mm2, own);
       } else if (!seen.has(area)) {
         if (area.netMm2 === undefined) return undefined;
         seen.add(area);
@@ -1246,7 +1203,10 @@ const netShort = Symbol("netShort");
 type AreaAssertion = AssertionResult & { [creditedRooms]?: readonly RoomSummary[]; [netShort]?: boolean };
 
 /** What each room offers a `room-area` band, judged on its exact area (RM9.1). */
-function areaOffers(p: Extract<Predicate, { kind: "room-area" }>, rooms: readonly RoomSummary[]): Offers {
+function areaOffers(
+  p: Extract<Predicate, { kind: "room-area" }>,
+  rooms: readonly RoomSummary[],
+): ReadonlyMap<RoomSummary, Offer & { area: number }> {
   // Reserve one row per room for this check and one for the net evidence.
   chargeSteps(2 * rooms.length);
   const lo = p.minM2 ?? 0;
@@ -1254,14 +1214,14 @@ function areaOffers(p: Extract<Predicate, { kind: "room-area" }>, rooms: readonl
   return new Map(
     rooms.map((r) => {
       const a = exactRoomArea(r);
-      return [r, { n: a >= lo && a <= hi ? 1 : 0, net: netInBand(p, r) === "within" }];
+      return [r, { area: a, n: a >= lo && a <= hi ? 1 : 0, net: netInBand(p, r) === "within" }];
     }),
   );
 }
 
 /** A `room-area` check over a concept's ASSIGNED rooms (rubric §2 — the same rooms its
  *  `room-exists` claimed), so an area band is measured against the rooms credited to
- *  this concept, not any room that merely matches it. The detail prints counts, not areas. */
+ *  this concept. Quote one measurement if a printed row would obscure the verdict. */
 function checkRoomArea(
   p: Extract<Predicate, { kind: "room-area" }>,
   assigned: readonly RoomSummary[],
@@ -1274,10 +1234,23 @@ function checkRoomArea(
   const detail = pass
     ? `area: concept "${p.concept}" ok (${count.n} within ${band(lo, hi)} m²)`
     : `area: only ${count.n} room(s) matching "${p.concept}" within ${band(lo, hi)} m² (needed ${p.min}) (${p.source})`;
-  const result = { predicate: p, pass, detail };
+  let reading = "";
+  let net = 0;
+  for (const r of assigned) {
+    const offer = offers.get(r)!;
+    if (offer.net) net++;
+    if (
+      !reading &&
+      Boolean(offer.n) === pass &&
+      r.area_m2 !== offer.area &&
+      areaNeedsPrecision(r.area_m2, offer.area, lo, hi)
+    )
+      reading = ` (measured ${offer.area} m²)`;
+  }
+  const result = { predicate: p, pass, detail: detail + reading };
   Object.defineProperty(result, creditedRooms, { value: assigned });
   const banded = p.minM2 !== undefined || p.maxM2 !== undefined;
-  const short = banded && assigned.filter((r) => offers.get(r)?.net).length < p.min;
+  const short = banded && net < p.min;
   Object.defineProperty(result, netShort, { value: short });
   return result;
 }
@@ -2033,14 +2006,7 @@ function blame(a: AssertionResult, message: string, summary: SceneSummary): Retu
  * states is the sum of the operands it shows. No epsilon extends a tolerance or band.
  */
 
-const decMul = (a: Dec, b: Dec): Dec => ({ units: a.units * b.units, scale: a.scale + b.scale });
 const decAbs = (a: Dec): Dec => (a.units < 0n ? { ...a, units: -a.units } : a);
-
-/** Round a non-negative sum once, with a half mm² going up. */
-function wholeMm2(area: Dec): number {
-  const scale = 10n ** BigInt(area.scale);
-  return Number((2n * area.units + scale) / (2n * scale));
-}
 
 /** An exact decimal printed in full, trailing zeros dropped: `36.018`, `40`, `0.5`. */
 function decText(d: Dec): string {
@@ -2989,11 +2955,10 @@ export function storeyNetRange(ir: ResolvedPlan): AreaRange | undefined {
   for (const [i, r] of rooms.entries()) {
     let own = nets[i];
     if (own === undefined) return undefined;
-    // With no walls to deduct, keep a decimal rectangle product on the
-    // same side of a half-mm² tie as its centreline reading.
-    if (!ir.walls.length && !r.poly && !Number.isInteger(own)) {
+    // With no walls to deduct, use the same outline as the area band.
+    if (!ir.walls.length && !Number.isInteger(own)) {
       chargeSteps(1);
-      own = Number(decText(decMul(decOf(r.size.w), decOf(r.size.h))));
+      own = Number(decText(floorMeasureMm2(r)));
     }
     const area = union?.covered.get(r.id);
     if (!area) {

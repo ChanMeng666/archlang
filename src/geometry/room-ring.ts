@@ -95,9 +95,9 @@ export function measuredRingAreaMm2(ring: readonly Point[]): number {
 }
 
 /**
- * A room's floor area in mm² — the ONE expression every area reader shares
- * (`describe().rooms[].area_m2`, the room schedule, Plan JSON, the too-small lint, the
- * drawn area label). A rectangle uses its side lengths. A polygon is
+ * A room's floor area in mm² for display and wall deductions. The schedule,
+ * Plan JSON and drawn area label share this reading. Floor limits use
+ * `floorMeasureMm2` in `area-reading.ts` before rounding. A rectangle uses its side lengths. A polygon is
  * measured by the shoelace formula, which is exact (not sampled) for any simple ring; a
  * circle by πR², exact.
  */
