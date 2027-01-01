@@ -1528,14 +1528,9 @@ function resolveBody(
       : d;
     diagSink.push(out);
     if (activeEntry) ownerOf.set(out, activeEntry);
-    giveNear(out, extras.keepMeasures?.nearFixes?.(d, e?.node, ctx));
+    // The did-you-mean of a name that names nothing.
+    extras.keepMeasures?.nearFixes?.(d, out, e?.node, ctx, publishFixes);
     return out;
-  };
-  /** The did-you-mean of a name that names nothing (`src/near-name.ts`), ahead of the report's own hint. */
-  const giveNear = (d: Diagnostic, got: Pick<Diagnostic, "hints" | "fixes"> | undefined): void => {
-    if (!got) return;
-    d.hints = [...got.hints!, ...(d.hints ?? [])];
-    if (got.fixes!.length) publishFixes(d, got);
   };
   /** The root cause (AF3 or a malformed plugin result) stays when its element and
    *  any follow-on diagnostics are dropped. */
@@ -2888,7 +2883,7 @@ function resolveBody(
   stepSite(siteBeforeOverlaps?.span, siteBeforeOverlaps?.file, siteBeforeOverlaps?.frame);
   const before = diagnostics.length;
   checkFurnitureRooms(resolvedElements, diagnostics, refusedIds);
-  extras.keepMeasures?.nearRooms?.(diagnostics.slice(before), resolvedElements, entries, giveNear);
+  extras.keepMeasures?.nearRooms?.(diagnostics, before, resolvedElements, entries, publishFixes);
 
   // 5. Positioning axes (定位轴线): evaluated before the root group resolved (step 3(ii)),
   //    because they are part of its datum table; what they raised is reported HERE, after

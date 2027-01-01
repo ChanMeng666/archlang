@@ -8,8 +8,8 @@
  * Handed to the resolver with the keeps' measures (`KEEP_MEASURES`, `src/keep-measure.ts`), which every
  * entry of the package and the playground's own page pass: an embed that only draws does without.
  *
- * Step meter: one step per thing looked through before its names are listed, then
- * {@link spelling}'s own price, and the same again to gather a tie. A search stops short of
+ * Step meter: one step per thing looked through before each walk (is the name there, what are the
+ * names, and what the statement's group or clause list holds), then {@link spelling}'s own price, and the same again to gather a tie. A search stops short of
  * {@link SEARCH_STEPS} spent in the whole resolution, so the searches of a plan full of wrong
  * names never run it out of steps.
  */
@@ -61,6 +61,9 @@ export function nearNames<T>(
 export const didYouMean = (near: readonly string[]): string | undefined =>
   near.length ? `did you mean \`${near.slice(0, TIES).join("` or `")}\`?` : undefined;
 
+/** The resolver's `publishFixes`. */
+type Publish = (d: Diagnostic, got: Pick<Diagnostic, "fixes">) => void;
+
 /** What the resolver lends {@link nearFixes}: the lists the refused statement's own lookup read. */
 type Lent = Pick<ResolveCtx, "walls" | "rooms" | "group" | "unplacedWall">;
 
@@ -82,19 +85,24 @@ const written = (e: ResolvedElement): string | false | undefined =>
 
 /**
  * For an error that says a reference names nothing: the hint with the nearest name that could be written
- * there, and, where one alone is nearest, the edit that writes it over the reference. Undefined for
+ * there, and, where one alone is nearest, the edit that writes it over the reference. Nothing for
  * every other error, and where the name is there and something else is wrong with it. Always
  * `maybe-incorrect`: the name may be of a thing still to be written.
+ *
+ * The answer is written on `out`, which is `d` as the resolver reports it, ahead of the report's own
+ * hint, and `publish` puts the edit in the file the statement is in.
  *
  * `node` is the statement that raised `d`, and the reference is read off it, never off the message.
  * `piece` is the placed piece of an `E_FURN_ROOM`, which is raised on the whole plan's elements.
  */
 export function nearFixes(
   d: Diagnostic,
+  out: Diagnostic,
   node: (NodeBase & { kind: string }) | undefined,
   ctx: Lent,
+  publish: Publish,
   piece?: { el: RFurniture; rooms: readonly RRoom[] },
-): Required<Pick<Diagnostic, "hints" | "fixes">> | undefined {
+): void {
   const n = node as Refs | undefined;
   if (!n || currentSteps() > SEARCH_STEPS) return;
   /** The reference: its name and where it is written. */
@@ -105,7 +113,16 @@ export function nearFixes(
     names: (t: T) => readonly (string | false | undefined)[],
     isIt = (t: T): boolean => t.id === ref!.id,
   ): void => {
+    if (currentSteps() + things.length > SEARCH_STEPS) return;
+    chargeSteps(things.length);
     if (!things.some(isIt)) near = nearNames(ref!.id, things, names);
+  };
+  /** What the statement's own group holds, or nothing once the searches have had their share. */
+  const group = (): readonly ResolvedElement[] => {
+    const own = ctx.group?.() ?? [];
+    if (currentSteps() + own.length > SEARCH_STEPS) return [];
+    chargeSteps(own.length);
+    return own;
   };
   const walls = (takes: (w: RWall) => boolean, category = true): void => {
     if (ref && !ctx.unplacedWall?.(ref.id))
@@ -128,7 +145,9 @@ export function nearFixes(
     const listed = n.walls?.find((w) => w.span === d.span);
     if (listed) {
       ref = listed;
-      walls((w) => openExterior(w) && !wallHasArc(w) && !n.walls!.some((o) => o.id === w.id), false);
+      chargeSteps(n.walls!.length);
+      const others = new Set(n.walls!.map((o) => o.id));
+      walls((w) => openExterior(w) && !wallHasArc(w) && !others.has(w.id), false);
     } else if (!n.walls) {
       named(n.wall, refSpanOf(n, "wall"));
       walls(hasClosingSegment, false);
@@ -147,13 +166,14 @@ export function nearFixes(
     if (ref)
       near = nearNames(ref.id, piece.rooms, (r) => [r.id.startsWith(own) && written(r) && r.id.slice(own.length)]);
   } else if (d.code === "E_WALL_BETWEEN_ROOM") {
+    chargeSteps((n.except?.length ?? 0) + (n.pairs?.length ?? 0));
     const left = new Set(n.except?.map((x) => x.id));
     const clause = n.pairs?.find((p) => p.a.span === d.span || p.b.span === d.span);
     ref = clause ? (clause.a.span === d.span ? clause.a : clause.b) : n.except?.find((x) => x.span === d.span);
     // Never a room the clause would be refused for, nor the other one it names.
     const other = (id: string): boolean => id === clause?.a.id || id === clause?.b.id || left.has(id);
     if (ref)
-      among(rooms(ctx.group?.() ?? []), (r) => [
+      among(rooms(group()), (r) => [
         !r._unplaced &&
           !(clause && (r.circle || r.edges || (r.poly && !axisAligned(r.poly)))) &&
           !other(r.id) &&
@@ -164,7 +184,7 @@ export function nearFixes(
     // The clause ends with the name.
     named(n.facing?.target, at && { ...at, start: at.end - n.facing!.target.length });
     if (ref)
-      among(ctx.group?.() ?? [], (e) => [
+      among(group(), (e) => [
         (e.kind === "room" ? !e.poly && !e._unplaced : FACED.has(e.kind)) && e.id !== n.id && written(e),
       ]);
   } else if (d.code === "E_DOOR_LANDING") {
@@ -173,28 +193,27 @@ export function nearFixes(
     // With a landing's number after it, how far back the name stands is not known.
     named(on?.stair, on && on.n === undefined ? { start: end! - on.stair.length, end: end! } : undefined);
     if (ref)
-      among(ctx.group?.() ?? [], (e) => [
+      among(group(), (e) => [
         // A stair does not keep whether its id was written: an assigned one reads `stair_<n>`.
         e.kind === "stair" && isBlockStair(e) && e.dir !== "down" && !/^stair_\d+_*$/.test(e.id) && e.id,
       ]);
   }
   const hint = didYouMean(near);
   if (!ref || hint === undefined) return;
+  out.hints = [hint, ...(out.hints ?? [])];
   const { span } = ref;
-  return {
-    hints: [hint],
-    fixes:
-      span && near.length === 1
-        ? [
-            {
-              title: `write \`${near[0]!}\``,
-              applicability: "maybe-incorrect",
-              fixId: "spelling",
-              edits: [{ span, newText: near[0]! }],
-            },
-          ]
-        : [],
-  };
+  const [word] = near;
+  if (!span || near.length > 1) return;
+  publish(out, {
+    fixes: [
+      {
+        title: `write \`${word}\``,
+        applicability: "maybe-incorrect",
+        fixId: "spelling",
+        edits: [{ span, newText: word! }],
+      },
+    ],
+  });
 }
 
 const LANDING = ".landing";
@@ -202,27 +221,28 @@ const FACED: ReadonlySet<string> = new Set(["furniture", "door", "window", "open
 const rooms = (own: readonly ResolvedElement[]): RRoom[] => own.filter((e): e is RRoom => e.kind === "room");
 
 /**
- * {@link nearFixes} for each `E_FURN_ROOM` of `found`, which the check raises after every group has
+ * {@link nearFixes} for each `E_FURN_ROOM` of `all` after the first `from`, which the check raises after every group has
  * resolved, one per piece in the order of `elements`. `nodes` are the plan's statements.
  */
 export function nearRooms(
-  found: readonly Diagnostic[],
+  all: readonly Diagnostic[],
+  from: number,
   elements: readonly ResolvedElement[],
   nodes: Iterable<{ node: NodeBase & { kind: string } }>,
-  give: (d: Diagnostic, got: ReturnType<typeof nearFixes>) => void,
+  publish: Publish,
 ): void {
-  if (!found.length || currentSteps() > SEARCH_STEPS) return;
+  if (all.length === from || currentSteps() > SEARCH_STEPS) return;
   chargeSteps(2 * elements.length);
-  const all = rooms(elements);
-  const ids = new Set(all.map((r) => r.id));
+  const placed = rooms(elements);
+  const ids = new Set(placed.map((r) => r.id));
   const bySpan = new Map<Span | undefined, NodeBase & { kind: string }>();
   for (const { node } of nodes) if (node.kind === "furniture") bySpan.set(node.span, node);
   let i = 0;
-  for (const d of found)
+  for (const d of all.slice(from))
     for (; i < elements.length; i++) {
       const el = elements[i]!;
       if (el.kind !== "furniture" || el.room === undefined || el.span !== d.span || ids.has(el.room)) continue;
-      give(d, nearFixes(d, bySpan.get(d.span), { walls: [], rooms: all }, { el, rooms: all }));
+      nearFixes(d, d, bySpan.get(d.span), { walls: [], rooms: placed }, publish, { el, rooms: placed });
       i++;
       break;
     }

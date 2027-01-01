@@ -213,11 +213,8 @@ function compareLocks(
     const spans = { ...(a?.span ? { before: a.span } : {}), ...(b?.span ? { after: b.span } : {}) };
     if (!a && !b) {
       const upper = before.upper.has(id) || after.upper.has(id);
-      const near = upper
-        ? undefined
-        : didYouMean(
-            nearNames(id, (names ??= new Map([...before.elements, ...after.elements])), ([k, e]) => [e.written && k]),
-          );
+      if (!upper) names ??= new Map([...before.elements, ...after.elements]);
+      const near = names && !upper ? didYouMean(nearNames(id, names, ([k, e]) => [e.written && k])) : undefined;
       out.refused.push({
         code: "E_LOCK_UNNAMED",
         id,

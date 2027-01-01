@@ -16,7 +16,6 @@ import type { OpeningRelation } from "./ir.js";
 import { MODEL_RANGE_MM, plainDigits, snapToGrid } from "./num-format.js";
 import { collectJambNames, onRun, placedCut } from "./opening-anchor.js";
 import { noteIdUse } from "./id-spans.js";
-import { didYouMean, nearNames } from "./near-name.js";
 import { JUNCTION_EPS, sameSeg, standingJunctionSpans } from "./opening-junctions.js";
 import {
   hostedDatumDistance,
@@ -90,8 +89,8 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
     gapSpan.end - gapSpan.start <= 80 &&
     ctx.sameFile?.(undefined) !== false &&
     ownStatement(ctx);
-  const error = (message: string, code = "E_OPENING_DATUM", where = span, hints?: string[]) => {
-    ctx.diag({ severity: "error", code, message, span: where, hints });
+  const error = (message: string, code = "E_OPENING_DATUM", where = span) => {
+    ctx.diag({ severity: "error", code, message, span: where });
     return null;
   };
   function place(
@@ -134,17 +133,7 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
       if (!cut) {
         chargeSteps(1);
         if (opening.includes(".")) return error("Use an opening in this group and storey.");
-        if (entry === undefined) {
-          const near = didYouMean(
-            nearNames(opening, ctx.jambs ?? [], ([id, e]) => (e?.idAuthored && placedCut(e) ? [id] : [])),
-          );
-          return error(
-            `Unknown opening ${name} in this group and storey.`,
-            "E_UNKNOWN_REF",
-            span,
-            near === undefined ? near : [near],
-          );
-        }
+        if (entry === undefined) return error(`Unknown opening ${name} in this group and storey.`, "E_UNKNOWN_REF");
         if (kind === "door" && entry?.node.kind === "window")
           return error(
             `Doors are placed before windows, so a door cannot measure from window ${name}. Measure the window from the door, or write the door's distance from start or end.`,

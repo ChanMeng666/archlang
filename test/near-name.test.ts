@@ -152,7 +152,7 @@ suite("a misspelt name is answered with the nearest one, and writing it is the r
     }
   });
 
-  it("a listed roof wall, an opening a jamb is measured from, and a stair landing", () => {
+  it("a listed roof wall, and a stair landing", () => {
     const ring = [
       "wall id=north exterior thickness 200 { (0,0) (6000,0) }",
       "wall id=east exterior thickness 200 { (6000,0) (6000,4000) }",
@@ -163,14 +163,6 @@ suite("a misspelt name is answered with the nearest one, and writing it is the r
     expect(errors(roof).map((d) => [d.code, d.hints])).toEqual([["E_ROOF_WALL", ["did you mean `east`?"]]]);
     expect(unsafe(roof)).toBe(roof.replace("eastt", "east"));
     expect(errors(unsafe(roof))).toEqual([]);
-
-    const jamb = plan(
-      ...ring,
-      "window id=first on north at 1000 from start width 600",
-      "window id=second on north at 500 from frist.end to jamb width 600",
-    );
-    expect(errors(jamb).map((d) => [d.code, d.hints])).toEqual([["E_UNKNOWN_REF", ["did you mean `first`?"]]]);
-    expect(errors(jamb.replace("frist", "first"))).toEqual([]);
 
     const stair = plan(
       "level -1 height 2350 {",
