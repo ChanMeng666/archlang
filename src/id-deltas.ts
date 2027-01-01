@@ -1013,7 +1013,7 @@ function reserveControl(statement: Statement): void {
     for (const s of list) {
       if (BUILTIN_REGISTRY.byKind.has(s.kind)) continue;
       if (statementReads(s) === null) throw new StepLimitSignal({});
-      lists.push(...statementBodies(s));
+      for (const children of statementBodies(s)) lists.push(children);
     }
 }
 
