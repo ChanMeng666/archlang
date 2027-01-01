@@ -45,7 +45,7 @@
  * over a small one are charged too.
  */
 
-import { distanceBetween, pointAt, translated } from "../algebra/coordinates.js";
+import { distanceBetween, midpointOf, pointAt, translated } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import { chargeSteps } from "../expr.js";
 import { segBox, segmentRectangle, type WallSegment } from "../geometry.js";
@@ -328,13 +328,12 @@ function capReader(
     if (plus.t === "line" && minus.t === "line") {
       if (convexMeet(cap, [plus.a, plus.b, minus.b, minus.a])) return true;
     } else if (s.arc && plus.t === "arc" && minus.t === "arc") {
-      const middle = pointAt((cap[0]!.x + cap[2]!.x) / 2, (cap[0]!.y + cap[2]!.y) / 2);
+      const middle = midpointOf(cap[0]!, cap[2]!);
       if (meetsCurve(cap, middle, s.arc, s.thickness / 2, [plus.arc, minus.arc])) return true;
       if (convexMeet(cap, [plus.arc.a, minus.arc.a]) || convexMeet(cap, [plus.arc.b, minus.arc.b])) return true;
       if (inCurveTip(cap, middle, s.arc, s.thickness / 2, plus.arc, minus.arc)) return true;
     }
-    const cyclic =
-      run.length > 1 && Math.hypot(run[0]!.a.x - run.at(-1)!.b.x, run[0]!.a.y - run.at(-1)!.b.y) <= SNAP_MM;
+    const cyclic = run.length > 1 && distanceBetween(run[0]!.a, run.at(-1)!.b) <= SNAP_MM;
     const next = seg + 1 < run.length ? seg + 1 : cyclic ? 0 : -1;
     // A bend past the mitre limit is a triangle on the outside of the two runs' faces.
     if (next >= 0) {
