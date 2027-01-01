@@ -30,9 +30,11 @@
  * What is not carried over goes to `dropped` or a `W_IMPORT_DROPPED`, never silently.
  */
 
+import { DOOR_HEAD, STOREY_HEIGHT, WINDOW_HEAD } from "../datum.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { chargeSteps, withStepMeter } from "../expr.js";
 import { format } from "../format.js";
+import { segmentLength } from "../geometry.js";
 import { KEYWORDS, UNRESERVED_KEYWORDS } from "../grammar/tokens.js";
 import { MODEL_RANGE_MM, fmtSource } from "../num-format.js";
 import { OPENPLAN3D_CATALOG_SIZES, OPENPLAN3D_TO_FAMILY } from "./openplan3d-catalog.js";
@@ -55,6 +57,7 @@ import {
 import { detectFloorRooms, matchRecords, matchSections, wallSpans } from "./openplan3d-rooms.js";
 import { pure } from "../pure.js";
 import { maxOf, minOf, pushAll } from "../many.js";
+import { clusterCut } from "../text-metrics.js";
 
 export type { OpenPlan3dFormat } from "./openplan3d-model.js";
 export type { DroppedEntity as OpenPlan3dDropped, DroppedField as OpenPlan3dDroppedField } from "./openplan3d-model.js";
@@ -154,6 +157,9 @@ const num = (mm: number): string => {
 const pt = (p: Pt): string => `(${num(p.x)},${num(p.y)})`;
 /** The largest height a clause may name (`E_HEIGHT_RANGE` past it), mm. */
 const MAX_HEIGHT_MM = 100_000;
+/** Why an entity with a side under half a thousandth of a millimetre is not written. */
+const ROUNDS_TO_0 = (side: string): string => `its ${side} rounds to 0 mm`;
+const CUT_AT_WALL = "an opening taller than its wall: its head is kept at the top of the wall";
 
 /** An ArchLang string literal: `{`, `}`, `"` and `\` stay literal. */
 function str(s: string): string {
@@ -188,8 +194,10 @@ class Ids {
   take(kind: string, prefix: string, from: string): string {
     chargeSteps(1);
     let s = from.replace(/[^A-Za-z0-9_]/g, "_");
-    if (s.length > MAX_ID) s = s.slice(0, MAX_ID);
-    if (s === "" || !/^[A-Za-z_]/.test(s) || RESERVED.has(s)) s = `${prefix}_${s}`.replace(/_$/, "");
+    if (s.length > MAX_ID) s = s.slice(0, clusterCut(s, MAX_ID));
+    // `on exterior` and `on partition` name a wall by its category, so an opening could not name this one.
+    const category = kind === "walls" && (s === "exterior" || s === "partition");
+    if (s === "" || !/^[A-Za-z_]/.test(s) || RESERVED.has(s) || category) s = `${prefix}_${s}`.replace(/_$/, "");
     let id = s;
     for (let k = 2; this.taken.has(id); k++) id = `${s}_${k}`;
     this.taken.add(id);
@@ -320,7 +328,16 @@ function convertBody(json: unknown, options: OpenPlan3dImportOptions): OpenPlan3
         );
     }
     levels.push({ level: floor.level, name: floor.name, ...(height !== undefined ? { height_mm: height } : {}) });
-    const r = emitFloor(floor, format, ledger, idc, out, () => `stair_flip_${++flips}`, components);
+    const r = emitFloor(
+      floor,
+      format,
+      ledger,
+      idc,
+      out,
+      () => `stair_flip_${++flips}`,
+      components,
+      height ?? STOREY_HEIGHT,
+    );
     detected += r.detected;
     named += r.named;
     if (multi) {
@@ -493,14 +510,15 @@ interface EmittedWall {
   id: string;
   /** The points written, mm. */
   points: Pt[];
-  /** Run length to each point, mm. */
+  /** Run length to each point, mm, as the compiler measures it: another formula can differ in the last bit. */
   runs: number[];
+  /** How tall the wall stands, mm: its `height`, or its storey's. An opening's `head` stays within it. */
+  height: number;
   /** Facets per OpenPlan3D span (1 straight, 16 curved). */
   curved: boolean;
 }
 
 const mmPt = (p: Pt): Pt => ({ x: mmOf(p.x), y: mmOf(p.y) });
-const dist = (a: Pt, b: Pt): number => Math.sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y));
 const round3 = (mm: number): number => {
   const um = mm * 1000;
   return (um < 0 ? -Math.round(-um) : Math.round(um)) / 1000;
@@ -512,11 +530,13 @@ const round3 = (mm: number): number => {
  */
 function runAt(w: EmittedWall, position: number): number {
   const total = w.runs[w.runs.length - 1]!;
-  if (!w.curved) return round3(position * total);
+  // A position on the wall's end must not round past the length the compiler measures.
+  const within = (at: number): number => (at > total ? round3(at - 0.001) : at);
+  if (!w.curved) return within(round3(position * total));
   const n = w.points.length - 1;
   const scaled = Math.max(0, Math.min(1, position)) * n;
   const i = Math.min(n - 1, Math.floor(scaled));
-  return round3(w.runs[i]! + (scaled - i) * (w.runs[i + 1]! - w.runs[i]!));
+  return within(round3(w.runs[i]! + (scaled - i) * (w.runs[i + 1]! - w.runs[i]!)));
 }
 
 /** A ring with no repeated consecutive vertex (rounding can merge two). */
@@ -558,6 +578,7 @@ function emitFloor(
   out: string[],
   flipName: () => string,
   components: string[],
+  storey: number,
 ): { detected: number; named: number } {
   const list = (p: string) => (format === "web" ? `floors[].${p}` : p);
   const found = detectFloorRooms(floor.walls);
@@ -569,9 +590,15 @@ function emitFloor(
     const spans = wallSpans(w);
     const points = [mmPt(spans[0]!.start), ...spans.map((s) => mmPt(s.end))];
     const runs = [0];
-    for (let i = 1; i < points.length; i++) runs.push(runs[i - 1]! + dist(points[i - 1]!, points[i]!));
+    for (let i = 1; i < points.length; i++)
+      runs.push(runs[i - 1]! + segmentLength({ a: points[i - 1]!, b: points[i]! }));
     if (runs[runs.length - 1]! < 0.001 || dedupeRing(points).length < 2) {
       ledger.drop("walls", w.id, w.path, "the wall is 0 long");
+      continue;
+    }
+    const thickness = mmOf(w.thickness);
+    if (thickness === 0) {
+      ledger.drop("walls", w.id, w.path, ROUNDS_TO_0("thickness"));
       continue;
     }
     const id = idc.take("walls", "w", w.id);
@@ -588,10 +615,8 @@ function emitFloor(
     let heightClause = "";
     if (h > 0 && h <= MAX_HEIGHT_MM) heightClause = ` height ${num(h)}`;
     else ledger.field(list("walls[].height"), "a wall height of 0, or above 100 m, is not one ArchLang can hold");
-    out.push(
-      `wall id=${id} ${category} thickness ${num(mmOf(w.thickness))}${heightClause} { ${points.map(pt).join(" ")} }`,
-    );
-    walls.set(w.id, { id, points, runs, curved: w.curvePoint !== undefined });
+    out.push(`wall id=${id} ${category} thickness ${num(thickness)}${heightClause} { ${points.map(pt).join(" ")} }`);
+    walls.set(w.id, { id, points, runs, height: heightClause ? h : storey, curved: w.curvePoint !== undefined });
     ledger.mapped("walls");
   }
 
@@ -690,10 +715,20 @@ function emitFloor(
     }
     const at = runAt(host, d.position);
     const width = mmOf(d.width);
+    if (width === 0) {
+      ledger.drop(d.kind, d.id, d.path, ROUNDS_TO_0("width"));
+      continue;
+    }
     const head = mmOf(d.height);
-    const headClause = head > 0 && head <= MAX_HEIGHT_MM ? ` head ${num(head)}` : "";
-    if (headClause === "")
-      ledger.field(list(`${d.kind}[].height`), "a door height above 100 m is not one ArchLang can hold");
+    const holds = head > 0 && head <= MAX_HEIGHT_MM;
+    const cut = (holds ? head : DOOR_HEAD) > host.height;
+    const headClause = holds || cut ? ` head ${num(cut ? host.height : head)}` : "";
+    if (!holds)
+      ledger.field(
+        list(`${d.kind}[].height`),
+        head > 0 ? "a door height above 100 m is not one ArchLang can hold" : "a door height that rounds to 0 mm",
+      );
+    else if (cut) ledger.field(list(`${d.kind}[].height`), CUT_AT_WALL);
     if (d.type === "opening") {
       const id = idc.take(d.kind, "o", d.id);
       out.push(`opening id=${id} on ${host.id} at ${num(at)} width ${num(width)}${headClause}`);
@@ -741,16 +776,35 @@ function emitFloor(
       ledger.drop("windows", w.id, w.path, "its wall was not imported");
       continue;
     }
+    const width = mmOf(w.width);
+    const sill = mmOf(w.sillHeight);
+    const head = mmOf(w.sillHeight + w.height);
+    const holds = head <= MAX_HEIGHT_MM && sill < head;
+    const top = Math.min(head, host.height);
+    // Without its heights a window stands at ArchLang's own, which a low wall cannot hold either.
+    const stated = holds || host.height < WINDOW_HEAD;
+    if (width === 0 || (stated && sill >= top)) {
+      const why =
+        width === 0
+          ? ROUNDS_TO_0("width")
+          : sill < head
+            ? "its sill is at or above the top of its wall"
+            : ROUNDS_TO_0("height");
+      ledger.drop("windows", w.id, w.path, why);
+      continue;
+    }
     const id = idc.take("windows", "win", w.id);
     if (w.type === "bay")
       ledger.field(list("windows[].type"), "a bay window is drawn as a plain window (ArchLang has no bay)");
-    const sill = mmOf(w.sillHeight);
-    const head = mmOf(w.sillHeight + w.height);
-    let heights = "";
-    if (head <= MAX_HEIGHT_MM && sill < head) heights = ` sill ${num(sill)} head ${num(head)}`;
-    else ledger.field(list("windows[].sillHeight/height"), "a window head above 100 m is not one ArchLang can hold");
+    const heights = stated ? ` sill ${num(sill)} head ${num(top)}` : "";
+    if (stated && top < head) ledger.field(list("windows[].sillHeight/height"), CUT_AT_WALL);
+    else if (!stated)
+      ledger.field(
+        list("windows[].sillHeight/height"),
+        sill < head ? "a window head above 100 m is not one ArchLang can hold" : "a window height that rounds to 0 mm",
+      );
     out.push(
-      `window id=${id} ${own(WINDOW_WORD, w.type) ?? ""}on ${host.id} at ${num(runAt(host, w.position))} width ${num(mmOf(w.width))}${heights}`,
+      `window id=${id} ${own(WINDOW_WORD, w.type) ?? ""}on ${host.id} at ${num(runAt(host, w.position))} width ${num(width)}${heights}`,
     );
     ledger.mapped("windows");
   }
@@ -774,6 +828,10 @@ function emitFloor(
     }
     const w = mmOf(s.width);
     const d = mmOf(s.depth);
+    if (w === 0 || d === 0) {
+      ledger.drop("stairs", s.id, s.path, ROUNDS_TO_0(w === 0 ? "width" : "depth"));
+      continue;
+    }
     const across = q === 90 || q === 270;
     const W = across ? d : w;
     const H = across ? w : d;
@@ -825,6 +883,10 @@ function emitFloor(
       continue;
     }
     const side = mmOf(c.diameter);
+    if (side === 0) {
+      ledger.drop("columns", c.id, c.path, ROUNDS_TO_0("side"));
+      continue;
+    }
     const id = idc.take("columns", "col", c.id);
     out.push(
       `column id=${id} at (${num(round3(mmOf(c.position.x) - side / 2))},${num(round3(mmOf(c.position.y) - side / 2))}) size ${num(side)}x${num(side)}`,

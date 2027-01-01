@@ -119,5 +119,21 @@ export default defineConfig({
       external: EXTERNAL,
       outDir: "dist",
     });
+    // `dist/scene-annotations.js`: the source spans and names every drawing of the playground's page carries
+    // (`src/scene-annotations.ts`, card RM9.926), in a file of its own again: the page's first use reads it without
+    // the tables and measures the build above keeps beside it. Pure functions, so the second copy is the same.
+    // Not exported, not in the tarball.
+    await build({
+      config: false,
+      entry: { "scene-annotations": "src/scene-annotations.ts" },
+      format: ["esm"],
+      splitting: false,
+      clean: false,
+      dts: false,
+      sourcemap: true,
+      target: TARGET,
+      external: EXTERNAL,
+      outDir: "dist",
+    });
   },
 });

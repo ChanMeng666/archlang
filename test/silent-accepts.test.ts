@@ -4,7 +4,7 @@
  *
  * | code | trigger | fixture |
  * |---|---|---|
- * | `W_LENGTH_IN_METRES` | a room `size` with both sides under 100 mm, a wall thickness under 10 mm (U.2) | `test/silent-accepts/length-in-metres.arch` |
+ * | `W_LENGTH_IN_METRES` | a room `size` with both sides under 100 mm, a wall thickness under 10 mm (U.2), a furniture `size` with both sides under 10 mm or one fractional side under it (RM9.927) | `test/silent-accepts/length-in-metres.arch` |
  * | `W_GRID_SNAPPED` | `grid` moved a room or furniture size, wall thickness, room vertex or radius, or door or window width or `at (x,y)` (PS0.25, 6.10, RM1.4c) | `test/silent-accepts/grid-snapped.arch`, `test/grid-snapped.test.ts` |
  * | `W_SET_VALUE_WORD` | a `set` key the kind does not read (RM9.555), or a bare word its key does not (PS0.16; an error at 2.0, RM-D6) | `test/silent-accepts/set-value-word.arch` |
  * | `W_UNKNOWN_FURNITURE` | an unlabelled furniture word near a catalogued kind (U.3) | `test/silent-accepts/unknown-furniture.arch` |
@@ -305,6 +305,187 @@ suite("W_LENGTH_IN_METRES (U.2)", () => {
     const src = plan("  grid 100\n  room at (0,0) size 4x3");
     expect(raised(src)).toEqual(["W_LENGTH_IN_METRES"]);
     expect(compile(src, { noCache: true }).diagnostics.map((d) => d.code)).toContain("E_ROOM_SIZE");
+  });
+});
+
+suite("W_LENGTH_IN_METRES on furniture (RM9.927)", () => {
+  const room = (body: string, head = "") => plan(`${head}  room id=r at (0,0) size 6000x5000\n  ${body}`);
+  const at = (size: string) => room(`furniture sofa at (1000,1000) size ${size}`);
+  const found = (src: string, opts: Parameters<typeof compile>[1] = {}) =>
+    compile(src, { noCache: true, ...opts }).diagnostics.filter((d) => d.code === "W_LENGTH_IN_METRES");
+  const WHERE_SET = "If you meant metres, write millimetres where this value is set.";
+  /** The clause the one hint of each warning quotes. */
+  const clauses = (src: string) => found(src).map((d) => /`(size [^`]+)`/.exec(d.hints?.[0] ?? "")?.[1]);
+
+  it("names the size it was read as, points at it, and gives the clause in millimetres", () => {
+    const src = at("1.8x0.9");
+    const [d, ...rest] = found(src);
+    expect(rest).toEqual([]);
+    expect(d).toMatchObject({
+      severity: "warning",
+      message: 'Furniture "sofa_1" size 1.8 x 0.9 is read as 1.8 mm x 0.9 mm: lengths are millimetres',
+      hints: ["If you meant metres, write `size 1800x900`."],
+    });
+    expect(src.slice(d!.span!.start, d!.span!.end)).toBe("1.8x0.9");
+  });
+
+  it("fires on both sides under 10 mm, or on one fractional side, and nowhere else", () => {
+    for (const [size, clause] of [
+      ["2x1", "size 2000x1000"],
+      ["9.99x9.99", "size 9990x9990"],
+      ["1800x0.9", "size 1800x900"],
+      ["1.8x900", "size 1800x900"],
+      ["60x0.6", "size 60x600"],
+      ["1.8x0.9m", "size 1800x900"],
+      ["1.8x6mm", "size 1800x6"],
+    ]) {
+      expect(clauses(at(size!)), size).toEqual([clause]);
+      expect(found(at(clause!.slice(5))), clause).toEqual([]);
+    }
+    for (const size of ["10x10", "10.5x10.5", "1200x5", "5x1200", "1800x1", "1600x2", "600x50", "1800x900"]) {
+      expect(raised(at(size)), size).toEqual([]);
+    }
+    for (const size of ["0x0.9", "0x900", "0x0"]) {
+      expect(found(at(size)), size).toEqual([]);
+      expect(compile(at(size), { noCache: true }).diagnostics.map((d) => d.code)).toContain("E_FURN_SIZE");
+    }
+  });
+
+  it("never takes a side with its unit for metres, written there or through a name", () => {
+    for (const size of ["600x6.4mm", "600x0.64cm", "8mm x 8mm", "8mmx8mm", "0.25in x 0.25in", "6.4mm x 600", "2x8mm"]) {
+      expect(found(at(size)), size).toEqual([]);
+    }
+    expect(found(room("furniture mirror at (1000,1000) size 600 x T", "  let T = 6.4mm\n"))).toEqual([]);
+    // The same glass without its unit cannot be told from metres.
+    expect(clauses(at("900x6.38"))).toEqual(["size 900x6380"]);
+    expect(found(at("900x6.38mm"))).toEqual([]);
+  });
+
+  it("reads a whole number behind float noise as whole", () => {
+    expect(0.07 * 100).not.toBe(7);
+    expect(found(at("1200 x (0.07*100)"))).toEqual([]);
+    expect(found(at("1200 x (0.075*100)"))).toHaveLength(1);
+  });
+
+  it("gives no clause that would be reported again", () => {
+    expect(found(at("1.8x6.4mm")).map((d) => d.hints)).toEqual([undefined]);
+    const small = (size: string) => found(plan(`  room at (0,0) size ${size}`)).map((d) => d.hints);
+    expect(small("0.05x0.05")).toEqual([undefined]);
+    expect(small("0.1x0.1")).toEqual([["If you meant metres, write `size 100x100`."]]);
+    expect(small("0.005x4")).toEqual([["If you meant metres, write `size 5x4000`."]]);
+    expect(found(at("0.005x0.005")).map((d) => d.hints)).toEqual([undefined]);
+    expect(clauses(at("0.005x1.8"))).toEqual(["size 5x1800"]);
+    expect(found(at("5x1800"))).toEqual([]);
+    expect(found(plan("  wall exterior thickness 0.005 { (0,0) (4000,0) }")).map((d) => d.hints)).toEqual([undefined]);
+    expect(clauses(at("0.01x0.01"))).toEqual(["size 10x10"]);
+  });
+
+  it("the clause, pasted over what the warning points at, clears it in every placement and spelling", () => {
+    const placements = [
+      "furniture sofa at (1000,1000) size 1.8x0.9",
+      "furniture sofa at (1000,1000) size 1.8 x 0.9",
+      "furniture sofa against wall w offset 2000 side left size 1.8x0.9",
+      "furniture sofa against r.top offset 2000 size 1.8x0.9",
+      "furniture sofa in r centered size 1.8x0.9",
+      "furniture sofa in r anchor top flush size 1.8x0.9",
+    ];
+    const head = "  wall id=w exterior thickness 200 { (0,0) (6000,0) }\n";
+    for (const p of placements) {
+      const src = room(p, head);
+      const hits = found(src);
+      expect(hits, p).toHaveLength(1);
+      const { start, end } = hits[0]!.span!;
+      const fixed = `${src.slice(0, start)}${clauses(src)[0]!.slice("size ".length)}${src.slice(end)}`;
+      expect(found(fixed), fixed).toEqual([]);
+      expect(
+        compile(fixed, { noCache: true }).diagnostics.filter((d) => d.severity === "error"),
+        fixed,
+      ).toEqual([]);
+      const piece = resolveOf(fixed);
+      expect([piece.w, piece.h], fixed).toEqual([1800, 900]);
+    }
+  });
+
+  /** The size the one piece of a plan is drawn at. */
+  const resolveOf = (src: string): { w: number; h: number } => {
+    const json = JSON.stringify(
+      compile(src, { noCache: true, annotate: true }).scene!.nodes.filter((n) => n.elementKind === "furniture"),
+    );
+    const xs: number[] = [];
+    const ys: number[] = [];
+    for (const m of json.matchAll(/"x":(-?[\d.]+),"y":(-?[\d.]+)/g)) {
+      xs.push(Number(m[1]));
+      ys.push(Number(m[2]));
+    }
+    return { w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+  };
+
+  it("reads the written size, so a turn, a mirror or a placed component changes nothing", () => {
+    for (const turn of [0, 90, 180, 270]) {
+      for (const flip of ["", " mirror"]) {
+        const src = (size: string) => at(`${size} rotate ${turn}${flip}`);
+        expect(clauses(src("1.8x0.9")), src("")).toEqual(["size 1800x900"]);
+        expect(found(src("1800x900"))).toEqual([]);
+      }
+      for (const flip of ["", " mirror x", " mirror y"]) {
+        const src = (size: string) =>
+          plan(
+            `  component c(W) { furniture sofa at (0,0) size ${size} }\n  place c(1.8) as p at (3000,3000) rotate ${turn}${flip}`,
+          );
+        expect(found(src("W x 0.9")).map((d) => d.message)).toEqual([
+          'Furniture "sofa_1" size 1.8 x 0.9 is read as 1.8 mm x 0.9 mm: lengths are millimetres',
+        ]);
+        expect(found(src("W x 0.9")).map((d) => d.hints)).toEqual([[WHERE_SET]]);
+        expect(clauses(src("1.8x0.9"))).toEqual(["size 1800x900"]);
+        expect(found(src("1800x900"))).toEqual([]);
+      }
+    }
+  });
+
+  it("is reported for each piece of a loop and of a component placed with two sizes", () => {
+    const loop = room("for i in 1..4 { furniture box at (i * 1000,1000) size i x 0.5 }");
+    expect(found(loop).map((d) => d.hints)).toEqual([[WHERE_SET], [WHERE_SET], [WHERE_SET]]);
+    const twice = plan(
+      "  component c(W) { furniture box at (0,0) size W x 900 }\n  place c(1.8) as a at (0,0)\n  place c(1800) as b at (3000,0)",
+    );
+    expect(found(twice).map((d) => d.message)).toEqual([expect.stringContaining('"box_1" size 1.8 x 900')]);
+    expect(found(twice).map((d) => d.hints)).toEqual([[WHERE_SET]]);
+    // What the hint says: millimetres in the call. The other placement keeps its size.
+    expect(found(twice.replace("c(1.8)", "c(1800)"))).toEqual([]);
+  });
+
+  it("gives a clause only when both sides are written numbers", () => {
+    const head = "  let W = 1.8\n  let half(v) = v / 2\n";
+    for (const size of ["W x 0.9", "W x half(W)", "(900 + 900) x half(W)", "1.8 x (0.3*3)"]) {
+      const src = room(`furniture sofa at (1000,1000) size ${size}`, head);
+      expect(
+        found(src).map((d) => d.hints),
+        size,
+      ).toEqual([[WHERE_SET]]);
+    }
+    const src = room("furniture sofa at (1000,1000) size W x half(W)", head);
+    expect(found(src.replace("let W = 1.8", "let W = 1800"))).toEqual([]);
+  });
+
+  it("after `units ft` or `units in` the hint keeps the unit the plan meant", () => {
+    const unit = (u: string, size: string) => at(size).replace("units mm", `units ${u}`);
+    expect(clauses(unit("ft", "6x3"))).toEqual(["size 6ftx3ft"]);
+    expect(clauses(unit("in", "8x8"))).toEqual(["size 8inx8in"]);
+    expect(clauses(unit("in", "3x2"))).toEqual(["size 3inx2in"]);
+    for (const size of ["6ftx3ft", "8inx8in", "3inx2in"]) expect(found(at(size)), size).toEqual([]);
+    // 1800 is no count of feet, so neither reading is offered.
+    expect(found(unit("ft", "1800x0.9")).map((d) => d.hints)).toEqual([undefined]);
+    expect(found(at("6ftx3ft"))).toEqual([]);
+  });
+
+  it("under a grid it stands instead of the snap", () => {
+    expect(raised(room("furniture sofa at (1000,1000) size 1.8x0.9", "  grid 100\n"))).toEqual(["W_LENGTH_IN_METRES"]);
+    expect(raised(room("furniture sofa at (1000,1000) size 1850x0.9", "  grid 100\n"))).toEqual(["W_LENGTH_IN_METRES"]);
+    expect(raised(room("furniture sofa at (1000,1000) size 1850x900", "  grid 100\n"))).toEqual(["W_GRID_SNAPPED"]);
+  });
+
+  it("is charged to the step meter only when it reports", () => {
+    expect(stepsOf(at("1.8x0.9")) - stepsOf(at("1800x900"))).toBe(DIAGNOSTIC_STEPS);
   });
 });
 

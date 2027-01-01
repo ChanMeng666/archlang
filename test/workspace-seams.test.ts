@@ -39,9 +39,11 @@ import {
   makeNodeWorld as world3d,
   worldForInput,
 } from "../packages/archlang-3d/src/world.js";
+import { clusterEnd as clusterEnd3d } from "../packages/archlang-3d/src/drawing/cluster.js";
 import { makeNodeWorld as coreWorld } from "../src/cli/io.js";
 import { MODULE_CAP_BYTES } from "../src/input-limit.js";
 import type { World } from "../src/index.js";
+import { clusterEnd } from "../src/text-metrics.js";
 import { ALLOW, seamTable } from "./workspace-seams.allow.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -500,5 +502,34 @@ describe("every makeNodeWorld is rooted, and the two agree", () => {
       }
       rmSync(tmp, { recursive: true, force: true });
     }
+  });
+});
+
+/** The 3D package's copy of the core's rule for where a letter ends, held to it as its World is (RM9.925). */
+describe("the 3D package cuts text where the core does", () => {
+  it("one rule, the same in both files", () => {
+    const rule = (file: string) => {
+      const text = readFileSync(join(ROOT, file), "utf8");
+      const at = text.indexOf("const CLUSTER =");
+      expect(at, file).toBeGreaterThan(-1);
+      return text.slice(at, text.indexOf(";\n", at));
+    };
+    expect(rule("packages/archlang-3d/src/drawing/cluster.ts")).toBe(rule("src/text-metrics.ts"));
+  });
+
+  it("the same end for every code point after a letter, and for the joined ones", () => {
+    const texts = ["", " ", "👩‍👩‍👧‍👦a", "👩🏽‍💻💻", "🇯🇵🇩🇪", "क्षि", "น้ำน", "e\u0301e", "\ud83d", "\udc00a"];
+    // 64 code points at a time, each after its own letter: where every cluster of the run ends.
+    for (let cp = 0; cp < 0x20000; cp += 64)
+      texts.push(Array.from({ length: 64 }, (_, i) => `a${String.fromCodePoint(cp + i)}`).join(""));
+    texts.push(Array.from({ length: 256 }, (_, i) => `🏴${String.fromCodePoint(0xe0000 + i)}`).join(""));
+    let ends = 0;
+    for (const text of texts)
+      for (let i = 0; i < text.length; ends++) {
+        const end = clusterEnd(text, i);
+        if (clusterEnd3d(text, i) !== end) expect.fail(`${JSON.stringify(text)} at ${i}`);
+        i = end;
+      }
+    expect(ends).toBeGreaterThan(200_000);
   });
 });

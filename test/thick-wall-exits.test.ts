@@ -137,10 +137,12 @@ room id=a at (${x},0) size 4000x1800 uses living`;
   expect(describe(fixed).windows[0]!.room).toBeNull();
   expect(hint(plan(body))).toContain("No `exterior` wall");
   expect(hint(fixed)).toContain("No `exterior` wall");
-  // A narrow window right at the corner still meets the ordinary 200 mm rule.
+  // A narrow window right at the corner is within 200 mm of the room's edge, but its glass ends at x=5950 at the
+  // most: the room stands past the wall's end, with no floor behind the window.
   const narrow = plan(`${body}\nwindow id=v on w at 5850 width 300`);
   expect(compile(narrow).errors).toEqual([]);
-  expect(describe(narrow).windows[0]!.room).toBe(x === 6000 ? "a" : null);
+  expect(describe(narrow).windows[0]!.room).toBeNull();
+  expect(hint(narrow)).toContain("No `exterior` wall");
 });
 
 it("still suggests an almost parallel wall and credits a window on it", () => {
@@ -327,17 +329,27 @@ it("bounds exact plan floor reads without skipping a window on the floor edge", 
   }
 });
 
-it.each([200, 399])("keeps the bay closed at a partition or a neighbouring room (%i mm wall)", (t) => {
-  for (const obstacle of [
-    "wall partition thickness 100 { (1200,3000) (4800,3000) }",
-    "room id=other at (2600,2800) size 800x200",
-    "room id=other at (2600,2100) size 800x250",
+it.each([200, 399])("keeps the bay closed at a partition (%i mm wall)", (t) => {
+  const src = plan(deepBay(t) + "\nwall partition thickness 100 { (1200,3000) (4800,3000) }");
+  expect(compile(src).errors).toEqual([]);
+  expect(hint(src)).toContain("No `exterior` wall");
+});
+
+// Each place is one where describe() gives the window to the living room.
+it.each([200, 399])("names a place beside a room that stands in the bay (%i mm wall)", (t) => {
+  for (const [obstacle, at] of [
+    ["room id=other at (2600,2800) size 800x200", 25],
+    ["room id=other at (2600,2100) size 800x250", 25],
     // No floor crosses the normal, but the window centre touches this edge.
-    "room id=other at (3100,2200) size 800x200",
-  ]) {
+    ["room id=other at (3100,2200) size 800x200", 40],
+  ] as const) {
     const src = plan(deepBay(t) + "\n" + obstacle);
     expect(compile(src).errors).toEqual([]);
-    expect(hint(src)).toContain("No `exterior` wall");
+    expect(hint(src)).toContain(`Add a \`window\` on wall \`w\` (\`at ${at}%\`), which`);
+    const fixed = plan(deepBay(t) + "\n" + obstacle + `\nwindow on w at ${at}% width 900`);
+    expect(compile(fixed).errors).toEqual([]);
+    expect(describe(fixed).windows[0]!.room).toBe("living");
+    expect(hint(fixed)).toBeUndefined();
   }
 });
 

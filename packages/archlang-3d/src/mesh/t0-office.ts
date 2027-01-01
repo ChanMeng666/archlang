@@ -9,50 +9,18 @@
  * reflected as the plan reflects it (`handed`).
  */
 import {
-  type ChairBack,
   clamp,
   P,
   type Part,
   pair,
   SIDE_CHAIR,
+  seated,
+  seats,
   sideways,
-  snap64,
   span,
   type T0Family,
-  tableSeats,
+  tableChairs,
 } from "./t0-kit.js";
-
-/** A chair's seat and back in its side view (u from the back, v up): the shell over its sled. */
-const SHELL: ReadonlyArray<readonly [number, number]> = [
-  [0, 0],
-  [1, 0],
-  [1, 7 / 64],
-  [9 / 64, 7 / 64],
-  [9 / 64, 1],
-  [0, 1],
-];
-
-/** A chair's sled base in its side view (u from the back, v up): two legs and the rail on them. */
-const SLED: ReadonlyArray<readonly [number, number]> = [
-  [0, 0],
-  [4 / 64, 0],
-  [4 / 64, 56 / 64],
-  [60 / 64, 56 / 64],
-  [60 / 64, 0],
-  [1, 0],
-  [1, 1],
-  [0, 1],
-];
-
-/** The reception desk's L in plan, fractions of its box: the back run and the return on the left. */
-const RECEPTION_L: ReadonlyArray<readonly [number, number]> = [
-  [0, 0],
-  [1, 0],
-  [1, 0.42],
-  [0.3, 0.42],
-  [0.3, 1],
-  [0, 1],
-];
 
 /** `n` heights from `y0` to `y1`, `gap` apart: a stack of drawers. */
 function stack(n: number, y0: number, y1: number, gap: number): Array<[number, number]> {
@@ -65,22 +33,15 @@ export const T0_OFFICE: Readonly<Record<string, T0Family>> = {
     names: ["meeting_table"],
     heightMm: 820,
     materials: ["wood", "fabric", "metal"],
-    gen(W, D) {
-      const [hw, hd] = [W / 2, D / 2];
+    // `drawMeetingTable`: an eased boardroom top inside a chair band, the dining chairs round it, on
+    // two pedestals down the long axis, their feet clear of the chairs tucked in at the ends.
+    ...seated("meeting_table", (W, D, plan) => {
       const s = Math.min(W, D);
-      const band = snap64(s * 0.22);
-      const [tx, tz] = [hw - band, hd - band];
-      // `drawMeetingTable`: an eased boardroom top inside a chair band, the dining chairs round it,
-      // `[1, 6]` along each long side and one at each end, on two pedestals down the long axis.
+      const [tx, tz] = [plan.top.w / 2, plan.top.h / 2];
       const horizontal = W >= D;
-      const run = horizontal ? 2 * tx : 2 * tz;
-      // The count is the core's own expression on the unrounded band (`drawMeetingTable`:
-      // `clampCount(runLen / (CHAIR_PITCH * band), 1, 6)`, the top `r.w - 2 * band` long), so a .5
-      // tie rounds the same way in the drawing and the model (red-team S1); positions are snapped.
-      const cb = s * 0.22;
-      const perSide = clamp(Math.round((horizontal ? W - 2 * cb : D - 2 * cb) / (2.2 * cb)), 1, 6);
+      const half = horizontal ? tx : tz;
       const c = clamp(s * 0.03, 12, 45);
-      const o = run * 0.3;
+      const o = Math.min(half * 0.6, half - (plan.seats[0]?.under ?? 0) - 2 * c - 5);
       const f = Math.min(tx, tz) * 0.6;
       const pedestals = horizontal
         ? [
@@ -91,41 +52,42 @@ export const T0_OFFICE: Readonly<Record<string, T0Family>> = {
             P("metal", -c, c, z - c, z + c, 30, 715, { round: true }),
             P("metal", -f, f, z - 2 * c, z + 2 * c, 0, 30, { radius: 8 }),
           ]);
-      // A run of three or fewer a side: each chair a fabric shell on a metal sled; a longer run
-      // (up to fourteen chairs) one fabric piece each, so the part count stays bounded.
-      const chair = (b: { x0: number; x1: number; z0: number; z1: number }, back: ChairBack): Part[] =>
-        perSide <= 3
-          ? [sideways("metal", b, 0, 430, back, SLED), sideways("fabric", b, 400, 820, back, SHELL)]
-          : [sideways("fabric", b, 0, 820, back, SIDE_CHAIR)];
       return [
         P("wood", -tx, tx, -tz, tz, 715, 745, { radius: Math.min(tx, tz) * 0.28 }),
         ...pedestals,
-        ...tableSeats(W, D, false, perSide, chair),
+        ...tableChairs(plan, "metal"),
       ];
-    },
+    }),
   },
   reception_desk: {
     names: ["reception_desk"],
     heightMm: 1100,
     materials: ["wood", "wood_dark", "fabric", "stone", "metal", "screen"],
     handed: true,
-    gen(W, D) {
+    // `drawReceptionDesk`: the back run and the return down the LEFT; the transaction ledge raised
+    // along the two outer (visitor) faces; the staff chair in the open quadrant, its back to the
+    // open side; a monitor on the run facing it.
+    ...seated("reception_desk", (W, D, plan) => {
       const [hw, hd] = [W / 2, D / 2];
       const s = Math.min(W, D);
-      // `drawReceptionDesk`: the back run over 42% of the depth and the return down the LEFT 30%
-      // of the width; the transaction ledge raised along the two outer (visitor) faces; the staff
-      // chair in the open quadrant, its back to the open side; a monitor on the run facing it.
+      const [ix, iz] = [plan.corner ? plan.corner.x / W + 0.5 : 1, plan.corner ? plan.corner.y / D + 0.5 : 1];
+      const L: ReadonlyArray<readonly [number, number]> = [
+        [0, 0],
+        [1, 0],
+        [1, iz],
+        [ix, iz],
+        [ix, 1],
+        [0, 1],
+      ];
       const led = s * 0.12;
       const lw = led * 1.4;
-      const cx = -hw + W * 0.62;
-      const cz = -hd + D * 0.42 + D * 0.58 * 0.58;
-      const cs = Math.max(0, Math.min(D * 0.34, W * 0.14)) / 2;
+      const [cx, cz, cs] = plan.seats.map((c) => [c.at.x, c.at.y, c.w / 2] as const)[0] ?? [0, 0, 0];
       const mw = Math.min(W * 0.12, 280);
       const mz = -hd + led + 30;
       return [
-        P("wood_dark", -hw + 20, hw - 20, -hd + 20, hd - 20, 0, 60, { profile: RECEPTION_L }),
-        P("wood", -hw, hw, -hd, hd, 60, 740, { profile: RECEPTION_L }),
-        P("stone", -hw, hw, -hd, hd, 740, 770, { profile: RECEPTION_L }),
+        P("wood_dark", -hw + 20, hw - 20, -hd + 20, hd - 20, 0, 60, { profile: L }),
+        P("wood", -hw, hw, -hd, hd, 60, 740, { profile: L }),
+        P("stone", -hw, hw, -hd, hd, 740, 770, { profile: L }),
         P("wood", -hw, hw, -hd, -hd + led, 770, 1075),
         P("wood", -hw, -hw + led, -hd + led, hd, 770, 1075),
         P("stone", -hw, hw, -hd, -hd + lw, 1075, 1100, { radius: 6 }),
@@ -140,7 +102,7 @@ export const T0_OFFICE: Readonly<Record<string, T0Family>> = {
           radius: Math.min(cs * 0.6, 100),
         }),
       ];
-    },
+    }),
   },
   filing_cabinet: {
     names: ["filing_cabinet"],
@@ -376,18 +338,11 @@ export const T0_OFFICE: Readonly<Record<string, T0Family>> = {
     names: ["workstation", "desk_pod"],
     heightMm: 1200,
     materials: ["wood", "fabric", "screen"],
-    gen(W, D) {
-      const s = Math.min(W, D);
-      // `drawWorkstation`, read off its long axis: two rows of desks back to back with the
-      // privacy screen between them, a monitor on each desk facing its user, a chair band 0.26 of
-      // the short side each side, one desk per 2.2 bands a side, `[1, 4]`.
-      const band = snap64(s * 0.26);
+    // `drawWorkstation`, read off its long axis: two rows of desks back to back with the privacy
+    // screen between them, a monitor on each desk facing its user and a chair at each.
+    ...seated("workstation", (W, D, plan) => {
       const horizontal = W >= D;
-      const run = horizontal ? W : D;
-      const depth = (horizontal ? D : W) - 2 * band;
-      // The count is the core's own expression on the unrounded band (`drawWorkstation`:
-      // `clampCount(runLen / (2.2 * band), 1, 4)`), so the drawing and the model agree at a .5 tie.
-      const n = clamp(Math.round(run / (2.2 * (s * 0.26))), 1, 4);
+      const [run, depth] = horizontal ? [plan.top.w, plan.top.h] : [plan.top.h, plan.top.w];
       const scr = Math.max(depth * 0.025, 8);
       const box = (u0: number, u1: number, v0: number, v1: number) =>
         horizontal ? { x0: u0, x1: u1, z0: v0, z1: v1 } : { x0: v0, x1: v1, z0: u0, z1: u1 };
@@ -395,22 +350,12 @@ export const T0_OFFICE: Readonly<Record<string, T0Family>> = {
         P(mat, b.x0, b.x1, b.z0, b.z1, y0, y1, more);
       const off = scr + depth * 0.06;
       const mh = Math.max(depth * 0.04, 12);
-      const mw = (run / n) * 0.38;
-      const cw = snap64(band * 0.9);
-      const desks = Array.from({ length: n }, (_, i) => (run * (2 * i + 1 - n)) / (2 * n)).flatMap((u) =>
-        [-1, 1].flatMap((sgn) => {
-          const v = sgn * (off + mh / 2);
-          const side: ChairBack = horizontal ? (sgn < 0 ? "-z" : "+z") : sgn < 0 ? "-x" : "+x";
-          const chair =
-            sgn < 0
-              ? box(u - cw / 2, u + cw / 2, -depth / 2 - band, -depth / 2)
-              : box(u - cw / 2, u + cw / 2, depth / 2, depth / 2 + band);
-          return [
-            at("screen", box(u - mw / 2, u + mw / 2, v - mh / 2, v + mh / 2), 745, 1080, { radius: 4 }),
-            sideways("fabric", chair, 0, 820, side, SIDE_CHAIR),
-          ];
-        }),
-      );
+      const mw = ((2 * run) / plan.seats.length) * 0.38;
+      const monitors = plan.seats.map(({ at: c }) => {
+        const [u, v] = horizontal ? [c.x, c.y] : [c.y, c.x];
+        const m = Math.sign(v) * (off + mh / 2);
+        return at("screen", box(u - mw / 2, u + mw / 2, m - mh / 2, m + mh / 2), 745, 1080, { radius: 4 });
+      });
       const leg = box(-run / 2 + 10, -run / 2 + 40, -depth / 2 + 20, depth / 2 - 20);
       const legs = horizontal
         ? pair(at("wood", leg, 0, 720))
@@ -422,8 +367,9 @@ export const T0_OFFICE: Readonly<Record<string, T0Family>> = {
         at("wood", box(-run / 2, run / 2, -depth / 2, depth / 2), 720, 745, { radius: 6 }),
         ...legs,
         at("fabric", box(-run * 0.49, run * 0.49, -scr, scr), 745, 1200, { radius: scr }),
-        ...desks,
+        ...monitors,
+        ...seats(plan, (b, back) => [sideways("fabric", b, 0, 820, back, SIDE_CHAIR)]),
       ];
-    },
+    }),
   },
 };

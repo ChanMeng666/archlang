@@ -412,6 +412,7 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
       "E_FURN_AGAINST_DEMOLISHED_WALL",
       "E_FURN_CLEAR",
       "E_FURN_FLUSH",
+      "E_FURN_POLYGON",
       "E_FURN_ROOM",
       "E_FURN_ROTATE",
       "E_FURN_SIZE",

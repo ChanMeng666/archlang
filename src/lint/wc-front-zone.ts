@@ -77,5 +77,5 @@ export function wcZoneClear(piece: RFurniture, others: readonly RFurniture[], wa
   const { depth, half } = WC_FRONT_ZONE_MM;
   const zoneOf = (f: RFurniture): Strip => wcFrontZone(rectOf(f), f.rotate, depth, half);
   if (isWc(piece.category)) return wcFrontIntruder(zoneOf(piece), others, walls, piece) === null;
-  return others.every((f) => !isWc(f.category) || wcFrontIntruder(zoneOf(f), [piece], walls, f) === null);
+  return others.every((f) => !isWc(f.category) || f.poly || wcFrontIntruder(zoneOf(f), [piece], walls, f) === null);
 }

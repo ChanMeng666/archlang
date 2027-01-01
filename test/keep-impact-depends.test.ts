@@ -209,12 +209,16 @@ suite("keep · impact: the widening drill (design §9), through the CLI", () => 
     expect(same.keeps).toEqual({ broke: [], held: [], healed: [], added: [], removed: [], unchanged_count: 3 });
   });
 
-  it("a side that does not resolve: nothing compared, no `keeps`, the keep code stays a diagnostic", () => {
+  it("a side that does not resolve: nothing compared, no `keeps`, and no warning, the keep code included (RM9.932)", () => {
     const broken = read(`${KEEP_CORPUS_DIR}/widen-after.arch`).replace("room id=b ", "room id=b at ");
     const r = impact(broken, read(`${KEEP_CORPUS_DIR}/widen-after.arch`));
     expect(r.ok).toBe(false);
     expect("keeps" in r).toBe(false);
-    expect(r.diagnostics.broke.map((d) => d.code)).toContain("W_KEEP_VIOLATED");
+    expect(compile(read(`${KEEP_CORPUS_DIR}/widen-after.arch`)).diagnostics.map((d) => d.code)).toContain(
+      "W_KEEP_VIOLATED",
+    );
+    expect(r.diagnostics.broke).toEqual([]);
+    expect([...new Set(r.diagnostics.healed.map((d) => d.severity))]).toEqual(["error"]);
   });
 });
 

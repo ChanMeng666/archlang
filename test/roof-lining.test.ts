@@ -262,11 +262,13 @@ describe("a roof's clause words are a did-you-mean only on a roof line", () => {
   });
 
   it.each([
-    ["sloped", "ceiling 800 ", "slope", "machine-applicable"],
-    ["flt", "ceiling 800 ", "flat", "maybe-incorrect"],
-    ["ceilng", "", "ceiling", "machine-applicable"],
-  ])("`%s` on a roof line is still offered its clause word", (word, head, fixed, applicability) => {
-    expect(offered(`roof overhang 500 ridge x pitch 30 ${head}${word} 1000`)).toEqual([
+    ["sloped", "ceiling 800 ", "slope", "machine-applicable", "3/4"],
+    // A lining that climbs 1000 mm in each mm passes the height limit once it is read, so this one is not certain.
+    ["sloped", "ceiling 800 ", "slope", "maybe-incorrect", "1000"],
+    ["flt", "ceiling 800 ", "flat", "maybe-incorrect", "1000"],
+    ["ceilng", "", "ceiling", "machine-applicable", "1000"],
+  ])("`%s` on a roof line is still offered its clause word", (word, head, fixed, applicability, value) => {
+    expect(offered(`roof overhang 500 ridge x pitch 30 ${head}${word} ${value}`)).toEqual([
       { hints: [`did you mean \`${fixed}\`?`], fixes: [[applicability, [[word, fixed]]]] },
     ]);
   });

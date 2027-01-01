@@ -27,6 +27,8 @@
  * C.3); the two are one model whenever the storey keeps every way in.
  */
 
+import { distToPolygonEdge, pointInPolygon } from "../../geometry/polygon.js";
+import { outlinesUnread, partIn, takeOutline } from "../outline-steps.js";
 import {
   type CirculationModel,
   computeCirculation,
@@ -78,7 +80,6 @@ import { fileClosets, reachInRooms, walkedRound } from "../reach-in-closet.js";
 import { walkOf } from "../standing-columns.js";
 import { solidFurniture } from "../../fixture-layers.js";
 import { doorLandingRect } from "../../geometry/door-rects.js";
-import { rectsOverlap } from "../../geometry/rect.js";
 import { maxOf, pushAll } from "../../many.js";
 import { pieceName } from "../../element-name.js";
 
@@ -701,7 +702,7 @@ function pinchPieces(
       const zone = c && doorLandingRect(c, depth);
       return zone ? [zone] : [];
     });
-    return pieces.filter((f) => zones.some((z) => rectsOverlap(z, { x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h })));
+    return pieces.filter((f) => zones.some((z) => partIn(ctx, f, z)));
   };
   let anywhere: RFurniture[] | undefined;
   for (const roomId of rooms) {
@@ -715,7 +716,12 @@ function pinchPieces(
   for (const [roomId, p] of places) {
     if (!rooms.has(roomId)) continue;
     const near = solids
-      .map((f) => ({ f, d: distPointToRect(p, { x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h }) }))
+      .map((f) => {
+        const box = distPointToRect(p, { x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h });
+        // No nearer than its box, so one past the width asked for keeps the box's distance.
+        if (!("poly" in f && f.poly) || box > min || !takeOutline(ctx)(f.poly.length)) return { f, d: box };
+        return { f, d: pointInPolygon(p.x, p.y, f.poly) ? 0 : distToPolygonEdge(p, f.poly) };
+      })
       .sort((a, b) => a.d - b.d);
     const first = near[0]!;
     if (WALK_COLUMN in first.f || first.d > min / 2) continue;
@@ -731,7 +737,8 @@ function pinchPieces(
     found.set(roomId, set);
     for (const f of set) away.add(f);
   }
-  if (found.size === 0 || [...found.values()].some((set) => set.length !== away.size)) return out;
+  if (found.size === 0 || outlinesUnread(ctx) || [...found.values()].some((set) => set.length !== away.size))
+    return out;
   const without = measure(solids.filter((f) => !away.has(f)));
   for (const [roomId, set] of found) {
     if ((without.get(roomId) ?? 0) < min) continue;

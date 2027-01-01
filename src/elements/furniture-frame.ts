@@ -18,6 +18,7 @@ import { rotatePoint } from "./furniture.js";
  * no seat.
  */
 export function drawnSeatLanes(f: RFurniture, reach: number): BBox[] {
+  if (f.poly) return [];
   const marks = familySeats(f.category, symbolRect(f));
   return marks.map(({ rect: r, back }) => {
     const lane = {
@@ -35,7 +36,10 @@ export function drawnSeatLanes(f: RFurniture, reach: number): BBox[] {
  * as its plan box, carried as `render` carries the symbol ({@link frameBoxToPlan}), so the kitchen
  * rules measure the plate where it is drawn; `null` when the symbol draws none.
  */
-export function drawnHobPlate(f: Pick<RFurniture, "category" | "at" | "size" | "rotate" | "_mirror">): BBox | null {
+export function drawnHobPlate(
+  f: Pick<RFurniture, "category" | "at" | "size" | "rotate" | "_mirror" | "poly">,
+): BBox | null {
+  if (f.poly) return null;
   const plate = familyHobPlate(f.category, symbolRect(f));
   return plate === null ? null : frameBoxToPlan(f, plate);
 }

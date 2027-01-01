@@ -202,7 +202,7 @@ export const LANGUAGE_ENTRIES = defineEntries({
   E_UNKNOWN_REF: e(
     "Unknown reference.",
     "An expression references a name that is not bound in scope, or a room-edge datum (`hall.top`) or an opening's `between` names a room the plan (or, inside a `place`d component, the component) does not have, or `axis.3` names a positioning axis the plan does not declare. A placed component reads no axis: its coordinates are its own frame's.",
-    "Declare it with `let`, pass it as a parameter, or fix the typo (for a datum, the room id before the last dot; for an axis, the label the plan's `axes` give it).",
+    "Fix the typo, or declare the name: a `let`, a parameter, an `axes` label or a room (the id before the last dot of a datum). An error on a room's line can leave it missing.",
     "let x = y + 1   # error if `y` is undefined",
     "let y = 1\nlet x = y + 1   # fixed: y is defined",
   ),
@@ -250,7 +250,7 @@ export const LANGUAGE_ENTRIES = defineEntries({
   ),
   W_LENGTH_IN_METRES: w(
     "A length reads as metres where millimetres are the unit.",
-    "Lengths are millimetres. A rectangle room whose `size` has both sides under 100 mm (`size 4x3`), or a wall thickness under 10 mm (`thickness 0.2`), was almost certainly written in metres. The plan draws the value as written. In a plan that wrote `units ft` or `units in` (an error of its own), the hint gives the clause in feet or inches (`size 12ftx10ft`, `thickness 6in`) instead, or is left out where the length already carries a unit or is not a plain number.",
+    "Lengths are millimetres. A rectangle room whose `size` has both sides under 100 mm (`size 4x3`), or a wall thickness under 10 mm (`thickness 0.2`), or a furniture `size` with both sides under 10 mm (`size 1.8x0.9`) or one such side that is not a whole number (`size 1800x0.9`; a side with its unit, `6.4mm`, does not count), was almost certainly written in metres. The plan draws the value as written. In a plan that wrote `units ft` or `units in` (an error of its own), the hint gives the clause in feet or inches (`size 12ftx10ft`, `thickness 6in`) instead, or is left out where the length already carries a unit or is not a plain number.",
     "Write the length in millimetres, or with its unit (`4m`, `12ft6in`); where the hint can tell what was meant, it gives the clause.",
     "room at (0,0) size 4x3   # warning: read as 4 mm x 3 mm; write `size 4000x3000`",
     "room at (0,0) size 4000x3000   # fixed: in millimetres",

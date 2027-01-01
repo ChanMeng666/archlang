@@ -318,6 +318,8 @@ const sidePt = (s: SideGeom, v: number): Point => (s.axis === "h" ? pointAt(v, s
 /** Where the extension (witness) line for a tick at `v` STARTS: on the facade itself,
  *  not on the chain's straight baseline (which is where {@link sidePt} measures). */
 const witnessPt = (s: SideGeom, v: number): Point => {
+  if (v === s.lo && s.low) return s.low;
+  if (v === s.hi && s.high) return s.high;
   const cross = facadeAt(s.profile, s.out, v) ?? s.outer;
   return s.axis === "h" ? pointAt(v, cross) : pointAt(cross, v);
 };
@@ -518,7 +520,11 @@ function synthGbChains(ir: ResolvedPlan, sizes: RenderSizes, dims: RDim[]): Set<
             );
       emitChain(g, cleanTicks(ticks, g.lo, g.hi), slotAt(1), sizes.dimFont, dims);
     }
-    if (wantOverall && !(arcsOnly && arcBoundsSpan(g, g.axis === "h" ? geoms.left : geoms.bottom, rooms))) {
+    if (
+      wantOverall &&
+      !g.profile.uncertain &&
+      !(arcsOnly && arcBoundsSpan(g, g.axis === "h" ? geoms.left : geoms.bottom, rooms))
+    ) {
       emitChain(g, [g.lo, g.hi], slotAt(2), sizes.dimFont, dims);
     }
     if (dims.length > before) sides.add(side);

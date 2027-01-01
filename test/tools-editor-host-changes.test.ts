@@ -442,6 +442,23 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
     ]);
   }, 60_000);
 
+  it("RM9.932: a plan put in `level 0 { }` has the same findings, and a text that changed is one change", () => {
+    const flat = (w: number) => `plan "P" {\n  room id=r at (0,0) size ${w}x1000 uses bedroom\n}\n`;
+    const wrapped = (w: number) =>
+      `plan "P" {\n  level 0 {\n    room id=r at (0,0) size ${w}x1000 uses bedroom\n  }\n}\n`;
+    for (const [a, b] of [
+      [flat(2000), wrapped(2000)],
+      [wrapped(2000), flat(2000)],
+    ] as const)
+      expect((diagnosticList(a, b) as List).notes.filter((n) => n.kind === "finding-changed")).toEqual([]);
+    const small = (diagnosticList(flat(2000), wrapped(2100)) as List).notes.filter(
+      (n) => n.code === "W_ROOM_TOO_SMALL",
+    );
+    expect(small).toEqual([
+      { kind: "finding-changed", draft: null, code: "W_ROOM_TOO_SMALL", ids: ["r"], level: null },
+    ]);
+  }, 60_000);
+
   it("two rooms that trade the same two texts: one got worse, so they are not unchanged", () => {
     const pair = (mid: number): string => `plan "Swap" {
   units mm

@@ -465,7 +465,7 @@ export const siteExtras = (
 
 /** A preview can lack measures or position advice. Neither result can answer an editor. */
 const servicesKey = (keeps: KeepMeasures | undefined, move: PositionAdvice["attachPosFix"]) =>
-  (keeps ? "" : "|k0") + (move ? "" : "|no-edits");
+  (keeps ? "" : "|k0") + (move?.key ?? "|no-edits");
 
 /**
  * Resolve a plan, honouring `level` blocks: one {@link ResolvedPlan} per storey.
@@ -674,7 +674,10 @@ export function resolveLevelsImpl(
   keepMeasures?: KeepMeasures,
   pluginChecks?: PluginChecks,
 ): PlanResolution {
-  const stampOf = (b: LevelNode): LevelStamp => ({ level: b.level, ...(b.name !== undefined ? { name: b.name } : {}) });
+  const stampOf = (b: LevelNode): LevelStamp => ({
+    level: b.level,
+    ...(b.name !== undefined ? { name: b.name, span: b.span } : {}),
+  });
   const shared: Diagnostic[] = [];
   const { stacked: rootStacked, spans: rootKeepSpans } = rootKeepsOf(ast, blocks.length, shared);
 
@@ -1370,7 +1373,7 @@ function unresolvedPlan(ast: PlanNode, extras: ResolveExtras): ResolvedPlan {
     north: ast.north,
     autoDims: ast.autoDims,
     ...(extras.level ? { level: extras.level.level } : {}),
-    ...(extras.level?.name !== undefined ? { levelName: extras.level.name } : {}),
+    ...(extras.level?.name !== undefined ? { levelName: extras.level.name, _levelSpan: extras.level.span } : {}),
     title: ast.title,
     accTitle: ast.accTitle,
     accDescr: ast.accDescr,
@@ -1915,6 +1918,7 @@ function resolveBody(
     delete ctx.datums;
     if (refusals.length > 0) refusals = [];
     openingFixes = [];
+    ctx.entries = grp.entries;
     // The group's OWN elements resolved so far, in source order (never a descendant's).
     ctx.group = () => {
       chargeSteps(grp.entries.length + 1);
@@ -3035,7 +3039,7 @@ function resolveBody(
     ...(fills ? { _zoneFills: fills } : {}),
     // Page identity for a multi-storey plan (absent otherwise → byte-identical IR).
     ...(extras.level ? { level: extras.level.level } : {}),
-    ...(extras.level?.name !== undefined ? { levelName: extras.level.name } : {}),
+    ...(extras.level?.name !== undefined ? { levelName: extras.level.name, _levelSpan: extras.level.span } : {}),
     title: ast.title,
     accTitle: ast.accTitle,
     accDescr: ast.accDescr,

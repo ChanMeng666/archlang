@@ -98,7 +98,7 @@ import {
   type WcWorldSource,
   wcWorld,
 } from "./lint/clearance-measure.js";
-import { type BuildingContext, buildLintContext } from "./lint/context.js";
+import { type BuildingContext, buildLintContext, type LintContext } from "./lint/context.js";
 import { frontBlockers, inApproach } from "./lint/fixture-paste.js";
 import { pairReads } from "./lint/pair-steps.js";
 import { withRise } from "./lint/climb-rise.js";
@@ -107,7 +107,8 @@ import { pasteFailureWhy } from "./lint/rules/per-room.js";
 import { pairAllowance } from "./lint/storey-allowance.js";
 import { wcZoneClear } from "./lint/wc-front-zone.js";
 import type { ClearWorld } from "./furniture-relation.js";
-import { definingItems, pasteSet, useNoun } from "./lint/defining.js";
+import { definingItems, itemWords, pasteSet, useNoun } from "./lint/defining.js";
+import { definingLacks } from "./lint/rules/room-contents.js";
 import { type ExitApproachStrip, exitApproachStrips } from "./lint/rules/doors.js";
 import { floorGapsOf } from "./lint/rules/floor-gaps.js";
 import { stairZones } from "./lint/rules/stairs.js";
@@ -116,7 +117,7 @@ import { lintStoreys } from "./lint/storeys.js";
 import { fmtSource } from "./num-format.js";
 import { parse } from "./parser.js";
 import { BUILTIN_REGISTRY, createRegistry } from "./registry.js";
-import { sourceConflicts } from "./repair.js";
+import { CONFLICT_CODE, outlinePurse, sourceConflicts } from "./repair.js";
 import { type EdgeLine, extremeRuns, rectilinear, rectInRing, ringParts, runRect } from "./room-tiling.js";
 import { piecesOf, verticalsOf } from "./vertical.js";
 import { kindsWith } from "./elements/facets.js";
@@ -217,7 +218,7 @@ export const MAX_ROOM_AREA_M2 = 100;
  * (`settle` in {@link furnishStage}): a use whose defining piece found no position is left
  * out whole, and reported.
  */
-const JUDGED_BY_PIECES = "W_ROOM_MISSING_DEFINING";
+export const JUDGED_BY_PIECES = "W_ROOM_MISSING_DEFINING";
 
 /**
  * The hob code the gate does not count, and names instead (product roadmap RM9.6, coverage class
@@ -284,7 +285,13 @@ export interface FurnishCodes {
    * for another's new warning. A single-storey plan has no such diagnostic, and no entry.
    */
   storeys?: ReadonlyMap<string, ReadonlyMap<string, number>>;
+  /** Where lint's {@link JUDGED_BY_PIECES} stands under the default ruleset and is not expected: the {@link siteKey} of each room. */
+  lacking?: ReadonlySet<string>;
 }
+
+/** A statement's place, as a diagnostic and the element it is about both carry it. */
+export const siteKey = ({ span, file, _file }: { span?: Span; file?: string; _file?: string }): string =>
+  `${file ?? _file ?? ""}|${span?.start}`;
 
 /**
  * The codes the never-worse law does not count, in either stage: every DRAFTING-layer lint code
@@ -416,14 +423,6 @@ export interface FurnishStageResult extends FinishResult {
   inserts: Array<{ at: number; text: string }>;
 }
 
-/** The lint code behind each kind of hard conflict `sourceConflicts` keys. */
-const CONFLICT_CODE: Readonly<Record<string, string>> = {
-  overlap: "W_FURNITURE_OVERLAP",
-  wall: "W_FURNITURE_WALL_COLLISION",
-  doorway: "W_DOORWAY_BLOCKED",
-  swing: "W_SWING_OBSTRUCTED",
-};
-
 const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /**
@@ -499,13 +498,18 @@ export function furnishStage(
    */
   const partly = (r: Reported): void => {
     const { room } = r;
+    const list = (ms: readonly Lacks[]): string =>
+      `${ms.map((m) => `${m.use}: ${m.words.map((ws) => code(ws).replace(/, /g, " or ")).join(", ")}`).join("; ")} missing`;
     const where = nameOf(room);
     const what =
       "strayed" in r
         ? `holds no piece on its floor — ${code(r.strayed)} ${r.strayed.length === 1 ? "is" : "are"} declared \`in ${room.id}\` but ${r.strayed.length === 1 ? "stands" : "stand"} outside it (\`W_FIXTURE_WRONG_ROOM\`)`
-        : `holds furniture but not every piece its use requires — ${r.missing
-            .map((m) => `${m.use}: ${code(m.categories)}`)
-            .join("; ")} missing`;
+        : [
+            ...(r.missing.length > 0
+              ? [`holds furniture but not every piece its use requires — ${list(r.missing)}`]
+              : ["holds every piece finish asks of its use"]),
+            ...(r.linted.length > 0 ? [`\`lint\` also warns (\`${JUDGED_BY_PIECES}\`) — ${list(r.linted)}`] : []),
+          ].join("; ");
     // A room of a placed component gets the advice for a placed room, whatever its size: the
     // stage writes nothing for one, so that is the advice that applies first.
     const reason =
@@ -514,7 +518,7 @@ export function furnishStage(
         : roomAreaMm2(room) / 1e6 > MAX_ROOM_AREA_M2
           ? `${where} ${what}; it is larger than ${MAX_ROOM_AREA_M2} m², which the furnish table does not cover; finish fills only empty dwelling rooms`
           : `${where} ${what}; finish fills only empty rooms`;
-    note(room, reason);
+    note(room, reason, "linted" in r && r.linted.length > 0 ? [JUDGED_BY_PIECES] : undefined);
   };
 
   /**
@@ -533,14 +537,32 @@ export function furnishStage(
     note(room, reason, undefined, "outside-table");
   };
 
-  const fills = storeys.map((st) => roomsByFill(st.ir));
+  const fills = storeys.map((st) => {
+    let ctx: LintContext | undefined;
+    return roomsByFill(st.ir, (room) => {
+      if (!before.lacking?.has(siteKey(room))) return [];
+      ctx ??= buildLintContext(st.ir, DEFAULT_RULESET, LINT_RULES, st.building);
+      return definingLacks(ctx, room);
+    });
+  });
   const rooms = fills.reduce((n, f) => n + f.empty.length, 0);
   /**
    * Every note of the stage: its own, the partly furnished rooms, then the rooms outside the
    * table, each in storey and room order. Called once, at the return.
    */
-  const reported = (): FinishNote[] => {
-    for (const f of fills) for (const p of f.reported) partly(p);
+  const reported = (inserts: FurnishStageResult["inserts"] = []): FinishNote[] => {
+    // The run may have stood the basin in the next room: ask the lint of the plan it returns, whose codes
+    // are `before` by now (RM9.933). A room of this file moved by what was written before it.
+    const warned = ({ span, _file }: RRoom): boolean => {
+      if (!span) return false;
+      const by = _file ? 0 : inserts.reduce((n, { at, text }) => (at <= span.start ? n + text.length : n), 0);
+      return before.lacking?.has(siteKey({ span: { start: span.start + by, end: span.end }, _file })) === true;
+    };
+    for (const f of fills)
+      for (const p of f.reported) {
+        if ("strayed" in p || p.linted.length === 0 || warned(p.room)) partly(p);
+        else if (p.missing.length > 0) partly({ ...p, linted: [] });
+      }
     for (const f of fills) for (const room of f.unlisted) unlisted(room);
     return unresolved;
   };
@@ -560,7 +582,8 @@ export function furnishStage(
     }
     return data.render();
   };
-  let conflicts = new Set(sourceConflicts(source, env).conflicts.keys());
+  const purse = outlinePurse();
+  let conflicts = new Set(sourceConflicts(source, env, purse)?.conflicts.keys());
   let checks = 0;
   /** The codes the last {@link refusal} measured, for an upgrade to compare with ({@link upgradeOf}). */
   let measured: FurnishCodes = before;
@@ -585,7 +608,10 @@ export function furnishStage(
         if (prior.blocked !== grade.blocked ? grade.blocked : grade.width < prior.width) return [NARROW];
       }
     }
-    for (const k of sourceConflicts(candidate, env).conflicts.keys())
+    const now = sourceConflicts(candidate, env, purse);
+    // Not every outline was compared, so the layout is not known to be clear.
+    if (!now) return ["E_STEP_LIMIT"];
+    for (const k of now.conflicts.keys())
       if (!conflicts.has(k)) return [CONFLICT_CODE[k.split("|")[1] ?? ""] ?? "W_FURNITURE_OVERLAP"];
     return null;
   };
@@ -611,7 +637,7 @@ export function furnishStage(
         `the hob in ${said(room)} lacks the landing worktop NKBA guideline 17 asks on one side or both — no layout furnish tries stands enough counter against each side, so the room keeps its first layout, and \`${NAMED_NOT_GATED}\` says what to add`,
         [NAMED_NOT_GATED],
       );
-    conflicts = new Set(sourceConflicts(out, env).conflicts.keys());
+    conflicts = new Set(sourceConflicts(out, env, purse)?.conflicts.keys());
     pushAll(run.lines, texts);
     const level = levelOf.get(room);
     for (const text of texts)
@@ -1270,14 +1296,15 @@ export function furnishStage(
 
   const written = runs.filter((r) => r.lines.length > 0);
   if (written.length === 0) return none(reported(), checks, rooms);
+  const inserts = written.map((r) => ({ at: r.at, text: r.wrap(r.lines) }));
   return {
     source: render([]),
     changes,
-    unresolved: reported(),
+    unresolved: reported(inserts),
     changed: true,
     checks,
     rooms,
-    inserts: written.map((r) => ({ at: r.at, text: r.wrap(r.lines) })),
+    inserts,
   };
 }
 
@@ -1634,10 +1661,16 @@ function beyondBand(f: RFurniture): BBox {
   return { x: f.at.x + m, y: f.at.y + m, w: f.size.w - 2 * m, h: f.size.h - 2 * m };
 }
 
+/** The pieces a room lacks for one use: for each, the words that would do. */
+interface Lacks {
+  use: UseKind;
+  words: string[][];
+}
+
 /** A room that is not empty, and why it is reported. */
 type Reported =
-  /** It holds furniture, but not every piece its uses require. */
-  | { room: RRoom; missing: Array<{ use: UseKind; categories: string[] }> }
+  /** It holds furniture, but not every piece its uses require, or one more that `lint` warns of (`linted`). */
+  | { room: RRoom; missing: Lacks[]; linted: Lacks[] }
   /** Nothing stands on its floor; the pieces declared `in` it stand outside it. */
   | { room: RRoom; strayed: string[] };
 
@@ -1654,8 +1687,14 @@ type Reported =
  * reaches that floor beyond the band {@link beyondBand} allows. A piece with no `in` (or one
  * naming no room of this storey) stands in every room its footprint reaches. A room a piece
  * is declared `in` is never empty, wherever the piece stands, as before this test existed.
+ *
+ * `lacks` gives the items `lint` warns a held room lacks ({@link definingLacks}). The stage's own list and the
+ * lint's are two readings of {@link FURNISH_TABLE}; an item both name is listed once, as the stage's (RM9.933).
  */
-function roomsByFill(ir: ResolvedPlan): { empty: RRoom[]; reported: Reported[]; unlisted: RRoom[] } {
+function roomsByFill(
+  ir: ResolvedPlan,
+  lacks: (room: RRoom) => { use: UseKind; item: FurnishItem }[],
+): { empty: RRoom[]; reported: Reported[]; unlisted: RRoom[] } {
   const furniture = ir.elements.filter((e): e is RFurniture => e.kind === "furniture");
   const rooms = new Set(ir.elements.filter((e) => e.kind === "room").map((e) => (e as RRoom).id));
   const empty: RRoom[] = [];
@@ -1682,12 +1721,17 @@ function roomsByFill(ir: ResolvedPlan): { empty: RRoom[]; reported: Reported[]; 
     if (uses.length === 0) continue;
     const families = new Set(held.flatMap(servedByPiece));
     const holds = (i: FurnishItem): boolean => [i.category, ...(i.or ?? [])].some((w) => families.has(familyOf(w)));
-    const missing: Array<{ use: UseKind; categories: string[] }> = [];
+    const missing: Lacks[] = [];
+    const own = new Set<FurnishItem>();
     for (const use of uses) {
-      const categories = (FURNISH_TABLE[use] ?? []).filter((i) => i.required && !holds(i)).map((i) => i.category);
-      if (categories.length > 0) missing.push({ use, categories });
+      const items = (FURNISH_TABLE[use] ?? []).filter((i) => i.required && !holds(i));
+      for (const i of items) own.add(i);
+      if (items.length > 0) missing.push({ use, words: items.map((i) => [i.category]) });
     }
-    if (missing.length > 0) reported.push({ room: e, missing });
+    const linted = lacks(e)
+      .filter(({ item }) => !own.has(item))
+      .map(({ use, item }) => ({ use, words: [itemWords(item)] }));
+    if (missing.length + linted.length > 0) reported.push({ room: e, missing, linted });
   }
   return { empty, reported, unlisted };
 }

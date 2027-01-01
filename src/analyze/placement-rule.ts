@@ -25,6 +25,7 @@
 
 import { AXIS_ALIGNS, type AttachPos, type ExprPoint, type PlanNode, REL_DIR_AXIS, type Statement } from "../ast.js";
 import { statementBodies } from "../cursor-walk.js";
+import { echoName } from "../element-name.js";
 import { chargeSteps, type Expr } from "../expr.js";
 import { exprToSource } from "../expr-source.js";
 import type { ResolvedElement, ResolvedPlan, ROpening, RWall } from "../ir.js";
@@ -64,12 +65,7 @@ interface Rule {
   names: ReadonlySet<string>;
 }
 
-const cut = (text: string): string => {
-  if (text.length <= RULE_TEXT) return text;
-  // Never between the two halves of one character.
-  const end = /[\uD800-\uDBFF]/.test(text[RULE_TEXT - 2]!) ? RULE_TEXT - 2 : RULE_TEXT - 1;
-  return `${text.slice(0, end)}…`;
-};
+const cut = (text: string): string => echoName(text, RULE_TEXT, RULE_TEXT - 1);
 const parentOf = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf(".")));
 /** A number as the rule reads it, marked as one: the last bit of a sum is no change. */
 const number = (v: number): string => `<${Number(v.toPrecision(12))}>`;
@@ -309,7 +305,7 @@ function clauseOf(s: Statement, r: ClauseReader, onEdge: boolean): { key: string
           text: `in ${s.room} ${p.mode === "anchor" ? `anchor ${anchor}` : "centered"}${inset ? ` inset ${exprToSource(inset)}` : ""}`,
         };
       }
-      return at([s.at]);
+      return at([s.at, ...(s.polygon ?? [])]);
     }
     case "dim":
       if (s.curve)

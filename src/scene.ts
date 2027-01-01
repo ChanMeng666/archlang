@@ -546,8 +546,9 @@ export function cadTurnOf(dir: Point): CadTurn {
  * openings cut through it — position, width, segment and parallel jambs where applicable) plus the `category` and the written
  * `status` an export classifies by. Plain data with no id, so two plans that draw the same walls
  * carry the same walls (in statement order, which may differ), with one exception: `_derived`,
- * present only on a derived wall, as `{ from }`, with an empty `open` on an `open between` run,
- * which the joinery reads to clear a crossing. Its underscore means what it means on the IR: no
+ * present only on a derived wall, as `{ from }`, with `open` on an `open between` run.
+ * The joinery reads it to clear a crossing and uses `whole` at a measured step.
+ * Its underscore means what it means on the IR: no
  * public promise (ADR 0031).
  * `_step` marks a change of thickness on a shared measured face for the same re-join.
  * `status` is present only when the plan wrote one, and `loadBearing` only on a wall annotated

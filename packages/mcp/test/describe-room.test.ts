@@ -148,6 +148,23 @@ describe("describe with `room`", () => {
     expect(one.scope.not_narrowed).toEqual(expect.arrayContaining(["circulation.unmeasured", "freedom.walls"]));
   });
 
+  it("keeps a window whose room was not read, and does not count it as in no room", async () => {
+    // 100 overlapping floors, each with a far side of 300 corners, past the step limit of the reading.
+    const far = Array.from({ length: 301 }, (_, i) => `(${6000 - 20 * i},${i % 2 ? 3000 : 2000})`).join(" ");
+    const source = `plan "D" {
+  grid 0
+  ${Array.from({ length: 100 }, (_, i) => `room id=r${i} polygon (0,0) (6000,0) ${far}`).join("\n  ")}
+  wall id=n exterior thickness 300 { (0,0) (6000,0) }
+  ${Array.from({ length: 180 }, () => "window at (3000,0) width 5900 wall n").join("\n  ")}
+}
+`;
+    const one = await ask({ source, room: "r1", select: "windows" });
+    expect(one.windows).toHaveLength(180);
+    expect(one.windows[0]).toMatchObject({ room: null, room_omitted: "budget" });
+    expect(one.scope.omitted.windows).toBe(0);
+    expect(one.scope).not.toHaveProperty("in_no_room");
+  }, 60_000);
+
   it("does not lose a piece no room claims in silence", async () => {
     const hall = await ask({ source: REPEATED, room: "hall" });
     expect(hall.furniture).toEqual([]);

@@ -64,6 +64,11 @@ const REACH: Record<string, string> = {
     "  wall id=w1 exterior thickness 200 { (0,0) (6000,0) }",
     "  door on w1 at 150% width 900",
   ),
+  "E_ATTACH_POS_RANGE|maybe-incorrect": plan(
+    "  wall id=w1 exterior thickness 200 { (0,0) (6000,0) }",
+    "  column at (5400,150) size 300x300",
+    "  door on w1 at 150% width 900",
+  ),
   "E_ROOM_ALIGN|machine-applicable": plan(
     "  room id=a at (0,0) size 3000x3000",
     "  room id=b right-of a align botom size 2000x2000",
@@ -83,9 +88,9 @@ const REACH: Record<string, string> = {
     "  door at (3000,4000) width 1000 wall exterior hinge left swing in",
     '  furniture box at (3400,2900) size 600x500 label "X"',
   ),
-  // Two walls tie for nearest, for each of the three opening kinds.
+  // Two walls tie for nearest. The corpus reaches a door for review (RM9.915).
   ...Object.fromEntries(
-    ["door", "window", "opening"].map((kind) => [
+    ["window", "opening"].map((kind) => [
       `W_${kind.toUpperCase()}_OFF_WALL|maybe-incorrect`,
       plan(
         // Leave room for both jambs on either wall. A projection past the end has no edit.

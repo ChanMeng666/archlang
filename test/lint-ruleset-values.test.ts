@@ -153,6 +153,45 @@ describe("E_RULESET_VALUE: a ruleset number that is not finite or not in range",
 });
 
 describe("what a ruleset may still say", () => {
+  it("refuses a table that is not a plain object, once, instead of ignoring it", () => {
+    const tables = [
+      ["minRoomAreaByUseM2", "use"],
+      ["minRoomShortSideByUseMm", "use"],
+      ["minPathClearWidthByUseMm", "use"],
+      ["frontClearanceByCategoryMm", "category"],
+    ] as const;
+    // Every table the defaults hold is here.
+    expect(tables.map(([key]) => key).sort()).toEqual(
+      Object.entries(DEFAULT_RULESET)
+        .filter(([, v]) => typeof v === "object" && v !== null)
+        .map(([key]) => key)
+        .sort(),
+    );
+    const bad = [
+      533,
+      0,
+      "533",
+      "",
+      true,
+      null,
+      [],
+      [533],
+      new Map([["wc", 533]]),
+      new Set([533]),
+      () => 533,
+      new Date(0),
+    ];
+    for (const [key, by] of tables) {
+      for (const v of bad)
+        expect(onlyRulesetError(loose({ [key]: v }))).toBe(
+          `The lint ruleset's \`${key}\` must be a plain object with a number for each ${by} it sets; it is not one, so no rule ran`,
+        );
+      const module = Object.defineProperty(Object.create(null) as object, Symbol.toStringTag, { value: "Module" });
+      for (const v of [undefined, {}, Object.create(null), module])
+        expect(lintWith(loose({ [key]: v })), key).toEqual(lint(SRC));
+    }
+  });
+
   it("accepts null on a nullable field (a rule turned off) and in a table that exempts uses", () => {
     expect(lintWith({ exitApproachMm: null }).some((d) => d.code === "E_RULESET_VALUE")).toBe(false);
     expect(lintWithCoverage(SRC, { ruleset: { exitApproachMm: null } }).coverage).not.toBeNull();

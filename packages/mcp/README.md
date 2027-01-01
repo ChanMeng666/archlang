@@ -135,7 +135,7 @@ On a plan of several storeys it reads the lowest one unless `level` names anothe
 - `ok`, `plan`, `units`, `diagnostics` and `scope` always stay. `diagnostics` is the whole plan's, so a fault in a wall or a neighbouring room is not lost.
 - `scope.omitted` counts the rows `room` left out of each list, and the other storeys.
 - `scope.not_selected` names the fields `select` left out; `scope.absent` names the ones it asked for that this plan or storey does not have.
-- `scope.in_no_room` counts windows and furniture the plan ties to no room (a piece written without `in <room>`), which may still stand in this one.
+- `scope.in_no_room` counts windows and furniture the plan ties to no room (a piece written without `in <room>`), which may still stand in this one. A window whose room was not read stays in `windows`, with `room_omitted`.
 - `scope.also_on_levels` names the other storeys that have a room with the same id.
 - With `room`, `scope.narrowed` names the blocks cut to the room, such as `access`; `scope.not_narrowed` names what still covers the whole storey or plan, such as `totals`, and the parts of a cut block that do, such as `access.hasEntrance`. With `level` or `select` alone neither is given, and facts such as `vertical`, `keeps`, `sections` and `site` are still the whole building's.
 - `scope.unchecked` and `scope.more` say that `lint` was not run, and which call returns the rest.

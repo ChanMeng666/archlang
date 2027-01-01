@@ -1188,6 +1188,13 @@ export function handTests(
     const af9 = tests.find((t) => t.file === "test/af9-fixes.test.ts");
     if (af9) add({ ...af9, why: `pins refusal step costs (${meter})`, pinned: false });
   }
+  // #2405 changed what a window's and an opening's fix costs. Each new test named after either module would
+  // otherwise take this one's turn.
+  const fixed = modules.find((f) => /^src\/elements\/(?:window|opening)\.ts$/.test(f));
+  if (fixed) {
+    const charge = tests.find((t) => t.file === "test/window-opening-fix-charge.test.ts");
+    if (charge) add({ ...charge, why: `named after ${fixed}` });
+  }
   for (let i = 0; queues.some((q) => i < q.length); i++) for (const q of queues) if (i < q.length) add(q[i]);
   for (const c of callers(
     inputs,

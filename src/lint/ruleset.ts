@@ -13,6 +13,7 @@ import { FIXTURE_WALL_TOL_MM } from "../fixture-orientation.js";
 import { HOB_LANDING_MM } from "../fixtures-catalog.js";
 import { MODEL_RANGE_MM } from "../num-format.js";
 import { JUNCTION_NIB_DEFAULTS, MIN_DOOR_WIDTH_MM, POCKET_RUN_DEFAULTS } from "../opening-junctions.js";
+import { DOORWAY_LANDING_MM } from "../wall-bodies.js";
 
 /** Tunable thresholds for the lint rules. All distances in mm, areas in m². */
 export interface LintRuleset {
@@ -346,6 +347,17 @@ export interface LintRuleset {
    */
   wcSideClearanceMm: number | null;
   /**
+   * The clear depth (mm) `W_FURN_CLEARANCE` asks in front of a piece, by category, in place of the
+   * catalogue's `clearanceMm`, deeper or shallower. Like that figure it is a floor (ADR 0029 §4): a
+   * shallower `clear front` in the plan does not silence the check. An entry covers its whole family
+   * (`wc` a `toilet` too); a piece with an entry under its own name takes that one, and any other the
+   * deepest of its family's. Only a category the catalogue lists a clearance for may be set, each
+   * above 0. The hints use the same figures. `furnish` and `finish`, which take no ruleset, keep the catalogue's.
+   *
+   * **Default empty:** every category keeps the catalogue's figure.
+   */
+  frontClearanceByCategoryMm: Readonly<Partial<Record<string, number>>>;
+  /**
    * The greatest distance (mm) from the centreline of a WC in an accessible room (a room whose
    * label says "accessible", "wheelchair" or "disabled") to the face of a side wall: a grab rail
    * and a lateral transfer need a wall that close (`W_ACCESSIBLE_WC_SIDE_WALL`, plan-soundness
@@ -538,7 +550,7 @@ export const DEFAULT_RULESET: LintRuleset = {
   maxUnenclosedMm: 300,
   swingClearanceMm: 0,
   fixtureWallTolMm: FIXTURE_WALL_TOL_MM,
-  doorwayLandingMm: 300,
+  doorwayLandingMm: DOORWAY_LANDING_MM,
   minClearAreaM2: 1.0,
   minPathClearWidthMm: 700,
   maxDetourRatio: 3.0,
@@ -575,6 +587,7 @@ export const DEFAULT_RULESET: LintRuleset = {
   minEntryPassageWidthMm: null,
   roomAreaMeasure: "drawn",
   wcSideClearanceMm: 400,
+  frontClearanceByCategoryMm: Object.freeze({}),
   wcAccessibleSideWallMaxMm: 500,
   stairMaxRiseMm: 220,
   stairMinGoingMm: 220,
@@ -725,10 +738,10 @@ export const LINT_PROFILES: Readonly<Record<string, Partial<LintRuleset>>> = Obj
 
 /**
  * Sourced numbers for residential-advisory checks whose RULES do not exist yet, kept so their
- * sources are not lost (plan-soundness PS5.2, 2026-10-24). Nothing reads them: R10's front
- * clearance and R37 (PS2.16's escape-window rule) each move their numbers into the profile as
- * ruleset fields when their rule lands, as R10's side clearance did (`wcSideClearanceMm`,
- * PS2.11a).
+ * sources are not lost (plan-soundness PS5.2, 2026-10-24). Nothing reads them: R37 (PS2.16's
+ * escape-window rule) moves its numbers into the profile as ruleset fields when its rule lands, as
+ * R10's side clearance did (`wcSideClearanceMm`, PS2.11a). R10's front clearance has its field,
+ * {@link LintRuleset.frontClearanceByCategoryMm}; whether the profile sets it is not decided.
  */
 export const DEFERRED_PROFILE_NUMBERS = /* @__PURE__ */ Object.freeze({
   /** R10, `us`: 21 in (533 mm) clear in front of a WC (IRC R307.1) [S, prior-art survey §3.3; clause
@@ -777,7 +790,7 @@ const hasOwn = (o: object | undefined, k: string): boolean => o !== undefined &&
 /**
  * The ruleset cascade `lint()` runs: defaults, then the named profile's overrides, then the
  * caller's. Flat keys are replaced; `minRoomAreaByUseM2`, `minRoomShortSideByUseMm` and
- * `minPathClearWidthByUseMm` are merged per use (later layers win
+ * `minPathClearWidthByUseMm` are merged per use, `frontClearanceByCategoryMm` per category (later layers win
  * per key, the other keys keep their defaults). `roomAreaFloorMode` is `"at-least-generic"`
  * when a profile or the caller sets `minRoomAreaM2` without setting the mode.
  */
@@ -805,11 +818,15 @@ export function resolveRuleset(profile: Partial<LintRuleset> = {}, ruleset: Part
       ...profile.minPathClearWidthByUseMm,
       ...ruleset.minPathClearWidthByUseMm,
     },
+    frontClearanceByCategoryMm: {
+      ...profile.frontClearanceByCategoryMm,
+      ...ruleset.frontClearanceByCategoryMm,
+    },
     roomAreaFloorMode: mode,
   };
 }
 
-/** The ruleset keys that hold a per-use table (every key not typed as a scalar). */
+/** The ruleset keys that hold a table, per use or per category (every key not typed as a scalar). */
 export type TableKey = {
   [K in keyof LintRuleset]: LintRuleset[K] extends string | number | boolean | null ? never : K;
 }[keyof LintRuleset];

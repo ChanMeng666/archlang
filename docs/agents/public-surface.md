@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 823 exports (271 values, 552 types), 485 flagged (63 values).
+Totals: 828 exports (272 values, 556 types), 489 flagged (63 values).
 
 ## `src/algebra/d4.ts`
 
@@ -577,6 +577,21 @@ Totals: 823 exports (271 values, 552 types), 485 flagged (63 values).
 | `FIXTURE_FAMILY_MATERIALS` | value | `test` |
 | `FamilyMaterials` | type | none |
 | `FixtureMaterial` | type | none |
+
+## `src/elements/glyph-lib.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `SeatBack` | type | none |
+
+## `src/elements/symbol-seating.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `SeatingBox` | type | none |
+| `SymbolSeat` | type | none |
+| `SymbolSeating` | type | none |
+| `symbolSeating` | value | `packages/archlang-3d`, `test` |
 
 ## `src/elements/vertical-glyphs.ts`
 
