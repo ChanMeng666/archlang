@@ -177,10 +177,10 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
 
 - Put `Owner's yes for <version>: "<the owner's words>"` in the PR body before
   `npm run release:ship -- <pr> --sha <reviewed head> --yes "<the owner's words>"` merges and tags.
-  `release.yml` failure stops it. If only `publish-openvsx.yml` fails, it still handles read-back,
-  ClawHub and the OpenAI ZIP before exiting 1. With approval, use the store report and run link to fix
-  the cause, run `gh run rerun <id> --failed` and repeat `release:ship` unchanged. On hold, no retries,
-  ClawHub publish or ZIP upload. Check the `.vsix`, live embed and OpenAI portal below.
+  `release.yml` failure stops it. With approval, fix or rerun the failed steps and repeat `release:ship`
+  unchanged. If only `publish-openvsx.yml` fails, read-back, ClawHub and the OpenAI ZIP still run before
+  exit 1. With approval, run the reported `gh run rerun <id> --failed` and resume as above. On hold,
+  skip retries, ClawHub publication and ZIP upload. Check the `.vsix`, live embed and OpenAI portal below.
 - **Tag the moment the bump commit's CI is green, then prove the embed URL.** The guard reads `ci.yml`
   only, not CodeQL or the deploy. A tag pushed before that fails "Guard the release" and publishes nothing:
   wait for the CI run, then

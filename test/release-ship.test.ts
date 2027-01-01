@@ -1,7 +1,9 @@
 /** release:ship refuses a PR the owner's yes and the review do not cover, and reads only the newest run of the workflow it waits for. */
 
-import { existsSync, readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
 import { SATELLITES } from "../scripts/release-prepare.js";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 import * as ship from "../scripts/release-ship.mjs";
@@ -343,8 +345,8 @@ describe("release:ship, the steps that write", () => {
     const report: string[] = [];
     const waits: string[] = [];
     const errors: string[] = [];
-    const run = (entry = ship.main) =>
-      entry(["7", "--sha", SHA, "--yes", WORDS], {
+    const run = (entry = ship.main, overrides: object = {}, extra: string[] = []) =>
+      entry(["7", "--sha", SHA, "--yes", WORDS, ...extra], {
         ...io,
         error: (line: string) => errors.push(line),
         sleep: async (_ms: number, signal: AbortSignal) => {
@@ -385,8 +387,9 @@ describe("release:ship, the steps that write", () => {
           return { ok: true, note: "OpenAI ZIP ready" };
         },
         report: (line: string) => report.push(line),
+        ...overrides,
       });
-    return { run, writes, steps, report, waits, errors };
+    return { run, writes, steps, report, waits, errors, gh: io.gh };
   }
 
   const publishRuns = (npm: string, stores: string) => [
@@ -408,6 +411,7 @@ describe("release:ship, the steps that write", () => {
       ]);
       const summary = r.report.join("\n");
       expect(summary).toContain(`Missing: ${store} 1.4.0`);
+      expect(summary).not.toContain("Both stores already serve the new version");
       expect(summary).toContain("publish-openvsx.yml failed: run/3");
       expect(summary).toContain("gh run rerun 3 --failed");
       expect(summary).toContain("same release:ship command");
@@ -423,6 +427,7 @@ describe("release:ship, the steps that write", () => {
     await expect(failed.run()).rejects.toThrow(/not done/);
     expect(failed.report.join("\n")).toContain("gh run rerun 3 --failed");
     expect(failed.report.join("\n")).not.toContain("Missing:");
+    expect(failed.report.join("\n")).toContain("Both stores already serve the new version.");
     const resumed = release({ ...state, runs: publishRuns("success", "success") }, "1.76.0");
     expect(await resumed.run(ship.cli)).toBe(0);
     expect(resumed.errors).toEqual([]);
@@ -436,10 +441,150 @@ describe("release:ship, the steps that write", () => {
     async (stores) => {
       const r = release({ tags: [tag], runs: publishRuns("failure", stores) });
       await expect(r.run()).rejects.toThrow(/^release\.yml failed: run\/2\n +gh run rerun 2 --failed/);
-      expect([r.writes, r.steps, r.report]).toEqual([[], [], []]);
+      expect([r.writes, r.steps]).toEqual([[], []]);
+      expect(r.report).toEqual(stores === "failure" ? ["publish-openvsx.yml failed: run/3"] : []);
     },
     5_000,
   );
+
+  it("resumes with --out by replacing only the downloaded plugin ZIP", async () => {
+    const out = mkdtempSync(join(tmpdir(), "ship out-"));
+    const file = "archlang-plugin-1.76.0.zip";
+    const other = join(out, "archlang-plugin-1.75.0.zip");
+    writeFileSync(other, "keep");
+    const download = (stores: string, content: string) => {
+      const r = release({ tags: [tag], runs: publishRuns("success", stores) }, "1.76.0");
+      const gh = (args: string[]) => {
+        if (args[0] !== "run") return r.gh(args);
+        expect(args.slice(0, -1)).toEqual([
+          "run",
+          "download",
+          "2",
+          "-R",
+          "ChanMeng666/archlang",
+          "-n",
+          "openai-plugin",
+          "-D",
+        ]);
+        // gh run download opens the destination exclusively.
+        writeFileSync(join(args.at(-1)!, file), content, { flag: "wx" });
+        if (content === "partial") throw new Error("download interrupted");
+        return "";
+      };
+      return r.run(ship.cli, { gh, openaiZip: ship.openaiZip }, ["--out", out]);
+    };
+    expect(await download("failure", "first")).toBe(1);
+    expect(readFileSync(join(out, file), "utf8")).toBe("first");
+    expect(await download("success", "second")).toBe(0);
+    expect(readFileSync(join(out, file), "utf8")).toBe("second");
+    expect(await download("success", "partial")).toBe(1);
+    expect(readFileSync(join(out, file), "utf8")).toBe("second");
+    expect(readFileSync(other, "utf8")).toBe("keep");
+  }, 5_000);
+
+  it("reports the failed store run before read-back can throw", async () => {
+    const r = release({ tags: [tag], runs: publishRuns("success", "failure") });
+    await expect(
+      r.run(ship.main, {
+        verify: ship.verify,
+        channels: () => {
+          expect(r.report).toEqual(["publish-openvsx.yml failed: run/3"]);
+          throw new Error("manifest read failed (502)");
+        },
+      }),
+    ).rejects.toThrow("manifest read failed (502)");
+    expect(r.report.join("\n")).not.toContain("rerun");
+  }, 5_000);
+
+  it("keeps the store link and ZIP fallback when the ZIP run lookup fails", async () => {
+    const r = release({ tags: [tag], runs: publishRuns("success", "failure") });
+    let readingZip = false;
+    const gh = (args: string[]) => {
+      if (readingZip && args.at(-1)?.includes("/actions/runs")) throw new Error("502 reading runs");
+      return r.gh(args);
+    };
+    const verify = async () => {
+      readingZip = true;
+      return true;
+    };
+    expect(await r.run(ship.cli, { gh, verify, openaiZip: ship.openaiZip })).toBe(1);
+    const summary = r.report.join("\n");
+    expect(summary).toContain("publish-openvsx.yml failed: run/3");
+    expect(summary).toContain("OpenAI: no ZIP (502 reading runs)");
+    expect(summary).toContain("npm run build:openai-plugin");
+    expect(summary).not.toContain("Upload the ZIP");
+  }, 5_000);
+
+  it("checks for a new hold after ClawHub and ZIP before either retry hint", async () => {
+    const comments = [[review()]];
+    const r = release({ tags: [tag], comments, runs: publishRuns("success", "failure"), missingBundle: true });
+    const openaiZip = () => {
+      comments[0] = held;
+      return { ok: true, note: "OpenAI ZIP ready" };
+    };
+    expect(await r.run(ship.cli, { openaiZip })).toBe(1);
+    const summary = [...r.report, ...r.errors].join("\n");
+    expect(summary).toContain("ClawHub: 1.76.0 submitted");
+    expect(summary).toContain("Review hold after tagging");
+    expect(summary).toContain("Do not upload");
+    expect(summary).not.toMatch(/No new ClawHub|gh run rerun|--failed|Upload the ZIP|same release:ship command/);
+  }, 5_000);
+
+  it.each([true, false])(
+    "explains store timeouts with a previously observed run: %s",
+    async (seen) => {
+      const pending = ciRun(3, null, "publish-openvsx.yml");
+      const runs = [[ciRun(1, "success")], [ciRun(2, "success", "release.yml")], seen ? [pending] : [], []];
+      const r = release({ tags: [tag], runs });
+      vi.useFakeTimers();
+      try {
+        const sleep = async () => vi.advanceTimersByTime(31 * 60_000);
+        expect(await r.run(ship.cli, { sleep })).toBe(1);
+      } finally {
+        vi.useRealTimers();
+      }
+      const summary = r.report.join("\n");
+      expect(summary).toContain("publish-openvsx.yml: still waiting");
+      if (seen) {
+        expect(summary).toContain("run/3");
+        expect(summary).not.toContain("did not start");
+      } else {
+        expect(summary).toContain("Check why publish-openvsx.yml did not start");
+        expect(summary).not.toContain("run/3");
+      }
+      expect(summary).not.toMatch(/gh run rerun|--failed/);
+      expect(r.steps).toContain(`ZIP ${MERGE}`);
+    },
+    5_000,
+  );
+
+  it.each(["Open VSX 1.4.0", "jsDelivr 1.76.0"])(
+    "reports real channel probe failures for %s",
+    async (missingName) => {
+      const names = [...PACKAGES, "GitHub Release", "VS Code Marketplace 1.4.0", "Open VSX 1.4.0", "jsDelivr 1.76.0"];
+      const checks = names.map((name) => [name, async () => name !== missingName]);
+      const r = release({ tags: [tag], runs: publishRuns("success", "failure") });
+      vi.useFakeTimers();
+      try {
+        const sleep = async () => vi.advanceTimersByTime(11 * 60_000);
+        expect(await r.run(ship.cli, { verify: ship.verify, channels: () => checks, sleep })).toBe(1);
+      } finally {
+        vi.useRealTimers();
+      }
+      const summary = r.report.join("\n");
+      expect(summary).toContain(`Missing: ${missingName}`);
+      expect(summary.includes("Both stores already serve the new version")).toBe(missingName.startsWith("jsDelivr"));
+    },
+    5_000,
+  );
+
+  it("keeps the release.yml recovery step in the release checklist", () => {
+    const checklist = readFileSync(new URL("../.claude/commands/release-check.md", import.meta.url), "utf8");
+    const section = checklist.slice(checklist.indexOf("## After the tag"), checklist.indexOf("- **Tag the moment"));
+    expect(section.replaceAll(/\s+/g, " ")).toContain(
+      "`release.yml` failure stops it. With approval, fix or rerun the failed steps and repeat `release:ship` unchanged.",
+    );
+  });
 
   it("stops polling a pending store run when release.yml fails", async () => {
     const runs = [
