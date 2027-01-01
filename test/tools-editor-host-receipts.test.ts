@@ -242,10 +242,13 @@ group("a draft that draws can still fail", () => {
       details: [{ status: "broke" }],
     });
     expect(await run(keep(3000), at(8400))).toMatchObject({ status: "failed", details: [{ status: "removed" }] });
+    // `impact` lists a rewritten limit as one keep gone and another added.
     expect(await run(keep(3000), at(8400, keep(2000)))).toMatchObject({
       status: "failed",
-      details: [{ status: "changed" }],
+      details: [{ status: "removed", keep: "min clear living 3000" }],
     });
+    const soft = keep(3000).replace("living 3000", "living 3000 soft");
+    expect(await run(keep(3000), at(8400, soft))).toMatchObject({ status: "failed", details: [{ status: "changed" }] });
     expect(await run(parent, at(8400, keep(9000)))).toMatchObject({ status: "failed", details: [{ status: "added" }] });
   });
 
