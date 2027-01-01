@@ -45,7 +45,7 @@ const pending = {
   annotateSvg: unavailable,
   accessibleSvg: unavailable,
   openingTagNodes: unavailable,
-  settle: unavailable,
+  place: unavailable,
   openingRows: unavailable,
   sceneLegend: unavailable,
 };

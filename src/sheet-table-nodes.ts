@@ -841,7 +841,7 @@ export const SCENE_RENDERERS = {
   sceneLegend,
   openingRows,
   openingTagNodes,
-  settle: settleAnnotations,
+  place: settleAnnotations,
   sheetTableNodes,
   annotateScene,
 };

@@ -10,19 +10,20 @@
  *
  * The one with the least freedom goes first, and a later kind makes room for an earlier one:
  *
- *  1. a **chain number**, off another number: the shortest span first. It changes row, the nearest to
- *     its dimension line first, and slides only so far that its centre stays over its own span, never with
- *     a wall between it and its line, and never nearer another line along it than its own;
- *  2. a **wall-thickness figure**, off a number or a wall: along its wall, then to the wall's other
- *     side, then to another straight wall of that thickness on the same axis, the nearest first. Never
- *     onto a dimension or axis line: the band of a facade's chain is the chain's. Left with no place, it stays, and a chain number under it
- *     moves instead, as under a tag;
- *  3. an **opening tag**, off a number, a room's or ground surface's name or another tag: to the clear
- *     place nearest its opening, never with a wall between the two or nearer another opening (one of the other kind, only for want of a better place). Tags printed over one another are set
- *     out afresh with every tag of the same walls, in the order their openings stand.
+ *  1. a **chain number**, off another number: the shortest span first. It changes row, the nearest to its
+ *     dimension line first, and slides only so far that its centre stays over its own span, never with a wall
+ *     between it and its line, and never nearer another line along it than its own;
+ *  2. a **wall-thickness figure**, off a number or a wall: along its wall, then to the wall's other side,
+ *     then to another straight wall of that thickness on the same axis, the nearest first. Never onto a
+ *     dimension or axis line: the band of a facade's chain is the chain's. Left with no place, it stays, and
+ *     a chain number under it moves instead, as under a tag;
+ *  3. an **opening tag**, off a number, a room's or ground surface's name or another tag: to the clear place
+ *     nearest its opening, never with a wall between the two or nearer another opening (one of the other
+ *     kind, only for want of a better place). Tags printed over one another are set out afresh with every tag
+ *     of the same walls, in the order their openings stand.
  *
- * Room names do not move here: their own passes are done. Nor does the number of a `dim` the author wrote. Ties go by position, never by the order the
- * statements are written in.
+ * Room names do not move here: their own passes are done. Nor does the number of a `dim` the author wrote.
+ * Ties go by position, never by the order the statements are written in.
  *
  * A place is taken only when it is clear of EVERYTHING drawn, so a move never makes a new clash. First
  * within what the drawing already reaches, which moves no page; what is left may then reach further, if
@@ -540,8 +541,8 @@ function* tagPlaces(s: Settling, t: Item): Generator<Try> {
     for (const p of places) {
       const by = sub(p.at, was);
       yield {
-        // Behind a wall, or nearer another opening, a tag reads as that one's. With no other place it may stand by one of
-        // another kind: a door's tag and a window's differ in letter and frame.
+        // Behind a wall, or nearer another opening, a tag reads as that one's. With no other place it may
+        // stand by one of another kind: a door's tag and a window's differ in letter and frame.
         astray: () =>
           s.sheet.walled(p.face, p.at, t) ||
           s.sheet.outdone(
@@ -569,15 +570,16 @@ function* tagPlaces(s: Settling, t: Item): Generator<Try> {
 /**
  * Move every clashing text of the storey to a clear place, in the order the module header gives.
  * `nodes` is changed in place, node for node (none is added or removed); so is the `el` of a moved
- * dimension's entry in `entries`, what the lint and the exports read it by. `pageHolds` says whether the
- * page still fits its paper with the nodes as they are.
+ * dimension's entry in `entries`, what the lint and the exports read it by. `page` is the page those
+ * nodes need now, which may not outgrow the `paper`, if there is one.
  */
 export function settleAnnotations(
   ir: ResolvedPlan,
   nodes: SceneNode[],
   entries: ElementNodes[],
   sizes: RenderSizes,
-  pageHolds: (drawn: readonly SceneNode[]) => boolean,
+  paper: { w: number; h: number } | false | undefined,
+  page: () => { w: number; h: number },
 ): void {
   const sheet = new Sheet(
     ir,
@@ -654,7 +656,9 @@ export function settleAnnotations(
   const kept = [...nodes];
   const els = entries.map((e) => e.el);
   settle();
-  if (nodes.every((n, i) => n === kept[i]) || pageHolds(nodes)) return;
+  if (!paper || nodes.every((n, i) => n === kept[i])) return;
+  const { w, h } = page();
+  if (w <= paper.w && h <= paper.h) return;
   for (let i = 0; i < nodes.length; i++) nodes[i] = kept[i]!;
   entries.forEach((e, i) => {
     e.el = els[i]!;

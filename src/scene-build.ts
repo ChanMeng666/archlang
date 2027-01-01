@@ -1259,7 +1259,7 @@ export function drawScene(
   opts: CompileOptions,
   runtime: Runtime,
   work: CompileWork | undefined,
-  { sheetTableNodes, openingRows, openingTagNodes, sceneLegend, annotateScene, settle }: typeof SCENE_RENDERERS,
+  { sheetTableNodes, openingRows, openingTagNodes, sceneLegend, annotateScene, place }: typeof SCENE_RENDERERS,
   /** How this storey is reached, for the circulation overlay alone (`compile()` reads it off the
    *  whole building when that overlay is asked for; M.4). Nothing else reads it. */
   arrivals: StoreyArrivals | undefined = undefined,
@@ -1575,12 +1575,6 @@ export function drawScene(
   /** The paper, in plan mm; none without a sheet. */
   const paper = furnished &&
     ir.sheet && { w: ir.sheet.widthMm * ir.sheet.denom, h: ir.sheet.heightMm * ir.sheet.denom };
-  /** Does the page with `drawn` on it still fit its paper? */
-  const pageHolds = (drawn: readonly SceneNode[]): boolean => {
-    if (!paper) return true;
-    const page = contentOf(chromeOf(drawn).margin);
-    return page.w <= paper.w && page.h <= paper.h;
-  };
 
   // Positioning axes (定位轴线) — the author-declared datum grid. Drawn AFTER the dims
   // so the bubbles can be placed outside whatever dimension chains exist on each side
@@ -1646,7 +1640,9 @@ export function drawScene(
         // or bubble, where the words leave them, and no edge of the lot.
         if (drawn.some((n) => n !== more && inkMeets(n, box)) || (lotLine && ringMeets(lotLine, box))) return false;
         // A page that would outgrow its paper with the line below the chains does not get it there.
-        return own || pageHolds(drawn);
+        if (own || !paper) return true;
+        const page = contentOf(chromeOf(drawn).margin);
+        return page.w <= paper.w && page.h <= paper.h;
       });
       if (line) {
         redrawFigures(outside);
@@ -1736,7 +1732,8 @@ export function drawScene(
 
   // Card RM9.713: a chain number, thickness figure or tag still printed over another moves to clear paper
   // (`src/annotation-settle.ts`). Node for node, so every range above still holds.
-  if (ir.autoDims || ir.openingSchedule) settle(plan, nodes, autoDims, sizes, pageHolds);
+  if (ir.autoDims || ir.openingSchedule)
+    place(plan, nodes, autoDims, sizes, paper, () => contentOf(chromeOf(nodes).margin));
 
   // A shown route's label moves off the walls and the labels as they finally stand (RM9.114), last,
   // so nothing above reads where it went; a plan with no labelled route shown is untouched.
