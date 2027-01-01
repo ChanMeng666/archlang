@@ -106,7 +106,7 @@ To see how your own plan was read, run `archlang describe plan.arch`. The
 |---|---|---|
 | `scale 1:50` and no paper size | **Warned.** The drawing is not printed at 1:50. `W_SCALE_WITHOUT_PAPER` says so. | Name the paper as well: `paper A3`. |
 | `grid 100`, then a room with `size 4950x4000` | **Warned.** Sizes are rounded to the grid, so the room becomes 5000 wide. `W_GRID_SNAPPED` gives both sizes. | Use a grid your sizes fit, such as `grid 50`, or remove the grid. |
-| Furniture sized in metres: `sofa … size 1.8x0.9` | **Not warned yet.** Plain numbers are millimetres, so the sofa is under 2 mm long. | Write millimetres: `size 1800x900`. |
+| Furniture sized in metres: `sofa … size 1.8x0.9` | **Warned.** Plain numbers are millimetres, so the sofa is under 2 mm long. `W_LENGTH_IN_METRES` says so and gives the size in millimetres. | Write millimetres: `size 1800x900`. |
 | A `wc` and a `basin` in a room that says `uses living` | **Not warned yet.** The room is checked as a living room. The toilet does not make it a bathroom. | `uses wc`, or a bathroom if it has a shower or bathtub. |
 | Walls, a door and furniture, but no `room` | **Not warned yet.** The plan has no rooms and no floor area, so the checks on rooms have nothing to check. | Add the room inside the walls: `room id=r at (0,0) size 5000x4000`. |
 | A room with no `label` | **Not checked.** The drawing shows the area but no name. | Add the name: `label "Study"`. |

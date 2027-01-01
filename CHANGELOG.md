@@ -35,6 +35,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   room's `uses`) with `E_JSON_SCHEMA`, and stop that list there. They used to throw a `TypeError`. A
   hole in `arcs` still reads as a straight edge, and lists that are output only are still not read. `openPlan3dToArch` does the same with `E_IMPORT_FORMAT` for
   `stories` and `sections`.
+- **Behaviour change.** Furniture sized in metres now gives a warning in the cases below.
+  `furniture sofa … size 1.8x0.9` draws a sofa under 2 mm long, and now raises
+  `W_LENGTH_IN_METRES`, as a room size and a wall thickness already did. It fires when both
+  sides are under 10 mm, or when one such side is not a whole number (`size 1800x0.9`). When both
+  sides are written numbers, the hint gives the clause in millimetres (`size 1800x900`). A side
+  with its unit (`size 600x6.4mm`) is never taken for metres. One small whole number beside a long
+  side stays quiet, so a 5 mm pane (`size 1200x5`) passes and so does a slip such as `size 1600x2`.
+  The drawing does not change, but a plan with the warning now fails `validate --strict`. For room
+  sizes and wall thicknesses too, the hint is now left out where its clause would be reported again.
 - **Behaviour change.** `lint` and design brief checks now use measured floor
   areas for rectangles, polygons, curved rooms and rooms found from walls.
   A room or total that rounds to a minimum or maximum can still miss it.

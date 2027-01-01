@@ -1772,15 +1772,17 @@ were not re-run when filing. Re-measure before building on one.
 ### U.2a · Metres still compile silently outside a room size and a wall thickness — `todo`
 
 **Observed (AF0 probe on `main` at `7fd0c469`, `arch compile --json` then `arch lint --json`).**
-In one plan with a 200 mm wall, these compile with `ok: true` and no `W_LENGTH_IN_METRES`:
+In one plan with a 200 mm wall, these compiled with `ok: true` and no `W_LENGTH_IN_METRES`:
 `door … width 0.9`, `window … width 1.2`, `furniture bed … size 1.6x2`, `room … polygon (0,0) (4,0)
 (4,3) (0,3)`, and the mixed `room … size 4x3000` (one side is not under 100 mm, so the room rule
 stays quiet by design). Only lint reaches any of them, each in its own terms: `W_DOOR_CLEARANCE`
 ("Door is 0.9 mm wide"), `W_BED_UNDERSIZED` ("The bed is 2 mm long"), and `W_ROOM_TOO_SMALL` for
 the two rooms ("only 0.01 m²", "only 0 m²"). The window's 1.2 mm width draws no word at all. None
-of these findings says the cause is the unit. **Gate:** decide per clause which lengths get a
-metres floor (a door or window `width`, a furniture `size` with both sides under its own floor, a
-polygon whose every coordinate is under 100 mm), and record the choice here. Each chosen clause
+of these findings says the cause is the unit. **Decided for furniture (RM9.927):** a
+furniture `size` with both sides under 10 mm, or one such side with a fraction, raises
+`W_LENGTH_IN_METRES`. **Gate:** decide per clause which of the rest get a
+metres floor (a door or window `width`, a polygon whose every coordinate is under 100 mm), and
+record the choice here. Each chosen clause
 then raises `W_LENGTH_IN_METRES` with a clause-times-1000 hint, pinned in
 `test/silent-accepts.test.ts`, and that file's byte-identity law over `examples/` stays green.
 **Size:** S.
