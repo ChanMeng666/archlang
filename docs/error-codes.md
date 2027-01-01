@@ -314,7 +314,7 @@ Errors can never be expected.
 | [`W_OPENING_NOT_DIMENSIONED`](#w_opening_not_dimensioned) | warning | An opening on the outside of the building is on no `dims auto all` chain. |
 | [`W_OPENING_OFF_WALL`](#w_opening_off_wall) | warning | Opening does not lie on any wall. |
 | [`W_OPENING_OVERLAP`](#w_opening_overlap) | warning | Two openings on one wall run overlap, or leave a pier thinner than a mullion. |
-| [`W_OPENING_PAST_WALL_END`](#w_opening_past_wall_end) | warning | An opening runs past the free end of its wall. |
+| [`W_OPENING_PAST_WALL_END`](#w_opening_past_wall_end) | warning | An opening runs past the end of its wall. |
 | [`W_OUTDOOR_OVERLAPS_ROOM`](#w_outdoor_overlaps_room) | warning | A ground surface is laid over a room's floor. |
 | [`W_PATH_TOO_NARROW`](#w_path_too_narrow) | warning | The walk to a room squeezes below a passable width. |
 | [`W_PDF_SCALE_REDUCED`](#w_pdf_scale_reduced) | warning | The PDF page would exceed 14,400 points at the declared scale. |
@@ -6217,15 +6217,15 @@ window on shell at 2500 width 1200   # fixed: clear of the door
 
 ## W_OPENING_PAST_WALL_END
 
-*warning* — An opening runs past the free end of its wall.
+*warning* — An opening runs past the end of its wall.
 
 **Category.** suspicious
 
 **Expect.** Write `expect W_OPENING_PAST_WALL_END reason "Explain why"` before the flagged standalone door or opening or window.
 
-**Cause.** A door, window or cased opening passes an end of its straight wall run or host arc where no wall meets it. Its centre or even both jambs may lie beyond that end. Nothing is built past the end for its frame to close on, and the drawing cuts no wall there. The message gives how far it passes the end. An opening with a wall meeting its run between its centre and the end it passes (the wall it runs into) is `W_OPENING_AT_JUNCTION`'s report (for a door at a corner, `W_DOOR_NEAR_CORNER`'s), and this warning is not given; a wall meeting the other half of its span is a separate defect, reported beside this warning. An opening centred on its run but wider than it is `W_OPENING_LONGER_THAN_WALL`'s. Where a wall of another thickness carries the line on past the end, nothing is reported: that wall stands past the end, so the end is not free, and no rule reports an opening running into it (a known limit). The run carries on over the wall's in-line vertices and over another wall drawn on along the same line, as `W_OPENING_LONGER_THAN_WALL` reads it.
+**Cause.** A door, window or cased opening passes a free end of its straight wall run or host arc. Its centre or even both jambs may lie beyond that end. A span wholly beyond an end where the wall meets another wall is also reported. The message gives how far the outer jamb passes the end. If the opening runs into the junction or leaves too short a nib, `W_OPENING_AT_JUNCTION` reports it instead (for a door at a corner, `W_DOOR_NEAR_CORNER`). A wall meeting the other half of its span is a separate defect, reported beside this warning. An opening centred on its run but wider than it is `W_OPENING_LONGER_THAN_WALL`'s. The run carries on over in-line vertices and along walls of the same thickness. A wall of another thickness carrying the line on past the end still prevents this warning.
 
-**Fix.** Move the opening back along its wall; the hints quote each checked position, clear of every junction and opening on the run. Or use the width quoted as the widest that fits at this centre, or extend the wall to carry it. There is no machine-applicable fix: every remedy moves something the author placed.
+**Fix.** Move the opening back along its wall. The hints quote checked positions where available. If a narrower width fits at this centre, use the quoted width. At a free end you can also extend the wall where indicated. Every remedy moves something the author placed, so there is no machine-applicable fix.
 
 ```arch static
 wall id=p partition thickness 100 { (0,0) (5000,0) }

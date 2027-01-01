@@ -3045,8 +3045,11 @@ can reach a free end. When it passes an end where no wall meets it, `W_OPENING_P
 reports how far the outer jamb goes past. This includes a door, window or cased opening whose
 centre or even both jambs lie beyond the end of the straight run or arc. If the centre is on
 the run and the opening is wider than the run, only `W_OPENING_LONGER_THAN_WALL` reports the
-overrun. When another wall meets the run between the centre and the end the opening passes,
-`W_OPENING_AT_JUNCTION` reports that junction instead.
+overrun. When the opening overlaps a meeting wall or leaves too short a nib at the end,
+`W_OPENING_AT_JUNCTION` reports that junction instead (or `W_DOOR_NEAR_CORNER` for a door
+at a corner). An opening wholly beyond a joined end can miss the junction altogether.
+`W_OPENING_PAST_WALL_END` then names the end where the two walls meet. An opening far
+from the wall can also receive a placement warning such as `W_WINDOW_OFF_WALL` at compile time.
 `W_OPENING_AT_JUNCTION`, `W_OPENING_OVERLAP` and `W_DOOR_NEAR_CORNER` read the same whole run,
 so a wall, an opening or a corner just past an in-line vertex or a joint counts too.
 
@@ -3351,7 +3354,7 @@ label, as in every lint message. The reasons:
 | `door-void-budget` | door checks | the doors, voids and stairs of the storey take more steps than the check allows: `W_DOOR_ONTO_VOID` does not judge it |
 | `stair-roof-height` | stair checks | a stair arrives over the roof of a storey below, and a storey between writes no `height`, so how far that roof is above this floor is not known: `W_STAIR_PAST_ROOF` and `W_STAIR_HEADROOM_LOW` do not judge it |
 | `roof-not-carried` | opening checks | an opening that writes a `head` stands under, or in a room under, a roof with planes of a storey below that the storey does not read: a roof with hips, a `roof polygon`, one with no written `height` on a storey between, or one that a roof outline with no planes keeps from the room. Its head is not compared with that roof |
-| `opening-budget` | opening checks | the opening-overlap check stopped early on this storey. It reports the findings it reached |
+| `opening-budget` | opening checks | the opening-overlap or wall-end check stopped early on this storey. Each keeps its findings. The wall-end entry names `W_OPENING_PAST_WALL_END` in `codes` |
 
 Two more reasons are reserved for families that do not exist yet: `no-brief` and
 `no-operable-window-data`. In human mode `lint` prints one line on stderr

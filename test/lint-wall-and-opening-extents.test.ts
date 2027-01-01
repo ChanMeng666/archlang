@@ -9,7 +9,9 @@ import { lintWork } from "../src/lint.js";
 import { buildLintContext } from "../src/lint/context.js";
 import { wallOutsideShell } from "../src/lint/rules/enclosure.js";
 import { inLineRunOf } from "../src/lint/in-line-run.js";
-import { openingLongerThanWall } from "../src/lint/rules/openings.js";
+import { openingLongerThanWall, openingPastWallEnd } from "../src/lint/rules/openings.js";
+import { storeyAllowance } from "../src/lint/storey-allowance.js";
+import { DIAGNOSTIC_STEPS, MAX_EVAL_STEPS } from "../src/expr.js";
 import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
 import * as junctions from "../src/opening-junctions.js";
 
@@ -600,6 +602,138 @@ describe("an opening centred past a free end (RM9.828)", () => {
         `${kind === "window" ? 895 : 925} mm past the free end of its wall at (6000, 0)`,
       );
       expect(warnings(src.replace("6000,500", "6000,-500"), code)).toEqual([]);
+    }
+  });
+
+  it("reports a span wholly past a joined wall end unless the junction owns the defect", () => {
+    for (const path of ["(0,0) (3000,0)", "(3000,0) (0,0)"]) {
+      const host = `wall id=w exterior thickness 400 { ${path} }
+wall partition thickness 100 { (3000,-1000) (3000,2000) }`;
+      const reports = (x: number) => {
+        const src = plan(`${host}\nwindow at (${x},0) width 500 wall w`);
+        expect(compile(src).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+        return lint(src).filter((d) => d.code === code || d.code === "W_OPENING_AT_JUNCTION");
+      };
+      const far = reports(3500);
+      expect(far.map((d) => d.code)).toEqual([code]);
+      expect(far[0]!.message).toContain("750 mm past the end of its wall at x 3000");
+      expect(far[0]!.message).toContain("meets another wall");
+      expect(far[0]!.message).not.toContain("free end");
+      expect(far[0]!.hints!.join(" ")).not.toContain("extend");
+      // The face is at 3050. At exactly 200 mm of nib the junction rule is silent.
+      for (const x of [3499.875, 3300, 3280, 3200])
+        expect(reports(x).map((d) => d.code)).toEqual(["W_OPENING_AT_JUNCTION"]);
+    }
+  });
+
+  it("reads a centre beyond the arc sweep out to the host's radial reach", () => {
+    for (const path of ["(0,0) arc (6000,0) radius 3000 cw", "(6000,0) arc (0,0) radius 3000 ccw"]) {
+      const src = plan(`${wall(path)}\n${at("window", 6300, 500)}`);
+      expect(compile(src).diagnostics).toEqual([]);
+      expect(warnings(src, code).map((d) => d.message)).toEqual([
+        expect.stringContaining("851 mm past the free end of its wall at (6000, 0)"),
+      ]);
+      // The resolver centres the first point on the circle. These keep their written coordinates.
+      for (const off of [src.replace("thickness 400", "thickness 360"), src.replace("6300,500", "6300,520")]) {
+        expect(compile(off).diagnostics.map((d) => d.code)).toEqual(["W_WINDOW_OFF_WALL"]);
+        expect(warnings(off, code)).toHaveLength(1);
+      }
+      expect(warnings(src.replace("6300,500", "6600,500"), code)).toEqual([]);
+    }
+  });
+
+  it("offers a checked move onto a wall beside a room from wholly outside", () => {
+    const src = plan(`wall id=w exterior thickness 400 { (0,0) (3000,0) }
+room id=r at (0,0) size 3000x3000
+${at("window", 3500)}`);
+    const [d] = warnings(src, code);
+    const first = d!.hints![0]!;
+    expect(first).toMatch(/^Move the window /);
+    expect(first).not.toContain("still opens between");
+    const move = /`(at \([^)]+\))`/.exec(first)![1]!;
+    expect(move).toBe("at (2600, 0)");
+    const fixed = src.replace("at (3500,0)", move);
+    for (const s of [fixed, fixed.replace("width 800", "width 700")]) {
+      expect(warnings(s, code)).toEqual([]);
+      expect(warnings(s, "W_OPENING_AT_JUNCTION")).toEqual([]);
+    }
+  });
+
+  it("distinguishes a short meeting wall from a return of the host and a junction set back from its end", () => {
+    const src = plan(`${line}
+wall partition thickness 100 { (3000,0) (3000,100) }
+window at (3500,0) width 500 wall w`);
+    expect(warnings(src, code)[0]!.message).toContain("meets another wall");
+    const setBack = src.replace("(3000,0) (3000,100)", "(2900,-1000) (2900,2000)").replace("3500,0", "3300,0");
+    expect(warnings(setBack, "W_OPENING_AT_JUNCTION")).toHaveLength(1);
+    expect(warnings(setBack, code)).toEqual([]);
+    const corner = src.replace("window", "door");
+    expect(warnings(corner, "W_DOOR_NEAR_CORNER")).toHaveLength(1);
+    expect(warnings(corner, code)).toEqual([]);
+  });
+
+  it("keeps a flush cased jamb distinct from a window at the same junction", () => {
+    const host = `${line}
+wall partition thickness 100 { (3000,-1000) (3000,2000) }`;
+    for (const kind of ["door", "window", "opening"]) {
+      const src = plan(`${host}\n${kind} at (3300,0) width 500 wall w`);
+      const ds = lint(src).filter((d) => d.code === code || d.code === "W_OPENING_AT_JUNCTION");
+      expect(ds.map((d) => d.code)).toEqual([kind === "opening" ? code : "W_OPENING_AT_JUNCTION"]);
+      const far = src.replace("3300,0", "3500,0");
+      const [d] = warnings(far, code);
+      const move = /`(at \([^)]+\))`/.exec(d!.hints![0]!)![1]!;
+      const fixed = far.replace("at (3500,0)", move);
+      expect(warnings(fixed, code)).toEqual([]);
+      expect(warnings(fixed, "W_OPENING_AT_JUNCTION")).toEqual([]);
+    }
+  });
+
+  it("bounded work", () => {
+    const src = plan(`${line}
+wall partition thickness 100 { (3000,-1000) (3000,2000) }
+window at (3500,0) width 500 wall w
+window at (4500,0) width 500 wall w`);
+    const { ir } = resolvePlan(src);
+    const first = DIAGNOSTIC_STEPS + 5;
+    const run = (left: number) => {
+      const planSteps = { left };
+      const skips: string[] = [];
+      const ctx = buildLintContext(ir!, DEFAULT_RULESET, [], undefined, (reason) => skips.push(reason));
+      const found = openingPastWallEnd.check({ ...ctx, building: { ...ctx.building, planSteps } });
+      return { skipped: skips, count: found.length, left: planSteps.left };
+    };
+    const measure = vi.spyOn(junctions, "standingJunctionSpans");
+    try {
+      expect(run(1)).toMatchObject({ skipped: ["plan-budget"], count: 0, left: 1 });
+      expect(measure).not.toHaveBeenCalled();
+    } finally {
+      measure.mockRestore();
+    }
+    expect(run(2)).toMatchObject({ skipped: ["plan-budget"], count: 0, left: 0 });
+    expect(run(4)).toMatchObject({ skipped: ["plan-budget"], count: 0, left: 1 });
+    expect(run(2 * first - 1)).toMatchObject({ skipped: ["plan-budget"], count: 1 });
+    expect(run(2 * first)).toMatchObject({ skipped: [], count: 2, left: 0 });
+
+    const check = openingPastWallEnd.check;
+    const spy = vi.spyOn(openingPastWallEnd, "check").mockImplementation((ctx) => {
+      const budget = storeyAllowance(undefined);
+      budget.take(MAX_EVAL_STEPS - first);
+      return check(ctx, budget);
+    });
+    try {
+      const { diagnostics, coverage } = lintWithCoverage(src);
+      const family = coverage!.families.find((f) => f.family === "openings")!;
+      expect(family.status).toBe("partial");
+      expect(family.skipped).toContainEqual({
+        reason: "opening-budget",
+        codes: [code],
+        why: "the step limit stopped the wall-end check for openings on this storey",
+      });
+      expect(diagnostics.filter((d) => d.code === code).map((d) => d.message)).toEqual([
+        expect.stringContaining("750 mm past the end"),
+      ]);
+    } finally {
+      spy.mockRestore();
     }
   });
 
