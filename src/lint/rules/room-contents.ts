@@ -28,8 +28,7 @@ import {
 import { ARC_STEP_DEG, arcAngleOffset, arcPointAt } from "../../geometry/arc.js";
 import { charge } from "../../analyze/ring-charge.js";
 import { meterStorey } from "../storey-steps.js";
-import { VERTEX_EPS } from "../../geometry/polygon.js";
-import { dot2 } from "../../geometry/intersect.js";
+import { dot2, lineLineParams } from "../../geometry/intersect.js";
 import type { RFurniture, RRoom } from "../../ir.js";
 import { fmt2 } from "../../num-format.js";
 import { FALLBACK_USE_VOCABULARY, normalizeLabel, USE_VOCABULARY } from "../../vocabulary.js";
@@ -83,6 +82,47 @@ function pastWallEnd(p: Point, s: WallSegment, tol: number): boolean {
   return along < -tol || along > segmentLength(s) + tol;
 }
 
+/** Where along a curve to ask, its middle first: a room may hold only part of a bay's mouth. */
+const BAY_SAMPLES = [0.5, 0.4, 0.6, 0.25, 0.75];
+
+/**
+ * Could a window on the bay `s`, which bulges out past the room edge `a`-`b`, light room `r`? The
+ * bay stands clear of the edge by its depth, so no distance from the edge finds it, however thin or
+ * thick its wall is. Ask the reading the rule itself makes of a window there ({@link arcWindowRoom}).
+ * No other room may stand behind the window, and no wall across the mouth in front of it.
+ */
+function bayOnEdge(
+  ctx: LintContext,
+  r: RRoom,
+  s: WallSegment,
+  arc: NonNullable<WallSegment["arc"]>,
+  a: Point,
+  b: Point,
+  n: Point,
+  side: number,
+): boolean {
+  const tol = ctx.rules.tolMm;
+  const chord = sub(s.b, s.a);
+  charge(BAY_SAMPLES.length);
+  return BAY_SAMPLES.some((k) => {
+    const at = arcPointAt(arc, k);
+    const inward = sub(arc.center, at);
+    const hit = lineLineParams(at, inward, s.a, chord);
+    if (!hit || hit.s <= 0 || hit.u < 0 || hit.u > 1) return false;
+    const mouth = { x: s.a.x + chord.x * hit.u, y: s.a.y + chord.y * hit.u };
+    const reach = openingReach({ at, host: s }, tol);
+    if (distPointToSegment(mouth, a, b) > reach || side * dot2(n, sub(at, mouth)) <= 0) return false;
+    // From the mouth, or from a floor that fills part of the bay, out past the wall.
+    const len = Math.hypot(inward.x, inward.y);
+    const out = { x: -inward.x / len, y: -inward.y / len };
+    const end = hit.s * len + Math.max(s.thickness / 2 + 1, OUTSIDE_PROBE_MM);
+    if (firstFloor(mouth, out, ctx.roomRects, 0, end, ctx.roomRects.get(r.id), charge).distance <= end) return false;
+    charge(ctx.wallSegs.length);
+    if (ctx.wallSegs.some((g) => g !== s && distPointToWallSegment(mouth, g) <= g.thickness / 2)) return false;
+    return arcWindowRoom({ at, width: 0, host: s }, ctx.roomRects, tol, ctx.wallSegs) === r.id;
+  });
+}
+
 /**
  * Ids of the `exterior` walls along the room's own edge with no room on their far side,
  * sampled at ¼, ½ and ¾ of each ring edge and probed {@link OUTSIDE_PROBE_MM} outward (the
@@ -104,6 +144,13 @@ function outsideWallsAlong(ctx: LintContext, r: RRoom): string[] {
     for (const t of [0.25, 0.5, 0.75]) {
       const p = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
       const side = pointInRoomBox({ x: p.x + n.x, y: p.y + n.y }, box) ? -1 : 1;
+      // A bay may open off this edge beside a neighbour that hides its middle.
+      if (t === 0.5) {
+        for (const s of ctx.wallSegs) {
+          if (s.category !== "exterior" || !s.arc || out.includes(s.wallId)) continue;
+          if (bayOnEdge(ctx, r, s, s.arc, a, b, n, side)) out.push(s.wallId);
+        }
+      }
       const probe = { x: p.x + side * n.x * OUTSIDE_PROBE_MM, y: p.y + side * n.y * OUTSIDE_PROBE_MM };
       if (floors.some((other) => pointInRoomBox(probe, other))) continue;
       let gap: number | undefined;
@@ -112,30 +159,11 @@ function outsideWallsAlong(ctx: LintContext, r: RRoom): string[] {
         const distance = distPointToWallSegment(p, s);
         const tol = ctx.rules.tolMm;
         // A perpendicular return near an endpoint cannot take this window.
-        // At a deep bay even the closest tangent can point across the
-        // edge, especially if an extra vertex splits the chord.
         if (
           distance > openingReach({ at: p, host: s }, tol) ||
           (distance > tol && Math.abs(dot2(n, segmentDirAt(s, p))) > ALONG_SIN)
-        ) {
-          // The chord must run along this edge and its middle must look into the room.
-          if (!s.arc || s.thickness < 2 * tol || t !== 0.5) continue;
-          const chord = { x: (s.a.x + s.b.x) / 2, y: (s.a.y + s.b.y) / 2 };
-          if (distPointToSegment(chord, a, b) > VERTEX_EPS || Math.abs(dot2(n, sub(s.a, s.b))) > VERTEX_EPS) continue;
-          const at = arcPointAt(s.arc, 0.5);
-          const depth = side * dot2(n, sub(at, chord));
-          if (depth <= 0) continue;
-          const end = depth + s.thickness / 2 + 1;
-          const dir = { x: side * n.x, y: side * n.y };
-          if (firstFloor(chord, dir, ctx.roomRects, 0, end, box, charge).distance <= end) continue;
-          // Even when the longer probe would land inside, a wall
-          // across the mouth of the bay rules it out.
-          charge(ctx.wallSegs.length);
-          if (ctx.wallSegs.some((g) => g !== s && distPointToWallSegment(chord, g) <= g.thickness / 2)) continue;
-          const w = { at, width: 0, host: s };
-          if (arcWindowRoom(w, ctx.roomRects, tol, ctx.wallSegs) === r.id) out.push(s.wallId);
+        )
           continue;
-        }
         if (s.thickness >= 2 * tol && pastWallEnd(p, s, tol)) continue;
         // Check the whole crossing once per sample. The first floor may be
         // a shallow neighbour, or an attached wing beyond a thick wall.

@@ -65,6 +65,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   outdoors for daylight and now count as indoors. A room whose only daylight came
   through a glazed door to one of them may gain a no-window warning and fail
   `windows: {min: 1}` with `E_INTENT_NO_WINDOW`. R7 and R12 scores may decrease.
+- Advice that left the problem standing when you followed it:
+  - A use the language does not have (`uses shop`) is now the only error for that room. The room is
+    kept, so doors, walls and furniture that name it no longer report it as unknown.
+  - `describe --room` and `--zone` name the storey that has the room or zone and give the `--level` to add.
+  - `walls from rooms` beside a room with a slanted or curved edge says to leave it out with `except` only when
+    another room remains. Otherwise it says to replace the statement with a wall.
+  - Where rooms enclose a courtyard, the hint says to cover the whole hole, out to the wall centrelines.
+  - The fix for `E_PLACE_POLY` starts with `at (x,y)`, which works for every polygon.
+  - The quick reference and the agent skill say that a column's `at` is its corner and that an anchor needs
+    `flush` to clear the wall. They also show that a `garage` door takes `lift`.
+- `W_HABITABLE_NO_WINDOW` names the wall of a curved bay window. It used to say that no `exterior` wall
+  runs along the room's outside edge when the bay stood out farther than the wall tolerance.
 
 ### Added
 

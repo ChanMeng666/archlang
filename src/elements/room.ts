@@ -199,6 +199,37 @@ export function roomUsesExpected(found: string | undefined, type: string): strin
 }
 
 /**
+ * Read `uses <kind> [<kind> …]` with the cursor on `uses`: contiguous use words, which never
+ * collide with a following statement keyword, at least one. `fail` throws the parse error of a
+ * wrong first word. Where only words stand wrong on the line, that error is reported and the words
+ * are skipped, so the room stays: a dropped room would make every later mention of it an error of
+ * its own, each with advice for a name that was never declared (RM9.832).
+ */
+export function readUses(ctx: ParseCtx, fail: (msg: string) => never): UseKind[] | undefined {
+  const { line } = ctx.next();
+  const uses: UseKind[] = [];
+  while (ctx.peek().type === "ident" && USE_SET.has(ctx.peek().value)) uses.push(ctx.next().value as UseKind);
+  if (uses.length) return uses;
+  try {
+    fail(roomUsesExpected(ctx.peek().value || undefined, ctx.peek().type));
+  } catch (e) {
+    // What the line can go on with: a clause of the room or the next statement.
+    const resumes = (o: number): boolean => {
+      const { type, value, line: at } = ctx.peek(o);
+      if (at !== line || type === "rcurly" || type === "eof") return true;
+      return type === "ident" && (/^(label|floor|size|clear|faces)$/.test(value) || ctx.isStatementStart(value));
+    };
+    let n = 0;
+    while (!resumes(n) && /^(ident|comma|string)$/.test(ctx.peek(n).type)) n++;
+    const { diagnostic } = e as { diagnostic?: Diagnostic };
+    if (!diagnostic || !resumes(n)) throw e;
+    ctx.diag(diagnostic);
+    while (n--) ctx.next();
+  }
+  return undefined;
+}
+
+/**
  * The hint for an outdoor word that directly follows a valid `uses` list (`uses living
  * balcony`), else `undefined`. The list simply ends before such a word, so the room is kept;
  * the parser adds this only to the error the word ALREADY raises where the next statement
@@ -343,21 +374,12 @@ function parseTail(ctx: ParseCtx, node: RoomNode, start: number, sized = false):
     },
     floorClause(ctx, 2, node),
     {
-      // Optional `uses <kind> [<kind> …]` — explicit room classification. Greedily
-      // consume contiguous valid use-kind identifiers (they never collide with a
-      // following statement keyword), requiring at least one.
+      // Optional explicit room classification.
       word: "uses",
       rank: 2,
       read(keep) {
-        ctx.next();
-        const uses: UseKind[] = [];
-        while (ctx.peek().type === "ident" && USE_SET.has(ctx.peek().value)) {
-          uses.push(ctx.next().value as UseKind);
-        }
-        if (uses.length === 0) {
-          failNear(ctx, roomUsesExpected(ctx.peek().value || undefined, ctx.peek().type), USE_KINDS);
-        }
-        if (keep) node.uses = uses;
+        const uses = readUses(ctx, (msg) => failNear(ctx, msg, USE_KINDS));
+        if (keep && uses) node.uses = uses;
       },
     },
   ];

@@ -141,6 +141,32 @@ function didYouMean(name: string, candidates: readonly string[]): string {
   return c === null ? "" : ` (did you mean "${c}"?)`;
 }
 
+const zonesOf = (s: { zones?: { path: string }[] }): string[] => (s.zones ?? []).map((z) => z.path);
+
+/**
+ * The refusal of a `--room` or `--zone` the storey in view does not have. Ids are scoped to a
+ * storey and without `--level` the lowest is in view, so a storey that has it is named before its
+ * spelling is guessed at.
+ */
+function unknownHere(
+  what: "room" | "zone",
+  id: string,
+  have: readonly string[],
+  full: SceneSummary,
+  level: number | undefined,
+  idsOf: (l: NonNullable<SceneSummary["levels"]>[number]) => string[],
+): string {
+  const levels = full.levels ?? [];
+  const inView = level ?? levels[0]?.level;
+  if (inView === undefined)
+    return `unknown ${what} "${id}"${didYouMean(id, have)} (plan has ${have.length}: ${echoList(have)})`;
+  const on = levels.filter((l) => l.level !== inView && idsOf(l).includes(id)).map((l) => l.level);
+  const head = `unknown ${what} "${id}" on level ${inView}`;
+  return on.length > 0
+    ? `${head}: it is on level ${echoList(on)}, so add \`--level ${on[0]}\` to read it there`
+    : `${head}${didYouMean(id, have)} (in view: ${have.length > 0 ? echoList(have) : "none"}; other levels: \`--level <n>\`)`;
+}
+
 export { DESCRIBE_KEYS };
 
 /** Why a `--waste` value is refused, or `null` when it is a percentage `describe()` takes. */
@@ -252,14 +278,14 @@ export function cmdDescribe(args: Args, io: CliIo): number {
     // `--zone` sits between `--level` and `--room`: it picks the wing, `--room` may then
     // pick rooms within it.
     if (wantZones && summary.ok) {
-      const have = (summary.zones ?? []).map((z) => z.path);
+      const have = zonesOf(summary);
       for (const p of wantZones) {
         if (!have.includes(p)) {
           return usageError(
             io,
-            have.length === 0
+            have.length === 0 && !(full.levels ?? []).some((l) => zonesOf(l).length > 0)
               ? `--zone ${p} was given but this plan declares no \`zone\` blocks — drop --zone`
-              : `unknown zone "${p}"${didYouMean(p, have)} (plan has ${have.length}: ${echoList(have)})`,
+              : unknownHere("zone", p, have, full, args.level, zonesOf),
           );
         }
       }
@@ -275,7 +301,7 @@ export function cmdDescribe(args: Args, io: CliIo): number {
         if (!have.includes(id)) {
           return usageError(
             io,
-            `unknown room "${id}"${didYouMean(id, have)} (plan has ${have.length}: ${echoList(have)})`,
+            unknownHere("room", id, have, full, args.level, (l) => l.rooms.map((r) => r.id)),
           );
         }
       }
