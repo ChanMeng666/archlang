@@ -1354,6 +1354,8 @@ export interface ResolvedPlan {
   level?: number;
   /** The storey's name (`level 1 "Ground floor"`), when one was given. */
   levelName?: string;
+  /** The `level` statement a {@link levelName} is written in, for a report on it. */
+  _levelSpan?: Span | undefined;
   /**
    * The `zone` blocks this plan declares, in first-declaration order — the wing/department
    * grouping. Absent when the plan declares none, so an existing IR (and therefore

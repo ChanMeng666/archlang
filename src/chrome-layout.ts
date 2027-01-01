@@ -12,6 +12,7 @@
  */
 
 import type { ChromeHide, Point, TitleNode } from "./ast.js";
+import type { Span } from "./diagnostics.js";
 import type { Bounds } from "./geometry.js";
 import type { BBox } from "./geometry/rect.js";
 import { primBBox } from "./label-placement.js";
@@ -24,6 +25,7 @@ import type { FixtureSchedule } from "./fixture-schedule.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
 import { inkExtent, textBox } from "./text-layout.js";
 import { inkWidth, textWidth } from "./text-metrics.js";
+import { plainDigits } from "./num-format.js";
 
 /**
  * Chrome geometry as fractions of the drawing's reference dimension. Named (rather
@@ -54,7 +56,8 @@ export function titleBlockMetrics(refDim: number): { w: number; rowH: number; fs
   return { w, rowH: refDim * TITLE_ROW_F, fs: refDim * TITLE_FS_F, pad: w * 0.05 };
 }
 
-/** Standard scale-bar lengths (mm); the bar shows the largest that fits the target. */
+/** Standard scale-bar lengths (mm); the bar shows the largest that fits the target. A sheet the
+ *  shortest of them does not fit takes a shorter one ({@link settleChrome}). */
 const NICE_LENGTHS = [500, 1000, 2000, 5000, 10000, 20000, 50000, 100000];
 export function niceBarLength(target: number): number {
   let best = NICE_LENGTHS[0]!;
@@ -141,7 +144,7 @@ export interface ScaleBarBox {
 }
 
 /** The words at the end of the scale bar. */
-export const scaleBarLabel = (s: ScaleBarBox): string => s.label ?? `${s.barLen / 1000} m`;
+export const scaleBarLabel = (s: ScaleBarBox): string => s.label ?? `${plainDigits(s.barLen / 1000)} m`;
 
 export interface TitleBlockBox {
   x0: number;
@@ -198,8 +201,8 @@ export interface ChromeInput {
   nodes: readonly SceneNode[];
   title?: TitleNode;
   scale?: string;
-  /** Only a physical sheet makes its scale printable. */
-  hasPaper?: boolean;
+  /** The sheet, in plan mm: only a physical sheet makes its scale printable. `true` when its size is not known. */
+  hasPaper?: boolean | { w: number; h: number };
   /** Room-schedule rows when the plan set `schedule rooms` (see `sheet-tables.ts`). */
   schedule?: RoomSchedule | null;
   /** Derived legend rows when the plan set `legend`. */
@@ -226,6 +229,8 @@ export interface ChromeInput {
 export interface LevelStamp {
   level: number;
   name?: string;
+  /** The `level` statement, for a report on its name. */
+  span?: Span;
 }
 
 /**
@@ -285,16 +290,7 @@ export function dimReach(
   nodes: readonly SceneNode[],
   layers?: readonly SceneNode["layer"][],
 ): PageMargins {
-  let top = 0;
-  let right = 0;
-  let bottom = 0;
-  let left = 0;
-  const ext = (x: number, y: number): void => {
-    top = Math.max(top, bounds.minY - y);
-    right = Math.max(right, x - bounds.maxX);
-    bottom = Math.max(bottom, y - bounds.maxY);
-    left = Math.max(left, bounds.minX - x);
-  };
+  const { m, ext } = reachPast(bounds);
   for (const n of nodes) {
     if (!layers && n.sizedTagFrame && n.prim.t === "polygon") {
       for (const p of n.prim.pts) ext(p.x, p.y);
@@ -302,7 +298,31 @@ export function dimReach(
       textInkPoints(n.prim, ext);
     } else if ((layers ?? REACH_LAYERS).includes(n.layer)) reachPoints(n.prim, ext);
   }
-  return { top: Math.max(0, top), right: Math.max(0, right), bottom: Math.max(0, bottom), left: Math.max(0, left) };
+  return m;
+}
+
+/** How far the points passed to `ext` reach past `b` on each side, never negative. */
+function reachPast(b: Bounds) {
+  const m: PageMargins = { top: 0, right: 0, bottom: 0, left: 0 };
+  const ext = (x: number, y: number): void => {
+    m.top = Math.max(m.top, b.minY - y);
+    m.right = Math.max(m.right, x - b.maxX);
+    m.bottom = Math.max(m.bottom, y - b.maxY);
+    m.left = Math.max(m.left, b.minX - x);
+  };
+  return { m, ext };
+}
+
+/**
+ * How far the ink of `texts` reaches past the drawing on each side. {@link dimReach} bounds a text by
+ * its font size alone, and a long one draws far past that. {@link layoutChrome} asks it of every text
+ * drawn, and grows the page only for one the page would cut; the sheet fit asks it of the written
+ * dimensions and the names (`sheetExtents`, `src/ir/sheet.ts`).
+ */
+export function textReach(bounds: Bounds, texts: readonly SceneNode["prim"][]): PageMargins {
+  const { m, ext } = reachPast(bounds);
+  for (const p of texts) if (p.t === "text") textInkPoints(p, ext);
+  return m;
 }
 
 /**
@@ -377,13 +397,13 @@ export function layoutChrome(input: ChromeInput): ChromeLayout {
   if (input.hide?.scale) scaleBar.hidden = true;
   const scaleBottom = input.hide?.scale ? bandTop : bandTop + sHgt + sFs * SCALEBAR_LABEL_F;
 
-  const drawnRows = input.hide?.title ? [] : titleRows(input.title, input.scale, input.level, text, input.hasPaper);
+  const drawnRows = input.hide?.title ? [] : titleRows(input.title, input.scale, input.level, text, !!input.hasPaper);
   // A row whose caption and value would print over each other is stacked (card SR7.74d); the
   // others, as every row before, are the very objects `titleRows` made.
   const english =
     text === PLAIN_SHEET_TEXT
       ? drawnRows
-      : titleRows(input.title, input.scale, input.level, PLAIN_SHEET_TEXT, input.hasPaper);
+      : titleRows(input.title, input.scale, input.level, PLAIN_SHEET_TEXT, !!input.hasPaper);
   const authored = titleRows(input.title, undefined).length;
   const rows = drawnRows.map(
     (r, i): TitleRow => (titleRowStacks(r, english[i]!.k, i < authored) ? { ...r, stacked: true } : r),
@@ -442,7 +462,65 @@ export function layoutChrome(input: ChromeInput): ChromeLayout {
     bottom: Math.max(baseMargin, footerTop - b.maxY + gap),
     left: Math.max(baseMargin, reach.left + gap),
   };
-  return { margin, scaleBar, titleBlock, ...(tables ? { tables } : {}) };
+  const paper = input.hasPaper;
+  const [w, h] = [b.maxX - b.minX, b.maxY - b.minY];
+  // The page is the larger of the paper and the content, centred on it. Text it would cut grows the
+  // two margins across that direction, on a sheet to the text itself: what the fit counts.
+  const ink = textReach(
+    b,
+    nodes.map((n) => n.prim),
+  );
+  const hold = (size: number, sheet: number, lo: "left" | "top", hi: "right" | "bottom"): void => {
+    const spare = Math.max(0, sheet - (size + margin[lo] + margin[hi])) / 2;
+    if (!(ink[lo] > margin[lo] + spare || ink[hi] > margin[hi] + spare)) return;
+    for (const k of [lo, hi]) margin[k] = Math.max(margin[k], ink[k] + (paper ? 0 : gap));
+  };
+  const { w: paperW, h: paperH } = typeof paper === "object" ? paper : { w: 0, h: 0 };
+  hold(w, paperW, "left", "right");
+  hold(h, paperH, "top", "bottom");
+  const chrome: ChromeLayout = { margin, scaleBar, titleBlock, ...(tables ? { tables } : {}) };
+  if (paper) return chrome;
+  const placed = settleChrome(chrome, { x: b.minX - margin.left, w: w + margin.left + margin.right }, refDim);
+  const t = placed.titleBlock;
+  if (placed !== chrome)
+    margin.right = Math.max(margin.right, (t ? t.x0 + t.w : scaleBarEnd(placed.scaleBar)) - b.maxX + gap);
+  return placed;
+}
+
+/** Where the scale bar's ink ends: half its label past the bar. Nowhere when it is hidden. */
+const scaleBarEnd = (s: ScaleBarBox): number =>
+  s.hidden ? -Infinity : s.x0 + s.barLen + inkWidth(scaleBarLabel(s), s.fs) / 2;
+
+/**
+ * The scale bar and the title block where `page` shows both whole and apart: as laid out, when it
+ * does (the same object). Otherwise a bar longer than its target, the shortest of
+ * {@link NICE_LENGTHS} on a small drawing or an enlargement, takes the largest 1, 2 or 5 times a
+ * power of ten within it, and the two stand at the sheet's side margins (`margin`), or off a sheet
+ * the title block moves right of the bar.
+ */
+function settleChrome(
+  chrome: ChromeLayout,
+  page: { x: number; w: number },
+  refDim: number,
+  margin?: number,
+): ChromeLayout {
+  const { scaleBar: s, titleBlock: t } = chrome;
+  const right = page.x + page.w;
+  const end = scaleBarEnd(s);
+  if (!(end > right || (t && (t.x0 < page.x || end > t.x0)))) return chrome;
+  const scaleBar = { ...s };
+  if (margin !== undefined) scaleBar.x0 = page.x + margin;
+  const target = refDim * SCALEBAR_TARGET_F;
+  if (s.barLen > target) {
+    const [digit, power] = target.toExponential().split("e");
+    scaleBar.barLen = Number(`${Number(digit) < 2 ? 1 : Number(digit) < 5 ? 2 : 5}e${power}`);
+    delete scaleBar.label;
+    // Only the 500 mm bar is ever longer than its target, and its words hold the plan's decimal mark.
+    if (s.label) scaleBar.label = scaleBarLabel(scaleBar).replace(".", s.label[1]!);
+  }
+  const x0 =
+    t && (margin === undefined ? Math.max(t.x0, scaleBarEnd(scaleBar) + refDim * GAP_F) : right - margin - t.w);
+  return { ...chrome, scaleBar, titleBlock: t && { ...t, x0: x0! } };
 }
 
 /**
@@ -510,15 +588,16 @@ export function anchorChromeToSheet(
   const t = chrome.tables;
   // The table row sits a gap above the band; its top is what must clear the drawing.
   const tablesTop = t ? bandTop - gap - (t.bottom - t.top) : bandTop;
-  if (Math.min(bandTop, tablesTop) < contentBottom) return chrome;
-  return {
+  const settle = (c: ChromeLayout) => settleChrome(c, page, refDim, margin);
+  if (Math.min(bandTop, tablesTop) < contentBottom) return settle(chrome);
+  return settle({
     margin: chrome.margin,
     scaleBar: { ...chrome.scaleBar, x0: page.x + margin, y0: bandTop },
     titleBlock: chrome.titleBlock
       ? { ...chrome.titleBlock, x0: page.x + page.w - margin - chrome.titleBlock.w, y0: bandTop }
       : null,
     ...(t ? { tables: translateSheetTables(t, page.x + margin - t.left, tablesTop - t.top) } : {}),
-  };
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -549,7 +628,7 @@ export interface NorthArrowBox {
   cy: number;
   /** The triangle's radius: its tip is `r` from the centre. */
   r: number;
-  /** The label's font size; the label is centred `r + 0.8 * fs` from the centre, toward north. */
+  /** The label's font size; the label is centred at {@link northWordAt}. */
   fs: number;
   /** The drawn ink's axis-aligned extent: the turned triangle and the upright label. */
   box: BBox;
@@ -579,6 +658,21 @@ export function historicalNorth(
 }
 
 /**
+ * Where the word at the arrow's pointing end is centred: 0.8 of its size past the tip, as it always
+ * was, or, when a word wide enough would then cover the tip, past it by what clears the word
+ * sideways or upward, whichever is nearer.
+ */
+export function northWordAt(cx: number, cy: number, r: number, fs: number, deg: number, word: string): Point {
+  const rad = (deg * Math.PI) / 180;
+  const s = Math.sin(rad);
+  const c = Math.cos(rad);
+  const hw = inkWidth(word, 1) / 2;
+  const [across, down] = [Math.abs(s), Math.abs(c)];
+  const off = hw > 0.8 * across && 0.8 * down < 0.5 ? Math.min((hw + 0.25) / across, 0.75 / down) : 0.8;
+  return { x: cx + s * (r + fs * off), y: cy - c * (r + fs * off) };
+}
+
+/**
  * The axis-aligned extent of the arrow drawn at (`cx`, `cy`) turned `deg` clockwise: the four
  * triangle points the backends draw, turned about the centre, and the label's box, centred at the
  * pointing end, as wide as the wider of the two width estimates and one font size tall.
@@ -593,8 +687,7 @@ export function northArrowInk(cx: number, cy: number, r: number, fs: number, deg
     [0, r * 0.25],
     [r * 0.5, r * 0.6],
   ];
-  const lx = cx + s * (r + fs * 0.8);
-  const ly = cy - c * (r + fs * 0.8);
+  const { x: lx, y: ly } = northWordAt(cx, cy, r, fs, deg, word);
   const hw = Math.max(textWidth(word, fs), inkWidth(word, fs)) / 2;
   let x0 = lx - hw;
   let x1 = lx + hw;
@@ -705,7 +798,10 @@ export function northArrowBox(input: NorthPlacementInput): { north: NorthArrowBo
     box: northArrowInk(cx, cy, r, fs, deg, word),
     spot,
   });
-  const historical = at(h.cx, h.cy, "historical");
+  // A wide word beside the arrow can reach past the page: the arrow moves in by that much.
+  const word0 = at(h.cx, h.cy, "historical").box;
+  const shift = Math.max(page.x - word0.x, 0) + Math.min(page.x + page.w - word0.x - word0.w, 0);
+  const historical = at(h.cx + shift, h.cy, shift ? "top" : "historical");
   const clearOf = (box: BBox, layers: readonly SceneNode["layer"][] | null): boolean => {
     for (const n of nodes) {
       if (layers && !layers.includes(n.layer) && !n.sizedTagFrame) continue;

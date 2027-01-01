@@ -56,6 +56,7 @@ import type { Theme } from "../theme.js";
 import {
   areaNoteFooter,
   historicalNorth,
+  northWordAt,
   layoutChrome,
   scaleBarLabel,
   type TitleRow,
@@ -1003,10 +1004,8 @@ function drawChrome(doc: any, scene: Scene, ctx: TextCtx): void {
     doc.polygon([cx, cy - r], [cx - r * 0.5, cy + r * 0.6], [cx, cy + r * 0.25], [cx + r * 0.5, cy + r * 0.6]);
     paintPath(doc, theme.annotation, null);
     doc.restore();
-    const rad = (deg * Math.PI) / 180;
-    const lx = cx + Math.sin(rad) * (r + fs * 0.8);
-    const ly = cy - Math.cos(rad) * (r + fs * 0.8);
-    drawText(doc, ctx, { x: lx, y: ly }, scene.northLabel ?? "N", fs, "middle", undefined, theme.annotation);
+    const word = scene.northLabel ?? "N";
+    drawText(doc, ctx, northWordAt(cx, cy, r, fs, deg, word), word, fs, "middle", undefined, theme.annotation);
   }
 
   // Scale bar (two-segment alternating bar + end labels).

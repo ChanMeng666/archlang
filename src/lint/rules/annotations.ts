@@ -181,7 +181,7 @@ import type { SharedScene } from "../../scene-memo.js";
 import { meteredScene } from "../../scene-memo-read.js";
 import { chainStrokes, type DimStroke, dimStrokes, dimTextPrim } from "../../elements/dim.js";
 import { titleBlockMetrics, titleRows, titleRowStacks } from "../../chrome-layout.js";
-import { titleRowFits, titleValueEnd, titleValueFits, titleValueWidth } from "../../title-fit.js";
+import { titleRowFits, titleValueEnd, titleValueFits, titleValueOutside } from "../../title-fit.js";
 import { drawBudgetDiagnostic } from "../../draw-budget.js";
 import {
   chainReadBox,
@@ -1155,9 +1155,11 @@ export const annotationOverlap: LintRule = {
  * Deliberately the value against the ROW, not the value plus its caption: the shared estimate is
  * generous for mixed-case text (0.62 em per character against about 0.5 em for the bundled face),
  * and adding the caption to it would report a 21-character value that the drawn block sets with
- * room to spare. Only the authored rows are judged: the stamped `SCALE` and `LEVEL` rows carry no
- * span to report at. Reported once per plan: on the lowest storey of a multi-storey plan, whose
- * pages repeat the same rows.
+ * room to spare. A value the estimate passes is reported too when the width it draws leaves the frame
+ * ({@link titleValueOutside}), as a run of capitals does. The authored rows are judged once per plan,
+ * on the lowest storey of a multi-storey plan, whose pages repeat them. The `LEVEL` row is each
+ * page's own, so it is judged on every storey, at its `level`, and the words `sheet text` writes for
+ * a plan with no paper (`not_to_scale`) at that block.
  *
  * A caption the plan's `sheet text` writes is no longer the short word the sum above leaves out, so a
  * row with one is judged as drawn: caption and value together, on the faces' advances, against the row.
@@ -1173,54 +1175,50 @@ export const titleOverflow: LintRule = {
   stage: "drafting",
   codes: ["W_TITLE_OVERFLOW"],
   check(ctx: LintContext): Diagnostic[] {
-    const title = ctx.ir.title;
-    const block = ctx.ir.sheetText;
-    if (ctx.ir.hide?.title || (!title && !block)) return [];
-    if (ctx.building.multiStorey && !ctx.building.lowestStorey) return [];
-    // Ratios only: every length below is a multiple of the reference dimension, so 1 serves.
-    const { w, fs, pad } = titleBlockMetrics(1);
+    const { title, sheetText: block, level, levelName, scale } = ctx.ir;
+    if (ctx.ir.hide?.title) return [];
+    // An upper page repeats the lowest one's rows, all but its own LEVEL.
+    const upper = ctx.building.multiStorey && !ctx.building.lowestStorey;
+    const stamp = level !== undefined ? { level, ...(levelName !== undefined ? { name: levelName } : {}) } : undefined;
+    const english = titleRows(title, scale, stamp, undefined, !!ctx.ir.sheet);
+    const drawn = titleRows(title, scale, stamp, sheetText(block?.entries), !!ctx.ir.sheet);
+    const authored = titleRows(title, undefined).length;
     const out: Diagnostic[] = [];
-    /** The rows, by English caption, whose value is already reported. */
-    const overflowing = new Set<string>();
-    if (title) {
-      const drawn = titleRows(title, undefined, undefined, sheetText(block?.entries));
-      for (const [i, row] of titleRows(title, undefined).entries()) {
-        if (titleValueFits(row.v)) continue;
-        const outside = titleValueWidth(row.v, fs) > w - pad;
-        // How many of this value's own characters the row holds: about 25 Latin, 16 Chinese.
-        const holds = titleValueEnd(row.v);
-        overflowing.add(row.k);
+    for (const [i, row] of drawn.entries()) {
+      const caption = english[i]!.k;
+      const storey = stamp && i === drawn.length - 1;
+      if (upper && !storey) continue;
+      if (titleValueFits(row.v)) {
+        if (!block || upper || row.k === caption || titleRowFits(row.k, row.v)) continue;
         out.push({
           severity: "warning",
           code: "W_TITLE_OVERFLOW",
-          ...ctx.at(title),
-          message: `The title block's ${row.k} value is ${row.v.length} characters, wider than its row, which holds about ${holds} at the size the value is drawn: it ${
-            titleRowStacks(drawn[i]!, row.k, true)
-              ? `runs ${outside ? "out of" : "past the margin inside"} the block's frame`
-              : `prints over the ${row.k} caption${outside ? " and runs out of the block's frame" : ""}`
-          }.`,
-          hints: [
-            `Shorten "${row.v}" to ${holds} characters or fewer — the title block neither wraps nor shrinks a value — and move the rest to a \`notes "…"\` line.`,
-          ],
+          ...ctx.at(block),
+          message: `The title block's ${caption} row is narrower than the caption \`sheet text\` writes for it and its value together: the two print over each other.`,
+          hints: ["Shorten the caption or the value: the title block neither wraps nor shrinks either."],
         });
+        continue;
       }
-    }
-    if (!block) return out;
-    const { level, levelName, scale } = ctx.ir;
-    const stamp = level !== undefined ? { level, ...(levelName !== undefined ? { name: levelName } : {}) } : undefined;
-    const english = titleRows(title, scale, stamp, undefined, !!ctx.ir.sheet);
-    titleRows(title, scale, stamp, sheetText(block.entries), !!ctx.ir.sheet).forEach((row, i) => {
-      const caption = english[i]!.k;
-      if (row.k === caption || overflowing.has(caption)) return;
-      if (titleRowFits(row.k, row.v)) return;
+      const outside = titleValueOutside(row.v);
+      // How many of this value's own characters the row holds: about 25 Latin, 16 Chinese.
+      const holds = titleValueEnd(row.v);
+      // The LEVEL row stamps the storey's number before its name, and only the name is the author's.
+      const name = storey ? levelName! : row.v;
+      const most = holds - (row.v.length - name.length);
       out.push({
         severity: "warning",
         code: "W_TITLE_OVERFLOW",
-        ...ctx.at(block),
-        message: `The title block's ${caption} row is narrower than the caption \`sheet text\` writes for it and its value together: the two print over each other.`,
-        hints: ["Shorten the caption or the value: the title block neither wraps nor shrinks either."],
+        ...ctx.at(storey ? { span: ctx.ir._levelSpan } : i < authored ? title! : block!),
+        message: `The title block's ${caption} value is ${row.v.length} characters, wider than its row, which holds about ${holds} at the size the value is drawn: it ${
+          titleRowStacks(row, caption, i < authored)
+            ? `runs ${outside ? "out of" : "past the margin inside"} the block's frame`
+            : `prints over the ${caption} caption${outside ? " and runs out of the block's frame" : ""}`
+        }.`,
+        hints: [
+          `Shorten "${name}" to ${most} characters or fewer — the title block neither wraps nor shrinks a value — and move the rest to a \`notes "…"\` line.`,
+        ],
       });
-    });
+    }
     return out;
   },
 };

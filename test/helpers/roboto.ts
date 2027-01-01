@@ -5,8 +5,9 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { REPO_ROOT } from "./corpus.js";
 
-const font = readFileSync(join(__dirname, "..", "..", "assets", "fonts", "Roboto-Regular.ttf"));
+const font = readFileSync(join(REPO_ROOT, "assets", "fonts", "Roboto-Regular.ttf"));
 
 /** The byte offset of a table, from the directory at the head of the file. */
 function table(tag: string): number {

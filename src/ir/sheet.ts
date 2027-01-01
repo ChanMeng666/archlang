@@ -18,8 +18,8 @@ import { fmt2, MODEL_RANGE_MM, maxScaleDenominator, outOfRangeDiagnostic, plainD
 import type { Registry } from "../registry.js";
 import { type Bounds, extendBounds, outerFaceBounds } from "../geometry.js";
 import { roomLabelAnchor, roomStampPrim } from "../elements/room.js";
-import { LABEL_AREA_DROP, LABEL_LINE_PITCH } from "../text-layout.js";
-import { reachPoints, textInkPoints, titleRows } from "../chrome-layout.js";
+import { balancedLines, fewestLines, LABEL_AREA_DROP, LABEL_LINE_PITCH, LABEL_NAME_RISE } from "../text-layout.js";
+import { reachPoints, textInkPoints, textReach, titleRows } from "../chrome-layout.js";
 import type { DrawnAt, DrawnBeyond, DrawnExtent, ResolvedSheet, SheetFitInput } from "../sheet.js";
 import {
   drawingBounds,
@@ -44,6 +44,9 @@ import {
   type PaperOpeningTags,
 } from "../opening-schedule.js";
 import { chargeSteps } from "../expr.js";
+import { outdoorLabelAnchor } from "../elements/outdoor.js";
+import { textWidth } from "../text-metrics.js";
+import type { ScenePrim } from "../scene.js";
 import { stampNeedsBasis } from "../room-stamp.js";
 import { type StampAreas, StampAreaPlan } from "../analyze/stamp-areas.js";
 import { withNetAreaBudget } from "../analyze/net-area-memo.js";
@@ -162,6 +165,7 @@ export function sheetExtents(
     }
     return cachedTags;
   };
+  const named = elements.filter((e): e is RRoom | ROutdoor => (e.kind === "room" || e.kind === "outdoor") && !!e.label);
   if (autoDims === "rooms clear") chargeSteps(rooms.length);
   const sized = autoDims === "rooms clear" ? rooms.filter((r) => r._clearSize) : undefined;
   const pins = rooms.filter((room) => room.labelAt !== undefined);
@@ -203,10 +207,14 @@ export function sheetExtents(
       chargeSteps(sized.length);
       for (const r of sized) textInkPoints(roomStampPrim(r, roomLabelAnchor(r), sizes, wording, ""), ext);
     }
+    const texts: ScenePrim[] = [];
     for (const dm of dims) {
       const s = dimStrokes(dm, sizes);
       for (const l of [...s.witnesses, s.line, ...s.ticks]) reachPoints({ t: "line", ...l }, ext);
-      reachPoints(dimTextPrim(dm, sizes, fmt), ext);
+      const number = dimTextPrim(dm, sizes, fmt);
+      reachPoints(number, ext);
+      chargeSteps(number.value.length >> 6);
+      texts.push(number);
     }
     for (const r of routes) {
       const label = routeLabelPrim(r, sizes);
@@ -233,6 +241,28 @@ export function sheetExtents(
       ext(a.minX, a.minY);
       ext(a.maxX, a.maxY);
     }
+    // The page also grows for text it would cut (`layoutChrome`): a written number, and the names drawn
+    // on one line. Only what passes the sheet margin can, so any shorter text leaves the fit alone.
+    for (const el of named) {
+      const room = el.kind === "room";
+      chargeSteps(el.label!.length >> 6);
+      // A name too wide for its floor is lettered at the smallest size, unless it is pinned.
+      const size = room && el.labelAt ? sizes.roomFont : sizes.furnFont;
+      const at = room ? roomLabelAnchor(el) : outdoorLabelAnchor(el);
+      if (!room || !foldable(el.label!, el.size, size))
+        texts.push({
+          t: "text",
+          at: { x: at.x, y: at.y - size * LABEL_NAME_RISE },
+          value: el.label!,
+          size,
+          anchor: "middle",
+          baseline: "central",
+        });
+    }
+    const text = textReach(base, texts);
+    for (const k of ["top", "right", "bottom", "left"] as const) if (!(text[k] > sizes.margin)) text[k] = 0;
+    ext(base.minX - text.left, base.minY - text.top);
+    ext(base.maxX + text.right, base.maxY + text.bottom);
     // `beyond`: how far the rest of the drawing reaches past each outer face, where the `dims
     // auto` band stands on drawn ground rather than past it (`drawingOverrun`, `src/sheet.ts`).
     // In the usual fit, `db` grew from `ob`, and the ink and axes from `db`. With no building
@@ -246,11 +276,26 @@ export function sheetExtents(
       beyond: past(ob, base),
       ink: past(base, inked),
       across: past(base, a),
+      text,
     };
   };
   // The shared sheet sees all storeys together. Give its lot-line rule the same
   // elements the renderer sees, without retaining anything on the parsed plan.
   return { building: sizeOf(ob), leaving, drawn: Object.assign(drawn, { elements, siteBoundary }), tagsAt };
+}
+
+/**
+ * Can a room's name stand on its floor over several lines at `size`? The label passes then keep it
+ * there (`wrapLabels`, `fitLabels`), far from any page edge. A name no form of which fits is drawn on
+ * one line.
+ */
+function foldable(name: string, floor: { w: number; h: number }, size: number): boolean {
+  const lines = balancedLines(name, fewestLines(name, size, floor.w));
+  return (
+    !!lines &&
+    lines.length * size * LABEL_LINE_PITCH <= floor.h &&
+    lines.every((line) => textWidth(line, size) <= floor.w)
+  );
 }
 
 /**
