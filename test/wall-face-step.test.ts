@@ -36,7 +36,8 @@ it("ends the 720 mm body at the surveyed 5 m station and keeps both host axes (#
   const [thick, thin] = resolvePlan(src).ir!.walls;
   expect(capReach(thick!)(0).slice(0, 2)).toEqual([0, 0]);
   expect(capReach(thin!)(0).slice(0, 2)).toEqual([0, 0]);
-  const solid = joinWallSet(structuredClone(result.scene.walls!), [])!.result.outline;
+  expect(result.scene).toBeDefined();
+  const solid = joinWallSet(structuredClone(result.scene!.walls!), [])!.result.outline;
   expect(solid).toHaveLength(1);
   expect(loopArea(solid[0]!)).toBe(5000 * 720 + 4000 * 450);
 });
