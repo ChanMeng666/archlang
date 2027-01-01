@@ -139,6 +139,9 @@ function buildIndex(source: string, registry: Registry): IdIndex | undefined {
   // token names its room. A comment or an offset expression can repeat the same spelling.
   const edges = new Map<number, Span>();
   eachStatement(plan, (s) => {
+    // `on center.top at center`: the placement is read through its whole span, and the position
+    // words there can spell the room's name. Only the edge token names it (RM9.712).
+    if ("attach" in s && s.attach?.span && s.attach.wallSpan) edges.set(s.attach.span.start, s.attach.wallSpan);
     if (s.kind !== "furniture" || !s.againstEdge) return;
     const edge = refSpanOf(s, "againstEdge");
     if (edge) edges.set(s.againstEdge.span.start, edge);

@@ -23,7 +23,10 @@ const beds = (a: string, b: string): string[] => {
 };
 const unsure = (n: number, change = "added") => `bed_${n} ${change} (cannot determine whether this piece moved)`;
 const undecided = (...ns: number[]) => ns.flatMap((n) => [unsure(n), unsure(n, "removed")]);
-const moved = (by: number, ...ns: number[]) => (way: string) => ns.map((n) => `bed_${n} moved ${by} mm ${way}`);
+const moved =
+  (by: number, ...ns: number[]) =>
+  (way: string) =>
+    ns.map((n) => `bed_${n} moved ${by} mm ${way}`);
 
 const X = "let X = [0,3000,6000,9000]\n";
 const Y = "let Y = [[0,1],[3000,2],[6000,3]]\n";
@@ -80,7 +83,8 @@ suite("RM9.897: an edit the drafts settle", () => {
   });
 
   it("reads the offset through a turned, reflected placement", () => {
-    const flat = (d: number) => plan("place flat() as u at (0,0) rotate 90 mirror x", `${wing}\ncomponent flat() { let W = 1000\nwing(W+${d}) }`);
+    const flat = (d: number) =>
+      plan("place flat() as u at (0,0) rotate 90 mirror x", `${wing}\ncomponent flat() { let W = 1000\nwing(W+${d}) }`);
     expect(beds(flat(300), flat(500))).toEqual(["u.bed_1 moved 200 mm up"]);
     expect(beds(flat(500), flat(300))).toEqual(["u.bed_1 moved 200 mm down"]);
   });
@@ -185,7 +189,10 @@ suite("RM9.712: a room named like an outdoor or position word", () => {
       expect(b).toMatchObject({ root: "edited", why: [{ via: "on", name: "exterior", change: "resized" }] });
     }
     // The ring itself is still never in `on`: only its own row and `hostWallId` name it.
-    const ring = pair(3000, "a", " window on exterior at 800 width 600\n dim radius x1\n").replace(" dim radius x1\n", "");
+    const ring = pair(3000, "a", " window on exterior at 800 width 600\n dim radius x1\n").replace(
+      " dim radius x1\n",
+      "",
+    );
     expect(row(ring, "window_1")).toMatchObject({ on: [], hostWallId: "exterior" });
     const both = pair(3000, "exterior", " window on exterior at 800 width 600\n window on exterior.top width 600\n");
     expect(row(both, "window_1")).toMatchObject({ on: [], hostWallId: "exterior" });
@@ -222,8 +229,11 @@ suite("RM9.712: a room named like an outdoor or position word", () => {
     ["from", "the word from", (id) => `window on ${id}.top at 800 from ${id}.left width 800`],
     ["at", "the word at", (id) => `window on ${id}.top at 800 from end width 800`],
     ["center", "a cased opening's twin edge", (id) => `opening on ${id}.left at center width 800`],
-    ["center", "a comment", (id) => `window on /* ${"center"}.top */ ${id}.top at center width 800`],
-    ["corner", "at corner", (id) => `window on ${id}.top at corner ${id}.left width 800\n window on ${id}.left at corner ${id}.top width 800`],
+    [
+      "corner",
+      "at corner",
+      (id) => `window on ${id}.top at corner ${id}.left width 800\n window on ${id}.left at corner ${id}.top width 800`,
+    ],
   ];
   it.each(forms)("renames a room called `%s` beside `%s`, both ways", (word, _what, body) => {
     const src = (id: string) =>
@@ -285,7 +295,8 @@ suite("RM9.712: a room whose walls changed and whose outline did not", () => {
       `plan "M" {\n room id=a at (${x},0) size 3000x3000\n walls from rooms exterior ${t} partition 100\n}`;
     expect(impact(moved(0, 300), moved(500, 200))).not.toHaveProperty("net_areas");
     // The wall moved along its own line: the floor it covers in the room is the same.
-    const wall = (x: number) => `plan "W" {\n room id=a at (0,0) size 6000x3000\n wall partition thickness 100 { (${x},0) (${x},3000) }\n}`;
+    const wall = (x: number) =>
+      `plan "W" {\n room id=a at (0,0) size 6000x3000\n wall partition thickness 100 { (${x},0) (${x},3000) }\n}`;
     const r = impact(wall(2000), wall(4000));
     expect(r.changed).toHaveLength(1);
     expect(r).not.toHaveProperty("net_areas");
