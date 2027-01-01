@@ -698,7 +698,7 @@ function droppedFromStorey(
       annotation: "expect",
       text: "expect",
       count: predicted.length,
-      ids: predicted.map(({ element }) => element.id),
+      ids: [...new Set(predicted.map(({ element }) => element.id))],
       ...on,
     });
   // The walls and elements `resolvedToJson` lists, a demolished wall among them.

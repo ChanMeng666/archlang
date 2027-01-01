@@ -2,7 +2,7 @@
  * First-visit knobs tip (RM9.238). Use only theme colour tokens for the tip.
  * It is separate from the stage's `#status` notice. Its words, which name the built-in plan's own
  * controls (card RM9.875), and its styles are in index.html, off compilerPath: they show it beside the
- * Knobs panel, where it covers no control. chrome.css hides it before paint on repeat visits.
+ * "Change a number" panel, where it covers no control. chrome.css hides it before paint on repeat visits.
  * Shared links, saved drafts and edit mode skip the tip. main.ts loads this module
  * independently of the first compile so Dismiss works on a plain visit.
  */

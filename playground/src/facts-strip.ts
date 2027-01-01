@@ -62,12 +62,12 @@ export function renderFacts(
       allStoreys && allStoreys.length > 1
         ? factsParts(source, allStoreys, "all")
         : factsParts(source, [summary], level);
-    const [prefix, count, names, detail] = parts;
+    const [prefix, count, names, detail, why] = parts;
     line.tabIndex = 0;
     line.setAttribute("role", "note");
     line.setAttribute("aria-label", parts.join(""));
     line.dataset.area = area;
-    line.append(span(prefix), count, span(names), span(detail));
+    line.append(span(prefix), count, span(names), span(detail), span(why));
   }
   el.replaceChildren(line);
 }

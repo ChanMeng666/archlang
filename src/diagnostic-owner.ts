@@ -8,6 +8,7 @@
  * One raised again from JSON has none, and is read by its text as before.
  */
 import type { Span } from "./diagnostics.js";
+import type { Expectation } from "./expectation-prefixes.js";
 import type { RoomPlacement } from "./ir/types.js";
 import type { FloorShape } from "./analyze/shared-floor.js";
 
@@ -21,7 +22,8 @@ export interface DiagnosticOwner {
   kind?: string;
   placement?: RoomPlacement;
   derived?: boolean;
-  prefixed?: boolean;
+  /** The `expect` prefixes it already carries. */
+  prefixed?: readonly Expectation[] | undefined;
   /** The snapped clause, or the zero-based index in the written polygon, for impact. */
   snapClause?: "at" | "width" | "radius" | "vertices" | "exterior" | "partition" | number;
   /** The id of the other element it names, for one about two (`W_ROOM_OVERLAP`). */

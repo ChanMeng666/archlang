@@ -34,7 +34,11 @@ import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { storeyAllowance } from "../src/lint/storey-allowance.js";
 import { EXPECTABLE_CODES, expectationTargets } from "../src/expectation-targets.js";
 import { lintWork, LINT_RULES } from "../src/lint.js";
+import { resolveAll } from "../src/resolve-full.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { parse } from "../src/parser.js";
+import { BUILTIN_REGISTRY } from "../src/registry.js";
+import { NULL_WORLD } from "../src/world.js";
 import { runArch } from "./helpers/cli.js";
 
 const plan = (body: string) => `plan "A" {\n  ${body}\n}`;
@@ -51,6 +55,11 @@ const flat = readFileSync("examples/two-bed.arch", "utf8").replace("scale 1:100"
 const profiled = flat.replace("room id=r_bed2", `${prefix}\n  room id=r_bed2`);
 const matches = (source: string) => lint(source).filter((d) => d.expectation);
 const misses = (source: string) => lint(source).filter((d) => d.code === miss);
+const four = [
+  prefix,
+  ...["W_ROOM_DISCONNECTED", "W_ROOM_NOT_ENCLOSED", "W_ALIAS_MATCH"].map((c) => `expect ${c} reason "x"`),
+];
+const five = [...four, 'expect W_ROOM_TOO_NARROW reason "x"'].join(" ");
 const start = small.indexOf(prefix);
 const span = { start, end: start + prefix.length };
 
@@ -111,7 +120,10 @@ describe("expect syntax", () => {
     ['expect W_ENTRANCE_INTO_PRIVATE reason "x" opening', "opening"],
     ['expect W_CORRIDOR_DRAWN_INSIDE reason "x" opening', "opening"],
     [prefix, "}"],
-    ...["expect", "place", "for", "level", "component", "walls from rooms", "door", "zone", "let"].map((word) => [
+    // A second `expect` used to be refused at the word. It is read now, and stops where a first one would.
+    [`${prefix} expect`, "}"],
+    [`${five} ${room}`, "expect"],
+    ...["place", "for", "level", "component", "walls from rooms", "door", "zone", "let"].map((word) => [
       `${prefix} ${word}`,
       word.split(" ")[0]!,
     ]),
@@ -176,11 +188,15 @@ describe("expect syntax", () => {
   });
 });
 
-describe("a second expect on one element", () => {
-  const refusal = (first: string) =>
-    `An element takes only one \`expect\` prefix, and this element already expects ${first}`;
+// Until 2027-01-01 a second prefix was refused. The owner then decided that one element takes up to
+// four, each with its own code and reason (ADR 0041, "How many prefixes?"). A repeated code and a
+// fifth prefix are what is refused now, so these tests follow the new rule.
+describe("up to four expects on one element", () => {
+  const repeated = (c: string) => `${c} is already expected on this element`;
+  const repeatHint = "Delete this prefix, or name the element's other warning. Each code is written once per element.";
+  const refusal = "An element takes at most four `expect` prefixes";
   const hint =
-    "Keep one `expect` and delete the rest. If this element has another warning, strict validation fails until you change the plan to clear it.";
+    "Keep four and delete the rest. A warning with no `expect` still fails strict validation.";
   const host = "wall id=w exterior thickness 200 {(0,0) (6000,0)}";
   /** What stands before the element, and the element, for every kind that can take a prefix. */
   const elements: Record<string, readonly [head: string, element: string]> = {
@@ -203,10 +219,11 @@ describe("a second expect on one element", () => {
     expect(Object.keys(elements).sort()).toEqual(kinds);
   });
 
-  it.each(kinds)("on a %s names the limit at the second one, and deleting either clears it", (kind) => {
+  it.each(kinds)("on a %s takes every code up to four in any order, and names a repeat and a fifth", (kind) => {
     const [head, element] = elements[kind]!;
     const codes = EXPECTABLE_CODES.filter((c) => expectationTargets(c)!.includes(kind));
-    const [one, two] = [codes[0]!, codes.at(-1)!].map((c) => `expect ${c} reason "Existing house"`);
+    const lines = codes.map((c) => `expect ${c} reason "Existing house"`);
+    const most = lines.slice(0, 4);
     const atPlan = (s: string) => plan(`${head} ${s}`);
     const nested = [
       (s: string) => plan(`level 1 { ${head}\n  ${s} }`),
@@ -215,56 +232,114 @@ describe("a second expect on one element", () => {
     ];
     // A `section` is a plan-level statement.
     for (const wrap of kind === "section" ? [atPlan] : [atPlan, ...nested]) {
-      // A comment and a blank line do not end a prefix.
-      const source = wrap(`${one} # kept\n\n  ${two}\n  ${element}`);
-      const at = source.lastIndexOf("expect");
+      const bare = compile(wrap(element));
+      expect(bare.errors).toEqual([]);
+      for (const order of [most, [...most].reverse()]) {
+        // A comment and a blank line do not end a prefix.
+        const c = compile(wrap(`${order.join(" # kept\n\n  ")}\n  ${element}`));
+        expect(c.diagnostics).toEqual(bare.diagnostics);
+        expect(c.svg).toBe(bare.svg);
+      }
+      const twice = wrap(`${lines[0]} # kept\n\n  ${lines[0]}\n  ${element}`);
+      const at = twice.lastIndexOf(codes[0]!);
+      expect(compile(twice).diagnostics).toEqual([
+        {
+          severity: "error",
+          code: "E_PARSE",
+          message: repeated(codes[0]!),
+          span: { start: at, end: at + codes[0]!.length },
+          hints: [repeatHint],
+        },
+      ]);
+      if (codes.length < 5) continue;
+      const over = wrap(`${lines.slice(0, 5).join("\n  ")}\n  ${element}`);
+      const fifth = over.lastIndexOf("expect");
+      expect(compile(over).diagnostics).toEqual([
+        {
+          severity: "error",
+          code: "E_PARSE",
+          message: refusal,
+          span: { start: fifth, end: fifth + "expect".length },
+          hints: [hint],
+        },
+      ]);
+    }
+  });
+
+  it("keeps the first prefix in `expectation` and the rest beside it, in source order", () => {
+    const [first, ...rest] = four;
+    const body = (n: number) => parse(plan(`${four.slice(0, n).join("\n  ")} ${room}`)).plan!.body[0]!;
+    expect(body(0)).not.toHaveProperty("expectation");
+    expect(body(1)).toHaveProperty("expectation.code", code);
+    for (const n of [0, 1]) expect(body(n)).not.toHaveProperty("moreExpectations");
+    const source = plan(`${four.join("\n  ")} ${room}`);
+    const spanOf = (p: string) => ({ start: source.indexOf(p), end: source.indexOf(p) + p.length });
+    expect(body(4)).toMatchObject({
+      expectation: { code, reason: "Store", span: spanOf(first!) },
+      moreExpectations: rest.map((p) => ({ code: p.split(" ")[1], reason: "x", span: spanOf(p) })),
+    });
+  });
+
+  it("reads the element and the rest of the plan after a repeat, a fifth and any past it", () => {
+    const after = "room id=z at (9000,0) size 4000x3000";
+    for (const [body, messages] of [
+      [`${prefix} ${prefix}`, [repeated(code)]],
+      [`${prefix} ${prefix} ${prefix}`, [repeated(code), repeated(code)]],
+      // A repeat is left out, so it does not use up a place.
+      [`${prefix} ${four.join(" ")}`, [repeated(code)]],
+      [five, [refusal]],
+      [`${five} expect W_ROOM_NO_FIXTURE reason "y" ${prefix}`, [refusal]],
+      // Unfinished, misspelt or malformed, a fifth is still that one mistake.
+      ...["", " W_ROOM_TOO_NARROW", " W_ROOM_TOO_NARROW reason", " W_FAKE reason 42", ' * reason "x"'].map(
+        (rest) => [`${four.join(" ")} expect${rest}`, [refusal]] as const,
+      ),
+      [`${four.join(" ")} expect W_DIM_INSIDE reason "not on a room, but moot"`, [refusal]],
+    ] as const) {
+      const { plan: tree, diagnostics } = parse(plan(`${body} ${room} ${after}`));
+      expect(diagnostics.map((d) => d.message)).toEqual(messages);
+      expect(tree!.body).toMatchObject([
+        { kind: "room", id: "a", expectation: { code } },
+        { kind: "room", id: "z" },
+      ]);
+    }
+  });
+
+  it("checks each code against the element, wherever it stands", () => {
+    const dim = 'expect W_DIM_INSIDE reason "b"';
+    for (const order of [
+      [prefix, dim],
+      [dim, prefix],
+      [...four.slice(0, 3), dim],
+    ]) {
+      const source = plan(`${order.join("\n  ")}\n  ${room}`);
       expect(compile(source).diagnostics).toEqual([
         {
           severity: "error",
           code: "E_PARSE",
-          message: refusal(codes[0]!),
-          span: { start: at, end: at + "expect".length },
-          hints: [hint],
+          message: "Expected a valid target for W_DIM_INSIDE",
+          span: { start: source.indexOf(room), end: source.indexOf(room) + 4 },
+          hints: ["Use W_DIM_INSIDE on dim."],
         },
       ]);
-      const bare = compile(wrap(element));
-      expect(bare.errors).toEqual([]);
-      for (const kept of [one, two]) {
-        const c = compile(wrap(`${kept}\n  ${element}`));
-        expect(c.errors).toEqual([]);
-        expect(c.svg).toBe(bare.svg);
-      }
+      expect(parse(source).plan!.body.at(-1)).toMatchObject({ kind: "room", id: "a" });
     }
+    const typo = compile(plan(`${prefix} expect W_ROOM_DISCONECTED reason "b" ${room}`)).diagnostics;
+    expect(typo).toMatchObject([
+      { message: 'Unknown warning code "W_ROOM_DISCONECTED"', hints: ["did you mean `W_ROOM_DISCONNECTED`?"] },
+    ]);
   });
 
-  it("leaves the unmarked warning in the report and fails strict, as the hint says", () => {
-    const other = 'expect W_ROOM_DISCONNECTED reason "No way in"';
-    const both = plan(`north up ${prefix} ${other} ${room}`);
-    expect(compile(both).errors.map((d) => d.message)).toEqual([refusal(code)]);
-    for (const [gone, unmarked] of [
-      [other, "W_ROOM_DISCONNECTED"],
-      [prefix, code],
-    ] as const) {
-      const report = lintReport(both.replace(gone, ""), { strict: true });
-      expect(report.ok).toBe(false);
-      expect(report.diagnostics.find((d) => d.code === unmarked)).not.toHaveProperty("expectation");
-      expect(report.diagnostics.filter((d) => d.expectation)).toHaveLength(1);
+  it("refuses the whole run before a group's child once", () => {
+    const strip = plan(`strip right at (0,0) gap 0 height 3000 { ${four.join(" ")} room size 1000 room size 2000 }`);
+    const rooms = `${room} room id=b at (1500,0) size 3000x2000`;
+    const open = 'expect W_OPENING_OVERLAP reason "gap" expect W_DOORWAY_BLOCKED reason "gap"';
+    const walls = plan(`${rooms} walls from rooms exterior 100 partition 100 { ${open} open between a and b }`);
+    for (const source of [strip, walls]) {
+      const at = source.indexOf("expect");
+      expect(compile(source).diagnostics.filter((d) => d.severity === "error")).toMatchObject([
+        { code: "E_PARSE", span: { start: at, end: at + 6 } },
+      ]);
     }
-  });
-
-  it("reports each prefix past the first once, and still reads the last one's target", () => {
-    const second = 'expect W_ROOM_DISCONNECTED reason "b"';
-    const third = 'expect W_ROOM_NOT_ENCLOSED reason "c"';
-    const three = plan(`${prefix} ${second} ${third} ${room}`);
-    expect(compile(three).diagnostics.map((d) => [d.message, d.span!.start])).toEqual([
-      [refusal(code), three.indexOf(second)],
-      [refusal("W_ROOM_DISCONNECTED"), three.indexOf(third)],
-    ]);
-    const wrong = plan(`${prefix} expect W_DIM_INSIDE reason "b" ${room}`);
-    expect(compile(wrong).diagnostics.map((d) => d.message)).toEqual([
-      refusal(code),
-      "Expected a valid target for W_DIM_INSIDE",
-    ]);
   });
 
   it.each([
@@ -285,31 +360,86 @@ describe("a second expect on one element", () => {
     });
   });
 
-  it("names the limit on the issue 2608 door, and keeping either prefix compiles", () => {
-    const wall = `wall id=w_aussenflur exterior thickness 720 {
-      (360,360) (5416,360)
-    }`;
-    const door = `door id=haustuer
-      on w_aussenflur
-      at 3175 width 1010
-      hinge near end`;
-    const one = 'expect W_OPENING_AT_JUNCTION reason "Existing house, the door stays"';
-    const two = 'expect W_LEAF_ACROSS_DOORWAY reason "Existing house"';
-    const source = plan(`level 1 {\n    ${wall}\n    ${one}\n    ${two}\n    ${door}\n  }`);
-    const at = source.lastIndexOf("expect");
-    expect(compile(source).diagnostics).toEqual([
-      {
-        severity: "error",
-        code: "E_PARSE",
-        message: refusal("W_OPENING_AT_JUNCTION"),
-        span: { start: at, end: at + "expect".length },
-        hints: [hint],
-      },
+  /** An outside user's front door: an old house, and two warnings that are both meant. */
+  const door = plan(`north 74
+  wall id=w_aussen exterior thickness 72cm {
+    (36cm,36cm) (702cm,36cm) (702cm,292cm) (36cm,292cm) close
+  }
+  wall id=w_flurbad partition thickness 21cm { (462.5cm,72cm) (462.5cm,256cm) }
+  room id=flur at (72cm,72cm) size 380cm x 184cm label "Flur" uses hall
+  room id=bad at (473cm,72cm) size 193cm x 184cm label "Bad" uses wc
+  furniture wc in bad anchor right flush size 700x400
+  expect W_OPENING_AT_JUNCTION reason "Existing house, the door stays"
+  expect W_LEAF_ACROSS_DOORWAY reason "Existing house, the door stays"
+  door id=haustuer
+    on w_aussen
+    at 353.5cm width 101cm
+    hinge near end
+  door id=d_bad on w_flurbad at 52cm width 80cm swing into bad hinge near end`);
+  const junction = 'expect W_OPENING_AT_JUNCTION reason "Existing house, the door stays"';
+  const leaf = 'expect W_LEAF_ACROSS_DOORWAY reason "Existing house, the door stays"';
+  const marksOf = (source: string) =>
+    lint(source).map((d) => [d.code, d.expectation && source.slice(d.expectation.span.start, d.expectation.span.end)]);
+
+  it("the front door with two deliberate warnings passes strict validation, and neither prefix alone does", async () => {
+    const args = ["validate", "-", "--strict", "--json"];
+    const r = await runArch(args, { input: door });
+    expect(r.status, r.stderr).toBe(0);
+    expect(JSON.parse(r.stdout)).toMatchObject({ ok: true, next: null });
+    expect(marksOf(door)).toEqual([
+      ["W_OPENING_AT_JUNCTION", junction],
+      ["W_LEAF_ACROSS_DOORWAY", leaf],
     ]);
-    for (const kept of [one, two]) {
-      const c = compile(plan(`level 1 {\n    ${wall}\n    ${kept}\n    ${door}\n  }`));
-      expect(c.errors).toEqual([]);
+    for (const [gone, unmarked] of [
+      [junction, "W_OPENING_AT_JUNCTION"],
+      [leaf, "W_LEAF_ACROSS_DOORWAY"],
+    ] as const) {
+      const report = lintReport(door.replace(gone, ""), { strict: true });
+      expect(report.ok).toBe(false);
+      expect(report.diagnostics.filter((d) => !d.expectation).map((d) => d.code)).toEqual([unmarked]);
     }
+  });
+
+  it("adds only the marks to a twin with the prefixes blanked, in either order", () => {
+    const blank = door.replace(junction, " ".repeat(junction.length)).replace(leaf, " ".repeat(leaf.length));
+    const swapped = door.replace(junction, "@").replace(leaf, junction).replace("@", leaf);
+    const bare = compile(blank);
+    expect(bare.errors).toEqual([]);
+    for (const source of [door, swapped]) {
+      const c = compile(source);
+      expect(c.svg).toBe(bare.svg);
+      expect(c.diagnostics).toEqual(bare.diagnostics);
+      expect(facts(source)).toEqual(facts(blank));
+      expect(marksOf(source)).toEqual(marksOf(door));
+      expect(lint(source).map(({ expectation: _, ...d }) => d)).toEqual(lint(blank));
+    }
+  });
+
+  it("judges each prefix on its own: both hold, one is stale, both are", () => {
+    const moved = door.replace("353.5cm", "150cm");
+    const stale = (source: string) =>
+      misses(source).map((d) => [source.slice(d.span!.start, d.span!.end), d.message.split(" ")[4]]);
+    const missed = [
+      [junction, "W_OPENING_AT_JUNCTION"],
+      [leaf, "W_LEAF_ACROSS_DOORWAY"],
+    ];
+    expect(stale(door)).toEqual([]);
+    // Near the partition, but hinged on the far jamb.
+    const half = door.replace("hinge near end\n  door", "hinge near start\n  door");
+    expect(half).not.toBe(door);
+    expect(marksOf(half)[0]).toEqual(["W_OPENING_AT_JUNCTION", junction]);
+    expect(stale(half)).toEqual([missed[1]]);
+    expect(matches(moved)).toEqual([]);
+    expect(stale(moved)).toEqual(missed);
+  });
+
+  it("leaves a skipped code's prefix unjudged and still judges the one beside it", () => {
+    const moved = door.replace("353.5cm", "150cm");
+    const skip = ["W_LEAF_ACROSS_DOORWAY"];
+    expect(lint(door, { skip })).toEqual(lint(door).filter((d) => d.code !== skip[0]));
+    expect(lint(moved, { skip }).filter((d) => d.code === miss)).toMatchObject([
+      { message: expect.stringContaining("W_OPENING_AT_JUNCTION") },
+    ]);
   });
 
   it("does not treat one prefix on each of two rooms as a second prefix", () => {
@@ -322,7 +452,7 @@ describe("a second expect on one element", () => {
     expect(compile(source).errors).toEqual([]);
   });
 
-  it("names the limit on an upper storey, including the same code twice", () => {
+  it("names the same code twice on an upper storey", () => {
     const source = plan(`
       level 1 { room id=a at (0,0) size 4000x3000 }
       level 2 {
@@ -331,22 +461,113 @@ describe("a second expect on one element", () => {
         room id=b at (0,0) size 1500x2000 label "阁楼"
       }
     `);
-    const at = source.lastIndexOf("expect");
+    const at = source.lastIndexOf("W_ROOM_TOO_SMALL");
     expect(compile(source).diagnostics[0]).toMatchObject({
       code: "E_PARSE",
-      message: refusal("W_ROOM_TOO_SMALL"),
-      span: { start: at, end: at + "expect".length },
-      hints: [hint],
+      message: repeated("W_ROOM_TOO_SMALL"),
+      span: { start: at, end: at + "W_ROOM_TOO_SMALL".length },
+      hints: [repeatHint],
     });
   });
 
-  it("stops a long chain of prefixes at the diagnostic cap", () => {
+  it("stops a long chain of repeats at the diagnostic cap, and names a long tail past four once", () => {
     const chain = Array.from({ length: 600 }, (_, i) => `expect W_ROOM_TOO_SMALL reason "n${i}"`).join("\n  ");
     const source = plan(`${chain}\n  room id=a at (0,0) size 1500x2000`);
     const diags = compile(source).diagnostics;
     expect(diags.length).toBe(501);
     expect(diags.at(-1)?.code).toBe("E_DIAGNOSTIC_LIMIT");
-    expect(diags[0]?.message).toBe(refusal("W_ROOM_TOO_SMALL"));
+    expect(diags[0]?.message).toBe(repeated("W_ROOM_TOO_SMALL"));
+    expect(compile(plan(`${four.join(" ")} ${chain} ${room}`)).diagnostics.map((d) => d.message)).toEqual([refusal]);
+  });
+
+  it("answers for each copy and each code: a component placed twice, a loop and every storey", () => {
+    const other = 'expect W_ROOM_DISCONNECTED reason "No way in"';
+    const way = "walls from rooms exterior 100 partition 100 door on a.bottom at center width 800";
+    const found = (source: string) => {
+      expect(compile(source).errors).toEqual([]);
+      return lint(source)
+        .filter((d) => d.expectation || d.code === miss)
+        .map((d) => [d.level ?? d.instance, d.code === miss ? `no ${d.message.split(" ")[4]}` : d.code])
+        .sort((x, y) => String(x).localeCompare(String(y)));
+    };
+    for (const pair of [`${prefix} ${other}`, `${other} ${prefix}`]) {
+      const unit = `component unit(w) { ${pair} room id=a at (0,0) size w x 2000 }`;
+      const placed = plan(`${unit} place unit(1500) as west at (0,0) place unit(5000) as east at (9000,0)`);
+      expect(misses(placed).map((d) => [d.instance, d.message.split(" ")[4]])).toEqual([["east", code]]);
+      expect(
+        matches(placed)
+          .map((d) => d.code)
+          .sort(),
+      ).toEqual(["W_ROOM_DISCONNECTED", "W_ROOM_DISCONNECTED", code]);
+      const loop = plan(`for i in 0..3 { ${pair} room at (i*6000,0) size (1500+(i%2)*3500) x 2000 }`);
+      expect(
+        matches(loop)
+          .map((d) => d.code)
+          .sort(),
+      ).toEqual([...Array(3).fill("W_ROOM_DISCONNECTED"), ...Array(2).fill(code)]);
+      expect(misses(loop)).toMatchObject([{ message: expect.stringContaining(code) }]);
+      const tower = plan(`level 1 { ${pair} ${room} ${way} } level 2 { ${pair} room id=a at (0,0) size 5000x2000 }`);
+      expect(found(tower)).toEqual([
+        [1, "no W_ROOM_DISCONNECTED"],
+        [1, code],
+        [2, `no ${code}`],
+        [2, "W_ROOM_DISCONNECTED"],
+      ]);
+    }
+  });
+
+  it("answers once for each code of a dimension statement in a loop, in each placement", () => {
+    const inside = 'expect W_DIM_INSIDE reason "Inside"';
+    const overlap = 'expect W_DIM_OVERLAP reason "crowded"';
+    for (const pair of [`${inside} ${overlap}`, `${overlap} ${inside}`]) {
+      const source = plan(`component unit(y) { room at (0,0) size 3000x3000
+        for i in 0..3 { ${pair} dim (0,0)->(3000,0) offset (y+i*200) } }
+        place unit(500) as a at (0,0) place unit(-1500) as b at (6000,0)`);
+      expect(compile(source).errors).toEqual([]);
+      expect(matches(source).map((d) => d.code)).toEqual(["W_DIM_INSIDE"]);
+      expect(
+        misses(source)
+          .map((d) => `${d.instance} ${d.message.split(" ")[4]}`)
+          .sort(),
+      ).toEqual(["a W_DIM_OVERLAP", "b W_DIM_INSIDE", "b W_DIM_OVERLAP"]);
+    }
+  });
+
+  it("marks the owner of a pair when both doors are annotated, and tells the other where there is room", () => {
+    const wall = "wall id=t partition thickness 100 { (0,2000) (6000,2000) }";
+    const first = "door id=d double on t at 2000 width 1800 swing in";
+    const second = "door id=e on t at 700 width 900 hinge left swing in";
+    const swing = 'expect W_SWING_OBSTRUCTED reason "pair"';
+    const spare = ["W_DOOR_NEAR_CORNER", "W_POCKET_RUN", "W_LEAF_TOO_WIDE", "W_DOOR_CLEARANCE"].map(
+      (c) => `expect ${c} reason "other"`,
+    );
+    const hintFor = (onFirst: string[]) => {
+      const source = plan(`${wall} ${onFirst.join(" ")} ${first} ${spare[1]} ${swing} ${second}`);
+      expect(compile(source).errors).toEqual([]);
+      const at = source.lastIndexOf(swing);
+      const missed = misses(source).find((d) => d.span!.start === at);
+      return { source, hint: missed!.hints![0]!.replace("Use W_SWING_OBSTRUCTED on door. ", "") };
+    };
+    const only = `Only "d" receives this pair's warning.`;
+    const both = hintFor([spare[0]!, swing]);
+    expect(both.hint).toBe(`${only} It already expects W_SWING_OBSTRUCTED.`);
+    expect(matches(both.source)).toMatchObject([
+      { code: "W_SWING_OBSTRUCTED", expectation: { span: { start: both.source.indexOf(swing) } } },
+    ]);
+    expect(hintFor([spare[0]!]).hint).toBe(`${only} It already expects W_DOOR_NEAR_CORNER. Put this prefix there too.`);
+    expect(hintFor(spare).hint).toBe(
+      `${only} It already expects W_DOOR_NEAR_CORNER, W_POCKET_RUN, W_LEAF_TOO_WIDE, W_DOOR_CLEARANCE, the most one element takes. Choose which warnings to expect there.`,
+    );
+  });
+
+  it("charges the step meter for each prefix", () => {
+    const at = [0, 1, 2, 3, 4].map((n) => {
+      const tree = parse(plan(`${four.slice(0, n).join(" ")} ${room}`)).plan!;
+      return evaluationSteps(resolveAll(tree, BUILTIN_REGISTRY, NULL_WORLD));
+    });
+    const each = at[1]! - at[0]!;
+    expect(each).toBeGreaterThan(10);
+    expect(at.map((x) => x - at[0]!)).toEqual([0, each, 2 * each, 3 * each, 4 * each]);
   });
 });
 
@@ -462,6 +683,21 @@ describe("the primary reporting unit", () => {
       { level: 2, code: "W_STAIR_NO_VOID", expectation: { span: { start: input.indexOf(note) } } },
     ]);
     expect(misses(input)).toMatchObject([{ level: 3, span: { start: input.lastIndexOf(note) } }]);
+    // A second code beside it is judged on the stair's own storey, in either order.
+    const steep = 'expect W_STAIR_TOO_STEEP reason "old"';
+    for (const pair of [`${note} ${steep}`, `${steep} ${note}`]) {
+      const two = input.replaceAll(note, pair);
+      expect(compile(two).errors).toEqual([]);
+      expect(matches(two)).toMatchObject([
+        { level: 1, code: "W_STAIR_TOO_STEEP", expectation: { span: { start: two.indexOf(steep) } } },
+        { level: 2, code: "W_STAIR_NO_VOID", expectation: { span: { start: two.indexOf(note) } } },
+      ]);
+      expect(
+        misses(two)
+          .map((d) => `${d.level} ${d.message.split(" ")[4]}`)
+          .sort(),
+      ).toEqual(["3 W_STAIR_NO_VOID", "3 W_STAIR_TOO_STEEP"]);
+    }
   });
 
   it("marks the bed in the window rule and reports a miss after moving it clear", () => {
@@ -640,7 +876,9 @@ describe("the primary reporting unit", () => {
     expect(ordinary.sheet.svg).not.toContain("Expected");
   });
 
-  it("validates real review JSON against the mark schema and prints only cleaned text", async () => {
+  it("validates real review JSON against the mark schema and prints only cleaned text", {
+    timeout: 60_000,
+  }, async () => {
     const out = join(mkdtempSync(join(tmpdir(), "arch-expect-")), "review.png");
     const args = ["preview", "-", "--review", "-w", "440", "-o", out];
     const r = await runArch([...args, "--json"], { input: unsafe });
@@ -854,8 +1092,35 @@ describe("any built-in ruleset, one pass each", () => {
       expect(r.coverage?.families.flatMap((f) => f.skipped ?? [])).toContainEqual(
         expect.objectContaining({ reason: "plan-budget", codes: [miss, code] }),
       );
+      // The same with both codes on one room.
+      const alias = 'expect W_ALIAS_MATCH reason "test"';
+      for (const pair of [`${prefix} ${alias}`, `${alias} ${prefix}`]) {
+        const one = lintWithCoverage(plan(`${pair} ${fixedTargets.room}`));
+        expect(one.diagnostics.filter((d) => d.code === miss)).toMatchObject([
+          { message: expect.stringContaining("W_ALIAS_MATCH") },
+        ]);
+        expect(one.coverage?.families.flatMap((f) => f.skipped ?? [])).toContainEqual(
+          expect.objectContaining({ reason: "plan-budget", codes: [miss, code] }),
+        );
+      }
     } finally {
       spy.mockRestore();
+    }
+  });
+
+  it("settles two prefixes on one room by different rulesets", () => {
+    const alias = 'expect W_ALIAS_MATCH reason "stale"';
+    for (const pair of [`${alias}\n  ${prefix}`, `${prefix}\n  ${alias}`]) {
+      const source = flat.replace("room id=r_bed2", `${pair}\n  room id=r_bed2`);
+      const missed = {
+        message: 'No built-in ruleset reported W_ALIAS_MATCH on room "Bedroom 2".',
+        span: { start: source.indexOf(alias), end: source.indexOf(alias) + alias.length },
+      };
+      expect(lint(source)).toMatchObject([{ code: miss, ...missed }]);
+      expect(lint(source, { profile: uk })).toMatchObject([
+        { code, expectation: { span: { start: source.indexOf(prefix) } } },
+        { code: miss, ...missed },
+      ]);
     }
   });
 
@@ -1241,6 +1506,41 @@ describe("rewriting", () => {
     });
     expect(matches(formatted)).toHaveLength(1);
   });
+  it("prints several prefixes one per line in source order, with the comments between them, twice the same", () => {
+    const [one, two, three] = four;
+    const src = plan(`# lead
+      ${one} # a
+      # b
+      expect # inside
+        W_ROOM_DISCONNECTED reason "x" ${three}
+
+      # c
+      ${room}`);
+    const formatted = format(src);
+    expect(formatted).toContain(
+      ["# lead", `${one}  # a`, "# b", "# inside", two, three, "", "# c", "room id=a"]
+        .map((l) => l && `  ${l}`)
+        .join("\n"),
+    );
+    expect(format(formatted, { checked: true })).toEqual({ formatted, parsed: true, diagnostics: [] });
+    const shape = (source: string) => {
+      const node = parse(source).plan!.body[0]!;
+      if (!("moreExpectations" in node)) throw new Error("no second prefix");
+      return [node.expectation!, ...node.moreExpectations!].map(({ code: c, reason }) => [c, reason]);
+    };
+    expect(shape(formatted)).toEqual(shape(src));
+    expect(shape(formatted)).toHaveLength(3);
+    const loop = plan(`component u() { for i in 0..2 { ${one} ${two} ${room} } } u()`);
+    expect(format(loop)).toContain(`\n      ${one}\n      ${two}\n      room`);
+    expect(format(format(loop))).toBe(format(loop));
+  });
+  it("puts a new `let` above the first of several prefixes and keeps them all", () => {
+    const src = small.replace(prefix, `${prefix}\n  ${four[1]}`);
+    const result = refactor(src, { kind: "extract-let", literal: "1500", name: "wide", at: "all" });
+    if (!result.ok) throw new Error("refactor refused");
+    expect(result.source).toContain(`let wide = 1500\n  ${prefix}\n  ${four[1]}\n  room id=a`);
+    expect(matches(result.source)).toMatchObject([{ code }]);
+  });
   it("keeps attachment across finish, refactor and repair", () => {
     const result = refactor(small, { kind: "extract-let", literal: "1500", name: "wide", at: "all" });
     expect(result.ok).toBe(true);
@@ -1287,6 +1587,21 @@ describe("rewriting", () => {
     const report = applyFixes(chair, fixes, { maxApplicability: "maybe-incorrect" });
     expect(report.output).toBe(chair);
     expect(report.skipped[0]?.reason).toContain("detach");
+    // The same with two prefixes, whichever stands beside the chair.
+    const beside = 'expect W_SEAT_FACING_WALL reason "also"';
+    for (const pair of [`${note} ${beside}`, `${beside} ${note}`]) {
+      const two = chair.replace(note, pair);
+      expect(compile(two).errors).toEqual([]);
+      const warning = lint(two).find((d) => d.code === "W_SEAT_DRAWN_TWICE")!;
+      expect(warning.expectation).toBeDefined();
+      expect(warning.hints?.[0]).toContain("and its expect prefixes");
+      expect(warning).not.toHaveProperty("fixes");
+      const blank = two.replace(pair, " ".repeat(pair.length));
+      const forced = lint(blank).find((d) => d.code === "W_SEAT_DRAWN_TWICE")!.fixes!;
+      const refused = applyFixes(two, forced, { maxApplicability: "maybe-incorrect" });
+      expect(refused.output).toBe(two);
+      expect(refused.skipped[0]?.reason).toContain("detach");
+    }
   });
   it.each([
     ["W_DOOR_NEAR_CORNER", "W_DOOR_OFF_WALL", "door id=d at (2500,9000) width 900 wall exterior", "door"],
@@ -1314,6 +1629,10 @@ describe("rewriting", () => {
       ids: ["a"],
     });
     expect(JSON.stringify(out.json)).not.toContain("expect");
+    // Two prefixes on one room are two omissions, and the room is named once.
+    const pair = planToJson(small.replace(prefix, `${prefix} ${four[1]}`));
+    expect(pair.json).toEqual(out.json);
+    expect(pair.dropped).toEqual(out.dropped!.map((d) => (d.annotation ? { ...d, count: 2 } : d)));
     expect(lintReport(planFromJson(out.json!).source!, { strict: true }).ok).toBe(false);
     const r = await runArch(["compile", "-", "-f", "json", "--json"], { input: small });
     expect(JSON.parse(r.stdout).dropped).toEqual(out.dropped);

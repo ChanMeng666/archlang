@@ -476,15 +476,11 @@ export const seatDrawnTwice: LintRule = {
       const where = at(s);
       const index = onlyAt.get(spanKey(s))!;
       const single = s._instance === undefined && index >= 0;
+      const prefixes = prefixedElements.get(s);
       const referenced = faced.has(s.id) || (single && index < lastTarget);
       const conflict = single && index < lastConflict;
       const sole =
-        where.span !== undefined &&
-        single &&
-        s._idAuthored !== true &&
-        !prefixedElements.has(s) &&
-        !referenced &&
-        !conflict;
+        where.span !== undefined && single && s._idAuthored !== true && !prefixes && !referenced && !conflict;
       const plain = SEATLESS[family];
       out.push({
         severity: "warning",
@@ -498,7 +494,7 @@ export const seatDrawnTwice: LintRule = {
               : "Deleting this seat renumbers a later piece. Give that piece an explicit id and update its `facing` references first."
             : conflict
               ? "Deleting seats here could duplicate an id. Give the later automatically numbered piece a unique id first."
-              : `Delete "${s.id}"${prefixedElements.has(s) ? " and its expect prefix" : ""}: a \`${family}\` draws its seats inside its own footprint, which is the whole zone, seats included.`,
+              : `Delete "${s.id}"${prefixes ? ` and its expect prefix${prefixes.length > 1 ? "es" : ""}` : ""}: a \`${family}\` draws its seats inside its own footprint, which is the whole zone, seats included.`,
           ...(plain
             ? [
                 `Or keep the separate seats and write the ${pieceName(host)} as a \`${plain}\`, which draws no seat of its own.`,

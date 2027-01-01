@@ -119,6 +119,9 @@ Where a slab cuts a window short, the frame rails shrink to leave glass visible 
 the sill is below the slab. The linings, sills and boards of paired corner windows
 meet on a diagonal. On a curved wall, the frame and glass are at most as deep as the wall.
 
+A `stove` is built with an oven under its burners. For a cooking surface set in a worktop, with the oven
+somewhere else, write `hob` or `cooktop`: the same burners over a base cabinet with doors.
+
 If overlapping rooms raise a floor finish, furniture placed with `in` follows its named
 room. Without a room name, it follows the highest finish under its centre.
 On a sloping site, a television or mirror stays on its garden wall. Its recorded

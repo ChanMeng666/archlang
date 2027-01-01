@@ -1143,8 +1143,9 @@ element in the same block. The quoted reason must contain a non-whitespace chara
 For example, put `expect W_ROOM_TOO_SMALL reason "Meter cupboard"` before a small
 room. The [warning stays in the report by default](analysis.md#expected-warnings).
 The [error catalogue](error-codes.md) lists which elements can take each code.
-A second prefix, a group such as `walls from rooms`, a code for a different kind
-of element or a `correctness` warning is a source error. A room inside a `strip` and an
+An element whose warnings are all meant takes up to four prefixes, one for each code.
+The same code twice, a fifth prefix, a group such as `walls from rooms`, a code for a
+different kind of element or a `correctness` warning is a source error. A room inside a `strip` and an
 `open` or `between` clause inside `walls from rooms` cannot take a prefix.
 Write a standalone element to attach an expectation.
 
@@ -5348,8 +5349,8 @@ only that storey's rows and the plan-wide ones are reported; keeps are plan-wide
 storey's keeps are reported on each `--level` export).
 
 An `expect` prefix is omitted from Plan JSON v1. Its `dropped[]` row has
-`clause: "extension"`, `annotation: "expect"` and `text: "expect"`. The `count` and
-`ids` cover the expanded elements on that storey. For example, a prefix on room `a`
+`clause: "extension"`, `annotation: "expect"` and `text: "expect"`. The `count` is the
+number of prefixes on that storey's expanded elements, and `ids` names each of those elements once. For example, a prefix on room `a`
 in a plan without `level` blocks produces this row.
 
 ```json

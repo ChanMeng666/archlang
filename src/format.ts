@@ -35,6 +35,7 @@ import { eachStatement, statementExprs } from "./cursor-walk.js";
 import { chargeSteps, exprSpan, withStepMeter } from "./expr.js";
 import { refSpanOf } from "./id-spans.js";
 import { TITLE_FIELD_KEY } from "./ast.js";
+import { expectationsOf } from "./expectation-prefixes.js";
 import { KEEP_GRADES, TITLE_FIELDS } from "./grammar/tokens.js";
 import { keepGradeOf } from "./keep.js";
 import { BOM, type Comment, lex, type Token } from "./lexer.js";
@@ -387,14 +388,15 @@ function lastBlockOpen(tokens: readonly Token[]): number {
  */
 function slotsOf(s: Statement, comments: Comment[], source: string): Slot[] {
   const element = slotOf(s, comments, source);
-  if (!("expectation" in s) || !s.expectation) return [element];
-  const { span, code, reason } = s.expectation;
-  // Let the ordinary comment weaver keep trivia between prefix and element.
-  // Move comments inside the prefix above it, ahead of any trailing comment.
-  const inside = commentsIn(span, comments);
-  const line = "expect " + code + " reason " + quote(reason);
-  const doc = inside.length ? join(hardline, [...inside.map((c) => c.text), line]) : line;
-  return [{ ...span, block: true, doc }, element];
+  const prefixes = expectationsOf(s).map(({ span, code, reason }): Slot => {
+    // Let the ordinary comment weaver keep trivia between prefix and element.
+    // Move comments inside the prefix above it, ahead of any trailing comment.
+    const inside = commentsIn(span, comments);
+    const line = "expect " + code + " reason " + quote(reason);
+    const doc = inside.length ? join(hardline, [...inside.map((c) => c.text), line]) : line;
+    return { ...span, block: true, doc };
+  });
+  return [...prefixes, element];
 }
 
 function slotOf(s: Statement, comments: Comment[], source: string): Slot {
