@@ -3,10 +3,15 @@ import type { OpeningAttach, Point } from "./ast.js";
 import { percentOf, refusedArcs, straightTrack } from "./attach.js";
 import type { FixSuggestion } from "./diagnostics.js";
 import { tryChargeAdvice } from "./expr.js";
-import { segmentLength, segmentPointAlong, type WallSegment } from "./geometry.js";
+import { segmentDirAt, segmentLength, segmentPointAlong, type WallSegment } from "./geometry.js";
 import { jambsFit } from "./geometry/arc.js";
-import { alongHost, clearAt, halfOn, keepOuts, nearestClear, panelOf, type Standing } from "./host-spot.js";
-import type { RWall } from "./ir.js";
+import { alongHost, clearAt, halfOn, keepOuts, nearestClear, panelOf, type Standing, type Stretch } from "./host-spot.js";
+import type { RDoor, ResolvedElement, ROpening, RWall, RWindow } from "./ir.js";
+import { pointAt } from "./algebra/coordinates.js";
+import { convexMeet, rectRing } from "./geometry/polygon.js";
+import { DEFAULT_RULESET } from "./lint/ruleset.js";
+import { openBoundaryIds, requiredOpeningNib, standingJunctionSpans } from "./opening-junctions.js";
+import { BODY_READS, wallBodies, wallBodySpans } from "./wall-bodies.js";
 import { fmt3 as numStr } from "./num-format.js";
 import { meetingWalls, wallPoints, type RelationCtx } from "./opening-relation.js";
 
@@ -48,6 +53,46 @@ export function printedAttachment(
   return { offset, length, at: snap(segmentPointAlong(host, Math.min(Math.max(offset, 0), length))) };
 }
 
+/** The nib kept to each wall `keepOuts` does not read on a straight host: one standing against it on its cap, or
+ *  a curve passing it part-way along (`./wall-bodies.ts`). The ends are not settled yet, so every one is asked. */
+function bodiesOn(host: WallSegment, all: readonly WallSegment[], voided: ReadonlySet<string>): Stretch[] {
+  const need = requiredOpeningNib(host.thickness);
+  return wallBodySpans(
+    host,
+    wallBodies(all, voided, () => true),
+    standingJunctionSpans(host, all, voided),
+  ).flatMap((j) => (j.foot === undefined ? [] : [{ lo: j.lo - need, hi: j.hi + need }]));
+}
+
+/**
+ * The last word on attaching an opening `o` whose point was off its wall at `at`, `half` its length either way
+ * along `run` (RM9.704): `null` where a wall stands in the way, and a note for the edit's title, which a person
+ * then confirms, where a column of the group stands in the doorway's approach. Empty where neither does. A
+ * column a placed component draws is not in the group, and is not seen.
+ */
+attachPosFix.stands = (
+  o: RDoor | RWindow | ROpening,
+  at: Point,
+  half: number,
+  run: WallSegment,
+  all: readonly WallSegment[],
+  walls: readonly RWall[],
+  own: readonly ResolvedElement[],
+): string | null => {
+  if (!tryChargeAdvice(BODY_READS * all.length + own.length)) return null;
+  const c = alongHost(run, at);
+  if (!run.arc && (c === undefined || !clearAt(c, half, bodiesOn(run, all, openBoundaryIds(walls))))) return null;
+  if (o.kind === "window" || (o.kind === "door" && o.doorKind === "garage")) return "";
+  const d = segmentDirAt(run, at);
+  const deep = DEFAULT_RULESET.doorwayLandingMm + run.thickness / 2;
+  const corner = (x: number, y: number): Point => pointAt(at.x + d.x * x - d.y * y, at.y + d.y * x + d.x * y);
+  const w = o.width / 2;
+  const landing = [corner(-w, -deep), corner(w, -deep), corner(w, deep), corner(-w, deep)];
+  return own.some((e) => e.kind === "column" && convexMeet(landing, rectRing({ ...e.at, ...e.size })))
+    ? ", where a column stands in front of it"
+    : "";
+};
+
 /** How many grid steps further in a position is tried, when the one found reads back off by a snap. */
 const SPOT_TRIES = 3;
 
@@ -78,7 +123,11 @@ export function attachPosFix(
   const points = 1 + wallPoints(rel.walls);
   if (!tryChargeAdvice(rel.walls.length + 7 * points + others.length)) return undefined;
   const { segs: all, voided } = meetingWalls(rel);
-  const outs = keepOuts(host, all, voided, f.door, others, panelOf({ ...rel.leaf, width: f.width }), f.parallel);
+  if (!tryChargeAdvice(BODY_READS * all.length)) return undefined;
+  const outs = [
+    ...keepOuts(host, all, voided, f.door, others, panelOf({ ...rel.leaf, width: f.width }), f.parallel),
+    ...bodiesOn(host, all, voided),
+  ];
   const len = segmentLength(host);
   const before = past ? total - len : 0;
   const step = rel.grid > 0 ? rel.grid : 1;

@@ -45,6 +45,10 @@ import {
 } from "../opening-junctions.js";
 import type { LintContext } from "./context.js";
 import { isCorner } from "../corner-nib.js";
+import { wallEndsOf } from "../ir/side-tables.js";
+import { BODY_READS, type WallBody, wallBodies, wallBodySpans } from "../wall-bodies.js";
+import { pairReads } from "./pair-steps.js";
+import { storeyAllowance, type StoreyAllowance } from "./storey-allowance.js";
 
 /** Float dust on whole-millimetre geometry. */
 const EPS = 1e-6;
@@ -94,6 +98,9 @@ interface Memo {
   runOf: Map<string, Run | null>;
   views: Map<string, InLineView>;
   junctions: Map<string, { list: RunJunction[]; maxSpan: number }>;
+  /** The walls {@link spansOn} reads besides, listed once, and what the reads may take. */
+  bodies: readonly WallBody[] | null;
+  steps: StoreyAllowance;
 }
 
 const MEMOS = new WeakMap<readonly WallSegment[], Memo>();
@@ -108,6 +115,8 @@ function memoOf(ctx: LintContext): Memo {
       runOf: new Map(),
       views: new Map(),
       junctions: new Map(),
+      bodies: null,
+      steps: storeyAllowance(undefined),
     };
     MEMOS.set(ctx.wallSegs, m);
   }
@@ -277,7 +286,33 @@ function runCornerEnd(ctx: LintContext, view: InLineView, { wall: w, meets }: Ju
 const NOTHING_OPEN: ReadonlySet<string> = new Set();
 
 /**
- * Every wall meeting `view`'s run (`standingJunctionSpans`), in the run's coordinates from
+ * Every wall standing in `host`'s run: `standingJunctionSpans`, and the wall ends and curves it does not read
+ * (`src/wall-bodies.ts`). Those are charged to a storey's allowance of their own before they are read; past it
+ * the run keeps the first reading and the rule files `opening-budget`.
+ */
+export function spansOn(ctx: LintContext, host: WallSegment, everyWall: boolean): JunctionSpan[] {
+  const m = memoOf(ctx);
+  const spans = standingJunctionSpans(host, ctx.wallSegs, everyWall ? NOTHING_OPEN : m.open);
+  if (host.arc) return spans;
+  const pay = (reads: number): boolean => {
+    if (m.steps.take(pairReads(reads))) return true;
+    ctx.skip("opening-budget");
+    return false;
+  };
+  if (!m.bodies) {
+    if (!pay(4 * ctx.wallSegs.length)) return spans;
+    const walls = new Map(ctx.ir.walls.map((w) => [w.id, w]));
+    m.bodies = wallBodies(ctx.wallSegs, m.open, (id, which) => {
+      const w = walls.get(id)!;
+      return !w.closed && !wallEndsOf(w)?.[which];
+    });
+  }
+  if (m.bodies.length === 0 || !pay(BODY_READS * m.bodies.length + spans.length)) return spans;
+  return wallBodySpans(host, m.bodies, spans);
+}
+
+/**
+ * Every wall meeting `view`'s run ({@link spansOn}), in the run's coordinates from
  * `view.run.a`, sorted by where each starts, with the run corner each one meets. `everyWall` keeps
  * the `open between` boundaries too (an opening such a clause derived, `junctionLookup`). Read once
  * per run, direction and reading for the lint run; charged one test per wall segment for the scan
@@ -293,7 +328,7 @@ export function runJunctions(
   const hit = m.junctions.get(k);
   if (hit) return hit;
   charge(ctx, ctx.wallSegs.length);
-  const spans = standingJunctionSpans(view.run, ctx.wallSegs, everyWall ? NOTHING_OPEN : m.open);
+  const spans = spansOn(ctx, view.run, everyWall);
   charge(ctx, spans.length * (1 + log2Ceil(spans.length)));
   const list: RunJunction[] = spans
     .map((j) => ({ ...j, corner: runCornerEnd(ctx, view, j) }))
@@ -340,6 +375,6 @@ export function runJunctionsWithin(
 }
 
 /** The key a junction goes by, for {@link runJunctionsWithin}'s `skip`: its wall's segment, and on one of a
- *  curve's two feet the end it stands at. The feet can stand on two segments of the run. */
-export const junctionWallKey = ({ wall, meets }: JunctionSpan): string =>
-  meets ? `${segKey(wall)}@${meets.x},${meets.y}` : segKey(wall);
+ *  curve's two feet the end it stands at. The feet can stand on two segments of the run. One `wallBodySpans` adds goes by its place. */
+export const junctionWallKey = ({ wall, meets, foot }: JunctionSpan): string =>
+  foot !== undefined ? `${segKey(wall)}~${foot}` : meets ? `${segKey(wall)}@${meets.x},${meets.y}` : segKey(wall);
