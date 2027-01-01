@@ -272,6 +272,27 @@ suite("a lining on the shell keeps its ground figures (L8)", () => {
     }
   });
 
+  it("the line moves on three times, and a deeper stack keeps the room's answer", () => {
+    for (const g of D4) {
+      // Each line stands on its neighbour's middle first, then where two linings touch: five in three moves.
+      const stack = [125, 175, 225, 275, 325, 375].map((y, i) =>
+        lining(g, `l${i}`, 50, [
+          [100, y],
+          [5900, y],
+        ]),
+      );
+      expect(omitted(g, stack, WHOLE)).toEqual({
+        s: 500,
+        l0: 500,
+        l1: 500,
+        l2: 500,
+        l3: 500,
+        l4: 500,
+        l5: "interior",
+      });
+    }
+  });
+
   it("a partition's lining stays interior, and so does one with a room beyond the shell", () => {
     for (const g of D4) {
       const split = [box(0, 0, 3000, 4000), box(3000, 0, 6000, 4000)];

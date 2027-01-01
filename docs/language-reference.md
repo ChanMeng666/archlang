@@ -5828,7 +5828,7 @@ a new wall on a demolished wall's line, or a wall drawn along the outline keeps 
 beyond it is the building's edge, not a room. A room drawn to the shell's centreline covers the shell's
 body too, so where only a room's floor covers the line inside a body alongside, the line one wall
 thickness past that body decides: a lining on the shell keeps its figures, one on a partition is
-`interior`. Up to three such bodies are looked past in turn. Two straight edges run alongside when they turn by
+`interior`. The line moves on like this at most three times. Two straight edges run alongside when they turn by
 less than 5° and, over the longer of them, one's line moves less than the probed wall's thickness
 (at least 1 mm) sideways from the other's, so a lining drawn on whole millimetres a hair off the
 shell's line still runs alongside it, while a short nib square to a short wall still crosses it.

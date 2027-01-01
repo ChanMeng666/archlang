@@ -401,8 +401,9 @@ const boxOf = (pts: readonly Point[]): Box => {
   return [x0, x1, y0, y1];
 };
 
-/** How many bodies alongside one probe line looks past in turn (a lining on a lining on a shell is
- *  two); what stands behind more keeps the room's answer. It bounds the lines a stack of walls asks. */
+/** How many times one probe line moves on past the bodies alongside it stands in (a lining on a lining on
+ *  a shell is two; bodies that touch where it stands are passed together). A line still inside one after
+ *  that keeps the room's answer. It bounds the lines a stack of walls asks. */
 const MAX_LINING_LAYERS = 3;
 
 /** What can cover a probe line: a room's ring, or one edge's body of a wall (its wall, the edge's
@@ -468,8 +469,8 @@ export function alongside(c: { dir?: Point; arc?: Arc }, e: { dir?: Point; arc?:
  * lining (straight, or curved round the same centre), an outer leaf, a demolished wall under its
  * replacement or the outline under a wall drawn along it is the building's edge, not a room. Nor does the
  * floor of a room drawn over such a body, to the shell's centreline: where a line is covered by rooms alone
- * inside a body alongside, the line one probe's distance past that body's far face is asked instead (past
- * up to {@link MAX_LINING_LAYERS} in turn), so a lining on a shell is exterior, one on a partition not. Each
+ * inside a body alongside, the line one probe's distance past that body's far face is asked instead (at
+ * most {@link MAX_LINING_LAYERS} times), so a lining on a shell is exterior, one on a partition not. Each
  * line is cut wherever it crosses an edge of a ring or a body that covers it, and the middle of each
  * piece is tested (`pointInPolygon`), which decides the whole piece, as it crosses no boundary. So an
  * edge on the building's outline, or one that runs out past the rooms and the walls, leaves its wall
