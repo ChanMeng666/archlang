@@ -141,30 +141,58 @@ function didYouMean(name: string, candidates: readonly string[]): string {
   return c === null ? "" : ` (did you mean "${c}"?)`;
 }
 
-const zonesOf = (s: { zones?: { path: string }[] }): string[] => (s.zones ?? []).map((z) => z.path);
+type ZonesAndRooms = Pick<SceneSummary, "rooms" | "zones">;
+
+const zonesOf = (s: ZonesAndRooms): string[] => (s.zones ?? []).map((z) => z.path);
+
+/** Does `s` have every zone and every room asked for, each room inside one of the zones? */
+function hasAll(s: ZonesAndRooms, zones: readonly string[], rooms: readonly string[]): boolean {
+  const inZones = roomsIn(s, zones);
+  return zones.every((z) => zonesOf(s).includes(z)) && rooms.every((r) => inZones.includes(r));
+}
+
+/** Ids of the rooms of `s`, or of those in the zones asked for. */
+const roomsIn = (s: ZonesAndRooms, zones: readonly string[]): string[] =>
+  zones.length > 0
+    ? (s.zones ?? []).filter((z) => zones.includes(z.path)).flatMap((z) => z.rooms)
+    : s.rooms.map((r) => r.id);
 
 /**
- * The refusal of a `--room` or `--zone` the storey in view does not have. Ids are scoped to a
- * storey and without `--level` the lowest is in view, so a storey that has it is named before its
- * spelling is guessed at.
+ * The refusal of a `--zone` or `--room` the storey in view does not have, else `undefined`. Ids are
+ * scoped to a storey and without `--level` the lowest is in view, so the storey is read whole: an id
+ * it has is never called unknown, one another storey has is placed there before its spelling is
+ * guessed at, and only a storey with everything asked for is advised.
  */
-function unknownHere(
-  what: "room" | "zone",
-  id: string,
-  have: readonly string[],
+function notInView(
   full: SceneSummary,
+  view: SceneSummary,
   level: number | undefined,
-  idsOf: (l: NonNullable<SceneSummary["levels"]>[number]) => string[],
-): string {
+  zones: readonly string[],
+  rooms: readonly string[],
+): string | undefined {
+  if (hasAll(view, zones, rooms)) return undefined;
   const levels = full.levels ?? [];
   const inView = level ?? levels[0]?.level;
-  if (inView === undefined)
-    return `unknown ${what} "${id}"${didYouMean(id, have)} (plan has ${have.length}: ${echoList(have)})`;
-  const on = levels.filter((l) => l.level !== inView && idsOf(l).includes(id)).map((l) => l.level);
-  const head = `unknown ${what} "${id}" on level ${inView}`;
-  return on.length > 0
-    ? `${head}: it is on level ${echoList(on)}, so add \`--level ${on[0]}\` to read it there`
-    : `${head}${didYouMean(id, have)} (in view: ${have.length > 0 ? echoList(have) : "none"}; other levels: \`--level <n>\`)`;
+  const on = inView === undefined ? "" : ` on level ${inView}`;
+  const fits = levels.find((l) => hasAll(l, zones, rooms));
+  const advice = fits
+    ? `level ${fits.level} has all you asked for: use \`--level ${fits.level}\``
+    : "no level has all you asked for";
+  for (const [what, ids, idsOf] of [
+    ["zone", zones, zonesOf],
+    ["room", rooms, (s: ZonesAndRooms) => roomsIn(s, [])],
+  ] as const) {
+    const have = idsOf(view);
+    const id = ids.find((x) => !have.includes(x));
+    if (id === undefined) continue;
+    const others = levels.filter((l) => idsOf(l).includes(id)).map((l) => l.level);
+    if (others.length > 0) return `unknown ${what} "${id}"${on}: it is on level ${echoList(others)}; ${advice}`;
+    const has = on ? `level ${inView}` : "plan";
+    return `unknown ${what} "${id}"${on}${didYouMean(id, have)} (${has} has ${have.length}: ${echoList(have)})`;
+  }
+  const inZones = roomsIn(view, zones);
+  const out = rooms.find((r) => !inZones.includes(r));
+  return `room "${out}"${on} is not in zone ${echoList(zones)}${fits ? `; ${advice}` : ""} (${inZones.length} there: ${echoList(inZones)})`;
 }
 
 export { DESCRIBE_KEYS };
@@ -276,36 +304,17 @@ export function cmdDescribe(args: Args, io: CliIo): number {
       filtered = true;
     }
     // `--zone` sits between `--level` and `--room`: it picks the wing, `--room` may then
-    // pick rooms within it.
-    if (wantZones && summary.ok) {
-      const have = zonesOf(summary);
-      for (const p of wantZones) {
-        if (!have.includes(p)) {
-          return usageError(
-            io,
-            have.length === 0 && !(full.levels ?? []).some((l) => zonesOf(l).length > 0)
-              ? `--zone ${p} was given but this plan declares no \`zone\` blocks — drop --zone`
-              : unknownHere("zone", p, have, full, args.level, zonesOf),
-          );
-        }
-      }
-      summary = narrowToZones(summary, wantZones);
-      filtered = true;
-    }
-    if (wantRooms && summary.ok) {
-      // Unknown room id → usage error listing what the plan actually has (capped, so
-      // the error stays as bounded as the output it is guarding). "What it has" is the
-      // storey in view, so `--level 2 --room bed1` reports level 2's rooms.
-      const have = summary.rooms.map((r) => r.id);
-      for (const id of wantRooms) {
-        if (!have.includes(id)) {
-          return usageError(
-            io,
-            unknownHere("room", id, have, full, args.level, (l) => l.rooms.map((r) => r.id)),
-          );
-        }
-      }
-      summary = describeRooms(summary, wantRooms);
+    // pick rooms within it. Both are looked up before either narrows.
+    if (summary.ok && (wantZones || wantRooms)) {
+      if (wantZones && !(full.levels ?? [full]).some((l) => zonesOf(l).length > 0))
+        return usageError(
+          io,
+          `--zone ${wantZones[0]} was given but this plan declares no \`zone\` blocks — drop --zone`,
+        );
+      const refusal = notInView(full, summary, args.level, wantZones ?? [], wantRooms ?? []);
+      if (refusal) return usageError(io, refusal);
+      if (wantZones) summary = narrowToZones(summary, wantZones);
+      if (wantRooms) summary = describeRooms(summary, wantRooms);
       filtered = true;
     }
 

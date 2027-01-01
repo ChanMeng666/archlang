@@ -202,7 +202,7 @@ export const usesClause = (ctx: ParseCtx, node: { uses?: UseKind[] }): TailClaus
   word: "uses",
   rank: 2,
   read: (keep) => {
-    const { line } = ctx.next();
+    let { line } = ctx.next();
     const uses: UseKind[] = [];
     let t = ctx.peek();
     for (; t.type === "ident" && USE_SET.has(t.value); t = ctx.peek()) uses.push(ctx.next().value as UseKind);
@@ -215,6 +215,8 @@ export const usesClause = (ctx: ParseCtx, node: { uses?: UseKind[] }): TailClaus
     } catch (e) {
       ctx.diag((e as { diagnostic: Diagnostic }).diagnostic);
     }
+    // A wrong word wrapped onto the next line goes too, unless that line assigns or calls it.
+    if (!/equals|lparen/.test(ctx.peek(1).type)) line = t.line;
     for (
       ;
       t.line === line &&

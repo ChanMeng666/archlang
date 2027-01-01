@@ -806,7 +806,9 @@ function refusalText(
       return {
         message: `\`walls from rooms\` derives walls from rectangular or rectilinear rooms only: ${r.why}`,
         hints: [
-          `Leave the room out with \`except ${r.rooms.join(" ")}\` and draw its walls by hand${others ? "" : " in place of this statement"}.`,
+          others
+            ? `Leave the room out with \`except ${r.rooms.join(" ")}\` and draw its walls by hand.`
+            : "Draw its walls by hand in place of this statement.",
         ],
       };
     case "E_ROOMS_OVERLAP":
