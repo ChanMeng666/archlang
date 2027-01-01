@@ -30,8 +30,9 @@ export interface RoomLight {
 }
 
 export interface StoreyLight {
-  /** The storey's windows in source order, each with every room it serves, in room order. */
-  windows: readonly { el: RWindow; rooms: readonly Outlook[] }[];
+  /** The storey's windows in source order, each with every room it serves, in room order. One with `indoor`
+   *  stands between two rooms indoors and lights neither. */
+  windows: readonly { el: RWindow; rooms: readonly Outlook[]; indoor: boolean }[];
   /** The rooms lit by a glazed door or from the roof, by id; a room not in it has neither. */
   other: ReadonlyMap<string, RoomLight>;
 }
@@ -49,22 +50,23 @@ export function buildingLight(irs: readonly ResolvedPlan[], tol: number): Storey
     const facing = (w: RWindow | RDoor, id: string, onEdge: boolean): CompassLetter =>
       toCompass(openingFacing(w, onEdge ? rects.get(id)! : null, center, rects, tol), turns);
 
+    const light = otherLight(ir, rooms, rects, tol, roof[i]!);
     let segs: WallSegment[] | undefined;
     const windows = ir.elements
       .filter((e): e is RWindow => e.kind === "window")
       .map((el) => {
         // `windowServesRoom` asked of every room at once: the rooms whose edge the window is on, or,
         // on an arc edge no room touches, the one the shape gives it.
+        const indoor = light.indoorWindows.has(el);
         const { reached: touching } = roomsAtOpening(el, rects, tol);
         if (touching.length > 0 || !el.host?.arc)
-          return { el, rooms: touching.map((room) => ({ room, facing: facing(el, room, true) })) };
+          return { el, rooms: touching.map((room) => ({ room, facing: facing(el, room, true) })), indoor };
         segs ??= ir.walls.flatMap((w) => segmentsOfWall(w));
         const room = arcWindowRoom({ at: el.at, width: el.width, host: el.host }, rects, tol, segs);
-        return { el, rooms: room === null ? [] : [{ room, facing: facing(el, room, false) }] };
+        return { el, rooms: room === null ? [] : [{ room, facing: facing(el, room, false) }], indoor };
       });
 
     const other = new Map<string, RoomLight>();
-    const light = otherLight(ir, rooms, rects, tol, roof[i]!);
     for (const { id } of rooms) {
       const doors = light.glazedDoors.get(id) ?? [];
       const over = light.roofLit.get(id) ?? [];

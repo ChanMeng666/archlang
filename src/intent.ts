@@ -1283,7 +1283,8 @@ function windowOffers(
       return;
     }
     chargeSteps(l.windows.length + lit.size);
-    for (const { el, rooms: touched } of l.windows) {
+    for (const { el, rooms: touched, indoor } of l.windows) {
+      if (indoor) continue;
       chargeSteps(touched.length);
       for (const o of touched) if (looks(o.facing)) lit.get(o.room)?.windows.push(el);
     }

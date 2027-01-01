@@ -31,7 +31,7 @@ import { fmt2, fmtWritten, plainDigits, roundArea } from "../../num-format.js";
 import { deficitMm } from "../measure.js";
 import { missedDoorHints } from "../missed-doors.js";
 import type { UseKind } from "../../ast.js";
-import type { RDoor, RRoom } from "../../ir.js";
+import type { RDoor, RRoom, RWindow } from "../../ir.js";
 import { wallRoomSource } from "../../ir/side-tables.js";
 import type { LintContext, LintRule } from "../context.js";
 import { capFirst } from "../../naming.js";
@@ -141,18 +141,29 @@ export function otherLightOf(ctx: LintContext): OtherLight {
   return light;
 }
 
+const serves = (ctx: LintContext, w: RWindow, id: string): boolean =>
+  windowServesRoom(w, id, ctx.roomRects, ctx.rules.tolMm, ctx.wallSegs);
+
+/** Does window `w` light room `id`: on the room's edge, and not into another room indoors? */
+export const windowLights = (ctx: LintContext, w: RWindow, id: string): boolean =>
+  !otherLightOf(ctx).indoorWindows.has(w) && serves(ctx, w, id);
+
+/** What a room no window lights lacks: `plain`, or the window of its own that looks into another room. */
+export function lackedWindow(ctx: LintContext, r: RRoom, plain: string): string {
+  const w = ctx.windows.find((x) => otherLightOf(ctx).indoorWindows.has(x) && serves(ctx, x, r.id));
+  return w ? `no window to the outside (\`${w.id}\` looks into another room)` : plain;
+}
+
 /**
- * Does any window serve the room? The one window-attribution fact the daylight rules read
+ * Does any window light the room? The one window-attribution fact the daylight rules read
  * (`W_BEDROOM_NO_WINDOW`, `W_HABITABLE_NO_WINDOW`): {@link windowServesRoom}, a window centred
  * on the room's own perimeter, or one on an arc edge that the shape attributes to it (PS0.12) —
- * the tests `describe().windows[].room` is built from. A glazed door to the outside and a roof
+ * the tests `describe().windows[].room` is built from, and not between two rooms
+ * indoors (RM9.936). A glazed door to the outside and a roof
  * window over the room's floor count as one ({@link otherLight}).
  */
 export function roomHasWindow(ctx: LintContext, r: RRoom): boolean {
-  return (
-    ctx.windows.some((win) => windowServesRoom(win, r.id, ctx.roomRects, ctx.rules.tolMm, ctx.wallSegs)) ||
-    litOtherwise(otherLightOf(ctx), r.id)
-  );
+  return ctx.windows.some((win) => windowLights(ctx, win, r.id)) || litOtherwise(otherLightOf(ctx), r.id);
 }
 
 /**
@@ -710,7 +721,7 @@ export const perRoomRules: LintRule = {
           severity: "warning",
           code: "W_BEDROOM_NO_WINDOW",
           ...at(r),
-          message: `${capFirst(nameOf(r, "bedroom"))} has no window.`,
+          message: `${capFirst(nameOf(r, "bedroom"))} has ${lackedWindow(ctx, r, "no window")}.`,
           hints: ["Add a `window` on an exterior wall of this room."],
         });
       }
@@ -772,7 +783,8 @@ export const perRoomRules: LintRule = {
 
       // A garage too narrow to park in. Appended to the per-room sequence, never inserted.
       //
-      // The measure is the ROOM's short side, and the rule DECLINES a polygon room rather
+      // The measure is the ROOM's short side between its walls' inner faces (RM9.936), as its depth is
+      // below. The rule DECLINES a polygon or round room rather
       // than approximating one: a bounding box's short side is not a concave floor's clear
       // width, and a derived measurement taken from a shape's box instead of the shape is
       // the defect class this repository has already shipped six of. A garage is a rectangle
@@ -784,17 +796,17 @@ export const perRoomRules: LintRule = {
         // could not park in does not become sound by having no car drawn in it.
         const bays = Math.max(1, cars);
         const need = bays * CAR_BAY_WIDTH_MM;
-        const have = drawnMm(Math.min(rect.w, rect.h));
-        if (have < need) {
+        const have = roomClearShortSideMm(ctx, r);
+        if (have !== null && have < need) {
           const d = deficitMm(need, have);
           const drawn = cars === 0 ? "no car drawn, so one bay is assumed" : `${cars} car${cars === 1 ? "" : "s"}`;
           out.push({
             severity: "warning",
             code: "W_GARAGE_TOO_NARROW",
             ...at(r),
-            message: `${capFirst(nameOf(r, "garage"))} is ${d.available} mm across its short side, under the ${d.required} mm ${bays} bay${bays === 1 ? "" : "s"} need (${drawn}) — ${d.short} mm short.`,
+            message: `${capFirst(nameOf(r, "garage"))} is ${d.available} mm across its short side, between its wall faces, under the ${d.required} mm ${bays} bay${bays === 1 ? "" : "s"} need (${drawn}) — ${d.short} mm short.`,
             hints: [
-              `A parking bay wants ${CAR_BAY_WIDTH_MM} mm of clear width — body plus a door opening each side.`,
+              `A parking bay wants ${CAR_BAY_WIDTH_MM} mm of clear width — body plus a door opening each side (the drawn size runs to the wall centrelines, so add half of each wall's thickness).`,
               cars > 1
                 ? "Widen the room, or park fewer cars in it."
                 : "Widen the room, or drop the `uses garage` tag if it is not one.",

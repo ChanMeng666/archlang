@@ -31,7 +31,8 @@ schedule openings
   if (kind === "window") {
     expect(s.windows[0]!.room).toBe("a");
     expect(light().windows[0]!.rooms.map((r) => r.room)).toEqual(between);
-    expect(codes).not.toContain("W_HABITABLE_NO_WINDOW");
+    // Both rooms are indoors, so the window lights neither (RM9.936).
+    expect(codes.filter((c) => c === "W_HABITABLE_NO_WINDOW")).toHaveLength(2);
   } else {
     const connector = kind === "opening" ? s.openings[0]! : s.doors[0]!;
     expect(connector.between, src).toEqual(between);

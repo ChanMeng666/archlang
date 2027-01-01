@@ -23,7 +23,8 @@ import { an } from "../article.js";
 import { outsideConnectors } from "../../site-shared/outside-connectors.js";
 import { type AccessEdge, EXTERIOR_NODE } from "../analyze.js";
 import { accessDigraph } from "../analyze/access-graph.js";
-import { connectorConnection, faceProbe, isOnHost, onFace, thickHost } from "../analyze/connectors.js";
+import { thickHost } from "../analyze/connectors.js";
+import { aspectContactReads, indoorPane } from "../analyze/daylight.js";
 import { doorFacesBalcony } from "../analyze/storey-walk.js";
 import { dwellingReading } from "../analyze/dwelling.js";
 import { entranceCandidates, entranceInputs } from "../analyze/entrance.js";
@@ -35,7 +36,7 @@ import { DOOR_HEAD, WINDOW_HEAD, WINDOW_SILL } from "../datum.js";
 import type { Point, UseKind } from "../ast.js";
 import type { LevelSummary, SceneSummary } from "../describe.js";
 import { fixtureSpec } from "../fixtures-catalog.js";
-import { segmentsOfWall, wallFaceProbes } from "../geometry.js";
+import { segmentsOfWall } from "../geometry.js";
 import { type LatticePoint, latticeArea2, minAreaRect, minRectCost } from "../geometry/min-rect.js";
 import type { RDoor, ResolvedPlan, RFurniture, ROpening, ROutdoor, RRoofWindow, RRoom } from "../ir.js";
 import { keepStateOfIr } from "../ir/side-tables.js";
@@ -368,7 +369,7 @@ const windowEntries = (s: TasteStorey): number => s.light.windows.reduce((n, w) 
 
 /**
  * The glazing of each room (`src/analyze/storey-light.ts`), built once per storey, one unit per piece
- * and room: the windows in source order, each in every room it serves, then the glazed doors to the
+ * and room: the windows in source order but for those between two rooms indoors, each in every room it serves, then the glazed doors to the
  * outside and the roof windows over the room. A roof window over the edge rooms share lights each of
  * them, by an even share of its pane.
  */
@@ -379,8 +380,9 @@ function glazingByRoom(s: TasteStorey, work: Work): Map<string, Glazing[]> {
     if (list) list.push(g);
     else out.set(room, [g]);
   };
-  for (const { el, rooms } of s.light.windows) {
+  for (const { el, rooms, indoor } of s.light.windows) {
     work.n += Math.max(1, rooms.length);
+    if (indoor) continue;
     const area = lattice(el.width) * (lattice(el.head) - lattice(el.sill));
     const defaults = el.sill === WINDOW_SILL && el.head === WINDOW_HEAD;
     for (const { room } of rooms) add(room, { id: el.id, area, defaults });
@@ -1169,14 +1171,6 @@ const R11: TasteCriterionDef = {
 const needsAspectProbe = ({ el, rooms }: StoreyLight["windows"][number]): boolean =>
   rooms.length > 1 || (el.host?.thickness ?? 0) > 2 * DEFAULT_TOL;
 
-/** Reads outside connectorFaces' callback. roomsAtPoint walks the ring once.
- * On each thick-wall normal firstFloor tests containment (boundary and winding)
- * and can cross every exact edge, first building those edges for a straight ring. */
-function aspectContactReads(box: RoomBox, thick: boolean): number {
-  const e = box.poly?.length ?? 4;
-  return e + (thick ? 2 * (2 * e + (box.edges?.length ?? 2 * e)) : 0);
-}
-
 /** Cost and judge query the same source-ordered room index. Per face the connector
  * reads 2V + 3 plus the nearby rings. Each straight leg charges 2e for crossings
  * and at most (2e + 2)e for spans. An arc charges 5e and (4e + 2) · 2e instead.
@@ -1214,33 +1208,20 @@ function aspectRooms(s: TasteStorey, work: Work) {
   return { near: roomsByConnector(rects, DEFAULT_TOL), indoor };
 }
 
-/** A connection can fall back to two edge contacts on the SAME side of a partition.
- * Require the named rooms to hold opposite face probes, including on a courtyard wall. */
-function indoorPane(
+const indoorPaneOf = (
   el: StoreyLight["windows"][number]["el"],
   { near, indoor }: ReturnType<typeof aspectRooms>,
   work: Work,
-): boolean {
-  if (!el.host || !isOnHost(el)) return false;
-  const rects = near(el);
-  work.n += 1 + rects.size;
-  const thick = !!thickHost(el, DEFAULT_TOL);
-  for (const box of rects.values()) work.n += aspectContactReads(box, thick);
-  const { between, ambiguous } = connectorConnection(el, rects, DEFAULT_TOL, "probe", (reads) => {
-    work.n += reads;
-  });
-  if (ambiguous || between.length !== 2 || !between.every((id) => indoor.has(id))) return false;
-  const { dist, arc } = faceProbe(el, DEFAULT_TOL);
-  const { minus, plus } = wallFaceProbes(el.host, el.at, dist);
-  const holds = (id: string, point: Point) => {
-    const box = rects.get(id)!;
-    work.n += 2 * (arc && box.edges ? box.edges.length : (box.poly?.length ?? 4));
-    return onFace(point, box, !!arc);
-  };
-  const a = between[0]!;
-  const b = between[1]!;
-  return (holds(a, minus) && holds(b, plus)) || (holds(b, minus) && holds(a, plus));
-}
+): boolean =>
+  indoorPane(
+    el,
+    near,
+    (id) => indoor.has(id),
+    DEFAULT_TOL,
+    (reads) => {
+      work.n += reads;
+    },
+  );
 
 /**
  * R12 · dwelling aspect. Pool the windows and glazed doors that look outside
@@ -1301,7 +1282,7 @@ const R12: TasteCriterionDef = {
         if (outlook === undefined) continue;
         if (needsAspectProbe(window)) {
           index ??= aspectRooms(s, work);
-          if (indoorPane(el, index, work)) {
+          if (indoorPaneOf(el, index, work)) {
             indoorWindow ??= s;
             continue;
           }

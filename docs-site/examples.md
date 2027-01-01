@@ -224,7 +224,7 @@ since ground obstructs nothing, water included — and a `picket` street frontag
 stops short of the path and the drive.
 
 The garage is the other track meeting the first. `room … uses garage` classifies it and
-`W_GARAGE_TOO_NARROW` measures it (5.5 m across, against the 2.7 m one parked `car`
+`W_GARAGE_TOO_NARROW` measures it (5.2 m clear between its walls, against the 2.7 m one parked `car`
 needs), and its door is [`door garage`](/reference#door-kinds-v1-25) — the sixth kind,
 which takes no clause but its own `lift` and puts a **dashed** overhead projection inside the garage.
 Which side that is is derived rather than written: the resolver asks which face has

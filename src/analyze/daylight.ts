@@ -7,11 +7,12 @@
  * Pure and deterministic. Charge the active step meter for each glazed door credited to a room.
  */
 
-import type { RDoor, ResolvedPlan, RRoofWindow, RRoom } from "../ir.js";
+import type { RDoor, ResolvedPlan, RRoofWindow, RRoom, RWindow } from "../ir.js";
 import { chargeSteps } from "../expr.js";
 import { overlapIndex } from "../geometry/grid-index.js";
 import { openingContact } from "./connector-facts.js";
-import { connectorConnection, connectorFaces, EXTERIOR_NODE, isOnHost } from "./connectors.js";
+import { connectorConnection, connectorFaces, EXTERIOR_NODE, isOnHost, thickHost } from "./connectors.js";
+import { roomsByConnector } from "./room-index.js";
 import { isOpenAirForDaylight } from "./room-kind-checks.js";
 import { pointInRoomBox, type RoomBox, roomBox } from "./rooms.js";
 
@@ -19,6 +20,8 @@ import { pointInRoomBox, type RoomBox, roomBox } from "./rooms.js";
 export interface OtherLight {
   glazedDoors: ReadonlyMap<string, readonly RDoor[]>;
   roofLit: RoofLit;
+  /** The windows between two rooms indoors ({@link indoorPane}): they light neither. */
+  indoorWindows: ReadonlySet<RWindow>;
 }
 
 /** The roof windows that light each room of one storey, in source order; only the rooms they light. */
@@ -96,7 +99,15 @@ export function otherLight(
     openAir ??= new Set(rooms.filter(isOpenAirForDaylight).map((r) => r.id));
     return openAir.has(id);
   };
+  const indoorWindows = new Set<RWindow>();
+  let near: ReturnType<typeof roomsByConnector> | undefined;
   for (const e of ir.elements) {
+    if (e.kind === "window") {
+      near ??= roomsByConnector(roomRects, tol);
+      chargeSteps(1);
+      if (indoorPane(e, near, (id) => roomRects.has(id) && !outdoors(id), tol)) indoorWindows.add(e);
+      continue;
+    }
     if (e.kind !== "door" || e.doorKind !== "glazed_sliding") continue;
     const faces =
       e.host?.category === "partition" && isOnHost(e) ? connectorFaces(e, roomRects, undefined, tol)! : undefined;
@@ -130,7 +141,42 @@ export function otherLight(
       credit(id, e);
     }
   }
-  return { glazedDoors, roofLit };
+  return { glazedDoors, roofLit, indoorWindows };
+}
+
+/** Reads outside connectorFaces' callback. roomsAtPoint walks the ring once.
+ * On each thick-wall normal firstFloor tests containment (boundary and winding)
+ * and can cross every exact edge, first building those edges for a straight ring. */
+export function aspectContactReads(box: RoomBox, thick: boolean): number {
+  const e = box.poly?.length ?? 4;
+  return e + (thick ? 2 * (2 * e + (box.edges?.length ?? 2 * e)) : 0);
+}
+
+/**
+ * Does the window `el` stand between two rooms indoors, `isIndoor` of each? It then lights neither, as a
+ * glazed door there does not. Only where both ends are known: a window whose far side cannot be told
+ * counts. A connection can fall back to two edge contacts on the SAME side of a partition, so
+ * require the named rooms to stand at opposite faces, including on a courtyard wall. `near` gives the
+ * rooms round an opening; `pay` is told of the reads before they are made.
+ */
+export function indoorPane(
+  el: RWindow,
+  near: ReturnType<typeof roomsByConnector>,
+  isIndoor: (id: string) => boolean,
+  tol: number,
+  pay: (reads: number) => void = () => {},
+): boolean {
+  if (!el.host || !isOnHost(el)) return false;
+  const rects = near(el);
+  pay(1 + rects.size);
+  const thick = !!thickHost(el, tol);
+  for (const box of rects.values()) pay(aspectContactReads(box, thick));
+  const faces = connectorFaces(el, rects, pay, tol)!;
+  const { between, ambiguous } = connectorConnection(el, rects, tol, "probe", pay, faces);
+  if (ambiguous || between.length !== 2 || !between.every(isIndoor)) return false;
+  const on = (i: number, id: string) => faces[i]!.holders.includes(id) || faces[i]!.cover.some((c) => c.id === id);
+  const [a, b] = between as [string, string];
+  return (on(0, a) && on(1, b)) || (on(0, b) && on(1, a));
 }
 
 /** Does {@link OtherLight} light room `id`: a glazed door of its own, or a window in the roof over it? */

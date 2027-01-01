@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Behaviour change.** `W_GARAGE_TOO_NARROW` now measures a garage's width between the inner
+  faces of its walls, as it already measured the depth. It used to compare the drawn size,
+  which runs to the wall centrelines, with the 2700 mm of clear width a parked car needs.
+  A garage drawn 2800 mm wide in 200 mm walls is 2600 mm clear and is now reported.
+- **Behaviour change.** A window between two rooms indoors no longer counts as daylight, as a
+  `door glazed_sliding` there never did. `W_BEDROOM_NO_WINDOW` and `W_HABITABLE_NO_WINDOW` can
+  appear on a plan whose only window looks into another room, and name that window.
+  `W_ROOM_NOT_EQUATOR_FACING`, `suggest`, a design brief's `windows` and taste's R7 leave it out too.
+  A window onto a courtyard, terrace or balcony counts as before. `describe().windows[].room`
+  does not change. An existing plan can gain a warning and fail `lint --strict`.
 - **Behaviour change.** `lint` and design brief checks now use measured floor
   areas for rectangles, polygons, curved rooms and rooms found from walls.
   A room or total that rounds to a minimum or maximum can still miss it.

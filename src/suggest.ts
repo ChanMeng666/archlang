@@ -1289,7 +1289,7 @@ function suggestStorey(
     // ---- W_BEDROOM_NO_WINDOW: a bedroom with no window on its perimeter ----
     if (
       isBedroom(room) &&
-      !windows.some((w) => windowServesRoom(w, room.id, roomRects, tol, wallSegs)) &&
+      !windows.some((w) => !light.indoorWindows.has(w) && windowServesRoom(w, room.id, roomRects, tol, wallSegs)) &&
       !litOtherwise(light, room.id)
     ) {
       const raw: RawCandidate[] = [];

@@ -33,12 +33,11 @@
 
 import { openingContact } from "../../analyze/connector-facts.js";
 import { roomUses } from "../../analyze/room-uses.js";
-import { windowServesRoom } from "../../analyze/connector-checks.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import type { RRoom } from "../../ir.js";
 import { planCenterOfRooms, toCompass, openingFacing } from "../../site.js";
 import { siteOrientation } from "../../site-orientation.js";
-import { otherLightOf } from "./per-room.js";
+import { otherLightOf, windowLights } from "./per-room.js";
 import { siteBlock } from "../../site-block.js";
 import { northQuarterTurns } from "../../describe.js";
 import type { LintContext, LintRule } from "../context.js";
@@ -76,7 +75,9 @@ export const roomNotEquatorFacing: LintRule = {
         return (
           isHabitable(r) &&
           rect &&
-          (ctx.windows.some((w) => openingContact(w, rect, ctx.roomRects, ctx.rules.tolMm)) ||
+          (ctx.windows.some(
+            (w) => !otherLightOf(ctx).indoorWindows.has(w) && openingContact(w, rect, ctx.roomRects, ctx.rules.tolMm),
+          ) ||
             otherLightOf(ctx).glazedDoors.has(r.id))
         );
       });
@@ -95,7 +96,7 @@ export const roomNotEquatorFacing: LintRule = {
       if (!isHabitable(r)) continue;
       const rect = ctx.roomRects.get(r.id);
       if (!rect) continue;
-      const wins = ctx.windows.filter((w) => windowServesRoom(w, r.id, ctx.roomRects, ctx.rules.tolMm, ctx.wallSegs));
+      const wins = ctx.windows.filter((w) => windowLights(ctx, w, r.id));
       const doors = otherLightOf(ctx).glazedDoors.get(r.id) ?? [];
       if (wins.length + doors.length === 0) continue;
       const facings = [...wins, ...doors].map((w) =>
