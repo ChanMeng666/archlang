@@ -220,12 +220,24 @@ A `circle` and a ring drawn with two semicircles follow the same rule. Two arcs
 must overlap in angle beyond the uncertainty in their endpoints. The distance
 between their centres plus the difference in their radii must fit within the
 tolerance. This allows for a centre that shifts when an author rounds a vertex.
-An internal or external tangency alone does not count.
+Touching at a point does not count by itself. One circle just inside another is
+adjacent where they fit that sum, whether or not they also touch. At the
+default 200 mm tolerance, circles of radius 2000 and 1950 are adjacent up to
+150 mm between centres, including the 50 mm at which they touch. If they touch
+where the sum equals the tolerance exactly, they are not adjacent.
 
-A polygon can trace the curve with two or more consecutive inscribed chords.
-Each chord must span at most 7.5° and its midpoint must lie inside the rim by
-a measurable distance within tolerance. A straight tangent, even one split
-into several edges, does not follow the rim.
+A polygon can trace the curve with two or more consecutive edges. The edges must
+turn about one circle, span about 7.5° each at most, and keep every point within
+tolerance of the curve. That circle follows the rule for arcs, so the polygon can
+stand on the curve, inside it or outside it.
+
+A ring that traces the curve all the way round can have its corners rounded to
+whole millimetres. So can a shorter run that ends at each side with a longer edge
+or a corner sharper than 30°. A short run that leads smoothly into more short
+edges may need corners written more exactly. A run that bends by less than about
+1.4 mm counts only where its corners lie on the curve itself. A straight tangent
+with corners in whole millimetres, even one split into several edges, does not
+follow the rim. Coarser rounding can bend a split tangent enough to count.
 
 A door at a tangent point can still connect the rooms. It appears in
 `describe().doors[].between` and carries reachability, as it does for the

@@ -32,6 +32,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and polygonal traces. Privacy hints use this test when looking for a shared wall.
   Intent feedback now leaves open the possibility of a door where point contact was
   not measured.
+- **Behaviour change.** `describe()` now lists a round room and a polygon that follows its curve as
+  adjacent when they stay within the adjacency tolerance, not only when the polygon's corners lie on
+  the curve. A 48-sided room of radius 2100 around a circle of radius 2000 is one example. A short
+  run of facets that leads smoothly into more short edges may need corners written more exactly than
+  whole millimetres. Following a curve now counts towards the step budget of `describe()`. Two
+  circles, one just inside the other, no longer stop being adjacent at the exact distance where they
+  touch. Existing plans can gain entries in `rooms[].adjacent`. Rooms that meet only at a point are
+  still not adjacent.
 - **Behaviour change.** `W_STAIR_NO_VOID` now warns when a floor covers an escalator without an
   opening across the run. Existing plans can gain a warning and fail `lint --strict`. On a storey
   the escalator passes, if the heights of the storeys it climbs are written, the check reads only the
