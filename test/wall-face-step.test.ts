@@ -43,6 +43,16 @@ it("ends the 720 mm body at the surveyed 5 m station and keeps both host axes (#
   expect(loopArea(solid[0]!)).toBe(5000 * 720 + 4000 * 450);
 });
 
+it("keeps the published step flags and rejoins a Scene carrying only those flags", () => {
+  const walls = structuredClone(compile(plan(step)).scene!.walls!);
+  expect(walls.map((w) => w._step)).toMatchObject([{ end: true }, { start: true }]);
+  walls[0]!._step = { end: true };
+  walls[1]!._step = { start: true };
+  const rings = joinWallSet(walls, [])!.result.outline;
+  expect(rings).toHaveLength(1);
+  expect(loopArea(rings[0]!)).toBe(5000 * 720 + 4000 * 450);
+});
+
 it("holds the station through either traversal, fractional positions and two consecutive changes", () => {
   expect(drawing(step.replace("left { (0,0) (5000,0)", "right { (5000,0) (0,0)"))).toContain(outline);
   expect(drawing(step.replaceAll("5000", "5000.25"))).toContain("L 5000.25,450 L 5000.25,720");
@@ -286,27 +296,87 @@ wall partition thickness 200 face left { (1100,-2000) (1100,2000) }`,
   }
 });
 
-it("keeps the paired oblique mitre at a step through either traversal and placement", () => {
+const orientations = [
+  "",
+  "rotate 90",
+  "rotate 180",
+  "rotate 270",
+  "mirror x",
+  "rotate 90 mirror x",
+  "mirror y",
+  "rotate 270 mirror x",
+];
+
+// The two parallels at half the partition width intersect the horizontal wall faces.
+// Compare every edge, including the outer face and the short return to the step.
+function obliqueOutline(y: number, x: number) {
+  const dx = x - 5000.01;
+  const dy = 3000 - y;
+  const length = Math.hypot(dx, dy);
+  const at = (height: number, side: number) => 5000.01 + (dx * (height - y) + side * 50 * length) / dy;
+  const ring: [number, number][] = [
+    [0, 0],
+    [9000, 0],
+    [9000, 450],
+    [at(450, 1), 450],
+    [x + (50 * dy) / length, 3000 - (50 * dx) / length],
+    [x - (50 * dy) / length, 3000 + (50 * dx) / length],
+  ];
+  if (y === 360) ring.push([at(720, -1), 720]);
+  else ring.push([at(450, -1), 450], [5000, 450], [5000, 720]);
+  ring.push([0, 720]);
+  return ring;
+}
+
+it.each([
+  [360, 6000],
+  [225, 6000],
+  [360, 8100],
+])("closes the full outline when the oblique wall pairs at y=%i and ends at x=%i", (y, x) => {
   for (const pair of [step, reversedStep]) {
-    for (const transform of ["", "mirror x", "rotate 90"]) {
-      const body = pair + across("(5000.01,360) (6000,3000)");
+    for (const [i, transform] of orientations.entries()) {
+      const body = pair + across(`(5000.01,${y}) (${x},3000)`);
       const r = compile(plan(placed(body, transform)));
-      expect(r.diagnostics).toEqual([]);
-      expect(wallCorners(r.scene!.walls!)?.[0]?.[pair === step ? "end" : "start"]).toBeDefined();
-      if (!transform) expect(r.svg).toContain("L 5082.91,720 L 0,720");
-      const edges = joinWallSet(structuredClone(r.scene!.walls!), [])!.result.outline.flat();
-      // Intersect the sloping partition's leftmost edge with the underside of the thick run.
-      const x = 5000.01 + (999.99 * 360 - 50 * Math.hypot(999.99, 2640)) / 2640;
-      const tip = transform === "mirror x" ? [10000 - x, 720] : transform ? [9280, x] : [x, 720];
-      const tail = transform === "mirror x" ? [10000, 720] : transform ? [9280, 0] : [0, 720];
-      const connects = (a: number[], b: number[]) =>
-        edges.some(
-          (e) =>
-            e.t === "line" &&
-            Math.hypot(e.a.x - a[0]!, e.a.y - a[1]!) < 1e-6 &&
-            Math.hypot(e.b.x - b[0]!, e.b.y - b[1]!) < 1e-6,
+      expect(r.errors).toEqual([]);
+      if (y === 360) {
+        expect(r.diagnostics).toEqual([]);
+        if (!transform && x === 6000)
+          expect(r.svg).toContain(
+            "M 0,0 L 9000,0 L 9000,450 L 5087.57,450 L 6046.76,2982.29 L 5953.24,3017.71 L 5082.91,720 L 0,720 Z",
+          );
+      } else if (!transform) {
+        expect(r.svg).toContain(
+          "M 0,0 L 9000,0 L 9000,450 L 5134.24,450 L 6047.04,2983.05 L 5952.96,3016.95 L 5027.94,450 L 5000,450 L 5000,720 L 0,720 Z",
         );
-      expect(connects(tip, tail) || connects(tail, tip)).toBe(true);
+      }
+      for (const d of r.diagnostics) {
+        expect(d.code).toBe("W_WALL_FACE_OVERRUN");
+        const points = d.hints![0]!.match(/\([-\d.]+,[-\d.]+\)/g)!;
+        expect(points).toHaveLength(1);
+        expect(compile(plan(placed(body.replace("(5000.01,225)", points[0]!), transform))).diagnostics).toEqual([]);
+      }
+      const corners = wallCorners(r.scene!.walls!);
+      expect(y === 360 ? corners?.[0]?.[pair === step ? "end" : "start"] : corners?.[1]?.start).toBeDefined();
+      const rings = joinWallSet(structuredClone(r.scene!.walls!), [])!.result.outline;
+      expect(rings).toHaveLength(1);
+      const edges = rings[0]!;
+      const expected = obliqueOutline(y, x).map(([u, v]) => {
+        let x = i >= 4 ? -u : u;
+        let height = v;
+        for (let turn = 0; turn < i % 4; turn++) [x, height] = [-height, x];
+        return { x: x + (transform ? 10000 : 0), y: height };
+      });
+      if (i >= 4) expected.reverse();
+      const first = edges.findIndex((e) => e.t === "line" && e.a.x === expected[0]!.x && e.a.y === expected[0]!.y);
+      expect(first).toBeGreaterThanOrEqual(0);
+      expect(edges).toHaveLength(expected.length);
+      for (const [k, p] of expected.entries()) {
+        const e = edges[(first + k) % edges.length]!;
+        const q = expected[(k + 1) % expected.length]!;
+        if (e.t !== "line") throw new Error("Unexpected arc in the outline of three straight walls");
+        expect(Math.hypot(e.a.x - p.x, e.a.y - p.y)).toBeLessThan(1e-6);
+        expect(Math.hypot(e.b.x - q.x, e.b.y - q.y)).toBeLessThan(1e-6);
+      }
     }
   }
 });
@@ -354,9 +424,11 @@ it.each([false, true])("repairs the exposed end at both measured stations (rever
       expect(ds[0]!.message).toContain(360 - thickness / 2 + " mm beyond");
       const hint = ds[0]!.hints![0]!;
       expect(hint).toContain("both measured endpoints");
+      expect(hint).toContain("thinner wall");
+      expect(hint).toContain("id=thin");
       if (transform) expect(hint).toContain("component coordinates");
       const target = hint.match(/\([-\d.]+,[-\d.]+\)/g)!;
-      expect(target).toEqual([`(${4640 + thickness / 2},0)`]);
+      expect(target).toEqual(["(4999.99,0)"]);
       const fixed = src.replaceAll("(5000,0)", target[0]!);
       expect(compile(fixed).diagnostics).toEqual([]);
     }
@@ -410,5 +482,65 @@ level 1 { place part() as b at (20000,0) mirror x }`);
     const point = d.hints![0]!.match(/\([-\d.]+,[-\d.]+\)/g)!;
     expect(point).toEqual(["(7450,4950)"]);
     expect(run(point[0]!).diagnostics).toEqual([]);
+  }
+});
+
+it("does not warn for equality or a projection within coordinate precision at 8000.2", () => {
+  for (const transform of orientations) {
+    for (const t of [720, 719.999998, 719.999996]) {
+      const body = (step + across(through, t)).replaceAll("5000", "8000.2");
+      const ds = compile(plan(placed(body, transform))).diagnostics;
+      expect(ds.map((d) => d.code)).toEqual(t === 719.999996 ? ["W_WALL_FACE_OVERRUN"] : []);
+      if (t === 719.999996) {
+        const target = ds[0]!.hints![0]!.match(/\([-\d.]+,[-\d.]+\)/g)!;
+        expect(target).toHaveLength(1);
+        expect(compile(plan(placed(body.replaceAll("(8000.2,0)", target[0]!), transform))).diagnostics).toEqual([]);
+      }
+    }
+  }
+});
+
+it("moves the shared station one grid step and identifies the thinner run in either order", () => {
+  for (const grid of [0.000001, 1, 2.5, 5]) {
+    const src = plan(
+      `grid ${grid}\n${step.split("\n").reverse().join("\n")}${across(through)}`.replace("id=thin ", "id=shorter "),
+    );
+    const ds = compile(src).diagnostics;
+    expect(ds).toMatchObject([overrun310]);
+    const hint = ds[0]!.hints![0]!;
+    expect(hint).toContain("id=shorter");
+    const target = hint.match(/\([-\d.]+,[-\d.]+\)/g)!;
+    expect(target).toEqual([`(${5000 - (grid === 0.000001 ? 0.000002 : grid)},0)`]);
+    expect(compile(src.replaceAll("(5000,0)", target[0]!)).diagnostics).toEqual([]);
+  }
+});
+
+it("limits the mitre to its own placement when the thin wall comes first", () => {
+  const pair = step.split("\n").reverse().join("\n").replace("left { (5000,0) (9000,0)", "right { (9000,0) (5000,0)");
+  const src = plan(`component wing() { ${pair} }
+place wing() as a at (0,0)
+place wing() as b at (10000,0)
+wall partition thickness 100 { (5000.01,360) (6000,3000) }`);
+  const r = compile(src);
+  expect(r.diagnostics).toEqual([]);
+  const rings = joinWallSet(JSON.parse(JSON.stringify(r.scene!.walls!)), [])!.result.outline;
+  expect(rings).toHaveLength(2);
+  expect(rings.map(loopArea)).toContain(5000 * 720 + 4000 * 450);
+  expect(rings.flat().some((e) => e.t === "line" && e.a.x === 0 && e.a.y === 0 && e.b.x === 9000 && e.b.y === 0)).toBe(
+    true,
+  );
+});
+
+it("identifies an unnamed thinner continuation by width without quoting an arbitrary binding", () => {
+  for (const name of ["", "id=" + "x".repeat(60000) + " "]) {
+    const src = plan(step.replace("id=thin ", name) + across(through));
+    const ds = compile(src).diagnostics;
+    expect(ds).toMatchObject([overrun310]);
+    const hint = ds[0]!.hints![0]!;
+    expect(hint).toContain("thinner wall (450 mm)");
+    expect(hint.length).toBeLessThan(200);
+    const target = hint.match(/\([-\d.]+,[-\d.]+\)/g)!;
+    expect(target).toEqual(["(4999.99,0)"]);
+    expect(compile(src.replaceAll("(5000,0)", target[0]!)).diagnostics).toEqual([]);
   }
 });
