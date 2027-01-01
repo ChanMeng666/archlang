@@ -13,7 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - When two straight `face` walls meet flush at a change of thickness, the step now falls at the
   written point (#2613). For a 720 mm wall followed by a 450 mm wall at 5 m, the thick part
-  ends at 5 m, even with a return or partition just beyond the step. `W_WALL_FACE_OVERRUN`
+  ends at 5 m, even with a return or partition just beyond the step. If another wall crosses or
+  ends exactly at that point, the thick part can still run past it, as in 1.87.0. `W_WALL_FACE_OVERRUN`
   now suggests endpoint coordinates and identifies coordinates local to a placed component.
 - **Behaviour change.** If you moved **both** measured endpoints back to 4640 mm to put the
   720-to-450 mm step at 5000 mm in 1.87.0, the step now falls at 4640 mm. The wall area
@@ -25,7 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Behaviour change for doors, windows and cased openings placed by room.** If a wall stops at
   an `open between` boundary and only a wall marked `status demolish` continues past it, a plan with
   a jamb too close to that end used to compile and now fails with `E_OPENING_NIB`. Use the position
-  given in the hint.
+  given in the hint. If none fits, make the opening narrower or move it to another wall.
 - After `allow` in a furniture clearance, the editor suggests furniture kinds and omits families
   already allowed in that zone. Choosing a kind just before `within` keeps the limit.
   The Plan JSON schema describes custom kinds, gives examples and names the words the compiler rejects.
@@ -38,8 +39,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and without `--dry-run`, even on a file with invalid UTF-8. A malformed `--refactor` now exits 3
   before checking the input, which previously gave exit 4 for a stale `--expected-hash`, exit 1
   for a missing file or exit 2 for invalid UTF-8 on a write.
-- `transform --scale` now lists top-level functions and `let` declarations inside top-level
-  `zone` blocks when it rewrites their numbers. The scaled source stays the same.
+- `transform --scale` now includes top-level functions and `let` declarations inside top-level
+  `zone` blocks in all its lists: scaled, left as written, following the scale and unread.
+  The scaled source stays the same.
 - Embedded drawings load less JavaScript up front. The player downloads support for dormers and measurements
   to door or window jambs when a plan needs it.
 - A search result or a shared link for archlang.uk or the playground now says what ArchLang does for you, in the

@@ -26,7 +26,7 @@ are documented here. The format is based on
 - The line in the stores opens with the same sentence as the ArchLang home page.
 - Includes the changes of `@chanmeng666/archlang` 1.88.0. Two straight `face` walls that meet flush now change
   thickness at the written point, a wall marked `status demolish` no longer blocks a door or window, and the
-  warnings about clear space name a distance that is enough in one move.
+  warnings about clear space round the suggested move up to whole grid steps.
 
 ## [0.73.0] - 2027-01-01
 
