@@ -51,7 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   while there is clear paper beside them. A number of a `dims auto` chain changes row or slides
   within its own span, and stays nearest its own line; a thickness figure moves along its wall, across
   it or to the nearest wall of its thickness, never onto a dimension line; and a tag from
-  `schedule openings` moves to the clear place nearest its opening, and no other opening, off numbers,
+  `schedule openings` moves to the clear place nearest its opening, and never nearer another of its kind, off numbers,
   room names and other tags. The number of a `dim` you wrote never moves. Where the search ends with no
   clear place the text stays, and `W_ANNOTATION_OVERLAP` now reports it with a way out; `expect`
   accepts that warning on a door, a window or a wall too. A drawing where none of them touched is

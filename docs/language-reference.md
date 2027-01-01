@@ -4909,10 +4909,11 @@ statements are written in:
    The number of a `dim` you wrote never moves.
 2. A wall-thickness figure over a number or a wall moves along its wall, then to the wall's other
    side, then to the nearest other straight wall of that thickness, never onto a dimension or axis
-   line. Where it has no such place, the chain number under it moves instead.
+   line. Where it has no such place, a chain number under it moves instead.
 3. A tag over a number, a room's name or another tag moves to the clear place nearest its opening,
-   never with a wall between the two or nearer another opening. Tags over one another are set out afresh with every tag of
-   the same walls.
+   never with a wall between the two or nearer another opening. For want of such a place, a window's tag may stand
+   nearer a door and a door's nearer a window; failing that, a chain number under it moves instead.
+   Tags over one another are set out afresh with every tag of the same walls.
 
 Each goes only to a place clear of everything drawn. The drawing does not outgrow its paper for
 it. A text the search finds no such place for stays where it was, and

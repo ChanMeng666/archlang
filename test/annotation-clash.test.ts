@@ -3,7 +3,9 @@
  * another. Everything is measured on the boxes the sheet draws, with this file's own boxes and its own
  * separating-axis test, never with the ones `src/annotation-settle.ts` places by.
  */
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { makeNodeWorld } from "../src/cli/io.js";
 import { compile, lint } from "../src/index.js";
 
 type P = { x: number; y: number };
@@ -527,6 +529,21 @@ describe("numbers and tags are not printed over one another (RM9.713)", () => {
           expect(far[i]!, `${t.text} in ${src}`).toBeLessThanOrEqual(Math.min(...far) + 0.01);
         });
       }
+  });
+
+  it("a tag with nowhere else to go stands by a door, never nearer another window", () => {
+    // The window's tag is over the 1600 of the chain, and a wide door stands on either side.
+    const world = makeNodeWorld("examples/showcase");
+    const src = readFileSync("examples/showcase/drafting-sheets.arch", "utf8");
+    const end = src.lastIndexOf("}");
+    const sized = `${src.slice(0, end)}\n  schedule openings sizes\n${src.slice(end)}`;
+    expect(lint(sized, { world }).filter((d) => d.code === "W_ANNOTATION_OVERLAP")).toEqual([]);
+    const tag = compile(sized, { world }).scene!.nodes.find((n) => n.prim.t === "text" && n.prim.value === "W09 160")!;
+    const { at } = tag.prim as { at: P };
+    // Its own window and the two nearest it, read off the walls they stand in.
+    const own = toSegment(at, { x: 9500, y: 7800 }, { x: 11_100, y: 7800 });
+    expect(toSegment(at, { x: 6900, y: 7800 }, { x: 8100, y: 7800 })).toBeGreaterThan(own);
+    expect(toSegment(at, { x: 14_200, y: 6450 }, { x: 14_200, y: 7350 })).toBeGreaterThan(own);
   });
 
   it("a written `dim` in a chain number's very place stays, and the chain number moves", () => {

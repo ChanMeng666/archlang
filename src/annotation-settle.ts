@@ -16,9 +16,9 @@
  *  2. a **wall-thickness figure**, off a number or a wall: along its wall, then to the wall's other
  *     side, then to another straight wall of that thickness on the same axis, the nearest first. Never
  *     onto a dimension or axis line: the band of a facade's chain is the chain's. Left with no place, it stays, and a chain number under it
- *     moves instead;
+ *     moves instead, as under a tag;
  *  3. an **opening tag**, off a number, a room's or ground surface's name or another tag: to the clear
- *     place nearest its opening, never with a wall between the two or nearer another opening. Tags printed over one another are set
+ *     place nearest its opening, never with a wall between the two or nearer another opening (one of the other kind, only for want of a better place). Tags printed over one another are set
  *     out afresh with every tag of the same walls, in the order their openings stand.
  *
  * Room names do not move here: their own passes are done. Nor does the number of a `dim` the author wrote. Ties go by position, never by the order the
@@ -367,6 +367,8 @@ interface Try {
   air?: readonly Point[];
   /** What must be clear there of a symbol or a name: the whole font size, as the lint reads a number on one. */
   body?: readonly Point[];
+  /** Would it read as something else's there? Asked only of a clear place: it costs more than the rest. */
+  astray?: () => boolean;
   take: () => void;
 }
 
@@ -412,11 +414,11 @@ function* chainPlaces(s: Settling, t: Item): Generator<Try> {
         const own = (ROW + k * ROW_STEP) * sizes.dimFont;
         const foot = translated(mid, run, slide);
         const textAt = translated(foot, n, side * own);
-        // Behind a wall, or nearer another line along it, a number reads as something else's.
-        if (s.sheet.walled(foot, textAt, t) || s.sheet.outdone(textAt, own, t, rival)) continue;
         const moved: RDim = { ...dm, textAt };
         const prim = dimTextPrim(moved, sizes, s.mm);
         yield {
+          // Behind a wall, or nearer another line along it, a number reads as something else's.
+          astray: () => s.sheet.walled(foot, textAt, t) || s.sheet.outdone(textAt, own, t, rival),
           ring: numberRing(prim),
           air: numberRing(prim, AIR),
           body: textBox(prim).rect,
@@ -534,27 +536,34 @@ function* tagPlaces(s: Settling, t: Item): Generator<Try> {
   s.sheet.pay(places.length);
   // A tie goes by position, so neither the way the wall is written nor the old place counts.
   places.sort((p, q) => p.d - q.d || coarse(p.at.y - q.at.y) || coarse(p.at.x - q.at.x));
-  for (const p of places) {
-    const by = sub(p.at, was);
-    if (s.sheet.walled(p.face, p.at, t)) continue;
-    // Nearer another opening, a tag reads as that one's.
-    const own = distPointToSegment(p.at, jamb, other);
-    if (s.sheet.outdone(p.at, own, t, (i) => i.kind === "opening" && i.opening !== o)) continue;
-    yield {
-      ring: shiftRing(t.ring, by),
-      take: () => {
-        const f = frame.prim;
-        const prim: ScenePrim =
-          f.t === "circle"
-            ? { ...f, center: p.at }
-            : f.t === "polygon"
-              ? { ...f, pts: f.pts.map((v) => add(v, by)) }
-              : f;
-        s.nodes[t.at] = { ...frame, prim };
-        s.nodes[t.at + 1] = { ...text, prim: { ...(text.prim as TextPrim), at: p.at } };
-      },
-    };
-  }
+  for (const strict of [true, false])
+    for (const p of places) {
+      const by = sub(p.at, was);
+      yield {
+        // Behind a wall, or nearer another opening, a tag reads as that one's. With no other place it may stand by one of
+        // another kind: a door's tag and a window's differ in letter and frame.
+        astray: () =>
+          s.sheet.walled(p.face, p.at, t) ||
+          s.sheet.outdone(
+            p.at,
+            distPointToSegment(p.at, jamb, other),
+            t,
+            (i) => i.kind === "opening" && i.opening !== o && (strict || i.opening!.kind === o.kind),
+          ),
+        ring: shiftRing(t.ring, by),
+        take: () => {
+          const f = frame.prim;
+          const prim: ScenePrim =
+            f.t === "circle"
+              ? { ...f, center: p.at }
+              : f.t === "polygon"
+                ? { ...f, pts: f.pts.map((v) => add(v, by)) }
+                : f;
+          s.nodes[t.at] = { ...frame, prim };
+          s.nodes[t.at + 1] = { ...text, prim: { ...(text.prim as TextPrim), at: p.at } };
+        },
+      };
+    }
 }
 
 /**
@@ -591,7 +600,7 @@ export function settleAnnotations(
   const place = (t: Item, within?: Box): boolean => {
     const places = t.kind === "chain" ? chainPlaces : t.kind === "thickness" ? thicknessPlaces : tagPlaces;
     for (const p of places(s, t)) {
-      const ok = sheet.clear(t, p, within);
+      const ok = sheet.clear(t, p, within) && !p.astray?.();
       if (sheet.spent) return false;
       if (!ok) continue;
       p.take();
@@ -633,9 +642,8 @@ export function settleAnnotations(
       }
       let over = sheet.under(t);
       if (over.length > 0 && !place(t, within)) {
-        // Between two chains a figure has nowhere to go; a chain number under it may.
-        if (t.kind === "thickness")
-          for (const o of over) if (o.kind === "chain" && place(o, within)) over = sheet.under(t);
+        // Between two chains a figure or a tag has nowhere to go; a chain number under it may.
+        if (t.kind !== "chain") for (const o of over) if (o.kind === "chain" && place(o, within)) over = sheet.under(t);
         left ||= over.length > 0;
       }
       if (sheet.spent) return false;
