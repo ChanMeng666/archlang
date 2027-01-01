@@ -11,7 +11,8 @@
  * The one with the least freedom goes first, and a later kind makes room for an earlier one:
  *
  *  1. a **chain number**, off another number: the shortest span first. It changes row, the nearest to
- *     its dimension line first, and slides only so far that its centre stays over its own span;
+ *     its dimension line first, and slides only so far that its centre stays over its own span, never with
+ *     a wall or another dimension line between it and its own;
  *  2. a **wall-thickness figure**, off a number or a wall: along its wall, then to the wall's other
  *     side, then to another straight wall of that thickness on the same axis; where every such place
  *     crosses a dimension or axis line, the first that crosses nothing else;
@@ -145,8 +146,9 @@ class Sheet {
     readonly nodes: readonly SceneNode[],
     dims: readonly RDim[],
     readonly sizes: RenderSizes,
+    times = 1,
   ) {
-    this.budget = MAX_SETTLE_WORK / (ir._storeyCount ?? 1);
+    this.budget = (times * MAX_SETTLE_WORK) / (ir._storeyCount ?? 1);
     const { mm } = sheetText(ir.sheetText?.entries);
     const auto = new Map(dims.map((dm) => [keyOf(dimTextPrim(dm, sizes, mm)), dm]));
     const { doors, windows } = ir.openingSchedule ? taggable(ir.elements) : { doors: [], windows: [] };
@@ -266,9 +268,16 @@ class Sheet {
     this.grid.insert(item.box, item);
   }
 
-  /** Does a wall stand between `a` and `b`? */
-  walled(a: Point, b: Point, self: Item): boolean {
+  /** Does a wall stand between `a` and `b`, or, given `run`, a dimension or axis line along it? */
+  walled(a: Point, b: Point, self: Item, run?: Point): boolean {
     return this.near(boxOf([a, b]), self).some((o) => {
+      if (run && o.datum) {
+        const [p, q] = [o.ring[0]!, o.ring[1]!];
+        // Parallel to the run, and crossed between the two.
+        const level = Math.abs(run.x) > Math.abs(run.y) ? "x" : "y";
+        const side = level === "x" ? "y" : "x";
+        return p[side] === q[side] && p[level] !== q[level] && (p[side] - a[side]) * (p[side] - b[side]) < 0;
+      }
       if (o.kind !== "wall") return false;
       this.pay(o.ring.length);
       return segmentEntersRing(a, b, o.ring);
@@ -304,7 +313,8 @@ export function annotationClashes(
   dims: readonly RDim[],
   sizes: RenderSizes,
 ): Clash[] | null {
-  const sheet = new Sheet(ir, nodes, dims, sizes);
+  // Twice the drawing's count, so a storey it could still read through is one the lint can too.
+  const sheet = new Sheet(ir, nodes, dims, sizes, 2);
   if (!sheet.index()) return null;
   const out: Clash[] = [];
   for (const text of movers(sheet)) {
@@ -351,6 +361,9 @@ function* chainPlaces(s: Settling, t: Item): Generator<Try> {
     for (let k = 0; k <= ROWS; k++)
       for (const side of [home, -home]) {
         const textAt = translated(translated(mid, n, side * (ROW + k * ROW_STEP) * sizes.dimFont), run, slide);
+        // A wall or another chain's line between a number and its own line gives it to the wrong one.
+        const from = translated(mid, n, side * 0.1 * sizes.dimFont);
+        if (s.sheet.walled(from, pointAt(from.x + textAt.x - mid.x, from.y + textAt.y - mid.y), t, run)) continue;
         const moved: RDim = { ...dm, textAt };
         const prim = dimTextPrim(moved, sizes, s.mm);
         yield {

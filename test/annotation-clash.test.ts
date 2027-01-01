@@ -379,4 +379,20 @@ describe("numbers and tags are not printed over one another (RM9.713)", () => {
     expect(figures(src.replace(" dims auto walls\n", ""))).toEqual([]);
     expect(figures(src.replace(crossing, "").replace(more, ""))).toEqual([]);
   });
+
+  it("a chain number never leaves its own line for the far side of a wall", () => {
+    // The written `dim`s take the chain's own row, and inside the shell there is clear floor.
+    const src = `plan "A" {
+  dims auto all
+  wall id=shell exterior thickness 200 { (0,0) (7000,0) (7000,6000) (0,6000) close }
+  window at (2000,0) width 1500 wall shell
+  window at (5500,0) width 1200 wall shell
+  dim (4000,-100)->(0,-100) offset 250 text "4500"
+  dim (7000,-100)->(4000,-100) offset 250 text "3000"
+}`;
+    const spans = marks(src).filter((m) => m.text === "1500" || m.text === "1200");
+    expect(spans.length).toBeGreaterThan(0);
+    const inside = spans.filter((m) => m.ring.every((p) => p.y > 0 && p.y < 6000 && p.x > 0 && p.x < 7000));
+    expect(inside).toEqual([]);
+  });
 });

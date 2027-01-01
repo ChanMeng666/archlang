@@ -18,7 +18,7 @@ import type { CompileOptions, CompileResult } from "./types.js";
 const cache = new Map<string, CompileResult>();
 const CACHE_MAX = 64;
 
-// Only an unannotated indoor drawing without a table can omit the renderers. A missing
+// Only an unannotated indoor drawing with no table and no `dims auto` can omit the renderers. A missing
 // dependency must not turn a partial drawing into a result or a memo hit.
 function unavailable(): never {
   throw new Error("compileDrawing requires the sheet renderers for this plan");
