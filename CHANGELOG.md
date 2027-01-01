@@ -36,6 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   extend the partition to meet the thinner wall.
 - Embedded drawings load less JavaScript up front. The player downloads support for dormers and measurements
   to door or window jambs when a plan needs it.
+- In the repository only: the net area, repair, lint hint and finish tests reuse repeated
+  calculations while keeping the same examples and assertions.
 
 ### Fixed
 

@@ -107,15 +107,21 @@ function* measure(room: RRoom, walls: readonly RWall[]): Generator<void, OracleR
 
   let covered = 0;
   let bound = 0;
-  const visit = (x: number, y: number, s: number, depth: number): void => {
-    const c = covers({ x: x + s / 2, y: y + s / 2 });
-    const corners = [
-      covers({ x, y }),
-      covers({ x: x + s, y }),
-      covers({ x, y: y + s }),
-      covers({ x: x + s, y: y + s }),
-    ];
-    if (corners.every((k) => k === c)) {
+  const visit = (
+    x: number,
+    y: number,
+    s: number,
+    depth: number,
+    nw = covers({ x, y }),
+    ne = covers({ x: x + s, y }),
+    sw = covers({ x, y: y + s }),
+    se = covers({ x: x + s, y: y + s }),
+  ): void => {
+    const h = s / 2;
+    const mx = x + h;
+    const my = y + h;
+    const c = covers({ x: mx, y: my });
+    if (nw === c && ne === c && sw === c && se === c) {
       if (c) covered += s * s;
       return;
     }
@@ -124,11 +130,18 @@ function* measure(room: RRoom, walls: readonly RWall[]): Generator<void, OracleR
       bound += s * s;
       return;
     }
-    const h = s / 2;
-    visit(x, y, h, depth + 1);
-    visit(x + h, y, h, depth + 1);
-    visit(x, y + h, h, depth + 1);
-    visit(x + h, y + h, h, depth + 1);
+    // Siblings share their edge midpoints and the parent centre. Two half steps can round
+    // differently from one full step, so inherit outer corners only at identical coordinates.
+    const sameX = mx + h === x + s;
+    const sameY = my + h === y + s;
+    const top = covers({ x: mx, y });
+    const left = covers({ x, y: my });
+    const right = covers({ x: mx + h, y: my });
+    const bottom = covers({ x: mx, y: my + h });
+    visit(x, y, h, depth + 1, nw, top, left, c);
+    visit(mx, y, h, depth + 1, top, sameX ? ne : undefined, c, right);
+    visit(x, my, h, depth + 1, left, c, sameY ? sw : undefined, bottom);
+    visit(mx, my, h, depth + 1, c, right, bottom, sameX && sameY ? se : undefined);
   };
   const done = new Set<string>();
   for (const b of boxes) {
