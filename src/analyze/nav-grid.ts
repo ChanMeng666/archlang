@@ -2344,11 +2344,8 @@ function cellsAlong(g: NavGrid, a: Point, b: Point): number[] {
   for (let iy = Math.max(0, top); iy <= Math.min(g.ny - 1, end); iy++) {
     // The stretch of the segment in this row of cells.
     const [lo, hi] = [g.minY + iy * g.cell, g.minY + (iy + 1) * g.cell];
-    const ts = a.y === b.y ? [0, 1] : [(lo - a.y) / (b.y - a.y), (hi - a.y) / (b.y - a.y)];
-    const [t0, t1] = [
-      Math.max(0, Math.min(...(ts as [number, number]))),
-      Math.min(1, Math.max(...(ts as [number, number]))),
-    ];
+    const [ta, tb] = a.y === b.y ? [0, 1] : [(lo - a.y) / (b.y - a.y), (hi - a.y) / (b.y - a.y)];
+    const [t0, t1] = [Math.max(0, Math.min(ta!, tb!)), Math.min(1, Math.max(ta!, tb!))];
     if (t0 >= t1) continue;
     const xs = [at(a.x, b.x, t0), at(a.x, b.x, t1)].sort((p, q) => p - q) as [number, number];
     const [x0] = axisCells(xs[0] - g.minX, g.cell, g.nx);
@@ -2375,7 +2372,6 @@ function pastGap(
   const n = outOf(held, x);
   const beyond = (p: Point): number => (p.x - mid.x) * n.x + (p.y - mid.y) * n.y;
   const round = 1 + Math.ceil(bodyRadius / g.cell);
-  if (!pay((2 * round + 2) ** 2)) return null;
   const isFloor = (k: number): boolean => g.roomIdx[k] === ri && !g.opened?.[k] && !!(g.free[k] || g.floorEroded?.[k]);
   // On the near side of the gap, and in the thickness of the wall between the jambs, no floor is asked for.
   const open = (k: number): boolean => {
