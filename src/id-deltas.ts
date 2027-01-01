@@ -178,6 +178,8 @@ export function idWritten(e: ResolvedElement | RWall, index: StatementIndex | un
 interface CallKey {
   path: number;
   statement: number;
+  /** The path agrees only after a numeric argument or list entry was corrected. */
+  corrected: boolean;
 }
 export type FurnitureCalls = ReadonlyMap<RFurniture, CallKey | null | "budget">;
 
@@ -405,6 +407,7 @@ export function furnitureCalls(a: Draft, b: Draft, before: BindingSide, after: B
           if (!at?.node) continue;
           let path = 0;
           let bare = false;
+          let corrected = false;
           let known = true;
           for (const frame of trace.expansion(at)) {
             if ("call" in frame) {
@@ -412,7 +415,9 @@ export function furnitureCalls(a: Draft, b: Draft, before: BindingSide, after: B
               const { call, file } = frame;
               chargeSteps(1 + (file?.length ?? 0));
               const context = contexts.get(call);
-              const key = (side === b ? edits.calls.get(call) : undefined) ?? site(call);
+              const correction = side === b ? edits.calls.get(call) : undefined;
+              if (correction !== undefined) corrected = true;
+              const key = correction ?? site(call);
               const reads = inputs(trace, frame);
               if (context == null || reads === null) known = false;
               path = intern(JSON.stringify([path, context, key, file, reads]));
@@ -429,7 +434,9 @@ export function furnitureCalls(a: Draft, b: Draft, before: BindingSide, after: B
               }
               chargeSteps(1 + name.length + (item.t === "str" ? item.v.length : 0));
               const edit = side === b && list ? edits.lists.get(list) : undefined;
-              const value = edit && edit.to === item.v ? edit.from : item.v;
+              const correction = edit && edit.to === item.v ? edit.from : undefined;
+              if (correction !== undefined) corrected = true;
+              const value = correction ?? item.v;
               path = intern(JSON.stringify([path, name, value]));
             }
           }
@@ -438,7 +445,7 @@ export function furnitureCalls(a: Draft, b: Draft, before: BindingSide, after: B
           const context = contexts.get(at.node);
           const reads = inputs(trace, at);
           path = intern(JSON.stringify([level, path, f._file, context, reads]));
-          out.set(f, known && context != null && reads !== null ? { path, statement: site(at.node) } : null);
+          out.set(f, known && context != null && reads !== null ? { path, statement: site(at.node), corrected } : null);
         }
       }
       return out;
@@ -536,9 +543,9 @@ function furnitureLoops(plan: PlanNode | undefined, keys: Map<string, number>) {
  * added or removed. Only the private fingerprint maps change. The evidence, strongest first, within one
  * instance and category:
  *
- * 1. **Bare calls.** Match a unique statement within the call first, then a single
- *    remaining pair with compatible labels in that call. Never pass an unpaired
- *    expansion to the positional or last-piece heuristics below.
+ * 1. **Bare calls.** A retained call and statement have priority. A numeric correction
+ *    or a single remaining pair with compatible labels must yield to equal pieces.
+ *    Never pass an unpaired expansion to the positional or last-piece heuristics below.
  * 2. **The statement.** A single matching site on each side gives expansion order, so a
  *    parameter that moves a whole row moves every piece of it, even by its own pitch. When one
  *    statement in a loop makes another number of them, the first ones pair. Not when the pieces of
@@ -691,6 +698,12 @@ export function pairFurniture(A: FurnitureSide, B: FurnitureSide, cached?: LoopS
   const uncertain = new Set<RFurniture>();
   for (const group of groups.values()) {
     let g = group;
+    // Distinguish equal headers by their local definitions first. A definition
+    // can itself be edited, so retry the remaining sites by header alone.
+    if (!("signal" in loops)) {
+      pairStatements(g, "bindings");
+      pairStatements(free(g), "header");
+    }
     // Group by the actual call before consulting geometry. Two occupants can have
     // exchanged places, or the survivor can now stand exactly where the other stood.
     const called = g.a.some((f) => callOf(A, f) !== undefined) || g.b.some((f) => callOf(B, f) !== undefined);
@@ -704,22 +717,29 @@ export function pairFurniture(A: FurnitureSide, B: FurnitureSide, cached?: LoopS
           return true;
         });
       const calls = { a: fromCalls(A, g.a), b: fromCalls(B, g.b) };
-      for (const [a, b] of uniquePairs(calls, (f) => {
+      const matches = uniquePairs(calls, (f) => {
         const key = paths.get(f)!;
         return `${key.path}:${key.statement}`;
-      })) {
-        if (!a._idAuthored || !b._idAuthored) pair(a, b);
-      }
-      // An edit of the definition itself (e.g. a new width) can still leave
-      // exactly one piece of this kind in the same call on both sides.
+      });
+      for (const [a, b] of matches) if (!paths.get(b)!.corrected && (!a._idAuthored || !b._idAuthored)) pair(a, b);
+
+      // Only a retained call and statement can beat an identical piece elsewhere.
+      // Snapshot both sides before any inference, so the order of candidates cannot
+      // hide an equal piece from another candidate.
+      const remaining = free(g);
+      const before = new Set(remaining.a.map((f) => A.fp.get(f.id)!));
+      const after = new Set(remaining.b.map((f) => B.fp.get(f.id)!));
+      const infer = (a: RFurniture, b: RFurniture) => {
+        if (a._idAuthored && b._idAuthored) return;
+        const x = A.fp.get(a.id)!;
+        const y = B.fp.get(b.id)!;
+        if (x !== y && (after.has(x) || before.has(y))) return;
+        pair(a, b);
+      };
+      for (const [a, b] of matches) if (paths.get(b)!.corrected) infer(a, b);
+      // An edit of the definition itself can leave a single compatible pair.
       for (const [a, b] of uniquePairs(free(calls), (f) => String(paths.get(f)!.path)))
-        if ((!a._idAuthored || !b._idAuthored) && compatible(a, b)) pair(a, b);
-    }
-    // Distinguish equal headers by their local definitions first. A definition
-    // can itself be edited, so retry the remaining sites by header alone.
-    if (!("signal" in loops)) {
-      pairStatements(g, "bindings");
-      pairStatements(free(g), "header");
+        if (compatible(a, b)) infer(a, b);
     }
     let left = free(g);
     pairEqual(left.a, left.b);

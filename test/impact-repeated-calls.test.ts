@@ -214,7 +214,36 @@ const shadowed = (d: number) =>
   plan("let X = [" + d + ",5000]\nlet a = X[0]\nlet D = " + d + "\nif true { let a = 5000\nwing(a+D) }");
 
 const selectedTurn = (k: number) => plan("let K = " + k + "\nfor k in 0..2 { if k == K { wing(k*3000) } }");
+const standalone = "furniture bed at (5000,0) size 1500x2000";
 const comparisons = [
+  {
+    name: "same bed in a zone beside a new call",
+    a: plan("wing(5000)"),
+    b: plan("zone west { wing(5000) }\nwing(5200)"),
+    extra: 2,
+    held: 1,
+  },
+  {
+    name: "list correction beside a call at the original position",
+    a: items(5000),
+    b: plan("let XS = [0,5200]\nfor x in XS { wing(x) }\nwing(5000)"),
+    extra: 2,
+    held: 2,
+  },
+  {
+    name: "definition edit beside an identical standalone bed",
+    a: plan("wing(5000)"),
+    b: plan("wing(5000)\n" + standalone, 5000, wing.replace("(x,0)", "(x+200,0)")),
+    extra: 1,
+    held: 1,
+  },
+  {
+    name: "retained call despite an identical standalone bed",
+    a: plan("wing(w)"),
+    b: plan("wing(w)\n" + standalone, 5200),
+    moved: [1],
+    extra: 2,
+  },
   { name: "another for iteration", a: selectedTurn(0), b: selectedTurn(1) },
   { name: "changed selector", a: selected(0), b: selected(1) },
   { name: "index forwarded through a parameter", a: forwarded([0, 5000]), b: forwarded([5200]) },
@@ -236,13 +265,16 @@ const comparisons = [
 ];
 
 for (const reverse of [false, true]) {
-  it.each(comparisons)("compares $name " + (reverse ? "backward" : "forward"), ({ a, b, moved, held, deleted }) => {
-    const expected = moved
-      ? moved.map((n) => row("bed_" + n, "moved", reverse ? left : right))
-      : [uncertain("bed_1", "added"), uncertain("bed_1", "removed")];
-    if (deleted) expected.push(uncertain("bed_2", reverse ? "added" : "removed"));
-    check(reverse ? b : a, reverse ? a : b, expected, held);
-  });
+  it.each(comparisons)(
+    "compares $name " + (reverse ? "backward" : "forward"),
+    ({ a, b, moved, held, deleted, extra }) => {
+      const expected = (moved ?? []).map((n) => row("bed_" + n, "moved", reverse ? left : right));
+      if (extra) expected.push(row("bed_" + extra, reverse ? "removed" : "added"));
+      if (!moved && !extra) expected.push(uncertain("bed_1", "added"), uncertain("bed_1", "removed"));
+      if (deleted) expected.push(uncertain("bed_2", reverse ? "added" : "removed"));
+      check(reverse ? b : a, reverse ? a : b, expected, held);
+    },
+  );
 }
 
 it("explains bounded work for calls and still compares the ordinary furniture", () => {
