@@ -1979,6 +1979,10 @@ function buildChanges(
   /** The row of an element that stands where it stood and is put there by another rule (RM9.917). */
   const ruleRow = (id: string): void => {
     const [a, b] = [A.placed.get(id), B.placed.get(id)];
+    // An unnamed piece of a component's call that pairs with one written by itself does so by where it
+    // stands: that it is another statement is no edit of one.
+    const called = (s: Side, e: typeof a) => e?.kind === "furniture" && s.calls?.has(e as RFurniture);
+    if (called(A, a) !== called(B, b)) return;
     const rule = a && b && areas.rules?.changed(a, b);
     if (!rule) return;
     nodes.set(id, { change: "changed", brief: "placement rule changed", ruleOnly: true });
@@ -2100,7 +2104,8 @@ function buildChanges(
             ? "placement rule changed"
             : "re-hosted",
       );
-      if (o.change === "changed" && o.placementChanged && !move && sameElement(A, B, id)) nodes.get(id)!.ruleOnly = true;
+      if (o.change === "changed" && o.placementChanged && !move && sameElement(A, B, id))
+        nodes.get(id)!.ruleOnly = true;
       continue;
     }
     if (sameElement(A, B, id)) {

@@ -26,7 +26,6 @@ import { AXIS_ALIGNS, type AttachPos, type ExprPoint, type PlanNode, REL_DIR_AXI
 import { statementBodies } from "../cursor-walk.js";
 import { chargeSteps, type Expr } from "../expr.js";
 import { exprToSource } from "../expr-source.js";
-import { keyOf } from "../id-deltas.js";
 import type { ResolvedElement, ResolvedPlan, ROpening, RWall } from "../ir.js";
 import { instancePlacesOf } from "../ir/side-table-reads.js";
 import { isPluginElement } from "../ir/side-tables.js";
@@ -72,8 +71,8 @@ const cut = (text: string): string => {
 };
 const parentOf = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf(".")));
 /** A number as the rule reads it, marked as one: the last bit of a sum is no change. */
-const number = (v: number): string => `\u0001${Number(v.toPrecision(12))}\u0002`;
-const formOf = (key: string): string => key.replace(/\u0001[^\u0002]*\u0002/g, "#");
+const number = (v: number): string => `<${Number(v.toPrecision(12))}>`;
+const formOf = (key: string): string => key.replaceAll(/<-?\d[^<>]*>/g, "#");
 
 /** How one statement's ids and names read on the other side. */
 interface Reader {
@@ -81,6 +80,8 @@ interface Reader {
   wall(id: string): string;
   name(name: string): string;
 }
+
+const AS_WRITTEN: Reader = { room: (id) => id, wall: (id) => id, name: (n) => n };
 
 /** One clause read into its key, collecting the names on the way. */
 class ClauseReader {
@@ -176,7 +177,7 @@ class ClauseReader {
     switch (pos.kind) {
       case "center":
       case "default":
-        return "center";
+        return `${number(50)}%`;
       case "axis":
         return `axis ${pos.label}`;
       case "corner":
@@ -188,12 +189,15 @@ class ClauseReader {
       }
       default: {
         const v = pos.value ? this.read(pos.value, new Set()) : { key: number(0), value: 0 };
-        if (pos.kind === "percent") return v.value === 50 ? "center" : `${v.key}%`;
+        if (pos.kind === "percent") return `${v.key}%`;
         return wall ? `${v.key} from start` : v.key;
       }
     }
   }
 }
+
+/** A definition as written, whatever a plugin hung on it. */
+const definition = (e: Expr): string => new ClauseReader(AS_WRITTEN).expr(e);
 
 const pointsText = (ps: readonly (ExprPoint | undefined)[]): string => {
   const some = ps.filter((p): p is ExprPoint => p !== undefined);
@@ -254,11 +258,17 @@ function clauseOf(s: Statement, r: ClauseReader, onEdge: boolean): { key: string
     case "wall":
       if (s.relation) {
         const between = s.relation.kind === "between";
-        const ids = s.relation.kind === "between" ? [s.relation.a.id, s.relation.b.id] : s.relation.rooms.map((x) => x.id);
+        const ids =
+          s.relation.kind === "between" ? [s.relation.a.id, s.relation.b.id] : s.relation.rooms.map((x) => x.id);
         chargeSteps(ids.length);
         return {
-          key: `${s.relation.kind} ${ids.map((id) => r.room(id)).sort().join()}`,
-          text: between ? `between ${ids.join(" and ")}` : `around ${ids.slice(0, 8).join(" ")}${ids.length > 8 ? " …" : ""}`,
+          key: `${s.relation.kind} ${ids
+            .map((id) => r.room(id))
+            .sort()
+            .join()}`,
+          text: between
+            ? `between ${ids.join(" and ")}`
+            : `around ${ids.slice(0, 8).join(" ")}${ids.length > 8 ? " …" : ""}`,
         };
       }
       {
@@ -349,7 +359,7 @@ function loneLets(plan: PlanNode): { bound: ReadonlySet<string>; lone: ReadonlyM
     return true;
   });
   const lone = new Map<string, string>();
-  for (const s of plan.body) if (s.kind === "let" && count.get(s.name) === 1) lone.set(s.name, keyOf(s.value));
+  for (const s of plan.body) if (s.kind === "let" && count.get(s.name) === 1) lone.set(s.name, definition(s.value));
   return { bound: new Set(count.keys()), lone };
 }
 
@@ -392,7 +402,7 @@ export class PlacementRules {
   }
 
   private readerOf(k: 0 | 1, instance: string): Reader {
-    if (k === 1) return { room: (id) => id, wall: (id) => id, name: (n) => n };
+    if (k === 1) return AS_WRITTEN;
     const as = (m: Renames) => (id: string) => {
       const full = instance ? `${instance}.${id}` : id;
       const to = m.get(full);
@@ -412,7 +422,10 @@ export class PlacementRules {
   private read(k: 0 | 1, by: object, instance: string, clause: (r: ClauseReader) => ReturnType<typeof clauseOf>) {
     const at = k === 0 && this.renamedIn.has(instance) ? instance : "";
     let of = this.memo[k]!.get(by);
-    if (!of) this.memo[k]!.set(by, (of = new Map()));
+    if (!of) {
+      of = new Map();
+      this.memo[k]!.set(by, of);
+    }
     let rule = of.get(at);
     if (rule === undefined) {
       const r = new ClauseReader(this.readerOf(k, at));
@@ -446,7 +459,10 @@ export class PlacementRules {
         // The first room of a strip to the right or down stands at its point like any other.
         const key = r.points([shared.at]);
         const forward = shared.dir === "right" || shared.dir === "down";
-        return { key: forward ? key : `strip ${shared.dir} ${key}`, text: `strip ${shared.dir} at ${ptStr(shared.at)}` };
+        return {
+          key: forward ? key : `strip ${shared.dir} ${key}`,
+          text: `strip ${shared.dir} at ${ptStr(shared.at)}`,
+        };
       });
     }
     const s = index.statement(e.span, e._file);

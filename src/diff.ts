@@ -1082,10 +1082,7 @@ function resolvedSide(source: string, opts: DescribeOptions): Resolved {
  * The comparison of level `n` with level `n`, for `impact`'s storeys above the lowest (RM9.504), or
  * undefined where a side has no such level. Both resolves are the ones the diff was made from.
  */
-function storeyDiffs(
-  a: Resolved,
-  b: Resolved,
-): NonNullable<DiffAreas["storey"]> {
+function storeyDiffs(a: Resolved, b: Resolved): NonNullable<DiffAreas["storey"]> {
   const read = (s: typeof a, level: number): StoreySide | undefined => {
     const summary = s.summary.levels?.find((l) => l.level === level);
     const ir = s.resolved.levels.find((l) => l.level === level)?.ir;
