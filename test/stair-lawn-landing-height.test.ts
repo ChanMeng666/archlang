@@ -5,7 +5,8 @@
  * Each row of {@link ROWS} writes by hand what stands under the landing and how high its top is, checks that
  * height against the elevations `describe()` prints, and records the verdict of today beside it. A row whose
  * `height` is `"apart"` and whose `verdict` is `null` is a gap in the check, recorded and not endorsed: a
- * later card that reads heights changes those rows, and only those. The judgement table in words is
+ * later card that reads written heights changes those rows, the height sweep and the charges, and says so. The
+ * judgement table in words is
  * `docs/plans/product-roadmap/design/lawn-landing-height.md`.
  */
 
