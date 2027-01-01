@@ -42,6 +42,7 @@ import {
 import type { Bounds, Vec, WallSegment } from "./geometry.js";
 import { add, mul, normal, segmentsOfWall, sub, tangentDoorLeaves, unit } from "./geometry.js";
 import type { Point } from "./ast.js";
+import type { settleAnnotations } from "./annotation-settle.js";
 import type { SCENE_RENDERERS } from "./sheet-table-nodes.js";
 import { boardsFieldsUsed, floorMaterialsUsed, hatchedWalls, hatchesUsed } from "./hatches.js";
 import { attachSceneWalls, lowerWallSet } from "./wall-lowering.js";
@@ -1268,7 +1269,16 @@ export function drawScene(
   opts: CompileOptions,
   runtime: Runtime,
   work: CompileWork | undefined,
-  { sheetTableNodes, openingRows, openingTagNodes, sceneLegend, annotateScene }: typeof SCENE_RENDERERS,
+  {
+    sheetTableNodes,
+    openingRows,
+    openingTagNodes,
+    sceneLegend,
+    annotateScene,
+    place,
+  }: typeof SCENE_RENDERERS & {
+    place: typeof settleAnnotations;
+  },
   /** How this storey is reached, for the circulation overlay alone (`compile()` reads it off the
    *  whole building when that overlay is asked for; M.4). Nothing else reads it. */
   arrivals: StoreyArrivals | undefined = undefined,
@@ -1738,6 +1748,11 @@ export function drawScene(
       unplacedThickness = placed.unplaced;
     }
   }
+
+  // Card RM9.713: a chain number, thickness figure or tag still printed over another moves to clear paper
+  // (`src/annotation-settle.ts`). Node for node, so every range above still holds.
+  if (ir.autoDims || ir.openingSchedule)
+    place(plan, nodes, autoDims, sizes, paper, () => contentOf(chromeOf(nodes).margin));
 
   // A shown route's label moves off the walls and the labels as they finally stand (RM9.114), last,
   // so nothing above reads where it went; a plan with no labelled route shown is untouched.

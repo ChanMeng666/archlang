@@ -834,6 +834,12 @@ export interface RDim extends RBase {
    */
   calloutFrom?: boolean;
   /**
+   * Where this dimension's NUMBER is centred, when the place its own arithmetic gives it was taken by
+   * another number (card RM9.713, `src/annotation-settle.ts`). Set only on a `dims auto` chain span the
+   * drawing moved, and read by `dimNumber` there alone; purely a drawing fact, as `stagger` is.
+   */
+  textAt?: Point;
+  /**
    * The whole `dim` statement re-emitted with its two endpoints SWAPPED — the
    * machine-applicable fix text for `W_DIM_INSIDE`. Computed in `dim.resolve`
    * (where the AST expressions still exist) because lint sees only the IR.

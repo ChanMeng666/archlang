@@ -10,6 +10,7 @@ import {
   OPENING_ENTRY,
   openingFiles,
   resolverFiles,
+  settleFile,
   siteKeepsFiles,
 } from "./scripts/core-files.mjs";
 
@@ -61,6 +62,14 @@ const KEEP_MEASURES_FILES = keepMeasuresFiles(
   (rel) => readFileSync(CORE_DIST + rel, "utf8"),
   (rel) => existsSync(CORE_DIST + rel),
   CORE_FILES,
+);
+// What clears a drawing's printed numbers off one another (src/annotation-settle.ts, card RM9.713), in a chunk of its
+// own: the page's first drawing runs it, and the keep measures, which it does not need, import it.
+const SETTLE_FILE = settleFile(
+  (rel) => readFileSync(CORE_DIST + rel, "utf8"),
+  (rel) => existsSync(CORE_DIST + rel),
+  CORE_FILES,
+  KEEP_MEASURES_FILES,
 );
 const KEEP_MEASURES_DOOR = resolve(__dirname, "src/keep-measures-core.ts").replace(/\\/g, "/");
 const isKeepMeasures = (id) =>
@@ -257,6 +266,8 @@ export default defineConfig({
       // What measures the other keeps (src/keep-measures-path.ts, card RM9.627), likewise.
       "archlang/keep-measures-path": resolve(__dirname, "../dist/keep-measures-path.js"),
       "archlang/opening-measure": resolve(__dirname, "../dist/opening-measure.js"),
+      // What clears the printed numbers off one another (src/annotation-settle.ts, card RM9.713): see SETTLE_FILE.
+      "archlang/annotation-settle": resolve(__dirname, `../dist/${SETTLE_FILE}`),
       // The annotations every drawing of the page carries (src/scene-annotations.ts, card RM9.926): a built
       // file of its own, so the first use loads them without the tables and measures beside them.
       "archlang/scene-annotations": resolve(__dirname, "../dist/scene-annotations.js"),
@@ -364,6 +375,8 @@ export default defineConfig({
                 );
               },
             },
+            // Ahead of the keep measures, whose files hold this one too.
+            { name: "settle", test: (id) => id.replaceAll("\\", "/") === CORE_DIST + SETTLE_FILE },
             {
               name: "keep-measures",
               test: (id) => isKeepMeasures(id.replaceAll("\\", "/")),

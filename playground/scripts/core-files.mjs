@@ -240,6 +240,34 @@ export function keepMeasuresFiles(read, exists, compiler) {
   return exists("index.js") ? new Set([KEEP_MEASURES_ENTRY, ...files]) : files;
 }
 
+/**
+ * The built file that holds `settleAnnotations` (src/annotation-settle.ts, card RM9.713), which every drawing of the
+ * main page runs: of the keep-measures chunk's files, the one that defines it. No build entry names it, since one
+ * more entry would cut the whole core differently. It is refused unless it holds that module alone and imports
+ * the compiler chunk's files alone: a first drawing would load the rest with it. Pure over `read`/`exists`.
+ *
+ * @param {(rel: string) => string} read the text of a file under dist/, by its relative path
+ * @param {(rel: string) => boolean} exists whether that file exists
+ * @param {ReadonlySet<string>} compiler the compiler chunk's files ({@link coreFiles})
+ * @param {ReadonlySet<string>} measures the keep-measures chunk's files ({@link keepMeasuresFiles})
+ * @returns {string | undefined} its relative path; undefined when there is no build
+ */
+export function settleFile(read, exists, compiler, measures) {
+  if (!exists("index.js")) return undefined;
+  const file = [...measures].find((rel) => /^function settleAnnotations\(/m.test(read(rel)));
+  const text = file === undefined ? "" : read(file);
+  const modules = [...text.matchAll(/^\/\/ (src\/\S+\.ts)$/gm)].map((m) => m[1]);
+  const imports = [...text.matchAll(/^(?:import\s(?:[^;]*?from\s*)?|\} from )"\.\/([\w.-]+\.js)";?$/gm)].map(
+    (m) => m[1],
+  );
+  if (modules.join() !== "src/annotation-settle.ts" || imports.some((rel) => !compiler.has(rel)))
+    throw new Error(
+      `playground/scripts/core-files.mjs: src/annotation-settle.ts is not in a built file of its own (${file}: ` +
+        `${modules.join(", ")}). See \`SCENE_RENDERERS\`, src/sheet-table-nodes.ts.`,
+    );
+  return file;
+}
+
 /** The built entry for terrain checks and site limits (src/site-keeps-path.ts). */
 export const SITE_KEEPS_ENTRY = "site-keeps-path.js";
 

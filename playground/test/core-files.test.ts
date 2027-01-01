@@ -17,6 +17,7 @@ import {
   LINT_ENTRY,
   lintFiles,
   resolverFiles,
+  settleFile,
 } from "../scripts/core-files.mjs";
 
 /** An in-memory dist/: relative path → text. */
@@ -162,6 +163,31 @@ describe("coreFiles (vite.config.js's compiler chunk)", () => {
     const { [KEEP_MEASURES_ENTRY]: _entry, ...without } = files;
     expect(() => over(without)).toThrow(/keep-measures-path\.js is missing/);
     expect([...over({})]).toEqual([]);
+  });
+
+  it("settleFile is the built file with settleAnnotations alone, and refuses one that brings more", () => {
+    // Card RM9.713: the page's first drawing loads it, so nothing of the keep measures may come along.
+    const built = (modules: string[], from = "chunk-A.js"): Record<string, string> => ({
+      "index.js": 'import { compile } from "./chunk-A.js";\nexport { compile };\n',
+      [ENTRY]: 'import { compile } from "./chunk-A.js";\nexport { compile };\n',
+      [KEEP_MEASURES_ENTRY]: 'import { k } from "./chunk-K.js";\nexport { k };\n',
+      "chunk-A.js": "var compile = 1;\nexport { compile };\n",
+      "chunk-K.js": 'import { settleAnnotations } from "./chunk-S.js";\nvar k = 3;\nexport { k };\n',
+      "chunk-S.js": `import {\n  compile\n} from "./${from}";\n${modules.map((m) => `// src/${m}.ts\n`).join("")}function settleAnnotations() {}\nexport { settleAnnotations };\n`,
+    });
+    const over = (files: Record<string, string>) => {
+      const read = (rel: string) => files[rel]!;
+      const exists = (rel: string) => rel in files;
+      const core = coreFiles(read, exists);
+      return settleFile(read, exists, core, keepMeasuresFiles(read, exists, core));
+    };
+    expect(over(built(["annotation-settle"]))).toBe("chunk-S.js");
+    expect(() => over(built(["annotation-settle", "sheet-table-nodes"]))).toThrow(/not in a built file of its own/);
+    expect(() => over(built(["annotation-settle"], "chunk-K.js"))).toThrow(/not in a built file of its own/);
+    expect(over({})).toBeUndefined();
+    const config = readFileSync(join(REPO, "playground/vite.config.js"), "utf8");
+    expect(config.indexOf('name: "settle"')).toBeGreaterThan(0);
+    expect(config.indexOf('name: "settle"')).toBeLessThan(config.indexOf('name: "keep-measures"'));
   });
 
   it("openingFiles is the two built files whose modules the page forwards, each alone in its file", () => {
