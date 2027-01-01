@@ -159,6 +159,118 @@ const LAWS = {
       if (lets && op === "delpar") check("calls-follow", f.filter((q) => q.change === "moved").length === per, src, f.map((q) => q.detail));
     }
   },
+  // Two or three walls about one point: a warning never names an end where the whole opening stands in wall, every quoted
+  // position is clean, and turning or mirroring the plan changes nothing.
+  joins() {
+    const FAM = /PAST_WALL_END|OFF_WALL|LONGER|AT_JUNCTION|NEAR_CORNER|OPENING_OVERLAP/;
+    for (let i = 0; i < 1300; i++) {
+      const t = pick([100, 200, 300, 450]), L = int(2000, 5000, 50), W = [[0, 0, L, 0, t]];
+      const u = pick([t, 100, 200, 400]), q = pick(["L", "T", "line", "gap", "Lshort", "two", "stop"]);
+      if (q === "L") W.push([L, 0, L, 3000, u]);
+      if (q === "T") W.push([L, -1500, L, 2500, u]);
+      if (q === "line") W.push([L, 0, L + 2500, 0, u]);
+      if (q === "gap") W.push([L + int(50, 1500, 50), 0, L + 4000, 0, u]);
+      if (q === "Lshort") W.push([L, 0, L, pick([150, 300, 600]), u]);
+      if (q === "two") W.push([L, 0, L, 3000, u], [0, 0, 0, 3000, 200]);
+      if (q === "stop") W.push([L + u / 2 + t / 2, -2000, L + u / 2 + t / 2, 2000, u]);
+      const k = pick(["door", "window", "opening"]), w = int(300, 1500, 50), at = L + int(-900, 1200, 25);
+      const body = (at2) => W.map((v, j) => `wall id=w${j} ${j ? "partition" : "exterior"} thickness ${v[4]} { (${v[0]},${v[1]}) (${v[2]},${v[3]}) }`).join("\n") + `\n${k} id=o at (${at2},0) width ${w}`;
+      const mk = (at2) => `plan "P" {\ngrid 0\n${body(at2)}\n}`;
+      const src = mk(at), ds = codes(src, "W_OPENING_PAST_WALL_END");
+      const inWall = W.some((v) => v[1] === 0 && v[3] === 0 && v[0] <= at - w / 2 && at + w / 2 <= v[2]);
+      check("joins-inwall", !(ds.length && inWall), src, ds.map((d) => d.message));
+      for (const d of ds) {
+        if (/free end/.test(d.message)) { const touches = W.slice(1).some((v) => v[0] === L && v[1] * v[3] <= 0); check("joins-free", !touches || d.message.includes("x 0"), src, d.message); }
+        const m = /`at \((-?[\d.]+), (-?[\d.]+)\)`/.exec(d.hints[0]);
+        if (m) { const f = mk(m[1]); const left = b.lint(f).concat(b.compile(f).diagnostics).filter((z) => FAM.test(z.code)); check("joins-hint", !left.length, src, `${m[0]} leaves ${left.map((z) => z.code + z.message)}`); }
+      }
+      const turned = `plan "P" {\ngrid 0\ncomponent c() {\n${body(at)}\n}\nplace c() as k at (300,-700) rotate ${pick([90, 180, 270])}${pick(["", " mirror x", " mirror y"])}\n}`;
+      const cs = (x) => b.lint(x).concat(b.compile(x).diagnostics).map((z) => z.code).filter((c) => FAM.test(c)).sort().join();
+      check("joins-frame", cs(src) === cs(turned), turned, `${cs(src)} became ${cs(turned)}`);
+    }
+  },
+  // Three to five storeys, turned frames, several floors passed, heights written or not. Floors are rectangles, so a
+  // passed floor with every height written is read on one line across the run, at its share of the rise.
+  climbs() {
+    for (let i = 0; i < 600; i++) {
+      const n = int(3, 5), a = pick([1000, 1200]), len = int(4000, 8000, 500), x = 2000, y = 2000, H = Array.from({ length: n }, () => (chance(0.75) ? pick([2800, 3000, 3600, 4200]) : 0)), d = pick(["up", "down"]);
+      const mid = Array.from({ length: n }, (_, k) => k > 0 && k < n - 1 && chance(0.6)), V = [], out = [];
+      const p = chance(0.5), fr = p ? "rotate 90" : "rotate 0";
+      for (let k = 0; k < n; k++) {
+        const v = k && chance(0.6) ? (([u, z]) => [x + u, z])(pick([[0, len], [0, 1000], [len - 1000, 1000], [len / 2 - 500, 1000], [len / 4, len / 2]])) : null;
+        V.push(v);
+        out.push(`level ${k}${H[k] ? ` height ${H[k]}` : ""} {\nroom id=h at (${p ? "-6000,0" : "0,0"}) size ${p ? "6000x14000" : "14000x6000"} uses hall\nwalls from rooms exterior 200 partition 100\ndoor on h.left at center width 1000\nplace flat${k}() as s at (0,0) ${fr}\n${""}}`);
+      }
+      const comp2 = V.map((v, k) => `component flat${k}() {\n${mid[k] ? "" : `escalator id=v at (${x},${y}) size ${len}x${a} dir ${d}\n`}${v ? `void at (${v[0]},${y}) size ${v[1]}x${a}\n` : ""}}`);
+      const src = `plan "P" {\ngrid 0\n${comp2.join("\n")}\n${out.join("\n")}\n}`;
+      const e = errs(src);
+      if (e.length) { check("climbs-built", false, src, e[0]); continue; }
+      let tie = false;
+      const stops = mid.map((m, k) => (m ? -1 : k)).filter((k) => k >= 0), want = [];
+      for (let j = 1; j < stops.length; j++) {
+        const lo = stops[j - 1], hi = stops[j];
+        if (!V[hi]) want.push(hi);
+        const known = H.slice(lo, hi).every(Boolean), rise = H.slice(lo, hi).reduce((q, z) => q + z, 0);
+        for (let k = lo + 1; k < hi; k++) {
+          if (!V[k]) { want.push(k); continue; }
+          if (!known) continue;
+          // `dir up` is entered at the larger-coordinate end and `dir down` leaves from the smaller: either way the high end is at x.
+          const at = x + len * (1 - H.slice(lo, k).reduce((q, z) => q + z, 0) / rise);
+          if (at === V[k][0] || at === V[k][0] + V[k][1]) tie = true; // the line lies on the opening's edge
+          if (!(V[k][0] <= at && at <= V[k][0] + V[k][1])) want.push(k);
+        }
+      }
+      if (tie) continue;
+      const got = codes(src, "W_STAIR_NO_VOID").map((z) => Number(/floor on level (\d+)/.exec(z.message)[1])).sort();
+      check("climbs", JSON.stringify(got) === JSON.stringify(want.sort()), src, `expected ${want} got ${got}`);
+    }
+  },
+  // Openings about the two ends of an arc: reported exactly when a jamb passes an end.
+  arcs() {
+    for (let i = 0; i < 700; i++) {
+      const R = int(1500, 5000, 100), sw = int(40, 200, 10), t = pick([100, 200, 300]), w = int(400, 1000, 50), a0 = int(0, 355, 5), at = pick([int(-15, 20), sw + int(-20, 15)]), cw = chance(0.5);
+      const pt = (g) => { const z = ((a0 + (cw ? g : -g)) * Math.PI) / 180; return `(${(R * Math.cos(z)).toFixed(6)},${(R * Math.sin(z)).toFixed(6)})`; };
+      const src = `plan "P" {\ngrid 0\nwall id=w exterior thickness ${t} { ${pt(0)} arc ${pt(sw)} radius ${R} ${cw ? "cw" : "ccw"}${sw > 180 ? " major" : ""} }\nopening id=o at ${pt(at)} width ${w}\n}`;
+      if (sw === 180) continue;
+      const half = (Math.asin(w / 2 / (R - t / 2)) * 180) / Math.PI, past = Math.max(half - at, at + half - sw), close = Math.abs(past) < 0.4;
+      const ds = codes(src, "W_OPENING_PAST_WALL_END"), other = b.lint(src).some((z) => /LONGER/.test(z.code));
+      if (!close && !other) check("arcs", (ds.length === 1) === past > 0, src, `past ${past.toFixed(3)} deg; got ${ds.map((z) => z.message)} ${errs(src)}`);
+    }
+  },
+  // `clear` on a piece placed with `at`: the three figures add up, and the quoted move clears the warning on the plan's grid.
+  clear() {
+    for (let i = 0; i < 900; i++) {
+      const g = pick([0, 50, 100, 25]), st = g || pick([1, 0.5, 0.25, 0.125]), y = Math.round(int(900, 1500, 1) / st) * st, need = int(300, 1400, 1) + pick([0, 0, 0.5, 0.25]), r = pick([0, 90, 180, 270]), z = pick(["front", "left", "right", "sides"]);
+      const body = (dy) => `furniture id=s stove at (3000,3000) size 600x600 clear ${z} ${need}\nfurniture id=t dining_table at (${3000 + (z === "front" ? 0 : z === "left" ? -(600 + y - 600 + dy) : 600 + y - 600 + dy)},${3000 + (z === "front" ? y + dy : 0)}) size 600x600`;
+      const frame = (x) => (r ? `plan "P" {\ngrid ${g}\ncomponent c() {\n${x}\n}\nplace c() as k at (8000,8000) rotate ${r}\n}` : `plan "P" {\ngrid ${g}\n${x}\n}`);
+      const src = frame(body(0)), c = z === "front" ? "W_FURN_CLEAR_FRONT" : "W_FURN_CLEAR_SIDES";
+      const ds = codes(src, c).filter((d) => /needs/.test(d.message) && d.message.includes(`${need === Math.round(need) ? need : Math.floor(need)}`));
+      if (!ds.length) { check("clear-none", true); continue; }
+      const m = /needs ([\d.]+) mm .*leaves ([\d.]+) mm \(([\d.]+) mm short/.exec(ds[0].message);
+      check("clear-sum", m && Math.abs(Number(m[1]) - Number(m[2]) - Number(m[3])) < 1e-9, src, ds[0].message);
+      const h = ds[0].hints.map((q) => /(\d[\d.]*) mm (?:apart|further)/.exec(q)).find(Boolean);
+      if (h) { const f = frame(body(Number(h[1]))); check("clear-move", !codes(f, c).some((d) => /needs/.test(d.message)), src, `move ${h[1]} leaves ${codes(f, c).map((d) => d.message)}`); }
+    }
+  },
+  // The advice for a storey an escalator only leaves: change the named arrows, align the stops, and the storey is reached.
+  reach() {
+    for (let i = 0; i < 500; i++) {
+      const n = int(2, 4), door = int(0, n - 1), dirs = Array.from({ length: n }, () => pick(["up", "down"])), xy = Array.from({ length: n }, () => (chance(0.3) ? [3000, 1500] : [2000, 1500])), m = Array.from({ length: n }, () => (chance(0.25) ? " mirror y" : ""));
+      const mk = (D, XY, M) => `plan "P" {\ngrid 0\n${D.map((d, k) => `component e${k}() { escalator id=v at (0,0) size 1000x4000 dir ${d} }`).join("\n")}\n${D.map((d, k) => `level ${k} {\nroom id=h at (0,0) size 9000x8000 uses hall\nwalls from rooms exterior 200 partition 100\n${k === door ? "door on h.left at center width 1000\n" : ""}place e${k}() as s at (${XY[k][0]},${M[k] ? XY[k][1] + 4000 : XY[k][1]})${M[k]}\n}`).join("\n")}\n}`;
+      const src = mk(dirs, xy, m), ds = codes(src, "W_NO_ENTRANCE").filter((d) => /carry people toward/.test(d.hints?.[0] ?? ""));
+      for (const d of ds) {
+        const h = d.hints[0], lv = Number(/toward level (-?\d+)/.exec(h)[1]), D = [...dirs], XY = xy.map((q) => [...q]), M = [...m];
+        for (const q of h.matchAll(/(?:write )?the stop on level (\d+) as `dir (up|down)`/g)) D[q[1]] = q[2];
+        const span = /every stop from level (\d+) through level (\d+) to `dir (up|down)`/.exec(h);
+        const touched = [...h.matchAll(/Match level (\d+) to level (\d+)/g)].map((q) => [Number(q[1]), Number(q[2])]);
+        if (span) { const [a0, a1] = [Number(span[1]), Number(span[2])], up = span[3] === "up"; for (let k = Math.min(a0, a1); k <= Math.max(a0, a1); k++) D[k] = span[3]; const ord = []; for (let k = a0; up ? k <= a1 : k >= a1; k += up ? 1 : -1) ord.push(k); for (const k of ord.reverse()) { const to = up ? k + 1 : k - 1; touched.unshift([k, to >= 0 && to < n ? to : up ? k - 1 : k + 1]); } }
+        // Apply alignment from the far stop back, so each matched stop is itself settled first.
+        for (const [p, q] of [...touched].sort((u, v) => (D[u[0]] === "up" ? v[0] - u[0] : u[0] - v[0]))) { XY[p] = [...XY[q]]; M[p] = M[q]; }
+        const f = mk(D, XY, M), left = codes(f, "W_NO_ENTRANCE").filter((z) => z.message.startsWith(`Level ${lv} `));
+        check("reach", !left.length && !errs(f).length, src, `${h.slice(0, 420)} ==> ${left.map((z) => z.message)} dirs ${D}`);
+      }
+    }
+  },
   // Area limits: whole mm², halves up, equality passes. BigInt hand product.
   area() {
     for (let i = 0; i < 900; i++) {
