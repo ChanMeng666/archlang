@@ -2854,7 +2854,14 @@ is read only 300 mm or more from that run (from each flight and landing of a tur
 `W_STAIR_DIR_MISMATCH` fires when a storey draws a stair `dir up` on the last stop of its `id`, above another
 stop: no storey above draws it, so the `UP` arrow leads nowhere and the climb is not judged. It also fires when a
 storey draws a stair `dir down` and the next stop of its `id` is on a storey above. No storey then draws the climb between the two, and `W_STAIR_TOO_STEEP`, `W_STAIR_RISER_TOO_HIGH` and
-`W_STAIR_NO_VOID`, which read the `dir up` run, do not judge it. An escalator is not reported.
+`W_STAIR_NO_VOID`, which read the `dir up` run, do not judge it. An escalator is not reported by `W_STAIR_DIR_MISMATCH`.
+
+`W_STAIR_NO_VOID` also checks escalators, whichever way they carry people. It reports the upper stop
+when its floor covers the high end and the openings over the run leave part of its width covered.
+The drawn rectangle can include level landings, as in the ferry terminal. Since their lengths are
+unknown, the check counts an opening anywhere along the run toward the width it clears. It checks
+a floor between stops the same way and points to the lower stop. It sets no escalator pitch or
+headroom limit.
 
 `W_STAIR_PAST_ROOF` fires when a stair that arrives on the storey, or the `void` over it, goes more than
 1 mm past that same line: one finding for the stair and its void, which says how far past, and no fix. Otherwise `W_STAIR_HEADROOM_LOW`

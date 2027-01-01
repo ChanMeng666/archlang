@@ -27,6 +27,7 @@ import { type AccessEdge, EXTERIOR_NODE, type StoreyGround } from "../../analyze
 import { storeyGroundOf } from "../../analyze/ground-walk.js";
 import { edgeNames } from "../edge-names.js";
 import type { Diagnostic } from "../../diagnostics.js";
+import { echoName } from "../../element-name.js";
 import { capFirst } from "../../naming.js";
 import type { RVertical } from "../../vertical.js";
 import { escalatorTravel, roomToward, type VerticalConnection, type VerticalStop } from "../../vertical-links.js";
@@ -144,7 +145,10 @@ function storeyGap(ctx: LintContext, level: number): Gap {
         const change = (n: number) => `write the stop on level ${n} as \`dir ${direction}\``;
         // Changing the middle of three identical stops opens both legs. If
         // another leg follows, cover it too, without listing an entire shaft.
-        let edit = change(protect || blocked ? next.level : other.level);
+        const changed = protect || blocked ? next.level : other.level;
+        // A turn on the next leg may become a disagreement about the high end once the arrow changes.
+        const reference = changed === other.level ? next.level : (onward?.level ?? other.level);
+        let edit = change(changed);
         const last = onward && ahead(onward.level);
         if (onward && last) {
           if (last.level !== level)
@@ -157,7 +161,7 @@ function storeyGap(ctx: LintContext, level: number): Gap {
             pair && here.length === 1
               ? `${own}, and the escalator that stops here only carries people away from it: both its stops write \`dir ${travel}\`.`
               : `${own}, and the escalator from level ${other.level} to level ${next.level} only carries people the other way.`,
-          hint: `Escalator \`${dead.id}\` travels ${travel} between levels ${other.level} and ${next.level}: ${edit} to carry people toward level ${level}, or draw a second escalator that travels this way. Or: ${ADD_DOOR}`,
+          hint: `Escalator \`${echoName(dead.id)}\` travels ${travel} between levels ${other.level} and ${next.level}: ${edit} to carry people toward level ${level}. Match level ${changed} to level ${reference} in position and orientation so the high ends agree.${last ? " Do the same for each further leg you change." : ""} For a shared \`component\`, use a separate copy for the changed stop. For the same local run, match \`at\`, \`rotate\` and \`mirror\` on the \`place\` statements. Or draw a second escalator that travels this way. Or: ${ADD_DOOR}`,
         };
       }
     }

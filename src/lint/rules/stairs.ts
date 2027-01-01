@@ -70,7 +70,8 @@ import { VERTEX_EPS } from "../../geometry/polygon.js";
 import { type BBox, rectOverlapAmounts, rectsOverlap } from "../../geometry/rect.js";
 import { MAX_STEP_RISERS } from "../../elements/outdoor-steps.js";
 import { overlapsArea } from "../../elements/stair.js";
-import type { RDoor, ROpening, ROutdoor, RStair } from "../../ir.js";
+import { echoName } from "../../element-name.js";
+import type { RDoor, REscalator, ROpening, ROutdoor, RStair } from "../../ir.js";
 import { risersBelow } from "../../stair-rise.js";
 import { stepsHeight } from "../../steps-height.js";
 import {
@@ -80,11 +81,12 @@ import {
   isBlockStair,
   piecesOf,
   type RBlockStair,
+  type RVertical,
   runAxis,
   tailEdge,
   verticalRect,
 } from "../../vertical.js";
-import { roomOfVertical } from "../../vertical-links.js";
+import { escalatorTravel, roomOfVertical } from "../../vertical-links.js";
 import { flightRun } from "../../vertical-reach.js";
 import { writesRisers } from "../run-standing.js";
 import { barriersOf } from "../../wall-band.js";
@@ -108,6 +110,7 @@ import {
   landingGoings,
   landingRisers,
   MAX_RISER_TRIES,
+  MAX_STAIR_WORK,
   minimumRun,
   ownLandingClear,
   pastEdge,
@@ -208,7 +211,7 @@ const pieceCount = (f: StoreyStairs): number => f.stairs.reduce((n, sf) => n + p
  * Take `n` units of the storey's pairwise work, or report that it is spent. Charged before the
  * pairs are compared, so a rule either judges every pair or none.
  */
-function charge(f: StoreyStairs, n: number): boolean {
+function charge(f: Pick<StoreyStairs, "left">, n: number): boolean {
   if (n > f.left) return false;
   f.left -= n;
   return true;
@@ -706,6 +709,26 @@ interface Band {
   line: number;
   a: number;
   b: number;
+  /** A machine can include its landings. Credit openings along its run, wherever the incline ends. */
+  along?: [number, number];
+}
+
+/** Read the footprint at the boarding end of a one-way escalator, including a return flight. */
+function escalatorFlight(lower: REscalator, upper: RVertical): REscalator {
+  return upper.kind === "escalator" && escalatorTravel(lower, lower, upper) === "down" ? upper : lower;
+}
+
+/** The head of the flight arriving here. */
+function headBand(run: RStair | REscalator): Band {
+  const { flight, edge } = flightEnd(run, true);
+  const r = rectOf(flight);
+  const across = edge === "top" || edge === "bottom";
+  const mid = across ? r.x + r.w / 2 : r.y + r.h / 2;
+  const line = edge === "top" ? r.y + 1 : edge === "bottom" ? r.y + r.h - 1 : edge === "left" ? r.x + 1 : r.x + r.w - 1;
+  const width = run.kind === "stair" ? run.width : across ? r.w : r.h;
+  const band: Band = { across, line, a: mid - width / 2, b: mid + width / 2 };
+  if (run.kind === "escalator") band.along = across ? [r.y, r.y + r.h] : [r.x, r.x + r.w];
+  return band;
 }
 
 /**
@@ -728,7 +751,9 @@ function floorIn(band: Band, ctx: LintContext, pay: (n: number) => boolean): boo
     const start = Math.max(s0, a);
     const end = Math.min(s1, b);
     if (end <= start) continue;
-    if (lo + VERTEX_EPS < line && line < hi - VERTEX_EPS) spans.push([start, end]);
+    if (band.along) {
+      if (Math.min(hi, band.along[1]) - Math.max(lo, band.along[0]) > VERTEX_EPS) spans.push([start, end]);
+    } else if (lo + VERTEX_EPS < line && line < hi - VERTEX_EPS) spans.push([start, end]);
     else if (Math.abs(hi - line) <= VERTEX_EPS) {
       const cells = ending.get(vd.id) ?? new Map<number, number>();
       cells.set(s0, end);
@@ -860,7 +885,13 @@ function passedUnderFloor(ctx: LintContext): Diagnostic[] {
       if (from >= level) break;
       if (to.skips.last < level) continue;
       // With no height written, how far up the climb this floor is is not known.
-      const at = ctx.ir._heightsAuthored ? crossing(run, ctx.ir.elevation - elevation, to.rise) : undefined;
+      const flight = run.kind === "escalator" ? escalatorFlight(run, to.run) : run;
+      const at =
+        flight.kind === "escalator"
+          ? headBand(flight)
+          : ctx.ir._heightsAuthored
+            ? crossing(flight, ctx.ir.elevation - elevation, to.rise)
+            : undefined;
       const under = !at
         ? covered(piecesOf(run))
         : "line" in at
@@ -868,6 +899,10 @@ function passedUnderFloor(ctx: LintContext): Diagnostic[] {
           : covered([at]);
       if (stopped) break;
       if (!under) continue;
+      if (run.kind === "escalator") {
+        out.push(escalatorOpening(ctx, run, flight, from, to.level));
+        continue;
+      }
       out.push({
         severity: "warning",
         code: "W_STAIR_NO_VOID",
@@ -895,6 +930,10 @@ function passedUnderFloor(ctx: LintContext): Diagnostic[] {
  * every open interval. Each void piece, element and wall, and both sides of every ring edge,
  * are charged to the stair work before it runs and counted (`stairVoidTests`).
  *
+ * An escalator can include level landings (examples/showcase/ferry-terminal.arch). Without their
+ * lengths the incline's end is unknown. Project the void pieces along its run before asking the
+ * same question about the uncovered width at the high end, in either direction of travel.
+ *
  * A storey the climb passes, which draws no stop of it, is read the same way where the climb goes through its floor
  * ({@link crossing}; card RM9.608), and reported on that storey at the stair below. In a winder landing, or over the whole
  * stair where the plan writes no height, it is reported only where no void opens on any of it. That work has one count
@@ -912,34 +951,59 @@ export const stairNoVoid: LintRule = {
   },
 };
 
+/** Give the footprint in plan coordinates, so the void goes on the level outside any shared component. */
+function escalatorOpening(
+  ctx: LintContext,
+  owner: REscalator,
+  flight: RVertical,
+  from: number,
+  to: number,
+): Diagnostic {
+  const r = rectOf(flight);
+  const opening = `void at (${pasted(r.x)},${pasted(r.y)}) size ${pasted(r.w)}x${pasted(r.h)}`;
+  return {
+    severity: "warning",
+    code: "W_STAIR_NO_VOID",
+    ...ctx.at(owner, ctx.ir.level === to ? undefined : from),
+    message: `The floor on level ${ctx.ir.level} covers the escalator between levels ${from} and ${to}. No opening spans its full width.`,
+    hints: [
+      `On level ${ctx.ir.level}, draw \`${opening}\` over \`${echoName(owner.id)}\` outside any \`component\`, or extend the existing void across the incline. Leave floor beyond the ends to step onto.`,
+    ],
+  };
+}
+
 /** The flights that arrive on this storey under its floor: see {@link stairNoVoid}. */
 function arrivesUnderFloor(ctx: LintContext): Diagnostic[] {
-  const f = factsFor(ctx);
-  if (f === null) return [];
-  const arrivals = f.stairs.flatMap(({ v }) => {
-    const below = ctx.building.shaftNeighbours?.get(v.id)?.below;
-    return below?.run.kind === "stair" && below.run.dir === "up" ? [{ v, below: below.run, level: below.level }] : [];
-  });
-  if (!charge(f, arrivals.length * ctx.voids.length)) {
+  if (!ctx.building.shaftNeighbours) return [];
+  const f = ctx.verticals.some((v) => v.kind === "stair") ? storeyStairs(ctx) : { left: MAX_STAIR_WORK };
+  if (!f) {
     ctx.skip("stair-budget");
     return [];
   }
   const out: Diagnostic[] = [];
-  for (const { v, below, level } of arrivals) {
-    const { flight: fl, edge } = flightEnd(below, true);
-    const r = rectOf(fl);
-    // The head band: the line 1 mm inside the head edge, from `a` to `b` along it.
-    const across = edge === "top" || edge === "bottom";
-    const mid = across ? r.x + r.w / 2 : r.y + r.h / 2;
-    const line =
-      edge === "top" ? r.y + 1 : edge === "bottom" ? r.y + r.h - 1 : edge === "left" ? r.x + 1 : r.x + r.w - 1;
-    const band = { across, line, a: mid - below.width / 2, b: mid + below.width / 2 };
-    const under = floorIn(band, ctx, (n) => charge(f, n));
+  for (const v of ctx.verticals) {
+    if (v.kind === "elevator") continue;
+    const below = ctx.building.shaftNeighbours.get(v.id)?.below;
+    if (!below) continue;
+    const { run, level } = below;
+    const flight =
+      v.kind === "stair" && run.kind === "stair" && run.dir === "up"
+        ? run
+        : v.kind === "escalator" && run.kind === "escalator"
+          ? escalatorFlight(run, v)
+          : undefined;
+    if (!flight) continue;
+    const cost = ctx.voids.length + (flight.kind === "escalator" ? 1 : 0);
+    const under = charge(f, cost) ? floorIn(headBand(flight), ctx, (n) => charge(f, n)) : undefined;
     if (under === undefined) {
       ctx.skip("stair-budget");
       return [];
     }
     if (!under) continue;
+    if (v.kind === "escalator") {
+      out.push(escalatorOpening(ctx, v, flight, level, ctx.ir.level!));
+      continue;
+    }
     out.push({
       severity: "warning",
       code: "W_STAIR_NO_VOID",

@@ -3565,6 +3565,10 @@ flights and landings in the same order, at the same `width`. Change one piece on
 flight that a `place` mirrors on one storey only, so its two stops disagree on which end is up.
 On a one-way escalator, the two stops of the last leg must also agree on the high end. These are the
 top two stops for `dir up` and the bottom two for `dir down`. An intermediate flight can turn back.
+If you change an escalator's `dir` to reach another storey, match the two stops of the flight
+in position and orientation. For the same local drawing, use the same `at`, `rotate` and `mirror`
+on each `place`. Draw a `void` across the incline on the storey above
+([`W_STAIR_NO_VOID`](error-codes.md#w_stair_no_void)).
 A straight flight over or under a block always raises this warning. If it is two stairs, give them two ids.
 Where a block climbs on from a storey you arrive at the head of its last flight and board the foot
 of its first, and those two ends can stand in two rooms.
