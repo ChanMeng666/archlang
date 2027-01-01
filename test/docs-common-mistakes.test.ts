@@ -1,8 +1,27 @@
-/** Execute both common-mistakes tables through the CLI and check the curve examples on the drawn sheets. */
+/** Execute the common-mistakes tables through the CLI and check the curve examples on the drawn sheets. */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { checkRows, imperial, PAGE, pairs, revision, swing, swingOnly } from "../scripts/common-mistakes.js";
+import {
+  bottomDoor,
+  checkReadings,
+  checkRows,
+  facingDoor,
+  freeEnds,
+  freeFront,
+  imperial,
+  measureEnds,
+  namedWindows,
+  PAGE,
+  pairs,
+  type Reading,
+  readings,
+  revision,
+  sideDoor,
+  sofaPlan,
+  swing,
+  swingOnly,
+} from "../scripts/common-mistakes.js";
 import { compile } from "../src/index.js";
 import { runArch } from "./helpers/cli.js";
 import { withTmpDir } from "./helpers/tmp.js";
@@ -180,6 +199,171 @@ describe(PAGE, () => {
     // Usage errors print help on stderr even with --json.
     expect((await runArch(["impact", "-", "--json"], { input: revision(4000) })).status).toBe(3);
     expect(page).toContain("`E_STALE_SOURCE`, exit `4`");
+  });
+});
+
+describe("It compiles, but it means something else", () => {
+  const facts = (plan: string) => json(0, ["describe", "-"], plan);
+  const find = (text: string): Reading => {
+    const hits = readings.filter((r) => r.write.includes(text));
+    expect(hits, text).toHaveLength(1);
+    return hits[0]!;
+  };
+  /** Every word the first sheet prints. */
+  const printed = (plan: string) => {
+    const out = compile(plan, { annotate: true });
+    expect(out.errors).toEqual([]);
+    return out.scene!.nodes.flatMap(({ prim }) => (prim.t === "text" ? [prim.value] : []));
+  };
+  /** The same plan as a component, in each of the eight ways a component can be placed. */
+  const placed = (plan: string) =>
+    [0, 90, 180, 270].flatMap((turn) =>
+      ["", "mirror x"].map(
+        (flip) =>
+          `plan "Placed" { component c() ${plan.slice(plan.indexOf("{"))} place c() as p at (0,0) rotate ${turn} ${flip} }`,
+      ),
+    );
+
+  it.each(readings)(
+    "$write",
+    async ({ write, class: kind, code, wrong, right, probe = (p) => p, read, reads, means }) => {
+      // The surprising plan passes. It gets its one named warning or nothing at all.
+      const quiet = await json(0, ["validate", "-"], wrong);
+      const codes = (quiet.diagnostics ?? []).map((d: { code: string }) => d.code);
+      expect(codes, `${write}: the page says "${kind}"; if a check now reports this, update the row`).toEqual(
+        code ? [code] : [],
+      );
+      expect((await validate(right, 0)).diagnostics).toEqual([]);
+      expect(reads).not.toEqual(means);
+      expect(read(await facts(probe(wrong)))).toEqual(reads);
+      expect(read(await facts(probe(right)))).toEqual(means);
+    },
+  );
+
+  it("keeps the page and the examples in step, 15 rows at most", () => {
+    checkReadings(page);
+    expect(readings.length).toBeLessThanOrEqual(15);
+    const row = (r: Reading) => page.split("\n").find((line) => line.startsWith(`| ${r.write} |`))!;
+    for (const r of readings) {
+      const text = row(r);
+      const other = r.class === "Warned" ? "Not checked" : "Warned";
+      const edits = [
+        "",
+        `${text}\n${text}`,
+        text.replace(`**${r.class}.**`, `**${other}.**`),
+        text.replace(" |", " `W_OTHER` |").replace("**", "`W_OTHER` **"),
+        text.replace(/`([^`]+)`([^`]*)$/, "`not in the plan`$2"),
+      ];
+      for (const edit of edits) {
+        expect(edit).not.toBe(text);
+        // An empty edit removes the row's whole line.
+        const changed = edit ? page.replace(text, () => edit) : page.replace(`${text}\n`, "");
+        expect(() => checkReadings(changed), `${r.write} → ${edit}`).toThrow(PAGE);
+      }
+    }
+  });
+
+  it("gives each candidate rule a card, and only those", () => {
+    const cards = readFileSync("docs/plans/product-roadmap/cards.md", "utf8");
+    for (const { write, class: kind, code, card } of readings) {
+      expect(!!card, write).toBe(kind === "Not warned yet");
+      expect(!!code, write).toBe(kind === "Warned");
+      if (card && card !== "pending") expect(cards, write).toContain(`\n### ${card} · `);
+    }
+  });
+
+  it("prints no name for a room without one, and prints a bed's label only on the room", () => {
+    const unnamed = find("no `label`");
+    expect(printed(unnamed.wrong).join("\n")).toMatch(/m²/);
+    expect(printed(unnamed.wrong)).not.toContain("Study");
+    expect(printed(unnamed.right)).toContain("Study");
+    const bed = find("furniture bed");
+    expect(printed(bed.wrong)).toContain("Bedroom");
+    expect(printed(bed.wrong).join("\n")).not.toContain("Guest");
+    expect(printed(bed.right)).toContain("Guest bedroom");
+  });
+
+  it("finds the missing desk once the brief is an intent file", async () => {
+    const desk = find("desk");
+    await withTmpDir(async (dir) => {
+      const brief = join(dir, "brief.json");
+      const fixtures = [{ category: "desk", min: 1 }];
+      writeFileSync(brief, JSON.stringify({ roomsInclude: [{ concept: "office", fixtures }] }));
+      const args = ["validate", "-", "--intent", brief];
+      expect(JSON.stringify((await json(2, args, desk.wrong)).intent)).toContain("E_INTENT_FIXTURE_COUNT");
+      expect((await json(0, args, desk.right)).intent.ok).toBe(true);
+    });
+  });
+
+  it("renumbers a window without an id, so its old name means the new one", async () => {
+    const top = (d: { windows: { id: string; facing: string }[] }) => d.windows.find((w) => w.facing === "N")!.id;
+    expect(top(await facts(namedWindows("")))).toBe("window_1");
+    expect(top(await facts(namedWindows("window on r.left width 900")))).toBe("window_2");
+    for (const first of ["", "window on r.left width 900"]) {
+      expect(top(await facts(namedWindows(first, "id=w_main ")))).toBe("w_main");
+    }
+    // An armchair in the middle of the room turns with the name: to the top, then to the left.
+    const chair = (first: string, name: string, id = "") =>
+      `${namedWindows(first, id).slice(0, -1)} furniture armchair at (3100,1600) size 800x800 facing ${name} }`;
+    const turn = async (plan: string) => (await facts(plan)).furniture[0].rotate;
+    expect(await turn(chair("", "window_1"))).toBe(180);
+    expect(await turn(chair("window on r.left width 900", "window_1"))).toBe(90);
+    expect(await turn(chair("window on r.left width 900", "w_main", "id=w_main "))).toBe(180);
+  });
+
+  it("measures the offset to the middle of the piece on each edge, for other sizes, turned and mirrored", async () => {
+    for (const [edge, run] of [
+      ["top", 5000],
+      ["left", 4000],
+      ["right", 4000],
+    ] as const) {
+      for (const [gap, width] of [
+        [600, 1600],
+        [200, 2000],
+      ] as const) {
+        const plan = sofaPlan(`offset ${100 + gap + width / 2} size ${width}x900`, edge);
+        const rest = [gap, run - 200 - width - gap].sort((a, b) => a - b);
+        expect(freeEnds(await facts(measureEnds(plan))), `${edge} ${gap} ${width}`).toEqual(rest);
+      }
+    }
+    const sofa = find("sofa against");
+    for (const [plan, expected] of [
+      [sofa.wrong, sofa.reads],
+      [sofa.right, sofa.means],
+    ] as const) {
+      for (const p of placed(measureEnds(plan))) expect(freeEnds(await facts(p)), p).toEqual(expected);
+    }
+  });
+
+  it("puts the near side of a door at the distance with `to jamb`, from either end, on either axis", async () => {
+    for (const below of [false, true]) {
+      for (const [at, width, centre] of [
+        ["at 1000 from start", 900, 1000],
+        ["at 1000 from start to jamb", 900, 1450],
+        ["at 700 from start to jamb", 800, 1100],
+        ["at 1000 from end to jamb", 900, 2550],
+      ] as const) {
+        const d = await facts(sideDoor(`${at} width ${width}`, below));
+        expect(d.doors[1].centreline_at, `${at} ${below}`).toEqual(
+          below ? { x: centre, y: 4000 } : { x: 4000, y: centre },
+        );
+      }
+    }
+  });
+
+  it("opens `swing outward` away from the building however the wall is drawn or placed", async () => {
+    const front = async (plan: string) => freeFront(await facts(facingDoor(plan)));
+    const inside = 1523;
+    const outside = 2300;
+    expect(await front(bottomDoor("swing out"))).toBe(inside);
+    expect(await front(bottomDoor("swing out", true))).toBe(outside);
+    for (const reversed of [false, true]) {
+      expect(await front(bottomDoor("swing outward", reversed))).toBe(outside);
+      expect(await front(bottomDoor("swing inward", reversed))).toBe(inside);
+      for (const p of placed(facingDoor(bottomDoor("swing outward", reversed)))) {
+        expect(freeFront(await facts(p)), p).toBe(outside);
+      }
+    }
   });
 });
 
