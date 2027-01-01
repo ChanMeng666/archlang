@@ -152,13 +152,14 @@ const QUIET_FLAG: ManifestFlag = { flag: "--quiet", alias: "-q", description: "s
 /**
  * The write-back revision guard every command that rewrites a `.arch` file takes
  * (`src/cli/source-hash.ts`). Its `--json` result reports `source_hash` (and `written_hash` after
- * a write) with or without the flag, so the value to pass comes from the previous call.
+ * a write) with or without the flag, so the value to pass comes from the
+ * previous call. `md` reports it only with `--in-place`, and a command without this flag reports none.
  */
 const EXPECTED_HASH_FLAG: ManifestFlag = {
   flag: "--expected-hash",
   arg: "<sha256>",
   description:
-    "refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result). Checked after usage validation (also with --dry-run and -o) and again just before writing. This narrows the race window without locking the file",
+    "refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in this command's --json result; `md` gives it with --in-place). Checked after usage validation (also with --dry-run and -o) and again just before writing. This narrows the race window without locking the file",
 };
 /**
  * The import root (EH-D7): the CLI's file-system World reads an `import` only from under this

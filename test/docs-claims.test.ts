@@ -5,6 +5,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
+import { OUTDOOR_KINDS } from "../src/ast.js";
 import { ERROR_CATALOG } from "../src/error-catalog.js";
 import { CANONICAL_FIXTURES } from "../src/elements/fixture-families.js";
 import { FIXTURE_CATEGORIES } from "../src/elements/fixtures-glyphs.js";
@@ -55,6 +56,8 @@ suite("docs/furniture.md: the lint rules' lists", () => {
   it("a roofed garden piece warns over a table, and the `expect` the page gives answers it", () => {
     const named = ticked(between(row("W_FURNITURE_OVERLAP"), "A roofed garden piece (", ")"));
     expect(named.length).toBeGreaterThan(3);
+    // A word the catalogue does not know draws a plain box that overlaps too, so the lint alone proves nothing.
+    expect(CANONICAL_FIXTURES).toEqual(expect.arrayContaining(named));
     for (const k of named) {
       const src = under(k);
       expect(codes(src), k).toContain("W_FURNITURE_OVERLAP");
@@ -121,6 +124,29 @@ suite("docs/analysis.md", () => {
     expect(analysis.replace(/\s+/g, " ")).toContain("A balcony itself cannot write `steps` (`E_OUTDOOR_STEPS`)");
   });
 
+  it("a balcony is ground where it meets the kinds of surface the page names", () => {
+    const wayOut = (ground: string): boolean =>
+      describe(
+        plan(`room id=a at (0,0) size 4000x4000 uses living
+  walls from rooms exterior 200 partition 100
+  door on a.bottom at center width 900
+  outdoor balcony at (500,4100) size 3000x1200
+  ${ground}`),
+        { facts: ["egress"] },
+      ).egress!.exits!.length > 0;
+    const under = (kind: string): boolean => wayOut(`outdoor ${kind} at (0,5300) size 4000x2000`);
+    const list = between(analysis, "meets a surface a person walks on", "), or");
+    const [joins, not] = list.split("; not ").map(ticked);
+    expect([...joins!, ...not!, "deck", "balcony"].sort()).toEqual([...OUTDOOR_KINDS].sort());
+    for (const k of joins!) expect(under(k), k).toBe(true);
+    for (const k of [...not!, "balcony"]) expect(under(k), k).toBe(false);
+    // In turn: through another balcony. And any deck is enough on a storey not entered from below.
+    expect(wayOut("outdoor balcony at (500,5300) size 3000x1000\n  outdoor sand at (0,6300) size 4000x2000")).toBe(
+      true,
+    );
+    expect(under("deck")).toBe(true);
+  });
+
   it("the walk grid is sized from the box round the rooms", () => {
     const cell = (body: string): number | undefined => describe(plan(body)).circulation?.cellSizeMm;
     const square = (m: number): string =>
@@ -153,13 +179,13 @@ suite("docs/analysis.md", () => {
     expect(height("door at (2000,0) width 900", "height 2700")).toBe(2700);
   });
 
-  it("symmetry reads the side a lift is entered from", () => {
+  it("symmetry reads the conventional entry side of a lift", () => {
     const group = (body: string): string | undefined =>
       describe(plan(`room id=a at (0,0) size 6000x6000\n  ${body}`), { facts: ["symmetry"] }).symmetry?.layers.full
         ?.group;
     expect(group("elevator id=x at (2200,2200) size 1600x1600")).toBe("D1");
     expect(group("column at (2200,2200) size 1600x1600")).toBe("D4");
-    expect(analysis).toContain("the side a lift is entered from, its bottom edge as written");
+    expect(analysis).toContain("a lift's conventional entry side: the bottom edge, or where a `place` carries it");
   });
 
   it("the table of skip reasons has one row for each reason a rule can give", () => {
@@ -301,11 +327,10 @@ suite("docs/language-reference.md", () => {
 
 suite("sentences that used to say something else", () => {
   const flat = (p: string): string => p.replace(/\s+/g, " ");
-  it("names the box where the grid is sized, and the ground joins that count", () => {
+  it("names the box where the grid is sized, and the leader of a led label", () => {
     const page = flat(analysis);
     expect(page).toContain("`cell = max(100 mm, ceil(sqrt(boxArea / 250 000)))`");
     expect(page).toContain("`max(100 mm, ceil(sqrt(roomBoxArea / 25 000)))`");
-    expect(page).toContain("it meets paving or a lawn, or touches a deck that does or that writes `steps`) is ground");
     for (const p of [reference, read("docs/whats-new.md")]) expect(flat(p)).not.toMatch(/no leader line is drawn/i);
   });
 
@@ -339,6 +364,30 @@ suite("the command line", () => {
       expect(value).toMatch(/^[0-9a-f]{64}$/);
       for (const cmd of ["fix", "repair", "finish"]) expect(await hash(cmd), cmd).toBe(value);
       for (const cmd of ["validate", "lint", "describe", "compile"]) expect(await hash(cmd), cmd).toBeUndefined();
+    });
+  });
+
+  it("every command that takes `--expected-hash` prints the hash in its own `--json` result", async () => {
+    const args: Record<string, string[]> = {
+      md: ["p.md", "--in-place"],
+      transform: ["p.arch", "--scale", "0.9"],
+    };
+    const hash = (c: { flags: readonly { flag: string; description: string }[] }): string | undefined =>
+      c.flags.find((f) => f.flag === "--expected-hash")?.description;
+    const all = buildManifest("0.0.0").commands.filter((c) => hash(c) !== undefined);
+    // `edit` cannot run without the hash, so its help names the command that gives it.
+    expect(hash(all.find((c) => c.name === "edit")!)).toContain("`archlang fmt <file.arch> --json` gives");
+    const taking = all.filter((c) => c.name !== "edit");
+    for (const c of taking) expect(hash(c), c.name).toContain("`source_hash` in this command's --json result");
+    expect(taking.length).toBeGreaterThan(5);
+    await withTmpDir(async (dir) => {
+      const src = plan("room id=a at (0,0) size 4000x3000\n  walls from rooms exterior 200 partition 100");
+      for (const { name } of taking) {
+        writeFileSync(join(dir, "p.arch"), src);
+        writeFileSync(join(dir, "p.md"), `# P\n\n\`\`\`arch\n${src}\n\`\`\`\n`);
+        const r = await runArch([name, ...(args[name] ?? ["p.arch"]), "--json"], { cwd: dir });
+        expect(JSON.parse(r.stdout).source_hash, name).toMatch(/^[0-9a-f]{64}$/);
+      }
     });
   });
 

@@ -1235,7 +1235,7 @@ Three layers, each with its own group:
 |-------|----------------|-------------|
 | `shell` | the walls, in **maximal-line normal form**: collinear pieces of one thickness that overlap or touch merge into one segment, so splitting a wall into statements changes nothing | wall thickness only — a wall's category, material and hatch are not read (a hatch is laid on page axes and does not turn with the building) |
 | `rooms` | each room's floor — a rectangle's or polygon's ring, a circle's centre and radius | the room's `uses`, never its label text; a room with no `uses` clause takes the uses `describe().rooms[].uses` reports for it, classified from its label (or its id when it has none) |
-| `full` | everything drawn as building: the rooms, every opening (each handed choice its symbol draws: a hinged door's hinge side and swing, a non-hinged door's slide side, a sliding or glazed sliding door's track, a barn, bifold or garage panel's face, and how far a sliding, glazed sliding, barn, bifold or pocket panel is drawn `open`; a window's kind, a written window `hinge`, and a window's and a cased opening's jambs), the furniture (footprint, category, the back vector when the catalogue gives the symbol a back, and the handedness of a symbol that is drawn handed), the stairs, lifts and escalators (footprint, the way the arrow points, a stair's break-line hand, and the side a lift is entered from, its bottom edge as written), the columns, floor voids and roof outlines (footprints), the ground surfaces (outline and kind, and a balcony's railed edges) and the fences (each run's segments) — each read as a placed, mirrored instance really draws it | as `rooms`, plus kind and width, category, run kind and direction, surface kind or fence style |
+| `full` | everything drawn as building: the rooms, every opening (each handed choice its symbol draws: a hinged door's hinge side and swing, a non-hinged door's slide side, a sliding or glazed sliding door's track, a barn, bifold or garage panel's face, and how far a sliding, glazed sliding, barn, bifold or pocket panel is drawn `open`; a window's kind, a written window `hinge`, and a window's and a cased opening's jambs), the furniture (footprint, category, the back vector when the catalogue gives the symbol a back, and the handedness of a symbol that is drawn handed), the stairs, lifts and escalators (footprint, the way the arrow points, a stair's break-line hand, and a lift's conventional entry side: the bottom edge, or where a `place` carries it, even where a wall there makes the walk enter by another side), the columns, floor voids and roof outlines (footprints), the ground surfaces (outline and kind, and a balcony's railed edges) and the fences (each run's segments) — each read as a placed, mirrored instance really draws it | as `rooms`, plus kind and width, category, run kind and direction, surface kind or fence style |
 
 Each layer reports:
 
@@ -2318,9 +2318,11 @@ A door or cased opening to the outside is a way out, with these exceptions:
 
 - one onto a balcony leads to that balcony, which a person can cross to another door onto it, and
   no further. This holds on every storey, so a balcony door beside a front door is no way out
-  here, though `access.entrances` lists it. A balcony the drawing joins to the ground (it meets
-  paving or a lawn, or touches a deck that does or that writes `steps`) is ground. A balcony
-  itself cannot write `steps` (`E_OUTDOOR_STEPS`);
+  here, though `access.entrances` lists it. A balcony the drawing joins to the ground is ground.
+  It is joined where it, or a deck or balcony it touches in turn, meets a surface a person walks on
+  (`paving`, `patio`, `lawn`, `gravel`, `driveway`, `sand` or `soil`; not `planting` or `water`), or
+  where such a deck writes `steps`. On a storey not entered from below, touching any deck is enough.
+  A balcony itself cannot write `steps` (`E_OUTDOOR_STEPS`);
 - one into a courtyard leads to the courtyard: open air that the storey's walls close in on every
   side, whichever walls they are (one ring, or the walls of the rooms around it), and on no room.
   A door in a wall does not open the region; a gap with no wall does. A courtyard leads out only
@@ -3374,7 +3376,7 @@ label, as in every lint message. The reasons:
 | `no-orientation` | orientation | the plan's `site` writes neither a `street` nor a `hemisphere` (only a `boundary`, a `ground` or a `datum`), so it names no equator side, and the plan has a bedroom, living or dining room with a window |
 | `single-storey` | storey matching | a `stair`, `elevator` or `escalator` on a plan with one storey |
 | `arc-window-unattributed` | daylight | a room bounded by a curved wall edge whose window the shape attributes to no room (neither face probe finds a floor, and no bay opens into a room through the chord) |
-| `enclosure-budget` | enclosure, room and daylight checks | a counted limit stopped the reading of the storey's walls and regions; `cap` names it. What a rule had found stands |
+| `enclosure-budget` | enclosure, room and daylight checks | a counted limit stopped the reading of the storey's walls and regions; `cap`, where it is given, names it. What a rule had found stands |
 | `enclosure-pieces` | enclosure checks | the empty floor of a walled region could not be split into pieces, so `W_FLOOR_UNASSIGNED` judged that region only by the share the rooms cover |
 | `open-exterior-run` | enclosure checks | an exterior wall has a free end, so `W_WALL_OUTSIDE_SHELL` does not judge the storey |
 | `unmeasured-floor` | enclosure checks | `W_WALL_OUTSIDE_SHELL` needs the floor that carries a wall outside the shell, and it could not be measured |
