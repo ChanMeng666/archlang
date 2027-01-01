@@ -6,7 +6,7 @@
 
 - A narrow curved room beside a thick wall can now have its window sill, board and
   reveal in the 3D preview even where the floor mesh stops short of the curve.
-  This fix requires the next ArchLang core release after 1.88.0. Earlier cores
+  This fix requires ArchLang core 1.89.0 or later. Earlier cores
   continue to use the floor polygons.
 
 ## [0.21.0] - 2027-01-01

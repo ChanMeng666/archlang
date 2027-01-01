@@ -47,7 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   but lies wholly past the end of a straight wall where another wall meets it. A distant
   opening can receive this warning in addition to the compiler's `W_*_OFF_WALL` warning.
   Compilation is unchanged.
-- In the repository only: When the release workflow fails, `release:ship` no longer reports its own
+- In the repository only: when the release workflow fails, `release:ship` no longer reports its own
   cancellation of the store wait as a second error. It cleans up failed OpenAI ZIP downloads and
   replaces the ZIP in `--out` only after a successful download.
 - On a decimal grid, a gap from a wall face that already fits the grid now compiles
@@ -211,7 +211,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: [tools/quantity-review](tools/quantity-review/README.md) reads two traced
   records that draw the same plan and shows which window follows the wall when the room grows.
   Coordinates alone stay pending. So does a note with a mismatched scale, end or storey.
-- In the repository only: The [door width example](tools/door-widths/README.md) lists each doorway with its
+- In the repository only: the [door width example](tools/door-widths/README.md) lists each doorway with its
   drawn width, its leaves, the deduction behind `estimatedClearWidth` and the narrowest figure on the
   route to each room, a doorway or a stair flight. Supply a section of the real door to add the widths at the stop and at the
   handle. Without one they read as unknown, with the reason (card AF106).
