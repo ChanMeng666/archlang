@@ -50,6 +50,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On a decimal grid, a gap from a wall face that already fits the grid now compiles
   even when the face calculation picks up a rounding error. A missing or ambiguous
   supporting wall has its own explanation.
+- A `glazed_sliding` door facing a courtyard left empty across a partition now lets in daylight
+  like a window there. Daylight checks also recognise rooms named `天井`, `庭院`, `阳台`, `露台`,
+  `Court`, `Light well`, `Lightwell` or `Porch` as outdoors unless you give them a `uses` clause.
+  This includes `采光井` and balcony names such as `南阳台`, `2号阳台` and `阳台二`.
+  An `Enclosed courtyard`, `Enclosed garden` or `Enclosed yard` still admits daylight.
+  Enclosed or glazed porches, food courts and sports courts stay indoors.
+- **Behaviour change.** When a glazed door now lights a room across a court, an intent
+  with `windows: {max: 0}` can report `E_INTENT_NO_WINDOW`. A bedroom's
+  `expect W_BEDROOM_NO_WINDOW` can now produce `W_EXPECT_UNFULFILLED`.
+  With a known equator side, `W_ROOM_NOT_EQUATOR_FACING` may replace the no-window
+  warning. The R7 daylight and R12 aspect scores may increase.
+  Conversely, `Enclosed terrace`, `Indoor balcony` and `Indoor pool` used to count as
+  outdoors for daylight and now count as indoors. A room whose only daylight came
+  through a glazed door to one of them may gain a no-window warning and fail
+  `windows: {min: 1}` with `E_INTENT_NO_WINDOW`. R7 and R12 scores may decrease.
 
 ### Added
 
