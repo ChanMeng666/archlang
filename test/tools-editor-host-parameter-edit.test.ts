@@ -3,7 +3,7 @@ import { cpSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { build } from "esbuild";
 import { describe as group, expect, it } from "vitest";
-import { compile, describe, edit, lint } from "../src/index.js";
+import { compile, describe, edit, impact, lint } from "../src/index.js";
 import { settleWorkerRpc } from "./helpers/event-loop.js";
 import { mkTmp } from "./helpers/tmp.js";
 // @ts-expect-error plain repository example outside the TypeScript program
@@ -629,4 +629,124 @@ it("prints the same runs as text and refuses an option it does not know", () => 
   expect(main([], ...io, without)).toBe(0);
   for (const words of ["split: 4500 -> 5000", "net 32.3 -> 36.1 m²", "not-compiled E_OPENING_NIB", "line=5"])
     expect(out).toContain(words);
+});
+
+/** Room `a` widens over a fixed room `b`. The wall between them covers more of the edge, so `b` gains floor. */
+group("a room that only gains or loses net area", () => {
+  const step = (s: number, edge = "below", at = "right"): string => `plan "Step" {
+  let s = ${s}
+  room id=a at (0,0) size (s - 100) x 3000
+  room id=b ${edge} a size 5000x3000
+  walls from rooms exterior 300 partition 100
+  window id=light on b.${at} width 900
+}`;
+  const WIDEN = { room: "a", old: "3000", set: "size.w=5000", via: "s", to: "5100" };
+  const ask = (before: string, affects: Any, request: Any = WIDEN): Any =>
+    candidate(before, { room: "a", parameter: "s", affects, keep: ["light"] }, request);
+  const listed = (row: Any) => row.affected.find((a: Any) => a.id === "b");
+  /** The list a host would write from impact()'s `changed` rows alone. */
+  const shown = (before: string, after: string) =>
+    Object.fromEntries(impact(before, after).changed.map((c) => [c.id ?? c.name, c.change]));
+  const list = shown(step(3100), step(5100));
+
+  it("stops when the list does not name the room, and passes with `net-area`", () => {
+    expect(list).not.toHaveProperty("b");
+    const row = ask(step(3100), list);
+    expect(row).toMatchObject({ ok: false, reason: { code: "outside-grant", objects: [{ id: "b" }] } });
+    // By hand: 100 mm less wall on 2000 mm of the edge.
+    expect(listed(row)).toMatchObject({
+      kind: "room",
+      change: "net-area",
+      netAreaM2: { before: 12.96, after: 13.16, delta: 0.2 },
+    });
+    const allowed = ask(step(3100), { ...list, b: "net-area" });
+    expect(allowed).toMatchObject({ ok: true });
+    expect(listed(allowed)).toEqual(listed(row));
+  });
+
+  it.each(["changed", "resized", "moved", "net_areas"])("does not take `%s` for it", (word) => {
+    expect(ask(step(3100), { ...list, b: word }).reason).toMatchObject({
+      code: "outside-grant",
+      objects: [{ id: "b" }],
+    });
+  });
+
+  it("does not take `net-area` for a room that changes itself", () => {
+    expect(ask(step(3100), { ...list, a: "net-area", b: "net-area" }).ok).toBe(false);
+  });
+
+  it("does not let such a room read the number itself", () => {
+    const source = put(step(3100), "size 5000x3000", "size 5000 x (3000 + s - s)");
+    expect(ask(source, { ...list, b: "net-area" }).reason).toMatchObject({ code: "field-not-granted" });
+  });
+
+  it("holds when the room narrows and when the plan is turned over", () => {
+    const narrow = { ...WIDEN, old: "5000", set: "size.w=3000", to: "3100" };
+    for (const edge of ["below", "above"]) {
+      const back = shown(step(5100, edge), step(3100, edge));
+      const row = ask(step(5100, edge), back, narrow);
+      expect(row.reason).toMatchObject({ code: "outside-grant", objects: [{ id: "b" }] });
+      expect(listed(row).netAreaM2.delta).toBe(-0.2);
+      expect(ask(step(5100, edge), { ...back, b: "net-area" }, narrow).ok).toBe(true);
+    }
+  });
+
+  it("refuses a plan with `level` blocks before it lists anything", () => {
+    const two = `${put(step(3100), "  room id=a", "  level 1 {\n  room id=a").slice(0, -1)}  }
+  level 2 {
+  room id=c at (0,0) size (s - 100) x 3000
+  room id=b below c size 5000x3000
+  walls from rooms exterior 300 partition 100
+  }
+}`;
+    expect(compile(two).errors).toEqual([]);
+    const row = ask(two, { ...list, b: "net-area" });
+    expect(row).toMatchObject({ ok: false, edit: "levels", reason: { code: "levels" } });
+    expect(row).not.toHaveProperty("affected");
+  });
+
+  it("does not pass a room whose net area cannot be worked out, whatever the grant says", () => {
+    // A wall of 2199 short runs is past the edge cap: describe() gives `b` no net area, impact() no row.
+    const points = Array.from({ length: 2200 }, (_, i) => `(${200 + i * 2},${4500 + (i % 2) * 3})`).join(" ");
+    const wall = `wall id=zigzag partition thickness 1 { ${points} }`;
+    const source = put(step(3100), "  window id=light", `  ${wall}\n  window id=light`);
+    expect(describe(source).rooms.find((r) => r.id === "b")).not.toHaveProperty("net_area_m2");
+    expect(impact(source, put(source, "s = 3100", "s = 5100"))).not.toHaveProperty("net_areas");
+    const row = ask(source, { ...list, b: "net-area" });
+    expect(row).toMatchObject({ ok: false, reason: { code: "not-compared", objects: ["b"] } });
+  }, 60_000);
+
+  it("takes another granted word to cover the net area too, and shows it", () => {
+    const source = put(
+      step(3100),
+      "  window id=light",
+      "  room id=c below b size (s + 1900) x 3000\n  window id=light",
+    );
+    const grant = { ...shown(source, put(source, "s = 3100", "s = 5100")), b: "net-area" };
+    const row = ask(source, grant);
+    expect(row.ok).toBe(true);
+    const c = row.affected.find((a: Any) => a.id === "c");
+    expect(c.change).toBe("resized");
+    expect(c.netAreaM2.delta).toBeGreaterThan(0);
+  });
+
+  it("lists another storey with its level, and no grant covers it", () => {
+    const floors = (ground: number, upper: number) => {
+      const storey = (n: number, w: number) => `level ${n} {
+  room id=a at (0,0) size ${w}x3000
+  room id=b below a size 5000x3000
+  walls from rooms exterior 300 partition 100
+}`;
+      return `plan "Two" {\n${storey(1, ground)}\n${storey(2, upper)}\n}`;
+    };
+    const above = tool.affectedBy(impact(floors(3000, 3000), floors(3000, 5000)));
+    expect(listed({ affected: above })).toMatchObject({ change: "net-area", level: 2, netAreaM2: { delta: 0.2 } });
+    expect(above.every((a: Any) => a.level === 2)).toBe(true);
+    expect(above.some((a: Any) => a.id === "a" && a.change === "resized")).toBe(true);
+    const affects = { ...list, b: "net-area" };
+    expect(tool.beyond({ affects }, above)).toEqual(above);
+    const below = tool.affectedBy(impact(floors(3000, 3000), floors(5000, 3000)));
+    expect(below.some((a: Any) => "level" in a)).toBe(false);
+    expect(tool.beyond({ affects }, below)).toEqual([]);
+  });
 });

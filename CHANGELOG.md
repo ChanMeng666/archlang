@@ -235,6 +235,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The missing-window hint for a living room, dining room or kitchen can now name
   the thin exterior wall of a deep bay that opens into the room. A partition
   across the mouth rules out that bay even when its ends are close to the room.
+- The editor example `tools/editor-host` can widen a room whose width is an expression (card AF105).
+  When `edit` answers `expression`, `parameter-edit.mjs` changes the one number the host allows, lists
+  everything that moved and checks the draft against the host's own record. It stops when the number
+  reaches anything the host did not list, a room that only gains or loses net area included. The
+  examples for a shared set, a door type and one door's width name such rooms too, and
+  so does the receipt in `packages/web-component/examples/streamdown`. The example is not part of the
+  npm package.
 
 ## [1.88.0] - 2027-01-01
 

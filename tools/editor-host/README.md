@@ -171,8 +171,8 @@ never from a message's words). Each leaves the document untouched:
   `stale`, and the later text stays.
 
 **View-only plans.** A plan the host can draw but not write in is still shown: one that has two or
-more `level` blocks (`impact()` lists what changed above the lowest storey in `other_storeys`, which this host
-does not read, so it would not show that the upper door reads the same parameter), one whose door width is not a top-level numeric `let`, or one where the
+more `level` blocks (from the storeys above the lowest, in `other_storeys`, this host lists only rooms
+whose net area alone changed, so it would not show that the upper door reads the same parameter), one whose door width is not a top-level numeric `let`, or one where the
 number cannot be replaced alone. This is an example of one narrow edit, not an editor for the
 whole language.
 
@@ -587,7 +587,12 @@ The host's record holds `source`, `now`, the `order` from
   one word for each object. So an object that is `moved` may read the number only in its position, and
   one that is `resized` only in its position, `size` or `width`. A sill or a label that reads it too
   gives `field-not-granted`. A room that moves an edge by less than 10 mm reads `changed`. That word
-  covers any change the object makes, so write it only when that is meant.
+  covers any change the object makes, so write it only when that is meant. A room whose outline
+  stays while a wall on or in it changes reads `net-area`. To allow it write `store: "net-area"`. The
+  room may not read the number itself then. Any other word a grant gives a room covers its net area too,
+  which `affected` shows as `netAreaM2`. If the net area of any room cannot be worked out, or differs
+  and `impact()` did not report it, the answer is `not-compared`. A plan with `level` blocks is
+  refused (`levels`).
 - `keep` lists the openings that hold still.
 
 The parameter must be the only binding of that name anywhere in the plan, and be written as plain
@@ -672,6 +677,8 @@ on a locked bed is refused as well.
 
 - With only the room `r_bed2` locked, and both sets granted, the shared edit passes: the room is as it
   was and its bed is wider. Lock the bed and the nightstands.
+- A wall of a granted set can take floor from the room it stands in. The grant covers that wall, so the
+  draft passes, and the room is listed under `netAreas` with its net area before and after.
 - As shipped, the set's pieces have no `id=`. A lock on `bed2_set.double_bed_2` is refused, and the
   host answers `unknown`: it does not take the second piece before for the second piece after. The
   walk writes `near`, `bed` and `far` on them in memory; the example's files stay as they are.
@@ -731,7 +738,8 @@ component whose own text changed, under the name the plan imports it by. Otherwi
 `full-check`, and so it is when the event was written against another text than the host holds
 (`base-differs`), when the library reads other files than before (`imports-differ`), or when
 `impact()` could not say which automatic id became which. A `let` at the top of the library that
-two types read is such a case: no type's text changed, and two doors did.
+two types read is such a case: no type's text changed, and two doors did. Rooms whose net area
+changed though their outline did not stand apart, under `netAreas`, and cause no `full-check`.
 
 The compiler compiles a plan whole, so a round saves no compile time. What is local is which doors
 get a task, and what a repair may change.

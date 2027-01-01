@@ -6,7 +6,8 @@
 // everything that reached, and the AF104 receiver (continuation.mjs) decides.
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual as same } from "node:util";
-import { applyLetOverride, compile, edit, impact, lint, resolvePlan } from "@chanmeng666/archlang";
+import { applyLetOverride, compile, describe, edit, impact, lint, resolvePlan } from "@chanmeng666/archlang";
+import { netAreaRows } from "./changes.mjs";
 import { example as confirmedMove, plan, review } from "./continuation.mjs";
 import { digest } from "./handoff.mjs";
 
@@ -122,7 +123,7 @@ function readsOutside(ast, name, allowed) {
 
 /** Where an object may read the number, by what the grant lets it do. `changed` lets it read anywhere. */
 const PLACE = ["at", "attach", "rel"];
-const FIELDS = { moved: PLACE, resized: [...PLACE, "size", "width"] };
+const FIELDS = { "net-area": [], moved: PLACE, resized: [...PLACE, "size", "width"] };
 
 /** The other fields of the granted objects that read `name`. */
 function fieldsOutside(ast, name, affects) {
@@ -166,6 +167,47 @@ const rowOf = (c) => ({
   ...(c.net_area_m2 ? { netAreaM2: c.net_area_m2 } : {}),
 });
 
+/**
+ * Everything impact() says a change reached, one row an object. A room that only gains or loses net
+ * area reads `net-area`, which is this host's word. Only a row above the lowest storey has a `level`:
+ * edit() refuses a plan with `level` blocks, so candidate() never has one.
+ */
+export function affectedBy(report) {
+  const upper = report.other_storeys ?? [];
+  const lowest = report.coverage?.elements?.after?.[0] ?? null;
+  return [
+    ...report.changed.map(rowOf),
+    ...upper.flatMap(({ level, changed }) => changed.map((c) => ({ ...rowOf(c), level }))),
+    ...netAreaRows(report).map(({ level, id, name, net_area_m2: net }) => ({
+      id: id ?? name,
+      kind: "room",
+      change: "net-area",
+      detail: "a wall on or in it changed, its outline did not",
+      netAreaM2: net,
+      ...(level === lowest ? {} : { level }),
+    })),
+  ];
+}
+
+/** The rows a grant does not allow. It names objects by id alone, so it covers the lowest storey only. */
+export const beyond = (grant, affected) =>
+  affected.filter(
+    ({ id, change, level }) => level !== undefined || !Object.hasOwn(grant.affects, id) || change !== grant.affects[id],
+  );
+
+/**
+ * The rooms whose net area nobody can answer for. impact() gives no row where a side has no figure, and a
+ * compiler older than `net_areas` gives none at all, so silence is held against describe()'s own figures.
+ */
+function unansweredRooms(source, draft, affected) {
+  const [was, now] = [source, draft].map((s) => new Map(describe(s).rooms.map((r) => [r.id, r.net_area_m2])));
+  const told = new Set(affected.filter((a) => a.kind === "room" && a.netAreaM2).map((a) => a.id));
+  return [...new Set([...was.keys(), ...now.keys()])].filter((id) => {
+    const missing = [was, now].some((side) => side.has(id) && side.get(id) === undefined);
+    return missing || (was.get(id) !== now.get(id) && !told.has(id));
+  });
+}
+
 /** One number replaced in a copy, or why not. */
 function override(source, ast, name, to) {
   const set = applyLetOverride(source, name, to);
@@ -193,13 +235,13 @@ function judge(source, ast, draft, grant, request, parameter) {
     !report.lock?.checked
   )
     return no("not-compared");
-  const affected = report.changed.map(rowOf);
+  const affected = affectedBy(report);
+  const unanswered = unansweredRooms(source, draft, affected);
+  if (unanswered.length) return no("not-compared", short(unanswered));
   const cut = affected.length - LIMITS.granted;
   const shown = { affected: affected.slice(0, LIMITS.granted), ...(cut > 0 ? { affectedOmitted: cut } : {}) };
   const stop = (code, more) => ({ ...no(code, more), ...shown });
-  const outside = affected.filter(
-    ({ id, change }) => !Object.hasOwn(grant.affects, id) || change !== grant.affects[id],
-  );
+  const outside = beyond(grant, affected);
   if (outside.length) return stop("outside-grant", short(outside));
   if (report.lock.violations.length) return stop("lock-changed", short(report.lock.violations.map((v) => v.id)));
   if (report.lock.refused.length) return stop("lock-unchecked", short(report.lock.refused.map((r) => r.id)));
@@ -441,7 +483,7 @@ export function present(row) {
   if (number) out.push(`  ${number.parameter ?? "size.w"}: ${number.before} -> ${number.after}`);
   for (const a of row.affected ?? [])
     out.push(
-      `  ${a.kind} ${a.id}: ${a.detail}${a.netAreaM2 ? `; net ${a.netAreaM2.before} -> ${a.netAreaM2.after} m²` : ""}`,
+      `  ${a.kind} ${a.id}${a.level === undefined ? "" : ` on level ${a.level}`}: ${a.detail}${a.netAreaM2 ? `; net ${a.netAreaM2.before} -> ${a.netAreaM2.after} m²` : ""}`,
     );
   if (row.affectedOmitted) out.push(`  and ${row.affectedOmitted} more`);
   if (row.warnings) out.push(`  warnings still there: ${row.warnings.join(", ") || "none"}`);
