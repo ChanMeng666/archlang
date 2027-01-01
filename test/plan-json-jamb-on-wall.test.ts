@@ -198,6 +198,37 @@ suite("names `on` cannot use alone", () => {
     }
   });
 
+  it("keeps the point on a demolished wall, whose opening a new wall outside takes over", () => {
+    const wall = (id: string, status: string) =>
+      `wall id=${id} exterior thickness 200 status ${status} { (0,0) (5000,0) }`;
+    const cuts =
+      "door id=d on exterior at 900 from start to jamb width 900\nwindow id=w on exterior at 400 from d.end to jamb width 800";
+    for (const status of ["demolish", "existing"])
+      for (const frame of ["", " rotate 90", " mirror x"]) {
+        const src = plan(
+          `component c() {\n${wall("p", status)}\n${cuts}\n}\nplace c() as i at (0,0)${frame}\nplace n() as o at (0,0)${frame}\ncomponent n() {\n${wall("q", "new")}\n}`,
+        );
+        const { json, dropped } = exported(src);
+        const rows = json.components!.find((c) => c.name === "c")!.body.openings;
+        const named = status === "existing";
+        expect(rows.map((o) => o.on?.wall)).toEqual(named ? ["p", "p"] : [undefined, undefined]);
+        expect(rows.map((o) => [o.x, o.wall])).toEqual([
+          [1350, "exterior"],
+          [2600, "exterior"],
+        ]);
+        expect(dropped).toEqual([]);
+        // `back` compiles what it reads: naming `p` there was E_OPENING_ON_DEMOLISHED_WALL.
+        const again = back(json);
+        expect(compile(again).svg).toBe(compile(src).svg);
+        const hosts = (s: string) =>
+          resolveAll(parse(s).plan!).ir.elements.flatMap((e) =>
+            e.kind === "door" || e.kind === "window" ? [e.host?.wallId] : [],
+          );
+        expect(hosts(src)).toEqual(named ? ["i.p", "i.p"] : ["o.q", "o.q"]);
+        expect(hosts(again)).toEqual(hosts(src));
+      }
+  });
+
   it("writes the id where the source wrote the category", () => {
     const { json } = exported(plan(`${WALL}\ndoor id=d on exterior at 900 from start to jamb width 900`));
     expect(row(json, "d").on?.wall).toBe("p");

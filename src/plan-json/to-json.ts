@@ -168,11 +168,12 @@ function losesSegment(grid: WallGrid, e: RDoor | RWindow | ROpening, category: s
 
 type Cut = RDoor | RWindow | ROpening;
 
-/** The walls `on <id>` can name on the way back: each has a written id that picks it alone. An id
- *  over 80 characters is left out, as `src/opening-measure.ts` leaves one out of what it prints: a
- *  loop's every row would repeat it. */
+/** The walls `on <id>` can name on the way back: each has a written id that picks it alone. A
+ *  demolished wall is left out, since an opening that names it is refused, and so is an id over 80 characters,
+ *  as in what `src/opening-measure.ts` prints: a loop's every row would repeat it. */
 function namedWalls(elements: readonly ResolvedElement[], walls: readonly RWall[]): Set<string> {
-  const ids = new Set(walls.filter((w) => w._idAuthored && !w._derived && w.id.length <= 80).map((w) => w.id));
+  const names = (w: RWall) => w._idAuthored && !w._derived && w.status !== "demolish" && w.id.length <= 80;
+  const ids = new Set(walls.filter(names).map((w) => w.id));
   // `on` reads a category too, so a word that is also another wall's category names both. So does
   // `i.top` where an instance `i` has a wall `top` and the plan a room `i`.
   for (const w of walls) if (w.category !== w.id) ids.delete(w.category);
@@ -885,8 +886,9 @@ function droppedFromStorey(
   // Every row's `id` is written as `id=…`, so an element whose id the resolver made up comes back
   // with an authored one (`_idAuthored`, which a lint hint reads to name an element by its id).
   // An opening's `on <wall> at <pos>` form is not reported beside it, though a hint quotes that form
-  // too: the document restates a position by its result, and `at (x, y)` is then the clause the way
-  // back has, so its hints quote what its author would edit. An id has no such restatement: written,
+  // too: a `to jamb` measure comes back as `on` (`placements`), and any other position is restated by
+  // its result, so `at (x, y)` is the clause the way back has and its hints quote what its author
+  // would edit. An id has no such restatement: written,
   // it claims an author who did not write it. A wall the point no longer finds is `opening host`.
   const autoIds = elements
     .filter((e) => {

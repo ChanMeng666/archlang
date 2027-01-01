@@ -1854,7 +1854,9 @@ Change `width` in the document and the measured jamb stays put. When you pass
 the document back, `on` sets the position and `x` and `y` are not read. To move
 the opening, edit `on.at`, or remove `on` and edit `x` and `y`. On a wall with
 no written `id`, or an `id` over 80 characters or one that could also name
-another wall or a room edge, the export writes the resolved point alone. If the anchor would come back on
+another wall or a room edge, the export writes the resolved point alone. It
+does the same on a wall with `status demolish`, as in a component whose door a
+new wall outside takes over. If the anchor would come back on
 another segment, the export reports the lost opening host and writes the
 dependent opening at its resolved point instead.
 

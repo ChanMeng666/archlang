@@ -207,7 +207,8 @@ export interface OpeningRelationJson {
 export interface OpeningJson extends InstanceMark {
   kind: "door" | "window" | "opening";
   id?: string;
-  /** The point its statement gives, on the plan's grid; the opening itself stands on its wall's line. */
+  /** The point its statement gives, on the plan's grid; the opening itself stands on its wall's line.
+   *  Not read when `on` or `relation` is present. */
   x?: number;
   y?: number;
   /**

@@ -651,11 +651,11 @@
           },
           "x": {
             "type": "number",
-            "description": "Center X in millimetres (on the wall centerline)."
+            "description": "Center X in millimetres (on the wall centerline). Not read when `on` or `relation` is present."
           },
           "y": {
             "type": "number",
-            "description": "Center Y in millimetres (on the wall centerline)."
+            "description": "Center Y in millimetres (on the wall centerline). Not read when `on` or `relation` is present."
           },
           "on": {
             "type": "object",

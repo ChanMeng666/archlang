@@ -441,8 +441,16 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
           instance: INSTANCE_MARKER,
           kind: { enum: OPENING_KIND_ENUM, description: "Opening kind." },
           id: { type: "string", description: "Unique opening id." },
-          x: { type: "number", description: "Center X in millimetres (on the wall centerline)." },
-          y: { type: "number", description: "Center Y in millimetres (on the wall centerline)." },
+          x: {
+            type: "number",
+            description:
+              "Center X in millimetres (on the wall centerline). Not read when `on` or `relation` is present.",
+          },
+          y: {
+            type: "number",
+            description:
+              "Center Y in millimetres (on the wall centerline). Not read when `on` or `relation` is present.",
+          },
           on: {
             type: "object",
             additionalProperties: false,
