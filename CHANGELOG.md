@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A room could be refused as crossing itself (`E_ROOM_POLY_SELF_INTERSECT`) where a curve peels off a
+  straight edge, or off another curve, along its tangent. The curve's end is rounded, so it can cross that
+  edge again near the corner they share. The outline is accepted when they part by no more than 0.01 mm
+  before they meet again. An outline that goes back along itself is still refused.
 - **Behaviour change.** `lint` and design brief checks now use measured floor
   areas for rectangles, polygons, curved rooms and rooms found from walls.
   A room or total that rounds to a minimum or maximum can still miss it.
@@ -333,12 +337,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The playground and the embedded player no longer carry a small script that stands in for the browser's
   `modulepreload` feature. Only a browser without its own (Safari before 17, Firefox before 115) used it, to fetch files a little early, and it loads the same files
   without it. The player is about 220 bytes smaller, gzipped.
-
-### Fixed
-
-- A room is no longer refused as crossing itself (`E_ROOM_POLY_SELF_INTERSECT`) where a curve peels off a
-  straight edge, or off another curve, along its tangent. The curve's end is rounded, so it can cross that
-  edge again a few millimetres on; the two now count as touching while they part by 0.01 mm at most.
 
 ## [1.86.1] - 2026-12-31
 

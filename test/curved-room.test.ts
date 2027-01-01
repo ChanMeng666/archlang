@@ -72,6 +72,33 @@ it("allows shared endpoints, repeated straight vertices and tangent joins but re
   expect(errors(room(`${half} arc (-1000,0) radius 1000 ccw`))).toEqual(["E_ROOM_POLY_DEGENERATE"]);
 });
 
+// One outline written from each of its vertices, forwards and backwards.
+function orders(path: string): string[] {
+  const steps = [...path.matchAll(/(arc )?(\([^)]*\))(?: radius ([\d.]+) (cw|ccw)( major)?)?/g)];
+  const at = steps.map((m) => m[2]!);
+  const edges = steps.slice(1).map((m) => (m[1] ? { tail: `radius ${m[3]}`, way: m[4]!, major: m[5] ?? "" } : null));
+  if (at.at(-1) === at[0]) at.pop();
+  else edges.push(null);
+  const n = at.length;
+  const write = (points: string[], between: typeof edges) =>
+    points
+      .map((_, i) => {
+        const e = between[i];
+        const to = points[(i + 1) % n]!;
+        return e ? `arc ${to} ${e.tail} ${e.way}${e.major}` : i < n - 1 ? to : "";
+      })
+      .reduce((line, step) => (step ? `${line} ${step}` : line), points[0]!);
+  const back = at.map((_, i) => at[(n - i) % n]!);
+  const undone = edges.map((_, i) => {
+    const e = edges[n - 1 - i]!;
+    return e && { ...e, way: e.way === "cw" ? "ccw" : "cw" };
+  });
+  return at.flatMap((_, k) => [
+    write([...at.slice(k), ...at.slice(0, k)], [...edges.slice(k), ...edges.slice(0, k)]),
+    write([...back.slice(k), ...back.slice(0, k)], [...undone.slice(k), ...undone.slice(0, k)]),
+  ]);
+}
+
 // A curve that peels off a straight edge, or off another curve, on one tangent: the outline comes
 // round the curve to (0,0) and turns straight back along the other edge.
 const micron = (v: number) => Math.round(v * 1000) / 1000;
@@ -146,6 +173,50 @@ it("still rejects an edge that goes back along the one it leaves", () => {
     "(-5000,0) arc (0,-5000) radius 5000 cw (3000,-5000) (1000,-5000) (1000,-9000) (-5000,-9000)",
   ])
     expect(errors(room(back)), back).toEqual([crossing]);
+});
+
+it("writes one outline in every order", () => {
+  expect(orders("(1,0) arc (2,0) radius 9 cw major (3,0) arc (1,0) radius 8 ccw")).toEqual([
+    "(1,0) arc (2,0) radius 9 cw major (3,0) arc (1,0) radius 8 ccw",
+    "(1,0) arc (3,0) radius 8 cw (2,0) arc (1,0) radius 9 ccw major",
+    "(2,0) (3,0) arc (1,0) radius 8 ccw arc (2,0) radius 9 cw major",
+    "(3,0) (2,0) arc (1,0) radius 9 ccw major arc (3,0) radius 8 cw",
+    "(3,0) arc (1,0) radius 8 ccw arc (2,0) radius 9 cw major",
+    "(2,0) arc (1,0) radius 9 ccw major arc (3,0) radius 8 cw",
+  ]);
+});
+
+it("accepts the tangent joint wherever the outline starts and whichever way it runs", () => {
+  for (const path of [
+    // The joint first, in the middle and at the closing edge; the curve coming in and going out.
+    "(3000,8000) (3000,-600) (-1345.437,-600) (-1345.437,3286.196) arc (0,2000) radius 1287.5 ccw (0,8000)",
+    // Three edges: every pair shares a corner.
+    "(-1345.437,3286.196) arc (0,2000) radius 1287.5 ccw (0,8000)",
+    peel(3000, 0.9, 9000, 0.4, false),
+    peel(1287.5, 1.1, -1287.5, Math.atan2(3, 4), true),
+  ])
+    for (const ring of orders(path)) expect(errors(room(ring)), ring).toEqual([]);
+});
+
+it("still rejects a three-edge outline that goes back along itself, in every order", () => {
+  for (const path of [
+    // Two arcs of one circle, two lines, and a line with an arc that never leaves it by 0.01 mm.
+    "(1000.016,0) arc (0,1000.016) radius 1000.016 cw arc (999.984,8) radius 1000.016 ccw",
+    "(0,0) (1000,0) (20,0) arc (0,0) radius 10000 cw",
+    "(0,0) (100,0) arc (20,-0.001) radius 200000 cw",
+  ])
+    for (const shape of variants(path))
+      for (const ring of orders(shape)) expect(errors(room(ring)), ring).toEqual([crossing]);
+});
+
+it("still rejects a spike past the far end of nearly a whole circle, in every order", () => {
+  for (const path of [
+    "(-4,0) arc (4,0) radius 1000 cw major (-5000,0.000001)",
+    "(-4,0) arc (4,0) radius 1000 cw major (-5000,0)",
+    "(-4,0) arc (4,0) radius 1000 cw major (-5000,-0.000001)",
+  ])
+    for (const shape of variants(path))
+      for (const ring of orders(shape)) expect(errors(room(ring)), ring).toEqual([crossing]);
 });
 
 it("accepts the compiler's minimum radius even when the raw chord is a fraction of a micron longer", () => {

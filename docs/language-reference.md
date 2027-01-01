@@ -2353,7 +2353,11 @@ wall's machine-applicable fix to the minimum (none when the statement draws seve
 computed values). The edge stays straight. The compiler checks crossings and area on the true arcs.
 A ring with an arc needs at least two vertices and nonzero area. Otherwise it reports
 [`E_ROOM_POLY_DEGENERATE`](error-codes.md). Adjacent edges can share their endpoints.
-Any other contact, including a tangency, reports [`E_ROOM_POLY_SELF_INTERSECT`](error-codes.md).
+Any other contact, including a tangency, reports [`E_ROOM_POLY_SELF_INTERSECT`](error-codes.md),
+with one exception. An arc's rounded end can make it cross the edge beside it a second time, close to
+the corner they share. That is accepted where the two part by no more than 0.01 mm between the corner
+and the second contact, and where the far end of each lies more than 0.01 mm from the other. An edge
+that goes back along the one before it is still refused.
 An arc-edged room is a polygon
 with a curved edge, so it refuses what a slanted polygon refuses (the table above): datums,
 relational placement against it, anchors, `walls from rooms` and `between`.

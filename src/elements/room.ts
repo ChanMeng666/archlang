@@ -46,8 +46,16 @@ import { chargeSteps, closest, MAX_EVAL_STEPS } from "../expr.js";
 import { fixesFrom, ownStatement, roomAlignAxisFix, roomAlignFix } from "../fix-producers.js";
 import { noteIdUse, recordWordSpan, wordSpanOf } from "../id-spans.js";
 import { type ClearEdge, type ClearInput, recordClearInput, refuseClear, SHARED_EDGE } from "../room-clear.js";
-import { ARC_STEP_DEG, type Arc, arcAngleOffset, arcExtremes, arcFromChord, minArcRadius } from "../geometry/arc.js";
-import { type EdgeLoop, edgeIsNull, edgeStart, loopAreaFrom, loopBBox } from "../geometry/band.js";
+import {
+  ARC_STEP_DEG,
+  type Arc,
+  arcExtremes,
+  arcFromChord,
+  arcParamAt,
+  distPointToArc,
+  minArcRadius,
+} from "../geometry/arc.js";
+import { type EdgeLoop, edgeEnd, edgeIsNull, edgeStart, loopAreaFrom, loopBBox } from "../geometry/band.js";
 import { toPathLoop } from "../geometry/joinery.js";
 import {
   ringArcMaxChordAngle,
@@ -60,7 +68,13 @@ import { boxesMeet, curveCrossings, curvesOfLoop, netAreaPairWork, ON_MM } from 
 import { onFace } from "../analyze/connectors.js";
 import { ROOM_CONTAINMENT_SLACK_MM } from "../analyze/rooms.js";
 import { arcRadiusAdvice, readArcClause } from "./wall.js";
-import { effectiveVertices, polygonBounds, polygonLabelPoint, polygonSelfIntersects } from "../geometry/polygon.js";
+import {
+  distPointToSegment,
+  effectiveVertices,
+  polygonBounds,
+  polygonLabelPoint,
+  polygonSelfIntersects,
+} from "../geometry/polygon.js";
 import { roomStamp, type StampContext } from "../room-stamp.js";
 import { fmt3, fmtMessage, fmtOutOfRange, MODEL_RANGE_MM, outOfRangeDiagnostic, plainDigits } from "../num-format.js";
 import {
@@ -1372,17 +1386,25 @@ const TANGENT_GAP_MM = 0.01;
 function bowFrom(e: EdgeLoop[number], atStart: boolean, p: Point): number {
   if (e.t === "line") return 0;
   const { r, sweep } = e.arc;
-  const offset = arcAngleOffset(e.arc, p);
-  const turned = atStart ? offset : Math.abs(sweep) - offset;
+  // The parameter snaps to the nearer end, so a point a hair before the arc's start is not a turn past it.
+  const t = arcParamAt(e.arc, p);
+  const turned = (atStart ? t : 1 - t) * Math.abs(sweep);
   const bow = 2 * r * Math.sin(turned / 4) ** 2;
   return sweep > 0 === atStart ? bow : -bow;
 }
 
+const distToEdge = (p: Point, e: EdgeLoop[number]): number =>
+  e.t === "arc" ? distPointToArc(p, e.arc) : distPointToSegment(p, e.a, e.b);
+
 /** Whether the edge `into` a joint and the edge `out` of it meet again at `p` only because the points
- * were rounded: they come no further apart than {@link TANGENT_GAP_MM} before it. An edge that goes back
- * along the other passes this, and is a crossing where the next edge leaves. */
-const sameContact = (into: EdgeLoop[number], out: EdgeLoop[number], p: Point): boolean =>
-  Math.abs(bowFrom(into, false, p) - bowFrom(out, true, p)) <= TANGENT_GAP_MM;
+ * were rounded: they come no further apart than {@link TANGENT_GAP_MM} before it, and part for good after
+ * it. Where one of them ends that close to the other they never part, and the outline goes back along
+ * itself. So do two lines that meet twice. */
+function sameContact(into: EdgeLoop[number], out: EdgeLoop[number], p: Point): boolean {
+  if (into.t === "line" && out.t === "line") return false;
+  if (Math.abs(bowFrom(into, false, p) - bowFrom(out, true, p)) > TANGENT_GAP_MM) return false;
+  return Math.min(distToEdge(edgeStart(into), out), distToEdge(edgeEnd(out), into)) > TANGENT_GAP_MM;
+}
 
 /** A repeated vertex or any interior contact (including a tangency) makes
  * the ring non-simple. Adjacent edges may meet again away from their joint:
