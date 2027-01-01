@@ -11,6 +11,7 @@ import { wallOutsideShell } from "../src/lint/rules/enclosure.js";
 import { inLineRunOf } from "../src/lint/in-line-run.js";
 import { openingLongerThanWall, openingPastWallEnd } from "../src/lint/rules/openings.js";
 import { storeyAllowance } from "../src/lint/storey-allowance.js";
+import { lintStoreys } from "../src/lint/storeys.js";
 import { DIAGNOSTIC_STEPS, MAX_EVAL_STEPS } from "../src/expr.js";
 import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
 import * as junctions from "../src/opening-junctions.js";
@@ -659,6 +660,72 @@ ${at("window", 3500)}`);
     }
   });
 
+  it("moves a window with one jamb still on the wall back beside the room", () => {
+    const src = plan(`wall id=w exterior thickness 200 { (0,0) (3000,0) }
+room id=r at (0,0) size 3000x3000
+${at("window", 3250)}`);
+    expect(compile(src).diagnostics).toEqual([]);
+    const [d] = warnings(src, code);
+    const first = d!.hints![0]!;
+    expect(first).toMatch(/^Move the window /);
+    const move = /`(at \([^)]+\))`/.exec(first)![1]!;
+    expect(move).toBe("at (2600, 0)");
+    const fixed = src.replace("at (3250,0)", move);
+    for (const s of [fixed, fixed.replace("width 800", "width 700")]) {
+      expect(compile(s).diagnostics).toEqual([]);
+      expect(lint(s).filter((w) => w.code === code || w.code === "W_OPENING_AT_JUNCTION")).toEqual([]);
+    }
+  });
+
+  it("still suggests moving a partly overhanging window when no checked position fits", () => {
+    const src = plan(`${line}
+window at (1500,0) width 2200 wall w
+${at("window", 3250)}`);
+    const [d] = warnings(src, code);
+    expect(d!.hints![0]).toBe("Move the window back along its wall.");
+    expect(d!.hints!.join(" ")).not.toContain("`at (");
+  });
+
+  it("keeps the 150 mm door overrun on the upper storey", () => {
+    const src = plan(`level 0 { room at (0,0) size 3000x3000 }
+level 1 {
+wall id=w partition thickness 200 { (0,0) (3000,0) }
+door on w at 2750 width 800
+}`);
+    const { ir, levels, diagnostics } = resolvePlan(src);
+    expect(diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    const upper = lintStoreys(ir!, levels, DEFAULT_RULESET.tolMm)[1]!;
+    const total = upper.building!.planSteps!;
+    total.left = 0;
+    const skips: string[] = [];
+    const ctx = buildLintContext(upper.ir, DEFAULT_RULESET, [], upper.building, (reason) => skips.push(reason));
+    const found = openingPastWallEnd.check(ctx);
+    expect(found.map((d) => d.code)).toEqual([code]);
+    expect(found[0]!.message).toContain("150 mm past the free end of its wall at x 3000");
+    expect(skips).toEqual([]);
+    expect(total.left).toBe(0);
+  });
+
+  it("bounded work across storeys", () => {
+    const points = Array.from({ length: 480 }, (_, i) => `(${i * 1000},3000)`).join(" ");
+    const src = plan(`${line}
+wall partition thickness 100 { ${points} }
+for i in 0..251 { window at (3500,0) width 3200 wall w }`);
+    const { ir, diagnostics } = resolvePlan(src);
+    expect(diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    const run = (left: number) => {
+      const planSteps = { left };
+      const skips: string[] = [];
+      const ctx = buildLintContext(ir!, DEFAULT_RULESET, [], undefined, (reason) => skips.push(reason));
+      expect(ctx.wallSegs).toHaveLength(480);
+      const found = openingPastWallEnd.check({ ...ctx, building: { ...ctx.building, planSteps } });
+      return { count: found.length, skips, left: planSteps.left };
+    };
+    expect(run(0)).toEqual({ count: 250, skips: ["plan-budget"], left: 0 });
+    expect(run(1023)).toEqual({ count: 250, skips: ["plan-budget"], left: 63 });
+    expect(run(1024)).toEqual({ count: 251, skips: [], left: 0 });
+  });
+
   it("distinguishes a short meeting wall from a return of the host and a junction set back from its end", () => {
     const src = plan(`${line}
 wall partition thickness 100 { (3000,0) (3000,100) }
@@ -696,22 +763,24 @@ window at (4500,0) width 500 wall w`);
     const { ir } = resolvePlan(src);
     const first = DIAGNOSTIC_STEPS + 5;
     const run = (left: number) => {
-      const planSteps = { left };
+      const remaining = { left: MAX_EVAL_STEPS };
+      const storey = storeyAllowance(remaining);
+      storey.take(MAX_EVAL_STEPS - left);
       const skips: string[] = [];
       const ctx = buildLintContext(ir!, DEFAULT_RULESET, [], undefined, (reason) => skips.push(reason));
-      const found = openingPastWallEnd.check({ ...ctx, building: { ...ctx.building, planSteps } });
-      return { skipped: skips, count: found.length, left: planSteps.left };
+      const found = openingPastWallEnd.check(ctx, storey);
+      return { skipped: skips, count: found.length, left: remaining.left };
     };
     const measure = vi.spyOn(junctions, "standingJunctionSpans");
     try {
-      expect(run(1)).toMatchObject({ skipped: ["plan-budget"], count: 0, left: 1 });
+      expect(run(1)).toMatchObject({ skipped: ["opening-budget"], count: 0, left: 1 });
       expect(measure).not.toHaveBeenCalled();
     } finally {
       measure.mockRestore();
     }
-    expect(run(2)).toMatchObject({ skipped: ["plan-budget"], count: 0, left: 0 });
-    expect(run(4)).toMatchObject({ skipped: ["plan-budget"], count: 0, left: 1 });
-    expect(run(2 * first - 1)).toMatchObject({ skipped: ["plan-budget"], count: 1 });
+    expect(run(2)).toMatchObject({ skipped: ["opening-budget"], count: 0, left: 0 });
+    expect(run(4)).toMatchObject({ skipped: ["opening-budget"], count: 0, left: 1 });
+    expect(run(2 * first - 1)).toMatchObject({ skipped: ["opening-budget"], count: 1, left: DIAGNOSTIC_STEPS - 1 });
     expect(run(2 * first)).toMatchObject({ skipped: [], count: 2, left: 0 });
 
     const check = openingPastWallEnd.check;

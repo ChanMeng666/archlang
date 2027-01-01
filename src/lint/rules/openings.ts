@@ -958,6 +958,19 @@ export const openingAtJunction: LintRule = {
   },
 };
 
+/** Charge every scan to its storey. Both opening checks keep the same local
+ * allowance before drawing on the total shared by all storeys. */
+function openingScans(ctx: LintContext, storey: StoreyAllowance) {
+  const plan = pairAllowance(ctx.building.planSteps, FREE_PAIR_STEPS * 4 * DIAGNOSTIC_STEPS);
+  return {
+    take: (n: number) => storey.take(n) && plan.take(n),
+    report() {
+      const stop = storey.stop ?? plan.stop;
+      if (stop) ctx.skip(stop === "budget" ? "opening-budget" : stop);
+    },
+  };
+}
+
 // ─── W_OPENING_PAST_WALL_END ───────────────────────────────────────────────────────────
 
 /** Only the end check follows an opening beyond an arc's sweep. Read its jambs on
@@ -1036,7 +1049,8 @@ export const openingPastWallEnd = {
   category: "suspicious",
   stage: "openings",
   codes: ["W_OPENING_PAST_WALL_END"],
-  check(ctx: LintContext, scans = storeyAllowance(ctx.building.planSteps)): Diagnostic[] {
+  check(ctx: LintContext, storey = storeyAllowance(undefined)): Diagnostic[] {
+    const scans = openingScans(ctx, storey);
     const out: Diagnostic[] = [];
     const work = moveWork(ctx);
     let all: OnRun[] | undefined;
@@ -1102,15 +1116,15 @@ export const openingPastWallEnd = {
         const mine = all.find((r) => r.el === el);
         if (mine) {
           // Rounding a checked move to whole millimetres can put its jamb back outside.
-          // A span wholly off the wall has no rooms there to preserve.
-          const check = beyond ? () => "is back on its wall" : undefined;
+          // A centre off the run has no reliable room connection, even with a jamb still on the wall.
+          const check = outside ? () => "is back on its wall" : undefined;
           moves = moveHints(ctx, work, mine, all, jsOf(mine), `the ${kind}`, check, outside ? pasted : mm).filter(
             (h) => !h.startsWith("No position along"),
           );
         }
       }
       const max = outside ? 0 : widestAtCentre(o, length, js, ctx.ir.grid);
-      if (beyond && !moves.length) moves.push(`Move the ${kind} back along its wall.`);
+      if (outside && !moves.length) moves.push(`Move the ${kind} back along its wall.`);
       const extend = endKind === "free" && (!outside || (!run.arc && el.width <= length + EPS));
       const extension = outside ? Math.ceil(over - EPS) : over;
       // Beyond an end there is no doorway on the run from which to name a room.
@@ -1135,7 +1149,7 @@ export const openingPastWallEnd = {
         ],
       });
     }
-    if (scans.stop) ctx.skip(scans.stop === "budget" ? "opening-budget" : scans.stop);
+    scans.report();
     return out;
   },
 } satisfies LintRule;
@@ -1172,12 +1186,10 @@ function overlapCandidates(
   nameOf: (o: OnRun) => string,
   storey: StoreyAllowance,
 ): Array<[number, number]> {
-  const plan = pairAllowance(ctx.building.planSteps, FREE_PAIR_STEPS * 4 * DIAGNOSTIC_STEPS);
-  const take = (n: number) => storey.take(n) && plan.take(n);
+  const { take, report } = openingScans(ctx, storey);
   const pairs: Array<[number, number]> = [];
   const ordered = () => {
-    const stop = storey.stop ?? plan.stop;
-    if (stop) ctx.skip(stop === "budget" ? "opening-budget" : stop);
+    report();
     return pairs.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
   };
   const words = (o: OnRun) => o.el.id.length + o.seg.wallId.length + nameOf(o).length;
