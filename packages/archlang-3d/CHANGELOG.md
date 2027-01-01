@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.23.0] - 2027-01-01
+
 ### Added
 
 - A furniture piece drawn as an outline (`furniture <kind> polygon …`) is shown as a plain block the
@@ -10,7 +12,8 @@
 
 ### Changed
 
-- The places come from the core's new `symbolSeating`. Beside a core without it, these nine kinds stand as grey boxes
+- The tops and seats of the nine kinds of furniture that draw their own seats (see Fixed) come from the core's new
+  `symbolSeating`. Beside a core without it, those nine kinds stand as grey boxes
   and `assumptions` has a `furniture-seats-not-read` row for each. Update the two packages together.
 - For code that reads the family tables: `T0_FAMILIES` has a new `dining_table` family, which takes its word from
   `table`, so the piece now carries the asset `t0:dining_table` and is 820 mm high, to the top of the chairs (it was 750).

@@ -7,20 +7,56 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.90.0] - 2027-01-01
+
 ### Added
 
+- Draw a furniture footprint with `furniture <kind> polygon (x,y) …`. The outline is used for collision,
+  clearance and walking checks, appears in `describe()` and round-trips through Plan JSON. The 3D preview shows
+  a plain block and records the approximation (#2783, thanks to @bemky).
+  - After its points the form takes only `label` and `in <room>`, no `size`, `rotate` or `against`. An outline with
+    fewer than three corners, crossing edges or no area is `E_FURN_POLYGON`.
+  - Lint reads the outline for overlaps, walls, columns, door swings, doorways, exits, stairs, voids, windows,
+    `clear` zones, walking routes, the worktop beside a hob, the table a seat faces and the room a piece is in. A
+    piece drawn this way has no front, back or sides, so the checks that need one of its own leave it out. A
+    U-shaped worktop in front of a sink, basin or WC can still be reported by `W_FURN_CLEARANCE` when the middle
+    is clear. Where an outline was left out of a measure, `clearances` in `describe()` has `outlines_unread: true`.
+  - `transform --scale` scales the outline with the plan. `repair` does not move such a piece. Where lint flags one
+    for an overlap, a wall, a doorway, a door swing, a stair or the wrong room, `unresolved` names it.
 - `symbolSeating(category, { w, h })` in the library says where a symbol that draws its own seats puts
   its top and each seat, measured from the centre of the piece: a `dining_table`, `meeting_table`,
   `outdoor_table`, `workstation`, `reception_desk`, `bar_counter`, `vanity`, `piano` or `picnic_table`,
-  by any of its names. It gives nothing for other furniture. The 3D preview builds these pieces from it.
+  by any of its names. A piano has a bench only where its space is deep enough for one. It gives
+  nothing for other furniture. The 3D preview builds these pieces from it.
   No drawing, fact or check changes.
 - The editor example `tools/editor-host` names a room that only gains or loses net area when its host did
   not list it, for a room's width, a shared set, a door type and one door's width. The receipt in
   `packages/web-component/examples/streamdown` names such rooms too. The example is not part of the npm
   package.
-- In the repository only: [tools/quantity-review](tools/quantity-review/README.md) also lists the walls
+- In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md) also lists the walls
   to check again when the plan did not change, by height, remodel status and category. A renamed or
   split wall is offered as a candidate to confirm, never matched on its own.
+- A program that calls the library can set the clear depth `W_FURN_CLEARANCE` asks in front of a piece, by
+  category: `lint(source, { ruleset: { frontClearanceByCategoryMm: { wc: 533 } } })`. The figure may be deeper or
+  shallower than the catalogue's, and the hints follow it. It is measured to furniture, never to a wall or a
+  door, and under a deeper figure a piece that walls hide completely doesn't count. A shallower `clear front` in the plan still doesn't
+  silence the warning. Only a category with a clearance in the catalogue can be set; any other name, or a
+  figure that is not a number above 0, is `E_RULESET_VALUE`. Unset, nothing changes. `furnish` and
+  `finish` keep the catalogue's figures (#2773).
+- `lint(source, { ruleset })` reports `E_RULESET_VALUE` when `minRoomAreaByUseM2`, `minRoomShortSideByUseMm`,
+  `minPathClearWidthByUseMm` or `frontClearanceByCategoryMm` is not a plain object, such as a number, an
+  array, a `Map` or `null`. The three older tables used to ignore one or read an array's positions as uses.
+
+### Changed
+
+- The playground downloads less code before it first draws. What draws schedules, legends, notes and outdoor
+  areas, measures `keep` rules and checks suggested edits loads before the first drawing only for a plan that
+  needs it or comes from a link or a draft, and otherwise just after it. Every drawing and message is the same as
+  before. If a plan needs that code and it does not load, the page says so and does not draw the plan without it.
+  The next drawing asks for it again; some browsers, Safari among them, may need a reload first.
+
+### Fixed
+
 - With a straight partition inside a circular exterior wall, automatic overall dimensions
   reach the outer faces even with an inner courtyard or two matching semicircular walls.
   A room inside a curved end no longer cuts the overall span short when another room
@@ -41,37 +77,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   even when a thinner wall continues in line. The hint identifies the two
   measured endpoints to move together and leaves the crossing wall in place.
   For a sloping end on a grid, it gives a point on that grid.
-- A program that calls the library can set the clear depth `W_FURN_CLEARANCE` asks in front of a piece, by
-  category: `lint(source, { ruleset: { frontClearanceByCategoryMm: { wc: 533 } } })`. The figure may be deeper or
-  shallower than the catalogue's, and the hints follow it. It is measured to furniture, never to a wall or a
-  door, and under a deeper figure a piece that walls hide completely doesn't count. A shallower `clear front` in the plan still doesn't
-  silence the warning. Only a category with a clearance in the catalogue can be set; any other name, or a
-  figure that is not a number above 0, is `E_RULESET_VALUE`. Unset, nothing changes. `furnish` and
-  `finish` keep the catalogue's figures (#2773).
-- `lint(source, { ruleset })` reports `E_RULESET_VALUE` when `minRoomAreaByUseM2`, `minRoomShortSideByUseMm`,
-  `minPathClearWidthByUseMm` or `frontClearanceByCategoryMm` is not a plain object, such as a number, an
-  array, a `Map` or `null`. The three older tables used to ignore one or read an array's positions as uses.
-- Draw a furniture footprint with `furniture <kind> polygon (x,y) …`. The outline is used for
-  collision, clearance and walking checks. It appears in `describe()` and round-trips through
-  Plan JSON. The 3D preview shows a plain block and records the approximation (#2783).
-  Lint reads the outline for overlaps, walls, columns, door swings, doorways, exits, stairs, voids, windows, `clear`
-  zones, walking routes, the worktop beside a hob, the table a seat faces and the room a piece is in. A piece drawn this way
-  has no front, back or sides, so the checks that need one of its own leave it out. A U-shaped worktop
-  in front of a sink, basin or WC can still be reported by `W_FURN_CLEARANCE` when the middle is clear.
-  `transform --scale` scales the outline with the plan.
-  `repair` does not move such a piece. Where lint flags one for an overlap, a wall, a doorway, a door swing, a stair or the
-  wrong room, `unresolved` names it.
-
-### Changed
-
-- The playground downloads less code before it first draws. What draws schedules, legends, notes and outdoor
-  areas, measures `keep` rules and checks suggested edits loads before the first drawing only for a plan that
-  needs it or comes from a link or a draft, and otherwise just after it. Every drawing and message is the same as
-  before. If a plan needs that code and it does not load, the page says so and does not draw the plan without it.
-  The next drawing asks for it again; some browsers, Safari among them, may need a reload first.
-
-### Fixed
-
 - **Behaviour change.** Plan JSON keeps a change of thickness between two walls measured on one face. Two `face left`
   walls, 720 mm and 450 mm, that meet at (5000,0) used to come back as plain centreline walls. The
   thick one then ran 360 mm past the joint, the room's net area went from 22.78 to 22.68 m², and
@@ -82,12 +87,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and when a wall at such a step has lost its `face`. Version 1.89.0 warns that it does not know
   the key and reads the centrelines as before.
 - An OpenPlan3D import that succeeds now compiles, unless the plan reaches the compiler's coordinate
-  range or its element, drawing or step limits. A door, opening or window taller than its wall
+  range or is too large to compile. A door, opening or window taller than its wall
   stops at the top of the wall: a 210 cm door in a 200 cm wall gets `head 2000`, not `head 2100`,
   which the compiler refused. A window that starts at or above the top of its wall is left out, and so
   is a wall, door, window, opening, stair or column with a thickness, width, depth or side that rounds
-  to 0 mm. A door or window whose height rounds to 0 mm stays at the default height, except a window
-  in a wall lower than 2100 mm. An opening at the very end of a wall no longer lands past it. Each cut
+  to 0 mm. A door or window whose height rounds to 0 mm stays at the default height, a door no higher than
+  its wall; such a window in a wall lower than 2100 mm is left out. An opening at the very end of a wall no longer lands past it. Each cut
   and each omission is in the report.
 - **Behaviour change.** An OpenPlan3D wall called `exterior` or `partition` is imported as `w_exterior`
   or `w_partition`, listed under `ids` and in the command's output. An opening `on partition` matched every partition, not
@@ -95,8 +100,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The OpenPlan3D import report lists two fields it used to lose without a word: a wall's `height` when
   its two end heights replace it, and a room's `details.roomType` that is not text.
 - `planJsonToArch` and `planFromJson` refuse a hole in a list they read (`walls`, a wall's `points`, a
-  room's `uses`) with `E_JSON_SCHEMA`, and stop that list there. They used to throw a `TypeError`. A
-  hole in `arcs` still reads as a straight edge, and lists that are output only are still not read. `openPlan3dToArch` does the same with `E_IMPORT_FORMAT` for
+  room's `uses`) with `E_JSON_SCHEMA`, and stop that list there. A hole in `walls`, `rooms` or `openings` used to throw a
+  `TypeError`; one in a wall's `points` or a room's `uses` was skipped without a word, so the wall lost a corner.
+  A hole in `arcs` still reads as a straight edge, and lists that are output only are still not read. `openPlan3dToArch` does the same with `E_IMPORT_FORMAT` for
   `stories` and `sections`.
 - **Behaviour change.** Furniture sized in metres now gives a warning in the cases below.
   `furniture sofa … size 1.8x0.9` draws a sofa under 2 mm long, and now raises
@@ -117,16 +123,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `component`, `level`, `strip`, loop or condition it offers only statements
   that can stand there. The braces of `title`, `site`, `axes`, `theme`, `style`
   and `sheet text` offer their own fields. `paper`, `legend`, `site`, `notes`,
-  `keep` and `expect` now have completion and hover help, and hover explains a
-  statement's word only where a statement begins, not in an id. Hover and Go to
+  `keep` and `expect` now have completion and hover help, and hover explains these words only where a statement begins, not in an id. Hover and Go to
   definition no longer take the `x` of an unfinished `1500x` for a parameter
   named `x`. Hover says that only the sliding family of doors takes `open`, and
   that a piece of furniture may omit `at` and `size`.
 - **Behaviour change.** `archlang fix` and the editor's preferred quick fix correct a misspelt word
   only after trying that edit alone. The error must go, and no other error may appear
   except a repeated id that the misspelt statement hid, an imported file that
-  cannot be read, or a later misspelt word with a fix of its own. The trial does not check the drawing size limit. The trials
-  share the input checks' work limit; words left untried stay suggestions.
+  cannot be read, or a later misspelt word with a fix of its own. The trial does not check the drawing size limit. A word it does
+  not try stays a suggestion.
   `parse()` and the embed try nothing, so there every spelling fix is a
   suggestion. `heights 2100` at
   the end of a door's line used to become `height 2100`, which set the storey
@@ -136,7 +141,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   adjacent when they stay within the adjacency tolerance, not only when the polygon's corners lie on
   the curve. A 48-sided room of radius 2100 around a circle of radius 2000 is one example. A short
   run of facets that leads smoothly into more short edges may need corners written more exactly than
-  whole millimetres. Following a curve now counts towards the step budget of `describe()`. Two
+  whole millimetres. Two
   circles, one just inside the other, no longer stop being adjacent at the exact distance where they
   touch. Existing plans can gain entries in `rooms[].adjacent`. Rooms that meet only at a point are
   still not adjacent.
@@ -175,15 +180,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `E_ROOF_CEILING` no longer suggests a `flat` for two linings that never meet.
   `W_SEAT_DRAWN_TWICE` suggests a `table` in place of a `bar_counter`, not a `counter`, which
   needs a wall and clear floor in front. `E_LEVEL_MIX` lists `datum level` among the settings
-  that stay beside the levels.
+  that stay beside the levels, and so does the exported `PLAN_SETTING_KEYWORDS`.
 - An error about a name that is not in the plan now gives the nearest one that
   is: a wall, room, stair or other element named by an opening, furniture, a
   curve dimension, a roof, `walls from rooms`, `facing` or a stair landing, and
   the room in a door's `swing into`. When one name alone is nearest,
-  `arch fix --unsafe` can write it. Names equally near are all listed (at most
+  `archlang fix --unsafe` can write it. Names equally near are all listed (at most
   three), in name order. A dotted name is looked up in its own instance only.
   Nothing is suggested when no name is near. The opening a distance is measured
-  from, `keep stacked`, `arch lock` and the room refactorings give the hint too.
+  from, `keep stacked`, `impact --lock` and the room refactorings give the hint too.
   An unknown `theme` or `style` key names one nearest key. No plan compiles
   differently.
 - Plan JSON keeps a `to jamb` measure on a wall with a written `id`, unless the id is over 80
@@ -230,8 +235,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   not a string. A rename is refused when the plugin cannot resolve the renamed plan.
 - **Behaviour change.** A plugin whose `parse` throws, reads nothing of the source, or returns
   something that is not a statement, is now the error `E_PARSE` ("Invalid plugin statement") at that
-  statement. `compile()`, `describe()` and the editor used to throw, or did not return when it read
-  nothing. So is a statement of a built-in kind without the fields of that kind, or of a kind
+  statement. `compile()`, `describe()` and the editor used to fail on it. So is a statement of a built-in kind without the fields of that kind, or of a kind
   nobody registered, when the plan cannot be resolved with it: `compile()`, `describe()`, `lint()`
   and `impact()` used to throw. The hint names a missing field of the statement, or quotes what the
   plugin threw. For a value inside a field that is missing or cannot be read it may name the
@@ -244,11 +248,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The door and window schedule follows the same rule. It names the room `describe` does and, on a wall
   between two rooms, the one across it. For a window centred on a gap between two rooms, it
   names both.
-- Reading which rooms the windows light now has a step limit. Past it, `windows[].room_omitted` gives the
-  reason and `describe --room` keeps those windows, `lint` lists the rooms whose daylight it did not judge, a
+- Reading which rooms the windows light is bounded work. Where a plan is too large for it,
+  `windows[].room_omitted` gives the reason and `describe --room` keeps those windows, `lint` lists the rooms whose daylight it did not judge, a
   brief's `windows` reports `E_INTENT_UNMEASURED`, and the schedule prints `-` for each window.
 - **Behaviour change.** A window near a corner now faces the way its own wall does. It could report the
-  side wall's direction, which also affected `W_ROOM_NOT_EQUATOR_FACING`, a brief's `facing` and R12.
+  side wall's direction, which also affected `W_ROOM_NOT_EQUATOR_FACING`, a brief's `facing` and the
+  taste criterion R12 (dwelling aspect).
 - **Behaviour change.** A `glazed_sliding` door with daylight on one side now lights the same rooms as a
   window in its place. This covers a door in front of two courts, a court beside part of the glass and a door
   shared by two rooms. Their no-window warnings disappear. An `expect` on one can then produce
@@ -264,11 +269,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the MCP tool, `--reissue` from the CLI. The playground names its Reissue sheet button.
 - **Behaviour change.** When a loop over a range makes another number of turns and the value of a name from
   outside it was edited too, as in `let W = 300` with `wing(i*3000+W)`, `impact` and `diff` now say they
-  cannot determine whether its pieces moved. They used to match the turns in order. The name may hold a
+  cannot determine whether the furniture those calls draw moved. They used to match the turns in order, as they
+  still do for rooms, walls and columns. The name may hold a
   number, a switch, a word or a list, be assigned more than once, and be read through other names,
   functions and imports. One edit of one word that changes both, such as `N` in `0..N` and in the pitch
-  `W/N`, is still followed when the imported files read the same. Make the two edits one at a time, or
-  write `place … as` names, to have the pieces followed.
+  `W/N`, is still followed when the imported files read the same. Make the two edits one at a time, or write `place … as` names, to have the furniture followed.
 - Advice that left the problem standing when you followed it:
   - A use the language does not have (`uses shop`) is now the only error for that room. The room is
     kept, so doors, walls and furniture that name it no longer report it as unknown.
