@@ -1,9 +1,10 @@
 /**
  * Translucent colours in a PDF (cards RM9.834, RM9.899), checked with a reader of its own
  * (`test/helpers/pdf-content.ts`): the header names a version that has transparency exactly when the
- * file uses it, no operator stands between a path and its paint, and each mark carries its own alpha.
+ * file sets an alpha, no operator stands between a path and its paint, and each mark carries its own alpha.
  */
 
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { toPdf } from "../src/export/pdf.js";
 import { compile, type Scene } from "../src/index.js";
@@ -100,6 +101,47 @@ describe.skipIf(!HAS_PDFKIT && !process.env.CI)("translucent colours in a PDF", 
     expect(paints.length).toBeGreaterThan(50);
     expect(paints.some((p) => p.fillAlpha < 1)).toBe(true);
     for (const { name, ops } of streams) expect(pdfOrderFaults(ops), name).toEqual([]);
+  });
+
+  it("writes an opaque colour with alpha digits as alpha 1, in the same order, under 1.4", async () => {
+    for (const [digits, plain] of [
+      ["#000f", "#000"],
+      ["#123456ff", "#123456"],
+    ]) {
+      const full = await read(everything(`theme { wall: "${digits}" }`));
+      expect([full.version, full.hasAlpha]).toEqual(["1.4", true]);
+      for (const p of full.paints) expect([p.fillAlpha, p.strokeAlpha]).toEqual([1, 1]);
+      for (const { name, ops } of full.streams) expect(pdfOrderFaults(ops), name).toEqual([]);
+      const none = await read(everything(`theme { wall: "${plain}" }`));
+      expect([none.version, none.hasAlpha]).toEqual(["1.3", false]);
+    }
+  });
+
+  // RM-D241: the page with an overlay on is the page without it, then the overlay. The first row leaves
+  // alpha to the overlay alone: `drawingOnly` drops the area footnote, which is in the annotation ink too.
+  it.each([
+    ["the overlay alone", "north hidden\n  scale hidden", true, "1.3"],
+    ["the chrome too", "", false, "1.4"],
+  ])("an overlay changes no operator before it when alpha is in %s", async (_, head, drawingOnly, offVersion) => {
+    const gable = readFileSync(new URL("./fixtures/roof-planes/gable-room.arch", import.meta.url), "utf8");
+    const src = gable.replace("  units mm\n", `  units mm\n  ${head}\n  theme { annotation: "#01020380" }\n`);
+    expect(src).not.toBe(gable);
+    const page = async (overlays: "headroom"[]) => {
+      const r = compile(src, { overlays, drawingOnly, noCache: true });
+      expect(r.errors).toEqual([]);
+      const pdf = readPdf(await toPdf(r.scene!));
+      return { ...pdf, ops: pdf.streams.find((s) => s.name.startsWith("page"))!.ops };
+    };
+    const off = await page([]);
+    const on = await page(["headroom"]);
+    expect([off.version, on.version]).toEqual([offVersion, "1.4"]);
+    // All but the closing restore.
+    const before = off.ops.slice(0, -1);
+    expect(on.ops.slice(0, before.length)).toEqual(before);
+    const run = on.ops.slice(before.length, -1);
+    expect(run.filter((o) => o.op === "S").length).toBeGreaterThan(0);
+    expect(pdfOrderFaults(run)).toEqual([]);
+    expect(on.paints.slice(off.paints.length).some((p) => p.strokeAlpha === alpha(0x80))).toBe(true);
   });
 
   it("gives each letter and each pattern its colour's alpha, and nothing after it", async () => {

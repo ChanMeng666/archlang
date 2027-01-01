@@ -171,8 +171,8 @@ function paintPath(doc: any, fill: string | null, stroke: string | null): void {
  * Write each path straight before the operator that paints or clips it, after the state set in
  * between. PDF allows no other operator there (ISO 32000-1, 8.2), but pdfkit writes a colour when
  * it paints, and the callers here set pens and opacity on a path already begun. State never moves
- * a path, since no caller changes the matrix between the two. Only a translucent drawing is
- * written this way: an opaque one keeps its bytes.
+ * a path, since no caller changes the matrix between the two. Only a drawing that
+ * paints a colour with alpha digits is written this way: any other keeps its bytes.
  */
 function holdPaths(doc: any): void {
   const add = doc.addContent;
@@ -861,14 +861,14 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
   const vbY = page ? page.y : b.minY - m.top;
 
   const pats = patternCtx(scene, k);
-  const { texts, translucent } = survey(scene, pats);
+  const { texts, translucent, before } = survey(scene, pats);
 
   // `info.CreationDate` is the ONLY variable input pdfkit has (see the header): it
   // defaults to `new Date()` and the trailer `/ID` is an MD5 over the info dict, so
   // pinning it to the sentinel epoch makes the whole file a pure function of the Scene.
   // A fresh Date per call, so the module never shares a mutable object across renders.
   const doc = new PDFDocument({
-    // PDF transparency needs 1.4. A drawing that paints no translucent colour keeps the original header.
+    // PDF transparency needs 1.4. A drawing that paints no colour with an alpha digit keeps the original header.
     pdfVersion: translucent ? "1.4" : "1.3",
     size: [W * k, H * k],
     margin: 0,
@@ -876,7 +876,7 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
     // pdfkit's browser build carries no standard face to start on; the bundled one is selected below.
     ...(host ? { font: null } : {}),
   });
-  if (translucent) holdPaths(doc);
+  if (before) holdPaths(doc);
 
   // Embed the bundled Unicode font and select it for the whole page, exactly as the
   // PNG backend does. Without this pdfkit draws with its standard-14 Helvetica face
@@ -927,6 +927,8 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
   }
 
   drawChrome(doc, scene, ctx);
+  // An overlay alone with alpha leaves every operator drawn before it as it was (RM-D241).
+  if (translucent && !before) holdPaths(doc);
   drawLast(doc, scene, ctx, pats);
 
   doc.restore();
@@ -937,18 +939,19 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
 
 /**
  * Every string {@link toPdf} will draw, in draw order, and whether any colour it draws with is
- * translucent. Found by running the SAME draw code (page, nodes, then chrome) against a do-nothing
+ * written with alpha digits (`#000f` too, though it is opaque): `before` counts only what comes ahead
+ * of {@link drawLast}. Found by running the SAME draw code (page, nodes, then chrome) against a do-nothing
  * document with a recording {@link TextCtx}, so neither can drift from what is actually drawn when a
  * new piece of chrome, a new text source or a new source of colour appears.
  */
-function survey(scene: Scene, pats: PatternCtx): { texts: string[]; translucent: boolean } {
+function survey(scene: Scene, pats: PatternCtx): { texts: string[]; translucent: boolean; before: boolean } {
   const texts: string[] = [];
   const ctx: TextCtx = { pick: null, record: texts };
   let translucent = false;
   // Every property is a method that returns the recorder itself, so chained pdfkit calls
   // (`doc.polygon(…).fill(…)`) are absorbed. `pattern` returns nothing, so `pats` keeps its cells
   // without a pattern object and the real run makes its own. Opacity is only ever set for a
-  // translucent colour.
+  // colour written with alpha digits.
   const recorder: any = new Proxy(
     {},
     {
@@ -964,8 +967,9 @@ function survey(scene: Scene, pats: PatternCtx): { texts: string[]; translucent:
       if (node.layer === pass && !isLast(node)) drawNode(recorder, node, scene, ctx, pats);
   }
   drawChrome(recorder, scene, ctx);
+  const before = translucent;
   drawLast(recorder, scene, ctx, pats);
-  return { texts, translucent };
+  return { texts, translucent, before };
 }
 
 /**
