@@ -33,7 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Intent feedback now leaves open the possibility of a door where point contact was
   not measured.
 - **Behaviour change.** `W_STAIR_NO_VOID` now warns when a floor covers an escalator without an
-  opening across the run. Existing plans can gain a warning and fail `lint --strict`. On the
+  opening across the run. Existing plans can gain a warning and fail `lint --strict`. On a storey
+  the escalator passes, if the heights of the storeys it climbs are written, the check reads only the
+  part of the run where an incline of at most 35° can meet the floor, with landings of any length. A
+  run too short for a landing at 35° is read at one line, the floor's share of the rise. On the
   reported storey, you can draw a `void` over the full length and width of the run. To keep
   the warning, put `expect W_STAIR_NO_VOID` with a reason on the `escalator` that receives it.
   The `W_NO_ENTRANCE` hint for an escalator tells you which stops to align when changing direction,
@@ -99,15 +102,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Messages now say `a` or `an` to suit the word that follows: `an exterior wall leaves 50 mm`,
   `An opening has no clear span`, `an 800 mm window`, `A urinal`. Only the wording changes: codes,
   positions and fixes stay as they were.
-- **Behaviour change.** `W_STAIR_NO_VOID` now warns when a floor covers an escalator without an
-  opening across the run. Existing plans can gain a warning and fail `lint --strict`. On a storey
-  the escalator passes, if the heights of the storeys it climbs are written, the check reads only the
-  part of the run where an incline of at most 35° can meet the floor, with landings of any length. A
-  run too short for a landing at 35° is read at one line, the floor's share of the rise. On the
-  reported storey, you can draw a `void` over the full length and width of the run. To keep
-  the warning, put `expect W_STAIR_NO_VOID` with a reason on the `escalator` that receives it.
-  The `W_NO_ENTRANCE` hint for an escalator tells you which stops to align when changing direction,
-  including a mirrored or rotated component.
 - **Behaviour change.** A room named `庭院`, `天井`, `采光井`, `露台`, `Light well` or `Lightwell`
   is now open to the sky wherever a `Courtyard` is, as it already was for daylight. A `uses`
   clause still decides first. On plans with such a room:
@@ -121,6 +115,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `["open-air"]`. It had no counted area before either.
   - The headroom overlay no longer reports it for a missing roof lining. Where no roof lining reaches
     the room, it no longer reports a curved room or a slab too thick for the storey below.
+
   `Court`, `Porch`, `阳台`, `中庭` and names such as `封闭露台` or `室内天井` keep their
   areas and enclosure. `未封阳台` and `未封闭阳台` say the balcony is open, so they count as outdoors
   everywhere. Floor totals do not change: they count every room, a `Courtyard` too. No
