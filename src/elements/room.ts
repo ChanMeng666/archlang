@@ -559,7 +559,7 @@ function noteRoomSize(
   noteSquare(ctx, `Room "${id}"`, "a room's size", exprs.w, written.w, span, true);
   noteSquare(ctx, `Room "${id}"`, "a room's size", exprs.h, written.h, span, true);
   return (
-    roomSizeLooksMetric(written.w, written.h) &&
+    roomSizeLooksMetric([written.w, written.h]) &&
     noteMetres(ctx, `Room "${id}"`, word, [written.w, written.h], span, roomSizeLooksMetric)
   );
 }

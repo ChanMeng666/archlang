@@ -43,7 +43,7 @@ export const METRE_WALL_THICKNESS_MM = 10;
 export const METRE_FURNITURE_SIDE_MM = 10;
 
 /** An element's own test: these values, as written, read as metres. */
-type LooksMetric = (...values: number[]) => boolean;
+type LooksMetric = (values: readonly number[]) => boolean;
 
 /**
  * The hint of `W_LENGTH_IN_METRES` in a plan whose `units ft` or `units in` was refused (RM9.33): the
@@ -65,7 +65,7 @@ function imperialHint(
   const size = what === "size" || what === "clear";
   const feet = m.unit === "ft" && (size || values[0]! < 1);
   const mm = values.map((v) => v * (feet ? 304.8 : 25.4));
-  if (again(...mm)) return [];
+  if (again(mm)) return [];
   const meant = text.replace(/[\d.]+/g, feet ? "$&ft" : "$&in");
   return [`If you meant ${feet ? "feet" : "inches"}, write \`${what} ${meant}\`.`];
 }
@@ -100,7 +100,7 @@ export function noteMetres(
       ? imperialHint(ctx.unitMeant, what, values, again, span)
       : furniture?.literal === false
         ? ["If you meant metres, write millimetres where this value is set."]
-        : again(...inMm)
+        : again(inMm)
           ? []
           : [`If you meant metres, write \`${what} ${meant}\`.`];
   ctx.diag({
@@ -215,11 +215,10 @@ export function noteDimension(
 }
 
 /** The written room `size` reads as metres: both sides positive and under {@link METRE_ROOM_SIDE_MM}. */
-export const roomSizeLooksMetric = (w: number, h: number): boolean =>
-  w > 0 && h > 0 && w < METRE_ROOM_SIDE_MM && h < METRE_ROOM_SIDE_MM;
+export const roomSizeLooksMetric: LooksMetric = (sides) => sides.every((v) => v > 0 && v < METRE_ROOM_SIDE_MM);
 
 /** The furniture sides read as metres ({@link METRE_FURNITURE_SIDE_MM}). Float noise is no fraction. */
-const furnitureLooksMetric = (...sides: number[]): boolean => {
+const furnitureLooksMetric: LooksMetric = (sides) => {
   const small = sides.filter((v) => v < METRE_FURNITURE_SIDE_MM);
   return small.length > 1 || small.some((v) => Number(fmt3(v)) % 1 !== 0);
 };
@@ -239,7 +238,7 @@ export function noteFurnitureSize(
 ): void {
   const bare = (_: number, i: number) => ctx.dimOf?.(exprs[i]!) !== DIM_LENGTH;
   if (
-    furnitureLooksMetric(...written.filter(bare)) &&
+    furnitureLooksMetric(written.filter(bare)) &&
     noteMetres(ctx, subject, "size", written, span, furnitureLooksMetric, {
       metres: (v, i) => v < METRE_FURNITURE_SIDE_MM && bare(v, i),
       literal: exprs.every((e) => e.t === "num"),
@@ -250,7 +249,7 @@ export function noteFurnitureSize(
 }
 
 /** The written wall thickness reads as metres: positive and under {@link METRE_WALL_THICKNESS_MM}. */
-export const thicknessLooksMetric = (t: number): boolean => t > 0 && t < METRE_WALL_THICKNESS_MM;
+export const thicknessLooksMetric: LooksMetric = ([t]) => t! > 0 && t! < METRE_WALL_THICKNESS_MM;
 
 /**
  * A written wall thickness `written` that the element draws as `drawn`, said out loud (RM1.4):
@@ -267,7 +266,7 @@ export function noteThickness(
   clause?: "exterior" | "partition",
 ): void {
   const what = clause ?? "thickness";
-  if (thicknessLooksMetric(written) && noteMetres(ctx, subject, what, [written], span, thicknessLooksMetric)) return;
+  if (thicknessLooksMetric([written]) && noteMetres(ctx, subject, what, [written], span, thicknessLooksMetric)) return;
   noteSnap(ctx, subject, what, [written], [drawn], span, clause ? { snapClause: clause } : undefined);
 }
 
