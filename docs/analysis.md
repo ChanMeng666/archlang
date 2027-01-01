@@ -162,7 +162,8 @@ backend:
 - **Adjacency** — two rooms are adjacent when their **boundaries share a run of positive
   length**: an edge of one and an edge of the other are parallel, no further apart than the
   tolerance (one partition thickness), and overlap along that direction. This is the same
-  question the rectangle rule asks — a shared corner still does not count — asked of edges
+  question the rectangle rule asks — a shared corner still does not count, and two rooms whose
+  floors overlap are adjacent only if their boundaries share such a run — asked of edges
   at any angle, so a trapezoid's sloping party wall joins the room behind it.
 - **Containment** — a door, window or cased opening is attributed to a polygon room by its
   distance to *that room's own edges*, so an entrance on an angled facade connects the room
@@ -3261,6 +3262,8 @@ Put the prefix on the element that receives the warning. For two pieces of furni
 (`W_FURNITURE_OVERLAP`), two openings (`W_OPENING_OVERLAP`), two hand-written
 dimensions (`W_DIM_OVERLAP`) or two rooms sharing an unwalled boundary
 (`W_BOUNDARY_NO_WALL`), the later element in declaration order receives the warning.
+Where one dimension is drawn over two that are clear of each other, both collisions are
+reported, on two different statements, so one of them can be an earlier one.
 A prefix on the earlier one cannot match that pair. A miss points to the prefix
 and names its target by label or description. If the pair was reported, the hint
 gives the id of the element that received the warning. For a piece of furniture

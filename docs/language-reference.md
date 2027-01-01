@@ -2839,9 +2839,10 @@ is: each leaf hangs on its own jamb, the pair closing along the chord between th
 swings are measured where they are drawn. The clauses after the placement come in any order ([Clause order](#elements)).
 
 A `pocket` door needs its own width plus end clearance of clear wall past the
-slide-side jamb, or [`W_POCKET_RUN`](error-codes.md#w_pocket_run) — measured, and
-truncated at any other opening inside the run, because a panel cannot slide through
-a window either.
+slide-side jamb, or [`W_POCKET_RUN`](error-codes.md#w_pocket_run) — measured along the
+wall's whole straight run, past an in-line vertex or a joint where another wall of the same
+thickness carries the line on, and truncated at any other opening on that run, because a
+panel cannot slide through a window either.
 
 **Every kind** — a jamb is a jamb — must leave at least the wall's own thickness of
 wall between it and a **corner**, or
