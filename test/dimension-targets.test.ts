@@ -420,6 +420,16 @@ it("omits the overall spans when the two exterior arcs leave a gap", () => {
   }
 });
 
+it("keeps room spans beside two separate open arcs", () => {
+  const body = `room at (0,0) size 4000x3000
+    wall partition thickness 100 { (2000,0) (2000,3000) }
+    wall exterior thickness 200 { (7000,3000) arc (8000,3000) radius 500 cw }
+    wall exterior thickness 200 { (9000,3000) arc (10000,3000) radius 500 cw }`;
+  for (const frame of frames) {
+    expect(placed(body, frame).figures.sort()).toEqual(["3000", "4000", "R500", "R500"]);
+  }
+});
+
 it("keeps round-off at the shared end but warns just inside the open run", () => {
   for (const frame of frames) {
     const at = (y: number, x = 3000) =>
