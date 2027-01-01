@@ -141,6 +141,47 @@ suite("other shapes", () => {
     expect(d.levels!.map((l) => l.windows[0]!.room)).toEqual([null, "r"]);
   });
 
+  it("a wall written backwards, a loop, and one component placed twice", () => {
+    for (const pose of POSES) {
+      const back = (f: string) =>
+        plan("16in", "8ft", f, pose).replace("{ (0,8ft) (6000,8ft) }", "{ (6000,8ft) (0,8ft) }");
+      expect(reached(back("8ft8in"))).toEqual(TOUCHES);
+      expect(reached(back("8ft8.0625in"))).toEqual(APART);
+    }
+    const sides = (src: string) => describe(src).windows.map((w) => w.room !== null);
+    const loop = (f: string) => `plan "p" {
+  for i in 0..2 {
+    wall exterior thickness 16in { (i*30ft,8ft) (i*30ft+20ft,8ft) }
+    room at (i*30ft,${f}) size 20ftx10ft uses bedroom
+    window at (i*30ft+10ft,8ft) width 4ft
+  }
+}`;
+    expect(sides(loop("8ft8in")).every(Boolean)).toBe(true);
+    expect(sides(loop("8ft8.0625in")).some(Boolean)).toBe(false);
+    const twice = (f: string) => `plan "p" {
+component C(f) {${body("16in", "8ft", "f")}
+}
+place C(${f}) as u at (0,0)
+place C(8ft9in) as v at (12000,0) mirror x
+}`;
+    expect(sides(twice("8ft8in"))).toEqual([true, false]);
+  });
+
+  it("a wall marked for demolition holds nothing", () => {
+    const src = plan("16in", "8ft", "8ft8in").replace("thickness 16in", "thickness 16in status demolish");
+    expect(describe(src).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    expect(room(src)._contact).toBeUndefined();
+  });
+
+  it("walks the room as the touching metric plan is walked", () => {
+    const walk = (src: string) => describe(src).circulation!.rooms[0]!;
+    const inches = walk(plan("16in", "8ft", "8ft8in"));
+    const metric = walk(plan("406", "2438", "2641"));
+    expect(inches.bottleneckClearWidthMm).toBe(metric.bottleneckClearWidthMm);
+    // The floors are drawn 1 mm apart, so the walk may end one 100 mm grid cell along.
+    expect(Math.abs(inches.walkDistanceMm! - metric.walkDistanceMm!)).toBeLessThanOrEqual(100);
+  });
+
   it("leaves an edge shared with another room where it is", () => {
     const src = `plan "p" {
   wall id=w exterior thickness 16in { (0,8ft) (4000,8ft) }
@@ -183,8 +224,8 @@ suite("what does not move", () => {
     expect(reached(mixed)).toEqual(APART);
     // Plan JSON and fmt hold millimetres, so what the inches said is gone.
     const src = plan("16in", "8ft", "8ft8in");
-    const json = planToJson(src).plan!;
-    expect(reached(jsonToSource(json).source!)).toEqual(APART);
+    const json = planToJson(src).json!;
+    expect(reached(planFromJson(json).source!)).toEqual(APART);
     expect(reached(format(src))).toEqual(APART);
   });
 
