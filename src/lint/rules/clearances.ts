@@ -10,6 +10,7 @@
  * the two sides and rechecking the opposite side before quoting a slide.
  */
 
+import { an } from "../../article.js";
 import { backEdgeOfDeg } from "../../algebra/d4.js";
 import { rectOf } from "../../analyze/size-rect.js";
 import { backingWallForRoomEdge } from "../../fixture-orientation.js";
@@ -77,7 +78,7 @@ import { echoLabel, pieceName } from "../../element-name.js";
 function subject(f: RFurniture, name: string, ctx: LintContext): string {
   const room = roomOf(f, ctx);
   if (room?.label) return `The ${name} in ${echoLabel(room)}`;
-  return `${/^[aeiou]/i.test(name) ? "An" : "A"} ${name}`;
+  return an(name, "A");
 }
 
 /** A WC named as a person would: its label, else "WC" (or "toilet", the word the plan used). */
@@ -90,7 +91,7 @@ function obstaclePhrase(o: DeclaredObstacle, ctx: LintContext): { prose: string;
       return { prose: `the ${pieceName(o.piece)}`, hint: `"${o.piece.id}"` };
     case "wall":
       return {
-        prose: `${/^[aeiou]/i.test(o.seg.category) ? "an" : "a"} ${o.seg.category} wall`,
+        prose: `${an(o.seg.category)} wall`,
         get hint() {
           return wallRef(ctx.ir.walls, o.seg);
         },
@@ -394,7 +395,7 @@ export const furnitureOverWindow: LintRule = {
             severity: "warning",
             code: "W_FURNITURE_OVER_WINDOW",
             ...ctx.at(f),
-            message: `${subject(f, name, ctx)} stands against ${mm(cover.covered)} mm of a ${mm(w.width)} mm floor-length window, so the glass is not clear to the floor there.`,
+            message: `${subject(f, name, ctx)} stands against ${mm(cover.covered)} mm of ${an(mm(w.width))} mm floor-length window, so the glass is not clear to the floor there.`,
             hints: hints(
               "stand it away from the glass",
               (move) =>
@@ -407,7 +408,7 @@ export const furnitureOverWindow: LintRule = {
           severity: "warning",
           code: "W_FURNITURE_OVER_WINDOW",
           ...ctx.at(f),
-          message: `${subject(f, name, ctx)} stands in front of ${mm(cover.covered)} mm of a ${mm(w.width)} mm window: a tall unit against the glass blocks its light and view.`,
+          message: `${subject(f, name, ctx)} stands in front of ${mm(cover.covered)} mm of ${an(mm(w.width))} mm window: a tall unit against the glass blocks its light and view.`,
           hints: hints(
             "stand it on a stretch of wall with no window",
             (move) =>
@@ -593,7 +594,7 @@ export const hobUnderWindow: LintRule = {
           severity: "warning",
           code: "W_HOB_UNDER_WINDOW",
           ...ctx.at(f),
-          message: `${subject(f, name, ctx)} stands under ${mm(cover.covered)} mm of a ${mm(w.width)} mm window: a cooking surface under a window puts its curtain or blind over the flames, and the reach to open it across the burners.`,
+          message: `${subject(f, name, ctx)} stands under ${mm(cover.covered)} mm of ${an(mm(w.width))} mm window: a cooking surface under a window puts its curtain or blind over the flames, and the reach to open it across the burners.`,
           hints: hints(
             "stand it on a stretch of wall with no window",
             (move) =>

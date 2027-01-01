@@ -10,6 +10,7 @@
  * (`MAX_ELEMENTS`, `E_ELEMENT_LIMIT`), before anything is derived.
  */
 
+import { an } from "../article.js";
 import type { AstElement, DoorNode, FurnitureNode, OpeningNode, WindowNode } from "../ast.js";
 import { noteDoorway } from "../attach.js";
 import type { Frame } from "../frame.js";
@@ -543,7 +544,7 @@ export function demolishedHostDiagnostic(el: RDoor | RWindow | ROpening, host: R
   return {
     severity: "error",
     code: "E_OPENING_ON_DEMOLISHED_WALL",
-    message: `A ${el.kind} stands in the ${kind}${line}, which is marked \`status demolish\`: a demolished wall hosts nothing`,
+    message: `${an(el.kind, "A")} stands in the ${kind}${line}, which is marked \`status demolish\`: a demolished wall hosts nothing`,
     ...(el.span ? { span: el.span } : {}),
     hints: [
       `The ${el.kind} is "${el.id}" and the wall "${host.id}". Remove the ${el.kind} (it goes with the wall), host it on a wall that stays, or keep the wall (\`status existing\`).`,

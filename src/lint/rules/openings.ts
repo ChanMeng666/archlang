@@ -58,6 +58,7 @@
  *    (no joint: the run ends) silences it too (RM9.126 (6): left as it is).
  */
 
+import { an } from "../../article.js";
 import { isDerivedWall, openingClauseOf, wallRef } from "../../wall-ref.js";
 import {
   type AccessGraph,
@@ -1395,7 +1396,7 @@ export const openingOverlap = {
         const fact =
           overlap > EPS
             ? `${spans}, so ${mm(overlap)} mm of wall is claimed by both`
-            : `${spans}, leaving a ${mm(-overlap)} mm pier between them, under the ${mm(min)} mm of a mullion`;
+            : `${spans}, leaving ${an(mm(-overlap))} mm pier between them, under the ${mm(min)} mm of a mullion`;
         const reason =
           overlap > EPS
             ? "Two openings cannot share a length of wall: one cuts through the other's frame."
