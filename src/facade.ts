@@ -15,7 +15,7 @@ import type { Bounds, WallSegment } from "./geometry.js";
 import { distPointToWallSegment, emptyBounds, extendBounds, segmentFaceExtremes, segmentsOfWall } from "./geometry.js";
 import { roomCorners } from "./geometry/room-ring.js";
 import { type Arc, arcContainsRay, arcExtremes, arcOffset } from "./geometry/arc.js";
-import { PointInterner, wallBand, type BandFaces, type EdgeLoop } from "./geometry/band.js";
+import { PointInterner, wallBand, type BandFaces, type EdgeLoop, edgeStart } from "./geometry/band.js";
 import type { Point } from "./ast.js";
 import { SIDE_NORMAL } from "./algebra/d4.js";
 import { maxOf, minOf } from "./many.js";
@@ -57,6 +57,9 @@ export interface SideGeom {
   /** Along-axis outer extent (the two outer corners), always lo < hi. */
   lo: number;
   hi: number;
+  /** A curved face the chain reaches beyond the straight outline. */
+  low?: Point;
+  high?: Point;
   /** +1 = emit each span lo→hi; −1 = hi→lo (what puts the offset outside). */
   sign: 1 | -1;
 }
@@ -91,9 +94,6 @@ export interface FacadeProfile {
   curves: ProfileCurve[];
   /** A closed exterior with curved faces. A second exterior makes the choice ambiguous. */
   shell?: EdgeLoop | null;
-  /** Actual wall contacts where a curved shell extended the chain. */
-  low?: Point;
-  high?: Point;
 }
 
 /**
@@ -137,11 +137,11 @@ export function facadeProfile(walls: readonly RWall[], axis: "h" | "v", plan?: R
     if (plan && w.category === "exterior") {
       const unique = profile.shell === undefined;
       profile.shell = null;
-      if (unique && outer && hole && w.arcs) {
+      if (unique && outer?.length && hole && w.arcs) {
         // A straight room edge can define a mixed facade (an apse or
         // a bay). A drum has no such wall run, even with a partition.
-        const roundRooms = plan.elements.some((e) => e.kind === "room") &&
-          plan.elements.every((e) => e.kind !== "room" || e.circle);
+        const roundRooms =
+          plan.elements.some((e) => e.kind === "room") && plan.elements.every((e) => e.kind !== "room" || e.circle);
         if (roundRooms || f.segs!.every((s) => s.arc)) profile.shell = outer;
       }
     }
@@ -362,8 +362,6 @@ function curveBehind(c: ProfileCurve, out: 1 | -1, v: number, best: Outermost): 
  *   opposite facade blocks nothing.
  */
 export function facadeAt(profile: FacadeProfile, out: 1 | -1, v: number): number | null {
-  if (profile.low?.x === v) return profile.low.y;
-  if (profile.high?.x === v) return profile.high.y;
   let nearest = Number.POSITIVE_INFINITY;
   for (const s of profile.segs) nearest = Math.min(nearest, spanGap(s, v));
   if (!Number.isFinite(nearest)) return null;
@@ -542,38 +540,39 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
     return outlineOuter(profiles[SIDE_AXIS[s]], SIDE_OUT[s], lo, hi, base);
   };
   const o = { bottom: outerOf("bottom"), top: outerOf("top"), left: outerOf("left"), right: outerOf("right") };
-  // A circular room supplies no facade. When a straight run enables
-  // overall dimensions, follow the joined outer face through each arc.
-  // Keep the contact itself for the witness, including after a turn.
+  // Use the actual extremal contacts, including the bulge within an
+  // arc's sweep. A detached ring must not lend one end to another span.
   const { h, v } = profiles;
+  const contact: Partial<Record<Side, Point>> = {};
   if (h.shell && (h.segs.length || v.segs.length)) {
+    const first = edgeStart(h.shell[0]!);
+    const ends = { left: first, right: first, top: first, bottom: first };
     const take = (p: Point) => {
-      if (p.x < o.left) {
-        h.low = p;
-        o.left = p.x;
-      }
-      if (p.x > o.right) {
-        h.high = p;
-        o.right = p.x;
-      }
-      if (p.y < o.top) {
-        v.low = pointAt(p.y, p.x);
-        o.top = p.y;
-      }
-      if (p.y > o.bottom) {
-        v.high = pointAt(p.y, p.x);
-        o.bottom = p.y;
-      }
+      if (p.x < ends.left.x) ends.left = p;
+      if (p.x > ends.right.x) ends.right = p;
+      if (p.y < ends.top.y) ends.top = p;
+      if (p.y > ends.bottom.y) ends.bottom = p;
     };
     for (const edge of h.shell) {
       if (edge.t === "arc") for (const p of arcExtremes(edge.arc)) take(p);
       else take(edge.a);
+    }
+    const at = (s: Side) => ends[s][SIDE_AXIS[s] === "h" ? "y" : "x"];
+    if (SIDES.every((s) => SIDE_OUT[s] * (at(s) - o[s]) >= -1e-9)) {
+      for (const s of SIDES) {
+        if (SIDE_OUT[s] * (at(s) - o[s]) > 1e-9) {
+          contact[s] = ends[s];
+          o[s] = at(s);
+        }
+      }
     }
   }
   const mk = (side: Side, lo: number, hi: number, sign: 1 | -1): SideGeom => ({
     axis: SIDE_AXIS[side],
     out: SIDE_OUT[side],
     profile: profiles[SIDE_AXIS[side]],
+    low: SIDE_AXIS[side] === "h" ? contact.left : contact.top,
+    high: SIDE_AXIS[side] === "h" ? contact.right : contact.bottom,
     outer: o[side],
     line: probes[side]?.line ?? null,
     half: probes[side]?.half ?? 0,

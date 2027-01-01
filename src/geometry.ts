@@ -836,7 +836,10 @@ export function projectToWallFace(
       const half = s.thickness / 2;
       const past = Math.max(innerProduct(sub(s.a, p), dir), innerProduct(sub(p, s.b), dir));
       const spans = dist <= onWallReach(s.thickness) && past <= half;
-      if (past > 0 && (open ??= walls.some(acrossOpening))) continue;
+      if (past > 0) {
+        open ??= walls.some(acrossOpening);
+        if (open) continue;
+      }
       if (spans && Math.abs(shift(s)) <= EPS) return { at: p, seg: s };
       if (spans === crossing ? dist < bestDist : spans) {
         crossing = spans;
