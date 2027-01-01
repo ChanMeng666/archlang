@@ -8,7 +8,7 @@
  */
 import type { World } from "archlang";
 import { makeVirtualWorld } from "./compiler.js";
-import { openingsReady } from "./site-keeps-page.js";
+import { openingsReady } from "./openings-page.js";
 import { soon } from "./site-keeps.js";
 import { type LibFiles, libFilesFor, libFilesNow } from "./libs.js";
 

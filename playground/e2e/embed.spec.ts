@@ -431,6 +431,29 @@ test.describe("opening measurements", () => {
     await expect(windowShape(page)).toHaveAttribute("points", /^2200,/);
   });
 
+  test("a dormer waits for the opening reader and retries without a partial drawing", async ({ page }) => {
+    const source = `plan "Gable" {
+      wall id=shell exterior thickness 300 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+      room at (0,0) size 9000x7000 label "Attic"
+      roof overhang 500 ridge x pitch 40 eaves 1720 dormer up 2000 6000 eaves 2800 pitch 5 ceiling 2400
+    }`;
+    const requests: string[] = [];
+    page.on("request", (request) => {
+      if (KEEP_CHUNK.test(request.url())) requests.push(request.url());
+    });
+    await page.route(OPENINGS, (route) => route.abort());
+    await page.goto(`/embed.html${await embedHash(source)}`);
+    await expect(page.locator("#embedErr")).toContainText("Opening measurements did not load");
+    await expect(page.locator(".pz-stage svg")).toHaveCount(0);
+    await page.unroute(OPENINGS);
+    const loaded = page.waitForResponse(OPENINGS);
+    await page.reload();
+    expect((await loaded).ok()).toBe(true);
+    await expect(page.locator(".pz-stage svg")).toContainText("Attic");
+    await expect(page.locator("#embedErr")).toBeHidden();
+    expect(requests).toEqual([]);
+  });
+
   test("an interrupted embed shows a load notice and no source error card", async ({ page }) => {
     await page.route(OPENINGS, (route) => route.abort());
     await page.goto(`/embed.html${await embedHash(TAPE)}`);

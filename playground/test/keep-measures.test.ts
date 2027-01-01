@@ -18,13 +18,8 @@ import {
 } from "../src/keep-measures-page.js";
 import { siteKeepsNow, soon } from "../src/site-keeps.js";
 import { loadOpenings, jambText, measureOpening } from "../src/opening-reader.js";
-import {
-  needsOpenings,
-  openingsReady,
-  openingUrlFor,
-  siteKeepsUrlFor,
-  writesSiteKeep,
-} from "../src/site-keeps-page.js";
+import { needsOpenings, openingsReady } from "../src/openings-page.js";
+import { openingUrlFor, siteKeepsUrlFor, writesSiteKeep } from "../src/site-keeps-page.js";
 
 const SRC = new URL("../src/", import.meta.url);
 /** A module's text without its comment lines. */
@@ -296,6 +291,35 @@ suite("selecting the opening reader before compilation", () => {
     }
     await openingsReady(source);
     expect(jambText(...args)).toBe("600 from start to jamb");
+  });
+
+  it("prepares the first dormer in a drawing or an import without requesting the sheet renderer", async () => {
+    const plain = `plan "阁楼" {
+      wall id=shell exterior thickness 300 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+      roof overhang 500 ridge x pitch 40 eaves 1720`;
+    for (const tail of ["", " # dormer up", "\n dormer = 1", "\n dormer()", " # dormer"]) {
+      expect(openingsReady(plain + tail + "\n}")).toBeUndefined();
+    }
+    expect(openingsReady(plain.replace("阁楼", "dormer") + "\n}")).toBeUndefined();
+    expect(openingsReady('plan "图" { room id=dormer at (0,0) size 4000x3000 label "" }')).toBeUndefined();
+    const named = plain
+      .replace("wall id=shell", "let dormer = 470\n wall id=shell")
+      .replace("500 ridge x pitch 40 eaves 1720", "dormer ridge x pitch 30 + dormer / 47 eaves dormer * 4");
+    expect(core.compile(named + "\n}").errors).toEqual([]);
+    expect(openingsReady(named + "\n}")).toBeUndefined();
+    expect(needsOpenings(named + " dormer up 2000 6000 eaves 2800 pitch 5\n}")).toBe(true);
+    const drawing = plain + "dormer up 2000 6000 eaves 2800 pitch 5 ceiling 2400\n}";
+    expect(core.compile(drawing).errors).toEqual([]);
+    expect(needsSheetRenderers(drawing)).toBe(false);
+    for (const text of [drawing, drawing.replace("1720dormer", "1720 dormer"), plain + " dormer up"]) {
+      expect(needsOpenings(text)).toBe(true);
+      expect(needsOpenings('import "lib/a.arch" as a', { "lib/a.arch": text })).toBe(true);
+    }
+    const bad = drawing.replace("dormer up", "dormer left");
+    const job = req(1, bad);
+    const result = await createCompileClient(undefined, { openingsReady }).run(job);
+    expect(job.openingUrl).toBeDefined();
+    expect(result?.diagnostics.map((d) => d.code)).toEqual(["E_ROOF_DORMER"]);
   });
 
   it("drops a superseded preflight and retries with the actual reader", async () => {

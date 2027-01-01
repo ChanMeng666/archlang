@@ -19,6 +19,10 @@ function required(): Reader {
 export const measureOpening: Reader["measureOpening"] = (...args) => required().measureOpening(...args);
 export const jambText: Reader["jambText"] = (...args) => required().jambText(...args);
 
+export const readDormers: Reader["readDormers"] = (...args) => required().readDormers(...args);
+export const resolveDormers: Reader["resolveDormers"] = (...args) => required().resolveDormers(...args);
+export const transformDormer: Reader["transformDormer"] = (...args) => required().transformDormer(...args);
+
 /**
  * Both workers use the page's URL. A literal dynamic import would run Vite's DOM preload helper.
  * Pass the shared clock in. A static import here would bundle the embed's
