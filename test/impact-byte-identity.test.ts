@@ -246,7 +246,7 @@ const EDITS: [string,string][] = [
 
   ["loop-delete-move", "4e34584b55b4a68831ca916001ac99f3ef52d5c26f72238bcd295dbad944edc6"],
 
-  ["component-delete", "00f763b395f0c564bfcab0dbfebd31d343c2b1dc4af81a28c23b197f408bab9a"],
+  ["component-delete", "b5fa62fcc8164af17754725c7c02861569cfc94c2b23613c91cab4d00ff88375"], // RM9.801 — neither seat call survives to identify the chair.
 
   ["component-swap", "0020a401cada3e1b3de5c9f0ba3b768dd7c2a809b6347e496376dbbd3aafd156"],
 

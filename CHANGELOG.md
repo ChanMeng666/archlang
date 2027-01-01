@@ -58,6 +58,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   own colours. A colour with transparency such as `#abc8` also draws exactly like its long form, `#aabbcc88`.
 - PDF exports now use the last digit of a four-digit hex colour or the last two digits of an eight-digit
   one for opacity. Previously, those digits could change the colour of lines and fills.
+- `impact` and `diff` now follow the surviving component call when an earlier call is deleted
+  and a change to a parameter moves its furniture. When the calls cannot be told apart, the
+  reports list the pieces removed and added and say the move is uncertain.
 
 ## [1.87.0] - 2027-01-01
 
