@@ -47,6 +47,7 @@
  * offers a machine fix: a wall, a room edge or a surface is a design decision.
  */
 
+import { an } from "../../article.js";
 import type { Point } from "../../ast.js";
 import { wallEndsOf } from "../../ir/side-tables.js";
 import { MAX_GROSS_AREA_TESTS } from "../../analyze/gross-area.js";
@@ -808,8 +809,8 @@ export function boundaryNoWallPairs(
           : `Through ${it} they are one space that anyone walks through, but no door or opening joins them in the plan, so routes, privacy and enclosure are read as if it were walled.`;
       const message =
         worst.bare && Math.abs(gapLen - run.len) <= EPS
-          ? `${capFirst(na)} and ${nb} have no wall between them: they meet along ${mm(run.len)} mm ${runWords(run.p, run.q)} with no wall, door or opening anywhere on it, wider than a ${mm(max)} mm doorway. ${reason("that boundary")}`
-          : `The boundary between ${na} and ${nb} is open for ${mm(gapLen)} mm (${runWords(g0, g1).replace(/^on the line /, "")}), wider than a ${mm(max)} mm doorway: they meet along ${mm(run.len)} mm ${runWords(run.p, run.q)}, and that stretch has no wall, door or opening. ${reason("that stretch")}`;
+          ? `${capFirst(na)} and ${nb} have no wall between them: they meet along ${mm(run.len)} mm ${runWords(run.p, run.q)} with no wall, door or opening anywhere on it, wider than ${an(mm(max))} mm doorway. ${reason("that boundary")}`
+          : `The boundary between ${na} and ${nb} is open for ${mm(gapLen)} mm (${runWords(g0, g1).replace(/^on the line /, "")}), wider than ${an(mm(max))} mm doorway: they meet along ${mm(run.len)} mm ${runWords(run.p, run.q)}, and that stretch has no wall, door or opening. ${reason("that stretch")}`;
       const thick = run.sep > EPS ? run.sep : Number.isFinite(thinnest) ? thinnest : DEFAULT_PARTITION_MM;
       const stmt = `wall partition thickness ${mm(thick)} { (${mm(g0.x)},${mm(g0.y)}) (${mm(g1.x)},${mm(g1.y)}) }`;
       out.push(
@@ -1550,8 +1551,7 @@ function wallKindWords(category: string): string {
 
 /** {@link wallKindWords} with its article. */
 function aKind(category: string): string {
-  const w = wallKindWords(category);
-  return /^[aeiou]/.test(w) ? `an ${w}` : `a ${w}`;
+  return an(wallKindWords(category));
 }
 
 /** Where a wall segment stands, for a message that must not quote its id: the line it runs on. */

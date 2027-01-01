@@ -296,6 +296,129 @@ suite("W_OPENING_PAST_WALL_END: every hint clears once it is written back", () =
   });
 });
 
+/** RM9.911 moves what is measured from the opening too; both must clear at the place as it is written. */
+suite("a quoted move of an opening another is measured from", () => {
+  const OPENING = /^W_OPENING_/;
+  const quoted = (src: string): { clause: string; hint: string } | undefined => {
+    for (const d of lint(src).filter((d) => OPENING.test(d.code!)))
+      for (const hint of d.hints!) {
+        const clause = /^Move .*`((?:at|on) [^`]+)`\. This also moves window "next"/.exec(hint)?.[1];
+        if (clause) return { clause, hint };
+      }
+    return undefined;
+  };
+  const place = (src: string, id: string): P => {
+    const e = resolvePlan(src).ir!.elements.find((e) => e.id === id) as { at: { x: number; y: number } };
+    return [e.at.x, e.at.y];
+  };
+  const clears = (src: string, lead: string): string => {
+    const found = quoted(src);
+    expect(found, src).toBeDefined();
+    const fixed = src.replace(lead, found!.clause);
+    expect(fixed).not.toBe(src);
+    expect(errors(fixed), fixed).toEqual([]);
+    expect(
+      codes(fixed).filter((c) => OPENING.test(c)),
+      `${found!.hint}\n${src}`,
+    ).toEqual([]);
+    const by = (id: string): P => {
+      const [a, b] = [place(src, id), place(fixed, id)];
+      return [r4(b[0] - a[0]), r4(b[1] - a[1])];
+    };
+    expect(by("next")).toEqual(by("sky"));
+    expect(by("sky")).not.toEqual([0, 0]);
+    return found!.clause;
+  };
+  const LINES: readonly { name: string; of: (k: number, off: number) => string }[] = [
+    { name: "east", of: (k, off) => `(${r4(k)},${off})` },
+    { name: "west", of: (k, off) => `(${r4(-k)},${off})` },
+    { name: "south", of: (k, off) => `(${off},${r4(k)})` },
+    { name: "north", of: (k, off) => `(${off},${r4(-k)})` },
+  ];
+
+  it.each(LINES)("$name: between two walls off whole millimetres, down to a slot that fits exactly", ({ of }) => {
+    let whole = 0;
+    let full = 0;
+    for (const reverse of [false, true])
+      for (const on of [false, true])
+        for (const from of [500.6, 500.3, 500])
+          for (const spare of [0, 0.2, 0.5, 0.8, 1.3, 40]) {
+            // A nib of 100 mm each side: sky 800 wide, 400 of wall, next 800 wide, from the face at 250.3.
+            const near = 200.3;
+            const far = from + Math.ceil(350.3 - (from - 400)) + 400 + 400 + 800 + 100 + 50 + spare;
+            const lead = on ? `on w at ${reverse ? r4(9000 - from) : from}` : `at ${of(from, 0)}`;
+            const src = `plan "P" {
+  grid 0
+  wall id=w exterior thickness 200 { ${reverse ? `${of(9000, 0)} ${of(0, 0)}` : `${of(0, 0)} ${of(9000, 0)}`} }
+  wall id=p partition thickness 100 { ${of(near, 0)} ${of(near, 3000)} }
+  wall id=q partition thickness 100 { ${of(far, 0)} ${of(far, 3000)} }
+  window id=sky ${lead} width 800
+  window id=next on w at 400 from sky.${reverse ? "start" : "end"} to jamb width 800
+}`;
+            const clause = clears(src, lead);
+            if (/\.\d/.test(clause)) full++;
+            else whole++;
+          }
+    expect(whole).toBeGreaterThan(20);
+    expect(full).toBeGreaterThan(10);
+  });
+
+  it("over the end of a wall that the measured run goes on past", () => {
+    for (const to of [3000, 3000.4, 3000.7])
+      for (const at of [2500, 2500.3, 2600.6])
+        for (const side of ["at", "on w at"]) {
+          const lead = side === "at" ? `at (${at},0)` : `on w at ${at}`;
+          clears(
+            `plan "P" {
+  grid 0
+  room id=a at (0,0) size 9000x3600
+  wall id=w exterior thickness 200 { (0,0) (${to},0) }
+  window id=sky ${lead} width 1400
+  window id=next on a.top at 300 from sky.start to jamb width 600
+}`,
+            lead,
+          );
+        }
+  });
+
+  it("quotes the place in full where a whole millimetre takes the other window off its run", () => {
+    // The room's edge ends exactly where "next" does once "sky" has moved.
+    for (const near of [200.3, 200.6]) {
+      const to = r4(near + 550);
+      const lead = `at (${r4(near + 300)},0)`;
+      const clause = clears(
+        `plan "P" {
+  grid 0
+  room id=a at (0,0) size ${r4(to + 1600)}x3600
+  wall id=w exterior thickness 200 { (0,0) (9000,0) }
+  wall id=p partition thickness 100 { (${near},0) (${near},-3000) }
+  window id=sky ${lead} width 800
+  window id=next on a.top at 400 from sky.end to jamb width 800
+}`,
+        lead,
+      );
+      expect(clause).toBe(`at (${to}, 0)`);
+    }
+  });
+
+  it("has no slanted case: a slanted run has no jamb to measure from", () => {
+    const src = `plan "P" {
+  grid 0
+  wall id=w exterior thickness 300 { (700,-300) (5896.1524,2700) }
+  door id=sky on w at 300 width 900
+  window id=next on w at 400 from sky.end to jamb width 600
+}`;
+    expect(errors(src).map((d) => d.code)).toEqual(["E_OPENING_DATUM"]);
+    // Measured from the wall's start, the other window keeps its place and both are clear.
+    const apart = src.replace("400 from sky.end to jamb", "2000");
+    const hint = lint(apart)
+      .find((d) => d.code === PAST)!
+      .hints!.find((h) => h.startsWith("Move "))!;
+    const fixed = apart.replace("on w at 300", /`(on w at [^`]+)`/.exec(hint)![1]!);
+    expect(codes(fixed).filter((c) => OPENING.test(c))).toEqual([]);
+  });
+});
+
 suite("the quoted place is paid for", () => {
   /** Steps the rule takes off the plan's total for 20 slanted walls with a door past the end of each. */
   const DOORS = 20;

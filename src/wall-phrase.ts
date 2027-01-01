@@ -4,7 +4,9 @@
  * header has the rule and which finds the wall a key names, for lint and the fixes.
  */
 
+import type { WallSegment } from "./geometry.js";
 import type { RWall } from "./ir.js";
+import { fmt3 } from "./num-format.js";
 
 /**
  * ` (edge 2)` on a later run of a pair that shares several (`A|B#2`, ADR 0028 §3), else nothing:
@@ -31,4 +33,18 @@ export function wallPhraseOf(w: { id: string; _derived?: RWall["_derived"] }): s
 export function openBoundaryPhraseOf(w: { id: string; _derived?: RWall["_derived"] }): string {
   const between = w._derived?.between;
   return between ? `the open boundary between "${between[0]}" and "${between[1]}"` : wallPhraseOf(w);
+}
+
+/**
+ * The middle of the sentence that refuses what leans on a `status demolish` wall: the wall by its kind
+ * and, for an axis-aligned segment, the line it runs on. One text for an opening and a piece.
+ */
+export function demolishedWallPhrase(category: string, s: WallSegment | undefined): string {
+  const line =
+    s === undefined || (s.a.x === s.b.x) === (s.a.y === s.b.y)
+      ? ""
+      : s.a.x === s.b.x
+        ? ` at x ${fmt3(s.a.x)}`
+        : ` at y ${fmt3(s.a.y)}`;
+  return `${category === "partition" ? category : `${category} wall`}${line}, which is marked \`status demolish\`: a demolished wall`;
 }
