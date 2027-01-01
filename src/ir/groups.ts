@@ -378,9 +378,13 @@ export function assignIds(group: ResolveGroup, registry: Registry, diagnostics: 
       if (e.node.kind !== def.kind) continue;
       idx++;
       if (e.node.kind === "room" && e.node.seed) seeds = true;
-      const node = e.node as DoorNode;
-      const pos = (node.attach ?? node.between)?.pos;
-      if (pos?.kind === "from" && pos.jamb?.opening) group.jambs ??= new Map();
+      if (!group.jambs && (e.node.kind === "door" || e.node.kind === "window" || e.node.kind === "opening")) {
+        const pos = (e.node.attach ?? ("between" in e.node ? e.node.between : undefined))?.pos;
+        if (pos?.kind === "from" && pos.jamb?.opening) {
+          chargeSteps(1);
+          group.jambs = new Map();
+        }
+      }
       e.idAuthored = Boolean(e.node.id);
       e.id = assignId(e.node.id, def.idPrefix(e.node), idx, e.node.span, e.file);
     }

@@ -14,6 +14,7 @@ import { measureJambs } from "./geometry/opening-jambs.js";
 import { alongHost, clearAt, keepOuts, panelOf } from "./host-spot.js";
 import type { OpeningRelation } from "./ir.js";
 import { MODEL_RANGE_MM, plainDigits, snapToGrid } from "./num-format.js";
+import { jambProbes, onRun, placedCut } from "./opening-anchor.js";
 import { noteIdUse } from "./id-spans.js";
 import { JUNCTION_EPS, sameSeg, standingJunctionSpans } from "./opening-junctions.js";
 import {
@@ -117,26 +118,17 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
         "E_OPENING_DATUM",
         ctx.widthSpan,
       );
-    let anchor: WallSegment | undefined;
+    let anchor: ReturnType<typeof placedCut>;
     if (opening) {
       // The index points at the live entries. Read the placed cut first. A
       // miss also pays for the declaration read, without another group scan.
       chargeSteps(1);
       const entry = ctx.jambs?.get(opening);
-      const cut = entry?.resolved;
+      const cut = placedCut(entry);
       const name = opening.length <= 80 ? `\`${opening}\`` : "…";
-      if ("datum" in pos.from) noteIdUse("", opening, pos.from.span);
-      if (
-        !cut ||
-        !entry?.idAuthored ||
-        entry.poisoned ||
-        (cut.kind !== "door" && cut.kind !== "window" && cut.kind !== "opening") ||
-        !cut.host ||
-        cut.width <= 0 ||
-        cut.host.arc ||
-        (cut.kind === "window" && (cut._corner || cut._cornerRefused)) ||
-        (cut.kind === "opening" && cut._derived)
-      ) {
+      if ("datum" in pos.from) noteIdUse("jamb", opening, pos.from.span);
+      if (ctx.jambs) jambProbes.get(pos)?.(ctx.jambs, run, bodies);
+      if (!cut) {
         chargeSteps(1);
         if (opening.includes(".")) return error("Use an opening in this group and storey.");
         if (entry === undefined) return error(`Unknown opening ${name} in this group and storey.`, "E_UNKNOWN_REF");
@@ -148,11 +140,10 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
           `Use a unique, explicitly named opening already placed in this group and storey. ${name} is unavailable.`,
         );
       }
-      anchor = cut.host;
+      anchor = cut;
       const c = run.vertical ? cut.at.y : cut.at.x;
       const half = cut.width / 2;
-      if (c - half < run.r0 - JUNCTION_EPS || c + half > run.r1 + JUNCTION_EPS)
-        return error(`Opening ${name} must lie wholly on this run.`);
+      if (!onRun(cut, run)) return error(`Opening ${name} must lie wholly on this run.`);
       mark = tick(c + direction * half);
     }
     chargeSteps(4 * ctx.walls.length + bodies.length + 1);
@@ -172,9 +163,10 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
       standing: segs.filter((s) => !voided.has(s.wallId)),
       meetings: (host) => standingJunctionSpans(host, segs, voided),
     });
-    if (anchor && !(result.ok && sameSeg(anchor, result.host))) {
+    const segment = anchor?.host;
+    if (segment && !(result.ok && sameSeg(segment, result.host))) {
       chargeSteps(bodies.length);
-      if (result.ok || !bodies.some((s) => sameSeg(anchor!, s)))
+      if (result.ok || !bodies.some((s) => sameSeg(segment, s)))
         return error("Both openings must be on the same straight wall segment.");
     }
     const point = (c: number): Point => (run.vertical ? { x: run.c, y: c } : { x: c, y: run.c });
@@ -341,6 +333,9 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
       return reject(`${distance()}. ${why}`, "E_OPENING_NIB");
     }
     if (relation && !standsAlone(pos.value)) relation._atValue = `${plainDigits(gap)} from ${from} to jamb`;
+    // A move of this cut alone would move its dependants as well. Like
+    // _idAuthored, this stamp is on a resolved, explicitly named opening.
+    if (anchor) anchor._jambAnchor = true;
     const { host, faceWallIds, supportWallId } = result;
     return {
       at: point(centre),

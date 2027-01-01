@@ -67,6 +67,7 @@ export function doorwayMoves(
   blocked: (moved: RDoor | ROpening) => boolean,
   counts: (f: RFurniture) => boolean = () => true,
 ): DoorwayMove[] {
+  if (el._jambAnchor) return [];
   const lead = el._jamb?.editable ? { span: el._jamb.gapSpan, from: undefined } : el._lead;
   const seg = el.host;
   // Not an imported module's statement: its offsets are that module's (design §3; red team N6).

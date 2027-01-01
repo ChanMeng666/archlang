@@ -469,7 +469,7 @@ export interface OpeningAttach {
 
 /**
  * Where a datum offset is measured from (ADR 0028 §5): an end of the run (`from start|end`,
- * in the direction of ADR 0028 §3), or a room edge (`from <room>.<edge>`, the dotted name as
+ * in the direction of ADR 0028 §3), a room edge or an opening jamb (the dotted name as
  * written, with its UTF-16 span).
  */
 export type AttachFrom = { word: "start" | "end" } | { datum: string; span: Span };

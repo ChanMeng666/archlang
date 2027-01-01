@@ -1,0 +1,38 @@
+/** A physical cut in the live declaration index, shared by placement and editor probes.
+ * The caller charges the step meter for each lookup. */
+import type { AttachPos } from "./ast.js";
+import type { Entry } from "./ir/expand.js";
+import type { ResolveGroup } from "./ir/groups.js";
+import type { WallSegment } from "./geometry.js";
+import type { Run } from "./opening-relation.js";
+import { JUNCTION_EPS } from "./opening-junctions.js";
+
+export function placedCut(entry: Entry | null | undefined) {
+  const cut = entry?.resolved;
+  if (
+    !cut ||
+    !entry?.idAuthored ||
+    entry.poisoned ||
+    (cut.kind !== "door" && cut.kind !== "window" && cut.kind !== "opening") ||
+    !cut.host ||
+    cut.width <= 0 ||
+    cut.host.arc ||
+    (cut.kind === "window" && (cut._corner || cut._cornerRefused)) ||
+    (cut.kind === "opening" && cut._derived)
+  )
+    return;
+  return cut;
+}
+
+export function onRun(cut: NonNullable<ReturnType<typeof placedCut>>, run: Run) {
+  const c = run.vertical ? cut.at.y : cut.at.x;
+  const half = cut.width / 2;
+  return c - half >= run.r0 - JUNCTION_EPS && c + half <= run.r1 + JUNCTION_EPS;
+}
+
+/** Only the editor registers a throwaway position. Observe the index at the
+ * exact pass and statement that would read it, before any later cut exists. */
+export const jambProbes = new WeakMap<
+  AttachPos,
+  (entries: NonNullable<ResolveGroup["jambs"]>, run: Run, bodies: readonly WallSegment[]) => void
+>();

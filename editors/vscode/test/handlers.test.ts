@@ -311,6 +311,22 @@ describe("rename", () => {
     expect(archlang.compile(fixed).diagnostics).toEqual([]);
   });
 
+  it("renames an opening at the referenced jamb after a UTF-16 title", () => {
+    const source = (name: string) =>
+      `plan "北🏠" { wall id=w exterior thickness 200 { (0,0) (5000,0) } door id=${name} on w at 1350 width 800 window on w at 400 from ${name}.end to jamb width 1200 }`;
+    const text = source("entry");
+    const doc = TextDocument.create(uri, "arch", 1, text);
+    const at = text.indexOf("entry.end");
+    const start = text.indexOf("entry on");
+    expect(h.definition(doc, uri, pos(text, at))).toEqual({
+      uri,
+      range: { start: pos(text, start), end: pos(text, start + 5) },
+    });
+    const edits = h.rename(doc, uri, pos(text, at), "front")!.changes![uri]!;
+    expect(TextDocument.applyEdits(doc, edits)).toBe(source("front"));
+    expect(archlang.compile(source("front")).errors).toEqual([]);
+  });
+
   it("returns a WorkspaceEdit keyed by the document uri, one TextEdit per use", () => {
     const edit = h.rename(SRC, uri, pos(SRC, SRC.indexOf("let W = ") + 4), "WIDTH");
     expect(edit).not.toBeNull();

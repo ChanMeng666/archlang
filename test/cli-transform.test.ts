@@ -385,6 +385,7 @@ describe("arch transform --scale: names and expressions", () => {
       for (const body of [
         `wall id=w exterior thickness 200 { (0,0) (4000,0) } wall partition thickness 100 { (4000,0) (4000,3000) }\n${win.replace("a.top", "w")}`,
         `${rooms}\n${win}`,
+        `${rooms} door id=d on a.top at 1350 from start width 800\nwindow on a.top at 400 from d.end to jamb width 1200`,
         `${rooms}\nopening between a and b at 800 from ${face}a.top to jamb width 800`,
         `component flat() { ${rooms}\ndoor between a and b at 800 from ${face}start to jamb width 800 } place flat() as f at (0,0)`,
       ]) {

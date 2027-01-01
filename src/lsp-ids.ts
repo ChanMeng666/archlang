@@ -1,5 +1,5 @@
 /**
- * Go to definition and rename for room and wall ids (RM9.53, design
+ * Go to definition and rename for room, wall and opening anchor ids (RM9.53, design
  * `docs/plans/product-roadmap/design/rm9.53-id-navigation.md`).
  *
  * Built from resolved lookups, never from tokens: the plan is resolved once with the resolver's
@@ -26,7 +26,9 @@
  * (`idDeclsOf`); a rename adds one pass over the tokens and the expressions.
  */
 
-import type { PlanNode, Statement } from "./ast.js";
+import type { AttachPos, PlanNode, Statement } from "./ast.js";
+import { jambProbes, onRun, placedCut } from "./opening-anchor.js";
+import { tryChargeAdvice } from "./expr.js";
 import { classifyLabelUses } from "./vocabulary.js";
 import { matchesLivingDining } from "./analyze/room-uses.js";
 import { namesOpenAir } from "./vocabulary-match.js";
@@ -45,10 +47,10 @@ import { resolveAllUnmemoised } from "./resolve-full.js";
 import { NULL_WORLD } from "./world.js";
 import { collectIdScopes, idSpanOf, type IdScope, refSpanOf } from "./id-spans.js";
 
-/** The kinds whose ids this card renames; every other element's id is refused. */
+/** Kinds always indexed. An opening joins them when another cut reads its jamb. */
 const RENAMED_KINDS: readonly string[] = ["room", "wall"];
 
-/** One declared room or wall id, with every place that names it. */
+/** One indexed id, with every place that names it. */
 export interface IdSymbol {
   name: string;
   kind: string;
@@ -160,6 +162,16 @@ export function symbolsOf(
   edges?: ReadonlyMap<number, Span>,
   comments: readonly Comment[] = lex(source).comments,
 ): IdSymbol[] {
+  // Offer rename for openings only when the resolver actually read a jamb.
+  // Use declaration spans so a component shared by several scopes stays one symbol.
+  const anchors = new Set<Span>();
+  for (const scope of scopes) {
+    for (const u of scope.uses) {
+      if (u.kind !== "jamb") continue;
+      const d = scope.decls.get(u.ref);
+      if (d?.span && (d.kind === "door" || d.kind === "window" || d.kind === "opening")) anchors.add(d.span);
+    }
+  }
   const symbols = new Map<string, IdSymbol>();
   /** Which declaration each use span names: one, or the rename of both is refused. */
   const owner = new Map<string, IdSymbol>();
@@ -170,7 +182,7 @@ export function symbolsOf(
   for (const scope of scopes) {
     const own = new Set([...scope.decls.keys()].filter((k) => !k.includes(".")));
     for (const [name, d] of scope.decls) {
-      if (!d.span || !RENAMED_KINDS.includes(d.kind)) continue;
+      if (!d.span || (!RENAMED_KINDS.includes(d.kind) && !anchors.has(d.span))) continue;
       let s = symbols.get(key(d.span));
       if (!s) {
         s = { name: d.local, kind: d.kind, decl: d.span, uses: [], siblings: [] };
@@ -188,7 +200,12 @@ export function symbolsOf(
       const written = u.span && (edges?.get(u.span.start) ?? u.span);
       const at = written && u.file === undefined ? locate(source, written, u.ref, comments) : [];
       if (at.length === 1) read?.add(at[0]!);
-      if (!d.span || !RENAMED_KINDS.includes(d.kind) || (u.kind !== "" && u.kind !== d.kind)) continue;
+      if (
+        !d.span ||
+        (!RENAMED_KINDS.includes(d.kind) && !anchors.has(d.span)) ||
+        (u.kind !== "" && u.kind !== "jamb" && u.kind !== d.kind)
+      )
+        continue;
       const s = symbols.get(key(d.span))!;
       if (u.file !== undefined) {
         block(s, `"${d.local}" is referenced from the imported file "${u.file}"`);
@@ -231,13 +248,13 @@ function symbolAt(index: IdIndex, offset: number): IdSymbol | undefined {
   return index.symbols.find((s) => inside(s.decl, offset) || s.uses.some((u) => inside(u, offset)));
 }
 
-/** Every authored room and wall id of `source` with its references, in source order (RM9.53). */
+/** Every indexed id of `source` with its references, in source order (RM9.53). */
 export function idSymbols(source: string, registry: Registry = BUILTIN_REGISTRY): IdSymbol[] {
   return idIndex(source, registry)?.symbols ?? [];
 }
 
 /**
- * The `id=<name>` span of the room or wall id at `offset`: on a reference that resolved, or on a
+ * The `id=<name>` span of the indexed id at `offset`: on a reference that resolved, or on a
  * declaration, which is its own definition whether or not the resolution reached it.
  */
 export function idDefinition(source: string, offset: number, registry: Registry): Span | undefined {
@@ -392,7 +409,7 @@ function shape(symbols: readonly IdSymbol[], move: (s: Span) => Span, rename?: (
 }
 
 /**
- * Rename the room or wall id at `offset` to `newName`: the edits, or the reason none is offered.
+ * Rename the indexed id at `offset` to `newName`: the edits, or the reason none is offered.
  * `undefined` when `offset` is on no element id, so the caller may try another kind of name.
  */
 export function renameId(
@@ -502,4 +519,34 @@ export function renameId(
   )
     return { refused: `"${newName}" would change what another reference in the plan means` };
   return { edits };
+}
+
+/** A throwaway opening asks the same resolver as a real one. Intersect the
+ * available local ids across copies without retaining their geometry. */
+export function jambNames(plan: PlanNode, pos: AttachPos, registry: Registry): string[] {
+  let choices: Set<string> | undefined;
+  jambProbes.set(pos, (entries, run, bodies) => {
+    if (choices?.size === 0) return;
+    const previous = choices;
+    choices = new Set();
+    if (!tryChargeAdvice(bodies.length + entries.size)) return;
+    const hosts = new Set<string>();
+    for (const body of bodies) {
+      if (!tryChargeAdvice(body.wallId.length + 1)) return;
+      hosts.add(body.wallId + ":" + body.index);
+    }
+    for (const [id, entry] of entries) {
+      if (id.length > 80 || (previous && !previous.has(id))) continue;
+      const cut = placedCut(entry);
+      if (!cut?.host || !onRun(cut, run)) continue;
+      if (!tryChargeAdvice(cut.host.wallId.length + 2 * (id.length + 16))) return;
+      if (hosts.has(cut.host.wallId + ":" + cut.host.index)) choices.add(id);
+    }
+  });
+  try {
+    resolveAllUnmemoised(plan, registry, NULL_WORLD);
+    return [...(choices ?? [])];
+  } finally {
+    jambProbes.delete(pos);
+  }
 }
