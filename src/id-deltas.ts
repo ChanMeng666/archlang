@@ -15,6 +15,7 @@ import type { RoofDiff } from "./diff-roofs.js";
 import { matchingVertex, sameCoordinate } from "./diff-shape.js";
 import { BUILTIN_NAMES } from "./builtins.js";
 import { moduleBindings } from "./import.js";
+import { pushAll } from "./many.js";
 import { chargeSteps, type Expr, MAX_NEST_DEPTH, StepLimitSignal, type Value, withStepMeter } from "./expr.js";
 import { isPluginElement } from "./ir/side-tables.js";
 import { fmt3 } from "./num-format.js";
@@ -180,7 +181,7 @@ interface CallKey {
   statement: number;
   /** The path agrees only after a numeric argument or list entry was corrected. */
   corrected: boolean;
-  /** The loops around the calls, without the turns; 0 for none. */
+  /** The chain of calls and loops around the piece, without which turn of each; 0 where no loop is. */
   loop: number;
   /** The text of the functions, and of the `let`s made in a turn, that the calls read; 0 for none. Not
    *  part of the path: a rewritten `pos(i)` can still place the same turns, unless turns came or went
@@ -364,40 +365,61 @@ function subscriptKeys(intern: (key: string) => number) {
   };
   const tables = new Map<object, number>();
   /** The number or list an expression gives: a name of one value, arithmetic on those, an entry of a
-   *  table. Undefined for anything else, which then identifies nothing. */
-  const readValue = (e: Expr, bindings: ReadonlyMap<string, Binding>): Value | undefined => {
-    chargeSteps(1);
-    if (e.t === "num") return { t: "num", v: e.value };
-    if (e.t === "ref") {
-      const b = bindings.get(e.name);
-      return b?.values.length === 1 ? b.values[0] : undefined;
+   *  table. Undefined for anything else, which then identifies nothing. Two passes over the expression. */
+  const readValue = (root: Expr, bindings: ReadonlyMap<string, Binding>): Value | undefined => {
+    const order = [root];
+    for (const e of order) {
+      chargeSteps(1);
+      if (e.t === "index") order.push(e.base, e.idx);
+      else if (e.t === "unary") order.push(e.e);
+      else if (e.t === "bin") order.push(e.l, e.r);
     }
-    if (e.t === "index") {
-      const [base, i] = [readValue(e.base, bindings), readValue(e.idx, bindings)];
-      return base?.t === "arr" && i?.t === "num" ? base.v[i.v] : undefined;
+    const got = new Map<Expr, Value | undefined>();
+    const number = (e: Expr): number | undefined => {
+      const v = got.get(e);
+      return v?.t === "num" ? v.v : undefined;
+    };
+    for (const e of order.reverse()) {
+      let v: Value | undefined;
+      if (e.t === "num") v = { t: "num", v: e.value };
+      else if (e.t === "ref") {
+        const b = bindings.get(e.name);
+        v = b?.values.length === 1 ? b.values[0] : undefined;
+      } else if (e.t === "index") {
+        const [base, i] = [got.get(e.base), number(e.idx)];
+        v = base?.t === "arr" && i !== undefined ? base.v[i] : undefined;
+      } else if (e.t === "unary" || e.t === "bin") {
+        const [x, y] = e.t === "unary" ? [0, number(e.e)] : [number(e.l), number(e.r)];
+        if (x !== undefined && y !== undefined) {
+          if (e.op === "+") v = { t: "num", v: x + y };
+          else if (e.op === "-") v = { t: "num", v: x - y };
+          else if (e.op === "*") v = { t: "num", v: x * y };
+        }
+      }
+      got.set(e, v);
     }
-    if (e.t === "unary" && e.op === "-") {
-      const x = readValue(e.e, bindings);
-      return x?.t === "num" ? { t: "num", v: -x.v } : undefined;
-    }
-    if (e.t !== "bin" || (e.op !== "+" && e.op !== "-" && e.op !== "*")) return undefined;
-    const [x, y] = [readValue(e.l, bindings), readValue(e.r, bindings)];
-    if (x?.t !== "num" || y?.t !== "num") return undefined;
-    return { t: "num", v: e.op === "+" ? x.v + y.v : e.op === "-" ? x.v - y.v : x.v * y.v };
+    return got.get(root);
   };
-  /** A table of numbers, or of rows of them at most four deep, as text. */
-  const tableText = (v: Value, depth = 4): string | undefined => {
-    chargeSteps(1);
-    if (v.t === "num") return String(v.v);
-    if (v.t !== "arr" || depth === 0) return undefined;
-    chargeSteps(v.v.length);
-    const parts: string[] = [];
-    for (const x of v.v) {
-      const part = tableText(x, depth - 1);
-      if (part === undefined) return undefined;
-      parts.push(part);
+  /** A table of numbers, or of rows of them at most four deep, as text: level by level, each list as
+   *  its length, so two tables share a text only when they are equal. */
+  const tableText = (table: Value): string | undefined => {
+    const out: string[] = [];
+    let level: Value[] = [table];
+    for (let depth = 0; level.length > 0; depth++) {
+      if (depth > 4) return undefined;
+      const next: Value[] = [];
+      for (const v of level) {
+        chargeSteps(1);
+        if (v.t === "num") out.push(String(v.v));
+        else if (v.t === "arr") {
+          chargeSteps(v.v.length);
+          out.push(`[${v.v.length}`);
+          pushAll(next, v.v);
+        } else return undefined;
+      }
+      level = next;
     }
-    return `[${parts.join()}]`;
+    return out.join();
   };
   const known = new Map<object, Inputs | null>();
   const read = (trace: ScopeTrace, node: object, scope: ScopeAt["scope"], seq: number): Inputs | null => {
@@ -526,7 +548,8 @@ export function furnitureCalls(a: Draft, b: Draft, before: BindingSide, after: B
           let bare = false;
           let corrected = false;
           let known = true;
-          let loop = 0;
+          let route = 0;
+          let turned = false;
           let formulas = 0;
           for (const frame of trace.expansion(at)) {
             if ("call" in frame) {
@@ -540,12 +563,13 @@ export function furnitureCalls(a: Draft, b: Draft, before: BindingSide, after: B
               const reads = inputs(trace, frame);
               if (context == null || reads === null) known = false;
               path = intern(JSON.stringify([path, context, key, file, reads?.key]));
-              if (loop) loop = intern(`loop:${loop}:${context}:${key}`);
+              route = intern(JSON.stringify(["call", route, context, key, file]));
               if (reads?.formulas) formulas = intern(`formulas:${formulas}:${reads.formulas}`);
             } else {
               const { name, item, ref, list } = frame;
               chargeSteps(1 + name.length);
-              loop = intern(JSON.stringify(["loop", loop || path, name]));
+              route = intern(JSON.stringify(["loop", route, name]));
+              turned = true;
               if (ref !== undefined) {
                 chargeSteps(1 + name.length + ref.length);
                 path = intern(JSON.stringify([path, name, "ref", ref]));
@@ -568,8 +592,20 @@ export function furnitureCalls(a: Draft, b: Draft, before: BindingSide, after: B
           const context = contexts.get(at.node);
           const reads = inputs(trace, at);
           path = intern(JSON.stringify([level, path, f._file, context, reads?.key]));
+          if (reads?.formulas) formulas = intern(`formulas:${formulas}:${reads.formulas}`);
           const whole = known && context != null && reads !== null;
-          out.set(f, whole ? { path, statement: site(at.node), corrected, loop, formulas } : null);
+          out.set(
+            f,
+            whole
+              ? {
+                  path,
+                  statement: site(at.node),
+                  corrected,
+                  loop: turned ? intern(`loop:${level}:${route}`) : 0,
+                  formulas,
+                }
+              : null,
+          );
         }
       }
       return out;
@@ -845,8 +881,9 @@ export function pairFurniture(A: FurnitureSide, B: FurnitureSide, cached?: LoopS
         const key = paths.get(f)!;
         return `${key.path}:${key.statement}`;
       });
-      // A loop has other turns than it had, and what places a turn was rewritten: which of them was the
-      // first is no longer known, as with an entry of a changed list.
+      // A loop has other turns than it had, and what places a turn was rewritten: a number of its call, a
+      // formula, or the statement itself. Which of them was the first is no longer known, as with an entry
+      // of a changed list: the first turn taken away and the rest moved one place draws the same.
       const turns = new Map<number, Set<number>>();
       for (const fs of [calls.a, calls.b])
         for (const f of fs) {
@@ -858,7 +895,7 @@ export function pairFurniture(A: FurnitureSide, B: FurnitureSide, cached?: LoopS
       for (const own of turns.values()) for (const loop of own) if (!own.has(-loop)) shifted.add(Math.abs(loop));
       const lost = (a: RFurniture, b: RFurniture) => {
         const [x, y] = [paths.get(a)!, paths.get(b)!];
-        return x.formulas !== y.formulas && shifted.has(x.loop);
+        return shifted.has(x.loop) && (y.corrected || x.formulas !== y.formulas || x.statement !== y.statement);
       };
       for (const [a, b] of matches)
         if (!paths.get(b)!.corrected && !lost(a, b) && (!a._idAuthored || !b._idAuthored)) pair(a, b);

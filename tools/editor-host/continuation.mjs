@@ -14,16 +14,19 @@ const request = {
   widthMm: 900,
 };
 
-function plan(split, width) {
+export const RELATIVE = "door id=entry on living.bottom at 2900 from end width 900 swing into living";
+
+/** The two rooms both examples move a wall between. `entry` is the whole line of the south door. */
+export function plan({ split = 5000, width = 900, grid = 10, entry = RELATIVE } = {}) {
   return `plan "Keep the latest width" {
   units mm
-  grid 1
+  grid ${grid}
   let split = ${split}
   room id=bedroom at (100,100) size (split - 100) x 7800 uses bedroom
   room id=living at (split,100) size (11900 - split) x 7800 uses living
   walls from rooms exterior 200 partition 100
   door id=inside between bedroom and living at center width ${width} swing into bedroom
-  door id=entry on living.bottom at 2900 from end width 900 swing into living
+  ${entry}
   window id=east on living.right at center width 1800
 }
 `;
@@ -37,11 +40,11 @@ export function example() {
     move: { parameter: "split", door: "inside", fromMm: 5000, toMm: 4500 },
     expires: 10,
   });
-  const old = plan(5000, 900);
-  const source = plan(5000, 1049);
+  const old = plan({ split: 5000, width: 900, grid: 1 });
+  const source = plan({ split: 5000, width: 1049, grid: 1 });
   const order = issue(source, 1049);
-  const good = { parent: source, order: structuredClone(order), draft: plan(4500, 1049) };
-  const rollback = { ...good, draft: plan(4500, 900) };
+  const good = { parent: source, order: structuredClone(order), draft: plan({ split: 4500, width: 1049, grid: 1 }) };
+  const rollback = { ...good, draft: plan({ split: 4500, width: 900, grid: 1 }) };
   const stale = { parent: old, order: issue(old, 900), draft: rollback.draft };
   return { host: { source, order, now: 1 }, good, rollback, stale };
 }

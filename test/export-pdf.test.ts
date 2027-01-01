@@ -85,6 +85,7 @@ import { isGroundSurfacePattern } from "../src/export/ground-pattern.js";
 import { tintUnderPattern } from "../src/sheet-table-nodes.js";
 import { DEFAULT_THEME, mergeTheme, THEMES, type Theme } from "../src/theme.js";
 import { examples } from "./helpers/corpus.js";
+import { readPdf } from "./helpers/pdf-content.js";
 import { curveDimCases } from "./tables/curve-dims.js";
 import { worldFor } from "./helpers/world.js";
 
@@ -930,9 +931,10 @@ describe("PDF export", () => {
         room id=r at (0,0) size 4000x3000 label ""
       }`);
       const pdf = await toPdf(s);
-      const ops = pageOps(pdf);
-      expect(ops).toContain(`\n${rgbOp(rgb)} SCN\nS\n`);
-      expect(ops).toContain(`\n${rgbOp(rgb)} scn\nf\n`);
+      // Read through the graphics state: the path now stands between a colour and its paint (RM9.899).
+      const { paints } = readPdf(pdf);
+      expect(paints.some((p) => p.op === "S" && p.stroke === rgbOp(rgb))).toBe(true);
+      expect(paints.some((p) => p.op === "f" && p.fill === rgbOp(rgb))).toBe(true);
       if (colour === "#aabbcc88") {
         const text = Buffer.from(pdf).toString("latin1");
         expect(text.startsWith("%PDF-1.4")).toBe(true);
@@ -960,9 +962,11 @@ describe("PDF export", () => {
       expect(text).toContain("/ca 0.533333\n");
       expect(text).toContain("/CA 0\n");
       const ops = pageOps(pdf);
-      const translucent = `${rgbOp("#aabbcc")} scn\n/DeviceRGB CS\n${rgbOp("#112233")} SCN\nB\n`;
+      // The path stands between its colours and the paint, and nothing else does (RM9.899).
+      const path = "0 0 m\n400 0 l\n400 500 l\nh\n";
+      const translucent = `${rgbOp("#aabbcc")} scn\n/DeviceRGB CS\n${rgbOp("#112233")} SCN\n${path}B\n`;
       expect(ops).toContain(`\n${translucent}Q\n`);
-      expect(ops).toContain(`\n${rgbOp("#abcdef")} scn\n/DeviceRGB CS\n${rgbOp("#456789")} SCN\nB\n`);
+      expect(ops).toContain(`\n${rgbOp("#abcdef")} scn\n/DeviceRGB CS\n${rgbOp("#456789")} SCN\n${path}B\n`);
       expect(ops).toMatch(/\nq\n(?:\/Gs\d+ gs\n){2}\/DeviceRGB cs\n/);
       expect(ops.match(/^\/Gs\d+ gs$/gm)).toHaveLength(2);
     });
@@ -973,8 +977,10 @@ describe("PDF export", () => {
         theme { background: "#1234" annotation: "#5678" pocheHatch: "#abCDeF88" }
         wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }
       }`);
-      const ops = pageOps(await toPdf(s));
-      expect(ops).toContain(`\n${rgbOp("#112233")} scn\nf\n`);
+      const pdf = await toPdf(s);
+      const ops = pageOps(pdf);
+      const page = readPdf(pdf).paints[0]!;
+      expect([page.op, page.fill]).toEqual(["f", rgbOp("#112233")]);
       expect(ops).toContain(`\n${rgbOp("#556677")} scn\nq\n`);
       expect(ops).toContain(`\n${rgbOp("#556677")} SCN\n`);
       expect(ops).toContain(`\n${rgbOp("#abcdef")} /P1 scn\n`);

@@ -58,6 +58,7 @@
  *    (no joint: the run ends) silences it too (RM9.126 (6): left as it is).
  */
 
+import { an } from "../../article.js";
 import { isDerivedWall, openingClauseOf, wallRef } from "../../wall-ref.js";
 import {
   type AccessGraph,
@@ -89,6 +90,7 @@ import { arcContainsRay, arcParamAt } from "../../geometry/arc.js";
 import { openingOnLine } from "../../geometry/band.js";
 import { arcOpeningVoid } from "../../geometry/arc-opening.js";
 import { isDoubleDoorPair } from "../../geometry/swing-overlap.js";
+import { carriedBy, carriedNames, carries, MAX_CARRIED, MAX_COUNTED, resizeShifts, staysOnRun } from "../carried.js";
 import type { LintContext, LintRule } from "../context.js";
 import { mm, pasted } from "../measure.js";
 import { type Hosted, KIND_WORD, openBoundaryPhrase, openingName, wallPhrase } from "../element-phrases.js";
@@ -219,6 +221,8 @@ export const openingLongerThanWall: LintRule = {
   codes: ["W_OPENING_LONGER_THAN_WALL"],
   check(ctx) {
     const out: Diagnostic[] = [];
+    let work: StoreyAllowance | undefined;
+    let all: OnRun[] | undefined;
     for (const [i, el] of ctx.ir.elements.entries()) {
       if ((el.kind !== "door" && el.kind !== "window" && el.kind !== "opening") || !el.host) continue;
       if (el.width <= segmentLength(el.host) + EPS) continue;
@@ -232,6 +236,14 @@ export const openingLongerThanWall: LintRule = {
       const centre = (o.lo + o.hi) / 2;
       if (centre < -EPS || centre > length + EPS) continue;
       const max = widestAtCentre(o, length, runJunctions(ctx, view).list, ctx.ir.grid);
+      if (el._jambAnchor) {
+        work ??= moveWork(ctx);
+        all ??= openingsOnRuns(ctx);
+      }
+      const fit =
+        max > 0 && work && all && el._jambAnchor
+          ? narrowed(ctx, work, onRun(el, i) ?? o, max, all)
+          : { width: max, note: "" };
       const hostKind = run.arc ? "segment" : "run";
       const remedy =
         max > 0
@@ -243,9 +255,9 @@ export const openingLongerThanWall: LintRule = {
         ...ctx.at(o.el),
         message: `The ${KIND_WORD[o.el.kind]} is ${fmt3(o.el.width)} mm wide, longer than its ${fmt3(length)} mm host wall ${hostKind}. ${remedy}`,
         hints: [
-          max > 0
-            ? `Use width ${fmt3(max)} here, or choose a longer clear wall ${hostKind}.`
-            : "Move the opening to a clear stretch of wall.",
+          fit.width > 0
+            ? `Use width ${fmt3(fit.width)} here, or choose a longer clear wall ${hostKind}.${fit.note}`
+            : fit.note || "Move the opening to a clear stretch of wall.",
         ],
       });
     }
@@ -502,7 +514,7 @@ function moveWork(ctx: LintContext): StoreyAllowance {
 }
 
 const doorwayWork = new WeakMap<LintContext, StoreyAllowance>();
-function doorwayAllowance(ctx: LintContext): StoreyAllowance {
+export function doorwayAllowance(ctx: LintContext): StoreyAllowance {
   const work = doorwayWork.get(ctx) ?? moveWork(ctx);
   doorwayWork.set(ctx, work);
   return work;
@@ -616,6 +628,117 @@ export function wallPosition(ctx: LintContext, seg: WallSegment, s: number): num
   return acc + s;
 }
 
+/** What a move of some leaves takes with it: see {@link carriedRuns}. */
+export interface CarriedRuns {
+  /** The leaves whose own position is to be rewritten. The other leaf can be measured from this one. */
+  roots: ReadonlySet<Hosted>;
+  els: Hosted[];
+  /** Where each stands, or null when one cannot be moved along: no move is then quoted. */
+  runs: OnRun[] | null;
+}
+
+/** The openings measured from `leaves`, directly or through another, on the same host segment.
+ * Charge `all` before the call: nothing here is longer. */
+export function carriedRuns(ctx: LintContext, leaves: readonly OnRun[], all: readonly OnRun[]): CarriedRuns {
+  const mine = new Set(leaves.map((l) => l.el));
+  const roots = new Set(mine);
+  const els = new Set<Hosted>();
+  for (const l of leaves)
+    for (const el of carriedBy(ctx, l.el, MAX_COUNTED)) {
+      roots.delete(el);
+      if (!mine.has(el)) els.add(el);
+    }
+  if (els.size === 0) return { roots, els: [], runs: [] };
+  if (els.size > MAX_CARRIED) return { roots, els: [...els], runs: null };
+  const runs = all.filter((p) => els.has(p.el));
+  const seg = leaves[0]!.seg;
+  // A leaf of a double door whose other leaf stays behind would be pulled out of its pair.
+  const together = (p: OnRun) =>
+    sameSeg(p.seg, seg) &&
+    !all.some((q) => !els.has(q.el) && !mine.has(q.el) && sameSeg(q.seg, seg) && doubleDoor(p.el, q.el));
+  return { roots, els: [...els], runs: runs.length === els.size && runs.every(together) ? runs : null };
+}
+
+/** The keep-outs of each carried opening in the coordinates of `u`: the moved span of `u` enters one
+ * exactly when the carried opening, moved as far, enters the one it came from. */
+export function carriedKeepouts(
+  ctx: LintContext,
+  u: MoveUnit,
+  runs: readonly OnRun[],
+  all: readonly OnRun[],
+  more: (p: OnRun) => readonly Keepout[] = () => [],
+): Keepout[] {
+  if (runs.length === 0) return [];
+  const jsOf = junctionLookup(ctx);
+  return runs.flatMap((p) =>
+    [...keepouts(ctx, p, { leaves: [p], lo: p.lo, hi: p.hi }, all, jsOf(p)), ...more(p)].map((k) => ({
+      lo: k.lo - p.hi + u.hi,
+      hi: k.hi - p.lo + u.lo,
+    })),
+  );
+}
+
+/** Do the carried openings, moved by `shift` along `seg`, keep their own runs and rooms? */
+export function carriedServe(
+  ctx: LintContext,
+  seg: WallSegment,
+  runs: readonly OnRun[],
+  shift: number,
+  anchorWidth?: number,
+): boolean {
+  if (runs.length === 0) return true;
+  const u = unitOf(sub(seg.b, seg.a))!;
+  const same = servesSame(ctx, true);
+  // Each keeps its own rooms, so each is asked alone. Left where it stands, it has none to change.
+  return runs.every(
+    ({ el }) =>
+      staysOnRun(ctx, el, seg, shift, anchorWidth) &&
+      (Math.abs(shift) <= EPS || same([{ el, at: { x: el.at.x + shift * u.x, y: el.at.y + shift * u.y } }]) !== null),
+  );
+}
+
+/** How a hint quotes the opening's new width, or why it quotes none. Narrowing an opening that others are
+ * measured from pulls them in, so each is checked where it lands, on the plan's grid. */
+function narrowed(
+  ctx: LintContext,
+  work: StoreyAllowance,
+  o: OnRun,
+  width: number,
+  all: readonly OnRun[],
+): { width: number; note: string } {
+  if (!o.el._jambAnchor) return { width, note: "" };
+  const refused = (els: readonly Hosted[]) => ({
+    width: 0,
+    note: `Narrowing it also moves ${carriedNames(els)}, measured from its jamb, and no checked width leaves room there. Measure from \`start\` or \`end\` first to narrow it alone.`,
+  });
+  if (!work.take(3 * all.length)) return { width: 0, note: "" };
+  const g = ctx.ir.grid;
+  // Each side moves by half the change, and a measured opening must land on the grid.
+  const to = g > 0 ? o.el.width - 2 * g * Math.ceil((o.el.width - width) / (2 * g) - EPS) : width;
+  const shifts = resizeShifts(ctx, o.el, o.seg, to);
+  const { els, runs } = carriedRuns(ctx, [o], all);
+  if (els.length === 0) return { width, note: "" };
+  if (!(to > 0) || !runs) return refused(els);
+  if (!work.take(runs.length * (all.length + 2 * ctx.wallSegs.length + ctx.rooms.length)))
+    return { width: 0, note: "" };
+  const jsOf = junctionLookup(ctx);
+  const still = all.filter((p) => p.el !== o.el && !runs.includes(p));
+  const fits = runs.every((p) => {
+    const shift = shifts.get(p.el) ?? 0;
+    const from = p.el._jamb?.opening;
+    const anchor = o.el.id === from || o.el.id === `${p.el._instance}.${from}` ? to : undefined;
+    const ks = keepouts(ctx, p, { leaves: [p], lo: p.lo, hi: p.hi }, still, jsOf(p));
+    return !ks.some((k) => hits(k, p.lo + shift, p.hi + shift)) && carriedServe(ctx, o.seg, [p], shift, anchor);
+  });
+  if (!fits) return refused(els);
+  const moved = els.filter((el) => shifts.has(el));
+  if (moved.length === 0) return { width: to, note: "" };
+  return {
+    width: to,
+    note: ` This also moves ${carriedNames(moved)} ${fmt3(Math.abs(shifts.get(moved[0]!)!))} mm, measured from its jamb; checked clear there too.`,
+  };
+}
+
 /** Invert only the movement. The hook, gap and run are in the component frame. */
 export function movedJamb(ctx: LintContext, el: Hosted, at: Point): string | undefined {
   const r = el._jamb;
@@ -684,9 +807,10 @@ const joins = new WeakMap<LintContext, Map<Hosted, Map<string, Joined>>>();
 /**
  * Does each moved leaf still serve exactly the rooms it serves now, with each side of it in
  * one room? The adjacency precondition every quoted move is held to: a move that clears the
- * junction by carrying a door into a different room is a different plan, not a fix.
+ * junction by carrying a door into a different room is a different plan, not a fix. `settled` also
+ * refuses an opening that stands across two rooms now: the move would pick one of them for it.
  */
-export function servesSame(ctx: LintContext): MoveCheck {
+export function servesSame(ctx: LintContext, settled = false): MoveCheck {
   const key = (b: readonly string[]): string => [...b].sort().join("|");
   const read = joins.get(ctx) ?? new Map<Hosted, Map<string, Joined>>();
   joins.set(ctx, read);
@@ -704,7 +828,9 @@ export function servesSame(ctx: LintContext): MoveCheck {
   return (moved) => {
     let first: readonly string[] | null = null;
     for (const { el, at } of moved) {
-      const before = key(joinsAt(el, el.at).between);
+      const now = joinsAt(el, el.at);
+      if (settled && (now.ambiguous || now.straddles !== undefined)) return null;
+      const before = key(now.between);
       const r = joinsAt(el, at);
       if (r.ambiguous || r.straddles !== undefined || key(r.between) !== before) return null;
       first ??= r.between;
@@ -750,22 +876,38 @@ function moveHints(
   if (!work.take(3 * all.length + js.length + 2 * ctx.wallSegs.length)) return [];
   const u = moveUnit(o, all);
   if (!work.take(all.length * (1 + u.leaves.length))) return [];
-  if (u.leaves.some((leaf) => leaf.el._jambAnchor)) return [];
+  // An opening that others are measured from takes them along: search for a place for all of them.
+  const anchored = u.leaves.some((leaf) => leaf.el._jambAnchor);
+  const carried = anchored ? carriedRuns(ctx, u.leaves, all) : undefined;
+  const runs = carried?.runs ?? [];
+  if (runs.length && !work.take(runs.length * (all.length + 2 * ctx.wallSegs.length))) return [];
   const pair = u.leaves.length > 1;
   const subject = pair ? `${what} with its other leaf (one double door)` : what;
-  const ks = keepouts(ctx, o, u, all, js);
+  // The other leaf of a double door can be measured from this one: it follows, with no clause to edit.
+  const follow = carried ? [...u.leaves.flatMap(({ el }) => (carried.roots.has(el) ? [] : [el])), ...carried.els] : [];
+  const still = runs.length ? all.filter((p) => !runs.includes(p)) : all;
+  const ks = [
+    ...keepouts(ctx, o, u, still, js),
+    ...carriedKeepouts(
+      ctx,
+      u,
+      runs,
+      still.filter((p) => !u.leaves.includes(p)),
+    ),
+  ];
   const out: string[] = [];
-  for (const dir of [-1, 1] as const) {
+  for (const dir of carried?.runs === null ? [] : ([-1, 1] as const)) {
     const m = clearMove(ctx, u, ks, dir, work);
     if (work.stop) return out;
     if (!m) continue;
     // Both positions read the rooms. The ambiguity check rebuilds the access graph as well.
     if (!work.take(ctx.rooms.length)) return out;
     const rings = ctx.rooms.reduce((n, room) => n + (room.poly?.length ?? 4), 0);
-    const connections = m.placed.length * 2 + (checkMove ? ctx.connectors.length + ctx.openRuns.length : 0);
+    const connections =
+      (m.placed.length + runs.length) * 2 + (checkMove ? ctx.connectors.length + ctx.openRuns.length : 0);
     if (!work.take(js.length + connections * (1 + rings) + m.placed.length * ctx.wallSegs.length)) return out;
     const result = check(m.placed.map((p) => ({ el: p.leaf.el, at: p.at })));
-    if (result === null) continue;
+    if (result === null || !carriedServe(ctx, o.seg, runs, m.lo - u.lo)) continue;
     const near = nearestNib(o, m.lo, m.hi, js);
     const leaves =
       near === null
@@ -782,13 +924,17 @@ function moveHints(
       o.el._instance !== undefined && (!o.el._jamb || pair)
         ? ""
         : pair
-          ? ` — ${m.placed.map((p) => `${clause(p)} for "${p.leaf.el.id}"`).join(" and ")}`
+          ? ` — ${(carried ? m.placed.filter((p) => carried.roots.has(p.leaf.el)) : m.placed).map((p) => `${clause(p)} for "${p.leaf.el.id}"`).join(" and ")}`
           : ` — ${clause(m.placed[0]!)}`;
     out.push(
-      `Move ${subject} ${mm(m.shift)} mm along the wall ${towards(o.seg, dir)}, to ${runSpan(o.seg, m.lo, m.hi)}${leaves}; that position was checked clear of every junction and opening on the run, and ${pair ? "the pair" : "it"} ${result}${printable ? edit : ""}.`,
+      `Move ${subject} ${mm(m.shift)} mm along the wall ${towards(o.seg, dir)}, to ${runSpan(o.seg, m.lo, m.hi)}${leaves}; that position was checked clear of every junction and opening on the run, and ${pair ? "the pair" : "it"} ${result}${printable ? edit : ""}.${follow.length ? ` This also moves ${carriedNames(follow)} ${mm(m.shift)} mm, measured from its jamb; checked clear there too.` : ""}`,
     );
   }
-  if (out.length === 0) {
+  if (out.length === 0 && carried?.els.length) {
+    out.push(
+      `No checked position is quoted for it. Moving ${subject} also moves ${carriedNames(carried.els)}. Measure from \`start\` or \`end\` there first to move it alone.`,
+    );
+  } else if (out.length === 0) {
     if (!work.take(sortReads(ks.length) + 2 * ks.length)) return [];
     const free = widestStretch(u, ks);
     out.push(
@@ -1125,6 +1271,8 @@ export const openingPastWallEnd = {
         }
       }
       const max = outside ? 0 : widestAtCentre(o, length, js, ctx.ir.grid);
+      if (el._jambAnchor) all ??= openingsOnRuns(ctx);
+      const fit = max > 0 && all && el._jambAnchor ? narrowed(ctx, work, own, max, all) : { width: max, note: "" };
       if (outside && !moves.length) moves.push(`Move the ${kind} back along its wall.`);
       const extend = endKind === "free" && (!outside || (!run.arc && el.width <= length + EPS));
       const extension = outside ? Math.ceil(over - EPS) : over;
@@ -1144,7 +1292,10 @@ export const openingPastWallEnd = {
         message: `${name} runs ${mm(over)} mm past the ${wallEnd} of its wall at ${runCoord(run, at)}${run.arc ? "" : ` (its span is ${runSpan(run, o.lo, o.hi)})`}. ${why}`,
         hints: [
           ...moves,
-          ...(max > 0 ? [`Or use width ${fmt3(max)}, the widest that fits at this centre.`] : []),
+          ...(fit.width > 0
+            ? [`Or use width ${fmt3(fit.width)}, the widest that fits at this centre.${fit.note}`]
+            : []),
+          ...(max > 0 && fit.width === 0 && fit.note ? [fit.note] : []),
           ...(extend ? [`Or extend the wall at least ${mm(extension)} mm past ${runCoord(run, at)} to carry it.`] : []),
           ...(identify ? [idHint(ctx, o.el)] : []),
         ],
@@ -1310,7 +1461,12 @@ export const openingOverlap = {
     // the search took, read by read in its order, so the allowance stands where a fresh search would
     // leave it and a refusal part-way gives what that search would have given (card RM9.135).
     const kept = new Map<OnRun, Map<string, { takes: number[]; hints: string[] }>>();
-    const movesOf = (o: OnRun, what: string): string[] => {
+    const movesOf = (o: OnRun, what: string, other: OnRun): string[] => {
+      // Moving an anchor keeps every distance to what is measured from it, so it never parts the two.
+      if (o.el._jambAnchor) {
+        if (carries(ctx, o.el, other.el))
+          return [`Moving ${what} also moves ${carriedNames([other.el])}, so these two stay as far apart.`];
+      }
       // The junctions are read for every pair, as they were: on a wall drawn as several runs in
       // line that read is counted too (`runJunctionsWithin`), and it comes before the search's own.
       const js = jsOf(o);
@@ -1396,16 +1552,16 @@ export const openingOverlap = {
         const fact =
           overlap > EPS
             ? `${spans}, so ${mm(overlap)} mm of wall is claimed by both`
-            : `${spans}, leaving a ${mm(-overlap)} mm pier between them, under the ${mm(min)} mm of a mullion`;
+            : `${spans}, leaving ${an(mm(-overlap))} mm pier between them, under the ${mm(min)} mm of a mullion`;
         const reason =
           overlap > EPS
             ? "Two openings cannot share a length of wall: one cuts through the other's frame."
             : "A pier thinner than a mullion has no room for the two frames that meet on it.";
         const hints = [
-          ...(work.stop ? [] : movesOf(later, `this ${kL}`)),
-          ...(work.stop ? [] : movesOf(earlier, `the ${kE}`))
-            .filter((h) => h.startsWith("Move"))
-            .map((h) => `Or m${h.slice(1)}`),
+          ...(work.stop ? [] : movesOf(later, `this ${kL}`, earlier)),
+          ...(work.stop ? [] : movesOf(earlier, `the ${kE}`, later))
+            .filter((h) => h.startsWith("Mov"))
+            .map((h) => (h.startsWith("Moving") ? h : `Or m${h.slice(1)}`)),
           ...(overlap > EPS
             ? []
             : [

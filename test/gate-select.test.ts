@@ -64,6 +64,7 @@ import {
   PIN_SURFACES,
   planTests,
   playgroundNodeMissing,
+  measuredPrice,
   nodeMeets,
   SAMPLE_SECS,
   scannedTrees,
@@ -76,6 +77,7 @@ import {
   textGuards,
   textGuardTrigger,
   treeGuards,
+  UNKNOWN_SECS,
   unseenFiles,
   WAKE_RULES,
   WALK_OR_DIMENSION,
@@ -2297,6 +2299,35 @@ ${added}`.split("\n");
       expect(slower.unrunRegressions).toEqual([law]);
     });
 
+    it("follows a refreshed time down as well as up, and measures only what the table lacks or had wrong", () => {
+      const fork = "test/tools-extend-without-fork.test.ts";
+      const price = (file: string, recorded?: number) =>
+        measuredPrice(file, recorded === undefined ? {} : { [file]: recorded });
+      // No record: this machine's measurement, or the ordinary default.
+      expect([law, author, fork, reader].map((f) => price(f))).toEqual([11.2, 13.4, 37.9, UNKNOWN_SECS]);
+      // The very record each measurement contradicted.
+      expect([price(author, 10.9), price(fork, 7.3)]).toEqual([13.4, 37.9]);
+      // Any other record wins, whichever way it moved.
+      for (const secs of [0.4, 6, 12, 60])
+        for (const f of [law, author, fork, reader]) expect(price(f, secs)).toBe(secs);
+
+      const pick = (handSecs: number, durations: Record<string, number>) =>
+        planTests({
+          ROOT,
+          inputs,
+          files: [...ALWAYS_GUARDS, author, law],
+          changed: ["src/analyze/egress-walk.ts"],
+          related: [author, law],
+          max: 0,
+          pinSecs: 0,
+          handSecs,
+          durations,
+        });
+      // Both fit 10 s once the table says they take 4 and 6; at the old minimums neither did.
+      expect(pick(10, { [law]: 4, [author]: 6 }).picked).toEqual(expect.arrayContaining([law, author]));
+      expect(pick(9.9, { [law]: 4, [author]: 6 }).unrunRegressions).toEqual([author]);
+    });
+
     it("reports the suites reached from a doorway edit outside the extra-run shortlist", () => {
       const changed = ["src/lint/rules/doorway.ts"];
       const related = nearest(changed);
@@ -2737,10 +2768,11 @@ ${added}`.split("\n");
           writeFileSync(join(dir, f), `expect(lint(readFileSync("${f === reader ? staged : other}"))).toEqual([]);`);
         }
         writeFileSync(join(dir, "test/.durations.json"), JSON.stringify(Object.fromEntries(cut.map((f) => [f, 999]))));
-        git("add", "-A");
-        git("commit", "-qm", "base");
+        // Each process costs on Windows. One `add` stages everything and the commit leaves tools/ out, so the
+        // sample is staged and not committed; commit's own maintenance process is off.
         writeFileSync(join(dir, staged), "a");
-        git("add", staged);
+        git("add", "-A");
+        git("-c", "maintenance.auto=false", "commit", "-qm", "base", "--", ":!tools");
         writeFileSync(join(dir, other), "b");
         const args = ["scripts/check-quick.mjs", "--base", "HEAD", "--list", "--max", "0"];
         const out = execFileSync(process.execPath, args, { cwd: dir, encoding: "utf8" });
@@ -2751,7 +2783,7 @@ ${added}`.split("\n");
           expect(out).not.toContain(`+ ${file}`);
         }
       });
-    }, 5_000);
+    }, 30_000);
 
     it("gives the refusal step table for #2522 priority over cheaper import walkers inside HAND_SECS", () => {
       const af9 = "test/af9-fixes.test.ts";

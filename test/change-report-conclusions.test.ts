@@ -152,6 +152,34 @@ suite("RM9.897: a rewritten position function", () => {
     expect(beds(via(2, "i * 3000"), via(1, "i * 3000 + 200"))).toEqual([...undecided(1), unsure(2, "removed")]);
     expect(beds(via(1, "i * 3000 + 200"), via(2, "i * 3000"))).toEqual([...undecided(1), unsure(2)]);
   });
+  // [what was rewritten, the definitions and the call before, and after]
+  it.each<[string, [string, string], [string, string]]>([
+    ["a number of the call", [wing, "wing(i*3000+300)"], [wing, "wing(i*3000+3500)"]],
+    ["a number beside a subscript", [`${wing}\n${X}`, "wing(X[i]+300)"], [`${wing}\n${X}`, "wing(X[i]+3500)"]],
+    [
+      "a function the component calls",
+      ["let pos(i) = i * 3000\ncomponent wing(i) { furniture bed at (pos(i),0) size 1500x2000 }", "wing(i)"],
+      ["let pos(i) = (i+1) * 3000 + 200\ncomponent wing(i) { furniture bed at (pos(i),0) size 1500x2000 }", "wing(i)"],
+    ],
+    [
+      "a `let` in the component",
+      ["component wing(x) { let p = x + 100\nfurniture bed at (p,0) size 1500x2000 }", "wing(i*3000)"],
+      ["component wing(x) { let p = x + 3300\nfurniture bed at (p,0) size 1500x2000 }", "wing(i*3000)"],
+    ],
+    [
+      "the statement in the component",
+      [wing, "wing(i*3000)"],
+      ["component wing(x) { furniture bed at (x+3200,0) size 1500x2000 }", "wing(i*3000)"],
+    ],
+  ])("does not follow a turn when %s was rewritten and a turn went, both ways", (_what, before, after) => {
+    const src = (n: number, [definition, call]: [string, string]) => plan(`for i in 0..${n} { ${call} }`, definition);
+    expect(beds(src(3, before), src(2, after))).toEqual([...undecided(1, 2), unsure(3, "removed")]);
+    expect(beds(src(2, after), src(3, before))).toEqual([...undecided(1, 2), unsure(3)]);
+    // With every turn still there, each is followed.
+    const all = beds(src(3, before), src(3, after));
+    expect(all).toHaveLength(3);
+    for (const row of all) expect(row).toMatch(/moved 3200 mm right/);
+  });
   it("reads a `let` made in the turn as it reads the function", () => {
     const local = (n: number, body: string) => plan(`for i in 0..${n} { let p = ${body}\nlet q = p\nwing(q) }`);
     expect(beds(local(2, "i * 3000"), local(1, "(i + 1) * 3000 + 200"))).toEqual([

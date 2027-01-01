@@ -266,7 +266,7 @@ suite("every entry of the package hands the reader in", () => {
     // that takes `plugins` and hands none would read their results unchecked.
     for (const [f, n] of [
       ["src/resolve-full.ts", 4],
-      ["src/resolve-plan.ts", 1],
+      ["src/resolve-plan.ts", 2],
       ["src/compile-uncached.ts", 1],
     ] as const)
       expect((code(f).match(/PLUGIN_CHECKS\b(?=,?\s*\))/g) ?? []).length, f).toBe(n);

@@ -58,6 +58,8 @@ import type { webcrypto } from "node:crypto";
 import { z } from "zod";
 import { canonicalJson } from "./canonical-json.js";
 import { jsonBytesOver } from "./json-bytes.js";
+// The compiler's own bounded quote, cut between whole letters. Bundled from its source: no package export names it.
+import { ECHO_NAME_MAX, echoName } from "../../../src/element-name.js";
 import libraryPayloads from "./playground-libs.json" with { type: "json" };
 import {
   compilePngSentence,
@@ -510,11 +512,6 @@ function oversizePlan(input: PlanInput, cap: number): { argument: string; diagno
   return undefined;
 }
 
-/** The longest refused name echoed back in an error: a stray paste stays a short message. */
-export const ECHO_NAME_MAX = 200;
-/** A caller's unknown name as an error quotes it, cut at {@link ECHO_NAME_MAX} characters. */
-const echoName = (name: string): string => (name.length > ECHO_NAME_MAX ? `${name.slice(0, ECHO_NAME_MAX)}…` : name);
-
 /** A comma-separated argument's names, trimmed and once each, as the CLI splits `--room` and `--select`. */
 const names = (v: string): string[] => [
   ...new Set(
@@ -525,6 +522,7 @@ const names = (v: string): string[] => [
   ),
 ];
 
+export { ECHO_NAME_MAX };
 /** How many of a plan's own names an error lists, so that it stays short. */
 const ECHO_LIST_MAX = 20;
 /** `a, b, c, … (+N more)`. */
@@ -1262,7 +1260,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         `Compile ArchLang \`.arch\` source (or a Plan-JSON object) to an SVG floor plan, or with \`format\` to ${compileFormats}. ` +
         "Use it for the drawing; for a plan's facts without one, use `describe`, and to gate a plan before it ships, `validate`, the check that returns no drawing. " +
         'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
-        'Format "json" returns the plan as an object, with `schema` naming its JSON Schema; passed back as `plan_json` it compiles to the same drawing, unless the plan uses what Plan JSON does not carry (sheet tables, styles, circular rooms, roofs, storeys, accessibility metadata). Returns the output plus diagnostics; a diagnostic usually carries a span with line/col, an E_/W_ code and often a fix, sometimes one the `fix` tool applies. Errors are data, never exceptions: read `diagnostics` and fix the source. For multiple storeys, SVG, TXT and JSON return the lowest in `output` and all in `pages[]` unless `level` selects one. A plan with nothing in it still compiles: `ok:true` with a `W_EMPTY_PLAN` warning. With `strict:true` that warning returns `ok:false`, `error_kind:"source"` and no output.' +
+        'Format "json" returns the plan as an object, with `schema` naming its JSON Schema; passed back as `plan_json` it compiles to the same drawing, except for what `dropped` in the reply lists: each clause Plan JSON does not carry, such as stairs, roofs, notes or styles. Returns the output plus diagnostics; a diagnostic usually carries a span with line/col, an E_/W_ code and often a fix, sometimes one the `fix` tool applies. Errors are data, never exceptions: read `diagnostics` and fix the source. For multiple storeys, SVG, TXT and JSON return the lowest in `output` and all in `pages[]` unless `level` selects one. A plan with nothing in it still compiles: `ok:true` with a `W_EMPTY_PLAN` warning. With `strict:true` that warning returns `ok:false`, `error_kind:"source"` and no output.' +
         (noPng ? "" : ` ${compilePngSentence()}`) +
         ' A failure this tool returns is `ok:false` with `error_kind`: "source" (the plan has error diagnostics, warnings with `strict:true`, or a placed component whose derived walls Plan JSON refuses, `E_JSON_DERIVED_IN_INSTANCE`), "arguments" (a call argument is wrong, such as a `level` the plan lacks), "environment" (this server cannot produce that format) or "internal" (a tool bug). The same call fails the same way: change the plan or the call first.',
       inputSchema: (noPng ? noPngInput : compileInput) as typeof compileInput,

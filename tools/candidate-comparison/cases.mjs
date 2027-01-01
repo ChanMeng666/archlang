@@ -292,8 +292,10 @@ function doorDiagnostics(source, drawing = compile(source)) {
 }
 
 // Only a semantic rejection located inside the appended door is evidence
-// against this placement. A recovered syntax tree cannot establish that.
-function rejectedDoor(source, drawing) {
+// against this placement. A recovered syntax tree cannot establish that, nor
+// can E_OPENING_DATUM: the door has no position that could be read, so no
+// position was tried.
+export function rejectedDoor(source, drawing) {
   const prefix = interrupted.slice(0, -1);
   if (!source.startsWith(prefix)) return [];
   const { plan, diagnostics } = parse(source);
@@ -305,6 +307,7 @@ function rejectedDoor(source, drawing) {
       (d) =>
         d.severity === "error" &&
         /^E_(DOOR|OPENING)_/.test(d.code) &&
+        d.code !== "E_OPENING_DATUM" &&
         d.span.start >= door.span.start &&
         d.span.end <= door.span.end,
     )

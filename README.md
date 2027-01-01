@@ -206,9 +206,6 @@ Plan drawings in the core, not permit drawings. It does not read images. Clearan
 
 "3D preview: walls, openings, floors, stairs, furniture, outdoor surfaces and fences in plain colours, and the terrain a plan writes; any other ground is the viewer's, not part of the building and not in the file; the viewer hides the roof until you show it, and it is pitched where the plan declares its slopes; no sections, elevations or BIM."
 
-For a measured plan, [place a door or window by its near edge](docs/language-reference.md#openings-by-relation).
-For example, `at 400 from sky.start to jamb` leaves 400 mm between two openings.
-
 ## For your agent
 
 To draw plans, give it the whole language in one call, or the one-page [`spec.llm.md`](spec.llm.md):

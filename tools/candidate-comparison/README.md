@@ -53,6 +53,9 @@ once to continue. A duplicate spends another attempt but appears only once in
 `accepted`. A failed screen, generation or check leaves its stage and a short
 reason in the row and the pass continues. With no accepted point, such an
 unresolved row leaves a complete pass `unknown`.
+An opening error rules a point out only when it lies inside the door that the trial
+added. A door written without a position (`E_OPENING_DATUM`) tried none, so its row
+stays unresolved.
 `unresolved` lists each attempted id with an inconclusive check and no definite
 rejection on that attempt, even when another point passes and the run ends `exhausted`.
 

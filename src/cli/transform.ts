@@ -44,6 +44,7 @@
  * {@link MAX_PRODUCT_PASSES} times. Counts only, never time.
  */
 
+import { an } from "../article.js";
 import type { ComponentDef, PlanNode, Statement } from "../ast.js";
 import { exprChildren } from "../cursor.js";
 import { statementBodies, statementExprs } from "../cursor-walk.js";
@@ -1137,7 +1138,7 @@ class Reader {
       const line = this.line();
       throw new Refuse(
         "unsupported",
-        `line ${line}: a \`${owner.kind}\` statement cannot be scaled by this command`,
+        `line ${line}: ${an(`\`${owner.kind}\``)} statement cannot be scaled by this command`,
         line,
       );
     }

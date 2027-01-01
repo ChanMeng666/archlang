@@ -30,6 +30,7 @@
  * Its points, and a plugin's whole value, are charged to the step meter before they are compared.
  */
 
+import { an } from "./article.js";
 import { chargeSteps, withStepMeter } from "./expr.js";
 import { keyOf, reservePluginValue, sameFingerprint } from "./id-deltas.js";
 import { asideDetail, geometryChange, pieceDetail } from "./impact-geometry.js";
@@ -239,7 +240,7 @@ function compareLocks(
       out.refused.push({
         code: "E_LOCK_UNNAMED",
         id,
-        message: `The lock "${id}" names a ${kind} whose id was assigned, not written: an assigned id shifts when a statement is inserted ahead of it or the rooms around it change, so the lock could follow another ${kind}.`,
+        message: `The lock "${id}" names ${an(kind)} whose id was assigned, not written: an assigned id shifts when a statement is inserted ahead of it or the rooms around it change, so the lock could follow another ${kind}.`,
         hint: `Write an id on the ${kind} in both versions (e.g. id=entry) and lock that name.`,
         ...spans,
       });
