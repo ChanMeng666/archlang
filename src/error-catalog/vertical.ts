@@ -5,8 +5,9 @@
  * Merged into `ERROR_CATALOG` by `mergeFamilies` in `src/error-catalog.ts`; each code is written once, as its key.
  */
 
-import { LEVEL_MIX_FIX, STRIP_LEVEL_FIX } from "../level-mix-fix.js";
+import { LEVEL_MIX_FIX } from "../level-mix-fix.js";
 import { defineEntries, e, w } from "./entry.js";
+import { STRIP_LEVEL_FIX } from "./layout.js";
 
 const changeOfFlights = `level 1 {
   wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,8000) (0,8000) close }

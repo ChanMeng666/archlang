@@ -12,9 +12,9 @@ import { LEVEL_MIX_STAYS_OUTSIDE } from "./ast.js";
 export const LEVEL_MIX_FIX = `Move the statement inside the \`level\` block it belongs to. Only ${LEVEL_MIX_STAYS_OUTSIDE} stay outside — they apply to every level.`;
 
 /**
- * Where a `strip`'s rooms go in a plan of `level` blocks, which has no place for the `strip` itself: beside
- * the levels it is `E_LEVEL_MIX`, inside one `E_STRIP_NEST`. Both entries and both messages quote it, so
- * neither sends the author to the other.
+ * The one message of a misplaced `strip`: beside `level` blocks (`E_LEVEL_MIX`), and inside a level, a block,
+ * a component or another strip (`E_STRIP_NEST`). A plan of levels has no place for a `strip`, so one that
+ * named only the place at hand would send the author from either code to the other. The two catalogue
+ * entries say how in full (`STRIP_LEVEL_FIX`, `src/error-catalog/layout.ts`).
  */
-export const STRIP_LEVEL_FIX =
-  "A plan with `level` blocks takes no `strip`, beside them or inside one: write its rooms in their `level`, the first with `at (x,y)`, each next one `right-of`, `left-of`, `below` or `above` the one before, with the strip's `gap`.";
+export const STRIP_PLACE = '"strip" is only allowed at plan level without `level` blocks: place each room';
