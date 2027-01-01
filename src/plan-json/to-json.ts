@@ -163,21 +163,61 @@ function losesSegment(grid: WallGrid, e: RDoor | RWindow | ROpening, category: s
   return back?.wallId !== e.host?.wallId || back?.index !== e.host?.index;
 }
 
-/** Keep a relational gap only if its anchor will still cut this wall.
- * Walk the three placement passes once, so a point fallback can itself
- * be checked before the next reference. The host loss is reported by rehosted. */
-function lostAnchors(ir: ResolvedPlan, passes: (RDoor[] | RWindow[] | ROpening[])[]): Set<string> {
-  const lost = new Set<string>();
-  let grid: WallGrid | undefined;
-  for (const cuts of passes) {
-    for (const e of cuts) {
-      if (!e._jambAnchor || !e.host || e._instance !== undefined) continue;
-      if (relationTravels(e) && !(e._jamb?.opening && lost.has(e._jamb.opening))) continue;
-      grid ??= new WallGrid([...drawnView(ir).walls]);
-      if (losesSegment(grid, e, e.host.category)) lost.add(e.id);
-    }
-  }
-  return lost;
+type Cut = RDoor | RWindow | ROpening;
+
+/** The walls `on <id>` can name on the way back: each has a written id that picks it alone. */
+function namedWalls(elements: readonly ResolvedElement[], walls: readonly RWall[]): Set<string> {
+  const ids = new Set(walls.filter((w) => w._idAuthored && !w._derived).map((w) => w.id));
+  // `on` reads a category too, so a word that is also another wall's category names both. A
+  // component's body lists the statement that derives walls, and not the walls.
+  for (const w of walls) if (w.category !== w.id) ids.delete(w.category);
+  if (elements.some((e) => e.kind === "walls")) for (const word of ["exterior", "partition"]) ids.delete(word);
+  return ids;
+}
+
+/** A `to jamb` measure as its `at` text: the gap as the number it came to, in its literal's unit. */
+function jambAt({ gap, unit, face, word }: NonNullable<Cut["_jamb"]>): string {
+  const factor = unit === "cm" ? 10 : unit === "m" ? 1000 : 1;
+  const length = unit && (gap / factor) * factor === gap ? num(gap / factor) + unit : num(gap);
+  return `${length} from ${face ? "face " : ""}${word} to jamb`;
+}
+
+/**
+ * How one frame's openings are written: by `relation`, by `on` (a `to jamb` measure on a wall with
+ * a written id, RM9.867) or, where neither comes back, by their point. A point puts the centre
+ * back, and a later change of `width` would then move the jamb that was measured.
+ *
+ * Linear in the walls and openings, both read once and only when an opening measures to a jamb.
+ */
+function placements(elements: readonly ResolvedElement[], walls: readonly RWall[]) {
+  let named: Set<string> | undefined;
+  let lost: Set<string> | undefined;
+  const onWall = (e: Cut): string | undefined => {
+    if (!e._jamb || !e.host || e._relation || e._instance !== undefined) return undefined;
+    named ??= namedWalls(elements, walls);
+    return named.has(e.host.wallId) ? e.host.wallId : undefined;
+  };
+  /** Keep a measured gap only if its anchor will still cut this wall. Walk the three placement
+   *  passes once, so a point fallback can itself be checked before the next reference. The host
+   *  loss is reported by {@link rehosted}. */
+  const lostAnchors = (): Set<string> => {
+    const out = new Set<string>();
+    let grid: WallGrid | undefined;
+    for (const kind of ["door", "window", "opening"])
+      for (const e of elements) {
+        if (e.kind !== kind || !isOpening(e) || !e._jambAnchor || !e.host || e._instance !== undefined) continue;
+        if ((relationTravels(e) || onWall(e)) && !(e._jamb?.opening && out.has(e._jamb.opening))) continue;
+        grid ??= new WallGrid([...walls]);
+        if (losesSegment(grid, e, e.host.category)) out.add(e.id);
+      }
+    return out;
+  };
+  return (e: Cut): Pick<OpeningJson, "relation" | "on"> | undefined => {
+    const wall = onWall(e);
+    if (wall === undefined && !relationTravels(e)) return undefined;
+    if (e._jamb?.opening && (lost ??= lostAnchors()).has(e._jamb.opening)) return undefined;
+    return wall === undefined ? { relation: relationJson(e._relation!) } : { on: { wall, at: jambAt(e._jamb!) } };
+  };
 }
 
 /**
@@ -198,10 +238,15 @@ function rehosted(storey: ResolvedPlan, carried: boolean, registry: Registry): s
   const after = new Map<string, WallSegment>();
   if (storey.drawn) for (const e of storey.elements) if (isOpening(e) && e.host) after.set(e.id, e.host);
   const out: string[] = [];
-  const check = (list: readonly ResolvedElement[], among: RWall[], prefix = ""): void => {
+  const check = (
+    list: readonly ResolvedElement[],
+    among: RWall[],
+    travels: ReturnType<typeof placements>,
+    prefix = "",
+  ): void => {
     let grid: WallGrid | undefined;
     for (const e of list) {
-      if (!isOpening(e) || e._instance !== undefined || relationTravels(e)) continue;
+      if (!isOpening(e) || e._instance !== undefined || travels(e)) continue;
       if (e.kind === "opening" && e._derived) continue;
       const id = prefix + e.id;
       grid ??= new WallGrid(among);
@@ -227,9 +272,9 @@ function rehosted(storey: ResolvedPlan, carried: boolean, registry: Registry): s
     for (const [name, { local }] of instanceBodiesOf(storey)) {
       const written = local.filter((e): e is RWall => e.kind === "wall" && e.points.length > 0);
       const derived = local.flatMap((e) => yieldedWalls(registry.byKind.get(e.kind), e));
-      check(local, [...written, ...derived], `${name}.`);
+      check(local, [...written, ...derived], placements(local, written), `${name}.`);
     }
-  check(elements, [...walls]);
+  check(elements, [...walls], placements(storey.elements, walls));
   return out;
 }
 
@@ -366,7 +411,7 @@ export function resolvedToJson(
   // Doors, windows and cased openings in a single array **in source order** — they
   // share render layers, so preserving their interleaving keeps draw order stable.
   // An opening an `open between` clause derived is exported as the clause, never as a row.
-  let lost: Set<string> | undefined;
+  const written = placements(ir.elements, drawnView(ir).walls);
   const openings: OpeningJson[] = ir.elements
     .filter(
       (e): e is RDoor | RWindow | ROpening =>
@@ -374,10 +419,9 @@ export function resolvedToJson(
     )
     .map((e) => {
       const base: OpeningJson = { kind: e.kind, id: e.id, ...(e._written ?? e.at), width: e.width };
-      const anchor = e._jamb?.opening;
-      if (anchor && relationTravels(e)) lost ??= lostAnchors(ir, [doorEls, windowEls, openingEls]);
-      if (relationTravels(e) && !(anchor && lost?.has(anchor))) base.relation = relationJson(e._relation!);
-      else if (e.host?.category !== undefined) base.wall = e.host.category;
+      const by = written(e);
+      Object.assign(base, by);
+      if (!by?.relation && e.host?.category !== undefined) base.wall = e.host.category;
       if (e.kind === "door") {
         // A door's clauses are emitted only when its KIND accepts them, because
         // `emitOpening` below turns this payload back into source: writing `hinge` on
