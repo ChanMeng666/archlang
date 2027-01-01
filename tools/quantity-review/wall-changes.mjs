@@ -36,7 +36,8 @@ function statements(plan) {
 
 // One directed edge per step. `key` is the same for an edge drawn from either end.
 function edgesOf({ points, closed }, arcs) {
-  const ring = closed ? [...points, points[0]] : points;
+  // `close` adds no return edge to a wall of two points: the compiler leaves it with two ends.
+  const ring = closed && points.length > 2 ? [...points, points[0]] : points;
   return ring.slice(1).flatMap((to, i) => {
     const from = ring[i];
     if (from.x === to.x && from.y === to.y) return [];
@@ -52,6 +53,7 @@ function edgesOf({ points, closed }, arcs) {
 function wallOf(fact, resolved, level, storey, source) {
   const stmt = source.found.get(`${resolved.span?.start}:${resolved.span?.end}`);
   check(stmt && (stmt.kind === "walls") === (fact.source === "rooms"), `no statement found for wall ${fact.id}`);
+  check((stmt.material ?? "").length <= maxName, `a name over ${maxName} characters`);
   const text = (span) => source.text.slice(span.start, span.end).replace(/\s+/g, " ");
   // The nearest height anyone wrote. The preview's 3000 mm is used when nobody did, so it is no height here.
   const [from, span] =
@@ -80,7 +82,11 @@ function wallOf(fact, resolved, level, storey, source) {
     status: { value: fact.status ?? "existing", written: fact.status !== undefined },
     category: fact.category,
     thickness: fact.thickness,
-    hatch: `${resolved.material} scale ${resolved.hatchScale} angle ${resolved.hatchAngle}`,
+    // An unknown material word draws the default hatch, so keep the word beside what is drawn.
+    hatch: {
+      drawn: `${resolved.material} scale ${resolved.hatchScale} angle ${resolved.hatchAngle}`,
+      written: stmt.material ?? null,
+    },
     load_bearing: resolved.loadBearing === true,
     retaining: resolved.retaining ?? null,
     open: fact.open ? (fact.open.whole ? "whole" : "part") : "none",
@@ -106,14 +112,17 @@ export function read(text) {
     const source = { text, plan, found: statements(plan) };
     const storeys = levels?.length ? levels : [{ level: null, ir }];
     const walls = [];
+    let points = 0;
     for (const { level, ir: storey } of storeys) {
       const rows = (level === null ? facts : facts.levels?.find((l) => l.level === level))?.walls;
       const resolved = (storey.drawn ?? storey).walls;
       check(rows && rows.length === resolved.length, `walls missing on ${place(level)}`);
       check(walls.length + rows.length <= maxWalls, `more than ${maxWalls} walls`);
+      points += rows.reduce((n, row) => n + row.points.length, 0);
+      check(points <= maxPoints, `more than ${maxPoints} wall points`);
       for (const [i, row] of rows.entries()) {
         check(row.id === resolved[i].id, `walls out of step on ${place(level)}`);
-        const names = [row.id, row.category, row.component ?? "", row.material ?? ""];
+        const names = [row.id, row.category, row.component ?? ""];
         check(
           names.every((name) => name.length <= maxName),
           `a name over ${maxName} characters`,
@@ -121,7 +130,6 @@ export function read(text) {
         walls.push(wallOf(row, resolved[i], level, blocks.get(level), source));
       }
     }
-    check(walls.reduce((n, w) => n + w.points.length, 0) <= maxPoints, `more than ${maxPoints} wall points`);
     return { project: facts.plan, storeys: storeys.map((s) => s.level), walls };
   } catch (error) {
     return { unread: error.message };
@@ -130,13 +138,9 @@ export function read(text) {
 
 const place = (level) => (level === null ? "the plan" : `storey ${level}`);
 
-// Length two edges share, when they lie along one line or one circle.
-function shared(e, f) {
-  if (e.arc || f.arc) {
-    if (!e.arc || !f.arc || Math.abs(e.arc.r - f.arc.r) > NEAR) return 0;
-    const apart = Math.hypot(e.arc.center.x - f.arc.center.x, e.arc.center.y - f.arc.center.y);
-    return apart <= NEAR ? Math.min(e.length, f.length) : 0;
-  }
+// Length of `e` that `f` lies along, on one line or one circle. All of `f` must be near it.
+function covered(e, f) {
+  if (e.arc || f.arc) return e.arc && f.arc ? coveredArc(e, f) : 0;
   const u = { x: (e.to.x - e.from.x) / e.length, y: (e.to.y - e.from.y) / e.length };
   const off = (p) => Math.abs((p.x - e.from.x) * u.y - (p.y - e.from.y) * u.x);
   if (off(f.from) > NEAR || off(f.to) > NEAR) return 0;
@@ -145,6 +149,20 @@ function shared(e, f) {
   const both = Math.min(e.length, Math.max(p, q)) - Math.max(0, Math.min(p, q));
   return both > NEAR ? both : 0;
 }
+function coveredArc(e, f) {
+  const { center, r, start, sweep } = e.arc;
+  const middle = f.arc.start + f.arc.sweep / 2;
+  const mid = { x: f.arc.center.x + f.arc.r * Math.cos(middle), y: f.arc.center.y + f.arc.r * Math.sin(middle) };
+  if ([f.from, mid, f.to].some((p) => Math.abs(Math.hypot(p.x - center.x, p.y - center.y) - r) > NEAR)) return 0;
+  // Measure round the circle from where `e` begins. An `f` that begins earlier is found the other way round.
+  const turn = 2 * Math.PI * r;
+  const at = (Math.atan2(mid.y - center.y, mid.x - center.x) - Math.min(start, start + sweep)) * r - f.length / 2;
+  const first = ((at % turn) + turn) % turn;
+  const both = Math.min(e.length, first + f.length) - first;
+  return both > NEAR ? both : 0;
+}
+// A short edge can lie along a long one that runs away from it, so ask both ways.
+const shared = (e, f) => Math.max(covered(e, f), covered(f, e));
 function overlap(a, b) {
   let mm = 0;
   for (const e of a.edges) for (const f of b.edges) mm += shared(e, f);
@@ -173,7 +191,12 @@ function fieldsOf(a, b) {
     out.basis.push({ field: "status", before: a.status, after: b.status });
   else out.same.push("status");
 
-  for (const field of ["category", "thickness", "hatch", "load_bearing", "open"]) plain(field, a[field], b[field]);
+  for (const field of ["category", "thickness", "load_bearing", "open"]) plain(field, a[field], b[field]);
+
+  const hatch = { field: "hatch", before: a.hatch, after: b.hatch };
+  if (a.hatch.drawn !== b.hatch.drawn) out.value.push(hatch);
+  else if (a.hatch.written !== b.hatch.written) out.basis.push(hatch);
+  else out.same.push("hatch");
 
   const steps = new Set(a.edges.map((e) => e.forward));
   const turned = a.line === b.line && b.edges.length > 0 && !b.edges.every((e) => steps.has(e.forward));

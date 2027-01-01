@@ -138,7 +138,7 @@ under `unknown`. A wall with no `status` is `existing`, as the language defines 
 | --- | --- | --- |
 | `matched` | The same storey, component instance and typed id. A generated name such as `partition_2` also needs the same line, with no other wall on it | Read the lists |
 | `candidate` | One wall fits by its line or its generated name | Confirm it before reusing an earlier check |
-| `split`, `merged` | The pieces fill the other draft's wall exactly | Confirm it, even if one piece kept the id |
+| `split`, `merged` | The pieces fill the other draft's wall, straight or curved | Confirm it, even if one piece kept the id |
 | `ambiguous` | Several walls fit equally well, or walls exchanged names | Decide by hand |
 | `only before`, `only after` | Nothing fits | Look for it, or treat it as added or removed |
 
@@ -147,10 +147,16 @@ deleted and drawn again under the same id from the original.
 
 `wallsUnchanged` is true only when both drafts were read on every storey, every wall is matched
 and nothing is left in `value`, `basis` or `unknown`. The one exception is a height missing from both
-drafts. It does not make the result false but stays listed under `unknown`. `gaps` names a draft that does not compile, a storey only one draft has or one
-that was not compared. `notRead` names what nobody compared: the storey's own `height`, `clear`
+drafts. It does not make the result false but stays listed under `unknown`.
+
+Openings are not read here. Add a window or widen an `open between` and `wallsUnchanged` stays true,
+although the net wall area changed. `impact` lists those edits, and `impactChanged` counts them.
+
+`gaps` names a draft that does not compile, a storey only one draft has or one that was not
+compared. `notRead` names what nobody compared: the storey's own `height`, `clear`
 and `slab`, and the wall's construction. A hatch is a drawing pattern, so a brick hatch does not
-say the wall is brick.
+say the wall is brick. `hatch` gives what is `drawn` and the word as `written`. An unknown word such
+as `cmu` draws the default hatch, so changing it to `timber` is listed under `basis`.
 
 Each draft is one file of up to 65,536 characters, 1000 walls and 4000 wall points, with no
 `import`. A name may have 128 characters. Past a limit the whole draft is unread. The

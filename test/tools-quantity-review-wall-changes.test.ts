@@ -181,7 +181,22 @@ it("reports a category or a remodel status changed on its own", () => {
 it("lists the other wall marks and never reads a hatch as construction", () => {
   const before = plan(wall("n", "0,0", "6000,0", "material brick height 2700"));
   expect(both(before, before.replace("brick", "concrete")).rows[0].value).toEqual([
-    { field: "hatch", before: "brick scale 1 angle 0", after: "concrete scale 1 angle 0" },
+    {
+      field: "hatch",
+      before: { drawn: "brick scale 1 angle 0", written: "brick" },
+      after: { drawn: "concrete scale 1 angle 0", written: "concrete" },
+    },
+  ]);
+  // Neither word is a hatch, so both draw the default one. The words still differ.
+  const cmu = before.replace("brick", "cmu");
+  const words = both(cmu, cmu.replace("cmu", "timber"));
+  expect(words).toMatchObject({ wallsUnchanged: false, rows: [{ value: [] }] });
+  expect(words.rows[0].basis).toEqual([
+    {
+      field: "hatch",
+      before: { drawn: "poche scale 1 angle 0", written: "cmu" },
+      after: { drawn: "poche scale 1 angle 0", written: "timber" },
+    },
   ]);
   expect(brief(both(plan(north), plan(wall("n", "0,0", "6000,0", "height 2700 load_bearing"))))).toEqual([
     "- matched: n > n; value load_bearing",
@@ -238,8 +253,51 @@ it("asks about a split even when one piece keeps the name", () => {
   ]);
   const arc = (id: string, from: string, to: string) =>
     `wall id=${id} partition thickness 100 { (${from}) arc (${to}) radius 2000 cw }\n`;
-  const halves = arc("r", "0,0", "2000,-2000") + arc("s", "2000,-2000", "4000,0");
-  expect(brief(both(plan(arc("q", "0,0", "4000,0")), plan(halves)))).toEqual(["- ambiguous: q > r,s"]);
+  const [whole, half] = [arc("q", "0,0", "4000,0"), arc("r", "0,0", "2000,-2000")];
+  const halves = half + arc("s", "2000,-2000", "4000,0");
+  expect(brief(both(plan(whole), plan(halves)))).toEqual(["- split: q > r,s"]);
+  for (const turn of ["rotate 90", "rotate 180 mirror x", "rotate 270 mirror x"]) {
+    const placed = (body: string) => plan(`component K() {\n${body}}\nplace K() as k at (0,0) ${turn}`);
+    expect(brief(both(placed(whole), placed(halves)))).toEqual(["- split: k.q > k.r,k.s"]);
+  }
+  // Two pieces that both cover the top, and a piece of the same circle that q never reaches.
+  expect(brief(both(plan(whole), plan(half + arc("s", "586,-1414", "4000,0"))))).toEqual(["- ambiguous: q > r,s"]);
+  expect(brief(both(plan(half), plan(arc("t", "4000,0", "2000,2000"))))).toEqual([
+    "- only before: r > ",
+    "- only after:  > t",
+  ]);
+  // Across the angle where atan2 wraps round.
+  const across = arc("u", "586,1414", "586,-1414");
+  expect(brief(both(plan(across), plan(half)))[0]).toMatch(/^- candidate: u > r/);
+});
+
+it("finds a short wall along a longer one whichever draft it is in", () => {
+  // The short wall ends 6 mm off the long line. Extended, it runs far away from the other end.
+  const report = both(plan(north), plan(wall("m", "0,0", "300,6", "height 2700")));
+  expect(brief(report)).toEqual(["- candidate: n > m; value line"]);
+});
+
+it("measures a two-point wall once, with or without close", () => {
+  const closed = plan(north.replace("(6000,0)", "(6000,0) close"));
+  const report = both(plan(north), closed);
+  expect(report.wallsUnchanged).toBe(true);
+  expect(report.rows[0].after[0].line.lengthMm).toBe(6000);
+  const ring = plan("wall id=r partition thickness 100 { (0,0) (3000,0) (3000,4000) close }");
+  expect(compareWalls(ring, ring).rows[0].before[0].line.lengthMm).toBe(12_000);
+});
+
+it("leaves openings to impact", () => {
+  const bare = plan(north);
+  const pierced = both(bare, plan(`${north}window id=w on n at 3000 width 1200`));
+  expect(pierced.wallsUnchanged).toBe(true);
+  expect(pierced.impactChanged).toBeGreaterThan(0);
+  const open = (width: number) =>
+    plan(
+      `room id=a at (0,0) size 3000x3000\nroom id=b at (3000,0) size 3000x3000\nwalls from rooms exterior 200 partition 100 { open between a and b width ${width} }`,
+    );
+  const wider = both(open(900), open(1200));
+  expect(wider.wallsUnchanged).toBe(true);
+  expect(wider.impactChanged).toBeGreaterThan(0);
 });
 
 it("does not choose between two equal candidates", () => {
@@ -333,6 +391,10 @@ it("never says unchanged when a storey or a draft was not read", () => {
   expect(broken.gaps[0].reason).toMatch(/^does not resolve: E_/);
   const crowd = plan(`for i in 0..1001 { wall partition thickness 50 { (i*100,0) (i*100,500) } }`);
   expect(compareWalls(crowd, crowd).gaps[0].reason).toBe("more than 1000 walls");
+  const corners = plan(
+    `for i in 0..900 { wall partition thickness 50 { (i*300,0) (i*300+200,0) (i*300+200,400) (i*300,400) (i*300,200) } }`,
+  );
+  expect(compareWalls(corners, corners).gaps[0].reason).toBe("more than 4000 wall points");
   expect(compareWalls(low, `${low}#${"x".repeat(65_536)}`).gaps[0].reason).toBe("missing or oversized source");
   const long = plan(wall("w".repeat(129), "0,0", "900,0"));
   expect(compareWalls(long, long).gaps[0].reason).toBe("a name over 128 characters");
