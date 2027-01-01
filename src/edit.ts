@@ -125,8 +125,7 @@ interface Draft {
 
 /** A refusal carries no patch and no new source. Its `impact` is there once the two drafts were compared. */
 export type EditResult =
-  | (Rejection & { impact?: ImpactReport; locks: LockColumns })
-  | (Draft & { impact: ImpactReport; locks: LockColumns });
+  (Rejection & { impact?: ImpactReport; locks: LockColumns }) | (Draft & { impact: ImpactReport; locks: LockColumns });
 
 /** Which rooms have a width of their own to edit: the bare reason did not say it to an MCP caller (RM9.548). */
 const EDITABLE = "only a rectangle with its own `at` and `size` can be edited";

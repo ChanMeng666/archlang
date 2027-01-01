@@ -67,8 +67,7 @@ export interface Policy {
 }
 
 export type ChosenBy =
-  | { kind: "person" }
-  | { kind: "policy"; id: string; grantedBy: string; rule: string; scope: Policy["scope"] };
+  { kind: "person" } | { kind: "policy"; id: string; grantedBy: string; rule: string; scope: Policy["scope"] };
 
 export interface Choice {
   ref: VersionRef;
@@ -102,12 +101,7 @@ export interface EditRequest {
 
 /** Why there is no request: each is a question for the person. */
 export type Ask =
-  | "nothing-chosen"
-  | "no-instruction"
-  | "source-missing"
-  | "source-denied"
-  | "source-changed"
-  | "moved-on"; // the choice changed while the source was being read
+  "nothing-chosen" | "no-instruction" | "source-missing" | "source-denied" | "source-changed" | "moved-on"; // the choice changed while the source was being read
 
 export type Prepared = { ok: true; request: EditRequest } | { ok: false; ask: Ask };
 
@@ -115,8 +109,7 @@ export type Prepared = { ok: true; request: EditRequest } | { ok: false; ask: As
 export type Recall = (ref: VersionRef) => Promise<Reply | "missing" | "denied">;
 
 export type PolicyResult =
-  | { ok: true; ref: VersionRef }
-  | { ok: false; why: "out-of-scope" | "settled" | "no-single-match" };
+  { ok: true; ref: VersionRef } | { ok: false; why: "out-of-scope" | "settled" | "no-single-match" };
 
 export interface HandoffOptions {
   conversation: string;

@@ -61,11 +61,7 @@ import { lintStoreys } from "../../src/lint/storeys.js";
  * for itself, and the release adds the credit set aside back, for the outer work it was charged for).
  */
 export type Entry =
-  | { pay: number }
-  | { work: string; cost: number }
-  | { fence: true }
-  | { hold: true }
-  | { release: true };
+  { pay: number } | { work: string; cost: number } | { fence: true } | { hold: true } | { release: true };
 
 /** The entries of one run, in order. Zero charges are left out: placing one anywhere changes nothing. */
 export class Ledger {

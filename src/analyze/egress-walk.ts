@@ -68,12 +68,7 @@ export type EgressEnd =
 
 /** Why {@link egressWalk} leaves a connector out. */
 export type EgressSkip =
-  | "ambiguous"
-  | "onto-unwalkable-ground"
-  | "onto-roof"
-  | "no-ground-drawn"
-  | "enclosure-not-read"
-  | "joins-nothing";
+  "ambiguous" | "onto-unwalkable-ground" | "onto-roof" | "no-ground-drawn" | "enclosure-not-read" | "joins-nothing";
 
 /** Is a point of a storey on a wall's body, and which region closed in by walls holds it (-1: none)? */
 export interface EnclosureReader {
