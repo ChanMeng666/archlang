@@ -65,13 +65,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `lint` no longer reports `W_EXTERIOR_RING_OPEN` for walls round that room alone, and
     `gross_internal_area_leaves_out` no longer lists it. Where such a room lies in a gap between
     other walls, the warning can appear or read differently.
-  - `describe --facts woflv` gives it no counted area (`open-air`), and the headroom overlay no longer
-    reports it for a missing roof lining.
+  - `describe --facts woflv` names the reason it has no counted area: `withheld_by` was `[]` and is now
+    `["open-air"]`. It had no counted area before either.
+  - The headroom overlay no longer reports it for a missing roof lining. Where no roof lining reaches
+    the room, it no longer reports a curved room or a slab too thick for the storey below.
 
   `Court`, `Porch`, `阳台`, `中庭` and names such as `封闭露台` or `室内天井` keep their
-  areas and enclosure. Floor totals do not change: they count every room, a `Courtyard` too. No
+  areas and enclosure. `未封阳台` and `未封闭阳台` say the balcony is open, so they count as outdoors
+  everywhere. Floor totals do not change: they count every room, a `Courtyard` too. No
   plan in the examples or the test corpus changes.
-- `封露台`, `封天井` and `封庭院` no longer count as outdoors for daylight, as `封阳台` already did not.
+- Daylight checks read more Chinese names. `封露台` counts as indoors, as `封阳台` does, and `未封闭阳台` and
+  `未封闭露台` as outdoors. `主卧带阳台` and `客厅带庭院` are the bedroom and the living room, while
+  `热带庭院` is still a courtyard. `2号庭院` and `天井二` count as outdoors, as `2号阳台` and `阳台二` do.
 - **Behaviour change.** When a glazed door now lights a room across a court, an intent
   with `windows: {max: 0}` can report `E_INTENT_NO_WINDOW`. A bedroom's
   `expect W_BEDROOM_NO_WINDOW` can now produce `W_EXPECT_UNFULFILLED`.

@@ -42,6 +42,20 @@ const OPEN = [
   "主卧露台",
   "北 露台 2",
   "封闭庭院",
+  "封庭院",
+  "封闭天井",
+  "封天井",
+  "未封露台",
+  "未封闭露台",
+  "未封天井",
+  "未封庭院",
+  "未封阳台",
+  "未封闭阳台",
+  "热带庭院",
+  "亚热带 庭院",
+  "庭院带水池",
+  "2号庭院",
+  "天井二",
   "Light well",
   "Lightwell",
   "Inner LIGHT-well 2",
@@ -56,7 +70,13 @@ const ROOFED = [
   "Food court",
   "封闭露台",
   "封露台",
-  "封天井",
+  "2号封露台",
+  "主卧带露台",
+  "主卧带 露台",
+  "主卧 带 露台",
+  "客厅带庭院",
+  "主卧带热带庭院",
+  "Bedroom带露台",
   "室内庭院",
   "室内 采光井",
   "Indoor light well",
@@ -131,12 +151,28 @@ const undrawn = (src: string): number =>
   compile(src, { overlays: ["headroom"] }).diagnostics.filter((d) => d.code === "W_HEADROOM_NOT_DRAWN").length;
 const wing = (name: string): string => `  room id=w at (6100,-100) size 3000x4200 ${name}`;
 
+/** Is a bedroom lit by the one window it has, onto the room? */
+const lit = (name: string): boolean =>
+  !lint(
+    plan(
+      "  room id=bed at (0,0) size 4000x3000 uses bedroom",
+      `  room id=r at (4000,0) size 2000x3000 ${name}`,
+      "  wall exterior thickness 200 { (0,0) (6000,0) (6000,3000) (0,3000) close }",
+      "  wall id=p partition thickness 100 { (4000,0) (4000,3000) }",
+      "  door on bed.left at center width 900",
+      "  window on p at center width 1200",
+    ),
+  ).some((d) => d.code === "W_BEDROOM_NO_WINDOW");
+/** Ambiguous names: daylight alone reads them as outdoors. */
+const LIGHT_ALONE = ["阳台", "南阳台", "Porch", "Court"];
+
 describe("an outdoor name reads alike everywhere", () => {
   it.each(OPEN)("%s is open to the sky", (name) => {
     expect(keeps(walled(label(name)))).toEqual(openCourt);
     expect(shell(beside(label(name)))).toEqual(noShell);
     expect(withheld(attic(label(name)))).toEqual(["open-air"]);
     expect(undrawn(attic(label("Attic"), wing(label(name))))).toBe(0);
+    expect(lit(label(name))).toBe(true);
   });
 
   it.each(ROOFED)("%s keeps its roof", (name) => {
@@ -144,6 +180,7 @@ describe("an outdoor name reads alike everywhere", () => {
     expect(shell(beside(label(name)))).toEqual(anOpenShell);
     expect(withheld(attic(label(name)))).not.toContain("open-air");
     expect(undrawn(attic(label("Attic"), wing(label(name))))).toBe(1);
+    expect(lit(label(name))).toBe(LIGHT_ALONE.includes(name));
   });
 
   it.each(["Enclosed terrace", "Indoor pool", "Winter garden", "Closed balcony"])(
@@ -261,5 +298,37 @@ describe("the plans round it", () => {
       shell(divided(true, `room id=r at (4000,2900) size 1000x1100 ${name}`)).warned;
     for (const name of ["Courtyard", "庭院", "露台", "Light well"]) expect(warned(label(name)), name).toBe(1);
     for (const name of [label("中庭"), label("阳台"), `${label("露台")} uses hall`]) expect(warned(name), name).toBe(0);
+    // The wall its hint quotes, drawn on that storey, closes the gap.
+    const court = `room id=r at (4000,2900) size 1000x1100 ${label("庭院")}`;
+    const [d] = lint(divided(true, court)).filter((x) => x.code === "W_EXTERIOR_RING_OPEN");
+    const bridge = /`(wall exterior [^`]+)`/.exec(d!.hints![0]!)![1]!;
+    const closed = divided(true, `${bridge}\n    ${court}`);
+    expect(compile(closed).errors).toEqual([]);
+    expect(shell(closed).warned).toBe(0);
+  });
+
+  it("a room with no roof over it gains no headroom warning for a slab or a curve", () => {
+    const circle = (name: string) =>
+      plan(
+        "  wall exterior thickness 200 { (-100,-100) (6100,-100) (6100,4100) (-100,4100) close }",
+        '  room id=a at (-100,-100) size 6200x4200 label "Attic"',
+        `  room id=w circle at (7600,2000) radius 1000 ${name}`,
+        "  roof overhang 500 ridge y pitch 45 eaves 600",
+      );
+    const slab = (name: string) =>
+      plan(
+        "  level 1 height 1900 {",
+        "    wall exterior thickness 300 { (-150,-150) (5150,-150) (5150,4650) (-150,4650) close }",
+        "    room id=a at (-150,-150) size 5300x4800",
+        `    room id=w at (6000,2000) size 1500x1500 ${name}`,
+        "    roof overhang 400 ridge y pitch 45 eaves 600 ceiling 800",
+        "  }",
+        "  level 2 height 2500 slab 1901 {",
+        "    wall exterior thickness 300 { (-150,-150) (5150,-150) (5150,4650) (-150,4650) close }",
+        "    room id=b at (-150,-150) size 5300x4800",
+        "  }",
+      );
+    for (const draw of [circle, slab])
+      expect([label("Store"), label("庭院"), label("Courtyard")].map((n) => undrawn(draw(n)))).toEqual([2, 1, 1]);
   });
 });

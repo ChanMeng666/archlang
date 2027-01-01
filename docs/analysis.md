@@ -3548,7 +3548,7 @@ under the accessibility thresholds (two of its seven warnings):
 
 A room whose name has one outdoor meaning is open to the sky for every check that asks:
 `Courtyard`, `Terrace`, `Balcony`, `Patio`, `Deck`, `Garden`, `Yard`, `Light well`, `Lightwell`,
-`庭院`, `天井`, `采光井` and `露台`, among others. A `uses` clause on the room always decides instead.
+`庭院`, `天井`, `采光井` and `露台`, among others. A room with a `uses` clause is indoors, whatever its name.
 
 | Where | What an open-air room does |
 |---|---|
@@ -3560,10 +3560,17 @@ A room whose name has one outdoor meaning is open to the sky for every check tha
 | Daylight | glazing that faces the room lights the one behind it |
 
 `Court`, `Porch` and `阳台` can also mean a room under a roof, so they act in the daylight row
-alone. A name that says the place is closed over, such as `封闭露台`, `封天井` or `室内天井`,
-is indoors in every row. An English name from the list keeps its reading in the other
+alone. `未封阳台` and `未封闭阳台` say the balcony is open and act in every row.
+
+`封闭露台`, `封露台` and `室内天井` are indoors in every row. Walls round a courtyard or a light
+well can leave it open to the sky, so `封闭庭院`, `封天井` and `封闭天井` are outdoors in every
+row. A name with `带` ("with") is read before that word: `主卧带露台` is the bedroom. An English name from the list keeps its reading in the other
 rows when it is qualified: `Enclosed terrace` and `Indoor pool` are open air there and indoors
-for daylight. Write `uses` to settle any of them.
+for daylight.
+
+A `uses` clause only ever makes a room indoors. Write one on a garden or terrace that has a roof.
+To have a `阳台`, `Court` or `Porch` count as open air in every row, give it a name from the list,
+or draw it as an `outdoor` surface.
 
 The name never moves a room's own area. `totals.floor_area_m2` and `net_floor_area_m2` add up
 every `room`, a `Courtyard` like a `庭院`, and `gross_internal_area_m2` reads the walls alone. To
@@ -3601,8 +3608,8 @@ The daylight checks read the end of the label, or the id if the label is absent
 or empty. They recognise `Courtyard`, `Terrace`, `Balcony`, `Court`, `Porch`,
 `Light well`, `Lightwell`, `天井`, `采光井`, `庭院`, `阳台` and `露台`, among others.
 A number can follow with or without a space, as in `Court 1`, `porch2` and `阳台1`.
-Balcony names can also include a prefix or a number, as in `南阳台`, `主卧阳台`,
-`2号阳台` and `阳台二`.
+A Chinese name can also include a prefix or a number, as in `南阳台`, `主卧阳台`,
+`2号阳台`, `2号庭院` and `天井二`.
 
 Walls around a courtyard, garden or yard can leave it open to the sky.
 `Enclosed courtyard` still admits daylight. The words `enclosed`, `closed` and
