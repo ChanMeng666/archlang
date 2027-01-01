@@ -2920,7 +2920,7 @@ class Parser {
    */
   #refuseElement(def: ElementDef, t: Token): Statement {
     if (def.planLevelOnly === undefined) {
-      def.parse(this.#ctx);
+      this.#parseElement(def, t);
       // A roof window sits in a roof's declared plane, and a roof is refused here, so it is too (RM9.146).
       const msg =
         def.keyword === "roof_window"
@@ -2931,7 +2931,7 @@ class Parser {
       return this.#refused(t, msg, { code: "E_ROOF_PLACEMENT" });
     }
     try {
-      def.parse(this.#ctx);
+      this.#parseElement(def, t);
     } catch (e) {
       if (!(e instanceof ParseError)) throw e;
       this.#synchronize(t.start);
@@ -2940,6 +2940,25 @@ class Parser {
       `"${def.keyword}" is a plan-level statement: write it outside any \`level\`, \`zone\`, ` +
       `\`component\` or block, once for the whole plan`;
     return this.#refused(t, msg, def.planLevelOnly);
+  }
+
+  /** Read one element. A plugin's parser that throws, or returns what is not a statement (one
+   *  without a `kind`, or one that cannot take its span), is an error at the statement, for every
+   *  caller of the parse. A fault of the built-in parsers is still thrown. */
+  #parseElement(def: ElementDef, t: Token): ReturnType<ElementDef["parse"]> {
+    const plugin = def.parse !== BUILTIN_REGISTRY.byKeyword.get(t.value)?.parse;
+    try {
+      const node = def.parse(this.#ctx);
+      if (plugin) {
+        node.span = this.#spanFrom(t.start);
+        if (typeof node.kind !== "string") throw new TypeError();
+        pluginStatements.add(node);
+      }
+      return node;
+    } catch (e) {
+      if (!plugin || e instanceof ParseError) throw e;
+      return this.#fail("Invalid plugin statement", t);
+    }
   }
 
   /** An `expect` prefix starts here, not a call of or an assignment to a binding of that name. */
@@ -3077,10 +3096,9 @@ class Parser {
     if (def) {
       this.#lastIdSpan = undefined;
       const outerRefs = takeRefSpans();
-      const node = def.parse(this.#ctx);
+      const node = this.#parseElement(def, t);
       commitRefSpans(node, outerRefs, this.src);
       if (this.#lastIdSpan && (node as { id?: string }).id) recordIdSpan(node, this.#lastIdSpan);
-      if (def.parse !== BUILTIN_REGISTRY.byKeyword.get(t.value)?.parse) pluginStatements.add(node);
       return node;
     }
     // An ident immediately followed by "=" is an assignment.

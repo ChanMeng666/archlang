@@ -39,6 +39,7 @@ import { echoName, writtenLabel } from "./element-name.js";
 import type { RRoom } from "./ir.js";
 import { type Comment, lex } from "./lexer.js";
 import { isLexWord } from "./lex-word.js";
+import { statementReads } from "./cursor-reads.js";
 import { eachExpr, eachStatement, statementBodies } from "./cursor-walk.js";
 import { resolveParsed } from "./resolve-plan.js";
 import { resolveAllUnmemoised } from "./resolve-full.js";
@@ -113,7 +114,13 @@ let last: { source: string; registry: Registry; index: IdIndex | undefined } | u
 /** The reference index of `source`: resolved unmemoised, and kept for the next request on the same text. */
 function idIndex(source: string, registry: Registry): IdIndex | undefined {
   if (last && last.source === source && last.registry === registry) return last.index;
-  const index = buildIndex(source, registry);
+  let index: IdIndex | undefined;
+  try {
+    index = buildIndex(source, registry);
+  } catch (e) {
+    // A plugin that throws while the plan is resolved leaves no index: no id is navigated or renamed.
+    if (registry === BUILTIN_REGISTRY) throw e;
+  }
   last = { source, registry, index };
   return index;
 }
@@ -286,7 +293,8 @@ export function eachIdName(plan: PlanNode, visit: (n: IdName) => void): void {
   eachStatement(plan, (s) => {
     const span = idSpanOf(s);
     if (span) visit({ span, kind: s.kind, node: s, statement: s });
-    if (s.kind === "strip")
+    // A plugin's strip that fails its check has no rooms to read.
+    if (s.kind === "strip" && statementReads(s))
       for (const r of s.rooms) {
         const sp = idSpanOf(r);
         if (sp) visit({ span: sp, kind: "room", node: r, statement: s });

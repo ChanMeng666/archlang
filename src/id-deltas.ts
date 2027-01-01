@@ -896,8 +896,17 @@ function reserveValue(v: unknown, visit?: (node: object) => void, path?: { activ
 
 /** Check before any fingerprint, including those impact needs before pairing. */
 export function reservePluginValue(value: unknown, visit?: (node: object) => void): void {
+  reservePlugin(value, MAX_NEST_DEPTH, visit);
+}
+
+/** A value that throws when it is read is refused as one without an end is. */
+function reservePlugin(value: unknown, limit: number, visit?: (node: object) => void): void {
   chargeSteps(1);
-  reserveValue(value, visit, { active: new Set(), limit: MAX_NEST_DEPTH });
+  try {
+    reserveValue(value, visit, { active: new Set(), limit });
+  } catch (e) {
+    throw e instanceof StepLimitSignal ? e : new StepLimitSignal({});
+  }
 }
 
 // Blocks and expressions have independent parser limits. Each block can add
@@ -906,8 +915,7 @@ export function reservePluginValue(value: unknown, visit?: (node: object) => voi
 export const MAX_STATEMENT_DEPTH = 4 * MAX_NEST_DEPTH + 16;
 
 export function reserveStatement(value: unknown, visit?: (node: object) => void): void {
-  chargeSteps(1);
-  reserveValue(value, visit, { active: new Set(), limit: MAX_STATEMENT_DEPTH });
+  reservePlugin(value, MAX_STATEMENT_DEPTH, visit);
 }
 
 /** The IR has no call/iteration trace. Collect the inputs that can change
