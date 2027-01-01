@@ -6,6 +6,8 @@
  * file, `roof-edges.ts`, `roof-window-body.ts` and `src/roof-circuit.ts` with the opening reader, and puts
  * forwarders in their place (`src/opening-measure.ts`, `playground/src/opening-reader.ts`). So export only
  * functions, and call none of them for a plan without a roof.
+ *
+ * Step meter (`chargeSteps`): as the header of `src/elements/roof.ts` says, charged before the work.
  */
 
 import { listedRing, suggestedRing, transformRing } from "../roof-circuit.js";

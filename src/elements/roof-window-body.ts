@@ -1,6 +1,8 @@
 /**
  * What `roof_window` reads and works out (`src/elements/roof-window.ts` says what one is). Apart from the
  * definition for the reason `roof-body.ts` gives.
+ *
+ * Step meter (`chargeSteps`): as the header of `src/elements/roof-window.ts` says, charged before the search.
  */
 
 import type { Point, RoofWindowNode } from "../ast.js";
