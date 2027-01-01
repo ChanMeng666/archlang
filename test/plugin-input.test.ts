@@ -278,7 +278,11 @@ group("a statement the plan cannot be resolved with is an error at it, for every
       "has no usable `surface`.",
     ],
     ["a section without its name", { kind: "section", from: at, to: at, look: "north" }, "has no usable `name`."],
-    ["a piece with no placement", { kind: "furniture", category: "bed" }, "`at`, `against`, `againstEdge`, `place`."],
+    [
+      "a piece with no placement",
+      { kind: "furniture", category: "bed" },
+      "`at`, `against`, `againstEdge`, `place`, `polygon`.",
+    ],
     ["a let inside a zone", { kind: "zone", body: [{ kind: "let", name: "X" }] }, "The `let` statement"],
     ["a zone without a body", { kind: "zone" }, "The `zone` statement the plugin returned has no usable `body`."],
     ["a kind nobody registered", { kind: "Box" }, 'No element of kind "Box" is registered.'],
