@@ -78,6 +78,7 @@ imports `archlang-3d` or `three`.
 | `docs-site/three-d.mjs` | `path packages/archlang-3d/src/replay/payload.ts` | reads the 3D preview's lines out of the package's source, so the site copy cannot drift from the package's PREVIEW_* constants |
 | `docs-site/three-d.mjs` | `path playground/src/share.ts` | reads the playground's own VIEW3D_FLAG constant, so the docs links open the 3D tab with the flag the playground parses |
 | `playground/scripts/gen-static.mjs` | `path dist/index.js` | the served default drawing and facts line are compiled with the built core, the same file the page loads |
+| `playground/scripts/gen-static.mjs` | `path dist/text-cuts.js` | the prerendered facts line cuts a name by the rule the page's own does (RM9.900) |
 | `playground/tsconfig.json` | `include ../packages/archlang-3d/src/types/gltf-validator.d.ts` | archlang-3d ships no declaration for glTF-Validator; a playground test runs its CLI build, whose checks import it |
 | `playground/vite.config.js` | `path dist` | the config reads the built core's files to split them into the compiler chunk (scripts/core-files.mjs) |
 | `packages/mcp-worker/scripts/build.mjs` | `path dist` | hashes the built core's library files into the render version, so a core change without a version bump still re-keys the edge cache |

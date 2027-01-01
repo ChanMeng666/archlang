@@ -332,6 +332,11 @@ export const ALLOW: readonly Seam[] = [
     why: "the served default drawing and facts line are compiled with the built core, the same file the page loads",
   },
   {
+    file: "playground/scripts/gen-static.mjs",
+    specifier: "path dist/text-cuts.js",
+    why: "the prerendered facts line cuts a name by the rule the page's own does (RM9.900)",
+  },
+  {
     file: "playground/tsconfig.json",
     specifier: "include ../packages/archlang-3d/src/types/gltf-validator.d.ts",
     why: "archlang-3d ships no declaration for glTF-Validator; a playground test runs its CLI build, whose checks import it",
