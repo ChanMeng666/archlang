@@ -180,9 +180,12 @@ describe("npm tarball (npm pack --dry-run)", () => {
       "site-keeps-path",
       "keep-measures-path",
       "opening-measure",
-      "scene-annotations",
       "roof-dormer-tools",
     ];
+    // The playground's own copy of the annotations, one file from a build of its own (RM9.926): no entry of the list.
+    expect(tsup).toContain('entry: { "scene-annotations": "src/scene-annotations.ts" }');
+    expect(dtsEntries).not.toContain("src/scene-annotations.ts");
+    expect(paths.filter((p) => p.startsWith("dist/scene-annotations"))).toEqual([]);
     for (const buildOnly of BUILD_ONLY.map((name) => `src/${name}.ts`)) {
       expect(entries).toContain(buildOnly);
       expect(dtsEntries, `no declaration file for the build-only entry ${buildOnly}`).not.toContain(buildOnly);
