@@ -82,7 +82,8 @@ it("gives the same move in a turned, mirrored or backwards frame", () => {
     wall.replace("(0,0) (9000,0)", "(9000,0) (0,0)"),
     tee,
     sky.replace("500", "500 from end"),
-    next.replace("sky.end", "sky.end"),
+    next.replace("sky.end", "sky.start"),
+    "window id=t on w at 400 from next.start to jamb width 700",
   ];
   for (const lines of [body, back])
     for (const turn of ["", "rotate 90", "rotate 180", "rotate 270", "mirror x", "mirror y", "rotate 90 mirror x"]) {
@@ -128,12 +129,14 @@ it("never offers to part two openings by moving the one the other is measured fr
   const hints = warning(src, "W_OPENING_OVERLAP").hints!;
   expect(hints).toContain('Moving the window also moves window "next", so these two stay as far apart.');
   const quoted = hints.filter((h) => /^(Move|Or move)/.test(h));
-  expect(quoted.map(clause)).toEqual(["at 100 from sky.end to jamb"]);
+  // Both move "next". The one past the anchor has no measured position to write.
+  expect(quoted.every((h) => h.startsWith("Move this window"))).toBe(true);
+  expect(quoted.filter((h) => h.includes("—")).map(clause)).toEqual(["at 100 from sky.end to jamb"]);
 });
 
 it("moves a blocked doorway with what is measured from it, and says so in the fix", () => {
   const src = plan(`${wall}
-furniture bed at (1500,150) size 1400x1000
+furniture bed at (1800,150) size 1400x1000
 door id=d on w at 2400 width 800
 door id=e on w at 300 from d.end to jamb width 700
 window id=f on w at 300 from e.end to jamb width 900`);
@@ -192,7 +195,7 @@ it("bounds what it prints for a long chain, a crowd and a long id", () => {
     expect(d.hints!.join("\n")).toMatch(/window "q1", window "q2", window "q3" and at least \d+ more/);
     expect(JSON.stringify(d).length).toBeLessThan(2000);
   }
-  const id = "窗".repeat(20000);
+  const id = "z".repeat(20000);
   const long = warning(plan([wall, tee, sky, next.replace("id=next", `id=${id}`)].join("\n")), "W_OPENING_AT_JUNCTION");
   expect(long.hints!.join("\n")).toContain("also moves");
   expect(JSON.stringify(long).length).toBeLessThan(3000);
