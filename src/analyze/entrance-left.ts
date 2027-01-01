@@ -14,7 +14,7 @@
  */
 import type { Point } from "../ast.js";
 import { distPointToSegment, type WallSegment } from "../geometry.js";
-import { VERTEX_EPS } from "../geometry/polygon.js";
+import { polygonsOverlap, VERTEX_EPS } from "../geometry/polygon.js";
 import type { BBox } from "../geometry/rect.js";
 import type { RDoor, RFurniture, ROpening } from "../ir.js";
 import type { RectEdge } from "../fixture-orientation.js";
@@ -25,7 +25,7 @@ import { solidFurniture } from "../fixture-layers.js";
 import type { RVertical } from "../vertical.js";
 import { FLUSH_MM, WALK_COLUMN } from "./door-column-width.js";
 import { doorwaySides } from "./outward-probe.js";
-import { pointInRoomBox, type RoomBox } from "./rooms.js";
+import { pointInRoomBox, type RoomBox, roomRing } from "./rooms.js";
 import { rectOf } from "./size-rect.js";
 
 /** A shape that may stand in the way, and the sides of it a person steps onto it from (a flight's foot). */
@@ -152,41 +152,55 @@ const EDGE_OUT: Readonly<Record<RectEdge, Point>> = {
   right: { x: 1, y: 0 },
 };
 
-/**
- * What the shapes leave of a doorway, or `undefined` when none stands near it; `null` when `pay` refuses the
- * work.
- */
-function entranceLeft(
+const jambsOf = (d: Doorway): Array<[Point, Point]> =>
+  [-d.w, d.w].map((u) => [place(d, u, -d.h), place(d, u, d.h)]);
+
+/** Shapes this near meet. */
+const TOUCH_MM = FLUSH_MM + VERTEX_EPS;
+
+/** The shapes that stand in the doorway or within reach of it on the floor of the room `ring`, by index; `null`
+ *  when `pay` refuses the work. */
+function standNear(
   d: Doorway,
   shapes: readonly StandsAt[],
+  ring: () => Point[],
   pay: (steps: number) => boolean,
-): EntranceLeft | undefined | null {
+): number[] | null {
   if (!pay(shapes.length)) return null;
-  const jamb = (u: number): [Point, Point] => [place(d, u, -d.h), place(d, u, d.h)];
-  const [a, b] = [jamb(-d.w), jamb(d.w)];
   const reach = reachMm();
-  const touch = FLUSH_MM + VERTEX_EPS;
+  const ends = jambsOf(d).flat();
+  const x = minOf(ends.map((p) => p.x)) - reach;
+  const y = minOf(ends.map((p) => p.y)) - reach;
+  const x1 = maxOf(ends.map((p) => p.x)) + reach;
+  const y1 = maxOf(ends.map((p) => p.y)) + reach;
+  let floor: Point[] | undefined;
   const near: number[] = [];
-  const box = {
-    x: minOf([...a, ...b].map((p) => p.x)) - reach,
-    y: minOf([...a, ...b].map((p) => p.y)) - reach,
-    x1: maxOf([...a, ...b].map((p) => p.x)) + reach,
-    y1: maxOf([...a, ...b].map((p) => p.y)) + reach,
-  };
-  shapes.forEach(({ rect: r, open }, i) => {
-    if (r.x > box.x1 || r.y > box.y1 || r.x + r.w < box.x || r.y + r.h < box.y) return;
-    const ring = ringIn(d, r);
+  for (const [i, { rect: r, open }] of shapes.entries()) {
+    if (r.x > x1 || r.y > y1 || r.x + r.w < x || r.y + r.h < y) continue;
+    const vs = ringIn(d, r).map((p) => p.y);
     // Only what stands in the doorway or inside it: a pot beside the step outside is not read.
-    if (maxOf(ring.map((p) => p.y)) <= -d.h + touch) return;
-    const off = minOf(ring.map((p) => p.y)) - d.h;
-    if (off > reach) return;
+    const off = minOf(vs) - d.h;
+    if (maxOf(vs) <= -d.h + TOUCH_MM || off > reach) continue;
     // A flight's foot, or a lift's door, that faces the doorway is stepped onto unless it stands against it.
-    if (off > touch && open?.some((e) => EDGE_OUT[e].x * d.v.x + EDGE_OUT[e].y * d.v.y < -0.5)) return;
-    near.push(i);
-  });
-  if (near.every((i) => shapes[i]!.column)) return undefined;
+    if (off > TOUCH_MM && open?.some((e) => EDGE_OUT[e].x * d.v.x + EDGE_OUT[e].y * d.v.y < -0.5)) continue;
+    // A piece behind a wall beside the door stands in another room.
+    floor ??= ring();
+    if (!pay(4 * floor.length)) return null;
+    if (polygonsOverlap(corners(r), floor)) near.push(i);
+  }
+  return near;
+}
+
+/** The row among the shapes `near` that holds the doorway; `null` when `pay` refuses the work. */
+function rowAt(
+  d: Doorway,
+  shapes: readonly StandsAt[],
+  near: number[],
+  pay: (steps: number) => boolean,
+): EntranceLeft | null {
+  const [a, b] = jambsOf(d) as [[Point, Point], [Point, Point]];
   // The row from jamb to jamb whose widest joint is least: a bottleneck search over the shapes near the door.
-  const gap = (g: number): number => (g <= touch ? 0 : g);
+  const gap = (g: number): number => (g <= TOUCH_MM ? 0 : g);
   const key = near.map((i) => gap(jambGap(a[0], a[1], shapes[i]!.rect)));
   const from = near.map(() => -1);
   const done = new Set<number>();
@@ -220,17 +234,17 @@ function entranceLeft(
 }
 
 /**
- * The straight way in through the widest gap, where the grid starts no walk because a body of its size does
- * not fit beside the pieces. From the wall's face inward in steps of `step`, `stand` says of a point whether a
- * walk can start there, whether it is at least open floor, or neither (`null`). `width` is the least width of
- * that gap along the way.
+ * Where a walk starts past the pieces when the grid starts none beside them, though a body `body` wide fits: the
+ * first floor straight in through the widest gap. From the wall's face inward in steps of `step`, `stand` gives the
+ * start at a point, or whether it is at least open floor.
  */
 export function laneIn<T>(
   { doorway: d, near, shapes }: EntranceLeft,
+  body: number,
   step: number,
   stand: (p: Point) => T | boolean,
   pay: (steps: number) => boolean,
-): { start: T; width: number } | null {
+): T | null {
   const rings = near.map((i) => ringIn(d, shapes[i]!.rect));
   for (let depth = d.h; ; depth += step) {
     if (!pay(1 + rings.length)) return null;
@@ -244,28 +258,33 @@ export function laneIn<T>(
       if (Math.min(s, d.w) - end > width) [lo, width] = [end, Math.min(s, d.w) - end];
       end = Math.max(end, t);
     }
-    if (width <= FLUSH_MM + VERTEX_EPS) return null;
+    if (width < body - TOUCH_MM) return null;
     const at = stand(place(d, lo + width / 2, depth));
-    if (typeof at !== "boolean") return { start: at, width };
+    if (typeof at !== "boolean") return at;
     // Past the wall's own cells the way must stay on the room's floor.
     if (!at && depth > d.h + step * 2) return null;
   }
 }
 
+/** Is `p` on the floor beside the doorway, where the shapes that hold it stand? */
+export function besideDoorway({ doorway: d }: EntranceLeft, p: Point): boolean {
+  const u = (p.x - d.at.x) * d.u.x + (p.y - d.at.y) * d.u.y;
+  const v = (p.x - d.at.x) * d.v.x + (p.y - d.at.y) * d.v.y;
+  return v >= d.h && v <= d.h + reachMm() && Math.abs(u) <= d.w + reachMm();
+}
+
 /** What a doorway is left once the shapes `gone` are out of it. */
-export function leftWithout(
-  { doorway, shapes }: EntranceLeft,
+export const leftWithout = (
+  { doorway, shapes, near }: EntranceLeft,
   gone: ReadonlySet<number>,
   pay: (steps: number) => boolean,
-): EntranceLeft | undefined | null {
-  const kept = shapes.flatMap((_, i) => (gone.has(i) ? [] : [i]));
-  const after = entranceLeft(
+): EntranceLeft | null =>
+  rowAt(
     doorway,
-    kept.map((i) => shapes[i]!),
+    shapes,
+    near.filter((i) => !gone.has(i)),
     pay,
   );
-  return after && { ...after, by: after.by.map((i) => kept[i]!), near: after.near.map((i) => kept[i]!), shapes };
-}
 
 /** What stands on a storey's floor, for {@link leftAt}: its furniture less what is walked on, and the
  *  pieces of its flights and lifts. A floor void is `W_DOOR_ONTO_VOID`'s. */
@@ -284,7 +303,7 @@ export function whatStands(
 }
 
 /**
- * {@link entranceLeft} of the entrance `c` into the room `rb`, `plan` the same connector before the walk moved
+ * What is left of the entrance `c` into the room `rb`, `plan` the same connector before the walk moved
  * it to its own frame: the wall is known in the plan's. `undefined` also for a garage's vehicle door, where the
  * car stands, and on a curved wall.
  */
@@ -299,5 +318,8 @@ export function leftAt(
   const moved = (p: Point): Point => ({ x: p.x + c.at.x - plan.at.x, y: p.y + c.at.y - plan.at.y });
   const host = { ...c.host, a: moved(c.host.a), b: moved(c.host.b) };
   const d = doorwayOf(c, host, (p) => pointInRoomBox(p, rb));
-  return d ? entranceLeft(d, shapes, pay) : undefined;
+  if (!d) return undefined;
+  const near = standNear(d, shapes, () => roomRing(rb), pay);
+  if (near?.every((i) => shapes[i]!.column)) return undefined;
+  return near && rowAt(d, shapes, near, pay);
 }

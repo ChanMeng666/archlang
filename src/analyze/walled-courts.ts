@@ -57,6 +57,8 @@ import { type WallFaces, wallFaces } from "./wall-faces.js";
 export interface WalledCourts {
   /** Is there one at all? */
   any: boolean;
+  /** Is one of the storey's gates left shut because it opens onto water? */
+  wetGate?: boolean;
   /** Only probes that could still be in an unread court qualify the entrance list. */
   uncertainAt?(p: Point): boolean;
   /**
@@ -636,6 +638,7 @@ export function walledCourts(
     if (q.size > 0) join(k, OUTSIDE);
   });
   const into: Array<{ id: string; p: Point; region: number }> = [];
+  let wetGate = false;
   const wet = outdoors.some((o) => !groundWalkable(o.surface));
   /** What reading the two faces of one gate against every surface takes, in steps. */
   const gateSteps = Math.ceil((2 * outdoors.reduce((n, o) => n + (o.poly?.length ?? 4), 0)) / RING_READS_PER_STEP);
@@ -652,7 +655,10 @@ export function walledCourts(
     // A gate onto water leads nowhere, as in `egress` ({@link unwalkableAt}).
     if (wet) {
       chargeSteps(gateSteps);
-      if (unwalkableAt(plus, outdoors) || unwalkableAt(minus, outdoors)) continue;
+      if (unwalkableAt(plus, outdoors) || unwalkableAt(minus, outdoors)) {
+        wetGate = true;
+        continue;
+      }
     }
     const [a, b] = [regionAt(plus), regionAt(minus)];
     if (a !== undefined && b !== undefined) {
@@ -790,6 +796,7 @@ export function walledCourts(
   const known = new Map<string, { spans: ReturnType<WalledCourts["along"]>; work: number }>();
   return {
     any: true,
+    wetGate,
     uncertainAt,
     at: (p) => keyOf(regionAt(p)),
     along: (a, b, pay) => {

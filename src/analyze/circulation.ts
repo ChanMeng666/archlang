@@ -454,27 +454,23 @@ export function computeCirculation(
     const pending = new Set(ids);
     const found = new Map<string, number>();
     const step = radiusStep(cell);
-    /** The rooms walked to from the floor past an entrance a body of this grid's size does not fit through:
-     *  the width left there is known exactly, so no smaller body has to be tried. */
-    const pastTight = (nv: Exclude<Nav, { kind: "none" }>): void => {
-      if (nv.tight.length === 0) return;
-      chargeSteps(2 * nv.g.free.length + pending.size);
+    /** By room, the width known exactly of the entrance it is walked to from, past which a body of the plan's
+     *  own size fits. */
+    const past = new Map<string, number>();
+    const { tight } = nav;
+    if (tight.length > 0) {
+      chargeSteps(2 * nav.g.free.length + ids.length);
       const widest = widestBottleneck(
-        nv.g,
-        nv.tight.flatMap((t) => t.cells),
-        nv.tight.flatMap((t) => t.cells.map(() => t.clear)),
+        nav.g,
+        tight.flatMap((t) => t.cells),
+        tight.flatMap((t) => t.cells.map(() => t.clear)),
       );
-      for (const id of pending) {
+      for (const id of ids) {
         let best = 0;
-        for (const k of nv.roomCells[indexOf.get(id)!]!) best = Math.max(best, widest[k]!);
-        if (best > 0) found.set(id, Math.max(found.get(id) ?? 0, Math.min(best, caps?.get(id) ?? Infinity)));
+        for (const k of nav.roomCells[indexOf.get(id)!]!) best = Math.max(best, widest[k]!);
+        past.set(id, Math.min(best, caps?.get(id) ?? Infinity));
       }
-    };
-    const settle = (r: number): void => {
-      for (const id of pending) if ((found.get(id) ?? 0) >= 2 * (r - step)) pending.delete(id);
-    };
-    pastTight(nav);
-    settle(bodyRadiusMm);
+    }
     for (let next = bodyRadiusMm; next > 0 && pending.size > 0; ) {
       const r = Math.max(0, next - step);
       next = r;
@@ -498,11 +494,7 @@ export function computeCirculation(
         share.deadEnds,
       );
       if (nv.kind === "none") return null;
-      pastTight(nv);
-      if (nv.kind === "empty") {
-        settle(r);
-        continue;
-      }
+      if (nv.kind === "empty") continue;
       // A wider door elsewhere might itself be blocked. Read the widths of the entrances
       // and carved thresholds actually used, just as for a full-size walk.
       const widest = widestBottleneck(nv.g, nv.sources, nv.sourceClear);
@@ -520,7 +512,10 @@ export function computeCirculation(
     }
     // Keep the exact width for route comparisons. Only the reported value is rounded.
     return ids.map((roomId) => {
-      const width = found.get(roomId);
+      const tried = found.get(roomId);
+      // The bodies tried are a cell apart and stand on whole cells, so what they find is up to two cells short.
+      const exact = past.get(roomId) ?? 0;
+      const width = exact > (tried ?? 0) && exact <= (tried ?? 0) + 2 * cell ? exact : tried;
       return { roomId, widestWayInMm: width === undefined ? 0 : Math.max(1, Math.round(width)) };
     });
   };

@@ -70,6 +70,8 @@ export interface StoreyGround {
   /** What stands between the closed ground `key` and the ground a street or path reaches; `undefined`
    *  where the cap does not pay for reading it. */
   shutBy(key: string): ShutBy | undefined;
+  /** Does a gate in a garden wall open onto water, so that it opens nothing (RM9.777)? */
+  readonly wetGate?: boolean;
 }
 
 /** What a hint can open a closed ground through, on the side of the street or path. */
@@ -166,6 +168,9 @@ export function storeyGroundOf(ir: ResolvedPlan): StoreyGround {
       ...NO_GROUND,
       outdoors,
       courts: true,
+      get wetGate() {
+        return read().wetGate;
+      },
       mayClose: (includeUncertain) => read().any || (includeUncertain === true && !!read().uncertainAt),
       closedAt: (p, onUncertain) => {
         const top = topmost(surfaces, p);
@@ -192,6 +197,9 @@ export function storeyGroundOf(ir: ResolvedPlan): StoreyGround {
     g = {
       outdoors,
       courts: false,
+      get wetGate() {
+        return read().wetGate;
+      },
       get closedGroundOmitted() {
         return regions === NO_REGIONS ? ("budget" as const) : undefined;
       },
@@ -213,6 +221,7 @@ interface Regions {
   along: StoreyGround["closedAlong"];
   gatesOff: StoreyGround["gatesOff"];
   shutBy: StoreyGround["shutBy"];
+  wetGate?: boolean;
 }
 
 const NO_REGIONS: Regions = {
@@ -254,7 +263,7 @@ function barriers(
   ir: ResolvedPlan,
   spend: (n: number) => boolean,
   onWater: (p: Point) => boolean,
-): { segs: Seg[]; jambs: Set<string>; ways: Array<{ at: Point; r: number }> } | null {
+): { segs: Seg[]; jambs: Set<string>; ways: Array<{ at: Point; r: number }>; wetGate: boolean } | null {
   const lines: Array<{ el: WallLike; thickness: number; wall: boolean }> = ir.walls.map((w) => ({
     el: w,
     thickness: w.thickness,
@@ -293,6 +302,7 @@ function barriers(
   const jambs = new Set<string>();
   const ways: Array<{ at: Point; r: number }> = [];
   const onFloor = floorOf(ir);
+  let wetGate = false;
   for (const e of ir.elements) {
     if (e.kind !== "door" && e.kind !== "opening") continue;
     const c = e as RDoor | ROpening;
@@ -300,7 +310,10 @@ function barriers(
     const { onPlus, onMinus, plus, minus } = doorwaySides(c, onFloor);
     if (onPlus || onMinus) continue;
     // A gate onto water leads nowhere, so the wall stands shut there, as `egress` reads it (RM9.777).
-    if (onWater(plus) || onWater(minus)) continue;
+    if (onWater(plus) || onWater(minus)) {
+      wetGate = true;
+      continue;
+    }
     if (!spend(segs.length)) return null;
     ways.push({ at: c.at, r: c.width / 2 });
     const host = c.host.wallId;
@@ -309,7 +322,7 @@ function barriers(
       return outsideDisc(s, c.at, c.width / 2, jambs);
     });
   }
-  return { segs, jambs, ways };
+  return { segs, jambs, ways, wetGate };
 }
 
 /** Is a point on the floor of any of the storey's rooms? */
@@ -790,6 +803,7 @@ function closedRegions(ir: ResolvedPlan, surfaces: readonly Surface[]): Regions 
   return {
     at,
     along,
+    wetGate: built.wetGate,
     gatesOff: (key) => off.filter((g) => g.by.includes(key)),
     shutBy: (key) => {
       if (!hints) return undefined;

@@ -37,7 +37,7 @@ import {
 import { roomBox, EXTERIOR_NODE, type AccessEdge, type AccessGraph, type BBox, type RoomBox } from "../analyze.js";
 import { rectOf } from "./size-rect.js";
 import { doorColumnWidths, WALK_COLUMN } from "./door-column-width.js";
-import { type EntranceLeft, laneIn, leftAt, whatStands } from "./entrance-left.js";
+import { besideDoorway, type EntranceLeft, laneIn, leftAt, whatStands } from "./entrance-left.js";
 import { roomUses } from "./room-uses.js";
 import { doubleSpan, edgeConnector, type NarrowerLeaf, narrowerLeaf, pairSpan } from "./door-pair-spans.js";
 import { pointInRect } from "../geometry/rect.js";
@@ -144,7 +144,7 @@ function noteNarrowLeaf(g: NavGrid, id: string): void {
 }
 
 /** An entrance a body of the grid's size does not fit through, and the width it is left
- *  ({@link entranceLeft}): where a walk would start on the floor past it. */
+ *  ({@link leftAt}): the floor past it. */
 export interface TightEntrance {
   cells: number[];
   clear: number;
@@ -2154,22 +2154,24 @@ export function buildNav(
         continue;
       }
       if (ks.length === 0) {
-        const lane = laneIn(
-          held,
-          g.cell / 2,
-          (p) => {
-            const cells = cellsAt(g, p).filter((k) => g.roomIdx[k] === ri && !g.opened?.[k]);
-            const open = cells.filter((k) => g.free[k]);
-            return open.length > 0 ? open : cells.some((k) => g.floorEroded?.[k]);
-          },
-          pay,
-        );
-        if (reads > readCap) return { kind: "none" };
-        if (lane) {
-          clear = Math.min(clear, lane.width);
-          if (Math.min(left, lane.width) >= 2 * bodyRadius) ks = lane.start;
-          else tight.push({ cells: lane.start, clear });
+        if (left >= 2 * bodyRadius) {
+          const lane = laneIn(
+            held,
+            2 * bodyRadius,
+            g.cell / 2,
+            (p) => {
+              const cells = cellsAt(g, p).filter((k) => g.roomIdx[k] === ri && !g.opened?.[k]);
+              const open = cells.filter((k) => g.free[k]);
+              return open.length > 0 ? open : cells.some((k) => g.floorEroded?.[k]);
+            },
+            pay,
+          );
+          ks = lane ?? ks;
+        } else {
+          if (!pay(roomCells[ri]!.length)) return { kind: "none" };
+          tight.push({ cells: roomCells[ri]!.filter((k) => besideDoorway(held, { x: g.minX + ((k % g.nx) + 0.5) * g.cell, y: g.minY + (Math.floor(k / g.nx) + 0.5) * g.cell })), clear });
         }
+        if (reads > readCap) return { kind: "none" };
         if (ks.length === 0) closes();
       }
     }

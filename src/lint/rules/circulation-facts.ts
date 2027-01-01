@@ -450,7 +450,7 @@ function heldEntrance(ctx: LintContext, view: View, width: number, min: number):
       return shapes.flatMap((s, i) => (is.includes(i) || (s.run !== undefined && runs.has(s.run)) ? [i] : []));
     };
     const without = (is: readonly number[]) => leftWithout(held, new Set(wholes(is)), pay);
-    const enough = (left: EntranceLeft | undefined | null): boolean => left === undefined || (left?.left ?? 0) >= min;
+    const enough = (left: EntranceLeft | null): boolean => (left?.left ?? 0) >= min;
     const alone = by.length <= MAX_HELD_TRIES ? by.filter((i) => enough(without([i]))) : [];
     const move = [...(alone.length > 0 ? alone : by)];
     if (alone.length === 0)
