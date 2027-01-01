@@ -263,7 +263,7 @@ export interface RWall extends RBase {
    * statement's. So a lint fix or
    * hint never quotes it and never edits its span, `arch fix`/`suggest` never emit it, and
    * `roof overhang` counts only the outer ring. Internal (the `_` prefix keeps it out of the
-   * SVG and the exports; the Scene carries `from`, and an empty `open` on an `open between` run,
+   * SVG and the exports; the Scene carries `from` and the `open between` flags needed
    * for the joinery alone, and nothing is promised about it).
    */
   _derived?: {
