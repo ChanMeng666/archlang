@@ -12,7 +12,7 @@ import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { applyLetOverride, compile, describe, impact } from "@chanmeng666/archlang";
-import { diagnosticList, presentDiagnostics } from "./changes.mjs";
+import { diagnosticList, netAreaRows, netAreasText, presentDiagnostics } from "./changes.mjs";
 import { runRevision } from "./host.mjs";
 
 /**
@@ -56,7 +56,8 @@ import { runRevision } from "./host.mjs";
  *   it moved is not known.
  * - `keep-added-or-removed`: the edit makes a `keep` appear or vanish (one inside an `if` that
  *   reads the parameter).
- * - `also-changes`: something other than the target changes; the ids are listed.
+ * - `also-changes`: something other than the target changes, a room that only gains or loses net area
+ *   included; the ids are listed.
  * - `protected-changed`: a protected element changes (`impact()`'s lock); the ids are listed.
  * - `protected-unchecked`: a protected element could not be checked (the lock refused it).
  * - `scope-unproven`: `impact()` could not compare the sides, an element held still that depends
@@ -375,7 +376,7 @@ export function previewEdit(source, request, opts = {}) {
       if (!was.jambs || !now.jambs) block("door-shape-unread", { ids: [req.target] });
       else if (!widenedInPlace(was.jambs, now.jambs)) block("door-moved", { ids: [req.target] });
     }
-    const others = report.changed.filter((c) => c !== mine).map((c) => c.id ?? c.name);
+    const others = [...report.changed.filter((c) => c !== mine), ...netAreaRows(report)].map((c) => c.id ?? c.name);
     if (others.length > 0) block("also-changes", { ids: others });
     const lock = report.lock;
     if (lock.violations.length > 0) block("protected-changed", { ids: lock.violations.map((v) => v.id) });
@@ -534,6 +535,8 @@ export function presentPreview(preview) {
     );
   if (report?.ok && report.changed.length > 0)
     parts.push(`changes ${report.changed.map((c) => `${c.id ?? c.name} (${c.detail})`).join(", ")}`);
+  const nets = report?.ok ? netAreaRows(report) : [];
+  if (nets.length > 0) parts.push(`net area of ${netAreasText(nets)}`);
   if (report?.lock?.checked && report.lock.locked.length > 0) {
     const moved = new Set([...report.lock.violations, ...report.lock.refused].map((v) => v.id));
     const still = report.lock.locked.filter((id) => !moved.has(id));

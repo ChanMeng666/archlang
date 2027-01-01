@@ -721,3 +721,17 @@ suite("the program", () => {
     expect(entries).toEqual(["src/index.ts"]);
   }, 120_000);
 });
+
+it("names the rooms that lose net area to a wall the same number thickens", () => {
+  const source = `plan "Two" {
+  let w = 900
+  room id=a at (0,0) size 4000x3000
+  room id=b at (4000,0) size 4000x3000
+  walls from rooms exterior 200 partition (w / 9)
+  door id=d between a and b at center width w
+  door id=e on a.bottom at center width 900
+}`;
+  const p: Preview = previewEdit(source, { name: "w", value: "990", target: "d", protect: ["e"] });
+  expect(p.blocked).toEqual([{ reason: "also-changes", ids: ['the partition between "a" and "b"', "a", "b"] }]);
+  expect(presentPreview(p)).toContain("net area of a (10.78 → 10.77 m²), b (10.78 → 10.77 m²)");
+});

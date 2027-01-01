@@ -210,7 +210,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The editor example `tools/editor-host` can widen a room whose width is an expression (card AF105).
   When `edit` answers `expression`, `parameter-edit.mjs` changes the one number the host allows, lists
   everything that moved and checks the draft against the host's own record. It stops when the number
-  reaches anything the host did not list. The example is not part of the npm package.
+  reaches anything the host did not list, a room that only gains or loses net area included. The
+  examples for a shared set, a door type and one door's width name such rooms too. The example is not
+  part of the npm package.
 - The editor example `tools/editor-host` records what became of each tool call (card AF110).
   `receipts.mjs` tells the next person or program which checks never ran, which are unknown because no
   reply came back, and which passed or failed. A call cancelled before it was sent is never read as a
