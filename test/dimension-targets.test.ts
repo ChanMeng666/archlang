@@ -440,3 +440,32 @@ it("keeps round-off at the shared end but warns just inside the open run", () =>
     expect(at(2950, 2940)).toEqual({ figures: ["2840"], warnings: ["W_DIM_NO_WALL"] });
   }
 });
+
+it("checks all rooms at each drum end, including their edge midpoints", () => {
+  const a = "room at (0,0) size 3000x6000";
+  const b = "room at (3000,0) size 3000x6000";
+  for (const frame of frames) {
+    for (const rooms of [`${a} ${b}`, `${b} ${a}`]) {
+      expect(placed(`${drumWall} ${divider} ${rooms}`, frame).figures.sort()).toEqual(["6200", "6200", "R3000"]);
+    }
+  }
+});
+
+it("keeps a polygon's straight extent when its bulge misses a distant drum", () => {
+  const body = `room polygon (0,0) (4000,0) (4000,1000) arc (4000,2000) radius 500 cw (4000,3000) (0,3000)
+    wall partition thickness 100 { (2000,0) (2000,3000) }
+    wall exterior thickness 200 { (9000,1500) arc (11000,1500) radius 1000 cw arc (9000,1500) radius 1000 cw }`;
+  for (const frame of frames) {
+    expect(placed(body, frame).figures.sort()).toEqual(["3000", "4000", "R1000", "R500"]);
+  }
+});
+
+it("keeps both room spans beside distant arcs sharing just one end", () => {
+  const body = `room at (0,0) size 4000x3000
+    wall partition thickness 100 { (2000,0) (2000,3000) }
+    wall exterior thickness 200 { (7000,3000) arc (8000,3000) radius 500 cw }
+    wall exterior thickness 200 { (8000,3000) arc (9000,3000) radius 500 cw }`;
+  for (const frame of frames) {
+    expect(placed(body, frame).figures.sort()).toEqual(["3000", "4000", "R500", "R500"]);
+  }
+});
