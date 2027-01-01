@@ -166,6 +166,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   each turn was rewritten in the same edit (a function, a `let` made in the turn, or the component's own
   furniture statement), `impact` and `diff` now say they cannot determine whether its pieces moved. They used to match the turns in order, though the first one may be the one taken
   away. Make the two edits one at a time, or write `place … as` names, to have the pieces followed.
+- `lint` no longer reports `W_WALL_END_SHORT` where two `face` walls of different thickness meet
+  flush and a partition stands near the change of thickness. In 1.88.0 the warning appeared close to
+  the step. In earlier versions, and in 1.88.0 where another wall ends or crosses at the step, it
+  appeared further along. A gap that really is open is still reported.
+- A move quoted by `W_OPENING_PAST_WALL_END`, `W_OPENING_AT_JUNCTION` or `W_OPENING_OVERLAP` now
+  clears the opening when you paste it on a slanted or curved wall, or where a coordinate has a
+  fraction. Rounding to whole millimetres could leave the opening a fraction of a millimetre past the
+  end. The two leaves of a double door stay together. `W_OPENING_PAST_WALL_END` now says "less than
+  1 mm" instead of "0 mm". The length it gives for extending the wall is rounded up to a whole
+  millimetre, or to the plan's grid, and is measured from the end as written. For an opening placed
+  with `on <wall> at`, the hint also says when its position has to change with the wall.
 
 ### Added
 
@@ -196,6 +207,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   drawn width, its leaves, the deduction behind `estimatedClearWidth` and the narrowest figure on the
   route to each room, a doorway or a stair flight. Supply a section of the real door to add the widths at the stop and at the
   handle. Without one they read as unknown, with the reason (card AF106).
+- The editor example `tools/editor-host` can widen a room whose width is an expression (card AF105).
+  When `edit` answers `expression`, `parameter-edit.mjs` changes the one number the host allows, lists
+  everything that moved and checks the draft against the host's own record. It stops when the number
+  reaches anything the host did not list. The example is not part of the npm package.
+- The editor example `tools/editor-host` records what became of each tool call (card AF110).
+  `receipts.mjs` tells the next person or program which checks never ran, which are unknown because no
+  reply came back, and which passed or failed. A call cancelled before it was sent is never read as a
+  refused drawing. It keeps the last verified draft apart from the one still open and names the next step.
+  It sends nothing by itself. The example is not part of the npm package.
+- In the playground's 3D walk, the map keeps the rooms you have visited apart from the routes you walked
+  to the end. A jump, a tour or a saved view counts a room as visited and never as a finished route. The
+  map says whether a walk is finding its way, walking, arrived, stopped, blocked or without a route, and
+  keeps the line of the last finished one until another walk starts. Screen readers hear the same
+  states, and Stop, Esc and the movement keys report alike. Editing the drawing clears both records. An
+  arrival does not check clear widths or accessibility.
 
 ## [1.88.0] - 2027-01-01
 
