@@ -1,8 +1,10 @@
 /** release:ship refuses a PR the owner's yes and the review do not cover, and reads only the newest run of the workflow it waits for. */
 
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { EventEmitter } from "node:events";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setImmediate, setTimeout as sleep } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
 import { SATELLITES } from "../scripts/release-prepare.js";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
@@ -392,7 +394,7 @@ describe("release:ship, the steps that write", () => {
     return { run, writes, steps, report, waits, errors, gh: io.gh };
   }
 
-  const publishRuns = (npm: string, stores: string) => [
+  const publishRuns = (npm: string, stores: string | null) => [
     [ciRun(1, "success"), ciRun(2, npm, "release.yml"), ciRun(3, stores, "publish-openvsx.yml")],
   ];
 
@@ -447,31 +449,153 @@ describe("release:ship, the steps that write", () => {
     5_000,
   );
 
+  it("reports only the failed release when it cancels the store timer", async () => {
+    const r = release({ tags: [tag], runs: publishRuns("failure", null) });
+    const timer = vi.fn((ms: number, signal: AbortSignal) => sleep(ms, undefined, { signal }));
+    expect(await r.run(ship.cli, { sleep: timer })).toBe(1);
+    await setImmediate(); // The cancelled timer can reject after cli returns.
+    expect(timer).toHaveBeenCalledOnce();
+    expect(timer.mock.calls[0]![1].aborted).toBe(true);
+    expect(r.errors).toEqual([expect.stringContaining("release.yml failed: run/2")]);
+    expect([r.writes, r.steps, r.report]).toEqual([[], [], []]);
+  }, 5_000);
+
+  it("still reports a separate store error after stopping the poll", async () => {
+    const r = release({ tags: [tag], runs: publishRuns("failure", null) });
+    const fail = (_ms: number, signal: AbortSignal) =>
+      new Promise<void>((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(new Error("separate store failure")));
+      });
+    expect(await r.run(ship.cli, { sleep: fail })).toBe(1);
+    await setImmediate();
+    expect(r.report).toEqual(["separate store failure"]);
+  }, 5_000);
+
+  const pluginZip = "archlang-plugin-1.76.0.zip";
+  async function fetchZip(out: string | undefined, extract: (file: string) => void, stores = "success") {
+    const r = release({ tags: [tag], runs: publishRuns("success", stores) }, "1.76.0");
+    let command: string[] = [];
+    const gh = (args: string[]) => {
+      if (args[0] !== "run") return r.gh(args);
+      command = args;
+      extract(join(args.at(-1)!, pluginZip));
+      return "";
+    };
+    const extra = out === undefined ? [] : ["--out", out];
+    const status = await r.run(ship.cli, { gh, openaiZip: ship.openaiZip }, extra);
+    expect(command.slice(0, -1)).toEqual([
+      "run",
+      "download",
+      "2",
+      "-R",
+      "ChanMeng666/archlang",
+      "-n",
+      "openai-plugin",
+      "-D",
+    ]);
+    return { status, download: command.at(-1)!, summary: r.report.join("\n") };
+  }
+
+  it("cleans up the download and staging file when the ZIP destination is occupied", async () => {
+    const out = mkdtempSync(join(tmpdir(), "ship out-"));
+    const occupied = join(out, pluginZip);
+    mkdirSync(occupied);
+    writeFileSync(join(occupied, "keep"), "unrelated");
+    const result = await fetchZip(out, (file) => writeFileSync(file, "fresh", { flag: "wx" }));
+    expect(result.status).toBe(1);
+    expect(readFileSync(join(occupied, "keep"), "utf8")).toBe("unrelated");
+    expect(result.summary).toContain("npm run build:openai-plugin");
+    expect(result.summary).not.toMatch(/ZIP ready|Upload the ZIP/);
+    expect({ downloadLeft: existsSync(result.download), files: readdirSync(out) }).toEqual({
+      downloadLeft: false,
+      files: [pluginZip],
+    });
+  }, 5_000);
+
+  it.each(["SIGINT", "SIGTERM"])(
+    "stops the extractor and discards its partial ZIP on %s",
+    async (signal) => {
+      const out = mkdtempSync(join(tmpdir(), "ship out-"));
+      const previous = join(out, pluginZip);
+      writeFileSync(previous, "previous");
+      const signals = new EventEmitter();
+      const kill = vi.fn();
+      const startDownload = (args: string[]) => {
+        writeFileSync(join(args.at(-1)!, pluginZip), "partial", { flag: "wx" });
+        // Even a child that exits cleanly after the signal must not replace the last good ZIP.
+        const done = Promise.resolve().then(() => signals.emit(signal));
+        return Object.assign(done, { child: { kill } });
+      };
+      const r = release({ tags: [tag] }, "1.76.0");
+      expect(await r.run(ship.cli, { signals, startDownload, openaiZip: ship.openaiZip }, ["--out", out])).toBe(1);
+      expect(kill).toHaveBeenCalledOnce();
+      expect(signals.eventNames()).toEqual([]);
+      expect(r.report.join("\n")).toContain("ZIP download interrupted");
+      expect(r.report.join("\n")).not.toMatch(/ZIP ready|Upload the ZIP/);
+      expect(readdirSync(out)).toEqual([pluginZip]);
+      expect(readFileSync(previous, "utf8")).toBe("previous");
+    },
+    5_000,
+  );
+
+  it.each(["ETIMEDOUT", "ENOSPC"])(
+    "keeps the previous ZIP and unrelated files on %s",
+    async (code) => {
+      const out = mkdtempSync(join(tmpdir(), "ship 输出-"));
+      const other = ".archlang-openai-ABC123.zip";
+      writeFileSync(join(out, other), "unrelated");
+      writeFileSync(join(out, pluginZip), "previous");
+      const result = await fetchZip(out, (file) => {
+        writeFileSync(file, "partial", { flag: "wx" });
+        throw Object.assign(new Error(code), { code });
+      });
+      expect(result.status).toBe(1);
+      expect(result.summary).toContain(`no new ZIP in --out (${code})`);
+      expect(result.summary).not.toMatch(/ZIP ready|Upload the ZIP/);
+      expect(existsSync(result.download)).toBe(false);
+      expect(readdirSync(out).sort()).toEqual([other, pluginZip]);
+      expect(readFileSync(join(out, pluginZip), "utf8")).toBe("previous");
+      expect(readFileSync(join(out, other), "utf8")).toBe("unrelated");
+    },
+    5_000,
+  );
+
+  it("without --out keeps the reported ZIP and discards failed downloads", async () => {
+    const ready = await fetchZip(undefined, (file) => writeFileSync(file, "complete", { flag: "wx" }));
+    const path = join(ready.download, pluginZip);
+    expect(ready.status).toBe(0);
+    expect(ready.summary).toContain(`OpenAI ZIP ready at ${path} (`);
+    expect(ready.summary).toContain("Upload the ZIP");
+    const failed = await fetchZip(undefined, (file) => {
+      writeFileSync(file, "partial", { flag: "wx" });
+      throw new Error("download interrupted");
+    });
+    expect(failed.status).toBe(1);
+    expect(failed.summary).toContain("OpenAI: no ZIP (download interrupted)");
+    expect(failed.summary).not.toMatch(/ZIP ready|Upload the ZIP/);
+    expect(existsSync(failed.download)).toBe(false);
+    expect(readFileSync(path, "utf8")).toBe("complete");
+  }, 5_000);
+
   it("resumes with --out by replacing only the downloaded plugin ZIP", async () => {
     const out = mkdtempSync(join(tmpdir(), "ship out-"));
-    const file = "archlang-plugin-1.76.0.zip";
+    const file = pluginZip;
     const other = join(out, "archlang-plugin-1.75.0.zip");
     writeFileSync(other, "keep");
-    const download = (stores: string, content: string) => {
-      const r = release({ tags: [tag], runs: publishRuns("success", stores) }, "1.76.0");
-      const gh = (args: string[]) => {
-        if (args[0] !== "run") return r.gh(args);
-        expect(args.slice(0, -1)).toEqual([
-          "run",
-          "download",
-          "2",
-          "-R",
-          "ChanMeng666/archlang",
-          "-n",
-          "openai-plugin",
-          "-D",
-        ]);
-        // gh run download opens the destination exclusively.
-        writeFileSync(join(args.at(-1)!, file), content, { flag: "wx" });
-        if (content === "partial") throw new Error("download interrupted");
-        return "";
-      };
-      return r.run(ship.cli, { gh, openaiZip: ship.openaiZip }, ["--out", out]);
+    const download = async (stores: string, content: string) => {
+      const result = await fetchZip(
+        out,
+        (path) => {
+          // gh run download opens the destination exclusively.
+          writeFileSync(path, content, { flag: "wx" });
+          if (content === "partial") throw new Error("download interrupted");
+        },
+        stores,
+      );
+      if (content !== "partial") expect(result.summary).toContain(`OpenAI ZIP ready at ${join(out, file)} (`);
+      expect(existsSync(result.download)).toBe(false);
+      expect(readdirSync(out).sort()).toEqual(["archlang-plugin-1.75.0.zip", file]);
+      return result.status;
     };
     expect(await download("failure", "first")).toBe(1);
     expect(readFileSync(join(out, file), "utf8")).toBe("first");

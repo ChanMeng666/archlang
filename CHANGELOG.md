@@ -66,6 +66,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `impact` and `diff` now follow the surviving component call when an earlier call is deleted
   and a change to a parameter moves its furniture. When the calls cannot be told apart, the
   reports list the pieces removed and added and say the move is uncertain.
+- In the repository only: When the release workflow fails, `release:ship` no longer reports its own
+  cancellation of the store wait as a second error. It cleans up failed OpenAI ZIP downloads and
+  replaces the ZIP in `--out` only after a successful download.
 
 ## [1.87.0] - 2027-01-01
 
