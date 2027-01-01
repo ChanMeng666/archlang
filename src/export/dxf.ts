@@ -97,7 +97,7 @@ import type { RRoom } from "../ir.js";
 import { MODEL_RANGE_MM, makeNumFmt, fmt4 as num } from "../num-format.js";
 import { fmtLiteral } from "../num-format-literal.js";
 import { plainText } from "../text-safe.js";
-import { inkWidth } from "../text-metrics.js";
+import { clusterEnd, inkWidth } from "../text-metrics.js";
 import { type Box, emptyBox, grow, inkExtent, textBox, textLines } from "../text-layout.js";
 import type { ClassedWallSet } from "../wall-lowering.js";
 import { classifyWallSet } from "../wall-classify.js";
@@ -288,18 +288,27 @@ class DxfBuilder {
     // page and terminator. 64 records of up to 250 ASCII bytes suffice.
     const chunk = 250;
     let left = 16_384 - 16 - 64 * 8 - '["",""]'.length;
-    // Keep the id first. Stop before splitting a scalar or its JSON escape.
+    // Keep the id first. Keep only complete clusters and their JSON escapes.
     // Escape a literal backslash too so CAD cannot interpret a literal \U+XXXX.
     const take = (value: string, field: "ids" | "labels"): string => {
       let encoded = "";
+      let offset = 0;
+      let end = 0;
+      let complete = 0;
       for (const c of value) {
         chargeSteps(1);
+        if (offset === end) {
+          end = clusterEnd(value, offset);
+          complete = encoded.length;
+        }
+        offset += c.length;
         const part = JSON.stringify(c)
           .slice(1, -1)
           .replace(/\\\\|[^ -~]/g, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`);
         if (part.length > left) {
           lost[field]++;
-          break;
+          left += encoded.length - complete;
+          return encoded.slice(0, complete);
         }
         left -= part.length;
         encoded += part;

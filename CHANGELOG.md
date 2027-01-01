@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A brief's area check names the room when it quotes a measurement hidden by
   rounding. When a printed net total hides a measured excess, `scope`
   includes `net_total.measured_m2` alongside it.
+- Shortened schedule and legend entries, project and storey titles, and the length suggested by
+  `W_TITLE_OVERFLOW` now keep common marked letters and joined emoji together. The same boundaries
+  apply to quoted element labels, Plan JSON keys and values, unknown lint profiles and unknown
+  codes in `skip`, line breaks on SVG error cards and room labels in DXF metadata. Text plans and sheet
+  notes also keep common Devanagari conjuncts such as क्ष and the flags of England, Scotland and
+  Wales together.
 
 ## [1.88.0] - 2027-01-01
 

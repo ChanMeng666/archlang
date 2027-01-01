@@ -4903,9 +4903,14 @@ every wrapped line. Notes past 200 lines of 57 characters are refused with `E_DR
 about 35 Chinese characters, but that limit counts them like letters, so such notes can draw more lines.
 A line break keeps a letter with its marks and a joined emoji together. The fixed set covers
 common accents, Hebrew points, Arabic, Thai and Devanagari vowel marks, kana voicing marks,
-Hangul syllables, flags and common emoji joined with skin tones or a zero-width joiner.
-It handles up to four trailing marks and seven emoji joins per cluster. Other scripts,
-conjuncts and longer sequences can still break.
+Hangul syllables, flags made from two regional indicators, the flags of England, Scotland and
+Wales, and common emoji joined with skin tones or a zero-width joiner.
+It also keeps common Devanagari conjuncts such as क्ष together. It handles up to four trailing marks
+and seven emoji joins per cluster. Other scripts and longer sequences can still break.
+
+The same boundaries apply when a schedule or legend shortens a name, `finish` shortens a project
+title or `--combine-levels` shortens a storey title. The length suggested by `W_TITLE_OVERFLOW`
+counts UTF-16 units up to a complete character. This does not add glyphs to the embedded PDF fonts.
 
 **`legend`** draws a legend derived closed-form from the drawing. It lists the conventions
 a reader cannot read off the plan unaided:
