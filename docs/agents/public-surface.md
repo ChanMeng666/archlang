@@ -553,7 +553,7 @@ Totals: 820 exports (270 values, 550 types), 484 flagged (63 values).
 | --- | --- | --- |
 | `EditRequest` | type | `src/cli`, `test` |
 | `EditResult` | type | `src/cli`, `test` |
-| `edit` | value | `packages/mcp`, `src/cli`, `test` |
+| `edit` | value | `packages/mcp`, `src/cli`, `test`, `tools` |
 
 ## `src/element-docs.ts`
 
