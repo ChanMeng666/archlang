@@ -895,9 +895,11 @@ interface HostFit {
   need: number;
 }
 
-/** {@link hostFit}'s reading of the group's walls, shared by every host of one placement. */
+/** A demolished wall still counts for host selection (ADR 0028 §5), but has no face
+ *  for a jamb to meet. Drop it before the segments lose the wall's status. */
 export function meetingWalls(ctx: RelationCtx): { segs: WallSegment[]; voided: ReadonlySet<string> } {
-  return { segs: ctx.walls.flatMap((w) => segmentsOfWall(w)), voided: openBoundaryIds(ctx.walls) };
+  const segs = ctx.walls.flatMap((w) => (w.status === "demolish" ? [] : segmentsOfWall(w)));
+  return { segs, voided: openBoundaryIds(ctx.walls) };
 }
 
 function hostFit(host: WallSegment, run: Run, { segs, voided }: ReturnType<typeof meetingWalls>): HostFit {
