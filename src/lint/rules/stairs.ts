@@ -55,6 +55,7 @@
  * nothing.
  */
 
+import { an } from "../../article.js";
 import type { Point } from "../../ast.js";
 import { onFootprint } from "../../analyze/storey-walk.js";
 import { oppositeSide, type Side } from "../../algebra/d4.js";
@@ -63,14 +64,15 @@ import { det } from "../../algebra/d4-ops.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { MAX_FLIGHT_RISERS, runFrame, TREAD_GOING_MM, treadCount } from "../../elements/vertical-glyphs.js";
 import { cutPlaneLayer } from "../../fixtures-catalog-facts.js";
-import { edgesOf, sideCover } from "../../geometry/slab-intervals.js";
+import { edgesOf, pairReads, sideCover, slabBreaks, type SlabEdge } from "../../geometry/slab-intervals.js";
 import { doorLeaves, type DoorSwing, hasClosingSegment } from "../../geometry.js";
 import { sectorIntersectsRect } from "../../geometry/swing-overlap.js";
-import { VERTEX_EPS } from "../../geometry/polygon.js";
+import { rectRing, VERTEX_EPS } from "../../geometry/polygon.js";
 import { type BBox, rectOverlapAmounts, rectsOverlap } from "../../geometry/rect.js";
 import { MAX_STEP_RISERS } from "../../elements/outdoor-steps.js";
 import { overlapsArea } from "../../elements/stair.js";
-import type { RDoor, ROpening, ROutdoor, RStair } from "../../ir.js";
+import { echoName } from "../../element-name.js";
+import type { RDoor, REscalator, ROpening, ROutdoor, RStair } from "../../ir.js";
 import { risersBelow } from "../../stair-rise.js";
 import { stepsHeight } from "../../steps-height.js";
 import {
@@ -80,11 +82,12 @@ import {
   isBlockStair,
   piecesOf,
   type RBlockStair,
+  type RVertical,
   runAxis,
   tailEdge,
   verticalRect,
 } from "../../vertical.js";
-import { roomOfVertical } from "../../vertical-links.js";
+import { escalatorTravel, roomOfVertical } from "../../vertical-links.js";
 import { flightRun } from "../../vertical-reach.js";
 import { writesRisers } from "../run-standing.js";
 import { barriersOf } from "../../wall-band.js";
@@ -108,6 +111,7 @@ import {
   landingGoings,
   landingRisers,
   MAX_RISER_TRIES,
+  MAX_STAIR_WORK,
   minimumRun,
   ownLandingClear,
   pastEdge,
@@ -208,7 +212,7 @@ const pieceCount = (f: StoreyStairs): number => f.stairs.reduce((n, sf) => n + p
  * Take `n` units of the storey's pairwise work, or report that it is spent. Charged before the
  * pairs are compared, so a rule either judges every pair or none.
  */
-function charge(f: StoreyStairs, n: number): boolean {
+function charge(f: Pick<StoreyStairs, "left">, n: number): boolean {
   if (n > f.left) return false;
   f.left -= n;
   return true;
@@ -706,6 +710,26 @@ interface Band {
   line: number;
   a: number;
   b: number;
+  /** A machine can include its landings. Credit openings along its run, wherever the incline ends. */
+  along?: [number, number];
+}
+
+/** With a known rise fraction the incline crosses a floor there, measured from the low end. */
+function headBand(run: RStair | REscalator, fraction?: number): Band {
+  const { flight, edge } = flightEnd(run, true);
+  const r = rectOf(flight);
+  const across = edge === "top" || edge === "bottom";
+  const mid = across ? r.x + r.w / 2 : r.y + r.h / 2;
+  const line = edge === "top" ? r.y + 1 : edge === "bottom" ? r.y + r.h - 1 : edge === "left" ? r.x + 1 : r.x + r.w - 1;
+  const width = run.kind === "stair" ? run.width : across ? r.w : r.h;
+  const band: Band = { across, line, a: mid - width / 2, b: mid + width / 2 };
+  if (run.kind === "escalator") {
+    const lo = across ? r.y : r.x;
+    const length = across ? r.h : r.w;
+    if (fraction === undefined) band.along = [lo, lo + length];
+    else band.line = lo + length * (edge === "top" || edge === "left" ? 1 - fraction : fraction);
+  }
+  return band;
 }
 
 /**
@@ -714,7 +738,6 @@ interface Band {
  */
 function floorIn(band: Band, ctx: LintContext, pay: (n: number) => boolean): boolean | undefined {
   const { across, line, a, b } = band;
-  const read = ctx.ir.elements.length + ctx.ir.walls.length;
   const spans: Array<[number, number]> = [];
   // piecesOfRing cuts at every corner on both axes, in page order. A cell ending at the
   // line precedes the one starting there, with exactly the same cross-axis interval.
@@ -728,7 +751,9 @@ function floorIn(band: Band, ctx: LintContext, pay: (n: number) => boolean): boo
     const start = Math.max(s0, a);
     const end = Math.min(s1, b);
     if (end <= start) continue;
-    if (lo + VERTEX_EPS < line && line < hi - VERTEX_EPS) spans.push([start, end]);
+    if (band.along) {
+      if (Math.min(hi, band.along[1]) - Math.max(lo, band.along[0]) > VERTEX_EPS) spans.push([start, end]);
+    } else if (lo + VERTEX_EPS < line && line < hi - VERTEX_EPS) spans.push([start, end]);
     else if (Math.abs(hi - line) <= VERTEX_EPS) {
       const cells = ending.get(vd.id) ?? new Map<number, number>();
       cells.set(s0, end);
@@ -747,6 +772,30 @@ function floorIn(band: Band, ctx: LintContext, pay: (n: number) => boolean): boo
     at = Math.max(at, s1);
   }
   if (b - at > 1 + VERTEX_EPS) open.push([at, b]);
+  const spend = (n: number): boolean => {
+    if (!pay(n)) return false;
+    ctx.work.stairVoidTests += n;
+    return true;
+  };
+  for (const [s0, s1] of open) {
+    const under = band.along
+      ? floorThroughout(ctx, across, s0, s1, band.along, spend)
+      : visitFloor(ctx, across, line, spend, (lo, hi) => Math.min(hi, s1) - Math.max(lo, s0) > 1 + VERTEX_EPS);
+    if (under !== false) return under;
+  }
+  return false;
+}
+
+/** Read floor intervals until a visitor accepts one. The same footprint serves a cross section or a lengthwise strip. */
+function visitFloor(
+  ctx: LintContext,
+  across: boolean,
+  line: number,
+  spend: (n: number) => boolean,
+  visit: (lo: number, hi: number) => boolean,
+  rooms = ctx.rooms,
+): boolean | undefined {
+  if (!spend(ctx.ir.elements.length + ctx.ir.walls.length)) return undefined;
   // Read the closed ring on both sides: a side lying along the line counts as floor.
   // Merge the two lists before taking parity across exterior rings (courtyards).
   const sections = (ring: readonly Point[]): [number, number][] => {
@@ -761,37 +810,101 @@ function floorIn(band: Band, ctx: LintContext, pay: (n: number) => boolean): boo
     }
     return merged;
   };
-  const spend = (n: number): boolean => {
-    if (!pay(n)) return false;
-    ctx.work.stairVoidTests += n;
-    return true;
-  };
-  for (const [s0, s1] of open) {
-    if (!spend(read)) return undefined;
-    // A sliver of floor has the same 1 mm allowance as a gap between void pieces.
-    const overlaps = (lo: number, hi: number) => Math.min(hi, s1) - Math.max(lo, s0) > 1 + VERTEX_EPS;
-    for (const r of ctx.rooms) {
-      if (r.poly) {
-        if (!spend(2 * r.poly.length)) return undefined;
-        if (sections(r.poly).some(([lo, hi]) => overlaps(lo, hi))) return true;
-      } else {
-        const { x, y } = r.at;
-        const { w, h } = r.size;
-        if (
-          across ? y <= line && line <= y + h && overlaps(x, x + w) : x <= line && line <= x + w && overlaps(y, y + h)
-        )
-          return true;
+  for (const r of rooms) {
+    if (r.poly) {
+      if (!spend(2 * r.poly.length)) return undefined;
+      if (sections(r.poly).some(([lo, hi]) => visit(lo, hi))) return true;
+    } else {
+      const { x, y } = r.at;
+      const { w, h } = r.size;
+      if (across ? y <= line && line <= y + h && visit(x, x + w) : x <= line && line <= x + w && visit(y, y + h))
+        return true;
+    }
+  }
+  const ends: number[] = [];
+  for (const w of ctx.ir.walls) {
+    if (w.category !== "exterior" || !hasClosingSegment(w)) continue;
+    if (!spend(2 * w.points.length)) return undefined;
+    if (w.arcs?.some((arc) => arc !== undefined)) continue;
+    for (const [lo, hi] of sections(w.points)) ends.push(lo, hi);
+  }
+  ends.sort((a, b) => a - b);
+  for (let i = 0; i < ends.length; i += 2) if (visit(ends[i]!, ends[i + 1]!)) return true;
+  return false;
+}
+
+/**
+ * Without a known crossing, only a strip covered from end to end is evidence of a missing opening.
+ * Cut across the width at every change of edge order, including where an edge crosses either end.
+ * Between cuts the floor intervals along the run join in the same order everywhere, so one section
+ * decides the strip. Adjacent rooms may supply different parts of it.
+ */
+function floorThroughout(
+  ctx: LintContext,
+  across: boolean,
+  a: number,
+  b: number,
+  [lo, hi]: [number, number],
+  spend: (n: number) => boolean,
+): boolean | undefined {
+  if (!spend(ctx.ir.elements.length + ctx.ir.walls.length)) return undefined;
+  const edges: SlabEdge[] = [];
+  const rooms: LintContext["rooms"] = [];
+  for (const r of ctx.rooms) {
+    const box = rectOf(r);
+    const { x, y, w, h } = box;
+    const [s, t, u, v] = across ? [x, x + w, y, y + h] : [y, y + h, x, x + w];
+    if (t <= a || b <= s || v <= lo || hi <= u) continue;
+    if (!r.poly && u <= lo && hi <= v && Math.min(t, b) - Math.max(s, a) > 1 + VERTEX_EPS) return true;
+    if (!spend(r.poly?.length ?? 4)) return undefined;
+    rooms.push(r);
+    for (const e of edgesOf(r.poly ?? rectRing(box), [], !across)) edges.push(e);
+  }
+  for (const w of ctx.ir.walls) {
+    if (w.category !== "exterior" || !hasClosingSegment(w)) continue;
+    if (!spend(w.points.length)) return undefined;
+    if (w.arcs?.some((arc) => arc !== undefined)) continue;
+    for (const e of edgesOf(w.points, [], !across)) edges.push(e);
+  }
+  if (!edges.length) return false;
+  // For orthogonal rings every crossing shares a vertex coordinate.
+  const diagonal = edges.some((e) => e.ax !== e.bx && e.ay !== e.by);
+  if (!spend(diagonal ? pairReads(edges.length + 2) : edges.length)) return undefined;
+  if (diagonal) edges.push({ ax: a, bx: b, ay: lo, by: lo, g: 0 }, { ax: a, bx: b, ay: hi, by: hi, g: 0 });
+  const cuts = diagonal
+    ? slabBreaks(edges, a, b, [])
+    : slabBreaks(
+        [],
+        a,
+        b,
+        edges.map((e) => e.ax),
+      );
+  let start = a;
+  for (let i = 1; i < cuts.length; i++) {
+    const end = cuts[i]!;
+    const floor: [number, number][] = [];
+    const found = visitFloor(
+      ctx,
+      !across,
+      (cuts[i - 1]! + end) / 2,
+      spend,
+      (s, t) => {
+        if (s <= lo && hi <= t) return true;
+        if (t > lo && s < hi) floor.push([s, t]);
+        return false;
+      },
+      rooms,
+    );
+    if (found === undefined) return undefined;
+    if (!found) {
+      let at = lo;
+      for (const [s, t] of floor.sort((p, q) => p[0] - q[0])) {
+        if (s > at + VERTEX_EPS) break;
+        at = Math.max(at, t);
       }
+      if (at < hi - VERTEX_EPS) start = end;
     }
-    const ends: number[] = [];
-    for (const w of ctx.ir.walls) {
-      if (w.category !== "exterior" || !hasClosingSegment(w)) continue;
-      if (!spend(2 * w.points.length)) return undefined;
-      if (w.arcs?.some((arc) => arc !== undefined)) continue;
-      for (const [lo, hi] of sections(w.points)) ends.push(lo, hi);
-    }
-    ends.sort((a, b) => a - b);
-    for (let i = 0; i < ends.length; i += 2) if (overlaps(ends[i]!, ends[i + 1]!)) return true;
+    if (end - start > 1 + VERTEX_EPS) return true;
   }
   return false;
 }
@@ -828,6 +941,31 @@ function crossing(v: RStair, at: number, rise: number): Band | BBox {
   return piecesOf(v).at(-1)!;
 }
 
+/**
+ * A one-way leg uses its boarding run. When both arrows point away from the leg, neither stop
+ * identifies the incline. Only report a covered floor if both possible runs are covered.
+ * The caller already charged the first candidate. Charge the other before testing it.
+ */
+function coveredEscalator(
+  ctx: LintContext,
+  lower: REscalator,
+  upper: RVertical,
+  pay: (n: number) => boolean,
+  fraction?: number,
+): REscalator | false | undefined {
+  if (upper.kind !== "escalator") return false;
+  const under = (run: REscalator) => (pay(ctx.voids.length) ? floorIn(headBand(run, fraction), ctx, pay) : undefined);
+  const flight = escalatorTravel(lower, lower, upper) === "down" ? upper : lower;
+  const covered = under(flight);
+  if (!covered) return covered;
+  if (lower.dir === "down" && upper.dir === "up") {
+    if (!pay(1)) return undefined;
+    const other = under(upper);
+    if (!other) return other;
+  }
+  return flight;
+}
+
 /** The climbs that pass `ctx`'s storey under its floor, which draws no stop of theirs: see {@link stairNoVoid}. */
 function passedUnderFloor(ctx: LintContext): Diagnostic[] {
   const { passing } = ctx.building;
@@ -856,10 +994,16 @@ function passedUnderFloor(ctx: LintContext): Diagnostic[] {
       return onFootprint({ x: r.x + r.w / 2, y: r.y + r.h / 2 }, ctx.ir);
     });
   if (pay(passing.climbs.length))
-    for (const { run, from, elevation, to } of passing.climbs) {
+    for (const { run, from, elevation, to, riseWritten } of passing.climbs) {
       if (from >= level) break;
       if (to.skips.last < level) continue;
-      // With no height written, how far up the climb this floor is is not known.
+      if (run.kind === "escalator") {
+        const fraction = riseWritten && to.rise > 0 ? (ctx.ir.elevation - elevation) / to.rise : undefined;
+        const flight = coveredEscalator(ctx, run, to.run, pay, fraction);
+        if (stopped) break;
+        if (flight) out.push(escalatorOpening(ctx, run, flight, from, to.level));
+        continue;
+      }
       const at = ctx.ir._heightsAuthored ? crossing(run, ctx.ir.elevation - elevation, to.rise) : undefined;
       const under = !at
         ? covered(piecesOf(run))
@@ -895,6 +1039,10 @@ function passedUnderFloor(ctx: LintContext): Diagnostic[] {
  * every open interval. Each void piece, element and wall, and both sides of every ring edge,
  * are charged to the stair work before it runs and counted (`stairVoidTests`).
  *
+ * An escalator can include level landings (examples/showcase/ferry-terminal.arch). Without their
+ * lengths the incline's end is unknown. Project openings and missing floor along the run. On a
+ * storey it passes with a known elevation, read the incline at that share of the rise instead.
+ *
  * A storey the climb passes, which draws no stop of it, is read the same way where the climb goes through its floor
  * ({@link crossing}; card RM9.608), and reported on that storey at the stair below. In a winder landing, or over the whole
  * stair where the plan writes no height, it is reported only where no void opens on any of it. That work has one count
@@ -912,29 +1060,53 @@ export const stairNoVoid: LintRule = {
   },
 };
 
+/** Give the footprint in plan coordinates, so the void goes on the level outside any shared component. */
+function escalatorOpening(
+  ctx: LintContext,
+  owner: REscalator,
+  flight: REscalator,
+  from: number,
+  to: number,
+): Diagnostic {
+  const r = rectOf(flight);
+  const opening = `void at (${pasted(r.x)},${pasted(r.y)}) size ${pasted(r.w)}x${pasted(r.h)}`;
+  return {
+    severity: "warning",
+    code: "W_STAIR_NO_VOID",
+    ...ctx.at(owner, ctx.ir.level === to ? undefined : from),
+    message: `The floor on level ${ctx.ir.level} covers the escalator between levels ${from} and ${to}. No opening spans its full width${ctx.ir.level === to ? "" : " where it passes through this floor"}.`,
+    hints: [
+      `On level ${ctx.ir.level}, draw \`${opening}\` over \`${echoName(owner.id)}\` outside any \`component\`, or extend the existing void across the incline. Leave floor beyond the ends to step onto.`,
+    ],
+  };
+}
+
 /** The flights that arrive on this storey under its floor: see {@link stairNoVoid}. */
 function arrivesUnderFloor(ctx: LintContext): Diagnostic[] {
-  const f = factsFor(ctx);
-  if (f === null) return [];
-  const arrivals = f.stairs.flatMap(({ v }) => {
-    const below = ctx.building.shaftNeighbours?.get(v.id)?.below;
-    return below?.run.kind === "stair" && below.run.dir === "up" ? [{ v, below: below.run, level: below.level }] : [];
-  });
-  if (!charge(f, arrivals.length * ctx.voids.length)) {
+  if (!ctx.building.shaftNeighbours) return [];
+  const f = ctx.verticals.some((v) => v.kind === "stair") ? storeyStairs(ctx) : { left: MAX_STAIR_WORK };
+  if (!f) {
     ctx.skip("stair-budget");
     return [];
   }
   const out: Diagnostic[] = [];
-  for (const { v, below, level } of arrivals) {
-    const { flight: fl, edge } = flightEnd(below, true);
-    const r = rectOf(fl);
-    // The head band: the line 1 mm inside the head edge, from `a` to `b` along it.
-    const across = edge === "top" || edge === "bottom";
-    const mid = across ? r.x + r.w / 2 : r.y + r.h / 2;
-    const line =
-      edge === "top" ? r.y + 1 : edge === "bottom" ? r.y + r.h - 1 : edge === "left" ? r.x + 1 : r.x + r.w - 1;
-    const band = { across, line, a: mid - below.width / 2, b: mid + below.width / 2 };
-    const under = floorIn(band, ctx, (n) => charge(f, n));
+  for (const v of ctx.verticals) {
+    if (v.kind === "elevator") continue;
+    const below = ctx.building.shaftNeighbours.get(v.id)?.below;
+    if (!below) continue;
+    const { run, level } = below;
+    const pay = (n: number) => charge(f, n);
+    if (v.kind === "escalator" && run.kind === "escalator") {
+      const flight = pay(1) ? coveredEscalator(ctx, run, v, pay) : undefined;
+      if (flight === undefined) {
+        ctx.skip("stair-budget");
+        return [];
+      }
+      if (flight) out.push(escalatorOpening(ctx, v, flight, level, ctx.ir.level!));
+      continue;
+    }
+    if (v.kind !== "stair" || run.kind !== "stair" || run.dir !== "up") continue;
+    const under = pay(ctx.voids.length) ? floorIn(headBand(run), ctx, pay) : undefined;
     if (under === undefined) {
       ctx.skip("stair-budget");
       return [];
@@ -1043,7 +1215,7 @@ export const stairTooSteep: LintRule = {
         ...ctx.at(v),
         message: isBlockStair(v)
           ? `${capitalise(stairName(v, ctx))} is too steep: its flights' ${mm(run)} mm run must climb the ${climb}, and ${atMost} ${need.risers} risers, ${need.goings} goings and ${landingWords(v, ctx.rules.stairMinGoingMm)}, each ${winding(v)}going at least ${going} mm, so ${m.required} mm of flights (${m.short} mm short).`
-          : `${capitalise(stairName(v, ctx))} is too steep: its ${mm(run)} mm run must climb the ${climb}, and ${atMost} ${need.risers} risers and ${need.goings} goings of at least ${going} mm, a ${m.required} mm run (${m.short} mm short).`,
+          : `${capitalise(stairName(v, ctx))} is too steep: its ${mm(run)} mm run must climb the ${climb}, and ${atMost} ${need.risers} risers and ${need.goings} goings of at least ${going} mm, ${an(`${m.required}`)} mm run (${m.short} mm short).`,
         hints: [
           ...skipped,
           isBlockStair(v)
@@ -1577,7 +1749,7 @@ function noRoom(v: RStair, { redrawn, leavesVoid, many, door, room }: Fitted): s
     return `Replan the flights of \`${v.id}\` so the landings stay clear and each landing door fits its wall and clears the roof and ceiling${room === "unread" ? UNREAD : ""}`;
   const need = isBlockStair(v)
     ? redrawn.map((r) => `${mm(r.run.to)} mm on flight ${r.flight}`).join(" and ")
-    : `a ${mm(redrawn[0]!.run.to)} mm run`;
+    : `${an(mm(redrawn[0]!.run.to))} mm run`;
   if (many > 1)
     return `Make room for all ${many} stairs the statement of \`${v.id}\` draws first: each needs ${need}, and longer at either end one of them would take a landing or the way past it, or meet a wall, a door's swing, the floor above or a roof`;
   return `Make room for \`${v.id}\` first: it needs ${need}, and longer at either end it would take a landing or the way past it, or meet a wall, a door's swing, the floor above or a roof. Move it, or what stands past one of its ends${leavesVoid ? ", or extend the `void` above over its new length" : ""}`;

@@ -1,9 +1,9 @@
 {
   "name": "archlang",
   "private": true,
-  "version": "0.72.1",
+  "version": "0.74.0",
   "displayName": "ArchLang",
-  "description": "Syntax highlighting plus live diagnostics, hover, completion, go-to-definition, rename, document formatting, and signature help for ArchLang (.arch) floor-plan source.",
+  "description": "Floor plans your AI can write, and you can check. Live checks, highlighting, hover, completion, go-to-definition, rename, document formatting, and signature help for ArchLang (.arch) floor-plan source.",
   "license": "MIT",
   "icon": "images/icon.png",
   "galleryBanner": {
@@ -73,7 +73,7 @@
     "vscode:prepublish": "npm run build"
   },
   "devDependencies": {
-    "@chanmeng666/archlang": "^1.86.1",
+    "@chanmeng666/archlang": "^1.88.0",
     "@types/markdown-it": "^14.1.2",
     "@types/node": "^22.20.0",
     "@types/vscode": "^1.75.0",

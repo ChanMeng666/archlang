@@ -312,10 +312,8 @@ describe("validateIntent — E_INTENT_INFEASIBLE comes first, with the arithmeti
   });
 });
 
-// The reviewer's repro (PR #948 round 1): three bedrooms of exactly 12.004 m² and a 49.996 × 100
-// store whose exact area (4999.6 mm²) does not reproduce its printed one, so the total is judged
-// on the printed figure, 36.00 m². The contract is met; 3 × 12.004 = 36.012 is not a conflict
-// against 36.005.
+// Three 12.004 m² bedrooms and a 4,999.6 mm² store print 36.00 m² together.
+// The total misses 36.005 m². The brief itself still has no proof of infeasibility.
 const sideBySide = (rooms: readonly { w: number; h: number; label: string }[]): string => {
   let x = 0;
   const lines = rooms.map((r, i) => {
@@ -337,10 +335,14 @@ const bedrooms = (n: number, min: number, max: number): Intent => ({
 });
 
 describe("soundness — a plan that meets the contract never carries E_INTENT_INFEASIBLE", () => {
-  it("the reviewer's repro: ok:true, and no infeasibility", () => {
+  it("reports the measured total separately from an infeasibility proof", () => {
     const res = validateIntent(REPRO, bedrooms(3, 12.004, 36.005));
-    expect([res.ok, res.satisfied, res.total]).toEqual([true, 3, 3]);
-    expect(res.violations.map((v) => v.code)).toEqual([]);
+    expect([res.ok, res.satisfied, res.total]).toEqual([false, 2, 3]);
+    expect(res.violations.map((v) => v.code)).toEqual(["E_INTENT_TOTAL_AREA"]);
+    expect(res.violations[0]?.message).toContain("36.017 m² outside [0, 36.005]");
+    const met = validateIntent(REPRO, bedrooms(3, 12.004, 36.017));
+    expect([met.ok, met.satisfied, met.total]).toEqual([true, 3, 3]);
+    expect(met.violations).toEqual([]);
   });
 
   it("property: contracts at the band edges of the plan's own figures", () => {

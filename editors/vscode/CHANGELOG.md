@@ -14,6 +14,26 @@ are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.74.0] - 2027-01-01
+
+### Added
+
+- Completion after `allow` in a furniture clearance suggests the furniture kinds you can use there and leaves out
+  families that zone already allows. Choosing a kind just before `within` keeps the limit.
+
+### Changed
+
+- The line in the stores opens with the same sentence as the ArchLang home page.
+- Includes the changes of `@chanmeng666/archlang` 1.88.0. Two straight `face` walls that meet flush now change
+  thickness at the written point, a wall marked `status demolish` no longer blocks a door or window, and the
+  warnings about clear space round the suggested move up to whole grid steps.
+
+## [0.73.0] - 2027-01-01
+
+### Changed
+
+- **Rebundled the core at `@chanmeng666/archlang@1.87.0`.**
+
 ## [0.72.1] - 2026-12-31
 
 ### Changed

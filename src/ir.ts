@@ -18,6 +18,7 @@
  * `E_STEP_LIMIT`, and the plan then resolves to no elements.
  */
 
+import { an } from "./article.js";
 import { doorwayJambs } from "./elements/curved-jambs.js";
 import { indexRoofWalls } from "./roof-ring.js";
 import type { ExprPoint, LevelNode, PlanNode, Point, RoomEdge } from "./ast.js";
@@ -145,6 +146,7 @@ import { barriersOf, wallAtEdge } from "./wall-band.js";
 import { MAX_ELEMENTS, rootZoneFrame, Scope, expandScope, keepValueOf, stampProvenance } from "./ir/expand.js";
 import { instanceKeepPlan } from "./ir/instance-keeps.js";
 import type { ExpectedWarning, InstanceBody, KeepState } from "./ir/side-tables.js";
+import { expectationsOf } from "./expectation-prefixes.js";
 import {
   ceilingOfIr,
   droppedForErrorValue,
@@ -1478,7 +1480,7 @@ function resolveBody(
   let seeded = false;
   let rootNames: ReturnType<typeof assignIds>["names"];
   for (const grp of groups) {
-    const { names, seeds } = assignIds(grp.entries, registry, diagnostics);
+    const { names, seeds } = assignIds(grp, registry, diagnostics);
     if (seeds) seeded = true;
     if (!grp.frame) rootNames = names;
   }
@@ -1580,7 +1582,7 @@ function resolveBody(
     const subject = ctx.id ? `${kind.charAt(0).toUpperCase()}${kind.slice(1)} "${ctx.id}"` : `\`${kind}\``;
     // Proof only, never the name-times-itself signal a size reads: a coordinate is as often a
     // plain function of a counter (`at (t*600, t*t)`, a parabola) as a length.
-    noteDimension(ctx, subject, `a coordinate of a \`${kind}\``, e, v, node.span);
+    noteDimension(ctx, subject, `a coordinate of ${an(`\`${kind}\``)}`, e, v, node.span);
   };
   const evalStr = (e: Expr): string => {
     const before = refusalHits;
@@ -1902,6 +1904,7 @@ function resolveBody(
     if (grp.frame && notingIds())
       for (const rec of keepSink.list) if (rec.frame === grp.frame && rec.file === undefined) noteKeepIds(rec.node);
     ctx.walls = grpWalls;
+    ctx.jambs = grp.jambs;
     let roofWalls: Map<string, RWall> | undefined;
     ctx.roofWallIndex = () => (roofWalls ??= indexRoofWalls(grpWalls));
     ctx.unplacedWall = (ref) => refusedWalls.has(ref);
@@ -2581,9 +2584,10 @@ function resolveBody(
       if (el.kind === "door" && needsDoorRun(el)) el.host = bind(el.host);
       const def = registry.byKind.get(el.kind);
       if (e.node.expectation) {
+        const prefixes = expectationsOf(e.node);
         expected ??= [];
-        expected.push({ element: el, prefix: e.node.expectation });
-        prefixedElements.add(el);
+        for (const prefix of prefixes) expected.push({ element: el, prefix });
+        prefixedElements.set(el, prefixes);
       }
       if (el.kind === "roof_window" && el.roof) {
         if (el.status === "demolish") oldWindow ??= el;

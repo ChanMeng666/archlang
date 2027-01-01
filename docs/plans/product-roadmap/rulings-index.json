@@ -477,6 +477,7 @@
     {"id":"RM-D474","question":"找错第 17 至 20 轮留下的四个小问题怎样定","ruling":"受托（2026-12-29，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d474","supersedes":[],"supersededBy":[]},
     {"id":"RM-D475","question":"门窗能不能「从墙面量到最近的一边」写位置（#2613，RM9.798）；`eval/rubric.md` 里一个过时的词；同一层里各房间地面高低不同（#2693，RM9.796）","ruling":"所有者同意（2026-12-30）：","section":"§6.169","anchor":"rm-d475","supersedes":[],"supersededBy":[]},
     {"id":"RM-D476","question":"家具净空的 `allow <kind>` 可不可以不写理由（#2736，RM9.826）；ADR 0041 不收没有理由的 `allow`，也不许预期 `correctness` 警告","ruling":"受托（2026-12-30）：","section":"§6.169","anchor":"rm-d476","supersedes":[],"supersededBy":[]},
-    {"id":"RM-D477","question":"公共页面是否改为先讲“给谁用、有什么用”（计划）","ruling":"所有者同意（2026-12-31）：","section":"§6.169","anchor":"rm-d477","supersedes":["RM-D313"],"supersededBy":[]}
+    {"id":"RM-D477","question":"公共页面是否改为先讲“给谁用、有什么用”（计划）","ruling":"所有者同意（2026-12-31）：","section":"§6.169","anchor":"rm-d477","supersedes":["RM-D313"],"supersededBy":[]},
+    {"id":"RM-D478","question":"一个构件能不能写不止一条 `expect`（RM9.885，#2608）","ruling":"所有者同意（2027-01-01）：","section":"§6.169","anchor":"rm-d478","supersedes":[],"supersededBy":[]}
   ]
 }

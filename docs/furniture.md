@@ -174,6 +174,10 @@ furniture wardrobe against bed.right clear front 600
   Without `within` the piece may stand anywhere in the zone.
   Repeat `allow` for another kind. Kinds match by family, so an alias counts, but `chair` does not cover
   `office_chair`, `outdoor_chair` or `armchair`. Walls, columns and door swings always count.
+  After `allow`, the editor suggests furniture kinds you can use in that zone. You can also type a custom kind.
+  For a short clearance, `W_FURN_CLEAR_FRONT` and `W_FURN_CLEAR_SIDES` round the required distance up
+  and the available space down to whole millimetres. On a grid the suggested move rounds up to a whole
+  number of grid steps. For example, a 20 mm shortfall on a 50 mm grid calls for a 50 mm move.
   [`describe()`](analysis.md) lists up to 50 ids per zone and counts any others in `allowed_omitted`.
 
 ## The symbol catalogue
@@ -248,7 +252,7 @@ not, because a mirror over a console table does not make a room a bathroom.
 |---|---|---|---|---|---|
 | `kitchen_sink` · `sink` | <img src="../docs-site/public/catalogue/kitchen_sink.png" width="240" height="90" loading="lazy" alt="kitchen_sink: its plan symbol, and the 3D preview of the same source"> | counter slab, a centred rounded bowl with a waste, a tap ring with its spout at the back — **two bowls** from aspect 2, and a **drainer board with four grooves on each side** once the run leaves room for them; symmetric at every size | 800 × 600 | derived | ✓ |
 | `counter` · `worktop` | <img src="../docs-site/public/catalogue/counter.png" width="240" height="90" loading="lazy" alt="counter: its plan symbol, and the 3D preview of the same source"> | slab with an upstand line near the back, a front-edge line near the front and a division tick at every 600 mm base-cabinet module boundary between them (none on a run shorter than two modules) | 600 × 600 | derived | ✓ |
-| `stove` · `hob` · `cooktop` | <img src="../docs-site/public/catalogue/stove.png" width="240" height="90" loading="lazy" alt="stove: its plan symbol, and the 3D preview of the same source"> | slab with the glass hob plate, four burners as concentric rings — **the large pair along the back, the small pair in front** — and a row of four control knobs along the front | 600 × 600 | derived | ✓ |
+| `stove` · `hob` · `cooktop` | <img src="../docs-site/public/catalogue/stove.png" width="240" height="90" loading="lazy" alt="stove: its plan symbol, and the 3D preview of the same source"> | slab with the glass hob plate, four burners as concentric rings — **the large pair along the back, the small pair in front** — and a row of four control knobs along the front. The picture shows `stove`: in 3D, `hob` and `cooktop` stand on a base cabinet with doors and have no oven | 600 × 600 | derived | ✓ |
 | `fridge` · `refrigerator` | <img src="../docs-site/public/catalogue/fridge.png" width="240" height="90" loading="lazy" alt="fridge: its plan symbol, and the 3D preview of the same source"> | five rear vents and a straight recessed pull, centred on an upright or on the larger leaf beside a vertical door seam on a side-by-side | 600 × 650 | derived | ✓ |
 | `oven` | <img src="../docs-site/public/catalogue/oven.png" width="240" height="90" loading="lazy" alt="oven: its plan symbol, and the 3D preview of the same source"> | carcass, three control knobs on the back edge, and the door with its glass window and handle bar — **plus four burners when the footprint is wide enough to be a range**, its knobs moving to a rail under the hob | — | free | |
 | `dishwasher` | <img src="../docs-site/public/catalogue/dishwasher.png" width="240" height="90" loading="lazy" alt="dishwasher: its plan symbol, and the 3D preview of the same source"> | a plate rack with four straight teeth crossing two rails, a control strip and a wide recessed pull along the front | 600 × 600 | derived | ✓ |

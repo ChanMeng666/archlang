@@ -883,8 +883,8 @@ function expandScopeFrame(
         if (!spend(stmt)) break;
         // Reserve the declaration, unit, owner and group entries, export id, one
         // possible miss and a slot/mark in each of at most three explicit reports
-        // (default, validation and taste). The source reason is shared.
-        if (stmt.expectation) chargeSteps(5 + DIAGNOSTIC_STEPS + 3 * 2);
+        // (default, validation and taste), for each prefix. The source reason is shared.
+        if (stmt.expectation) chargeSteps((1 + (stmt.moreExpectations?.length ?? 0)) * (5 + DIAGNOSTIC_STEPS + 3 * 2));
         out.push({
           node: stmt,
           env: scope.flatten(),

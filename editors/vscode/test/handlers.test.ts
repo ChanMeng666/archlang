@@ -311,6 +311,22 @@ describe("rename", () => {
     expect(archlang.compile(fixed).diagnostics).toEqual([]);
   });
 
+  it("renames an opening at the referenced jamb after a UTF-16 title", () => {
+    const source = (name: string) =>
+      `plan "北🏠" { wall id=w exterior thickness 200 { (0,0) (5000,0) } door id=${name} on w at 1350 width 800 window on w at 400 from ${name}.end to jamb width 1200 }`;
+    const text = source("entry");
+    const doc = TextDocument.create(uri, "arch", 1, text);
+    const at = text.indexOf("entry.end");
+    const start = text.indexOf("entry on");
+    expect(h.definition(doc, uri, pos(text, at))).toEqual({
+      uri,
+      range: { start: pos(text, start), end: pos(text, start + 5) },
+    });
+    const edits = h.rename(doc, uri, pos(text, at), "front")!.changes![uri]!;
+    expect(TextDocument.applyEdits(doc, edits)).toBe(source("front"));
+    expect(archlang.compile(source("front")).errors).toEqual([]);
+  });
+
   it("returns a WorkspaceEdit keyed by the document uri, one TextEdit per use", () => {
     const edit = h.rename(SRC, uri, pos(SRC, SRC.indexOf("let W = ") + 4), "WIDTH");
     expect(edit).not.toBeNull();
@@ -694,6 +710,25 @@ describe("completion", () => {
     const tub = items.find((i) => i.label === "tub")!;
     expect(tub.detail).toContain("bathtub");
     expect(String(tub.documentation)).toContain("another name for");
+  });
+
+  it("replaces a refused allow kind with a furniture kind and keeps the following limit", () => {
+    const src = 'plan "家" { furniture bed at (0,0) size 900x1900 clear right 750 allow wall within 600 }';
+    const doc = TextDocument.create("file:///bed.arch", "arch", 1, src);
+    const at = src.indexOf("wall") + 2;
+    const items = h.completion(doc, doc.positionAt(at));
+    expect(new Set(items.map((i) => i.kind))).toEqual(new Set([CompletionItemKind.EnumMember]));
+    for (const word of ["wall", "column", "door", "any", "mirror"])
+      expect(items.map((i) => i.label)).not.toContain(word);
+    expect(accept(doc, at, "bedside_table").fixed).toBe(src.replace("wall", "bedside_table"));
+  });
+
+  it("inserts a kind immediately before within without consuming the limit", () => {
+    const src = 'plan "P" { furniture bed at (0,0) size 900x1900 clear right 750 allow within 600 }';
+    const doc = TextDocument.create("file:///bed.arch", "arch", 1, src);
+    const { fixed, edit } = accept(doc, src.indexOf("within"), "bedside_table");
+    expect(edit.range.start).toEqual(edit.range.end);
+    expect(fixed).toBe(src.replace("within", "bedside_table within"));
   });
 
   it("keeps the fixture vocabulary OUT of a plan-scope completion", () => {

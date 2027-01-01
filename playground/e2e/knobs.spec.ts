@@ -101,7 +101,7 @@ test.describe("knobs", () => {
   }) => {
     await page.goto("/");
     await waitForPlan(page);
-    await expectPlanNamed(page, "Resizable Flat (knobs)");
+    await expectPlanNamed(page, "Resizable Flat (adjustable)");
     await expect(panel(page)).toBeVisible();
     await expect(knob(page, "LIVING")).toBeVisible();
     const tip = page.locator("#knobsTip");
@@ -122,7 +122,7 @@ test.describe("knobs", () => {
     await expect(page.locator("#knobsTip")).toBeHidden();
   });
 
-  test("on a phone the first tip names Knobs, the control on screen, and opening it shows the slider", async ({
+  test("on a phone the first tip names the panel, the control on screen, and opening it shows the slider", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -131,7 +131,7 @@ test.describe("knobs", () => {
     const tip = page.locator("#knobsTip");
     await expect(tip).toBeVisible();
     await expect(tip.locator(".knobs-tip-open")).toBeVisible();
-    await expect(tip.locator(".knobs-tip-open")).toHaveText("Open “Knobs” to change this plan.");
+    await expect(tip.locator(".knobs-tip-open")).toHaveText("Open “Change a number” to change this plan.");
     await expect(tip.locator(".knobs-tip-drag")).toBeHidden();
     await expect(panel(page)).not.toHaveAttribute("open", "");
     await panel(page).locator("summary").click();
@@ -315,7 +315,7 @@ test.describe("knobs", () => {
     await page.goto(`/${await shareHash(example("parametric"))}`);
     await waitForPlan(page);
     await expect(panel(page)).toBeVisible();
-    await expect(panel(page).locator("summary")).toHaveText("Knobs (6) · drag a number");
+    await expect(panel(page).locator("summary")).toHaveText("Change a number (6)");
     // A native range input, named by its label (the `let`'s trailing comment).
     await expect(page.getByRole("slider", { name: /unit width/ })).toHaveAttribute("data-knob", "W");
     await expect(knob(page, "COUNT")).toHaveAttribute("step", "1");
@@ -328,7 +328,7 @@ test.describe("knobs", () => {
     await page.goto(`/${await shareHash(src)}`);
     await waitForPlan(page);
     await expect(panel(page)).toBeVisible();
-    await expect(panel(page).locator("summary")).toHaveText("Knobs (3) · drag a number");
+    await expect(panel(page).locator("summary")).toHaveText("Change a number (3)");
     const width = await viewBoxWidth(page);
     const facts = await page.locator("#facts").innerText();
 
@@ -368,7 +368,7 @@ test.describe("knobs", () => {
     await page.goto(`/${await shareHash(src)}`);
     await waitForPlan(page);
     // Opened word for word, it is the example.
-    await expectPlanNamed(page, "Resizable Flat (knobs)");
+    await expectPlanNamed(page, "Resizable Flat (adjustable)");
     await expect(page.locator("#planName")).toHaveText("Resizable Flat");
     await knob(page, "DEPTH").fill("6000");
     await expectPlanNamed(page, { neutral: "Edited plan" });
@@ -402,7 +402,7 @@ test.describe("knobs", () => {
       // A first visit already opens on knob-flat (RM9.875): pick another plan first so this pick is a change.
       await pickPlan(page, "Laneway House");
       await waitForPlan(page);
-      await pickPlan(page, "Resizable Flat (knobs)");
+      await pickPlan(page, "Resizable Flat (adjustable)");
       expect(await draft(), "the picked plan is not saved yet").not.toBe(src);
       // Press the slider's right end and hold: the plan is drawn at that value, the knob not let go.
       const width = await viewBoxWidth(page);
@@ -483,7 +483,7 @@ test.describe("knobs", () => {
     const broken = src.replace("let LIVING = 4500", "let LIVING = 4500 +");
     await setEditorSource(page, broken);
     await expect(knob(page, "LIVING")).toBeDisabled();
-    await expect(panel(page).locator(".knobs-note")).toHaveText("Fix the source to use knobs");
+    await expect(panel(page).locator(".knobs-note")).toHaveText("Fix the source to change these numbers");
     await expect(page.locator(".cm-content")).toContainText("let LIVING = 4500 +");
     await setEditorSource(page, src);
     await expect(knob(page, "LIVING")).toBeEnabled();
@@ -603,6 +603,43 @@ test.describe("knobs: exact value and area readout", () => {
     for (const attr of ["min", "max", "step"] as const)
       await expect(num(page, "LIVING")).toHaveAttribute(attr, (await range(page, "LIVING").getAttribute(attr))!);
     await expect(num(page, "LIVING")).toHaveValue("4500");
+  });
+
+  // RM9.884: the value is on screen once, in the box that changes it, on the slider's own line.
+  for (const width of [1280, 390, 320]) {
+    test(`one number beside each slider at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await openFlat(page);
+      if (width <= 900) await panel(page).locator("summary").click();
+      for (const name of ["LIVING", "BEDROOM", "DEPTH"]) {
+        await expect(num(page, name)).toBeVisible();
+        const row = panel(page).locator(".knob", { has: range(page, name) });
+        await expect(row.locator(".knob-value")).toBeHidden();
+        const [slider, box] = [(await range(page, name).boundingBox())!, (await num(page, name).boundingBox())!];
+        expect(slider.width, `${name} slider`).toBeGreaterThan(100);
+        expect(box.x, `${name} box is right of the slider`).toBeGreaterThanOrEqual(slider.x + slider.width);
+        expect(Math.abs(box.y + box.height / 2 - slider.y - slider.height / 2), name).toBeLessThan(6);
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    });
+  }
+
+  // The box is the only place the number shows, so a cut digit would be a wrong number.
+  test("a five-digit value shows whole in its box", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 844 });
+    await openFlat(page);
+    const widths = await num(page, "LIVING").evaluate((el: HTMLInputElement) => {
+      const style = getComputedStyle(el);
+      const pen = document.createElement("canvas").getContext("2d")!;
+      pen.font = style.font;
+      return {
+        look: style.appearance,
+        text: pen.measureText("12300").width,
+        room: el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+      };
+    });
+    expect(widths.look, "no spin buttons, which would take a digit's room").toBe("textfield");
+    expect(widths.room).toBeGreaterThanOrEqual(widths.text);
   });
 
   test("typing 5000 gives the plan bytes dragging to 5000 gives", async ({ page, browser }) => {
@@ -750,14 +787,7 @@ test.describe("knobs: exact value and area readout", () => {
       loc.evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize));
     expect(await px(num(page, "LIVING"))).toBeGreaterThanOrEqual(16);
     // `.knob-name` is 10.5px on a desktop and reaches 12px only through the phone rules.
-    for (const sel of [
-      ".knob-text",
-      ".knob-name",
-      ".knob-value",
-      ".knob-unit",
-      ".knobs-delta-head",
-      ".knobs-delta li",
-    ]) {
+    for (const sel of [".knob-text", ".knob-name", ".knob-unit", ".knobs-delta-head", ".knobs-delta li"]) {
       const all = panel(page).locator(sel);
       expect(await all.count(), sel).toBeGreaterThan(0);
       for (let i = 0; i < (await all.count()); i++) {

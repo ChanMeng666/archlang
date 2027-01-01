@@ -130,7 +130,7 @@ interface Stop {
 /** A storey the climb of `v` passes: `v` is drawn on the storey it starts from. */
 interface Passed extends Stop {
   level: number;
-  climb: PassingClimb;
+  climb: PassingClimb & { run: RStair };
 }
 
 /** The context of storey `level` in this run, or `null` for none. Another storey's is made once a run; what it

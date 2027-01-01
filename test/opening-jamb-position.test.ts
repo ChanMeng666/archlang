@@ -63,16 +63,24 @@ it("keeps near-jamb diagnostics within bounded work", () => {
   expect(JSON.stringify(result.diagnostics).length).toBeLessThan(1000);
 });
 
-it.each(["start", "end", "face start", "face end", "face a.top", "face.top", "face face.top"])(
-  "round-trips the expression and the measured origin %s across line breaks",
-  (origin) => {
-    const src = source(`to + jamb from ${origin}\n to\n jamb`);
-    expect(parse(src).diagnostics).toEqual([]);
-    const printed = format(src);
-    expect(printed).toContain(`at to + jamb from ${origin} to jamb width 800`);
-    expect(parse(printed).diagnostics).toEqual([]);
-  },
-);
+it.each([
+  "start",
+  "end",
+  "face start",
+  "face end",
+  "face a.top",
+  "face.top",
+  "face face.top",
+  "sky.start",
+  "sky.end",
+  "face.end",
+])("round-trips the expression and the measured origin %s across line breaks", (origin) => {
+  const src = source(`to + jamb from ${origin}\n to\n jamb`);
+  expect(parse(src).diagnostics).toEqual([]);
+  const printed = format(src);
+  expect(printed).toContain(`at to + jamb from ${origin} to jamb width 800`);
+  expect(parse(printed).diagnostics).toEqual([]);
+});
 
 it.each([
   "center",
@@ -82,7 +90,7 @@ it.each([
   "axis.2",
   "corner a.top",
   "600 from start to jamb",
-  "600 from sky.start",
+  "600 from sky.middle",
   "600 from face sky.end",
 ])("does not extend %s with to jamb", (pos) => {
   expect(parse(source(`${pos} to jamb`)).diagnostics).toContainEqual(expect.objectContaining({ code: "E_PARSE" }));
@@ -90,6 +98,8 @@ it.each([
 
 it.each([
   ["600 from face end", "to"],
+  ["600 from sky.start", "to"],
+  ["600 from sky.end to", "jamb"],
   ["600 from start to", "jamb"],
   ["600 from face a.top to", "jamb"],
 ])("points at the missing word after %s", (pos, word) => {
@@ -97,4 +107,18 @@ it.each([
   const d = parse(src).diagnostics[0]!;
   expect(d.message).toContain(`"${word}"`);
   expect(d.span?.start).toBe(src.indexOf("width"));
+});
+
+it("distinguishes missing and competing supports from a missing perpendicular face", () => {
+  const read = (bodies: string) =>
+    compile(`plan "P" {
+    room id=a at (0,0) size 4000x3000
+    wall exterior thickness 200 { (0,0) (0,3000) }
+    ${bodies}
+    window on a.top at 900 from face start to jamb width 800
+  }`).diagnostics.find((d) => d.code === "E_OPENING_DATUM")?.message;
+  const top = "wall exterior thickness 200 { (0,0) (4000,0) }";
+  expect(read(top.replace("(0,0)", "(500,0)"))).toContain("No wall continues");
+  expect(read(top + " wall exterior thickness 200 { (0,0) (500,0) }")).toContain("Several walls continue");
+  expect(read(top)).toBeUndefined();
 });

@@ -78,7 +78,7 @@ export interface RoomSummary {
    * is exact (each arc's circular segment, in closed form). Append-only.
    */
   floor_arcs?: FloorArcSummary[];
-  /** Ids of rooms whose edges touch this one (within the adjacency tolerance). */
+  /** Ids of rooms sharing a positive length of boundary with this one within the adjacency tolerance. */
   adjacent: string[];
   /**
    * Present only when {@link adjacent} was not measured. `budget` means the storey's step budget

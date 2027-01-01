@@ -143,7 +143,9 @@ const remodel = (statement: string) => `plan "Remodel" {
   ${statement}
 }`;
 
-it("never suggests a second prefix after a door moves off a demolished wall", async () => {
+// Until 2027-01-01 an element took one prefix, so an occupied one got no example. It takes four now
+// (owner's decision, ADR 0041): the example is offered until they are used up, never for a code twice.
+it("suggests a second prefix after a door moves off a demolished wall, and taking it is enough", async () => {
   const input = remodel("door at (500,0) width 1600");
   const plain = await runArch(["lint", "-"], { input });
   expect(plain.status).toBe(0);
@@ -155,16 +157,29 @@ it("never suggests a second prefix after a door moves off a demolished wall", as
   expect(r.status).toBe(2);
   expect(r.stderr).toContain("warning[W_LEAF_TOO_WIDE] (expected)");
   expect(r.stderr).toContain("warning[W_OPENING_LONGER_THAN_WALL]:");
-  expect(tips(r.stderr)).toEqual([]);
+  const [next, ...others] = tips(r.stderr);
+  expect(others).toEqual([]);
+  expect(next).toBe('expect W_OPENING_LONGER_THAN_WALL reason "Explain why"');
+  const both = await runArch(["lint", "-", "--strict"], { input: marked.replace("door at", `${next} door at`) });
+  expect(both.stderr).toContain("warning[W_OPENING_LONGER_THAN_WALL] (expected)");
+  expect(both.status, both.stderr).toBe(0);
+  expect(tips(both.stderr)).toEqual([]);
+
+  const full = ["W_LEAF_TOO_WIDE", "W_POCKET_RUN", "W_DOOR_CLEARANCE", "W_DOOR_NEAR_CORNER"];
+  const taken = full.map((c) => `expect ${c} reason "x"`).join(" ");
+  const none = await runArch(["lint", "-"], { input: input.replace("door at", `${taken} door at`) });
+  expect(none.stderr).toContain("warning[W_OPENING_LONGER_THAN_WALL]:");
+  expect(tips(none.stderr)).toEqual([]);
 });
 
-it.each(["window", "opening"])("a missed prefix still occupies the re-hosted %s", async (kind) => {
+// Changed with the owner's decision of 2027-01-01 (ADR 0041): one prefix used to leave no room for a second.
+it.each(["window", "opening"])("a missed prefix on the re-hosted %s leaves room for another", async (kind) => {
   const input = remodel(`expect W_OPENING_AT_JUNCTION reason "Old junction" ${kind} at (500,0) width 1600`);
   const r = await runArch(["lint", "-"], { input });
   expect(r.status).toBe(0);
   expect(r.stderr).toContain("warning[W_EXPECT_UNFULFILLED]:");
   expect(r.stderr).toContain("warning[W_OPENING_LONGER_THAN_WALL]:");
-  expect(tips(r.stderr)).toEqual([]);
+  expect(tips(r.stderr)).toEqual(['expect W_OPENING_LONGER_THAN_WALL reason "Explain why"']);
 });
 
 it("keeps the prefix on the standing wall that takes the door, even with a gap at each end", async () => {
@@ -212,14 +227,15 @@ it.each([
   expect(tips(r.stderr)).toEqual([]);
 });
 
-it("respects an existing prefix even when its own warning is outside the display filter", async () => {
+// Changed with the owner's decision of 2027-01-01 (ADR 0041): one prefix used to leave no room for a second.
+it("offers a line beside an existing prefix whose own warning is outside the display filter", async () => {
   const input = single.replace(code, "W_ALIAS_MATCH");
   const r = await runArch(["lint", "-", "--code", code], { input });
   expect(r.status).toBe(0);
   expect(r.stderr).toContain("W_EXPECT_UNFULFILLED");
   expect(r.stderr).not.toContain("warning[W_EXPECT_UNFULFILLED]");
   expect(r.stderr).toContain("warning[W_ROOM_TOO_SMALL]");
-  expect(tips(r.stderr)).toEqual([]);
+  expect(tips(r.stderr)).toEqual([`expect ${code} reason "Explain why"`]);
 });
 
 it("offers one complete line for the first eligible warning and accepts it verbatim", async () => {

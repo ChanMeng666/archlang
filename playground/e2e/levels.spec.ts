@@ -57,7 +57,8 @@ function townhouseFacts(level: number): string {
   expect(t.rooms).toBe(4);
   const name = rooms.find((r) => r.uses.includes("hall"))!.label;
   expect(name).toBe(level === 1 ? "Hall" : "Landing");
-  return `${lines} lines of ArchLang → 3 rooms · 1 other space (${name}) · total floor area ${t.net_floor_area_m2} m² inside the walls · level ${level}`;
+  const why = level === 1 ? "halls are not counted as rooms" : "Landing is a hall, so it is not counted as a room";
+  return `${lines} lines of ArchLang → 3 rooms · 1 other space (${name}) · total floor area ${t.net_floor_area_m2} m² inside the walls · level ${level} · ${why}`;
 }
 
 /** The storey buttons, in strip order. */
@@ -369,6 +370,8 @@ test.describe("storey switcher", () => {
     expect((await downloadAs(page, "svg")).suggestedFilename()).toBe("floorplan.L1.svg");
 
     await levelButtons(page).nth(2).click();
+    // A download is the drawing on screen: L3's, once it has landed.
+    await expect(levelButtons(page).nth(2)).toHaveAttribute("aria-pressed", "true");
     // `<stem>.L<n>.<ext>` — the same scheme `arch compile -o floorplan.svg` writes.
     expect((await downloadAs(page, "svg")).suggestedFilename()).toBe("floorplan.L3.svg");
   });

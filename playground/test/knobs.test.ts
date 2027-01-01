@@ -11,7 +11,7 @@ const plan = (body: string, grid = "grid 50") => `plan "K" {\n  units mm\n  ${gr
 suite("extractKnobs", () => {
   it("replays the documented count and short length on a 100 mm grid", () => {
     const doc = readFileSync(new URL("../../docs/whats-new.md", import.meta.url), "utf8");
-    const section = doc.split("## Playground knobs")[1]!;
+    const section = doc.split("## Playground sliders")[1]!;
     expect(section).toContain("1.25 grid steps");
     expect(knobRange("D", 124, "", 100)).toBeNull();
     expect(knobRange("D", 125, "", 100)).toEqual({ min: 25, max: 225, step: 100, count: false });

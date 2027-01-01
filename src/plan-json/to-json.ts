@@ -157,6 +157,29 @@ function relationTravels(e: RDoor | RWindow | ROpening): boolean {
   return e._relation.at === undefined || !/^axis\s/.test(e._relation.at);
 }
 
+/** A point on a second wall of the same category may come back on a different segment. */
+function losesSegment(grid: WallGrid, e: RDoor | RWindow | ROpening, category: string): boolean {
+  const back = grid.hostInfo(e._written ?? e.at, category).host;
+  return back?.wallId !== e.host?.wallId || back?.index !== e.host?.index;
+}
+
+/** Keep a relational gap only if its anchor will still cut this wall.
+ * Walk the three placement passes once, so a point fallback can itself
+ * be checked before the next reference. The host loss is reported by rehosted. */
+function lostAnchors(ir: ResolvedPlan, passes: (RDoor[] | RWindow[] | ROpening[])[]): Set<string> {
+  const lost = new Set<string>();
+  let grid: WallGrid | undefined;
+  for (const cuts of passes) {
+    for (const e of cuts) {
+      if (!e._jambAnchor || !e.host || e._instance !== undefined) continue;
+      if (relationTravels(e) && !(e._jamb?.opening && lost.has(e._jamb.opening))) continue;
+      grid ??= new WallGrid([...drawnView(ir).walls]);
+      if (losesSegment(grid, e, e.host.category)) lost.add(e.id);
+    }
+  }
+  return lost;
+}
+
 /**
  * Openings that would move to another wall or be rejected on import. The document writes an
  * opening's point and its wall's category. If the category names a demolished wall by id, the
@@ -182,11 +205,10 @@ function rehosted(storey: ResolvedPlan, carried: boolean, registry: Registry): s
       if (e.kind === "opening" && e._derived) continue;
       const id = prefix + e.id;
       grid ??= new WallGrid(among);
-      const point = e._written ?? e.at;
       if (!e.host) {
         // An unsatisfied pin leaves no category to emit. Even an off-wall point
         // can gain a nearest segment while keeping its warning.
-        if (grid.hostInfo(point).host) out.push(id);
+        if (grid.hostInfo(e._written ?? e.at).host) out.push(id);
         continue;
       }
       const standing = after.get(id);
@@ -198,9 +220,7 @@ function rehosted(storey: ResolvedPlan, carried: boolean, registry: Registry): s
         standing !== undefined &&
         standing.wallId !== prefix + e.host.wallId &&
         (says === e.host.wallId || e.host.wallId.endsWith(`.${says}`));
-      const back = grid.hostInfo(point, says).host;
-      if (namesDemolished || says !== category || back?.wallId !== e.host.wallId || back?.index !== e.host.index)
-        out.push(id);
+      if (namesDemolished || says !== category || losesSegment(grid, e, says)) out.push(id);
     }
   };
   if (carried)
@@ -346,6 +366,7 @@ export function resolvedToJson(
   // Doors, windows and cased openings in a single array **in source order** — they
   // share render layers, so preserving their interleaving keeps draw order stable.
   // An opening an `open between` clause derived is exported as the clause, never as a row.
+  let lost: Set<string> | undefined;
   const openings: OpeningJson[] = ir.elements
     .filter(
       (e): e is RDoor | RWindow | ROpening =>
@@ -353,7 +374,9 @@ export function resolvedToJson(
     )
     .map((e) => {
       const base: OpeningJson = { kind: e.kind, id: e.id, ...(e._written ?? e.at), width: e.width };
-      if (relationTravels(e)) base.relation = relationJson(e._relation!);
+      const anchor = e._jamb?.opening;
+      if (anchor && relationTravels(e)) lost ??= lostAnchors(ir, [doorEls, windowEls, openingEls]);
+      if (relationTravels(e) && !(anchor && lost?.has(anchor))) base.relation = relationJson(e._relation!);
       else if (e.host?.category !== undefined) base.wall = e.host.category;
       if (e.kind === "door") {
         // A door's clauses are emitted only when its KIND accepts them, because
@@ -697,7 +720,7 @@ function droppedFromStorey(
       annotation: "expect",
       text: "expect",
       count: predicted.length,
-      ids: predicted.map(({ element }) => element.id),
+      ids: [...new Set(predicted.map(({ element }) => element.id))],
       ...on,
     });
   // The walls and elements `resolvedToJson` lists, a demolished wall among them.

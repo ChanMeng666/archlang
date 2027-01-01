@@ -32,6 +32,11 @@ Coordination, for every platform:
 - **Lanes never edit the same files.** The handoff's lane table (`docs/plans/product-roadmap/handoff.md`
   §2) names the files each lane owns. A cross-lane change that happens anyway: whichever merges first
   stands and the other syncs (owner ruling RM-D194).
+- **Reserve the full CI prefixes.** Code PRs from this repository's `train/`, `release/` and
+  `integration/` branches run every platform. The coordinator uses `integration/<name>` for batches of
+  reviewed changes. Under [law 3 of Merging a PR](commands.md#merging-a-pr), the merged `integration/`
+  head needs its own `reviewed <full sha>` on the batch PR. Member reviews do not count.
+  Keep ordinary branches off all three prefixes. Forks get ordinary PR coverage.
 - **Same pin protocol for every author.** A Codex- or Grok-authored PR gets the same fresh-context Claude
   review and `reviewed <full sha>` pin as any other (§ Merging); the author never merges.
 - **Push before the session ends.** A cloud VM is reclaimed; unpushed work is lost. Report state in the
@@ -163,7 +168,7 @@ Advisory (the session keeps them itself; the hooks enforced them on the owner's 
 
 - A cloud session may prepare the release PR: target version from npm and tags (never a doc),
   `npm run release:prepare -- <version>` on a `release/<version>` branch (versions, changelog sections,
-  generated files; the `release/` prefix makes the PR run every leg), `check:quick`.
+  generated files), then `check:quick`. The full CI prefixes are listed under Lanes.
   The preparing session stops at "ready to release vX.Y.Z"; only the coordinator merges it.
 - The owner's yes is standing (RM-D470, their words below); only the coordinator uses it, for one release at
   a time. What it leaves out stands in the ruling: a major version, a package's first publish, any loosened
@@ -172,14 +177,21 @@ Advisory (the session keeps them itself; the hooks enforced them on the owner's 
   --yes "<the owner's words>"` (`scripts/release-ship.mjs`). It merges the release PR directly (never
   through the train), waits until the merge commit's `ci.yml` push run is green (proven, about a minute
   after a `release/` PR, or full), creates the `v<version>` tag on that commit over REST, watches
-  `release.yml` and `publish-openvsx.yml`, which the tag starts as the owner, and reads every channel
-  back. With approval in force, fix the cause of a failed run, rerun its failed jobs and continue with
-  the same command. It never publishes from another commit. The owner's words, the same in both places:
+  `release.yml` and `publish-openvsx.yml`, which the tag starts as the owner. A failed `release.yml`
+  stops the command immediately. If only the store run fails, it still reads back every channel,
+  checks approval before publishing to ClawHub and fetches the OpenAI ZIP. It then exits with status 1,
+  listing missing channels and the failed run's link. A timeout includes the last run link seen.
+  If no run appeared, check why the workflow did not start. While approval stands, fix the cause,
+  retry failed jobs with the reported `gh run rerun <id> --failed` and resume with the same
+  `release:ship` command. A fresh download replaces only the version's ZIP in `--out`.
+  It never publishes from another commit. The owner's words, the same in both places:
   "以后发版不要再问我要同意，我授权一直同意".
 - A withdrawal before tagging stops the release. After tagging, it cannot undo the tag or stop the
-  registry workflows already started. On a held release, leave failed jobs stopped. When the runs
-  succeed, `release:ship` finishes read-back and ZIP instructions and reports the hold. Wait for the
-  owner's renewed approval before retrying jobs, publishing to ClawHub or uploading the OpenAI ZIP.
+  registry workflows already started. On a held release, leave failed jobs stopped. If `release.yml`
+  succeeds, `release:ship` finishes read-back and fetches the ZIP even if a store run fails. It reports
+  the hold without a retry command. It rechecks approval before giving retry or upload instructions.
+  Wait for the owner's renewed approval before retrying jobs,
+  publishing to ClawHub or uploading the OpenAI ZIP.
 - The OpenAI directory (upload, Submit with its attestations, Publish) is standing-delegated for every
   release (RM-D391): whichever agent has the owner's signed-in browser does it, without asking.
 - There is deliberately no tag ruleset. `scripts/release-guard.sh` publishes only a tag that equals

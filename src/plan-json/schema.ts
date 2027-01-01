@@ -21,6 +21,7 @@ import {
   USE_KINDS,
   VERTICAL_DIRS,
 } from "../ast.js";
+import { ALLOW_KEPT_WORDS, ALLOW_NO_KIND_WORDS } from "../clause-order.js";
 import { TURNS } from "../furniture-facing.js";
 import { FLOOR_MATERIALS } from "../hatches.js";
 import {
@@ -75,6 +76,26 @@ const WALL_POINT_SCHEMA = /* @__PURE__ */ pure(() => ({
   },
 }));
 
+/** Keep the exported schema description a literal type when joining the compiler's word lists. */
+type WordList<T extends readonly string[]> = T extends readonly [
+  infer Head extends string,
+  ...infer Tail extends string[],
+]
+  ? Tail extends []
+    ? Head
+    : `${Head}, ${WordList<Tail>}`
+  : "";
+
+/** Plan JSON v1 accepts a string. Document the compiler's exclusions without closing the custom vocabulary. */
+const ALLOW_KIND = /* @__PURE__ */ pure(() => {
+  const words = [...ALLOW_NO_KIND_WORDS, ...ALLOW_KEPT_WORDS] as const;
+  const reserved = words.join(", ") as WordList<typeof words>;
+  return {
+    type: "string",
+    description: `A furniture kind such as bedside_table or chair, matched by family. You can use your own kind. The compiler rejects ${reserved}.`,
+  } as const;
+});
+
 /** What may stand in a clear zone along a side. */
 const SIDE_ALLOW = {
   type: "array",
@@ -83,7 +104,7 @@ const SIDE_ALLOW = {
     additionalProperties: false,
     required: ["kind"],
     properties: {
-      kind: { type: "string", description: "A furniture kind, matched by family." },
+      kind: ALLOW_KIND,
       within: {
         type: "number",
         exclusiveMinimum: 0,
@@ -426,7 +447,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
               at: {
                 type: "string",
                 description:
-                  'Position along the wall: a percentage ("40%"), millimetres ("1200"), "center" or an offset such as "600 from face end to jamb".',
+                  'Position along the wall: a percentage ("40%"), millimetres ("1200"), "center" or an offset such as "600 from face end to jamb" or "400 from sky.start to jamb".',
               },
             },
           },
@@ -434,7 +455,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             type: "object",
             additionalProperties: false,
             description:
-              "Relational placement (ADR 0028 §5), alternative to x/y on input: `between` two rooms (the wall on their shared edge) or `edge` (`<room>.top|bottom|left|right`, the exterior wall on it), at `at` (`center`, `<mm> from start|end|<room>.<edge>`, `<mm> from [face] start|end|<room>.<edge> to jamb`, `axis <label>`; a window on an edge may leave it out).",
+              "Relational placement (ADR 0028 §5), alternative to x/y on input: `between` two rooms (the wall on their shared edge) or `edge` (`<room>.top|bottom|left|right`, the exterior wall on it), at `at` (`center`, `<mm> from start|end|<room>.<edge>`, `<mm> from [face] start|end|<room>.<edge> to jamb`, `<mm> from <opening-id>.start|end to jamb`, `axis <label>`; a window on an edge may leave it out).",
             properties: {
               between: {
                 type: "array",
@@ -612,7 +633,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
                   type: "object",
                   additionalProperties: false,
                   required: ["kind"],
-                  properties: { kind: { type: "string", description: "A furniture kind, matched by family." } },
+                  properties: { kind: ALLOW_KIND },
                 },
               },
               sides: SIDE_ALLOW,

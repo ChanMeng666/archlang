@@ -21,7 +21,7 @@ import {
 // the editor's requests: the page fetches it with edit mode, before the editor's first request.
 import { lint, LINT_URL } from "./lint-core.js";
 // A plan that imports reads the bundled library modules (libs.ts, card SR8.2), as its render did.
-import { preparePlan, worldFor } from "./lib-world.js";
+import { withPlan, worldFor } from "./lib-world.js";
 import { OPENING_FAILED } from "./opening-reader.js";
 import { isolateHistory } from "@codemirror/commands";
 import { forceLinting } from "@codemirror/lint";
@@ -338,10 +338,8 @@ export function mountEditMode(ctx: EditCtx): EditMode {
     return { suggestions, incomplete };
   }
   async function suggestionsReady(src: string) {
-    await preparePlan(src);
-    if (src !== currentSource()) return;
     try {
-      return suggestionsFor(src);
+      return await withPlan(src, () => (src === currentSource() ? suggestionsFor(src) : undefined));
     } catch (err) {
       if (err !== OPENING_FAILED) throw err;
       flash(OPENING_FAILED.message);
@@ -390,23 +388,24 @@ export function mountEditMode(ctx: EditCtx): EditMode {
   let request = 0;
   async function refreshIntent(src: string) {
     const mine = ++request;
-    const ready = preparePlan(src);
-    if (ready) {
-      if (needsBrief) intentSrc.value = "";
-      if (checked) intentOutput.textContent = "Loading plan measurements…";
-      await ready;
-      if (mine !== request || src !== currentSource()) return;
-    }
     try {
-      if (needsBrief) {
-        intentSrc.value = briefFor(src);
-        needsBrief = false;
+      const pending = withPlan(src, () => {
+        if (mine !== request || src !== currentSource()) return;
+        if (needsBrief) {
+          intentSrc.value = briefFor(src);
+          needsBrief = false;
+        }
+        if (checked) renderIntent(intentOutput, src, intentSrc.value);
+        else intentOutput.textContent = "";
+      });
+      if (pending) {
+        if (needsBrief) intentSrc.value = "";
+        if (checked) intentOutput.textContent = "Loading plan measurements…";
+        await pending;
       }
-      if (checked) renderIntent(intentOutput, src, intentSrc.value);
-      else intentOutput.textContent = "";
     } catch (err) {
       if (err !== OPENING_FAILED) throw err;
-      intentOutput.textContent = OPENING_FAILED.message;
+      if (mine === request && src === currentSource()) intentOutput.textContent = OPENING_FAILED.message;
     }
   }
   intentSrc.addEventListener("input", () => {

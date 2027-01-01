@@ -80,13 +80,13 @@ matter — run it yourself for the full object):
 |-------|---------|
 | `caption` | one deterministic sentence summarising the whole plan (room count, total area, the rooms and their areas, door/window counts, entrance) — **always present**, composed only from the fields above so it never diverges from them. On two or more storeys it leads with the building's level count, rooms and `totals.floor_area_all_levels_m2`, then the storey's own figures under its level ([Levels](#levels--one-storeys-facts-at-a-time-v121)) |
 | `bbox` | overall extent on wall **centerlines** — the coordinate space the source is written in (room `at`/`size`, wall points), so this is the number to compute *with* |
-| `bbox_outer` | Overall extent of room rectangles and **outer wall faces**. Use this figure to quote the building's size. The outer width of `examples/materials.arch` is 16,215 mm. Where two straight wall ends form a mitre or bevel, the measurement follows the drawn corner. Straight ends that nothing meets stop at their last point. Oblique bends within one wall and curved ends (measured without caps) can differ from the drawn outline. At T joints, junctions of three or more ends, in-line walls and walls too short for a mitre, the square caps match the drawing but can differ from `dims auto`. |
+| `bbox_outer` | Overall extent of room rectangles and **outer wall faces**. Use this figure to quote the building's size. The outer width of `examples/materials.arch` is 16,215 mm. Where two straight wall ends form a mitre or bevel, the measurement follows the drawn corner. Straight ends that nothing meets stop at their last point. Oblique bends within one wall and curved ends (measured without caps) can differ from the drawn outline. A thickness change along a shared measured face stops at the written joint. At T joints, junctions of three or more ends, in-line centreline walls and walls too short for a mitre, the square caps match the drawing but can differ from `dims auto`. |
 | `rooms[].uses` | the room's [`uses` tags](language-reference.md#room) (or the inferred kind when none were authored) |
 | `rooms[].area_m2` | floor area in m², rounded to 2 dp — `w × h` for a rectangle, the exact **shoelace** area of the ring for a [polygon room](language-reference.md#polygonal-rooms-v123). A room is drawn on wall **centrelines**, so this runs to the middle of every wall round it |
-| `rooms[].net_area_m2` | **net internal** area in m², rounded to 2 dp: the floor no wall stands on — the room's own shape less every part of it a wall's band covers, each band as the drawing draws it (faces, an end that nothing meets flush at its last point and a square cap at any other, mitred joints and corners of two straight walls, true arcs; openings not cut). A wall on the edge takes half of itself, a wall standing on the floor takes what it stands on. Always `<= area_m2`, and equal to it when no wall touches the room. Computed exactly in closed form, or **absent** when it cannot be, or when the storey has spent its net-area total (a count per storey, rooms in element order; then `totals.net_floor_area_m2` is absent too). This is the figure to quote as a room's floor area (rule: [ADR 0027](adr/0027-net-internal-area.md)) |
+| `rooms[].net_area_m2` | **net internal** area in m², rounded to 2 dp: the floor no wall stands on — the room's own shape less every part of it a wall's band covers, each band as the drawing draws it (faces, free ends and straight measured thickness changes flush at the written point, square caps at other junctions, mitred joints and corners of two straight walls, true arcs; openings not cut). A wall on the edge takes half of itself, a wall standing on the floor takes what it stands on. Always `<= area_m2`, and equal to it when no wall touches the room. Computed exactly in closed form, or **absent** when it cannot be, or when the storey has spent its net-area total (a count per storey, rooms in element order; then `totals.net_floor_area_m2` is absent too). This is the figure to quote as a room's floor area (rule: [ADR 0027](adr/0027-net-internal-area.md)) |
 | `rooms[].floor_polygon` | the room's floor as a closed ring: a rectangle's four corners, or the polygon's own vertices. This — not `bbox` — is the room's shape |
 | `rooms[].bbox` | the room's **vertex extent**. For a polygon room it is the box the ring fits in, which is bigger than the floor |
-| `rooms[].adjacent` | ids of rooms whose walls touch this one within tolerance (a shared corner alone doesn't count) |
+| `rooms[].adjacent` | ids of rooms sharing a length of boundary within tolerance (a point alone does not count) |
 | `rooms[].adjacent_omitted` | **Present only when the room's adjacency list could not be completed.** `"budget"` means the next measurement would exceed the storey's 5,000,000 steps (about 94 overlapping round rooms reach this limit). `"plan-budget"` means it would exceed the 20,000,000 steps shared across all storeys. In either case, `adjacent: []` leaves adjacency unknown. `describe()` measures storeys lowest first and rooms in element order. The top-level summary reuses the lowest storey's lists. `--level` filters the result without resetting either budget. |
 | `doors[].instance` / `windows[].instance` / `openings[].instance` | the name of the [placed instance](#instances--the-composition-as-facts-v122) that created the element, including the full path for a nested placement (such as `east.inner`). Absent on a plan-level element, even if its wall belongs to an instance. |
 | `doors[].between` / `openings[].between` | the one or two spaces the connector joins. The [access graph](#the-access-graph) distinguishes the outside from a room whose id is `exterior`. On a wall at least twice as thick as the contact tolerance (400 mm by default), the centre and jamb probes read the floor 1 mm past each face. On thinner walls they stand one wall thickness from the centreline. On a thick wall, if the centre misses the floor on one side but the clear span covers just one room there, that room counts if the opening centre touches its edge within the original tolerance. See [how ties are resolved](#the-access-graph) |
@@ -214,13 +214,23 @@ rooms either side of one curve cut it at the same canonical vertices; where one 
 vertex the other lacks (a curve split at an arbitrary point), they can overlap by up to that
 sagitta along it, and the room-overlap check holds such a pair to it.
 
-**One reported fact a curve legitimately lacks.** `adjacent` means "shares a boundary
-**run**", and has always excluded a shared corner. A circle meets a straight wall at a
-single point, so a circular room reports no adjacent rooms even when it is tangent to one.
-Its connectivity comes from its doors instead: a door at the tangent point belongs to both
-rooms, appears in `describe().doors[].between`, and carries reachability — which is how the
-aquarium's rotunda is reached from its entrance. Do not read the empty `adjacent` as a
-missing measurement; adjacency-by-tangency would be an invented semantic (ADR 0005).
+**Where curves meet.** Two rooms are `adjacent` when they share a length of boundary
+within the adjacency tolerance. Overlapping floor areas alone do not qualify.
+A `circle` and a ring drawn with two semicircles follow the same rule. Two arcs
+must overlap in angle beyond the uncertainty in their endpoints. The distance
+between their centres plus the difference in their radii must fit within the
+tolerance. This allows for a centre that shifts when an author rounds a vertex.
+An internal or external tangency alone does not count.
+
+A polygon can trace the curve with two or more consecutive inscribed chords.
+Each chord must span at most 7.5° and its midpoint must lie inside the rim by
+a measurable distance within tolerance. A straight tangent, even one split
+into several edges, does not follow the rim.
+
+A door at a tangent point can still connect the rooms. It appears in
+`describe().doors[].between` and carries reachability, as it does for the
+aquarium's rotunda (ADR 0005). When an intent check could not measure point
+contact, its prompt leaves the door position for the author to check.
 
 ## The sheet
 
@@ -346,11 +356,29 @@ exceeds the contact tolerance and ends in half a millimetre, a room edge up to
 that next whole millimetre counts as touching. This applies across the wall.
 It does not extend the ends of the opening or close a 1 mm gap.
 
-This only accounts for rounding a half millimetre up. Moving a wall can
-still change which room gets a window when its coordinates round separately.
-For example, a `16in` wall is 406 mm thick. At `x = 0`, an edge at `8in` is
-203 mm away and touches the face. At `x = 8ft`, an edge at `8ft8in` is
-2642 − 2438 = 204 mm away. The window does not count towards that room.
+When a room edge meets a wall's face in the lengths as written, the analysis
+counts it as touching, however those lengths rounded. For example, a `16in` wall
+at `x = 8ft` ends at `8ft8in`. Rounded, that room edge is 2642 − 2438 = 204 mm
+from the centreline and half the wall is 203 mm, but the window counts towards
+the room. An edge written at `8ft8.0625in` is a sixteenth of an inch away and
+does not touch. Sums, `let`s, component parameters, loops and imports are
+followed. The drawing, `bbox` and areas keep the rounded millimetres.
+
+Only rounding is corrected. Where a condition gives one answer for the rounded
+lengths and another for the written ones, the room and wall are read as drawn.
+An edge drawn further from the face than half the wall's thickness is also read
+as drawn. If the written lengths give a storey another number of rooms or of wall
+segments, that whole storey is read as drawn. The comparison is bounded work: a
+plan past its step budget is read as drawn.
+
+This needs feet and inches in the source. A plan written in millimetres, or
+converted to them by `fmt` or Plan JSON, is read as drawn, so the same 1 mm is a
+gap. So is a room polygon with an `arc` edge, and an edge shared with another
+room. These also use the rounded lengths: the opening schedule on the sheet,
+`flush`, a fixture's derived rotation, the side a door's swing takes from its
+rooms, the language server's diagnostics, the 3D model and the
+`--overlay circulation` drawing. The overlay can therefore leave out part of a
+walk that `describe().circulation` reports for the same plan.
 
 **After demolition.** Even for a thick `status demolish` wall, the access graph
 samples one former wall thickness from its centreline on both sides. Two different
@@ -1596,8 +1624,8 @@ The definitions:
   from the last point back to the first. A two-point arc has no such return.
 - **`length_face_mm`** is the length of the outline of the storey's wall solid. The solid is the
   union of every wall's band, the band net area uses (ADR 0027): the centreline ± half the
-  thickness, an end that nothing meets flush at its last point, a square cap half a thickness past
-  any other, a mitre at each joint of one run and
+  thickness, free ends and straight measured thickness changes flush at the written point,
+  square caps at other junctions, a mitre at each joint of one run and
   where exactly two straight wall ends meet, true arcs on a curved run, before any opening is cut. So both faces of a wall count, an exposed end
   cap counts, and any stretch of face that lies inside another wall's solid does not: a partition
   that ends in an exterior wall stops at that wall's inner face, and two separate walls meeting at
@@ -2472,7 +2500,7 @@ rows above. The main sections are listed below.
 | Part | Meaning |
 |------|---------|
 | `lets` | the bound names whose binding changed (a `let` anywhere, a `for` variable's range, the argument a component parameter is given), and those whose binding reads one (`reads`); `before`/`after` are the `let`'s text as written when there is one. A step of a chain quotes that text only while the two together have at most 160 characters; past that it says `changed; its text is in lets`. One that only reads changed names is quoted while those names have at most 160 characters; past that it says `reads changed names; they are in lets` |
-| `changed[]` | every element that changed: rooms, openings and walls as `diffPlans` classifies them (`moved`, `resized`, `reshaped`, `rehosted`, `rethickened`, `relabeled`, `added`, `removed`); other kinds, and doors, windows and cased openings whose centres or jambs moved on the same wall, from their resolved position (`moved`, `resized`, `changed`). Reversing a wall can change the hinge, swing or overhead projection side even when the jambs stay put. A vertical-lift garage door has no such projection and stays put. A moved or resized room whose label also changed ends with `; relabeled "Studio"`. Rooms follow the pairs in `diffPlans`, including a unique label when an automatic id shifts. A wall from `walls from rooms` whose rooms were renamed pairs by its centreline, and an unnamed `open between` by the two rooms it joins, else by its place. Walls with no `id=` pair by their line when one was added or taken away and all the others stand where they stood. Doors, windows and cased openings with no written id pair as `id_deltas` says (below). Furniture with no written id pairs by its statement and then its geometry (see the limits below). A piece's `mirror`, `clear` and `facing`, the end a stair, lift or escalator is entered by, a written `sill` or `head` and a `show route` count as changes, also where the figure or the turn comes out the same, and the row says which when nothing else changed (`mirrored`, `clear front 600 mm → 1500 mm`, `entry bottom → top`, `sill written (900 mm)`). Coordinate differences below 0.000001 mm on each axis count as zero for paired elements. A door that slides as it widens gives both changes in its `resized` row. On the same wall between the same spaces, switching from `on w at 2000` to `on a.top at center` gives `changed` with “placement rule changed” and still fails a lock. A different wall or different joined spaces counts as `rehosted` when the width stays the same. `show route <kind>` is one statement of the plan, and every route of that kind gets a row (`now shown`). A piece that is `facing` an element whose id is renamed gets a row too (`facing t1 → t2`), and fails its lock. Roofs and roof windows pair by their geometry, so one written ahead of the others is the only row. `id` is the after side's, and a `removed` row's is the before side's |
+| `changed[]` | every element that changed: rooms, openings and walls as `diffPlans` classifies them (`moved`, `resized`, `reshaped`, `rehosted`, `rethickened`, `relabeled`, `added`, `removed`); other kinds, and doors, windows and cased openings whose centres or jambs moved on the same wall, from their resolved position (`moved`, `resized`, `changed`). Reversing a wall can change the hinge, swing or overhead projection side even when the jambs stay put. A vertical-lift garage door has no such projection and stays put. A moved or resized room whose label also changed ends with `; relabeled "Studio"`. Rooms follow the pairs in `diffPlans`, including a unique label when an automatic id shifts. A wall from `walls from rooms` whose rooms were renamed pairs by its centreline, and an unnamed `open between` by the two rooms it joins, else by its place. Walls with no `id=` pair by their line when one was added or taken away and all the others stand where they stood. Doors, windows and cased openings with no written id pair as `id_deltas` says (below). Furniture with no written id pairs by its call, statement or geometry (see the limits below). A piece's `mirror`, `clear` and `facing`, the end a stair, lift or escalator is entered by, a written `sill` or `head` and a `show route` count as changes, also where the figure or the turn comes out the same, and the row says which when nothing else changed (`mirrored`, `clear front 600 mm → 1500 mm`, `entry bottom → top`, `sill written (900 mm)`). Coordinate differences below 0.000001 mm on each axis count as zero for paired elements. A door that slides as it widens gives both changes in its `resized` row. On the same wall between the same spaces, switching from `on w at 2000` to `on a.top at center` gives `changed` with “placement rule changed” and still fails a lock. A different wall or different joined spaces counts as `rehosted` when the width stays the same. `show route <kind>` is one statement of the plan, and every route of that kind gets a row (`now shown`). A piece that is `facing` an element whose id is renamed gets a row too (`facing t1 → t2`), and fails its lock. Roofs and roof windows pair by their geometry, so one written ahead of the others is the only row. `id` is the after side's, and a `removed` row's is the before side's |
 | `changed[].why` | the chain from the element back to what changed first: each step names the dependency it followed (`on`, `host`, `axis`, `param` (a name the element or its `place … at` reads), and `joins` for a re-hosted opening only: a room whose change moved the spaces it joins) and how that dependency changed. Where several dependencies changed, the chain takes the first, in that edge order and then by id in code-unit order, that leads to a root, else the first that changed: an order, not a judgement of which cause mattered most. `root` says how the chain ends: `let` (a binding's text changed), `edited` (that element's own statement changed), `axis`, or `unexplained` (no recorded dependency reaches a change). A long chain is cut, as described below. The steps of every row of a report share 5,000,000 characters: a row whose steps do not fit has `why: []` with `truncated: true` and `why_omitted: "budget"`, and keeps its `root`. Each text of yours that a row repeats counts too: the walls and rooms or the new label in `detail`, the `changed` names of a keep, and a row's own name or a keep's text where the report's text repeats it. One that does not fit reads `(not listed: step budget exhausted)`, with `detail_omitted: "budget"` or, on a keep with `changed: []`, `changed_omitted: "budget"`. One shorter than those words is always given |
 | `held[]` | elements that did not change although a dependency did (`because`): the "should it have followed?" signal. A relabel alone never makes a dependant held; a room that also changed otherwise does, and its `changed[]` row then reads `relabeled "Studio"; its other fields changed`. An element that moved at all, even within `diffPlans`' 10 mm tolerance, is not held. A wall or piece that lay on a room edge (its before-side `contacts`) is held when that edge's line moved and the element still stands exactly on the line it lay on: the step is `via: "contact"`, named as the datum (`a.right`), with `contact: { room, edge, axis, stayed_mm, moved_to_mm, gap_mm }`. An edge that only grew or shrank along its own line has not moved; a wall `diffPlans` calls `moved` or `resized` is under `changed`, so it is never held. A derived wall whose own name changed is not listed here either, even when it stayed while a room beside it was resized. Steps that do not fit the report's budget leave `because: []` with `because_omitted: "budget"`. One line per held row; edges that moved to the same line share it (`a.right / b.left`). When the before side's contacts were truncated, `contacts_truncated: true` and a note under Held say `held` may be incomplete |
 | `unknown[]` | present only when there is one: the elements of the lowest storey whose dependencies were not read, so they may be missing from `held` and their `why` may be empty. A `changed[]` row has `unread: "budget"` when one the budget left out is where its chain stops, or is behind any changed element it depends on, so the chain given may not be the only one. `reason` is one of `depends.unknown`'s, or `budget` for a row [`depends` omits](#dependencies--what-each-element-derives-from); `side` is where it was read (one unknown on both sides is listed once, as `after`; one the budget left out before the edit only is not listed). When that left out the `contacts` of a wall or piece on the before side, `contacts_omitted: "budget"` says `held` may be incomplete. A derived wall has `derived: true`, and its `id` is its phrase, not an id you can write |
@@ -2701,18 +2729,43 @@ partial list replacement or several coordinates edited together can stay undecid
   `id_deltas` matches are exceptions. Rooms follow the pairs from `diffPlans`, including
   matches by unique label. Other built-in elements without a special pairing rule, such as columns,
   follow definite matches in `id_deltas`. Furniture with no written id has its own rule. Its
-  pairing works like this. An unchanged statement gives expansion order only when it
+  pairing works like this. For a component called without `place`, the comparison follows the
+  call and its argument expressions, including enclosing calls and scalar loop values.
+  For example, given `wing(0)` and `wing(w)`, delete the first call and change `w` from 5000
+  to 5200. The first bed is removed. The second moves 200 mm right and takes the first
+  bed's number. Only furniture from a call without an instance name gets a
+  `previously bed_2` note when its number changes. The separate `id_deltas` check
+  can still decline to translate that number.
+
+  In contrast, replace `seat(3000)` and `seat(5000)` with just `seat(5200)`.
+  Neither earlier call survives as written. The new seat could be either of the
+  old seats or a new one. In the bed example, `wing(w)` survives in both drafts,
+  even though the value of `w` changes. A single numeric correction among otherwise
+  matching calls in the same scope can also identify a piece if neither draft
+  duplicates that call.
+
+  For `wing(X[i]+D)`, changing only `D` keeps the same list and index. A changed
+  list can make the same index point to a different item, even through a `let`.
+  For `for x in XS { wing(x) }`, a single corrected entry in a list of distinct
+  numbers can be followed when all other entries stay in place. A `while` loop
+  does not identify which iteration made the piece. Different nonempty labels
+  rule out pairing two remaining pieces by their shared call alone.
+
+  Equal pieces cancel. The report lists remaining possible moves separately as
+  `removed` and `added` with the note `cannot determine whether this piece moved`.
+  If call comparison reaches its bounded work limit, the affected rows say so.
+  Furniture outside those calls still follows the ordinary rules. Use `place`
+  with a different name for each instance to keep them distinct. An id written
+  inside a repeated bare call would repeat too (`E_DUP_ID`).
+
+  Outside bare calls, an unchanged statement gives expansion order only when it
   identifies one source location in each draft. To tell loops apart, the comparison tries their
   headers with local bindings and assignments first, then the headers alone. Remaining pieces
   pair by equal geometry, then by looks and position. When a labelled piece stands where one with
   another label was taken away, and nothing else about it but its place changed, it `moved` and the
   other is `removed`; not when every place still has a piece and no place is new, which reads as labels
   edited in place. Indistinguishable pieces are `removed` and `added`,
-  so write an id on furniture you want followed through a larger edit. Two calls of one component
-  without `place` (`wing(0)` and `wing(w)`) share the furniture statement inside it, so their pieces
-  pair across the calls in expansion order: delete `wing(0)` and move `w` by 200 mm, and the report
-  says the first bed moved 5,200 mm and the second was removed. An id written in the component
-  would repeat (`E_DUP_ID`); `place` the component instead, whose instances keep the calls apart.
+  so write an id on furniture you want followed through a larger edit.
 - **The top-level `changed[]` and `held[]` are the lowest storey's**, as the top-level facts of
   `describe()` are. Read `other_storeys[]` as well on a plan of several. A storey whose number only one
   side has is not compared, and `coverage.other_storeys.not_compared` names it. When the other storeys
@@ -2854,7 +2907,25 @@ is read only 300 mm or more from that run (from each flight and landing of a tur
 `W_STAIR_DIR_MISMATCH` fires when a storey draws a stair `dir up` on the last stop of its `id`, above another
 stop: no storey above draws it, so the `UP` arrow leads nowhere and the climb is not judged. It also fires when a
 storey draws a stair `dir down` and the next stop of its `id` is on a storey above. No storey then draws the climb between the two, and `W_STAIR_TOO_STEEP`, `W_STAIR_RISER_TOO_HIGH` and
-`W_STAIR_NO_VOID`, which read the `dir up` run, do not judge it. An escalator is not reported.
+`W_STAIR_NO_VOID`, which read the `dir up` run, do not judge it. An escalator is not reported by `W_STAIR_DIR_MISMATCH`.
+
+`W_STAIR_NO_VOID` also checks escalators in either direction. It reports the upper stop if a strip
+of floor covers the run from end to end. A `void` or the edge of the floor can open the way.
+A gallery that ends at the upper landing needs no hole. When the lower arrow points down and
+the upper one up, neither stop draws the climb toward the other. Both possible footprints must
+be covered for a warning.
+
+On a storey between stops, the warning points to the lower stop. The check uses the floor's
+share of the rise only if every storey from the lower stop through the one just below the upper
+stop has a written height. For example, a floor halfway up the rise crosses the run at its
+midpoint. If any of those heights is missing, the check requires a strip of floor along the
+entire run, as at the upper stop. A window sill or a door head cannot supply a storey height.
+
+The rectangle can include level landings, as in the ferry terminal. Their lengths are unknown.
+Where the check reads the whole run, even a full-width `void` just at the foot can hide a covered
+incline. For example, on a run at `(1500,1500) size 1000x4000`, a `void at (1500,5400) size 1000x500`
+can silence the warning. Check that the opening actually covers the incline. The rule sets no
+escalator pitch or headroom limit.
 
 `W_STAIR_PAST_ROOF` fires when a stair that arrives on the storey, or the `void` over it, goes more than
 1 mm past that same line: one finding for the stair and its void, which says how far past, and no fix. Otherwise `W_STAIR_HEADROOM_LOW`
@@ -3041,9 +3112,18 @@ its continuous straight wall run, or the length along its host arc. The run carr
 the wall's in-line vertices and over another wall of the same thickness drawn on along the
 same line, and reads the same from every wall on it. It gives the maximum width at the drawn
 centre, allowing for the jamb clearance `E_OPENING_NIB` requires at meeting walls. An opening
-can reach a free end, but not pass it: `W_OPENING_PAST_WALL_END` fires when an opening that
-fits its run runs past an end where no wall meets it, and quotes how far; with a wall meeting
-the run between its centre and the end it passes, `W_OPENING_AT_JUNCTION` is the one report.
+can reach a free end. When it passes an end where no wall meets it, `W_OPENING_PAST_WALL_END`
+reports how far the outer jamb goes past. This includes a door, window or cased opening whose
+centre or even both jambs lie beyond the end of the straight run or arc. If the centre is on
+the run and the opening is wider than the run, only `W_OPENING_LONGER_THAN_WALL` reports the
+overrun. On a straight run, when the opening overlaps a meeting wall or leaves too short
+a nib at the end, `W_OPENING_AT_JUNCTION` reports that junction instead (or
+`W_DOOR_NEAR_CORNER` for a door at a corner). If the whole opening lies past the end and
+clears the junction, `W_OPENING_PAST_WALL_END` names the end where the two walls meet.
+On an arc, the junction rule cannot measure an opening whose centre lies beyond the
+sweep. If another wall meets the arc there, the opening can go unreported. An opening
+far from its wall can also receive a placement warning such as `W_WINDOW_OFF_WALL` at
+compile time.
 `W_OPENING_AT_JUNCTION`, `W_OPENING_OVERLAP` and `W_DOOR_NEAR_CORNER` read the same whole run,
 so a wall, an opening or a corner just past an in-line vertex or a joint counts too.
 
@@ -3178,7 +3258,17 @@ plan "Store" {
 }
 ```
 
-Use one prefix per element and a quoted, nonblank reason. Errors, compile warnings,
+Give each prefix a quoted, nonblank reason. If an element has several warnings and all are
+meant, write one prefix for each code, up to four:
+
+```arch static
+expect W_OPENING_AT_JUNCTION reason "Existing house, the door stays"
+expect W_LEAF_ACROSS_DOORWAY reason "Existing house, the door stays"
+door id=front on w at 2000 width 1010 hinge near end
+```
+
+Their order does not matter. Each one marks its own warning, and one that no longer
+applies is reported alone. The same code twice or a fifth prefix is an error. Errors, compile warnings,
 `correctness` findings and warnings about the whole plan cannot be expected.
 The prefix belongs on a standalone element. A `room` inside a `strip` and an `open`
 or `between` clause inside `walls from rooms` cannot take one.
@@ -3201,7 +3291,7 @@ The first matching warning stays in the report by default. Its `expectation.span
 to the prefix. Strict checks and `next` skip it. Scores and evaluation still count it.
 
 For the first listed warning on a standalone element that can still take an `expect`
-prefix, `archlang lint` prints one example at the end. If the warning is intentional,
+prefix for it, `archlang lint` prints one example at the end. If the warning is intentional,
 paste the example just before the element, on the same line or the line above it,
 and replace the sample reason with your own.
 Check `archlang explain W_ROOM_TOO_SMALL` or the [error catalogue](error-codes.md)
@@ -3338,7 +3428,7 @@ label, as in every lint message. The reasons:
 | `door-void-budget` | door checks | the doors, voids and stairs of the storey take more steps than the check allows: `W_DOOR_ONTO_VOID` does not judge it |
 | `stair-roof-height` | stair checks | a stair arrives over the roof of a storey below, and a storey between writes no `height`, so how far that roof is above this floor is not known: `W_STAIR_PAST_ROOF` and `W_STAIR_HEADROOM_LOW` do not judge it |
 | `roof-not-carried` | opening checks | an opening that writes a `head` stands under, or in a room under, a roof with planes of a storey below that the storey does not read: a roof with hips, a `roof polygon`, one with no written `height` on a storey between, or one that a roof outline with no planes keeps from the room. Its head is not compared with that roof |
-| `opening-budget` | opening checks | the opening-overlap check stopped early on this storey. It reports the findings it reached |
+| `opening-budget` | opening checks | the opening-overlap or wall-end check stopped early on this storey. Each keeps its findings. The wall-end entry names `W_OPENING_PAST_WALL_END` in `codes` |
 
 Two more reasons are reserved for families that do not exist yet: `no-brief` and
 `no-operable-window-data`. In human mode `lint` prints one line on stderr
@@ -3413,6 +3503,10 @@ How they measure:
   a room: under these profiles every per-use floor of `W_ROOM_TOO_SMALL` (the WC's and bathroom's
   too) reads the net area and says "of net floor". Where the net area is omitted the drawn area
   stands in and the hint says `gross-area`. The generic 4 m² floor is still read as drawn.
+  `W_ROOM_TOO_SMALL` checks the measured area to the nearest whole mm², with
+  halves up. Equality passes. A 3.995 m² room prints 4 m² and still falls
+  short of 4 m², so the warning gives the measured 3.995 m². The same precision
+  applies to [floor-area limits in a brief](intent.md#floor-area-limits).
 - **Widths** are clear: a rectangular room's short side between the inner faces of the walls
   along it (the drawn edge where no wall backs it). A polygon or circle room is not measured
   (`non-rectangular-room`). A passage (a room used as hall, circulation or entry) is held to the
@@ -3510,6 +3604,38 @@ usage (exit `3`: an unknown profile, or `--taste` together with `--brief`) fails
 `describe()` nor `lint()` reads it, and it draws nothing. The decision is
 [ADR 0032](adr/0032-taste-separate-score.md).
 
+A courtyard or light well can be a gap between rooms or a room drawn on the plan.
+A window or a `door glazed_sliding` facing it admits daylight even on a `partition`.
+A plain `door sliding` has a solid panel. The daylight check does not turn a door into
+an entrance.
+
+When a glazed door spans two rooms on the same side of a partition, the check looks
+across the full opening. If the opposite side is empty or all the rooms touching it
+are open to the sky, the door lights each room that a window there would serve.
+Both rooms can receive daylight for R7. The shared pane counts once for R12.
+
+If you draw the court as a room, leave out `uses` and give it an outdoor name.
+The daylight checks read the end of the label, or the id if the label is absent
+or empty. They recognise `Courtyard`, `Terrace`, `Balcony`, `Court`, `Porch`,
+`Light well`, `Lightwell`, `天井`, `采光井`, `庭院`, `阳台` and `露台`, among others.
+A number can follow with or without a space, as in `Court 1`, `porch2` and `阳台1`.
+Balcony names can also include a prefix or a number, as in `南阳台`, `主卧阳台`,
+`2号阳台` and `阳台二`.
+
+Walls around a courtyard, garden or yard can leave it open to the sky.
+`Enclosed courtyard` still admits daylight. The words `enclosed`, `closed` and
+`封闭` indicate an indoor space only with `porch`, `balcony`, `terrace`, `veranda`,
+`loggia`, `deck`, `阳台` or `露台`. The words `indoor` and `室内` apply to every name,
+including `Indoor pool` and `室内天井`.
+
+`Glazed porch`, `封阳台`, `Food court`, `Squash court`, `Courtney`, `阳台门厅` and a
+winter garden count as indoors. To state a room's use explicitly, write a clause
+such as `uses entry` for an enclosed porch.
+
+This reading applies only to daylight. A walled room labelled `庭院` lets light into
+the adjoining room through glass, and its floor still counts towards the plan's
+floor area. The name alone does not change how walls enclose rooms.
+
 Each criterion reads the facts `describe` reports (room uses, access depths, windows, net
 areas) and, where `describe` rounds, the exact room rings, door positions and wall
 centrelines; each cites its source. A ramp `a → b` scores 0 at `a` and 1 at `b`, linear between.
@@ -3523,7 +3649,7 @@ ramp anchor.
 | R7 daylight ratio | light | glazing (width × (head − sill); a roof window's width × length) over net floor area, per habitable room, a glazed door to the outside and a roof window over the room included; target 8 % (`generic`, `uk-` and `us-residential-advisory`), 1/7 (`cn-residential-advisory`) | 0 → the target | IRC R303.1 [S]; [GB 50096-2011 §7.1.5][gb50096-daylight] [V] for `cn` |
 | R9 proportion | geometry | per habitable, bath or WC room, long ÷ short side of the minimum-area rectangle enclosing its floor (from the shape, never the bounding box; a circle reads 1) | habitable 3 → 2, bath or WC 3.5 → 2.5 | Palladio, *I Quattro Libri* I.xxi (preferred room shapes, the longest 2:1), as read in Mitrović, "Andrea Palladio's Villa Cornaro in Piombino Dese", *Nexus Network Journal* 6(2), 2004 [S]; ResPlan aspect p95 [prior] |
 | R11 kitchen–dining link | zoning | the share of kitchens with a living or dining use, or a door or opening to such a room (homes only) | 0 → 1 | Alexander 139 [V]; ResPlan 99 % [prior] |
-| R12 dwelling aspect | light | the number of compass sides that habitable rooms face through windows or glazed doors to the outside. A courtyard left as a gap between rooms counts as outside. A glazed door onto that gap counts only if it is in an `exterior` wall. A courtyard drawn as a room counts as open air only if it has no `uses` and the last word of its label (or id if the label is empty or absent) is a recognised English outdoor term such as `Courtyard`, `Terrace` or `Balcony`. A separate number at the end is ignored. A winter garden counts as indoors. A window between two indoor rooms gives no aspect. If the rooms on either side are unclear, the window still counts. A shared window counts once, taking the first facing in N, E, S, W order among the habitable rooms it serves. Roof windows add no side. Homes score 0 for none, 0.5 for one (0 if it is the pole side of a `site`) and 1 for two or more | — | London Plan D6, LPG C4.1 [S] |
+| R12 dwelling aspect | light | the number of compass sides that habitable rooms face through windows or glazed doors to the outside. A court counts as outside as described above. A window between two indoor rooms gives no aspect. If the rooms on either side are unclear, the window still counts. A shared pane counts once, taking the first facing in N, E, S, W order among the habitable rooms it serves. Roof windows add no side. Homes score 0 for none, 0.5 for one (0 if it is the pole side of a `site`) and 1 for two or more | — | London Plan D6, LPG C4.1 [S] |
 | R14 common area at the heart | circulation | the best rank, by total depth on the access graph, of a living or dining room | rank n → ⌈n/3⌉ | Alexander 129; Hanson 1998 |
 | R15 night-zone contiguity | zoning | the share of bedroom pairs (joined without going outside) that open onto a common hall or corridor | 0 → 1 | 动静分区; Alexander 136 [V] |
 | R16 corner doors | circulation | per door into a room under 15 m² (not a hall), whether the nearer jamb is within max(wall thickness, 600 mm) of the room's corner; rectilinear rooms only | 0 → 1 | Alexander 196 [V]; ResPlan jamb-to-corner p50 [prior] |

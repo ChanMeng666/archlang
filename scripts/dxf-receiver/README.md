@@ -105,6 +105,9 @@ and automatic dimensions. A handle in one DXF cannot restore those relationships
 
 ## After a change
 
+[A partition and its door moved](DOOR-MOVE.md) measures the opening, the leaf and the swing arc in
+both files and checks that they moved together.
+
 Three more checks use the two-storey drawing [two-storey.arch](two-storey.arch).
 
 - [One door made wider](DOOR-CHANGE.md): the receiver checks from files that only that door changed.

@@ -23,6 +23,8 @@ import {
   FURNITURE_ANCHORS,
   REL_DIRS,
 } from "archlang";
+import { OPENING_FAILED } from "./opening-reader.js";
+import { withPlan } from "./lib-world.js";
 import { lex } from "./compiler.js";
 
 // Reuse a popup only within one word. A subtraction must cause a fresh query and a new start.
@@ -107,7 +109,8 @@ export function archCompletionSource(ctx: CompletionContext): CompletionResult |
     dotted = word.includes(".");
     if ((from < ctx.pos && ctx.state.selection.main.empty) || dotted) to = wordEnd;
     if (dotted && items.some(isRoom)) suffix = roomEdge(doc, from, word);
-  } catch {
+  } catch (error) {
+    if (error === OPENING_FAILED) throw error;
     return null; // completion is advisory — never break typing on a parse hiccup
   }
   if (from === ctx.pos && !ctx.explicit) return null;
@@ -161,5 +164,16 @@ export function archCompletionSource(ctx: CompletionContext): CompletionResult |
  * {@link archCompletionSource}.
  */
 export function archCompletion() {
-  return autocompletion({ override: [archCompletionSource] });
+  return autocompletion({
+    override: [
+      async (ctx) => {
+        try {
+          return await withPlan(ctx.state.doc.toString(), () => archCompletionSource(ctx), true);
+        } catch (error) {
+          if (error !== OPENING_FAILED) throw error;
+          return null; // The drawing reports the load failure.
+        }
+      },
+    ],
+  });
 }

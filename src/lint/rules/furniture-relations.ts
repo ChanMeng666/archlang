@@ -8,6 +8,7 @@
  * Move hints use the step meter for bounded work when checking the proposed footprint.
  */
 
+import { an } from "../../article.js";
 import { actOnQuarterTurn, inverse } from "../../algebra/d4-ops.js";
 import { CLEAR_ZONES } from "../../ast.js";
 import { pointInRoomBox } from "../../analyze.js";
@@ -34,7 +35,7 @@ import { furnitureNames, prefixedElements } from "../../ir/side-tables.js";
 import { wallRef } from "../../wall-ref.js";
 import type { LintContext, LintRule } from "../context.js";
 import type { Hosted } from "../element-phrases.js";
-import { mm, pasted } from "../measure.js";
+import { deficitMm, pasted } from "../measure.js";
 import { pairAllowance, type StoreyAllowance, storeyAllowance } from "../storey-allowance.js";
 import { PAIR_WARNING_STEPS } from "../pair-steps.js";
 import { pairReads } from "../pair-steps.js";
@@ -64,13 +65,16 @@ function obstaclePhrase(o: DeclaredObstacle, ctx: LintContext): { prose: string;
     case "furniture":
       return { prose: `the ${pieceName(o.piece)}`, hint: `"${o.piece.id}"` };
     case "wall":
-      return { prose: `a ${o.seg.category} wall`, hint: wallRef(ctx.ir.walls, o.seg) };
+      return { prose: `${an(o.seg.category)} wall`, hint: wallRef(ctx.ir.walls, o.seg) };
     case "swing":
       return { prose: "a door's swing", hint: `the swing of door "${o.door.id}"` };
     case "column":
       return { prose: "a column", hint: `column "${o.column.id}"` };
   }
 }
+
+/** Round a move up to whole grid steps so snapping preserves the requested clearance. */
+const gridMove = (by: number, grid: number): number => (grid > 0 ? Math.ceil(by / grid - 1e-9) * grid : by);
 
 /** Check the proposed move in the declaring piece's frame, including a possible grid snap. */
 function moveBackHint(
@@ -82,8 +86,7 @@ function moveBackHint(
 ): string | undefined {
   if (piece._placement !== undefined && piece._placement !== "absolute") return;
   const { u } = frontOf(rectOf(f), f.rotate ?? 0);
-  const grid = ctx.ir.grid;
-  const distance = grid > 0 ? Math.ceil(by / grid - 1e-9) * grid : by;
+  const distance = gridMove(by, ctx.ir.grid);
   const fr = rectOf(piece);
   const moved = { ...fr, x: fr.x - u.x * distance, y: fr.y - u.y * distance };
   const room = piece.room && ctx.roomRects.get(piece.room);
@@ -158,15 +161,17 @@ export const furnClearDeclared: LintRule = {
         }
         // The piece's own left is not the page's once it is turned or mirrored.
         const edge = zone === "left" || zone === "right" ? ownSideEdge(f, zone) : zone;
+        const { required, available, short } = deficitMm(declared, m.measured);
+        const distance = pasted(gridMove(Number(short), ir.grid));
         out.push({
           severity: "warning",
           ...(zone === "front" ? { code: "W_FURN_CLEAR_FRONT" } : { code: "W_FURN_CLEAR_SIDES" }),
           ...at(f),
-          message: `The ${pieceName(f)}${inRoomPhrase(f, ctx)} needs ${mm(declared)} mm clear ${ZONE_PHRASE[zone]}, but ${o.prose} leaves ${mm(m.measured)} mm (${mm(declared - m.measured)} mm short).${why}`,
+          message: `The ${pieceName(f)}${inRoomPhrase(f, ctx)} needs ${required} mm clear ${ZONE_PHRASE[zone]}, but ${o.prose} leaves ${available} mm (${short} mm short).${why}`,
           hints: [
             ...hints,
             // Whether a column can move is not in the plan, so only the piece is offered.
-            `Move ${m.by.kind === "column" ? `"${f.id}" ${mm(declared - m.measured)} mm further from ${o.hint}` : `${o.hint} or "${f.id}" ${mm(declared - m.measured)} mm apart`}, or lower \`clear ${zone}\` on "${f.id}" if less will do.`,
+            `Move ${m.by.kind === "column" ? `"${f.id}" ${distance} mm further from ${o.hint}` : `${o.hint} or "${f.id}" ${distance} mm apart`}, or lower \`clear ${zone}\` on "${f.id}" if less will do.`,
             ...(edge === zone ? [] : [`The ${zone} of "${f.id}" is its ${edge} edge on the page.`]),
           ],
         });
@@ -304,7 +309,7 @@ export const seatFacingAway: LintRule = {
         severity: "warning",
         code: "W_SEAT_FACING_AWAY",
         ...at(s),
-        message: `${/^[aeiou]/i.test(pieceName(s)) ? "An" : "A"} ${pieceName(s)}${inRoomPhrase(s, ctx)} faces away from the ${pieceName(nearest)} beside it.`,
+        message: `${an(pieceName(s), "A")}${inRoomPhrase(s, ctx)} faces away from the ${pieceName(nearest)} beside it.`,
         hints: [hint],
       });
     }
@@ -476,21 +481,17 @@ export const seatDrawnTwice: LintRule = {
       const where = at(s);
       const index = onlyAt.get(spanKey(s))!;
       const single = s._instance === undefined && index >= 0;
+      const prefixes = prefixedElements.get(s);
       const referenced = faced.has(s.id) || (single && index < lastTarget);
       const conflict = single && index < lastConflict;
       const sole =
-        where.span !== undefined &&
-        single &&
-        s._idAuthored !== true &&
-        !prefixedElements.has(s) &&
-        !referenced &&
-        !conflict;
+        where.span !== undefined && single && s._idAuthored !== true && !prefixes && !referenced && !conflict;
       const plain = SEATLESS[family];
       out.push({
         severity: "warning",
         code: "W_SEAT_DRAWN_TWICE",
         ...where,
-        message: `${/^[aeiou]/i.test(pieceName(s)) ? "An" : "A"} ${pieceName(s)}${inRoomPhrase(s, ctx)} stands on a seat the ${pieceName(host)} already draws: its symbol draws its own seats, so the plan shows two.`,
+        message: `${an(pieceName(s), "A")}${inRoomPhrase(s, ctx)} stands on a seat the ${pieceName(host)} already draws: its symbol draws its own seats, so the plan shows two.`,
         hints: [
           referenced
             ? faced.has(s.id)
@@ -498,10 +499,10 @@ export const seatDrawnTwice: LintRule = {
               : "Deleting this seat renumbers a later piece. Give that piece an explicit id and update its `facing` references first."
             : conflict
               ? "Deleting seats here could duplicate an id. Give the later automatically numbered piece a unique id first."
-              : `Delete "${s.id}"${prefixedElements.has(s) ? " and its expect prefix" : ""}: a \`${family}\` draws its seats inside its own footprint, which is the whole zone, seats included.`,
+              : `Delete "${s.id}"${prefixes ? ` and its expect prefix${prefixes.length > 1 ? "es" : ""}` : ""}: ${an(`\`${family}\``)} draws its seats inside its own footprint, which is the whole zone, seats included.`,
           ...(plain
             ? [
-                `Or keep the separate seats and write the ${pieceName(host)} as a \`${plain}\`, which draws no seat of its own.`,
+                `Or keep the separate seats and write the ${pieceName(host)} as ${an(`\`${plain}\``)}, which draws no seat of its own.`,
               ]
             : []),
         ],
@@ -785,7 +786,7 @@ export const seatFacingWall: LintRule = {
         severity: "warning",
         code: "W_SEAT_FACING_WALL",
         ...at(f),
-        message: `${/^[aeiou]/i.test(name) ? "An" : "A"} ${name}${inRoomPhrase(f, ctx)} has its front against a wall, with no floor in front of it to sit down from.`,
+        message: `${an(name, "A")}${inRoomPhrase(f, ctx)} has its front against a wall, with no floor in front of it to sit down from.`,
         hints: [
           quarter !== null
             ? `Turn ${which} a quarter turn (\`rotate ${quarter[0]}\` or \`rotate ${quarter[1]}\`, whichever puts its back on a wall): it is drawn deeper than it is wide, so a long side is its back. Or move it off the wall.`

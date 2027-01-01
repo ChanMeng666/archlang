@@ -247,7 +247,7 @@ export type LintSkipReason =
   | "walled-courts-budget"
   /** The storey's direct arrivals are known but the search for transfers could not finish. */
   | "arrival-budget"
-  /** The opening-overlap check stopped before it could finish this storey. */
+  /** An opening check stopped before it could finish this storey. */
   | "opening-budget";
 
 /** What each family checks, as the human coverage line names it. */
@@ -363,12 +363,7 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
  * the words name the cap that tripped and no new id appears in any text.
  */
 export type EnclosureBudgetCap =
-  | "regions"
-  | "nested-regions"
-  | "room-region-pairs"
-  | "point-tests"
-  | "room-pairs"
-  | "wall-index";
+  "regions" | "nested-regions" | "room-region-pairs" | "point-tests" | "room-pairs" | "wall-index";
 
 /** The words for each {@link EnclosureBudgetCap}; they replace {@link SKIP_WHY}'s for that skip. */
 export const ENCLOSURE_CAP_WHY: Readonly<Record<EnclosureBudgetCap, string>> = {
@@ -403,7 +398,7 @@ export interface LintCoverageSkip {
   reason: LintSkipReason;
   /** {@link SKIP_WHY} for the reason, or {@link ENCLOSURE_CAP_WHY} for the cap that tripped. */
   why: string;
-  /** For a plan or transfer budget skip, the codes the stopped rule raises on these storeys; for a
+  /** For a plan, transfer or wall-end budget skip, the codes the stopped rule raises on these storeys; for a
    *  `caller-skipped` one, the codes the caller left out. */
   codes?: string[];
   /** For an `enclosure-budget` skip, the cap that tripped (the machine field). */
@@ -474,7 +469,8 @@ export function foldCoverage(
     const listed = new Set<string>();
     for (const n of mine) {
       // The plan's total can stop several rules of a family, on different storeys: one entry each.
-      const whole = n.reason === "plan-budget" || n.reason === "arrival-budget";
+      const wallEnd = n.reason === "opening-budget" && n.rule === "opening-past-wall-end";
+      const whole = n.reason === "plan-budget" || n.reason === "arrival-budget" || wallEnd;
       const asked = n.reason === "caller-skipped";
       const key = n.room
         ? `${n.reason}|room|${n.level ?? ""}`
@@ -500,6 +496,7 @@ export function foldCoverage(
           ...(n.room ? { rooms: [], roomIds: [] } : {}),
           ...(n.room && n.level !== undefined ? { level: n.level } : {}),
         };
+        if (wallEnd) g.why = "the step limit stopped the wall-end check for openings on this storey";
         if (n.straightHost) g.why = "the door's wall is angled or curved";
         groups.set(key, g);
       } else if (n.reason === "unsupported-host-geometry" && !n.straightHost) {

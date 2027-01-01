@@ -32,7 +32,7 @@ function chip(): HTMLElement {
   const el = document.createElement("p");
   el.id = "knobsTip";
   el.innerHTML =
-    `<span class="knobs-tip-text knobs-tip-open">Open “Knobs” to change this plan.</span>` +
+    `<span class="knobs-tip-text knobs-tip-open">Open “Change a number” to change this plan.</span>` +
     `<span class="knobs-tip-text knobs-tip-drag">Drag “living room width” to change this plan.</span>` +
     `<button type="button" class="knobs-tip-x" id="knobsTipDismiss" aria-label="Dismiss this tip">×</button>`;
   document.body.append(el);
@@ -71,8 +71,8 @@ describe("knobs tip (RM9.238, RM9.875)", () => {
   });
 
   it("the served tip names one action on a control of the opening plan, and does not offer another plan", () => {
-    expect(INDEX).toContain("Open “Knobs” to change this plan.");
-    expect(INDEX).not.toContain("Open “Knobs” below");
+    expect(INDEX).toContain("Open “Change a number” to change this plan.");
+    expect(INDEX).not.toContain("“Knobs”");
     expect(INDEX).not.toContain("Drag a number under Knobs");
     expect(INDEX).not.toContain("Try Resizable Flat");
     expect(INDEX).not.toContain('id="knobsTipTry"');

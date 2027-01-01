@@ -57,6 +57,9 @@ it("fits each JSON pair in 16 KiB including records, reports losses and preserve
   const exact = "x".repeat(15848);
   expect(exportRoom(exact)).toEqual({ pair: ["a", exact], warnings: [] });
   expect(exportRoom(exact + "x").pair).toEqual(["a", exact]);
+  const lead = exact.slice(0, -6);
+  expect(exportRoom(lead + "น้ำ").pair).toEqual(["a", lead]);
+  expect(exportRoom(lead.slice(0, -12) + "น้ำ").pair).toEqual(["a", lead.slice(0, -12) + "น้ำ"]);
   const astral = "𠀀".repeat(5000);
   expect(exportRoom(astral).pair).toEqual(["a", astral.slice(0, 2640)]);
   expect(exportRoom("")).toEqual({ pair: ["a", ""], warnings: [] });

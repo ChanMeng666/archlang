@@ -61,6 +61,17 @@ describe("arch-completion KIND_TO_CM", () => {
 });
 
 describe("archCompletionSource", () => {
+  it("inserts an available jamb with its required suffix", () => {
+    const doc =
+      'plan "Tape" { wall id=w exterior thickness 200 { (0,0) (5000,0) } door id=d on w at 1350 width 800 window on w at 400 from  width 1200 }';
+    const pos = doc.indexOf("from  ") + 5;
+    const result = archCompletionSource(stubContext({ doc, pos, explicit: true }))!;
+    const item = result.options.find((o) => o.label === "d.end")!;
+    expect(item.apply).toBe("d.end to jamb");
+    const fixed = doc.slice(0, result.from) + item.apply + doc.slice(result.to ?? pos);
+    expect(compile(fixed).errors).toEqual([]);
+  });
+
   it("replaces the whole zone clause word and keeps an existing colour", () => {
     for (const tail of ["", ' "#ABC123"']) {
       const doc = `plan "P" { zone west "西" fill${tail} { outdoor lawn at (0,0) size 1000x1000 } }`;

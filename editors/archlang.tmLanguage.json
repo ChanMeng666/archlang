@@ -121,6 +121,10 @@
     "keywords": {
       "patterns": [
         {
+          "match": "\\b[A-Za-z_][A-Za-z0-9_]*\\.(?:start|end)(?=[ \\t]+to[ \\t]+jamb\\b)",
+          "name": "variable.other.arch"
+        },
+        {
           "match": "\\bto[ \\t]+jamb\\b",
           "name": "keyword.other.arch"
         },

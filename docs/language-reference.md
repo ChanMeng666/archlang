@@ -1143,8 +1143,9 @@ element in the same block. The quoted reason must contain a non-whitespace chara
 For example, put `expect W_ROOM_TOO_SMALL reason "Meter cupboard"` before a small
 room. The [warning stays in the report by default](analysis.md#expected-warnings).
 The [error catalogue](error-codes.md) lists which elements can take each code.
-A second prefix, a group such as `walls from rooms`, a code for a different kind
-of element or a `correctness` warning is a source error. A room inside a `strip` and an
+An element whose warnings are all meant takes up to four prefixes, one for each code.
+The same code twice, a fifth prefix, a group such as `walls from rooms`, a code for a
+different kind of element or a `correctness` warning is a source error. A room inside a `strip` and an
 `open` or `between` clause inside `walls from rooms` cannot take a prefix.
 Write a standalone element to attach an expectation.
 
@@ -1247,13 +1248,17 @@ use that centreline. Plan JSON exports it too. Formatting preserves the measured
   face point meet at the intersection of the offset lines. Both faces must be inside
   or both outside. Demolished walls pair separately. A third end, a reversal, a
   collapsed run or another wall that spoils the corner gives `E_WALL_FACE_CORNER`.
-  Straight continuations must keep the material on one side. At a change from 720
-  to 600 mm, the measured face stays flush and the axes step by 60 mm. The usual
-  square caps still extend past the station.
+  Straight continuations must keep the material on one side. When two measured
+  runs change thickness at a shared point, the opposite face steps there too.
+  For example, if a 720 mm wall continues as a 450 mm wall at (5000,0), the
+  thick part ends at x = 5000. The axes remain 135 mm apart. A transverse
+  wall at the joint keeps the usual corner or crossing treatment.
 - A centreline endpoint or the middle of a run never requests a face corner.
   Starting the east face at (7520,1) leaves the top end unpaired. Its cap reaches
   x = 7880, 360 mm beyond the east face. `W_WALL_FACE_OVERRUN` reports the projection
-  and keeps it. Use the same measured point on both walls or give both centrelines.
+  and keeps it. Its hint gives the common vertex (7520,0). Start the east face there.
+  For a placed component the message uses storey coordinates. The hint identifies
+  the component coordinates to edit in its definition.
 
 **Materials** select the hatch pattern: `poche` (default), `concrete`, `brick`,
 `insulation`, `tile`, `none`. An unknown material warns and uses the default.
@@ -1641,6 +1646,7 @@ window [id=<name>] … on <room>.<edge> [at <pos>] width <mm> …
 window [id=<name>] … on <room>.<edge> at corner <room>.<edge> width <mm> …
 <pos>  :=  center  |  <mm> from start|end  |  <mm> from <room>.<edge>  |  axis <label>
         |  <mm> from [face] (start|end|<room>.<edge>) to jamb
+        |  <mm> from <opening-id>.(start|end) to jamb
 ```
 
 An opening may be placed by the rooms instead of by a wall
@@ -1677,6 +1683,8 @@ An opening may be placed by the rooms instead of by a wall
   with a meeting wall's face; `compile()` reads no lint profile. An `open between` boundary
   voided over its whole clear span is no meeting wall, unless the host stops at it with nothing
   carrying on: a jamb there has no wall beside it. A narrower opening leaves a wall that counts.
+  A wall marked `status demolish` counts only when deciding which wall the opening lands on,
+  never as a wall meeting the host or continuing past its end.
 
 ```arch
 plan "Rooms first" {
@@ -1779,19 +1787,20 @@ two such windows are ordinary windows: `W_OPENING_AT_JUNCTION` reports each.
 **Measure to the near jamb.** On a horizontal or vertical run, add `to jamb` to
 measure to the first edge of the cut. The centre lies half the width farther along.
 The hinge can be at either end. Add `face` to start at the face of the perpendicular
-wall towards the opening. Without it the tape starts at the stated end or room edge.
+wall towards the opening. Without it the tape starts at the stated end, room edge or jamb.
 
 ```arch
 plan "Tape" {
   room id=a at (0,0) size 4000x3600
   room id=b right-of a size 4000x3600
   walls from rooms exterior 200 partition 100
-  window on a.top at 600 from face end to jamb width 1200
+  window id=sky on a.top at 600 from face end to jamb width 1200
+  window id=next on a.top at 400 from sky.start to jamb width 800
   door between a and b at 800 from face a.top to jamb width 800
 }
 ```
 
-The window starts 600 mm in from the partition face at x = 3950. Its centre is at
+The window `sky` starts 600 mm in from the partition face at x = 3950. Its centre is at
 (2750, 0). The door starts 800 mm from the inside face at y = 100. Changing its
 width to 1000 moves its centre from (4000, 1300) to (4000, 1400) and leaves the
 first jamb at y = 900.
@@ -1803,6 +1812,36 @@ would change the width or gap. The full cut must fit on one body within the run.
 A cut past the end of a named wall gives `E_ATTACH_POS_RANGE`. The usual junction
 warning on a named wall and nib refusal on a room relation still apply.
 To use `transform --scale`, first write the equivalent centre position.
+
+**Measure from an opening already placed.** In the example, `sky` spans
+x = 2150 to 3350. Start at its first jamb, walk 400 mm towards the start
+of the run and cut another 800 mm in that direction. The centre of `next`
+is at (1350, 0). To work the other way, place `next` first at `1350 from start`
+and place `sky` at `400 from next.end to jamb`.
+
+Read `.start` and `.end` in the direction of the **target run**. On a room
+edge or shared run, `.start` is the smaller x or y. On a named wall it is
+the jamb nearer the wall's first point. Measure outwards, away from the
+opening. Leave out `face` and keep `to jamb`.
+
+| Opening being placed | Available anchors |
+| --- | --- |
+| Door | An earlier door |
+| Window | Any door or an earlier window |
+| Cased opening | Any door or window or an earlier cased opening |
+
+Within a kind, earlier means earlier after expansion. A window can measure
+from a door written below it. A door cannot measure from a window. Use a
+unique explicit id in the same group and storey. Each placed component
+reads its own ids. Both cuts must be on the same straight segment and the
+anchor must fit wholly within the target run. A jamb cannot choose between
+several shared runs. Unknown names give `E_UNKNOWN_REF`. A declared but
+unavailable anchor, including a corner window, a generated cut, a cycle or
+a reference to the opening itself, gives `E_OPENING_DATUM`.
+
+Plan JSON keeps a room relation's measured gap. If the anchor would come
+back on another segment, the export reports the lost opening host and
+writes the dependent opening at its resolved point instead.
 
 **The same datums on a wall.** `on <wall> at <mm> from start|end`,
 `on <wall> at <mm> from <room>.<edge>` and `on <wall> at axis <label>` read the run of an
@@ -2276,12 +2315,13 @@ dimensioned by its `R` leader alone. Every other side ends at the room's true ex
 included (an apse's round end, a stadium's two, a half disc's curved side), as does each side of
 an axis whose written vertices all lie on one line (a half disc on its diameter, a lens).
 
-**What reads the ring as a fine polygon.** Grids, adjacency, containment and overlap read the
+**What reads the ring as a fine polygon.** Grids, containment and overlap read the
 arc as chords at the absolute angles k · 7.5° about its centre (the angles of a `room circle`'s
-48-gon), between its exact ends, so two rooms either side of one curve share its vertices. The
-net area, the label pin and `W_ROOM_NOT_ENCLOSED` read the true curve. `W_BOUNDARY_NO_WALL` does
-not judge a curve two rooms share, as it does not judge a `room circle`'s: only their straight
-edges share a run. The chords stand at most 100 mm off the curve, the slack a room's containment
+48-gon), between its exact ends, so two rooms either side of one curve share its vertices.
+Room adjacency compares the arcs themselves. They must share a length of boundary within
+tolerance. A common endpoint alone does not count. Net area, the label pin and
+`W_ROOM_NOT_ENCLOSED` also read the true curve. `W_BOUNDARY_NO_WALL` checks only straight
+edges for a shared run. The chords stand at most 100 mm off the curve, the slack a room's containment
 allows: R ≤ 46,705 mm (100 / (1 − cos 3.75°)) for an arc of 7.5° or more. An arc past it is
 [`E_ROOM_ARC_SAG`](error-codes.md): write the curve as straight edges, or with a smaller radius.
 
@@ -3564,6 +3604,10 @@ flights and landings in the same order, at the same `width`. Change one piece on
 flight that a `place` mirrors on one storey only, so its two stops disagree on which end is up.
 On a one-way escalator, the two stops of the last leg must also agree on the high end. These are the
 top two stops for `dir up` and the bottom two for `dir down`. An intermediate flight can turn back.
+If you change an escalator's `dir` to reach another storey, match the two stops of the flight
+in position and orientation. For the same local drawing, use the same `at`, `rotate` and `mirror`
+on each `place`. Draw a `void` across the incline on the storey above
+([`W_STAIR_NO_VOID`](error-codes.md#w_stair_no_void)).
 A straight flight over or under a block always raises this warning. If it is two stairs, give them two ids.
 Where a block climbs on from a storey you arrive at the head of its last flight and board the foot
 of its first, and those two ends can stand in two rooms.
@@ -4896,9 +4940,14 @@ every wrapped line. Notes past 200 lines of 57 characters are refused with `E_DR
 about 35 Chinese characters, but that limit counts them like letters, so such notes can draw more lines.
 A line break keeps a letter with its marks and a joined emoji together. The fixed set covers
 common accents, Hebrew points, Arabic, Thai and Devanagari vowel marks, kana voicing marks,
-Hangul syllables, flags and common emoji joined with skin tones or a zero-width joiner.
-It handles up to four trailing marks and seven emoji joins per cluster. Other scripts,
-conjuncts and longer sequences can still break.
+Hangul syllables, flags made from two regional indicators, the flags of England, Scotland and
+Wales, and common emoji joined with skin tones or a zero-width joiner.
+It also keeps common Devanagari conjuncts such as क्ष together. It handles up to four trailing marks
+and seven emoji joins per cluster. Other scripts and longer sequences can still break.
+
+The same boundaries apply when a schedule or legend shortens a name, `finish` shortens a project
+title or `--combine-levels` shortens a storey title. The length suggested by `W_TITLE_OVERFLOW`
+counts UTF-16 units up to a complete character. This does not add glyphs to the embedded PDF fonts.
 
 **`legend`** draws a legend derived closed-form from the drawing. It lists the conventions
 a reader cannot read off the plan unaided:
@@ -5343,8 +5392,8 @@ only that storey's rows and the plan-wide ones are reported; keeps are plan-wide
 storey's keeps are reported on each `--level` export).
 
 An `expect` prefix is omitted from Plan JSON v1. Its `dropped[]` row has
-`clause: "extension"`, `annotation: "expect"` and `text: "expect"`. The `count` and
-`ids` cover the expanded elements on that storey. For example, a prefix on room `a`
+`clause: "extension"`, `annotation: "expect"` and `text: "expect"`. The `count` is the
+number of prefixes on that storey's expanded elements, and `ids` names each of those elements once. For example, a prefix on room `a`
 in a plan without `level` blocks produces this row.
 
 ```json

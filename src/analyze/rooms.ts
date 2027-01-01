@@ -40,8 +40,12 @@ export function wallReach(thickness: number, tol: number, offset = 0): number {
  */
 export type RoomBox = BBox & { poly?: Point[]; edges?: RoomShape["edges"] };
 
-/** The {@link RoomBox} of a resolved room. For a curved room, also keep the exact boundary for face contact. */
-export function roomBox(r: RoomShape & { poly?: Point[] }): RoomBox {
+type FloorShape = RoomShape & { poly?: Point[] };
+
+/** The {@link RoomBox} of a resolved room, on the wall faces its written lengths meet
+ * (`RRoom._contact`). For a curved room, also keep the exact boundary for face contact. */
+export function roomBox(r: FloorShape & { _contact?: FloorShape }): RoomBox {
+  r = r._contact ?? r;
   const box: RoomBox = { x: r.at.x, y: r.at.y, w: r.size.w, h: r.size.h };
   if (r.poly) box.poly = r.poly;
   // A face can be tangent to the true arc between two vertices of the floor ring.
@@ -57,6 +61,9 @@ export function roomBox(r: RoomShape & { poly?: Point[] }): RoomBox {
  * agree on every room (`roomBox(r)` carries the same `poly` and the same box).
  */
 export const roomRing = (b: RoomBox): Point[] => b.poly ?? rectRing(b);
+
+/** Exact boundary for shared runs and connector face probes. */
+export const floorEdges = (box: RoomBox) => box.edges ?? roomEdges({ at: box, size: box, poly: box.poly });
 
 /** A room's exact floor area in mm² (`src/geometry/room-ring.ts`, the room-ring seam). */
 export { roomAreaMm2 } from "../geometry/room-ring.js";
