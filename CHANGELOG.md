@@ -44,12 +44,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   but lies wholly past the end of a straight wall where another wall meets it. A distant
   opening can receive this warning in addition to the compiler's `W_*_OFF_WALL` warning.
   Compilation is unchanged.
-- At a change of thickness between two measured walls, a sloping wall now keeps
-  its paired mitre. A partition opened over its whole span with `open between`
-  no longer extends either wall past the measured step.
+- At a change of thickness between two measured walls, a sloping wall paired
+  with the thicker end now keeps its mitre without leaving a notch in the
+  shared face. A return from (5000.2,360) to (6000,3000) beside the step
+  at (5000,0) still leaves a gap without a warning. Its end is 0.2 mm
+  away from the thicker axis endpoint and does not pair.
+  A partition opened over its whole span with `open between` no longer
+  extends either wall past the measured step.
 - `W_WALL_FACE_OVERRUN` now reports a thick end projecting past a crossing wall
-  even when a thinner wall continues in line. The hint moves the two measured
-  endpoints together. For a sloping end on a grid, it gives a point on that grid.
+  even when a thinner wall continues in line. The hint identifies the two
+  measured endpoints to move together and leaves the crossing wall in place.
+  For a sloping end on a grid, it gives a point on that grid.
 
 ## [1.88.0] - 2027-01-01
 

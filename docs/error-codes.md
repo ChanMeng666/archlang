@@ -370,7 +370,7 @@ Errors can never be expected.
 | [`W_UNKNOWN_THEME`](#w_unknown_theme) | warning | Unknown theme name; the plan is drawn in the default theme. |
 | [`W_UNKNOWN_THEME_KEY`](#w_unknown_theme_key) | warning | Unknown theme key. |
 | [`W_WALL_END_SHORT`](#w_wall_end_short) | warning | A wall stops a few millimetres short of the wall it runs toward. |
-| [`W_WALL_FACE_OVERRUN`](#w_wall_face_overrun) | warning | An unpaired wall end projects past the other wall's far face. |
+| [`W_WALL_FACE_OVERRUN`](#w_wall_face_overrun) | warning | A wall end projects past the crossing wall's far face. |
 | [`W_WALL_OUTSIDE_SHELL`](#w_wall_outside_shell) | warning | An interior wall extends outside the building shell. |
 | [`W_WC_SIDE_CLEARANCE`](#w_wc_side_clearance) | warning | A WC's centreline is too close to a wall, column or fixture at its side. |
 | [`W_WET_ROOM_DOOR`](#w_wet_room_door) | warning | A bathroom or WC has no door, opens onto a kitchen, or is a passage. |
@@ -7581,13 +7581,13 @@ wall id=p partition thickness 100 { (4000,0) (4000,5000) }   # fixed: it meets t
 
 ## W_WALL_FACE_OVERRUN
 
-*warning* — An unpaired wall end projects past the other wall's far face.
+*warning* — A wall end projects past the crossing wall's far face.
 
 **Expect.** This warning cannot be expected.
 
-**Cause.** At least one wall uses a measured face. The end still touches the transverse wall, but its cap sticks out. The compiler keeps the projection.
+**Cause.** At least one wall uses a measured face. The cap projects even if a thinner wall continues in line. The compiler keeps the projection.
 
-**Fix.** Check the reference lines and coordinates. To join the walls, use the same measured vertex or write both walls to the same centreline joint.
+**Fix.** Check the reference lines and coordinates. At a thickness change, move both measured endpoints together. At a corner, use the same measured vertex or a common centreline joint.
 
 ```arch static
 wall exterior thickness 720 face left { (0,0) (7520,0) }

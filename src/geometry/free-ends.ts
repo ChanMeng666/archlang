@@ -67,6 +67,7 @@ import { collectEnd, cornerSegments, type CornerWall, wallCorners } from "./corn
 import { costedBoxTree } from "./box-tree.js";
 import { boxesMeet, type GridBox } from "./grid-index.js";
 import { wallEndsOf } from "../ir/side-tables.js";
+import type { RWall } from "../ir/types.js";
 import { arcParamSigned, cross2, dot2, lineCircleParams, perp, sub2, subArc, unit2, type Vec2 } from "./intersect.js";
 import { convexMeet, polygonBounds, RING_READS_PER_STEP } from "./polygon.js";
 
@@ -96,7 +97,7 @@ interface End {
   at: Point;
   seg: number;
   s: WallSegment;
-  step?: boolean;
+  step?: number;
 }
 
 /** The unit direction leaving a segment at one of its ends. */
@@ -420,7 +421,7 @@ export interface OtherWalls {
 export type EndWall = CornerWall & {
   status?: string;
   _capped?: WallEnds["kept"];
-  _step?: WallEnds["kept"];
+  _step?: RWall["_step"];
 };
 
 /**
@@ -440,9 +441,15 @@ export function wallEndFaces(
   // Ends on one point stand in each other's caps: a corner, or a junction that keeps them. Unless they are one cap.
   const intern = new PointInterner();
   const on = new Map<Point, End[]>();
+  const mitres = new Set<number>();
   const take = (e: End): void => {
     // Two stepped axes can be closer than the joinery snap. Keep their caps distinct.
     e.step = walls[e.wall]!._step?.[e.which];
+    // A thick mitre needs the thinner cap to fill the back of the joint.
+    // A mitre at the thin end alone must still stop on the written face.
+    const face = corners?.[e.wall]?.[e.which];
+    if (e.step && e.step > 0 && face && (face.via || dot2(sub2(face.plus, face.minus), leaving(e.s, e.which)) !== 0))
+      mitres.add(e.step);
     collectEnd(on, e.step ? e.at : intern.get(e.at), e);
   };
   walls.forEach((w, wall) => {
@@ -468,11 +475,8 @@ export function wallEndFaces(
     const c: Cap = { e: firstEnd, ends: new Map(group.map((e) => [e.wall, e])) };
     // At a step test the full end face, with only coordinate tolerance along the run.
     // Grow an ordinary cap by the joinery snap so touching a face counts.
-    const { s, which, step, wall } = firstEnd;
-    // A paired mitre already closes the step. A square return still has to
-    // meet the written station, even if its end is within the joinery snap.
-    const face = step && corners?.[wall]?.[which];
-    if (face && (face.via || dot2(sub2(face.plus, face.minus), leaving(s, which)) !== 0)) continue;
+    const { s, which, step } = firstEnd;
+    if (step && mitres.has(Math.abs(step))) continue;
     const cap = step ? capOf(s, which, SAME_MM, SAME_MM - s.thickness / 2, SNAP_MM) : capOf(s, which, SNAP_MM);
     if (meets(c, cap)) continue;
     // Shrunk by it, or by what a thin wall can spare: the storey below has to pass under the cap.
