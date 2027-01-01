@@ -129,7 +129,7 @@ group("a front door partly covered by furniture", () => {
     const twice = hall(body("x")).replace(/}\s*$/, "  place unit() as v at (9000,0) rotate 90 }");
     expect([width(twice), width(twice, "v.a")]).toEqual([550, 550]);
     expect(narrow(twice)).toHaveLength(2);
-    const looped = hall("for i in 0..1 { furniture cabinet at (600 + i * 300, 3500) size 1050x400 }");
+    const looped = hall("for i in 0..2 { furniture cabinet at (600 + i * 300, 3500) size 1050x400 }");
     expect(width(looped)).toBe(550);
     const upper = `plan "Two" {
       level 1 { wall exterior thickness 200 { (0,0) (4000,0) (4000,4000) (0,4000) close }
@@ -241,12 +241,35 @@ group("the hints for a front door that is not clear", () => {
     expect(hints).toEqual([
       "Move `u.s` clear of the doorway it closes, so 700 mm of clear width survives.",
       "Or move `u.front` along its wall to where the floor inside it is clear.",
-      "Or add a second way in (another door or a leafless `opening`) so the pinch is avoidable.",
     ]);
     for (const x of [200, 2650]) expect(narrow(hall(stair.replace("(1400", `(${x}`), frame))).toEqual([]);
     for (const x of [700, 3200]) expect(narrow(hall(stair, frame, door(x)))).toEqual([]);
-    for (const way of ["door id=side at (4000,1000) width 1000 swing out", "opening id=side at (4000,2500) width 900"])
-      expect(narrow(hall(`${stair}\n${way}`, frame))).toEqual([]);
+  });
+
+  it("does not offer a second door, which leaves the front door shut", () => {
+    for (const way of [
+      "door id=side at (4000,1000) width 1000 swing out",
+      "opening id=side at (4000,2500) width 900",
+    ]) {
+      const [d, ...more] = narrow(hall(`${stair}\n${way}`));
+      expect(more).toEqual([]);
+      expect(d?.message).toContain('the stair in "Hall" stands across the door from outside');
+      expect(d?.hints?.join(" ")).not.toContain("second way in");
+    }
+  });
+
+  it("is silent under the high end of a flight and under a high landing, which are walked beneath", () => {
+    // 4200 mm of run: the door stands at the head, past the first 2 m of the climb.
+    const tall = (body: string) => hall(body).replaceAll("4000", "6000");
+    const front = "door id=front at (2000,6000) width 1000 swing out";
+    const climbs = (at: string) =>
+      tall(`stair id=s at (1400,${at}) size 1200x4200 dir up`).replace(/door id=front.*/, front);
+    expect(narrow(climbs("1700"))).toHaveLength(1);
+    const head = tall("stair id=s at (1400,100) size 1200x4200 dir up").replace(
+      /door id=front.*/,
+      "door id=front at (2000,0) width 1000 swing out",
+    );
+    expect(narrow(head)).toEqual([]);
   });
 });
 
@@ -257,10 +280,12 @@ group("the front door of a room that is no upright rectangle", () => {
     door id=front at (4500,4500) width 1000 swing out
     ${body}
   }`;
-  it("measures from the jamb to the piece's own corner, not across the piece's box along the wall", () => {
+  it("measures from the jamb to the piece itself, not across its box along the wall", () => {
     // The wall's inside face is x + y = 9000 - 100 sqrt 2. The jambs there stand 500 mm either side of (4500,4500).
     const jamb = { x: 4500 + (500 - 100) / Math.SQRT2, y: 4500 - (500 + 100) / Math.SQRT2 };
-    const corner = { x: 4200, y: 4650 };
+    // The cabinet runs to x 4200, from y 4150 to 4650: its near corner is the upper one. Along the wall its box
+    // covers the door to 818 mm short of that jamb.
+    const corner = { x: 4200, y: 4150 };
     const left = Math.round(Math.hypot(jamb.x - corner.x, jamb.y - corner.y));
     const src = cut("furniture id=c cabinet at (3400,4150) size 800x500");
     expect(left).toBeLessThan(900);

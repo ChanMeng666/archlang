@@ -47,6 +47,7 @@
  */
 
 import { chargeSteps } from "../expr.js";
+import { pushAll } from "../many.js";
 import type { RRoom, RDoor, ROpening, RFurniture, RVoid, RWall } from "../ir.js";
 import type { RVertical } from "../vertical.js";
 import type { ArrivingRun } from "../vertical-links.js";
@@ -565,7 +566,7 @@ export function computeCirculation(
     nav.g.cell,
   )?.map((b) => (byRuns.has(b.roomId) ? { ...b, runs: closedBy } : b));
   if (!blocked) return null;
-  sealed.push(...byRuns);
+  pushAll(sealed, [...byRuns]);
   if (nav.kind === "empty") {
     const unmeasured = classifyUnmeasured(nav, new Set(), new Set(sealed));
     return {

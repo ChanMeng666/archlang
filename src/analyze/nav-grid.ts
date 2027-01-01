@@ -37,7 +37,14 @@ import {
 import { roomBox, EXTERIOR_NODE, type AccessEdge, type AccessGraph, type BBox, type RoomBox } from "../analyze.js";
 import { rectOf } from "./size-rect.js";
 import { doorColumnWidths, WALK_COLUMN } from "./door-column-width.js";
-import { roundDoorway, type EntranceLeft, laneIn, leftAt, whatStands } from "./entrance-left.js";
+import {
+  DEFAULT_BODY_RADIUS_MM,
+  roundDoorway,
+  type EntranceLeft,
+  laneIn,
+  leftAt,
+  whatStands,
+} from "./entrance-left.js";
 import { roomUses } from "./room-uses.js";
 import { doubleSpan, edgeConnector, type NarrowerLeaf, narrowerLeaf, pairSpan } from "./door-pair-spans.js";
 import { pointInRect } from "../geometry/rect.js";
@@ -63,8 +70,7 @@ import { neighbours4 } from "./grid.js";
 import { maxOf, minOf } from "../many.js";
 import { nameOrId } from "../element-name.js";
 
-/** Radius (mm) of the walking body obstacles are inflated by (clearance erosion). */
-export const DEFAULT_BODY_RADIUS_MM = 300;
+export { DEFAULT_BODY_RADIUS_MM };
 
 /**
  * Nav-grid resolution. The knob is a **target cell SIZE bounded by a total cell

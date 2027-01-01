@@ -14,6 +14,8 @@
  * way in MEASURED rather than printed as a zero, because a fabricated 0 mm is the same
  * defect 5.8 was filed over, one digit smaller.
  *
+ * Trying the pieces at a door from outside out of it, for a hint, charges the step meter.
+ *
  * The models are built at most once per `lint()` run and
  * memoised on the (per-run) LintContext identity.
  *
@@ -75,7 +77,7 @@ import { walkOf } from "../standing-columns.js";
 import { solidFurniture } from "../../fixture-layers.js";
 import { doorLandingRect } from "../../geometry/door-rects.js";
 import { rectsOverlap } from "../../geometry/rect.js";
-import { maxOf } from "../../many.js";
+import { maxOf, pushAll } from "../../many.js";
 import { pieceName } from "../../element-name.js";
 
 const modelCache = new WeakMap<LintContext, CirculationModel | null>();
@@ -372,6 +374,8 @@ interface Pinch {
   pieces?: { names: string[]; at?: Point; together?: boolean };
   /** The door from outside a stair or lift stands at, which can move instead. */
   moveDoor?: string;
+  /** A stair or lift shuts that door, so a second one leaves the walk from it blocked. */
+  shut?: boolean;
 }
 
 /** The remedy for a pinch no door is named for. Whether a column can move is not in the plan. */
@@ -422,6 +426,9 @@ const runPhrase = (id: string, ctx: LintContext): string => {
     : withStorey(v?.kind === "escalator" ? "the escalator" : "the lift", ctx);
 };
 
+const acrossDoor = (runs: readonly string[], ctx: LintContext): string =>
+  `${listed(runs.map((id) => runPhrase(id, ctx)))} ${runs.length === 1 ? "stands" : "stand"} across the door from outside`;
+
 const listed = (xs: readonly string[]): string =>
   xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0]!;
 
@@ -460,7 +467,7 @@ function heldEntrance(ctx: LintContext, view: View, width: number, min: number):
       for (let k = 0; k < MAX_HELD_TRIES; k++) {
         const next = without(move);
         if (!next || enough(next) || next.by.some((i) => shapes[i]!.column)) break;
-        move.push(...next.by);
+        pushAll(move, next.by);
       }
     // Two pieces that read alike are counted, not named twice.
     const what = who.length === 1 && count > 1 ? `${count} pieces (${who[0]})` : listed(who);
@@ -708,7 +715,10 @@ function narrowRemedies(
         ...(pinch.doorsClear && pinch.narrowElsewhere
           ? [`Or widen the tightest door/opening on another way there until it is at least ${mm(min)} mm clear.`]
           : []),
-        "Or add a second way in (another door or a leafless `opening`) so the pinch is avoidable.",
+        // The plan is still entered by the door a stair closes, whatever other door the room gets.
+        ...(pinch.shut
+          ? []
+          : ["Or add a second way in (another door or a leafless `opening`) so the pinch is avoidable."]),
       ]
     : [
         ...flights,
@@ -1730,12 +1740,13 @@ export const pathTooNarrow: LintRule = {
       if (sealed === undefined) return null;
       const tail = "the room is reached only through its own door from outside";
       const failed = failedBodyWidth(sealed, circ);
+      const runs = circ.blocked?.find((b) => b.roomId === r.id)?.runs ?? [];
       const message =
         failed !== undefined
           ? `From the main entrance the walk to ${nameOf(r)} is blocked at the ${mm(min)} mm minimum. Even a body ${mm(failed)} mm wide cannot pass on the grid. Only a point gets through. The room is reached only through its own door from outside.`
           : sealed > 0
             ? `From the main entrance the walk to ${nameOf(r)} squeezes to ${mm(sealed)} mm and stops there (${mm(shortfall(min, sealed))} mm below the ${mm(min)} mm minimum); ${tail}.`
-            : `From the main entrance the walk to ${nameOf(r)} is blocked: ${sealedBy(ctx)} leave no gap at all (0 mm against the ${mm(min)} mm minimum); ${tail}.`;
+            : `From the main entrance the walk to ${nameOf(r)} is blocked: ${runs.length > 0 ? `${acrossDoor(runs, ctx)} and no way past was found` : `${sealedBy(ctx)} leave no gap at all`} (0 mm against the ${mm(min)} mm minimum); ${tail}.`;
       const ids = [...new Set((own.get(r.id) ?? []).map((id) => wayName(id, ctx)))].join(", ");
       return {
         severity: "warning",
@@ -1812,11 +1823,11 @@ export const pathTooNarrow: LintRule = {
       }
       return held;
     };
-    const runsOf = (id: string): string[] =>
-      (own.has(id) ? circFull : circ).blocked?.find((b) => b.roomId === id)?.runs ?? [];
+    const runsOf = (id: string, view: "walk" | "full" = own.has(id) ? "full" : "walk"): string[] =>
+      (view === "full" ? circFull : circ).blocked?.find((b) => b.roomId === id)?.runs ?? [];
     const pinchOf = (id: string, view: "walk" | "full" = own.has(id) ? "full" : "walk"): Pinch => {
       const held = heldAt(id, view);
-      const runs = runsOf(id);
+      const runs = runsOf(id, view);
       const at = held?.runs
         ? held
         : runs.length > 0
@@ -1826,6 +1837,7 @@ export const pathTooNarrow: LintRule = {
         doorsClear: (at === undefined ? doorsClear : allClear)[view](id),
         narrowElsewhere: pinches[view].narrow(id),
         ...(at ? { pieces: at } : {}),
+        ...(runs.length > 0 ? { shut: true } : {}),
         ...(held?.runs
           ? { moveDoor: held.door }
           : runs.length > 0
@@ -1871,7 +1883,7 @@ export const pathTooNarrow: LintRule = {
             : wayIn > 0
               ? `The walk from the entrance to ${nameOf(r)} squeezes to ${mm(wayIn)} mm and stops there — no way in is wider, so no route reaches the room (${mm(shortfall(min, wayIn))} mm below the ${mm(min)} mm minimum)${heldAt(r.id)?.clause ?? ""}.`
               : runs.length > 0
-                ? `The walk from the entrance to ${nameOf(r)} is blocked: ${listed(runs.map((id) => runPhrase(id, ctx)))} ${runs.length === 1 ? "stands" : "stand"} across the door from outside and no way past was found (0 mm against the ${mm(min)} mm minimum).`
+                ? `The walk from the entrance to ${nameOf(r)} is blocked: ${acrossDoor(runs, ctx)} and no way past was found (0 mm against the ${mm(min)} mm minimum).`
                 : `The walk from the entrance to ${nameOf(r)} is blocked: ${sealedBy(ctx)} leave no gap at all (0 mm against the ${mm(min)} mm minimum).`;
         out.push({
           severity: "warning",

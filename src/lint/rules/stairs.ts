@@ -72,7 +72,7 @@ import { MAX_STEP_RISERS } from "../../elements/outdoor-steps.js";
 import { overlapsArea } from "../../elements/stair.js";
 import { echoName } from "../../element-name.js";
 import type { RDoor, REscalator, ROpening, ROutdoor, RStair } from "../../ir.js";
-import { risersBelow } from "../../stair-rise.js";
+import { lowByRisers, lowEnd, STAIR_HEADROOM_MM } from "../../stair-low.js";
 import { stepsHeight } from "../../steps-height.js";
 import {
   boardedFlight,
@@ -80,7 +80,6 @@ import {
   flightsOf,
   isBlockStair,
   piecesOf,
-  type RBlockStair,
   type RVertical,
   runAxis,
   tailEdge,
@@ -145,9 +144,7 @@ export const FOOT_DOOR_CLEAR_MM = 400;
 /** A rectangle shrunk by `by` on every side: a touch is not an overlap. */
 const inset = (r: BBox, by: number): BBox => ({ x: r.x + by, y: r.y + by, w: r.w - 2 * by, h: r.h - 2 * by });
 
-/** The clear headroom over a flight and its landings: Approved Document K (2013) 1.11 and
- *  Diagram 1.3, "at least 2m" [V]. What a person walking beside a rising flight passes under. */
-export const STAIR_HEADROOM_MM = 2000;
+export { STAIR_HEADROOM_MM };
 
 /** How a message names a stair: by the room it stands in, else where it stands; the storey on a
  *  plan of several. Never its id (the id is in the hint). */
@@ -246,37 +243,6 @@ export function lowParts(f: StairFacts, height: number, ctx: LintContext): Array
   if (isBlockStair(v)) return lowByRisers(v, (height * drawnRisers(v)) / rise);
   const len = climbLength(v);
   return [lowEnd(rectOf(v), tailEdge(v), Math.min(len, (len * height) / rise))];
-}
-
-/** {@link lowParts} of a rising block stair in risers: each flight climbs its own number of them evenly over
- *  its run, and the first `reach` risers of the climb stand in the way, with the landings below that height. */
-function lowByRisers(v: RBlockStair, reach: number): Array<BBox | null> {
-  const pieces = piecesOf(v);
-  const treads = drawnTreads(v);
-  const after = risersBelow(v);
-  const over = landingRisers(v);
-  return flightsOf(v).flatMap((flight, i) => {
-    const run = flightRun(flight);
-    const foot = i === 0 ? 0 : after[i - 1]! + over[i - 1]!;
-    const deep = Math.min(run, (run * (reach - foot)) / (treads[i]! + 1));
-    const low = deep > VERTEX_EPS ? lowEnd(rectOf(flight), tailEdge(flight), deep) : null;
-    if (i === v.landings.length) return [low];
-    return [low, reach - after[i]! > VERTEX_EPS ? pieces[i * 2 + 1]! : null];
-  });
-}
-
-/** The `reach` of `r` nearest edge `tail`, the end a flight rises from. */
-function lowEnd(r: BBox, tail: Side, reach: number): BBox {
-  switch (tail) {
-    case "bottom":
-      return { x: r.x, y: r.y + r.h - reach, w: r.w, h: reach };
-    case "top":
-      return { x: r.x, y: r.y, w: r.w, h: reach };
-    case "right":
-      return { x: r.x + r.w - reach, y: r.y, w: reach, h: r.h };
-    case "left":
-      return { x: r.x, y: r.y, w: reach, h: r.h };
-  }
 }
 
 // ── W_SWING_OVER_STAIR ──────────────────────────────────────────────────────

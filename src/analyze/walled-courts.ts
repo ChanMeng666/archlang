@@ -25,6 +25,7 @@
  *
  * A gap in the walls leaves no hole. Fences and water close nothing here. A storey past `wallFaces`' caps, or past
  * its building's {@link MAX_FLOOR_WORK}, has no shut region: each of its doors is read as it always was.
+ * Reading its gates against the surfaces charges the step meter.
  */
 
 import type { Point } from "../ast.js";
