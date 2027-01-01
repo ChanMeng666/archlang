@@ -41,6 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A partition marked `status demolish` no longer blocks a door, window or cased opening on a wall
   it meets. The partition still appears dashed on the plan.
+- Expression type errors now underline the operand with the wrong type, such as the string
+  in `1 + "2"` or `sqrt("4")`. An unexpected emoji such as 🏠 is reported as one character.
 
 ## [1.87.0] - 2027-01-01
 

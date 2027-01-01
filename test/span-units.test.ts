@@ -147,6 +147,101 @@ describe("literal type errors (RM9.746 F3)", () => {
   });
 });
 
+describe("operand type errors (RM9.769)", () => {
+  const number = "Expected a number but got string";
+  const boolean = "Expected a boolean but got string";
+
+  it.each([
+    ['let x = 1 + «"2"»', number, "2", "3"],
+    ['let x = «"2"» + 1', number, "2", "3"],
+    ['let x = sqrt(«"4"»)', number, "4", "9"],
+    ['let x = -«"2"»', number, "2", "3"],
+    ['let x = 1 <= «"2"»', number, "2", "3"],
+    ['let x = true && «""»', boolean, "true", "false"],
+    ['let x = «"a"» || false', boolean, "true", "false"],
+    ['let x = !«"a"»', boolean, "true", "false"],
+    ['let x = [4,5][«"0"»]', number, "0", "1"],
+    ['let x = «"abc"»[0]', "Cannot index a string (only arrays)", "[4]", "[5]"],
+    ['for i in «"0"»..3 {}', number, "0", "1"],
+    ['for i in 0..«"3"» {}', number, "3", "4"],
+    ['for i in «"3"» {}', '"for" expects an array or range but got a str', "[3]", "0..3"],
+    ['let x = max(1, «"2"», 3)', number, "2", "4"],
+    ['let x = if «"a"» { 1 } else { 2 }', boolean, "true", "false"],
+    ['let a = "text" let x = sqrt(«a»)', number, "4", "9"],
+    ["let x = len(«1 + 2»)", '"len" expects an array or string but got number', "[]", "[0]"],
+    ["let x = 1 + «[2,3]»", "Expected a number but got array", "2", "3"],
+    ["let x = 1 + «!false»", "Expected a number but got boolean", "2", "3"],
+    ['let x = 1 + «["2"][0]»', number, "2", "3"],
+    ["let x = sqrt(«str(4)»)", number, "4", "9"],
+    ['let x = 1 + sqrt(2 * («"屋🏠"» + 3))', number, "4", "9"],
+    ['let f(n) = 2 * «n» let x = f("2")', number, "2", "3"],
+    ['let f(n) = n let x = f(2 * «"2"»)', number, "2", "3"],
+    ['component c(n) { column at (n,0) size 100x100 } c(1 + «"2"»)', number, "2", "3"],
+    ['for i in [1] { let n = i + «"1"» }', number, "1", "2"],
+  ])("selects only the marked operand in %s", (body, message, fix, alternative) => {
+    const [left, bad, right] = plan(body).split(/[«»]/);
+    const src = left! + bad! + right!;
+    const start = left!.length;
+    const end = start + bad!.length;
+    const errors = compile(src).diagnostics.filter((d) => d.severity === "error");
+    expect(errors).toMatchObject([{ code: "E_TYPE", message, span: { start, end } }]);
+    const d = errors[0]!;
+    expect(diagnosticToJson(src, d).span).toEqual([start, end]);
+    for (const value of [fix, alternative]) {
+      const corrected = src.slice(0, d.span!.start) + value + src.slice(d.span!.end);
+      expect(compile(corrected).errors).toEqual([]);
+    }
+  });
+
+  it("preserves short circuiting and checks each independent operand", () => {
+    expect(compile(plan('let a = false && "skip" let b = true || "skip"')).errors).toEqual([]);
+    const src = plan('let n = "s" + "s"');
+    const ds = compile(src).diagnostics.filter((d) => d.code === "E_TYPE");
+    expect(ds.map((d) => d.span?.start)).toEqual([src.indexOf('"s"'), src.lastIndexOf('"s"')]);
+  });
+
+  it("locates the parameter read in an imported function on the upper storey", () => {
+    const src = `plan "main" {
+      import "lib.arch": box
+      level 1 { place box(100) as a at (0,0) }
+      level 2 { place box("2") as b at (0.5,0) rotate 90 mirror x }
+    }`;
+    const lib = `plan "库🏠" {
+      let twice(n) = n * 2
+      component box(p) { wall w thickness 100 { (1000,0) (twice(p),0) } }
+    }`;
+    const run = (body: string) => compile(src, { world: makeVirtualWorld({ "lib.arch": body }), noCache: true });
+    const start = lib.indexOf("n *");
+    const d = only(run(lib).diagnostics, "E_TYPE");
+    expect(d).toMatchObject({ file: "lib.arch", level: 2, message: number, span: { start, end: start + 1 } });
+    const json = diagnosticToJson(src, d);
+    expect(json.file).toBe("lib.arch");
+    expect(json.line).toBeUndefined();
+    for (const value of ["100", "200"]) {
+      expect(run(lib.slice(0, start) + value + lib.slice(start + 1)).errors).toEqual([]);
+    }
+  });
+});
+
+describe("unexpected characters (RM9.769)", () => {
+  it.each(["🏠", "𠮷", "@", "\ud83c", "\udfe0"])("covers the full character %j", (bad) => {
+    for (const body of [`let n = 1 ${bad}`, `let n = "中🏡{1 ${bad}}"`]) {
+      const src = plan(body);
+      const start = src.lastIndexOf(bad);
+      const d = only(compile(src).diagnostics, "E_PARSE");
+      expect(d.message).toBe(`Unexpected character ${JSON.stringify(bad)}`);
+      expect(d.span).toEqual({ start, end: start + bad.length });
+      expect(compile(src.slice(0, d.span!.start) + src.slice(d.span!.end)).errors).toEqual([]);
+    }
+  });
+
+  it("keeps the next token's UTF-16 offset", () => {
+    const src = plan("let n = 1 🏠🏡@");
+    const ds = compile(src).diagnostics.filter((d) => d.code === "E_PARSE");
+    expect(ds.map((d) => text(src, d.span!))).toEqual(["🏠", "🏡", "@"]);
+  });
+});
+
 describe("syntax inside string templates (RM9.746 F4)", () => {
   it.each([
     ["", "}", "", "\\}"],
