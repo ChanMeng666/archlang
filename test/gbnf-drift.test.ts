@@ -483,6 +483,16 @@ const AGREEMENT: [string, string][] = [
   ["room uses before label", P(`  room id=r2 at (6000,0) size 1000x1000 uses living label "x"`)],
   ["room size last", P(`  room id=r2 at (6000,0) floor tile label "x" uses living size 1000x1000`)],
   // A rectangle by its clear size (ADR 0039): `clear` stands where `size` does.
+  [
+    "furniture clear corners allow",
+    P(
+      `  furniture bed at (1000,1000) size 1000x2000 clear front 600 clear sides 700 clear corners allow bench allow chair`,
+    ),
+  ],
+  [
+    "furniture clear corners",
+    P(`  furniture id=f bed at (1000,1000) size 1000x2000 clear corners clear front 600 clear left 700 in r1`),
+  ],
   ["room clear literal", P(`  room id=r2 at (6000,0) clear 1000x1000`)],
   ["room clear with units", P(`  room id=r2 at (6000,0) clear 3m x 2m`)],
   ["room clear + faces", P(`  room id=r2 right-of r1 clear 1000x1000 faces left partition faces top exterior`)],
@@ -957,6 +967,7 @@ plan "Sugar" {
       `plan "d" {\n  room at(0,0) size 10x20\n}\n`, // no space after at, glued WxH
       `plan "d" {\n  let n = ["A", "B"]\n  room at (0,0) size 1x1 label "{n[0]}!"\n}\n`, // array + interpolation
       `plan "d" {\n  door on w at 40% width 900\n}\n`, // percent attach
+      `plan "d" { window on w at 400 from sky.start to jamb width 800 }\n`,
       `plan "d" { window on w at 600 from end to jamb width 1200 }\n`,
       `plan "d" { door between a and b at 800 from face a.top to jamb width 800 }\n`,
       `plan "d" {\n  room right-of a align top gap 0 size 1x1\n}\n`, // relational placement

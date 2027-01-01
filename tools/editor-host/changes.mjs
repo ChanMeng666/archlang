@@ -300,7 +300,7 @@ function keepsOf(report) {
  * in both texts, one wholly after it is shifted by the change in length, and one that overlaps it
  * is the statement the edit changed.
  */
-function editWindow(a, b) {
+export function editWindow(a, b) {
   let p = 0;
   const shorter = Math.min(a.length, b.length);
   while (p < shorter && a.charCodeAt(p) === b.charCodeAt(p)) p++;

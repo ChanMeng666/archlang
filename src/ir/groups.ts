@@ -10,12 +10,12 @@
  * (`MAX_ELEMENTS`, `E_ELEMENT_LIMIT`), before anything is derived.
  */
 
+import { an } from "../article.js";
 import type { AstElement, DoorNode, FurnitureNode, OpeningNode, WindowNode } from "../ast.js";
 import { noteDoorway } from "../attach.js";
 import type { Frame } from "../frame.js";
 import { composeFrame, makeTransformCtx, nsId, type TransformRefusal } from "../frame.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
-import { fmt3 } from "../num-format.js";
 import type { Registry } from "../registry.js";
 import type { WallSegment } from "../geometry.js";
 import type { Standing } from "../host-spot.js";
@@ -27,6 +27,7 @@ import { MAX_ELEMENTS, stampProvenance } from "./expand.js";
 import { carryPrefix, isPluginElement, thawed, yieldedWalls } from "./side-tables.js";
 import { chargeSteps, elementFrames } from "../expr.js";
 import { pushAll } from "../many.js";
+import { demolishedWallPhrase } from "../wall-phrase.js";
 import { idSpanOf, type IdDecl } from "../id-spans.js";
 
 /** One resolution group: the entries of a single coordinate frame. */
@@ -34,6 +35,9 @@ export interface ResolveGroup {
   /** The instance frame, or absent for the root plan. */
   frame?: Frame;
   entries: Entry[];
+  /** Only for opening references. A unique entry acquires its resolved cut
+   * during the normal passes. Null marks a repeated or derived name. */
+  jambs?: Map<string, Entry | null>;
 }
 
 /** What resolving one instance group produced, held until the groups are committed. */
@@ -341,7 +345,8 @@ export function chargeDerivedElements(
 /** Assign ids in registry order: explicit ids are checked for duplicates; missing
  *  ones get `<prefix>_<n>` numbered globally per kind, so auto-ids stay unique
  *  across component instances. */
-export function assignIds(entries: Entry[], registry: Registry, diagnostics: Diagnostic[]) {
+export function assignIds(group: ResolveGroup, registry: Registry, diagnostics: Diagnostic[]) {
+  const { entries } = group;
   let later: string[] | undefined;
   let seeds = false;
   const seen = new Set<string>();
@@ -374,6 +379,13 @@ export function assignIds(entries: Entry[], registry: Registry, diagnostics: Dia
       if (e.node.kind !== def.kind) continue;
       idx++;
       if (e.node.kind === "room" && e.node.seed) seeds = true;
+      if (!group.jambs && (e.node.kind === "door" || e.node.kind === "window" || e.node.kind === "opening")) {
+        const pos = (e.node.attach ?? ("between" in e.node ? e.node.between : undefined))?.pos;
+        if (pos?.kind === "from" && pos.jamb?.opening) {
+          chargeSteps(1);
+          group.jambs = new Map();
+        }
+      }
       e.idAuthored = Boolean(e.node.id);
       e.id = assignId(e.node.id, def.idPrefix(e.node), idx, e.node.span, e.file);
     }
@@ -383,8 +395,18 @@ export function assignIds(entries: Entry[], registry: Registry, diagnostics: Dia
   // The ids a statement gives the elements it derives (`ElementDef.authoredChildIds`): checked
   // against every other id, after them, so a duplicate is reported on the later name.
   for (const e of entries) {
-    for (const c of registry.byKind.get(e.node.kind)?.authoredChildIds?.(e.node) ?? [])
+    const index = group.jambs;
+    if (index) {
+      chargeSteps(2);
+      index.set(e.id, index.has(e.id) ? null : e);
+    }
+    for (const c of registry.byKind.get(e.node.kind)?.authoredChildIds?.(e.node) ?? []) {
+      if (index) {
+        chargeSteps(1);
+        index.set(c.id, null);
+      }
       assignId(c.id, "", 0, c.span, e.file);
+    }
   }
   // Each duplicate points at the earliest declaration in the source, or, when it is that one
   // itself (ids are checked in registry order, not source order), at the one it duplicates, which
@@ -532,18 +554,10 @@ export function afterDemolition(
 /** `E_OPENING_ON_DEMOLISHED_WALL`: a door, window or opening stands in a `status demolish` wall.
  *  Named as a person would (the kind and the line the wall runs on); the ids are in the hint. */
 export function demolishedHostDiagnostic(el: RDoor | RWindow | ROpening, host: RWall): Diagnostic {
-  const s = el.host!;
-  const line =
-    s.a.x === s.b.x && s.a.y !== s.b.y
-      ? ` at x ${fmt3(s.a.x)}`
-      : s.a.y === s.b.y && s.a.x !== s.b.x
-        ? ` at y ${fmt3(s.a.y)}`
-        : "";
-  const kind = host.category === "partition" ? "partition" : `${host.category} wall`;
   return {
     severity: "error",
     code: "E_OPENING_ON_DEMOLISHED_WALL",
-    message: `A ${el.kind} stands in the ${kind}${line}, which is marked \`status demolish\`: a demolished wall hosts nothing`,
+    message: `${an(el.kind, "A")} stands in the ${demolishedWallPhrase(host.category, el.host!)} hosts nothing`,
     ...(el.span ? { span: el.span } : {}),
     hints: [
       `The ${el.kind} is "${el.id}" and the wall "${host.id}". Remove the ${el.kind} (it goes with the wall), host it on a wall that stays, or keep the wall (\`status existing\`).`,

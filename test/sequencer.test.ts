@@ -411,6 +411,59 @@ describe("nightly.yml's full matrix", () => {
     });
   }, 5_000);
 
+  // RM9.841: a total that is short or does not match is said out loud, not left for a reader to compare.
+  it("warns when the file totals are incomplete, differ by platform or miss a timing", async () => {
+    await withTmpDir((dir) => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const parts = join(dir, "nightly-parts");
+      mkdirSync(parts);
+      const count = (os: string, node: number, shard: number, files: number) =>
+        writeFileSync(join(parts, `test-files-${os}-${node}-${shard}.json`), String(files));
+      // 12 files everywhere: 3 a shard of 4, 2 a shard of 6.
+      for (const { os, node, total, shard } of expected) count(os, node, shard, 12 / total);
+      const timings = (i: number, files: number) =>
+        writeFileSync(
+          join(parts, `test-durations-${i}.json`),
+          JSON.stringify(Object.fromEntries(Array.from({ length: files }, (_, k) => [`test/${i}-${k}.test.ts`, 1]))),
+        );
+      for (const i of ubuntu) timings(i, 3);
+      // What the workflow's own command prints on the run's page.
+      const printed = () =>
+        execFileSync(process.execPath, [resolve(ROOT, "scripts/nightly-reports.mjs")], {
+          cwd: dir,
+          env: { ...process.env, GITHUB_STEP_SUMMARY: join(dir, "summary.md") },
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "ignore"],
+        });
+      try {
+        const clean = mergeReports(parts);
+        expect(clean.alerts).toEqual([]);
+        expect(clean.summary).not.toContain("Check the file totals");
+        expect(printed()).toBe("");
+
+        timings(4, 2);
+        expect(mergeReports(parts).alerts).toEqual(["Ubuntu Node 22 ran 12 files but test-durations.json has 11"]);
+        timings(4, 3);
+
+        count("windows-latest", 22, 6, 1);
+        const differ =
+          "File totals differ: ubuntu-latest / Node 18 12, ubuntu-latest / Node 20 12, ubuntu-latest / Node 22 12, windows-latest / Node 22 11";
+        const odd = mergeReports(parts);
+        expect(odd.alerts).toEqual([differ]);
+        expect(odd.summary).toContain(`**Check the file totals:**\n\n- ${differ}\n`);
+        expect(printed()).toBe(`::warning title=Nightly test files::${differ}\n`);
+
+        // A short platform is named as short, and its partial sum is compared with no other.
+        rmSync(join(parts, "test-files-windows-latest-22-6.json"));
+        expect(mergeReports(parts).alerts).toEqual([
+          "windows-latest / Node 22: the file total is incomplete, 5/6 shards (partial, missing shards: 6)",
+        ]);
+      } finally {
+        warn.mockRestore();
+      }
+    });
+  }, 10_000);
+
   it("names each missing part, keeps the other report and withholds a partial or duplicate map", async () => {
     await withTmpDir((dir) => {
       const warn = vi.spyOn(console, "warn").mockImplementation(() => {});

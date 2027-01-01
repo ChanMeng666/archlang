@@ -140,6 +140,16 @@ export const ALLOW: readonly Seam[] = [
     why: "the describe door reads describeWithoutClearHeights from its build entry (dist/describe-path.js), which dist/index.js does not export, so the embed page loads none of describe() (card RM9.285); listed before the bare name (prefix match)",
   },
   {
+    file: "playground/tsconfig.json",
+    specifier: "paths archlang/text-cuts",
+    why: "types for the rule that cuts a name come from src/: the build emits no declaration for dist/text-cuts.js (RM9.900)",
+  },
+  {
+    file: "playground/vite.config.js",
+    specifier: "alias archlang/text-cuts",
+    why: "the facts line cuts a name by the compiler's rule from its own built file with no export (dist/text-cuts.js), so a visit loads no compiler for it (RM9.900); listed before the bare name (prefix match)",
+  },
+  {
     file: "playground/vite.config.js",
     specifier: "alias archlang/pdf-path",
     why: "Download PDF reads toPdf from its build entry (dist/pdf-path.js), so the exporter is a chunk of its own that only a PDF download loads (backlog U.18); listed before the bare name (prefix match)",
@@ -168,6 +178,11 @@ export const ALLOW: readonly Seam[] = [
     file: "playground/wrangler.jsonc",
     specifier: "alias archlang/share",
     why: "the short-link Worker reads its caps and inflater from the core's ./share export, the built dist/share.js",
+  },
+  {
+    file: "playground/wrangler.jsonc",
+    specifier: "alias archlang/text-cuts",
+    why: "the short-link Worker cuts a shared plan's title by the compiler's rule, the built dist/text-cuts.js (RM9.900)",
   },
   // docs-site
   {
@@ -247,6 +262,11 @@ export const ALLOW: readonly Seam[] = [
     why: "types the Worker's ./share import from the same build the bundler inlines, as for /link",
   },
   {
+    file: "packages/mcp/src/tools.ts",
+    specifier: "../../../src/element-name.js",
+    why: "an error quotes a caller's name as the core's diagnostics do; bundled from the one dependency-free function, which no package export names (RM9.900)",
+  },
+  {
     file: "packages/mcp/scripts/gen-capabilities.ts",
     specifier: "../../mcp-worker/src/limits.js",
     why: "the capabilities resource states the hosted caps from the Worker's own constants, not a retyped copy",
@@ -310,6 +330,11 @@ export const ALLOW: readonly Seam[] = [
     file: "playground/scripts/gen-static.mjs",
     specifier: "path dist/index.js",
     why: "the served default drawing and facts line are compiled with the built core, the same file the page loads",
+  },
+  {
+    file: "playground/scripts/gen-static.mjs",
+    specifier: "path dist/text-cuts.js",
+    why: "the prerendered facts line cuts a name by the rule the page's own does (RM9.900)",
   },
   {
     file: "playground/tsconfig.json",
@@ -415,6 +440,16 @@ export const ALLOW: readonly Seam[] = [
     file: "vitest.config.ts",
     specifier: "alias @chanmeng666/archlang/share",
     why: "the mcp-worker imports the share subpath by its published name; to src/share.ts",
+  },
+  {
+    file: "vitest.config.ts",
+    specifier: "alias archlang/text-cuts",
+    why: "the playground imports the rule that cuts a name by this; to src/text-cuts.ts, listed before the bare name (prefix match) (RM9.900)",
+  },
+  {
+    file: "vitest.config.ts",
+    specifier: "alias @chanmeng666/archlang-3d/browser",
+    why: "the 3D tab's tests import the page's module, which reads the browser entry by name; listed before the bare name (prefix match)",
   },
   {
     file: "vitest.config.ts",

@@ -51,6 +51,18 @@ const errorCodes = (src: string): string[] =>
     .diagnostics.filter((d) => d.severity === "error")
     .map((d) => d.code ?? "");
 
+it("teaches a position measured from another opening, in a form that compiles", () => {
+  const form = "at 400 from <id>.start|end to jamb";
+  expect(starter).toContain(form);
+  for (const end of ["start", "end"]) {
+    const at = form.replace("<id>", "sky").replace("start|end", end);
+    const src = `plan "P" { wall id=w exterior thickness 200 { (0,0) (9000,0) }
+      window id=sky on w at 4000 width 800
+      window on w ${at} width 800 }`;
+    expect(errorCodes(src)).toEqual([]);
+  }
+});
+
 describe("the starter is one screen", () => {
   it(`is at most ${STARTER_MAX_UNITS} UTF-16 units`, () => {
     expect(starter.length).toBeLessThanOrEqual(STARTER_MAX_UNITS);

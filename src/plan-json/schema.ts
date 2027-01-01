@@ -96,6 +96,12 @@ const ALLOW_KIND = /* @__PURE__ */ pure(() => {
   } as const;
 });
 
+/** What may stand in front of a piece, or at a corner of its front. */
+const END_ALLOW = {
+  type: "array",
+  items: { type: "object", additionalProperties: false, required: ["kind"], properties: { kind: ALLOW_KIND } },
+} as const;
+
 /** What may stand in a clear zone along a side. */
 const SIDE_ALLOW = {
   type: "array",
@@ -447,7 +453,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
               at: {
                 type: "string",
                 description:
-                  'Position along the wall: a percentage ("40%"), millimetres ("1200"), "center" or an offset such as "600 from face end to jamb".',
+                  'Position along the wall: a percentage ("40%"), millimetres ("1200"), "center" or an offset such as "600 from face end to jamb" or "400 from sky.start to jamb".',
               },
             },
           },
@@ -455,7 +461,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             type: "object",
             additionalProperties: false,
             description:
-              "Relational placement (ADR 0028 §5), alternative to x/y on input: `between` two rooms (the wall on their shared edge) or `edge` (`<room>.top|bottom|left|right`, the exterior wall on it), at `at` (`center`, `<mm> from start|end|<room>.<edge>`, `<mm> from [face] start|end|<room>.<edge> to jamb`, `axis <label>`; a window on an edge may leave it out).",
+              "Relational placement (ADR 0028 §5), alternative to x/y on input: `between` two rooms (the wall on their shared edge) or `edge` (`<room>.top|bottom|left|right`, the exterior wall on it), at `at` (`center`, `<mm> from start|end|<room>.<edge>`, `<mm> from [face] start|end|<room>.<edge> to jamb`, `<mm> from <opening-id>.start|end to jamb`, `axis <label>`; a window on an edge may leave it out).",
             properties: {
               between: {
                 type: "array",
@@ -622,23 +628,21 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             exclusiveMinimum: 0,
             description: "Declared clear depth (mm) on the piece's own right; not beside clear_sides.",
           },
+          clear_corners: {
+            type: "boolean",
+            description:
+              "Keep clear the rectangle where clear_front meets each declared side too; needs clear_front and a side.",
+          },
           clear_allow: {
             type: "object",
             additionalProperties: false,
             description: "Kinds of piece that may stand in a declared clear zone; a zone listed here needs its depth.",
             properties: {
-              front: {
-                type: "array",
-                items: {
-                  type: "object",
-                  additionalProperties: false,
-                  required: ["kind"],
-                  properties: { kind: ALLOW_KIND },
-                },
-              },
+              front: END_ALLOW,
               sides: SIDE_ALLOW,
               left: SIDE_ALLOW,
               right: SIDE_ALLOW,
+              corners: END_ALLOW,
             },
           },
           label: { type: "string", description: "Label for the generic rectangle fallback." },

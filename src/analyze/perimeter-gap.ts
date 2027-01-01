@@ -13,7 +13,8 @@ import { type CornerMeter, edgeWallCover, perimeterReach } from "./edge-cover.js
 /**
  * How open a room's perimeter is (mm): the uncovered length of its WORST edge. For
  * each of the four axis-aligned edges, parallel straight walls within
- * {@link perimeterReach} and runs inside curved walls are clipped to the edge and merged. That edge's
+ * {@link perimeterReach} and crossings of straight or curved wall bodies are
+ * clipped to the edge and merged. That edge's
  * `edgeLength − coveredLength` is its uncovered total — summed over every gap on the
  * edge, not the longest contiguous run. The largest per-edge total is returned.
  *
@@ -21,7 +22,6 @@ import { type CornerMeter, edgeWallCover, perimeterReach } from "./edge-cover.js
  * `RWall.openings` and are only subtracted at render time — so a wall carrying a
  * door still counts as fully enclosing. Only a genuine missing wall registers as a
  * gap (e.g. a partition that stops short, leaving a wet room open to a living space).
- * Oblique straight walls match no edge of a rectangle.
  */
 export function largestPerimeterGap(
   rect: BBox,
@@ -42,7 +42,7 @@ export function largestPerimeterGap(
 
 /**
  * {@link largestPerimeterGap} for an arbitrary room RING: the worst run of any edge —
- * at any angle — outside both parallel walls and the bodies of curved walls.
+ * at any angle — outside parallel walls and crossing wall bodies.
  * A trapezoid's sloping wall counts just as a square's side does.
  */
 export function largestPerimeterGapRing(
