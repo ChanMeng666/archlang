@@ -445,9 +445,14 @@ it("checks all rooms at each drum end, including their edge midpoints", () => {
   const a = "room at (0,0) size 3000x6000";
   const b = "room at (3000,0) size 3000x6000";
   for (const frame of frames) {
-    for (const rooms of [`${a} ${b}`, `${b} ${a}`]) {
-      expect(placed(`${drumWall} ${divider} ${rooms}`, frame).figures.sort()).toEqual(["6200", "6200", "R3000"]);
+    const drum = (rooms: string) => placed(`${drumWall} ${divider} ${rooms}`, frame).figures.sort();
+    const square = "room at (0,0) size 6000x6000";
+    // The square's four corners are all outside the drum.
+    for (const rooms of [`${a} ${b}`, `${b} ${a}`, square]) {
+      expect(drum(rooms)).toEqual(["6200", "6200", "R3000"]);
     }
+    // Both rooms supply the same horizontal ends. Only the second meets the ring.
+    expect(drum(`room at (0,8000) size 6000x1000 ${square}`)).toEqual(["6200", "9100", "R3000"]);
   }
 });
 
@@ -460,12 +465,17 @@ it("keeps a polygon's straight extent when its bulge misses a distant drum", () 
   }
 });
 
-it("keeps both room spans beside distant arcs sharing just one end", () => {
+it("distinguishes a distant open seam from one enclosing room samples", () => {
   const body = `room at (0,0) size 4000x3000
     wall partition thickness 100 { (2000,0) (2000,3000) }
     wall exterior thickness 200 { (7000,3000) arc (8000,3000) radius 500 cw }
     wall exterior thickness 200 { (8000,3000) arc (9000,3000) radius 500 cw }`;
   for (const frame of frames) {
     expect(placed(body, frame).figures.sort()).toEqual(["3000", "4000", "R500", "R500"]);
+    const gap = south.replace("arc (0,3000)", "arc (1,3000)");
+    expect(placed(`room at (1200,1200) size 3600x3600 ${north} ${gap} ${divider}`, frame).figures).toEqual([
+      "R3000",
+      "R3000",
+    ]);
   }
 });

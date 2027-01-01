@@ -804,19 +804,20 @@ export function projectToWallFace(
   let best: WallSegment | null = null;
   let bestDist = Infinity;
   let crossing = false;
-  // A derived open run is one orthogonal segment. Keep the adjoining
-  // wall's own endpoint, but do not extend its cap into the opening.
+  // Signed overshoot of a perpendicular segment. Inside a wholly
+  // open run the adjoining segment cannot extend past its own end.
+  const past = (a: Point, b: Point) => {
+    const d = sub(b, a);
+    if (Math.abs(d.x) < EPS && Math.abs(d.y) < EPS) return Infinity;
+    const dir = unit(d);
+    if (Math.abs(dir.x * u.x + dir.y * u.y) > 1e-6) return Infinity;
+    return Math.max((a.x - p.x) * dir.x + (a.y - p.y) * dir.y, (p.x - b.x) * dir.x + (p.y - b.y) * dir.y);
+  };
   let open: boolean | undefined;
   const acrossOpening = (w: WallLike & BoundaryWall) => {
     if (!isOpenBoundary(w)) return false;
-    const a = w.points[0]!;
-    const b = w.points[1]!;
-    const k = a.x === b.x ? "y" : "x";
-    return (
-      Math.abs(u[k]) <= 1e-6 &&
-      (p[k] - a[k]) * (p[k] - b[k]) < 0 &&
-      distPointToSegment(p, a, b) <= onWallReach(w.thickness)
-    );
+    const [a, b] = w.points;
+    return past(a!, b!) < 0 && distPointToSegment(p, a!, b!) <= onWallReach(w.thickness);
   };
   // Signed distance along u to the requested face, including the offset from the centreline.
   const shift = (s: WallSegment) =>
@@ -828,18 +829,11 @@ export function projectToWallFace(
       // never bounds a `dim faces|clear`; the caller warns (`W_DIM_NO_WALL`) instead of
       // projecting onto a chord that is not where the wall is.
       if (s.arc) continue;
-      const d = sub(s.b, s.a);
-      if (Math.abs(d.x) < EPS && Math.abs(d.y) < EPS) continue; // degenerate
-      const dir = unit(d);
-      if (Math.abs(dir.x * u.x + dir.y * u.y) > 1e-6) continue; // not perpendicular to u
+      const beyond = past(s.a, s.b);
+      if (beyond === Infinity) continue;
       const dist = distPointToSegment(p, s.a, s.b);
-      const half = s.thickness / 2;
-      const past = Math.max(
-        (s.a.x - p.x) * dir.x + (s.a.y - p.y) * dir.y,
-        (p.x - s.b.x) * dir.x + (p.y - s.b.y) * dir.y,
-      );
-      const spans = dist <= onWallReach(s.thickness) && past <= half;
-      if (past > EPS) {
+      const spans = dist <= onWallReach(s.thickness) && beyond <= s.thickness / 2;
+      if (beyond > EPS) {
         open ??= walls.some(acrossOpening);
         if (open) continue;
       }

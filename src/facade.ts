@@ -13,7 +13,7 @@ import { pointAt } from "./algebra/coordinates.js";
 import type { Opening, ResolvedPlan, RRoom, RWall } from "./ir.js";
 import type { Bounds, WallSegment } from "./geometry.js";
 import { distPointToWallSegment, emptyBounds, extendBounds, segmentFaceExtremes, segmentsOfWall } from "./geometry.js";
-import { roomCorners, roomRing } from "./geometry/room-ring.js";
+import { roomCorners, roomEdges, roomExtent } from "./geometry/room-ring.js";
 import { type Arc, arcContainsRay, arcExtremes, arcOffset } from "./geometry/arc.js";
 import {
   PointInterner,
@@ -21,6 +21,8 @@ import {
   type BandFaces,
   type EdgeLoop,
   edgeStart,
+  edgeEnd,
+  edgeMid,
   loopWinding,
   pointKey,
 } from "./geometry/band.js";
@@ -102,7 +104,7 @@ export interface FacadeProfile {
   /** Along-spans (`[lo,hi]`, full wall band incl. the bulge) covered by an `arc` edge. */
   curves: ProfileCurve[];
   /** The horizontal pass collects exterior bands for both axes. */
-  rings: Array<{ edges: EdgeLoop; allowance: number }>;
+  rings: [edges: EdgeLoop, allowance: number][];
   split: Set<EdgeLoop>;
   /** An open seam left an end of this axis unresolved. */
   uncertain?: boolean;
@@ -149,7 +151,7 @@ export function facadeProfile(walls: readonly RWall[], axis: "h" | "v"): FacadeP
       // Where the arc itself is already the room boundary, a mixed shell
       // retains the authored apse or bay convention. A drum has no straight facade.
       const drum = f.segs!.every((s) => s.arc);
-      if (hole) profile.rings.push({ edges: outer, allowance: drum ? 0 : w.thickness / 2 });
+      if (hole) profile.rings.push([outer, drum ? 0 : w.thickness / 2]);
       else if (drum) {
         // Only runs meeting at an authored endpoint can share a seam.
         // Independent open arcs elsewhere leave the room spans alone.
@@ -581,33 +583,40 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
     missed.length &&
     h.curves.length
   ) {
-    // A split drum has both directed faces at every seam. Only a unique
-    // continuation can close a face and keeps the walk bounded.
-    let gap = false;
-    if (h.split.size) {
-      const faces = [...h.split].flat().filter((e) => e.t === "arc");
-      if (new Set(faces.map((e) => pointKey(edgeStart(e)))).size !== faces.length) gap = true;
-      else
-        for (const run of chainLoops(faces, pointKey)) {
-          if (run.closed) h.rings.push({ edges: run.edges, allowance: 0 });
-          else gap = true;
-        }
-    }
-    const samples: Partial<Record<Side, Point>> = {};
-    // Select rings by winding at a real boundary point of the room that
-    // supplies this end. A detached ring must not lend the chain a face.
-    for (const s of missed) {
-      const k = crossKey(s);
-      const room = ir.elements.find(
-        (r): r is RRoom =>
-          r.kind === "room" && r.at[k] + (SIDE_OUT[s] > 0 ? (k === "x" ? r.size.w : r.size.h) : 0) === base[s],
+    // A side can belong to several rooms. A straight side chosen by
+    // arcRoomSides may also be inside the room's true extent. In that
+    // case a detached ring cannot supply the missing end.
+    const rooms = ir.elements.filter((r): r is RRoom => r.kind === "room");
+    const samples = {} as Record<Side, Point[]>;
+    for (const s of missed)
+      samples[s] = rooms.flatMap((r) =>
+        Math.abs(sideLines(roomExtent(r))[s] - base[s]) <= 1e-9
+          ? roomEdges(r).flatMap((e) => [edgeStart(e), edgeMid(e)])
+          : [],
       );
-      if (room) samples[s] = roomRing(room)[0];
+    const sidesFor = (edges: EdgeLoop) =>
+      missed.filter((s) => !rooms.length || samples[s].some((p) => loopWinding(edges, p)));
+    const gaps = new Set<Side>();
+    if (h.split.size) {
+      // Walk only unique continuations. An open face and its chord
+      // delimit the rooms for which the missing seam matters.
+      const faces = [...h.split].flat().filter((e) => e.t === "arc");
+      const runs =
+        new Set(faces.map((e) => pointKey(edgeStart(e)))).size === faces.length
+          ? chainLoops(faces, pointKey)
+          : faces.map((e) => ({ edges: [e] as EdgeLoop, closed: false }));
+      for (const { edges, closed } of runs) {
+        if (closed) h.rings.push([edges, 0]);
+        else {
+          edges.push({ t: "line", a: edgeEnd(edges.at(-1)!), b: edgeStart(edges[0]!) });
+          for (const s of sidesFor(edges)) gaps.add(s);
+        }
+      }
     }
-    for (const { edges, allowance } of h.rings) {
-      const sides = missed.filter((s) => !samples[s] || loopWinding(edges, samples[s]!));
+    for (const [edges, allowance] of h.rings) {
+      const sides = sidesFor(edges);
       for (const e of edges)
-        if (e.t === "arc") {
+        if (e.t === "arc")
           for (const p of arcExtremes(e.arc))
             for (const s of sides) {
               const at = p[crossKey(s)];
@@ -616,9 +625,8 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
                 contact[s] = p;
               }
             }
-        }
     }
-    if (gap) for (const s of missed) if (!contact[s]) (SIDE_AXIS[s] === "h" ? v : h).uncertain = true;
+    for (const s of gaps) if (!contact[s]) (SIDE_AXIS[s] === "h" ? v : h).uncertain = true;
   }
   const mk = (side: Side, lo: Side, hi: Side, sign: 1 | -1): SideGeom => ({
     axis: SIDE_AXIS[side],
