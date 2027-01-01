@@ -418,7 +418,10 @@ export function capReach(w: WallLike): (index: number) => CapReach {
   const half = w.thickness / 2;
   const whole: CapReach = [half, half];
   const ends = wallEndsOf(w);
-  if (!ends?.start?.free && !ends?.end?.free) return () => whole;
+  // A measured step stops like a free end, but still closes the enclosure.
+  const start = ends?.start?.free !== undefined;
+  const end = ends?.end?.free !== undefined;
+  if (!start && !end) return () => whole;
   const cut = new Map<number, [number, number, EndFace[]]>();
   const last = w.points.length - 2;
   /** From the free end of segment `k` inward; `side` is the end of each segment that looks out. */
@@ -449,8 +452,8 @@ export function capReach(w: WallLike): (index: number) => CapReach {
       gone += len;
     }
   };
-  if (ends.start?.free) from(0, 1, 0);
-  if (ends.end?.free) from(last, -1, 1);
+  if (start) from(0, 1, 0);
+  if (end) from(last, -1, 1);
   return (index) => cut.get(index) ?? whole;
 }
 

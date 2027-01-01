@@ -3,19 +3,21 @@
  * bands once in storey coordinates, before cuts. The step meter prepays group entries,
  * runs and segments before materialisation, then the box index and each candidate pair.
  */
+import { translated } from "../algebra/coordinates.js";
 import type { Point, WallNode } from "../ast.js";
 import { diag } from "../diag.js";
 import { ownedSpan } from "../diagnostic-owner.js";
 import { type Diagnostic, MAX_DIAGNOSTICS, type Span } from "../diagnostics.js";
 import { chargeSteps, DIAGNOSTIC_STEPS, elementSite, stepSite } from "../expr.js";
 import { tp } from "../frame.js";
+import { inverse } from "../frame-inverse.js";
 import { type BandFaces, PointInterner, wallBand } from "../geometry/band.js";
 import { costedOverlapIndex, type GridBox } from "../geometry/grid-index.js";
-import { cross2, dot2, perp, sub2 } from "../geometry/intersect.js";
+import { cross2, dot2, meetLines, perp, sub2 } from "../geometry/intersect.js";
 import { FACE_RUN_STEPS, type MeasuredRun, wallAxes } from "../geometry/wall-by-face.js";
 import { wordSpanOf } from "../id-spans.js";
 import { maxOf, minOf } from "../many.js";
-import { fmtMessage, MODEL_RANGE_MM, snapToGrid } from "../num-format.js";
+import { fmtMessage, MODEL_RANGE_MM, plainDigits, snapToGrid } from "../num-format.js";
 import { sortSteps } from "../room-tiling.js";
 import { type Entry, stampProvenance } from "./expand.js";
 import { wallFaceSupports } from "./side-tables.js";
@@ -168,6 +170,7 @@ export function wallSurvey(
       const s = group[i]!;
       const e = s.entry!;
       s.wall.points = axis.points;
+      if (axis.step) s.wall._step = axis.step;
       s.paired = axis.paired;
       if (e.frame) s.written = s.written.map((p) => tp(e.frame!, p));
       for (const k of ends) {
@@ -268,7 +271,7 @@ export function wallSurvey(
         // Visit both directions in source order. Keep the first on a tie.
         const best = i < j ? joint(a, b) : joint(b, a);
         if (best) {
-          warn(diagnostics, best);
+          warn(diagnostics, best, grid);
           if (diagnostics.length > MAX_DIAGNOSTICS) return;
         }
       }
@@ -355,7 +358,43 @@ function joint(a: Run, b: Run): Witness | undefined {
   return best;
 }
 
-function warn(out: Diagnostic[], { run, end, other, excess, reached, far }: Witness): void {
+/** Quote a source point, in the frame the author can edit. At a missed face corner
+ * keep both support lines. At a T move only the projecting end, allowing for its cap. */
+function endpointHint(
+  { run, end, other, excess }: Witness,
+  from: Point,
+  to: Point,
+  target: number,
+  grid: number,
+): string {
+  const frame = run.s.entry?.frame;
+  const point = (p: Point) => {
+    const q = frame ? tp(inverse(frame), p) : p;
+    return `(${plainDigits(q.x)},${plainDigits(q.y)})`;
+  };
+  const sign = end ? 1 : -1;
+  if (run.measured && other.measured && frame === other.s.entry?.frame && !other.s.paired?.[target]) {
+    const vertex = meetLines(from, run.d, to, other.d)!;
+    const axis = meetLines(run.axis[0], run.d, other.axis[0], other.d)!;
+    // A corner must shorten both runs or lengthen both. Don't turn a through wall into a return.
+    const turn = target ? 1 : -1;
+    const delta = sub2(axis, vertex);
+    if (
+      Math.abs(dot2(sub2(to, vertex), other.d)) <= run.s.wall.thickness &&
+      sign * dot2(delta, run.d) * turn * dot2(delta, other.d) > 0 &&
+      sign * dot2(sub2(axis, run.axis[1 - end]!), run.d) > 0 &&
+      turn * dot2(sub2(axis, other.axis[1 - target]!), other.d) > 0
+    )
+      return `Use ${point(vertex)} for both measured endpoints.`;
+  }
+  const trim = grid > 0 ? Math.ceil(excess / grid) * grid : excess;
+  if (trim < sign * dot2(sub2(from, run.axis[1 - end]!), run.d))
+    return `Move this endpoint to ${point(translated(from, run.d, -sign * trim))}.`;
+  return "Check the corner coordinates. Use a common face vertex or a common centreline joint.";
+}
+
+function warn(out: Diagnostic[], witness: Witness, grid: number): void {
+  const { run, end, other, excess, reached, far } = witness;
   prepay(run.s, other.s);
   const i = run.index + end;
   const from = run.s.written[i]!;
@@ -377,7 +416,7 @@ function warn(out: Diagnostic[], { run, end, other, excess, reached, far }: Witn
       "W_WALL_FACE_OVERRUN",
       `Wall end ${point(from)} reaches ${coordinate(reached)}, ${fmtMessage(excess)} mm beyond the far face at ${coordinate(far)}. Other endpoint ${point(to)}, difference (${signed(to.x - from.x)},${signed(to.y - from.y)}) mm.`,
       pointSpan(run.s, i),
-      { hints: ["Check the corner coordinates. Use a common face vertex or a common centreline joint."] },
+      { hints: [endpointHint(witness, from, to, target, grid)] },
     ),
     other.s,
     pointSpan(other.s, target),

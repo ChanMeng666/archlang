@@ -11,7 +11,7 @@
  *
  * Two ends within `SNAP_MM` of each other, both of open walls and both straight, with nothing else on
  * the point: no third end, no wall running through it, no bend of either wall. Everything else keeps
- * its square cap here (a free end loses it in `./free-ends.ts`): a T, two walls in line (a thickness change) or
+ * its square cap here (free ends and measured steps are settled in `./free-ends.ts`): a T, two walls in line (a thickness change) or
  * folded back on each other, a curved end, a junction of three or more. So does a run voided by an `open between` clause, whose
  * junction `freeCrossingCuts` (`../wall-lowering.ts`) settles.
  *
@@ -164,17 +164,22 @@ function cornerOf(a: End, b: End): [WallEndFace | undefined, WallEndFace | undef
   return a.half >= b.half ? [wedge(a, outer, inB), flush(b)] : [flush(a), wedge(b, outer === 1 ? -1 : 1, inA)];
 }
 
+/** Use the same non-degenerate runs for corner and cap contacts. */
+export function cornerSegments(w: CornerWall): WallSegment[] {
+  return segmentsOfWall({ ...w, id: "", category: "", points: [...w.points] }).filter((s) =>
+    s.arc ? s.arc.sweep !== 0 && s.arc.r > 0 : s.a.x !== s.b.x || s.a.y !== s.b.y,
+  );
+}
+
 /**
  * Each wall's end faces, by index into `walls`, or `undefined` for a wall that keeps both its square
  * caps; `null` when every wall does. The set is the walls that stand together: a corner is read off
  * them alone.
  */
-export function wallCorners(walls: readonly CornerWall[]): Array<WallEnds | undefined> | null {
-  const segs = walls.map((w) =>
-    segmentsOfWall({ ...w, id: "", category: "", points: [...w.points] }).filter((s) =>
-      s.arc ? s.arc.sweep !== 0 && s.arc.r > 0 : s.a.x !== s.b.x || s.a.y !== s.b.y,
-    ),
-  );
+export function wallCorners(
+  walls: readonly CornerWall[],
+  segs = walls.map(cornerSegments),
+): Array<WallEnds | undefined> | null {
   const found = pairedEnds(walls.flatMap((w, i) => straightEnds(w, i, segs[i]!)))
     .map(([a, b]) => ({ a: a!, b: b!, faces: cornerOf(a!, b!) }))
     .filter(({ faces }) => faces[0] || faces[1]);
@@ -191,8 +196,7 @@ export function wallCorners(walls: readonly CornerWall[]): Array<WallEnds | unde
   } else {
     segsAt = costedOverlapIndex(all.map(segBox), (reads) => chargeSteps(Math.ceil(reads / RING_READS_PER_STEP)));
   }
-  const out: Array<WallEnds | undefined> = walls.map(() => undefined);
-  let any = false;
+  let out: Array<WallEnds | undefined> | null = null;
   for (const { a, b, faces } of found) {
     const box = { minX: a.at.x - SNAP_MM, minY: a.at.y - SNAP_MM, maxX: a.at.x + SNAP_MM, maxY: a.at.y + SNAP_MM };
     // The two end segments, and nothing else, may stand on the point.
@@ -202,9 +206,9 @@ export function wallCorners(walls: readonly CornerWall[]): Array<WallEnds | unde
       [b, faces[1]],
     ] as const) {
       if (!face) continue;
+      out ??= walls.map(() => undefined);
       out[e.wall] = { ...out[e.wall], [e.which]: face };
-      any = true;
     }
   }
-  return any ? out : null;
+  return out;
 }

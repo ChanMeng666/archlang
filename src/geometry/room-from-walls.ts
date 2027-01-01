@@ -176,6 +176,7 @@ interface Tip {
   t: number;
   dir: number;
   reach: number;
+  flushStep?: boolean;
   inline?: boolean;
   crossing?: boolean;
   missed?: boolean;
@@ -225,7 +226,10 @@ function offer(a: Run, end: Tip, b: Run, from: Point, to: Point, mate?: Tip): vo
     const right = interval(b.band, l, offset, to[l.d]);
     return !!left && !!right && left[0] <= right[1] && right[0] <= left[1];
   };
-  if (!meets(-0.25) && !meets(0.25)) return;
+  // At a surveyed thickness step the bodies meet across the station. Neither
+  // extends beyond it, so the two offset probes cannot see their shared edge.
+  const flush = l.d !== a.d && end.flushStep && mate?.flushStep;
+  if (!flush && !meets(-0.25) && !meets(0.25)) return;
   // A thickness step and a forward extension compete only if there
   // isn't already an axis at station zero. Decide after *all* pairs.
   const slot = l.d === a.d ? "link" : "step";
@@ -418,7 +422,15 @@ function prepare(
       continue;
     }
     const closed = w.closed && !same(points[0]!, points.at(-1)!);
-    const normalized = { points, closed, thickness, _derived: w._derived, _capped: w._capped, status: w.status };
+    const normalized = {
+      points,
+      closed,
+      thickness,
+      _derived: w._derived,
+      _capped: w._capped,
+      _step: w._step,
+      status: w.status,
+    };
     const n = runCount(normalized);
     count += n;
     if (count > MAX_ROOM_WALL_EDGES) return { ok: false, reason: "limit", edges: count, wall };
@@ -492,7 +504,7 @@ function prepare(
       const tip = (t: number, face: WallEnds["start"]): void => {
         const dir = t === l.hi ? 1 : -1;
         const reach = face ? dir * (ticks(face.plus[l.d]) - t) : half;
-        tips.push({ t, dir, reach });
+        tips.push({ t, dir, reach, flushStep: face?.free === false });
       };
       if (open && j === 0) tip(a[l.d], ends?.start);
       if (open && j === n - 1) tip(b[l.d], ends?.end);
