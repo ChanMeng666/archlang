@@ -11,13 +11,17 @@
  */
 import type { RoomSummary, SceneSummary } from "archlang";
 import { outsideConnectors } from "../../site-shared/outside-connectors.js";
-import * as cuts from "archlang/text-cuts";
+import { clusterCut, cutPoints } from "archlang/text-cuts";
 import { areaText, factsParts as partsWith } from "./facts-line.js";
 
 // The facts line's own words live in a plain .js module, which scripts/gen-static.mjs reads too.
 export { areaText, sourceLines } from "./facts-line.js";
 
 type Storey = Pick<SceneSummary, "totals" | "rooms">;
+
+// An object written here, never `import * as`: a namespace handed on as a value makes the bundler build it with its
+// runtime helper, and that chunk would join every visit's first load.
+const cuts = { clusterCut, cutPoints };
 
 /** The facts line in its parts, with the compiler's rule for cutting a name. */
 export const factsParts = (source: string, storeys: readonly Storey[], level: number | null | "all") =>
