@@ -25,7 +25,15 @@ import { type ByteRow, expectByteRows } from "./helpers/byte-rows.js";
 import { KEEP_WEAK_BASELINE } from "./keep-byte-identity-baseline.js";
 import { compile, describe } from "../src/index.js";
 import { blankKeeps, k2Parts, keepCorpus, keepNodes } from "./helpers/keep-harness.js";
-import { keepWeakLawDigest, keepWeakLawFiles, keepWeakLawSteps } from "./helpers/keep-weak-law.js";
+import { sha256 } from "./helpers/digest.js";
+import {
+  impactOutput,
+  impactWithoutAdditions,
+  keepWeakLawDigest,
+  keepWeakLawFiles,
+  keepWeakLawPayload,
+  keepWeakLawSteps,
+} from "./helpers/keep-weak-law.js";
 import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 
 suite("keep · K1, the weak law: a plan with no keep is unchanged", () => {
@@ -50,6 +58,51 @@ suite("keep · K1, the weak law: a plan with no keep is unchanged", () => {
     }
     expectByteRows(rows);
   }, 600_000);
+});
+
+// RM9.712 added `net_areas` to `impact`. The law leaves out that list and the lines that state it, and no more.
+suite("keep · K1 leaves out the net areas of `impact` and nothing beside them", () => {
+  type Report = Record<string, any>;
+  const net = (j: Report): number => j.summary.findIndex((l: string) => l.startsWith("Net area changed, "));
+  const edits: [string, (j: Report) => void][] = [
+    ["a changed row's words", (j) => void (j.changed[0].detail += " more")],
+    ["a changed row's cause", (j) => void (j.changed[0].root = "unexplained")],
+    ["a changed row gone", (j) => void j.changed.pop()],
+    ["a held row gone", (j) => void j.held.pop()],
+    ["a diagnostic count", (j) => void (j.diagnostics.unchanged_count += 1)],
+    ["another new key", (j) => void (j.also = 1)],
+    ["another field of a net area", (j) => void (j.net_areas[0].kind = "room")],
+    ["a figure the lines do not state", (j) => void (j.net_areas[0].net_area_m2.after += 1)],
+    ["a room the lines do not name", (j) => void j.net_areas.push({ ...j.net_areas[0], name: "zz" })],
+    ["the list without its lines", (j) => void j.summary.splice(net(j), 2)],
+    ["the lines without the list", (j) => void delete j.net_areas],
+    ["a line more in its section", (j) => void j.summary.splice(net(j) + 2, 0, "  and more")],
+    ["a section before it", (j) => void j.summary.splice(net(j), 0, "More (0): none")],
+    ["another summary line", (j) => void (j.summary[0] += ".")],
+  ];
+  it.each([
+    ["examples/themed.arch", "W=6100"],
+    ["examples/townhouse.arch", "D=10800"],
+  ])(
+    "%s: its pinned row stands, and any other change moves it",
+    (file, set) => {
+      const pinned = KEEP_WEAK_BASELINE.find(([f]) => f === file)![1];
+      const payload = keepWeakLawPayload(file);
+      const out = impactOutput([file, "--json", "--set", set]);
+      const tail = impactWithoutAdditions(out);
+      expect(out).toContain('"net_areas"');
+      expect(payload.endsWith(` ${tail}`)).toBe(true);
+      const digest = (s: string) => sha256(payload.slice(0, -tail.length) + impactWithoutAdditions(s));
+      expect(digest(out)).toBe(pinned);
+      const nl = out.indexOf("\n") + 1;
+      for (const [what, edit] of edits) {
+        const j = JSON.parse(out.slice(nl));
+        edit(j);
+        expect(digest(`${out.slice(0, nl)}${JSON.stringify(j, null, 2)}\n`), what).not.toBe(pinned);
+      }
+    },
+    30_000,
+  );
 });
 
 /** The corpus plans whose keeps are all accepted (no `E_*`): K2's domain (R8). */
