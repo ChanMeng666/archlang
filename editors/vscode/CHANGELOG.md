@@ -14,6 +14,8 @@ are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.74.0] - 2027-01-01
+
 ### Added
 
 - Completion after `allow` in a furniture clearance suggests the furniture kinds you can use there and leaves out

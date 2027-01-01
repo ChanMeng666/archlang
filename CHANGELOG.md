@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.88.0] - 2027-01-01
+
 ### Changed
 
 - When two straight `face` walls meet flush at a change of thickness, the step now falls at the
