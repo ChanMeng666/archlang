@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `finish` names a piece that `lint` still warns is missing (`W_ROOM_MISSING_DEFINING`) even if its own list
+  does not require it. A bathroom with a WC and a basin but no bathtub or shower used to get an empty
+  `unresolved`. Nothing is added to such a room, as before.
+- `finish` names the option that replaces the sheet as you would type it: `reissue: true` from the library
+  and the MCP tool, `--reissue` from the CLI. The playground names its Reissue sheet button.
+
 ## [1.89.0] - 2027-01-01
 
 ### Added
@@ -67,11 +75,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `finish` names a piece that `lint` still warns is missing (`W_ROOM_MISSING_DEFINING`) even if its own list
-  does not require it. A bathroom with a WC and a basin but no bathtub or shower used to get an empty
-  `unresolved`. Nothing is added to such a room, as before.
-- `finish` names the option that replaces the sheet as you would type it: `reissue: true` from the library
-  and the MCP tool, `--reissue` from the CLI. The playground names its Reissue sheet button.
 - **Behaviour change.** `lint` and design brief checks now use measured floor
   areas for rectangles, polygons, curved rooms and rooms found from walls.
   A room or total that rounds to a minimum or maximum can still miss it.
