@@ -397,7 +397,12 @@ export function sweepFile(input: Input, draws: number): Result {
       out.slips++;
       const planted = plant(source, edit);
       const ds = diagnose(planted, world);
-      const r = inventory({ file, slip, source: planted }, world, ds, printedNext(planted, folderOf(file)));
+      const r = inventory(
+        { file, slip, source: planted },
+        world,
+        ds,
+        ds.length ? printedNext(planted, folderOf(file)) : undefined,
+      );
       if (r.codes.length) out.diagnosed++;
       out.rows.push(...r.rows);
       out.unpasted.push(...r.unpasted);

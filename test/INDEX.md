@@ -728,6 +728,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/parser-recovery-metric.test.ts` — The parser's error-recovery METRIC, pinned as floors over a FROZEN corpus. Imports `src/index.ts`, `src/lexer.ts`, `src/parser.ts`, `test/helpers/recovery-metric.ts`.
 - `test/parser-recovery.test.ts` — T5.1 — lossless + error-recovering parse tree. Imports `src/index.ts`, `src/lexer.ts`, `src/parser.ts`, `test/helpers/cli.ts`.
 - `test/parser-trailing-content.test.ts` — Trailing content after the plan's closing `}`. Imports `src/index.ts`.
+- `test/paste-sweep.test.ts` — The paste sweep puts each printed text where it points and sorts what the plan then raises. Imports `src/index.ts`, `src/world.ts`.
 - `test/path-algebra.test.ts` — bestPaths equals brute force on random digraphs; neighbours4 lists W, E, N, S and stays in bounds; the nav-grid searches equal the engine on random grids up to… Imports `src/algebra/lexicographic.ts`, `src/algebra/paths.ts`, `src/algebra/semiring-boolean.ts`, `src/algebra/semiring.ts`, `src/analyze/circulation.ts`, `src/analyze/grid.ts`, `test/setup/fast-check.ts`.
 - `test/path-monotonic.test.ts` — W_PATH_TOO_NARROW is monotone in an obstacle's depth; the reported clear width is the width a body passes through; a blocked room is a claim about FURNITURE, an… Imports `src/analyze/circulation.ts`, `src/index.ts`.
 - `test/place.test.ts` — Component v2 — `place <component>(…) as <name> at (x,y) [rotate] [mirror]`. Imports `src/index.ts`, `test/helpers/d4-oracle.ts`.
