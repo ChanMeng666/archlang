@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Behaviour change.** `lint` and design brief checks now use measured floor
+  areas for rectangles, polygons, curved rooms and rooms found from walls.
+  A room or total that rounds to a minimum or maximum can still miss it.
+  Exact equality passes. A `900x1220` mm room with `uses wc` used to pass
+  at the rounded 1.10 m². It measures 1.098 m², below the 1.1 m² minimum,
+  so `lint` now reports `W_ROOM_TOO_SMALL`. With this unexpected warning,
+  `--strict` exits with status 2.
+- A brief's area check names the room when it quotes a measurement hidden by
+  rounding. When a printed net total hides a measured excess, `scope`
+  includes `net_total.measured_m2` alongside it.
+
 ## [1.88.0] - 2027-01-01
 
 ### Changed
