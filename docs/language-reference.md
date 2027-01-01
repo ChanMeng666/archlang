@@ -1839,9 +1839,16 @@ several shared runs. Unknown names give `E_UNKNOWN_REF`. A declared but
 unavailable anchor, including a corner window, a generated cut, a cycle or
 a reference to the opening itself, gives `E_OPENING_DATUM`.
 
-Plan JSON keeps a room relation's measured gap. If the anchor would come
-back on another segment, the export reports the lost opening host and
-writes the dependent opening at its resolved point instead.
+Plan JSON keeps a measured gap. On a room relation it is in `relation`. On a
+wall with a written `id` it is in `on`, such as
+`{ "wall": "p", "at": "900 from start to jamb" }`, with the gap in millimetres.
+Change `width` in the document and the measured jamb stays put. When you pass
+the document back, `on` sets the position and `x` and `y` are not read. To move
+the opening, edit `on.at`, or remove `on` and edit `x` and `y`. On a wall with
+no written `id`, or an `id` that could also name another wall or a room edge,
+the export writes the resolved point alone. If the anchor would come back on
+another segment, the export reports the lost opening host and writes the
+dependent opening at its resolved point instead.
 
 **The same datums on a wall.** `on <wall> at <mm> from start|end`,
 `on <wall> at <mm> from <room>.<edge>` and `on <wall> at axis <label>` read the run of an

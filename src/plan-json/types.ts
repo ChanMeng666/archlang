@@ -210,7 +210,12 @@ export interface OpeningJson extends InstanceMark {
   /** The point its statement gives, on the plan's grid; the opening itself stands on its wall's line. */
   x?: number;
   y?: number;
-  /** Wall-attached placement (alternative to `x`/`y`). */
+  /**
+   * Wall-attached placement (alternative to `x`/`y`). Emitted, beside the written `x`/`y` and the
+   * host's category in `wall`, only for an opening measured `to jamb` on a wall with a written id
+   * (RM9.867): `wall` in it is that id, and `at` the measure with its gap in millimetres. On input
+   * it is the placement `planJsonToArch` writes back, and `x`/`y` are then not read.
+   */
   on?: OpeningOnJson;
   /**
    * A relational placement as written (ADR 0028 §5): `between` two rooms or `edge`, a room

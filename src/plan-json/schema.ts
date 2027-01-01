@@ -441,7 +441,8 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             type: "object",
             additionalProperties: false,
             required: ["wall", "at"],
-            description: "Wall-attached placement (alternative to x/y): walk `wall` to position `at`.",
+            description:
+              "Wall-attached placement (alternative to x/y): walk `wall` to position `at`. An export writes it, beside `x`, `y` and the host's category in `wall`, for an opening measured `to jamb` on a wall with a written id, so a changed `width` keeps the measured jamb. On input it sets the position: to move the opening, edit `at`, or remove `on` and edit `x` and `y`.",
             properties: {
               wall: { type: "string", description: "Host wall id or category to walk." },
               at: {

@@ -35,6 +35,7 @@ import { expectedWarnings, yieldedWalls } from "../ir/side-tables.js";
 import { BUILTIN_REGISTRY, createRegistry, type Registry } from "../registry.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { DOOR_KIND_CLAUSES, TITLE_FIELDS } from "../grammar/tokens.js";
+import { edgeRoomName } from "../attach.js";
 import { roomAreaMm2, DEFAULT_TOL, type AccessGraph, type AnalyzeOptions } from "../analyze.js";
 import { buildDoorAccessGraph } from "../analyze/access-graph.js";
 import { roomUses } from "../analyze/room-uses.js";
@@ -168,26 +169,25 @@ type Cut = RDoor | RWindow | ROpening;
 /** The walls `on <id>` can name on the way back: each has a written id that picks it alone. */
 function namedWalls(elements: readonly ResolvedElement[], walls: readonly RWall[]): Set<string> {
   const ids = new Set(walls.filter((w) => w._idAuthored && !w._derived).map((w) => w.id));
-  // `on` reads a category too, so a word that is also another wall's category names both. A
-  // component's body lists the statement that derives walls, and not the walls.
+  // `on` reads a category too, so a word that is also another wall's category names both. So does
+  // `i.top` where an instance `i` has a wall `top` and the plan a room `i`.
   for (const w of walls) if (w.category !== w.id) ids.delete(w.category);
-  if (elements.some((e) => e.kind === "walls")) for (const word of ["exterior", "partition"]) ids.delete(word);
+  const rooms = new Set(elements.filter((e) => e.kind === "room").map((e) => e.id));
+  for (const id of ids) if (rooms.has(edgeRoomName(id))) ids.delete(id);
   return ids;
 }
 
-/** A `to jamb` measure as its `at` text: the gap as the number it came to, in its literal's unit. */
-function jambAt({ gap, unit, face, word }: NonNullable<Cut["_jamb"]>): string {
-  const factor = unit === "cm" ? 10 : unit === "m" ? 1000 : 1;
-  const length = unit && (gap / factor) * factor === gap ? num(gap / factor) + unit : num(gap);
-  return `${length} from ${face ? "face " : ""}${word} to jamb`;
-}
+/** A `to jamb` measure as its `at` text, the gap as the millimetres it came to. */
+const jambAt = ({ gap, face, word }: NonNullable<Cut["_jamb"]>): string =>
+  `${num(gap)} from ${face ? "face " : ""}${word} to jamb`;
 
 /**
  * How one frame's openings are written: by `relation`, by `on` (a `to jamb` measure on a wall with
  * a written id, RM9.867) or, where neither comes back, by their point. A point puts the centre
  * back, and a later change of `width` would then move the jamb that was measured.
  *
- * Linear in the walls and openings, both read once and only when an opening measures to a jamb.
+ * `walls` are all that stood in the frame, the derived ones too. Linear in them and in the
+ * elements, both read only when an opening measures to a jamb.
  */
 function placements(elements: readonly ResolvedElement[], walls: readonly RWall[]) {
   let named: Set<string> | undefined;
@@ -219,6 +219,12 @@ function placements(elements: readonly ResolvedElement[], walls: readonly RWall[
     return wall === undefined ? { relation: relationJson(e._relation!) } : { on: { wall, at: jambAt(e._jamb!) } };
   };
 }
+
+/** The walls of a component's body: those it writes, then those it derives. */
+const bodyWalls = (local: readonly ResolvedElement[], registry: Registry): RWall[] => [
+  ...local.filter((e): e is RWall => e.kind === "wall" && e.points.length > 0),
+  ...local.flatMap((e) => yieldedWalls(registry.byKind.get(e.kind), e)),
+];
 
 /**
  * Openings that would move to another wall or be rejected on import. The document writes an
@@ -270,9 +276,8 @@ function rehosted(storey: ResolvedPlan, carried: boolean, registry: Registry): s
   };
   if (carried)
     for (const [name, { local }] of instanceBodiesOf(storey)) {
-      const written = local.filter((e): e is RWall => e.kind === "wall" && e.points.length > 0);
-      const derived = local.flatMap((e) => yieldedWalls(registry.byKind.get(e.kind), e));
-      check(local, [...written, ...derived], placements(local, written), `${name}.`);
+      const among = bodyWalls(local, registry);
+      check(local, among, placements(local, among), `${name}.`);
     }
   check(elements, [...walls], placements(storey.elements, walls));
   return out;
@@ -308,6 +313,18 @@ const isOpening = (e: ResolvedElement): e is RDoor | RWindow | ROpening =>
  */
 export function resolvedToJson(
   ir: ResolvedPlan,
+  tol: number = DEFAULT_TOL,
+  carried?: CarriedInstances,
+  keeps: readonly KeepJson[] = [],
+): PlanJson {
+  return frameJson(ir, drawnView(ir).walls, tol, carried, keeps);
+}
+
+/** {@link resolvedToJson} of one frame. `among` are all the walls an opening could stand on there:
+ *  a component's body lists in `ir` only the ones it writes. */
+function frameJson(
+  ir: ResolvedPlan,
+  among: readonly RWall[],
   tol: number = DEFAULT_TOL,
   carried?: CarriedInstances,
   keeps: readonly KeepJson[] = [],
@@ -411,7 +428,7 @@ export function resolvedToJson(
   // Doors, windows and cased openings in a single array **in source order** — they
   // share render layers, so preserving their interleaving keeps draw order stable.
   // An opening an `open between` clause derived is exported as the clause, never as a row.
-  const written = placements(ir.elements, drawnView(ir).walls);
+  const written = placements(ir.elements, among);
   const openings: OpeningJson[] = ir.elements
     .filter(
       (e): e is RDoor | RWindow | ROpening =>
@@ -1080,7 +1097,7 @@ export function planToJson(
   const carriedOf = new Map<ResolvedPlan, CarriedInstances | undefined>();
   for (const s of levels.length > 0 ? [ir, ...levels.map((l) => l.ir)] : [ir]) {
     if (carriedOf.has(s)) continue;
-    const c = carryInstances(s);
+    const c = carryInstances(s, registry);
     if (c && "refusal" in c) return { diagnostics: [...diagnostics, c.refusal] };
     carriedOf.set(s, c);
   }
@@ -1221,7 +1238,10 @@ export interface CarriedInstances {
  * Each body is the instance's own resolution in its LOCAL frame ({@link instanceBodiesOf}),
  * projected by the very code that projects the root.
  */
-function carryInstances(ir: ResolvedPlan): CarriedInstances | { refusal: Diagnostic } | undefined {
+function carryInstances(
+  ir: ResolvedPlan,
+  registry: Registry,
+): CarriedInstances | { refusal: Diagnostic } | undefined {
   const bodies = instanceBodiesOf(ir);
   if (bodies.size === 0) return undefined;
   const statements = ir.elements.filter((e) => e.kind === "walls" && e._instance !== undefined);
@@ -1274,7 +1294,7 @@ function carryInstances(ir: ResolvedPlan): CarriedInstances | { refusal: Diagnos
       );
     const keeps = keepsIn.get(p.name) ?? [];
     kept += keeps.length;
-    const body = bodyJson(ir, own.local, keeps);
+    const body = bodyJson(ir, own.local, keeps, registry);
     const key = placedKey(body);
     let seen = keysOf.get(p.component);
     if (seen === undefined) {
@@ -1313,9 +1333,15 @@ function placedKey(body: PlanBodyJson): string {
 
 /** One instance's LOCAL elements as a {@link PlanBodyJson}: projected exactly as the root is
  *  (they carry no `_instance`, so their relational clauses are kept as written). */
-function bodyJson(ir: ResolvedPlan, local: readonly ResolvedElement[], keeps: KeepJson[]): PlanBodyJson {
+function bodyJson(
+  ir: ResolvedPlan,
+  local: readonly ResolvedElement[],
+  keeps: KeepJson[],
+  registry: Registry,
+): PlanBodyJson {
   const walls = local.filter((e): e is RWall => e.kind === "wall" && e.points.length > 0);
-  const j = resolvedToJson({ ...ir, elements: [...local], walls, drawn: undefined, instances: undefined });
+  const body = { ...ir, elements: [...local], walls, drawn: undefined, instances: undefined };
+  const j = frameJson(body, bodyWalls(local, registry));
   return {
     rooms: j.rooms,
     walls: j.walls,

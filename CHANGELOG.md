@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Plan JSON keeps a `to jamb` measure on a wall with a written `id`. `door on p at 900 from start
+  to jamb width 900` used to export only its resolved point, so changing `width` after a round trip
+  moved the measured jamb. The opening's row now adds
+  `"on": { "wall": "p", "at": "900 from start to jamb" }` beside the same `x`, `y` and `wall`. This
+  includes measures from another opening and openings inside a placed component. The version is
+  still 1, and rows for other positions are unchanged. When you read such a document back, `on` sets
+  the position. To move the opening, edit `on.at`, or remove `on` and edit `x` and `y`. Version
+  1.88.0 reads the same position, but warns that it does not use `x`, `y` and `wall`. The export no
+  longer lists such an opening under `opening host`, because it comes back on its wall.
+- In a placed component, Plan JSON keeps a room relation measured from an opening on a wall that
+  `walls from rooms` derives there. It used to write the resolved point instead.
 - **Behaviour change.** `lint` and design brief checks now use measured floor
   areas for rectangles, polygons, curved rooms and rooms found from walls.
   A room or total that rounds to a minimum or maximum can still miss it.
