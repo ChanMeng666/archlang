@@ -48,6 +48,9 @@ export function publishFixes(
 const isCapped = (d: Diagnostic): boolean => d.code === "E_DIAGNOSTIC_LIMIT";
 /** Names two declarations already written in the source, which a misspelt statement only hid. */
 const isRevealed = (d: Diagnostic): boolean => d.code === "E_DUP_ID";
+/** A module the world did not serve: a fact about the folder, whatever the word that now reads the import. */
+const UNREAD = new Set(["NOT_FOUND", "OUTSIDE_ROOT", "NOT_ARCH", "TOO_LARGE"].map((c) => `E_IMPORT_${c}`));
+const isUnread = (d: Diagnostic): boolean => UNREAD.has(d.code ?? "");
 const isCandidate = (d: Diagnostic): boolean => !!d.fixes && spellingCandidates.has(d.fixes[0]!);
 
 /** What a trial pays per character of the sources it parses again: a character read takes about as long
@@ -57,9 +60,10 @@ export const STEPS_PER_CHARACTER = 8;
 /**
  * A did-you-mean becomes `machine-applicable` only if the source with that one edit is free of the error
  * and has no error it did not have before (RM9.930). Only the parser's word lists chose it, and a list
- * is no grammar: `panels` after a window reads `panel`, which no window takes. Two new errors are no
- * count against it: a repeated id ({@link isRevealed}), and the next misspelt word, which the first had
- * kept from being read and which has a fix of its own to try. The drawing budget is not asked.
+ * is no grammar: `panels` after a window reads `panel`, which no window takes. Three new errors
+ * are no count against it: a repeated id ({@link isRevealed}), a module that cannot be read
+ * ({@link isUnread}), and the next misspelt word, which the first had kept from being read and which has a
+ * fix of its own to try. The drawing budget is not asked.
  *
  * All the trials and the report's own resolution (`spent`) share one step budget, and a trial also pays
  * for the text it parses. What that leaves untried stays a suggestion, and is tried again once the first
@@ -93,7 +97,7 @@ function proveSpelling(
       const clean = (after: readonly Diagnostic[]) =>
         after.every((e) => {
           const at = known.indexOf(key(e, 0));
-          if (e.severity !== "error" || isRevealed(e) || (at >= 0 && known.splice(at, 1))) return true;
+          if (e.severity !== "error" || isRevealed(e) || isUnread(e) || (at >= 0 && known.splice(at, 1))) return true;
           return isCandidate(e) && e.fixes![0]!.edits[0]!.span.start >= end;
         });
       const tried = parseUnmemoised(source.slice(0, span.start) + newText + source.slice(span.end), registry);
