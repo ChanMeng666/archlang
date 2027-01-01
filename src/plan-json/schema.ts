@@ -21,6 +21,7 @@ import {
   USE_KINDS,
   VERTICAL_DIRS,
 } from "../ast.js";
+import { ALLOW_KEPT, ALLOW_NO_KIND } from "../clause-order.js";
 import { TURNS } from "../furniture-facing.js";
 import { FLOOR_MATERIALS } from "../hatches.js";
 import {
@@ -32,7 +33,7 @@ import {
   WINDOW_KINDS,
 } from "../grammar/tokens.js";
 import { MAX_HEIGHT } from "../datum.js";
-import { SEGMENT_SELECT_PATTERNS } from "./segment-select-text.js";
+import { SEGMENT_SELECT_PATTERNS, WORD_PATTERN } from "./segment-select-text.js";
 import { PAPER_ORIENTATIONS, PAPER_SIZES } from "../sheet.js";
 import { VERTICAL_KINDS } from "../vertical.js";
 import { ROOM_TYPES } from "./room-type-uses.js";
@@ -75,6 +76,14 @@ const WALL_POINT_SCHEMA = /* @__PURE__ */ pure(() => ({
   },
 }));
 
+/** Custom furniture kinds are legal. Exclude exactly the parser's and resolver's reserved words. */
+const ALLOW_KIND = /* @__PURE__ */ pure(() => ({
+  type: "string",
+  pattern: WORD_PATTERN,
+  not: { enum: [...ALLOW_NO_KIND, ...ALLOW_KEPT] },
+  description: "A furniture kind, matched by family.",
+}));
+
 /** What may stand in a clear zone along a side. */
 const SIDE_ALLOW = {
   type: "array",
@@ -83,7 +92,7 @@ const SIDE_ALLOW = {
     additionalProperties: false,
     required: ["kind"],
     properties: {
-      kind: { type: "string", description: "A furniture kind, matched by family." },
+      kind: ALLOW_KIND,
       within: {
         type: "number",
         exclusiveMinimum: 0,
@@ -612,7 +621,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
                   type: "object",
                   additionalProperties: false,
                   required: ["kind"],
-                  properties: { kind: { type: "string", description: "A furniture kind, matched by family." } },
+                  properties: { kind: ALLOW_KIND },
                 },
               },
               sides: SIDE_ALLOW,

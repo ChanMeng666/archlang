@@ -696,6 +696,17 @@ describe("completion", () => {
     expect(String(tub.documentation)).toContain("another name for");
   });
 
+  it("replaces a refused allow kind with a furniture kind and keeps the following limit", () => {
+    const src = 'plan "家" { furniture bed at (0,0) size 900x1900 clear right 750 allow wall within 600 }';
+    const doc = TextDocument.create("file:///bed.arch", "arch", 1, src);
+    const at = src.indexOf("wall") + 2;
+    const items = h.completion(doc, doc.positionAt(at));
+    expect(new Set(items.map((i) => i.kind))).toEqual(new Set([CompletionItemKind.EnumMember]));
+    for (const word of ["wall", "column", "door", "any", "mirror"])
+      expect(items.map((i) => i.label)).not.toContain(word);
+    expect(accept(doc, at, "bedside_table").fixed).toBe(src.replace("wall", "bedside_table"));
+  });
+
   it("keeps the fixture vocabulary OUT of a plan-scope completion", () => {
     const items = h.completion(SRC, pos(SRC, SRC.indexOf("  bed(300, 300)") + 2));
     for (const word of ["bathtub", "wardrobe", "range_hood", "tub"]) {

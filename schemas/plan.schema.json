@@ -956,6 +956,34 @@
                   "properties": {
                     "kind": {
                       "type": "string",
+                      "pattern": "^(?:(?:[A-Za-z_][A-Za-z0-9_]*|right-of|left-of|top-left|top-right|bottom-left|bottom-right)(?:\\.[A-Za-z_][A-Za-z0-9_]*)*|axis\\.[0-9]+)$",
+                      "not": {
+                        "enum": [
+                          "size",
+                          "label",
+                          "rotate",
+                          "facing",
+                          "mirror",
+                          "clear",
+                          "in",
+                          "id",
+                          "at",
+                          "against",
+                          "segment",
+                          "offset",
+                          "side",
+                          "centered",
+                          "anchor",
+                          "flush",
+                          "inset",
+                          "allow",
+                          "within",
+                          "any",
+                          "door",
+                          "wall",
+                          "column"
+                        ]
+                      },
                       "description": "A furniture kind, matched by family."
                     }
                   }
@@ -972,6 +1000,34 @@
                   "properties": {
                     "kind": {
                       "type": "string",
+                      "pattern": "^(?:(?:[A-Za-z_][A-Za-z0-9_]*|right-of|left-of|top-left|top-right|bottom-left|bottom-right)(?:\\.[A-Za-z_][A-Za-z0-9_]*)*|axis\\.[0-9]+)$",
+                      "not": {
+                        "enum": [
+                          "size",
+                          "label",
+                          "rotate",
+                          "facing",
+                          "mirror",
+                          "clear",
+                          "in",
+                          "id",
+                          "at",
+                          "against",
+                          "segment",
+                          "offset",
+                          "side",
+                          "centered",
+                          "anchor",
+                          "flush",
+                          "inset",
+                          "allow",
+                          "within",
+                          "any",
+                          "door",
+                          "wall",
+                          "column"
+                        ]
+                      },
                       "description": "A furniture kind, matched by family."
                     },
                     "within": {
@@ -993,6 +1049,34 @@
                   "properties": {
                     "kind": {
                       "type": "string",
+                      "pattern": "^(?:(?:[A-Za-z_][A-Za-z0-9_]*|right-of|left-of|top-left|top-right|bottom-left|bottom-right)(?:\\.[A-Za-z_][A-Za-z0-9_]*)*|axis\\.[0-9]+)$",
+                      "not": {
+                        "enum": [
+                          "size",
+                          "label",
+                          "rotate",
+                          "facing",
+                          "mirror",
+                          "clear",
+                          "in",
+                          "id",
+                          "at",
+                          "against",
+                          "segment",
+                          "offset",
+                          "side",
+                          "centered",
+                          "anchor",
+                          "flush",
+                          "inset",
+                          "allow",
+                          "within",
+                          "any",
+                          "door",
+                          "wall",
+                          "column"
+                        ]
+                      },
                       "description": "A furniture kind, matched by family."
                     },
                     "within": {
@@ -1014,6 +1098,34 @@
                   "properties": {
                     "kind": {
                       "type": "string",
+                      "pattern": "^(?:(?:[A-Za-z_][A-Za-z0-9_]*|right-of|left-of|top-left|top-right|bottom-left|bottom-right)(?:\\.[A-Za-z_][A-Za-z0-9_]*)*|axis\\.[0-9]+)$",
+                      "not": {
+                        "enum": [
+                          "size",
+                          "label",
+                          "rotate",
+                          "facing",
+                          "mirror",
+                          "clear",
+                          "in",
+                          "id",
+                          "at",
+                          "against",
+                          "segment",
+                          "offset",
+                          "side",
+                          "centered",
+                          "anchor",
+                          "flush",
+                          "inset",
+                          "allow",
+                          "within",
+                          "any",
+                          "door",
+                          "wall",
+                          "column"
+                        ]
+                      },
                       "description": "A furniture kind, matched by family."
                     },
                     "within": {
