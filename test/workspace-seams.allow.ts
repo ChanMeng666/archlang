@@ -71,6 +71,11 @@ export const ALLOW: readonly Seam[] = [
   },
   {
     file: "playground/tsconfig.json",
+    specifier: "paths archlang/lint-path",
+    why: "types for the lint door's build entry come from src/: the build emits no declaration for dist/lint-path.js (card RM9.704)",
+  },
+  {
+    file: "playground/tsconfig.json",
     specifier: "paths archlang/keep-measures-path",
     why: "types for the keep measures' build entry come from src/: the build emits no declaration for dist/keep-measures-path.js (card RM9.627)",
   },
@@ -138,6 +143,11 @@ export const ALLOW: readonly Seam[] = [
     file: "playground/vite.config.js",
     specifier: "alias archlang/scene-annotations",
     why: "every drawing of the playground's page carries the annotations, which its first use loads without the tables beside them (RM9.926)",
+  },
+  {
+    file: "playground/vite.config.js",
+    specifier: "alias archlang/lint-path",
+    why: "the lint door reads WALL_ADVICE from its build entry (dist/lint-path.js), which dist/index.js does not export (card RM9.704); listed before the bare name (prefix match)",
   },
   {
     file: "playground/vite.config.js",
@@ -420,6 +430,11 @@ export const ALLOW: readonly Seam[] = [
     file: "vitest.config.ts",
     specifier: "alias archlang/scene-annotations",
     why: "every drawing of the playground's page carries the annotations, which its first use loads without the tables beside them (RM9.926)",
+  },
+  {
+    file: "vitest.config.ts",
+    specifier: "alias archlang/lint-path",
+    why: "the playground's lint door imports its build entry by name; to src/lint-path.ts, listed before the bare name (prefix match)",
   },
   {
     file: "vitest.config.ts",

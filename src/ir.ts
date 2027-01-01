@@ -465,7 +465,7 @@ export const siteExtras = (
 
 /** A preview can lack measures or position advice. Neither result can answer an editor. */
 const servicesKey = (keeps: KeepMeasures | undefined, move: PositionAdvice["attachPosFix"]) =>
-  (keeps ? "" : "|k0") + (move ? "" : "|no-edits");
+  (keeps ? "" : "|k0") + (move?.key ?? "|no-edits");
 
 /**
  * Resolve a plan, honouring `level` blocks: one {@link ResolvedPlan} per storey.
@@ -1918,6 +1918,7 @@ function resolveBody(
     delete ctx.datums;
     if (refusals.length > 0) refusals = [];
     openingFixes = [];
+    ctx.entries = grp.entries;
     // The group's OWN elements resolved so far, in source order (never a descendant's).
     ctx.group = () => {
       chargeSteps(grp.entries.length + 1);

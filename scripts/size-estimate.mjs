@@ -38,6 +38,7 @@ export const CORE_ALIASES = {
   "archlang/describe-path": "src/describe-path.ts",
   "archlang/pdf-path": "src/pdf-path.ts",
   "archlang/site-keeps-path": "src/site-keeps-path.ts",
+  "archlang/lint-path": "src/lint-path.ts",
   "archlang/keep-measures-path": "src/keep-measures-path.ts",
   "archlang/opening-measure": "src/opening-measure.ts",
   "archlang/scene-annotations": "src/scene-annotations.ts",

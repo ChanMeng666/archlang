@@ -64,6 +64,11 @@ const REACH: Record<string, string> = {
     "  wall id=w1 exterior thickness 200 { (0,0) (6000,0) }",
     "  door on w1 at 150% width 900",
   ),
+  "E_ATTACH_POS_RANGE|maybe-incorrect": plan(
+    "  wall id=w1 exterior thickness 200 { (0,0) (6000,0) }",
+    "  column at (5400,150) size 300x300",
+    "  door on w1 at 150% width 900",
+  ),
   "E_ROOM_ALIGN|machine-applicable": plan(
     "  room id=a at (0,0) size 3000x3000",
     "  room id=b right-of a align botom size 2000x2000",

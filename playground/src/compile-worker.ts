@@ -68,6 +68,13 @@ type Lint = typeof import("./lint-core.js").lint;
  * holds the two spellings together).
  */
 const LINT_KEY = "__archlangLint";
+/** Where it publishes what checks an edit's place (its `ADVICE_KEY`), before `lint` is taken from it. */
+const ADVICE_KEY = "__archlangAdvice";
+/** The edits' advice for a request: the editor's checks each place on a wall. Any other request's leaves each to review. */
+const adviceFor = (req: Pick<CompileRequest, "lintProfile">): typeof EDIT_ADVICE =>
+  (req.lintProfile !== null &&
+    ((globalThis as Record<string, unknown>)[ADVICE_KEY] as typeof EDIT_ADVICE | undefined)) ||
+  EDIT_ADVICE;
 /** A module of this build loaded by its URL, once: what its door publishes under `key`. */
 function byUrl<T>(what: string, field: string, key: string, published: (value: unknown) => value is T) {
   let loading: Promise<T> | undefined;
@@ -469,7 +476,12 @@ function sourceRanges(
 }
 
 const describeWhole = (req: CompileRequest, { describe }: Describes, site: SiteKeepReader | undefined): SceneSummary =>
-  describe(req.source, { noCache: true, ...worldOptionsFor(req) } as Parameters<typeof describe>[1], site);
+  describe(
+    req.source,
+    { noCache: true, ...worldOptionsFor(req) } as Parameters<typeof describe>[1],
+    site,
+    adviceFor(req),
+  );
 
 /**
  * The Paths layer's drawing. The export SVG is always overlay-free: this is a second compile for the
@@ -480,7 +492,12 @@ function drawPaths(
   { compileWithWalks }: Describes,
   site: SiteKeepReader | undefined,
 ): NonNullable<PlanFacts["paths"]> {
-  const { svg, pages } = compileWithWalks(req.source, { ...compileOptionsFor(req), overlays: ["circulation"] }, site);
+  const { svg, pages } = compileWithWalks(
+    req.source,
+    { ...compileOptionsFor(req), overlays: ["circulation"] },
+    site,
+    adviceFor(req),
+  );
   const drawn = drawnPages(pages);
   return drawn ? { svg, pages: drawn } : { svg };
 }
@@ -516,7 +533,7 @@ export function runCompileJob(req: CompileRequest): CompileResult {
     describeDoor.value?.captions,
     KEEP_MEASURES,
     SHEET_RENDERERS,
-    EDIT_ADVICE,
+    adviceFor(req),
   );
   const ok = errors.length === 0;
   const world = worldOptionsFor(req);
@@ -562,8 +579,15 @@ export function runCompileJob(req: CompileRequest): CompileResult {
   // (playground/test/compile-worker.test.ts proves it over the examples).
   if (req.lintProfile !== null)
     result.gutter = req.theme
-      ? compile(req.source, { noCache: true, ...world }, site, undefined, KEEP_MEASURES, SHEET_RENDERERS, EDIT_ADVICE)
-          .diagnostics
+      ? compile(
+          req.source,
+          { noCache: true, ...world },
+          site,
+          undefined,
+          KEEP_MEASURES,
+          SHEET_RENDERERS,
+          adviceFor(req),
+        ).diagnostics
       : result.diagnostics;
   if (ok && ast)
     result.knobPlan = {

@@ -1,8 +1,8 @@
 /**
  * Where other walls meet a host wall's run: the measure `W_OPENING_AT_JUNCTION` reports with
  * (`src/lint/rules/openings.ts`) and a relational opening is refused by (`E_OPENING_NIB`,
- * ADR 0028 §5), so the warning and the refusal can never measure two different things.
- * Moved here verbatim from the lint rule; pure, no lint context.
+ * ADR 0028 §5), so a wall both read is measured one way. The lint rule also reads what
+ * `src/wall-bodies.ts` adds, which refuses nothing. Pure, no lint context.
  */
 
 import { determinant, difference, distanceBetween, innerProduct, pointAt, translated } from "./algebra/coordinates.js";
@@ -66,6 +66,8 @@ export interface JunctionSpan {
   /** On one of the two footprints of a curved wall that meets the host at both ends: the end of the
    *  curve this one stands at, so a reader asking which host corner it meets asks about this end only. */
   meets?: Point;
+  /** On a footprint `wallBodySpans` (`src/wall-bodies.ts`) adds: which of its wall's it is, counted along the host. */
+  foot?: number;
 }
 
 export const unitOf = (v: Point): Point | null => {
