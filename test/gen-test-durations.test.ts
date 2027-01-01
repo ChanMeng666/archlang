@@ -117,6 +117,38 @@ describe("the command", () => {
     expect(readRun(join(dir, "r1"))).toEqual({ "test/a.test.ts": 10, "test/b.test.ts": 4 });
   });
 
+  it.each(["windows", "node18"])(
+    "refreshes the %s table from complete runs of that platform",
+    (platform) => {
+      const out = `test/.ci.durations.${platform}.json`;
+      const runs = [`${platform}-1`, `${platform}-2`, `${platform}-3`];
+      const part = (run: string, n: number) => {
+        const name = `${platform}-test-durations-${n}`;
+        return `${run}/${name}/${name}.json`;
+      };
+      for (const [i, run] of runs.entries()) {
+        for (let n = 1; n <= 7; n++) write(part(run, n), { [`test/${n}.test.ts`]: [10, 90, 20][i]! + n });
+      }
+      const result = run("-o", out, "--median", ...runs);
+      expect(result.code, result.out).toBe(0);
+      expect(result.out).not.toContain("budget check:");
+      const table = JSON.parse(readFileSync(join(dir, out), "utf8"));
+      expect(Object.keys(table)).toHaveLength(7);
+      for (let n = 1; n <= 7; n++) expect(table[`test/${n}.test.ts`]).toBe(20 + n);
+
+      const partial = `${platform}-partial`;
+      for (let n = 1; n < 7; n++) write(part(partial, n), {});
+      expect(() => readRun(join(dir, partial))).toThrow(/shard map 7 of 7 is missing/);
+      expect(() => readRun(join(dir, runs[0]!), "test/.ci.durations.json")).toThrow(/platform/);
+      const mixed = run("-o", out, "--median", runs[0]!, "r1");
+      expect(mixed).toMatchObject({ code: 2, out: expect.stringMatching(/platform/) });
+      expect(JSON.parse(readFileSync(join(dir, out), "utf8"))).toEqual(table);
+      write(shard(partial, 7), {});
+      expect(() => readRun(join(dir, partial))).toThrow(/platform/);
+    },
+    5_000,
+  );
+
   it("requires -o: the old `<report> <out>` form is a usage error that leaves the table alone", () => {
     write("t.json", { "test/c.test.ts": 1 });
     const r = run("r3.json", "t.json");

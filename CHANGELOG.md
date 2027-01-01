@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- In the repository only: Windows and Node 18 CI shards assign and start test files using their
+  own recorded durations. Each shard uploads a timing map for future refreshes.
+
 ## [1.90.0] - 2027-01-01
 
 ### Added
