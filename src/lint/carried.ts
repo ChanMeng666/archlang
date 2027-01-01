@@ -14,6 +14,7 @@ import { toMatrix } from "../algebra/d4.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { echoName } from "../element-name.js";
 import type { WallSegment } from "../geometry.js";
+import { maxOf, minOf } from "../many.js";
 import type { LintContext } from "./context.js";
 import { type Hosted, KIND_WORD } from "./element-phrases.js";
 
@@ -108,7 +109,7 @@ export function staysOnRun(
   if (!r || !s || anchorWidth === undefined) return false;
   const near = r.hook + s * r.direction * shift;
   const ends = [near - r.direction * anchorWidth, near + r.direction * (r.gap + el.width)];
-  return Math.min(...ends) >= r.run.r0 - EPS && Math.max(...ends) <= r.run.r1 + EPS;
+  return minOf(ends) >= r.run.r0 - EPS && maxOf(ends) <= r.run.r1 + EPS;
 }
 
 /** How far each carried opening moves along `seg` when `el` is written `width` wide. */

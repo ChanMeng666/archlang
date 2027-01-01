@@ -134,7 +134,7 @@ it("checks the width it gives an opening longer than its wall", () => {
     expect(hint).toContain(`This also moves window "next" ${(3200 - width) / 2} mm`);
     const pasted = src.replace("width 3200", `width ${width}`);
     expect(moved(src, pasted)).toEqual({ next: (3200 - width) / 2 });
-    expect(codes(pasted).filter((c) => /^W_OPENING_(LONGER|PAST|AT)/.test(c))).toEqual([]);
+    expect(codes(pasted).filter((c) => /^W_OPENING_(LONGER|PAST|AT)/.test(c ?? ""))).toEqual([]);
   }
 });
 
