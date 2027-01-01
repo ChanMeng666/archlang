@@ -4,7 +4,8 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { EXIT } from "../src/cli/io.js";
+import { cmdImport } from "../src/cli/commands-import.js";
+import { EXIT, nodeIo } from "../src/cli/io.js";
 import { buildManifest, compile } from "../src/index.js";
 import { runArch } from "./helpers/cli.js";
 import { EXERCISED } from "./tables/cli-flags-exercised.js";
@@ -174,6 +175,44 @@ describe("import", () => {
       expect(inPlace).toEqual({ status: EXIT.USER, stdout: "", stderr: "" });
       expect(readFileSync(file)).toEqual(bytes);
     }
+  });
+
+  it("accepts one leading UTF-8 BOM and keeps a BOM inside a project name", async () => {
+    const json = readFileSync(`${OP3D}/two-room-web-project.json`, "utf8").replace("Two-room demo", "A\uFEFFB");
+    const file = join(tmp(), "bom.json");
+    writeFileSync(file, "\uFEFF" + json);
+    const run = await runArch(["import", "--from", "openplan3d", file]);
+    expect(run.status).toBe(EXIT.OK);
+    expect(run.stdout).toContain('plan "A\uFEFFB"');
+    expect(compile(run.stdout).errors).toEqual([]);
+
+    const twice = await runArch(["import", "--from", "openplan3d", "-", "--json"], { input: "\uFEFF\uFEFF" + json });
+    expect(twice.status).toBe(EXIT.USER);
+    expect(JSON.parse(twice.stdout)).toMatchObject({ ok: false, diagnostics: [{ code: "E_IMPORT_FORMAT" }] });
+  });
+
+  it("reports a decoding failure through the import I/O error path", () => {
+    const bytes = Buffer.alloc(0);
+    bytes.toString = () => {
+      throw new RangeError();
+    };
+    let stdout = "";
+    const out = join(tmp(), "new.arch");
+    const code = cmdImport(
+      { _: ["-"], from: "openplan3d", json: true, o: out },
+      {
+        ...nodeIo(),
+        readStdin: () => bytes,
+        stdout: {
+          write: (chunk) => {
+            stdout += chunk;
+          },
+        },
+      },
+    );
+    expect(code).toBe(EXIT.INTERNAL);
+    expect(JSON.parse(stdout)).toMatchObject({ ok: false, error_kind: "environment", error: "cannot read -" });
+    expect(existsSync(out)).toBe(false);
   });
 
   it("imports an authored replacement character as UTF-8", async () => {

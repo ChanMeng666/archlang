@@ -158,7 +158,7 @@ const EXPECTED_HASH_FLAG: ManifestFlag = {
   flag: "--expected-hash",
   arg: "<sha256>",
   description:
-    "refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result); checked first, under --dry-run and -o too, and again just before writing: a narrower race, not a lock",
+    "refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result). Checked after usage validation (also with --dry-run and -o) and again just before writing. This narrows the race window without locking the file",
 };
 /**
  * The import root (EH-D7): the CLI's file-system World reads an `import` only from under this

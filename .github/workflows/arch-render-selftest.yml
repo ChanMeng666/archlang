@@ -6,6 +6,7 @@ name: arch-render self-test
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     paths:
       - ".github/actions/arch-render/**"
       - ".github/workflows/arch-render-selftest.yml"

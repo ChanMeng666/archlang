@@ -23,8 +23,9 @@ archlang lint plan.arch --json
 archlang import --from openplan3d plan.openplan.json --json   # the source plus the report
 ```
 
-Save the JSON as UTF-8. If any bytes are invalid, the command names the file (or `stdin`) and
-exits with `E_IMPORT_FORMAT` (exit 2). It leaves any existing output file untouched.
+Save the JSON as UTF-8, with or without a leading byte order mark (BOM). If any bytes are invalid,
+the command names the file (or `stdin`) and exits with `E_IMPORT_FORMAT` (exit 2). It leaves any
+existing output file untouched.
 
 The format is detected as OpenPlan3D detects it (a file with `openplanPrepared`,
 `openplanHandoffVersion` or wall `dimensions` is interchange, anything else a web project);

@@ -344,8 +344,28 @@ describe("arch transform --scale: names and expressions", () => {
     expect(out.lets).toEqual({ scaled: ["W"], fixed: [], unread: [], follows: ["A", "D", "X"] });
     const human = await runArch(["transform", file, "--scale", "2", "--dry-run"]);
     expect(human.status).toBe(0);
-    expect(human.stderr).toContain("let following the scale with no number rewritten: A, D, X");
+    expect(human.stderr).toContain("let following the scale with no number rewritten in its declaration: A, D, X");
     expect(readFileSync(file, "utf8")).toBe(expected);
+  });
+
+  it("distinguishes a reassignment from a rewrite in the let declaration", async () => {
+    const source = plan(`  let x = 0
+  while x < 9000 {
+    room at (x,0) size 3000x3000
+    x = x + 3000
+  }`);
+    writeFileSync(file, source);
+    const args = ["transform", file, "--scale", "2", "--dry-run"];
+    const preview = await runArch([...args, "--json"]);
+    expect(preview.status).toBe(0);
+    const out = JSON.parse(preview.stdout);
+    expect(out.source).toBe(source.replace("9000", "18000").replaceAll("3000", "6000"));
+    expect(out.lets).toEqual({ scaled: [], fixed: [], unread: [], follows: ["x"] });
+    checkEdits(source, out);
+    const human = await runArch(args);
+    expect(human.status).toBe(0);
+    expect(human.stderr).toContain("let following the scale with no number rewritten in its declaration: x\n");
+    expect(readFileSync(file, "utf8")).toBe(source);
   });
 
   it("reports each edited function and zone binding once, in JSON and on stderr", async () => {

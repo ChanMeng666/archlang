@@ -39,13 +39,13 @@ export function cmdImport(args: Args, io: CliIo): number {
   if (!input) return usageErrorFor(io, "import", "missing input file (use a path or `-` for stdin)");
   if (args.json && args.o === "-") return stdoutJsonConflict(io, "import");
 
-  let bytes: Buffer;
+  let decoded: ReturnType<typeof decodeInput>;
   try {
-    bytes = readInputBytes(io, input);
+    decoded = decodeInput(readInputBytes(io, input));
   } catch {
     return ioError(io, `cannot read ${input}`, args.json);
   }
-  const { source, lossless } = decodeInput(bytes);
+  const { source, lossless } = decoded;
   const invalid = (message: string): OpenPlan3dImportResult => ({
     ok: false,
     diagnostics: [{ severity: "error", code: "E_IMPORT_FORMAT", message }],
@@ -56,7 +56,7 @@ export function cmdImport(args: Args, io: CliIo): number {
     result = invalid(`${input === "-" ? "stdin" : input}: the text is not valid UTF-8, so nothing was written.`);
   } else {
     try {
-      parsed = JSON.parse(source);
+      parsed = JSON.parse(source.startsWith("\uFEFF") ? source.slice(1) : source);
     } catch (e) {
       result = invalid(`Invalid JSON: ${(e as Error).message}.`);
     }

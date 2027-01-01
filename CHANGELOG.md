@@ -16,9 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `transform --scale` now lists top-level functions and `let` declarations inside top-level
   `zone` blocks when it rewrites their numbers. The scaled source stays the same.
 - `import --from openplan3d` now names the input and exits 2 without writing if the JSON contains
-  invalid UTF-8. Previously it could silently replace invalid bytes in a name.
+  invalid UTF-8. Previously it could silently replace invalid bytes in a name. A single leading
+  UTF-8 byte order mark is now accepted.
 - `fix --refactor` with `--unsafe` or `--force` now reports the same usage error (exit 3) with
-  and without `--dry-run`, even on a file with invalid UTF-8.
+  and without `--dry-run`, even on a file with invalid UTF-8. A malformed `--refactor` now exits 3
+  before checking the input, which previously gave exit 4 for a stale `--expected-hash`, exit 1
+  for a missing file or exit 2 for invalid UTF-8 on a write.
 - In the repository only: The `arch-render` self-test also runs when the `md` command changes.
 
 ## [1.87.0] - 2027-01-01
