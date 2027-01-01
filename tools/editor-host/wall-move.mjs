@@ -1,0 +1,642 @@
+// One row for each position a wall might move to: where it was asked to go, where it landed, which
+// openings that touches, why, and which text is still the one to edit. Writes no file.
+//
+// Every answer is read from the public package: impact() for the locks, resolvePlan() for the
+// positions and hosts, describe() for the rooms, diagnosticList() for the warnings. A check that
+// did not run says so. It never counts as a pass or as a broken lock.
+import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual as same } from "node:util";
+import { applyLetOverride, compile, describe, impact, resolvePlan } from "@chanmeng666/archlang";
+import { search } from "../candidate-comparison/compare.mjs";
+import { diagnosticList } from "./changes.mjs";
+import { digest } from "./handoff.mjs";
+
+export const HOLDS = "holds";
+export const CHANGED = "changed";
+export const NOT_CHECKED = "not checked";
+
+/** Counts, never time. Past one the whole request is refused, or the list says how many it left out. */
+export const LIMITS = Object.freeze({ candidates: 32, openings: 32, others: 8, edits: 8, fixes: 2, source: 65536 });
+
+const OPENINGS = new Set(["door", "window", "opening"]);
+/** Positions are on a 0.001 mm lattice. A turned plan can be a rounding step off it. */
+const TOLERANCE_MM = 0.01;
+
+const mm = (v) => Math.round(v * 1000) / 1000 || 0;
+const near = (a, b) => Math.abs(a - b) <= TOLERANCE_MM;
+const minus = (a, b) => ({ x: mm(a.x - b.x), y: mm(a.y - b.y) });
+const still = (v) => near(v.x, 0) && near(v.y, 0);
+const sameSet = (a, b) => same([...a].sort(), [...b].sort());
+const verdict = (ok) => (ok ? HOLDS : CHANGED);
+const isList = (v) => Array.isArray(v) && v.every((s) => typeof s === "string" && s !== "");
+
+/** The brief's two rooms. `entry` is the whole line of the south door. */
+export function plan({ split = 5000, grid = 10, entry = RELATIVE } = {}) {
+  return `plan "Keep the latest width" {
+  units mm
+  grid ${grid}
+  let split = ${split}
+  room id=bedroom at (100,100) size (split - 100) x 7800 uses bedroom
+  room id=living at (split,100) size (11900 - split) x 7800 uses living
+  walls from rooms exterior 200 partition 100
+  door id=inside between bedroom and living at center width 900 swing into bedroom
+  ${entry}
+  window id=east on living.right at center width 1800
+}
+`;
+}
+export const RELATIVE = "door id=entry on living.bottom at 2900 from end width 900 swing into living";
+export const ABSOLUTE = "door id=entry at (9000,7900) width 900 wall exterior swing in";
+
+/** The host's record for that plan: which number may move, what stays put and which rooms each
+ *  opening serves. `accept` is the one change the host has agreed to, if any. */
+export const record = (source, accept = null) => ({
+  source,
+  order: {
+    parent: digest(source),
+    move: { parameter: "split", between: ["bedroom", "living"], axis: "x", sense: 1 },
+    keep: ["entry", "east"],
+    spaces: { inside: ["bedroom", "living"], entry: ["exterior", "living"], east: ["living"] },
+    entrance: "entry",
+    accept,
+  },
+});
+
+/** Three ways out when the wall is wanted at 9000 and the entrance stands at 9000. */
+export const waysOut = [
+  { id: "stop the wall at 8400", change: { to: 8400 } },
+  {
+    id: "move the entrance to 9600",
+    change: { to: 9000, edits: [{ old: "at 2900 from end", new: "at 2300 from end" }] },
+  },
+  {
+    id: "put the wall at 9600",
+    change: {
+      to: 9600,
+      edits: [
+        { old: RELATIVE, new: "door id=entry on bedroom.bottom at 8900 from start width 900 swing into bedroom" },
+      ],
+    },
+  },
+];
+
+/** What the host's own record lacks, or `null`. Nothing is filled in from a candidate. */
+function problem(order) {
+  if (typeof order?.parent !== "string") return "parent";
+  const { move, keep, spaces, entrance = null, accept = null } = order;
+  if (typeof move?.parameter !== "string") return "move.parameter";
+  if (!isList(move.between) || move.between.length !== 2) return "move.between";
+  if (move.axis !== "x" && move.axis !== "y") return "move.axis";
+  if (move.sense !== 1 && move.sense !== -1) return "move.sense";
+  if (!isList(keep)) return "keep";
+  if (!spaces || typeof spaces !== "object" || !Object.values(spaces).every(isList)) return "spaces";
+  if (entrance !== null && typeof entrance !== "string") return "entrance";
+  if (accept !== null && !changeOk(accept)) return "accept";
+  if (named(order).length > LIMITS.openings) return "keep";
+  const extra = Object.keys(order).find(
+    (key) => !["parent", "move", "keep", "spaces", "entrance", "accept"].includes(key),
+  );
+  return extra ?? null;
+}
+
+/** The openings the host's record names, each once. */
+const named = ({ keep, spaces, entrance }) => [
+  ...new Set([...keep, ...Object.keys(spaces), ...(entrance ? [entrance] : [])]),
+];
+
+/** A change is a new number for the host's parameter, exact text replacements, or both. */
+function changeOk(change) {
+  if (!change || typeof change !== "object") return false;
+  const { to, edits, ...rest } = change;
+  if (Object.keys(rest).length || (to === undefined && edits === undefined)) return false;
+  if (to !== undefined && !Number.isFinite(to)) return false;
+  return (
+    edits === undefined ||
+    (Array.isArray(edits) &&
+      edits.length > 0 &&
+      edits.length <= LIMITS.edits &&
+      edits.every((e) => typeof e?.old === "string" && e.old !== "" && typeof e.new === "string"))
+  );
+}
+
+/** The text a change makes, or `null` when it does not say exactly where it goes. */
+function apply(source, { to, edits = [] }, parameter) {
+  let text = source;
+  for (const { old, new: put } of edits) {
+    const at = text.indexOf(old);
+    if (at < 0 || text.indexOf(old, at + 1) >= 0) return null;
+    text = text.slice(0, at) + put + text.slice(at + old.length);
+  }
+  if (to === undefined) return text;
+  const set = applyLetOverride(text, parameter, String(to));
+  return set.ok ? set.source : null;
+}
+
+/** The change that takes `change` back, for a source whose parameter stood at `from`. */
+const inverse = ({ to, edits }, from) => ({
+  ...(to === undefined ? {} : { to: from }),
+  ...(edits ? { edits: edits.map((e) => ({ old: e.new, new: e.old })).reverse() } : {}),
+});
+
+/** The one straight wall between the two rooms, by what it was derived from, never the nearest line. */
+function wallAt(ir, { between, axis }) {
+  const walls = ir.walls.filter((w) => w._derived?.between && sameSet(w._derived.between, between));
+  if (walls.length !== 1) return null;
+  const { points, closed } = walls[0];
+  const at = points[0][axis];
+  return !closed && points.length === 2 && near(points[1][axis], at) ? mm(at) : null;
+}
+
+/** Whether both ends of an opening stand on the wall segment that hosts it. */
+function endsOf(element) {
+  const { host, at, width } = element;
+  if (!host?.a || !host.b || host.arc) return { status: NOT_CHECKED };
+  const length = Math.hypot(host.b.x - host.a.x, host.b.y - host.a.y);
+  if (!(length > 0)) return { status: NOT_CHECKED };
+  const u = { x: (host.b.x - host.a.x) / length, y: (host.b.y - host.a.y) / length };
+  const d = { x: at.x - host.a.x, y: at.y - host.a.y };
+  const along = d.x * u.x + d.y * u.y;
+  const offWallMm = mm(Math.abs(d.x * u.y - d.y * u.x));
+  const pastEndMm = mm(Math.max(0, width / 2 - along, along + width / 2 - length));
+  return { status: verdict(near(offWallMm, 0) && near(pastEndMm, 0)), offWallMm, pastEndMm };
+}
+
+/** What one source draws: `null` without a drawing of one storey. */
+function read(source, move) {
+  const drawing = compile(source);
+  const { ir, levels } = resolvePlan(source);
+  const snaps = drawing.diagnostics.filter((d) => d.code === "W_GRID_SNAPPED").length;
+  if (!drawing.svg || drawing.errors.length || !ir) return { drawing, snaps, plan: null };
+  const facts = describe(source);
+  if (levels.length || !facts.ok) return { drawing, snaps, plan: null };
+  const openings = new Map();
+  for (const e of ir.elements) if (OPENINGS.has(e.kind)) openings.set(e.id, e);
+  return { drawing, snaps, plan: { ir, facts, openings, wall: wallAt(ir, move) } };
+}
+
+/** The spaces an opening serves, as describe() names them, or `null` when it does not say. */
+function spacesOf({ facts }, element) {
+  if (element.kind === "window") {
+    const room = facts.windows.find((w) => w.id === element.id)?.room;
+    return room ? { names: [room] } : null;
+  }
+  const edge = facts.access.edges.find((e) => e.doorId === element.id);
+  if (!edge || edge.ambiguous) return null;
+  return { names: [...edge.between], ...(edge.straddles ? { straddles: [...edge.straddles] } : {}) };
+}
+
+/** One opening on both sides. `wanted` is the host's word on the rooms, absent when it gave none. */
+function openingRow(id, before, after, order) {
+  const a = before.openings.get(id);
+  const b = after?.openings.get(id);
+  const kept = order.keep.includes(id);
+  const wanted = order.spaces[id];
+  const row = { id, kind: (a ?? b)?.kind ?? null, kept, before: a ? { ...a.at } : null };
+  if (!after) return { ...row, after: null, centre: NOT_CHECKED, spaces: NOT_CHECKED, ends: NOT_CHECKED };
+  if (!a || !b) return { ...row, after: b ? { ...b.at } : null, centre: CHANGED, spaces: CHANGED, ends: NOT_CHECKED };
+  const was = spacesOf(before, a);
+  const now = spacesOf(after, b);
+  const ends = endsOf(b);
+  return {
+    ...row,
+    after: { ...b.at },
+    movedMm: minus(b.at, a.at),
+    centre: verdict(still(minus(b.at, a.at))),
+    spaces: now ? verdict(!now.straddles && sameSet(now.names, wanted ?? was?.names ?? [])) : NOT_CHECKED,
+    joined: { before: was?.names ?? null, after: now?.names ?? null },
+    ...(now?.straddles ? { straddles: now.straddles } : {}),
+    host: { before: a.host?.wallId ?? null, after: b.host?.wallId ?? null },
+    ends: ends.status,
+    ...(ends.status === CHANGED ? { offWallMm: ends.offWallMm, pastEndMm: ends.pastEndMm } : {}),
+  };
+}
+
+/** The lock check as impact() gave it, one answer for each id. */
+function lockRow(ids, lock) {
+  const rows = ids.map((id) => {
+    if (!lock?.checked || lock.refused.some((r) => r.id === id)) return { id, status: NOT_CHECKED };
+    const broken = lock.violations.find((v) => v.id === id);
+    return broken ? { id, status: CHANGED, detail: broken.detail } : { id, status: HOLDS };
+  });
+  return { status: overall(rows.map((r) => r.status)), ids: rows };
+}
+
+const overall = (all) => (all.includes(CHANGED) ? CHANGED : all.includes(NOT_CHECKED) ? NOT_CHECKED : HOLDS);
+
+/**
+ * How much of each opening's movement the grid added. Needs a neighbouring position on the grid
+ * that draws with no rounding: what an opening does on the way there, scaled to the request, is
+ * what it does without rounding. Assumes the position follows the number in a straight line between
+ * the two. `null` when neither neighbour can be drawn.
+ */
+function gridShare(base, to) {
+  const { plan, from, order, source, snaps } = base;
+  const grid = plan.ir.grid;
+  if (snaps || !(grid > 0)) return null;
+  const steps = (to - from) / grid;
+  for (const k of [Math.floor(steps), Math.ceil(steps)]) {
+    const at = from + k * grid;
+    if (k === 0 || at === to) continue;
+    const text = apply(source, { to: at }, order.move.parameter);
+    const probe = text === null ? null : read(text, order.move);
+    if (!probe?.plan || probe.snaps) continue;
+    const scale = (to - from) / (at - from);
+    return (id, after) => {
+      const a = plan.openings.get(id)?.at;
+      const p = probe.plan.openings.get(id)?.at;
+      if (!a || !p) return null;
+      return minus(after, { x: a.x + (p.x - a.x) * scale, y: a.y + (p.y - a.y) * scale });
+    };
+  }
+  return null;
+}
+
+/** The openings whose statement holds a diagnostic. Several when one statement draws several. */
+function openingsAt(base, draft, span) {
+  if (!span) return [];
+  // The draft has no elements when it is refused, so look the statement up in the parent: the text
+  // outside the edited window is the parent's, moved by the change in length.
+  const { source } = base;
+  let p = 0;
+  while (p < source.length && source[p] === draft[p]) p++;
+  let s = 0;
+  while (s < Math.min(source.length, draft.length) - p && source.at(-1 - s) === draft.at(-1 - s)) s++;
+  const carry = (at) => (at <= p ? at : at >= draft.length - s ? at + source.length - draft.length : null);
+  const [start, end] = [carry(span.start), carry(span.end)];
+  if (start === null || end === null) return [];
+  return [...base.plan.openings.values()].filter((e) => e.span?.start <= start && e.span.end >= end).map((e) => e.id);
+}
+
+/** A compiler fix as a change a host could be asked for: the whole lines it touches, so it is exact. */
+function fixChange(base, draft, to, fix) {
+  const edits = [];
+  for (const { span, newText } of fix.edits) {
+    const a = draft.lastIndexOf("\n", span.start - 1) + 1;
+    const next = draft.indexOf("\n", span.end);
+    const b = next < 0 ? draft.length : next;
+    edits.push({
+      old: draft.slice(a, b),
+      new: draft.slice(a, span.start) + newText + draft.slice(span.end, b),
+    });
+  }
+  const change = { ...(to === undefined ? {} : { to }), edits };
+  return changeOk(change) && apply(base.source, change, base.order.move.parameter) !== null ? change : null;
+}
+
+/**
+ * Check one change against the host's record. `target` is the position the wall is wanted at when
+ * that is not the one this change asks for.
+ */
+function check(base, change, { target = change.to, tryFixes = true } = {}) {
+  const { order, plan: before, from, source } = base;
+  const { move, keep, entrance = null } = order;
+  const wanted = target ?? from;
+  const requestedMm = mm(before.wall + move.sense * (wanted - from));
+  const draft = apply(source, change, move.parameter);
+  const row = { change, requestedMm, landedMm: null, compiled: false };
+  const causes = [];
+  if (draft === null || draft.length > LIMITS.source) {
+    const openings = named(order).map((id) => openingRow(id, before, null, order));
+    return {
+      draft: null,
+      row: {
+        ...row,
+        wall: NOT_CHECKED,
+        locks: lockRow(keep, null),
+        openings,
+        entrance: entrance && NOT_CHECKED,
+        warnings: { status: NOT_CHECKED, new: [] },
+        causes: [{ cause: "change-not-applied" }],
+        ready: false,
+      },
+    };
+  }
+  const { drawing, plan: after, snaps } = read(draft, move);
+  const report = impact(source, draft, { lock: [...keep] });
+  row.compiled = after !== null;
+  row.landedMm = after?.wall ?? null;
+  row.wall = row.landedMm === null ? NOT_CHECKED : verdict(near(row.landedMm, requestedMm));
+  row.locks = lockRow(keep, report.lock);
+
+  const ids = named(order);
+  const others = after
+    ? [...new Set([...before.openings.keys(), ...after.openings.keys()])].filter((id) => {
+        if (ids.includes(id)) return false;
+        const r = openingRow(id, before, after, order);
+        return [r.centre, r.spaces, r.ends].includes(CHANGED);
+      })
+    : [];
+  row.openings = [...ids, ...others.slice(0, LIMITS.others)].map((id) => openingRow(id, before, after, order));
+  if (others.length > LIMITS.others) row.openingsOmitted = others.length - LIMITS.others;
+
+  // The grid. The compiler says a length was rounded. Where the wall stands says what that did.
+  const rounded = snaps > base.snaps;
+  const drift = row.landedMm === null ? null : mm(row.landedMm - requestedMm);
+  if (rounded) {
+    const share = after && change.to !== undefined && !change.edits ? gridShare(base, change.to) : null;
+    for (const o of row.openings) if (o.before && o.after) o.gridMm = share?.(o.id, o.after) ?? NOT_CHECKED;
+    causes.push({ cause: "grid-drift", code: "W_GRID_SNAPPED", wallMm: drift ?? NOT_CHECKED });
+  } else if (row.wall === CHANGED) causes.push({ cause: "wall-off-request", wallMm: drift });
+  else if (after && row.landedMm === null) causes.push({ cause: "wall-not-found" });
+
+  // A refused draft has no positions, so nothing below it is known either.
+  const fixes = [];
+  const errors = drawing.diagnostics.filter((d) => d.severity === "error");
+  for (const d of errors) {
+    const jamb = d.code === "E_OPENING_NIB";
+    causes.push({
+      cause: jamb ? "jamb-conflict" : "not-compiled",
+      code: d.code ?? null,
+      ...(jamb ? { openings: openingsAt(base, draft, d.span) } : {}),
+      message: d.message,
+    });
+    if (jamb) fixes.push(...(d.fixes ?? []));
+  }
+  if (!after && !errors.length) causes.push({ cause: "several-storeys" });
+
+  for (const o of after ? row.openings : []) {
+    if (!o.before || !o.after) {
+      causes.push({ cause: o.after ? "opening-added" : "opening-removed", opening: o.id });
+      continue;
+    }
+    if (o.spaces === CHANGED)
+      causes.push({
+        cause: "reattached",
+        opening: o.id,
+        from: o.joined.before,
+        to: o.joined.after,
+        ...(o.straddles ? { straddles: o.straddles } : {}),
+      });
+    if (o.ends === CHANGED)
+      causes.push({ cause: "off-host", opening: o.id, offWallMm: o.offWallMm, pastEndMm: o.pastEndMm });
+    if (o.kept && o.centre === CHANGED) {
+      const grid = o.gridMm;
+      const byGrid = typeof grid === "object" && still(minus(grid, o.movedMm));
+      causes.push({
+        cause: byGrid ? "moved-by-grid" : "moved",
+        opening: o.id,
+        movedMm: o.movedMm,
+        ...(grid === undefined ? {} : { gridMm: grid }),
+      });
+    }
+  }
+  // A lock also reads width, swing and the placement rule.
+  for (const l of row.locks.ids) {
+    const o = row.openings.find((r) => r.id === l.id);
+    if (l.status === CHANGED && o.centre !== CHANGED && o.spaces !== CHANGED)
+      causes.push({ cause: "lock-changed", opening: l.id, detail: l.detail });
+  }
+
+  const list = after ? diagnosticList(source, draft, { impact: report }) : null;
+  row.warnings = list?.compared
+    ? { status: verdict(!list.new.length), new: [...new Set(list.new.map((d) => d.code))].sort() }
+    : { status: NOT_CHECKED, new: [...new Set(after ? report.diagnostics.broke.map((d) => d.code) : [])].sort() };
+  if (row.warnings.new.length) causes.push({ cause: "new-warnings", codes: row.warnings.new });
+  const door = row.openings.find((o) => o.id === entrance);
+  const linted = list?.raw.candidate.check;
+  row.entrance =
+    entrance === null
+      ? null
+      : !after || !linted.ran
+        ? NOT_CHECKED
+        : overall([
+            door.spaces,
+            door.after ? door.ends : CHANGED,
+            verdict(
+              door.joined?.after?.includes("exterior") && !linted.diagnostics.some((d) => d.code === "W_NO_ENTRANCE"),
+            ),
+          ]);
+  row.causes = causes;
+  const all = [row.wall, row.locks.status, row.warnings.status, ...(row.entrance ? [row.entrance] : [])];
+  if (row.openingsOmitted) all.push(NOT_CHECKED);
+  for (const o of row.openings) all.push(o.spaces, o.ends, ...(o.kept ? [o.centre] : []));
+  row.ready = row.compiled && causes.length === 0 && all.every((s) => s === HOLDS);
+  // What the compiler suggests is another request, not a repair: paste it in and say what it gives up.
+  if (tryFixes && fixes.length)
+    row.suggested = fixes.slice(0, LIMITS.fixes).map((fix) => {
+      const changed = fixChange(base, draft, change.to, fix);
+      if (!changed || change.edits) return { title: fix.title, status: NOT_CHECKED };
+      return { title: fix.title, ...tradeOff(base, changed, wanted) };
+    });
+  return { draft, row };
+}
+
+/** What a change gives up, what still fails besides, and whether taking it back restores the parent. */
+function tradeOff(base, change, target) {
+  const { row, draft } = check(base, change, { target, tryFixes: false });
+  const relaxes = [];
+  const unmet = [];
+  const unknown = [];
+  const put = (list, name, status) => {
+    if (status === CHANGED) list.push(name);
+    else if (status !== HOLDS) unknown.push(name);
+  };
+  put(relaxes, `wall at ${row.requestedMm}`, row.wall);
+  for (const o of row.openings) {
+    if (o.kept) put(relaxes, `${o.id} centre`, o.centre);
+    if (base.order.spaces[o.id]) put(relaxes, `${o.id} rooms`, o.spaces);
+    else put(unmet, `${o.id} rooms`, o.spaces);
+    put(unmet, `${o.id} ends`, o.ends);
+  }
+  for (const l of row.locks.ids) put(unmet, `lock ${l.id}`, l.status);
+  if (row.entrance) put(unmet, "entrance", row.entrance);
+  if (row.warnings.new.length) unmet.push(...row.warnings.new);
+  else put(unmet, "warnings", row.warnings.status);
+  for (const c of row.causes)
+    if (["jamb-conflict", "not-compiled", "change-not-applied", "several-storeys"].includes(c.cause))
+      unmet.push(c.code ?? c.cause);
+  const back = draft === null ? null : apply(draft, inverse(change, base.from), base.order.move.parameter);
+  return {
+    change,
+    compiled: row.compiled,
+    landedMm: row.landedMm,
+    relaxes,
+    unmet: [...new Set(unmet)],
+    unknown,
+    restores: back === base.source,
+  };
+}
+
+const refuse = (code, field, source) => ({ answer: "refused", reason: { code, field }, rows: [], next: source });
+
+/** The host's own draft, measured once. It must meet the host's record before anything moves. */
+function start({ source, order }) {
+  const missing = problem(order);
+  if (missing) return refuse("missing-or-unsupported", missing, source);
+  if (typeof source !== "string" || source.length > LIMITS.source) return refuse("unverified", "source", source);
+  if (digest(source) !== order.parent) return refuse("changed-draft", "parent", source);
+  const { plan, snaps } = read(source, order.move);
+  if (!plan) return refuse("unverified", "parent.plan", source);
+  if (plan.wall === null) return refuse("unverified", "parent.wall", source);
+  const held = applyLetOverride(source, order.move.parameter, "0");
+  const from = held.ok ? Number(held.before) : Number.NaN;
+  if (!Number.isFinite(from)) return refuse("unverified", "move.parameter", source);
+  for (const id of named(order)) {
+    const row = openingRow(id, plan, plan, order);
+    if (!row.after) return refuse("requirement", `parent.${id}`, source);
+    if (row.spaces !== HOLDS) return refuse("requirement", `parent.${id}.rooms`, source);
+    if (row.ends !== HOLDS) return refuse("requirement", `parent.${id}.ends`, source);
+  }
+  return { base: { source, order, plan, snaps, from } };
+}
+
+/**
+ * The change table. `candidates` is a list of `{ id, change }` in any order. `next` is the
+ * accepted draft: the host's own text, unless the host's `accept` names one of these changes and
+ * everything about that one was checked and holds.
+ */
+export function changeTable(readHost, candidates) {
+  const host = structuredClone(readHost());
+  const { base, ...stop } = start(host);
+  if (!base) return stop;
+  if (
+    !Array.isArray(candidates) ||
+    candidates.length > LIMITS.candidates ||
+    !candidates.every((c) => typeof c?.id === "string" && changeOk(c.change)) ||
+    new Set(candidates.map((c) => c.id)).size !== candidates.length
+  )
+    return refuse("missing-or-unsupported", "candidates", host.source);
+  const rows = [];
+  let taken = null;
+  for (const { id, change } of candidates) {
+    const { row, draft } = check(base, structuredClone(change));
+    const granted = same(change, host.order.accept ?? null);
+    rows.push({ id, ...row, granted });
+    if (granted && row.ready) taken = { id, draft };
+  }
+  const now = readHost();
+  if (now.source !== host.source) return { ...refuse("changed-draft", "parent", now.source), rows };
+  if (!same(now.order, host.order)) return { ...refuse("changed-order", "order", now.source), rows };
+  return {
+    answer: taken ? "next-draft" : "keep-parent",
+    accepted: taken?.id ?? null,
+    rows,
+    next: taken?.draft ?? host.source,
+  };
+}
+
+/**
+ * Ways out of a conflict, each checked against one wanted position. Nothing here is chosen: a
+ * change that draws may still give up a requirement only the host can waive.
+ */
+export function tradeOffs(readHost, target, options) {
+  const host = structuredClone(readHost());
+  const { base, ...stop } = start(host);
+  if (!base) return stop;
+  if (
+    !Number.isFinite(target) ||
+    !Array.isArray(options) ||
+    options.length > LIMITS.candidates ||
+    !options.every((o) => typeof o?.id === "string" && changeOk(o.change))
+  )
+    return refuse("missing-or-unsupported", "options", host.source);
+  const {
+    stop: ended,
+    accepted,
+    rows,
+  } = search({
+    inputs: structuredClone(options),
+    exact({ change }) {
+      const result = tradeOff(base, change, target);
+      return { ...result, reasons: [...result.relaxes, ...result.unmet] };
+    },
+  });
+  return {
+    answer: ended,
+    target,
+    meetsAll: accepted,
+    rows: rows.map(({ reasons: _, ...row }) => ({ ...row, granted: false })),
+    next: host.source,
+  };
+}
+
+const point = (p) => (p ? `(${p.x}, ${p.y})` : "none");
+
+/** One cause in words. */
+function say(c) {
+  switch (c.cause) {
+    case "grid-drift":
+      return c.wallMm === NOT_CHECKED
+        ? "grid rounding, landing not checked"
+        : `grid rounding moved the wall ${c.wallMm} mm past the request`;
+    case "moved-by-grid":
+      return `${c.opening} moved by grid rounding (${c.movedMm.x}, ${c.movedMm.y}) mm`;
+    case "moved":
+      return `${c.opening} moved (${c.movedMm.x}, ${c.movedMm.y}) mm`;
+    case "jamb-conflict":
+      return `${c.code}: jamb conflict at ${c.openings.join(" or ") || "an opening"}`;
+    case "reattached":
+      return `${c.opening} now joins ${c.to.map((s) => s || "nothing").join(" and ")}, was ${c.from.join(" and ")}`;
+    case "off-host":
+      return `${c.opening} is ${c.offWallMm} mm off its wall and ${c.pastEndMm} mm past its end`;
+    case "opening-removed":
+      return `${c.opening} is gone`;
+    case "new-warnings":
+      return `new ${c.codes.join(", ")}`;
+    default:
+      return [c.code ?? c.cause, c.opening, c.detail].filter(Boolean).join(" ");
+  }
+}
+
+/** The report as text. */
+export function present(report) {
+  if (report.answer === "refused") return `refused: ${report.reason.code} ${report.reason.field}\n`;
+  const out = [];
+  for (const r of report.rows) {
+    if (r.relaxes) {
+      out.push(
+        `${r.id}: gives up ${r.relaxes.join(", ") || "nothing"}; still unmet ${r.unmet.join(", ") || "nothing"}` +
+          `; not checked ${r.unknown.join(", ") || "nothing"}; ${r.restores ? "can" : "cannot"} be taken back; not granted`,
+      );
+      continue;
+    }
+    out.push(
+      `${r.id}: requested ${r.requestedMm}, landed ${r.landedMm ?? NOT_CHECKED}; locks ${r.locks.status}; ` +
+        `warnings ${r.warnings.status}; ${r.ready ? "ready" : "not ready"}${r.granted ? ", granted" : ""}`,
+    );
+    for (const o of r.openings)
+      out.push(
+        `  ${o.id} ${point(o.before)} -> ${o.after ? point(o.after) : r.compiled ? "gone" : NOT_CHECKED}; ` +
+          `${o.kept ? `centre ${o.centre}` : "centre free to move"}; rooms ${o.spaces}; ends ${o.ends}`,
+      );
+    for (const c of r.causes) out.push(`  why: ${say(c)}`);
+    for (const s of r.suggested ?? [])
+      out.push(
+        `  compiler suggests: ${s.title}; ${s.relaxes ? `gives up ${s.relaxes.join(", ") || "nothing"}` : s.status}`,
+      );
+  }
+  return `${out.join("\n")}\n`;
+}
+
+const moves = (...to) => to.map((v) => ({ id: String(v), change: { to: v } }));
+
+/** The grid runs, the same move with the door written at a point, and the three ways out. */
+export function example() {
+  const relative = record(plan(), { to: 8400 });
+  const absolute = record(plan({ entry: ABSOLUTE }));
+  const fine = record(plan({ grid: 1 }));
+  return {
+    grid: changeTable(() => relative, moves(8400, 8405, 8410, 9000)),
+    absolute: changeTable(() => absolute, moves(9000)),
+    waysOut: tradeOffs(() => fine, 9000, waysOut),
+  };
+}
+
+/** The command: `args` are its arguments, `out`/`err` write text; returns the exit code. */
+export function main(args, out, err) {
+  if (args.length > 1 || (args.length === 1 && args[0] !== "--json")) {
+    err("usage: node wall-move.mjs [--json]\n");
+    return 2;
+  }
+  const reports = example();
+  if (args.length) out(`${JSON.stringify(reports, null, 2)}\n`);
+  else for (const [name, report] of Object.entries(reports)) out(`${name}\n${present(report)}\n`);
+  return 0;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url))
+  process.exitCode = main(
+    process.argv.slice(2),
+    (t) => process.stdout.write(t),
+    (t) => process.stderr.write(t),
+  );
