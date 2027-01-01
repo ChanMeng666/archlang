@@ -8,7 +8,7 @@
 import { defineEntries, e, w } from "./entry.js";
 
 const cornerHint =
-  "The check skips storeys without walls. A wall of thickness t reaches t/2 + max(t, 1) mm from its centreline. The nearest point may be a wall corner, or a room corner may fall between the jambs. Among equally near walls, the note favours a matching wall reference, then walls with explicit ids, then category and id in code unit order. For automatic ids the wall dimensions and directed segments take precedence over the id. `fix` attaches the opening unasked only when `wall <id|category>` matches that one wall, or the opening stands on the boundary of the two rooms the wall divides. The nearest wall alone may not be the one you meant, so any other edit waits for review.";
+  "The check skips storeys without walls. A wall of thickness t reaches t/2 + max(t, 1) mm from its centreline. The nearest point may be a wall corner, or a room corner may fall between the jambs. Among equally near walls, the note favours a matching wall reference, then walls with explicit ids, then category and id in code unit order. For automatic ids the wall dimensions and directed segments take precedence over the id. `fix` attaches it only to the wall it names, or that divides the two rooms it stands between.";
 
 const onWall =
   "Use `on <wall> at <position>` for a wall with an id. A percentage measures the whole wall, including every side of a closed wall. `wall <id|category>` only filters walls and leaves the point where it is.";
