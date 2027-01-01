@@ -526,8 +526,8 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
     // A return touching only a corner or a detached wall beyond it cannot.
     let face = out * pr.line + pr.half;
     for (const seg of profile.segs) {
-      if (seg.m === 0 && seg.hi > lo && seg.lo < hi && Math.abs(seg.c0 - base) <= seg.faceOff)
-        face = Math.max(face, out * seg.c0 + seg.faceOff);
+      if (seg.m !== 0 || Math.abs(seg.c0 - base) > seg.faceOff + CONTACT_EPS) continue;
+      if (Math.min(hi, seg.hi) - Math.max(lo, seg.lo) > CONTACT_EPS) face = Math.max(face, out * seg.c0 + seg.faceOff);
     }
     return out * face;
   };
