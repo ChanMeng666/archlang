@@ -90,6 +90,8 @@ export interface ProfileSeg {
   hi: number;
   a0: number;
   c0: number;
+  c1: number;
+  half: number;
   faceOff: number;
   m: number;
   /** The segment's two DRAWN faces, each `[along, cross]` of one end then the other: the
@@ -182,6 +184,8 @@ export function facadeProfile(walls: readonly RWall[], axis: "h" | "v"): FacadeP
         hi: Math.max(a0, a0 + dAl),
         a0,
         c0: crossOf(s.a),
+        c1: crossOf(s.b),
+        half: s.thickness / 2,
         faceOff: (s.thickness / 2) * Math.sqrt(1 + m * m),
         m,
         // A straight segment's faces are lines.
@@ -507,30 +511,15 @@ export function probeSide(walls: RWall[], ext: Bounds, side: Side): { line: numb
 }
 
 /**
- * Keep the midpoint host for openings. A parallel run can extend the outer face where
- * its band meets the measured edge over a positive length. Allow for room vertices
- * snapping across the band, as for balcony rails.
+ * The midpoint probe locates openings. Measure the shell on its own faces.
+ * In a wall-only plan even the cap of a perpendicular run can set the end.
+ * At a room, a parallel wall has to overlap the edge and reach it, allowing
+ * for snapping an inner face within the host half-width or the drawing
+ * tolerance. A slope can meet the edge at a single vertex. Take its
+ * actual mitre, including the part past that vertex.
  *
- * When {@link probeSide} found no wall line, use the outermost wall face across the
- * measured extent, never inboard of the extent edge `base` itself.
- *
- * The probe can miss both legs of a stepped facade when they straddle the
- * bounding-box midpoint. Falling back to the extent edge — the ROOM boundary, a wall
- * thickness or more inside the outermost leg — would offset every chain on that side
- * from a line inside the wall, landing the innermost chain on the outer leg's face. Reading the outline puts the baseline where the building
- * actually ends.
- *
- * In this fallback a segment takes part when its centreline reaches into `[lo,hi]`. It is then
- * read on its own two DRAWN faces ({@link ProfileSeg.faces}), each clipped to the span and
- * evaluated at the clipped ends, ON the face: a straight face's cross coordinate is linear along
- * it, so its extremes are there. Only a segment's own faces count, so how walls are grouped into
- * statements, and where a run has a vertex, change nothing. The span is widened by the mitre
- * limit (`reach`), because the measured span is in centreline (or room) terms and a corner's
- * mitre stands up to that far beyond its vertex; an axis-parallel face reads `c0 ± h` wherever
- * it is clipped, so an orthogonal plan reads exactly what it always did. The face LINE is never
- * extended past the wall's end: exact only for an infinite line, on a wall nearly perpendicular
- * to the axis it landed metres away (RM9.37). A curve contributes nothing (its face is not a
- * line); `base` still bounds the answer from inside.
+ * Without a host, keep clipping runs that extend beyond the rooms to the
+ * measured span. A garden wall can continue far beyond the building.
  */
 function outlineOuter(
   profile: FacadeProfile,
@@ -538,18 +527,30 @@ function outlineOuter(
   ext: Bounds,
   probe: ReturnType<typeof probeSide>,
   grid: number,
+  hasRooms: boolean,
 ): number {
   const out = SIDE_OUT[side];
   const base = sideLines(ext)[side];
   const [lo, hi] = sideSpan(ext, SIDE_AXIS[side]);
-  let best = probe ? out * probe.line + probe.half : out * base;
+  let best = probe && hasRooms ? out * probe.line + probe.half : out * base;
   for (const s of profile.segs) {
-    if (probe) {
-      if (s.m !== 0 || Math.abs(s.c0 - base) > s.faceOff + Math.max(1, Math.min(grid / 2, s.faceOff))) continue;
-      if (Math.min(hi, s.hi) - Math.max(lo, s.lo) > CONTACT_EPS) best = Math.max(best, out * s.c0 + s.faceOff);
-      continue;
+    if (probe && hasRooms) {
+      if (Math.min(hi, s.hi) - Math.max(lo, s.lo) <= CONTACT_EPS) continue;
+      const snap = Math.max(1, Math.min(grid / 2, s.half, probe.half));
+      const end = Math.max(out * s.c0, out * s.c1);
+      if (Math.abs(end - out * base) > s.half + snap + CONTACT_EPS) continue;
+      if (s.m === 0) {
+        best = Math.max(best, end + s.faceOff);
+        continue;
+      }
     }
+    const whole = !hasRooms || (s.lo >= lo - CONTACT_EPS && s.hi <= hi + CONTACT_EPS);
+    if (probe && !whole) continue;
     for (const [a1, c1, a2, c2] of s.faces) {
+      if (whole) {
+        best = Math.max(best, out * c1!, out * c2!);
+        continue;
+      }
       const u = Math.max(lo, Math.min(a1!, a2!));
       const w = Math.min(hi, Math.max(a1!, a2!));
       if (u <= w)
@@ -570,9 +571,10 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
   const base = sideLines(ext);
   const o = { ...base };
   const contact: Partial<Record<Side, Point>> = {};
+  const hasRooms = ir.elements.some((e) => e.kind === "room");
   const missed = SIDES.filter((s) => {
     probes[s] = probeSide(ir.walls, ext, s);
-    o[s] = outlineOuter(profiles[SIDE_AXIS[s]], s, ext, probes[s], ir.grid);
+    o[s] = outlineOuter(profiles[SIDE_AXIS[s]], s, ext, probes[s], ir.grid, hasRooms);
     return !probes[s] && o[s] === base[s];
   });
   if (

@@ -1,0 +1,148 @@
+/** Read automatic spans back from the sheet, independently of the facade and wall-band code. */
+import { expect, it } from "vitest";
+import { compile, makeVirtualWorld } from "../src/index.js";
+import type { Point } from "../src/ast.js";
+import type { Scene } from "../src/scene.js";
+
+function drawing(body: string, mode = "overall") {
+  const out = compile(`plan "Outline" {\n dims auto ${mode}\n${body}\n}`);
+  expect(out.errors).toEqual([]);
+  return out.scene!;
+}
+
+// For these single shells the wallFace region/path is the actual joined outline.
+// A detached rail is a separate loop. Its gap must remain outside the building.
+function outline(scene: Scene, mainOnly = false) {
+  const points: Point[] = [];
+  for (const { layer, prim } of scene.nodes) {
+    if (layer !== "wallFace") continue;
+    if (prim.t === "region") {
+      for (const loop of prim.loops) {
+        if (!mainOnly || loop.some((p) => p.y > 4000)) points.push(...loop);
+      }
+    }
+    if (prim.t === "path") {
+      for (const loop of prim.loops) {
+        let from = loop.start;
+        for (const e of loop.edges) {
+          points.push(e.to);
+          if (e.t === "arc") {
+            // Scene arcs are minor. A compass point belongs to this piece when its
+            // ray is between the start and end rays in the drawn sweep direction.
+            const { center: c, r } = e;
+            const cross = (a: Point, b: Point) => (a.x - c.x) * (b.y - c.y) - (a.y - c.y) * (b.x - c.x);
+            const sign = e.sweep ? 1 : -1;
+            for (const p of [
+              { x: c.x - r, y: c.y },
+              { x: c.x + r, y: c.y },
+              { x: c.x, y: c.y - r },
+              { x: c.x, y: c.y + r },
+            ])
+              if (sign * cross(from, p) >= 0 && sign * cross(p, e.to) >= 0) points.push(p);
+          }
+          from = e.to;
+        }
+      }
+    }
+  }
+  expect(points.length).toBeGreaterThan(0);
+  const xs = points.map((p) => p.x);
+  const ys = points.map((p) => p.y);
+  const left = Math.min(...xs);
+  const right = Math.max(...xs);
+  const top = Math.min(...ys);
+  const bottom = Math.max(...ys);
+  return { left, right, top, bottom, width: right - left, height: bottom - top };
+}
+
+const mm = (value: number) => String(Number(value.toFixed(2)));
+const figures = (scene: Scene) =>
+  scene.nodes.flatMap(({ layer, prim }) => (layer === "dims" && prim.t === "text" ? [prim.value] : []));
+
+function checkOverall(scene: Scene, mainOnly = false) {
+  const measured = outline(scene, mainOnly);
+  expect(figures(scene).filter((value) => /^\d/.test(value))).toEqual([mm(measured.width), mm(measured.height)]);
+  return measured;
+}
+
+const spur = `wall exterior thickness 800 { (0,100) (6000,100) }
+  wall exterior thickness 200 { (5000,100) (5000,-650) }
+  wall exterior thickness 300 { (6000,100) (6000,4000) (0,4000) (0,100) }`;
+
+it("includes the end of a shallow projection without rooms (RM9.910)", () => {
+  const scene = drawing(spur);
+  expect(outline(scene).height).toBe(4800);
+  checkOverall(scene);
+});
+
+const slant = `wall exterior thickness 600 { (0,0) (4000,0) (6000,-250) }
+  wall exterior thickness 500 { (6000,-250) (6000,4000) }
+  wall exterior thickness 300 { (6000,4000) (0,4000) }
+  wall exterior thickness 350 { (0,4000) (0,0) }`;
+const onSlant = 'room polygon (0,0) (4000,0) (6000,-250) (6000,4000) (0,4000) label ""';
+
+it("reaches the sloped mitre past the long parallel wall with and without rooms", () => {
+  for (const room of [onSlant, ""]) {
+    const scene = drawing(`${slant}\n${room}`);
+    expect(outline(scene).top).toBeCloseTo(-583.58466556, 6);
+    checkOverall(scene);
+  }
+});
+
+it("keeps a snapped inner face at a fractional half-grid boundary", () => {
+  const scene = drawing(`grid 25.4
+  wall exterior thickness 304.8 { (0,1270) (5080,1270) }
+  wall exterior thickness 203.2 { (5080,1270) (5080,990.6) }
+  wall exterior thickness 177.8 { (5080,990.6) (7620,990.6) }
+  wall exterior thickness 203.2 { (7620,990.6) (7620,5080) (0,5080) (0,1270) }
+  room polygon (0,1422.4) (5181.6,1422.4) (5181.6,1092.2) (7518.4,1092.2) (7518.4,4978.4) (101.6,4978.4)`);
+  expect(outline(scene).height).toBeCloseTo(4279.9);
+  checkOverall(scene);
+});
+
+it("leaves a separate wall across a 75 mm gap off the building on a 250 mm grid", () => {
+  const scene = drawing(`grid 250
+  wall exterior thickness 100 { (0,250) (6000,250) (6000,4250) (0,4250) close }
+  room at (0,250) size 6000x4000
+  wall exterior thickness 250 { (4000,0) (6000,0) }`);
+  expect(outline(scene).top).toBe(-125);
+  expect(checkOverall(scene, true).height).toBe(4100);
+});
+
+it("measures each storey's imported projection in its own frame", () => {
+  const world = makeVirtualWorld({ "wing.arch": `plan "Library" { component wing() { ${spur} } }` });
+  const out = compile(`plan "Pair" {
+    import "wing.arch": wing
+    dims auto overall
+    level 1 { place wing() as a at (0,0) }
+    level 2 { place wing() as b at (10500.25,300.5) rotate 90 mirror x }
+  }`, { world });
+  expect(out.errors).toEqual([]);
+  expect(out.pages).toHaveLength(2);
+  for (const page of out.pages!) checkOverall(page.scene);
+});
+
+it("leaves a detached slope off a shell with a window", () => {
+  const room = `room at (0,0) size 6000x4000 label "厅"
+    wall id=s exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+    window on s at 2300 width 1200`;
+  checkOverall(drawing(room));
+  for (const slope of ["(3400,-2000) (5900,-1900)", "(3400,-2000) (3401,-1900)"]) {
+    expect(figures(drawing(`${room}
+      wall exterior thickness 200 { ${slope} }`))).toEqual(["6200", "4200"]);
+  }
+});
+
+it("keeps a sloped corner through all frames, an extra vertex and a cut", () => {
+  for (const angle of [0, 90, 180, 270]) {
+    for (const mirror of ["", "mirror x"]) {
+      const body = slant.replace("wall exterior", "wall id=n exterior").replace("(4000,0)", "(2000,0) (4000,0)");
+      checkOverall(drawing(`component wing() {
+        ${body}
+        ${onSlant}
+        window on n at 3000 width 900
+      }
+      place wing() as w at (15000.25,8000.5) rotate ${angle} ${mirror}`));
+    }
+  }
+});
