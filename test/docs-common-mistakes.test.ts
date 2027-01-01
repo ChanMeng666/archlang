@@ -247,20 +247,84 @@ describe("It compiles, but it means something else", () => {
     for (const r of readings) {
       const text = row(r);
       const other = r.class === "Warned" ? "Not checked" : "Warned";
-      const edits = [
-        "",
-        `${text}\n${text}`,
-        text.replace(`**${r.class}.**`, `**${other}.**`),
-        text.replace(" |", " `W_OTHER` |").replace("**", "`W_OTHER` **"),
-        text.replace(/`([^`]+)`([^`]*)$/, "`not in the plan`$2"),
+      const edits: [string, string | RegExp][] = [
+        ["", "row and example differ"],
+        [`${text}\n${text}`, "row and example differ"],
+        [text.replace(`**${r.class}.**`, `**${other}.**`), `expected the class "${r.class}"`],
+        // Only the middle column changes, so nothing but the check of its codes can object.
+        [text.replace(".** ", ".** `W_OTHER` "), /expected \[.*\], found \[W_OTHER/],
+        [text.replace(/`([^`]+)`([^`]*)$/, "`not in the plan`$2"), "is not what the plan says"],
       ];
-      for (const edit of edits) {
+      for (const [edit, why] of edits) {
         expect(edit).not.toBe(text);
         // An empty edit removes the row's whole line.
         const changed = edit ? page.replace(text, () => edit) : page.replace(`${text}\n`, "");
-        expect(() => checkReadings(changed), `${r.write} → ${edit}`).toThrow(PAGE);
+        expect(() => checkReadings(changed), `${r.write} → ${edit}`).toThrow(why);
       }
     }
+  });
+
+  it("warns through the command the page names", async () => {
+    const named = /^- \*\*Warned\*\*: `archlang ([^`]+)` tells you\.$/m.exec(page)?.[1];
+    expect(named).toBeDefined();
+    await withTmpDir(async (dir) => {
+      for (const { code, wrong, right } of readings.filter((r) => r.class === "Warned")) {
+        for (const [plan, expected] of [
+          [wrong, [code]],
+          [right, []],
+        ] as const) {
+          writeFileSync(join(dir, "plan.arch"), plan);
+          const run = await runArch(named!.split(" "), { cwd: dir, uncaught: "throw" });
+          const shown = Array.from((run.stdout + run.stderr).matchAll(/warning\[(\w+)\]/g), (m) => m[1]);
+          expect(shown, `${code}: ${named}`).toEqual(expected);
+        }
+      }
+    });
+  });
+
+  it("prints the numbers the plans measure", async () => {
+    const roomWidth = (d: { rooms: { bbox: { w: number } }[] }) => d.rooms[0]!.bbox.w;
+    const number = async (text: string) => roomWidth(await facts(find(text).wrong));
+    expect(page).toContain(`the room becomes ${await number("grid 100")} wide`);
+
+    const metres = find("sized in metres");
+    const [a, b] = freeEnds(await facts(metres.probe!(metres.wrong))) as [number, number];
+    // The room is 4800 mm between its walls; the ends are rounded to whole millimetres.
+    expect(4800 - a - b).toBe(2);
+    expect(page).toContain("the sofa is under 2 mm long");
+
+    const sofa = find("sofa against");
+    const [wall, width] = [/exterior (\d+)/, /size (\d+)x900/].map((re) => Number(re.exec(sofa.wrong)![1]));
+    const [left] = freeEnds(await facts(sofa.probe!(sofa.wrong)));
+    expect(page).toContain(`Only ${left} mm is left beside it.`);
+    expect(page).toContain(
+      `The wall is ${wall} mm thick. Add half the sofa (${width! / 2}) and half the wall (${wall! / 2}): \`offset ${1000 + width! / 2 + wall! / 2}\``,
+    );
+
+    const door = (await facts(find("door between").wrong)).doors[1];
+    const middle = door.centreline_at.y;
+    expect(page).toContain(`The middle of the door is at ${middle}, so the door starts at ${middle - door.width / 2}.`);
+
+    const feet = async (w: string) => roomWidth(await facts(find("12ft").wrong.replace("12ft + 12ft", w)));
+    const [one, sum, whole] = [await feet("12ft"), await feet("12ft + 12ft"), await feet("24ft")];
+    expect(page).toContain(`${one} + ${one} = ${sum}, but 24 ft is ${whole}.`);
+  });
+
+  it("skips the bedroom window check by `uses`, while an intent file finds the bedroom by its label", async () => {
+    const { wrong, right } = find('label "Bedroom"');
+    const dark = (plan: string) => plan.replace("window on r.right width 1400", "");
+    const codes = async (plan: string) =>
+      ((await json(0, ["lint", "-"], dark(plan))).diagnostics as { code: string }[]).map((d) => d.code);
+    expect(await codes(wrong)).not.toContain("W_BEDROOM_NO_WINDOW");
+    expect(await codes(right)).toContain("W_BEDROOM_NO_WINDOW");
+    await withTmpDir(async (dir) => {
+      const brief = join(dir, "brief.json");
+      writeFileSync(brief, JSON.stringify({ roomsInclude: [{ concept: "bedroom" }] }));
+      const args = ["validate", "-", "--intent", brief];
+      expect((await json(0, args, wrong)).intent.ok).toBe(true);
+      // Without the label the same office is no bedroom.
+      expect((await json(2, args, wrong.replace('label "Bedroom"', 'label "Study"'))).intent.ok).toBe(false);
+    });
   });
 
   it("gives each candidate rule a card, and only those", () => {
