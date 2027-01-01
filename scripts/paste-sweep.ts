@@ -66,6 +66,8 @@ interface Paste {
   level?: number;
   maybe: boolean;
   text: string;
+  /** For `name`, the wrong name the text goes over. */
+  wrong?: string;
   /** In ascending order, none overlapping another. */
   edits: FixEdit[];
 }
@@ -141,7 +143,13 @@ function fromText(source: string, plan: PlanNode, d: Diagnostic, hint: string, c
     if (!local || !d.span) skip("name", name, local ? "no place" : "imported file");
     else if (wrong !== undefined) {
       const at = d.span.start + new RegExp(`(?<![\\w.])${wrong.replaceAll(".", "\\.")}(?![\\w.])`).exec(marked)!.index;
-      add("name", name, [{ span: { start: at, end: at + wrong.length }, newText: name }]);
+      pastes.push({
+        ...base,
+        channel: "name",
+        text: name,
+        wrong,
+        edits: [{ span: { start: at, end: at + wrong.length }, newText: name }],
+      });
     } else skip("name", name, "no place");
   }
 
@@ -252,6 +260,21 @@ function moved(span: Span, edits: FixEdit[]): Span {
   return { start: at(span.start, "start"), end: at(span.end, "end") };
 }
 
+/** The part of `name` that `other` does not share: `r_hall` in `r_hall.cx` beside `z_hall.cx`. */
+export function ownPart(name: string, other: string): string {
+  const a = name.split(".");
+  const b = other.split(".");
+  while (a.length > 1 && b.length > 1 && a.at(-1) === b.at(-1)) {
+    a.pop();
+    b.pop();
+  }
+  while (a.length > 1 && b.length > 1 && a[0] === b[0]) {
+    a.shift();
+    b.shift();
+  }
+  return a.join(".");
+}
+
 /** Paste one text and read what the plan raises now. `applies` is false when the text names a
  *  room, wall or edge the plan does not have where it was pasted. */
 export function judge(source: string, before: Diagnostic[], paste: Paste, read: (source: string) => Diagnostic[]) {
@@ -288,7 +311,14 @@ export function judge(source: string, before: Diagnostic[], paste: Paste, read: 
     before.map((d) => (d.file === undefined && d.span ? place(d, moved(d.span, paste.edits)) : place(d))),
   );
   const is = tally(after.map((d) => place(d)));
-  const gained = [...is].flatMap(([k, n]) => (n > (was.get(k) ?? 0) ? [k.split("|")[0]!] : [])).sort();
+  const grown = new Set([...is].flatMap(([k, n]) => (n > (was.get(k) ?? 0) ? [k] : [])));
+  const gained = [...grown].map((k) => k.split("|")[0]!).sort();
+  // Every new finding quotes the same wrong name: its next use, which the first error was hiding.
+  const wrongId = paste.wrong === undefined ? undefined : ownPart(paste.wrong, paste.text);
+  const nextUse =
+    wrongId !== undefined &&
+    grown.size > 0 &&
+    after.every((d) => !grown.has(place(d)) || d.message.split(/[^\w.]+|\./).includes(wrongId));
   const t = paste.target;
   let cleared: boolean;
   if (t) {
@@ -306,7 +336,7 @@ export function judge(source: string, before: Diagnostic[], paste: Paste, read: 
   if (t?.severity !== "error" && errors(after) > errors(before)) cleared = false;
   const outcome: Outcome =
     syntax(output) > syntax(source) ? "unparsable" : !cleared ? "stays" : gained.length ? "cleared+new" : "cleared";
-  return { output, outcome, gained, applies };
+  return { output, outcome, gained, nextUse, applies };
 }
 
 export interface Row {
@@ -318,6 +348,10 @@ export interface Row {
   text: string;
   outcome: Outcome;
   gained: string[];
+  /** All of `gained` is about the next use of the wrong name the text went over. */
+  nextUse: boolean;
+  /** For `name`: the id offered, and whether the slip renamed the lost id to it. */
+  offer?: { id: string; renamed: boolean };
   applies: boolean;
 }
 
@@ -344,12 +378,12 @@ export function printedNext(source: string, cwd: string): string | undefined {
 
 /** Everything printed for one plan, pasted back one text at a time. */
 export function inventory(
-  input: { file: string; slip: string; source: string },
+  input: { file: string; slip: string; source: string; renamed?: string },
   world: World,
   diagnostics = diagnose(input.source, world),
   next?: string,
 ) {
-  const { file, slip, source } = input;
+  const { file, slip, source, renamed } = input;
   const cache = new Map<string, Diagnostic[]>();
   const read = (s: string) => {
     const ds = cache.get(s) ?? diagnose(s, world);
@@ -365,8 +399,22 @@ export function inventory(
     const key = [p.channel, p.code, p.target ? place(p.target) : p.level, p.text].join("\n");
     if (seen.has(key)) continue;
     seen.add(key);
-    const { outcome, gained, applies } = judge(source, diagnostics, p, read);
-    rows.push({ file, slip, channel: p.channel, code: p.code, maybe: p.maybe, text: p.text, outcome, gained, applies });
+    const { outcome, gained, nextUse, applies } = judge(source, diagnostics, p, read);
+    // A word of the grammar can be offered too: only an id is one of these.
+    const id = p.wrong !== undefined && /^[\w.]+$/.test(p.text) ? ownPart(p.text, p.wrong) : undefined;
+    rows.push({
+      file,
+      slip,
+      channel: p.channel,
+      code: p.code,
+      maybe: p.maybe,
+      text: p.text,
+      outcome,
+      gained,
+      nextUse,
+      ...(id === undefined ? {} : { offer: { id, renamed: id === renamed } }),
+      applies,
+    });
   }
   const left = [...new Map(unpasted.map((u) => [[u.channel, u.code, u.why, u.text].join("\n"), u])).values()];
   return { rows, unpasted: left, codes: [...new Set(diagnostics.map(coded))] };
@@ -397,8 +445,13 @@ export function sweepFile(input: Input, draws: number): Result {
       out.slips++;
       const planted = plant(source, edit);
       const ds = diagnose(planted, world);
+      // The whole id the changed letter stands in.
+      const renamed =
+        edit.operator === "id-letter"
+          ? /\w*$/.exec(planted.slice(0, edit.start))![0] + /^\w*/.exec(planted.slice(edit.start))![0]
+          : undefined;
       const r = inventory(
-        { file, slip, source: planted },
+        { file, slip, source: planted, renamed },
         world,
         ds,
         ds.length ? printedNext(planted, folderOf(file)) : undefined,
@@ -472,6 +525,44 @@ export function report(r: Result, draws: number, covered = pasteCoverage()): str
     "## `maybe-incorrect` fixes, not failures",
     r.rows.filter((x) => x.maybe),
   );
+
+  const names = r.rows.filter((x) => x.offer);
+  lines.push("", "## What the new findings are", "");
+  lines.push(
+    "| Code | Text | Cleared, new | Only the next use of the wrong name | Another finding | Codes of the others |",
+  );
+  lines.push("|---|---|---:|---:|---:|---|");
+  for (const [k, all] of groups(r.rows.filter((x) => !x.maybe && x.outcome === "cleared+new"))) {
+    const others = all.filter((x) => !x.nextUse);
+    const by = [...tally(others.flatMap((x) => [...new Set(x.gained)]))].sort(([a], [b]) => (a < b ? -1 : 1));
+    lines.push(
+      `| ${k.replace("|", " | ")} | ${all.length} | ${all.length - others.length} | ${others.length} | ${by.map(([c, n]) => `${c} ${n}`).join(", ") || "-"} |`,
+    );
+  }
+  const grid = r.rows.filter((x) => x.channel === "suggest" && x.outcome === "cleared+new");
+  const gridOnly = grid.filter((x) => x.gained.every((c) => c === "W_GRID_SNAPPED")).length;
+  lines.push("", `\`suggest\` choices with nothing new but \`W_GRID_SNAPPED\`: ${gridOnly}.`);
+
+  // One plan asks for the same id at many uses: each id counts once per slip.
+  lines.push("", '## Ids offered by "did you mean", once per slip', "");
+  lines.push("| Slip | Ids offered | The renamed id | Another id |", "|---|---:|---:|---:|");
+  const offers = new Map(names.map((x) => [[x.file, x.slip, x.offer!.id].join("\n"), x]));
+  const byOp = new Map<string, Row[]>();
+  for (const x of offers.values()) {
+    const op = x.slip.split(" ")[0]!;
+    byOp.set(op, [...(byOp.get(op) ?? []), x]);
+  }
+  for (const [op, all] of [...byOp].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    const renamed = all.filter((x) => x.offer!.renamed).length;
+    lines.push(`| ${op} | ${all.length} | ${renamed} | ${all.length - renamed} |`);
+  }
+
+  const wrongly = (renamed: boolean, nextUse: boolean) =>
+    names.filter((x) => x.outcome === "cleared+new" && x.offer!.renamed === renamed && x.nextUse === nextUse).length;
+  lines.push("", "The names pasted that cleared with a new finding, by what was offered:", "");
+  lines.push("| Offered | Only the next use | Another finding |", "|---|---:|---:|");
+  lines.push(`| The renamed id | ${wrongly(true, true)} | ${wrongly(true, false)} |`);
+  lines.push(`| Another id | ${wrongly(false, true)} | ${wrongly(false, false)} |`);
 
   lines.push("", "## Looks like source, not pasted", "");
   const left = tally(r.unpasted.map((u) => `${u.code} | ${u.channel} | ${u.why}`));

@@ -5,9 +5,14 @@ planted slip, 262 cleared their diagnostic and raised nothing new, 340 cleared i
 appeared, 3 left it standing. None failed to parse and none named a room or wall the plan lacks.
 Another 10 pastes were `maybe-incorrect` fixes, counted apart: 7 cleared, 3 cleared with a new finding.
 
-Most of the 340 are not bad texts. 313 are "did you mean" names after a slip in an id that several statements
-use: each answer repairs one use, and the next statement's own error then shows. The other 27 were read one
-kind at a time. They and the 3 that stayed are the source of the findings below.
+The script sorts the 340 by what the new finding says:
+
+- **247** are "did you mean" names where every new finding quotes the same wrong name. That is its next use,
+  which still has to be corrected. In 42 of them the name offered was not the renamed id.
+- **70** are "did you mean" names that brought another finding: 54 over the renamed id and 16 over another id. The
+  sweep does not say whether the first error was hiding it or the offered name caused it.
+- **23** are fixes, hints and suggestions. They were read one kind at a time and, with the 3 that stayed and the names
+  that were not the renamed id, are the source of the findings below.
 
 Nothing here changes the compiler, a hint or a fix. Each finding needs its own card.
 
@@ -65,7 +70,7 @@ plan "Clamp" {
 - In the sweep 5 of 19 such fixes brought a new finding, all on round walls. Each left a room cut off or an opening
   over two rooms: `aquarium.arch`, `library.arch` and three in `showcase/library-pavilion.arch`.
 - RM9.564 moved the fix to a place where the door fits. It did not look at the rooms.
-- **Where:** `attachClampFix` in `src/attach.ts`.
+- **Where:** `attachPosFix` in `src/attach-pos-fix.ts`.
 
 ### 3 · P2 · New · The WC offered for an accessible WC breaks the rule for accessible WCs
 
@@ -107,8 +112,8 @@ plan "Junction" {
 - HUNT-50 F3 reports that a choice does not say it adds a warning. The order is the extra point: an agent that
   takes the first choice gets the worse one. The mirrored, turned and reversed plans do the same.
   `showcase/kit-of-parts.arch` without its ensuite door shows it with three new warnings on the first choice.
-- Over the sweep 14 of 52 choices cleared their fault and added a finding. `W_GRID_SNAPPED` from a position off the
-  plan's grid is HUNT-50 F3's second form and is not counted again.
+- Over the sweep 14 of 52 choices cleared their fault and added a finding. In 3 of the 14 that was only
+  `W_GRID_SNAPPED`, from a position off the plan's grid, which is HUNT-50 F3's second form. The other 11 added more.
 - `test/suggest.test.ts` pastes the first choice of each suggestion and checks only the fault it names.
 - **Where:** `suggestionsInOrder` and `pasteCheck` in `src/suggest.ts`. RM9.864 (todo) is about its order.
 
@@ -125,8 +130,9 @@ plan "Gone" {
 
 - **Printed:** "did you mean "r_living.cx"?" and the same for `cy`.
 - **After pasting both:** no finding is left. The table stands in the living room, not in a dining room that no longer exists.
-- In the sweep 69 names were offered after an id slip. 61 were the renamed id and 8 another room, such as `r_bed1` for
-  `r_bed2` when that room is now `z_bed2`. After a room was deleted, 4 more names pointed at another room.
+- The script counts each id offered once per slip. After an id slip 69 were offered: 61 were the renamed id and 8
+  another one, such as `r_bed1` for `r_bed2` when that room is now `z_bed2`. After a deleted statement 4 were offered,
+  each another id.
 - **Expected:** the wording is a question, so this is a limit more than a fault. An agent cannot tell a near miss in
   spelling from a room that is missing.
 - **Where:** the nearest-name search in `src/expr.ts`, used by `src/room-datums.ts`.
@@ -211,6 +217,8 @@ The card asks for the first four. `name` and `clause` are the other printed text
 - **Cleared** means fewer findings with the same code, storey and location, moved along with the edit. For `suggest` it is
   fewer with its code on that storey. A warning that is gone because a new error stopped `lint` counts as **stays**.
 - **Cleared, new** means another finding also appeared, wherever it is. It can be one the first error was hiding.
+- **Only the next use** means the message of every new finding quotes the wrong name that was pasted over. The
+  **renamed id** is the one the slip wrote in place of the lost one. Any other id offered counts as **another id**.
 - **Unparsable** means more syntax errors than before.
 - **Not applicable** is counted beside the four results. It means the pasted text raised a missing room, wall or edge where
   it stands. `walls from rooms` derives nothing while the plan has another error, so that case is left out.
@@ -254,6 +262,37 @@ Seed 116, 3 draws. 54 clean plans, 757 slips, 470 with a diagnostic, 615 texts p
 |---|---|---:|---:|---:|---:|---:|---:|---|
 | E_LAYOUT_REF | fixes | 8 | 5 | 3 | 0 | 0 | 0 | **gap** |
 | E_OPENING_NIB | fixes | 2 | 2 | 0 | 0 | 0 | 0 | opening-repairs |
+
+### What the new findings are
+
+| Code | Text | Cleared, new | Only the next use of the wrong name | Another finding | Codes of the others |
+|---|---|---:|---:|---:|---|
+| E_ATTACH_POS_RANGE | fixes | 5 | 0 | 5 | W_CONNECTOR_AMBIGUOUS 4, W_ROOM_DISCONNECTED 1, W_ROOM_UNREACHABLE 1, W_SWING_OBSTRUCTED 1 |
+| E_KEEP_TARGET | name | 1 | 0 | 1 | E_KEEP_SELF 1 |
+| E_LAYOUT_REF | name | 3 | 0 | 3 | E_OPENING_NO_SHARED_WALL 3 |
+| E_UNKNOWN_REF | name | 313 | 247 | 66 | E_DATUM_UNPLACED 2, E_OPENING_HOST_AMBIGUOUS 1, E_OPENING_NIB 10, E_OPENING_NO_SHARED_WALL 46, E_ROOMS_OVERLAP 1, E_WALL_BETWEEN_NOT_ADJACENT 6 |
+| W_BATH_VIA_BEDROOM | suggest | 3 | 0 | 3 | W_DOORWAY_BLOCKED 3, W_OPENING_AT_JUNCTION 2, W_SWING_OBSTRUCTED 3 |
+| W_BOUNDARY_NO_WALL | hints | 2 | 0 | 2 | W_DOOR_OFF_WALL 2, W_WINDOW_OFF_WALL 2 |
+| W_NO_ENTRANCE | suggest | 1 | 0 | 1 | W_CIRCUITOUS_PATH 1, W_OPENING_AT_JUNCTION 1 |
+| W_ROOM_MISSING_DEFINING | hints | 1 | 0 | 1 | W_ACCESSIBLE_WC_SIDE_WALL 1 |
+| W_ROOM_MISSING_DEFINING | next | 1 | 0 | 1 | W_ACCESSIBLE_WC_SIDE_WALL 1 |
+| W_ROOM_UNREACHABLE | suggest | 10 | 0 | 10 | W_ANNOTATION_OVERLAP 1, W_DOORWAY_BLOCKED 3, W_DOOR_NEAR_CORNER 1, W_GRID_SNAPPED 5, W_OPENING_AT_JUNCTION 3, W_PATH_TOO_NARROW 2, W_ROOM_VIA_PRIVATE 1, W_SWING_OBSTRUCTED 3 |
+
+`suggest` choices with nothing new but `W_GRID_SNAPPED`: 3.
+
+### Ids offered by "did you mean", once per slip
+
+| Slip | Ids offered | The renamed id | Another id |
+|---|---:|---:|---:|
+| drop-statement | 4 | 0 | 4 |
+| id-letter | 69 | 61 | 8 |
+
+The names pasted that cleared with a new finding, by what was offered:
+
+| Offered | Only the next use | Another finding |
+|---|---:|---:|
+| The renamed id | 205 | 54 |
+| Another id | 42 | 16 |
 
 ### Looks like source, not pasted
 

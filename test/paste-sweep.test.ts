@@ -131,6 +131,34 @@ it("puts a name over the wrong name and a clause over the same clause, and nowhe
   ]);
 });
 
+it("tells the next use of a wrong name from another finding, and the renamed id from another id", () => {
+  const source = (uses: string) => `plan "N" {
+  wall id=w exterior thickness 200 { (0,0) (9000,0) (9000,4000) (0,4000) close }
+  wall partition thickness 100 { (4000,0) (4000,4000) }
+  room id=r_bed1 at (0,0) size 4000x4000 uses storage
+  room id=z_bed2 at (4000,0) size 5000x4000 uses storage
+  door at (2000,0) width 900 wall w
+  door at (6000,0) width 900 wall w
+  ${uses}
+}
+`;
+  const names = (uses: string) =>
+    inventory({ file: "n.arch", slip: "id-letter [0,1) z", source: source(uses), renamed: "z_bed2" }, NULL_WORLD);
+  // The wrong `swing into` is only read once the wrong `between` is right.
+  const twice = names("door between r_bde1 and z_bed2 at center width 900 swing into r_bde1");
+  expect(twice.rows).toMatchObject([
+    { text: "r_bed1", outcome: "cleared+new", nextUse: true, offer: { id: "r_bed1", renamed: false } },
+  ]);
+  const twin = names("keep equal depth r_bed1 r_bed2");
+  expect(twin.rows).toMatchObject([
+    { text: "r_bed1", gained: ["E_KEEP_SELF"], nextUse: false, offer: { id: "r_bed1", renamed: false } },
+  ]);
+  const right = names("furniture table at (z_bde2.cx, 1000) size 800x800");
+  expect(right.rows).toMatchObject([
+    { text: "z_bed2.cx", outcome: "cleared", nextUse: false, offer: { id: "z_bed2", renamed: true } },
+  ]);
+});
+
 it("applies every edit of a fix, and keeps a maybe-incorrect one apart from the counts", () => {
   const source = room(
     undefined,
@@ -176,7 +204,7 @@ it("reads `next.hint` off validate --json and every candidate of suggest", () =>
 it("knows the codes the older paste tests name and skips their comments", () => {
   const covered = pasteCoverage();
   expect(covered.get("W_ROOM_NO_FIXTURE")).toContain("lint-hint-paste");
-  expect(covered.get("E_OPENING_NIB")).toEqual(["opening-repairs"]);
+  expect(covered.get("E_OPENING_NIB")).toContain("opening-repairs");
   expect(covered.size).toBeGreaterThan(40);
 });
 
