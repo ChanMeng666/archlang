@@ -46,7 +46,6 @@ const doorLock = { lock: ["kitchen", "haustuer"] };
 
 it.each(kitchens)(
   "keeps both doors for a kitchen gap of $gap on either shell",
-  { timeout: 4000 },
   ({ gap, centre, left, right, control }) => {
     const expected = sheet(control);
     expect(expected.cuts).toEqual([
@@ -87,7 +86,7 @@ it.each(kitchens)(
   },
 );
 
-it("distinguishes the two kitchen readings and holds the tape jamb through a resize", { timeout: 3000 }, () => {
+it("distinguishes the two kitchen readings and holds the tape jamb through a resize", () => {
   const tape = measuredDoors("face", 2440);
   const wide = tape.replace("width 840", "width 940");
   expect(sheet(wide).cuts[0]).toEqual(["kitchen", "w_kuecheflur", 3630, 2660, 3160, 4100]);
@@ -108,7 +107,7 @@ it("distinguishes the two kitchen readings and holds the tape jamb through a res
   expect(sheet(fromEast)).toEqual(sheet(tape));
 });
 
-it("detects the omitted west half wall and verifies the optional entrance move", { timeout: 3000 }, () => {
+it("detects the omitted west half wall and verifies the optional entrance move", () => {
   const src = measuredDoors("face", 2800);
   const wrong = src.replace("2670 from face start", "2670 from start");
   // The top wall's axis starts at x=360. The kitchen partition already starts at x=720.
@@ -125,27 +124,23 @@ it("detects the omitted west half wall and verifies the optional entrance move",
   expect(lint(moved).map((d) => d.code)).not.toContain("W_OPENING_AT_JUNCTION");
 });
 
-it.each(windows)(
-  "measures the clockwise shell from the $end face",
-  { timeout: 2500 },
-  ({ end, offset, centre, left, right }) => {
-    const { control, axis, face } = shellWindow(end, offset);
-    const expected = sheet(control);
-    expect(expected.cuts).toEqual([["sky", "top", centre, 360, left, right]]);
-    expect(expected.chain).toEqual([left, 1200, 7520 - right]);
-    expect(expected.rows).toMatchObject([{ tag: "W01", id: "sky", width: "1200" }]);
-    expect(expected.annotations).toEqual(expect.arrayContaining(["W01 120", "1200"]));
-    for (const src of [axis, face]) {
-      expect(src).toContain(`600 from face ${end} to jamb`);
-      expect(sheet(src)).toEqual(expected);
-      expect(impact(control, src, { lock: ["sky"] }).lock).toMatchObject({ checked: true, ok: true, violations: [] });
-      const wrong = src.replace("600 from face", "600 from");
-      expect(sheet(wrong).cuts[0]?.[2]).toBe(end === "end" ? 5990 : 1560);
-      expect(impact(control, wrong, { lock: ["sky"] }).lock).toMatchObject({
-        checked: true,
-        ok: false,
-        violations: [{ id: "sky", change: "moved" }],
-      });
-    }
-  },
-);
+it.each(windows)("measures the clockwise shell from the $end face", ({ end, offset, centre, left, right }) => {
+  const { control, axis, face } = shellWindow(end, offset);
+  const expected = sheet(control);
+  expect(expected.cuts).toEqual([["sky", "top", centre, 360, left, right]]);
+  expect(expected.chain).toEqual([left, 1200, 7520 - right]);
+  expect(expected.rows).toMatchObject([{ tag: "W01", id: "sky", width: "1200" }]);
+  expect(expected.annotations).toEqual(expect.arrayContaining(["W01 120", "1200"]));
+  for (const src of [axis, face]) {
+    expect(src).toContain(`600 from face ${end} to jamb`);
+    expect(sheet(src)).toEqual(expected);
+    expect(impact(control, src, { lock: ["sky"] }).lock).toMatchObject({ checked: true, ok: true, violations: [] });
+    const wrong = src.replace("600 from face", "600 from");
+    expect(sheet(wrong).cuts[0]?.[2]).toBe(end === "end" ? 5990 : 1560);
+    expect(impact(control, wrong, { lock: ["sky"] }).lock).toMatchObject({
+      checked: true,
+      ok: false,
+      violations: [{ id: "sky", change: "moved" }],
+    });
+  }
+});

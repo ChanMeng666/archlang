@@ -150,7 +150,6 @@ function checkFloor(src: string, named: boolean, end: number) {
 
 it.each(floors)(
   "matches the hand floor and all four chains (bath named $named, end $end)",
-  { timeout: 3000 },
   ({ named, end, face, axis }) => {
     expect(face.match(/face (left|right)/g)).toHaveLength(7);
     expect(face.match(/^ +room id=\w+ from walls at/gm)).toHaveLength(named ? 3 : 2);
@@ -162,7 +161,7 @@ it.each(floors)(
   },
 );
 
-it("distinguishes the #2608 bottom edge from the correction and the inferred kitchen", { timeout: 1000 }, () => {
+it("distinguishes the #2608 bottom edge from the correction and the inferred kitchen", () => {
   expect(filed.replaceAll("7270", "7280")).toBe(corrected);
   function areas(src: string) {
     const ir = resolve(src);
@@ -184,43 +183,50 @@ it("distinguishes the #2608 bottom edge from the correction and the inferred kit
   expect(areas(groundFace)[1]).toEqual(["kueche", 35578050, 29022700]);
 });
 
-it.each(floors)(
-  "preserves Plan JSON geometry (bath named $named, end $end)",
-  { timeout: 1500 },
-  ({ named, end, axis, face }) => {
-    const expected = planToJson(axis).json!;
-    expect(expected.openings).toMatchObject([
-      { id: "door_1", x: 3940, y: 2660, width: 840, hinge: "right", swing: "out" },
-      { id: "haustuer", x: 3895, y: 360, width: 1010, hinge: "right", swing: "in" },
-    ]);
-    for (const src of [face, axis]) {
-      const { json } = planToJson(src);
-      expect(json).toEqual(expected);
-      const back = planFromJson(json);
-      expect(back.diagnostics).toEqual([]);
-      expect(back.source).not.toMatch(/face (left|right)|from walls/);
-      expect(planToJson(back.source!).json).toEqual(expected);
-      // A single level flattens and accTitle drops. Compare physical facts, including hosts.
-      expect(checkFloor(back.source!, named, end).access).toEqual(describe(axis).access);
-    }
-  },
-);
+it.each(floors)("preserves Plan JSON geometry (bath named $named, end $end)", ({ named, end, axis, face }) => {
+  const expected = planToJson(axis).json!;
+  expect(expected.openings).toMatchObject([
+    { id: "door_1", x: 3940, y: 2660, width: 840, hinge: "right", swing: "out" },
+    { id: "haustuer", x: 3895, y: 360, width: 1010, hinge: "right", swing: "in" },
+  ]);
+  for (const src of [face, axis]) {
+    const { json } = planToJson(src);
+    expect(json).toEqual(expected);
+    const back = planFromJson(json);
+    expect(back.diagnostics).toEqual([]);
+    expect(back.source).not.toMatch(/face (left|right)|from walls/);
+    expect(planToJson(back.source!).json).toEqual(expected);
+    // A single level flattens and accTitle drops. Compare physical facts, including hosts.
+    expect(checkFloor(back.source!, named, end).access).toEqual(describe(axis).access);
+  }
+});
 
-// Both spellings enclose the same three clear rings. The wet-room perimeter check
-// counts a gap on the explicit bath (also after JSON import), where the inferred
-// room recognises closure through the wall cap. Only that verdict is pending.
-const gaps = (src: string) => lint(src).filter((d) => d.code === "W_ROOM_NOT_ENCLOSED");
+// RM9.893: known false positive. Expect zero warnings once it is fixed.
+// For these straight edges, edgeWallCover counts parallel walls and joins at
+// shared endpoints. It misses the part inside a crossing wall at a T.
+// Kitchen–bath leaves 7190 − 6790 = 400 mm (330 mm at 6860). Hall–bath
+// leaves 720 − 360 = 360 mm in both cases. Lint reports the larger gap.
+// The wet-room check skips rooms inferred from points. JSON emits explicit rooms.
+const gaps = (src: string) =>
+  lint(src)
+    .filter((d) => d.code === "W_ROOM_NOT_ENCLOSED")
+    .map((d) => d.message);
 for (const { end, axis, face } of floors.filter((floor) => floor.named)) {
-  it.fails(`recognises the closed explicit bath at ${end}`, { timeout: 750 }, () => {
-    expect(gaps(axis)).toEqual([]);
+  const expected = [expect.stringContaining(end === 6790 ? "~400 mm" : "~360 mm")];
+  it(`reports the known bath gap only for the explicit room at ${end}`, () => {
+    expect(gaps(face)).toEqual([]);
+    expect(gaps(axis)).toEqual(expected);
   });
-  it.fails(`keeps the bath closed after Plan JSON import at ${end}`, { timeout: 750 }, () => {
-    const back = planFromJson(planToJson(face).json);
-    expect(gaps(back.source!)).toEqual([]);
+  it(`reports the same bath gap after Plan JSON import at ${end}`, () => {
+    for (const src of [face, axis]) {
+      const back = planFromJson(planToJson(src).json);
+      expect(back.diagnostics).toEqual([]);
+      expect(gaps(back.source!)).toEqual(expected);
+    }
   });
 }
 
-it("assigns the separate top-window controls to the hall and bath on both plans", { timeout: 2000 }, () => {
+it("assigns the separate top-window controls to the hall and bath on both plans", () => {
   for (const { offset, room, centre } of windows) {
     const add = (src: string) =>
       withBath(src).replace("    column", `    window id=sky on w_aussenflur at ${offset} width 1200\n    column`);

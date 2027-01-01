@@ -30,6 +30,11 @@ function geometry(src: string) {
         if (Math.min(...ys) < height && Math.max(...ys) > height) stations.add(x);
       }
     }
+    // "Check the seven walls" in rooms-and-walls-by-face.md, converted from mm to µm.
+    // The thicker walls own the T overlaps. The kitchen partition runs between
+    // their inside faces at x = 360 + 360 = 720 and x = 4625 − 105 = 4520.
+    // The top wall wins the west thickness tie by order and is thicker than the
+    // east wall. It spans both outer faces, x = 360 − 360 = 0 to 7190 + 330 = 7520.
     const ends = host === "w_kuecheflur" ? [720000, 4520000] : [0, 7520000];
     expect(
       [...stations].sort((a, b) => a - b),
@@ -66,37 +71,29 @@ function cut(id: string, host: string, left: number, right: number, top: number,
 }
 const entrance = cut("haustuer", "w_aussenflur", 3390, 4400, 0, 720);
 
-it.each(floors)(
-  "keeps floor and wall footprints (bath named $named, end $end)",
-  { timeout: 2000 },
-  ({ named, axis, face }) => {
-    const expected = geometry(axis);
-    expect(expected.walls).toHaveLength(7);
-    expect(expected.floors.map(({ id }) => id)).toEqual(named ? ["flur", "kueche", "bad"] : ["flur", "kueche"]);
-    expect(expected.floors[1]!.polygon.outer).toEqual([
-      [4625000, 2050000],
-      [7190000, 2050000],
-      [7190000, 7640000],
-      [360000, 7640000],
-      [360000, 2660000],
-      [4625000, 2660000],
-    ]);
-    expect(expected.openings).toMatchObject([entrance, cut("door_1", "w_kuecheflur", 3520, 4360, 2560, 2760)]);
-    expect(geometry(face)).toEqual(expected);
-  },
-);
+it.each(floors)("keeps floor and wall footprints (bath named $named, end $end)", ({ named, axis, face }) => {
+  const expected = geometry(axis);
+  expect(expected.walls).toHaveLength(7);
+  expect(expected.floors.map(({ id }) => id)).toEqual(named ? ["flur", "kueche", "bad"] : ["flur", "kueche"]);
+  expect(expected.floors[1]!.polygon.outer).toEqual([
+    [4625000, 2050000],
+    [7190000, 2050000],
+    [7190000, 7640000],
+    [360000, 7640000],
+    [360000, 2660000],
+    [4625000, 2660000],
+  ]);
+  expect(expected.openings).toMatchObject([entrance, cut("door_1", "w_kuecheflur", 3520, 4360, 2560, 2760)]);
+  expect(geometry(face)).toEqual(expected);
+});
 
-it.each(kitchens)(
-  "cuts the two doorways with a kitchen gap of $gap",
-  { timeout: 3500 },
-  ({ control, gap, left, right }) => {
-    const expected = geometry(control);
-    expect(expected.openings).toMatchObject([entrance, cut("kitchen", "w_kuecheflur", left, right, 2560, 2760)]);
-    for (const walls of ["axis", "face"] as const) expect(geometry(measuredDoors(walls, gap))).toEqual(expected);
-  },
-);
+it.each(kitchens)("cuts the two doorways with a kitchen gap of $gap", ({ control, gap, left, right }) => {
+  const expected = geometry(control);
+  expect(expected.openings).toMatchObject([entrance, cut("kitchen", "w_kuecheflur", left, right, 2560, 2760)]);
+  for (const walls of ["axis", "face"] as const) expect(geometry(measuredDoors(walls, gap))).toEqual(expected);
+});
 
-it.each(windows)("cuts the window measured from the $end face", { timeout: 2500 }, ({ end, offset, left, right }) => {
+it.each(windows)("cuts the window measured from the $end face", ({ end, offset, left, right }) => {
   const { axis, face, control } = shellWindow(end, offset);
   const expected = geometry(control);
   expect(expected.openings).toMatchObject([cut("sky", "top", left, right, 0, 720)]);

@@ -22,6 +22,25 @@ export const floors = [
 export const filed = read("filed");
 export const corrected = read("corrected");
 
+// The earlier room tests keep the same seven axes, doors and named bath.
+// Only substitute the shape before each label, including the two-line kitchen polygon.
+export const axisTwin = withBath(groundAxis);
+function shape(src: string, id: string) {
+  const start = src.indexOf(`room id=${id} `);
+  const end = src.indexOf(" label ", start);
+  if (start < 0 || end < 0) throw new Error(`Missing labelled Haus room ${id}`);
+  return src.slice(start, end);
+}
+
+function onAxes(src: string, ids: string[]) {
+  let plan = axisTwin;
+  for (const id of ids) plan = plan.replace(shape(axisTwin, id), shape(src, id));
+  return plan;
+}
+
+export const axisSurvey = onAxes(withBath(groundFace), ["flur", "kueche", "bad"]);
+export const axisOriginal = onAxes(filed, ["flur", "kueche"]);
+
 // opening-by-near-edge.md, "The extra half wall". Keep the original explicit rooms in D.
 // Both readings use the same entrance. Only the kitchen offset changes in the centre control.
 export const kitchens = [
