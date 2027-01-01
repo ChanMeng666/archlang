@@ -190,7 +190,7 @@ ${lead}
 - door: \`${pick("doorBetween")}\`
   \`at <mm> from start|end\` sets the centre. \`at 600 from face end to jamb\` leaves 600 mm clear.
   On an outside edge, use \`${pick("doorOn")}\`
-- window: \`${pick("window")}\`
+- window: \`${pick("window")}\`; \`at 400 from <id>.start|end to jamb\` past opening <id>
 - furniture: \`${pick("furniture")}\`
   A catalogued piece (${STARTER_SIZED.join(", ")}, ...) may omit \`size\` under any placement:
   \`${STARTER_AGAINST}\`; never ${STARTER_UNSIZED.join(", ")}.

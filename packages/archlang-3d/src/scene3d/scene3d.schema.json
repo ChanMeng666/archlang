@@ -581,6 +581,9 @@
         "centre": {
           "$ref": "#/$defs/pt"
         },
+        "floorSide": {
+          "enum": [1, -1, "both", "neither"]
+        },
         "jambForm": {
           "enum": ["parallel", "radial"]
         },

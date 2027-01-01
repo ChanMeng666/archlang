@@ -83,7 +83,8 @@ import { OUTDOOR_LAYERS } from "./elements/outdoor.js";
 import { SILL_PROJECTION } from "./elements/window.js";
 import { type fmtMm, fmtWidthCm } from "./num-format.js";
 import { chargeSteps, MAX_EVAL_STEPS, tryChargeSteps, withStepMeter } from "./expr.js";
-import { RING_READS_PER_STEP } from "./geometry/polygon.js";
+import { pointInRect } from "./geometry/rect.js";
+import { RING_READS_PER_STEP, VERTEX_EPS } from "./geometry/polygon.js";
 import type { SheetText } from "./sheet-text.js";
 import { nameOrId } from "./element-name.js";
 
@@ -158,11 +159,17 @@ export function floorSidesAt(host: WallSegment, at: Point, boxes: readonly RoomB
   return openingSides(
     host,
     at,
-    (p, exact) => boxes.findIndex((b) => onFace(p, b, exact)) + 1,
+    (p, exact) => boxes.findIndex((b) => pointInRect(p.x, p.y, b, VERTEX_EPS) && onFace(p, b, exact)) + 1,
     false,
     undefined,
     beyond,
   );
+}
+
+/** The floor on either side of a hosted window, in traversal order. */
+export function windowSide(host: WallSegment, at: Point, boxes: readonly RoomBox[]): 1 | -1 | "both" | null {
+  const { plus, minus } = floorSidesAt(host, at, boxes);
+  return plus ? (minus ? "both" : 1) : minus ? -1 : null;
 }
 
 /** The rooms a ROOM(S) cell is probed against, and how it names the spaces an opening joins. */
@@ -336,8 +343,8 @@ function obstacleBounds(o: Obstacle): { minX: number; minY: number; maxX: number
   return bounds;
 }
 
-/** An opening's obstacle; `floorSide` is the face with floor (`0` for both or neither). */
-function openingObstacle(o: RDoor | RWindow | ROpening, floorSide: 1 | -1 | 0, gap: number): Obstacle | null {
+/** An opening's obstacle includes a sill only when exactly one face has floor. */
+function openingObstacle(o: RDoor | RWindow | ROpening, boxes: readonly RoomBox[], gap: number): Obstacle | null {
   const seg = o.host;
   if (!seg) return null;
   const dir = segmentDirAt(seg, o.at);
@@ -366,9 +373,12 @@ function openingObstacle(o: RDoor | RWindow | ROpening, floorSide: 1 | -1 | 0, g
       if (o.slide === "right") lo -= back;
       else hi += back;
     }
-  } else if (o.kind === "window" && floorSide !== 0) {
-    projectsPlus = floorSide === -1;
-    reach = h + seg.thickness * SILL_PROJECTION;
+  } else if (o.kind === "window") {
+    const side = windowSide(seg, o.at, boxes);
+    if (side && side !== "both") {
+      projectsPlus = side === -1;
+      reach = h + seg.thickness * SILL_PROJECTION;
+    }
   }
   const extent = Math.max(passage, reach);
   return obstacle(o.at, lo, hi, projectsPlus ? extent : passage, projectsPlus ? passage : extent, dir);
@@ -674,13 +684,7 @@ export function openingTagFrames(
       continue;
     }
     if (e.kind !== "door" && e.kind !== "window" && e.kind !== "opening") continue;
-    const o = e as RDoor | RWindow | ROpening;
-    let floorSide: 1 | -1 | 0 = 0;
-    if (o.kind === "window" && o.host) {
-      const { plus, minus } = floorSidesAt(o.host, o.at, boxes);
-      floorSide = !!plus === !!minus ? 0 : plus ? 1 : -1;
-    }
-    const z = openingObstacle(o, floorSide, gap);
+    const z = openingObstacle(e, boxes, gap);
     if (z) grid.add(z);
   }
   // Everything already drawn that a tag could print over — furniture, stairs, door leaves and

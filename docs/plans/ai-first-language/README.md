@@ -25,6 +25,7 @@ that can be read; no development.
 
 For a later measurement of diagnostic locations and automatic fixes, see the
 [single-edit sweep](slip-sweep.md) and its minimal examples of edits that produced no diagnostic.
+The [paste sweep](paste-sweep.md) puts each text those diagnostics print back into the plan and compiles it again.
 
 ## Method
 
