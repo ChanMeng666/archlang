@@ -3775,7 +3775,7 @@ lint(source, { profile: "uk-residental-advisory" })   # error: no such profile; 
 
 **Cause.** An expression references a name that is not bound in scope, or a room-edge datum (`hall.top`) or an opening's `between` names a room the plan (or, inside a `place`d component, the component) does not have, or `axis.3` names a positioning axis the plan does not declare. A placed component reads no axis: its coordinates are its own frame's.
 
-**Fix.** Fix the typo, or declare the name: a `let`, a parameter, a label in the plan's `axes`, or a room (the id before the last dot of a datum). An error on a room's own line can leave it missing.
+**Fix.** Fix the typo, or declare the name: a `let`, a parameter, a label in the plan's `axes`, or a room (the id before the last dot of a datum). An error on a room's line can leave it missing.
 
 ```arch static
 let x = y + 1   # error if `y` is undefined
@@ -3866,7 +3866,7 @@ void id=well at (2000,1000) size 1000x3000   # fixed: a positive width
 
 **Cause.** The statement derives walls from the rooms written beside it, in the same plan or component; there is none, or its `except` clause leaves out every one. Deriving nothing silently would leave a plan with no walls where the author asked for them (ADR 0028 §3).
 
-**Fix.** Write the rooms beside the statement, or drop the statement (or the `except` that empties it). An error on a room's own line can leave it missing.
+**Fix.** Write the rooms beside the statement, or drop the statement (or the `except` that empties it). An error on a room's line can leave it missing.
 
 ```arch static
 room id=a at (0,0) size 4000x3000
