@@ -135,6 +135,8 @@ function checkFloor(src: string, named: boolean, end: number) {
   expect(warnings).toContain("W_OPENING_AT_JUNCTION");
   expect(warnings.includes("W_ROOM_DISCONNECTED")).toBe(named);
   expect(warnings).not.toContain("W_ROOM_NOT_ENCLOSED");
+  expect(warnings).not.toContain("W_EXTERIOR_RING_OPEN");
+  expect(warnings).not.toContain("W_BOUNDARY_NO_WALL");
   expect(chains(src)).toEqual({
     top: [720, 3800, 210, 2130, 660],
     bottom: [720, 6140, 660],
@@ -217,6 +219,22 @@ for (const { end, axis, face } of floors.filter((floor) => floor.named)) {
     }
   });
 }
+
+it("keeps real gaps at the bath and distinguishes a missing exterior wall", () => {
+  const src = withBath(groundAxis);
+  // The inside face is at 6860. Moving the partition back by 301 mm opens the bath only.
+  const short = src.replace("6790", "6559");
+  expect(compile(short).errors).toEqual([]);
+  expect(gaps(short)).toEqual([expect.stringContaining("~301 mm")]);
+  expect(lint(short).map((d) => d.code)).not.toContain("W_EXTERIOR_RING_OPEN");
+  const atLimit = short.replace("6559", "6560");
+  expect(compile(atLimit).errors).toEqual([]);
+  expect(gaps(atLimit)).toEqual([]);
+  const missing = src.replace("    wall id=w_aussenkuecheflur", "    # wall id=w_aussenkuecheflur");
+  expect(compile(missing).errors).toEqual([]);
+  expect(gaps(missing)).toEqual([expect.stringContaining("~1690 mm")]);
+  expect(lint(missing).map((d) => d.code)).toContain("W_EXTERIOR_RING_OPEN");
+});
 
 it("assigns the separate top-window controls to the hall and bath on both plans", () => {
   for (const { offset, room, centre } of windows) {

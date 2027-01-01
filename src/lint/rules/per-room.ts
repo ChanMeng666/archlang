@@ -914,7 +914,7 @@ const DOUBLE_HINT = `It reads as a double bedroom from its bed: a \`double_bed\`
 /** The open runs of the storey ({@link LintContext.openRuns}, B3a) as wall segments of
  *  their own span: what a perimeter-cover measure counts as closing the edge. */
 function openRunSegs(ctx: LintContext): PerimeterSegment[] {
-  return ctx.openRuns.flatMap((c, index) => {
+  return ctx.openRuns.flatMap<PerimeterSegment>((c, index) => {
     const h = c.host;
     if (!h) return [];
     if (h.arc) {

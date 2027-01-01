@@ -246,6 +246,17 @@ suite("straight wet-room edges through crossing walls", () => {
     expect(gaps(bath(arc + "\n" + cross))).toEqual(["~350 mm"]);
   });
 
+  it("counts a demolished partition as a way through without giving it a crossing body", () => {
+    const src = plan(`room id=a polygon (0,3000) (4000,0) (4000,6000) (0,6000) uses bath
+      room id=b at (4000,0) size 3000x6000
+      wall id=p partition thickness 400 status demolish { (4000,0) (4000,6000) }
+      wall partition thickness 100 { (0,3000) (0,6000) (7000,6000) (7000,0) (4000,0) }`);
+    expect(describe(src).access.edges).toMatchObject([{ doorId: "p", between: ["a", "b"] }]);
+    expect(gaps(src)).toEqual(["~5000 mm"]);
+    // The standing wall covers the last 200 mm in x on the sloping side.
+    expect(gaps(src.replace(" status demolish", ""))).toEqual(["~4750 mm"]);
+  });
+
   it("measures the real gap between two crossings before applying the warning threshold", () => {
     const pair = `wall partition thickness 300 { (3150,-500) (3150,500) }\n${cross}`;
     const src = bath(pair);
