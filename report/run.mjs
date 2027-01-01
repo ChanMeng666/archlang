@@ -408,6 +408,31 @@ check("L40", (control) => {
   return { mismatch: c("counter").includes("W_FIXTURE_FLOATING"), actual: `bar_counter ${J(c("bar_counter"))}, counter ${J(c("counter"))}`, expected: "no warning once the fix is followed" };
 });
 
+check("L41", (control) => {
+  const f = file("gate.arch", `${BOX(5000, 4000)}room id=a at (0,0) size 5000x4000 label "Bathroom" uses bath\ndoor on s at 2500 width 900\nfurniture wc at (500,150) size 400x700`);
+  const go = (o) => {
+    writeFileSync(join(tmp, "brief.json"), J(o));
+    const r = cli(["validate", f, "--intent", "brief.json", "--json"]);
+    return [r.code, ...(JSON.parse(r.out).intent?.violations ?? []).filter((v) => v.gate).map((v) => v.code)];
+  };
+  const size = go({ roomDimensions: [{ room: "a", widthMm: { min: 9000, source: "nine metres" } }] });
+  const fix = go({ roomsInclude: [{ concept: "bathroom", fixtures: [{ category: "wc", min: 2 }] }] });
+  const help = cli(["validate", "--help"]).out.replace(/\s+/g, " ").match(/a failing gating assertion \(([^)]*)\)/)?.[1];
+  control("a brief the plan meets exits 0", go({ rooms: 1 })[0] === 0);
+  return { mismatch: [size, fix].some((x) => x[0] === 2 && x.length > 1), actual: `a room size: ${J(size)}; a fixture count: ${J(fix)}`, expected: `\`--help\` lists only "${help}"` };
+});
+
+check("L42", () => {
+  // steps = how much less loop padding fits before E_STEP_LIMIT than in a blank plan (single storey)
+  const pad = (s, n) => s.replace("{", `{\n for qa in 0..${Math.floor(n / 1000)} { for qb in 0..1000 { } }\n for qc in 0..${n % 1000} { }\n`);
+  const fits = (s, n) => (inputs++, !A.compile(pad(s, n), { noCache: true }).diagnostics.some((d) => d.code === "E_STEP_LIMIT"));
+  const room = (s) => { let lo = 0, hi = 5000000; while (hi - lo > 50) { const m = (lo + hi) >> 1; fits(s, m) ? (lo = m) : (hi = m); } return lo; };
+  const blank = room(plan("room at (0,0) size 1000x1000"));
+  const used = Math.round(((blank - room(doc("examples/courtyard-family.arch"))) * 5000000) / blank);
+  const para = doc("docs/language-reference.md").match(/The largest shipped\s+example spends under ([\d,]+) steps/)?.[1];
+  return { mismatch: used > Number(para?.replace(",", "")), actual: `examples/courtyard-family.arch spends about ${used} steps`, expected: `the largest shipped example spends under ${para}` };
+});
+
 const wrong = rows.filter((r) => r.mismatch).length;
 console.log(`\n${rows.length} checks, ${inputs} inputs run: ${wrong} mismatches; ${controls} controls, ${brokenControls} broken`);
 process.exitCode = brokenControls ? 1 : 0;
