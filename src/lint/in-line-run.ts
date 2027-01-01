@@ -381,6 +381,7 @@ function bodiesNear(
     const curve = wall.arc && index.curves.get(segKey(wall));
     if (curve) near.add(curve);
   }
+  if (!payReads(m, near.size * log2Ceil(near.size))) return null;
   return [...near].sort((p, q) => p.at - q.at).map((e) => e.body);
 }
 
