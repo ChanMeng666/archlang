@@ -1,8 +1,9 @@
 /** A front door that furniture or a stair partly covers: the width left between the jambs and the pieces (RM9.777). */
 import { describe as group, expect, it } from "vitest";
 import { describe, lint } from "../src/index.js";
-import { lintWork } from "../src/lint.js";
-import { MAX_DOORWAY_READS } from "../src/analyze/entrance-left.js";
+import type { RDoor } from "../src/ir.js";
+import { lintWithCoverage, lintWork } from "../src/lint.js";
+import { gapsOf, leftAt, MAX_DOORWAY_READS } from "../src/analyze/entrance-left.js";
 
 const FRAMES = ["", "rotate 90", "rotate 180", "rotate 270"].flatMap((r) => [r, `${r} mirror x`.trim()]);
 
@@ -178,6 +179,49 @@ group("a front door partly covered by furniture", () => {
     expect(d!.hints!.join(" ")).not.toContain("cabinet");
   });
 
+  it("counts the reads of every storey together, and says so where they run out", () => {
+    const shell = "wall exterior thickness 200 { (0,0) (4000,0) (4000,4000) (0,4000) close }";
+    const crowd = "for i in 0..1400 { furniture cabinet at (1000 + i % 50 * 40, 3200 + i % 9 * 70) size 30x30 }";
+    const storey = (n: number) =>
+      `level ${n} { ${shell} room id=a${n} at (0,0) size 4000x4000 door id=d${n} at (2000,4000) width 1000 swing out ${crowd} }`;
+    const src = `plan "Storeys" { ${[1, 2, 3, 4, 5, 6].map(storey).join("\n")} }`;
+    // The first storeys' doorways fit the count, and the last one's does not.
+    expect(lintWork(src).doorwayReads).toBeLessThanOrEqual(MAX_DOORWAY_READS);
+    const levels = describe(src).levels!;
+    expect(levels[0]!.circulation!.blocked).toHaveLength(1);
+    expect(levels[5]!.circulation).toBeNull();
+    const walk = lintWithCoverage(src).coverage!.families.find((f) => f.family === "circulation")!;
+    expect(walk.skipped?.map((x) => x.reason)).toContain("plan-budget");
+    // The same storeys with a few pieces each are all measured.
+    const few = src.replaceAll("0..1400", "0..9");
+    for (const l of describe(few).levels!) expect(l.circulation).not.toBeNull();
+  }, 60_000);
+  it("gives no gap where the count refuses the rest of them", () => {
+    const at = { x: 2000, y: 4000 };
+    const host = { a: { x: 0, y: 4000 }, b: { x: 4000, y: 4000 }, thickness: 200, wallId: "w", category: "exterior" };
+    const door = { kind: "door", id: "d", at, width: 1000, host } as unknown as RDoor;
+    const room = { x: 0, y: 0, w: 4000, h: 4000 };
+    const shapes = [{ rect: { x: 1900, y: 3600, w: 200, h: 300 }, piece: 0 }];
+    const held = leftAt(door, door, room, shapes, () => true)!;
+    expect(gapsOf(held, () => true)).toHaveLength(2);
+    expect(gapsOf(held, () => false)).toBeNull();
+    expect(leftAt(door, door, room, shapes, () => false)).toBeNull();
+  });
+  it("names three pieces and counts the rest", () => {
+    const kinds = ["cabinet", "bench", "bookshelf", "wardrobe", "dresser", "sideboard"];
+    const src = hall(kinds.map((k, i) => `furniture id=p${i} ${k} at (${1550 + i * 165},3300) size 80x600`).join("\n"));
+    const [d] = narrow(src);
+    expect(d!.message).toContain('"cabinet", "bench", "bookshelf" and 3 more leave 85 mm');
+    expect(d!.hints![0]).toContain("Move `u.p0`, `u.p1`, `u.p2` and 3 more clear");
+  });
+  it("measures a piece drawn with `polygon` by its outline", () => {
+    const poly = (ps: string) => hall(`furniture id=c cabinet polygon ${ps}`);
+    expect(width(poly("(600,3300) (1950,3300) (1950,3900) (600,3900)"))).toBe(550);
+    // The box of this one covers the door. Its slanted side passes the jamb at (2500,3900).
+    const slant = (600 * (2500 - 2400) + 1800 * (3900 - 3300)) / Math.hypot(600, 1800);
+    expect(width(poly("(600,3300) (2400,3300) (600,3900)"))).toBe(Math.round(slant));
+    expect(width(poly("(300,2000) (3000,2000) (3000,2400) (700,2400) (700,3900) (300,3900)"))).toBe(940);
+  });
   it("steps on a mat", () => {
     for (const kind of ["mat", "doormat"])
       expect(width(hall(`furniture ${kind} at (1500,3300) size 1000x600`)), kind).toBe(940);
@@ -324,6 +368,39 @@ group("which door, and which gap of it, a room is walked through", () => {
         `Move \`${unit}.s\` clear of the doorway it closes, so 700 mm of clear width survives.`,
         `Or move \`${unit}.front\` along its wall to where the floor inside it is clear.`,
       ]);
+  });
+
+  it("warns of each room behind a shut door, and names that door", () => {
+    // Behind each hall a room with a narrower way still, which no doorway from outside holds.
+    const src = `plan "P" { component unit() {
+      wall exterior thickness 200 { (0,0) (4000,0) (4000,7000) (0,7000) close }
+      wall partition thickness 200 { (0,3000) (4000,3000) }
+      room id=a at (0,3000) size 4000x4000 label "Hall"
+      room id=b at (0,0) size 4000x3000 label "Back"
+      opening id=o at (900,3000) width 900
+      door id=front at (2000,7000) width 1000 swing out
+      stair id=s at (1850,4000) size 1200x2900 dir up
+      furniture id=c cabinet at (600,2300) size 1000x500
+    } place unit() as u at (0,0) place unit() as v at (9000,0) }`;
+    const found = narrow(src);
+    expect(found.map((d) => /to "(\w+)"/.exec(d.message)![1])).toEqual(["Hall", "Back", "Hall", "Back"]);
+    for (const [i, d] of found.entries()) {
+      const unit = i < 2 ? "u" : "v";
+      expect(d.hints!.join(" ")).toContain(`\`${unit}.s\``);
+      expect(d.hints!.join(" ")).toContain(`\`${unit}.front\``);
+    }
+  });
+
+  it("names the stair where no move of it was proved to be enough", () => {
+    // A door too narrow to leave 700 mm without the stair either.
+    const src = hall("stair id=s at (1900,1000) size 1200x2900 dir up").replace(
+      "width 1000 swing out",
+      "width 600 swing out",
+    );
+    const [d, ...more] = narrow(src);
+    expect(more).toEqual([]);
+    expect(d!.hints!.join(" ")).toContain("`u.s`");
+    expect(d!.hints!.join(" ")).not.toContain("furniture");
   });
 
   it("names both where a cabinet shuts one half of the door and a stair the other", () => {

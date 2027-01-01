@@ -79,8 +79,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `describe().circulation` can go down. Where no one fits through, `blocked[].widestWayInMm` is now the
   width left at that door, which can be more or less than before. The part of a stair with headroom
   to walk beneath does not count, read from the height the stair really climbs. Where the widest gap
-  leads into a dead end, the walk past it reads the gap it goes through. A hint to widen such a door is given only where the wider door would
-  clear the furniture too.
+  leads into a dead end, the walk past it reads the gaps it goes through. A piece drawn with `polygon` is
+  measured by its outline. A hint to widen such a door is given only where the wider door would
+  clear the furniture too. The work is bounded: a plan past the limit gets `circulation: null` on the storeys
+  not measured, and `lint` reports `plan-budget`.
 - **Behaviour change.** A stair, lift or escalator that closes the door from outside is now named.
   `W_PATH_TOO_NARROW` says which one stands there, and `describe().circulation.blocked[]` lists its id in
   the new `runs` field, for each room only those at its own door. Before, the rooms were only listed in `unmeasured` with `no_threshold`.

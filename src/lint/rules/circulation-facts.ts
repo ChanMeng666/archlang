@@ -1963,7 +1963,13 @@ export const pathTooNarrow: LintRule = {
           : closes.length > 0 && (runs.length > 0 || !known)
             ? { names: closes, together: true }
             : (pinches[view].pieces.get(id) ?? known);
-      const door = wayOf(id, view)?.doors[0] ?? (view === "walk" ? circ : circFull).entranceId;
+      // With no way in recorded for the room, the door the runs stand at.
+      const door =
+        wayOf(id, view)?.doors[0] ??
+        [...(shared(ctx).entranceBy ?? [])].find(([, h]) =>
+          h.by.some((i) => runs.includes(h.shapes[i]!.run ?? "")),
+        )?.[0] ??
+        (view === "walk" ? circ : circFull).entranceId;
       return {
         doorsClear: (at === undefined ? doorsClear : allClear)[view](id),
         narrowElsewhere: pinches[view].narrow(id),
