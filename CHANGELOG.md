@@ -12,6 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A search result or a shared link for archlang.uk or the playground now says what ArchLang does for you, in the
   same sentence as the home page. The VS Code extension's line in the stores opens with the home page's heading.
 
+### Fixed
+
+- `impact` and `diff` now follow the surviving component call when an earlier call is deleted
+  and a change to a parameter moves its furniture. When the calls cannot be told apart, the
+  reports list the pieces removed and added and say the move is uncertain.
+
 ## [1.87.0] - 2027-01-01
 
 ### Added

@@ -18,9 +18,9 @@
  * of its report ({@link ScopeTrace.read}), which counts on. The maps are held by the caller of
  * {@link traceScopes} alone and go with it.
  */
-import type { Statement } from "./ast.js";
+import type { InstanceNode, Statement } from "./ast.js";
 import { exprChildren } from "./cursor.js";
-import { type Env, type Expr, MAX_EVAL_STEPS, type Value } from "./expr.js";
+import { chargeSteps, type Env, type Expr, MAX_EVAL_STEPS, type Value } from "./expr.js";
 import type { ResolvedPlan } from "./ir.js";
 
 /** What the resolver's `Scope` gives this module of itself. */
@@ -112,6 +112,9 @@ export class ScopeTrace {
   private ups = new WeakMap<ScopeLike, { up?: ScopeLike; fallback?: object }>();
   private modules = new WeakMap<object, () => ScopeLike | undefined>();
   private names = new WeakMap<Expr, ReadonlySet<string>>();
+  /** A bare call has a lexical parent at the plan root. Keep its actual caller separately,
+   *  including calls that bind no parameters. A named placement starts its own instance. */
+  private calls?: WeakMap<ScopeLike, { call: InstanceNode; from: ScopeLike; file: string | undefined }>;
   private entries = new WeakMap<object, ScopeAt>();
   private open: Pick<TracedStorey, "places" | "bindings"> = { places: new Map(), bindings: [] };
 
@@ -247,8 +250,42 @@ export class ScopeTrace {
     file: string | undefined,
     alias: string | undefined,
   ): void {
+    if (call.kind === "instance" && this.spend(1)) {
+      this.calls ??= new WeakMap();
+      this.calls.set(scope, { call, from, file });
+    }
     for (const [i, p] of params.entries())
       this.bind(scope, p, scope.vars.get(p)!, call.args[i], call, from, file, alias);
+  }
+
+  get hasBareCalls(): boolean {
+    return this.calls !== undefined;
+  }
+
+  /** Walk out from an element after resolution, on the comparison's meter. The first binding
+   *  in a for-body scope is its iteration variable, before any assignments in the body. */
+  *expansion(at: ScopeAt) {
+    if (!this.calls) return;
+    for (let s: ScopeLike | undefined = at.scope; s; ) {
+      chargeSteps(1);
+      const caller = this.calls.get(s);
+      if (caller) {
+        yield caller;
+        s = caller.from;
+      } else {
+        const first = this.vars.get(s)?.values().next().value;
+        if (first?.stmt.kind === "for") {
+          const item = first.values[0]!;
+          // A list literal keeps the actual value object of a reference. In [0,w],
+          // only w's item can therefore follow w across a change of its value.
+          const read = first.sources[0];
+          const source = first.stmt.iter.t === "arr" && read?.length === 1 ? read[0] : undefined;
+          const ref = source?.values.length === 1 && source.values[0] === item ? source.name : undefined;
+          yield { name: first.name, item, ref };
+        }
+        s = s.parent;
+      }
+    }
   }
 
   /** The scope an imported component's names fall back to, once its module has run. */
