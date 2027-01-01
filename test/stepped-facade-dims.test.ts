@@ -353,3 +353,31 @@ suite("dims auto overall beside an arc-edged room: a bulge past a straight facad
       });
     }
 });
+
+suite("shallow steps in the measured facade (RM9.706)", () => {
+  const step = `plan "Step" {
+  wall exterior thickness 600 { (0,0) (4000,0) }
+  wall exterior thickness 320 { (4000,0) (4000,-450) }
+  wall exterior thickness 400 { (4000,-450) (6000,-450) }
+  wall exterior thickness 500 { (6000,-450) (6000,4000) }
+  wall exterior thickness 300 { (6000,4000) (0,4000) }
+  wall exterior thickness 350 { (0,4000) (0,0) }
+  room polygon (0,0) (4000,0) (4000,-450) (6000,-450) (6000,4000) (0,4000)
+  dims auto all
+}`;
+
+  // The short north run reaches -650. The longer run stops at -300.
+  // West to east is -175 to 6250, north to south is -650 to 4150.
+  for (const [mode, expected] of [
+    ["overall", ["4800"]],
+    ["rooms", ["450", "4000"]],
+    ["all", ["450", "4000", "4800"]],
+    ["walls", ["350", "50", "550", "3550", "300"]],
+  ] as const) {
+    it(`keeps the full west chain for dims auto ${mode}`, () => {
+      const texts = allDimTexts(step.replace("auto all", `auto ${mode}`));
+      expect(texts.filter((t) => t.vertical && t.x < -175).map((t) => t.value)).toEqual(expected);
+      if (mode === "overall") expect(texts.filter((t) => !t.vertical).map((t) => t.value)).toEqual(["6425"]);
+    });
+  }
+});
