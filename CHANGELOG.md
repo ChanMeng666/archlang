@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `impact` no longer calls a warning healed or broken when one of the two plans does not resolve. That plan
+  was never checked for warnings, so only errors are listed, `unchanged_count` counts only errors, and the
+  text says that warnings were not compared. Breaking a plan with a duplicate id used to "heal" its
+  `W_BEDROOM_NO_WINDOW`, and repairing it "broke" the bedroom again.
+- `impact` compares a plan without `level` blocks with the lowest storey of one that has them. Putting a flat
+  plan inside `level 0 { }`, the first step of adding a storey, used to list every warning as both healed and
+  broken, every `keep` as both removed and added, and every written id as `undecided`. It now reports no change.
+- `impact` gives the reason when `walls from rooms` itself was edited. A new thickness, a changed
+  `open between` clause and an added or deleted statement are `edited`. They used to be `unexplained`.
+  An exterior wall that changed because a room was removed now names that room. A room written `clear`
+  names the derived wall whose new thickness resized it.
+- **Behaviour change.** A lock (`impact --lock`, `impact(…, { lock })` and the MCP `impact` and `edit`
+  tools) now reports an element that stays in place but is placed by another rule. Examples are a door
+  changed from `at center` to `at 2000 from start`, or a room changed from `at (4000,0)` to `right-of a`.
+  It also reports one whose placement reads a name that is defined another way (`let HALF = 2000` →
+  `W / 2`). Such a check used to pass and now exits with status 2. `impact` and `diff` list both
+  as `changed`: the row quotes the two clauses, or names what is defined another way. `diffPlans()` lists
+  only an element whose own clause was rewritten. Its `rooms` can now carry
+  `change: "changed"`, with `placementBefore` and `placementAfter`. Spaces, comments, arithmetic on written numbers,
+  `50%` for `center`, written-out defaults and renaming a top-level `let` are not changes. Renaming a
+  component's parameter or a `for` variable is reported.
+- `impact` and `diff` now list an edited `axes` position and a zone whose label or `fill` changed, or that was
+  added or removed. They used to say that nothing changed. The rows have kind `axis` or `zone` and no `id`.
+
 ## [1.89.0] - 2027-01-01
 
 ### Added
@@ -67,29 +93,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `impact` no longer calls a warning healed or broken when one of the two plans does not resolve. That plan
-  was never checked for warnings, so only errors are listed, `unchanged_count` counts only errors, and the
-  text says that warnings were not compared. Breaking a plan with a duplicate id used to "heal" its
-  `W_BEDROOM_NO_WINDOW`, and repairing it "broke" the bedroom again.
-- `impact` compares a plan without `level` blocks with the lowest storey of one that has them. Putting a flat
-  plan inside `level 0 { }`, the first step of adding a storey, used to list every warning as both healed and
-  broken, every `keep` as both removed and added, and every written id as `undecided`. It now reports no change.
-- `impact` gives the reason when `walls from rooms` itself was edited. A new thickness, a changed
-  `open between` clause and an added or deleted statement are `edited`. They used to be `unexplained`.
-  An exterior wall that changed because a room was removed now names that room. A room written `clear`
-  names the derived wall whose new thickness resized it.
-- **Behaviour change.** A lock (`impact --lock`, `impact(…, { lock })` and the MCP `impact` and `edit`
-  tools) now reports an element that stays in place but is placed by another rule. Examples are a door
-  changed from `at center` to `at 2000 from start`, or a room changed from `at (4000,0)` to `right-of a`.
-  It also reports one whose placement reads a name that is defined another way (`let HALF = 2000` →
-  `W / 2`). Such a check used to pass and now exits with status 2. `impact` and `diff` list both
-  as `changed`: the row quotes the two clauses, or names what is defined another way. `diffPlans()` lists
-  only an element whose own clause was rewritten. Its `rooms` can now carry
-  `change: "changed"`, with `placementBefore` and `placementAfter`. Spaces, comments, arithmetic on written numbers,
-  `50%` for `center`, written-out defaults and renaming a top-level `let` are not changes. Renaming a
-  component's parameter or a `for` variable is reported.
-- `impact` and `diff` now list an edited `axes` position and a zone whose label or `fill` changed, or that was
-  added or removed. They used to say that nothing changed. The rows have kind `axis` or `zone` and no `id`.
 - **Behaviour change.** `lint` and design brief checks now use measured floor
   areas for rectangles, polygons, curved rooms and rooms found from walls.
   A room or total that rounds to a minimum or maximum can still miss it.
