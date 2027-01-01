@@ -72,6 +72,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   gives a legend swatch such a colour, where it declared 1.3 before. A PDF that paints none declares
   1.3, even if the theme sets one it never uses. Drawings with no alpha digits in their colours keep
   the same PDF.
+- The title of a shared plan, the caption of its preview card, the facts line, saved 3D views and
+  the names that MCP errors quote are also shortened between whole letters. An emoji, a flag or a
+  letter with marks at the cut is kept or dropped whole. Latin and Chinese names are cut where
+  they were.
+- When part of a drawing does not load, the playground's 3D tab no longer keeps showing the plan
+  from before. It says what did not load, and draws again once a plan can be drawn.
 
 ### Added
 
