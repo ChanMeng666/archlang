@@ -51,7 +51,8 @@ the review and leaves the recovery copy intact.
   can draw with warnings. A negative width parses and fails with `E_DOOR_WIDTH`.
 - `impact` checks the explicit ground-floor `shell` lock even with zero ordinary changes.
   The wall upstairs has the same id and falls outside that lock. A zero count requires a comparison
-  of that storey on both sides. Missing coverage gives `null` for that count. The total for
+  of that storey on both sides. A room whose net area changed while its outline did not counts as one.
+  Missing coverage gives `null` for that count. The total for
   `newFindings` needs diagnostics and keeps on both storeys because it includes broken keeps.
 - Without upstairs coverage both desk rows stay unverified. With coverage, the host checks
   the furniture id, placement, component name and category in `describe`. A shared label

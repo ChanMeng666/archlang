@@ -143,6 +143,9 @@ function groundRows(change, ground) {
   ];
 }
 
+// A room that only gains or loses net area has no row in `changed`. It stands in `net_areas`.
+const countOf = (storey) => (storey?.changed.length ?? 0) + (storey?.net_areas?.length ?? 0);
+
 // A comparison with no changed row can have read everything or nothing. Never inspect the
 // upper inventory on the strength of the lowest storey's rows (including a passing lock).
 function desks(change, facts) {
@@ -318,10 +321,8 @@ async function assess(pins, presented, { version, rules, compare, check }, recei
       agreement: checked.next,
       reasons: checked.reasons.slice(0, 4).map(clipped),
       preview: {
-        ground: covered(coverage?.elements, 1) ? change.changed.length : null,
-        upper: covered(coverage?.other_storeys, 2)
-          ? (change.other_storeys?.find((s) => s.level === 2)?.changed.length ?? 0)
-          : null,
+        ground: covered(coverage?.elements, 1) ? countOf(change) : null,
+        upper: covered(coverage?.other_storeys, 2) ? countOf(change.other_storeys?.find((s) => s.level === 2)) : null,
         newFindings,
         gaps: comparison?.gaps?.slice(0, 4).map(clipped),
       },

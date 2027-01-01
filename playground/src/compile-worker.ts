@@ -983,7 +983,8 @@ export function createCompileClient(
     });
 
   function withOpenings(req: CompileRequest, force = false): Promise<CompileResult | null> {
-    const reader = openingsReady?.(req.source, req.files, force);
+    // The editor shows what an error suggests, which loads with the opening reader (RM9.793).
+    const reader = openingsReady?.(req.source, req.files, force || req.lintProfile !== null);
     if (!reader && force) return Promise.reject(OPENING_FAILED);
     if (!reader && openingsReady && !req.openingUrl)
       return withOpeningRetry(

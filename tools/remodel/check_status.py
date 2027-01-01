@@ -353,6 +353,12 @@ case("75 a renamed short wall with survey drift keeps both possible matches at w
      plan(wall("p", "(0,0) (200,0)")), plan(wall("q", "(0,0) (200,10)")), [],
      undecided=[("wall p", {"q": 200}), ("wall q", {"p": 200})], tolerance="wall=60")
 
+# A zone and a grid axis have rows in the comparison, and neither is a part of the building.
+GRID = ["axes {{ x at 0, {} }}", "zone {} {{ room id=a at (0,0) size 4000x5000 }}"]
+case("76 a zone is taken away and named anew, and an axis moves and another is added", plan(
+     SHELL, GRID[0].format("4000"), GRID[1].format('west "West"'), 'zone east "East" { }'),
+     plan(SHELL, GRID[0].format("3000, 4000"), GRID[1].format('west "North"')), [(None, "shell", KEPT)])
+
 
 def stand_in(folder, edit):
     path = folder / "cli.mjs"

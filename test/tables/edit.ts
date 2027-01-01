@@ -130,7 +130,7 @@ export const readers = [
   ["strip", "strip right at (0,5000) gap p height 4000 { room id=b size 3000 }", null],
   ["strip", "strip right at (0,5000) gap 0 height p { room id=b size 3000x4000 }", null],
   ["wall", "wall id=b partition thickness 100 status demolish { (0,5000) (p,5000) }", null],
-  ["axes", "axes { x at 0, p }", null],
+  ["axes", "axes { x at 0, p }", "axis"],
   ["site", "site { boundary (0,0) (p,0) (8000,6000) (0,6000) }", null],
   ["height", "height p", null],
   ["clear", "height 3500 clear p", null],

@@ -3,6 +3,7 @@
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual as same } from "node:util";
 import { compile, impact, lint, parse } from "@chanmeng666/archlang";
+import { netAreaRows, netAreasText } from "./changes.mjs";
 import { digest, installedVersion } from "./handoff.mjs";
 import { combinedDiagnostics } from "./host.mjs";
 import { differences, openGrant, resolved } from "./shared-set.mjs";
@@ -248,7 +249,9 @@ export function openRounds(original, { tool, allow = {}, protect = [], choose = 
     if (!Array.isArray(deltas)) doubt.push({ code: "ids-not-compared" });
     else if (deltas.some((d) => d.status === "undecided")) doubt.push({ code: "unattributed" });
 
-    const whole = { changed, broke, healed, fresh, gone, still, ...taken };
+    // Rooms a changed wall took floor from or gave it to. They are no door, so they are listed on their own.
+    const netAreas = netAreaRows(report);
+    const whole = { changed, netAreas, broke, healed, fresh, gone, still, ...taken };
     if (doubt.length) return { ...out("full-check", doubt[0].code), doubt, ...whole, recheck: users, unaffected: [] };
     const at = (u, list) => list.filter((f) => f.level === u.level && f.object !== null && within(f.object, u));
     const affected = users
@@ -363,6 +366,7 @@ export function present(round) {
     );
   if (round.elsewhere?.broke.length)
     lines.push(`  new, at something that did not change: ${found(round.elsewhere.broke)}`);
+  if (round.netAreas?.length) lines.push(`  net area changed, outline the same: ${netAreasText(round.netAreas)}`);
   if (round.answer === "full-check") lines.push(`  go over ${names(round.recheck)}; new: ${found(round.broke)}`);
   const reworded = (round.fresh ?? []).filter(
     (f) =>
