@@ -356,11 +356,19 @@ exceeds the contact tolerance and ends in half a millimetre, a room edge up to
 that next whole millimetre counts as touching. This applies across the wall.
 It does not extend the ends of the opening or close a 1 mm gap.
 
-This only accounts for rounding a half millimetre up. Moving a wall can
-still change which room gets a window when its coordinates round separately.
-For example, a `16in` wall is 406 mm thick. At `x = 0`, an edge at `8in` is
-203 mm away and touches the face. At `x = 8ft`, an edge at `8ft8in` is
-2642 − 2438 = 204 mm away. The window does not count towards that room.
+When a room edge meets a wall's face in the lengths as written, the analysis
+counts it as touching, however those lengths rounded. For example, a `16in` wall
+at `x = 8ft` ends at `8ft8in`. Rounded, that room edge is 2642 − 2438 = 204 mm
+from the centreline and half the wall is 203 mm, but the window counts towards
+the room. An edge written at `8ft8.0625in` is a sixteenth of an inch away and
+does not touch. Sums, `let`s, component parameters, loops and imports are
+followed. The drawing, `bbox` and areas keep the rounded millimetres.
+
+This needs feet and inches in the source. A plan written in millimetres, or
+converted to them by `fmt` or Plan JSON, is read as drawn, so the same 1 mm is a
+gap. So is a room polygon with an `arc` edge, and an edge shared with another
+room. The opening schedule on the sheet, `flush` and a fixture's derived
+rotation also use the rounded lengths.
 
 **After demolition.** Even for a thick `status demolish` wall, the access graph
 samples one former wall thickness from its centreline on both sides. Two different

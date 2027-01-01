@@ -34,7 +34,7 @@ type Contact = NonNullable<RRoom["_contact"]>;
 /** Millimetres, as an exact decimal, of `12ft6in`, `12ft` or `6in`. */
 function exactMm(literal: string): string {
   const [, ft = "0", inches = "0"] = /^(?:([\d.]+)ft)?(?:([\d.]+)in)?$/.exec(literal)!;
-  const places = Math.max(...[ft, inches].map((s) => s.split(".")[1]?.length ?? 0));
+  const places = maxOf([ft, inches].map((s) => s.split(".")[1]?.length ?? 0));
   const scaled = (s: string): bigint => {
     const [whole = "", part = ""] = s.split(".");
     return BigInt(whole + part.padEnd(places, "0"));
@@ -155,6 +155,8 @@ function contactsOf(ir: ResolvedPlan, written: ResolvedPlan): Map<number, Contac
       i,
     );
   });
+  const floors = new GridIndex<RRoom>(4000);
+  for (const r of rooms) if (!r._unplaced) floors.insert(roomExtent(r), r);
   /** The walls near `box`, drawn and written, each paid for. */
   const near = (box: RoomShape): Array<[WallSegment, WallSegment]> => {
     const hits = index.queryBox(roomExtent(box));
@@ -192,7 +194,7 @@ function contactsOf(ir: ResolvedPlan, written: ResolvedPlan): Map<number, Contac
     chargeSteps(walls.length * sides.length);
     const shift = sidesOf(roomRing(twin)).map(([a, b], i) => {
       const line = lineOf(a, b);
-      const side = lineOf(...sides[i]!);
+      const side = lineOf(sides[i]![0], sides[i]![1]);
       let by = 0;
       for (const [s, e] of walls) {
         if (s.arc || e.arc || !alongside(line, e.a, e.b)) continue;
@@ -206,12 +208,10 @@ function contactsOf(ir: ResolvedPlan, written: ResolvedPlan): Map<number, Contac
       }
       if (by === 0) return 0;
       // Moved off the side it shares with another room, it would stop being shared.
-      chargeSteps(rooms.length);
-      const shared = rooms.some((o, j) => {
-        if (j === k || o._unplaced) return false;
-        const box = roomExtent(o);
-        const own = roomExtent(r);
-        if (box.minX > own.maxX || box.maxX < own.minX || box.minY > own.maxY || box.maxY < own.minY) return false;
+      const beside = floors.queryBox(roomExtent(r));
+      chargeSteps(beside.length);
+      const shared = beside.some((o) => {
+        if (o === r) return false;
         chargeSteps(roomRing(o).length);
         return sidesOf(roomRing(o)).some(([p, q]) => Math.abs(across(side, p)) <= VERTEX_EPS && alongside(side, p, q));
       });

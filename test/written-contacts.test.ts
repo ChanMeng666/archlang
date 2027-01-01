@@ -24,7 +24,7 @@ const plan = (t: string, c: string, f: string, pose = "as drawn"): string =>
     ? `plan "p" {${body(t, c, f)}\n}`
     : `plan "p" {\ncomponent C() {${body(t, c, f)}\n}\nplace C() as u at (9000,9000) ${pose}\n}`;
 
-const codes = (src: string, world?: World): string[] => lint(src, { world }).map((d) => d.code);
+const codes = (src: string, world?: World): string[] => lint(src, { world }).map((d) => d.code ?? "");
 /** What the plan's one door and one window are read to reach. */
 function reached(src: string, world?: World) {
   const d = describe(src, { world });
@@ -102,7 +102,11 @@ suite("a wall and a room written in inches", () => {
 }`;
     expect(reached(src)).toEqual(TOUCHES);
     const short = src.replace("(0,8ft) (6000,8ft)", "(0,8ft) (2900,8ft)");
-    expect(roomBox(room(short)).poly!.slice(0, 3).map((p) => p.y)).toEqual([2641, 2641, 2641]);
+    expect(
+      roomBox(room(short))
+        .poly!.slice(0, 3)
+        .map((p) => p.y),
+    ).toEqual([2641, 2641, 2641]);
   });
 });
 
@@ -148,6 +152,28 @@ suite("other shapes", () => {
   });
 });
 
+suite("bounded work", () => {
+  const rooms = (n: number, at: (i: number) => [number, number]): RRoom[] => {
+    const rows = Array.from({ length: n }, (_, i) => {
+      const [x, y] = at(i).map((v) => `${v}ft`);
+      return `wall exterior thickness 16in { (${x},${y}+8ft) (${x}+10ft,${y}+8ft) }
+room at (${x},${y}+8ft8in) size 10ftx8ft`;
+    });
+    return resolvePlan(`plan "p" {\n${rows.join("\n")}\n}`).ir!.elements.filter((e): e is RRoom => e.kind === "room");
+  };
+
+  it("reads every room of a large plan", () => {
+    const read = rooms(2000, (i) => [20 * Math.floor(i / 50), 20 * (i % 50)]);
+    expect(read.filter((r) => r._contact)).toHaveLength(2000);
+  });
+
+  it("keeps the drawn reading when every room lies on every other", () => {
+    const read = rooms(1500, () => [0, 0]);
+    expect(read).toHaveLength(1500);
+    expect(read.some((r) => r._contact)).toBe(false);
+  });
+});
+
 suite("what does not move", () => {
   it("a metric plan 1 mm apart is apart, alone and after a round trip", () => {
     expect(reached(plan("406", "2438", "2642"))).toEqual(APART);
@@ -174,7 +200,10 @@ suite("what does not move", () => {
   });
 
   it("a site datum with a fraction of an inch does not stop the reading", () => {
-    const src = plan("16in", "8ft", "8ft8in").replace('"p" {', '"p" {\n  site { street south datum 10ft0.0625in "EGM96" }');
+    const src = plan("16in", "8ft", "8ft8in").replace(
+      '"p" {',
+      '"p" {\n  site { street south datum 10ft0.0625in "EGM96" }',
+    );
     expect(reached(src)).toEqual(TOUCHES);
   });
 });
