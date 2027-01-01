@@ -7,6 +7,8 @@ import {
   firstUseFiles,
   keepMeasuresFiles,
   lintFiles,
+  OPENING_ENTRY,
+  openingFiles,
   resolverFiles,
   settleFile,
   siteKeepsFiles,
@@ -29,22 +31,13 @@ const CORE_FILES = coreFiles(
   (rel) => existsSync(CORE_DIST + rel),
 );
 const isCompiler = (id) => id === CORE_DOOR || (id.startsWith(CORE_DIST) && CORE_FILES.has(id.slice(CORE_DIST.length)));
-// Only the playground defers measured jambs and dormers. All consumers of the
+// Only the playground defers measured jambs and roofs. All consumers of the
 // built core (including describe, lint and both workers) see the same synchronous
 // forwarders. Only the private entry reaches their implementations.
-const OPENING_ENTRY = "opening-measure.js";
-function openingChunks() {
-  if (!existsSync(CORE_DIST + "index.js")) return new Set();
-  const entry = readFileSync(CORE_DIST + OPENING_ENTRY, "utf8");
-  const jamb = /^import \{\s*jambText,\s*measureOpening,\s*near\s*\} from "\.\/([\w-]+\.js)";/m.exec(entry)?.[1];
-  const dormer = /^import \{\s*readDormers,\s*resolveDormers,\s*transformDormer\s*\} from "\.\/([\w-]+\.js)";/m.exec(
-    entry,
-  )?.[1];
-  if (!jamb || !dormer)
-    throw new Error("Expected separate jamb and dormer chunks. Rebuild the core and check its imports.");
-  return new Set([jamb, dormer]);
-}
-const OPENING_CHUNKS = openingChunks();
+const OPENING_CHUNKS = openingFiles(
+  (rel) => readFileSync(CORE_DIST + rel, "utf8"),
+  (rel) => existsSync(CORE_DIST + rel),
+);
 for (const file of OPENING_CHUNKS) CORE_FILES.delete(file);
 const OPENING_READER = resolve(__dirname, "src/opening-reader.ts").replaceAll("\\", "/");
 const OPENING_DOOR = resolve(__dirname, "src/opening-core.ts").replaceAll("\\", "/");
