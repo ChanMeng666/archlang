@@ -512,6 +512,87 @@ describe("numbers and tags are not printed over one another (RM9.713)", () => {
         }
   });
 
+  /** A line with a pen's width, 10 mm: one with none has no depth to measure. */
+  const strip = (a: P, b: P): P[] => {
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    const [x, y] = [(-5 * (b.y - a.y)) / len, (5 * (b.x - a.x)) / len];
+    return [
+      { x: a.x + x, y: a.y + y },
+      { x: b.x + x, y: b.y + y },
+      { x: b.x - x, y: b.y - y },
+      { x: a.x - x, y: a.y - y },
+    ];
+  };
+  /** Every number and tag that stands on a line of the dimension that prints `of`, but its own. */
+  const struck = (src: string, of: string): string[] => {
+    const nodes = compile(src).scene!.nodes;
+    const printed = (i: number): string | undefined => {
+      const { layer, prim } = nodes[i]!;
+      return layer === "dims" && prim.t === "text" ? prim.value : undefined;
+    };
+    const lines = nodes.flatMap((n, i) => {
+      if (n.layer !== "dims" || n.prim.t !== "line") return [];
+      let text = i;
+      while (nodes[text]!.prim.t === "line") text++;
+      return printed(text) === of ? [{ text, ring: strip(n.prim.a, n.prim.b) }] : [];
+    });
+    expect(lines.length).toBeGreaterThan(0);
+    return nodes.flatMap((n, i) => {
+      if (n.prim.t !== "text") return [];
+      const frame = nodes[i - 1]?.prim;
+      const tag = n.layer === "annotations" && frame?.t === "polygon" ? [...frame.pts] : undefined;
+      const ring = tag ?? (n.layer === "dims" ? textRing(n.prim) : undefined);
+      const { value } = n.prim;
+      return ring && lines.some((l) => l.text !== i && depth(ring, l.ring) > 1) ? [value] : [];
+    });
+  };
+
+  it("a chain number does not move onto the line of a written `dim` that crosses its row", () => {
+    // The overall 4000 and the span's 2200 meet on the one row; slid along it, the 2200 met the upright line.
+    const src = `plan "A" {
+  paper A4 scale 1:200
+  dims auto all
+  wall id=w exterior thickness 200 { (0,0) (4000,0) }
+  dim (600,-1200)->(600,-200) offset 0 text "77"
+  window at (2400,0) width 400 wall w
+}`;
+    expect(dimensions(src).map((d) => d.text)).toContain("2200");
+    expect(struck(src, "77")).toEqual([]);
+    expect(covered(src)).toEqual([]);
+  });
+
+  it("what moves after a thickness figure keeps off the line and ticks where they now are", () => {
+    // The 100 moves along its wall, off W01's first place; W01 is set down after it.
+    const src = `plan "A" {
+  paper A3 scale 1:50
+  dims auto all
+  schedule openings sizes
+  wall id=w exterior thickness 200 { (0,0) (2600,0) }
+  wall id=q partition thickness 100 { (400,400) (2100,400) }
+  window at (900,0) width 700 wall w
+  door at (1400,0) width 800 wall w
+}`;
+    expect(struck(src, "100")).toEqual([]);
+    expect(covered(src)).toEqual([]);
+  });
+
+  it.each(["100 / 3", "1000 / 3", "2000 / 7"])("a figure finds its wall when its thickness has no end: %s", (th) => {
+    // The written number stands where the figure is first written; only along its own wall is there another place.
+    for (const f of Object.values(FRAMES)) {
+      const at = (x: number, y: number) => pt(f(x, y));
+      const src = `plan "A" {
+  paper A3 scale 1:100
+  dims auto all
+  wall id=w exterior thickness ${th} { ${at(0, 0)} ${at(6000, 0)} }
+  dim ${at(2000, -900)}->${at(4000, -900)} offset 0 text "88"
+  dim ${at(2000, 900)}->${at(4000, 900)} offset 0 text "88"
+}`;
+      expect(covered(src), src).toEqual([]);
+      expect(overlaps(src), src).toEqual([]);
+      expect(struck(src, "88"), src).toEqual([]);
+    }
+  });
+
   it("a moved tag stands nearest its own opening", () => {
     const width = 200;
     // Along x the tags are wider than the windows are apart, so every set is laid out again.

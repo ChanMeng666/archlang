@@ -267,7 +267,7 @@ export default defineConfig({
       "archlang/keep-measures-path": resolve(__dirname, "../dist/keep-measures-path.js"),
       "archlang/opening-measure": resolve(__dirname, "../dist/opening-measure.js"),
       // What clears the printed numbers off one another (src/annotation-settle.ts, card RM9.713): see SETTLE_FILE.
-      "archlang/annotation-settle": CORE_DIST + SETTLE_FILE,
+      "archlang/annotation-settle": resolve(__dirname, `../dist/${SETTLE_FILE}`),
       // The annotations every drawing of the page carries (src/scene-annotations.ts, card RM9.926): a built
       // file of its own, so the first use loads them without the tables and measures beside them.
       "archlang/scene-annotations": resolve(__dirname, "../dist/scene-annotations.js"),

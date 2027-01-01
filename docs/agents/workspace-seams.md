@@ -33,6 +33,7 @@ imports `archlang-3d` or `three`.
 | `playground/tsconfig.json` | `paths archlang/pdf-path` | types for the PDF door's build entry come from src/: the build emits no declaration for dist/pdf-path.js (backlog U.18) |
 | `playground/tsconfig.json` | `paths @chanmeng666/archlang-3d` | mirrors the Vite alias: archlang-3d is read from source, its published exports name a dist/ that may not be built |
 | `playground/tsconfig.json` | `paths @chanmeng666/archlang-3d/browser` | the browser entry is a second exports subpath of archlang-3d whose dist/ may not be built; without this mapping tsc cannot resolve what the Vite alias serves |
+| `playground/vite.config.js` | `alias archlang/annotation-settle` | every drawing of the playground's page clears its printed numbers, which its first use loads without the tables beside them (RM9.713) |
 | `playground/vite.config.js` | `alias archlang` | the playground consumes the built core (dist/index.js), keeping one import path |
 | `playground/vite.config.js` | `alias archlang/inspect-path` | the 3D inspector imports dist/inspect-path.js independently of the Checks overlay |
 | `playground/vite.config.js` | `alias archlang/review` | Checks overlay reads the review sheet, a CLI file with no export; listed before the bare name (prefix match) |

@@ -32,8 +32,9 @@
  * Bounded by a count, never time ({@link MAX_SETTLE_WORK}, shared out by storey): one unit per thing
  * read and per vertex tested, charged before the read. Past it nothing more moves.
  *
- * Handed to the drawing with the sheet renderers (`SCENE_RENDERERS`), so a page that draws no such text
- * does not load it.
+ * Handed to the drawing as `place`, beside the sheet renderers (`SCENE_RENDERERS` says why it is not one). The
+ * playground's page always loads it, in a chunk of its own; the embed page only for a source with `dims` in it or
+ * one that needs the renderers.
  */
 
 import { midpointOf, pointAt, translated } from "./algebra/coordinates.js";
@@ -72,6 +73,8 @@ const AIR = 0.5;
 const ROW = 0.7;
 const ROW_STEP = 0.9;
 const ROWS = 4;
+/** Two thicknesses this near, mm, are one: far under what a figure prints. */
+const SAME = 1e-3;
 /** How many walls of its thickness a figure tries, and how many stations along each. */
 const RUNS = 8;
 const STATIONS = 24;
@@ -99,14 +102,15 @@ interface Item {
   value?: string;
   /** The room or ground surface a label names. */
   owner?: string;
+  /** The `dims auto` dimension it prints, or (a line) is drawn with. */
   dm?: RDim;
   /** The opening a tag names, or that stands here (kind `opening`: its span in the wall, no ink). */
   opening?: Opening | ROpening;
   /** Taken off the sheet while its crowd is set out again. */
   lifted?: boolean;
-  /** A dimension or axis line, which a chain number may stand across. */
-  datum?: boolean;
-  /** Of those, one a number beside it reads as: not a witness line, tick or leader. */
+  /** An axis line, which a chain number may stand across. */
+  axis?: boolean;
+  /** An axis or a dimension line, which a number beside it reads as: not a witness line, tick or leader. */
   rail?: boolean;
 }
 
@@ -159,6 +163,23 @@ function between(t: Item): boolean {
 
 const isOpening = (e: ResolvedElement): e is Opening | ROpening =>
   e.kind === "door" || e.kind === "window" || e.kind === "opening";
+
+/**
+ * Is `line` a witness line or tick the chain number of `t` may stand across: of its own chain, or a further
+ * chain's in line with an end of `t`, where its own witness line is? In a tight row a number is wider than
+ * its span and has nowhere else to stand. The lines of any other dimension it keeps off.
+ */
+function ownLine(t: RDim, line: Item): boolean {
+  if (!line.dm || kindOfDim(line.dm) !== "chain") return false;
+  const along = unit(sub(t.to, t.from));
+  const n = normal(along);
+  const m = normal(unit(sub(line.dm.to, line.dm.from)));
+  if (Math.abs(n.x * m.y - n.y * m.x) > 1e-3) return false;
+  const rows = sub(translated(line.dm.from, m, line.dm.offset), translated(t.from, n, t.offset));
+  if (Math.abs(rows.x * n.x + rows.y * n.y) < 1) return true;
+  const mid = midpointOf(line.ring[0]!, line.ring[1]!);
+  return [t.from, t.to].some((p) => Math.abs((mid.x - p.x) * along.x + (mid.y - p.y) * along.y) < 1);
+}
 
 /** An opening's two jambs, on its wall's centreline. */
 function spanOf(o: Opening | ROpening, host: WallSegment): [Point, Point] {
@@ -219,10 +240,13 @@ export class Sheet {
       }
       if (prim.t === "line") {
         if (n.layer === "floor" || n.layer === "wallFace") continue;
-        const datum = n.layer === "dims" || n.layer === "axes";
-        // A dimension draws its line, two ticks, then its number.
-        const rail = n.layer === "axes" || (datum && nodes[i + 3]?.layer === "dims" && nodes[i + 3]!.prim.t === "text");
-        this.add({ kind: "line", ring: [prim.a, prim.b], at: i, datum, rail });
+        const axis = n.layer === "axes";
+        // A dimension draws its witness lines if it has any, its line, two ticks, then its number.
+        let text = i;
+        if (n.layer === "dims") while (nodes[text]?.layer === "dims" && nodes[text]!.prim.t === "line") text++;
+        const rail = axis || (text === i + 3 && nodes[text]?.layer === "dims" && nodes[text]!.prim.t === "text");
+        this.add({ kind: "line", ring: [prim.a, prim.b], at: i, axis, rail, dm: drawnBy.get(text) });
+        this.lines.set(i, this.items[this.items.length - 1]!);
       } else if (prim.t === "text") {
         if (n.layer === "dims") {
           const dm = drawnBy.get(i);
@@ -244,6 +268,8 @@ export class Sheet {
     }
   }
   private readonly budget: number;
+  /** The line items, by the node each is drawn by. */
+  readonly lines = new Map<number, Item>();
 
   private add(i: Omit<Item, "box" | "area">): void {
     const box = boxOf(i.wide ? [...i.ring, ...i.wide] : i.ring);
@@ -316,7 +342,7 @@ export class Sheet {
       this.pay(ring.length * o.ring.length);
       if (o.kind !== "line") return clippedArea(o.ring, ring) > 0 || (!!o.wide && clippedArea(o.wide, ring) > 0);
       // A chain number stands across its own witness lines and ticks, and across the axes.
-      if (text.kind === "chain" && o.datum) {
+      if (text.kind === "chain" && (o.axis || ownLine(text.dm!, o))) {
         const along = unit(sub(text.dm!.to, text.dm!.from));
         const d = unit(sub(o.ring[1]!, o.ring[0]!));
         if (Math.abs(along.x * d.x + along.y * d.y) < 0.999) return false;
@@ -451,7 +477,8 @@ function* thicknessPlaces(s: Settling, t: Item): Generator<Try> {
   const runs: WallSegment[] = [];
   if (!s.sheet.pay(ir.walls.length)) return;
   for (const w of ir.walls) {
-    if (open.has(w.id) || w.thickness !== Math.round(thick * 1e6) / 1e6) continue;
+    // The figure's length comes back from two face points, so it is the wall's only to the last bits.
+    if (open.has(w.id) || Math.abs(w.thickness - thick) > SAME) continue;
     if (!s.sheet.pay(w.points.length)) return;
     for (const g of segmentsOfWall(w))
       if (!g.arc && (level ? g.a.y === g.b.y : g.a.x === g.b.x))
@@ -504,7 +531,12 @@ function* thicknessPlaces(s: Settling, t: Item): Generator<Try> {
             for (let i = entry.from; i < entry.to; i++) {
               const node = s.nodes[i]!;
               const p = node.prim;
-              if (p.t === "line") s.nodes[i] = { ...node, prim: { ...p, a: add(p.a, by), b: add(p.b, by) } };
+              if (p.t !== "line") continue;
+              const [a, b] = [add(p.a, by), add(p.b, by)];
+              s.nodes[i] = { ...node, prim: { ...p, a, b } };
+              // What moves after it keeps off the line and ticks where they now are.
+              const line = s.sheet.lines.get(i);
+              if (line) s.sheet.move(line, [a, b]);
             }
             s.nodes[t.at] = { ...s.nodes[t.at]!, prim };
           },

@@ -42,7 +42,8 @@ const indoor: SheetRenderers = {
  * measure finds (a keep naming no element, `E_KEEP_TARGET`; one that cannot be measured, `E_KEEP_MEASURE`) is
  * not raised. So a page compiles a source that writes a keep with `compileWithoutErrorCard`, once it has it.
  * A result with no measures has a memo key of its own. Pass the sheet renderers for
- * any annotated or accessible drawing or plan that may draw a table or an outdoor layer.
+ * any annotated or accessible drawing, and any plan that may draw a table or an outdoor layer or that writes
+ * `dims auto`, whose numbers `place` clears off one another.
  * The embed displays only messages, and omits `advice`. Every caller showing
  * edits supplies EDIT_ADVICE, or WALL_ADVICE (`src/wall-advice.ts`). These choices are part of the memo key.
  *
