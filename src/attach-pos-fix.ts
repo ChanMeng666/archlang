@@ -12,6 +12,7 @@ import {
   halfOn,
   keepOuts,
   nearestClear,
+  type Panel,
   panelOf,
   type Standing,
   type Stretch,
@@ -63,8 +64,9 @@ export function printedAttachment(
 
 /** What a checked search adds (`./wall-advice.ts`). */
 export interface WallChecks {
-  /** The stretches of `host` taken by walls {@link keepOuts} does not read, or null past the allowance. */
-  bodies(host: WallSegment, all: readonly WallSegment[], walls: readonly RWall[], flush?: boolean): Stretch[] | null;
+  /** The stretches of `host` taken by walls {@link keepOuts} does not read, and by a vertex a pocket door's `panel`
+   *  may not pass, or null past the allowance. */
+  bodies(host: WallSegment, all: readonly WallSegment[], walls: readonly RWall[], panel: Panel): Stretch[] | null;
   /** What to add to an edit's title for a column in front of a door or doorway standing at `at`. */
   front(o: Doorway, at: Point, run: WallSegment, entries: Entries): string;
   /** What to add to it where another wall meets `wall` between its ends: the position then chooses the rooms. */
@@ -120,12 +122,10 @@ export function attachPosFix(
   const points = 1 + wallPoints(rel.walls);
   if (!tryChargeAdvice(rel.walls.length + 7 * points + others.length)) return undefined;
   const { segs: all, voided } = meetingWalls(rel);
-  const bodies = checks ? checks.bodies(host, all, rel.walls) : [];
+  const panel = panelOf({ ...rel.leaf, width: f.width });
+  const bodies = checks ? checks.bodies(host, all, rel.walls, panel) : [];
   if (!bodies) return undefined;
-  const outs = [
-    ...keepOuts(host, all, voided, f.door, others, panelOf({ ...rel.leaf, width: f.width }), f.parallel),
-    ...bodies,
-  ];
+  const outs = [...keepOuts(host, all, voided, f.door, others, panel, f.parallel), ...bodies];
   const len = segmentLength(host);
   const before = past ? total - len : 0;
   const step = rel.grid > 0 ? rel.grid : 1;

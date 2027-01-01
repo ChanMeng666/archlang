@@ -15,7 +15,7 @@ import { distanceBetween, pointAt } from "./algebra/coordinates.js";
 import type { Point } from "./ast.js";
 import { attachPosFix, type Doorway, type PositionFix, UNCHECKED, type WallChecks } from "./attach-pos-fix.js";
 import { DIAGNOSTIC_STEPS, tryChargeAdvice } from "./expr.js";
-import { distPointToWallSegment, segmentDirAt, segmentsOfWall, type WallSegment } from "./geometry.js";
+import { distPointToWallSegment, segmentDirAt, segmentLength, segmentsOfWall, type WallSegment } from "./geometry.js";
 import { arcSteps, arcTessellate } from "./geometry/arc.js";
 import { wallEndFaces } from "./geometry/free-ends.js";
 import { cross2, sub2 } from "./geometry/intersect.js";
@@ -125,7 +125,60 @@ function contacts(s: WallSegment, host: WallSegment, line: readonly Point[], rea
 /** {@link WallChecks.choice} of a wall, by how many segments its group had: one read for all the openings on it. */
 const CHOICES = new WeakMap<RWall, { of: number; note: string }>();
 
+/** What stands in `host` besides what `keepOuts` reads: {@link WallChecks.bodies} without the vertices. */
+function standing(
+  host: WallSegment,
+  all: readonly WallSegment[],
+  walls: readonly RWall[],
+  flush = false,
+): Stretch[] | null {
+  const group = groupOf(walls, all);
+  if (!group) return null;
+  if (host.arc || group.list.length === 0) return [];
+  if (!pay(bodyReads(group.list))) return null;
+  const near = group.list.flatMap((b): WallBody[] => {
+    // The host itself is not in its own way.
+    if (
+      b.s.wallId === host.wallId &&
+      !b.s.arc &&
+      distPointToWallSegment(b.s.a, host) + distPointToWallSegment(b.s.b, host) <= MEET_TOL_MM
+    )
+      return [];
+    const cap = {
+      a: b.cap.a && isCapped(b, "a", host, walls, group),
+      b: b.cap.b && isCapped(b, "b", host, walls, group),
+    };
+    return b.s.arc || cap.a || cap.b ? [{ ...b, cap }] : [];
+  });
+  if (near.length === 0) return [];
+  const need = requiredOpeningNib(host.thickness);
+  return wallBodySpans(host, near, standingJunctionSpans(host, all, group.voided)).flatMap(
+    ({ lo, hi, foot }): Stretch[] => {
+      if (foot === undefined) return [];
+      const strip: Stretch = { lo: lo - need, hi: hi + need };
+      // A cased opening can use the wall's face as its jamb, as `keepOuts` has it.
+      if (flush)
+        strip.allows = (c, half) => {
+          const gap = Math.max(lo - c - half, c - half - hi);
+          return gap >= -JUNCTION_EPS && gap <= FLUSH_MM;
+        };
+      return [strip];
+    },
+  );
+}
+
 const CHECKS: WallChecks = {
+  bodies(host, all, walls, panel) {
+    const found = standing(host, all, walls);
+    if (!found || host.arc || !(panel.a > 0 || panel.b > 0)) return found;
+    // `W_POCKET_RUN` takes a vertex on a straight run for the end of the panel's space.
+    const len = segmentLength(host);
+    const stops = all.flatMap((s): Stretch[] => {
+      const v = s.wallId === host.wallId && !s.arc ? alongHost(host, s.a) : undefined;
+      return v !== undefined && v > MEET_TOL_MM && v < len - MEET_TOL_MM ? [{ lo: v - panel.b, hi: v + panel.a }] : [];
+    });
+    return [...found, ...stops];
+  },
   choice(wall, segs, all) {
     const had = CHOICES.get(wall);
     if (had?.of === all.length) return had.note;
@@ -145,41 +198,6 @@ const CHECKS: WallChecks = {
     const note = meets ? ". Another wall meets this one, so check that it is in the right room" : "";
     CHOICES.set(wall, { of: all.length, note });
     return note;
-  },
-  bodies(host, all, walls, flush = false) {
-    const group = groupOf(walls, all);
-    if (!group) return null;
-    if (host.arc || group.list.length === 0) return [];
-    if (!pay(bodyReads(group.list))) return null;
-    const near = group.list.flatMap((b): WallBody[] => {
-      // The host itself is not in its own way.
-      if (
-        b.s.wallId === host.wallId &&
-        !b.s.arc &&
-        distPointToWallSegment(b.s.a, host) + distPointToWallSegment(b.s.b, host) <= MEET_TOL_MM
-      )
-        return [];
-      const cap = {
-        a: b.cap.a && isCapped(b, "a", host, walls, group),
-        b: b.cap.b && isCapped(b, "b", host, walls, group),
-      };
-      return b.s.arc || cap.a || cap.b ? [{ ...b, cap }] : [];
-    });
-    if (near.length === 0) return [];
-    const need = requiredOpeningNib(host.thickness);
-    return wallBodySpans(host, near, standingJunctionSpans(host, all, group.voided)).flatMap(
-      ({ lo, hi, foot }): Stretch[] => {
-        if (foot === undefined) return [];
-        const strip: Stretch = { lo: lo - need, hi: hi + need };
-        // A cased opening can use the wall's face as its jamb, as `keepOuts` has it.
-        if (flush)
-          strip.allows = (c, half) => {
-            const gap = Math.max(lo - c - half, c - half - hi);
-            return gap >= -JUNCTION_EPS && gap <= FLUSH_MM;
-          };
-        return [strip];
-      },
-    );
   },
   // A column a placed component draws is not in the group, and is not seen.
   front(o, at, run, entries) {
@@ -203,7 +221,7 @@ const checked: PositionFix = /* @__PURE__ */ Object.assign(
   {
     key: "",
     stands: ((o, at, half, run, all, walls, own) => {
-      const bodies = CHECKS.bodies(run, all, walls, o.kind === "opening");
+      const bodies = standing(run, all, walls, o.kind === "opening");
       if (!bodies) return UNCHECKED;
       const c = alongHost(run, at);
       if (!run.arc && (c === undefined || !clearAt(c, half, bodies))) return null;

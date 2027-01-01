@@ -285,6 +285,22 @@ describe("the fix for a position past the wall's end, where it chooses a room (R
       expect(fixOf(plan(office("door id=d on p at 101% width 900", q))).applicability, q).toBe("machine-applicable");
   });
 
+  it("keeps a pocket door's panel off a vertex, which ends the space it slides in", () => {
+    const body = (run: string, slide: string) =>
+      plan(`wall id=n partition thickness 100 { ${run} }\ndoor pocket on n at 9000 width 1000 ${slide}`);
+    // The panel needs 1050 past its jamb, so 2050 with the door: a last segment of 1500 has no room for both.
+    for (const [run, slide, at] of [
+      ["(0,0) (4000,0)", "slide left", "on n at 3500"],
+      ["(0,0) (1500,0) (4000,0)", "slide left", "on n at 3500"],
+      ["(0,0) (2500,0) (4000,0)", "slide left", "on n at 2000"],
+    ] as const) {
+      const src = body(run, slide);
+      const fix = fixOf(src);
+      expect(fix.edits[0]!.newText, run).toBe(at);
+      expect(codes(applyFixes(src, [fix]).output), run).toEqual([]);
+    }
+  });
+
   it("reads the whole straight run at the end, past a vertex", () => {
     const body = (run: string, at: string) =>
       plan(
