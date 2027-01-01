@@ -144,7 +144,7 @@ function distToRunOn(p: Point, q: Seg, far: "a" | "b"): number {
   if (q.arc) return Math.abs(hyp(p, q.arc.center) - q.arc.r);
   const [v, e] = far === "b" ? [q.a, q.b] : [q.b, q.a];
   const long = 1e6 / hyp(v, e);
-  return distTo(p, { a: v, b: { x: v.x + (e.x - v.x) * long, y: v.y + (e.y - v.y) * long } });
+  return distTo(p, { ...q, a: v, b: { x: v.x + (e.x - v.x) * long, y: v.y + (e.y - v.y) * long } });
 }
 
 interface Reading {
