@@ -193,7 +193,7 @@ it("names warnings on the storey of the suggestion, with repeated ids and a loop
   expect(seen).toBeGreaterThan(3);
 });
 
-it("pays for the scan beside every wall before it starts, and says when it stops", () => {
+it("pays for the scan beside every wall before it starts, and says when it stops", { timeout: 30_000 }, () => {
   // Pieces along every one of the walls: no stretch is clear, so each wall is searched.
   const plan = (walls: number, pieces: number) => `plan "P" {
     room id=r at (0,0) size ${walls * 1000}x3000

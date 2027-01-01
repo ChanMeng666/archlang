@@ -203,7 +203,13 @@ archlang suggest step-2.arch --json
   "candidates": [
     {
       "insertText": "door at (6400, 3000) width 900",
-      "rationale": "A door on wall \"partition_3\" connects \"Bedroom\" to \"r_hall\" (which reaches the entrance)."
+      "rationale": "A door on wall \"partition_3\" connects \"Bedroom\" to \"r_hall\" (which reaches the entrance).",
+      "warnings": [
+        {
+          "code": "W_OPENING_AT_JUNCTION",
+          "message": "The door between \"Bedroom\" and \"Hall\" meets a wall junction — its jamb at x 6850 is 50 mm from the face of the exterior wall at x 7000 (at x 6900). A jamb needs at least 100 mm of wall beside it (the larger of 100 mm and half this wall's 100 mm thickness) to carry its frame or lining."
+        }
+      ]
     }
   ]
 }

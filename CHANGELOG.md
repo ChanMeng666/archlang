@@ -73,8 +73,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     another room remains. Otherwise it says to replace the statement with a wall.
   - Where rooms enclose a courtyard, the hint says to cover the whole hole, out to the wall centrelines.
   - The fix for `E_PLACE_POLY` starts with `at (x,y)`, which works for every polygon.
-  - The quick reference and the agent skill say that a column's `at` is its corner and that an anchor needs
-    `flush` to clear the wall. They also show that a `garage` door takes `lift`.
+  - The quick reference says that a column's `at` is its corner.
 - `W_HABITABLE_NO_WINDOW` names the wall of a curved bay window. It used to say that no `exterior` wall
   runs along the room's outside edge when the bay stood out farther than the wall tolerance.
 - `suggest` keeps a door clear of furniture on both sides of the wall. It used to check only the room

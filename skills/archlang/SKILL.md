@@ -217,8 +217,7 @@ plan "Room graph" {
   `door between living and bed at 800 from end width 800` (a door must say where: `center`,
   `<mm> from start|end|<room>.<edge>`, `axis <n>`, offsets to the centre), `window on bed.top
   width 1500` (centred by default). A jamb too near a meeting wall is refused (`E_OPENING_NIB`
-  names the legal spot), never slid. `{ except <room> }` leaves a room out (the only room: trace
-  it with a `wall`). For a courtyard, cover the whole hole, to wall centres, with `outdoor`. For an
+  names the legal spot), never slid. `{ except <room> }` leaves a room out. For an
   open-plan join write `open between living and kitchen` in the body (an opening across the whole
   shared edge, or `width <mm>` centred; never a door on that edge), and `between a and b thickness
   150` for one thicker partition. Refusals name the rooms (`E_ROOMS_OVERLAP`, `E_ROOMS_NOT_TILING`,
@@ -244,8 +243,7 @@ plan "Room graph" {
 - **Place furniture by anchor.** `furniture <kind> in <room> anchor <9-point anchor> [flush] [inset <mm>] …`
   snaps a piece to a room corner or edge — the anchor is one of `top-left`, `top`, `top-right`,
   `left`, `center`, `right`, `bottom-left`, `bottom`, `bottom-right`; `against wall <id>` backs
-  plumbing/kitchen fixtures onto a real wall face. A slanted or round room
-  takes no anchor: use `at`.
+  plumbing/kitchen fixtures onto a real wall face. Both are closed-form and never float or penetrate.
 - **Say what a piece faces, not its `rotate`.** `furniture chair at (…) size 450x450 facing t` turns
   the chair to table `t` (and a sofa to its TV); `against <room>.<edge>` backs a piece onto a derived
   wall; `clear front 600` asks lint to keep that depth free. Lint flags a chair facing away from its
@@ -254,7 +252,7 @@ plan "Room graph" {
   *centerlines*, so a bare `anchor bottom` leaves the piece's back inside the solid
   (`W_FURNITURE_WALL_COLLISION`). `anchor bottom flush` measures from the backing wall's inner **face**
   instead, and `flush inset 50` from 50 mm off it — so write `furniture wc in r_bath anchor bottom flush
-  size 400x700`, not an `inset 100` of your own. (`flush` needs an
+  size 400x700`, not an `inset 100` you worked out from a thickness you never named. (`flush` needs an
   anchored edge: on `centered`/`anchor center` it is `E_FURN_FLUSH`.)
 - **Every room still needs a way in** — put a `door` or cased `opening` on a wall of *every* room
   (an open-plan space still needs a modeled opening), and keep furniture out of the doorway approach
@@ -328,12 +326,12 @@ not make. When lint reports `W_ROOM_UNREACHABLE`, `W_ROOM_DISCONNECTED`, `W_NO_E
 `W_BATH_VIA_BEDROOM`, or `W_BEDROOM_NO_WINDOW`, ask ArchLang for candidates:
 
 - **`archlang suggest plan.arch --json`** returns ready-to-paste `door`/`window` statements (furniture-aware
-  — a door candidate never opens onto a wardrobe on either side; each references its wall by a **stable ref** — an
+  — a door candidate never opens onto a wardrobe; each references its wall by a **stable ref** — an
   authored id or a unique category — or absolute coordinates, never a re-bindable positional id) plus a
-  rationale — for a room with no path back (`W_ROOM_UNREACHABLE`), a building with no way in
+  rationale for each — for a room with no path back (`W_ROOM_UNREACHABLE`), a building with no way in
   (`W_NO_ENTRANCE`), a bath reachable only through a bedroom (`W_BATH_VIA_BEDROOM`), or a windowless
-  bedroom (`W_BEDROOM_NO_WINDOW`). `warnings` lists any a candidate adds. Choose
-  one, insert it, re-run the loop.
+  bedroom (`W_BEDROOM_NO_WINDOW`). Choose one and insert it, then re-run the loop. This replaces
+  hand-computing coordinates.
 - **Manual fallback** (if `suggest` offers nothing that fits): from `describe().access`, connect each
   unreachable room in priority — (1) a new **exterior entrance** `door on <exterior wall> at <pos>`
   into a living/kitchen/hall with an exterior edge (avoids routing through a bedroom); else (2) a
@@ -359,10 +357,11 @@ That makes the kind a legitimate answer to a diagnostic, and often the *right* o
 
 - `W_SWING_OBSTRUCTED` on a door into a tight room — a `sliding` or `pocket` leaf sweeps nothing, so
   the warning goes away because the plan genuinely fixed it, not because you silenced a rule. Moving
-  the furniture is the alternative.
+  the furniture is the alternative; pick whichever the brief actually wants.
 - A `pocket` earns its own check instead: `W_POCKET_RUN` measures the wall the panel must slide into.
+  Swapping one warning for the other is a real trade, so read the new one rather than assuming a win.
 - Clauses are kind-specific and a wrong pairing **refuses** (`E_DOOR_KIND_CLAUSE`): `hinge` is
-  hinged-only, `slide`/`open` are sliding-family-only, and `garage` takes only `lift` — which
+  hinged-only, `slide`/`open` are sliding-family-only, and `garage` takes no clause at all — which
   side it parks on is derived from which face has floor. A kind other than `hinged` or `double` on an
   `arc` wall also refuses (`E_DOOR_KIND_CURVED`).
 
@@ -413,8 +412,7 @@ facts into context just to filter them yourself.
   the `ok`/`plan`/`units`/`diagnostics` envelope is always kept, so narrowing can't lose the verdict.
   **`archlang describe --room <ids>`** keeps only those rooms plus the doors/windows/furniture that touch
   them (whole-plan facts — `bbox`, `totals`, `caption`, each room's `adjacent` — stay whole-plan, so a
-  narrowed read never lies about the building). Both mark the result with `filtered: true`. With `level` blocks
-  they read the lowest storey: add `--level 1`.
+  narrowed read never lies about the building). Both mark the result with `filtered: true`.
 - **`archlang lint|validate --code <CODE,…>` / `--severity error|warning`** show only the diagnostics you
   asked for. These are **display filters only**: `ok` and the exit code are always computed from the
   *unfiltered* set, so reading less can never turn a failing plan green. A filtered result carries
