@@ -66,27 +66,25 @@ export type JoinableWall = Pick<
 
 /** A resolved wall as {@link Scene.walls} carries it: the joinery's inputs plus `category`;
  *  an opening is only the `at`/`width` it cuts (and its segment and jamb form where specified). Arrays are shared with the wall, not copied. */
-function sceneWall(w: RWall): SceneWall {
+function sceneWall(this: { steps: boolean }, w: RWall): SceneWall {
   const capped = wallEndsOf(w)?.kept;
+  const open = w._derived?.open;
   return {
     category: w.category,
-    ...(w.status !== undefined ? { status: w.status } : {}),
-    ...(w.loadBearing ? { loadBearing: true as const } : {}),
-    // The derived facts the joinery reads, with none of the names (`freeCrossingCuts`).
-    ...(w._derived
-      ? {
-          _derived: {
-            from: w._derived.from,
-            ...(w._derived.open ? { open: w._derived.open.freed ? { freed: true } : {} } : {}),
-          },
-        }
-      : {}),
-    // The ends capped for a wall no re-join of this list can see (`geometry/free-ends.ts`).
-    ...(capped ? { _capped: { ...capped } } : {}),
-    ...(w._step ? { _step: w._step } : {}),
+    ...(w.status && { status: w.status }),
+    ...(w.loadBearing && { loadBearing: true }),
+    // The derived facts the joinery reads, with none of the names or spans.
+    ...(w._derived && {
+      _derived: {
+        from: w._derived.from,
+        ...(open && { open: { ...(open.freed && { freed: true }), ...(this.steps && open.whole && { whole: true }) } }),
+      },
+    }),
+    ...(capped && { _capped: { ...capped } }),
+    ...(w._step && { _step: w._step }),
     thickness: w.thickness,
     points: w.points,
-    ...(w.arcs ? { arcs: w.arcs } : {}),
+    ...(w.arcs && { arcs: w.arcs }),
     closed: w.closed,
     material: w.material,
     hatchScale: w.hatchScale,
@@ -94,8 +92,8 @@ function sceneWall(w: RWall): SceneWall {
     openings: w.openings.map((o) => ({
       at: o.at,
       width: o.width,
-      ...(o.seg !== undefined ? { seg: o.seg } : {}),
-      ...(o.jambs === "parallel" ? { jambs: o.jambs } : {}),
+      ...(o.seg !== undefined && { seg: o.seg }),
+      ...(o.jambs === "parallel" && { jambs: o.jambs }),
     })),
   };
 }
@@ -132,7 +130,8 @@ export function attachSceneWalls(scene: Scene, walls: readonly RWall[]): void {
     configurable: true,
     get: (): SceneWall[] => {
       if (!projected) {
-        projected = walls.map(sceneWall);
+        // Only step caps need to distinguish a whole opening from a partial cut.
+        projected = walls.map(sceneWall, { steps: walls.some((w) => w._step) });
         keepNote(projected);
       }
       return projected;

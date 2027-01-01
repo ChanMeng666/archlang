@@ -1,6 +1,7 @@
 /** The written station of a flush thickness change, from the end faces through drawing and room selection. */
 import { expect, it } from "vitest";
 import { loopArea } from "../src/geometry/band.js";
+import { wallCorners } from "../src/geometry/corners.js";
 import { capReach } from "../src/geometry.js";
 import { compile, describe, joinWallSet, makeVirtualWorld, resolvePlan } from "../src/index.js";
 
@@ -139,19 +140,28 @@ it("stops at the step before a nearby partition (#2613)", () => {
   expect(drawing(step + partitionAt(5300))).toContain("L 5250,450 L 5000,450 L 5000,720");
 });
 
+const reversedStep = step.replace("left { (0,0) (5000,0)", "right { (5000,0) (0,0)");
+const across = (run: string, thickness = 100) => `\nwall partition thickness ${thickness} { ${run} }`;
+const through = "(5000,-3000) (5000,3000)";
+const placed = (body: string, transform: string) =>
+  transform
+    ? `component wing() { ${body} }
+place wing() as w at (10000,0) ${transform}`
+    : body;
+
 it("distinguishes the transverse axis at the station from either side in both directions and placements", () => {
   for (const reversed of [false, true]) {
-    const pair = reversed ? step.replace("left { (0,0) (5000,0)", "right { (5000,0) (0,0)") : step;
+    const pair = reversed ? reversedStep : step;
     for (const transform of ["", "mirror x", "rotate 90"]) {
-      const placed = (body: string) =>
+      const instance = (body: string) =>
         plan(`component wing() { ${body} }
 place wing() as w at (10000,0) ${transform}`);
-      const corner = describe(placed(shortReturn(pair)));
+      const corner = describe(instance(shortReturn(pair)));
       expect(corner.diagnostics).toEqual([]);
       expect(corner.bbox_outer).toEqual(transform === "rotate 90" ? { w: 4000, h: 5300 } : { w: 5300, h: 4000 });
       for (const x of [4700, 4999.99, 5000, 5000.01, 5300]) {
-        const r = resolvePlan(placed(pair + partitionAt(x)));
-        expect(r.diagnostics).toEqual([]);
+        const r = resolvePlan(instance(pair + partitionAt(x)));
+        expect(r.diagnostics).toMatchObject(x === 5000 ? [overrun310] : []);
         const [thick, thin] = r.ir!.walls;
         expect(capReach(thick!)(0)[reversed ? 0 : 1]).toBe(x === 5000 ? 360 : 0);
         expect(capReach(thin!)(0)[0]).toBe(x === 5000 ? 225 : 0);
@@ -160,14 +170,19 @@ place wing() as w at (10000,0) ${transform}`);
   }
 });
 
+const overrun310 = { code: "W_WALL_FACE_OVERRUN", message: expect.stringContaining("310 mm beyond") };
+
 it("keeps transverse junctions at the same station", () => {
-  for (const [run, edge] of [
-    ["(5000,360) (5000,3000)", "L 5050,450 L 5050,3000 L 4950,3000 L 4950,720"],
-    ["(5000,-3000) (5000,225)", "L 5360,450 L 5360,720 L 0,720"],
-    ["(5000,-3000) (5000,3000)", "L 5360,450 L 5360,720 L 5050,720"],
-    ["(5000,360) (6000,3000)", "L 5087.56,450 L 6046.76,2982.29 L 5953.24,3017.71 L 5082.9,720"],
-  ] as const)
-    expect(drawing(step + `\nwall partition thickness 100 { ${run} }`)).toContain(edge);
+  for (const [run, edge, diagnostics] of [
+    ["(5000,360) (5000,3000)", "L 5050,450 L 5050,3000 L 4950,3000 L 4950,720", []],
+    ["(5000,-3000) (5000,225)", "L 5360,450 L 5360,720 L 0,720", [overrun310]],
+    ["(5000,-3000) (5000,3000)", "L 5360,450 L 5360,720 L 5050,720", [overrun310]],
+    ["(5000,360) (6000,3000)", "L 5087.56,450 L 6046.76,2982.29 L 5953.24,3017.71 L 5082.9,720", []],
+  ] as const) {
+    const r = compile(plan(step + across(run)));
+    expect(r.diagnostics).toMatchObject(diagnostics);
+    expect(r.svg).toContain(edge);
+  }
 });
 
 function applyHint(body: string, before: string, expected?: string) {
@@ -268,5 +283,132 @@ wall partition thickness 200 face left { (1100,-2000) (1100,2000) }`,
       "(1001,0)",
       "(1000,0)",
     );
+  }
+});
+
+it("keeps the paired oblique mitre at a step through either traversal and placement", () => {
+  for (const pair of [step, reversedStep]) {
+    for (const transform of ["", "mirror x", "rotate 90"]) {
+      const body = pair + across("(5000.01,360) (6000,3000)");
+      const r = compile(plan(placed(body, transform)));
+      expect(r.diagnostics).toEqual([]);
+      expect(wallCorners(r.scene!.walls!)?.[0]?.[pair === step ? "end" : "start"]).toBeDefined();
+      if (!transform) expect(r.svg).toContain("L 5082.91,720 L 0,720");
+      const edges = joinWallSet(structuredClone(r.scene!.walls!), [])!.result.outline.flat();
+      // Intersect the sloping partition's leftmost edge with the underside of the thick run.
+      const x = 5000.01 + (999.99 * 360 - 50 * Math.hypot(999.99, 2640)) / 2640;
+      const tip = transform === "mirror x" ? [10000 - x, 720] : transform ? [9280, x] : [x, 720];
+      const tail = transform === "mirror x" ? [10000, 720] : transform ? [9280, 0] : [0, 720];
+      const connects = (a: number[], b: number[]) =>
+        edges.some(
+          (e) =>
+            e.t === "line" &&
+            Math.hypot(e.a.x - a[0]!, e.a.y - a[1]!) < 1e-6 &&
+            Math.hypot(e.b.x - b[0]!, e.b.y - b[1]!) < 1e-6,
+        );
+      expect(connects(tip, tail) || connects(tail, tip)).toBe(true);
+    }
+  }
+});
+
+it("leaves unpaired oblique returns at their written station without a warning", () => {
+  for (const [x, y] of [
+    [5000.2, 500.65],
+    [5000.5, 499.89],
+  ] as const) {
+    const body = step + across(`(${x},360) (6000,3000)`);
+    expect(drawing(body)).toContain(`L 5000,${y} L 5000,720 L 0,720`);
+    const walls = resolvePlan(plan(body)).ir!.walls;
+    expect(wallCorners(walls)).toBeNull();
+    expect(capReach(walls[0]!)(0)[1]).toBe(0);
+  }
+});
+
+it("drops the step caps at a wholly open partition, including when rejoining a copied scene", () => {
+  const rooms = `
+room id=a at (-1000,-3000) size 6000x6000
+room id=b at (5000,-3000) size 5000x6000
+walls from rooms exterior 200 partition 100 { open between a and b }`;
+  const src = plan(step + rooms);
+  const r = compile(src);
+  expect(r.diagnostics).toEqual([]);
+  expect(r.svg).toContain("M 5050,0 L 9000,0 L 9000,450 L 5050,450 Z");
+  const walls = resolvePlan(src).ir!.walls;
+  expect(capReach(walls[0]!)(0)[1]).toBe(0);
+  expect(capReach(walls[1]!)(0)[0]).toBe(0);
+  const copied = joinWallSet(structuredClone(r.scene!.walls!), [])!.result.outline;
+  expect(copied.map(loopArea)).toContain(3950 * 450);
+  // A partial opening away from the station leaves a real transverse wall.
+  const partial = resolvePlan(src.replace("and b }", "and b width 1000 }").replaceAll("-3000", "-1000"));
+  expect(partial.diagnostics).toMatchObject([overrun310]);
+  expect(capReach(partial.ir!.walls[0]!)(0)[1]).toBe(360);
+});
+
+it.each([false, true])("repairs the exposed end at both measured stations (reversed %s)", (reversed) => {
+  const pair = reversed ? reversedStep : step;
+  for (const transform of ["", "rotate 90", "mirror x"]) {
+    for (const thickness of [100, 120]) {
+      const src = plan(placed(pair + across(through, thickness), transform));
+      const ds = compile(src).diagnostics;
+      expect(ds.map((d) => d.code)).toEqual(["W_WALL_FACE_OVERRUN"]);
+      expect(ds[0]!.message).toContain(360 - thickness / 2 + " mm beyond");
+      const hint = ds[0]!.hints![0]!;
+      expect(hint).toContain("both measured endpoints");
+      if (transform) expect(hint).toContain("component coordinates");
+      const target = hint.match(/\([-\d.]+,[-\d.]+\)/g)!;
+      expect(target).toEqual([`(${4640 + thickness / 2},0)`]);
+      const fixed = src.replaceAll("(5000,0)", target[0]!);
+      expect(compile(fixed).diagnostics).toEqual([]);
+    }
+  }
+});
+
+it("checks the exposed width at equality and one millimetre past it", () => {
+  expect(drawing(step.replace("450", "720") + across(through))).toContain("L 9000,720");
+  expect(compile(plan(step + across(through, 720))).diagnostics).toEqual([]);
+  expect(compile(plan(step + across(through, 718))).diagnostics).toMatchObject([
+    { code: "W_WALL_FACE_OVERRUN", message: expect.stringContaining("1 mm beyond") },
+  ]);
+});
+
+it("quotes an on-grid trim that clears a sloping end in either direction and local frame", () => {
+  for (const transform of ["", "rotate 90", "mirror x"]) {
+    for (const x of [7500, 7470]) {
+      const before = `(${x},5000)`;
+      for (const run of ["(-500,-5000) " + before, before + " (-500,-5000)"]) {
+        const body = "wall partition thickness 660 face left { (7520,0) (7520,8000) }" + across(run, 200);
+        const after = applyHint("grid 10\n" + placed(body, transform), before);
+        for (const n of after.slice(1, -1).split(",")) expect(Number(n) / 10).toBe(Math.round(Number(n) / 10));
+      }
+    }
+  }
+});
+
+it("allows for the thick cap when a sloping partition crosses the station", () => {
+  const src = plan(step + across("(4999.8,360) (6000,3000)"));
+  const ds = compile(src).diagnostics;
+  expect(ds.map((d) => d.code)).toEqual(["W_WALL_FACE_OVERRUN"]);
+  const target = ds[0]!.hints![0]!.match(/\([-\d.]+,[-\d.]+\)/g)!;
+  expect(target).toHaveLength(1);
+  expect(compile(src.replaceAll("(5000,0)", target[0]!)).diagnostics).toEqual([]);
+});
+
+it("uses the same grid edit for two placements of an imported wall on different floors", () => {
+  const make = (end: string) =>
+    plan("wall partition thickness 660 face left { (7520,0) (7520,8000) }" + across(end + " (-500,-5000)", 200));
+  const src = plan(`grid 10
+import "corner.arch" as part
+level 0 { place part() as a at (12000,0) rotate 90 }
+level 1 { place part() as b at (20000,0) mirror x }`);
+  const run = (end: string) => compile(src, { world: makeVirtualWorld({ "corner.arch": make(end) }) });
+  const ds = run("(7500,5000)").diagnostics;
+  expect(ds.map((d) => [d.code, d.file])).toEqual([
+    ["W_WALL_FACE_OVERRUN", "corner.arch"],
+    ["W_WALL_FACE_OVERRUN", "corner.arch"],
+  ]);
+  for (const d of ds) {
+    const point = d.hints![0]!.match(/\([-\d.]+,[-\d.]+\)/g)!;
+    expect(point).toEqual(["(7450,4950)"]);
+    expect(run(point[0]!).diagnostics).toEqual([]);
   }
 });

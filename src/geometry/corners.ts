@@ -49,7 +49,7 @@ import { cross2, dot2, meetLines, perp, sub2, unit2, type Vec2 } from "./interse
 import { RING_READS_PER_STEP } from "./polygon.js";
 
 /** What a corner needs of a wall: its band's inputs, and whether an `open between` clause voids it. */
-export type CornerWall = BandWall & { _derived?: { open?: unknown } };
+export type CornerWall = BandWall & { _derived?: { open?: { whole?: true } } };
 
 /** |sin| under which two ends run in line, and |cos| under which they are square. */
 const ANGLE_EPS = 1e-9;
@@ -69,13 +69,12 @@ interface End {
 }
 
 /** The straight ends of `w`, none for a wall whose run closes on itself (its seam is mitred already). */
-function straightEnds(w: CornerWall, wall: number, segs: readonly WallSegment[]): End[] {
+function straightEnds(w: CornerWall, wall: number, segs: readonly WallSegment[], take: (e: End) => void): void {
   const half = w.thickness / 2;
-  if (!(half > 0) || w._derived?.open || segs.length === 0) return [];
+  if (!(half > 0) || w._derived?.open || segs.length === 0) return;
   const first = segs[0]!;
   const last = segs[segs.length - 1]!;
-  if (distanceBetween(first.a, last.b) <= SNAP_MM) return [];
-  const out: End[] = [];
+  if (distanceBetween(first.a, last.b) <= SNAP_MM) return;
   const add = (which: End["which"], at: Point, from: Point, before?: Point): void => {
     const run = sub2(at, from);
     const dir = unit2(run);
@@ -84,26 +83,19 @@ function straightEnds(w: CornerWall, wall: number, segs: readonly WallSegment[])
     // Past the mitre limit (`1 / cos(t/2)`) the bend is bevelled and cuts neither face back.
     const open = 1 + dot2(into, dir);
     const bend = 2 > MITER_LIMIT * MITER_LIMIT * open ? 0 : (half * cross2(into, dir)) / open;
-    out.push({ wall, which, at, dir, half, length: Math.hypot(run.x, run.y), bend });
+    take({ wall, which, at, dir, half, length: distanceBetween(at, from), bend });
   };
   const second = segs[1];
   const lastButOne = segs[segs.length - 2];
   if (!first.arc) add("start", first.a, first.b, second && !second.arc ? second.b : undefined);
   if (!last.arc) add("end", last.b, last.a, lastButOne && !lastButOne.arc ? lastButOne.a : undefined);
-  return out;
 }
 
-/** The ends in pairs that have only each other within `SNAP_MM`, in wall order. */
-function pairedEnds(ends: readonly End[]): End[][] {
-  const intern = new PointInterner();
-  const at = new Map<Point, End[]>();
-  for (const e of ends) {
-    const p = intern.get(e.at);
-    const list = at.get(p);
-    if (list) list.push(e);
-    else at.set(p, [e]);
-  }
-  return [...at.values()].filter((l) => l.length === 2 && l[0]!.wall !== l[1]!.wall);
+/** Keep corner and free-end groups in wall order, using the caller's station key. */
+export function collectEnd<T>(groups: Map<Point, T[]>, key: Point, end: T): void {
+  const group = groups.get(key);
+  if (group) group.push(end);
+  else groups.set(key, [end]);
 }
 
 const inRange = (p: Point): boolean => Math.abs(p.x) <= MODEL_RANGE_MM && Math.abs(p.y) <= MODEL_RANGE_MM;
@@ -124,7 +116,7 @@ function cornerOf(a: End, b: End): [WallEndFace | undefined, WallEndFace | undef
   const none: [undefined, undefined] = [undefined, undefined];
   const turn = cross2(a.dir, b.dir);
   if (Math.abs(turn) < ANGLE_EPS) return none; // in line, or folded back
-  const side = (e: End, k: 1 | -1): Point => translated(e.at, perp(e.dir), k * e.half);
+  const side = (e: End, k: 1 | -1, at = e.at): Point => translated(at, perp(e.dir), k * e.half);
   if (Math.abs(dot2(a.dir, b.dir)) < ANGLE_EPS) {
     if (a.half === b.half) return none;
     const capped = (e: End, reach: number): WallEndFace =>
@@ -153,12 +145,10 @@ function cornerOf(a: End, b: End): [WallEndFace | undefined, WallEndFace | undef
   const outer = turn > 0 ? 1 : -1;
   // Both faces are drawn through one point, the earlier wall's: the ends may differ by up to `SNAP_MM`.
   const c = a.at;
-  const corner = (e: End, k: 1 | -1): Point => translated(c, perp(e.dir), k * e.half);
-  const flush = (e: End): WallEndFace => faceOf(e, corner(e, 1), corner(e, -1));
-  const wedge = (e: End, k: 1 | -1, tip: Point): WallEndFace =>
-    faceOf(e, corner(e, 1), corner(e, -1), k === 1 ? [tip, c] : [c, tip]);
-  const inA = corner(a, outer);
-  const inB = corner(b, outer === 1 ? -1 : 1);
+  const flush = (e: End, via?: Point[]): WallEndFace => faceOf(e, side(e, 1, c), side(e, -1, c), via);
+  const wedge = (e: End, k: 1 | -1, tip: Point): WallEndFace => flush(e, k === 1 ? [tip, c] : [c, tip]);
+  const inA = side(a, outer, c);
+  const inB = side(b, outer === 1 ? -1 : 1, c);
   return a.half >= b.half ? [wedge(a, outer, inB), flush(b)] : [flush(a), wedge(b, outer === 1 ? -1 : 1, inA)];
 }
 
@@ -178,9 +168,20 @@ export function wallCorners(
   walls: readonly CornerWall[],
   segs = walls.map(cornerSegments),
 ): Array<WallEnds | undefined> | null {
-  const found = pairedEnds(walls.flatMap((w, i) => straightEnds(w, i, segs[i]!)))
-    .map(([a, b]) => ({ a: a!, b: b!, faces: cornerOf(a!, b!) }))
-    .filter(({ faces }) => faces[0] || faces[1]);
+  const intern = new PointInterner();
+  const groups = new Map<Point, End[]>();
+  const take = (e: End) => collectEnd(groups, intern.get(e.at), e);
+  walls.forEach((w, i) => straightEnds(w, i, segs[i]!, take));
+  // Only pairs on a point qualify. Keep the first wall's point for the bevel.
+  const found: { a: End; b: End; faces: ReturnType<typeof cornerOf> }[] = [];
+  for (const pair of groups.values()) {
+    if (pair.length !== 2) continue;
+    const a = pair[0]!;
+    const b = pair[1]!;
+    if (a.wall === b.wall) continue;
+    const faces = cornerOf(a, b);
+    if (faces[0] || faces[1]) found.push({ a, b, faces });
+  }
   if (found.length === 0) return null;
 
   const all = segs.flat();
