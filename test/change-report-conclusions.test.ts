@@ -8,6 +8,7 @@ import { scaleSource } from "../src/cli/transform.js";
 import { diffReport } from "../src/diff-report.js";
 import { impactOf } from "../src/impact.js";
 import { compile, describe, impact, renameOutcome } from "../src/index.js";
+import { runArch } from "./helpers/cli.js";
 
 const wing = "component wing(x) { furniture bed at (x,0) size 1500x2000 }";
 const plan = (calls: string, definition = wing) => `plan "P" {\n  units mm\n  ${definition}\n  ${calls}\n}`;
@@ -177,14 +178,31 @@ suite("RM9.897: a rewritten position function", () => {
 });
 
 suite("RM9.897: a proven rewrite of the numbers", () => {
-  it("names where every bed of a scaled plan went, both ways", () => {
-    const a = plan("wing(3000)\nwing(5000)");
+  it.each([
+    ["called twice", "wing(3000)\nwing(5000)"],
+    ["written twice", "furniture bed at (3000,0) size 1500x2000\nfurniture bed at (5000,0) size 1500x2000"],
+    [
+      "on an upper storey",
+      "level 2 { furniture bed at (3000,0) size 1500x2000\nfurniture bed at (5000,0) size 1500x2000 }",
+    ],
+  ])("names where every bed %s went, both ways", (_name, body) => {
+    const a = plan(body);
     const draft = scaleSource(a, "1.2");
     if (!draft.ok) throw new Error(draft.error);
     const rows = (x: string, y: string) =>
       impactOf(x, y, { numbersOnly: true }).changed.map((c) => `${c.id} ${c.detail}`);
     expect(rows(a, draft.source)).toEqual(["bed_1 moved 600 mm right", "bed_2 moved 1000 mm right"]);
     expect(rows(draft.source, a)).toEqual(["bed_1 moved 600 mm left", "bed_2 moved 1000 mm left"]);
+  });
+  it("is what `transform --scale` reports, and a hand edit to the same text does not", async () => {
+    const a = plan("wing(3000)\nwing(5000)");
+    const r = JSON.parse((await runArch(["transform", "-", "--scale", "1.2", "--json"], { input: a })).stdout);
+    expect(r.ok).toBe(true);
+    expect(r.impact.changed.map((c: { detail: string }) => c.detail)).toEqual([
+      "moved 600 mm right",
+      "moved 1000 mm right",
+    ]);
+    expect(beds(a, r.source)).toEqual(undecided(1, 2));
   });
   it("falls back to the evidence when the two hold other pieces", () => {
     const r = impactOf(plan("wing(3000)\nwing(5000)"), plan("wing(3600)"), { numbersOnly: true });

@@ -475,25 +475,22 @@ function subscriptKeys(intern: (key: string) => number) {
 /** Two drafts that hold the same elements in the same order, one text being the other with only its
  * numbers rewritten (`transform --scale`, which has compared them): each piece is the one of its own id. */
 function sameProgram(a: Draft, b: Draft, before: BindingSide, after: BindingSide): boolean {
-  const pieces = (side: Draft, { trace, storeys }: BindingSide) => {
+  const pieces = (side: Draft, { trace }: BindingSide) => {
     const out = new Map<string, RFurniture>();
     for (const { ir, level } of side.levels.length ? side.levels : [{ ir: side.ir!, level: undefined }]) {
       if (!trace.spend(1 + ir.elements.length)) return undefined;
-      const floor = storeys.get(level);
-      for (const f of ir.elements) {
-        const at = f.kind === "furniture" ? floor?.elements.get(f.id) : undefined;
-        if (at && trace.inBareCall(at)) out.set(`${level}:${f.id}`, f as RFurniture);
-      }
+      for (const f of ir.elements) if (f.kind === "furniture") out.set(`${level}:${f.id}`, f);
     }
     return out;
   };
   const [xs, ys] = [pieces(a, before), pieces(b, after)];
   if (!xs || !ys || xs.size !== ys.size || [...xs.keys()].some((k) => !ys.has(k))) return false;
-  const numbered = (m: Map<string, RFurniture>, order: string[]) =>
-    new Map(order.map((k, path) => [m.get(k)!, { path, statement: 0, corrected: false, loop: 0, formulas: 0 }]));
-  const order = [...xs.keys()];
-  a.calls = numbered(xs, order);
-  b.calls = numbered(ys, order);
+  const numbered = (m: Map<string, RFurniture>) =>
+    new Map(
+      [...xs.keys()].map((k, path) => [m.get(k)!, { path, statement: 0, corrected: false, loop: 0, formulas: 0 }]),
+    );
+  a.calls = numbered(xs);
+  b.calls = numbered(ys);
   return true;
 }
 
@@ -501,8 +498,8 @@ function sameProgram(a: Draft, b: Draft, before: BindingSide, after: BindingSide
  *  Use argument expressions so wing(w) survives a change to w. Keep long expressions
  *  out of per-piece keys. Only the comparison reads this trace. */
 export function furnitureCalls(a: Draft, b: Draft, before: BindingSide, after: BindingSide, numbersOnly = false): void {
-  if (!before.trace.hasBareCalls && !after.trace.hasBareCalls) return;
   if (numbersOnly && sameProgram(a, b, before, after)) return;
+  if (!before.trace.hasBareCalls && !after.trace.hasBareCalls) return;
   const run = withStepMeter(0, () => {
     const keys = new Map<string, number>();
     const intern = (key: string): number => {
