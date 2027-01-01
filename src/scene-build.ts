@@ -520,7 +520,11 @@ function synthGbChains(ir: ResolvedPlan, sizes: RenderSizes, dims: RDim[]): Set<
             );
       emitChain(g, cleanTicks(ticks, g.lo, g.hi), slotAt(1), sizes.dimFont, dims);
     }
-    if (wantOverall && !(arcsOnly && arcBoundsSpan(g, g.axis === "h" ? geoms.left : geoms.bottom, rooms))) {
+    if (
+      wantOverall &&
+      !g.profile.uncertain &&
+      !(arcsOnly && arcBoundsSpan(g, g.axis === "h" ? geoms.left : geoms.bottom, rooms))
+    ) {
       emitChain(g, [g.lo, g.hi], slotAt(2), sizes.dimFont, dims);
     }
     if (dims.length > before) sides.add(side);

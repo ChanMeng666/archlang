@@ -13,9 +13,18 @@ import { pointAt } from "./algebra/coordinates.js";
 import type { Opening, ResolvedPlan, RRoom, RWall } from "./ir.js";
 import type { Bounds, WallSegment } from "./geometry.js";
 import { distPointToWallSegment, emptyBounds, extendBounds, segmentFaceExtremes, segmentsOfWall } from "./geometry.js";
-import { roomCorners } from "./geometry/room-ring.js";
+import { roomCorners, roomRing } from "./geometry/room-ring.js";
 import { type Arc, arcContainsRay, arcExtremes, arcOffset } from "./geometry/arc.js";
-import { PointInterner, wallBand, type BandFaces, type EdgeLoop, edgeStart } from "./geometry/band.js";
+import {
+  PointInterner,
+  wallBand,
+  type BandFaces,
+  type EdgeLoop,
+  edgeStart,
+  loopWinding,
+  pointKey,
+} from "./geometry/band.js";
+import { chainLoops } from "./geometry/joinery.js";
 import type { Point } from "./ast.js";
 import { SIDE_NORMAL } from "./algebra/d4.js";
 import { maxOf, minOf } from "./many.js";
@@ -92,8 +101,11 @@ export interface FacadeProfile {
   segs: ProfileSeg[];
   /** Along-spans (`[lo,hi]`, full wall band incl. the bulge) covered by an `arc` edge. */
   curves: ProfileCurve[];
-  /** A closed exterior with curved faces. A second exterior makes the choice ambiguous. */
-  shell?: EdgeLoop | null;
+  /** The horizontal pass collects exterior bands for both axes. */
+  rings: Array<{ edges: EdgeLoop; allowance: number }>;
+  split: EdgeLoop;
+  /** An open seam left an end of this axis unresolved. */
+  uncertain?: boolean;
 }
 
 /**
@@ -119,31 +131,25 @@ export interface ProfileCurve {
  * and solving the circle for the face coordinate at `v` needs the arc's angular range
  * and its inward sense. Its along-span is recorded in `curves` instead, so
  * {@link facadeAt} can DECLINE there rather than hand back some straight wall further
- * in. Terminating a witness line on a true arc is deferred, in the same spirit as
- * `probeSide` / `facadeOpenings` / `synthWallDims`, which already decline curves
- * rather than approximate them.
+ * in. Only a known extremal contact can end a witness on an arc.
  */
-export function facadeProfile(walls: readonly RWall[], axis: "h" | "v", plan?: ResolvedPlan): FacadeProfile {
+export function facadeProfile(walls: readonly RWall[], axis: "h" | "v"): FacadeProfile {
   const alongOf = (p: Point): number => (axis === "h" ? p.x : p.y);
   const crossOf = (p: Point): number => (axis === "h" ? p.y : p.x);
-  const profile: FacadeProfile = { segs: [], curves: [] };
+  const profile: FacadeProfile = { segs: [], curves: [], rings: [], split: [] };
   for (const w of walls) {
     // The segments that have a band, each with its own two faces, index for index. A wall with
     // no band (no positive thickness) is a resolve error and never reaches a drawing.
     const f: BandFaces = {};
     const [outer, hole] = wallBand(w, new PointInterner(), f);
-    // The band's second loop identifies a closed run even when the
-    // last arc returns to the first point without a closing line.
-    if (plan && w.category === "exterior") {
-      const unique = profile.shell === undefined;
-      profile.shell = null;
-      if (unique && outer?.length && hole && w.arcs) {
-        // A straight room edge can define a mixed facade (an apse or
-        // a bay). A drum has no such wall run, even with a partition.
-        const roundRooms =
-          plan.elements.some((e) => e.kind === "room") && plan.elements.every((e) => e.kind !== "room" || e.circle);
-        if (roundRooms || f.segs!.every((s) => s.arc)) profile.shell = outer;
-      }
+    // Retain the actual outer arc faces once. Where the author split a
+    // drum across walls, the two directed faces continue across the seams.
+    if (axis === "h" && outer && w.arcs && w.category === "exterior") {
+      // Where the arc itself is already the room boundary, a mixed shell
+      // retains the authored apse or bay convention. A drum has no straight facade.
+      const drum = f.segs!.every((s) => s.arc);
+      if (hole) profile.rings.push({ edges: outer, allowance: drum ? 0 : w.thickness / 2 });
+      else if (drum) for (const e of outer) if (e.t === "arc") profile.split.push(e);
     }
     f.segs?.forEach((s, i) => {
       if (s.arc) {
@@ -523,68 +529,87 @@ function outlineOuter(profile: FacadeProfile, out: 1 | -1, lo: number, hi: numbe
 
 /** The four facades' chain geometry, derived once. */
 export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom> {
-  const probes = {} as Record<Side, { line: number; half: number } | null>;
-  for (const s of SIDES) probes[s] = probeSide(ir.walls, ext, s);
+  const probes = {} as Record<Side, ReturnType<typeof probeSide>>;
   // One profile per AXIS (not per side) — the two facades facing each other read the
   // same segments from opposite directions.
-  const overall = ir.autoDims === "overall" || ir.autoDims === "all";
-  const profiles = {
-    h: facadeProfile(ir.walls, "h", overall ? ir : undefined),
-    v: facadeProfile(ir.walls, "v"),
-  };
-  const outerOf = (s: Side): number => {
-    const pr = probes[s];
-    const base = s === "bottom" ? ext.maxY : s === "top" ? ext.minY : s === "left" ? ext.minX : ext.maxX;
-    if (pr) return pr.line + SIDE_OUT[s] * pr.half;
-    const [lo, hi] = SIDE_AXIS[s] === "h" ? [ext.minX, ext.maxX] : [ext.minY, ext.maxY];
-    return outlineOuter(profiles[SIDE_AXIS[s]], SIDE_OUT[s], lo, hi, base);
-  };
-  const o = { bottom: outerOf("bottom"), top: outerOf("top"), left: outerOf("left"), right: outerOf("right") };
-  // Use the actual extremal contacts, including the bulge within an
-  // arc's sweep. A detached ring must not lend one end to another span.
-  const { h, v } = profiles;
+  const h = facadeProfile(ir.walls, "h");
+  const v = facadeProfile(ir.walls, "v");
+  const profiles = { h, v };
+  const base = { bottom: ext.maxY, top: ext.minY, left: ext.minX, right: ext.maxX };
+  const o = { ...base };
   const contact: Partial<Record<Side, Point>> = {};
-  if (h.shell && (h.segs.length || v.segs.length)) {
-    const first = edgeStart(h.shell[0]!);
-    const ends = { left: first, right: first, top: first, bottom: first };
-    const take = (p: Point) => {
-      if (p.x < ends.left.x) ends.left = p;
-      if (p.x > ends.right.x) ends.right = p;
-      if (p.y < ends.top.y) ends.top = p;
-      if (p.y > ends.bottom.y) ends.bottom = p;
-    };
-    for (const edge of h.shell) {
-      if (edge.t === "arc") for (const p of arcExtremes(edge.arc)) take(p);
-      else take(edge.a);
-    }
-    const at = (s: Side) => ends[s][SIDE_AXIS[s] === "h" ? "y" : "x"];
-    if (SIDES.every((s) => SIDE_OUT[s] * (at(s) - o[s]) >= -1e-9)) {
-      for (const s of SIDES) {
-        if (SIDE_OUT[s] * (at(s) - o[s]) > 1e-9) {
-          contact[s] = ends[s];
-          o[s] = at(s);
-        }
-      }
-    }
+  const missed: Side[] = [];
+  for (const s of SIDES) {
+    const pr = probeSide(ir.walls, ext, s);
+    probes[s] = pr;
+    const axis = SIDE_AXIS[s];
+    const [lo, hi] = axis === "h" ? [ext.minX, ext.maxX] : [ext.minY, ext.maxY];
+    o[s] = pr ? pr.line + SIDE_OUT[s] * pr.half : outlineOuter(profiles[axis], SIDE_OUT[s], lo, hi, base[s]);
+    if (!pr && o[s] === base[s]) missed.push(s);
   }
-  const mk = (side: Side, lo: number, hi: number, sign: 1 | -1): SideGeom => ({
+  if (
+    (ir.autoDims === "overall" || ir.autoDims === "all") &&
+    (h.segs.length || v.segs.length) &&
+    missed.length &&
+    h.curves.length
+  ) {
+    // A split drum has both directed faces at every seam. Only a unique
+    // continuation can close a face and keeps the walk bounded.
+    let gap = false;
+    if (h.split.length > 2) {
+      if (new Set(h.split.map((e) => pointKey(edgeStart(e)))).size !== h.split.length) gap = true;
+      else
+        for (const run of chainLoops(h.split, pointKey)) {
+          if (run.closed) h.rings.push({ edges: run.edges, allowance: 0 });
+          else gap = true;
+        }
+    }
+    const key = (s: Side) => (SIDE_AXIS[s] === "h" ? "y" : "x");
+    const samples: Partial<Record<Side, Point>> = {};
+    // Select rings by winding at a real boundary point of the room that
+    // supplies this end. A detached ring must not lend the chain a face.
+    for (const s of missed) {
+      const k = key(s);
+      const room = ir.elements.find(
+        (r): r is RRoom =>
+          r.kind === "room" && r.at[k] + (SIDE_OUT[s] > 0 ? (k === "x" ? r.size.w : r.size.h) : 0) === base[s],
+      );
+      if (room) samples[s] = roomRing(room)[0];
+    }
+    for (const { edges, allowance } of h.rings) {
+      const sides = missed.filter((s) => !samples[s] || loopWinding(edges, samples[s]!));
+      for (const e of edges)
+        if (e.t === "arc") {
+          for (const p of arcExtremes(e.arc))
+            for (const s of sides) {
+              const at = p[key(s)];
+              if (SIDE_OUT[s] * (at - base[s]) > allowance + 1e-9 && SIDE_OUT[s] * (at - o[s]) > 0) {
+                o[s] = at;
+                contact[s] = p;
+              }
+            }
+        }
+    }
+    if (gap) for (const s of missed) if (!contact[s]) (SIDE_AXIS[s] === "h" ? v : h).uncertain = true;
+  }
+  const mk = (side: Side, lo: Side, hi: Side, sign: 1 | -1): SideGeom => ({
     axis: SIDE_AXIS[side],
     out: SIDE_OUT[side],
     profile: profiles[SIDE_AXIS[side]],
-    low: SIDE_AXIS[side] === "h" ? contact.left : contact.top,
-    high: SIDE_AXIS[side] === "h" ? contact.right : contact.bottom,
+    low: contact[lo],
+    high: contact[hi],
     outer: o[side],
     line: probes[side]?.line ?? null,
     half: probes[side]?.half ?? 0,
-    lo,
-    hi,
+    lo: o[lo],
+    hi: o[hi],
     sign,
   });
   return {
-    bottom: mk("bottom", o.left, o.right, 1),
-    left: mk("left", o.top, o.bottom, 1),
-    top: mk("top", o.left, o.right, -1),
-    right: mk("right", o.top, o.bottom, -1),
+    bottom: mk("bottom", "left", "right", 1),
+    left: mk("left", "top", "bottom", 1),
+    top: mk("top", "left", "right", -1),
+    right: mk("right", "top", "bottom", -1),
   };
 }
 

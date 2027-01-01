@@ -2451,11 +2451,15 @@ an overall span is omitted when an end reaches the curved wall, including either
 face and the 0.5 mm tick tolerance.
 A straight room edge reaching that end takes precedence. A curved partition inside
 a rectangular room leaves both overall spans intact.
-With a straight partition in a circular building, the overall dimensions
-reach the outer faces of the closed exterior wall. For example, a wall of
-radius 3000 mm and thickness 200 mm gives 6200 mm in both directions.
-A circular room inside a closed exterior wall with a curved end also
-leaves that overall span to the wall.
+`dims auto overall` and `dims auto all` check each end separately.
+With a straight partition in a circular building, the overall spans reach
+the outside faces even with a courtyard ring inside or a drum drawn as two
+matching semicircles. Radius 3000 mm and wall thickness 200 mm give 6200 mm
+in both directions. If separate arcs do not close and the end cannot be
+determined, that overall span is omitted. A closed exterior wall can also
+curve out beyond a room edge that has no straight wall there. The overall
+span reaches that outer arc even when another room is rectangular.
+
 The `φ` call-out sits **on** the diameter, through the centre,
 where a room name would otherwise be. Move the *name* with `label "…" at (x,y)`, since the compiler
 never relocates a dimension to make room for a label. A `dim radius` or `dim diameter` you wrote

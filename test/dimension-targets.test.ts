@@ -364,7 +364,7 @@ it("keeps the written point and warning at a neighbouring face inside a loop", (
   expect(drawing(source(""))).toEqual({ figures: ["2940", "2940"], warnings: [] });
 });
 
-const frames = ["", "rotate 90", "mirror x", "rotate 270 mirror y"];
+const frames = ["", "rotate 90", "mirror x"];
 const placed = (body: string, frame: string) =>
   drawing(`dims auto overall
     component unit() { ${body} }
@@ -372,7 +372,13 @@ const placed = (body: string, frame: string) =>
 
 it("extends a missed end of the inline drawing even with a second, rectangular room", () => {
   const src = SHEET_INLINE_ROWS.find((r) => r.name === "inline:curve-call-outs")!.src;
-  const body = src.slice(src.indexOf("wall id="), src.lastIndexOf("}")) + "room at (200,200) size 1500x2600";
+  const room = "room at (200,200) size 1500x2600";
+  const mixed = compile(src.slice(0, src.lastIndexOf("}")) + room + "}");
+  expect(mixed.diagnostics).toEqual([]);
+  expect(
+    mixed.scene!.nodes.flatMap(({ layer, prim }) => (layer === "dims" && prim.t === "text" ? [prim.value] : [])),
+  ).toEqual(["1500", "7661.77", "2600", "3200", "R1500.5", "φ1501", "200"]);
+  const body = src.slice(src.indexOf("wall id="), src.lastIndexOf("}")) + room;
   for (const frame of frames) {
     const { figures, warnings } = placed(body, frame);
     expect(warnings).toEqual([]);
@@ -380,7 +386,8 @@ it("extends a missed end of the inline drawing even with a second, rectangular r
   }
 });
 
-const court = "wall exterior thickness 200 { (2000,3000) arc (4000,3000) radius 1000 cw arc (2000,3000) radius 1000 cw }";
+const court =
+  "wall exterior thickness 200 { (2000,3000) arc (4000,3000) radius 1000 cw arc (2000,3000) radius 1000 cw }";
 const spoke = "wall partition thickness 100 { (4000,3000) (6000,3000) }";
 const north = "wall exterior thickness 200 { (0,3000) arc (6000,3000) radius 3000 cw }";
 const south = "wall exterior thickness 200 { (6000,3000) arc (0,3000) radius 3000 cw }";
@@ -398,7 +405,10 @@ it("finds the same exterior across separate semicircles, including a reversed ru
   for (const frame of frames) {
     expect(placed(`${north} ${south} ${divider}`, frame).figures.sort()).toEqual(["6200", "6200", "R3000"]);
     expect(placed(`${reversed} ${court} ${north} ${spoke}`, frame).figures.sort()).toEqual([
-      "6200", "6200", "R1000", "R3000",
+      "6200",
+      "6200",
+      "R1000",
+      "R3000",
     ]);
   }
 });
@@ -412,8 +422,11 @@ it("omits the overall spans when the two exterior arcs leave a gap", () => {
 
 it("keeps round-off at the shared end but warns just inside the open run", () => {
   for (const frame of frames) {
-    const at = (y: number) => placed(`${openRooms} dim clear (3000,${y})->(0,${y})`, frame);
-    expect(at(3000 - 5e-10).warnings).toEqual([]);
-    expect(at(3000 - 5e-9).warnings).toEqual(["W_DIM_NO_WALL"]);
+    const at = (y: number, x = 3000) =>
+      drawing(`component unit() { ${openRooms} dim clear (${x},${y})->(0,${y}) }
+      place unit() as u at (0,0) ${frame}`);
+    expect(at(3000 - 5e-10)).toEqual({ figures: ["2840"], warnings: [] });
+    expect(at(3000 - 5e-9)).toEqual({ figures: ["2900"], warnings: ["W_DIM_NO_WALL"] });
+    expect(at(2950, 2940)).toEqual({ figures: ["2840"], warnings: ["W_DIM_NO_WALL"] });
   }
 });

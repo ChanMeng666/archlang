@@ -9,7 +9,6 @@
  */
 
 import type { Point } from "./ast.js";
-import { innerProduct } from "./algebra/coordinates.js";
 import type { DoorHinge, DoorKind, DoorSwingDir } from "./grammar/tokens.js";
 import type { Arc } from "./geometry/arc.js";
 import {
@@ -820,7 +819,8 @@ export function projectToWallFace(
     );
   };
   // Signed distance along u to the requested face, including the offset from the centreline.
-  const shift = (s: WallSegment) => innerProduct(sub(s.a, p), u) + (mode === "faces" ? 0.5 : -0.5) * s.thickness;
+  const shift = (s: WallSegment) =>
+    (s.a.x - p.x) * u.x + (s.a.y - p.y) * u.y + (mode === "faces" ? 0.5 : -0.5) * s.thickness;
   for (const w of walls) {
     if (isOpenBoundary(w)) continue;
     for (const s of segmentsOfWall(w)) {
@@ -831,12 +831,15 @@ export function projectToWallFace(
       const d = sub(s.b, s.a);
       if (Math.abs(d.x) < EPS && Math.abs(d.y) < EPS) continue; // degenerate
       const dir = unit(d);
-      if (Math.abs(innerProduct(dir, u)) > 1e-6) continue; // not perpendicular to u
+      if (Math.abs(dir.x * u.x + dir.y * u.y) > 1e-6) continue; // not perpendicular to u
       const dist = distPointToSegment(p, s.a, s.b);
       const half = s.thickness / 2;
-      const past = Math.max(innerProduct(sub(s.a, p), dir), innerProduct(sub(p, s.b), dir));
+      const past = Math.max(
+        (s.a.x - p.x) * dir.x + (s.a.y - p.y) * dir.y,
+        (p.x - s.b.x) * dir.x + (p.y - s.b.y) * dir.y,
+      );
       const spans = dist <= onWallReach(s.thickness) && past <= half;
-      if (past > 0) {
+      if (past > EPS) {
         open ??= walls.some(acrossOpening);
         if (open) continue;
       }

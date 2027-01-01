@@ -1438,8 +1438,9 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM9.737 C1 removes 48 partition spans sampled from a circular room with no written corners.
   // Previous digest dde11a9e239ff895560fff89e5a078e14b0815bac041eac28f5d368a5eeb8f2c
+  // RM9.776: the overall span now reaches the outer arc face, 7661.77 mm (was 0f7c7634).
   [
-    "0f7c7634b42529ab140fa2dc23e0b98929c7fe7add6b9284d2df2a3381e0701f",
+    "db2f65e9e70f8f8c47d1e235b3c31b980a4bce254702a79ea8b48ed86be1c955",
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:curve-call-outs]",
   ],
 
