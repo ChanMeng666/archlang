@@ -180,6 +180,8 @@ export interface Opening {
 
 export interface RWall extends RBase {
   kind: "wall";
+  /** Ends paired across a thickness change on one surveyed face, in traversal order. */
+  _step?: { start?: true; end?: true };
   category: string;
   thickness: number;
   /** Resolved hatch material (always a known material; defaults to "poche"). */

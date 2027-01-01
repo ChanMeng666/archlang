@@ -52,7 +52,16 @@ import { maxOf } from "./many.js";
  *  `id` is optional because the joinery only ever prints it in a diagnostic. */
 export type JoinableWall = Pick<
   RWall,
-  "thickness" | "points" | "arcs" | "closed" | "material" | "hatchScale" | "hatchAngle" | "openings" | "_derived"
+  | "thickness"
+  | "points"
+  | "arcs"
+  | "closed"
+  | "material"
+  | "hatchScale"
+  | "hatchAngle"
+  | "openings"
+  | "_derived"
+  | "_step"
 > & { id?: string; _capped?: SceneWall["_capped"] };
 
 /** A resolved wall as {@link Scene.walls} carries it: the joinery's inputs plus `category`;
@@ -74,6 +83,7 @@ function sceneWall(w: RWall): SceneWall {
       : {}),
     // The ends capped for a wall no re-join of this list can see (`geometry/free-ends.ts`).
     ...(capped ? { _capped: { ...capped } } : {}),
+    ...(w._step ? { _step: w._step } : {}),
     thickness: w.thickness,
     points: w.points,
     ...(w.arcs ? { arcs: w.arcs } : {}),

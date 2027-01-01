@@ -24,6 +24,9 @@ import {
 } from "../src/index.js";
 import { TURNS, turnedPlan } from "./helpers/turned-plan.js";
 import { DORMER_CASES, type DormerCase, dormerAtWing, dormerCase, turnDormers } from "./tables/dormer-at-wing-plans.js";
+import { checkDormerPreflight } from "./helpers/dormer-preflight.js";
+
+checkDormerPreflight();
 
 const tan = (deg: number): number => Math.tan((deg * Math.PI) / 180);
 const resolved = (src: string) => {

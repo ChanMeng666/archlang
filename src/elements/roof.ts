@@ -89,7 +89,7 @@ import { noteIdUse, pendRefSpan } from "../id-spans.js";
 import { wallPhraseOf } from "../wall-phrase.js";
 import { noteDoorway, wallClauseAt } from "../attach.js";
 import { isClause } from "../clause-order.js";
-import type { ExprPoint, Point, RoofDormer, RoofEdges, RoofNode, RoofSide, RoofSlope } from "../ast.js";
+import type { ExprPoint, Point, RoofEdges, RoofNode, RoofSide, RoofSlope } from "../ast.js";
 import type { Span } from "../diagnostics.js";
 import { evaluateIn } from "../evaluator.js";
 import { noteDimension } from "../ir/silent-accepts.js";
@@ -99,7 +99,7 @@ import { weightWidth } from "../scene.js";
 import type { Theme } from "../theme.js";
 import type { RRoof, RRoofSurface, RWall } from "../ir.js";
 import { MAX_HEIGHT, heightRangeDiagnostic, isDrawableHeight } from "../datum.js";
-import { chargeSteps, MAX_EVAL_STEPS, tryChargeAdvice, withStepMeter, type Expr } from "../expr.js";
+import { chargeSteps, MAX_EVAL_STEPS, tryChargeAdvice, withStepMeter } from "../expr.js";
 import { axisRectangle } from "../geometry/roof-plane.js";
 import { hasClosingSegment, wallHasArc } from "../geometry.js";
 import {
@@ -113,7 +113,7 @@ import {
 import { atDblDig, fmtMessage, MODEL_RANGE_MM } from "../num-format.js";
 import { dashedPattern } from "./glyph-lib.js";
 import { ROOF_CLAUSE_WORDS, ROOF_EDGE_WORDS, type RoofEdgeWord } from "../grammar/tokens.js";
-import { resolveDormers, transformDormer } from "./roof-dormers.js";
+import { readDormers, resolveDormers, transformDormer } from "./roof-dormers.js";
 import {
   canonicalHips,
   deriveEdgeFaces,
@@ -974,7 +974,7 @@ function edgesOf(ctx: ParseCtx, node: RoofNode): RoofNode | undefined {
   };
   readHeights(ctx, edges);
   readSides(ctx, edges);
-  readDormers(ctx, node);
+  if (ctx.peek().value === "dormer" && isClause(ctx, "dormer")) readDormers(ctx, node, SIDES);
   const other = ctx.peek();
   if (other.line === ctx.peek(-1).line && other.type === "ident" && (other.value === "ridge" || other.value === "rise"))
     ctx.fail(
@@ -1022,7 +1022,7 @@ function slopeOf(ctx: ParseCtx, node: RoofNode): RoofNode {
   };
   readHeights(ctx, slope);
   readSides(ctx, slope);
-  readDormers(ctx, node);
+  if (ctx.peek().value === "dormer" && isClause(ctx, "dormer")) readDormers(ctx, node, SIDES);
   node.slope = slope;
   return node;
 }
@@ -1094,74 +1094,6 @@ function readSides(ctx: ParseCtx, slope: RoofSlope | RoofEdges): void {
   if (slope.sides && ["pitch", "eaves", "ceiling", "slope", "flat"].includes(t.value) && isClause(ctx, t.value))
     ctx.fail(
       "a side takes `pitch`, `eaves` and `ceiling` once each, in that order; the common values, `slope` and `flat` among them, come before the side words",
-      t,
-    );
-}
-
-/**
- * `dormer <side> <from> <to> eaves <mm> pitch <deg> [ceiling <mm>]`…, after the planes. `rise` and `edges` read it
- * too, so that `resolve` can say why they take none (`E_ROOF_DORMER`). Contextual lookahead, as for the side words.
- */
-function readDormers(ctx: ParseCtx, node: RoofNode): void {
-  const onLine = () => ctx.peek().line === ctx.peek(-1).line;
-  while (ctx.peek().value === "dormer" && isClause(ctx, "dormer")) {
-    const start = ctx.next().start;
-    if (!onLine() || !SIDES.includes(ctx.peek().value))
-      ctx.fail(
-        "`dormer` takes the side its eave is on, `up`, `down`, `left` or `right`, on the roof's line",
-        ctx.peek(),
-      );
-    const side = ctx.eatIdent().value as RoofDormer["side"];
-    const span = ctx.spanFrom(start);
-    const at = ctx.peek().start;
-    const both = (): void => {
-      if (!onLine() || isClause(ctx, "eaves") || isClause(ctx, "pitch"))
-        ctx.fail(
-          `\`dormer ${side}\` takes the two coordinates its sides stand at, then \`eaves <mm> pitch <degrees>\`; put a negative second one in brackets, \`-3000 (-1000)\``,
-          ctx.peek(),
-        );
-    };
-    both();
-    const from = ctx.parseExpr();
-    both();
-    const to = ctx.parseExpr();
-    const rangeSpan = ctx.spanFrom(at);
-    const clause = (w: "eaves" | "pitch" | "ceiling"): [Expr, Span] | undefined => {
-      if (!isClause(ctx, w)) return undefined;
-      const s = ctx.next().start;
-      const e = ctx.parseExpr();
-      return [e, ctx.spanFrom(s)];
-    };
-    const eaves = clause("eaves");
-    const pitch = eaves && clause("pitch");
-    if (!pitch)
-      ctx.fail(
-        "a `dormer`'s two coordinates are followed by `eaves <mm>`, `pitch <degrees>` and, for its lining, `ceiling <mm>`, in that order, on the roof's line",
-        ctx.peek(),
-      );
-    const ceiling = clause("ceiling");
-    node.dormers ??= [];
-    node.dormers.push({
-      side,
-      span,
-      from,
-      to,
-      rangeSpan,
-      eaves: eaves![0],
-      eavesSpan: eaves![1],
-      pitch: pitch![0],
-      pitchSpan: pitch![1],
-      ...(ceiling ? { ceiling: ceiling[0], ceilingSpan: ceiling[1] } : {}),
-    });
-  }
-  const t = ctx.peek();
-  if (
-    node.dormers &&
-    [...SIDES, "eaves", "pitch", "ceiling", "slope", "flat"].includes(t.value) &&
-    isClause(ctx, t.value)
-  )
-    ctx.fail(
-      "a `dormer` takes `eaves`, `pitch` and `ceiling` once each, in that order; the roof's own values and its side words come before the first `dormer`",
       t,
     );
 }
