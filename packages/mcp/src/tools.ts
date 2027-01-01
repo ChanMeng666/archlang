@@ -58,6 +58,8 @@ import type { webcrypto } from "node:crypto";
 import { z } from "zod";
 import { canonicalJson } from "./canonical-json.js";
 import { jsonBytesOver } from "./json-bytes.js";
+// The compiler's own bounded quote, cut between whole letters. Bundled from its source: no package export names it.
+import { ECHO_NAME_MAX, echoName } from "../../../src/element-name.js";
 import libraryPayloads from "./playground-libs.json" with { type: "json" };
 import {
   compilePngSentence,
@@ -510,11 +512,6 @@ function oversizePlan(input: PlanInput, cap: number): { argument: string; diagno
   return undefined;
 }
 
-/** The longest refused name echoed back in an error: a stray paste stays a short message. */
-export const ECHO_NAME_MAX = 200;
-/** A caller's unknown name as an error quotes it, cut at {@link ECHO_NAME_MAX} characters. */
-const echoName = (name: string): string => (name.length > ECHO_NAME_MAX ? `${name.slice(0, ECHO_NAME_MAX)}…` : name);
-
 /** A comma-separated argument's names, trimmed and once each, as the CLI splits `--room` and `--select`. */
 const names = (v: string): string[] => [
   ...new Set(
@@ -525,6 +522,7 @@ const names = (v: string): string[] => [
   ),
 ];
 
+export { ECHO_NAME_MAX };
 /** How many of a plan's own names an error lists, so that it stays short. */
 const ECHO_LIST_MAX = 20;
 /** `a, b, c, … (+N more)`. */

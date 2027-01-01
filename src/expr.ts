@@ -150,18 +150,17 @@ export function exprSpan(e: Expr): Span | undefined {
   return "span" in e ? e.span : undefined;
 }
 
-// Only type errors need these offsets. Keep the public parse tree and the spans
-// used by range checks and editor queries unchanged. Do not retain whole tokens.
-const literalSpans = new WeakMap<Expr, Span>();
-function literal(e: Expr, { start, end }: Token): Expr {
-  literalSpans.set(e, { start, end });
+// Numeric and boolean literals have no public span. A unary or index node
+// exposes just its operator. Keep the full operand beside the tree for E_TYPE.
+const operandSpans = new WeakMap<Expr, Span>();
+function operand(e: Expr, first: Token, last = first): Expr {
+  operandSpans.set(e, { start: first.start, end: last.end });
   return e;
 }
 
-/** Consult the side table only on a failed coercion. Keep the enclosing diagnostic
- *  span for non-literals, or the expression's own span at a statement boundary. */
+/** Prefer the operand, falling back to the enclosing operation for a synthetic node. */
 export function typeSpan(e: Expr | undefined, enclosing?: Span): Span | undefined {
-  return e && (literalSpans.get(e) ?? enclosing ?? exprSpan(e));
+  return e && (operandSpans.get(e) ?? exprSpan(e) ?? enclosing);
 }
 
 /** Human-readable type name for diagnostics. */
@@ -471,16 +470,17 @@ function parseUnary(ts: ExprTokens): Expr {
     exprDepth++;
     try {
       const e = parseUnary(ts);
-      return sealed(ts, { t: "unary", op, e, span: { start: t.start, end: t.end } } as Expr, [e]);
+      const unary = sealed(ts, { t: "unary", op, e, span: { start: t.start, end: t.end } } as Expr, [e]);
+      return operand(unary, t, ts.peek(-1));
     } finally {
       exprDepth--;
     }
   }
-  return parsePostfix(ts);
+  return parsePostfix(ts, t);
 }
 
 /** An atom followed by zero or more `[index]` postfixes. */
-function parsePostfix(ts: ExprTokens): Expr {
+function parsePostfix(ts: ExprTokens, first: Token): Expr {
   let e = parseAtom(ts);
   for (;;) {
     const t = ts.peek();
@@ -492,6 +492,7 @@ function parsePostfix(ts: ExprTokens): Expr {
       failWith(ts, `Expected "]" but found ${describe(close)}`, close, [TOKEN_TEXT.rbracket]);
     ts.next();
     e = sealed(ts, { t: "index", base: e, idx, span: { start: t.start, end: close.end } } as Expr, [e, idx]);
+    operand(e, first, close);
   }
   return e;
 }
@@ -517,7 +518,7 @@ function parseAtom(ts: ExprTokens): Expr {
   const t = ts.peek();
   if (t.type === "number") {
     ts.next();
-    return literal(numberAtom(t.num!, t.value), t);
+    return operand(numberAtom(t.num!, t.value), t);
   }
   if (t.type === "string") {
     ts.next();
@@ -543,7 +544,7 @@ function parseAtom(ts: ExprTokens): Expr {
   if (t.type === "ident") {
     if (isBooleanLiteral(t.value)) {
       ts.next();
-      return literal({ t: "bool", value: t.value === "true" }, t);
+      return operand({ t: "bool", value: t.value === "true" }, t);
     }
     if (t.value === "if") return parseIfExpr(ts);
     // A name immediately followed by "(" is a function/built-in call.

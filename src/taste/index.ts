@@ -67,8 +67,10 @@ export { TASTE_PROFILES, TASTE_PROFILE_NAMES } from "./profiles.js";
 
 /**
  * The counted budget of one `taste()` call, in work units: each criterion declares a cost that
- * bounds the loop steps its judge counts (R3 about rooms + P·B pairs, R7 about elements +
- * windows + rooms + the glazed doors and roof windows that light one, R12 about room and glazing
+ * bounds the loop steps its judge counts (R3 about rooms + P·B pairs, R6 about rooms, elements,
+ * furniture and room rings for pieces without a named room, R7 about elements +
+ * windows + rooms + the glazed doors and roof windows that light one, R11 about rooms and
+ * the access edges checked for each kitchen, R12 about room and glazing
  * entries plus nearby ring reads for window contacts, normals and both face paths, R14 about
  * V·(V + 2E) on the access graph, R9/R18 about Σ V log V over the room rings, R15 about V + E + B²,
  * R16 about D·V, R17 about L log L, R20 about V + E per storey

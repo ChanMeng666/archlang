@@ -7,6 +7,7 @@
  * nothing to the step meter (the attach-position probe only parses).
  */
 
+import { an } from "../article.js";
 import {
   CLEAR_ZONES,
   ARC_DIRS,
@@ -258,7 +259,7 @@ function isAttachPosText(s: string): boolean {
   return st.kind === "opening" && st.attach?.span?.end === ATTACH_PROBE_HEAD.length + s.length;
 }
 const POS_SHAPE =
-  'expected a position as written after `at`: "40%", "1200", "center", "<mm> from start|end|<room>.<edge>", "<mm> from [face] start|end|<room>.<edge> to jamb" or "axis <label>"';
+  'expected a position as written after `at`: "40%", "1200", "center", "<mm> from start|end|<room>.<edge>", "<mm> from [face] start|end|<room>.<edge> to jamb", "<mm> from <opening-id>.start|end to jamb" or "axis <label>"';
 
 /** An optional number the emitter prints: finite when present (JSON cannot carry NaN, a caller can). */
 function optNum(v: unknown, path: string, val: Validator): void {
@@ -948,7 +949,7 @@ function validateOpening(o: unknown, path: string, val: Validator, inComponent: 
     if (!knownKind || (doorKind !== undefined && !knownDoor)) return;
     if (o.kind !== "door") val.ignore(`${path}/${key}`, key);
     else if (!inComponent && !DOOR_KIND_CLAUSES[(doorKind ?? "hinged") as DoorKind][key])
-      val.err(`${path}/${key}`, `only a sliding-family door has a \`${key}\` clause`);
+      val.err(`${path}/${key}`, `only a sliding-family door has ${an(`\`${key}\``)} clause`);
   };
   // The door value sets come from `DOOR_ENUMS` — the same table the parser, the
   // schema below and both `gen:*` generators read — so a JSON payload can never be

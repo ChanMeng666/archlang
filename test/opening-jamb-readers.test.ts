@@ -1,5 +1,6 @@
 /** Source readers agree on the origin of a near-jamb measurement. */
 import { expect, it } from "vitest";
+import { ERROR_CATALOG } from "../src/error-catalog.js";
 import { compile, describe, lint, planFromJson, planToJson, makeVirtualWorld } from "../src/index.js";
 import { completion, definition, hover, rename } from "../src/lsp.js";
 import { diffPlans } from "../src/diff.js";
@@ -208,4 +209,10 @@ it.each([
   const fixed = src.replace(lead, hint);
   expect(points(fixed)).toContainEqual([x, y, 1010]);
   expect(lint(fixed).map((d) => d.code)).not.toContain(code);
+});
+
+it("explains how to preserve a measured position with a face or grid refusal", () => {
+  const fix = ERROR_CATALOG.E_OPENING_DATUM!.fix;
+  expect(fix).toContain("face");
+  expect(fix).toMatch(/grid.*width.*centre/);
 });
