@@ -1,6 +1,6 @@
 /** Small clearances on curved boundaries, measured independently in the source frame. */
 import { expect, it } from "vitest";
-import { arcCurve } from "../src/analyze/net-area.js";
+import { arcCurve, splitCurves } from "../src/analyze/net-area.js";
 import { wallFaceLengths } from "../src/analyze/quantities.js";
 import { floorBoundary } from "../src/analyze/region-boundary.js";
 import { fullCircleArc } from "../src/geometry/arc.js";
@@ -63,20 +63,123 @@ room id=r circle at (6100,2000.9) radius 1000`;
 
 it("retries a collapsed probe and withholds the area if both sides still agree", () => {
   // Internally tangent circles. The outer arc starts at contact and
-  // the inner one passes through it halfway along its sweep. Rounding
-  // leaves the two centres just too close for a circle-circle cut.
+  // the inner one passes through it halfway along its sweep. Supply
+  // the uncut lists explicitly to exercise the probe fallback even
+  // when the normal split finds the contact.
   const contact = { x: 1000.03, y: 2000 };
   const outer = fullCircleArc({ x: contact.x + 2900, y: contact.y }, 2900);
   const inner = fullCircleArc({ x: contact.x + 1000, y: contact.y }, 1000);
   const curves = [arcCurve({ ...outer, start: Math.PI, a: contact, b: contact }), arcCurve(inner)];
   const inside = (p: typeof contact, disk: typeof inner) =>
     Math.hypot(p.x - disk.center.x, p.y - disk.center.y) < disk.r;
-  const area = (intersection: boolean) =>
-    floorBoundary(curves, (p) => inside(p, outer) && inside(p, inner) === intersection, contact);
+  const area = (intersection: boolean, cuts = true) =>
+    floorBoundary(
+      curves,
+      (p) => inside(p, outer) && inside(p, inner) === intersection,
+      contact,
+      undefined,
+      cuts ? undefined : [[], []],
+    );
   // Fixed probes straddle the intersection. Neither lies in the
   // difference, so returning the full outer disk there would be wrong.
+  expect(area(true, false)).toBeCloseTo(Math.PI * inner.r ** 2, 5);
+  expect(area(false, false)).toBeNaN();
   expect(area(true)).toBeCloseTo(Math.PI * inner.r ** 2, 5);
-  expect(area(false)).toBeNaN();
+  expect(area(false)).toBeCloseTo(Math.PI * (outer.r ** 2 - inner.r ** 2), 5);
+});
+
+it("keeps the full floor at internal and external contacts and resolves a shallow lens", () => {
+  const R = 2900.3;
+  const r = 1000;
+  // Independent disk intersection by the two segments at the common chord.
+  const segment = (radius: number, offset: number) =>
+    radius ** 2 * Math.acos(offset / radius) - offset * Math.sqrt(radius ** 2 - offset ** 2);
+  for (const x of [1000.13, 33_001_000.13]) {
+    for (const internal of [false, true]) {
+      for (const depth of [-0.001, 0, 0.001, 10]) {
+        const d = internal ? R - r + depth : R + r - depth;
+        const a = (d ** 2 + R ** 2 - r ** 2) / (2 * d);
+        const disk = Math.PI * r ** 2;
+        const lens = depth > 0 ? segment(R, a) + segment(r, d - a) : internal ? disk : 0;
+        const outer = fullCircleArc({ x: Number((x + (internal ? R : -R)).toFixed(3)), y: x }, R);
+        const inner = fullCircleArc({ x: Number((x + r - depth).toFixed(3)), y: x }, r);
+        const curves = [arcCurve(outer), arcCurve(inner)];
+        const inside = (p: typeof inner.center, c: typeof inner) =>
+          Math.hypot(p.x - c.center.x, p.y - c.center.y) < c.r;
+        const area = floorBoundary(curves, (p) => inside(p, outer) && !inside(p, inner), outer.center);
+        expect(area).toBeCloseTo(Math.PI * R ** 2 - lens, 3);
+      }
+    }
+  }
+});
+
+it("shares one interior contact and both shallow crossings between the arcs", () => {
+  for (const internal of [false, true]) {
+    for (const depth of [-0.00000005, 0, 0.00000005, 0.001]) {
+      const d = internal ? 1900.3 + depth : 3900.3 - depth;
+      const big = arcCurve(fullCircleArc({ x: 33_000_000, y: 33_000_000 }, 2900.3));
+      const small = arcCurve(fullCircleArc({ x: 33_000_000, y: 33_000_000 + d }, 1000));
+      for (const pair of [
+        [big, small],
+        [small, big],
+      ]) {
+        const [first, second] = splitCurves(pair);
+        expect(first).toHaveLength(depth < 0 ? 0 : depth === 0 ? 1 : 2);
+        if (depth === 0) expect(first![0]!.p).toEqual({ x: 33_000_000, y: 33_002_900.3 });
+        expect(second).toHaveLength(first!.length);
+        for (const [i, cut] of first!.entries()) expect(second![i]!.p).toBe(cut.p);
+      }
+    }
+  }
+});
+
+it("measures unassigned floor when a round room touches the inside of a circular hall", () => {
+  const body = `wall exterior thickness 200 { (900.03,2000) arc (6900.63,2000) radius 3000.3 cw arc (900.03,2000) radius 3000.3 cw }
+room id=r circle at (2000.03,2000) radius 1000`;
+  const empty = Number((Math.PI * (2.9003 ** 2 - 1)).toFixed(2));
+  for (const src of variants(body)) {
+    expect(describe(src).ok, src).toBe(true);
+    const warnings = lint(src).filter((d) => d.code === "W_FLOOR_UNASSIGNED");
+    expect(
+      warnings.map((d) => Number(d.message.split(" m²")[0])),
+      src,
+    ).toEqual([empty]);
+  }
+});
+
+it("keeps both circular wall bands on the net floor when their faces just touch", () => {
+  for (const [big, small, x] of [
+    [3000.3, 1000, 1800.3],
+    [2800.1, 1000.3, 4000.4],
+  ] as const) {
+    const a = `wall partition thickness 200 { (${x},-${small}) arc (${x},${small}) radius ${small} cw arc (${x},-${small}) radius ${small} cw }`;
+    const b = `wall partition thickness 200 { (-${big},0) arc (${big},0) radius ${big} cw arc (-${big},0) radius ${big} cw }`;
+    // The two annuli share only a point. Each contributes both circumferences.
+    const faces = 4 * Math.PI * (big + small);
+    const net = Number((256 - (100 * faces) / 1e6).toFixed(2));
+    for (const [at, transform] of [
+      ["(0,0)", ""],
+      ["(33000000,33000000)", "rotate 90 mirror x"],
+    ] as const) {
+      for (const walls of [`${a}\n${b}`, `${b}\n${a}`]) {
+        const src = plan(`schedule rooms
+          component hall() {
+            room id=r at (-8000,-8000) size 16000x16000
+            ${walls}
+          }
+          place hall() as h at ${at} ${transform}`);
+        const facts = describe(src, { facts: ["quantities"], netFloorRings: true });
+        expect(facts.ok, src).toBe(true);
+        const q = facts.quantities!;
+        expect(facts.rooms[0]!.net_area_m2, src).toBe(net);
+        expect(facts.schedule![0]!.net_area_m2, src).toBe(net);
+        expect(facts.totals.net_floor_area_m2, src).toBe(net);
+        expect(q.rooms[0]!.perimeter_net_mm, src).toBe(Math.round(64000 + faces));
+        expect(q.rooms[0]!.net_floor_rings, src).toBeDefined();
+        expect(q.walls[0]!.length_face_mm, src).toBe(Math.round(faces));
+      }
+    }
+  }
 });
 
 it("measures a joint just short of tangency and a shallow crossing at an arc end", () => {

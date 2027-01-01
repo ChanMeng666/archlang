@@ -645,10 +645,11 @@ export function splitCurves(
       const a = curves[i]!;
       const b = curves[j]!;
       if (!boxesMeet(a.box, b.box, ON_MM)) continue;
-      // Every boundary walk needs the same perpendicular foot at a
-      // line-arc tangent. Otherwise two copies of one line can get
-      // zero and two cuts, or an entire circle can miss its only cut.
-      curveCrossings(a, b, splits[i]!, splits[j]!, arcMm, !!degrees || a.t !== b.t);
+      // Every boundary walk needs the same tangent cut, at the foot
+      // on a line or on the line of centres for two arcs. Otherwise
+      // rounding can leave the only contact at a piece's probe.
+      const net = !!degrees || a.t === "arc" || b.t === "arc";
+      curveCrossings(a, b, splits[i]!, splits[j]!, arcMm, net);
     }
   }
   return splits;
