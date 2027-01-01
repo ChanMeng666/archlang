@@ -483,7 +483,8 @@ function heldEntrance(ctx: LintContext, view: View, way: WayIn, min: number): He
   const door = way.doors.find(holds);
   const held = door && entranceBy?.get(door);
   const e = view.access.edges.find((x) => x.doorId === door);
-  if (!held || !e) return null;
+  // Where the leaf is what holds the walk, the door is named and not the piece beside it.
+  if (!held || !e || (way.gap ?? held.gap).width > way.width) return null;
   const { shapes } = held;
   // Where a wider gap leads nowhere, what stands beside the one the walk takes is what holds it.
   const gap = way.gap && way.gap.width < held.left ? way.gap : undefined;

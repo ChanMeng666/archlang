@@ -5,7 +5,8 @@
  * courtyard (`egress-walk.ts`). A region is shut unless
  *
  * - a door or cased opening with no room on either face (a gate in a garden wall) joins it to the outside,
- *   or to a region that is not shut. A gate with water before it on either face joins nothing (RM9.777). Two shut regions with a gate between them are one, under one key;
+ *   or to a region that is not shut. A gate with water before it on either face joins nothing (RM9.777). Only the
+ *   ground before the gate's middle is read, as `egress` reads it: water before one jamb alone closes nothing. Two shut regions with a gate between them are one, under one key;
  * - a stair, lift or escalator stands in it, in no room: it leads out, as on any closed ground (RM1.3e);
  * - it lies over a room's floor or a region walled in on a storey below: that is a roof or a well, which the
  *   building's walks read (`buildingGround`, `storey-walk.ts`). What lies on the body of a wall below is neither: a
