@@ -18,6 +18,7 @@
  * `E_STEP_LIMIT`, and the plan then resolves to no elements.
  */
 
+import { an } from "./article.js";
 import { doorwayJambs } from "./elements/curved-jambs.js";
 import { indexRoofWalls } from "./roof-ring.js";
 import type { ExprPoint, LevelNode, PlanNode, Point, RoomEdge } from "./ast.js";
@@ -673,7 +674,10 @@ export function resolveLevelsImpl(
   keepMeasures?: KeepMeasures,
   pluginChecks?: PluginChecks,
 ): PlanResolution {
-  const stampOf = (b: LevelNode): LevelStamp => ({ level: b.level, ...(b.name !== undefined ? { name: b.name } : {}) });
+  const stampOf = (b: LevelNode): LevelStamp => ({
+    level: b.level,
+    ...(b.name !== undefined ? { name: b.name, span: b.span } : {}),
+  });
   const shared: Diagnostic[] = [];
   const { stacked: rootStacked, spans: rootKeepSpans } = rootKeepsOf(ast, blocks.length, shared);
 
@@ -1369,7 +1373,7 @@ function unresolvedPlan(ast: PlanNode, extras: ResolveExtras): ResolvedPlan {
     north: ast.north,
     autoDims: ast.autoDims,
     ...(extras.level ? { level: extras.level.level } : {}),
-    ...(extras.level?.name !== undefined ? { levelName: extras.level.name } : {}),
+    ...(extras.level?.name !== undefined ? { levelName: extras.level.name, _levelSpan: extras.level.span } : {}),
     title: ast.title,
     accTitle: ast.accTitle,
     accDescr: ast.accDescr,
@@ -1581,7 +1585,7 @@ function resolveBody(
     const subject = ctx.id ? `${kind.charAt(0).toUpperCase()}${kind.slice(1)} "${ctx.id}"` : `\`${kind}\``;
     // Proof only, never the name-times-itself signal a size reads: a coordinate is as often a
     // plain function of a counter (`at (t*600, t*t)`, a parabola) as a length.
-    noteDimension(ctx, subject, `a coordinate of a \`${kind}\``, e, v, node.span);
+    noteDimension(ctx, subject, `a coordinate of ${an(`\`${kind}\``)}`, e, v, node.span);
   };
   const evalStr = (e: Expr): string => {
     const before = refusalHits;
@@ -3030,7 +3034,7 @@ function resolveBody(
     ...(fills ? { _zoneFills: fills } : {}),
     // Page identity for a multi-storey plan (absent otherwise → byte-identical IR).
     ...(extras.level ? { level: extras.level.level } : {}),
-    ...(extras.level?.name !== undefined ? { levelName: extras.level.name } : {}),
+    ...(extras.level?.name !== undefined ? { levelName: extras.level.name, _levelSpan: extras.level.span } : {}),
     title: ast.title,
     accTitle: ast.accTitle,
     accDescr: ast.accDescr,

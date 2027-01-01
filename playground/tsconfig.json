@@ -40,6 +40,8 @@
       // The keep measures' build entry, likewise (card RM9.627).
       "archlang/keep-measures-path": ["../src/keep-measures-path.ts"],
       "archlang/opening-measure": ["../src/opening-measure.ts"],
+      // The rule for cutting a name, likewise (card RM9.900).
+      "archlang/text-cuts": ["../src/text-cuts.ts"],
       // The describe door's build entry, likewise (card RM9.285).
       "archlang/describe-path": ["../src/describe-path.ts"],
       // The PDF door's build entry, likewise (backlog U.18).

@@ -376,6 +376,9 @@ export interface RRoom extends RBase {
   kind: "room";
   /** Face-to-face x and y spans in exact decimal millimetres, only for `dims auto rooms clear`. */
   _clearSize?: readonly [string, string];
+  /** The shape the analysis reads where the written lengths put an edge on a wall's face and the
+   *  rounded ones do not (`src/analyze/written-contacts.ts`). Never drawn, never printed. */
+  _contact?: { at: Point; size: { w: number; h: number }; poly?: Point[]; circle?: { c: Point; r: number } };
   /** `floor <pattern>`, read only by the drawing and the legend. Never reaches `describe()` or `lint()`. */
   floor?: FloorMaterial;
   /** `floor boards …`, read only by the drawing and the legend, as {@link RRoom.floor}. */
@@ -736,6 +739,9 @@ export interface RFurniture extends RBase {
     sidesAllow?: readonly RClearAllow[];
     leftAllow?: readonly RClearAllow[];
     rightAllow?: readonly RClearAllow[];
+    /** `clear corners`; only beside `front` and a side. */
+    corners?: true;
+    cornersAllow?: readonly RClearAllow[];
   };
   /** The author wrote this piece's `id=` (set only then). Read by lint's seat hint. Internal. */
   _idAuthored?: true;
@@ -1357,6 +1363,8 @@ export interface ResolvedPlan {
   level?: number;
   /** The storey's name (`level 1 "Ground floor"`), when one was given. */
   levelName?: string;
+  /** The `level` statement a {@link levelName} is written in, for a report on it. */
+  _levelSpan?: Span | undefined;
   /**
    * The `zone` blocks this plan declares, in first-declaration order — the wing/department
    * grouping. Absent when the plan declares none, so an existing IR (and therefore

@@ -27,7 +27,7 @@
  * the candidate search across storeys, including polygon cuts in room probes.
  */
 
-import { resolvePlan } from "./resolve-full.js";
+import { resolutionAsWritten, resolvePlan } from "./resolve-full.js";
 import { wallPhraseOf } from "./wall-ref.js";
 import {
   connectorConnection,
@@ -497,7 +497,7 @@ function compileTrial(source: string, opts: SuggestOptions) {
       resolution = { ...resolved, plan };
     }),
   );
-  return { result, resolution };
+  return { result, resolution: resolution && resolutionAsWritten(source, resolution, opts) };
 }
 
 /** A level and owner distinguish e.g. two obstructed doors on different floors. */
@@ -856,7 +856,8 @@ function suggestStorey(
   insertAt?: number,
 ): void {
   const add = (s: RawSuggestion) => offer(s, level, insertAt);
-  const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
+  // An edge read on a wall's face takes its openings there (`RRoom._contact`).
+  const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room").map((r) => ({ ...r, ...r._contact }));
   // Every candidate this module composes is derived from a room's four RECTANGLE edges
   // (`edgesOf`) — where on that side a door or window could go. A polygon room has no
   // such sides, so it contributes no candidates: `suggest` is advisory, and offering an

@@ -31,6 +31,7 @@
  * does not carry the tables (card RM9.598, `src/compile-path.ts`). `hasColumnBox` is in `plugin-shape.ts`.
  */
 
+import { an } from "./article.js";
 import { COMPASS_DIRECTIONS, FENCE_STYLES, OUTDOOR_KINDS, ROUTE_KINDS, VERTICAL_DIRS } from "./ast.js";
 import { DOOR_ENUMS } from "./grammar/tokens.js";
 import { KNOWN_MATERIALS } from "./hatches.js";
@@ -317,7 +318,7 @@ export function pluginShapeMessage(kind: string, gaps: readonly ShapeGap[]): str
   const each = gaps.map((g) => `\`${g.field}\` (${g.wants})`);
   const list = each.length === 1 ? each[0]! : `${each.slice(0, -1).join(", ")} and ${each[each.length - 1]!}`;
   const verb = each.length === 1 ? "is" : "are";
-  return `A plugin resolved this statement to a \`${kind}\` without the fields the core reads for one: ${list} ${verb} missing or hold${each.length === 1 ? "s" : ""} the wrong kind of value. The element is left out of the plan`;
+  return `A plugin resolved this statement to ${an(`\`${kind}\``)} without the fields the core reads for one: ${list} ${verb} missing or hold${each.length === 1 ? "s" : ""} the wrong kind of value. The element is left out of the plan`;
 }
 
 /** `el` as the core may write on it: a frozen plugin element that `e` gives a field to is copied
@@ -384,6 +385,23 @@ interface Resolution {
   planId(e: Entry): string;
   report(d: Diagnostic): Diagnostic;
   activate(e: Entry | undefined): void;
+}
+
+/** What each of these kinds is drawn by, which its resolver passes on unread. Only what cannot be drawn
+ *  is refused: a stair's `dir` that is no word of the grammar is drawn as it is written. */
+const DRAWN_BY: Partial<Record<string, readonly [field: string, usable: (v: unknown) => boolean]>> = {
+  stair: ["dir", (v) => typeof v === "string"],
+  escalator: ["dir", (v) => typeof v === "string"],
+  outdoor: ["surface", (v) => OUTDOOR_KINDS.includes(v as never)],
+  section: ["name", (v) => typeof v === "string"],
+  route: ["points", (v) => Array.isArray(v) && !v.includes(undefined)],
+  fence: ["points", (v) => Array.isArray(v) && !v.includes(undefined)],
+};
+
+/** The field the drawing of `s` is made by, where `s` holds nothing usable there. */
+export function undrawable(s: { kind: string }): string | undefined {
+  const [field, usable] = DRAWN_BY[s.kind] ?? [];
+  return field && !usable!((s as Record<string, unknown>)[field]) ? field : undefined;
 }
 
 /** The plugin hooks of one resolution. All storeys and calls keep separate reports. */
@@ -547,6 +565,10 @@ function forPlan({ registry, dropped, refusedIds, quietIds, planId, report, acti
     kids: readonly ResolvedElement[],
     poisoned: Set<ResolvedElement>,
   ): boolean {
+    // A built-in statement a plugin built without what its drawing is made by: the plan cannot be
+    // drawn, and `withPluginInput` (`src/plugin-input.ts`) says so at the statement.
+    const field = isPluginStatement(e.node) && !pluginDefOf(registry, e.node.kind) ? undrawable(e.node) : undefined;
+    if (field) throw new TypeError(`no ${field}`);
     if (def?.yieldsElements && def.yieldsElements !== BUILTIN_REGISTRY.byKind.get(el.kind)?.yieldsElements) {
       const saved = currentStepSite();
       stepSite(e.node.span, e.file, e.frame);

@@ -5,7 +5,7 @@
  */
 
 import { titleBlockMetrics } from "./chrome-layout.js";
-import { cellCount, clusterCut, EM_PER_CHAR, fitEnd, inkWidth } from "./text-metrics.js";
+import { cellCount, clusterCut, EM_PER_CHAR, fitEnd, inkEnd, inkWidth } from "./text-metrics.js";
 
 /**
  * The width a title-block VALUE is judged at, at font size `fs`: the shared estimate, with a CJK
@@ -13,22 +13,34 @@ import { cellCount, clusterCut, EM_PER_CHAR, fitEnd, inkWidth } from "./text-met
  */
 export const titleValueWidth = (value: string, fs: number): number => cellCount(value) * fs * EM_PER_CHAR;
 
-/** The safe prefix the overflow hint recommends, in the same units as the source. */
+/** The safe prefix the overflow hint recommends, in the same units as the source: what both tests of
+ *  {@link titleValueFits} hold. */
 export function titleValueEnd(value: string): number {
   const { w, fs, pad } = titleBlockMetrics(1);
-  return clusterCut(value, fitEnd(value, 0, (w - 2 * pad) / (fs * EM_PER_CHAR)));
+  return Math.min(
+    clusterCut(value, fitEnd(value, 0, (w - 2 * pad) / (fs * EM_PER_CHAR))),
+    inkEnd(value, (w - pad) / fs),
+  );
 }
 
 /**
  * Does a title-block VALUE fit its row, as `W_TITLE_OVERFLOW` judges it: its estimated width
- * ({@link titleValueWidth}) at the value's size, against the row between the two side pads.
+ * ({@link titleValueWidth}) at the value's size, against the row between the two side pads, and the
+ * width it draws ({@link titleValueOutside}) against the block's frame, which a run of capitals the
+ * estimate passes can still leave.
  * Both scale with the drawing, so it is read at a reference dimension of 1 and holds on every
  * sheet. The rule asks this, and so does `finish` before it writes a title (`src/finish.ts`), so
  * the two can never disagree about how long a value may be.
  */
 export function titleValueFits(value: string): boolean {
   const { w, fs, pad } = titleBlockMetrics(1);
-  return !(titleValueWidth(value, fs) > w - 2 * pad);
+  return !(titleValueWidth(value, fs) > w - 2 * pad || titleValueOutside(value));
+}
+
+/** Does a title-block VALUE, right-aligned at the right pad, start left of the block's frame? */
+export function titleValueOutside(value: string): boolean {
+  const { w, fs, pad } = titleBlockMetrics(1);
+  return titleValueWidth(value, fs) > w - pad || inkEnd(value, (w - pad) / fs) < value.length;
 }
 
 /**

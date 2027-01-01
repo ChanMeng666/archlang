@@ -1059,14 +1059,12 @@ number per storey (`W01` on each level); a set-unique numbering is an owner call
 
 - N.4 · `fmt` round-trips `project`/`drawn_by`/`date` wrongly for a control character — done by #872 → archived (lab)
 
-### N.6 · Wide glyphs overrun the NOTES column — `todo`
+### N.6 · Letters the width tables do not hold — `todo`
 
-Chinese, Japanese and Korean lines wrap at the width they draw since card RM9.556 (`fitEnd`,
-`src/text-metrics.ts`). What is left is Latin: a line of 57 capital `W` still counts 0.62 em each and
-runs past the table's right rule; the page does not grow. The same estimate leaves a long Latin room
-name uncut in the ROOM SCHEDULE, where it runs into AREA. And a floor row of the LEGEND measures the
-plan's word for the material but not a Latin word for `floor`, so that word can pass the column. Fixing
-any of them moves sheets in Latin letters.
+Card RM9.714 cuts, wraps or holds the sheet tables' text by the ink of its letters (`inkWidth`,
+`src/text-metrics.ts`), Latin included. What is left: a Latin room name in the ROOM SCHEDULE may still
+run over its column rule into the empty half of AREA, and a letter outside the two width tables, such as
+the Cyrillic `Ш`, still counts 0.62 em.
 
 ### N.7 · Sheet tables at extreme sizes — `declared`
 
@@ -3106,8 +3104,12 @@ fault is the second kitchen; the taste budget margin is down to 1,002× (see 3.2
 ### SR.41 · RM9.37 residue (#1078) — `todo`
 
 Witness lines and the stretched page on skewed facades; the rotation step at 0°; curved sides read to the centreline
-bulge; probe-path undercounts on orthogonal plans; the SVG/PDF chrome fallback differs from stored chrome on 27 plans;
+bulge; the SVG/PDF chrome fallback differs from stored chrome on 27 plans;
 the near-axis trimmed mitre up to 1.25 mm; a single leaning wall reads h·tanθ short.
+
+~~The midpoint probe misses shallow steps in axis-aligned walls when the room outline follows
+the step~~ (fixed in RM9.706). The overall dimension can still fall short at a shallow projection
+with no room extending into it or at a shallow step in a sloping wall.
 
 ### SR.42 · BND.1 residue (#1081) — `todo`
 

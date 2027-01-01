@@ -19,7 +19,7 @@ import { resolvePlan } from "./resolve-full.js";
 import { AUTO_DIMS_MODES, CLEAR_ZONES, SCHEDULE_SUBJECTS, type PlanNode, type Statement } from "./ast.js";
 import { ALLOW_KINDS } from "./allow-kinds.js";
 import { type Diagnostic, type FixEdit, sourceLineBreak, type Span } from "./diagnostics.js";
-import { type Expr, exprContinuations, exprSpan } from "./expr.js";
+import { type Expr, exprContinuations, exprSpan, StepLimitSignal, withStepMeter } from "./expr.js";
 import type { ParamDoc, Registry } from "./registry.js";
 import { BUILTIN_REGISTRY } from "./element-docs.js";
 import { pluginDefOf } from "./registry.js";
@@ -155,6 +155,8 @@ interface Analysis extends Names {
    *  an edit must never reach). A rename whose name is written in it, beyond the uses found there,
    *  is refused (AF27). */
   opaque: Span[];
+  /** The ids plugin statements declare they read (`reads().ids`), each with the first one's kind. */
+  declared: Map<string, string>;
 }
 
 /** Whether every span in `e`, a checked plugin expression (`statementReads`), lies in `sp`,
@@ -174,6 +176,20 @@ const within = (e: Expr, sp: Span, source: string): boolean => {
     exprChildren(e).every((c) => within(c, sp, source))
   );
 };
+
+/** Whether the names a plugin's statement binds or uses stand at the tokens `resolveNames` takes them
+ *  from: an edit at any other would rewrite other text. */
+function namesWritten(s: Statement, tokens: Token[]): boolean {
+  if (s.kind !== "let" && s.kind !== "for" && s.kind !== "assign" && s.kind !== "instance" && s.kind !== "place")
+    return true;
+  const at = s.span ? tokenFrom(tokens, s.span.start) : 0;
+  const is = (i: number, name: string) => tokens[i]?.value === name;
+  if (s.kind === "assign" || s.kind === "instance") return is(at, s.name);
+  return (
+    is(at + 1, s.kind === "for" ? s.varName : s.name) &&
+    (s.kind !== "let" || s.value.t !== "fnlit" || s.value.params.every((p, i) => is(at + 3 + 2 * i, p)))
+  );
+}
 
 /** The errors that leave their statement in the tree, so every name of it is read. */
 const KEPT_WITH_ERROR = new Set(["E_LEVEL_MIX", "E_LEVEL_DUP", "E_CLEAR_SCOPE"]);
@@ -216,23 +232,67 @@ function analyze(source: string, registry: Registry, cursor?: Span, tokens = lex
   const { plan, diagnostics } = parseForEditor(source, registry);
   if (!plan) return undefined;
   const ids = new Set<unknown>();
-  eachStatement(plan, (s) => ids.add((s as { id?: unknown }).id));
-  // Input validation applies to both built-in and declared reads of plugin statements.
-  // An opaque statement's span is refused by `rename`.
-  const plugged = new Map<Statement, readonly Expr[]>();
-  const opaque = dropped(source, tokens, diagnostics);
   eachStatement(plan, (s, pluginSpan) => {
-    const sp = pluginSpan ?? s.span;
-    if (s.kind === "error" && sp) opaque.push(sp);
-    const p = pluginDefOf(registry, s.kind);
-    if (!p && !pluginSpan) return;
-    const r = statementReads(s, p);
-    const ok = r && sp && !r.ids.some((id) => !ids.has(id)) && r.exprs.every((e) => within(e, sp, source));
-    plugged.set(s, ok ? r.exprs : []);
-    if (!ok && sp) opaque.push(sp);
+    try {
+      ids.add((s as { id?: unknown }).id);
+    } catch (e) {
+      if (!pluginSpan) throw e;
+    }
   });
-  const exprsOf = (s: Statement): readonly Expr[] => plugged.get(s) ?? statementExprs(s);
-  return { plan, tokens, opaque, ...resolveNames(plan, tokens, exprsOf, isBuiltin, cursor) };
+  // Input validation applies to both built-in and declared reads of plugin statements.
+  // An opaque statement's span is refused by `rename`. One that fails it (`null`) is not read at
+  // all, the names it binds included.
+  const plugged = new Map<Statement, readonly Expr[] | null>();
+  const declared = new Map<string, string>();
+  const opaque = dropped(source, tokens, diagnostics);
+  // One step budget for the request, not one per statement: past it the rest is opaque.
+  let spent: StepLimitSignal | undefined;
+  withStepMeter(0, () =>
+    eachStatement(plan, (s, pluginSpan) => {
+      const sp = pluginSpan ?? s.span;
+      if (s.kind === "error" && sp) opaque.push(sp);
+      const p = pluginDefOf(registry, s.kind);
+      if (!p && !pluginSpan) return;
+      let read: readonly Expr[] | null = null;
+      let ok = false;
+      try {
+        if (spent) throw spent;
+        const r = statementReads(s, p);
+        if (p) for (const id of r?.ids ?? []) if (!declared.has(id)) declared.set(id, s.kind);
+        if (r !== null && namesWritten(s, tokens)) {
+          ok = !!r && !!sp && !r.ids.some((id) => !ids.has(id)) && r.exprs.every((e) => within(e, sp, source));
+          read = ok ? r!.exprs : [];
+        }
+      } catch (e) {
+        // The budget ran out, and no later statement is asked, or a span threw.
+        if (e instanceof StepLimitSignal) spent = e;
+      }
+      plugged.set(s, read);
+      if (!ok && sp) opaque.push(sp);
+    }),
+  );
+  const names = () =>
+    resolveNames(
+      plan,
+      tokens,
+      (s) => {
+        const read = plugged.get(s);
+        return read === undefined ? statementExprs(s) : read;
+      },
+      isBuiltin,
+      cursor,
+    );
+  try {
+    return { plan, tokens, opaque, declared, ...names() };
+  } catch (e) {
+    if (plugged.size === 0) throw e;
+    // A plugin's value that passed and then threw when it was read again: read none of them.
+    for (const s of plugged.keys()) plugged.set(s, null);
+    eachStatement(plan, (s, sp) => {
+      if (plugged.has(s) && (sp ?? s.span)) opaque.push((sp ?? s.span)!);
+    });
+    return { plan, tokens, opaque, declared, ...names() };
+  }
 }
 
 /** The name written at `offset` and what it means: an id, a label or a keyword spelt like a
@@ -580,7 +640,7 @@ function allowItems(
   const { plan } = parseForEditor(probe, registry);
   const stmt = plan && nodeAt(plan, kw.start).stmt;
   if (stmt?.kind !== "furniture" || !stmt.clear) return;
-  for (const zone of CLEAR_ZONES) {
+  for (const zone of [...CLEAR_ZONES, "corners"] as const) {
     const list = stmt.clear[`${zone}Allow`];
     if (!list?.some((a) => a.span.start === kw.start)) continue;
     const used = new Set<string>();
@@ -590,6 +650,45 @@ function allowItems(
     }
     return { items: fixtureCategoryItems(used, beforeWithin), beforeWithin };
   }
+}
+
+/** What each word after a furniture `clear` asks to keep free. */
+const CLEAR_DOCS = {
+  front: "A depth in mm in front: `clear front 750`.",
+  sides: "A depth in mm at each side: `clear sides 750`.",
+  left: "A depth in mm on the piece's own left: `clear left 750`.",
+  right: "A depth in mm on the piece's own right: `clear right 750`.",
+  corners: "Where `front` meets each side written. It takes no depth of its own.",
+} as const;
+
+/** The words that may follow a furniture's `clear`, less those the statement has. A word that parses stands in for
+ *  the unfinished one, so a binding `clear` or a room's `clear` opens no slot. */
+function clearItems(
+  source: string,
+  tokens: Token[],
+  anchor: number,
+  offset: number,
+  registry: Registry,
+): CompletionItem[] | undefined {
+  const kw = tokens[anchor];
+  const next = tokens[anchor + 1];
+  if (!kw || !isIdentTok(kw, "clear") || next?.type === "equals" || next?.type === "lparen") return;
+  if (/[\r\n]/.test(source.slice(kw.end, offset))) return;
+  const rest = source.slice(next?.type === "ident" && inTok(next, offset) ? next.end : offset);
+  const word = /^[ \t]*[\d(]/.test(rest) ? "front" : "corners";
+  const { plan } = parseForEditor(`${source.slice(0, kw.end)} ${word} ${rest}`, registry);
+  const stmt = plan && nodeAt(plan, kw.start).stmt;
+  const c = stmt?.kind === "furniture" ? stmt.clear : undefined;
+  const mine = (span: Span | undefined): boolean => span?.start === kw.start;
+  if (!c || !(mine(c.dupSpan) || mine(c.corners?.span) || mine(c.frontSpan))) return;
+  const has = (w: keyof typeof CLEAR_DOCS): boolean =>
+    w === "corners" ? c.corners !== undefined && !mine(c.corners.span) : c[w] !== undefined && !mine(c[`${w}Span`]);
+  return ([...CLEAR_ZONES, "corners"] as const)
+    .filter(
+      (w) =>
+        !has(w) && !(w === "sides" ? has("left") || has("right") : w !== "front" && w !== "corners" && has("sides")),
+    )
+    .map((label) => ({ label, kind: "enum", doc: CLEAR_DOCS[label] }));
 }
 
 /**
@@ -1083,6 +1182,7 @@ function textAt(tokens: Token[], offset: number): "text" | "expr" | null {
  * {@link referenceItems}).
  *
  * A zone header offers `fill` with a quoted colour after the id or label.
+ * A furniture's `clear` offers the zones it has not written yet.
  * A schedule subject offers its optional modifier alongside the next statement. In a `furniture` or `allow` slot it
  * returns the fixture vocabulary and nothing else (see {@link furniturePrefixes}), and in a
  * block `stair` its two pieces, or inside a piece the words of an expression, and no statement
@@ -1120,6 +1220,8 @@ export function completion(
   const scope = typeof place === "object" ? place : null;
   const isSchedule = (i: number) => isIdentTok(tokens[i], "schedule") && tokens[i - 1]?.type !== "equals";
   if (!text) {
+    const clear = clearItems(source, tokens, anchor, offset, registry);
+    if (clear) return clear;
     const fill = zoneFillItem(source, tokens, anchor, offset, registry, scope?.open);
     if (fill) return [fill];
     if (isSchedule(anchor)) return SCHEDULE_SUBJECTS.map((label) => ({ label, kind: "keyword" }));
@@ -1273,7 +1375,7 @@ export function renameOutcome(
     const id = renameId(source, offset, newName, registry);
     if (id && "edits" in id) {
       const old = source.slice(id.edits[0]!.span.start, id.edits[0]!.span.end);
-      const why = pluginHolds(a, source, registry, old) ?? pluginHolds(a, source, registry, newName);
+      const why = pluginHolds(a, source, old) ?? pluginHolds(a, source, newName);
       if (why !== undefined) return { refused: why };
     }
     if (id) return id;
@@ -1326,12 +1428,8 @@ function* wordStarts(text: string, name: string, unicode = false): Generator<num
  * text whose names are not all known ({@link Analysis.opaque}: a plugin statement whose references
  * are unknown, AF27, and what the parser refused or read past).
  */
-function pluginHolds(a: Analysis, source: string, registry: Registry, name: string): string | undefined {
-  let declared: string | undefined;
-  eachStatement(a.plan, (s) => {
-    const p = pluginDefOf(registry, s.kind);
-    if (p && declared === undefined && statementReads(s, p)?.ids.includes(name)) declared = s.kind;
-  });
+function pluginHolds(a: Analysis, source: string, name: string): string | undefined {
+  const declared = a.declared.get(name);
   if (declared !== undefined)
     return `the plugin statement \`${declared}\` reads the id "${name}", and where it writes it is not known`;
   return a.opaque.some((sp) => !wordStarts(source.slice(sp.start, sp.end), name, true).next().done)
@@ -1507,7 +1605,14 @@ export interface RefactorAction {
  * `reroll` takes them. `[]` on a plan that fails to parse or carries any error.
  */
 export function refactorActions(source: string, range: Span, opts: RerollOptions = {}): RefactorAction[] {
-  return rerollInRange(source, range, opts).map((s) => ({
+  let found: ReturnType<typeof rerollInRange> = [];
+  try {
+    found = rerollInRange(source, range, opts);
+  } catch (e) {
+    // A plugin that throws while the plan is compiled leaves nothing to offer.
+    if (!opts.plugins?.length) throw e;
+  }
+  return found.map((s) => ({
     title: `Re-roll ${s.count} statements into a \`for\` loop`,
     kind: "refactor.rewrite",
     edits: [{ span: s.span, newText: s.replacement }],

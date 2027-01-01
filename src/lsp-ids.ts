@@ -26,6 +26,7 @@
  * (`idDeclsOf`); a rename adds one pass over the tokens and the expressions.
  */
 
+import { an } from "./article.js";
 import type { AttachPos, PlanNode, Statement } from "./ast.js";
 import { jambProbes } from "./opening-relation.js";
 import { classifyLabelUses } from "./vocabulary.js";
@@ -40,6 +41,7 @@ import { echoName, writtenLabel } from "./element-name.js";
 import type { RRoom } from "./ir.js";
 import { type Comment, lex } from "./lexer.js";
 import { isLexWord } from "./lex-word.js";
+import { statementReads } from "./cursor-reads.js";
 import { eachExpr, eachStatement, statementBodies } from "./cursor-walk.js";
 import { resolveParsed } from "./resolve-plan.js";
 import { resolveAllUnmemoised } from "./resolve-full.js";
@@ -119,7 +121,17 @@ function idIndex(source: string, registry: Registry): IdIndex | undefined {
   return index;
 }
 
+/** A plugin that throws while the plan is resolved leaves no index: no id is navigated or renamed. */
 function buildIndex(source: string, registry: Registry): IdIndex | undefined {
+  try {
+    return indexOf(source, registry);
+  } catch (e) {
+    if (registry === BUILTIN_REGISTRY) throw e;
+    return undefined;
+  }
+}
+
+function indexOf(source: string, registry: Registry): IdIndex | undefined {
   const parsed = registry === BUILTIN_REGISTRY ? parse(source) : parse(source, registry);
   const plan = parsed.plan;
   if (!plan) return undefined;
@@ -145,6 +157,9 @@ function buildIndex(source: string, registry: Registry): IdIndex | undefined {
       const pos = (s.attach ?? ("between" in s ? s.between : undefined))?.pos;
       if (pos?.kind === "from" && pos.jamb?.opening) hasAnchor = true;
     }
+    // `on center.top at center`: the placement is read through its whole span, and the position
+    // words there can spell the room's name. Only the edge token names it (RM9.712).
+    if ("attach" in s && s.attach?.span && s.attach.wallSpan) edges.set(s.attach.span.start, s.attach.wallSpan);
     if (s.kind !== "furniture" || !s.againstEdge) return;
     const edge = refSpanOf(s, "againstEdge");
     if (edge) edges.set(s.againstEdge.span.start, edge);
@@ -310,7 +325,8 @@ export function eachIdName(plan: PlanNode, visit: (n: IdName) => void): void {
   eachStatement(plan, (s) => {
     const span = idSpanOf(s);
     if (span) visit({ span, kind: s.kind, node: s, statement: s });
-    if (s.kind === "strip")
+    // A plugin's strip that fails its check has no rooms to read.
+    if (s.kind === "strip" && statementReads(s))
       for (const r of s.rooms) {
         const sp = idSpanOf(r);
         if (sp) visit({ span: sp, kind: "room", node: r, statement: s });
@@ -433,7 +449,9 @@ export function renameId(
     const named = idNameAt(index.plan, offset);
     if (!named) return undefined;
     if (!RENAMED_KINDS.includes(named.kind))
-      return { refused: `only a room's or a wall's id can be renamed, and this is the id of a \`${named.kind}\`` };
+      return {
+        refused: `only the id of a room, of a wall or of an opening that another is measured from can be renamed, and this is the id of ${an(`\`${named.kind}\``)}`,
+      };
     const sp = named.statement.span;
     if (index.plan.imports.length === 0 && sp && !index.reached.some((r) => r.has(sp.start)))
       return {
@@ -517,7 +535,7 @@ export function renameId(
     return { start, end: start + (s.end - s.start) + (edited.has(key(s)) ? delta : 0) };
   };
   const after = buildIndex(renamed, registry);
-  if (!after) return { refused: `the plan would no longer parse with "${newName}"` };
+  if (!after) return { refused: `the plan could no longer be read with "${newName}"` };
   const fresh = errorsOf(after.diagnostics);
   if (fresh.length > 0) return { refused: `"${newName}" cannot be used here: ${fresh[0]!.message}` };
   if (

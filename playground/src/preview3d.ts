@@ -148,6 +148,11 @@ export interface Preview3d {
   show: (source: string, level: number | null, drawn?: Drawn) => void;
   /** The plan or the storey changed while the tab is open: rebuild and go on from the current t. */
   update: (source: string, level: number | null, drawn?: Drawn) => void;
+  /**
+   * Part of what `source` needs did not load, so `show` could not draw it: the plan from before leaves the stage,
+   * which says `text` instead. The next `show` tries again. Nothing changes when this very view is on the stage.
+   */
+  failed: (source: string, level: number | null, text: string) => void;
   /** The tab was closed: playback stops (no frames are drawn while hidden). */
   hide: () => void;
   /**
@@ -574,6 +579,7 @@ export function mountPreview3d(
     parkedTurn = undefined;
     play?.();
     turn?.();
+    walk.back();
   };
 
   const stop = () => {
@@ -863,6 +869,7 @@ export function mountPreview3d(
     window.__preview3dGl = gl;
     if (gl) watchContext(gl, next);
     clearLost();
+    walk.back();
     host.dataset.view = view;
     top.hidden = false;
     scrub.hidden = false;
@@ -1051,6 +1058,11 @@ export function mountPreview3d(
       if (!build(source, level, key, drawn, sameStorey || walk.active ? handle?.view?.state() : undefined)) return;
       if (wasPlaying) playFrom(t);
       else drawAt(t);
+    },
+    failed(source, level, text) {
+      if (built === keyOf(source, level)) return;
+      built = undefined;
+      refuse(text);
     },
     hide() {
       present.hide();
