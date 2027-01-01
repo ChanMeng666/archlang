@@ -137,6 +137,20 @@ ${opening} on p at center width 1200`);
 
   it.each([
     "Enclosed porch",
+    "Glazed porch",
+    "Closed balcony2",
+    "Enclosed veranda",
+    "Closed loggia",
+    "Enclosed deck",
+    "封闭露台",
+    "室内庭院",
+    "室内天井",
+    "室内阳台",
+    "封阳台",
+    "室内 采光井",
+    "室内 南阳台1",
+    "封闭 阳台二",
+    "采光井门厅",
     "closed Porch2",
     "Closed porch",
     "indoor balcony",
@@ -170,14 +184,41 @@ ${opening} on p at center width 1200`);
     expect(criterion(court("window", side(name)), "R12").score).toBe(0);
   });
 
-  it.each(["court1", "porch2", "light_well2", "Lightwell", "阳台1", "南阳台", "主卧阳台", "北露台12", "内庭院2"])(
-    "recognises daylight from the label %s",
+  it.each(["Enclosed terrace", "Indoor balcony", "Indoor pool"])(
+    "keeps glazing towards %s out of the bedroom window minimum and both scores",
     (name) => {
       const src = court(pane, side(name));
-      expect(lint(src).map((d) => d.code)).not.toContain("W_BEDROOM_NO_WINDOW");
-      expect(criterion(court("window", side(name)), "R12").score).toBe(0.5);
+      expect(lint(src).map((d) => d.code)).toContain("W_BEDROOM_NO_WINDOW");
+      expect(asked(src, { min: 1 }).violations.map((v) => v.code)).toContain("E_INTENT_NO_WINDOW");
+      const { criteria } = taste(src);
+      expect(criteria.find((c) => c.id === "R7")?.score).toBe(0);
+      expect(criteria.find((c) => c.id === "R12")?.score).toBe(0);
     },
   );
+
+  it.each([
+    "court1",
+    "porch2",
+    "light_well2",
+    "Lightwell",
+    "阳台1",
+    "南阳台",
+    "主卧阳台",
+    "北露台12",
+    "内庭院2",
+    "Enclosed courtyard",
+    "Enclosed garden",
+    "Enclosed yard",
+    "Closed yard",
+    "封闭庭院",
+    "2号阳台",
+    "阳台二",
+    "采光井",
+  ])("recognises daylight from the label %s", (name) => {
+    const src = court(pane, side(name));
+    expect(lint(src).map((d) => d.code)).not.toContain("W_BEDROOM_NO_WINDOW");
+    expect(criterion(court("window", side(name)), "R12").score).toBe(0.5);
+  });
 
   it.each(["court1", "porch2", "light_well2", "Lightwell"])("reads %s as a fallback id", (name) => {
     const byId = court(pane, `room id=${name} at (4000,0) size 2000x3000 label ""`);

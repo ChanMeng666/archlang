@@ -3572,14 +3572,20 @@ are open to the sky, the door lights each room that a window there would serve.
 Both rooms can receive daylight for R7. The shared pane counts once for R12.
 
 If you draw the court as a room, leave out `uses` and give it an outdoor name.
-The daylight checks read
-the end of the label, or the id if the label is absent or empty. They recognise
-`Courtyard`, `Terrace`, `Balcony`, `Court`, `Porch`, `Light well`, `Lightwell`, `天井`,
-`庭院`, `阳台` and `露台`, among others. A number can follow with or without a space,
-as in `Court 1`, `porch2` and `阳台1`. Chinese names can include a prefix, as in
-`南阳台` or `主卧阳台`.
+The daylight checks read the end of the label, or the id if the label is absent
+or empty. They recognise `Courtyard`, `Terrace`, `Balcony`, `Court`, `Porch`,
+`Light well`, `Lightwell`, `天井`, `采光井`, `庭院`, `阳台` and `露台`, among others.
+A number can follow with or without a space, as in `Court 1`, `porch2` and `阳台1`.
+Balcony names can also include a prefix or a number, as in `南阳台`, `主卧阳台`,
+`2号阳台` and `阳台二`.
 
-`Enclosed porch`, `Food court`, `Squash court`, `封闭阳台`, `Courtney`, `阳台门厅` and a
+Walls around a courtyard, garden or yard can leave it open to the sky.
+`Enclosed courtyard` still admits daylight. The words `enclosed`, `closed` and
+`封闭` indicate an indoor space only with `porch`, `balcony`, `terrace`, `veranda`,
+`loggia`, `deck`, `阳台` or `露台`. The words `indoor` and `室内` apply to every name,
+including `Indoor pool` and `室内天井`.
+
+`Glazed porch`, `封阳台`, `Food court`, `Squash court`, `Courtney`, `阳台门厅` and a
 winter garden count as indoors. To state a room's use explicitly, write a clause
 such as `uses entry` for an enclosed porch.
 
