@@ -99,6 +99,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Messages now say `a` or `an` to suit the word that follows: `an exterior wall leaves 50 mm`,
   `An opening has no clear span`, `an 800 mm window`, `A urinal`. Only the wording changes: codes,
   positions and fixes stay as they were.
+- **Behaviour change.** `W_STAIR_NO_VOID` now warns when a floor covers an escalator without an
+  opening across the run. Existing plans can gain a warning and fail `lint --strict`. On a storey
+  the escalator passes, if the heights of the storeys it climbs are written, the check reads only the
+  part of the run where an incline of at most 35° can meet the floor, with landings of any length. A
+  run too short for a landing at 35° is read at one line, the floor's share of the rise. On the
+  reported storey, you can draw a `void` over the full length and width of the run. To keep
+  the warning, put `expect W_STAIR_NO_VOID` with a reason on the `escalator` that receives it.
+  The `W_NO_ENTRANCE` hint for an escalator tells you which stops to align when changing direction,
+  including a mirrored or rotated component.
 
 ### Added
 

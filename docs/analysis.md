@@ -2915,17 +2915,25 @@ A gallery that ends at the upper landing needs no hole. When the lower arrow poi
 the upper one up, neither stop draws the climb toward the other. Both possible footprints must
 be covered for a warning.
 
-On a storey between stops, the warning points to the lower stop. The check uses the floor's
-share of the rise only if every storey from the lower stop through the one just below the upper
-stop has a written height. For example, a floor halfway up the rise crosses the run at its
-midpoint. If any of those heights is missing, the check requires a strip of floor along the
-entire run, as at the upper stop. A window sill or a door head cannot supply a storey height.
+On a storey between stops, the warning points to the lower stop. If every storey from the lower
+stop through the one just below the upper stop has a written height, the check reads only the part
+of the run where the incline can meet the floor. It allows landings of any length and an incline
+of at most 35°, the steepest that GB 16899-2011 permits. For example, a 15400 mm run that climbs
+6000 mm meets a floor 4500 mm up somewhere between 6427 mm and 13258 mm from its foot. The warning
+needs a strip of floor over that whole part, with no `void` in it. A run too short for any landing
+at 35° is read at one line, the floor's share of the rise. If any of those heights is missing, the
+check requires a strip of floor along the entire run, as at the upper stop. A window sill or a door
+head cannot supply a storey height.
 
-The rectangle can include level landings, as in the ferry terminal. Their lengths are unknown.
-Where the check reads the whole run, even a full-width `void` just at the foot can hide a covered
-incline. For example, on a run at `(1500,1500) size 1000x4000`, a `void at (1500,5400) size 1000x500`
-can silence the warning. Check that the opening actually covers the incline. The rule sets no
-escalator pitch or headroom limit.
+The rectangle can include level landings, as in the ferry terminal. Their lengths are unknown, so
+some covered inclines get no warning. Where the check reads the whole run, a full-width opening just
+at the foot is enough to silence it. For example, a run at `(1500,1500) size 1000x4000` has its foot
+at the bottom. A `void at (1500,5400) size 1000x500` silences the warning, and so does an upper floor
+that stops at y = 5000 and leaves only the last 500 mm open. Check that the opening
+actually covers the incline.
+
+No rule checks an escalator's pitch or headroom. The headroom depends on where the incline starts
+and how thick the floor is, and the plan gives neither.
 
 `W_STAIR_PAST_ROOF` fires when a stair that arrives on the storey, or the `void` over it, goes more than
 1 mm past that same line: one finding for the stair and its void, which says how far past, and no fix. Otherwise `W_STAIR_HEADROOM_LOW`
