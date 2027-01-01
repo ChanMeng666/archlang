@@ -16,7 +16,8 @@
  */
 
 import { resolvePlan } from "./resolve-full.js";
-import { AUTO_DIMS_MODES, SCHEDULE_SUBJECTS, type PlanNode, type Statement } from "./ast.js";
+import { AUTO_DIMS_MODES, CLEAR_ZONES, SCHEDULE_SUBJECTS, type PlanNode, type Statement } from "./ast.js";
+import { ALLOW_KINDS } from "./allow-kinds.js";
 import { type Diagnostic, type FixEdit, sourceLineBreak, type Span } from "./diagnostics.js";
 import { type Expr, exprContinuations, exprSpan } from "./expr.js";
 import type { ParamDoc, Registry } from "./registry.js";
@@ -118,7 +119,7 @@ export type CompletionKind = (typeof COMPLETION_KINDS)[number];
 export interface CompletionItem {
   label: string;
   kind: CompletionKind;
-  /** Literal replacement when accepting the label alone would leave a required argument missing. */
+  /** Literal replacement for the entire word, including any required arguments. */
   insertText?: string;
   detail?: string;
   doc?: string;
@@ -381,12 +382,12 @@ export function hover(source: string, offset: number, registry: Registry = BUILT
   return null;
 }
 
-// ---- the fixture category slot (the one position-sensitive completion) ----
+// ---- fixture category slots ----
 
 /**
- * `furniture <category>` is the ONE slot in the language whose legal content is a word from a
- * named vocabulary rather than an expression, an id or a keyword — the parser reads it with a
- * bare `ctx.eatIdent()`, so no `let`, loop variable or component is usable there. That cuts
+ * `furniture <category>` and `allow <kind>` both take an identifier from an open vocabulary.
+ * The parser reads the first with a bare `ctx.eatIdent()`, so no `let`, loop variable
+ * or component is usable there. That cuts
  * both ways, and both halves are the point: the whole-language item list {@link completion}
  * otherwise returns is noise in this position, and offering every category word
  * UNCONDITIONALLY would flood every other completion in the language and make the feature
@@ -550,6 +551,38 @@ function footprintText(category: string): string | null {
   return fp ? `${fp.along} × ${fp.depth} mm` : null;
 }
 
+/** Probe the clause with a word in place of the unfinished kind. The parser distinguishes a
+ *  real `allow` from a binding, a depth expression or the piece's own category. */
+function allowItems(
+  source: string,
+  tokens: Token[],
+  anchor: number,
+  offset: number,
+  registry: Registry,
+): { items: CompletionItem[]; beforeWithin: boolean } | undefined {
+  const kw = tokens[anchor];
+  if (!kw || !isIdentTok(kw, "allow") || /[\r\n]/.test(source.slice(kw.end, offset))) return;
+  const next = tokens[anchor + 1];
+  if (next?.type === "equals" || next?.type === "lparen") return;
+  // In `allow |within 600` the keyword starts the limit and must survive both the probe and the edit.
+  const beforeWithin = next?.start === offset && isIdentTok(next, "within");
+  const end = !beforeWithin && next?.type === "ident" && inTok(next, offset) ? next.end : offset;
+  const probe = source.slice(0, kw.end) + " _ " + source.slice(end);
+  const { plan } = parseForEditor(probe, registry);
+  const stmt = plan && nodeAt(plan, kw.start).stmt;
+  if (stmt?.kind !== "furniture" || !stmt.clear) return;
+  for (const zone of CLEAR_ZONES) {
+    const list = stmt.clear[`${zone}Allow`];
+    if (!list?.some((a) => a.span.start === kw.start)) continue;
+    const used = new Set<string>();
+    for (const a of list) {
+      const family = canonicalFixture(a.kind);
+      if (family && a.span.start !== kw.start) used.add(family);
+    }
+    return { items: fixtureCategoryItems(used, beforeWithin), beforeWithin };
+  }
+}
+
 /**
  * The fixture vocabulary as completion items, DERIVED from {@link FIXTURE_CATEGORIES} and the
  * catalog rather than retyped — a hardcoded copy of a language fact reproduces the same wrong
@@ -561,12 +594,11 @@ function footprintText(category: string): string | null {
  * maps and their tests) bought for nothing but a different icon. It also gives that kind its
  * first producer — `enum` was declared and emitted by nothing.
  *
- * The list is a suggestion, not a closed set, and every item's doc says so in its last line:
- * the slot accepts any identifier, and an uncatalogued word deliberately falls back to a
- * labelled rectangle.
+ * The list is a suggestion. After `allow`, omit reserved words and families already named in this zone.
  */
-function fixtureCategoryItems(): CompletionItem[] {
-  return FIXTURE_CATEGORIES.map((word) => {
+function fixtureCategoryItems(used?: ReadonlySet<string>, beforeWithin = false): CompletionItem[] {
+  const words = used ? ALLOW_KINDS.filter((word) => !used.has(canonicalFixture(word) ?? word)) : FIXTURE_CATEGORIES;
+  return words.map((word) => {
     const canon = canonicalFixture(word);
     const alias = canon !== undefined && canon !== word ? canon : null;
     const spec = fixtureSpec(word);
@@ -585,11 +617,14 @@ function fixtureCategoryItems(): CompletionItem[] {
     return {
       label: word,
       kind: "enum" as const,
+      ...(used ? { insertText: beforeWithin ? `${word} ` : word } : {}),
       detail: detail === "" ? undefined : detail,
       doc: [
         `**${word}** — a catalogued fixture category.`,
         facts.map((f) => `- ${f}`).join("\n"),
-        "Any word is legal here; an uncatalogued one draws as a labelled rectangle.",
+        used
+          ? "Allow this family in the clear zone. You can also name a custom furniture kind."
+          : "Any word is legal here; an uncatalogued one draws as a labelled rectangle.",
       ].join("\n\n"),
     };
   });
@@ -1039,7 +1074,7 @@ function textAt(tokens: Token[], offset: number): "text" | "expr" | null {
  * {@link referenceItems}).
  *
  * A zone header offers `fill` with a quoted colour after the id or label.
- * A schedule subject offers its optional modifier alongside the next statement. In a `furniture` category slot it
+ * A schedule subject offers its optional modifier alongside the next statement. In a `furniture` or `allow` slot it
  * returns the fixture vocabulary and nothing else (see {@link furniturePrefixes}), and in a
  * block `stair` its two pieces, or inside a piece the words of an expression, and no statement
  * (see {@link completionPlace}). The full set is returned mid-word too — both shipped clients
@@ -1064,11 +1099,14 @@ export function completion(
   if (source[offset - 1] === "." && tokens.some((t) => t.type === "ident" && t.end === offset - 1)) offset--;
   // Zone, fixture and stair slots replace the general list. A schedule modifier is optional, so it adds one item.
   const anchor = completionAnchor(tokens, offset);
+  const allowed = text ? undefined : allowItems(source, tokens, anchor, offset, registry);
   if (onWord) {
     const token = tokens[anchor + 1];
     const word = text ? wordAt(source, caret) : token?.type === "ident" && inTok(token, offset) ? token : undefined;
-    if (word) onWord(word.start, Math.max(word.end, caret));
+    if (allowed?.beforeWithin) onWord(caret, caret);
+    else if (word) onWord(word.start, Math.max(word.end, caret));
   }
+  if (allowed) return allowed.items;
   const place = text ? "clause" : completionPlace(tokens, offset);
   const scope = typeof place === "object" ? place : null;
   const isSchedule = (i: number) => isIdentTok(tokens[i], "schedule") && tokens[i - 1]?.type !== "equals";
