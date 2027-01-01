@@ -6775,6 +6775,15 @@ and the rest 0.18 mm. Every entity takes its lineweight and colour from its laye
 a plot by lineweight needs no colour-to-pen table, and the file turns `LWDISPLAY` on so the
 weights also show on screen. The values are the pens at a theme `lineWeight` of 1.
 
+**DXF sheet marks.** The north arrow is on the layer `A-ANNO-NRTH` and the title block on `A-ANNO-TTLB`,
+each where the SVG and PDF draw it, so either can be frozen alone. Each layer is declared only when its
+mark is drawn: `north hidden` and `title hidden` leave it out, as do an axonometric view and a plan that
+draws nothing. The extents hold the marks. They are plain lines and text, so no dimension, block or
+`A-AREA` loop changes. **The scale bar is not written.** A DXF holds the plan at true size, so a length
+is measured in the file, and the scale is chosen when the file is plotted. A bar in the model would add
+lines that belong to no part of the building and could be measured as if they did. Draw one on the
+paper-space sheet, where the plot scale is known.
+
 **DXF text.** A name or a dimension text is read back as you wrote it, even where a CAD program
 has a code for it (`%%d`, `^J`, `\P`, `{}`, `<>`): the file escapes the code. Two things have no
 safe escape: a character past the Basic Multilingual Plane (an emoji) is written `?`, and the old

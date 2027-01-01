@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Behaviour change.** PDF text now sits at the same height as in the PNG, in every font and at every angle. It was
   about 0.16 em too low in Latin letters and 0.27 em in Chinese, Japanese and Korean, enough for a
   Chinese dimension text to touch its line.
+- **Behaviour change.** A DXF now carries the north arrow and the title block, each where the SVG and
+  PDF draw it and on a layer of its own, `A-ANNO-NRTH` and `A-ANNO-TTLB`. The file's extents hold them.
+  `north hidden` and `title hidden` leave them out, and the file is then the one written before. The
+  scale bar is still not written, because a DXF is at true size.
 - **Behaviour change.** Plan JSON keeps a change of thickness between two walls measured on one face. Two `face left`
   walls, 720 mm and 450 mm, that meet at (5000,0) used to come back as plain centreline walls. The
   thick one then ran 360 mm past the joint, the room's net area went from 22.78 to 22.68 m², and
