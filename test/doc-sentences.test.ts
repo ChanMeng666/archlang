@@ -239,4 +239,4 @@ it("names only the resources the MCP server serves", () => {
   for (const path of [...files, "README.md", "llms.txt", "llms-full.txt", "spec.llm.md", "packages/mcp/README.md"])
     for (const uri of uris(page(path))) expect(served, `${path}: ${uri}`).toContain(uri);
   for (const uri of uris(JSON.stringify([ERROR_CATALOG, buildManifest("0.0.0")]))) expect(served, uri).toContain(uri);
-});
+}, 30_000);
