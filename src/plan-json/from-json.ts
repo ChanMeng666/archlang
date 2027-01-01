@@ -54,6 +54,7 @@ import { ROOM_TYPES } from "./room-type-uses.js";
 import type { PointJson, PlanJson } from "./types.js";
 import { validateKeep } from "./keep-json-read.js";
 import { pure } from "../pure.js";
+import { clusterCut } from "../text-metrics.js";
 
 /** The longest key quoted or searched for a near spelling, also used for echoed values. */
 export const KEY_MAX = 60;
@@ -63,7 +64,7 @@ const UNSEEN = /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu;
 
 /** A key or value echoed from the input: escaped so it stays on one line and reads as written, and cut when long. */
 export const printed = (key: string): string =>
-  JSON.stringify(key.length > KEY_MAX ? `${key.slice(0, KEY_MAX)}…` : key)
+  JSON.stringify(key.length > KEY_MAX ? `${key.slice(0, clusterCut(key, KEY_MAX))}…` : key)
     .slice(1, -1)
     .replace(UNSEEN, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 

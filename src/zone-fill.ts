@@ -15,8 +15,7 @@
 import { writtenLabel } from "./element-name.js";
 import { chargeSteps } from "./expr.js";
 import type { RZone } from "./ir/types.js";
-import { charsIn, cutAt, LEGEND_NAME } from "./sheet-tables.js";
-import { fitEnd } from "./text-metrics.js";
+import { charsIn, clip, LEGEND_NAME } from "./sheet-tables.js";
 
 /** A legend row's facts: one zone whose colour is on the drawing. */
 export interface ZoneFillRow {
@@ -39,18 +38,12 @@ export interface ZoneFills {
 const NAME_CELLS = charsIn(LEGEND_NAME);
 const NAME_POINTS = 64;
 
-/**
- * `name` as `clip` (`src/sheet-tables.ts`) cuts it to the legend's name column, reading at most
- * {@link NAME_POINTS} characters of it: a name that goes on past them is cut even where what was read fits
- * (a run of marks that take no width).
- */
+/** The metered prefix extends beyond the name column even with zero-width marks. */
 export function legendZoneName(name: string): string {
   let end = 0;
   for (let n = 0; n < NAME_POINTS && end < name.length; n++) end += name.codePointAt(end)! > 0xffff ? 2 : 1;
   chargeSteps(end);
-  const read = name.slice(0, end);
-  if (end === name.length && fitEnd(read, 0, NAME_CELLS) >= read.length) return read;
-  return `${read.slice(0, cutAt(read, fitEnd(read, 0, NAME_CELLS - 3)))}...`;
+  return clip(name.slice(0, end), NAME_CELLS);
 }
 
 /**

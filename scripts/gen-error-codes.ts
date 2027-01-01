@@ -235,19 +235,9 @@ const owners: readonly [readonly ElementKind[], readonly string[]][] = [
     ["W_STAIR_UNMATCHED", "W_SHAFT_FOOTPRINT_MISMATCH"],
   ],
   [["stair", "outdoor"], ["W_STAIR_RISER_TOO_HIGH"]],
-  [
-    ["stair"],
-    [
-      "W_STAIR_NO_LANDING",
-      "W_STAIR_HEAD_VOID",
-      "W_STAIR_TOO_STEEP",
-      "W_STAIR_NO_VOID",
-      "W_STAIR_PAST_ROOF",
-      "W_STAIR_HEADROOM_LOW",
-      "W_STAIR_NO_TRANSFER",
-      "W_STAIR_DIR_MISMATCH",
-    ],
-  ],
+  [["stair"], ["W_STAIR_NO_LANDING", "W_STAIR_HEAD_VOID", "W_STAIR_TOO_STEEP"]],
+  [["stair", "escalator"], ["W_STAIR_NO_VOID"]],
+  [["stair"], ["W_STAIR_PAST_ROOF", "W_STAIR_HEADROOM_LOW", "W_STAIR_NO_TRANSFER", "W_STAIR_DIR_MISMATCH"]],
   [
     ["door"],
     [

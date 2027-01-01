@@ -7,25 +7,56 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Behaviour change.** `lint` and design brief checks now use measured floor
+  areas for rectangles, polygons, curved rooms and rooms found from walls.
+  A room or total that rounds to a minimum or maximum can still miss it.
+  Exact equality passes. A `900x1220` mm room with `uses wc` used to pass
+  at the rounded 1.10 m². It measures 1.098 m², below the 1.1 m² minimum,
+  so `lint` now reports `W_ROOM_TOO_SMALL`. With this unexpected warning,
+  `--strict` exits with status 2.
+- A brief's area check names the room when it quotes a measurement hidden by
+  rounding. When a printed net total hides a measured excess, `scope`
+  includes `net_total.measured_m2` alongside it.
+- Shortened schedule and legend entries, project and storey titles, and the length suggested by
+  `W_TITLE_OVERFLOW` now keep common marked letters and joined emoji together. The same boundaries
+  apply to quoted element labels, Plan JSON keys and values, unknown lint profiles and unknown
+  codes in `skip`, line breaks on SVG error cards and room labels in DXF metadata. Text plans and sheet
+  notes also keep common Devanagari conjuncts such as क्ष and the flags of England, Scotland and
+  Wales together.
+- **Behaviour change.** `describe()` now excludes point contacts from room adjacency, including
+  tangent circles and corners affected by rounding. Existing plans can lose entries from
+  `rooms[].adjacent`. Overlapping floors alone do not make rooms adjacent.
+  Circles and arcs use the same test for a shared boundary, including rounded endpoints
+  and polygonal traces. Privacy hints use this test when looking for a shared wall.
+  Intent feedback now leaves open the possibility of a door where point contact was
+  not measured.
+- **Behaviour change.** `W_STAIR_NO_VOID` now warns when a floor covers an escalator without an
+  opening across the run. Existing plans can gain a warning and fail `lint --strict`. On the
+  reported storey, you can draw a `void` over the full length and width of the run. To keep
+  the warning, put `expect W_STAIR_NO_VOID` with a reason on the `escalator` that receives it.
+  The `W_NO_ENTRANCE` hint for an escalator tells you which stops to align when changing direction,
+  including a mirrored or rotated component.
+- **Behaviour change.** `lint` now reports `W_OPENING_PAST_WALL_END` when the centre of a door,
+  window or cased opening lies beyond a free wall end. Existing plans can gain this warning and
+  fail `lint --strict`. It also reports an opening that clears the junction
+  but lies wholly past the end of a straight wall where another wall meets it. A distant
+  opening can receive this warning in addition to the compiler's `W_*_OFF_WALL` warning.
+  Compilation is unchanged.
+- With a straight partition inside a circular exterior wall, automatic overall dimensions
+  now reach both outer faces. They also reach the curved end of a closed exterior wall
+  around a circular room. At a fully open `open between` boundary, `dim clear` and
+  `dim faces` no longer borrow a nearby wall end.
+
+## [1.88.0] - 2027-01-01
+
 ### Changed
 
-- A search result or a shared link for archlang.uk or the playground now says what ArchLang does for you, in the
-  same sentence as the home page. The VS Code extension's line in the stores opens with the home page's heading.
-- In the repository only: Code PRs from this repository's `integration/` branches now run the full
-  platform matrix. When that run proves the merged tree, `main` skips the duplicate work.
-- In the repository only: Tests compare a surveyed ground floor and its doors with hand-written centreline
-  plans. Separate window controls check both ends of the top wall. The tests also check floor and wall
-  outlines and opening cuts in the 3D preview.
-- In the repository only: when the release workflow succeeds but an extension store fails,
-  `release:ship` still checks each channel, publishes to ClawHub if approved and fetches the OpenAI ZIP.
-  It reports the failure and, while approval stands, shows how to retry the failed jobs and resume.
-- **Behaviour change for doors, windows and cased openings placed by room.** If a wall stops at
-  an `open between` boundary and only a wall marked `status demolish` continues past it, a plan with
-  a jamb too close to that end used to compile and now fails with `E_OPENING_NIB`. Use the position
-  given in the hint.
 - When two straight `face` walls meet flush at a change of thickness, the step now falls at the
   written point (#2613). For a 720 mm wall followed by a 450 mm wall at 5 m, the thick part
-  ends at 5 m, even with a return or partition just beyond the step. `W_WALL_FACE_OVERRUN`
+  ends at 5 m, even with a return or partition just beyond the step. If another wall crosses or
+  ends exactly at that point, the thick part can still run past it, as in 1.87.0. `W_WALL_FACE_OVERRUN`
   now suggests endpoint coordinates and identifies coordinates local to a placed component.
 - **Behaviour change.** If you moved **both** measured endpoints back to 4640 mm to put the
   720-to-450 mm step at 5000 mm in 1.87.0, the step now falls at 4640 mm. The wall area
@@ -34,12 +65,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   If a partition ended on the part of the thick wall that used to extend past the step,
   it may now leave a gap that joins two rooms inferred from the surrounding walls, so
   extend the partition to meet the thinner wall.
-- Embedded drawings load less JavaScript up front. The player downloads support for dormers and measurements
-  to door or window jambs when a plan needs it.
-- In the repository only: the net area, repair, lint hint and finish tests reuse repeated
-  calculations while keeping the same examples and assertions.
-- `transform --scale` now lists top-level functions and `let` declarations inside top-level
-  `zone` blocks when it rewrites their numbers. The scaled source stays the same.
+- **Behaviour change for doors, windows and cased openings placed by room.** If a wall stops at
+  an `open between` boundary and only a wall marked `status demolish` continues past it, a plan with
+  a jamb too close to that end used to compile and now fails with `E_OPENING_NIB`. Use the position
+  given in the hint. If none fits, make the opening narrower or move it to another wall.
+- After `allow` in a furniture clearance, the editor suggests furniture kinds and omits families
+  already allowed in that zone. Choosing a kind just before `within` keeps the limit.
+  The Plan JSON schema describes custom kinds, gives examples and names the words the compiler rejects.
+  `W_FURN_CLEAR_FRONT` and `W_FURN_CLEAR_SIDES` now report a shortfall that matches the displayed
+  distances and round the suggested move up to a whole number of grid steps.
 - `import --from openplan3d` now names the input and exits 2 without writing if the JSON contains
   invalid UTF-8. Previously it could silently replace invalid bytes in a name. A single leading
   UTF-8 byte order mark is now accepted.
@@ -47,12 +81,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and without `--dry-run`, even on a file with invalid UTF-8. A malformed `--refactor` now exits 3
   before checking the input, which previously gave exit 4 for a stale `--expected-hash`, exit 1
   for a missing file or exit 2 for invalid UTF-8 on a write.
-- In the repository only: The `arch-render` self-test also runs when the `md` command changes.
-- After `allow` in a furniture clearance, the editor suggests furniture kinds and omits families
-  already allowed in that zone. Choosing a kind just before `within` keeps the limit.
-  The Plan JSON schema describes custom kinds, gives examples and names the words the compiler rejects.
-  `W_FURN_CLEAR_FRONT` and `W_FURN_CLEAR_SIDES` now report a shortfall that matches the displayed
-  distances and round the suggested move up to a whole number of grid steps.
+- `transform --scale` now includes top-level functions and `let` declarations inside top-level
+  `zone` blocks in all its lists: scaled, left as written, following the scale and unread.
+  The scaled source stays the same.
+- Embedded drawings load less JavaScript up front. The player downloads support for dormers and measurements
+  to door or window jambs when a plan needs it.
+- A search result or a shared link for archlang.uk or the playground now says what ArchLang does for you, in the
+  same sentence as the home page. The VS Code extension's line in the stores opens with the home page's heading.
+- In the repository only: code PRs from this repository's `integration/` branches now run the full
+  platform matrix. When that run proves the merged tree, `main` skips the duplicate work.
+- In the repository only: tests compare a surveyed ground floor and its doors with hand-written centreline
+  plans. Separate window controls check both ends of the top wall. The tests also check floor and wall
+  outlines and opening cuts in the 3D preview.
+- In the repository only: when the release workflow succeeds but an extension store fails,
+  `release:ship` still checks each channel, publishes to ClawHub if approved and fetches the OpenAI ZIP.
+  It reports the failure and, while approval stands, shows how to retry the failed jobs and resume.
+- In the repository only: the net area, repair, lint hint and finish tests reuse repeated
+  calculations while keeping the same examples and assertions.
+- In the repository only: the `arch-render` self-test also runs when the `md` command changes.
 
 ### Fixed
 
@@ -66,10 +112,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `impact` and `diff` now follow the surviving component call when an earlier call is deleted
   and a change to a parameter moves its furniture. When the calls cannot be told apart, the
   reports list the pieces removed and added and say the move is uncertain.
-- With a straight partition inside a circular exterior wall, automatic overall dimensions
-  now reach both outer faces. They also reach the curved end of a closed exterior wall
-  around a circular room. At a fully open `open between` boundary, `dim clear` and
-  `dim faces` no longer borrow a nearby wall end.
 
 ## [1.87.0] - 2027-01-01
 

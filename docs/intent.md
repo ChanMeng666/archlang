@@ -69,7 +69,7 @@ representative, annotated example:
 | `roomsInclude[].areaM2` | a per-room floor-area band, with a `source` quote from the brief that licensed the number |
 | `roomsInclude[].windows` | a required window count for the concept's rooms. A `glazed_sliding` door to the outside or a terrace, and a `roof_window` over the room that is not `status demolish`, each count towards `min`, as they do for `W_BEDROOM_NO_WINDOW`; they are not held against a `max` of 1 or more, and `{ "max": 0 }` asks for no window of any kind. The minimum defaults to 1, or to 0 when the maximum is 0. A window two rooms touch counts for both. Optional `facing` (`N`/`S`/`E`/`W`) restricts the count to windows whose host wall faces that **true compass** direction (`describe().windows[].facing`, and the same for a glazed door; a roof window faces none — the page direction read against the plan's [`north`](language-reference.md#plan-level-settings), so `facing: "S"` means compass south, not "toward the bottom of the page"). `facing` also accepts the five **names** a plan's [`site` block](language-reference.md#site-and-orientation) derives — `street`, `back`, `equator_side`, `sunrise_side`, `sunset_side` — each of which resolves to one of those letters through that plan's own site; see [Symbolic facings](#symbolic-facings-naming-a-direction-instead-of-a-letter) |
 | `roomsInclude[].fixtures[]` | how many pieces of a furniture category the brief asks for in the concept's rooms, `{ category, min?, max? }` with at least one bound, summed over the rooms credited to the concept on every storey. A category stands for its family (`wc` counts a `toilet` too). A piece counts in the room it is declared `in`, else in the room whose floor holds its footprint's centre. How many fixtures a room holds is the brief's to say, so lint never reports it: "a bathroom with one WC" is `{ "category": "wc", "min": 1, "max": 1 }`. See [Fixture counts](#fixture-counts) |
-| `totalAreaM2` | a total floor-area band, again with a `source` quote; on a plan with `level` blocks, the sum over every storey. The band is checked against the **exact** floor area, the rooms' areas read back from their unrounded `floor_polygon` (or `floor_circle`, πR²), summed, and rounded once to a whole mm², so a summary read back from JSON is judged the same way. For disjoint rooms, `describe().totals.floor_area_m2` prints the sum of the rounded room areas ([Analysis](analysis.md)), which can differ from it by up to 0.005 m² per room, so the verdict can differ from the printed figure either way: rooms of exactly 40.000 m² print 40.01 and pass a `max` of 40, and a room of 4040 x 9901 mm (40.00004 m²) prints 40 and fails it. An exact half mm² rounds up. When the printed figure alone would contradict the verdict, the assertion's detail prints the exact one in full ("total 40.00004 m² outside [0, 40]"). `roomsInclude[].areaM2` is judged on each room's exact area the same way. For reported overlaps, the checker rebuilds the same groups from the summary, including curved edges, and counts each measured union once before rounding. Groups beyond the outline allowance contribute their individual room areas as in the schedule. If the geometry cannot reproduce the printed room areas and storey totals, or the overlap check exhausts its step budget, the checker uses the printed total. `grossInternalAreaM2` is judged on its printed 2 dp figure: the summary has no unrounded source for it |
+| `totalAreaM2` | a floor-area band over every storey, with a `source` quote. See [Floor-area limits](#floor-area-limits) |
 | `adjacency` | interior-door adjacency the brief licenses, `{ conceptA: [conceptB, …] }`, on any one storey — **advisory** |
 | `grossInternalAreaM2` | a band on the plan's **gross internal area** — the floor inside the exterior walls' inner faces (`describe().totals.gross_internal_area_m2`), which is what a client's "about 70 m²" means; `totalAreaM2` runs to wall centrelines and reads several per cent larger. On a plan with `level` blocks it binds the building: the sum over every storey (`totals.gross_internal_area_all_levels_m2`). Same band rules and `source` |
 | `roomDimensions[]` | sizes the brief **states**, each bound to one room on any storey by `room` (its id, or its exact label): `widthMm`/`depthMm` bands on its centreline extent along x/y, an exact `sizeMm` `{ w, h, tolerance? }` in either orientation, or a `clearSpanMm` band on the shorter clear span between wall faces. See [Brief-bound sizes](#brief-bound-sizes) |
@@ -83,6 +83,32 @@ A brief describes a building, so the intent reads every storey: two bedrooms ups
 toward `rooms` and `roomsInclude`, and their windows toward `windows`. `describe --json` reports
 it differently: its top-level `rooms` and `totals` are the lowest storey, and `levels[]` holds
 each storey's own ([multi-storey plans](analysis.md#levels--one-storeys-facts-at-a-time-v121)).
+
+### Floor-area limits
+
+A room that measures **exactly the maximum passes**. A room that merely *prints*
+the maximum can still exceed it. For example, a 4040 × 9901 mm room prints 40 m²
+and fails a maximum of 40 m². The detail shows why it failed with
+`total 40.00004 m² outside [0, 40]`. A room of 4000 × 10000 mm passes the same check.
+
+`roomsInclude[].areaM2` and `totalAreaM2` use the measured outline because
+[the schedule](analysis.md) rounds each row to hundredths of a square metre.
+That can hide a shortfall or an excess, and those rounding differences add up.
+Five rooms measuring 40 m² together can print 40.01 m² and still pass a maximum of 40.
+The checker rounds once to the nearest whole mm², with halves up, for each
+room limit and **after summing** for a total. Both ends of a band are inclusive.
+If a printed row hides the difference at a limit, the room check can quote a
+measurement alongside the count.
+
+A rectangle, a polygon and a room found from walls use the same rule.
+The checker reads the vertices in `floor_polygon`, includes the circular segments
+in `floor_arcs` and uses the radius for `floor_circle`. A summary read back from
+JSON carries the same measurements. For reported overlaps, each measured union
+counts once. Groups without an outline measurement contribute individual rooms
+as in the schedule. If the geometry cannot reproduce a supplied room figure or
+storey total, or the overlap calculation is unavailable, the checker falls back
+to the printed total. `grossInternalAreaM2` uses the printed figure because the
+summary has no unrounded gross measurement.
 
 ### Brief-bound sizes
 
@@ -463,7 +489,10 @@ including exactly 0.005 m², is `undetermined`. For example, 12.00 m² against a
 of 11.995 m² is too close to call. A maximum met on centrelines also holds net,
 since walls can only reduce floor area. The printed net figure may exceed the
 maximum by up to 0.005 m² through rounding. A room measuring 12 m² on both bases
-is `within` a maximum of 12 m². An unavailable reading is `unmeasured`. Neither
+is `within` a maximum of 12 m². If the outline exceeds the maximum, a printed
+net figure whose rounding interval straddles the maximum is `undetermined`.
+A printed 12 m² still suffices for a maximum of 12.005 m².
+An unavailable reading is `unmeasured`. Neither
 `undetermined` nor `unmeasured` counts toward `holds`. A clear miss is `outside`,
 as in this example.
 
@@ -484,7 +513,9 @@ same number read net falls short, so `holds` is `false`: a brief that meant 12 m
 A `totalAreaM2` band carries `net_total`, the plan's net floor and its verdict, the same way, but
 that verdict is judged before any rounding. `net_m2` is the printed total, a sum of rooms each
 rounded to 0.01 m², so close to a bound it can read on the other side of it: four rooms of
-21.73576 m² print 86.96 and cover 86.94304 m², which is `outside` a minimum of 86.95. Floor that
+21.73576 m² print 86.96 and cover 86.94304 m², which is `outside` a minimum of 86.95.
+If a known net total exceeds the maximum but its printed sum fits, `net_total.measured_m2`
+gives the measured total beside `net_m2`. Floor that
 rooms share counts once in it, even where they overlap by too little for `W_ROOM_OVERLAP`. Where
 measuring the shared floor would pass the plan's work limits, the total is known only as a range,
 and a bound inside that range is `undetermined`. Where `describe()` gives no net total (a room, or

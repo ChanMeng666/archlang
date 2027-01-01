@@ -36,6 +36,7 @@ const machine = (dirs: string, front: number, label = "") =>
         (level, i) => `level ${level} {
       room id=r at (0,0) size 4000x7000 label "${label}"
       ${front === level ? "wall id=w exterior thickness 200 { (0,0) (4000,0) }\n door on w at 2000 width 1000" : ""}
+      ${i ? "void at (1500,1500) size 1000x4000" : ""}
       escalator id=e at (1500,1500) size 1000x4000 dir ${dirs[i] === "u" ? "up" : "down"}
     }`,
       )

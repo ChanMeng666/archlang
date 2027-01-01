@@ -39,12 +39,31 @@ it("prints 2500 × 3630 = 9,075,000 mm² as 9.08 everywhere that reports hundred
   expect(small(9.07)).toBeUndefined();
 });
 
-it("quotes the outline reading when whole mm² would put it exactly on the minimum", () => {
-  const src = plan("grid 0 room at (0,0) size 6250x4458.4");
-  const small = (minRoomAreaM2: number) =>
-    lint(src, { ruleset: { minRoomAreaM2 } }).filter((d) => d.code === "W_ROOM_TOO_SMALL");
-  expect(small(27.865).map((d) => d.message)).toEqual(["The room is only 27.86 m² (under 27.865 m²)."]);
-  expect(small(27.86)).toEqual([]);
+it("reports a WC below its minimum even when the schedule prints 1.1 m²", () => {
+  const wc = (size: string) => plan(`grid 0 room at (0,0) size ${size} uses wc`);
+  const small = (size: string) => lint(wc(size)).filter((d) => d.code === "W_ROOM_TOO_SMALL");
+  expect(describe(wc("900x1220")).rooms[0]?.area_m2).toBe(1.1);
+  expect(small("900x1220").map((d) => d.message)).toEqual([
+    "The WC is only 1.098 m² (under 1.1 m², the floor for a WC).",
+  ]);
+  expect(small("1000x1100")).toEqual([]);
+});
+
+it("checks the same measured minimum for a size, a ring and a floor found from walls", () => {
+  const ring = "(0,0) (6250,0) (6250,4458.4) (0,4458.4)";
+  for (const body of [
+    "room at (0,0) size 6250x4458.4",
+    `room polygon ${ring}`,
+    `wall exterior thickness 100 { ${ring} close } room from walls at (500,500)`,
+  ]) {
+    const src = plan(`grid 0 ${body}`);
+    expect(describe(src).rooms[0]?.area_m2).toBe(27.87);
+    const small = (minRoomAreaM2: number) =>
+      lint(src, { ruleset: { minRoomAreaM2 } }).filter((d) => d.code === "W_ROOM_TOO_SMALL");
+    expect(small(27.865)).toEqual([]);
+    expect(small(27.86)).toEqual([]);
+    expect(small(27.87).map((d) => d.message)).toEqual(["The room is only 27.865 m² (under 27.87 m²)."]);
+  }
 });
 
 it("quotes a circular floor to whole mm² when hundredths would hide the shortfall", () => {
@@ -126,16 +145,23 @@ it("checks an overlap total against a rectangular polygon's own published area",
   expect(check(44.004999).violations.map((v) => v.code)).toEqual(["E_INTENT_TOTAL_AREA"]);
 });
 
-it("keeps the intent fallback when whole mm² do not reproduce the reported row", () => {
-  // The measured 9,004,999.7 mm² prints as 9.00. Whole mm² would print 9.01.
+it("checks the row before rounding the measurement to whole mm²", () => {
+  // The measured 9,004,999.7 mm² prints as 9.00 but rounds to 9,005,000 mm² for limits.
   const src = plan("grid 0 room at (0,0) size 1000x9004.9997 uses bedroom");
   expect(describe(src).rooms[0]?.area_m2).toBe(9);
+  const check = (max: number) => {
+    const band = { min: 9, max, source: "brief" };
+    return validateIntent(src, { roomsInclude: [{ concept: "bedroom", areaM2: band }], totalAreaM2: band });
+  };
+  expect(check(9).violations.map((v) => v.code)).toEqual(["E_INTENT_ROOM_AREA", "E_INTENT_TOTAL_AREA"]);
+  expect(check(9).violations.map((v) => v.message)).toEqual([
+    expect.stringContaining("9.005 m²"),
+    expect.stringContaining("total 9.005 m² outside [9, 9]"),
+  ]);
+  expect(check(9.004999).ok).toBe(false);
   const band = { min: 9.005, max: 9.005, source: "brief" };
   const intent = { roomsInclude: [{ concept: "bedroom", areaM2: band }], totalAreaM2: band };
-  expect(validateIntent(src, intent).violations.map((v) => v.code)).toEqual([
-    "E_INTENT_ROOM_AREA",
-    "E_INTENT_TOTAL_AREA",
-  ]);
+  expect(validateIntent(src, intent).violations).toEqual([]);
   expect(validateIntent(src.replace("9004.9997", "9005"), intent).violations).toEqual([]);
 });
 
@@ -345,15 +371,15 @@ it("uses the same tenth-mm product for the identical outdoor rectangle", () => {
   expect(compile(src).svg).toContain(">27.87</text>");
 });
 
-it("preserves the existing whole-mm² net limit at a fractional rectangle product", () => {
-  // The exact product is 1,315,968.5 mm². The historical limit reads the
-  // binary product just below it. A display fix must not erase this warning.
+it("rounds a half mm² up for the net floor with no wall deduction", () => {
+  // The exact product is 1,315,968.5 mm².
   const src = plan("grid 0 room at (0,0) size 1024.1x1285 uses bedroom");
   const warning = (bedroom: number) =>
     lint(src, { ruleset: { roomAreaMeasure: "net", minRoomAreaByUseM2: { bedroom } } }).find(
       (d) => d.code === "W_ROOM_TOO_SMALL",
     );
-  expect(warning(1.315969)?.message).toContain("1.315968 m² of net floor");
+  expect(warning(1.31597)?.message).toContain("1.315969 m² of net floor");
+  expect(warning(1.315969)).toBeUndefined();
   expect(warning(1.315968)).toBeUndefined();
 });
 
@@ -470,7 +496,7 @@ it("keeps the open grid tolerance and falls back for the whole ring outside it",
   }
 });
 
-it("compares a placed polygon to the minimum at the same hundredth as its room row", () => {
+it("quotes a measured shortfall even when a placed polygon prints the minimum", () => {
   const source = (at: string, h: number) =>
     plan(`grid 0
     component wing() { room polygon (0,0) (2350,0) (0,${h}) }
@@ -482,7 +508,11 @@ it("compares a placed polygon to the minimum at the same hundredth as its room r
     const d = describe(src);
     expect(d.ok).toBe(true);
     expect(d.rooms[0]?.area_m2, at).toBe(4);
-    expect(warnings(src), at).toEqual([]);
+    expect(
+      warnings(src).map((d) => d.message),
+      at,
+    ).toEqual(["The room is only 3.995 m² (under 4 m²)."]);
+    expect(warnings(source(at, 3410)), at).toEqual([]);
     expect(warnings(source(at, 3399.999)), at).toHaveLength(1);
   }
 });
