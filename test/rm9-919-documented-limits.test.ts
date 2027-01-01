@@ -113,12 +113,12 @@ describe("limits the pages state", () => {
     for (const off of [0, 2000, 2050]) expect(of("W_DIM_INSIDE", dim(off)), `${off}`).toEqual([]);
   });
 
-  it("W_SWING_OBSTRUCTED counts furniture that touches the sweep, and not a column", () => {
+  it("W_SWING_OBSTRUCTED counts neither furniture nor a column that only touches the sweep", () => {
     const at = (piece: string): string =>
       `wall id=p partition thickness 100 { (0,0) (5000,0) }\ndoor on p at 2000 width 900 swing in\n${piece}`;
     const sofa = (y: number): string => at(`furniture sofa at (500,${y}) size 3000x900`);
-    expect(of("W_SWING_OBSTRUCTED", sofa(900))[0]!.message).toContain("(0 mm short)");
-    expect(of("W_SWING_OBSTRUCTED", sofa(901))).toEqual([]);
+    expect(of("W_SWING_OBSTRUCTED", sofa(899))[0]!.message).toContain("(1 mm short)");
+    expect(of("W_SWING_OBSTRUCTED", sofa(900))).toEqual([]);
     // The open leaf runs from the hinge (1550,0) to y 900: a column there touches its tip, and 1 mm in is hit.
     const column = (y: number): string => at(`column at (1400,${y}) size 300x300`);
     const edges = [899, 900].map((y) => of("W_SWING_OBSTRUCTED", column(y)).length);

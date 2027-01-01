@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
+  diagnosticRule,
   diagnosticToJson,
   LINT_CODE_LAYERS,
   lint,
@@ -302,7 +303,7 @@ describe("lint coverage: the CLI appends it", () => {
     const o = JSON.parse(r.stdout) as Record<string, unknown>;
     expect(Object.keys(o)).toEqual(["summary", "ok", "strict", "diagnostics", "coverage"]);
     const src = example("hillside-villa.arch");
-    expect(o.diagnostics).toEqual(lint(src).map((d) => diagnosticToJson(src, d)));
+    expect(o.diagnostics).toEqual(lint(src).map((d) => diagnosticToJson(src, d, { rule: diagnosticRule })));
     expect(o.coverage).toEqual(lintCoverage(src));
     // The bytes before the appended key are the bytes the report had without it.
     const { coverage: _c, ...rest } = o;
