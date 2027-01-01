@@ -56,7 +56,7 @@ import { entranceInputs, entranceWays, walkAccessGraph } from "../../analyze/ent
 import { landedOn, runWidth } from "../../analyze/nav-grid.js";
 import { fmt2, snapToGrid } from "../../num-format.js";
 import type { Point } from "../../ast.js";
-import type { RDoor, RFurniture, ROpening, RStair } from "../../ir.js";
+import type { RDoor, RFurniture, ROpening, RRoom, RStair } from "../../ir.js";
 import { MEET_TOL_MM } from "../../opening-junctions.js";
 import type { RVertical } from "../../vertical.js";
 import type { Diagnostic } from "../../diagnostics.js";
@@ -1592,6 +1592,23 @@ function namedClause(doors: readonly AccessEdge[] | null, width: number, ctx: Li
   return ` — the bottlenecks are ${joined}${same ? `, each ${mm(width)} mm clear` : ""}: widen them together`;
 }
 
+/**
+ * Rooms in an order the plan alone decides, not the order they are written in: by `key`, then by size, then by
+ * where they stand. Only rooms alike in all of the rest are told apart by their place on the page.
+ */
+function nearestFirst<T extends { r: RRoom; key: readonly number[] }>(items: readonly T[]): T[] {
+  return items
+    .map((item) => {
+      const { at, size } = item.r;
+      return { item, k: [...item.key, size.w * size.h, Math.min(size.w, size.h), at.x, at.y] };
+    })
+    .sort((a, b) => {
+      const i = a.k.findIndex((v, j) => v !== b.k[j]);
+      return i < 0 ? 0 : a.k[i]! < b.k[i]! ? -1 : 1;
+    })
+    .map(({ item }) => item);
+}
+
 export const pathTooNarrow: LintRule = {
   name: "path-too-narrow",
   family: "circulation",
@@ -1622,7 +1639,10 @@ export const pathTooNarrow: LintRule = {
     const min = ctx.rules.minPathClearWidthMm;
     const flights = narrowArrivals(ctx, min);
     const roomById = new Map(rooms.map((r) => [r.id, r]));
-    const out: Diagnostic[] = [];
+    // Found nearest first, listed in source order: which of two rooms names a shared door is a matter of the plan.
+    const found: Array<{ slot: number; d: Diagnostic }> = [];
+    let slot = 0;
+    const out = { push: (d: Diagnostic): number => found.push({ slot, d }) };
     // Entrance walks first, then key routes. A room's column pinch does not account
     // for a still narrower place on a route starting there.
     const warned = new Set<string>();
@@ -1855,7 +1875,13 @@ export const pathTooNarrow: LintRule = {
       (own.has(id) ? circFull : circ).unmeasured?.some(
         (u) => u.roomId === id && (u.reason === "no_threshold" || u.reason === "unreachable"),
       ) ?? false;
-    for (const r of rooms) {
+    const walks = rooms.map((r, i) => ({
+      r,
+      i,
+      key: [factOf(r.id)?.walkDistanceMm ?? Number.POSITIVE_INFINITY, named.get(r.id)?.length ?? 0],
+    }));
+    for (const { r, i } of nearestFirst(walks)) {
+      slot = i;
       const columnDoor = columnPinches.get(r.id);
       if (columnDoor !== undefined) {
         if (reported.has(columnDoor)) {
@@ -1982,14 +2008,17 @@ export const pathTooNarrow: LintRule = {
       });
     }
     const routeDoor = circ.routes.length ? columnOnRoute(ctx) : undefined;
-    for (const rt of circ.routes) {
+    const routes = circ.routes.flatMap((rt, i) => {
+      const r = roomById.get(rt.fromRoomId);
+      return r ? [{ r, rt, i, key: [rt.walkDistanceMm] }] : [];
+    });
+    for (const { r: from, rt, i } of nearestFirst(routes)) {
+      slot = rooms.length + i;
       const w = rt.bottleneckClearWidthMm;
       if (w >= min) continue;
       if (warned.has(rt.fromRoomId)) {
         if (!columnPinches.has(rt.fromRoomId) || w >= (factOf(rt.fromRoomId)?.bottleneckClearWidthMm ?? 0)) continue;
       }
-      const from = roomById.get(rt.fromRoomId);
-      if (!from) continue;
       const to = roomById.get(rt.toRoomId);
       warned.add(rt.fromRoomId);
       // A tighter door after a column may have no widening hint. If the destination
@@ -2020,8 +2049,9 @@ export const pathTooNarrow: LintRule = {
       });
     }
     // RM1.6b: every pinch here is measured against the one minimum.
-    for (const d of out) cite(ctx.rules, "minPathClearWidthMm", d);
-    return out;
+    const sorted = found.sort((a, b) => a.slot - b.slot).map(({ d }) => d);
+    for (const d of sorted) cite(ctx.rules, "minPathClearWidthMm", d);
+    return sorted;
   },
 };
 
