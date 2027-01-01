@@ -876,7 +876,7 @@ Totals: 823 exports (271 values, 552 types), 485 flagged (63 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `levelBlocks` | value | `packages/archlang-3d`, `test` |
+| `levelBlocks` | value | `packages/archlang-3d`, `test`, `tools` |
 
 ## `src/ir/types.ts`
 

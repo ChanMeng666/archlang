@@ -242,6 +242,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   examples for a shared set, a door type and one door's width name such rooms too, and
   so does the receipt in `packages/web-component/examples/streamdown`. The example is not part of the
   npm package.
+- In the repository only: [tools/quantity-review](tools/quantity-review/README.md) also lists the walls
+  to check again when the plan did not change, by height, remodel status and category. A renamed or
+  split wall is offered as a candidate to confirm, never matched on its own.
 
 ## [1.88.0] - 2027-01-01
 
