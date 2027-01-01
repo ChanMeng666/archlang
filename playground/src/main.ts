@@ -391,6 +391,7 @@ let shownOnStage:
       hasImports: boolean;
       localSpans?: Map<string, string>;
       wallRanges?: Uint32Array;
+      openingUrl?: string;
     }
   | undefined;
 /** The level whose facts the panels are currently reporting (`null` = whole plan). */
@@ -1463,6 +1464,7 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
     hasImports: result.hasImports,
     localSpans: result.localSpans?.get(activeLevel),
     wallRanges: result.wallRanges,
+    openingUrl: req.openingUrl,
   };
   previewCtl.show(displaySvg, refit, fade, storey);
   // The 3D inspector's "Plan" asked for this storey fitted (`plan`): the sheet now on the stage.
@@ -1619,13 +1621,14 @@ document.getElementById("tab-preview3d")?.addEventListener("click", () => {
       const point = entry;
       entry = undefined;
       try {
-        await (await loadActions()).preparePlan(source);
+        await (await loadActions()).withPlan(source, () => {
+          if (source === currentSource() && in3d()) p?.show(source, previewLevel(), drawnFor(source));
+        });
       } catch (err) {
         flash((err as Error).message);
         return;
       }
       if (source !== currentSource() || !in3d()) return;
-      p?.show(source, previewLevel(), drawnFor(source));
       if (request && p && in3d() && !p.inspectSource(request.text, request.offset))
         flash("Place the cursor on an element drawn in 3D.");
       if (point && p && in3d() && !p.enterAt(point)) {

@@ -318,6 +318,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `notice-core.ts` | The stage notice's two pure rules (main.ts `flash`): how long a message stays, and the "undo" suffix an action that rewrites the source says, and the sentence-and-button a view that did not load shows. Part of the startup chunk. | none |
 | `nudge.ts` | The one quiet hint: "Change a number and watch it redraw", the stage notice (main.ts `flash`) with an "Edit this plan" action that opens the source beside the drawing (card RM9.232; it pointed at Make your own before, whose first way in… | none |
 | `opening-core.ts` | The same module runs on the page and, by its URL, in each worker. | none |
+| `opening-preflight.ts` | Conservative source checks shared with the parser regression suites. Keep the tests independent of the playground's dynamic import graph. | none |
 | `opening-reader.ts` | Synchronous calls in the playground build. Only opening-core imports the real entry. Never turn an absent reader into a measurement or a source diagnostic. | none |
 | `openings-page.ts` | Test a drawing and its imports before the first compile. The gallery hands this to the client alongside libFilesFor, so a static visit only carries the dynamic imports in site-keeps-page.ts. | none |
 | `pan-zoom.ts` | Pan / zoom / fit for the SVG preview — a tiny zero-dependency controller. | none |

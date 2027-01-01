@@ -15,7 +15,7 @@ export const writesSiteKeep = (source: string): boolean => /(?:\b|\d)keep\b/.tes
 
 /** A wall face has a side and a body. Mask escaped quotes first so a # in a
  * label cannot hide a wall later on the same line. */
-export const withoutLabels = (source: string) => source.replace(/\\[\\"]/g, " ").replace(/"[^"\r\n]*"|#[^\r\n]*/g, " ");
+const withoutLabels = (source: string) => source.replace(/\\[\\"]/g, " ").replace(/"[^"\r\n]*"|#[^\r\n]*/g, " ");
 const writesGeometry = (source: string): boolean =>
   /(?:\b|\d)(?:terrain\b|roof_window\b|from\s+walls\s+at\b|face\s+(?:left|right)\s*\{)/.test(withoutLabels(source));
 

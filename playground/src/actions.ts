@@ -10,8 +10,8 @@ import { compile } from "./compiler.js";
 import { EDIT_ADVICE, KEEP_MEASURES, SHEET_RENDERERS } from "./keep-measures-core.js";
 import { copyText, TextNotReady } from "./copy-text.js";
 import { OPENING_FAILED } from "./opening-reader.js";
-import { preparePlan, worldFor } from "./lib-world.js";
-export { preparePlan };
+import { withPlan, worldFor } from "./lib-world.js";
+export { withPlan };
 import { siteKeepsNow, terrainUnchecked, uncheckedNotice } from "./site-keeps.js";
 import { exampleNameForText } from "./examples.js";
 import { buildChatPrompt, CHAT_HOSTS, type ChatHost, chatHostUrl, isChatHost } from "./llm-prompt.js";
@@ -198,15 +198,17 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
     }
     const src = getSource();
     try {
-      const pending = what !== "Format" && preparePlan(src);
-      if (pending) {
-        await pending;
-        if (src !== getSource()) {
-          flash("The plan changed. Press again to use the current plan.");
-          return;
-        }
-      }
-      run(core, src);
+      await withPlan(
+        src,
+        () => {
+          if (src !== getSource()) {
+            flash("The plan changed. Press again to use the current plan.");
+            return;
+          }
+          run(core, src);
+        },
+        what === "Format",
+      );
     } catch (err) {
       if (err !== OPENING_FAILED) throw err;
       flash(OPENING_FAILED.message);
@@ -415,8 +417,7 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
    */
   function llmPrompt(): string | Promise<string> {
     const source = getSource();
-    const pending = preparePlan(source);
-    return pending ? pending.then(() => preparedPrompt(source)) : preparedPrompt(source);
+    return withPlan(source, () => preparedPrompt(source));
   }
 
   function preparedPrompt(source: string): string | Promise<string> {
@@ -639,9 +640,8 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
     for (const b of buttons) b.setAttribute("aria-busy", "true");
     try {
       await preparing("GLB", async () => {
-        await preparePlan(source);
         const [plan3d, writer] = await loadGlbExport();
-        await writer.downloadPlanGlb(plan3d, source, worldFor(source).world);
+        await withPlan(source, () => writer.downloadPlanGlb(plan3d, source, worldFor(source).world));
       });
     } finally {
       glbBusy = false;

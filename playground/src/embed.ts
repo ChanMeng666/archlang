@@ -25,6 +25,7 @@ import {
   pendingMeasures,
 } from "./keep-measures-page.js";
 import { siteKeepsNow, soon, terrainUnchecked, uncheckedNotice } from "./site-keeps.js";
+import { withOpeningRetry } from "./opening-reader.js";
 import { openingsReady } from "./openings-page.js";
 import { siteKeepsUrlFor } from "./site-keeps-page.js";
 import { readShared, SHARED_PLAN_NOTICE_SHORT, shareIdFromHash } from "./embed-share.js";
@@ -81,7 +82,7 @@ function showLastGood(): void {
  */
 const renders = embedRenders(() => import("./error-card.js"));
 
-function render(source: string, refit: boolean): void {
+function render(source: string, refit: boolean, retry?: () => undefined): void {
   const at = renders.begin();
   // A plan that imports reads the playground's bundled library modules (libs.ts, card SR8.2).
   // A plan that writes `keep site`, a terrain or a roof window is compiled with the reader of it, once that has loaded
@@ -90,19 +91,22 @@ function render(source: string, refit: boolean): void {
   // A slow or failed load must never replace the previous plan with an incomplete drawing.
   // A late success still goes through renderWhenReady's newest-request check.
   const site = siteKeepsNow();
-  let result: ReturnType<typeof compile>;
+  let result: ReturnType<typeof compile> | undefined;
   try {
     // A late reader changes the result even with identical text. Give
     // each attempt its own World so the resolver cannot reuse a storey
     // whose keeps were unchecked, even on a plan with no imports.
-    result = compile(
-      source,
-      { ...opts, world: makeVirtualWorld(libFilesNow(source) ?? {}) },
-      site,
-      undefined,
-      keepMeasuresNow() ?? pendingMeasures,
-      sheetRenderersNow(),
-    );
+    const read = () =>
+      compile(
+        source,
+        { ...opts, world: makeVirtualWorld(libFilesNow(source) ?? {}) },
+        site,
+        undefined,
+        keepMeasuresNow() ?? pendingMeasures,
+        sheetRenderersNow(),
+      );
+    result = retry ? withOpeningRetry<typeof result>(read, retry) : read();
+    if (!result) return;
   } catch (error) {
     if (!drawingPending(error)) throw error;
     showLastGood();
@@ -154,33 +158,42 @@ let asked = 0;
  * at once for any other source, or once they are in. A load that fails renders without them (each
  * import is then the core's `E_IMPORT_NOT_FOUND`, and the strip says that the keeps were not checked).
  */
-function renderWhenReady(source: string, refit: boolean): void {
+function renderWhenReady(source: string, refit: boolean, force = false): void {
   const mine = ++asked;
   renders.begin(); // invalidate a pending drawing or card before this request waits
   const files = libFilesNow(source);
   const libs = files ? undefined : libFilesFor(source)?.catch(() => undefined);
-  const opening = libs ? libs.then((map) => openingsReady(source, map)) : openingsReady(source, files);
-  const readers = [siteKeepsUrlFor(source), keepMeasuresFor(source), opening].filter(
-    (p) => p !== undefined && typeof p !== "string",
-  );
-  if (readers.length === 0) {
-    render(source, refit);
+  let reader: ReturnType<typeof openingsReady>;
+  const prepare = (map?: typeof files) => (reader = openingsReady(source, map, force));
+  const opening = libs ? libs.then(prepare) : prepare(files);
+  function draw(fit: boolean) {
+    if (mine !== asked) return;
+    const retry = (): undefined => {
+      renderWhenReady(source, fit, true);
+    };
+    render(source, fit, reader ? undefined : retry);
+  }
+  const readers = [siteKeepsUrlFor(source), keepMeasuresFor(source), opening].filter((p) => p instanceof Promise);
+  if (!readers.length) {
+    draw(refit);
     return;
   }
   // A reader is waited for no longer than `SITE_KEEPS_WAIT_MS`; one that arrives after that draws
   // the plan again, checked.
   let drawn = false;
-  void Promise.all([libs, ...readers.map((p) => soon<unknown>(p))]).then(() => {
-    drawn = true;
-    if (mine === asked) render(source, refit);
-  });
-  for (const reader of readers)
-    reader.then(
+  const waits = readers.map((load) => {
+    load.then(
       () => {
-        if (drawn && mine === asked) render(source, false);
+        if (drawn) draw(false);
       },
       () => {},
     );
+    return soon<unknown>(load);
+  });
+  void Promise.all([libs, ...waits]).then(() => {
+    drawn = true;
+    draw(refit);
+  });
 }
 
 toolbar?.addEventListener("click", (e) => {

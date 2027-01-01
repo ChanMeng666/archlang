@@ -27,7 +27,7 @@ export interface MarkCtx {
   /** Local ids and spans on the storey being shown, when the plan imports. */
   localSpans: () => Map<string, string> | undefined;
   /** The visible storey and, in edit mode, candidate ranges from the local parse. */
-  wallPage: () => { level: number | null; wallRanges?: Uint32Array };
+  wallPage: () => { level: number | null; wallRanges?: Uint32Array; openingUrl?: string };
   /** The plan's text now: the editor's, or the page's while there is no editor. */
   currentSource: () => string;
 }
@@ -113,8 +113,10 @@ export function createMarks(
     let lines: WallPath[] | undefined;
     let started = worker !== undefined;
     try {
+      // Carry a parser-driven retry over to the independent wall worker.
+      const ready = wallPage().openingUrl ?? openingsReady(job.source, job.files);
       const [{ WALL_WORKER_URL, resolveLines }, openingUrl] = await Promise.race([
-        Promise.all([loadWallPaths(), Promise.resolve(openingsReady(job.source, job.files)).catch(() => undefined)]),
+        Promise.all([loadWallPaths(), Promise.resolve(ready).catch(() => undefined)]),
         deadline,
       ]);
       if (next !== page) return;

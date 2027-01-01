@@ -31,6 +31,11 @@ const ROOM = `room id=a at (0,0) size 4000x3600 label "Kitchen"
   walls from rooms exterior 200 partition 100
   window on a.top at 600 from face end to jamb width 1200`;
 const TAPE = `plan "Tape" { ${ROOM} }`;
+const GABLE = `plan "Gable" {
+  wall id=shell exterior thickness 300 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+  room at (0,0) size 9000x7000 label "Attic"
+  roof overhang 500 ridge x pitch 40 eaves 1720 dormer up 2000 6000 eaves 2800 pitch 5 ceiling 2400
+}`;
 const windowShape = (page: Page) => page.locator('.pz-stage [data-arch-kind="window"][data-arch-primary]');
 
 // Act before the render or the autosave that setEditorSource normally waits for.
@@ -161,7 +166,7 @@ test.describe("opening measurements", () => {
     await page.goto("/embed.html" + (await embedHash(SIMPLE_PLAN.replace('"Main"', '"West jamb"'), "editable=1")));
     await expect(page.locator(".pz-stage svg")).toContainText("West jamb");
     await page.locator("#embedSrc").fill(TAPE);
-    await expect(page.locator("#embedErr")).toContainText("Part of this drawing hasn't loaded yet.");
+    await expect(page.locator("#embedErr")).toContainText("Part of this drawing did not load.");
     await expect(page.locator("#embedErr")).toContainText("Showing the previous plan.");
     await expect(page.locator(".pz-stage svg")).toContainText("West jamb");
   });
@@ -171,7 +176,7 @@ test.describe("opening measurements", () => {
     await gotoEdit(page, await shareHash(SIMPLE_PLAN));
     const old = page.url();
     await setEditorSource(page, TAPE);
-    await expect(page.locator("#statusText")).toContainText("Opening measurements did not load");
+    await expect(page.locator("#statusText")).toContainText("Part of this drawing did not load");
     await expect.poll(() => page.url()).not.toBe(old);
     expect(new URL(page.url()).hash).toMatch(/^#z=.+&edit/);
     expect(await page.evaluate((key) => localStorage.getItem(key), AUTOSAVE_KEY)).toBe(TAPE);
@@ -180,6 +185,65 @@ test.describe("opening measurements", () => {
     await waitForPlan(page);
     await expect(page.locator(".cm-content")).toContainText("from face end to jamb");
     await expect(windowShape(page)).toHaveAttribute("points", /^2100,/);
+  });
+
+  for (const embed of [false, true]) {
+    test(`a cold ${embed ? "embed" : "editor"} reads the dormer after a named height`, async ({ page }) => {
+      const source = GABLE.replace("wall id=shell", "let h1eaves = 1720\n  wall id=shell").replace(
+        "eaves 1720",
+        "eaves h1eaves",
+      );
+      await emulateConnection(page, SAVE_DATA);
+      await page.goto(`/${embed ? "embed.html" : ""}${await shareHash(source)}${embed ? "" : "&edit"}`);
+      await expect(page.locator(".pz-stage svg")).toContainText("Attic");
+      if (!embed) await expect(page.locator("html")).toHaveAttribute("data-compiler", "worker");
+    });
+
+    test(`two inch marks keep their diagnostic on the ${embed ? "embed" : "editor"}`, async ({ page }) => {
+      const source = GABLE.replace("500 ridge", '12" ridge').replace("1720 dormer", '68" dormer');
+      await emulateConnection(page, SAVE_DATA);
+      await page.goto(`/${embed ? "embed.html" : ""}${await shareHash(source)}${embed ? "" : "&edit"}`);
+      const detail = page.locator(embed ? "#embedErr" : "#errors .diag-error .diag-msg").first();
+      await expect(detail).toContainText("Imperial length in an unsupported form");
+      if (!embed) await expect(page.locator("#errors")).toContainText("E_IMPERIAL_FORM");
+    });
+  }
+
+  test("Format waits for the first dormer before rewriting the document", async ({ page }) => {
+    await emulateConnection(page, SAVE_DATA);
+    const release = await holdOpenings(page);
+    try {
+      // Warm the formatter itself so its own download cannot hide a race.
+      await gotoEdit(page, await shareHash(SIMPLE_PLAN.replace('"E2E" {', '"E2E"{')));
+      const status = await watchStatus(page);
+      await page.evaluate(() => document.getElementById("formatSrc")!.click());
+      await status.expectFlash(await undone(page, "Formatted"));
+      const requested = page.waitForRequest(OPENINGS);
+      await typeSource(page, GABLE.replace('"Gable" {', '"Gable"{'));
+      await page.evaluate(() => document.getElementById("formatSrc")!.click());
+      await requested;
+      await expect(page.locator(".cm-content")).toContainText('plan "Gable"{');
+      release();
+      await status.expectFlash(await undone(page, "Formatted"));
+      await expect(page.locator(".cm-content")).toContainText('plan "Gable" {');
+      await expect(page.locator(".cm-content")).toContainText("dormer up 2000 6000");
+    } finally {
+      release();
+    }
+  });
+
+  test("Format leaves the dormer in place when its module is offline", async ({ page }) => {
+    await emulateConnection(page, SAVE_DATA);
+    await page.route(OPENINGS, (route) => route.abort());
+    await gotoEdit(page, await shareHash(SIMPLE_PLAN));
+    await typeSource(page, GABLE.replace('"Gable" {', '"Gable"{'));
+    await expect(page.locator("#statusText")).toContainText("Part of this drawing did not load");
+    const status = await watchStatus(page);
+    await openMore(page);
+    await page.locator("#formatSrc").click();
+    await status.expectFlash("Part of this drawing did not load. Reload the page to try again.");
+    await expect(page.locator(".cm-content")).toContainText('plan "Gable"{');
+    await expect(page.locator(".cm-content")).toContainText("dormer up 2000 6000");
   });
 
   test("Format works while a library and opening measurements are unavailable", async ({ page }) => {
@@ -287,24 +351,24 @@ test.describe("opening measurements", () => {
     await page.route(OPENINGS, (route) => route.abort());
     await gotoEdit(page, await shareHash(SIMPLE_PLAN));
     await typeSource(page);
-    await expect(page.locator("#statusText")).toContainText("Opening measurements did not load");
+    await expect(page.locator("#statusText")).toContainText("Part of this drawing did not load");
     const status = await watchStatus(page);
     await openMore(page);
     await page.locator("#finishSrc").click();
-    await status.expectFlash("Opening measurements did not load. Reload the page to try again.");
+    await status.expectFlash("Part of this drawing did not load. Reload the page to try again.");
     expect(await page.locator(".cm-content .cm-line").allTextContents()).toEqual(TAPE.split("\n"));
   });
 
   test("the reader arriving after the wait redraws the current plan", async ({ page }) => {
     const release = await holdOpenings(page);
     await page.goto(`/${await shareHash(TAPE)}`);
-    await expect(page.locator("#statusText")).toContainText("Opening measurements did not load", { timeout: 12000 });
+    await expect(page.locator("#statusText")).toContainText("Part of this drawing did not load", { timeout: 12000 });
     release();
     await expect(windowShape(page)).toHaveCount(1);
     await expect(page.locator(".pz-stage svg")).toContainText("Kitchen");
     await expect(windowShape(page)).toHaveAttribute("points", /^2100,/);
     await expect(page.locator("html")).toHaveAttribute("data-compiler", "worker");
-    await expect(page.locator("#statusText")).not.toContainText("Opening measurements did not load");
+    await expect(page.locator("#statusText")).not.toContainText("Part of this drawing did not load");
   });
 
   test("an imported indoor room draws without the shared keep chunk", async ({ page }) => {
@@ -423,7 +487,7 @@ test.describe("opening measurements", () => {
     await page.route(OPENINGS, (route) => route.abort());
     await gotoEdit(page, await shareHash(SIMPLE_PLAN));
     await typeSource(page);
-    await expect(page.locator("#statusText")).toContainText("Opening measurements did not load");
+    await expect(page.locator("#statusText")).toContainText("Part of this drawing did not load");
     await expect(page.locator("html")).toHaveAttribute("data-stale", "");
     await expect(page.locator(".pz-stage svg")).toContainText("Main");
     await setEditorSource(page, TAPE.replace("600 from face end to jamb", "1200 from end"));
@@ -432,18 +496,14 @@ test.describe("opening measurements", () => {
   });
 
   test("a dormer waits for the opening reader and retries without a partial drawing", async ({ page }) => {
-    const source = `plan "Gable" {
-      wall id=shell exterior thickness 300 { (0,0) (9000,0) (9000,7000) (0,7000) close }
-      room at (0,0) size 9000x7000 label "Attic"
-      roof overhang 500 ridge x pitch 40 eaves 1720 dormer up 2000 6000 eaves 2800 pitch 5 ceiling 2400
-    }`;
+    const source = GABLE;
     const requests: string[] = [];
     page.on("request", (request) => {
       if (KEEP_CHUNK.test(request.url())) requests.push(request.url());
     });
     await page.route(OPENINGS, (route) => route.abort());
     await page.goto(`/embed.html${await embedHash(source)}`);
-    await expect(page.locator("#embedErr")).toContainText("Opening measurements did not load");
+    await expect(page.locator("#embedErr")).toContainText("Part of this drawing did not load");
     await expect(page.locator(".pz-stage svg")).toHaveCount(0);
     await page.unroute(OPENINGS);
     const loaded = page.waitForResponse(OPENINGS);
@@ -458,7 +518,7 @@ test.describe("opening measurements", () => {
     await page.route(OPENINGS, (route) => route.abort());
     await page.goto(`/embed.html${await embedHash(TAPE)}`);
     await expect(page.locator("#embedErr")).toHaveText(
-      "Opening measurements did not load. Reload the page to try again.",
+      "Part of this drawing did not load. Reload the page to try again.",
     );
     await expect(page.locator(".pz-stage svg")).toHaveCount(0);
     await page.unroute(OPENINGS);
@@ -737,7 +797,7 @@ test.describe("embed page", () => {
   const GOOD_KEEP = "keep fixed main.left at 0";
   const BAD_KEEP = "keep fixed nobody.left at 0";
   const NOT_CHECKED = "This plan's keeps were not checked.";
-  const DRAWING_NOTICE = "Part of this drawing hasn't loaded yet. Reload the page to try again.";
+  const DRAWING_NOTICE = "Part of this drawing did not load. Reload the page to try again.";
 
   test("an interrupted outdoor drawing loads in full after a reload", async ({ page }) => {
     const lawn = withStatement("outdoor lawn at (6500,0) size 3000x2000");

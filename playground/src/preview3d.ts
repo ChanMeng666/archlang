@@ -80,6 +80,7 @@ import {
   viewToolbar,
 } from "@chanmeng666/archlang-3d/browser";
 import { adapt3d, mesh3d } from "./plan3d.js";
+import { OPENING_FAILED } from "./opening-reader.js";
 import { worldFor } from "./lib-world.js";
 import { siteKeepsNow } from "./site-keeps.js";
 import { presentationTools } from "./present3d.js";
@@ -847,6 +848,10 @@ export function mountPreview3d(
         mesh,
       );
     } catch (e) {
+      if (e === OPENING_FAILED && opened) {
+        built = undefined;
+        throw e;
+      }
       refuse((e as { message?: string })?.message ?? String(e));
       return false;
     }

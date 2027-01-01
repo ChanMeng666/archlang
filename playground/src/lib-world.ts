@@ -8,7 +8,9 @@
  */
 import type { World } from "archlang";
 import { makeVirtualWorld } from "./compiler.js";
-import { openingsReady } from "./openings-page.js";
+import { OPENING_FAILED, withOpeningRetry } from "./opening-reader.js";
+import { mentionsDormer, openingsReady } from "./openings-page.js";
+import { openingReader } from "./site-keeps-page.js";
 import { soon } from "./site-keeps.js";
 import { type LibFiles, libFilesFor, libFilesNow } from "./libs.js";
 
@@ -32,16 +34,27 @@ export function worldOf(files: LibFiles | undefined): { world?: World } {
 /** `{ world }` for compiling `source` on the page now (libs.ts `libFilesNow`), else `{}`. */
 export const worldFor = (source: string): { world?: World } => worldOf(libFilesNow(source));
 
-/** A press or editor replacement can precede its render. Wait for the same
- * library texts and opening reader. Already prepared plans stay synchronous. */
-export function preparePlan(source: string): Promise<void> | undefined {
+/** A press or editor replacement can precede its render. Keep warm reads
+ * synchronous (notably clipboard writes). Format and completion read only the document:
+ * both parse dormers without resolving imports or measuring jambs. */
+export function withPlan<T>(source: string, read: () => T | Promise<T>, localOnly = false): T | Promise<T> {
   const files = libFilesNow(source);
-  const loading = !files && libFilesFor(source);
-  // As in the worker, unavailable libraries leave imports unresolved.
-  // A failed measurement load matters only if the compiler calls the reader.
-  function prepare(map?: LibFiles) {
-    const ready = openingsReady(source, map);
-    if (ready && typeof ready !== "string") return soon(ready).then(() => {});
+  const loading = !localOnly && !files && libFilesFor(source);
+  function prepare(map?: LibFiles, force = false): T | Promise<T> {
+    const ready = force
+      ? openingReader()
+      : localOnly
+        ? mentionsDormer(source) && openingReader()
+        : openingsReady(source, map);
+    if (!ready && !force) return withOpeningRetry(read, () => prepare(map, true));
+    // A speculative load may be for a label. Let the real reader decide
+    // on failure, but never repeat a confirmed miss after a failed load.
+    if (ready && typeof ready !== "string")
+      return soon(ready).then((url) => {
+        if (!url && force) throw OPENING_FAILED;
+        return read();
+      });
+    return read();
   }
   return loading ? loading.catch(() => undefined).then(prepare) : prepare(files);
 }

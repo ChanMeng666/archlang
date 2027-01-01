@@ -4,9 +4,15 @@
  */
 import { readdirSync, readFileSync } from "node:fs";
 import * as core from "archlang";
+import { checkDormerPreflight } from "../../test/helpers/dormer-preflight.js";
+import { roofDormerLawRows } from "../../test/helpers/roof-dormer-law.js";
+import { parseUnmemoised } from "../../src/parser.js";
+import { fileURLToPath } from "node:url";
 import { describe as suite, expect, it, vi } from "vitest";
 import { BUNDLED_LIBS } from "../src/bundled-libs.js";
 import { compile, lex } from "../src/compiler.js";
+import { withPlan } from "../src/lib-world.js";
+import * as page from "../src/site-keeps-page.js";
 import { type CompileRequest, createCompileClient, OPENING_FAILED, runCompileJob } from "../src/compile-worker.js";
 import { KEEP_MEASURES } from "../src/keep-measures-core.js";
 import {
@@ -274,6 +280,59 @@ suite("selecting the opening reader before compilation", () => {
     expect(found).toBe(damaged.length);
   });
 
+  it("waits for the dormer before formatting, even without a prior render", async () => {
+    const text = 'plan "P"{roof overhang 500 ridge x pitch 40 eaves 1720 dormer up 2000 6000 eaves 2800 pitch 5}';
+    let release!: (url: string) => void;
+    const held = new Promise<string>((resolve) => {
+      release = resolve;
+    });
+    const load = vi.spyOn(page, "openingReader").mockReturnValue(held);
+    try {
+      const format = vi.fn(() => core.format(text, { checked: true }).formatted);
+      const result = withPlan(text, format, true);
+      expect(format).not.toHaveBeenCalled();
+      expect(load).toHaveBeenCalledOnce();
+      release("reader.js");
+      expect(await result).toContain('plan "P" {');
+      expect(format).toHaveBeenCalledOnce();
+    } finally {
+      load.mockRestore();
+    }
+  });
+
+  it("recovers a missed source read once and only for the missing module", async () => {
+    const load = vi.spyOn(page, "openingReader").mockResolvedValue("reader.js");
+    const miss = () => {
+      throw OPENING_FAILED;
+    };
+    try {
+      const read = vi.fn(() => "complete").mockImplementationOnce(miss);
+      expect(await withPlan(PLAN, read)).toBe("complete");
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(load).toHaveBeenCalledOnce();
+      const broken = new Error("unrelated");
+      expect(() =>
+        withPlan(PLAN, () => {
+          throw broken;
+        }),
+      ).toThrow(broken);
+      expect(load).toHaveBeenCalledOnce();
+
+      const repeated = vi.fn(miss);
+      await expect(withPlan(PLAN, repeated)).rejects.toBe(OPENING_FAILED);
+      expect(repeated).toHaveBeenCalledTimes(2);
+      expect(load).toHaveBeenCalledTimes(2);
+
+      load.mockRejectedValueOnce(new Error("offline"));
+      const offline = vi.fn(miss);
+      await expect(withPlan(PLAN, offline)).rejects.toBe(OPENING_FAILED);
+      expect(offline).toHaveBeenCalledOnce();
+      expect(load).toHaveBeenCalledTimes(3);
+    } finally {
+      load.mockRestore();
+    }
+  });
+
   it("calls the playground stand-in before and after installing the real reader", async () => {
     const args: Parameters<typeof jambText> = [{ hook: 0, direction: 1, word: "start", face: false }, 900, 600];
     expect(() => jambText(...args)).toThrow(OPENING_FAILED);
@@ -289,8 +348,47 @@ suite("selecting the opening reader before compilation", () => {
     } finally {
       reader.mockRestore();
     }
-    await openingsReady(source);
+    // No Worker. The actual stand-in interrupts a job missed by preflight.
+    const cold = vi.spyOn(KEEP_MEASURES, "measureOpening").mockImplementation(measureOpening);
+    const prepare = vi.fn<typeof openingsReady>((text, files, force) =>
+      force ? openingsReady(text, files, force) : undefined,
+    );
+    try {
+      const result = await createCompileClient(undefined, { openingsReady: prepare }).run(req(3));
+      expect(result?.errors).toEqual([]);
+      expect(result?.svg).toContain('points="2100,111.76 3300,');
+      expect(prepare.mock.calls.map((call) => call[2])).toEqual([false, true]);
+    } finally {
+      cold.mockRestore();
+    }
     expect(jambText(...args)).toBe("600 from start to jamb");
+  });
+
+  checkDormerPreflight();
+
+  it("exercises the dormer law corpus and damaged clauses with the real parser", () => {
+    for (const { src } of roofDormerLawRows(fileURLToPath(new URL("../../", import.meta.url)))) parseUnmemoised(src);
+    for (const value of ["h1eaves", "1720", "1720.5", '68"']) {
+      for (const clause of ["dormer", "dormer left", "dormer up ;", "dormer up 2000 6000 eaves 2800 pitch"]) {
+        const text = `plan "P" { roof overhang 500 ridge x pitch 40 eaves ${value} ${clause} }`;
+        expect(parseUnmemoised(text).diagnostics.length, text).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it.each([
+    ["variable ending in a digit and eaves", "500", "h1eaves", []],
+    ["two inch marks", '12"', '68"', ["E_IMPERIAL_FORM"]],
+  ] as const)("prepares a dormer after %s", (_, overhang, height, expected) => {
+    const text = `plan "阁楼" {
+      let h1eaves = 1720
+      wall id=shell exterior thickness 300 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+      roof overhang ${overhang} ridge x pitch 40 eaves ${height} dormer up 2000 6000 eaves 2800 pitch 5
+    }`;
+    const codes = core.compile(text).diagnostics.map((d) => d.code);
+    if (expected.length) expect(codes).toContain(expected[0]);
+    else expect(core.compile(text).errors).toEqual([]);
+    expect(needsOpenings(text)).toBe(true);
   });
 
   it("prepares the first dormer in a drawing or an import without requesting the sheet renderer", async () => {
@@ -306,7 +404,9 @@ suite("selecting the opening reader before compilation", () => {
       .replace("wall id=shell", "let dormer = 470\n wall id=shell")
       .replace("500 ridge x pitch 40 eaves 1720", "dormer ridge x pitch 30 + dormer / 47 eaves dormer * 4");
     expect(core.compile(named + "\n}").errors).toEqual([]);
-    expect(openingsReady(named + "\n}")).toBeUndefined();
+    // A variable named dormer can cost a speculative load. A suffix like
+    // h1eaves must never hide the real clause after it.
+    expect(needsOpenings(named + "\n}")).toBe(true);
     expect(needsOpenings(named + " dormer up 2000 6000 eaves 2800 pitch 5\n}")).toBe(true);
     const drawing = plain + "dormer up 2000 6000 eaves 2800 pitch 5 ceiling 2400\n}";
     expect(core.compile(drawing).errors).toEqual([]);

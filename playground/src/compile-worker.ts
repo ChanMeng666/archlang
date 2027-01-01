@@ -33,7 +33,7 @@
  * (e2e/preview3d.spec.ts, "startup chunks", walks this chunk's imports).
  */
 import type { CompileOptions, Diagnostic, LintOptions, PlanNode, Scene, SceneSummary, Statement } from "archlang";
-import { loadOpenings, openingUrl, OPENING_FAILED } from "./opening-reader.js";
+import { loadOpenings, openingUrl, OPENING_FAILED, withOpeningRetry } from "./opening-reader.js";
 import { compile, makeVirtualWorld, THEMES } from "./compiler.js";
 import { EDIT_ADVICE, KEEP_MEASURES, SHEET_RENDERERS } from "./keep-measures-core.js";
 import {
@@ -917,8 +917,8 @@ export function createCompileClient(
       clearTimeout(timer);
       timer = undefined;
       if ("openingFailed" in reply) {
-        // Only retry on the page if it has the reader. Otherwise the
-        // worker has just confirmed this plan actually calls the stand-in.
+        // When the worker could not load the URL, use the prepared page.
+        // Without a URL, withOpenings handles the same miss as onPage.
         inFlight = undefined;
         if (done.req.openingUrl) onPage(done);
         else if (done.req.seq < latest) done.resolve(null);
@@ -958,13 +958,21 @@ export function createCompileClient(
       } else send(p);
     });
 
-  function withOpenings(req: CompileRequest) {
-    const reader = openingsReady?.(req.source, req.files);
+  function withOpenings(req: CompileRequest, force = false): Promise<CompileResult | null> {
+    const reader = openingsReady?.(req.source, req.files, force);
+    if (!reader && force) return Promise.reject(OPENING_FAILED);
+    if (!reader && openingsReady && !req.openingUrl)
+      return withOpeningRetry(
+        () => dispatch(req),
+        () => (req.seq < latest ? Promise.resolve(null) : withOpenings(req, true)),
+      );
     if (typeof reader === "string") req.openingUrl = reader;
     if (!reader || typeof reader === "string") return dispatch(req);
     return waitForReader(reader, undefined, () => onOpeningReady?.(req.seq, req.source)).then((url) => {
       if (req.seq < latest) return null;
-      // A label may have caused the request. Let the compiler decide.
+      // A label may have caused preflight. Only a replay already knows
+      // that the compiler cannot draw without the reader.
+      if (!url && force) throw OPENING_FAILED;
       if (url) req.openingUrl = url;
       return dispatch(req);
     });
