@@ -2276,10 +2276,9 @@ function feedbackForViolation(v: IntentViolation, result: IntentCheckResult): st
 
 /**
  * The correction prompt for an unmet `adjacency` edge (AF30): who is involved, what holds today
- * and the next step, from {@link AdjacencyContact}. A door statement is offered only on a wall the
- * two rooms share, long enough for it; rooms that share none are told so, with the way between
- * them, and never handed a door that `E_WALL_BETWEEN_NOT_ADJACENT` would refuse. Advisory, as the
- * edge is: nothing is applied and nothing gates.
+ * and the next step, from {@link AdjacencyContact}. A concrete door statement requires
+ * a shared wall and a successful trial. Where point contact is unknown, a conditional
+ * example leaves the wall and position for the author to check. Advisory only.
  */
 function adjacencyFeedback(a: string, b: string, contact: AdjacencyContact | undefined, fact: string): string {
   const on = (c: { level?: number }): string => (c.level !== undefined ? ` on level ${c.level}` : "");
@@ -2299,6 +2298,11 @@ function adjacencyFeedback(a: string, b: string, contact: AdjacencyContact | und
   const via =
     contact.via.length > 0 ? `${touch ? "; " : " ("}today a door joins each to ${contact.via.join(", ")}` : "";
   const paren = touch || via ? `${touch}${via})` : "";
+  if (contact.touch === "unmeasured")
+    return (
+      `${who} have no measured shared wall${on(contact)}${paren}. Contact at a point was not measured. ` +
+      `If they meet on a wall, try \`door at (x,y) width <mm>\` there and check the connection (${fact}).`
+    );
   return (
     `${who} share no wall${on(contact)}${paren}, so no door can join them directly. ` +
     `Move or resize one so the two share a wall, then add a \`door between\` them; or, if the brief accepts the way${contact.via.length > 0 ? ` through ${contact.via.join(", ")}` : " between them"}, leave the plan as it is (${fact}).`

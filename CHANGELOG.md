@@ -25,6 +25,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   codes in `skip`, line breaks on SVG error cards and room labels in DXF metadata. Text plans and sheet
   notes also keep common Devanagari conjuncts such as क्ष and the flags of England, Scotland and
   Wales together.
+- `describe()` now excludes point contacts from room adjacency, including tangent circles
+  and corners affected by rounding. Overlapping floors alone do not make rooms adjacent.
+  Circles and arcs use the same test for a shared boundary, including rounded endpoints
+  and polygonal traces. Privacy hints use this test when looking for a shared wall.
+  Intent feedback now leaves open the possibility of a door where point contact was
+  not measured.
 
 ## [1.88.0] - 2027-01-01
 
