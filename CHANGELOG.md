@@ -138,6 +138,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   extents. `W_SWING_OBSTRUCTED` counts furniture that only touches the leaf. `W_ROOM_TOO_NARROW` asks 900 mm of
   a UK hall. An unknown `rail` edge is `E_PARSE`, not `E_OUTDOOR_RAIL`. Rooms are adjacent across up to a fixed
   200 mm, and "Family Laundry" reads as a living room.
+- The soil band of a `retaining` wall keeps its full width up to an inside corner with an arc. It could
+  taper along the whole edge towards such a corner. It now narrows only where the other edge is the
+  nearer one. A band that ends in a point, as on a short arc between two inside corners, can change
+  shape too. Drawings of these walls change.
 
 ### Added
 
