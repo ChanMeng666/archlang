@@ -231,9 +231,13 @@ is read whole along the move and not by the part inside. Obstacles are those of 
 it clear. It is a rectangle and not a quarter circle, so it joins the two strips without a step. The code is
 `W_FURN_CLEAR_SIDES`, once for a piece, for the worse corner, and a hint gives the direction, because only that one
 is enough. An obstacle the front or side warning of the same piece names is not named again. The
-hint says to move a piece only when it is clear where it would stand: not in a wall, another piece, another room or a
-zone someone keeps clear, and no `facing` has to turn. Otherwise it gives the distance and the direction alone. It
-never says to move a wall, a door or a column.
+hint says to move a piece only when an edit of that one statement does it and the piece is clear where it would
+stand. Its whole footprint stays in the room that holds it, off every other piece and out of every zone someone keeps
+clear, its own included; in a wall by at most the 30 mm `W_FURNITURE_WALL_COLLISION` also lets pass. No `facing` has to
+turn, and no `keep` measures the piece. A piece in a placed component is moved in the component's own frame, and the
+hint names the component. Where a statement draws the piece more than once (a component placed twice, a `for`, a
+storey repeated) no move is offered. Without a move the hint gives the distance and the direction on the page alone.
+It never says to move a wall, a door or a column.
 
 `clear corners allow <kind>` lets a kind stand there. An `allow` belongs to the zone it follows, so one on `front` or a
 side does not reach a corner, nor the reverse: joined, they would let a side's `allow chair` hide a chair in the

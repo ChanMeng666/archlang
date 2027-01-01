@@ -631,7 +631,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
           clear_corners: {
             type: "boolean",
             description:
-              "Keep clear the square where clear_front meets each declared side too; needs clear_front and a side.",
+              "Keep clear the rectangle where clear_front meets each declared side too; needs clear_front and a side.",
           },
           clear_allow: {
             type: "object",

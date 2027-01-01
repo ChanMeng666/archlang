@@ -170,7 +170,9 @@ furniture wardrobe against bed.right clear front 600
   deep as its side and the front. It needs `clear front` and a side. Nothing asks for it by default. A chair
   beyond the foot and to the side stands in neither strip, and only `clear corners` finds it. The warning is
   `W_FURN_CLEAR_SIDES`, once for a piece, for the worse corner. It gives the shortest straight move that clears
-  the corner, and the hint says which way. It tells you to move a piece only where that piece would fit. It does not name again what the front or the side already reports.
+  the corner, and the hint says which way. It tells you to move a piece only where that piece would fit, and not
+  when a `keep` measures it or a component draws it in several places. It does not name again what the front or
+  the side already reports.
   An `allow` on the front or the sides does not reach the corners: write `clear corners allow bench` for a bench
   that is longer than the bed is wide.
 - **`allow <kind> [within <mm>]`** after a `clear` zone names a kind of piece that may stand in it, such
@@ -861,7 +863,7 @@ furniture and fixture rules (each documented in the [error catalog](error-codes.
 | `W_FURN_CLEARANCE` | furniture blocks the space in front of a fixture. A kitchen sink, basin or WC also needs clearance from a washer, dryer, dishwasher, fridge or stove, unless walls hide it completely. Another sanitary fixture, a worktop or a `column` counts only when it stands at the middle of the front and leaves less than 330 mm there (`frontBodyDepthMm`), so a compact bathroom or a galley kitchen stays quiet. Pieces and columns that touch are read as one. At a WC an edge on the centreline counts; at a sink or basin the piece must pass the middle. Where a curved wall crosses the middle of the space, no other sanitary fixture or worktop there is judged; an appliance or a `column` is not judged where a curved wall could hide the whole of it (`curved-front-wall` in the coverage report). Underlays and overhead pieces are exempt. If the sink, basin or WC overlaps the blocker, that pair gets only `W_FURNITURE_OVERLAP` |
 | `W_ROOM_NO_FIXTURE` | a bath / WC / kitchen room with none of the relevant fixtures |
 | `W_SWING_OBSTRUCTED` | a door leaf or swing arc sweeping onto a fixture or into a `column` |
-| `W_FURN_CLEAR_FRONT` / `W_FURN_CLEAR_SIDES` | a declared `clear front` depth / a declared `clear sides`, `clear left` or `clear right` depth, or a `clear corners` square, with a solid piece, a wall body, a door swing or a column inside it |
+| `W_FURN_CLEAR_FRONT` / `W_FURN_CLEAR_SIDES` | a declared `clear front` depth / a declared `clear sides`, `clear left` or `clear right` depth, or a `clear corners` area, with a solid piece, a wall body, a door swing or a column inside it |
 | `W_FURNITURE_ON_VOID` | a piece, a rug as much as a wardrobe, standing on a `void` of its own storey, a lift shaft or an escalator: there is no floor there |
 | `W_SEAT_FACING_AWAY` | a chair, office chair or outdoor chair within 600 mm of a table or desk whose front faces away from every one of them (`seatTableReachMm`) |
 | `W_FOOTPRINT_TRANSPOSED` | a piece of a family that comes in one shape (`wc`, `bathtub`, `bed`, `sofa_l`, `bidet`, `mirror`, `bar_counter`, `bunk_bed`, `crib`, `loveseat`, `tv`, `treadmill`, `console_table`, `towel_rail`, `slide`, `whiteboard`, `hospital_bed`, `wall_ac`, `wall_art`) whose symbol frame has its long side where the catalogue footprint has its short one, by at least 5:4, so it draws turned a quarter: `sofa_l … size 900x2400` with no `rotate`. A family sold in both shapes (wardrobe, filing cabinet, locker, sink) is not judged |

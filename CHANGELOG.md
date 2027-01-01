@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Ask for the corner between a bed's foot and its side with `clear corners`, for example
-  `clear front 750 clear sides 750 clear corners`. It keeps free the square where the front meets each side you
+  `clear front 750 clear sides 750 clear corners`. It keeps free the rectangle where the front meets each side you
   wrote, takes no depth of its own, and needs `clear front` and a side. A short corner is `W_FURN_CLEAR_SIDES`,
   with the shortest move that clears it and the direction. `clear corners allow bench` lets that kind of piece stand there. `describe --json` reports each corner in
   `furniture[].clear.corners`, and Plan JSON carries `clear_corners` and `clear_allow.corners`. Plans without it are unchanged.

@@ -430,7 +430,7 @@ export interface FurnitureSummary {
     sides_omitted?: { declared: number; reason: "budget" | "plan-budget" };
     left_omitted?: { declared: number; reason: "budget" | "plan-budget" };
     right_omitted?: { declared: number; reason: "budget" | "plan-budget" };
-    /** `clear corners`: the square where `front` meets each side written. */
+    /** `clear corners`: the rectangle where `front` meets each side written. */
     corners?: { left?: CornerFact; right?: CornerFact };
     /** A corner not in `corners` was not measured. */
     corners_omitted?: { reason: "budget" | "plan-budget" };
@@ -443,7 +443,7 @@ export interface CornerFact {
   side: number;
   front: number;
   short: number;
-  /** Pieces that `clear corners allow <kind>` lets stand in this square, in source order; at most 50. */
+  /** Pieces that `clear corners allow <kind>` lets stand in this corner, in source order; at most 50. */
   allowed?: string[];
   /** How many more there are. */
   allowed_omitted?: number;

@@ -3118,11 +3118,11 @@ checks the rest in closed form; it never searches for a layout.
   warns when a solid piece, a wall body, a door swing or a column stands inside it
   (`W_FURN_CLEAR_FRONT`, `W_FURN_CLEAR_SIDES`). Nothing has a default, and a catalogued
   clearance is a floor: a `clear front` shallower than it does not silence `W_FURN_CLEARANCE`.
-- `clear corners` declares the square where `clear front` meets each side written, as deep as that side one way
+- `clear corners` declares the rectangle where `clear front` meets each side written, as deep as that side one way
   and as the front the other. It takes no depth, and without `clear front` and a side it is
   [`E_FURN_CLEAR`](error-codes.md). `describe()` gives each corner as `clear.corners.left|right`:
   `{ side, front, short }`. `short` is the shortest straight move, sideways or ahead, that takes the worst obstacle
-  out of the square, and 0 when it is clear. Lint reports the worse corner once, as `W_FURN_CLEAR_SIDES`,
+  out of the rectangle, and 0 when it is clear. Lint reports the worse corner once, as `W_FURN_CLEAR_SIDES`,
   unless the front or side warning of the same piece already names what stands there. `allow <kind>` after it lets a
   kind stand in the corners, listed as each corner's `allowed`; an `allow` on `front` or a side does not reach them,
   and `within` is an error here, as on `front`.

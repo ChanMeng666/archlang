@@ -1,7 +1,7 @@
 /**
  * The corner between a piece's front and its side (ADR 0029 §4): the geometry behind `clear corners`.
  *
- * The square runs out from the corner of the footprint, as deep as the side's `clear` one way and the
+ * The rectangle runs out from the corner of the footprint, as deep as the side's `clear` one way and the
  * front's the other. What is measured is the shortest straight move that takes an obstacle out of it: past
  * the side's depth, or past the front's. Pure arithmetic, like `./furniture-relation.ts`; lint judges it.
  */
@@ -32,7 +32,7 @@ import {
   wallBoxes,
 } from "./furniture-relation.js";
 
-/** One square: the side it is on, and the side's and the front's own strips, whose depths are its sides. */
+/** One corner: the side it is on, and the side's and the front's own strips, whose depths are its sides. */
 export interface ClearCorner {
   side: "left" | "right";
   beside: Strip;
@@ -47,7 +47,7 @@ export interface CornerMeasure {
   by: DeclaredObstacle | null;
 }
 
-/** The squares a resolved `clear corners` asks for: one for each side written. */
+/** The corners a resolved `clear corners` asks for: one for each side written. */
 export function clearCorners(f: RFurniture): ClearCorner[] {
   const c = f._clear;
   if (!c?.corners || c.front === undefined) return [];
@@ -69,7 +69,7 @@ function spanOn({ face, u }: Strip, b: BBox): [number, number] {
   return u.x + u.y > 0 ? [from - face, to - face] : [face - to, face - from];
 }
 
-/** The two ways out of the square for a box square to the page, `null` when they share no area. */
+/** The two ways out of the corner for a box square to the page, `null` when they share no area. */
 function boxWays(c: ClearCorner, b: BBox): [number, number] | null {
   const [s, sEnd] = spanOn(c.beside, b);
   const [t, tEnd] = spanOn(c.ahead, b);
@@ -101,7 +101,7 @@ function shapeWays(
 }
 
 /** Measure one corner against a world. `named` are obstacles passed over, and `clear corners allow <kind>` passes
- *  over its pieces, adding to `passed` those in the square. `null`: `pairs` ran out, and nothing is known. A tie keeps the first, in the order furniture, walls, swings, columns. */
+ *  over its pieces, adding to `passed` those in the corner. `null`: `pairs` ran out, and nothing is known. A tie keeps the first, in the order furniture, walls, swings, columns. */
 export function measureCorner(
   c: ClearCorner,
   self: RFurniture,

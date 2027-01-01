@@ -315,7 +315,7 @@ export const furniture: ElementDef = {
           const z = ctx.eatIdent();
           if (z.value === "corners") {
             const after = ctx.peek();
-            if (after.line === z.line && !["ident", "rcurly", "equals"].includes(after.type))
+            if (after.line === z.line && !["ident", "rcurly", "equals", "eof"].includes(after.type))
               ctx.fail(
                 "`clear corners` takes no depth: each corner is as deep as `clear front` and the side beside it. Write `clear front <mm> clear sides <mm> clear corners`",
                 after,

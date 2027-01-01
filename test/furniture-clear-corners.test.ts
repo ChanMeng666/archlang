@@ -183,6 +183,9 @@ suite("which corners", () => {
 /** The unit square's four turns, and what each `place … mirror` does after them. */
 const TURNS = [0, 90, 180, 270] as const;
 
+/** A hint's words, as the change they make to `at`. */
+const WAYS = { right: [1, 0], left: [-1, 0], down: [0, 1], up: [0, -1] } as const;
+
 suite("in 96 arrangements", () => {
   it("a chair in the right-hand square is found there, with the left one clear, and its move clears it", () => {
     let seen = 0;
@@ -214,22 +217,12 @@ suite("in 96 arrangements", () => {
             expect(facts(src([0, 0]), "p.b").corners, where).toEqual({ left: corner(0), right: corner(400) });
             const [d] = inCorner(src([0, 0]));
             expect(d!.message, where).toContain("700 by 500 mm corner between its front and its right");
-            const [, by, way] = /^Move "p\.c" (\d+) mm (right|left|up the page|down the page), or/.exec(d!.hints![0]!)!;
-            // The hint is on the page, and the component's own axes are turned and mirrored.
-            const page = { right: [1, 0], left: [-1, 0], "down the page": [0, 1], "up the page": [0, -1] }[way!]!;
-            const at = (v: [number, number]) => {
-              const c = describeAt(src(v));
-              return [c.x, c.y] as const;
-            };
-            const own1 = [
-              [1, 0],
-              [-1, 0],
-              [0, 1],
-              [0, -1],
-            ].find(([x, y]) => {
-              const [a, b] = [at([0, 0]), at([x!, y!])];
-              return b[0] - a[0] === page[0] && b[1] - a[1] === page[1];
-            })!;
+            const [, by, way] = /^Move "p\.c" (\d+) mm (right|left|up|down)(?: the page| in component "c")?, or/.exec(
+              d!.hints![0]!,
+            )!;
+            // The words are the component's own, so its own coordinates take them as they are.
+            expect(d!.hints![0]!.includes('in component "c"'), where).toBe(turn !== 0 || flip !== "");
+            const own1 = WAYS[way as keyof typeof WAYS];
             const moved = (n: number) => src([own1[0]! * n, own1[1]! * n]);
             expect(clears(moved(Number(by))), where).toEqual([]);
             expect(inCorner(moved(Number(by) - 1)), where).toHaveLength(1);
@@ -237,7 +230,6 @@ suite("in 96 arrangements", () => {
           }
     expect(seen).toBe(96);
   }, 30_000);
-  const describeAt = (src: string) => (resolvePlan(src).ir!.elements.find((e) => e.id === "p.c") as RFurniture).at;
 });
 
 // ---- the measure, against other ways of finding it ------------------------------------------
@@ -495,6 +487,92 @@ suite("what stands there", () => {
     expect(Math.min(seen.c, seen.bed, seen.free), JSON.stringify(seen)).toBeGreaterThan(3);
   });
 
+  // A component of its own: the bed, a chair in its corner and a name for the chair's place.
+  const PART = (x: number, y: number, more = "") => `  component k() {
+    furniture id=bed bed at (0,0) size 900x2000 ${ALL}
+    furniture id=c chair at (${x},${y}) size 400x400${more}
+  }
+`;
+  const offered = (src: string) => inCorner(src).map((d) => d.hints![0]!);
+  const NO_MOVE = /^Free that corner of "[\w.]+", whose shortest way out is \d+ mm [a-z ]+, or drop/;
+
+  it("a placed piece is moved by the component's own directions, nested too", () => {
+    let turned = 0;
+    for (const turn of [0, 90, 180, 270])
+      for (const flip of ["", " mirror x", " mirror y"]) {
+        const place = (x: number, y: number) =>
+          bare(`${PART(x, y)}  component out() {\n    place k() as in1 at (100,0) rotate 90\n  }
+  place out() as s at (9000,9000)${turn ? ` rotate ${turn}` : ""}${flip}`);
+        const [hint] = offered(place(1000, 2050));
+        const m = /^Move "s\.in1\.c" (\d+) mm (right|left|up|down)(.*), or drop/.exec(hint!)!;
+        if (m[3] === ' in component "k"') turned++;
+        const [dx, dy] = WAYS[m[2] as keyof typeof WAYS];
+        expect(clears(place(1000 + dx * Number(m[1]), 2050 + dy * Number(m[1]))), hint).toEqual([]);
+      }
+    expect(turned).toBe(11);
+  });
+
+  it.each([
+    ["placed twice", "  place k() as a at (0,0)\n  place k() as b at (9000,0) rotate 90", 2],
+    ["placed twice, one mirrored", "  place k() as a at (0,0)\n  place k() as b at (9000,0) mirror x", 2],
+    ["called twice", "  k()\n  place k() as b at (9000,0)", 2],
+  ])("one statement, several pieces: %s", (_, places, n) => {
+    const hints = offered(bare(PART(1000, 2050) + places));
+    expect(hints).toHaveLength(n);
+    for (const h of hints) expect(h).toMatch(NO_MOVE);
+  });
+
+  it("one statement, several pieces: in a loop, and on two storeys", () => {
+    const loop = bare(
+      `  furniture id=bed bed at (0,0) size 900x2000 ${ALL}\n  for i in 0..2 { furniture chair at (1000 + i*4000,2050) size 400x400 }`,
+    );
+    expect(offered(loop)).toEqual([expect.stringMatching(/^Move "bed" 650 mm left, away from "chair_2", or/)]);
+    const storeys = (second: string) =>
+      bare(`${PART(1000, 2050)}  level 0 {\n    place k() as a at (0,0)\n  }\n  level 1 {\n    ${second}\n  }`);
+    expect(offered(storeys("place k() as a at (0,0)"))).toEqual([
+      expect.stringMatching(NO_MOVE),
+      expect.stringMatching(NO_MOVE),
+    ]);
+    expect(offered(storeys("furniture sofa at (0,0) size 2000x900"))[0]).toMatch(/^Move "a\.c" 650 mm right, or/);
+  });
+
+  it("a piece a `keep` measures stays where it is", () => {
+    const src = (keep: string) => room(`${bed()}\n${piece("c", "chair", 3800, 2200)}\n${keep}`);
+    const held = src("  keep offset c from r.top 2425");
+    expect(errors(held)).toEqual([]);
+    expect(offered(held)[0]).toMatch(/^Free that corner of "c", whose shortest way out is 700 mm down the page,/);
+    // The move it used to offer breaks the keep.
+    const broken = compile(held.replace("(3800,2200)", "(3800,2900)"), { noCache: true }).diagnostics;
+    expect(broken.map((d) => d.code)).toContain("W_KEEP_VIOLATED");
+    expect(compile(held, { noCache: true }).diagnostics.map((d) => d.code)).not.toContain("W_KEEP_VIOLATED");
+    // A keep that measures another piece, or none, holds nothing here.
+    expect(offered(src("  keep offset bed from r.top 1150"))[0]).toMatch(/^Move "c" 700 mm/);
+    expect(offered(src("  keep min clear r 1000"))[0]).toMatch(/^Move "c" 700 mm/);
+    // In a component's body the names are the body's own.
+    const inside = (keep: string) =>
+      bare(
+        `${PART(1000, 2050, `\n    wall id=p partition thickness 100 { (-3000,0) (-3000,3000) }\n    keep offset ${keep}`)}  place k() as s at (0,0) rotate 90`,
+      );
+    expect(offered(inside("c from p 4200"))[0]).toMatch(/^Move "s.bed" 650 mm left in component "k", away from "s.c",/);
+    expect(offered(inside("bed from p 3450"))[0]).toMatch(/^Move "s.c" 650 mm right in component "k", or/);
+    for (const keep of ["c from p 4200", "bed from p 3450"])
+      expect(compile(inside(keep), { noCache: true }).diagnostics, keep).toEqual([]);
+  });
+
+  it("the whole piece stays in its room, where no wall stands between it and the next", () => {
+    const open = (at: string, x: number, into = "") =>
+      bare(`  room id=a at (0,0) size 4300x3200\n  room id=b at (4300,0) size 3000x3200
+  furniture id=bed double_bed at ${at} size 1500x2000 ${ALL}
+  furniture id=c chair at (${x},2550) size 400x400${into}`);
+    // Its centre would stay in "a"; 50 mm of it would not.
+    for (const into of ["", " in a"]) {
+      const [hint] = offered(open("(1700,500)", 3900, into));
+      expect(hint, into).toMatch(/^Move "bed" 50 mm left, away from "c", or/);
+    }
+    // With room for all of it, it moves.
+    expect(offered(open("(1600,500)", 3800))[0]).toMatch(/^Move "c" 50 mm right, or/);
+  });
+
   it("rounds a fraction up, and up again to the plan's grid", () => {
     const at = (x: number, grid = "") =>
       bare(
@@ -656,6 +734,15 @@ suite("the readers", () => {
     expect(out).toMatchObject({ ok: true });
     expect(out.source).toContain("let corners = 500");
     expect(out.source).toContain("(corners,1000) size 900x1900 clear front 700 clear sides 600 clear corners in r");
+  });
+
+  it("may be the last words of the source", () => {
+    const src = `plan "P" {\n  furniture bed at (0,0) size 900x2000 clear front 700 clear left 600 clear corners`;
+    const said = compile(src, { noCache: true }).diagnostics.map((d) => d.message);
+    expect(said.filter((m) => m.includes("takes no depth"))).toEqual([]);
+    expect(said).not.toEqual([]); // the brace is missing still
+    const typing = src.replace("corners", "");
+    expect(completion(typing, typing.length).map((i) => i.label)).toEqual(["right", "corners"]);
   });
 
   it("the editor offers the word", () => {

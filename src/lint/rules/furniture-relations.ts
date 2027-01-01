@@ -9,6 +9,7 @@
  */
 
 import { an } from "../../article.js";
+import { applyVec } from "../../algebra/d4-letters.js";
 import { actOnQuarterTurn, inverse } from "../../algebra/d4-ops.js";
 import { CLEAR_ZONES } from "../../ast.js";
 import { pointInRoomBox } from "../../analyze.js";
@@ -26,7 +27,6 @@ import {
   measureCorner,
   obstacleOf,
 } from "../../furniture-corners.js";
-import type { Point } from "../../ast.js";
 import type { WallSegment } from "../../geometry.js";
 import { VERTEX_EPS } from "../../geometry/polygon.js";
 import { type BBox, mergedLength, overlap1d } from "../../geometry/rect.js";
@@ -42,9 +42,11 @@ import {
   ownSideEdge,
 } from "../../furniture-relation.js";
 import type { RFurniture } from "../../ir.js";
-import { furnitureNames, prefixedElements } from "../../ir/side-tables.js";
+import { furnitureNames, keepStateOfIr, prefixedElements } from "../../ir/side-tables.js";
+import { refsOf } from "../../keep.js";
 import { wallRef } from "../../wall-ref.js";
 import type { LintContext, LintRule } from "../context.js";
+import { doorStatement } from "../door-statements.js";
 import type { Hosted } from "../element-phrases.js";
 import { deficitMm, pasted } from "../measure.js";
 import { pairAllowance, type StoreyAllowance, storeyAllowance } from "../storey-allowance.js";
@@ -136,8 +138,19 @@ const zonesFree = (g: RFurniture, world: DeclaredWorld): boolean =>
     return depth === undefined || measureClear(g, zone, depth, world, METERED, METERED)!.measured >= depth;
   }) && clearCorners(g).every((c) => measureCorner(c, g, world, METERED)!.short === 0);
 
-/** Can `piece` be moved so? Not into a wall, a piece, another room or a zone someone keeps clear, its own
- *  included, and not where a `facing` would have to turn. */
+/** Does a `keep` measure `piece`? Its target is a name in the instance whose body wrote it. */
+function isKept(ctx: LintContext, piece: RFurniture): boolean {
+  return (keepStateOfIr.get(ctx.ir)?.results ?? []).some((k) => {
+    const refs = refsOf(k.node);
+    chargeSteps(1 + refs.length);
+    const own = k.instance !== undefined ? `${k.instance}.` : "";
+    return refs.some((r) => r.t === "el" && own + r.id === piece.id);
+  });
+}
+
+/** Can `piece` be moved so, by an edit of its own statement that changes nothing else? Not into a wall, a piece,
+ *  out of the room that holds it or into a zone someone keeps clear, its own included; not where a `facing`
+ *  would have to turn or a `keep` measures it; and not where its statement draws another piece too. */
 function canMove(
   ctx: LintContext,
   piece: RFurniture,
@@ -148,15 +161,29 @@ function canMove(
 ): boolean {
   const { furniture } = ctx;
   chargeSteps(3 * furniture.length + ctx.rooms.length);
-  if (piece._facing !== undefined || furniture.some((g) => g._facing === piece.id)) return false;
+  const statement = doorStatement(piece);
+  if (
+    piece._facing !== undefined ||
+    ctx.building.sharedDoors?.has(statement ?? "") ||
+    furniture.some(
+      (g) => g._facing === piece.id || (g !== piece && statement !== undefined && doorStatement(g) === statement),
+    ) ||
+    isKept(ctx, piece)
+  )
+    return false;
   const moved = movedTo(ctx, piece, u, distance, clear);
   if (!moved) return false;
-  const [was, is] = [rectOf(piece), moved].map((b) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 })) as [Point, Point];
+  // The whole footprint, not its centre: on an open side there is no wall to stop it.
+  let held = ctx.rooms.length === 0;
   for (const { id } of ctx.rooms) {
     const box = ctx.roomRects.get(id);
-    if (box?.poly) chargeSteps(2 * box.poly.length);
-    if (box && pointInRoomBox(was, box) !== pointInRoomBox(is, box)) return false;
+    if (!box) continue;
+    chargeSteps(2 * (box.poly?.length ?? 4));
+    const inside = rectInRoomBox(rectOf(piece), box, VERTEX_EPS);
+    if (inside !== rectInRoomBox(moved, box, VERTEX_EPS)) return false;
+    held ||= inside;
   }
+  if (!held) return false;
   const there = { ...piece, at: { x: moved.x, y: moved.y } };
   const alone = { furniture: [there], segments: [], swings: [], columns: [] };
   return (
@@ -168,6 +195,16 @@ function canMove(
 /** A move along `u` on the page, as a hint says it. */
 const moveWords = (u: Axis): string =>
   u.x !== 0 ? (u.x > 0 ? "right" : "left") : u.y > 0 ? "down the page" : "up the page";
+
+/** The same for an edit of `piece`: a placed component is written in a frame of its own, which `place` may turn or mirror. */
+function editWords(ctx: LintContext, piece: RFurniture, u: Axis): string | undefined {
+  const g = ctx.frameOf(piece);
+  if (!g) return;
+  const own = applyVec(inverse(g), u) as Axis;
+  return !g.f && g.k === 0
+    ? moveWords(u)
+    : `${moveWords(own).replace(" the page", "")} in component "${piece._component}"`;
+}
 
 /** Where each zone is, in a warning. */
 const ZONE_PHRASE = { front: "in front", sides: "at each side", left: "on its left", right: "on its right" } as const;
@@ -269,14 +306,15 @@ export const furnClearDeclared: LintRule = {
         const move = (piece: RFurniture, back: boolean): string | undefined => {
           if (stopped) return;
           const u = back ? ({ x: -way.x, y: -way.y } as Axis) : way;
+          const words = editWords(ctx, piece, u);
+          if (words === undefined) return;
           const fit = drawStorey(ctx.building.planSteps, spent, () => {
             search ??= offsetSearch(ctx);
             return canMove(ctx, piece, u, gridMove(short, ir.grid), world, search.clear);
           });
           spent += fit.spent;
           if (fit.stop) stopped = true;
-          else if (fit.value)
-            return `Move "${piece.id}" ${distance} mm ${moveWords(u)}${back ? `, away from ${o.hint}` : ""}`;
+          else if (fit.value) return `Move "${piece.id}" ${distance} mm ${words}${back ? `, away from ${o.hint}` : ""}`;
         };
         const hint =
           (by.kind === "furniture" ? move(by.piece, false) : undefined) ??
