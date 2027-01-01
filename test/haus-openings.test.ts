@@ -82,7 +82,10 @@ it.each(kitchens)(
       expect(src).toContain(`at ${gap} from face start to jamb`);
       expect(src.includes("thickness 720 face left")).toBe(walls === "face");
       expect(sheet(src), walls).toEqual(expected);
-      expect(planToJson(src).json!.openings).toEqual(openings);
+      // They stand where the control's do, and keep the place as it is written on the wall.
+      const measured = planToJson(src).json!.openings!;
+      expect(measured.map(({ on: _on, ...rest }) => rest)).toEqual(openings);
+      expect(measured[0]!.on).toEqual({ wall: "w_kuecheflur", at: `${gap} from face start to jamb` });
       entranceWarning(src);
       // The same jambs, by another rule: a lock says that and nothing else (RM9.917).
       expect(impact(control, src, doorLock).lock).toMatchObject({

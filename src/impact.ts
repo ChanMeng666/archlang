@@ -1894,7 +1894,9 @@ function planRows(
   const out: ImpactChange[] = [];
   // Every storey carries the plan's own axes: their rows are in `changed[]` alone, as a `section`'s is.
   const axesOf = (s: Side) => new Map(((lowest && s.ir?.axes) || []).map((a) => [a.label, a]));
-  const zonesOf = (s: Side) => new Map((s.ir?.zones ?? []).filter((z) => !z.instance).map((z) => [z.path, z]));
+  // A plugin's `zone` statement may lack its id, and then it has no path to be paired by.
+  const zonesOf = (s: Side) =>
+    new Map((s.ir?.zones ?? []).filter((z) => !z.instance && z.path).map((z) => [z.path, z]));
   const keysOf = (a: ReadonlyMap<string, unknown>, b: ReadonlyMap<string, unknown>) => {
     chargeSteps(a.size + b.size);
     return new Set([...a.keys(), ...b.keys()]);

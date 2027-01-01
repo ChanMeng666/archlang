@@ -56,7 +56,15 @@ export const SHEET_RENDERERS: Tools["SHEET_RENDERERS"] = {
 };
 
 export const EDIT_ADVICE: Tools["EDIT_ADVICE"] = {
-  attachPosFix: (...args) => need().EDIT_ADVICE.attachPosFix(...args),
+  attachPosFix: Object.assign(
+    ((...args) => need().EDIT_ADVICE.attachPosFix(...args)) as Tools["EDIT_ADVICE"]["attachPosFix"],
+    {
+      stands: ((...args) =>
+        need().EDIT_ADVICE.attachPosFix.stands(...args)) as Tools["EDIT_ADVICE"]["attachPosFix"]["stands"],
+      // The chunk's own: a result this one lets through is that code's, so the two share a memo.
+      key: "|unchecked",
+    },
+  ),
   // It changes only a diagnostic that carries a fix.
   publishFixes(source, plan, diagnostics) {
     if (diagnostics.some((d) => d.fixes)) need().EDIT_ADVICE.publishFixes(source, plan, diagnostics);

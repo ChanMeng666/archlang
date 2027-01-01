@@ -441,5 +441,9 @@ suite("the page's own compiles", () => {
       [EDIT_ADVICE, real.EDIT_ADVICE],
     ])
       expect(Object.keys(mine!).sort()).toEqual(Object.keys(theirs!).sort());
+    // That one is a function with members of its own, and its key is the chunk's.
+    const [mine, theirs] = [EDIT_ADVICE.attachPosFix, real.EDIT_ADVICE.attachPosFix];
+    expect(Object.keys(mine).sort()).toEqual(Object.keys(theirs).sort());
+    expect(mine.key).toBe(theirs.key);
   });
 });

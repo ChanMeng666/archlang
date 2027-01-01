@@ -8,7 +8,7 @@
  *   - a fixed bound (a number of two digits or more, or an UPPER_CASE constant): `(0, 64)`, `(-80)`,
  *     `(s.length - 80)`, `(from, i + 30)`; or
  *   - a prefix, whatever its bound, with an ellipsis joined to it, one a condition chooses included.
- * A call whose bound is from `clusterCut`, `clusterEnd`, `cutPoints` or `cutBack` passes, and so does one followed
+ * A call whose bound is from `clusterCut`, `clusterEnd`, `inkEnd`, `cutPoints` or `cutBack` passes, and so does one followed
  * by `.map(` or `.join(", ")`, which only a list has. It does not see a bound in a lower-case variable with no
  * ellipsis beside it, an ellipsis added in another statement, or a loop that builds the prefix.
  */
@@ -39,6 +39,7 @@ const ALLOW: Readonly<Record<string, string>> = {
   "src/furnish.ts  items.slice(at, at + HOB_RUN)": "a list of pieces",
   "src/furnish.ts  items.slice(i + 1, HOB_RUN)": "a list of pieces",
   "src/geometry/box-tree.ts  under.slice(i + 1, i + FAN)": "a list of boxes",
+  "src/plugin-input.ts  String(e instanceof Error ? e.message : e).slice(0, 1000)": "cut again by `echoName`",
   "src/markdown.ts  md.slice(block.range[0], block.range[0] + 64)": "read for its indent",
   "packages/archlang-3d/src/replay/video.ts  url.slice(0, 32)": "a data: URL the browser wrote, ASCII",
   "packages/mcp-worker/src/app.ts  [...kept].sort().slice(0, MAX_RESULT_CODES)": "a list of diagnostic codes",
@@ -60,7 +61,7 @@ const ALLOW: Readonly<Record<string, string>> = {
     "only ASCII is left",
 };
 
-const WHOLE = /\b(?:clusterCut|clusterEnd|cutPoints|cutBack)\(/;
+const WHOLE = /\b(?:clusterCut|clusterEnd|inkEnd|cutPoints|cutBack)\(/;
 const ELLIPSIS = /…|\.\.\.$|^\.\.\./;
 
 /** The literal texts an expression can give: its own, or those a condition chooses between. */
