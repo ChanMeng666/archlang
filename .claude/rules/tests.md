@@ -32,7 +32,8 @@ paths:
   A test that can run 60 s synchronously starts with `await settleWorkerRpc()` (`test/helpers/event-loop.ts`).
   Its fixed wait can miss a slow reply. Immediately before an indivisible call that long, use the
   test context's `await annotate(message)` to flush and await task updates (`test/sheet-annotations.test.ts`).
-  PR CI skips the Windows and Node 18/20 shards. A train is where these first show (RM-D308).
+  Ordinary PRs skip the Windows and Node 18/20 shards. These failures can first surface on a
+  same-repository `train/`, `release/` or `integration/` code PR or on a code push to `main` (RM-D308).
 - **Under heavy machine load the visual and sheet tests can time out.** Suspect the load before the
   code; never raise the global `testTimeout` (only `test:coverage` sets its own, RM-D308).
 - **`npx tsx test/keep-weak-law-gen.ts` needs a reason argument** and prints only a usage line without one, so a
