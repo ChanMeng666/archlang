@@ -18,6 +18,7 @@ import {
   taste,
   validateIntent,
 } from "../src/index.js";
+import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
 import { resolvePlan } from "../src/resolve-full.js";
 import { DEFAULT_TOL, roomBox } from "../src/analyze.js";
 import { windowServesRoom } from "../src/analyze/connector-checks.js";
@@ -262,6 +263,23 @@ window id=w on x at ${at} width 1200`);
     });
   });
 
+  it.each([
+    [400, 3000, 2],
+    [533, 2800, 2],
+    [533, 2799, 1],
+  ])("uses window contacts at a shared court on a %i mm partition at %i", (thickness, at, count) => {
+    for (const kind of ["window id=w", pane]) {
+      const src = plan(`grid 0
+room id=a at (0,0) size 3000x3000 uses bedroom
+room id=b at (3000,0) size 3000x3000 uses bedroom
+wall id=x partition thickness ${thickness} { (0,0) (6000,0) }
+${kind} on x at ${at} width 1200`);
+      expect(lint(src).filter((d) => d.code === "W_BEDROOM_NO_WINDOW")).toHaveLength(2 - count);
+      expect(criterion(src, "R7").measured).toEqual({ num: count, den: 2 });
+      expect(criterion(src, "R12")).toMatchObject({ score: 0.5, evidence: [{ ids: [kind === pane ? "pane" : "w"] }] });
+    }
+  });
+
   it("lights both rooms on the same side of a four-sided court, with one aspect", () => {
     for (const kind of ["window id=w", pane]) {
       const src = plan(`room id=a at (2000,5000) size 3000x3000 uses living
@@ -270,6 +288,12 @@ room id=gallery polygon (0,0) (10000,0) (10000,8000) (8000,8000) (8000,2000) (20
 wall id=x partition thickness 200 { (2000,5000) (8000,5000) }
 wall partition thickness 200 { (2000,5000) (2000,2000) (8000,2000) (8000,5000) }
 ${kind} on x at center width 1200`);
+      if (kind === pane) {
+        const ir = resolvePlan(src).ir!;
+        const read = () => buildingLight([ir], DEFAULT_TOL);
+        expect(withStepMeter(MAX_EVAL_STEPS - 1, read)).toHaveProperty("signal");
+        expect(withStepMeter(0, read).used).toBeGreaterThanOrEqual(2);
+      }
       for (const reading of tasteWork(src)) expect(reading.work, reading.id).toBeLessThanOrEqual(reading.cost);
       expect(lint(src).map((d) => d.code)).not.toContain("W_HABITABLE_NO_WINDOW");
       expect(criterion(src, "R7").measured).toEqual({ num: 2, den: 2 });
