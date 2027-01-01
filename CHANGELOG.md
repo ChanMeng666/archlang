@@ -48,6 +48,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   before checking the input, which previously gave exit 4 for a stale `--expected-hash`, exit 1
   for a missing file or exit 2 for invalid UTF-8 on a write.
 - In the repository only: The `arch-render` self-test also runs when the `md` command changes.
+- After `allow` in a furniture clearance, the editor suggests furniture kinds and omits families
+  already allowed in that zone. Choosing a kind just before `within` keeps the limit.
+  The Plan JSON schema describes custom kinds, gives examples and names the words the compiler rejects.
+  `W_FURN_CLEAR_FRONT` and `W_FURN_CLEAR_SIDES` now report a shortfall that matches the displayed
+  distances and round the suggested move up to a whole number of grid steps.
 
 ### Fixed
 
