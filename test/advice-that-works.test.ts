@@ -83,7 +83,7 @@ suite("a third statement of a setting names every clause still in force", () => 
   it.each([
     [["height 3000 clear 2400", "height 2900", "height 2800"], "`clear 2400` still applies"],
     [["scale 1:50 hidden", "scale 1:100", "scale 1:200"], "`hidden` still applies"],
-    [['theme mono { text: "#111111" }', "theme mono", "theme mono"], "`text` key still applies"],
+    [['theme mono { wall: "#111111" }', "theme mono", "theme mono"], "`wall` key still applies"],
   ])("%j", (lines, kept) => {
     const ds = run(plan(...lines, "room at (0,0) size 4000x3000")).diagnostics.filter(
       (d) => d.code === "W_SETTING_REPEATED",
@@ -214,26 +214,34 @@ suite("a bar counter with separate stools is redrawn as a `table` (L40)", () => 
     expect(lint(room("counter", rotate, at, size, stool)).length).toBeGreaterThan(after.length);
   });
 
+  const KITCHEN = [
+    "furniture kitchen_sink at (5000,100) size 800x600",
+    "furniture stove at (100,1500) size 600x600 rotate 270",
+    "furniture fridge at (100,3500) size 600x600 rotate 270",
+  ].join("\n  ");
+
   it.each(["office", "kitchen", "dining", "living"])("under a window, and in a room of use %s", (uses) => {
     const WINDOW = "window on w at 3000 width 1200";
     const list = (piece: string, more: string, y: number) =>
-      lint(room(piece, 0, `2000,${y}`, "2400x600", `2300,${y + 650}`, uses, more)).map((x) => x.code);
-    for (const [more, y] of [
+      lint(room(piece, 0, `2000,${y}`, "2400x600", `2300,${y + 650}`, uses, more)).map((x) => x.code!);
+    for (const [win, y] of [
       [WINDOW, 100],
       [WINDOW, 3000],
       ["", 100],
     ] as const) {
-      const before = list("bar_counter", more, y);
-      expect(before).toContain("W_SEAT_DRAWN_TWICE");
-      expect(list("table", more, y)).toEqual(before.filter((c) => c !== "W_SEAT_DRAWN_TWICE"));
+      const added = (piece: string, more: string): string[] => {
+        const before = list("bar_counter", more, y);
+        expect(before).toContain("W_SEAT_DRAWN_TWICE");
+        const after = list(piece, more, y);
+        expect(after).not.toContain("W_SEAT_DRAWN_TWICE");
+        return after.filter((c) => !before.includes(c));
+      };
+      expect(added("table", `${win}\n  ${KITCHEN}`)).toEqual([]);
+      // A kitchen with no fitting but the bar was already told it lacks its defining ones.
+      expect(added("table", win)).toEqual(uses === "kitchen" ? ["W_ROOM_NO_FIXTURE"] : []);
     }
-    // A long `island` is a hob: under a window it is warned about, and in a kitchen it stands for the cooker.
+    // A long `island` draws a hob, so under a window it is warned about.
     expect(list("island", WINDOW, 100)).toContain("W_HOB_UNDER_WINDOW");
-    const sink =
-      "furniture kitchen_sink at (5000,100) size 800x600\n  furniture fridge at (5200,1500) size 600x600 rotate 90";
-    const missing = (piece: string) => list(piece, sink, 3000).includes("W_ROOM_MISSING_DEFINING");
-    expect(missing("table")).toBe(missing("bar_counter"));
-    expect(missing("island")).toBe(false);
   });
 });
 
@@ -459,7 +467,7 @@ suite("`style furniture { fill }` drops the floor's wash as the theme form does 
   const body = (floor: string) => [
     `room at (0,0) size 6000x4000 floor ${floor}`,
     "furniture sofa at (500,500) size 2000x900",
-    "legend",
+    "legend all",
   ];
   it.each(["timber", "carpeting", "stone"])("%s", (floor) => {
     const styled = run(plan("theme rendered", 'style furniture { fill: "#eeeeee" }', ...body(floor))).svg;

@@ -1864,10 +1864,10 @@ class Parser {
           ground = g;
           groundSpan = span;
         } else {
-          this.#refused(
+          this.#wrong(
             kw,
             `The site's \`ground ${plainDigits(g)}\` is outside ±${plainDigits(MAX_HEIGHT)} mm (100 m) of the datum`,
-            { code: "E_GROUND_RANGE" },
+            "E_GROUND_RANGE",
             ["write the ground level in millimetres relative to the datum storey's floor, e.g. `ground -450`"],
           );
         }
@@ -1907,12 +1907,9 @@ class Parser {
     ) {
       const choices = FIELDS.map((field) => `a \`${field}\``);
       const last = choices.pop();
-      this.#refused(
-        t,
-        `\`site\` declares nothing — write ${choices.join(", ")} or ${last}`,
-        { code: "E_SITE_NO_STREET" },
-        ["add `street north|south|east|west` inside the block, e.g. `site { street south }`"],
-      );
+      this.#wrong(t, `\`site\` declares nothing — write ${choices.join(", ")} or ${last}`, "E_SITE_NO_STREET", [
+        "add `street north|south|east|west` inside the block, e.g. `site { street south }`",
+      ]);
       return;
     }
     const first = siteBlock(plan);
@@ -1970,7 +1967,7 @@ class Parser {
         after.line !== n.line ||
         (after.type === "ident" && after.start > n.end));
     const refuse = (message: string): undefined => {
-      this.#refused(kw, message, { code: "E_SITE_DATUM" }, [
+      this.#wrong(kw, message, "E_SITE_DATUM", [
         "write ±0's absolute elevation in millimetres, then its vertical datum's name: `datum 680960 \"DHHN2016\"`",
       ]);
       return undefined;
@@ -2087,7 +2084,7 @@ class Parser {
           ? `A terrain point's z lies within ±${plainDigits(MAX_HEIGHT)} mm (100 m) of ±0`
           : undefined;
     if (message === undefined) return { x, y, z, span };
-    this.#refused(open, message, { code: "E_TERRAIN_POINT" });
+    this.#wrong(open, message, "E_TERRAIN_POINT");
     return undefined;
   }
 
@@ -2684,7 +2681,7 @@ class Parser {
       params.push(this.#declName(t, "local"));
       if (t.value !== "_" && seen.has(t.value)) {
         const name = t.value.length > 48 ? `${t.value.slice(0, 48)}…` : t.value;
-        this.#refused(t, `Parameter "${name}" is already defined in the same list`, { code: "E_REDEF" });
+        this.#wrong(t, `Parameter "${name}" is already defined in the same list`, "E_REDEF");
       }
       seen.add(t.value);
       if (this.#isType("comma")) this.#next();
@@ -2887,6 +2884,11 @@ class Parser {
     ],
     ["let", { opens: true, read: () => this.#parseLet() }],
   ]);
+
+  /** Report the error `code` over the source read since `t`. */
+  #wrong(t: Token, message: string, code: string, hints?: string[]): void {
+    this.#report({ severity: "error", code, message, span: this.#spanFrom(t.start), ...(hints ? { hints } : {}) });
+  }
 
   /** Report the consumed statement and keep its place in the body for recovery. */
   #refused(t: Token, message: string, { code } = { code: "E_PARSE" }, hints?: string[]): Statement {
