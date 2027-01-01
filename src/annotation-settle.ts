@@ -3,7 +3,7 @@
  * number, a room's name or (a thickness figure) a wall while there is clear paper beside it.
  *
  * {@link settleAnnotations} runs once per storey, after every label pass, on the boxes as drawn. A
- * storey where nothing clashes is not touched, so it keeps its bytes. {@link annotationClashes} is the
+ * storey where nothing clashes is not touched, so it keeps its bytes. {@link Sheet.under} is the
  * one test: the drawing moves what it finds, and `W_ANNOTATION_OVERLAP` reports what it still finds.
  *
  * ## What moves, in order
@@ -12,20 +12,21 @@
  *
  *  1. a **chain number**, off another number: the shortest span first. It changes row, the nearest to
  *     its dimension line first, and slides only so far that its centre stays over its own span, never with
- *     a wall or another dimension line between it and its own;
+ *     a wall between it and its line, and never nearer another line along it than its own;
  *  2. a **wall-thickness figure**, off a number or a wall: along its wall, then to the wall's other
- *     side, then to another straight wall of that thickness on the same axis; where every such place
- *     crosses a dimension or axis line, the first that crosses nothing else;
+ *     side, then to another straight wall of that thickness on the same axis, the nearest first. Never
+ *     onto a dimension or axis line: the band of a facade's chain is the chain's. Left with no place, it stays, and a chain number under it
+ *     moves instead;
  *  3. an **opening tag**, off a number, a room's or ground surface's name or another tag: to the clear
- *     place nearest its opening, never with a wall between the two. Tags printed over one another are set
+ *     place nearest its opening, never with a wall between the two or nearer another opening. Tags printed over one another are set
  *     out afresh with every tag of the same walls, in the order their openings stand.
  *
- * Room names do not move here: their own passes are done. Ties go by position, never by the order the
+ * Room names do not move here: their own passes are done. Nor does the number of a `dim` the author wrote. Ties go by position, never by the order the
  * statements are written in.
  *
  * A place is taken only when it is clear of EVERYTHING drawn, so a move never makes a new clash. First
  * within what the drawing already reaches, which moves no page; what is left may then reach further, if
- * the page still fits its paper. A text with no clear place stays where it was and is reported.
+ * the page still fits its paper. A text no clear place is found for stays where it was and is reported.
  *
  * Bounded by a count, never time ({@link MAX_SETTLE_WORK}, shared out by storey): one unit per thing
  * read and per vertex tested, charged before the read. Past it nothing more moves.
@@ -39,9 +40,17 @@ import type { Point } from "./ast.js";
 import { dimTextPrim } from "./elements/dim.js";
 import type { WallSegment } from "./geometry.js";
 import { add, doorLeaves, normal, segmentDirAt, segmentsOfWall, sub, unit } from "./geometry.js";
-import { GridIndex } from "./geometry/grid-index.js";
-import { clippedArea } from "./geometry/polygon.js";
-import { drawnView, type RDim, type RDoor, type ResolvedPlan, type ROpening, type RWindow } from "./ir.js";
+import { cellsFilled, GridIndex } from "./geometry/grid-index.js";
+import { clippedArea, distPointToSegment } from "./geometry/polygon.js";
+import {
+  drawnView,
+  type RDim,
+  type RDoor,
+  type ResolvedElement,
+  type ResolvedPlan,
+  type ROpening,
+  type RWindow,
+} from "./ir.js";
 import { type ElementNodes, sectorOf, segmentEntersRing, shapesOf } from "./label-fit.js";
 import { COLLIDE_MIN, underLabels, wallQuads } from "./label-placement.js";
 import { openBoundaryIds } from "./opening-junctions.js";
@@ -73,12 +82,14 @@ type TextPrim = Extract<ScenePrim, { t: "text" }>;
 type Opening = RDoor | RWindow;
 
 /** What a drawn thing is, for what it may clash with. */
-type Kind = "chain" | "thickness" | "number" | "tag" | "label" | "wall" | "ink" | "line";
+type Kind = "chain" | "thickness" | "number" | "tag" | "label" | "wall" | "ink" | "line" | "opening";
 
 /** One drawn thing: its ring (a line: its two ends), its extent, and the area a clash is measured against. */
 interface Item {
   kind: Kind;
   ring: readonly Point[];
+  /** A name's box at its estimated width, which the lint reads a number against: no number moves into it. */
+  wide?: readonly Point[];
   box: Box;
   area: number;
   /** The node it is drawn by; for a tag, its frame's, whose text is the next one. */
@@ -88,11 +99,14 @@ interface Item {
   /** The room or ground surface a label names. */
   owner?: string;
   dm?: RDim;
-  opening?: Opening;
+  /** The opening a tag names, or that stands here (kind `opening`: its span in the wall, no ink). */
+  opening?: Opening | ROpening;
   /** Taken off the sheet while its crowd is set out again. */
   lifted?: boolean;
-  /** Stands across nothing but its own kind of line: a dimension or axis line, which chain numbers cross. */
+  /** A dimension or axis line, which a chain number may stand across. */
   datum?: boolean;
+  /** Of those, one a number beside it reads as: not a witness line, tick or leader. */
+  rail?: boolean;
 }
 
 /** A text still printed over something, and everything under it. */
@@ -136,8 +150,17 @@ function between(t: Item): boolean {
   return along > 0 && along < d.x * d.x + d.y * d.y;
 }
 
+const isOpening = (e: ResolvedElement): e is Opening | ROpening =>
+  e.kind === "door" || e.kind === "window" || e.kind === "opening";
+
+/** An opening's two jambs, on its wall's centreline. */
+function spanOf(o: Opening | ROpening, host: WallSegment): [Point, Point] {
+  const dir = segmentDirAt(host, o.at);
+  return [translated(o.at, dir, -o.width / 2), translated(o.at, dir, o.width / 2)];
+}
+
 /** The storey as drawn, indexed. */
-class Sheet {
+export class Sheet {
   readonly items: Item[] = [];
   private grid!: GridIndex<Item>;
   private work = 0;
@@ -150,7 +173,20 @@ class Sheet {
   ) {
     this.budget = (times * MAX_SETTLE_WORK) / (ir._storeyCount ?? 1);
     const { mm } = sheetText(ir.sheetText?.entries);
-    const auto = new Map(dims.map((dm) => [keyOf(dimTextPrim(dm, sizes, mm)), dm]));
+    // `dims auto` draws last, so read from the end: a written `dim` with the same number there is not one of its.
+    const auto = new Map<string, RDim[]>();
+    for (const dm of dims) {
+      const key = keyOf(dimTextPrim(dm, sizes, mm));
+      const same = auto.get(key);
+      if (same) same.push(dm);
+      else auto.set(key, [dm]);
+    }
+    const drawnBy = new Map<number, RDim>();
+    for (let i = nodes.length - 1; i >= 0 && auto.size > 0; i--) {
+      const { prim, layer } = nodes[i]!;
+      const dm = layer === "dims" && prim.t === "text" && auto.get(keyOf(prim))?.pop();
+      if (dm) drawnBy.set(i, dm);
+    }
     const { doors, windows } = ir.openingSchedule ? taggable(ir.elements) : { doors: [], windows: [] };
     const tags: [Opening, string][] = [
       ...doors.map((d, i): [Opening, string] => [d, tagOf("D", i, doors.length)]),
@@ -177,37 +213,49 @@ class Sheet {
       if (prim.t === "line") {
         if (n.layer === "floor" || n.layer === "wallFace") continue;
         const datum = n.layer === "dims" || n.layer === "axes";
-        this.add({ kind: "line", ring: [prim.a, prim.b], at: i, datum });
+        // A dimension draws its line, two ticks, then its number.
+        const rail = n.layer === "axes" || (datum && nodes[i + 3]?.layer === "dims" && nodes[i + 3]!.prim.t === "text");
+        this.add({ kind: "line", ring: [prim.a, prim.b], at: i, datum, rail });
       } else if (prim.t === "text") {
         if (n.layer === "dims") {
-          const dm = auto.get(keyOf(prim));
+          const dm = drawnBy.get(i);
           this.add({ kind: dm ? kindOfDim(dm) : "number", ring: numberRing(prim), at: i, value: prim.value, dm });
         } else {
           const ring = textBox(prim, inkExtent(prim).w).rect;
-          this.add({ kind: n.layer === "labels" ? "label" : "ink", ring, at: i, value: prim.value });
+          const kind = n.layer === "labels" ? "label" : "ink";
+          this.add({ kind, ring, wide: textBox(prim).rect, at: i, value: prim.value });
         }
       } else if (!underLabels(n)) for (const ring of shapesOf(prim)) this.add({ kind: "ink", ring, at: i });
     }
     const shown = drawnView(ir);
     for (const ring of wallQuads(shown)) this.add({ kind: "wall", ring, at: -1 });
-    for (const el of ir.elements)
+    for (const el of ir.elements) {
       if (el.kind === "door")
         for (const leaf of doorLeaves(el)) this.add({ kind: "ink", ring: sectorOf(leaf), at: -1 });
+      if (ir.openingSchedule && isOpening(el) && el.host)
+        this.add({ kind: "opening", ring: spanOf(el, el.host), at: -1, opening: el });
+    }
   }
   private readonly budget: number;
 
   private add(i: Omit<Item, "box" | "area">): void {
-    const box = boxOf(i.ring);
+    const box = boxOf(i.wide ? [...i.ring, ...i.wide] : i.ring);
     this.items.push({ ...i, box, area: i.value === undefined ? 0 : clippedArea(i.ring, i.ring) });
   }
 
   /** Index everything once; `false` when the storey is past the count. */
   index(): boolean {
+    if (!this.pay(this.items.length)) return false;
     let sum = 0;
     for (const i of this.items) sum += extent(i.box);
     this.grid = new GridIndex(Math.max(1, sum / (2 * this.items.length || 1)));
-    for (const i of this.items) this.grid.insert(i.box, i);
-    return this.pay(this.items.length);
+    for (const i of this.items) if (!this.insert(i)) return false;
+    return true;
+  }
+  private insert(i: Item): boolean {
+    if (!this.pay(cellsFilled(i.box, this.grid.cellSize))) return false;
+    this.grid.insert(i.box, i);
+    return true;
   }
   get spent(): boolean {
     return this.work > this.budget;
@@ -219,9 +267,18 @@ class Sheet {
 
   /** Everything whose extent meets `box` but `self`; moved items are read where they now stand. */
   near(box: Box, self: Item): Item[] {
-    const found = this.grid.queryBox(box);
-    this.pay(found.length + 1);
-    return found.filter((i) => i !== self && !i.lifted && boxesMeet(i.box, box));
+    const found = new Set<Item>();
+    const pay = (reads: number): boolean => this.pay(reads);
+    if (!this.grid.takesFallback(box) && !pay(this.grid.rangeCells(box))) return [];
+    this.grid.forEachBucket(
+      box,
+      (bucket) => {
+        if (pay(bucket.length))
+          for (const i of bucket) if (i !== self && !i.lifted && boxesMeet(i.box, box)) found.add(i);
+      },
+      pay,
+    );
+    return [...found];
   }
 
   /** What `text` is printed over, past the 2 % the label passes and the lint read a text by. */
@@ -239,7 +296,7 @@ class Sheet {
   }
 
   /** Is the place clear of everything drawn, and within `reach`? */
-  clear(text: Item, { ring: stands, air = stands, body = stands, lines }: Try, reach: Box | undefined): boolean {
+  clear(text: Item, { ring: stands, air = stands, body = stands }: Try, reach: Box | undefined): boolean {
     const box = boxOf([...air, ...body]);
     const inside = text.kind === "thickness" && between(text);
     if (reach && (box.minX < reach.minX || box.minY < reach.minY || box.maxX > reach.maxX || box.maxY > reach.maxY))
@@ -247,10 +304,10 @@ class Sheet {
     return !this.near(box, text).some((o) => {
       // A figure's own line and ticks go with it.
       if (text.kind === "thickness" && o.kind === "line" && o.at < text.at && o.at >= text.at - 3) return false;
-      if ((lines && o.datum) || (inside && o.kind === "wall")) return false;
+      if (o.kind === "opening" || (inside && o.kind === "wall")) return false;
       const ring = o.kind === "ink" || o.kind === "label" ? body : air;
       this.pay(ring.length * o.ring.length);
-      if (o.kind !== "line") return clippedArea(o.ring, ring) > 0;
+      if (o.kind !== "line") return clippedArea(o.ring, ring) > 0 || (!!o.wide && clippedArea(o.wide, ring) > 0);
       // A chain number stands across its own witness lines and ticks, and across the axes.
       if (text.kind === "chain" && o.datum) {
         const along = unit(sub(text.dm!.to, text.dm!.from));
@@ -265,19 +322,20 @@ class Sheet {
   move(item: Item, ring: readonly Point[]): void {
     item.ring = ring;
     item.box = boxOf(ring);
-    this.grid.insert(item.box, item);
+    this.insert(item);
   }
 
-  /** Does a wall stand between `a` and `b`, or, given `run`, a dimension or axis line along it? */
-  walled(a: Point, b: Point, self: Item, run?: Point): boolean {
+  /** Does anything `rival` picks, two points each, stand as near to `at` as `own` mm? */
+  outdone(at: Point, own: number, self: Item, rival: (o: Item) => boolean): boolean {
+    const r = own + 1;
+    return this.near({ minX: at.x - r, minY: at.y - r, maxX: at.x + r, maxY: at.y + r }, self).some(
+      (o) => rival(o) && coarse(distPointToSegment(at, o.ring[0]!, o.ring[1]!)) <= coarse(own),
+    );
+  }
+
+  /** Does a wall stand between `a` and `b`? */
+  walled(a: Point, b: Point, self: Item): boolean {
     return this.near(boxOf([a, b]), self).some((o) => {
-      if (run && o.datum) {
-        const [p, q] = [o.ring[0]!, o.ring[1]!];
-        // Parallel to the run, and crossed between the two.
-        const level = Math.abs(run.x) > Math.abs(run.y) ? "x" : "y";
-        const side = level === "x" ? "y" : "x";
-        return p[side] === q[side] && p[level] !== q[level] && (p[side] - a[side]) * (p[side] - b[side]) < 0;
-      }
       if (o.kind !== "wall") return false;
       this.pay(o.ring.length);
       return segmentEntersRing(a, b, o.ring);
@@ -290,39 +348,16 @@ const rank = (t: Item): number => MOVES.indexOf(t.kind);
 const coarse = (v: number): number => Math.round(v * 1e3);
 
 /** The texts that may move, in the order they do. */
-function movers(sheet: Sheet): Item[] {
+export function movers(sheet: Sheet): Item[] {
   const span = (t: Item): number => (t.dm ? coarse(Math.hypot(t.dm.to.x - t.dm.from.x, t.dm.to.y - t.dm.from.y)) : 0);
+  // What it measures, not the row its number is in, so a chain is read alike whichever way it runs.
+  const by =
+    (k: "x" | "y") =>
+    (t: Item): number =>
+      coarse(t.dm ? t.dm.from[k] + t.dm.to[k] : t.ring[0]![k]);
   return sheet.items
     .filter((t) => rank(t) >= 0)
-    .sort(
-      (p, q) =>
-        rank(p) - rank(q) ||
-        span(p) - span(q) ||
-        coarse(p.box.minX) - coarse(q.box.minX) ||
-        coarse(p.box.minY) - coarse(q.box.minY),
-    );
-}
-
-/**
- * Every chain number, thickness figure and tag still printed over something it should not be, in the
- * order they would move, or `null` past the count.
- */
-export function annotationClashes(
-  ir: ResolvedPlan,
-  nodes: readonly SceneNode[],
-  dims: readonly RDim[],
-  sizes: RenderSizes,
-): Clash[] | null {
-  // Twice the drawing's count, so a storey it could still read through is one the lint can too.
-  const sheet = new Sheet(ir, nodes, dims, sizes, 2);
-  if (!sheet.index()) return null;
-  const out: Clash[] = [];
-  for (const text of movers(sheet)) {
-    const over = sheet.under(text);
-    if (sheet.spent) return null;
-    if (over.length > 0) out.push({ text, over });
-  }
-  return out;
+    .sort((p, q) => rank(p) - rank(q) || span(p) - span(q) || by("x")(p) - by("x")(q) || by("y")(p) - by("y")(q));
 }
 
 /** A place to try: where the text stands there, and the nodes and dimension that draw it. */
@@ -332,8 +367,6 @@ interface Try {
   air?: readonly Point[];
   /** What must be clear there of a symbol or a name: the whole font size, as the lint reads a number on one. */
   body?: readonly Point[];
-  /** Taken across a dimension or axis line too: a figure outside a dimensioned face always stands on one. */
-  lines?: boolean;
   take: () => void;
 }
 
@@ -341,29 +374,46 @@ interface Try {
 interface Settling {
   sheet: Sheet;
   nodes: SceneNode[];
-  entries: readonly ElementNodes[];
+  /** The nodes of each `dims auto` dimension, as it stands. */
+  entryOf: Map<ResolvedElement, ElementNodes>;
   mm: (n: number) => string;
 }
 
 const shiftRing = (ring: readonly Point[], by: Point): Point[] => ring.map((p) => add(p, by));
+
+/** `t` is drawn by `moved` from now on. */
+function hold(s: Settling, t: Item, entry: ElementNodes, moved: RDim): void {
+  entry.el = moved;
+  t.dm = moved;
+  s.entryOf.set(moved, entry);
+}
 
 /** A chain number's places: its rows, nearest its line first, then each row slid along its own span. */
 function* chainPlaces(s: Settling, t: Item): Generator<Try> {
   const { sizes } = s.sheet;
   const dm = t.dm!;
   const run = sub(dm.to, dm.from);
-  const n = normal(unit(run));
+  const along = unit(run);
+  const n = normal(along);
   const mid = translated(midpointOf(dm.from, dm.to), n, dm.offset);
-  const entry = s.entries.find((e) => e.el === dm);
+  const entry = s.entryOf.get(dm);
   if (!entry) return;
+  /** Another dimension or axis line along this one, not in line with it. */
+  const rival = (o: Item): boolean => {
+    if (!o.rail) return false;
+    const d = unit(sub(o.ring[1]!, o.ring[0]!));
+    const off = sub(o.ring[0]!, mid);
+    return Math.abs(d.x * n.x + d.y * n.y) < 1e-3 && Math.abs(off.x * n.x + off.y * n.y) > 1;
+  };
   const home = (dm.offset < 0 ? -1 : 1) * (dm.stagger ? -1 : 1);
   for (const slide of [0, 0.25, -0.25, 0.45, -0.45])
     for (let k = 0; k <= ROWS; k++)
       for (const side of [home, -home]) {
-        const textAt = translated(translated(mid, n, side * (ROW + k * ROW_STEP) * sizes.dimFont), run, slide);
-        // A wall or another chain's line between a number and its own line gives it to the wrong one.
-        const from = translated(mid, n, side * 0.1 * sizes.dimFont);
-        if (s.sheet.walled(from, pointAt(from.x + textAt.x - mid.x, from.y + textAt.y - mid.y), t, run)) continue;
+        const own = (ROW + k * ROW_STEP) * sizes.dimFont;
+        const foot = translated(mid, run, slide);
+        const textAt = translated(foot, n, side * own);
+        // Behind a wall, or nearer another line along it, a number reads as something else's.
+        if (s.sheet.walled(foot, textAt, t) || s.sheet.outdone(textAt, own, t, rival)) continue;
         const moved: RDim = { ...dm, textAt };
         const prim = dimTextPrim(moved, sizes, s.mm);
         yield {
@@ -371,8 +421,7 @@ function* chainPlaces(s: Settling, t: Item): Generator<Try> {
           air: numberRing(prim, AIR),
           body: textBox(prim).rect,
           take: () => {
-            entry.el = moved;
-            t.dm = moved;
+            hold(s, t, entry, moved);
             s.nodes[t.at] = { ...s.nodes[t.at]!, prim };
           },
         };
@@ -383,87 +432,82 @@ function* chainPlaces(s: Settling, t: Item): Generator<Try> {
 function* thicknessPlaces(s: Settling, t: Item): Generator<Try> {
   const { ir, sizes } = s.sheet;
   const dm = t.dm!;
-  const entry = s.entries.find((e) => e.el === dm);
+  const entry = s.entryOf.get(dm);
   if (!entry) return;
   const across = sub(dm.to, dm.from);
   const thick = Math.hypot(across.x, across.y);
   const centre = midpointOf(dm.from, dm.to);
   const level = Math.abs(across.y) > Math.abs(across.x);
   const open = openBoundaryIds(ir.walls);
-  const length = (w: WallSegment): number => Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
-  /** How far the run's line is from the figure: its own wall is first. */
-  const off = (w: WallSegment): number => Math.abs(level ? w.a.y - centre.y : w.a.x - centre.x);
   const runs: WallSegment[] = [];
+  if (!s.sheet.pay(ir.walls.length)) return;
   for (const w of ir.walls) {
     if (open.has(w.id) || w.thickness !== Math.round(thick * 1e6) / 1e6) continue;
+    if (!s.sheet.pay(w.points.length)) return;
     for (const g of segmentsOfWall(w))
       if (!g.arc && (level ? g.a.y === g.b.y : g.a.x === g.b.x))
         // Read one way whichever way the wall is written.
         runs.push(g.a.x > g.b.x || g.a.y > g.b.y ? { ...g, a: g.b, b: g.a } : g);
   }
-  s.sheet.pay(ir.walls.length + runs.length);
+  // The wall it is on first, then the nearest to where it stands; a tie by position.
+  const off = (w: WallSegment): number => coarse(distPointToSegment(centre, w.a, w.b));
   runs.sort(
-    (p, q) =>
-      coarse(off(p)) - coarse(off(q)) || coarse(length(q)) - coarse(length(p)) || coarse(p.a.x + p.b.x - q.a.x - q.b.x),
+    (p, q) => off(p) - off(q) || coarse(p.a.x + p.b.x - q.a.x - q.b.x) || coarse(p.a.y + p.b.y - q.a.y - q.b.y),
   );
-  const openings = ir.elements.filter(
-    (e): e is Opening | ROpening => e.kind === "door" || e.kind === "window" || e.kind === "opening",
-  );
-  for (const lines of [false, true])
-    for (const run of runs.slice(0, RUNS)) {
-      const len = length(run);
-      const dir = unit(sub(run.b, run.a));
-      const step = Math.max(len / STATIONS, sizes.dimFont / 2);
-      const from = (centre.x - run.a.x) * dir.x + (centre.y - run.a.y) * dir.y;
-      // The spans an opening takes, each with half a number's height beside it.
-      const gap = (sizes.dimFont * DIGIT) / 2;
-      if (!s.sheet.pay(openings.length)) return;
-      const cuts = openings
-        .filter((o) => o.host?.wallId === run.wallId && o.host.index === run.index)
-        .map((o) => {
-          const c = (o.at.x - run.a.x) * dir.x + (o.at.y - run.a.y) * dir.y;
-          return { lo: c - o.width / 2 - gap, hi: c + o.width / 2 + gap };
-        });
-      // From the station the figure has (on a wall it is not on, the nearest one there), outwards, with both
-      // ends of every clear stretch: in a tight wall only an end of one may be clear.
-      const first = Math.min(Math.max(from, 0), len);
-      const stations = Array.from(
-        { length: 2 * STATIONS + 1 },
-        (_, k) => first + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * step,
-      );
-      pushAll(stations, [gap, len - gap, ...cuts.flatMap((c) => [c.lo, c.hi])]);
-      if (!s.sheet.pay(stations.length * (cuts.length + 1))) return;
-      stations.sort((p, q) => coarse(Math.abs(p - first) - Math.abs(q - first)) || p - q);
-      const free = stations.filter((v) => v >= gap && v <= len - gap && !cuts.some((c) => v > c.lo && v < c.hi));
-      for (const calloutFrom of [dm.calloutFrom === true, dm.calloutFrom !== true])
-        for (const v of free) {
-          const by = sub(translated(run.a, dir, v), centre);
-          const moved: RDim = { ...dm, from: add(dm.from, by), to: add(dm.to, by), calloutFrom };
-          const prim = dimTextPrim(moved, sizes, s.mm);
-          yield {
-            lines,
-            ring: numberRing(prim),
-            air: numberRing(prim, AIR),
-            body: textBox(prim).rect,
-            take: () => {
-              entry.el = moved;
-              t.dm = moved;
-              for (let i = entry.from; i < entry.to; i++) {
-                const node = s.nodes[i]!;
-                const p = node.prim;
-                if (p.t === "line") s.nodes[i] = { ...node, prim: { ...p, a: add(p.a, by), b: add(p.b, by) } };
-              }
-              s.nodes[t.at] = { ...s.nodes[t.at]!, prim };
-            },
-          };
-        }
-    }
+  const openings = ir.elements.filter(isOpening);
+  for (const run of runs.slice(0, RUNS)) {
+    const len = Math.hypot(run.b.x - run.a.x, run.b.y - run.a.y);
+    const dir = unit(sub(run.b, run.a));
+    const step = Math.max(len / STATIONS, sizes.dimFont / 2);
+    const from = (centre.x - run.a.x) * dir.x + (centre.y - run.a.y) * dir.y;
+    // The spans an opening takes, each with half a number's height beside it.
+    const gap = (sizes.dimFont * DIGIT) / 2;
+    if (!s.sheet.pay(openings.length)) return;
+    const cuts = openings
+      .filter((o) => o.host?.wallId === run.wallId && o.host.index === run.index)
+      .map((o) => {
+        const c = (o.at.x - run.a.x) * dir.x + (o.at.y - run.a.y) * dir.y;
+        return { lo: c - o.width / 2 - gap, hi: c + o.width / 2 + gap };
+      });
+    // From the station the figure has (on a wall it is not on, the nearest one there), outwards, with both
+    // ends of every clear stretch: in a tight wall only an end of one may be clear.
+    const first = Math.min(Math.max(from, 0), len);
+    const stations = Array.from(
+      { length: 2 * STATIONS + 1 },
+      (_, k) => first + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * step,
+    );
+    pushAll(stations, [gap, len - gap, ...cuts.flatMap((c) => [c.lo, c.hi])]);
+    if (!s.sheet.pay(stations.length * (cuts.length + 1))) return;
+    stations.sort((p, q) => coarse(Math.abs(p - first) - Math.abs(q - first)) || p - q);
+    const free = stations.filter((v) => v >= gap && v <= len - gap && !cuts.some((c) => v > c.lo && v < c.hi));
+    for (const calloutFrom of [dm.calloutFrom === true, dm.calloutFrom !== true])
+      for (const v of free) {
+        const by = sub(translated(run.a, dir, v), centre);
+        const moved: RDim = { ...dm, from: add(dm.from, by), to: add(dm.to, by), calloutFrom };
+        const prim = dimTextPrim(moved, sizes, s.mm);
+        yield {
+          ring: numberRing(prim),
+          air: numberRing(prim, AIR),
+          body: textBox(prim).rect,
+          take: () => {
+            hold(s, t, entry, moved);
+            for (let i = entry.from; i < entry.to; i++) {
+              const node = s.nodes[i]!;
+              const p = node.prim;
+              if (p.t === "line") s.nodes[i] = { ...node, prim: { ...p, a: add(p.a, by), b: add(p.b, by) } };
+            }
+            s.nodes[t.at] = { ...s.nodes[t.at]!, prim };
+          },
+        };
+      }
+  }
 }
 
 /** A tag's places on a lattice either side of its opening's wall, nearest the opening first. */
 function* tagPlaces(s: Settling, t: Item): Generator<Try> {
   const o = t.opening!;
   if (!o.host) return;
+  const [jamb, other] = spanOf(o, o.host);
   const frame = s.nodes[t.at]!;
   const text = s.nodes[t.at + 1]!;
   const was = (text.prim as TextPrim).at;
@@ -493,6 +537,9 @@ function* tagPlaces(s: Settling, t: Item): Generator<Try> {
   for (const p of places) {
     const by = sub(p.at, was);
     if (s.sheet.walled(p.face, p.at, t)) continue;
+    // Nearer another opening, a tag reads as that one's.
+    const own = distPointToSegment(p.at, jamb, other);
+    if (s.sheet.outdone(p.at, own, t, (i) => i.kind === "opening" && i.opening !== o)) continue;
     yield {
       ring: shiftRing(t.ring, by),
       take: () => {
@@ -531,7 +578,13 @@ export function settleAnnotations(
   );
   const order = movers(sheet);
   if (order.length === 0 || !sheet.index()) return;
-  const s: Settling = { sheet, nodes, entries, mm: sheetText(ir.sheetText?.entries).mm };
+  if (!sheet.pay(entries.length)) return;
+  const s: Settling = {
+    sheet,
+    nodes,
+    entryOf: new Map(entries.map((e) => [e.el, e])),
+    mm: sheetText(ir.sheetText?.entries).mm,
+  };
   const reach = emptyBox();
   for (const i of sheet.items)
     for (const p of [pointAt(i.box.minX, i.box.minY), pointAt(i.box.maxX, i.box.maxY)]) grow(reach, p);
@@ -578,7 +631,13 @@ export function settleAnnotations(
         tagged = true;
         setOut(within);
       }
-      if (sheet.under(t).length > 0 && !place(t, within)) left = true;
+      let over = sheet.under(t);
+      if (over.length > 0 && !place(t, within)) {
+        // Between two chains a figure has nowhere to go; a chain number under it may.
+        if (t.kind === "thickness")
+          for (const o of over) if (o.kind === "chain" && place(o, within)) over = sheet.under(t);
+        left ||= over.length > 0;
+      }
       if (sheet.spent) return false;
     }
     return left;

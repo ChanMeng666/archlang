@@ -359,7 +359,11 @@ describe("numbers and tags are not printed over one another (RM9.713)", () => {
           expect(covered(src, bodies(fig, f)).length).toBeGreaterThan(0);
           const found = overlaps(src).filter((d) => says.test(d.message));
           expect(found.length, src).toBeGreaterThan(0);
-          for (const d of found) expect(d.hints![0]!.startsWith(fix), d.hints![0]).toBe(true);
+          for (const d of found) {
+            expect(d.hints![0]!.startsWith(fix), d.hints![0]).toBe(true);
+            // The search is bounded, so the report never claims that no clear place exists.
+            expect(d.message).toContain("search ended without a clear place for");
+          }
           expect(overlaps(src.replace(...to)), src.replace(...to)).toEqual([]);
         }
     });
@@ -394,5 +398,158 @@ describe("numbers and tags are not printed over one another (RM9.713)", () => {
     expect(spans.length).toBeGreaterThan(0);
     const inside = spans.filter((m) => m.ring.every((p) => p.y > 0 && p.y < 6000 && p.x > 0 && p.x < 7000));
     expect(inside).toEqual([]);
+  });
+
+  /** The dimensions a storey draws: each one's number, where it is written, and the line it belongs to. */
+  const dimensions = (src: string) => {
+    const nodes = compile(src).scene!.nodes;
+    return nodes.flatMap((n, i) => {
+      if (n.layer !== "dims" || n.prim.t !== "text") return [];
+      const line = nodes[i - 3]!.prim;
+      return line.t === "line" ? [{ text: n.prim.value, at: n.prim.at, line, ring: textRing(n.prim) }] : [];
+    });
+  };
+  const toSegment = (p: P, a: P, b: P): number => {
+    const [dx, dy] = [b.x - a.x, b.y - a.y];
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+  };
+
+  const roomed: Figure = {
+    ...FIGURES["chain numbers two apart (F02)"]!,
+    rest: (f) => {
+      const [a, b] = [f(0, 0), f(3000, 3000)];
+      const at = pt([Math.min(a[0], b[0]), Math.min(a[1], b[1])]);
+      return [`room id=r at ${at} size 3000x3000`, windowAt(f, 600), windowAt(f, 1000)];
+    },
+  };
+
+  it.each([
+    ["F02", FIGURES["chain numbers two apart (F02)"]!],
+    ["F02 with a room, which draws a second chain", roomed],
+    ["a chain with no room for its numbers", bays(14, 300, "dims auto all")],
+  ])("a chain number stands nearer its own line than any other along it: %s", (_, fig) => {
+    for (const f of Object.values(FRAMES))
+      for (const backwards of [false, true]) {
+        const src = plan(fig, f, backwards);
+        const all = dimensions(src);
+        for (const { text, at, line } of all) {
+          // A thickness figure stands past the end of its line, not beside it.
+          const own = toSegment(at, line.a, line.b);
+          const level = Math.abs(line.a.x - line.b.x) > Math.abs(line.a.y - line.b.y);
+          const across = (p: P) => (level ? p.y : p.x);
+          if (Math.abs(across(at) - across(line.a)) < 1) continue;
+          for (const o of all) {
+            if (Math.abs(across(o.line.a) - across(o.line.b)) > 1) continue;
+            if (Math.abs(across(o.line.a) - across(line.a)) < 1) continue;
+            expect(toSegment(at, o.line.a, o.line.b), `${text} in ${src}`).toBeGreaterThan(own);
+          }
+        }
+      }
+  });
+
+  it("a thickness figure does not move along a facade chain's line: the chain's number under it moves", () => {
+    // A 100 mm lining 300 mm inside the shell takes the floor side, and every facade carries a chain.
+    const src = `plan "A" {
+  paper A3 scale 1:100
+  dims auto all
+  wall id=w exterior thickness 200 { (0,0) (5000,0) (5000,4000) (0,4000) close }
+  wall id=q partition thickness 100 { (300,300) (4700,300) (4700,3700) (300,3700) close }
+  window at (2500,0) width 900 wall w
+  window at (2500,4000) width 900 wall w
+  window at (0,2000) width 900 wall w
+  window at (5000,2000) width 900 wall w
+}`;
+    const all = dimensions(src);
+    // Where the drawing first writes it, over the 2150 of the chain.
+    expect(all.find((d) => d.text === "200")!.at).toEqual({ x: 1200, y: -457.5 });
+    const under = all.find((d) => d.text === "2150" && d.line.a.y < 0 && d.line.a.y === d.line.b.y && d.at.x < 2500)!;
+    expect(under.at).not.toEqual({ x: 1025, y: -575 });
+    expect(covered(src)).toEqual([]);
+  });
+
+  it("a thickness figure goes to the nearest wall of its thickness, whichever way they run or are written", () => {
+    type Run = Figure["walls"][number];
+    const run = (x0: number, x1: number, y: number, th: number, id: string): Run => [
+      [
+        [x0, y],
+        [x1, y],
+      ],
+      th,
+      "partition",
+      id,
+    ];
+    const shell: Run = [box(18_000, 10_000)[0]![0], 300, "exterior", "w"];
+    // The longest 200 mm wall, `c`, is lined on both sides; `b` is the next along, and `a` the one after.
+    const [a, b, c] = [
+      run(1000, 4000, 5000, 200, "a"),
+      run(5000, 8000, 5000, 200, "b"),
+      run(9000, 16_000, 5000, 200, "c"),
+    ];
+    const lining = [run(9000, 16_000, 5300, 100, "l"), run(9000, 16_000, 4700, 100, "m")];
+    for (const f of Object.values(FRAMES))
+      for (const order of [
+        [a, b, c],
+        [c, b, a],
+        [b, a, c],
+      ])
+        for (const backwards of [false, true]) {
+          const fig: Figure = {
+            head: "paper A1 scale 1:100\n  dims auto all",
+            walls: [shell, ...order, ...lining],
+            rest: () => [],
+          };
+          const src = plan(fig, f, backwards);
+          const at = dimensions(src).find((d) => d.text === "200")!.at;
+          const gap = (w: Run) => {
+            const [p, q] = [f(...w[0][0]!), f(...w[0][1]!)];
+            return toSegment(at, { x: p[0], y: p[1] }, { x: q[0], y: q[1] });
+          };
+          expect(gap(b), src).toBeLessThan(600);
+          expect(covered(src, bodies(fig, f)), src).toEqual([]);
+        }
+  });
+
+  it("a moved tag stands nearest its own opening", () => {
+    const width = 200;
+    // Along x the tags are wider than the windows are apart, so every set is laid out again.
+    const along = ["as written", "moved", "mirrored in x", "mirrored in y"].map((k) => FRAMES[k]!);
+    for (const xs of [WINDOWS, [600, 900, 1200, 1500], [400, 700, 1300, 1600, 1900, 2400]])
+      for (const f of along) {
+        const fig: Figure = { ...FIGURES["tags over one another (F01)"]!, rest: (g) => xs.map((x) => windowAt(g, x)) };
+        const src = plan(fig, f);
+        const tags = marks(src).filter((m) => m.what === "tag");
+        expect(tags.length).toBe(xs.length);
+        const jambs = xs.map((x) => [f(x - width / 2, 0), f(x + width / 2, 0)].map(([x, y]) => ({ x, y })) as [P, P]);
+        tags.forEach((t, i) => {
+          const mid = { x: (t.ring[0]!.x + t.ring[2]!.x) / 2, y: (t.ring[0]!.y + t.ring[2]!.y) / 2 };
+          const far = jambs.map(([p, q]) => toSegment(mid, p, q));
+          expect(far[i]!, `${t.text} in ${src}`).toBeLessThanOrEqual(Math.min(...far) + 0.01);
+        });
+      }
+  });
+
+  it("a written `dim` in a chain number's very place stays, and the chain number moves", () => {
+    const auto = `plan "A" {
+  paper A4 scale 1:100
+  dims auto all
+  wall id=w exterior thickness 200 { (0,0) (4000,0) }
+  window id=v on w at 2000 width 1000
+}`;
+    for (const d of dimensions(auto).filter((d) => d.text === "1000")) {
+      const below = d.at.y > 0;
+      const offset = Math.abs(d.line.a.y) - 100;
+      const written = below
+        ? `dim (1500,100)->(2500,100) offset ${offset}`
+        : `dim (2500,-100)->(1500,-100) offset ${offset}`;
+      const both = auto.replace(/\}$/, `  ${written}\n}`);
+      const alone = dimensions(both.replace("  dims auto all\n", ""));
+      expect(alone.map((a) => a.at)).toEqual([d.at]);
+      const all = dimensions(both);
+      // The author's is drawn first.
+      expect(all[0]!.at).toEqual(d.at);
+      expect(all.filter((o) => o.text === "1000" && Math.hypot(o.at.x - d.at.x, o.at.y - d.at.y) < 1)).toHaveLength(1);
+      expect(covered(both)).toEqual([]);
+    }
   });
 });

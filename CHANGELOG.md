@@ -46,9 +46,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Compilation is unchanged.
 - Dimension numbers, wall-thickness figures and opening tags are no longer printed over one another
   while there is clear paper beside them. A number of a `dims auto` chain changes row or slides
-  within its own span, a thickness figure moves along its wall or across it, and a tag from
-  `schedule openings` moves to the clear place nearest its opening, off numbers, room names and other
-  tags. Where there is no clear place the text stays, and `W_ANNOTATION_OVERLAP` now reports it with
+  within its own span, and stays nearest its own line; a thickness figure moves along its wall, across
+  it or to the nearest wall of its thickness, never onto a dimension line; and a tag from
+  `schedule openings` moves to the clear place nearest its opening, and no other opening, off numbers,
+  room names and other tags. The number of a `dim` you wrote never moves. Where there is no clear place the text stays, and `W_ANNOTATION_OVERLAP` now reports it with
   a way out; `expect` accepts that warning on a door, a window or a wall too. A drawing where none of
   them touched is unchanged.
 

@@ -1044,7 +1044,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | Module | Summary | Budget |
 | --- | --- | --- |
 | `alias-match.ts` | `W_ALIAS_MATCH` — advisory: a room's use was inferred from a non-canonical alias. | none |
-| `annotation-clashes.ts` | The part of `W_ANNOTATION_OVERLAP` that reads what the drawing found no clear place for (card RM9.713): a `dims auto` chain number printed over another number, a wall-thickness figure over a number or a wall, and an opening tag over a… | none |
+| `annotation-clashes.ts` | The part of `W_ANNOTATION_OVERLAP` that reads what the drawing did not clear (card RM9.713): a `dims auto` chain number printed over another number, a wall-thickness figure over a number or a wall, and an opening tag over a number, a name… | none |
 | `annotations.ts` | Annotation collisions on the drawn sheet (plan-soundness PS2.12): drafting advisories that read the drawing itself, never the plan's facts, so `describe()`, Plan JSON and the SVG are untouched by them. A third, `W_DIM_THICKNESS_UNPLACED`… | none |
 | `bed-head-at-window.ts` | A bed backed onto a low window (RM9.347). The step meter pays for the room scan before the first slide search. The pair allowance covers the hosts, comparisons, room labels and deferred hints. | charges the step meter |
 | `circulation-facts.ts` | Circulation quality as advisory warnings, built on the circulation nav-grid facts (ADR 0008): a walk that squeezes below a passable width (`W_PATH_TOO_NARROW`), or that wanders far from a straight line (`W_CIRCUITOUS_PATH`). Facts →… | none |

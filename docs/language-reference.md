@@ -4850,15 +4850,17 @@ Last, the texts still printed over one another make room, in this order, whateve
 statements are written in:
 
 1. A `dims auto` chain number over another number changes row, or slides while its middle stays
-   over its own span. The shortest span goes first.
+   over its own span, never nearer another chain's line than its own. The shortest span goes first.
+   The number of a `dim` you wrote never moves.
 2. A wall-thickness figure over a number or a wall moves along its wall, then to the wall's other
-   side, then to another straight wall of that thickness.
+   side, then to the nearest other straight wall of that thickness, never onto a dimension or axis
+   line. Where it has no such place, the chain number under it moves instead.
 3. A tag over a number, a room's name or another tag moves to the clear place nearest its opening,
-   never with a wall between the two. Tags over one another are set out afresh with every tag of
+   never with a wall between the two or nearer another opening. Tags over one another are set out afresh with every tag of
    the same walls.
 
 Each goes only to a place clear of everything drawn. The drawing does not outgrow its paper for
-it. A text with no such place stays where it was, and
+it. A text the search finds no such place for stays where it was, and
 [`W_ANNOTATION_OVERLAP`](error-codes.md#w_annotation_overlap) reports it. A drawing where no two
 of them touch is left as it is.
 

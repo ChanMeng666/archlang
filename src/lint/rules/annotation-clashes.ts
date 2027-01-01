@@ -1,20 +1,22 @@
 /**
- * The part of `W_ANNOTATION_OVERLAP` that reads what the drawing found no clear place for (card RM9.713):
+ * The part of `W_ANNOTATION_OVERLAP` that reads what the drawing did not clear (card RM9.713):
  * a `dims auto` chain number printed over another number, a wall-thickness figure over a number or a wall,
  * and an opening tag over a number, a name or another tag.
  *
- * It asks the drawing's own test ({@link annotationClashes}, `src/annotation-settle.ts`) of the Scene as
- * drawn, so it reports exactly what {@link settleAnnotations} left, and nothing it cleared. Numbers of one
- * crowd make one report, and so do the tags of one.
+ * It asks the drawing's own test ({@link Sheet.under}, `src/annotation-settle.ts`) of the Scene as
+ * drawn, so it reports exactly what `settleAnnotations` left, and nothing it cleared. Numbers of one
+ * crowd make one report, and so do the tags of one. The drawing's search is bounded, so a message says
+ * that the search ended, never that no clear place exists.
  */
 
 import { midpointOf } from "../../algebra/coordinates.js";
-import { type Clash, annotationClashes } from "../../annotation-settle.js";
+import { type Clash, movers, Sheet } from "../../annotation-settle.js";
 import type { OverprintItemJson } from "../../diagnostic-json.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { echoName } from "../../element-name.js";
 import { distPointToWallSegment, segmentsOfWall } from "../../geometry.js";
-import type { RDim, ResolvedElement, ROutdoor } from "../../ir.js";
+import type { RDim, ResolvedElement, ResolvedPlan, ROutdoor } from "../../ir.js";
+import type { RenderSizes, SceneNode } from "../../scene.js";
 import type { SharedScene } from "../../scene-memo.js";
 import { type SheetText, sheetText } from "../../sheet-text.js";
 import type { LintContext } from "../context.js";
@@ -32,6 +34,28 @@ const list = (words: readonly string[]): string =>
 /** `words` as a list, the first {@link LISTED} by name. */
 const capped = (words: readonly string[]): string =>
   list(words.length > LISTED ? [...words.slice(0, LISTED), `${words.length - LISTED} more`] : words);
+
+/**
+ * Every chain number, thickness figure and tag still printed over something it should not be, in the
+ * order they would move, or `null` past the count.
+ */
+function annotationClashes(
+  ir: ResolvedPlan,
+  nodes: readonly SceneNode[],
+  dims: readonly RDim[],
+  sizes: RenderSizes,
+): Clash[] | null {
+  // Twice the drawing's count, so a storey it could still read through is one the lint can too.
+  const sheet = new Sheet(ir, nodes, dims, sizes, 2);
+  if (!sheet.index()) return null;
+  const out: Clash[] = [];
+  for (const text of movers(sheet)) {
+    const over = sheet.under(text);
+    if (sheet.spent) return null;
+    if (over.length > 0) out.push({ text, over });
+  }
+  return out;
+}
 
 /** The wall nearest the middle of what `dm` measures: where its report points. */
 function wallOf(ctx: LintContext, dm: RDim): ResolvedElement | undefined {
@@ -89,7 +113,7 @@ export function clashReports(ctx: LintContext, scene: SharedScene, dims: readonl
           severity: "warning",
           code: "W_ANNOTATION_OVERLAP",
           ...(at ? ctx.at(at) : {}),
-          message: `${message}: the drawing found no clear place for ${over[0]!.kind === subject.kind && subject.kind !== "thickness" ? "them all" : subject.kind === "tag" ? "it near its opening" : "it"}.`,
+          message: `${message}: the drawing's search ended without a clear place for ${over[0]!.kind === subject.kind && subject.kind !== "thickness" ? "them all" : subject.kind === "tag" ? "it near its opening" : "it"}.`,
           hints: [hint],
         },
         {

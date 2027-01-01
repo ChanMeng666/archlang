@@ -137,7 +137,7 @@ export interface DiagnosticJson {
  * its `id` the piece's; card AL4) only as what a text is printed over, never as a subject; a
  * `leader` (the line to a room's label led off its floor, its `room` that label's room; card AL3b)
  * only as what a room's label or a `dims auto` figure crosses; and no `chrome`. Where
- * the drawing found no clear place (card RM9.713), a `dim-chain` or `dim-thickness` figure or an
+ * the drawing did not find a clear place (card RM9.713), a `dim-chain` or `dim-thickness` figure or an
  * `opening-tag` (a door's or window's tag, its `id` the opening's) is a subject over other figures, tags
  * and labels; `dim-text` is then a figure nobody asked `dims auto` for, a written `dim`'s or the line of
  * wall thicknesses.
