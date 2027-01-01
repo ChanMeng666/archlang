@@ -43,6 +43,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A partition marked `status demolish` no longer blocks a door, window or cased opening on a wall
   it meets. The partition still appears dashed on the plan.
+- `theme from "#abc"` now draws the same wall outlines, fill and hatching as `theme from "#aabbcc"`.
+  Previously, the short form coloured only the outlines and left the fill and hatching in the theme's
+  own colours. A colour with transparency such as `#abc8` also draws exactly like its long form, `#aabbcc88`.
+- PDF exports now use the last digit of a four-digit hex colour or the last two digits of an eight-digit
+  one for opacity. Previously, those digits could change the colour of lines and fills.
 
 ## [1.87.0] - 2027-01-01
 
