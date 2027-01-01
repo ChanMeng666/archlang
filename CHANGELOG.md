@@ -36,11 +36,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   extend the partition to meet the thinner wall.
 - Embedded drawings load less JavaScript up front. The player downloads support for dormers and measurements
   to door or window jambs when a plan needs it.
+- In the repository only: the net area, repair, lint hint and finish tests reuse repeated
+  calculations while keeping the same examples and assertions.
+- `transform --scale` now lists top-level functions and `let` declarations inside top-level
+  `zone` blocks when it rewrites their numbers. The scaled source stays the same.
+- `import --from openplan3d` now names the input and exits 2 without writing if the JSON contains
+  invalid UTF-8. Previously it could silently replace invalid bytes in a name. A single leading
+  UTF-8 byte order mark is now accepted.
+- `fix --refactor` with `--unsafe` or `--force` now reports the same usage error (exit 3) with
+  and without `--dry-run`, even on a file with invalid UTF-8. A malformed `--refactor` now exits 3
+  before checking the input, which previously gave exit 4 for a stale `--expected-hash`, exit 1
+  for a missing file or exit 2 for invalid UTF-8 on a write.
+- In the repository only: The `arch-render` self-test also runs when the `md` command changes.
+- After `allow` in a furniture clearance, the editor suggests furniture kinds and omits families
+  already allowed in that zone. Choosing a kind just before `within` keeps the limit.
+  The Plan JSON schema describes custom kinds, gives examples and names the words the compiler rejects.
+  `W_FURN_CLEAR_FRONT` and `W_FURN_CLEAR_SIDES` now report a shortfall that matches the displayed
+  distances and round the suggested move up to a whole number of grid steps.
 
 ### Fixed
 
 - A partition marked `status demolish` no longer blocks a door, window or cased opening on a wall
   it meets. The partition still appears dashed on the plan.
+- `theme from "#abc"` now draws the same wall outlines, fill and hatching as `theme from "#aabbcc"`.
+  Previously, the short form coloured only the outlines and left the fill and hatching in the theme's
+  own colours. A colour with transparency such as `#abc8` also draws exactly like its long form, `#aabbcc88`.
+- PDF exports now use the last digit of a four-digit hex colour or the last two digits of an eight-digit
+  one for opacity. Previously, those digits could change the colour of lines and fills.
+- `impact` and `diff` now follow the surviving component call when an earlier call is deleted
+  and a change to a parameter moves its furniture. When the calls cannot be told apart, the
+  reports list the pieces removed and added and say the move is uncertain.
 - With a straight partition inside a circular exterior wall, automatic overall dimensions
   now reach both outer faces. They also reach the curved end of a closed exterior wall
   around a circular room. At a fully open `open between` boundary, `dim clear` and

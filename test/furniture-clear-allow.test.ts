@@ -11,18 +11,23 @@
 
 import { describe as suite, expect, it } from "vitest";
 import { renderGbnf } from "../scripts/gen-gbnf.js";
+import { CLEAR_ZONES } from "../src/ast.js";
 import { ALLOW_KEPT, ALLOW_NO_KIND } from "../src/clause-order.js";
 import { statementReads } from "../src/cursor-reads.js";
 import { furnitureSummaries } from "../src/describe/furniture.js";
+import { FIXTURE_CATEGORIES } from "../src/elements/fixtures-glyphs.js";
 import { FURNITURE_CHECKS_ENTRIES } from "../src/error-catalog/furniture-checks.js";
 import { FURNITURE_ENTRIES } from "../src/error-catalog/furniture.js";
+import { KEYWORDS } from "../src/grammar/tokens.js";
 import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { MODEL_RANGE_MM } from "../src/num-format.js";
 import {
   compile,
+  completion,
   describe as describePlan,
   format,
   lint,
+  PLAN_JSON_SCHEMA,
   planJsonToArch,
   planToJson,
   resolvePlan,
@@ -342,6 +347,91 @@ ${piece("t", "nightstand", 3750, 150)}
     expect(furnitureSummaries(furniture, [], [], [], { left: 0 }, { left: 0 })[0]!.clear).toEqual({
       sides: { declared: 750, measured: 750, allowed: ["t"] },
     });
+  });
+});
+
+suite("allow in the editor and Plan JSON", () => {
+  const line = (zone: string, kind: string) => `furniture bed at (0,0) size 900x1900 clear ${zone} 750 allow ${kind}`;
+  const plan = (zone: string, kind: string) => `plan "P" { units mm\n${line(zone, kind)}\n}`;
+  const labels = (marked: string) => completion(marked.replaceAll("|", ""), marked.indexOf("|")).map((i) => i.label);
+
+  it("offers exactly the catalogue entries that compile in the slot", () => {
+    const candidates = new Set([...FIXTURE_CATEGORIES, ...ALLOW_KEPT]);
+    const rejected = [...candidates].filter((kind) => errors(plan("right", kind)).length > 0);
+    expect(rejected.sort()).toEqual(["any", "column", "door", "mirror", "wall"]);
+    const accepted = FIXTURE_CATEGORIES.filter((kind) => !rejected.includes(kind));
+    for (const zone of CLEAR_ZONES) {
+      expect(labels(plan(zone, "|"))).toEqual(accepted);
+      expect(labels(plan(zone, "be|d"))).toEqual(accepted);
+      const slot = PLAN_JSON_SCHEMA.properties.furniture.items.properties.clear_allow.properties[zone];
+      const kind = slot.items.properties.kind;
+      expect(Object.keys(kind).sort()).toEqual(["description", "type"]);
+      expect(kind.description).toContain("your own");
+      const examples = /such as ([a-z_]+) or ([a-z_]+)/.exec(kind.description);
+      expect(examples).not.toBeNull();
+      for (const word of examples!.slice(1)) expect(accepted).toContain(word);
+    }
+    expect(labels(plan("right", "be|d allow nightstand"))).not.toContain("bedside_table");
+    expect(labels(plan("right", "bed |"))).not.toContain("bedside_table");
+    expect(labels(plan("right", "bed|side_table"))).toContain("nightstand");
+  });
+
+  it("checks the v1 schema's reserved words and the JSON reader against source in every zone", () => {
+    const kinds = new Set([
+      ...Object.values(KEYWORDS).flat(),
+      ...FIXTURE_CATEGORIES,
+      ...ALLOW_KEPT,
+      ...ALLOW_NO_KIND,
+      "my_own",
+      "west.cot",
+      "axis.3",
+      "top-left",
+    ]);
+    const refused = [...kinds].filter((kind) => errors(plan("right", kind)).length > 0).sort();
+    const slots = PLAN_JSON_SCHEMA.properties.furniture.items.properties.clear_allow.properties;
+    for (const zone of CLEAR_ZONES) {
+      const note = slots[zone].items.properties.kind.description;
+      expect(note.split("rejects ")[1]?.slice(0, -1).split(", ").sort()).toEqual(refused);
+      const { json } = planToJson(plan(zone, "chair"));
+      const entry = json!.furniture[0]!.clear_allow![zone]![0]!;
+      for (const kind of kinds) {
+        entry.kind = kind;
+        const codes = planJsonToArch(json).diagnostics.map((d) => d.code);
+        expect(codes, `${zone} ${kind}`).toEqual(refused.includes(kind) ? ["E_JSON_SCHEMA"] : []);
+      }
+    }
+  });
+
+  it("inserts a kind before a touching within and reads the rest of its zone", () => {
+    const marked = plan("right", "|within 600 allow nightstand");
+    const items = labels(marked);
+    expect(items).toContain("chair");
+    expect(items).not.toContain("wall");
+    expect(items).not.toContain("bedside_table");
+    expect(items).not.toContain("nightstand");
+  });
+
+  it("keeps families separate by zone in unfinished nested statements", () => {
+    const src = `plan "P" { component c(d) { for i in 0..2 {
+      furniture bed at (i*2000,0) size 900x1900 clear left d allow chair clear right d+1 allow nightstand within d allow |`;
+    const items = labels(src);
+    expect(items).toContain("chair");
+    expect(items).not.toContain("nightstand");
+    expect(items).not.toContain("bedside_table");
+    expect(items).not.toContain("wall");
+  });
+
+  it("does not open a kind slot in expressions, comments, labels or across a line break", () => {
+    for (const body of [
+      "let allow = 10 let x = allow |",
+      "furniture bed at (0,0) clear right allow |",
+      "furniture bed at (0,0) clear right 750 allow |()",
+      'furniture bed at (0,0) label "allow |"',
+      "# allow |",
+      ...["\n", "\r", "\r\n"].map((eol) => line("front", `${eol}|`)),
+    ]) {
+      expect(labels(`plan "P" { ${body} }`), body).not.toContain("bedside_table");
+    }
   });
 });
 

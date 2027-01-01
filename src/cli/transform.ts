@@ -432,6 +432,12 @@ function edges(base: Signed, w: Dec, k: Dec, unit: Dec): [bigint, bigint] {
 
 // ── the degree solver ─────────────────────────────────────────────────────────────────────────
 
+/** A plan binding, shared by all literals written in its declaration. */
+interface TopLet {
+  variable: string;
+  scaled: boolean;
+}
+
 /** One written number: a `number` token, or one side of a `WxH` token. */
 interface Literal {
   token: Token;
@@ -441,7 +447,7 @@ interface Literal {
   text: string;
   v: number;
   /** The top-level declaration this literal belongs to, independent of which names read it. */
-  topLet?: string;
+  topLet?: TopLet;
   /** For a `size` of one room: the coordinate the compiler put its near edge at. */
   base?: Signed;
   /** For a `clear` size of one room: that side of the room between the wall centrelines, as the compiler made it. */
@@ -709,7 +715,8 @@ class Reader {
   /** The names of the component being read, and over them the parameters of the function being read. */
   private scope: Scope | undefined;
   private fnScope: Map<string, number> | undefined;
-  private topLet: string | undefined;
+  readonly topLets = new Map<string, TopLet>();
+  private topLet: TopLet | undefined;
   private readonly owners: Owner[];
   private i = 0;
   private end = 0;
@@ -1357,7 +1364,14 @@ class Reader {
     const line = this.line();
     if (name?.type !== "ident") return;
     this.i++;
-    if (this.peek()?.type === "lparen") {
+    const fn = this.peek()?.type === "lparen";
+    const variable = fn ? `${name.value}()` : name.value;
+    // A zone inherits its enclosing scope. Only a declaration in the plan's own scope is listed.
+    if (isLet && !this.scope) {
+      this.topLet = this.topLets.get(name.value) ?? { variable, scaled: false };
+      this.topLets.set(name.value, this.topLet);
+    }
+    if (fn) {
       // `let f(a, b) = body`: the parameters are the function's own names.
       while (this.peek() && this.peek()!.type !== "equals") this.i++;
       this.expect("equals");
@@ -1365,12 +1379,11 @@ class Reader {
       this.fnScope = new Map((this.functions.get(name.value) ?? []).map((p, k) => [p, params[k]!]));
       const body = this.expr();
       this.fnScope = undefined;
-      this.degrees.union(this.nameVar(`${name.value}()`), body, line);
-      return;
+      this.degrees.union(this.nameVar(variable), body, line);
+    } else {
+      this.expect("equals");
+      this.degrees.union(this.nameVar(variable), this.expr(), line);
     }
-    this.expect("equals");
-    if (isLet && !this.scope) this.topLet = name.value;
-    this.degrees.union(this.nameVar(name.value), this.expr(), line);
     this.topLet = undefined;
   }
 
@@ -1433,22 +1446,16 @@ class Reader {
 
 // ── the transform ─────────────────────────────────────────────────────────────────────────────
 
-function collect(
-  body: readonly Statement[],
-  lets: Map<string, boolean>,
-  functions: Map<string, readonly string[]>,
-  bound: Set<string>,
-  top: boolean,
-): void {
+function collect(body: readonly Statement[], functions: Map<string, readonly string[]>, bound: Set<string>): void {
   for (const s of body) {
     if (s.kind === "let") {
       bound.add(s.name);
       if (s.value.t === "fnlit") {
         functions.set(s.name, s.value.params);
         for (const p of s.value.params) bound.add(p);
-      } else if (top) lets.set(s.name, false);
+      }
     } else if (s.kind === "for") bound.add(s.varName);
-    for (const inner of statementBodies(s)) collect(inner, lets, functions, bound, false);
+    for (const inner of statementBodies(s)) collect(inner, functions, bound);
   }
 }
 
@@ -1576,14 +1583,12 @@ export function scaleSource(source: string, scale: string): TransformDraft | Tra
     };
   const { tokens } = lex(source);
 
-  // A name's degree says how it is used. Only an edit in its own declaration counts as a rewrite.
-  const topLets = new Map<string, boolean>();
   const functions = new Map<string, readonly string[]>();
   const bound = new Set<string>();
-  collect(plan.body, topLets, functions, bound, true);
+  collect(plan.body, functions, bound);
   for (const def of plan.components.values()) {
     for (const p of def.params) bound.add(p);
-    collect(def.body, topLets, functions, bound, false);
+    collect(def.body, functions, bound);
   }
 
   try {
@@ -1599,7 +1604,7 @@ export function scaleSource(source: string, scale: string): TransformDraft | Tra
     let fixed = 0;
     let rounded = 0;
     const change = (lit: Literal, to: string): void => {
-      if (lit.topLet !== undefined && topLets.has(lit.topLet)) topLets.set(lit.topLet, true);
+      if (lit.topLet) lit.topLet.scaled = true;
       const { line, col, start } = lit.token;
       changes.push({ line, col: col + lit.start - start, from: lit.text, to, start: lit.start, end: lit.end });
     };
@@ -1713,10 +1718,11 @@ export function scaleSource(source: string, scale: string): TransformDraft | Tra
     const stays: string[] = [];
     const unread: string[] = [];
     const follows: string[] = [];
-    for (const name of [...topLets.keys()].sort()) {
-      const v = reader.names.get(name);
+    for (const name of [...reader.topLets.keys()].sort()) {
+      const binding = reader.topLets.get(name)!;
+      const v = reader.names.get(binding.variable);
       const degree = v === undefined ? undefined : reader.degrees.get(v);
-      if (topLets.get(name)) scaled.push(name);
+      if (binding.scaled) scaled.push(name);
       else if (degree === undefined) unread.push(name);
       else if (degree === 0) stays.push(name);
       else follows.push(name);
