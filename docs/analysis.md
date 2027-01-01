@@ -2235,7 +2235,7 @@ a `status demolish` wall among them. So a row's `id` joins it to that block's ro
 | `points[]` | always | the centreline's vertices `{ x, y }` in mm, as resolved and not rounded; a curved edge puts `arc: { radius, dir, major? }` on the point it arrives at, as in Plan JSON |
 | `closed` | always | whether the wall requests a closing segment. Even when true, it adds a segment from the last point to the first only with at least three points |
 | `status` | when written | `existing`, `demolish` or `new`, as `wall_status` reports it |
-| `height` | when the plan authors a height | mm, the figure of `heights.walls[].height`. Absent when the plan writes no `height` on the plan, a storey or a wall, no window `sill` or `head` and no `head` on a door or cased opening. When only a `sill` or `head` is written, this is the default storey height; absent too when the `heights` block is there for another reason (a `slab`, a `clear`, a datum, a ground level or a terrain), where `heights.walls[]` prints the default storey height |
+| `height` | when the plan authors a height | mm, the figure of `heights.walls[].height`. Absent when the plan writes no `height` on the plan, a storey or a wall, no window `sill` or `head` and no `head` on a door or cased opening. When only a `sill` or `head` is written, this is the default storey height. Absent too when the `heights` block is there for another reason (a `slab`, a `clear`, a datum, a ground level or a terrain), where `heights.walls[]` prints the default storey height |
 | `material` | on an authored wall with a hatch material of its own | the material's name |
 | `spec` | on a derived piece | the `derived_walls[].name` it is a piece of |
 | `ring` | on a derived ring | `outer`, or `inner` for a courtyard's |

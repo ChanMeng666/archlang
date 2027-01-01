@@ -306,7 +306,7 @@ suite("sentences that used to say something else", () => {
     expect(page).toContain("`cell = max(100 mm, ceil(sqrt(boxArea / 250 000)))`");
     expect(page).toContain("`max(100 mm, ceil(sqrt(roomBoxArea / 25 000)))`");
     expect(page).toContain("it meets paving or a lawn, or touches a deck that does or that writes `steps`) is ground");
-    expect(flat(reference)).not.toContain("No leader line is drawn");
+    for (const p of [reference, read("docs/whats-new.md")]) expect(flat(p)).not.toMatch(/no leader line is drawn/i);
   });
 
   it("counts no shipped examples and no columns by hand", () => {

@@ -14,14 +14,14 @@
  *
  * ## The corpus, and where the numbers come from
  *
- * All thirty shipped examples, every storey of each, against the SAME table
+ * Every shipped example, every storey of each, against the SAME table
  * `height-byte-identity.test.ts` uses — imported from `./byte-identity-baseline.js` rather
- * than retyped, because two hand-typed copies of thirty hashes is two things to keep true
+ * than retyped, because two hand-typed copies of the hashes is two things to keep true
  * and the point of a measured baseline is that it is measured once. It was taken on
  * `f4548db`, the last tree before the datum layer, by a script that imported the digest bodies in
  * `test/helpers/byte-identity-digest.ts` — never a lookalike.
  *
- * The corpus is still all, and the ones named in `AUTHORS_HEIGHT` are read the way
+ * The corpus is still every one of them, and the ones named in `AUTHORS_HEIGHT` are read the way
  * that module's header describes: their baseline rows are checked against the plan's
  * height-free derivation, because a plan that authors the vertical datum reports it and so
  * is no longer the text that was measured. That is a fact about the DATUM, not about the
