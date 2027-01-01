@@ -41,9 +41,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A partition marked `status demolish` no longer blocks a door, window or cased opening on a wall
   it meets. The partition still appears dashed on the plan.
-- `W_STAIR_NO_VOID` now warns when a floor covers an escalator without an opening across the run.
-  Existing plans can gain a warning and fail `lint --strict`. You can now put
-  `expect W_STAIR_NO_VOID` with a reason on the `escalator` that receives the warning.
+- **Behaviour change.** `W_STAIR_NO_VOID` now warns when a floor covers an escalator without an
+  opening across the run. Existing plans can gain a warning and fail `lint --strict`. On the
+  reported storey, you can draw a `void` over the full length and width of the run. To keep
+  the warning, put `expect W_STAIR_NO_VOID` with a reason on the `escalator` that receives it.
   The `W_NO_ENTRANCE` hint for an escalator tells you which stops to align when changing direction,
   including a mirrored or rotated component.
 

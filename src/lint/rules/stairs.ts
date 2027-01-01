@@ -792,6 +792,7 @@ function visitFloor(
   line: number,
   spend: (n: number) => boolean,
   visit: (lo: number, hi: number) => boolean,
+  rooms = ctx.rooms,
 ): boolean | undefined {
   if (!spend(ctx.ir.elements.length + ctx.ir.walls.length)) return undefined;
   // Read the closed ring on both sides: a side lying along the line counts as floor.
@@ -808,7 +809,7 @@ function visitFloor(
     }
     return merged;
   };
-  for (const r of ctx.rooms) {
+  for (const r of rooms) {
     if (r.poly) {
       if (!spend(2 * r.poly.length)) return undefined;
       if (sections(r.poly).some(([lo, hi]) => visit(lo, hi))) return true;
@@ -847,16 +848,15 @@ function floorThroughout(
 ): boolean | undefined {
   if (!spend(ctx.ir.elements.length + ctx.ir.walls.length)) return undefined;
   const edges: SlabEdge[] = [];
+  const rooms: LintContext["rooms"] = [];
   for (const r of ctx.rooms) {
     const box = rectOf(r);
-    if (!r.poly) {
-      const { x, y, w, h } = box;
-      const [s, t, u, v] = across ? [x, x + w, y, y + h] : [y, y + h, x, x + w];
-      if (t <= a || b <= s || v <= lo || hi <= u) continue;
-      // A single room can prove coverage without a second floor read.
-      if (u <= lo && hi <= v && Math.min(t, b) - Math.max(s, a) > 1 + VERTEX_EPS) return true;
-    }
+    const { x, y, w, h } = box;
+    const [s, t, u, v] = across ? [x, x + w, y, y + h] : [y, y + h, x, x + w];
+    if (t <= a || b <= s || v <= lo || hi <= u) continue;
+    if (!r.poly && u <= lo && hi <= v && Math.min(t, b) - Math.max(s, a) > 1 + VERTEX_EPS) return true;
     if (!spend(r.poly?.length ?? 4)) return undefined;
+    rooms.push(r);
     for (const e of edgesOf(r.poly ?? rectRing(box), [], !across)) edges.push(e);
   }
   for (const w of ctx.ir.walls) {
@@ -882,11 +882,18 @@ function floorThroughout(
   for (let i = 1; i < cuts.length; i++) {
     const end = cuts[i]!;
     const floor: [number, number][] = [];
-    const found = visitFloor(ctx, !across, (cuts[i - 1]! + end) / 2, spend, (s, t) => {
-      if (s <= lo && hi <= t) return true;
-      if (t > lo && s < hi) floor.push([s, t]);
-      return false;
-    });
+    const found = visitFloor(
+      ctx,
+      !across,
+      (cuts[i - 1]! + end) / 2,
+      spend,
+      (s, t) => {
+        if (s <= lo && hi <= t) return true;
+        if (t > lo && s < hi) floor.push([s, t]);
+        return false;
+      },
+      rooms,
+    );
     if (found === undefined) return undefined;
     if (!found) {
       let at = lo;
@@ -986,18 +993,17 @@ function passedUnderFloor(ctx: LintContext): Diagnostic[] {
       return onFootprint({ x: r.x + r.w / 2, y: r.y + r.h / 2 }, ctx.ir);
     });
   if (pay(passing.climbs.length))
-    for (const { run, from, elevation, to } of passing.climbs) {
+    for (const { run, from, elevation, to, riseWritten } of passing.climbs) {
       if (from >= level) break;
       if (to.skips.last < level) continue;
-      const height = ctx.ir._heightsAuthored ? ctx.ir.elevation - elevation : undefined;
       if (run.kind === "escalator") {
-        const fraction = height !== undefined && to.rise > 0 ? height / to.rise : undefined;
+        const fraction = riseWritten && to.rise > 0 ? (ctx.ir.elevation - elevation) / to.rise : undefined;
         const flight = coveredEscalator(ctx, run, to.run, pay, fraction);
         if (stopped) break;
         if (flight) out.push(escalatorOpening(ctx, run, flight, from, to.level));
         continue;
       }
-      const at = height === undefined ? undefined : crossing(run, height, to.rise);
+      const at = ctx.ir._heightsAuthored ? crossing(run, ctx.ir.elevation - elevation, to.rise) : undefined;
       const under = !at
         ? covered(piecesOf(run))
         : "line" in at
@@ -1067,7 +1073,7 @@ function escalatorOpening(
     severity: "warning",
     code: "W_STAIR_NO_VOID",
     ...ctx.at(owner, ctx.ir.level === to ? undefined : from),
-    message: `The floor on level ${ctx.ir.level} covers the escalator between levels ${from} and ${to}. No opening spans its full width.`,
+    message: `The floor on level ${ctx.ir.level} covers the escalator between levels ${from} and ${to}. No opening spans its full width${ctx.ir.level === to ? "" : " where it passes through this floor"}.`,
     hints: [
       `On level ${ctx.ir.level}, draw \`${opening}\` over \`${echoName(owner.id)}\` outside any \`component\`, or extend the existing void across the incline. Leave floor beyond the ends to step onto.`,
     ],

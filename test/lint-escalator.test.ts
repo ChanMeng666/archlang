@@ -1,6 +1,7 @@
 /** Escalator floor openings and direction hints across storeys (RM9.851, RM9.863). */
 import { expect, it } from "vitest";
 import { compile, describe, lint, makeVirtualWorld } from "../src/index.js";
+import { lintWork } from "../src/lint.js";
 
 const code = "W_STAIR_NO_VOID";
 const room = 'room id=r at (0,0) size 4000x7000 label "大厅"';
@@ -167,9 +168,86 @@ it("requires floor all along the run through a storey without written heights", 
   expect(holesOn(through(room, 0, 0))).toEqual([2]);
 });
 
+const mezzanine = "room at (0,3000) size 4000x4000";
+
+it("a window sill does not set the height of the floor the escalator crosses", () => {
+  const plan = through(mezzanine, 0, 0).replace(door, `${door}\n    window on w at 700 width 600 sill 900`);
+  expect(holesOn(plan)).toEqual([]);
+  expect(holesOn(plan.replace(mezzanine, room))).toEqual([2]);
+});
+
+it.each([
+  [3000, 0],
+  [0, 3000],
+])("needs the full rise with heights %i and %i", (first, second) => {
+  expect(holesOn(through(mezzanine, first, second))).toEqual([]);
+  expect(holesOn(through(room, first, second))).toEqual([2]);
+  expect(holesOn(through(mezzanine, 3000, 3000))).toEqual([2]);
+});
+
+it("reads each leg from its own first storey up to the floor of its next stop", () => {
+  const plan = through(mezzanine, 3000, 3000)
+    .replace("level 1 height", "level -2 { }\n  level 1 height")
+    .replace("level 3 {", `level 4 { }\n  level 7 {`);
+  expect(holesOn(plan)).toEqual([]);
+  expect(holesOn(plan.replace("level 4 {", "level 4 height 3000 {"))).toEqual([2]);
+});
+
+it("a missing height only affects the leg that crosses it", () => {
+  const plan = through(mezzanine, 0, 3000).replace(
+    "level 3 {",
+    `level 3 height 3000 { ${room} ${well} ${run("up")} }
+    level 4 height 3000 { ${mezzanine} }
+    level 5 {`,
+  );
+  expect(holesOn(plan)).toEqual([4]);
+  expect(holesOn(plan.replace("level 1 {", "level 1 height 3000 {"))).toEqual([2, 4]);
+});
+
+it("uses each escalator's own destination when two runs pass the same floor", () => {
+  const short = run("up");
+  const long = short.replace("id=e", "id=f").replace("1500,1500", "2500,1500");
+  for (const starts of [
+    [long, short],
+    [short, long],
+  ]) {
+    const src = `plan "Hall" {
+      level 1 height 3000 { ${room} ${door}
+        ${starts.join("\n        ")} }
+      level 2 height 3000 { ${mezzanine} }
+      level 3 { ${short} ${well} }
+      level 4 { ${long} ${well.replace("1500,1500", "2500,1500")} }
+    }`;
+    expect(
+      checked(src)
+        .filter((d) => d.code === code)
+        .map((d) => [d.level, d.span?.start]),
+    ).toEqual([[2, src.indexOf(short)]]);
+  }
+});
+
+it("reads rectangular and polygonal rooms outside the run alike", () => {
+  const plan = (floor: string) => pair(run("up"), run("up"), floor);
+  const rectangle = plan("room at (4000,0) size 2000x4000");
+  const polygon = plan("room polygon (4000,0) (6000,0) (5600,4000) (4000,4000)");
+  expect(holesOn(rectangle)).toEqual([]);
+  expect(holesOn(polygon)).toEqual([]);
+  expect(lintWork(rectangle).stairVoidTests).toBeGreaterThan(0);
+  expect(lintWork(polygon).stairVoidTests).toBe(lintWork(rectangle).stairVoidTests);
+  const gallery = (s: string) => s.replace("level 3 {", "level 3 { room at (0,0) size 4000x2500\n");
+  expect(holesOn(gallery(polygon))).toEqual([]);
+  expect(lintWork(gallery(polygon)).stairVoidTests).toBe(lintWork(gallery(rectangle)).stairVoidTests);
+});
+
 it("distinguishes an opening at the foot from one at the crossing", () => {
   const low = "void at (1500,5400) size 1000x500";
-  expect(holesOn(through(`${room}\n    ${low}`))).toEqual([2]);
+  const crossed = through(`${room}\n    ${low}`);
+  expect(holesOn(crossed)).toEqual([2]);
+  const warning = checked(crossed).find((d) => d.code === code)!;
+  expect(warning.message).toContain("where it passes");
+  const opening = warning.hints![0]!.split("`").find((s) => s.startsWith("void at "));
+  expect(opening).toBe(well);
+  expect(holesOn(crossed.replace(low, opening!))).toEqual([]);
   expect(holesOn(through(`${room}\n    ${low.replace("5400", "3200")}`))).toEqual([]);
   expect(holesOn(pair(run("up"), `${run("up")}\n    ${low}`))).toEqual([]);
 });

@@ -12,6 +12,8 @@ export interface PassingClimb {
   from: number;
   /** That storey's elevation, mm: how high the climb is at a storey it passes is read from it. */
   elevation: number;
+  /** On an escalator, each storey contributing to this leg's rise has a written height. */
+  riseWritten?: boolean;
   to: ShaftStopAbove & { skips: { first: number; last: number } };
 }
 
@@ -20,13 +22,20 @@ export function passingClimbs(
   levels: readonly NeighbourStorey[],
   near: ReadonlyArray<ReadonlyMap<string, ShaftNeighbours>>,
 ): PassingClimb[] {
+  // Starts are in storey order. The end of a known stretch never moves back, even for overlapping legs.
+  let end = 0;
   return levels.flatMap(({ level, ir }, i) =>
     [...near[i]!.values()].flatMap((n): PassingClimb[] => {
       const run = n.above?.skips && n.here;
       const to = run?.kind === "escalator" && n.above?.run.kind === "escalator" ? n.above : run && climbsTo(run, n);
-      return run && run.kind !== "elevator" && to?.skips
-        ? [{ run, from: level, elevation: ir.elevation, to: { ...to, skips: to.skips } }]
-        : [];
+      if (!run || run.kind === "elevator" || !to?.skips) return [];
+      const climb: PassingClimb = { run, from: level, elevation: ir.elevation, to: { ...to, skips: to.skips } };
+      if (run.kind === "escalator") {
+        end = Math.max(i, end);
+        while (levels[end]!.level < to.level && levels[end]!.ir._heightWritten) end++;
+        climb.riseWritten = levels[end]!.level >= to.level;
+      }
+      return [climb];
     }),
   );
 }

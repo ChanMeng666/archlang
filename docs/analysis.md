@@ -2862,10 +2862,11 @@ A gallery that ends at the upper landing needs no hole. When the lower arrow poi
 the upper one up, neither stop draws the climb toward the other. Both possible footprints must
 be covered for a warning.
 
-On a storey between stops, the warning points to the lower stop. With storey heights, the check
-takes the same fraction of the run from its low end as the floor's share of the rise. For example,
-a floor halfway up the rise crosses the run at its midpoint. Without written heights, the check
-requires a strip of floor along the entire run, as at the upper stop.
+On a storey between stops, the warning points to the lower stop. The check uses the floor's
+share of the rise only if every storey from the lower stop through the one just below the upper
+stop has a written height. For example, a floor halfway up the rise crosses the run at its
+midpoint. If any of those heights is missing, the check requires a strip of floor along the
+entire run, as at the upper stop. A window sill or a door head cannot supply a storey height.
 
 The rectangle can include level landings, as in the ferry terminal. Their lengths are unknown.
 Where the check reads the whole run, even a full-width `void` just at the foot can hide a covered
