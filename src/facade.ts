@@ -421,8 +421,11 @@ function arcRoomSides(r: RRoom, edges: NonNullable<RRoom["edges"]>): Bounds {
   return s;
 }
 
+const sideEdge = (ext: Bounds, side: Side): number =>
+  side === "bottom" ? ext.maxY : side === "top" ? ext.minY : side === "left" ? ext.minX : ext.maxX;
+
 /**
- * The exterior wall bounding one facade: the nearest wall segment PARALLEL to that
+ * The reference wall for openings on one facade: the nearest wall segment PARALLEL to that
  * facade at the matching edge of the measured extent, found with the same
  * nearest-segment idiom `openingRect` in `scene-build.ts` uses. Returns its centerline coordinate
  * and half thickness, or null when that side has no wall (then the caller falls back
@@ -433,12 +436,12 @@ function arcRoomSides(r: RRoom, edges: NonNullable<RRoom["edges"]>): Bounds {
  * `walls` order, which a `place` changes. The face is signed along the side's outward
  * normal and thickness is frame-free, so the pick commutes with every D4 frame and
  * translation. Two segments still tied share face and thickness, hence line and half:
- * the same answer, whichever is kept. Outermost is also what makes the dimension true —
- * the chains end where the drawn building ends.
+ * the same answer, whichever is kept. The chain limits also take in short runs away
+ * from the midpoint (see {@link sideGeoms}).
  */
 export function probeSide(walls: RWall[], ext: Bounds, side: Side): { line: number; half: number } | null {
   const horiz = SIDE_AXIS[side] === "h";
-  const cross = side === "bottom" ? ext.maxY : side === "top" ? ext.minY : side === "left" ? ext.minX : ext.maxX;
+  const cross = sideEdge(ext, side);
   const mid = horiz ? (ext.minX + ext.maxX) / 2 : (ext.minY + ext.maxY) / 2;
   const p: Point = horiz ? pointAt(mid, cross) : pointAt(cross, mid);
   // Signed so that "outermost" is always "largest", whichever way the side faces.
@@ -512,10 +515,21 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
   const profiles = { h: facadeProfile(ir.walls, "h"), v: facadeProfile(ir.walls, "v") };
   const outerOf = (s: Side): number => {
     const pr = probes[s];
-    const base = s === "bottom" ? ext.maxY : s === "top" ? ext.minY : s === "left" ? ext.minX : ext.maxX;
-    if (pr) return pr.line + SIDE_OUT[s] * pr.half;
-    const [lo, hi] = SIDE_AXIS[s] === "h" ? [ext.minX, ext.maxX] : [ext.minY, ext.maxY];
-    return outlineOuter(profiles[SIDE_AXIS[s]], SIDE_OUT[s], lo, hi, base);
+    const base = sideEdge(ext, s);
+    const axis = SIDE_AXIS[s];
+    const out = SIDE_OUT[s];
+    const [lo, hi] = axis === "h" ? [ext.minX, ext.maxX] : [ext.minY, ext.maxY];
+    const profile = profiles[axis];
+    if (!pr) return outlineOuter(profile, out, lo, hi, base);
+    // Keep the midpoint host for openings. A parallel run can extend its face
+    // wherever its wall band covers the measured edge over a positive length.
+    // A return touching only a corner or a detached wall beyond it cannot.
+    let face = out * pr.line + pr.half;
+    for (const seg of profile.segs) {
+      if (seg.m === 0 && seg.hi > lo && seg.lo < hi && Math.abs(seg.c0 - base) <= seg.faceOff)
+        face = Math.max(face, out * seg.c0 + seg.faceOff);
+    }
+    return out * face;
   };
   const o = { bottom: outerOf("bottom"), top: outerOf("top"), left: outerOf("left"), right: outerOf("right") };
   const mk = (side: Side, lo: number, hi: number, sign: 1 | -1): SideGeom => ({

@@ -41,6 +41,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A partition marked `status demolish` no longer blocks a door, window or cased opening on a wall
   it meets. The partition still appears dashed on the plan.
+- On a shallow step in an exterior wall, `dims auto` now measures to the outer face
+  of the projecting run even when the longer run crosses the middle of the plan.
+  This also keeps the room boundary at the step on the dimension chain.
 
 ## [1.87.0] - 2027-01-01
 
