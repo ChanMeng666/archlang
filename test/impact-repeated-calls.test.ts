@@ -275,7 +275,7 @@ for (const reverse of [false, true]) {
       if (extra) expected.push(row("bed_" + extra, reverse ? "removed" : "added"));
       if (!moved && !extra) expected.push(uncertain("bed_1", "added"), uncertain("bed_1", "removed"));
       if (deleted) expected.push(uncertain("bed_2", reverse ? "added" : "removed"));
-      check(reverse ? b : a, reverse ? a : b, expected, held, zone && [zone, reverse ? "removed" : "added"]);
+      check(reverse ? b : a, reverse ? a : b, expected, held, zone ? [zone, reverse ? "removed" : "added"] : undefined);
     },
   );
 }

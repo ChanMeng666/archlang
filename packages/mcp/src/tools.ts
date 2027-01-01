@@ -2069,9 +2069,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         lock: z
           .array(z.string())
           .optional()
-          .describe(
-            'Ids that must not change between the two sides, nor stay in place by another placement rule (e.g. ["entry", "w1"]).',
-          ),
+          .describe('Ids that must not change between the two sides (e.g. ["entry", "w1"]).'),
       },
     },
     hashingGuarded(async ({ source, against, set, lock }) => {
