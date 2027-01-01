@@ -1,0 +1,7 @@
+plan "Edit" {
+  units mm
+  walls from rooms exterior 200 partition 100
+  room id=a at (0,0) size 6000x4000
+  door id=d on a.top at center width 900
+  furniture id=f desk in a centered size 1200x600
+}

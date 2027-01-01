@@ -1,0 +1,6 @@
+plan "Round" {
+  units mm
+  grid 100
+  room id=r circle at (4000,4000) radius 2000
+  dim (1000,1000)->(7000,1000)
+}

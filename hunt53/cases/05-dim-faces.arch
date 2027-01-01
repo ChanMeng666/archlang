@@ -1,0 +1,6 @@
+plan "Faces" {
+  units mm
+  wall id=w exterior thickness 200 { (0,0) (9000,0) (9000,4000) (0,4000) close }
+  room id=a at (0,0) size 9000x4000
+  dim faces (1000,2000) -> (7000,2000) offset 600
+}

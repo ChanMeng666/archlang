@@ -1,0 +1,9 @@
+plan "Chain" {
+  units mm
+  wall id=w exterior thickness 200 { (0,0) (20000,0) (20000,8000) (0,8000) close }
+  room id=a at (0,0) size 20000x8000
+  let N = [20000, 10400, 10000, 9600, 0]
+  for i in 0..4 {
+    dim (N[i],0)->(N[i + 1],0) offset 900
+  }
+}
