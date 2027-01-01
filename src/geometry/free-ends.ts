@@ -483,10 +483,10 @@ export function wallEndFaces(
     const { s, which, step, joint } = firstEnd;
     if (joint && mitres.has(joint)) continue;
     const cap = step ? capOf(s, which, SAME_MM, SAME_MM - s.thickness / 2, SNAP_MM) : capOf(s, which, SNAP_MM);
-    if (meets(c, cap)) continue;
-    // Where the cutback reaches beyond the thinner cap, meet the recessed tip.
+    // Even a cap touching a transverse axis must reach the recessed tip of the thick mitre.
     const fill = joint && mitres.get(-joint);
     if (fill !== undefined && fill <= s.thickness / 2) continue;
+    if (!fill && meets(c, cap)) continue;
     // Shrunk by it, or by what a thin wall can spare: the storey below has to pass under the cap.
     const less = Math.min(SNAP_MM, s.thickness / 8);
     const ends = [...c.ends.values()];
