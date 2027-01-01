@@ -11,20 +11,17 @@ import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { LevelNode, PlanNode, Statement } from "../src/ast.js";
+import { cmdValidate } from "../src/cli/commands-analyze.js";
 import { eachStatement } from "../src/cursor-walk.js";
 import type { Diagnostic, FixEdit, Span } from "../src/diagnostics.js";
 import { Data } from "../src/fix-apply.js";
-import { keepResultsOf } from "../src/ir/side-table-reads.js";
-import { lex, type Token } from "../src/lexer.js";
-import { LINT_CODE_LAYERS } from "../src/lint.js";
-import { nextDiagnostic } from "../src/next.js";
+import { lex } from "../src/lexer.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
-import { resolvePlan } from "../src/resolve-full.js";
 import { suggestTopology, type Suggestion } from "../src/suggest.js";
 import type { World } from "../src/world.js";
 import { isDirectRun } from "./direct-run.js";
-import { candidates, diagnose, drawn, examples, type Input, plant, SEED, worldOf } from "./slip-sweep.js";
+import { candidates, diagnose, drawn, examples, folderOf, type Input, plant, SEED, worldOf } from "./slip-sweep.js";
 
 /** The tests that already paste text back. A code one of them names in a string is not a gap. */
 export const PASTE_TESTS = Object.freeze([
@@ -106,7 +103,6 @@ function insertionPoint(source: string, plan: PlanNode, level: number | undefine
   return at;
 }
 
-const shape = (t: Token): string => t.type;
 /** The one run of tokens in `within` with the first word and the token types of `clause`. */
 function clausePlace(source: string, clause: string, within: Span, near: Span): Span | undefined {
   const want = lex(clause).tokens.filter((t) => t.type !== "eof");
@@ -114,7 +110,7 @@ function clausePlace(source: string, clause: string, within: Span, near: Span): 
   const places: Span[] = [];
   for (let i = 0; i + want.length <= have.length; i++) {
     if (have[i]!.value !== want[0]!.value) continue;
-    if (!want.every((t, j) => shape(have[i + j]!) === shape(t))) continue;
+    if (!want.every((t, j) => have[i + j]!.type === t.type)) continue;
     places.push({ start: have[i]!.start, end: have[i + want.length - 1]!.end });
   }
   if (places.length <= 1) return places[0];
@@ -136,16 +132,17 @@ function fromText(source: string, plan: PlanNode, d: Diagnostic, hint: string, c
   const mean = /did you mean (?:`([^`]+)`|"([^"]+)")/.exec(hint);
   const name = mean?.[1] ?? mean?.[2];
   if (name !== undefined && channel === "hints") {
-    const wrong = quoted(hint)[0];
     const marked = d.span ? source.slice(d.span.start, d.span.end) : "";
-    const at = wrong && wrong.at < mean!.index ? marked.indexOf(wrong.text) : -1;
+    const dots = name.split(".").length;
+    // The wrong name is the one quoted before the question, else the one the message quotes.
+    const wrong = [hint.slice(0, mean!.index), d.message]
+      .flatMap((t) => [...t.matchAll(/[`"]([\w.]+)[`"]/g)].map((m) => m[1]!))
+      .find((w) => w.split(".").length === dots && marked.split(/[^\w.]+/).includes(w));
     if (!local || !d.span) skip("name", name, local ? "no place" : "imported file");
-    else if (at >= 0)
-      add("name", name, [
-        { span: { start: d.span.start + at, end: d.span.start + at + wrong!.text.length }, newText: name },
-      ]);
-    else if (/^[\w.]+$/.test(marked)) add("name", name, [{ span: d.span, newText: name }]);
-    else skip("name", name, "no place");
+    else if (wrong !== undefined) {
+      const at = d.span.start + new RegExp(`(?<![\\w.])${wrong.replaceAll(".", "\\.")}(?![\\w.])`).exec(marked)!.index;
+      add("name", name, [{ span: { start: at, end: at + wrong.length }, newText: name }]);
+    } else skip("name", name, "no place");
   }
 
   // Statements joined by "and" are one set, pasted together.
@@ -167,8 +164,10 @@ function fromText(source: string, plan: PlanNode, d: Diagnostic, hint: string, c
       if (hole(text)) skip(channel, text, "placeholder");
       else set.push({ text, end });
     } else if (channel === "hints" && /^[a-z]/.test(text) && /\d/.test(text)) {
-      const statement = d.span && local ? statementAt(plan, d.span) : undefined;
-      const place = statement && !hole(text) ? clausePlace(source, text, statement, d.span!) : undefined;
+      // W_OPENING_OVERLAP offers a place for either opening: "Or move the …" is the related one's.
+      const span = hint.startsWith("Or move the ") ? d.relatedSpans?.find((x) => !x.file)?.span : d.span;
+      const statement = span && local ? statementAt(plan, span) : undefined;
+      const place = statement && !hole(text) ? clausePlace(source, text, statement, span!) : undefined;
       if (place) add("clause", text, [{ span: place, newText: text }]);
       else skip("clause", text, hole(text) ? "placeholder" : local ? "no place" : "imported file");
     }
@@ -267,17 +266,27 @@ export function judge(source: string, before: Diagnostic[], paste: Paste, read: 
     shift += newText.length - (span.end - span.start);
     return { start, end: start + newText.length };
   });
+  const old = new Set(
+    before.map((d) => (d.file === undefined && d.span ? place(d, moved(d.span, paste.edits)) : place(d))),
+  );
+  // `walls from rooms` derives no wall while the plan has another error, so none is missing yet.
+  const pending = after.some((d) => d.severity === "error" && old.has(place(d)));
   const applies = !after.some(
     (d) =>
       missingRef(d) &&
+      !(pending && d.code === "E_OPENING_NO_SHARED_WALL") &&
       d.file === undefined &&
       d.span &&
       pasted.some((p) => p.start < d.span!.end && d.span!.start < p.end) &&
-      // A fault that was there already and still is says nothing about the pasted text, unless the
-      // text is the whole of what the fault is about.
-      (paste.channel === "name" || !before.some((b) => b.span && place(b, moved(b.span, paste.edits)) === place(d))),
+      // A fault that stood there before the paste says nothing about the text, unless it names it.
+      (!old.has(place(d)) ||
+        [d.message, ...(d.hints ?? [])].some(
+          (t) => t.includes(`\`${paste.text}\` in `) || t.includes(`"${paste.text}" in `),
+        )),
   );
-  const was = tally(before.map((d) => (d.file === undefined && d.span ? place(d, moved(d.span, paste.edits)) : place(d))));
+  const was = tally(
+    before.map((d) => (d.file === undefined && d.span ? place(d, moved(d.span, paste.edits)) : place(d))),
+  );
   const is = tally(after.map((d) => place(d)));
   const gained = [...is].flatMap(([k, n]) => (n > (was.get(k) ?? 0) ? [k.split("|")[0]!] : [])).sort();
   const t = paste.target;
@@ -292,6 +301,9 @@ export function judge(source: string, before: Diagnostic[], paste: Paste, read: 
       (d.code === paste.code || (paste.code === "W_ROOM_UNREACHABLE" && d.code === "W_ROOM_DISCONNECTED"));
     cleared = after.filter(same).length < before.filter(same).length;
   }
+  // A new error silences lint, so a warning that is gone with it was not answered.
+  const errors = (ds: Diagnostic[]) => ds.filter((d) => d.severity === "error").length;
+  if (t?.severity !== "error" && errors(after) > errors(before)) cleared = false;
   const outcome: Outcome =
     syntax(output) > syntax(source) ? "unparsable" : !cleared ? "stays" : gained.length ? "cleared+new" : "cleared";
   return { output, outcome, gained, applies };
@@ -309,13 +321,25 @@ export interface Row {
   applies: boolean;
 }
 
-/** What `validate --json` prints as `next.hint` (no flag given). */
-export function nextHint(source: string, world: World, all: Diagnostic[]): string | undefined {
-  const { ir, levels } = resolvePlan(source, { world });
-  const keeps = ir ? keepResultsOf(ir, levels) : undefined;
-  const lint = all.filter((d) => LINT_CODE_LAYERS[d.code ?? ""] !== undefined);
-  const diagnostics = all.filter((d) => !lint.includes(d));
-  return nextDiagnostic({ diagnostics, lint, ...(keeps ? { keeps } : {}) })?.hint;
+/** `next.hint` as `validate --json` itself prints it, run on stdin from the plan's own folder. */
+export function printedNext(source: string, cwd: string): string | undefined {
+  let json = "";
+  const text = (write: (chunk: string) => void) => ({ write: (chunk: string | Uint8Array) => write(String(chunk)) });
+  cmdValidate(
+    { _: ["-"], json: true },
+    {
+      readStdin: () => Buffer.from(source),
+      stdout: text((chunk) => {
+        json += chunk;
+      }),
+      stderr: text((chunk) => {
+        throw new Error(chunk);
+      }),
+      cwd: () => cwd,
+      env: {},
+    },
+  );
+  return (JSON.parse(json) as { next: { hint?: string } | null }).next?.hint;
 }
 
 /** Everything printed for one plan, pasted back one text at a time. */
@@ -323,21 +347,17 @@ export function inventory(
   input: { file: string; slip: string; source: string },
   world: World,
   diagnostics = diagnose(input.source, world),
+  next?: string,
 ) {
   const { file, slip, source } = input;
   const cache = new Map<string, Diagnostic[]>();
   const read = (s: string) => {
-    let ds = cache.get(s);
-    if (!ds) cache.set(s, (ds = diagnose(s, world)));
+    const ds = cache.get(s) ?? diagnose(s, world);
+    cache.set(s, ds);
     return ds;
   };
   const errors = diagnostics.some((d) => d.severity === "error");
-  const { pastes, unpasted } = offered(
-    source,
-    diagnostics,
-    errors ? [] : suggestTopology(source, { world }),
-    nextHint(source, world, diagnostics),
-  );
+  const { pastes, unpasted } = offered(source, diagnostics, errors ? [] : suggestTopology(source, { world }), next);
   const rows: Row[] = [];
   const seen = new Set<string>();
   for (const p of pastes) {
@@ -375,7 +395,9 @@ export function sweepFile(input: Input, draws: number): Result {
       if (taken.has(slip)) continue;
       taken.add(slip);
       out.slips++;
-      const r = inventory({ file, slip, source: plant(source, edit) }, world);
+      const planted = plant(source, edit);
+      const ds = diagnose(planted, world);
+      const r = inventory({ file, slip, source: planted }, world, ds, printedNext(planted, folderOf(file)));
       if (r.codes.length) out.diagnosed++;
       out.rows.push(...r.rows);
       out.unpasted.push(...r.unpasted);

@@ -214,8 +214,9 @@ export function plant(source: string, edit: Edit) {
   return source.slice(0, start) + after + source.slice(end);
 }
 
+export const folderOf = (file: string): string => dirname(join(ROOT, file));
 /** An example's own world: imports resolve from the folder the plan is in. */
-export const worldOf = (file: string): World => makeNodeWorld(dirname(join(ROOT, file)), ROOT);
+export const worldOf = (file: string): World => makeNodeWorld(folderOf(file), ROOT);
 
 /** One seeded edit per operator with a site in this file, and how many sites each had. Draw 0 is the sweep's own. */
 export function drawn(file: string, edits: Edit[], draw = 0): { edit: Edit; sites: number }[] {
@@ -238,7 +239,7 @@ export function diagnose(source: string, world: World) {
 }
 
 export async function measure(input: Input, edit: Edit) {
-  const cwd = dirname(join(ROOT, input.file));
+  const cwd = folderOf(input.file);
   const source = plant(input.source, edit);
   const world = makeNodeWorld(cwd, ROOT);
   const diagnostics = diagnose(source, world);
