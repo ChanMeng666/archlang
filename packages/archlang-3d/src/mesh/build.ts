@@ -3265,7 +3265,6 @@ function levelNodes(
     },
     (id) => downs.get(id) ?? 0,
     () => capsTooLarge,
-    sideOf,
   );
   // Each opening's result carries its own count of them, to its own nodes below.
   capsTooLarge = 0;

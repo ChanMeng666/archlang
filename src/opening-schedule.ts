@@ -83,6 +83,7 @@ import { OUTDOOR_LAYERS } from "./elements/outdoor.js";
 import { SILL_PROJECTION } from "./elements/window.js";
 import { type fmtMm, fmtWidthCm } from "./num-format.js";
 import { chargeSteps, MAX_EVAL_STEPS, tryChargeSteps, withStepMeter } from "./expr.js";
+import { pointInRect } from "./geometry/rect.js";
 import { RING_READS_PER_STEP, VERTEX_EPS } from "./geometry/polygon.js";
 import type { SheetText } from "./sheet-text.js";
 import { nameOrId } from "./element-name.js";
@@ -158,15 +159,7 @@ export function floorSidesAt(host: WallSegment, at: Point, boxes: readonly RoomB
   return openingSides(
     host,
     at,
-    (p, exact) =>
-      boxes.findIndex(
-        (b) =>
-          p.x >= b.x - VERTEX_EPS &&
-          p.x <= b.x + b.w + VERTEX_EPS &&
-          p.y >= b.y - VERTEX_EPS &&
-          p.y <= b.y + b.h + VERTEX_EPS &&
-          onFace(p, b, exact),
-      ) + 1,
+    (p, exact) => boxes.findIndex((b) => pointInRect(p.x, p.y, b, VERTEX_EPS) && onFace(p, b, exact)) + 1,
     false,
     undefined,
     beyond,

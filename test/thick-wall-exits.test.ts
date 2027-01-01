@@ -276,7 +276,7 @@ it.each(["", "rotate 90", "mirror x", "rotate 270 mirror x"])(
   },
 );
 
-it.each(["shared", "inward"])("keeps ordinary window samples on a %s arc", (kind) => {
+it.each(["shared", "inward"])("keeps ordinary window samples for the %s arc", (kind) => {
   const shared = kind === "shared";
   for (const pose of ["", "rotate 90", "mirror x", "rotate 270 mirror x"]) {
     for (const reverse of [false, true]) {
@@ -317,8 +317,11 @@ it("bounds exact plan floor reads without skipping a window on the floor edge", 
   const read = windowFloorSide(elements);
   const calls = vi.spyOn(connectors, "onFace");
   try {
-    expect(read(w)).toBe(1);
-    expect(calls.mock.calls.map(([, b]) => b.y)).toEqual([361]);
+    for (const gap of [0, 0.0000005]) {
+      calls.mockClear();
+      expect(read({ ...w, at: { x: w.at.x, y: w.at.y - gap } })).toBe(1);
+      expect(calls.mock.calls.map(([, b]) => b.y)).toEqual([361]);
+    }
   } finally {
     calls.mockRestore();
   }

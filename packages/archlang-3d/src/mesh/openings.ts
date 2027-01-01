@@ -736,8 +736,8 @@ export function storeyTrim(
   furnitureZ: (f: Level["furniture"][number]) => [number, number],
   down: (opening: string) => number = () => 0,
   refused?: () => number,
-  sideOf = windowSides(level),
 ): Map<string, TrimResult> {
+  const sideOf = windowSides(level);
   const site = fixedObstacles(level, furnitureZ, down);
   const out = new Map<string, TrimResult>();
   /** The opening whose part is being built. */
