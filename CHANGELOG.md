@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- An example for a person who receives drawings, run from a checkout of the repository
+  (`scripts/dxf-receiver`). `door-move.ts` measures a moved door's wall opening, leaf and swing arc
+  in the DXF files themselves and checks that all three moved by the ordered distance. It names the entity that
+  stayed behind and how far off it is, and answers `undetermined` when a file does not settle the question.
+  It changes no command and no drawing.
+
 ### Fixed
 
 - **Behaviour change.** `lint` and design brief checks now use measured floor

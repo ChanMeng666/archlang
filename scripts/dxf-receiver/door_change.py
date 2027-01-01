@@ -230,7 +230,7 @@ def drawn(doc, data):
                 why = (
                     "its block is not in the file" if block is None
                     else "it is drawn from behind" if behind
-                    else "it is an array" if e.mcount > 1
+                    else "it is an array" if max(e.dxf.get("row_count", 1), e.dxf.get("column_count", 1)) > 1
                     else "its blocks are nested too deep" if len(names) >= MAX_DEPTH
                     else None
                 )

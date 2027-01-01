@@ -46,6 +46,7 @@ import { CATALOG_CATEGORIES } from "../src/fixtures-catalog.js";
 import { DOOR_KINDS, WINDOW_KINDS } from "../src/grammar/tokens.js";
 import { expectedPage } from "./dxf-expectations.js";
 import { check as checkDoorChange, secondReader, send as sendDoorChange } from "./dxf-receiver/door-change.js";
+import { check as checkDoorMove, secondReader as moveReader, send as sendDoorMove } from "./dxf-receiver/door-move.js";
 import { crossCheck, partition } from "./dxf-receiver/example.js";
 import { checkPartition, jsonSheets, partitionCases } from "../test/helpers/partition-areas.js";
 import { noLine } from "../test/helpers/thickness-line.js";
@@ -442,6 +443,19 @@ function main(): number {
     return 1;
   }
   console.log("Door change handoff agrees across readers:", doorChange.readers.join(", "));
+  const moving = mkdtempSync(join(tmpdir(), "archlang-door-move-"));
+  let doorMove: ReturnType<typeof checkDoorMove>;
+  try {
+    sendDoorMove(moving);
+    doorMove = checkDoorMove(moving, moveReader(python));
+  } finally {
+    rmSync(moving, { recursive: true, force: true });
+  }
+  if (doorMove.verdict !== "moved together" || doorMove.readers.length !== 2) {
+    console.error("FAIL check:dxf: moved door handoff", JSON.stringify(doorMove));
+    return 1;
+  }
+  console.log("Moved door handoff agrees across readers:", doorMove.readers.join(", "));
   const dir = mkdtempSync(join(tmpdir(), "archlang-dxf-"));
   try {
     const rows: Row[] = [];

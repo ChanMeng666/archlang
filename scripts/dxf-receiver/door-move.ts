@@ -157,7 +157,13 @@ export function changeAsOrdered(order: unknown, before: readonly Stated[], after
   const out: string[] = [];
   const by: Point = [o.by![0], 0 - o.by![1]];
   const wanted = new Set<string>(o.doors);
-  if (!isDeepStrictEqual(before.map((s) => s.level), after.map((s) => s.level))) out.push("the storeys differ");
+  if (
+    !isDeepStrictEqual(
+      before.map((s) => s.level),
+      after.map((s) => s.level),
+    )
+  )
+    out.push("the storeys differ");
   for (const sheet of before) {
     const next = after.find((s) => s.level === sheet.level)?.openings ?? [];
     for (const extra of next.filter((n) => !sheet.openings.some((f) => f.id === n.id))) {
@@ -169,7 +175,10 @@ export function changeAsOrdered(order: unknown, before: readonly Stated[], after
       if (target) wanted.delete(fact.id);
       const at = target ? add(fact.at, by) : fact.at;
       if (!now) out.push(`${fact.kind} ${fact.id} is gone`);
-      else if (!isDeepStrictEqual({ ...now, at: null }, { ...fact, at: null }) || Math.hypot(...sub(now.at, at)) > 1e-6) {
+      else if (
+        !isDeepStrictEqual({ ...now, at: null }, { ...fact, at: null }) ||
+        Math.hypot(...sub(now.at, at)) > 1e-6
+      ) {
         out.push(`${fact.kind} ${fact.id} changed from ${said(fact)} to ${said(now)}, not as ordered`);
       }
     }
@@ -313,7 +322,8 @@ export function draw(dxf: string): Drawn {
         const shown = blocks.get(groupOf(r, 2) ?? "")?.find((e) => e.type === "TEXT");
         const printed = written && written !== "<>" ? written : shown && groupOf(shown, 1);
         const d = sub(point(14), point(13));
-        const span = num(70) & 1 ? Math.hypot(...d) : Math.abs(dot(d, [Math.cos(num(50) * RAD), Math.sin(num(50) * RAD)]));
+        const span =
+          num(70) & 1 ? Math.hypot(...d) : Math.abs(dot(d, [Math.cos(num(50) * RAD), Math.sin(num(50) * RAD)]));
         if (printed) out.dimensions.push({ handle: where.handle, printed, span });
       } else if (!NOT_GEOMETRY.has(r.type)) unread("this kind of entity is not read");
     }
@@ -384,10 +394,7 @@ export function asArc(run: Run, tolerance: number): Swing | null {
   const twice = 2 * (u[0] * v[1] - u[1] * v[0]);
   // Three points nearly on one line give no circle worth the name.
   if (Math.abs(twice) < 0.1 * dot(v, v)) return null;
-  const centre = add(a, [
-    (v[1] * dot(u, u) - u[1] * dot(v, v)) / twice,
-    (u[0] * dot(v, v) - v[0] * dot(u, u)) / twice,
-  ]);
+  const centre = add(a, [(v[1] * dot(u, u) - u[1] * dot(v, v)) / twice, (u[0] * dot(v, v) - v[0] * dot(u, u)) / twice]);
   const radius = Math.hypot(...sub(a, centre));
   const way = Math.sign(twice);
   let sagitta = 0;
@@ -476,7 +483,9 @@ export interface Finding {
 const named = (w: Where) =>
   `${w.type} ${w.handle} on ${w.layers.join(" > ")}${w.blocks.length ? ` in ${w.blocks.join(" > ")}` : ""}`;
 
-type Parts = Partial<Record<"edgeStart" | "edgeEnd" | "leafHinge" | "leafTip" | "arcCentre" | "arcOpen" | "arcShut", Point>>;
+type Parts = Partial<
+  Record<"edgeStart" | "edgeEnd" | "leafHinge" | "leafTip" | "arcCentre" | "arcOpen" | "arcShut", Point>
+>;
 interface Measured {
   id: string;
   kind: OpeningFact["kind"];
@@ -534,7 +543,13 @@ function measure(file: string, facts: readonly OpeningFact[], model: Model, find
       const here = ahead.filter((s) => reach(s) - near <= tolerance(0));
       const expected = add(fact.at, fact.along, sign * half);
       if (here.length === 0) {
-        say({ severity: lost, what: "opening edge", subject, detail: `no wall end on this side of ${at4(fact.at)}`, expected: [at4(expected)] });
+        say({
+          severity: lost,
+          what: "opening edge",
+          subject,
+          detail: `no wall end on this side of ${at4(fact.at)}`,
+          expected: [at4(expected)],
+        });
         continue;
       }
       const at = add(fact.at, fact.along, sign * near);
@@ -552,7 +567,13 @@ function measure(file: string, facts: readonly OpeningFact[], model: Model, find
         continue;
       }
       if (here.length > 1) {
-        say({ severity: "open", what: "more than one", subject, entity: here.map(named).slice(0, 4).join("; "), detail: `${here.length} wall ends stand at the same opening edge` });
+        say({
+          severity: "open",
+          what: "more than one",
+          subject,
+          entity: here.map(named).slice(0, 4).join("; "),
+          detail: `${here.length} wall ends stand at the same opening edge`,
+        });
         continue;
       }
       parts[name] = at;
@@ -563,20 +584,39 @@ function measure(file: string, facts: readonly OpeningFact[], model: Model, find
             s !== here[0] &&
             [s.ends, [s.ends[1], s.ends[0]] as const].some(
               ([a, b]) =>
-                same(a, corner) && Math.abs(side(b) - side(corner)) <= tolerance(0) && sign * along(b) > near + tolerance(0),
+                same(a, corner) &&
+                Math.abs(side(b) - side(corner)) <= tolerance(0) &&
+                sign * along(b) > near + tolerance(0),
             ),
         );
         if (face) host.faces.push(face);
-        else say({ severity: lost, what: "wall not at opening", subject, entity: named(here[0]!), detail: `no wall face runs on from ${at4(corner)}` });
+        else
+          say({
+            severity: lost,
+            what: "wall not at opening",
+            subject,
+            entity: named(here[0]!),
+            detail: `no wall face runs on from ${at4(corner)}`,
+          });
       }
     }
 
     if (fact.kind === "window") {
-      const panes = glass.filter((s) => s.ends.every((p) => Math.abs(Math.abs(along(p)) - half) <= tolerance(half)) && Math.abs(along(s.ends[0]) - along(s.ends[1])) > half);
+      const panes = glass.filter(
+        (s) =>
+          s.ends.every((p) => Math.abs(Math.abs(along(p)) - half) <= tolerance(half)) &&
+          Math.abs(along(s.ends[0]) - along(s.ends[1])) > half,
+      );
       // Its lines cover the opening: some lie either side of the wall's axis or on it.
       const offs = panes.map((s) => side(s.ends[0]));
       if (panes.length === 0 || Math.min(...offs) > tolerance(0) || Math.max(...offs) < 0 - tolerance(0)) {
-        say({ severity: lost, what: "window", subject, detail: "no glazing line spans its opening", expected: [at4(want.start), at4(want.end)] });
+        say({
+          severity: lost,
+          what: "window",
+          subject,
+          detail: "no glazing line spans its opening",
+          expected: [at4(want.start), at4(want.end)],
+        });
       }
       continue;
     }
@@ -584,11 +624,23 @@ function measure(file: string, facts: readonly OpeningFact[], model: Model, find
     const w = fact.width;
     const report = (what: "leaf" | "arc", hits: Where[]) => {
       if (hits.length > 1) {
-        say({ severity: "open", what: "more than one", subject, entity: hits.map(named).slice(0, 4).join("; "), detail: `${hits.length} entities draw this door's ${what}: the file does not say which is meant` });
+        say({
+          severity: "open",
+          what: "more than one",
+          subject,
+          entity: hits.map(named).slice(0, 4).join("; "),
+          detail: `${hits.length} entities draw this door's ${what}: the file does not say which is meant`,
+        });
       }
       const wrong = hits[0]!.layers.filter((l) => l !== "A-DOOR");
       if (hits.length === 1 && wrong.length > 0) {
-        say({ severity: "fail", what: "another layer", subject, entity: named(hits[0]!), detail: `its ${what} is on ${wrong.join(" and ")}, doors are on A-DOOR` });
+        say({
+          severity: "fail",
+          what: "another layer",
+          subject,
+          entity: named(hits[0]!),
+          detail: `its ${what} is on ${wrong.join(" and ")}, doors are on A-DOOR`,
+        });
       }
     };
 
@@ -605,16 +657,29 @@ function measure(file: string, facts: readonly OpeningFact[], model: Model, find
       const outline: Stroke[] = [leaf!];
       let open = leaf!.ends[1 - flip]!;
       while (outline.length < 4) {
-        const next = model.strokes.filter((s) => !claimed.has(s) && familyOf(s) === "door" && s.ends.some((p) => same(p, open, w)));
-        if (next.length !== 1) break;
-        outline.push(next[0]!);
-        claimed.add(next[0]!);
+        const next = model.strokes.filter(
+          (s) => !claimed.has(s) && familyOf(s) === "door" && s.ends.some((p) => same(p, open, w)),
+        );
+        const [first, ...rest] = next;
+        // A door drawn twice has its outline twice: one step, and the leaf is already reported.
+        if (!first || !rest.every((s) => pair(s.ends, first.ends[0], first.ends[1], w))) break;
+        if (rest.length > 0 && leaves.length === 1) report("leaf", next);
+        outline.push(first);
+        for (const s of next) claimed.add(s);
         open = next[0]!.ends[same(next[0]!.ends[0], open, w) ? 1 : 0];
       }
       // A single line is a leaf too. An outline that was begun has to come back to the hinge.
-      const around = model.strokes.some((s) => !claimed.has(s) && familyOf(s) === "door" && s.ends.some((p) => same(p, parts.leafHinge!, w)));
+      const around = model.strokes.some(
+        (s) => !claimed.has(s) && familyOf(s) === "door" && s.ends.some((p) => same(p, parts.leafHinge!, w)),
+      );
       if (leaves.length === 1 && ((outline.length > 1 && !same(open, parts.leafHinge, w)) || around)) {
-        say({ severity: "fail", what: "leaf outline", subject, entity: named(leaf!), detail: "the lines round the leaf do not close at its hinge" });
+        say({
+          severity: "fail",
+          what: "leaf outline",
+          subject,
+          entity: named(leaf!),
+          detail: "the lines round the leaf do not close at its hinge",
+        });
       }
     } else {
       missing.push(() => {
@@ -633,7 +698,12 @@ function measure(file: string, facts: readonly OpeningFact[], model: Model, find
           // The rest of that leaf goes with it: the lines that touch it, one after another.
           for (let k = 0; k < 3; k++) {
             const held = model.strokes.filter((s) => claimed.has(s));
-            const touching = model.strokes.find((s) => !claimed.has(s) && familyOf(s) === "door" && held.some((h) => h.ends.some((p) => s.ends.some((q) => same(p, q, w)))));
+            const touching = model.strokes.find(
+              (s) =>
+                !claimed.has(s) &&
+                familyOf(s) === "door" &&
+                held.some((h) => h.ends.some((p) => s.ends.some((q) => same(p, q, w)))),
+            );
             if (touching) claimed.add(touching);
           }
         }
@@ -641,9 +711,17 @@ function measure(file: string, facts: readonly OpeningFact[], model: Model, find
           severity: lost,
           what: "leaf",
           subject,
-          detail: one ? "the leaf is not at this door" : `no leaf at this door, and ${loose.length} others of its size and direction stand unexplained`,
+          detail: one
+            ? "the leaf is not at this door"
+            : `no leaf at this door, and ${loose.length} others of its size and direction stand unexplained`,
           expected: [at4(want.hinge), at4(want.tip)],
-          ...(one ? { entity: named(one), measured: [at4(one.ends[turn]), at4(one.ends[1 - turn]!)], off_mm: at4(sub(one.ends[turn], want.hinge)) } : {}),
+          ...(one
+            ? {
+                entity: named(one),
+                measured: [at4(one.ends[turn]), at4(one.ends[1 - turn]!)],
+                off_mm: at4(sub(one.ends[turn], want.hinge)),
+              }
+            : {}),
         });
       });
     }
@@ -655,7 +733,8 @@ function measure(file: string, facts: readonly OpeningFact[], model: Model, find
       const on = (p: Point, q: Point) => Math.hypot(...sub(p, add(q, by))) <= slack * tolerance(w);
       return (
         on(arc.centre, want.hinge) &&
-        ((on(arc.ends[0], want.tip) && on(arc.ends[1], want.shut)) || (on(arc.ends[1], want.tip) && on(arc.ends[0], want.shut))) &&
+        ((on(arc.ends[0], want.tip) && on(arc.ends[1], want.shut)) ||
+          (on(arc.ends[1], want.tip) && on(arc.ends[0], want.shut))) &&
         on(arc.middle, add(want.hinge, bow, w))
       );
     };
@@ -665,7 +744,11 @@ function measure(file: string, facts: readonly OpeningFact[], model: Model, find
       parts.arcCentre = arc.centre;
       parts.arcOpen = arc.ends[tipFirst ? 0 : 1];
       parts.arcShut = arc.ends[tipFirst ? 1 : 0];
-      row.arc = { form: arc.pieces > 1 ? "straight pieces" : "arc", pieces: arc.pieces, error_mm: Math.ceil(arc.error_mm * 1e4) / 1e4 };
+      row.arc = {
+        form: arc.pieces > 1 ? "straight pieces" : "arc",
+        pieces: arc.pieces,
+        error_mm: Math.ceil(arc.error_mm * 1e4) / 1e4,
+      };
     };
     const arcs = model.arcs.filter((a) => other(a) && fits(a, [0, 0]));
     if (arcs.length > 0) {
@@ -674,7 +757,9 @@ function measure(file: string, facts: readonly OpeningFact[], model: Model, find
       report("arc", arcs);
     } else {
       missing.push(() => {
-        const loose = model.arcs.filter((a) => !claimed.has(a) && familyOf(a) === "door" && fits(a, sub(a.centre, want.hinge)));
+        const loose = model.arcs.filter(
+          (a) => !claimed.has(a) && familyOf(a) === "door" && fits(a, sub(a.centre, want.hinge)),
+        );
         const one = loose.length === 1 ? loose[0]! : null;
         if (one) {
           claimed.add(one);
@@ -684,9 +769,17 @@ function measure(file: string, facts: readonly OpeningFact[], model: Model, find
           severity: lost,
           what: "arc",
           subject,
-          detail: one ? "the swing arc is not at this door" : `no swing arc at this door, and ${loose.length} others of its size and direction stand unexplained`,
+          detail: one
+            ? "the swing arc is not at this door"
+            : `no swing arc at this door, and ${loose.length} others of its size and direction stand unexplained`,
           expected: [at4(want.hinge), at4(want.tip), at4(want.shut)],
-          ...(one ? { entity: named(one), measured: [at4(one.centre), at4(parts.arcOpen!), at4(parts.arcShut!)], off_mm: at4(sub(one.centre, want.hinge)) } : {}),
+          ...(one
+            ? {
+                entity: named(one),
+                measured: [at4(one.centre), at4(parts.arcOpen!), at4(parts.arcShut!)],
+                off_mm: at4(sub(one.centre, want.hinge)),
+              }
+            : {}),
         });
       });
     }
@@ -695,7 +788,14 @@ function measure(file: string, facts: readonly OpeningFact[], model: Model, find
   for (const look of missing) look();
   for (const s of [...model.arcs, ...model.strokes]) {
     if (familyOf(s) !== "door" || claimed.has(s)) continue;
-    say({ severity: "fail", what: "left behind", subject: "door layer", entity: named(s), detail: "it belongs to no door of the source", measured: s.ends.map(at4) });
+    say({
+      severity: "fail",
+      what: "left behind",
+      subject: "door layer",
+      entity: named(s),
+      detail: "it belongs to no door of the source",
+      measured: s.ends.map(at4),
+    });
   }
   return sheet;
 }
@@ -706,7 +806,15 @@ function leftBehind(file: string, was: Sheet, now: Sheet, fact: OpeningFact, fin
   const same = (a: Point, b: Point) => Math.hypot(...sub(a, b)) <= tolerance(fact.width);
   const subject = `door:${fact.id}`;
   const say = (s: Where & { ends: [Point, Point] }, detail: string) =>
-    findings.push({ severity: "fail", what: "left behind", file, subject, entity: named(s), detail, measured: s.ends.map(at4) });
+    findings.push({
+      severity: "fail",
+      what: "left behind",
+      file,
+      subject,
+      entity: named(s),
+      detail,
+      measured: s.ends.map(at4),
+    });
   /** Whether two lines lie on one another for more than a point. */
   const overlap = (a: Stroke, b: Stroke) => {
     const d = unit(sub(a.ends[1], a.ends[0]));
@@ -729,8 +837,11 @@ function leftBehind(file: string, was: Sheet, now: Sheet, fact: OpeningFact, fin
   const want = partsOf(fact);
   const at = (ends: [Point, Point], a: Point, b: Point) =>
     (same(ends[0], a) && same(ends[1], b)) || (same(ends[0], b) && same(ends[1], a));
-  for (const s of strokes) if (familyOf(s) === null && at(s.ends, want.hinge, want.tip)) say(s, "the old leaf is still drawn");
-  for (const a of arcs) if (familyOf(a) === null && same(a.centre, want.hinge) && at(a.ends, want.tip, want.shut)) say(a, "the old swing arc is still drawn");
+  for (const s of strokes)
+    if (familyOf(s) === null && at(s.ends, want.hinge, want.tip)) say(s, "the old leaf is still drawn");
+  for (const a of arcs)
+    if (familyOf(a) === null && same(a.centre, want.hinge) && at(a.ends, want.tip, want.shut))
+      say(a, "the old swing arc is still drawn");
 }
 
 /** The glazing lines of one file that the other lacks. Lines on one another are counted, not merged. */
@@ -740,7 +851,11 @@ function glassMoved(a: Sheet, b: Sheet): Stroke[] {
   const slack = Math.max(a.model.tolerance(0), b.model.tolerance(0)) * 2;
   return of(a).filter((s) => {
     const same = (p: Point, q: Point) => Math.hypot(...sub(p, q)) <= slack;
-    const k = left.findIndex((t) => (same(s.ends[0], t.ends[0]) && same(s.ends[1], t.ends[1])) || (same(s.ends[0], t.ends[1]) && same(s.ends[1], t.ends[0])));
+    const k = left.findIndex(
+      (t) =>
+        (same(s.ends[0], t.ends[0]) && same(s.ends[1], t.ends[1])) ||
+        (same(s.ends[0], t.ends[1]) && same(s.ends[1], t.ends[0])),
+    );
     if (k < 0) return true;
     left.splice(k, 1);
     return false;
@@ -752,6 +867,8 @@ export interface Delivery {
   drawn: Drawn;
   name: string;
 }
+const rounded = (parts: Parts = {}): Parts =>
+  Object.fromEntries(Object.entries(parts).map(([name, p]) => [name, at4(p)])) as Parts;
 /** Compare one storey's two files with what the two sources state and the order asks. */
 export function compareStorey(
   files: { before: Delivery; after: Delivery },
@@ -764,17 +881,28 @@ export function compareStorey(
   const factor: Record<string, number | null> = {};
   for (const version of VERSIONS) {
     const { drawn, name } = files[version];
-    for (const problem of drawn.problems) findings.push({ severity: "open", what: "cannot read", file: name, subject: "DXF", detail: problem });
+    for (const problem of drawn.problems)
+      findings.push({ severity: "open", what: "cannot read", file: name, subject: "DXF", detail: problem });
     const back = restore(drawn, scale[version]);
     factor[version] = "factor" in back ? back.factor : null;
-    if ("reason" in back) findings.push({ severity: "open", what: "unit or scale", file: name, subject: "DXF", detail: back.reason });
+    if ("reason" in back)
+      findings.push({ severity: "open", what: "unit or scale", file: name, subject: "DXF", detail: back.reason });
     else {
       const model = toModel(drawn, back.factor);
-      for (const problem of model.problems.slice(drawn.problems.length)) findings.push({ severity: "open", what: "cannot read", file: name, subject: "DXF", detail: problem });
+      for (const problem of model.problems.slice(drawn.problems.length))
+        findings.push({ severity: "open", what: "cannot read", file: name, subject: "DXF", detail: problem });
       sheets[version] = measure(name, facts[version], model, findings);
     }
   }
-  const moves: { id: string; kind: string; ordered_mm: Point; moved_mm: Record<string, Point | null>; arc: { before: Measured["arc"]; after: Measured["arc"] } }[] = [];
+  const moves: {
+    id: string;
+    kind: string;
+    ordered_mm: Point;
+    before_mm: Parts;
+    after_mm: Parts;
+    moved_mm: Record<string, Point | null>;
+    arc: { before: Measured["arc"]; after: Measured["arc"] };
+  }[] = [];
   const { before, after } = sheets;
   if (before && after) {
     const file = files.after.name;
@@ -785,24 +913,54 @@ export function compareStorey(
       const target = fact.kind === "door" && order.doors.includes(fact.id);
       const by: Point = target ? [order.by[0], 0 - order.by[1]] : [0, 0];
       const slack = (before.model.tolerance(fact.width) + after.model.tolerance(fact.width)) * 5;
-      const names = (["edgeStart", "edgeEnd", ...(fact.kind === "door" ? ["leafHinge", "leafTip", "arcCentre", "arcOpen", "arcShut"] : [])] as (keyof Parts)[]);
+      const names = [
+        "edgeStart",
+        "edgeEnd",
+        ...(fact.kind === "door" ? ["leafHinge", "leafTip", "arcCentre", "arcOpen", "arcShut"] : []),
+      ] as (keyof Parts)[];
       const shift: Record<string, Point | null> = {};
       for (const part of names) {
         const [a, b] = [was?.parts[part], now?.parts[part]];
         shift[part] = a && b ? at4(sub(b, a)) : null;
         // A part already reported as out of place is not reported a second time.
         if (a && b && !known.has(subject) && Math.hypot(...sub(sub(b, a), by)) > slack) {
-          findings.push({ severity: "fail", what: "moved otherwise", file, subject, detail: `${part} moved by ${at4(sub(b, a))} mm, the order says ${by}`, expected: [at4(add(a, by))], measured: [at4(b)], off_mm: at4(sub(sub(b, a), by)) });
+          findings.push({
+            severity: "fail",
+            what: "moved otherwise",
+            file,
+            subject,
+            detail: `${part} moved by ${at4(sub(b, a))} mm, the order says ${by}`,
+            expected: [at4(add(a, by))],
+            measured: [at4(b)],
+            off_mm: at4(sub(sub(b, a), by)),
+          });
         }
       }
-      moves.push({ id: fact.id, kind: fact.kind, ordered_mm: by, moved_mm: shift, arc: { before: was?.arc ?? null, after: now?.arc ?? null } });
+      moves.push({
+        id: fact.id,
+        kind: fact.kind,
+        ordered_mm: by,
+        before_mm: rounded(was?.parts),
+        after_mm: rounded(now?.parts),
+        moved_mm: shift,
+        arc: { before: was?.arc ?? null, after: now?.arc ?? null },
+      });
       if (target && (by[0] !== 0 || by[1] !== 0)) leftBehind(file, before, after, fact, findings);
     }
     for (const [from, to, why] of [
       [before, after, "a glazing line of the earlier file is not in this one"],
       [after, before, "a glazing line the earlier file does not have"],
     ] as const) {
-      for (const s of glassMoved(from, to)) findings.push({ severity: "fail", what: "window", file, subject: "window layer", entity: named(s), detail: why, measured: s.ends.map(at4) });
+      for (const s of glassMoved(from, to))
+        findings.push({
+          severity: "fail",
+          what: "window",
+          file,
+          subject: "window layer",
+          entity: named(s),
+          detail: why,
+          measured: s.ends.map(at4),
+        });
     }
   }
   return { mm_per_unit: factor, moves, findings };
@@ -861,7 +1019,10 @@ export const secondReader =
 export function sameDrawn(a: unknown, b: unknown): boolean {
   if (typeof a === "number" && typeof b === "number") return Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(a));
   if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return a === b;
-  const keys = (o: object) => Object.keys(o).filter((k) => k !== "handle").sort();
+  const keys = (o: object) =>
+    Object.keys(o)
+      .filter((k) => k !== "handle")
+      .sort();
   return (
     Array.isArray(a) === Array.isArray(b) &&
     isDeepStrictEqual(keys(a), keys(b)) &&
@@ -898,7 +1059,8 @@ export function check(folder: string, second?: SecondReader) {
     const name = `${version}.arch`;
     const text = read(name);
     if (text === undefined) continue;
-    if (record.sourceSha256?.[version] !== sha256(text)) say("fail", "record", name, "its SHA-256 is not the one recorded");
+    if (record.sourceSha256?.[version] !== sha256(text))
+      say("fail", "record", name, "its SHA-256 is not the one recorded");
     try {
       sources[version] = stated(text);
     } catch (e) {
@@ -906,18 +1068,26 @@ export function check(folder: string, second?: SecondReader) {
     }
   }
   const readers = [`DXF group codes (Node ${process.version})`];
-  const storeys: (ReturnType<typeof compareStorey> & { level: number | null; files: { name: string; sha256: string; sameAsOwnExport: boolean }[] })[] = [];
+  const storeys: (ReturnType<typeof compareStorey> & {
+    level: number | null;
+    files: { name: string; sha256: string; sameAsOwnExport: boolean }[];
+  })[] = [];
   const { before, after } = sources;
   if (before && after) {
-    for (const detail of changeAsOrdered(record.order, before, after)) say("fail", "not as ordered", "record.json", detail);
+    for (const detail of changeAsOrdered(record.order, before, after))
+      say("fail", "not as ordered", "record.json", detail);
     const texts: Record<string, string> = {};
-    for (const [version, sheets] of [["before", before], ["after", after]] as const) {
+    for (const [version, sheets] of [
+      ["before", before],
+      ["after", after],
+    ] as const) {
       for (const { level } of sheets) {
         const name = fileOf(version, level);
         const dxf = read(name);
         if (dxf === undefined) continue;
         texts[name] = dxf;
-        if (record.dxfSha256?.[name] !== sha256(dxf)) say("fail", "record", name, "its SHA-256 is not the one recorded");
+        if (record.dxfSha256?.[name] !== sha256(dxf))
+          say("fail", "record", name, "its SHA-256 is not the one recorded");
       }
     }
     const drawn = new Map(Object.entries(texts).map(([name, dxf]) => [name, draw(dxf)]));
@@ -927,8 +1097,10 @@ export function check(folder: string, second?: SecondReader) {
       for (const [name, mine] of drawn) {
         const probe = probes[name] ?? { error: "no answer for this file" };
         if (probe.error !== undefined) {
-          if (mine.problems.length === 0) say("open", "readers disagree", name, `ezdxf cannot open it: ${probe.error.slice(0, 200)}`);
-        } else if (!sameDrawn(probe.drawn, mine)) say("open", "readers disagree", name, "the two readers took different facts from the file");
+          if (mine.problems.length === 0)
+            say("open", "readers disagree", name, `ezdxf cannot open it: ${probe.error.slice(0, 200)}`);
+        } else if (!sameDrawn(probe.drawn, mine))
+          say("open", "readers disagree", name, "the two readers took different facts from the file");
       }
     }
     const order = record.order;
@@ -948,7 +1120,11 @@ export function check(folder: string, second?: SecondReader) {
       storeys.push({
         level: was.level,
         files: [
-          { name: names.before, sha256: sha256(texts[names.before]!), sameAsOwnExport: texts[names.before] === was.dxf },
+          {
+            name: names.before,
+            sha256: sha256(texts[names.before]!),
+            sameAsOwnExport: texts[names.before] === was.dxf,
+          },
           { name: names.after, sha256: sha256(texts[names.after]!), sameAsOwnExport: texts[names.after] === now.dxf },
         ],
         ...storey,
@@ -977,7 +1153,12 @@ export const NOT_READ = [
 /* ---------- Faults for the tests and for trying the check ---------- */
 
 /** Draw one door as loose lines and an arc, its leaf and its arc each shifted, in place of its insert. */
-export function loose(dxf: string, at: Point, shift: { leaf?: Point; arc?: Point }, options: { keep?: boolean; layer?: string } = {}) {
+export function loose(
+  dxf: string,
+  at: Point,
+  shift: { leaf?: Point; arc?: Point },
+  options: { keep?: boolean; layer?: string } = {},
+) {
   const { strokes, arcs } = draw(dxf);
   let handle = "";
   const kept = editEntities(dxf, (r) => {
@@ -990,18 +1171,43 @@ export function loose(dxf: string, at: Point, shift: { leaf?: Point; arc?: Point
   const of = (w: Where) => w.blocks.at(-1) === handle;
   let next = 0xf000;
   const layer = options.layer ?? "A-DOOR";
-  const head = (type: string) => ["0", type, "5", (next++).toString(16).toUpperCase(), "330", "1F", "100", "AcDbEntity", "8", layer];
+  const head = (type: string) => [
+    "0",
+    type,
+    "5",
+    (next++).toString(16).toUpperCase(),
+    "330",
+    "1F",
+    "100",
+    "AcDbEntity",
+    "8",
+    layer,
+  ];
   const xy = (code: number, p: Point) => [String(code), String(round(p[0])), String(code + 10), String(round(p[1]))];
-  const degrees = (c: Point, p: Point) => String(round(((Math.atan2(p[1] - c[1], p[0] - c[0]) / RAD) % 360 + 360) % 360));
+  const degrees = (c: Point, p: Point) =>
+    String(round((((Math.atan2(p[1] - c[1], p[0] - c[0]) / RAD) % 360) + 360) % 360));
   const body: string[] = [];
   if (shift.leaf) {
     for (const s of strokes.filter((x) => of(x) && near(x.ends[0]))) {
-      body.push(...head("LINE"), "100", "AcDbLine", ...xy(10, add(s.ends[0], shift.leaf)), ...xy(11, add(s.ends[1], shift.leaf)));
+      body.push(
+        ...head("LINE"),
+        "100",
+        "AcDbLine",
+        ...xy(10, add(s.ends[0], shift.leaf)),
+        ...xy(11, add(s.ends[1], shift.leaf)),
+      );
     }
   }
   if (shift.arc) {
     for (const a of arcs.filter((x) => of(x) && near(x.centre))) {
-      body.push(...head("ARC"), "100", "AcDbCircle", ...xy(10, add(a.centre, shift.arc)), "40", String(round(a.radius)));
+      body.push(
+        ...head("ARC"),
+        "100",
+        "AcDbCircle",
+        ...xy(10, add(a.centre, shift.arc)),
+        "40",
+        String(round(a.radius)),
+      );
       body.push("100", "AcDbArc", "50", degrees(a.centre, a.ends[0]), "51", degrees(a.centre, a.ends[1]));
     }
   }
