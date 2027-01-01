@@ -302,7 +302,7 @@ agents: deterministic, self-correcting (errors carry a machine code, a prose `fi
 3. **Render it:** `archlang compile plan.arch -o plan.svg --json`. The JSON is `{ ok, diagnostics,
    summary }`.
 4. **Auto-fix the mechanical faults:** if `ok` is false, run `archlang fix plan.arch --dry-run --json`
-   to preview the **machine-applicable** edits (off-wall opening → attachment form, out-of-range
+   to preview the **machine-applicable** edits (off-wall opening on the wall it names, out-of-range
    position clamped, …), then re-run without `--dry-run` to apply; on the user's own existing file,
    apply only if they agree with the preview. Anything `fix` can't resolve stays
    in `diagnostics[].fix` for you to edit by hand. Exit code `2` means a deterministic user error —
@@ -527,7 +527,7 @@ diagnostic also carries **machine-applicable `fixes`**:
   that would otherwise roll back). Use it to clear the syntactic faults before you touch anything by
   hand.
 - **`archlang fix` is syntactic; `archlang repair` is geometric.** `fix` rewrites text where the right text is
-  known (e.g. an off-wall door → the attachment form); `repair` *moves furniture* to a position no
+  known (e.g. an off-wall door → its named wall); `repair` *moves furniture* to a position no
   text edit could express. They compose — fix first, then repair.
 - **`archlang fix` also applies fix-carrying *lint* advisories**, not only compile-stage faults — e.g.
   `W_ALIAS_MATCH` (a room's use inferred from an indirect label alias) fixes by inserting the explicit
@@ -557,7 +557,9 @@ not make. When lint reports `W_ROOM_UNREACHABLE`, `W_ROOM_DISCONNECTED`, `W_NO_E
 
 > An *existing* opening `validate` reports **off its wall** (`W_DOOR_OFF_WALL` /
 > `W_WINDOW_OFF_WALL` / `W_OPENING_OFF_WALL`) is a mis-coordinate, not a missing connector — run
-> `archlang fix` (it rewrites it to the attachment form) rather than adding a new one.
+> `archlang fix` rather than adding a new one. It attaches the opening when the statement names its
+> wall. Otherwise it leaves the edit for review: check the wall, which may have been moved or deleted,
+> then host the opening yourself or pass `--unsafe`.
 
 ### Pick the door KIND before you widen the room
 
@@ -829,7 +831,7 @@ whose input shows `-` also reads stdin. This CLI is the primary agent interface;
 
 **`archlang context`** — print the full bundled agent context (spec + workflow + CLI + errors)
   - input: none → output: the full agent context (llms-full.txt), one --section of it, the one-screen --level starter, or --for topics of the spec
-  - flags: `--level <starter|full>` starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 240 KB bundle (default, unchanged) · `--section <spec|workflow|cli|errors>` print only one section of the bundle instead of all 240 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 65 KB; errors = the diagnostic catalog, 111 KB) · `--for <topic,…>` print up to 8 comma-separated spec topics by section (rules, start, structure, clauses, scripting, keywords, cli, examples) or element keyword (door, furniture, …). Openings, furniture, stairs and storeys include typed signatures. For rules,start alone, plain text adds a final score --taste tip. JSON omits it. Unknown names list all topics and suggest close matches. · `--json` structured result on stdout, messages on stderr
+  - flags: `--level <starter|full>` starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 240 KB bundle (default, unchanged) · `--section <spec|workflow|cli|errors>` print only one section of the bundle instead of all 240 KB of it (spec = the language, 30 KB; workflow = the agent loop, 34 KB; cli = every command, 65 KB; errors = the diagnostic catalog, 111 KB) · `--for <topic,…>` print up to 8 comma-separated spec topics by section (rules, start, structure, clauses, scripting, keywords, cli, examples) or element keyword (door, furniture, …). Openings, furniture, stairs and storeys include typed signatures. For rules,start alone, plain text adds a final score --taste tip. JSON omits it. Unknown names list all topics and suggest close matches. · `--json` structured result on stdout, messages on stderr
   - example: `archlang context` — the cold-start bundle: spec + workflow + CLI reference + every diagnostic
 
 **`archlang new`** (aliases: `init`) — scaffold a starter .arch, or copy a shipped example

@@ -86,7 +86,7 @@ Never run a bare `arch`: on Linux, macOS and Git Bash coreutils owns that name, 
 3. **Render it:** `archlang compile plan.arch -o plan.svg --json`. The JSON is `{ ok, diagnostics,
    summary }`.
 4. **Auto-fix the mechanical faults:** if `ok` is false, run `archlang fix plan.arch --dry-run --json`
-   to preview the **machine-applicable** edits (off-wall opening → attachment form, out-of-range
+   to preview the **machine-applicable** edits (off-wall opening on the wall it names, out-of-range
    position clamped, …), then re-run without `--dry-run` to apply; on the user's own existing file,
    apply only if they agree with the preview. Anything `fix` can't resolve stays
    in `diagnostics[].fix` for you to edit by hand. Exit code `2` means a deterministic user error —
@@ -311,7 +311,7 @@ diagnostic also carries **machine-applicable `fixes`**:
   that would otherwise roll back). Use it to clear the syntactic faults before you touch anything by
   hand.
 - **`archlang fix` is syntactic; `archlang repair` is geometric.** `fix` rewrites text where the right text is
-  known (e.g. an off-wall door → the attachment form); `repair` *moves furniture* to a position no
+  known (e.g. an off-wall door → its named wall); `repair` *moves furniture* to a position no
   text edit could express. They compose — fix first, then repair.
 - **`archlang fix` also applies fix-carrying *lint* advisories**, not only compile-stage faults — e.g.
   `W_ALIAS_MATCH` (a room's use inferred from an indirect label alias) fixes by inserting the explicit
@@ -341,7 +341,9 @@ not make. When lint reports `W_ROOM_UNREACHABLE`, `W_ROOM_DISCONNECTED`, `W_NO_E
 
 > An *existing* opening `validate` reports **off its wall** (`W_DOOR_OFF_WALL` /
 > `W_WINDOW_OFF_WALL` / `W_OPENING_OFF_WALL`) is a mis-coordinate, not a missing connector — run
-> `archlang fix` (it rewrites it to the attachment form) rather than adding a new one.
+> `archlang fix` rather than adding a new one. It attaches the opening when the statement names its
+> wall. Otherwise it leaves the edit for review: check the wall, which may have been moved or deleted,
+> then host the opening yourself or pass `--unsafe`.
 
 ### Pick the door KIND before you widen the room
 

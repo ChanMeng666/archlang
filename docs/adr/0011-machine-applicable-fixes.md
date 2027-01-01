@@ -36,10 +36,11 @@ byte-identical.
 
 - **`machine-applicable`** — provably correct; safe to apply unattended. A golden test
   proves the applied edit compiles to the intended result. Example: an off-wall
-  opening with a **single unambiguous nearest wall** → the attachment form.
+  opening whose statement **names the one wall** it is nearest (`wall <ref>`) → the
+  attachment form.
 - **`maybe-incorrect`** — likely right but a judgement call the tool shouldn't make
-  silently. Example: an off-wall opening with **more than one** candidate wall (which
-  did the author mean?).
+  silently. Example: an off-wall opening with **more than one** candidate wall, or one
+  that names none (is the nearest wall the one the author meant?).
 - **`has-placeholders`** — contains a `/* … */`-style hole a human must fill; never
   auto-applied.
 - **`unspecified`** — confidence unknown; never auto-applied.
@@ -69,8 +70,8 @@ overlaps) but never merge: keeping "known text edit" and "searched geometry" as
 separate verbs keeps each one honest about what it can guarantee.
 
 **Biome's conservatism, adopted as a promotion rule.** Following Biome's safe/unsafe
-split, a producer emits `machine-applicable` **only when it can prove uniqueness**
-(the single-nearest-wall test); the *moment* there is a choice, it emits
+split, a producer emits `machine-applicable` **only when it can prove the answer**
+(see the amendment below for off-wall openings); the *moment* there is a choice, it emits
 `maybe-incorrect` instead. Confidence is earned by proof, never assumed — a fix is
 promoted to auto-applicable only when a golden test pins its output.
 
@@ -88,3 +89,19 @@ promoted to auto-applicable only when a golden test pins its output.
 - Adding a new machine-applicable fix means writing a producer **and** a golden test
   that proves the applied edit compiles — the promotion rule is enforced, not
   aspirational.
+
+## Amendment (RM9.915): nearest is not proof
+
+The off-wall edit first took "no other wall is equally near" as its proof. It is none: move or
+delete the partition an interior door stood in, and the nearest wall left can be an exterior one
+metres away. The edit then turned an interior door into a way in, and the plan passed
+`validate --strict`. A limit on the distance would not help, because the door's own wall can be
+further away than the wrong one.
+
+The edit is `machine-applicable` only when the source shows which wall was meant:
+
+- the statement's `wall <ref>` matches that one wall, by id or as the only wall of its category; or
+- the opening stands on the boundary of exactly two rooms, and the wall divides the same two.
+
+Either way, every room the opening stands in or on must be one it joins once attached. Otherwise
+the same edit is `maybe-incorrect`, and its title asks whether that is the wall meant.
