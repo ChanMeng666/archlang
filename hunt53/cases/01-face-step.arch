@@ -1,0 +1,9 @@
+plan "Step" {
+  units mm
+  wall id=n1 exterior thickness 720 face left { (0,0) (5000,0) }
+  wall id=n2 exterior thickness 450 face left { (5000,0) (8000,0) }
+  wall id=e exterior thickness 300 face left { (8000,0) (8000,4000) }
+  wall id=s exterior thickness 300 face left { (8000,4000) (0,4000) }
+  wall id=w exterior thickness 300 face left { (0,4000) (0,0) }
+  room id=a from walls at (1000,1000) label "A"
+}
