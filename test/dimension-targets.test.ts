@@ -363,3 +363,57 @@ it("keeps the written point and warning at a neighbouring face inside a loop", (
   });
   expect(drawing(source(""))).toEqual({ figures: ["2940", "2940"], warnings: [] });
 });
+
+const frames = ["", "rotate 90", "mirror x", "rotate 270 mirror y"];
+const placed = (body: string, frame: string) =>
+  drawing(`dims auto overall
+    component unit() { ${body} }
+    place unit() as u at (8000.25,9000.5) ${frame}`);
+
+it("extends a missed end of the inline drawing even with a second, rectangular room", () => {
+  const src = SHEET_INLINE_ROWS.find((r) => r.name === "inline:curve-call-outs")!.src;
+  const body = src.slice(src.indexOf("wall id="), src.lastIndexOf("}")) + "room at (200,200) size 1500x2600";
+  for (const frame of frames) {
+    const { figures, warnings } = placed(body, frame);
+    expect(warnings).toEqual([]);
+    expect(figures.sort()).toEqual(["3200", "7661.77", "R1500.5", "φ1501"]);
+  }
+});
+
+const court = "wall exterior thickness 200 { (2000,3000) arc (4000,3000) radius 1000 cw arc (2000,3000) radius 1000 cw }";
+const spoke = "wall partition thickness 100 { (4000,3000) (6000,3000) }";
+const north = "wall exterior thickness 200 { (0,3000) arc (6000,3000) radius 3000 cw }";
+const south = "wall exterior thickness 200 { (6000,3000) arc (0,3000) radius 3000 cw }";
+
+it("measures the outside of the drum with a courtyard in either order", () => {
+  for (const frame of frames) {
+    for (const walls of [`${court} ${drumWall}`, `${drumWall} ${court}`]) {
+      expect(placed(`${walls} ${spoke}`, frame).figures.sort()).toEqual(["6200", "6200", "R1000", "R3000"]);
+    }
+  }
+});
+
+it("finds the same exterior across separate semicircles, including a reversed run", () => {
+  const reversed = "wall exterior thickness 200 { (0,3000) arc (6000,3000) radius 3000 ccw }";
+  for (const frame of frames) {
+    expect(placed(`${north} ${south} ${divider}`, frame).figures.sort()).toEqual(["6200", "6200", "R3000"]);
+    expect(placed(`${reversed} ${court} ${north} ${spoke}`, frame).figures.sort()).toEqual([
+      "6200", "6200", "R1000", "R3000",
+    ]);
+  }
+});
+
+it("omits the overall spans when the two exterior arcs leave a gap", () => {
+  for (const frame of frames) {
+    const gap = south.replace("arc (0,3000)", "arc (1,3000)");
+    expect(placed(`${north} ${gap} ${divider}`, frame).figures).toEqual(["R3000", "R3000"]);
+  }
+});
+
+it("keeps round-off at the shared end but warns just inside the open run", () => {
+  for (const frame of frames) {
+    const at = (y: number) => placed(`${openRooms} dim clear (3000,${y})->(0,${y})`, frame);
+    expect(at(3000 - 5e-10).warnings).toEqual([]);
+    expect(at(3000 - 5e-9).warnings).toEqual(["W_DIM_NO_WALL"]);
+  }
+});
