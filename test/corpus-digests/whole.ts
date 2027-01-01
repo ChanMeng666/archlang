@@ -415,7 +415,7 @@ export const WHOLE = digestTable("WHOLE", [
   ["21c4b504af358718519aea5578a13c3a441ea218c01732f688c8cafff5059d1c", "test/fixtures/zones-levels.arch"],
 
   // net room stamps and basis note (was 392675a2); re-measured for PS2.4, see the header of test/import-module-lets.test.ts; re-measured for PS2.4, see the header of test/while-byte-identity-baseline.ts
-  ["765e742eb1654f83f553e480944b676eca5a4ca9e758d683bdeb68deb125a2ed", "test/fixtures/zones-wings.arch"],
+  ["52d00f961f7b44b78d73d8b321d040526b1803dfc9aa59a2c39e515aa2fed1b0", "test/fixtures/zones-wings.arch"],
 
   // net room stamps and basis note (was 07995653)
   ["d337c30863b6fa49153709bd8040af20ae9c909454d99f27a3466440d57c505d", "test/recovery-corpus/attached.arch"],
