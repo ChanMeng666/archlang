@@ -23,9 +23,11 @@ export interface SurveyEnd {
 
 export interface AxisRun {
   points: [Point, Point];
-  /** A flush continuation also has a partner, but reads no other thickness. */
+  /** A flush continuation also has a partner, but keeps its own axis. */
   paired: [boolean, boolean];
-  /** Only perpendicular joints read the other wall's thickness. */
+  /** An unequal flush continuation stops the body on the written station. */
+  step?: { start?: true; end?: true };
+  /** Only perpendicular joints shift the axis along the run. */
   corners: [SurveyEnd?, SurveyEnd?];
 }
 
@@ -88,7 +90,13 @@ export function wallAxes(runs: readonly MeasuredRun[], grid = 0): { axes: AxisRu
       if (along === other.along) {
         if (here.into === other.into) return { error: "reversal", at: here, other };
         if (Math.sign(offset) !== Math.sign(other.offset)) return { error: "side", at: here, other };
-        continue; // A flush step keeps both stations, even at unequal widths.
+        if (offset !== other.offset) {
+          axis.step ??= {};
+          partner.step ??= {};
+          axis.step[end ? "end" : "start"] = true;
+          partner.step[other.end ? "end" : "start"] = true;
+        }
+        continue;
       }
       // A shift into one run must also shift into the other (or out of both).
       if (other.offset * here.into > 0 !== offset * other.into > 0) return { error: "side", at: here, other };
