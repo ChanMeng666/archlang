@@ -24,7 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   where the room holds only part of the bay's mouth. It names a place where `describe()` gives the window to the
   room once the plan's `grid` has moved it. Where the middle of the wall is not such a place, the hint says where
   the window goes, for example `at 25%`. Where a 1200 mm window does not fit there, it says how wide one can be.
-  A partition across the mouth rules the bay out, even when its ends are close to the room.
+  A partition across the mouth of a deep bay rules it out, even when its ends are close to the room.
 - The editor, rename and the dependency report hold what a plugin hands back to one check. A plugin
   whose statement lacks its fields, whose `reads` carries a span that cannot be read, or whose
   `resolve` throws no longer makes hover, completion, go to definition, signature help, a refactor
