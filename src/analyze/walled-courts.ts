@@ -21,7 +21,7 @@
  * Each of those keeps the answer it had before: an entrance. So `access` and `egress` differ on a door onto such a
  * region, and on two more: a region drawn as a street or path (`paving`, `gravel`, `driveway`), and an undrawn
  * region on a storey that draws one elsewhere (`ground-walk.ts` reads that storey). `egress` calls all of them a
- * courtyard.
+ * courtyard. Neither holds where the region's only gates open onto water: it is shut on every storey (RM9.777).
  *
  * A gap in the walls leaves no hole. Fences and water close nothing here. A storey past `wallFaces`' caps, or past
  * its building's {@link MAX_FLOOR_WORK}, has no shut region: each of its doors is read as it always was.
@@ -60,6 +60,8 @@ export interface WalledCourts {
   any: boolean;
   /** Is one of the storey's gates left shut because it opens onto water? */
   wetGate?: boolean;
+  /** The keys of the shut courts such a gate stands at: no other gate opens them (RM9.777). */
+  wetKeys?: ReadonlySet<string>;
   /** Only probes that could still be in an unread court qualify the entrance list. */
   uncertainAt?(p: Point): boolean;
   /**
@@ -516,6 +518,25 @@ function buildingOf(ir: ResolvedPlan): Building {
   return b;
 }
 
+/** What reading the two faces of one gate against every surface takes, in steps. */
+const gateSteps = (outdoors: readonly ROutdoor[]): number =>
+  Math.ceil((2 * outdoors.reduce((n, o) => n + (o.poly?.length ?? 4), 0)) / RING_READS_PER_STEP);
+
+/** Is there a door or opening between no rooms with water before it? */
+function hasWetGate(ir: ResolvedPlan, outdoors: readonly ROutdoor[]): boolean {
+  if (outdoors.every((o) => groundWalkable(o.surface))) return false;
+  const boxes = roomsOf(ir).map(roomBox);
+  const onFloor = (p: Point, exact = false): boolean => boxes.some((b) => onFace(p, b, exact));
+  const steps = gateSteps(outdoors);
+  return connectorsOf(ir).some((c) => {
+    if (!c.host) return false;
+    const { onPlus, onMinus, plus, minus } = doorwaySides(c, onFloor);
+    if (onPlus || onMinus) return false;
+    chargeSteps(steps);
+    return unwalkableAt(plus, outdoors) || unwalkableAt(minus, outdoors);
+  });
+}
+
 /** Storey `i` of a building, read after every storey under it. */
 function readTo(b: Building, i: number): StoreyRead | undefined {
   for (let j = b.reads.length; j <= i; j++) b.reads.push(readStorey(b, j));
@@ -524,8 +545,9 @@ function readTo(b: Building, i: number): StoreyRead | undefined {
 
 function readStorey({ storeys, budget }: Building, i: number): StoreyRead | undefined {
   const ir = storeys[i]!;
-  // A storey with a street or path drawn has another reading (`ground-walk.ts`).
-  if (ir.elements.some((e) => e.kind === "outdoor" && groundRoute((e as ROutdoor).surface))) return undefined;
+  // A storey with a street or path drawn has another reading (`ground-walk.ts`), but for a gate onto water.
+  const outdoors = ir.elements.filter((e): e is ROutdoor => e.kind === "outdoor");
+  if (outdoors.some((o) => groundRoute(o.surface)) && !hasWetGate(ir, outdoors)) return undefined;
   const wf = regionsOf(ir);
   if (!wf || allFloored(ir, wf)) return undefined;
   const floors = floorsIn(ir, wf, budget);
@@ -639,10 +661,9 @@ export function walledCourts(
     if (q.size > 0) join(k, OUTSIDE);
   });
   const into: Array<{ id: string; p: Point; region: number }> = [];
-  let wetGate = false;
+  const wetGates: Array<number | undefined> = [];
   const wet = outdoors.some((o) => !groundWalkable(o.surface));
-  /** What reading the two faces of one gate against every surface takes, in steps. */
-  const gateSteps = Math.ceil((2 * outdoors.reduce((n, o) => n + (o.poly?.length ?? 4), 0)) / RING_READS_PER_STEP);
+  const steps = gateSteps(outdoors);
   for (const c of connectorsOf(ir)) {
     if (!c.host) continue;
     const sides = doorwaySides(c, onFloor);
@@ -655,9 +676,9 @@ export function walledCourts(
     }
     // A gate onto water leads nowhere, as in `egress` ({@link unwalkableAt}).
     if (wet) {
-      chargeSteps(gateSteps);
+      chargeSteps(steps);
       if (unwalkableAt(plus, outdoors) || unwalkableAt(minus, outdoors)) {
-        wetGate = true;
+        wetGates.push(regionAt(plus), regionAt(minus));
         continue;
       }
     }
@@ -790,6 +811,8 @@ export function walledCourts(
     return c.surface !== undefined && times.get(c.surface) === 1 ? c.surface : `@${c.via}`;
   };
 
+  const wetKeys = new Set(wetGates.flatMap((region) => keyOf(region) ?? []));
+
   let edges: Array<{ e: Edge; box: GridBox }> | undefined;
   /** What one line may cost: every line the hints may ask, at this much, is {@link MAX_ALONG_WORK}. */
   const share = MAX_ALONG_WORK / building.lines;
@@ -797,7 +820,8 @@ export function walledCourts(
   const known = new Map<string, { spans: ReturnType<WalledCourts["along"]>; work: number }>();
   return {
     any: true,
-    wetGate,
+    wetGate: wetGates.length > 0,
+    wetKeys,
     uncertainAt,
     at: (p) => keyOf(regionAt(p)),
     along: (a, b, pay) => {

@@ -59,6 +59,6 @@ export const openCourt = (ground: StoreyGround): string =>
 /** What a door opens onto, for the closed ground `key`: "the closed ground of `lawn`", "the courtyard `court`". */
 export function closedGroundWords(ground: StoreyGround, key: string, quote: (id: string) => string): string {
   const name = groundName(key);
-  if (!ground.courts) return `the closed ground of ${quote(name)}`;
+  if (!ground.courts && !ground.wetCourt(key)) return `the closed ground of ${quote(name)}`;
   return name.startsWith("@") ? "a courtyard" : `the courtyard ${quote(name)}`;
 }

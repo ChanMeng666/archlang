@@ -359,9 +359,19 @@ group("a walled court whose only gate opens onto water", () => {
     for (const body of dry) expect(read(court(body, frame))).toEqual({ way: true, out: true });
   });
 
-  it("agrees where the plan draws a street, and its hints open the court", () => {
-    const street = "outdoor lawn at (0,3100) size 4000x2800\noutdoor paving at (-3000,8000) size 12000x2000";
-    for (const body of [pond, `${pond}\n${street}`]) {
+  const far = "outdoor paving at (-3000,8000) size 12000x2000";
+  it.each(FRAMES)("agrees where the plan draws a street, whatever lies in the court (%s)", (frame) => {
+    for (const inside of ["", "outdoor lawn at (0,3100) size 4000x2800", "outdoor paving at (0,3100) size 4000x2800"]) {
+      expect(read(court(`${inside}\n${pond}\n${far}`, frame)), inside).toEqual({ way: false, out: false });
+      const bridge = "outdoor deck at (1400,6100) size 1200x1900";
+      expect(read(court(`${inside}\n${pond}\n${far}\n${bridge}`, frame)), inside).toEqual({ way: true, out: true });
+    }
+  });
+
+  it("says so, and its hints open the court, with a street and without", () => {
+    const street = `outdoor lawn at (0,3100) size 4000x2800\n${far}`;
+    const paved = `outdoor paving at (0,3100) size 4000x2800`;
+    for (const body of [pond, `${pond}\n${street}`, `${pond}\n${far}`, `${pond}\n${paved}`]) {
       expect(read(court(body))).toEqual({ way: false, out: false });
       const hint = lint(court(body))
         .find((d) => d.code === "W_NO_ENTRANCE")!

@@ -72,6 +72,8 @@ export interface StoreyGround {
   shutBy(key: string): ShutBy | undefined;
   /** Does a gate in a garden wall open onto water, so that it opens nothing (RM9.777)? */
   readonly wetGate?: boolean;
+  /** On a storey that draws a street: is `key` a court its walls close in, whose only gates open onto water? */
+  wetCourt(key: string): boolean;
 }
 
 /** What a hint can open a closed ground through, on the side of the street or path. */
@@ -104,6 +106,7 @@ export const NO_GROUND: StoreyGround = {
   closedAlong: () => [],
   gatesOff: () => [],
   shutBy: () => undefined,
+  wetCourt: () => false,
 };
 
 /** A gap a body does not fit through (mm): twice `DEFAULT_BODY_RADIUS_MM`, the body the circulation
@@ -184,13 +187,29 @@ export function storeyGroundOf(ir: ResolvedPlan): StoreyGround {
   } else {
     let regions: Regions | undefined;
     const read = (): Regions => (regions ??= closedRegions(ir, surfaces));
+    // A court whose only gates open onto water is shut, whatever is drawn in it, as `egress` reads it (RM9.777).
+    const anyWater = outdoors.some((o) => !groundWalkable(o.surface));
+    let courts: WalledCourts | undefined;
+    const wetCourts = (): WalledCourts | undefined => {
+      if (!anyWater) return undefined;
+      courts ??= walledCourts(ir, outdoors, floorOf(ir), MAX_GROUND_WORK);
+      return courts.wetKeys?.size ? courts : undefined;
+    };
+    const wetCourt = (key: string): boolean => wetCourts()?.wetKeys!.has(key) === true;
+    const wetAt = (p: Point): string | undefined => {
+      const key = wetCourts()?.at(p);
+      return key !== undefined && wetCourt(key) ? key : undefined;
+    };
     const known = new Map<string, string | undefined>();
     const closedAt = (p: Point): string | undefined => {
       const key = `${p.x},${p.y}`;
       if (known.has(key)) return known.get(key);
       const top = topmost(surfaces, p);
+      const on = top === undefined ? undefined : surfaces[top]!.o;
       // A door onto a route is on the way in; onto a balcony or water, another rule reads it.
-      const id = top !== undefined && isPlainGround(surfaces[top]!.o) ? read().at(p) : undefined;
+      const id =
+        (on && isPlainGround(on) ? read().at(p) : undefined) ??
+        (!on || isPlainGround(on) || groundRoute(on.surface) ? wetAt(p) : undefined);
       known.set(key, id);
       return id;
     };
@@ -198,20 +217,46 @@ export function storeyGroundOf(ir: ResolvedPlan): StoreyGround {
       outdoors,
       courts: false,
       get wetGate() {
-        return read().wetGate;
+        return read().wetGate || !!wetCourts();
       },
+      wetCourt,
       get closedGroundOmitted() {
         return regions === NO_REGIONS ? ("budget" as const) : undefined;
       },
       mayClose: () => true,
       closedAt,
-      closedAlong: (a, b, pay) => read().along(a, b, pay),
+      closedAlong: (a, b, pay) => {
+        const spans = read().along(a, b, pay);
+        const wet = wetCourts();
+        if (!wet) return spans;
+        const more = wet.along(a, b, pay).filter((s) => wetCourt(s.key));
+        pay?.(spans.length * more.length);
+        return [...spans, ...more.flatMap((s) => outsideSpans(s, spans))];
+      },
       gatesOff: (key) => read().gatesOff(key),
-      shutBy: (key) => read().shutBy(key),
+      shutBy: (key) => (wetCourt(key) ? { fence: false, wall: true, water: false, behind: false } : read().shutBy(key)),
     };
   }
   memo.set(ir, g);
   return g;
+}
+
+/** What of `s` none of `taken` covers. */
+function outsideSpans<T extends { from: number; to: number }>(
+  s: T,
+  taken: ReadonlyArray<{ from: number; to: number }>,
+): T[] {
+  let left = [s];
+  for (const t of taken)
+    left = left.flatMap((x) =>
+      t.to <= x.from || t.from >= x.to
+        ? [x]
+        : [
+            { ...x, to: t.from },
+            { ...x, from: t.to },
+          ].filter((y) => y.to - y.from > 1e-9),
+    );
+  return left;
 }
 
 /** What {@link closedRegions} read. */
