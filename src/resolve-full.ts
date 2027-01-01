@@ -16,21 +16,10 @@ import type { PlanNode } from "./ast.js";
 import type { AnalyzeOptions } from "./analyze.js";
 import { readAsWritten, resolvePlanWith } from "./resolve-plan.js";
 import type { Diagnostic } from "./diagnostics.js";
-import {
-  levelBlocks,
-  makeLevelPlan,
-  type PlanResolution,
-  type ResolvedLevel,
-  type ResolvedPlan,
-  resolveAllWith,
-  resolveImpl,
-  resolveLevelsImpl,
-  resolveWith,
-  siteExtras,
-  twoReadings,
-} from "./ir.js";
+import { type PlanResolution, type ResolvedLevel, type ResolvedPlan, resolveAllWith, resolveWith } from "./ir.js";
 import { KEEP_MEASURES } from "./keep-measure.js";
 import { siteKeepReader } from "./keep-site.js";
+import { resolveAllUnmemoisedWith } from "./resolve-unmemoised.js";
 import { PLUGIN_CHECKS } from "./plugin-shape-check.js";
 import { BUILTIN_REGISTRY, type Registry } from "./registry.js";
 import { NULL_WORLD, type World } from "./world.js";
@@ -55,17 +44,16 @@ export function resolveAll(
 
 /** Resolve a throwaway parsed plan, with the site keeps' reader, without inserting it or its storeys into any stage memo. */
 export function resolveAllUnmemoised(ast: PlanNode, registry: Registry, world: World): PlanResolution {
-  const blocks = levelBlocks(ast);
-  if (blocks.length)
-    return twoReadings<PlanResolution>((before) =>
-      // biome-ignore format: one line per call, as the other entries write it
-      resolveLevelsImpl(siteKeepReader, ast, blocks, registry, world, resolveImpl, makeLevelPlan, before ?? 0, WALL_ADVICE.attachPosFix, KEEP_MEASURES, PLUGIN_CHECKS),
-    );
-  const extras = siteExtras(siteKeepReader, WALL_ADVICE.attachPosFix, KEEP_MEASURES, PLUGIN_CHECKS);
-  return twoReadings<PlanResolution>((stepsBefore) => ({
-    ...resolveImpl(ast, registry, world, stepsBefore === undefined ? extras : { ...extras, stepsBefore }),
-    levels: [],
-  }));
+  return resolveAllUnmemoisedWith(
+    siteKeepReader,
+    ast,
+    registry,
+    world,
+    undefined,
+    WALL_ADVICE.attachPosFix,
+    KEEP_MEASURES,
+    PLUGIN_CHECKS,
+  );
 }
 
 /**

@@ -703,11 +703,14 @@ suite("a written wall replaced by walls from rooms (RM9.683)", () => {
     const before = source(written(3500).replace("id=exterior", "id=old"));
     const added = impact(before, source(derived));
     expect(added.ok).toBe(true);
-    expect(added.changed.find((c) => c.derived)).toMatchObject({ change: "added", root: "unexplained", why: [] });
+    expect(added.changed.find((c) => c.derived)).toMatchObject({ change: "added", root: "edited", why: [] });
+    // The statement is new, which is the cause (RM9.932), and nothing says it took a wall's place.
+    expect(added.summary.join("\n")).not.toContain("was replaced by");
     const sameName = room.replace("id=r", "id=exterior");
     const r = impact(plan(sameName), plan(`${sameName}\n${derived}`));
     expect(r.ok).toBe(true);
-    expect(r.changed).toMatchObject([{ kind: "wall", change: "added", root: "unexplained", why: [] }]);
+    expect(r.changed).toMatchObject([{ kind: "wall", change: "added", root: "edited", why: [] }]);
+    expect(r.summary.join("\n")).not.toContain("was replaced by");
   });
 
   it("uses the upper instance's own wall and leaves an untraced placement unexplained", () => {

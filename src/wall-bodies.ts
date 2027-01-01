@@ -31,7 +31,7 @@ import { type JunctionSpan, JUNCTION_EPS, MEET_TOL_MM, PARALLEL_SIN, sameSeg, un
 
 /** How far a tangent's reading of a curve's face may be out and still be used (mm): a quarter of the least nib a
  *  jamb needs. Within it a curve reads the same with a vertex at the crossing as without one. */
-const TANGENT_SLACK_MM = 25;
+export const TANGENT_SLACK_MM = 25;
 
 type End = "a" | "b";
 const ENDS = ["a", "b"] as const;

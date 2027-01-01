@@ -175,8 +175,8 @@ width and depth in that order, modelled minus measured.
   Run `archlang describe missing.arch --json` and
   `archlang impact missing.arch --against measured-pair.arch`. The first exits 2 with
   `ok: false` and three `E_UNKNOWN_REF` errors for `divider_t`. The second exits 0 but says
-  `Not compared: a side does not resolve`. Its `Healed` list contains the original access
-  warnings because the new plan could not be checked. The openings are still unconfirmed.
+  `Not compared: a side does not resolve`. It lists only the errors
+  and says that no warning was compared, because the new plan could not be checked. The openings are still unconfirmed.
   Obtain the missing thickness before computing the widths. Never substitute zero.
 
 ## Make the assistant do it this way

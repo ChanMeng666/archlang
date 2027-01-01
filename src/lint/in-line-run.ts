@@ -46,7 +46,10 @@ import {
 import type { LintContext } from "./context.js";
 import { isCorner } from "../corner-nib.js";
 import { wallEndsOf } from "../ir/side-tables.js";
-import { bodyReads, type WallBody, wallBodies, wallBodySpans } from "../wall-bodies.js";
+import { arcExtremes } from "../geometry/arc.js";
+import { boxesMeet, type GridBox } from "../geometry/grid-index.js";
+import { bodyReads, TANGENT_SLACK_MM, type WallBody, wallBodies, wallBodySpans } from "../wall-bodies.js";
+import { maxOf, minOf } from "../many.js";
 import { pairReads } from "./pair-steps.js";
 import { pairAllowance, type StoreyAllowance } from "./storey-allowance.js";
 
@@ -99,8 +102,10 @@ interface Memo {
   views: Map<string, InLineView>;
   junctions: Map<string, { list: RunJunction[]; maxSpan: number }>;
   /** The walls {@link spansOn} reads besides, listed once, and what the reads may take. */
-  bodies: { list: readonly WallBody[]; reads: number } | null;
+  bodies: BodyIndex | null;
   steps: StoreyAllowance;
+  /** The plain comparisons paid for so far ({@link payReads}). */
+  reads: number;
 }
 
 const MEMOS = new WeakMap<readonly WallSegment[], Memo>();
@@ -117,6 +122,7 @@ function memoOf(ctx: LintContext): Memo {
       junctions: new Map(),
       bodies: null,
       steps: pairAllowance(ctx.building.planSteps),
+      reads: 0,
     };
     MEMOS.set(ctx.wallSegs, m);
   }
@@ -285,33 +291,128 @@ function runCornerEnd(ctx: LintContext, view: InLineView, { wall: w, meets }: Ju
 
 const NOTHING_OPEN: ReadonlySet<string> = new Set();
 
+/** One of the listed bodies and the box it can stand in a run from: its capped ends, or a whole curve. */
+interface BodyEntry {
+  /** Its place in the list, which is the order the footprints are found in. */
+  at: number;
+  body: WallBody;
+  box: GridBox;
+}
+
+/** One way through the bodies: in order of where their boxes start along an axis, and the longest box on it. */
+interface BodyOrder {
+  by: readonly BodyEntry[];
+  longest: number;
+}
+
+interface BodyIndex {
+  entries: readonly BodyEntry[];
+  /** The curves, by their segment: one named in a run's spans is asked about wherever its box is. */
+  curves: ReadonlyMap<string, BodyEntry>;
+  /** Sorted when first asked for. */
+  x: BodyOrder | null;
+  y: BodyOrder | null;
+}
+
+/** Pay for `n` more plain comparisons before they are made, 14 to a step over the whole storey ({@link pairReads}). */
+function payReads(m: Memo, n: number): boolean {
+  const due = pairReads(m.reads + n) - pairReads(m.reads);
+  if (due > 0 && !m.steps.take(due)) return false;
+  m.reads += n;
+  return true;
+}
+
+const boxOf = (points: readonly Point[], by: number): GridBox => ({
+  minX: minOf(points.map((p) => p.x)) - by,
+  minY: minOf(points.map((p) => p.y)) - by,
+  maxX: maxOf(points.map((p) => p.x)) + by,
+  maxY: maxOf(points.map((p) => p.y)) + by,
+});
+
+/** A cap's outline lies within a wall's thickness and a half of its end, whichever way the wall turns. */
+function indexed(list: readonly WallBody[]): BodyIndex {
+  const entries = list.map((body, at): BodyEntry => {
+    const { s, cap } = body;
+    const points = s.arc ? arcExtremes(s.arc) : [...(cap.a ? [s.a] : []), ...(cap.b ? [s.b] : [])];
+    return { at, body, box: boxOf(points, 2 * s.thickness) };
+  });
+  const curves = new Map(entries.filter((e) => e.body.s.arc).map((e) => [segKey(e.body.s), e]));
+  return { entries, curves, x: null, y: null };
+}
+
+/**
+ * The bodies that can add a footprint to `host`'s run or take one of `spans` away, in the list's order, or null past
+ * the allowance: those whose box meets the run's own, and every curve that `spans` names (a tangent reads a curve
+ * that stands past the run's end). The order along the run's short side is bisected to where a box can first reach
+ * the run, and read from there until one starts past it. Paid one read a probe and one a body read.
+ */
+function bodiesNear(
+  m: Memo,
+  index: BodyIndex,
+  host: WallSegment,
+  spans: readonly JunctionSpan[],
+): readonly WallBody[] | null {
+  const box = boxOf([host.a, host.b], host.thickness + 2 * (TANGENT_SLACK_MM + MEET_TOL_MM));
+  const across = box.maxX - box.minX < box.maxY - box.minY ? "x" : "y";
+  const [min, max] = across === "x" ? (["minX", "maxX"] as const) : (["minY", "maxY"] as const);
+  const n = index.entries.length;
+  if (!index[across]) {
+    if (!payReads(m, n * (1 + log2Ceil(n)))) return null;
+    const by = [...index.entries].sort((p, q) => p.box[min] - q.box[min] || p.at - q.at);
+    index[across] = { by, longest: by.reduce((w, e) => Math.max(w, e.box[max] - e.box[min]), 0) };
+  }
+  const { by, longest } = index[across];
+  if (!payReads(m, log2Ceil(n) + spans.length)) return null;
+  const from = box[min] - longest;
+  let a = 0;
+  let b = n;
+  while (a < b) {
+    const mid = (a + b) >> 1;
+    if (by[mid]!.box[min] < from) a = mid + 1;
+    else b = mid;
+  }
+  const near = new Set<BodyEntry>();
+  for (let i = a; i < n; i++) {
+    if (!payReads(m, 1)) return null;
+    const e = by[i]!;
+    if (e.box[min] > box[max]) break;
+    if (boxesMeet(e.box, box)) near.add(e);
+  }
+  for (const { wall } of spans) {
+    const curve = wall.arc && index.curves.get(segKey(wall));
+    if (curve) near.add(curve);
+  }
+  if (!payReads(m, near.size * log2Ceil(near.size))) return null;
+  return [...near].sort((p, q) => p.at - q.at).map((e) => e.body);
+}
+
 /**
  * Every wall standing in `host`'s run: `standingJunctionSpans`, and the wall ends and curves it does not read
- * (`src/wall-bodies.ts`). Past a storey's first steps (`FREE_PAIR_STEPS`) those are charged to an allowance of its own
- * and to the plan's total before they are read. Past either the run keeps the first reading, and the rule files
- * `opening-budget` or `plan-budget`.
+ * (`src/wall-bodies.ts`), of which it reads those near the run ({@link bodiesNear}). Past a storey's first steps
+ * (`FREE_PAIR_STEPS`) those reads are charged to an allowance of its own and to the plan's total before they are
+ * made. Past either the run keeps the first reading, and the rule files `opening-budget` or `plan-budget`.
  */
 export function spansOn(ctx: LintContext, host: WallSegment, everyWall: boolean): JunctionSpan[] {
   const m = memoOf(ctx);
   const spans = standingJunctionSpans(host, ctx.wallSegs, everyWall ? NOTHING_OPEN : m.open);
   if (host.arc) return spans;
-  const pay = (reads: number): boolean => {
-    if (m.steps.take(pairReads(reads))) return true;
+  const stopped = (): JunctionSpan[] => {
     ctx.skip(m.steps.stop === "plan-budget" ? "plan-budget" : "opening-budget", undefined, undefined, undefined, true);
-    return false;
+    return spans;
   };
   if (!m.bodies) {
-    if (!pay(4 * ctx.wallSegs.length)) return spans;
+    if (!payReads(m, 4 * ctx.wallSegs.length)) return stopped();
     const walls = new Map(ctx.ir.walls.map((w) => [w.id, w]));
     const list = wallBodies(ctx.wallSegs, m.open, (id, which) => {
       const w = walls.get(id)!;
       return !w.closed && !wallEndsOf(w)?.[which];
     });
-    m.bodies = { list, reads: bodyReads(list) };
+    m.bodies = indexed(list);
   }
-  const { list, reads } = m.bodies;
-  if (list.length === 0 || !pay(reads + spans.length)) return spans;
-  return wallBodySpans(host, list, spans);
+  if (m.bodies.entries.length === 0) return spans;
+  const near = bodiesNear(m, m.bodies, host, spans);
+  if (!near || !payReads(m, bodyReads(near))) return stopped();
+  return wallBodySpans(host, near, spans);
 }
 
 /**

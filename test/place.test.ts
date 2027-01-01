@@ -563,7 +563,9 @@ describe("cross-file diagnostics never edit the wrong file", () => {
 
   it("`arch fix` refuses a fix whose spans belong to another file", () => {
     // Project onto the middle of the first run so a real edit reaches the file guard.
-    const world = makeVirtualWorld({ "lib.arch": lib.replace("99999,99999", "1000,-1500") });
+    const world = makeVirtualWorld({
+      "lib.arch": lib.replace("(99999,99999) width 800", "(1000,-1500) width 800 wall w"),
+    });
     const suggestions = compile(main, { world, noCache: true }).diagnostics.flatMap((x) => x.fixes ?? []);
     expect(suggestions.length).toBeGreaterThan(0);
     const report = applyFixes(main, suggestions);

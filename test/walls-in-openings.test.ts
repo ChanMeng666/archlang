@@ -19,6 +19,10 @@ import type { EditAdvice } from "../src/publish-fixes.js";
 import { WALL_ADVICE } from "../src/wall-advice.js";
 import { spansOn } from "../src/lint/in-line-run.js";
 import type { LintContext } from "../src/lint/context.js";
+import * as grid from "../src/geometry/grid-index.js";
+import { wallEndsOf } from "../src/ir/side-tables.js";
+import { standingJunctionSpans } from "../src/opening-junctions.js";
+import * as bodies from "../src/wall-bodies.js";
 import { foldCoverage } from "../src/lint/coverage.js";
 import { pairReads } from "../src/lint/pair-steps.js";
 import * as allowance from "../src/lint/storey-allowance.js";
@@ -487,12 +491,17 @@ describe("the search is bounded", () => {
         make.mockRestore();
       }
     };
-    // Listing reads each of the 24 segments four times; the scan reads each of the 12 stems four:
-    // both ends of a host are free, and drawn without a cap.
-    const [list, scan] = [pairReads(96), pairReads(48)];
-    expect(run(list + scan)).toEqual({ found: 1, asked: [list, scan], skipped: [] });
-    expect(run(list + scan - 1)).toEqual({ found: 0, asked: [list, scan], skipped: ["opening-budget"] });
-    expect(run(list - 1)).toEqual({ found: 0, asked: [list], skipped: ["opening-budget"] });
+    const { asked, ...whole } = run(1e6);
+    expect(whole).toEqual({ found: 1, skipped: [] });
+    // Listing reads each of the 24 segments four times, before anything else.
+    expect(asked[0]).toBe(pairReads(96));
+    const cost = asked.reduce((n, k) => n + k, 0);
+    expect(run(cost)).toEqual({ found: 1, asked, skipped: [] });
+    // Short of any one of its charges it stops there, and keeps the first reading.
+    for (let k = 0, sum = 0; k < asked.length; k++) {
+      sum += asked[k]!;
+      expect(run(sum - 1)).toEqual({ found: 0, asked: asked.slice(0, k + 1), skipped: ["opening-budget"] });
+    }
     expect(run(0, "plan-budget").skipped).toEqual(["plan-budget"]);
     // A storey's first steps are free, and every one past them comes off the plan's own total.
     const many = resolvePlan(
@@ -519,5 +528,117 @@ describe("the search is bounded", () => {
     const all = spent(0);
     expect(all).toBeGreaterThan(10);
     expect(spent(10)).toBe(all - 10);
+  });
+
+  /** Every segment's spans, the work its reads did, and the steps they were charged. */
+  const workOf = (source: string) => {
+    const ir = resolvePlan(source).ir!;
+    const wallSegs = ir.walls.flatMap((w) => segmentsOfWall(w));
+    let steps = 0;
+    let work = 4 * wallSegs.length;
+    const take = (n: number): boolean => {
+      steps += n;
+      return true;
+    };
+    const spies = [
+      vi.spyOn(allowance, "pairAllowance").mockImplementation(() => ({ refused: new Set(), take })),
+      vi.spyOn(grid, "boxesMeet"),
+      vi.spyOn(bodies, "wallBodySpans"),
+    ] as const;
+    try {
+      const ctx = { ir, wallSegs, building: {}, skip: () => {} } as unknown as LintContext;
+      const spans = wallSegs.map((host) => spansOn(ctx, host, false));
+      work += spies[1].mock.calls.length;
+      for (const [, near, first] of spies[2].mock.calls) work += bodies.bodyReads(near) + first.length;
+      return { ir, wallSegs, spans, work, steps, ofBodies: spies[2].mock.calls.map(([, near]) => near.length) };
+    } finally {
+      for (const s of spies) s.mockRestore();
+    }
+  };
+
+  it("charges for every wall it reads, and reads those near the run alone", () => {
+    /** Rows of walls end to end, each row 5000 from the next: a floor of the reference tower. */
+    const floor = (w: number, d: number): string =>
+      plan(
+        Array.from(
+          { length: w * d },
+          (_, k) =>
+            `wall partition thickness 100 { (${(k % w) * 4000},${Math.floor(k / w) * 5000}) (${((k % w) + 1) * 4000},${Math.floor(k / w) * 5000}) }`,
+        ).join("\n"),
+      );
+    for (const source of [src, floor(20, 10), floor(10, 20), floor(1, 100)]) {
+      const { work, steps, wallSegs, ofBodies } = workOf(source);
+      const n = wallSegs.length;
+      // Besides what is counted: a sort of the boxes each way, and a bisection a wall.
+      const log = Math.ceil(Math.log2(n + 1));
+      expect(steps).toBeGreaterThanOrEqual(pairReads(work));
+      expect(steps).toBeLessThanOrEqual(pairReads(work + 2 * n * (1 + log) + n * (log + 1)));
+      // The wall itself and those that touch it.
+      expect(Math.max(...ofBodies)).toBeLessThanOrEqual(3);
+    }
+    // Every wall against every wall was 200 x 4 reads a wall.
+    expect(workOf(floor(20, 10)).steps).toBeLessThan(1000);
+  });
+
+  /** What a read of every listed wall finds on each straight segment, and how often it adds to or takes from the first. */
+  const fromEvery = ({ ir, wallSegs, spans }: ReturnType<typeof workOf>, source: string): number => {
+    const byId = new Map(ir.walls.map((w) => [w.id, w]));
+    const every = bodies.wallBodies(
+      wallSegs,
+      new Set(),
+      (id, which) => !byId.get(id)!.closed && !wallEndsOf(byId.get(id)!)?.[which],
+    );
+    let more = 0;
+    for (const [i, host] of wallSegs.entries()) {
+      if (host.arc) continue;
+      const first = standingJunctionSpans(host, wallSegs, new Set());
+      const want = bodies.wallBodySpans(host, every, first);
+      if (want !== first) more++;
+      expect(spans[i], `${source}\n${host.wallId}`).toEqual(want);
+    }
+    return more;
+  };
+
+  it("asks about a curve past the run's end that a tangent reads into it", () => {
+    const source = plan(`wall id=h partition thickness 468 { (0,0) (3000,0) }
+wall partition thickness 206 { (3992.323,-501.241) arc (4248.737,133.268) radius 495.587 ccw arc (4766.981,1691.372) radius 1117.638 cw }`);
+    expect(fromEvery(workOf(source), source)).toBe(1);
+  });
+
+  it("finds what a read of every wall finds, in all eight turns", () => {
+    let seed = 20;
+    const rnd = (a: number, b: number): number => {
+      seed = (seed * 48271) % 2147483647;
+      return Math.round(a + ((b - a) * seed) / 2147483647);
+    };
+    const pick = <T>(of: readonly T[]): T => of[rnd(0, of.length - 1)]!;
+    const walls = (): string => {
+      const out: string[] = [];
+      for (let h = 0; h < 4; h++) {
+        const [y, th] = [h * 2500, pick([60, 100, 200, 400])];
+        out.push(
+          `wall partition thickness ${th} { (0,${y}) (${rnd(1000, 3000)},${y}) (6000,${y + pick([0, 0, 1500])}) }`,
+        );
+        for (let i = 0; i < 4; i++) {
+          const [x, t] = [rnd(-700, 6700), pick([60, 120, 200])];
+          const from = `(${x},${y + pick([0, th / 2 + rnd(0, t / 2 + 4), rnd(-400, 400)])})`;
+          const to = [x + rnd(-3000, 3000), y + pick([1, -1]) * rnd(450, 2400)] as const;
+          const arc = pick(["", "", "arc "]);
+          const end = arc ? ` radius ${rnd(4200, 9000)} ${pick(["cw", "ccw"])}` : "";
+          out.push(`wall partition thickness ${t} { ${from} ${arc}(${to[0]},${to[1]})${end} }`);
+        }
+      }
+      return out.join("\n");
+    };
+    let more = 0;
+    for (let k = 0; k < 8; k++) {
+      const body = walls();
+      for (const turn of ["", " mirror x"])
+        for (const r of [0, 90, 180, 270]) {
+          const source = `plan "T" {\ncomponent c() {\n${body}\n}\nplace c() as i at (0,0) rotate ${r}${turn}\n}`;
+          more += fromEvery(workOf(source), source);
+        }
+    }
+    expect(more).toBeGreaterThan(100);
   });
 });

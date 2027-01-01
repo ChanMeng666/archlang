@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**209 errors** · **148 warnings**
+**210 errors** · **148 warnings**
 
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
@@ -65,6 +65,7 @@ Errors can never be expected.
 | [`E_FURN_AGAINST_DEMOLISHED_WALL`](#e_furn_against_demolished_wall) | error | A piece of furniture backs onto a wall marked `status demolish`. |
 | [`E_FURN_CLEAR`](#e_furn_clear) | error | Invalid furniture `clear` clause. |
 | [`E_FURN_FLUSH`](#e_furn_flush) | error | `flush` on a placement that touches no edge. |
+| [`E_FURN_POLYGON`](#e_furn_polygon) | error | Furniture needs a simple polygon footprint with positive area. |
 | [`E_FURN_ROOM`](#e_furn_room) | error | Furniture placed `in` an unknown room. |
 | [`E_FURN_ROTATE`](#e_furn_rotate) | error | Furniture rotation must be a quarter-turn. |
 | [`E_FURN_SIZE`](#e_furn_size) | error | Furniture needs a positive size: written, or its kind's catalogued footprint. |
@@ -177,7 +178,7 @@ Errors can never be expected.
 | [`E_ROOM_WALL_DEPENDENCY`](#e_room_wall_dependency) | error | A room from walls is needed too soon. |
 | [`E_ROOM_WALL_LIMIT`](#e_room_wall_limit) | error | Too many edges to find a room. |
 | [`E_ROOM_WALL_SHAPE`](#e_room_wall_shape) | error | The wall layout cannot give a single room outline. |
-| [`E_RULESET_VALUE`](#e_ruleset_value) | error | A lint ruleset value is not a finite number within the modelling range. |
+| [`E_RULESET_VALUE`](#e_ruleset_value) | error | A lint ruleset value is not a finite number within the modelling range, or is set for a category with no front clearance. |
 | [`E_RUN_TOO_LONG`](#e_run_too_long) | error | A stair or escalator run is longer than any run the plan draws. |
 | [`E_SECTION_AXIS`](#e_section_axis) | error | A section mark's cut line is slanted or has no length. |
 | [`E_SECTION_DUP`](#e_section_dup) | error | Two section marks share a name. |
@@ -1201,6 +1202,24 @@ furniture wardrobe at (0,0) size 1800x600 clear front 600   # fixed: a positive 
 
 ```arch static
 furniture wc in bath centered flush size 400x700   # error: centred, so nothing to be flush with
+```
+
+## E_FURN_POLYGON
+
+*error* — Furniture needs a simple polygon footprint with positive area.
+
+**Cause.** The snapped vertices are collinear, collapse to fewer than three effective vertices, or form a self-intersection.
+
+**Fix.** List at least three non-collinear vertices in perimeter order and use a finer grid if points snap together.
+
+```arch static
+furniture island polygon (0,0) (1000,0) (2000,0)
+```
+
+**Fixed.**
+
+```arch static
+furniture island polygon (0,0) (1000,0) (1000,1000)
 ```
 
 ## E_FURN_ROOM
@@ -2401,7 +2420,7 @@ wall partition thickness 100 between a and b   # fixed: the same run
 
 **Cause.** Relational room placement (`right-of`/`left-of`/`below`/`above`) and room-relative furniture placement (`in <room> centered|anchor …`) are closed-form arithmetic on a room's edges. A polygon whose every edge is horizontal or vertical has them: a side is the ring's run on its outermost line, a corner anchor is a vertex of the ring on two such lines, and a side anchor centres on the run. The rest is refused, because a bounding box is not a floor and the compiler does not guess (ADR 0005): a circle or a slanted polygon, a side that is several runs (the prongs of a U), a corner in a notch, `centered` or `anchor center` (the middle of the outline may not be floor), and a footprint that would leave the ring.
 
-**Fix.** Name a side with one run or a corner that is a vertex of the ring, or give the room or the fixture explicit `at (x,y)` coordinates (a fixture may add `rotate`).
+**Fix.** Give the room or the fixture explicit `at (x,y)` coordinates (a fixture may add `rotate`), or on a rectilinear ring name a side with one run or a corner that is a vertex of the ring.
 
 ```arch static
 room id=L polygon (0,0) (6000,0) (6000,4000) (3000,4000) (3000,6000) (0,6000)
@@ -3008,7 +3027,7 @@ wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close } room f
 
 **Cause.** Datums (`top`, `bottom`, `left`, `right`, `cx`, `cy`) are the four edges and the centre of a RECTANGULAR room. A rectilinear polygon (every edge horizontal or vertical) has edges too: `top`, `bottom`, `left` and `right` are the ring's run on its outermost line, one run or a refusal (the prongs of a U do not say which), and `cx`, `cy` are refused, since the middle of the outline may not be floor. The pairwise `wall … between`/`wall … around` derive their walls from a rectangle's edges. A circle or a slanted polygon has no such edges, and its bounding box is not its floor, so the compiler refuses instead of guessing (ADR 0028 §2, §4). `walls from rooms` and `door|opening … between` read the ring as well, so a rectilinear polygon is legal there; a circle, or a polygon with any other edge, shares no edge run, and is refused the same way (§3, §5). For a pairwise wall or a `between` the span points at the room's name.
 
-**Fix.** Write the coordinate as a number, or read a side the room has. For `walls from rooms`, leave the room out with `{ except <room> }` and draw its walls by hand, or make its edges horizontal and vertical; for a pairwise wall, type its points; for a door or opening, place it `on <wall> at …` or `at (x,y)`.
+**Fix.** Write the coordinate as a number, or read a side the room has. For `walls from rooms`, leave the room out with `{ except <room> }` if others remain and draw its walls by hand, or make its edges horizontal and vertical; for a pairwise wall, type its points; for a door or opening, place it `on <wall> at …` or `at (x,y)`.
 
 ```arch static
 room id=T polygon (0,0) (6000,0) (3000,4000)
@@ -3208,11 +3227,11 @@ wall exterior thickness 200 { (0,0) (4000,10) } room at (0,200) size 3000x2000
 
 ## E_RULESET_VALUE
 
-*error* — A lint ruleset value is not a finite number within the modelling range.
+*error* — A lint ruleset value is not a finite number within the modelling range, or is set for a category with no front clearance.
 
-**Cause.** `lint(source, { ruleset })` (and `lintWithCoverage`) lays the caller's overrides over the defaults and the named profile, then checks every numeric field of the result before the plan is resolved: each must hold a finite number within ±33,554,432 (2^25, the modelling range `E_OUT_OF_RANGE` holds coordinates to), whatever its unit (mm, m² or a ratio), and a size a rule fits a shape to (`minStandableMm`) must also be above 0. `NaN`, `Infinity`, a value like `1e300`, or something that is not a number at all (`undefined`, which `{ doorwayLandingMm: undefined }` lays over the default, a string such as `"500"`, an object, a boolean) would otherwise reach the rules and their spatial grids. The per-use tables (`minRoomAreaByUseM2`, `minRoomShortSideByUseMm`, `minPathClearWidthByUseMm`) are checked entry by entry, each named by a dotted key (`minRoomAreaByUseM2.bedroom`); an entry left `undefined` is no entry. `null`, where a field allows it (a rule turned off, a use exempted), passes. One error per bad value, naming the key and what the value is (not a number, not finite, beyond the range, zero or less, `undefined`, a string…) but never the value itself, in the code-unit order of the keys, at source offset 0, since the fault is the option and not the source; no rule runs, so the coverage report is `null`. The CLI and the MCP servers pass only named profiles, so only a library caller can raise it.
+**Cause.** `lint(source, { ruleset })` (and `lintWithCoverage`) lays the caller's overrides over the defaults and the named profile, then checks every numeric field of the result before the plan is resolved: each must hold a finite number within ±33,554,432 (2^25, the modelling range `E_OUT_OF_RANGE` holds coordinates to), whatever its unit (mm, m² or a ratio), and a size a rule fits a shape to (`minStandableMm`) must also be above 0. `NaN`, `Infinity`, a value like `1e300`, or something that is not a number at all (`undefined`, which `{ doorwayLandingMm: undefined }` lays over the default, a string such as `"500"`, an object, a boolean) would otherwise reach the rules and their spatial grids. The per-use tables (`minRoomAreaByUseM2`, `minRoomShortSideByUseMm`, `minPathClearWidthByUseMm`) are checked entry by entry, each named by a dotted key (`minRoomAreaByUseM2.bedroom`); an entry left `undefined` is no entry. A table must be a plain object: a number, an array, a `Map` or `null` in its place is an error. So is `frontClearanceByCategoryMm`, by furniture category: each figure must be above 0, and a name must be a category the catalogue lists a front clearance for (`wc`, not `wardrobe`). `null`, where a field allows it (a rule turned off, a use exempted), passes. One error per bad value, naming the key and what the value is (not a number, not finite, beyond the range, zero or less, `undefined`, a string…) but never the value itself, in the code-unit order of the keys, at source offset 0, since the fault is the option and not the source; no rule runs, so the coverage report is `null`. The CLI and the MCP servers pass only named profiles, so only a library caller can raise it.
 
-**Fix.** Pass a finite number within the range (above 0 for `minStandableMm`), or leave the key out to keep its default; `null` turns off a rule whose field allows it.
+**Fix.** Pass a finite number within the range (above 0 for `minStandableMm` and `frontClearanceByCategoryMm`), or leave the key out to keep its default; `null` turns off a rule whose field allows it.
 
 ```arch static
 lint(source, { ruleset: { doorwayLandingMm: Number.NaN } })   # error: `doorwayLandingMm` is not a number, and no rule runs
@@ -3775,7 +3794,7 @@ lint(source, { profile: "uk-residental-advisory" })   # error: no such profile; 
 
 **Cause.** An expression references a name that is not bound in scope, or a room-edge datum (`hall.top`) or an opening's `between` names a room the plan (or, inside a `place`d component, the component) does not have, or `axis.3` names a positioning axis the plan does not declare. A placed component reads no axis: its coordinates are its own frame's.
 
-**Fix.** Declare it with `let`, pass it as a parameter, or fix the typo (for a datum, the room id before the last dot; for an axis, the label the plan's `axes` give it).
+**Fix.** Fix the typo, or declare the name: a `let`, a parameter, an `axes` label or a room (the id before the last dot of a datum). An error on a room's line can leave it missing.
 
 ```arch static
 let x = y + 1   # error if `y` is undefined
@@ -3866,7 +3885,7 @@ void id=well at (2000,1000) size 1000x3000   # fixed: a positive width
 
 **Cause.** The statement derives walls from the rooms written beside it, in the same plan or component; there is none, or its `except` clause leaves out every one. Deriving nothing silently would leave a plan with no walls where the author asked for them (ADR 0028 §3).
 
-**Fix.** Write the rooms beside the statement, or drop the statement (or the `except` that empties it).
+**Fix.** Write the rooms beside the statement, or drop the statement (or the `except` that empties it). An error on a room's line can leave it missing.
 
 ```arch static
 room id=a at (0,0) size 4000x3000
@@ -4904,7 +4923,7 @@ door on w1 at 3000 width 900   # fixed: clear of the corner
 
 **Expect.** This warning cannot be expected.
 
-**Cause.** A door's position is outside the reach of the nearest matching wall, or no wall matches its reference. The check skips storeys without walls. A wall of thickness t reaches t/2 + max(t, 1) mm from its centreline. The nearest point may be a wall corner, or a room corner may fall between the jambs. Among equally near walls, the note favours a matching wall reference, then walls with explicit ids, then category and id in code unit order. For automatic ids the wall dimensions and directed segments take precedence over the id. An offered edit stays clear of every wall that meets the run. Where a column stands within a door's width of the doorway, the edit says so and waits for review.
+**Cause.** A door's position is outside the reach of the nearest matching wall, or no wall matches its reference. The check skips storeys without walls. A wall of thickness t reaches t/2 + max(t, 1) mm from its centreline. The nearest point may be a wall corner, or a room corner may fall between the jambs. Among equally near walls, the note favours a matching wall reference, then walls with explicit ids, then category and id in code unit order. For automatic ids the wall dimensions and directed segments take precedence over the id. `fix` attaches it only to the wall it names, or that divides the two rooms it stands between. An offered edit stays clear of every wall that meets the run. Where a column stands within a door's width of the doorway, the edit says so and waits for review.
 
 **Fix.** Move the door onto a wall. Use `on <wall> at <position>` for a wall with an id. A percentage measures the whole wall, including every side of a closed wall. `wall <id|category>` only filters walls and leaves the point where it is.
 
@@ -5453,7 +5472,7 @@ furniture sofa at (350,2300) size 2000x900   # lint: crosses the partition at y3
 
 **Expect.** Write `expect W_FURN_CLEARANCE reason "Explain why"` before the flagged standalone furniture.
 
-**Cause.** Furniture blocks the space needed to use a fixture. In front of a kitchen sink, basin or WC, a washer, dryer, dishwasher, fridge or stove also counts as an obstruction, unless walls hide it completely. Another sanitary fixture (a WC, basin, bidet, urinal, shower, bath or sink), a worktop or a `column` counts only where nobody could get in front: it stands at the middle of the front and leaves less than 330 mm there (`frontBodyDepthMm`, ArchLang's own figure for a body's depth), with no wall between (a column, with no walls that hide its whole width). Pieces and columns that touch are read as one. At a WC, a piece whose edge is on the pan's centreline counts; at a sink or basin it must pass the middle. A tighter layout than the catalogue depth that still leaves that much, or that leaves the middle free, is a compact room and is not reported. Where a curved wall crosses that space, a fixed piece behind it is not judged, nor an appliance or a column whose whole width it could hide, and the coverage report files `curved-front-wall`; a column a plugin draws with no size files `unsized-column`. The warning gives the catalogue depth, the space left and the shortfall. For a column the hints offer to turn or move the fixture, or to move a piece that closes the front only together with the column; never to move the column, since a plan does not say whether it can.
+**Cause.** Furniture blocks the space needed to use a fixture. In front of a kitchen sink, basin or WC, a washer, dryer, dishwasher, fridge or stove also counts as an obstruction, unless walls hide it completely. Another sanitary fixture (a WC, basin, bidet, urinal, shower, bath or sink), a worktop or a `column` counts only where nobody could get in front: it stands at the middle of the front and leaves less than 330 mm there (`frontBodyDepthMm`, ArchLang's own figure for a body's depth), with no wall between (a column, with no walls that hide its whole width). Pieces and columns that touch are read as one. At a WC, a piece whose edge is on the pan's centreline counts; at a sink or basin it must pass the middle. A tighter layout than the catalogue depth that still leaves that much, or that leaves the middle free, is a compact room and is not reported. Where a curved wall crosses that space, a fixed piece behind it is not judged, nor an appliance or a column whose whole width it could hide, and the coverage report files `curved-front-wall`; a column a plugin draws with no size files `unsized-column`. The warning gives the depth asked (the catalogue's, or the one the caller's ruleset sets for the category in `frontClearanceByCategoryMm`; past the catalogue's depth, walls that hide a piece completely take it out of the front), the space left and the shortfall. For a column the hints offer to turn or move the fixture, or to move a piece that closes the front only together with the column; never to move the column, since a plan does not say whether it can.
 
 **Fix.** Move the obstructing furniture by the shortfall the warning quotes, or shrink it where what is left is still a usable size (the hint offers that only then, with the new `at` where the piece must move too, and never for a bed or a fixture its maker sizes; a counter may only be shorter), turn the fixture so its front faces clear floor (its back must stay on a wall), or move the fixture to a wall run with the clearance free in front of it.
 
@@ -6173,7 +6192,7 @@ dim (4360,4230)->(3640,5190) offset 0   # fixed: a hand dim, jamb to jamb, on th
 
 **Expect.** This warning cannot be expected.
 
-**Cause.** A cased opening's position is outside the reach of the nearest matching wall, or no wall matches its reference. The check skips storeys without walls. A wall of thickness t reaches t/2 + max(t, 1) mm from its centreline. The nearest point may be a wall corner, or a room corner may fall between the jambs. Among equally near walls, the note favours a matching wall reference, then walls with explicit ids, then category and id in code unit order. For automatic ids the wall dimensions and directed segments take precedence over the id.
+**Cause.** A cased opening's position is outside the reach of the nearest matching wall, or no wall matches its reference. The check skips storeys without walls. A wall of thickness t reaches t/2 + max(t, 1) mm from its centreline. The nearest point may be a wall corner, or a room corner may fall between the jambs. Among equally near walls, the note favours a matching wall reference, then walls with explicit ids, then category and id in code unit order. For automatic ids the wall dimensions and directed segments take precedence over the id. `fix` attaches it only to the wall it names, or that divides the two rooms it stands between.
 
 **Fix.** Move the opening onto a wall. Use `on <wall> at <position>` for a wall with an id. A percentage measures the whole wall, including every side of a closed wall. `wall <id|category>` only filters walls and leaves the point where it is.
 
@@ -7722,7 +7741,7 @@ for i in 0..5 {
 
 **Expect.** This warning cannot be expected.
 
-**Cause.** A window's position is outside the reach of the nearest matching wall, or no wall matches its reference. The check skips storeys without walls. A wall of thickness t reaches t/2 + max(t, 1) mm from its centreline. The nearest point may be a wall corner, or a room corner may fall between the jambs. Among equally near walls, the note favours a matching wall reference, then walls with explicit ids, then category and id in code unit order. For automatic ids the wall dimensions and directed segments take precedence over the id.
+**Cause.** A window's position is outside the reach of the nearest matching wall, or no wall matches its reference. The check skips storeys without walls. A wall of thickness t reaches t/2 + max(t, 1) mm from its centreline. The nearest point may be a wall corner, or a room corner may fall between the jambs. Among equally near walls, the note favours a matching wall reference, then walls with explicit ids, then category and id in code unit order. For automatic ids the wall dimensions and directed segments take precedence over the id. `fix` attaches it only to the wall it names, or that divides the two rooms it stands between.
 
 **Fix.** Move the window onto a wall. Use `on <wall> at <position>` for a wall with an id. A percentage measures the whole wall, including every side of a closed wall. `wall <id|category>` only filters walls and leaves the point where it is.
 

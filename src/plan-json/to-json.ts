@@ -528,6 +528,7 @@ function frameJson(
       x: f.at.x,
       y: f.at.y,
       ...(defaulted ? {} : { width: f.size.w, height: f.size.h }),
+      ...(f.poly ? { polygon: f.poly.map((p) => ({ ...p })) } : {}),
       ...(!defaulted && (f.rotate || turned) ? { rotate: f.rotate ?? 0 } : {}),
       // The reflecting `place` frame this piece crossed (`_mirror`, set by the furniture
       // element's `transform` on every piece in the instance, symmetric or not); the

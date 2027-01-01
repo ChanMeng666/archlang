@@ -10,7 +10,10 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.781, original 359 inputs. Only test/defect-corpus/stair-safety/shaft-footprint-mismatch.arch moves (was 88004847).
+ * Taken: RM9.932, original 359 inputs. Only eval/goldens/scripting-units.arch moves (was 35f65de6). One side of its
+ * comparison does not parse, so its warnings were never checked: impact() no longer calls W_SCALE_WITHOUT_PAPER healed
+ * there, and says the warnings are not compared. With those lines put back the digest is the old one. Its steps stay.
+ * Before that: RM9.781, original 359 inputs. Only test/defect-corpus/stair-safety/shaft-footprint-mismatch.arch moves (was 88004847).
  * The W_SHAFT_FOOTPRINT_MISMATCH remedy in validate --json was wrong and is corrected. SVG, describe(), lint() and the step count stay.
  * Before that: RM9.737 C2 on 558e8739a with main 74fc16e34. Omit the two centreline spans per round wall in the four radius-over-label and radius-over-piece plans. Their steps stay the same. The bed-head-at-window pair (RM9.347) joins the table without keeps.
  * Before that: RM9.755 on 316eb88d2 with main 74fc16e34, merged tree 31aa2ff284ff1a760b592bb78a484a2932d2d20e. Original 357 inputs. The walk starts on the first free floor.
@@ -687,7 +690,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "eval/goldens/scripting-units.arch",
-    "35f65de6987761534da1de06c80e0c14d1900e5c40c5ba85ef17a06577d89954",
+    "b14930551699b2ef4e94505060f1a4634293e4cbc7d6df25897bd9fb8941691b",
     940,
   ],
   [

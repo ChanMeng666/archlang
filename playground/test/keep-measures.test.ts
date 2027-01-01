@@ -375,13 +375,27 @@ suite("selecting the opening reader before compilation", () => {
     }
     expect(jambText(...args)).toBe("600 from start to jamb");
     expect(hint()).toBe("did you mean `shaft`?");
-    // The editor asks for the reader whatever the plan says, and has the library's own answer.
-    const edit = createCompileClient(undefined, { openingsReady });
-    // Another text: the page keeps the answer it gave the first one.
-    const again = typo.replace('"P"', '"Q"');
-    const job = { ...req(4, again), lintProfile: "", lintUrl: new URL("lint-core.ts", SRC).href };
+    // The editor draws at once, and asks for the reader when the drawing has an error. Then it has the library's own answer.
+    const asks = vi.fn<typeof openingsReady>((_text, _files, force) => (force ? openingUrlFor() : undefined));
+    const late = vi.fn();
+    const edit = createCompileClient(undefined, { openingsReady: asks, onOpeningReady: late });
+    // The same text, which was resolved above without suggestions: that answer is not kept for this one.
+    const again = typo;
+    const jobOf = (seq: number, source: string) => ({
+      ...req(seq, source),
+      lintProfile: "",
+      lintUrl: new URL("lint-core.ts", SRC).href,
+    });
+    expect((await edit.run(jobOf(3, 'plan "P" { room id=hall at (0,0) size 4000x3000 }')))?.errors).toEqual([]);
+    expect(asks.mock.calls.map((call) => call[2])).toEqual([false]);
+    const first = jobOf(4, again);
+    expect((await edit.run(first))?.errors).toHaveLength(1);
+    expect(first).not.toHaveProperty("openingUrl");
+    await vi.waitFor(() => expect(late).toHaveBeenCalledExactlyOnceWith(4, again));
+    const job = jobOf(5, again);
     const told = await edit.run(job);
-    expect(job.openingUrl).toBe(await openingUrlFor());
+    expect(job).toHaveProperty("openingUrl", await openingUrlFor());
+    expect(late).toHaveBeenCalledOnce();
     stub.mockRestore();
     expect(told?.diagnostics[0]?.hints).toEqual(["did you mean `hall`?"]);
     expect(JSON.stringify(told?.diagnostics)).toBe(JSON.stringify(core.compile(again).diagnostics));

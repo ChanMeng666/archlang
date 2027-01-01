@@ -500,6 +500,8 @@ export type SkipSink = (
   host?: WallSegment,
   /** `SkipNote.inRun` (`./coverage.ts`). */
   inRun?: boolean,
+  /** `SkipNote.codes`: the warnings it left unfinished, where that is not all the rule raises. */
+  codes?: readonly string[],
 ) => void;
 const DROP_SKIP: SkipSink = () => {};
 

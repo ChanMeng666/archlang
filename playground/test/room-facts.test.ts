@@ -55,6 +55,17 @@ it("counts only doors and openings touching the room named exterior", () => {
   expect(roomCardFacts(d.rooms[1]!, d)).toMatchObject({ doors: 2, openings: 1 });
 });
 
+it("says the windows were not checked where describe() did not read their rooms", () => {
+  const d = describe(`plan "P" {
+    room id=a at (0,0) size 3000x4000
+    wall id=w exterior thickness 200 { (0,0) (3000,0) (3000,4000) (0,4000) close }
+    window on w at 1500 width 900
+  }`);
+  expect(openingsText(roomCardFacts(d.rooms[0]!, d))).toBe("1 window");
+  const unread = { ...d, windows: d.windows.map((w) => ({ ...w, room: null, room_omitted: "budget" as const })) };
+  expect(openingsText(roomCardFacts(d.rooms[0]!, unread))).toBe("windows not checked");
+});
+
 describeSuite("openingsText", () => {
   it("says only the kinds a room has, in plain words", () => {
     expect(openingsText({ doors: 2, windows: 1, openings: 6 })).toBe("2 doors · 1 window · 6 openings");

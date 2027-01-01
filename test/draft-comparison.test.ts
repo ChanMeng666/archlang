@@ -52,7 +52,11 @@ it.each([
       {
         kind: "wall",
         name: "the exterior wall derived from the rooms",
-        because: [{ via: "on", name: to, change: "added" }],
+        // It stood on the room that is gone, too (RM9.932).
+        because: [
+          { via: "on", name: to, change: "added" },
+          { via: "on", name: from, change: "removed" },
+        ],
       },
     ],
   });

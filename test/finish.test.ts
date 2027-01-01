@@ -358,7 +358,7 @@ suite("finish — an authored sheet is kept unless reissue is asked for", () => 
     const r = finish(TIGHT, { only: "sheet" });
     expect(r.source).toBe(TIGHT);
     expect(r.changed).toBe(false);
-    expect(r.unresolved.some((u) => u.statement === "paper" && u.reason.includes("--reissue"))).toBe(true);
+    expect(r.unresolved.some((u) => u.statement === "paper" && u.reason.includes("`reissue: true`"))).toBe(true);
   });
 
   it("reissue keeps the authored scale when a larger sheet holds it, and replaces only paper", () => {
@@ -409,7 +409,7 @@ suite("finish — an authored sheet is kept unless reissue is asked for", () => 
     expect(overflows(tall)).toEqual([]);
     const r = finish(tall, { world });
     expect(r.changes.map((c) => c.statement)).not.toContain("legend");
-    expect(r.unresolved.some((u) => u.statement === "legend" && u.reason.includes("--reissue"))).toBe(true);
+    expect(r.unresolved.some((u) => u.statement === "legend" && u.reason.includes("`reissue: true`"))).toBe(true);
     expect(overflows(r.source)).toEqual([]);
   });
 });

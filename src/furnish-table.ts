@@ -150,7 +150,8 @@ export const servedBy = (category: string): string[] => {
  * sink, by the predicate the drawing reads), so a kitchen whose island draws its hob is not asked
  * for a second one.
  */
-export const servedByPiece = (f: Pick<RFurniture, "category" | "size" | "rotate">): string[] => {
+export const servedByPiece = (f: Pick<RFurniture, "category" | "size" | "rotate" | "poly">): string[] => {
+  if (f.poly) return servedBy(f.category);
   const drawn = drawnFittings(f.category, symbolFrame(f)).map(familyOf);
   return drawn.length === 0 ? servedBy(f.category) : [...servedBy(f.category), ...drawn];
 };

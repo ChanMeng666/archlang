@@ -33,7 +33,6 @@ import type {
   StripNode,
   StripRoomChild,
   TitleNode,
-  UseKind,
   WhileNode,
   ZoneNode,
 } from "./ast.js";
@@ -96,7 +95,7 @@ import { fnv1a } from "./hash.js";
 import { idToken } from "./identity.js";
 import type { ElementDef, ParseCtx, Registry } from "./registry.js";
 import { BUILTIN_REGISTRY, pluginDefOf } from "./registry.js";
-import { floorClause, roomUsesExpected, roomUsesOutdoorHint } from "./elements/room.js";
+import { floorClause, roomUsesOutdoorHint, USE_SET, usesClause } from "./elements/room.js";
 import {
   missingClause,
   readClauses,
@@ -122,7 +121,7 @@ import type { KeepForm, KeepGrade, KeepNode, KeepRef } from "./ast.js";
 import { splitDatum } from "./room-datums.js";
 import type { PaperOrientation, PaperSize } from "./grammar/tokens.js";
 import { PAPER_ORIENTATIONS, PAPER_SIZES } from "./grammar/tokens.js";
-import type { ChromeHide, SheetTextNode } from "./ast.js";
+import { type ChromeHide, PLAN_SETTING_KEYWORDS, type SheetTextNode } from "./ast.js";
 import { isSheetTextKey, MAX_SHEET_WORD, type SheetTextEntry, sheetTextKeys, sheetTextRefusal } from "./sheet-text.js";
 import { checkWhileDeprecation, pluginStatements } from "./while-deprecation.js";
 import { MAX_HEIGHT } from "./datum.js";
@@ -140,6 +139,10 @@ export interface ParseResult {
  *  per-parse, so recovery is plugin-aware). Sourced from the one grammar file
  *  (`src/grammar/tokens.ts`) so the parser and the editor grammars stay in sync. */
 const FIXED_STATEMENT_STARTS: readonly string[] = STATEMENT_STARTS;
+
+/** The words that begin a statement for the whole plan: the settings (`sheet` of `sheet text`), a default,
+ *  the route shown and the storey heights count from. */
+const PLAN_WIDE = new Set([...PLAN_SETTING_KEYWORDS.map((k) => k.split(" ")[0]), "set", "show", "datum"]);
 
 /** The longest word {@link glued} splits: a number written out longer is no slip (AF4). */
 const MAX_GLUED_WORD = 40;
@@ -190,6 +193,8 @@ interface FailAt {
   expected?: readonly string[];
   /** The hint to give in place of {@link Parser.parseHints}'s. */
   hint?: string | undefined;
+  /** `t` stands where a statement begins, so a `near` word written there can begin one. */
+  statement?: boolean;
 }
 
 /** What a parse error says was expected (AF4): the list, how many entries were cut from it, and the
@@ -205,6 +210,13 @@ interface Expected {
 interface BodyScope {
   block: boolean;
   component: boolean;
+}
+
+/** Whether element `def` begins a statement of its own in `scope` (AF4): a plan-level element
+ *  does not in a block, nor a `roof` in a component; there each is read only to be refused. */
+export function elementOpens(def: ElementDef, scope: BodyScope): boolean {
+  if (def.planLevelOnly !== undefined && scope.block) return false;
+  return !((def.keyword === "roof" || def.keyword === "roof_window") && scope.component);
 }
 
 /**
@@ -462,10 +474,14 @@ class Parser {
   /**
    * Throw a parse error at `t`. With `near`, the closed set of words that could stand at `t`, a
    * misspelling of one of them (AF2, {@link spelling}) adds a did-you-mean hint and a fix that
-   * rewrites `t` alone, even when the error is spanned on a whole statement. The fix is
+   * rewrites `t` alone, even when the error is spanned on a whole statement. The fix can become
    * machine-applicable only when `t` is no word of the language ({@link isLanguageWord}: a word
    * spelled right in the wrong place is never rewritten), its word stands nowhere else in the
-   * source, and `near` is a closed list of words, not the one word a position expected. Parsing is
+   * source, `near` is a closed list of words, not the one word a position expected, and the word
+   * written would not set something for the whole plan ({@link PLAN_WIDE}): a plan with one more setting
+   * compiles, so nothing would report that a typo in one door's line had lowered the building (RM9.930).
+   * `parse()` marks such a fix and leaves it a suggestion; the report's publisher tries the edit and
+   * raises it where it holds (`proveSpelling`, `src/publish-fixes.ts`). Parsing is
    * not metered, so the search runs only while the error can still be reported: past
    * `MAX_DIAGNOSTICS` it is dropped, and so the work is bounded whatever the source's size.
    * A word of `near` glued to the number after it (`x3000`, which the lexer reads as one name) gets
@@ -493,7 +509,11 @@ class Parser {
         ...expected,
       });
     }
-    const closed = near!.length > 1 && !this.#isLanguageWord(t.value) && !this.#elsewhere(t.value);
+    const closed =
+      near!.length > 1 &&
+      !this.#isLanguageWord(t.value) &&
+      !this.#elsewhere(t.value) &&
+      !(at.statement && PLAN_WIDE.has(s.word));
     throw new ParseError({
       severity: "error",
       message: msg,
@@ -608,15 +628,8 @@ class Parser {
       const form = this.#bodyForms.get(w);
       if (form) return form.opens;
       const def = this.registry.byKeyword.get(w);
-      return def !== undefined && this.#elementOpens(def, scope);
+      return def !== undefined && elementOpens(def, scope);
     });
-  }
-
-  /** Whether element `def` begins a statement of its own in `scope` (AF4): a plan-level element
-   *  does not in a block, nor a `roof` in a component; there each is read only to be refused. */
-  #elementOpens(def: ElementDef, scope: BodyScope): boolean {
-    if (def.planLevelOnly !== undefined && scope.block) return false;
-    return !((def.keyword === "roof" || def.keyword === "roof_window") && scope.component);
   }
 
   /** How many times each word stands in this source as a name, counted once off the tokens: a
@@ -3003,9 +3016,7 @@ class Parser {
         message: "An element takes at most four `expect` prefixes",
         code: "E_PARSE",
         span: tokenSpan(this.#peek()),
-        hints: [
-          "Keep four and delete the rest. If this element has another warning, strict validation fails until you change the plan to clear it.",
-        ],
+        hints: ["Keep four and delete the rest. A warning with no `expect` still fails strict validation."],
       });
       // Every prefix past the fourth goes, well formed or not, so one mistake is one error.
       while (this.#atExpectation())
@@ -3117,7 +3128,7 @@ class Parser {
     const form = this.#bodyForms.get(t.value);
     if (form) return form.read(t, components, selfName);
     const def = this.#elementAt(t.value);
-    if (def && !this.#elementOpens(def, scope)) return this.#refuseElement(def, t);
+    if (def && !elementOpens(def, scope)) return this.#refuseElement(def, t);
     if (def) {
       this.#lastIdSpan = undefined;
       const outerRefs = takeRefSpans();
@@ -3138,6 +3149,7 @@ class Parser {
     const expected = [...this.#statementExpected(scope), ...(this.#afterUses(t, true) ? USE_KINDS : [])];
     this.#fail(`Unknown statement "${t.value}"`, t, {
       near: stray === undefined ? this.#wordsAt(t, scope) : undefined,
+      statement: true,
       hint: stray,
       expected,
     });
@@ -3487,22 +3499,7 @@ class Parser {
           if (keep) tail.label = v;
         },
       },
-      {
-        word: "uses",
-        rank: 2,
-        read: (keep) => {
-          this.#next();
-          const uses: UseKind[] = [];
-          while (this.#peek().type === "ident" && USE_SET.has(this.#peek().value)) {
-            uses.push(this.#next().value as UseKind);
-          }
-          if (uses.length === 0)
-            this.#fail(roomUsesExpected(this.#peek().value || undefined, this.#peek().type), undefined, {
-              near: USE_KINDS,
-            });
-          if (keep) tail.uses = uses;
-        },
-      },
+      usesClause(this.#ctx, tail),
       floorClause(this.#ctx, 3, floor),
     ];
     readClauses(this.#ctx, "room", clauses.map(inStrip));
@@ -3517,9 +3514,6 @@ class Parser {
     return child;
   }
 }
-
-/** Room use-kind keywords, for the strip-child `uses` clause. */
-const USE_SET: ReadonlySet<string> = new Set<string>(USE_KINDS);
 
 /** The largest `|datum|` a site writes (BW15.1): 10 km, every land elevation, within `MODEL_RANGE_MM`. */
 const SITE_DATUM_MAX_MM = 10_000_000;

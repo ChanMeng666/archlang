@@ -369,6 +369,20 @@ group("a flush `face` step through Plan JSON (RM9.928)", () => {
     expect(warned(planJsonToArch(beside(300, 150)))).toEqual([NO_FACE(2)]);
   });
 
+  it("writes no `arc` a point of `face` carries, and says so", () => {
+    const plain = read(() => {}).source;
+    expect(plain).toContain(" face ");
+    for (const arc of [{ radius: 3000 }, 5, { radius: 3000, dir: { toString: 0 } }]) {
+      const got = read((j) => {
+        Object.assign((j.walls[0] as unknown as { face: { points: object[] } }).face.points[1]!, { arc });
+      });
+      expect(got.source).toBe(plain);
+      expect(got.diagnostics.map((d) => [d.code, d.message.includes("/face/points/1/arc")])).toEqual([
+        ["W_JSON_UNKNOWN_KEY", true],
+      ]);
+    }
+  });
+
   it("refuses a malformed `face`", () => {
     for (const face of [
       7,

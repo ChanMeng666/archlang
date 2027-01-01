@@ -451,6 +451,10 @@ function changedFindings(report, raw, statements) {
     if (rows.length === 0) return null;
     return rows.reduce((x, y) => (y[1] - y[0] < x[1] - x[0] ? y : x))[3];
   };
+  // A plan without `level` blocks is the other's lowest storey, as `impact` compares them: that one has no number here.
+  const { before: was, after: now } = report.coverage?.elements ?? {};
+  const flat = was?.length === 1 && now?.length === 1 && (was[0] === null) !== (now[0] === null);
+  const storey = (level) => (flat && level === (was[0] ?? now[0]) ? null : (level ?? null));
   const texts = (draft, gone) => {
     const rows = combinedDiagnostics(raw[draft].compile, raw[draft].check.diagnostics)
       .filter((d) => !(keepsMoved && d.code === "W_KEEP_VIOLATED"))
@@ -465,7 +469,7 @@ function changedFindings(report, raw, statements) {
     }
     const out = new Map();
     for (const { d, object } of rows) {
-      const key = JSON.stringify([d.code ?? null, object, d.level ?? null]);
+      const key = JSON.stringify([d.code ?? null, object, storey(d.level)]);
       out.set(key, [...(out.get(key) ?? []), String(d.message)].sort());
     }
     return out;

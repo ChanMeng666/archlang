@@ -999,25 +999,15 @@ export function overlayOf(ir: ResolvedPlan): CirculationOverlay | null {
 }
 
 /**
- * Does a window's page facing sit on a declared TIE (`windowFacingPage`, `src/site.ts`)?
- * Either it sits on a corner of a rectangular room — equidistant from two perpendicular
- * edges, resolved N/S-first — or its host wall's tangent at the window is at 45°, where
- * the outward probe's `|oy| >= |ox|` is an equality.
+ * Does a window's page facing sit on a declared TIE (`normalFacing`, `src/site.ts`)? Its
+ * host wall's tangent at the window is at 45°, where `|y| >= |x|` of the outward normal is an
+ * equality. A window on a room's corner is no tie: it faces as its own wall does.
  */
 export function windowOnTie(obs: Observation, windowId: string): boolean {
   const ir = obs.ir;
   if (!ir) return false;
   const w = ir.elements.find((e): e is RWindow => e.kind === "window" && e.id === windowId);
   if (!w) return false;
-  const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
-  const corner = rooms.some(
-    (r) =>
-      !r.poly &&
-      !r.circle &&
-      [r.at.x, r.at.x + r.size.w].includes(w.at.x) &&
-      [r.at.y, r.at.y + r.size.h].includes(w.at.y),
-  );
-  if (corner) return true;
   const h = w.host;
   if (!h) return false;
   const arc = h.arc;

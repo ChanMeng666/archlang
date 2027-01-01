@@ -88,9 +88,9 @@ const REACH: Record<string, string> = {
     "  door at (3000,4000) width 1000 wall exterior hinge left swing in",
     '  furniture box at (3400,2900) size 600x500 label "X"',
   ),
-  // Two walls tie for nearest, for each of the three opening kinds.
+  // Two walls tie for nearest. The corpus reaches a door for review (RM9.915).
   ...Object.fromEntries(
-    ["door", "window", "opening"].map((kind) => [
+    ["window", "opening"].map((kind) => [
       `W_${kind.toUpperCase()}_OFF_WALL|maybe-incorrect`,
       plan(
         // Leave room for both jambs on either wall. A projection past the end has no edit.

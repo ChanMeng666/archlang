@@ -147,7 +147,7 @@ const REQUIRED: { [K in Statement["kind"]]?: readonly string[] } = {
   door: ["at|attach|between"],
   window: ["at|attach"],
   opening: ["at|attach|between"],
-  furniture: ["category", "at|against|againstEdge|place"],
+  furniture: ["category", "at|against|againstEdge|place|polygon"],
   dim: ["from", "to"],
   column: ["at", "size"],
   stair: ["at|pieces", "size|pieces"],
