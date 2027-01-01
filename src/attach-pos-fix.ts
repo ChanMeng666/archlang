@@ -25,12 +25,12 @@ import { meetingWalls, wallPoints, type RelationCtx } from "./opening-relation.j
 
 /** An internal resolver service. A read-only preview has no edit clients. */
 export interface PositionAdvice {
-  attachPosFix?: typeof attachPosFix;
+  attachPosFix?: typeof POSITION_ADVICE;
   measureOpening?: typeof import("./opening-measure.js").measureOpening;
 }
 
 /** What the fix for `E_ATTACH_POS_RANGE` needs to know of the opening and its wall. */
-export interface OutOfRange {
+interface OutOfRange {
   attach: OpeningAttach;
   wall: RWall;
   segs: readonly WallSegment[];
@@ -118,7 +118,7 @@ const SPOT_TRIES = 3;
  * between`). Where a leaf swings is not judged. Machine-applicable: the printed text is read back and
  * checked where it lands.
  */
-function rangeFix(
+export function attachPosFix(
   f: OutOfRange,
   others: readonly Standing[],
 ): { code: "E_ATTACH_POS_RANGE"; fixes: FixSuggestion[]; stands: Standing } | undefined {
@@ -182,4 +182,4 @@ function rangeFix(
 
 /** Both searches as the one service a resolution is handed: the fix for a position past the wall's end, and the
  *  last word on the edit for an opening off its wall. */
-export const attachPosFix = Object.assign(rangeFix, { stands });
+export const POSITION_ADVICE = Object.assign(attachPosFix, { stands });
