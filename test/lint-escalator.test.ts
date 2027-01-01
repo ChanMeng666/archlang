@@ -46,8 +46,11 @@ const drop = rise.replace("rise", "drop").replace("dir up", "dir down");
 const plain = "at (1500,1500)";
 const mirror = "at (1500,5500) mirror y";
 const turned = "at (2500,5500) rotate 180";
+const offset = (s: string) => s.replace("1500,", "1900,");
 
 it.each([
+  { dirs: "ddd", frames: [plain, offset(plain), offset(plain)], front: 1, target: 3, change: 2, match: 3 },
+  { dirs: "ddd", frames: [plain, offset(plain), offset(mirror)], front: 1, target: 3, change: 2, match: 3 },
   { dirs: "ddd", frames: [plain, plain, mirror], front: 1, target: 3, change: 2, match: 3 },
   { dirs: "ddd", frames: [mirror, mirror, plain], front: 1, target: 3, change: 2, match: 3 },
   { dirs: "uuu", frames: [turned, plain, plain], front: 3, target: 1, change: 2, match: 1 },
@@ -58,7 +61,7 @@ it.each([
     (frame, i) =>
       `level ${i + 1} { ${room}
       ${i + 1 === front ? door : ""}
-      ${i ? well : ""}
+      ${i ? (frame.startsWith("at (1900,") ? offset(well) : well) : ""}
       place ${dirs[i] === "d" ? "drop" : "rise"}() as a ${frame}
     }`,
   );
@@ -80,6 +83,112 @@ it.each([
   stops[change - 1] = stops[change - 1]!.replace(/place [^\n]+/, `place ${component} as a ${frame}`);
   expect(checked(plan())).toEqual([]);
   expect(describe(plan()).vertical?.reachable_levels).toEqual(stops.map((_, i) => i + 1));
+});
+
+const holesOn = (src: string) =>
+  checked(src)
+    .filter((d) => d.code === code)
+    .map((d) => d.level);
+
+it("credits the open side of a gallery ending over the upper landing", () => {
+  const gallery = "room at (0,0) size 4000x2500";
+  const plan = (floor: string) => pair(run("up"), run("up"), floor);
+  expect(holesOn(plan(gallery))).toEqual([]);
+  expect(holesOn(plan(`${gallery}\n    room at (0,3000) size 4000x4000`))).toEqual([]);
+  expect(holesOn(plan(`${gallery}\n    room at (0,2500) size 4000x4500`))).toEqual([3]);
+});
+
+const through = (middle: string, first = 3000, second = 3000) =>
+  pair(run("up"), `${run("up")}\n    ${well}`)
+    .replace("level 1 {", first ? `level 1 height ${first} {` : "level 1 {")
+    .replace("level 3 {", `level 2${second ? ` height ${second}` : ""} { ${middle} }\n  level 3 {`);
+
+it.each([
+  ["room at (0,0) size 4000x3000", []],
+  ["room at (0,3000) size 4000x4000", [2]],
+] as const)("checks the incline at the elevation of the mezzanine %s", (middle, expected) => {
+  const source = through(middle);
+  expect(holesOn(source)).toEqual(expected);
+  expect(holesOn(through(middle, 4500, 1500))).toEqual(expected.length ? [] : [2]);
+});
+
+it("combines a missing floor with a void, including a sloping room edge and a courtyard", () => {
+  const read = (floor: string, width: number) =>
+    holesOn(
+      pair(
+        run("up"),
+        `${run("up")}
+    void at (1500,1500) size ${width}x4000`,
+        floor,
+      ),
+    );
+  const diagonal = "room polygon (0,0) (4000,0) (4000,3500) (0,7500)";
+  const court = `wall exterior thickness 100 { (0,0) (4000,0) (4000,7000) (0,7000) close }
+    wall exterior thickness 100 { (2000,3000) (3000,3000) (3000,4000) (2000,4000) close }`;
+  // Both leave only x = 1500..2000 covered along the entire run.
+  for (const floor of [diagonal, court]) {
+    expect(read(floor, 499)).toEqual([]);
+    expect(read(floor, 498)).toEqual([3]);
+  }
+});
+
+it("locates the crossing from the low end after a mirror or quarter turn and pastes its opening", () => {
+  for (const dir of ["up", "down"]) {
+    for (const [frame, floor, hole] of [
+      [mirror, "room at (0,4000) size 4000x2000", well],
+      ["at (5500,1500) rotate 90", "room at (4000,0) size 2000x4000", "void at (1500,1500) size 4000x1000"],
+    ] as const) {
+      const entry =
+        frame === mirror
+          ? door.replace("(0,0) (4000,0)", "(0,6000) (4000,6000)").replace("at 2000", "at 3200")
+          : door.replace("(0,0) (4000,0)", "(6000,0) (6000,4000)").replace("at 2000", "at 3200");
+      const plan = (first: number, second: number) =>
+        through(`${floor}\n    ${entry}`, first, second)
+          .replace("level 3 {", `level 3 { ${door}\n    `)
+          .replace("level 1", `${rise.replace("dir up", `dir ${dir}`)}\n  level 1`)
+          .replaceAll(run("up"), `place rise() as a ${frame}`)
+          .replace(well, hole);
+      expect(holesOn(plan(2500, 7500))).toEqual([]);
+      const crossed = plan(7500, 2500);
+      const warnings = checked(crossed);
+      expect(warnings.map((d) => [d.code, d.level])).toEqual([[code, 2]]);
+      const opening = warnings[0]!.hints![0]!.split("`").find((s) => s.startsWith("void at "));
+      expect(opening).toBe(hole);
+      const fixed = crossed.replace(floor, `${floor}\n    ${opening}`);
+      expect(checked(fixed)).toEqual([]);
+    }
+  }
+});
+
+it("requires floor all along the run through a storey without written heights", () => {
+  for (const partial of ["room at (0,0) size 4000x3000", "room at (0,3000) size 4000x4000"]) {
+    expect(holesOn(through(partial, 0, 0))).toEqual([]);
+  }
+  expect(holesOn(through(room, 0, 0))).toEqual([2]);
+});
+
+it("distinguishes an opening at the foot from one at the crossing", () => {
+  const low = "void at (1500,5400) size 1000x500";
+  expect(holesOn(through(`${room}\n    ${low}`))).toEqual([2]);
+  expect(holesOn(through(`${room}\n    ${low.replace("5400", "3200")}`))).toEqual([]);
+  expect(holesOn(pair(run("up"), `${run("up")}\n    ${low}`))).toEqual([]);
+});
+
+it("keeps a finding for every expanded stop under the room", () => {
+  const stops = "for i in 0..1000 { escalator at (0,0) size 100x400 dir up }";
+  const source = `plan "Hall" {
+    level 1 { ${stops} }
+    level 2 { room at (-200,-200) size 800x1000 label ""
+      ${stops} }
+  }`;
+  expect(holesOn(source)).toEqual(Array(1000).fill(2));
+});
+
+it("requires both possible runs to be covered between down and up stops", () => {
+  for (const opening of [well, offset(well)]) {
+    expect(holesOn(pair(run("down"), `${offset(run("up"))}\n    ${opening}`))).toEqual([]);
+  }
+  expect(holesOn(pair(run("down"), offset(run("up"))))).toEqual([3]);
 });
 
 it("reads openings across the run, including pieces, landings and the width boundary", () => {

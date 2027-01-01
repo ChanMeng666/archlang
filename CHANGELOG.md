@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: Code PRs from this repository's `integration/` branches now run the full
   platform matrix. When that run proves the merged tree, `main` skips the duplicate work.
 - `W_STAIR_NO_VOID` now warns when a floor covers an escalator without an opening across the run.
+  Existing plans can gain a warning and fail `lint --strict`. You can now put
+  `expect W_STAIR_NO_VOID` with a reason on the `escalator` that receives the warning.
   The `W_NO_ENTRANCE` hint for an escalator tells you which stops to align when changing direction,
   including a mirrored or rotated component.
 

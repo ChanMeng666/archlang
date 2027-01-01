@@ -50,7 +50,8 @@ export interface LintWork {
   /**
    * `W_STAIR_NO_VOID`: per flight arriving on a storey, one test per void piece, and one per element
    * and wall per open interval of its head band, plus both sides of each ring edge read for floor. A climb past the storey is
-   * counted the same, where it crosses the floor (card RM9.608).
+   * counted the same, where it crosses the floor (card RM9.608). An escalator with an unknown crossing
+   * also pays for the cuts across the run and the floor sections between them.
    */
   stairVoidTests: number;
   /**
