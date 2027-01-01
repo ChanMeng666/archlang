@@ -39,13 +39,13 @@ import {
 import { cross2, dot2, lineCircleParams, lineLineParams, subArc } from "../geometry/intersect.js";
 import { type Edge, loopWinding } from "../geometry/band.js";
 import { crossPoints } from "../geometry/joinery.js";
-import { roomEdges } from "../geometry/room-ring.js";
 import type { RoomBox } from "./rooms.js";
 import { edgeRoomPoints, edgeRoomProbes } from "../vertical.js";
 import {
   DEFAULT_TOL,
   doorConnections,
   EXTERIOR_NODE,
+  floorEdges,
   pointInRoomBox,
   roomRing,
   roomsAtPoint,
@@ -240,8 +240,6 @@ export function faceArc(arc: Arc, at: Point, from: number, to: number, side: "mi
   const inward = (side === "plus") === arc.sweep > 0;
   return arcOffset(span, inward ? -dist : dist);
 }
-
-const floorEdges = (box: RoomBox) => box.edges ?? roomEdges({ at: box, size: box, poly: box.poly });
 
 const edgeDistance = (p: Point, e: Edge) =>
   e.t === "line" ? distPointToSegment(p, e.a, e.b) : distPointToArc(p, e.arc);

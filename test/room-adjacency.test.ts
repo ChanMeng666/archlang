@@ -60,9 +60,19 @@ it("keeps a shared subarc even when the rooms have no matching chord", () => {
   check(pair("circle at (0,0) radius 4802", cap), false, 199);
 });
 
+it("separates adjoining sweeps and keeps a run across the angle seam", () => {
+  const quarter = "polygon (0,-5000) arc (5000,0) radius 5000 cw (0,0)";
+  check(pair(quarter, "polygon (5000,0) arc (0,5000) radius 5000 cw (6000,6000) (6000,0)"), false);
+  const west = "polygon (-3000,4000) arc (-3000,-4000) radius 5000 cw (0,0)";
+  check(pair(west, "polygon (-3000,-4000) arc (-5000,0) radius 5000 ccw (-6000,0) (-6000,-4000)"), true, 0);
+  check(pair(quarter, "at (0,0) size 5000x3000"), true, 0);
+});
+
 it("distinguishes a corner from a short run at the partition tolerance", () => {
   const rect = "at (0,0) size 4000x4000";
   check(pair(rect, "at (4000,4000) size 3000x3000"), false);
+  check(pair("at (0,0.3) size 4000x4000.3", "at (4000,4000.6) size 3000x3000"), false);
+  check(pair(rect, "at (4000,3999.9999999) size 3000x3000"), true);
   const poly = "polygon (0,0) (4000,0) (4000,2000) (4000,4000) (0,4000)";
   const next = (y: number) => `polygon (4200,${y}) (8000,4000) (8000,8000) (4200,8000)`;
   check(pair(poly, next(3999.9999999999995)), false);
