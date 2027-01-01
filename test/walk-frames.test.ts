@@ -190,3 +190,29 @@ group("300 furnished plans, both spellings in all eight frames", () => {
     30_000,
   );
 });
+
+it("an L says of its door what the rectangle says, its corner cut off far from any piece", () => {
+  let compared = 0;
+  let warned = 0;
+  for (let i = 0; i < 60; i++) {
+    const plan = furnished(5000 + i, 10);
+    const [a, b] = plan.rooms as [Drawn["rooms"][number], Drawn["rooms"][number]];
+    const [x, y] = [b.x + b.w, b.h];
+    if (plan.pieces.some((f) => f.x + f.w > x - 1000 && f.y + f.h > y - 1000)) continue;
+    const bite = [
+      { x: b.x, y: 0 },
+      { x, y: 0 },
+      { x, y: y - 200 },
+      { x: x - 200, y: y - 200 },
+      { x: x - 200, y },
+      { x: b.x, y },
+    ];
+    const frame = FRAMES[i % FRAMES.length]!;
+    const said = verdict(written(plan, frame));
+    expect(verdict(written({ ...plan, rooms: [a, { ...b, bite }] }, frame))).toEqual(said);
+    compared++;
+    if (said.length > 0) warned++;
+  }
+  expect(compared).toBeGreaterThan(25);
+  expect(warned).toBeGreaterThan(8);
+}, 30_000);
