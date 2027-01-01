@@ -608,6 +608,14 @@ npm run -s cli -- describe docs/lessons/entry-route/blocked.arch --json \
 | [`camera-only.arch`](lessons/entry-route/camera-only.arch) | In the playground’s 3D preview, **Walk** mode lets you jump the camera to Bedroom via **Go to a room**. The walk stops between `entry` and `hall` because `pass` is a window. From `hall` you can still walk to `bed`. |
 | [`clear.arch`](lessons/entry-route/clear.arch) | The only route reaches `bed` through the 960 mm door `direct`, with 900 mm clear. The walk meets the target exactly (0 mm spare). |
 
+To read each door by itself, run
+[`tools/door-widths`](https://github.com/ChanMeng666/archlang/tree/main/tools/door-widths) on any of
+these plans. Each doorway gets its drawn width, its leaves and the one deduction behind
+`estimatedClearWidth`, apart from the narrowest doorway on the route. That estimate is not a
+measurement. A 1049 mm door reads 989 mm whatever its stop and handle leave open. The script takes
+a section of the real door, with its opening angle and the two surfaces measured, and lists
+the width at the stop and at the handle as unknown without one.
+
 Use [egress](#egress--the-doors-between-each-room-and-the-outside) to cross-check the
 drawn connections. In `alternate.arch`, follow `bed`'s `shortest_route` into `steps`
 and look up its `via` in `nodes`. It goes out through `direct`. The first compulsory
