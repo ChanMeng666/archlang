@@ -100,7 +100,7 @@ function pairHint(primary: string, code: string, there: readonly Unit[] = []): s
   return `Put the prefix on "${echoName(primary)}", the element that receives this pair's warning.`;
 }
 
-/** The rules' primary id, unique after expansion on its own storey. A stair passing
+/** The rules' primary id, unique after expansion on its own storey. A flight passing
  * through a floor is owned by the flight on the storey it climbs from. */
 export function checkExpectations(
   ir: ResolvedPlan,
@@ -206,7 +206,7 @@ export function checkExpectations(
       for (const [code, floors] of pending) if (needed(code)) floors.clear();
       break;
     }
-    // Only a passing stair can be reported on a different floor from its owner.
+    // Only a passing flight can be reported on a different floor from its owner.
     const checksFor = (level?: number) =>
       checks.filter((rule) =>
         rule.codes.some((code) => (code === "W_STAIR_NO_VOID" ? pending.has(code) : pending.get(code)?.has(level))),

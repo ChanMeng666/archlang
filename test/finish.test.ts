@@ -608,8 +608,7 @@ suite("finish — the title it writes fits its row: no W_TITLE_OVERFLOW from fin
   it("a cut keeps whole a mark after its base, ZWJ sequences, skin tones, variation selectors, tag flags and flag pairs (SR4b.7)", () => {
     // Each name puts one of those sequences where a code-point cut would split it; the value
     // keeps the sequence whole or leaves it out. Widths count UTF-16 units, so the padding is
-    // measured from `most`, the row's own count. (Not kept whole, by design: conjoining Hangul
-    // jamo, virama conjuncts, prepended marks, CR LF: `graphemeBoundaries`, `src/finish.ts`.)
+    // measured from `most`, the row's own count.
     const y = (n: number): string => "y".repeat(n);
     const cases: Array<[string, string]> = [
       // the card's: `Cafe` + U+0301, where the cut would keep the `e` and drop its accent

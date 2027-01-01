@@ -2283,12 +2283,13 @@ dimensioned by its `R` leader alone. Every other side ends at the room's true ex
 included (an apse's round end, a stadium's two, a half disc's curved side), as does each side of
 an axis whose written vertices all lie on one line (a half disc on its diameter, a lens).
 
-**What reads the ring as a fine polygon.** Grids, adjacency, containment and overlap read the
+**What reads the ring as a fine polygon.** Grids, containment and overlap read the
 arc as chords at the absolute angles k · 7.5° about its centre (the angles of a `room circle`'s
-48-gon), between its exact ends, so two rooms either side of one curve share its vertices. The
-net area, the label pin and `W_ROOM_NOT_ENCLOSED` read the true curve. `W_BOUNDARY_NO_WALL` does
-not judge a curve two rooms share, as it does not judge a `room circle`'s: only their straight
-edges share a run. The chords stand at most 100 mm off the curve, the slack a room's containment
+48-gon), between its exact ends, so two rooms either side of one curve share its vertices.
+Room adjacency compares the arcs themselves. They must share a length of boundary within
+tolerance. A common endpoint alone does not count. Net area, the label pin and
+`W_ROOM_NOT_ENCLOSED` also read the true curve. `W_BOUNDARY_NO_WALL` checks only straight
+edges for a shared run. The chords stand at most 100 mm off the curve, the slack a room's containment
 allows: R ≤ 46,705 mm (100 / (1 − cos 3.75°)) for an arc of 7.5° or more. An arc past it is
 [`E_ROOM_ARC_SAG`](error-codes.md): write the curve as straight edges, or with a smaller radius.
 
@@ -3571,6 +3572,10 @@ flights and landings in the same order, at the same `width`. Change one piece on
 flight that a `place` mirrors on one storey only, so its two stops disagree on which end is up.
 On a one-way escalator, the two stops of the last leg must also agree on the high end. These are the
 top two stops for `dir up` and the bottom two for `dir down`. An intermediate flight can turn back.
+If you change an escalator's `dir` to reach another storey, match the two stops of the flight
+in position and orientation. For the same local drawing, use the same `at`, `rotate` and `mirror`
+on each `place`. Draw a `void` across the incline on the storey above
+([`W_STAIR_NO_VOID`](error-codes.md#w_stair_no_void)).
 A straight flight over or under a block always raises this warning. If it is two stairs, give them two ids.
 Where a block climbs on from a storey you arrive at the head of its last flight and board the foot
 of its first, and those two ends can stand in two rooms.
@@ -4903,9 +4908,14 @@ every wrapped line. Notes past 200 lines of 57 characters are refused with `E_DR
 about 35 Chinese characters, but that limit counts them like letters, so such notes can draw more lines.
 A line break keeps a letter with its marks and a joined emoji together. The fixed set covers
 common accents, Hebrew points, Arabic, Thai and Devanagari vowel marks, kana voicing marks,
-Hangul syllables, flags and common emoji joined with skin tones or a zero-width joiner.
-It handles up to four trailing marks and seven emoji joins per cluster. Other scripts,
-conjuncts and longer sequences can still break.
+Hangul syllables, flags made from two regional indicators, the flags of England, Scotland and
+Wales, and common emoji joined with skin tones or a zero-width joiner.
+It also keeps common Devanagari conjuncts such as क्ष together. It handles up to four trailing marks
+and seven emoji joins per cluster. Other scripts and longer sequences can still break.
+
+The same boundaries apply when a schedule or legend shortens a name, `finish` shortens a project
+title or `--combine-levels` shortens a storey title. The length suggested by `W_TITLE_OVERFLOW`
+counts UTF-16 units up to a complete character. This does not add glyphs to the embedded PDF fonts.
 
 **`legend`** draws a legend derived closed-form from the drawing. It lists the conventions
 a reader cannot read off the plan unaided:
