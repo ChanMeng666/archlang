@@ -1,20 +1,24 @@
 /**
  * The edits that put an opening on a wall, held to what stands in the way besides `keepOuts` (RM9.704): a wall
  * whose end stands against the run on its cap, a curve that passes it part-way along (`./wall-bodies.ts`), and a
- * column in front of a door or doorway.
+ * column in front of a door or doorway. Where another wall meets the host between its ends, a position past the
+ * wall's end is moved to one of several rooms, which a person confirms.
  *
  * It is marked free of side effects, so a page whose chunk only names this file's importers leaves it out.
  *
- * Every compile but the playground page's first has these. The page loads them with `lint`, which its editor
- * waits for: until then it shows no edit, and takes `EDIT_ADVICE` (`./publish-fixes.ts`), which leaves all to review.
+ * Every compile has these but the playground page's own outside its editor, which takes `EDIT_ADVICE`
+ * (`./publish-fixes.ts`): it leaves every place to review. The page offers no edit there, and the prompt it copies for
+ * an assistant carries the catalogue's advice, never an edit. The editor's compile loads these with `lint`.
  */
 
-import { pointAt } from "./algebra/coordinates.js";
+import { distanceBetween, pointAt } from "./algebra/coordinates.js";
 import type { Point } from "./ast.js";
 import { attachPosFix, type Doorway, type PositionFix, UNCHECKED, type WallChecks } from "./attach-pos-fix.js";
 import { DIAGNOSTIC_STEPS, tryChargeAdvice } from "./expr.js";
 import { distPointToWallSegment, segmentDirAt, segmentsOfWall, type WallSegment } from "./geometry.js";
+import { arcSteps, arcTessellate } from "./geometry/arc.js";
 import { wallEndFaces } from "./geometry/free-ends.js";
+import { cross2, sub2 } from "./geometry/intersect.js";
 import { convexMeet, rectRing } from "./geometry/polygon.js";
 import { alongHost, clearAt, type Stretch } from "./host-spot.js";
 import type { RWall } from "./ir.js";
@@ -91,7 +95,50 @@ function isCapped(
   return capped;
 }
 
+/** How far a door's leaf comes out of the wall, at its most (`./elements/door-panels.ts`): a hinged leaf its width, a
+ *  folded one its half, a garage door's panel as deep as it is drawn with no `lift`. A panel that slides stays by the wall. */
+function reachOf(o: Doorway): number {
+  if (!o.doorKind || o.doorKind === "double") return activeLeafWidth(o);
+  if (o.doorKind === "bifold") return o.width / 2;
+  return o.doorKind === "garage" ? Math.min(o.width / 2, 1200) : 0;
+}
+
+/** A wall segment's centreline as straight pieces. */
+const pieces = (s: WallSegment): readonly Point[] => (s.arc ? arcTessellate(s.arc) : [s.a, s.b]);
+
+/** Where `s` meets `host`: an end of it that stands against the host, or a crossing of the centrelines. */
+function contacts(s: WallSegment, host: WallSegment, line: readonly Point[], reach: number): Point[] {
+  const met = [s.a, s.b].filter((p) => distPointToWallSegment(p, host) <= reach);
+  const other = pieces(s);
+  for (let i = 1; i < line.length; i++)
+    for (let j = 1; j < other.length; j++) {
+      const [p, q, o] = [line[i - 1]!, line[i]!, other[j - 1]!];
+      const [d, e] = [sub2(q, p), sub2(other[j]!, o)];
+      const den = cross2(d, e);
+      if (den === 0) continue;
+      const [t, u] = [cross2(sub2(o, p), e) / den, cross2(sub2(o, p), d) / den];
+      if (t >= 0 && t <= 1 && u >= 0 && u <= 1) met.push(pointAt(p.x + d.x * t, p.y + d.y * t));
+    }
+  return met;
+}
+
 const CHECKS: WallChecks = {
+  choice(wall, segs, all) {
+    const others = all.filter((s) => s.wallId !== wall.id && s.thickness > 0);
+    const count = (of: readonly WallSegment[]) => of.reduce((n, s) => n + (s.arc ? arcSteps(s.arc) : 1), 0);
+    if (!pay(8 * count(segs) * count(others))) return UNCHECKED;
+    // A wall that returns to its start has no end: what meets it there meets it between rooms too.
+    const [a, b] = [segs[0]!.a, segs.at(-1)!.b];
+    const ends = distanceBetween(a, b) <= MEET_TOL_MM ? [] : [a, b];
+    const meets = segs.some((host) => {
+      const line = pieces(host);
+      return others.some((s) => {
+        const reach = (host.thickness + s.thickness) / 2 + MEET_TOL_MM;
+        return contacts(s, host, line, reach).some((p) => ends.every((e) => distanceBetween(p, e) > reach));
+      });
+    });
+    return meets ? ". Another wall meets this one, so check that it is in the right room" : "";
+  },
   bodies(host, all, walls, flush = false) {
     const group = groupOf(walls, all);
     if (!group) return null;
@@ -129,13 +176,11 @@ const CHECKS: WallChecks = {
   },
   // A column a placed component draws is not in the group, and is not seen.
   front(o, at, run, entries) {
-    if (o.kind === "window" || o.doorKind === "garage") return "";
+    if (o.kind === "window") return "";
     const d = segmentDirAt(run, at);
     const corner = (x: number, y: number): Point => pointAt(at.x + d.x * x - d.y * y, at.y + d.y * x + d.x * y);
     const w = o.width / 2;
-    // A hinged leaf swings as far out as it is wide. Nothing else leaves the wall.
-    const swings = o.kind === "door" && (!o.doorKind || o.doorKind === "double");
-    const deep = Math.max(DOORWAY_LANDING_MM, swings ? activeLeafWidth(o) : 0) + run.thickness / 2;
+    const deep = Math.max(DOORWAY_LANDING_MM, o.kind === "door" ? reachOf(o) : 0) + run.thickness / 2;
     const landing = [corner(-w, -deep), corner(w, -deep), corner(w, deep), corner(-w, deep)];
     if (!pay(entries.length)) return UNCHECKED;
     const columns = entries.flatMap(({ resolved: e }) => (e?.kind === "column" ? [e] : []));

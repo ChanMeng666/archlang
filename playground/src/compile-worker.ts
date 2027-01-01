@@ -63,7 +63,7 @@ type Lint = typeof import("./lint-core.js").lint;
 const LINT_KEY = "__archlangLint";
 /** Where it publishes what checks an edit's place (its `ADVICE_KEY`), before `lint` is taken from it. */
 const ADVICE_KEY = "__archlangAdvice";
-/** The edits' advice for a request: the editor's checks each place on a wall; any other drawing offers no edit. */
+/** The edits' advice for a request: the editor's checks each place on a wall. Any other request's leaves each to review. */
 const adviceFor = (req: Pick<CompileRequest, "lintProfile">): typeof EDIT_ADVICE =>
   (req.lintProfile !== null &&
     ((globalThis as Record<string, unknown>)[ADVICE_KEY] as typeof EDIT_ADVICE | undefined)) ||

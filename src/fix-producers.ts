@@ -315,7 +315,7 @@ function offWallTargets(walls: readonly RWall[], at: Point, ref?: string) {
 
 /** A redundant vertex is no free end. Keep the original segment for walking
  * printed positions and extend only the straight run used to test clearance. */
-function continuousHost(host: WallSegment, segs: readonly WallSegment[], closed: boolean): WallSegment {
+export function continuousHost(host: WallSegment, segs: readonly WallSegment[], closed: boolean): WallSegment {
   if (host.arc) return host;
   const d = sub(host.b, host.a);
   const end = (dir: 1 | -1) => {

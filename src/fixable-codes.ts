@@ -151,8 +151,8 @@ export const FIX_PRODUCERS: readonly FixProducer[] = [
     applicability: [MA, MI],
     codes: { E_ATTACH_POS_RANGE: "attach-pos-range" },
     when: {
-      [MA]: "no column of the plan stands in front of the new place",
-      [MI]: "a column stands in front of the new place",
+      [MA]: "no other wall meets the host between its ends and no column stands in front",
+      [MI]: "another wall meets the host between its ends or a column stands in front",
     },
   },
   {
