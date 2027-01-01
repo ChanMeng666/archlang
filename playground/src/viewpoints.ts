@@ -2,7 +2,7 @@
  * Treat both as untrusted. Only known fields and bounded coordinates reach the camera. */
 import type { Daylight, ViewState } from "@chanmeng666/archlang-3d/browser";
 import type { Vec3, WalkPose } from "@chanmeng666/archlang-3d";
-import { clusterCut } from "./text-cuts.js";
+import { clusterCut } from "archlang/text-cuts";
 
 export interface Shot {
   view: ViewState;

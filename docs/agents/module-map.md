@@ -614,6 +614,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `terrain-diagnostics.ts` | Storey datum advice and the diagnostic filter shared by compile and analysis. These apply even without a survey. The triangle checks and ground readings load with the site reader in the playground (RM9.662). The step meter pays for the… | charges the step meter |
 | `terrain-numbers.ts` | Exact arithmetic shared by the site reader and the height facts. | none |
 | `terrain.ts` | The checks of a site's `terrain { tri … }` (BW15.2, design `docs/plans/product-roadmap/design/terrain-and-retaining.md` § 3.1): the author's triangles are taken as written, never re-triangulated, snapped or rounded, and refused when they… | charges the step meter |
+| `text-cuts.ts` | Where the playground and its short-link Worker may cut a name (card RM9.900): the compiler's own {@link clusterCut}, with the prefix that counts code points, as those places count. `tsup.config.ts` builds it as a file of its own… | none |
 | `text-layout.ts` | Line breaking for a drawn name, and where each line of a multi-line text is drawn. | none |
 | `text-metrics.ts` | The closed-form text widths in the tree: {@link textWidth}, the one shared estimate, and {@link inkWidth}, from the advances of the two faces a label is drawn in, for a test a label stands right up against. | none |
 | `text-safe.ts` | Output-text safety — the single place a string that came from user source is made safe to embed in a **container format**. | none |

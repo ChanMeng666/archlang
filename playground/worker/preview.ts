@@ -9,7 +9,7 @@
  * bundled `.wasm` module; a test hands it the same package over the file on disk.
  */
 
-import { cutPoints } from "../src/text-cuts.js";
+import { cutPoints } from "archlang/text-cuts";
 
 /** The card's size: the Open Graph "large image" shape. */
 export const PREVIEW_WIDTH = 1200;

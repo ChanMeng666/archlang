@@ -1304,6 +1304,9 @@ function renderFailed(req: CompileRequest, err: unknown) {
     );
     checks?.unchecked("compiler");
     edit?.compileFailed();
+    // The 3D tab cannot mark a plan as the last good one, as the drawing can: it says what is missing (RM9.898).
+    if (missingOpening !== undefined && in3d())
+      void preview3d?.then((p) => p?.failed(missingOpening, previewLevel(), jobs!.OPENING_FAILED.message));
   }
   // The drawing that stays may still have been owed its facts, which a newer request ends.
   if (analysis && !analysis.whole && req.seq === renderSeq) {

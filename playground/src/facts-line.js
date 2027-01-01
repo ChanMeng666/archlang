@@ -6,10 +6,11 @@
  *
  * Plain JavaScript so that `scripts/gen-static.mjs`, which writes the default plan's facts line
  * into the served page from Node with no TypeScript loader (card MP5), and the app (facts-strip.ts)
- * say it with this one rule.
+ * say it with this one rule. It imports nothing: each hands in the compiler's rule for cutting a name
+ * ({@link Cuts}), which the app reads through a bundler alias and that script from the built file.
  */
 
-import { clusterCut, cutPoints } from "./text-cuts.js";
+/** @typedef {typeof import("archlang/text-cuts")} Cuts */
 
 /**
  * An area with its convention: net when describe() has it, else centreline.
@@ -99,9 +100,10 @@ const LABEL_READ = 256;
  * and U+2069), so it keeps its place in the list.
  *
  * @param {string | undefined} label
+ * @param {Cuts} cuts
  * @returns {string}
  */
-function shortName(label) {
+function shortName(label, { clusterCut, cutPoints }) {
   if (!label) return "";
   const clean = label
     .slice(0, clusterCut(label, LABEL_READ))
@@ -127,9 +129,10 @@ function shortName(label) {
  * @param {string} source
  * @param {readonly Storey[]} storeys
  * @param {number | null | "all"} level
+ * @param {Cuts} cuts
  * @returns {{parts: [string, string, string, string, string], area: string}}
  */
-export function factsParts(source, storeys, level) {
+export function factsParts(source, storeys, level, cuts) {
   let rooms = 0;
   let other = 0;
   let centre = 0;
@@ -151,7 +154,7 @@ export function factsParts(source, storeys, level) {
       if (!uses.length || !uses.every((use) => kindWords.has(use))) continue;
       other++;
       const own = [...new Set(uses.map((use) => /** @type {string} */ (kindWords.get(use))))];
-      const called = shortName(label);
+      const called = shortName(label, cuts);
       const name = called || own.join(" and ");
       if (names.has(name) || names.size < NAMES) names.set(name, (names.get(name) ?? 0) + 1);
       else {
@@ -185,23 +188,4 @@ export function factsParts(source, storeys, level) {
   const detail = ` · total floor area ${area}${storey && ` · ${storey}`}`;
   const why = other ? ` · ${whyText(said, kinds, all)}` : "";
   return { parts: [prefix, count, nameText, detail, why], area: storey ? `${storey}: ${area}` : area };
-}
-
-/**
- * A single storey, named when the drawing has level blocks.
- * @param {string} source
- * @param {Storey} summary
- * @param {number | null} level
- */
-export function factsLine(source, summary, level) {
-  return factsParts(source, [summary], level).parts.join("");
-}
-
-/**
- * The 3D preview's combined view. The top-level totals describe only the lowest storey.
- * @param {string} source
- * @param {readonly Storey[]} levels
- */
-export function factsLineAll(source, levels) {
-  return factsParts(source, levels, "all").parts.join("");
 }

@@ -12,8 +12,9 @@ export default defineConfig({
   // runs the suite without `npm run build`) and never see a stale artifact.
   resolve: {
     alias: {
-      // The playground's rule for cutting a name, by the path its door spells (playground/src/text-cuts.js).
-      "../../dist/text-cuts.js": resolve(__dirname, "src/text-cuts.ts"),
+      // The compiler's rule for cutting a name (dist/text-cuts.js in the playground's build), likewise before the
+      // bare name (card RM9.900).
+      "archlang/text-cuts": resolve(__dirname, "src/text-cuts.ts"),
       // The browser-safe share-link subpath, BEFORE the bare name (an alias also matches `name/…`).
       "archlang/share": resolve(__dirname, "src/share.ts"),
       // The diagnostic catalogue the edit-mode diagnostics panel reads (dist/error-catalog.js in

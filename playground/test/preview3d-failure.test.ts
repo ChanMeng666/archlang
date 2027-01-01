@@ -34,7 +34,8 @@ vi.mock("../src/plan3d.js", async (original) => {
 vi.stubGlobal("window", new JSDOM().window);
 const { mountPreview3d } = await import("../src/preview3d.js");
 
-const plan = (name: string) => `plan "${name}" { room id=a at (0,0) size 4000x3000 label "A" walls from rooms exterior 200 partition 100 }`;
+const plan = (name: string) =>
+  `plan "${name}" { room id=a at (0,0) size 4000x3000 label "A" walls from rooms exterior 200 partition 100 }`;
 const A = plan("Before");
 const B = plan("After");
 
@@ -42,7 +43,9 @@ let host: HTMLElement;
 beforeEach(() => {
   stub.offline = false;
   stub.disposed = 0;
-  const { window } = new JSDOM("<!doctype html><body><div class=pane><div id=p></div></div></body>", { url: "https://example.test/" });
+  const { window } = new JSDOM("<!doctype html><body><div class=pane><div id=p></div></div></body>", {
+    url: "https://example.test/",
+  });
   vi.stubGlobal("window", window);
   for (const key of ["document", "HTMLElement", "HTMLCanvasElement", "Node", "Option", "localStorage", "location"])
     vi.stubGlobal(key, (window as unknown as Record<string, unknown>)[key]);

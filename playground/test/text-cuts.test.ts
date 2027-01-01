@@ -2,7 +2,7 @@
 import { describe } from "archlang";
 import { describe as suite, expect, it } from "vitest";
 import { CUT_GLYPHS, cutRows } from "../../test/tables/cut-glyphs.js";
-import { factsLine } from "../src/facts-line.js";
+import { factsLine } from "../src/room-facts.js";
 import { type Bookmark, readBookmarks } from "../src/viewpoints.js";
 import { previewSvg } from "../worker/preview.js";
 import { planTitle, TITLE_MAX } from "../worker/share-core.js";

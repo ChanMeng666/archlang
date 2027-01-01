@@ -18,7 +18,7 @@ import {
   type PayloadFault,
   SOURCE_CAP_BYTES,
 } from "archlang/share";
-import { cutPoints } from "../src/text-cuts.js";
+import { cutPoints } from "archlang/text-cuts";
 
 export {
   inflateCapped,

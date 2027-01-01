@@ -20,11 +20,6 @@ const CORE_SHARE =
 export const ALLOW: readonly Seam[] = [
   // playground
   {
-    file: "playground/src/text-cuts.js",
-    specifier: "../../dist/text-cuts.js",
-    why: "the compiler's rule for cutting a name, in a built file of its own with no export (RM9.900); by path, since gen-static.mjs runs the facts line in plain Node, where no alias resolves",
-  },
-  {
     file: "playground/src/glb-export.ts",
     specifier: "../../packages/archlang-3d/src/glb/write.js",
     why: "writeGlb is exported only from archlang-3d's Node entry, but the writer is browser-agnostic; read from source",
@@ -145,6 +140,16 @@ export const ALLOW: readonly Seam[] = [
     why: "the describe door reads describeWithoutClearHeights from its build entry (dist/describe-path.js), which dist/index.js does not export, so the embed page loads none of describe() (card RM9.285); listed before the bare name (prefix match)",
   },
   {
+    file: "playground/tsconfig.json",
+    specifier: "paths archlang/text-cuts",
+    why: "types for the rule that cuts a name come from src/: the build emits no declaration for dist/text-cuts.js (RM9.900)",
+  },
+  {
+    file: "playground/vite.config.js",
+    specifier: "alias archlang/text-cuts",
+    why: "the facts line cuts a name by the compiler's rule from its own built file with no export (dist/text-cuts.js), so a visit loads no compiler for it (RM9.900); listed before the bare name (prefix match)",
+  },
+  {
     file: "playground/vite.config.js",
     specifier: "alias archlang/pdf-path",
     why: "Download PDF reads toPdf from its build entry (dist/pdf-path.js), so the exporter is a chunk of its own that only a PDF download loads (backlog U.18); listed before the bare name (prefix match)",
@@ -173,6 +178,11 @@ export const ALLOW: readonly Seam[] = [
     file: "playground/wrangler.jsonc",
     specifier: "alias archlang/share",
     why: "the short-link Worker reads its caps and inflater from the core's ./share export, the built dist/share.js",
+  },
+  {
+    file: "playground/wrangler.jsonc",
+    specifier: "alias archlang/text-cuts",
+    why: "the short-link Worker cuts a shared plan's title by the compiler's rule, the built dist/text-cuts.js (RM9.900)",
   },
   // docs-site
   {
@@ -428,8 +438,8 @@ export const ALLOW: readonly Seam[] = [
   },
   {
     file: "vitest.config.ts",
-    specifier: "alias ../../dist/text-cuts.js",
-    why: "the playground's door to the cut rule names the built file; to src/text-cuts.ts, so its tests need no build (RM9.900)",
+    specifier: "alias archlang/text-cuts",
+    why: "the playground imports the rule that cuts a name by this; to src/text-cuts.ts, listed before the bare name (prefix match) (RM9.900)",
   },
   {
     file: "vitest.config.ts",

@@ -44,6 +44,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   but lies wholly past the end of a straight wall where another wall meets it. A distant
   opening can receive this warning in addition to the compiler's `W_*_OFF_WALL` warning.
   Compilation is unchanged.
+- The title of a shared plan, the caption of its preview card, the facts line, saved 3D views and
+  the names that MCP errors quote are also shortened between whole letters. An emoji, a flag or a
+  letter with marks at the cut is kept or dropped whole. Latin and Chinese names are cut where
+  they were.
+- When part of a drawing does not load, the playground's 3D tab no longer keeps showing the plan
+  from before. It says what did not load, and draws again once a plan can be drawn.
 
 ## [1.88.0] - 2027-01-01
 
