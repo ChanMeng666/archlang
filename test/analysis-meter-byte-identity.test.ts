@@ -220,7 +220,8 @@ const PINNED: [string, string][] = WHOLE.rows([
   // RM1.5b: a printed negative half rounds away from zero (was 4adea4f5)
   ["circles-20", "9421ae0cabfddf3228952b18a4dd902b6cb572fc222547d15d8d5e868cd98423"],
   // RM1.5b: a printed negative half rounds away from zero (was d4ee4cd4)
-  ["circles-60", "d5ce1ac5e21ca95d25d34afb711ee83919f30ee42fd9ccae335493e06048eeac"],
+  // RM9.831 counts shared boundary runs within tolerance instead of parallel circle chords (was d5ce1ac5).
+  ["circles-60", "12e73dc0f5cc31c7193cd42a2dd9c022a78c8bc6ae0dc3ab92a0a9c817d572d7"],
   // RM1.5b: a printed negative half rounds away from zero (was 351b4b3e)
   ["rows-10", "bf13d12a55826552b49ab346d256b5b0cdf99ab6e9a055dfec00aeaef02439d5"],
   // RM1.5b: a printed negative half rounds away from zero (was ba309372)

@@ -7,6 +7,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Behaviour change.** `lint` and design brief checks now use measured floor
+  areas for rectangles, polygons, curved rooms and rooms found from walls.
+  A room or total that rounds to a minimum or maximum can still miss it.
+  Exact equality passes. A `900x1220` mm room with `uses wc` used to pass
+  at the rounded 1.10 m². It measures 1.098 m², below the 1.1 m² minimum,
+  so `lint` now reports `W_ROOM_TOO_SMALL`. With this unexpected warning,
+  `--strict` exits with status 2.
+- A brief's area check names the room when it quotes a measurement hidden by
+  rounding. When a printed net total hides a measured excess, `scope`
+  includes `net_total.measured_m2` alongside it.
+- Shortened schedule and legend entries, project and storey titles, and the length suggested by
+  `W_TITLE_OVERFLOW` now keep common marked letters and joined emoji together. The same boundaries
+  apply to quoted element labels, Plan JSON keys and values, unknown lint profiles and unknown
+  codes in `skip`, line breaks on SVG error cards and room labels in DXF metadata. Text plans and sheet
+  notes also keep common Devanagari conjuncts such as क्ष and the flags of England, Scotland and
+  Wales together.
+- **Behaviour change.** `describe()` now excludes point contacts from room adjacency, including
+  tangent circles and corners affected by rounding. Existing plans can lose entries from
+  `rooms[].adjacent`. Overlapping floors alone do not make rooms adjacent.
+  Circles and arcs use the same test for a shared boundary, including rounded endpoints
+  and polygonal traces. Privacy hints use this test when looking for a shared wall.
+  Intent feedback now leaves open the possibility of a door where point contact was
+  not measured.
+- **Behaviour change.** `W_STAIR_NO_VOID` now warns when a floor covers an escalator without an
+  opening across the run. Existing plans can gain a warning and fail `lint --strict`. On the
+  reported storey, you can draw a `void` over the full length and width of the run. To keep
+  the warning, put `expect W_STAIR_NO_VOID` with a reason on the `escalator` that receives it.
+  The `W_NO_ENTRANCE` hint for an escalator tells you which stops to align when changing direction,
+  including a mirrored or rotated component.
+- **Behaviour change.** `lint` now reports `W_OPENING_PAST_WALL_END` when the centre of a door,
+  window or cased opening lies beyond a free wall end. Existing plans can gain this warning and
+  fail `lint --strict`. It also reports an opening that clears the junction
+  but lies wholly past the end of a straight wall where another wall meets it. A distant
+  opening can receive this warning in addition to the compiler's `W_*_OFF_WALL` warning.
+  Compilation is unchanged.
+
 ## [1.88.0] - 2027-01-01
 
 ### Changed

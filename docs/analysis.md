@@ -86,7 +86,7 @@ matter — run it yourself for the full object):
 | `rooms[].net_area_m2` | **net internal** area in m², rounded to 2 dp: the floor no wall stands on — the room's own shape less every part of it a wall's band covers, each band as the drawing draws it (faces, free ends and straight measured thickness changes flush at the written point, square caps at other junctions, mitred joints and corners of two straight walls, true arcs; openings not cut). A wall on the edge takes half of itself, a wall standing on the floor takes what it stands on. Always `<= area_m2`, and equal to it when no wall touches the room. Computed exactly in closed form, or **absent** when it cannot be, or when the storey has spent its net-area total (a count per storey, rooms in element order; then `totals.net_floor_area_m2` is absent too). This is the figure to quote as a room's floor area (rule: [ADR 0027](adr/0027-net-internal-area.md)) |
 | `rooms[].floor_polygon` | the room's floor as a closed ring: a rectangle's four corners, or the polygon's own vertices. This — not `bbox` — is the room's shape |
 | `rooms[].bbox` | the room's **vertex extent**. For a polygon room it is the box the ring fits in, which is bigger than the floor |
-| `rooms[].adjacent` | ids of rooms whose walls touch this one within tolerance (a shared corner alone doesn't count) |
+| `rooms[].adjacent` | ids of rooms sharing a length of boundary within tolerance (a point alone does not count) |
 | `rooms[].adjacent_omitted` | **Present only when the room's adjacency list could not be completed.** `"budget"` means the next measurement would exceed the storey's 5,000,000 steps (about 94 overlapping round rooms reach this limit). `"plan-budget"` means it would exceed the 20,000,000 steps shared across all storeys. In either case, `adjacent: []` leaves adjacency unknown. `describe()` measures storeys lowest first and rooms in element order. The top-level summary reuses the lowest storey's lists. `--level` filters the result without resetting either budget. |
 | `doors[].instance` / `windows[].instance` / `openings[].instance` | the name of the [placed instance](#instances--the-composition-as-facts-v122) that created the element, including the full path for a nested placement (such as `east.inner`). Absent on a plan-level element, even if its wall belongs to an instance. |
 | `doors[].between` / `openings[].between` | the one or two spaces the connector joins. The [access graph](#the-access-graph) distinguishes the outside from a room whose id is `exterior`. On a wall at least twice as thick as the contact tolerance (400 mm by default), the centre and jamb probes read the floor 1 mm past each face. On thinner walls they stand one wall thickness from the centreline. On a thick wall, if the centre misses the floor on one side but the clear span covers just one room there, that room counts if the opening centre touches its edge within the original tolerance. See [how ties are resolved](#the-access-graph) |
@@ -214,13 +214,23 @@ rooms either side of one curve cut it at the same canonical vertices; where one 
 vertex the other lacks (a curve split at an arbitrary point), they can overlap by up to that
 sagitta along it, and the room-overlap check holds such a pair to it.
 
-**One reported fact a curve legitimately lacks.** `adjacent` means "shares a boundary
-**run**", and has always excluded a shared corner. A circle meets a straight wall at a
-single point, so a circular room reports no adjacent rooms even when it is tangent to one.
-Its connectivity comes from its doors instead: a door at the tangent point belongs to both
-rooms, appears in `describe().doors[].between`, and carries reachability — which is how the
-aquarium's rotunda is reached from its entrance. Do not read the empty `adjacent` as a
-missing measurement; adjacency-by-tangency would be an invented semantic (ADR 0005).
+**Where curves meet.** Two rooms are `adjacent` when they share a length of boundary
+within the adjacency tolerance. Overlapping floor areas alone do not qualify.
+A `circle` and a ring drawn with two semicircles follow the same rule. Two arcs
+must overlap in angle beyond the uncertainty in their endpoints. The distance
+between their centres plus the difference in their radii must fit within the
+tolerance. This allows for a centre that shifts when an author rounds a vertex.
+An internal or external tangency alone does not count.
+
+A polygon can trace the curve with two or more consecutive inscribed chords.
+Each chord must span at most 7.5° and its midpoint must lie inside the rim by
+a measurable distance within tolerance. A straight tangent, even one split
+into several edges, does not follow the rim.
+
+A door at a tangent point can still connect the rooms. It appears in
+`describe().doors[].between` and carries reachability, as it does for the
+aquarium's rotunda (ADR 0005). When an intent check could not measure point
+contact, its prompt leaves the door position for the author to check.
 
 ## The sheet
 
@@ -2879,7 +2889,25 @@ is read only 300 mm or more from that run (from each flight and landing of a tur
 `W_STAIR_DIR_MISMATCH` fires when a storey draws a stair `dir up` on the last stop of its `id`, above another
 stop: no storey above draws it, so the `UP` arrow leads nowhere and the climb is not judged. It also fires when a
 storey draws a stair `dir down` and the next stop of its `id` is on a storey above. No storey then draws the climb between the two, and `W_STAIR_TOO_STEEP`, `W_STAIR_RISER_TOO_HIGH` and
-`W_STAIR_NO_VOID`, which read the `dir up` run, do not judge it. An escalator is not reported.
+`W_STAIR_NO_VOID`, which read the `dir up` run, do not judge it. An escalator is not reported by `W_STAIR_DIR_MISMATCH`.
+
+`W_STAIR_NO_VOID` also checks escalators in either direction. It reports the upper stop if a strip
+of floor covers the run from end to end. A `void` or the edge of the floor can open the way.
+A gallery that ends at the upper landing needs no hole. When the lower arrow points down and
+the upper one up, neither stop draws the climb toward the other. Both possible footprints must
+be covered for a warning.
+
+On a storey between stops, the warning points to the lower stop. The check uses the floor's
+share of the rise only if every storey from the lower stop through the one just below the upper
+stop has a written height. For example, a floor halfway up the rise crosses the run at its
+midpoint. If any of those heights is missing, the check requires a strip of floor along the
+entire run, as at the upper stop. A window sill or a door head cannot supply a storey height.
+
+The rectangle can include level landings, as in the ferry terminal. Their lengths are unknown.
+Where the check reads the whole run, even a full-width `void` just at the foot can hide a covered
+incline. For example, on a run at `(1500,1500) size 1000x4000`, a `void at (1500,5400) size 1000x500`
+can silence the warning. Check that the opening actually covers the incline. The rule sets no
+escalator pitch or headroom limit.
 
 `W_STAIR_PAST_ROOF` fires when a stair that arrives on the storey, or the `void` over it, goes more than
 1 mm past that same line: one finding for the stair and its void, which says how far past, and no fix. Otherwise `W_STAIR_HEADROOM_LOW`
@@ -3066,9 +3094,18 @@ its continuous straight wall run, or the length along its host arc. The run carr
 the wall's in-line vertices and over another wall of the same thickness drawn on along the
 same line, and reads the same from every wall on it. It gives the maximum width at the drawn
 centre, allowing for the jamb clearance `E_OPENING_NIB` requires at meeting walls. An opening
-can reach a free end, but not pass it: `W_OPENING_PAST_WALL_END` fires when an opening that
-fits its run runs past an end where no wall meets it, and quotes how far; with a wall meeting
-the run between its centre and the end it passes, `W_OPENING_AT_JUNCTION` is the one report.
+can reach a free end. When it passes an end where no wall meets it, `W_OPENING_PAST_WALL_END`
+reports how far the outer jamb goes past. This includes a door, window or cased opening whose
+centre or even both jambs lie beyond the end of the straight run or arc. If the centre is on
+the run and the opening is wider than the run, only `W_OPENING_LONGER_THAN_WALL` reports the
+overrun. On a straight run, when the opening overlaps a meeting wall or leaves too short
+a nib at the end, `W_OPENING_AT_JUNCTION` reports that junction instead (or
+`W_DOOR_NEAR_CORNER` for a door at a corner). If the whole opening lies past the end and
+clears the junction, `W_OPENING_PAST_WALL_END` names the end where the two walls meet.
+On an arc, the junction rule cannot measure an opening whose centre lies beyond the
+sweep. If another wall meets the arc there, the opening can go unreported. An opening
+far from its wall can also receive a placement warning such as `W_WINDOW_OFF_WALL` at
+compile time.
 `W_OPENING_AT_JUNCTION`, `W_OPENING_OVERLAP` and `W_DOOR_NEAR_CORNER` read the same whole run,
 so a wall, an opening or a corner just past an in-line vertex or a joint counts too.
 
@@ -3373,7 +3410,7 @@ label, as in every lint message. The reasons:
 | `door-void-budget` | door checks | the doors, voids and stairs of the storey take more steps than the check allows: `W_DOOR_ONTO_VOID` does not judge it |
 | `stair-roof-height` | stair checks | a stair arrives over the roof of a storey below, and a storey between writes no `height`, so how far that roof is above this floor is not known: `W_STAIR_PAST_ROOF` and `W_STAIR_HEADROOM_LOW` do not judge it |
 | `roof-not-carried` | opening checks | an opening that writes a `head` stands under, or in a room under, a roof with planes of a storey below that the storey does not read: a roof with hips, a `roof polygon`, one with no written `height` on a storey between, or one that a roof outline with no planes keeps from the room. Its head is not compared with that roof |
-| `opening-budget` | opening checks | the opening-overlap check stopped early on this storey. It reports the findings it reached |
+| `opening-budget` | opening checks | the opening-overlap or wall-end check stopped early on this storey. Each keeps its findings. The wall-end entry names `W_OPENING_PAST_WALL_END` in `codes` |
 
 Two more reasons are reserved for families that do not exist yet: `no-brief` and
 `no-operable-window-data`. In human mode `lint` prints one line on stderr
@@ -3448,6 +3485,10 @@ How they measure:
   a room: under these profiles every per-use floor of `W_ROOM_TOO_SMALL` (the WC's and bathroom's
   too) reads the net area and says "of net floor". Where the net area is omitted the drawn area
   stands in and the hint says `gross-area`. The generic 4 m² floor is still read as drawn.
+  `W_ROOM_TOO_SMALL` checks the measured area to the nearest whole mm², with
+  halves up. Equality passes. A 3.995 m² room prints 4 m² and still falls
+  short of 4 m², so the warning gives the measured 3.995 m². The same precision
+  applies to [floor-area limits in a brief](intent.md#floor-area-limits).
 - **Widths** are clear: a rectangular room's short side between the inner faces of the walls
   along it (the drawn edge where no wall backs it). A polygon or circle room is not measured
   (`non-rectangular-room`). A passage (a room used as hall, circulation or entry) is held to the

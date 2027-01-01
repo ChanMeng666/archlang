@@ -139,11 +139,13 @@ export function boardedFlight(v: RVertical): RVertical {
 }
 
 /**
- * Where a climb of stair `v` ends: at the top, the last flight and its head, or the winder landing the
+ * Where a stair or escalator `v` ends: at the top, the last flight and its head, or the winder landing the
  * stair ends on and the last winder's back edge; at the bottom, the first flight and its foot. In climbing order whatever `dir` this stop draws, so it answers the
  * same on every stop. On a stop drawn `dir down` a flight's tail is its head, not its foot.
  */
-export function flightEnd(v: RStair, top: boolean): { flight: RStair; edge: RectEdge } {
+export function flightEnd(v: RStair, top: boolean): { flight: RStair; edge: RectEdge };
+export function flightEnd(v: RStair | REscalator, top: boolean): { flight: RStair | REscalator; edge: RectEdge };
+export function flightEnd(v: RStair | REscalator, top: boolean): { flight: RStair | REscalator; edge: RectEdge } {
   const flights = flightsOf(v);
   const flight = (top && isBlockStair(v) ? endRun(v) : null) ?? flights[top ? flights.length - 1 : 0]!;
   const tail = tailEdge(flight);

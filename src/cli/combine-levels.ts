@@ -18,7 +18,7 @@ import { PNG_PREVIEW_WIDTH } from "../index.js";
 import type { CompilePage } from "../index.js";
 import { fmt2 } from "../num-format.js";
 import { xmlText } from "../text-safe.js";
-import { inkWidth } from "../text-metrics.js";
+import { clusterEnd, inkWidth } from "../text-metrics.js";
 import { splitSvg } from "./review.js";
 
 /** The most storeys one picture holds; past it, each storey would be too small to read. */
@@ -89,18 +89,17 @@ function columnsFor(n: number, cellW: number, cellH: number): number {
 /** `text` on one line, cut with an ellipsis where it would pass `maxW`. */
 function fitLine(text: string, size: number, maxW: number): string {
   const line = text.replace(/\s+/g, " ").trim();
-  // A character is at least a fifth of an em, so no line that fits is longer than this: a name of a
-  // million characters is measured no further.
-  const chars = [...line.slice(0, 2 * Math.ceil((5 * maxW) / size))];
-  if (chars.join("") === line && inkWidth(line, size, 1) <= maxW) return line;
-  let w = inkWidth("…", size, 1);
-  let out = "";
-  for (const ch of chars) {
-    w += inkWidth(ch, size, 1);
-    if (w > maxW) break;
-    out += ch;
+  const mark = inkWidth("…", size, 1);
+  let width = 0;
+  let kept = 0;
+  for (let start = 0; start < line.length; ) {
+    const end = clusterEnd(line, start);
+    width += inkWidth(line.slice(start, end), size, 1);
+    if (width > maxW) return `${line.slice(0, kept).trimEnd()}…`;
+    if (width + mark <= maxW) kept = end;
+    start = end;
   }
-  return `${out.trimEnd()}…`;
+  return line;
 }
 
 /**
