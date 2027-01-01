@@ -66,9 +66,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `impact` and `diff` now follow the surviving component call when an earlier call is deleted
   and a change to a parameter moves its furniture. When the calls cannot be told apart, the
   reports list the pieces removed and added and say the move is uncertain.
-- On a shallow step in an exterior wall, `dims auto` now measures to the outer face
-  of the projecting run even when the longer run crosses the middle of the plan.
-  This also keeps the room boundary at the step on the dimension chain.
+- When a room outline follows a shallow step in an axis-aligned exterior wall,
+  `dims auto` now measures to the outer face of the projecting run even when the
+  longer run crosses the middle of the plan. The room boundary at the step stays
+  on the dimension chain.
 
 ## [1.87.0] - 2027-01-01
 

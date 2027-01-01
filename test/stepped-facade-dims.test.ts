@@ -428,6 +428,36 @@ suite("shallow steps in the measured facade (RM9.706)", () => {
     expect(figures(ring("(0,0) (4800,3600) (2400,6800) (-2400,3200)"))).toEqual(["h7480", "v7080"]);
   });
 
+  // The room vertices on the short run's inner face snap to the grid.
+  // Before translation the outer faces are at 1000 - thickness/2 and 5100.
+  for (const [grid, dy, thickness, snapped, height] of [
+    [1, 0, 125, 1063, "4162.5"],
+    [1, -6100, 125, -5037, "4162.5"],
+    [50, 0, 150, 1100, "4175"],
+  ] as const) {
+    it(`keeps the projecting face when the room snaps to grid ${grid} at y offset ${dy}`, () => {
+      const inner = 1000 + dy + thickness / 2;
+      const src = `plan "Snapped step" {
+        grid ${grid}
+        dims auto overall
+        wall exterior thickness 300 { (1000,${1200 + dy}) (5000,${1200 + dy}) }
+        wall exterior thickness 200 { (5000,${1200 + dy}) (5000,${1000 + dy}) }
+        wall exterior thickness ${thickness} { (5000,${1000 + dy}) (7000,${1000 + dy}) }
+        wall exterior thickness 200 { (7000,${1000 + dy}) (7000,${5000 + dy}) (1000,${5000 + dy}) (1000,${1200 + dy}) }
+        room polygon (1100,${1350 + dy}) (5100,${1350 + dy}) (5100,${inner}) (6900,${inner}) (6900,${4900 + dy}) (1100,${4900 + dy})
+      }`;
+      const expected = ["h6200", `v${height}`];
+      expect(figures(src)).toEqual(expected);
+      // Either fix for W_GRID_SNAPPED should keep the same outside dimensions.
+      const snaps = (plan: string) => compile(plan).diagnostics.filter((d) => d.code === "W_GRID_SNAPPED");
+      expect(snaps(src)).toHaveLength(2);
+      for (const fixed of [src.replaceAll(`,${inner})`, `,${snapped})`), src.replace(`grid ${grid}`, "grid 0.5")]) {
+        expect(snaps(fixed)).toEqual([]);
+        expect(figures(fixed)).toEqual(expected);
+      }
+    });
+  }
+
   it("requires contact along the edge, excluding a gap and a corner alone after translation", () => {
     const offset = (y: number, start: number): string => `plan "Contact" {
       grid 0.001
@@ -438,7 +468,9 @@ suite("shallow steps in the measured facade (RM9.706)", () => {
     }`;
     // The inner face at 12000.1 meets the room. Outer faces are 11699.9 and 16100.1.
     expect(figures(offset(11850, 4000))).toEqual(["h6200", "v4400.2"]);
-    expect(figures(offset(11849.999, 4000))).toEqual(["h6200", "v4200"]);
+    // On a fine grid the minimum allowance covers half a millimetre, but not ten.
+    expect(figures(offset(11849.5, 4000))).toEqual(["h6200", "v4400.7"]);
+    expect(figures(offset(11840, 4000))).toEqual(["h6200", "v4200"]);
     expect(figures(offset(11850, 6000))).toEqual(["h6200", "v4200"]);
     expect(figures(offset(10000, 4000))).toEqual(["h6200", "v4200"]);
   });

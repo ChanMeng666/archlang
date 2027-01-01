@@ -471,17 +471,20 @@ export function probeSide(walls: RWall[], ext: Bounds, side: Side): { line: numb
 }
 
 /**
- * A side's OUTER face when {@link probeSide} found no wall line: the outermost wall face
- * the facade outline has anywhere across the measured extent, and never inboard of the
- * extent edge `base` itself.
+ * Keep the midpoint host for openings. A parallel run can extend the outer face where
+ * its band meets the measured edge over a positive length. Allow for room vertices
+ * snapping across the band, as for balcony rails.
  *
- * This is the stepped facade: the probe fails there because the legs straddle the
+ * When {@link probeSide} found no wall line, use the outermost wall face across the
+ * measured extent, never inboard of the extent edge `base` itself.
+ *
+ * The probe can miss both legs of a stepped facade when they straddle the
  * bounding-box midpoint. Falling back to the extent edge — the ROOM boundary, a wall
  * thickness or more inside the outermost leg — would offset every chain on that side
  * from a line inside the wall, landing the innermost chain on the outer leg's face. Reading the outline puts the baseline where the building
  * actually ends.
  *
- * A segment takes part when its centreline reaches into `[lo,hi]`, as it always did. It is then
+ * In this fallback a segment takes part when its centreline reaches into `[lo,hi]`. It is then
  * read on its own two DRAWN faces ({@link ProfileSeg.faces}), each clipped to the span and
  * evaluated at the clipped ends, ON the face: a straight face's cross coordinate is linear along
  * it, so its extremes are there. Only a segment's own faces count, so how walls are grouped into
@@ -493,9 +496,23 @@ export function probeSide(walls: RWall[], ext: Bounds, side: Side): { line: numb
  * to the axis it landed metres away (RM9.37). A curve contributes nothing (its face is not a
  * line); `base` still bounds the answer from inside.
  */
-function outlineOuter(profile: FacadeProfile, out: 1 | -1, lo: number, hi: number, base: number): number {
-  let best = out * base;
+function outlineOuter(
+  profile: FacadeProfile,
+  side: Side,
+  ext: Bounds,
+  probe: ReturnType<typeof probeSide>,
+  grid: number,
+): number {
+  const out = SIDE_OUT[side];
+  const base = sideEdge(ext, side);
+  const [lo, hi] = SIDE_AXIS[side] === "h" ? [ext.minX, ext.maxX] : [ext.minY, ext.maxY];
+  let best = probe ? out * probe.line + probe.half : out * base;
   for (const s of profile.segs) {
+    if (probe) {
+      if (s.m !== 0 || Math.abs(s.c0 - base) > s.faceOff + Math.max(1, Math.min(grid / 2, s.faceOff))) continue;
+      if (Math.min(hi, s.hi) - Math.max(lo, s.lo) > CONTACT_EPS) best = Math.max(best, out * s.c0 + s.faceOff);
+      continue;
+    }
     for (const [a1, c1, a2, c2] of s.faces) {
       const u = Math.max(lo, Math.min(a1!, a2!));
       const w = Math.min(hi, Math.max(a1!, a2!));
@@ -508,30 +525,15 @@ function outlineOuter(profile: FacadeProfile, out: 1 | -1, lo: number, hi: numbe
 
 /** The four facades' chain geometry, derived once. */
 export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom> {
-  const probes = {} as Record<Side, { line: number; half: number } | null>;
-  for (const s of SIDES) probes[s] = probeSide(ir.walls, ext, s);
+  const probes = {} as Record<Side, ReturnType<typeof probeSide>>;
+  const o = {} as Record<Side, number>;
   // One profile per AXIS (not per side) — the two facades facing each other read the
   // same segments from opposite directions.
   const profiles = { h: facadeProfile(ir.walls, "h"), v: facadeProfile(ir.walls, "v") };
-  const outerOf = (s: Side): number => {
-    const pr = probes[s];
-    const base = sideEdge(ext, s);
-    const axis = SIDE_AXIS[s];
-    const out = SIDE_OUT[s];
-    const [lo, hi] = axis === "h" ? [ext.minX, ext.maxX] : [ext.minY, ext.maxY];
-    const profile = profiles[axis];
-    if (!pr) return outlineOuter(profile, out, lo, hi, base);
-    // Keep the midpoint host for openings. A parallel run can extend its face
-    // wherever its wall band covers the measured edge over a positive length.
-    // A return touching only a corner or a detached wall beyond it cannot.
-    let face = out * pr.line + pr.half;
-    for (const seg of profile.segs) {
-      if (seg.m !== 0 || Math.abs(seg.c0 - base) > seg.faceOff + CONTACT_EPS) continue;
-      if (Math.min(hi, seg.hi) - Math.max(lo, seg.lo) > CONTACT_EPS) face = Math.max(face, out * seg.c0 + seg.faceOff);
-    }
-    return out * face;
-  };
-  const o = { bottom: outerOf("bottom"), top: outerOf("top"), left: outerOf("left"), right: outerOf("right") };
+  for (const s of SIDES) {
+    probes[s] = probeSide(ir.walls, ext, s);
+    o[s] = outlineOuter(profiles[SIDE_AXIS[s]], s, ext, probes[s], ir.grid);
+  }
   const mk = (side: Side, lo: number, hi: number, sign: 1 | -1): SideGeom => ({
     axis: SIDE_AXIS[side],
     out: SIDE_OUT[side],
