@@ -1397,9 +1397,10 @@ const distToEdge = (p: Point, e: EdgeLoop[number]): number =>
   e.t === "arc" ? distPointToArc(p, e.arc) : distPointToSegment(p, e.a, e.b);
 
 /** Whether the edge `into` a joint and the edge `out` of it meet again at `p` only because the points
- * were rounded: they come no further apart than {@link TANGENT_GAP_MM} before it, and part for good after
- * it. Where one of them ends that close to the other they never part, and the outline goes back along
- * itself. So do two lines that meet twice. */
+ * were rounded: they come no further apart than {@link TANGENT_GAP_MM} before it, and the far end of
+ * each lies further than that from the other. Where either ends within that limit, or both are lines, the
+ * outline goes back along itself. The limit is all this tells apart: an arc that goes back beside another
+ * for metres passes once its end is more than 0.01 mm off. */
 function sameContact(into: EdgeLoop[number], out: EdgeLoop[number], p: Point): boolean {
   if (into.t === "line" && out.t === "line") return false;
   if (Math.abs(bowFrom(into, false, p) - bowFrom(out, true, p)) > TANGENT_GAP_MM) return false;

@@ -21,7 +21,9 @@ const crossing = "E_ROOM_POLY_SELF_INTERSECT";
 // Transform the input itself, before the resolver tests it in the local frame.
 function variants(body: string): string[] {
   const turn = body.replaceAll(/\((-?[\d.]+),(-?[\d.]+)\)/g, (_, x, y) => `(${-y},${x})`);
-  const mirror = body.replaceAll(/\((-?[\d.]+),(-?[\d.]+)\)/g, (_, x, y) => `(${-x},${y})`).replaceAll(" cw", " ccw");
+  const mirror = body
+    .replaceAll(/\((-?[\d.]+),(-?[\d.]+)\)/g, (_, x, y) => `(${-x},${y})`)
+    .replaceAll(/ c?cw/g, (way) => (way === " cw" ? " ccw" : " cw"));
   return [body, turn, mirror];
 }
 
@@ -209,6 +211,17 @@ it("still rejects a three-edge outline that goes back along itself, in every ord
       for (const ring of orders(shape)) expect(errors(room(ring)), ring).toEqual([crossing]);
 });
 
+it("accepts an arc that goes back beside another for metres once its end is more than 0.01 mm off", () => {
+  // The second arc retraces 7.85 m of the first and ends 30 degrees past its start. The floor is that
+  // sector of 5 m, 6.545 m2, less the triangle (0,0) (0,1000) (-2500,4330), 1.25 m2.
+  const path = "(0,5000) arc (5000,0) radius 5000 ccw arc (-2500.075,4330.141) radius 5000.05 cw (0,1000)";
+  for (const shape of variants(path)) {
+    const src = room(shape);
+    expect(compile(src).errors, shape).toEqual([]);
+    expect(describe(src).rooms[0]!.area_m2, shape).toBe(5.3);
+  }
+});
+
 it("still rejects a spike past the far end of nearly a whole circle, in every order", () => {
   for (const path of [
     "(-4,0) arc (4,0) radius 1000 cw major (-5000,0.000001)",
@@ -333,7 +346,9 @@ function sampledCrossing(sides: Side[], steps: number): boolean {
   return false;
 }
 
-// Reference traversal before the sweep. Keep original indices even at the wraparound joint.
+// Reference traversal before the sweep. Keep original indices even at the wraparound joint. It holds the
+// strict rule: any second contact of two adjacent edges is a crossing, with no 0.01 mm allowance for a
+// tangent corner. The seeded rings below have no such corner, so there the two rules agree.
 function allPairs(sides: Side[]): boolean {
   const edges: EdgeLoop = sides.map(({ a, b, sign, major, radius }) => {
     const start = { x: a[0], y: a[1] };
@@ -416,6 +431,27 @@ it.each([false, true])("agrees with the original traversal on seeded rings with 
       .map((p) => `(${p})`)
       .join(" ")}`;
     expect(errors(room(path))).toEqual(hit ? [crossing] : []);
+  }
+});
+
+it("accepts a tangent corner in a ring long enough for the sorted sweep, and still finds a crossing", () => {
+  const joint: Point = [0, 2000];
+  for (const cross of [false, true]) {
+    const points: Point[] = [[-1345.437, 3286.196], joint, [0, 8000]];
+    for (let i = 1; i <= 2400; i++) points.push([-i / 2, 8000 + (i % 4)]);
+    if (cross) points[1200]![1] = 2500;
+    // All pairs are checked up to 2,235 edges, and a longer ring is swept.
+    expect(points.length).toBeGreaterThan(2235);
+    const sides = points.map(
+      (a, j): Side => ({ a, b: points[(j + 1) % points.length]!, radius: 1287.5, sign: j ? 0 : -1, major: false }),
+    );
+    // The strict reference refuses the ring for its tangent corner alone.
+    if (!cross) expect(allPairs(sides)).toBe(true);
+    // The corner between two consecutive edges, then at the closing edge.
+    for (const ring of [sides, [...sides.slice(1), sides[0]!]]) {
+      const path = `(${ring[0]!.a}) ${ring.map(({ b, radius, sign }) => (sign ? `arc (${b}) radius ${radius} ccw` : `(${b})`)).join(" ")}`;
+      expect(errors(room(path))).toEqual(cross ? [crossing] : []);
+    }
   }
 });
 
