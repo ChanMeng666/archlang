@@ -313,7 +313,7 @@ export function edgeWallCover(
   pay?.(segs.length);
   for (const s of segs) {
     if (s.arc) {
-      if (wet) arcCover(covered, a, b, ux, uy, len, s.arc, s.thickness / 2);
+      if (wet && !s.openRun) arcCover(covered, a, b, ux, uy, len, s.arc, s.thickness / 2);
       continue;
     }
     const sx = s.b.x - s.a.x;

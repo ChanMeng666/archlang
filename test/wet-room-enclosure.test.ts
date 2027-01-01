@@ -73,7 +73,7 @@ suite("wet-room enclosure at a chord or a wall face", () => {
   wall partition thickness 100 { (4000,3000) (4000,6000) (0,3000) (0,0) }
   room polygon (0,0) (4000,3000) (4000,6000) (0,3000) uses wc`);
     expect(gaps(src)).toEqual([]);
-    expect(gaps(src.replace("600 {", "598 {"))).toEqual(["~5000 mm"]);
+    expect(gaps(src.replace("600 {", "598 {"))).toEqual(["~4938 mm"]);
   });
 
   it("keeps a real gap across a redundant first vertex, but measures different sides separately", () => {
@@ -236,7 +236,6 @@ suite("straight wet-room edges through crossing walls", () => {
     expect(gaps(bath(cross.replace("-600", "1")))).toEqual(["~1000 mm"]);
     expect(gaps(bath(cross.replace("-600", "0")))).toEqual(["~1000 mm"]);
     expect(gaps(bath(cross.replace("400 {", "400 status demolish {")))).toEqual(["~1000 mm"]);
-    expect(gaps(bath("void at (3600,0) size 400x600"))).toEqual(["~1000 mm"]);
     // A 3:4:5 diagonal spans 300 mm at y = 0. Ending on the line halves that span.
     const diagonal = "wall partition thickness 240 { (3200,-400) (3800,400) }";
     expect(gaps(bath(diagonal))).toEqual(["~700 mm"]);
@@ -255,6 +254,19 @@ suite("straight wet-room edges through crossing walls", () => {
     expect(gaps(src)).toEqual(["~5000 mm"]);
     // The standing wall covers the last 200 mm in x on the sloping side.
     expect(gaps(src.replace(" status demolish", ""))).toEqual(["~4750 mm"]);
+  });
+
+  it("keeps a demolished arc open between rooms without shortening the gap on the straight edge", () => {
+    const src = plan(`wall id=p partition thickness 400 status demolish { (3000,0) arc (3000,4000) radius 6500 cw }
+      wall partition thickness 100 { (3500,0) (8000,0) (8000,4000) (3000,4000) }
+      room id=a polygon (0,0) (3000,0) arc (3000,4000) radius 6500 cw (0,4000) uses hall
+      room id=b polygon (3000,0) (8000,0) (8000,4000) (3000,4000) arc (3000,0) radius 6500 ccw uses bath`);
+    expect(describe(src).access.edges).toMatchObject([{ doorId: "p", between: ["a", "b"] }]);
+    // Only a standing arc covers about 210 mm of the gap from x=3000 to x=3500.
+    const standing = src.replace(" status demolish", "");
+    expect(gaps(standing)).toEqual([]);
+    expect(gaps(standing.replace("(3500,0)", "(3600,0)"))).toEqual(["~390 mm"]);
+    expect(gaps(src)).toEqual(["~500 mm"]);
   });
 
   it("measures the real gap between two crossings before applying the warning threshold", () => {

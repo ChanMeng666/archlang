@@ -921,7 +921,18 @@ function openRunSegs(ctx: LintContext): PerimeterSegment[] {
       const mid = arcParamAt(h.arc, c.at);
       const half = c.width / arcLength(h.arc) / 2;
       const arc = subArc(h.arc, Math.max(0, mid - half), Math.min(1, mid + half));
-      return [{ a: arc.a, b: arc.b, arc, thickness: h.thickness, category: h.category, wallId: h.wallId, index }];
+      return [
+        {
+          openRun: true,
+          a: arc.a,
+          b: arc.b,
+          arc,
+          thickness: h.thickness,
+          category: h.category,
+          wallId: h.wallId,
+          index,
+        },
+      ];
     }
     const dx = h.b.x - h.a.x;
     const dy = h.b.y - h.a.y;
