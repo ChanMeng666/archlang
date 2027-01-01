@@ -112,40 +112,104 @@ group("a piece at the door of a room written as a rectangle, a polygon or an L",
   });
 });
 
-group("rooms in a row joined by doors under the minimum", () => {
-  const row = (n: number, order: readonly number[], frame: (typeof FRAMES)[number]): string => {
-    const at = Array.from({ length: n }, (_, i) => i);
-    return written(
-      {
-        walls: [shell(n * 2000, 2000), ...at.slice(1).map((i) => partition(`w${i}`, i * 2000, 2000))],
-        rooms: order.map((i) => ({ id: `r${i}`, label: `Hall ${i}`, uses: "hall", ...box(i * 2000, 0, 2000, 2000) })),
-        doors: at.map((i) => ({
-          id: `d${i}`,
-          wall: i ? `w${i}` : "s",
-          at: { x: i * 2000, y: 1000 },
-          width: i ? 700 : 1100,
+group("doors under the minimum, in rooms written in any order", () => {
+  const room = (id: string, x: number, y: number, w = 2000) => ({ id, label: id, uses: "hall", ...box(x, y, w, 2000) });
+  /** `n` rooms one behind the other, or `n` pairs of them off one hall. Each door is narrow where `tight` says so. */
+  const rowOf = (n: number, tight: (i: number) => boolean): Drawn => ({
+    walls: [
+      shell(n * 2000, 2000),
+      ...Array.from({ length: n - 1 }, (_, i) => partition(`w${i + 1}`, i * 2000 + 2000, 2000)),
+    ],
+    rooms: Array.from({ length: n }, (_, i) => room(`r${i}`, i * 2000, 0)),
+    doors: Array.from({ length: n }, (_, i) => ({
+      id: `d${i}`,
+      wall: i ? `w${i}` : "s",
+      at: { x: i * 2000, y: 1000 },
+      width: tight(i) ? 700 : 1100,
+    })),
+    pieces: [],
+  });
+  const combOf = (n: number, tight: (i: number) => boolean): Drawn => {
+    const level = (id: string, y: number) => ({
+      id,
+      thickness: 100,
+      points: [
+        { x: 0, y },
+        { x: n * 2000, y },
+      ],
+    });
+    const columns = Array.from({ length: n }, (_, i) => i);
+    return {
+      walls: [
+        shell(n * 2000, 6000),
+        level("m0", 2000),
+        level("m1", 4000),
+        ...columns.slice(1).map((i) => ({
+          id: `c${i}`,
+          thickness: 100,
+          points: [
+            { x: i * 2000, y: 2000 },
+            { x: i * 2000, y: 6000 },
+          ],
         })),
-        pieces: [],
-      },
-      frame,
-    );
+      ],
+      rooms: [
+        room("r", 0, 0, n * 2000),
+        ...columns.flatMap((i) => [0, 1].map((k) => room(`r${i}${k}`, i * 2000, 2000 + k * 2000))),
+      ],
+      doors: [
+        { id: "front", wall: "s", at: { x: 0, y: 1000 }, width: 1100 },
+        ...columns.flatMap((i) =>
+          [0, 1].map((k) => ({
+            id: `d${2 * i + k}`,
+            wall: `m${k}`,
+            at: { x: i * 2000 + 1000, y: 2000 + k * 2000 },
+            width: tight(2 * i + k) ? 700 : 1100,
+          })),
+        ),
+      ],
+      pieces: [],
+    };
   };
+  const found = (src: string) => lint(src).filter((d) => d.code === "W_PATH_TOO_NARROW");
+  const named = (src: string): string[] =>
+    found(src).flatMap((d) => [...d.hints!.join(" ").matchAll(/Widen door "(\w+)"/g)].map((m) => m[1]!));
 
-  it.each([3, 12])("names each door once from the nearest room on, whatever order %i rooms are written in", (n) => {
-    const plain = Array.from({ length: n }, (_, i) => i);
-    const r = rng(923);
-    for (const order of [plain, [...plain].reverse(), shuffled(n, r), shuffled(n, r)]) {
-      for (const f of [FRAMES[0]!, FRAMES[2]!, FRAMES[5]!]) {
-        const src = row(n, order, f);
-        const found = verdict(src);
-        expect(found).toHaveLength(n - 1);
+  it.each([1, 2, 3, 4, 5, 6])("name every narrow door once, in as few findings as hold them all (%i)", (seed) => {
+    const r = rng(923 + seed);
+    for (const make of [rowOf, combOf]) {
+      const n = 3 + Math.floor(r() * 3);
+      const flags = Array.from({ length: 2 * n }, () => r() < 0.5);
+      const plan = make(n, (i) => flags[i]!);
+      const narrow = plan.doors.filter((d) => d.width === 700).map((d) => d.id);
+      const ways =
+        make === rowOf
+          ? [narrow]
+          : flags.flatMap((_, i) => (i % 2 ? [] : [narrow.filter((id) => [`d${i}`, `d${i + 1}`].includes(id))]));
+      const first = verdict(written(plan, FRAMES[0]!)).sort();
+      for (let k = 0; k < 6; k++) {
+        const order = k === 0 ? plan.rooms.map((_, i) => i).reverse() : shuffled(plan.rooms.length, r);
+        const src = written({ ...plan, rooms: order.map((i) => plan.rooms[i]!) }, FRAMES[k]!);
+        // A door is named once: no room repeats it that has no other to add.
+        expect(named(src).sort(), src).toEqual([...narrow].sort());
+        expect(found(src), src).toHaveLength(ways.filter((w) => w.length > 0).length);
+        expect(verdict(src).sort()).toEqual(first);
         // Listed where the rooms are written.
-        const places = lint(src)
-          .filter((d) => d.code === "W_PATH_TOO_NARROW")
-          .map((d) => d.span!.start);
+        const places = found(src).map((d) => d.span!.start);
         expect(places).toEqual([...places].sort((a, b) => a - b));
       }
     }
+  });
+
+  it("says of a plan shuffled what it says of the plan", () => {
+    const at = (order: readonly number[]): string => {
+      const plan = rowOf(30, () => true);
+      return written({ ...plan, rooms: order.map((i) => plan.rooms[i]!) }, FRAMES[0]!);
+    };
+    const r = rng(30);
+    const said = verdict(at(Array.from({ length: 30 }, (_, i) => i)));
+    expect(said.length).toBeGreaterThan(0);
+    for (const src of [at(shuffled(30, r)), at(shuffled(30, r))]) expect(verdict(src).sort()).toEqual([...said].sort());
   });
 });
 

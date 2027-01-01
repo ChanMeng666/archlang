@@ -1626,7 +1626,7 @@ function namedClause(doors: readonly AccessEdge[] | null, width: number, ctx: Li
  * Rooms in an order the plan alone decides, not the order they are written in: by `key`, then by size, then by
  * where they stand. Only rooms alike in all of the rest are told apart by their place on the page.
  */
-function nearestFirst<T extends { r: RRoom; key: readonly number[] }>(items: readonly T[]): T[] {
+function byPlan<T extends { r: RRoom; key: readonly number[] }>(items: readonly T[]): T[] {
   return items
     .map((item) => {
       const { at, size } = item.r;
@@ -1669,7 +1669,8 @@ export const pathTooNarrow: LintRule = {
     const min = ctx.rules.minPathClearWidthMm;
     const flights = narrowArrivals(ctx, min);
     const roomById = new Map(rooms.map((r) => [r.id, r]));
-    // Found nearest first, listed in source order: which of two rooms names a shared door is a matter of the plan.
+    // Found in an order of the plan's own, listed in source order. The room with the most doors to name goes first,
+    // then the nearest, so a room behind none but those doors adds nothing and every door is still named.
     const found: Array<{ slot: number; d: Diagnostic }> = [];
     let slot = 0;
     const out = { push: (d: Diagnostic): number => found.push({ slot, d }) };
@@ -1912,9 +1913,12 @@ export const pathTooNarrow: LintRule = {
     const walks = rooms.map((r, i) => ({
       r,
       i,
-      key: [factOf(r.id)?.walkDistanceMm ?? Number.POSITIVE_INFINITY, named.get(r.id)?.length ?? 0],
+      key: [
+        -(named.get(r.id)?.length ?? (crowded.has(r.id) ? 1 : 0)),
+        factOf(r.id)?.walkDistanceMm ?? Number.POSITIVE_INFINITY,
+      ],
     }));
-    for (const { r, i } of nearestFirst(walks)) {
+    for (const { r, i } of byPlan(walks)) {
       slot = i;
       const columnDoor = columnPinches.get(r.id);
       if (columnDoor !== undefined) {
@@ -2048,7 +2052,7 @@ export const pathTooNarrow: LintRule = {
       const r = roomById.get(rt.fromRoomId);
       return r ? [{ r, rt, i, key: [rt.bottleneckClearWidthMm, rt.walkDistanceMm] }] : [];
     });
-    for (const { r: from, rt, i } of nearestFirst(routes)) {
+    for (const { r: from, rt, i } of byPlan(routes)) {
       slot = rooms.length + i;
       const w = rt.bottleneckClearWidthMm;
       if (w >= min) continue;

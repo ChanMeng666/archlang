@@ -5,7 +5,8 @@
  */
 import { describe, expect, it } from "vitest";
 import { computeRoomClearances } from "../src/analyze/occupancy.js";
-import { lint } from "../src/index.js";
+import { RING_READS_PER_STEP } from "../src/geometry/polygon.js";
+import { lint, lintReport } from "../src/index.js";
 import { resolve } from "../src/resolve-full.js";
 import type { RDoor, RFurniture, ROpening, RRoom } from "../src/ir.js";
 import { parse } from "../src/parser.js";
@@ -97,37 +98,66 @@ describe("the entrances of a polygon room", () => {
     // 36 s under coverage on the nightly runner (2026-12-25); the reads themselves are the subject.
   }, 120_000);
 
-  it("read a number of cells that does not grow with the room", () => {
-    // A double door asks of each cell it reads whether that lies between its jambs, by its width:
-    // the reads of `width` count the cells read for its two leaves.
-    const reads = (L: number): number => {
-      const p = parts(`plan "Sq" {
+  it("read a number of cells that does not grow with the room, each charged before it is read", () => {
+    // Five doors in the slanted side of a wedge, and a shelf that shuts the far corner off, so no door is left
+    // unread for want of floor to reach. Each floor cell a door looks at reads its wall's thickness once.
+    const reads = (L: number, take?: (steps: number) => boolean) => {
+      const p = parts(`plan "Wedge" {
   units mm
-  wall id=shell exterior thickness 200 { (0,0) (${L},0) (${L},${L}) (0,${L}) close }
-  room id=hall polygon (0,0) (${L},0) (${L},${L}) (0,${L}) label "Hall" uses hall
-  door double id=a at (${L / 2},0) width 1200 wall shell
+  wall id=shell exterior thickness 200 { (0,0) (${L},${L / 2}) (${L},${L}) (0,${L}) close }
+  room id=hall polygon (0,0) (${L},${L / 2}) (${L},${L}) (0,${L}) label "Hall" uses hall
+  ${[2, 3, 4, 5, 6].map((i) => `door id=d${i} at (${(L * i) / 8},${(L * i) / 16}) width 1200 wall shell`).join("\n  ")}
+  furniture bookshelf at (0,${0.8 * L}) size ${L}x${0.05 * L}
 }`);
-      let n = 0;
+      let cells = 0;
       const doors = p.doors.map((d) => {
-        const counted = { ...d };
-        Object.defineProperty(counted, "width", {
-          enumerable: true,
-          get: () => {
-            n++;
-            return d.width;
-          },
-        });
-        return counted as RDoor;
+        const host = { ...d.host! };
+        const { thickness } = host;
+        Object.defineProperty(host, "thickness", { enumerable: true, get: () => (cells++, thickness) });
+        return { ...d, host };
       });
-      const rc = computeRoomClearances(p.rooms, p.furniture, doors, p.openings, p.walls, 1);
-      expect(rc[0]!.reachableClearAreaM2).toBe(rc[0]!.totalClearAreaM2);
-      return n;
+      let steps = 0;
+      let short = 0;
+      const pay = (n: number): boolean => {
+        if (take && !take(n)) return false;
+        steps += n;
+        return true;
+      };
+      const budget = { verticals: [], minAreaM2: 1, take: pay, short: () => short++ };
+      const [rc] = computeRoomClearances(p.rooms, p.furniture, doors, p.openings, p.walls, 1, budget);
+      return { cells, steps, short, rc: rc! };
     };
-    // 36 m² at the finest cell and 14,400 m² at the cell cap (25,000 cells): a whole-grid scan read
-    // every free cell four times for the two leaves.
-    const [small, large] = [reads(6000), reads(120000)];
-    expect(small).toBeGreaterThan(0);
-    expect(large).toBeLessThanOrEqual(200);
-    expect(small).toBeLessThanOrEqual(200);
+    // 27 m² at the finest cell and 10,800 m² at the cell cap.
+    for (const L of [6000, 120000]) {
+      const { cells, steps, short, rc } = reads(L);
+      expect(rc.reachableClearAreaM2).toBeGreaterThan(0.5 * rc.totalClearAreaM2);
+      expect(rc.reachableClearAreaM2).toBeLessThan(rc.totalClearAreaM2);
+      // Two reads a door for its own facts; the cells of five windows of about ten by ten, a few times each.
+      expect(cells).toBeGreaterThan(50);
+      expect(cells).toBeLessThanOrEqual(3000);
+      expect(cells).toBeLessThanOrEqual(steps * RING_READS_PER_STEP);
+      expect(short).toBe(0);
+    }
+    // Where the steps are refused nothing is read, the skip is filed and nothing is said of the room.
+    const none = reads(6000, () => false);
+    expect(none.cells).toBeLessThanOrEqual(20); // the doors' own facts, no cell
+    expect(none.short).toBe(1);
+    expect(none.rc.reachableClearAreaM2).toBe(none.rc.totalClearAreaM2);
   });
+
+  it("are skipped, and the skip filed, where there are too many of them in a thick slanted wall", () => {
+    const plan = (n: number): string => `plan "Thick" {
+  units mm
+  wall id=s exterior thickness 6000 { (0,0) (50000,5000) }
+  room id=a polygon (0,0) (50000,5000) (0,5000) label "Hall" uses hall
+  furniture bookshelf at (0,3000) size 30000x1900
+  ${Array.from({ length: n }, (_, i) => `opening id=o${i} at (25000,2500) width 48000 wall s`).join("\n  ")}
+}`;
+    const skips = (n: number): string[] =>
+      lintReport(plan(n))
+        .coverage!.families.find((f) => f.family === "circulation")!
+        .skipped?.map((s) => s.reason) ?? [];
+    expect(skips(1)).not.toContain("stair-budget");
+    expect(skips(400)).toContain("stair-budget");
+  }, 30_000);
 });

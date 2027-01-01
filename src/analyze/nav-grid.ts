@@ -814,8 +814,8 @@ const readsLeaves = (g: NavGrid): boolean => g.cell <= DEFAULT_BODY_RADIUS_MM / 
 
 /**
  * Is a cell's centre inside a doorway `width` wide about `pts[0]`, along the way `pts`
- * ({@link thresholdPoints}) run? A polygon room is seeded by the nearest free cells in any direction
- * ({@link seedCells}), so a point near a jamb finds the floor past it, which is no way through the door
+ * ({@link thresholdPoints}) run? On a slanted or curved side a polygon room is seeded by the nearest free cells in
+ * any direction ({@link seedCells}), so a point near a jamb finds the floor past it, which is no way through the door
  * (RM9.519).
  */
 function inDoorway(g: NavGrid, pts: readonly Point[], width: number): (k: number) => boolean {

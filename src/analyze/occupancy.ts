@@ -153,8 +153,9 @@ function standingCells(free: Uint8Array, g: CellGrid): Uint8Array {
   return out;
 }
 
-/** The stairs a walk goes round ({@link computeRoomClearances}), and the allowance their cells are taken from
- *  before they are read; `short` is called when it is spent, and the stair is then read as open floor. */
+/** The stairs a walk goes round ({@link computeRoomClearances}), and the allowance their cells and the doorways' are
+ *  taken from before they are read. `short` is called when it is spent: a stair is then read as open floor, and a
+ *  room whose doorway is not read counts as reached, so nothing is said of it. */
 export interface WalkedStairs {
   verticals: readonly RVertical[];
   /** The least clear floor a room is asked to have. */
@@ -315,10 +316,13 @@ export function computeRoomClearances(
       x: rb.x + ((k % nx) + 0.5) * cellW,
       y: rb.y + (Math.floor(k / nx) + 0.5) * cellH,
     });
+    const small = Math.min(cellW, cellH);
+    /** How far from a point of a doorway in a slanted or curved wall its floor may begin. */
+    const reachOf = (d: ReturnType<typeof doorway>): number => Math.hypot(cellW, cellH) + tolMm + d.half;
     /** The first floor straight in from `p` in the doorway `d`, open or not. Every cell whose CLOSED span holds `p`
      *  starts a walk, per axis one or the two either side of a cell line it sits on: flooring alone put a doorway on
      *  a line on its +x/+y side, so a mirrored plan read a different column (backlog PS0.13). */
-    const startsAt = (p: Point, d: ReturnType<typeof doorway>, middle: boolean): number[] => {
+    const startsAt = (p: Point, d: ReturnType<typeof doorway>, middle: boolean, most: number): number[] => {
       const onFloor = (k: number): boolean => {
         if (!floor[k]) return false;
         const c = centre(k);
@@ -334,7 +338,7 @@ export function computeRoomClearances(
         // A slanted or curved side gives no way to step in: take the floor nearest the doorway, EVERY cell at that
         // distance (to a micron), never a row-major first, which a turn or flip does not preserve. Further than a
         // cell diagonal and the tolerance past the wall is out of reach. Only the window that near is read (RM9.541).
-        const reach = Math.hypot(cellW, cellH) + tolMm + d.half;
+        const reach = reachOf(d);
         const far = reach + TIE_MM;
         const [ix0, ix1, iy0, iy1] = windowOf({ x: p.x - far, y: p.y - far, w: 2 * far, h: 2 * far });
         const dist = (k: number): number => Math.hypot(centre(k).x - p.x, centre(k).y - p.y);
@@ -350,7 +354,7 @@ export function computeRoomClearances(
       }
       for (let iy = iyLo; iy <= iyHi; iy++)
         for (let ix = ixLo; ix <= ixHi; ix++)
-          for (let [x, y] = [ix, iy]; x >= 0 && y >= 0 && x < nx && y < ny; x += dx, y += dy) {
+          for (let [x, y, n] = [ix, iy, 0]; n < most && x >= 0 && y >= 0 && x < nx && y < ny; x += dx, y += dy, n++) {
             if (onFloor(y * nx + x)) {
               out.push(y * nx + x);
               break;
@@ -359,13 +363,32 @@ export function computeRoomClearances(
           }
       return out;
     };
+    const starts: number[][] = [];
+    /** Where a person stands on stepping through entrance `i`: across its whole width, the first floor of the room
+     *  past the wall, straight in. Read once, whatever mask is flooded. `null` when the steps for it are refused. */
+    const startsOf = (i: number): number[] | null => {
+      if (starts[i]) return starts[i]!;
+      const { el, at } = onPerim[i]!;
+      const d = doorway(el, at, inwardFrom(rb, at, tolMm).dy !== 0);
+      const half = Math.min(nx + ny, Math.floor(Math.max(0, el.width / 2 - small / 2) / small));
+      // Straight in, the wall ends half its thickness and the tolerance from the doorway's point.
+      const deep = Math.min(nx + ny, Math.ceil((d.half + tolMm) / small) + 2);
+      const across = 2 * (reachOf(d) + TIE_MM);
+      const window = Math.min(nx, Math.ceil(across / cellW) + 3) * Math.min(ny, Math.ceil(across / cellH) + 3);
+      const reads = (2 * half + 1) * (rb.poly ? rb.poly.length + Math.max(window, 4 * deep) : 4 * deep);
+      if (stairs && !stairs.take(Math.ceil(reads / RING_READS_PER_STEP))) return null;
+      const out = new Set<number>();
+      for (let o = -half; o <= half; o++) for (const k of startsAt(d.spot(o * small), d, o === 0, deep)) out.add(k);
+      const cells = [...out];
+      starts[i] = cells;
+      return cells;
+    };
     /** The clear floor of a mask, and how much of it the entrances reach. */
     const flood = (free: Uint8Array): { reached: number; totalFree: number; seen: Uint8Array } => {
       let totalFree = 0;
       for (let k = 0; k < free.length; k++) if (free[k]) totalFree++;
 
-      // Seed BFS from the doorway: across its whole width, the first floor of the room past the wall,
-      // straight in. Where a piece stands on that floor there is no stepping past it, so a doorway
+      // Seed BFS from the doorways ({@link startsOf}). Where a piece stands on that floor there is no stepping past it, so a doorway
       // closed from jamb to jamb contributes no seed (it's sealed).
       const seen = new Uint8Array(nx * ny);
       const queue: number[] = [];
@@ -388,20 +411,14 @@ export function computeRoomClearances(
         }
       };
       spread();
-      for (const { el, at } of onPerim) {
-        if (queue.length === totalFree) break;
-        const side = inwardFrom(rb, at, tolMm);
-        const d = doorway(el, at, side.dy !== 0);
-        const most = Math.min(
-          nx + ny,
-          Math.floor(Math.max(0, el.width / 2 - Math.min(cellW, cellH) / 2) / Math.min(cellW, cellH)),
-        );
-        for (let i = 0; i <= most && queue.length < totalFree; i++) {
-          for (const o of i ? [i, -i] : [0]) {
-            for (const k of startsAt(d.spot(o * Math.min(cellW, cellH)), d, i === 0)) if (free[k]) seed(k);
-          }
-          spread();
+      for (let i = 0; i < onPerim.length && queue.length < totalFree; i++) {
+        const from = startsOf(i);
+        if (!from) {
+          stairs!.short();
+          return { reached: totalFree, totalFree, seen: free };
         }
+        for (const k of from) if (free[k]) seed(k);
+        spread();
       }
       return { reached: queue.length, totalFree, seen };
     };
