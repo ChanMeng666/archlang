@@ -23,7 +23,7 @@
  * itself. Exit 1 on the first refusal, or when a channel does not show the release or a step was left.
  */
 import { execFile, spawnSync } from "node:child_process";
-import { lstatSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -138,25 +138,41 @@ function gh(args, input) {
   return r.stdout;
 }
 
+/** execFile's message includes the command and its private -D path. Keep the summary on one line. */
+function downloadProblem(error, dir) {
+  const stderr = String(error.stderr ?? "")
+    .replaceAll(dir, "<download>")
+    .trim()
+    .replaceAll(/\s+/g, " ");
+  if (stderr) return stderr;
+  if (error.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") return "download output exceeded the buffer limit";
+  if (error.signal) return "download terminated by signal";
+  return "download failed";
+}
+
 /** Let the extractor close its files before cleanup, even on Ctrl-C or termination by a timeout. */
-async function downloadZip(args, io) {
+async function downloadZip(id, dir, io) {
+  const args = ["run", "download", String(id), "-R", REPO, "-n", "openai-plugin", "-D", dir];
   if (!io.startDownload) return io.gh(args);
-  const task = io.startDownload(args);
   const signals = io.signals ?? process;
+  let task;
   let interrupted = false;
   const stop = () => {
     interrupted = true;
     task.child.kill();
   };
-  signals.on("SIGINT", stop);
-  signals.on("SIGTERM", stop);
   try {
+    task = io.startDownload(args);
+    signals.on("SIGINT", stop);
+    signals.on("SIGTERM", stop);
     await task;
-    if (interrupted) throw new Error("ZIP download interrupted");
+  } catch (error) {
+    if (!interrupted) throw new Error(`gh run download ${id}: ${downloadProblem(error, dir)}`);
   } finally {
     signals.off("SIGINT", stop);
     signals.off("SIGTERM", stop);
   }
+  if (interrupted) throw new Error("ZIP download interrupted");
 }
 
 /** What the steps reach outside this file; a test passes its own. */
@@ -442,14 +458,15 @@ export async function verify(tag, version, advise = say, missing, io = IO) {
 /** The OpenAI plugin ZIP `release.yml` built from the tag; the portal upload is browser work. */
 export async function openaiZip(commit, version, out, io = IO) {
   let scratch;
+  let createdOut = false;
   let result;
   try {
     const { run } = runState(runsOf(commit, io), "release.yml");
     if (!run) throw new Error("no release.yml run found");
     // gh extracts exclusively. Stage on the destination volume so a single rename replaces the last good ZIP.
-    if (out !== undefined) mkdirSync(out, { recursive: true });
+    if (out !== undefined) createdOut = mkdirSync(out, { recursive: true }) !== undefined;
     scratch = mkdtempSync(join(out ?? tmpdir(), "archlang-openai-"));
-    await downloadZip(["run", "download", String(run.id), "-R", REPO, "-n", "openai-plugin", "-D", scratch], io);
+    await downloadZip(run.id, scratch, io);
     const name = `archlang-plugin-${version}.zip`;
     const downloaded = join(scratch, name);
     if (!lstatSync(downloaded).isFile()) throw new Error(`${name} is not a file`);
@@ -465,9 +482,18 @@ export async function openaiZip(commit, version, out, io = IO) {
   } finally {
     if (scratch) {
       try {
-        rmSync(scratch, { recursive: true, force: true });
+        rmSync(scratch, { recursive: true, force: true, maxRetries: 3 });
       } catch (error) {
         result.note += `. Could not clean up ${scratch} (${error.message})`;
+      }
+    }
+    if (createdOut && !result.ok) {
+      // Only remove the empty output folder. Another writer may have added a file during extraction.
+      try {
+        rmdirSync(out);
+      } catch (error) {
+        if (!["ENOENT", "ENOTEMPTY", "EEXIST"].includes(error.code))
+          result.note += `. Could not clean up ${out} (${error.message})`;
       }
     }
   }

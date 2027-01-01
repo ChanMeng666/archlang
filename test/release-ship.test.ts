@@ -512,9 +512,14 @@ describe("release:ship, the steps that write", () => {
     });
   }, 5_000);
 
-  it.each(["SIGINT", "SIGTERM"])(
-    "stops the extractor and discards its partial ZIP on %s",
-    async (signal) => {
+  it.each([
+    { signal: "SIGINT", rejects: true },
+    { signal: "SIGTERM", rejects: true },
+    { signal: "SIGINT", rejects: false },
+    { signal: "SIGTERM", rejects: false },
+  ])(
+    "discards the partial ZIP on $signal (child rejects = $rejects)",
+    async ({ signal, rejects }) => {
       const out = mkdtempSync(join(tmpdir(), "ship out-"));
       const previous = join(out, pluginZip);
       writeFileSync(previous, "previous");
@@ -522,8 +527,13 @@ describe("release:ship, the steps that write", () => {
       const kill = vi.fn();
       const startDownload = (args: string[]) => {
         writeFileSync(join(args.at(-1)!, pluginZip), "partial", { flag: "wx" });
-        // Even a child that exits cleanly after the signal must not replace the last good ZIP.
-        const done = Promise.resolve().then(() => signals.emit(signal));
+        const done = Promise.resolve().then(() => {
+          signals.emit(signal);
+          if (rejects) {
+            const error = new Error(`Command failed: gh ${args.join(" ")}`);
+            throw Object.assign(error, { signal, stderr: "killed" });
+          }
+        });
         return Object.assign(done, { child: { kill } });
       };
       const r = release({ tags: [tag] }, "1.76.0");
@@ -531,9 +541,64 @@ describe("release:ship, the steps that write", () => {
       expect(kill).toHaveBeenCalledOnce();
       expect(signals.eventNames()).toEqual([]);
       expect(r.report.join("\n")).toContain("ZIP download interrupted");
-      expect(r.report.join("\n")).not.toMatch(/ZIP ready|Upload the ZIP/);
+      expect(r.report.join("\n")).not.toMatch(/ZIP ready|Upload the ZIP|Command failed|archlang-openai-|killed/);
       expect(readdirSync(out)).toEqual([pluginZip]);
       expect(readFileSync(previous, "utf8")).toBe("previous");
+    },
+    5_000,
+  );
+
+  it.each([
+    ["stderr", "artifact expired try again"],
+    ["path", "cannot write <download>"],
+    ["signal", "download terminated by signal"],
+    ["buffer", "download output exceeded the buffer limit"],
+  ])(
+    "keeps a rejected download on one line without the scratch path (%s)",
+    async (kind, detail) => {
+      const out = mkdtempSync(join(tmpdir(), "ship out-"));
+      const r = release({ tags: [tag] }, "1.76.0");
+      let scratch = "";
+      const startDownload = (args: string[]) => {
+        scratch = args.at(-1)!;
+        const error = new Error(`Command failed: gh ${args.join(" ")}\nprivate detail`);
+        const stderr = kind === "stderr" ? "  artifact expired\r\ntry again\n" : "";
+        return Promise.reject(
+          Object.assign(error, {
+            stderr: kind === "path" ? `cannot write ${scratch}` : stderr,
+            signal: kind === "signal" ? "SIGTERM" : null,
+            code: kind === "buffer" ? "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" : 1,
+          }),
+        );
+      };
+      expect(await r.run(ship.cli, { startDownload, openaiZip: ship.openaiZip }, ["--out", out])).toBe(1);
+      const output = [...r.report, ...r.errors].join("\n");
+      expect(scratch).not.toBe("");
+      expect(output).not.toContain(scratch);
+      expect(output).not.toMatch(/Command failed|private detail|Upload the ZIP/);
+      expect(output.split("\n")).toContain(
+        `- OpenAI: no new ZIP in --out (gh run download 2: ${detail}); build it from v1.76.0: npm run build:openai-plugin`,
+      );
+      expect(existsSync(scratch)).toBe(false);
+      expect(readdirSync(out)).toEqual([]);
+    },
+    5_000,
+  );
+
+  it.each([false, true])(
+    "removes a new --out only if still empty after failure (sibling = %s)",
+    async (sibling) => {
+      const out = join(mkdtempSync(join(tmpdir(), "ship out-")), "new");
+      const result = await fetchZip(out, (file) => {
+        writeFileSync(file, "partial", { flag: "wx" });
+        if (sibling) writeFileSync(join(out, "keep"), "unrelated");
+        throw new Error("download failed");
+      });
+      expect(result.status).toBe(1);
+      expect(existsSync(result.download)).toBe(false);
+      expect(existsSync(out)).toBe(sibling);
+      expect(result.summary).not.toContain("Could not clean up");
+      if (sibling) expect(readFileSync(join(out, "keep"), "utf8")).toBe("unrelated");
     },
     5_000,
   );
