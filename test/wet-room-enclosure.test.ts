@@ -256,6 +256,27 @@ suite("straight wet-room edges through crossing walls", () => {
     expect(gaps(src.replace(" status demolish", ""))).toEqual(["~4750 mm"]);
   });
 
+  it.each(["original", "rotate 90", "mirror x"])("counts a demolished arc along the bath edge (%s)", (transform) => {
+    const body = `wall exterior thickness 200 { (0,0) (7000,0) (7000,3000) (0,3000) close }
+      wall partition thickness 300 status demolish { (4000,0) arc (4000,3000) radius 20000 cw }
+      room at (0,0) size 4000x3000 uses bath
+      room at (4000,0) size 3000x3000 uses hall`;
+    const src = transform === "original" ? plan(body) : placed(body, transform);
+    expect(gaps(src)).toEqual([]);
+  });
+
+  it("clips each part of an open arc where its tangent turns past 45 degrees", () => {
+    const a = { x: -600, y: 0 };
+    const b = { x: 600, y: 0 };
+    const arc = arcFromChord(a, b, 600, "cw", false)!;
+    // At y=-400 the inner face is at x=±300 and the tangents reach 45 degrees at x=±400.
+    const run = { a, b, arc, thickness: 200, openRun: true } as const;
+    expect(edgeWallCover({ x: -600, y: -400 }, { x: 600, y: -400 }, [run], 200)).toEqual([
+      [200, 300],
+      [900, 1000],
+    ]);
+  });
+
   it("keeps a demolished arc open between rooms without shortening the gap on the straight edge", () => {
     const src = plan(`wall id=p partition thickness 400 status demolish { (3000,0) arc (3000,4000) radius 6500 cw }
       wall partition thickness 100 { (3500,0) (8000,0) (8000,4000) (3000,4000) }

@@ -55,6 +55,7 @@ function arcCover(
   len: number,
   arc: Arc,
   half: number,
+  openRun = false,
 ): void {
   const { center, r, sweep } = arc;
   const dx = center.x - a.x;
@@ -63,7 +64,10 @@ function arcCover(
   if (across >= r + half || sweep === 0) return;
   const mid = dx * ux + dy * uy;
   const span = (radius: number) => Math.sqrt((radius - across) * (radius + across));
-  const outer = span(r + half);
+  let outer = span(r + half);
+  // An open arc backs the edge only where its tangent is within 45° of it.
+  // There the radius projects no farther along the edge than across it.
+  if (openRun) outer = Math.min(outer, across);
   const left = Math.max(0, mid - outer);
   const right = Math.min(len, mid + outer);
   if (right <= left) return;
@@ -313,7 +317,7 @@ export function edgeWallCover(
   pay?.(segs.length);
   for (const s of segs) {
     if (s.arc) {
-      if (wet && !s.openRun) arcCover(covered, a, b, ux, uy, len, s.arc, s.thickness / 2);
+      if (wet) arcCover(covered, a, b, ux, uy, len, s.arc, s.thickness / 2, s.openRun);
       continue;
     }
     const sx = s.b.x - s.a.x;
