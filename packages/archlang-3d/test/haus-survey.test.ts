@@ -1,0 +1,87 @@
+/** Haus through the public adapter: floor rings, wall bodies and the door and window cuts in the mesh. */
+import { expect, it } from "vitest";
+import {
+  groundAxis,
+  groundFace,
+  kitchens,
+  measuredDoors,
+  shellWindow,
+  windows,
+  withBath,
+} from "../../../test/helpers/haus-plans.js";
+import { adaptPlan, buildMesh } from "../src/index.js";
+
+function geometry(src: string) {
+  const out = adaptPlan(src);
+  if (!out.ok) throw new Error(out.refusal.code);
+  expect(out.scene.levels).toHaveLength(1);
+  const level = out.scene.levels[0]!;
+  const solids = buildMesh(out.scene)
+    .nodes.filter((n) => n.kind === "floor" || n.kind === "wall")
+    .map(({ kind, id, shells }) => ({ kind, id, shells }));
+  expect(solids).toHaveLength(level.floors.length + level.walls.length);
+  for (const solid of solids) expect(solid.shells.length, solid.id).toBeGreaterThan(0);
+  return {
+    floors: level.floors.map(({ id, polygon }) => ({ id, polygon })),
+    walls: level.walls.map(({ id, footprint, body, cuts }) => ({ id, footprint, body, cuts })),
+    openings: level.openings.map(({ id, host, cut, jambs, sill, head, leaves }) => ({
+      id,
+      host,
+      cut,
+      jambs,
+      sill,
+      head,
+      leaves,
+    })),
+    solids,
+  };
+}
+
+// The survey gives horizontal limits in mm. Scene3D uses micrometres.
+// The cut must cross the entire band. No measured sill or head was supplied.
+function cut(id: string, host: string, left: number, right: number, top: number, bottom: number) {
+  const pt = (x: number, y: number) => [x * 1000, y * 1000];
+  const y = (top + bottom) / 2;
+  return {
+    id,
+    host,
+    jambs: [pt(left, y), pt(right, y)],
+    cut: [pt(left, top), pt(right, top), pt(right, bottom), pt(left, bottom)],
+  };
+}
+const entrance = cut("haustuer", "w_aussenflur", 3390, 4400, 0, 720);
+
+it.each([false, true])("keeps all floor and wall footprints with the bath named %s", { timeout: 3000 }, (named) => {
+  const variant = (src: string) => (named ? withBath(src) : src);
+  const expected = geometry(variant(groundAxis));
+  expect(expected.walls).toHaveLength(7);
+  expect(expected.floors.map(({ id }) => id)).toEqual(named ? ["flur", "kueche", "bad"] : ["flur", "kueche"]);
+  expect(expected.floors[1]!.polygon.outer).toEqual([
+    [4625000, 2050000],
+    [7190000, 2050000],
+    [7190000, 7640000],
+    [360000, 7640000],
+    [360000, 2660000],
+    [4625000, 2660000],
+  ]);
+  expect(expected.openings).toMatchObject([entrance, cut("door_1", "w_kuecheflur", 3520, 4360, 2560, 2760)]);
+  expect(geometry(variant(groundFace))).toEqual(expected);
+});
+
+it.each(kitchens)(
+  "cuts the two doorways with a kitchen gap of $gap",
+  { timeout: 3500 },
+  ({ control, gap, left, right }) => {
+    const expected = geometry(control);
+    expect(expected.openings).toMatchObject([entrance, cut("kitchen", "w_kuecheflur", left, right, 2560, 2760)]);
+    for (const walls of ["axis", "face"] as const) expect(geometry(measuredDoors(walls, gap))).toEqual(expected);
+  },
+);
+
+it.each(windows)("cuts the window measured from the $end face", { timeout: 2500 }, ({ end, offset, left, right }) => {
+  const { axis, face, control } = shellWindow(end, offset);
+  const expected = geometry(control);
+  expect(expected.openings).toMatchObject([cut("sky", "top", left, right, 0, 720)]);
+  expect(geometry(axis)).toEqual(expected);
+  expect(geometry(face)).toEqual(expected);
+});
