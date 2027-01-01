@@ -196,6 +196,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   drawn width, its leaves, the deduction behind `estimatedClearWidth` and the narrowest figure on the
   route to each room, a doorway or a stair flight. Supply a section of the real door to add the widths at the stop and at the
   handle. Without one they read as unknown, with the reason (card AF106).
+- The editor example `tools/editor-host` can widen a room whose width is an expression (card AF105).
+  When `edit` answers `expression`, `parameter-edit.mjs` changes the one number the host allows, lists
+  everything that moved and checks the draft against the host's own record. It stops when the number
+  reaches anything the host did not list. The example is not part of the npm package.
 
 ## [1.88.0] - 2027-01-01
 
