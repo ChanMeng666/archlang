@@ -257,6 +257,7 @@ export type {
   RetainingSide,
   FurnitureSummary,
   ClearFact,
+  CornerFact,
   InstanceSummary,
   AccessGraph,
   AccessRoomNode,
