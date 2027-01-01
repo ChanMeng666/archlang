@@ -8,7 +8,7 @@
  *  - `W_CONNECTOR_AMBIGUOUS` — a door or cased opening whose access edge is `ambiguous`, or
  *    whose clear span covers more than one room on a face of its host (`straddles`).
  *  - `W_OPENING_LONGER_THAN_WALL` — an opening wider than its whole straight run or host arc.
- *  - `W_OPENING_PAST_WALL_END` — an opening that fits its run but passes a free end of it.
+ *  - `W_OPENING_PAST_WALL_END` — an opening passing a free end or wholly beyond a joined end.
  *
  * An opening is read against its whole straight run ({@link inLineRunOf}, `src/lint/in-line-run.ts`):
  * the walls meeting it, the other openings on it and its corners, past an in-line vertex or past
@@ -50,7 +50,7 @@
  *    against the host's run alone, so it is `W_OPENING_LONGER_THAN_WALL` (a 4000 mm window on a
  *    3000 mm run, a 50 mm wall carrying it on: "longer than its 3000 mm host wall run"), a case
  *    RM9.95's first round had cleared (RM9.126 (6): left as it is).
- *  - `W_OPENING_PAST_WALL_END`'s probe ({@link standsPastEnd}) is a point half the run's thickness
+ *  - `W_OPENING_PAST_WALL_END`'s probe ({@link wallEndKind}) is a point half the run's thickness
  *    and 2 mm past the end, so a wall whose body holds that point counts as standing past the end
  *    even across a real gap: on a 300 mm wall, a 100 mm partition carrying the line on from 2 mm up
  *    to 200 mm past its free end silences the warning for a window 200 mm past that end, and no
@@ -85,10 +85,12 @@ import {
   type WallSegment,
   onWallReach,
 } from "../../geometry.js";
+import { arcContainsRay, arcParamAt } from "../../geometry/arc.js";
+import { openingOnLine } from "../../geometry/band.js";
 import { arcOpeningVoid } from "../../geometry/arc-opening.js";
 import { isDoubleDoorPair } from "../../geometry/swing-overlap.js";
 import type { LintContext, LintRule } from "../context.js";
-import { mm } from "../measure.js";
+import { mm, pasted } from "../measure.js";
 import { type Hosted, KIND_WORD, openBoundaryPhrase, openingName, wallPhrase } from "../element-phrases.js";
 import { isCorner } from "../../corner-nib.js";
 import { tightestCorner } from "../door-nib.js";
@@ -583,6 +585,16 @@ function nibAt(o: OnRun, j: Junction, gap: number): number {
   return Math.max(0, (gap - shift) * scale);
 }
 
+/** The end rule defers to the junction rule for these same two defects. */
+function cutsJunction(o: OnRun, j: Junction): boolean {
+  const { shift } = junctionMeasure(o, j);
+  return j.lo - shift < o.hi - EPS && j.hi + shift > o.lo + EPS;
+}
+
+function shortNib(o: OnRun, nib: number, need: number): boolean {
+  return nib < need - EPS && !(o.el.kind === "opening" && nib <= FLUSH_MM);
+}
+
 /** The nearest meeting-wall face to a span, in mm, and whose it is (for "that leaves N mm"). */
 function nearestNib(o: OnRun, lo: number, hi: number, js: readonly Junction[]): { nib: number; j: Junction } | null {
   let best: { nib: number; j: Junction } | null = null;
@@ -625,7 +637,7 @@ export function movedJamb(ctx: LintContext, el: Hosted, at: Point): string | und
 }
 
 /** The source clause that puts `el` at `at` — in the form it was written in. */
-function placeClause(ctx: LintContext, o: OnRun, at: Point, s: number): string {
+function placeClause(ctx: LintContext, o: OnRun, at: Point, s: number, coord: typeof mm): string {
   // A relational opening is quoted in its own form, measured from the start of its run
   // (ADR 0028 §5): never the internal name of its host.
   const rel = o.el._relation ? relationalClause(o.el._relation, ctx.rooms, at) : undefined;
@@ -633,7 +645,7 @@ function placeClause(ctx: LintContext, o: OnRun, at: Point, s: number): string {
   // A derived host has no id to write (ADR 0028 §3): the clause is then the point.
   return o.el._placement === "attached" && !isDerivedWall(ctx.ir.walls, o.seg)
     ? `on ${o.seg.wallId} at ${mm(wallPosition(ctx, o.seg, s))}`
-    : `at (${mm(at.x)}, ${mm(at.y)})`;
+    : `at (${coord(at.x)}, ${coord(at.y)})`;
 }
 
 /** The direction word for a move along `seg`: towards the run's end it heads for. */
@@ -732,6 +744,7 @@ function moveHints(
   js: readonly Junction[],
   what: string,
   checkMove?: MoveCheck,
+  coord = mm,
 ): string[] {
   const check = checkMove ?? servesSame(ctx);
   if (!work.take(3 * all.length + js.length + 2 * ctx.wallSegs.length)) return [];
@@ -759,7 +772,7 @@ function moveHints(
         : `, ${mm(near.nib)} mm from ${near.j.boundary ? "the edge of the nearest open boundary" : "the nearest meeting wall's face"}`;
     let printable = true;
     const clause = (p: Placed): string => {
-      if (!p.leaf.el._jamb) return `\`${placeClause(ctx, p.leaf, p.at, p.s)}\``;
+      if (!p.leaf.el._jamb) return `\`${placeClause(ctx, p.leaf, p.at, p.s, coord)}\``;
       const text = movedJamb(ctx, p.leaf.el, p.at);
       if (!text) printable = false;
       return `\`at ${text}\``;
@@ -844,11 +857,7 @@ export const openingAtJunction: LintRule = {
       // jamb: there is no sliver of wall to carry anything, because there is no wall there at
       // all (a hall that opens its full width into a room). A door's frame, or a window's,
       // still needs a nib, so only a leaf-less opening is excused, and only at 0 mm.
-      const short = (nib: number): boolean => nib < need - EPS && !(o.el.kind === "opening" && nib <= FLUSH_MM);
-      const inside = mine.filter((j) => {
-        const { shift } = junctionMeasure(o, j);
-        return j.lo - shift < o.hi - EPS && j.hi + shift > o.lo + EPS;
-      });
+      const inside = mine.filter((j) => cutsJunction(o, j));
       let left: { j: Junction; nib: number } | null = null;
       let right: { j: Junction; nib: number } | null = null;
       // An opening `open between` DERIVED spans the clear span: each jamb sits on the face of the
@@ -871,11 +880,11 @@ export const openingAtJunction: LintRule = {
         if (j.hi + junctionMeasure(o, j).shift <= o.lo + EPS) {
           if (pier(j, true)) continue;
           const nib = nibAt(o, j, o.lo - j.hi);
-          if (short(nib) && (!left || nib < left.nib)) left = { j, nib };
+          if (shortNib(o, nib, need) && (!left || nib < left.nib)) left = { j, nib };
         } else {
           if (pier(j, false)) continue;
           const nib = nibAt(o, j, j.lo - o.hi);
-          if (short(nib) && (!right || nib < right.nib)) right = { j, nib };
+          if (shortNib(o, nib, need) && (!right || nib < right.nib)) right = { j, nib };
         }
       }
       if (inside.length === 0 && !left && !right) continue;
@@ -949,10 +958,41 @@ export const openingAtJunction: LintRule = {
   },
 };
 
+/** Charge every scan to its storey. Both opening checks keep the same local
+ * allowance before drawing on the total shared by all storeys. */
+function openingScans(ctx: LintContext, storey: StoreyAllowance) {
+  const plan = pairAllowance(ctx.building.planSteps, FREE_PAIR_STEPS * 4 * DIAGNOSTIC_STEPS);
+  return {
+    take: (n: number) => storey.take(n) && plan.take(n),
+    report() {
+      const stop = storey.stop ?? plan.stop;
+      if (stop) ctx.skip(stop === "budget" ? "opening-budget" : stop);
+    },
+  };
+}
+
 // ─── W_OPENING_PAST_WALL_END ───────────────────────────────────────────────────────────
 
+/** Only the end check follows an opening beyond an arc's sweep. Read its jambs on
+ * the same circle and unwrap the station on the side of the nearer endpoint. */
+function pastArc(el: Hosted, order: number, seg: WallSegment): OnRun | null {
+  const { arc } = seg;
+  if (!arc || arcContainsRay(arc, el.at)) return null;
+  // Check radial reach separately. Projecting onto the circle keeps the actual
+  // thickness for parallel jambs, which are measured at the inner face.
+  const radius = Math.hypot(el.at.x - arc.center.x, el.at.y - arc.center.y);
+  if (Math.abs(radius - arc.r) > onWallReach(seg.thickness)) return null;
+  const turn = 2 * Math.PI;
+  const circle = { ...arc, sweep: Math.sign(arc.sweep) * turn };
+  const at = openingOnLine(el.at, seg) ?? el.at;
+  const span = arcOpeningVoid(circle, at, el.width, seg.thickness, el.jambs, true);
+  if (!span) return null;
+  const offset = arcParamAt(arc, el.at) === 0 ? turn * arc.r : 0;
+  return { el, order, seg, lo: span[0] - offset, hi: span[1] - offset };
+}
+
 /**
- * Does any wall other than the run's own stand just past this end of it? The probe is a point on
+ * A free or joined end to report, or null for a continuation or an internal turn. The probe is a point on
  * the run's line, half the run's thickness and a millimetre past the meeting tolerance out from the
  * end, inside a segment's body (its centreline plus half its thickness): a wall of another
  * thickness carrying on along the line, or one meeting at a slant `junctionSpans` reads as
@@ -961,97 +1001,158 @@ export const openingAtJunction: LintRule = {
  * the end but reaches the probe across a gap reads as standing past it (the header's list). The
  * caller charges one test per wall segment before it runs.
  */
-function standsPastEnd(
+function wallEndKind(
   run: WallSegment,
   owns: (s: WallSegment) => boolean,
   end: "a" | "b",
   all: readonly WallSegment[],
-): boolean {
+  outside: boolean,
+  meetings: ReadonlySet<WallSegment> | undefined,
+): "free" | "joined" | null {
   const p = run[end];
   const d = segmentDirAt(run, p);
   const out = (end === "a" ? -1 : 1) * (run.thickness / 2 + MEET_TOL_MM + 1);
   const q = { x: p.x + d.x * out, y: p.y + d.y * out };
-  return all.some(
-    (s) => s.thickness > 0 && !owns(s) && !sameSeg(run, s) && distPointToWallSegment(q, s) <= s.thickness / 2 + EPS,
-  );
+  let joined = !!meetings?.size;
+  for (const s of all) {
+    if (s.thickness <= 0 || owns(s) || sameSeg(run, s) || meetings?.has(s)) continue;
+    // A short return may reach neither host face. A turn of this wall has no end
+    // here, but a separate wall can meet the end without leaving a junction span.
+    if (outside && distPointToWallSegment(p, s) <= EPS) {
+      if (!meetings || s.wallId === run.wallId || Math.abs(cross(d, segmentDirAt(s, p))) < PARALLEL_SIN) return null;
+      joined = true;
+    } else if (distPointToWallSegment(q, s) <= s.thickness / 2 + EPS) return null;
+  }
+  return joined ? "joined" : "free";
 }
 
 /**
- * `W_OPENING_PAST_WALL_END`: a door, window or cased opening whose span runs past a FREE end of its
- * straight run ({@link inLineRunOf}) or its host arc: an end no wall meets, where the wall just stops.
- * Nothing is built past it for the frame to close on, and the cut has no wall to cut there. One defect,
- * one warning: an opening with a wall meeting its run between its centre and the end it passes
- * (that wall, an `open between` boundary the host stops at included, is what it runs into) is
- * `W_OPENING_AT_JUNCTION`'s (for a door at a corner, `W_DOOR_NEAR_CORNER`'s). A wall meeting the other half
- * of its span is a second defect, reported by those rules beside this one;
- * an opening wider than its whole run is `W_OPENING_LONGER_THAN_WALL`'s, and one whose centre is off
- * its run is the placement's (`W_*_OFF_WALL`). An opening inside its own host segment reads nothing
- * more. **Known limit:** where a wall of another thickness carries the line on past the end (it is
+ * `W_OPENING_PAST_WALL_END`: a door, window or cased opening past a free end of its
+ * straight run ({@link inLineRunOf}) or its host arc. A span wholly beyond a joined end
+ * can also miss the wall entirely. Leave a junction clash or a short nib to
+ * `W_OPENING_AT_JUNCTION` (a door at a corner to `W_DOOR_NEAR_CORNER`).
+ * A wall meeting the other half of its span is a second defect, reported beside this one;
+ * an opening centred on its run but wider than it is `W_OPENING_LONGER_THAN_WALL`'s. A centre beyond an end
+ * can still be within the resolver's reach, even with both jambs outside. A more distant centre
+ * can have a host too, in which case standalone lint omits the compiler's placement warning.
+ * An opening inside its own host segment reads nothing more.
+ * **Known limit:** where a wall of another thickness carries the line on past the end (it is
  * no part of the run), the probe finds it standing there and the rule is silent, and no other rule
  * reports the opening running into it. The run and its meeting walls are read once for the lint run
  * (`src/lint/in-line-run.ts`); the free-end probe is charged to `ctx.work.inLineRunTests`, one test
  * per wall segment, before it scans.
  */
-export const openingPastWallEnd: LintRule = {
+export const openingPastWallEnd = {
   name: "opening-past-wall-end",
   family: "openings",
   layer: "validity",
   category: "suspicious",
   stage: "openings",
   codes: ["W_OPENING_PAST_WALL_END"],
-  check(ctx) {
+  check(ctx: LintContext, storey = storeyAllowance(undefined)): Diagnostic[] {
+    const scans = openingScans(ctx, storey);
     const out: Diagnostic[] = [];
     const work = moveWork(ctx);
     let all: OnRun[] | undefined;
     let jsOf: ((o: OnRun) => Junction[]) | undefined;
     for (const [i, el] of ctx.ir.elements.entries()) {
       if ((el.kind !== "door" && el.kind !== "window" && el.kind !== "opening") || !el.host) continue;
-      const own = onRun(el, i);
+      const own = onRun(el, i) ?? pastArc(el, i, el.host);
       if (!own || (own.lo >= -EPS && own.hi <= segmentLength(own.seg) + EPS)) continue;
       const view = inLineRunOf(ctx, el.host);
       const { run } = view;
       const length = segmentLength(run);
-      if (el.width > length + EPS) continue;
-      const o = onRun(el, i, run);
+      const o = run.arc ? own : onRun(el, i, run);
       if (!o) continue;
       const centre = (o.lo + o.hi) / 2;
-      if (centre < -EPS || centre > length + EPS) continue;
-      const end: "a" | "b" | null = o.lo < -EPS ? "a" : o.hi > length + EPS ? "b" : null;
+      const outside = centre < -EPS ? "a" : centre > length + EPS ? "b" : null;
+      if (!outside && el.width > length + EPS) continue;
+      const end = outside ?? (o.lo < -EPS ? "a" : o.hi > length + EPS ? "b" : null);
       if (!end) continue;
+      const beyond = end === "a" ? o.hi <= EPS : o.lo >= length - EPS;
+      // Pay before reading the run, its junctions and the other walls at its end.
+      if (!scans.take(ctx.wallSegs.length)) break;
       const js = runJunctions(ctx, view).list;
-      // A wall meeting the run between the centre and the passed end (or just past it) is the wall
-      // the opening runs into there: W_OPENING_AT_JUNCTION's report (W_DOOR_NEAR_CORNER's at a corner).
-      const [lo, hi] = end === "a" ? [o.lo, centre] : [centre, o.hi];
-      if (js.some((j) => j.lo < hi + MEET_TOL_MM && j.hi > lo - MEET_TOL_MM)) continue;
+      if (!scans.take(js.length)) break;
+      if (outside) ctx.work.inLineRunTests = (ctx.work.inLineRunTests ?? 0) + js.length;
+      const [lo, hi] = end === "a" ? [o.lo, Math.max(0, centre)] : [Math.min(length, centre), o.hi];
+      const meetings = beyond ? new Set<WallSegment>() : undefined;
+      const need = beyond && !run.arc && js.length ? nibNeed(ctx, run) : undefined;
+      const blocked = js.some((j) => {
+        // A junction just inside the end can still leave a short nib. The junction
+        // rule has no span to measure beyond an arc's sweep.
+        if (need !== undefined) {
+          const gap = Math.max(o.lo - j.hi, j.lo - o.hi);
+          if (cutsJunction(o, j) || shortNib(o, nibAt(o, j, gap), need)) return true;
+        }
+        if (j.lo >= hi + MEET_TOL_MM || j.hi <= lo - MEET_TOL_MM) return false;
+        if (!meetings || j.wall.wallId === run.wallId) return true;
+        if (!j.boundary) meetings.add(j.wall);
+        return false;
+      });
+      if (blocked) continue;
       const at = end === "a" ? 0 : length;
+      if (!scans.take(ctx.wallSegs.length)) break;
       ctx.work.inLineRunTests = (ctx.work.inLineRunTests ?? 0) + ctx.wallSegs.length;
-      if (standsPastEnd(run, view.owns, end, ctx.wallSegs)) continue;
+      const endKind = wallEndKind(run, view.owns, end, ctx.wallSegs, !!outside, meetings);
+      if (!endKind) continue;
+      if (endKind === "joined" && el.kind === "door" && !run.arc) {
+        if (!scans.take(2 * ctx.wallSegs.length)) break;
+        if (cornerReported(ctx, own)) continue;
+      }
+      if (!scans.take(DIAGNOSTIC_STEPS)) break;
       const over = end === "a" ? -o.lo : o.hi - length;
       const kind = KIND_WORD[o.el.kind];
-      all ??= openingsOnRuns(ctx);
-      jsOf ??= junctionLookup(ctx);
-      const mine = all.find((r) => r.el === el);
-      const moves = mine
-        ? moveHints(ctx, work, mine, all, jsOf(mine), `the ${kind}`).filter((h) => !h.startsWith("No position along"))
-        : [];
-      const max = widestAtCentre(o, length, js, ctx.ir.grid);
+      let moves: string[] = [];
+      // A point beyond the sweep has no on-arc position for the move search.
+      // Pay for the additional opening and junction lookups before building the lists.
+      if (outside && el.width > length + EPS) {
+        moves.push(`Move the ${kind} to a longer clear stretch of wall.`);
+      } else if (outside && run.arc) {
+        moves.push(`Move the ${kind} back onto a clear stretch of the arc.`);
+      } else if (!outside || work.take(ctx.ir.elements.length + ctx.wallSegs.length)) {
+        all ??= openingsOnRuns(ctx);
+        jsOf ??= junctionLookup(ctx);
+        const mine = all.find((r) => r.el === el);
+        if (mine) {
+          // Rounding a checked move to whole millimetres can put its jamb back outside.
+          // A centre off the run has no reliable room connection, even with a jamb still on the wall.
+          const check = outside ? () => "is back on its wall" : undefined;
+          moves = moveHints(ctx, work, mine, all, jsOf(mine), `the ${kind}`, check, outside ? pasted : mm).filter(
+            (h) => !h.startsWith("No position along"),
+          );
+        }
+      }
+      const max = outside ? 0 : widestAtCentre(o, length, js, ctx.ir.grid);
+      if (outside && !moves.length) moves.push(`Move the ${kind} back along its wall.`);
+      const extend = endKind === "free" && (!outside || (!run.arc && el.width <= length + EPS));
+      const extension = outside ? Math.ceil(over - EPS) : over;
+      // Beyond an end there is no doorway on the run from which to name a room.
+      const name = outside ? `The ${kind}` : cap(openingName(ctx, o.el));
+      const wallEnd = endKind === "joined" ? "end" : "free end";
+      const why =
+        endKind === "joined"
+          ? "The wall meets another wall there, but the opening lies entirely beyond the end."
+          : "No wall meets it there, so the opening's frame has nothing to close on past the end, and the drawing cuts no wall there.";
+      const identify = !outside || work.take(ctx.ir.walls.length + el.id.length + el.host.wallId.length);
       out.push({
         severity: "warning",
         code: "W_OPENING_PAST_WALL_END",
         ...ctx.at(o.el),
         // A curve's span past its end has no point on the curve to quote: name the end alone.
-        message: `${cap(openingName(ctx, o.el))} runs ${mm(over)} mm past the free end of its wall at ${runCoord(run, at)}${run.arc ? "" : ` (its span is ${runSpan(run, o.lo, o.hi)})`}. No wall meets it there, so the opening's frame has nothing to close on past the end, and the drawing cuts no wall there.`,
+        message: `${name} runs ${mm(over)} mm past the ${wallEnd} of its wall at ${runCoord(run, at)}${run.arc ? "" : ` (its span is ${runSpan(run, o.lo, o.hi)})`}. ${why}`,
         hints: [
           ...moves,
           ...(max > 0 ? [`Or use width ${fmt3(max)}, the widest that fits at this centre.`] : []),
-          `Or extend the wall at least ${mm(over)} mm past ${runCoord(run, at)} to carry it.`,
-          idHint(ctx, o.el),
+          ...(extend ? [`Or extend the wall at least ${mm(extension)} mm past ${runCoord(run, at)} to carry it.`] : []),
+          ...(identify ? [idHint(ctx, o.el)] : []),
         ],
       });
     }
+    scans.report();
     return out;
   },
-};
+} satisfies LintRule;
 
 // ─── PS2.2 ─────────────────────────────────────────────────────────────────────────────
 
@@ -1085,12 +1186,10 @@ function overlapCandidates(
   nameOf: (o: OnRun) => string,
   storey: StoreyAllowance,
 ): Array<[number, number]> {
-  const plan = pairAllowance(ctx.building.planSteps, FREE_PAIR_STEPS * 4 * DIAGNOSTIC_STEPS);
-  const take = (n: number) => storey.take(n) && plan.take(n);
+  const { take, report } = openingScans(ctx, storey);
   const pairs: Array<[number, number]> = [];
   const ordered = () => {
-    const stop = storey.stop ?? plan.stop;
-    if (stop) ctx.skip(stop === "budget" ? "opening-budget" : stop);
+    report();
     return pairs.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
   };
   const words = (o: OnRun) => o.el.id.length + o.seg.wallId.length + nameOf(o).length;

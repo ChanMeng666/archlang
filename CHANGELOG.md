@@ -37,6 +37,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the warning, put `expect W_STAIR_NO_VOID` with a reason on the `escalator` that receives it.
   The `W_NO_ENTRANCE` hint for an escalator tells you which stops to align when changing direction,
   including a mirrored or rotated component.
+- `lint` now reports `W_OPENING_PAST_WALL_END` when the centre of a door, window or cased
+  opening lies beyond a free wall end. It also reports an opening that clears the junction
+  but lies wholly past the end of a straight wall where another wall meets it. A distant
+  opening can receive this warning in addition to the compiler's `W_*_OFF_WALL` warning.
+  Compilation is unchanged.
 
 ## [1.88.0] - 2027-01-01
 
