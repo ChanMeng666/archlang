@@ -65,7 +65,7 @@ it("draws the two explicit records the same and separates them when the room gro
     const roof = (s: string) =>
       elements(s)
         .find((e) => e.kind === "roof")
-        .points.map((p: Json) => p.x);
+        .ring.map((p: Json) => p.x);
     // Half the 203 wall and the 305 overhang project past both sides.
     expect([Math.min(...roof(source)), Math.max(...roof(source))]).toEqual([-406.5, 6502.5]);
     expect([Math.min(...roof(next.source)), Math.max(...roof(next.source))]).toEqual([-406.5, 8026.5]);
