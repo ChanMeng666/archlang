@@ -127,23 +127,37 @@ export const hasWide = (text: string): boolean => text.search(WIDE) >= 0;
  * Pair regional indicators, keep common emoji (including skin tones) joined through ZWJ, and attach
  * Latin and symbol marks, Hebrew points, Arabic, Devanagari and Thai vowel marks, Hangul finals,
  * kana voicing marks, ZWNJ and variation selectors. A word break consumes only its space.
- * No dictionary breaks, Indic conjunct shaping, tag sequences or general Unicode property
- * lookup. Four marks and seven joins cover the common forms with bounded work per cell.
+ * Devanagari consonants linked by virama stay together, including a nukta or optional ZWJ.
+ * These are bounded matches, independent of dictionary breaks or host property tables.
  */
 const CLUSTER =
-  / |(?:[\u{1f1e6}-\u{1f1ff}]{2}|[\u2194\u2195\u2600-\u27bf\u2b1b\u{1f000}-\u{1faff}](?:[\ufe0f\u{1f3fb}-\u{1f3ff}]?\u200d[\u2194\u2195\u2600-\u27bf\u2b1b\u{1f000}-\u{1faff}]){0,7}|.)[\ufe00-\ufe0f\u{1f3fb}-\u{1f3ff}\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f\u3099\u309a\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7\u0610-\u061a\u064b-\u065f\u0670\u0900-\u0903\u093a-\u093c\u093e-\u094f\u0e31\u0e33-\u0e3a\u0e47-\u0e4e\u1160-\u11ff\ud7b0-\ud7ff\u200c\u200d]{0,4}/gsuy;
+  / |(?:[\u0915-\u0939\u0958-\u095f](?:\u093c?\u094d\u200d?[\u0915-\u0939\u0958-\u095f]){1,3}|[\u{1f1e6}-\u{1f1ff}]{2}|[\u2194\u2195\u2600-\u27bf\u2b1b\u{1f000}-\u{1faff}](?:[\ufe0f\u{1f3fb}-\u{1f3ff}]?\u200d[\u2194\u2195\u2600-\u27bf\u2b1b\u{1f000}-\u{1faff}]){0,7}|.)[\ufe00-\ufe0f\u{1f3fb}-\u{1f3ff}\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f\u3099\u309a\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7\u0610-\u061a\u064b-\u065f\u0670\u0900-\u0903\u093a-\u093c\u093e-\u094f\u0e31\u0e33-\u0e3a\u0e47-\u0e4e\u1160-\u11ff\ud7b0-\ud7ff\u200c\u200d]{0,4}/gsuy;
 export function clusterEnd(text: string, start: number): number {
   CLUSTER.lastIndex = start;
   CLUSTER.test(text);
   return CLUSTER.lastIndex;
 }
 
+/** Last whole cluster ending at or before a UTF-16 limit. Wrapping may take an
+ *  oversized first cluster to advance, but a clipped prefix can be empty. */
+export function clusterCut(text: string, limit: number, from = 0): number {
+  if (limit >= text.length) return text.length;
+  let i = from;
+  while (i < limit) {
+    const end = clusterEnd(text, i);
+    if (end > limit) break;
+    i = end;
+  }
+  return i;
+}
+
 /** Below the first combining range each character is already a cluster. */
 const clusters = (text: string) => (/[\u0300-\uffff]/.test(text) ? text.match(CLUSTER)! : text);
 
-/** These Devanagari vowels and Thai SARA AM stay attached but have their own advance. */
+/** Preserve the advances of linked consonants, spacing vowels and Thai SARA AM inside a cluster. */
 export const spacingMarks = (s: string): number =>
-  s.slice(1).match(/[\u0903\u093b\u093e-\u0940\u0949-\u094c\u094e\u094f\u0e33]/g)?.length ?? 0;
+  s.slice(1).match(/[\u0903\u0915-\u0939\u093b\u093e-\u0940\u0949-\u094c\u094e\u094f\u0958-\u095f\u0e33]/g)?.length ??
+  0;
 
 /** Flags, keycaps and emoji presentation sequences. A variation selector cannot turn a letter into an emoji. */
 export const emojiCluster = (s: string): boolean =>

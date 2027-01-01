@@ -22,7 +22,7 @@ import { catalogFix, diagnosticFix } from "../catalog-fix.js";
 import type { Theme } from "../theme.js";
 import { DEFAULT_THEME } from "../theme.js";
 import { fmt2 as fmt } from "../num-format.js";
-import { textWidth } from "../text-metrics.js";
+import { clusterCut, clusterEnd, textWidth } from "../text-metrics.js";
 import { xml } from "./svg.js";
 
 /** Options for {@link renderErrorSvg}. All have deterministic defaults. */
@@ -70,8 +70,9 @@ function wrapText(text: string, maxChars: number): string[] {
         lines.push(cur);
         cur = "";
       }
-      lines.push(word.slice(0, maxChars));
-      word = word.slice(maxChars);
+      const cut = clusterCut(word, maxChars) || clusterEnd(word, 0);
+      lines.push(word.slice(0, cut));
+      word = word.slice(cut);
     }
     if (cur === "") cur = word;
     else if (cur.length + 1 + word.length <= maxChars) cur += " " + word;
