@@ -147,6 +147,13 @@
   stroke-linecap: round;
   vector-effect: non-scaling-stroke;
 }
+.atlas-path[data-walked] {
+  stroke-width: 2;
+  stroke-dasharray: 1 5;
+}
+.atlas-route {
+  color: var(--ink-muted);
+}
 .walk-atlas[data-open] {
   display: flex;
   flex-direction: column;
@@ -443,7 +450,7 @@
     display: none;
   }
   .walk-atlas[data-open] .walk-map {
-    height: clamp(96px, 100cqh - 324px, 148px);
+    height: clamp(96px, 100cqh - 344px, 148px);
   }
   .walk-atlas[data-open] .atlas-list {
     min-height: 52px;
@@ -455,7 +462,7 @@
     display: grid;
     width: min(760px, 100% - 20px);
     grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-    grid-template-rows: auto auto minmax(46px, 1fr) auto;
+    grid-template-rows: auto auto minmax(46px, 1fr) auto auto;
     gap: 4px 14px;
     padding-block: 6px;
     height: calc(100% - 20px);
@@ -468,6 +475,9 @@
   }
   .walk-atlas .atlas-tools {
     grid-area: 4 / 1;
+  }
+  .walk-atlas .atlas-route {
+    grid-area: 5 / 1 / 6 / 3;
   }
   .walk-atlas .atlas-heading {
     grid-area: 1 / 2;

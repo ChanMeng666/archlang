@@ -1,7 +1,7 @@
 /** Plan-aligned locator for the walk. The marker moves without rebuilding the plan. */
 import type { WalkFloor, WalkPose } from "@chanmeng666/archlang-3d";
 import { iconButton } from "./stage3d.js";
-import type { followRoute } from "./walk-follow.js";
+import { type followRoute, type RouteState, routeText } from "./walk-follow.js";
 import { mapFloor, ringPath } from "./walk-plan.js";
 import "./styles/walk-map.css";
 
@@ -32,7 +32,6 @@ export function walkMap(
   stage.append(box);
   const open = button("Map", () => expand(true));
   open.className = "atlas-open";
-  open.title = "Explore rooms and routes (M)";
   open.setAttribute("aria-expanded", "false");
   const header = document.createElement("div");
   header.className = "atlas-heading";
@@ -43,7 +42,9 @@ export function walkMap(
   close.addEventListener("click", () => expand(false));
   header.append(title, count, close);
   const progress = document.createElement("progress");
-  progress.setAttribute("aria-label", "Rooms visited");
+  progress.setAttribute("aria-label", "Rooms visited, on foot or by jumping");
+  const walked = document.createElement("div");
+  walked.className = "atlas-route";
   const levels = document.createElement("div");
   levels.className = "atlas-levels";
   const el = svg("svg");
@@ -107,7 +108,7 @@ export function walkMap(
   filters.append(search, unvisited);
   const list = document.createElement("div");
   list.className = "atlas-list";
-  box.append(header, progress, levels, el, open, tools, here, filters, list);
+  box.append(header, progress, walked, levels, el, open, tools, here, filters, list);
 
   let source: string | undefined;
   let rooms: Room[] = [];
@@ -130,6 +131,10 @@ export function walkMap(
   const labels: { el: SVGTextElement; x: number; z: number }[] = [];
   const regions = new Map<string, SVGPathElement>();
   let route: Route | undefined;
+  // The last walk and how many reached their end, for this drawing. Kept apart from `visited`.
+  let outcome = "";
+  let arrived = false;
+  let finished = 0;
   let fov = 65;
   let browsing = false;
 
@@ -175,8 +180,20 @@ export function walkMap(
     }
     if (!list.childElementCount) list.textContent = onlyNew && !term ? "All rooms visited" : "No matching rooms";
   }
+  function describe() {
+    const total = rooms.length;
+    const seen = total ? visited.size + " of " + total + " rooms visited, on foot or by jumping · " : "";
+    walked.textContent =
+      (finished ? finished + (finished > 1 ? " routes" : " route") : "No routes") +
+      " finished" +
+      (outcome && " · " + outcome);
+    walked.title = walked.textContent + ". A camera walk does not check clear widths or accessibility.";
+    // The title also describes the collapsed map's button to a screen reader.
+    open.title = "Explore rooms and routes (M) · " + seen + walked.textContent;
+  }
   function summary() {
     const total = rooms.length;
+    describe();
     open.textContent = (incomplete ? "Partial map" : "Map") + (total ? " · " + visited.size + "/" + total : "");
     count.textContent = total
       ? visited.size + " / " + total + " visited · " + Math.round((100 * visited.size) / total) + "%"
@@ -338,8 +355,10 @@ export function walkMap(
       line = false;
     const path = route?.path;
     if (path && route) {
-      for (let i = route.index; i < path.length; i++) {
-        const pt = i === route.index ? pose : path[i];
+      // A finished route shows the way walked. One in progress shows the way still to go.
+      const from = arrived ? 0 : route.index;
+      for (let i = from; i < path.length; i++) {
+        const pt = !arrived && i === from ? pose : path[i];
         if (pt.level !== displayed.level.level) {
           line = false;
           continue;
@@ -355,6 +374,7 @@ export function walkMap(
     }
     goal.setAttribute("r", String(path?.[path.length - 1].level === displayed.level.level ? 4 / scale : 0));
     routeLine.setAttribute("d", d);
+    routeLine.toggleAttribute("data-walked", arrived);
   }
   if (typeof ResizeObserver === "function")
     new ResizeObserver(([entry]) => {
@@ -417,7 +437,6 @@ export function walkMap(
       pose = undefined;
       active = undefined;
       room = null;
-      route = undefined;
       drag = undefined;
       incomplete = false;
       labels.length = 0;
@@ -429,11 +448,16 @@ export function walkMap(
       location.textContent = "";
       title.textContent = "Explore";
       open.textContent = "Map";
+      open.title = "Explore rooms and routes (M)";
       expand(false, false);
     },
     bind(src: string, floors: WalkFloor[], names: Map<number, Map<string, string>>) {
       if (src !== source) {
         visited.clear();
+        route = undefined;
+        outcome = "";
+        arrived = false;
+        finished = 0;
         source = src;
         onlyNew = false;
         unvisited.setAttribute("aria-pressed", "false");
@@ -451,8 +475,12 @@ export function walkMap(
         })),
       );
     },
-    route(next?: Route) {
+    route(state: RouteState, name: string, next?: Route) {
       route = next;
+      outcome = routeText(state, name);
+      arrived = state === "arrived";
+      if (arrived) finished++;
+      describe();
       transform();
     },
     mark(next: WalkPose, horizontalFov: number) {

@@ -8,7 +8,7 @@ import {
   walkBuilding,
   walkRoute,
 } from "@chanmeng666/archlang-3d";
-import { followRoute } from "./walk-follow.js";
+import { followRoute, type RouteState, routeText } from "./walk-follow.js";
 import { walkPicking } from "./walk-pick.js";
 import type { Presentation, ViewControl, ViewState } from "@chanmeng666/archlang-3d/browser";
 import { walkMap } from "./walk-map.js";
@@ -25,6 +25,7 @@ interface Destination {
   pose: WalkPose;
 }
 
+const closedDoor = "Closed door · Click the door or aim and press E.";
 const keys = new Set(["w", "a", "s", "d", "arrowleft", "arrowright", "arrowup", "arrowdown"]);
 
 export function mountWalk(
@@ -159,7 +160,7 @@ export function mountWalk(
   }
   function blocked(at: WalkPose, next: WalkPose) {
     if (!presentation()?.blocked(at, next)) return false;
-    settings.message("Closed door · Click the door or aim and press E.");
+    settings.message(closedDoor);
     return true;
   }
   const pick = walkPicking(
@@ -186,16 +187,24 @@ export function mountWalk(
     }
     return floors;
   }
-  function cancelRoute() {
+  /** Every way a walk ends passes here, so a key, a button and a closed door report alike. */
+  function cancelRoute(state: RouteState = "stopped", note?: string) {
     if (!route && !search) return;
+    map.route(state, destination, state === "arrived" ? route : undefined);
     route = search = undefined;
     stage.removeAttribute("data-routing");
+    // Hiding the focused Stop button would leave the keyboard on the page.
+    if (banner.contains(document.activeElement)) canvas.focus({ preventScroll: true });
     banner.hidden = true;
-    map.route();
+    settings.message(note ?? routeText(state, destination));
   }
   function travel(pose: WalkPose, label: string, jump: boolean, face: boolean) {
     if (!session || !available()) return;
-    if (jump) return go(pose);
+    if (jump) {
+      go(pose);
+      settings.message("Jumped: " + label);
+      return;
+    }
     stop();
     destination = label;
     faceRoom = face;
@@ -203,6 +212,8 @@ export function mountWalk(
     banner.hidden = false;
     stage.setAttribute("data-routing", "");
     search = walkRoute(floors, session.pose, pose, { allowRoomFallback: faceRoom });
+    map.route("finding", label);
+    settings.message(routeText("finding", label), true);
     queue();
   }
   function navigate(dt: number) {
@@ -213,13 +224,13 @@ export function mountWalk(
         const result = search.next();
         if (result.done) {
           if (!result.value) {
-            cancelRoute();
-            settings.message("No clear route found. Choose another point or use Jump.");
+            cancelRoute("none", routeText("none", destination) + ". Choose another point or use Jump.");
             return;
           }
           search = undefined;
           route = followRoute(result.value, faceRoom);
-          map.route(route);
+          map.route("walking", destination, route);
+          settings.message(routeText("walking", destination), true);
           break;
         }
       } while (performance.now() - start < 7);
@@ -235,19 +246,18 @@ export function mountWalk(
         update = route.step(floor, update.pose, dt / slices, reduced, blocked);
       }
       if (!update) {
-        cancelRoute();
-        settings.message("Route blocked. Choose another point.");
+        cancelRoute("blocked", routeText("blocked", destination) + ". Choose another point.");
         return;
       }
       session.pose = update.pose;
       if (update.blocked) {
-        cancelRoute();
+        cancelRoute("blocked", closedDoor);
         draw();
         return;
       }
       const label = destination + " · " + (route.remaining / 1000).toFixed(1) + " m";
       if (instruction.textContent !== label) instruction.textContent = label;
-      if (update.done) cancelRoute();
+      if (update.done) cancelRoute("arrived");
       draw();
     }
     if (search || route) queue();
@@ -475,7 +485,7 @@ export function mountWalk(
   });
   rooms.addEventListener("change", () => {
     const at = choices[rooms.selectedIndex];
-    if (at) go(at.pose);
+    if (at) travel(at.pose, at.name, true, false);
     canvas.focus({ preventScroll: true });
   });
 
@@ -764,6 +774,7 @@ export function mountWalk(
       mesh?: Mesh3D,
     ) {
       const saved = resume ? session : undefined;
+      const walking = !!(route || search);
       unsubscribe?.();
       leave();
       view = next;
@@ -803,6 +814,8 @@ export function mountWalk(
         return { floors, destinations, installMap: () => map.bind(source, floors, names) };
       };
       if (saved) enter(saved);
+      // Leaving cleared the message. Say why a walk in progress ended, in the new drawing.
+      if (session && walking) settings.message("Route stopped. The view changed.");
     },
   };
 }

@@ -139,7 +139,9 @@ export function walkSettings(
       show(false, false);
   });
   let timer = 0;
-  function message(text: string) {
+  /** `quiet` text is announced but not drawn: the route's own banner already shows it. */
+  function message(text: string, quiet = false) {
+    status.toggleAttribute("data-quiet", quiet);
     if (status.textContent === text) return;
     clearTimeout(timer);
     status.textContent = text;
