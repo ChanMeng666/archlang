@@ -14,6 +14,7 @@ import { NULL_WORLD, type World } from "./world.js";
 import { type Diagnostic, capDiagnostics } from "./diagnostics.js";
 import { withoutTerrainMissOnError } from "./terrain-diagnostics.js";
 import type { AnalyzeOptions } from "./analyze.js";
+import { withPluginInput } from "./plugin-input.js";
 import { PLUGIN_CHECKS } from "./plugin-shape-check.js";
 import { noteAnalysisSteps } from "./analysis-steps.js";
 import { readingOf, withWrittenContacts, worldOver } from "./analyze/written-contacts.js";
@@ -43,10 +44,12 @@ export function resolvePlanWith(
   source: string,
   opts: AnalyzeOptions = {},
 ): { ir: ResolvedPlan | null; diagnostics: Diagnostic[]; levels: ResolvedLevel[]; plan?: PlanNode } {
-  const registry = opts.plugins?.length ? createRegistry(opts.plugins) : BUILTIN_REGISTRY;
-  const drawn = resolveParsed(source, parse(source, registry), registry, opts.world ?? NULL_WORLD, (a, r, w) =>
-    resolveAllWith(site, a, r, w, EDIT_ADVICE.attachPosFix, KEEP_MEASURES, PLUGIN_CHECKS),
-  );
+  const drawn = withPluginInput(opts.plugins, (plugins) => {
+    const registry = plugins?.length ? createRegistry(plugins) : BUILTIN_REGISTRY;
+    return resolveParsed(source, parse(source, registry), registry, opts.world ?? NULL_WORLD, (a, r, w) =>
+      resolveAllWith(site, a, r, w, EDIT_ADVICE.attachPosFix, KEEP_MEASURES, PLUGIN_CHECKS),
+    );
+  });
   return readAsWritten(site, source, drawn, opts);
 }
 

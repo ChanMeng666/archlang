@@ -26,6 +26,7 @@ import {
   tagOf,
   doorHand,
   openingType,
+  openingWidth,
   cellNamer,
   type OpeningRow,
   type DerivedWalls,
@@ -34,7 +35,6 @@ import {
 import type { LabelGroup } from "./label-placement.js";
 import { connectorConnection, EXTERIOR_NODE } from "./analyze/connectors.js";
 import { DEFAULT_TOL } from "./analyze/rooms.js";
-import { fmtMm } from "./num-format.js";
 import type { Bounds, WallSegment } from "./geometry.js";
 import type { RDoor, RWindow, ResolvedElement, ResolvedPlan, RFurniture, RRoom } from "./ir.js";
 import type { WindowKind } from "./grammar/tokens.js";
@@ -720,7 +720,7 @@ export function openingRows(elements: readonly ResolvedElement[], text: SheetTex
       kind: e.kind,
       id: e.id,
       rooms: named(e.kind === "door" ? between : between.filter((id) => id !== EXTERIOR_NODE)),
-      width: fmtMm(e.width),
+      width: openingWidth(e.width),
       type: openingType(e),
       hand: e.kind === "door" ? (doorHand(e) ?? "-") : "-",
     });

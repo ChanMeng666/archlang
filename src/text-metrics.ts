@@ -231,6 +231,20 @@ export function fitEnd(text: string, from: number, cells: number, wide = hasWide
 }
 
 /**
+ * How many of `text`'s characters from `from` on draw within `room` ems ({@link inkWidth}), as the
+ * index the fit ends at, always between two clusters. It stops at the edge, so a long text costs no
+ * more than the room. {@link fitEnd} counts characters, and a run of `W` draws half as wide again.
+ */
+export function inkEnd(text: string, room: number, from = 0): number {
+  for (let i = from; i < text.length; from = i) {
+    i = clusterEnd(text, from);
+    room -= inkWidth(text.slice(from, i), 1);
+    if (room < 0) break;
+  }
+  return from;
+}
+
+/**
  * The width of `text` counted in Latin characters, each character counted as {@link fitEnd} counts
  * it: exactly `text.length` when it holds no wide character. The sheet tables and the title block
  * measure authored text by it, since {@link textWidth} reads a CJK line at 0.62 of what it draws.

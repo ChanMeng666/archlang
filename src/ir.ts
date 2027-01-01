@@ -674,7 +674,10 @@ export function resolveLevelsImpl(
   keepMeasures?: KeepMeasures,
   pluginChecks?: PluginChecks,
 ): PlanResolution {
-  const stampOf = (b: LevelNode): LevelStamp => ({ level: b.level, ...(b.name !== undefined ? { name: b.name } : {}) });
+  const stampOf = (b: LevelNode): LevelStamp => ({
+    level: b.level,
+    ...(b.name !== undefined ? { name: b.name, span: b.span } : {}),
+  });
   const shared: Diagnostic[] = [];
   const { stacked: rootStacked, spans: rootKeepSpans } = rootKeepsOf(ast, blocks.length, shared);
 
@@ -1370,7 +1373,7 @@ function unresolvedPlan(ast: PlanNode, extras: ResolveExtras): ResolvedPlan {
     north: ast.north,
     autoDims: ast.autoDims,
     ...(extras.level ? { level: extras.level.level } : {}),
-    ...(extras.level?.name !== undefined ? { levelName: extras.level.name } : {}),
+    ...(extras.level?.name !== undefined ? { levelName: extras.level.name, _levelSpan: extras.level.span } : {}),
     title: ast.title,
     accTitle: ast.accTitle,
     accDescr: ast.accDescr,
@@ -3031,7 +3034,7 @@ function resolveBody(
     ...(fills ? { _zoneFills: fills } : {}),
     // Page identity for a multi-storey plan (absent otherwise → byte-identical IR).
     ...(extras.level ? { level: extras.level.level } : {}),
-    ...(extras.level?.name !== undefined ? { levelName: extras.level.name } : {}),
+    ...(extras.level?.name !== undefined ? { levelName: extras.level.name, _levelSpan: extras.level.span } : {}),
     title: ast.title,
     accTitle: ast.accTitle,
     accDescr: ast.accDescr,

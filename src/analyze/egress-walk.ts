@@ -92,7 +92,7 @@ const RUN_TOUCH_MM = 0.5;
  *
  * - a door or cased opening onto an `outdoor balcony` leads to that balcony on EVERY storey, one
  *   with a door from the ground included, unless the balcony is joined to the ground as a deck is
- *   ({@link roofDecks}: it writes `steps`, or it or a slab it touches in turn touches ground) or, on
+ *   ({@link roofDecks}: it, or a slab it touches in turn, touches ground, or a deck it touches writes `steps`) or, on
  *   a storey not entered from below, touches a deck (a deck there is ground);
  * - on a storey entered from below (`fromBelow`, `levelsEnteredFromBelow`), a door to the outside is a
  *   way out only where its own storey draws ground outside it: a walkable `outdoor` surface that is
