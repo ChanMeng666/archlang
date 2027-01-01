@@ -49,7 +49,7 @@ import { costedOverlapIndex, type GridBox } from "../geometry/grid-index.js";
 import type { FurnitureAnchor, Point } from "../ast.js";
 import { canonicalFixture } from "../elements/fixture-families.js";
 import { isUnderlay, defaultFootprint, orientationMatters } from "../fixtures-catalog.js";
-import { cutPlaneLayer, requiresWall } from "../fixtures-catalog-facts.js";
+import { cutPlaneLayer, frontClearanceMm, requiresWall } from "../fixtures-catalog-facts.js";
 import { doorLeaves, segmentsOfWall, type WallSegment } from "../geometry.js";
 import { arcOffset, arcPointAt, arcSteps } from "../geometry/arc.js";
 import { sectorIntersectsRect } from "../geometry/swing-overlap.js";
@@ -277,7 +277,7 @@ interface WallFacts {
   screen?: readonly ScreenBody[] | "many";
 }
 
-/** The most walls, straight and curved, {@link screened} compares one appliance with. Past it, no wall
+/** The most walls, straight and curved, {@link screened} compares one piece with. Past it, no wall
  *  is read as standing between the two. */
 export const MAX_SCREEN_WALLS = 8;
 
@@ -528,6 +528,10 @@ interface Near<T> {
  * Across the front, use the 1 mm tolerance of rectsOverlap so butted units stay clear. In depth,
  * even a 1 mm shortfall matters: ignore only floating-point noise there.
  *
+ * A free-standing piece blocks at the catalogue's depth or less whatever stands between. A deeper
+ * figure of the ruleset's own ({@link frontNeedMm}) can reach into the next room, so there walls hide
+ * the piece as they hide an appliance (card RM9.955).
+ *
  * In front of a sink, basin or WC an appliance blocks as soon as it enters the strip, unless walls
  * stand between the two ({@link screened}, card RM9.470). Another
  * sanitary fixture or a worktop often does so in a compact room and leaves the fixture usable from
@@ -547,13 +551,16 @@ function inFront<T extends FrontOf>(
   const zone = frontClearanceRect(f, clear);
   const { ox, oy } = rectOverlapAmounts(zone, rect);
   if (ox <= 0 || oy <= 0) return false; // before any catalogue lookup: most pairs stand apart
-  if (!checksAppliances(f.category)) return !requiresWall(category) && rectsOverlap(zone, rect);
-  if (cutPlaneLayer(category) !== "body") return false;
-  if (!requiresWall(category)) return rectsOverlap(zone, rect);
+  const free = !requiresWall(category);
+  if (checksAppliances(f.category) ? cutPlaneLayer(category) !== "body" : !free) return false;
+  if (free) {
+    if (!rectsOverlap(zone, rect)) return false;
+    if (clear <= frontClearanceMm(f.category)) return true;
+  }
   const upright = facesUpright(f);
   if (!(upright ? ox > 1 && oy > VERTEX_EPS : oy > 1 && ox > VERTEX_EPS)) return false;
   const family = canonicalFixture(category) ?? category;
-  if (WALL_APPLIANCES.has(family)) {
+  if (free || WALL_APPLIANCES.has(family)) {
     const gap = frontGapMm(rectOf(f), zone, rect, clear);
     const lo = upright ? Math.max(zone.x, rect.x) : Math.max(zone.y, rect.y);
     const between = screened(ctx, f, gap, lo, lo + (upright ? ox : oy));

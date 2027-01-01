@@ -191,8 +191,9 @@ export interface StairFact {
   landings: LandingFact[];
 }
 
-/** A piece of furniture and the front clearance the catalogue lists for its category, read through
- *  the `frontClearanceMm` that `W_FURN_CLEARANCE` reads. It is what the catalogue lists: not a
+/** A piece of furniture and the front clearance the catalogue lists for its category
+ *  (`frontClearanceMm`). `W_FURN_CLEARANCE` asks that figure unless the caller's ruleset sets another
+ *  (`frontClearanceByCategoryMm`), which this never shows. It is what the catalogue lists: not a
  *  building standard, and not a finding that the piece fits. A declared `clear front` at least as
  *  deep, with no `allow`, takes its place (`W_FURN_CLEAR_FRONT` judges that piece); it is in
  *  `describe().furniture[].clear`. */

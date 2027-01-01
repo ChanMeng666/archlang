@@ -154,8 +154,10 @@ export function aboveAt(d: RDoor | ROpening, r: BBox, verticals: readonly RVerti
  * The entry of {@link LintRuleset.frontClearanceByCategoryMm} a piece of `category` is held to: the one
  * under its own name, else the deepest of its family's (`toilet` under `wc`; on a tie the first by name,
  * so the caller's order decides nothing). `undefined` when there is none: the catalogue's figure holds.
+ * A category the catalogue lists no clearance for has none to replace, so it never takes its family's.
  */
 export function frontEntry({ frontClearanceByCategoryMm: given }: LintRuleset, category: string): string | undefined {
+  if (frontClearanceMm(category) <= 0) return undefined;
   if (Object.hasOwn(given, category) && given[category] !== undefined) return category;
   const family = canonicalFixture(category);
   let best: string | undefined;

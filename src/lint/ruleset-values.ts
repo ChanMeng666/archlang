@@ -100,6 +100,11 @@ function whatItIs(v: unknown): string {
   return t === "object" ? "an object" : `a ${t}`;
 }
 
+/** Is `v` a table as the ruleset takes one: a plain object or an imported module, whose entries a spread
+ *  copies? A number, a string, an array, a `Map` or `null` is not: a spread would drop it, or read its
+ *  positions as names, and the caller's figures would go unread. */
+const isTable = (v: unknown): boolean => /^\[object (Object|Module)\]$/.test(Object.prototype.toString.call(v));
+
 /** Code-unit order (never `localeCompare`, whose collation is host data). */
 const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -126,14 +131,15 @@ function notAFront(name: string): Diagnostic {
  * one error. A per-use table (a field whose default is an object) is read entry by entry under a
  * dotted key (`minRoomAreaByUseM2.bedroom`), each entry a number in range, or `null` in a table
  * that exempts uses ({@link NULLABLE_ENTRIES}); an `undefined` entry is read as no entry, as the
- * rules read it (`src/lint/rules/per-room.ts`), and passes. The table by category ({@link FRONTS}) is
+ * rules read it (`src/lint/rules/per-room.ts`), and passes. `given` is the caller's own layer, before
+ * the merge: a table there that is no plain object ({@link isTable}) is one error, since the merge has dropped it. The table by category ({@link FRONTS}) is
  * read the same way, and an entry whose name has no clearance to set is an error too. The non-numeric fields and keys the
  * defaults do not have are not read. Gated by the DEFAULT's type, never the value's, so a field
  * added later is held without being listed here. The errors are in code-unit order of their
  * dotted keys, so the caller's key order never moves them, each at source offset 0 (`{ start: 0, end: 0 }`):
  * the fault is the caller's option, not the source. Empty when every value is valid. Pure.
  */
-export function validateRuleset(rules: LintRuleset): Diagnostic[] {
+export function validateRuleset(rules: LintRuleset, given: Partial<LintRuleset> = {}): Diagnostic[] {
   const bad: [key: string, error: Diagnostic][] = [];
   const ok = (v: unknown, nullable: boolean): boolean =>
     (v === null && nullable) || (typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= MODEL_RANGE_MM);
@@ -150,18 +156,21 @@ export function validateRuleset(rules: LintRuleset): Diagnostic[] {
     ]);
   };
   const defaults = DEFAULT_RULESET as unknown as Readonly<Record<string, unknown>>;
-  const given = rules as unknown as Readonly<Record<string, unknown>>;
-  for (const key of Object.keys(given)) {
+  const resolved = rules as unknown as Readonly<Record<string, unknown>>;
+  for (const key of Object.keys(resolved)) {
     const d = defaults[key];
-    const v = given[key];
+    const v = resolved[key];
     const positive = POSITIVE.has(key);
     if (typeof d === "number" || d === null) {
       const nullable = Object.hasOwn(NULLABLE, key);
       if (!ok(v, nullable) || (positive && typeof v === "number" && !(v > 0))) refuse(key, v, nullable, positive);
     } else if (typeof d === "object") {
       const nullable = (NULLABLE_ENTRIES as Readonly<Record<string, boolean>>)[key] === true;
-      if (typeof v !== "object" || v === null) {
-        refuse(key, v, nullable, false);
+      const own = given[key as TableKey];
+      if (!isTable(own === undefined ? v : own)) {
+        const by = key === FRONTS ? "category" : "use";
+        const message = `The lint ruleset's \`${key}\` must be a plain object with a number for each ${by} it sets; it is not one, so no rule ran`;
+        bad.push([key, diag("E_RULESET_VALUE", message, { start: 0, end: 0 })]);
         continue;
       }
       const table = v as Readonly<Record<string, unknown>>;

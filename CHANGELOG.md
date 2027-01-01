@@ -237,10 +237,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   across the mouth rules out that bay even when its ends are close to the room.
 - A program that calls the library can set the clear depth `W_FURN_CLEARANCE` asks in front of a piece, by
   category: `lint(source, { ruleset: { frontClearanceByCategoryMm: { wc: 533 } } })`. The figure may be deeper or
-  shallower than the catalogue's, and the hints follow it. A shallower `clear front` in the plan still doesn't
+  shallower than the catalogue's, and the hints follow it. It is measured to furniture, never to a wall or a
+  door, and under a deeper figure a piece that walls hide completely doesn't count. A shallower `clear front` in the plan still doesn't
   silence the warning. Only a category with a clearance in the catalogue can be set; any other name, or a
   figure that is not a number above 0, is `E_RULESET_VALUE`. Unset, nothing changes. `furnish` and
   `finish` keep the catalogue's figures (#2773).
+- `lint(source, { ruleset })` reports `E_RULESET_VALUE` when `minRoomAreaByUseM2`, `minRoomShortSideByUseMm`,
+  `minPathClearWidthByUseMm` or `frontClearanceByCategoryMm` is not a plain object, such as a number, an
+  array, a `Map` or `null`. The three older tables used to ignore one or read an array's positions as uses.
 
 ## [1.88.0] - 2027-01-01
 

@@ -92,6 +92,8 @@ describe("the figure W_FURN_CLEARANCE holds a piece to", () => {
     expect(need({ hob: undefined, stove: 600 }, "hob")).toBe(600);
     expect(need({ wc: 533 }, "bidet")).toBe(450);
     expect(need({ wc: 533 }, "a_plugin_piece")).toBe(0);
+    // No clearance in the catalogue, none from a table: nothing for an entry to replace.
+    expect(need({ wardrobe: 600 }, "wardrobe")).toBe(0);
     const cited = (table: Fronts) => ruleRefOf(found(facing("cooktop", 500), own(table))[0]!)?.key;
     expect(cited({ stove: 600, hob: 600 })).toBe("frontClearanceByCategoryMm.hob");
     expect(cited({ hob: 600, stove: 600 })).toBe("frontClearanceByCategoryMm.hob");
@@ -140,6 +142,128 @@ describe("what counts as standing in front does not change with the figure", () 
   });
 });
 
+/** One of the eight ways a drawing can lie: a turn, and a flip before it. */
+interface Way {
+  turn: 0 | 90 | 180 | 270;
+  flip: boolean;
+}
+const WAYS: Way[] = ([0, 90, 180, 270] as const).flatMap((turn) => [false, true].map((flip) => ({ turn, flip })));
+const SIDE = 6000;
+
+/** A point of the upright drawing in a 6000 mm square, as `way` lays it. */
+const lay = ({ turn, flip }: Way, x: number, y: number): [number, number] => {
+  let p: [number, number] = [flip ? SIDE - x : x, y];
+  for (let t = 0; t < turn; t += 90) p = [SIDE - p[1], p[0]];
+  return p;
+};
+const layRect = (way: Way, x: number, y: number, w: number, h: number) => {
+  const [p, q] = [lay(way, x, y), lay(way, x + w, y + h)];
+  return {
+    x: Math.min(p[0], q[0]),
+    y: Math.min(p[1], q[1]),
+    w: Math.abs(p[0] - q[0]),
+    h: Math.abs(p[1] - q[1]),
+  };
+};
+
+/** The rows of a storey drawn upright (backs on the north wall) and laid `way`. */
+const laid = (way: Way) => {
+  const at = (x: number, y: number) => `(${lay(way, x, y).join(",")})`;
+  return {
+    wall: (id: string, x1: number, x2: number, y: number) =>
+      `wall id=${id} partition thickness 100 { ${at(x1, y)} ${at(x2, y)} }`,
+    opening: (x: number, y: number, wall: string) => `opening at ${at(x, y)} width 900 wall ${wall}`,
+    piece: (category: string, x: number, y: number, w: number, h: number, turn: number = way.turn) => {
+      const r = layRect(way, x, y, w, h);
+      return `furniture ${category} at (${r.x},${r.y}) size ${r.w}x${r.h} rotate ${turn}`;
+    },
+    plan: (...rows: string[]) => `plan "T" {
+  units mm
+  wall id=w exterior thickness 200 { (0,0) (${SIDE},0) (${SIDE},${SIDE}) (0,${SIDE}) close }
+  room id=r at (0,0) size ${SIDE}x${SIDE} label "Room"
+  ${rows.join("\n  ")}
+}`,
+  };
+};
+
+describe("walls hide a free-standing piece past the catalogue's depth (RM9.955)", () => {
+  // The piece's front is at y 700. The wall runs from y 1450 to 1550, and the chair beyond it from y 1600.
+  const CASES = [
+    ["basin", 600],
+    ["stove", 600],
+    ["dresser", 1200],
+  ] as const;
+  const DEEP = 1500;
+  const clearAt = (src: string, table: Fronts, r: ReturnType<typeof layRect>, category: string, turn: number) =>
+    placementClear(
+      buildLintContext(resolvePlan(src).ir!, resolveRuleset({}, { frontClearanceByCategoryMm: table }), LINT_RULES),
+      r,
+      category,
+      turn,
+    );
+
+  for (const [category, wide] of CASES)
+    it(`an armchair in front of a ${category}, all eight ways`, () => {
+      const table = { [category]: DEEP };
+      for (const way of WAYS) {
+        const name = JSON.stringify(way);
+        const d = laid(way);
+        const p = d.piece(category, 2000, 100, wide, 600);
+        const chair = (y: number) => d.piece("armchair", 2000, y, 600, 700, 0);
+        const count = (...rows: string[]) => found(d.plan(...rows), own(table)).length;
+        const whole = d.wall("q", 0, SIDE, 1500);
+        expect(count(p, chair(1600)), name).toBe(1);
+        expect(count(p, chair(1600), whole), name).toBe(0);
+        // Against the far face of the wall, and on this side of it.
+        expect(count(p, chair(1550), whole), name).toBe(0);
+        expect(count(p, chair(740), whole), name).toBe(1);
+        // A wall over part of the chair, two that meet over it, and one with a way through there.
+        expect(count(p, chair(1600), d.wall("q", 0, 2300, 1500)), name).toBe(1);
+        expect(count(p, chair(1600), d.wall("q", 0, 2300, 1500), d.wall("s", 2300, SIDE, 1500)), name).toBe(0);
+        expect(count(p, chair(1600), whole, d.opening(2300, 1500, "q")), name).toBe(1);
+
+        // A position a hint offers, both ways round.
+        const at = layRect(way, 2000, 1600, 600, 700);
+        expect(clearAt(d.plan(p), table, at, "armchair", 0), name).toBe(false);
+        expect(clearAt(d.plan(p, whole), table, at, "armchair", 0), name).toBe(true);
+        const back = layRect(way, 2000, 100, wide, 600);
+        expect(clearAt(d.plan(chair(1600)), table, back, category, way.turn), name).toBe(false);
+        expect(clearAt(d.plan(chair(1600), whole), table, back, category, way.turn), name).toBe(true);
+      }
+    });
+
+  it("a bed in the next room is not in front of a WC held to 1200", () => {
+    for (const way of WAYS) {
+      const d = laid(way);
+      const rows = [d.piece("wc", 2000, 100, 400, 700), d.piece("bed", 1500, 1650, 1500, 2000)];
+      const table = own({ wc: 1200 });
+      expect(found(d.plan(...rows), table)).toHaveLength(1);
+      expect(found(d.plan(...rows, d.wall("q", 0, SIDE, 1550)), table)).toEqual([]);
+    }
+  });
+
+  it("at the catalogue's own figure nothing changes, and a wall alone is never measured", () => {
+    const d = laid(WAYS[0]!);
+    const wc = d.piece("wc", 2000, 100, 400, 700);
+    const near = d.plan(wc, d.wall("q", 0, SIDE, 1000), d.piece("armchair", 2000, 1100, 600, 700, 0));
+    const words = (opts: Parameters<typeof lint>[1]) => lint(near, opts).map((x) => [x.code, x.message, x.hints]);
+    expect(words(own({ wc: 450 }))).toEqual(words({}));
+    expect(found(near)).toHaveLength(1);
+    expect(found(d.plan(wc, d.wall("q", 0, SIDE, 1150)), own({ wc: 1200 }))).toEqual([]);
+  });
+
+  it("a curved wall between the two is not measured: no warning, and the coverage says so", () => {
+    const d = laid(WAYS[0]!);
+    const rows = [d.piece("stove", 2000, 100, 600, 600), d.piece("armchair", 2000, 2400, 600, 700, 0)];
+    const arc = "wall id=q partition thickness 100 { (500,1600) arc (4100,1600) radius 4000 }";
+    const run = (...more: string[]) => lintWithCoverage(d.plan(...rows, ...more), own({ stove: 2000 }));
+    expect(run().diagnostics.filter((x) => x.code === CODE)).toHaveLength(1);
+    const curved = run(arc);
+    expect(curved.diagnostics.filter((x) => x.code === CODE)).toEqual([]);
+    expect(JSON.stringify(curved.coverage)).toContain("curved-front-wall");
+  });
+});
+
 describe("the hints read the same figure", () => {
   /** Whether a piece may be put with its back on the north face, front at y 800, with `src`'s pieces there. */
   const context = (src: string, table: Fronts) => {
@@ -185,6 +309,17 @@ describe("the hints read the same figure", () => {
       expect(found(across(gap, 2600), own({ wc: figure }))).toHaveLength(1);
       expect(found(across(gap, 3400), own({ wc: figure }))).toEqual([]);
     });
+
+  it("an `offset` in front of a WC that a wall hides is offered", () => {
+    const hidden = (offset: number) =>
+      across(1500, offset).replace(
+        "  room id=r",
+        "  wall id=q partition thickness 100 { (0,1500) (6000,1500) }\n  room id=r",
+      );
+    const ds = lint(hidden(2900), own({ wc: 1600 }));
+    expect(ds.find((d) => d.code === "W_FURNITURE_WALL_COLLISION")?.hints?.[0]).toContain("`offset 2600` clears it");
+    expect(found(hidden(2600), own({ wc: 1600 }))).toEqual([]);
+  });
 });
 
 describe("E_RULESET_VALUE: what the table refuses", () => {
@@ -195,6 +330,15 @@ describe("E_RULESET_VALUE: what the table refuses", () => {
     for (const category of CATALOG_CATEGORIES)
       expect(errors({ [category]: 500 }), category).toHaveLength(frontClearanceMm(category) > 0 ? 0 : 1);
     for (const name of ["constructor", "WC", "", "bedroom"]) expect(errors({ [name]: 500 }), name).toHaveLength(1);
+  });
+
+  it("refuses an own entry named `__proto__`, and leaves the prototype alone", () => {
+    const table = JSON.parse('{"__proto__": 500}') as Record<string, unknown>;
+    expect(Object.hasOwn(table, "__proto__")).toBe(true);
+    const [d, ...rest] = lint(facing("wc", 100), own(table as Fronts));
+    expect(rest).toEqual([]);
+    expect(d).toMatchObject({ code: "E_RULESET_VALUE", message: expect.stringContaining('"__proto__" is not one') });
+    expect(({} as Record<string, unknown>)["500"]).toBeUndefined();
   });
 
   it("names the category, offers the nearest one, and runs no rule", () => {
