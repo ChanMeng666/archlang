@@ -95,6 +95,9 @@ export interface SuggestionCandidate {
   insertText: string;
   /** Why this candidate is proposed (which wall, what it connects / lights). */
   rationale: string;
+  /** The `compile` and `lint` warnings that pasting this statement adds, each with its message.
+   *  Absent when it adds none. `level` names the storey only when it is not the suggestion's. */
+  warnings?: Array<{ code: string; message: string; level?: number }>;
 }
 
 /** A topology suggestion: a fault, the `W_*` code it would resolve, and 1–3
@@ -373,8 +376,27 @@ function furnitureBlockedRuns(e: Edge, rect: BBox, furniture: BBox[]): Array<[nu
   return out;
 }
 
+/** The same along-edge intervals for a door in wall run `run`, read on BOTH sides of the wall and
+ *  from its faces, as `lint` reads a landing and a leaf: in a thick wall a leaf reaches farther than
+ *  a strip measured from the room's edge. Charge one read per piece before calling. */
+function furnitureAlongWall(e: Edge, run: Run, depth: number, furniture: BBox[]): Array<[number, number]> {
+  const line = e.axis === "h" ? run.a.y : run.a.x;
+  const reach = run.thickness / 2 + depth;
+  const out: Array<[number, number]> = [];
+  for (const f of furniture) {
+    const [pLo, pHi, lo, hi] = e.axis === "h" ? [f.y, f.y + f.h, f.x, f.x + f.w] : [f.x, f.x + f.w, f.y, f.y + f.h];
+    if (pHi > line - reach && pLo < line + reach && hi > e.lo && lo < e.hi) out.push([lo, hi]);
+  }
+  return out;
+}
+
 /** A raw candidate before ordering (carries its run length for the sort). */
 interface RawCandidate extends SuggestionCandidate {
+  /** Furniture on one side leaves no clear stretch. Offered only if the paste proves it clears every piece. */
+  tight?: true;
+  /** The place clear on the room's own side alone, where that differs: taken only if this one
+   *  adds a warning and that one adds none. */
+  alt?: string;
   tier?: number;
   from: string;
   to: string | null;
@@ -427,14 +449,17 @@ function composeOpening(
       const { offset, length, at } = printedAttachment(run, before, host.total, text, percent, snap);
       if (offset <= 0 || offset > length || !fits(at)) return;
       const position = percent ? text + "%" : text;
-      return { at, width, pct, host: run, insertText: `${kind} on ${ref} at ${position} width ${nominal}` };
+      return { at, width, pct, host: run, insertText: `${kind} on ${ref} at ${position} width ${numStr(width)}` };
     };
     return place(numStr(pct), true) ?? place(numStr(station), false);
   }
   // The coordinate form binds the nearest wall. Check the actual winner, including ties.
   const p = segmentPointAlong(run, distance - run.before);
-  const x = numStr(p.x),
-    y = numStr(p.y);
+  // Print the grid node the opening is drawn on. The gap is symmetric about its middle, so
+  // if the node nearest the middle does not fit, no other node does.
+  const node = snap(p);
+  const x = numStr(node.x),
+    y = numStr(node.y);
   const at = snap({ x: Number(x), y: Number(y) });
   const { host: hit, onWall } = hostInfoForWalls(ir.walls, at);
   if (!hit || !onWall || !fits(at)) return;
@@ -449,7 +474,7 @@ function composeOpening(
     Math.abs(hit.b[cross] - run.a[cross]) > VERTEX_EPS
   )
     return;
-  return { at, width, pct, host: hit, insertText: `${kind} at (${x}, ${y}) width ${nominal}` };
+  return { at, width, pct, host: hit, insertText: `${kind} at (${x}, ${y}) width ${numStr(width)}` };
 }
 
 /** A rationale's name for a wall: its id, or the relation of a derived one (ADR 0028 §3). */
@@ -501,16 +526,54 @@ function compileTrial(source: string, opts: SuggestOptions) {
 }
 
 /** A level and owner distinguish e.g. two obstructed doors on different floors. */
-function warningCounts(diagnostics: readonly Diagnostic[]) {
+function warningsByOwner(diagnostics: readonly Diagnostic[]) {
   chargeSteps(diagnostics.length);
-  const counts = new Map<string, number>();
+  const groups = new Map<string, Diagnostic[]>();
   for (const d of diagnostics) {
     if (d.severity !== "warning") continue;
     const key = JSON.stringify([d.level, d.code, ownerOfSpan(d.span)?.id]);
-    counts.set(key, (counts.get(key) ?? 0) + 1);
+    const group = groups.get(key);
+    if (group) group.push(d);
+    else groups.set(key, [d]);
   }
-  return counts;
+  return groups;
 }
+
+type Warnings = NonNullable<SuggestionCandidate["warnings"]>;
+
+/** The warnings `after` holds more of than `before`. Within a group that grew, the ones whose
+ *  message is not already there are the new ones. The text is paid for before it is kept. */
+function addedWarnings(
+  before: ReturnType<typeof warningsByOwner>,
+  after: ReturnType<typeof warningsByOwner>,
+  level: number | undefined,
+): Warnings {
+  const out: Warnings = [];
+  for (const [key, group] of after) {
+    const had = before.get(key) ?? [];
+    let more = group.length - had.length;
+    if (more <= 0) continue;
+    chargeSteps(group.length + had.length);
+    const old = new Map<string, number>();
+    for (const { message } of had) old.set(message, (old.get(message) ?? 0) + 1);
+    for (const d of group) {
+      const n = old.get(d.message) ?? 0;
+      if (n) {
+        old.set(d.message, n - 1);
+        continue;
+      }
+      if (more-- <= 0) break;
+      chargeSteps(d.message.length);
+      const said: Warnings[number] = { code: d.code!, message: d.message };
+      if (d.level !== undefined && d.level !== level) said.level = d.level;
+      out.push(said);
+    }
+  }
+  return out;
+}
+
+/** What a door that stands clear of furniture never adds. */
+const MEETS_FURNITURE = new Set(["W_SWING_OBSTRUCTED", "W_DOORWAY_BLOCKED"]);
 
 /** The two openingFloors probes have no pay callback. Include the room scan
  * and firstFloor's point and edge reads, including at the exact threshold. */
@@ -534,7 +597,7 @@ function pasteCheck(
   let compileSteps = 0;
   let lintSteps = 0;
   let drawing = 0;
-  let warnings: Map<string, number> | null | undefined;
+  let warnings: ReturnType<typeof warningsByOwner> | null | undefined;
   const cost = (units: number) => Math.max(50_000, 100 * expanded + units) + evaluation + drawing;
   const charge = (units: number, trial: boolean) => {
     const common = cost(units);
@@ -568,7 +631,7 @@ function pasteCheck(
     lintSteps = linted.steps;
     charge(source.length, false);
     chargeSteps(diagnostics.length + linted.value.length);
-    return errors.length ? null : warningCounts([...diagnostics, ...linted.value]);
+    return errors.length ? null : warningsByOwner([...diagnostics, ...linted.value]);
   };
   const order = new Map<string, number>(BUILTIN_REGISTRY.order.map((def, i) => [def.kind, i]));
   const eol = source.includes("\r\n") ? "\r\n" : "\n";
@@ -589,7 +652,7 @@ function pasteCheck(
       return id;
     }
   };
-  const check = (hint: Suggestion, c: RawCandidate, text: string, rank: boolean) => {
+  const check = (hint: Suggestion, c: RawCandidate, text: string) => {
     if (warnings === undefined) warnings = measure();
     if (!warnings) return false;
     const at = hint.insertAt ?? source.lastIndexOf("}");
@@ -614,7 +677,7 @@ function pasteCheck(
       // assignIds can skip earlier claims, but a later kind may already
       // own a number reached by pasting several choices together.
       if (
-        text === c.insertText &&
+        !/^\w+ id=/.test(text) &&
         (order.get(el.kind) ?? Infinity) > order.get(kind)! &&
         el.id.startsWith(kind) &&
         /^(door|window)_[1-9]\d*_*$/.test(el.id)
@@ -661,23 +724,28 @@ function pasteCheck(
       )
     )
       return false;
-    if (!rank) return "clean";
     chargeSteps(result.diagnostics.length + linted.length);
-    const after = warningCounts([...result.diagnostics, ...linted]);
+    const after = warningsByOwner([...result.diagnostics, ...linted]);
     chargeSteps(after.size);
-    for (const [key, n] of after) if (n > (warnings.get(key) ?? 0)) return "warning";
-    return "clean";
+    return addedWarnings(warnings, after, hint.level);
   };
-  return (hint: Suggestion, c: RawCandidate, rank: boolean) => {
-    let text = c.insertText;
-    let result = check(hint, c, text, rank);
+  const prove = (hint: Suggestion, c: RawCandidate, statement: string, tight: boolean) => {
+    let text = statement;
+    let result = check(hint, c, text);
     if (result === "duplicate") {
       const kind = hint.code === "W_BEDROOM_NO_WINDOW" ? "window" : "door";
       text = `${kind} id=${fresh(kind)}${text.slice(kind.length)}`;
-      result = check(hint, c, text, rank);
+      result = check(hint, c, text);
     }
-    if (!result || result === "duplicate") return;
-    return { text, clean: result === "clean" };
+    if (!result || typeof result === "string") return;
+    if (tight && result.some((w) => MEETS_FURNITURE.has(w.code))) return;
+    return { text, added: result };
+  };
+  return (hint: Suggestion, c: RawCandidate) => {
+    const proof = prove(hint, c, c.insertText, c.tight === true);
+    if (c.alt === undefined || proof?.added.length === 0) return proof;
+    const other = prove(hint, c, c.alt, true);
+    return other && (!proof || !other.added.length) ? other : proof;
   };
 }
 
@@ -702,13 +770,15 @@ function suggestionsInOrder(out: SearchResult, verify: ReturnType<typeof pasteCh
           fixed = hint.candidates.length;
           if (fixed === 3) return;
         }
-        const proof = verify(hint, c, s.candidates.length > 1);
+        const proof = verify(hint, c);
         if (!proof) continue;
         if (!hint.candidates.length) out.suggestions.push(hint);
-        const index = proof.clean ? fixed++ : hint.candidates.length;
+        const index = proof.added.length ? hint.candidates.length : fixed++;
         if (!index) hint.roomId = c.from;
         if (index < 3) {
-          hint.candidates.splice(index, 0, { insertText: proof.text, rationale: c.rationale });
+          const choice: SuggestionCandidate = { insertText: proof.text, rationale: c.rationale };
+          if (proof.added.length) choice.warnings = proof.added;
+          hint.candidates.splice(index, 0, choice);
           if (hint.candidates.length > 3) hint.candidates.pop();
         }
         return;
@@ -950,6 +1020,8 @@ function suggestStorey(
   const corners = rooms.reduce((n, r) => n + (r.poly?.length ?? 4), 0);
   chargeSteps(doors.length + openings.length + windows.length);
   const connectors = [...doors, ...openings, ...windows];
+  // A wide grid can snap the leaf wider than the approach is deep.
+  const LEAF_DEPTH = Math.max(APPROACH_DEPTH, snapToGrid(DOOR_WIDTH, ir.grid));
   // Both rooms can end on their own face of one wall. Match their edges to that
   // run's centreline, then check for floor 1 mm beyond its opposite face.
   const opposite = (room: RRoom, e: Edge, run: Run, on: { lo: number; hi: number }) => {
@@ -974,6 +1046,8 @@ function suggestStorey(
     blocked: Array<[number, number]>,
     kind: "door" | "window",
     to: string | null = null,
+    /** Also keep a door clear of furniture on both sides of the wall. */
+    bothSides = false,
   ) => {
     const { wall, runs } = host;
     chargeSteps(runs.length + sortCost(blocked.length));
@@ -1008,6 +1082,10 @@ function suggestStorey(
           occupied = [...blocked];
           for (const n of behind) occupied.push([n.lo, n.hi]);
         }
+      }
+      if (bothSides) {
+        chargeSteps(furniture.length + occupied.length);
+        occupied = [...occupied, ...furnitureAlongWall(e, run, LEAF_DEPTH, furniture)];
       }
       if (occupied !== blocked) {
         chargeSteps(sortCost(occupied.length));
@@ -1140,15 +1218,26 @@ function suggestStorey(
     if (kind === "door") {
       for (const b of furnitureBlockedRuns(e, rectOf(room), furniture)) occupied.push(b);
     }
-    for (const { host, segment } of choices) {
-      chargeSteps(1 + occupied.length);
-      const blocked = !to && kind === "door" ? [...occupied, ...closedRuns(room, e, segment)] : occupied;
-      const candidate = onHost(room, e, only ? { ...host, runs: [segment] } : host, blocked, kind, to);
-      if (!candidate) continue;
-      // An unnamed coordinate can bind a coincident wall earlier in source order.
-      if (candidate.wallId === host.wall.id) return { wall: host.wall, candidate, blocked };
-      chargeSteps(walls.length);
-      return { wall: walls.find((w) => w.id === candidate.wallId)!, candidate, blocked };
+    // First a place clear of furniture on both sides. Without one, a place clear on this side
+    // alone is still tried, but the paste has to prove that it meets no piece (`tight`).
+    const furnished = kind === "door" && furniture.length > 0;
+    for (const bothSides of furnished ? [true, false] : [false]) {
+      for (const { host, segment } of choices) {
+        chargeSteps(1 + occupied.length);
+        const blocked = !to && kind === "door" ? [...occupied, ...closedRuns(room, e, segment)] : occupied;
+        const on = only ? { ...host, runs: [segment] } : host;
+        const candidate = onHost(room, e, on, blocked, kind, to, bothSides);
+        if (!candidate) continue;
+        if (bothSides) {
+          const loose = onHost(room, e, on, blocked, kind, to);
+          if (loose && loose.wallId === candidate.wallId && loose.insertText !== candidate.insertText)
+            candidate.alt = loose.insertText;
+        } else if (furnished) candidate.tight = true;
+        // An unnamed coordinate can bind a coincident wall earlier in source order.
+        if (candidate.wallId === host.wall.id) return { wall: host.wall, candidate, blocked };
+        chargeSteps(walls.length);
+        return { wall: walls.find((w) => w.id === candidate.wallId)!, candidate, blocked };
+      }
     }
     return;
   };
@@ -1167,7 +1256,10 @@ function suggestStorey(
     const consider = (to: string | null, lo: number, hi: number, only?: HostRun) => {
       const hit = site(room, { ...e, lo, hi }, "door", to, only);
       const had = best.get(to);
-      if (hit && (!had || hit.candidate.len > had.candidate.len)) best.set(to, hit);
+      if (!hit) return;
+      const { tight, len } = hit.candidate;
+      const better = !had || (had.candidate.tight === tight ? len > had.candidate.len : !tight);
+      if (better) best.set(to, hit);
     };
     for (const run of runs) consider(run.to, run.lo, run.hi);
     // Even on a 300 mm partition the two faces are farther apart than tol.
