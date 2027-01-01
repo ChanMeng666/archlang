@@ -164,7 +164,7 @@ export function floorWash(theme: Theme, floor: string): string | undefined {
   return fill === theme.roomFill ? undefined : fill;
 }
 const REL_ALIGN_SET: ReadonlySet<string> = new Set<RelAlign>(REL_ALIGNS);
-const USE_SET: ReadonlySet<string> = new Set<UseKind>(USE_KINDS);
+export const USE_SET: ReadonlySet<string> = new Set<UseKind>(USE_KINDS);
 
 /**
  * Words an author reaches for after `uses` that name ground OUTSIDE the building, which
@@ -200,31 +200,30 @@ export function roomUsesExpected(found: string | undefined, type: string): strin
 
 /**
  * Read `uses <kind> [<kind> …]` with the cursor on `uses`: contiguous use words, which never
- * collide with a following statement keyword, at least one. `fail` throws the parse error of a
- * wrong first word. Where only words stand wrong on the line, that error is reported and the words
- * are skipped, so the room stays: a dropped room would make every later mention of it an error of
- * its own, each with advice for a name that was never declared (RM9.832).
+ * collide with a following statement keyword, at least one. A wrong first word is reported, and the
+ * line is skipped up to a clause of the room, the next statement or a brace, so the room stays: a
+ * dropped room would make every later mention of it an error of its own, each with advice for a
+ * name that was never declared (RM9.832).
  */
-export function readUses(ctx: ParseCtx, fail: (msg: string) => never): UseKind[] | undefined {
+export function readUses(ctx: ParseCtx): UseKind[] | undefined {
   const { line } = ctx.next();
   const uses: UseKind[] = [];
-  while (ctx.peek().type === "ident" && USE_SET.has(ctx.peek().value)) uses.push(ctx.next().value as UseKind);
+  let t = ctx.peek();
+  for (; t.type === "ident" && USE_SET.has(t.value); t = ctx.peek()) uses.push(ctx.next().value as UseKind);
   if (uses.length) return uses;
   try {
-    fail(roomUsesExpected(ctx.peek().value || undefined, ctx.peek().type));
+    failNear(ctx, roomUsesExpected(t.value || undefined, t.type), USE_KINDS);
   } catch (e) {
-    // What the line can go on with: a clause of the room or the next statement.
-    const resumes = (o: number): boolean => {
-      const { type, value, line: at } = ctx.peek(o);
-      if (at !== line || type === "rcurly" || type === "eof") return true;
-      return type === "ident" && (/^(label|floor|size|clear|faces)$/.test(value) || ctx.isStatementStart(value));
-    };
-    let n = 0;
-    while (!resumes(n) && /^(ident|comma|string)$/.test(ctx.peek(n).type)) n++;
-    const { diagnostic } = e as { diagnostic?: Diagnostic };
-    if (!diagnostic || !resumes(n)) throw e;
-    ctx.diag(diagnostic);
-    while (n--) ctx.next();
+    ctx.diag((e as { diagnostic: Diagnostic }).diagnostic);
+  }
+  // A clause of the room, the next statement or a brace: what the line can go on with.
+  while (
+    t.line === line &&
+    !/curly|eof/.test(t.type) &&
+    !(t.type === "ident" && (/^(label|floor|size|clear|faces)$/.test(t.value) || ctx.isStatementStart(t.value)))
+  ) {
+    ctx.next();
+    t = ctx.peek();
   }
   return undefined;
 }
@@ -378,7 +377,7 @@ function parseTail(ctx: ParseCtx, node: RoomNode, start: number, sized = false):
       word: "uses",
       rank: 2,
       read(keep) {
-        const uses = readUses(ctx, (msg) => failNear(ctx, msg, USE_KINDS));
+        const uses = readUses(ctx);
         if (keep && uses) node.uses = uses;
       },
     },

@@ -93,7 +93,7 @@ group("a use the language does not have", () => {
     );
     for (const code of ["E_UNKNOWN_REF", "E_WALLS_FROM_NO_ROOMS"]) {
       const d = failures(src).find((x) => x.code === code)!;
-      expect(diagnosticToJson(src, d).fix).toContain("room whose own line has an error");
+      expect(diagnosticToJson(src, d).fix).toContain("A room is missing while its own line has an error.");
     }
     expect(errors(src.replace("0,0", "(0,0)"))).toEqual([]);
   });
@@ -144,22 +144,27 @@ group("`walls from rooms` beside a room it cannot wall", () => {
         const wall = `wall exterior thickness 200 { ${ring(tri, f, back)} close }`;
         // Alone: `except` would empty the set, so the hint must not offer it.
         const [alone] = hintsOf(plan(room, derive), "E_ROOM_NOT_RECTANGLE");
-        expect(alone).toMatch(/^Replace the statement with a wall round each room/);
+        expect(alone).toMatch(/draw its walls by hand in place of this statement/);
         expect(errors(plan(room, wall))).toEqual([]);
         // Beside a rectangle it works, as written in the hint.
         const other = `room id=r polygon ${ring(rect, f, back)}`;
         const [beside] = hintsOf(plan(room, other, derive), "E_ROOM_NOT_RECTANGLE");
-        const body = /`(\{ except .*? \})`/.exec(beside!)![1]!;
+        expect(beside).not.toContain("in place of");
+        const body = `{ ${/`(except .*?)`/.exec(beside!)![1]} }`;
         expect(errors(plan(room, other, `${derive} ${body}`, wall))).toEqual([]);
       });
 
   it("counts every room it refuses, and only the rooms the statement still holds", () => {
     const t = "room id=t polygon (0,0) (4000,0) (0,4000)";
     const c = "room id=c circle at (9000,0) radius 1000";
-    expect(hintsOf(plan(t, c, derive), "E_ROOM_NOT_RECTANGLE")[0]).toMatch(/^Replace/);
+    expect(hintsOf(plan(t, c, derive), "E_ROOM_NOT_RECTANGLE")[0]).toMatch(/in place of this statement/);
     const r = "room id=r at (20000,0) size 3000x3000";
-    expect(hintsOf(plan(t, r, `${derive} { except r }`), "E_ROOM_NOT_RECTANGLE")[0]).toMatch(/^Replace/);
-    expect(hintsOf(plan(t, c, r, derive), "E_ROOM_NOT_RECTANGLE")[0]).toContain("`{ except t c }`");
+    expect(hintsOf(plan(t, r, `${derive} { except r }`), "E_ROOM_NOT_RECTANGLE")[0]).toMatch(
+      /in place of this statement/,
+    );
+    expect(hintsOf(plan(t, c, r, derive), "E_ROOM_NOT_RECTANGLE")[0]).toContain(
+      "`except t c` and draw its walls by hand.",
+    );
   });
 });
 
@@ -197,9 +202,7 @@ group("a courtyard covered only to its wall faces", () => {
         const src = plan(...rooms, `outdoor paving polygon ${ring(short, f, back)}`);
         const d = failures(src);
         expect(d.map((x) => x.code)).toEqual(["E_ROOMS_NOT_TILING"]);
-        expect(d[0]!.hints).toContainEqual(
-          expect.stringMatching(/For a courtyard, .* wall centrelines, with an `outdoor` surface\.$/),
-        );
+        expect(d[0]!.message).toContain("`outdoor` surfaces out to the wall centrelines");
         const [, x0, x1, y0, y1] = /x (\d+)–(\d+), y (\d+)–(\d+)/.exec(d[0]!.message)!.map(Number);
         const whole = `outdoor paving at (${x0},${y0}) size ${x1! - x0!}x${y1! - y0!}`;
         expect(errors(plan(...rooms, whole))).toEqual([]);
@@ -210,7 +213,8 @@ group("a courtyard covered only to its wall faces", () => {
       "room id=b at (5000,0) size 3000x3000",
       "walls from rooms exterior 200 partition 100",
     );
-    expect(hintsOf(src, "E_ROOMS_NOT_TILING").join()).not.toContain("courtyard");
+    expect(codes(src)).toEqual(["E_ROOMS_NOT_TILING"]);
+    expect(errors(src).join()).not.toContain("courtyard");
   });
 });
 
