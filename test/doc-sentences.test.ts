@@ -1,5 +1,6 @@
 /** Sentences of the documentation that were wrong (RM9.937): each is quoted beside what the program does. */
-import { readdirSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { ERROR_CATALOG } from "../src/error-catalog.js";
 import { buildManifest } from "../src/manifest.js";
@@ -185,11 +186,11 @@ it("names only the resources the MCP server serves", () => {
   const uris = (text: string) => text.match(/archlang:\/\/[a-z-]+/g) ?? [];
   const served = new Set(uris(page("packages/mcp/src/tools.ts").split("context resources:")[1]!));
   expect(served.size).toBeGreaterThanOrEqual(7);
-  const files = ["docs", "docs-site"].flatMap((dir) =>
-    readdirSync(new URL(`../${dir}/`, import.meta.url))
-      .filter((f) => f.endsWith(".md"))
-      .map((f) => `${dir}/${f}`),
-  );
+  // The tracked pages: a docs build also writes copies of `docs/` beside them.
+  const files = execFileSync("git", ["ls-files", "docs/*.md", "docs-site/*.md"], { encoding: "utf8" })
+    .split("\n")
+    .filter((f) => /^docs(-site)?\/[^/]+\.md$/.test(f));
+  expect(files.length).toBeGreaterThan(20);
   for (const path of [...files, "README.md", "llms.txt", "llms-full.txt", "spec.llm.md", "packages/mcp/README.md"])
     for (const uri of uris(page(path))) expect(served, `${path}: ${uri}`).toContain(uri);
   for (const uri of uris(JSON.stringify([ERROR_CATALOG, buildManifest("0.0.0")]))) expect(served, uri).toContain(uri);
