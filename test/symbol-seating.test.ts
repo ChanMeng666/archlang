@@ -73,6 +73,47 @@ describe("symbolSeating", () => {
     ]);
   });
 
+  it("leaves a long patio table's chairs at their own rounding", () => {
+    // At these sizes `tableChairs`, the same rule summed from the middle, moves the last printed digit. Taken on c3bf5f5b9.
+    const drawn = [
+      "(2015,1993) size 605x1695 mirror",
+      "(2484,2986) size 515x1891 mirror",
+      "(819,2782) size 4025x560 rotate 90",
+      "(1858,1644) size 595x1465 rotate 270",
+      "(2470,2363) size 2387x895 rotate 180",
+      "(1424,3153) size 590x1319",
+    ].map((at) => compile(`plan "t" { units mm furniture outdoor_table at ${at} }`).svg);
+    expect(sha256(drawn.join(""))).toBe("7cd0fcd9b1248b597ba53c7d524cd7051ed92568252d10fd7b6897f5c2be9453");
+  });
+
+  it("gives nothing for a size that is not two positive finite numbers", () => {
+    for (const family of SEATED) {
+      for (const bad of [Number.NaN, 0, -0, -1, Number.POSITIVE_INFINITY]) {
+        expect(symbolSeating(family, { w: bad, h: 1000 }), `${family} ${bad}x1000`).toBeUndefined();
+        expect(symbolSeating(family, { w: 1000, h: bad }), `${family} 1000x${bad}`).toBeUndefined();
+      }
+    }
+  });
+
+  it("says a patio table is round at 1500x1500, and not at 2000x1400", () => {
+    expect(symbolSeating("outdoor_table", { w: 1500, h: 1500 })?.round).toBe(true);
+    expect(symbolSeating("outdoor_table", { w: 2000, h: 1400 })).not.toHaveProperty("round");
+  });
+
+  it("gives a reception desk 2000x1000 the inside corner of its L", () => {
+    // The return is 0.3 of 2000 wide and the back run 0.42 of 1000 deep: (600, 420), from the centre (1000, 500).
+    expect(symbolSeating("reception_desk", { w: 2000, h: 1000 })?.corner).toEqual({ x: -400, y: -80 });
+  });
+
+  it("says which seats are round: a bar's and a vanity's stools, no chair and no bench", () => {
+    for (const family of SEATED) {
+      const seats = symbolSeating(family, { w: 1000, h: 1500 })?.seats ?? [];
+      expect(seats.length, family).toBeGreaterThan(0);
+      const stools = family === "bar_counter" || family === "vanity";
+      for (const s of seats) expect(s.round, family).toBe(stools ? true : undefined);
+    }
+  });
+
   it("gives mirror images equal and opposite places, so a consumer's rounding cannot part them", () => {
     const flip = { top: "top", bottom: "bottom", left: "right", right: "left" } as const;
     for (const family of SEATED) {

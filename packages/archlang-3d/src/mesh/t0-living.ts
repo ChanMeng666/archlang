@@ -651,7 +651,8 @@ export const T0_LIVING: Readonly<Record<string, T0Family>> = {
     ...seated("vanity", (W, D, plan) => {
       const [hw, hd] = [W / 2, D / 2];
       const top = 760;
-      const [r, sz] = plan.seats.map((s) => [s.w / 2, s.at.y] as const)[0] ?? [0, 0];
+      const stool = plan.seats[0];
+      const [r, sz] = stool ? [stool.w / 2, stool.at.y] : [0, 0];
       const p = Math.min(clamp(W * 0.25, 150, 400), W * 0.3, hw - r - 10);
       const rows = run(30, top - 31, 2, 6);
       const post = Math.min(18, r * 0.6);
@@ -664,7 +665,7 @@ export const T0_LIVING: Readonly<Record<string, T0Family>> = {
         P("wood", -hw, hw, -hd, hd, top - 25, top, { radius: 6 }),
         P("metal", -mw, mw, -hd, -hd + 12, top, 1450, { axis: "z", radius: mw }),
         P("glass", -mw + 12, mw - 12, -hd + 12, -hd + 18, top + 12, 1438, { axis: "z", radius: Math.max(1, mw - 12) }),
-        P("cushion", -r, r, sz - r, sz + r, 420, 460, { round: true }),
+        P("cushion", -r, r, sz - r, sz + r, 420, 460, { round: stool?.round }),
         P("metal", -post, post, sz - post, sz + post, 0, 420, { round: true }),
       ];
     }),

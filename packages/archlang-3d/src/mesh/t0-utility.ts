@@ -359,11 +359,11 @@ export const T0_UTILITY: Readonly<Record<string, T0Family>> = {
         P("wood", -hw, hw, -hd, zt - 90, 80, 1020),
         P("stone", -hw, hw, -hd, zt, 1020, 1050, { radius: 8 }),
         P("metal", -hw + 40, hw - 40, zt - 70, zt - 40, 180, 210, { axis: "x", round: true }),
-        ...plan.seats.flatMap(({ at: { x, y: z }, w }) => {
+        ...plan.seats.flatMap(({ at: { x, y: z }, w, round }) => {
           const r = w / 2;
           const post = Math.min(22, r * 0.6);
           return [
-            P("cushion", x - r, x + r, z - r, z + r, 720, 770, { round: true }),
+            P("cushion", x - r, x + r, z - r, z + r, 720, 770, { round }),
             P("metal", x - post, x + post, z - post, z + post, 0, 720, { round: true }),
             ...(plan.seats.length <= 6
               ? [P("metal", x - r * 0.75, x + r * 0.75, z - r * 0.75, z + r * 0.75, 0, 12, { round: true })]
