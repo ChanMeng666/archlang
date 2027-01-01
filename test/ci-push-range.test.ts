@@ -13,7 +13,7 @@ import * as ciPushRange from "../scripts/ci-push-range.mjs";
 import { collectedFiles, uncollected } from "../scripts/docs-leg.mjs";
 
 const { main, pushRange, recheck, recheckMain } = ciPushRange;
-const { FULL_RUN_JOBS, fullRun, isTrainRun, NOTHING_TO_RUN_STEPS } = ciProven;
+const { FULL_LEG_PREFIXES, FULL_RUN_JOBS, fullRun, isTrainRun, NOTHING_TO_RUN_STEPS } = ciProven;
 
 type Verdict = { range: boolean; reason: string };
 type Json = Record<string, any>;
@@ -329,6 +329,12 @@ function stepScript(step: string): string {
   return `${body.join("\n")}\n`;
 }
 
+it("Verdict matches exactly the branch prefixes that ci-proven accepts", () => {
+  const patterns = /^ *case "\$HEAD_REF" in ([^)]+)\) full_leg_branch=true ;; esac$/m.exec(stepScript("Verdict"))?.[1];
+  const actual = patterns?.split("|").map((p) => p.trim());
+  expect(actual?.sort()).toEqual((FULL_LEG_PREFIXES as string[]).map((p) => `${p}*`).sort());
+});
+
 const HAS_BASH = spawnSync("bash", ["--version"], { encoding: "utf8" }).status === 0;
 
 describe.skipIf(!HAS_BASH && !process.env.CI)("ci.yml's Verdict, run in bash", () => {
@@ -396,6 +402,26 @@ describe.skipIf(!HAS_BASH && !process.env.CI)("ci.yml's Verdict, run in bash", (
       "true true false false -",
     ],
     [
+      "integration PR, code",
+      { EVENT: "pull_request", CODE: "true", HEAD_REPO: REPO, HEAD_REF: "integration/x" },
+      "true true false false -",
+    ],
+    [
+      "integration PR, records",
+      { EVENT: "pull_request", CODE: "false", HEAD_REPO: REPO, HEAD_REF: "integration/x" },
+      "false false false false -",
+    ],
+    [
+      "a fork's integration/ branch",
+      { EVENT: "pull_request", CODE: "true", HEAD_REPO: "fork/repo", HEAD_REF: "integration/x" },
+      "true false false false -",
+    ],
+    [
+      "integration/ inside an ordinary branch name",
+      { EVENT: "pull_request", CODE: "true", HEAD_REPO: REPO, HEAD_REF: "xintegration/1" },
+      "true false false false -",
+    ],
+    [
       "a fork's release/ branch",
       { EVENT: "pull_request", CODE: "true", HEAD_REPO: "fork/repo", HEAD_REF: "release/1.0.0" },
       "true false false false -",
@@ -455,7 +481,7 @@ describe("a records-push run is never proof (scripts/ci-proven.mjs)", () => {
     expect(fullRun(jobs(false, true), run).reason).toMatch(/concluded skipped/);
   });
 
-  it("refuses its event: only a train PR's pull_request run can prove", () => {
+  it("refuses its event: only an eligible pull_request run can prove", () => {
     const base = {
       id: 1,
       workflow_id: 7,

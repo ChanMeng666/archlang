@@ -122,8 +122,9 @@ the GitHub proxy): `docs/agents/cloud.md`.
   priced at `UNKNOWN_SECS` (3 s). After the PR's first CI run, seed only your new files' rows from that run's
   `test-durations-*` artifacts: a map of just those files into `node scripts/gen-test-durations.mjs -o test/.durations.json <map>`
   (it keeps every other row, then exits 1 naming any budget pick that no longer fits). Never type a number.
-- **Node 18, Node 20 and Windows do not run on an ordinary PR** (a `train/*` or `release/*` PR runs them in full), so a
-  green ordinary PR proves only Node 22 on Linux (and its changed process-starting tests on Windows); a break on the others shows in the train's run or in
+- **An ordinary PR skips the Node 18, Node 20 and Windows shards.** Code PRs from `train/`, `release/`
+  and `integration/` branches in this repository run them all. A green ordinary PR proves only Node 22
+  on Linux and its selected changed tests on Windows. Other platform failures can surface in a full PR run or in
   `main`'s push run, which you read after every merge. Suspect them for a `node:` API newer than Node 18
   (a Node 20+ global such as `globalThis.crypto`), a dependency that drops an old Node, deflate output
   (the `hillside-villa` budget), and line endings or path handling. Run a changed generator under Node 18
@@ -170,7 +171,9 @@ the GitHub proxy): `docs/agents/cloud.md`.
 - **A train head equal to a member's head** lets the member's ordinary PR run paint `Node 18` / `Node 20` /
   `Windows` green-by-skip on the train PR. The train head is always a fresh merge commit; landing judges
   the train's own run.
-- **Never name an ordinary same-repo branch `train/…` or `release/…`.** Both prefixes run the full matrix, and `train/` cannot board a train. `release/` is for a release PR or a change to the release flow.
+- **Never name an ordinary same-repo branch `train/…`, `release/…` or `integration/…`.** Reserve
+  `integration/` for batches of reviewed changes. A `train/` branch cannot board a train. Use `release/`
+  for a release PR or a change to the release flow.
 - **Run every pre-tag proof on the release branch head before merging the version-bump PR**, so that after
   the merge only pull, tag and push remain (a merged bump deploys a site that names a core npm lacks until
   the tag publishes it). An unattended critical path holds no command that can raise a permission prompt.

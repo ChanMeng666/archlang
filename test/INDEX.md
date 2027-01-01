@@ -94,7 +94,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/check-set.test.ts` — public check set: every case judged; each column derived from its sources. Imports `src/index.ts`, `src/lint/provenance.ts`, `src/lint/rule-ref.ts`.
 - `test/chimney-area.test.ts` — Sealed wall rings in the headroom bands, contour lines and WoFlV table (RM9.312). Imports `src/analyze/headroom.ts`, `src/analyze/woflv.ts`, `src/expr.ts`, `src/geometry/polygon.ts`, `src/index.ts`, `src/overlays/headroom.ts`, `src/overlays/woflv-table.ts`.
 - `test/chrome-hidden.test.ts` — `north … hidden`, `scale … hidden`, `title hidden` (issue #405): the mark goes, the fact stays. Imports `src/chrome-layout.ts`, `src/index.ts`, `src/parser.ts`, `src/sheet.ts`.
-- `test/ci-proven.test.ts` — scripts/ci-proven.mjs: when a push to `main` is proven by a train PR's full CI run.
+- `test/ci-proven.test.ts` — scripts/ci-proven.mjs: when a PR's full CI run proves a push to `main`.
 - `test/ci-push-range.test.ts` — scripts/ci-push-range.mjs and ci.yml's Verdict: when a push to `main` takes the records verdict, how its start fails open and its end-of-run re-read fails closed; the record globs; the docs leg's collection check.
 - `test/ci-runs-check-scripts.test.ts` — `npm run check` is a local chain that CI never runs as a whole.
 - `test/circle-enclosure.test.ts` — W_ROOM_NOT_ENCLOSED on a circle room enclosed by arc walls; straight walls never back a circle room (documented); the verdict is D4-equivariant under `place`. Imports `src/analyze/perimeter-gap.ts`, `src/geometry.ts`, `src/geometry/arc.ts`, `src/index.ts`, `src/ir.ts`, `src/lint/ruleset.ts`, `src/parser.ts`, `src/resolve-full.ts`.
