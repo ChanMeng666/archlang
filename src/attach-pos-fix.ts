@@ -1,4 +1,6 @@
 /** Only a caller offering edits needs to search the run and verify a printed position. */
+import { connectorConnection } from "./analyze/connectors.js";
+import { DEFAULT_TOL, pointInRoomBox, pointOnRoomEdge, roomBox } from "./analyze/rooms.js";
 import type { OpeningAttach, Point } from "./ast.js";
 import { percentOf, refusedArcs, straightTrack } from "./attach.js";
 import type { FixSuggestion } from "./diagnostics.js";
@@ -65,6 +67,10 @@ export function printedAttachment(
 /** Advice steps {@link bodiesOn} is charged for a segment: two passes to list it and up to 40 reads of a curve. */
 const BODY_STEPS = 4;
 
+/** Advice steps {@link wallIsMeant} is charged for a room's corner: whether the point is in the room or on its
+ *  edge, and the reads of both faces of the wall at three stations. */
+const ROOM_STEPS = 8;
+
 /** The nib kept to each wall `keepOuts` does not read on a straight host: one standing against it on its cap, or
  *  a curve passing it part-way along (`./wall-bodies.ts`). The ends are not settled yet, so every one is asked. */
 function bodiesOn(host: WallSegment, all: readonly WallSegment[], voided: ReadonlySet<string>): Stretch[] {
@@ -76,11 +82,50 @@ function bodiesOn(host: WallSegment, all: readonly WallSegment[], voided: Readon
   ).flatMap((j) => (j.foot === undefined ? [] : [{ lo: j.lo - need, hi: j.hi + need }]));
 }
 
+/** What a title says when the author, not the geometry, has to say which wall was meant. */
+const WHICH_WALL = ", if that is the wall you meant";
+
+/**
+ * Does the source show that an opening written at `from`, off every wall, belongs on the wall it would land on
+ * at `at` (RM9.915)? The nearest wall alone shows nothing: the opening's own wall may have been moved or deleted,
+ * and how far away it is cannot tell a slip of the pen from that. Two things do:
+ *
+ * - its `wall <ref>` matches this one wall, by id or as the only wall of its category; or
+ * - it stands on the boundary of exactly two rooms, and the wall divides the same two.
+ *
+ * Either way every room `from` stands in or on must be one the opening joins once attached, so it never leaves
+ * its room, and an opening between two rooms never becomes one to the outside.
+ */
+function wallIsMeant(
+  o: RDoor | RWindow | ROpening,
+  at: Point,
+  run: WallSegment,
+  ref: string | undefined,
+  walls: readonly RWall[],
+  own: readonly ResolvedElement[],
+): boolean {
+  const named =
+    !!ref && walls.filter((w) => w.status !== "demolish" && (w.id === ref || w.category === ref)).length === 1;
+  const boxes = new Map(own.flatMap((e) => (e.kind === "room" ? [[e.id, roomBox(e)] as const] : [])));
+  let edges = 0;
+  const near: string[] = [];
+  for (const [id, box] of boxes) {
+    const on = pointOnRoomEdge(o.at, box, DEFAULT_TOL);
+    if (on) edges++;
+    if (on || pointInRoomBox(o.at, box)) near.push(id);
+  }
+  if (!named && (edges !== 2 || near.length !== 2)) return false;
+  const { between, ambiguous } = connectorConnection({ at, host: run, width: o.width }, boxes, DEFAULT_TOL);
+  return !ambiguous && near.every((id) => between.includes(id));
+}
+
 /**
  * The last word on attaching an opening `o` whose point was off its wall at `at`, `half` its length either way
  * along `run` (RM9.704): `null` where a wall stands in the way, and a note for the edit's title, which a person
- * then confirms, where a column of the group stands in the doorway's approach or the steps to look ran out. Empty where neither does. A
- * column a placed component draws is not in the group, and is not seen.
+ * then confirms, where a column of the group stands in the doorway's approach, the steps to look ran out, or
+ * nothing shows that this is the wall the author meant ({@link wallIsMeant}). Empty where none does. `ref` is the
+ * wall the statement names, and `undefined` where the edit already waits for a person. A column a placed
+ * component draws is not in the group, and is not seen.
  */
 attachPosFix.stands = (
   o: RDoor | RWindow | ROpening,
@@ -90,12 +135,16 @@ attachPosFix.stands = (
   all: readonly WallSegment[],
   walls: readonly RWall[],
   own: readonly ResolvedElement[],
+  ref?: string,
 ): string | null => {
-  const cost = BODY_STEPS * all.length + own.length;
+  let corners = 0;
+  if (ref !== undefined) for (const e of own) if (e.kind === "room") corners += e.poly?.length ?? 4;
+  const cost = BODY_STEPS * all.length + own.length + ROOM_STEPS * corners;
   if (cost > DIAGNOSTIC_STEPS && !tryChargeAdvice(cost)) return ", not checked for a wall or a column in the way";
   const c = alongHost(run, at);
   if (!run.arc && (c === undefined || !clearAt(c, half, bodiesOn(run, all, openBoundaryIds(walls))))) return null;
-  if (o.kind === "window" || (o.kind === "door" && o.doorKind === "garage")) return "";
+  const which = ref === undefined || wallIsMeant(o, at, run, ref, walls, own) ? "" : WHICH_WALL;
+  if (o.kind === "window" || (o.kind === "door" && o.doorKind === "garage")) return which;
   const d = segmentDirAt(run, at);
   const corner = (x: number, y: number): Point => pointAt(at.x + d.x * x - d.y * y, at.y + d.y * x + d.x * y);
   const w = o.width / 2;
@@ -104,7 +153,7 @@ attachPosFix.stands = (
   const landing = [corner(-w, -deep), corner(w, -deep), corner(w, deep), corner(-w, deep)];
   return own.some((e) => e.kind === "column" && convexMeet(landing, rectRing({ ...e.at, ...e.size })))
     ? ", where a column stands in front of it"
-    : "";
+    : which;
 };
 
 /** How many grid steps further in a position is tried, when the one found reads back off by a snap. */
