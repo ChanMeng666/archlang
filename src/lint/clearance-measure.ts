@@ -18,7 +18,7 @@ import { DOOR_HEAD } from "../datum.js";
 import { canonicalFixture } from "../elements/fixture-families.js";
 import { hasColumnBox } from "../plugin-shape.js";
 import { drawnHobPlate } from "../elements/furniture-frame.js";
-import { cutPlaneLayer, isTallUnit } from "../fixtures-catalog-facts.js";
+import { cutPlaneLayer, frontClearanceMm, isTallUnit } from "../fixtures-catalog-facts.js";
 import {
   area2,
   type ClearWorld,
@@ -40,6 +40,7 @@ import { rectOf } from "../analyze/size-rect.js";
 import type { RColumn, RDoor, RFurniture, ROpening, RRoom, RStair, RWindow } from "../ir.js";
 import { type RVertical, verticalRect } from "../vertical.js";
 import type { LintContext } from "./context.js";
+import type { LintRuleset } from "./ruleset.js";
 import { approachGapMm, distPointToRect, shortfall, WALL_COLLISION_SLACK_MM } from "./measure.js";
 import { pairReads } from "./pair-steps.js";
 import { behindCloset, storedBehind } from "./reach-in-closet.js";
@@ -147,6 +148,32 @@ export function aboveAt(d: RDoor | ROpening, r: BBox, verticals: readonly RVerti
   const [[l0, l1], [r0, r1]] = [span(l), span(r)];
   // The landing meets the wall's face, or runs a little into the wall: the side it reaches farther on is its own.
   return l1 > -l0 ? r0 >= -VERTEX_EPS : r1 <= VERTEX_EPS;
+}
+
+/**
+ * The entry of {@link LintRuleset.frontClearanceByCategoryMm} a piece of `category` is held to: the one
+ * under its own name, else the deepest of its family's (`toilet` under `wc`; on a tie the first by name,
+ * so the caller's order decides nothing). `undefined` when there is none: the catalogue's figure holds.
+ * A category the catalogue lists no clearance for has none to replace, so it never takes its family's.
+ */
+export function frontEntry({ frontClearanceByCategoryMm: given }: LintRuleset, category: string): string | undefined {
+  if (frontClearanceMm(category) <= 0) return undefined;
+  if (Object.hasOwn(given, category) && given[category] !== undefined) return category;
+  const family = canonicalFixture(category);
+  let best: string | undefined;
+  for (const [name, mm] of Object.entries(given)) {
+    if (mm === undefined || canonicalFixture(name) !== family) continue;
+    const than = best === undefined ? 0 : given[best]!;
+    if (mm > than || (mm === than && name < best!)) best = name;
+  }
+  return best;
+}
+
+/** The clear depth (mm) `rules` ask in front of a piece of `category`: their own figure
+ *  ({@link frontEntry}), else the catalogue's; 0 for none. */
+export function frontNeedMm(rules: LintRuleset, category: string): number {
+  const entry = frontEntry(rules, category);
+  return entry === undefined ? frontClearanceMm(category) : rules.frontClearanceByCategoryMm[entry]!;
 }
 
 /** Is this category a WC (the `wc` family: `wc`, `toilet`)? */

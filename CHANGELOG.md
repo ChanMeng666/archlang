@@ -36,6 +36,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   even when a thinner wall continues in line. The hint identifies the two
   measured endpoints to move together and leaves the crossing wall in place.
   For a sloping end on a grid, it gives a point on that grid.
+- In the repository only: [tools/quantity-review](tools/quantity-review/README.md) reads two traced
+  records that draw the same plan and shows which window follows the wall when the room grows.
+  Coordinates alone stay pending. So does a note with a mismatched scale, end or storey.
+- In the repository only: The [door width example](tools/door-widths/README.md) lists each doorway with its
+  drawn width, its leaves, the deduction behind `estimatedClearWidth` and the narrowest figure on the
+  route to each room, a doorway or a stair flight. Supply a section of the real door to add the widths at the stop and at the
+  handle. Without one they read as unknown, with the reason (card AF106).
+- A program that calls the library can set the clear depth `W_FURN_CLEARANCE` asks in front of a piece, by
+  category: `lint(source, { ruleset: { frontClearanceByCategoryMm: { wc: 533 } } })`. The figure may be deeper or
+  shallower than the catalogue's, and the hints follow it. It is measured to furniture, never to a wall or a
+  door, and under a deeper figure a piece that walls hide completely doesn't count. A shallower `clear front` in the plan still doesn't
+  silence the warning. Only a category with a clearance in the catalogue can be set; any other name, or a
+  figure that is not a number above 0, is `E_RULESET_VALUE`. Unset, nothing changes. `furnish` and
+  `finish` keep the catalogue's figures (#2773).
+- `lint(source, { ruleset })` reports `E_RULESET_VALUE` when `minRoomAreaByUseM2`, `minRoomShortSideByUseMm`,
+  `minPathClearWidthByUseMm` or `frontClearanceByCategoryMm` is not a plain object, such as a number, an
+  array, a `Map` or `null`. The three older tables used to ignore one or read an array's positions as uses.
 
 ### Changed
 
@@ -232,6 +249,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   counts as indoors, so glass facing it admits no daylight.
 - More Chinese names say whether a place is closed over: `没封阳台`, `没有封阳台` and `无封阳台` are outdoors in every
   check, and `封 阳台`, `封南阳台`, `封窗阳台` and `封顶露台` are indoors. `绿化带庭院` is a courtyard.
+- **Behaviour change.** `W_STAIR_NO_VOID` now warns when a floor covers an escalator without an
+  opening across the run. Existing plans can gain a warning and fail `lint --strict`. On a storey
+  the escalator passes, if the heights of the storeys it climbs are written, the check reads only the
+  part of the run where an incline of at most 35° can meet the floor, with landings of any length. A
+  run too short for a landing at 35° is read at one line, the floor's share of the rise. On the
+  reported storey, you can draw a `void` over the full length and width of the run. To keep
+  the warning, put `expect W_STAIR_NO_VOID` with a reason on the `escalator` that receives it.
+  The `W_NO_ENTRANCE` hint for an escalator tells you which stops to align when changing direction,
+  including a mirrored or rotated component.
+- In the repository only: When the release workflow fails, `release:ship` no longer reports its own
+  cancellation of the store wait as a second error. It cleans up failed OpenAI ZIP downloads and
+  replaces the ZIP in `--out` only after a successful download.
+- When a room outline follows a shallow step in an axis-aligned exterior wall,
+  `dims auto` now measures to the outer face of the projecting run even when the
+  longer run crosses the middle of the plan. The room boundary at the step stays
+  on the dimension chain.
+- **Behaviour change.** A room named `庭院`, `天井`, `采光井`, `露台`, `Light well` or `Lightwell`
+  is now open to the sky wherever a `Courtyard` is, as it already was for daylight. A `uses`
+  clause still decides first. On plans with such a room:
+  - `keep site coverage` and `keep site far` take out a ring of exterior wall with only that room in it,
+    and list it in `courts_left_out`. On a 600 m² lot, a 124.44 m² house round a 14.44 m² `庭院`
+    measured 0.2074 and now measures 0.183333. A keep that was broken can hold.
+  - `lint` no longer reports `W_EXTERIOR_RING_OPEN` for walls round that room alone, and
+    `gross_internal_area_leaves_out` no longer lists it. Where such a room lies in a gap between
+    other walls, the warning can appear or read differently.
+  - `describe --facts woflv` names the reason it has no counted area: `withheld_by` was `[]` and is now
+    `["open-air"]`. It had no counted area before either.
+  - The headroom overlay no longer reports it for a missing roof lining. Where no roof lining reaches
+    the room, it no longer reports a curved room or a slab too thick for the storey below.
+- Daylight checks read more Chinese names. `封露台` counts as indoors, as `封阳台` does, and `未封闭阳台` and
+  `未封闭露台` as outdoors. `主卧带阳台` and `客厅带庭院` are the bedroom and the living room, while
+  `带泳池的露台` is still a terrace and `热带庭院` a courtyard. `带顶的露台` has a roof and counts as
+  indoors. `2号庭院` and `天井二` count as outdoors, as `2号阳台` and `阳台二` do.
+- The soil band of a `retaining` wall keeps its full width up to an inside corner with an arc. It could
+  taper along the whole edge towards such a corner. It now narrows only where the other edge is the
+  nearer one. A band that ends in a point, as on a short arc between two inside corners, can change
+  shape too. Drawings of these walls change.
+- The report of `transform --scale` gives the move of every piece of furniture with no `id=`. It used to
+  list many of them as removed and added. It now lists at most 50 diagnostics each under `broke` and
+  `healed`, errors first, and counts the rest in `broke_omitted` and `healed_omitted`. The `impact`
+  command still lists them all.
 
 ## [1.89.0] - 2027-01-01
 

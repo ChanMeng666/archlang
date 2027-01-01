@@ -237,7 +237,11 @@ function lintRun(
   const rules: LintRuleset = resolveRuleset(profileRules, opts.ruleset);
   // A non-finite or out-of-range number would reach the rules and their grids: refuse the
   // ruleset before the plan is resolved, so no rule ever reads one (`E_RULESET_VALUE`).
-  const bad = [...unknown, ...validateSkip(opts.skip, Object.keys(LINT_CODE_LAYERS)), ...validateRuleset(rules)];
+  const bad = [
+    ...unknown,
+    ...validateSkip(opts.skip, Object.keys(LINT_CODE_LAYERS)),
+    ...validateRuleset(rules, opts.ruleset),
+  ];
   if (bad.length > 0) return { diagnostics: bad, coverage: null, layers: LINT_CODE_LAYERS };
   const { ir, levels, plan, diagnostics } = resolved
     ? resolutionAsWritten(source, resolved, opts)
