@@ -42,6 +42,8 @@ export interface RepeatRow {
   once?: string;
   /** The message's tail naming what the earlier statement still applies, when it does. */
   survives?: string;
+  /** What the message says is overridden, when not "the earlier one's value" (a `title` names its fields). */
+  overrides?: string;
   /** Not a repeat: why. */
   notRepeat?: string;
   /** The codes a not-a-repeat row's `twice` raises instead (none by default). */
@@ -116,14 +118,16 @@ export const SETTING_REPEATS: readonly RepeatRow[] = [
     once: "dims auto walls",
   },
   {
-    // The later block replaces the whole title: the earlier one's `number` is lost with it.
+    // The later block overrides the fields it writes (RM9.920): the earlier one's `number` still applies.
     word: "title",
     where: "plan",
     twice: 'title { project "A" number "1" }\n  title { project "B" }',
     slot: "title",
     earlier: 'title { project "A" number "1" }',
     later: 'title { project "B" }',
-    once: 'title { project "B" }',
+    once: 'title { project "B" number "1" }',
+    overrides: ", overriding the earlier `project`",
+    survives: ", and the earlier `number` still applies",
   },
   {
     word: "theme",

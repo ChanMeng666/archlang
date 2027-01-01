@@ -10,17 +10,29 @@ import { previewEdit } from "../tools/editor-host/edit.mjs";
 // @ts-expect-error plain repository example outside the TypeScript program
 import { openGrant } from "../tools/editor-host/grant.mjs";
 // @ts-expect-error plain repository example outside the TypeScript program
+import { candidate as widen } from "../tools/editor-host/parameter-edit.mjs";
+// @ts-expect-error plain repository example outside the TypeScript program
 import { candidate, startingPlan } from "../tools/editor-host/shared-wall.mjs";
 import { readFileSync } from "node:fs";
 
 // The real comparison; a test may add what a report says it left out.
-const added = vi.hoisted(() => ({ fields: {} as object }));
+const added = vi.hoisted(() => ({ fields: {} as object, noNetIn: "" }));
 vi.mock("@chanmeng666/archlang", async (original) => {
   const real = await original<typeof import("../src/index.js")>();
-  return { ...real, impact: (...a: Parameters<typeof real.impact>) => ({ ...real.impact(...a), ...added.fields }) };
+  return {
+    ...real,
+    impact: (...a: Parameters<typeof real.impact>) => ({ ...real.impact(...a), ...added.fields }),
+    // A text that holds `noNetIn` gets no net area, as where describe() cannot work one out.
+    describe: (...a: Parameters<typeof real.describe>) => {
+      const facts = real.describe(...a);
+      if (!added.noNetIn || !String(a[0]).includes(added.noNetIn)) return facts;
+      return { ...facts, rooms: facts.rooms.map(({ net_area_m2: _, ...r }) => r) };
+    },
+  };
 });
 afterEach(() => {
   added.fields = {};
+  added.noNetIn = "";
 });
 
 const doors = readFileSync(new URL("../tools/editor-host/example/doors/independent.arch", import.meta.url), "utf8");
@@ -74,3 +86,32 @@ it("a real plan past the budget: a window that reads the width and stays is name
   expect(scope[0].ids).toContain("w1");
   expect(preview.confirmable).toBe(false);
 }, 60_000);
+
+it("a room edit does not pass where the net area of a fixed room went unreported", () => {
+  const source = `plan "Step" {
+  let s = 3100
+  room id=a at (0,0) size (s - 100) x 3000
+  room id=b below a size 5000x3000
+  walls from rooms exterior 300 partition 100
+  window id=light on b.right width 900
+}`;
+  const ask = (affects: object) =>
+    widen(
+      source,
+      { room: "a", parameter: "s", affects, keep: ["light"] },
+      { room: "a", old: "3000", set: "size.w=5000", via: "s", to: "5100" },
+    );
+  const rows = ask({}).affected as { id: string; change: string }[];
+  const affects = Object.fromEntries(rows.filter((r) => r.id !== "b").map((r) => [r.id, r.change]));
+  expect(ask({ ...affects, b: "net-area" }).ok).toBe(true);
+  // A compiler older than `net_areas` leaves the list out. describe() still shows that `b` changed.
+  added.fields = { net_areas: undefined };
+  for (const grant of [affects, { ...affects, b: "net-area" }])
+    expect(ask(grant)).toMatchObject({ ok: false, reason: { code: "not-compared", objects: ["b"] } });
+  // No figure on one side only, before and then after.
+  added.fields = {};
+  for (const side of ["s = 3100", "s = 5100"]) {
+    added.noNetIn = side;
+    expect(ask({ ...affects, b: "net-area" }).reason).toMatchObject({ code: "not-compared", objects: ["a", "b"] });
+  }
+});
