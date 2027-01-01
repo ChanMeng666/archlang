@@ -65,20 +65,55 @@ suite("keep · K1 leaves out the net areas of `impact` and nothing beside them",
   type Report = Record<string, any>;
   const net = (j: Report): number => j.summary.findIndex((l: string) => l.startsWith("Net area changed, "));
   const edits: [string, (j: Report) => void][] = [
-    ["a changed row's words", (j) => void (j.changed[0].detail += " more")],
-    ["a changed row's cause", (j) => void (j.changed[0].root = "unexplained")],
+    [
+      "a changed row's words",
+      (j) => {
+        j.changed[0].detail += " more";
+      },
+    ],
+    [
+      "a changed row's cause",
+      (j) => {
+        j.changed[0].root = "unexplained";
+      },
+    ],
     ["a changed row gone", (j) => void j.changed.pop()],
     ["a held row gone", (j) => void j.held.pop()],
-    ["a diagnostic count", (j) => void (j.diagnostics.unchanged_count += 1)],
-    ["another new key", (j) => void (j.also = 1)],
-    ["another field of a net area", (j) => void (j.net_areas[0].kind = "room")],
-    ["a figure the lines do not state", (j) => void (j.net_areas[0].net_area_m2.after += 1)],
+    [
+      "a diagnostic count",
+      (j) => {
+        j.diagnostics.unchanged_count += 1;
+      },
+    ],
+    [
+      "another new key",
+      (j) => {
+        j.also = 1;
+      },
+    ],
+    [
+      "another field of a net area",
+      (j) => {
+        j.net_areas[0].kind = "room";
+      },
+    ],
+    [
+      "a figure the lines do not state",
+      (j) => {
+        j.net_areas[0].net_area_m2.after += 1;
+      },
+    ],
     ["a room the lines do not name", (j) => void j.net_areas.push({ ...j.net_areas[0], name: "zz" })],
     ["the list without its lines", (j) => void j.summary.splice(net(j), 2)],
     ["the lines without the list", (j) => void delete j.net_areas],
     ["a line more in its section", (j) => void j.summary.splice(net(j) + 2, 0, "  and more")],
     ["a section before it", (j) => void j.summary.splice(net(j), 0, "More (0): none")],
-    ["another summary line", (j) => void (j.summary[0] += ".")],
+    [
+      "another summary line",
+      (j) => {
+        j.summary[0] += ".";
+      },
+    ],
   ];
   it.each([
     ["examples/themed.arch", "W=6100"],
