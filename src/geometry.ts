@@ -777,7 +777,7 @@ export function outerFaceBounds(
 
 /** A derived boundary voided over its whole clear span has no face to measure. */
 export type BoundaryWall = { id: string; _derived?: { open?: { whole?: true } } };
-export const isOpenBoundary = (w: BoundaryWall): boolean => w._derived?.open?.whole === true;
+export const isOpenBoundary = (w: Pick<BoundaryWall, "_derived">): boolean => w._derived?.open?.whole === true;
 
 /**
  * Push `p` along the unit direction `u` onto a wall FACE: `"faces"` lands on the

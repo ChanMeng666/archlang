@@ -48,7 +48,7 @@
 import { distanceBetween, midpointOf, pointAt, translated } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import { chargeSteps } from "../expr.js";
-import { extendBounds, segBox, segmentRectangle, type WallSegment } from "../geometry.js";
+import { extendBounds, isOpenBoundary, segBox, segmentRectangle, type WallSegment } from "../geometry.js";
 import { MITER_LIMIT } from "../scene.js";
 import { type Arc, arcContainsRay, arcOffset, arcTangentAt } from "./arc.js";
 import {
@@ -63,7 +63,7 @@ import {
   type WallEnds,
   wallBand,
 } from "./band.js";
-import { cornerSegments, type CornerWall, wallCorners } from "./corners.js";
+import { collectEnd, cornerSegments, type CornerWall, wallCorners } from "./corners.js";
 import { costedBoxTree } from "./box-tree.js";
 import { boxesMeet, type GridBox } from "./grid-index.js";
 import { wallEndsOf } from "../ir/side-tables.js";
@@ -99,9 +99,6 @@ interface End {
   step?: boolean;
 }
 
-const at = (p: Point, d: Vec2, along: number, n: Vec2, across: number): Point =>
-  pointAt(p.x + d.x * along + n.x * across, p.y + d.y * along + n.y * across);
-
 /** The unit direction leaving a segment at one of its ends. */
 function leaving(s: WallSegment, which: Which): Vec2 {
   const p = which === "start" ? s.a : s.b;
@@ -124,12 +121,9 @@ function capOf(s: WallSegment, which: Which, back = 0, on = back, wide = on): Po
   const right = s.arc !== undefined && s.arc.sweep > 0 === (which === "end");
   const plus = (right ? inner : half) + wide;
   const minus = (s.arc && !right ? inner : half) + wide;
-  return [
-    at(p, out, -back, n, -minus),
-    at(p, out, half + on, n, -minus),
-    at(p, out, half + on, n, plus),
-    at(p, out, -back, n, plus),
-  ];
+  const base = translated(p, out, -back);
+  const tip = translated(p, out, half + on);
+  return [translated(base, n, -minus), translated(tip, n, -minus), translated(tip, n, plus), translated(base, n, plus)];
 }
 
 const insideConvex = (p: Point, ring: readonly Point[]): boolean => convexMeet([p, p], ring);
@@ -226,12 +220,12 @@ function reversedEnds({ start, end, kept }: WallEnds): WallEnds {
     ...f,
     plus: f.minus,
     minus: f.plus,
-    ...(f.via ? { via: [...f.via].reverse() } : {}),
+    ...(f.via && { via: [...f.via].reverse() }),
   });
   return {
-    ...(end ? { start: turned(end) } : {}),
-    ...(start ? { end: turned(start) } : {}),
-    ...(kept ? { kept: { ...(kept.end ? { start: true } : {}), ...(kept.start ? { end: true } : {}) } } : {}),
+    ...(end && { start: turned(end) }),
+    ...(start && { end: turned(start) }),
+    ...(kept && { kept: { ...(kept.end && { start: true }), ...(kept.start && { end: true }) } }),
   };
 }
 
@@ -301,15 +295,11 @@ function capReader(
     }
     return band;
   });
-  let near: (box: GridBox, hit: (i: number) => boolean) => boolean;
-  let payTouch = (_curved: boolean): void => {};
-  if (Math.max(all.length, asking) <= SCAN_SEGMENTS) {
-    near = (box, hit) => boxes.some((b, i) => boxesMeet(b, box) && hit(i));
-  } else {
-    const pay = (reads: number): void => chargeSteps(Math.ceil(reads / RING_READS_PER_STEP));
-    near = costedBoxTree(boxes, pay);
-    payTouch = (curved) => pay(curved ? CURVE_TOUCH_READS : TOUCH_READS);
-  }
+  const indexed = Math.max(all.length, asking) > SCAN_SEGMENTS;
+  const pay = (reads: number): void => chargeSteps(Math.ceil(reads / RING_READS_PER_STEP));
+  const near: (box: GridBox, hit: (i: number) => boolean) => boolean = indexed
+    ? costedBoxTree(boxes, pay)
+    : (box, hit) => boxes.some((b, i) => boxesMeet(b, box) && hit(i));
 
   // Each wall's faces as drawn with its caps on, worked out when an end first comes near it.
   const drawn = new Map<number, BandFaces>();
@@ -359,13 +349,14 @@ function capReader(
   };
 
   const touches = ({ e, ends }: Cap, cap: readonly Point[], i: number): boolean => {
-    payTouch(all[i]!.s.arc !== undefined);
-    if (!own) return !skips?.(e, all[i]!.wall) && onDrawn(cap, i);
     const { wall, seg, s } = all[i]!;
+    if (indexed) pay(s.arc ? CURVE_TOUCH_READS : TOUCH_READS);
+    if (!own) return !skips?.(e, wall) && onDrawn(cap, i);
     const half = s.thickness / 2;
     // At a measured step only the transverse axis on the joint can keep the cap.
     // A nearby return can overlap the cap even when its axis is past the station.
     if (e.step) {
+      if (isOpenBoundary(walls[wall]!)) return false;
       if (s.arc) return arcMeets(s.arc, cap);
       const across = e.s.a.x === e.s.b.x ? "x" : "y";
       return s.a[across] !== s.b[across] && convexMeet(cap, [s.a, s.b]);
@@ -452,10 +443,7 @@ export function wallEndFaces(
   const take = (e: End): void => {
     // Two stepped axes can be closer than the joinery snap. Keep their caps distinct.
     e.step = walls[e.wall]!._step?.[e.which];
-    const p = e.step ? e.at : intern.get(e.at);
-    const there = on.get(p);
-    if (there) there.push(e);
-    else on.set(p, [e]);
+    collectEnd(on, e.step ? e.at : intern.get(e.at), e);
   };
   walls.forEach((w, wall) => {
     const own = segs[wall]!;
@@ -482,6 +470,10 @@ export function wallEndFaces(
     // At a step test the full end face, with only coordinate tolerance along the run.
     // Grow an ordinary cap by the joinery snap so touching a face counts.
     const { s, which, step } = c.e;
+    // A paired mitre already closes the step. A square return still has to
+    // meet the written station, even if its end is within the joinery snap.
+    const face = step && corners?.[c.e.wall]?.[which];
+    if (face && (face.via || (face.plus.x !== face.minus.x && face.plus.y !== face.minus.y))) continue;
     const cap = step ? capOf(s, which, SAME_MM, SAME_MM - s.thickness / 2, SNAP_MM) : capOf(s, which, SNAP_MM);
     if (meets(c, cap)) continue;
     // Shrunk by it, or by what a thin wall can spare: the storey below has to pass under the cap.
@@ -499,12 +491,10 @@ export function wallEndFaces(
         const f = offsetFace(e.s, k, e.s.thickness / 2);
         return e.which === "start" ? faceStart(f) : faceEnd(f);
       };
-      out[e.wall] = {
-        ...out[e.wall],
-        ...(kept
-          ? { kept: { ...out[e.wall]?.kept, [e.which]: true } }
-          : { [e.which]: { plus: side(1), minus: side(-1), free: !step } }),
-      };
+      const faces = { ...out[e.wall] };
+      if (kept) faces.kept = { ...faces.kept, [e.which]: true };
+      else faces[e.which] = { plus: side(1), minus: side(-1), free: !step };
+      out[e.wall] = faces;
     }
   }
   if (!out) return null;

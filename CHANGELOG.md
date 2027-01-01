@@ -66,6 +66,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `impact` and `diff` now follow the surviving component call when an earlier call is deleted
   and a change to a parameter moves its furniture. When the calls cannot be told apart, the
   reports list the pieces removed and added and say the move is uncertain.
+- At a change of thickness between two measured walls, a sloping wall now keeps
+  its paired mitre. A partition opened over its whole span with `open between`
+  no longer extends either wall past the measured step.
+- `W_WALL_FACE_OVERRUN` now reports a thick end projecting past a crossing wall
+  even when a thinner wall continues in line. The hint moves the two measured
+  endpoints together. For a sloping end on a grid, it gives a point on that grid.
 
 ## [1.87.0] - 2027-01-01
 
