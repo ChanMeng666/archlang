@@ -71,8 +71,8 @@ group("a use the language does not have", () => {
 
   it("does not swallow a statement or hide a second mistake", () => {
     // `uses` with its word missing: the window is a statement, not a use.
-    const src = 'plan "P" { room id=a at (0,0) size 4000x4000 uses window on a.nowhere width 900 }';
-    expect(codes(src)).toEqual(["E_PARSE", "E_DATUM_NAME"]);
+    const src = 'plan "P" { room id=a at (0,0) size 4000x4000 uses window on zz.top width 900 }';
+    expect(codes(src)).toEqual(["E_PARSE", "E_UNKNOWN_REF"]);
     expect(codes(plan(room("uses shop ("), "room id=b at (4000,0) size 2000x4000"))).toEqual(["E_PARSE"]);
     expect(codes(plan(room("uses shop"), "door on zz.top at center width 900"))).toEqual(["E_PARSE", "E_UNKNOWN_REF"]);
   });
@@ -144,7 +144,7 @@ group("`walls from rooms` beside a room it cannot wall", () => {
         const wall = `wall exterior thickness 200 { ${ring(tri, f, back)} close }`;
         // Alone: `except` would empty the set, so the hint must not offer it.
         const [alone] = hintsOf(plan(room, derive), "E_ROOM_NOT_RECTANGLE");
-        expect(alone).toMatch(/^Replace the statement with a wall round the room/);
+        expect(alone).toMatch(/^Replace the statement with a wall round each room/);
         expect(errors(plan(room, wall))).toEqual([]);
         // Beside a rectangle it works, as written in the hint.
         const other = `room id=r polygon ${ring(rect, f, back)}`;
@@ -197,7 +197,9 @@ group("a courtyard covered only to its wall faces", () => {
         const src = plan(...rooms, `outdoor paving polygon ${ring(short, f, back)}`);
         const d = failures(src);
         expect(d.map((x) => x.code)).toEqual(["E_ROOMS_NOT_TILING"]);
-        expect(d[0]!.hints).toContainEqual(expect.stringMatching(/^For a courtyard, .* wall centrelines/));
+        expect(d[0]!.hints).toContainEqual(
+          expect.stringMatching(/For a courtyard, .* wall centrelines, with an `outdoor` surface\.$/),
+        );
         const [, x0, x1, y0, y1] = /x (\d+)–(\d+), y (\d+)–(\d+)/.exec(d[0]!.message)!.map(Number);
         const whole = `outdoor paving at (${x0},${y0}) size ${x1! - x0!}x${y1! - y0!}`;
         expect(errors(plan(...rooms, whole))).toEqual([]);
@@ -238,9 +240,10 @@ group("W_HABITABLE_NO_WINDOW beside a curved bay (RM9.840)", () => {
     floor?: readonly Pt[];
     extra?: string;
   }
+  // Its sampled points stay clear of the bay's two ends, which touch its edge.
   const rect: Pt[] = [
-    [0, 0],
-    [6000, 0],
+    [0, -1000],
+    [6000, -1000],
     [6000, 4000],
     [0, 4000],
   ];
@@ -306,12 +309,11 @@ group("W_HABITABLE_NO_WINDOW beside a curved bay (RM9.840)", () => {
     const id = TURNS[0]![1];
     const closed = "wall partition id=m thickness 100 { (6000,1000) (6000,3000) }";
     const taken = "room id=q at (6000,1400) size 200x1200";
-    const wing = "room id=q at (7000,0) size 3000x4000";
-    // Half circle from a third of the way along, so no sample of the floor's edge touches its end.
+    const wing = "room id=q at (6700,0) size 3000x4000";
+    const open = { thickness: 200, radius: 1100 };
+    expect(first(draw(open, id, false, false))).toContain("`bay`, which");
     for (const extra of [closed, taken, wing])
-      expect(first(draw({ thickness: 200, radius: 1100, extra }, id, false, false)), extra).not.toContain(
-        "`bay`, which",
-      );
+      expect(first(draw({ ...open, extra }, id, false, false)), extra).toMatch(/^No `exterior` wall/);
   });
 
   it("is found beside a neighbour that hides the middle of the edge", () => {
