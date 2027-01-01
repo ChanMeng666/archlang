@@ -361,11 +361,11 @@ const nibNeed = (ctx: LintContext, seg: WallSegment): number => nibOf(ctx, seg).
 
 /** A point on the host run, as the coordinate a reader looks up: `x 3050` on a horizontal
  *  run, `y 3650` on a vertical one, `(x, y)` otherwise. */
-function runCoord(seg: WallSegment, s: number): string {
+function runCoord(seg: WallSegment, s: number, coord = mm): string {
   const p = segmentPointAlong(seg, s);
-  if (!seg.arc && seg.a.y === seg.b.y) return `x ${mm(p.x)}`;
-  if (!seg.arc && seg.a.x === seg.b.x) return `y ${mm(p.y)}`;
-  return `(${mm(p.x)}, ${mm(p.y)})`;
+  if (!seg.arc && seg.a.y === seg.b.y) return `x ${coord(p.x)}`;
+  if (!seg.arc && seg.a.x === seg.b.x) return `y ${coord(p.y)}`;
+  return `(${coord(p.x)}, ${coord(p.y)})`;
 }
 
 /** A span on the host run: `x 3100–4000`, or `(x, y)–(x, y)` off the axes. */
@@ -488,18 +488,19 @@ function stationOf(o: OnRun, at: Point): number {
   return dot(sub(at, o.seg.a), u);
 }
 
-/** Is `o` placed by a distance along its wall (`on <wall> at 2500`), not by a point? */
-const byDistance = (ctx: LintContext, o: OnRun): boolean =>
-  o.el._placement === "attached" && !isDerivedWall(ctx.ir.walls, o.seg);
+/** Where `o`'s segment starts along its wall, for an opening placed by a distance along it (`on <wall> at 2500`);
+ *  null for one placed by a point. Reads every wall and segment once: the caller pays ({@link hostReads}). */
+const hostStart = (ctx: LintContext, o: OnRun): number | null =>
+  o.el._placement === "attached" && !isDerivedWall(ctx.ir.walls, o.seg) ? wallPosition(ctx, o.seg, 0) : null;
+
+const hostReads = (ctx: LintContext, o: OnRun): number =>
+  o.el._placement === "attached" ? ctx.ir.walls.length + ctx.wallSegs.length : 0;
 
 /** `to` as a clause in whole millimetres puts it: off the axes, and wherever a coordinate has a fraction,
- *  the quoted number is not the checked one. A clause of another form quotes its own. */
-function quotedLanding(ctx: LintContext, o: OnRun, to: Landing): Landing {
+ *  the quoted number is not the checked one. A clause of another form quotes its own. `start`: {@link hostStart}. */
+function quotedLanding(ctx: LintContext, o: OnRun, to: Landing, start: number | null): Landing {
   if (Number.isNaN(to.s) || o.el._relation || o.el._jamb || o.el._instance !== undefined) return to;
-  if (byDistance(ctx, o)) {
-    const pos = wallPosition(ctx, o.seg, to.s);
-    return landingAt(ctx, o, to.s + roundAway(pos) - pos);
-  }
+  if (start !== null) return landingAt(ctx, o, roundAway(start + to.s) - start);
   const g = ctx.ir.grid;
   const written = (v: number): number => (g > 0 ? snapToGrid(roundAway(v), g) : roundAway(v));
   const at = { x: written(to.at.x), y: written(to.at.y) };
@@ -541,6 +542,7 @@ const sortReads = (n: number) => n * (1 + Math.ceil(Math.log2(n + 1)));
  * The smallest move of `u` in direction `dir` (towards `seg.b` for +1) that clears every
  * keep-out, or null. Walks the keep-outs it collides with, at most once each, then checks the
  * grid-snapped position (every leaf moved by the same snapped amount); a count, never a time.
+ * `land` says where a landing really puts a leaf, and a move of more than `within` is not looked for.
  */
 export function clearMove(
   ctx: LintContext,
@@ -548,7 +550,8 @@ export function clearMove(
   ks: readonly Keepout[],
   dir: 1 | -1,
   work = doorwayAllowance(ctx),
-  land: (to: Landing, leaf: OnRun) => Landing = (to) => to,
+  land: (to: Landing, leaf: number) => Landing = (to) => to,
+  within = Infinity,
 ): { shift: number; lo: number; hi: number; placed: Placed[] } | null {
   const g = ctx.ir.grid > 0 ? ctx.ir.grid : 1;
   const centre = (l: OnRun): number => (l.lo + l.hi) / 2;
@@ -571,11 +574,12 @@ export function clearMove(
     }
     if (edge === undefined) {
       if (shift === 0) return null; // nothing to clear
-      if (!work.take(3 * u.leaves.length + ks.length)) return null;
       const q = Math.ceil(Math.abs(shift) / g - EPS) * g * dir;
-      const placed: Placed[] = u.leaves.map((leaf) => ({
+      if (Math.abs(q) > within) return null;
+      if (!work.take(3 * u.leaves.length + ks.length)) return null;
+      const placed: Placed[] = u.leaves.map((leaf, i) => ({
         leaf,
-        ...land(landingAt(ctx, leaf, centre(leaf) + q), leaf),
+        ...land(landingAt(ctx, leaf, centre(leaf) + q), i),
       }));
       if (placed.some((p) => Number.isNaN(p.s))) return null;
       const d = placed[0]!.s - centre(u.leaves[0]!);
@@ -591,6 +595,7 @@ export function clearMove(
     }
     if (!Number.isFinite(edge)) return null; // ran off the end of the run
     shift = edge - (dir > 0 ? u.lo : u.hi);
+    if (Math.abs(shift) > within) return null;
   }
   return null;
 }
@@ -668,13 +673,13 @@ export function movedJamb(ctx: LintContext, el: Hosted, at: Point): string | und
 }
 
 /** The source clause that puts `el` at `at` — in the form it was written in. */
-function placeClause(ctx: LintContext, o: OnRun, at: Point, along: string, coord: typeof mm): string {
+function placeClause(ctx: LintContext, o: OnRun, at: Point, along: string | null, coord: typeof mm): string {
   // A relational opening is quoted in its own form, measured from the start of its run
   // (ADR 0028 §5): never the internal name of its host.
   const rel = o.el._relation ? relationalClause(o.el._relation, ctx.rooms, at) : undefined;
   if (rel !== undefined) return rel;
   // A derived host has no id to write (ADR 0028 §3): the clause is then the point.
-  return byDistance(ctx, o) ? `on ${o.seg.wallId} at ${along}` : `at (${coord(at.x)}, ${coord(at.y)})`;
+  return along !== null ? `on ${o.seg.wallId} at ${along}` : `at (${coord(at.x)}, ${coord(at.y)})`;
 }
 
 /** The direction word for a move along `seg`: towards the run's end it heads for. */
@@ -784,30 +789,48 @@ function moveHints(
   const subject = pair ? `${what} with its other leaf (one double door)` : what;
   const ks = keepouts(ctx, o, u, all, js);
   const out: string[] = [];
+  let starts: Array<number | null> | undefined;
   for (const dir of [-1, 1] as const) {
     let m = clearMove(ctx, u, ks, dir, work);
     if (work.stop) return out;
     if (!m) continue;
+    if (!starts) {
+      if (!work.take(u.leaves.reduce((n, leaf) => n + hostReads(ctx, leaf), 0))) return out;
+      starts = u.leaves.map((leaf) => hostStart(ctx, leaf));
+    }
+    const from = starts;
     // Quote whole millimetres only where the opening still clears once they are written back:
     // else the next whole position beside it that does, or the checked one in full.
     let point = coord;
-    let along: ((p: Placed) => string) | undefined;
-    if (coord === mm || byDistance(ctx, o)) {
-      const quoted = (to: Landing, leaf: OnRun): Landing => quotedLanding(ctx, leaf, to);
-      const off = m.placed.map((p) => quoted(p, p.leaf).s - p.s);
+    let along = mm;
+    let asked = false;
+    if (coord === mm || from.some((start) => start !== null)) {
+      const quoted = (to: Landing, i: number): Landing =>
+        coord === mm || from[i] !== null ? quotedLanding(ctx, u.leaves[i]!, to, from[i]!) : to;
+      const near = m.placed.map(quoted);
+      const off = near.map((q, i) => q.s - m!.placed[i]!.s);
       if (off.some((d) => !(Math.abs(d) <= EPS))) {
         if (!work.take(ks.length * off.length)) return out;
-        const clears = m.placed.every(({ leaf, s }, i) => {
-          const half = (leaf.hi - leaf.lo) / 2;
-          return !Number.isNaN(off[i]!) && !ks.some((k) => hits(k, s + off[i]! - half, s + off[i]! + half));
-        });
+        // Leaves rounded by different amounts, along the wall or across it, are no longer one double door.
+        const [a, b] = [m.placed[0]!, near[0]!];
+        const together = m.placed.every(
+          ({ at }, i) =>
+            Math.abs(near[i]!.at.x - at.x - b.at.x + a.at.x) <= EPS &&
+            Math.abs(near[i]!.at.y - at.y - b.at.y + a.at.y) <= EPS,
+        );
+        const clears =
+          together &&
+          m.placed.every(({ leaf, s }, i) => {
+            const half = (leaf.hi - leaf.lo) / 2;
+            return !Number.isNaN(off[i]!) && !ks.some((k) => hits(k, s + off[i]! - half, s + off[i]! + half));
+          });
         if (!clears) {
-          const whole = clearMove(ctx, u, ks, dir, work, quoted);
+          const moved = Math.abs(a.asked - (a.leaf.lo + a.leaf.hi) / 2);
+          const whole = together ? clearMove(ctx, u, ks, dir, work, quoted, moved + 2) : null;
           if (work.stop) return out;
-          const near = whole && whole.shift <= m.shift + 2;
-          if (near) m = whole;
-          else point = pasted;
-          along = ({ leaf, asked }) => (near ? mm : pasted)(wallPosition(ctx, leaf.seg, asked));
+          if (whole) m = whole;
+          else point = along = pasted;
+          asked = true;
         }
       }
     }
@@ -824,9 +847,10 @@ function moveHints(
         ? ""
         : `, ${mm(near.nib)} mm from ${near.j.boundary ? "the edge of the nearest open boundary" : "the nearest meeting wall's face"}`;
     let printable = true;
-    const clause = (p: Placed): string => {
-      if (!p.leaf.el._jamb)
-        return `\`${placeClause(ctx, p.leaf, p.at, along?.(p) ?? mm(wallPosition(ctx, p.leaf.seg, p.s)), point)}\``;
+    const clause = (p: Placed, i: number): string => {
+      const start = from[i]!;
+      const distance = start === null ? null : along(start + (asked ? p.asked : p.s));
+      if (!p.leaf.el._jamb) return `\`${placeClause(ctx, p.leaf, p.at, distance, point)}\``;
       const text = movedJamb(ctx, p.leaf.el, p.at);
       if (!text) printable = false;
       return `\`at ${text}\``;
@@ -835,8 +859,8 @@ function moveHints(
       o.el._instance !== undefined && (!o.el._jamb || pair)
         ? ""
         : pair
-          ? ` — ${m.placed.map((p) => `${clause(p)} for "${p.leaf.el.id}"`).join(" and ")}`
-          : ` — ${clause(m.placed[0]!)}`;
+          ? ` — ${m.placed.map((p, i) => `${clause(p, i)} for "${p.leaf.el.id}"`).join(" and ")}`
+          : ` — ${clause(m.placed[0]!, 0)}`;
     out.push(
       `Move ${subject} ${mm(m.shift)} mm along the wall ${towards(o.seg, dir)}, to ${runSpan(o.seg, m.lo, m.hi)}${leaves}; that position was checked clear of every junction and opening on the run, and ${pair ? "the pair" : "it"} ${result}${printable ? edit : ""}.`,
     );
@@ -1080,6 +1104,21 @@ function wallEndKind(
   return joined ? "joined" : "free";
 }
 
+/** What extending the wall at `end` also asks of an opening placed by a distance along that wall (`on <wall>
+ *  at 400`): counted from there, it would be carried off with the end. */
+function countedFrom(ctx: LintContext, el: Hosted, end: Point, work: StoreyAllowance): string {
+  if (el._placement !== "attached" || !el.host || !work.take(ctx.wallSegs.length)) return "";
+  const own = ctx.wallSegs.filter((s) => s.wallId === el.host!.wallId);
+  const is = (p: Point | undefined): boolean => p !== undefined && Math.hypot(p.x - end.x, p.y - end.y) <= EPS;
+  const [first, last] = [is(own[0]?.a), is(own.at(-1)?.b)];
+  if (!first && !last) return "";
+  const lead = el.kind === "window" ? undefined : el._lead;
+  if (!lead) return ", then check its `on` position, which is measured along the whole wall";
+  return (lead.from === "end" ? last : first)
+    ? ", and add the same length to its `on` distance, which is measured from that end"
+    : "";
+}
+
 /**
  * `W_OPENING_PAST_WALL_END`: a door, window or cased opening past a free end of its
  * straight run ({@link inLineRunOf}) or its host arc. A span wholly beyond a joined end
@@ -1184,6 +1223,7 @@ export const openingPastWallEnd = {
       const step = ctx.ir.grid || 1;
       const slant = ctx.ir.grid > 0 && (!!run.arc || (run.a.x !== run.b.x && run.a.y !== run.b.y));
       const extension = (Math.ceil(over / step - EPS) + (slant ? 1 : 0)) * step;
+      const counted = extend && countedFrom(ctx, o.el, run[end], work);
       // Beyond an end there is no doorway on the run from which to name a room.
       const name = outside ? `The ${kind}` : cap(openingName(ctx, o.el));
       const wallEnd = endKind === "joined" ? "end" : "free end";
@@ -1202,7 +1242,9 @@ export const openingPastWallEnd = {
           ...moves,
           ...(max > 0 ? [`Or use width ${fmt3(max)}, the widest that fits at this centre.`] : []),
           ...(extend
-            ? [`Or extend the wall at least ${pasted(extension)} mm past ${runCoord(run, at)} to carry it.`]
+            ? [
+                `Or extend the wall at least ${pasted(extension)} mm past ${runCoord(run, at, pasted)} to carry it${counted || ""}.`,
+              ]
             : []),
           ...(identify ? [idHint(ctx, o.el)] : []),
         ],

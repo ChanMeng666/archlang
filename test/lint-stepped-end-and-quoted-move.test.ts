@@ -6,6 +6,15 @@
  */
 import { describe as suite, expect, it } from "vitest";
 import { compile, lint } from "../src/index.js";
+import { buildLintContext } from "../src/lint/context.js";
+import { pairReads } from "../src/lint/pair-steps.js";
+import { MAX_LINT_PLAN_STEPS } from "../src/lint/plan-steps.js";
+import { clearMove, type Keepout, onRun } from "../src/lint/rules/openings.js";
+import { LINT_RULES } from "../src/lint/rules/index.js";
+import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
+import { storeyAllowance } from "../src/lint/storey-allowance.js";
+import { lintStoreys } from "../src/lint/storeys.js";
+import { resolvePlan } from "../src/resolve-full.js";
 
 type P = readonly [number, number];
 type Turn = { name: string; of: (p: P) => P; mirror: boolean };
@@ -197,9 +206,13 @@ suite("W_OPENING_PAST_WALL_END: every hint clears once it is written back", () =
             else if (width) clean(plan(place, Number(width[1])), hint);
             else if (extend) {
               const by = Number(extend[1]);
-              // `on w at` counts from the wall's start, so only the far end moves without it.
-              if (on && end === 0) continue;
-              clean(end ? plan(place, undefined, 0, 3000 + by) : plan(place, undefined, -by), hint);
+              // `on w at` counts from the wall's start: the hint says to add the length there.
+              const counted = on && end === 0;
+              expect(/`on` (distance|position)/.test(hint), hint).toBe(
+                counted || (on && word === "window" && end === 1),
+              );
+              const moved = counted ? `on w at ${r4(299.7 + by)}` : place;
+              clean(end ? plan(moved, undefined, 0, 3000 + by) : plan(moved, undefined, -by), hint);
             } else continue;
             tried[move ? "move" : width ? "width" : "extend"]++;
           }
@@ -225,6 +238,50 @@ suite("W_OPENING_PAST_WALL_END: every hint clears once it is written back", () =
     expect(codes(src(place))).not.toContain(PAST);
   });
 
+  it("keeps the two leaves of a double door together, along the wall and across it", () => {
+    let pasted = 0;
+    for (const deg of [0, 20, 45, 90, 155, 180, 250, 315]) {
+      for (const grid of [0, 0.5]) {
+        for (const narrow of [400, 401, 700.3]) {
+          const [c, s] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
+          // Leaves only a ten-thousandth apart are no longer one door, so the points are written finer here.
+          const fine = (v: number): number => Number(v.toFixed(9));
+          const at = (k: number): string => `at (${fine(c * k)}, ${fine(s * k)})`;
+          const src = (one: string, two: string): string => `plan "P" {
+  grid ${grid}
+  wall exterior thickness 200 { (0,0) (${fine(c * 6000)},${fine(s * 6000)}) }
+  door id=a ${one} width 900 hinge left
+  door id=b ${two} width ${narrow} hinge right
+}`;
+          const plan = src(at(350), at(800 + narrow / 2));
+          const hints = lint(plan).flatMap((d) => (d.code === PAST ? d.hints! : []));
+          const move = hints.map((h) => /`(at [^`]+)` for "a" and `(at [^`]+)` for "b"/.exec(h)).find((m) => m);
+          if (!move) continue;
+          const fixed = src(move[1]!, move[2]!);
+          expect(codes(plan), plan).not.toContain("W_OPENING_OVERLAP");
+          expect(codes(fixed), `${hints[0]}\n${plan}`).not.toContain(PAST);
+          expect(codes(fixed), `${hints[0]}\n${plan}`).not.toContain("W_OPENING_OVERLAP");
+          pasted++;
+        }
+      }
+    }
+    expect(pasted).toBeGreaterThan(20);
+  });
+
+  it("measures an extension from the end as it is written", () => {
+    const src = (to: number): string => `plan "P" {
+  grid 0
+  wall exterior thickness 200 { (0,0) (${to},0) }
+  window at (2900.3,0) width 800
+}`;
+    const hint = lint(src(3000.4))
+      .find((d) => d.code === PAST)!
+      .hints!.join();
+    const [, by, from] = /at least ([\d.]+) mm past x ([\d.]+)/.exec(hint)!;
+    expect(from).toBe("3000.4");
+    expect(codes(src(Number(from) + Number(by)))).not.toContain(PAST);
+  });
+
   it("leaves a hint that already cleared as it was", () => {
     const src = `plan "P" {
   grid 50
@@ -236,5 +293,81 @@ suite("W_OPENING_PAST_WALL_END: every hint clears once it is written back", () =
     expect(found!.hints!.join()).toContain("Move the door 150 mm along the wall");
     expect(found!.hints!.join()).toContain("`at (450, 0)`");
     expect(found!.hints!.join()).toContain("at least 150 mm past x 0");
+  });
+});
+
+suite("the quoted place is paid for", () => {
+  /** Steps the rule takes off the plan's total for 20 slanted walls with a door past the end of each. */
+  const DOORS = 20;
+  const spent = (place: (i: number) => string, others: number): number => {
+    const doors = Array.from(
+      { length: DOORS },
+      (_, i) => `wall id=w${i} exterior thickness 300 { (${700 + i * 9000},-300) (${3298.0762 + i * 9000},1200) }
+    door id=o${i} ${place(i)} width 1650`,
+    );
+    const { ir, levels } = resolvePlan(`plan "P" {
+  grid 0
+  level 0 {
+    ${doors.join("\n    ")}
+    for i in 0..${others} { wall partition thickness 100 { (0,i*1000+20000) (5000,i*1000+20000) } }
+  }
+  level 1 { room at (0,0) size 3000x4000 }
+}`);
+    const s = lintStoreys(ir!, levels, DEFAULT_RULESET.tolMm)[0]!;
+    const total = s.building!.planSteps!;
+    total.left = MAX_LINT_PLAN_STEPS;
+    const ctx = buildLintContext(s.ir, DEFAULT_RULESET, [], s.building, () => {});
+    const found = LINT_RULES.find((r) => r.name === "opening-past-wall-end")!.check(ctx);
+    expect(found).toHaveLength(DOORS);
+    return MAX_LINT_PLAN_STEPS - total.left;
+  };
+
+  it("a distance along the wall pays for finding the wall, once an opening", () => {
+    const others = 300;
+    const byPoint = spent((i) => `at (${1046.6701 + i * 9000},-99.8499)`, others);
+    const byDistance = spent((i) => `on w${i} at 400.3`, others);
+    const walls = others + DOORS;
+    // Every wall and every segment, to find the host and where it starts; every segment, for the extension.
+    const each = pairReads(2 * walls) + pairReads(walls);
+    expect(byPoint).toBeGreaterThan(0);
+    expect(byDistance - byPoint).toBe(DOORS * each);
+  });
+
+  it("the search beside the checked place stops at its bound, not at the end of the run", () => {
+    const { ir } = resolvePlan(
+      'plan "P" {\ngrid 0\nwall exterior thickness 200 { (0,0) (900000,0) }\ndoor at (400,0) width 900\n}',
+    );
+    const ctx = buildLintContext(ir!, DEFAULT_RULESET, []);
+    const o = onRun(ctx.doors[0]!, 0)!;
+    // Slots of 900.5 mm: the door fits each, and a landing put 0.7 mm off fits none.
+    const ks: Keepout[] = [{ lo: -Infinity, hi: 0 }];
+    for (let i = 1; i <= 500; i++) ks.push({ lo: i * 1000.5 - 100, hi: i * 1000.5 });
+    const unit = { leaves: [o], lo: o.lo, hi: o.hi };
+    const search = (within?: number) => {
+      let landings = 0;
+      let steps = 0;
+      const allowance = storeyAllowance(undefined);
+      const work = {
+        refused: allowance.refused,
+        stop: undefined,
+        take: (n: number): boolean => {
+          steps += n;
+          return true;
+        },
+      };
+      const land = <T extends { s: number }>(to: T): T => {
+        landings++;
+        return { ...to, s: to.s + 0.7 };
+      };
+      const found = clearMove(ctx, unit, ks, 1, work, land, within);
+      return { found, landings, steps };
+    };
+    const whole = search();
+    const near = search(52);
+    expect(whole.landings).toBeGreaterThan(400);
+    expect(near.found).toBeNull();
+    expect(near.landings).toBeLessThanOrEqual(3);
+    // Each landing tried is paid for, over what the walk itself costs.
+    expect(whole.steps - near.steps).toBe((whole.landings - near.landings) * (3 + ks.length));
   });
 });
