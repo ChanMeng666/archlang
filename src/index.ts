@@ -213,11 +213,11 @@ export {
   isDrawableHeight,
   isPlacedHeight,
   MAX_HEIGHT,
-  plansAuthorHeights,
   STOREY_HEIGHT,
   WINDOW_HEAD,
   WINDOW_SILL,
 } from "./datum.js";
+export { plansAuthorHeights } from "./heights-authored.js";
 export { CASED_OPENING_HEAD } from "./datum-heads.js";
 export type {
   SceneSummary,

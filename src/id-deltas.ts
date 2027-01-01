@@ -207,11 +207,10 @@ function callContexts(plan: PlanNode, intern: (key: string) => number) {
   const seen = new Set<ComponentDef>();
   walkComponents(plan.components, (c) => {
     chargeSteps(1);
-    if (seen.has(c)) return false;
+    if (seen.has(c)) return;
     seen.add(c);
     chargeSteps(c.name.length + (c.file?.length ?? 0));
     enqueue(c.body, intern(JSON.stringify([c.file, c.name])));
-    return true;
   });
   while (pending.length) {
     const { body, parent } = pending.pop()!;
@@ -690,10 +689,9 @@ function furnitureLoops(plan: PlanNode | undefined, keys: Map<string, number>) {
     walk(plan.body, undefined);
     walkComponents(plan.components, (c) => {
       chargeSteps(1);
-      if (seen.has(c)) return false;
+      if (seen.has(c)) return;
       seen.add(c);
       walk(c.body, c.file);
-      return true;
     });
   }
   return sites;
@@ -1189,7 +1187,7 @@ export function reservePluginStatements(plan: PlanNode | undefined): void {
   reserve(plan.body);
   walkComponents(plan.components, (c) => {
     chargeSteps(1);
-    if (seen.has(c)) return false;
+    if (seen.has(c)) return;
     seen.add(c);
     const body = moduleBindings(c)?.body;
     if (body && !modules.has(body)) {
@@ -1197,7 +1195,6 @@ export function reservePluginStatements(plan: PlanNode | undefined): void {
       reserve(body);
     }
     reserve(c.body);
-    return true;
   });
 }
 
@@ -1246,7 +1243,8 @@ function declarations(plan: PlanNode | undefined, statementIds: Map<string, numb
   // What each callable name stands for in each scope (the plan's, or a whole imported
   // file's): an import alias can be pointed at another component without a change in
   // any body, while the same name keeps both meanings elsewhere.
-  const targets = new Map<string, string>();
+  // A name a file does not have itself can stand for one component from each caller.
+  const targets = new Map<string, Set<string>>();
   // Every scope a body was read in: a name its own file does not have is whatever
   // its caller's scope gives it.
   const seen = new Map<ComponentDef, Set<Calls>>();
@@ -1278,14 +1276,15 @@ function declarations(plan: PlanNode | undefined, statementIds: Map<string, numb
       chargeSteps(1 + name.length + c.name.length + c.params.length + owner.length + (c.file?.length ?? 0));
       for (const p of c.params) chargeSteps(p.length);
       rows.push({ text: keyOf([name, c.file, c.params]) });
-      targets.set(JSON.stringify([owner, name]), JSON.stringify([c.file, c.name, !!c.scope]));
+      const at = JSON.stringify([owner, name]);
+      targets.set(at, (targets.get(at) ?? new Set()).add(JSON.stringify([c.file, c.name, !!c.scope])));
       const read = seen.get(c);
       if (read) {
         if (!read.has(from)) {
           read.add(from);
           reread(c.body, from, read.values().next().value!);
         }
-        return false;
+        return;
       }
       seen.set(c, new Set([from]));
       const bindings = moduleBindings(c)?.body;
@@ -1294,7 +1293,6 @@ function declarations(plan: PlanNode | undefined, statementIds: Map<string, numb
         walk(bindings, from, c.file);
       }
       walk(c.body, from, c.file);
-      return true;
     });
   }
   // Share declaration text across instances and floors. Intern it across
@@ -1328,7 +1326,10 @@ function editEvidence(a: Sites, b: Sites) {
   const differs = (x: string[], y: string[]) => x.length !== y.length || x.some((v, i) => v !== y[i]);
   const moved = new Set<string>();
   for (const [name, before] of a.places) if (differs(before, b.places.get(name) ?? [])) moved.add(name);
-  const retargeted = [...a.targets].some(([name, before]) => (b.targets.get(name) ?? before) !== before);
+  const retargeted = [...a.targets].some(([name, before]) => {
+    const after = b.targets.get(name) ?? before;
+    return after.size !== before.size || [...before].some((t) => !after.has(t));
+  });
   const control = retargeted || differs(a.controls, b.controls) || a.unknown || b.unknown;
   const edit = {
     parameters: differs(a.parameters, b.parameters),

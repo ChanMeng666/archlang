@@ -79,7 +79,7 @@ export interface ModuleBindings {
    *  that does something, its `set`s alone when they write literals, else the whole `body`. */
   sets: Statement[];
   /** The components a body written in the module calls, by the name it calls them. */
-  comps: CompMap;
+  comps: Map<string, ComponentDef>;
 }
 
 /**

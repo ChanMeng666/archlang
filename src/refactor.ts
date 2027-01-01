@@ -687,6 +687,8 @@ interface ImportedNames {
   spelled: Set<string>;
   /** Every name one assigns. */
   assigned: Set<string>;
+  /** Not every component was read, so one may spell any name. */
+  unread: boolean;
 }
 
 /**
@@ -697,7 +699,7 @@ interface ImportedNames {
 function importedNames(plan: PlanNode, opts: AnalyzeOptions): ImportedNames {
   const spelled = new Set<string>();
   const assigned = new Set<string>();
-  if (plan.imports.length === 0) return { spelled, assigned };
+  if (plan.imports.length === 0) return { spelled, assigned, unread: false };
   const registry = opts.plugins?.length ? createRegistry(opts.plugins) : BUILTIN_REGISTRY;
   const linked = link(plan, opts.world ?? NULL_WORLD, registry).plan;
   const spell = (v: unknown): void => {
@@ -706,8 +708,8 @@ function importedNames(plan: PlanNode, opts: AnalyzeOptions): ImportedNames {
   // One `seen` for all of them: two imported names can be one component, or share a `scope`.
   const seen = new Set<object>();
   const read = new Set<object>();
-  walkComponents(linked.components, (def, key) => {
-    if (read.has(def) || plan.components.get(key) === def) return false;
+  const whole = walkComponents(linked.components, (def, key) => {
+    if (read.has(def) || plan.components.get(key) === def) return;
     read.add(def);
     eachNode(
       def,
@@ -720,9 +722,8 @@ function importedNames(plan: PlanNode, opts: AnalyzeOptions): ImportedNames {
       },
       seen,
     );
-    return true;
   });
-  return { spelled, assigned };
+  return { spelled, assigned, unread: !whole };
 }
 
 /** Keys that say where a node is written, not what it is. */
@@ -844,7 +845,7 @@ export function refactor(source: string, request: RefactorRequest, opts: Analyze
     });
   const { name } = request;
   const imported = importedNames(original.ast, opts);
-  if (imported.spelled.has(name))
+  if (imported.unread || imported.spelled.has(name))
     return refuse(
       "imported-name",
       `an imported component also writes \`${name}\`: it would read this plan's \`let\`, whether or not it runs here`,

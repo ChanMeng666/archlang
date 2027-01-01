@@ -97,10 +97,10 @@ import {
   heightRangeDiagnostic,
   isDrawableHeight,
   plansAuthorCeiling,
-  plansAuthorHeights,
   resolveCeiling,
   STOREY_HEIGHT,
 } from "./datum.js";
+import { plansAuthorHeights } from "./heights-authored.js";
 import { StampAreaPlan, type StampAreas, stampAreasOf } from "./analyze/stamp-areas.js";
 import { fixtureSchedule } from "./fixture-schedule.js";
 import { chargeOutdoorSchedule, measureRoomUnions } from "./sheet-tables.js";

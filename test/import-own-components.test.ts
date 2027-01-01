@@ -184,3 +184,99 @@ suite("the readers of the source follow the same component", () => {
     expect(linked.components.get("s2")!.body).not.toContain(shared[0]);
   });
 });
+
+suite("a helper reached only through another component", () => {
+  const opening = "wall id=w exterior thickness 200 { (0,0) (5000,0) }\n window id=o on w at 1000 width 900 sill 600";
+  it.each([
+    ["by a bare call", "h()"],
+    ["in a zone", "zone z { h() }"],
+    ["in a branch", "if 1 < 2 { h() }"],
+  ])("writes its heights into `describe()` as in one file, called %s", (_, call) => {
+    const body = [`component h() { ${opening} }`, `component g() { ${call} }`, `component f() { g() }`];
+    const files = { "m.arch": plan(...body, "f()") };
+    const one = describe(plan(...body, "f()"));
+    expect(JSON.stringify(one)).toContain("600");
+    expect(describe(plan('import "m.arch": f', "f()"), at(files))).toEqual(one);
+    expect(describe(plan('import "m.arch" as m', "m()"), at(files)).windows).toEqual(one.windows);
+  });
+
+  // `b` calls `x`, which its own file does not have: it is `a`'s when `a` calls `b`, and nobody's in the plan.
+  const files = (bay = 3000) => ({
+    "b.arch": plan("component b() { let q = 1000\n x(q) }"),
+    "a.arch": plan(
+      'import "b.arch": b',
+      `let BAY = ${bay}`,
+      "component x(w) { room id=r at (w,0) size BAY x 3000 }",
+      "component a() { b() }",
+    ),
+  });
+  const ba = ['import "b.arch": b', 'import "a.arch": a'];
+  const orders: [string, string[]][] = [
+    ["b first", ba],
+    ["a first", [...ba].reverse()],
+    ["a alone", [ba[1]!]],
+  ];
+  const keep = "keep min clear g.r 1000";
+  const body = ["place a() as g at (0,0)", keep];
+  const facts = (src: string, f: Files) => describe(src, { ...at(f), facts: ["depends", "provenance"] });
+
+  it.each(orders)("is read by `depends` and `provenance` whatever the import order: %s", (_, imports) => {
+    const r = facts(plan(...imports, ...body), files());
+    expect(r.depends!.elements.find((e) => e.id === "g.r")!.params).toEqual(["BAY", "w"]);
+    const first = facts(plan(...orders[2]![1], ...body), files());
+    expect(r.depends).toEqual(first.depends);
+    expect(r.provenance).toEqual(first.provenance);
+  });
+
+  it.each(orders)("is read by `impact` whatever the import order: %s", (_, imports) => {
+    const change = (i: string[], after: Files) => {
+      const src = plan(...i, ...body);
+      return impact(src, src, { beforeWorld: makeVirtualWorld(files()), world: makeVirtualWorld(after) });
+    };
+    const arg = { ...files(), "b.arch": files()["b.arch"].replace("1000", "1500") };
+    for (const after of [files(3500), arg]) {
+      const r = change(imports, after);
+      expect(r.ok && JSON.stringify(r.changed)).toContain("g.r");
+      const alone = change(orders[2]![1], after);
+      expect([r.lets, r.changed]).toEqual([alone.lets, alone.changed]);
+    }
+  });
+
+  it("is two components where two callers give the name two", () => {
+    const own = "component x(w) { let PLAN = 700\n room id=r at (w,0) size PLAN x 300 }";
+    const calls = ["place b() as p at (0,9000)", "place a() as g at (0,0)"];
+    for (const imports of [ba, [...ba].reverse()])
+      for (const order of [calls, [...calls].reverse()]) {
+        const src = plan(...imports, own, ...order);
+        const rows = facts(src, files()).depends!.elements;
+        expect(["p.r", "g.r"].map((id) => rows.find((e) => e.id === id)!.params)).toEqual([
+          ["PLAN", "w"],
+          ["BAY", "w"],
+        ]);
+      }
+  });
+
+  it("is refused by `refactor` in either import order", () => {
+    for (const [, imports] of orders) {
+      const src = plan(...imports, "place a() as g at (0,0)", "room id=k at (0,9000) size 2500x2500");
+      const r = refactor(src, { kind: "extract-let", name: "BAY", literal: "2500", at: "all" }, at(files()));
+      expect(r.ok ? "" : r.reason).toBe("imported-name");
+    }
+  });
+
+  it("is read a bounded number of times where each file has two ways to the next", () => {
+    const deep: Files = { "z.arch": plan("component z() { x() }") };
+    const names = ["p", "q"];
+    for (let k = 0; k < 24; k++)
+      for (const n of names)
+        deep[`${n}${k}.arch`] = plan(
+          ...(k === 23 ? ['import "z.arch": z'] : names.map((m) => `import "${m}${k + 1}.arch": ${m}${k + 1}`)),
+          `component ${n}${k}() { ${k === 23 ? "z()" : `if 2 < 1 { p${k + 1}()\n q${k + 1}() }`} }`,
+        );
+    const src = plan('import "p0.arch": p0', "p0()", "room id=k at (0,0) size 2500x2500");
+    const r = facts(src, deep);
+    expect(r.rooms.map((x) => x.id)).toEqual(["k"]);
+    expect(r.depends!.omitted).toBe("budget");
+    expect(impact(src, src, { beforeWorld: makeVirtualWorld(deep), world: makeVirtualWorld(deep) }).ok).toBe(true);
+  }, 60_000);
+});

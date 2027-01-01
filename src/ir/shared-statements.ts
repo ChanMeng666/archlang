@@ -47,6 +47,7 @@ export function storeySharedStatements(plan: PlanNode): ReadonlySet<Statement> {
   const mark = (x: Statement | readonly Statement[], from: From, scope: Calls): From | undefined => {
     const seen = reached.get(x);
     if (seen && (seen.from === MANY || (seen.from === from && seen.scope === scope))) return undefined;
+    // Two places one storey calls a body from count as two storeys: a fix withheld that could be given.
     const now = seen ? MANY : from;
     reached.set(x, { from: now, scope });
     return now;

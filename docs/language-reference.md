@@ -925,8 +925,9 @@ plan "m" {
 `import "m.arch": table` is enough to call `table()`. A component named `leg` in your
 plan does not replace the one in `m.arch`, and your plan cannot call `m.arch`'s `leg`
 without importing it. This is the other way round from a `let`, where yours comes first.
-A name that the component's own file does not have is looked up where the
-component is called from, up to your plan, so a library can leave one component for you to write.
+A call looks in the file its component is written in, then in the file of the
+component that called that one, and so on up to your plan; a file imported whole
+(`import … as`) looks only in itself. So a library can leave one component for you to write.
 
 **A diagnostic raised inside an imported body names its file.** Its `span` is
 measured in *that* module, so `Diagnostic.file` says which one, and

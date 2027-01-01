@@ -195,12 +195,6 @@
       "coverage": "upstream limit"
     },
     {
-      "functions": ["src/datum.ts:bodyAuthorsHeights", "src/datum.ts:statementAuthorsHeights"],
-      "bound": "A body and a statement per block level, bounded by the parser's MAX_NEST_DEPTH.",
-      "test": "test/non-finite.test.ts",
-      "coverage": "upstream limit"
-    },
-    {
       "functions": ["src/edit.ts:parameterReads.visit"],
       "bound": "Descends into branches or other expression children, with parsed height at most MAX_NEST_DEPTH.",
       "test": "test/non-finite.test.ts",

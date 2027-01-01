@@ -20,7 +20,7 @@
  * without the bindings.
  */
 import type { ComponentDef, LetNode, PlanNode, Statement } from "./ast.js";
-import { calledFrom } from "./analyze/depends.js";
+import { callReader } from "./analyze/depends.js";
 import { statementBodies } from "./cursor-walk.js";
 import { type Env, type Expr, MAX_EVAL_STEPS, type Value } from "./expr.js";
 import { keyOf } from "./id-deltas.js";
@@ -77,26 +77,38 @@ function letText(source: string, s: LetNode): string {
 interface Defined {
   def: ComponentDef;
   calls: Calls;
+  /** The components each name its body calls runs, from every place it is called. */
+  runs: Map<string, Set<ComponentDef>>;
   /** Its name, and for one of several of that name also its file and its turn there. */
   key: string;
 }
 
 /** Every component definition two plans can reach, each side's by definition. One of a name that neither
  *  plan defines twice is known by the name alone, so moving it to another file is no change of its own;
- *  two of one name are told apart by their files. */
-export function definitionsOf(...plans: readonly PlanNode[]): Array<Map<ComponentDef, Defined>> {
+ *  two of one name are told apart by their files. Undefined when a plan was not read whole. */
+export function definitionsOf(...plans: readonly PlanNode[]): Array<Map<ComponentDef, Defined>> | undefined {
+  let whole = true;
   const sides = plans.map((plan) => {
+    const namesFrom = callReader();
     const out = new Map<ComponentDef, Defined>();
     const todo: Array<[Calls, ReadonlyMap<string, ComponentDef>]> = [[{ comps: plan.components }, plan.components]];
     for (const [at, names] of todo)
       for (const [name, def] of names) {
-        if (out.has(def)) continue;
         const { calls } = calledIn(name, at)!;
-        out.set(def, { def, calls, key: def.name });
-        todo.push([calls, def.scope ?? calledFrom(def, calls)]);
+        const d = out.get(def) ?? { def, calls, runs: new Map(), key: def.name };
+        out.set(def, d);
+        const called = namesFrom(def, calls);
+        if (!called) {
+          whole = false;
+          return out;
+        }
+        if (called.size) todo.push([calls, called]);
+        if (def.scope) continue;
+        for (const [n, c] of called) d.runs.set(n, (d.runs.get(n) ?? new Set()).add(c));
       }
     return out;
   });
+  if (!whole) return undefined;
   // One module body per file on both sides, independent of which alias was declared first.
   // Its lazy fallback uses the very same statements. Only executed calls split by import path.
   const modules = new Map<string, number>();
@@ -171,11 +183,12 @@ export function bindingSide(
         const owner = up.find((p) => side.groups.has(`${p}\u0000${s.name}`)) ?? at;
         bind(file, s, owner, s.name, `assign:${keyOf(s.value)}`, "", false);
       } else if (s.kind === "place" || s.kind === "instance") {
-        const def = calledIn(s.name, calls)?.def;
-        def?.params.forEach((p, k) => {
-          const a = s.args[k];
-          bind(file, s, `args:${defs.get(def)!.key}`, p, `arg:${a ? keyOf(a) : ""}`, "", false);
-        });
+        const one = calledIn(s.name, calls)?.def;
+        for (const def of within?.runs.get(s.name) ?? (one ? [one] : []))
+          def.params.forEach((p, k) => {
+            const a = s.args[k];
+            bind(file, s, `args:${defs.get(def)!.key}`, p, `arg:${a ? keyOf(a) : ""}`, "", false);
+          });
       }
       // A `zone` opens no scope: its bindings are those of the block it stands in.
       const zone = s.kind === "zone";
