@@ -61,7 +61,7 @@ Locked (3): 1 changed, 0 refused
 
 The exit code is `2`. A lock reports an element that moved, resized, was re-hosted, changed its
 placement rule, swing or kind, vanished or appeared. Switching a door from a wall reference
-to a room edge can change that rule even at the same position. A new room label alone passes.
+to a room edge, or a room from `at (4000,0)` to `right-of r_hall`, changes that rule even at the same position. A new room label alone passes.
 Each report carries the element's position before
 and after; with `--against`, in both files.
 
@@ -187,7 +187,9 @@ Give the assistant these rules with the edit request:
 - Before writing, run `archlang impact` with `--lock` on every id the request did not name.
 - After writing, run `archlang validate plan.arch --strict` and report the `impact` result.
 - To make sure it edits the revision you meant, pass `--expected-hash <sha256>` to `fix`, `repair` or
-  `finish`; the hash is the `source_hash` of a `--json` run. A file that changed in between is
+  `finish`; the hash is the `source_hash` that `archlang fmt plan.arch --json` prints without writing
+  the file. `fix`, `repair` and `finish` print it too; `validate`, `lint`, `describe` and `compile` do
+  not. A file that changed in between is
   refused with `E_STALE_SOURCE` and exit `4`.
 
 ## Storeys that must line up

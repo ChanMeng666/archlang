@@ -130,6 +130,8 @@ export type DoorKind = "hinged" | "sliding" | "barn" | "bifold" | "pocket" | "ga
 
 export interface Opening {
   jambForm?: "parallel" | "radial";
+  /** A window's inside along the jamb normal, only when the exact floor and its chords disagree. */
+  floorSide?: 1 | -1 | "both" | "neither";
   /** A window crossing two circles has no single radius recoverable from its cut polygon. */
   hostCircle?: { c: Pt; r: Um };
   id: string;

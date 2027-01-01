@@ -191,9 +191,9 @@ export function countOverlappingRectPairs(boxes: readonly BBox[]): number | unde
   return (m * (m - 1)) / 2 - notX - notY + both;
 }
 
-/** Is the point inside the rect (closed bounds — edges count as inside)? */
-export function pointInRect(px: number, py: number, r: BBox): boolean {
-  return px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
+/** Closed bounds, optionally extended by the edge tolerance of the shape inside. */
+export function pointInRect(px: number, py: number, r: BBox, pad = 0): boolean {
+  return px >= r.x - pad && px <= r.x + r.w + pad && py >= r.y - pad && py <= r.y + r.h + pad;
 }
 
 /** What `openingBlock` finds in a cased opening's approach. */
