@@ -24,6 +24,16 @@ export function titleValueEnd(value: string): number {
 }
 
 /**
+ * How many of a stamped row's characters draw within the row: between its two side pads, or with
+ * `pads` 1 within the block's frame. The layout stacks such a row by its letters' widths whatever
+ * their count, so the shared estimate, which is generous for small letters, does not judge it.
+ */
+export function stampedValueEnd(value: string, pads = 2): number {
+  const { w, fs, pad } = titleBlockMetrics(1);
+  return inkEnd(value, (w - pads * pad) / fs);
+}
+
+/**
  * Does a title-block VALUE fit its row, as `W_TITLE_OVERFLOW` judges it: its estimated width
  * ({@link titleValueWidth}) at the value's size, against the row between the two side pads, and the
  * width it draws ({@link titleValueOutside}) against the block's frame, which a run of capitals the

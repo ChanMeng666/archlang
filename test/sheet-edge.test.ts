@@ -109,6 +109,9 @@ describe("W_TITLE_OVERFLOW (F10, F11)", () => {
 
   it("is silent for an ordinary storey and with the title block hidden, and once for a long title", () => {
     expect(titles(storeys("Ground floor"))).toEqual([]);
+    // 30 characters with its number, past the 25 of the estimate, and drawn beside its caption all the same.
+    expect(titles(storeys("First Floor (parlor level)"))).toEqual([]);
+    expect(titles(storeys("First Floor (parlor level) and its stair hall"))).toHaveLength(1);
     expect(titles(storeys("上层办公室".repeat(5), "title hidden"))).toEqual([]);
     expect(titles(storeys("First", `title { project "${"a".repeat(40)}" }`))).toHaveLength(1);
   });

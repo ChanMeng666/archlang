@@ -21,8 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the 500 mm bar ran off the sheet; it is now as short as 0.02 m. Where the two overlapped, on a
   narrow or tall drawing, they stand at the sheet's margins, or side by side on a wider page when
   the plan has no `paper`. `--combine-levels` can then choose fewer columns for a very tall plan.
-- **Behaviour change.** `W_TITLE_OVERFLOW` also reports a storey name from `level`, a value in wide
-  letters that leaves the title block's frame, the `not_to_scale` words, and on every storey a LEVEL
+- **Behaviour change.** `W_TITLE_OVERFLOW` also reports a storey name from `level` that draws wider
+  than its row, a value in wide letters that leaves the title block's frame, the `not_to_scale` words, and on every storey a LEVEL
   caption from `sheet text` that meets the storey's name.
 - A north arrow pointing sideways no longer runs through its own word from `sheet text`, and the
   arrow and its word from `sheet text` stay on the page at every bearing.

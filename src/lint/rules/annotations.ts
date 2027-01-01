@@ -181,7 +181,7 @@ import type { SharedScene } from "../../scene-memo.js";
 import { meteredScene } from "../../scene-memo-read.js";
 import { chainStrokes, type DimStroke, dimStrokes, dimTextPrim } from "../../elements/dim.js";
 import { titleBlockMetrics, titleRows, titleRowStacks } from "../../chrome-layout.js";
-import { titleRowFits, titleValueEnd, titleValueFits, titleValueOutside } from "../../title-fit.js";
+import { stampedValueEnd, titleRowFits, titleValueEnd, titleValueFits, titleValueOutside } from "../../title-fit.js";
 import { drawBudgetDiagnostic } from "../../draw-budget.js";
 import {
   chainReadBox,
@@ -1159,7 +1159,8 @@ export const annotationOverlap: LintRule = {
  * ({@link titleValueOutside}), as a run of capitals does. The authored rows are judged once per plan,
  * on the lowest storey of a multi-storey plan, whose pages repeat them. The `LEVEL` row is each
  * page's own, so it is judged on every storey, at its `level`, and the words `sheet text` writes for
- * a plan with no paper (`not_to_scale`) at that block.
+ * a plan with no paper (`not_to_scale`) at that block. Those two are judged by the letters they draw
+ * alone ({@link stampedValueEnd}), which is how the drawing decides to stack them.
  *
  * A caption the plan's `sheet text` writes is no longer the short word the sum above leaves out, so a
  * row with one is judged as drawn: caption and value together, on the faces' advances, against the row.
@@ -1194,7 +1195,9 @@ export const titleOverflow: LintRule = {
         : i < authored
           ? title
           : !ctx.ir.sheet && block;
-      if (!at || titleValueFits(row.v)) {
+      // A stamped row is judged as the drawing sets it, by its letters: a storey name of 26 narrow ones fits.
+      const own = i < authored;
+      if (!at || (own ? titleValueFits(row.v) : stampedValueEnd(row.v) >= row.v.length)) {
         if (!block || row.k === caption || titleRowFits(row.k, row.v)) continue;
         out.push({
           severity: "warning",
@@ -1205,9 +1208,9 @@ export const titleOverflow: LintRule = {
         });
         continue;
       }
-      const outside = titleValueOutside(row.v);
+      const outside = own ? titleValueOutside(row.v) : stampedValueEnd(row.v, 1) < row.v.length;
       // How many of this value's own characters the row holds: about 25 Latin, 16 Chinese.
-      const holds = titleValueEnd(row.v);
+      const holds = own ? titleValueEnd(row.v) : stampedValueEnd(row.v);
       // The LEVEL row stamps the storey's number before its name, and only the name is the author's.
       const name = storey ? levelName! : row.v;
       const most = holds - (row.v.length - name.length);
@@ -1216,7 +1219,7 @@ export const titleOverflow: LintRule = {
         code: "W_TITLE_OVERFLOW",
         ...ctx.at(at),
         message: `The title block's ${caption} value is ${row.v.length} characters, wider than its row, which holds about ${holds} at the size the value is drawn: it ${
-          titleRowStacks(row, caption, i < authored)
+          titleRowStacks(row, caption, own)
             ? `runs ${outside ? "out of" : "past the margin inside"} the block's frame`
             : `prints over the ${caption} caption${outside ? " and runs out of the block's frame" : ""}`
         }.`,

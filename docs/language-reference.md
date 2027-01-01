@@ -5154,7 +5154,8 @@ counted under `sheet text` and the mark on a `decimal mark` row of its own.
 **Fit.** A table column widens for a word you wrote, so a longer word is not clipped, and the page
 grows with it as it does for any table. The title block has a fixed width: a caption and value that
 no longer fit their row, or a value too long for it on its own (about 25 Latin letters, or 16 Chinese,
-Japanese or Korean characters), a storey's name included, raise [`W_TITLE_OVERFLOW`](error-codes.md). A longer word in a stamp is placed and
+Japanese or Korean characters), raise [`W_TITLE_OVERFLOW`](error-codes.md). So does a storey's name
+whose letters draw wider than the row. A longer word in a stamp is placed and
 shrunk like a longer room name, and `W_ANNOTATION_OVERLAP` reads it as it is drawn.
 
 **Refused**, each as `E_PARSE`: an unknown key (with a did-you-mean), a key written twice, a second
