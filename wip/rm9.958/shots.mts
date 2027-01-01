@@ -9,7 +9,7 @@ const out = process.argv[2] ?? ".";
 const issue = [["drawer",300],["oven",600],["microwave",450],["cabinet",1050]];
 const twin = [["drawer",300],["oven",600],["oven",600],["cabinet",900]];
 async function shot(name: string, body: string, lists: Record<string, any[]>) {
-  const r: any = adaptPlan(`plan "${name}" { units mm wall id=w exterior thickness 100 height 100 { (0,0) (3400,0) (3400,1100) (0,1700) close } room id=k at (0,0) size 3400x1100 label "k" ${body} }`);
+  const r: any = adaptPlan(`plan "${name}" { units mm wall id=w exterior thickness 100 height 100 { (0,0) (3400,0) (3400,1100) (0,1100) close } room id=k at (0,0) size 3400x1100 label "k" ${body} }`);
   if (!r.ok) throw new Error(JSON.stringify(r.refusal));
   const mesh: any = buildMesh(r.scene);
   for (const f of r.scene.levels[0].furniture) {
