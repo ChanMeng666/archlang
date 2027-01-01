@@ -4,9 +4,12 @@
  */
 import { isUnderlay } from "./fixtures-catalog.js";
 
+/** Names an author gives to what lies on the floor and is stepped on, beside the catalogue's underlays. */
+const UNDERFOOT: ReadonlySet<string> = new Set(["mat", "doormat"]);
+
 /**
  * The pieces a walkability grid must treat as obstacles — everything that is not an
- * {@link isUnderlay}.
+ * {@link isUnderlay} and is not a mat.
  *
  * Lives here, beside the flag, rather than in either grid: `analyze/nav-grid.ts`'s
  * whole-plan nav grid and `analyze/occupancy.ts`'s per-room flood fill both need it, and two
@@ -21,5 +24,5 @@ import { isUnderlay } from "./fixtures-catalog.js";
  * agree.
  */
 export function solidFurniture<T extends { category: string }>(furniture: readonly T[]): T[] {
-  return furniture.filter((f) => !isUnderlay(f.category));
+  return furniture.filter((f) => !isUnderlay(f.category) && !UNDERFOOT.has(f.category));
 }

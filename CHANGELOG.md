@@ -25,6 +25,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   search ends with no clear place the text stays, and `W_ANNOTATION_OVERLAP` now reports it with a way
   out; `expect` accepts that warning on a door, a window or a wall too. A drawing where none of them
   touched is unchanged.
+- **Behaviour change.** A door from outside that furniture or a stair partly covers is now measured
+  between its jambs and the pieces. A 1000 mm front door with a cabinet over all but 550 mm of it read
+  940 mm clear, and `lint` said nothing. It now reads 550 mm, and `W_PATH_TOO_NARROW` names the
+  cabinet. Existing plans can gain this warning and fail `lint --strict`, and the widths in
+  `describe().circulation` can go down. Where no one fits through, `blocked[].widestWayInMm` is now the
+  width left at that door, which can be more or less than before. The part of a stair with headroom
+  to walk beneath does not count, read from the height the stair really climbs. Where the widest gap
+  leads into a dead end, the walk past it reads the gaps it goes through. A piece drawn with `polygon` is
+  measured by its outline. A hint to widen such a door is given only where the wider door would
+  clear the furniture too. The work is bounded: a plan past the limit gets `circulation: null` on the storeys
+  not measured, and `lint` reports `plan-budget`.
+- **Behaviour change.** A stair, lift or escalator that closes the door from outside is now named.
+  `W_PATH_TOO_NARROW` says which one stands there, and `describe().circulation.blocked[]` lists its id in
+  the new `runs` field, for each room only those at its own door. Before, the rooms were only listed in `unmeasured` with `no_threshold`.
+- **Behaviour change.** Furniture written `mat` or `doormat` is now stepped on, as a `rug` is. It no
+  longer narrows a walk or takes up free floor.
+- **Behaviour change.** A walled court whose only gate opens onto water is no longer a way in. `access`
+  said its rooms could be reached while `egress` found no way out. Existing plans can gain
+  `W_NO_ENTRANCE`. A `deck` drawn over the water at the gate makes it a way in again.
 
 ## [1.90.0] - 2027-01-01
 

@@ -46,7 +46,7 @@ export function emptyPathsReason(summary: SceneSummary | null): string | undefin
   if (access.open_runs_omitted) return "Too many demolished walls to check the connections.";
   if (!circulation && !access.hasEntrance)
     return "No entrance or reachable stair, lift or escalator found on this storey.";
-  if (circulation?.blocked?.length) return "No clear way in. Check for furniture or columns blocking the path.";
+  if (circulation?.blocked?.length) return "No clear way in. Check for furniture, stairs or columns blocking the path.";
   // Several rooms may fail for different reasons. Give one concrete cause without listing rooms.
   switch (circulation?.unmeasured?.[0]?.reason) {
     case "below_grid_resolution":
