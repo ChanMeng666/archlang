@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Advice that left the problem standing when you followed it:
+  - A use the language does not have (`uses shop`) is now the only error for that room. The room is
+    kept, so doors, walls and furniture that name it no longer report it as unknown.
+  - `describe --room` and `--zone` name the storey that has the room or zone, and give a `--level` only when
+    that storey has everything asked for. A room outside the zone is no longer called unknown.
+  - `walls from rooms` beside a room with a slanted or curved edge says to leave it out with `except` only when
+    another room remains. Otherwise it says to replace the statement with a wall.
+  - Where rooms enclose a courtyard, the message says to cover the hole to the wall centrelines.
+  - The fix for `E_PLACE_POLY` starts with `at (x,y)`, which works for every polygon.
+  - The quick reference says that a column's `at` is its top-left corner, and the language reference shows how to
+    centre one on two axes.
+- `W_HABITABLE_NO_WINDOW` names the wall of a curved bay that opens into the room, on thin and thick walls and
+  where the room holds only part of the bay's mouth. It names a place where `describe()` gives the window to the
+  room once the plan's `grid` has moved it. Where the middle of the wall is not such a place, the hint says where
+  the window goes, for example `at 25%`. Where a 1200 mm window does not fit there, it says how wide one can be.
+  A partition across the mouth of a deep bay rules it out, even when its ends are close to the room.
 - **Behaviour change.** `lint` and design brief checks now use measured floor
   areas for rectangles, polygons, curved rooms and rooms found from walls.
   A room or total that rounds to a minimum or maximum can still miss it.
@@ -232,9 +248,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   arrival does not check clear widths or accessibility.
 - `windowFloorSide(elements)` gives readers of a resolved storey the plan's inside
   choice for each window, including curved rooms and voids.
-- The missing-window hint for a living room, dining room or kitchen can now name
-  the thin exterior wall of a deep bay that opens into the room. A partition
-  across the mouth rules out that bay even when its ends are close to the room.
 
 ## [1.88.0] - 2027-01-01
 
