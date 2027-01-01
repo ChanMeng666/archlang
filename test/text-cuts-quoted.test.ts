@@ -23,8 +23,8 @@ const GLYPHS = [...CUT_GLYPHS, ["a plain emoji", "😀"], ["a rare Chinese chara
 describe.each(GLYPHS)("%s stays whole", (_, glyph) => {
   it("in an unknown topic", () => {
     const at = (text: string) => {
-      const r = lookupReference("", [text]);
-      return r.ok || r.reason !== "unknown" ? undefined : r.unknown[0]!.topic;
+      const r = lookupReference("", [text], "archlang spec");
+      return r.ok || r.reason !== "unknown" ? undefined : r.unknown![0]!.topic;
     };
     const max = at("x".repeat(500))!.length - 1;
     expect(max).toBeGreaterThan(20);

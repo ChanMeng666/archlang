@@ -67,7 +67,7 @@ export function fitText(text: string, size: number, width: number): string {
 /** `text` in rows no wider than `width`: broken at spaces and between Chinese characters, in a word that has no other place. */
 export function wrapText(text: string, size: number, width: number): string[] {
   // A voicing mark or a variation selector stays on the character before it.
-  const words = text.match(/[⺀-￯][\u3099\u309a\ufe00-\ufe0f]*|(?:[^\s⺀-￯][\ufe00-\ufe0f]*)+|\s+/gu) ?? [];
+  const words = text.match(/[⺀-￯](?:\u3099|\u309a|[\ufe00-\ufe0f])*|(?:[^\s⺀-￯][\ufe00-\ufe0f]*)+|\s+/gu) ?? [];
   const rows: string[] = [];
   let row = "";
   const put = (w: string): void => {
