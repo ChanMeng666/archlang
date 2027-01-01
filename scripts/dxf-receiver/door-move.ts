@@ -573,7 +573,7 @@ interface Sheet {
   measured: Map<string, Measured>;
   /** The wall lines that meet the opening's two edges, and the edges: what must not stay behind. */
   hosts: Map<string, { edges: Stroke[]; faces: Stroke[] }>;
-  /** Every leaf and arc entity that some door of the source accounts for. */
+  /** Entities accounted for by openings in this file, including shared wall faces. */
   claimed: Set<Where>;
 }
 
@@ -597,16 +597,43 @@ function enters(line: readonly Point[], t: [number, number], s: [number, number]
   return (to - from) * Math.hypot(...d) > least;
 }
 
-/** An arc as 32 short lines, for the question whether it crosses an opening. */
-function chords(arc: Arc): [Point, Point][] {
-  const [s, m] = [sub(arc.ends[0], arc.centre), sub(arc.middle, arc.centre)];
-  // Twice the angle to the middle is the whole arc, whichever way it runs.
-  const sweep = 2 * Math.atan2(across(m, unit(s)), dot(m, unit(s))) || 2 * Math.PI;
-  const on = (k: number): Point => {
-    const [cos, sin] = [Math.cos((sweep * k) / 32), Math.sin((sweep * k) / 32)];
-    return add(arc.centre, [s[0] * cos - s[1] * sin, s[0] * sin + s[1] * cos]);
+/** Split the actual sweep at the sides of the opening. Between crossings one point settles the interval. */
+function arcEnters(arc: Arc, local: (p: Point) => Point, t: Point, s: Point, least: number): boolean {
+  const c = local(arc.centre);
+  const start = sub(local(arc.ends[0]), c);
+  const mid = sub(local(arc.middle), c);
+  const from = Math.atan2(start[1], start[0]);
+  const sweep = 2 * Math.atan2(across(mid, start), dot(mid, start));
+  const r = arc.radius;
+  if (!(r > 0) || Math.abs(sweep) * r <= least) return false;
+  const span = Math.abs(sweep);
+  const cuts = [0, span];
+  const cut = (angle: number) => {
+    const u = (angle - from) * Math.sign(sweep);
+    const a = u < 0 ? u + 2 * Math.PI : u;
+    if (a > 0 && a < span) cuts.push(a);
   };
-  return Array.from({ length: 32 }, (_, k) => [on(k), on(k + 1)]);
+  for (const x of t) {
+    const a = Math.acos((x - c[0]) / r);
+    cut(a);
+    cut(-a);
+  }
+  for (const y of s) {
+    const a = Math.asin((y - c[1]) / r);
+    cut(a);
+    cut(a < 0 ? -Math.PI - a : Math.PI - a);
+  }
+  cuts.sort((a, b) => a - b);
+  for (let i = 1; i < cuts.length; i++) {
+    const lo = cuts[i - 1]!;
+    const hi = cuts[i]!;
+    if ((hi - lo) * r <= least) continue;
+    const a = from + (Math.sign(sweep) * (lo + hi)) / 2;
+    const x = c[0] + r * Math.cos(a);
+    const y = c[1] + r * Math.sin(a);
+    if (x >= t[0] && x <= t[1] && y >= s[0] && y <= s[1]) return true;
+  }
+  return false;
 }
 
 /** The openings of a fact's width in walls of its direction, each found by its own two wall ends. */
@@ -673,8 +700,55 @@ function looseArc(strokes: readonly Stroke[], want: ReturnType<typeof partsOf>, 
   return out.length > 1 ? out : [];
 }
 
+/** Follow all displaced or indistinguishable leaves together. Only a closed return to the other
+ * end of the same leaf accounts for its three outline lines. A neighbour may touch either end. */
+function accountForOutlines(strokes: Stroke[], candidates: Set<Where>, claimed: Set<Where>) {
+  const key = (p: Point) => at4(p).join(",");
+  const ends = new Set<string>();
+  const pairs = new Set<string>();
+  for (const s of strokes) {
+    if (!candidates.has(s) || familyOf(s) !== "door") continue;
+    const [a, b] = s.ends.map(key) as [string, string];
+    ends.add(a);
+    ends.add(b);
+    pairs.add(`${a}:${b}`);
+    pairs.add(`${b}:${a}`);
+  }
+  if (!ends.size) return;
+  const corners = new Map<string, { end: string; lines: Stroke[] } | null>();
+  for (const s of strokes) {
+    if (claimed.has(s) || familyOf(s) !== "door") continue;
+    for (const [p, q] of [s.ends, [s.ends[1], s.ends[0]]] as const) {
+      const end = key(p);
+      if (!ends.has(end)) continue;
+      const at = key(q);
+      const corner = corners.get(at);
+      if (corner === undefined) corners.set(at, { end, lines: [s] });
+      else if (corner?.end === end) corner.lines.push(s);
+      else corners.set(at, null);
+    }
+  }
+  for (const s of strokes) {
+    if (claimed.has(s) || familyOf(s) !== "door") continue;
+    const a = corners.get(key(s.ends[0]));
+    const b = corners.get(key(s.ends[1]));
+    if (!a || !b || !pairs.has(`${a.end}:${b.end}`)) continue;
+    claimed.add(s);
+    for (const side of [a, b]) {
+      for (const line of side.lines) claimed.add(line);
+      side.lines.length = 0;
+    }
+  }
+}
+
 /** Measure one storey's file against what its source states. Every position comes from an entity of the file. */
-function measure(file: string, facts: readonly OpeningFact[], model: Model, findings: Finding[]): Sheet {
+function measure(
+  file: string,
+  facts: readonly OpeningFact[],
+  model: Model,
+  findings: Finding[],
+  unchanged: Sheet | undefined,
+): Sheet {
   const { tolerance } = model;
   const same = (a: Point, b: Point, reach = 0) => Math.hypot(...sub(a, b)) <= tolerance(reach);
   const pair = (ends: readonly Point[], a: Point, b: Point, reach: number) =>
@@ -686,14 +760,32 @@ function measure(file: string, facts: readonly OpeningFact[], model: Model, find
   const sheet: Sheet = { model, measured: new Map(), hosts: new Map(), claimed };
   // With something in the file unread, a part that is not found may be that thing.
   const lost = model.problems.length > 0 ? "open" : "fail";
-  const strayed = new Set<Stroke>();
-  /** Looked for last, and told in this order: the opening, the leaf, the arc. */
-  const missing: [(() => void)[], (() => void)[], (() => void)[]] = [[], [], []];
+  // First reserve everything at its stated position. For each remaining part count candidates in both
+  // directions before assigning one. A lone stray that could belong to two doors is still ambiguous.
+  type Search = () => () => void;
+  const missing: [Search[], Search[], Search[]] = [[], [], []];
+  const checkOutlines: (() => void)[] = [];
+  const inPlace = new Map<Where, (() => void) | null>();
+  const contested = new Set<Where>();
+  const possible = new Set<Where>();
+  function unique<T>(choices: T[], entities: (choice: T) => Where[]) {
+    for (const choice of choices) {
+      for (const entity of entities(choice)) {
+        if (possible.has(entity)) contested.add(entity);
+        possible.add(entity);
+      }
+    }
+    const candidate = choices.length === 1 ? choices[0] : undefined;
+    return () => (candidate && !entities(candidate).some((e) => contested.has(e)) ? candidate : undefined);
+  }
 
   for (const fact of facts) {
     const subject = `${fact.kind}:${fact.id}`;
     const want = partsOf(fact);
     const half = fact.width / 2;
+    const previous = unchanged?.measured.get(fact.id)?.parts;
+    const ambiguous = (part: string) =>
+      `${previous ? "the drawing is unchanged, and " : ""}the ${part} away from this position cannot be assigned uniquely`;
     const parts: Parts = {};
     const row: Measured = { id: fact.id, kind: fact.kind, parts, arc: null };
     sheet.measured.set(fact.id, row);
@@ -710,6 +802,7 @@ function measure(file: string, facts: readonly OpeningFact[], model: Model, find
     const host = { edges: [] as Stroke[], faces: [] as Stroke[] };
     sheet.hosts.set(fact.id, host);
     const astray: Omit<Finding, "file">[] = [];
+    let shared = false;
     for (const [name, sign] of [
       ["edgeStart", -1],
       ["edgeEnd", 1],
@@ -719,6 +812,25 @@ function measure(file: string, facts: readonly OpeningFact[], model: Model, find
       const near = Math.min(...ahead.map(reach));
       const here = ahead.filter((s) => reach(s) - near <= tolerance(0));
       const expected = add(fact.at, fact.along, sign * half);
+      if (
+        near > half + tolerance(0) &&
+        facts.some(
+          (other) =>
+            other !== fact &&
+            Math.abs(across(other.along, fact.along)) < 1e-9 &&
+            same(add(other.at, fact.along, (-sign * other.width) / 2), expected),
+        )
+      ) {
+        shared = true;
+        say({
+          severity: "open",
+          what: "opening edge",
+          subject,
+          detail: "the adjoining openings have no separate wall end here",
+          expected: [at4(expected)],
+        });
+        continue;
+      }
       if (here.length === 0) {
         astray.push({
           severity: lost,
@@ -748,7 +860,7 @@ function measure(file: string, facts: readonly OpeningFact[], model: Model, find
           severity: "open",
           what: "more than one",
           subject,
-          entity: here.map(named).slice(0, 4).join("; "),
+          entity: here.slice(0, 4).map(named).join("; "),
           detail: `${here.length} wall ends stand at the same opening edge`,
         });
         continue;
@@ -781,54 +893,65 @@ function measure(file: string, facts: readonly OpeningFact[], model: Model, find
     if (astray.length === 2) {
       // Neither edge is here. Another opening of this width, in a wall of this direction, is where it stayed.
       missing[0].push(() => {
-        const taken = new Set([...strayed, ...[...sheet.hosts.values()].flatMap((h) => h.edges)]);
+        const taken = new Set([...sheet.hosts.values()].flatMap((h) => h.edges));
         const gaps = gapsOf(walls, fact, tolerance(0)).filter((g) => !g.edges.some((e) => taken.has(e)));
-        const [gap] = gaps;
-        if (gaps.length !== 1 || !gap) {
-          for (const f of astray) say(f);
-          return;
-        }
-        // Not this door's host: what stands there is reported here, once.
-        for (const e of gap.edges) strayed.add(e);
-        for (const [k, name] of (["edgeStart", "edgeEnd"] as const).entries()) {
-          const expected = [want.start, want.end][k]!;
-          const at = gap.at[k]!;
-          parts[name] = at;
-          say({
-            severity: "fail",
-            what: "opening edge",
-            subject,
-            entity: named(gap.edges[k]!),
-            detail: `the wall's opening is not at this ${fact.kind}`,
-            expected: [at4(expected)],
-            measured: [at4(at)],
-            off_mm: at4(sub(at, expected)),
-          });
-        }
+        const pick = unique(gaps, (g) => g.edges);
+        const count = gaps.length;
+        return () => {
+          const gap = pick();
+          if (!gap) {
+            if (count === 0) for (const f of astray) say(f);
+            else
+              say({
+                severity: previous?.edgeStart && previous.edgeEnd ? "fail" : "open",
+                what: "opening edge",
+                subject,
+                detail: ambiguous("openings"),
+                expected: [at4(want.start), at4(want.end)],
+              });
+            return;
+          }
+          for (const [k, name] of (["edgeStart", "edgeEnd"] as const).entries()) {
+            const expected = [want.start, want.end][k]!;
+            const at = gap.at[k]!;
+            parts[name] = at;
+            say({
+              severity: "fail",
+              what: "opening edge",
+              subject,
+              entity: named(gap.edges[k]!),
+              detail: `the wall's opening is not at this ${fact.kind}`,
+              expected: [at4(expected)],
+              measured: [at4(at)],
+              off_mm: at4(sub(at, expected)),
+            });
+          }
+        };
       });
     } else for (const f of astray) say(f);
 
-    if (host.edges.length === 2) {
+    if (host.edges.length === 2 || (shared && host.edges.length === 1)) {
       // Between the edges the wall is open from face to face, both faces included.
       const sides = host.edges.flatMap((s) => s.ends.map(side));
       const t = tolerance(0);
-      const shut = (s: Where, lines: readonly (readonly Point[])[]) => {
-        const own = lines.map((ends) => ends.map((p): Point => [along(p), side(p)]));
-        if (
-          !own.some((l) => enters(l, [2 * t - half, half - 2 * t], [Math.min(...sides) - t, Math.max(...sides) + t], t))
-        )
-          return;
+      const local = (p: Point): Point => [along(p), side(p)];
+      const span: Point = [2 * t - half, half - 2 * t];
+      const depth: Point = [Math.min(...sides) - t, Math.max(...sides) + t];
+      const shut = (s: Stroke | Arc) =>
         say({
           severity: "fail",
           what: "opening closed",
           subject,
           entity: named(s),
           detail: "a wall line runs through the opening",
-          measured: [at4(lines[0]![0]!), at4(lines.at(-1)!.at(-1)!)],
+          measured: s.ends.map(at4),
         });
-      };
-      for (const s of walls) if (!host.edges.includes(s)) shut(s, [s.ends]);
-      for (const a of model.arcs) if (familyOf(a) === "wall" && a.pieces === 1) shut(a, chords(a));
+      for (const s of walls) {
+        if (!host.edges.includes(s) && enters(s.ends.map(local), span, depth, t)) shut(s);
+      }
+      for (const a of model.arcs) {
+        if (familyOf(a) === "wall" && a.pieces === 1 && arcEnters(a, local, span, depth, t)) shut(a);
+      }
     }
 
     if (fact.kind === "window") {
@@ -858,7 +981,7 @@ function measure(file: string, facts: readonly OpeningFact[], model: Model, find
           severity: "open",
           what: "more than one",
           subject,
-          entity: hits.map(named).slice(0, 4).join("; "),
+          entity: hits.slice(0, 4).map(named).join("; "),
           detail: `${hits.length} entities draw this door's ${what}: the file does not say which is meant`,
         });
       }
@@ -871,6 +994,23 @@ function measure(file: string, facts: readonly OpeningFact[], model: Model, find
           entity: named(hits[0]!),
           detail: `its ${what} is on ${wrong.join(" and ")}, doors are on A-DOOR`,
         });
+      }
+    };
+
+    const reserve = (what: "leaf" | "arc", hits: Where[], measure: () => void) => {
+      report(what, hits);
+      for (const hit of hits) {
+        claimed.add(hit);
+        if (inPlace.has(hit) && hits.length === 1) {
+          say({
+            severity: "open",
+            what: "more than one",
+            subject,
+            entity: named(hit),
+            detail: `one ${what} fits more than one door`,
+          });
+        }
+        inPlace.set(hit, hits.length === 1 && !inPlace.has(hit) ? measure : null);
       }
     };
 
@@ -903,9 +1043,7 @@ function measure(file: string, facts: readonly OpeningFact[], model: Model, find
     const pieces = arcs.length > 0 ? [] : looseArc(model.strokes, want, w, tolerance(w));
     for (const s of pieces) claimed.add(s);
     if (arcs.length > 0) {
-      for (const a of arcs) claimed.add(a);
-      take(arcs[0]!);
-      report("arc", arcs);
+      reserve("arc", arcs, () => take(arcs[0]!));
     } else if (pieces.length > 0) {
       say({
         severity: "open",
@@ -920,27 +1058,30 @@ function measure(file: string, facts: readonly OpeningFact[], model: Model, find
         const loose = model.arcs.filter(
           (a) => !claimed.has(a) && familyOf(a) === "door" && fits(a, sub(a.centre, want.hinge)),
         );
-        const one = loose.length === 1 ? loose[0]! : null;
-        if (one) {
-          claimed.add(one);
-          take(one);
-        }
-        say({
-          severity: one ? "fail" : lost,
-          what: "arc",
-          subject,
-          detail: one
-            ? "the swing arc is not at this door"
-            : `no swing arc at this door, and ${loose.length} others of its size and direction stand unexplained`,
-          expected: [at4(want.hinge), at4(want.tip), at4(want.shut)],
-          ...(one
-            ? {
-                entity: named(one),
-                measured: [at4(one.centre), at4(parts.arcOpen!), at4(parts.arcShut!)],
-                off_mm: at4(sub(one.centre, want.hinge)),
-              }
-            : {}),
-        });
+        const pick = unique(loose, (a) => [a]);
+        const count = loose.length;
+        return () => {
+          const one = pick();
+          if (one) take(one);
+          say({
+            severity: one || previous?.arcCentre ? "fail" : count ? "open" : lost,
+            what: "arc",
+            subject,
+            detail: one
+              ? "the swing arc is not at this door"
+              : count
+                ? ambiguous("swing arcs")
+                : "no swing arc at this door",
+            expected: [at4(want.hinge), at4(want.tip), at4(want.shut)],
+            ...(one
+              ? {
+                  entity: named(one),
+                  measured: [at4(one.centre), at4(parts.arcOpen!), at4(parts.arcShut!)],
+                  off_mm: at4(sub(one.centre, want.hinge)),
+                }
+              : {}),
+          });
+        };
       });
     }
 
@@ -948,11 +1089,15 @@ function measure(file: string, facts: readonly OpeningFact[], model: Model, find
     const leaves = model.strokes.filter((s) => pair(s.ends, want.hinge, want.tip, w));
     if (leaves.length > 0) {
       const [leaf] = leaves;
-      for (const l of leaves) claimed.add(l);
       const flip = same(leaf!.ends[0], want.hinge, w) ? 0 : 1;
-      parts.leafHinge = leaf!.ends[flip];
-      parts.leafTip = leaf!.ends[1 - flip];
-      report("leaf", leaves);
+      reserve("leaf", leaves, () => {
+        parts.leafHinge = leaf!.ends[flip];
+        parts.leafTip = leaf!.ends[1 - flip];
+      });
+      if (leaves.length > 1) {
+        for (const l of leaves) possible.add(l);
+        continue;
+      }
       const outline: Stroke[] = [leaf!];
       let open = leaf!.ends[1 - flip]!;
       while (outline.length < 4) {
@@ -960,26 +1105,28 @@ function measure(file: string, facts: readonly OpeningFact[], model: Model, find
           (s) => !claimed.has(s) && familyOf(s) === "door" && s.ends.some((p) => same(p, open, w)),
         );
         const [first, ...rest] = next;
-        // A door drawn twice has its outline twice: one step, and the leaf is already reported.
         if (!first || !rest.every((s) => pair(s.ends, first.ends[0], first.ends[1], w))) break;
-        if (rest.length > 0 && leaves.length === 1) report("leaf", next);
+        if (rest.length > 0) report("leaf", next);
         outline.push(first);
         for (const s of next) claimed.add(s);
         open = next[0]!.ends[same(next[0]!.ends[0], open, w) ? 1 : 0];
       }
       // A single line is a leaf too. An outline that was begun has to come back to the hinge.
-      const around = model.strokes.some(
-        (s) => !claimed.has(s) && familyOf(s) === "door" && s.ends.some((p) => same(p, parts.leafHinge!, w)),
-      );
-      if (leaves.length === 1 && ((outline.length > 1 && !same(open, parts.leafHinge, w)) || around)) {
-        say({
-          severity: "fail",
-          what: "leaf outline",
-          subject,
-          entity: named(leaf!),
-          detail: "the lines round the leaf do not close at its hinge",
-        });
-      }
+      // The next door can have the same hinge. Let it claim its own lines first.
+      checkOutlines.push(() => {
+        const around = model.strokes.some(
+          (s) => !claimed.has(s) && familyOf(s) === "door" && s.ends.some((p) => same(p, leaf!.ends[flip], w)),
+        );
+        if ((outline.length > 1 && !same(open, leaf!.ends[flip], w)) || around) {
+          say({
+            severity: "fail",
+            what: "leaf outline",
+            subject,
+            entity: named(leaf!),
+            detail: "the lines round the leaf do not close at its hinge",
+          });
+        }
+      });
     } else {
       missing[1].push(() => {
         const loose = model.strokes.filter((s) => {
@@ -988,46 +1135,44 @@ function measure(file: string, facts: readonly OpeningFact[], model: Model, find
           const run = sub(want.tip, want.hinge);
           return Math.abs(Math.hypot(...d) - w) <= tolerance(w) && Math.abs(across(d, unit(run))) <= tolerance(w);
         });
-        const one = loose.length === 1 ? loose[0]! : null;
-        const turn = one && dot(sub(one.ends[1], one.ends[0]), sub(want.tip, want.hinge)) < 0 ? 1 : 0;
-        if (one) {
-          claimed.add(one);
-          parts.leafHinge = one.ends[turn];
-          parts.leafTip = one.ends[1 - turn];
-          // The rest of that leaf goes with it: the lines that touch it, one after another.
-          for (let k = 0; k < 3; k++) {
-            const held = model.strokes.filter((s) => claimed.has(s));
-            const touching = model.strokes.find(
-              (s) =>
-                !claimed.has(s) &&
-                familyOf(s) === "door" &&
-                held.some((h) => h.ends.some((p) => s.ends.some((q) => same(p, q, w)))),
-            );
-            if (touching) claimed.add(touching);
+        const pick = unique(loose, (l) => [l]);
+        const count = loose.length;
+        return () => {
+          const one = pick();
+          const turn = one && dot(sub(one.ends[1], one.ends[0]), sub(want.tip, want.hinge)) < 0 ? 1 : 0;
+          if (one) {
+            parts.leafHinge = one.ends[turn];
+            parts.leafTip = one.ends[1 - turn];
           }
-        }
-        // A leaf that stands elsewhere is wrong whatever else the file holds unread.
-        say({
-          severity: one ? "fail" : lost,
-          what: "leaf",
-          subject,
-          detail: one
-            ? "the leaf is not at this door"
-            : `no leaf at this door, and ${loose.length} others of its size and direction stand unexplained`,
-          expected: [at4(want.hinge), at4(want.tip)],
-          ...(one
-            ? {
-                entity: named(one),
-                measured: [at4(one.ends[turn]), at4(one.ends[1 - turn]!)],
-                off_mm: at4(sub(one.ends[turn], want.hinge)),
-              }
-            : {}),
-        });
+          say({
+            severity: one || previous?.leafHinge ? "fail" : count ? "open" : lost,
+            what: "leaf",
+            subject,
+            detail: one ? "the leaf is not at this door" : count ? ambiguous("leaves") : "no leaf at this door",
+            expected: [at4(want.hinge), at4(want.tip)],
+            ...(one
+              ? {
+                  entity: named(one),
+                  measured: [at4(one.ends[turn]), at4(one.ends[1 - turn]!)],
+                  off_mm: at4(sub(one.ends[turn], want.hinge)),
+                }
+              : {}),
+          });
+        };
       });
     }
   }
-  // Only now is it known which leaves and arcs belong to a door that is where it should be.
-  for (const look of missing.flat()) look();
+  for (const assign of inPlace.values()) assign?.();
+  for (const group of missing) {
+    for (const decide of group.map((look) => look())) decide();
+  }
+  for (const candidate of possible) claimed.add(candidate);
+  if (possible.size) accountForOutlines(model.strokes, possible, claimed);
+  for (const check of checkOutlines) check();
+  for (const host of sheet.hosts.values()) {
+    if (host.edges.length !== 2) continue;
+    for (const s of [...host.edges, ...host.faces]) claimed.add(s);
+  }
   for (const s of [...model.arcs, ...model.strokes]) {
     if (familyOf(s) !== "door" || claimed.has(s)) continue;
     say({
@@ -1070,7 +1215,8 @@ function leftBehind(file: string, was: Sheet, now: Sheet, fact: OpeningFact, fin
   if (old && next && next.edges.length === 2) {
     const held = [...next.edges, ...next.faces];
     for (const s of strokes) {
-      if (familyOf(s) !== "wall" || held.includes(s)) continue;
+      // Another door may now use this jamb, or still use the face between the two openings.
+      if (familyOf(s) !== "wall" || now.claimed.has(s)) continue;
       const on = [...old.edges, ...old.faces].find((o) => overlap(o, s));
       if (on && !held.some((h) => overlap(h, on))) say(s, "a wall line still stands where the moved wall was");
     }
@@ -1087,14 +1233,33 @@ function leftBehind(file: string, was: Sheet, now: Sheet, fact: OpeningFact, fin
       say(s, "the old leaf is still drawn");
     }
   }
+  const [u, v] = [unit(sub(want.tip, want.hinge)), unit(sub(want.shut, want.hinge))];
   const found = arcs.filter((a) => {
-    const slack = (a.pieces > 1 ? CUT : 1) * tolerance(w);
-    return parked(a) && Math.hypot(...sub(a.centre, want.hinge)) <= slack && Math.abs(a.radius - w) <= slack;
+    const slack = a.pieces > 1 ? CUT * tolerance(0) : tolerance(w);
+    if (!parked(a) || Math.hypot(...sub(a.centre, want.hinge)) > slack || Math.abs(a.radius - w) > slack) return false;
+    // Measure in the old swing's axes. Sharing a circle, or just an endpoint, is not sharing the swing.
+    const start = sub(a.ends[0], a.centre);
+    const middle = sub(a.middle, a.centre);
+    const from = Math.atan2(dot(start, v), dot(start, u));
+    const to = from + Math.sign(across(v, u)) * 2 * Math.atan2(across(middle, start), dot(middle, start));
+    return [-2 * Math.PI, 0, 2 * Math.PI].some(
+      (base) => Math.min(Math.max(from, to), base + Math.PI / 2) - Math.max(Math.min(from, to), base) > slack / w,
+    );
   });
-  for (const a of found) say(a, "the old swing arc is still drawn");
+  for (const a of found) {
+    if (a.pieces > 1 && tooCoarse(CUT * tolerance(0))) {
+      findings.push({
+        severity: "open",
+        what: "cannot read",
+        file,
+        subject,
+        entity: named(a),
+        detail: `a possible old swing arc is known only to ${round(CUT * tolerance(0))} mm`,
+      });
+    } else say(a, "the old swing arc is still drawn");
+  }
   // The same arc as loose lines: chords of the old quarter circle that together cover half of it or more.
   const drawnAs = new Set(found.map((a) => a.handle));
-  const [u, v] = [unit(sub(want.tip, want.hinge)), unit(sub(want.shut, want.hinge))];
   const chordsOf = strokes.filter(
     (s) =>
       parked(s) &&
@@ -1161,7 +1326,13 @@ export function compareStorey(
       const model = toModel(drawn, back.factor);
       for (const problem of model.problems.slice(drawn.problems.length))
         findings.push({ severity: "open", what: "cannot read", file: name, subject: "DXF", detail: problem });
-      sheets[version] = measure(name, facts[version], model, findings);
+      // An unchanged delivery is positive evidence when a move was required, even if there is
+      // no way to label each stray part. Still leave the ambiguous measurements blank.
+      const unchanged =
+        version === "after" && scale.before === scale.after && isDeepStrictEqual(drawn, files.before.drawn)
+          ? sheets.before
+          : undefined;
+      sheets[version] = measure(name, facts[version], model, findings, unchanged);
     }
   }
   const moves: {
@@ -1281,9 +1452,8 @@ export type SecondReader = (files: Record<string, string>) => {
   probes: Record<string, { drawn?: Drawn; error?: string }>;
 };
 /** ezdxf, through the Python reader the width check uses (e2e/requirements.txt). */
-export const secondReader =
-  (python: string): SecondReader =>
-  (files) => {
+export function secondReader(python: string) {
+  const read: SecondReader = (files) => {
     const script = fileURLToPath(new URL("./door_change.py", import.meta.url));
     const run = spawnSync(python, ["-I", script, "--move"], {
       input: JSON.stringify(files),
@@ -1298,6 +1468,8 @@ export const secondReader =
     }
     return JSON.parse(run.stdout);
   };
+  return Object.assign(read, { python });
+}
 
 /** Whether two readings hold the same facts: numbers to a millionth, handles left out (ezdxf may renumber). */
 export function sameDrawn(a: unknown, b: unknown): boolean {
@@ -1431,6 +1603,7 @@ export const NOT_READ = [
   "whether a layer is switched off or frozen",
   "walls that hold no opening, and the wall's hatch",
   "door tags, schedules and the dimensions' positions",
+  "whole circles outside door, window and wall families",
   "any CAD program: none was run",
 ];
 
@@ -1443,16 +1616,18 @@ export function loose(
   shift: { leaf?: Point; arc?: Point },
   options: { keep?: boolean; layer?: string } = {},
 ) {
-  const { strokes, arcs } = draw(dxf);
-  let handle = "";
-  const kept = editEntities(dxf, (r) => {
-    if (r.type !== "INSERT" || Number(groupOf(r, 10)) !== at[0] || Number(groupOf(r, 20)) !== at[1]) return r;
-    handle = groupOf(r, 2)!;
-    return options.keep ? r : null;
+  // Isolate the insert before expanding its block. Other instances share the definition's entity handles.
+  const matches = (r: DxfRecord) =>
+    r.type === "INSERT" && Number(groupOf(r, 10)) === at[0] && Number(groupOf(r, 20)) === at[1];
+  let count = 0;
+  const alone = editEntities(dxf, (r) => {
+    if (!matches(r)) return null;
+    count++;
+    return r;
   });
-  if (!handle) throw new Error(`no insert at ${at}`);
-  const near = (p: Point) => Math.hypot(...sub(p, at)) < 2000;
-  const of = (w: Where) => w.blocks.at(-1) === handle;
+  if (count !== 1) throw new Error(`expected one insert at ${at}, found ${count}`);
+  const { strokes, arcs } = draw(alone);
+  const kept = options.keep ? dxf : editEntities(dxf, (r) => (matches(r) ? null : r));
   let next = 0xf000;
   const layer = options.layer ?? "A-DOOR";
   const head = (type: string) => [
@@ -1472,7 +1647,7 @@ export function loose(
     String(round((((Math.atan2(p[1] - c[1], p[0] - c[0]) / RAD) % 360) + 360) % 360));
   const body: string[] = [];
   if (shift.leaf) {
-    for (const s of strokes.filter((x) => of(x) && near(x.ends[0]))) {
+    for (const s of strokes) {
       body.push(
         ...head("LINE"),
         "100",
@@ -1483,7 +1658,7 @@ export function loose(
     }
   }
   if (shift.arc) {
-    for (const a of arcs.filter((x) => of(x) && near(x.centre))) {
+    for (const a of arcs) {
       body.push(
         ...head("ARC"),
         "100",

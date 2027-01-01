@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- In the repository only: the DXF door-move example leaves ambiguous door parts unassigned,
+  recognises wall faces shared with neighbouring openings and checks curved walls at the opening.
+
 ## [1.90.0] - 2027-01-01
 
 ### Added

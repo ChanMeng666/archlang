@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe as suite, expect, it } from "vitest";
+import { describe as suite, expect, it, vi } from "vitest";
 import { editEntities, type Point } from "../scripts/dxf-receiver/door-change.js";
 import {
   appended,
@@ -27,6 +27,7 @@ import {
 import { compile } from "../src/index.js";
 import { groupOf } from "./helpers/dxf.js";
 import {
+  arcOn,
   BAD,
   badProblem,
   CASES,
@@ -35,11 +36,25 @@ import {
   MAIN,
   type Alter,
   NEW_AT,
+  OLD_HINGE,
   onLayerZero,
+  polylineOn,
   readersDiffer,
   receive,
   resized,
+  swingPoints,
 } from "./helpers/door-move-cases.js";
+
+// Count the batch and the follow-up checks even in shards without Python.
+const probe = vi.hoisted(() => vi.fn());
+vi.mock("node:child_process", async (original) => {
+  const child = await original<typeof import("node:child_process")>();
+  return {
+    ...child,
+    spawnSync: (...args: Parameters<typeof child.spawnSync>) =>
+      args[0] === "probe-dxf-reader" ? probe(...args) : child.spawnSync(...args),
+  };
+});
 
 const brief = (r: ReturnType<typeof receive>) => r.findings.map((f) => `${f.severity} ${f.what} ${f.subject}`);
 
@@ -111,6 +126,206 @@ suite("a partition and its door moved 500 mm, read back from the DXF (AF108)", (
       expect(f.expected![0]).toEqual([5000, -3550]);
       expect(f.measured![0]).toEqual([4500, -3550]);
     }
+  });
+
+  const pair = CASES["two doors of one storey of two"]!;
+  const adjoining = pair.before.replace("4500) width 900 wall divider", "2400) width 900 wall divider");
+  const shared = adjoining.replace("1500) width 900 wall divider", "1500) width 900 wall divider hinge right");
+  const sharedHinge = { before: shared, after: shared, order: { ...pair.order, by: [0, 0] as Point } };
+
+  it("does not assign a stray swing to the first of two equally wide doors (RM9.948)", () => {
+    const oneArc = (dxf: string) => {
+      const bare = editEntities(dxf, (r) => (r.type === "INSERT" && groupOf(r, 10) === "4500" ? null : r));
+      return appended(bare, [
+        ...line("FF10", "A-DOOR", [4500, -1050], [3600, -1050]),
+        ...line("FF11", "A-DOOR", [4500, -4050], [3600, -4050]),
+        ...arcOn("A-DOOR", [4500, -2550]),
+      ]);
+    };
+    const report = receive(pair, oneArc);
+    expect(report.verdict).toBe("undetermined");
+    expect(brief(report).sort()).toEqual(["open arc door:back", "open arc door:inner"]);
+    for (const id of ["back", "inner"]) {
+      const row = report.storeys[0]!.moves.find((r) => r.id === id)!;
+      expect(row.moved_mm.arcCentre).toBeNull();
+      expect(row.moved_mm.leafTip).toEqual([500, 0]);
+    }
+  });
+
+  it("leaves competing leaf positions unknown in either source order (RM9.948)", () => {
+    const off = (dxf: string) =>
+      editEntities(dxf, (r) =>
+        r.type === "INSERT" && groupOf(r, 10) === "4500"
+          ? { ...r, pairs: r.pairs.map(([k, v]) => [k, k === 10 ? "4400" : v]) }
+          : r,
+      );
+    const reverse = (text: string) => {
+      const rows = text.split("\n");
+      const first = rows.findIndex((l) => l.includes("door id=inner"));
+      const second = rows.findIndex((l) => l.includes("door id=back"));
+      [rows[first], rows[second]] = [rows[second]!, rows[first]!];
+      return rows.join("\n");
+    };
+    for (const c of [pair, { ...pair, before: reverse(pair.before), after: reverse(pair.after) }]) {
+      const report = receive(c, off);
+      expect(report.verdict).toBe("undetermined");
+      expect(brief(report).sort()).toEqual([
+        "open arc door:back",
+        "open arc door:inner",
+        "open leaf door:back",
+        "open leaf door:inner",
+      ]);
+      for (const id of ["back", "inner"]) {
+        const row = report.storeys[0]!.moves.find((r) => r.id === id)!;
+        expect(row.moved_mm).toMatchObject({ edgeStart: [500, 0], leafHinge: null, arcCentre: null });
+      }
+    }
+  });
+
+  it("reports an unchanged delivery even when the old doors have equal widths (RM9.948)", () => {
+    const report = receive(pair, (_now, was) => was);
+    expect(report.verdict).toBe("failed");
+    const old = report.findings.filter((f) => f.what === "leaf" || f.what === "arc");
+    expect(old).toHaveLength(4);
+    for (const f of old) {
+      expect(f.detail).toContain("the drawing is unchanged");
+      expect(f.off_mm).toBeUndefined();
+    }
+    const upper = report.storeys.find((s) => s.level === 2)!;
+    expect(upper.moves.find((m) => m.id === "inner")!.moved_mm.leafHinge).toEqual([0, 0]);
+  });
+
+  it("redraws just one of two nearby inserts of the same block (RM9.948)", () => {
+    const close = (text: string) => text.replaceAll("4500) width 900 wall divider", "2800) width 900 wall divider");
+    const c = { ...pair, before: close(pair.before), after: close(pair.after) };
+    const report = receive(c, (dxf) => loose(dxf, [4500, -1500], { leaf: [0, 0], arc: [0, 0] }));
+    expect(report.findings).toEqual([]);
+    const back = report.storeys[0]!.moves.find((r) => r.id === "back")!;
+    expect(back.after_mm.leafHinge).toEqual([4500, -2350]);
+    expect(back.moved_mm.arcCentre).toEqual([500, 0]);
+  });
+
+  it("keeps the neighbour's jambs and wall faces when two doors slide by one pitch (RM9.948)", () => {
+    const start = pair.before.replace("4500) width 900 wall divider", "2800) width 900 wall divider");
+    const slide = (x: number, y: number) => start.replace("4000,2800", `4000,${y}`).replace("4000,1500", `4000,${x}`);
+    for (const by of [0, 1300]) {
+      const report = receive({
+        before: start,
+        after: slide(1500 + by, 2800 + by),
+        order: { ...pair.order, by: [0, by] },
+      });
+      expect(report.findings).toEqual([]);
+      for (const id of ["inner", "back"]) {
+        const row = report.storeys[0]!.moves.find((r) => r.id === id)!;
+        expect(Object.values(row.moved_mm)).toEqual(Array(7).fill([0, 0 - by]));
+      }
+    }
+  });
+
+  it("does not pick either outline at a shared hinge (RM9.948)", () => {
+    const report = receive(sharedHinge);
+    expect(report.verdict).toBe("undetermined");
+    expect(brief(report)).toContain("open more than one door:inner");
+    expect(brief(report)).toContain("open more than one door:back");
+    expect(report.storeys[0]!.moves.find((r) => r.id === "inner")!.moved_mm.leafTip).toBeNull();
+  });
+
+  it("cannot use a single line as two coincident leaves (RM9.948)", () => {
+    const single = (dxf: string) => {
+      const bare = editEntities(dxf, (r) => (r.type === "INSERT" && groupOf(r, 10) === "4000" ? null : r));
+      return appended(bare, [
+        ...line("FF10", "A-DOOR", [4000, -1950], [3100, -1950]),
+        ...arcOn("A-DOOR", [4000, -1950]),
+        ...arcOn("A-DOOR", [4000, -1950], 90, 180, 900, "FF51"),
+      ]);
+    };
+    const report = receive(sharedHinge, single);
+    expect(report.verdict).toBe("undetermined");
+    for (const id of ["inner", "back"]) {
+      const row = report.storeys[0]!.moves.find((r) => r.id === id)!;
+      expect(row.after_mm.leafHinge).toBeUndefined();
+      expect(row.after_mm.leafTip).toBeUndefined();
+      expect(row.moved_mm.arcCentre).toEqual([0, 0]);
+    }
+  });
+
+  it("leaves a shared cut without a drawn dividing jamb undetermined (RM9.948)", () => {
+    const report = receive({ before: adjoining, after: adjoining, order: { ...pair.order, by: [0, 0] } });
+    expect(report.verdict).toBe("undetermined");
+    expect(report.findings.every((f) => f.what === "opening edge")).toBe(true);
+    const row = report.storeys[0]!.moves.find((r) => r.id === "inner")!;
+    expect(row.moved_mm).toMatchObject({ edgeStart: [0, 0], edgeEnd: null, arcCentre: [0, 0], leafTip: [0, 0] });
+  });
+
+  it("does not judge an old fitted arc past the stated precision on a spare layer (RM9.948)", () => {
+    for (const scale of [1, 2]) {
+      const report = receive(
+        MAIN,
+        (dxf) => resized(appended(dxf, polylineOn("TEMP", swingPoints(OLD_HINGE, 16))), 1 / (scale * 1000), 6),
+        { scale },
+      );
+      expect(report.verdict).toBe(scale === 1 ? "failed" : "undetermined");
+      expect(report.findings).toHaveLength(1);
+      expect(report.findings[0]).toMatchObject({
+        what: scale === 1 ? "left behind" : "cannot read",
+        entity: "LWPOLYLINE FF51 on TEMP",
+      });
+    }
+  });
+
+  it("distinguishes a trimmed old swing from an arc on the other side of its circle (RM9.948)", () => {
+    for (const [from, to] of [
+      [0, 90],
+      [90, 180],
+      [270, 360],
+    ] as const) {
+      const report = receive(MAIN, (dxf) => appended(dxf, arcOn("TEMP", OLD_HINGE, from, to)), { both: true });
+      expect(report.findings).toEqual([]);
+    }
+    expect(brief(receive(MAIN, (dxf) => appended(dxf, arcOn("TEMP", OLD_HINGE, 250, 300))))).toEqual([
+      "fail left behind door:inside",
+    ]);
+  });
+
+  it("uses the actual wall curve on both sides of a near miss (RM9.948)", () => {
+    const wall = (x: number, from: number) => (dxf: string) =>
+      appended(dxf, arcOn("A-WALL-INTR", [x, -4000], from, from + 180, 10000));
+    // The right face is x=5050. At either jamb the first arc is still east of it.
+    expect(receive(MAIN, wall(-4939, -90)).findings).toEqual([]);
+    // The second arc reaches x=5049 between the vertices of the old approximation.
+    expect(brief(receive(MAIN, wall(15049, 93)))).toEqual(["fail opening closed door:inside"]);
+    expect(receive(MAIN, wall(15051, 93)).findings).toEqual([]);
+  });
+
+  it("explains which whole circles were left out of the result (RM9.948)", () => {
+    const circle = (layer: string) => (dxf: string) =>
+      appended(dxf, ["0", "CIRCLE", "5", "FF60", "8", layer, "10", "4500", "20", "-3550", "40", "900"]);
+    const report = receive(MAIN, circle("TEMP"));
+    expect(report.findings).toEqual([]);
+    expect(report.not_read).toContain("whole circles outside door, window and wall families");
+    for (const layer of ["A-DOOR", "A-WALL-INTR", "A-GLAZ"]) {
+      expect(brief(receive(MAIN, circle(layer)))).toEqual(["open cannot read DXF"]);
+    }
+  });
+
+  it("uses the same reader batch for the corresponding bad deliveries (RM9.948)", () => {
+    probe.mockImplementation((_python, _args, { input }) => {
+      const files: Record<string, string> = JSON.parse(input);
+      const probes = Object.fromEntries(Object.entries(files).map(([name, dxf]) => [name, { drawn: draw(dxf) }]));
+      return { status: 0, stdout: JSON.stringify({ version: "probe", probes }) };
+    });
+    const python = "probe-dxf-reader";
+    expect(readersDiffer(python).differ).toEqual([]);
+    for (const name of ["only the old swing arc", "only the old leaf"]) {
+      expect(badProblem(BAD[name]!, secondReader(python))).toBeNull();
+    }
+    expect(probe).toHaveBeenCalledTimes(1);
+    const other = {
+      ...BAD["only the old leaf"]!,
+      alter: (dxf: string) => appended(dxf, line("FF70", "TEMP", [0, 0], [2, 3])),
+    };
+    expect(badProblem(other, secondReader(python))).toContain("moved together");
+    expect(probe).toHaveBeenCalledTimes(2);
   });
 
   it("covers every planted fault", () => {

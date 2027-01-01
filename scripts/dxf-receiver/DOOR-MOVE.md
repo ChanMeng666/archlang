@@ -81,14 +81,29 @@ file's SHA-256:
 It also reports an old leaf or arc left in the file beside the new ones, on any layer and also as a
 polyline; an old wall line left on a wall layer; a wall line across the opening; and a front door or window that moved.
 
-The result is `undetermined` when two arcs or two leaves fit the same door, when the file holds a
-curve or block these readers do not read, on any layer, or when the two readers differ.
+Two equal-width doors can use the same block. The check measures each insertion where it is drawn.
+An opening edge or wall face that still serves a neighbouring opening may stay. A wall arc is checked
+against the opening along its actual sweep.
+
+The result is `undetermined` when two arcs or two leaves fit the same door, or when a stray part
+could belong to either of two doors. The report leaves that measurement out and gives its displacement
+as `null`. A shared opening with no wall end between two doors leaves the dividing edge unknown.
+A measured part that stayed in place has a displacement of `[0, 0]`. An independently proven error,
+such as resending the old drawing when a move was ordered, still fails the check.
+
+A possible old swing fitted from straight pieces on another layer has the same precision requirement
+as one on the door layer. A trimmed arc must overlap the old swing. An unread curve or block on any
+layer, or a disagreement between the readers, leaves the result `undetermined` unless there is a proven
+error. The exception for whole circles is below.
 
 ## What a pass does not tell you
 
 - Whether a layer is switched off or frozen.
 - Walls that hold no opening, and the wall's hatch.
 - Door tags, schedules and the dimensions' positions.
+- Whole circles outside door, window and wall families. Both readers ignore these `CIRCLE` entities.
+  In a door, window or wall family, a `CIRCLE` is unread and gives `undetermined` on an otherwise
+  correct drawing. The family includes the layers and block names of enclosing inserts.
 - Any CAD program: none was run.
 
 It reads hinged doors and windows in straight walls, at any angle, from ASCII DXF. Another kind of door or a
