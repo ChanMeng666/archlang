@@ -332,7 +332,9 @@ suite("runCompileJob", () => {
         expect(got.gutter).toEqual(r.lintProfile === null ? undefined : compile(source, { noCache: true }).diagnostics);
         // A DXF/TXT download's Scene, compiled on demand, is the render's.
         const level = c.pages?.[c.pages.length - 1]?.level ?? null;
-        expect(sceneFor(r, level)()).toEqual(level === null ? c.scene : c.pages!.find((p) => p.level === level)!.scene);
+        expect(sceneFor(r, level).read()).toEqual(
+          level === null ? c.scene : c.pages!.find((p) => p.level === level)!.scene,
+        );
       }
     }, 120_000);
   }

@@ -74,7 +74,7 @@ suite("W_SETTING_REPEATED — a slot written twice", () => {
       const d = ds[0]!;
       expect(d.severity).toBe("warning");
       expect(d.message).toBe(
-        `\`${slot}\` is written again: the earlier one's value is overridden by this one${row.survives ?? ""}`,
+        `\`${slot}\` is written again${row.overrides ?? ": the earlier one's value is overridden by this one"}${row.survives ?? ""}`,
       );
       // The advice never deletes a line that carries a clause still in force.
       expect(d.hints![0]!.includes("delete")).toBe(row.survives === undefined);

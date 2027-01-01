@@ -88,7 +88,7 @@ interface ActionsCtx {
   flash: (msg: string, opts?: FlashOpts) => void;
   /** Export-clean SVG, empty if there is no drawing, undefined if exports are blocked (notice shown). */
   getCleanSvg: () => string | undefined;
-  getScene: () => (() => Scene | null) | null | undefined;
+  getScene: () => { source: string; read: () => Scene | null } | null | undefined;
   /**
    * The storey currently previewed, or `null` for a single-storey plan. Every export
    * writes the SELECTED page — `getCleanSvg`/`getScene` already carry it — so the file
@@ -657,9 +657,10 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
   }
 
   /** The Scene of the drawing on screen at this call, with whatever it needs that only the worker has loaded so far. */
-  const pressedScene = async () => {
-    const read = getScene();
-    return read && (await withPlan(getSource(), read));
+  const pressedScene = async (format: string) => {
+    const shown = getScene();
+    const scene = shown && withPlan(shown.source, shown.read);
+    return scene instanceof Promise ? preparing(format, () => scene) : scene;
   };
 
   // ---- multi-format download (SVG vector · DXF vector · PDF vector · TXT ascii · PNG raster · GLB) ----
@@ -676,14 +677,14 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
       } else if (format === "svg") {
         saveBlob(new Blob([clean], { type: "image/svg+xml" }), "svg", level);
       } else if (format === "dxf") {
-        const scene = await pressedScene();
+        const scene = await pressedScene("DXF");
         if (!scene) return;
         const { toDxf } = await preparing("DXF", loadActionsCore);
         const dxf = toDxf(scene, { roomAreas: true, onDiagnostic: (d) => flash(d.message) });
         saveBlob(new Blob([dxf], { type: "application/dxf" }), "dxf", level);
       } else if (format === "txt") {
         // The zero-dep ASCII plan — the same bytes `arch compile -f txt` emits.
-        const scene = await pressedScene();
+        const scene = await pressedScene("TXT");
         if (!scene) return;
         const { renderAscii } = await preparing("TXT", loadActionsCore);
         saveBlob(new Blob([renderAscii(scene)], { type: "text/plain" }), "txt", level);
@@ -693,7 +694,7 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
         // The CLI's own vector PDF (`toPdf`), drawn in this browser from the Scene on screen:
         // pdfkit's browser build, the exporter and the bundled face are fetched on the first PDF
         // and at no other time, and the plan is sent nowhere.
-        const scene = await pressedScene();
+        const scene = await pressedScene("PDF");
         if (!scene) return;
         const { bytes, note } = await preparing("PDF", async () => (await loadPdfExport()).planPdf(scene, clean));
         saveBlob(new Blob([bytes as BlobPart], { type: "application/pdf" }), "pdf", level);

@@ -282,7 +282,7 @@ Errors can never be expected.
 | [`W_FURNITURE_WALL_COLLISION`](#w_furniture_wall_collision) | warning | Furniture penetrates a wall. |
 | [`W_FURN_CLEARANCE`](#w_furn_clearance) | warning | A fixture's use-space is blocked. |
 | [`W_FURN_CLEAR_FRONT`](#w_furn_clear_front) | warning | A declared `clear front` is not free. |
-| [`W_FURN_CLEAR_SIDES`](#w_furn_clear_sides) | warning | A declared `clear sides`, `clear left` or `clear right` is not free. |
+| [`W_FURN_CLEAR_SIDES`](#w_furn_clear_sides) | warning | A declared `clear sides`, `clear left`, `clear right` or `clear corners` is not free. |
 | [`W_GARAGE_OPENING_UNDERSIZED`](#w_garage_opening_undersized) | warning | A garage's vehicle door is too narrow to drive a car through. |
 | [`W_GARAGE_TOO_NARROW`](#w_garage_too_narrow) | warning | A garage is too narrow, or too shallow, to park in. |
 | [`W_GLYPH_UNSUPPORTED`](#w_glyph_unsupported) | warning | PDF/PNG text has characters no embedded font can draw. |
@@ -1177,9 +1177,9 @@ wall id=p partition thickness 100 { (4000,0) (4000,5000) }
 
 *error* — Invalid furniture `clear` clause.
 
-**Cause.** `clear front|sides|left|right <mm>` declares a depth the piece needs kept free (ADR 0029 §4). The depth must be a positive number of millimetres within the modelling range, and each zone is written at most once on a piece. `clear sides` is both sides, so it cannot stand beside `clear left` or `clear right`. After a depth, `allow <kind> [within <mm>]` names a kind of piece that may stand in that zone. Name each kind once (an alias is the same kind). Use a positive `within`, and never on `front`. `allow any`, `allow door`, `allow wall` and `allow column` are refused. Door swings, walls and columns always count.
+**Cause.** `clear front|sides|left|right <mm>` declares a depth the piece needs kept free (ADR 0029 §4). The depth must be a positive number of millimetres within the modelling range, and each zone is written at most once on a piece. `clear sides` is both sides, so it cannot stand beside `clear left` or `clear right`. `clear corners` takes no depth: it asks for the rectangle where `clear front` meets each side written, so it needs both. After a depth, `allow <kind> [within <mm>]` names a kind of piece that may stand in that zone. Name each kind once (an alias is the same kind). Use a positive `within`, and never on `front` or after `clear corners`. `allow any`, `allow door`, `allow wall` and `allow column` are refused. Door swings, walls and columns always count.
 
-**Fix.** Write one positive depth per zone, e.g. `clear front 600`, keep either `clear sides` or the sides one by one, name a furniture kind after `allow`, or drop the clause.
+**Fix.** Write one positive depth per zone, e.g. `clear front 600`, keep either `clear sides` or the sides one by one, write `clear front` and a side beside `clear corners`, name a furniture kind after `allow`, or drop the clause.
 
 ```arch static
 furniture wardrobe at (0,0) size 1800x600 clear front 0   # error: a clear depth must be positive
@@ -1987,7 +1987,7 @@ level 2 { room at (0,0) size 3000x3000 }   # fixed: each level once
 
 **Cause.** A plan is either single-storey (no `level` block) or entirely made of them: anything that draws belongs to exactly one storey, so a room/wall/door/`for`/`strip`/component call at plan level next to a `level` block has no storey to belong to.
 
-**Fix.** Move the statement inside the `level` block it belongs to. Only settings (`units`/`grid`/`paper`/`scale`/`height`/`north`/`site`/`dims`/`title`/`axes`/`schedule`/`legend`/`notes`/`accTitle`/`accDescr`/`theme`/`style`/`sheet text`), `component`/`import` declarations, the plan-global `let`/`set`, a `keep stacked` or `keep site`, and a plan-level `section` mark stay outside — they apply to every level.
+**Fix.** Move the statement inside the `level` block it belongs to. Only settings (`units`/`grid`/`paper`/`scale`/`height`/`datum level`/`north`/`site`/`dims`/`title`/`axes`/`schedule`/`legend`/`notes`/`accTitle`/`accDescr`/`theme`/`style`/`sheet text`), `component`/`import` declarations, the plan-global `let`/`set`, a `keep stacked` or `keep site`, and a plan-level `section` mark stay outside — they apply to every level. A plan with `level` blocks takes no `strip`, beside them or inside one: write its rooms in the `level`, each with an `id`, the first `at (x,y)` and each next one `right-of`, `left-of`, `below` or `above` the one before, with the same `gap`.
 
 ```arch static
 plan "H" {
@@ -2030,7 +2030,7 @@ level 1 { }   # fixed: at plan level
 
 *error* — An element `archlang impact --lock` names changed between the two versions.
 
-**Cause.** `--lock <id,…>` names elements that must stay as they were. An element is changed when, on the lowest storey, it moved (an opening also when it slid along an unchanged wall), resized, was re-hosted (another wall or different joined spaces), changed its placement rule, was re-thickened, changed its door swing or any other resolved field, vanished or appeared. A relabel is not a change. Each violation carries the element's span on both sides. Raised by `impact()`, never by `compile()`.
+**Cause.** `--lock <id,…>` names elements that must stay as they were. An element is changed when, on the lowest storey, it moved (an opening also when it slid along an unchanged wall), resized, was re-hosted (another wall or different joined spaces), changed its placement rule (at the same spot too: `at center` and `at 2000 from start`, a room `at (4000,0)` and `right-of a`, or a name the rule reads defined another way), was re-thickened, changed its door swing or any other resolved field, vanished or appeared. A relabel is not a change. Each violation carries the element's span on both sides. Raised by `impact()`, never by `compile()`.
 
 **Fix.** Put the locked element back as it was in the older file, or drop it from `--lock` if the change is intended.
 
@@ -2574,9 +2574,9 @@ plan "H" {
 
 *error* — A roof's `ceiling`, its `slope` or its `flat` collar cannot be placed.
 
-**Cause.** `ceiling <mm>` is the finished lining's height at the inner face of the bearing walls (the kneewall), so it needs the walls of `roof overhang`; a `roof polygon` has none, which is why an entrance canopy is an exterior plane only. The lining runs parallel to the roof under a vertical build-up, so the kneewall cannot sit above the roof plane at that face. A `slope <rise/run>` after `ceiling` gives the lining its own rise over run instead, read exactly as written (`slope 3/4`); it must be more than 0, the lining it rises along must stay under the roof plane at its peak or where it meets the collar, and it must reach a collar at least 1 mm in from the inner face (a steeper one leaves no sloped lining to speak of). A `flat <mm>` collar cuts the sloped lining, so it lies below the lining's peak and no lower than `ceiling`; equal to `ceiling` it is level to the wall, on that side of a `ridge` or over the whole storey, and a level lining takes no `slope`. A side's own `ceiling` needs a common one before it, and without a `flat` the two sides' linings must meet between the walls' inner faces. A `dormer`'s `ceiling` lies under its own roof, not below the main lining at that wall nor above the collar, and its lining must meet the main one before that ends.
+**Cause.** `ceiling <mm>` is the finished lining's height at the inner face of the bearing walls (the kneewall), so it needs the walls of `roof overhang`; a `roof polygon` has none, which is why an entrance canopy is an exterior plane only. The lining runs parallel to the roof under a vertical build-up, so the kneewall cannot sit above the roof plane at that face. A `slope <rise/run>` after `ceiling` gives the lining its own rise over run instead, read exactly as written (`slope 3/4`); it must be more than 0, the lining it rises along must stay under the roof plane at its peak or where it meets the collar, and it must reach a collar at least 1 mm in from the inner face (a steeper one leaves no sloped lining to speak of). A `flat <mm>` collar cuts the sloped lining, so it lies below the lining's peak and no lower than `ceiling`; equal to `ceiling` it is level to the wall, on that side of a `ridge` or over the whole storey, and a level lining takes no `slope`. A side's own `ceiling` needs a common one before it, and the two sides' linings must meet between the walls' inner faces, with a `flat` or without. A `dormer`'s `ceiling` lies under its own roof, not below the main lining at that wall nor above the collar, and its lining must meet the main one before that ends.
 
-**Fix.** Use `roof overhang` for a ceiling, lower `ceiling` below the roof at the inner face (or raise `eaves`), give `slope` a rise above 0 that stays under the roof, or give `flat` a height from `ceiling` up to below the peak. For a `ceiling` on one side of a `ridge`, write the common one too, and bring the two heights closer or add a `flat`.
+**Fix.** Use `roof overhang` for a ceiling, lower `ceiling` below the roof at the inner face (or raise `eaves`), give `slope` a rise above 0 that stays under the roof, or give `flat` a height from `ceiling` up to below the peak. For a `ceiling` on one side of a `ridge`, write the common one too, and bring the two heights closer: a `flat` does not help two linings that never meet.
 
 ```arch static
 wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
@@ -3560,9 +3560,9 @@ for i in 0..100 { for j in 0..100 { let x = i } }   # fixed: ten thousand iterat
 
 *error* — Illegal `strip` nesting.
 
-**Cause.** A `strip` block appears inside a component, a control-flow block, or another `strip`. Strips place rooms and are only legal as direct plan-level statements.
+**Cause.** A `strip` block appears inside a component, a control-flow block, a `level`, or another `strip`. Strips place rooms and are only legal as direct plan-level statements of a plan with no `level` block.
 
-**Fix.** Move the `strip` to the plan body, alongside the other elements.
+**Fix.** Move the `strip` to the plan body, alongside the other elements. A plan with `level` blocks takes no `strip`, beside them or inside one: write its rooms in the `level`, each with an `id`, the first `at (x,y)` and each next one `right-of`, `left-of`, `below` or `above` the one before, with the same `gap`.
 
 ```arch static
 component c() { strip right at (0,0) gap 0 { … } }   # error: nested strip
@@ -5495,15 +5495,15 @@ furniture bed at (0,1200) size 1500x2000   # fixed: the bed leaves 600 mm
 
 ## W_FURN_CLEAR_SIDES
 
-*warning* — A declared `clear sides`, `clear left` or `clear right` is not free.
+*warning* — A declared `clear sides`, `clear left`, `clear right` or `clear corners` is not free.
 
 **Category.** correctness
 
 **Expect.** This warning cannot be expected.
 
-**Cause.** The piece declares `clear sides <mm>` (ADR 0029 §4): that depth must be free along both edges beside its back (a bed's long sides). `clear left <mm>` or `clear right <mm>` asks for one of them, the piece's own left or right. A solid piece, a wall body, a door swing or a `column` stands inside it on at least one side asked for. The warning names the narrower side's free depth, and for one side of a turned or mirrored piece a hint names its edge on the page. A piece of a kind the zone names with `allow <kind> [within <mm>]` does not count. It counts again if the part beside the declaring piece reaches past `within`, measured from the declaring piece's back edge. In that case the hints give a distance to move it back when possible and the `within` value that includes it.
+**Cause.** The piece declares `clear sides <mm>` (ADR 0029 §4): that depth must be free along both edges beside its back (a bed's long sides). `clear left <mm>` or `clear right <mm>` asks for one of them, the piece's own left or right. A solid piece, a wall body, a door swing or a `column` stands inside it on at least one side asked for. The warning names the narrower side's free depth, and for one side of a turned or mirrored piece a hint names its edge on the page. A piece of a kind the zone names with `allow <kind> [within <mm>]` does not count. It counts again if the part beside the declaring piece reaches past `within`, measured from the declaring piece's back edge. In that case the hints give a distance to move it back when possible and the `within` value that includes it. With `clear corners` the rectangle where the front meets each side written must be free too. The warning then gives the shortest straight move that takes the worst obstacle out of it, and the hint the direction. It does not repeat an obstacle that the front or side warning of the piece names.
 
-**Fix.** Move the obstruction or the piece apart by the shortfall, or declare only the zones the piece needs.
+**Fix.** Move the obstruction or the piece apart by the shortfall, for a corner in the direction the hint gives, or declare only the zones the piece needs.
 
 ```arch static
 furniture bed at (0,0) size 1500x2000 clear sides 500
@@ -6817,7 +6817,7 @@ room at (0,0) size 4000x3000
 
 **Cause.** Some symbols draw their own seats inside their footprint, which is the whole zone, seats included: a `dining_table`'s and a `meeting_table`'s chairs (one at each end, more along the sides), a `workstation`'s desk chairs along its two long sides, a `reception_desk`'s staff chair inside its L, and a `bar_counter`'s stools along its front. A separate `chair`, `office_chair`, `outdoor_chair` or `stool` (`barstool`) whose footprint overlaps one of those drawn seats, or stands within `seatTableReachMm` (600 mm) behind it where a second seat would be pulled up to the same place, is drawn twice. Which pieces draw seats, and where, is read off the seat layout each one's symbol is drawn by, so a seat at a side the symbol leaves free (a desk pod's end, a bar's back, a visitor's side of the reception desk) is never reported. Seat and piece must stand in the same room (or both in none). `seatTableReachMm: null` turns the rule off.
 
-**Fix.** Delete the separate seat if safe. The fix is for a single unnamed seat. It is withheld if deleting seats could break a `facing` reference or shift an automatic id onto a later written furniture id. Alternatively, keep the seats and draw the place with a piece that draws none of its own: a `table` for a dining or meeting table, a `desk` for a workstation, a `counter` for a bar counter. The fix is `maybe-incorrect`: which of the two is meant is the author's call.
+**Fix.** Delete the separate seat if safe. The fix is for a single unnamed seat. It is withheld if deleting seats could break a `facing` reference or shift an automatic id onto a later written furniture id. Alternatively, keep the seats and draw the place with a piece that draws none of its own: a `table` for a dining or meeting table or a bar counter, a `desk` for a workstation. For a bar, a `counter` needs a wall behind it and clear floor where the stools stand, and a long `island` draws a hob. The fix is `maybe-incorrect`: which of the two is meant is the author's call.
 
 ```arch static
 furniture dining_table at (0,0) size 1800x1000
@@ -6885,7 +6885,7 @@ furniture loveseat at (750,-900) size 1500x850 rotate 180   # fixed: its back on
 
 **Expect.** This warning cannot be expected.
 
-**Cause.** A plan-level setting that takes one value (`units`, `grid`, `paper`, `scale`, `height`, `datum level`, `north`, `dims auto`, `title`, `theme`, `theme from`), or a field of one `site { … }` or `title { … }` block, is written a second time. Only one value applies, so the later statement overrides the earlier one's value with no other report: a slip a second line can hide (RM-D145). The later value still wins; the warning sits on it, and names the earlier one. A clause of the earlier statement the later one does not write still applies, and the warning names it: a `height`'s `clear`, a `scale` or `north` `hidden`, a `theme <name> { … }` block's keys the later block does not set (they merge key by key). A refused value (`E_GROUND_RANGE`, `E_SITE_DATUM`, a `grid` out of range) overrides nothing and is not reported here. A second `terrain { … }` in one `site` replaces the first whole: its triangles do not append. Lists that append (`axes`, `notes`), flags that only turn on (`schedule`, `legend`, `hidden`) and keyed maps that merge (`theme { … }` keys, `style`) are not repeats; `accTitle`/`accDescr` are `W_DUP_ACC_METADATA`, and a second `site` block is `E_SITE_DUP`.
+**Cause.** A plan-level setting that takes one value (`units`, `grid`, `paper`, `scale`, `height`, `datum level`, `north`, `dims auto`, `title`, `theme`, `theme from`), or a field of one `site { … }` or `title { … }` block, is written a second time. Only one value applies, so the later statement overrides the earlier one's value with no other report: a slip a second line can hide (RM-D145). The later value still wins; the warning sits on it, and names the earlier one. A clause of the earlier statement the later one does not write still applies, and the warning names it: a `height`'s `clear`, a `scale` or `north` `hidden`, a `theme <name> { … }` block's keys or a `title` block's fields the later block does not set (they merge one by one). For a `title` the warning also names the fields overridden. A refused value (`E_GROUND_RANGE`, `E_SITE_DATUM`, a `grid` out of range) overrides nothing and is not reported here. A second `terrain { … }` in one `site` replaces the first whole: its triangles do not append. Lists that append (`axes`, `notes`), flags that only turn on (`schedule`, `legend`, `hidden`) and keyed maps that merge (`theme { … }` keys, `style`) are not repeats; `accTitle`/`accDescr` are `W_DUP_ACC_METADATA`, and a second `site` block is `E_SITE_DUP`.
 
 **Fix.** Keep one statement of the setting. When the earlier one carries a clause the warning names as still applying, move that clause onto the one you keep rather than deleting its line, which would change the plan; otherwise delete the earlier or the later line.
 

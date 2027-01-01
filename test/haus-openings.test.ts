@@ -42,6 +42,9 @@ function entranceWarning(src: string) {
   return warning;
 }
 
+/** The violations of openings that stand where they stood and are placed by another rule. */
+const byRule = (...ids: string[]) =>
+  ids.map((id) => ({ id, change: "changed", detail: expect.stringMatching(/^placement rule changed: /) }));
 const doorLock = { lock: ["kitchen", "haustuer"] };
 
 it.each(kitchens)(
@@ -81,7 +84,12 @@ it.each(kitchens)(
       expect(sheet(src), walls).toEqual(expected);
       expect(planToJson(src).json!.openings).toEqual(openings);
       entranceWarning(src);
-      expect(impact(control, src, doorLock).lock).toMatchObject({ checked: true, ok: true, violations: [] });
+      // The same jambs, by another rule: a lock says that and nothing else (RM9.917).
+      expect(impact(control, src, doorLock).lock).toMatchObject({
+        checked: true,
+        ok: false,
+        violations: byRule("kitchen", "haustuer"),
+      });
     }
   },
 );
@@ -98,7 +106,7 @@ it("distinguishes the two kitchen readings and holds the tape jamb through a res
   expect(impact(filed, tape, doorLock).lock).toMatchObject({
     checked: true,
     ok: false,
-    violations: [{ id: "kitchen", change: "moved" }],
+    violations: [{ id: "kitchen", change: "moved" }, ...byRule("haustuer")],
   });
   // With the partition starting on the west axis, the filed offset fits the tape reading.
   const fromAxis = filed.replace("(720,2660)", "(360,2660)");
@@ -115,7 +123,7 @@ it("detects the omitted west half wall and verifies the optional entrance move",
   expect(impact(filed, wrong, doorLock).lock).toMatchObject({
     checked: true,
     ok: false,
-    violations: [{ id: "haustuer", change: "moved" }],
+    violations: [...byRule("kitchen"), { id: "haustuer", change: "moved" }],
   });
   const hint = /at [\d.]+ from face start to jamb/.exec(entranceWarning(src).hints!.join(" "))![0];
   expect(hint).toBe("at 2430 from face start to jamb");
@@ -134,7 +142,11 @@ it.each(windows)("measures the clockwise shell from the $end face", ({ end, offs
   for (const src of [axis, face]) {
     expect(src).toContain(`600 from face ${end} to jamb`);
     expect(sheet(src)).toEqual(expected);
-    expect(impact(control, src, { lock: ["sky"] }).lock).toMatchObject({ checked: true, ok: true, violations: [] });
+    expect(impact(control, src, { lock: ["sky"] }).lock).toMatchObject({
+      checked: true,
+      ok: false,
+      violations: byRule("sky"),
+    });
     const wrong = src.replace("600 from face", "600 from");
     expect(sheet(wrong).cuts[0]?.[2]).toBe(end === "end" ? 5990 : 1560);
     expect(impact(control, wrong, { lock: ["sky"] }).lock).toMatchObject({

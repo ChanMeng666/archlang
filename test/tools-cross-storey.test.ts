@@ -459,3 +459,21 @@ it.each(["rotate 90", "mirror x"])(
     expect(report.adopt).toBe(true);
   },
 );
+
+it("counts a room that only loses net area, on either storey", async () => {
+  const wall = "wall id=shell exterior thickness 240";
+  const at = { ground: parent.indexOf(wall), upper: parent.lastIndexOf(wall) };
+  for (const storey of ["ground", "upper"] as const) {
+    const thick = `${parent.slice(0, at[storey])}${wall.replace("240", "300")}${parent.slice(at[storey] + wall.length)}`;
+    const change = impact(parent, thick);
+    const part = storey === "ground" ? change : change.other_storeys!.find((s) => s.level === 2)!;
+    const rooms = storey === "ground" ? ["east", "west"] : ["office"];
+    expect(part.net_areas!.map((r) => r.id)).toEqual(rooms);
+    const { report } = await review(thick);
+    expect(report.checked.preview).toMatchObject({
+      ground: 0,
+      upper: 0,
+      [storey]: part.changed.length + rooms.length,
+    });
+  }
+});

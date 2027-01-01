@@ -19,7 +19,7 @@
  * (src/publish-fixes.ts). Add its stand-in here, and its words to `needsSheetRenderers` (opening-preflight.ts).
  */
 import { accessibleSvg, annotateScene, annotateSvg } from "archlang/scene-annotations";
-import { OPENING_FAILED } from "./opening-reader.js";
+import { near, OPENING_FAILED } from "./opening-reader.js";
 
 type Tools = Pick<typeof import("./keep-measures-core.js"), "EDIT_ADVICE" | "KEEP_MEASURES" | "SHEET_RENDERERS">;
 export type PublishedTools = Tools & { url: string };
@@ -40,6 +40,8 @@ export const KEEP_MEASURES: Tools["KEEP_MEASURES"] = {
   evaluateKeeps: (records, ctx) => (records.length ? need().KEEP_MEASURES.evaluateKeeps(records, ctx) : []),
   evaluateStacked: (...args) => need().KEEP_MEASURES.evaluateStacked(...args),
   measureOpening: (...args) => need().KEEP_MEASURES.measureOpening(...args),
+  // Not in that chunk but with the opening reader, which answers the same whichever object asks (RM9.793).
+  near,
 };
 
 export const SHEET_RENDERERS: Tools["SHEET_RENDERERS"] = {

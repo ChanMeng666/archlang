@@ -40,6 +40,8 @@ export interface DiffWallFact {
 export interface DiffHostFact {
   /** The {@link DiffWallFact.key} of the wall it stands in, or null when it stands in none. */
   wall: string | null;
+  /** The opening itself, read only, for its placement rule. */
+  element: RDoor | RWindow | ROpening;
   /** The host part of a relational placement as written (`between a and b`, `on r.top`). */
   relation?: string;
   /** How a person names the opening when its id cannot be typed (a derived `open between`). */
@@ -120,6 +122,7 @@ export function diffFabricOf(ir: ReturnType<typeof resolvePlan>["ir"]): DiffFabr
     const place = JSON.stringify([o.at.x, o.at.y, o.width].map(keepHalfOf));
     hosts.set(o.id, {
       wall,
+      element: o,
       ...(relation !== undefined ? { relation } : {}),
       ...(name !== undefined ? { name, place } : {}),
     });

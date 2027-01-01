@@ -2024,10 +2024,7 @@ async function start({ sharedSrc, savedSrc, built }: Choice): Promise<void> {
     if (
       !document.querySelector(".shared-notice") &&
       builtIn === undefined &&
-      examples.shouldShowSharedNotice(sharedSrc, [
-        ...Object.values(EXAMPLES),
-        ...examples.samples.SAMPLES.map((s) => s.source),
-      ])
+      examples.isThirdParty(sharedSrc, examples.samples.SAMPLES)
     ) {
       stageSwitchRow.before(createSharedNotice(examples.SHARED_PLAN_NOTICE, document, leaveStrip));
     }

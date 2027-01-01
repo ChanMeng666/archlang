@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { compile as full, type World } from "archlang";
-import { afterEach, describe as suite, expect, it } from "vitest";
+import { afterEach, describe as suite, expect, it, vi } from "vitest";
 import { corpusFiles } from "../../test/helpers/corpus.js";
 import { worldFor } from "../../test/helpers/world.js";
 import {
@@ -22,6 +22,9 @@ import { withPlan } from "../src/lib-world.js";
 import { needsSheetRenderers } from "../src/opening-preflight.js";
 import { openingsReady } from "../src/openings-page.js";
 import { toolsFor } from "../src/tools-page.js";
+// A suggestion for a misspelt name comes with the opening reader, and an error without it is not `compile()`'s
+// (keep-measures.test.ts holds that). Here only the tools are missing.
+import "../src/opening-core.js";
 
 const published = globalThis as Record<string, unknown>;
 const text = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
@@ -93,7 +96,7 @@ const sources: { name: string; source: string; world?: World }[] = corpusFiles()
   source: readFileSync(name, "utf8"),
   world: worldFor(dirname(name)),
 }));
-const tally = { whole: 0, stopped: 0, unnamed: 0 };
+const tally = { whole: 0, compared: 0, stopped: 0, unnamed: 0 };
 const BATCH = 4;
 suite("the corpus without the chunk", () => {
   for (let start = 0; start < sources.length; start += BATCH)
@@ -121,7 +124,9 @@ suite("the corpus without the chunk", () => {
         const whole = full(source, opts);
         expect(cold.svg === whole.svg, `${name}: the drawing`).toBe(true);
         // Without the site keeps' reader, which has a chunk and a notice of its own, only its findings may differ.
-        if (!/\bsite\b|terrain|roof_window|face/.test(source)) expect(shown(cold), name).toBe(shown(whole));
+        if (/\bsite\b|terrain|roof_window|\bface\b/.test(source)) continue;
+        expect(shown(cold), name).toBe(shown(whole));
+        tally.compared++;
       }
     });
 
@@ -129,6 +134,7 @@ suite("the corpus without the chunk", () => {
     expect(tally.whole + tally.stopped).toBe(sources.length);
     expect(tally.whole).toBeGreaterThan(50);
     expect(tally.stopped).toBeGreaterThan(50);
+    expect(tally.compared, "drawings whose diagnostics were compared too").toBeGreaterThan(50);
   });
 });
 
@@ -266,6 +272,115 @@ suite("the page's compile client", () => {
   });
 });
 
+// Each waits `SITE_KEEPS_WAIT_MS` (4 s) where the clock is not kept, past these tests' limit.
+suite("a chunk that is stuck", () => {
+  const never = new Promise<never>(() => {});
+
+  it("the page counts its wait from the start of the load, not from each edit", async () => {
+    const tools = toolsNow();
+    delete published[TOOLS_KEY];
+    const clock = vi.spyOn(performance, "now").mockReturnValue(1000);
+    vi.resetModules();
+    vi.doMock("../src/keep-measures-core.js", () => never);
+    try {
+      const page = await import("../src/tools-page.js");
+      expect(page.toolsLeft(4000)).toBe(4000);
+      expect(page.toolsFor(NAMED.table)).toBeInstanceOf(Promise);
+      clock.mockReturnValue(4000);
+      expect(page.toolsFor(NAMED.table)).toBeInstanceOf(Promise);
+      expect(page.toolsLeft(4000)).toBe(1000);
+      clock.mockReturnValue(9000);
+      expect(page.toolsLeft(4000)).toBe(0);
+    } finally {
+      vi.doUnmock("../src/keep-measures-core.js");
+      clock.mockRestore();
+      published[TOOLS_KEY] = tools;
+    }
+  });
+
+  it("an edit after that wait is drawn at once, or refused at once", { timeout: 3000 }, async () => {
+    (globalThis as { Worker?: unknown }).Worker = undefined;
+    const tools = toolsNow();
+    delete published[TOOLS_KEY];
+    try {
+      const client = createCompileClient(undefined, { openingsReady, toolsFor: () => never, toolsLeft: () => 0 });
+      expect(shown(await client.run(req(plan(), 1)))).toBe(expected(plan()));
+      await expect(client.run(req(NAMED.table, 2))).rejects.toBe(OPENING_FAILED);
+    } finally {
+      published[TOOLS_KEY] = tools;
+    }
+  });
+
+  it("the job counts its own load the same way", { timeout: 3000 }, async () => {
+    (globalThis as { Worker?: unknown }).Worker = undefined;
+    const tools = toolsNow();
+    delete published[TOOLS_KEY];
+    const held = globalThis as { __archlangHeldTools?: Promise<void> };
+    let letGo = (): void => {};
+    held.__archlangHeldTools = new Promise((resolve) => (letGo = resolve));
+    const toolsUrl = "data:text/javascript,await globalThis.__archlangHeldTools";
+    const clock = vi.spyOn(performance, "now").mockReturnValue(1000);
+    try {
+      const client = createCompileClient();
+      void client.run({ ...req(plan(), 1), toolsUrl });
+      clock.mockReturnValue(9000);
+      expect(shown(await client.run({ ...req(plan(), 2), toolsUrl }))).toBe(expected(plan()));
+    } finally {
+      clock.mockRestore();
+      published[TOOLS_KEY] = tools;
+      letGo();
+    }
+  });
+
+  it("a replay goes when the tools are in, with the opening reader stuck", { timeout: 3000 }, async () => {
+    (globalThis as { Worker?: unknown }).Worker = undefined;
+    const tools = toolsNow()!;
+    delete published[TOOLS_KEY];
+    const arrive = async () => {
+      published[TOOLS_KEY] = tools;
+      return tools.url;
+    };
+    try {
+      const client = createCompileClient(undefined, {
+        openingsReady: (_source, _files, force) => (force ? never : undefined),
+        toolsFor: (_source, force) => (force ? arrive() : undefined),
+      });
+      expect(shown(await client.run(req(UNNAMED.misspelt)))).toBe(expected(UNNAMED.misspelt));
+    } finally {
+      published[TOOLS_KEY] = tools;
+    }
+  });
+
+  it("…and once more with the opening reader, where that was what it missed", async () => {
+    const posted: (string | undefined)[] = [];
+    let arrive = (_url: string): void => {};
+    const late = new Promise<string>((resolve) => (arrive = resolve));
+    class FakeWorker {
+      private on: Record<string, (e: unknown) => void> = {};
+      addEventListener(type: string, fn: (e: unknown) => void) {
+        this.on[type] = fn;
+      }
+      terminate() {}
+      postMessage(message: CompileRequest) {
+        const { seq, openingUrl } = message;
+        posted.push(openingUrl);
+        if (posted.length === 2) setTimeout(() => arrive("opening.js"), 0);
+        const reply = openingUrl
+          ? { seq, ok: true, result: runCompileJob({ ...message, toolsUrl: undefined, openingUrl: undefined }) }
+          : { seq, openingFailed: true, tools: true };
+        queueMicrotask(() => this.on.message!({ data: reply }));
+      }
+    }
+    (globalThis as { Worker?: unknown }).Worker = FakeWorker;
+    const client = createCompileClient(undefined, {
+      openingsReady: (_source, _files, force) => (force ? late : undefined),
+      toolsFor: (_source, force) => (force ? Promise.resolve("tools.js") : undefined),
+    });
+    expect(shown(await client.run(req(plan())))).toBe(expected(plan()));
+    expect(posted).toEqual([undefined, undefined, "opening.js"]);
+  });
+});
+
 suite("the page's own compiles", () => {
   it("a press that meets a missing tool loads it and reads once more", async () => {
     const tools = toolsNow()!;
@@ -283,10 +398,11 @@ suite("the page's own compiles", () => {
     const source = UNNAMED["off the wall"];
     delete published[TOOLS_KEY];
     try {
-      const read = sceneFor(req(source), null);
+      const { source: drawn, read } = sceneFor(req(source), null);
+      expect(drawn).toBe(source);
       expect(read).toThrow(OPENING_FAILED);
       let reads = 0;
-      const scene = await withPlan(source, () => {
+      const scene = await withPlan(drawn, () => {
         // tools-page.ts loads the chunk, which ran once in this file already: put back what it published.
         if (++reads === 2) published[TOOLS_KEY] = tools;
         return read();
@@ -296,8 +412,9 @@ suite("the page's own compiles", () => {
     } finally {
       published[TOOLS_KEY] = tools;
     }
-    // Every download reads it that way.
+    // Every download reads it that way, for the drawing's own source.
     expect(text("actions.ts").match(/\bgetScene\(\)/g)).toHaveLength(1);
+    expect(text("actions.ts")).toContain("withPlan(shown.source, shown.read)");
   });
 
   it("the key is spelled alike where the chunk publishes it and where it is read", () => {

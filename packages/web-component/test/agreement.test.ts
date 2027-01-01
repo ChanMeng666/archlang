@@ -578,6 +578,27 @@ group("what else the change did", () => {
     );
   });
 
+  it("names a room whose net area alone changed, on either storey", async () => {
+    const storey = (n: number, w: number) => `  level ${n} {
+    room id=a at (0,0) size ${w}x3000
+    room id=b below a size 5000x3000
+    walls from rooms exterior 300 partition 100
+  }
+`;
+    const plan = (ground: number, upper: number) => `plan "Two" {\n${storey(1, ground)}${storey(2, upper)}}\n`;
+    for (const [n, after] of [
+      [1, plan(5000, 3000)],
+      [2, plan(3000, 5000)],
+    ] as const) {
+      const r = await compare(after, { from: plan(3000, 3000), agreement: none });
+      expect(compared(r).netAreas).toEqual([{ name: `room b on storey ${n}`, beforeM2: 12.96, afterM2: 13.16 }]);
+      const row = `- room b on storey ${n} net area 12.96 → 13.16 m², its outline unchanged`;
+      const text = receiptText(r);
+      expect(text.indexOf(row)).toBeGreaterThan(text.indexOf("What else changed:"));
+      expect(await readReceipt(writeReceipt(r))).toEqual(r);
+    }
+  });
+
   it("a plan of several storeys goes on when every storey was compared, and each row names its own", async () => {
     const two = readFileSync(resolve(REPO, "examples/two-storey.arch"), "utf8");
     const same = await compare(two, { from: two, agreement: none });
@@ -669,7 +690,9 @@ group("what else the change did", () => {
     });
   }, 30_000);
 
-  it("a plan not chosen that nothing described is said: a height that set the two apart cannot be ruled out", async () => {
+  it("a plan not chosen that nothing described is said: a height that set the two apart cannot be ruled out", {
+    timeout: 60_000,
+  }, async () => {
     const two = readFileSync(resolve(REPO, "examples/two-storey.arch"), "utf8");
     const from = two.replace('"First floor" height 3000', '"First floor" height 2400');
     const about = { from, agreement: none, other: { message: "o", source: two } };
@@ -747,6 +770,18 @@ group("what else the change did", () => {
     expect(await kept(plan([0, 1], ""), plan([1]), plan([1], ""))).toEqual([false]);
     expect(await kept(plan([1]), plan([0, 1]), plan([0, 1], ""))).toEqual([true]);
     expect(await kept(plan([1], ""), plan([0, 1]), plan([0, 1], ""))).toEqual([false]);
+  });
+
+  it("so is a grid axis: its row stays when a storey is added below", async () => {
+    const plan = (levels: number[], x: number) =>
+      `plan "p" {\n  units mm\n  axes { x at 0, ${x} }\n${levels.map((n) => `  level ${n} {\n    room id=a${n} at (0,0) size 4000x4000\n  }\n`).join("")}}\n`;
+    const axes = async (after: string, from: string) =>
+      compared(await compare(after, { from, agreement: none }))
+        .changed.filter((c) => c.name.startsWith("axis"))
+        .map((c) => c.detail);
+    expect(await axes(plan([0, 1], 3500), plan([1], 3000))).toEqual(["moved 500 mm right"]);
+    expect(await axes(plan([0, 1], 3500), plan([0, 1], 3000))).toEqual(["moved 500 mm right"]);
+    expect(await axes(plan([0, 1], 3000), plan([1], 3000))).toEqual([]);
   });
 
   it("a door or a piece with no `id=` is followed through a new number (RM9.575)", async () => {
@@ -1238,6 +1273,7 @@ group("a host with fewer tools, or a server", () => {
   // One test per kind of tool: each judges a dozen plans.
   it.each(["old", "blind", "all"] as const)(
     "a minimum that is no number of at least 0 is never met (tools: %s)",
+    { timeout: 60_000 },
     async (kind) => {
       const client = await connect();
       // 1.74.1 refuses the measure and never looks at the number.

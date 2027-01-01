@@ -46,7 +46,8 @@ import { LARGE_EXAMPLES, LARGE_HOMES } from "./large-examples.js";
 import { libFilesFor } from "./libs.js";
 import { openingsReady } from "./openings-page.js";
 import { siteKeepsUrlFor } from "./site-keeps-page.js";
-import { toolsFor } from "./tools-page.js";
+import { shouldShowSharedNotice } from "./share-attribution.js";
+import { toolsFor, toolsLeft } from "./tools-page.js";
 import { builtInNameFor, lfSource, sourceDigest } from "./source-digest.js";
 
 // ───────────────────────────────────────────────────────────────────────────────
@@ -420,10 +421,19 @@ const LAZY_SOURCES: Partial<Record<string, () => Promise<string>>> = {
  */
 export { libFilesFor } from "./libs.js";
 /** A shared plan is compared with these sources, so its notice's words load with them. */
-export { SHARED_PLAN_NOTICE, shouldShowSharedNotice } from "./share-attribution.js";
-export { toolsFor, warmTools } from "./tools-page.js";
+export { SHARED_PLAN_NOTICE } from "./share-attribution.js";
+/** Whether a link's source (null for none) is neither one of these nor one of `samples`, so that the page says so. */
+export const isThirdParty = (source: string | null, samples: readonly { source: string }[]): boolean =>
+  shouldShowSharedNotice(source, [...Object.values(EXAMPLES), ...samples.map((s) => s.source)]);
+export { toolsFor, toolsLeft, warmTools } from "./tools-page.js";
 /** What main.ts's compile client loads before a render that needs it (`createCompileClient`). */
-export const CLIENT_LOADS = { filesFor: libFilesFor, openingsReady, toolsFor, siteKeepsFor: siteKeepsUrlFor };
+export const CLIENT_LOADS = {
+  filesFor: libFilesFor,
+  openingsReady,
+  toolsFor,
+  toolsLeft,
+  siteKeepsFor: siteKeepsUrlFor,
+};
 
 /** The deferred sources loaded so far, by basename: an unedited one is then an example word for word. */
 const LOADED: Record<string, string> = {};

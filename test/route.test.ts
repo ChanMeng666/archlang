@@ -207,6 +207,7 @@ suite("a shown route draws by its kind", () => {
     const swatch = sheetTableNodes(s.chrome!.tables!, DEFAULT_THEME, s.sizes, PLAIN_SHEET_TEXT, {
       room: DEFAULT_THEME,
       outdoor: DEFAULT_THEME,
+      furniture: DEFAULT_THEME,
     }).filter((n) => n.prim.t === "line" && n.lineWeight !== undefined && inSwatch(n.prim.a.x) && inSwatch(n.prim.b.x));
     const lines = swatch.map((n) => n.prim as { a: { y: number }; b: { y: number } });
     // ped: its line and the arrowhead's two (slanted) strokes; service: one dashed line.
@@ -226,6 +227,7 @@ suite("a shown route draws by its kind", () => {
       const nodes = sheetTableNodes(s.chrome!.tables!, DEFAULT_THEME, s.sizes, PLAIN_SHEET_TEXT, {
         room: DEFAULT_THEME,
         outdoor: DEFAULT_THEME,
+        furniture: DEFAULT_THEME,
       });
       const inBox = (p: { x: number; y: number }, b: { x: number; y: number; w: number; h: number }) =>
         p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;

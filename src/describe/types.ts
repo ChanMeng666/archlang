@@ -430,7 +430,23 @@ export interface FurnitureSummary {
     sides_omitted?: { declared: number; reason: "budget" | "plan-budget" };
     left_omitted?: { declared: number; reason: "budget" | "plan-budget" };
     right_omitted?: { declared: number; reason: "budget" | "plan-budget" };
+    /** `clear corners`: the rectangle where `front` meets each side written. */
+    corners?: { left?: CornerFact; right?: CornerFact };
+    /** A corner not in `corners` was not measured. */
+    corners_omitted?: { reason: "budget" | "plan-budget" };
   };
+}
+
+/** One corner of `clear corners`: its two depths, as `clear` declares them, and how far the worst obstacle
+ *  must move, straight out past `side` or straight ahead past `front`, to leave it (0: clear). */
+export interface CornerFact {
+  side: number;
+  front: number;
+  short: number;
+  /** Pieces that `clear corners allow <kind>` lets stand in this corner, in source order; at most 50. */
+  allowed?: string[];
+  /** How many more there are. */
+  allowed_omitted?: number;
 }
 
 /** One declared clear zone: the depth the author asked for and the depth measured free (capped

@@ -11,9 +11,13 @@ import { needsSheetRenderers } from "./opening-preflight.js";
 const TOOLS_KEY = "__archlangTools";
 
 let loading: Promise<string> | undefined;
+let since = 0;
+/** What a load under way has left of `ms` (milliseconds): a stuck one holds back one drawing, not each edit. */
+export const toolsLeft = (ms: number): number => (loading ? Math.max(0, since + ms - performance.now()) : ms);
 
 /** Load the chunk, once: its URL, for the worker. */
 export function loadTools(): Promise<string> {
+  if (!loading) since = performance.now();
   loading ??= import("./keep-measures-core.js").then(
     (m) => m.TOOLS_URL,
     (err: unknown) => {

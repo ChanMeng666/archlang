@@ -190,10 +190,11 @@ export const jobReady = (req: Needs): boolean => !Object.values(waitsFor(req)).i
 const prepare = (req: CompileRequest, onLateSite?: () => void): Promise<unknown> => {
   const waits = waitsFor(req);
   const describeLeft = describeDoor.left(req.describeWaitMs ?? DESCRIBE_WAIT_MS);
+  const toolsLeft = toolsDoor.left(SITE_KEEPS_WAIT_MS);
   return Promise.all([
     waits.openings ? loadOpenings(req.openingUrl!, soon) : undefined,
     // Without them the job ends where it needs one, and the page answers in its place.
-    waits.tools ? soon(toolsDoor.load(req.toolsUrl)) : undefined,
+    waits.tools ? soon(toolsDoor.load(req.toolsUrl), toolsLeft) : undefined,
     waits.lint ? loadLint(req.lintUrl) : undefined,
     waits.describe ? soon(loadDescribe(req.describeUrl), describeLeft) : undefined,
     waits.siteKeeps ? waitForReader(loadSiteKeeps(req.siteKeepsUrl), req.siteKeepsWaitMs, onLateSite) : undefined,
@@ -574,15 +575,15 @@ export function runCompileJob(req: CompileRequest): CompileResult {
 
 /**
  * The Scene of the drawing a render drew (DXF and TXT downloads): its storey's, or the plan's.
- * On the page, on demand: a Scene is the one compile output no render sends across. It answers with the read, not
- * the Scene: the worker may have loaded what the page has not, so the press reads through lib-world.ts `withPlan`,
- * and a second read is still of the drawing on screen at the press.
+ * On the page, on demand: a Scene is the one compile output no render sends across. It answers with the read and
+ * the drawing's own source, not the Scene: the worker may have loaded what the page has not, so the press reads
+ * through lib-world.ts `withPlan`, for that source and not the text being typed.
  */
 export function sceneFor(
   req: Pick<CompileRequest, "source" | "theme" | "accessible" | "files">,
   level: number | null,
-): () => Scene | null {
-  return () => {
+): { source: string; read: () => Scene | null } {
+  const read = () => {
     const { scene, pages } = compile(
       req.source,
       compileOptionsFor(req),
@@ -595,6 +596,7 @@ export function sceneFor(
     const page = level === null ? undefined : pages?.find((p) => p.level === level);
     return (page ? page.scene : scene) ?? null;
   };
+  return { source: req.source, read };
 }
 
 /**
@@ -791,6 +793,7 @@ export function createCompileClient(
     filesFor,
     openingsReady,
     toolsFor,
+    toolsLeft,
     onOpeningReady,
     siteKeepsFor,
     siteKeepsWaitMs = SITE_KEEPS_WAIT_MS,
@@ -804,6 +807,8 @@ export function createCompileClient(
     openingsReady?: typeof import("./openings-page.js").openingsReady;
     /** Where the keeps' measures, the tables and the edit checks load from (tools-page.ts `toolsFor`). */
     toolsFor?: typeof import("./tools-page.js").toolsFor;
+    /** What that load has left of a wait, counted from its start (tools-page.ts `toolsLeft`). */
+    toolsLeft?: typeof import("./tools-page.js").toolsLeft;
     /** A reader or a renderer that missed this request's wait is now available. */
     onOpeningReady?: (seq: number, source: string) => void;
     /**
@@ -998,11 +1003,16 @@ export function createCompileClient(
    * stand-in (`OPENING_FAILED`) is run again, once, with `force`: whatever was not asked for is loaded first.
    */
   function withOpenings(req: CompileRequest, force = false): Promise<CompileResult | null> {
-    const reader = openingsReady?.(req.source, req.files, force);
+    // The editor shows what an error suggests, which loads with the opening reader (RM9.793).
+    const reader = openingsReady?.(req.source, req.files, force || req.lintProfile !== null);
     const tools = req.toolsUrl === undefined ? toolsFor?.(req.source, force) : undefined;
     if (!reader && !tools && force) return Promise.reject(OPENING_FAILED);
     const unasked = (openingsReady && !reader && !req.openingUrl) || (toolsFor && !tools && !req.toolsUrl);
     const go = (opening?: string, toolsUrl?: string) => {
+      if (req.seq < latest) return Promise.resolve(null);
+      // A label may have caused preflight. Only a replay already knows
+      // that the compiler cannot draw without the reader.
+      if (!opening && !toolsUrl && force) return Promise.reject(OPENING_FAILED);
       if (opening) req.openingUrl = opening;
       if (toolsUrl) req.toolsUrl = toolsUrl;
       return force || !unasked
@@ -1015,14 +1025,17 @@ export function createCompileClient(
     const now = (load: typeof reader) => (typeof load === "string" ? load : undefined);
     if (now(reader) === reader && now(tools) === tools) return go(now(reader), now(tools));
     const late = () => onOpeningReady?.(req.seq, req.source);
-    const wait = (load: typeof reader) => (load instanceof Promise ? waitForReader(load, undefined, late) : load);
-    return Promise.all([wait(reader), wait(tools)]).then(([opening, toolsUrl]) => {
-      if (req.seq < latest) return null;
-      // A label may have caused preflight. Only a replay already knows
-      // that the compiler cannot draw without the reader.
-      if (!opening && !toolsUrl && force) throw OPENING_FAILED;
-      return go(opening, toolsUrl);
-    });
+    const wait = (load: typeof reader, ms?: number) =>
+      load instanceof Promise ? waitForReader(load, ms, late) : Promise.resolve(load);
+    const opening = wait(reader);
+    const toolsIn = wait(tools, toolsLeft?.(SITE_KEEPS_WAIT_MS));
+    const both = () => Promise.all([opening, toolsIn]).then(([o, t]) => go(o, t));
+    if (!force || !(reader instanceof Promise && tools instanceof Promise)) return both();
+    // A replay does not say which of the two it missed, and it is almost always the tools: it goes as soon as
+    // they are in, and waits for a late reader only if that was not enough.
+    let settled = false;
+    void opening.then(() => (settled = true));
+    return toolsIn.then((url) => (url && !settled ? withOpeningRetry(() => go(undefined, url), both) : both()));
   }
 
   return {
