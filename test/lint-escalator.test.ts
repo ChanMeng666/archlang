@@ -48,18 +48,18 @@ const mirror = "at (1500,5500) mirror y";
 const turned = "at (2500,5500) rotate 180";
 
 it.each([
-  ["down", plain, plain, mirror],
-  ["down", mirror, mirror, plain],
-  ["up", turned, plain, plain],
-] as const)("pastes the %s route hint across three placed stops (%s, %s, %s)", (dir, low, mid, high) => {
-  const front = dir === "down" ? 1 : 3;
-  const target = 4 - front;
-  const stops = [low, mid, high].map(
+  { dirs: "ddd", frames: [plain, plain, mirror], front: 1, target: 3, change: 2, match: 3 },
+  { dirs: "ddd", frames: [mirror, mirror, plain], front: 1, target: 3, change: 2, match: 3 },
+  { dirs: "uuu", frames: [turned, plain, plain], front: 3, target: 1, change: 2, match: 1 },
+  { dirs: "uddd", frames: [plain, plain, plain, mirror], front: 2, target: 3, change: 3, match: 4 },
+  { dirs: "uuud", frames: [mirror, plain, plain, plain], front: 3, target: 2, change: 2, match: 1 },
+])("pastes the $dirs hint toward level $target with $frames", ({ dirs, frames, front, target, change, match }) => {
+  const stops = frames.map(
     (frame, i) =>
       `level ${i + 1} { ${room}
       ${i + 1 === front ? door : ""}
       ${i ? well : ""}
-      place ${dir === "down" ? "drop" : "rise"}() as a ${frame}
+      place ${dirs[i] === "d" ? "drop" : "rise"}() as a ${frame}
     }`,
   );
   const plan = () => `plan "Return" { ${rise}\n  ${drop}\n  ${stops.join("\n  ")}\n}`;
@@ -67,19 +67,19 @@ it.each([
   expect(before.map((d) => d.code)).toEqual(["W_NO_ENTRANCE", "W_NO_ENTRANCE"]);
   const hint = before.find((d) => d.level === target)!.hints![0]!;
   const [, at, edit] = /stop on level (\d+) as `(dir (?:up|down))`/.exec(hint)!;
-  expect(at).toBe("2");
+  expect(Number(at)).toBe(change);
   expect(hint).toContain("component");
   expect(hint).toContain("`at`");
   expect(hint).toContain("`rotate`");
   expect(hint).toContain("`mirror`");
   const [, changed, reference] = /Match level (\d+) to level (\d+) in position and orientation/.exec(hint)!;
-  expect([changed, reference]).toEqual([at, String(target)]);
+  expect([changed, reference]).toEqual([at, String(match)]);
   // Use the component with the quoted direction only here. Copy the indicated placement, including its origin.
   const component = [rise, drop].find((s) => s.includes(edit!))!.split(" ")[1];
   const frame = stops[Number(reference) - 1]!.split(" as a ")[1]!.split("\n")[0];
-  stops[1] = stops[1]!.replace(/place [^\n]+/, `place ${component} as a ${frame}`);
+  stops[change - 1] = stops[change - 1]!.replace(/place [^\n]+/, `place ${component} as a ${frame}`);
   expect(checked(plan())).toEqual([]);
-  expect(describe(plan()).vertical?.reachable_levels).toEqual([1, 2, 3]);
+  expect(describe(plan()).vertical?.reachable_levels).toEqual(stops.map((_, i) => i + 1));
 });
 
 it("reads openings across the run, including pieces, landings and the width boundary", () => {
