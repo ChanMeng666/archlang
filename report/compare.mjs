@@ -1,5 +1,5 @@
 // compare(r): every difference between the 3D mesh and the plan, as {level, what, at, plan, model}.
-import { boxOf, edgeDistance, inPaths, random, ray, same, topArea, pathRings, wallRings, layer } from "./measure.mjs";
+import { core, boxOf, edgeDistance, inPaths, random, ray, same, topArea, pathRings, wallRings, layer } from "./measure.mjs";
 const f = (v) => JSON.stringify(v, (_, x) => (typeof x === "number" ? Math.round(x * 100) / 100 : x));
 
 export function compare(r, { skin = 4, seed = 54, many = 250, net = false } = {}) {
@@ -208,7 +208,7 @@ export function compare(r, { skin = 4, seed = 54, many = 250, net = false } = {}
     }
     for (const [k, e] of tell) add(`${k} (${e.n} points)`, e.p, e.plan, e.model);
     // 9a. a pitched roof: its top is the highest declared plane there, and a wall without its own height ends 150 under it
-    const planes = l.ir.elements.filter((e) => e.kind === "roof" && e.status !== "demolish").flatMap((e) => (e.surfaces ?? []).filter((q) => q.kind === "roof"));
+    const planes = l.ir.elements.filter((e) => e.kind === "roof" && e.status !== "demolish").flatMap((e) => (core.dormeredSurfaces(e) ?? []).filter((q) => q.kind === "roof"));
     if (planes.length) {
       const rs = l.nodes.filter((n) => n.kind === "roof" && !/glass|frame/.test(n.part ?? "")).flatMap((n) => n.shells);
       const ring = planes.map((q) => [{ rule: "evenodd", rings: [q.ring.map((p) => [p.x, p.y])] }]);

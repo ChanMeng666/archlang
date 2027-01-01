@@ -194,11 +194,12 @@ export function plan(seed) {
     const q = (x0, y0, x1, y1) => `${p(x0, y0)} ${p(x1, y0)} ${p(x1, y1)} ${p(x0, y1)}`;
     o.push(`wall id=s exterior thickness ${T()} { ${q(0, 0, W, D)} close }`, `room id=a polygon ${q(0, 0, W, D)}`);
     if (yes(0.5)) o.push(`wall id=p partition thickness ${P()} { ${p(W / 2 - 500, 0)} ${p(W / 2 - 500, D)} }`);
-    const f = int(0, 5);
+    const f = int(0, 7);
     const flat = Math.abs(Math.sin(2 * a)) < 1e-9;
     if (f === 0 || !flat) o.push(`roof overhang ${ov} wall s edges ${of(["eave eave eave eave", "eave verge eave verge", "verge eave verge eave", "eave eave eave verge", "eave verge eave eave"])} pitch ${pt()} eaves ${e}`);
     else if (f === 1) { const r = of(["x", "y"]); o.push(`roof overhang ${ov} ridge ${r} pitch ${pt()} eaves ${e} ${r === "x" ? "up" : "left"} pitch ${pt()} eaves ${e + of([0, 200, 400])}`); }
     else if (f === 2) o.push(`roof overhang ${ov} verge ${int(1, 5) * 100} rise ${of(["up", "down", "left", "right"])} pitch ${pt()} eaves ${e}`);
+    else if (f >= 6) { const x0 = int(4, 10) * 100, s2 = of(["up", "down"]); o.push(`roof overhang ${ov} ridge x pitch ${of([35, 40, 45])} eaves ${e} dormer ${s2} ${x0} ${x0 + int(8, 20) * 100} eaves ${e + int(4, 10) * 100} pitch ${of([3, 5, 10, 15])}${yes(0.4) ? ` dormer ${s2 === "up" ? "down" : "up"} ${W - 2200} ${W - 900} eaves ${e + int(4, 8) * 100} pitch 8` : ""}`); }
     else if (f === 3) o.push(`roof polygon ${q(-400, -300, W + 500, D + 200)} ridge ${of(["x", "y"])} pitch ${pt()} eaves ${e}`);
     else if (f === 4) o.push(`roof polygon ${q(-400, -300, W / 2, D + 200)} rise ${of(["up", "down", "left", "right"])} pitch ${pt()} eaves ${e}`, `roof polygon ${q(W / 2, -300, W + 400, D + 200)} ${of(["ridge x", "ridge y", "rise up"])} pitch ${pt()} eaves ${e}`);
     else o.push(`roof polygon ${q(200, 200, W - 200, D - 300)} eaves ${H + of([-400, -150, 0, 100])}`);
