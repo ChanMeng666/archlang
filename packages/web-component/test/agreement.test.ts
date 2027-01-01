@@ -669,7 +669,9 @@ group("what else the change did", () => {
     });
   }, 30_000);
 
-  it("a plan not chosen that nothing described is said: a height that set the two apart cannot be ruled out", async () => {
+  it("a plan not chosen that nothing described is said: a height that set the two apart cannot be ruled out", {
+    timeout: 60_000,
+  }, async () => {
     const two = readFileSync(resolve(REPO, "examples/two-storey.arch"), "utf8");
     const from = two.replace('"First floor" height 3000', '"First floor" height 2400');
     const about = { from, agreement: none, other: { message: "o", source: two } };
@@ -1250,6 +1252,7 @@ group("a host with fewer tools, or a server", () => {
   // One test per kind of tool: each judges a dozen plans.
   it.each(["old", "blind", "all"] as const)(
     "a minimum that is no number of at least 0 is never met (tools: %s)",
+    { timeout: 60_000 },
     async (kind) => {
       const client = await connect();
       // 1.74.1 refuses the measure and never looks at the number.

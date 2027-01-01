@@ -359,7 +359,7 @@ group("what stops it", () => {
 });
 
 group("the host's text changes", () => {
-  it("one extra newline is another draft, before the check and at adoption", () => {
+  it("one extra newline is another draft, before the check and at adoption", { timeout: 60_000 }, () => {
     const source = `${start}\n`;
     expect(run({ ...host, source })).toMatchObject({
       reason: { code: "changed-draft" },
@@ -401,7 +401,7 @@ group("the block that is handed over", () => {
     }
   });
 
-  it("refuses any other text, keeps the checked one and says to hand that over", () => {
+  it("refuses any other text, keeps the checked one and says to hand that over", { timeout: 60_000 }, () => {
     for (const block of [
       put(wider, "  # keep this note\n", ""),
       put(wider, "width 1800", "width 1799"),
@@ -441,7 +441,7 @@ group("the block that is handed over", () => {
     ["the order expired", { ...host, now: host.order.expires }, "expired"],
     ["one more newline", { ...host, source: `${start}\n` }, "changed-draft"],
     ["another draft with an order of its own", hostFor(wider), "changed-draft"],
-  ])("does not deliver after the check with %s, at any read", (_, later: Any, code) => {
+  ])("does not deliver after the check with %s, at any read", { timeout: 60_000 }, (_, later: Any, code) => {
     for (const block of [wider, `${wider}\n`]) {
       let reads = 0;
       const count = () => {

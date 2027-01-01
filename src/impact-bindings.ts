@@ -737,7 +737,10 @@ export class StoreyBindings {
           const behind = this.givenAnotherWay(p, rules) ? p : this.readsOfPair(p, rules);
           if (!behind) return undefined; // the work ran out, which the trace says
           if (Array.isArray(behind)) stack.push({ p, next: behind.values(), open: false });
-          else known.set(p, (bad = behind));
+          else {
+            bad = behind;
+            known.set(p, bad);
+          }
         }
         if (bad) {
           for (const f of stack) known.set(f.p, bad);
