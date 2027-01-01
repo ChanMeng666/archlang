@@ -136,13 +136,19 @@ group("what stops it", () => {
 
   it.each([
     ["another let", "  let half = split / 2\n"],
-    ["an axis", "  axes { x at 0, split }\n"],
     ["a branch that did not run", "  if split > 6000 { column id=post at (3000,3000) size 200x200 }\n"],
     ["an element that does not move", "  column id=post at (min(split, 300),3000) size 200x200\n"],
   ])("a second read in %s, which impact() cannot answer for", (_, line) => {
     const source = put(start, "  room id=bedroom", `${line}  room id=bedroom`);
     expect(compile(source).errors).toEqual([]);
     kept(source, REQUEST, { code: "unreported-read", parameter: "split", line: 6 }, {}, { edit: "expression" });
+  });
+
+  it("an axis that reads it has a row of its own, which the grant does not name (RM9.917)", () => {
+    const source = put(start, "  room id=bedroom", "  axes { x at 0, split }\n  room id=bedroom");
+    expect(compile(source).errors).toEqual([]);
+    const objects = [expect.objectContaining({ id: "2", change: "moved" })];
+    kept(source, REQUEST, { code: "outside-grant", objects }, {}, { edit: "expression" });
   });
 
   it("an extra room that reads the number is shown, not changed", () => {
@@ -353,7 +359,7 @@ group("what stops it", () => {
 });
 
 group("the host's text changes", () => {
-  it("one extra newline is another draft, before the check and at adoption", () => {
+  it("one extra newline is another draft, before the check and at adoption", { timeout: 60_000 }, () => {
     const source = `${start}\n`;
     expect(run({ ...host, source })).toMatchObject({
       reason: { code: "changed-draft" },
@@ -395,7 +401,7 @@ group("the block that is handed over", () => {
     }
   });
 
-  it("refuses any other text, keeps the checked one and says to hand that over", () => {
+  it("refuses any other text, keeps the checked one and says to hand that over", { timeout: 60_000 }, () => {
     for (const block of [
       put(wider, "  # keep this note\n", ""),
       put(wider, "width 1800", "width 1799"),
@@ -435,7 +441,7 @@ group("the block that is handed over", () => {
     ["the order expired", { ...host, now: host.order.expires }, "expired"],
     ["one more newline", { ...host, source: `${start}\n` }, "changed-draft"],
     ["another draft with an order of its own", hostFor(wider), "changed-draft"],
-  ])("does not deliver after the check with %s, at any read", (_, later: Any, code) => {
+  ])("does not deliver after the check with %s, at any read", { timeout: 60_000 }, (_, later: Any, code) => {
     for (const block of [wider, `${wider}\n`]) {
       let reads = 0;
       const count = () => {

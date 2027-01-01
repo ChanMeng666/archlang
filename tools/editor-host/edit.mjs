@@ -397,8 +397,8 @@ export function previewEdit(source, request, opts = {}) {
   preview.diagnostics = list;
   if (!list.compared) block("diagnostics-not-compared", { notes: [...new Set(list.notes.map((n) => n.kind))] });
   if (list.notes.some((n) => n.kind === "coverage-changed")) block("coverage-changed");
-  // `impact()` compares rooms, walls and elements. A grid axis, the site boundary, a demolished wall or
-  // a condition that reads the parameter too has no row there, and a door that also moves or changes
+  // `impact()` compares rooms, walls and elements. The site boundary, a demolished wall
+  // or a condition that reads the parameter too has no row there, and a door that also moves or changes
   // height is only `resized`. So the plan's text must read the name once, in the target's width.
   if (blocked.length === 0) {
     const reads = readsOf(compile(source).ast, req.name, req.target);

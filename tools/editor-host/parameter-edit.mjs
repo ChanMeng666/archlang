@@ -249,7 +249,7 @@ function judge(source, ast, draft, grant, request, parameter) {
   const wider = request.via === undefined ? [] : fieldsOutside(ast, request.via, grant.affects);
   if (wider.length) return stop("field-not-granted", short(wider));
   if (parameter) {
-    // impact() has no row for an axis, another `let`, or a branch that did not run. So each read
+    // impact() has no row for another `let`, or a branch that did not run. So each read
     // must stand in a root statement whose id the grant names.
     const hidden = readsOutside(ast, parameter, (id) => Object.hasOwn(grant.affects, id));
     if (hidden.length) {

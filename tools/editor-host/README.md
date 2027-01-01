@@ -147,7 +147,8 @@ never from a message's words). Each leaves the document untouched:
 - An element that reads the parameter but holds still (a window `max(front_w, 1200)` wide):
   `scope-unproven`. So is a plan so large that `impact()` left out what some element depends on
   (`unknown`, `contacts_omitted`): one that should have followed may be there.
-- A parameter read anywhere besides the door's width, such as a grid axis, the site boundary or a
+- A grid axis that reads the parameter: `also-changes`, with the axis's label.
+- A parameter read anywhere else besides the door's width, such as the site boundary or a
   demolished wall (in a component too): `scope-unproven` too. `impact()` has no row for these, so
   when nothing else blocked the edit the host counts the reads in the plan's parsed form and wants
   exactly one. The same door's `head` changes its `describe()` row, so it gets `not-a-door-width`
@@ -598,8 +599,8 @@ The host's record holds `source`, `now`, the `order` from
 The parameter must be the only binding of that name anywhere in the plan, and be written as plain
 digits. A formula, parentheses or a unit stops it, and so does a loop, a component or an inner `let`
 that uses the name again. Each place that reads the number must be in a root statement whose id is in
-`affects`. An axis, another `let` or an `if` gives `unreported-read` with its line, since `impact()`
-may say nothing about it. An object outside the list gives `outside-grant`, and `affected` shows
+`affects`. Another `let` or an `if` gives `unreported-read` with its line, since `impact()`
+may say nothing about it. An object outside the list, or an axis that moves, gives `outside-grant`, and `affected` shows
 everything the change reached.
 
 A draft from `split` then goes to the receiver in `continuation.mjs`, which has the last word on the

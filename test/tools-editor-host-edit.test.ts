@@ -374,7 +374,10 @@ suite("what the host will not write", () => {
         expect(reads.all !== 1 || reads.width !== 1, name).toBe(true);
       } else {
         // Nothing else refuses it, so a plan that does not resolve cannot pass for one.
-        expect(reasons(p), name).toEqual(["scope-unproven"]);
+        // An axis has a row since RM9.917, so the move is named; the others have none.
+        const axis = src.includes("axes {");
+        if (axis) expect(p.blocked, name).toEqual([{ reason: "also-changes", ids: ["2"] }]);
+        else expect(reasons(p), name).toEqual(["scope-unproven"]);
       }
       expect(editor.confirm().written, name).toBe(false);
       expect(store.writes, name).toBe(0);

@@ -179,6 +179,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   1 mm" instead of "0 mm". The length it gives for extending the wall is rounded up to a whole
   millimetre, or to the plan's grid, and is measured from the end as written. For an opening placed
   with `on <wall> at`, the hint also says when its position has to change with the wall.
+- **Behaviour change.** A lock (`impact --lock`, `impact(…, { lock })` and the MCP `impact` and `edit`
+  tools) now reports an element that stays in place but is placed by another rule. Examples are a door
+  changed from `at center` to `at 2000 from start`, or a room changed from `at (4000,0)` to `right-of a`.
+  It also reports one whose placement reads a name that is defined another way (`let HALF = 2000` →
+  `W / 2`). Such a check used to pass and now exits with status 2. `impact` and `diff` list both
+  as `changed`: the row quotes the two clauses, or names what is defined another way. `diffPlans()` lists
+  only an element whose own clause was rewritten. Its `rooms` can now carry
+  `change: "changed"`, with `placementBefore` and `placementAfter`. Spaces, comments, arithmetic on written numbers,
+  `50%` for `center`, written-out defaults and renaming a top-level `let` are not changes. Renaming a
+  component's parameter or a `for` variable is reported.
+- `impact` and `diff` now list an edited `axes` position and a zone whose label or `fill` changed, or that was
+  added or removed. They used to say that nothing changed. The rows have kind `axis` or `zone` and no `id`.
 
 ### Added
 

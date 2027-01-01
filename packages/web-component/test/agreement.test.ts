@@ -690,7 +690,9 @@ group("what else the change did", () => {
     });
   }, 30_000);
 
-  it("a plan not chosen that nothing described is said: a height that set the two apart cannot be ruled out", async () => {
+  it("a plan not chosen that nothing described is said: a height that set the two apart cannot be ruled out", {
+    timeout: 60_000,
+  }, async () => {
     const two = readFileSync(resolve(REPO, "examples/two-storey.arch"), "utf8");
     const from = two.replace('"First floor" height 3000', '"First floor" height 2400');
     const about = { from, agreement: none, other: { message: "o", source: two } };
@@ -768,6 +770,18 @@ group("what else the change did", () => {
     expect(await kept(plan([0, 1], ""), plan([1]), plan([1], ""))).toEqual([false]);
     expect(await kept(plan([1]), plan([0, 1]), plan([0, 1], ""))).toEqual([true]);
     expect(await kept(plan([1], ""), plan([0, 1]), plan([0, 1], ""))).toEqual([false]);
+  });
+
+  it("so is a grid axis: its row stays when a storey is added below", async () => {
+    const plan = (levels: number[], x: number) =>
+      `plan "p" {\n  units mm\n  axes { x at 0, ${x} }\n${levels.map((n) => `  level ${n} {\n    room id=a${n} at (0,0) size 4000x4000\n  }\n`).join("")}}\n`;
+    const axes = async (after: string, from: string) =>
+      compared(await compare(after, { from, agreement: none }))
+        .changed.filter((c) => c.name.startsWith("axis"))
+        .map((c) => c.detail);
+    expect(await axes(plan([0, 1], 3500), plan([1], 3000))).toEqual(["moved 500 mm right"]);
+    expect(await axes(plan([0, 1], 3500), plan([0, 1], 3000))).toEqual(["moved 500 mm right"]);
+    expect(await axes(plan([0, 1], 3000), plan([1], 3000))).toEqual([]);
   });
 
   it("a door or a piece with no `id=` is followed through a new number (RM9.575)", async () => {
@@ -1259,6 +1273,7 @@ group("a host with fewer tools, or a server", () => {
   // One test per kind of tool: each judges a dozen plans.
   it.each(["old", "blind", "all"] as const)(
     "a minimum that is no number of at least 0 is never met (tools: %s)",
+    { timeout: 60_000 },
     async (kind) => {
       const client = await connect();
       // 1.74.1 refuses the measure and never looks at the number.

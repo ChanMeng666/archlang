@@ -5379,6 +5379,15 @@ is inserted ahead of it, so a lock on one, on a name neither version carries, or
 only above the lowest storey is refused with `E_LOCK_UNNAMED` and also exits 2. A lock also
 works with `--set`.
 
+**The placement rule is locked too.** An element that stays where it is counts as changed when another rule places it (`at center` → `at 2000 from start`, `at (4000,0)` → `right-of a`), or when a name its placement reads is defined another way.
+Two rules that agree today can part at the next edit: on a wall that grows, a door `at center` moves and
+one `at 2000 from start` does not. Spaces and comments are no change. Nor are arithmetic on written numbers
+(`1000+1000`), `50%` for `center`, `a.north` for `a.top`, the rooms of `between` in the other order, a
+default written out (`align top`, `gap 0`), or a room or top-level `let` that was only renamed. A component's parameter, a `for`
+variable or a `let` inside a body that was renamed is reported, and so is a rule written in some other
+equivalent way. The violation quotes both clauses. Put the old clause back, or drop the id from
+`--lock`.
+
 Locks check only the lowest storey. If a checked id also occurs on a higher storey in either
 version, `lock.lowest_only` lists it. For example, if both storeys have a room with `id=a`
 and only the upper room changes, `lock.lowest_only` contains `a` and `lock.ok` can still be true.
@@ -6483,7 +6492,9 @@ The returned `PlanDiff` reports:
   a lock too, curved edges included (there exactly; here a curved edge is the same within 10 mm at
   each end), and such a room that also moved is `moved`. A `moved` room has the same shape at
   another position and carries only its `offset` (`dx`, `dy` in mm, +y down the page), no
-  area fields. The offset is the translation that carries the room's floor vertices onto the
+  area fields. A room that stands where it stood by another rule (`at (4000,0)` → `right-of a`) is
+  `changed`, with `placementBefore` and `placementAfter`; a `relabeled` room carries those two as well.
+  The offset is the translation that carries the room's floor vertices onto the
   new ones within 10 mm each, also when the ring is written from another vertex or in the
   other direction (a circle: its centre); it is never read off the bbox.
 - **`openings`** — doors, windows, and openings `added` / `removed` / `resized` (before/after
@@ -6494,7 +6505,7 @@ The returned `PlanDiff` reports:
   `hostBefore`/`hostAfter` name the wall as a
   person would (`wall "p"`, `the partition between "a" and "b"`,
   `the exterior wall derived from the rooms`, `no wall`), `relationBefore`/`relationAfter`
-  quote a relational placement as written, and `betweenBefore` gives the spaces before. They pair by
+  quote a relational placement as written (when only the position changed, the whole clause, up to 80 characters), and `betweenBefore` gives the spaces before. They pair by
   a written `id=`, and with none by the place they stand, as in
   [`impact`](analysis.md#following-an-automatic-id-across-drafts): put a door in ahead of two others and it is the one row. A row with
   `by_number: true` compares two that only the order written pairs,
@@ -6556,7 +6567,8 @@ The returned `PlanDiff` reports:
   [circulation](#circulation) model.
 - **`totals`** — floor area and room count before and after.
 - **`summary`** — human-readable one-line sentences describing each change above: rooms,
-  then openings. A new placement rule on the same wall between the same spaces gives
+  then openings. A room that another rule puts in the same place gives `… placement rule changed: …`.
+  A new placement rule on the same wall between the same spaces gives
   `… placement rule changed: …`. A change of wall or joined spaces gives
   `… re-hosted: …` or `… joins … → …`. These lines follow any width change.
   Next come furniture, then walls (`Moved the partition between "a" and "b" 500 mm
