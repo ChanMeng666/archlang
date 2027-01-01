@@ -574,23 +574,27 @@ export function runCompileJob(req: CompileRequest): CompileResult {
 
 /**
  * The Scene of the drawing a render drew (DXF and TXT downloads): its storey's, or the plan's.
- * On the page, on demand: a Scene is the one compile output no render sends across.
+ * On the page, on demand: a Scene is the one compile output no render sends across. It answers with the read, not
+ * the Scene: the worker may have loaded what the page has not, so the press reads through lib-world.ts `withPlan`,
+ * and a second read is still of the drawing on screen at the press.
  */
 export function sceneFor(
   req: Pick<CompileRequest, "source" | "theme" | "accessible" | "files">,
   level: number | null,
-): Scene | null {
-  const { scene, pages } = compile(
-    req.source,
-    compileOptionsFor(req),
-    siteKeepsNow(),
-    describeDoor.value?.captions,
-    KEEP_MEASURES,
-    SHEET_RENDERERS,
-    EDIT_ADVICE,
-  );
-  const page = level === null ? undefined : pages?.find((p) => p.level === level);
-  return (page ? page.scene : scene) ?? null;
+): () => Scene | null {
+  return () => {
+    const { scene, pages } = compile(
+      req.source,
+      compileOptionsFor(req),
+      siteKeepsNow(),
+      describeDoor.value?.captions,
+      KEEP_MEASURES,
+      SHEET_RENDERERS,
+      EDIT_ADVICE,
+    );
+    const page = level === null ? undefined : pages?.find((p) => p.level === level);
+    return (page ? page.scene : scene) ?? null;
+  };
 }
 
 /**

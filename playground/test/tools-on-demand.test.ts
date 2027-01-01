@@ -9,7 +9,13 @@ import { compile as full, type World } from "archlang";
 import { afterEach, describe as suite, expect, it } from "vitest";
 import { corpusFiles } from "../../test/helpers/corpus.js";
 import { worldFor } from "../../test/helpers/world.js";
-import { type CompileRequest, createCompileClient, OPENING_FAILED, runCompileJob } from "../src/compile-worker.js";
+import {
+  type CompileRequest,
+  createCompileClient,
+  OPENING_FAILED,
+  runCompileJob,
+  sceneFor,
+} from "../src/compile-worker.js";
 import { compile } from "../src/compiler.js";
 import { EDIT_ADVICE, KEEP_MEASURES, SHEET_RENDERERS, TOOLS_KEY, toolsNow } from "../src/drawing-tools.js";
 import { withPlan } from "../src/lib-world.js";
@@ -270,6 +276,28 @@ suite("the page's own compiles", () => {
     });
     expect([reads, result]).toEqual([2, expected(UNNAMED.misspelt)]);
     expect(toolsNow()).toBe(tools);
+  });
+
+  it("a download of a plan whose tools only the worker has loaded gets its Scene", async () => {
+    const tools = toolsNow()!;
+    const source = UNNAMED["off the wall"];
+    delete published[TOOLS_KEY];
+    try {
+      const read = sceneFor(req(source), null);
+      expect(read).toThrow(OPENING_FAILED);
+      let reads = 0;
+      const scene = await withPlan(source, () => {
+        // tools-page.ts loads the chunk, which ran once in this file already: put back what it published.
+        if (++reads === 2) published[TOOLS_KEY] = tools;
+        return read();
+      });
+      expect(reads).toBe(2);
+      expect(scene).toEqual(full(source, { annotate: true, noCache: true }).scene ?? null);
+    } finally {
+      published[TOOLS_KEY] = tools;
+    }
+    // Every download reads it that way.
+    expect(text("actions.ts").match(/\bgetScene\(\)/g)).toHaveLength(1);
   });
 
   it("the key is spelled alike where the chunk publishes it and where it is read", () => {

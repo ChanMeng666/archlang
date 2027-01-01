@@ -201,6 +201,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The playground downloads less code before it first draws. What draws schedules, legends, notes and outdoor
+  areas, measures `keep` rules and checks suggested edits now loads when a plan needs it. Every drawing
+  and message is the same as before. If that code does not load, the page says so instead of drawing the
+  plan without it, and the next drawing tries again. (RM9.926)
 - When two straight `face` walls meet flush at a change of thickness, the step now falls at the
   written point (#2613). For a 720 mm wall followed by a 450 mm wall at 5 m, the thick part
   ends at 5 m, even with a return or partition just beyond the step. If another wall crosses or
