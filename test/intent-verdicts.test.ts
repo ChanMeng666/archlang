@@ -247,6 +247,7 @@ it("identifies the bedroom whose printed area hides a shortfall", () => {
     expect(codes).toEqual(["E_INTENT_ROOM_AREA"]);
     expect(result.violations[0]?.message).toContain('only 1 room(s) matching "bedroom"');
     expect(result.violations[0]?.message).toContain('room "west" measured 3.995 m²');
+    expect(feedbackForResult(result)[0]).toContain('room "west" measured 3.995 m²');
     expect(judge(src.replace("3995", "4000"), brief).codes).toEqual([]);
   }
 });

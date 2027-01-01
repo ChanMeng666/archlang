@@ -43,7 +43,9 @@ it("reports a WC below its minimum even when the schedule prints 1.1 m²", () =>
   const wc = (size: string) => plan(`grid 0 room at (0,0) size ${size} uses wc`);
   const small = (size: string) => lint(wc(size)).filter((d) => d.code === "W_ROOM_TOO_SMALL");
   expect(describe(wc("900x1220")).rooms[0]?.area_m2).toBe(1.1);
-  expect(small("900x1220").map((d) => d.message)).toEqual([expect.stringContaining("1.098 m²")]);
+  expect(small("900x1220").map((d) => d.message)).toEqual([
+    "The WC is only 1.098 m² (under 1.1 m², the floor for a WC).",
+  ]);
   expect(small("1000x1100")).toEqual([]);
 });
 
