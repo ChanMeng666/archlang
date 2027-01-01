@@ -20,9 +20,11 @@
  * without the bindings.
  */
 import type { ComponentDef, LetNode, PlanNode, Statement } from "./ast.js";
+import { calledFrom } from "./analyze/depends.js";
 import { statementBodies } from "./cursor-walk.js";
 import { type Env, type Expr, MAX_EVAL_STEPS, type Value } from "./expr.js";
 import { keyOf } from "./id-deltas.js";
+import { type Calls, calledIn } from "./import.js";
 import type { ImpactLet } from "./impact.js";
 import {
   type Binding,
@@ -71,10 +73,10 @@ function letText(source: string, s: LetNode): string {
   return eq < 0 ? text : text.slice(eq + 1).trim();
 }
 
-/** A component's definition in one plan: the map its body's calls resolve in, and its key. */
+/** A component's definition in one plan: where its body's calls are looked up, and its key. */
 interface Defined {
   def: ComponentDef;
-  map: ReadonlyMap<string, ComponentDef>;
+  calls: Calls;
   /** Its name, and for one of several of that name also its file and its turn there. */
   key: string;
 }
@@ -85,12 +87,13 @@ interface Defined {
 export function definitionsOf(...plans: readonly PlanNode[]): Array<Map<ComponentDef, Defined>> {
   const sides = plans.map((plan) => {
     const out = new Map<ComponentDef, Defined>();
-    const todo: Array<ReadonlyMap<string, ComponentDef>> = [plan.components];
-    for (const m of todo)
-      for (const [, def] of m) {
+    const todo: Array<[Calls, ReadonlyMap<string, ComponentDef>]> = [[{ own: plan.components }, plan.components]];
+    for (const [at, names] of todo)
+      for (const [name, def] of names) {
         if (out.has(def)) continue;
-        out.set(def, { def, map: def.scope ?? m, key: def.name });
-        if (def.scope) todo.push(def.scope);
+        const { calls } = calledIn(name, at)!;
+        out.set(def, { def, calls, key: def.name });
+        todo.push([calls, def.scope ?? calledFrom(def, calls)]);
       }
     return out;
   });
@@ -157,7 +160,7 @@ export function bindingSide(
   // `at` is the path of the block a statement stands in; `up` the paths round it, innermost first.
   const walk = (body: readonly Statement[], at: string, up: readonly string[], within?: Defined): void => {
     const file = within?.def.file;
-    const map = within?.map ?? plan.components;
+    const calls = within?.calls ?? { own: plan.components };
     const count = new Map<string, number>();
     for (const s of body) {
       if (s.kind === "let") {
@@ -168,7 +171,7 @@ export function bindingSide(
         const owner = up.find((p) => side.groups.has(`${p}\u0000${s.name}`)) ?? at;
         bind(file, s, owner, s.name, `assign:${keyOf(s.value)}`, "", false);
       } else if (s.kind === "place" || s.kind === "instance") {
-        const def = map.get(s.name);
+        const def = calledIn(s.name, calls)?.def;
         def?.params.forEach((p, k) => {
           const a = s.args[k];
           bind(file, s, `args:${defs.get(def)!.key}`, p, `arg:${a ? keyOf(a) : ""}`, "", false);

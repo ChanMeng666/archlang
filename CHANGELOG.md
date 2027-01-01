@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Behaviour change.** A component imported by name now calls the components of its own file.
+  `import "m.arch": s1` used to fail with `E_UNKNOWN_COMPONENT` when `s1` called a component that
+  only `m.arch` has, or silently drew one of the same name from the importing plan. A plan that
+  relied on its own component replacing the library's of the same name now draws the library's.
+  To keep yours, write the component that calls it in your plan too. A name the library's file does not have is still looked up in the importing plan.
+  `impact`, `describe --facts depends`, `refactor` and the lint read the same component.
 - **Behaviour change.** `lint` and design brief checks now use measured floor
   areas for rectangles, polygons, curved rooms and rooms found from walls.
   A room or total that rounds to a minimum or maximum can still miss it.

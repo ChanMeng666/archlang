@@ -14,7 +14,7 @@ import { statementBodies } from "./cursor-walk.js";
 import type { RoofDiff } from "./diff-roofs.js";
 import { matchingVertex, sameCoordinate } from "./diff-shape.js";
 import { BUILTIN_NAMES } from "./builtins.js";
-import { moduleBindings } from "./import.js";
+import { type Calls, calledIn, moduleBindings } from "./import.js";
 import { chargeSteps, type Expr, MAX_NEST_DEPTH, StepLimitSignal, withStepMeter } from "./expr.js";
 import { isPluginElement } from "./ir/side-tables.js";
 import { fmt3 } from "./num-format.js";
@@ -933,14 +933,14 @@ function selection() {
       else bind(name, v);
     });
   };
-  const record = (s: Statement, scope: PlanNode["components"]) => {
+  const record = (s: Statement, scope: Calls) => {
     if (s.kind === "let" || s.kind === "assign") bind(s.name, s.value);
     if (s.kind === "for") {
       tableInput(s.iter);
       bind(s.varName, s.iter);
     }
     if (s.kind === "if" || s.kind === "while") roots.push(s.cond);
-    if (s.kind === "instance" || s.kind === "place") args(scope.get(s.name)?.params, s.args);
+    if (s.kind === "instance" || s.kind === "place") args(calledIn(s.name, scope)?.def.params, s.args);
     let literal = true;
     const text = JSON.stringify(s, (_, v) => {
       if (v?.t === "ref" || v?.t === "call" || v?.t === "index" || v?.t === "if") literal = false;
@@ -1032,7 +1032,7 @@ function declarations(plan: PlanNode | undefined, statementIds: Map<string, numb
   const parameters: string[] = [];
   const places = new Map<string, string[]>();
   const inputs = selection();
-  const walk = (body: readonly Statement[], scope: PlanNode["components"], file?: string) => {
+  const walk = (body: readonly Statement[], scope: Calls, file?: string) => {
     chargeSteps(4 * body.length);
     for (const s of body) {
       chargeSteps(1 + (s.span ? s.span.end - s.span.start : 0));
@@ -1069,17 +1069,17 @@ function declarations(plan: PlanNode | undefined, statementIds: Map<string, numb
   // file's): an import alias can be pointed at another component without a change in
   // any body, while the same name keeps both meanings elsewhere.
   const targets = new Map<string, string>();
-  // Every scope a body was read in: a component with no scope of its own calls
-  // whatever its caller's scope gives those names.
-  const seen = new Map<ComponentDef, Set<PlanNode["components"]>>();
+  // Every scope a body was read in: a name its own file does not have is whatever
+  // its caller's scope gives it.
+  const seen = new Map<ComponentDef, Set<Calls>>();
   const modules = new Set<Statement[]>();
-  const reread = (body: readonly Statement[], scope: PlanNode["components"], first: PlanNode["components"]) => {
+  const reread = (body: readonly Statement[], scope: Calls, first: Calls) => {
     chargeSteps(4 * body.length);
     for (const s of body) {
       chargeSteps(1);
       if (s.kind === "instance" || s.kind === "place") {
-        const params = scope.get(s.name)?.params;
-        const known = first.get(s.name)?.params;
+        const params = calledIn(s.name, scope)?.def.params;
+        const known = calledIn(s.name, first)?.def.params;
         chargeSteps((params?.length ?? 0) + (known?.length ?? 0));
         const different = (p: string, i: number) => {
           const other = known![i]!;
@@ -1095,13 +1095,12 @@ function declarations(plan: PlanNode | undefined, statementIds: Map<string, numb
     }
   };
   if (plan) {
-    walk(plan.body, plan.components);
-    walkComponents(plan.components, (c, name, scope, owner) => {
+    walk(plan.body, { own: plan.components });
+    walkComponents(plan.components, (c, name, from, owner) => {
       chargeSteps(1 + name.length + c.name.length + c.params.length + owner.length + (c.file?.length ?? 0));
       for (const p of c.params) chargeSteps(p.length);
       rows.push({ text: keyOf([name, c.file, c.params]) });
       targets.set(JSON.stringify([owner, name]), JSON.stringify([c.file, c.name, !!c.scope]));
-      const from = c.scope ?? scope;
       const read = seen.get(c);
       if (read) {
         if (!read.has(from)) {
@@ -1114,9 +1113,9 @@ function declarations(plan: PlanNode | undefined, statementIds: Map<string, numb
       const bindings = moduleBindings(c)?.body;
       if (bindings && !modules.has(bindings)) {
         modules.add(bindings);
-        walk(bindings, scope, c.file);
+        walk(bindings, from, c.file);
       }
-      walk(c.body, c.scope ?? scope, c.file);
+      walk(c.body, from, c.file);
       return true;
     });
   }

@@ -1,0 +1,186 @@
+/**
+ * A component imported by name calls the components of its OWN file (RM9.935, `calledIn`, `src/import.ts`):
+ * the ones written or imported there, before one of the same name in the plan that calls it. The oracle
+ * is the same source in one file, or the module imported whole. A name its own file does not have is still
+ * looked up where the component was called from, as it always was.
+ */
+import { describe as suite, expect, it } from "vitest";
+import { compile, describe, lint, makeVirtualWorld } from "../src/index.js";
+import { impact } from "../src/impact.js";
+import { storeySharedStatements } from "../src/ir/shared-statements.js";
+import { link } from "../src/import.js";
+import { parse } from "../src/parser.js";
+import { refactor } from "../src/refactor.js";
+import { BUILTIN_REGISTRY } from "../src/registry.js";
+
+const plan = (...body: string[]): string => `plan "P" {\n  units mm\n  ${body.join("\n  ")}\n}\n`;
+const box = (name: string, w: number, d = 300): string =>
+  `component ${name}() { room id=r at (0,0) size ${w}x${d} label "${name}" }`;
+type Files = Record<string, string>;
+const at = (files: Files) => ({ world: makeVirtualWorld(files), noCache: true });
+const rooms = (src: string, files: Files): string[] => {
+  const r = compile(src, at(files));
+  expect(r.errors).toEqual([]);
+  return describe(src, at(files)).rooms.map((x) => `${x.id} ${x.bbox!.w}x${x.bbox!.h}`);
+};
+
+const HELPER = { "m.arch": plan(box("s2", 2000), "component s1() { place s2() as i at (0,0) }") };
+const CHAIN = {
+  "n.arch": plan(box("s2", 2000)),
+  "m.arch": plan('import "n.arch": s2', "component s1() { place s2() as i at (0,0) }"),
+};
+const S1 = ['import "m.arch": s1', "place s1() as g at (0,0)"];
+
+suite("a component imported by name calls its own file's components", () => {
+  it.each([
+    ["written there", HELPER],
+    ["imported there", CHAIN],
+  ])("one %s, with nothing of that name in the plan", (_, files) => {
+    expect(rooms(plan(...S1), files)).toEqual(["g.i.r 2000x300"]);
+  });
+
+  it.each([
+    ["written there", HELPER],
+    ["imported there", CHAIN],
+  ])("one %s, not the plan's own of the same name", (_, files) => {
+    expect(rooms(plan(box("s2", 777), ...S1, "place s2() as own at (5000,0)"), files)).toEqual([
+      "g.i.r 2000x300",
+      "own.r 777x300",
+    ]);
+  });
+
+  it("by a bare call, in a loop, a branch and a zone", () => {
+    const body = (inner: string): Files => ({ "m.arch": plan(box("s2", 2000), `component s1() { ${inner} }`) });
+    for (const inner of ["s2()", "for i in 0..1 { s2() }", "if 1 < 2 { s2() }", "zone z { s2() }"])
+      expect(rooms(plan(box("s2", 777), ...S1), body(inner))).toEqual(["g.r 2000x300"]);
+  });
+
+  it("under another name, and through a helper's helper", () => {
+    const files = {
+      "m.arch": plan(
+        box("s3", 2000),
+        "component s2() { place s3() as k at (0,0) }",
+        "component s1() { place s2() as i at (0,0) }",
+      ),
+    };
+    const src = plan('import "m.arch": s1 as s3', box("s2", 777), "place s3() as g at (0,0)");
+    expect(rooms(src, files)).toEqual(["g.i.k.r 2000x300"]);
+  });
+
+  it("two files with a helper of one name each keep theirs, in either order", () => {
+    const files = {
+      "a.arch": plan(box("h", 1000), "component a() { place h() as i at (0,0) }"),
+      "b.arch": plan(
+        box("h", 2000),
+        'import "a.arch": a',
+        "component b() { place h() as i at (0,0)\n place a() as j at (0,300) }",
+      ),
+    };
+    const places = ["place a() as x at (0,0)", "place b() as y at (9000,0)"];
+    const imports = ['import "a.arch": a', 'import "b.arch": b'];
+    const want = ["x.i.r 1000x300", "y.i.r 2000x300", "y.j.i.r 1000x300"];
+    expect(rooms(plan(...imports, ...places), files)).toEqual(want);
+    expect(rooms(plan(...imports.reverse(), ...places), files)).toEqual(want);
+  });
+
+  it.each(["", " rotate 90", " rotate 180", " rotate 270", " mirror x", " mirror y", " rotate 90 mirror x"])(
+    "draws what one file draws, placed%s",
+    (turn) => {
+      const files = {
+        "m.arch": plan(
+          "let W = 5000",
+          "component shell() { wall id=s exterior thickness 200 { (0,0) (W,0) (W,3000) (0,3000) close }\n door id=d on s at 1000 width 900 }",
+          "component s1() { room id=r at (0,0) size W x 3000\n shell() }",
+        ),
+      };
+      const one = files["m.arch"].replace(/\n}\n$/, `\n  place s1() as g at (0,0)${turn}\n}\n`);
+      const src = plan('import "m.arch": s1', box("shell", 777), `place s1() as g at (0,0)${turn}`);
+      expect(compile(src, at(files)).svg).toBe(compile(one, { noCache: true }).svg);
+      expect(compile(src, at(files)).diagnostics.map((d) => d.code)).toEqual(
+        compile(one).diagnostics.map((d) => d.code),
+      );
+      expect(lint(src, at(files)).map((d) => d.code)).toEqual(lint(one).map((d) => d.code));
+    },
+  );
+
+  it("takes the `set` of the file the helper is written in, over the caller's file's", () => {
+    const door =
+      "component s2() { wall id=w exterior thickness 200 { (0,0) (5000,0) }\n door id=d on w at 1000 width 900 }";
+    const files = {
+      "n.arch": plan("set door(swing: out)", door),
+      "m.arch": plan("set door(hinge: right)", 'import "n.arch": s2', "component s1() { s2() }"),
+    };
+    const own =
+      "wall id=w exterior thickness 200 { (0,0) (5000,0) }\n door id=d on w at 1000 width 900 hinge right swing out";
+    expect(compile(plan('import "m.arch": s1', "s1()"), at(files)).svg).toBe(compile(plan(own), { noCache: true }).svg);
+  });
+});
+
+suite("a name the component's own file does not have", () => {
+  const CALLS = {
+    "m.arch": plan(box("s2", 2000), "component s1() { place s2() as i at (0,0)\n place x() as j at (0,300) }"),
+  };
+
+  it("is the calling plan's, whose own calls stay its own", () => {
+    const src = plan(box("s2", 777), "component x() { place s2() as k at (0,0) }", ...S1);
+    expect(rooms(src, CALLS)).toEqual(["g.i.r 2000x300", "g.j.k.r 777x300"]);
+  });
+
+  it("is refused where nothing on the way has it, with the nearest of its own file's names", () => {
+    const files = { "m.arch": plan(box("sofa_set", 2000), "component s1() { sofa_sett() }") };
+    const [e] = compile(plan(...S1), at(files)).diagnostics;
+    expect([e!.code, e!.file, e!.hints]).toEqual(["E_UNKNOWN_COMPONENT", "m.arch", ['did you mean "sofa_set"?']]);
+  });
+
+  it("is not looked up past a file imported whole", () => {
+    const files = { "m.arch": plan("x()") };
+    const src = plan('import "m.arch" as w', box("x", 777), "place w() as g at (0,0)");
+    expect(compile(src, at(files)).diagnostics.map((d) => d.code)).toContain("E_UNKNOWN_COMPONENT");
+  });
+});
+
+suite("the readers of the source follow the same component", () => {
+  const wide = {
+    "m.arch": plan(
+      "component s2(w) { let d = w\n room id=r at (0,0) size w x d }",
+      "component s1() { let q = 2000\n place s2(q) as i at (0,0) }",
+    ),
+  };
+  const src = plan("component s2(z) { room id=r at (0,0) size z x 300 }", ...S1);
+  const rowOf = (s: string, files: Files) =>
+    describe(s, { ...at(files), facts: ["depends"] }).depends!.elements.find((e) => e.id === "g.i.r")!;
+
+  it("`depends` reads the names its own file binds", () => {
+    expect(rowOf(src, wide).params).toEqual(["d", "w"]);
+    expect(describe(src, { ...at(wide), facts: ["provenance"] }).provenance).toEqual(
+      describe(plan(...S1), { ...at(wide), facts: ["provenance"] }).provenance,
+    );
+  });
+
+  it("`impact` names the change in the helper, not the plan's component of that name", () => {
+    const after = { "m.arch": wide["m.arch"].replace("q = 2000", "q = 2500") };
+    const both = (s: string) => impact(s, s, { beforeWorld: makeVirtualWorld(wide), world: makeVirtualWorld(after) });
+    expect(both(src)).toEqual(both(plan(...S1)));
+  });
+
+  it("`refactor` refuses a name only a helper of an imported file reads", () => {
+    const files = {
+      "m.arch": plan("component s2() { column at (0,0) size BAY x 300 }", "component s1() { if 2 < 1 { s2() } }"),
+    };
+    const by = (s: string) => refactor(s, { kind: "extract-let", name: "BAY", literal: "3000", at: "all" }, at(files));
+    expect(by(plan(...S1, "room id=a at (0,0) size 3000x3000"))).toEqual(
+      by(plan('import "m.arch": s1, s2', S1[1]!, "room id=a at (0,0) size 3000x3000")),
+    );
+    expect(by(plan(...S1, "room id=a at (0,0) size 3000x3000")).ok).toBe(false);
+  });
+
+  it("a fix is withheld from a helper two storeys reach", () => {
+    const files = { "m.arch": plan(box("s2", 2000), "component s1() { s2() }") };
+    const s = `plan "P" {\n import "m.arch": s1\n ${box("s2", 777)}\n level 1 { s1() }\n level 2 { s1() }\n level 3 { s2() }\n}`;
+    const linked = link(parse(s, BUILTIN_REGISTRY).plan!, makeVirtualWorld(files), BUILTIN_REGISTRY).plan;
+    const shared = [...storeySharedStatements(linked)].filter((x) => x.kind === "room") as { label?: unknown }[];
+    expect(shared).toHaveLength(1);
+    expect(JSON.stringify(shared[0]!.label)).toContain('"s2"');
+    expect(linked.components.get("s2")!.body).not.toContain(shared[0]);
+  });
+});

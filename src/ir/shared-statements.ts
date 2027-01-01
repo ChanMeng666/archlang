@@ -10,17 +10,17 @@
  * Read off the statements alone, never evaluated: a call in an untaken `if` counts, which can only
  * withhold a fix. A pure function of the plan, so a storey's memoised resolution may depend on it.
  */
-import type { ComponentDef, PlanNode, Statement } from "../ast.js";
+import type { PlanNode, Statement } from "../ast.js";
+import { type Calls, calledIn } from "../import.js";
 
 /** Reached by two or more storeys. */
 const MANY = Symbol("many");
 type From = Statement | typeof MANY;
-type Scope = ReadonlyMap<string, ComponentDef>;
 
-/** Who reached a body or a statement first, and the components its calls were looked up in. */
+/** Who reached a body or a statement first, and where its calls were looked up. */
 interface Reach {
   from: From;
-  scope: Scope;
+  scope: Calls;
 }
 
 const MEMO = new WeakMap<PlanNode, ReadonlySet<Statement>>();
@@ -30,8 +30,7 @@ const MEMO = new WeakMap<PlanNode, ReadonlySet<Statement>>();
  * storeys reach, directly or through another component, and those beside the `level` blocks, which
  * every storey draws (`makeLevelPlan`, `src/ir.ts`).
  *
- * A call names a component of the scope it is written in, as `expandScope` reads it: an imported
- * file's own components for its statements, else the caller's. Statements are what is shared, so they
+ * A call names the component `expandScope` finds ({@link calledIn}). Statements are what is shared, so they
  * are what is counted: `import "m.arch": Unit as A, Unit as B` gives one body two names.
  *
  * Linear in the source: each body and each statement is read at most twice, once for the storey
@@ -45,14 +44,14 @@ export function storeySharedStatements(plan: PlanNode): ReadonlySet<Statement> {
   const shared = new Set<Statement>();
   const work: Array<Reach & { body: readonly Statement[] }> = [];
   /** Record the visit; `undefined` when it brings nothing new, else who has reached `x` now. */
-  const mark = (x: Statement | readonly Statement[], from: From, scope: Scope): From | undefined => {
+  const mark = (x: Statement | readonly Statement[], from: From, scope: Calls): From | undefined => {
     const seen = reached.get(x);
     if (seen && (seen.from === MANY || (seen.from === from && seen.scope === scope))) return undefined;
     const now = seen ? MANY : from;
     reached.set(x, { from: now, scope });
     return now;
   };
-  const visit = (body: readonly Statement[], from: From, scope: Scope): void => {
+  const visit = (body: readonly Statement[], from: From, scope: Calls): void => {
     for (const s of body) {
       const now = mark(s, from, scope);
       if (now === undefined) continue;
@@ -62,18 +61,19 @@ export function storeySharedStatements(plan: PlanNode): ReadonlySet<Statement> {
         if (s.else) visit(s.else, now, scope);
       } else if (s.kind === "for" || s.kind === "while" || s.kind === "zone") visit(s.body, now, scope);
       else if (s.kind === "instance" || s.kind === "place") {
-        const def = scope.get(s.name);
-        if (def) work.push({ body: def.body, from: now, scope: def.scope ?? scope });
+        const to = calledIn(s.name, scope);
+        if (to) work.push({ body: to.def.body, from: now, scope: to.calls });
       }
     }
   };
   const levels = plan.body.filter((s) => s.kind === "level");
   if (levels.length > 1) {
-    for (const s of levels) visit(s.body, s, plan.components);
+    const root = { own: plan.components };
+    for (const s of levels) visit(s.body, s, root);
     visit(
       plan.body.filter((s) => s.kind !== "level"),
       MANY,
-      plan.components,
+      root,
     );
   }
   for (let w = work.pop(); w; w = work.pop()) {

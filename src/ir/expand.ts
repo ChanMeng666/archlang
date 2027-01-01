@@ -301,6 +301,25 @@ function enterComponent(
   return { scope, ctx: { ...ectx, file, alias, plan, keepPlace: "component" } };
 }
 
+/**
+ * The component a call of `name` runs: the nearest one among the imported files being expanded, the file
+ * the call is written in first (RM9.935), else one of `components`, the plan's or the whole file's. The
+ * readers of the source look it up by `calledIn` (`src/import.ts`).
+ */
+function componentOf(
+  name: string,
+  components: ReadonlyMap<string, ComponentDef>,
+  ectx: ExpandCtx,
+): ComponentDef | undefined {
+  let { plan } = ectx;
+  while (plan && !plan.comps.has(name)) plan = plan.comps === components ? undefined : plan.up;
+  return (plan?.comps ?? components).get(name);
+}
+
+/** {@link nameHints} for a call of no component: the names of the file it is written in first. */
+const componentHints = (name: string, components: ReadonlyMap<string, ComponentDef>, ectx: ExpandCtx) =>
+  nameHints(name, [...new Set([...(ectx.plan?.comps ?? components).keys(), ...components.keys()])]);
+
 /** Elements counted so far in one resolution, and whether the cap was hit (sticky: once
  *  set, every loop and statement list stops expanding). */
 export interface ElementBudget {
@@ -646,9 +665,9 @@ function expandScopeFrame(
         break;
       }
       case "instance": {
-        const comp = components.get(stmt.name);
+        const comp = componentOf(stmt.name, components, ectx);
         if (!comp) {
-          const hints = nameHints(stmt.name, [...components.keys()]);
+          const hints = componentHints(stmt.name, components, ectx);
           const clause = clauseWordCallHint(stmt.name);
           diag({
             severity: "error",
@@ -719,7 +738,7 @@ function expandScopeFrame(
         if (!child) break;
         trace?.place(child.prefix, stmt.at.x, stmt.at.y, scope, () => scope.flatten(false));
         const first = out.length;
-        const comp = components.get(stmt.name)!;
+        const comp = componentOf(stmt.name, components, ectx)!;
         const { scope: childScope, ctx } = enterComponent(comp, stmt, evalIn, global, diagnostics, ectx);
         trace?.args(childScope, comp.params, stmt, scope, ectx.file, ctx.alias);
         // **A `place`d instance IS a zone.** `as west` already names an addressable group
@@ -969,14 +988,14 @@ function placeFrame(
   ectx: ExpandCtx,
   depth: number,
 ): Frame | null {
-  const comp = components.get(stmt.name);
+  const comp = componentOf(stmt.name, components, ectx);
   if (!comp) {
     diag({
       severity: "error",
       message: `Unknown component "${stmt.name}"`,
       code: "E_UNKNOWN_COMPONENT",
       span: stmt.span,
-      hints: nameHints(stmt.name, [...components.keys()]),
+      hints: componentHints(stmt.name, components, ectx),
     });
     return null;
   }

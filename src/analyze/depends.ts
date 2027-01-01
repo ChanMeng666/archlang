@@ -81,6 +81,7 @@ import type {
 } from "../ast.js";
 import { hasStatementRow, statementReads } from "../cursor-reads.js";
 import { statementBodies } from "../cursor-walk.js";
+import { type Calls, calledIn, moduleBindings } from "../import.js";
 import type { Span } from "../diagnostics.js";
 
 import { currentSteps, type Expr, MAX_EVAL_STEPS, tryChargeSteps, withStepMeter } from "../expr.js";
@@ -237,26 +238,46 @@ function stripRoomsOf(strip: StripNode): Array<[StripRoomChild, StripRoom]> {
   });
 }
 
-/** Visit each name in linked scope order, including aliases. The visitor owns
+/** The components the body of `c`, one imported by name, calls, each by the name it calls it: the plan
+ *  may not hold them itself. Empty for a component of the compiled source. */
+export function calledFrom(c: ComponentDef, calls: Calls): Map<string, ComponentDef> {
+  const out = new Map<string, ComponentDef>();
+  if (c.scope || !moduleBindings(c)) return out;
+  const lists = [c.body];
+  for (const list of lists)
+    for (const s of list) {
+      const def = s.kind === "instance" || s.kind === "place" ? calledIn(s.name, calls)?.def : undefined;
+      if (def) out.set((s as { name: string }).name, def);
+      for (const children of statementBodies(s)) lists.push(children);
+    }
+  return out;
+}
+
+/** Visit each name in linked scope order, including aliases: the plan's, those of each whole file, and
+ * {@link calledFrom}. `calls` is where the component's own calls are looked up. The visitor owns
  * the seen table and any charge for a definition. Descend only on its first
  * visit, after the charge, with one suspended map cursor per open scope. */
 export function walkComponents(
   root: PlanNode["components"],
-  visit: (c: ComponentDef, name: string, scope: PlanNode["components"], owner: string) => boolean | "leave",
+  visit: (c: ComponentDef, name: string, calls: Calls, owner: string) => boolean | "leave",
 ): void {
-  const frame = (scope: PlanNode["components"], owner = "") => ({ scope, owner, entries: scope.entries() });
-  const stack = [frame(root)];
+  const frame = (at: Calls, names = at.own, owner = "") => ({ at, owner, entries: names.entries() });
+  const stack = [frame({ own: root })];
   while (stack.length) {
-    const { scope, owner, entries } = stack[stack.length - 1]!;
+    const { at, owner, entries } = stack[stack.length - 1]!;
     const item = entries.next();
     if (item.done) {
       stack.pop();
       continue;
     }
     const [name, c] = item.value;
-    const descend = visit(c, name, scope, owner);
+    const { calls } = calledIn(name, at)!;
+    const descend = visit(c, name, calls, owner);
     if (descend === "leave") stack.pop();
-    else if (descend && c.scope) stack.push(frame(c.scope, c.file));
+    else if (descend) {
+      const names = c.scope ?? calledFrom(c, calls);
+      if (names.size) stack.push(frame(calls, names, c.file));
+    }
   }
 }
 

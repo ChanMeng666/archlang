@@ -79,6 +79,7 @@ import { COMPASS_DATUM_ALIASES } from "../room-datums.js";
 import { keepRefText } from "../statement-print-placed.js";
 import { type DependsFacts, exprNames, listSteps, walkComponents } from "./depends.js";
 import { statementBodies, statementExprs } from "../cursor-walk.js";
+import { type Calls, calledIn } from "../import.js";
 import { pushAll } from "../many.js";
 
 /** Most implied paths, and most conflict paths, named in one plan's facts. */
@@ -450,7 +451,6 @@ function sourceReads(plan: PlanNode, live: ReadonlySet<string>): SourceReads {
   const placed = new Map<string, Body>();
   const defOf = new Map<string, ComponentDef>();
   const bodyNames = new Map<ComponentDef, BodyNames>();
-  type Components = ReadonlyMap<string, ComponentDef>;
 
   /** The conditions and the bindings a body writes, and each `place` and call with the conditions round it. */
   type Call = Extract<Statement, { kind: "place" | "instance" }>;
@@ -509,12 +509,12 @@ function sourceReads(plan: PlanNode, live: ReadonlySet<string>): SourceReads {
     calls: readonly [Call, ReadonlySet<string>][];
     next: number;
     from: Body | undefined;
-    map: Components;
+    map: Calls;
     path: string;
   }
   // Resume the caller at its next call after the new (path, definition)
   // body. Calls in a branch that did not expand still contribute reads.
-  const stack: Frame[] = [{ calls: rootCalls, next: 0, from: undefined, map: plan.components, path: "" }];
+  const stack: Frame[] = [{ calls: rootCalls, next: 0, from: undefined, map: { own: plan.components }, path: "" }];
   while (stack.length) {
     const frame = stack[stack.length - 1]!;
     const call = frame.calls[frame.next++];
@@ -524,7 +524,7 @@ function sourceReads(plan: PlanNode, live: ReadonlySet<string>): SourceReads {
     }
     const { from, map, path } = frame;
     const [s, conds] = call;
-    const def = map.get(s.name);
+    const called = calledIn(s.name, map);
     let to = path;
     if (s.kind === "place") {
       to = path ? `${path}.${s.alias}` : s.alias;
@@ -533,7 +533,8 @@ function sourceReads(plan: PlanNode, live: ReadonlySet<string>): SourceReads {
       note(at, from, [...conds, ...namesIn([s.at.x, s.at.y, ...s.args])]);
       places.set(to, at);
     }
-    if (!def) continue;
+    if (!called) continue;
+    const { def } = called;
     const { body, made } = bodyOf(to, def);
     if (s.kind === "place") placed.set(to, body);
     else {
@@ -544,7 +545,7 @@ function sourceReads(plan: PlanNode, live: ReadonlySet<string>): SourceReads {
         body.args.set(p, args);
       }
     }
-    if (made) stack.push({ calls: callsOf.get(def) ?? [], next: 0, from: body, map: def.scope ?? map, path: to });
+    if (made) stack.push({ calls: callsOf.get(def) ?? [], next: 0, from: body, map: called.calls, path: to });
   }
   const bodyAt: SourceReads["bodyAt"] = (path, key) => {
     const def = key === undefined ? undefined : defOf.get(key);

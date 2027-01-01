@@ -1741,7 +1741,7 @@ export interface ComponentDef {
    * The component map this body's calls resolve against, when it is not the importing
    * plan's. Set for the synthetic whole-file component built by `import "x.arch" as N`,
    * so a module that calls its OWN private helpers still expands after being imported by
-   * name alone. Absent = resolve against the instantiating plan's components.
+   * name alone. Absent = its own file's components, then the caller's (`calledIn`, `src/import.ts`).
    */
   scope?: Map<string, ComponentDef>;
   /**

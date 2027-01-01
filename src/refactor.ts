@@ -26,6 +26,7 @@ import { describe as describePlan } from "./describe-full.js";
 import { type Diagnostic, offsetToLineCol, sourceLineAt, sourceLineBreak } from "./diagnostics.js";
 import { chargeSteps } from "./expr.js";
 import { KEYWORDS } from "./grammar/tokens.js";
+import { walkComponents } from "./analyze/depends.js";
 import { link } from "./import.js";
 import { MODULE_CAP_BYTES, utf8ByteLength } from "./input-limit.js";
 import { lex, type Token } from "./lexer.js";
@@ -704,8 +705,10 @@ function importedNames(plan: PlanNode, opts: AnalyzeOptions): ImportedNames {
   };
   // One `seen` for all of them: two imported names can be one component, or share a `scope`.
   const seen = new Set<object>();
-  for (const [key, def] of linked.components) {
-    if (plan.components.get(key) === def) continue;
+  const read = new Set<object>();
+  walkComponents(linked.components, (def, key) => {
+    if (read.has(def) || plan.components.get(key) === def) return false;
+    read.add(def);
     eachNode(
       def,
       (n) => {
@@ -717,7 +720,8 @@ function importedNames(plan: PlanNode, opts: AnalyzeOptions): ImportedNames {
       },
       seen,
     );
-  }
+    return true;
+  });
   return { spelled, assigned };
 }
 

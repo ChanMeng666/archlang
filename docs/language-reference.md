@@ -909,6 +909,25 @@ exactly as the same component written inline beside a `let W = 5000` would.
 - The whole-file component itself is unchanged: its body runs the module's `let`s
   as its own statements, as before.
 
+**And its own components.** A component imported by name calls the components of the
+file it was written in, whether that file writes them or imports them, without your
+importing them too:
+
+```
+# m.arch
+plan "m" {
+  units mm
+  component leg() { column at (0,0) size 100x100 }
+  component table() { furniture dining_table at (0,0) size 1600x900 leg() }
+}
+```
+
+`import "m.arch": table` is enough to call `table()`. A component named `leg` in your
+plan does not replace the one in `m.arch`, and your plan cannot call `m.arch`'s `leg`
+without importing it. This is the other way round from a `let`, where yours comes first.
+A name that the component's own file does not have is looked up where the
+component is called from, up to your plan, so a library can leave one component for you to write.
+
 **A diagnostic raised inside an imported body names its file.** Its `span` is
 measured in *that* module, so `Diagnostic.file` says which one, and
 `archlang fix` **refuses** to apply a fix whose edits belong to another file — it

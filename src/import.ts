@@ -96,6 +96,40 @@ export function moduleBindings(def: ComponentDef): ModuleBindings | undefined {
   return bindingsByDef.get(def);
 }
 
+/** Where a body's calls are looked up: its own file's components, then those of the body that called it. */
+export interface Calls {
+  own: ReadonlyMap<string, ComponentDef>;
+  up?: Calls;
+  /** {@link callsOf} already made for a component called from here, by the components of its file. */
+  made?: Map<ReadonlyMap<string, ComponentDef>, Calls>;
+}
+
+const wholeFiles = new WeakMap<ReadonlyMap<string, ComponentDef>, Calls>();
+
+/**
+ * The component a call of `name` runs and where the calls of ITS body are looked up, as `expandScope`
+ * (`src/ir/expand.ts`) finds them. A component of an imported file looks in that file first, then where it
+ * was called from; one of the compiled source looks where it was found; a whole file looks nowhere else.
+ */
+export function calledIn(name: string, calls: Calls): { def: ComponentDef; calls: Calls } | undefined {
+  let at: Calls | undefined = calls;
+  while (at && !at.own.has(name)) at = at.up;
+  if (!at) return undefined;
+  const def = at.own.get(name)!;
+  return { def, calls: callsOf(def, at) };
+}
+
+/** Where the calls of `def`'s body are looked up, `def` found in `at`. One object for one answer. */
+function callsOf(def: ComponentDef, at: Calls): Calls {
+  const own = def.scope ?? bindingsByDef.get(def)?.comps;
+  if (!own || own === at.own) return at;
+  at.made ??= new Map();
+  const made = def.scope ? wholeFiles : at.made;
+  const calls = made.get(own) ?? (def.scope ? { own } : { own, up: at });
+  made.set(own, calls);
+  return calls;
+}
+
 /**
  * {@link moduleBindings} of one module body — the body the whole-file component is built
  * from, less every statement that draws or places: what is left is what binds a plan-level
