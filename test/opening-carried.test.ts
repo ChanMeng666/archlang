@@ -124,6 +124,20 @@ it("checks a narrower width with what it pulls in, or gives none", () => {
   expect(hints).toContain('Narrowing it also moves window "next"');
 });
 
+it("checks the width it gives an opening longer than its wall", () => {
+  for (const at of [2200, 2300]) {
+    const src = overhang("", 150)
+      .replace("at 2500 width 1400", `at ${at} width 3200`)
+      .replace("width 600", "width 300");
+    const hint = warning(src, "W_OPENING_LONGER_THAN_WALL").hints![0]!;
+    const width = Number(/^Use width (\d+)/.exec(hint)![1]);
+    expect(hint).toContain(`This also moves window "next" ${(3200 - width) / 2} mm`);
+    const pasted = src.replace("width 3200", `width ${width}`);
+    expect(moved(src, pasted)).toEqual({ next: (3200 - width) / 2 });
+    expect(codes(pasted).filter((c) => /^W_OPENING_(LONGER|PAST|AT)/.test(c))).toEqual([]);
+  }
+});
+
 it("never offers to part two openings by moving the one the other is measured from", () => {
   const src = plan([wall, sky.replace("500", "2000"), next.replace("400", "50")].join("\n"));
   const hints = warning(src, "W_OPENING_OVERLAP").hints!;

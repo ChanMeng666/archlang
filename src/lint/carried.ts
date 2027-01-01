@@ -183,6 +183,6 @@ export function carryHint(ctx: LintContext): (d: Diagnostic) => string | undefin
     const lines = [...found]
       .slice(0, 2)
       .map((e) => `${KIND_WORD[e.kind]} "${cutName(e.id)}" also moves ${carriedNames(carriedBy(ctx, e, MAX_COUNTED))}`);
-    return `Moving or resizing ${lines.join(", and ")}: measured from its jamb. Check where that lands too.`;
+    return `Moving ${lines.join(", and moving ")}, measured from its jamb; a new width can too. Check where that lands.`;
   };
 }

@@ -715,7 +715,7 @@ function narrowed(
   if (!work.take(runs.length * (all.length + 2 * ctx.wallSegs.length + ctx.rooms.length)))
     return { width: 0, note: "" };
   const jsOf = junctionLookup(ctx);
-  const still = all.filter((p) => p !== o && !runs.includes(p));
+  const still = all.filter((p) => p.el !== o.el && !runs.includes(p));
   const fits = runs.every((p) => {
     const shift = shifts.get(p.el) ?? 0;
     const from = p.el._jamb?.opening;
