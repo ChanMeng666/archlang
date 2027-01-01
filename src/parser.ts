@@ -1470,7 +1470,9 @@ class Parser {
       message:
         `\`${slot}\` is written again` +
         (title
-          ? lost[0] && `, overriding the earlier ${lost.join(", ")}`
+          ? lost[0]
+            ? `, overriding the earlier ${lost.join(", ")}`
+            : ""
           : ": the earlier one's value is overridden by this one") +
         (kept ? `, and the earlier ${kept} still ${many ? "apply" : "applies"}` : ""),
       span,

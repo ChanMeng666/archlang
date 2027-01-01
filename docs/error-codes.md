@@ -1987,7 +1987,7 @@ level 2 { room at (0,0) size 3000x3000 }   # fixed: each level once
 
 **Cause.** A plan is either single-storey (no `level` block) or entirely made of them: anything that draws belongs to exactly one storey, so a room/wall/door/`for`/`strip`/component call at plan level next to a `level` block has no storey to belong to.
 
-**Fix.** Move the statement inside the `level` block it belongs to. Only settings (`units`/`grid`/`paper`/`scale`/`height`/`datum level`/`north`/`site`/`dims`/`title`/`axes`/`schedule`/`legend`/`notes`/`accTitle`/`accDescr`/`theme`/`style`/`sheet text`), `component`/`import` declarations, the plan-global `let`/`set`, a `keep stacked` or `keep site`, and a plan-level `section` mark stay outside — they apply to every level. A plan with `level` blocks takes no `strip`, beside them or inside one: write its rooms in their `level`, the first with `at (x,y)`, each next one `right-of`, `left-of`, `below` or `above` the one before, with the strip's `gap`.
+**Fix.** Move the statement inside the `level` block it belongs to. Only settings (`units`/`grid`/`paper`/`scale`/`height`/`datum level`/`north`/`site`/`dims`/`title`/`axes`/`schedule`/`legend`/`notes`/`accTitle`/`accDescr`/`theme`/`style`/`sheet text`), `component`/`import` declarations, the plan-global `let`/`set`, a `keep stacked` or `keep site`, and a plan-level `section` mark stay outside — they apply to every level. A plan with `level` blocks takes no `strip`, beside them or inside one: write its rooms in the `level`, the first `at (x,y)` and each next one `right-of`, `left-of`, `below` or `above` the one before, with the same `gap`.
 
 ```arch static
 plan "H" {
@@ -3562,7 +3562,7 @@ for i in 0..100 { for j in 0..100 { let x = i } }   # fixed: ten thousand iterat
 
 **Cause.** A `strip` block appears inside a component, a control-flow block, a `level`, or another `strip`. Strips place rooms and are only legal as direct plan-level statements of a plan with no `level` block.
 
-**Fix.** Move the `strip` to the plan body, alongside the other elements. A plan with `level` blocks takes no `strip`, beside them or inside one: write its rooms in their `level`, the first with `at (x,y)`, each next one `right-of`, `left-of`, `below` or `above` the one before, with the strip's `gap`.
+**Fix.** Move the `strip` to the plan body, alongside the other elements. A plan with `level` blocks takes no `strip`, beside them or inside one: write its rooms in the `level`, the first `at (x,y)` and each next one `right-of`, `left-of`, `below` or `above` the one before, with the same `gap`.
 
 ```arch static
 component c() { strip right at (0,0) gap 0 { … } }   # error: nested strip
