@@ -55,6 +55,15 @@ group("a use the language does not have", () => {
     expect(errors(plan(room('label "Shop"'), ...rest))).toEqual([]);
   });
 
+  it("takes a wrong word on the next line as one error too, but not that line's own statement", () => {
+    for (const word of ["shop", "shop prep"])
+      expect(codes(plan(room(`uses\n  ${word}`), ...rest))).toEqual(["E_PARSE"]);
+    expect(codes(plan("let w = 800", room("uses\n  w = 900"), "door on a.top at center width w"))).not.toContain(
+      "E_UNKNOWN_REF",
+    );
+    expect(codes(plan(room("uses"), "walls from rooms exterior 200 partition 100"))).toEqual(["E_PARSE"]);
+  });
+
   it("keeps the next statement on one line, and a strip's other rooms", () => {
     const line =
       'plan "P" { room id=a at (0,0) size 4000x4000 uses shop room id=b right-of a size 2000x4000 uses hall ';
@@ -93,7 +102,7 @@ group("a use the language does not have", () => {
     );
     for (const code of ["E_UNKNOWN_REF", "E_WALLS_FROM_NO_ROOMS"]) {
       const d = failures(src).find((x) => x.code === code)!;
-      expect(diagnosticToJson(src, d).fix).toContain("room whose own line has an error");
+      expect(diagnosticToJson(src, d).fix).toContain("An error on a room's own line can leave it missing.");
     }
     expect(errors(src.replace("0,0", "(0,0)"))).toEqual([]);
   });
@@ -113,6 +122,37 @@ group("a room or zone on another storey", () => {
     const again = await cli(["describe", "-", flag, id, given[1]!, given[2]!, "--json"], src);
     expect(again.code).toBe(0);
     expect(JSON.parse(again.out).rooms.map((x: { id: string }) => x.id)).toEqual(["sleep"]);
+  });
+  const two = (west1: string) =>
+    plan(
+      "level 0 { zone west { room id=office at (0,0) size 4000x4000 } room id=lobby at (4000,0) size 4000x4000 }",
+      `level 1 { zone ${west1} { room id=sleep at (0,0) size 4000x4000 } }`,
+    );
+  const ask = async (src: string, ...args: string[]) => cli(["describe", "-", ...args, "--json"], src);
+
+  it("advises only a storey that has everything asked for", async () => {
+    for (const args of [
+      ["--zone", "west", "--room", "sleep"],
+      ["--room", "office,sleep"],
+      ["--zone", "west,east"],
+    ]) {
+      for (const level of [[], ["--level", "1"]]) {
+        const r = await ask(two("east"), ...args, ...level);
+        expect(r.code).toBe(3);
+        expect(r.err).toContain("no level has all you asked for");
+        expect(r.err).not.toContain("--level");
+      }
+    }
+    const both = ["--zone", "west", "--room", "sleep"];
+    expect((await ask(two("west"), ...both)).err).toContain("`--level 1`");
+    expect((await ask(two("west"), ...both, "--level", "1")).code).toBe(0);
+  });
+  it("does not call a room unknown that stands outside the zone", async () => {
+    const r = await ask(two("east"), "--zone", "west", "--room", "lobby");
+    expect(r.code).toBe(3);
+    expect(r.err).toContain('room "lobby" on level 0 is not in zone west (1 there: office)');
+    const flat = plan("zone west { room id=a at (0,0) size 3000x3000 }", "room id=b at (3000,0) size 3000x3000");
+    expect((await ask(flat, "--zone", "west", "--room", "b")).err).toContain('room "b" is not in zone west');
   });
   it("still guesses at a misspelling, and points down as well as up", async () => {
     expect((await cli(["describe", "-", "--room", "ofice"], src)).err).toContain('did you mean "office"?');
@@ -144,22 +184,30 @@ group("`walls from rooms` beside a room it cannot wall", () => {
         const wall = `wall exterior thickness 200 { ${ring(tri, f, back)} close }`;
         // Alone: `except` would empty the set, so the hint must not offer it.
         const [alone] = hintsOf(plan(room, derive), "E_ROOM_NOT_RECTANGLE");
-        expect(alone).toMatch(/^Replace the statement with a wall round each room/);
+        expect(alone).toMatch(/^Draw its walls by hand in place of this statement/);
+        expect(alone).not.toContain("except");
         expect(errors(plan(room, wall))).toEqual([]);
         // Beside a rectangle it works, as written in the hint.
         const other = `room id=r polygon ${ring(rect, f, back)}`;
         const [beside] = hintsOf(plan(room, other, derive), "E_ROOM_NOT_RECTANGLE");
-        const body = /`(\{ except .*? \})`/.exec(beside!)![1]!;
+        expect(beside).not.toContain("in place of");
+        const body = `{ ${/`(except .*?)`/.exec(beside!)![1]} }`;
         expect(errors(plan(room, other, `${derive} ${body}`, wall))).toEqual([]);
       });
 
   it("counts every room it refuses, and only the rooms the statement still holds", () => {
     const t = "room id=t polygon (0,0) (4000,0) (0,4000)";
     const c = "room id=c circle at (9000,0) radius 1000";
-    expect(hintsOf(plan(t, c, derive), "E_ROOM_NOT_RECTANGLE")[0]).toMatch(/^Replace/);
+    expect(hintsOf(plan(t, c, derive), "E_ROOM_NOT_RECTANGLE")[0]).toBe(
+      "Draw its walls by hand in place of this statement.",
+    );
     const r = "room id=r at (20000,0) size 3000x3000";
-    expect(hintsOf(plan(t, r, `${derive} { except r }`), "E_ROOM_NOT_RECTANGLE")[0]).toMatch(/^Replace/);
-    expect(hintsOf(plan(t, c, r, derive), "E_ROOM_NOT_RECTANGLE")[0]).toContain("`{ except t c }`");
+    expect(hintsOf(plan(t, r, `${derive} { except r }`), "E_ROOM_NOT_RECTANGLE")[0]).toMatch(
+      /in place of this statement/,
+    );
+    expect(hintsOf(plan(t, c, r, derive), "E_ROOM_NOT_RECTANGLE")[0]).toContain(
+      "`except t c` and draw its walls by hand.",
+    );
   });
 });
 
@@ -197,9 +245,7 @@ group("a courtyard covered only to its wall faces", () => {
         const src = plan(...rooms, `outdoor paving polygon ${ring(short, f, back)}`);
         const d = failures(src);
         expect(d.map((x) => x.code)).toEqual(["E_ROOMS_NOT_TILING"]);
-        expect(d[0]!.hints).toContainEqual(
-          expect.stringMatching(/For a courtyard, .* wall centrelines, with an `outdoor` surface\.$/),
-        );
+        expect(d[0]!.message).toContain("`outdoor` surfaces to the wall centrelines");
         const [, x0, x1, y0, y1] = /x (\d+)–(\d+), y (\d+)–(\d+)/.exec(d[0]!.message)!.map(Number);
         const whole = `outdoor paving at (${x0},${y0}) size ${x1! - x0!}x${y1! - y0!}`;
         expect(errors(plan(...rooms, whole))).toEqual([]);
@@ -210,7 +256,8 @@ group("a courtyard covered only to its wall faces", () => {
       "room id=b at (5000,0) size 3000x3000",
       "walls from rooms exterior 200 partition 100",
     );
-    expect(hintsOf(src, "E_ROOMS_NOT_TILING").join()).not.toContain("courtyard");
+    expect(codes(src)).toEqual(["E_ROOMS_NOT_TILING"]);
+    expect(errors(src).join()).not.toContain("courtyard");
   });
 });
 
@@ -314,6 +361,49 @@ group("W_HABITABLE_NO_WINDOW beside a curved bay (RM9.840)", () => {
     expect(first(draw(open, id, false, false))).toContain("`bay`, which");
     for (const extra of [closed, taken, wing])
       expect(first(draw({ ...open, extra }, id, false, false)), extra).toMatch(/^No `exterior` wall/);
+  });
+
+  it("says where on the bay, when its middle lights the room next door", () => {
+    const l: Pt[] = [
+      [0, -1000],
+      [6000, -1000],
+      [6000, 1700],
+      [0, 1700],
+    ];
+    const next: Pt[] = [
+      [0, 1700],
+      [6000, 1700],
+      [6000, 4000],
+      [0, 4000],
+    ];
+    for (const [turn, f] of TURNS)
+      for (const back of [false, true])
+        for (const whole of [false, true]) {
+          // The bay as a wall of its own, and as the one run of a longer wall that `l` can use.
+          const run: Pt[] = [
+            [9000, 1000],
+            [6000, 1000],
+            [6000, 3000],
+            [6000, 4000],
+          ];
+          const pts = (back ? [...run].reverse() : run).map((p) => `(${f(p).join(",")})`);
+          const arc = `${pts[1]} arc ${pts[2]} radius 1500 ${(turn === "mirrored") !== back ? "ccw" : "cw"}`;
+          const src = (w = "") =>
+            plan(
+              `room id=l polygon ${ring(l, f, back)} uses living`,
+              `room id=n polygon ${ring(next, f, back)} uses storage`,
+              whole
+                ? `wall exterior id=bay thickness 200 { ${pts[0]} ${arc} ${pts[3]} }`
+                : `wall exterior id=bay thickness 200 { ${arc} }`,
+              w,
+            );
+          const at = /`bay` \(`(at [\d.]+%)`\)/.exec(first(src())!)?.[1];
+          expect(at, `${turn} ${back} ${whole}`).toBeDefined();
+          expect(describe(src(`window on bay ${at} width 300`)).windows[0]!.room).toBe("l");
+          if (whole) continue;
+          expect(at).toBe(back ? "at 75%" : "at 25%");
+          expect(describe(src("window on bay at 50% width 300")).windows[0]!.room).toBe("n");
+        }
   });
 
   it("is found beside a neighbour that hides the middle of the edge", () => {

@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Advice that left the problem standing when you followed it:
+  - A use the language does not have (`uses shop`) is now the only error for that room. The room is
+    kept, so doors, walls and furniture that name it no longer report it as unknown.
+  - `describe --room` and `--zone` name the storey that has the room or zone, and give a `--level` only when
+    that storey has everything asked for. A room outside the zone is no longer called unknown.
+  - `walls from rooms` beside a room with a slanted or curved edge says to leave it out with `except` only when
+    another room remains. Otherwise it says to replace the statement with a wall.
+  - Where rooms enclose a courtyard, the message says to cover the hole to the wall centrelines.
+  - The fix for `E_PLACE_POLY` starts with `at (x,y)`, which works for every polygon.
+  - The quick reference says that a column's `at` is its top-left corner and how to centre one on its axes.
+- `W_HABITABLE_NO_WINDOW` names the wall of a curved bay window. It used to say that no `exterior` wall
+  runs along the room's outside edge when the bay stood out farther than the wall tolerance. Where the
+  middle of the bay lights another room, the hint says where on the wall the window goes.
+- `suggest` keeps a door clear of furniture on both sides of the wall. It used to check only the room
+  the door was for. If no stretch fits, it no longer offers a door that hits a piece there.
+- `suggest` says when a choice would add warnings: the choice lists them in `warnings`, with the code and
+  message of each, and any standing warning it would make say more. These come from `lint`'s default
+  profile. Among equally good routes, choices that add none still come first.
+- On a plan with a `grid`, `suggest` prints coordinates and widths that fall on the grid, so pasting a
+  choice no longer adds `W_GRID_SNAPPED`. A door's width is rounded up, never below 900 mm.
 - **Behaviour change.** `lint` and design brief checks now use measured floor
   areas for rectangles, polygons, curved rooms and rooms found from walls.
   A room or total that rounds to a minimum or maximum can still miss it.
@@ -65,30 +85,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   outdoors for daylight and now count as indoors. A room whose only daylight came
   through a glazed door to one of them may gain a no-window warning and fail
   `windows: {min: 1}` with `E_INTENT_NO_WINDOW`. R7 and R12 scores may decrease.
-- Advice that left the problem standing when you followed it:
-  - A use the language does not have (`uses shop`) is now the only error for that room. The room is
-    kept, so doors, walls and furniture that name it no longer report it as unknown.
-  - `describe --room` and `--zone` name the storey that has the room or zone and give the `--level` to add.
-  - `walls from rooms` beside a room with a slanted or curved edge says to leave it out with `except` only when
-    another room remains. Otherwise it says to replace the statement with a wall.
-  - Where rooms enclose a courtyard, the hint says to cover the whole hole, out to the wall centrelines.
-  - The fix for `E_PLACE_POLY` starts with `at (x,y)`, which works for every polygon.
-  - The quick reference says that a column's `at` is its corner.
-- `W_HABITABLE_NO_WINDOW` names the wall of a curved bay window. It used to say that no `exterior` wall
-  runs along the room's outside edge when the bay stood out farther than the wall tolerance.
-- `suggest` keeps a door clear of furniture on both sides of the wall. It used to check only the room
-  the door was for. If no stretch fits, it no longer offers a door that hits a piece there.
-- `suggest` says when a choice would add warnings: the choice lists them in `warnings`, with the code and
-  message of each, and any standing warning it would make say more. These come from `lint`'s default
-  profile. Among equally good routes, choices that add none still come first.
-- On a plan with a `grid`, `suggest` prints coordinates and widths that fall on the grid, so pasting a
-  choice no longer adds `W_GRID_SNAPPED`. A door's width is rounded up, never below 900 mm.
 
 ### Added
 
 - Measure from an opening already placed on the same segment with `at 400 from sky.start to jamb`
   or `at 400 from sky.end to jamb`. The editor offers available jambs and follows their ids
   for rename and go to definition.
+- The playground now loads its compiler in the background after you open it, even if nothing on the
+  page is moving. In Chromium browsers, that load could wait until something on the page was redrawn.
+  With data saving on, or on a 2g connection, it still loads only when you need it.
 
 ## [1.88.0] - 2027-01-01
 

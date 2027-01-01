@@ -1455,7 +1455,7 @@ first: an error elsewhere in such a plan can turn a branch that tests a sum. Eac
 
 | Condition | Code |
 |---|---|
-| A `circle` room, or a `polygon` with an edge neither horizontal nor vertical, in the set | `E_ROOM_NOT_RECTANGLE` (leave it out with `except`) |
+| A `circle` room, or a `polygon` with an edge neither horizontal nor vertical, in the set | `E_ROOM_NOT_RECTANGLE` (leave it out with `except` if other rooms remain, and draw its walls by hand) |
 | Two rooms overlap | `E_ROOMS_OVERLAP` |
 | Two parts, rooms touching only at a corner, or a hole (a corridor left as the leftover) | `E_ROOMS_NOT_TILING` |
 | A shared edge shorter than the partition is thick | `E_PARTITION_TOO_SHORT` |

@@ -2401,7 +2401,7 @@ wall partition thickness 100 between a and b   # fixed: the same run
 
 **Cause.** Relational room placement (`right-of`/`left-of`/`below`/`above`) and room-relative furniture placement (`in <room> centered|anchor …`) are closed-form arithmetic on a room's edges. A polygon whose every edge is horizontal or vertical has them: a side is the ring's run on its outermost line, a corner anchor is a vertex of the ring on two such lines, and a side anchor centres on the run. The rest is refused, because a bounding box is not a floor and the compiler does not guess (ADR 0005): a circle or a slanted polygon, a side that is several runs (the prongs of a U), a corner in a notch, `centered` or `anchor center` (the middle of the outline may not be floor), and a footprint that would leave the ring.
 
-**Fix.** Give the room or the fixture explicit `at (x,y)` coordinates (a fixture may add `rotate`). Only where every edge of the polygon is horizontal or vertical, you can instead name a side with one run or a corner that is a vertex of the ring.
+**Fix.** Give the room or the fixture explicit `at (x,y)` coordinates (a fixture may add `rotate`), or on a rectilinear ring name a side with one run or a corner that is a vertex of the ring.
 
 ```arch static
 room id=L polygon (0,0) (6000,0) (6000,4000) (3000,4000) (3000,6000) (0,6000)
@@ -2829,7 +2829,7 @@ roof_window at (3000,1000) width 780 length 1180   # fixed: a gable's plane
 
 **Cause.** `walls from rooms` draws the exterior ring on the outline of the rooms' union and a partition on every shared edge, so the rooms must form one edge-connected floor: two rooms touching only at a corner, a union pinched at a single point, or a gap between rooms (a hole, or a corridor left as 'the leftover') has no single outline to wall. A hole is legal only when `outdoor` surfaces (a courtyard, which gets an inner ring) or a `void` (no wall) of the same plan or component cover it exactly. `wall … around [<rooms>]` draws the same outline as one wall, so the same rule holds, except that it refuses every hole: one wall is one ring, and a courtyard needs `walls from rooms`. The compiler refuses and names the rooms rather than guess where the missing floor is (ADR 0028 §3, §4, ADR 0005).
 
-**Fix.** Write the leftover floor as a room of its own (a corridor, a lobby), move the rooms so they meet edge to edge, or cover a courtyard exactly, out to the wall centrelines, with an `outdoor` surface (under `walls from rooms`; round a hole, type the rings' points). Under `walls from rooms`, a part that stands apart on purpose can be left out with `{ except <room> }` and its walls drawn on their own.
+**Fix.** Write the leftover floor as a room of its own (a corridor, a lobby), move the rooms so they meet edge to edge, or cover a courtyard exactly with an `outdoor` surface (under `walls from rooms`; round a hole, type the rings' points). Under `walls from rooms`, a part that stands apart on purpose can be left out with `{ except <room> }` and its walls drawn on their own.
 
 ```arch static
 room id=a at (0,0) size 4000x3000
@@ -3008,7 +3008,7 @@ wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close } room f
 
 **Cause.** Datums (`top`, `bottom`, `left`, `right`, `cx`, `cy`) are the four edges and the centre of a RECTANGULAR room. A rectilinear polygon (every edge horizontal or vertical) has edges too: `top`, `bottom`, `left` and `right` are the ring's run on its outermost line, one run or a refusal (the prongs of a U do not say which), and `cx`, `cy` are refused, since the middle of the outline may not be floor. The pairwise `wall … between`/`wall … around` derive their walls from a rectangle's edges. A circle or a slanted polygon has no such edges, and its bounding box is not its floor, so the compiler refuses instead of guessing (ADR 0028 §2, §4). `walls from rooms` and `door|opening … between` read the ring as well, so a rectilinear polygon is legal there; a circle, or a polygon with any other edge, shares no edge run, and is refused the same way (§3, §5). For a pairwise wall or a `between` the span points at the room's name.
 
-**Fix.** Write the coordinate as a number, or read a side the room has. For `walls from rooms`, leave the room out with `{ except <room> }` and draw its walls by hand (where no other room is left, replace the whole statement with that wall), or make its edges horizontal and vertical; for a pairwise wall, type its points; for a door or opening, place it `on <wall> at …` or `at (x,y)`.
+**Fix.** Write the coordinate as a number, or read a side the room has. For `walls from rooms`, leave the room out with `{ except <room> }` if others remain and draw its walls by hand, or make its edges horizontal and vertical; for a pairwise wall, type its points; for a door or opening, place it `on <wall> at …` or `at (x,y)`.
 
 ```arch static
 room id=T polygon (0,0) (6000,0) (3000,4000)
@@ -3775,7 +3775,7 @@ lint(source, { profile: "uk-residental-advisory" })   # error: no such profile; 
 
 **Cause.** An expression references a name that is not bound in scope, or a room-edge datum (`hall.top`) or an opening's `between` names a room the plan (or, inside a `place`d component, the component) does not have, or `axis.3` names a positioning axis the plan does not declare. A placed component reads no axis: its coordinates are its own frame's.
 
-**Fix.** For a room (the id before the last dot of a datum, or a name after `between`), write that room in the same plan or component, or fix the typo; a room whose own line has an error is not there until that error is fixed, so fix it first. For any other name, declare it with `let`, pass it as a parameter, or fix the typo; for an axis, use a label the plan's `axes` give it.
+**Fix.** Fix the typo, or declare the name: a `let`, a parameter, a label in the plan's `axes`, or a room (the id before the last dot of a datum). An error on a room's own line can leave it missing.
 
 ```arch static
 let x = y + 1   # error if `y` is undefined
@@ -3866,7 +3866,7 @@ void id=well at (2000,1000) size 1000x3000   # fixed: a positive width
 
 **Cause.** The statement derives walls from the rooms written beside it, in the same plan or component; there is none, or its `except` clause leaves out every one. Deriving nothing silently would leave a plan with no walls where the author asked for them (ADR 0028 §3).
 
-**Fix.** Write the rooms beside the statement, or drop the statement (or the `except` that empties it). A room whose own line has an error is not there until that error is fixed, so fix it first.
+**Fix.** Write the rooms beside the statement, or drop the statement (or the `except` that empties it). An error on a room's own line can leave it missing.
 
 ```arch static
 room id=a at (0,0) size 4000x3000

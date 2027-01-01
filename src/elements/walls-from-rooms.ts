@@ -807,8 +807,8 @@ function refusalText(
         message: `\`walls from rooms\` derives walls from rectangular or rectilinear rooms only: ${r.why}`,
         hints: [
           others
-            ? `Leave the room out with \`{ except ${r.rooms.join(" ")} }\` and draw its walls by hand.`
-            : `Replace the statement with a wall round each room: \`except ${r.rooms.join(" ")}\` would leave no room to derive walls from.`,
+            ? `Leave the room out with \`except ${r.rooms.join(" ")}\` and draw its walls by hand.`
+            : "Draw its walls by hand in place of this statement.",
         ],
       };
     case "E_ROOMS_OVERLAP":
@@ -820,11 +820,7 @@ function refusalText(
       return {
         message: `\`walls from rooms\` needs the rooms to tile one connected floor: ${r.why}`,
         hints: [
-          `Write the leftover floor (a corridor, a lobby) as a room of its own, so every part of the floor belongs to a room and the rooms meet edge to edge.${
-            r.why.includes("a hole must")
-              ? " For a courtyard, cover the whole hole, out to the wall centrelines, with an `outdoor` surface."
-              : ""
-          }`,
+          "Write the leftover floor (a corridor, a lobby) as a room of its own, so every part of the floor belongs to a room and the rooms meet edge to edge.",
           // Only where a whole part can be left out (RM9.33): `except` mends no hole and no pinch.
           ...(r.why.includes("separate parts")
             ? [

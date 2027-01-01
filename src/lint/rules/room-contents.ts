@@ -86,10 +86,10 @@ function pastWallEnd(p: Point, s: WallSegment, tol: number): boolean {
 const BAY_SAMPLES = [0.5, 0.4, 0.6, 0.25, 0.75];
 
 /**
- * Could a window on the bay `s`, which bulges out past the room edge `a`-`b`, light room `r`? The
+ * Where along the bay `s`, which bulges out past the room edge `a`-`b`, could a window light room `r`? The
  * bay stands clear of the edge by its depth, so no distance from the edge finds it, however thin or
  * thick its wall is. Ask the reading the rule itself makes of a window there ({@link arcWindowRoom}).
- * No other room may stand behind the window, and no wall across the mouth in front of it.
+ * No other room may stand behind the window, and no wall across the mouth in front of it. The answer is one of {@link BAY_SAMPLES}, the first that passes.
  */
 function bayOnEdge(
   ctx: LintContext,
@@ -100,16 +100,16 @@ function bayOnEdge(
   b: Point,
   n: Point,
   side: number,
-): boolean {
+): number | undefined {
   const tol = ctx.rules.tolMm;
   const reach = openingReach({ at: s.a, host: s }, tol);
   // The mouth lies on the chord, so a chord that stays clear of the edge has none there.
   const clear = (p: number, q: number, u: number, v: number): boolean =>
     Math.min(p, q) - reach > Math.max(u, v) || Math.max(p, q) + reach < Math.min(u, v);
-  if (clear(s.a.x, s.b.x, a.x, b.x) || clear(s.a.y, s.b.y, a.y, b.y)) return false;
+  if (clear(s.a.x, s.b.x, a.x, b.x) || clear(s.a.y, s.b.y, a.y, b.y)) return undefined;
   const chord = sub(s.b, s.a);
   charge(BAY_SAMPLES.length);
-  return BAY_SAMPLES.some((k) => {
+  return BAY_SAMPLES.find((k) => {
     const at = arcPointAt(arc, k);
     const inward = sub(arc.center, at);
     const hit = lineLineParams(at, inward, s.a, chord);
@@ -127,18 +127,32 @@ function bayOnEdge(
   });
 }
 
+/** ``(`at <n>%`)`` of the point `k` along segment `s`, as `window on <wall>` reads it: of the whole wall. */
+function atPercent(ctx: LintContext, s: WallSegment, k: number): string {
+  let before = 0;
+  let total = 0;
+  for (const g of ctx.wallSegs) {
+    if (g.wallId !== s.wallId) continue;
+    total += segmentLength(g);
+    if (g.index < s.index) before += segmentLength(g);
+  }
+  return ` (\`at ${fmt2(((before + k * segmentLength(s)) / total) * 100)}%\`)`;
+}
+
 /**
  * Ids of the `exterior` walls along the room's own edge with no room on their far side,
  * sampled at ¼, ½ and ¾ of each ring edge and probed {@link OUTSIDE_PROBE_MM} outward (the
  * side the room's floor is not on): an exterior wall shared with an attached wing is not an
- * outside face.
+ * outside face. Each comes with the place to write where a bay is all the wall offers and the
+ * bay's middle will not do, else `""`.
  */
-function outsideWallsAlong(ctx: LintContext, r: RRoom): string[] {
+function outsideWallsAlong(ctx: LintContext, r: RRoom): Map<string, string> {
   const box = ctx.roomRects.get(r.id)!;
   const ring = roomRing(box);
   const floors = [...ctx.roomRects.values()];
   const farthest = ctx.wallSegs.reduce((d, s) => Math.max(d, s.thickness + 1), OUTSIDE_PROBE_MM);
-  const out = new Set<string>();
+  // The run that put each wall here, and the place on it where the run is a bay.
+  const found = new Map<string, { s: WallSegment; k?: number }>();
   for (let i = 0; i < ring.length; i++) {
     const a = ring[i]!;
     const b = ring[(i + 1) % ring.length]!;
@@ -150,16 +164,24 @@ function outsideWallsAlong(ctx: LintContext, r: RRoom): string[] {
       const side = pointInRoomBox({ x: p.x + n.x, y: p.y + n.y }, box) ? -1 : 1;
       // A bay may open off this edge beside a neighbour that hides its middle.
       if (t === 0.5) {
+        charge(ctx.wallSegs.length);
         for (const s of ctx.wallSegs) {
           if (s.category !== "exterior" || !s.arc) continue;
-          if (bayOnEdge(ctx, r, s, s.arc, a, b, n, side)) out.add(s.wallId);
+          const k = bayOnEdge(ctx, r, s, s.arc, a, b, n, side);
+          if (k === undefined) continue;
+          const best = found.get(s.wallId);
+          if (best?.k === undefined ? !best || best.s === s : Math.abs(k - 0.5) < Math.abs(best.k - 0.5))
+            found.set(s.wallId, { s, k });
         }
       }
       const probe = { x: p.x + side * n.x * OUTSIDE_PROBE_MM, y: p.y + side * n.y * OUTSIDE_PROBE_MM };
       if (floors.some((other) => pointInRoomBox(probe, other))) continue;
       let gap: number | undefined;
+      charge(ctx.wallSegs.length);
       for (const s of ctx.wallSegs) {
-        if (s.category !== "exterior" || out.has(s.wallId)) continue;
+        if (s.category !== "exterior") continue;
+        const had = found.get(s.wallId);
+        if (had && (had.k === undefined || had.s === s)) continue;
         const distance = distPointToWallSegment(p, s);
         const tol = ctx.rules.tolMm;
         // A perpendicular return near an endpoint cannot take this window.
@@ -175,11 +197,16 @@ function outsideWallsAlong(ctx: LintContext, r: RRoom): string[] {
           gap ??= firstFloor(p, { x: side * n.x, y: side * n.y }, ctx.roomRects, 0, farthest, box).distance;
           if (gap <= distance + s.thickness / 2 + 1) continue;
         }
-        out.add(s.wallId);
+        found.set(s.wallId, { s });
       }
     }
   }
-  return [...out];
+  const out = new Map<string, string>();
+  for (const [id, { s, k }] of found) {
+    if (k !== undefined && k !== 0.5) charge(ctx.wallSegs.length);
+    out.set(id, k === undefined || k === 0.5 ? "" : atPercent(ctx, s, k));
+  }
+  return out;
 }
 
 /**
@@ -251,16 +278,16 @@ export const habitableNoWindow: LintRule = {
       const run = meterStorey(ctx.building.planSteps, baySteps, () => outsideWallsAlong(ctx, r));
       baySteps += run.spent;
       if (run.stop) ctx.skip(run.stop === "budget" ? "enclosure-budget" : run.stop, r);
-      const along = run.stop ? [] : run.value;
+      const along = run.stop ? new Map<string, string>() : run.value;
       // Only an authored id can be named back to the author; a generated one is not in the source.
-      const named = along.filter((id) => ctx.ir.walls.find((w) => w.id === id)?._idAuthored === true);
+      const named = [...along.keys()].filter((id) => ctx.ir.walls.find((w) => w.id === id)?._idAuthored === true);
       const where = run.stop
         ? "Check for an outside edge where this room can take a `window`."
-        : along.length === 0
+        : along.size === 0
           ? `No \`exterior\` wall runs along an outside edge of this room (\`${r.id}\`): give it an outside wall to take a \`window\`, or accept that it is an inner room.`
           : named.length === 0
             ? `Add a \`window\` on the \`exterior\` wall that runs along this room's (\`${r.id}\`) outside edge.`
-            : `Add a \`window\` on ${named.length === 1 ? "wall" : "one of walls"} ${named.map((w) => `\`${w}\``).join(", ")}, which ${named.length === 1 ? "runs" : "run"} along this room's (\`${r.id}\`) outside edge.`;
+            : `Add a \`window\` on ${named.length === 1 ? "wall" : "one of walls"} ${named.map((w) => `\`${w}\`${along.get(w)}`).join(", ")}, which ${named.length === 1 ? "runs" : "run"} along this room's (\`${r.id}\`) outside edge.`;
       out.push({
         severity: "warning",
         code: "W_HABITABLE_NO_WINDOW",

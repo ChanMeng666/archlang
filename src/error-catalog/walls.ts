@@ -207,7 +207,7 @@ export const WALLS_ENTRIES = defineEntries({
   E_WALLS_FROM_NO_ROOMS: e(
     "A `walls from rooms` statement has no room to derive walls from.",
     "The statement derives walls from the rooms written beside it, in the same plan or component; there is none, or its `except` clause leaves out every one. Deriving nothing silently would leave a plan with no walls where the author asked for them (ADR 0028 §3).",
-    "Write the rooms beside the statement, or drop the statement (or the `except` that empties it). A room whose own line has an error is not there until that error is fixed, so fix it first.",
+    "Write the rooms beside the statement, or drop the statement (or the `except` that empties it). An error on a room's own line can leave it missing.",
     "room id=a at (0,0) size 4000x3000\nwalls from rooms exterior 200 partition 100 { except a }   # error: every room is excepted",
     "room id=a at (0,0) size 4000x3000\nwalls from rooms exterior 200 partition 100   # fixed: a room is left to wall",
   ),
