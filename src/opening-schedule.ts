@@ -178,7 +178,7 @@ export function windowFloorSide(elements: readonly ResolvedElement[]): (w: RWind
 function windowSide(w: RWindow, boxes: readonly RoomBox[]): 1 | -1 | "both" | null {
   if (!w.host) return null;
   const { plus, minus } = floorSidesAt(w.host, w.at, boxes);
-  return plus && minus ? "both" : plus ? 1 : minus ? -1 : null;
+  return plus ? (minus ? "both" : 1) : minus ? -1 : null;
 }
 
 /** The rooms a ROOM(S) cell is probed against, and how it names the spaces an opening joins. */
@@ -384,7 +384,7 @@ function openingObstacle(o: RDoor | RWindow | ROpening, boxes: readonly RoomBox[
     }
   } else if (o.kind === "window") {
     const side = windowSide(o, boxes);
-    if (typeof side === "number") {
+    if (side && side !== "both") {
       projectsPlus = side === -1;
       reach = h + seg.thickness * SILL_PROJECTION;
     }
