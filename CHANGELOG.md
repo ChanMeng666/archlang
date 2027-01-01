@@ -55,8 +55,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   but lies wholly past the end of a straight wall where another wall meets it. A distant
   opening can receive this warning in addition to the compiler's `W_*_OFF_WALL` warning.
   Compilation is unchanged.
-- Behaviour change: `lint` reports more openings that a wall stands in or that miss their wall, so a plan can gain warnings. `W_OPENING_AT_JUNCTION` counts a wall that reaches a straight host by its square end only, and a curved wall that crosses the host part-way along itself, the same as one drawn with a vertex at the crossing. `W_OPENING_PAST_WALL_END` reports an opening beyond an arc's end where another wall meets it, one wholly beyond its wall's own corner, and says when the wall stops at an `open between` boundary instead of naming another wall. Every plan compiles as before (RM9.704, RM9.903).
-- Automatic off-wall fixes no longer put an opening across such a wall. Where a column stands in front of the doorway, within the reach of a hinged or folded leaf or of a garage door's panel as drawn without `lift`, the fix needs review instead of applying by itself. The same holds for the fix of a position past the wall's end (`E_ATTACH_POS_RANGE`), which also needs review where another wall meets the host between its ends, since the place then chooses which room the opening is in. That fix reads the whole straight run at the wall's end, past a vertex on it (RM9.704).
+- Behaviour change: `lint` reports more openings that a wall stands in or that miss their wall, so a plan can gain warnings. `W_OPENING_AT_JUNCTION` counts a wall that reaches a straight host by its square end only, and a curved wall that crosses the host part-way along itself, the same as one drawn with a vertex at the crossing. `W_OPENING_PAST_WALL_END` reports an opening beyond an arc's end where another wall meets it, one wholly beyond its wall's own corner, and says when the wall stops at an `open between` boundary instead of naming another wall. Every plan compiles as before.
+- Automatic off-wall fixes no longer put an opening across such a wall. Where a column stands in front of the doorway, within the reach of a hinged or folded leaf or of a garage door's panel as drawn without `lift`, the fix needs review instead of applying by itself. The same holds for the fix of a position past the wall's end (`E_ATTACH_POS_RANGE`), which also needs review where another wall meets the host between its ends, since the place then chooses which room the opening is in. That fix reads the whole straight run at the wall's end, past a vertex on it.
 - In the repository only: When the release workflow fails, `release:ship` no longer reports its own
   cancellation of the store wait as a second error. It cleans up failed OpenAI ZIP downloads and
   replaces the ZIP in `--out` only after a successful download.
@@ -231,7 +231,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Nothing is suggested when no name is near. The opening a distance is measured
   from, `keep stacked`, `arch lock` and the room refactorings give the hint too.
   An unknown `theme` or `style` key names one nearest key. No plan compiles
-  differently. (RM9.793)
+  differently.
 - Plan JSON keeps a `to jamb` measure on a wall with a written `id`, unless the id is over 80
   characters or could also name another wall or a room edge, or the wall is `status demolish`.
   Those openings still export their resolved point alone. `door on p at 900 from start
@@ -381,7 +381,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   areas, measures `keep` rules and checks suggested edits loads before the first drawing only for a plan that
   needs it or comes from a link or a draft, and otherwise just after it. Every drawing and message is the same as
   before. If a plan needs that code and it does not load, the page says so and does not draw the plan without it.
-  The next drawing asks for it again; some browsers, Safari among them, may need a reload first. (RM9.926)
+  The next drawing asks for it again; some browsers, Safari among them, may need a reload first.
 
 ## [1.88.0] - 2027-01-01
 
