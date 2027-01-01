@@ -116,7 +116,7 @@ import { lintStoreys } from "./lint/storeys.js";
 import { fmtSource } from "./num-format.js";
 import { parse } from "./parser.js";
 import { BUILTIN_REGISTRY, createRegistry } from "./registry.js";
-import { sourceConflicts } from "./repair.js";
+import { CONFLICT_CODE, outlinePurse, sourceConflicts } from "./repair.js";
 import { type EdgeLine, extremeRuns, rectilinear, rectInRing, ringParts, runRect } from "./room-tiling.js";
 import { piecesOf, verticalsOf } from "./vertical.js";
 import { kindsWith } from "./elements/facets.js";
@@ -422,14 +422,6 @@ export interface FurnishStageResult extends FinishResult {
   inserts: Array<{ at: number; text: string }>;
 }
 
-/** The lint code behind each kind of hard conflict `sourceConflicts` keys. */
-const CONFLICT_CODE: Readonly<Record<string, string>> = {
-  overlap: "W_FURNITURE_OVERLAP",
-  wall: "W_FURNITURE_WALL_COLLISION",
-  doorway: "W_DOORWAY_BLOCKED",
-  swing: "W_SWING_OBSTRUCTED",
-};
-
 const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /**
@@ -589,7 +581,8 @@ export function furnishStage(
     }
     return data.render();
   };
-  let conflicts = new Set(sourceConflicts(source, env).conflicts.keys());
+  const purse = outlinePurse();
+  let conflicts = new Set(sourceConflicts(source, env, purse)?.conflicts.keys());
   let checks = 0;
   /** The codes the last {@link refusal} measured, for an upgrade to compare with ({@link upgradeOf}). */
   let measured: FurnishCodes = before;
@@ -614,7 +607,10 @@ export function furnishStage(
         if (prior.blocked !== grade.blocked ? grade.blocked : grade.width < prior.width) return [NARROW];
       }
     }
-    for (const k of sourceConflicts(candidate, env).conflicts.keys())
+    const now = sourceConflicts(candidate, env, purse);
+    // Not every outline was compared, so the layout is not known to be clear.
+    if (!now) return ["E_STEP_LIMIT"];
+    for (const k of now.conflicts.keys())
       if (!conflicts.has(k)) return [CONFLICT_CODE[k.split("|")[1] ?? ""] ?? "W_FURNITURE_OVERLAP"];
     return null;
   };
@@ -640,7 +636,7 @@ export function furnishStage(
         `the hob in ${said(room)} lacks the landing worktop NKBA guideline 17 asks on one side or both — no layout furnish tries stands enough counter against each side, so the room keeps its first layout, and \`${NAMED_NOT_GATED}\` says what to add`,
         [NAMED_NOT_GATED],
       );
-    conflicts = new Set(sourceConflicts(out, env).conflicts.keys());
+    conflicts = new Set(sourceConflicts(out, env, purse)?.conflicts.keys());
     pushAll(run.lines, texts);
     const level = levelOf.get(room);
     for (const text of texts)

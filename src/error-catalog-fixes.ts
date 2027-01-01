@@ -57,6 +57,7 @@ export const CATALOG_FIXES: Readonly<Record<string, string>> = {
   E_FURN_AGAINST_DEMOLISHED_WALL: "Back the piece onto a wall that stays (`against wall <id>` naming it), place it `at (x,y)` or `in <room> anchor <edge>`, or keep the wall: `status existing` (or no `status` at all).",
   E_FURN_CLEAR: "Write one positive depth per zone, e.g. `clear front 600`, keep either `clear sides` or the sides one by one, write `clear front` and a side beside `clear corners`, name a furniture kind after `allow`, or drop the clause.",
   E_FURN_FLUSH: "Anchor the piece to the edge you want it flush with (`anchor bottom flush`, `anchor top-left flush`), or drop `flush` and keep it centred.",
+  E_FURN_POLYGON: "List at least three non-collinear vertices in perimeter order and use a finer grid if points snap together.",
   E_FURN_ROOM: "Use the id of an existing `room id=…`, or drop the `in` clause.",
   E_FURN_ROTATE: "Use a multiple of 90, e.g. `rotate 90`.",
   E_FURN_SIZE: "Write a positive `size W x H`, for a kind with no footprint too; on a `grid`, keep each side at least half a grid step, or set a finer `grid`.",

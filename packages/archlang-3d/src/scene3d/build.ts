@@ -259,8 +259,9 @@ function floorOf(r: RRoom, tol: number): Floor {
  */
 function furnitureOf(f: RFurniture, mirrored: ReadonlySet<string> | null, ledger: Assumption[]): Furniture {
   const rotate = f.rotate ?? 0;
-  let asset = assetFor(f.category);
-  if (seatingUnread(asset)) {
+  let asset = f.poly ? "greybox" : assetFor(f.category);
+  const unread = f.poly ? "furniture-polygon-as-bounding-block" : seatingUnread(asset) && "furniture-seats-not-read";
+  if (unread) {
     asset = "greybox";
     ledger.push({
       kind: "furniture",
@@ -268,7 +269,7 @@ function furnitureOf(f: RFurniture, mirrored: ReadonlySet<string> | null, ledger
       field: "asset",
       value: "greybox",
       provenance: "default",
-      rule: "furniture-seats-not-read",
+      rule: unread,
     });
   }
   // Handed at THIS piece's size (its own width and depth: the plan box turned back), so a bicycle

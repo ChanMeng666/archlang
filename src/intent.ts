@@ -23,6 +23,7 @@
  * returned as violations/diagnostics, never thrown.
  */
 
+import { pieceMid } from "./outline-reads.js";
 import { closedGroundNote } from "../site-shared/closed-ground-note.js";
 import { resolvePlan, resolveAllUnmemoised } from "./resolve-full.js";
 import { diag as catalogDiag } from "./diag.js";
@@ -81,7 +82,6 @@ import { BUILTIN_REGISTRY, createRegistry, type Registry } from "./registry.js";
 import { lex } from "./lexer.js";
 import { NULL_WORLD, type World } from "./world.js";
 import { DEFAULT_TOL, pointInRoomBox, roomBox } from "./analyze/rooms.js";
-import { rectOf } from "./analyze/size-rect.js";
 import { memoRoomNetAreaMm2, roomKey, storeyNetAreaBands, withNetAreaBudget } from "./analyze/net-area-memo.js";
 import { outlineRoomTotal, roomUnion } from "./analyze/room-union.js";
 import { ringArcVertexCount, ringOfCircle, ringOfEdges, roomAreaMm2, roomExtent } from "./geometry/room-ring.js";
@@ -1387,8 +1387,7 @@ function piecesOfStorey(ir: ResolvedPlan): { family: string; room: string | null
     .filter((e): e is RFurniture => e.kind === "furniture")
     .map((f) => {
       if (f.room !== undefined && ids.has(f.room)) return { family: familyOf(f.category), room: f.room };
-      const b = rectOf(f);
-      const c = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+      const c = pieceMid(f);
       return { family: familyOf(f.category), room: boxes.find(([, box]) => pointInRoomBox(c, box))?.[0] ?? null };
     });
 }

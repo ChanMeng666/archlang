@@ -553,6 +553,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `opening-relation.ts` | Openings by relation (ADR 0028 §5): where a `door\|window\|opening` stands when its position is written against the rooms rather than against a wall. | charges the step meter |
 | `opening-schedule.ts` | **`schedule openings`** — the door and window TAGS drawn beside each opening, and the rows of the DOOR & WINDOW SCHEDULE table the sheet carries (`sheet-tables.ts` lays the table out and lowers it; this module derives what it says and… | charges the step meter |
 | `optional-import.ts` | Load the optional packages, which may not be installed. | none |
+| `outline-reads.ts` | What a furniture outline (`furniture <kind> polygon …`) covers, for the checks that read a rectangle as its own box. Apart from `furniture-relation.ts`: no drawing reads this. | none |
 | `pair-openings.ts` | Doors, windows and cased openings with no written id, paired by the place they stand (RM9.509), for `impact` and `diffPlans` alike (RM9.575). What only an order pairs is marked `by_number`. The step meter pays for comparing the openings… | charges the step meter |
 | `parser.ts` | Recursive-descent parser: tokens -> PlanNode. Registry-driven element dispatch. | none |
 | `pdf-path.ts` | A build entry, not a package export (backlog U.18), the playground's sixth (after `src/compile-path.ts`, `src/describe-path.ts`, `src/first-use-path.ts`, `src/actions-path.ts` and `src/lint-path.ts`): the vector PDF exporter, which the… | none |
@@ -956,7 +957,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `room-ring.ts` | The room-ring seam: what a room's FLOOR is, read through one place (card ARC2-seam). | none |
 | `slab-area.ts` | Exact areas and boundary intervals of straight-edged regions, by vertical slabs (the clear-height fact, `src/analyze/headroom.ts`, card RM9.73). | none |
 | `slab-intervals.ts` | Boundary intervals of straight-edged regions, shared by stair and lift checks and slab areas. Group zero is the subject. Other groups cut their union out of it, by winding number. The caller pays before each sweep. Keep clipping and area… | none |
-| `swing-overlap.ts` | Door swings against rectangles, for lint, furnishing and repair. Leaf pairs are also used by compiler fixes, so they live in swing-pair. | none |
+| `swing-overlap.ts` | Door swings against rectangles, for lint, furnishing and repair. Leaf pairs are also used by compiler fixes, so they live in swing-pair. Callers reserve the polygon sweep's edge reads before measuring it. | none |
 | `swing-pair.ts` | Leaf against leaf. The compiler checks shared latches when suggesting an off-wall fix. Rectangle clearance belongs to the separate swing-overlap module used by lint and repair. | none |
 | `union.ts` | Boolean of axis-aligned rectangles (union, and difference of "holes") → boundary loops. | none |
 | `wall-by-face.ts` | Turn snapped survey runs into centrelines, in one resolution group's own frame. No host, cap, source or evaluator state. A caller prepays FACE_RUN_STEPS per run: two point reads, offsets, records, map keys/lookups/inserts and at most one… | none |
@@ -1026,6 +1027,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `measure.ts` | The measured half of an advisory placement warning: **required, available, shortfall**. | none |
 | `missed-doors.ts` | The hints that name a door or opening a room has already, whose point joins it to nothing across a thick wall (card RM9.141). Shared by `W_ROOM_DISCONNECTED` (its only one) and `W_ROOM_UNREACHABLE` (it has another, to a room that is cut… | none |
 | `open-run-codes.ts` | The warnings that say how a person gets from room to room, or that two rooms are parted: each reads what demolished walls leave open (`openRunsRead`, `src/analyze/demolished-runs.ts`). On a storey where those were too many to read within… | none |
+| `outline-steps.ts` | The work the lint rules spend on furniture outlines, one allowance a storey, and the reads it pays for. | none |
 | `outside-rooms.ts` | The rooms outside a ring, for `src/lint/ring-by-roof.ts`. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `overprint-ref.ts` | Which text a `W_ANNOTATION_OVERLAP` warning reports, and what it is printed over (card AL6), kept BESIDE the diagnostic in a `WeakMap`, never on it, as the ruleset reference is (`rule-ref.ts`, RM1.6b): `lint()` returns the same objects… | none |
 | `pair-steps.ts` | The step counts only the pair rules and their fixes read. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |

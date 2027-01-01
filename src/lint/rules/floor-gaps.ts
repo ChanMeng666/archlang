@@ -23,6 +23,8 @@ import { voidPieces } from "../../elements/void.js";
 import { withStorey } from "../element-phrases.js";
 import { mm } from "../measure.js";
 import { pieceName } from "../../element-name.js";
+import { clippedFootprintBounds } from "../../furniture-relation.js";
+import { pairAllowance } from "../storey-allowance.js";
 
 /** One rectangle of floor no piece stands on, and the element it belongs to. */
 export interface FloorGap {
@@ -73,11 +75,15 @@ export const furnitureOnVoid: LintRule = {
     // Measure each whole gap once however many pieces stand on it.
     const ownerOf = gapOwners(ctx.rooms, ctx.roomRects, ctx.building.planSteps);
     const roomOf = new Map<FloorGap["of"], (typeof ctx.rooms)[number] | undefined>();
-    for (const piece of ctx.furniture) {
+    const pairs = pairAllowance(ctx.building.planSteps);
+    pieces: for (const piece of ctx.furniture) {
       const foot = rectOf(piece);
       const seen = new Set<FloorGap["of"]>();
       for (const g of gaps) {
         if (seen.has(g.of) || !rectsOverlap(foot, g.rect)) continue;
+        if (piece.poly && !pairs.take(8 * piece.poly.length)) break pieces;
+        const hit = piece.poly ? clippedFootprintBounds(piece.poly, g.rect) : foot;
+        if (!hit || !rectsOverlap(hit, g.rect)) continue;
         seen.add(g.of);
         const r = g.rect;
         const centre = { x: r.x + r.w / 2, y: r.y + r.h / 2 };
@@ -107,7 +113,7 @@ export const furnitureOnVoid: LintRule = {
             : `x ${mm(r.x)}–${mm(r.x + r.w)}, y ${mm(r.y)}–${mm(r.y + r.h)}`;
         const where = withStorey(room ? `in ${ctx.nameOf(room)}` : ctx.placeAt(centre), ctx);
         const what = WHAT[g.of.kind];
-        const { ox, oy } = rectOverlapAmounts(foot, r);
+        const { ox, oy } = rectOverlapAmounts(hit, r);
         out.push({
           severity: "warning",
           code: "W_FURNITURE_ON_VOID",
@@ -119,6 +125,7 @@ export const furnitureOnVoid: LintRule = {
         });
       }
     }
+    for (const stop of pairs.refused) ctx.skip(stop === "budget" ? "furniture-budget" : stop);
     return out;
   },
 };

@@ -687,6 +687,8 @@ export interface ROpening extends RBase {
   _head?: number;
 }
 export interface RFurniture extends RBase {
+  /** The actual footprint for a polygon placement. Its extent is stored in at/size. */
+  poly?: Point[];
   kind: "furniture";
   category: string;
   at: Point;

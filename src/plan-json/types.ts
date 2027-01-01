@@ -296,6 +296,8 @@ export interface OpeningJson extends InstanceMark {
  * payload that gives `against_wall` without `rotate` is read exactly as before.
  */
 export interface FurnitureJson extends InstanceMark {
+  /** An implicitly closed footprint in place of a rectangular placement. */
+  polygon?: PointJson[];
   category: string;
   id?: string;
   room?: string;

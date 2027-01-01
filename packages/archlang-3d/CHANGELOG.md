@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added
+
+- A furniture piece drawn as an outline (`furniture <kind> polygon …`) is shown as a plain block the
+  size of the box around the outline, and the assumptions list says so
+  (`furniture-polygon-as-bounding-block`).
+
 ### Changed
 
 - The places come from the core's new `symbolSeating`. Beside a core without it, these nine kinds stand as grey boxes

@@ -7,10 +7,10 @@
  * an unclassified room shows, not a guess in these rules). None reads `site` or any other storey.
  */
 
+import { pieceMid } from "../../outline-reads.js";
 import { an } from "../../article.js";
 import { firstFloor, openingReach } from "../../analyze/connectors.js";
 import { pointInRoomBox, pointOnRoomEdge, roomRing } from "../../analyze.js";
-import { rectOf } from "../../analyze/size-rect.js";
 import { isBedroom, roomUses } from "../../analyze/room-uses.js";
 import { chargeFloorProbes, roomsOfWindow } from "../../analyze/connector-facts.js";
 import { mainRoom } from "../../analyze/frontage.js";
@@ -393,10 +393,7 @@ const spoken = (category: string): string => category.replace(/_/g, " ");
 /** The pieces whose footprint centre is on the room's floor, read off its shape. */
 function heldIn(ctx: LintContext, r: RRoom): RFurniture[] {
   const rect = ctx.roomRects.get(r.id)!;
-  return ctx.furniture.filter((f) => {
-    const fr = rectOf(f);
-    return pointInRoomBox({ x: fr.x + fr.w / 2, y: fr.y + fr.h / 2 }, rect);
-  });
+  return ctx.furniture.filter((f) => pointInRoomBox(pieceMid(f), rect));
 }
 
 /** Does one of `held` do an item's job (its own family, the one the catalogue says it serves, or a

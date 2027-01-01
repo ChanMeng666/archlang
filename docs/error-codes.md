@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**209 errors** · **148 warnings**
+**210 errors** · **148 warnings**
 
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
@@ -65,6 +65,7 @@ Errors can never be expected.
 | [`E_FURN_AGAINST_DEMOLISHED_WALL`](#e_furn_against_demolished_wall) | error | A piece of furniture backs onto a wall marked `status demolish`. |
 | [`E_FURN_CLEAR`](#e_furn_clear) | error | Invalid furniture `clear` clause. |
 | [`E_FURN_FLUSH`](#e_furn_flush) | error | `flush` on a placement that touches no edge. |
+| [`E_FURN_POLYGON`](#e_furn_polygon) | error | Furniture needs a simple polygon footprint with positive area. |
 | [`E_FURN_ROOM`](#e_furn_room) | error | Furniture placed `in` an unknown room. |
 | [`E_FURN_ROTATE`](#e_furn_rotate) | error | Furniture rotation must be a quarter-turn. |
 | [`E_FURN_SIZE`](#e_furn_size) | error | Furniture needs a positive size: written, or its kind's catalogued footprint. |
@@ -1201,6 +1202,24 @@ furniture wardrobe at (0,0) size 1800x600 clear front 600   # fixed: a positive 
 
 ```arch static
 furniture wc in bath centered flush size 400x700   # error: centred, so nothing to be flush with
+```
+
+## E_FURN_POLYGON
+
+*error* — Furniture needs a simple polygon footprint with positive area.
+
+**Cause.** The snapped vertices are collinear, collapse to fewer than three effective vertices, or form a self-intersection.
+
+**Fix.** List at least three non-collinear vertices in perimeter order and use a finer grid if points snap together.
+
+```arch static
+furniture island polygon (0,0) (1000,0) (2000,0)
+```
+
+**Fixed.**
+
+```arch static
+furniture island polygon (0,0) (1000,0) (1000,1000)
 ```
 
 ## E_FURN_ROOM

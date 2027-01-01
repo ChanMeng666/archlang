@@ -16,8 +16,8 @@ suite("finish law 2 — never worse: no error and no new diagnostic code", () =>
         const before = codes(src);
         const gained = [...codes(r.source)].filter(([c, n]) => n > (before.get(c) ?? 0)).map(([c]) => c);
         expect(gained, `finish${reissue ? " --reissue" : ""} added diagnostics to ${name}`).toEqual([]);
-        const was = sourceConflicts(src, { world }).conflicts;
-        const now = [...sourceConflicts(r.source, { world }).conflicts.keys()].filter((k) => !was.has(k));
+        const was = sourceConflicts(src, { world })!.conflicts;
+        const now = [...sourceConflicts(r.source, { world })!.conflicts.keys()].filter((k) => !was.has(k));
         expect(now).toEqual([]);
         expect(r.unresolved.map((u) => u.reason).join("\n")).not.toContain("rolled back");
       }

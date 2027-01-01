@@ -51,6 +51,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `lint(source, { ruleset })` reports `E_RULESET_VALUE` when `minRoomAreaByUseM2`, `minRoomShortSideByUseMm`,
   `minPathClearWidthByUseMm` or `frontClearanceByCategoryMm` is not a plain object, such as a number, an
   array, a `Map` or `null`. The three older tables used to ignore one or read an array's positions as uses.
+- Draw a furniture footprint with `furniture <kind> polygon (x,y) …`. The outline is used for
+  collision, clearance and walking checks. It appears in `describe()` and round-trips through
+  Plan JSON. The 3D preview shows a plain block and records the approximation (#2783).
+  Lint reads the outline for overlaps, walls, columns, door swings, doorways, exits, stairs, voids, windows, `clear`
+  zones, walking routes, the worktop beside a hob, the table a seat faces and the room a piece is in. A piece drawn this way
+  has no front, back or sides, so the checks that need one of its own leave it out. A U-shaped worktop
+  in front of a sink, basin or WC can still be reported by `W_FURN_CLEARANCE` when the middle is clear.
+  `transform --scale` scales the outline with the plan.
+  `repair` does not move such a piece. Where lint flags one for an overlap, a wall, a doorway, a door swing, a stair or the
+  wrong room, `unresolved` names it.
 
 ### Changed
 

@@ -22,7 +22,7 @@ The one-line grammar lives in the
 
 A piece is positioned **absolutely** by its top-left corner, **snapped against a
 wall** so its back sits on the wall face, or **anchored inside a room**'s box. The two
-non-absolute modes derive the piece's rotation for you. In any mode, the depth of
+non-absolute modes derive the piece's rotation for you. For rectangular placements, the depth of
 a `clear` zone can be followed by `allow <kind>` on the same line. Every zone but `clear front`
 accepts `within <mm>` after the kind.
 
@@ -121,6 +121,36 @@ furniture wc in r_bath anchor bottom flush size 400x700
   square 600 × 600 counter in the same corner has two — so nothing is derived and
   [`W_FIXTURE_BACK_TO_ROOM`](error-codes.md) asks you to pick. An explicit `rotate`
   always wins.
+
+## Polygonal footprints
+
+List the vertices in perimeter order. The last vertex joins back to the first. Coordinates
+accept the same expressions and variables as `at (x,y)`.
+
+```arch
+plan "Island" {
+  furniture island id=kitchen_island polygon
+    (0,483) (0,0) (2007,0) (2007,1422) (940,1422)
+}
+```
+
+The plan draws a filled footprint and uses it as an obstacle in furniture overlap,
+clearance, and walking checks. A polygon draws without built-in fittings, so use four
+corners to draw a rectangular island without a sink or hob. A polygon can take an
+optional `label` and `in <room>`. Set orientation and placement in the vertices.
+
+Lint reads the shape you drew, so a doorway, a window or a `clear` zone in the empty corner of an L is clear.
+A piece drawn this way has no front, back or sides. The checks that need one leave it out: the space in front of
+a fixture, a fixture's back to the room, the sides of a WC, the worktop beside a hob, and the way a seat faces.
+`in <room>` allows it the same 100 mm past the room's edge as a rectangle. A U-shaped worktop in front of a sink, basin or
+WC can still be reported by `W_FURN_CLEARANCE` when the middle is clear.
+
+`archlang transform --scale` scales the points with the plan; a `size` stays as written.
+
+`archlang repair` does not move a piece drawn by its outline. Where lint flags one for an overlap, a wall, a doorway, a door
+swing, a stair or the wrong room, `unresolved` names the piece: rewrite the points of its `polygon`. A plan with more
+outline comparisons than `repair` has steps for is returned unchanged, and `unresolved` says so.
+
 
 ## Relations: `facing`, `against <room>.<edge>`, `clear`
 

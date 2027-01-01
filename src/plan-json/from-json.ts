@@ -1137,10 +1137,37 @@ function validateFurniture(f: unknown, path: string, val: Validator, inComponent
   if (reflectedFlattened) reqWord(f.id, `${path}/id`, "a fixture id", val, true);
   else declId(f.id, `${path}/id`, "a fixture id", val);
   reqWord(f.room, `${path}/room`, "a room id", val);
-  reqWord(f.against_wall, `${path}/against_wall`, "a wall id or category", val);
-  reqWord(f.facing, `${path}/facing`, "a facing target", val);
   // Printed with `q`, which iterates it: a number threw `TypeError: s is not iterable` (defect 1).
   if (f.label !== undefined && !isStr(f.label)) val.err(`${path}/label`, "expected a string");
+  if (f.polygon !== undefined) {
+    if (!Array.isArray(f.polygon) || f.polygon.length < 3) val.err(`${path}/polygon`, "expected at least three points");
+    else validatePolygon(f, f.polygon, path, val);
+    for (const key of [
+      "rotate",
+      "facing",
+      "mirror",
+      "centered",
+      "anchor",
+      "inset",
+      "flush",
+      "against_wall",
+      "against_edge",
+      "segment",
+      "segment_select",
+      "offset",
+      "side",
+      "clear_front",
+      "clear_sides",
+      "clear_left",
+      "clear_right",
+      "clear_corners",
+      "clear_allow",
+    ])
+      if (f[key] !== undefined) val.err(`${path}/${key}`, "cannot be combined with a furniture polygon");
+    return;
+  }
+  reqWord(f.against_wall, `${path}/against_wall`, "a wall id or category", val);
+  reqWord(f.facing, `${path}/facing`, "a facing target", val);
   for (const k of ["width", "height", "segment", "offset", "inset"] as const) optNum(f[k], `${path}/${k}`, val);
   for (const k of ["width", "height"] as const) nonNegative(f[k], `${path}/${k}`, val);
   if (isNum(f.width) && f.width >= 0 && f.height === undefined) val.ignore(`${path}/width`, "width");

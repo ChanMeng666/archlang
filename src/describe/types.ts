@@ -402,6 +402,8 @@ export interface HeightFacts {
 }
 
 export interface FurnitureSummary {
+  /** The resolved vertices of a polygonal footprint in plan coordinates. */
+  polygon?: Point[];
   id: string;
   category: string;
   label?: string;

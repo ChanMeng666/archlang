@@ -15,7 +15,15 @@
 import type { Point } from "../ast.js";
 import { type Arc, arcAngleOffset, arcLength, type JambForm, jambHalf } from "./arc.js";
 import { lineCircleParams, lineLineParams } from "./intersect.js";
-import { polygonEdges, rectRing, VERTEX_EPS } from "./polygon.js";
+import {
+  clipHalfPlane,
+  polygonArea,
+  polygonBounds,
+  polygonEdges,
+  pointInPolygon,
+  rectRing,
+  VERTEX_EPS,
+} from "./polygon.js";
 import { arcBandIntrusion } from "./arc-band.js";
 import { arcOpeningVoid } from "./arc-opening.js";
 import type { Vec, WallSegment } from "../geometry.js";
@@ -157,6 +165,126 @@ export function wallIntrusionDepth(fr: BBox, s: WallSegment, openings: Cut[], pa
     voids.push([along - o.width / 2, along + o.width / 2]);
   }
   return solidRemains(lo, hi, voids, pay) ? band : 0;
+}
+
+/** Intrusion of an explicit footprint into a wall. A box rejection avoids clipping distant pieces. */
+export function polygonWallIntrusionDepth(
+  poly: readonly Point[],
+  box: BBox,
+  s: WallSegment,
+  openings: Cut[],
+  pay: Pay,
+): number {
+  const broad = wallIntrusionDepth(box, s, openings, pay);
+  if (broad <= 0) return 0;
+  if (s.arc) return polygonArcDepth(poly, s.arc, s.thickness, openings, pay);
+  const f = segmentFrame(s)!;
+  const dot = (p: Point, axis: Vec): number => p.x * axis.x + p.y * axis.y;
+  const half = s.thickness / 2;
+  pay(poly.length + openings.length);
+  const footprint = poly.map((p) => ({ x: dot(p, f.d), y: dot(p, f.n) - f.c }));
+  const extent = polygonBounds(footprint);
+  const lo = Math.max(f.lo, extent.x);
+  const hi = Math.min(f.hi, extent.x + extent.w);
+  const intervals = openings.flatMap((o): Array<[number, number]> => {
+    if (Math.abs(dot(o.at, f.n) - f.c) > half + 1) return [];
+    const at = dot(o.at, f.d);
+    return [[Math.max(lo, at - o.width / 2), Math.min(hi, at + o.width / 2)]];
+  });
+  pay(intervals.length * (1 + Math.ceil(Math.log2(intervals.length + 1))));
+  intervals.sort(([a], [b]) => a - b);
+  const depth = (start: number, end: number): number => {
+    if (end - start <= 1) return 0;
+    pay(4 * poly.length);
+    let hit = clipHalfPlane(footprint, (p) => p.x - start);
+    hit = clipHalfPlane(hit, (p) => end - p.x);
+    hit = clipHalfPlane(hit, (p) => p.y + half);
+    hit = clipHalfPlane(hit, (p) => half - p.y);
+    const bounds = polygonBounds(hit);
+    return bounds.w > 1 && polygonArea(hit) > VERTEX_EPS ? bounds.h : 0;
+  };
+  let deepest = 0;
+  let from = lo;
+  for (const [a, b] of intervals) {
+    if (a >= b) continue;
+    deepest = Math.max(deepest, depth(from, a));
+    from = Math.max(from, b);
+  }
+  return Math.max(deepest, depth(from, hi));
+}
+
+/** Sample radial sections between vertex and wall-face events, where the ordering of edges is fixed. */
+function polygonArcDepth(poly: readonly Point[], arc: Arc, thickness: number, openings: Cut[], pay: Pay): number {
+  const { spans, inner, outer, length, station, radius } = arcIntrusionDepth(arc, thickness, openings, pay);
+  const { center, r } = arc;
+  pay(poly.length * (6 + spans.length));
+  const edges = polygonEdges(poly);
+  const stops = [0, length, ...spans.map((s) => s.end)];
+  for (const [a, b] of edges) {
+    const dir = sub(b, a);
+    stops.push(station(a));
+    // Both perpendiculars are possible extrema of an edge's distance along a ray.
+    stops.push(station(add(center, normal(dir))), station(sub(center, normal(dir))));
+    for (const face of [inner, outer]) {
+      for (const t of lineCircleParams(a, dir, center, face))
+        if (t > 0 && t < 1) stops.push(station(add(a, mul(dir, t))));
+    }
+    for (const { limit } of spans) {
+      if (typeof limit === "number") continue;
+      const t = lineLineParams(a, dir, limit.base, limit.dir)?.s;
+      if (t !== undefined && t > 0 && t < 1) stops.push(station(add(a, mul(dir, t))));
+    }
+  }
+  pay(stops.length * (1 + Math.ceil(Math.log2(stops.length))));
+  stops.sort((a, b) => a - b);
+  let deepest = 0;
+  let j = 0;
+  const startsInside = pointInPolygon(center.x, center.y, poly);
+  let run = 0;
+  let depth = 0;
+  for (let i = 1; i < stops.length; i++) {
+    const a = stops[i - 1]!;
+    const b = stops[i]!;
+    if (a >= length) break;
+    if (b <= a) continue;
+    while (a >= spans[j]!.end) j++;
+    const limit = spans[j]!.limit;
+    const mid = (a + b) / 2;
+    pay(poly.length * (4 + Math.ceil(Math.log2(poly.length + 1))));
+    const ray = (u: number): Vec => {
+      const angle = arc.start + (Math.sign(arc.sweep) * u) / r;
+      return { x: Math.cos(angle), y: Math.sin(angle) };
+    };
+    const dir = ray(mid);
+    const hits = edges
+      .flatMap(([p, q]) => {
+        const d = sub(q, p);
+        const hit = lineLineParams(center, dir, p, d);
+        return hit && hit.s > 0 && hit.u >= 0 && hit.u < 1 ? [{ p, d, along: hit.s }] : [];
+      })
+      .sort((p, q) => p.along - q.along);
+    let spanDepth = 0;
+    for (let k = startsInside ? -1 : 0; k + 1 < hits.length; k += 2) {
+      const enter = hits[k];
+      const exit = hits[k + 1]!;
+      if (Math.min(outer, exit.along) <= Math.max(inner, radius(mid, limit), enter?.along ?? 0)) continue;
+      for (const u of [a, mid, b]) {
+        const direction = ray(u);
+        const near = enter ? (lineLineParams(center, direction, enter.p, enter.d)?.s ?? enter.along) : 0;
+        const far = lineLineParams(center, direction, exit.p, exit.d)?.s ?? exit.along;
+        spanDepth = Math.max(spanDepth, Math.min(outer, far) - Math.max(inner, radius(u, limit), near));
+      }
+    }
+    if (spanDepth > VERTEX_EPS) {
+      run += b - a;
+      depth = Math.max(depth, spanDepth);
+      if (run > 1) deepest = Math.max(deepest, depth);
+    } else {
+      run = 0;
+      depth = 0;
+    }
+  }
+  return deepest;
 }
 
 type Limit = number | { base: Point; dir: Vec; u: number; half: number };

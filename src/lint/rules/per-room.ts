@@ -10,11 +10,11 @@
  * are off, ask for no access graph and file no skip, so default `lint()` is byte-identical.
  */
 
+import { pieceMid } from "../../outline-reads.js";
 import { an } from "../../article.js";
 import { onPerimeter, openingContact } from "../../analyze/connector-facts.js";
 import { EXTERIOR_NODE, pointInRoomBox, roomAreaMm2 } from "../../analyze.js";
 import { largestPerimeterGapEdges, type PerimeterSegment } from "../../analyze/edge-cover.js";
-import { rectOf } from "../../analyze/size-rect.js";
 import { isBedroom, isKitchen, isWetRoom, roomUses } from "../../analyze/room-uses.js";
 import { isCirculation, isGarage } from "../../analyze/room-kind-checks.js";
 import {
@@ -140,10 +140,7 @@ export function lacksZoneFixture(ctx: LintContext, r: RRoom): boolean {
   const rect = ctx.roomRects.get(r.id)!;
   const want = isWet ? WET_FIX : KITCHEN_FIX;
   return !ctx.furniture.some((f) => {
-    const fr = rectOf(f);
-    const cx = fr.x + fr.w / 2;
-    const cy = fr.y + fr.h / 2;
-    return want.has(f.category) && pointInRoomBox({ x: cx, y: cy }, rect);
+    return want.has(f.category) && pointInRoomBox(pieceMid(f), rect);
   });
 }
 
@@ -176,8 +173,7 @@ const PARKED_CATEGORIES: ReadonlySet<string> = new Set(["car"]);
 /** The parked cars in a garage: `car` fixtures whose centre lies in the room's rectangle. */
 function parkedCars(ctx: LintContext, rect: { x: number; y: number; w: number; h: number }): number {
   return ctx.furniture.filter((f) => {
-    const fr = rectOf(f);
-    return PARKED_CATEGORIES.has(f.category) && pointInRoomBox({ x: fr.x + fr.w / 2, y: fr.y + fr.h / 2 }, rect);
+    return PARKED_CATEGORIES.has(f.category) && pointInRoomBox(pieceMid(f), rect);
   }).length;
 }
 
@@ -304,8 +300,7 @@ export function bedroomBeds(ctx: LintContext, r: RRoom): BedReading {
   const rect = ctx.roomRects.get(r.id)!;
   const beds = ctx.furniture.filter((f) => {
     if (!BED_CATEGORIES.has(f.category)) return false;
-    const fr = rectOf(f);
-    return pointInRoomBox({ x: fr.x + fr.w / 2, y: fr.y + fr.h / 2 }, rect);
+    return pointInRoomBox(pieceMid(f), rect);
   });
   if (beds.length === 0) return "no-bed";
   if (beds.length >= 2) return "double";

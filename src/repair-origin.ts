@@ -32,6 +32,7 @@ export const tidy = (v: number): number => Math.round(v * 1e6) / 1e6;
 /** One origin's reading of the plan. `rect` and the others hand back a moved copy, or, on the plan
  *  itself, the very object given. */
 export interface OriginView {
+  point(p: Point): Point;
   rect(b: BBox): BBox;
   walls(ws: RWall[]): RWall[];
   room(r: RRoom): RRoom;
@@ -43,6 +44,7 @@ export interface OriginView {
 }
 
 const PLAN_VIEW: OriginView = {
+  point: (p) => p,
   rect: (b) => b,
   walls: (ws) => ws,
   room: (r) => r,
@@ -67,6 +69,7 @@ export function viewFrom(origin: Point | undefined): OriginView {
   // The storey's walls are asked for once per piece and pass: the last list is kept.
   let last: { from: RWall[]; to: RWall[] } | undefined;
   return {
+    point: pt,
     rect,
     walls(ws) {
       if (last?.from !== ws) last = { from: ws, to: ws.map(wall) };

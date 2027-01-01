@@ -31,6 +31,7 @@ import { roomsByConnector } from "../analyze/room-index.js";
 import type { StoreyLight } from "../analyze/storey-light.js";
 import { DEFAULT_TOL, roomBox, type RoomBox } from "../analyze/rooms.js";
 import { isCirculation, isOpenAirForDaylight } from "../analyze/room-kind-checks.js";
+import { pieceMid } from "../outline-reads.js";
 import { DOOR_HEAD, WINDOW_HEAD, WINDOW_SILL } from "../datum.js";
 import type { Point, UseKind } from "../ast.js";
 import type { LevelSummary, SceneSummary } from "../describe.js";
@@ -814,17 +815,24 @@ const R6: TasteCriterionDef = {
   id: "R6",
   weight: 1,
   // the dwelling reading (V) + names (V) + uses (V) + the elements (E) + the rings (Σ ring
-  // vertices) + per piece: one unit, plus a containment test over every ring when the piece names
-  // no room.
+  // vertices) + per piece: one unit, plus its outline's points and a containment test over every ring
+  // when the piece names no room.
   cost: (storeys) =>
     storeys.reduce((n, s) => {
       const rooms = irRoomsOf(s);
       const verts = rooms.reduce((k, r) => k + ringSize(r), 0);
       const pieces = s.ir.elements.filter((e): e is RFurniture => e.kind === "furniture");
       // Only a judged piece that names no room is looked up in the rings.
-      const lookups = pieces.filter((f) => f.room === undefined && r6Judges(f.category)).length;
+      const looked = pieces.filter((f) => f.room === undefined && r6Judges(f.category));
+      const points = looked.reduce((k, f) => k + (f.poly?.length ?? 0), 0);
       return (
-        n + 3 * s.summary.rooms.length + s.ir.elements.length + verts + pieces.length + lookups * (rooms.length + verts)
+        n +
+        3 * s.summary.rooms.length +
+        s.ir.elements.length +
+        verts +
+        pieces.length +
+        points +
+        looked.length * (rooms.length + verts)
       );
     }, 1),
   judge(storeys, _profile, work) {
@@ -849,8 +857,13 @@ const R6: TasteCriterionDef = {
         const zones = r6Zones(f.category);
         let room = f.room;
         if (room === undefined) {
-          // The footprint's centre, doubled so it stays on the lattice; the rings are doubled too.
-          const c = { x: 2n * lattice(f.at.x) + lattice(f.size.w), y: 2n * lattice(f.at.y) + lattice(f.size.h) };
+          // The footprint's centre, doubled so it stays on the lattice; the rings are doubled too. An outline's
+          // middle is a point inside it, which its box's centre need not be.
+          if (f.poly) work.n += f.poly.length;
+          const mid = pieceMid(f);
+          const c = f.poly
+            ? { x: 2n * lattice(mid.x), y: 2n * lattice(mid.y) }
+            : { x: 2n * lattice(f.at.x) + lattice(f.size.w), y: 2n * lattice(f.at.y) + lattice(f.size.h) };
           for (const r of rings) {
             work.n += 1 + r.ring.length;
             if (
