@@ -2021,7 +2021,9 @@ function buildChanges(
   }
 
   const nameOfId = (id: string): string => B.name.get(id) ?? A.name.get(id) ?? id;
-  const isLetNode = (k: string): boolean => k.startsWith("let\u0000");
+  // A plugin can resolve an element whose id is no string: it is neither.
+  const isLetNode = (k: string): boolean => typeof k === "string" && k.startsWith("let\u0000");
+  const isAxisNode = (k: string): boolean => typeof k === "string" && k.startsWith("axis\u0000");
   const letBriefs = new Map<string, string>();
   /** Once per binding: every step of every row asks, and the text can be long. */
   const letBrief = (key: string): string => {
@@ -2037,18 +2039,18 @@ function buildChanges(
   /** A node changed in geometry or value (a relabel does not count). */
   const moves = (key: string): boolean => {
     if (isLetNode(key)) return true; // only a changed binding is ever a node
-    if (key.startsWith("axis\u0000")) return axisChanged(key.slice(5));
+    if (isAxisNode(key)) return axisChanged(key.slice(5));
     const n = nodes.get(key);
     return n !== undefined && n.change !== "relabeled";
   };
   const brief = (key: string): string => {
     if (isLetNode(key)) return letBrief(key);
-    if (key.startsWith("axis\u0000")) return "moved";
+    if (isAxisNode(key)) return "moved";
     return nodes.get(key)!.brief;
   };
   const display = (key: string): string => {
     if (isLetNode(key)) return lets.of(key).name;
-    if (key.startsWith("axis\u0000")) return `axis ${key.slice(5)}`;
+    if (isAxisNode(key)) return `axis ${key.slice(5)}`;
     return nameOfId(key);
   };
   const unknownAfter = new Set(B.unknown.map((u) => u.id));
@@ -2061,7 +2063,7 @@ function buildChanges(
       for (const r of lets.reads(lets.of(key))) out.push({ via: "param", key: r.key });
       return out;
     }
-    if (key.startsWith("axis\u0000")) return out;
+    if (isAxisNode(key)) return out;
     // The before side's row only for an element the after side does not list as unknown (AF27):
     // an unknown element has no proven edge, so nothing it once read can hold it.
     const row = B.rows.get(key) ?? (unknownAfter.has(key) ? undefined : A.rows.get(key));
@@ -2107,7 +2109,7 @@ function buildChanges(
   };
   const editedMemo = new Map<string, boolean>();
   const edited = (key: string): boolean => {
-    if (isLetNode(key) || key.startsWith("axis\u0000")) return false;
+    if (isLetNode(key) || isAxisNode(key)) return false;
     const a = A.stmt.get(key);
     const b = B.stmt.get(key);
     if (a === undefined && b === undefined) return false;
@@ -2135,7 +2137,7 @@ function buildChanges(
       const p = lets.of(key);
       return lets.rewritten(p) || lets.reads(p).length === 0 ? "let" : undefined;
     }
-    if (key.startsWith("axis\u0000")) return "axis";
+    if (isAxisNode(key)) return "axis";
     return undefined;
   };
   const anyOmitted = omittedOn.before.size + omittedOn.after.size > 0;

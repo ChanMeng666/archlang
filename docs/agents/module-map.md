@@ -479,6 +479,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `frame.ts` | Instance frames — the rigid transform behind `place` (component v2). | none |
 | `furnish-table.ts` | The furnish table and the family reading of a held piece, shared by `src/furnish.ts` (the `finish` stage that writes the pieces) and the `W_ROOM_MISSING_DEFINING` lint rule (`src/lint/rules/room-contents.ts`, which reads the piece that… | none |
 | `furnish.ts` | The `furnish` stage of `finish()` — furniture by room use, in rooms that hold none (`docs/adr/0025-furnish-as-explicit-transform.md`). | none |
+| `furniture-corners.ts` | The corner between a piece's front and its side (ADR 0029 §4): the geometry behind `clear corners`. | none |
 | `furniture-facing.ts` | `facing <id>`'s quarter-turn and an opening's body on its host (ADR 0029): what resolving a furniture piece reads. Apart from `furniture-relation.ts` (card RM9.500), whose clear-zone measures only lint, `describe()` and the furnisher run… | none |
 | `furniture-relation.ts` | Furniture clear zones (ADR 0029 §4): the closed-form geometry behind `clear front\|sides\|left\|right <mm>`. | none |
 | `furniture-strips.ts` | The free strip between two pieces, for `lint()`. Apart because the playground's compiler and describe chunks take whole files (`src/compile-path.ts`, `src/describe-path.ts`), and neither reads this. | none |
@@ -555,6 +556,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `plan-json.ts` | Structured JSON I/O for ArchLang plans — the machine-native channel an LLM uses to author and read a floor plan without touching `.arch` syntax. | none |
 | `plan-keeps.ts` | The keeps of a source as measured, for {@link NextInput.keeps}: what `archlang validate` hands `nextDiagnostic`, for a caller that holds only the source (the MCP `validate` tool, PS4.10). | none |
 | `plan-units.ts` | Where a length changes unit. In: {@link planLen} takes a millimetre length into a plan's unit, on the unit's lattice; {@link planTol} and {@link planTol2} take a rounding allowance, unrounded. Out: {@link mmOf} and {@link mm2Of} take a… | none |
+| `plugin-input.ts` | What the library says of a plan whose plugin hands back a statement nothing can read (RM9.862). | none |
 | `plugin-shape-check.ts` | The resolved shape a plugin's result must have when it names a built-in kind (RM9.287, RM-D331). | none |
 | `plugin-shape.ts` | What the core itself asks of a plugin's resolved element: whether a `column` has the built-in's rectangle, and the value tests that reads. The full check of a plugin's result (`E_PLUGIN_SHAPE`) is `plugin-shape-check.ts`, which no drawing… | none |
 | `publish-fixes.ts` | The checks on a finished report, before an editor or API can publish the edits. The embed needs only the drawing and error messages, so these stay off its path. | none |
@@ -1000,7 +1002,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `coverage.ts` | The lint coverage report (plan-soundness PS2.13): which rule families ran on a plan, which were skipped and why, and which rooms no use-reading rule could judge. | none |
 | `defining.ts` | The pieces that define a room of each use, read from `FURNISH_TABLE` (the table `finish` furnishes from), and the checked statements that place them. Shared by `W_ROOM_MISSING_DEFINING` (which reports a furnished room lacking one) and… | none |
 | `door-nib.ts` | The tightest corner nib a door leaves: the test `W_DOOR_NEAR_CORNER` reports by, shared with `W_OPENING_AT_JUNCTION` and its move search. Apart from `src/corner-nib.ts`, whose `isCorner` the resolver reads too, because the playground's… | none |
-| `door-statements.ts` | Which `door` statements draw doors, and on which storeys (card RM9.552). Read by `lint()` only: kept out of `./storeys.ts`, which `src/compile-path.ts` reaches too, so the playground's first load does not carry it. | none |
+| `door-statements.ts` | Which `door` and `furniture` statements draw something, and on which storeys (card RM9.552). Read by `lint()` only: kept out of `./storeys.ts`, which `src/compile-path.ts` reaches too, so the playground's first load does not carry it. | none |
 | `doorway-move.ts` | The move `W_DOORWAY_BLOCKED` offers as a fix (card AF9): the door or cased opening moved along its own wall until its landing misses every piece. Lint-only, so it stays off the compiler path (the rules import it; no compile module does). | none |
 | `edge-names.ts` | How a rule names the leaves of an access edge. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `element-phrases.ts` | How a lint MESSAGE names a wall or a door, window or opening (PS2.29: a message never quotes an id). A wall is named by its kind and the line it runs on ("the exterior wall at y 0"), a connector by the rooms it joins ("the door between… | none |

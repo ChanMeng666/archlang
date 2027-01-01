@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The editor, rename and the dependency report hold what a plugin hands back to one check. A plugin
+  whose statement lacks its fields, whose `reads` carries a span that cannot be read, or whose
+  `resolve` throws no longer makes hover, completion, go to definition, signature help, a refactor
+  action or a rename throw. A name written in such a statement is not renamed. `impact()` reports a
+  plugin value that throws when it is compared as not compared, and accepts an element whose id is
+  not a string. A rename is refused when the plugin cannot resolve the renamed plan.
+- **Behaviour change.** A plugin whose `parse` throws, reads nothing of the source, or returns
+  something that is not a statement, is now the error `E_PARSE` ("Invalid plugin statement") at that
+  statement. `compile()`, `describe()` and the editor used to throw, or did not return when it read
+  nothing. So is a statement of a built-in kind without the fields of that kind, or of a kind
+  nobody registered, when the plan cannot be resolved with it: `compile()`, `describe()`, `lint()`
+  and `impact()` used to throw. The hint names a missing field of the statement, or quotes what the
+  plugin threw. For a value inside a field that is missing or cannot be read it may name the
+  statement alone.
 - **Behaviour change.** `lint` and design brief checks now use measured floor
   areas for rectangles, polygons, curved rooms and rooms found from walls.
   A room or total that rounds to a minimum or maximum can still miss it.
@@ -177,6 +191,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   1 mm" instead of "0 mm". The length it gives for extending the wall is rounded up to a whole
   millimetre, or to the plan's grid, and is measured from the end as written. For an opening placed
   with `on <wall> at`, the hint also says when its position has to change with the wall.
+- The report of `transform --scale` gives the move of every piece of furniture with no `id=`. It used to
+  list many of them as removed and added. It now lists at most 50 diagnostics each under `broke` and
+  `healed`, errors first, and counts the rest in `broke_omitted` and `healed_omitted`. The `impact`
+  command still lists them all.
+- **Behaviour change.** Text in the sheet tables no longer covers the value beside it or leaves the
+  frame. Surface, zone and opening cells are cut with `...` at the width their letters draw, so an
+  outdoor surface named with 15 capital `W` is cut before KIND. A room name can still run into the empty
+  half of the AREA column, and is cut there. Notes in wide letters wrap sooner, and ten notes or more
+  keep their numbers inside the frame. The opening schedule's WIDTH column widens for a figure such
+  as `1001.05`, the legend widens for a long `floor` word or zone name, and
+  NOTES widens for a long caption. A zone name past 40 characters is cut in the legend.
+  A width that rounds to `0` prints `<0.01`.
+- **Behaviour change.** The scale bar and the title block are drawn whole and apart. At `scale 1:1`
+  the 500 mm bar ran off the sheet; it is now as short as 0.02 m. Where the two overlapped, on a
+  narrow or tall drawing, they stand at the sheet's margins, or side by side on a wider page when
+  the plan has no `paper`. `--combine-levels` can then choose fewer columns for a very tall plan.
+- **Behaviour change.** `W_TITLE_OVERFLOW` also reports a storey name from `level`, a value in wide
+  letters that leaves the title block's frame, the `not_to_scale` words, and on every storey a LEVEL
+  caption from `sheet text` that meets the storey's name.
+- A north arrow pointing sideways no longer runs through its own word from `sheet text`, and the
+  arrow and its word from `sheet text` stay on the page at every bearing.
 
 ### Added
 
@@ -222,6 +257,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   keeps the line of the last finished one until another walk starts. Screen readers hear the same
   states, and Stop, Esc and the movement keys report alike. Editing the drawing clears both records. An
   arrival does not check clear widths or accessibility.
+- `windowFloorSide(elements)` gives readers of a resolved storey the plan's inside
+  choice for each window, including curved rooms and voids.
+- The missing-window hint for a living room, dining room or kitchen can now name
+  the thin exterior wall of a deep bay that opens into the room. A partition
+  across the mouth rules out that bay even when its ends are close to the room.
+- Ask for the corner between a bed's foot and its side with `clear corners`, for example
+  `clear front 750 clear sides 750 clear corners`. It keeps free the rectangle where the front meets each side you
+  wrote, takes no depth of its own, and needs `clear front` and a side. A short corner is `W_FURN_CLEAR_SIDES`,
+  with the shortest move that clears it and the direction. `clear corners allow bench` lets that kind of piece stand there. `describe --json` reports each corner in
+  `furniture[].clear.corners`, and Plan JSON carries `clear_corners` and `clear_allow.corners`. Plans without it are unchanged.
+- Completion after a furniture `clear` offers the zones the statement has not written yet.
 - At a change of thickness between two measured walls, a sloping wall paired
   with the thicker end now keeps its mitre without leaving a notch in the
   shared face. A return from (5000.2,360) to (6000,3000) beside the step

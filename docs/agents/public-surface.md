@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 821 exports (270 values, 551 types), 485 flagged (63 values).
+Totals: 823 exports (271 values, 552 types), 485 flagged (63 values).
 
 ## `src/algebra/d4.ts`
 
@@ -459,6 +459,7 @@ Totals: 821 exports (270 values, 551 types), 485 flagged (63 values).
 | `AxesSummary` | type | none |
 | `AxisSummary` | type | none |
 | `ClearFact` | type | none |
+| `CornerFact` | type | none |
 | `DoorSummary` | type | none |
 | `FenceSummary` | type | none |
 | `FloorArcSummary` | type | none |
@@ -780,7 +781,7 @@ Totals: 821 exports (270 values, 551 types), 485 flagged (63 values).
 | `ImpactAreaDelta` | type | none |
 | `ImpactChange` | type | none |
 | `ImpactContact` | type | none |
-| `ImpactDiagnostic` | type | none |
+| `ImpactDiagnostic` | type | `src/cli` |
 | `ImpactHeld` | type | none |
 | `ImpactKeeps` | type | none |
 | `ImpactLet` | type | none |
@@ -821,6 +822,7 @@ Totals: 821 exports (270 values, 551 types), 485 flagged (63 values).
 | --- | --- | --- |
 | `clearCache` | value | `packages/mcp`, `playground`, `scripts`, `test`, `tools` |
 | `parse` | value | `docs-site`, `packages/archlang-3d`, `packages/mcp`, `playground`, `src/cli`, `test`, `tools` |
+| `windowFloorSide` | value | `packages/archlang-3d`, `test` |
 
 ## `src/input-limit.ts`
 
@@ -892,7 +894,7 @@ Totals: 821 exports (270 values, 551 types), 485 flagged (63 values).
 | `RElevator` | type | none |
 | `REscalator` | type | none |
 | `RFence` | type | `packages/archlang-3d` |
-| `RFurniture` | type | `packages/archlang-3d` |
+| `RFurniture` | type | `packages/archlang-3d`, `test` |
 | `ROpening` | type | `packages/archlang-3d` |
 | `ROutdoor` | type | `packages/archlang-3d`, `test` |
 | `ROutdoorSteps` | type | none |
@@ -907,7 +909,7 @@ Totals: 821 exports (270 values, 551 types), 485 flagged (63 values).
 | `RStair` | type | `packages/archlang-3d`, `test` |
 | `RStairPiece` | type | `packages/archlang-3d`, `test` |
 | `RVoid` | type | `packages/archlang-3d` |
-| `RWall` | type | `packages/archlang-3d`, `playground` |
+| `RWall` | type | `packages/archlang-3d`, `playground`, `test` |
 | `RWindow` | type | `packages/archlang-3d`, `test` |
 | `RZone` | type | none |
 | `ResolvedElement` | type | `packages/archlang-3d`, `test` |

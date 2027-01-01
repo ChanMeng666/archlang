@@ -10,7 +10,9 @@ import { followsWalls } from "./roof-support.js";
 import { CLEAR_ZONES } from "./ast.js";
 import type { ComponentDef, PlanNode, Statement } from "./ast.js";
 import { type StatementIndex, walkComponents } from "./analyze/depends.js";
+import { statementReads } from "./cursor-reads.js";
 import { statementBodies } from "./cursor-walk.js";
+import { BUILTIN_REGISTRY } from "./registry.js";
 import type { RoofDiff } from "./diff-roofs.js";
 import { matchingVertex, sameCoordinate } from "./diff-shape.js";
 import { BUILTIN_NAMES } from "./builtins.js";
@@ -131,6 +133,7 @@ export function writtenAside(e: ResolvedElement): Record<string, unknown> {
         ...(CLEAR_ZONES.some((zone) => e._clear?.[`${zone}Allow`])
           ? { allow: CLEAR_ZONES.map((zone) => allowKey(e._clear?.[`${zone}Allow`])) }
           : {}),
+        ...(e._clear?.corners ? { corners: allowKey(e._clear.cornersAllow) } : {}),
         facing: e._facing,
       };
     case "stair":
@@ -1073,8 +1076,17 @@ function reserveValue(v: unknown, visit?: (node: object) => void, path?: { activ
 
 /** Check before any fingerprint, including those impact needs before pairing. */
 export function reservePluginValue(value: unknown, visit?: (node: object) => void): void {
+  reservePlugin(value, MAX_NEST_DEPTH, visit);
+}
+
+/** A value that throws when it is read is refused as one without an end is. */
+function reservePlugin(value: unknown, limit: number, visit?: (node: object) => void): void {
   chargeSteps(1);
-  reserveValue(value, visit, { active: new Set(), limit: MAX_NEST_DEPTH });
+  try {
+    reserveValue(value, visit, { active: new Set(), limit });
+  } catch (e) {
+    throw e instanceof StepLimitSignal ? e : new StepLimitSignal({});
+  }
 }
 
 // Blocks and expressions have independent parser limits. Each block can add
@@ -1083,8 +1095,7 @@ export function reservePluginValue(value: unknown, visit?: (node: object) => voi
 export const MAX_STATEMENT_DEPTH = 4 * MAX_NEST_DEPTH + 16;
 
 export function reserveStatement(value: unknown, visit?: (node: object) => void): void {
-  chargeSteps(1);
-  reserveValue(value, visit, { active: new Set(), limit: MAX_STATEMENT_DEPTH });
+  reservePlugin(value, MAX_STATEMENT_DEPTH, visit);
 }
 
 /** The IR has no call/iteration trace. Collect the inputs that can change
@@ -1171,6 +1182,19 @@ function selection() {
   return { record, args, signature };
 }
 
+/** A control statement a plugin built is read here by its fields, run or not: one without them, at any
+ *  depth, leaves the plan not compared, as one that cannot be read does. An element is not read so. */
+function reserveControl(statement: Statement): void {
+  // `reserveStatement` has already refused one that stands inside itself.
+  const lists = [[statement]];
+  for (const list of lists)
+    for (const s of list) {
+      if (BUILTIN_REGISTRY.byKind.has(s.kind)) continue;
+      if (statementReads(s) === null) throw new StepLimitSignal({});
+      for (const children of statementBodies(s)) lists.push(children);
+    }
+}
+
 export function reservePluginStatements(plan: PlanNode | undefined): void {
   if (!plan) return;
   const seen = new Set<ComponentDef>();
@@ -1180,8 +1204,10 @@ export function reservePluginStatements(plan: PlanNode | undefined): void {
     for (const list of lists) {
       chargeSteps(2 * list.length);
       for (const s of list) {
-        if (isPluginStatement(s)) reserveStatement(s);
-        else for (const children of statementBodies(s)) lists.push(children);
+        if (isPluginStatement(s)) {
+          reserveStatement(s);
+          reserveControl(s);
+        } else for (const children of statementBodies(s)) lists.push(children);
       }
     }
   };
