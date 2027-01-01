@@ -15,6 +15,7 @@ import type { RoofDiff } from "./diff-roofs.js";
 import { matchingVertex, sameCoordinate } from "./diff-shape.js";
 import { BUILTIN_NAMES } from "./builtins.js";
 import { moduleBindings } from "./import.js";
+import { pushAll } from "./many.js";
 import { chargeSteps, type Expr, MAX_NEST_DEPTH, StepLimitSignal, type Value, withStepMeter } from "./expr.js";
 import { isPluginElement } from "./ir/side-tables.js";
 import { fmt3 } from "./num-format.js";
@@ -364,40 +365,61 @@ function subscriptKeys(intern: (key: string) => number) {
   };
   const tables = new Map<object, number>();
   /** The number or list an expression gives: a name of one value, arithmetic on those, an entry of a
-   *  table. Undefined for anything else, which then identifies nothing. */
-  const readValue = (e: Expr, bindings: ReadonlyMap<string, Binding>): Value | undefined => {
-    chargeSteps(1);
-    if (e.t === "num") return { t: "num", v: e.value };
-    if (e.t === "ref") {
-      const b = bindings.get(e.name);
-      return b?.values.length === 1 ? b.values[0] : undefined;
+   *  table. Undefined for anything else, which then identifies nothing. Two passes over the expression. */
+  const readValue = (root: Expr, bindings: ReadonlyMap<string, Binding>): Value | undefined => {
+    const order = [root];
+    for (const e of order) {
+      chargeSteps(1);
+      if (e.t === "index") order.push(e.base, e.idx);
+      else if (e.t === "unary") order.push(e.e);
+      else if (e.t === "bin") order.push(e.l, e.r);
     }
-    if (e.t === "index") {
-      const [base, i] = [readValue(e.base, bindings), readValue(e.idx, bindings)];
-      return base?.t === "arr" && i?.t === "num" ? base.v[i.v] : undefined;
+    const got = new Map<Expr, Value | undefined>();
+    const number = (e: Expr): number | undefined => {
+      const v = got.get(e);
+      return v?.t === "num" ? v.v : undefined;
+    };
+    for (const e of order.reverse()) {
+      let v: Value | undefined;
+      if (e.t === "num") v = { t: "num", v: e.value };
+      else if (e.t === "ref") {
+        const b = bindings.get(e.name);
+        v = b?.values.length === 1 ? b.values[0] : undefined;
+      } else if (e.t === "index") {
+        const [base, i] = [got.get(e.base), number(e.idx)];
+        v = base?.t === "arr" && i !== undefined ? base.v[i] : undefined;
+      } else if (e.t === "unary" || e.t === "bin") {
+        const [x, y] = e.t === "unary" ? [0, number(e.e)] : [number(e.l), number(e.r)];
+        if (x !== undefined && y !== undefined) {
+          if (e.op === "+") v = { t: "num", v: x + y };
+          else if (e.op === "-") v = { t: "num", v: x - y };
+          else if (e.op === "*") v = { t: "num", v: x * y };
+        }
+      }
+      got.set(e, v);
     }
-    if (e.t === "unary" && e.op === "-") {
-      const x = readValue(e.e, bindings);
-      return x?.t === "num" ? { t: "num", v: -x.v } : undefined;
-    }
-    if (e.t !== "bin" || (e.op !== "+" && e.op !== "-" && e.op !== "*")) return undefined;
-    const [x, y] = [readValue(e.l, bindings), readValue(e.r, bindings)];
-    if (x?.t !== "num" || y?.t !== "num") return undefined;
-    return { t: "num", v: e.op === "+" ? x.v + y.v : e.op === "-" ? x.v - y.v : x.v * y.v };
+    return got.get(root);
   };
-  /** A table of numbers, or of rows of them at most four deep, as text. */
-  const tableText = (v: Value, depth = 4): string | undefined => {
-    chargeSteps(1);
-    if (v.t === "num") return String(v.v);
-    if (v.t !== "arr" || depth === 0) return undefined;
-    chargeSteps(v.v.length);
-    const parts: string[] = [];
-    for (const x of v.v) {
-      const part = tableText(x, depth - 1);
-      if (part === undefined) return undefined;
-      parts.push(part);
+  /** A table of numbers, or of rows of them at most four deep, as text: level by level, each list as
+   *  its length, so two tables share a text only when they are equal. */
+  const tableText = (table: Value): string | undefined => {
+    const out: string[] = [];
+    let level: Value[] = [table];
+    for (let depth = 0; level.length > 0; depth++) {
+      if (depth > 4) return undefined;
+      const next: Value[] = [];
+      for (const v of level) {
+        chargeSteps(1);
+        if (v.t === "num") out.push(String(v.v));
+        else if (v.t === "arr") {
+          chargeSteps(v.v.length);
+          out.push(`[${v.v.length}`);
+          pushAll(next, v.v);
+        } else return undefined;
+      }
+      level = next;
     }
-    return `[${parts.join()}]`;
+    return out.join();
   };
   const known = new Map<object, Inputs | null>();
   const read = (trace: ScopeTrace, node: object, scope: ScopeAt["scope"], seq: number): Inputs | null => {
