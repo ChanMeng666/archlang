@@ -84,7 +84,11 @@ it("keeps both corner windows when a third wall at their corner comes down", () 
   const diagonal = "wall id=z partition thickness 100 status demolish { (6000,0) (4000,2000) }";
   const src = CORNER.replace("  door", diagonal + "\n  door");
   expect(codes(src)).toEqual([]);
-  expect(describe(src).windows.map((w) => w.id).sort()).toEqual(["e", "n"]);
+  expect(
+    describe(src)
+      .windows.map((w) => w.id)
+      .sort(),
+  ).toEqual(["e", "n"]);
   expect(codes(src.replace("demolish", "existing"))).toEqual(["E_WINDOW_CORNER", "E_WINDOW_CORNER"]);
 });
 
