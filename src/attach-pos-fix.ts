@@ -30,7 +30,7 @@ export interface PositionAdvice {
 }
 
 /** What the fix for `E_ATTACH_POS_RANGE` needs to know of the opening and its wall. */
-interface OutOfRange {
+export interface OutOfRange {
   attach: OpeningAttach;
   wall: RWall;
   segs: readonly WallSegment[];
