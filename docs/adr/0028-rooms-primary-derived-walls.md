@@ -425,6 +425,14 @@ placement. Refuse a grid change to the reading and a span outside its run.
 Keep the relational nib refusal and the named wall's junction warning.
 No opening slides to make it fit. All existing positions retain their meanings.
 
+*Amended 2027-01-01:* With `to jamb`, measure outwards from a named opening's
+`.start` or `.end` (the first or last jamb in this run's direction). The
+opening must lie on the same segment and wholly on this run. A door can use
+an earlier door. A window can use any door or an earlier window. A cased
+opening can use any door or window or an earlier cased opening. All
+references stay within the group and storey. Earlier means earlier in
+expanded source order within the kind.
+
 ### 5a. Furniture against a room edge
 
     furniture id=f wardrobe against <A>.<edge> [offset <mm>] in <A>

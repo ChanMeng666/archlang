@@ -253,7 +253,9 @@ it("finishes soil rays at the last representable station", () => {
     });
   };
   const normal = bands(1);
-  expect(normal.map((b) => b.ring.length)).toEqual([8, 3]);
+  // The long edge's band, then the return's (the arc draws none). The long one has 17 points since RM9.918:
+  // its earlier 8 were the defect, an outer side sloping across the edge with its full-width run left out.
+  expect(normal.map((b) => b.ring.length)).toEqual([17, 3]);
   expect(normal[0]!.ring[1]!.y).toBe(0.5);
   const thin = bands(1e-16);
   expect(thin[1]!.ring.slice(0, 2)).toEqual([

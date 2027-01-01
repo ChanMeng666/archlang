@@ -3104,8 +3104,12 @@ fault is the second kitchen; the taste budget margin is down to 1,002× (see 3.2
 ### SR.41 · RM9.37 residue (#1078) — `todo`
 
 Witness lines and the stretched page on skewed facades; the rotation step at 0°; curved sides read to the centreline
-bulge; probe-path undercounts on orthogonal plans; the SVG/PDF chrome fallback differs from stored chrome on 27 plans;
+bulge; the SVG/PDF chrome fallback differs from stored chrome on 27 plans;
 the near-axis trimmed mitre up to 1.25 mm; a single leaning wall reads h·tanθ short.
+
+~~The midpoint probe misses shallow steps in axis-aligned walls when the room outline follows
+the step~~ (fixed in RM9.706). The overall dimension can still fall short at a shallow projection
+with no room extending into it or at a shallow step in a sloping wall.
 
 ### SR.42 · BND.1 residue (#1081) — `todo`
 

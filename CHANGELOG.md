@@ -49,7 +49,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Intent feedback now leaves open the possibility of a door where point contact was
   not measured.
 - **Behaviour change.** `W_STAIR_NO_VOID` now warns when a floor covers an escalator without an
-  opening across the run. Existing plans can gain a warning and fail `lint --strict`. On the
+  opening across the run. Existing plans can gain a warning and fail `lint --strict`. On a storey
+  the escalator passes, if the heights of the storeys it climbs are written, the check reads only the
+  part of the run where an incline of at most 35° can meet the floor, with landings of any length. A
+  run too short for a landing at 35° is read at one line, the floor's share of the rise. On the
   reported storey, you can draw a `void` over the full length and width of the run. To keep
   the warning, put `expect W_STAIR_NO_VOID` with a reason on the `escalator` that receives it.
   The `W_NO_ENTRANCE` hint for an escalator tells you which stops to align when changing direction,
@@ -60,6 +63,181 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   but lies wholly past the end of a straight wall where another wall meets it. A distant
   opening can receive this warning in addition to the compiler's `W_*_OFF_WALL` warning.
   Compilation is unchanged.
+- In the repository only: When the release workflow fails, `release:ship` no longer reports its own
+  cancellation of the store wait as a second error. It cleans up failed OpenAI ZIP downloads and
+  replaces the ZIP in `--out` only after a successful download.
+- On a decimal grid, a gap from a wall face that already fits the grid now compiles
+  even when the face calculation picks up a rounding error. A missing or ambiguous
+  supporting wall has its own explanation.
+- A `glazed_sliding` door facing a courtyard left empty across a partition now lets in daylight
+  like a window there. Daylight checks also recognise rooms named `天井`, `庭院`, `阳台`, `露台`,
+  `Court`, `Light well`, `Lightwell` or `Porch` as outdoors unless you give them a `uses` clause.
+  This includes `采光井` and balcony names such as `南阳台`, `2号阳台` and `阳台二`.
+  An `Enclosed courtyard`, `Enclosed garden` or `Enclosed yard` still admits daylight.
+  Enclosed or glazed porches, food courts and sports courts stay indoors.
+- **Behaviour change.** When a glazed door now lights a room across a court, an intent
+  with `windows: {max: 0}` can report `E_INTENT_NO_WINDOW`. A bedroom's
+  `expect W_BEDROOM_NO_WINDOW` can now produce `W_EXPECT_UNFULFILLED`.
+  With a known equator side, `W_ROOM_NOT_EQUATOR_FACING` may replace the no-window
+  warning. The R7 daylight and R12 aspect scores may increase.
+  Conversely, `Enclosed terrace`, `Indoor balcony` and `Indoor pool` used to count as
+  outdoors for daylight and now count as indoors. A room whose only daylight came
+  through a glazed door to one of them may gain a no-window warning and fail
+  `windows: {min: 1}` with `E_INTENT_NO_WINDOW`. R7 and R12 scores may decrease.
+- In a PDF that paints a colour written with alpha digits (`#rgba` or `#rrggbbaa`, including opaque
+  ones such as `#000f`), each path is now written directly before the operator that paints it, as
+  the PDF specification requires. When only the headroom or WoFlV overlay
+  paints such a colour, this covers the overlay alone. The file also declares PDF 1.4 when `style wall { fill }` or `style wall { hatch }`
+  gives a legend swatch such a colour, where it declared 1.3 before. A PDF that paints none declares
+  1.3, even if the theme sets one it never uses. Drawings with no alpha digits in their colours keep
+  the same PDF.
+- The title of a shared plan, the caption of its preview card, the facts line, saved 3D views and
+  the names that MCP errors quote are also shortened between whole letters. An emoji, a flag or a
+  common marked letter at the cut is kept or dropped whole. Latin and Chinese names are cut where
+  they were.
+- When part of a drawing does not load, the playground's 3D tab no longer keeps showing the plan
+  from before. It says what did not load, and draws again once a plan can be drawn.
+- When a room outline follows a shallow step in an axis-aligned exterior wall,
+  `dims auto` now measures to the outer face of the projecting run even when the
+  longer run crosses the middle of the plan. The room boundary at the step stays
+  on the dimension chain.
+- Expression type errors now underline the operand with the wrong type, such as the string
+  in `1 + "2"` or `sqrt("4")`. An unexpected character such as 🏠 is reported
+  once, not as two halves.
+- **Behaviour change.** `W_ROOM_NOT_ENCLOSED` now counts the part of a bathroom or WC edge inside a
+  crossing straight wall. This avoids false warnings where a partition meets a thick wall, including
+  after a Plan JSON round trip (#2613). A demolished curved wall no longer hides a gap
+  where it crosses the room edge, so an existing plan can gain this warning and fail `lint --strict`.
+- **Behaviour change.** A room written in feet and inches up to the face of a wall now counts as
+  touching it in `describe`, `lint`, `suggest` and the access graph, even if rounding each length
+  draws them too far apart to touch. One rounding each is enough on a wall thicker than 400 mm, and
+  a thinner wall needs a sum of them: a `14in` wall at `8ft` and a room from `8ft + 112*0.0625in`
+  changes too. A `16in` wall at `8ft` and a room from `8ft8in` used to report `W_ROOM_DISCONNECTED`, `W_BEDROOM_NO_WINDOW` or `W_ROOM_NOT_ENCLOSED`.
+  Warnings that depend on the new connection can now appear. A gap written in the source
+  is still a gap, and plans in millimetres, drawings and printed sizes are unchanged.
+- Messages now say `a` or `an` to suit the word that follows: `an exterior wall leaves 50 mm`,
+  `An opening has no clear span`, `an 800 mm window`, `A urinal`. Only the wording changes: codes,
+  positions and fixes stay as they were.
+- **Behaviour change.** A room named `庭院`, `天井`, `采光井`, `露台`, `Light well` or `Lightwell`
+  is now open to the sky wherever a `Courtyard` is, as it already was for daylight. A `uses`
+  clause still decides first. On plans with such a room:
+  - `keep site coverage` and `keep site far` take out a ring of exterior wall with only that room in it,
+    and list it in `courts_left_out`. On a 600 m² lot, a 124.44 m² house round a 14.44 m² `庭院`
+    measured 0.2074 and now measures 0.183333. A keep that was broken can hold.
+  - `lint` no longer reports `W_EXTERIOR_RING_OPEN` for walls round that room alone, and
+    `gross_internal_area_leaves_out` no longer lists it. Where such a room lies in a gap between
+    other walls, the warning can appear or read differently.
+  - `describe --facts woflv` names the reason it has no counted area: `withheld_by` was `[]` and is now
+    `["open-air"]`. It had no counted area before either.
+  - The headroom overlay no longer reports it for a missing roof lining. Where no roof lining reaches
+    the room, it no longer reports a curved room or a slab too thick for the storey below.
+
+  `Court`, `Porch`, `阳台`, `中庭` and names such as `封闭露台` or `室内天井` keep their
+  areas and enclosure. `未封阳台` and `未封闭阳台` say the balcony is open, so they count as outdoors
+  everywhere. Floor totals do not change: they count every room, a `Courtyard` too. No
+  plan in the examples or the test corpus changes.
+- Daylight checks read more Chinese names. `封露台` counts as indoors, as `封阳台` does, and `未封闭阳台` and
+  `未封闭露台` as outdoors. `主卧带阳台` and `客厅带庭院` are the bedroom and the living room, while
+  `带泳池的露台` is still a terrace and `热带庭院` a courtyard. `带顶的露台` has a roof and counts as
+  indoors. `2号庭院` and `天井二` count as outdoors, as `2号阳台` and `阳台二` do.
+- **Behaviour change.** `W_ACCESSIBLE_WC_SIDE_WALL` now judges a pan exactly twice the figure wide (1000 mm
+  at the default 500 mm), as its page says. Lint used to leave it out as too wide, so a plan with such a pan
+  and no wall flush with its side can gain a warning and fail `lint --strict`. A wider pan is still left out.
+- The documentation states limits the checks already had. `W_CONNECTOR_AMBIGUOUS` measures from 50 mm inside
+  each jamb, and `W_BOUNDARY_NO_WALL` to the centreline of the wall that ends the run. `W_HOB_UNDER_WINDOW`
+  needs the hob within 30 mm of the wall's face. `W_DIM_INSIDE` leaves out `offset 0` and a line past the room
+  extents. `W_SWING_OBSTRUCTED` counts furniture that only touches the leaf. `W_ROOM_TOO_NARROW` asks 900 mm of
+  a UK hall. An unknown `rail` edge is `E_PARSE`, not `E_OUTDOOR_RAIL`. Rooms are adjacent across up to
+  200 mm by default, and "Family Laundry" reads as a living room.
+- The soil band of a `retaining` wall keeps its full width up to an inside corner with an arc. It could
+  taper along the whole edge towards such a corner. It now narrows only where the other edge is the
+  nearer one. A band that ends in a point, as on a short arc between two inside corners, can change
+  shape too. Drawings of these walls change.
+- Sentences in the docs that said something the compiler does not do. They cover which furniture may
+  stand over a table, the leader of a room label moved off a narrow room, the pieces
+  `W_FOOTPRINT_TRANSPOSED` judges, when a balcony counts as ground, how the walk grid is sized, when
+  `walls[].height` is present, the conventional entry side of a lift in `symmetry`, rounding in the semantic diff,
+  the options that change the SVG, the values of `data-arch-kind`, the stage of `roof_window`,
+  `section` and `route`, where `source_hash` comes from, and thirteen skip reasons of `lint` that had
+  no row. The `expect` example now raises the warning it marks, and the German sheet example has no
+  English line left. The help of `validate --intent`, the cause of `E_IMPORT_OUTSIDE_ROOT` and the
+  description of the MCP `compile` tool are corrected too. No drawing or finding changes.
+- `impact` and `diff` now list a room whose outline stayed the same but whose net area changed
+  with its walls, such as a neighbour that grew. The new `net_areas` field and the
+  `Net area changed, outline the same` lines give the figures before and after, on every storey
+  compared. Existing rows are unchanged, but a storey with only such a change now gets an
+  entry in `other_storeys`.
+- A room with `id=exterior` is no longer taken for the wall ring of the same name. The rooms, doors
+  and furniture placed from it keep it in `describe --facts depends`, and `impact` names it as the
+  cause of their move instead of `unexplained`.
+- The editor's rename now works on a room called `center`, `start`, `end` or `corner` when an opening
+  on its edge uses that position word, as in `window on center.top at center`.
+- `impact` and `diff` now say where furniture of a repeated component went for more edits that
+  used to end in `cannot determine whether this piece moved`: one number in a sum
+  (`wing(W+300)` to `wing(W+500)`), a shared offset beside `X[i+1]` or `X[i][0]`, and one entry of
+  one list when several loops over lists stand together.
+- The report of `transform --scale` gives the move of every piece of furniture with no `id=`. It used to
+  list many of them as removed and added.
+- **Behaviour change.** When a loop that calls a component makes another number of turns and what places
+  each turn was rewritten in the same edit (a function, a `let` made in the turn, or the component's own
+  furniture statement), `impact` and `diff` now say they cannot determine whether its pieces moved. They used to match the turns in order, though the first one may be the one taken
+  away. Make the two edits one at a time, or write `place … as` names, to have the pieces followed.
+- `lint` no longer reports `W_WALL_END_SHORT` where two `face` walls of different thickness meet
+  flush and a partition stands near the change of thickness. In 1.88.0 the warning appeared close to
+  the step. In earlier versions, and in 1.88.0 where another wall ends or crosses at the step, it
+  appeared further along. A gap that really is open is still reported.
+- A move quoted by `W_OPENING_PAST_WALL_END`, `W_OPENING_AT_JUNCTION` or `W_OPENING_OVERLAP` now
+  clears the opening when you paste it on a slanted or curved wall, or where a coordinate has a
+  fraction. Rounding to whole millimetres could leave the opening a fraction of a millimetre past the
+  end. The two leaves of a double door stay together. `W_OPENING_PAST_WALL_END` now says "less than
+  1 mm" instead of "0 mm". The length it gives for extending the wall is rounded up to a whole
+  millimetre, or to the plan's grid, and is measured from the end as written. For an opening placed
+  with `on <wall> at`, the hint also says when its position has to change with the wall.
+
+### Added
+
+- Measure from an opening already placed on the same segment with `at 400 from sky.start to jamb`
+  or `at 400 from sky.end to jamb`. The editor offers available jambs and follows their ids
+  for rename and go to definition.
+  Lint hints that suggest moving or resizing `sky` name the openings that go with it.
+  A position quoted by `W_OPENING_AT_JUNCTION`, `W_OPENING_OVERLAP`, `W_OPENING_PAST_WALL_END` or
+  `W_CONNECTOR_AMBIGUOUS`, a narrower width and the `W_DOORWAY_BLOCKED` fix are checked with them
+  where they land, in the same rooms.
+- The playground now loads its compiler in the background after you open it, even if nothing on the
+  page is moving. In Chromium browsers, that load could wait until something on the page was redrawn.
+  With data saving on, or on a 2g connection, it still loads only when you need it.
+- The editor example `tools/editor-host` says why each wall move failed (card AF107). `wall-move.mjs`
+  takes the positions to try and the host's own record. It tells apart rounding by the grid, an
+  opening that does not fit and an entrance that now opens into another room. A check that never ran reads
+  `not checked`, never a pass or a broken lock. Each fix the compiler suggests is applied to the
+  draft and listed with the requirement it gives up. The example is not part of the npm package.
+- An example for a person who receives drawings, run from a checkout of the repository
+  (`scripts/dxf-receiver`). `door-move.ts` measures a moved door's wall opening, leaf and swing arc
+  in the DXF files themselves and checks that all three moved by the ordered distance. It names the entity that
+  stayed behind and how far off it is, and answers `undetermined` when a file does not settle the question.
+  It changes no command and no drawing.
+- In the repository only: [tools/quantity-review](tools/quantity-review/README.md) reads two traced
+  records that draw the same plan and shows which window follows the wall when the room grows.
+  Coordinates alone stay pending. So does a note with a mismatched scale, end or storey.
+- In the repository only: The [door width example](tools/door-widths/README.md) lists each doorway with its
+  drawn width, its leaves, the deduction behind `estimatedClearWidth` and the narrowest figure on the
+  route to each room, a doorway or a stair flight. Supply a section of the real door to add the widths at the stop and at the
+  handle. Without one they read as unknown, with the reason (card AF106).
+- The editor example `tools/editor-host` can widen a room whose width is an expression (card AF105).
+  When `edit` answers `expression`, `parameter-edit.mjs` changes the one number the host allows, lists
+  everything that moved and checks the draft against the host's own record. It stops when the number
+  reaches anything the host did not list. The example is not part of the npm package.
+- The editor example `tools/editor-host` records what became of each tool call (card AF110).
+  `receipts.mjs` tells the next person or program which checks never ran, which are unknown because no
+  reply came back, and which passed or failed. A call cancelled before it was sent is never read as a
+  refused drawing. It keeps the last verified draft apart from the one still open and names the next step.
+  It sends nothing by itself. The example is not part of the npm package.
+- In the playground's 3D walk, the map keeps the rooms you have visited apart from the routes you walked
+  to the end. A jump, a tour or a saved view counts a room as visited and never as a finished route. The
+  map says whether a walk is finding its way, walking, arrived, stopped, blocked or without a route, and
+  keeps the line of the last finished one until another walk starts. Screen readers hear the same
+  states, and Stop, Esc and the movement keys report alike. Editing the drawing clears both records. An
+  arrival does not check clear widths or accessibility.
 
 ## [1.88.0] - 2027-01-01
 

@@ -267,6 +267,9 @@ export default defineConfig({
       // The PDF door's build entry (src/pdf-path.ts, backlog U.18), likewise: the exporter in a
       // chunk of its own, loaded with pdfkit on the first PDF download.
       "archlang/pdf-path": resolve(__dirname, "../dist/pdf-path.js"),
+      // Where a name may be cut (src/text-cuts.ts, card RM9.900), likewise: the facts line is on every
+      // visit's path, which loads no compiler.
+      "archlang/text-cuts": resolve(__dirname, "../dist/text-cuts.js"),
       archlang: resolve(__dirname, "../dist/index.js"),
       // archlang-3d is read from its source, as it always was: its published `exports` name a
       // dist/ this build has no reason to need. The longer key goes first (prefix match).

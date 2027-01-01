@@ -168,6 +168,29 @@ function paintPath(doc: any, fill: string | null, stroke: string | null): void {
   if (f || s) doc.restore();
 }
 
+/**
+ * Write each path straight before the operator that paints or clips it, after the state set in
+ * between. PDF allows no other operator there (ISO 32000-1, 8.2), but pdfkit writes a colour when
+ * it paints, and the callers here set pens and opacity on a path already begun. State never moves
+ * a path, since no caller changes the matrix between the two. Only a drawing that
+ * paints a colour with alpha digits is written this way: any other keeps its bytes.
+ */
+function holdPaths(doc: any): void {
+  const add = doc.addContent;
+  let path: string[] = [];
+  doc.addContent = (op: string): unknown => {
+    if (/ (?:[mlcv]|re)$|^h$/.test(op)) {
+      path.push(op);
+      return doc;
+    }
+    if (/^(?:[fBW]\*?|S|n)(?: n)?$/.test(op)) {
+      for (const p of path) add.call(doc, p);
+      path = [];
+    }
+    return add.call(doc, op);
+  };
+}
+
 /** Apply fill/stroke/width/dash to the path currently built on `doc`. */
 function applyPaint(doc: any, paint: DashedPaint, theme: Theme): void {
   const fill = fillColor(paint, theme);
@@ -545,7 +568,7 @@ function drawPatterned(doc: any, node: SceneNode, paint: DashedPaint, theme: The
  * How {@link drawText} chooses a face. `pick` is `null` on every render whose text Roboto
  * fully covers — then no `doc.font` call is made at all, which is what keeps a plan with
  * no CJK byte-identical to the single-font exporter. `record`, when set, turns the whole
- * draw into a dry run that only collects the strings (see {@link collectTexts}).
+ * draw into a dry run that only collects the strings (see {@link survey}).
  */
 interface TextCtx {
   pick: FontPlan["faceFor"] | null;
@@ -608,6 +631,7 @@ function drawText(
   const value = pdfLine(rawValue);
   if (ctx.record) {
     ctx.record.push(value);
+    if (alphaHex(color)) doc.fillOpacity(); // Seen by the dry run ({@link survey}).
     return;
   }
   const face = ctx.pick?.(value);
@@ -653,7 +677,7 @@ function usesPattern(node: SceneNode): boolean {
   );
 }
 
-function drawNode(doc: any, node: SceneNode, scene: Scene, ctx: TextCtx, pats: PatternCtx | null): void {
+function drawNode(doc: any, node: SceneNode, scene: Scene, ctx: TextCtx, pats: PatternCtx): void {
   const { theme } = scene;
   const { prim } = node;
   // An opening's cover is there to be read, not seen: neither filled nor stroked, it draws nothing.
@@ -682,7 +706,7 @@ function drawNode(doc: any, node: SceneNode, scene: Scene, ctx: TextCtx, pats: P
       // legend swatch draw the SVG's own pattern (cards RM9.114 (2), RM9.122 (1)). One
       // `drawPatterned` declines (a Scene whose `hatches` lack the id, markup the reader refuses, an
       // ink pdfkit cannot write) falls through to the stand-ins below.
-      if (pats && usesPattern(node) && drawPatterned(doc, node, paint, theme, pats)) break;
+      if (usesPattern(node) && drawPatterned(doc, node, paint, theme, pats)) break;
       // The stand-ins: the walls' poché, and any pattern `drawPatterned` declined. A pattern
       // whose colour underneath shows instead: an `outdoor` surface's own
       // pattern, always drawn over its tint (`isGroundSurfacePattern`), and `tintUnderPattern`
@@ -837,33 +861,23 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
   const vbX = page ? page.x : b.minX - m.left;
   const vbY = page ? page.y : b.minY - m.top;
 
-  // PDF transparency needs 1.4. Keep the original header for drawings without alpha paints.
-  const hasAnnotation =
-    !scene.view &&
-    (!scene.northHidden || !chrome.scaleBar.hidden || chrome.titleBlock || scene[AREA_BASIS_NOTE] !== undefined);
-  const usesAlpha =
-    alphaHex(theme.bg) ||
-    (hasAnnotation && alphaHex(theme.annotation)) ||
-    (!scene.view && chrome.titleBlock && alphaHex(theme.annotationMuted)) ||
-    scene.nodes.some(
-      (node) =>
-        alphaHex(fillColor(node.paint, theme)) ||
-        alphaHex(strokeColor(node.paint)) ||
-        (usesPattern(node) && alphaHex(theme.pocheHatch)),
-    );
+  const pats = patternCtx(scene, k);
+  const { texts, translucent, before } = survey(scene, pats);
 
   // `info.CreationDate` is the ONLY variable input pdfkit has (see the header): it
   // defaults to `new Date()` and the trailer `/ID` is an MD5 over the info dict, so
   // pinning it to the sentinel epoch makes the whole file a pure function of the Scene.
   // A fresh Date per call, so the module never shares a mutable object across renders.
   const doc = new PDFDocument({
-    pdfVersion: usesAlpha ? "1.4" : "1.3",
+    // PDF transparency needs 1.4. A drawing that paints no colour with an alpha digit keeps the original header.
+    pdfVersion: translucent ? "1.4" : "1.3",
     size: [W * k, H * k],
     margin: 0,
     info: { CreationDate: new Date(PDF_EPOCH_MS) },
     // pdfkit's browser build carries no standard face to start on; the bundled one is selected below.
     ...(host ? { font: null } : {}),
   });
+  if (before) holdPaths(doc);
 
   // Embed the bundled Unicode font and select it for the whole page, exactly as the
   // PNG backend does. Without this pdfkit draws with its standard-14 Helvetica face
@@ -879,7 +893,7 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
   // render will draw: the optional CJK face is resolved, registered and embedded ONLY when
   // some string needs it, so every other PDF is byte-identical to the single-font one.
   // Whatever no face can draw is reported, never silently lost.
-  const fonts = await planFonts(collectTexts(scene), host?.font);
+  const fonts = await planFonts(texts, host?.font);
   for (const d of glyphDiagnostics(fonts.missing, "PDF")) opts.onDiagnostic?.(d);
   let ctx = ROBOTO_ONLY;
   if (fonts.cjk) {
@@ -909,12 +923,13 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
   paintPath(doc, theme.bg, null);
 
   // Element/wall primitives, bucketed by layer (deterministic draw order).
-  const pats = patternCtx(scene, k);
   for (const pass of RENDER_PASSES) {
     for (const node of scene.nodes) if (node.layer === pass && !isLast(node)) drawNode(doc, node, scene, ctx, pats);
   }
 
   drawChrome(doc, scene, ctx);
+  // Alpha in the headroom or WoFlV overlay alone leaves every operator drawn before it as it was (RM-D241).
+  if (translucent && !before) holdPaths(doc);
   drawLast(doc, scene, ctx, pats);
 
   doc.restore();
@@ -924,30 +939,38 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
 }
 
 /**
- * Every string {@link toPdf} will draw, in draw order — found by running the SAME draw
- * code (nodes, then chrome) against a do-nothing document with a recording
- * {@link TextCtx}, so the list cannot drift from what is actually drawn when a new piece
- * of chrome or a new text source appears.
+ * Every string {@link toPdf} will draw, in draw order, and whether any colour it draws with is
+ * written with alpha digits (`#000f` too, though it is opaque): `before` counts only what comes ahead
+ * of {@link drawLast}. Found by running the SAME draw code (page, nodes, then chrome) against a do-nothing
+ * document with a recording {@link TextCtx}, so neither can drift from what is actually drawn when a
+ * new piece of chrome, a new text source or a new source of colour appears.
  */
-function collectTexts(scene: Scene): string[] {
-  const record: string[] = [];
-  const ctx: TextCtx = { pick: null, record };
+function survey(scene: Scene, pats: PatternCtx): { texts: string[]; translucent: boolean; before: boolean } {
+  const texts: string[] = [];
+  const ctx: TextCtx = { pick: null, record: texts };
+  let translucent = false;
   // Every property is a method that returns the recorder itself, so chained pdfkit calls
-  // (`doc.polygon(…).fill(…)`) are absorbed. `drawText` returns before touching it.
+  // (`doc.polygon(…).fill(…)`) are absorbed. `pattern` returns nothing, so `pats` keeps its cells
+  // without a pattern object and the real run makes its own. Opacity is only ever set for a
+  // colour written with alpha digits.
   const recorder: any = new Proxy(
     {},
     {
-      get: () => () => recorder,
+      get: (_, name) => () => {
+        if (name === "fillOpacity" || name === "strokeOpacity") translucent = true;
+        return name === "pattern" ? undefined : recorder;
+      },
     },
   );
-  // No pattern context: a pattern draws no text, so the dry run takes the stand-ins.
+  paintPath(recorder, scene.theme.bg, null);
   for (const pass of RENDER_PASSES) {
     for (const node of scene.nodes)
-      if (node.layer === pass && !isLast(node)) drawNode(recorder, node, scene, ctx, null);
+      if (node.layer === pass && !isLast(node)) drawNode(recorder, node, scene, ctx, pats);
   }
   drawChrome(recorder, scene, ctx);
-  drawLast(recorder, scene, ctx, null);
-  return record;
+  const before = translucent;
+  drawLast(recorder, scene, ctx, pats);
+  return { texts, translucent, before };
 }
 
 /**
@@ -961,7 +984,7 @@ const isLast = (node: SceneNode): boolean =>
  * The headroom lines and their labels, after everything else on the page (RM-D241), so turning them
  * on changes no operator drawn before them and their glyphs join the font subset after every other.
  */
-function drawLast(doc: any, scene: Scene, ctx: TextCtx, pats: PatternCtx | null): void {
+function drawLast(doc: any, scene: Scene, ctx: TextCtx, pats: PatternCtx): void {
   for (const pass of RENDER_PASSES) {
     for (const node of scene.nodes) {
       if (node.layer === pass && isLast(node)) drawNode(doc, node, scene, ctx, pats);
