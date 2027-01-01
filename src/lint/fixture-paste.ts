@@ -895,7 +895,7 @@ export function placementClear(
   }
   pay?.(others.length);
   for (const f of others) {
-    const c = frontNeedMm(ctx.rules, f.category);
+    const c = f.poly ? 0 : frontNeedMm(ctx.rules, f.category);
     if (c > 0 && blocksFrontAt(ctx, f, c, piece, self)) return false;
   }
   if (!pay && placementsSpent(ctx)) return false; // refused just now, and filed there

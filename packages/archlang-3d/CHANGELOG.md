@@ -18,6 +18,8 @@
 
 ### Fixed
 
+- A section or elevation sheet no longer splits an emoji, a flag or a letter with its marks where it
+  shortens a storey's or plan's name or breaks a row of text.
 - In the 3D preview, a `dining_table` is now built as the plan draws it: the table top in the middle of its
   space, with the chairs round it. It was one table top as big as the whole space, chairs' places
   included, with no chair. A 2000x1400 mm one has a 1384x784 mm top and six chairs.

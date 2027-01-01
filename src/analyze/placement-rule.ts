@@ -305,7 +305,7 @@ function clauseOf(s: Statement, r: ClauseReader, onEdge: boolean): { key: string
           text: `in ${s.room} ${p.mode === "anchor" ? `anchor ${anchor}` : "centered"}${inset ? ` inset ${exprToSource(inset)}` : ""}`,
         };
       }
-      return at([s.at]);
+      return at([s.at, ...(s.polygon ?? [])]);
     }
     case "dim":
       if (s.curve)

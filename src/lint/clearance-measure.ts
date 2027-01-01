@@ -713,7 +713,7 @@ export function clearancesClear(
     if (cutPlaneLayer(category) === "body") {
       const alone: ClearWorld = { furniture: [probe], segments: [], swings: [] };
       for (const wc of others) {
-        if (!isWc(wc.category)) continue;
+        if (!isWc(wc.category) || wc.poly) continue;
         const now = standingWc(ctx, wc, need, pay);
         if (now === null) continue;
         for (const s of now.sides) {

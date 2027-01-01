@@ -1054,7 +1054,8 @@ export function createCompileClient(
     // The editor shows what an error suggests, which loads with the opening reader (RM9.793). The drawing never
     // waits for that: the first error asks for the reader, and the plan is drawn again once it is in.
     const suggestFor = (result: CompileResult | null) => {
-      const load = result?.errors.length ? openingsReady?.(req.source, req.files, true) : undefined;
+      // A replay may have brought the reader in meanwhile: these errors have their suggestions.
+      const load = result?.errors.length && !req.openingUrl ? openingsReady?.(req.source, req.files, true) : undefined;
       if (load)
         void Promise.resolve(load).then(
           () => {
