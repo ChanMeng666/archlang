@@ -944,7 +944,7 @@ export function sideChairs(r: Rect, top: Rect, band: number, maxPerSide: number)
   // built from the very same numbers, not onto one that took a different rounding path.
   const spots: ChairSpot[] = [];
   for (let i = 0; i < perSide; i++) {
-    spots.push(...chairPair(r, top, band, (runLen * (2 * i + 1 - perSide)) / (2 * perSide), horizontal));
+    pushAll(spots, chairPair(r, top, band, (runLen * (2 * i + 1 - perSide)) / (2 * perSide), horizontal));
   }
   return spots;
 }

@@ -442,8 +442,8 @@ export function patioChairs(r: Rect): ChairSpot[] {
   const perSide = clampCount(run / (CHAIR_PITCH * band), 1, 4);
   const spots: ChairSpot[] = [];
   // Spaced from the end of the top, not from its middle as `sideChairs` does: the sum rounds its own way.
-  for (let i = 0; i < perSide; i++) spots.push(...pair(start + (run * (i + 0.5)) / perSide - c, horizontal));
-  spots.push(...pair(0, !horizontal));
+  for (let i = 0; i < perSide; i++) pushAll(spots, pair(start + (run * (i + 0.5)) / perSide - c, horizontal));
+  pushAll(spots, pair(0, !horizontal));
   return spots;
 }
 
