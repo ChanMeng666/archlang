@@ -65,6 +65,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   outdoors for daylight and now count as indoors. A room whose only daylight came
   through a glazed door to one of them may gain a no-window warning and fail
   `windows: {min: 1}` with `E_INTENT_NO_WINDOW`. R7 and R12 scores may decrease.
+- In a PDF that paints a colour written with alpha digits (`#rgba` or `#rrggbbaa`, including opaque
+  ones such as `#000f`), each path is now written directly before the operator that paints it, as
+  the PDF specification requires. When only an overlay paints such a colour, this covers the
+  overlay alone. The file also declares PDF 1.4 when `style wall { fill }` or `style wall { hatch }`
+  gives a legend swatch such a colour, where it declared 1.3 before. A PDF that paints none declares
+  1.3, even if the theme sets one it never uses. Drawings with no alpha digits in their colours keep
+  the same PDF.
 
 ### Added
 
