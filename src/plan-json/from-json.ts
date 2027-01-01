@@ -832,8 +832,8 @@ function checkFaces(walls: unknown, base: string, val: Validator): void {
       val.ignore(`${base}/walls/${i}/points`, "face");
     const [a, b] = face.points;
     const side = Math.sign(a.x === b.x ? axis.points[0].x - a.x : axis.points[0].y - a.y);
+    // `covered` is false on the thick end of a step, which has a partner all the same.
     for (const k of [0, 1] as const)
-      // `covered` is false on the thick end of a step, which has a partner all the same.
       if (!axis.covered[k] && !axis.thinner?.[k])
         loose.set(cell(face.points[k].x, face.points[k].y), {
           p: face.points[k],
