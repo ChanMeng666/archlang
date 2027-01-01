@@ -34,6 +34,9 @@ export interface ResolveGroup {
   /** The instance frame, or absent for the root plan. */
   frame?: Frame;
   entries: Entry[];
+  /** Only for opening references. A unique entry acquires its resolved cut
+   * during the normal passes. Null marks a repeated or derived name. */
+  jambs?: Map<string, Entry | null>;
 }
 
 /** What resolving one instance group produced, held until the groups are committed. */
@@ -341,7 +344,8 @@ export function chargeDerivedElements(
 /** Assign ids in registry order: explicit ids are checked for duplicates; missing
  *  ones get `<prefix>_<n>` numbered globally per kind, so auto-ids stay unique
  *  across component instances. */
-export function assignIds(entries: Entry[], registry: Registry, diagnostics: Diagnostic[]) {
+export function assignIds(group: ResolveGroup, registry: Registry, diagnostics: Diagnostic[]) {
+  const { entries } = group;
   let later: string[] | undefined;
   let seeds = false;
   const seen = new Set<string>();
@@ -374,6 +378,9 @@ export function assignIds(entries: Entry[], registry: Registry, diagnostics: Dia
       if (e.node.kind !== def.kind) continue;
       idx++;
       if (e.node.kind === "room" && e.node.seed) seeds = true;
+      const node = e.node as DoorNode;
+      const pos = (node.attach ?? node.between)?.pos;
+      if (pos?.kind === "from" && pos.jamb?.opening) group.jambs ??= new Map();
       e.idAuthored = Boolean(e.node.id);
       e.id = assignId(e.node.id, def.idPrefix(e.node), idx, e.node.span, e.file);
     }
@@ -383,8 +390,18 @@ export function assignIds(entries: Entry[], registry: Registry, diagnostics: Dia
   // The ids a statement gives the elements it derives (`ElementDef.authoredChildIds`): checked
   // against every other id, after them, so a duplicate is reported on the later name.
   for (const e of entries) {
-    for (const c of registry.byKind.get(e.node.kind)?.authoredChildIds?.(e.node) ?? [])
+    const index = group.jambs;
+    if (index) {
+      chargeSteps(2);
+      index.set(e.id, index.has(e.id) ? null : e);
+    }
+    for (const c of registry.byKind.get(e.node.kind)?.authoredChildIds?.(e.node) ?? []) {
+      if (index) {
+        chargeSteps(1);
+        index.set(c.id, null);
+      }
       assignId(c.id, "", 0, c.span, e.file);
+    }
   }
   // Each duplicate points at the earliest declaration in the source, or, when it is that one
   // itself (ids are checked in registry order, not source order), at the one it duplicates, which

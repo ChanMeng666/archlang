@@ -131,6 +131,7 @@ export function unsnappedOpeningAt(at: Point): Point | undefined {
 
 /** What the placement needs from `ResolveCtx`. */
 export interface RelationCtx {
+  jambs?: import("./ir/groups.js").ResolveGroup["jambs"];
   tape?: ReturnType<typeof import("./opening-measure.js").measureOpening>;
   /** The width clause of the opening being resolved, if recorded by the parser. */
   widthSpan?: Span;
@@ -605,7 +606,7 @@ function pickRun(
   const pair = `"${b.a.id}" and "${b.b.id}"`;
   const pos = b.pos;
   let why = pos.kind === "default" ? "no position says which" : `\`at ${posText(pos)}\` does not say which`;
-  if (pos.kind === "from" && "datum" in pos.from) {
+  if (pos.kind === "from" && !pos.jamb?.opening && "datum" in pos.from) {
     const name = pos.from.datum;
     const edge = readEdge(name, pos.from.span, ctx, what, (d) =>
       d.code === "E_ROOM_NOT_RECTANGLE" ? { ...d, hints: hints() } : d,
@@ -779,6 +780,8 @@ function positionOnRun(
       const offset = (end: "r0" | "r1", word: string) => ({ c: fromEnd(run, end, v), anchor: { end, word }, v });
       if ("word" in pos.from) return offset(pos.from.word === "start" ? "r0" : "r1", pos.from.word);
       const { datum, span } = pos.from;
+      // A jamb chooses a direction on a run already selected by the host.
+      if (pos.jamb?.opening) return offset(datum.endsWith(".end") ? "r0" : "r1", datum);
       const edge = readEdge(datum, span, ctx, what);
       if (!edge) return undefined;
       const end = runEndMet(edge, run);

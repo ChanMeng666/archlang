@@ -14,7 +14,8 @@ import { measureJambs } from "./geometry/opening-jambs.js";
 import { alongHost, clearAt, keepOuts, panelOf } from "./host-spot.js";
 import type { OpeningRelation } from "./ir.js";
 import { MODEL_RANGE_MM, plainDigits, snapToGrid } from "./num-format.js";
-import { JUNCTION_EPS, standingJunctionSpans } from "./opening-junctions.js";
+import { noteIdUse } from "./id-spans.js";
+import { JUNCTION_EPS, sameSeg, standingJunctionSpans } from "./opening-junctions.js";
 import {
   hostedDatumDistance,
   judgeLanding,
@@ -39,6 +40,7 @@ export interface JambReading {
   run: Run;
   word: string;
   face: boolean;
+  opening?: string;
   gapSpan: Span;
   span: Span;
   faceWallIds: ReadonlySet<string>;
@@ -74,7 +76,7 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
   const label = what.length > 80 ? what.slice(0, 80) + "…" : what;
   const named = (d: Diagnostic) => (d.message.startsWith(what) ? d : { ...d, message: `${label} — ${d.message}` });
   const written = pos.jamb!;
-  const { gapSpan, span, face } = written;
+  const { gapSpan, span, face, opening } = written;
   const word = "word" in pos.from ? pos.from.word : pos.from.datum;
   // Charge repeated strings before relationOf prints the clause, even in a loop.
   chargeSteps(4 * (span.end - gapSpan.start + 32));
@@ -115,6 +117,44 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
         "E_OPENING_DATUM",
         ctx.widthSpan,
       );
+    let anchor: WallSegment | undefined;
+    if (opening) {
+      // The index points at the live entries. Read the placed cut first. A
+      // miss also pays for the declaration read, without another group scan.
+      chargeSteps(1);
+      const entry = ctx.jambs?.get(opening);
+      const cut = entry?.resolved;
+      const name = opening.length <= 80 ? `\`${opening}\`` : "…";
+      if ("datum" in pos.from) noteIdUse("", opening, pos.from.span);
+      if (
+        !cut ||
+        !entry?.idAuthored ||
+        entry.poisoned ||
+        (cut.kind !== "door" && cut.kind !== "window" && cut.kind !== "opening") ||
+        !cut.host ||
+        cut.width <= 0 ||
+        cut.host.arc ||
+        (cut.kind === "window" && (cut._corner || cut._cornerRefused)) ||
+        (cut.kind === "opening" && cut._derived)
+      ) {
+        chargeSteps(1);
+        if (opening.includes(".")) return error("Use an opening in this group and storey.");
+        if (entry === undefined) return error(`Unknown opening ${name} in this group and storey.`, "E_UNKNOWN_REF");
+        if (kind === "door" && entry?.node.kind === "window")
+          return error(
+            `Doors are placed before windows, so a door cannot measure from window ${name}. Measure the window from the door, or write the door's distance from start or end.`,
+          );
+        return error(
+          `Use a unique, explicitly named opening already placed in this group and storey. ${name} is unavailable.`,
+        );
+      }
+      anchor = cut.host;
+      const c = run.vertical ? cut.at.y : cut.at.x;
+      const half = cut.width / 2;
+      if (c - half < run.r0 - JUNCTION_EPS || c + half > run.r1 + JUNCTION_EPS)
+        return error(`Opening ${name} must lie wholly on this run.`);
+      mark = tick(c + direction * half);
+    }
     chargeSteps(4 * ctx.walls.length + bodies.length + 1);
     const walls = standingWalls(ctx.walls);
     const points = wallPoints(walls);
@@ -132,6 +172,11 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
       standing: segs.filter((s) => !voided.has(s.wallId)),
       meetings: (host) => standingJunctionSpans(host, segs, voided),
     });
+    if (anchor && !(result.ok && sameSeg(anchor, result.host))) {
+      chargeSteps(bodies.length);
+      if (result.ok || !bodies.some((s) => sameSeg(anchor!, s)))
+        return error("Both openings must be on the same straight wall segment.");
+    }
     const point = (c: number): Point => (run.vertical ? { x: run.c, y: c } : { x: c, y: run.c });
     const axis = run.vertical ? "y" : "x";
     const flush = kind === "opening";
@@ -316,6 +361,7 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
       const a = s.a[axis],
         b = s.b[axis];
       const run = { vertical, c: vertical ? s.a.x : s.a.y, r0: Math.min(a, b), r1: Math.max(a, b) };
+      if (opening) return place(run, segs, a, a < b === word.endsWith(".end") ? 1 : -1, raw);
       const origin = hostedDatumDistance(attach, segs, total, 0, ctx, what);
       if (origin === null) return null;
       const forward = a < b;
