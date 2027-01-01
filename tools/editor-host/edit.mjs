@@ -21,7 +21,8 @@ import { runRevision } from "./host.mjs";
  *
  * - `original-cannot-draw`: the document as it stands does not compile.
  * - `multi-storey`: the plan has two or more `level` blocks; `impact()` lists the storeys above the
- *   lowest in `other_storeys`, which this host does not read, so the reach of the edit cannot be shown. The plan is view-only here.
+ *   lowest in `other_storeys`, and this host reads only `net_areas` there, so the reach of the edit
+ *   cannot be shown in full. The plan is view-only here.
  * - `request`: the request itself is malformed (no target, the target is also protected, or
  *   `protect` is not a list of ids); `field` names the part.
  * - `no-change`: the value is the text the parameter already has; there is nothing to write.
@@ -376,7 +377,12 @@ export function previewEdit(source, request, opts = {}) {
       if (!was.jambs || !now.jambs) block("door-shape-unread", { ids: [req.target] });
       else if (!widenedInPlace(was.jambs, now.jambs)) block("door-moved", { ids: [req.target] });
     }
-    const others = [...report.changed.filter((c) => c !== mine), ...netAreaRows(report)].map((c) => c.id ?? c.name);
+    const lowest = report.coverage?.elements?.after?.[0] ?? null;
+    const others = [
+      ...report.changed.filter((c) => c !== mine).map((c) => c.id ?? c.name),
+      // Two storeys can use one id, so a room above the lowest is named with its storey.
+      ...netAreaRows(report).map((r) => `${r.id ?? r.name}${r.level === lowest ? "" : ` on storey ${r.level}`}`),
+    ];
     if (others.length > 0) block("also-changes", { ids: others });
     const lock = report.lock;
     if (lock.violations.length > 0) block("protected-changed", { ids: lock.violations.map((v) => v.id) });

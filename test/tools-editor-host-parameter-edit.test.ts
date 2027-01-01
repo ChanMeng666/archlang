@@ -691,6 +691,45 @@ group("a room that only gains or loses net area", () => {
     }
   });
 
+  it("refuses a plan with `level` blocks before it lists anything", () => {
+    const two = `${put(step(3100), "  room id=a", "  level 1 {\n  room id=a").slice(0, -1)}  }
+  level 2 {
+  room id=c at (0,0) size (s - 100) x 3000
+  room id=b below c size 5000x3000
+  walls from rooms exterior 300 partition 100
+  }
+}`;
+    expect(compile(two).errors).toEqual([]);
+    const row = ask(two, { ...list, b: "net-area" });
+    expect(row).toMatchObject({ ok: false, edit: "levels", reason: { code: "levels" } });
+    expect(row).not.toHaveProperty("affected");
+  });
+
+  it("does not pass a room whose net area cannot be worked out, whatever the grant says", () => {
+    // A wall of 2199 short runs is past the edge cap: describe() gives `b` no net area, impact() no row.
+    const points = Array.from({ length: 2200 }, (_, i) => `(${200 + i * 2},${4500 + (i % 2) * 3})`).join(" ");
+    const wall = `wall id=zigzag partition thickness 1 { ${points} }`;
+    const source = put(step(3100), "  window id=light", `  ${wall}\n  window id=light`);
+    expect(describe(source).rooms.find((r) => r.id === "b")).not.toHaveProperty("net_area_m2");
+    expect(impact(source, put(source, "s = 3100", "s = 5100"))).not.toHaveProperty("net_areas");
+    const row = ask(source, { ...list, b: "net-area" });
+    expect(row).toMatchObject({ ok: false, reason: { code: "not-compared", objects: ["b"] } });
+  }, 60_000);
+
+  it("takes another granted word to cover the net area too, and shows it", () => {
+    const source = put(
+      step(3100),
+      "  window id=light",
+      "  room id=c below b size (s + 1900) x 3000\n  window id=light",
+    );
+    const grant = { ...shown(source, put(source, "s = 3100", "s = 5100")), b: "net-area" };
+    const row = ask(source, grant);
+    expect(row.ok).toBe(true);
+    const c = row.affected.find((a: Any) => a.id === "c");
+    expect(c.change).toBe("resized");
+    expect(c.netAreaM2.delta).toBeGreaterThan(0);
+  });
+
   it("lists another storey with its level, and no grant covers it", () => {
     const floors = (ground: number, upper: number) => {
       const storey = (n: number, w: number) => `level ${n} {

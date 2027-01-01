@@ -578,6 +578,27 @@ group("what else the change did", () => {
     );
   });
 
+  it("names a room whose net area alone changed, on either storey", async () => {
+    const storey = (n: number, w: number) => `  level ${n} {
+    room id=a at (0,0) size ${w}x3000
+    room id=b below a size 5000x3000
+    walls from rooms exterior 300 partition 100
+  }
+`;
+    const plan = (ground: number, upper: number) => `plan "Two" {\n${storey(1, ground)}${storey(2, upper)}}\n`;
+    for (const [n, after] of [
+      [1, plan(5000, 3000)],
+      [2, plan(3000, 5000)],
+    ] as const) {
+      const r = await compare(after, { from: plan(3000, 3000), agreement: none });
+      expect(compared(r).netAreas).toEqual([{ name: `room b on storey ${n}`, beforeM2: 12.96, afterM2: 13.16 }]);
+      const row = `- room b on storey ${n} net area 12.96 → 13.16 m², its outline unchanged`;
+      const text = receiptText(r);
+      expect(text.indexOf(row)).toBeGreaterThan(text.indexOf("What else changed:"));
+      expect(await readReceipt(writeReceipt(r))).toEqual(r);
+    }
+  });
+
   it("a plan of several storeys goes on when every storey was compared, and each row names its own", async () => {
     const two = readFileSync(resolve(REPO, "examples/two-storey.arch"), "utf8");
     const same = await compare(two, { from: two, agreement: none });

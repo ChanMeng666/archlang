@@ -171,8 +171,8 @@ never from a message's words). Each leaves the document untouched:
   `stale`, and the later text stays.
 
 **View-only plans.** A plan the host can draw but not write in is still shown: one that has two or
-more `level` blocks (`impact()` lists what changed above the lowest storey in `other_storeys`, which this host
-does not read, so it would not show that the upper door reads the same parameter), one whose door width is not a top-level numeric `let`, or one where the
+more `level` blocks (from the storeys above the lowest, in `other_storeys`, this host lists only rooms
+whose net area alone changed, so it would not show that the upper door reads the same parameter), one whose door width is not a top-level numeric `let`, or one where the
 number cannot be replaced alone. This is an example of one narrow edit, not an editor for the
 whole language.
 
@@ -589,8 +589,10 @@ The host's record holds `source`, `now`, the `order` from
   gives `field-not-granted`. A room that moves an edge by less than 10 mm reads `changed`. That word
   covers any change the object makes, so write it only when that is meant. A room whose outline
   stays while a wall on or in it changes reads `net-area`. To allow it write `store: "net-area"`. The
-  room may not read the number itself then. Anything on another storey is listed with its `level` and
-  always stops the change, since a grant covers the lowest storey only.
+  room may not read the number itself then. Any other word a grant gives a room covers its net area too,
+  which `affected` shows as `netAreaM2`. If the net area of any room cannot be worked out, or differs
+  and `impact()` did not report it, the answer is `not-compared`. A plan with `level` blocks is
+  refused (`levels`).
 - `keep` lists the openings that hold still.
 
 The parameter must be the only binding of that name anywhere in the plan, and be written as plain
