@@ -44,8 +44,8 @@ suite("finish — the sheet stage degrades instead of giving up", () => {
   const statements = (r: { changes: FinishResult["changes"] }): string[] => r.changes.map((c) => c.statement);
 
   /** The sheet stage on its own, counting its measurements; `planted` raises a code on a match. */
-  const stage = (src: string, planted?: RegExp, reissue = false) => {
-    const memo = new Map();
+  type Memo = Parameters<typeof codesOf>[2];
+  const stage = (src: string, planted?: RegExp, reissue = false, memo: Memo = new Map()) => {
     let calls = 0;
     const r = sheetStage(src, { world }, reissue, (s) => {
       calls++;
@@ -164,10 +164,13 @@ suite("finish — the sheet stage degrades instead of giving up", () => {
   // of the worker's 60 (nightly, 2026-12-25; `test/helpers/event-loop.ts`).
   it(`measures at most ${SHEET_MAX_CHECKS} candidates after the input, on every example and every planted refusal`, async () => {
     await settleWorkerRpc();
+    // All candidates use the same world. Share only their unmodified measurements:
+    // every stage still counts its own calls and plants its own refusal on a fresh map.
+    const memo: Memo = new Map();
     const worst = async (src: string, planted?: RegExp): Promise<number> => {
-      const first = stage(src, planted).calls;
+      const first = stage(src, planted, false, memo).calls;
       await yieldToEventLoop();
-      const reissued = stage(src, planted, true).calls;
+      const reissued = stage(src, planted, true, memo).calls;
       await yieldToEventLoop();
       return Math.max(first, reissued);
     };

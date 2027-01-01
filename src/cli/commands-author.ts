@@ -325,11 +325,11 @@ export function cmdRepair(args: Args, io: CliIo): number {
 export async function cmdFix(args: Args, io: CliIo): Promise<number> {
   const input = args._[0];
   if (!input) return usageError(io, "fix needs an input file (use a path or `-` for stdin)");
+  if (Object.hasOwn(args, "refactor")) return fixRefactor(args, io, input);
   const read = readGuarded(io, args, "fix", input);
   if ("code" in read) return read.code;
   const { source } = read;
 
-  if (Object.hasOwn(args, "refactor")) return fixRefactor(args, io, input, read, writeBackWorld(io, args, input, read));
   const world = makeNodeWorld(baseDirOf(io, input));
   const maxApplicability = args.unsafe ? ("maybe-incorrect" as const) : ("machine-applicable" as const);
   const MAX_PASSES = 4;
@@ -520,13 +520,8 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
  * changes only its placement and two counts in `describe().freedom`. A refusal writes nothing,
  * says which output moved and where, and exits 2 (3 when the request itself cannot be read).
  */
-function fixRefactor(
-  args: Args,
-  io: CliIo,
-  input: string,
-  read: GuardedSource,
-  world: ReturnType<typeof writeBackWorld>,
-): number {
+function fixRefactor(args: Args, io: CliIo, input: string): number {
+  // Give usage errors the same precedence in previews and writes.
   for (const flag of ["unsafe", "force"] as const)
     if (args[flag]) return usageErrorFor(io, "fix", `--${flag} chooses among fixes; --refactor applies none`);
   const request = parseFixRefactor(args.refactor ?? "");
@@ -536,8 +531,11 @@ function fixRefactor(
     if (args._.length !== 1) return usageErrorFor(io, "fix", "relative-room takes exactly one input file");
     if (target === "-" && args.backup)
       return usageErrorFor(io, "fix", "--backup needs a file to back up, but the target is stdout");
-    if (!read.lossless) return invalidText(io, args, input, read.hash);
   }
+  const read = readGuarded(io, args, "fix", input);
+  if ("code" in read) return read.code;
+  if (request.kind === "relative-room" && !read.lossless) return invalidText(io, args, input, read.hash);
+  const world = writeBackWorld(io, args, input, read);
   const { source } = read;
   const r =
     request.kind === "relative-room"

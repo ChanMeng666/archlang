@@ -72,6 +72,21 @@ const insert = (src: string, stmt: string): string => src.replace(/\}\s*$/, `  $
 
 const errorsOf = (src: string) => compile(src, { noCache: true }).diagnostics.filter((d) => d.severity === "error");
 
+// Each fixture keeps its own import root. Give each reader a copy so even nested hints
+// and fixes cannot be changed for another check. Edited sources are measured separately.
+function fixture(name: string, src: string, world: World) {
+  const cache = new Map<Profile, ReturnType<typeof lint>>();
+  const diagnostics = (p?: Profile) => {
+    let ds = cache.get(p);
+    if (!ds) {
+      ds = lint(src, { world, ...opts(p) });
+      cache.set(p, ds);
+    }
+    return structuredClone(ds);
+  };
+  return { name, src, world, diagnostics };
+}
+
 /** Every `.arch` file in the given repo directories, with the World its own directory needs. */
 // EH3.4: a caller-chosen subset of directories, listed non-recursively; the callers name why.
 const corpus = (dirs: readonly string[]) =>
@@ -79,8 +94,10 @@ const corpus = (dirs: readonly string[]) =>
     const abs = resolvePath(dir);
     return readdirSync(abs)
       .filter((f) => f.endsWith(".arch"))
-      .map((f) => ({ name: `${dir}/${f}`, src: readFileSync(join(abs, f), "utf8"), world: worldFor(abs) }));
+      .map((f) => fixture(`${dir}/${f}`, readFileSync(join(abs, f), "utf8"), worldFor(abs)));
   });
+
+const shipped = corpus(["examples", "test/fixtures"]);
 
 /**
  * Plans the corpus cannot supply, held to the attribution law too (RM1.3b review): a 700 mm
@@ -111,7 +128,7 @@ const LAW_PLANS = [
   }
 }`,
   },
-];
+].map(({ name, src, world }) => fixture(name, src, world));
 
 describe("W_ROOM_NO_FIXTURE — the hint's statement compiles, clears it, and raises nothing new", () => {
   const BATH = `plan "Empty bath" {
@@ -544,7 +561,7 @@ function ruleStoreys(src: string, world: World | undefined): unknown[] {
 }
 
 /** How many rooms labelled `label` read under `min` (or are blocked), over every storey. */
-function narrowRooms(src: string, world: World | undefined, label: string, min: number): number {
+function narrowRooms(storeys: unknown[], label: string, min: number): number {
   type Storey = {
     rooms?: { id: string; label?: string }[];
     circulation?: {
@@ -553,7 +570,7 @@ function narrowRooms(src: string, world: World | undefined, label: string, min: 
     } | null;
   };
   let n = 0;
-  for (const s of ruleStoreys(src, world) as Storey[]) {
+  for (const s of storeys as Storey[]) {
     const c = s.circulation;
     if (!c) continue;
     for (const r of s.rooms ?? []) {
@@ -753,28 +770,30 @@ describe("W_PATH_TOO_NARROW — names only doors whose widening clears the room,
   const WIDEN_PARTS = 4;
   for (const p of PROFILES) {
     /** Every door a warning over this plan names, widened; how many warnings that covered. */
-    const widened = async ({ name, src, world }: ReturnType<typeof corpus>[number]): Promise<number> => {
+    const widened = async ({ name, src, world, diagnostics }: ReturnType<typeof fixture>): Promise<number> => {
       const min = minOf(p);
       let applied = 0;
-      for (const d of lint(src, { world, ...opts(p) }).filter((x) => x.code === "W_PATH_TOO_NARROW")) {
+      let original: unknown[] | undefined;
+      for (const d of diagnostics(p).filter((x) => x.code === "W_PATH_TOO_NARROW")) {
         const walk = /^The walk from the entrance to "(.+?)" .* — the bottlenecks? (?:is|are) /.exec(d.message);
         if (!walk) continue;
         const fixed = widenAll(src, d.hints!, d.level);
         if (fixed === null) continue; // a component's door, not rewritable by id here
-        const before = narrowRooms(src, world, walk[1]!, min);
-        const after = narrowRooms(fixed, world, walk[1]!, min);
+        original ??= ruleStoreys(src, world);
+        const before = narrowRooms(original, walk[1]!, min);
+        const after = narrowRooms(ruleStoreys(fixed, world), walk[1]!, min);
         expect(after, `${name} (${p ?? "default"}): ${d.message}`).toBeLessThan(before);
         applied++;
         await yieldToEventLoop();
       }
       return applied;
     };
-    const plans = () => [...corpus(["examples", "test/fixtures"]), ...LAW_PLANS];
+    const plans = [...shipped, ...LAW_PLANS];
     // In parts, each plan in one of them: whole, a profile took 118 s under the nightly's coverage.
     for (let part = 0; part < WIDEN_PARTS; part++)
       it(`${p ?? "default"} · corpus: widening every door a warning names lifts that room past the minimum (part ${part + 1} of ${WIDEN_PARTS})`, async () => {
         await settleWorkerRpc();
-        for (const plan of plans().filter((_, i) => i % WIDEN_PARTS === part)) {
+        for (const plan of plans.filter((_, i) => i % WIDEN_PARTS === part)) {
           await widened(plan);
           await yieldToEventLoop();
         }
@@ -783,7 +802,7 @@ describe("W_PATH_TOO_NARROW — names only doors whose widening clears the room,
     it(`${p ?? "default"} · corpus: attributions exist, so the check above ran`, async () => {
       await settleWorkerRpc();
       let applied = 0;
-      for (const plan of plans()) {
+      for (const plan of plans) {
         applied = await widened(plan);
         if (applied > 0) break;
         await yieldToEventLoop();
@@ -797,7 +816,7 @@ describe("W_PATH_TOO_NARROW — names only doors whose widening clears the room,
       // whose origin was not already warned, at most one per origin.
       const min = minOf(p);
       let checked = 0;
-      for (const { name, src, world } of corpus(["examples", "test/fixtures"])) {
+      for (const { name, src, world, diagnostics } of shipped) {
         type Storey = {
           rooms?: { id: string; label?: string }[];
           circulation?: {
@@ -835,7 +854,7 @@ describe("W_PATH_TOO_NARROW — names only doors whose widening clears the room,
             bump(`route:${label(rt.fromRoomId)}`);
           }
         }
-        for (const d of lint(src, { world, ...opts(p) }).filter((x) => x.code === "W_PATH_TOO_NARROW")) {
+        for (const d of diagnostics(p).filter((x) => x.code === "W_PATH_TOO_NARROW")) {
           const walk = /^The walk from the entrance to (.+?) (?:squeezes|is blocked)/.exec(d.message);
           const route = /^The route from (.+?) to .+? squeezes/.exec(d.message);
           const k = walk ? `walk:${walk[1]}` : `route:${route![1]}`;
@@ -862,18 +881,9 @@ describe("diagnostic texts name the `archlang` command, never the coreutils-shad
 
   it("no compile or lint message or hint over the shipped corpus does either (the door rules quote `repair`)", () => {
     let hints = 0;
-    for (const { name, src, world } of corpus([
-      "examples",
-      "test/fixtures",
-      "eval/faults",
-      "eval/fidelity-plans",
-      "eval/goldens",
-    ])) {
-      const ds = [
-        ...compile(src, { noCache: true, world }).diagnostics,
-        ...lint(src, { world }),
-        ...lint(src, { world, profile: A11Y }),
-      ];
+    const plans = [...shipped, ...corpus(["eval/faults", "eval/fidelity-plans", "eval/goldens"])];
+    for (const { name, src, world, diagnostics } of plans) {
+      const ds = [...compile(src, { noCache: true, world }).diagnostics, ...diagnostics(), ...diagnostics(A11Y)];
       for (const d of ds) {
         for (const t of [d.message, ...(d.hints ?? [])]) {
           expect(t, `${name} ${d.code}`).not.toMatch(ARCH_CMD);
@@ -955,27 +965,23 @@ describe("the four reworded hints' messages name things as a reader would; ids s
   const self = readFileSync(resolvePath("test/lint-fix-texts.test.ts"), "utf8");
   const inline = ["Fridge through a partition", "Doors in series", "Narrow bath door"].map((title) => {
     const from = self.indexOf(`plan "${title}" {`);
-    return { name: `inline: ${title}`, src: self.slice(from, self.indexOf("\n}\n", from) + 3), world: worldFor(".") };
+    return fixture(`inline: ${title}`, self.slice(from, self.indexOf("\n}\n", from) + 3), worldFor("."));
   });
   // The annotation-collision corpus is read too: after PS2.12 the shipped examples raise neither
   // of its codes, so without it the two would be unexercised here.
   // The clearance cases likewise: the shipped examples raise none of the four PS2.11a–d codes after
   // the fixes that landed with them.
   const cases = [
-    ...corpus([
-      "examples",
-      "test/fixtures",
-      "test/defect-corpus/annotation-collisions",
-      "test/defect-corpus/clearances",
-    ]),
+    ...shipped,
+    ...corpus(["test/defect-corpus/annotation-collisions", "test/defect-corpus/clearances"]),
     ...inline,
   ];
 
   for (const p of PROFILES) {
     it(`${p ?? "default"} · every quoted name in the message is a room's or a piece's own name`, () => {
       const seen = new Map<string, number>();
-      for (const { name, src, world } of cases) {
-        const ds = lint(src, { world, ...opts(p) }).filter((d) => CODES.includes(d.code ?? ""));
+      for (const { name, src, world, diagnostics } of cases) {
+        const ds = diagnostics(p).filter((d) => CODES.includes(d.code ?? ""));
         if (ds.length === 0) continue;
         const allowed = names(src, world);
         for (const d of ds) {
@@ -1021,10 +1027,10 @@ describe("the four reworded hints' messages name things as a reader would; ids s
   it("an annotation collision's hint quotes an element's id only when the author wrote it", () => {
     let authored = 0;
     let assigned = 0;
-    for (const { name, src, world } of cases) {
+    for (const { name, src, world, diagnostics } of cases) {
       const { ir } = resolvePlan(src, { world });
       if (!ir) continue;
-      for (const d of lint(src, { world }).filter((x) => x.code === "W_ANNOTATION_OVERLAP")) {
+      for (const d of diagnostics().filter((x) => x.code === "W_ANNOTATION_OVERLAP")) {
         // The element the warning sits on: its authored id is the handle an agent edits by; an
         // assigned auto-id (`furniture_3`, `room_2`) shifts with an insertion, so it is never quoted.
         const on = ir.elements.find((e) => e.span && d.span && e.span.start === d.span.start);
@@ -1048,8 +1054,8 @@ describe("the four reworded hints' messages name things as a reader would; ids s
 
   it("a named door's id is in a hint whenever the message names its rooms", () => {
     let checked = 0;
-    for (const { name, src, world } of cases) {
-      for (const d of lint(src, { world }).filter((x) => x.code === "W_PATH_TOO_NARROW")) {
+    for (const { name, diagnostics } of cases) {
+      for (const d of diagnostics().filter((x) => x.code === "W_PATH_TOO_NARROW")) {
         const phrases = [
           ...d.message.matchAll(/the (door|opening) (?:between "[^"]+" and "[^"]+"|from outside into "[^"]+")/g),
         ];
