@@ -1,6 +1,7 @@
 /**
  * What a connector or window does for the rooms beside it, for `lint()` and `describe()`.
  * Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this.
+ * Charges the step meter for the floor and edge reads of a window's or door's room.
  */
 import { pointAt, translated } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
