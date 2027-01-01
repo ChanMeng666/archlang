@@ -33,7 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   not list it, for a room's width, a shared set, a door type and one door's width. The receipt in
   `packages/web-component/examples/streamdown` names such rooms too. The example is not part of the npm
   package.
-- In the repository only: [tools/quantity-review](tools/quantity-review/README.md) also lists the walls
+- In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md) also lists the walls
   to check again when the plan did not change, by height, remodel status and category. A renamed or
   split wall is offered as a candidate to confirm, never matched on its own.
 - A program that calls the library can set the clear depth `W_FURN_CLEARANCE` asks in front of a piece, by
@@ -87,7 +87,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and when a wall at such a step has lost its `face`. Version 1.89.0 warns that it does not know
   the key and reads the centrelines as before.
 - An OpenPlan3D import that succeeds now compiles, unless the plan reaches the compiler's coordinate
-  range or its element, drawing or step limits. A door, opening or window taller than its wall
+  range or is too large to compile. A door, opening or window taller than its wall
   stops at the top of the wall: a 210 cm door in a 200 cm wall gets `head 2000`, not `head 2100`,
   which the compiler refused. A window that starts at or above the top of its wall is left out, and so
   is a wall, door, window, opening, stair or column with a thickness, width, depth or side that rounds
@@ -141,7 +141,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   adjacent when they stay within the adjacency tolerance, not only when the polygon's corners lie on
   the curve. A 48-sided room of radius 2100 around a circle of radius 2000 is one example. A short
   run of facets that leads smoothly into more short edges may need corners written more exactly than
-  whole millimetres.  Two
+  whole millimetres. Two
   circles, one just inside the other, no longer stop being adjacent at the exact distance where they
   touch. Existing plans can gain entries in `rooms[].adjacent`. Rooms that meet only at a point are
   still not adjacent.
@@ -235,7 +235,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   not a string. A rename is refused when the plugin cannot resolve the renamed plan.
 - **Behaviour change.** A plugin whose `parse` throws, reads nothing of the source, or returns
   something that is not a statement, is now the error `E_PARSE` ("Invalid plugin statement") at that
-  statement. `compile()`, `describe()` and the editor used to throw or hang. So is a statement of a built-in kind without the fields of that kind, or of a kind
+  statement. `compile()`, `describe()` and the editor used to fail on it. So is a statement of a built-in kind without the fields of that kind, or of a kind
   nobody registered, when the plan cannot be resolved with it: `compile()`, `describe()`, `lint()`
   and `impact()` used to throw. The hint names a missing field of the statement, or quotes what the
   plugin threw. For a value inside a field that is missing or cannot be read it may name the
@@ -248,8 +248,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The door and window schedule follows the same rule. It names the room `describe` does and, on a wall
   between two rooms, the one across it. For a window centred on a gap between two rooms, it
   names both.
-- Reading which rooms the windows light now has a step limit. Past it, `windows[].room_omitted` gives the
-  reason and `describe --room` keeps those windows, `lint` lists the rooms whose daylight it did not judge, a
+- Reading which rooms the windows light is bounded work. Where a plan is too large for it,
+  `windows[].room_omitted` gives the reason and `describe --room` keeps those windows, `lint` lists the rooms whose daylight it did not judge, a
   brief's `windows` reports `E_INTENT_UNMEASURED`, and the schedule prints `-` for each window.
 - **Behaviour change.** A window near a corner now faces the way its own wall does. It could report the
   side wall's direction, which also affected `W_ROOM_NOT_EQUATOR_FACING`, a brief's `facing` and the
