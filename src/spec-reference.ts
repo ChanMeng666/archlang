@@ -24,6 +24,7 @@
  * and the nearest spelling, never as a throw.
  */
 
+import { echoName } from "./element-name.js";
 import { ERROR_CATALOG } from "./error-catalog.js";
 import { closest } from "./expr.js";
 import { maxOf } from "./many.js";
@@ -106,7 +107,7 @@ export function lookupReference(
     .filter((n) => !available.includes(n))
     .map((n) => {
       const near = n.length <= NAME_MAX ? closest(n, available) : null;
-      const topic = n.length > NAME_MAX ? `${n.slice(0, NAME_MAX)}…` : n;
+      const topic = echoName(n, NAME_MAX);
       return near === null ? { topic } : { topic, did_you_mean: near };
     });
   if (unknown.length > 0) {

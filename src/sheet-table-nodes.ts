@@ -26,6 +26,7 @@ import {
   tagOf,
   doorHand,
   openingType,
+  openingWidth,
   cellNamer,
   type OpeningRow,
   type DerivedWalls,
@@ -34,7 +35,6 @@ import {
 import type { LabelGroup } from "./label-placement.js";
 import { connectorConnection, EXTERIOR_NODE } from "./analyze/connectors.js";
 import { DEFAULT_TOL } from "./analyze/rooms.js";
-import { fmtMm } from "./num-format.js";
 import type { Bounds, WallSegment } from "./geometry.js";
 import type { RDoor, RWindow, ResolvedElement, ResolvedPlan, RFurniture, RRoom } from "./ir.js";
 import type { WindowKind } from "./grammar/tokens.js";
@@ -302,13 +302,14 @@ function groupedScheduleNodes(
 }
 
 /**
- * The themes the elements a legend swatch stands for are drawn in: a `style room { … }` or
- * `style outdoor { … }` block gives rooms or grounds a theme of their own (`scene-build.ts`), and a
- * swatch's tint is read with the very theme its element is painted with.
+ * The themes the elements a legend swatch stands for are drawn in: a `style room { … }`,
+ * `style outdoor { … }` or `style furniture { … }` block gives rooms, grounds or furniture a theme of their
+ * own (`scene-build.ts`), and a swatch is drawn with the very theme its element is painted with.
  */
 export interface SwatchThemes {
   room: Theme;
   outdoor: Theme;
+  furniture: Theme;
 }
 
 /**
@@ -321,7 +322,7 @@ export interface SwatchThemes {
  * where it falls back to a flat stand-in (a pattern it cannot read back) it reads this too, and draws
  * no fill for the pattern rather than flattening it to `pocheBase` over the colour.
  */
-export function tintUnderPattern(material: string, themes: SwatchThemes): string | undefined {
+export function tintUnderPattern(material: string, themes: Omit<SwatchThemes, "furniture">): string | undefined {
   return floorWash(themes.room, material) ?? groundTintUnder(themes.outdoor, material);
 }
 
@@ -506,7 +507,7 @@ function legendNodes(
     } else if (e.kind === "fixture" && e.category) {
       // The real plan symbol, drawn into the swatch box and re-tagged onto the annotation
       // pass — so the legend can never drift from what the drawing actually paints.
-      const glyph = fixtureGlyph(e.category, box, theme, sizes);
+      const glyph = fixtureGlyph(e.category, box, themes.furniture, sizes);
       if (glyph) retagged(glyph);
       else d.frame(box.x, box.y, box.w, box.h);
     } else if (e.kind === "opening") {
@@ -694,8 +695,8 @@ export function sheetTableNodes(
   t: SheetTables,
   theme: Theme,
   sizes: RenderSizes,
-  text: SheetText = PLAIN_SHEET_TEXT,
-  swatchThemes: SwatchThemes = { room: theme, outdoor: theme },
+  text: SheetText,
+  swatchThemes: SwatchThemes,
 ): SceneNode[] {
   const out: SceneNode[] = [];
   if (t.schedule) scheduleNodes(t.schedule, theme, sizes, text, out);
@@ -720,7 +721,7 @@ export function openingRows(elements: readonly ResolvedElement[], text: SheetTex
       kind: e.kind,
       id: e.id,
       rooms: named(e.kind === "door" ? between : between.filter((id) => id !== EXTERIOR_NODE)),
-      width: fmtMm(e.width),
+      width: openingWidth(e.width),
       type: openingType(e),
       hand: e.kind === "door" ? (doorHand(e) ?? "-") : "-",
     });

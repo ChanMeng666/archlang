@@ -220,12 +220,24 @@ A `circle` and a ring drawn with two semicircles follow the same rule. Two arcs
 must overlap in angle beyond the uncertainty in their endpoints. The distance
 between their centres plus the difference in their radii must fit within the
 tolerance. This allows for a centre that shifts when an author rounds a vertex.
-An internal or external tangency alone does not count.
+Touching at a point does not count by itself. One circle just inside another is
+adjacent where they fit that sum, whether or not they also touch. At the
+default 200 mm tolerance, circles of radius 2000 and 1950 are adjacent up to
+150 mm between centres, including the 50 mm at which they touch. If they touch
+where the sum equals the tolerance exactly, they are not adjacent.
 
-A polygon can trace the curve with two or more consecutive inscribed chords.
-Each chord must span at most 7.5° and its midpoint must lie inside the rim by
-a measurable distance within tolerance. A straight tangent, even one split
-into several edges, does not follow the rim.
+A polygon can trace the curve with two or more consecutive edges. The edges must
+turn about one circle, span about 7.5° each at most, and keep every point within
+tolerance of the curve. That circle follows the rule for arcs, so the polygon can
+stand on the curve, inside it or outside it.
+
+A ring that traces the curve all the way round can have its corners rounded to
+whole millimetres. So can a shorter run that ends at each side with a longer edge
+or a corner sharper than 30°. A short run that leads smoothly into more short
+edges may need corners written more exactly. A run that bends by less than about
+1.4 mm counts only where its corners lie on the curve itself. A straight tangent
+with corners in whole millimetres, even one split into several edges, does not
+follow the rim. Coarser rounding can bend a split tangent enough to count.
 
 A door at a tangent point can still connect the rooms. It appears in
 `describe().doors[].between` and carries reachability, as it does for the
@@ -2515,7 +2527,7 @@ rows above. The main sections are listed below.
 | Part | Meaning |
 |------|---------|
 | `lets` | the bound names whose binding changed (a `let` anywhere, a `for` variable's range, the argument a component parameter is given), and those whose binding reads one (`reads`); `before`/`after` are the `let`'s text as written when there is one. A step of a chain quotes that text only while the two together have at most 160 characters; past that it says `changed; its text is in lets`. One that only reads changed names is quoted while those names have at most 160 characters; past that it says `reads changed names; they are in lets` |
-| `changed[]` | every element that changed: rooms, openings and walls as `diffPlans` classifies them (`moved`, `resized`, `reshaped`, `rehosted`, `rethickened`, `relabeled`, `added`, `removed`); other kinds, and doors, windows and cased openings whose centres or jambs moved on the same wall, from their resolved position (`moved`, `resized`, `changed`). Reversing a wall can change the hinge, swing or overhead projection side even when the jambs stay put. A vertical-lift garage door has no such projection and stays put. A moved or resized room whose label also changed ends with `; relabeled "Studio"`. Rooms follow the pairs in `diffPlans`, including a unique label when an automatic id shifts. A wall from `walls from rooms` whose rooms were renamed pairs by its centreline, and an unnamed `open between` by the two rooms it joins, else by its place. Walls with no `id=` pair by their line when one was added or taken away and all the others stand where they stood. Doors, windows and cased openings with no written id pair as `id_deltas` says (below). Furniture with no written id pairs by its call, statement or geometry (see the limits below). A piece's `mirror`, `clear` and `facing`, the end a stair, lift or escalator is entered by, a written `sill` or `head` and a `show route` count as changes, also where the figure or the turn comes out the same, and the row says which when nothing else changed (`mirrored`, `clear front 600 mm → 1500 mm`, `entry bottom → top`, `sill written (900 mm)`). Coordinate differences below 0.000001 mm on each axis count as zero for paired elements. A door that slides as it widens gives both changes in its `resized` row. On the same wall between the same spaces, switching from `on w at 2000` to `on a.top at center` gives `changed` with “placement rule changed” and still fails a lock. A different wall or different joined spaces counts as `rehosted` when the width stays the same. `show route <kind>` is one statement of the plan, and every route of that kind gets a row (`now shown`). A piece that is `facing` an element whose id is renamed gets a row too (`facing t1 → t2`), and fails its lock. Roofs and roof windows pair by their geometry, so one written ahead of the others is the only row. `id` is the after side's, and a `removed` row's is the before side's |
+| `changed[]` | every element that changed: rooms, openings and walls as `diffPlans` classifies them (`moved`, `resized`, `reshaped`, `rehosted`, `rethickened`, `relabeled`, `added`, `removed`); other kinds, and doors, windows and cased openings whose centres or jambs moved on the same wall, from their resolved position (`moved`, `resized`, `changed`). Reversing a wall can change the hinge, swing or overhead projection side even when the jambs stay put. A vertical-lift garage door has no such projection and stays put. A moved or resized room whose label also changed ends with `; relabeled "Studio"`. Rooms follow the pairs in `diffPlans`, including a unique label when an automatic id shifts. A wall from `walls from rooms` whose rooms were renamed pairs by its centreline, and an unnamed `open between` by the two rooms it joins, else by its place. Walls with no `id=` pair by their line when one was added or taken away and all the others stand where they stood. Doors, windows and cased openings with no written id pair as `id_deltas` says (below). Furniture with no written id pairs by its call, statement or geometry (see the limits below). A piece's `mirror`, `clear` and `facing`, the end a stair, lift or escalator is entered by, a written `sill` or `head` and a `show route` count as changes, also where the figure or the turn comes out the same, and the row says which when nothing else changed (`mirrored`, `clear front 600 mm → 1500 mm`, `entry bottom → top`, `sill written (900 mm)`). Coordinate differences below 0.000001 mm on each axis count as zero for paired elements. A door that slides as it widens gives both changes in its `resized` row. On the same wall between the same spaces, switching from `on w at 2000` to `on a.top at center` gives `changed` with “placement rule changed” and still fails a lock. So does any other rule that leaves an element where it was: `at center` → `at 2000 from start`, or a room `at (4000,0)` → `right-of a`. So does a name the clause reads that is defined another way: `root` is then `let` and `why` names it. Furniture with no written id has no such row: `lets` shows the definition. `diffPlans()` has rows for the clauses alone. Spaces, comments, arithmetic on written numbers, `50%` for `center` and a default written out are the same rule. Each axis that moved, was added or removed has a row of kind `axis`, named by its label (an axis put in the middle renames those after it). Each zone that was added, removed or given another label or `fill` has one of kind `zone`, named by its path. An axis is the whole plan's, so its row is in `changed[]` and never in `other_storeys`. Axis and zone rows have no `id`, and a lock cannot name them. A different wall or different joined spaces counts as `rehosted` when the width stays the same. `show route <kind>` is one statement of the plan, and every route of that kind gets a row (`now shown`). A piece that is `facing` an element whose id is renamed gets a row too (`facing t1 → t2`), and fails its lock. Roofs and roof windows pair by their geometry, so one written ahead of the others is the only row. `id` is the after side's, and a `removed` row's is the before side's |
 | `changed[].why` | the chain from the element back to what changed first: each step names the dependency it followed (`on`, `host`, `axis`, `param` (a name the element or its `place … at` reads), and `joins` for a re-hosted opening only: a room whose change moved the spaces it joins) and how that dependency changed. Where several dependencies changed, the chain takes the first, in that edge order and then by id in code-unit order, that leads to a root, else the first that changed: an order, not a judgement of which cause mattered most. `root` says how the chain ends: `let` (a binding's text changed), `edited` (that element's own statement changed), `axis`, or `unexplained` (no recorded dependency reaches a change). A long chain is cut, as described below. The steps of every row of a report share 5,000,000 characters: a row whose steps do not fit has `why: []` with `truncated: true` and `why_omitted: "budget"`, and keeps its `root`. Each text of yours that a row repeats counts too: the walls and rooms or the new label in `detail`, the `changed` names of a keep, and a row's own name or a keep's text where the report's text repeats it. One that does not fit reads `(not listed: step budget exhausted)`, with `detail_omitted: "budget"` or, on a keep with `changed: []`, `changed_omitted: "budget"`. One shorter than those words is always given |
 | `held[]` | elements that did not change although a dependency did (`because`): the "should it have followed?" signal. A relabel alone never makes a dependant held; a room that also changed otherwise does, and its `changed[]` row then reads `relabeled "Studio"; its other fields changed`. An element that moved at all, even within `diffPlans`' 10 mm tolerance, is not held. A wall or piece that lay on a room edge (its before-side `contacts`) is held when that edge's line moved and the element still stands exactly on the line it lay on: the step is `via: "contact"`, named as the datum (`a.right`), with `contact: { room, edge, axis, stayed_mm, moved_to_mm, gap_mm }`. An edge that only grew or shrank along its own line has not moved; a wall `diffPlans` calls `moved` or `resized` is under `changed`, so it is never held. A derived wall whose own name changed is not listed here either, even when it stayed while a room beside it was resized. Steps that do not fit the report's budget leave `because: []` with `because_omitted: "budget"`. One line per held row; edges that moved to the same line share it (`a.right / b.left`). When the before side's contacts were truncated, `contacts_truncated: true` and a note under Held say `held` may be incomplete |
 | `unknown[]` | present only when there is one: the elements of the lowest storey whose dependencies were not read, so they may be missing from `held` and their `why` may be empty. A `changed[]` row has `unread: "budget"` when one the budget left out is where its chain stops, or is behind any changed element it depends on, so the chain given may not be the only one. `reason` is one of `depends.unknown`'s, or `budget` for a row [`depends` omits](#dependencies--what-each-element-derives-from); `side` is where it was read (one unknown on both sides is listed once, as `after`; one the budget left out before the edit only is not listed). When that left out the `contacts` of a wall or piece on the before side, `contacts_omitted: "budget"` says `held` may be incomplete. A derived wall has `derived: true`, and its `id` is its phrase, not an id you can write |
@@ -2622,7 +2634,12 @@ Unchanged diagnostics: 2
 
 **What a lock lets pass.** A lock (`--lock`, `lock`) holds an element's place, size, host, swing and
 kind, a wall's category, `status` and `retaining` side, and a piece's written `clear`
-zones, with what they `allow`. **A new label alone passes**, on a room, a piece of furniture, an `outdoor` or a `route`: the
+zones, with what they `allow`. It holds the rule that places it too: the clause as written, the `at` of
+each `place` round it, and how each name they read is defined. One that stays where it is by another
+rule breaks the lock, and its row says which clause or which name (`reads HALF (2000 → W / 2)`). A
+top-level `let` that was only renamed is the same rule. A component's parameter, a `for` variable or a
+`let` inside a body under another name is reported, though nothing else changed: put the old name back, or
+drop the id from `--lock`. **A new label alone passes**, on a room, a piece of furniture, an `outdoor` or a `route`: the
 report still lists it under `changed`. To hold a name as well, look for a row of the locked id there.
 
 ### `diff`: the same comparison, grouped
@@ -2655,7 +2672,7 @@ every storey compared. For any other
 pair with no row it says `No differences in what is compared` and ends with what is not read, since an
 edit of only those fields has no row: `coverage`'s `not_read` (a wall's material, a storey's
 `height`, `clear` and `slab`), the plan's own settings, the zone an element is in and the `keep`
-statements (`level.height`, `level.clear`, `level.slab`, `plan.settings`, `element.zone`, `keep`;
+statements (`level.height`, `level.clear`, `level.slab`, `plan.settings` but for its `axes`, `element.zone`, `keep`;
 `impact` reports keeps under `keeps`). A storey whose number only one plan has is named first (`storeys_only[]` in the
 JSON), the lowest one too. The lowest storeys are compared with each other whatever their numbers, so
 such a line reads `Level 1 only in the before plan: compared with level 2 of the after plan, the
@@ -3156,13 +3173,17 @@ the run and the opening is wider than the run, only `W_OPENING_LONGER_THAN_WALL`
 overrun. On a straight run, when the opening overlaps a meeting wall or leaves too short
 a nib at the end, `W_OPENING_AT_JUNCTION` reports that junction instead (or
 `W_DOOR_NEAR_CORNER` for a door at a corner). If the whole opening lies past the end and
-clears the junction, `W_OPENING_PAST_WALL_END` names the end where the two walls meet.
-On an arc, the junction rule cannot measure an opening whose centre lies beyond the
-sweep. If another wall meets the arc there, the opening can go unreported. An opening
+clears the junction, `W_OPENING_PAST_WALL_END` names the end and says whether another wall
+meets it, the wall itself turns there, or it stops at an `open between` boundary. On an arc,
+the junction rule cannot measure an opening whose centre lies beyond the sweep, so
+`W_OPENING_PAST_WALL_END` reports it whatever meets the arc there. An opening
 far from its wall can also receive a placement warning such as `W_WINDOW_OFF_WALL` at
 compile time.
 `W_OPENING_AT_JUNCTION`, `W_OPENING_OVERLAP` and `W_DOOR_NEAR_CORNER` read the same whole run,
 so a wall, an opening or a corner just past an in-line vertex or a joint counts too.
+`W_OPENING_AT_JUNCTION` also counts a wall whose square end reaches a straight host although its
+last point stops short of the host's face, and a curved wall that crosses the host part-way along
+itself. A curve that only touches the side of the host is not counted.
 
 Two rules compare an opening's written `head` with the [planes a roof declares](language-reference.md#roof--the-eaves-projection-line-v129)
 over it, jamb to jamb: `W_OPENING_ABOVE_LINING` fires where the room-side ceiling lining is lower
@@ -3481,7 +3502,7 @@ label, as in every lint message. The reasons:
 | `door-void-budget` | door checks | the doors, voids and stairs of the storey take more steps than the check allows: `W_DOOR_ONTO_VOID` does not judge it |
 | `stair-roof-height` | stair checks | a stair arrives over the roof of a storey below, and a storey between writes no `height`, so how far that roof is above this floor is not known: `W_STAIR_PAST_ROOF` and `W_STAIR_HEADROOM_LOW` do not judge it |
 | `roof-not-carried` | opening checks | an opening that writes a `head` stands under, or in a room under, a roof with planes of a storey below that the storey does not read: a roof with hips, a `roof polygon`, one with no written `height` on a storey between, or one that a roof outline with no planes keeps from the room. Its head is not compared with that roof |
-| `opening-budget` | opening checks | the opening-overlap or wall-end check stopped early on this storey. Each keeps its findings. The wall-end entry names `W_OPENING_PAST_WALL_END` in `codes` |
+| `opening-budget` | opening checks | the opening-overlap, wall-end or wall-junction check stopped early on this storey. Each keeps its findings. The last two name their warnings in `codes` |
 
 Two more reasons are reserved for families that do not exist yet: `no-brief` and
 `no-operable-window-data`. In human mode `lint` prints one line on stderr

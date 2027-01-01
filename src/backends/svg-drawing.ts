@@ -19,6 +19,7 @@ import type { Theme } from "../theme.js";
 import {
   areaNoteFooter,
   historicalNorth,
+  northWordAt,
   layoutChrome,
   type ScaleBarBox,
   scaleBarLabel,
@@ -605,12 +606,7 @@ function northArrow(
   // Triangle points "up" before rotation; only the arrow rotates — the "N"
   // label stays upright at the pointing end so it always reads correctly.
   const tri = `${fmt(cx)},${fmt(cy - r)} ${fmt(cx - r * 0.5)},${fmt(cy + r * 0.6)} ${fmt(cx)},${fmt(cy + r * 0.25)} ${fmt(cx + r * 0.5)},${fmt(cy + r * 0.6)}`;
-  const rad = (deg * Math.PI) / 180;
-  // North screen vector (rotate the "up" vector (0,-1) clockwise by deg).
-  const nx = Math.sin(rad);
-  const ny = -Math.cos(rad);
-  const lx = cx + nx * (r + fs * 0.8);
-  const ly = cy + ny * (r + fs * 0.8);
+  const { x: lx, y: ly } = northWordAt(cx, cy, r, fs, deg, word);
   return (
     `<g>` +
     `<polygon points="${tri}" fill="${THEME.annotation}" transform="rotate(${plainDigits(deg)} ${fmt(cx)} ${fmt(cy)})"/>` +

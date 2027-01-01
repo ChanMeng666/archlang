@@ -530,3 +530,43 @@ it("says what it wrote, reached and refused", () => {
   ]);
   expect(text).toContain("with a grant for one set: in-scope");
 }, 30_000);
+
+suite("a wall in the granted set that takes floor from a room outside it", () => {
+  const library = (fixed: number) => `plan "Parts" {
+  component screen(t) {
+    wall id=w partition thickness t { (0,0) (0,2000) }
+  }
+  component fixed() {
+    wall id=w partition thickness ${fixed} { (0,0) (0,2000) }
+  }
+}
+`;
+  const plan = `plan "Hall" {
+  import "parts.arch": screen, fixed
+  room id=hall at (0,0) size 6000x4000
+  place screen(100) as one at (2000,1000)
+  place fixed() as two at (4000,1000)
+}
+`;
+  const screen = [{ file: "hall.arch", old: "screen(100)", new: "screen(200)" }];
+  const scope = (level: number | null) => ({ kind: "instance", level, instance: "one" });
+  const ask = (text: string, level: number | null) =>
+    openGrant(
+      { entry: "hall.arch", files: { "hall.arch": text, "parts.arch": library(100) } },
+      { scope: scope(level), choose: true },
+    ).propose(screen);
+
+  it("names the room, by storey, and the grant still covers the wall", () => {
+    const net = { before: 23.6, after: 23.4, delta: -0.2 };
+    const row = ask(plan, null);
+    expect(row).toMatchObject({ answer: "next-draft", reasons: [] });
+    expect(row.netAreas).toEqual([{ level: null, id: "hall", name: "hall", net_area_m2: net }]);
+    expect(present("screen", row)).toContain("net area  hall (23.6 → 23.4 m²)");
+    const body = plan.slice(plan.indexOf("  room"), plan.lastIndexOf("}"));
+    const head = plan.slice(0, plan.indexOf("  room"));
+    const plain = body.replace("screen(100)", "screen(150)");
+    const two = ask(`${head}level 1 {\n${plain}}\nlevel 2 {\n${body}}\n}\n`, 2);
+    expect(two.netAreas).toEqual([{ level: 2, id: "hall", name: "hall", net_area_m2: net }]);
+    expect(present("screen", two)).toContain("net area  hall on storey 2 (23.6 → 23.4 m²)");
+  });
+});

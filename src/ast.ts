@@ -1699,6 +1699,7 @@ export const PLAN_SETTING_KEYWORDS = Object.freeze([
   "paper",
   "scale",
   "height",
+  "datum level",
   "north",
   "site",
   "dims",

@@ -1059,14 +1059,12 @@ number per storey (`W01` on each level); a set-unique numbering is an owner call
 
 - N.4 · `fmt` round-trips `project`/`drawn_by`/`date` wrongly for a control character — done by #872 → archived (lab)
 
-### N.6 · Wide glyphs overrun the NOTES column — `todo`
+### N.6 · Letters the width tables do not hold — `todo`
 
-Chinese, Japanese and Korean lines wrap at the width they draw since card RM9.556 (`fitEnd`,
-`src/text-metrics.ts`). What is left is Latin: a line of 57 capital `W` still counts 0.62 em each and
-runs past the table's right rule; the page does not grow. The same estimate leaves a long Latin room
-name uncut in the ROOM SCHEDULE, where it runs into AREA. And a floor row of the LEGEND measures the
-plan's word for the material but not a Latin word for `floor`, so that word can pass the column. Fixing
-any of them moves sheets in Latin letters.
+Card RM9.714 cuts, wraps or holds the sheet tables' text by the ink of its letters (`inkWidth`,
+`src/text-metrics.ts`), Latin included. What is left: a Latin room name in the ROOM SCHEDULE may still
+run over its column rule into the empty half of AREA, and a letter outside the two width tables, such as
+the Cyrillic `Ш`, still counts 0.62 em.
 
 ### N.7 · Sheet tables at extreme sizes — `declared`
 
@@ -1774,15 +1772,17 @@ were not re-run when filing. Re-measure before building on one.
 ### U.2a · Metres still compile silently outside a room size and a wall thickness — `todo`
 
 **Observed (AF0 probe on `main` at `7fd0c469`, `arch compile --json` then `arch lint --json`).**
-In one plan with a 200 mm wall, these compile with `ok: true` and no `W_LENGTH_IN_METRES`:
+In one plan with a 200 mm wall, these compiled with `ok: true` and no `W_LENGTH_IN_METRES`:
 `door … width 0.9`, `window … width 1.2`, `furniture bed … size 1.6x2`, `room … polygon (0,0) (4,0)
 (4,3) (0,3)`, and the mixed `room … size 4x3000` (one side is not under 100 mm, so the room rule
 stays quiet by design). Only lint reaches any of them, each in its own terms: `W_DOOR_CLEARANCE`
 ("Door is 0.9 mm wide"), `W_BED_UNDERSIZED` ("The bed is 2 mm long"), and `W_ROOM_TOO_SMALL` for
 the two rooms ("only 0.01 m²", "only 0 m²"). The window's 1.2 mm width draws no word at all. None
-of these findings says the cause is the unit. **Gate:** decide per clause which lengths get a
-metres floor (a door or window `width`, a furniture `size` with both sides under its own floor, a
-polygon whose every coordinate is under 100 mm), and record the choice here. Each chosen clause
+of these findings says the cause is the unit. **Decided for furniture (RM9.927):** a
+furniture `size` with both sides under 10 mm, or one such side with a fraction, raises
+`W_LENGTH_IN_METRES`. **Gate:** decide per clause which of the rest get a
+metres floor (a door or window `width`, a polygon whose every coordinate is under 100 mm), and
+record the choice here. Each chosen clause
 then raises `W_LENGTH_IN_METRES` with a clause-times-1000 hint, pinned in
 `test/silent-accepts.test.ts`, and that file's byte-identity law over `examples/` stays green.
 **Size:** S.

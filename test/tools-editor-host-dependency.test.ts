@@ -28,6 +28,7 @@ type Round = {
   answer: string;
   reason: { code: string; codes?: string[]; round?: string; chosen?: unknown; field?: string };
   changed: Row[];
+  netAreas: { level: number | null; id: string; net_area_m2: { delta: number } }[];
   broke: Found[];
   healed: Found[];
   fresh: Found[];
@@ -750,4 +751,39 @@ suite("the command", () => {
       vi.useRealTimers();
     }
   }, 30_000);
+});
+
+suite("a changed type that takes floor from the room around it", () => {
+  const library = (fixed: number) => `plan "Parts" {
+  component screen(t) {
+    wall id=w partition thickness t { (0,0) (0,2000) }
+  }
+  component fixed() {
+    wall id=w partition thickness ${fixed} { (0,0) (0,2000) }
+  }
+}
+`;
+  const plan = `plan "Hall" {
+  import "parts.arch": screen, fixed
+  room id=hall at (0,0) size 6000x4000
+  place screen(100) as one at (2000,1000)
+  place fixed() as two at (4000,1000)
+}
+`;
+  it("names the room beside the round, whose doors stay named", () => {
+    const base: Flat = { entry: "hall.arch", files: { "hall.arch": plan, "parts.arch": library(100) } };
+    const round = open(base).handle(eventFor("thicker", base, "parts.arch", library(200), TOOL));
+    expect(round).toMatchObject({ answer: "round", affected: [{ instance: "two" }] });
+    // By hand: 100 mm more wall over 2000 mm.
+    expect(round.netAreas).toEqual([
+      { level: null, id: "hall", name: "hall", net_area_m2: { before: 23.6, after: 23.4, delta: -0.2 } },
+    ]);
+    expect(present(round)).toContain("net area changed, outline the same: hall (23.6 → 23.4 m²)");
+  });
+
+  it("says nothing of it when no net area changed", () => {
+    const round = open().handle(eventFor("heavier", flat, DOORS, HEAVIER, TOOL));
+    expect(round.netAreas).toEqual([]);
+    expect(present(round)).not.toContain("net area");
+  });
 });
