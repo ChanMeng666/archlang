@@ -255,10 +255,62 @@ it("refuses to start from a wall the grid has already moved, and its advice work
   }
   for (const source of [plan({ split: 5010 }), plan({ split: 5005, grid: 1 }), plan({ split: 5005, grid: 5 })])
     expect(table(record(source, { to: 8400 }), moves(8400))).toMatchObject({ accepted: "8400" });
-  // Rounding along the wall is not rounding of its position.
+});
+
+it("reads rounding from where the wall stands, not from how many warnings there are", () => {
+  // The depth is rounded before and after, so the count of warnings on each side is the same.
   const deep = parent.replaceAll("x 7800", "x 7805");
-  expect(compile(deep).diagnostics.map((d) => d.code)).toContain("W_GRID_SNAPPED");
-  expect(table(record(deep), moves(8400)).rows[0]).toMatchObject({ wall: "holds", landedMm: 8400 });
+  const [fits, rounded, both] = table(record(deep), moves(8400, 8405, 8415)).rows;
+  const warnings = (split: number) =>
+    compile(deep.replace("= 5000", `= ${split}`)).diagnostics.filter((d) => d.code === "W_GRID_SNAPPED").length;
+  expect([warnings(5000), warnings(8405)]).toEqual([2, 2]);
+  expect(fits).toMatchObject({ wall: "holds", landedMm: 8400 });
+  expect(rounded.causes.slice(0, 3)).toMatchObject([
+    { cause: "grid-drift", wallMm: 5 },
+    { cause: "moved-by-grid", opening: "entry", gridMm: { x: 10, y: 0 } },
+    { cause: "moved-by-grid", opening: "east", gridMm: { x: 10, y: 0 } },
+  ]);
+  expect(both.causes).toMatchObject([
+    { cause: "grid-drift", wallMm: "not checked" },
+    { cause: "opening-does-not-fit" },
+  ]);
+});
+
+it("sees a wall rounded by its rooms' positions, which has no warning", () => {
+  const at = (split: number) =>
+    plan({ split })
+      .replace("at (100,100) size (split - 100) x 7800", "at (split - 4900,100) size 4900x7800")
+      .replace("size (11900 - split) x 7800", "size 6900x7800");
+  expect(compile(at(5005)).diagnostics).toEqual([]);
+  expect(table(record(at(5005)), moves(5100))).toMatchObject({
+    answer: "refused",
+    reason: { code: "rounded-parent", field: "parent.wall" },
+    next: at(5005),
+  });
+  const [exact, rounded] = table(record(at(5000)), moves(5100, 5105)).rows;
+  expect(exact).toMatchObject({ wall: "holds", landedMm: 5100 });
+  expect(rounded.causes[0]).toEqual({ cause: "grid-drift", wallMm: 5 });
+});
+
+it("a keep made softer, or given another limit, is not the host's keep any more", () => {
+  const keep = (limit: string, grade = "") => `  let least = ${limit}\n  keep min clear living least${grade}\n`;
+  const source = parent.replace(EAST, EAST + keep("2000"));
+  for (const [put, asks] of [
+    [keep("2000", " soft"), { grade: { before: "hard", after: "soft" } }],
+    [keep("1000"), { limit: { before: 2000, after: 1000 } }],
+  ] as const) {
+    const candidate = edit(keep("2000"), put);
+    const report = table(record(source, candidate.change), [candidate]);
+    expect(report).toMatchObject({ answer: "keep-parent", next: source, rows: [{ ready: false }] });
+    expect(report.rows[0].causes).toMatchObject([{ cause: "keep", status: "changed", ...asks }]);
+  }
+  expect(table(record(source, { to: 8400 }), moves(8400))).toMatchObject({ accepted: "8400" });
+  // Softening it and moving the wall at once: the keep now holds, and is still not the one asked for.
+  const other = parent.replace(EAST, `${EAST}  keep fixed living.left at 8400\n`);
+  const change = { to: 8400, edits: [{ old: "at 8400\n", new: "at 8400 soft\n" }] };
+  const report = table(record(other, change), [{ id: "both", change }]);
+  expect(report).toMatchObject({ accepted: null, next: other, rows: [{ keeps: { status: "changed" } }] });
+  expect(present(report)).toContain("keep changed: fixed living.left at 8400, hard to soft");
 });
 
 it("does not call an opening too long for its wall a jamb conflict, and prints the compiler's words", () => {

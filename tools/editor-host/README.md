@@ -520,14 +520,16 @@ To split a movement between the edit and the grid, the table draws one position 
 needs no rounding and scales the movement from there. This assumes the position follows the
 number in a straight line. Without such a neighbour `gridMm` is `not checked`. The grid is blamed
 for at most half its size on the wall, and one whole grid on an opening, which stands on two rounded
-lengths. A wall further off reads `wall-off-request`. A jump smaller than that, from an `if` in the
+lengths. This is read from where the wall stands, since a rounded `at` gives no warning. A wall
+further off reads `wall-off-request`. A jump smaller than that, from an `if` in the
 plan, can still pass for rounding. A host draft whose wall is already rounded is refused
 (`rounded-parent`).
 
 For each opening the table also measures both ends against the wall that hosts it. A door whose
 centre touches a wall can still stick out past the corner. An entrance must keep its rooms, stand
 whole on its wall and lead outside. Any new compiler or lint warning stops a row from being ready.
-So does a `keep` that breaks, appears or goes. One that starts to hold does not.
+So does a `keep` that breaks, appears or goes, or one whose grade or limit was edited. One that
+starts to hold as written does not.
 When the two drafts' warnings cannot be paired, for example after a door's own line is rewritten
 inside a component, `warnings` is `not checked` and its `notes` say why.
 

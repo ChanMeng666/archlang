@@ -224,6 +224,26 @@ function lockRow(ids, lock) {
   return { status: overall(rows.map((r) => r.status)), ids: rows };
 }
 
+/**
+ * The keeps that stop a row. One that starts to hold is no obstacle and one that still holds is fine,
+ * unless the edit changed what it asks: its grade, or, when text other than the number was replaced,
+ * its limit. A limit that follows the number is the host's own expression.
+ */
+function keepsIn({ keeps }, edited) {
+  const rows = [];
+  for (const status of ["broke", "added", "removed", "healed", "held"])
+    for (const { keep, level = null, grade, limit_mm } of keeps?.[status] ?? []) {
+      const asks = {
+        ...(typeof grade === "object" ? { grade: { ...grade } } : {}),
+        ...(edited && limit_mm ? { limit: { ...limit_mm } } : {}),
+      };
+      const changed = Object.keys(asks).length > 0;
+      if (["healed", "held"].includes(status) && !changed) continue;
+      rows.push({ status: ["healed", "held"].includes(status) ? "changed" : status, keep, level, ...asks });
+    }
+  return rows;
+}
+
 const overall = (all) => (all.includes(CHANGED) ? CHANGED : all.includes(NOT_CHECKED) ? NOT_CHECKED : HOLDS);
 
 /**
@@ -235,16 +255,17 @@ const overall = (all) => (all.includes(CHANGED) ? CHANGED : all.includes(NOT_CHE
  * an `if` that switched: `null` too.
  */
 function gridShare(base, to) {
-  const { plan, from, order, source, snaps } = base;
+  const { plan, from, order, source } = base;
   const grid = plan.ir.grid;
-  if (snaps || !(grid > 0)) return null;
+  if (!(grid > 0)) return null;
   const steps = (to - from) / grid;
   for (const k of [Math.floor(steps), Math.ceil(steps)]) {
     const at = from + k * grid;
     if (k === 0 || at === to) continue;
     const text = apply(source, { to: at }, order.move.parameter);
     const probe = text === null ? null : read(text, order.move);
-    if (!probe?.plan || probe.snaps) continue;
+    // Judge the neighbour by where its wall stands: a rounded `at` has no warning.
+    if (!probe?.plan || !near(probe.plan.wall ?? Number.NaN, plan.wall + order.move.sense * (at - from))) continue;
     const scale = (to - from) / (at - from);
     return (id, after) => {
       const a = plan.openings.get(id)?.at;
@@ -256,6 +277,9 @@ function gridShare(base, to) {
   }
   return null;
 }
+
+/** Whether a move is not a whole number of grid steps. The parent's wall is known to be unrounded. */
+const offGrid = (by, grid) => grid > 0 && !near(by, Math.round(by / grid) * grid);
 
 /** The openings whose statement holds a diagnostic. Several when one statement draws several. */
 function openingsAt(base, draft, span) {
@@ -342,15 +366,21 @@ function check(base, change, { target = change.to, tryFixes = true } = {}) {
   if (others.length > LIMITS.others) row.openingsOmitted = others.length - LIMITS.others;
 
   // The grid. The compiler says a length was rounded. Where the wall stands says what that did.
-  // The wall is one rounded line, so the grid answers for half its own size and no more.
-  const rounded = snaps > base.snaps;
+  // The wall is one rounded line, so the grid answers for half its own size and no more. Read from
+  // where the wall stands: a rounded length elsewhere warns too, and a rounded `at` never does.
   const drift = row.landedMm === null ? null : mm(row.landedMm - requestedMm);
-  const byGrid = rounded && (drift === null || Math.abs(drift) <= (after.ir.grid ?? 0) / 2 + TOLERANCE_MM);
-  if (rounded) {
+  const snapped = snaps > base.snaps;
+  const byGrid = after
+    ? row.wall === CHANGED && Math.abs(drift) <= (after.ir.grid ?? 0) / 2 + TOLERANCE_MM
+    : change.to !== undefined && !change.edits
+      ? offGrid(change.to - from, before.ir.grid)
+      : snapped;
+  if (byGrid || snapped) {
     const share = byGrid && after && change.to !== undefined && !change.edits ? gridShare(base, change.to) : null;
     for (const o of row.openings) if (o.before && o.after) o.gridMm = share?.(o.id, o.after) ?? NOT_CHECKED;
   }
-  if (byGrid) causes.push({ cause: "grid-drift", code: "W_GRID_SNAPPED", wallMm: drift ?? NOT_CHECKED });
+  if (byGrid)
+    causes.push({ cause: "grid-drift", ...(snaps ? { code: "W_GRID_SNAPPED" } : {}), wallMm: drift ?? NOT_CHECKED });
   else if (row.wall === CHANGED) causes.push({ cause: "wall-off-request", wallMm: drift });
   if (after && row.landedMm === null) causes.push({ cause: "wall-not-found" });
 
@@ -412,12 +442,12 @@ function check(base, change, { target = change.to, tryFixes = true } = {}) {
         new: [...new Set(after ? report.diagnostics.broke.map((d) => d.code) : [])].sort(),
         ...(list ? { notes: [...new Set(list.notes.map((n) => n.cause ?? n.kind))].sort() } : {}),
       };
-  // impact() moves a keep's own warning out of the diagnostics. One that now holds is no obstacle.
-  const keeps = (list?.keeps ?? []).filter((k) => k.status !== "healed");
+  // impact() moves a keep's own warning out of the diagnostics.
+  const keeps = after ? keepsIn(report, change.edits !== undefined) : [];
   row.keeps = after
     ? {
         status: verdict(!keeps.length),
-        changed: keeps.slice(0, LIMITS.others).map(({ status, keep, level }) => ({ status, keep, level })),
+        changed: keeps.slice(0, LIMITS.others),
         ...(keeps.length > LIMITS.others ? { omitted: keeps.length - LIMITS.others } : {}),
       }
     : { status: NOT_CHECKED, changed: [] };
@@ -502,6 +532,7 @@ function tradeOff(base, change, target) {
  * one of the two edges, so one of those steps carries it over. `null` when a step does not draw.
  */
 function wallRounded(source, move, { ir, wall }, from) {
+  if (!(ir.grid > 0)) return false;
   const step = 0.49 * ir.grid;
   const beside = [from - step, from + step].map((to) => {
     const text = apply(source, { to: mm(to) }, move.parameter);
@@ -527,15 +558,13 @@ function start(host) {
   const held = applyLetOverride(source, order.move.parameter, "0");
   const from = held.ok ? Number(held.before) : Number.NaN;
   if (!Number.isFinite(from)) return refuse("unverified", "move.parameter", source);
-  if (snaps) {
-    const moved = wallRounded(source, order.move, plan, from);
-    if (moved === null) return refuse("unverified", "parent.wall", source);
-    if (moved)
-      return {
-        ...refuse("rounded-parent", "parent.wall", source),
-        message: `grid ${plan.ir.grid} has already moved this wall from where ${order.move.parameter} = ${held.before} puts it. Write a number on the grid, or a finer grid, before moving the wall.`,
-      };
-  }
+  const moved = wallRounded(source, order.move, plan, from);
+  if (moved === null) return refuse("unverified", "parent.wall", source);
+  if (moved)
+    return {
+      ...refuse("rounded-parent", "parent.wall", source),
+      message: `grid ${plan.ir.grid} has already moved this wall from where ${order.move.parameter} = ${held.before} puts it. Write a number on the grid, or a finer grid, before moving the wall.`,
+    };
   for (const id of named(order)) {
     const row = openingRow(id, plan, plan, order);
     if (!row.after) return refuse("requirement", `parent.${id}`, source);
@@ -638,7 +667,11 @@ function say(c) {
     case "wall-off-request":
       return `the wall is ${c.wallMm} mm from the request, more than grid rounding explains`;
     case "keep":
-      return `keep ${c.status}: ${c.keep}`;
+      return (
+        `keep ${c.status}: ${c.keep}` +
+        (c.grade ? `, ${c.grade.before} to ${c.grade.after}` : "") +
+        (c.limit ? `, limit ${c.limit.before} to ${c.limit.after}` : "")
+      );
     case "reattached":
       return `${c.opening} now joins ${c.to.map((s) => s || "nothing").join(" and ")}, was ${c.from.join(" and ")}`;
     case "off-host":
