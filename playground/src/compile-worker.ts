@@ -858,6 +858,8 @@ export function createCompileClient(
   let broken = typeof Worker === "undefined";
   /** The newest request made. */
   let latest = 0;
+  /** An editor's drawing had an error, and the reader that suggests a name has loaded: each later one takes it. */
+  let suggesting = false;
   /** The request in the worker, and the one waiting for it to be free. */
   let inFlight: Pending | undefined;
   let queued: Pending | undefined;
@@ -1027,8 +1029,9 @@ export function createCompileClient(
    * stand-in (`OPENING_FAILED`) is run again, once, with `force`: whatever was not asked for is loaded first.
    */
   function withOpenings(req: CompileRequest, force = false): Promise<CompileResult | null> {
-    // The editor shows what an error suggests, which loads with the opening reader (RM9.793).
-    const reader = openingsReady?.(req.source, req.files, force || req.lintProfile !== null);
+    const suggests = req.lintProfile !== null;
+    const late = () => onOpeningReady?.(req.seq, req.source);
+    const reader = openingsReady?.(req.source, req.files, force || (suggesting && suggests));
     const tools = req.toolsUrl === undefined ? toolsFor?.(req.source, force) : undefined;
     if (!reader && !tools && force) return Promise.reject(OPENING_FAILED);
     const unasked = (openingsReady && !reader && !req.openingUrl) || (toolsFor && !tools && !req.toolsUrl);
@@ -1039,16 +1042,31 @@ export function createCompileClient(
       if (!opening && !toolsUrl && force) return Promise.reject(OPENING_FAILED);
       if (opening) req.openingUrl = opening;
       if (toolsUrl) req.toolsUrl = toolsUrl;
-      return force || !unasked
-        ? dispatch(req)
-        : withOpeningRetry(
-            () => dispatch(req),
-            () => (req.seq < latest ? Promise.resolve(null) : withOpenings(req, true)),
-          );
+      const drawn =
+        force || !unasked
+          ? dispatch(req)
+          : withOpeningRetry(
+              () => dispatch(req),
+              () => (req.seq < latest ? Promise.resolve(null) : withOpenings(req, true)),
+            );
+      return suggests && !suggesting && !req.openingUrl ? drawn.then(suggestFor) : drawn;
+    };
+    // The editor shows what an error suggests, which loads with the opening reader (RM9.793). The drawing never
+    // waits for that: the first error asks for the reader, and the plan is drawn again once it is in.
+    const suggestFor = (result: CompileResult | null) => {
+      const load = result?.errors.length ? openingsReady?.(req.source, req.files, true) : undefined;
+      if (load)
+        void Promise.resolve(load).then(
+          () => {
+            suggesting = true;
+            late();
+          },
+          () => {}, // The next error asks again.
+        );
+      return result;
     };
     const now = (load: typeof reader) => (typeof load === "string" ? load : undefined);
     if (now(reader) === reader && now(tools) === tools) return go(now(reader), now(tools));
-    const late = () => onOpeningReady?.(req.seq, req.source);
     const wait = (load: typeof reader, ms?: number) =>
       load instanceof Promise ? waitForReader(load, ms, late) : Promise.resolve(load);
     const opening = wait(reader);
