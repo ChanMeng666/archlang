@@ -9,6 +9,7 @@
  */
 
 import type { Point } from "./ast.js";
+import { innerProduct } from "./algebra/coordinates.js";
 import type { DoorHinge, DoorKind, DoorSwingDir } from "./grammar/tokens.js";
 import type { Arc } from "./geometry/arc.js";
 import {
@@ -787,7 +788,8 @@ export const isOpenBoundary = (w: BoundaryWall): boolean => w._derived?.open?.wh
  * runs into can bound it — and the nearest of those must be within the same
  * tolerance band {@link hostInfoForWalls} uses. Prefer a segment spanning the
  * measurement line, including half a thickness at each corner. Keep the old
- * nearest-end fallback when no such segment is in reach.
+ * nearest-end fallback when no such segment is in reach, except across a
+ * wholly open boundary. There only a real crossing can supply a face.
  *
  * Closed-form and idempotent: a point already on the outer face projects to
  * itself. Returns `null` when no perpendicular wall is near enough, so the caller
@@ -803,9 +805,22 @@ export function projectToWallFace(
   let best: WallSegment | null = null;
   let bestDist = Infinity;
   let crossing = false;
+  // A derived open run is one orthogonal segment. Keep the adjoining
+  // wall's own endpoint, but do not extend its cap into the opening.
+  let open: boolean | undefined;
+  const acrossOpening = (w: WallLike & BoundaryWall) => {
+    if (!isOpenBoundary(w)) return false;
+    const a = w.points[0]!;
+    const b = w.points[1]!;
+    const k = a.x === b.x ? "y" : "x";
+    return (
+      Math.abs(u[k]) <= 1e-6 &&
+      (p[k] - a[k]) * (p[k] - b[k]) < 0 &&
+      distPointToSegment(p, a, b) <= onWallReach(w.thickness)
+    );
+  };
   // Signed distance along u to the requested face, including the offset from the centreline.
-  const shift = (s: WallSegment) =>
-    (s.a.x - p.x) * u.x + (s.a.y - p.y) * u.y + (mode === "faces" ? 0.5 : -0.5) * s.thickness;
+  const shift = (s: WallSegment) => innerProduct(sub(s.a, p), u) + (mode === "faces" ? 0.5 : -0.5) * s.thickness;
   for (const w of walls) {
     if (isOpenBoundary(w)) continue;
     for (const s of segmentsOfWall(w)) {
@@ -816,13 +831,12 @@ export function projectToWallFace(
       const d = sub(s.b, s.a);
       if (Math.abs(d.x) < EPS && Math.abs(d.y) < EPS) continue; // degenerate
       const dir = unit(d);
-      if (Math.abs(dir.x * u.x + dir.y * u.y) > 1e-6) continue; // not perpendicular to u
+      if (Math.abs(innerProduct(dir, u)) > 1e-6) continue; // not perpendicular to u
       const dist = distPointToSegment(p, s.a, s.b);
       const half = s.thickness / 2;
-      const spans =
-        dist <= onWallReach(s.thickness) &&
-        (p.x - s.a.x) * dir.x + (p.y - s.a.y) * dir.y >= -half &&
-        (p.x - s.b.x) * dir.x + (p.y - s.b.y) * dir.y <= half;
+      const past = Math.max(innerProduct(sub(s.a, p), dir), innerProduct(sub(p, s.b), dir));
+      const spans = dist <= onWallReach(s.thickness) && past <= half;
+      if (past > 0 && (open ??= walls.some(acrossOpening))) continue;
       if (spans && Math.abs(shift(s)) <= EPS) return { at: p, seg: s };
       if (spans === crossing ? dist < bestDist : spans) {
         crossing = spans;
@@ -831,7 +845,6 @@ export function projectToWallFace(
       }
     }
   }
-  if (!best) return null;
-  if (bestDist > onWallReach(best.thickness)) return null;
+  if (!best || bestDist > onWallReach(best.thickness)) return null;
   return { at: add(p, mul(u, shift(best))), seg: best };
 }

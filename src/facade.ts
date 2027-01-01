@@ -14,8 +14,8 @@ import type { Opening, ResolvedPlan, RRoom, RWall } from "./ir.js";
 import type { Bounds, WallSegment } from "./geometry.js";
 import { distPointToWallSegment, emptyBounds, extendBounds, segmentFaceExtremes, segmentsOfWall } from "./geometry.js";
 import { roomCorners } from "./geometry/room-ring.js";
-import { type Arc, arcContainsRay, arcOffset } from "./geometry/arc.js";
-import { PointInterner, wallBand, type BandFaces } from "./geometry/band.js";
+import { type Arc, arcContainsRay, arcExtremes, arcOffset } from "./geometry/arc.js";
+import { PointInterner, wallBand, type BandFaces, type EdgeLoop } from "./geometry/band.js";
 import type { Point } from "./ast.js";
 import { SIDE_NORMAL } from "./algebra/d4.js";
 import { maxOf, minOf } from "./many.js";
@@ -89,6 +89,11 @@ export interface FacadeProfile {
   segs: ProfileSeg[];
   /** Along-spans (`[lo,hi]`, full wall band incl. the bulge) covered by an `arc` edge. */
   curves: ProfileCurve[];
+  /** A closed exterior with curved faces. A second exterior makes the choice ambiguous. */
+  shell?: EdgeLoop | null;
+  /** Actual wall contacts where a curved shell extended the chain. */
+  low?: Point;
+  high?: Point;
 }
 
 /**
@@ -118,7 +123,7 @@ export interface ProfileCurve {
  * `probeSide` / `facadeOpenings` / `synthWallDims`, which already decline curves
  * rather than approximate them.
  */
-export function facadeProfile(walls: readonly RWall[], axis: "h" | "v"): FacadeProfile {
+export function facadeProfile(walls: readonly RWall[], axis: "h" | "v", plan?: ResolvedPlan): FacadeProfile {
   const alongOf = (p: Point): number => (axis === "h" ? p.x : p.y);
   const crossOf = (p: Point): number => (axis === "h" ? p.y : p.x);
   const profile: FacadeProfile = { segs: [], curves: [] };
@@ -126,7 +131,20 @@ export function facadeProfile(walls: readonly RWall[], axis: "h" | "v"): FacadeP
     // The segments that have a band, each with its own two faces, index for index. A wall with
     // no band (no positive thickness) is a resolve error and never reaches a drawing.
     const f: BandFaces = {};
-    wallBand(w, new PointInterner(), f);
+    const [outer, hole] = wallBand(w, new PointInterner(), f);
+    // The band's second loop identifies a closed run even when the
+    // last arc returns to the first point without a closing line.
+    if (plan && w.category === "exterior") {
+      const unique = profile.shell === undefined;
+      profile.shell = null;
+      if (unique && outer && hole && w.arcs) {
+        // A straight room edge can define a mixed facade (an apse or
+        // a bay). A drum has no such wall run, even with a partition.
+        const roundRooms = plan.elements.some((e) => e.kind === "room") &&
+          plan.elements.every((e) => e.kind !== "room" || e.circle);
+        if (roundRooms || f.segs!.every((s) => s.arc)) profile.shell = outer;
+      }
+    }
     f.segs?.forEach((s, i) => {
       if (s.arc) {
         // Closed-form band extremes (endpoints + any axis extreme inside the sweep),
@@ -344,6 +362,8 @@ function curveBehind(c: ProfileCurve, out: 1 | -1, v: number, best: Outermost): 
  *   opposite facade blocks nothing.
  */
 export function facadeAt(profile: FacadeProfile, out: 1 | -1, v: number): number | null {
+  if (profile.low?.x === v) return profile.low.y;
+  if (profile.high?.x === v) return profile.high.y;
   let nearest = Number.POSITIVE_INFINITY;
   for (const s of profile.segs) nearest = Math.min(nearest, spanGap(s, v));
   if (!Number.isFinite(nearest)) return null;
@@ -509,7 +529,11 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
   for (const s of SIDES) probes[s] = probeSide(ir.walls, ext, s);
   // One profile per AXIS (not per side) — the two facades facing each other read the
   // same segments from opposite directions.
-  const profiles = { h: facadeProfile(ir.walls, "h"), v: facadeProfile(ir.walls, "v") };
+  const overall = ir.autoDims === "overall" || ir.autoDims === "all";
+  const profiles = {
+    h: facadeProfile(ir.walls, "h", overall ? ir : undefined),
+    v: facadeProfile(ir.walls, "v"),
+  };
   const outerOf = (s: Side): number => {
     const pr = probes[s];
     const base = s === "bottom" ? ext.maxY : s === "top" ? ext.minY : s === "left" ? ext.minX : ext.maxX;
@@ -518,6 +542,34 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
     return outlineOuter(profiles[SIDE_AXIS[s]], SIDE_OUT[s], lo, hi, base);
   };
   const o = { bottom: outerOf("bottom"), top: outerOf("top"), left: outerOf("left"), right: outerOf("right") };
+  // A circular room supplies no facade. When a straight run enables
+  // overall dimensions, follow the joined outer face through each arc.
+  // Keep the contact itself for the witness, including after a turn.
+  const { h, v } = profiles;
+  if (h.shell && (h.segs.length || v.segs.length)) {
+    const take = (p: Point) => {
+      if (p.x < o.left) {
+        h.low = p;
+        o.left = p.x;
+      }
+      if (p.x > o.right) {
+        h.high = p;
+        o.right = p.x;
+      }
+      if (p.y < o.top) {
+        v.low = pointAt(p.y, p.x);
+        o.top = p.y;
+      }
+      if (p.y > o.bottom) {
+        v.high = pointAt(p.y, p.x);
+        o.bottom = p.y;
+      }
+    };
+    for (const edge of h.shell) {
+      if (edge.t === "arc") for (const p of arcExtremes(edge.arc)) take(p);
+      else take(edge.a);
+    }
+  }
   const mk = (side: Side, lo: number, hi: number, sign: 1 | -1): SideGeom => ({
     axis: SIDE_AXIS[side],
     out: SIDE_OUT[side],
