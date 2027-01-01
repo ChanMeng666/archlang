@@ -40,6 +40,7 @@ import { roomCorners } from "./geometry/room-ring.js";
 import { openingOnLine, standingPoint } from "./geometry/band.js";
 import { isCorner } from "./corner-nib.js";
 import { openBoundaryIds } from "./opening-junctions.js";
+import type { PositionAdvice } from "./attach-pos-fix.js";
 import { alongHost, halfOn, keepOuts, clearAt, nearestClear, panelOf, type Standing } from "./host-spot.js";
 import { sortSteps } from "./room-tiling.js";
 import { fmt3 as numStr } from "./num-format.js";
@@ -536,6 +537,9 @@ export function offWallFix(
           }
           near.unique = false;
         }
+        const front = (ctx as PositionAdvice).attachPosFix?.stands(o, landed, half, run, all, walls, own);
+        if (front === null) continue;
+        if (front) near.unique = false;
         if (tied || wrapped.has(node.width)) near.unique = false;
         const fixes = reprint(
           ctx,
@@ -547,7 +551,7 @@ export function offWallFix(
               node,
               { lead: mm ? { wall: wall.id, mm: +text } : { wall: wall.id, pct: +text } },
               {
-                title: `attach the ${kind} to wall "${wall.id}" at ${text}${mm ? "" : "%"}`,
+                title: `attach the ${kind} to wall "${wall.id}" at ${text}${mm ? "" : "%"}${front ?? ""}`,
                 applicability: near.unique ? "machine-applicable" : "maybe-incorrect",
                 fixId: `${kind}-off-wall`,
                 ...(file !== undefined && { file }),

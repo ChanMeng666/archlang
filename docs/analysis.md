@@ -3101,13 +3101,17 @@ the run and the opening is wider than the run, only `W_OPENING_LONGER_THAN_WALL`
 overrun. On a straight run, when the opening overlaps a meeting wall or leaves too short
 a nib at the end, `W_OPENING_AT_JUNCTION` reports that junction instead (or
 `W_DOOR_NEAR_CORNER` for a door at a corner). If the whole opening lies past the end and
-clears the junction, `W_OPENING_PAST_WALL_END` names the end where the two walls meet.
-On an arc, the junction rule cannot measure an opening whose centre lies beyond the
-sweep. If another wall meets the arc there, the opening can go unreported. An opening
+clears the junction, `W_OPENING_PAST_WALL_END` names the end and says whether another wall
+meets it, the wall itself turns there, or it stops at an `open between` boundary. On an arc,
+the junction rule cannot measure an opening whose centre lies beyond the sweep, so
+`W_OPENING_PAST_WALL_END` reports it whatever meets the arc there. An opening
 far from its wall can also receive a placement warning such as `W_WINDOW_OFF_WALL` at
 compile time.
 `W_OPENING_AT_JUNCTION`, `W_OPENING_OVERLAP` and `W_DOOR_NEAR_CORNER` read the same whole run,
 so a wall, an opening or a corner just past an in-line vertex or a joint counts too.
+`W_OPENING_AT_JUNCTION` also counts a wall whose square end reaches a straight host although its
+last point stops short of the host's face, and a curved wall that crosses the host part-way along
+itself. A curve that only touches the side of the host is not counted.
 
 Two rules compare an opening's written `head` with the [planes a roof declares](language-reference.md#roof--the-eaves-projection-line-v129)
 over it, jamb to jamb: `W_OPENING_ABOVE_LINING` fires where the room-side ceiling lining is lower
@@ -3410,7 +3414,7 @@ label, as in every lint message. The reasons:
 | `door-void-budget` | door checks | the doors, voids and stairs of the storey take more steps than the check allows: `W_DOOR_ONTO_VOID` does not judge it |
 | `stair-roof-height` | stair checks | a stair arrives over the roof of a storey below, and a storey between writes no `height`, so how far that roof is above this floor is not known: `W_STAIR_PAST_ROOF` and `W_STAIR_HEADROOM_LOW` do not judge it |
 | `roof-not-carried` | opening checks | an opening that writes a `head` stands under, or in a room under, a roof with planes of a storey below that the storey does not read: a roof with hips, a `roof polygon`, one with no written `height` on a storey between, or one that a roof outline with no planes keeps from the room. Its head is not compared with that roof |
-| `opening-budget` | opening checks | the opening-overlap or wall-end check stopped early on this storey. Each keeps its findings. The wall-end entry names `W_OPENING_PAST_WALL_END` in `codes` |
+| `opening-budget` | opening checks | the opening-overlap, wall-end or wall-junction check stopped early on this storey. Each keeps its findings. The last two name their warnings in `codes` |
 
 Two more reasons are reserved for families that do not exist yet: `no-brief` and
 `no-operable-window-data`. In human mode `lint` prints one line on stderr

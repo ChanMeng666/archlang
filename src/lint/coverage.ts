@@ -469,7 +469,7 @@ export function foldCoverage(
     const listed = new Set<string>();
     for (const n of mine) {
       // The plan's total can stop several rules of a family, on different storeys: one entry each.
-      const wallEnd = n.reason === "opening-budget" && n.rule === "opening-past-wall-end";
+      const wallEnd = n.reason === "opening-budget" && n.rule !== "opening-overlap";
       const whole = n.reason === "plan-budget" || n.reason === "arrival-budget" || wallEnd;
       const asked = n.reason === "caller-skipped";
       const key = n.room
@@ -496,7 +496,11 @@ export function foldCoverage(
           ...(n.room ? { rooms: [], roomIds: [] } : {}),
           ...(n.room && n.level !== undefined ? { level: n.level } : {}),
         };
-        if (wallEnd) g.why = "the step limit stopped the wall-end check for openings on this storey";
+        if (wallEnd)
+          g.why =
+            n.rule === "opening-past-wall-end"
+              ? "the step limit stopped the wall-end check for openings on this storey"
+              : "the step limit stopped the search for walls that stand in openings on this storey";
         if (n.straightHost) g.why = "the door's wall is angled or curved";
         groups.set(key, g);
       } else if (n.reason === "unsupported-host-geometry" && !n.straightHost) {

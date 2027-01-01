@@ -1,8 +1,8 @@
 /**
  * Where other walls meet a host wall's run: the measure `W_OPENING_AT_JUNCTION` reports with
  * (`src/lint/rules/openings.ts`) and a relational opening is refused by (`E_OPENING_NIB`,
- * ADR 0028 §5), so the warning and the refusal can never measure two different things.
- * Moved here verbatim from the lint rule; pure, no lint context.
+ * ADR 0028 §5), so a wall both read is measured one way. The lint rule also reads what
+ * `src/wall-bodies.ts` adds, which refuses nothing. Pure, no lint context.
  */
 
 import { determinant, difference, distanceBetween, innerProduct, pointAt, translated } from "./algebra/coordinates.js";
@@ -35,6 +35,10 @@ export const requiredOpeningNib = (thickness: number): number =>
 /** Nominal passage width below which a suggested door would trigger W_DOOR_CLEARANCE. */
 export const MIN_DOOR_WIDTH_MM = 700;
 
+/** The clear depth a door or doorway keeps in front of each wall face (mm): `doorwayLandingMm`'s default, and what
+ *  an off-wall edit looks for a column in (`src/attach-pos-fix.ts`). */
+export const DOORWAY_LANDING_MM = 300;
+
 /**
  * The width a person passes through: a `double` door's one active leaf, half its width (the
  * ADA 2010 Standards 404.2.3: "for a pair of doors, at least one of the active leaves" gives the
@@ -66,6 +70,8 @@ export interface JunctionSpan {
   /** On one of the two footprints of a curved wall that meets the host at both ends: the end of the
    *  curve this one stands at, so a reader asking which host corner it meets asks about this end only. */
   meets?: Point;
+  /** On a footprint `wallBodySpans` (`src/wall-bodies.ts`) adds: which of its wall's it is, counted along the host. */
+  foot?: number;
 }
 
 export const unitOf = (v: Point): Point | null => {
