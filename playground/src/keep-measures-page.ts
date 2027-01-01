@@ -1,10 +1,10 @@
 /**
  * The embed page's load of what measures a plan's keeps (keep-measures-core.ts, card RM9.627), the first time a
- * source writes one or needs the sheet or ground renderer in the same chunk. The main page has both with
- * its compiler and does not use this module.
+ * source writes one or needs the sheet or ground renderer in the same chunk. The main page
+ * does the same with tools-page.ts.
  */
 import { OPENING_FAILED } from "./opening-reader.js";
-import { mentionsJamb } from "./openings-page.js";
+import { needsSheetRenderers } from "./opening-preflight.js";
 import { lex, unreadKeeps } from "./compiler.js";
 import { siteKeepsNow } from "./site-keeps.js";
 
@@ -12,20 +12,15 @@ type Tools = typeof import("./keep-measures-core.js");
 /** What this page draws with. It shows no suggestion, so what finds one may be absent. */
 type KeepMeasures = Omit<Tools["KEEP_MEASURES"], "near"> & Partial<Pick<Tools["KEEP_MEASURES"], "near">>;
 
+// The words that ask for the chunk are the main page's too.
+export { needsSheetRenderers };
+
 /**
- * Whether `source` may hold a keep: the word, anywhere, a number written against it or not (`50keep` is a number
- * and a word). Every such statement has it. One in a bundled library
+ * Whether `source` may hold a keep: the word, anywhere, or a name ending in it. A number may touch it. Every such statement has it. One in a bundled library
  * module's component would not show here; none of them writes one (playground/test/keep-measures.test.ts). A
  * source with the word in a comment loads the chunk for nothing and draws the same.
  */
-export const writesKeep = (source: string): boolean => /(?:\b|\d)keep\b/.test(source);
-
-// These three plan settings alone create tables. A setting can touch a number.
-// A word in a string or comment can only start the load early.
-// Ground layers also include fences and retaining bands. An imported component
-// may draw any of them without spelling its keywords in the importing plan.
-export const needsSheetRenderers = (source: string): boolean =>
-  /(?:schedule|legend|notes|outdoor|fence|retaining|import)\b/.test(source) || mentionsJamb(source);
+export const writesKeep = (source: string): boolean => /keep\b/.test(source);
 
 let loaded: Tools | undefined;
 let loading: Promise<KeepMeasures> | undefined;
@@ -57,7 +52,7 @@ export const sheetRenderersNow = (): Tools["SHEET_RENDERERS"] => loaded?.SHEET_R
  * them meanwhile, and the core reports each `hard` keep as not checked, never as holding.
  */
 export function keepMeasuresFor(source: string): Promise<KeepMeasures> | undefined {
-  if (loaded || !(writesKeep(source) || needsSheetRenderers(source))) return undefined;
+  if (loaded || !needsSheetRenderers(source)) return undefined;
   loading ??= import("./keep-measures-core.js").then(
     (m) => {
       loaded = m;

@@ -289,6 +289,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to check again when the plan did not change, by height, remodel status and category. A renamed or
   split wall is offered as a candidate to confirm, never matched on its own.
 
+### Changed
+
+- The playground downloads less code before it first draws. What draws schedules, legends, notes and outdoor
+  areas, measures `keep` rules and checks suggested edits loads before the first drawing only for a plan that
+  needs it or comes from a link or a draft, and otherwise just after it. Every drawing and message is the same as
+  before. If a plan needs that code and it does not load, the page says so and does not draw the plan without it.
+  The next drawing asks for it again; some browsers, Safari among them, may need a reload first. (RM9.926)
+
 ## [1.88.0] - 2027-01-01
 
 ### Changed

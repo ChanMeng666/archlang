@@ -23,6 +23,9 @@ import {
 import { xmlText } from "../../src/text-safe.js";
 import { spokenCaption } from "../../test/helpers/spoken-caption.js";
 import { extractKnobs } from "../src/knobs.js";
+// What a direct `runCompileJob` needs loaded for a plan with a table or a ground layer. The same jobs without it
+// are tools-on-demand.test.ts's.
+import "../src/keep-measures-core.js";
 
 /**
  * lint-core.ts's own URL (its `LINT_URL`), spelled here rather than imported: importing it would run
@@ -329,7 +332,9 @@ suite("runCompileJob", () => {
         expect(got.gutter).toEqual(r.lintProfile === null ? undefined : compile(source, { noCache: true }).diagnostics);
         // A DXF/TXT download's Scene, compiled on demand, is the render's.
         const level = c.pages?.[c.pages.length - 1]?.level ?? null;
-        expect(sceneFor(r, level)).toEqual(level === null ? c.scene : c.pages!.find((p) => p.level === level)!.scene);
+        expect(sceneFor(r, level).read()).toEqual(
+          level === null ? c.scene : c.pages!.find((p) => p.level === level)!.scene,
+        );
       }
     }, 120_000);
   }
