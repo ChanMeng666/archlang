@@ -45,10 +45,10 @@
 
 import { followsWalls, supportOf, type RoofSupport } from "../roof-support.js";
 import type { Point } from "../ast.js";
-import { faceOrder } from "../elements/roof.js";
+import { faceOrder } from "../elements/roof-edges.js";
 import { standingRoof } from "../elements/standing-roof.js";
 import { dormered, wayIn } from "../elements/roof-dormer-exterior.js";
-import { insideFace } from "../elements/roof-window.js";
+import { insideFace } from "../elements/roof-window-body.js";
 import { chargeSteps, elementSite, withStepMeter } from "../expr.js";
 import {
   clipHalfPlane,

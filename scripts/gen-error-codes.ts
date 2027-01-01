@@ -275,7 +275,10 @@ const owners: readonly [readonly ElementKind[], readonly string[]][] = [
       "W_OPENING_ABOVE_ROOF",
     ],
   ],
-  [["room", "furniture", "stair", "elevator", "escalator", "section", "outdoor"], ["W_ANNOTATION_OVERLAP"]],
+  [
+    ["room", "furniture", "stair", "elevator", "escalator", "section", "outdoor", "door", "window", "wall"],
+    ["W_ANNOTATION_OVERLAP"],
+  ],
 ];
 
 export function renderExpectationTargets(): string {

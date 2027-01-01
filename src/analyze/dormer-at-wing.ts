@@ -12,7 +12,7 @@
 
 import type { Point } from "../ast.js";
 import type { RRoofDormer, RRoofSurface } from "../ir.js";
-import { faceOrder } from "../elements/roof.js";
+import { faceOrder } from "../elements/roof-edges.js";
 import { effectiveVertices, polygonSignedArea2 } from "../geometry/polygon.js";
 import { planeOf, zAt } from "../geometry/roof-plane.js";
 import { atDblDig } from "../num-format.js";

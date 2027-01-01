@@ -171,7 +171,7 @@ describe(PAGE, () => {
     expect(page).toContain("A sliding or pocket door still needs a clear approach.");
     for (const kind of ["sliding", "pocket"]) {
       const result = await validate(swing(1000, kind), 2);
-      expect(result.diagnostics).toMatchObject([{ code: "W_DOORWAY_BLOCKED" }]);
+      expect(result.diagnostics).toMatchObject([{ code: "W_DOORWAY_BLOCKED" }, { code: "W_PATH_TOO_NARROW" }]);
     }
     const proposed = await json(0, ["repair", "-"], swing(1000));
     expect(proposed.changed).toBe(true);
