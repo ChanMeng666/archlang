@@ -33,8 +33,12 @@ import {
   type TagFrame,
 } from "./opening-schedule.js";
 import type { LabelGroup } from "./label-placement.js";
-import { connectorConnection, EXTERIOR_NODE } from "./analyze/connectors.js";
+import { connectorConnection, EXTERIOR_NODE, isOnHost } from "./analyze/connectors.js";
+import { fronts, frontage, mainRoom } from "./analyze/frontage.js";
+import { charge } from "./analyze/ring-charge.js";
 import { DEFAULT_TOL } from "./analyze/rooms.js";
+import { withStepMeter } from "./expr.js";
+import { openAir } from "./vocabulary-match.js";
 import type { Bounds, WallSegment } from "./geometry.js";
 import type { RDoor, RWindow, ResolvedElement, ResolvedPlan, RFurniture, RRoom } from "./ir.js";
 import type { WindowKind } from "./grammar/tokens.js";
@@ -712,25 +716,48 @@ export function sheetTableNodes(
 export function openingRows(elements: readonly ResolvedElement[], text: SheetText = PLAIN_SHEET_TEXT): OpeningRow[] {
   const { doors, windows } = taggable(elements);
   const { roomRects, named } = cellNamer(elements, text);
-  // Both kinds read the same contacts. Only door rows name the exterior.
+  // Only door rows name the exterior. A window's row names the room `describe()` gives it (`mainRoom`) and the
+  // room across the wall, chosen the same way, in the order the rooms are written in.
+  const rooms = elements.filter((e): e is RRoom => e.kind === "room");
+  const openAirRooms = new Set(rooms.filter((r) => openAir(r, "daylight")).map((r) => r.id));
+  const main = (w: RWindow, ids: readonly string[]) =>
+    mainRoom(w, ids, roomRects, DEFAULT_TOL, (id) => openAirRooms.has(id));
+  const windowRooms = (w: RWindow): readonly string[] => {
+    const served = [...roomRects.keys()].filter((id) => fronts(w, id, roomRects, DEFAULT_TOL));
+    const first = main(w, served);
+    if (first === undefined ? w.host?.arc || !isOnHost(w) : !isOnHost(w)) {
+      const { between } = connectorConnection(w, roomRects, DEFAULT_TOL, "probe", charge);
+      return first === undefined || between.includes(first) ? between.filter((id) => id !== EXTERIOR_NODE) : [first];
+    }
+    if (first === undefined) return [];
+    const [minus, plus] = frontage(w, roomRects, DEFAULT_TOL);
+    const across = (minus.get(first) ?? 0) > (plus.get(first) ?? 0) ? plus : minus;
+    const second = main(
+      w,
+      served.filter((id) => across.has(id)),
+    );
+    return served.filter((id) => id === first || id === second);
+  };
+  // Past the step count no window of the storey has a room, as in `describe()`.
+  const read = withStepMeter(0, () => windows.map(windowRooms));
+  const windowCells = "value" in read ? read.value : windows.map(() => []);
   const rows: OpeningRow[] = [];
-  const addRow = (e: RDoor | RWindow, tag: string): void => {
-    const { between } = connectorConnection(e, roomRects, DEFAULT_TOL);
+  const addRow = (e: RDoor | RWindow, tag: string, joins: readonly string[]): void => {
     rows.push({
       tag,
       kind: e.kind,
       id: e.id,
-      rooms: named(e.kind === "door" ? between : between.filter((id) => id !== EXTERIOR_NODE)),
+      rooms: named(joins),
       width: openingWidth(e.width),
       type: openingType(e),
       hand: e.kind === "door" ? (doorHand(e) ?? "-") : "-",
     });
   };
   doors.forEach((d, i) => {
-    addRow(d, tagOf("D", i, doors.length));
+    addRow(d, tagOf("D", i, doors.length), connectorConnection(d, roomRects, DEFAULT_TOL).between);
   });
   windows.forEach((w, i) => {
-    addRow(w, tagOf("W", i, windows.length));
+    addRow(w, tagOf("W", i, windows.length), windowCells[i]!);
   });
   return rows;
 }

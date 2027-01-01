@@ -12,7 +12,7 @@ import { firstFloor, openingReach } from "../../analyze/connectors.js";
 import { pointInRoomBox, pointOnRoomEdge, roomRing } from "../../analyze.js";
 import { rectOf } from "../../analyze/size-rect.js";
 import { isBedroom, roomUses } from "../../analyze/room-uses.js";
-import { arcWindowRoom, roomsAtOpening } from "../../analyze/connector-facts.js";
+import { arcWindowRoom } from "../../analyze/connector-facts.js";
 import type { Point, UseKind } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { CATALOG_CATEGORIES, defaultFootprint, fixtureSpec } from "../../fixtures-catalog.js";
@@ -29,6 +29,7 @@ import {
 import { ARC_STEP_DEG, arcAngleOffset, arcPointAt } from "../../geometry/arc.js";
 import { charge } from "../../analyze/ring-charge.js";
 import { meterStorey } from "../storey-steps.js";
+import { roomHasWindow, windowRoomsOf } from "../window-rooms.js";
 import { VERTEX_EPS } from "../../geometry/polygon.js";
 import { dot2 } from "../../geometry/intersect.js";
 import type { RFurniture, RRoom } from "../../ir.js";
@@ -47,7 +48,7 @@ import {
 import { capFirst } from "../../naming.js";
 import { canonicalFixture } from "../../elements/fixture-families.js";
 import { SEATS } from "./furniture-relations.js";
-import { areaM2, lacksZoneFixture, noFixturePaste, pasteFailureWhy, roomHasWindow } from "./per-room.js";
+import { areaM2, lacksZoneFixture, noFixturePaste, pasteFailureWhy } from "./per-room.js";
 import { pieceName } from "../../element-name.js";
 
 // ---------------------------------------------------------------------------
@@ -217,8 +218,7 @@ function arcWindowUnattributed(ctx: LintContext, r: RRoom): boolean {
   return ctx.windows.some(
     (w) =>
       w.host?.arc !== undefined &&
-      roomsAtOpening(w, ctx.roomRects, tol).reached.length === 0 &&
-      arcWindowRoom({ at: w.at, width: w.width, host: w.host }, ctx.roomRects, tol, ctx.wallSegs) === null &&
+      windowRoomsOf(ctx).served.get(w)?.length === 0 &&
       ctx.wallSegs.some(
         (s) =>
           s.arc !== undefined &&
@@ -261,7 +261,7 @@ export const habitableNoWindow: LintRule = {
         ctx.skip("non-dwelling", r);
         continue;
       }
-      if (roomHasWindow(ctx, r)) continue;
+      if (roomHasWindow(ctx, r) !== false) continue;
       if (arcWindowUnattributed(ctx, r)) {
         ctx.skip("arc-window-unattributed", r);
         continue;

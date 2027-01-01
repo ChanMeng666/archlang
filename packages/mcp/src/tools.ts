@@ -618,8 +618,11 @@ function narrowed(
   const inReply = Object.keys(summary);
   const lists = ROOM_LISTS.filter((k) => inReply.includes(k));
   // Rows no room can claim: a piece written without `in <room>`, a window that bounds no room.
+  // One whose room was not read (`room_omitted`) is in the reply itself.
   const inNoRoom = {
-    ...(lists.includes("windows") ? { windows: storey.windows.filter((w) => w.room === null).length } : {}),
+    ...(lists.includes("windows")
+      ? { windows: storey.windows.filter((w) => w.room === null && !w.room_omitted).length }
+      : {}),
     ...(lists.includes("furniture") ? { furniture: storey.furniture.filter((f) => f.room === undefined).length } : {}),
   };
   // A block's own members the room filter passed on untouched (`access.hasEntrance`, `circulation.blocked`):

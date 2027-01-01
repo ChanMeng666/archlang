@@ -325,11 +325,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `impact()` used to throw. The hint names a missing field of the statement, or quotes what the
   plugin threw. For a value inside a field that is missing or cannot be read it may name the
   statement alone.
-- The report of `transform --scale` gives the move of every piece of furniture with no `id=`. It used to
-  list many of them as removed and added.
-- **Behaviour change.** `W_TITLE_OVERFLOW` also reports a storey name from `level`, a value in wide
-  letters that leaves the title block's frame, the `not_to_scale` words, and on every storey a LEVEL
-  caption from `sheet text` that meets the storey's name.
+- **Behaviour change.** When a glazed door now lights a room across a court, an intent
+  with `windows: {max: 0}` can report `E_INTENT_NO_WINDOW`. A bedroom's
+  `expect W_BEDROOM_NO_WINDOW` can now produce `W_EXPECT_UNFULFILLED`.
+  With a known equator side, `W_ROOM_NOT_EQUATOR_FACING` may replace the no-window
+  warning. The R7 daylight and R12 aspect scores may increase.
+  Conversely, `Enclosed terrace`, `Indoor balcony` and `Indoor pool` used to count as
+  outdoors for daylight and now count as indoors. A room whose only daylight came
+  through a glazed door to one of them may gain a no-window warning and fail
+  `windows: {min: 1}` with `E_INTENT_NO_WINDOW`. R7 and R12 scores may decrease.
+- **Behaviour change.** A window now belongs to the rooms beside it on its own wall. A window wholly on
+  one side of a partition no longer lights the room on the other side, so that room may gain
+  `W_BEDROOM_NO_WINDOW` or `W_HABITABLE_NO_WINDOW` and fail a brief's `windows: {min: 1}`. Add a window
+  on that room's own stretch of wall. `windows[].room` in `describe` no longer depends on the order the
+  rooms are written in. For a window between an indoor room and a terrace, it names the indoor room.
+  The door and window schedule follows the same rule. It names the room `describe` does and, on a wall
+  between two rooms, the one across it.
+- Reading which rooms the windows light now has a step limit. Past it, `windows[].room_omitted` gives the
+  reason and `describe --room` keeps those windows, `lint` lists the rooms whose daylight it did not judge, a
+  brief's `windows` reports `E_INTENT_UNMEASURED`, and the schedule prints `-` for each window.
+- **Behaviour change.** A window near a corner now faces the way its own wall does. It could report the
+  side wall's direction, which also affected `W_ROOM_NOT_EQUATOR_FACING`, a brief's `facing` and R12.
+- **Behaviour change.** A `glazed_sliding` door with daylight on one side now lights the same rooms as a
+  window in its place. This covers a door in front of two courts, a court beside part of the glass and a door
+  shared by two rooms. Their no-window warnings disappear. An `expect` on one can then produce
+  `W_EXPECT_UNFULFILLED`, and a brief with `windows: {max: 0}` can report `E_INTENT_NO_WINDOW`.
+- **Behaviour change.** For daylight, a `Glazed` balcony, terrace, veranda, loggia, deck, court or courtyard now
+  counts as indoors, so glass facing it admits no daylight.
+- More Chinese names say whether a place is closed over: `没封阳台`, `没有封阳台` and `无封阳台` are outdoors in every
+  check, and `封 阳台`, `封南阳台`, `封窗阳台` and `封顶露台` are indoors. `绿化带庭院` is a courtyard.
 
 ### Added
 
