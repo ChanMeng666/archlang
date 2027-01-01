@@ -186,9 +186,9 @@ it("asks where the wall runs across the end of a missing partition, whatever the
       ...rooms,
     ],
   ];
+  // The opening 300 wide stands clear of the rooms' corner, and both rooms' edges are still within reach of it.
   let asked = 0;
   for (const frame of FRAMES)
-    // The narrow one stands clear of the rooms' corner, and both rooms' edges are still within reach of it.
     for (const rev of [false, true])
       for (const [i, lines] of shapes(rev).entries())
         for (const ref of ["", i ? " wall line" : " wall shell"])
