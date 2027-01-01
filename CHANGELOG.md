@@ -13,6 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   same sentence as the home page. The VS Code extension's line in the stores opens with the home page's heading.
 - In the repository only: Code PRs from this repository's `integration/` branches now run the full
   platform matrix. When that run proves the merged tree, `main` skips the duplicate work.
+- `transform --scale` now lists top-level functions and `let` declarations inside top-level
+  `zone` blocks when it rewrites their numbers. The scaled source stays the same.
+- `import --from openplan3d` now names the input and exits 2 without writing if the JSON contains
+  invalid UTF-8. Previously it could silently replace invalid bytes in a name.
+- `fix --refactor` with `--unsafe` or `--force` now reports the same usage error (exit 3) with
+  and without `--dry-run`, even on a file with invalid UTF-8.
+- In the repository only: The `arch-render` self-test also runs when the `md` command changes.
 
 ## [1.87.0] - 2027-01-01
 

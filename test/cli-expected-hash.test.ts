@@ -182,6 +182,26 @@ room at (6000,0) size 3000x2000
     else if (output !== file) expect(readFileSync(output, "utf8")).toBe("old document");
   });
 
+  it.each(["--unsafe", "--force"])("refuses %s with a refactor identically in preview and write mode", async (flag) => {
+    const bytes = bad(inline);
+    seed(bytes);
+    const other = join(dir, "other.arch");
+    for (const target of [file, other]) {
+      for (const mode of [[], ["--json"]]) {
+        const args = ["fix", file, "--refactor", "inline-let:W", flag, "--backup", "-o", target, ...mode];
+        const dry = await runArch([...args, "--dry-run"]);
+        const write = await runArch(args);
+        expect(write).toEqual(dry);
+        expect(write.status).toBe(3);
+        expect(write.stderr).toContain(`${flag} chooses among fixes; --refactor applies none`);
+        expect(write.stdout).toBe("");
+        untouched(bytes);
+        expect(existsSync(target + ".bak")).toBe(false);
+        expect(existsSync(other)).toBe(false);
+      }
+    }
+  });
+
   it("md refuses invalid UTF-8 on stdin and before streaming Markdown", async () => {
     const bytes = bad("```arch\n" + room + "```\n");
     const stdin = await runArch(["md", "-", "--json"], { cwd: dir, input: bytes });
