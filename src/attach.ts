@@ -605,7 +605,7 @@ export function leadOf(
  * both a wall and a room edge of the group is refused (`E_DATUM_NAME`), never read either way.
  */
 export function resolveOpeningLead(
-  n: { attach?: OpeningAttach; between?: OpeningBetween; doorKind?: string; slide?: string },
+  n: { attach?: OpeningAttach; between?: OpeningBetween; doorKind?: string; slide?: string; head?: Expr },
   kind: "door" | "window" | "opening",
   width: number,
   ctx: ResolveCtx & PositionAdvice,
@@ -628,7 +628,12 @@ export function resolveOpeningLead(
     walls: { value: ctx.walls },
     evaluate: { value: (e: Expr) => evaluateIn(ctx, e) },
     widthSpan: { value: refSpanOf(n, "width") },
-    leaf: { value: n.doorKind ? { doorKind: n.doorKind, ...(n.slide ? { slide: n.slide } : {}) } : undefined },
+    leaf: {
+      value: n.doorKind
+        ? // A written head is not read yet: then a pocket panel takes no wall lower than its own.
+          { doorKind: n.doorKind, ...(n.slide ? { slide: n.slide } : {}), ...(n.head ? { head: Infinity } : {}) }
+        : undefined,
+    },
   });
   const none = { at: { x: 0, y: 0 }, host: null, unplaced: {} };
   const pos = (n.between ?? n.attach!).pos;

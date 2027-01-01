@@ -10,7 +10,7 @@
 import type { Point } from "./ast.js";
 import { determinant, difference, innerProduct, pointAt } from "./algebra/coordinates.js";
 import { doorSwing, segmentLength, segmentPointAlong, type WallSegment } from "./geometry.js";
-import type { RDoor, ROpening, RWindow } from "./ir/types.js";
+import type { RDoor, ROpening, RWall, RWindow } from "./ir/types.js";
 import { isDoubleDoorPair } from "./geometry/swing-pair.js";
 import { jambsFit } from "./geometry/arc.js";
 import { arcOpeningVoid } from "./geometry/arc-opening.js";
@@ -48,13 +48,32 @@ export interface Standing {
   hinge?: RDoor["hinge"];
   swing?: RDoor["swing"];
   slide?: string;
+  head?: number;
 }
 
 /** The clear wall an opening needs past its jamb towards each end of its host: a pocket door's panel. */
 export interface Panel {
   a: number;
   b: number;
+  /** What holds the panel on the host's straight run, in place of the host's own two ends ({@link panelOn}). */
+  stops?: readonly Stretch[];
 }
+
+/** Reads {@link Panel.stops}: `src/wall-advice.ts`, which the playground's first compile does without. */
+export type PanelStops = (
+  panel: Panel,
+  head: number | undefined,
+  host: WallSegment,
+  walls: readonly RWall[],
+) => Stretch[];
+
+/** `panel` for an opening on `host`: one that slides may go on along the wall's straight run past the host's ends. */
+export const panelOn = (
+  ctx: { walls: readonly RWall[]; attachPosFix?: { stops?: PanelStops } },
+  host: WallSegment,
+  panel: Panel,
+  head?: number,
+): Panel => (panel.a || panel.b ? { ...panel, stops: ctx.attachPosFix?.stops?.(panel, head, host, ctx.walls) } : panel);
 
 /** What a pocket door slides into past each jamb (`W_POCKET_RUN`), or nothing for any other opening. */
 export function panelOf(o: { doorKind?: string; slide?: string; width: number }): Panel {
@@ -100,13 +119,14 @@ const parallel = (p: WallSegment, q: WallSegment): boolean => {
 /**
  * The straight run `host` is part of, as the lint reads one (`src/lint/in-line-run.ts`): the built
  * segments of one thickness that carry its line on end to end, so a wall meeting the line past an
- * in-line vertex is seen from `host`. One pass over `segs` and a sort. `offset` is `host.a`'s place on it.
+ * in-line vertex is seen from `host`. One pass over `segs` and a sort. `offset` is `host.a`'s place on it, and
+ * `line` every wall of its thickness on the line, joined or not.
  */
-function straightRun(host: WallSegment, segs: readonly WallSegment[], voided: ReadonlySet<string>) {
+export function straightRun(host: WallSegment, segs: readonly WallSegment[], voided: ReadonlySet<string>) {
   const len = segmentLength(host);
-  const alone = { run: host, offset: 0, owns: (s: WallSegment): boolean => sameSeg(s, host) };
-  if (host.arc || !(len > 0)) return alone;
   const line: { s: WallSegment; lo: number; hi: number }[] = [];
+  const alone = { run: host, offset: 0, line, owns: (s: WallSegment): boolean => sameSeg(s, host) };
+  if (host.arc || !(len > 0)) return alone;
   for (const s of segs) {
     if (s.arc || sameSeg(s, host) || voided.has(s.wallId) || Math.abs(s.thickness - host.thickness) > JUNCTION_EPS)
       continue;
@@ -131,6 +151,7 @@ function straightRun(host: WallSegment, segs: readonly WallSegment[], voided: Re
   return {
     run: { ...host, a: at(lo), b: at(hi) },
     offset: -lo,
+    line,
     owns: (s: WallSegment): boolean => own.has(s) || sameSeg(s, host),
   };
 }
@@ -139,7 +160,7 @@ function straightRun(host: WallSegment, segs: readonly WallSegment[], voided: Re
  * Every stretch of `host` an opening keeps out of: past its ends, each wall meeting its straight run
  * with the nib a jamb needs beside it, for a door the corner nib of `W_DOOR_NEAR_CORNER`, and each
  * opening of `others` with a mullion's width. `panel` is what the opening itself slides into past its
- * jambs: wall of its straight run with no opening in it. Reads each of `segs` at most seven times and each of
+ * jambs: wall of `host`, or what its `stops` leave of the straight run, with no opening in it. Reads each of `segs` at most seven times and each of
  * `others` once: the caller charges for them.
  */
 export function keepOuts(
@@ -156,12 +177,13 @@ export function keepOuts(
   const inner = host.arc ? 1 - host.thickness / (2 * host.arc.r) : 1;
   const scale = chord ? inner : 1;
   const need = requiredOpeningNib(host.thickness) / scale;
-  const { run, offset, owns } = straightRun(host, segs, voided);
-  // The opening stands on `host`; its panel may slide on along the straight run.
   const out: Stretch[] = [
-    { lo: -Infinity, hi: Math.max(0, panel.a - offset) },
-    { lo: Math.min(len, segmentLength(run) - offset - panel.b), hi: Infinity },
+    ...(panel.stops ?? [
+      { lo: -Infinity, hi: panel.a },
+      { lo: len - panel.b, hi: Infinity },
+    ]),
   ];
+  const { run, offset, owns } = straightRun(host, segs, voided);
   for (const j of standingJunctionSpans(run, segs, voided))
     if (!owns(j.wall)) {
       const pad = need + ((j.hi - j.lo) * (1 / scale - 1)) / 2;

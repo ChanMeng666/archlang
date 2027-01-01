@@ -183,7 +183,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in-line vertex, or a joint where another wall of the same thickness carries the line on, no longer
   ends it, so those plans lose a false warning and their score can rise. An opening on the next wall
   of the same run now counts, as does one that starts exactly at the slide-side jamb, so a plan can
-  also gain the warning. The run still ends where the wall ends, turns or changes thickness. Hints
+  also gain the warning. The run still ends where the wall ends, turns or changes thickness.
+  It now also ends at the near face of a thicker wall across it, where the centreline used to count
+  or the wall was not seen, and at a wall lower than the door's head, so a plan can gain the warning
+  there too. A thicker wall that only ends on one side does not stop the panel. Hints
   for other doors, and the suggested positions for a `pocket` door placed on a wall, use the same run.
 - **Behaviour change.** Moving a plan by a fraction of a millimetre no longer changes whether
   `W_DOOR_NEAR_CORNER`, `W_SWING_OBSTRUCTED`, `W_FIXTURE_FLOATING`, `W_FIXTURE_BACK_TO_ROOM`,

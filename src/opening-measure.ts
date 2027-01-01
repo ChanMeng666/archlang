@@ -11,7 +11,7 @@ import { chargeSteps, numberSpelling, standingWalls, tryChargeAdvice } from "./e
 import { ownStatement } from "./fix-producers.js";
 import type { WallSegment } from "./geometry.js";
 import { measureJambs } from "./geometry/opening-jambs.js";
-import { alongHost, clearAt, keepOuts, panelOf } from "./host-spot.js";
+import { alongHost, clearAt, keepOuts, panelOf, panelOn } from "./host-spot.js";
 import type { OpeningRelation } from "./ir.js";
 import { MODEL_RANGE_MM, plainDigits, snapToGrid } from "./num-format.js";
 import { collectJambNames, onRun, placedCut } from "./opening-anchor.js";
@@ -220,7 +220,14 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
               !clearAt(
                 t,
                 width / 2,
-                keepOuts(host, segs, voided, kind === "door", others, panelOf({ ...ctx.leaf, width })),
+                keepOuts(
+                  host,
+                  segs,
+                  voided,
+                  kind === "door",
+                  others,
+                  panelOn(ctx, host, panelOf({ ...ctx.leaf, width }), ctx.leaf?.head),
+                ),
               )
             )
               return;

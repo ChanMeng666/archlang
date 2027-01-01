@@ -95,7 +95,7 @@ export function wallBodies(
   return out;
 }
 
-interface Span {
+export interface Span {
   lo: number;
   hi: number;
 }
@@ -312,6 +312,52 @@ export function wallBodySpans(host: WallSegment, bodies: readonly WallBody[], sp
   }
   if (found.length === 0 && gone.size === 0) return spans;
   return [...spans.filter((j) => !gone.has(j)), ...found];
+}
+
+/**
+ * Where thicker walls stand against both faces of a straight `run`, so that a pocket panel cannot slide on past
+ * them: one wall across it, or two that end on it from either side. One that only ends on it leaves the
+ * run's own wall unbroken behind it. `spans` is what stands in the run, read once and sorted.
+ */
+export function thickAcross(run: WallSegment, spans: readonly JunctionSpan[]): Span[] {
+  const u = unitOf(difference(run.b, run.a));
+  if (!u || run.arc) return [];
+  const h = run.thickness / 2 + MEET_TOL_MM;
+  const off = (p: Point): number => cross2(u, difference(p, run.a));
+  const marks = spans.flatMap(({ lo, hi, wall, boundary }) => {
+    if (boundary || wall.thickness <= run.thickness + JUNCTION_EPS) return [];
+    let sides = [off(wall.a), off(wall.b)];
+    if (wall.arc) {
+      // A curve stands where its ends on the run lead. With neither here, it passes through.
+      const { arc } = wall;
+      const ways = ENDS.flatMap((end) => {
+        const t = dot2(difference(wall[end], run.a), u);
+        if (Math.abs(off(wall[end])) > h || t < lo - h || t > hi + h) return [];
+        const way = cross2(u, arcTangentAt(arc, wall[end]));
+        return [end === "a" ? way : -way];
+      });
+      sides = (ways.length > 0 ? ways : [-1, 1]).map((way) => way * Infinity);
+    }
+    return [-1, 1].flatMap((side, i) =>
+      sides.some((v) => v * side > h)
+        ? [
+            { at: lo, by: 1, i },
+            { at: hi, by: -1, i },
+          ]
+        : [],
+    );
+  });
+  const out: Span[] = [];
+  const open = [0, 0];
+  let lo = 0;
+  for (const { at, by, i } of marks.sort((p, q) => p.at - q.at || p.by - q.by)) {
+    const was = open[0]! > 0 && open[1]! > 0;
+    open[i]! += by;
+    const is = open[0]! > 0 && open[1]! > 0;
+    if (is && !was) lo = at;
+    if (was && !is) out.push({ lo, hi: at });
+  }
+  return out;
 }
 
 const adjoins = (s: WallSegment, t: WallSegment): boolean =>

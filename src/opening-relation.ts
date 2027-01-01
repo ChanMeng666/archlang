@@ -62,7 +62,16 @@ import {
   segmentsOfWall,
   type WallSegment,
 } from "./geometry.js";
-import { alongHost, clearAt, keepOuts, nearestClear, OUTSIDE_UNREAD, panelOf, type Standing } from "./host-spot.js";
+import {
+  alongHost,
+  clearAt,
+  keepOuts,
+  nearestClear,
+  OUTSIDE_UNREAD,
+  panelOf,
+  panelOn,
+  type Standing,
+} from "./host-spot.js";
 import type { ResolveCtx } from "./registry.js";
 import type { OpeningRelation, RWall, WindowCorner } from "./ir.js";
 import { fmt3 as numStr, fmtSource, plainDigits } from "./num-format.js";
@@ -159,8 +168,8 @@ export interface RelationCtx {
   imperial?: number;
   /** {@link import("./registry.js").ResolveCtx.diagWithOpenings}; absent: no opening is known. */
   diagWithOpenings?: ResolveCtx["diagWithOpenings"];
-  /** The opening's door kind and slide, as written; absent: hinged, or no door. */
-  leaf?: Pick<Standing, "doorKind" | "slide">;
+  /** The opening's door kind, slide and head, as written; absent: hinged, or no door. */
+  leaf?: Pick<Standing, "doorKind" | "slide" | "head">;
 }
 
 type Cause = NonNullable<Diagnostic["cause"]>;
@@ -1283,7 +1292,14 @@ function placeOnRun(
             const opening = { ...ctx.leaf, at, host, width };
             if (kind === "window" ? width < 300 : activeLeafWidth(opening) < MIN_DOOR_WIDTH_MM) return;
             if (!tryChargeAdvice(7 * segs.length + 2 * (others.length + 2))) return;
-            const outs = keepOuts(host, segs, voided, false, others, panelOf(opening));
+            const outs = keepOuts(
+              host,
+              segs,
+              voided,
+              false,
+              others,
+              panelOn(ctx, host, panelOf(opening), opening.head),
+            );
             if (clearAt(alongHost(host, at)!, width / 2, outs)) return opening;
           };
           const stands = candidate(at, here);
@@ -1754,7 +1770,9 @@ function reportParty(
     // Which wall a point reads as standing in decides which way a pocket door slides: clear both ways.
     const panel = panelOf({ ...ctx.leaf, width });
     const reach = Math.max(panel.a, panel.b);
-    const own = standing.map(({ s }) => keepOuts(s, segs, voided, kind === "door", others, { a: reach, b: reach }));
+    const own = standing.map(({ s }) =>
+      keepOuts(s, segs, voided, kind === "door", others, panelOn(ctx, s, { a: reach, b: reach }, ctx.leaf?.head)),
+    );
     let stretches = 0;
     for (const k of own) stretches += k.length;
     for (const p of [...standing].sort((x, y) => Number(covers(y)) - Number(covers(x)))) {

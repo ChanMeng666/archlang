@@ -12,6 +12,8 @@ import {
   keepOuts,
   nearestClear,
   panelOf,
+  panelOn,
+  type PanelStops,
   type Standing,
   type Stretch,
 } from "./host-spot.js";
@@ -111,8 +113,9 @@ export function attachPosFix(
   const { segs: all, voided } = meetingWalls(rel);
   const bodies = checks ? checks.bodies(host, all, rel.walls) : [];
   if (!bodies) return undefined;
+  const panel = panelOf({ ...rel.leaf, width: f.width });
   const outs = [
-    ...keepOuts(host, all, voided, f.door, others, panelOf({ ...rel.leaf, width: f.width }), f.parallel),
+    ...keepOuts(host, all, voided, f.door, others, panelOn(rel, host, panel, rel.leaf?.head), f.parallel),
     ...bodies,
   ];
   const len = segmentLength(host);
@@ -170,6 +173,8 @@ export type PositionFix = ((f: OutOfRange, others: readonly Standing[]) => Retur
     walls: readonly RWall[],
     own: readonly ResolvedElement[],
   ): string | null;
+  /** What holds a pocket door's panel; absent, it stays on its host. */
+  stops?: PanelStops;
   /** What tells its results apart in a memo key: one that looks for nothing in the way has other edits. */
   key: string;
 };

@@ -41,7 +41,7 @@ import { openingOnLine, standingPoint } from "./geometry/band.js";
 import { isCorner } from "./corner-nib.js";
 import { openBoundaryIds } from "./opening-junctions.js";
 import type { PositionAdvice } from "./attach-pos-fix.js";
-import { alongHost, halfOn, keepOuts, clearAt, nearestClear, panelOf, type Standing } from "./host-spot.js";
+import { alongHost, halfOn, keepOuts, clearAt, nearestClear, panelOf, panelOn, type Standing } from "./host-spot.js";
 import { sortSteps } from "./room-tiling.js";
 import { fmt3 as numStr } from "./num-format.js";
 import { openingSource, refSpanOf } from "./id-spans.js";
@@ -466,7 +466,16 @@ export function offWallFix(
       const run = continuousHost(host, segs, closed);
       // Even the first of two tied exterior walls can have a junction at the proposed jamb.
       const all = walls.flatMap((w) => (w.status === "demolish" ? [] : w === wall ? segs : segmentsOfWall(w)));
-      const outs = keepOuts(run, all, openBoundaryIds(walls), door, standing, panelOf(o), chord, o);
+      const outs = keepOuts(
+        run,
+        all,
+        openBoundaryIds(walls),
+        door,
+        standing,
+        panelOn({ ...ctx, walls }, run, panelOf(o), door ? (o as RDoor).head : undefined),
+        chord,
+        o,
+      );
       const fits = (p: Point) => clearAt(alongHost(run, p) ?? -1, half, outs);
       const foot = segmentPointAlong(host, along);
       // Only explain the nearest wall. Different instances can share the same source span.
