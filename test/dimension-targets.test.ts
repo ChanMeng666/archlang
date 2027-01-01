@@ -343,7 +343,7 @@ it("keeps imported openings local to each placed storey and rechecks the direct 
     const out = compile(src, { world });
     expect(out.errors).toEqual([]);
     return {
-      warnings: out.warnings.map((d) => d.code),
+      warnings: out.diagnostics.map((d) => d.code),
       figures: out.pages!.map((p) =>
         p.scene.nodes.flatMap(({ layer, prim }) => (layer === "dims" && prim.t === "text" ? [prim.value] : [])),
       ),
