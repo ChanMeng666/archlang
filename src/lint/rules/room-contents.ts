@@ -143,15 +143,16 @@ function atPercent(ctx: LintContext, s: WallSegment, k: number): string {
  * Ids of the `exterior` walls along the room's own edge with no room on their far side,
  * sampled at ¼, ½ and ¾ of each ring edge and probed {@link OUTSIDE_PROBE_MM} outward (the
  * side the room's floor is not on): an exterior wall shared with an attached wing is not an
- * outside face. Each comes with the place to write where the middle of a bay will not do, else `""`.
+ * outside face. Each comes with the place to write where a bay is all the wall offers and the
+ * bay's middle will not do, else `""`.
  */
 function outsideWallsAlong(ctx: LintContext, r: RRoom): Map<string, string> {
   const box = ctx.roomRects.get(r.id)!;
   const ring = roomRing(box);
   const floors = [...ctx.roomRects.values()];
   const farthest = ctx.wallSegs.reduce((d, s) => Math.max(d, s.thickness + 1), OUTSIDE_PROBE_MM);
-  const out = new Map<string, string>();
-  const bays = new Map<string, { s: WallSegment; k: number }>();
+  // The run that put each wall here, and the place on it where the run is a bay.
+  const found = new Map<string, { s: WallSegment; k?: number }>();
   for (let i = 0; i < ring.length; i++) {
     const a = ring[i]!;
     const b = ring[(i + 1) % ring.length]!;
@@ -168,9 +169,9 @@ function outsideWallsAlong(ctx: LintContext, r: RRoom): Map<string, string> {
           if (s.category !== "exterior" || !s.arc) continue;
           const k = bayOnEdge(ctx, r, s, s.arc, a, b, n, side);
           if (k === undefined) continue;
-          out.set(s.wallId, "");
-          const best = bays.get(s.wallId);
-          if (!best || Math.abs(k - 0.5) < Math.abs(best.k - 0.5)) bays.set(s.wallId, { s, k });
+          const best = found.get(s.wallId);
+          if (best?.k === undefined ? !best || best.s === s : Math.abs(k - 0.5) < Math.abs(best.k - 0.5))
+            found.set(s.wallId, { s, k });
         }
       }
       const probe = { x: p.x + side * n.x * OUTSIDE_PROBE_MM, y: p.y + side * n.y * OUTSIDE_PROBE_MM };
@@ -178,7 +179,9 @@ function outsideWallsAlong(ctx: LintContext, r: RRoom): Map<string, string> {
       let gap: number | undefined;
       charge(ctx.wallSegs.length);
       for (const s of ctx.wallSegs) {
-        if (s.category !== "exterior" || out.has(s.wallId)) continue;
+        if (s.category !== "exterior") continue;
+        const had = found.get(s.wallId);
+        if (had && (had.k === undefined || had.s === s)) continue;
         const distance = distPointToWallSegment(p, s);
         const tol = ctx.rules.tolMm;
         // A perpendicular return near an endpoint cannot take this window.
@@ -194,14 +197,14 @@ function outsideWallsAlong(ctx: LintContext, r: RRoom): Map<string, string> {
           gap ??= firstFloor(p, { x: side * n.x, y: side * n.y }, ctx.roomRects, 0, farthest, box).distance;
           if (gap <= distance + s.thickness / 2 + 1) continue;
         }
-        out.set(s.wallId, "");
+        found.set(s.wallId, { s });
       }
     }
   }
-  for (const [id, { s, k }] of bays) {
-    if (k === 0.5) continue;
-    charge(ctx.wallSegs.length);
-    out.set(id, atPercent(ctx, s, k));
+  const out = new Map<string, string>();
+  for (const [id, { s, k }] of found) {
+    if (k !== undefined && k !== 0.5) charge(ctx.wallSegs.length);
+    out.set(id, k === undefined || k === 0.5 ? "" : atPercent(ctx, s, k));
   }
   return out;
 }

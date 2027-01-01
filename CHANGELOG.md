@@ -12,14 +12,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Advice that left the problem standing when you followed it:
   - A use the language does not have (`uses shop`) is now the only error for that room. The room is
     kept, so doors, walls and furniture that name it no longer report it as unknown.
-  - `describe --room` and `--zone` name the storey that has the room or zone and give the `--level` to add.
+  - `describe --room` and `--zone` name the storey that has the room or zone, and give a `--level` only when
+    that storey has everything asked for. A room outside the zone is no longer called unknown.
   - `walls from rooms` beside a room with a slanted or curved edge says to leave it out with `except` only when
     another room remains. Otherwise it says to replace the statement with a wall.
   - Where rooms enclose a courtyard, the message says to cover the hole to the wall centrelines.
   - The fix for `E_PLACE_POLY` starts with `at (x,y)`, which works for every polygon.
   - The quick reference says that a column's `at` is its top-left corner and how to centre one on its axes.
 - `W_HABITABLE_NO_WINDOW` names the wall of a curved bay window. It used to say that no `exterior` wall
-  runs along the room's outside edge when the bay stood out farther than the wall tolerance.
+  runs along the room's outside edge when the bay stood out farther than the wall tolerance. Where the
+  middle of the bay lights another room, the hint says where on the wall the window goes.
 - **Behaviour change.** `lint` and design brief checks now use measured floor
   areas for rectangles, polygons, curved rooms and rooms found from walls.
   A room or total that rounds to a minimum or maximum can still miss it.

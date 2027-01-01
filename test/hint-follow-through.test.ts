@@ -379,9 +379,9 @@ group("W_HABITABLE_NO_WINDOW beside a curved bay (RM9.840)", () => {
     for (const [turn, f] of TURNS)
       for (const back of [false, true])
         for (const whole of [false, true]) {
-          // The bay as a wall of its own, and as one run of a longer wall.
+          // The bay as a wall of its own, and as the one run of a longer wall that `l` can use.
           const run: Pt[] = [
-            [6000, -1000],
+            [9000, 1000],
             [6000, 1000],
             [6000, 3000],
             [6000, 4000],
