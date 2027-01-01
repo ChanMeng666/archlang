@@ -102,6 +102,136 @@ it.each(directions)("withholds a door with no clear stretch, and keeps one that 
   }
 });
 
+// A table stands 400 mm off the whole partition, so only a door that opens away from it is left.
+const deskAlong = (i: number, extra: string) => {
+  // Mirrored so that a plain door opens into `b`, in both orientations.
+  const box = facing(i, 5000, 3800);
+  const at = (x: number, y: number) => box(x, y, 0, 0).match(/\(.*?\)/)![0];
+  const wall = `wall id=cl partition thickness 100 { ${at(3600, 500)} ${at(3600, 3300)} }`;
+  const fixed = extra === "leaf" ? `${wall}\n  door id=cd at ${at(3600, 1900)} width 800 wall cl` : extra;
+  return twoSides(i, [[1800, 200, 400, 3400]]).replace(/\n}$/, `\n  ${fixed}\n}`);
+};
+const opensIntoB = [1, 3, 4, 6];
+
+it("still offers a door that meets another door's leaf, with the warning", () => {
+  let met = 0;
+  for (const i of opensIntoB) {
+    for (const swing of ["in", "out"]) {
+      const source = deskAlong(i, "leaf").replace("wall cl", `swing ${swing} wall cl`);
+      const hint = toB(source);
+      expect(between(hint), source).toHaveLength(1);
+      const added = checkChoice(source, warningsOf(source), hint, between(hint)[0]!);
+      const leaf = added.filter((d) => d.code === "W_SWING_OBSTRUCTED");
+      for (const d of leaf) expect(d.message).toMatch(/the swing of the .*door .* overlaps it/);
+      met += leaf.length;
+    }
+  }
+  expect(met).toBe(opensIntoB.length);
+});
+
+it("still offers a door that meets a column, with both warnings, but never one that meets a piece beside it", () => {
+  for (const i of opensIntoB) {
+    const box = facing(i, 5000, 3800);
+    const column = `column ${box(2850, 1750, 200, 200)}`;
+    const source = deskAlong(i, column);
+    const hint = toB(source);
+    expect(between(hint), source).toHaveLength(1);
+    const added = checkChoice(source, warningsOf(source), hint, between(hint)[0]!);
+    for (const code of ["W_SWING_OBSTRUCTED", "W_DOORWAY_BLOCKED"]) {
+      expect(added.find((d) => d.code === code)?.message, source).toContain("a column");
+    }
+    // The same column, and a cabinet in front of the whole wall as well.
+    const both = deskAlong(i, `${column}\n  furniture table ${box(3100, 200, 400, 3400)}`);
+    expect(between(toB(both)), both).toEqual([]);
+  }
+});
+
+it("keeps a proved choice when the steps run out before its other place is tried", { timeout: 30_000 }, () => {
+  // The place clear on both sides is at a corner; the middle adds no such warning and is tried second.
+  const plan = (rounds: number) =>
+    twoSides(1, [[1800, 1000, 400, 1800]]).replace(
+      "{\n",
+      `{\n  for i in 0..1000 { for j in 0..${rounds} { let q = j } }\n`,
+    );
+  const search = (rounds: number) => {
+    const source = plan(rounds);
+    const work = { trials: 0, evaluation: 0, drawing: 0, analysis: 0, charged: 0 };
+    const { suggestions, incomplete } = suggestResolved(source, resolvePlan(source), {}, work);
+    return { incomplete, trials: work.trials, choices: suggestions.find((s) => s.roomId === "b")?.candidates ?? [] };
+  };
+  const stopped = search(120);
+  expect(stopped).toMatchObject({ incomplete: true, trials: 1 });
+  expect(stopped.choices).toHaveLength(1);
+  expect(stopped.choices[0]!.insertText).toMatch(/^door on partition at 13\.158% /);
+  expect(codes(stopped.choices[0]!)).toEqual(["W_OPENING_AT_JUNCTION"]);
+  // With steps to spare the same first choice is there, followed by others.
+  const whole = search(1);
+  expect(whole.incomplete).toBeUndefined();
+  expect(whole.choices[0]).toEqual(stopped.choices[0]);
+  expect(whole.choices.length).toBeGreaterThan(1);
+});
+
+// A very long hall shrinks the drawing, so the small rooms' names already print over what is round them.
+const longHall = (depth: number, body: string) => `plan "P" {
+  room id=far at (0,${depth}) size 90000x3000 label "Hall" uses hall
+  walls from rooms exterior 200 partition 100
+  door id=front on r0.left at center width 800
+  ${body}
+}`;
+const overlaps = (list: Diagnostic[]) => list.filter((d) => d.code === "W_ANNOTATION_OVERLAP").map((d) => d.message);
+
+it("says a standing warning that the paste makes worse", () => {
+  const source = longHall(
+    1300,
+    `room id=r0 at (0,0) size 2700x1300 label "Room 0" uses office
+  room id=r1 at (2700,0) size 2700x1300 label "Room 1" uses bedroom`,
+  );
+  const before = warningsOf(source);
+  const hint = suggestTopology(source).find((s) => s.roomId === "r1" && s.code === "W_ROOM_UNREACHABLE")!;
+  const choice = hint.candidates.find((c) => c.insertText.includes("(2700, 650)"))!;
+  const after = overlaps(warningsOf(paste(source, hint, choice.insertText)));
+  expect(after).toHaveLength(overlaps(before).length);
+  const worse = after.filter((m) => m.includes('the swing of the door between "Room 0" and "Room 1"'));
+  expect(worse).toHaveLength(2);
+  const said = (choice.warnings ?? []).filter((w) => w.code === "W_ANNOTATION_OVERLAP").map((w) => w.message);
+  expect(said).toEqual(worse);
+});
+
+it("does not count a standing warning that the paste makes lighter", () => {
+  const source = longHall(
+    3000,
+    `room id=r0 at (0,0) size 2700x3000 label "Room 0" uses office
+  room id=r1 at (2700,0) size 2700x3000 label "Room 1" uses bedroom
+  room id=r2 at (5400,0) size 2700x3000 label "Room 2" uses office
+  door id=d0 at (2700,1500) width 800
+  door id=d1 at (5400,1500) width 800`,
+  );
+  const hint = suggestTopology(source).find((s) => s.roomId === "r1" && s.code === "W_BEDROOM_NO_WINDOW")!;
+  const choice = hint.candidates[0]!;
+  const was = overlaps(warningsOf(source));
+  const now = overlaps(warningsOf(paste(source, hint, choice.insertText)));
+  const reworded = now.filter((m) => !was.includes(m));
+  // Room 1's name moves off one of the two swings it printed over; Room 2's now meets one.
+  expect(reworded.map((m) => /"Room \d"/.exec(m)![0])).toEqual(['"Room 1"', '"Room 2"']);
+  expect(choice.warnings).toEqual([{ code: "W_ANNOTATION_OVERLAP", message: reworded[1] }]);
+});
+
+it.each([40, 80, 400, 650, 1000])("never rounds a door below 900 mm on `grid %i`", (grid) => {
+  const side = Math.ceil(6000 / grid) * grid;
+  const source = `plan "P" {
+    grid ${grid}
+    room id=a at (0,0) size ${side}x${side}
+    wall id=w exterior thickness 200 { (0,0) (${side},0) (${side},${side}) (0,${side}) close }
+  }`;
+  const hint = suggestTopology(source)[0]!;
+  for (const c of hint.candidates) {
+    const width = Number(/ width (\d+)/.exec(c.insertText)![1]);
+    expect(width).toBe(Math.ceil(900 / grid) * grid);
+    checkChoice(source, warningsOf(source), hint, c);
+  }
+  expect(hint.candidates.length).toBeGreaterThan(0);
+});
+
 it("treats a piece in line with the hinge as in the way", () => {
   // The table ends exactly where the only 900 mm stretch starts.
   const plan = (end: number) => `plan "P" {

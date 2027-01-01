@@ -54,6 +54,7 @@ import { buildingContexts } from "./lint/storeys.js";
 import type { LevelNode } from "./ast.js";
 import type { BBox } from "./geometry/rect.js";
 import {
+  doorLeaves,
   hostInfoForWalls,
   segmentLength,
   segmentPointAlong,
@@ -72,6 +73,10 @@ import { MAX_REROLL_PROOF_STEPS, REROLL_STEPS_PER_ANALYSIS_STEP } from "./reroll
 import { BUILTIN_REGISTRY } from "./registry.js";
 import type { Diagnostic } from "./diagnostics.js";
 import { ownerOfSpan } from "./diagnostic-owner.js";
+import { doorLandingRect } from "./geometry/door-rects.js";
+import { rectsOverlap } from "./geometry/rect.js";
+import { sectorIntersectsRect } from "./geometry/swing-overlap.js";
+import { DEFAULT_RULESET } from "./lint/ruleset.js";
 import { chargeSteps, StepLimitSignal, withoutStepMeter, withStepMeter } from "./expr.js";
 import { arcOpeningVoid } from "./geometry/arc-opening.js";
 import { alongHost } from "./host-spot.js";
@@ -95,8 +100,9 @@ export interface SuggestionCandidate {
   insertText: string;
   /** Why this candidate is proposed (which wall, what it connects / lights). */
   rationale: string;
-  /** The `compile` and `lint` warnings that pasting this statement adds, each with its message.
-   *  Absent when it adds none. `level` names the storey only when it is not the suggestion's. */
+  /** The `compile` and default-profile `lint` warnings that pasting this statement adds, and standing
+   *  ones it makes say something new, each with its message. Another lint profile can report more.
+   *  Absent when there are none. `level` names the storey only when it is not the suggestion's. */
   warnings?: Array<{ code: string; message: string; level?: number }>;
 }
 
@@ -431,6 +437,15 @@ const edgePoint = (e: Edge, along: number): Point =>
 /** Print on the selected run itself. A nearest-point projection of the room edge onto
  * the whole wall can jump round a bend. Check the printed station after grid snap,
  * falling back to mm if rounding a percentage would put a jamb outside the gap. */
+/** A width to print. A door is never rounded below the nominal leaf: on a coarse grid the nearest
+ *  multiple can be too narrow to walk through. A grid that would snap the width to nothing leaves it. */
+function printedWidth(kind: "door" | "window", grid: number): number {
+  const nominal = kind === "door" ? DOOR_WIDTH : WINDOW_WIDTH;
+  const width = snapToGrid(nominal, grid);
+  if (!width) return nominal;
+  return kind === "door" && width < nominal ? snapToGrid(width + grid, grid) : width;
+}
+
 function composeOpening(
   kind: "door" | "window",
   host: Host,
@@ -440,7 +455,7 @@ function composeOpening(
   ir: ResolvedPlan,
 ) {
   const nominal = kind === "door" ? DOOR_WIDTH : WINDOW_WIDTH;
-  const width = snapToGrid(nominal, ir.grid) || nominal;
+  const width = printedWidth(kind, ir.grid);
   const half = Math.max(width, nominal) / 2;
   const axis = Math.abs(run.a.y - run.b.y) < VERTEX_EPS ? "x" : "y";
   const mid = (gap.lo + gap.hi) / 2;
@@ -534,7 +549,7 @@ function compileTrial(source: string, opts: SuggestOptions) {
   return { result, resolution };
 }
 
-/** A level and owner distinguish e.g. two obstructed doors on different floors. */
+/** A storey, code and element distinguish e.g. two obstructed doors on different floors. */
 function warningsByOwner(diagnostics: readonly Diagnostic[]) {
   chargeSteps(diagnostics.length);
   const groups = new Map<string, Diagnostic[]>();
@@ -550,8 +565,21 @@ function warningsByOwner(diagnostics: readonly Diagnostic[]) {
 
 type Warnings = NonNullable<SuggestionCandidate["warnings"]>;
 
-/** The warnings `after` holds more of than `before`. Within a group that grew, the ones whose
- *  message is not already there are the new ones. The text is paid for before it is kept. */
+/** Does `now` only leave out some of what `was` said? */
+function saysLess(now: string, was: string): boolean {
+  chargeSteps(now.length + was.length);
+  const left = new Map<string, number>();
+  for (const word of was.split(/[\s,]+/)) left.set(word, (left.get(word) ?? 0) + 1);
+  return now.split(/[\s,]+/).every((word) => {
+    const n = left.get(word) ?? 0;
+    left.set(word, n - 1);
+    return n > 0;
+  });
+}
+
+/** The warnings `after` has and `before` does not, and those that now say something they did not
+ *  (one more thing in the way, another distance). One that only says less is no new problem. The
+ *  text is paid for before it is kept. */
 function addedWarnings(
   before: ReturnType<typeof warningsByOwner>,
   after: ReturnType<typeof warningsByOwner>,
@@ -559,19 +587,21 @@ function addedWarnings(
 ): Warnings {
   const out: Warnings = [];
   for (const [key, group] of after) {
-    const had = before.get(key) ?? [];
-    let more = group.length - had.length;
-    if (more <= 0) continue;
+    const had = (before.get(key) ?? []).map((d) => d.message);
     chargeSteps(group.length + had.length);
-    const old = new Map<string, number>();
-    for (const { message } of had) old.set(message, (old.get(message) ?? 0) + 1);
-    for (const d of group) {
-      const n = old.get(d.message) ?? 0;
-      if (n) {
-        old.set(d.message, n - 1);
+    const fresh = group.filter((d) => {
+      chargeSteps(had.length);
+      const at = had.indexOf(d.message);
+      if (at >= 0) had.splice(at, 1);
+      return at < 0;
+    });
+    for (const d of fresh) {
+      // What is left of `had` is no longer said word for word.
+      const at = had.findIndex((was) => saysLess(d.message, was));
+      if (at >= 0) {
+        had.splice(at, 1);
         continue;
       }
-      if (more-- <= 0) break;
       chargeSteps(d.message.length);
       const said: Warnings[number] = { code: d.code!, message: d.message };
       if (d.level !== undefined && d.level !== level) said.level = d.level;
@@ -581,8 +611,22 @@ function addedWarnings(
   return out;
 }
 
-/** What a door that stands clear of furniture never adds. */
-const MEETS_FURNITURE = new Set(["W_SWING_OBSTRUCTED", "W_DOORWAY_BLOCKED"]);
+/** Does a piece of furniture stand in the door's leaf or its landing, where `added` says something does?
+ *  Another door's leaf and a column raise the same two codes, so the cause is measured as `lint` measures it. */
+function meetsFurniture(door: RDoor, page: ResolvedPlan, added: Warnings): boolean {
+  const swing = added.some((w) => w.code === "W_SWING_OBSTRUCTED");
+  const landing = added.some((w) => w.code === "W_DOORWAY_BLOCKED")
+    ? doorLandingRect(door, DEFAULT_RULESET.doorwayLandingMm)
+    : null;
+  if (!swing && !landing) return false;
+  chargeSteps(page.elements.length);
+  const leaves = swing ? doorLeaves(door) : [];
+  return page.elements.some((e) => {
+    if (e.kind !== "furniture") return false;
+    const r = rectOf(e);
+    return (landing && rectsOverlap(landing, r)) || leaves.some((s) => sectorIntersectsRect(s, r, 0));
+  });
+}
 
 /** The two openingFloors probes have no pay callback. Include the room scan
  * and firstFloor's point and edge reads, including at the exact threshold. */
@@ -661,7 +705,7 @@ function pasteCheck(
       return id;
     }
   };
-  const check = (hint: Suggestion, c: RawCandidate, text: string) => {
+  const check = (hint: Suggestion, c: RawCandidate, text: string, tight: boolean) => {
     if (warnings === undefined) warnings = measure();
     if (!warnings) return false;
     const at = hint.insertAt ?? source.lastIndexOf("}");
@@ -736,25 +780,19 @@ function pasteCheck(
     chargeSteps(result.diagnostics.length + linted.length);
     const after = warningsByOwner([...result.diagnostics, ...linted]);
     chargeSteps(after.size);
-    return addedWarnings(warnings, after, hint.level);
+    const added = addedWarnings(warnings, after, hint.level);
+    return { added, hits: tight && door !== undefined && meetsFurniture(door, page, added) };
   };
-  const prove = (hint: Suggestion, c: RawCandidate, statement: string, tight: boolean) => {
+  return (hint: Suggestion, c: RawCandidate, statement: string, tight: boolean) => {
     let text = statement;
-    let result = check(hint, c, text);
+    let result = check(hint, c, text, tight);
     if (result === "duplicate") {
       const kind = hint.code === "W_BEDROOM_NO_WINDOW" ? "window" : "door";
       text = `${kind} id=${fresh(kind)}${text.slice(kind.length)}`;
-      result = check(hint, c, text);
+      result = check(hint, c, text, tight);
     }
-    if (!result || typeof result === "string") return;
-    if (tight && result.some((w) => MEETS_FURNITURE.has(w.code))) return;
-    return { text, added: result };
-  };
-  return (hint: Suggestion, c: RawCandidate) => {
-    const proof = prove(hint, c, c.insertText, c.tight === true);
-    if (c.alt === undefined || proof?.added.length === 0) return proof;
-    const other = prove(hint, c, c.alt, true);
-    return other && (!proof || !other.added.length) ? other : proof;
+    if (!result || typeof result === "string" || result.hits) return;
+    return { text, added: result.added, from: statement };
   };
 }
 
@@ -770,6 +808,26 @@ function suggestionsInOrder(out: SearchResult, verify: ReturnType<typeof pasteCh
     let next = 0;
     let fixed = 0;
     let tier: number | undefined;
+    // A choice with a warning is published before its other place is tried, so that running out of
+    // steps there cannot take back what is already proved.
+    let retry: (() => void) | undefined;
+    const settle = () => {
+      const again = retry;
+      retry = undefined;
+      again?.();
+    };
+    const place = (c: RawCandidate, proof: { text: string; added: Warnings }) => {
+      if (!out.suggestions.includes(hint)) out.suggestions.push(hint);
+      const index = proof.added.length ? hint.candidates.length : fixed++;
+      if (!index) hint.roomId = c.from;
+      const choice: SuggestionCandidate = { insertText: proof.text, rationale: c.rationale };
+      if (proof.added.length) choice.warnings = proof.added;
+      if (index < 3) {
+        hint.candidates.splice(index, 0, choice);
+        if (hint.candidates.length > 3) hint.candidates.pop();
+      }
+      return choice;
+    };
     const advance = () => {
       while (next < s.candidates.length && fixed < 3) {
         const c = s.candidates[next++]!;
@@ -779,24 +837,32 @@ function suggestionsInOrder(out: SearchResult, verify: ReturnType<typeof pasteCh
           fixed = hint.candidates.length;
           if (fixed === 3) return;
         }
-        const proof = verify(hint, c);
+        const { alt } = c;
+        const proof =
+          verify(hint, c, c.insertText, c.tight === true) ??
+          (alt === undefined ? undefined : verify(hint, c, alt, true));
         if (!proof) continue;
-        if (!hint.candidates.length) out.suggestions.push(hint);
-        const index = proof.added.length ? hint.candidates.length : fixed++;
-        if (!index) hint.roomId = c.from;
-        if (index < 3) {
-          const choice: SuggestionCandidate = { insertText: proof.text, rationale: c.rationale };
-          if (proof.added.length) choice.warnings = proof.added;
-          hint.candidates.splice(index, 0, choice);
-          if (hint.candidates.length > 3) hint.candidates.pop();
+        const choice = place(c, proof);
+        if (alt !== undefined && proof.added.length && proof.from !== alt) {
+          retry = () => {
+            const clean = verify(hint, c, alt, true);
+            if (!clean || clean.added.length) return;
+            const at = hint.candidates.indexOf(choice);
+            if (at >= 0) hint.candidates.splice(at, 1);
+            place(c, clean);
+          };
         }
         return;
       }
     };
     advance();
-    if (next < s.candidates.length)
+    if (next < s.candidates.length || retry)
       alternatives.push(() => {
-        while (next < s.candidates.length && fixed < 3) advance();
+        settle();
+        while (next < s.candidates.length && fixed < 3) {
+          advance();
+          settle();
+        }
       });
   };
   return {
@@ -1030,7 +1096,7 @@ function suggestStorey(
   chargeSteps(doors.length + openings.length + windows.length);
   const connectors = [...doors, ...openings, ...windows];
   // A wide grid can snap the leaf wider than the approach is deep.
-  const LEAF_DEPTH = Math.max(APPROACH_DEPTH, snapToGrid(DOOR_WIDTH, ir.grid));
+  const LEAF_DEPTH = Math.max(APPROACH_DEPTH, printedWidth("door", ir.grid));
   // Both rooms can end on their own face of one wall. Match their edges to that
   // run's centreline, then check for floor 1 mm beyond its opposite face.
   const opposite = (room: RRoom, e: Edge, run: Run, on: { lo: number; hi: number }) => {
@@ -1176,7 +1242,7 @@ function suggestStorey(
           }
           chargeSteps(sortCost(cuts.length) + cuts.length);
           cuts.sort((a, b) => a - b);
-          const half = Math.max(DOOR_WIDTH, snapToGrid(DOOR_WIDTH, ir.grid)) / 2;
+          const half = Math.max(DOOR_WIDTH, printedWidth("door", ir.grid)) / 2;
           for (let i = 1; i < cuts.length; i++) {
             // Lint tests the centre. Keep the jambs inside the original
             // free run even if the dry approach is narrower than the door.

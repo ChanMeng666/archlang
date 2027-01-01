@@ -79,9 +79,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `suggest` keeps a door clear of furniture on both sides of the wall. It used to check only the room
   the door was for. If no stretch fits, it no longer offers a door that hits a piece there.
 - `suggest` says when a choice would add warnings: the choice lists them in `warnings`, with the code and
-  message of each. Among equally good routes, choices that add none still come first.
+  message of each, and any standing warning it would make say more. These come from `lint`'s default
+  profile. Among equally good routes, choices that add none still come first.
 - On a plan with a `grid`, `suggest` prints coordinates and widths that fall on the grid, so pasting a
-  choice no longer adds `W_GRID_SNAPPED`.
+  choice no longer adds `W_GRID_SNAPPED`. A door's width is rounded up, never below 900 mm.
 
 ### Added
 
