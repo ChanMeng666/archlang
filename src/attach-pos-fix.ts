@@ -81,7 +81,7 @@ function bodiesOn(host: WallSegment, all: readonly WallSegment[], voided: Readon
  * then confirms, where a column of the group stands in the doorway's approach or the steps to look ran out. Empty where neither does. A
  * column a placed component draws is not in the group, and is not seen.
  */
-attachPosFix.stands = (
+const stands = (
   o: RDoor | RWindow | ROpening,
   at: Point,
   half: number,
@@ -118,7 +118,7 @@ const SPOT_TRIES = 3;
  * between`). Where a leaf swings is not judged. Machine-applicable: the printed text is read back and
  * checked where it lands.
  */
-export function attachPosFix(
+function rangeFix(
   f: OutOfRange,
   others: readonly Standing[],
 ): { code: "E_ATTACH_POS_RANGE"; fixes: FixSuggestion[]; stands: Standing } | undefined {
@@ -179,3 +179,7 @@ export function attachPosFix(
   }
   return undefined;
 }
+
+/** Both searches as the one service a resolution is handed: the fix for a position past the wall's end, and the
+ *  last word on the edit for an opening off its wall. */
+export const attachPosFix = Object.assign(rangeFix, { stands });

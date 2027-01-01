@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { applyFixes, compile, type Diagnostic, lint, lintReport, resolvePlan } from "../src/index.js";
 import type { ResolvedPlan } from "../src/ir.js";
 import { spansOn } from "../src/lint/in-line-run.js";
-import type { LintContext } from "../src/lint/types.js";
+import type { LintContext } from "../src/lint/context.js";
 import { pairReads } from "../src/lint/pair-steps.js";
 import * as allowance from "../src/lint/storey-allowance.js";
 import { segmentsOfWall } from "../src/geometry.js";
