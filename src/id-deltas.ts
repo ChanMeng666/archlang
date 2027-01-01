@@ -1881,8 +1881,11 @@ export function idDeltas(a: Draft, b: Draft, primary?: Pairs | null, roofs?: Roo
         compareLevel(low.level, old, next, pairs, out, edit, new Map());
       }
     }
+    // A plan without `level` blocks is the other's lowest storey, whatever its number (RM9.932).
+    const flat = !low !== !high;
     for (const [level, x] of before) {
-      const y = after.get(level);
+      const beside = flat && x === a.ir;
+      const y = beside ? b.ir! : after.get(level);
       const main = primary && x === a.ir && y === b.ir;
       // Reserve all linear passes and sorting, including the pairing work on other floors.
       chargeSteps(
@@ -1897,7 +1900,9 @@ export function idDeltas(a: Draft, b: Draft, primary?: Pairs | null, roofs?: Roo
       const pairs: Pairs | undefined = main ? primary : pairFurniture(old.furniture, next.furniture, loops);
       if (!pairs || "signal" in pairs.loops) return exhausted;
       loops = pairs.loops;
-      compareLevel(level, old, next, pairs, out, edit, paired.get(level) ?? new Map());
+      // The diff numbers a roof by the after side's storey, where it has one.
+      const roofs = paired.get(beside ? (high?.level ?? level) : level);
+      compareLevel(level, old, next, pairs, out, edit, roofs ?? new Map());
     }
     return compact(out);
   });

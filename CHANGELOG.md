@@ -274,6 +274,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   room once the plan's `grid` has moved it. Where the middle of the wall is not such a place, the hint says where
   the window goes, for example `at 25%`. Where a 1200 mm window does not fit there, it says how wide one can be.
   A partition across the mouth of a deep bay rules it out, even when its ends are close to the room.
+- `impact` no longer calls a warning healed or broken when one of the two plans does not resolve. That plan
+  was never checked for warnings, so only errors are listed, `unchanged_count` counts only errors, and the
+  text says that warnings were not compared. Breaking a plan with a duplicate id used to "heal" its
+  `W_BEDROOM_NO_WINDOW`, and repairing it "broke" the bedroom again.
+- `impact` compares a plan without `level` blocks with the lowest storey of one that has them. Putting a flat
+  plan inside `level 0 { }`, the first step of adding a storey, used to list every warning as both healed and
+  broken, every `keep` as both removed and added, and every written id as `undecided`. It now reports no change.
+- `impact` gives the reason when `walls from rooms` itself was edited. A new thickness, a changed
+  `open between` clause and an added or deleted statement are `edited`. They used to be `unexplained`.
+  An exterior wall that changed because a room was removed now names that room. A room written `clear`
+  names the derived wall whose new thickness resized it.
 
 ## [1.89.0] - 2027-01-01
 

@@ -687,7 +687,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "eval/goldens/scripting-units.arch",
-    "35f65de6987761534da1de06c80e0c14d1900e5c40c5ba85ef17a06577d89954",
+    "b14930551699b2ef4e94505060f1a4634293e4cbc7d6df25897bd9fb8941691b",
     940,
   ],
   [
