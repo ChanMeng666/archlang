@@ -144,6 +144,9 @@ export const FOOT_DOOR_CLEAR_MM = 400;
 
 /** A rectangle shrunk by `by` on every side: a touch is not an overlap. */
 const inset = (r: BBox, by: number): BBox => ({ x: r.x + by, y: r.y + by, w: r.w - 2 * by, h: r.h - 2 * by });
+/** How far a leaf may reach over a stair's edge: under 1 mm. A hair less is cut off the stair, because
+ *  a leaf that only reaches the edge of what is left is clear of it (`sectorIntersectsRect`). */
+const SWING_EDGE_MM = 1 - 2 * VERTEX_EPS;
 
 /** The clear headroom over a flight and its landings: Approved Document K (2013) 1.11 and
  *  Diagram 1.3, "at least 2m" [V]. What a person walking beside a rising flight passes under. */
@@ -299,7 +302,9 @@ function swingHit(s: DoorSwing, head: number, f: StairFacts, ctx: LintContext): 
   const low = lowParts(f, head, ctx);
   // In climbing order, so a flight is every other piece from the first.
   const swept = (landing: boolean): number =>
-    low.findIndex((r, i) => r !== null && (i % 2 === 1) === landing && sectorIntersectsRect(s, inset(r, 1), 0));
+    low.findIndex(
+      (r, i) => r !== null && (i % 2 === 1) === landing && sectorIntersectsRect(s, inset(r, SWING_EDGE_MM), 0),
+    );
   if (swept(false) >= 0) return "flight";
   const at = swept(true);
   if (at >= 0) return endsOn(f.v, at) ? "end" : "mid";
@@ -309,7 +314,7 @@ function swingHit(s: DoorSwing, head: number, f: StairFacts, ctx: LintContext): 
     const b = f.blocks[i]!;
     if (b === "curved") return false;
     const clear = Math.min(depth, b?.depth ?? f.needs[i]!);
-    return clear > 1 && sectorIntersectsRect(s, inset(beyond(l.rect, l.edge, clear, l.width), 1), 0);
+    return clear > 1 && sectorIntersectsRect(s, inset(beyond(l.rect, l.edge, clear, l.width), SWING_EDGE_MM), 0);
   };
   for (let i = 0; i < f.landings.length; i++)
     if (f.landings[i]!.end === "head" && sweeps(i, f.needs[i]!)) return "head";
@@ -329,7 +334,7 @@ function swingHit(s: DoorSwing, head: number, f: StairFacts, ctx: LintContext): 
 const landingHit = (s: DoorSwing, v: RStair, n: number): SwingHit | null =>
   flightsOf(v)
     .slice(n - 1, n + 1)
-    .some((fl) => sectorIntersectsRect(s, inset(rectOf(fl), 1), 0))
+    .some((fl) => sectorIntersectsRect(s, inset(rectOf(fl), SWING_EDGE_MM), 0))
     ? "flight"
     : null;
 
