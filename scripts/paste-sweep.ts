@@ -536,7 +536,7 @@ export function report(r: Result, draws: number, covered = pasteCoverage()): str
     const others = all.filter((x) => !x.nextUse);
     const by = [...tally(others.flatMap((x) => [...new Set(x.gained)]))].sort(([a], [b]) => (a < b ? -1 : 1));
     lines.push(
-      `| ${k.replace("|", " | ")} | ${all.length} | ${all.length - others.length} | ${others.length} | ${by.map(([c, n]) => `${c} ${n}`).join(", ") || "-"} |`,
+      `| ${k.replaceAll("|", " | ")} | ${all.length} | ${all.length - others.length} | ${others.length} | ${by.map(([c, n]) => `${c} ${n}`).join(", ") || "-"} |`,
     );
   }
   const grid = r.rows.filter((x) => x.channel === "suggest" && x.outcome === "cleared+new");
