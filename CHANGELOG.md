@@ -41,6 +41,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A partition marked `status demolish` no longer blocks a door, window or cased opening on a wall
   it meets. The partition still appears dashed on the plan.
+- With a straight partition inside a circular exterior wall, automatic overall dimensions
+  now reach both outer faces. They also reach the curved end of a closed exterior wall
+  around a circular room. At a fully open `open between` boundary, `dim clear` and
+  `dim faces` no longer borrow a nearby wall end.
 
 ## [1.87.0] - 2027-01-01
 

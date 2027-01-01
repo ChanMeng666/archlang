@@ -1,7 +1,7 @@
 /** Hand and automatic dimensions on short, open and curved walls. */
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { compile } from "../src/index.js";
+import { compile, makeVirtualWorld } from "../src/index.js";
 import { SHEET_INLINE_ROWS } from "./tables/sheet-text-plans.js";
 
 function drawing(body: string, layer = "dims") {
@@ -245,6 +245,8 @@ it("takes a round room's surrounding facade to the arc face across the full chor
   // The centre is left of the chord by the leg of a right triangle with hypotenuse 1500.5.
   const width = 6000 - Math.sqrt(1500.5 ** 2 - 1500 ** 2) + 1600.5 + 100;
   expect(width.toFixed(2)).toBe("7661.77");
+  const right = out.scene!.nodes.find(({ layer, prim }) => layer === "dims" && prim.t === "line" && prim.a.x > 7500);
+  expect(right?.prim).toMatchObject({ t: "line", a: { x: width - 100, y: 1500 } });
   expect(
     out.scene!.nodes.flatMap(({ layer, prim }) => (layer === "dims" && prim.t === "text" ? [prim.value] : [])),
   ).toEqual(["7661.77", "3200", "R1500.5", "φ1501", "200"]);
@@ -263,24 +265,101 @@ it("takes a round room's surrounding facade to the arc face across the full chor
   }
 });
 
-it("does not borrow a neighbour's cap or nearby end on a wholly open run", () => {
-  const rooms = `room id=a at (0,0) size 3000x3000
+const openRooms = `room id=a at (0,0) size 3000x3000
     room id=b right-of a size 3000x3000
     room id=c at (0,3000) size 3000x3000
     room id=d right-of c size 3000x3000
     walls from rooms exterior 200 partition 120 { open between a and b }`;
-  for (const frame of ["", "rotate 90", "mirror x", "rotate 270 mirror y"]) {
-    for (const y of [2820, 2940, 2950, 2999.75, 3100]) {
-      const left = `(0,${y})`;
-      const right = `(3000,${y})`;
-      for (const span of [`${left}->${right}`, `${right}->${left}`]) {
-        const source = (mode: string) => `component flat() { ${rooms} dim ${mode} ${span} }
+
+it("does not borrow a neighbour's cap or nearby end on a wholly open run", () => {
+  for (const [frame, y] of [
+    ["", 2820],
+    ["rotate 90", 2940],
+    ["mirror x", 2999.75],
+    ["rotate 270 mirror y", 3000],
+  ] as const) {
+    const left = `(0,${y})`;
+    const right = `(3000,${y})`;
+    for (const span of [`${left}->${right}`, `${right}->${left}`]) {
+      const source = (mode: string) => `component flat() { ${openRooms} dim ${mode} ${span} }
           place flat() as u at (0,0) ${frame}`;
-        expect(drawing(source("clear"))).toEqual(
-          y < 3000 ? { figures: ["2900"], warnings: ["W_DIM_NO_WALL"] } : { figures: ["2840"], warnings: [] },
-        );
-        expect(drawing(source(""))).toEqual({ figures: ["3000"], warnings: [] });
-      }
+      expect(drawing(source("clear"))).toEqual(
+        y < 3000 ? { figures: ["2900"], warnings: ["W_DIM_NO_WALL"] } : { figures: ["2840"], warnings: [] },
+      );
+      expect(drawing(source(""))).toEqual({ figures: ["3000"], warnings: [] });
     }
   }
+});
+
+it("keeps real crossings and partial partitions and follows both projection hints", () => {
+  const span = "(0,2950)->(3000,2950)";
+  for (const mode of ["clear", "faces"]) {
+    const clear = mode === "clear";
+    const missing = drawing(`${openRooms} dim ${mode} ${span}`);
+    expect(drawing(`${openRooms} dim ${span}`)).toEqual({ figures: ["3000"], warnings: [] });
+    expect(missing).toEqual({ figures: [clear ? "2900" : "3100"], warnings: ["W_DIM_NO_WALL"] });
+    for (const y of [3100, 3200.25]) {
+      expect(drawing(`${openRooms} dim ${mode} ${span.replaceAll("2950", String(y))}`)).toEqual({
+        figures: [clear ? "2840" : "3160"],
+        warnings: [],
+      });
+    }
+    const partial = openRooms.replace("a and b", "a and b width 1500");
+    expect(drawing(`${partial} dim ${mode} ${span}`)).toEqual({ figures: [clear ? "2840" : "3160"], warnings: [] });
+    // A different, standing wall really crosses this line. Its centre is at x=2850.
+    expect(
+      drawing(`${openRooms} wall partition thickness 100 { (2850,2000) (2850,4000) } dim ${mode} ${span}`),
+    ).toEqual({ figures: [clear ? "2700" : "3000"], warnings: [] });
+  }
+});
+
+it("puts the two diameter witnesses on the arc and leaves an open run and a remote room alone", () => {
+  const out = compile(`plan "Drum" { dims auto overall ${drumWall} ${divider} }`);
+  expect(out.diagnostics).toEqual([]);
+  const starts = out.scene!.nodes.flatMap(({ layer, prim }) => (layer === "dims" && prim.t === "line" ? [prim.a] : []));
+  for (const [x, y] of [
+    [-100, 3000],
+    [6100, 3000],
+    [3000, -100],
+    [3000, 6100],
+  ])
+    expect(starts).toContainEqual({ x, y });
+  expect(
+    drawing(`dims auto overall ${drumWall} ${divider} room at (10000,10000) size 2000x1000`).figures.sort(),
+  ).toEqual(["1000", "2000", "R3000"]);
+  expect(drawing(`dims auto overall ${arc("")}`).figures).toEqual(["R2500"]);
+});
+
+it("keeps imported openings local to each placed storey and rechecks the direct coordinates", () => {
+  const src = `plan "Units" {
+    import "units.arch": flat
+    level 1 { place flat() as a at (0,0) rotate 90 }
+    level 2 { place flat() as b at (7000,0) mirror x }
+  }`;
+  const run = (mode: string, y: number) => {
+    const world = makeVirtualWorld({
+      "units.arch": `plan "Flat" { component flat() { ${openRooms} dim ${mode} (3000,${y})->(0,${y}) } }`,
+    });
+    const out = compile(src, { world });
+    expect(out.errors).toEqual([]);
+    return {
+      warnings: out.warnings.map((d) => d.code),
+      figures: out.pages!.map((p) =>
+        p.scene.nodes.flatMap(({ layer, prim }) => (layer === "dims" && prim.t === "text" ? [prim.value] : [])),
+      ),
+    };
+  };
+  for (const y of [2900, 2950]) {
+    expect(run("clear", y)).toEqual({ warnings: ["W_DIM_NO_WALL", "W_DIM_NO_WALL"], figures: [["2900"], ["2900"]] });
+    expect(run("", y)).toEqual({ warnings: [], figures: [["3000"], ["3000"]] });
+  }
+});
+
+it("keeps the written point and warning at a neighbouring face inside a loop", () => {
+  const source = (mode: string) => `${openRooms} for i in 0..2 { dim ${mode} (0,2950+i)->(2940,2950+i) }`;
+  expect(drawing(source("clear"))).toEqual({
+    figures: ["2840", "2840"],
+    warnings: ["W_DIM_NO_WALL", "W_DIM_NO_WALL"],
+  });
+  expect(drawing(source(""))).toEqual({ figures: ["2940", "2940"], warnings: [] });
 });
