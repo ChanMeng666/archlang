@@ -108,7 +108,7 @@ def check(job):
             a = math.radians(t['rot']); dx, dy = p[0]-t['x'], p[1]-t['y']; along, across = (dx*math.cos(a)+dy*math.sin(a))/t['size'], (-dx*math.sin(a)+dy*math.cos(a))/t['size']
             c = (abs(along) + abs(across), along, across, math.degrees(g['rot']) - t['rot'], g['em'] / k / t['size'])
             if best is None or c < best: best = c
-        n['placed'] += 1
+        n['placed'] += 1; n[f'baseline {best[2]:.2f} em below anchor'] += 1
         if abs(best[1]) > .03 or not .2 < best[2] < .67: B('TEXTPOS', f'{t["text"]!r} off {best[1]:.3f},{best[2]:.3f} em')
         if abs((best[3] + 180) % 360 - 180) > .1: B('TEXTROT', f'{t["text"]!r} {best[3]:.2f}')
         if abs(best[4] - 1) > .001: B('TEXTSIZE', f'{t["text"]!r} {best[4]:.4f}')
@@ -162,7 +162,7 @@ def check(job):
     for (e, w, dash, col) in pdf.segs:
         q = [to(x) for x in e[1:]]; p = [q[0], q[1], ((q[0][0]+q[1][0])/2, (q[0][1]+q[1][1])/2)] if e[0] == 'L' else [bez(q, i / 6) for i in range(7)]
         worst = max(F.dist(x) for x in p); R = 0
-        if e[0] == 'C':
+        if e[0] == 'C' and worst > tol:
             # every sample on one true arc (centre from its chord polyline's ends and middle is not assumed: use the radius)
             for pts, r in arcs:
                 A = Grid(max(vb[2], vb[3]) / 60); 
@@ -177,6 +177,10 @@ def check(job):
         if e.layer == '0': B('LAYER0', e.kind)
         if e.get(6) and e.get(6) not in dxf.ltypes: B('LTYPE?', e.get(6))
     # extents header
+    if '$EXTMIN' not in dxf.header:  # an empty drawing (a component library) has no extents to state
+        if dxf.model: B('NOEXTENTS', len(dxf.model))
+        if ez: ez_checks(stem, dxf, pdf, dims, svg, B, n, warned)
+        return bad, n
     h0, h1 = dxf.header['$EXTMIN'], dxf.header['$EXTMAX']; x0, y1 = h0.num(10), -h0.num(20); x1, y0 = h1.num(10), -h1.num(20)
     if ext[0] < x0 - .01 or ext[1] < y0 - .01 or ext[2] > x1 + .01 or ext[3] > y1 + .01: B('EXTENTS', f'{ext} vs {(x0, y0, x1, y1)}')
     # ink off the page
