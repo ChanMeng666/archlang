@@ -138,7 +138,7 @@ function isRead({ building: { statements, components }, runtime }: LintContext, 
   };
   // A component is read once for each place its calls may be looked up in.
   const read = new Map<unknown, Set<Scope>>();
-  const root: Scope = { own: components! };
+  const root: Scope = { comps: components! };
   for (const s of statements!) add(s, root);
   while (todo.length > 0) {
     const [v, scope] = todo.pop()!;

@@ -21,7 +21,7 @@ import type {
   StripNode,
   ZoneNode,
 } from "../ast.js";
-import { moduleBindings } from "../import.js";
+import { moduleBindings, nearest } from "../import.js";
 import { type Registry, setReads } from "../registry.js";
 import { beforeRoomsReader } from "../room-datums.js";
 import { clauseWordCallHint } from "../clause-order.js";
@@ -294,7 +294,8 @@ function enterComponent(
       }
       plan = { file, comps: module.comps, scope: from, up: plan };
     }
-  } else if (comp.scope) plan = { file, comps: comp.scope, scope, up: plan };
+    // A whole file calls its own components only.
+  } else if (comp.scope) plan = { file, comps: comp.scope, scope, up: undefined };
   if (from !== global) scope.setParent = from;
   const alias =
     file === undefined ? undefined : file === ectx.file ? ectx.alias : scopeTrace()?.importPath(ectx.alias, call.name);
@@ -311,14 +312,22 @@ function componentOf(
   components: ReadonlyMap<string, ComponentDef>,
   ectx: ExpandCtx,
 ): ComponentDef | undefined {
-  let { plan } = ectx;
-  while (plan && !plan.comps.has(name)) plan = plan.comps === components ? undefined : plan.up;
-  return (plan?.comps ?? components).get(name);
+  return (nearest(name, ectx.plan)?.comps ?? components).get(name);
 }
 
-/** {@link nameHints} for a call of no component: the names of the file it is written in first. */
-const componentHints = (name: string, components: ReadonlyMap<string, ComponentDef>, ectx: ExpandCtx) =>
-  nameHints(name, [...new Set([...(ectx.plan?.comps ?? components).keys(), ...components.keys()])]);
+/** The error of a call of no component: its did-you-mean reads the names of the file it is written in first. */
+const unknownComponent = (
+  { name, span }: InstanceNode | PlaceNode,
+  components: ReadonlyMap<string, ComponentDef>,
+  ectx: ExpandCtx,
+  clause?: string,
+): Diagnostic => ({
+  severity: "error",
+  message: `Unknown component "${name}"`,
+  code: "E_UNKNOWN_COMPONENT",
+  span,
+  hints: nameHints(name, [...(ectx.plan?.comps.keys() ?? []), ...components.keys()]) ?? (clause ? [clause] : undefined),
+});
 
 /** Elements counted so far in one resolution, and whether the cap was hit (sticky: once
  *  set, every loop and statement list stops expanding). */
@@ -667,15 +676,7 @@ function expandScopeFrame(
       case "instance": {
         const comp = componentOf(stmt.name, components, ectx);
         if (!comp) {
-          const hints = componentHints(stmt.name, components, ectx);
-          const clause = clauseWordCallHint(stmt.name);
-          diag({
-            severity: "error",
-            message: `Unknown component "${stmt.name}"`,
-            code: "E_UNKNOWN_COMPONENT",
-            span: stmt.span,
-            hints: hints ?? (clause ? [clause] : undefined),
-          });
+          diag(unknownComponent(stmt, components, ectx, clauseWordCallHint(stmt.name)));
           break;
         }
         // Once per call written, however often a loop or a component runs it.
@@ -990,13 +991,7 @@ function placeFrame(
 ): Frame | null {
   const comp = componentOf(stmt.name, components, ectx);
   if (!comp) {
-    diag({
-      severity: "error",
-      message: `Unknown component "${stmt.name}"`,
-      code: "E_UNKNOWN_COMPONENT",
-      span: stmt.span,
-      hints: componentHints(stmt.name, components, ectx),
-    });
+    diag(unknownComponent(stmt, components, ectx));
     return null;
   }
   if (depth >= MAX_DEPTH) {

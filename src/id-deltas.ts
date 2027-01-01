@@ -1095,7 +1095,7 @@ function declarations(plan: PlanNode | undefined, statementIds: Map<string, numb
     }
   };
   if (plan) {
-    walk(plan.body, { own: plan.components });
+    walk(plan.body, { comps: plan.components });
     walkComponents(plan.components, (c, name, from, owner) => {
       chargeSteps(1 + name.length + c.name.length + c.params.length + owner.length + (c.file?.length ?? 0));
       for (const p of c.params) chargeSteps(p.length);

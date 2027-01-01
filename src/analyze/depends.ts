@@ -261,8 +261,8 @@ export function walkComponents(
   root: PlanNode["components"],
   visit: (c: ComponentDef, name: string, calls: Calls, owner: string) => boolean | "leave",
 ): void {
-  const frame = (at: Calls, names = at.own, owner = "") => ({ at, owner, entries: names.entries() });
-  const stack = [frame({ own: root })];
+  const frame = (at: Calls, names = at.comps, owner = "") => ({ at, owner, entries: names.entries() });
+  const stack = [frame({ comps: root })];
   while (stack.length) {
     const { at, owner, entries } = stack[stack.length - 1]!;
     const item = entries.next();

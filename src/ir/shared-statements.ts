@@ -68,7 +68,7 @@ export function storeySharedStatements(plan: PlanNode): ReadonlySet<Statement> {
   };
   const levels = plan.body.filter((s) => s.kind === "level");
   if (levels.length > 1) {
-    const root = { own: plan.components };
+    const root = { comps: plan.components };
     for (const s of levels) visit(s.body, s, root);
     visit(
       plan.body.filter((s) => s.kind !== "level"),

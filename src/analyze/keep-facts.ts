@@ -514,7 +514,7 @@ function sourceReads(plan: PlanNode, live: ReadonlySet<string>): SourceReads {
   }
   // Resume the caller at its next call after the new (path, definition)
   // body. Calls in a branch that did not expand still contribute reads.
-  const stack: Frame[] = [{ calls: rootCalls, next: 0, from: undefined, map: { own: plan.components }, path: "" }];
+  const stack: Frame[] = [{ calls: rootCalls, next: 0, from: undefined, map: { comps: plan.components }, path: "" }];
   while (stack.length) {
     const frame = stack[stack.length - 1]!;
     const call = frame.calls[frame.next++];

@@ -87,7 +87,7 @@ interface Defined {
 export function definitionsOf(...plans: readonly PlanNode[]): Array<Map<ComponentDef, Defined>> {
   const sides = plans.map((plan) => {
     const out = new Map<ComponentDef, Defined>();
-    const todo: Array<[Calls, ReadonlyMap<string, ComponentDef>]> = [[{ own: plan.components }, plan.components]];
+    const todo: Array<[Calls, ReadonlyMap<string, ComponentDef>]> = [[{ comps: plan.components }, plan.components]];
     for (const [at, names] of todo)
       for (const [name, def] of names) {
         if (out.has(def)) continue;
@@ -160,7 +160,7 @@ export function bindingSide(
   // `at` is the path of the block a statement stands in; `up` the paths round it, innermost first.
   const walk = (body: readonly Statement[], at: string, up: readonly string[], within?: Defined): void => {
     const file = within?.def.file;
-    const calls = within?.calls ?? { own: plan.components };
+    const calls = within?.calls ?? { comps: plan.components };
     const count = new Map<string, number>();
     for (const s of body) {
       if (s.kind === "let") {
