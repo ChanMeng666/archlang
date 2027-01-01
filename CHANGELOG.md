@@ -200,6 +200,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   When `edit` answers `expression`, `parameter-edit.mjs` changes the one number the host allows, lists
   everything that moved and checks the draft against the host's own record. It stops when the number
   reaches anything the host did not list. The example is not part of the npm package.
+- The editor example `tools/editor-host` records what became of each tool call (card AF110).
+  `receipts.mjs` tells the next person or program which checks never ran, which are unknown because no
+  reply came back, and which passed or failed. A call cancelled before it was sent is never read as a
+  refused drawing. It keeps the last verified draft apart from the one still open and names the next step.
+  It sends nothing by itself. The example is not part of the npm package.
 
 ## [1.88.0] - 2027-01-01
 

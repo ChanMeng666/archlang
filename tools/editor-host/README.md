@@ -774,3 +774,79 @@ Not covered:
 
 `test/tools-editor-host-dependency.test.ts` sets every round against the whole plan worked out
 again from `describe()` and `lint()`, on two storeys and with a mirrored door as well.
+
+## When a client stops a check
+
+After `npm run mcp:build`, run
+
+```sh
+node tools/editor-host/receipts.mjs
+```
+
+Add `--json` for the full reports. `receipts.mjs` keeps a record of tool calls for whoever takes the
+draft over: which checks never ran, which may have run unseen, and which answered. The command asks
+the MCP server's own `impact` and `validate`, started on this machine, about the
+[wall move above](#why-a-wall-move-failed), and a pretend client stops the calls in different ways.
+
+| What happened | Calls the server got | What the record says |
+|---|---|---|
+| Cancelled before sending | 0 | All five checks `not run`. Next: `needs-permission` |
+| Sent, no reply | 1 | `unknown`. Next: `host-decides-whether-to-ask-again` |
+| The server refused x = 9000, and `validate` was cancelled | 1 | `geometry-refused` with `E_OPENING_NIB`. The locks, keeps, warnings and `validate` are `not run`. Next: `change-the-draft` |
+| The client reported nothing | 0 | `unknown` (`no-client-event`). The record does not guess that permission was missing |
+| Allowed in a new session | 2 | Every check `passed`, counted as retries apart from the two first stops |
+
+The count is the example's own. A server cannot see a call that never reached it, so the record
+never uses such a count: it goes by the client's events alone.
+
+`start({ parent, lock })` opens a record on the draft the host has accepted. `propose(source)` sets
+the draft in hand. `request("impact")` or `request("validate")` writes down one call and returns its
+`id`, `tool` and `arguments` for the host's client to send. `record({ id, event })` takes what the
+client reports:
+
+| Event | Meaning |
+|---|---|
+| `allowed`, `refused` | The answer to the permission question. A refused call was not sent |
+| `sent` | The call left the client |
+| `cancelled` | Stopped. Add `sent: false` only if the client knows that the call never left. Without it, delivery is unknown |
+| `reply`, with `result` | What the tool returned |
+
+An event with any other field is refused, so a sentence such as "I ran the check" cannot stand in
+for one. `report()` gives:
+
+- `verified`: the last draft whose checks all passed while it was the one in hand, or the host's own `parent`.
+- `pending`: the draft in hand while anything about it is open.
+- `checks`, `notRun` and `unknown`: each check as `passed`, `failed`, `not run` or `unknown`, with the reason.
+- `next`: one thing to do. It is advice. Nothing here sends, asks for permission or tries again.
+- `attempts`: how many calls were `blocked`, `unanswered` or `answered`, first attempts and retries apart.
+- `requests`: every call with its permission, delivery, draft fingerprint, findings and `scope` (the locks and storeys
+  compared, and what `impact` says it did not read).
+
+A reply counts only for the exact text it was asked about: its `source_hash` must be the SHA-256 of
+that draft, its locks must be the ones asked for, and it must be the report of the tool that was asked:
+a reply from `lint` never stands in for `validate`. A late reply is filed with the older draft
+and leaves the one in hand alone. The same reply twice counts once. Two different replies
+to one call make its checks `unknown`. A drawing, or text that is no report, settles nothing.
+Only an error in `GEOMETRY_CODES` is a geometry refusal. A parse error or an unknown name is
+`draft-refused`, and a parent that does not resolve is `call-failed`.
+
+`save()` returns the record as `text` with its `digest`. Send them by different routes, as with
+[a draft handed over](#handing-a-draft-to-a-second-process), and open it with `resume(text, digest)`.
+The text holds the drafts, so treat it like the plan itself. No permission comes with it.
+
+Not covered:
+
+- A reply does not repeat the `against` text. That it compared with the right parent rests on the client
+  returning each reply under the right `id`.
+- A record does not note the server's version. After an upgrade, start a new one.
+- Two sessions that resume one saved record number their calls alike. Continue it in one place.
+- A lock is checked on the lowest storey. An id that also stands higher up leaves `locks` `not run`.
+- `validate` runs without `strict`, so a plan with warnings passes, except for `W_KEEP_VIOLATED`. `impact` reports
+  the new ones. Where it says that it could not read some warning codes, `warnings` is `not run` and lists them.
+- `keeps` `passed` (`no-new-break`) means that nothing new broke. `impact` only counts a keep that was already
+  broken or unmeasured in the parent, in `unchanged` with the ones that hold. A hard one that is broken shows in
+  `validate`, and then neither check passes. A soft one, or one that was not measured, shows in neither:
+  read `keeps` from `describe`.
+
+`LIMITS` holds the most calls, drafts and locks it takes. `test/tools-editor-host-receipts.test.ts`
+runs these cases against the real tools, with the plan turned, mirrored and written backwards.
