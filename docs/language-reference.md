@@ -1819,6 +1819,13 @@ of the run and cut another 800 mm in that direction. The centre of `next`
 is at (1350, 0). To work the other way, place `next` first at `1350 from start`
 and place `sky` at `400 from next.end to jamb`.
 
+Moving `sky` also moves `next`, and so can a new width for `sky`. When
+`W_OPENING_AT_JUNCTION`, `W_OPENING_OVERLAP`, `W_OPENING_PAST_WALL_END` or
+`W_CONNECTOR_AMBIGUOUS` quotes a position for `sky`, `next` was checked where it
+lands, in the same room. So was it for a narrower width from
+`W_OPENING_PAST_WALL_END` or `W_OPENING_LONGER_THAN_WALL`, and for the fix of
+`W_DOORWAY_BLOCKED`. With any other warning, check where `next` lands yourself.
+
 Read `.start` and `.end` in the direction of the **target run**. On a room
 edge or shared run, `.start` is the smaller x or y. On a named wall it is
 the jamb nearer the wall's first point. Measure outwards, away from the

@@ -18,6 +18,7 @@
 
 import type { NavStats } from "./analyze/nav-grid.js";
 import { noteAnalysisSteps } from "./analysis-steps.js";
+import { carryHint } from "./lint/carried.js";
 import { checkExpectations, expectUnfulfilled, type RoomNames } from "./lint/rules/expectations.js";
 import { resolutionAsWritten, resolvePlan } from "./resolve-full.js";
 import { protectFixes } from "./publish-fixes.js";
@@ -641,6 +642,7 @@ function lintOne(
         ...(ctx.building.arrivalRooms.length ? [] : ["W_NO_ENTRANCE"]),
       ])
     : undefined;
+  const carried = carryHint(ctx);
   for (const rule of checks) {
     current = rule;
     const unwanted = pass?.skip?.size ? rule.codes.filter((c) => pass.skip!.has(c)) : [];
@@ -671,8 +673,11 @@ function lintOne(
       });
     if (all) continue;
     try {
-      for (const d of rule.check(ctx))
-        if (!held.includes(d.code ?? "") && !unwanted.includes(d.code ?? "")) out.push(withFixProvenance(d));
+      for (const d of rule.check(ctx)) {
+        if (held.includes(d.code ?? "") || unwanted.includes(d.code ?? "")) continue;
+        const hint = carried(d);
+        out.push(withFixProvenance(hint ? carry(d, { ...d, hints: [...d.hints!, hint] }) : d));
+      }
     } catch (err) {
       if (err !== gridRefused) throw err;
       ctx.skip("plan-budget");

@@ -993,6 +993,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | Module | Summary | Budget |
 | --- | --- | --- |
 | `block-stair-match.ts` | Whether two stops of a shaft draw one block stair ({@link sameBlock}), and what differs when they do not ({@link blockDiffers}). `W_SHAFT_FOOTPRINT_MISMATCH` (`./rules/vertical.ts`) reports the difference; the stair facts… | none |
+| `carried.ts` | What a move or a new width of one opening takes with it (RM9.911): the openings measured from its jamb (`at 400 from sky.end to jamb`), and those measured from them in turn. Lint-only. | none |
 | `clearance-facts.ts` | `describe --facts clearances` (plan-soundness PS2.72): what each clearance rule measured, per storey, so a reviewer can check a warning, or its absence, from the CLI instead of re-measuring the resolved geometry in a script. | none |
 | `clearance-measure.ts` | Shared clearance measures for WC side strips, window spans and doorway approaches. The clearance rules and placementClear use the same WC and window geometry to check a proposed fixture position. blockedApproach measures a doorway's clear… | none |
 | `context.ts` | The shared, precomputed context every lint rule checks against — element subsets, room rectangles and the hoisted wall-segment list are built exactly once per `lint()` run, so no rule re-derives them. | none |

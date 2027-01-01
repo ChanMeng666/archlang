@@ -132,7 +132,7 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
       if (probe && ctx.jambs) collectJambNames(probe, ctx.jambs, run, bodies);
       if (!cut) {
         chargeSteps(1);
-        if (opening.includes(".")) return error("Use an opening in this group and storey.");
+        if (opening.includes(".")) return error(`Use an opening in this group and storey, not ${name}.`);
         if (entry === undefined) return error(`Unknown opening ${name} in this group and storey.`, "E_UNKNOWN_REF");
         if (kind === "door" && entry?.node.kind === "window")
           return error(
