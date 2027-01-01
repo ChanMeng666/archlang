@@ -3564,8 +3564,11 @@ alone. `未封阳台` and `未封闭阳台` say the balcony is open and act in e
 
 `封闭露台`, `封露台` and `室内天井` are indoors in every row. Walls round a courtyard or a light
 well can leave it open to the sky, so `封闭庭院`, `封天井` and `封闭天井` are outdoors in every
-row. A name with `带` ("with") is read before that word: `主卧带露台` is the bedroom. An English name from the list keeps its reading in the other
-rows when it is qualified: `Enclosed terrace` and `Indoor pool` are open air there and indoors
+row. In a name with `带` ("with") or `连` ("joined to") the room stands before that
+word, so `主卧带露台` and `客厅连露台` are indoors. With `的` it stands after: `带泳池的露台` is a
+terrace, and `带露台的主卧` a bedroom. `热带庭院` is a tropical courtyard, where `热带` is one word.
+A roof in the name, as in `带顶的露台` or `天井带玻璃顶`, makes the place indoors.
+An English name from the list keeps its reading in the other rows when it is qualified: `Enclosed terrace` and `Indoor pool` are open air there and indoors
 for daylight.
 
 A `uses` clause only ever makes a room indoors. Write one on a garden or terrace that has a roof.
@@ -3609,7 +3612,7 @@ or empty. They recognise `Courtyard`, `Terrace`, `Balcony`, `Court`, `Porch`,
 `Light well`, `Lightwell`, `天井`, `采光井`, `庭院`, `阳台` and `露台`, among others.
 A number can follow with or without a space, as in `Court 1`, `porch2` and `阳台1`.
 A Chinese name can also include a prefix or a number, as in `南阳台`, `主卧阳台`,
-`2号阳台`, `2号庭院` and `天井二`.
+`2号阳台`, `2楼露台` and `天井二`.
 
 Walls around a courtyard, garden or yard can leave it open to the sky.
 `Enclosed courtyard` still admits daylight. The words `enclosed`, `closed` and

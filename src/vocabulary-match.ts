@@ -61,13 +61,17 @@ const INDOOR_COURTS = new Set([
 // Only these names imply an indoor space when qualified as enclosed.
 const ENCLOSABLE = new Set(["porch", "balcony", "terrace", "veranda", "loggia", "deck", "阳台", "露台"]);
 
-/** A Chinese prefix can name a direction or room, as in 南阳台 or 主卧阳台. */
+/** A Chinese prefix can name a direction, a storey or a room, as in 南阳台, 2楼露台 or 主卧阳台. */
 function chineseNoun(last: string, before = ""): string | undefined {
-  // 带 means "with": 主卧带露台 is the bedroom, and its head noun stands before 带. In 热带庭院 it is a climate.
-  const name = before.endsWith("带") ? before + last : last;
-  const head = /^(|.*?[^热温寒])带\p{Script=Han}/u.exec(name)?.[1] ?? last;
+  const name = /[带连的]$/u.test(before) || /^[带连]/u.test(last) ? before + last : last;
+  // A roof of its own: 带顶的露台, 天井带玻璃顶. Bounded, so a long label is read in one pass.
+  if (/(?:^|[^不没未])带[^的]{0,8}[顶盖](?:的|$)/u.test(name)) return undefined;
+  // The noun follows 的: 带泳池的露台 is a terrace, 带露台的主卧 a bedroom. Else it stands before 带 ("with")
+  // or 连 ("joined to"): 主卧带露台 is the bedroom. 热带, 地带 and 大连 are words of their own, and so is 连廊.
+  const noun = name.slice(name.lastIndexOf("的") + 1);
+  const head = /^(|.*?[^热温寒地大不没未])[不没未]?(?:带|连(?!廊))\p{Script=Han}/u.exec(noun)?.[1] ?? noun;
   const m =
-    /^(?:[0-9]+号|\p{Script=Han}*)(天井|庭院|阳台|露台|采光井)[0-9]*$|^(天井|庭院|阳台|露台|采光井)[一二三四五六七八九十]+$/u.exec(
+    /^(?:[0-9]+[号楼层])?\p{Script=Han}*(天井|庭院|阳台|露台|采光井)[0-9]*$|^(天井|庭院|阳台|露台|采光井)[一二三四五六七八九十]+$/u.exec(
       head,
     );
   return m?.[1] ?? m?.[2];

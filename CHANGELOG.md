@@ -76,7 +76,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   plan in the examples or the test corpus changes.
 - Daylight checks read more Chinese names. `封露台` counts as indoors, as `封阳台` does, and `未封闭阳台` and
   `未封闭露台` as outdoors. `主卧带阳台` and `客厅带庭院` are the bedroom and the living room, while
-  `热带庭院` is still a courtyard. `2号庭院` and `天井二` count as outdoors, as `2号阳台` and `阳台二` do.
+  `带泳池的露台` is still a terrace and `热带庭院` a courtyard. `带顶的露台` has a roof and counts as
+  indoors. `2号庭院` and `天井二` count as outdoors, as `2号阳台` and `阳台二` do.
 - **Behaviour change.** When a glazed door now lights a room across a court, an intent
   with `windows: {max: 0}` can report `E_INTENT_NO_WINDOW`. A bedroom's
   `expect W_BEDROOM_NO_WINDOW` can now produce `W_EXPECT_UNFULFILLED`.
