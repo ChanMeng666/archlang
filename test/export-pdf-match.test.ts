@@ -124,6 +124,31 @@ describe.skipIf(!HAS_PDFKIT && !process.env.CI)("PDF colours are the SVG's", () 
     expect(seen[0]!.message).toContain(`"${c}"`);
   });
 
+  it.each([
+    ["commas", ","],
+    ["spaces", " "],
+  ])("input validation of a long colour does bounded work: %s", async (_, gap) => {
+    const { scene } = built(plan(""));
+    const floor = scene.nodes.find((n) => n.layer === "floor")!;
+    const painted = async (fill: string) => {
+      const seen: Diagnostic[] = [];
+      const pdf = await toPdf(
+        { ...scene, nodes: [{ ...floor, paint: { fill } }] },
+        { onDiagnostic: (d) => seen.push(d) },
+      );
+      return { fills: readPdf(pdf).paints.map((p) => p.fill), codes: seen.map((d) => d.code) };
+    };
+    const pad = " ".repeat(33_000);
+    const digits = "0".repeat(33_000);
+    const call = (end: string) => `rgb(${[200, 10, 20].map((v) => pad + digits + v).join(gap)}${end}`;
+    const good = await painted(call(")"));
+    expect(good.fills).toContain(op([200, 10, 20]));
+    expect(good.codes).toEqual([]);
+    const bad = await painted(call("!"));
+    expect(bad.fills).toContain(op([128, 128, 128]));
+    expect(bad.codes).toEqual(["W_PDF_COLOR_UNSUPPORTED"]);
+  });
+
   it("lists eight colours at most, each cut short", async () => {
     const { scene } = built(plan(""));
     const floor = scene.nodes.find((n) => n.layer === "floor")!;

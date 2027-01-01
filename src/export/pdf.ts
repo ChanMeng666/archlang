@@ -114,12 +114,16 @@ const byteHex = (n: number): string =>
     .toString(16)
     .padStart(2, "0");
 
-const COLOUR_ARG = String.raw`\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)(%|deg|grad|rad|turn)?\s*`;
+/** A number and its unit. It can be read in one way only, which keeps the work bounded. */
+const COLOUR_ARG = String.raw`([-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?)(%|deg|grad|rad|turn)?`;
 /** The two ways CSS writes a colour function: commas throughout, or spaces with the alpha after a `/`. */
-const COLOUR_CALLS = [",", String.raw`(?<=\s)`].map(
-  (gap, i) =>
+const COLOUR_CALLS = [
+  [String.raw`\s*,\s*`, String.raw`\s*,\s*`],
+  [String.raw`\s+`, String.raw`\s*/\s*`],
+].map(
+  ([gap, alpha]) =>
     new RegExp(
-      `^(rgb|hsl)a?\\(${[COLOUR_ARG, COLOUR_ARG, COLOUR_ARG].join(gap)}(?:${i === 0 ? "," : "/"}${COLOUR_ARG})?\\)$`,
+      String.raw`^(rgb|hsl)a?\(\s*${[COLOUR_ARG, COLOUR_ARG, COLOUR_ARG].join(gap)}(?:${alpha}${COLOUR_ARG})?\s*\)$`,
     ),
 );
 
