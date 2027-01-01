@@ -475,7 +475,10 @@ describe("finish tool", () => {
     const kept = await call(client, "finish", { source: tight, only: "sheet" });
     expect(kept.changed).toBe(false);
     expect(kept.source).toBe(tight);
-    expect((kept.unresolved as Array<{ reason: string }>).length).toBeGreaterThan(0);
+    const why = (kept.unresolved as Array<{ reason: string }>).map((u) => u.reason).join("\n");
+    // The argument this tool takes, never the CLI's flag (RM9.933).
+    expect(why).toContain("`reissue: true`");
+    expect(why).not.toMatch(/--[a-z]/);
     const reissued = await call(client, "finish", { source: tight, reissue: true });
     expect(reissued.changed).toBe(true);
     expect((reissued.changes as Array<{ kind: string }>).some((c) => c.kind === "replaced")).toBe(true);

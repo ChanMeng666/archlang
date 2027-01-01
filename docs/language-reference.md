@@ -6489,7 +6489,9 @@ handles three warnings separately.
   dining table cannot fit in a kitchen-diner, `finish` can keep the kitchen and
   omit the dining furniture. The room's `unresolved` note names the omitted use
   and missing piece, sometimes without a code. Running `lint` can then report
-  the warning.
+  the warning. In a room that already holds furniture, `finish` adds nothing and names the
+  pieces its own table requires. It then names the ones only `lint` warns of, such as a bathtub or shower,
+  with this code ([how the two lists differ](furniture.md#furnishing-empty-rooms--archlang-finish)).
 - `W_HOB_NO_LANDING` can occur if `finish` finds no layout with a worktop on
   each side of the hob. `finish` keeps the kitchen and names the code in the room's
   `unresolved` note.

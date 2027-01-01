@@ -288,11 +288,17 @@ test.describe("header actions", () => {
     await expect(panel).toBeVisible();
     await expect(panel).toContainText("1 unresolved");
     await expect(panel.locator(".repair-un code", { hasText: "paper" })).toBeVisible();
+    // The option by this page's name for it, never the library's or the CLI's (RM9.933).
+    await expect(panel).toContainText("press Reissue sheet");
+    await expect(panel).not.toContainText("reissue: true");
+    await expect(panel).not.toContainText("--reissue");
 
     await panel.getByRole("button", { name: "Reissue sheet" }).click();
     await status.expectFlash(await undone(page, "Finished: 1 change"));
     await expect(page.locator(".cm-content")).toContainText("paper A2 landscape");
     await expect(panel).toContainText("replaced");
+    await expect(panel).toContainText("(Reissue sheet)");
+    await expect(panel).not.toContainText("reissue: true");
     await expect(panel.getByRole("button", { name: "Reissue sheet" })).toHaveCount(0);
   });
 

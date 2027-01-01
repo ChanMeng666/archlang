@@ -369,6 +369,16 @@ function definingReport(
   return { missing, wash, washUse };
 }
 
+/** The items `W_ROOM_MISSING_DEFINING` says room `r` lacks, each with the use that asks for it: what
+ *  {@link definingReport} reports of it, for the `furnish` stage to name beside its own list (RM9.933). */
+export function definingLacks(ctx: LintContext, r: RRoom): { use: UseKind; item: FurnishItem }[] {
+  const held = heldIn(ctx, r);
+  if (held.length === 0) return [];
+  const { missing, wash, washUse } = definingReport(ctx, r, [...roomUses(r)], held);
+  if (wash) return [{ use: washUse!, item: wash }];
+  return missing.flatMap(({ use, items }) => items.map((item) => ({ use, item })));
+}
+
 /**
  * `W_ROOM_MISSING_DEFINING`: a room that holds at least one piece of furniture (so the author
  * furnished it) but lacks a piece its use is defined by (`DEFINING`, `src/lint/defining.ts`). A
