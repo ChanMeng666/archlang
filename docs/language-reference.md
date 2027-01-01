@@ -1678,6 +1678,8 @@ An opening may be placed by the rooms instead of by a wall
   with a meeting wall's face; `compile()` reads no lint profile. An `open between` boundary
   voided over its whole clear span is no meeting wall, unless the host stops at it with nothing
   carrying on: a jamb there has no wall beside it. A narrower opening leaves a wall that counts.
+  A wall marked `status demolish` counts only when deciding which wall the opening lands on,
+  never as a wall meeting the host or continuing past its end.
 
 ```arch
 plan "Rooms first" {

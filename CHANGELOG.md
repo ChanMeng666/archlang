@@ -19,6 +19,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: when the release workflow succeeds but an extension store fails,
   `release:ship` still checks each channel, publishes to ClawHub if approved and fetches the OpenAI ZIP.
   It reports the failure and, while approval stands, shows how to retry the failed jobs and resume.
+- **Behaviour change for doors, windows and cased openings placed by room.** If a wall stops at
+  an `open between` boundary and only a wall marked `status demolish` continues past it, a plan with
+  a jamb too close to that end used to compile and now fails with `E_OPENING_NIB`. Use the position
+  given in the hint.
+
+### Fixed
+
+- A partition marked `status demolish` no longer blocks a door, window or cased opening on a wall
+  it meets. The partition still appears dashed on the plan.
 
 ## [1.87.0] - 2027-01-01
 
