@@ -1834,7 +1834,16 @@ export type Nav =
    *  to measure. (One sealed entrance among several is `ok`: the others seed the walk.) The
    *  grid still comes back, because "nothing can be measured from a front door" is not the
    *  same as "nothing can be said". */
-  | { kind: "empty"; entranceId: string; cellSizeMm: number; g: NavGrid; roomCells: number[][]; sources: number[]; tight: TightEntrance[]; closedBy: string[] }
+  | {
+      kind: "empty";
+      entranceId: string;
+      cellSizeMm: number;
+      g: NavGrid;
+      roomCells: number[][];
+      sources: number[];
+      tight: TightEntrance[];
+      closedBy: string[];
+    }
   | {
       kind: "ok";
       g: NavGrid;
@@ -2131,10 +2140,7 @@ export function buildNav(
     }
     const own = edgeConnector(edge, connectorById);
     const inPlan = edgeConnector(edge, planConnectors);
-    const held =
-      foot || !own || !inPlan
-        ? undefined
-        : leftAt(own, inPlan, rects[ri]!, standing, pay);
+    const held = foot || !own || !inPlan ? undefined : leftAt(own, inPlan, rects[ri]!, standing, pay);
     if (held === null) return { kind: "none" };
     if (held) {
       const { left, by, shapes } = held;
@@ -2170,7 +2176,12 @@ export function buildNav(
         } else {
           if (!pay(roomCells[ri]!.length)) return { kind: "none" };
           const round = roundDoorway(held);
-          tight.push({ cells: roomCells[ri]!.filter((k) => round({ x: g.minX + ((k % g.nx) + 0.5) * g.cell, y: g.minY + (Math.floor(k / g.nx) + 0.5) * g.cell })), clear });
+          tight.push({
+            cells: roomCells[ri]!.filter((k) =>
+              round({ x: g.minX + ((k % g.nx) + 0.5) * g.cell, y: g.minY + (Math.floor(k / g.nx) + 0.5) * g.cell }),
+            ),
+            clear,
+          });
         }
         if (reads > readCap) return { kind: "none" };
         if (ks.length === 0) closes();

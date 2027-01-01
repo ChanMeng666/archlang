@@ -155,8 +155,7 @@ const EDGE_OUT: Readonly<Record<RectEdge, Point>> = {
   right: { x: 1, y: 0 },
 };
 
-const jambsOf = (d: Doorway): Array<[Point, Point]> =>
-  [-d.w, d.w].map((u) => [place(d, u, -d.h), place(d, u, d.h)]);
+const jambsOf = (d: Doorway): Array<[Point, Point]> => [-d.w, d.w].map((u) => [place(d, u, -d.h), place(d, u, d.h)]);
 
 /** Shapes this near meet. */
 const TOUCH_MM = FLUSH_MM + VERTEX_EPS;

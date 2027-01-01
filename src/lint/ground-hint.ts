@@ -37,7 +37,9 @@ export function openGround(ground: StoreyGround, keys: ReadonlySet<string>): str
   const ways = [
     ...moveGates(ground, keys),
     ...(any("fence") || all ? [`${gap} in the fence, or stand a \`garden_gate\` on it`] : []),
-    ...(any("wall") || all ? [`${gap} in the garden wall, or put a \`door\` or an \`opening\` in it${acrossWater(ground)}`] : []),
+    ...(any("wall") || all
+      ? [`${gap} in the garden wall, or put a \`door\` or an \`opening\` in it${acrossWater(ground)}`]
+      : []),
     ...(any("water") || all ? ["lay a `deck` across the water"] : []),
   ];
   if (ways.length > 0) return `on the side the street or path is on, ${ways.join("; or ")}`;

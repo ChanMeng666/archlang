@@ -78,6 +78,175 @@ group("a front door partly covered by furniture", () => {
   it("leaves a piece that covers none of the doorway, a rug and a garage's car alone", () => {
     expect(width(hall(cabinet("c", 100, 1500)))).toBe(940);
     expect(width(hall("furniture id=c rug at (600,3000) size 1350x900"))).toBe(940);
+    const car = (kind: string) => hall(cabinet("c", 600, 1950), "", `door id=front ${kind} at (2000,4000) width 1000`);
+    expect(narrow(car("garage"))).toEqual([]);
+    expect(narrow(car("sliding"))).toHaveLength(1);
+  });
+
+  it("reads the door the same whichever way its wall is written", () => {
+    const src = hall(cabinet("c", 600, 1950)).replace(
+      "(0,0) (4000,0) (4000,4000) (0,4000) close",
+      "(0,4000) (4000,4000) (4000,0) (0,0) close",
+    );
+    expect(width(src)).toBe(550);
+  });
+
+  it("measures round a piece that stands off the wall, and past the whole door", () => {
+    // 150 mm behind the whole doorway: somebody turns along the wall. At a slant, the corner is what is near.
+    expect(width(hall(cabinet("c", 600, 3400, 3750)))).toBe(150);
+    expect(width(hall(cabinet("c", 1550, 2600, 3800)))).toBe(112);
+  });
+
+  it("leaves out a piece that stands in the next room", () => {
+    const src = `plan "Two rooms" {
+      wall exterior thickness 100 { (0,0) (3200,0) (3200,5400) (0,5400) close }
+      wall partition thickness 80 { (0,3000) (3200,3000) }
+      room id=a at (0,0) size 3200x3000
+      room id=b at (0,3000) size 3200x2400
+      door id=front at (0,3400) width 900
+      BODY
+    }`;
+    const piece = "furniture wc at (50,1150) size 300x1800";
+    expect(width(src.replace("BODY", piece), "b")).toBe(width(src.replace("BODY", ""), "b"));
+  });
+
+  it("names what to move: either piece where one is enough, both where it is not", () => {
+    const hintOf = (body: string) => narrow(hall(body))[0]!.hints!.join(" ");
+    // 100 mm beside `c` and 350 mm between it and the stair: only the stair's going clears 700 mm.
+    const stair = "stair id=s at (1950,1000) size 1200x2900 dir up";
+    expect(hintOf(`${cabinet("c", 600, 1600)}\n${stair}`)).toContain("Move `u.s` clear of the doorway it closes");
+    expect(narrow(hall(cabinet("c", 600, 1600)))).toEqual([]);
+    expect(narrow(hall(stair))).toHaveLength(1);
+  });
+
+  it("holds in an upper storey's words, a component placed twice, a loop, and with labels that are empty or repeat", () => {
+    const body = (label: string) => `${cabinet("c", 600, 1950)} label "${label}"`;
+    for (const label of ["", "柜子", "Hall"]) {
+      const src = hall(body(label));
+      expect(width(src)).toBe(550);
+      expect(narrow(src)[0]!.hints![0]).toContain("`u.c`");
+    }
+    const twice = hall(body("x")).replace(/}\s*$/, "  place unit() as v at (9000,0) rotate 90 }");
+    expect([width(twice), width(twice, "v.a")]).toEqual([550, 550]);
+    expect(narrow(twice)).toHaveLength(2);
+    const looped = hall("for i in 0..1 { furniture cabinet at (600 + i * 300, 3500) size 1050x400 }");
+    expect(width(looped)).toBe(550);
+    const upper = `plan "Two" {
+      level 1 { wall exterior thickness 200 { (0,0) (4000,0) (4000,4000) (0,4000) close }
+        room id=a at (0,0) size 4000x4000 label "Hall"
+        door id=front at (2000,4000) width 1000 swing out
+        stair id=s at (200,200) size 1000x2800 dir up
+        ${cabinet("c", 1400, 1950)} }
+      level 2 { wall exterior thickness 200 { (0,0) (4000,0) (4000,4000) (0,4000) close }
+        room id=b at (0,0) size 4000x4000 label "Landing"
+        stair id=s at (200,200) size 1000x2800 dir down }
+    }`;
+    expect(describe(upper).levels![0]!.circulation!.rooms[0]!.bottleneckClearWidthMm).toBe(550);
+    expect(narrow(upper)).toHaveLength(1);
+  });
+
+  it("reads one warning where several rooms lie behind the door", () => {
+    const more = `wall exterior thickness 200 { (4000,0) (7000,0) (7000,4000) (4000,4000) }
+      room id=b at (4000,0) size 3000x4000 label "Back"
+      door at (4000,1000) width 900`;
+    expect(narrow(hall(`${cabinet("c", 600, 1950)}\n${more}`))).toHaveLength(1);
+    expect(narrow(hall(`stair id=s at (1400,1000) size 1200x2900 dir up\n${more}`))).toHaveLength(1);
+  });
+
+  it("agrees with a disc walked over a fine raster of the same plan", () => {
+    let covered = 0;
+    for (const [t, pieces] of random(24).entries()) {
+      const body = pieces.map(([x, y, w, h], i) => `furniture id=c${i} cabinet at (${x},${y}) size ${w}x${h}`);
+      const want = Math.min(940, widestDisc(pieces));
+      if (want < 900) covered++;
+      expect(Math.abs(width(hall(body.join("\n")))! - want), `case ${t}: ${JSON.stringify(pieces)}`).toBeLessThan(45);
+    }
+    expect(covered).toBeGreaterThan(15);
+  });
+
+  it("stops on a plan with a great many pieces at the door instead of running on", () => {
+    const many = (n: number) =>
+      hall(`for i in 0..${n} { furniture cabinet at (1000 + i % 50 * 40, 3200 + i % 9 * 70) size 30x30 }`);
+    expect(() => describe(many(1500))).not.toThrow();
+  });
+});
+
+type Box = [x: number, y: number, w: number, h: number];
+
+/** Rows of one to four pieces near the door of `hall`, from a fixed seed. */
+function random(n: number): Box[][] {
+  let seed = 9777;
+  const pick = (a: number, b: number) => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return a + Math.floor((seed / 2147483648) * (b - a + 1));
+  };
+  return Array.from({ length: n }, () =>
+    Array.from({ length: pick(1, 4) }, (): Box => {
+      const [w, h, off] = [pick(100, 900), pick(100, 500), pick(0, 2) === 0 ? 0 : pick(0, 450)];
+      return [pick(900, 2900), 3900 - off - h, w, h];
+    }),
+  );
+}
+
+/** The widest disc that gets from outside the door of `hall` deep into it: the distance to the nearest wall or
+ *  piece over a 20 mm raster, flooded at one radius after another. None of the code under test is used. */
+function widestDisc(pieces: readonly Box[]): number {
+  const [cell, top, nx, ny] = [20, 1000, 200, 170];
+  const walls: Box[] = [
+    [-100, 3900, 1600, 200],
+    [2500, 3900, 1600, 200],
+    [-100, 0, 200, 4000],
+    [3900, 0, 200, 4000],
+  ];
+  const clear = Array.from({ length: nx * ny }, (_, k) => {
+    const [x, y] = [((k % nx) + 0.5) * cell, top + (Math.floor(k / nx) + 0.5) * cell];
+    return Math.min(
+      ...[...walls, ...pieces].map(([a, b, w, h]) =>
+        Math.hypot(Math.max(a - x, 0, x - a - w), Math.max(b - y, 0, y - b - h)),
+      ),
+    );
+  });
+  const passes = (r: number): boolean => {
+    const seen = new Uint8Array(nx * ny);
+    const queue: number[] = [];
+    const visit = (k: number): void => {
+      if (seen[k] || clear[k]! < r) return;
+      seen[k] = 1;
+      queue.push(k);
+    };
+    for (let i = 0; i < nx; i++) visit((ny - 1) * nx + i);
+    for (let k = queue.pop(); k !== undefined; k = queue.pop()) {
+      if (k < nx) return true;
+      if (k % nx > 0) visit(k - 1);
+      if (k % nx < nx - 1) visit(k + 1);
+      visit(k - nx);
+      if (k + nx < nx * ny) visit(k + nx);
+    }
+    return false;
+  };
+  let [lo, hi] = [0, 520];
+  while (hi - lo > 4) {
+    const r = (lo + hi) / 2;
+    if (passes(r)) lo = r;
+    else hi = r;
+  }
+  return 2 * lo;
+}
+
+group("the hints for a front door that is not clear", () => {
+  const stair = "stair id=s at (1400,1000) size 1200x2900 dir up";
+  const door = (x: number) => `door id=front at (${x},4000) width 1000 swing out`;
+  it.each(FRAMES)("clear the warning when followed (%s)", (frame) => {
+    const hints = narrow(hall(stair, frame))[0]!.hints!;
+    expect(hints).toEqual([
+      "Move `u.s` clear of the doorway it closes, so 700 mm of clear width survives.",
+      "Or move `u.front` along its wall to where the floor inside it is clear.",
+      "Or add a second way in (another door or a leafless `opening`) so the pinch is avoidable.",
+    ]);
+    for (const x of [200, 2650]) expect(narrow(hall(stair.replace("(1400", `(${x}`), frame))).toEqual([]);
+    for (const x of [700, 3200]) expect(narrow(hall(stair, frame, door(x)))).toEqual([]);
+    for (const way of ["door id=side at (4000,1000) width 1000 swing out", "opening id=side at (4000,2500) width 900"])
+      expect(narrow(hall(`${stair}\n${way}`, frame))).toEqual([]);
   });
 });
 
@@ -152,5 +321,26 @@ group("a walled court whose only gate opens onto water", () => {
       `${pond}\nopening id=g2 at (4000,4500) width 1000`,
     ];
     for (const body of dry) expect(read(court(body, frame))).toEqual({ way: true, out: true });
+  });
+
+  it("agrees where the plan draws a street, and its hints open the court", () => {
+    const street = "outdoor lawn at (0,3100) size 4000x2800\noutdoor paving at (-3000,8000) size 12000x2000";
+    for (const body of [pond, `${pond}\n${street}`]) {
+      expect(read(court(body))).toEqual({ way: false, out: false });
+      const hint = lint(court(body))
+        .find((d) => d.code === "W_NO_ENTRANCE")!
+        .hints!.join(" ");
+      expect(hint).toContain("where no water lies past it, or lay a `deck` across the water at the gate there is");
+      const ways = [
+        "outdoor deck at (1400,6100) size 1200x1900",
+        "door id=g2 at (0,4500) width 900",
+        "opening id=g2 at (4000,5000) width 1000",
+      ];
+      for (const way of ways) {
+        const src = court(`${body}\n${way}`);
+        expect(read(src), way).toEqual({ way: true, out: true });
+        expect(lint(src).map((d) => d.code)).not.toContain("W_NO_ENTRANCE");
+      }
+    }
   });
 });

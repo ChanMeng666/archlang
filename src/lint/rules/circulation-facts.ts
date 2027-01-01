@@ -417,7 +417,9 @@ const MAX_HELD_TRIES = 8;
 
 const runPhrase = (id: string, ctx: LintContext): string => {
   const v = ctx.verticals.find((x) => x.id === id);
-  return v?.kind === "stair" ? stairName(v, ctx) : withStorey(v?.kind === "escalator" ? "the escalator" : "the lift", ctx);
+  return v?.kind === "stair"
+    ? stairName(v, ctx)
+    : withStorey(v?.kind === "escalator" ? "the escalator" : "the lift", ctx);
 };
 
 const listed = (xs: readonly string[]): string =>
@@ -435,7 +437,8 @@ function heldEntrance(ctx: LintContext, view: View, width: number, min: number):
   };
   for (const e of view.access.edges) {
     const held = entranceBy.get(e.doorId);
-    if (!held || !view.access.entrances.includes(e.doorId) || Math.round(columnGaps!.get(e.doorId)!) !== width) continue;
+    if (!held || !view.access.entrances.includes(e.doorId) || Math.round(columnGaps!.get(e.doorId)!) !== width)
+      continue;
     const { by, shapes } = held;
     if (by.some((i) => shapes[i]!.column)) continue;
     const spoken = (i: number): string =>
@@ -1803,7 +1806,10 @@ export const pathTooNarrow: LintRule = {
       const w = seals[view].get(id) ?? facts[view].get(id)?.bottleneckClearWidthMm;
       if (w === undefined || w >= min) return null;
       let held = heldBy[view].get(w);
-      if (held === undefined) heldBy[view].set(w, (held = heldEntrance(ctx, view === "walk" ? walk : full, w, min)));
+      if (held === undefined) {
+        held = heldEntrance(ctx, view === "walk" ? walk : full, w, min);
+        heldBy[view].set(w, held);
+      }
       return held;
     };
     const runsOf = (id: string): string[] =>
@@ -1811,12 +1817,11 @@ export const pathTooNarrow: LintRule = {
     const pinchOf = (id: string, view: "walk" | "full" = own.has(id) ? "full" : "walk"): Pinch => {
       const held = heldAt(id, view);
       const runs = runsOf(id);
-      const at =
-        held?.runs
-          ? held
-          : runs.length > 0
-            ? { names: runs.map((x) => `\`${x}\``), together: true }
-            : (pinches[view].pieces.get(id) ?? held);
+      const at = held?.runs
+        ? held
+        : runs.length > 0
+          ? { names: runs.map((x) => `\`${x}\``), together: true }
+          : (pinches[view].pieces.get(id) ?? held);
       return {
         doorsClear: (at === undefined ? doorsClear : allClear)[view](id),
         narrowElsewhere: pinches[view].narrow(id),
