@@ -1,0 +1,8 @@
+plan "P" {
+  wall id=s exterior thickness 200 { (3131.7,327.6) (9131.7,327.6) (9131.7,4327.6) (3131.7,4327.6) close }
+  room id=r at (3131.7,327.6) size 6000x4000 label "Bath" uses bath
+  door id=d at (8131.7,4327.6) width 900 wall s hinge left swing out
+  furniture basin at (4631.7,3577.6) size 600x450 rotate 180
+  furniture wc at (6131.7,427.6) size 400x700
+  furniture shower at (3231.7,427.6) size 900x900
+}

@@ -1,0 +1,12 @@
+plan "P" {
+  component home() {
+  wall id=s exterior thickness 200 { (0,0) (5850,0) (5850,3400) (0,3400) close }
+  wall id=m partition thickness 100 { (2500,0) (2500,3400) }
+  room id=a at (0,0) size 2500x3400 label "Living" uses living
+  room id=b at (2500,0) size 3350x3400 label "Store" uses storage
+  door id=front at (0,1000) width 900 wall s hinge left swing out
+  door id=inner at (2500,1750) width 900 wall m hinge left swing in
+  furniture cabinet at (2950,1100) size 1500x2000
+}
+  place home() as h at (5850,3400) rotate 180
+}

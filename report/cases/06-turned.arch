@@ -1,0 +1,9 @@
+plan "P" {
+  wall id=s exterior thickness 200 { (5850,3400) (0,3400) (0,0) (5850,0) close }
+  wall id=m partition thickness 100 { (3350,3400) (3350,0) }
+  room id=a at (3350,0) size 2500x3400 label "Living" uses living
+  room id=b at (0,0) size 3350x3400 label "Store" uses storage
+  door id=front at (5850,2400) width 900 wall s hinge left swing out
+  door id=inner at (3350,1650) width 900 wall m hinge left swing in
+  furniture cabinet at (1400,300) size 1500x2000
+}

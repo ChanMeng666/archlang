@@ -1,0 +1,5 @@
+plan "P" {
+  wall id=s exterior thickness 200 { (7.7,3.3) (1007.7,3.3) (1007.7,2503.3) (7.7,2503.3) close }
+  room id=r at (7.7,3.3) size 1000x2500 label "Store" uses storage
+  door id=d at (507.7,2503.3) width 600 wall s hinge left swing out
+}

@@ -1,12 +1,13 @@
-/** node --import tsx report/gaps.ts <shard> <of> <out.jsonl>
+/** node --import tsx report/gaps.ts <shard> <of> <out.jsonl> [moves]
+ *  With [moves], each threshold plan is only moved, by that many seeded offsets in tenths of a mm, and raw float tails are noted.
  *  Small rooms with ONE dimension swept in 10 mm steps. Wherever the conclusions change between two steps, both plans
  *  stand on a rule's threshold: each of them is then moved, turned, mirrored and respelled. */
 import { writeFileSync } from "node:fs";
 import { resolvePlan } from "../src/resolve-full.js";
 import { makeVirtualWorld } from "../src/index.js";
-import { D4, E0, emit, tr, type T } from "./model.js";
+import { D4, E0, emit, rng, tr, type T } from "./model.js";
 import { facts, mapDiff, multiDiff } from "./facts.js";
-const [, , shard = "0", of = "1", out = "gaps.jsonl"] = process.argv;
+const [, , shard = "0", of = "1", out = "gaps.jsonl", moves = "0"] = process.argv;
 const shell = (w = 6000, h = 4000, door = `door id=d at (5400,${h}) width 900 wall s hinge left swing out`) =>
   `wall id=s exterior thickness 200 { (0,0) (${w},0) (${w},${h}) (0,${h}) close }\n${door}\n`;
 const K: [string, number, number, string][] = [
@@ -54,6 +55,9 @@ TPL.push(["stair-void", 0, 3000, (d) => P(`level 1 height 3000 { ${shell()} room
 TPL.push(["stair-landing", 0, 1500, (d) => P(`level 1 height 3000 { ${shell()} room id=r at (0,0) size 6000x4000 uses hall\nstair id=st at (500,100) size 1000x3000 dir up\nfurniture cabinet at (500,${3100 + d}) size 1000x200 }\nlevel 2 height 3000 { ${shell()} room id=r at (0,0) size 6000x4000 uses hall\nstair id=st at (500,100) size 1000x3000 dir down\nvoid at (500,100) size 1000x3000 }`)]);
 TPL.push(["storey-height", 2400, 4200, (d) => P(`level 1 height ${d} { ${shell()} room id=r at (0,0) size 6000x4000 uses hall\nstair id=st at (500,100) size 1000x3400 dir up }\nlevel 2 height 3000 { ${shell()} room id=r at (0,0) size 6000x4000 uses hall\nstair id=st at (500,100) size 1000x3400 dir down\nvoid at (500,100) size 1000x3400 }`)]);
 const VAR: T[] = [...D4, tr(5000, -3000), tr(0.1, 0.3), tr(7.7, 3.3), tr(1234.1, 9.9), tr(20000.7, 20000.9), { ...E0, name: "reverse", reverse: true }, { ...E0, name: "shuffle", shuffle: 7 }, { ...E0, name: "split", split: true }, { ...E0, name: "splitStatements", splitStatements: true }, { ...E0, name: "poly", poly: true }, { ...E0, name: "m", units: "m" }];
+const rand = rng(52);
+if (+moves) { VAR.length = 0; for (let i = 0; i < +moves; i++) { const k = [100, 1000, 10000, 200000][i % 4]!; VAR.push(tr(Math.floor(rand() * k * 10) / 10, Math.floor(rand() * k * 10) / 10)); } }
+const TAIL = /\d\.\d{7,}/;
 const rows: any[] = []; const bad: Record<string, string> = {}; const t0 = Date.now(); let scanned = 0;
 TPL.forEach(([name, lo, hi, f], i) => {
   if (i % +of !== +shard) return;
@@ -74,6 +78,7 @@ TPL.forEach(([name, lo, hi, f], i) => {
         const g = facts(s, false); const row: any = { base: `${name}@${d}`, t: t.name };
         if (g.errors.length) row.err = g.errors.slice(0, 2);
         else { const c = multiDiff(f0.codes, g.codes), l = multiDiff(f0.lint, g.lint), h = multiDiff(f0.hints, g.hints), e = mapDiff(f0.desc, g.desc); if (c.length) row.codes = c; if (l.length) row.lint = l; if (h.length) row.hints = h; if (e.length) row.desc = e.slice(0, 8); }
+        if (+moves) { const tail = [...g.desc].filter(([, v]) => TAIL.test(v)).map(([k, v]) => `${k}: ${v}`).concat(g.lint.filter((x) => TAIL.test(x))); if (tail.length) row.tail = tail.slice(0, 3); }
         if (Object.keys(row).length === 2) row.same = 1;
         rows.push(row);
       }
