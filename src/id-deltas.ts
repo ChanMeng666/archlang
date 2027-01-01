@@ -3,6 +3,7 @@
  * The step meter pays for pairing, declaration and storey indexes and shared candidate lists
  * before allocation.
  */
+import type { BindingSide } from "./impact-bindings.js";
 import { isPluginStatement } from "./parser.js";
 import { followsWalls } from "./roof-support.js";
 import { CLEAR_ZONES } from "./ast.js";
@@ -171,7 +172,169 @@ export function idWritten(e: ResolvedElement | RWall, index: StatementIndex | un
   return typeof s?.id === "string" && s.id !== "";
 }
 
+/** Only meaningful within one comparison. A null key or index permits equal bodies to
+ *  cancel but cannot establish movement. */
+interface CallKey {
+  path: number;
+  statement: number;
+}
+export type FurnitureCalls = ReadonlyMap<RFurniture, CallKey | null> | null;
+
+/** Which definition and branch contain each call or piece. An alias can be retargeted,
+ *  and identical calls in opposite arms of an if are different calls. */
+function callContexts(plan: PlanNode, intern: (key: string) => number) {
+  const contexts = new Map<object, number>();
+  const pending: { body: readonly Statement[]; parent: number }[] = [];
+  const enqueue = (body: readonly Statement[], parent: number) => {
+    if (!body.length) return;
+    chargeSteps(body.length);
+    pending.push({ body, parent });
+  };
+  enqueue(plan.body, 0);
+  const seen = new Set<ComponentDef>();
+  walkComponents(plan.components, (c) => {
+    chargeSteps(1);
+    if (seen.has(c)) return false;
+    seen.add(c);
+    chargeSteps(c.name.length + (c.file?.length ?? 0));
+    enqueue(c.body, intern(JSON.stringify([c.file, c.name])));
+    return true;
+  });
+  while (pending.length) {
+    const { body, parent } = pending.pop()!;
+    for (const s of body) {
+      if (s.kind === "instance" || s.kind === "furniture") contexts.set(s, parent);
+      if (s.kind === "if") {
+        reserveValue(s.cond);
+        const test = intern(keyOf(s.cond));
+        enqueue(s.then, intern(`then:${parent}:${test}`));
+        if (s.else) enqueue(s.else, intern(`else:${parent}:${test}`));
+      } else {
+        for (const list of statementBodies(s)) enqueue(list, parent);
+      }
+    }
+  }
+  return contexts;
+}
+
+/** An isolated correction to a numeric argument of a direct call, as in editEvidence.
+ *  Require the rest of the plan body to agree and both call expressions to be unique. */
+function correctedCall(a: PlanNode, b: PlanNode, site: (s: object) => number) {
+  if (a.body.length !== b.body.length) return;
+  chargeSteps(a.body.length);
+  let change: { from: number; to: number } | undefined;
+  const unchanged = new Set<number>();
+  for (const [i, x] of a.body.entries()) {
+    const y = b.body[i]!;
+    if (site(x) === site(y)) {
+      if (x.kind === "instance") unchanged.add(site(x));
+      continue;
+    }
+    if (
+      change ||
+      x.kind !== "instance" ||
+      y.kind !== "instance" ||
+      x.name !== y.name ||
+      x.args.length !== y.args.length
+    )
+      return;
+    chargeSteps(x.args.length);
+    let corrected = false;
+    for (const [j, arg] of x.args.entries()) {
+      const next = y.args[j]!;
+      if (site(arg) === site(next)) continue;
+      if (corrected || arg.t !== "num" || next.t !== "num") return;
+      corrected = true;
+    }
+    if (!corrected) return;
+    change = { from: site(x), to: site(y) };
+  }
+  return change && !unchanged.has(change.from) && !unchanged.has(change.to) ? change : undefined;
+}
+
+/** Intern the actual chain of bare calls across drafts, including enclosing iterations.
+ *  Use argument expressions so wing(w) survives a change to w. Keep long expressions
+ *  out of per-piece keys. Only the comparison reads this trace. */
+export function furnitureCalls(a: Draft, b: Draft, before: BindingSide, after: BindingSide): void {
+  if (!before.trace.hasBareCalls && !after.trace.hasBareCalls) return;
+  const run = withStepMeter(0, () => {
+    const keys = new Map<string, number>();
+    const intern = (key: string): number => {
+      const n = keys.get(key) ?? keys.size + 1;
+      keys.set(key, n);
+      return n;
+    };
+    const sites = new Map<object, number>();
+    const indexed = new Set<object>();
+    const site = (s: object) => {
+      let n = sites.get(s);
+      if (n === undefined) {
+        // An unchanged subscript can now read a different list entry.
+        reserveStatement(s, (node) => {
+          if ((node as { t?: string }).t === "index") indexed.add(s);
+        });
+        n = intern(keyOf(s));
+        sites.set(s, n);
+      }
+      return n;
+    };
+    const correction = correctedCall(a.plan!, b.plan!, site);
+    const index = (side: Draft, { trace, storeys }: BindingSide) => {
+      const out = new Map<RFurniture, CallKey | null>();
+      if (!trace.hasBareCalls) return out;
+      const contexts = callContexts(side.plan!, intern);
+      chargeSteps(1 + side.levels.length);
+      for (const { ir, level } of side.levels.length ? side.levels : [{ ir: side.ir!, level: undefined }]) {
+        const floor = storeys.get(level);
+        chargeSteps(ir.elements.length);
+        for (const f of ir.elements) {
+          if (f.kind !== "furniture") continue;
+          const at = floor?.elements.get(f.id);
+          if (!at?.node) continue;
+          let path = 0;
+          let bare = false;
+          let known = true;
+          for (const frame of trace.expansion(at)) {
+            if ("call" in frame) {
+              bare = true;
+              const { call, file } = frame;
+              chargeSteps(1 + (file?.length ?? 0));
+              const signature = site(call);
+              const direct = file === undefined && contexts.get(call) === 0;
+              const key = direct && correction?.to === signature ? correction.from : signature;
+              path = intern(JSON.stringify([path, contexts.get(call), key, file]));
+              if (indexed.has(call)) known = false;
+            } else {
+              const { name, item, ref } = frame;
+              if (ref !== undefined) {
+                chargeSteps(1 + name.length + ref.length);
+                path = intern(JSON.stringify([path, name, "ref", ref]));
+                continue;
+              }
+              if (item.t !== "str" && item.t !== "num" && item.t !== "bool") {
+                known = false;
+                continue;
+              }
+              chargeSteps(1 + name.length + (item.t === "str" ? item.v.length : 0));
+              path = intern(JSON.stringify([path, name, item.v]));
+            }
+          }
+          if (!bare) continue;
+          chargeSteps(1 + (f._file?.length ?? 0));
+          path = intern(JSON.stringify([level, path, f._file, contexts.get(at.node)]));
+          const statement = site(at.node);
+          out.set(f, known && !indexed.has(at.node) ? { path, statement } : null);
+        }
+      }
+      return out;
+    };
+    return [index(a, before), index(b, after)] as const;
+  });
+  [a.calls, b.calls] = "value" in run ? run.value : [null, null];
+}
+
 interface FurnitureSide {
+  calls?: FurnitureCalls;
   metered?: boolean;
   plan?: PlanNode;
   bodies: Map<string, RFurniture | RWall>;
@@ -235,19 +398,21 @@ function furnitureLoops(plan: PlanNode | undefined, keys: Map<string, number>) {
  * added or removed. Only the private fingerprint maps change. The evidence, strongest first, within one
  * instance and category:
  *
- * 1. **The statement.** A single matching site on each side gives expansion order, so a
+ * 1. **Bare calls.** Require a unique call and statement on both sides. Never pass
+ *    an unpaired expansion to the positional or last-piece heuristics below.
+ * 2. **The statement.** A single matching site on each side gives expansion order, so a
  *    parameter that moves a whole row moves every piece of it, even by its own pitch. When one
  *    statement in a loop makes another number of them, the first ones pair. Not when the pieces of
  *    the smaller side all have an equal one: those were listed in another order, came or went.
- * 2. **The same piece**, every resolved field equal (equal copies cancel as a multiset).
- * 3. **The same id, written on one side only.**
- * 4. **Looks and position**, each where it is unique on both sides. Looks (footprint, turn, label)
+ * 3. **The same piece**, every resolved field equal (equal copies cancel as a multiset).
+ * 4. **The same id, written on one side only.**
+ * 5. **Looks and position**, each where it is unique on both sides. Looks (footprint, turn, label)
  *    win when they account for every piece left on both sides: two that swapped places. Else
  *    position, when it accounts for the smaller side. Else only a pair the two do not dispute.
  *    Before that, where position does not account for every piece on both sides: when it would pair two
  *    that carry different labels and looks give either one another partner, the looks pair. A labelled
  *    piece was put where another was taken away, or the other way round. The rest is then read afresh.
- * 5. **The only piece left** on both sides, unless the two carry different labels.
+ * 6. **The only piece left** on both sides, unless the two carry different labels.
  *
  * What is left is reported as removed and added: automatic numbers alone never choose a partner.
  * Every pass is one walk over the pieces, so O(E) map lookups in all.
@@ -268,8 +433,9 @@ export function pairFurniture(A: FurnitureSide, B: FurnitureSide, cached?: LoopS
       const keys = new Map<string, number>();
       return { a: furnitureLoops(A.plan, keys), b: furnitureLoops(B.plan, keys) };
     });
+  const callOf = (side: FurnitureSide, f: RFurniture) => (side.calls === null ? null : side.calls?.get(f));
   const statement = (side: FurnitureSide, f: RFurniture, pass: keyof FurnitureLoop): string | undefined => {
-    if ("signal" in loops) return undefined;
+    if ("signal" in loops || callOf(side, f) !== undefined) return undefined;
     const text = side.stmt.get(f.id);
     if (text === undefined) return undefined;
     const loop = (side === A ? loops.value.a : loops.value.b).get(JSON.stringify([f._file, f.span?.start]));
@@ -296,7 +462,10 @@ export function pairFurniture(A: FurnitureSide, B: FurnitureSide, cached?: LoopS
   };
   for (const side of [A, B]) {
     for (const f of side.bodies.values()) {
-      if (f.kind !== "furniture" || f._idAuthored) continue;
+      if (f.kind !== "furniture") continue;
+      // Retained written ids already have partners. An id written on only one
+      // side of a bare call must still follow the call, even if a number is reused.
+      if (f._idAuthored && (callOf(side, f) === undefined || written(side === A ? B : A, f.id))) continue;
       unnamed(side, f);
       let g = groups.get(place(f));
       if (!g) {
@@ -318,8 +487,9 @@ export function pairFurniture(A: FurnitureSide, B: FurnitureSide, cached?: LoopS
   });
   const pairEqual = (as: RFurniture[], bs: RFurniture[]): void => {
     const by = new Map<string, RFurniture[]>();
-    for (const b of [...bs].reverse()) bucket(by, B.fp.get(b.id)!, b);
+    for (const b of [...bs].reverse()) if (!b._idAuthored) bucket(by, B.fp.get(b.id)!, b);
     for (const a of as) {
+      if (a._idAuthored) continue;
       const b = by.get(A.fp.get(a.id)!)?.pop();
       if (b) pair(a, b);
     }
@@ -375,7 +545,33 @@ export function pairFurniture(A: FurnitureSide, B: FurnitureSide, cached?: LoopS
       for (let i = 0; i < Math.min(as.length, bs.length); i++) pair(as[i]!, bs[i]!);
     }
   };
-  for (const g of groups.values()) {
+  const uncertain = new Set<RFurniture>();
+  for (const group of groups.values()) {
+    let g = group;
+    // Group by the actual call before consulting geometry. Two occupants can have
+    // exchanged places, or the survivor can now stand exactly where the other stood.
+    const called = g.a.some((f) => callOf(A, f) !== undefined) || g.b.some((f) => callOf(B, f) !== undefined);
+    if (called) {
+      const paths = new Map<RFurniture, CallKey>();
+      const fromCalls = (side: FurnitureSide, fs: RFurniture[]) =>
+        fs.filter((f) => {
+          const path = callOf(side, f);
+          if (!path) return false;
+          paths.set(f, path);
+          return true;
+        });
+      const calls = { a: fromCalls(A, g.a), b: fromCalls(B, g.b) };
+      for (const [a, b] of uniquePairs(calls, (f) => {
+        const key = paths.get(f)!;
+        return `${key.path}:${key.statement}`;
+      })) {
+        if (!a._idAuthored || !b._idAuthored) pair(a, b);
+      }
+      // An edit of the definition itself (e.g. a new width) can still leave
+      // exactly one piece of this kind in the same call on both sides.
+      for (const [a, b] of uniquePairs(calls, (f) => String(paths.get(f)!.path)))
+        if ((!a._idAuthored || !b._idAuthored) && !partner.has(a) && !taken.has(b)) pair(a, b);
+    }
     // Distinguish equal headers by their local definitions first. A definition
     // can itself be edited, so retry the remaining sites by header alone.
     if (!("signal" in loops)) {
@@ -387,15 +583,32 @@ export function pairFurniture(A: FurnitureSide, B: FurnitureSide, cached?: LoopS
     left = free(g);
     for (const a of left.a) {
       const b = written(B, a.id);
-      if (!b || place(a) !== place(b)) continue;
+      if (!b || place(a) !== place(b) || callOf(A, a) !== undefined || callOf(B, b) !== undefined) continue;
       pair(a, b);
       unnamed(B, b);
     }
     for (const b of left.b) {
       const a = written(A, b.id);
-      if (!a || place(a) !== place(b)) continue;
+      if (!a || place(a) !== place(b) || callOf(A, a) !== undefined || callOf(B, b) !== undefined) continue;
       pair(a, b);
       unnamed(A, a);
+    }
+
+    if (called) {
+      left = free(g);
+      const plain = {
+        a: left.a.filter((f) => callOf(A, f) === undefined),
+        b: left.b.filter((f) => callOf(B, f) === undefined),
+      };
+      if (
+        left.a.length &&
+        left.b.length &&
+        (left.a.some((f) => !f._idAuthored) || left.b.some((f) => !f._idAuthored))
+      ) {
+        for (const f of left.a) if (callOf(A, f) !== undefined || !plain.b.length) uncertain.add(f);
+        for (const f of left.b) if (callOf(B, f) !== undefined || !plain.a.length) uncertain.add(f);
+      }
+      g = plain;
     }
 
     // Both readings are made before either is believed. Pieces exchanged are told by their looks, but
@@ -438,7 +651,7 @@ export function pairFurniture(A: FurnitureSide, B: FurnitureSide, cached?: LoopS
     }
   }
 
-  return { partner, groups, written, loops };
+  return { partner, groups, written, loops, ...(uncertain.size ? { uncertain } : {}) };
 }
 
 type Level = number | null;
@@ -459,6 +672,7 @@ type Delta = {
 export type IdDeltas = Delta[] | { status: "undecided"; reason: "budget" };
 
 interface Draft {
+  calls?: FurnitureCalls;
   ir: ResolvedPlan | null;
   levels: readonly ResolvedLevel[];
   index?: StatementIndex;
@@ -970,12 +1184,19 @@ function compareLevel(
         )
       )
         return;
-    } else if (edit.parameters) return;
-    const after = order(b);
-    if (!edit.table && order(a).every((x, i) => after[i]?.id === x.id)) return;
+    } else if (edit.parameters) {
+      if (!pairs.uncertain?.size) return;
+    } else {
+      const after = order(b);
+      if (order(a).every((x, i) => after[i]?.id === x.id)) return;
+    }
   }
+  // A parameter edit alone would keep all slots. Refuse only the disputed calls.
+  const disputed = sameSites && edit.parameters ? pairs.uncertain : undefined;
   const free = (here: Inventory, there: Inventory) =>
-    [...here.byId.values()].filter((f) => !f.written || !there.byId.get(f.e.id)?.written);
+    [...here.byId.values()].filter((f) =>
+      disputed ? f.e.kind === "furniture" && disputed.has(f.e) : !f.written || !there.byId.get(f.e.id)?.written,
+    );
   const old = free(a, b),
     available = free(b, a);
   const from = buckets(old, "shape"),
@@ -1193,6 +1414,8 @@ export function idDeltas(a: Draft, b: Draft, primary?: Pairs | null, roofs?: Roo
       const next = inventory(bb, y, b.index);
       old.furniture.plan = a.plan;
       next.furniture.plan = b.plan;
+      old.furniture.calls = a.calls;
+      next.furniture.calls = b.calls;
       const pairs: Pairs | undefined = main ? primary : pairFurniture(old.furniture, next.furniture, loops);
       if (!pairs || "signal" in pairs.loops) return exhausted;
       loops = pairs.loops;
