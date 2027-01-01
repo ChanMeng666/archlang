@@ -768,7 +768,10 @@ test("a download is of the drawing on screen, whatever is half typed", async ({ 
   await gotoEdit(page, await shareHash(SIMPLE_PLAN));
   await waitForPlan(page);
   const asked = page.waitForRequest(LIBRARY);
-  await setEditorSource(page, SIMPLE_PLAN.replace("grid 100", 'grid 100\n  import "lib/'));
+  // Not `setEditorSource`: it waits for the draft, which is saved with the drawing that never comes.
+  await page.locator(".cm-content").click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText(SIMPLE_PLAN.replace("grid 100", 'grid 100\n  import "lib/'));
   await asked;
   expect((await downloadFromShare(page, "dxf")).suggestedFilename()).toBe("floorplan.dxf");
 });
