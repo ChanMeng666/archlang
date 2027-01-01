@@ -246,6 +246,7 @@ suite("every entry of the package hands the reader in", () => {
       "src/resolve-full.ts", // the wrappers every other file imports
       "src/resolve-plan.ts", // resolvePlanWith: declares it
       "src/resolve-unmemoised.ts", // resolveAllUnmemoisedWith: declares it
+      "src/wall-advice.ts", // hands the function on to src/publish-fixes.ts, which gives it the reader
     ]);
     expect(naming(OPTIONAL)).toEqual([
       "src/compile-drawing.ts", // the playground's compile: its caller's reader, or none

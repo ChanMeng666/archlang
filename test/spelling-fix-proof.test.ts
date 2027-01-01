@@ -121,7 +121,7 @@ describe("a fix that would set something for the whole plan is a suggestion", ()
   };
   it("whatever the whole statement is: every setting, `set`, `show route` and `datum level`", () => {
     const named = PLAN_SETTING_KEYWORDS.map((k) => k.split(" ")[0]!);
-    expect(Object.keys(WIDE).sort()).toEqual([...named, "set", "show", "datum"].sort());
+    expect(Object.keys(WIDE).sort()).toEqual([...new Set([...named, "set", "show", "datum"])].sort());
     for (const [word, rest] of Object.entries(WIDE))
       for (const before of [`${DOOR} `, `${DOOR}\n`])
         for (const typo of [`${word}s`, `${word}x`, word[0]! + word.slice(2)]) {
