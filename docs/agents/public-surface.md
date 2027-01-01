@@ -820,6 +820,7 @@ Totals: 821 exports (271 values, 550 types), 484 flagged (63 values).
 | --- | --- | --- |
 | `clearCache` | value | `packages/mcp`, `playground`, `scripts`, `test`, `tools` |
 | `parse` | value | `docs-site`, `packages/archlang-3d`, `packages/mcp`, `playground`, `src/cli`, `test`, `tools` |
+| `windowFloorSide` | value | `packages/archlang-3d`, `test` |
 
 ## `src/input-limit.ts`
 
@@ -1091,12 +1092,6 @@ Totals: 821 exports (271 values, 550 types), 484 flagged (63 values).
 | `NextItem` | type | `src/cli` |
 | `NextTier` | type | none |
 | `nextDiagnostic` | value | `packages/mcp`, `src/cli`, `test` |
-
-## `src/opening-schedule.ts`
-
-| Export | Kind | In-repo consumers |
-| --- | --- | --- |
-| `windowFloorSide` | value | `packages/archlang-3d`, `test` |
 
 ## `src/parser.ts`
 

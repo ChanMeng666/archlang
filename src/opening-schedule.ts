@@ -83,7 +83,8 @@ import { OUTDOOR_LAYERS } from "./elements/outdoor.js";
 import { SILL_PROJECTION } from "./elements/window.js";
 import { type fmtMm, fmtWidthCm } from "./num-format.js";
 import { chargeSteps, MAX_EVAL_STEPS, tryChargeSteps, withStepMeter } from "./expr.js";
-import { RING_READS_PER_STEP } from "./geometry/polygon.js";
+import { pointInRect } from "./geometry/rect.js";
+import { RING_READS_PER_STEP, VERTEX_EPS } from "./geometry/polygon.js";
 import type { SheetText } from "./sheet-text.js";
 import { nameOrId } from "./element-name.js";
 
@@ -158,26 +159,16 @@ export function floorSidesAt(host: WallSegment, at: Point, boxes: readonly RoomB
   return openingSides(
     host,
     at,
-    (p, exact) => boxes.findIndex((b) => onFace(p, b, exact)) + 1,
+    (p, exact) => boxes.findIndex((b) => pointInRect(p.x, p.y, b, VERTEX_EPS) && onFace(p, b, exact)) + 1,
     false,
     undefined,
     beyond,
   );
 }
 
-/**
- * Read the inside of each window on one resolved storey as the drawing does.
- * Positive is the host's normal in traversal order, negative its opposite.
- * A void counts as inside. An unhosted window has no known inside.
- */
-export function windowFloorSide(elements: readonly ResolvedElement[]): (w: RWindow) => 1 | -1 | "both" | null {
-  const boxes = floorBoxes(elements);
-  return (w) => windowSide(w, boxes);
-}
-
-function windowSide(w: RWindow, boxes: readonly RoomBox[]): 1 | -1 | "both" | null {
-  if (!w.host) return null;
-  const { plus, minus } = floorSidesAt(w.host, w.at, boxes);
+/** The floor on either side of a hosted window, in traversal order. */
+export function windowSide(host: WallSegment, at: Point, boxes: readonly RoomBox[]): 1 | -1 | "both" | null {
+  const { plus, minus } = floorSidesAt(host, at, boxes);
   return plus ? (minus ? "both" : 1) : minus ? -1 : null;
 }
 
@@ -383,7 +374,7 @@ function openingObstacle(o: RDoor | RWindow | ROpening, boxes: readonly RoomBox[
       else hi += back;
     }
   } else if (o.kind === "window") {
-    const side = windowSide(o, boxes);
+    const side = windowSide(seg, o.at, boxes);
     if (side && side !== "both") {
       projectsPlus = side === -1;
       reach = h + seg.thickness * SILL_PROJECTION;

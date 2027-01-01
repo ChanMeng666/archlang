@@ -157,17 +157,23 @@ function inRing(p: Pt, ring: readonly Pt[]): boolean {
   });
 }
 
-/**
- * Whether plan point `p` lies in one of the storey's rooms or voids (the core's `floorAt`), its edge
- * included: the probe of a window centred on the line between two rooms falls on that line (RM8.6c).
- */
-function floorAt(level: Level, p: Pt): boolean {
-  return (
-    level.floors.some((f) => inRing(p, f.polygon.outer)) ||
-    level.voids.some(
-      (v) => p[0] >= v.at[0] && p[0] <= v.at[0] + v.size.w && p[1] >= v.at[1] && p[1] <= v.at[1] + v.size.h,
-    )
-  );
+/** Share the floor bounds across the windows of one storey. */
+export function windowSides(level: Level) {
+  let floors: BoxTree<{ box: ReturnType<typeof boxOf>; ring: Pt[] }> | undefined;
+  function floorAt(p: Pt): boolean {
+    if (!floors) {
+      floors = new BoxTree();
+      for (const { polygon } of level.floors) floors.add({ box: boxOf(polygon), ring: polygon.outer });
+    }
+    // BoxTree tests strict overlap. Include the edge tolerance on the integer lattice.
+    const d = EDGE_UM + 1;
+    const [x, y] = p;
+    return (
+      floors.near([x - d, y - d, x + d, y + d]).some(({ ring }) => inRing(p, ring)) ||
+      level.voids.some((v) => x >= v.at[0] && x <= v.at[0] + v.size.w && y >= v.at[1] && y <= v.at[1] + v.size.h)
+    );
+  }
+  return (o: Opening, t: number) => probeInside(o, t, floorAt);
 }
 
 /**
@@ -178,6 +184,10 @@ function floorAt(level: Level, p: Pt): boolean {
  * from the centre. The farther point can clear a chord of a curved room.
  */
 export function insideOf(o: Opening, t: number, level: Level): 1 | -1 | "both" | null {
+  return windowSides(level)(o, t);
+}
+
+function probeInside(o: Opening, t: number, floorAt: (p: Pt) => boolean): 1 | -1 | "both" | null {
   const f = jambFrame(o);
   if (!f) return null;
   if (o.floorSide !== undefined) return o.floorSide === "neither" ? null : o.floorSide;
@@ -188,8 +198,7 @@ export function insideOf(o: Opening, t: number, level: Level): 1 | -1 | "both" |
   const [uc, vc] = toFrame(o, o.centre);
   const [u, v] = Math.abs(vc) < MM ? [mid, 0] : [uc, vc];
   const inside = (side: number) =>
-    (t >= 400 * MM && floorAt(level, f.at(u, v + side * (t / 2 + MM)))) ||
-    floorAt(level, f.at(u, v + side * Math.max(t, 1)));
+    (t >= 400 * MM && floorAt(f.at(u, v + side * (t / 2 + MM)))) || floorAt(f.at(u, v + side * Math.max(t, 1)));
   const plus = inside(1);
   const minus = inside(-1);
   return plus && minus ? "both" : plus ? 1 : minus ? -1 : null;
@@ -728,6 +737,7 @@ export function storeyTrim(
   down: (opening: string) => number = () => 0,
   refused?: () => number,
 ): Map<string, TrimResult> {
+  const sideOf = windowSides(level);
   const site = fixedObstacles(level, furnitureZ, down);
   const out = new Map<string, TrimResult>();
   /** The opening whose part is being built. */
@@ -751,7 +761,7 @@ export function storeyTrim(
     owner = input.o.id;
     const plan =
       input.o.kind === "window"
-        ? planWindow(input, level, cuts, e, prism, result)
+        ? planWindow(input, sideOf, cuts, e, prism, result)
         : planDoor(input, cuts, walls, e, prism, down(input.o.id), result);
     if (plan.kind === "door") doors.push(plan);
     else if (plan.kind === "window") windows.push(plan);
@@ -1142,7 +1152,7 @@ function finishDoor(d: DoorPlan, casings: Obstacles, e: number, prism: Prism): v
 /** Plans a window's reveal, sill and board: the curved and the unsilled cases are built at once. */
 function planWindow(
   input: TrimInput,
-  level: Level,
+  sideOf: ReturnType<typeof windowSides>,
   cuts: BoxTree<Cut>,
   e: number,
   prism: Prism,
@@ -1155,7 +1165,7 @@ function planWindow(
   const tm = t / MM;
   const half = t / 2;
   const ff = Math.min(OPENING_DETAIL.frameHalfDepth * MM, half);
-  const inside = insideOf(o, t, level);
+  const inside = sideOf(o, t);
   ledger.push({
     kind: "window",
     id: o.id,

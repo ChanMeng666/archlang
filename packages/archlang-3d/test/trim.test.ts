@@ -16,6 +16,7 @@ import {
   type MeshNode,
   OPENING_DETAIL,
 } from "../src/index.js";
+import * as extrude from "../src/mesh/extrude.js";
 import { nameOf } from "../src/mesh/types.js";
 import { checkNaming, readGlbNodes, writeGlb } from "../src/node.js";
 import { SlabCuts } from "../src/mesh/slab-cuts.js";
@@ -472,6 +473,30 @@ describe("a window's reveal, sill and board (§2.2)", () => {
       expect(node(m, "L1/window:x:reveal")!.shells).toHaveLength(6);
       expect(node(m, "L1/window:x:sill")).toBeUndefined();
       expect(node(m, "L1/window:x:board")).toBeUndefined();
+    }
+  });
+
+  it("bounds mesh floor reads and includes the polygon edge tolerance", () => {
+    const src = plan(`grid 0 wall id=w exterior thickness 720 { (0,0) (6000,0) }
+      room id=far circle at (3000,6000) radius 1000
+      room id=near at (0,251) size 6000x110
+      window on w at 50% width 800`);
+    const r = adaptPlan(src);
+    if (!r.ok) throw new Error(r.refusal.message);
+    const lv = r.scene.levels[0]!;
+    const o = lv.openings[0]!;
+    const near = lv.floors.find((f) => f.id === "near")!;
+    const calls = vi.spyOn(extrude, "where");
+    try {
+      for (const gap of [0, 2, 3]) {
+        calls.mockClear();
+        const outer = near.polygon.outer.map(([x, y]): [number, number] => [x, y - gap]);
+        const floors = lv.floors.map((f) => (f === near ? { ...f, polygon: { outer } } : f));
+        expect(insideOf(o, 720 * MM, { ...lv, floors })).toBe(gap <= 2 ? 1 : null);
+        expect(calls.mock.calls.map(([, ring]) => ring)).toEqual(gap <= 2 ? [outer] : []);
+      }
+    } finally {
+      calls.mockRestore();
     }
   });
 
