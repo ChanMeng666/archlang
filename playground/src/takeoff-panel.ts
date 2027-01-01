@@ -12,7 +12,7 @@
  */
 import { describeLevel, MAX_WASTE_PCT, type SceneSummary, takeoffCsv, takeoffSummary } from "archlang";
 import { escapeHtml } from "./escape.js";
-import { preparePlan, worldFor } from "./lib-world.js";
+import { withPlan, worldFor } from "./lib-world.js";
 import { OPENING_FAILED } from "./opening-reader.js";
 import { roomName } from "./room-facts.js";
 
@@ -163,31 +163,30 @@ export function mountTakeoff(el: HTMLElement, deps: TakeoffDeps): TakeoffPanel {
   const update = (source: string, level: number | null): void => {
     const job = { source, level };
     last = job;
-    const pending = preparePlan(source);
-    if (!pending) {
-      show(source, level);
-      return;
+    const failed = (err: unknown) => {
+      if (err !== OPENING_FAILED) throw err;
+      if (last === job) output.textContent = OPENING_FAILED.message;
+    };
+    try {
+      const pending = withPlan(source, () => {
+        if (last === job) show(source, level);
+      });
+      if (pending) {
+        csv = null;
+        storey.textContent = "";
+        output.textContent = "Loading plan measurements…";
+        void pending.catch(failed);
+      }
+    } catch (err) {
+      failed(err);
     }
-    csv = null;
-    storey.textContent = "";
-    output.textContent = "Loading plan measurements…";
-    void pending.then(() => {
-      if (last === job) show(source, level);
-    });
   };
 
   function show(source: string, level: number | null) {
     const waste = parseWaste(box.value);
     note.textContent = "error" in waste ? waste.error : noteText;
     note.classList.toggle("to-bad", "error" in waste);
-    let whole: SceneSummary;
-    try {
-      whole = readPlan(source, waste);
-    } catch (err) {
-      if (err !== OPENING_FAILED) throw err;
-      output.textContent = OPENING_FAILED.message;
-      return;
-    }
+    const whole = readPlan(source, waste);
     if (!whole.ok || !whole.quantities) {
       csv = null;
       storey.textContent = "";

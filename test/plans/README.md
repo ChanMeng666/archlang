@@ -5,6 +5,7 @@ evidence, not examples: the language examples live in `examples/`.
 
 | Folder | What it holds |
 |---|---|
+| `haus/` | Surveyed ground floor and doors from #2060, #2608 and #2613, with centreline and window controls |
 | `plan-soundness/repro/` | Minimal reproductions behind the plan-soundness evidence (its own `README.md` lists them) |
 | `plan-soundness/audits/first-contact-plans/` | The six plans (`1-apartment` … `6-clinic`) an agent wrote from the spec, and the run folders next to them that re-measured the same briefs |
 | `archlang-3d/spike/stress/` | Wall-junction stress plans (T, cross, acute angles, slivers, mixed heights) for the 3D package |
@@ -33,4 +34,9 @@ Verified readers (a line of code names `test/plans`): `test/main-entrance.test.t
 `test/garage.test.ts` and `test/helpers/keep-weak-law.ts` read plans or walk folders;
 `packages/archlang-3d/e2e/glb.e2e.ts` reads `archlang-3d/spike/stress/`.
 
-To list every reader, run `rg -l "test/plans" test scripts packages`.
+`test/helpers/haus-plans.ts` reads `haus/` for `test/rooms-by-face.test.ts`,
+`test/room-from-walls-survey.test.ts`, `test/haus-openings.test.ts`,
+`packages/archlang-3d/test/haus-survey.test.ts` and `packages/archlang-3d/test/room-from-walls.test.ts`.
+
+To find plan paths and the tests that import the Haus helper, run
+`rg -l 'test/plans|\.\./plans/haus|helpers/haus-plans' -g '*.ts' test scripts packages`.

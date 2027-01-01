@@ -1248,13 +1248,17 @@ use that centreline. Plan JSON exports it too. Formatting preserves the measured
   face point meet at the intersection of the offset lines. Both faces must be inside
   or both outside. Demolished walls pair separately. A third end, a reversal, a
   collapsed run or another wall that spoils the corner gives `E_WALL_FACE_CORNER`.
-  Straight continuations must keep the material on one side. At a change from 720
-  to 600 mm, the measured face stays flush and the axes step by 60 mm. The usual
-  square caps still extend past the station.
+  Straight continuations must keep the material on one side. When two measured
+  runs change thickness at a shared point, the opposite face steps there too.
+  For example, if a 720 mm wall continues as a 450 mm wall at (5000,0), the
+  thick part ends at x = 5000. The axes remain 135 mm apart. A transverse
+  wall at the joint keeps the usual corner or crossing treatment.
 - A centreline endpoint or the middle of a run never requests a face corner.
   Starting the east face at (7520,1) leaves the top end unpaired. Its cap reaches
   x = 7880, 360 mm beyond the east face. `W_WALL_FACE_OVERRUN` reports the projection
-  and keeps it. Use the same measured point on both walls or give both centrelines.
+  and keeps it. Its hint gives the common vertex (7520,0). Start the east face there.
+  For a placed component the message uses storey coordinates. The hint identifies
+  the component coordinates to edit in its definition.
 
 **Materials** select the hatch pattern: `poche` (default), `concrete`, `brick`,
 `insulation`, `tile`, `none`. An unknown material warns and uses the default.
@@ -1678,6 +1682,8 @@ An opening may be placed by the rooms instead of by a wall
   with a meeting wall's face; `compile()` reads no lint profile. An `open between` boundary
   voided over its whole clear span is no meeting wall, unless the host stops at it with nothing
   carrying on: a jamb there has no wall beside it. A narrower opening leaves a wall that counts.
+  A wall marked `status demolish` counts only when deciding which wall the opening lands on,
+  never as a wall meeting the host or continuing past its end.
 
 ```arch
 plan "Rooms first" {

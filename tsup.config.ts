@@ -66,6 +66,8 @@ export default defineConfig({
     "src/keep-measures-path.ts",
     // Isolate the near-jamb calculation for the playground (RM9.845).
     "src/opening-measure.ts",
+    // Keep the shared roof helpers apart from the lazy reader (EMBED-SLIM6).
+    "src/roof-dormer-tools.ts",
   ],
   format: ["esm"],
   dts: { entry: ["src/index.ts", "src/cli.ts", "src/cli/link.ts", "src/share.ts"] },

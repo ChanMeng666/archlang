@@ -36,6 +36,15 @@ it("matches every byte of the four ordinary walls, varying each survey dimension
   }
 });
 
+it("matches every byte of the centreline pair for two flush runs of equal thickness", () => {
+  twin(
+    haus(`wall id=a exterior thickness 720 face left { (0,0) (5000,0) }
+wall id=b exterior thickness 720 face left { (5000,0) (9000,0) }`),
+    haus(`wall id=a exterior thickness 720 { (0,360) (5000,360) }
+wall id=b exterior thickness 720 { (5000,360) (9000,360) }`),
+  );
+});
+
 const top = "wall id=t exterior thickness 720 face left { (0,0) (7520,0) }";
 const right = "wall id=r exterior thickness 660 face left { (7520,0) (7520,8000) }";
 const pair = top + "\n" + right;
