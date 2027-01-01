@@ -325,6 +325,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: [tools/quantity-review](tools/quantity-review/README.md) also lists the walls
   to check again when the plan did not change, by height, remodel status and category. A renamed or
   split wall is offered as a candidate to confirm, never matched on its own.
+- With a straight partition inside a circular exterior wall, automatic overall dimensions
+  reach the outer faces even with an inner courtyard or two matching semicircular walls.
+  A room inside a curved end no longer cuts the overall span short when another room
+  is rectangular. If the split arcs leave an end uncertain, that overall span is omitted.
+- **Behaviour change.** At a fully open `open between` boundary, `dim clear` and `dim faces`
+  keep the written endpoint and report `W_DIM_NO_WALL` when only a neighbouring wall end
+  is in reach. Even a point in line with that neighbour's face can now warn. For example,
+  `dim clear (0,2950)->(2940,2950)` still reads 2840 mm with a left face at 100 mm,
+  but warns if the partition at 3000 mm starts at y = 3000 mm beyond the open run.
 
 ### Changed
 

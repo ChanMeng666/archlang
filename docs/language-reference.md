@@ -2516,6 +2516,15 @@ an overall span is omitted when an end reaches the curved wall, including either
 face and the 0.5 mm tick tolerance.
 A straight room edge reaching that end takes precedence. A curved partition inside
 a rectangular room leaves both overall spans intact.
+`dims auto overall` and `dims auto all` check each end separately.
+With a straight partition in a circular building, the overall spans reach
+the outside faces even with a courtyard ring inside or a drum drawn as two
+matching semicircles. Radius 3000 mm and wall thickness 200 mm give 6200 mm
+in both directions. If adjoining arcs leave a gap and the end cannot be
+determined, that overall span is omitted. A closed exterior wall can also
+curve out beyond a room edge that has no straight wall there. The overall
+span reaches that outer arc even when another room is rectangular.
+
 The `φ` call-out sits **on** the diameter, through the centre,
 where a room name would otherwise be. Move the *name* with `label "…" at (x,y)`, since the compiler
 never relocates a dimension to make room for a label. A `dim radius` or `dim diameter` you wrote
@@ -3267,8 +3276,9 @@ Each endpoint uses the nearest perpendicular wall in reach that crosses the
 measurement line. At a corner, each end of a wall counts for another half of its
 thickness along the wall. If no such wall crosses the line, a nearby perpendicular
 wall end can still supply the face. A point already on the requested face stays put.
-A boundary fully opened by `open between` supplies no face. An endpoint without
-a wall keeps its written coordinate and raises `W_DIM_NO_WALL`.
+A boundary fully opened by `open between` supplies no face. Across that opening,
+a nearby wall end cannot substitute for a wall that crosses the measurement line.
+An endpoint without a wall keeps its written coordinate and raises `W_DIM_NO_WALL`.
 
 #### Automatic dimension chains
 
