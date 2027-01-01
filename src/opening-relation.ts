@@ -20,7 +20,7 @@
  * through one of its ends: the offset runs from that end into the run) or `axis <label>`
  * (a positioning axis crossing the run). Offsets measure to the centre unless they end
  * in `to jamb`. That form measures to the near edge from the mark or, with `face`,
- * the perpendicular wall face. A door and a cased opening need a position. A window
+ * the perpendicular wall face. A named jamb measures outwards from that cut. A door and a cased opening need a position. A window
  * defaults to `center`. Nothing is chosen: every case with no single answer refuses.
  *
  * **The nib is enforced, never slid.** A relational opening whose jamb comes nearer than
@@ -37,6 +37,7 @@
  * make there. What is not a true corner of two walls refuses (`E_WINDOW_CORNER`).
  */
 
+import { an } from "./article.js";
 import { noteIdUse } from "./id-spans.js";
 import type { AttachPos, OpeningAttach, OpeningBetween, Point, WallsPairRoom } from "./ast.js";
 import { type Diagnostic, plainOf, rootNote, type Span } from "./diagnostics.js";
@@ -129,8 +130,13 @@ export function unsnappedOpeningAt(at: Point): Point | undefined {
   return beforeSnap.get(at);
 }
 
+/** Only the editor registers a throwaway position. The optional measurement
+ * reader fills it during placement. Never attach editor state to a cached AST. */
+export const jambProbes = new WeakMap<AttachPos, { choices?: Set<string> }>();
+
 /** What the placement needs from `ResolveCtx`. */
 export interface RelationCtx {
+  jambs?: import("./ir/groups.js").ResolveGroup["jambs"];
   tape?: ReturnType<typeof import("./opening-measure.js").measureOpening>;
   /** The width clause of the opening being resolved, if recorded by the parser. */
   widthSpan?: Span;
@@ -604,8 +610,10 @@ function pickRun(
   const hints = (): string[] => pickHints(where, runPicks([edgesOf(b.a.id, A), edgesOf(b.b.id, B)], runs), ctx);
   const pair = `"${b.a.id}" and "${b.b.id}"`;
   const pos = b.pos;
-  let why = pos.kind === "default" ? "no position says which" : `\`at ${posText(pos)}\` does not say which`;
-  if (pos.kind === "from" && "datum" in pos.from) {
+  const elide = pos.kind === "from" && pos.jamb?.opening && pos.jamb.span.end - pos.jamb.gapSpan.start > 80;
+  let why =
+    pos.kind === "default" ? "no position says which" : `\`at ${elide ? "…" : posText(pos)}\` does not say which`;
+  if (pos.kind === "from" && !pos.jamb?.opening && "datum" in pos.from) {
     const name = pos.from.datum;
     const edge = readEdge(name, pos.from.span, ctx, what, (d) =>
       d.code === "E_ROOM_NOT_RECTANGLE" ? { ...d, hints: hints() } : d,
@@ -719,10 +727,7 @@ function positionOnRun(
       return undefined;
     case "percent":
       manual(
-        datumDiag(
-          `${what} is placed \`at ${written}\`, which names no datum: along ${runWord === "edge" ? "an" : "a"} ${runWord} ${forms}`,
-          posSpan,
-        ),
+        datumDiag(`${what} is placed \`at ${written}\`, which names no datum: along ${an(runWord)} ${forms}`, posSpan),
         "<mm> from <start or end>",
         "write it in mm from an end of the run",
       );
@@ -779,6 +784,8 @@ function positionOnRun(
       const offset = (end: "r0" | "r1", word: string) => ({ c: fromEnd(run, end, v), anchor: { end, word }, v });
       if ("word" in pos.from) return offset(pos.from.word === "start" ? "r0" : "r1", pos.from.word);
       const { datum, span } = pos.from;
+      // A jamb chooses a direction on a run already selected by the host.
+      if (pos.jamb?.opening) return offset(datum.endsWith(".end") ? "r0" : "r1", datum);
       const edge = readEdge(datum, span, ctx, what);
       if (!edge) return undefined;
       const end = runEndMet(edge, run);
@@ -1197,7 +1204,7 @@ function placeOnRun(
     const alt = wall ? otherEdge(hostWall, pos, placed, relation, width, flushOk, kind, ctx) : undefined;
     ctx.diag({
       severity: "error",
-      message: `${what} needs an exterior wall on \`${where}\`, but the wall there is ${hostWall ? wallPhraseOf(hostWall) : `wall "${host.wallId}"`}, a ${host.category}: the edge is shared with another room`,
+      message: `${what} needs an exterior wall on \`${where}\`, but the wall there is ${hostWall ? wallPhraseOf(hostWall) : `wall "${host.wallId}"`}, ${an(host.category)}: the edge is shared with another room`,
       code: "E_OPENING_NO_SHARED_WALL",
       span,
       hints: [
@@ -1604,7 +1611,7 @@ function placeCorner(
     if (ending.length > 1) return `${ending.length} walls on \`${name}\` end at the corner`;
     const s = ending[0]!;
     const w = wallOfSeg(ctx.walls, s);
-    if (s.category !== "exterior") return `the wall on \`${name}\` there is a ${s.category}`;
+    if (s.category !== "exterior") return `the wall on \`${name}\` there is ${an(s.category)}`;
     return w?.status === "demolish" ? `the wall on \`${name}\` there is marked \`status demolish\`` : s;
   };
   const host = wallOn(bodies, attach.wall, run);
@@ -1786,7 +1793,7 @@ function reportParty(
     }
     return {
       hints: [
-        `${drawn} No position on this edge fits a ${numStr(width)} mm opening clear of the walls that meet it and the openings there: narrow it.`,
+        `${drawn} No position on this edge fits ${an(numStr(width))} mm opening clear of the walls that meet it and the openings there: narrow it.`,
         ...rest,
       ],
     };
@@ -1930,7 +1937,7 @@ function edgeHints(
     fits.push(
       doubled
         ? ONE_WALL_HINT
-        : `No position along the ${runWord} \`${where}\` names fits a ${numStr(width)} mm opening with its nibs in an exterior wall: narrow it, or move a wall that meets the ${runWord}.`,
+        : `No position along the ${runWord} \`${where}\` names fits ${an(numStr(width))} mm opening with its nibs in an exterior wall: narrow it, or move a wall that meets the ${runWord}.`,
     );
   }
   return { hints: fits, moves };

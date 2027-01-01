@@ -45,6 +45,10 @@ export interface Binding {
   exprs: Set<Expr>;
   /** The values it held, in order. */
   values: Value[];
+  /** When it took each value after the first; absent when it held one. */
+  later?: number[];
+  /** Of a `for`: which turn this is, from 0. */
+  turn?: number;
   /** The variables those expressions read, once for each time they were not the last ones
    *  ({@link readsOfBinding}): plain lists, since a loop of thousands of turns keeps one a turn. */
   sources: Array<readonly Binding[]>;
@@ -230,6 +234,7 @@ export class ScopeTrace {
     from: ScopeLike,
     file: string | undefined,
     alias: string | undefined,
+    turn?: number,
   ): void {
     if (this.exhausted) return;
     const seq = this.seq++;
@@ -245,9 +250,12 @@ export class ScopeTrace {
       const placed = stmt.kind === "place";
       // One unit for the import-specific list entry the comparison will index this binding under.
       if (alias !== undefined && !this.spend(1)) return;
-      b = { name, placed, stmt, file, alias, exprs: new Set(), values: [], sources: [], seq };
+      b = { name, placed, stmt, file, alias, exprs: new Set(), values: [], sources: [], seq, turn };
       vars.set(name, b);
       this.open.bindings.push(b);
+    } else {
+      b.later ??= [];
+      b.later.push(seq);
     }
     b.values.push(value);
     if (expr) b.exprs.add(expr);
@@ -280,20 +288,16 @@ export class ScopeTrace {
     return this.calls !== undefined;
   }
 
-  private readonly lists = new Map<Expr, boolean>();
-  /** Is it a list whose items are all numbers, words or names? Read once for each list. */
-  private writtenOut(e: Expr | undefined): boolean {
-    if (e?.t !== "arr") return false;
-    let known = this.lists.get(e);
-    if (known === undefined) {
-      chargeSteps(e.items.length);
-      known = e.items.every((x) => {
-        const { t } = x.t === "unary" ? x.e : x;
-        return t === "num" || t === "str" || t === "bool" || t === "ref";
-      });
-      this.lists.set(e, known);
+  /** The list written out that a loop runs over, here or behind names and parameters that only pass it on. */
+  private writtenOut(loop: Binding): Extract<Expr, { t: "arr" }> | undefined {
+    for (let b: Binding | undefined = loop; b; ) {
+      chargeSteps(1);
+      const e: Expr | undefined = b === loop && loop.stmt.kind === "for" ? loop.stmt.iter : onlyExpr(b);
+      if (e?.t === "arr") return e;
+      const read: readonly Binding[] | undefined = b.sources[0];
+      b = e?.t === "ref" && b.sources.length === 1 && read?.length === 1 && !read[0]!.later ? read[0] : undefined;
     }
-    return known;
+    return undefined;
   }
 
   /** Membership alone still distinguishes ordinary pieces when call comparison stops. */
@@ -327,8 +331,15 @@ export class ScopeTrace {
           const ref = source?.values.length === 1 && source.values[0] === item ? source.name : undefined;
           const list = first.stmt.iter.t === "ref" && read?.length === 1 ? read[0] : first;
           // Each turn of a list written out is known by what is written there, and a turn of a range by its count.
-          const counted = !this.writtenOut(list === first ? first.stmt.iter : onlyExpr(list));
-          yield { name: first.name, item, ref, list: list?.values.length === 1 ? list.stmt : undefined, counted };
+          const written = this.writtenOut(first);
+          yield {
+            name: first.name,
+            item,
+            ref,
+            list: list?.values.length === 1 ? list.stmt : undefined,
+            counted: !written,
+            entry: written?.items[first.turn!],
+          };
         }
         s = s.parent;
       }

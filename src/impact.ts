@@ -166,6 +166,7 @@ import {
   definitionsOf,
   type StoreyBindings,
 } from "./impact-bindings.js";
+import { modulesOf } from "./import.js";
 import { BUILTIN_REGISTRY, createRegistry } from "./registry.js";
 import { resolveAllUnmemoised, resolvePlan } from "./resolve-full.js";
 import { type TracedStorey, traceScopes } from "./scope-trace.js";
@@ -776,6 +777,12 @@ function emptyIndexes(): Omit<
   };
 }
 
+/** Did both plans import the same texts, in the order they were loaded? Wherever each was read from. */
+function sameModules(a: PlanNode, b: PlanNode): boolean {
+  const [x, y] = [a, b].map((plan) => [...(modulesOf.get(plan)?.values() ?? [])].map((m) => m?.src));
+  return x!.length === y!.length && x!.every((src, i) => src === y![i]);
+}
+
 /** Is one text the other with one number or name written differently? One walk from each end. */
 function oneWordDiffers(a: string, b: string): boolean {
   const short = Math.min(a.length, b.length);
@@ -798,9 +805,7 @@ function bindingsOf(
   const b = a && traceSide(after.source, after.side, defs[1]!, after.opts);
   if (!a || !b) return undefined;
   // The modules the plans import are part of what changed, unless both read the same ones.
-  const sameModules =
-    before.opts.world === after.opts.world || before.side.plan!.imports.length + after.side.plan!.imports.length === 0;
-  const oneWord = sameModules && oneWordDiffers(before.source, after.source);
+  const oneWord = sameModules(before.side.plan!, after.side.plan!) && oneWordDiffers(before.source, after.source);
   furnitureCalls(before.side, after.side, a, b, { numbersOnly, oneWord });
   return new BindingChanges(a, b);
 }

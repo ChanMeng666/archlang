@@ -3,6 +3,9 @@
  * `cannot determine` for what they do not. Every form runs in both directions, with a look-alike
  * that stays undecided.
  */
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
 import { scaleSource } from "../src/cli/transform.js";
 import { diffReport } from "../src/diff-report.js";
@@ -291,6 +294,139 @@ suite("RM9.897: a name from outside the loop, which also lost a turn", () => {
       ...undecided(1, 2),
       unsure(3, "removed"),
     ]);
+  });
+
+  // `far` in one draft is what `near` was in the other, and the loop lost a turn.
+  it.each<[string, (far: boolean, n: number) => string]>([
+    ["a switch", (f, n) => `let far = ${f}\nfor i in 0..${n} { wing(i*3000 + if far {3500} else {300}) }`],
+    [
+      "a switch behind a function",
+      (f, n) => `let far = ${f}\nlet pos(i) = i*3000 + if far {3500} else {300}\nfor i in 0..${n} { wing(pos(i)) }`,
+    ],
+    [
+      "a word",
+      (f, n) =>
+        `let side = "${f ? "far" : "near"}"\nfor i in 0..${n} { wing(i*3000 + if side == "far" {3500} else {300}) }`,
+    ],
+    [
+      "the length of a list",
+      (f, n) => `let L = [${f ? "1,2,3" : "1,2"}]\nfor i in 0..${n} { wing(i*3000 + len(L)*3200 - 6100) }`,
+    ],
+    [
+      "a name assigned again",
+      (f, n) => `let far = ${f}\nlet W = 300\nif far { W = W + 3200 }\nfor i in 0..${n} { wing(i*3000+W) }`,
+    ],
+    [
+      "a name a loop added to",
+      (f, n) => `let K = ${f ? 35 : 3}\nlet W = 0\nfor k in 0..K { W = W + 100 }\nfor i in 0..${n} { wing(i*3000+W) }`,
+    ],
+    [
+      "a name read before it was assigned again",
+      (f, n) => `let W = ${f ? 3500 : 300}\nlet pos(i) = i*3000 + W\nW = 0\nfor i in 0..${n} { wing(pos(i)) }`,
+    ],
+    [
+      "one function or another",
+      (f, n) =>
+        `let far = ${f}\nlet a(i) = i*3000+300\nlet b(i) = i*3000+3500\nlet pos = a\nif far { pos = b }\nfor i in 0..${n} { wing(pos(i)) }`,
+    ],
+    [
+      "a name of the turn a loop added to",
+      (f, n) => `let K = ${f ? 35 : 3}\nfor i in 0..${n} { let d = 0\nfor k in 0..K { d = d + 100 }\nwing(i*3000+d) }`,
+    ],
+    [
+      "the item of a loop inside",
+      (f, n) => `let W = ${f ? 3500 : 300}\nfor i in 0..${n} { for w in [W] { wing(i*3000+w) } }`,
+    ],
+  ])("does not follow the turns when the offset hangs on %s, both ways", (_how, body) => {
+    const src = (far: boolean, n: number) => plan(body(far, n));
+    expect(beds(src(false, 3), src(true, 2))).toEqual([...undecided(1, 2), unsure(3, "removed")]);
+    expect(beds(src(true, 2), src(false, 3))).toEqual([...undecided(1, 2), unsure(3)]);
+    expect(beds(src(false, 3), src(true, 3))).toEqual(moved(3200, 1, 2, 3)("right"));
+    expect(beds(src(true, 3), src(false, 3))).toEqual(moved(3200, 1, 2, 3)("left"));
+    expect(beds(src(false, 3), src(false, 2))).toEqual(["bed_3 removed"]);
+    expect(beds(src(false, 2), src(false, 3))).toEqual(["bed_3 added"]);
+  });
+
+  it("still follows a position the turns add up, when only their number changed", () => {
+    const sum = (d: number, n: number) => plan(`let x = 0\nfor i in 0..${n} { wing(x)\nx = x + ${d} }`);
+    expect(beds(sum(3000, 3), sum(3000, 2))).toEqual(["bed_3 removed"]);
+    expect(beds(sum(3000, 2), sum(3000, 3))).toEqual(["bed_3 added"]);
+  });
+
+  suite("one word changed, and the imported file read the same", () => {
+    const module = (pitch = "") =>
+      `plan "B" {\n component wing(x) { furniture bed at (x${pitch},0) size 1500x2000 }\n}`;
+    const main = (n: number) =>
+      `plan "P" {\n units mm\n import "b.arch": wing\n let N = ${n}\n let P = 12000 / N\n for i in 0..N { wing(i*P) }\n}`;
+    const followed = ["bed_2 moved 1000 mm left", "bed_3 moved 2000 mm left", "bed_4 added"];
+    const other = [...undecided(1, 2, 3), unsure(4)];
+    const rows = (changed: readonly { name: string; detail: string }[]) => changed.map((c) => `${c.name} ${c.detail}`);
+    const world = (text: string) => makeVirtualWorld({ "b.arch": text });
+
+    it("by impact(), with one World or two", () => {
+      const of = (opts: object) => rows(impact(main(3), main(4), opts).changed);
+      expect(of({ world: world(module()) })).toEqual(followed);
+      expect(of({ beforeWorld: world(module()), world: world(module()) })).toEqual(followed);
+      expect(of({ beforeWorld: world(module()), world: world(module("+500")) })).toEqual(other);
+    });
+
+    it("by diffReport()", () => {
+      const of = (opts: object) => rows(diffReport(main(3), main(4), opts).furniture.changed);
+      expect(of({ world: world(module()) })).toEqual(followed);
+      expect(of({ beforeWorld: world(module()), world: world(module()) })).toEqual(followed);
+      expect(of({ beforeWorld: world(module()), world: world(module("+500")) })).toEqual(other);
+    });
+
+    it("by `impact --against` and `diff`, each file with the module beside it", async () => {
+      const cwd = mkdtempSync(join(tmpdir(), "archlang-one-word-"));
+      try {
+        for (const [dir, n, text] of [
+          ["old", 3, module()],
+          ["new", 4, module()],
+          ["moved", 4, module("+500")],
+        ] as const) {
+          mkdirSync(join(cwd, dir));
+          writeFileSync(join(cwd, dir, "b.arch"), text);
+          writeFileSync(join(cwd, dir, "main.arch"), main(n));
+        }
+        const run = async (...args: string[]) => JSON.parse((await runArch([...args, "--json"], { cwd })).stdout);
+        for (const [dir, expected] of [
+          ["new", followed],
+          ["moved", other],
+        ] as const) {
+          const [a, b] = ["old/main.arch", `${dir}/main.arch`];
+          expect(rows((await run("impact", b, "--against", a)).changed)).toEqual(expected);
+          expect(rows((await run("diff", a, b)).furniture.changed)).toEqual(expected);
+        }
+      } finally {
+        rmSync(cwd, { recursive: true, force: true });
+      }
+    });
+  });
+
+  it("knows the turns of a list written out behind a name or a parameter, or with sums in it", () => {
+    const followed = [...moved(200, 1, 2)("right"), "bed_3 removed"];
+    const row = `${wing}\ncomponent row(xs, w) { for x in xs { wing(x+w) } }`;
+    const forms: ((w: number, last: boolean) => string)[] = [
+      (w, l) => plan(`let W = ${w}\nlet XS = [0,3000${l ? ",6000" : ""}]\nlet YS = XS\nfor x in YS { wing(x+W) }`),
+      (w, l) => plan(`let W = ${w}\nlet XS = [0,3000${l ? ",6000" : ""}]\nrow(XS, W)`, row),
+      (w, l) => plan(`let W = ${w}\nlet B = 6000\nfor x in [0,B/2${l ? ",B" : ""}] { wing(x+W) }`),
+      (w, l) => plan(`let W = ${w}\nlet B = 6000\nlet XS = [0,B/2${l ? ",B*1" : ""}]\nfor x in XS { wing(x+W) }`),
+    ];
+    for (const src of forms) {
+      expect(beds(src(300, true), src(500, false))).toEqual(followed);
+      expect(beds(src(500, false), src(300, true))).toEqual([...moved(200, 1, 2)("left"), "bed_3 added"]);
+    }
+    // Written in the call itself, the list makes it another call.
+    const inCall = (w: number, xs: string) => plan(`let W = ${w}\nrow([${xs}], W)`, row);
+    expect(beds(inCall(300, "0,3000,6000"), inCall(500, "0,3000"))).toEqual([...undecided(1, 2), unsure(3, "removed")]);
+    // Two entries that give one number in turn are two entries.
+    for (const item of ["A*1,B*1", "A,B"]) {
+      const list = (w: number, a: number, b: number, xs: string) =>
+        plan(`let W = ${w}\nlet A = ${a}\nlet B = ${b}\nlet XS = [${xs}]\nfor x in XS { wing(x+W) }`);
+      const only = item.split(",")[1]!;
+      expect(beds(list(300, 3000, 6000, item), list(500, 0, 3000, only)).join()).not.toContain("moved 200");
+    }
   });
 
   it("still follows what does not hang on the turn", () => {

@@ -111,6 +111,53 @@ suite("wet-room wall sections", () => {
     }
   });
 
+  it("matches independent sections of unjoined wall rectangles in both directions", () => {
+    const a = { x: left, y: 0 };
+    const b = { x: right, y: 0 };
+    for (const degrees of [0.00001, 0.1, 24, 45, 89.999, 90, 120, 179.99999]) {
+      const angle = (degrees * Math.PI) / 180;
+      const dx = Math.cos(angle);
+      const dy = Math.sin(angle);
+      const at = (t: number, side: number) => ({ x: t * dx - side * dy + 0.25, y: t * dy + side * dx });
+      for (const length of [1, 30, 700, 1000000]) {
+        const body = [at(-length, 120), at(50, 120), at(50, -120), at(-length, -120)];
+        const expected = right - left - openLength(0, [body]);
+        const p = at(-length, 0);
+        const q = at(50, 0);
+        for (const wall of [
+          { a: p, b: q, thickness: 240 },
+          { a: q, b: p, thickness: 240 },
+        ]) {
+          expect(mergedLength(edgeWallCover(a, b, [wall], 200, "axis"))).toBeCloseTo(expected, 6);
+          expect(mergedLength(edgeWallCover(b, a, [wall], 200))).toBeCloseTo(expected, 6);
+        }
+      }
+    }
+  });
+
+  it("distinguishes a crossing from a wall along a boundary or on its centreline", () => {
+    const a = { x: 3000, y: 1500 };
+    const b = { x: 5000, y: 1500 };
+    const run = [{ a: { x: 4000, y: 0 }, b: { x: 4000, y: 3000 }, thickness: 100 }];
+    expect(edgeWallCover(a, b, run, 200)).toEqual([[950, 1050]]);
+    expect(edgeWallCover(a, b, run, 0, { halfGap: 0, slack: 50 })).toEqual([]);
+    expect(edgeWallCover(a, b, run, 0, "centreline")).toEqual([]);
+    expect(edgeWallCover(a, a, run, 200)).toEqual([]);
+    expect(edgeWallCover(a, b, [], 200)).toEqual([]);
+    const src = `plan "Opening" {
+      room id=a at (0,0) size 4000x3000 uses bath
+      room id=b at (4000,0) size 3000x3000
+      walls from rooms exterior 200 partition 100 { open between a and b }
+    }`;
+    expect(compile(src).errors).toEqual([]);
+    const { ir, levels } = resolvePlan(src);
+    const storey = lintStoreys(ir!, levels, DEFAULT_RULESET.tolMm)[0]!;
+    const ctx = buildLintContext(storey.ir, DEFAULT_RULESET, [perRoomRules], storey.building);
+    expect(ctx.wallSegs.filter((s) => s.openRun)).toHaveLength(1);
+    expect(edgeWallCover(a, b, ctx.wallSegs, 200)).toEqual([]);
+    expect(lint(src).filter((d) => d.code === "W_ROOM_NOT_ENCLOSED")).toEqual([]);
+  });
+
   it("clips the straight face at its intersection with an adjoining curved face in either direction", () => {
     const p = { x: 0, y: 0 };
     const q = { x: -3000, y: 3000 };
