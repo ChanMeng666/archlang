@@ -1,0 +1,15 @@
+plan "Module" {
+  units mm
+  wall id=s exterior thickness 240 { (0,0) (5000,0) arc (5000,4000) radius 2200 (0,4000) close }
+  room id=a at (0,0) size 4800x4000
+  room id=b at (3000,500) size 1500x1500
+  window id=w on s at 1500 width 1100 sill 700 head 1900
+  window id=w2 on s at 14600 width 700
+  door id=d glazed_sliding on s at 11800 width 1400 slide left open 0.6
+  door id=e on s at 3200 width 800 swing in hinge near start
+  stair id=st at (200,600) size 900x2600 dir up
+  outdoor id=o deck at (0,4300) size 2000x1000 steps down bottom risers 3 going 280 drop 450
+  fence id=f panel { (-800,-500) (-800,4500) }
+  column id=k at (2200,2200) size 250x400
+  furniture sofa_l id=x at (2400,2700) size 2200x1200
+}

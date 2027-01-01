@@ -15,7 +15,19 @@ export function compare(r, { skin = 4, seed = 54, many = 250, net = false } = {}
     const top = l.nodes.filter((n) => n.kind === "wall").reduce((m, n) => Math.max(m, n.box[5]), 0) - z;
     // 1. the wall layer of the drawing against the vertical solids of the walls
     const paths = wallRings(l.svg);
-    const ghosts = l.nodes.some((n) => n.kind === "wall" && n.part === "demolish");
+    const gone = wallRings(l.svg, true), ghostShells = l.nodes.filter((n) => n.kind === "wall" && n.part === "demolish").flatMap((n) => n.shells);
+    const ghosts = ghostShells.length > 0;
+    if (gone.length || ghosts) {
+      const b = boxOf(l.ir.walls.flatMap((w) => w.points.map((p) => [p.x, p.y, 0]))), bad = new Map();
+      for (let i = 0; i < 500; i++) {
+        const p = [b[0] - 300 + rnd() * (b[3] - b[0] + 600), b[1] - 300 + rnd() * (b[4] - b[1] + 600), 0];
+        if (edgeDistance(p, gone) < 3 || edgeDistance(p, paths) < 3 || inPaths(p, paths)) continue;
+        stat.ghost = (stat.ghost ?? 0) + 1;
+        const a = inPaths(p, gone), g = ray(ghostShells, 2, p).length > 0;
+        if (a !== g) { const k = a ? "demolished wall missing in 3D" : "3D demolished wall where the plan draws none"; const e = bad.get(k); e ? e.n++ : bad.set(k, { n: 1, p }); }
+      }
+      for (const [k, e] of bad) add(`${k} (${e.n} points)`, e.p, 1, 0);
+    }
     const ops = walls.flatMap((w) => (w.openings ?? []).map((o) => ({ ...o, w })));
     // describe() leaves sill and head out of a plan that writes no height: the documented defaults stand then
     // (docs-site/3d.md: storey 3000, door and window head 2100, window sill 900; a cased opening is as high as its wall).
@@ -34,7 +46,7 @@ export function compare(r, { skin = 4, seed = 54, many = 250, net = false } = {}
     if (walls.length) for (let i = 0; i < many; i++) pts.push([box[0] - 400 + rnd() * (box[3] - box[0] + 800), box[1] - 400 + rnd() * (box[4] - box[1] + 800)]);
     const seen = new Map();
     const say = (what, p, plan, model) => { const k = what; const e = seen.get(k); e ? e.count++ : seen.set(k, { count: 1, p, plan, model }); };
-    if (!ghosts) for (const raw of pts) {
+    for (const raw of pts) {
       const p = [raw[0] + 0.0137, raw[1] + 0.0171];
       if (edgeDistance(p, paths) < skin - 1) continue;
       stat.points++;

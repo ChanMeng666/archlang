@@ -1,0 +1,7 @@
+plan "Dining table" {
+  units mm
+  wall id=s exterior thickness 200 { (0,0) (8000,0) (8000,4000) (0,4000) close }
+  room id=a at (0,0) size 8000x4000
+  furniture dining_table id=dining at (1000,1200) size 2000x1400
+  furniture meeting_table id=meeting at (5000,1200) size 2000x1400
+}

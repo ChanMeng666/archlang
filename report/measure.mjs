@@ -106,8 +106,8 @@ function sense(h) { // the winding seen from above of the highest horizontal-ish
 // ---- the drawing ----
 const nums = (s) => (s.match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/g) ?? []).map(Number);
 /** Filled rings of the wall layer: solid wall on the page, arcs flattened here to 0.2 mm. */
-export function wallRings(svg) {
-  const g = layer(svg, "A-WALL");
+export function wallRings(svg, demolished = false) {
+  const g = layer(svg, "A-WALL").replace(/<path [^>]*>/g, (m) => (/stroke-dasharray/.test(m) === demolished ? m : ""));
   const paths = [];
   const all = [...g.matchAll(/<path d="([^"]*)"[^>]*?fill="([^"]*)"[^>]*>/g)];
   // The outline carries true arcs; the hatch under it is a coarser chord ring.

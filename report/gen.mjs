@@ -144,8 +144,8 @@ export function plan(seed) {
     o.push(`wall id=p partition thickness 100 { (0,${int(8, b / 100) * 100}) (${a},${int(8, b / 100) * 100}) }`);
   } else if (kind === "remodel") {
     const m = int(15, W / 100 - 15) * 100;
-    o.push(`wall id=s exterior thickness ${T()} { ${box(0, 0, W, D)} close }`, `room id=a at (0,0) size ${W}x${D}`, `wall id=x partition thickness ${T()} status demolish { (${m},0) (${m},${D}) }`, `wall id=y partition thickness ${P()} status new { (0,${int(10, D / 100 - 10) * 100}) (${W},${int(10, D / 100 - 10) * 100}) }`);
-    door("d1", "y", int(6, W / 100 - 6) * 100, 800); win("w1", "s", int(6, W / 100 - 6) * 100, 800);
+    o.push(`wall id=s exterior thickness ${T()} { ${box(0, 0, W, D)} close }`, `room id=a at (0,0) size ${W}x${D}`, `wall id=x partition thickness ${T()} status demolish { (${m},0) ${yes(0.3) ? "arc " : ""}(${m},${D}) }`.replace(/arc (\(\S+\))/, `arc $1 radius ${D}`), `wall id=y partition thickness ${P()} status new { (0,${int(10, D / 100 - 10) * 100}) (${W},${int(10, D / 100 - 10) * 100}) }`);
+    if (yes(0.5)) door("dx", "x", 1500, 800); door("d1", "y", int(6, W / 100 - 6) * 100, 800); win("w1", "s", int(6, W / 100 - 6) * 100, 800);
   }
   if (kind === "arcmix") {
     o.push(`room id=a at (0,0) size 4000x3000`);
@@ -161,12 +161,12 @@ export function plan(seed) {
       if (yes(0.75)) [x, y] = [nx, ny];
     }
   } else if (kind === "nested") {
-    const q = int(8, D / 100 - 20) * 100, u = int(8, 16) * 100;
-    o.push(`wall id=s exterior thickness ${T()} { ${box(0, 0, W, D)} close }`, `wall id=i ${of(["partition", "exterior"])} thickness ${P()} { ${box(u, q, W - u, q + 1200)} close }`);
-    o.push("room id=a from walls at (200,200)", `room id=b from walls at (${u + 600},${q + 600})`);
+    const m = int(20, W / 100 - 20) * 100, h = int(12, D / 100 - 12) * 100;
+    o.push(`wall id=s exterior thickness ${T()} { ${box(0, 0, W, D)} close }`, `wall id=i partition thickness ${P()} { (${m},0) (${m},${h})${yes(0.5) ? ` arc (${W},${h}) radius ${Math.ceil((W - m) / 2) + of([200, 900])}` : ` (${W},${h})`} }`);
+    o.push("room id=a from walls at (400,400)", `room id=b from walls at (${W - 400},400)`);
     door("d1", "i", 900, 800); door("d2", "s", 900, 800);
-    if (yes(0.5)) o.push(`room id=c circle at (${W + 3000},1500) radius ${int(10, 20) * 100}`);
-    if (yes(0.5)) o.push(`void id=v at (${u + 300},${q + 200}) size 800x700`);
+    if (yes(0.5)) o.push(`room id=c circle at (${W + 4000},1500) radius ${int(10, 20) * 100}`);
+    if (yes(0.5)) o.push("void id=v at (300,300) size 800x700");
   }
   if (kind === "flights") {
     const w = of([800, 900, 1000, 1200]), rs = () => (yes(0.5) ? ` risers ${int(2, 9)}` : ""), L = () => int(6, 24) * 100, rail = of(["", "", " rail none", " rail all"]);
