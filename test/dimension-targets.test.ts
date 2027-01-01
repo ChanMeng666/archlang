@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { compile } from "../src/index.js";
+import { SHEET_INLINE_ROWS } from "./tables/sheet-text-plans.js";
 
 function drawing(body: string, layer = "dims") {
   const out = compile(`plan "Targets" {\n${body}\n}`);
@@ -213,4 +214,73 @@ it("draws the reference's outside axes without a span, schedules only doors and 
   ]);
   expect(drawing(`dims auto walls\n${arc("")}`)).toEqual({ figures: [], warnings: [] });
   expect(drawing("dims auto walls\nroom circle at (0,0) radius 3000").figures).toEqual([]);
+});
+
+const drumWall = "wall exterior thickness 200 { (0,3000) arc (6000,3000) radius 3000 cw arc (0,3000) radius 3000 cw }";
+const divider = "wall partition thickness 100 { (3000,0) (3000,6000) }";
+
+it("measures both outer diameters when a straight partition enables overall chains", () => {
+  for (const frame of ["", "rotate 90", "mirror x", "rotate 270 mirror y"]) {
+    const dims = (body: string) =>
+      drawing(`dims auto overall
+      component rotunda() { ${body} }
+      place rotunda() as r at (8000.25,9000.5) ${frame}`).figures.sort();
+    expect(dims(drumWall)).toEqual(["R3000"]);
+    for (const wall of [drumWall, drumWall.replaceAll(" cw", " ccw")]) {
+      expect(dims(`${wall} ${divider}`)).toEqual(["6200", "6200", "R3000"]);
+      expect(dims(`${divider} ${wall.replace("200", "151.5")} room circle at (3000,3000) radius 3000`)).toEqual([
+        "6151.5",
+        "6151.5",
+        "R3000",
+        "φ6000",
+      ]);
+    }
+  }
+});
+
+it("takes a round room's surrounding facade to the arc face across the full chord", () => {
+  const row = SHEET_INLINE_ROWS.find((r) => r.name === "inline:curve-call-outs")!;
+  const out = compile(row.src);
+  expect(out.diagnostics).toEqual([]);
+  // The centre is left of the chord by the leg of a right triangle with hypotenuse 1500.5.
+  const width = 6000 - Math.sqrt(1500.5 ** 2 - 1500 ** 2) + 1600.5 + 100;
+  expect(width.toFixed(2)).toBe("7661.77");
+  expect(
+    out.scene!.nodes.flatMap(({ layer, prim }) => (layer === "dims" && prim.t === "text" ? [prim.value] : [])),
+  ).toEqual(["7661.77", "3200", "R1500.5", "φ1501", "200"]);
+  for (const frame of ["", "rotate 90", "mirror x", "rotate 270 mirror y"]) {
+    for (const run of [
+      "(0,0) (6000,0) arc (6000,3000) radius 1500 cw (0,3000)",
+      "(0,0) (0,3000) (6000,3000) arc (6000,0) radius 1500 ccw",
+    ]) {
+      const body = `wall exterior thickness 200 { ${run} close } room circle at (2500,1300) radius 800 label "厅"`;
+      expect(
+        drawing(`dims auto overall
+        component bay() { ${body} }
+        place bay() as b at (0,0) ${frame}`).figures.sort(),
+      ).toEqual(["3200", "7700", "R1500", "φ1600"]);
+    }
+  }
+});
+
+it("does not borrow a neighbour's cap or nearby end on a wholly open run", () => {
+  const rooms = `room id=a at (0,0) size 3000x3000
+    room id=b right-of a size 3000x3000
+    room id=c at (0,3000) size 3000x3000
+    room id=d right-of c size 3000x3000
+    walls from rooms exterior 200 partition 120 { open between a and b }`;
+  for (const frame of ["", "rotate 90", "mirror x", "rotate 270 mirror y"]) {
+    for (const y of [2820, 2940, 2950, 2999.75, 3100]) {
+      const left = `(0,${y})`;
+      const right = `(3000,${y})`;
+      for (const span of [`${left}->${right}`, `${right}->${left}`]) {
+        const source = (mode: string) => `component flat() { ${rooms} dim ${mode} ${span} }
+          place flat() as u at (0,0) ${frame}`;
+        expect(drawing(source("clear"))).toEqual(
+          y < 3000 ? { figures: ["2900"], warnings: ["W_DIM_NO_WALL"] } : { figures: ["2840"], warnings: [] },
+        );
+        expect(drawing(source(""))).toEqual({ figures: ["3000"], warnings: [] });
+      }
+    }
+  }
 });
