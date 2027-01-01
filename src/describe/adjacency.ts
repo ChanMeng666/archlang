@@ -24,7 +24,7 @@ import { drawStorey, type PlanSteps, type StepStop } from "../lint/plan-steps.js
 import { RING_READS_PER_STEP } from "../geometry/polygon.js";
 
 /**
- * Edge pairs of a ring adjacency test (`ringsAdjacent`, a `collinearOverlapLength` each) one
+ * Edge pairs of a ring adjacency test (one or more ring segments per exact edge) one
  * evaluation step pays for, against the 140 ns a step is calibrated to (`RING_READS_PER_STEP`,
  * `src/geometry/polygon.ts`). It charges round rooms above that rate, never below: 60 and 95
  * overlapping circles measured 49 and 92 ns a step. A count.
@@ -44,7 +44,7 @@ export const ADJACENCY_RECT_PAIR_READS = 1;
  *  comparisons a merge sort's bound allows (a comparison is one subtraction). */
 const sortReads = (c: number): number => (c > 1 ? Math.ceil((c * Math.ceil(Math.log2(c))) / 2) : 0);
 
-/** The edges of the ring `roomsAdjacent` reads for a room. */
+/** The charged ring size also covers the exact edges of a curved room. */
 const ringLength = (b: RoomBox): number => (b.poly ? b.poly.length : 4);
 
 /** Charge `reads` cheap reads and `edgePairs` ring edge pairs, before the work they pay for. */
@@ -120,7 +120,7 @@ export interface Adjacency {
  * other, so each rectangle asks four sorted key lists for the keys within `tol` of its own,
  * widened by far more than the rounding of `|a − b| <= tol`. A pair with a polygon (or
  * circle) side touches only along a shared run of edges, so their ring bounds, widened by
- * `tol` and far more than the slope and rounding allowance of `ringsAdjacent`, intersect.
+ * `tol` and far more than the slope and rounding allowance of `roomsAdjacent`, intersect.
  * 5,000 coincident rectangles share no edge, so they ask for no pair at all.
  *
  * A non-finite or negative `tol`, or a non-finite coordinate, takes the definition.
@@ -146,8 +146,7 @@ function adjacencyRows(
   const boxes = roomEls.map((r) => roomRects.get(r.id)!);
   const ids = roomEls.map((r) => r.id);
   const n = boxes.length;
-  // Bounds of what `roomsAdjacent` reads: the ring of a polygon room, the four corners
-  // (`rectRing`) of a rectangle.
+  // Curved rooms carry the exact extent of their arcs. Keep the vertex bounds for straight polygons.
   const minX = new Float64Array(n);
   const minY = new Float64Array(n);
   const maxX = new Float64Array(n);
@@ -156,7 +155,7 @@ function adjacencyRows(
   let reach = 0;
   for (let i = 0; i < n && finite; i++) {
     const b = boxes[i]!;
-    const pts = b.poly ?? [
+    const pts = (!b.edges && b.poly) || [
       { x: b.x, y: b.y },
       { x: b.x + b.w, y: b.y + b.h },
     ];
@@ -183,7 +182,7 @@ function adjacencyRows(
     return;
   }
 
-  // A ring pair's margin: `tol`, plus `ringsAdjacent`'s parallel allowance (|sin| ≤ 1e-9
+  // A ring pair's margin: `tol`, plus `roomsAdjacent`'s parallel allowance (|sin| ≤ 1e-9
   // over an edge no longer than `reach`) and its rounding, each covered a thousandfold.
   const ringMargin = tol + 1e-6 * reach + 1e-6;
   const near = (i: number, j: number): boolean =>

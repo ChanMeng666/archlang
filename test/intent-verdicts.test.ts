@@ -8,6 +8,7 @@ import {
   describe,
   feedbackForResult,
   intentScope,
+  makeVirtualWorld,
   validateIntent,
 } from "../src/index.js";
 
@@ -204,6 +205,170 @@ it("11. translated rectangles keep their dimensions across fractional origins an
   }
 });
 
+const areaPasses = (src: string, max: number, pass: boolean) => {
+  const areaM2 = { max, source };
+  const brief = { roomsInclude: [{ concept: "bedroom", areaM2 }], totalAreaM2: areaM2 };
+  const summary = describe(src);
+  expect(summary.ok, src).toBe(true);
+  const expected = [true, pass, pass];
+  expect(
+    validateIntent(src, brief).assertions.map((a) => a.pass),
+    src,
+  ).toEqual(expected);
+  const replay = checkPredicates(compileIntent(brief), JSON.parse(JSON.stringify(summary)));
+  expect(
+    replay.map((a) => a.pass),
+    src,
+  ).toEqual(expected);
+};
+
+it("keeps both ceilings independent of the floor spelling and the printed hundredth", () => {
+  for (const h of [8990, 9000, 9004.9999999, 9010]) {
+    const ring = `(0,0) (1000,0) (1000,${h}) (0,${h})`;
+    for (const shape of [
+      `at (0,0) size 1000x${h}`,
+      `polygon ${ring}`,
+      `polygon (500,0) (1000,0) (1000,${h}) (0,${h}) (0,0)`,
+    ]) {
+      const src = plan("grid 0", `room ${shape} label "" uses bedroom`);
+      areaPasses(src, 9, h <= 9000);
+      areaPasses(src, Math.round(h * 1000) / 1e6, true);
+    }
+  }
+});
+
+it("identifies the bedroom whose printed area hides a shortfall", () => {
+  const good = 'room id=east at (0,0) size 2000x2000 label "Bedroom"';
+  const small = 'room id=west at (3000,0) size 1000x3995 label "Bedroom"';
+  const brief = { roomsInclude: [{ concept: "bedroom", count: { min: 2 }, areaM2: { min: 4, source } }] };
+  for (const src of [plan("grid 0", good, small), plan("grid 0", small, good)]) {
+    expect(describe(src).rooms.map((r) => r.area_m2)).toEqual([4, 4]);
+    const { codes, result } = judge(src, brief);
+    expect(codes).toEqual(["E_INTENT_ROOM_AREA"]);
+    expect(result.violations[0]?.message).toContain('only 1 room(s) matching "bedroom"');
+    expect(result.violations[0]?.message).toContain('room "west" measured 3.995 m²');
+    expect(feedbackForResult(result)[0]).toContain('room "west" measured 3.995 m²');
+    expect(judge(src.replace("3995", "4000"), brief).codes).toEqual([]);
+  }
+});
+
+it("distinguishes a hidden excess from a proved net pass", () => {
+  const areaM2 = { max: 9, source };
+  const brief = { roomsInclude: [{ concept: "a", areaM2 }], totalAreaM2: areaM2 };
+  const read = (h: number) => judge(plan("grid 0", room(`1000x${h}`)), brief).scope.bases;
+  const miss = read(9004.9997);
+  expect(miss[0]?.net).toEqual([{ room: "a", net_m2: 9, verdict: "undetermined" }]);
+  expect(miss[1]?.net_total).toEqual({ net_m2: 9, measured_m2: 9.005, verdict: "outside" });
+  const met = read(9000);
+  expect(met[0]?.net).toEqual([{ room: "a", net_m2: 9, verdict: "within" }]);
+  expect(met[1]?.net_total).toEqual({ net_m2: 9, verdict: "within" });
+});
+
+it("keeps a semicircular end on the same side of a limit in all eight placements", () => {
+  // The rectangle plus a half disk of radius 1000 mm falls just below
+  // 9,004,999.5 mm². The schedule reads 9 m² at either location.
+  const shape = "room polygon (0,0) arc (2000,0) radius 1000 cw (2000,3717.101586602551) (0,3717.101586602551)";
+  for (const turn of [0, 90, 180, 270]) {
+    for (const mirror of ["", " mirror x"]) {
+      for (const at of [0, 33000000.1, -33000000.1]) {
+        const src = plan(
+          "grid 0",
+          `component part() { ${shape} uses bedroom }`,
+          `place part() as wing at (${at},${at}) rotate ${turn}${mirror}`,
+        );
+        expect(describe(src).rooms[0]?.area_m2).toBe(9);
+        areaPasses(src, 9, false);
+        areaPasses(src, 9.004999, true);
+        areaPasses(src, 9.005, true);
+      }
+    }
+  }
+});
+
+it("keeps the short side of a slender room at a distant origin", () => {
+  // 30,000,000 × 0.30016666 = 9,004,999.8 mm².
+  for (const shape of [
+    "at (0,0) size 30000000x0.30016666",
+    "polygon (0,0) (30000000,0) (30000000,0.30016666) (0,0.30016666)",
+  ]) {
+    const src = plan(
+      "grid 0",
+      `component cell() { room ${shape} uses bedroom }`,
+      "place cell() as wing at (-33000000.1,33000000.1) mirror y",
+    );
+    areaPasses(src, 9, false);
+    areaPasses(src, 9.005, true);
+  }
+});
+
+it("retains fractional mm² on both sides of a slender floor's rounding point", () => {
+  // The extra strip contributes 0.48 or 0.51 mm².
+  for (const h of ["0.300000016", "0.300000017"]) {
+    for (const shape of [`at (0,0) size 30000000x${h}`, `polygon (0,0) (30000000,0) (30000000,${h}) (0,${h})`]) {
+      const src = plan("grid 0", `room ${shape} uses bedroom`);
+      const pass = h === "0.300000016";
+      areaPasses(src, 9, pass);
+      for (const y of [-33000000.1, 33000000.1]) {
+        const placed = plan(
+          "grid 0",
+          `component unit() { room ${shape} uses bedroom }`,
+          `place unit() as a at (0,${y})`,
+        );
+        areaPasses(placed, 9, pass);
+      }
+      expect(judge(src, { totalAreaM2: { max: 9, source } }).scope.bases[0]?.net_total).toEqual(
+        pass ? { net_m2: 9, verdict: "within" } : { net_m2: 9, measured_m2: 9.000001, verdict: "outside" },
+      );
+    }
+  }
+});
+
+it("checks a floor found from walls against the same inclusive ceilings", () => {
+  const src = plan(
+    "grid 0",
+    "wall exterior thickness 100 { (0,0) (3000,0) (3000,3001.5) (0,3001.5) close }",
+    "room from walls at (500,500) uses bedroom",
+  );
+  expect(describe(src).rooms[0]?.area_m2).toBe(9);
+  areaPasses(src, 9, false);
+  areaPasses(src, 9.0045, true);
+});
+
+it("checks the measured floor in both copies of an imported component", () => {
+  const world = makeVirtualWorld({
+    "unit.arch": plan('component cell() { room id=r at (0,0) size 1000x9004.9997 label "卧室" }'),
+  });
+  const src = plan(
+    "grid 0",
+    'import "unit.arch": cell',
+    "place cell() as a at (0,0)",
+    "place cell() as b at (5000,0) rotate 90 mirror x",
+  );
+  const brief = (max: number) => ({
+    roomsInclude: [{ concept: "卧室", count: { min: 2 }, areaM2: { max, source } }],
+  });
+  const miss = validateIntent(src, brief(9), { world });
+  expect(miss.violations.map((v) => v.code)).toEqual(["E_INTENT_ROOM_AREA"]);
+  expect(miss.violations[0]?.message).toContain("only 0 room(s)");
+  expect(validateIntent(src, brief(9.005), { world }).ok).toBe(true);
+});
+
+it("sums the unrounded rooms across levels with and without a shared floor", () => {
+  const cell = 'room id=a at (0,0) size 1000x9004.9997 label "卧室"';
+  for (const other of ["", "room id=c at (5000,0) size 2000x2000"]) {
+    const src = plan(
+      "grid 0",
+      `level 1 { ${cell} }`,
+      `level 2 { ${cell} room id=b at (5000,0) size 2000x2000 ${other} }`,
+    );
+    expect(describe(src).totals.floor_area_all_levels_m2).toBe(22);
+    const check = (max: number) => judge(src, { totalAreaM2: { max, source } }).codes;
+    // 22,009,999.4 mm² rounds down once, even though each bedroom rounds up alone.
+    expect(check(22.009998)).toEqual(["E_INTENT_TOTAL_AREA"]);
+    expect(check(22.009999)).toEqual([]);
+  }
+});
+
 it("13. half a square millimetre rounds up once for both area gates, including a JSON summary", () => {
   // 4,096,003 µm × 3,500 mm = 14,336,010.5 mm².
   const min = 14.336011;
@@ -377,6 +542,7 @@ it("14. a centreline ceiling met exactly also holds net", () => {
   expect(ceiling(bare, 12.005)).toEqual(["within", true]);
   expect(ceiling(bare, 11.994999)).toEqual(["outside", false]);
   expect(ceiling(plan(room("3200x4200"), walls), 12.005)).toEqual(["within", false]);
+  expect(ceiling(plan(room("3200x4200"), walls), 12.004999)).toEqual(["undetermined", false]);
   expect(ceiling(plan(room("3001.5x4000")), 12.006)).toEqual(["within", true]);
 });
 

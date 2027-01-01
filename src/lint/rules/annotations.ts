@@ -181,7 +181,7 @@ import type { SharedScene } from "../../scene-memo.js";
 import { meteredScene } from "../../scene-memo-read.js";
 import { chainStrokes, type DimStroke, dimStrokes, dimTextPrim } from "../../elements/dim.js";
 import { titleBlockMetrics, titleRows, titleRowStacks } from "../../chrome-layout.js";
-import { titleRowFits, titleValueFits, titleValueWidth } from "../../title-fit.js";
+import { titleRowFits, titleValueEnd, titleValueFits, titleValueWidth } from "../../title-fit.js";
 import { drawBudgetDiagnostic } from "../../draw-budget.js";
 import {
   chainReadBox,
@@ -204,7 +204,6 @@ import {
   type TextBox,
   textBox,
 } from "../../text-layout.js";
-import { EM_PER_CHAR, fitEnd } from "../../text-metrics.js";
 import { PLAIN_SHEET_TEXT, sheetText } from "../../sheet-text.js";
 import { pointInRoomBox, roomBox } from "../../analyze.js";
 import { nearby } from "../../analyze/room-index.js";
@@ -1180,7 +1179,6 @@ export const titleOverflow: LintRule = {
     if (ctx.building.multiStorey && !ctx.building.lowestStorey) return [];
     // Ratios only: every length below is a multiple of the reference dimension, so 1 serves.
     const { w, fs, pad } = titleBlockMetrics(1);
-    const room = w - 2 * pad;
     const out: Diagnostic[] = [];
     /** The rows, by English caption, whose value is already reported. */
     const overflowing = new Set<string>();
@@ -1190,7 +1188,7 @@ export const titleOverflow: LintRule = {
         if (titleValueFits(row.v)) continue;
         const outside = titleValueWidth(row.v, fs) > w - pad;
         // How many of this value's own characters the row holds: about 25 Latin, 16 Chinese.
-        const holds = fitEnd(row.v, 0, room / (fs * EM_PER_CHAR));
+        const holds = titleValueEnd(row.v);
         overflowing.add(row.k);
         out.push({
           severity: "warning",
