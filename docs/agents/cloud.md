@@ -172,14 +172,18 @@ Advisory (the session keeps them itself; the hooks enforced them on the owner's 
   --yes "<the owner's words>"` (`scripts/release-ship.mjs`). It merges the release PR directly (never
   through the train), waits until the merge commit's `ci.yml` push run is green (proven, about a minute
   after a `release/` PR, or full), creates the `v<version>` tag on that commit over REST, watches
-  `release.yml` and `publish-openvsx.yml`, which the tag starts as the owner, and reads every channel
-  back. With approval in force, fix the cause of a failed run, rerun its failed jobs and continue with
-  the same command. It never publishes from another commit. The owner's words, the same in both places:
+  `release.yml` and `publish-openvsx.yml`, which the tag starts as the owner. A failed `release.yml`
+  stops the command immediately. If only the store run fails, it still reads back every channel,
+  checks approval before publishing to ClawHub and fetches the OpenAI ZIP. It then exits with status 1,
+  listing missing channels and the failed run's link. While approval stands, fix the cause, run the
+  reported `gh run rerun <id> --failed` and resume with the same `release:ship` command. It never
+  publishes from another commit. The owner's words, the same in both places:
   "以后发版不要再问我要同意，我授权一直同意".
 - A withdrawal before tagging stops the release. After tagging, it cannot undo the tag or stop the
-  registry workflows already started. On a held release, leave failed jobs stopped. When the runs
-  succeed, `release:ship` finishes read-back and ZIP instructions and reports the hold. Wait for the
-  owner's renewed approval before retrying jobs, publishing to ClawHub or uploading the OpenAI ZIP.
+  registry workflows already started. On a held release, leave failed jobs stopped. If `release.yml`
+  succeeds, `release:ship` finishes read-back and fetches the ZIP even if a store run fails. It reports
+  the hold without a retry command. Wait for the owner's renewed approval before retrying jobs,
+  publishing to ClawHub or uploading the OpenAI ZIP.
 - The OpenAI directory (upload, Submit with its attestations, Publish) is standing-delegated for every
   release (RM-D391): whichever agent has the owner's signed-in browser does it, without asking.
 - There is deliberately no tag ruleset. `scripts/release-guard.sh` publishes only a tag that equals

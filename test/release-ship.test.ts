@@ -342,17 +342,33 @@ describe("release:ship, the steps that write", () => {
     const steps: string[] = [];
     const report: string[] = [];
     const waits: string[] = [];
-    const run = () =>
-      ship.main(["7", "--sha", SHA, "--yes", WORDS], {
+    const errors: string[] = [];
+    const run = (entry = ship.main) =>
+      entry(["7", "--sha", SHA, "--yes", WORDS], {
         ...io,
-        waitRun: (commit: string, path: string, minutes: number) => {
-          waits.push(`${commit} ${path} ${minutes}`);
-          return waitRun(commit, path, minutes, io);
+        error: (line: string) => errors.push(line),
+        sleep: async (_ms: number, signal: AbortSignal) => {
+          await new Promise<void>((resolve) => {
+            signal.addEventListener("abort", () => {
+              steps.push("polling stopped");
+              resolve();
+            });
+          });
         },
-        verify: async (name: string, _version: string, advise: (text: string) => void) => {
+        waitRun: (commit: string, path: string, minutes: number, polling = io) => {
+          waits.push(`${commit} ${path} ${minutes}`);
+          return waitRun(commit, path, minutes, polling);
+        },
+        verify: async (
+          name: string,
+          _version: string,
+          advise: (text: string) => void,
+          missing: (name: string) => void,
+        ) => {
           steps.push(`verify ${name}`);
           if (over.missingBundle) advise("gh run rerun --job <id>");
-          return !over.missingBundle;
+          if (typeof over.missingStore === "string") missing(over.missingStore);
+          return !over.missingBundle && !over.missingStore;
         },
         clawhub: (args: string[]) => {
           if (args[0] === "inspect") steps.push("inspect");
@@ -370,8 +386,85 @@ describe("release:ship, the steps that write", () => {
         },
         report: (line: string) => report.push(line),
       });
-    return { run, writes, steps, report, waits };
+    return { run, writes, steps, report, waits, errors };
   }
+
+  const publishRuns = (npm: string, stores: string) => [
+    [ciRun(1, "success"), ciRun(2, npm, "release.yml"), ciRun(3, stores, "publish-openvsx.yml")],
+  ];
+
+  it.each(["Open VSX", "VS Code Marketplace"])("finishes the other steps and reports a missing %s", async (store) => {
+    const r = release({ runs: publishRuns("success", "failure"), missingStore: `${store} 1.76.0` });
+    expect(await r.run(ship.cli)).toBe(1);
+    expect(r.errors).toEqual(["release-ship: a channel or step above is not done"]);
+    expect(r.steps).toEqual([
+      "verify v1.76.0",
+      "inspect",
+      "stage v1.76.0",
+      'skill publish "staged" --slug archlang --name ArchLang --version 1.76.0',
+      `ZIP ${MERGE}`,
+    ]);
+    const summary = r.report.join("\n");
+    expect(summary).toContain(`Missing: ${store} 1.76.0`);
+    expect(summary).toContain("publish-openvsx.yml failed: run/3");
+    expect(summary).toContain("gh run rerun 3 --failed");
+    expect(summary).toContain("same release:ship command");
+    expect(summary).toContain("ClawHub: 1.76.0 submitted");
+    expect(summary).toContain("Upload the ZIP");
+  });
+
+  it("requires a green store run even if read-back succeeds, then resumes without publishing twice", async () => {
+    const state = { tags: [tag], npm: "1.76.0", runs: publishRuns("success", "failure") };
+    const failed = release(state, "1.76.0");
+    await expect(failed.run()).rejects.toThrow(/not done/);
+    expect(failed.report.join("\n")).toContain("gh run rerun 3 --failed");
+    expect(failed.report.join("\n")).not.toContain("Missing:");
+    const resumed = release({ ...state, runs: publishRuns("success", "success") }, "1.76.0");
+    expect(await resumed.run(ship.cli)).toBe(0);
+    expect(resumed.errors).toEqual([]);
+    expect(resumed.writes).toEqual([]);
+    expect(resumed.steps).toEqual(["verify v1.76.0", "inspect", `ZIP ${MERGE}`]);
+    expect(resumed.report.join("\n")).not.toMatch(/failed|rerun|Missing:/);
+  });
+
+  it.each(["success", "failure"])("stops at release.yml failure with store result %s", async (stores) => {
+    const r = release({ tags: [tag], runs: publishRuns("failure", stores) });
+    await expect(r.run()).rejects.toThrow(/^release\.yml failed: run\/2\n +gh run rerun 2 --failed/);
+    expect([r.writes, r.steps, r.report]).toEqual([[], [], []]);
+  });
+
+  it("stops polling a pending store run when release.yml fails", async () => {
+    const runs = [
+      [ciRun(1, "success")],
+      [ciRun(2, "failure", "release.yml")],
+      [ciRun(3, null, "publish-openvsx.yml")],
+      [ciRun(3, "success", "publish-openvsx.yml")],
+    ];
+    const r = release({ tags: [tag], runs });
+    await expect(r.run()).rejects.toThrow(/release\.yml failed: run\/2/);
+    expect(r.steps).toEqual(["polling stopped"]);
+  });
+
+  it("keeps failed jobs stopped on a held resume or loss of approval before ClawHub", async () => {
+    for (const comments of [[held], [[review()], held], [[review()], null]]) {
+      const alreadyHeld = comments[0] === held;
+      const r = release({ comments, tags: [tag], runs: publishRuns("success", "failure"), missingBundle: true });
+      expect(await r.run(ship.cli)).toBe(1);
+      expect(r.writes).toEqual([]);
+      expect(r.steps).toEqual([
+        "verify v1.76.0",
+        "inspect",
+        ...(alreadyHeld ? [] : ["stage v1.76.0"]),
+        `ZIP ${MERGE}`,
+      ]);
+      const summary = [...r.report, ...r.errors].join("\n");
+      expect(summary).toContain("Review hold after tagging");
+      expect(summary).toContain("publish-openvsx.yml failed: run/3");
+      expect(summary).toContain("Leave failed jobs stopped");
+      expect(summary).toContain("Do not upload");
+      expect(summary).not.toMatch(/gh run rerun|--failed|Upload the ZIP|same release:ship command/);
+    }
+  });
 
   it("keeps a withdrawn release stopped up to the tag, including on resume with no matching tag", async () => {
     for (const over of [
