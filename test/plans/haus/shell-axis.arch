@@ -1,0 +1,10 @@
+plan "House" {
+  units mm
+  dims auto all
+  schedule openings sizes
+  wall id=top exterior thickness 720 { (360,360) (7190,360) }
+  wall id=east exterior thickness 660 { (7190,360) (7190,7640) }
+  wall id=base exterior thickness 720 { (7190,7640) (360,7640) }
+  wall id=west exterior thickness 720 { (360,7640) (360,360) }
+  window id=sky on top at 1530 from end width 1200
+}
