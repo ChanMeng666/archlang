@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { toPdf } from "../src/export/pdf.js";
 import { compile, type Scene } from "../src/index.js";
-import { type PdfPaint, pdfOperators, pdfOrderFaults, readPdf } from "./helpers/pdf-content.js";
+import { pdfOperators, pdfOrderFaults, readPdf } from "./helpers/pdf-content.js";
 
 const HAS_PDFKIT = await import("pdfkit" as string).then(
   () => true,
@@ -53,13 +53,14 @@ const everything = (head: string) => `plan "Everything" {
 
 const TRANSLUCENT =
   'theme { background: "#fffe" room: "#abcdef80" wall: "#12345680" wallFill: "#65432180" wallHatch: "#10203040" ' +
-  'annotation: "#01020380" annotationMuted: "#04050680" label: "#07080980" }';
+  'annotation: "#01020380" annotationMuted: "#04050690" ' +
+  'roomLabel: "#070809a0" areaLabel: "#0a0b0cb0" dim: "#0d0e0fc0" outdoorStroke: "#101112d0" furnitureLabel: "#131415e0" }';
 
 describe.skipIf(!HAS_PDFKIT && !process.env.CI)("translucent colours in a PDF", () => {
   it("the reader finds a misplaced operator, and passes a legal stream", () => {
     const faults = (s: string) => pdfOrderFaults(pdfOperators(s));
     expect(faults("q 1 w 0 0 m 1 1 l h W n /P cs 1 0 0 /P1 scn 0 0 5 5 re f* Q BT [<0001> 0] TJ ET")).toEqual([]);
-    expect(faults("0 0 5 5 re q /Gs1 gs f Q")).toEqual(["re > q", "q > gs"]);
+    expect(faults("0 0 5 5 re /Gs1 gs 1 w f")).toEqual(["re > gs", "gs > w"]);
     expect(faults("0 0 m 1 1 l 1 w S")).toEqual(["l > w"]);
     expect(faults("0 0 5 5 re W 0 0 m f")).toEqual(["W > m"]);
     expect(faults("f q")).toEqual(["start > f", "q > end"]);
@@ -87,9 +88,9 @@ describe.skipIf(!HAS_PDFKIT && !process.env.CI)("translucent colours in a PDF", 
 
   it.each([
     ["every colour", TRANSLUCENT],
-    ["only the lettering", 'theme { label: "#07080980" }'],
+    ["only the lettering", 'theme { roomLabel: "#07080980" }'],
     ["only the page", 'theme { background: "#fff8" }'],
-    ["only the pattern ink, turned", 'theme { wallHatch: "#10203040" }'],
+    ["only the pattern ink", 'theme { wallHatch: "#10203040" }'],
     ["a fine sheet scale", `paper A4 scale 1:1000 ${TRANSLUCENT}`],
   ])("no operator stands between a path and its paint: %s", async (_, head) => {
     const { version, streams, paints } = await read(everything(head));
@@ -103,28 +104,35 @@ describe.skipIf(!HAS_PDFKIT && !process.env.CI)("translucent colours in a PDF", 
 
   it("gives each letter and each pattern its colour's alpha, and nothing after it", async () => {
     const { paints } = await read(everything(TRANSLUCENT));
-    const all = (keep: (p: PdfPaint) => boolean) => [...new Set(paints.filter(keep).map((p) => p.fillAlpha))];
     const inks = paints.filter((p) => p.fill.includes("/P"));
     expect(inks.length).toBeGreaterThanOrEqual(3);
-    expect(all((p) => p.fill.includes("/P"))).toEqual([alpha(0x40)]);
-    const letters = paints.filter((p) => p.op === "TJ");
-    expect(new Set(letters.map((p) => p.fill)).size).toBeGreaterThanOrEqual(3);
-    expect(all((p) => p.op === "TJ")).toEqual([alpha(0x80)]);
+    for (const p of inks) expect(p.fillAlpha).toBe(alpha(0x40));
+    // Every string, by colour: no colour is shown with another's alpha, and none opaque.
+    const letters = new Set(paints.filter((p) => p.op === "TJ").map((p) => `${p.fill} @ ${p.fillAlpha}`));
+    const drawn = ["#01020380", "#04050690", "#070809a0", "#0a0b0cb0", "#0d0e0fc0", "#101112d0"];
+    expect([...letters].sort()).toEqual(drawn.map((c) => `${rgb(c)} @ ${alpha(Number.parseInt(c.slice(7), 16))}`));
     // One translucent label leaves every other mark opaque.
-    const one = await read(everything('theme { label: "#07080980" }'));
+    const one = await read(everything('theme { roomLabel: "#07080980" }'));
     for (const p of one.paints) expect(p.fillAlpha).toBe(p.fill === rgb("#070809") ? alpha(0x80) : 1);
     expect(one.paints.some((p) => p.fillAlpha < 1)).toBe(true);
   });
 
   it("paints the same marks in the same order as the opaque drawing", async () => {
-    const opaque = await read(everything(TRANSLUCENT.replaceAll(/"#(\w{3})\w"/g, '"#$1"').replaceAll(/(#\w{6})\w\w/g, "$1")));
-    const clear = await read(everything(TRANSLUCENT));
+    // The same Scene with every alpha digit cut off, so only the colours' alpha differs.
+    const cut = <T extends object>(o: T): T =>
+      Object.fromEntries(
+        Object.entries(o).map(([k, v]) => [k, typeof v === "string" ? v.replace(/^(#\w{6})\w\w$/, "$1") : v]),
+      ) as T;
+    const scene = sceneOf(everything(TRANSLUCENT.replace("#fffe", "#ffffffee")));
+    const nodes = scene.nodes.map((n) => ({ ...n, paint: cut(n.paint) }));
+    const opaque = readPdf(await toPdf({ ...scene, theme: cut(scene.theme), nodes }));
+    const clear = readPdf(await toPdf(scene));
     expect(opaque.version).toBe("1.3");
     expect(opaque.hasAlpha).toBe(false);
-    const marks = (r: typeof clear) => r.paints.map((p) => `${p.op} ${p.fill}`);
+    const marks = (r: typeof clear) =>
+      r.paints.map((p) => `${p.op} ${p.op === "S" ? "" : p.fill} ${/[SB]/.test(p.op) ? p.stroke : ""}`);
     expect(marks(clear)).toEqual(marks(opaque));
-    const path = (r: typeof clear) =>
-      r.streams.map((s) => s.ops.filter((o) => /^(?:m|l|c|h|re|W\*?|cm)$/.test(o.op)));
+    const path = (r: typeof clear) => r.streams.map((s) => s.ops.filter((o) => /^(?:m|l|c|h|re|W\*?|cm)$/.test(o.op)));
     expect(path(clear)).toEqual(path(opaque));
   });
 });

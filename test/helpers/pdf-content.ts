@@ -41,7 +41,7 @@ export function pdfOperators(stream: string): PdfOperator[] {
       args.push(`[${array!.join(" ")}]`);
       array = null;
     } else if (array) array.push(t);
-    else if (/^[<\/+\-.0-9]/.test(t)) args.push(t);
+    else if (/^[</+\-.0-9]/.test(t)) args.push(t);
     else {
       out.push({ op: t, args });
       args = [];
@@ -86,7 +86,12 @@ export function pdfOrderFaults(ops: readonly PdfOperator[]): string[] {
 function pdfObjects(pdf: Uint8Array): Map<string, { dict: string; stream?: string }> {
   const buf = Buffer.from(pdf);
   const text = buf.toString("latin1");
-  const xref = Number(text.slice(text.lastIndexOf("startxref") + 9).trim().split(/\s/)[0]);
+  const xref = Number(
+    text
+      .slice(text.lastIndexOf("startxref") + 9)
+      .trim()
+      .split(/\s/)[0],
+  );
   const out = new Map<string, { dict: string; stream?: string }>();
   // The cross-reference table, so bytes inside a compressed stream are never taken for an object.
   for (const m of text.slice(xref).matchAll(/^(\d{10}) \d{5} n/gm)) {
