@@ -82,6 +82,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `dims auto` now measures to the outer face of the projecting run even when the
   longer run crosses the middle of the plan. The room boundary at the step stays
   on the dimension chain.
+- Expression type errors now underline the operand with the wrong type, such as the string
+  in `1 + "2"` or `sqrt("4")`. An unexpected emoji such as 🏠 is reported as one character.
 
 ### Added
 
