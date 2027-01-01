@@ -558,7 +558,7 @@ function outlineOuter(
 }
 
 /** The four facades' chain geometry, derived once. */
-export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom> {
+export function sideGeoms(ir: ResolvedPlan, ext: Bounds, outline?: EdgeLoop[]): Record<Side, SideGeom> {
   const probes = {} as Record<Side, ReturnType<typeof probeSide>>;
   // One profile per AXIS (not per side) — the two facades facing each other read the
   // same segments from opposite directions.
@@ -620,7 +620,6 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
               const at = p[crossKey(s)];
               if (SIDE_OUT[s] * (at - o[s]) > 1e-9) {
                 o[s] = at;
-                if (!probes[s] || ir.autoDims !== "all") corners[s] = at;
                 contact[s] = p;
               }
             }
@@ -629,6 +628,29 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
       if (!contact[s] && !probes[s] && o[s] === base[s]) (SIDE_AXIS[s] === "h" ? v : h).uncertain = true;
     }
   }
+  // A cut can remove the apex itself. Read the joined outline, including
+  // both jambs, before putting a witness on a point that no longer exists.
+  if (outline && h.curves.length) {
+    const ink: Partial<Record<Side, Point>> = {};
+    for (const loop of outline)
+      for (const e of loop)
+        for (const p of e.t === "arc" ? arcExtremes(e.arc) : [e.a])
+          for (const s of SIDES) {
+            const k = crossKey(s);
+            if (!ink[s] || SIDE_OUT[s] * (p[k] - ink[s][k]) > 0) ink[s] = p;
+          }
+    for (const s of SIDES) {
+      const p = ink[s];
+      if (!p) continue;
+      const at = p[crossKey(s)];
+      const delta = SIDE_OUT[s] * (o[s] - at);
+      if (hasRooms ? contact[s] && delta > CONTACT_EPS : Math.abs(delta) > CONTACT_EPS) {
+        o[s] = at;
+        contact[s] = p;
+      }
+    }
+  }
+  const end = (s: Side) => (ir.autoDims === "all" && corners[s] !== base[s] ? corners[s] : o[s]);
   const mk = (side: Side, lo: Side, hi: Side, sign: 1 | -1): SideGeom => ({
     axis: SIDE_AXIS[side],
     out: SIDE_OUT[side],
@@ -638,8 +660,8 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
     outer: o[side],
     line: probes[side]?.line ?? null,
     half: probes[side]?.half ?? 0,
-    lo: corners[lo],
-    hi: corners[hi],
+    lo: end(lo),
+    hi: end(hi),
     sign,
   });
   return {

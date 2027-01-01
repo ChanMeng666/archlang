@@ -188,3 +188,22 @@ it("reads the same curved shell through rotations, translations and reflections"
   }
 });
 
+
+it("uses the remaining jambs when a window cuts the apex and preserves the straight pier", () => {
+  const body = `wall id=s exterior thickness 200 { (0,0) (2000,0) arc (4000,0) radius 1500 cw (6000,0) (6000,4000) (0,4000) close }
+    room at (0,0) size 6000x4000
+    window on s at 3100 width 1000
+    window at (6000,900) width 900 wall s`;
+  const cut = drawing(body);
+  const { top, height } = checkOverall(cut);
+  expect(top).toBeGreaterThan(-481);
+  expect(top).toBeLessThan(-300);
+  const all = figures(drawing(body, "all"));
+  expect(all.filter((t) => t === mm(height))).toHaveLength(2);
+  expect(all).toContain("550");
+});
+
+it("measures the same outside diameter with the straight return in a separate wall", () => {
+  checkOverall(drawing(`wall exterior thickness 200 { (0,0) arc (5000,0) radius 2500 }
+    wall exterior thickness 200 { (5000,0) (0,0) }`));
+});
