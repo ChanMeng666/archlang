@@ -16,7 +16,7 @@ it("keeps the entrance centred on the exterior and draws the demolished partitio
   const src = remodel(old, door);
   const out = compile(src);
   expect(out.diagnostics).toEqual([]);
-  expect(out.scene!.walls).toMatchObject([
+  expect([...out.scene!.walls!]).toMatchObject([
     { category: "exterior", openings: [{ at: { x: 2000, y: 4000 }, width: 900 }] },
     { status: "demolish", openings: [] },
   ]);
