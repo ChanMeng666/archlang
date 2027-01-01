@@ -111,6 +111,10 @@ describe.skipIf(!HAS_PDFKIT && !process.env.CI)("translucent colours in a PDF", 
     const letters = new Set(paints.filter((p) => p.op === "TJ").map((p) => `${p.fill} @ ${p.fillAlpha}`));
     const drawn = ["#01020380", "#04050690", "#070809a0", "#0a0b0cb0", "#0d0e0fc0", "#101112d0"];
     expect([...letters].sort()).toEqual(drawn.map((c) => `${rgb(c)} @ ${alpha(Number.parseInt(c.slice(7), 16))}`));
+    // So do the strokes, which the chrome and the walls draw without a fill.
+    const strokes = new Set(paints.filter((p) => p.op === "S").map((p) => `${p.stroke} @ ${p.strokeAlpha}`));
+    expect(strokes).toContain(`${rgb("#123456")} @ ${alpha(0x80)}`);
+    expect(strokes).toContain(`${rgb("#010203")} @ ${alpha(0x80)}`);
     // One translucent label leaves every other mark opaque.
     const one = await read(everything('theme { roomLabel: "#07080980" }'));
     for (const p of one.paints) expect(p.fillAlpha).toBe(p.fill === rgb("#070809") ? alpha(0x80) : 1);

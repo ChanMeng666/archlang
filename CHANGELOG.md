@@ -44,8 +44,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   but lies wholly past the end of a straight wall where another wall meets it. A distant
   opening can receive this warning in addition to the compiler's `W_*_OFF_WALL` warning.
   Compilation is unchanged.
-- A PDF with translucent colours now follows the PDF specification. Each path is written directly
-  before the operator that paints it. The file also declares PDF 1.4 when `style wall { fill }` or
+- In a PDF with translucent colours, each path is now written directly before the operator that
+  paints it, as the PDF specification requires. The file also declares PDF 1.4 when `style wall { fill }` or
   `style wall { hatch }` makes a legend swatch translucent, where it declared 1.3 before. A PDF that
   paints no translucent colour declares 1.3, even if the theme sets one it never uses.
   Drawings with no translucent colours keep the same PDF.
