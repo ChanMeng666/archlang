@@ -90,7 +90,7 @@ promoted to auto-applicable only when a golden test pins its output.
   that proves the applied edit compiles — the promotion rule is enforced, not
   aspirational.
 
-## Amendment (RM9.915): nearest is not proof
+## Amendment: nearest is not proof
 
 The off-wall edit first took "no other wall is equally near" as its proof. It is none: move or
 delete the partition an interior door stood in, and the nearest wall left can be an exterior one
