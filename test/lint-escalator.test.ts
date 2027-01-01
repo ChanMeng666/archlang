@@ -341,3 +341,92 @@ it("attributes each covered floor to its own stop or to the run passing through 
   }
   expect(checked(fixed)).toEqual([]);
 });
+
+// RM9.904. 35° is the steepest incline the published rules allow, so a 6000 mm rise takes at least 8569 mm
+// of a run. What is left of this 15400 mm run may be landing at either end. A floor 4500 mm up is then met
+// between 6427 and 13257 mm from the foot.
+const longBox = "at (1500,1500) size 1000x15400";
+const tall = "room at (0,0) size 4000x19000";
+const LOW = 6427;
+const HIGH = 13257;
+
+/** The passed storey of a long run drawn in `frame`, whose floor covers `cover` mm from the foot, less `hole`. */
+function longRun(
+  cover: readonly [number, number],
+  { hole, at = "up", heights = [4500, 1500], length = 15400 }: { hole?: readonly [number, number]; at?: string; heights?: number[]; length?: number } = {},
+) {
+  const place = {
+    up: "at (1500,1500)",
+    mirrored: `at (1500,${1500 + length}) mirror y`,
+    turned: `at (${1500 + length},1500) rotate 90`,
+    down: "at (1500,1500)",
+  }[at]!;
+  // The foot is at the bottom whichever way the run carries people, at the top once mirrored, at the left once turned.
+  const strip = (a: number, b: number, x: number, w: number) =>
+    at === "up" || at === "down"
+      ? `at (${x},${1500 + length - b}) size ${w}x${b - a}`
+      : at === "turned"
+        ? `at (${1500 + a},${x}) size ${b - a}x${w}`
+        : `at (${x},${1500 + a}) size ${w}x${b - a}`;
+  const size = at === "turned" ? "size 19000x4000" : "size 4000x19000";
+  const dir = at === "down" ? "down" : "up";
+  const wells = `void ${strip(0, length, 1500, 1000)}`;
+  return `plan "Hall" {
+  component long() { escalator id=e at (0,0) size 1000x${length} dir ${dir} }
+  level 1 height ${heights[0]} { room at (0,0) ${size}
+    place long() as a ${place}
+  }
+  level 2 height ${heights[1]} { room ${strip(cover[0], cover[1], 0, 4000)}
+    ${hole ? `void ${strip(hole[0], hole[1], 1500, 1000)}` : ""}
+  }
+  level 3 { room at (0,0) ${size}
+    ${wells}
+    place long() as a ${place}
+  }
+}`;
+}
+
+it("leaves room for the landings of a long run with written heights", () => {
+  // Landings of 2500 mm at each end put the incline through the floor 10300 mm from the foot, short of this floor.
+  const plan = through("room at (0,0) size 4000x5350", 4500, 1500)
+    .replaceAll(box, longBox)
+    .replaceAll(room, tall)
+    .replace(" 4000x7000", " 4000x19000");
+  expect(holesOn(plan)).toEqual([]);
+});
+
+it.each(["up", "mirrored", "turned", "down"])("bounds the crossing by the steepest incline, drawn %s", (at) => {
+  const holes = (cover: [number, number], more = {}) => holesOn(longRun(cover, { at, ...more }));
+  // Floor everywhere the run can cross, and floor that stops just short of either bound.
+  expect(holes([LOW - 2, HIGH + 2])).toEqual([2]);
+  expect(holes([LOW + 2, HIGH + 2])).toEqual([]);
+  expect(holes([LOW - 2, HIGH - 2])).toEqual([]);
+  // The opening counts only where the run can cross.
+  expect(holes([0, 15400], { hole: [0, LOW - 2] })).toEqual([2]);
+  expect(holes([0, 15400], { hole: [HIGH + 2, 15400] })).toEqual([2]);
+  expect(holes([0, 15400], { hole: [LOW, HIGH] })).toEqual([]);
+  // Two storeys as high the other way round: the share of the rise moves both bounds.
+  expect(holes([2140, 8975], { heights: [1500, 4500] })).toEqual([2]);
+  expect(holes([2146, 8975], { heights: [1500, 4500] })).toEqual([]);
+  // The opening in the hint answers the warning.
+  const src = longRun([0, 15400], { at });
+  const [hole] = checked(src).filter((d) => d.code === code);
+  const opening = hole!.hints![0]!.split("`").find((s) => s.startsWith("void at "))!;
+  expect(holesOn(src.replace("level 2 height 1500 {", `level 2 height 1500 { ${opening}\n   `))).toEqual([]);
+});
+
+it("keeps one crossing where the run has no room for a landing", () => {
+  // 8569 mm is the shortest run for the rise: three quarters of it is 6427 mm.
+  for (const length of [8000, 8569]) {
+    const at = (length * 3) / 4;
+    expect(holesOn(longRun([at - 5, at + 5], { length }))).toEqual([2]);
+    expect(holesOn(longRun([at + 5, length], { length }))).toEqual([]);
+    expect(holesOn(longRun([0, at - 5], { length }))).toEqual([]);
+  }
+});
+
+it("documents the floor that leaves only the last 500 mm at the foot open", () => {
+  const edge = (floor: string) => holesOn(pair(run("up"), run("up"), floor));
+  expect(edge("room at (0,0) size 4000x5000")).toEqual([]);
+  expect(edge("room at (0,0) size 4000x5500")).toEqual([3]);
+});
