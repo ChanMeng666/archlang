@@ -1487,10 +1487,10 @@ export const doorNearCorner: LintRule = {
       const view = inLineRunOf(ctx, seg);
       const worst = tightestCorner(d, view.run, wallSegs, need, view.owns);
       if (!worst) continue;
-      const short = shortfall(need, worst.have);
+      const { required, available, short } = deficitMm(need, worst.have);
       const move =
         seg.arc && d.jambs === "parallel"
-          ? Math.ceil((need - worst.have) / (1 - seg.thickness / (2 * seg.arc.r)) / (ir.grid || 1)) * (ir.grid || 1)
+          ? mm(Math.ceil((need - worst.have) / (1 - seg.thickness / (2 * seg.arc.r)) / (ir.grid || 1)) * (ir.grid || 1))
           : short;
       out.push(
         cite(rules, "minCornerNibRatio", {
@@ -1500,14 +1500,14 @@ export const doorNearCorner: LintRule = {
           message:
             `Door leaves too little wall at a corner — the nib between its jamb and the corner at ` +
             `(${mm(worst.corner.x)}, ${mm(worst.corner.y)}) of ${wallPhrase(seg)} should be at least ` +
-            `${mm(need)} mm, the wall's own thickness, but measures ${mm(worst.have)} mm ` +
-            `(${mm(short)} mm short).`,
+            `${required} mm, the wall's own thickness, but measures ${available} mm ` +
+            `(${short} mm short).`,
           hints: [
             d._relation
-              ? `Move the door ${mm(move)} mm further from that corner along the wall: the position in \`${relationText(d._relation)}\` is the one number to change.`
+              ? `Move the door ${move} mm further from that corner along the wall: the position in \`${relationText(d._relation)}\` is the one number to change.`
               : isDerivedWall(ir.walls, seg)
-                ? `Move the door ${mm(move)} mm further from that corner along the wall: its \`at (x,y)\` is the one position to change.`
-                : `Move the door ${mm(move)} mm further from that corner — \`on ${seg.wallId} at <pos>\` measures along the run, so the position is the one number to change.`,
+                ? `Move the door ${move} mm further from that corner along the wall: its \`at (x,y)\` is the one position to change.`
+                : `Move the door ${move} mm further from that corner — \`on ${seg.wallId} at <pos>\` measures along the run, so the position is the one number to change.`,
             isDerivedWall(ir.walls, seg)
               ? "Or move the rooms so the corner moves away from the jamb: the wall is derived from them."
               : `Or lengthen wall "${seg.wallId}" past the door, so the corner moves away from the jamb instead.`,
