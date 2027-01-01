@@ -157,9 +157,11 @@ export function parseAttachPos(ctx: ParseCtx): { pos: AttachPos; end: number } {
       t.value === "start" || t.value === "end"
         ? { word: t.value }
         : { datum: t.value, span: { start: t.start, end: t.end } };
-    if (face || (ctx.peek().type === "ident" && ctx.peek().value === "to")) {
-      if ("datum" in from && !isEdgeName(t.value)) ctx.fail(OFFSET_NOT_AXIS, t);
-      const jamb = { face, gapSpan, span: ctx.spanFrom(origin) };
+    // The dotted token stays intact for the position printer and source spans.
+    const opening = !face && /^(.+)\.(?:start|end)$/.exec(t.value)?.[1];
+    if (face || opening || (ctx.peek().type === "ident" && ctx.peek().value === "to")) {
+      if (!opening && "datum" in from && !isEdgeName(t.value)) ctx.fail(OFFSET_NOT_AXIS, t);
+      const jamb = { face, gapSpan, span: ctx.spanFrom(origin), ...(opening ? { opening } : {}) };
       ctx.eatKeyword("to");
       const { end } = ctx.eatKeyword("jamb");
       return { pos: { kind: "from", value, from, jamb }, end };

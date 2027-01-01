@@ -451,6 +451,7 @@ export interface RRoom extends RBase {
 }
 export interface RDoor extends RBase {
   _jamb?: import("../opening-measure.js").JambReading;
+  _jambAnchor?: true;
   kind: "door";
   /** Jamb direction on a curved host. */
   jambs?: import("../geometry/arc.js").JambForm;
@@ -583,6 +584,7 @@ export interface WindowCorner {
 }
 export interface RWindow extends RBase {
   _jamb?: import("../opening-measure.js").JambReading;
+  _jambAnchor?: true;
   jambs?: "radial";
   kind: "window";
   at: Point;
@@ -633,6 +635,7 @@ export interface RWindow extends RBase {
 }
 export interface ROpening extends RBase {
   _jamb?: import("../opening-measure.js").JambReading;
+  _jambAnchor?: true;
   kind: "opening";
   /** Jamb direction on a curved host. */
   jambs?: import("../geometry/arc.js").JambForm;

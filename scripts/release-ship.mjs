@@ -22,21 +22,13 @@
  * (rerun failed jobs only while approval stands). It never re-tags, force-pushes or publishes to npm
  * itself. Exit 1 on the first refusal, or when a channel does not show the release or a step was left.
  */
-import { spawnSync } from "node:child_process";
-import {
-  constants,
-  copyFileSync,
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  realpathSync,
-  renameSync,
-  writeFileSync,
-} from "node:fs";
+import { execFile, spawnSync } from "node:child_process";
+import { lstatSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { redMessage, readMainState } from "./main-red.mjs";
 import { approvedAt, withdrawalRefusal } from "./merge-train.mjs";
 
@@ -138,14 +130,55 @@ export function later(a, b) {
 const started = Date.now();
 const say = (text) => console.log(`[${String(Math.round((Date.now() - started) / 1000)).padStart(4)}s] ${text}`);
 
+const maxBuffer = 64 * 1024 * 1024;
+
 function gh(args, input) {
-  const r = spawnSync("gh", args, { encoding: "utf8", input, maxBuffer: 64 * 1024 * 1024 });
+  const r = spawnSync("gh", args, { encoding: "utf8", input, maxBuffer });
   if (r.status !== 0) throw new Error(`gh ${args.slice(0, 3).join(" ")}: ${(r.stderr || r.stdout || "").trim()}`);
   return r.stdout;
 }
+
+/** execFile's message includes the command and its private -D path. Keep the summary on one line. */
+function downloadProblem(error, dir) {
+  const stderr = String(error.stderr ?? "")
+    .replaceAll(dir, "<download>")
+    .trim()
+    .replaceAll(/\s+/g, " ");
+  if (stderr) return stderr;
+  if (error.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") return "download output exceeded the buffer limit";
+  if (error.signal) return "download terminated by signal";
+  return "download failed";
+}
+
+/** Let the extractor close its files before cleanup, even on Ctrl-C or termination by a timeout. */
+async function downloadZip(id, dir, io) {
+  const args = ["run", "download", String(id), "-R", REPO, "-n", "openai-plugin", "-D", dir];
+  if (!io.startDownload) return io.gh(args);
+  const signals = io.signals ?? process;
+  let task;
+  let interrupted = false;
+  const stop = () => {
+    interrupted = true;
+    task.child.kill();
+  };
+  try {
+    task = io.startDownload(args);
+    signals.on("SIGINT", stop);
+    signals.on("SIGTERM", stop);
+    await task;
+  } catch (error) {
+    if (!interrupted) throw new Error(`gh run download ${id}: ${downloadProblem(error, dir)}`);
+  } finally {
+    signals.off("SIGINT", stop);
+    signals.off("SIGTERM", stop);
+  }
+  if (interrupted) throw new Error("ZIP download interrupted");
+}
+
 /** What the steps reach outside this file; a test passes its own. */
 const IO = {
   gh,
+  startDownload: (args) => promisify(execFile)("gh", args, { maxBuffer }),
   waitRun,
   channels,
   verify,
@@ -423,29 +456,48 @@ export async function verify(tag, version, advise = say, missing, io = IO) {
 }
 
 /** The OpenAI plugin ZIP `release.yml` built from the tag; the portal upload is browser work. */
-export function openaiZip(commit, version, out, io = IO) {
+export async function openaiZip(commit, version, out, io = IO) {
+  let scratch;
+  let createdOut = false;
+  let result;
   try {
     const { run } = runState(runsOf(commit, io), "release.yml");
     if (!run) throw new Error("no release.yml run found");
-    // gh extracts exclusively. Keep the last good ZIP until the fresh download is complete.
-    const dir = mkdtempSync(join(tmpdir(), "archlang-openai-"));
-    io.gh(["run", "download", String(run.id), "-R", REPO, "-n", "openai-plugin", "-D", dir]);
+    // gh extracts exclusively. Stage on the destination volume so a single rename replaces the last good ZIP.
+    if (out !== undefined) createdOut = mkdirSync(out, { recursive: true }) !== undefined;
+    scratch = mkdtempSync(join(out ?? tmpdir(), "archlang-openai-"));
+    await downloadZip(run.id, scratch, io);
     const name = `archlang-plugin-${version}.zip`;
-    const downloaded = join(dir, name);
+    const downloaded = join(scratch, name);
     if (!lstatSync(downloaded).isFile()) throw new Error(`${name} is not a file`);
     const zip = out === undefined ? downloaded : resolve(out, name);
-    if (out !== undefined) {
-      mkdirSync(out, { recursive: true });
-      // Stage beside the destination so rename also works across a volume boundary with tmpdir.
-      const staged = join(out, `.${basename(dir)}.zip`);
-      copyFileSync(downloaded, staged, constants.COPYFILE_EXCL);
-      renameSync(staged, zip);
-    }
-    return { ok: true, note: `OpenAI ZIP ready at ${zip} (docs/integrations.md § OpenAI plugin directory)` };
+    // Without --out, the reported file lives in the download directory until the portal upload.
+    if (out === undefined) scratch = undefined;
+    else renameSync(downloaded, zip);
+    result = { ok: true, note: `OpenAI ZIP ready at ${zip} (docs/integrations.md § OpenAI plugin directory)` };
   } catch (e) {
     const how = `build it from ${tagName(version)}: npm run build:openai-plugin`;
-    return { ok: false, note: `OpenAI: no ZIP (${e.message}); ${how}` };
+    const status = out === undefined ? "no ZIP" : "no new ZIP in --out";
+    result = { ok: false, note: `OpenAI: ${status} (${e.message}); ${how}` };
+  } finally {
+    if (scratch) {
+      try {
+        rmSync(scratch, { recursive: true, force: true, maxRetries: 3 });
+      } catch (error) {
+        result.note += `. Could not clean up ${scratch} (${error.message})`;
+      }
+    }
+    if (createdOut && !result.ok) {
+      // Only remove the empty output folder. Another writer may have added a file during extraction.
+      try {
+        rmdirSync(out);
+      } catch (error) {
+        if (!["ENOENT", "ENOTEMPTY", "EEXIST"].includes(error.code))
+          result.note += `. Could not clean up ${out} (${error.message})`;
+      }
+    }
   }
+  return result;
 }
 const tagName = (version) => `v${version}`;
 
@@ -482,6 +534,9 @@ export async function main(argv, io = IO) {
     await Promise.all([
       io.waitRun(commit, "release.yml", 60),
       io.waitRun(commit, "publish-openvsx.yml", 30, { ...io, signal: storePoll.signal }).catch((error) => {
+        // throwIfAborted throws the reason itself. Timers wrap it as the AbortError's cause.
+        const { aborted, reason } = storePoll.signal;
+        if (aborted && (error === reason || error.cause === reason)) return;
         storeError = error;
         io.report(error.problem ?? error.message);
       }),
@@ -506,7 +561,7 @@ export async function main(argv, io = IO) {
   let skill = prepareSkill(tag, version, hold, io);
   const beforePublish = hold ?? reviewHold(args, io);
   if (skill.dir) skill = beforePublish ? SKILL_HELD : publishSkill(skill.dir, version, io);
-  const zip = io.openaiZip(commit, version, args.out, io);
+  const zip = await io.openaiZip(commit, version, args.out, io);
   // Approval can change during ClawHub publication or the ZIP download.
   const blocked = beforePublish ?? reviewHold(args, io);
   if (retry && !blocked) io.report(retry);

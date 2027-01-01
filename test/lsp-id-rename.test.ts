@@ -643,6 +643,7 @@ describe("RM9.53: a room with no `label` is read by its id", () => {
     ],
     ["the alias its use was read from", "room id=wc at (0,0) size 4000x3000", "wc", "powder"],
     ["open air (`namesOpenAir`)", "room id=deck at (0,0) size 4000x3000 uses storage", "deck", "r1"],
+    ["daylight", "room id=light_well at (0,0) size 4000x3000", "light_well", "r1"],
   ])("refused when the new id changes %s", (_what, first, old, to) => {
     const src = two(first);
     expect(errorsOf(src)).toEqual([]);
