@@ -136,7 +136,7 @@ const shell = (extra: string): string => `plan "P" {
 describe("a concrete regression per fix producer", () => {
   it("off-wall fix (W_WINDOW_OFF_WALL): a floating window with `sill 900 head 2100` keeps both once attached", () => {
     // Only w1 is nearest here. The window at (1200,4000) clears the partition at x = 2500.
-    const src = shell("window id=w at (1200,9000) width 1000 sill 900 head 2100");
+    const src = shell("window id=w at (1200,9000) width 1000 wall w1 sill 900 head 2100");
     const diag = compile(src).diagnostics.find((d) => d.code === "W_WINDOW_OFF_WALL")!;
     expect(diag).toBeDefined();
     expect(diag.fixes).toHaveLength(1);

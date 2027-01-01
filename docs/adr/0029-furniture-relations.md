@@ -203,6 +203,11 @@ piece whose declared `clear front` is at least its catalogue clearance is judged
 declaration cannot silence `W_FURN_CLEARANCE`: both are measured, and both can warn. Every
 undeclared piece is judged exactly as before.
 
+*Amended 2026-12-31:* whoever runs lint may give a category another figure,
+`lint(source, { ruleset: { frontClearanceByCategoryMm: { wc: 533 } } })`, deeper or shallower than the
+catalogue's. That figure is then the floor. The plan still cannot lower it, and only a category
+with a `clearanceMm` takes one, so no piece gains a default clearance.
+
 *Amended 2026-12-30:* a zone may name what is allowed to stand in it, `clear front|sides <mm> [allow <kind>
 [within <mm>]]…`. A piece of that kind (by catalogue family) is no obstacle in that zone; walls, columns,
 swings and every other piece still are. `within`, never on `front`, runs from the declaring piece's back edge
@@ -328,7 +333,7 @@ is explained one by one and a real defect is fixed, never blessed.
 | `E_FACING_TIE` | `Furniture "<id>" overlaps "<t>", so two of its fronts point at it equally near; move it off its target` |
 | `E_FACING_CONFLICT` | `Furniture "<id>" states its turn twice, by facing and by rotate (or by against); keep one` |
 | `E_FACING_SYMMETRIC` | `A <category> has no front, so it cannot face anything; drop facing` |
-| `E_FACING_TRANSPOSED` | `Facing "<t>" puts the back of <category> "<id>" on its short side; write size <h>x<w>` |
+| `E_FACING_TRANSPOSED` | `Facing "<t>" puts the back of <category> "<id>" on the wrong side of its footprint; write size <h>x<w>` |
 | `E_FURN_CLEAR` | `clear <zone> needs a positive depth in mm, or is written twice`; `clear sides` stands beside `clear left` or `clear right`; `clear corners` stands without `clear front` and a side; an `allow` names a kind twice, or `any`, `door`, `wall` or `column`, or its `within` is not positive, is too large or is on `clear front` |
 | `E_FURN_AGAINST` (reused) | the §2 cases, each naming the room edge |
 

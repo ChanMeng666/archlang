@@ -98,7 +98,9 @@ suite("rectilinear only, decided exactly", () => {
   });
 
   it("one edge a single millimetre off the axis keeps E_ROOM_NOT_RECTANGLE, in words that say why", () => {
-    const src = plan(`  grid 1\n  room id=p polygon (0,0) (4000,1) (4000,3000) (0,3000)\n${STATEMENT}`);
+    const src = plan(
+      `  grid 1\n  room id=p polygon (0,0) (4000,1) (4000,3000) (0,3000)\n  room id=q at (0,3000) size 4000x2000\n${STATEMENT}`,
+    );
     const d = errors(src);
     expect(d.map((x) => x.code)).toEqual(["E_ROOM_NOT_RECTANGLE"]);
     expect(d[0]!.message).toContain("rectangular or rectilinear rooms only");

@@ -79,7 +79,6 @@ import {
   bulgeArc,
   centerOf,
   chairAt,
-  CHAIR_BAND,
   clamp,
   clampCount,
   dashedPoly,
@@ -89,6 +88,7 @@ import {
   ovalPath,
   rectPoly,
   roundedL,
+  seatedTop,
   shortSide,
   tableChairs,
 } from "./glyph-lib.js";
@@ -244,7 +244,7 @@ export function drawTable(r: Rect, g: GlyphCtx): SceneNode[] {
  * Prim count: `2 + 2 × chairs`, i.e. 10 for the square four-seater and 22 at the clamp.
  */
 export function drawDiningTable(r: Rect, g: GlyphCtx): SceneNode[] {
-  drawTable(insetRect(r, CHAIR_BAND), g);
+  drawTable(seatedTop(r), g);
   drawChairs(g, diningChairs(r));
   return g.nodes;
 }
@@ -699,8 +699,8 @@ export function drawPiano(r: Rect, g: GlyphCtx): SceneNode[] {
   const x1 = r.x + r.w;
   const y1 = r.y + r.h;
   const w = r.w;
-  const bench = r.h >= w * 1.3;
-  const yc = bench ? r.y + w * 0.3 : r.y;
+  const frame = pianoBench(r);
+  const yc = pianoCase(r).y;
   const L = y1 - yc;
   const s = Math.min(w, L);
   const gc = grandCase(x0, yc, x1, y1);
@@ -724,13 +724,23 @@ export function drawPiano(r: Rect, g: GlyphCtx): SceneNode[] {
     g.vertical(x, kb.y, kb.y + kb.h);
   }
 
-  if (bench) {
-    const frame: Rect = rectangle(x0 + w * 0.25, r.y + w * 0.03, w * 0.5, w * 0.2);
+  if (frame) {
     g.rounded(frame, frame.h * 0.12);
     const pad = insetRect(frame, 0.14);
     g.roundedDetail(pad, pad.h * 0.12, g.basin);
   }
   return g.nodes;
+}
+
+/** The bench {@link drawPiano} draws before the keys at footprint `r`, or `null` where it has no room for one. */
+export function pianoBench({ x, y, w, h }: Rect): Rect | null {
+  return h >= w * 1.3 ? rectangle(x + w * 0.25, y + w * 0.03, w * 0.5, w * 0.2) : null;
+}
+
+/** The box of the case {@link drawPiano} draws at footprint `r`: what the bench's zone leaves. */
+export function pianoCase(r: Rect): Rect {
+  const y = pianoBench(r) ? r.y + r.w * 0.3 : r.y;
+  return rectangle(r.x, y, r.w, r.y + r.h - y);
 }
 
 // ---------------------------------------------------------------------------

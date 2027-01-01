@@ -43,7 +43,7 @@ const indoor: SheetRenderers = {
  * A result with no measures has a memo key of its own. Pass the sheet renderers for
  * any annotated or accessible drawing or plan that may draw a table or an outdoor layer.
  * The embed displays only messages, and omits `advice`. Every caller showing
- * edits supplies EDIT_ADVICE. These choices are part of the memo key.
+ * edits supplies EDIT_ADVICE, or WALL_ADVICE (`src/wall-advice.ts`). These choices are part of the memo key.
  *
  * @internal
  */
@@ -73,7 +73,7 @@ export function compileDrawing(
         advice,
         keeps,
       ),
-    (advice ? "" : "preview ") + (keeps ? "" : "unmeasured ") + unspoken(opts, captions),
+    (advice?.attachPosFix.key ?? "preview ") + (keeps ? "" : "unmeasured ") + unspoken(opts, captions),
     site,
   );
 }

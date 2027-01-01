@@ -177,8 +177,8 @@ export const KEEP_MEASURES_ENTRY = "keep-measures-path.js";
  * The built core's files that make the playground's `keep-measures` chunk (card RM9.627): the entry
  * itself, which its door (playground/src/keep-measures-core.ts) imports, and the chunks it imports,
  * transitively, that are not the compiler chunk's. It names `KEEP_MEASURES`, what measures a plan's
- * keeps, which the compiler chunk's `compile` takes as an argument: the main page's callers import
- * the door statically, the embed page dynamically, for a source that writes a keep. The `describe`
+ * keeps, which the compiler chunk's `compile` takes as an argument: each page imports
+ * the door dynamically, for a source that needs it (tools-page.ts, keep-measures-page.ts). The `describe`
  * and `lint` chunks, whose resolver hands it in itself, import this chunk. Pure over `read`/`exists`.
  *
  * @param {(rel: string) => string} read the text of a file under dist/, by its relative path

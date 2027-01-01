@@ -744,7 +744,7 @@ A sixth resource, `archlang://capabilities`, lists every tool the two servers se
 
 ## Outdoor in 3D
 
-The 3D preview builds a plan's `outdoor` surfaces and `fence`s: each surface a thin slab at its storey's floor level in a colour from the core's theme, each fence style its own posts, rails and pickets, on a ground plane that is a backdrop and not part of the building. A balcony's railing is built with it. The core's drawings, `describe()` and `lint()` are unchanged.
+The 3D preview builds a plan's `outdoor` surfaces and `fence`s: each surface a thin slab at its storey's floor level in a colour from the core's theme, each fence style its own posts, rails and pickets, on a ground plane that is a backdrop and not part of the building. The preview builds a balcony's railing too. The core's drawings, `describe()` and `lint()` are unchanged.
 
 ## Hob landing space
 

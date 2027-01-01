@@ -701,6 +701,8 @@ export interface FurnitureNode extends NodeBase {
   kind: "furniture";
   /** Free-form category, e.g. "bed" or "sofa". */
   category: string;
+  /** An absolute, implicitly closed footprint in place of rectangular placement. */
+  polygon?: ExprPoint[];
   /** Absolute top-left corner. Mutually exclusive with {@link FurnitureNode.against}. */
   at?: ExprPoint;
   /** Wall-anchored placement (computes at/size/rotation). Exclusive with `at`. */
@@ -1699,6 +1701,7 @@ export const PLAN_SETTING_KEYWORDS = Object.freeze([
   "paper",
   "scale",
   "height",
+  "datum level",
   "north",
   "site",
   "dims",

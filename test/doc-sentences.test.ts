@@ -1,9 +1,9 @@
 /** Sentences of the documentation that were wrong (RM9.937): each is quoted beside what the program does. */
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { ERROR_CATALOG } from "../src/error-catalog.js";
 import { buildManifest } from "../src/manifest.js";
-import { compile, finish, impact, lint, planToJson } from "../src/index.js";
+import { compile, diffPlans, finish, impact, lint, planToJson } from "../src/index.js";
 import { taste } from "../src/taste/index.js";
 
 /** A page's text on one line, so that a re-wrapped paragraph still holds its sentence. */
@@ -24,6 +24,13 @@ door on west.${id} at 50% width 900`);
   expect(codes(src("exterior_1"))).not.toContain("E_ATTACH_WALL_REF");
   expect(codes(src("wall_1"))).toContain("E_ATTACH_WALL_REF");
   expect(REFERENCE).toContain("`west.exterior_1` / `east.exterior_1`");
+  const second = (id: string) =>
+    plan(`wall exterior thickness 200 { (0,0) (9000,0) }
+wall partition thickness 100 { (4000,0) (4000,3000) }
+door on ${id} at 50% width 800`);
+  expect(codes(second("partition_2"))).not.toContain("E_ATTACH_WALL_REF");
+  expect(codes(second("partition_1"))).toContain("E_ATTACH_WALL_REF");
+  expect(REFERENCE).toContain("a partition after an exterior wall is `partition_2`");
 });
 
 it("keeps a placement's own words with it", () => {
@@ -52,7 +59,9 @@ it.each([
   const facing = (size: string) =>
     compile(plan(`furniture wc at ${at} ${size} facing q\nfurniture chair id=q at ${to} size 500x500`)).diagnostics;
   const d = facing("").find((x) => x.code === "E_FACING_TRANSPOSED");
-  expect(d?.message).toContain("write `size 700x400`");
+  expect(d?.message).toMatch(
+    /^Facing "q" puts the back of wc "\w+" on the wrong side of its footprint; write `size 700x400`$/,
+  );
   expect(facing("size 700x400").map((x) => x.code)).not.toContain("E_FACING_TRANSPOSED");
   expect(JSON.stringify(ERROR_CATALOG.E_FACING_TRANSPOSED)).not.toContain("back on its short side");
 });
@@ -105,17 +114,26 @@ room id=b at (20000,0) size 1000x1000`),
   expect(REFERENCE).toContain("(a room, a wall's door, the `place`, another room)");
 });
 
-it("reports another way to name an opening's host, not another position on it", () => {
+it("compares an opening's placement rule, and leaves a move by its numbers alone to `impact` and a lock", () => {
   const src = (door: string) =>
     plan(`room id=a at (0,0) size 4000x3000
 room id=b at (4000,0) size 4000x3000
 walls from rooms exterior 200 partition 100
 door id=e ${door} width 900`);
-  const from = src("between a and b at center");
-  const changed = (door: string) => impact(from, src(door)).changed!.map((c) => c.change);
-  expect(changed("at (4000,1500)")).toEqual(["changed"]);
-  expect(changed("between a and b at 1500 from start")).toEqual([]);
-  expect(REFERENCE).toContain("Another position rule that gives the same centre");
+  const rows = (from: string, to: string) => diffPlans(src(from), src(to)).openings.map((o) => o.change);
+  const center = "between a and b at center";
+  expect(rows(center, "at (4000,1500)")).toEqual(["changed"]);
+  expect(rows(center, "between a and b at 1500 from start")).toEqual(["changed"]);
+  expect(rows("between a and b at 1500 from start", "between a and b at 1500 from end")).toEqual(["changed"]);
+  for (const [from, to] of [
+    ["between a and b at 1500 from start", "between a and b at 1400 from start"],
+    ["at (4000,1500)", "at (4000,1000)"],
+  ] as const) {
+    expect(rows(from, to)).toEqual([]);
+    expect(impact(src(from), src(to)).changed!.map((c) => c.change)).toEqual(["moved"]);
+    expect(impact(src(from), src(to), { lock: ["e"] }).lock!.violations).toHaveLength(1);
+  }
+  expect(REFERENCE).toContain("A move that changes only the rule's numbers has no row");
 });
 
 it("lets a piece enter a doorway's clear floor by 1 mm", () => {
@@ -136,15 +154,19 @@ furniture bookcase at (2800,${100 + gap}) size 400x400`),
   }
 });
 
-it.each(["door", "window", "opening"])("says a %s off its wall carries a fix", (kind) => {
+it.each(["door", "window", "opening"])("says when `archlang fix` attaches a %s off its wall", (kind) => {
   const code = `W_${kind.toUpperCase()}_OFF_WALL` as "W_DOOR_OFF_WALL";
-  const d = compile(
-    plan(
-      `wall id=w exterior thickness 200 { (0,0) (4000,0) }\nroom at (0,0) size 4000x3000\n${kind} at (2000,500) width 900`,
-    ),
-  ).diagnostics.find((x) => x.code === code);
-  expect(d?.fixes?.[0]?.applicability).toBe("machine-applicable");
-  expect(ERROR_CATALOG[code]!.fix).toContain("`archlang fix`");
+  const offered = (tail: string, more = "") =>
+    compile(
+      plan(
+        `wall id=w exterior thickness 200 { (0,0) (4000,0) }\n${more}\nroom at (0,0) size 4000x1000\n${kind} at (2000,500) width 900${tail}`,
+      ),
+    ).diagnostics.find((x) => x.code === code)?.fixes?.[0]?.applicability;
+  expect(offered(" wall w")).toBe("machine-applicable");
+  // A wall the statement does not name, and two walls 500 mm away each, wait for `--unsafe`.
+  expect(offered("")).toBe("maybe-incorrect");
+  expect(offered("", "wall id=v exterior thickness 200 { (0,1000) (4000,1000) }")).toBe("maybe-incorrect");
+  expect(ERROR_CATALOG[code]!.fix).toContain("a choice between walls equally near, needs `--unsafe`.");
 });
 
 it("does not print a stale line on a page", () => {
@@ -152,10 +174,23 @@ it("does not print a stale line on a page", () => {
     ["docs-site/agents.md", "about 220 KB"],
     ["docs-site/agents.md", "a narrowed result says so"],
     ["docs/analysis.md", "a narrowed result marks itself"],
-    ["docs/recognition-to-plan-json.md", "archlang://plan-schema"],
     ["docs/whats-new.md", "as a level landing for now"],
     ["docs/whats-new.md", "railing is not built yet"],
     ["docs/language-reference.md", "already at `while`'s 10,000-iteration cap"],
   ] as const)
     expect(page(path), path).not.toContain(stale);
+});
+
+it("names only the resources the MCP server serves", () => {
+  const uris = (text: string) => text.match(/archlang:\/\/[a-z-]+/g) ?? [];
+  const served = new Set(uris(page("packages/mcp/src/tools.ts").split("context resources:")[1]!));
+  expect(served.size).toBeGreaterThanOrEqual(7);
+  const files = ["docs", "docs-site"].flatMap((dir) =>
+    readdirSync(new URL(`../${dir}/`, import.meta.url))
+      .filter((f) => f.endsWith(".md"))
+      .map((f) => `${dir}/${f}`),
+  );
+  for (const path of [...files, "README.md", "llms.txt", "llms-full.txt", "spec.llm.md", "packages/mcp/README.md"])
+    for (const uri of uris(page(path))) expect(served, `${path}: ${uri}`).toContain(uri);
+  for (const uri of uris(JSON.stringify([ERROR_CATALOG, buildManifest("0.0.0")]))) expect(served, uri).toContain(uri);
 });

@@ -374,7 +374,10 @@ suite("what the host will not write", () => {
         expect(reads.all !== 1 || reads.width !== 1, name).toBe(true);
       } else {
         // Nothing else refuses it, so a plan that does not resolve cannot pass for one.
-        expect(reasons(p), name).toEqual(["scope-unproven"]);
+        // An axis has a row since RM9.917, so the move is named; the others have none.
+        const axis = src.includes("axes {");
+        if (axis) expect(p.blocked, name).toEqual([{ reason: "also-changes", ids: ["2"] }]);
+        else expect(reasons(p), name).toEqual(["scope-unproven"]);
       }
       expect(editor.confirm().written, name).toBe(false);
       expect(store.writes, name).toBe(0);
@@ -720,4 +723,32 @@ suite("the program", () => {
     // A built dist/ prints the same session: only what the process ran shows the source did it.
     expect(entries).toEqual(["src/index.ts"]);
   }, 120_000);
+});
+
+it("names the rooms that lose net area to a wall the same number thickens", () => {
+  const source = `plan "Two" {
+  let w = 900
+  room id=a at (0,0) size 4000x3000
+  room id=b at (4000,0) size 4000x3000
+  walls from rooms exterior 200 partition (w / 9)
+  door id=d between a and b at center width w
+  door id=e on a.bottom at center width 900
+}`;
+  const p: Preview = previewEdit(source, { name: "w", value: "990", target: "d", protect: ["e"] });
+  expect(p.blocked).toEqual([{ reason: "also-changes", ids: ['the partition between "a" and "b"', "a", "b"] }]);
+  expect(presentPreview(p)).toContain("net area of a (10.78 → 10.77 m²), b (10.78 → 10.77 m²)");
+});
+
+it("names a room above the lowest storey with its storey", () => {
+  const storey = (n: number, partition: string, width: string) => `  level ${n} {
+  room id=a at (0,0) size 4000x3000
+  room id=b at (4000,0) size 4000x3000
+  walls from rooms exterior 200 partition ${partition}
+  door id=d${n} between a and b at center width ${width}
+  }
+`;
+  const source = `plan "Two" {\n  let w = 900\n${storey(1, "100", "w")}${storey(2, "(w / 9)", "900")}}`;
+  const p: Preview = previewEdit(source, { name: "w", value: "990", target: "d1", protect: [] });
+  expect(p.blocked.find((b) => b.reason === "also-changes")?.ids).toEqual(["a on storey 2", "b on storey 2"]);
+  expect(reasons(p)).toContain("multi-storey");
 });

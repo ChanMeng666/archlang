@@ -724,11 +724,12 @@ describe("arch transform: a report that lists a row for each pair", () => {
     plan(
       `  room at (0,0) size 60000x40000 label "Hall"\n  for i in 0..${n} { furniture sofa at (5000 + i*${step}, 5000) size 2000x900 }`,
     );
-  // [what, the plan, the factor, the rows left out of each list]
+  // [what, the plan, the factor, the rows left out of each list]. Of a draft that does not resolve no warning is
+  // compared (RM9.932), so none of the last one's is healed.
   it.each<[string, string, string, number | undefined, number | undefined]>([
     ["pairs that part", sofas(20, 100), "10", undefined, 121],
     ["pairs that meet", sofas(20, 2000), "0.05", 140, undefined],
-    ["errors, and a refusal", plan(`  walls from rooms exterior 200 partition 100\n${rooms}`), "0.5", 10, 1594],
+    ["errors, and a refusal", plan(`  walls from rooms exterior 200 partition 100\n${rooms}`), "0.5", 10, undefined],
   ])("lists 50 of %s and counts the rest", { timeout: 60_000 }, async (_what, source, k, broke, healed) => {
     const draft = scaleSource(source, k);
     if (!draft.ok) throw new Error(draft.error);

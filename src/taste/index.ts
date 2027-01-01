@@ -28,7 +28,7 @@ import { closedGroundNote } from "../../site-shared/closed-ground-note.js";
 import { resolvePlan } from "../resolve-full.js";
 import { DEFAULT_TOL } from "../analyze.js";
 import { buildingGround } from "../analyze/storey-walk.js";
-import { buildingLight } from "../analyze/storey-light.js";
+import { meteredBuildingLight } from "../analyze/storey-light.js";
 import type { SceneSummary } from "../describe.js";
 import { describe } from "../describe-full.js";
 import type { ResolvedLevel, ResolvedPlan } from "../ir.js";
@@ -339,11 +339,11 @@ function advisoryOf(selected: readonly Diagnostic[], defaults: WarningCounts): T
  * On two storeys or more each carries the doors `buildingGround().notWayIn` rules out (a door onto the
  * roof of a storey below, where its storey has another arrival): the reading `describe()` makes once
  * for the same plan, made once here, outside every criterion's charge, as `describe()` and `lint()`
- * are. So is what lights each room (`buildingLight`), the daylight rules' answer.
+ * are. So is what lights each room (`meteredBuildingLight`), the daylight rules' answer.
  */
 function storeysOf(summary: SceneSummary, ir: ResolvedPlan, levels: readonly ResolvedLevel[]): TasteStorey[] {
   if (!(levels.length > 0 && summary.levels))
-    return [{ summary, ir, upper: false, light: buildingLight([ir], DEFAULT_TOL)[0]! }];
+    return [{ summary, ir, upper: false, light: meteredBuildingLight([ir], DEFAULT_TOL)[0]! }];
   const ground =
     levels.length > 1
       ? buildingGround(
@@ -351,7 +351,7 @@ function storeysOf(summary: SceneSummary, ir: ResolvedPlan, levels: readonly Res
           DEFAULT_TOL,
         )
       : undefined;
-  const light = buildingLight(
+  const light = meteredBuildingLight(
     levels.map((l) => l.ir),
     DEFAULT_TOL,
   );

@@ -129,7 +129,8 @@ rendered from that one manifest, so neither can drift from the tool.
 > **A display filter never changes gating.** `--select`, `--room`, `--code` and `--severity` narrow
 > what you *read*; `ok` and the exit code are always computed from the **unfiltered** diagnostic set.
 > A result narrowed by `--code` or `--severity` carries `filtered: true` and `total_diagnostics: n`, one
-> narrowed by `--room` carries `filtered: true`, and `--select` prints just the keys you named. Bounding your context can
+> narrowed by `--room`, `--zone` or `--level` carries `filtered: true`, and `--select` prints the keys you named
+> with `ok`, `plan`, `units` and `diagnostics`. Bounding your context can
 > never hide a failure from you.
 
 Every command and flag is on the **[CLI reference](/cli)** — generated from the same manifest

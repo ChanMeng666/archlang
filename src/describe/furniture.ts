@@ -35,6 +35,7 @@ export function furnitureSummaries(
   const furniture: FurnitureSummary[] = furnEls.map((f) => ({
     id: f.id,
     category: f.category,
+    ...(f.poly ? { polygon: f.poly.map((p) => ({ ...p })) } : {}),
     ...(f.label !== undefined ? { label: f.label } : {}),
     ...(f.room !== undefined ? { room: f.room } : {}),
     ...(f.rotate ? { rotate: f.rotate } : {}),
@@ -49,7 +50,8 @@ export function furnitureSummaries(
 /** The same rows as objects of their own: the top level repeats the lowest storey's. */
 export function copyFurnitureRows(rows: readonly FurnitureSummary[]): FurnitureSummary[] {
   return rows.map((row) => {
-    if (!row.clear) return { ...row };
+    const copy = { ...row, ...(row.polygon ? { polygon: row.polygon.map((p) => ({ ...p })) } : {}) };
+    if (!row.clear) return copy;
     const clear: NonNullable<FurnitureSummary["clear"]> = {};
     for (const zone of CLEAR_ZONES) {
       const fact = row.clear[zone];
@@ -63,7 +65,7 @@ export function copyFurnitureRows(rows: readonly FurnitureSummary[]): FurnitureS
     if (corners)
       clear.corners = Object.fromEntries(Object.entries(corners).map(([side, fact]) => [side, copyFact(fact)]));
     if (missed) clear.corners_omitted = { ...missed };
-    return { ...row, clear };
+    return { ...copy, clear };
   });
 }
 

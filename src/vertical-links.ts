@@ -37,6 +37,8 @@ import { entryEdges } from "./vertical-entry.js";
  */
 export interface VerticalObstacle {
   rect: BBox;
+  /** The footprint ring for a furniture obstacle. */
+  poly?: readonly Point[];
   open: RectEdge[];
   /** The id of the run it is part of; absent on an obstacle that is no run. */
   run?: string;

@@ -317,7 +317,8 @@ export const FURNITURE_DEFAULT_MM = 750;
  *
  * Every family listed here now has a T0 generator (cards V3, V5, V6), so the table is read only
  * when a T0 piece is built as a grey box after all: at a turn that is not a quarter turn (a
- * hand-made Scene3D; the core turns furniture by quarter turns only). It stays for that, and
+ * hand-made Scene3D; the core turns furniture by quarter turns only), or for a family that draws its
+ * own seats beside an older core without `symbolSeating` (`seatingUnread`). It stays for those, and
  * because it is a public export of this package (removing it would break a consumer).
  */
 export const FURNITURE_HEIGHT_MM: Readonly<Record<string, number>> = {

@@ -7,6 +7,7 @@ import type { Point, RoofNode } from "./ast.js";
 import type { RWall, RoofWallRing } from "./ir/types.js";
 import type { ResolveCtx, TransformCtx } from "./registry.js";
 import { noteDoorway } from "./attach.js";
+import { echoName } from "./element-name.js";
 import { chargeSteps } from "./expr.js";
 import { wallHasArc } from "./geometry.js";
 import { polygonSelfIntersects } from "./geometry/polygon.js";
@@ -59,7 +60,7 @@ export function halfWidths(w: RoofSupport): [number, number, number, number] {
 
 const same = (a: Point, b: Point) => a.x === b.x && a.y === b.y;
 const xy = (p: Point) => `(${fmtMessage(p.x)},${fmtMessage(p.y)})`;
-export const shortWallId = (id: string) => (id.length <= 72 ? id : id.slice(0, 69) + "…");
+export const shortWallId = (id: string) => echoName(id, 72, 69);
 
 const end = (w: RWall, last: boolean) => w.points[last ? w.points.length - 1 : 0]!;
 

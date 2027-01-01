@@ -22,7 +22,7 @@ The one-line grammar lives in the
 
 A piece is positioned **absolutely** by its top-left corner, **snapped against a
 wall** so its back sits on the wall face, or **anchored inside a room**'s box. The two
-non-absolute modes derive the piece's rotation for you. In any mode, the depth of
+non-absolute modes derive the piece's rotation for you. For rectangular placements, the depth of
 a `clear` zone can be followed by `allow <kind>` on the same line. Every zone but `clear front`
 accepts `within <mm>` after the kind.
 
@@ -122,6 +122,36 @@ furniture wc in r_bath anchor bottom flush size 400x700
   [`W_FIXTURE_BACK_TO_ROOM`](error-codes.md) asks you to pick. An explicit `rotate`
   always wins.
 
+## Polygonal footprints
+
+List the vertices in perimeter order. The last vertex joins back to the first. Coordinates
+accept the same expressions and variables as `at (x,y)`.
+
+```arch
+plan "Island" {
+  furniture island id=kitchen_island polygon
+    (0,483) (0,0) (2007,0) (2007,1422) (940,1422)
+}
+```
+
+The plan draws a filled footprint and uses it as an obstacle in furniture overlap,
+clearance, and walking checks. A polygon draws without built-in fittings, so use four
+corners to draw a rectangular island without a sink or hob. A polygon can take an
+optional `label` and `in <room>`. Set orientation and placement in the vertices.
+
+Lint reads the shape you drew, so a doorway, a window or a `clear` zone in the empty corner of an L is clear.
+A piece drawn this way has no front, back or sides. The checks that need one leave it out: the space in front of
+a fixture, a fixture's back to the room, the sides of a WC, the worktop beside a hob, and the way a seat faces.
+`in <room>` allows it the same 100 mm past the room's edge as a rectangle. A U-shaped worktop in front of a sink, basin or
+WC can still be reported by `W_FURN_CLEARANCE` when the middle is clear.
+
+`archlang transform --scale` scales the points with the plan; a `size` stays as written.
+
+`archlang repair` does not move a piece drawn by its outline. Where lint flags one for an overlap, a wall, a doorway, a door
+swing, a stair or the wrong room, `unresolved` names the piece: rewrite the points of its `polygon`. A plan with more
+outline comparisons than `repair` has steps for is returned unchanged, and `unresolved` says so.
+
+
 ## Relations: `facing`, `against <room>.<edge>`, `clear`
 
 Placement says where a piece is; a relation says what it is for (ADR 0029). Each is declared by
@@ -150,7 +180,8 @@ furniture wardrobe against bed.right clear front 600
   correct plans. Declared, it is measured against solid pieces, wall bodies, door swings and columns (an
   obstacle that only touches the zone at a point or along a line leaves it clear). A catalogued
   clearance is a floor: a declared `clear front` shallower than it does not silence
-  `W_FURN_CLEARANCE`; both are measured.
+  `W_FURN_CLEARANCE`; both are measured. A program that calls `lint()` can set another figure for a
+  category ([analysis](analysis.md#the-clear-depth-in-front-of-a-piece)).
 - **`clear left <mm>` and `clear right <mm>`** ask for one side only, such as the open side of a single bed
   in a corner: `clear right 750`. Write both to give each side its own depth; `clear sides` with either is
   `E_FURN_CLEAR`. Left and right are the piece's own, the left and right of its symbol at `rotate 0` with its
@@ -791,6 +822,16 @@ otherwise leaves the first layout as it was.
     and no sofa) is named in `unresolved` with the missing pieces, and is not filled. A piece
     that does the job counts: a `double_bed` for a `bed`, and a `urinal` for a `wc` in any
     wet room, a dwelling bathroom included.
+  - `finish` and `lint` ask for different pieces, both read from the table above. `finish` names
+    each piece the table does not mark optional. `W_ROOM_MISSING_DEFINING` warns only where the
+    piece that makes the room what it is is missing. So `finish` names a `sofa` or a `desk` that
+    `lint` never asks for, and a `basin` that `lint` does not miss when one stands in the next room.
+    `lint` warns of a bathroom with no `bathtub` or `shower`, which the table marks optional because
+    a small bathroom may have no space for one. `finish` names such a piece too, after its own list, as
+    one `lint` also warns of, with that code in `codes`. So a furnished room with no note gets no
+    `W_ROOM_MISSING_DEFINING` but one you marked with `expect`. This holds for that code alone: in a
+    room called "Piano room", `lint` can ask for the piano (`W_LABEL_PIECE_MISSING`) and `finish` says
+    nothing of it.
   - A room whose only pieces are declared `in` it but stand outside it is named in
     `unresolved` as holding no piece on its floor, with `W_FIXTURE_WRONG_ROOM`, and is not
     filled: fix the piece's position or its `in` first.

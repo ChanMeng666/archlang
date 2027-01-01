@@ -33,6 +33,7 @@ export const bedHeadAtWindow: LintRule = {
     let roomSteps: number | undefined;
     beds: for (const f of ctx.furniture) {
       if (!pairs.take(1)) break;
+      if (f.poly) continue;
       const head = bedHead(f.category, rectOf(f), f.rotate);
       if (!head || transposedFootprint(f)) continue;
       // Read the hosts once, including those after the first match. File each
