@@ -13,11 +13,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   same sentence as the home page. The VS Code extension's line in the stores opens with the home page's heading.
 - In the repository only: Code PRs from this repository's `integration/` branches now run the full
   platform matrix. When that run proves the merged tree, `main` skips the duplicate work.
-- `W_STAIR_NO_VOID` now warns when a floor covers an escalator without an opening across the run.
-  Existing plans can gain a warning and fail `lint --strict`. You can now put
-  `expect W_STAIR_NO_VOID` with a reason on the `escalator` that receives the warning.
-  The `W_NO_ENTRANCE` hint for an escalator tells you which stops to align when changing direction,
-  including a mirrored or rotated component.
 - In the repository only: Tests compare a surveyed ground floor and its doors with hand-written centreline
   plans. Separate window controls check both ends of the top wall. The tests also check floor and wall
   outlines and opening cuts in the 3D preview.
@@ -46,6 +41,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A partition marked `status demolish` no longer blocks a door, window or cased opening on a wall
   it meets. The partition still appears dashed on the plan.
+- `W_STAIR_NO_VOID` now warns when a floor covers an escalator without an opening across the run.
+  Existing plans can gain a warning and fail `lint --strict`. You can now put
+  `expect W_STAIR_NO_VOID` with a reason on the `escalator` that receives the warning.
+  The `W_NO_ENTRANCE` hint for an escalator tells you which stops to align when changing direction,
+  including a mirrored or rotated component.
 
 ## [1.87.0] - 2027-01-01
 
