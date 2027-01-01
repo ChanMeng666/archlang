@@ -140,6 +140,11 @@ const REACH: Record<string, string> = {
     "  room id=bath at (3000,0) size 2000x3000",
     "  walls from rooms exterior 200 partition 100 { between hal and bath thickness 150 }",
   ),
+  "W_SWING_ROOM_NOT_ADJACENT|maybe-incorrect": plan(
+    NAMED_WALL,
+    "  room id=hall at (0,0) size 4000x3000",
+    "  door on party at 50% width 900 swing into hal",
+  ),
   // AF9's moves and skeletons for refused openings (`test/opening-moves.test.ts` holds each one).
   "E_OPENING_HOST_AMBIGUOUS|maybe-incorrect": AF9_PLANS.extPart,
   "E_OPENING_NO_SHARED_WALL|maybe-incorrect": AF9_PLANS.extDoor,

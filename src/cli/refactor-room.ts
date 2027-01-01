@@ -28,7 +28,7 @@ import {
   type RefactorRefusal,
   refuse,
 } from "../refactor.js";
-import { didYouMean, nearNames } from "../near-name.js";
+import { near as suggestions } from "../opening-measure.js";
 import { resolvePlan } from "../resolve-full.js";
 import { unifiedDiff } from "../unified-diff.js";
 
@@ -55,10 +55,8 @@ function placement(source: string, name: string, opts: AnalyzeOptions): Refactor
   chargeSteps(facts.elements.length + (facts.hints?.length ?? 0));
   const row = facts.elements.find((e) => e.kind === "room" && e.id === name);
   if (!row) {
-    const near = didYouMean(
-      nearNames(name, facts.elements, (e) =>
-        e.kind === "room" && !e.instance && !/^room_\d+_*$/.test(e.id) ? [e.id] : [],
-      ),
+    const near = suggestions()?.hint(name, facts.elements, (e) =>
+      e.kind === "room" && !e.instance && !/^room_\d+_*$/.test(e.id) ? [e.id] : [],
     );
     return refuse("unknown-name", `no room has that id in the resolved plan${near ? ` (${near})` : ""}`);
   }

@@ -39,6 +39,10 @@ export const readDormers: Reader["readDormers"] = (...args) => required().readDo
 export const resolveDormers: Reader["resolveDormers"] = (...args) => required().resolveDormers(...args);
 export const transformDormer: Reader["transformDormer"] = (...args) => required().transformDormer(...args);
 
+// What an error suggests for a misspelt name, and no part of a drawing: without the reader the error
+// comes without it. The editor, which shows suggestions, waits for the reader (compile-worker.ts).
+export const near: Reader["near"] = () => reader?.near();
+
 /**
  * Both workers use the page's URL. A literal dynamic import would run Vite's DOM preload helper.
  * Pass the shared clock in. A static import here would bundle the embed's

@@ -277,8 +277,8 @@ it("keeps work and output bounded for chains, a ring and a quoted reference", ()
 it("charges both lookup paths when the anchor is not placed", () => {
   for (const [id, code, steps] of [
     ["sky", "E_OPENING_DATUM", 312],
-    ["spy", "E_UNKNOWN_REF", 312],
-    ["skyy", "E_UNKNOWN_REF", 316],
+    ["spy", "E_UNKNOWN_REF", 315],
+    ["skyy", "E_UNKNOWN_REF", 319],
   ] as const) {
     const src = plan(`${wall} ${fixed} door id=d on w at 400 from ${id}.start to jamb width 800`);
     refusal(src, id + ".start", code);

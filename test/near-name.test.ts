@@ -294,6 +294,77 @@ suite("a name is offered only where writing it would do", () => {
     )!;
     expect([d.file, d.hints]).toEqual(["lib.arch", ["did you mean `hall`?"]]);
     for (const f of d.fixes!) for (const e of f.edits) expect(lib.slice(e.span.start, e.span.end)).toBe("hal");
+    for (const text of [src, lib])
+      expect(applyFixes(text, d.fixes!, { maxApplicability: "maybe-incorrect" }).output).toBe(text);
+  });
+
+  it("a dotted name is looked up in its own instance, never in another", () => {
+    const flats = [
+      "component a() {",
+      "room id=hall at (0,0) size 3000x3000",
+      "}",
+      "component b() {",
+      "room id=bath at (0,0) size 3000x3000",
+      "wall id=party partition thickness 100 { (0,0) (3000,0) }",
+      "}",
+      "place a() as flat_a at (0,0)",
+      "place b() as flat_b at (9000,0) rotate 90 mirror x",
+    ];
+    const hint = (line: string) => {
+      const [d, ...more] = errors(plan(...flats, line));
+      expect(more).toEqual([]);
+      return d!.hints;
+    };
+    expect(hint("furniture chair at (500,500) size 500x500 in flat_a.bath")).toBeUndefined();
+    expect(hint("furniture chair in flat_a.bath anchor top size 500x500")).toBeUndefined();
+    // Nothing of the kind asked for stands in that instance.
+    expect(hint("door on flat_a.party at 50% width 900")).toBeUndefined();
+    expect(hint("door on flat_b.prty at 50% width 900")).toEqual(["did you mean `flat_b.party`?"]);
+    // The instance itself misspelt.
+    expect(hint("furniture chair at (500,500) size 500x500 in flt_a.hall")).toEqual(["did you mean `flat_a.hall`?"]);
+  });
+
+  it("an opening a jamb is measured from; never a window to a door, which is placed first", () => {
+    const wall1 = "wall id=north exterior thickness 200 { (0,0) (6000,0) }";
+    const from = (kind: string, name: string) =>
+      plan(
+        wall1,
+        "window id=first on north at 1000 from start width 600",
+        `${kind} id=second on north at 500 from ${name}.end to jamb width 600`,
+      );
+    const [d] = errors(from("window", "frist"));
+    expect([d!.code, d!.hints, d!.fixes]).toEqual(["E_UNKNOWN_REF", ["did you mean `first`?"], undefined]);
+    expect(errors(from("window", "first"))).toEqual([]);
+    expect(errors(from("door", "frist")).map((x) => x.hints)).toEqual([undefined]);
+  });
+
+  it("the room a door swings into: a warning, so the plan still compiles and draws the same", () => {
+    const src = plan(
+      "room id=hall at (0,0) size 4000x3000",
+      "wall id=party partition thickness 100 { (0,0) (4000,0) }",
+      "door on party at 50% width 900 swing into hal",
+    );
+    const { diagnostics, svg } = compile(src, { noCache: true });
+    const d = diagnostics.find((x) => x.code === "W_SWING_ROOM_NOT_ADJACENT")!;
+    expect(d.hints).toEqual(["did you mean `hall`?"]);
+    expect(svg).toBe(compile(src.replace(" swing into hal", ""), { noCache: true }).svg);
+    const fixed = applyFixes(src, d.fixes!, { maxApplicability: "maybe-incorrect" }).output;
+    expect(fixed).toContain("swing into hall");
+    expect(compile(fixed, { noCache: true }).diagnostics.map((x) => x.code)).not.toContain(d.code);
+    expect(applyFixes(src, d.fixes!).output).toBe(src);
+  });
+
+  it("nothing a piece could not face is offered to `facing`", () => {
+    const gate = (points: string) =>
+      errors(
+        plan(
+          `wall id=c garden thickness 100 { ${points} }`,
+          "door id=gate on c at 50% width 900",
+          "furniture armchair at (1600,300) size 800x800 facing gatte",
+        ),
+      )[0]!;
+    expect(gate("(0,5000) (4000,5000)").hints).toEqual(["did you mean `gate`?"]);
+    expect(gate("(0,5000) arc (4000,5000) radius 3000").hints).toBeUndefined();
   });
 
   it("another case of the name", () => {
@@ -405,4 +476,16 @@ suite("the search is bounded", () => {
     const got = compile(src, { plugins: [plugin] }).diagnostics;
     expect(got.map((d) => [d.code, d.hints?.[0]])).toContainEqual(["E_ROOF_WALL", "did you mean `east`?"]);
   });
+
+  it("keeps that name a wrong element stay that error, and never a step limit", () => {
+    const listed = Array.from({ length: 64 }, (_, i) => i).join(" ");
+    const src = plan(
+      ...Array.from({ length: 400 }, (_, i) => `level ${i} { room id=shaft at (0,0) size 2000x2000 }`),
+      ...Array.from({ length: 200 }, () => `keep stacked shfat on levels ${listed}`),
+    );
+    const found = errors(src);
+    expect([...new Set(found.map((d) => d.code))]).toEqual(["E_KEEP_TARGET"]);
+    expect(found).toHaveLength(200);
+    expect(found[0]!.hints![0]).toContain("did you mean `shaft`?");
+  }, 30_000);
 });

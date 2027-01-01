@@ -9,8 +9,7 @@ import type { KeepNode, KeepRef, Point } from "./ast.js";
 import type { diag as makeDiagnostic } from "./diag.js";
 import type { Diagnostic, RelatedSpan, Span } from "./diagnostics.js";
 import { type Frame, tp } from "./frame.js";
-import { chargeSteps, closest, stepSite } from "./expr.js";
-import { didYouMean as question, nearFixes, nearNames, nearRooms } from "./near-name.js";
+import { chargeSteps, closest, stepSite, tryChargeAdvice } from "./expr.js";
 import { segmentsOfWall, type WallSegment } from "./geometry.js";
 import type { RColumn, RRoom, RVoid, ResolvedElement, ResolvedPlan, RWall } from "./ir.js";
 import { capFirst, makeNaming, type Naming, type NameableRoom, nameableOf } from "./naming.js";
@@ -41,7 +40,7 @@ import {
   type StackedStorey,
   type KeepAt,
 } from "./keep.js";
-import { measureOpening } from "./opening-measure.js";
+import { measureOpening, near } from "./opening-measure.js";
 import { clearSpan, wallScan } from "./keep-clear.js";
 
 /**
@@ -1175,14 +1174,18 @@ export function evaluateStacked(
         break;
       }
       const el = indexFor(s).get(target.id);
-      // A name the keep could take instead is one every level it lists has.
+      // A name the keep could take instead is one every level it lists has. Finding the levels, then
+      // reading what stands on each, is paid as every other hint is, or the error goes without.
       const didYouMean = (id: string, on: typeof s): string => {
-        chargeSteps(levels.length * storeys.length);
+        if (!tryChargeAdvice(levels.length * storeys.length)) return "";
         const every = levels.map((l) => storeys.find((x) => x.level === l));
-        const near = nearNames(id, indexFor(on), ([k, e]) =>
-          STACKED_KINDS.has(e.kind) && every.every((x) => x?.authored(k) && indexFor(x).has(k)) ? [k] : [],
-        );
-        return near.length ? ` (${question(near)})` : "";
+        if (!tryChargeAdvice(every.reduce((n, x) => n + (x?.ir.elements.length ?? 0), 0))) return "";
+        const has = every.map((x) => new Set(x?.ir.elements.map((e) => e.id).filter((k) => x.authored(k))));
+        if (!tryChargeAdvice(levels.length * on.ir.elements.length)) return "";
+        const hint = near()?.hint(id, on.ir.elements, (e) => [
+          STACKED_KINDS.has(e.kind) && has.every((ids) => ids.has(e.id)) && e.id,
+        ]);
+        return hint ? ` (${hint})` : "";
       };
       // Dropped on this level for the error value (AF3): its own report is the one report.
       if (!el && droppedForErrorValue(s.ir).includes(target.id)) {
@@ -1293,9 +1296,6 @@ export function evaluateStacked(
 
 /** What the resolver is handed to measure keeps with (`resolveAllWith`, `src/ir.ts`). Every entry of the package hands it in. */
 // The playground loads the near-jamb calculation separately before resolving a measured opening.
-export const KEEP_MEASURES = { evaluateKeeps, evaluateStacked, measureOpening, nearFixes, nearRooms };
+export const KEEP_MEASURES = { evaluateKeeps, evaluateStacked, measureOpening, near };
 /** An embed that loads none of them answers a wrong name without a suggestion. */
-export type KeepMeasures = Omit<typeof KEEP_MEASURES, "nearFixes" | "nearRooms"> & {
-  nearFixes?: typeof nearFixes;
-  nearRooms?: typeof nearRooms;
-};
+export type KeepMeasures = Omit<typeof KEEP_MEASURES, "near"> & { near?: typeof near };

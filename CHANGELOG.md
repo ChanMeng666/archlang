@@ -11,11 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - An error about a name that is not in the plan now gives the nearest one that
   is: a wall, room, stair or other element named by an opening, furniture, a
-  curve dimension, a roof, `walls from rooms`, `facing` or a stair landing. When
-  one name alone is nearest, `arch fix --unsafe` can write it. Names equally near
-  are all listed (at most three), in name order. Nothing is suggested when no
-  name is near. `theme` and `style` keys, `keep stacked`, `arch lock` and the
-  room refactorings give the hint too. No plan compiles differently. (RM9.793)
+  curve dimension, a roof, `walls from rooms`, `facing` or a stair landing, and
+  the room in a door's `swing into`. When one name alone is nearest,
+  `arch fix --unsafe` can write it. Names equally near are all listed (at most
+  three), in name order. A dotted name is looked up in its own instance only.
+  Nothing is suggested when no name is near. The opening a distance is measured
+  from, `keep stacked`, `arch lock` and the room refactorings give the hint too.
+  An unknown `theme` or `style` key names one nearest key. No plan compiles
+  differently. (RM9.793)
 - **Behaviour change.** `lint` and design brief checks now use measured floor
   areas for rectangles, polygons, curved rooms and rooms found from walls.
   A room or total that rounds to a minimum or maximum can still miss it.

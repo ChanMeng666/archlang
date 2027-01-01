@@ -9,7 +9,8 @@ import { lex, unreadKeeps } from "./compiler.js";
 import { siteKeepsNow } from "./site-keeps.js";
 
 type Tools = typeof import("./keep-measures-core.js");
-type KeepMeasures = Tools["KEEP_MEASURES"];
+/** What this page draws with. It shows no suggestion, so what finds one may be absent. */
+type KeepMeasures = Omit<Tools["KEEP_MEASURES"], "near"> & Partial<Pick<Tools["KEEP_MEASURES"], "near">>;
 
 /**
  * Whether `source` may hold a keep: the word, anywhere, a number written against it or not (`50keep` is a number

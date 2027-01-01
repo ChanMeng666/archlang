@@ -25,7 +25,7 @@
  */
 
 import { chargeSteps, withStepMeter } from "./expr.js";
-import { didYouMean, nearNames } from "./near-name.js";
+import { near as suggestions } from "./opening-measure.js";
 import { keyOf, reservePluginValue, sameFingerprint } from "./id-deltas.js";
 import { asideDetail, geometryChange, pieceDetail } from "./impact-geometry.js";
 import type { ResolvedElement, RRoom } from "./ir.js";
@@ -214,7 +214,7 @@ function compareLocks(
     if (!a && !b) {
       const upper = before.upper.has(id) || after.upper.has(id);
       if (!upper) names ??= new Map([...before.elements, ...after.elements]);
-      const near = names && !upper ? didYouMean(nearNames(id, names, ([k, e]) => [e.written && k])) : undefined;
+      const near = names && !upper ? suggestions()?.hint(id, names, ([k, e]) => [e.written && k]) : undefined;
       out.refused.push({
         code: "E_LOCK_UNNAMED",
         id,

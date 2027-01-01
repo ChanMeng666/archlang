@@ -135,6 +135,7 @@ export const FIX_PRODUCERS: readonly FixProducer[] = [
       E_PLACE_REF: "spelling",
       E_ROOF_WALL: "spelling",
       E_WALL_BETWEEN_ROOM: "spelling",
+      W_SWING_ROOM_NOT_ADJACENT: "spelling",
     },
   },
   {

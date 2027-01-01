@@ -378,6 +378,12 @@ export function blockBodySpan(body: Statement[]): Span | undefined {
 const ZONE_COLOUR = /^#[0-9a-f]{6}$/i;
 const ZONE_FILL_HINT = 'write it quoted, with six hex digits: `fill "#b9d9fa"`';
 
+/** The hint naming the key of `keys` that a misspelt `word` of a `theme` or `style` block is nearest to (RM9.793). */
+const nearKey = (word: string, keys: object): string[] | undefined => {
+  const near = spelling(word, Object.keys(keys).sort());
+  return near ? [`did you mean \`${near.word}\`?`] : undefined;
+};
+
 // Native private names let the browser build shorten the parser's internal vocabulary.
 // Element parsers still see the same public ParseCtx.
 class Parser {
@@ -2331,7 +2337,7 @@ class Parser {
             message: `Unknown theme key "${keyTok.value}"`,
             code: "W_UNKNOWN_THEME_KEY",
             span: tokenSpan(keyTok),
-            ...this.#nearKey(keyTok.value, { ...THEME_ALIASES, ...DEFAULT_THEME }),
+            hints: nearKey(keyTok.value, { ...THEME_ALIASES, ...DEFAULT_THEME }),
           });
           if (this.#isType("string") || this.#isType("number")) this.#next();
           else this.#fail(`Expected a value for theme key "${keyTok.value}"`, undefined, { expected: KEY_VALUE });
@@ -2350,12 +2356,6 @@ class Parser {
       this.#eat("rcurly");
     }
     return { base, ...(baseSpan ? { baseSpan } : {}), theme, keyWords: [...keyWords] };
-  }
-
-  /** The key of `keys` a misspelt `word` of a `theme` or `style` block is nearest to (RM9.793). */
-  #nearKey(word: string, keys: object): { hints?: string[] } {
-    const near = this.#reportable() && word.length <= 64 ? spelling(word, Object.keys(keys).sort()) : null;
-    return near ? { hints: [`did you mean \`${near.word}\`?`] } : {};
   }
 
   /** Eat a string value, blanking it (with a diagnostic) if it carries a
@@ -2394,9 +2394,7 @@ class Parser {
           message: `Unknown style key "${keyTok.value}" for "${kind}"`,
           code: "W_UNKNOWN_STYLE_KEY",
           span: tokenSpan(keyTok),
-          ...(Object.hasOwn(STYLE_KEYS, kind)
-            ? this.#nearKey(keyTok.value, STYLE_KEYS[kind]!)
-            : this.#nearKey(kind, STYLE_KEYS)),
+          hints: nearKey(STYLE_KEYS[kind] ? keyTok.value : kind, STYLE_KEYS[kind] ?? STYLE_KEYS),
         });
         if (this.#isType("string") || this.#isType("number")) this.#next();
         else this.#fail(`Expected a value for style key "${keyTok.value}"`, undefined, { expected: KEY_VALUE });
