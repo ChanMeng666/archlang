@@ -202,7 +202,7 @@ export const LANGUAGE_ENTRIES = defineEntries({
   E_UNKNOWN_REF: e(
     "Unknown reference.",
     "An expression references a name that is not bound in scope, or a room-edge datum (`hall.top`) or an opening's `between` names a room the plan (or, inside a `place`d component, the component) does not have, or `axis.3` names a positioning axis the plan does not declare. A placed component reads no axis: its coordinates are its own frame's.",
-    "Fix the typo, or declare the name: a `let`, a parameter, a label in the plan's `axes`, or a room (the id before the last dot of a datum). An error on a room's line can leave it missing.",
+    "Fix the typo, or declare the name: a `let`, a parameter, an `axes` label or a room (the id before the last dot of a datum). An error on a room's line can leave it missing.",
     "let x = y + 1   # error if `y` is undefined",
     "let y = 1\nlet x = y + 1   # fixed: y is defined",
   ),

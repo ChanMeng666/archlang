@@ -269,9 +269,9 @@ it("E_PLACE_POLY's fix leads with what every polygon takes", () => {
   expect(errors(plan(room, "furniture bed at (2900,1000) rotate 90"))).toEqual([]);
 });
 
-it("the spec's column line centres a column on its axes", async () => {
-  const spec = readFileSync(new URL("../spec.llm.md", import.meta.url), "utf8");
-  const clause = /^column .*centred on axes, `(at .*?)`/m.exec(spec)![1]!;
+it("the reference's column example centres a column on its axes", async () => {
+  const page = readFileSync(new URL("../docs/language-reference.md", import.meta.url), "utf8");
+  const clause = `${/300x300 column on two axes, take half its size off each:\n`(at .*?)`/.exec(page)![1]!} size 300x300`;
   const src = (at: string) =>
     plan("axes { x at 1200, 4000 y at 1200, 4800 }", `column id=c ${at}`, "keep on axis 1 c", "keep on axis A c");
   expect((await cli(["validate", "-", "--strict"], src("at (axis.1, axis.A) size 300x300"))).code).toBe(2);

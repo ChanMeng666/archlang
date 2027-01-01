@@ -18,7 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     another room remains. Otherwise it says to replace the statement with a wall.
   - Where rooms enclose a courtyard, the message says to cover the hole to the wall centrelines.
   - The fix for `E_PLACE_POLY` starts with `at (x,y)`, which works for every polygon.
-  - The quick reference says that a column's `at` is its top-left corner and how to centre one on its axes.
+  - The quick reference says that a column's `at` is its top-left corner, and the language reference shows how to
+    centre one on two axes.
 - `W_HABITABLE_NO_WINDOW` finds a curved bay beside a room that holds only part of its mouth, on thin and thick
   walls. Where the middle of the bay lights another room or stands behind a wall, the hint says where on the
   wall the window goes, for example `at 25%`.
