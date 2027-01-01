@@ -142,7 +142,7 @@ export function presentationTools(
   function open() {
     if (!binding) return;
     settle();
-    walk.stop();
+    walk.stop(true);
     stage.setAttribute("data-present", "");
     openPanel(panel);
     launch.setAttribute("aria-expanded", "true");
