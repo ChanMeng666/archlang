@@ -76,6 +76,55 @@ export function describeFiles(read, exists, compiler) {
   return exists("index.js") ? new Set([DESCRIBE_ENTRY, ...files]) : files;
 }
 
+/** The build entry of the `opening-core` chunk (src/opening-measure.ts). */
+export const OPENING_ENTRY = "opening-measure.js";
+
+/** The modules that chunk loads: measured jambs with the nearest-name hints, and what only a plan with a roof runs. */
+export const OPENING_MODULES = [
+  ["src/opening-measure.ts", "src/opening-anchor.ts", "src/near-name.ts", "src/geometry/opening-jambs.ts"],
+  [
+    "src/elements/roof-body.ts",
+    "src/elements/roof-window-body.ts",
+    "src/elements/roof-edges.ts",
+    "src/elements/roof-dormers.ts",
+    "src/roof-circuit.ts",
+    "src/geometry/roof-plane.ts",
+  ],
+];
+
+/**
+ * The built files those modules are in, which vite.config.js swaps for the playground's forwarders
+ * (playground/src/opening-reader.ts). Each list has a file to itself: a module of another kind in one of them would be
+ * swapped out with it, and one of them elsewhere would stay in the compiler. Either is refused. What parts them is
+ * the build entry `src/roof-dormer-tools.ts`, which reaches what they share with the rest of the core.
+ * Pure over `read`/`exists`.
+ *
+ * @param {(rel: string) => string} read the text of a file under dist/, by its relative path
+ * @param {(rel: string) => boolean} exists whether that file exists
+ * @returns {Set<string>} the relative paths; empty when there is no build
+ */
+export function openingFiles(read, exists) {
+  const files = new Set();
+  if (!exists("index.js")) return files;
+  const imports = [...read(OPENING_ENTRY).matchAll(/^import\s(?:[^;]*?from\s*)?"\.\/([\w.-]+\.js)";?$/gm)].map(
+    (m) => m[1],
+  );
+  const modules = new Map(
+    imports.map((rel) => [rel, [...read(rel).matchAll(/^\/\/ (src\/\S+\.ts)$/gm)].map((m) => m[1]).sort()]),
+  );
+  for (const wanted of OPENING_MODULES) {
+    const file = imports.find((rel) => modules.get(rel).includes(wanted[0]));
+    if (file === undefined || modules.get(file).join() !== [...wanted].sort().join())
+      throw new Error(
+        `playground/scripts/core-files.mjs: ${wanted.join(", ")} are not together in a built file of their own ` +
+          `(${file}: ${modules.get(file)?.join(", ")}). Rebuild the core; if it stays, name what they share with the ` +
+          "rest of the core in src/roof-dormer-tools.ts.",
+      );
+    files.add(file);
+  }
+  return files;
+}
+
 /** The build entry whose imports beyond the compiler and describe chunks are the `fix-text` chunk (src/first-use-path.ts). */
 export const FIRST_USE_ENTRY = "first-use-path.js";
 
@@ -189,6 +238,34 @@ export const KEEP_MEASURES_ENTRY = "keep-measures-path.js";
 export function keepMeasuresFiles(read, exists, compiler) {
   const files = entryFiles(KEEP_MEASURES_ENTRY, "the keep-measures chunk", read, exists, compiler);
   return exists("index.js") ? new Set([KEEP_MEASURES_ENTRY, ...files]) : files;
+}
+
+/**
+ * The built file that holds `settleAnnotations` (src/annotation-settle.ts, card RM9.713), which every drawing of the
+ * main page runs: of the keep-measures chunk's files, the one that defines it. No build entry names it, since one
+ * more entry would cut the whole core differently. It is refused unless it holds that module alone and imports
+ * the compiler chunk's files alone: a first drawing would load the rest with it. Pure over `read`/`exists`.
+ *
+ * @param {(rel: string) => string} read the text of a file under dist/, by its relative path
+ * @param {(rel: string) => boolean} exists whether that file exists
+ * @param {ReadonlySet<string>} compiler the compiler chunk's files ({@link coreFiles})
+ * @param {ReadonlySet<string>} measures the keep-measures chunk's files ({@link keepMeasuresFiles})
+ * @returns {string | undefined} its relative path; undefined when there is no build
+ */
+export function settleFile(read, exists, compiler, measures) {
+  if (!exists("index.js")) return undefined;
+  const file = [...measures].find((rel) => /^function settleAnnotations\(/m.test(read(rel)));
+  const text = file === undefined ? "" : read(file);
+  const modules = [...text.matchAll(/^\/\/ (src\/\S+\.ts)$/gm)].map((m) => m[1]);
+  const imports = [...text.matchAll(/^(?:import\s(?:[^;]*?from\s*)?|\} from )"\.\/([\w.-]+\.js)";?$/gm)].map(
+    (m) => m[1],
+  );
+  if (modules.join() !== "src/annotation-settle.ts" || imports.some((rel) => !compiler.has(rel)))
+    throw new Error(
+      `playground/scripts/core-files.mjs: src/annotation-settle.ts is not in a built file of its own (${file}: ` +
+        `${modules.join(", ")}). See \`SCENE_RENDERERS\`, src/sheet-table-nodes.ts.`,
+    );
+  return file;
 }
 
 /** The built entry for terrain checks and site limits (src/site-keeps-path.ts). */

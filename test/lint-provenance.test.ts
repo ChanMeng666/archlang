@@ -685,6 +685,7 @@ const RULE_KEY_TABLE: Readonly<Record<string, Readonly<Record<string, KeyRow>>>>
   },
   "test/defect-corpus/clearances/exit-approach-blocked.arch": {
     W_EXIT_APPROACH_BLOCKED: "exitApproachMm",
+    W_PATH_TOO_NARROW: { "accessibility-advisory": "minPathClearWidthMm" },
   },
   "test/defect-corpus/openings-ignore-walls/door-jamb-50-from-tee.arch": {
     W_DOOR_CLEARANCE: { "accessibility-advisory": "minDoorWidthMm" },

@@ -34,8 +34,12 @@ import {
 // One lazy reader for the playground: what an error suggests loads with the measurement.
 export { near } from "./near-name.js";
 
-// The playground preloads one reader for measured jambs and dormer openings.
-export { readDormers, resolveDormers, transformDormer } from "./elements/roof-dormers.js";
+// The playground loads what only a plan with a `roof` runs with the same reader, and puts a forwarder in its
+// place for each name here (`playground/src/opening-reader.ts`): each one other files take from these four.
+export * from "./elements/roof-body.js";
+export * from "./elements/roof-window-body.js";
+export { faceOrder } from "./elements/roof-edges.js";
+export { axisRectangle, planeOf, zAt } from "./geometry/roof-plane.js";
 
 type Offset = Extract<AttachPos, { kind: "from" }>;
 type Kind = "door" | "window" | "opening";

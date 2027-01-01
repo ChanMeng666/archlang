@@ -75,7 +75,8 @@ for (const f of FRAMES)
           `room id=hall ${box(f, 0, 0, W, 4000)}`,
           `room id=hall ${poly}`,
         );
-      for (const x of [3700, 4700]) expect(widthOf(at(x, 1600), "hall")).toBe(940);
+      // The shelf leaves 700 mm of the doorway and stands 50 mm inside the wall's face.
+      for (const x of [3700, 4700]) expect(widthOf(at(x, 1600), "hall")).toBe(Math.round(Math.hypot(700, 50)));
       // Covered jamb to jamb: the floor just past a jamb is no way through it, however little the shelf overhangs.
       for (const over of [100, 500])
         expect(widthOf(at(4000 - over, 2000 + 2 * over), "hall"), `${over}`).toBeUndefined();
@@ -182,7 +183,8 @@ for (const f of FRAMES)
   ${shelf(f, x, 50, w, 600)}
 }`;
       const sealed = (s: string) => lint(s).filter((d) => d.code === "W_ROOM_NO_CLEAR_PATH");
-      expect(widthOf(src(3700, 1700), "hall")).toBe(940);
+      // The shelf runs to 5400, inside the wall's face, and the doorway to 6000.
+      expect(widthOf(src(3700, 1700), "hall")).toBe(600);
       expect(sealed(src(3700, 1700))).toEqual([]);
       expect(widthOf(src(3500, 3000), "hall")).toBeUndefined();
       expect(sealed(src(3500, 3000))).toHaveLength(1);
