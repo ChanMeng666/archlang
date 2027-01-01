@@ -33,7 +33,6 @@ import type {
   StripNode,
   StripRoomChild,
   TitleNode,
-  UseKind,
   WhileNode,
   ZoneNode,
 } from "./ast.js";
@@ -96,7 +95,7 @@ import { fnv1a } from "./hash.js";
 import { idToken } from "./identity.js";
 import type { ElementDef, ParseCtx, Registry } from "./registry.js";
 import { BUILTIN_REGISTRY, pluginDefOf } from "./registry.js";
-import { floorClause, roomUsesExpected, roomUsesOutdoorHint } from "./elements/room.js";
+import { floorClause, roomUsesOutdoorHint, USE_SET, usesClause } from "./elements/room.js";
 import {
   missingClause,
   readClauses,
@@ -3502,22 +3501,7 @@ class Parser {
           if (keep) tail.label = v;
         },
       },
-      {
-        word: "uses",
-        rank: 2,
-        read: (keep) => {
-          this.#next();
-          const uses: UseKind[] = [];
-          while (this.#peek().type === "ident" && USE_SET.has(this.#peek().value)) {
-            uses.push(this.#next().value as UseKind);
-          }
-          if (uses.length === 0)
-            this.#fail(roomUsesExpected(this.#peek().value || undefined, this.#peek().type), undefined, {
-              near: USE_KINDS,
-            });
-          if (keep) tail.uses = uses;
-        },
-      },
+      usesClause(this.#ctx, tail),
       floorClause(this.#ctx, 3, floor),
     ];
     readClauses(this.#ctx, "room", clauses.map(inStrip));
@@ -3532,9 +3516,6 @@ class Parser {
     return child;
   }
 }
-
-/** Room use-kind keywords, for the strip-child `uses` clause. */
-const USE_SET: ReadonlySet<string> = new Set<string>(USE_KINDS);
 
 /** The largest `|datum|` a site writes (BW15.1): 10 km, every land elevation, within `MODEL_RANGE_MM`. */
 const SITE_DATUM_MAX_MM = 10_000_000;

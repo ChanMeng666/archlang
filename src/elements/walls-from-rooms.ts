@@ -273,7 +273,7 @@ export const wallsFromRooms: ElementDef = {
         const onEdge = r.picks ? openOneEdge(r.picks, r.clause!, clauses, pairs, tExt, tInt, ctx) : [];
         const d: Diagnostic = {
           severity: "error",
-          ...refusalText(r, onEdge),
+          ...refusalText(r, onEdge, r.rooms.length < set.length),
           code: r.code,
           span: clause?.span ?? n.span,
         };
@@ -799,13 +799,16 @@ function openOneEdge(
 function refusalText(
   r: { code: string; rooms: string[]; why: string },
   onEdge: readonly string[],
+  others: boolean,
 ): { message: string; hints: string[] } {
   switch (r.code) {
     case "E_ROOM_NOT_RECTANGLE":
       return {
         message: `\`walls from rooms\` derives walls from rectangular or rectilinear rooms only: ${r.why}`,
         hints: [
-          `Leave the room out with \`except ${r.rooms.join(" ")}\` and draw its walls by hand, or split it into rectangles.`,
+          others
+            ? `Leave the room out with \`except ${r.rooms.join(" ")}\` and draw its walls by hand.`
+            : "Draw its walls by hand in place of this statement.",
         ],
       };
     case "E_ROOMS_OVERLAP":

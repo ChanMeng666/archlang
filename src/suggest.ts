@@ -75,7 +75,7 @@ import { ownerOfSpan } from "./diagnostic-owner.js";
 import { chargeSteps, StepLimitSignal, withoutStepMeter, withStepMeter } from "./expr.js";
 import { arcOpeningVoid } from "./geometry/arc-opening.js";
 import { alongHost } from "./host-spot.js";
-import { roomsAtOpening, roomsOfWindow } from "./analyze/connector-facts.js";
+import { chargeFloorProbes, roomsAtOpening, roomsOfWindow } from "./analyze/connector-facts.js";
 import { mainRoom } from "./analyze/frontage.js";
 import { DOOR_HEAD, type WINDOW_HEAD, WINDOW_SILL } from "./datum.js";
 import { fmt3 as numStr, plainDigits, snapToGrid } from "./num-format.js";
@@ -511,12 +511,6 @@ function warningCounts(diagnostics: readonly Diagnostic[]) {
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   return counts;
-}
-
-/** The two openingFloors probes have no pay callback. Include the room scan
- * and firstFloor's point and edge reads, including at the exact threshold. */
-function chargeFloorProbes(thickness: number, tol: number, rooms: number, corners: number) {
-  if (thickness >= 2 * tol) chargeSteps(2 * (rooms + 3 * corners));
 }
 
 function pasteCheck(

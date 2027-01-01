@@ -1,11 +1,13 @@
 /**
  * What a connector or window does for the rooms beside it, for `lint()` and `describe()`.
  * Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this.
+ * Charges the step meter for the floor and edge reads of a window's or door's room.
  */
 import { pointAt, translated } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import { distPointToWallSegment, type WallSegment } from "../geometry.js";
 import { charge } from "./ring-charge.js";
+import { chargeSteps } from "../expr.js";
 import type { RoomBox } from "./rooms.js";
 import { pointInRoomBox, pointOnRoomEdge } from "./rooms.js";
 import { connectorFaces, type FaceReading, openingReach, roomOfFace, thickHost } from "./connectors.js";
@@ -125,6 +127,12 @@ export function onPerimeter<T extends { el: HostedPoint }>(links: T[], rooms: Ma
     }
     return hits;
   };
+}
+
+/** The two openingFloors probes have no pay callback. Include the room scan
+ * and firstFloor's point and edge reads, including at the exact threshold. */
+export function chargeFloorProbes(thickness: number, tol: number, rooms: number, corners: number) {
+  if (thickness >= 2 * tol) chargeSteps(2 * (rooms + 3 * corners));
 }
 
 /** The original edge contacts and the rooms reached at a wall face, both in source order. */

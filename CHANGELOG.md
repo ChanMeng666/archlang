@@ -61,10 +61,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   walls, 720 mm and 450 mm, that meet at (5000,0) used to come back as plain centreline walls. The
   thick one then ran 360 mm past the joint, the room's net area went from 22.78 to 22.68 m², and
   nothing said so. In such a plan each `face` wall now also has
-  `"face": { "side": "left", "points": [...] }`, the run as written. The version is still 1, and every
-  other document is unchanged. On input `face` sets the wall and `points` is not
+  `"face": { "side": "left", "points": [...] }`, the run as written. The version is still 1, and a
+  document without such a step gains no `face`. On input `face` sets the wall and `points` is not
   read: edit `face.points`, then `points` to match. `W_JSON_IGNORED_FIELD` says when the two differ,
-  and when a wall at such a step has lost its `face`. Version 1.88.0 warns that it does not know
+  and when a wall at such a step has lost its `face`. Version 1.89.0 warns that it does not know
   the key and reads the centrelines as before.
 - An OpenPlan3D import that succeeds now compiles, unless the plan reaches the compiler's coordinate
   range or its element, drawing or step limits. A door, opening or window taller than its wall
@@ -107,8 +107,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   definition no longer take the `x` of an unfinished `1500x` for a parameter
   named `x`. Hover says that only the sliding family of doors takes `open`, and
   that a piece of furniture may omit `at` and `size`.
-- `archlang fix` and the editor's preferred quick fix correct a misspelt word only
-  after trying that edit alone. The error must go, and no other error may appear
+- **Behaviour change.** `archlang fix` and the editor's preferred quick fix correct a misspelt word
+  only after trying that edit alone. The error must go, and no other error may appear
   except a repeated id that the misspelt statement hid, or a later misspelt word
   with a fix of its own. The trial does not check the drawing size limit. The trials
   share the input checks' work limit; words left untried stay suggestions.
@@ -182,8 +182,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the position. To move the opening, edit `on.at`, or remove `on` and edit `x` and `y`. A row with
   such an `on`, both `x` and `y` and its wall's category no longer gets `W_JSON_IGNORED_FIELD` for
   them, so a changed `x` or `y` there has no effect and no warning. Version
-  1.88.0 reads the same position, but warns that it does not use `x`, `y` and `wall`. It refuses a
-  measure from another opening, which it does not know in `relation` either. The export no
+  1.89.0 reads the same position, but warns that it does not use `x`, `y` and `wall`. The export no
   longer lists such an opening under `opening host`, because it comes back on its wall.
 - In a placed component, Plan JSON keeps a room relation measured from an opening on a wall that
   `walls from rooms` derives there. It used to write the resolved point instead.
@@ -254,6 +253,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   functions and imports. One edit of one word that changes both, such as `N` in `0..N` and in the pitch
   `W/N`, is still followed when the imported files read the same. Make the two edits one at a time, or
   write `place … as` names, to have the pieces followed.
+- Advice that left the problem standing when you followed it:
+  - A use the language does not have (`uses shop`) is now the only error for that room. The room is
+    kept, so doors, walls and furniture that name it no longer report it as unknown.
+  - `describe --room` and `--zone` name the storey that has the room or zone, and give a `--level` only when
+    that storey has everything asked for. A room outside the zone is no longer called unknown.
+  - `walls from rooms` beside a room with a slanted or curved edge says to leave it out with `except` only when
+    another room remains. Otherwise it says to replace the statement with a wall.
+  - Where rooms enclose a courtyard, the message says to cover the hole to the wall centrelines.
+  - The fix for `E_PLACE_POLY` starts with `at (x,y)`, which works for every polygon.
+  - The quick reference says that a column's `at` is its top-left corner, and the language reference shows how to
+    centre one on two axes.
+- `W_HABITABLE_NO_WINDOW` names the wall of a curved bay that opens into the room, on thin and thick walls and
+  where the room holds only part of the bay's mouth. It names a place where `describe()` gives the window to the
+  room once the plan's `grid` has moved it. Where the middle of the wall is not such a place, the hint says where
+  the window goes, for example `at 25%`. Where a 1200 mm window does not fit there, it says how wide one can be.
+  A partition across the mouth of a deep bay rules it out, even when its ends are close to the room.
 
 ## [1.89.0] - 2027-01-01
 

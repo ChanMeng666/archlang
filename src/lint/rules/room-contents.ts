@@ -12,7 +12,8 @@ import { firstFloor, openingReach } from "../../analyze/connectors.js";
 import { pointInRoomBox, pointOnRoomEdge, roomRing } from "../../analyze.js";
 import { rectOf } from "../../analyze/size-rect.js";
 import { isBedroom, roomUses } from "../../analyze/room-uses.js";
-import { arcWindowRoom } from "../../analyze/connector-facts.js";
+import { chargeFloorProbes, roomsOfWindow } from "../../analyze/connector-facts.js";
+import { mainRoom } from "../../analyze/frontage.js";
 import type { Point, UseKind } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { CATALOG_CATEGORIES, defaultFootprint, fixtureSpec } from "../../fixtures-catalog.js";
@@ -30,10 +31,13 @@ import { ARC_STEP_DEG, arcAngleOffset, arcPointAt } from "../../geometry/arc.js"
 import { charge } from "../../analyze/ring-charge.js";
 import { meterStorey } from "../storey-steps.js";
 import { roomHasWindow, windowRoomsOf } from "../window-rooms.js";
-import { VERTEX_EPS } from "../../geometry/polygon.js";
-import { dot2 } from "../../geometry/intersect.js";
+import { dot2, lineLineParams } from "../../geometry/intersect.js";
 import type { RFurniture, RRoom } from "../../ir.js";
-import { fmt2 } from "../../num-format.js";
+import { fmt2, snapToGrid } from "../../num-format.js";
+import { onDecimals } from "../../decimal-reading.js";
+import { percentOf } from "../../attach.js";
+import { openingOnLine } from "../../geometry/band.js";
+import { junctionSpans } from "../../opening-junctions.js";
 import { FALLBACK_USE_VOCABULARY, normalizeLabel, USE_VOCABULARY } from "../../vocabulary.js";
 import { judgesAsDwelling, type LintContext, type LintRule } from "../context.js";
 import {
@@ -85,122 +89,206 @@ function pastWallEnd(p: Point, s: WallSegment, tol: number): boolean {
   return along < -tol || along > segmentLength(s) + tol;
 }
 
+/** Where along a curve to ask, its middle first: a room may hold only part of a bay's mouth. */
+const BAY_SAMPLES = [0.5, 0.4, 0.6, 0.25, 0.75];
+
+/** A room's edge and its unit normal away from the room's floor. */
+interface RingEdge {
+  a: Point;
+  b: Point;
+  out: Point;
+}
+
+/** The width the hints of `suggest` give a window. A bay that takes one this wide needs no word on width. */
+const COMMON_WINDOW_MM = 1200;
+
+/** Where on a wall a bay takes its window: `text` is what the hint adds to the wall's name. */
+interface BayPlace {
+  k: number;
+  /** A wall stands on the bay's mouth: only a sample of the room's edge beside the wall's body can name it. */
+  sealed: boolean;
+  text: string;
+}
+
+/** The room `describe().windows[].room` gives a window of this width at `at` on `host`. Charged before it is read. */
+function roomLitAt(ctx: LintContext, at: Point, width: number, host: WallSegment): string | null {
+  const tol = ctx.rules.tolMm;
+  const rooms = ctx.roomRects;
+  charge(rooms.size);
+  let corners = 0;
+  for (const f of rooms.values()) corners += f.poly?.length ?? 4;
+  charge(corners);
+  chargeFloorProbes(host.thickness, tol, rooms.size, corners);
+  // The reading is along the pane's clear span, so a spot with no room for a window is asked with a sliver.
+  const pane = { at, width: Math.max(1, width), host };
+  return mainRoom(pane, roomsOfWindow(pane, rooms, tol, () => ctx.wallSegs).ids, rooms, tol) ?? null;
+}
+
+/** Where segment `s` starts along its wall, and the wall's whole length: what `window on <wall> at <n>%` measures. */
+function runOf(ctx: LintContext, s: WallSegment): { before: number; total: number } {
+  charge(ctx.wallSegs.length);
+  let before = 0;
+  let total = 0;
+  for (const g of ctx.wallSegs) {
+    if (g.wallId !== s.wallId) continue;
+    total += segmentLength(g);
+    if (g.index < s.index) before += segmentLength(g);
+  }
+  return { before, total };
+}
+
+/**
+ * Where along the curved wall `s` a window lights room `r` through the mouth of a bay: the first of
+ * {@link BAY_SAMPLES} that looks into the room past no wall and no other room's floor, else the first that
+ * lights it. `null`: a bay of this room that no sample lights it through. `undefined`: no bay, or
+ * one this room holds a part of, so the samples of the room's edges decide.
+ *
+ * A bay stands clear of the room's edge by its depth, so no distance from the edge finds it, and its
+ * ends are near the edge even when its mouth is walled up. Each sample is read where the author's
+ * `at <n>%` puts the window, grid and all. Look from there to the curve's centre: the mouth is where
+ * that line meets the chord, and it must lie on an edge the curve bulges out past. No other room's
+ * floor may stand behind the wall, and no wall on the mouth of a bay in a thin wall.
+ * Then {@link roomLitAt} decides, so the hint and `describe()` agree.
+ */
+function bayPlace(ctx: LintContext, r: RRoom, edges: readonly RingEdge[], s: WallSegment): BayPlace | null | undefined {
+  const arc = s.arc!;
+  const tol = ctx.rules.tolMm;
+  const own = ctx.roomRects.get(r.id);
+  const reach = openingReach({ at: s.a, host: s }, tol);
+  const clear = (p: number, q: number, u: number, v: number): boolean =>
+    Math.min(p, q) - reach > Math.max(u, v) || Math.max(p, q) + reach < Math.min(u, v);
+  charge(edges.length);
+  const near = edges.filter(({ a, b }) => !clear(s.a.x, s.b.x, a.x, b.x) && !clear(s.a.y, s.b.y, a.y, b.y));
+  if (near.length === 0) return undefined;
+  charge(2 * near.length);
+  const ends = [s.a, s.b].every((p) => near.some(({ a, b }) => distPointToSegment(p, a, b) <= reach));
+  const { before, total } = runOf(ctx, s);
+  const chord = sub(s.b, s.a);
+  const len = segmentLength(s);
+  // A jamb keeps clear of a wall that meets the curve's end, as W_OPENING_AT_JUNCTION asks.
+  charge(4 * ctx.wallSegs.length);
+  const nib = Math.max(ctx.rules.minJunctionNibMm, s.thickness * ctx.rules.junctionNibThicknessRatio);
+  let from = 0;
+  let to = len;
+  for (const j of junctionSpans(s, ctx.wallSegs)) {
+    if (j.lo <= 0) from = Math.max(from, j.hi + nib);
+    else to = Math.min(to, j.lo - nib);
+  }
+  // The grid rounds a width too, perhaps up.
+  const step = ctx.ir.grid > 0 ? ctx.ir.grid * Math.ceil(50 / ctx.ir.grid) : 50;
+  const snap = (v: number): number => onDecimals(snapToGrid(v, ctx.ir.grid));
+  let bay = false;
+  let blocked: BayPlace | undefined;
+  for (const k of BAY_SAMPLES) {
+    charge(near.length);
+    const pct = fmt2(((before + k * len) / total) * 100);
+    const on = arcPointAt(arc, (percentOf(total, Number(pct)) - before) / len);
+    const at = openingOnLine({ x: snap(on.x), y: snap(on.y) }, s) ?? on;
+    const hit = lineLineParams(at, sub(arc.center, at), s.a, chord);
+    if (!hit || hit.s <= 0 || hit.u < 0 || hit.u > 1) continue;
+    const mouth = { x: s.a.x + chord.x * hit.u, y: s.a.y + chord.y * hit.u };
+    const past = sub(at, mouth);
+    if (!near.some(({ a, b, out }) => distPointToSegment(mouth, a, b) <= reach && dot2(out, past) > 0)) continue;
+    const depth = Math.hypot(past.x, past.y);
+    bay ||= ends && depth > reach;
+    const dir = { x: past.x / depth, y: past.y / depth };
+    const behind = s.thickness / 2 + 1;
+    if (firstFloor(at, dir, ctx.roomRects, 0, behind, own, charge).distance <= behind) continue;
+    charge(ctx.wallSegs.length);
+    const walled = ctx.wallSegs.some((g) => g !== s && distPointToWallSegment(mouth, g) <= g.thickness / 2);
+    const sealed = walled && bay;
+    if (sealed && s.thickness < 2 * tol) continue;
+    const along = arcAngleOffset(arc, at) * arc.r;
+    const widest = Math.max(0, Math.floor((2 * Math.min(along - from, to - along)) / step) * step);
+    if (roomLitAt(ctx, at, Math.min(widest, COMMON_WINDOW_MM), s) !== r.id) continue;
+    const words = [
+      ...(pct === "50" ? [] : [`\`at ${pct}%\``]),
+      ...(widest === 0
+        ? ["close to a wall or to its end"]
+        : widest < COMMON_WINDOW_MM
+          ? [`up to ${fmt2(widest)} mm wide`]
+          : []),
+    ];
+    const place = { k, sealed, text: words.length > 0 ? ` (${words.join(", ")})` : "" };
+    if (!walled && widest > 0 && firstFloor(mouth, dir, ctx.roomRects, 0, depth, own, charge).distance > depth)
+      return place;
+    if (!blocked || (blocked.sealed && !sealed)) blocked = place;
+  }
+  return blocked ?? (bay ? null : undefined);
+}
+
 /**
  * Ids of the `exterior` walls along the room's own edge with no room on their far side,
  * sampled at ¼, ½ and ¾ of each ring edge and probed {@link OUTSIDE_PROBE_MM} outward (the
  * side the room's floor is not on): an exterior wall shared with an attached wing is not an
- * outside face.
+ * outside face. Each comes with the {@link BayPlace} text where a bay is all the wall offers, else `""`.
  */
-function outsideWallsAlong(ctx: LintContext, r: RRoom): string[] {
+function outsideWallsAlong(ctx: LintContext, r: RRoom): Map<string, string> {
   const box = ctx.roomRects.get(r.id)!;
   const ring = roomRing(box);
   const floors = [...ctx.roomRects.values()];
   const farthest = ctx.wallSegs.reduce((d, s) => Math.max(d, s.thickness + 1), OUTSIDE_PROBE_MM);
-  const out = new Set<string>();
-  const bays = new Map<WallSegment, boolean | undefined>();
   const tol = ctx.rules.tolMm;
-
-  function canGlaze(at: Point, chord: Point, dir: Point, depth: number, s: WallSegment) {
-    const end = depth + s.thickness / 2 + 1;
-    if (firstFloor(chord, dir, ctx.roomRects, 0, end, box, charge).distance <= end) return false;
-    // A wall across the mouth closes the bay even if the longer
-    // probe lands on the room's floor beyond it.
-    charge(ctx.wallSegs.length);
-    if (ctx.wallSegs.some((g) => g !== s && distPointToWallSegment(chord, g) <= g.thickness / 2)) return false;
-    const w = { at, width: s.thickness < 2 * tol ? segmentLength(s) : 0, host: s };
-    if (s.thickness < 2 * tol) {
-      // An edge near the window takes priority over the chord in describe().
-      charge(floors.length);
-      for (const other of floors) {
-        charge(other.poly?.length ?? 4);
-        if (pointOnRoomEdge(at, other, tol)) return other === box;
-      }
-    }
-    return arcWindowRoom(w, ctx.roomRects, tol, ctx.wallSegs) === r.id;
-  }
-
-  // A short arc's ends may be within ordinary reach while the window
-  // itself is outside it. Decide a deep bay at the mouth, even when
-  // an extra vertex divides that edge. Other walls keep their samples.
-  function thinBay(s: WallSegment): boolean | undefined {
-    if (!s.arc) return;
-    const chord = { x: (s.a.x + s.b.x) / 2, y: (s.a.y + s.b.y) / 2 };
-    const at = arcPointAt(s.arc, 0.5);
-    const d = sub(at, chord);
-    const depth = Math.hypot(d.x, d.y);
-    if (depth <= tol) return;
-    const dir = { x: d.x / depth, y: d.y / depth };
-    charge(2 * ring.length);
-    const along = ring.some((a, i) => {
-      const b = ring[(i + 1) % ring.length]!;
-      return distPointToSegment(chord, a, b) <= VERTEX_EPS && Math.abs(dot2(dir, sub(b, a))) <= VERTEX_EPS;
-    });
-    // An inward bow or an arc shared across rooms can still take a
-    // window near an end. Leave those to the ordinary samples below.
-    if (!along || pointInRoomBox({ x: chord.x + dir.x, y: chord.y + dir.y }, box)) return;
-    charge(2 * ring.length);
-    if (!pointOnRoomEdge(s.a, box, VERTEX_EPS) || !pointOnRoomEdge(s.b, box, VERTEX_EPS)) return;
-    return canGlaze(at, chord, dir, depth, s);
-  }
-
+  const edges: RingEdge[] = [];
   for (let i = 0; i < ring.length; i++) {
     const a = ring[i]!;
     const b = ring[(i + 1) % ring.length]!;
     const len = Math.hypot(b.x - a.x, b.y - a.y);
     if (len === 0) continue;
     const n = { x: -(b.y - a.y) / len, y: (b.x - a.x) / len };
+    charge(2 * ring.length);
+    const side = pointInRoomBox({ x: (a.x + b.x) / 2 + n.x, y: (a.y + b.y) / 2 + n.y }, box) ? -1 : 1;
+    edges.push({ a, b, out: { x: side * n.x, y: side * n.y } });
+  }
+  charge(ctx.wallSegs.length);
+  const outside = ctx.wallSegs.filter((s) => s.category === "exterior");
+  const bays = new Map<WallSegment, BayPlace | null>();
+  for (const s of outside) {
+    const place = s.arc && bayPlace(ctx, r, edges, s);
+    if (place !== undefined) bays.set(s, place);
+  }
+  const out = new Map<string, string>();
+  for (const { a, b, out: n } of edges) {
     for (const t of [0.25, 0.5, 0.75]) {
       const p = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
-      const side = pointInRoomBox({ x: p.x + n.x, y: p.y + n.y }, box) ? -1 : 1;
-      const probe = { x: p.x + side * n.x * OUTSIDE_PROBE_MM, y: p.y + side * n.y * OUTSIDE_PROBE_MM };
+      const probe = { x: p.x + n.x * OUTSIDE_PROBE_MM, y: p.y + n.y * OUTSIDE_PROBE_MM };
       if (floors.some((other) => pointInRoomBox(probe, other))) continue;
       let gap: number | undefined;
-      for (const s of ctx.wallSegs) {
-        if (s.category !== "exterior" || out.has(s.wallId)) continue;
-        if (s.arc && s.thickness < 2 * tol) {
-          if (!bays.has(s)) {
-            charge(1);
-            bays.set(s, thinBay(s));
-          }
-          const bay = bays.get(s);
-          if (bay !== undefined) {
-            if (bay) {
-              // Include the authored-id lookup and its text in the hint.
-              charge(ctx.ir.walls.length + s.wallId.length + 1);
-              out.add(s.wallId);
-            }
-            continue;
-          }
-        }
+      charge(outside.length);
+      for (const s of outside) {
+        const bay = bays.get(s);
+        if (out.has(s.wallId) || bay === null || bay?.sealed === false) continue;
         const distance = distPointToWallSegment(p, s);
         // A perpendicular return near an endpoint cannot take this window.
-        // At a deep bay even the closest tangent can point across the
-        // edge, especially if an extra vertex splits the chord.
         if (
           distance > openingReach({ at: p, host: s }, tol) ||
           (distance > tol && Math.abs(dot2(n, segmentDirAt(s, p))) > ALONG_SIN)
-        ) {
-          // The chord must run along this edge and its middle must look into the room.
-          if (!s.arc || s.thickness < 2 * tol || t !== 0.5) continue;
-          const chord = { x: (s.a.x + s.b.x) / 2, y: (s.a.y + s.b.y) / 2 };
-          if (distPointToSegment(chord, a, b) > VERTEX_EPS || Math.abs(dot2(n, sub(s.a, s.b))) > VERTEX_EPS) continue;
-          const at = arcPointAt(s.arc, 0.5);
-          const depth = side * dot2(n, sub(at, chord));
-          if (depth > 0 && canGlaze(at, chord, { x: side * n.x, y: side * n.y }, depth, s)) out.add(s.wallId);
+        )
           continue;
-        }
         if (s.thickness >= 2 * tol && pastWallEnd(p, s, tol)) continue;
         // Check the whole crossing once per sample. The first floor may be
         // a shallow neighbour, or an attached wing beyond a thick wall.
         if (s.thickness > OUTSIDE_PROBE_MM) {
-          gap ??= firstFloor(p, { x: side * n.x, y: side * n.y }, ctx.roomRects, 0, farthest, box).distance;
+          gap ??= firstFloor(p, n, ctx.roomRects, 0, farthest, box).distance;
           if (gap <= distance + s.thickness / 2 + 1) continue;
         }
-        out.add(s.wallId);
+        out.set(s.wallId, bay?.text ?? "");
       }
     }
   }
-  return [...out];
+  // A wall found above takes the window anywhere along the room: no place to give.
+  const best = new Map<string, BayPlace>();
+  for (const [s, place] of bays) {
+    if (place === null || place.sealed || out.has(s.wallId)) continue;
+    const had = best.get(s.wallId);
+    if (!had || Math.abs(place.k - 0.5) < Math.abs(had.k - 0.5)) best.set(s.wallId, place);
+  }
+  for (const [id, { text }] of best) {
+    // Include the authored-id lookup and its text in the hint.
+    charge(ctx.ir.walls.length + id.length + 1);
+    out.set(id, text);
+  }
+  return out;
 }
 
 /**
@@ -271,16 +359,16 @@ export const habitableNoWindow: LintRule = {
       const run = meterStorey(ctx.building.planSteps, baySteps, () => outsideWallsAlong(ctx, r));
       baySteps += run.spent;
       if (run.stop) ctx.skip(run.stop === "budget" ? "enclosure-budget" : run.stop, r);
-      const along = run.stop ? [] : run.value;
+      const along = run.stop ? new Map<string, string>() : run.value;
       // Only an authored id can be named back to the author; a generated one is not in the source.
-      const named = along.filter((id) => ctx.ir.walls.find((w) => w.id === id)?._idAuthored === true);
+      const named = [...along.keys()].filter((id) => ctx.ir.walls.find((w) => w.id === id)?._idAuthored === true);
       const where = run.stop
         ? "Check for an outside edge where this room can take a `window`."
-        : along.length === 0
+        : along.size === 0
           ? `No \`exterior\` wall runs along an outside edge of this room (\`${r.id}\`): give it an outside wall to take a \`window\`, or accept that it is an inner room.`
           : named.length === 0
             ? `Add a \`window\` on the \`exterior\` wall that runs along this room's (\`${r.id}\`) outside edge.`
-            : `Add a \`window\` on ${named.length === 1 ? "wall" : "one of walls"} ${named.map((w) => `\`${w}\``).join(", ")}, which ${named.length === 1 ? "runs" : "run"} along this room's (\`${r.id}\`) outside edge.`;
+            : `Add a \`window\` on ${named.length === 1 ? "wall" : "one of walls"} ${named.map((w) => `\`${w}\`${along.get(w)}`).join(", ")}, which ${named.length === 1 ? "runs" : "run"} along this room's (\`${r.id}\`) outside edge.`;
       out.push({
         severity: "warning",
         code: "W_HABITABLE_NO_WINDOW",

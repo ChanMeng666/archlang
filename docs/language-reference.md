@@ -1462,7 +1462,7 @@ first: an error elsewhere in such a plan can turn a branch that tests a sum. Eac
 
 | Condition | Code |
 |---|---|
-| A `circle` room, or a `polygon` with an edge neither horizontal nor vertical, in the set | `E_ROOM_NOT_RECTANGLE` (leave it out with `except`) |
+| A `circle` room, or a `polygon` with an edge neither horizontal nor vertical, in the set | `E_ROOM_NOT_RECTANGLE` (leave it out with `except` if other rooms remain, and draw its walls by hand) |
 | Two rooms overlap | `E_ROOMS_OVERLAP` |
 | Two parts, rooms touching only at a corner, or a hole (a corridor left as the leftover) | `E_ROOMS_NOT_TILING` |
 | A shared edge shorter than the partition is thick | `E_PARTITION_TOO_SHORT` |
@@ -1479,8 +1479,8 @@ first: an error elsewhere in such a plan can turn a branch that tests a sum. Eac
 | An authored wall beside it takes the id `exterior` (the derived ring's name) | `E_WALL_ID_RESERVED` |
 | What it would derive (authored walls on its lines split the runs) passes the element budget | `E_ELEMENT_LIMIT` |
 
-To make a courtyard, cover the entire hole exactly with `outdoor` surfaces in the same
-plan or component. Every edge of each surface must be horizontal or vertical. A surface
+To make a courtyard, cover the entire hole exactly, out to the wall centrelines, with
+`outdoor` surfaces in the same plan or component. Every edge of each surface must be horizontal or vertical. A surface
 with even one slanted edge does not count toward coverage, so two triangles that fill
 a square still leave it uncovered. Use a rectangle or split the square into rectangles.
 The courtyard gets an inner exterior ring. A `void` with horizontal and vertical edges
@@ -3426,7 +3426,9 @@ column [id=<id>] at (x,y) size <w>x<h>
 
 A solid structural column (filled square). Useful for grids of columns in
 larger plans. `at` is the **top-left corner**, like a room's — the opening elements
-(`door`, `window`, `opening`) take `at (x,y)` at the centre on a wall.
+(`door`, `window`, `opening`) take `at (x,y)` at the centre on a wall. To centre a
+300x300 column on two axes, take half its size off each:
+`at (axis.1 - 150, axis.A - 150)`. `keep on axis` measures to the column's centre.
 
 ### Vertical circulation — `stair`, `elevator`, `escalator` (v1.21)
 

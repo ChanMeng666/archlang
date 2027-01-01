@@ -163,7 +163,9 @@ function emitRows(p: PlanBodyJson, L: string[], row: () => void = () => {}, plac
     if (typeof w.status === "string") parts.push(`status ${w.status}`);
     // A measured run stands for the centreline beside it, which it gives again (RM9.928).
     if (w.face) parts.push(`face ${w.face.side}`);
-    const pts = (w.face?.points ?? w.points ?? []).map(wallPoint).join(" ");
+    // Its two points take no `arc`: the reader names one as ignored.
+    const measured = w.face?.points.map(({ x, y }) => ({ x, y }));
+    const pts = (measured ?? w.points ?? []).map(wallPoint).join(" ");
     parts.push(`{ ${pts}${w.closed && !w.face ? " close" : ""} }`);
     L.push(parts.join(" "));
   }
