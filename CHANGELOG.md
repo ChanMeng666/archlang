@@ -13,12 +13,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   same sentence as the home page. The VS Code extension's line in the stores opens with the home page's heading.
 - In the repository only: Code PRs from this repository's `integration/` branches now run the full
   platform matrix. When that run proves the merged tree, `main` skips the duplicate work.
-- Room and total area checks now catch an excess hidden by a rounded schedule row,
-  including in rooms with curved edges. A measured area equal to the limit passes.
-  `W_ROOM_TOO_SMALL` uses the same whole-square-millimetre precision for rectangles,
-  polygons and rooms found from walls. A room measuring 3.995 m² now warns at a
-  4 m² minimum even though the schedule shows 4 m². When a printed net total
-  hides a measured excess, `scope` includes `net_total.measured_m2` alongside it.
+- **Behaviour change.** `lint` and design brief checks now use measured floor
+  areas for rectangles, polygons, curved rooms and rooms found from walls.
+  A room or total that rounds to a minimum or maximum can still miss it.
+  Exact equality passes. A `900x1220` mm room with `uses wc` used to pass
+  at the rounded 1.10 m². It measures 1.098 m², below the 1.1 m² minimum,
+  so `lint` now reports `W_ROOM_TOO_SMALL`. With this unexpected warning,
+  `--strict` exits with status 2.
+- A brief's area check names the room when it quotes a measurement hidden by
+  rounding. When a printed net total hides a measured excess, `scope`
+  includes `net_total.measured_m2` alongside it.
 
 ## [1.87.0] - 2027-01-01
 

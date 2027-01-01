@@ -383,7 +383,8 @@ export const STAIR = digestTable("STAIR", [
   ["445a002abb44452814b6cf0a61a5465c18616891625603d2d88d48150f5c3c28", "inline:except-slanted"],
 
   // net room stamps and basis note (was 5e9ce6ca)
-  ["a1df939c074966d4d7bb734a7176382bc473d23261862f2a0ab16547853686b2", "inline:floor-builtin"],
+  // RM9.829, RM9.860 (was a1df939c). Accessibility lint now reports 4.9975 m² below the 5 m² minimum.
+  ["d5704363ceb6c33bb8a5162b807bc5b66d6754f5f636f9d0c8addf36a73e6574", "inline:floor-builtin"],
 
   ["ca2f11f54cbe3911ae422771a72a7267daf4824a02af4f35f41547a04a951915", "inline:floor-macro"],
 

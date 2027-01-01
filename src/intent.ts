@@ -1242,8 +1242,10 @@ function checkRoomArea(
       Boolean(offer.n) === pass &&
       r.area_m2 !== offer.area &&
       areaNeedsPrecision(r.area_m2, offer.area, lo, hi)
-    )
-      reading = ` (measured ${offer.area} m²)`;
+    ) {
+      chargeSteps(r.id.length);
+      reading = ` (room "${r.id}" measured ${offer.area} m²)`;
+    }
   }
   const result = { predicate: p, pass, detail: detail + reading };
   Object.defineProperty(result, creditedRooms, { value: offers });

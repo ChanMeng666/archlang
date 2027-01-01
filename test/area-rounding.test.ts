@@ -39,6 +39,14 @@ it("prints 2500 × 3630 = 9,075,000 mm² as 9.08 everywhere that reports hundred
   expect(small(9.07)).toBeUndefined();
 });
 
+it("reports a WC below its minimum even when the schedule prints 1.1 m²", () => {
+  const wc = (size: string) => plan(`grid 0 room at (0,0) size ${size} uses wc`);
+  const small = (size: string) => lint(wc(size)).filter((d) => d.code === "W_ROOM_TOO_SMALL");
+  expect(describe(wc("900x1220")).rooms[0]?.area_m2).toBe(1.1);
+  expect(small("900x1220").map((d) => d.message)).toEqual([expect.stringContaining("1.098 m²")]);
+  expect(small("1000x1100")).toEqual([]);
+});
+
 it("checks the same measured minimum for a size, a ring and a floor found from walls", () => {
   const ring = "(0,0) (6250,0) (6250,4458.4) (0,4458.4)";
   for (const body of [

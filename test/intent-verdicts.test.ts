@@ -237,6 +237,20 @@ it("keeps both ceilings independent of the floor spelling and the printed hundre
   }
 });
 
+it("identifies the bedroom whose printed area hides a shortfall", () => {
+  const good = 'room id=east at (0,0) size 2000x2000 label "Bedroom"';
+  const small = 'room id=west at (3000,0) size 1000x3995 label "Bedroom"';
+  const brief = { roomsInclude: [{ concept: "bedroom", count: { min: 2 }, areaM2: { min: 4, source } }] };
+  for (const src of [plan("grid 0", good, small), plan("grid 0", small, good)]) {
+    expect(describe(src).rooms.map((r) => r.area_m2)).toEqual([4, 4]);
+    const { codes, result } = judge(src, brief);
+    expect(codes).toEqual(["E_INTENT_ROOM_AREA"]);
+    expect(result.violations[0]?.message).toContain('only 1 room(s) matching "bedroom"');
+    expect(result.violations[0]?.message).toContain('room "west" measured 3.995 m²');
+    expect(judge(src.replace("3995", "4000"), brief).codes).toEqual([]);
+  }
+});
+
 it("distinguishes a hidden excess from a proved net pass", () => {
   const areaM2 = { max: 9, source };
   const brief = { roomsInclude: [{ concept: "a", areaM2 }], totalAreaM2: areaM2 };
