@@ -12,6 +12,8 @@ import { resolvedToJson } from "../src/plan-json/to-json.js";
 import { allStoreysDigestWith, sha256 } from "./helpers/byte-identity-digest.js";
 import { outlinePurse, sourceConflicts } from "../src/repair.js";
 import { doorwayBlocked } from "../src/lint/rules/doorway.js";
+import { scaleSource } from "../src/cli/transform.js";
+import { compareScaled } from "../src/cli/transform-check.js";
 import { exampleNames } from "./helpers/corpus.js";
 
 const plan = (body: string): string => `plan "Polygon furniture" {
@@ -258,6 +260,71 @@ describe("polygonal furniture", () => {
     expect(wrong(`polygon (${-over},1000) (900,1000) (900,2500) (300,2500) (300,1600) (${-over},1600)`)).toBe(
       over > 100,
     );
+  });
+
+  it.each([
+    ["a sharp end 900 mm out", "(-900,2000) (3000,1750) (3000,2250)", true],
+    ["a sharp end 150 mm out", "(-150,2000) (3000,1750) (3000,2250)", true],
+    ["a sharp end 90 mm out", "(-90,2000) (3000,1750) (3000,2250)", false],
+    [
+      "an L over a corner of the room by the slack on both sides",
+      "(-95,-95) (1000,-95) (1000,500) (500,500) (500,1500) (-95,1500)",
+      false,
+    ],
+  ])("holds every corner of an outline to the overhang: %s", (_, points, wrong) => {
+    const src = plan(`room id=k at (0,0) size 4000x4000\n furniture counter polygon ${points} in k`);
+    expect(core.compile(src).errors).toEqual([]);
+    expect(core.lint(src).some((d) => d.code === "W_FIXTURE_WRONG_ROOM")).toBe(wrong);
+  });
+
+  it("gives an outline no transposed-footprint warning", () => {
+    const turned = (piece: string) =>
+      core.lint(plan(`furniture bed ${piece}`)).some((d) => d.code === "W_FOOTPRINT_TRANSPOSED");
+    expect(turned("at (0,0) size 2000x1500")).toBe(true);
+    expect(turned("polygon (0,0) (2000,0) (2000,1500) (0,1500)")).toBe(false);
+  });
+
+  it("takes its size from the outline it keeps, not from a spike that encloses nothing", () => {
+    const { ir } = core.resolvePlan(plan("furniture island polygon (0,0) (1000,0) (1000,3000) (1000,1000) (0,1000)"));
+    const f = ir!.elements.find((e) => e.kind === "furniture");
+    expect(f).toMatchObject({ at: { x: 0, y: 0 }, size: { w: 1000, h: 1000 } });
+  });
+
+  it.each(["clear_corners", "clear_allow", "rotate"])("refuses `%s` beside a polygon in Plan JSON", (key) => {
+    const { json } = core.planToJson(plan(island));
+    Object.assign(json!.furniture[0]!, { [key]: key === "rotate" ? 90 : key === "clear_allow" ? {} : true });
+    expect(
+      core
+        .planJsonToArch(json)
+        .diagnostics.map((d) => d.message)
+        .join(),
+    ).toContain(key);
+  });
+
+  it("scales an outline with its plan, and refuses one whose corners do not all scale", () => {
+    const src = plan(`room id=k at (0,0) size 5000x5000
+      furniture island id=u polygon (1000,1000) (3000,1000) (3000,3000) (2000,3000) (2000,2000) (1000,2000) in k
+      furniture bin at (4000,4000) size 300x300`);
+    const scaled = scaleSource(src, "0.5");
+    const out = (scaled as { source: string }).source;
+    expect(out).toContain("polygon (500,500) (1500,500) (1500,1500) (1000,1500) (1000,1000) (500,1000)");
+    expect(out).toContain("at (2000,2000) size 300x300");
+    expect(compareScaled(src, out, 0.5)).toMatchObject({ ok: true });
+    expect(compareScaled(src, out.replace("(1000,1000)", "(1100,1000)"), 0.5)).toMatchObject({ ok: false, id: "u" });
+  });
+
+  it("finds the room of an outline by a point inside it, not by its box's centre", () => {
+    // A bed in an L round the kitchen: its box is centred on the kitchen.
+    const r6 = (piece: string) =>
+      (
+        core.taste(
+          plan(`room id=k at (1000,1000) size 4000x4000 label "Kitchen" uses kitchen
+          room id=b polygon (0,0) (5000,0) (5000,1000) (1000,1000) (1000,5000) (0,5000) label "Bedroom" uses bedroom
+          furniture bed ${piece}`),
+        ) as any
+      ).criteria.find((c: any) => c.id === "R6")?.measured;
+    expect(r6("polygon (0,0) (4500,0) (4500,900) (900,900) (900,4500) (0,4500)")).toEqual({ num: 1, den: 1 });
+    expect(r6("at (2000,2000) size 1500x2000")).toEqual({ num: 0, den: 1 });
   });
 
   /** The codes of `rules` a plan raises, with its outline and with the box round it. */

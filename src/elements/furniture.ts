@@ -137,14 +137,15 @@ function resolveFootprint(
       message: `Furniture "${ctx.id}" needs three or more corners and no crossing edges`,
       span: n.span,
     });
-  const b = polygonBounds(ring);
+  const outline = poly.length < 3 ? ring : poly;
+  const b = polygonBounds(outline);
   return {
     kind: "furniture",
     id: ctx.id,
     category: n.category,
     at: pointAt(b.x, b.y),
     size: { w: b.w, h: b.h },
-    poly: poly.length < 3 ? ring : poly,
+    poly: outline,
     label: n.label !== undefined ? ctx.evalStr(n.label) : undefined,
     ...(n.room ? { room: n.room } : {}),
     span: n.span,

@@ -1049,6 +1049,7 @@ function validateFurniture(f: unknown, path: string, val: Validator, inComponent
       "clear_sides",
       "clear_left",
       "clear_right",
+      "clear_corners",
       "clear_allow",
     ])
       if (f[key] !== undefined) val.err(`${path}/${key}`, "cannot be combined with a furniture polygon");

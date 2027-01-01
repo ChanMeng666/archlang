@@ -185,8 +185,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Draw a furniture footprint with `furniture <kind> polygon (x,y) …`. The outline is used for
   collision, clearance and walking checks. It appears in `describe()` and round-trips through
   Plan JSON. The 3D preview shows a plain block and records the approximation (#2783).
-  Every check reads the outline rather than the box round it, or leaves the piece out where it needs a front or a back.
-  `repair` does not move such a piece; `unresolved` names each one lint flags.
+  Lint reads the outline for overlaps, walls, columns, door swings, doorways, exits, stairs, voids, windows, `clear`
+  zones, walking routes, the worktop beside a hob, the table a seat faces and the room a piece is in. A piece drawn this way
+  has no front, back or sides, so the checks that need one of its own leave it out. A U-shaped worktop
+  in front of a sink, basin or WC can still be reported by `W_FURN_CLEARANCE` when the middle is clear.
+  `transform --scale` scales the outline with the plan.
+  `repair` does not move such a piece. Where lint flags one for an overlap, a wall, a doorway, a door swing, a stair or the
+  wrong room, `unresolved` names it.
 - Ask for the corner between a bed's foot and its side with `clear corners`, for example
   `clear front 750 clear sides 750 clear corners`. It keeps free the rectangle where the front meets each side you
   wrote, takes no depth of its own, and needs `clear front` and a side. A short corner is `W_FURN_CLEAR_SIDES`,

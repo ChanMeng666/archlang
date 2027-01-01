@@ -142,7 +142,10 @@ optional `label` and `in <room>`. Set orientation and placement in the vertices.
 Lint reads the shape you drew, so a doorway, a window or a `clear` zone in the empty corner of an L is clear.
 A piece drawn this way has no front, back or sides. The checks that need one leave it out: the space in front of
 a fixture, a fixture's back to the room, the sides of a WC, the worktop beside a hob, and the way a seat faces.
-`in <room>` allows it the same 100 mm past the room's edge as a rectangle.
+`in <room>` allows it the same 100 mm past the room's edge as a rectangle. A U-shaped worktop in front of a sink, basin or
+WC can still be reported by `W_FURN_CLEARANCE` when the middle is clear.
+
+`archlang transform --scale` scales the points with the plan; a `size` stays as written.
 
 `archlang repair` does not move a piece drawn by its outline. Where lint flags one for an overlap, a wall, a doorway, a door
 swing, a stair or the wrong room, `unresolved` names the piece: rewrite the points of its `polygon`. A plan with more

@@ -10,7 +10,7 @@
  * text or a flag must be unchanged.
  *
  * The rules:
- * - `coord`: a corner of an outline (room, outdoor surface, void, wall, fence, route). It is the old one
+ * - `coord`: a corner of an outline (room, outdoor surface, void, wall, fence, route, furniture `polygon`). It is the old one
  *   times `k` within the tolerance, and coordinates that were equal are still equal, over all storeys.
  * - `point`: a coordinate of something drawn at a point (a dimension, a section mark, an axis, an arc's
  *   centre, a label, a placed instance, the site boundary): the old one times `k` within the tolerance.
@@ -221,7 +221,7 @@ export const RULES: Readonly<Record<string, ReadonlyArray<readonly [string, Rule
   door: OPENING,
   window: OPENING,
   opening: OPENING,
-  furniture: [...SIZED, ["rotate", "same"]],
+  furniture: [...SIZED, ["rotate", "same"], ["poly[].x", "coord"], ["poly[].y", "coord"]],
   column: SIZED,
   elevator: SIZED,
   escalator: SIZED,
@@ -262,6 +262,13 @@ export const RULES: Readonly<Record<string, ReadonlyArray<readonly [string, Rule
     ["pairs[].width", "same"],
   ],
 };
+
+/** A piece of furniture drawn by its outline: its corners are written coordinates, so the whole piece scales. */
+const OUTLINED_FURNITURE: ReadonlyArray<readonly [string, Rule]> = [
+  ...BOX,
+  ["poly[].x", "coord"],
+  ["poly[].y", "coord"],
+];
 
 /** The kinds of element the comparison has a row for. A kind without one is refused. */
 export const COMPARED_KINDS: readonly string[] = Object.keys(RULES);
@@ -700,7 +707,7 @@ export function compareScaled(
         const who = `${el.kind} "${el.id}"`;
         const c = comparer(who, el.id);
         count("the compiler's own notes on an element");
-        const rules = RULES[el.kind];
+        const rules = el.kind === "furniture" && el.poly ? OUTLINED_FURNITURE : RULES[el.kind];
         if (!rules)
           throw c.refuse(
             "unregistered",
@@ -835,6 +842,8 @@ export function compareScaled(
             placed(el.at.x, to.at.x, 0, "its middle", written);
             placed(el.at.y, to.at.y, 1, "its middle", written);
           }
+        } else if (el.kind === "furniture" && to.kind === "furniture" && el.poly) {
+          box(el, to);
         } else if (el.kind === "furniture" && to.kind === "furniture") {
           const mode = el._authored?.mode;
           const [mid, midNow] = [

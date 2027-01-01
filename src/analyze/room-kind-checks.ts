@@ -6,6 +6,7 @@ import type { Point, UseKind } from "../ast.js";
 import type { BBox } from "../geometry/rect.js";
 import {
   distPointToSegment,
+  distToPolygonEdge,
   pointInPolygon,
   polygonBounds,
   polygonSignedArea2,
@@ -41,7 +42,8 @@ export function rectInRoomBox(fr: BBox, b: RoomBox, slack: number = ROOM_CONTAIN
 /**
  * {@link rectInRoomBox} for a furniture outline, with the same overhang allowed: the outline lies on the
  * floor, or does once each edge is taken in by the slack, or by half the piece's depth there where that is
- * less. An outline that is a rectangle gets the rectangle's own answer. `undefined` when `take` refuses.
+ * less. No corner stands further off the floor than a rectangle's may (the slack on both axes), so a sharp one
+ * cannot reach out. An outline that is a rectangle gets the rectangle's own answer. `undefined` when `take` refuses.
  */
 export function outlineInRoomBox(
   outline: readonly Point[],
@@ -56,6 +58,9 @@ export function outlineInRoomBox(
   if (Math.abs(turn) >= 2 * r.w * r.h * (1 - 1e-9)) return rectInRoomBox(r, box);
   const on = ringOnFloor(outline, ring, take);
   if (on !== false) return on;
+  if (!take(2 * n * ring.length)) return undefined;
+  const reach = ROOM_CONTAINMENT_SLACK_MM * Math.SQRT2 + VERTEX_EPS;
+  if (!outline.every((p) => pointInPolygon(p.x, p.y, ring) || distToPolygonEdge(p, ring) <= reach)) return false;
   // Each edge reads every other for the depth of the piece behind it, and each corner is tested once.
   if (!take(2 * n * n)) return undefined;
   const lines = outline.map((a, i) => {
