@@ -12,7 +12,7 @@ import { followRoute, type RouteState, routeText } from "./walk-follow.js";
 import { walkPicking } from "./walk-pick.js";
 import type { Presentation, ViewControl, ViewState } from "@chanmeng666/archlang-3d/browser";
 import { walkMap } from "./walk-map.js";
-import { walkSettings, stick } from "./walk-controls.js";
+import { freeLookText, walkSettings, stick } from "./walk-controls.js";
 import { rotate, walkMotion } from "./walk-motion.js";
 import { closePanel, isPanelClosing, openPanel, panelSlowOutMs, shutPanel } from "./panel-motion.js";
 import { reducedMotion } from "./stage3d.js";
@@ -133,6 +133,12 @@ export function mountWalk(
   let search: ReturnType<typeof walkRoute> | undefined;
   let destination = "";
   let faceRoom = false;
+  // How the last walk ended, and the same words while the visitor is away and cannot read them.
+  let ended = "";
+  let unheard = "";
+  let blurred = false;
+  /** The walk a first click began, in case a second click makes it a jump. */
+  let click: { pose: WalkPose; undo: () => void } | undefined;
   const banner = document.createElement("div");
   banner.className = "walk-route";
   banner.hidden = true;
@@ -171,8 +177,16 @@ export function mountWalk(
     () => session?.pose,
     (pose, jump) => {
       if (!available()) return;
-      if (!session) enter(undefined, pose);
-      else travel(pose, "Floor point", jump, false);
+      if (!session) return enter(undefined, pose);
+      if (!jump) {
+        stop();
+        click = { pose, undo: map.record() };
+      }
+      travel(pose, "Floor point", jump, false);
+      if (jump) {
+        if (click?.pose === pose) click.undo();
+        click = undefined;
+      }
     },
     () => settings.message("Choose clear floor space."),
     operate,
@@ -196,7 +210,8 @@ export function mountWalk(
     // Hiding the focused Stop button would leave the keyboard on the page.
     if (banner.contains(document.activeElement)) canvas.focus({ preventScroll: true });
     banner.hidden = true;
-    settings.message(note ?? routeText(state, destination));
+    ended = note ?? routeText(state, destination);
+    settings.message(ended);
   }
   function travel(pose: WalkPose, label: string, jump: boolean, face: boolean) {
     if (!session || !available()) return;
@@ -280,13 +295,32 @@ export function mountWalk(
     last = undefined;
     dirty = false;
   }
-  function suspend() {
+  /** `here`: the visitor still sees the stage. Otherwise `back` repeats how the walk ended. */
+  function suspend(here = false) {
     stop();
+    if (!here && settings.said === ended) unheard = ended;
     map.expand(false, false);
-    settings.hide();
+    settings.hide(here);
   }
-  window.addEventListener("blur", suspend);
-  document.addEventListener("pointerlockchange", stop);
+  function back() {
+    if (!unheard || blurred || !available()) return;
+    settings.message(unheard);
+    unheard = "";
+  }
+  window.addEventListener("blur", () => {
+    blurred = true;
+    suspend();
+  });
+  window.addEventListener("focus", () => {
+    blurred = false;
+    back();
+  });
+  document.addEventListener("pointerlockchange", () => {
+    const walking = route || search;
+    stop();
+    // The way out of free look must stay readable beside the end of the walk.
+    if (walking && settings.locked()) settings.message(ended + " · " + freeLookText);
+  });
   canvas.addEventListener("blur", () => {
     if (!route && !search) stop();
   });
@@ -330,6 +364,7 @@ export function mountWalk(
     stop();
     pick.reset();
     marked = undefined;
+    unheard = "";
     session = undefined;
     // Rebuild lazily on re-entry, including after a camera change without a mesh swap.
     floors = [];
@@ -666,6 +701,7 @@ export function mountWalk(
 
   return {
     stop: suspend,
+    back,
     resize() {
       if (!session) return;
       settings.resize();
@@ -774,7 +810,7 @@ export function mountWalk(
       mesh?: Mesh3D,
     ) {
       const saved = resume ? session : undefined;
-      const walking = !!(route || search);
+      const note = unheard || (route || search ? "Route stopped. The view changed." : "");
       unsubscribe?.();
       leave();
       view = next;
@@ -815,7 +851,8 @@ export function mountWalk(
       };
       if (saved) enter(saved);
       // Leaving cleared the message. Say why a walk in progress ended, in the new drawing.
-      if (session && walking) settings.message("Route stopped. The view changed.");
+      if (session) unheard = note;
+      back();
     },
   };
 }

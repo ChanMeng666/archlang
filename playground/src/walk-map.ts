@@ -42,7 +42,7 @@ export function walkMap(
   close.addEventListener("click", () => expand(false));
   header.append(title, count, close);
   const progress = document.createElement("progress");
-  progress.setAttribute("aria-label", "Rooms visited, on foot or by jumping");
+  progress.setAttribute("aria-label", "Rooms visited by the camera");
   const walked = document.createElement("div");
   walked.className = "atlas-route";
   const levels = document.createElement("div");
@@ -182,7 +182,7 @@ export function walkMap(
   }
   function describe() {
     const total = rooms.length;
-    const seen = total ? visited.size + " of " + total + " rooms visited, on foot or by jumping · " : "";
+    const seen = total ? visited.size + " of " + total + " rooms visited by the camera · " : "";
     walked.textContent =
       (finished ? finished + (finished > 1 ? " routes" : " route") : "No routes") +
       " finished" +
@@ -474,6 +474,15 @@ export function walkMap(
           pose: floor.stops.find((stop) => stop.room === f.id)?.pose,
         })),
       );
+    },
+    /** Remember the route record. The returned call puts it back. */
+    record() {
+      const was = { route, outcome, arrived, finished };
+      return () => {
+        ({ route, outcome, arrived, finished } = was);
+        describe();
+        transform();
+      };
     },
     route(state: RouteState, name: string, next?: Route) {
       route = next;

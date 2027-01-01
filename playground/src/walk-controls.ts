@@ -3,6 +3,8 @@ import { closePanel, isPanelClosing, openPanel, shutPanel } from "./panel-motion
 import { icon, iconButton, motionPreference, reducedMotion } from "./stage3d.js";
 import { stickVector } from "./walk-motion.js";
 
+export const freeLookText = "Free look · Esc to release the mouse";
+
 export function walkSettings(
   stage: HTMLElement,
   canvas: HTMLCanvasElement,
@@ -168,12 +170,15 @@ export function walkSettings(
   document.addEventListener("pointerlockchange", () => {
     if (locked() && !stage.hasAttribute("data-walk")) return release();
     stage.toggleAttribute("data-locked", locked());
-    if (locked()) message("Free look · Esc to release the mouse");
+    if (locked()) message(freeLookText);
     else status.textContent = "";
   });
   document.addEventListener("pointerlockerror", denied);
   return {
     message,
+    get said() {
+      return status.textContent;
+    },
     resize() {
       if (!panel.hidden && fov === undefined) update();
     },
@@ -199,11 +204,11 @@ export function walkSettings(
       return !panel.hidden && !isPanelClosing(panel);
     },
     close: () => show(false),
-    hide() {
+    hide(keepMessage = false) {
       release();
       button.setAttribute("aria-expanded", "false");
       shutPanel(panel);
-      status.textContent = "";
+      if (!keepMessage) status.textContent = "";
     },
   };
 }

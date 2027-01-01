@@ -109,10 +109,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stayed behind and how far off it is, and answers `undetermined` when a file does not settle the question.
   It changes no command and no drawing.
 - In the playground's 3D walk, the map keeps the rooms you have visited apart from the routes you walked
-  to the end. A jump counts a room as visited and never as a finished route. The map says whether a walk is
-  finding its way, walking, arrived, stopped, blocked or without a route, and keeps the line of the last
-  finished one. Screen readers hear the same states, and Stop, Esc and the movement keys report alike.
-  Editing the drawing clears both records. An arrival does not check clear widths or accessibility.
+  to the end. A jump, a tour or a saved view counts a room as visited and never as a finished route. The
+  map says whether a walk is finding its way, walking, arrived, stopped, blocked or without a route, and
+  keeps the line of the last finished one until another walk starts. Screen readers hear the same
+  states, and Stop, Esc and the movement keys report alike. Editing the drawing clears both records. An
+  arrival does not check clear widths or accessibility.
 
 ## [1.88.0] - 2027-01-01
 

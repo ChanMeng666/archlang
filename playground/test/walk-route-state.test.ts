@@ -14,7 +14,10 @@ const levels = (source: string): Level[] => {
 };
 
 let dom: JSDOM | undefined;
+// stage3d.ts reads the preference once, as it loads: one object serves every test.
+const motion = { matches: false, addEventListener: () => undefined };
 afterEach(() => {
+  motion.matches = false;
   vi.unstubAllGlobals();
   dom?.window.close();
   dom = undefined;
@@ -23,6 +26,8 @@ afterEach(() => {
 async function mount(presentation: () => Presentation | undefined = () => undefined) {
   dom = new JSDOM("<body></body>", { pretendToBeVisual: false });
   const { window } = dom;
+  Object.assign(window, { matchMedia: () => motion });
+  let available = true;
   let clock = 0;
   const frames = new Map<number, (now: number) => void>();
   let id = 0;
@@ -48,7 +53,7 @@ async function mount(presentation: () => Presentation | undefined = () => undefi
     canvas,
     top,
     document.createElement("div"),
-    () => true,
+    () => available,
     vi.fn(),
     () => false,
     vi.fn(),
@@ -57,12 +62,42 @@ async function mount(presentation: () => Presentation | undefined = () => undefi
   );
   const map = stage.querySelector(".walk-map")!;
   Object.defineProperties(map, { clientWidth: { value: 300 }, clientHeight: { value: 200 } });
-  const view = { onChange: () => vi.fn(), state: () => ({}), walk: vi.fn(), camera: "walk" } as unknown as ViewControl;
+  canvas.setPointerCapture = () => undefined;
+  let locked = false;
+  Object.defineProperty(document, "pointerLockElement", { get: () => (locked ? canvas : null) });
+  const view = {
+    onChange: () => vi.fn(),
+    state: () => ({}),
+    walk: vi.fn(),
+    camera: "walk",
+    // Every press lands on one clear spot in the bedroom of the entry-route plans.
+    floorAt: () => [6000, 0, 2000],
+  } as unknown as ViewControl;
   const el = <T extends HTMLElement>(s: string) => stage.querySelector<T>(s)!;
   const ui = {
     stage,
     canvas,
     frames,
+    walk,
+    see(on: boolean) {
+      available = on;
+      if (on) walk.back();
+      else walk.stop();
+    },
+    lock(on: boolean) {
+      locked = on;
+      document.dispatchEvent(new window.Event("pointerlockchange"));
+    },
+    fire: (type: string, on: EventTarget = canvas) => on.dispatchEvent(new window.Event(type, { bubbles: true })),
+    wheel: () => canvas.dispatchEvent(new window.WheelEvent("wheel", { deltaY: 10, bubbles: true, cancelable: true })),
+    /** One press and release of the primary button on the floor. */
+    click() {
+      for (const type of ["pointerdown", "pointerup", "lostpointercapture"]) {
+        const event = new window.MouseEvent(type, { button: 0, clientX: 5, clientY: 5, bubbles: true });
+        Object.defineProperties(event, { pointerId: { value: 1 }, isPrimary: { value: true } });
+        canvas.dispatchEvent(event);
+      }
+    },
     bind: (source: string, resume = false, level: number | null = null) =>
       walk.bind(
         view,
@@ -147,18 +182,19 @@ describe("the walk's map keeps rooms seen apart from routes walked", () => {
     expect(ui.line().getAttribute("d")).toBeFalsy();
   });
 
-  it("reports the same stop from the button, Escape and a movement key", async () => {
-    for (const how of ["button", "Escape", "Escape on the button", "w"]) {
+  it("reports the same stop from the button, Escape, a movement key and the wheel", async () => {
+    for (const how of ["button", "Escape", "Escape on the button", "w", "wheel"]) {
       const ui = await almostThere();
       const stop = ui.stage.querySelector<HTMLButtonElement>('[aria-label="Stop walking"]')!;
       if (how.endsWith("button")) stop.focus();
       if (how === "button") stop.click();
+      else if (how === "wheel") ui.wheel();
       else ui.key(how.split(" ")[0]!, how === "Escape on the button" ? stop : ui.canvas);
       expect(ui.route(), how).toBe("No routes finished · Stopped before arrival: L1 · bed");
       expect(ui.said(), how).toBe("Stopped before arrival: L1 · bed");
       expect(seen(ui), how).toBe("3/3");
       expect(ui.line().getAttribute("d"), how).toBeFalsy();
-      if (how !== "w") expect(document.activeElement, how).toBe(ui.canvas);
+      if (how !== "w" && how !== "wheel") expect(document.activeElement, how).toBe(ui.canvas);
       vi.unstubAllGlobals();
       dom?.window.close();
     }
@@ -170,7 +206,7 @@ describe("the walk's map keeps rooms seen apart from routes walked", () => {
     expect(ui.run()).toBe(false);
     expect(ui.said()).toBe("Arrived: L1 · bed");
     expect(ui.route()).toBe("1 route finished · Arrived: L1 · bed");
-    expect(ui.map().title).toContain("3 of 3 rooms visited, on foot or by jumping");
+    expect(ui.map().title).toContain("3 of 3 rooms visited by the camera");
     expect(ui.map().title).toContain("1 route finished");
     expect(document.activeElement).toBe(ui.canvas);
     expect(ui.line().hasAttribute("data-walked")).toBe(true);
@@ -233,5 +269,86 @@ describe("the walk's map keeps rooms seen apart from routes walked", () => {
     ui.run();
     expect(ui.route()).toBe("No routes finished · Route blocked: L1 · bed");
     expect(ui.said()).toBe("Closed door · Click the door or aim and press E.");
+  });
+
+  it("replaces a walk in progress with a second one, and only the second arrives", async () => {
+    const ui = await almostThere();
+    ui.go("Walk", "L1 · entry");
+    expect(ui.route()).toBe("No routes finished · Finding a route: L1 · entry");
+    ui.run();
+    expect(ui.route()).toBe("1 route finished · Arrived: L1 · entry");
+    expect(ui.said()).toBe("Arrived: L1 · entry");
+  });
+
+  it("arrives with reduced motion too, without turning the camera", async () => {
+    motion.matches = true;
+    const ui = await almostThere();
+    const yaw = ui.walk.position!.yaw;
+    ui.run();
+    expect(ui.walk.position!.yaw).toBe(yaw);
+    expect(ui.route()).toBe("1 route finished · Arrived: L1 · bed");
+  });
+
+  it("says how the walk ended again once the visitor is back", async () => {
+    const stopped = "Stopped before arrival: L1 · bed";
+    const ui = await almostThere();
+    ui.fire("blur", window);
+    expect(ui.said()).toBe("");
+    // A changed browser tab also hides the page. Neither return alone is enough.
+    ui.see(false);
+    ui.fire("focus", window);
+    expect(ui.said()).toBe("");
+    ui.see(true);
+    expect(ui.said()).toBe(stopped);
+    expect(ui.route()).toBe(`No routes finished · ${stopped}`);
+    // Once is enough.
+    ui.fire("blur", window);
+    ui.fire("focus", window);
+    expect(ui.said()).toBe(stopped);
+    ui.go("Jump", "L1 · hall");
+    ui.see(false);
+    ui.see(true);
+    expect(ui.said()).toBe("");
+  });
+
+  it("keeps the words in view when a panel on the stage ends the walk, and drops them on exit", async () => {
+    const ui = await almostThere();
+    ui.walk.stop(true);
+    expect(ui.said()).toBe("Stopped before arrival: L1 · bed");
+    ui.see(false);
+    ui.bind(noDoor);
+    ui.see(true);
+    expect(ui.said()).toBe("");
+  });
+
+  it("keeps the way out of free look readable when it ends a walk", async () => {
+    const ui = await almostThere();
+    ui.lock(true);
+    expect(ui.said()).toBe("Stopped before arrival: L1 · bed · Free look · Esc to release the mouse");
+  });
+
+  it("counts a double click as a jump only, and a single click as a walk", async () => {
+    const ui = await almostThere();
+    ui.run();
+    ui.go("Jump", "L1 · entry");
+    const record = () => [
+      ui.route(),
+      ui.map().title,
+      ui.line().getAttribute("d"),
+      ui.line().hasAttribute("data-walked"),
+    ];
+    const before = record();
+    ui.click();
+    ui.frame();
+    ui.frame();
+    expect(ui.route()).toBe("1 route finished · Walking: Floor point");
+    ui.click();
+    expect(ui.said()).toBe("Jumped: Floor point");
+    expect(ui.walk.position!.position[0]).toBe(6000);
+    expect(record()).toEqual(before);
+    ui.go("Jump", "L1 · entry");
+    ui.click();
+    ui.run();
+    expect(ui.route()).toBe("2 routes finished · Arrived: Floor point");
   });
 });
