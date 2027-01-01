@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `lint` no longer reports `W_WALL_END_SHORT` where two `face` walls of different thickness meet
+  flush and a partition stands near the change of thickness. In 1.88.0 the warning appeared close to
+  the step. In earlier versions, and in 1.88.0 where another wall ends or crosses at the step, it
+  appeared further along. A gap that really is open is still reported.
+- A move quoted by `W_OPENING_PAST_WALL_END`, `W_OPENING_AT_JUNCTION` or `W_OPENING_OVERLAP` now
+  clears the opening when you paste it on a slanted or curved wall, or where a coordinate has a
+  fraction. Rounding to whole millimetres could leave the opening a fraction of a millimetre past the
+  end. `W_OPENING_PAST_WALL_END` now says "less than 1 mm" instead of "0 mm". The length it gives
+  for extending the wall is rounded up to a whole millimetre, or to the plan's grid.
 - **Behaviour change.** `lint` and design brief checks now use measured floor
   areas for rectangles, polygons, curved rooms and rooms found from walls.
   A room or total that rounds to a minimum or maximum can still miss it.
