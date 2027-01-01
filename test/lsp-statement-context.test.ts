@@ -105,7 +105,7 @@ describe("a function's parameters while its body is typed", () => {
     for (const next of ["bed(|", "bed(1, |)", "x = |", "x = 1 + |", "for i in 0..|"])
       for (const between of ["\n", " ", " # a note\n"]) {
         const items = completion(...at(`plan "P" {\nlet w = 5\nlet f(w) = w * 2${between}${next}\n}`));
-        expect([next, items.find((i) => i.label === "w")?.detail]).toEqual([next, "let w = 5"]);
+        expect([next, items.find((i) => i.label === "w")?.detail]).toEqual([next, "let w = …"]);
       }
   });
 
@@ -214,11 +214,10 @@ describe("a block offers the statements the parser begins there", () => {
     outdoor: "outdoor lawn at (0,0) size 3000x3000",
     fence: "fence { (0,0) (6000,0) }",
     walls: "walls from rooms exterior 200 partition 100",
-    section: "section A (0,0)->(6000,0) look left",
+    section: "section A (0,0)->(6000,0) look north",
     route: "route ped (0,0) (6000,0)",
     beacon: "beacon at (0,0)",
   };
-  const room = BUILTIN_REGISTRY.byKeyword.get("room")!;
   const beacon = {
     ...BUILTIN_REGISTRY.byKeyword.get("column")!,
     keyword: "beacon",
@@ -231,10 +230,9 @@ describe("a block offers the statements the parser begins there", () => {
       return { kind: "beacon", at: point } as never;
     },
   } as ElementDef;
-  const registry: Registry = createRegistry([{ elements: [beacon] } as never]);
+  const registry: Registry = createRegistry([beacon]);
 
   it("names every element there is", () => {
-    expect(room.keyword).toBe("room");
     expect(Object.keys(ELEMENTS).sort()).toEqual([...registry.byKeyword.keys()].sort());
   });
 

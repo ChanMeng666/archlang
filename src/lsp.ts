@@ -1216,9 +1216,9 @@ function wordStart(tokens: Token[], anchor: number, offset: number): number {
 /** The words that begin a statement in the block at the caret, a contextual element's (`route`) too: the
  *  parser lists it nowhere, for its word alone begins nothing. Undefined where no statement begins. */
 function statementsAt(before: string, registry: Registry): ReadonlySet<string> | undefined {
-  const found = probe(before, registry);
-  if (!found?.begins || !found.expected) return undefined;
-  const starts = new Set(found.expected);
+  const expected = probe(before, registry)?.expected;
+  if (!expected?.includes("room")) return undefined;
+  const starts = new Set(expected);
   // A strip takes rooms alone.
   if (!starts.has("let")) return starts;
   const scope = { block: true, component: !starts.has("roof") };
@@ -1394,7 +1394,9 @@ export function completion(
   const block = a && scope && scope.blocks.length > 1 ? nodeAt(a.plan, scope.open.start) : undefined;
   const nested = block && (block.component || block.path.some((s) => statementBodies(s).length > 0));
   const at = wordStart(tokens, anchor, offset);
-  const lead = block && !nested && !block.stmt ? settingLead(tokens, scope!.blocks[1]!) : -1;
+  let lead = block && !nested ? settingLead(tokens, scope!.blocks[1]!) : -1;
+  // A setting is no statement of the tree, but for an unfinished one. `strip … height 3000 {` is.
+  if (lead >= 0 && block!.stmt && block!.stmt.span?.start !== tokens[lead]!.start) lead = -1;
   if (lead >= 0) {
     const fields = fieldsAt(tokens, lead, source.slice(tokens[lead]!.start, at), registry);
     if (fields) return [...new Set(fields)].map((label) => ({ label, kind: "keyword" }));
