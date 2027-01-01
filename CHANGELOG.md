@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Behaviour change.** Furniture sized in metres is no longer accepted without a word.
+  `furniture sofa … size 1.8x0.9` draws a sofa under 2 mm long, and now raises
+  `W_LENGTH_IN_METRES`, as a room size and a wall thickness already did. It fires when both
+  sides are under 10 mm, or when one such side is not a whole number (`size 1800x0.9`). The hint
+  gives the clause in millimetres (`size 1800x900`). A whole number beside a long side, such as a
+  5 mm pane (`size 1200x5`), stays quiet. The drawing does not change, but such a plan now fails
+  `validate --strict`. For every clause this warning reads, the hint is now left out where its
+  value would still be under 10 mm.
 - **Behaviour change.** `lint` and design brief checks now use measured floor
   areas for rectangles, polygons, curved rooms and rooms found from walls.
   A room or total that rounds to a minimum or maximum can still miss it.

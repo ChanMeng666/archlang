@@ -34,15 +34,11 @@ export const METRE_WALL_THICKNESS_MM = 10;
  * Furniture reads as metres when BOTH sides are below this (mm): `size 1.8x0.9`. Measured (RM9.927)
  * on the 5,525 written sizes of every tracked plan and docs example: the smallest positive side is
  * 50 mm (a mirror's depth) and the smallest larger side 200 mm (a bollard), so the limit warns on
- * none of them. It still holds a 9 m counter written in metres.
+ * none of them. It still holds a 9 m counter written in metres. ONE side below it is enough when it
+ * has a fraction (`size 1800x0.9`, `1.8x900`): a depth in metres has one, and no plan writes a tenth
+ * of a millimetre. A whole number beside a long side is quiet: it may be a real pane (`1200x5`).
  */
 export const METRE_FURNITURE_SIDE_MM = 10;
-/**
- * One side below this (mm) is enough, whatever the other one is (`size 1800x0.9`): no piece is thinner
- * than a millimetre, and a depth in metres is under 1. A side of 1 to 10 mm beside a long one may be
- * a real pane or panel (`1200x5`), so it is quiet.
- */
-export const METRE_FURNITURE_ONE_SIDE_MM = 1;
 
 /**
  * The hint of `W_LENGTH_IN_METRES` in a plan whose `units ft` or `units in` was refused (RM9.33): the
@@ -217,9 +213,9 @@ export function noteFurnitureSize(
   drawn: readonly [number, number],
   span: Span | undefined,
 ): void {
-  const metres =
-    Math.max(...written) < METRE_FURNITURE_SIDE_MM || Math.min(...written) < METRE_FURNITURE_ONE_SIDE_MM;
-  if (metres && noteMetres(ctx, subject, "size", written, span, METRE_FURNITURE_SIDE_MM)) return;
+  const small = written.filter((v) => v < METRE_FURNITURE_SIDE_MM);
+  if ((small[1] || (small[0] ?? 0) % 1) && noteMetres(ctx, subject, "size", written, span, METRE_FURNITURE_SIDE_MM))
+    return;
   noteSnap(ctx, subject, "size", written, drawn, span);
 }
 

@@ -280,8 +280,8 @@ export const readings: Reading[] = [
   },
   {
     write: "Furniture sized in metres: `sofa … size 1.8x0.9`",
-    class: "Not warned yet",
-    card: "RM9.927",
+    class: "Warned",
+    code: "W_LENGTH_IN_METRES",
     wrong: sofaPlan("offset 2500 size 1.8x0.9"),
     right: sofaPlan("offset 2500 size 1800x900"),
     probe: measureEnds,
