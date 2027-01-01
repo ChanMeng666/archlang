@@ -12,6 +12,10 @@
   reached out to the edge of the space. The stools of a `bar_counter` and the stool of a `vanity` have the
   drawn size and place, the bench of a `piano` stands where it is drawn, and the top and benches of a
   `picnic_table` have their drawn length. A `reception_desk` already matched.
+- A narrow curved room beside a thick wall can now have its window sill, board and
+  reveal in the 3D preview even where the floor mesh stops short of the curve.
+  This fix requires the next ArchLang core release after 1.88.0. Earlier cores
+  continue to use the floor polygons.
 
 ### Changed
 

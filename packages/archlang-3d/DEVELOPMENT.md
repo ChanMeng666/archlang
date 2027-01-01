@@ -63,7 +63,10 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
 - `src/curves.ts`: arcs to a chord tolerance (default 2 mm).
 - `scene3d/build.ts` splits paired window cuts along the corner mitre before building
   sills and lintels. `mesh/openings.ts` follows the same mitre for reveal linings
-  and trim clearance. `mesh/slab.ts` checks a polygon opening against accepted
+  and trim clearance. The core's `windowFloorSide` checks curved floors at thick walls.
+  When a floor chord gives a different answer, `Opening.floorSide` carries the correction
+  through Scene3D to both trim and rail clearance. Older cores and scenes use the polygon.
+  `mesh/slab.ts` checks a polygon opening against accepted
   cells with `BoxTree.intersects`. In `mesh/build.ts`, a window shortened by a slab uses the
   same rail sizing as a written short window. Curved frames and glass stay within
   the host thickness. Furniture placement and trim clearance share the named room's
