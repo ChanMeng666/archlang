@@ -204,6 +204,10 @@ export interface WindowSummary {
   instance?: string;
   /** The room this window serves, or `null` if it sits on no room edge. */
   room: string | null;
+  /** Present when reading which rooms the storey's windows serve stopped: `budget` for the storey,
+   *  `plan-budget` across storeys. Every window there then has `room: null`, and its `facing` is read
+   *  from its wall alone. */
+  room_omitted?: "budget" | "plan-budget";
   width: number;
   /**
    * How a relational opening was placed, as written (ADR 0028 §5): `between a and b at 800

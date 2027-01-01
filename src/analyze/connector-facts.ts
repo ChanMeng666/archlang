@@ -396,8 +396,9 @@ export function roomsOfWindow(
 }
 
 /** The one room `describe().windows[].room` names: of the rooms the window serves, an indoor one before one
- *  `outdoors`, then the one with the longest frontage, then one that reaches the wall's centreline, then the
- *  first id. The order the rooms are written in never decides. */
+ *  `outdoors`, then those within a millimetre of the longest frontage, then one that reaches the wall's
+ *  centreline, then the first id. Each step narrows the whole set, so the order the rooms are written in
+ *  never decides: compared two at a time, "within a millimetre" is no order. */
 export function mainRoom(
   w: Pane,
   ids: readonly string[],
@@ -405,19 +406,15 @@ export function mainRoom(
   tol: number,
   outdoors: (id: string) => boolean = () => false,
 ): string | undefined {
-  const read = ids.length > 1 ? frontage(w, rooms, tol) : undefined;
-  const rank = (id: string) => ({
-    id,
-    indoor: ids.length < 2 || !outdoors(id),
-    mm: Math.max(read?.[0].get(id) ?? 0, read?.[1].get(id) ?? 0),
-    touch: pointOnRoomEdge(w.at, rooms.get(id)!, tol),
-  });
-  return ids.map(rank).reduce<ReturnType<typeof rank> | undefined>((a, b) => {
-    if (!a) return b;
-    if (a.indoor !== b.indoor) return b.indoor ? b : a;
-    const d = b.mm - a.mm;
-    if (Math.abs(d) > 1) return d > 0 ? b : a;
-    if (a.touch !== b.touch) return b.touch ? b : a;
-    return b.id < a.id ? b : a;
-  }, undefined)?.id;
+  if (ids.length < 2) return ids[0];
+  const some = (from: readonly string[], keep: (id: string) => boolean) => {
+    const kept = from.filter(keep);
+    return kept.length > 0 ? kept : from;
+  };
+  const indoor = some(ids, (id) => !outdoors(id));
+  const read = frontage(w, rooms, tol);
+  const mm = new Map(indoor.map((id) => [id, Math.max(read[0].get(id) ?? 0, read[1].get(id) ?? 0)]));
+  const longest = indoor.reduce((n, id) => Math.max(n, mm.get(id)!), 0);
+  const level = indoor.filter((id) => longest - mm.get(id)! <= 1);
+  return some(level, (id) => pointOnRoomEdge(w.at, rooms.get(id)!, tol)).reduce((a, b) => (b < a ? b : a));
 }

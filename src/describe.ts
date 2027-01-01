@@ -126,7 +126,7 @@ import { clearDepthRun, clearDepths } from "./describe/lift-depth.js";
 import type { LiftHeadroom } from "./describe/lift-headroom.js";
 import { doorSummaries, openingSummaries, windowSummaries } from "./describe/openings.js";
 import { copyFurnitureRows, furnitureSummaries } from "./describe/furniture.js";
-import { MAX_LINT_PLAN_STEPS, type PlanSteps, type StepStop } from "./lint/plan-steps.js";
+import { drawStorey, MAX_LINT_PLAN_STEPS, type PlanSteps, type StepStop } from "./lint/plan-steps.js";
 import { storeyAllowance } from "./lint/storey-allowance.js";
 import { roundArea, roundHundredths } from "./num-format.js";
 import { outdoorAreaTotal, r2 } from "./describe/shared.js";
@@ -624,6 +624,8 @@ function summarizeStorey(
   headroom: ReadonlyMap<RDoor, LiftHeadroom> = new Map(),
   gapPlan?: PlanSteps,
   previousVoids?: VoidSummary[],
+  /** Each storey's windows once read, for the same reason: the rooms they serve draw on a total. */
+  panes?: { byStorey: Map<ResolvedPlan, WindowSummary[]>; plan?: PlanSteps },
 ): Omit<SceneSummary, "ok" | "diagnostics"> {
   const roomEls = ir.elements.filter((e): e is RRoom => e.kind === "room");
   const doorEls = ir.elements.filter((e): e is RDoor => e.kind === "door");
@@ -727,16 +729,30 @@ function summarizeStorey(
     if (segsMemo === null) segsMemo = ir.walls.flatMap((x) => segmentsOfWall(x));
     return segsMemo;
   };
-  const windows: WindowSummary[] = windowSummaries(
-    windowEls,
-    roomRects,
-    tol,
-    heights,
-    planCenter,
-    northTurns,
-    segs,
-    (id) => roomEls.some((r) => r.id === id && openAir(r, "daylight")),
-  );
+  let windows = panes?.byStorey.get(ir)?.map((w) => ({ ...w }));
+  if (!windows) {
+    const openAirRooms = new Set(
+      windowEls.length > 0 ? roomEls.filter((r) => openAir(r, "daylight")).map((r) => r.id) : [],
+    );
+    const rows = (omitted?: StepStop): WindowSummary[] =>
+      windowSummaries(
+        windowEls,
+        roomRects,
+        tol,
+        heights,
+        planCenter,
+        northTurns,
+        segs,
+        (id) => openAirRooms.has(id),
+        omitted,
+      );
+    // Under a step meter of its own. Past it no window of the storey has a room: one that had would read as
+    // if those without were on no room's edge.
+    const run = drawStorey(panes?.plan, 0, rows);
+    noteAnalysisSteps(run.spent);
+    windows = run.stop ? rows(run.stop) : run.value;
+    panes?.byStorey.set(ir, windows);
+  }
 
   const openings: OpeningSummary[] = openingSummaries(openingEls, roomRects, tol, heights);
 
@@ -1251,6 +1267,10 @@ export function summarizeResolved(
     byStorey: new Map<ResolvedPlan, WalkSolids & { omitted?: StepStop }>(),
     plan: levels.length > 1 ? { left: MAX_LINT_PLAN_STEPS } : undefined,
   };
+  const panes = {
+    byStorey: new Map<ResolvedPlan, WindowSummary[]>(),
+    plan: levels.length > 1 ? { left: MAX_LINT_PLAN_STEPS } : undefined,
+  };
   const gapPlan = levels.length > 1 ? { left: MAX_LINT_PLAN_STEPS } : undefined;
   const clear = clearDepthRun();
   // Spend once per storey, in level order, independently for each requested fact.
@@ -1281,6 +1301,8 @@ export function summarizeResolved(
             clear,
             headroom,
             gapPlan,
+            undefined,
+            panes,
           );
           if (l.level === onlyLevel) onlyIndex = i;
           const extra =
@@ -1307,6 +1329,7 @@ export function summarizeResolved(
     headroom,
     gapPlan,
     perLevel?.[0]?.voids,
+    panes,
   );
   // The summary and levels[0] expose independent values even though the readers ran just once.
   Object.assign(top, perLevel ? structuredClone(topFacts) : optIn?.storey(ir, top.access));

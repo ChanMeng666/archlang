@@ -735,9 +735,11 @@ export function openingRows(elements: readonly ResolvedElement[], text: SheetTex
       return hi - lo > VERTEX_EPS && Math.abs(v) <= openingReach({ at, host }, DEFAULT_TOL) + 1;
     });
   };
+  // A window over the boundary of two equal rooms names the first id, as `describe()` does.
+  const byId = new Map([...roomRects].sort(([a], [b]) => (a < b ? -1 : 1)));
   const rows: OpeningRow[] = [];
   const addRow = (e: RDoor | RWindow, tag: string): void => {
-    const { between } = connectorConnection(e, roomRects, DEFAULT_TOL);
+    const { between } = connectorConnection(e, e.kind === "door" ? roomRects : byId, DEFAULT_TOL);
     rows.push({
       tag,
       kind: e.kind,

@@ -358,6 +358,9 @@ interface Glazing {
   defaults: boolean | null;
 }
 
+/** Did reading which rooms some storey's windows light stop at its step count? Nothing is then judged on them. */
+const lightUnread = (storeys: readonly TasteStorey[]): boolean => storeys.some((s) => s.light.stop !== undefined);
+
 /** The glazed doors and roof windows a storey's rooms list: what R7 and R12 walk of them at most. */
 const lightEntries = (s: TasteStorey, doorVisits = 1): number =>
   [...s.light.other.values()].reduce((n, l) => n + doorVisits * l.doors.length + l.roof.length, 0);
@@ -423,6 +426,7 @@ const R7: TasteCriterionDef = {
       1,
     ),
   judge(storeys, profile, work) {
+    if (lightUnread(storeys)) return skipped("R7", "taste-budget", [], profile);
     const target = profile.daylightTarget;
     const pct = `${fmtRatio(target.num * 100n, target.den, 2)} %`;
     const items: number[] = [];
@@ -1267,6 +1271,7 @@ const R12: TasteCriterionDef = {
     storeys.reduce((n, s) => n + 3 * s.summary.rooms.length + aspectWindowCost(s) + lightEntries(s, 2), 1),
   judge(storeys, _profile, work) {
     if (nonDwelling(storeys, work)) return skipped("R12", "non-dwelling");
+    if (lightUnread(storeys)) return skipped("R12", "taste-budget");
     const evidence = new EvidenceList();
     const all = new Set<CompassLetter>();
     let first: TasteStorey | undefined;

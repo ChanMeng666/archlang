@@ -16,13 +16,11 @@ import { largestPerimeterGapEdges } from "../../analyze/edge-cover.js";
 import { rectOf } from "../../analyze/size-rect.js";
 import { isBedroom, isKitchen, isWetRoom, roomUses } from "../../analyze/room-uses.js";
 import { isCirculation, isGarage } from "../../analyze/room-kind-checks.js";
-import { windowServesRoom } from "../../analyze/connector-checks.js";
 import {
   largestPerimeterGap,
   largestPerimeterGapCircle,
   largestPerimeterGapRing,
 } from "../../analyze/perimeter-gap.js";
-import { litOtherwise, type OtherLight, otherLight } from "../../analyze/daylight.js";
 import type { WallSegment } from "../../geometry.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { zoneFixtureCategories } from "../../fixtures-catalog-facts.js";
@@ -43,6 +41,7 @@ import { innerFaceOfRoomEdge } from "../../fixture-orientation.js";
 import { RING_READS_PER_STEP } from "../../geometry/polygon.js";
 import { pairAllowance } from "../storey-allowance.js";
 import { payReads } from "../storey-steps.js";
+import { roomHasWindow } from "../window-rooms.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands } from "../../analyze/net-area-memo.js";
 import { netAreaOmission } from "../../analyze/net-area-omission.js";
 import { itemWords, pasteSet, roomDefiningItems, withClearances } from "../defining.js";
@@ -129,31 +128,6 @@ const GROSS_AREA_HINT =
  *  the rooms before it in the storey used up the count of work its net areas may cost. */
 const GROSS_AREA_BUDGET_HINT =
   "gross-area: this room's net area was not measured because the net-area work this storey may cost (a count, `MAX_NET_PLAN_WORK`) was spent on the rooms before it, so its drawn area, to the wall centrelines, was read instead; the clause measures net floor.";
-
-const OTHER_LIGHT = new WeakMap<LintContext["roomRects"], OtherLight>();
-/** The storey's {@link otherLight}, read once per lint context. */
-export function otherLightOf(ctx: LintContext): OtherLight {
-  let light = OTHER_LIGHT.get(ctx.roomRects);
-  if (light === undefined) {
-    light = otherLight(ctx.ir, ctx.rooms, ctx.roomRects, ctx.rules.tolMm, ctx.building.roofLit);
-    OTHER_LIGHT.set(ctx.roomRects, light);
-  }
-  return light;
-}
-
-/**
- * Does any window serve the room? The one window-attribution fact the daylight rules read
- * (`W_BEDROOM_NO_WINDOW`, `W_HABITABLE_NO_WINDOW`): {@link windowServesRoom}, a window centred
- * on the room's own perimeter, or one on an arc edge that the shape attributes to it (PS0.12) —
- * the tests `describe().windows[].room` is built from. A glazed door to the outside and a roof
- * window over the room's floor count as one ({@link otherLight}).
- */
-export function roomHasWindow(ctx: LintContext, r: RRoom): boolean {
-  return (
-    ctx.windows.some((win) => windowServesRoom(win, r.id, ctx.roomRects, ctx.rules.tolMm, ctx.wallSegs)) ||
-    litOtherwise(otherLightOf(ctx), r.id)
-  );
-}
 
 /**
  * Would `W_ROOM_NO_FIXTURE` report this room: a wet room or kitchen with no fixture of its
@@ -705,7 +679,7 @@ export const perRoomRules: LintRule = {
       }
 
       // A bedroom needs natural light / egress.
-      if (isBedroom(r) && !roomHasWindow(ctx, r)) {
+      if (isBedroom(r) && roomHasWindow(ctx, r) === false) {
         out.push({
           severity: "warning",
           code: "W_BEDROOM_NO_WINDOW",

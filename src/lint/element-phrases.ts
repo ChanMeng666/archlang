@@ -7,7 +7,7 @@
  */
 
 import { connectorConnection, EXTERIOR_NODE, pointInRoomBox } from "../analyze.js";
-import { fronts } from "../analyze/connector-facts.js";
+import { windowRoomsOf } from "./window-rooms.js";
 import type { WallSegment } from "../geometry.js";
 import type { RDoor, ROpening, RWindow } from "../ir.js";
 import { edgeOfPair, wallOf } from "../wall-ref.js";
@@ -45,9 +45,9 @@ export const KIND_WORD: Record<Hosted["kind"], string> = { door: "door", window:
 
 /** An opening named by the rooms it serves (labels, never ids). */
 export function openingName(ctx: LintContext, el: Hosted): string {
-  const tol = ctx.rules.tolMm;
-  const between = connectorConnection(el, ctx.roomRects, tol).between.filter(
-    (id) => el.kind !== "window" || id === EXTERIOR_NODE || fronts(el, id, ctx.roomRects, tol),
+  const served = el.kind === "window" ? windowRoomsOf(ctx).served.get(el) : undefined;
+  const between = connectorConnection(el, ctx.roomRects, ctx.rules.tolMm).between.filter(
+    (id) => !served || id === EXTERIOR_NODE || served.includes(id),
   );
   const label = (id: string): string | null => {
     const r = ctx.rooms.find((x) => x.id === id);

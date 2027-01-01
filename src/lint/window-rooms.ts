@@ -1,0 +1,58 @@
+/**
+ * Which rooms each of a storey's windows and glazed doors lights, read once per lint context under the
+ * storey's step meter and the plan's total (`./plan-steps.ts`). Every rule that asks about a room's daylight, or
+ * names a window by its room, reads this one answer. Past either count nothing of it stands: a room no window
+ * was found for could still have one. Like the fixture checks' steps, these are not noted to the analysis tally.
+ */
+import { frontage, roomsOfWindow } from "../analyze/connector-facts.js";
+import { type OtherLight, litOtherwise, otherLight, roofLitRooms } from "../analyze/daylight.js";
+import type { RRoom, RWindow } from "../ir.js";
+import type { LintContext } from "./context.js";
+import { drawStorey, type StepStop } from "./plan-steps.js";
+
+export interface WindowRooms {
+  /** The rooms each window serves, in room order; a window is absent once `stop` is set. */
+  served: ReadonlyMap<RWindow, readonly string[]>;
+  /** The glazed doors (none once `stop` is set) and the roof windows, which cost no step. */
+  other: OtherLight;
+  /** The count that stopped the reading. */
+  stop?: StepStop;
+}
+
+const READ = new WeakMap<LintContext["roomRects"], WindowRooms>();
+
+export function windowRoomsOf(ctx: LintContext): WindowRooms {
+  const known = READ.get(ctx.roomRects);
+  if (known) return known;
+  const { roomRects, rules, building } = ctx;
+  const roofLit = building.roofLit ?? roofLitRooms([ctx.ir])[0]!;
+  const run = drawStorey(building.planSteps, 0, (): WindowRooms => {
+    const served = new Map(
+      ctx.windows.map((w) => [w, roomsOfWindow(w, roomRects, rules.tolMm, () => ctx.wallSegs).ids]),
+    );
+    const other = otherLight(ctx.ir, ctx.rooms, roomRects, rules.tolMm, roofLit);
+    // The way a door looks out is asked later, outside this meter: have its floors read here.
+    for (const doors of other.glazedDoors.values()) for (const d of doors) frontage(d, roomRects, rules.tolMm);
+    return { served, other };
+  });
+  const read = run.stop ? { served: new Map(), other: { glazedDoors: new Map(), roofLit }, stop: run.stop } : run.value;
+  READ.set(roomRects, read);
+  return read;
+}
+
+/**
+ * Does any window serve the room? The one window-attribution fact the daylight rules read
+ * (`W_BEDROOM_NO_WINDOW`, `W_HABITABLE_NO_WINDOW`), and the one `describe().windows[].room` is built from: a
+ * window beside the room on its own wall, or on an arc edge that the shape attributes to it (PS0.12). A glazed
+ * door to the outside and a roof window over the room's floor count as one ({@link otherLight}). `undefined`
+ * when the reading stopped first, which is filed to the coverage report: the room is then not judged.
+ */
+export function roomHasWindow(ctx: LintContext, r: RRoom): boolean | undefined {
+  const { served, other, stop } = windowRoomsOf(ctx);
+  if (litOtherwise(other, r.id)) return true;
+  if (stop) {
+    ctx.skip(stop === "budget" ? "enclosure-budget" : stop, r);
+    return undefined;
+  }
+  return ctx.windows.some((w) => served.get(w)!.includes(r.id));
+}

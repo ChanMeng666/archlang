@@ -5,6 +5,7 @@
  * Pure; charges nothing to the step meter.
  */
 
+import type { StepStop } from "../lint/plan-steps.js";
 import type { Point } from "../ast.js";
 import type { RDoor, ROpening, RWindow } from "../ir.js";
 import { relationText } from "../opening-relation.js";
@@ -71,7 +72,9 @@ export function doorSummaries(
 
 /**
  * One summary per window. `segs` is the storey's lazily-built wall segments (read only for a window
- * on an arc edge); `outdoors` says which rooms are open to the sky; `planCenter` and `northTurns` are the facing inputs `summarize` computes once.
+ * on an arc edge); `outdoors` says which rooms are open to the sky; `planCenter` and `northTurns` are
+ * the facing inputs `summarize` computes once. With `omitted`, the count that stopped this very reading,
+ * no window is given a room and the facing is its wall's alone, which takes no metered step.
  */
 export function windowSummaries(
   windowEls: readonly RWindow[],
@@ -82,9 +85,10 @@ export function windowSummaries(
   northTurns: 0 | 1 | 2 | 3,
   segs: () => WallSegment[],
   outdoors?: (id: string) => boolean,
+  omitted?: StepStop,
 ): WindowSummary[] {
   return windowEls.map((w) => {
-    const { ids, edge } = roomsOfWindow(w, roomRects, tol, segs);
+    const { ids, edge } = omitted ? { ids: [], edge: false } : roomsOfWindow(w, roomRects, tol, segs);
     const room = mainRoom(w, ids, roomRects, tol, outdoors) ?? null;
     // The facing is asked of a room whose edge the window is on, never of one only the shape of an
     // arc gives it (PS0.12).
@@ -94,6 +98,7 @@ export function windowSummaries(
       id: w.id,
       ...(w._instance !== undefined ? { instance: w._instance } : {}),
       room,
+      ...(omitted ? { room_omitted: omitted } : {}),
       width: w.width,
       ...(w._relation ? { relation: relationText(w._relation) } : {}),
       ...(w.windowKind !== undefined ? { kind: w.windowKind } : {}),

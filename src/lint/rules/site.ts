@@ -32,15 +32,14 @@
  */
 
 import { roomUses } from "../../analyze/room-uses.js";
-import { windowServesRoom } from "../../analyze/connector-checks.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import type { RRoom } from "../../ir.js";
 import { planCenterOfRooms, toCompass, openingFacing } from "../../site.js";
 import { siteOrientation } from "../../site-orientation.js";
-import { otherLightOf } from "./per-room.js";
 import { siteBlock } from "../../site-block.js";
 import { northQuarterTurns } from "../../describe.js";
 import type { LintContext, LintRule } from "../context.js";
+import { windowRoomsOf } from "../window-rooms.js";
 import { capFirst } from "../../naming.js";
 
 /**
@@ -70,17 +69,21 @@ export const roomNotEquatorFacing: LintRule = {
     const orientation = siteOrientation(siteBlock(ctx.ir));
     if (orientation === undefined) {
       // Declared only when the rule had something to judge: a habitable room with a window.
+      const served = () => windowRoomsOf(ctx).served;
       const judgeable = ctx.rooms.some((r) => {
         const rect = ctx.roomRects.get(r.id);
         return (
           isHabitable(r) &&
           rect &&
-          (ctx.windows.some((w) => windowServesRoom(w, r.id, ctx.roomRects, ctx.rules.tolMm, ctx.wallSegs)) ||
-            otherLightOf(ctx).glazedDoors.has(r.id))
+          (ctx.windows.some((w) => served().get(w)?.includes(r.id)) || windowRoomsOf(ctx).other.glazedDoors.has(r.id))
         );
       });
       // A declared `site` with neither a `street` nor a `hemisphere` is not "no site" (RM-D144).
       if (judgeable) ctx.skip(siteBlock(ctx.ir) ? "no-orientation" : "no-site");
+      else if (ctx.rooms.some(isHabitable)) {
+        const { stop } = windowRoomsOf(ctx);
+        if (stop) ctx.skip(stop === "budget" ? "enclosure-budget" : stop);
+      }
       return [];
     }
 
@@ -94,8 +97,13 @@ export const roomNotEquatorFacing: LintRule = {
       if (!isHabitable(r)) continue;
       const rect = ctx.roomRects.get(r.id);
       if (!rect) continue;
-      const wins = ctx.windows.filter((w) => windowServesRoom(w, r.id, ctx.roomRects, ctx.rules.tolMm, ctx.wallSegs));
-      const doors = otherLightOf(ctx).glazedDoors.get(r.id) ?? [];
+      const { served, other, stop } = windowRoomsOf(ctx);
+      if (stop) {
+        ctx.skip(stop === "budget" ? "enclosure-budget" : stop, r);
+        continue;
+      }
+      const wins = ctx.windows.filter((w) => served.get(w)!.includes(r.id));
+      const doors = other.glazedDoors.get(r.id) ?? [];
       if (wins.length + doors.length === 0) continue;
       const facings = [...wins, ...doors].map((w) =>
         toCompass(openingFacing(w, rect, planCenter, ctx.roomRects, ctx.rules.tolMm), turns),

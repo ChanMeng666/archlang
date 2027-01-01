@@ -9,7 +9,6 @@ import { describe, expect, it } from "vitest";
 import { compile, describe as describePlan, lint, suggestTopology, taste, validateIntent } from "../src/index.js";
 import { DEFAULT_TOL } from "../src/analyze.js";
 import { buildingLight } from "../src/analyze/storey-light.js";
-import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
 import { resolvePlan } from "../src/resolve-full.js";
 
 type P = readonly [number, number];
@@ -113,11 +112,93 @@ describe("a window beside a partition", () => {
       [3000, "a"],
     ] as const)
       everywhere((frame, reversed, to) => {
-        const src = write(beside(x, 1200), frame, reversed);
+        const src = write(beside(x, 1200), frame, reversed, "schedule openings");
         expect(describePlan(src).windows[0]!.room).toBe(main);
+        expect(cell(src)).toBe(main);
         expect(litBy(src)).toEqual([`a ${to.N}`, `b ${to.N}`]);
         expect(dark(src)).toBe(0);
       });
+  });
+
+  it("names one room in every order where four fall within a millimetre or two of each other", () => {
+    // Over the 1100 mm clear span: a 549.2, c 550.8, b and d 550. a is out, and b is the first id of the rest.
+    const rooms = [
+      "room id=a at (0,0) size 2999.2x3000 uses bedroom",
+      "room id=b at (0,-3000) size 3000x3000 uses hall",
+      "room id=c at (2999.2,0) size 3000.8x3000 uses living",
+      "room id=d at (3000,-3000) size 3000x3000 uses hall",
+    ];
+    const orders = (xs: string[]): string[][] =>
+      xs.length < 2 ? [xs] : xs.flatMap((x) => orders(xs.filter((y) => y !== x)).map((rest) => [x, ...rest]));
+    const all = orders(rooms).map((order) => {
+      const src = `plan "P" {
+units mm
+grid 0
+schedule openings
+${order.join("\n")}
+wall id=n partition thickness 100 { (0,0) (6000,0) }
+window id=pane at (3000,0) width 1200 wall n
+}`;
+      return `${describePlan(src).windows[0]!.room} ${cell(src)}`;
+    });
+    expect(all).toHaveLength(24);
+    expect(new Set(all).size, [...new Set(all)].join(" | ")).toBe(1);
+    expect(all[0]!.split(" ")[0]).toBe("b");
+    expect(all[0]!.split(" ").slice(1)).toContain("b");
+  });
+
+  it("reads each placing of a component on its own, and an upper storey as the lowest", () => {
+    const flat = `component flat() {
+  room id=a at (0,0) size 3000x3000 uses bedroom
+  room id=b at (3000,0) size 3000x3000 uses living
+  wall id=n exterior thickness 300 { (0,0) (6000,0) }
+  wall id=p partition thickness 60 { (3000,0) (3000,3000) }
+  window id=w at (3180,0) width 220 wall n
+}`;
+    const placed = (order: string[]) => `plan "P" {\nunits mm\ngrid 0\n${flat}\n${order.join("\n")}\n}`;
+    const two = ["place flat() as one at (0,0)", "place flat() as two at (20000,0) mirror x"];
+    for (const src of [placed(two), placed([...two].reverse())]) {
+      expect(compile(src).errors, src).toEqual([]);
+      const rows = describePlan(src).windows.map((w) => `${w.id} ${w.room} ${w.facing}`);
+      expect(rows.sort()).toEqual(["one.w one.b N", "two.w two.b N"]);
+      expect(litBy(src)).toEqual(["one.b N", "two.b N"]);
+      expect(dark(src)).toBe(2);
+    }
+
+    const court = (pane: string) => `plan "P" {
+units mm
+grid 0
+level 0 {
+  room id=g at (0,-3000) size 6000x6000 uses hall
+}
+level 1 {
+  room id=c at (0,-3000) size 2700x3000 label "天井"
+  room id=b at (3000,0) size 3000x3000 uses bedroom
+  room id=a at (0,0) size 3000x3000 uses bedroom
+  wall id=n partition thickness 100 { (0,0) (6000,0) }
+  wall id=p partition thickness 60 { (3000,0) (3000,3000) }
+  ${pane} wall n
+}
+}`;
+    const upper = (src: string) => {
+      const { levels } = resolvePlan(src);
+      const light = buildingLight(
+        levels.map((l) => l.ir),
+        DEFAULT_TOL,
+      )[1]!;
+      const doors = [...light.other].flatMap(([id, o]) => o.doors.map(() => id));
+      return [...light.windows.flatMap((w) => w.rooms.map((r) => r.room)), ...doors].filter((id) => id !== "c").sort();
+    };
+    const narrow = court("window id=w at (3180,0) width 220");
+    expect(describePlan(narrow).levels![1]!.windows[0]).toMatchObject({ room: "b", facing: "N" });
+    expect(upper(narrow)).toEqual(["b"]);
+    const found = lint(narrow).filter((d) => d.code === "W_BEDROOM_NO_WINDOW");
+    expect(found.map((d) => d.level)).toEqual([1]);
+    for (const kind of ["window", "door glazed_sliding"]) {
+      const src = court(`${kind} id=w at (3000,0) width 1200`);
+      expect(upper(src), kind).toEqual(["a", "b"]);
+      expect(dark(src), kind).toBe(0);
+    }
   });
 
   it("lights no room from past the last room's end, and the schedule names none", () => {
@@ -278,7 +359,17 @@ describe("a glazed door lights what a window in its place does", () => {
   it.each([
     ["未封闭阳台", true], // the words say it is open
     ["未封闭 南阳台", true],
+    ["未封阳台", true],
+    ["没封阳台", true],
+    ["不封露台", true],
     ["封闭阳台", false],
+    ["已封阳台", false],
+    ["封露台", false],
+    ["热带庭院", true], // here 带 is part of the word
+    ["温带庭院", true],
+    ["绿化带庭院", true],
+    ["次卧带露台", false],
+    ["客厅带庭院", false],
     ["主卧带阳台", false], // the bedroom, with a balcony
     ["主卧 带阳台", false],
     ["庭院带阳台", true],
@@ -356,26 +447,4 @@ describe("against a second reading", () => {
     expect(lit).toBeGreaterThan(40);
     expect(none).toBeGreaterThan(3);
   });
-});
-
-it("charges the span reading in proportion to the outline beside the glass", () => {
-  const steps = (n: number) => {
-    const teeth = Array.from({ length: n }, (_, i) => {
-      const x = i % 2 ? 3000 - i : 3000 + i;
-      return `(${x},${(i * 190) / n}) (${x},${((i + 1) * 190) / n})`;
-    });
-    const src = `plan "P" {
-units mm
-grid 0
-room id=a polygon (0,-3000) (0,0) ${teeth.join(" ")} (6010,190) (6010,-3000) uses bedroom
-wall id=n exterior thickness 300 { (0,0) (6000,0) }
-window on n at 3000 width 3000
-}`;
-    const ir = resolvePlan(src).ir!;
-    expect(withStepMeter(MAX_EVAL_STEPS - 1, () => buildingLight([ir], DEFAULT_TOL))).toHaveProperty("signal");
-    return withStepMeter(0, () => buildingLight([ir], DEFAULT_TOL)).used;
-  };
-  const [small, large] = [steps(50), steps(200)];
-  expect(large).toBeGreaterThan(4 * small);
-  expect(large).toBeLessThan(20_000);
 });

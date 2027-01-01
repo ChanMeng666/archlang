@@ -69,10 +69,14 @@ const GLAZABLE = new Set([...ENCLOSABLE, "court", "courtyard"]);
 /** A Chinese prefix can name a direction or room, as in 南阳台 or 主卧阳台. */
 function chineseDaylightNoun(last: string): string | undefined {
   if (/^(?:[0-9]+号阳台|阳台[一二三四五六七八九十]+)$/u.test(last)) return "阳台";
-  // 带 means "with": 主卧带阳台 is the bedroom, and its head noun stands before 带.
-  const head = /^(\p{Script=Han}*?)带\p{Script=Han}/u.exec(last)?.[1] ?? last;
+  // 带 means "with": 主卧带阳台 is the bedroom, and its head noun stands before 带. In 热带, 温带, 寒带,
+  // 绿化带, 绿带, 林带 and 地带 it is part of the word.
+  const head = /^(\p{Script=Han}*?)(?<![热温寒化绿林地])带\p{Script=Han}/u.exec(last)?.[1] ?? last;
   return /^\p{Script=Han}*(天井|庭院|阳台|露台|采光井)[0-9]*$/u.exec(head)?.[1];
 }
+
+/** 封 or 封闭 closes a balcony in, as in 封阳台, unless the word before it says it is not: 未封阳台. */
+const walledIn = (word: string): boolean => word.replace(/(?:未|不|非|无|没有?)封闭?/gu, "").includes("封");
 
 function daylightName(words: string[], last: string): boolean {
   const noun =
@@ -80,13 +84,13 @@ function daylightName(words: string[], last: string): boolean {
     matchPrepared([last], PREPARED_OPEN_AIR)?.word ??
     matchPrepared(words.slice(-2), LIGHT_WELL)?.word ??
     chineseDaylightNoun(last);
-  if (!noun || (noun === "阳台" && last.includes("封阳台"))) return false;
+  if (!noun) return false;
   const enclosable = ENCLOSABLE.has(noun);
   return !words.some(
     (w) =>
       w === "indoor" ||
       w.includes("室内") ||
-      (enclosable && (w === "enclosed" || w === "closed" || w.replace(/[未不非]封闭/gu, "").includes("封闭"))) ||
+      (enclosable && (w === "enclosed" || w === "closed" || walledIn(w))) ||
       (GLAZABLE.has(noun) && w === "glazed") ||
       (noun === "court" && INDOOR_COURTS.has(w)),
   );

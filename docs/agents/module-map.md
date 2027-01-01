@@ -1036,6 +1036,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `unchained-openings.ts` | Which exterior openings `dims auto all` leaves off every chain (`W_OPENING_NOT_DIMENSIONED`), asked of the same facade model the chains are drawn from (`src/facade.ts`). Apart from it (card RM9.500), so a compile, which draws the chains… | none |
 | `wc-front-zone.ts` | The WC access zone of Approved Document M Vol 1 (2015) M4(2) Diagram 2.5, key "a. WC access zone" [V]: 1100 mm deep in front of the pan, and the 350 mm to the wall side of its centreline, read to both sides (a plan does not say which side… | none |
 | `widened-stair.ts` | The floor a turning stair takes once its flights are widened, for the walk `W_PATH_TOO_NARROW` measures again before it says a wider stair lets the walk clear (card RM9.491). | none |
+| `window-rooms.ts` | Which rooms each of a storey's windows and glazed doors lights, read once per lint context under the storey's step meter and the plan's total (`./plan-steps.ts`). Every rule that asks about a room's daylight, or names a window by its… | none |
 | `work.ts` | Work counters for one `lint()` run: how many geometric tests the costliest rules made, as COUNTS (engineering-health EH2.10). They are an out-parameter on the per-run {@link import("./context.js").LintContext}, never module state, so… | none |
 
 ## `src/lint/rules/`

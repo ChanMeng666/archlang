@@ -29,7 +29,7 @@ import { diag as catalogDiag } from "./diag.js";
 import { type Diagnostic, sourceLineAt } from "./diagnostics.js";
 import { describe } from "./describe-full.js";
 import type { DescribeOptions, RoomSummary, SceneSummary } from "./describe.js";
-import { buildingLight, type StoreyLight } from "./analyze/storey-light.js";
+import { meteredBuildingLight, type StoreyLight } from "./analyze/storey-light.js";
 import type { GrossAreaReason } from "./analyze/gross-area.js";
 import { fullCircleArc } from "./geometry/arc.js";
 import { polygonLabelPoint } from "./geometry/polygon.js";
@@ -1338,6 +1338,10 @@ function checkRoomWindows(
       detail: `windows: facing "${p.facing}" needs a \`site\` block — the plan declares none, so the direction has no value`,
     };
   }
+  // Past the step count a storey's windows have no rooms, which is not a count of none.
+  chargeSteps(assigned.length);
+  const unread = storeysOf(summary).some((s, k) => light?.[k]?.stop && s.rooms.some((r) => assigned.includes(r)));
+  if (unread) return { predicate: p, pass: false, unread: true, detail: INTENT_BUDGET };
   // By element: one window, glazed door or roof window may light two rooms of the concept.
   const found = tally(assigned, windowOffers(assigned, summary, letter, light));
   const pass = missBy(p, found) === 0;
@@ -2119,7 +2123,7 @@ export function validateIntent(source: string, intent: Intent, opts: DescribeOpt
   const pieces = predicates.some((p) => p.kind === "room-fixtures") ? storeyPieces(source, opts) : undefined;
   // What lights a room besides its windows, likewise, at the tolerance `describe()` gave them rooms by.
   const light = predicates.some((p) => p.kind === "room-windows")
-    ? buildingLight(storeyIrs(source, opts), opts.adjacencyTolMm ?? DEFAULT_TOL)
+    ? meteredBuildingLight(storeyIrs(source, opts), opts.adjacencyTolMm ?? DEFAULT_TOL)
     : undefined;
   // An unmet adjacency carries what its rooms share (AF30), a door tried in the plan only where they
   // share a wall, at most MAX_ADJACENCY_DOOR_TRIALS trials a call.
