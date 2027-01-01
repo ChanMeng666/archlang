@@ -67,7 +67,8 @@ const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v)
 const isText = (v) => typeof v === "string" && v !== "" && v.length <= LIMITS.source;
 const isPicture = (v) => typeof v === "string" && /^\s*(<\?xml[^>]*>\s*)?<svg[\s>]/.test(v);
 const list = (v) => (Array.isArray(v) ? v : []);
-const short = (v) => (typeof v === "string" ? v.slice(0, LIMITS.text) : null);
+/** Cut at a count, never through the middle of a surrogate pair. */
+const short = (v) => (typeof v === "string" ? v.slice(0, LIMITS.text).replace(/[\uD800-\uDBFF]$/, "") : null);
 const no = (code, data = {}) => ({ ok: false, reason: { code, ...data } });
 
 /** One check's answer. `details` is cut at a count, and says how many there were. */
@@ -177,7 +178,12 @@ function readValidate(report) {
   if (!report.ok && errors.length) return refusedDraft("validate", errors);
   return {
     outcome: "answered",
-    checks: { validate: report.ok ? check(PASSED) : check(FAILED, "not-valid") },
+    checks: {
+      // `coverage` comes only when the tool stopped one of its own checks early.
+      validate: !report.ok
+        ? check(FAILED, "not-valid")
+        : check(...(report.coverage ? [NOT_RUN, "check-cut-short"] : [PASSED])),
+    },
     scope: { strict: report.strict === true, warnings: [...new Set(report.diagnostics.map((d) => short(d?.code)))] },
   };
 }
@@ -205,7 +211,7 @@ function readReply(result, { tool, sourceHash: asked, locked }) {
   if (isPicture(report.output)) return { unusable: "picture-only" };
   if (report.source_hash === undefined) return { unusable: "no-fingerprint" };
   if (report.source_hash !== asked) return { unusable: "other-input" };
-  const print = digest(report);
+  const print = digest(text);
   const kind = report.error_kind;
   if (kind !== undefined && kind !== "source")
     return { ...callFailed(tool, `tool-${short(String(kind))}`, report.error), print };
