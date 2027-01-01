@@ -45,6 +45,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   opening can receive this warning in addition to the compiler's `W_*_OFF_WALL` warning.
   Compilation is unchanged.
 
+### Added
+
+- The editor example `tools/editor-host` says why each wall move failed (card AF107). `wall-move.mjs`
+  takes the positions to try and the host's own record. It tells apart rounding by the grid, a
+  jamb conflict and an entrance that now opens into another room. A check that never ran reads
+  `not checked`, never a pass or a broken lock. Each fix the compiler suggests is applied to the
+  draft and listed with the requirement it gives up. The example is not part of the npm package.
+
 ## [1.88.0] - 2027-01-01
 
 ### Changed

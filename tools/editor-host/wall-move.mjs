@@ -16,7 +16,17 @@ export const CHANGED = "changed";
 export const NOT_CHECKED = "not checked";
 
 /** Counts, never time. Past one the whole request is refused, or the list says how many it left out. */
-export const LIMITS = Object.freeze({ candidates: 32, openings: 32, others: 8, edits: 8, fixes: 2, source: 65536 });
+export const LIMITS = Object.freeze({
+  candidates: 32,
+  openings: 32,
+  others: 8,
+  edits: 8,
+  fixes: 2,
+  errors: 8,
+  among: 4,
+  line: 2000,
+  source: 65536,
+});
 
 const OPENINGS = new Set(["door", "window", "opening"]);
 /** Positions are on a 0.001 mm lattice. A turned plan can be a rounding step off it. */
@@ -171,18 +181,17 @@ function read(source, move) {
   if (levels.length || !facts.ok) return { drawing, snaps, plan: null };
   const openings = new Map();
   for (const e of ir.elements) if (OPENINGS.has(e.kind)) openings.set(e.id, e);
-  return { drawing, snaps, plan: { ir, facts, openings, wall: wallAt(ir, move) } };
+  return { drawing, snaps, plan: { ir, spaces: spacesIn(facts), openings, wall: wallAt(ir, move) } };
 }
 
-/** The spaces an opening serves, as describe() names them, or `null` when it does not say. */
-function spacesOf({ facts }, element) {
-  if (element.kind === "window") {
-    const room = facts.windows.find((w) => w.id === element.id)?.room;
-    return room ? { names: [room] } : null;
-  }
-  const edge = facts.access.edges.find((e) => e.doorId === element.id);
-  if (!edge || edge.ambiguous) return null;
-  return { names: [...edge.between], ...(edge.straddles ? { straddles: [...edge.straddles] } : {}) };
+/** The spaces each opening serves, as describe() names them. One it does not say is left out. */
+function spacesIn({ windows, access }) {
+  const out = new Map();
+  for (const w of windows) if (w.room) out.set(w.id, { names: [w.room] });
+  for (const e of access.edges)
+    if (!e.ambiguous)
+      out.set(e.doorId, { names: [...e.between], ...(e.straddles ? { straddles: [...e.straddles] } : {}) });
+  return out;
 }
 
 /** One opening on both sides. `wanted` is the host's word on the rooms, absent when it gave none. */
@@ -194,8 +203,8 @@ function openingRow(id, before, after, order) {
   const row = { id, kind: (a ?? b)?.kind ?? null, kept, before: a ? { ...a.at } : null };
   if (!after) return { ...row, after: null, centre: NOT_CHECKED, spaces: NOT_CHECKED, ends: NOT_CHECKED };
   if (!a || !b) return { ...row, after: b ? { ...b.at } : null, centre: CHANGED, spaces: CHANGED, ends: NOT_CHECKED };
-  const was = spacesOf(before, a);
-  const now = spacesOf(after, b);
+  const was = before.spaces.get(id);
+  const now = after.spaces.get(id);
   const ends = endsOf(b);
   return {
     ...row,
@@ -267,6 +276,12 @@ function openingsAt(base, draft, span) {
   return [...base.plan.openings.values()].filter((e) => e.span?.start <= start && e.span.end >= end).map((e) => e.id);
 }
 
+/** The first few names, and how many there were when that is not all. */
+const among = (ids) => ({
+  openings: ids.slice(0, LIMITS.among),
+  ...(ids.length > LIMITS.among ? { openingsCount: ids.length } : {}),
+});
+
 /** A compiler fix as a change a host could be asked for: the whole lines it touches, so it is exact. */
 function fixChange(base, draft, to, fix) {
   const edits = [];
@@ -274,6 +289,7 @@ function fixChange(base, draft, to, fix) {
     const a = draft.lastIndexOf("\n", span.start - 1) + 1;
     const next = draft.indexOf("\n", span.end);
     const b = next < 0 ? draft.length : next;
+    if (b - a > LIMITS.line) return null;
     edits.push({
       old: draft.slice(a, b),
       new: draft.slice(a, span.start) + newText + draft.slice(span.end, b),
@@ -342,12 +358,13 @@ function check(base, change, { target = change.to, tryFixes = true } = {}) {
   // A refused draft has no positions, so nothing below it is known either.
   const fixes = [];
   const errors = drawing.diagnostics.filter((d) => d.severity === "error");
-  for (const d of errors) {
+  if (errors.length > LIMITS.errors) row.errorsOmitted = errors.length - LIMITS.errors;
+  for (const d of errors.slice(0, LIMITS.errors)) {
     const jamb = d.code === "E_OPENING_NIB";
     causes.push({
       cause: jamb ? "jamb-conflict" : "not-compiled",
       code: d.code ?? null,
-      ...(jamb ? { openings: openingsAt(base, draft, d.span) } : {}),
+      ...(jamb ? among(openingsAt(base, draft, d.span)) : {}),
       message: d.message,
     });
     if (jamb) fixes.push(...(d.fixes ?? []));
@@ -390,7 +407,11 @@ function check(base, change, { target = change.to, tryFixes = true } = {}) {
   const list = after ? diagnosticList(source, draft, { impact: report }) : null;
   row.warnings = list?.compared
     ? { status: verdict(!list.new.length), new: [...new Set(list.new.map((d) => d.code))].sort() }
-    : { status: NOT_CHECKED, new: [...new Set(after ? report.diagnostics.broke.map((d) => d.code) : [])].sort() };
+    : {
+        status: NOT_CHECKED,
+        new: [...new Set(after ? report.diagnostics.broke.map((d) => d.code) : [])].sort(),
+        ...(list ? { notes: [...new Set(list.notes.map((n) => n.cause ?? n.kind))].sort() } : {}),
+      };
   if (row.warnings.new.length) causes.push({ cause: "new-warnings", codes: row.warnings.new });
   const door = row.openings.find((o) => o.id === entrance);
   const linted = list?.raw.candidate.check;
@@ -564,7 +585,7 @@ function say(c) {
     case "moved":
       return `${c.opening} moved (${c.movedMm.x}, ${c.movedMm.y}) mm`;
     case "jamb-conflict":
-      return `${c.code}: jamb conflict at ${c.openings.join(" or ") || "an opening"}`;
+      return `${c.code}: jamb conflict at ${c.openings.join(" or ") || "an opening"}${c.openingsCount ? ` (one of ${c.openingsCount})` : ""}`;
     case "reattached":
       return `${c.opening} now joins ${c.to.map((s) => s || "nothing").join(" and ")}, was ${c.from.join(" and ")}`;
     case "off-host":

@@ -486,6 +486,66 @@ checks at most 65536 UTF-16 code units per source. The example keeps all three t
 `test/tools-editor-host-continuation.test.ts` runs the receivers against a temporary package
 built from the source and checks the whole-door lock separately.
 
+## Why a wall move failed
+
+After `npm run build`, run
+
+```sh
+node tools/editor-host/wall-move.mjs
+```
+
+Add `--json` for the full report. The plan is the two-room one from the
+[10 mm grid example](../../docs/plans/product-roadmap/design/agent-continuation.md#grid), with the
+partition at x = 5000 mm. The south door `entry` and the window `east` must stay where they are.
+
+| Requested | Landed | Answer |
+|---|---|---|
+| 8400 | 8400 | Everything checked holds |
+| 8405 | 8410 | Grid rounding. The wall lands 5 mm past the request and carries `entry` and `east` 10 mm east, so both locks fail |
+| 8410, 9000 | not checked | Jamb conflict at `entry` (`E_OPENING_NIB`). Nothing was drawn, so the locks never ran |
+| 9000, with `entry` written at a fixed point | 9000 | `entry` has not moved, but it now joins the outside to the bedroom |
+
+Each check has one of three results: `holds`, `changed` or `not checked`. A refused draft has no
+positions, so its openings, locks and warnings are `not checked`. That is never counted as a pass
+or as a broken lock. `causes` lists every reason found, and one row can have several.
+
+`changeTable(readHost, candidates)` takes the host's `source` and `order`. The order names the
+number that may change, the wall (by the two rooms it separates), the openings that stay put, the
+rooms each opening serves and the entrance. `sense` is `-1` when a larger number moves the wall
+towards a smaller coordinate, as in a mirrored plan. `next` is the host's own draft unless
+`accept` in the order names that exact change **and** all its checks hold. The order of the
+candidates makes no difference, and a grant that fails never falls back to the nearest fit.
+
+To split a movement between the edit and the grid, the table draws one position nearby that
+needs no rounding and scales the movement from there. This assumes the position follows the
+number in a straight line. Without such a neighbour `gridMm` is `not checked`.
+
+For each opening the table also measures both ends against the wall that hosts it. A door whose
+centre touches a wall can still stick out past the corner. An entrance must keep its rooms, stand
+whole on its wall and lead outside. Any new compiler or lint warning stops a row from being ready.
+When the two drafts' warnings cannot be paired, for example after a door's own line is rewritten
+inside a component, `warnings` is `not checked` and its `notes` say why.
+
+`tradeOffs(readHost, target, options)` checks several ways out against one wanted position, with
+the search from [candidate-comparison](../candidate-comparison/README.md). On a 1 mm grid, with
+the wall wanted at 9000:
+
+| Way out | Gives up | Still unmet |
+|---|---|---|
+| Stop the wall at 8400 | the wall's position | nothing |
+| Move `entry` to 9600 | the entrance's position | the lock on `entry` |
+| Put the wall at 9600, with `entry` in the bedroom | the wall's position and the entrance's rooms | the lock on `entry`, the entrance, `W_ENTRANCE_INTO_PRIVATE` |
+
+`restores` says whether undoing the change gives back the host's text exactly. None of these is
+granted, even when it draws. A fix the compiler suggests for a jamb conflict is applied and
+judged the same way, under `suggested`. 8400 is the last position that fits for this door width,
+grid, wall thickness and way of measuring. A 966 mm door on a 1 mm grid fits up to 8367.
+
+This covers one storey and one straight wall made by `walls from rooms`. It does not list changes
+to rooms or furniture. An opening on a curved wall has its ends `not checked`. `LIMITS` holds the
+most candidates, openings and edits it takes. `test/tools-editor-host-wall-move.test.ts` repeats
+the four positions and the ways out with the plan turned, mirrored and written backwards.
+
 ## What the door editor does not do
 
 - It does not edit anything but one top-level number, as above.
