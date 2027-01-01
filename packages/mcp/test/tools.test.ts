@@ -607,7 +607,7 @@ const NUMBERED_CHAIRS = `plan "Roll" {
 const ROLLBACK = `plan "Roll" {
   wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
   room id=a at (0,0) size 6000x4000 label "Living" uses living
-  door id=d1 at (2000,4700) width 900
+  door id=d1 at (2000,4700) width 900 wall shell
   furniture id=b bed at (500,600) size 2000x1500
   furniture tv_unit at (1650,3000) size 1200x400 facing b
 }

@@ -134,7 +134,7 @@ export const FIX_PRODUCERS: readonly FixProducer[] = [
     codes: { E_ARC_DOORWAY_WIDTH: "arc-doorway-width" },
   },
   {
-    producer: "src/attach-pos-fix.ts#attachPosFix",
+    producer: "src/attach-pos-fix.ts#rangeFix",
     stage: "compile",
     applicability: [MA],
     codes: { E_ATTACH_POS_RANGE: "attach-pos-range" },

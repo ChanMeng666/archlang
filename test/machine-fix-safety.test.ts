@@ -543,14 +543,19 @@ describe("edit advice in the compiler chunk", () => {
       `${wall(3000)}\ndoor sliding on w at 1000 slide left hinge left width 800window on w at 3000 width 800`,
     );
     // The 300 mm tolerance still hosts the door. One millimetre farther needs a fix.
-    const at = (y: number) => plan(`${wall(4000)}\ndoor at (2000,${y}) width 800`);
+    const at = (y: number) => plan(`${wall(4000)}\ndoor at (2000,${y}) width 800 wall w`);
     expect(compileDrawing(at(300)).diagnostics).toEqual([]);
     const isolated = at(301);
     const preview = compileDrawing(isolated);
     expect(preview.diagnostics.find((d) => d.code === "W_DOOR_OFF_WALL")?.fixes?.[0]?.edits[0]?.newText).toBe(
       "door on w at 50% width 800",
     );
-    expect(preview.diagnostics).toEqual(compile(isolated).diagnostics);
+    // The embed does not ask whether the wall is the one meant, so there a person confirms (RM9.915).
+    const [full] = compile(isolated).diagnostics;
+    expect(full!.fixes!.map((f) => f.applicability)).toEqual(["machine-applicable"]);
+    expect(preview.diagnostics).toEqual([
+      { ...full, fixes: [{ ...full!.fixes![0]!, applicability: "maybe-incorrect" }] },
+    ]);
     const embed = compileDrawing(source);
     expect(embed.diagnostics.map((d) => d.code)).toContain("E_DOOR_KIND_CLAUSE");
     expect(embed.diagnostics.some((d) => d.fixes)).toBe(false);
