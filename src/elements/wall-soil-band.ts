@@ -339,15 +339,16 @@ function bandsOf(w: RWall, s: number): [SoilBand[], number] {
     let i1 = i0;
     while (K[i1 + 1]! >= h) i1++;
     if (!(i1 > i0)) return;
-    // The outer edge as (t, level) pairs, a station's or an end's kept; between, a pair is kept only
-    // where the chord past it would pass above some ray's level, so the outline bends only where the
-    // cut does. The inner edge, on the offset h, needs only the stations and the ends.
+    // The outer edge as (t, level) pairs, a station's, an end's or a meeting with 3h kept, so the full
+    // width runs up to where the cut starts; between, a pair is kept only where the chord past it
+    // would pass above some ray's level or more than h/16 below one, so the outline bends only where
+    // the cut does (RM9.918). The inner edge, on the offset h, needs only the stations and the ends.
     const inner = [at(i0 ? half(T[i0]!, T[i0 - 1]!, (t) => ok(t, h)) : 0, h)];
     const O: [number, number, boolean][] = [];
     for (let j = i0; j <= i1; j++) {
       const [t, t0] = [T[j]!, T[j - 1]!];
       if (j > i0 && (K[j] === top) !== (K[j - 1] === top))
-        O.push([K[j] === top ? half(t, t0, (v) => ok(v, top)) : half(t0, t, (v) => ok(v, top)), top, false]);
+        O.push([K[j] === top ? half(t, t0, (v) => ok(v, top)) : half(t0, t, (v) => ok(v, top)), top, true]);
       O.push([t, K[j]!, S.has(j)]);
       if (S.has(j) && j > i0 && j < i1) inner.push(at(t, h));
     }
@@ -356,7 +357,12 @@ function bandsOf(w: RWall, s: number): [SoilBand[], number] {
     for (let p = 0, q = 0; p < O.length; p = q) {
       const sl = (r: number): number => (O[r]![1] - O[p]![1]) / (O[r]![0] - O[p]![0]);
       let lo = 1 / 0;
-      for (q = p + 1; q < O.length - 1 && !O[q]![2] && sl(q + 1) <= Math.min(lo, sl(q)); q++) lo = Math.min(lo, sl(q));
+      let hi = -lo;
+      for (q = p + 1; q < O.length - 1 && !O[q]![2]; q++) {
+        lo = Math.min(lo, sl(q));
+        hi = Math.max(hi, sl(q) - h / 16 / (O[q]![0] - O[p]![0]));
+        if (!(sl(q + 1) <= lo && sl(q + 1) >= hi)) break;
+      }
       outer.unshift(at(O[p]![0], O[p]![1]));
     }
     const ring = [...inner, ...outer];
