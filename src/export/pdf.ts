@@ -927,7 +927,7 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
   }
 
   drawChrome(doc, scene, ctx);
-  // An overlay alone with alpha leaves every operator drawn before it as it was (RM-D241).
+  // Alpha in the headroom or WoFlV overlay alone leaves every operator drawn before it as it was (RM-D241).
   if (translucent && !before) holdPaths(doc);
   drawLast(doc, scene, ctx, pats);
 

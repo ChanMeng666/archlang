@@ -67,14 +67,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `windows: {min: 1}` with `E_INTENT_NO_WINDOW`. R7 and R12 scores may decrease.
 - In a PDF that paints a colour written with alpha digits (`#rgba` or `#rrggbbaa`, including opaque
   ones such as `#000f`), each path is now written directly before the operator that paints it, as
-  the PDF specification requires. When only an overlay paints such a colour, this covers the
-  overlay alone. The file also declares PDF 1.4 when `style wall { fill }` or `style wall { hatch }`
+  the PDF specification requires. When only the headroom or WoFlV overlay
+  paints such a colour, this covers the overlay alone. The file also declares PDF 1.4 when `style wall { fill }` or `style wall { hatch }`
   gives a legend swatch such a colour, where it declared 1.3 before. A PDF that paints none declares
   1.3, even if the theme sets one it never uses. Drawings with no alpha digits in their colours keep
   the same PDF.
 - The title of a shared plan, the caption of its preview card, the facts line, saved 3D views and
   the names that MCP errors quote are also shortened between whole letters. An emoji, a flag or a
-  letter with marks at the cut is kept or dropped whole. Latin and Chinese names are cut where
+  common marked letter at the cut is kept or dropped whole. Latin and Chinese names are cut where
   they were.
 - When part of a drawing does not load, the playground's 3D tab no longer keeps showing the plan
   from before. It says what did not load, and draws again once a plan can be drawn.
@@ -83,7 +83,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   longer run crosses the middle of the plan. The room boundary at the step stays
   on the dimension chain.
 - Expression type errors now underline the operand with the wrong type, such as the string
-  in `1 + "2"` or `sqrt("4")`. An unexpected emoji such as 🏠 is reported as one character.
+  in `1 + "2"` or `sqrt("4")`. An unexpected character such as 🏠 is reported
+  once, not as two halves.
 
 ### Added
 
