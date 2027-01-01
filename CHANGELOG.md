@@ -31,6 +31,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and polygonal traces. Privacy hints use this test when looking for a shared wall.
   Intent feedback now leaves open the possibility of a door where point contact was
   not measured.
+- **Behaviour change.** `W_STAIR_NO_VOID` now warns when a floor covers an escalator without an
+  opening across the run. Existing plans can gain a warning and fail `lint --strict`. On the
+  reported storey, you can draw a `void` over the full length and width of the run. To keep
+  the warning, put `expect W_STAIR_NO_VOID` with a reason on the `escalator` that receives it.
+  The `W_NO_ENTRANCE` hint for an escalator tells you which stops to align when changing direction,
+  including a mirrored or rotated component.
 
 ## [1.88.0] - 2027-01-01
 

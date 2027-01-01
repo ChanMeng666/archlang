@@ -2889,7 +2889,25 @@ is read only 300 mm or more from that run (from each flight and landing of a tur
 `W_STAIR_DIR_MISMATCH` fires when a storey draws a stair `dir up` on the last stop of its `id`, above another
 stop: no storey above draws it, so the `UP` arrow leads nowhere and the climb is not judged. It also fires when a
 storey draws a stair `dir down` and the next stop of its `id` is on a storey above. No storey then draws the climb between the two, and `W_STAIR_TOO_STEEP`, `W_STAIR_RISER_TOO_HIGH` and
-`W_STAIR_NO_VOID`, which read the `dir up` run, do not judge it. An escalator is not reported.
+`W_STAIR_NO_VOID`, which read the `dir up` run, do not judge it. An escalator is not reported by `W_STAIR_DIR_MISMATCH`.
+
+`W_STAIR_NO_VOID` also checks escalators in either direction. It reports the upper stop if a strip
+of floor covers the run from end to end. A `void` or the edge of the floor can open the way.
+A gallery that ends at the upper landing needs no hole. When the lower arrow points down and
+the upper one up, neither stop draws the climb toward the other. Both possible footprints must
+be covered for a warning.
+
+On a storey between stops, the warning points to the lower stop. The check uses the floor's
+share of the rise only if every storey from the lower stop through the one just below the upper
+stop has a written height. For example, a floor halfway up the rise crosses the run at its
+midpoint. If any of those heights is missing, the check requires a strip of floor along the
+entire run, as at the upper stop. A window sill or a door head cannot supply a storey height.
+
+The rectangle can include level landings, as in the ferry terminal. Their lengths are unknown.
+Where the check reads the whole run, even a full-width `void` just at the foot can hide a covered
+incline. For example, on a run at `(1500,1500) size 1000x4000`, a `void at (1500,5400) size 1000x500`
+can silence the warning. Check that the opening actually covers the incline. The rule sets no
+escalator pitch or headroom limit.
 
 `W_STAIR_PAST_ROOF` fires when a stair that arrives on the storey, or the `void` over it, goes more than
 1 mm past that same line: one finding for the stair and its void, which says how far past, and no fix. Otherwise `W_STAIR_HEADROOM_LOW`

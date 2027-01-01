@@ -145,7 +145,7 @@ export interface BuildingContext {
    * storey). Absent on a single-storey plan; an id with no other stop has no entry.
    */
   shaftNeighbours?: ReadonlyMap<string, ShaftNeighbours>;
-  /** Every climb of the plan past a storey that does not draw its stair, and what is left of the work of reading them
+  /** Every climb of the plan past a storey that does not draw its stair or escalator, and what is left of the work of reading them
    *  (`MAX_PASSING_WORK`, `./work.ts`): one count, shared by every storey; and the plan's storeys, lowest first.
    *  Absent where there is none. */
   passing?: { climbs: readonly PassingClimb[]; left: number; levels: readonly number[] };
