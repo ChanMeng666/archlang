@@ -44,6 +44,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Behaviour change.** A walled court whose only gate opens onto water is no longer a way in. `access`
   said its rooms could be reached while `egress` found no way out. Existing plans can gain
   `W_NO_ENTRANCE`. A `deck` drawn over the water at the gate makes it a way in again.
+- **Behaviour change.** A wall marked `status demolish` can still leave a passage between rooms,
+  but its corner no longer hides a gap beside that passage. A wet room with such a gap can now
+  raise `W_ROOM_NOT_ENCLOSED` and fail `lint --strict`.
 
 ## [1.90.0] - 2027-01-01
 

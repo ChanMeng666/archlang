@@ -245,6 +245,35 @@ suite("straight wet-room edges through crossing walls", () => {
     expect(gaps(bath(arc + "\n" + cross))).toEqual(["~350 mm"]);
   });
 
+  it.each(transforms)("leaves the gap beyond a demolished elbow open under %s", (transform) => {
+    const elbow = "(0,0) (3500,0) (3500,-3000)";
+    for (const points of [elbow, elbow.split(" ").reverse().join(" ")]) {
+      const src = placed(
+        `wall partition thickness 100 { (0,-3000) (0,3000) (4000,3000) (4000,0) }
+        wall id=old partition thickness 400 status demolish { ${points} }
+        ${RECT}
+        room at (0,-3000) size 3500x3000 uses hall
+        room at (3500,-3000) size 3000x3000 uses office`,
+        transform,
+      );
+      // Both legs are passages. Only a standing return extends the cover by 200 mm.
+      expect(describe(src).access.edges).toHaveLength(2);
+      expect(gaps(src)).toEqual(["~500 mm"]);
+      expect(gaps(src.replace("status demolish", "status new"))).toEqual([]);
+    }
+  });
+
+  it("keeps a passage out of a standing corner on either leg", () => {
+    const a = { x: 0, y: 0 };
+    const b = { x: 4000, y: 0 };
+    const at = { x: 3500, y: 0 };
+    const side = { a, b: at, thickness: 400 };
+    const turn = { a: at, b: { x: 3500, y: -3000 }, thickness: 400 };
+    const other = { a: at, b: { x: 3500, y: 3000 }, thickness: 400 };
+    expect(edgeWallCover(a, b, [{ ...side, openRun: true }, turn, other], 200)).toEqual([[0, 3500]]);
+    expect(edgeWallCover(a, b, [side, { ...turn, openRun: true }], 200)).toEqual([[0, 3500]]);
+  });
+
   it("counts a demolished partition as a way through without giving it a crossing body", () => {
     const src = plan(`room id=a polygon (0,3000) (4000,0) (4000,6000) (0,6000) uses bath
       room id=b at (4000,0) size 3000x6000

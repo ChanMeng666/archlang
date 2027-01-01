@@ -147,6 +147,8 @@ function cornerEnds(segs: readonly Run[], pay?: CornerMeter): Ends {
   pay?.(2 * segs.length, true);
   const ends: Ends = new Map();
   for (const wall of segs) {
+    // A passage backs its own span, but only standing walls form corners (ADR 0027).
+    if (wall.openRun) continue;
     const dx = wall.b.x - wall.a.x;
     const dy = wall.b.y - wall.a.y;
     const length = Math.hypot(dx, dy);
@@ -234,6 +236,7 @@ function joinedCover(
   len: number,
   pay?: CornerMeter,
 ): void {
+  if (wall.openRun) return;
   if (dir > 0 ? station >= len : station <= 0) return;
   const bucket = ends.get(pointKey(at));
   if (!bucket || bucket.length < 2) return;
