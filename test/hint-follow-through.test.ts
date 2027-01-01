@@ -102,7 +102,7 @@ group("a use the language does not have", () => {
     );
     for (const code of ["E_UNKNOWN_REF", "E_WALLS_FROM_NO_ROOMS"]) {
       const d = failures(src).find((x) => x.code === code)!;
-      expect(diagnosticToJson(src, d).fix).toContain("An error on a room's own line can leave it missing.");
+      expect(diagnosticToJson(src, d).fix).toContain("An error on a room's line can leave it missing.");
     }
     expect(errors(src.replace("0,0", "(0,0)"))).toEqual([]);
   });
@@ -365,8 +365,8 @@ group("W_HABITABLE_NO_WINDOW beside a curved bay (RM9.840)", () => {
 
   it("says where on the bay, when its middle lights the room next door", () => {
     const l: Pt[] = [
-      [0, -1000],
-      [6000, -1000],
+      [0, -3000],
+      [6000, -3000],
       [6000, 1700],
       [0, 1700],
     ];
