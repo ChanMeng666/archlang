@@ -177,14 +177,14 @@ suite("docs/language-reference.md", () => {
     const src = fence(reference, 'plan "Leader" {\n');
     const r = compile(src, { annotate: true });
     expect(r.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
-    const name = r.scene.nodes.find((n) => n.prim.t === "text" && n.prim.value === "Bathroom")!;
+    const name = r.scene!.nodes.find((n) => n.prim.t === "text" && n.prim.value === "Bathroom")!;
     expect(name.prim.t === "text" && name.prim.at.x).toBeGreaterThan(600);
-    const line = r.scene.nodes.filter((n) => n.elementId === "a" && n.prim.t === "line");
+    const line = r.scene!.nodes.filter((n) => n.elementId === "a" && n.prim.t === "line");
     expect(line).toHaveLength(1);
     expect(codes(src)).not.toContain("W_ANNOTATION_OVERLAP");
     // A pinned label is never led.
     const pinned = compile(src.replace('"Bathroom"', '"Bathroom" at (300,1500)'), { annotate: true });
-    expect(pinned.scene.nodes.filter((n) => n.elementId === "a" && n.prim.t === "line")).toEqual([]);
+    expect(pinned.scene!.nodes.filter((n) => n.elementId === "a" && n.prim.t === "line")).toEqual([]);
   });
 
   it("`resized`: the drift is between rounded areas, and the band it can fall in either way", () => {
@@ -343,7 +343,7 @@ suite("the command line", () => {
   });
 
   it("the help of `validate --intent` names every kind of miss that exits 2", async () => {
-    const flag = buildManifest()
+    const flag = buildManifest("0.0.0")
       .commands.find((c) => c.name === "validate")!
       .flags.find((f) => f.flag === "--intent")!;
     const source = "the brief";
