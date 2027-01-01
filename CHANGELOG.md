@@ -26,8 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   notes also keep common Devanagari conjuncts such as क्ष and the flags of England, Scotland and
   Wales together.
 - Other long texts are now cut between whole letters and emoji too: an unknown `context --for` or
-  MCP `reference` topic, the two values in a refactoring refusal, words and import paths in CLI
-  messages, and the profile name a hosted `/check` refusal quotes.
+  MCP `reference` topic, the two values or drawn texts in a refactoring refusal, words, import paths
+  and long source lines in CLI messages, and the profile name a hosted `/check` refusal quotes.
+  Backspace in the playground's example gallery removes one whole letter or emoji from its filter.
 - **Behaviour change.** `describe()` now excludes point contacts from room adjacency, including
   tangent circles and corners affected by rounding. Existing plans can lose entries from
   `rooms[].adjacent`. Overlapping floors alone do not make rooms adjacent.

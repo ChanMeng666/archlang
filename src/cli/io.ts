@@ -16,7 +16,7 @@ import type { WorldRefusal } from "../world.js";
 import { VIEW_NAMES, isViewName, THEMES } from "../index.js";
 import { closest } from "../expr.js";
 import { echoName } from "../element-name.js";
-import { clusterCut } from "../text-metrics.js";
+import { clusterCut, cutBack } from "../text-metrics.js";
 import { MODULE_CAP_BYTES, utf8ByteLength } from "../input-limit.js";
 import { CLI_NAME } from "../manifest.js";
 import { findCommand, usageLine } from "./help.js";
@@ -1191,11 +1191,12 @@ function matchingCopy(file: string, expected: Buffer): BigIntStats | undefined {
 }
 
 // Keep both the distinguishing directory and the filename. Never echo module contents.
-const showImportPath = (path: string) =>
-  (path.length > 160 ? displayName(path) + path.slice(clusterCut(path, path.length - 80)) : path).replaceAll(
-    /\p{Cc}/gu,
-    "?",
-  );
+export const showImportPath = (path: string) => {
+  const tail = cutBack(path, path.length - 80);
+  // One long letter can hold both cuts: then nothing is left out.
+  const whole = path.length <= 160 || clusterCut(path, 80) >= tail;
+  return (whole ? path : displayName(path) + path.slice(tail)).replaceAll(/\p{Cc}/gu, "?");
+};
 
 function existingOutput(file: string): BigIntStats | undefined {
   try {

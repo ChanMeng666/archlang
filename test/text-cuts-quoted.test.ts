@@ -7,13 +7,15 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { displayName } from "../src/cli/io.js";
-import { compile } from "../src/index.js";
+import { displayName, showImportPath } from "../src/cli/io.js";
+import { compile, formatDiagnostic } from "../src/index.js";
 import { lex } from "../src/lexer.js";
 import { openPlan3dToArch } from "../src/import/openplan3d.js";
-import { firstDifference } from "../src/refactor.js";
+import { firstDifference, svgDifference } from "../src/refactor.js";
 import { shortWallId } from "../src/roof-ring.js";
 import { lookupReference } from "../src/spec-reference.js";
+import { dropLast } from "../src/text-cuts.js";
+import { clusterCut, cutBack } from "../src/text-metrics.js";
 import { runArch } from "./helpers/cli.js";
 import { CUT_GLYPHS, cutRows } from "./tables/cut-glyphs.js";
 
@@ -37,6 +39,46 @@ describe.each(GLYPHS)("%s stays whole", (_, glyph) => {
     // The opening quote is one of the 117 characters kept.
     for (const { text, kept } of cutRows(glyph, 116, units))
       expect(firstDifference({ label: text }, { label: "B" })).toMatchObject({ before: `"${kept}...`, after: '"B"' });
+  });
+
+  it("at both ends of the drawn text about a difference", () => {
+    for (let gap = 25; gap < 60; gap++) {
+      const x = "x".repeat(gap);
+      const text = (at: string) => `<text>${"y".repeat(90)}${glyph}${x}${at}${x}${glyph}${"y".repeat(90)}</text>`;
+      const d = svgDifference(text("A"), text("B"), 0);
+      for (const [shown, at] of [
+        [d.before, "A"],
+        [d.after, "B"],
+      ] as const) {
+        expect(shown).toContain(`xx${at}xx`);
+        expect(shown.split(glyph).join("")).toMatch(/^y*x+[AB]x+y*$/);
+      }
+    }
+    const shown = svgDifference(`a${glyph}`, `b${glyph}`, 0);
+    expect([shown.before, shown.after]).toEqual([`a${glyph}`, `b${glyph}`]);
+  });
+
+  it("at both ends of a long line under a diagnostic", () => {
+    for (let gap = 170; gap < 215; gap++) {
+      const pad = "x".repeat(gap);
+      const line = `"${"y".repeat(300)}${glyph}${pad}@${pad}${glyph}${"y".repeat(300)}" expect W_A reason "r"`;
+      const at = line.indexOf("@");
+      const out = formatDiagnostic(line, { severity: "error", message: "m", span: { start: at, end: at + 1 } });
+      const [, text, carets] = /\n1 \| (.*)\n {2}\| (.*)/.exec(out)!;
+      expect(text!.split(glyph).join("")).toMatch(/^…y*x+@x+y*…$/);
+      expect(text![carets!.indexOf("^")]).toBe("@");
+    }
+  });
+
+  it("when the last one typed is deleted", () => {
+    for (const before of ["", "ab ", glyph]) expect(dropLast(before + glyph)).toBe(before);
+    expect(dropLast("")).toBe("");
+  });
+
+  it("at a cut deep in a text, where a cut read from the start falls", () => {
+    // One kind of letter on its own, so no run of flags is longer than the text read back.
+    const text = `${"x".repeat(900)}${glyph.repeat(12)}é ${glyph}厅${"z".repeat(50)}`;
+    for (let at = 850; at <= text.length + 2; at++) expect(cutBack(text, at), `${at}`).toBe(clusterCut(text, at));
   });
 
   it("in the CLI's echo of a word and in a wall's short name", async () => {
@@ -69,6 +111,26 @@ describe.each(GLYPHS)("%s stays whole", (_, glyph) => {
       expect(end.split(glyph).join("")).toBe("");
       expect(tail!.slice(0, tail!.indexOf("/")).replace(/^x*/, "").split(glyph).join("")).toBe("");
     }
+  });
+});
+
+it("a path whose two cuts fall in one letter is shown whole", () => {
+  const path = `${"x".repeat(75)}👩‍👩‍👧‍👦${"y".repeat(75)}`;
+  expect(path.length).toBe(161);
+  expect(showImportPath(path)).toBe(path);
+  const plain = `${"x".repeat(80)}-${"y".repeat(80)}`;
+  expect(showImportPath(plain)).toBe(`${"x".repeat(80)}…${"y".repeat(80)}`);
+  expect(showImportPath("a\n".repeat(20))).toBe("a?".repeat(20));
+});
+
+it("plain text about a difference is cut where it was", () => {
+  const was = `${"a".repeat(100)}A${"b".repeat(100)}`;
+  const now = was.replace("A", "B");
+  expect(svgDifference(was, now, 1)).toEqual({
+    surface: "svg",
+    path: "page 2, character 100",
+    before: was.slice(70, 130),
+    after: now.slice(70, 130),
   });
 });
 

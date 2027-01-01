@@ -35,6 +35,13 @@ it("cuts and breaks letters with no marks where it did", () => {
   expect(wrapText("Wohnungseingangstür", 2, 12)).toEqual(["Wohnungse", "ingangstür"]);
 });
 
+it("keeps any mark on its Chinese character, and closing punctuation off a row's start", () => {
+  const marked = "中\u0301";
+  expect(wrapText(marked + marked, 2, 2.5)).toEqual([marked, marked]);
+  expect(wrapText("中文，文", 2, 4)).toEqual(["中文，", "文"]);
+  expect(wrapText("中文，\ufe00文", 2, 4)).toEqual(["中文，\ufe00", "文"]);
+});
+
 it("a plan's name on an elevation ends on a whole letter", () => {
   const plan = (name: string) =>
     `plan "${name}" { wall id=s exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close } room at (0,0) size 6000x4000 }`;
