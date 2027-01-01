@@ -2735,10 +2735,13 @@ partial list replacement or several coordinates edited together can stay undecid
   `X[i+1]` and for a column of a table, `X[i][0]`. A changed
   list can make the same index point to a different item, even through a `let`.
   For `for x in XS { wing(x) }`, a single corrected entry in a list of distinct
-  numbers can be followed when all other entries stay in place, and when no other loop
-  over a list beside it changed or has that number. When a loop makes another number of
-  turns and the function or the `let` that places each turn (`pos(i)`) was rewritten as
-  well, its pieces stay undecided: the turn taken away may have been the first. A `while` loop
+  numbers can be followed when all other entries stay in place. Another loop in the same
+  scope over a list written in place and with the same variable name must not have changed
+  or have that number. Loops with another variable name, and lists with a name of their own,
+  are not compared with it. When a loop makes another number of turns and what places each turn
+  was rewritten as well, its pieces stay undecided: the turn taken away may have been the
+  first. That is a number of the call (`wing(i*3000+300)`), a function or a `let` it
+  reads (`pos(i)`), or the furniture statement in the component. A `while` loop
   does not identify which iteration made the piece. Different nonempty labels
   rule out pairing two remaining pieces by their shared call alone.
 

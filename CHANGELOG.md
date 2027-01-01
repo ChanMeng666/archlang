@@ -60,9 +60,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one list when several loops over lists stand together.
 - The report of `transform --scale` gives the move of every piece of furniture with no `id=`. It used to
   list many of them as removed and added.
-- **Behaviour change.** When a loop makes another number of turns and the function or `let` that places
-  each turn was rewritten in the same edit, `impact` and `diff` now say they cannot determine whether
-  its pieces moved. They used to match the turns in order, though the first one may be the one taken
+- **Behaviour change.** When a loop that calls a component makes another number of turns and what places
+  each turn was rewritten in the same edit (a function, a `let` made in the turn, or the component's own
+  furniture statement), `impact` and `diff` now say they cannot determine whether its pieces moved. They used to match the turns in order, though the first one may be the one taken
   away. Make the two edits one at a time, or write `place … as` names, to have the pieces followed.
 
 ## [1.88.0] - 2027-01-01

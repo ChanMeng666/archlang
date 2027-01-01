@@ -250,7 +250,7 @@ export class ScopeTrace {
     if (value.t === "fn") this.hasFormulas = true;
     if (!read?.size) return;
     const found = [...read.values()].filter((r) => r !== b);
-    if (stmt.kind === "let" && found.some((r) => r.stmt.kind === "for")) this.hasFormulas = true;
+    if (stmt.kind === "let") this.hasFormulas = true;
     const last = b.sources.at(-1);
     if (found.length !== last?.length || found.some((r, i) => r !== last[i])) b.sources.push(found);
   }

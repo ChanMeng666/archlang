@@ -181,7 +181,7 @@ interface CallKey {
   statement: number;
   /** The path agrees only after a numeric argument or list entry was corrected. */
   corrected: boolean;
-  /** The loops around the calls, without the turns; 0 for none. */
+  /** The chain of calls and loops around the piece, without which turn of each; 0 where no loop is. */
   loop: number;
   /** The text of the functions, and of the `let`s made in a turn, that the calls read; 0 for none. Not
    *  part of the path: a rewritten `pos(i)` can still place the same turns, unless turns came or went
@@ -548,7 +548,8 @@ export function furnitureCalls(a: Draft, b: Draft, before: BindingSide, after: B
           let bare = false;
           let corrected = false;
           let known = true;
-          let loop = 0;
+          let route = 0;
+          let turned = false;
           let formulas = 0;
           for (const frame of trace.expansion(at)) {
             if ("call" in frame) {
@@ -562,12 +563,13 @@ export function furnitureCalls(a: Draft, b: Draft, before: BindingSide, after: B
               const reads = inputs(trace, frame);
               if (context == null || reads === null) known = false;
               path = intern(JSON.stringify([path, context, key, file, reads?.key]));
-              if (loop) loop = intern(`loop:${loop}:${context}:${key}`);
+              route = intern(JSON.stringify(["call", route, context, key, file]));
               if (reads?.formulas) formulas = intern(`formulas:${formulas}:${reads.formulas}`);
             } else {
               const { name, item, ref, list } = frame;
               chargeSteps(1 + name.length);
-              loop = intern(JSON.stringify(["loop", loop || path, name]));
+              route = intern(JSON.stringify(["loop", route, name]));
+              turned = true;
               if (ref !== undefined) {
                 chargeSteps(1 + name.length + ref.length);
                 path = intern(JSON.stringify([path, name, "ref", ref]));
@@ -590,8 +592,20 @@ export function furnitureCalls(a: Draft, b: Draft, before: BindingSide, after: B
           const context = contexts.get(at.node);
           const reads = inputs(trace, at);
           path = intern(JSON.stringify([level, path, f._file, context, reads?.key]));
+          if (reads?.formulas) formulas = intern(`formulas:${formulas}:${reads.formulas}`);
           const whole = known && context != null && reads !== null;
-          out.set(f, whole ? { path, statement: site(at.node), corrected, loop, formulas } : null);
+          out.set(
+            f,
+            whole
+              ? {
+                  path,
+                  statement: site(at.node),
+                  corrected,
+                  loop: turned ? intern(`loop:${level}:${route}`) : 0,
+                  formulas,
+                }
+              : null,
+          );
         }
       }
       return out;
@@ -867,8 +881,9 @@ export function pairFurniture(A: FurnitureSide, B: FurnitureSide, cached?: LoopS
         const key = paths.get(f)!;
         return `${key.path}:${key.statement}`;
       });
-      // A loop has other turns than it had, and what places a turn was rewritten: which of them was the
-      // first is no longer known, as with an entry of a changed list.
+      // A loop has other turns than it had, and what places a turn was rewritten: a number of its call, a
+      // formula, or the statement itself. Which of them was the first is no longer known, as with an entry
+      // of a changed list: the first turn taken away and the rest moved one place draws the same.
       const turns = new Map<number, Set<number>>();
       for (const fs of [calls.a, calls.b])
         for (const f of fs) {
@@ -880,7 +895,7 @@ export function pairFurniture(A: FurnitureSide, B: FurnitureSide, cached?: LoopS
       for (const own of turns.values()) for (const loop of own) if (!own.has(-loop)) shifted.add(Math.abs(loop));
       const lost = (a: RFurniture, b: RFurniture) => {
         const [x, y] = [paths.get(a)!, paths.get(b)!];
-        return x.formulas !== y.formulas && shifted.has(x.loop);
+        return shifted.has(x.loop) && (y.corrected || x.formulas !== y.formulas || x.statement !== y.statement);
       };
       for (const [a, b] of matches)
         if (!paths.get(b)!.corrected && !lost(a, b) && (!a._idAuthored || !b._idAuthored)) pair(a, b);
