@@ -14,7 +14,7 @@
 import type { Point } from "../ast.js";
 import type { Span } from "../diagnostics.js";
 import { ownedSpan, type DiagnosticOwner } from "../diagnostic-owner.js";
-import { atLeastArea, type Dim, dimName, mayBe } from "../dimension.js";
+import { atLeastArea, DIM_LENGTH, type Dim, dimName, mayBe } from "../dimension.js";
 import { chargeSteps, type Expr, exprSpan } from "../expr.js";
 import { recordWordSpan, wordSpanOf } from "../id-spans.js";
 import type { ParseCtx, ResolveCtx } from "../registry.js";
@@ -35,18 +35,29 @@ export const METRE_WALL_THICKNESS_MM = 10;
  * on the 5,525 written sizes of every tracked plan and docs example: the smallest positive side is
  * 50 mm (a mirror's depth) and the smallest larger side 200 mm (a bollard), so the limit warns on
  * none of them. It still holds a 9 m counter written in metres. ONE side below it is enough when it
- * has a fraction (`size 1800x0.9`, `1.8x900`): a depth in metres has one, and no plan writes a tenth
- * of a millimetre. A whole number beside a long side is quiet: it may be a real pane (`1200x5`).
+ * has a fraction (`size 1800x0.9`, `1.8x900`), as most depths in metres have. No size measured has
+ * one; a real one is reported when it is written without its unit (`900x6.38`, laminated glass), and
+ * quiet with it (`900x6.38mm`). A whole number beside a long side is quiet, since it may be a real
+ * pane (`1200x5`); so is a slip of whole metres there (`1600x2`).
  */
 export const METRE_FURNITURE_SIDE_MM = 10;
+
+/** An element's own test: these values, as written, read as metres. */
+type LooksMetric = (...values: number[]) => boolean;
 
 /**
  * The hint of `W_LENGTH_IN_METRES` in a plan whose `units ft` or `units in` was refused (RM9.33): the
  * clause as written, that suffix on each number. A thickness of 1 or more after `units ft` is read as
  * inches: no wall is a foot thick for each of them. None where the clause is not bare numbers
- * (`0.25in` has its unit, a name may), or where the literal would still be under the threshold.
+ * (`0.25in` has its unit, a name may), or where the literal would be reported again (`again`).
  */
-function imperialHint(m: { unit: "ft" | "in"; src: string }, what: string, values: readonly number[], span?: Span) {
+function imperialHint(
+  m: { unit: "ft" | "in"; src: string },
+  what: string,
+  values: readonly number[],
+  again: LooksMetric,
+  span?: Span,
+) {
   const text = span ? m.src.slice(span.start, span.end) : "";
   // A side already in millimetres (`1800x0.9`) is no count of feet either.
   if (!/^[\d.]+(\s*x\s*[\d.]+)?$/.test(text) || values.some((v) => v >= METRE_ROOM_SIDE_MM)) return [];
@@ -54,7 +65,7 @@ function imperialHint(m: { unit: "ft" | "in"; src: string }, what: string, value
   const size = what === "size" || what === "clear";
   const feet = m.unit === "ft" && (size || values[0]! < 1);
   const mm = values.map((v) => v * (feet ? 304.8 : 25.4));
-  if (size ? roomSizeLooksMetric(mm[0]!, mm[1]!) : thicknessLooksMetric(mm[0]!)) return [];
+  if (again(...mm)) return [];
   const meant = text.replace(/[\d.]+/g, feet ? "$&ft" : "$&in");
   return [`If you meant ${feet ? "feet" : "inches"}, write \`${what} ${meant}\`.`];
 }
@@ -63,9 +74,11 @@ function imperialHint(m: { unit: "ft" | "in"; src: string }, what: string, value
  * `W_LENGTH_IN_METRES`: `values`, as written, read as millimetres although they look like metres.
  * `what` is the clause (`size`, `thickness`), `subject` the element; the hint quotes the clause
  * written in millimetres, or, in a plan that wrote `units ft` or `units in`, in that unit
- * ({@link imperialHint}). Only a value under `limit` is taken for metres: in `size 1800x0.9` the
- * hint leaves 1800 alone. No hint where even that reading is under {@link METRE_WALL_THICKNESS_MM}:
- * the clause it gave would still be too small. Returns whether it reported.
+ * ({@link imperialHint}). `again` is the element's own test: no hint gives a clause that would be
+ * reported again. `furniture` says which sides were taken for metres (in `size 1800x0.9` the hint
+ * leaves 1800 alone) and whether the clause is written numbers: one clause that reads a name can
+ * draw several sizes (a parameter, a loop), so no one clause is right for all of them. Returns
+ * whether it reported.
  */
 export function noteMetres(
   ctx: Pick<ResolveCtx, "diag" | "unitMeant" | "sameFile">,
@@ -73,9 +86,10 @@ export function noteMetres(
   what: string,
   values: readonly number[],
   span: Span | undefined,
-  limit = METRE_ROOM_SIDE_MM,
+  again: LooksMetric,
+  furniture?: { metres: (v: number, i: number) => boolean; literal: boolean },
 ): boolean {
-  const inMm = values.map((v) => (v < limit ? v * 1000 : v));
+  const inMm = values.map((v, i) => (!furniture || furniture.metres(v, i) ? v * 1000 : v));
   if (!values.every((v, i) => quotable(inMm[i]!) && v > 0)) return false;
   const written = values.map(fmt3).join(" x ");
   const asMm = values.map((v) => `${fmt3(v)} mm`).join(" x ");
@@ -83,10 +97,12 @@ export function noteMetres(
   // An imported component's lengths are its own module's, which this plan's `units` says nothing of.
   const hints =
     ctx.unitMeant && ctx.sameFile(undefined)
-      ? imperialHint(ctx.unitMeant, what, values, span)
-      : inMm.every((v) => v >= METRE_WALL_THICKNESS_MM)
-        ? [`If you meant metres, write \`${what} ${meant}\`.`]
-        : [];
+      ? imperialHint(ctx.unitMeant, what, values, again, span)
+      : furniture?.literal === false
+        ? ["If you meant metres, write millimetres where this value is set."]
+        : again(...inMm)
+          ? []
+          : [`If you meant metres, write \`${what} ${meant}\`.`];
   ctx.diag({
     severity: "warning",
     code: "W_LENGTH_IN_METRES",
@@ -202,19 +218,33 @@ export function noteDimension(
 export const roomSizeLooksMetric = (w: number, h: number): boolean =>
   w > 0 && h > 0 && w < METRE_ROOM_SIDE_MM && h < METRE_ROOM_SIDE_MM;
 
+/** The furniture sides read as metres ({@link METRE_FURNITURE_SIDE_MM}). Float noise is no fraction. */
+const furnitureLooksMetric = (...sides: number[]): boolean => {
+  const small = sides.filter((v) => v < METRE_FURNITURE_SIDE_MM);
+  return small.length > 1 || small.some((v) => Number(fmt3(v)) % 1 !== 0);
+};
+
 /**
  * A written furniture `size` `written`, drawn as `drawn`, said out loud: metres (`size 1.8x0.9`,
- * `W_LENGTH_IN_METRES`), else a side `grid` moved (`W_GRID_SNAPPED`).
+ * `W_LENGTH_IN_METRES`), else a side `grid` moved (`W_GRID_SNAPPED`). A side proven to be a length
+ * (`6.4mm`, or a name bound to it) says its unit, so it is never read as metres.
  */
 export function noteFurnitureSize(
-  ctx: Pick<ResolveCtx, "diag" | "grid" | "unitMeant" | "sameFile">,
+  ctx: Pick<ResolveCtx, "diag" | "grid" | "unitMeant" | "sameFile" | "dimOf">,
   subject: string,
+  exprs: readonly [Expr, Expr],
   written: readonly [number, number],
   drawn: readonly [number, number],
   span: Span | undefined,
 ): void {
-  const small = written.filter((v) => v < METRE_FURNITURE_SIDE_MM);
-  if ((small[1] || (small[0] ?? 0) % 1) && noteMetres(ctx, subject, "size", written, span, METRE_FURNITURE_SIDE_MM))
+  const bare = (_: number, i: number) => ctx.dimOf?.(exprs[i]!) !== DIM_LENGTH;
+  if (
+    furnitureLooksMetric(...written.filter(bare)) &&
+    noteMetres(ctx, subject, "size", written, span, furnitureLooksMetric, {
+      metres: (v, i) => v < METRE_FURNITURE_SIDE_MM && bare(v, i),
+      literal: exprs.every((e) => e.t === "num"),
+    })
+  )
     return;
   noteSnap(ctx, subject, "size", written, drawn, span);
 }
@@ -237,7 +267,7 @@ export function noteThickness(
   clause?: "exterior" | "partition",
 ): void {
   const what = clause ?? "thickness";
-  if (thicknessLooksMetric(written) && noteMetres(ctx, subject, what, [written], span)) return;
+  if (thicknessLooksMetric(written) && noteMetres(ctx, subject, what, [written], span, thicknessLooksMetric)) return;
   noteSnap(ctx, subject, what, [written], [drawn], span, clause ? { snapClause: clause } : undefined);
 }
 

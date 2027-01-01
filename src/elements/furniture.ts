@@ -429,7 +429,7 @@ export const furniture: ElementDef = {
       dw = ctx.snap(ww);
       const wh = evaluateIn(ctx, n.size.h);
       dh = ctx.snap(wh);
-      noteFurnitureSize(ctx, `Furniture "${id}"`, [ww, wh], [dw, dh], n.sizeValueSpan ?? n.span);
+      noteFurnitureSize(ctx, `Furniture "${id}"`, [n.size.w, n.size.h], [ww, wh], [dw, dh], n.sizeValueSpan ?? n.span);
     } else {
       const fp = defaultFootprint(n.category);
       if (!fp) {
