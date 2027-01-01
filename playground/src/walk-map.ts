@@ -108,7 +108,7 @@ export function walkMap(
   filters.append(search, unvisited);
   const list = document.createElement("div");
   list.className = "atlas-list";
-  box.append(header, progress, walked, levels, el, open, tools, here, filters, list);
+  box.append(header, progress, levels, el, walked, open, tools, here, filters, list);
 
   let source: string | undefined;
   let rooms: Room[] = [];
