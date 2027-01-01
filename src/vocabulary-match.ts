@@ -58,17 +58,31 @@ const INDOOR_COURTS = new Set([
   "bocce",
 ]);
 
-/** English outdoor names end at the last word. Chinese labels can attach
- * a direction or a room name directly to the outdoor noun, as in 南阳台. */
+// A wall around a garden or courtyard can leave it open to the sky.
+// Only these names imply an indoor space when qualified as enclosed.
+const ENCLOSABLE = new Set(["porch", "balcony", "terrace", "veranda", "loggia", "deck", "阳台", "露台"]);
+
+/** A Chinese prefix can name a direction or room, as in 南阳台 or 主卧阳台. */
+function chineseDaylightNoun(last: string): string | undefined {
+  if (/^(?:[0-9]+号阳台|阳台[一二三四五六七八九十]+)$/u.test(last)) return "阳台";
+  return /^\p{Script=Han}*(天井|庭院|阳台|露台|采光井)[0-9]*$/u.exec(last)?.[1];
+}
+
 function daylightName(words: string[], last: string): boolean {
-  if (words.some((w) => w === "enclosed" || w === "closed" || w === "indoor" || w.includes("封闭"))) return false;
-  const extra = matchPrepared([last], DAYLIGHT_NAMES);
-  if (extra?.word === "court") return !words.some((w) => INDOOR_COURTS.has(w));
-  return (
-    extra !== null ||
-    matchPrepared(words.slice(-2), LIGHT_WELL) !== null ||
-    /^\p{Script=Han}*(?:天井|庭院|阳台|露台)[0-9]*$/u.test(last) ||
-    matchPrepared([last], PREPARED_OPEN_AIR) !== null
+  const noun =
+    matchPrepared([last], DAYLIGHT_NAMES)?.word ??
+    matchPrepared([last], PREPARED_OPEN_AIR)?.word ??
+    matchPrepared(words.slice(-2), LIGHT_WELL)?.word ??
+    chineseDaylightNoun(last);
+  if (!noun || (noun === "阳台" && last.includes("封阳台"))) return false;
+  const enclosable = ENCLOSABLE.has(noun);
+  return !words.some(
+    (w) =>
+      w === "indoor" ||
+      w.includes("室内") ||
+      (enclosable && (w === "enclosed" || w === "closed" || w.includes("封闭"))) ||
+      (noun === "porch" && w === "glazed") ||
+      (noun === "court" && INDOOR_COURTS.has(w)),
   );
 }
 
