@@ -476,7 +476,7 @@ wall partition thickness 100 { (2075,0) (2075,2000) }
 
 - **Run:** `archlang describe --json`, `rooms[].adjacent`
 - **Actual:** Adjacent across 150 mm with a 100 mm partition; not adjacent across 400 mm with a 400 mm one.
-- **Expected:** “200 mm by default”, as `:334` of the page says.
+- **Expected:** “200 mm by default”.
 - **Where:** the page; `DEFAULT_TOL` in `src/analyze/rooms.ts`
 
 <a id="l25"></a>
