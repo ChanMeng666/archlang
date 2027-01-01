@@ -246,6 +246,22 @@ group("the hints for a front door that is not clear", () => {
     for (const x of [700, 3200]) expect(narrow(hall(stair, frame, door(x)))).toEqual([]);
   });
 
+  it("still names a door too narrow itself, once, where the piece beside it would hold a wider one", () => {
+    // A 600 mm door clears 540. The cabinet stands off its jamb, so a wider door would meet it.
+    const door = "door id=front at (2000,4000) width 600 swing out";
+    const src = (c: string) => hall(`furniture id=c cabinet at ${c} size 1100x400`).replace(/door id=front.*/, door);
+    const [beside, ...more] = narrow(src("(600,3500)"));
+    expect(more).toEqual([]);
+    expect(beside?.message).toContain('the bottleneck is the door from outside into "Hall", 540 mm clear');
+    expect(beside?.hints?.join(" ")).not.toContain("lets the walk clear");
+    const [clear] = narrow(src("(200,1000)"));
+    expect(clear?.hints?.join(" ")).toContain("lets the walk clear the 700 mm minimum");
+    const width = /`width (\d+)`/.exec(clear!.hints!.join(" "))![1]!;
+    // As wide as the hint for a clear door says, and still held.
+    expect(narrow(src("(600,3500)").replace("width 600", `width ${width}`))).toHaveLength(1);
+    expect(narrow(src("(200,1000)").replace("width 600", `width ${width}`))).toEqual([]);
+  });
+
   it("does not offer a second door, which leaves the front door shut", () => {
     const [d, ...more] = narrow(hall(`${stair}\nopening id=side at (4000,2500) width 900`));
     expect(more).toEqual([]);
