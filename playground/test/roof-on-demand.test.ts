@@ -1,7 +1,7 @@
 /**
  * What only a plan with a `roof` runs is not in the compiler chunk but in the opening reader's (`src/elements/roof-body.ts`,
- * `src/elements/roof-window-body.ts`, `playground/src/opening-reader.ts`). Here the page's forwarders stand in those
- * two modules' place, as they do in the build, over every plan of the repository: one with no `roof` draws, is
+ * `src/elements/roof-window-body.ts`, `playground/src/opening-reader.ts`). Here the page's forwarders stand in the place
+ * of those two modules, and of what other files take from `roof-edges.ts` and `geometry/roof-plane.ts`, as in the build, over every plan of the repository: one with no `roof` draws, is
  * described and is linted without the reader, and every other compile either gives what `compile()` gives or ends with
  * `OPENING_FAILED`, for a source whose words had already asked for the reader.
  */
@@ -11,6 +11,15 @@ import { expect, it, vi } from "vitest";
 
 vi.mock("../../src/elements/roof-body.js", () => import("../src/opening-reader.js"));
 vi.mock("../../src/elements/roof-window-body.js", () => import("../src/opening-reader.js"));
+// The rest of these two is called only beside the code that loads with them.
+vi.mock("../../src/elements/roof-edges.js", async (original) => {
+  const { faceOrder } = await import("../src/opening-reader.js");
+  return { ...(await original<typeof import("../../src/elements/roof-edges.js")>()), faceOrder };
+});
+vi.mock("../../src/geometry/roof-plane.js", async () => {
+  const { axisRectangle, planeOf, zAt } = await import("../src/opening-reader.js");
+  return { axisRectangle, planeOf, zAt };
+});
 
 import * as core from "../../src/index.js";
 import { extractArchBlocks } from "../../src/markdown.js";
@@ -57,12 +66,20 @@ it("gives what compile() gives once the reader is in", async () => {
   const windows = await vi.importActual<typeof import("../../src/elements/roof-window-body.js")>(
     "../../src/elements/roof-window-body.js",
   );
-  // The same library with nothing in the two modules' place.
+  const { faceOrder } = await vi.importActual<typeof import("../../src/elements/roof-edges.js")>(
+    "../../src/elements/roof-edges.js",
+  );
+  const planes = await vi.importActual<typeof import("../../src/geometry/roof-plane.js")>(
+    "../../src/geometry/roof-plane.js",
+  );
+  // The same library with nothing in the modules' place.
   vi.doUnmock("../../src/elements/roof-body.js");
   vi.doUnmock("../../src/elements/roof-window-body.js");
+  vi.doUnmock("../../src/elements/roof-edges.js");
+  vi.doUnmock("../../src/geometry/roof-plane.js");
   vi.resetModules();
   const whole = await import("../../src/index.js");
-  installOpenings("test", { ...body, ...windows } as never);
+  installOpenings("test", { ...body, ...windows, ...planes, faceOrder } as never);
   expect(cold.length).toBeGreaterThan(30);
   for (const plan of cold) {
     core.clearCache();

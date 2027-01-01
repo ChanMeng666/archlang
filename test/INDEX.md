@@ -1176,7 +1176,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/helpers/d4-oracle.ts` — imports `src/analyze.ts`, `src/analyze/access-graph.ts`, `src/analyze/circulation-overlay.ts`, `src/analyze/circulation.ts`, `src/ast.ts`, `src/describe.ts`, `src/diagnostics.ts`, `src/expr-source.ts`, `src/expr.ts`, `src/format.ts`, `src/frame.ts`, `src/index.ts`, `src/ir.ts`, `src/lint.ts`, `src/lint/context.ts`, `src/lint/roofs-above.ts`, `src/lint/storeys.ts`, `src/parser.ts`, `src/resolve-full.ts`, `src/vertical.ts`, `test/helpers/corpus.ts`.
 - `test/helpers/diag.ts` — imports `src/index.ts`, `src/types.ts`.
 - `test/helpers/digest.ts` — imports `test/helpers/byte-identity-digest.ts`.
-- `test/helpers/dormer-preflight.ts` — imports `src/elements/roof-dormers.ts`, `src/parser.ts`.
+- `test/helpers/dormer-preflight.ts` — imports `src/elements/roof-dormers.ts`, `src/elements/roof-window.ts`, `src/elements/roof.ts`, `src/parser.ts`.
 - `test/helpers/dxf-projection.ts` — imports `src/num-format.ts`, `src/scene-build.ts`, `src/scene.ts`, `src/sheet-text.ts`, `test/helpers/dxf.ts`.
 - `test/helpers/expected-oracle.ts` — imports `src/diagnostics.ts`, `src/grammar/tokens.ts`, `src/lexer.ts`, `src/parser.ts`, `src/registry.ts`.
 - `test/helpers/face-split-digest.ts` — imports `src/index.ts`, `test/helpers/digest.ts`.
