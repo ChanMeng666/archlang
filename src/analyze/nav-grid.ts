@@ -36,6 +36,7 @@ import {
 } from "../vertical-links.js";
 import { roomBox, EXTERIOR_NODE, type AccessEdge, type AccessGraph, type BBox, type RoomBox } from "../analyze.js";
 import { rectOf } from "./size-rect.js";
+import { inwardFrom, ontoFace, plainBox } from "./door-step.js";
 import { doorColumnWidths, WALK_COLUMN } from "./door-column-width.js";
 import {
   DEFAULT_BODY_RADIUS_MM,
@@ -256,8 +257,7 @@ function axisCells(v: number, cell: number, n: number): [number, number] {
  * doorway's width on a cell nowhere near the doorway (hillside-villa's landing: `d_en2_corr`'s
  * 640 on the passage under the flight). The walk still crosses the wall band, eroded or not:
  * a halo reaching through a wall from furniture in the next room does not stand in the
- * doorway. An exterior entrance uses the same mask. Its first floor must also be clear in
- * a polygon room, where a later ring could otherwise put the start behind a cabinet.
+ * doorway. An exterior entrance uses the same mask.
  *
  * The walk starts from EVERY cell whose closed square holds `at` ({@link axisCells}): one
  * cell for a point strictly inside a cell, and then the set is the single cell the walk
@@ -267,21 +267,18 @@ function axisCells(v: number, cell: number, n: number): [number, number] {
  * origin a cell (or, across a wall band or eroded cells, several) away. The set is the same however the plan
  * is turned or flipped (backlog E.6/E.7/E.10).
  *
- * A POLYGON room's doorway need not sit on a bounding-box side, so the "step inward
- * perpendicular to that side" walk has no direction to take. Take the room's nearest free
- * cells to the doorway instead — scanned by increasing Chebyshev ring about the cells that
- * hold `at`, keeping EVERY cell at the nearest distance in the first ring that has one (a
- * row-major first would be a page-order pick among equidistant cells).
+ * A POLYGON room is walked into the same way from a side of it square to the page
+ * ({@link inwardFrom}), so an L answers as the rectangle does. Only a slanted or curved side
+ * gives the walk no direction to take. There it takes the room's nearest floor to the doorway,
+ * scanned by increasing Chebyshev ring about the cells that hold `at`: EVERY cell at the nearest
+ * distance in the first ring that has one (a row-major first would be a page-order pick among
+ * equidistant cells), and of those only the free ones, so floor behind a piece is never a start.
  *
  * `bandMm` is how far the search may look BEYOND the adjacency tolerance: a connector
  * sits on its host wall's CENTRELINE, so a room's floor begins half a wall thickness
  * away from it and a thick host puts every free cell out of a tolerance-sized reach.
- * A rectangle starts its inward walk at the face when the centreline is too far
- * from the edge to tell which way to walk. The polygon branch is a bounded ring
- * scan, and at `tol` alone it gave up 200 mm short of a 1200 mm drum's floor.
- * Widening a bound that is only consulted when the
- * narrower one found NOTHING is strictly additive: every seed that already resolved
- * resolves to the same cells, because the scan is by increasing ring.
+ * The walk then starts at the face ({@link ontoFace}). The ring scan looks that much
+ * further, which changes nothing where a nearer ring has floor.
  */
 function seedCells(
   g: NavGrid,
@@ -295,19 +292,21 @@ function seedCells(
   pay?: (steps: number) => boolean,
 ): number[] {
   // Project only across the host, never past a jamb into a room beside the doorway.
-  // Keep both the original threshold point and the polygon scan for ordinary contacts.
-  if (!rb.poly && bandMm > tol && hostAlongX !== undefined) {
-    const x = clamp(at.x, rb.x, rb.x + rb.w);
-    const y = clamp(at.y, rb.y, rb.y + rb.h);
-    const across = hostAlongX ? Math.abs(y - at.y) : Math.abs(x - at.x);
-    // The threshold and the floor each round by up to half a frame unit. The wall thickness stays exact.
-    // An odd whole-mm wall may also have been paired with its independently rounded half.
-    const atFace = across <= bandMm + FRAME_QUANTUM_MM || (bandMm % 1 === 0.5 && across === bandMm + 0.5);
-    if ((hostAlongX ? x === at.x : y === at.y) && across > tol && atFace) at = { x, y };
-  }
+  // The threshold and the floor each round by up to half a frame unit. The wall thickness stays exact.
+  // An odd whole-mm wall may also have been paired with its independently rounded half.
+  if (bandMm > tol && hostAlongX !== undefined)
+    at = ontoFace(
+      rb,
+      at,
+      tol,
+      hostAlongX,
+      (across) => across <= bandMm + FRAME_QUANTUM_MM || (bandMm % 1 === 0.5 && across === bandMm + 0.5),
+    );
+  if (rb.poly && pay && !pay(Math.ceil(rb.poly.length / RING_READS_PER_STEP))) return [];
+  const { dx, dy } = inwardFrom(rb, at, tol, hostAlongX);
   const [x0, x1] = axisCells(at.x - g.minX, g.cell, g.nx);
   const [y0, y1] = axisCells(at.y - g.minY, g.cell, g.ny);
-  if (rb.poly) {
+  if (rb.poly && dx === 0 && dy === 0) {
     // Ring 0 is the cells holding `at`, so a point on a line is equidistant, in rings,
     // from both sides of it.
     const ring = (s: number, lo: number, hi: number): number => (s < lo ? lo - s : s > hi ? s - hi : 0);
@@ -324,9 +323,9 @@ function seedCells(
         for (let sx = xMin; sx <= xMax; sx++) {
           if (Math.max(ring(sx, x0, x1), ring(sy, y0, y1)) !== rad) continue;
           const k = sy * g.nx + sx;
-          // Only an entrance reads the finished grid. Its nearest floor includes eroded
-          // cells in the distance comparison, but never a carved threshold as floor.
-          if (g.roomIdx[k] !== roomIndex || g.opened?.[k] || (!g.free[k] && !g.floorEroded?.[k])) continue;
+          // The nearest floor includes eroded cells in the distance comparison, but never a
+          // carved threshold as floor.
+          if (g.roomIdx[k] !== roomIndex || g.opened?.[k] || (!g.free[k] && !floorEroded?.[k])) continue;
           const c = centreOf(g, k);
           const d = (c.x - at.x) ** 2 + (c.y - at.y) ** 2;
           if (d < bestD) {
@@ -340,8 +339,6 @@ function seedCells(
     }
     return [];
   }
-  const dx = Math.abs(at.x - rb.x) <= tol ? 1 : Math.abs(at.x - (rb.x + rb.w)) <= tol ? -1 : 0;
-  const dy = Math.abs(at.y - rb.y) <= tol ? 1 : Math.abs(at.y - (rb.y + rb.h)) <= tol ? -1 : 0;
   const out = new Set<number>();
   for (let iy = y0; iy <= y1; iy++) {
     for (let ix = x0; ix <= x1; ix++) {
@@ -786,8 +783,8 @@ const thresholdSteps = (g: NavGrid, clear: number): number => Math.floor(Math.ma
 function thresholdSampler(g: NavGrid, at: Point, rb: RoomBox, tol: number, hostAlongX?: boolean) {
   // A polygon room's opening runs along whichever of ITS edges the connector sits on —
   // at any angle — so the walk direction is that edge's unit vector rather than a
-  // choice between the two bbox axes.
-  if (rb.poly) {
+  // choice between the two bbox axes. A host square to the page already says which.
+  if (rb.poly && hostAlongX === undefined) {
     let ux = 1;
     let uy = 0;
     let bestD = Infinity;
@@ -1165,10 +1162,12 @@ function distPointToSeg(px: number, py: number, ax: number, ay: number, bx: numb
  * `src/index.ts` does not re-export it.
  */
 export interface NavExtent {
+  /** The corner the cells are laid from: the rooms' min corner, less half of what whole cells overhang. */
   minX: number;
   minY: number;
-  maxX: number;
-  maxY: number;
+  /** The rooms' own width and height (mm), which the cells cover. */
+  w: number;
+  h: number;
   /** Cell size (mm) — `navCellSizeMm` of the extent's area. */
   cell: number;
   nx: number;
@@ -1210,7 +1209,10 @@ export function navExtent(rooms: readonly RRoom[]): NavExtent | null {
     nx = Math.max(1, Math.ceil(W / cell));
     ny = Math.max(1, Math.ceil(H / cell));
   }
-  return { minX, minY, maxX, maxY, cell, nx, ny };
+  // Whole cells rarely fit the rooms exactly. Laid from the min corner, all of the overhang fell past the far
+  // side, so a half turn put every cell centre somewhere else. Shared between both sides, the cells of a turned or
+  // mirrored plan are the turned or mirrored cells, and there are no more of them.
+  return { minX: minX - (nx * cell - W) / 2, minY: minY - (ny * cell - H) / 2, w: W, h: H, cell, nx, ny };
 }
 
 /** How near a free end's face (mm) a point is on it: float noise on a coordinate. */
@@ -1446,13 +1448,11 @@ function buildGrid(
   lifts?: ReadonlyMap<string, RectEdge[]>,
   reserveNavCells?: NavStats["reserveNavCells"],
 ): NavGrid | null {
-  const rects = rooms.map((r) => roomBox(r));
+  const rects = rooms.map((r) => plainBox(roomBox(r)));
   const ex = navExtent(rooms);
   if (!ex) return null;
   const { minX, minY, cell, nx, ny } = ex;
   reserveNavCells?.(nx * ny);
-  const W = ex.maxX - minX;
-  const H = ex.maxY - minY;
 
   // Obstacles: furniture footprints (halo on every side) plus each vertical run's
   // footprint, whose halo is suppressed outside its entry edge(s) — you have to be able
@@ -1570,7 +1570,7 @@ function buildGrid(
   // body CENTRE's freedom and `centreFreedomToClearWidth` adds back the body diameter
   // the erosion took out. A cell with no furniture in reach reads BIG (an open room),
   // so it never sets the bottleneck — only doors and furniture gaps do.
-  const BIG = W + H;
+  const BIG = ex.w + ex.h;
   const D = distanceTransform4(nx, ny, furnObstacle);
   /** The clearance of a cell the furniture leaves free. */
   const clearanceOf = (k: number): number => (D[k]! >= 0 ? centreFreedomToClearWidth(D[k]!, cell, bodyRadius) : BIG);
@@ -1823,10 +1823,11 @@ const NO_ELEMENTS: Parameters<typeof toExtentFrame>[1] = {
   voids: [],
 };
 
-/** The nav extent's min corner — the origin {@link toExtentFrame} moves a plan to. */
+/** The rooms' min corner — the origin {@link toExtentFrame} moves a plan to. */
 export function extentOrigin(rooms: readonly RRoom[]): Point {
-  const ex = navExtent(rooms);
-  return ex ? { x: ex.minX, y: ex.minY } : { x: 0, y: 0 };
+  if (!navExtent(rooms)) return { x: 0, y: 0 };
+  const rects = rooms.map((r) => roomBox(r));
+  return { x: minOf(rects.map((r) => r.x)), y: minOf(rects.map((r) => r.y)) };
 }
 
 /** Shared nav-grid setup for both the facts and overlay entry points: the grid, each
@@ -1912,7 +1913,7 @@ export function buildNav(
   if (rooms.length === 0 || (viaShaft && arrivals.length === 0)) return { kind: "none" };
 
   const roomIndexById = new Map<string, number>(rooms.map((r, i) => [r.id, i]));
-  const rects = rooms.map((r) => roomBox(r));
+  const rects = rooms.map((r) => plainBox(roomBox(r)));
   const connectorById = new Map([...doors, ...openings].map((c): [string, RDoor | ROpening] => [c.id, c]));
   // walkSolids reserves the column reads before handing us the parts. Limit the stamp only:
   // a gap at one jamb is not a narrower opening centred on the original midpoint.
