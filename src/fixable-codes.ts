@@ -63,7 +63,7 @@ export const FIX_PRODUCERS: readonly FixProducer[] = [
     },
     when: {
       [MA]: "a single-line statement has a literal point and one nearest placement written as a percentage on a wall it names or that divides the two rooms it stands between",
-      [MI]: "the statement spans lines, nothing shows which wall was meant, or the fix breaks a tie or changes the nearest wall or needs a distance",
+      [MI]: "the statement spans lines or does not show which wall was meant or the fix breaks a tie or changes the nearest wall or needs a distance",
     },
   },
   {
