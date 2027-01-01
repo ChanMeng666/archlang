@@ -65,6 +65,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   outdoors for daylight and now count as indoors. A room whose only daylight came
   through a glazed door to one of them may gain a no-window warning and fail
   `windows: {min: 1}` with `E_INTENT_NO_WINDOW`. R7 and R12 scores may decrease.
+- `impact` and `diff` now list a room whose outline stayed the same but whose net area changed
+  with its walls, such as a neighbour that grew. The new `net_areas` field and the
+  `Net area changed, outline the same` lines give the figures before and after, on every storey
+  compared. Existing rows are unchanged, but a storey with only such a change now gets an
+  entry in `other_storeys`.
+- A room with `id=exterior` is no longer taken for the wall ring of the same name. The rooms, doors
+  and furniture placed from it keep it in `describe --facts depends`, and `impact` names it as the
+  cause of their move instead of `unexplained`.
+- The editor's rename now works on a room called `center`, `start`, `end` or `corner` when an opening
+  on its edge uses that position word, as in `window on center.top at center`.
+- `impact` and `diff` now say where furniture of a repeated component went for more edits that
+  used to end in `cannot determine whether this piece moved`: one number in a sum
+  (`wing(W+300)` to `wing(W+500)`), a shared offset beside `X[i+1]` or `X[i][0]`, and one entry of
+  one list when several loops over lists stand together.
+- The report of `transform --scale` gives the move of every piece of furniture with no `id=`. It used to
+  list many of them as removed and added.
+- **Behaviour change.** When a loop makes another number of turns and the function or `let` that places
+  each turn was rewritten in the same edit, `impact` and `diff` now say they cannot determine whether
+  its pieces moved. They used to match the turns in order, though the first one may be the one taken
+  away. Make the two edits one at a time, or write `place … as` names, to have the pieces followed.
 
 ### Added
 
