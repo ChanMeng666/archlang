@@ -34,7 +34,7 @@ import {
 import { DEFAULT_CURVE_TOL_MM, floorCircleRing, floorRingOfEdges, tessellateLine, tessellateLoops } from "../curves.js";
 import { windowSides } from "../mesh/openings.js";
 import { SlabCuts } from "../mesh/slab-cuts.js";
-import { assetFor, handedAt, isHandedAsset } from "../mesh/t0.js";
+import { assetFor, handedAt, isHandedAsset, seatingUnread } from "../mesh/t0.js";
 import { um, umPoint, roundUm } from "../units.js";
 import {
   type Beside,
@@ -260,6 +260,17 @@ function floorOf(r: RRoom, tol: number): Floor {
 function furnitureOf(f: RFurniture, mirrored: ReadonlySet<string> | null, ledger: Assumption[]): Furniture {
   const rotate = f.rotate ?? 0;
   let asset = assetFor(f.category);
+  if (seatingUnread(asset)) {
+    asset = "greybox";
+    ledger.push({
+      kind: "furniture",
+      id: f.id,
+      field: "asset",
+      value: "greybox",
+      provenance: "default",
+      rule: "furniture-seats-not-read",
+    });
+  }
   // Handed at THIS piece's size (its own width and depth: the plan box turned back), so a bicycle
   // stood along its depth, symmetric there, is never greyed for want of its reflection (red-team
   // N3, PR #463).

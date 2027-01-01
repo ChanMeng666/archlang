@@ -274,6 +274,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `symbolSeating(category, { w, h })` in the library says where a symbol that draws its own seats puts
+  its top and each seat, measured from the centre of the piece: a `dining_table`, `meeting_table`,
+  `outdoor_table`, `workstation`, `reception_desk`, `bar_counter`, `vanity`, `piano` or `picnic_table`,
+  by any of its names. It gives nothing for other furniture. The 3D preview builds these pieces from it.
+  No drawing, fact or check changes.
 - Ask for the corner between a bed's foot and its side with `clear corners`, for example
   `clear front 750 clear sides 750 clear corners`. It keeps free the rectangle where the front meets each side you
   wrote, takes no depth of its own, and needs `clear front` and a side. A short corner is `W_FURN_CLEAR_SIDES`,
