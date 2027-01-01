@@ -383,6 +383,8 @@ export interface SkipNote {
   reason: LintSkipReason;
   /** Preserve the existing explanation when only slanted straight walls were skipped. */
   straightHost?: boolean;
+  /** The search for walls that stand in a run stopped (`spansOn`, `./in-line-run.ts`), whichever rule asked for it. */
+  inRun?: boolean;
   /** The room the skip is about; absent for a plan-level skip. */
   room?: RRoom;
   /** The storey, on a multi-storey plan. */
@@ -469,12 +471,12 @@ export function foldCoverage(
     const listed = new Set<string>();
     for (const n of mine) {
       // The plan's total can stop several rules of a family, on different storeys: one entry each.
-      const wallEnd = n.reason === "opening-budget" && n.rule === "opening-past-wall-end";
+      const wallEnd = n.reason === "opening-budget" && (!!n.inRun || n.rule !== "opening-overlap");
       const whole = n.reason === "plan-budget" || n.reason === "arrival-budget" || wallEnd;
       const asked = n.reason === "caller-skipped";
       const key = n.room
         ? `${n.reason}|room|${n.level ?? ""}`
-        : `${n.reason}|plan|${whole ? [n.rule, ...(n.codes ?? [])].join(" ") : (n.cap ?? "")}`;
+        : `${n.reason}|plan|${whole ? [n.rule, ...(n.inRun ? ["in-run"] : []), ...(n.codes ?? [])].join(" ") : (n.cap ?? "")}`;
       let g = groups.get(key);
       if (!g) {
         g = {
@@ -496,7 +498,11 @@ export function foldCoverage(
           ...(n.room ? { rooms: [], roomIds: [] } : {}),
           ...(n.room && n.level !== undefined ? { level: n.level } : {}),
         };
-        if (wallEnd) g.why = "the step limit stopped the wall-end check for openings on this storey";
+        if (wallEnd)
+          g.why =
+            n.rule === "opening-past-wall-end" && !n.inRun
+              ? "the step limit stopped the wall-end check for openings on this storey"
+              : "the step limit stopped the search for walls that stand in openings on this storey";
         if (n.straightHost) g.why = "the door's wall is angled or curved";
         groups.set(key, g);
       } else if (n.reason === "unsupported-host-geometry" && !n.straightHost) {

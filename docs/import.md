@@ -50,7 +50,22 @@ their path and reason (`E_IMPORT_FORMAT`), and nothing is written.
 
 Lengths become millimetres exactly (×10 from centimetres, ×1000 from metres), rounded to the nearest
 0.001 mm with halves away from zero. Ids are kept where they are ArchLang identifiers and rewritten
-otherwise (`--json` lists every rewrite under `ids`).
+otherwise (`--json` lists every rewrite under `ids`; without it, one line names the first renamed
+walls). A wall called `exterior` or `partition` becomes
+`w_exterior` or `w_partition`, because `on exterior` names a wall by its category.
+
+An import that succeeds compiles, within the compiler's own limits. A door or window taller than its
+wall keeps its `head` at the top of the wall. A window whose sill is at or above the top of its wall
+is left out, and so is a wall, door, window, opening, stair or square column with a thickness, width,
+depth or side that rounds to 0 mm. A door or window whose *height* rounds to 0 mm stays, at ArchLang's
+default height; only a window in a wall lower than 2100 mm is left out. The report lists each one.
+
+Two limits are not checked on import, so `compile` can still refuse a file that imported:
+
+- `E_OUT_OF_RANGE`: a wall so close to the end of the modelling range (±33,554,432 mm) that its
+  thickness passes it;
+- `E_ELEMENT_LIMIT`, `E_DRAWING_LIMIT` or `E_STEP_LIMIT`: more elements or drawing than one plan may
+  hold. Import the floors or wings as separate files.
 
 ### What is left out
 

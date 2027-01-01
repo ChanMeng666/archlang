@@ -161,8 +161,10 @@ function emitRows(p: PlanBodyJson, L: string[], row: () => void = () => {}, plac
     if (typeof w.height === "number") parts.push(`height ${num(w.height)}`);
     // Then `status` (B3a), the grammar's own order.
     if (typeof w.status === "string") parts.push(`status ${w.status}`);
-    const pts = (w.points ?? []).map(wallPoint).join(" ");
-    parts.push(`{ ${pts}${w.closed ? " close" : ""} }`);
+    // A measured run stands for the centreline beside it, which it gives again (RM9.928).
+    if (w.face) parts.push(`face ${w.face.side}`);
+    const pts = (w.face?.points ?? w.points ?? []).map(wallPoint).join(" ");
+    parts.push(`{ ${pts}${w.closed && !w.face ? " close" : ""} }`);
     L.push(parts.join(" "));
   }
   // The round-trip half of `walls_from_rooms`: the statement, never the walls it derives. Before
@@ -394,6 +396,8 @@ function emitFurniture(f: FurnitureJson): string {
     for (const a of f.clear_allow?.[zone] ?? [])
       line += ` allow ${a.kind}${a.within !== undefined ? ` within ${num(a.within)}` : ""}`;
   }
+  if (f.clear_corners === true)
+    line += ` clear corners${(f.clear_allow?.corners ?? []).map((a) => ` allow ${a.kind}`).join("")}`;
   // The trailing `in <room>` is what an `against wall` piece with no explicit `side`
   // infers its wall FACE from, so it has to survive — it used to be suppressed here,
   // which was invisible only because nothing ever emitted `against_wall` alongside it.

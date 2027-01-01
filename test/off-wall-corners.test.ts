@@ -273,7 +273,7 @@ it("keeps shared notes and hints without spending the later edit's allowance", (
 });
 
 it("keeps nearest spans and shared and computed hints on a later storey after exhausting advice", () => {
-  // With 300 walls, 600 vertices and 360 elements the first 47 edits cost 5220 each.
+  // With 300 walls, 600 vertices and 360 elements the first 47 edits cost 5306 each (86 of it to scan the wall ends, listed once for 86).
   // The 13 remaining attempts each spend 300 on the wall scan. Under 1000 steps remain.
   const windows = Array.from({ length: 60 }, (_, i) => `window at (3000,${2000 * i - 500}) width W`);
   const src = plan(

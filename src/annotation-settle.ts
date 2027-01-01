@@ -140,6 +140,12 @@ const numberRing = (prim: TextPrim, air = 0): Point[] =>
 /** What `dims auto` drew `dm` as. A chain span alone has an offset; a curve call-out starts with its symbol. */
 const kindOfDim = (dm: RDim): Kind => (dm.offset !== 0 ? "chain" : /^\d/.test(dm.text ?? "") ? "thickness" : "number");
 
+/** The number `dm` draws, where the storey settled it. */
+export const dimNumber = (dm: RDim, sizes: RenderSizes, mm: (n: number) => string): TextPrim => {
+  const prim = dimTextPrim(dm, sizes, mm);
+  return dm.textAt ? { ...prim, at: dm.textAt } : prim;
+};
+
 const keyOf = (p: TextPrim): string => `${p.at.x} ${p.at.y} ${p.value}`;
 
 /** Is a figure's number written between the two faces it measures? It is when they are far enough apart for it. */
@@ -177,7 +183,7 @@ export class Sheet {
     // `dims auto` draws last, so read from the end: a written `dim` with the same number there is not one of its.
     const auto = new Map<string, RDim[]>();
     for (const dm of dims) {
-      const key = keyOf(dimTextPrim(dm, sizes, mm));
+      const key = keyOf(dimNumber(dm, sizes, mm));
       const same = auto.get(key);
       if (same) same.push(dm);
       else auto.set(key, [dm]);
@@ -416,7 +422,7 @@ function* chainPlaces(s: Settling, t: Item): Generator<Try> {
         const foot = translated(mid, run, slide);
         const textAt = translated(foot, n, side * own);
         const moved: RDim = { ...dm, textAt };
-        const prim = dimTextPrim(moved, sizes, s.mm);
+        const prim = dimNumber(moved, sizes, s.mm);
         yield {
           // Behind a wall, or nearer another line along it, a number reads as something else's.
           astray: () => s.sheet.walled(foot, textAt, t) || s.sheet.outdone(textAt, own, t, rival),
@@ -487,7 +493,7 @@ function* thicknessPlaces(s: Settling, t: Item): Generator<Try> {
       for (const v of free) {
         const by = sub(translated(run.a, dir, v), centre);
         const moved: RDim = { ...dm, from: add(dm.from, by), to: add(dm.to, by), calloutFrom };
-        const prim = dimTextPrim(moved, sizes, s.mm);
+        const prim = dimNumber(moved, sizes, s.mm);
         yield {
           ring: numberRing(prim),
           air: numberRing(prim, AIR),

@@ -42,6 +42,7 @@ import {
 import type { Bounds, Vec, WallSegment } from "./geometry.js";
 import { add, mul, normal, segmentsOfWall, sub, tangentDoorLeaves, unit } from "./geometry.js";
 import type { Point } from "./ast.js";
+import type { settleAnnotations } from "./annotation-settle.js";
 import type { SCENE_RENDERERS } from "./sheet-table-nodes.js";
 import { boardsFieldsUsed, floorMaterialsUsed, hatchedWalls, hatchesUsed } from "./hatches.js";
 import { attachSceneWalls, lowerWallSet } from "./wall-lowering.js";
@@ -318,6 +319,8 @@ const sidePt = (s: SideGeom, v: number): Point => (s.axis === "h" ? pointAt(v, s
 /** Where the extension (witness) line for a tick at `v` STARTS: on the facade itself,
  *  not on the chain's straight baseline (which is where {@link sidePt} measures). */
 const witnessPt = (s: SideGeom, v: number): Point => {
+  if (v === s.lo && s.low) return s.low;
+  if (v === s.hi && s.high) return s.high;
   const cross = facadeAt(s.profile, s.out, v) ?? s.outer;
   return s.axis === "h" ? pointAt(v, cross) : pointAt(cross, v);
 };
@@ -518,7 +521,11 @@ function synthGbChains(ir: ResolvedPlan, sizes: RenderSizes, dims: RDim[]): Set<
             );
       emitChain(g, cleanTicks(ticks, g.lo, g.hi), slotAt(1), sizes.dimFont, dims);
     }
-    if (wantOverall && !(arcsOnly && arcBoundsSpan(g, g.axis === "h" ? geoms.left : geoms.bottom, rooms))) {
+    if (
+      wantOverall &&
+      !g.profile.uncertain &&
+      !(arcsOnly && arcBoundsSpan(g, g.axis === "h" ? geoms.left : geoms.bottom, rooms))
+    ) {
       emitChain(g, [g.lo, g.hi], slotAt(2), sizes.dimFont, dims);
     }
     if (dims.length > before) sides.add(side);
@@ -1243,6 +1250,9 @@ export function planTheme(ir: ResolvedPlan, opts: CompileOptions, runtime: Runti
   const base = themeBaseLookup(ir.themeBase, runtime);
   const themeFromLayer = ir.themeFrom ? derivePoche(ir.themeFrom) : undefined;
   const preStyle = mergeTheme(DEFAULT_THEME, base, themeFromLayer, ir.theme);
+  // `style furniture { fill }` is the one furniture colour `theme { furniture }` is, so it drops the
+  // tints a floor's wash is mixed from too (`mergeTheme` drops them for the furniture alone).
+  if (ir.styles?.furniture?.furnitureFill !== undefined) delete preStyle.materialTints;
   const theme = sanitizeTheme(mergeTheme(preStyle, opts.theme));
   return { preStyle, theme };
 }
@@ -1259,7 +1269,16 @@ export function drawScene(
   opts: CompileOptions,
   runtime: Runtime,
   work: CompileWork | undefined,
-  { sheetTableNodes, openingRows, openingTagNodes, sceneLegend, annotateScene, place }: typeof SCENE_RENDERERS,
+  {
+    sheetTableNodes,
+    openingRows,
+    openingTagNodes,
+    sceneLegend,
+    annotateScene,
+    place,
+  }: typeof SCENE_RENDERERS & {
+    place: typeof settleAnnotations;
+  },
   /** How this storey is reached, for the circulation overlay alone (`compile()` reads it off the
    *  whole building when that overlay is asked for; M.4). Nothing else reads it. */
   arrivals: StoreyArrivals | undefined = undefined,
@@ -1775,7 +1794,11 @@ export function drawScene(
   // they are outside the dimension reach and shift nothing.
   if (chrome.tables) {
     // A legend swatch's tint is read with the theme its element is drawn with (`SwatchThemes`).
-    const swatchThemes = { room: ctxFor("room").theme, outdoor: ctxFor("outdoor").theme };
+    const swatchThemes = {
+      room: ctxFor("room").theme,
+      outdoor: ctxFor("outdoor").theme,
+      furniture: ctxFor("furniture").theme,
+    };
     pushAll(nodes, sheetTableNodes(chrome.tables, theme, sizes, wording, swatchThemes));
   }
 

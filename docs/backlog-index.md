@@ -60,7 +60,7 @@ The `/loop` driver takes the topmost `todo` row and opens that one entry through
 | V.5 | 2.0 removal of the axonometric view (phase B) | `todo` | Axonometric view findings | [↗](backlog.md#v5--20-removal-of-the-axonometric-view-phase-b--todo) |
 | V.6 | 2.0 raises the Node floor to 22 | `todo` | Axonometric view findings | [↗](backlog.md#v6--20-raises-the-node-floor-to-22--todo) |
 | N.3 | A tag with every candidate place taken keeps its first place | `todo` | Found while landing the issued-sheet statements (notes, schedule openings) | [↗](backlog.md#n3--a-tag-with-every-candidate-place-taken-keeps-its-first-place--todo) |
-| N.6 | Wide glyphs overrun the NOTES column | `todo` | Found while landing the issued-sheet statements (notes, schedule openings) | [↗](backlog.md#n6--wide-glyphs-overrun-the-notes-column--todo) |
+| N.6 | Letters the width tables do not hold | `todo` | Found while landing the issued-sheet statements (notes, schedule openings) | [↗](backlog.md#n6--letters-the-width-tables-do-not-hold--todo) |
 | N.7 | Sheet tables at extreme sizes | `declared` | Found while landing the issued-sheet statements (notes, schedule openings) | [↗](backlog.md#n7--sheet-tables-at-extreme-sizes--declared) |
 | 6.1 | D4-orbit `reroll` for a component or a `place … mirror` | `todo` | Parked from the algebra programme (2026-09, ADR 0020) | [↗](backlog.md#61--d4-orbit-reroll-for-a-component-or-a-place--mirror--todo) |
 | 6.2 | A `mirror` fact on `describe()` furniture | `todo` | Parked from the algebra programme (2026-09, ADR 0020) | [↗](backlog.md#62--a-mirror-fact-on-describe-furniture--todo) |

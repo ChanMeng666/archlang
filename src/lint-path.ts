@@ -18,3 +18,5 @@
  */
 // The editor already shows the compile diagnostics.
 export { lintAfterCompile as lint } from "./lint.js";
+// What checks the place of an edit the editor offers, which loads with it (`src/wall-advice.ts`).
+export { WALL_ADVICE } from "./wall-advice.js";

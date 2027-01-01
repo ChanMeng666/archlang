@@ -326,6 +326,8 @@ export interface Comparison {
   areaDeltaM2?: number;
   /** The same for each other storey something changed on. */
   otherAreas?: { storey: number; deltaM2: number }[];
+  /** The rooms whose net area changed though their outline did not: `impact` lists them apart from `changed`. */
+  netAreas?: { name: string; beforeM2: number; afterM2: number }[];
   added: Finding[];
   cleared: Finding[];
   unchanged: number;
@@ -639,7 +641,7 @@ function roofRow(kind: string, r: Record<string, unknown>): Changed {
   };
 }
 /** The kinds written beside the storeys, for the whole plan. `impact` compares them with the lowest storey. */
-const WHOLE_PLAN: ReadonlySet<string> = new Set(["section"]);
+const WHOLE_PLAN: ReadonlySet<string> = new Set(["section", "axis"]);
 /**
  * Everything a report says changed. A roof or roof window of the two storeys the report's own lists are of
  * stands in those lists; every other one is in `roofs` and `roof_windows` alone. A report with no
@@ -818,6 +820,13 @@ function comparisonOf(
     const [storey, deltaM2] = [num(o.level), num(at(at(o.totals, "area_m2"), "delta"))];
     return storey === undefined || deltaM2 === undefined ? [] : [{ storey, deltaM2 }];
   });
+  const netAreas = layers.flatMap((l) =>
+    rows(at(l.of, "net_areas")).flatMap((r) => {
+      const [beforeM2, afterM2] = ["before", "after"].map((side) => num(at(r.net_area_m2, side)));
+      const name = line(`room ${r.name}${onStorey(l.storey)}`);
+      return beforeM2 === undefined || afterM2 === undefined ? [] : [{ name, beforeM2, afterM2 }];
+    }),
+  );
   return {
     changed: [
       ...(own ?? []).map(({ name, detail }) => ({ name, detail })),
@@ -831,6 +840,7 @@ function comparisonOf(
     ...(lowest === undefined || layers[0]?.storey === undefined ? {} : { storey: layers[0].storey }),
     ...(area === undefined ? {} : { areaDeltaM2: area }),
     ...(otherAreas.length ? { otherAreas } : {}),
+    ...(netAreas.length ? { netAreas } : {}),
     // A `keep` that broke is reported by `impact` under `keeps` alone; it is a new finding all the same.
     added: [
       ...rows(at(diagnostics, "broke")).map(element),
@@ -1289,6 +1299,7 @@ export function receiptText(r: Receipt): string {
           ...(c.changed.length
             ? list(c.changed, (x) => `${x.name} ${x.detail}${x.because ? `, because of ${x.because}` : ""}`)
             : ["- no element"]),
+          ...list(c.netAreas ?? [], (a) => `${a.name} net area ${a.beforeM2} → ${a.afterM2} m², its outline unchanged`),
           ...(c.stayed.length ? [`- stayed where it was: ${some(c.stayed)}`] : []),
           ...(c.areaDeltaM2 === undefined ? [] : [`- floor area${onStorey(c.storey)} ${areaWords(c.areaDeltaM2)}`]),
           ...(c.otherAreas ?? []).map((a) => `- floor area${onStorey(a.storey)} ${areaWords(a.deltaM2)}`),

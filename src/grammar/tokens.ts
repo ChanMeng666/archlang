@@ -412,9 +412,10 @@ export const KEYWORDS = {
     // this file's standing rule is that a word appears in exactly one category once.
     // `none` earns its place twice over: it is also the `wall … material none` value.
     "none",
-    // `furniture … clear front|sides|left|right <mm>` (ADR 0029 §4): `left` and `right` are above.
+    // `furniture … clear front|sides|left|right <mm> | clear corners` (ADR 0029 §4): `left` and `right` are above.
     "front",
     "sides",
+    "corners",
     "lawn",
     "planting",
     "paving",
@@ -741,8 +742,11 @@ export const TOKEN_TEXT = {
  *
  * Nor is `turn`, read only after a `landing` in a block `stair` and before `left` or `right`: it is never offered
  * for a misspelt word outside one.
+ *
+ * Nor is `corners`, read only after a furniture `clear` (ADR 0029 §4).
  */
 export const UNRESERVED_KEYWORDS: readonly string[] = [
+  "corners",
   "section",
   "slab",
   "look",
