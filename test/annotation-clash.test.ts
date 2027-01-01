@@ -300,4 +300,83 @@ describe("numbers and tags are not printed over one another (RM9.713)", () => {
       expect(at(FRAMES.moved!, dx, dy)).toEqual(at(FRAMES["as written"]!, 0, 0));
     }
   });
+
+  /** Walls too short for what must be written along them. */
+  const bays = (n: number, pitch: number, head: string): Figure => ({
+    head: `paper A4 scale 1:500\n  ${head}`,
+    walls: [
+      [
+        [
+          [0, 0],
+          [(n + 1) * pitch, 0],
+        ],
+        200,
+        "exterior",
+        "w",
+      ],
+    ],
+    rest: (f) =>
+      Array.from({ length: n }, (_, i) => `window at ${pt(f((i + 1) * pitch, 0))} width ${pitch / 2} wall w`),
+  });
+  const short = (th: number, y: number, id: string): Figure["walls"][number] => [
+    [
+      [0, y],
+      [1500, y],
+    ],
+    th,
+    y === 0 ? "exterior" : "partition",
+    id,
+  ];
+  const FULL: Record<string, { fig: Figure; says: RegExp; fix: string; to: [string, string] }> = {
+    "chain numbers": {
+      fig: bays(14, 300, "dims auto all"),
+      says: /^The dimension figures .* \(mm\) are printed over one another: /,
+      fix: "Write `dims auto overall`",
+      to: ["dims auto all", "dims auto overall"],
+    },
+    "a thickness figure": {
+      fig: {
+        head: "paper A4 scale 1:500\n  dims auto all",
+        walls: [short(200, 0, "w"), short(100, 300, "q"), short(120, -300, "s")],
+        rest: () => [],
+      },
+      says: /^The wall-thickness figure 1[02]0 mm is printed over the wall-thickness figure /,
+      fix: "Write `dims auto rooms`",
+      to: ["dims auto all", "dims auto rooms"],
+    },
+    "opening tags": {
+      fig: bays(45, 150, "schedule openings sizes"),
+      says: /^The tags W\d\d 7\.5, .* and \d+ more are printed over one another: /,
+      fix: "Leave `schedule openings` out",
+      to: ["schedule openings sizes", ""],
+    },
+  };
+  describe.each(Object.entries(FULL))("with no clear place, %s", (_, { fig, says, fix, to }) => {
+    it("are reported, and the fix the hint offers clears the report, in every frame", () => {
+      for (const f of [FRAMES["as written"]!, FRAMES["turned a quarter"]!, FRAMES["mirrored in x"]!])
+        for (const backwards of [false, true]) {
+          const src = plan(fig, f, backwards);
+          expect(covered(src, bodies(fig, f)).length).toBeGreaterThan(0);
+          const found = overlaps(src).filter((d) => says.test(d.message));
+          expect(found.length, src).toBeGreaterThan(0);
+          for (const d of found) expect(d.hints![0]!.startsWith(fix), d.hints![0]).toBe(true);
+          expect(overlaps(src.replace(...to)), src.replace(...to)).toEqual([]);
+        }
+    });
+  });
+
+  it("over a written `dim`, the hint names that `dim`, and both ways it offers clear the report", () => {
+    const walls = " wall id=w exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }";
+    const crossing = " dim (3250,-1900)->(300,700) offset 2800\n dim (-1400,3850)->(-2200,3400) offset 850";
+    const more =
+      " dim (6300,350)->(5400,3600) offset -1150\n dim (-1450,250)->(-350,3150) offset 1450\n" +
+      " dim (4800,4050)->(5000,2550) offset -2450\n dim (6500,5800)->(-1350,-2500) offset -1600";
+    const src = `plan "A" {\n paper A3 scale 1:200\n dims auto walls\n${walls}\n${crossing}\n${more}\n}`;
+    const figures = (text: string) => overlaps(text).filter((d) => d.message.startsWith("The dimension figures"));
+    expect(figures(src).length).toBeGreaterThan(0);
+    for (const d of figures(src))
+      expect(d.hints![0]).toMatch(/^Leave `dims auto` out, or move the `dim` written there/);
+    expect(figures(src.replace(" dims auto walls\n", ""))).toEqual([]);
+    expect(figures(src.replace(crossing, "").replace(more, ""))).toEqual([]);
+  });
 });

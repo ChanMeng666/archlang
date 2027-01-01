@@ -54,6 +54,8 @@ export const MAX_SETTLE_WORK = 2_000_000;
 
 /** How tall a digit draws, in its font size, with a little air: what a number's box is read at. */
 const DIGIT = 0.76;
+/** The clear width a moved number keeps, in its font size: half at each end. */
+const AIR = 0.5;
 /** A chain number's rows either side of its line, in dimension fonts: the first, and the step to the next. */
 const ROW = 0.7;
 const ROW_STEP = 0.9;
@@ -114,13 +116,23 @@ function boxOf(ring: readonly Point[]): Box {
 
 const extent = (b: Box): number => Math.abs(b.maxX - b.minX) + Math.abs(b.maxY - b.minY);
 
-/** A number's box: the width and the height its digits draw. */
-const numberBox = (prim: TextPrim) => textBox({ ...prim, size: prim.size * DIGIT }, inkExtent(prim).w);
+/** A number's ring: the width (and `air` font sizes more) and the height its digits draw. */
+const numberRing = (prim: TextPrim, air = 0): Point[] =>
+  textBox({ ...prim, size: prim.size * DIGIT }, inkExtent(prim).w + air * prim.size).rect;
 
 /** What `dims auto` drew `dm` as. A chain span alone has an offset; a curve call-out starts with its symbol. */
 const kindOfDim = (dm: RDim): Kind => (dm.offset !== 0 ? "chain" : /^\d/.test(dm.text ?? "") ? "thickness" : "number");
 
 const keyOf = (p: TextPrim): string => `${p.at.x} ${p.at.y} ${p.value}`;
+
+/** Is a figure's number written between the two faces it measures? It is when they are far enough apart for it. */
+function between(t: Item): boolean {
+  const { from, to } = t.dm!;
+  const c = pointAt((t.box.minX + t.box.maxX) / 2, (t.box.minY + t.box.maxY) / 2);
+  const d = sub(to, from);
+  const along = (c.x - from.x) * d.x + (c.y - from.y) * d.y;
+  return along > 0 && along < d.x * d.x + d.y * d.y;
+}
 
 /** The storey as drawn, indexed. */
 class Sheet {
@@ -166,7 +178,7 @@ class Sheet {
       } else if (prim.t === "text") {
         if (n.layer === "dims") {
           const dm = auto.get(keyOf(prim));
-          this.add({ kind: dm ? kindOfDim(dm) : "number", ring: numberBox(prim).rect, at: i, value: prim.value, dm });
+          this.add({ kind: dm ? kindOfDim(dm) : "number", ring: numberRing(prim), at: i, value: prim.value, dm });
         } else {
           const ring = textBox(prim, inkExtent(prim).w).rect;
           this.add({ kind: n.layer === "labels" ? "label" : "ink", ring, at: i, value: prim.value });
@@ -214,6 +226,8 @@ class Sheet {
     const against = CLASHES[text.kind]!;
     return this.near(text.box, text).filter((o) => {
       if (!against.includes(o.kind)) return false;
+      // A thick wall's figure stands between its own faces, on the wall it measures.
+      if (o.kind === "wall" && between(text)) return false;
       this.pay(text.ring.length * o.ring.length);
       // A tag's frame is opaque: what counts is how much of the text under it is gone.
       const whole = o.kind === "wall" ? text.area : Math.min(text.area, o.area);
@@ -221,15 +235,17 @@ class Sheet {
     });
   }
 
-  /** Is `ring` clear of everything drawn (`lines`: but a dimension or axis line), and within `reach`? */
-  clear(text: Item, ring: readonly Point[], reach: Box | undefined, lines?: boolean): boolean {
-    const box = boxOf(ring);
+  /** Is the place clear of everything drawn, and within `reach`? */
+  clear(text: Item, { ring: stands, air = stands, body = stands, lines }: Try, reach: Box | undefined): boolean {
+    const box = boxOf([...air, ...body]);
+    const inside = text.kind === "thickness" && between(text);
     if (reach && (box.minX < reach.minX || box.minY < reach.minY || box.maxX > reach.maxX || box.maxY > reach.maxY))
       return false;
     return !this.near(box, text).some((o) => {
       // A figure's own line and ticks go with it.
       if (text.kind === "thickness" && o.kind === "line" && o.at < text.at && o.at >= text.at - 3) return false;
-      if (lines && o.datum) return false;
+      if ((lines && o.datum) || (inside && o.kind === "wall")) return false;
+      const ring = o.kind === "ink" || o.kind === "label" ? body : air;
       this.pay(ring.length * o.ring.length);
       if (o.kind !== "line") return clippedArea(o.ring, ring) > 0;
       // A chain number stands across its own witness lines and ticks, and across the axes.
@@ -301,6 +317,10 @@ export function annotationClashes(
 /** A place to try: where the text stands there, and the nodes and dimension that draw it. */
 interface Try {
   ring: readonly Point[];
+  /** What must be clear there, where that is more: two numbers end to end read as one. */
+  air?: readonly Point[];
+  /** What must be clear there of a symbol or a name: the whole font size, as the lint reads a number on one. */
+  body?: readonly Point[];
   /** Taken across a dimension or axis line too: a figure outside a dimensioned face always stands on one. */
   lines?: boolean;
   take: () => void;
@@ -333,7 +353,9 @@ function* chainPlaces(s: Settling, t: Item): Generator<Try> {
         const moved: RDim = { ...dm, textAt };
         const prim = dimTextPrim(moved, sizes, s.mm);
         yield {
-          ring: numberBox(prim).rect,
+          ring: numberRing(prim),
+          air: numberRing(prim, AIR),
+          body: textBox(prim).rect,
           take: () => {
             entry.el = moved;
             t.dm = moved;
@@ -406,7 +428,9 @@ function* thicknessPlaces(s: Settling, t: Item): Generator<Try> {
           const prim = dimTextPrim(moved, sizes, s.mm);
           yield {
             lines,
-            ring: numberBox(prim).rect,
+            ring: numberRing(prim),
+            air: numberRing(prim, AIR),
+            body: textBox(prim).rect,
             take: () => {
               entry.el = moved;
               t.dm = moved;
@@ -500,7 +524,7 @@ export function settleAnnotations(
   const place = (t: Item, within?: Box): boolean => {
     const places = t.kind === "chain" ? chainPlaces : t.kind === "thickness" ? thicknessPlaces : tagPlaces;
     for (const p of places(s, t)) {
-      const ok = sheet.clear(t, p.ring, within, p.lines);
+      const ok = sheet.clear(t, p, within);
       if (sheet.spent) return false;
       if (!ok) continue;
       p.take();

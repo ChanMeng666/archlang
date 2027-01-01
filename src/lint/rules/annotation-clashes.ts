@@ -5,7 +5,7 @@
  *
  * It asks the drawing's own test ({@link annotationClashes}, `src/annotation-settle.ts`) of the Scene as
  * drawn, so it reports exactly what {@link settleAnnotations} left, and nothing it cleared. Numbers of one
- * crowd make one report; a pair of tags is reported once, on the one that would have moved.
+ * crowd make one report, and so do the tags of one.
  */
 
 import { midpointOf } from "../../algebra/coordinates.js";
@@ -29,6 +29,10 @@ type Item = Clash["text"];
 const list = (words: readonly string[]): string =>
   words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
 
+/** `words` as a list, the first {@link LISTED} by name. */
+const capped = (words: readonly string[]): string =>
+  list(words.length > LISTED ? [...words.slice(0, LISTED), `${words.length - LISTED} more`] : words);
+
 /** The wall nearest the middle of what `dm` measures: where its report points. */
 function wallOf(ctx: LintContext, dm: RDim): ResolvedElement | undefined {
   const mid = midpointOf(dm.from, dm.to);
@@ -42,11 +46,12 @@ function wallOf(ctx: LintContext, dm: RDim): ResolvedElement | undefined {
   return found ?? ctx.rooms[0];
 }
 
-/** The chain numbers still printed over one another, in crowds: two numbers that touch are in one. */
-function crowds(clashes: readonly Clash[]): Item[][] {
+/** The chain numbers (or the tags) still printed over one another, in crowds: two that touch are in one. */
+function crowds(clashes: readonly Clash[], kind: "chain" | "tag"): Item[][] {
   const of = new Map<Item, Item[]>();
   for (const { text, over } of clashes)
     for (const o of over) {
+      if (text.kind !== kind || (kind === "tag" && o.kind !== kind)) continue;
       const a = of.get(text) ?? [text];
       const b = of.get(o) ?? [o];
       if (a === b) continue;
@@ -66,7 +71,8 @@ export function clashReports(ctx: LintContext, scene: SharedScene, dims: readonl
   if (!clashes) return null;
   const wording = sheetText(ir.sheetText?.entries);
   const out: Diagnostic[] = [];
-  const larger = ir.sheet ? ", or draw the plan larger (a smaller number after `scale 1:`)" : "";
+  const larger = ir.sheet ? "; a larger scale (a smaller number after `1:`) gives the texts more room" : "";
+  const said = new Set<string>();
   const report = (
     at: ResolvedElement | undefined,
     message: string,
@@ -74,13 +80,16 @@ export function clashReports(ctx: LintContext, scene: SharedScene, dims: readonl
     subject: Item,
     over: Item[],
   ): void => {
+    // The chains on two sides of a building often carry the same numbers: one report says it.
+    if (said.has(message)) return;
+    said.add(message);
     out.push(
       citeOverprint(
         {
           severity: "warning",
           code: "W_ANNOTATION_OVERLAP",
           ...(at ? ctx.at(at) : {}),
-          message: `${message}: the drawing found no clear place for it.`,
+          message: `${message}: the drawing found no clear place for ${over[0]!.kind === subject.kind && subject.kind !== "thickness" ? "them all" : subject.kind === "tag" ? "it near its opening" : "it"}.`,
           hints: [hint],
         },
         {
@@ -91,13 +100,13 @@ export function clashReports(ctx: LintContext, scene: SharedScene, dims: readonl
     );
   };
 
-  for (const crowd of crowds(clashes.filter((c) => c.text.kind === "chain"))) {
+  const tagHint = `Leave \`schedule openings\` out of this drawing${larger}${ir.openingScheduleSizes ? "; without `sizes` the tags are shorter" : ""}.`;
+  for (const crowd of crowds(clashes, "chain")) {
     const values = crowd.map((i) => wording.plain(i.value ?? ""));
-    const shown = values.length > LISTED ? [...values.slice(0, LISTED), `${values.length - LISTED} more`] : values;
     const first = crowd.find((i) => i.kind === "chain")!;
     report(
       wallOf(ctx, first.dm!),
-      `The dimension figures ${list(shown)} (mm) are printed over one another`,
+      `The dimension figures ${capped(values)} (mm) are printed over one another`,
       crowd.some((i) => i.kind !== "chain") || ir.autoDims === "overall"
         ? `Leave \`dims auto\` out, or move the \`dim\` written there${larger}.`
         : `Write \`dims auto overall\`, which draws one figure on a side${larger}.`,
@@ -105,13 +114,23 @@ export function clashReports(ctx: LintContext, scene: SharedScene, dims: readonl
       crowd.filter((i) => i !== first),
     );
   }
+  for (const crowd of crowds(clashes, "tag")) {
+    const first = crowd[0]!;
+    report(
+      first.opening,
+      `The tags ${capped(crowd.map((i) => i.value ?? ""))} are printed over one another`,
+      tagHint,
+      first,
+      crowd.slice(1),
+    );
+  }
   const told = new Set<Item>();
   for (const { text, over } of clashes) {
     if (text.kind === "chain") continue;
     told.add(text);
-    const left = over.filter((o) => !told.has(o));
+    const left = over.filter((o) => !told.has(o) && (text.kind !== "tag" || o.kind !== "tag"));
     if (left.length === 0) continue;
-    const things = list([...new Set(left.map((o) => words(ctx, o, scene, wording)))]);
+    const things = capped([...new Set(left.map((o) => words(ctx, o, scene, wording)))]);
     if (text.kind === "thickness")
       report(
         wallOf(ctx, text.dm!),
@@ -124,7 +143,7 @@ export function clashReports(ctx: LintContext, scene: SharedScene, dims: readonl
       report(
         text.opening,
         `The tag ${text.value} of ${openingName(ctx, text.opening!)} is printed over ${things}`,
-        `Leave \`schedule openings\` out of this drawing${larger}${ir.openingScheduleSizes ? "; without `sizes` the tags are shorter" : ""}.`,
+        tagHint,
         text,
         left,
       );

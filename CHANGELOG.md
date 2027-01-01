@@ -44,6 +44,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   but lies wholly past the end of a straight wall where another wall meets it. A distant
   opening can receive this warning in addition to the compiler's `W_*_OFF_WALL` warning.
   Compilation is unchanged.
+- Dimension numbers, wall-thickness figures and opening tags are no longer printed over one another
+  while there is clear paper beside them. A number of a `dims auto` chain changes row or slides
+  within its own span, a thickness figure moves along its wall or across it, and a tag from
+  `schedule openings` moves to the clear place nearest its opening, off numbers, room names and other
+  tags. Where there is no clear place the text stays, and `W_ANNOTATION_OVERLAP` now reports it with
+  a way out; `expect` accepts that warning on a door, a window or a wall too. A drawing where none of
+  them touched is unchanged.
 
 ## [1.88.0] - 2027-01-01
 
