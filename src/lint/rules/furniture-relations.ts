@@ -481,7 +481,9 @@ const SEATLESS: Readonly<Record<string, string>> = {
   dining_table: "table",
   meeting_table: "table",
   workstation: "desk",
-  bar_counter: "counter",
+  // Not `counter`, which needs a wall behind it and the clear floor where the stools stand, nor `island`,
+  // which draws a hob when it is long (`islandFitting`).
+  bar_counter: "table",
 };
 
 /** Do two boxes share floor (a positive overlap on both axes, past float noise)? */

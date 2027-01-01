@@ -1363,8 +1363,9 @@ export const WHOLE = digestTable("WHOLE", [
   ],
 
   // RM9.510: a free wall end stops on its last point (was c4f48e50)
+  // RM9.715: the page holds the scale bar's label, which its edge cut (was c7f3aed5)
   [
-    "c7f3aed54d88253f84a2bc04b5f0f4034e9d5e3a014d47c1bfc4fec015c2283b",
+    "394c50638787e405b3c0325db695c898986462f7a0e5aaacea8fa0a721bc48c6",
     "table:shared-grid-plans#GRID_INLINE_ROWS[inline:grid-a-placed-wall]",
   ],
 
@@ -1425,21 +1426,24 @@ export const WHOLE = digestTable("WHOLE", [
   ],
 
   // RM9.510: a free wall end stops on its last point (was f4fa9953)
+  // RM9.715: the title block stands beside the scale bar, which it printed over (was 87ff5bb0)
   [
-    "87ff5bb02f624c11108d570998cb97ca3844cb46b666bbfdbda007e472cf2559",
+    "85645ca8ea18ffc9f9564d6a865041d167f1db834b06851d712a096562fb6347",
     "table:shared-grid-plans#GRID_INLINE_ROWS[inline:grid-two-storeys-one-value]",
   ],
 
   // RM9.510: a free wall end stops on its last point (was 113f7ed9)
+  // RM9.715: the title block stands beside the scale bar, which it printed over (was 7710d212)
   [
-    "7710d212c9c09de71dc36b18597e20417901736515ba7a4865f4fa71d50af8db",
+    "92b6e9731b74fae3fbbf3c51026b8ccc11574319f7b5c01adf6b07bbb14722e9",
     "table:shared-grid-plans#GRID_INLINE_ROWS[inline:grid-two-storeys]",
   ],
 
   // RM9.737 C1 removes 48 partition spans sampled from a circular room with no written corners.
   // Previous digest dde11a9e239ff895560fff89e5a078e14b0815bac041eac28f5d368a5eeb8f2c
+  // RM9.776: the overall span now reaches the outer arc face, 7661.77 mm (was 0f7c7634).
   [
-    "0f7c7634b42529ab140fa2dc23e0b98929c7fe7add6b9284d2df2a3381e0701f",
+    "db2f65e9e70f8f8c47d1e235b3c31b980a4bce254702a79ea8b48ed86be1c955",
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:curve-call-outs]",
   ],
 

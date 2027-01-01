@@ -5,6 +5,7 @@
 import { lineStartsOf, offsetToLineCol } from "./diagnostics.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
 import { ECHO_NAME_MAX, echoName } from "./element-name.js";
+import { clusterEnd, cutBack } from "./text-metrics.js";
 import { lex, type Token } from "./lexer.js";
 import { canAddExpectation, expectationTargets } from "./expectation-targets.js";
 import { ownerOfSpan } from "./diagnostic-owner.js";
@@ -79,10 +80,17 @@ function excerpt(source: string, line: number, span: Span, tokens?: Token[]) {
   // A 60k reason in a loop must not turn into a 60k source line per copy.
   // Keep at most one name's worth of context on either side of the location.
   const [start, end] = lineBounds(source, line, span.start);
-  let ls = tokens ? Math.max(start, span.start - ECHO_NAME_MAX) : start;
-  let le = tokens ? Math.min(end, span.start + ECHO_NAME_MAX) : end;
-  if (tokens && ls > 0 && source.codePointAt(ls - 1)! > 0xffff) ls--;
-  if (tokens && le > 0 && source.codePointAt(le - 1)! > 0xffff) le++;
+  // A letter across either edge is kept whole.
+  let ls = start;
+  let le = end;
+  if (tokens) {
+    if (span.start - ECHO_NAME_MAX > start) ls = cutBack(source, span.start - ECHO_NAME_MAX, start);
+    const edge = span.start + ECHO_NAME_MAX;
+    if (edge < end) {
+      le = cutBack(source, edge, ls);
+      if (le < edge) le = Math.min(end, clusterEnd(source, le));
+    }
+  }
   let text = ls > start ? "…" : "";
   let caretStart = text.length + span.start - ls;
   let caretEnd = text.length + Math.min(span.end, le) - ls;

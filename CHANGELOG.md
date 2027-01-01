@@ -13,6 +13,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   PDF draw it and on a layer of its own, `A-ANNO-NRTH` and `A-ANNO-TTLB`. The file's extents hold them.
   `north hidden` and `title hidden` leave them out, and the file is then the one written before. The
   scale bar is still not written, because a DXF is at true size.
+- **Behaviour change.** Plan JSON keeps a change of thickness between two walls measured on one face. Two `face left`
+  walls, 720 mm and 450 mm, that meet at (5000,0) used to come back as plain centreline walls. The
+  thick one then ran 360 mm past the joint, the room's net area went from 22.78 to 22.68 m², and
+  nothing said so. In such a plan each `face` wall now also has
+  `"face": { "side": "left", "points": [...] }`, the run as written. The version is still 1, and every
+  other document is unchanged. On input `face` sets the wall and `points` is not
+  read: edit `face.points`, then `points` to match. `W_JSON_IGNORED_FIELD` says when the two differ,
+  and when a wall at such a step has lost its `face`. Version 1.88.0 warns that it does not know
+  the key and reads the centrelines as before.
+- An OpenPlan3D import that succeeds now compiles, unless the plan reaches the compiler's coordinate
+  range or its element, drawing or step limits. A door, opening or window taller than its wall
+  stops at the top of the wall: a 210 cm door in a 200 cm wall gets `head 2000`, not `head 2100`,
+  which the compiler refused. A window that starts at or above the top of its wall is left out, and so
+  is a wall, door, window, opening, stair or column with a thickness, width, depth or side that rounds
+  to 0 mm. A door or window whose height rounds to 0 mm stays at the default height, except a window
+  in a wall lower than 2100 mm. An opening at the very end of a wall no longer lands past it. Each cut
+  and each omission is in the report.
+- **Behaviour change.** An OpenPlan3D wall called `exterior` or `partition` is imported as `w_exterior`
+  or `w_partition`, listed under `ids` and in the command's output. An opening `on partition` matched every partition, not
+  the wall with that id. Drawings do not change.
+- The OpenPlan3D import report lists two fields it used to lose without a word: a wall's `height` when
+  its two end heights replace it, and a room's `details.roomType` that is not text.
+- `planJsonToArch` and `planFromJson` refuse a hole in a list they read (`walls`, a wall's `points`, a
+  room's `uses`) with `E_JSON_SCHEMA`, and stop that list there. They used to throw a `TypeError`. A
+  hole in `arcs` still reads as a straight edge, and lists that are output only are still not read. `openPlan3dToArch` does the same with `E_IMPORT_FORMAT` for
+  `stories` and `sections`.
+- **Behaviour change.** Furniture sized in metres now gives a warning in the cases below.
+  `furniture sofa … size 1.8x0.9` draws a sofa under 2 mm long, and now raises
+  `W_LENGTH_IN_METRES`, as a room size and a wall thickness already did. It fires when both
+  sides are under 10 mm, or when one such side is not a whole number (`size 1800x0.9`). When both
+  sides are written numbers, the hint gives the clause in millimetres (`size 1800x900`). A side
+  with its unit (`size 600x6.4mm`) is never taken for metres. One small whole number beside a long
+  side stays quiet, so a 5 mm pane (`size 1200x5`) passes and so does a slip such as `size 1600x2`.
+  The drawing does not change, but a plan with the warning now fails `validate --strict`. For room
+  sizes and wall thicknesses too, the hint is now left out where its clause would be reported again.
 - **Behaviour change.** `lint` and design brief checks now use measured floor
   areas for rectangles, polygons, curved rooms and rooms found from walls.
   A room or total that rounds to a minimum or maximum can still miss it.
@@ -36,6 +71,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and polygonal traces. Privacy hints use this test when looking for a shared wall.
   Intent feedback now leaves open the possibility of a door where point contact was
   not measured.
+- **Behaviour change.** `describe()` now lists a round room and a polygon that follows its curve as
+  adjacent when they stay within the adjacency tolerance, not only when the polygon's corners lie on
+  the curve. A 48-sided room of radius 2100 around a circle of radius 2000 is one example. A short
+  run of facets that leads smoothly into more short edges may need corners written more exactly than
+  whole millimetres. Following a curve now counts towards the step budget of `describe()`. Two
+  circles, one just inside the other, no longer stop being adjacent at the exact distance where they
+  touch. Existing plans can gain entries in `rooms[].adjacent`. Rooms that meet only at a point are
+  still not adjacent.
 - **Behaviour change.** `W_STAIR_NO_VOID` now warns when a floor covers an escalator without an
   opening across the run. Existing plans can gain a warning and fail `lint --strict`. On a storey
   the escalator passes, if the heights of the storeys it climbs are written, the check reads only the
@@ -51,6 +94,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   but lies wholly past the end of a straight wall where another wall meets it. A distant
   opening can receive this warning in addition to the compiler's `W_*_OFF_WALL` warning.
   Compilation is unchanged.
+- Behaviour change: `lint` reports more openings that a wall stands in or that miss their wall, so a plan can gain warnings. `W_OPENING_AT_JUNCTION` counts a wall that reaches a straight host by its square end only, and a curved wall that crosses the host part-way along itself, the same as one drawn with a vertex at the crossing. `W_OPENING_PAST_WALL_END` reports an opening beyond an arc's end where another wall meets it, one wholly beyond its wall's own corner, and says when the wall stops at an `open between` boundary instead of naming another wall. Every plan compiles as before.
+- Automatic off-wall fixes no longer put an opening across such a wall. Where a column stands in front of the doorway, within the reach of a hinged or folded leaf or of a garage door's panel as drawn without `lift`, the fix needs review instead of applying by itself. The same holds for the fix of a position past the wall's end (`E_ATTACH_POS_RANGE`), which also needs review where another wall meets the host between its ends, since the place then chooses which room the opening is in. That fix reads the whole straight run at the wall's end, past a vertex on it.
 - In the repository only: When the release workflow fails, `release:ship` no longer reports its own
   cancellation of the store wait as a second error. It cleans up failed OpenAI ZIP downloads and
   replaces the ZIP in `--out` only after a successful download.
@@ -183,6 +228,105 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   1 mm" instead of "0 mm". The length it gives for extending the wall is rounded up to a whole
   millimetre, or to the plan's grid, and is measured from the end as written. For an opening placed
   with `on <wall> at`, the hint also says when its position has to change with the wall.
+- **Behaviour change.** A lock (`impact --lock`, `impact(…, { lock })` and the MCP `impact` and `edit`
+  tools) now reports an element that stays in place but is placed by another rule. Examples are a door
+  changed from `at center` to `at 2000 from start`, or a room changed from `at (4000,0)` to `right-of a`.
+  It also reports one whose placement reads a name that is defined another way (`let HALF = 2000` →
+  `W / 2`). Such a check used to pass and now exits with status 2. `impact` and `diff` list both
+  as `changed`: the row quotes the two clauses, or names what is defined another way. `diffPlans()` lists
+  only an element whose own clause was rewritten. Its `rooms` can now carry
+  `change: "changed"`, with `placementBefore` and `placementAfter`. Spaces, comments, arithmetic on written numbers,
+  `50%` for `center`, written-out defaults and renaming a top-level `let` are not changes. Renaming a
+  component's parameter or a `for` variable is reported.
+- `impact` and `diff` now list an edited `axes` position and a zone whose label or `fill` changed, or that was
+  added or removed. They used to say that nothing changed. The rows have kind `axis` or `zone` and no `id`.
+- **Behaviour change.** A second `title { … }` block now keeps the earlier block's fields that it does
+  not write, as the documentation said. Before, it dropped them all. A plan with two blocks can gain
+  rows in its title block, in every export and in Plan JSON. `W_SETTING_REPEATED` names the fields
+  that still apply and the fields overridden. A third statement of any setting now names every clause
+  still in force, also one only the first wrote.
+- **Behaviour change.** `style furniture { fill: … }` under `theme rendered` now also drops the pale
+  wash of a `timber`, `carpeting` or `stone` floor, as the documentation said and as
+  `theme rendered { furniture: … }` did. The furniture swatches of a `legend` are now drawn with the
+  plan's `style furniture` block, fill and stroke, under every theme, as the pieces are. Before, they
+  kept the theme's own colours.
+- **Behaviour change.** In a plan with `terrain`, a lining on the outside wall now reports its ground
+  figures in `describe --json` when the room is drawn to the wall's centreline. Before, it reported
+  `ground_omitted: "interior"`. A lining on a partition between rooms stays `interior`, also when the
+  partition is two walls that touch. Where the two walls stand apart round an open cavity, its lining
+  can now report ground figures, as the two walls already did.
+- Hints that did not help when followed: a `strip` beside or inside `level` blocks no longer gets
+  sent from `E_LEVEL_MIX` to `E_STRIP_NEST` and back. Both now say to place each room.
+  `E_ROOF_CEILING` no longer suggests a `flat` for two linings that never meet.
+  `W_SEAT_DRAWN_TWICE` suggests a `table` in place of a `bar_counter`, not a `counter`, which
+  needs a wall and clear floor in front. `E_LEVEL_MIX` lists `datum level` among the settings
+  that stay beside the levels.
+- An error about a name that is not in the plan now gives the nearest one that
+  is: a wall, room, stair or other element named by an opening, furniture, a
+  curve dimension, a roof, `walls from rooms`, `facing` or a stair landing, and
+  the room in a door's `swing into`. When one name alone is nearest,
+  `arch fix --unsafe` can write it. Names equally near are all listed (at most
+  three), in name order. A dotted name is looked up in its own instance only.
+  Nothing is suggested when no name is near. The opening a distance is measured
+  from, `keep stacked`, `arch lock` and the room refactorings give the hint too.
+  An unknown `theme` or `style` key names one nearest key. No plan compiles
+  differently.
+- Plan JSON keeps a `to jamb` measure on a wall with a written `id`, unless the id is over 80
+  characters or could also name another wall or a room edge, or the wall is `status demolish`.
+  Those openings still export their resolved point alone. `door on p at 900 from start
+  to jamb width 900` used to export only its resolved point, so changing `width` after a round trip
+  moved the measured jamb. The opening's row now adds
+  `"on": { "wall": "p", "at": "900 from start to jamb" }` beside the same `x`, `y` and `wall`. This
+  includes measures from another opening and openings inside a placed component. The version is
+  still 1, and rows for other positions are unchanged. When you read such a document back, `on` sets
+  the position. To move the opening, edit `on.at`, or remove `on` and edit `x` and `y`. A row with
+  such an `on`, both `x` and `y` and its wall's category no longer gets `W_JSON_IGNORED_FIELD` for
+  them, so a changed `x` or `y` there has no effect and no warning. Version
+  1.88.0 reads the same position, but warns that it does not use `x`, `y` and `wall`. It refuses a
+  measure from another opening, which it does not know in `relation` either. The export no
+  longer lists such an opening under `opening host`, because it comes back on its wall.
+- In a placed component, Plan JSON keeps a room relation measured from an opening on a wall that
+  `walls from rooms` derives there. It used to write the resolved point instead.
+- Other long texts are now cut between whole letters and emoji too: an unknown `context --for` or
+  MCP `reference` topic, the two values or drawn texts in a refactoring refusal, words, import paths
+  and long source lines in CLI messages, and the profile name a hosted `/check` refusal quotes.
+  Backspace in the playground's example gallery removes one whole letter or emoji from its filter.
+- **Behaviour change.** Text in the sheet tables no longer covers the value beside it or leaves the
+  frame. Surface, zone and opening cells are cut with `...` at the width their letters draw, so an
+  outdoor surface named with 15 capital `W` is cut before KIND. A room name can still run into the empty
+  half of the AREA column, and is cut there. Notes in wide letters wrap sooner, and ten notes or more
+  keep their numbers inside the frame. The opening schedule's WIDTH column widens for a figure such
+  as `1001.05`, the legend widens for a long `floor` word or zone name, and
+  NOTES widens for a long caption. A zone name past 40 characters is cut in the legend.
+  A width that rounds to `0` prints `<0.01`.
+- **Behaviour change.** The scale bar and the title block are drawn whole and apart. At `scale 1:1`
+  the 500 mm bar ran off the sheet; it is now as short as 0.02 m. Where the two overlapped, on a
+  narrow or tall drawing, they stand at the sheet's margins, or side by side on a wider page when
+  the plan has no `paper`. `--combine-levels` can then choose fewer columns for a very tall plan.
+- **Behaviour change.** `W_TITLE_OVERFLOW` also reports a storey name from `level` that draws wider
+  than its row, a value in wide letters that leaves the title block's frame, the `not_to_scale` words,
+  and on every storey a LEVEL caption from `sheet text` that meets the storey's name.
+- A north arrow pointing sideways no longer runs through its own word from `sheet text`, and the
+  arrow and its word from `sheet text` stay on the page at every bearing.
+- The editor, rename and the dependency report hold what a plugin hands back to one check. A plugin
+  whose statement lacks its fields, whose `reads` carries a span that cannot be read, or whose
+  `resolve` throws no longer makes hover, completion, go to definition, signature help, a refactor
+  action or a rename throw. A name written in such a statement is not renamed. `impact()` reports a
+  plugin value that throws when it is compared as not compared, and accepts an element whose id is
+  not a string. A rename is refused when the plugin cannot resolve the renamed plan.
+- **Behaviour change.** A plugin whose `parse` throws, reads nothing of the source, or returns
+  something that is not a statement, is now the error `E_PARSE` ("Invalid plugin statement") at that
+  statement. `compile()`, `describe()` and the editor used to throw, or did not return when it read
+  nothing. So is a statement of a built-in kind without the fields of that kind, or of a kind
+  nobody registered, when the plan cannot be resolved with it: `compile()`, `describe()`, `lint()`
+  and `impact()` used to throw. The hint names a missing field of the statement, or quotes what the
+  plugin threw. For a value inside a field that is missing or cannot be read it may name the
+  statement alone.
+- The report of `transform --scale` gives the move of every piece of furniture with no `id=`. It used to
+  list many of them as removed and added.
+- **Behaviour change.** `W_TITLE_OVERFLOW` also reports a storey name from `level`, a value in wide
+  letters that leaves the title block's frame, the `not_to_scale` words, and on every storey a LEVEL
+  caption from `sheet text` that meets the storey's name.
 
 ### Added
 
@@ -239,6 +383,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The missing-window hint for a living room, dining room or kitchen can now name
   the thin exterior wall of a deep bay that opens into the room. A partition
   across the mouth rules out that bay even when its ends are close to the room.
+- The editor example `tools/editor-host` can widen a room whose width is an expression (card AF105).
+  When `edit` answers `expression`, `parameter-edit.mjs` changes the one number the host allows, lists
+  everything that moved and checks the draft against the host's own record. It stops when the number
+  reaches anything the host did not list, a room that only gains or loses net area included. The
+  examples for a shared set, a door type and one door's width name such rooms too, and
+  so does the receipt in `packages/web-component/examples/streamdown`. The example is not part of the
+  npm package.
+- In the repository only: [tools/quantity-review](tools/quantity-review/README.md) also lists the walls
+  to check again when the plan did not change, by height, remodel status and category. A renamed or
+  split wall is offered as a candidate to confirm, never matched on its own.
+- With a straight partition inside a circular exterior wall, automatic overall dimensions
+  reach the outer faces even with an inner courtyard or two matching semicircular walls.
+  A room inside a curved end no longer cuts the overall span short when another room
+  is rectangular. If the split arcs leave an end uncertain, that overall span is omitted.
+- **Behaviour change.** At a fully open `open between` boundary, `dim clear` and `dim faces`
+  keep the written endpoint and report `W_DIM_NO_WALL` when only a neighbouring wall end
+  is in reach. Even a point in line with that neighbour's face can now warn. For example,
+  `dim clear (0,2950)->(2940,2950)` still reads 2840 mm with a left face at 100 mm,
+  but warns if the partition at 3000 mm starts at y = 3000 mm beyond the open run.
+- At a change of thickness between two measured walls, a sloping wall paired
+  with the thicker end now keeps its mitre without leaving a notch in the
+  shared face. A return from (5000.2,360) to (6000,3000) beside the step
+  at (5000,0) still leaves a gap without a warning. Its end is 0.2 mm
+  away from the thicker axis endpoint and does not pair.
+  A partition opened over its whole span with `open between` no longer
+  extends either wall past the measured step.
+- `W_WALL_FACE_OVERRUN` now reports a thick end projecting past a crossing wall
+  even when a thinner wall continues in line. The hint identifies the two
+  measured endpoints to move together and leaves the crossing wall in place.
+  For a sloping end on a grid, it gives a point on that grid.
+
+### Changed
+
+- The playground downloads less code before it first draws. What draws schedules, legends, notes and outdoor
+  areas, measures `keep` rules and checks suggested edits loads before the first drawing only for a plan that
+  needs it or comes from a link or a draft, and otherwise just after it. Every drawing and message is the same as
+  before. If a plan needs that code and it does not load, the page says so and does not draw the plan without it.
+  The next drawing asks for it again; some browsers, Safari among them, may need a reload first.
 
 ## [1.88.0] - 2027-01-01
 

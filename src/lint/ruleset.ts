@@ -13,6 +13,7 @@ import { FIXTURE_WALL_TOL_MM } from "../fixture-orientation.js";
 import { HOB_LANDING_MM } from "../fixtures-catalog.js";
 import { MODEL_RANGE_MM } from "../num-format.js";
 import { JUNCTION_NIB_DEFAULTS, MIN_DOOR_WIDTH_MM, POCKET_RUN_DEFAULTS } from "../opening-junctions.js";
+import { DOORWAY_LANDING_MM } from "../wall-bodies.js";
 
 /** Tunable thresholds for the lint rules. All distances in mm, areas in m². */
 export interface LintRuleset {
@@ -538,7 +539,7 @@ export const DEFAULT_RULESET: LintRuleset = {
   maxUnenclosedMm: 300,
   swingClearanceMm: 0,
   fixtureWallTolMm: FIXTURE_WALL_TOL_MM,
-  doorwayLandingMm: 300,
+  doorwayLandingMm: DOORWAY_LANDING_MM,
   minClearAreaM2: 1.0,
   minPathClearWidthMm: 700,
   maxDetourRatio: 3.0,

@@ -29,6 +29,7 @@
  * after it ran: `result`, the tool, its outcome and the catalogued codes of its diagnostics (card
  * FW1). There is no other telemetry and no cookie.
  */
+import { clusterCut } from "../../../src/text-cuts.js";
 import { dxfFileName } from "./dxf-file-name.js";
 import {
   compile,
@@ -853,7 +854,7 @@ export function checkRequest(
       body: {
         ok: false,
         // The name is echoed cut to 64 characters: it is the caller's text.
-        error: `unknown lint profile ${JSON.stringify(profile.slice(0, 64))} (available: ${LINT_PROFILE_NAMES.join(", ")})`,
+        error: `unknown lint profile ${JSON.stringify(profile.slice(0, clusterCut(profile, 64)))} (available: ${LINT_PROFILE_NAMES.join(", ")})`,
       },
     };
   if (strict !== undefined && typeof strict !== "boolean")

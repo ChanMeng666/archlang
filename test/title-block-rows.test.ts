@@ -199,9 +199,27 @@ suite("a long value cannot overlap its caption", () => {
 });
 
 suite("what the block does not accept keeps its place", () => {
-  it("an authored value W_TITLE_OVERFLOW reports is drawn as before, over its caption, as the warning says", () => {
+  it("an authored value too wide for the frame, but not past the row's 25 characters, is stacked, as the warning says", () => {
     const v = `${longestAccepted("W")}W`;
     expect(titleValueFits(v)).toBe(false);
+    const tb = blockFor({ project: v });
+    expect(tb.rows[0]!.stacked).toBe(true);
+    const { caption, value } = rowTexts(tb, 0);
+    expect(meet(caption, value)).toBe(false);
+    expect(value.x0).toBeLessThan(tb.x0);
+    const d = lint(`plan "A" { title { project "${v}" } room id=r at (0,0) size 4000x3000 }`).find(
+      (x) => x.code === "W_TITLE_OVERFLOW",
+    );
+    expect(d!.message).toContain("it runs out of the block's frame.");
+  });
+
+  it("an authored value past the row's 25 characters is drawn as before, over its caption, as the warning says", () => {
+    const v = "W".repeat(26);
+    expect(titleValueFits(v)).toBe(false);
+    const d = lint(`plan "A" { title { project "${v}" } room id=r at (0,0) size 4000x3000 }`).find(
+      (x) => x.code === "W_TITLE_OVERFLOW",
+    );
+    expect(d!.message).toContain("it prints over the PROJECT caption");
     const tb = blockFor({ project: v });
     expect(tb.rows[0]!.stacked).toBeUndefined();
     const { caption, value } = rowTexts(tb, 0);

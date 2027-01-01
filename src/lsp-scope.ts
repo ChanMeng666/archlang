@@ -95,12 +95,13 @@ export function* errorTokens(tokens: Token[], span: Span): Generator<number> {
   for (let i = tokenFrom(tokens, span.start); i < tokens.length && tokens[i]!.start < span.end; i++) yield i;
 }
 
-/** Every binding and every name read in `plan`; `exprsOf` gives a statement's expressions, and
+/** Every binding and every name read in `plan`; `exprsOf` gives a statement's expressions (`null`:
+ *  a plugin's that failed its check, which is not read), and
  *  `isBuiltin` says whether a name nothing binds is a built-in's. */
 export function resolveNames(
   plan: PlanNode,
   tokens: Token[],
-  exprsOf: (s: Statement) => readonly Expr[],
+  exprsOf: (s: Statement) => readonly Expr[] | null,
   isBuiltin: (name: string) => boolean,
   cursor?: Span,
 ): Names {
@@ -206,6 +207,8 @@ export function resolveNames(
   const block = (up: Block, vars: Block["vars"] = new Map()): Block => ({ vars, up });
   const walk = (body: Statement[], from: Block, scope?: Span, storey = false): void => {
     for (const s of body) {
+      const exprs = exprsOf(s);
+      if (!exprs) continue;
       // Recovery leaves no setting expression or header to visit later. A zone shares the
       // plan's scope but its errors are still inside a block, so check the statement list.
       if (s.kind === "error" && body === plan.body && s.span && atCursor(s.span, true)) {
@@ -262,7 +265,7 @@ export function resolveNames(
           if (t.type === "ident" && components.has(t.value)) calls.possible.add(t.value);
         }
       }
-      for (const e of exprsOf(s)) expr(e, from);
+      for (const e of exprs) expr(e, from);
       if (s.kind === "zone") walk(s.body, from, scope, storey);
       else if (s.kind === "while") walk(s.body, block(from), blockBodySpan(s.body) ?? s.span);
       else if (s.kind === "for") {
@@ -299,7 +302,7 @@ export function resolveNames(
     enter(l.heightSpan);
     enter(l.slabSpan);
     enter(l.clearSpan);
-    for (const e of exprsOf(l)) expr(e, storey);
+    for (const e of exprsOf(l) ?? []) expr(e, storey);
   }
   for (const [name, start, from] of early.splice(0)) read(name, start, from, true);
   late = true;

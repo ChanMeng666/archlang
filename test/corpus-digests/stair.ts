@@ -358,7 +358,8 @@ export const STAIR = digestTable("STAIR", [
 
   // RM9.737 C1 removes 48 partition spans sampled from a circular room with no written corners.
   // Previous digest 4df881b97667921f10ebabdc0ef5a593c8f5fbc8724a8fba1bd396d9554b8d05
-  ["ba4056a1baf69018ee57c1f2634dbce21b717abba9abf4c760c7739c1b9f55aa", "inline:curve-call-outs"],
+  // RM9.776: the overall span now reaches the outer arc face, 7661.77 mm (was ba4056a1).
+  ["ecacae31e64f4bb870e0eba049b2283ccb470d1989d83d1eadfff8da8e12b2a7", "inline:curve-call-outs"],
 
   // net room stamps and basis note (was ffcbcbe4); H10: +15 ring scan, +8 overlap; `centreline_at`, see test/byte-identity-baseline.ts
   // RM9.718 (was 33a2c219). W_HABITABLE_NO_WINDOW hint only.

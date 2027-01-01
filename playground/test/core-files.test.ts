@@ -57,10 +57,19 @@ describe("the embed page's own modules (RM9.598)", () => {
     const embed = reachSrc("embed.ts");
     const page = new Set([...reachSrc("main.ts"), ...reachSrc("actions.ts")]);
     for (const f of ["share.ts", "stage-size.js", "error-status.ts"]) expect(embed, f).toContain(f);
-    for (const f of ["share-write.ts", "stage-frame.js", "notice-core.ts", "keep-measures-core.ts", "llm-prompt.ts"]) {
+    for (const f of ["share-write.ts", "stage-frame.js", "notice-core.ts", "drawing-tools.ts", "llm-prompt.ts"]) {
       expect(page, `${f}: the page reads it, so the name is not stale`).toContain(f);
       expect(embed.has(f), `embed.ts statically reaches ${f}`).toBe(false);
     }
+  });
+
+  it("neither page reaches the keeps' measures statically, nor the gallery the compiler (RM9.926)", () => {
+    for (const entry of ["embed.ts", "main.ts", "actions.ts", "compile-worker.ts", "examples.ts"])
+      expect(reachSrc(entry).has("keep-measures-core.ts"), `${entry} statically reaches the measures`).toBe(false);
+    // The gallery shows before the compiler is in, and tools-page.ts rides with it.
+    const gallery = reachSrc("examples.ts");
+    expect(gallery).toContain("tools-page.ts");
+    expect(gallery.has("compiler.ts"), "examples.ts statically reaches the compiler").toBe(false);
   });
 });
 
@@ -457,7 +466,8 @@ describe("coreFiles (vite.config.js's compiler chunk)", () => {
     const text = (f: string) => readFileSync(join(SRC, f), "utf8");
     const door = reexported(text("lint-core.ts"));
     expect(door).toEqual(["lint"]);
-    expect(reexported(readFileSync(join(REPO, "src/lint-path.ts"), "utf8"))).toEqual(door);
+    // And what checks an edit's place, which the door publishes under a key of its own (card RM9.704).
+    expect(reexported(readFileSync(join(REPO, "src/lint-path.ts"), "utf8"))).toEqual([...door, "WALL_ADVICE"]);
     const firstUse = new Set(reexported(readFileSync(join(REPO, "src/first-use-path.ts"), "utf8")));
     expect(door.filter((n) => firstUse.has(n))).toEqual([]);
     expect(text("lint-core.ts")).toMatch(/^export const LINT_URL = import\.meta\.url;$/m);
@@ -481,6 +491,12 @@ describe("coreFiles (vite.config.js's compiler chunk)", () => {
     expect(key("lint-core.ts")).toBeTruthy();
     expect(key("compile-worker.ts")).toBe(key("lint-core.ts"));
     expect(text("lint-core.ts")).toMatch(/^\(globalThis as Record<string, unknown>\)\[LINT_KEY\] = lint;$/m);
+    const adviceKey = (f: string) => /^(?:export )?const ADVICE_KEY = "([\w$]+)";$/m.exec(text(f))?.[1];
+    expect(adviceKey("lint-core.ts")).toBeTruthy();
+    expect(adviceKey("compile-worker.ts")).toBe(adviceKey("lint-core.ts"));
+    expect(text("lint-core.ts")).toMatch(/^\(globalThis as Record<string, unknown>\)\[ADVICE_KEY\] = WALL_ADVICE;$/m);
+    const takesAdvice = files.filter((f) => /^(?:import|export)[^;]*from "archlang\/lint-path";$/m.test(text(f)));
+    expect(takesAdvice).toEqual(["lint-core.ts"]);
     const takesLint = files.filter((f) =>
       [...text(f).matchAll(/^(?:import|export)\s*\{([^}]*)\}\s*from\s*"archlang";$/gm)].some((m) =>
         m[1]!.split(",").some((n) => n.trim() === "lint"),

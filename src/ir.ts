@@ -465,7 +465,7 @@ export const siteExtras = (
 
 /** A preview can lack measures or position advice. Neither result can answer an editor. */
 const servicesKey = (keeps: KeepMeasures | undefined, move: PositionAdvice["attachPosFix"]) =>
-  (keeps ? "" : "|k0") + (move ? "" : "|no-edits");
+  (keeps ? "" : "|k0") + (move?.key ?? "|no-edits");
 
 /**
  * Resolve a plan, honouring `level` blocks: one {@link ResolvedPlan} per storey.
@@ -674,7 +674,10 @@ export function resolveLevelsImpl(
   keepMeasures?: KeepMeasures,
   pluginChecks?: PluginChecks,
 ): PlanResolution {
-  const stampOf = (b: LevelNode): LevelStamp => ({ level: b.level, ...(b.name !== undefined ? { name: b.name } : {}) });
+  const stampOf = (b: LevelNode): LevelStamp => ({
+    level: b.level,
+    ...(b.name !== undefined ? { name: b.name, span: b.span } : {}),
+  });
   const shared: Diagnostic[] = [];
   const { stacked: rootStacked, spans: rootKeepSpans } = rootKeepsOf(ast, blocks.length, shared);
 
@@ -1370,7 +1373,7 @@ function unresolvedPlan(ast: PlanNode, extras: ResolveExtras): ResolvedPlan {
     north: ast.north,
     autoDims: ast.autoDims,
     ...(extras.level ? { level: extras.level.level } : {}),
-    ...(extras.level?.name !== undefined ? { levelName: extras.level.name } : {}),
+    ...(extras.level?.name !== undefined ? { levelName: extras.level.name, _levelSpan: extras.level.span } : {}),
     title: ast.title,
     accTitle: ast.accTitle,
     accDescr: ast.accDescr,
@@ -1529,6 +1532,9 @@ function resolveBody(
       : d;
     diagSink.push(out);
     if (activeEntry) ownerOf.set(out, activeEntry);
+    // The did-you-mean of a name that names nothing.
+    // Not through `ctx.walls`: that read counts as the statement's own, and would drop its report.
+    extras.keepMeasures?.near?.()?.report(d, out, e?.node, () => [ctx, wallsNow, groups]);
     return out;
   };
   /** The root cause (AF3 or a malformed plugin result) stays when its element and
@@ -1912,6 +1918,7 @@ function resolveBody(
     delete ctx.datums;
     if (refusals.length > 0) refusals = [];
     openingFixes = [];
+    ctx.entries = grp.entries;
     // The group's OWN elements resolved so far, in source order (never a descendant's).
     ctx.group = () => {
       chargeSteps(grp.entries.length + 1);
@@ -2881,6 +2888,7 @@ function resolveBody(
   );
   stepSite(siteBeforeOverlaps?.span, siteBeforeOverlaps?.file, siteBeforeOverlaps?.frame);
   checkFurnitureRooms(resolvedElements, diagnostics, refusedIds);
+  extras.keepMeasures?.near?.()?.rooms(diagnostics, resolvedElements, entries);
 
   // 5. Positioning axes (定位轴线): evaluated before the root group resolved (step 3(ii)),
   //    because they are part of its datum table; what they raised is reported HERE, after
@@ -3031,7 +3039,7 @@ function resolveBody(
     ...(fills ? { _zoneFills: fills } : {}),
     // Page identity for a multi-storey plan (absent otherwise → byte-identical IR).
     ...(extras.level ? { level: extras.level.level } : {}),
-    ...(extras.level?.name !== undefined ? { levelName: extras.level.name } : {}),
+    ...(extras.level?.name !== undefined ? { levelName: extras.level.name, _levelSpan: extras.level.span } : {}),
     title: ast.title,
     accTitle: ast.accTitle,
     accDescr: ast.accDescr,

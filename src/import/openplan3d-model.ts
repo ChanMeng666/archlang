@@ -550,6 +550,13 @@ export function readWebProject(
         endHeight,
         ...(c ? { curvePoint: { x: c.x, y: c.y } } : {}),
       });
+      if (
+        w.height !== undefined &&
+        finite(w.startHeight) &&
+        finite(w.endHeight) &&
+        legacy !== Math.max(startHeight, endHeight)
+      )
+        ledger.field("floors[].walls[].height", "the wall's two end heights stand in its place, in OpenPlan3D too");
       leftover(
         ledger,
         w,
@@ -741,10 +748,14 @@ export function readWebProject(
         const keys = Object.keys(det);
         chargeSteps(keys.length);
         for (const k of keys) {
-          if (k === "roomType") continue;
+          if (k === "roomType" && use !== undefined) continue;
           ledger.field(
             `floors[].rooms[].details.${k}`,
-            k === "ceilingHeight" ? "a room's ceiling height is metadata, not a wall height" : DETAILS,
+            k === "roomType"
+              ? "a room type that is not text"
+              : k === "ceilingHeight"
+                ? "a room's ceiling height is metadata, not a wall height"
+                : DETAILS,
           );
         }
       }
@@ -1006,15 +1017,16 @@ export function readHandoff(
     });
   }
   const storyNames = new Map<number, string>();
-  list("stories").forEach((s, i) => {
+  // `entries`, not `forEach`: a hole in a sparse array is refused like any other non-object.
+  for (const [i, s] of list("stories").entries()) {
     if (!isRecord(s) || !Number.isSafeInteger(s.index) || typeof s.name !== "string") {
       fail(`stories[${i}]`, "needs an integer index and a name");
-      return;
+      continue;
     }
     if (storyNames.has(s.index as number)) fail(`stories[${i}]`, "has a duplicate floor index");
     storyNames.set(s.index as number, s.name);
-  });
-  list("sections").forEach((s, i) => {
+  }
+  for (const [i, s] of list("sections").entries()) {
     const p = `sections[${i}]`;
     if (
       !isRecord(s) ||
@@ -1024,12 +1036,12 @@ export function readHandoff(
       typeof s.label !== "string"
     ) {
       fail(p, "needs a finite centre and room label");
-      return;
+      continue;
     }
     if (s.story !== undefined && !Number.isSafeInteger(s.story)) fail(`${p}.story`, "must be an integer");
     for (const f of ["displayName", "color"])
       if (s[f] !== undefined && typeof s[f] !== "string") fail(`${p}.${f}`, "must be text");
-  });
+  }
   const opts = data.openplanImportOptions;
   if (
     opts !== undefined &&
