@@ -187,6 +187,16 @@ describe("generated doors blocks", () => {
     for (const file of ["package.json", "packages/mcp/package.json", "gemini-extension.json"])
       expect(JSON.parse(read(file)).description, file).toBe(doors.canonicalLine);
   });
+
+  it("is what a search result and a shared link say about the home page and the playground", () => {
+    const home = /const PAGE_META = \[\s*\[\s*"\/",\s*"[^"]*",\s*"([^"]*)"/.exec(
+      read("docs-site/.vitepress/config.ts"),
+    );
+    expect(home?.[1]).toBe(doors.canonicalLine);
+    const page = read("playground/index.html");
+    for (const key of ['name="description"', 'property="og:description"', 'name="twitter:description"'])
+      expect(page.split(key)[1]?.match(/content="([^"]*)"/)?.[1], key).toBe(doors.canonicalLine);
+  });
 });
 
 describe("the sites and the root README carry the doors.json values", () => {

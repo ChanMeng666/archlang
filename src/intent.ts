@@ -226,11 +226,7 @@ export interface RoomDimensionIntent {
  *  than one, the room is not a rectangle, the plan did not resolve, or the plan has no gross
  *  internal area (`describe().totals.gross_internal_area_omitted`). */
 export type IntentUnmeasuredReason =
-  | "room-not-found"
-  | "room-ambiguous"
-  | "room-not-rectangular"
-  | "plan-unresolved"
-  | GrossAreaReason;
+  "room-not-found" | "room-ambiguous" | "room-not-rectangular" | "plan-unresolved" | GrossAreaReason;
 
 /** What a brief-bound measure read off the plan ({@link AssertionResult.measure}). */
 export interface IntentMeasureReading {

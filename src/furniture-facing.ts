@@ -72,9 +72,7 @@ export function frontRayHit(rect: BBox, turn: number, target: BBox): number | nu
 
 /** What `facing` derives: one turn, or the reason there is none. */
 export type FacingResult =
-  | { kind: "turn"; turn: Turn; distance: number }
-  | { kind: "miss" }
-  | { kind: "tie"; turns: Turn[] };
+  { kind: "turn"; turn: Turn; distance: number } | { kind: "miss" } | { kind: "tie"; turns: Turn[] };
 
 /** The quarter-turn whose front ray enters `target` nearest; a miss or a tie is refused. */
 export function facingTurn(rect: BBox, target: BBox): FacingResult {

@@ -37,7 +37,7 @@ opening a plan in the editor: the name of the bundled example, such as `first-ro
 word `share` for a plan from a link (a link whose plan is exactly a bundled example counts as that
 example's name). The other is the first time a change you typed in the source compiles without
 errors, with only where that source came from: `example`, `share`, or `blank` for anything else,
-such as a saved draft or a plan a knob, Format or a fix had already changed before you typed. They
+such as a saved draft or a plan a slider, Format or a fix had already changed before you typed. They
 carry no link, link token or id, and nothing is stored in your browser for them, so two visits
 cannot be joined into one person.
 

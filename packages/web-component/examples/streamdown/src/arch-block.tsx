@@ -32,10 +32,7 @@ function loadElement(): Promise<unknown> {
 }
 
 type Status =
-  | { kind: "drawing" }
-  | { kind: "ok" }
-  | { kind: "error"; problems: string[] }
-  | { kind: "load-failed"; why: string };
+  { kind: "drawing" } | { kind: "ok" } | { kind: "error"; problems: string[] } | { kind: "load-failed"; why: string };
 
 /** The block's own notice, e.g. "Source copied" or a fallback hint. */
 function useNotice(): [string, (text: string, ms?: number) => void] {
