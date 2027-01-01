@@ -30,6 +30,7 @@ const indoor: SheetRenderers = {
   annotateSvg: unavailable,
   accessibleSvg: unavailable,
   openingTagNodes: unavailable,
+  settleAnnotations: unavailable,
   openingRows: unavailable,
   sceneLegend: unavailable,
 };

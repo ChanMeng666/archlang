@@ -158,7 +158,7 @@ export function dimTextPrim(
       : translated(dm.calloutFrom ? p1 : p2, dir, dm.calloutFrom ? -push : push);
   return {
     t: "text",
-    at: tp,
+    at: dm.textAt ?? tp,
     value: label,
     size: sizes.dimFont,
     anchor: "middle",

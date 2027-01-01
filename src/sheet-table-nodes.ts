@@ -18,6 +18,7 @@ import {
 import { routeSegmentNodes, swatchArrow } from "./elements/route.js";
 import { groundTintUnder } from "./elements/outdoor.js";
 import { floorWash } from "./elements/room.js";
+import { settleAnnotations } from "./annotation-settle.js";
 import { chargeDraw } from "./draw-meter.js";
 import {
   openingTagFrames,
@@ -836,4 +837,11 @@ export function sceneLegend(
 }
 
 /** Scene construction, also for readers that never serialize SVG. */
-export const SCENE_RENDERERS = { sceneLegend, openingRows, openingTagNodes, sheetTableNodes, annotateScene };
+export const SCENE_RENDERERS = {
+  sceneLegend,
+  openingRows,
+  openingTagNodes,
+  settleAnnotations,
+  sheetTableNodes,
+  annotateScene,
+};
