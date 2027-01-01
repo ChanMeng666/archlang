@@ -162,28 +162,51 @@ describe("the north arrow's word (F12)", () => {
     }
   });
 
-  it("stays on the page", () => {
-    for (const north of ["right", "left", "up", "down", "45"])
+  const BEARINGS = { right: 90, left: 270, up: 0, down: 180, "15": 15, "30": 30, "45": 45, "135": 135, "330": 330 };
+  const arrowOf = (scene: Scene) =>
+    scene.chrome!.north ?? {
+      cx: scene.bounds.maxX - scene.sizes.refDim * 0.045,
+      cy: scene.bounds.minY - scene.sizes.margin * 0.55,
+      r: scene.sizes.refDim * 0.045,
+      fs: scene.sizes.refDim * 0.026,
+    };
+
+  it("stays on the page, and off the drawing", () => {
+    for (const [north, bearing] of Object.entries(BEARINGS))
       for (const [paper, size] of [
         ["", "4000x3000"],
         ["", "100x10000"],
         ["paper A4 scale 1:100", "4000x3000"],
         ["paper A4 scale 1:100", "26700x3000"],
-      ] as const) {
-        const { scene } = compiled(
-          `plan "A" { ${paper}\n sheet text { north "WWWWWW" }\n north ${north}\n ${room("Room", size)} }`,
-        );
-        const { cx, cy, r, fs } = scene.chrome!.north ?? {
-          cx: scene.bounds.maxX - scene.sizes.refDim * 0.045,
-          cy: scene.bounds.minY - scene.sizes.margin * 0.55,
-          r: scene.sizes.refDim * 0.045,
-          fs: scene.sizes.refDim * 0.026,
-        };
-        const bearing = { right: 90, left: 270, up: 0, down: 180, "45": 45 }[north]!;
-        const ink = northArrowInk(cx, cy, r, fs, bearing, "WWWWWW");
-        const p = pageOf(scene);
-        expect(ink.x, `${north} ${size}`).toBeGreaterThanOrEqual(p.x - 1e-6 * p.w);
-        expect(ink.x + ink.w, `${north} ${size}`).toBeLessThanOrEqual(p.x + p.w * (1 + 1e-6));
-      }
+        ["paper A4 scale 1:100", "4000x18000"],
+      ] as const)
+        for (const [word, rise] of [
+          ["WWWWWW", 0.37],
+          ["Norden", 0.37],
+          ["正北方向", 0.5],
+        ] as const) {
+          const { scene } = compiled(
+            `plan "A" { ${paper}\n sheet text { north "${word}" }\n north ${north}\n ${room("Room", size)} }`,
+          );
+          const { cx, cy, r, fs } = arrowOf(scene);
+          const ink = northArrowInk(cx, cy, r, fs, bearing, word);
+          const p = pageOf(scene);
+          const at = `${word} ${north} ${size}`;
+          const eps = 1e-6 * scene.sizes.refDim;
+          expect(ink.x, at).toBeGreaterThanOrEqual(p.x - eps);
+          expect(ink.x + ink.w, at).toBeLessThanOrEqual(p.x + p.w + eps);
+          // The letters' tops, not the box of their line, which a plain N's passes too.
+          expect(northWordAt(cx, cy, r, fs, bearing, word).y - fs * rise, at).toBeGreaterThanOrEqual(p.y - eps);
+          expect(ink.y + ink.h, at).toBeLessThanOrEqual(scene.bounds.minY + eps);
+        }
+  });
+
+  it("leaves a plain N where it always stood", () => {
+    for (const north of Object.keys(BEARINGS))
+      for (const paper of ["", "paper A4 scale 1:100"])
+        for (const size of ["4000x3000", "4000x18000"])
+          expect(compiled(`plan "A" { ${paper}\n north ${north}\n ${room("Room", size)} }`).scene.chrome!.north).toBe(
+            undefined,
+          );
   });
 });

@@ -14,7 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   outdoor surface named with 15 capital `W` is cut before KIND. A room name can still run into the empty
   half of the AREA column, and is cut there. Notes in wide letters wrap sooner, and ten notes or more
   keep their numbers inside the frame. The opening schedule's WIDTH column widens for a figure such
-  as `1001.05`, the legend widens for a long `floor` word, and NOTES widens for a long caption.
+  as `1001.05`, the legend widens for a long `floor` word or zone name, and
+  NOTES widens for a long caption. A zone name past 40 characters is cut in the legend.
   A width that rounds to `0` prints `<0.01`.
 - **Behaviour change.** The scale bar and the title block are drawn whole and apart. At `scale 1:1`
   the 500 mm bar ran off the sheet; it is now as short as 0.02 m. Where the two overlapped, on a
@@ -24,7 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   letters that leaves the title block's frame, the `not_to_scale` words, and on every storey a LEVEL
   caption from `sheet text` that meets the storey's name.
 - A north arrow pointing sideways no longer runs through its own word from `sheet text`, and the
-  arrow and its word stay on the page.
+  arrow and its word from `sheet text` stay on the page at every bearing.
 - **Behaviour change.** `lint` and design brief checks now use measured floor
   areas for rectangles, polygons, curved rooms and rooms found from walls.
   A room or total that rounds to a minimum or maximum can still miss it.

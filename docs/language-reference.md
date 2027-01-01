@@ -4985,7 +4985,8 @@ a reader cannot read off the plan unaided:
 - one row per **window kind** in use and one for a `glazed_sliding` door, each swatch the real
   symbol. The other door kinds have no row;
 - last, one row per **zone** whose `fill` colours a ground surface, its swatch that colour and its
-  name the zone's label ([zone colours](#colouring-a-zones-ground-surfaces)).
+  name the zone's label ([zone colours](#colouring-a-zones-ground-surfaces)). A long name widens the
+  table, and one past 40 characters is cut with `...`.
 
 If rounding would give two hatch rows the same name, the legend prints their scale and angle
 values in full.

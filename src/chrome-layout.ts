@@ -24,7 +24,7 @@ import type { OutdoorSchedule } from "./sheet-tables.js";
 import type { FixtureSchedule } from "./fixture-schedule.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
 import { inkExtent, textBox } from "./text-layout.js";
-import { inkWidth, textWidth } from "./text-metrics.js";
+import { hasWide, inkWidth, textWidth } from "./text-metrics.js";
 
 /**
  * Chrome geometry as fractions of the drawing's reference dimension. Named (rather
@@ -767,11 +767,15 @@ export function northArrowBox(input: NorthPlacementInput): { north: NorthArrowBo
     box: northArrowInk(cx, cy, r, fs, deg, word),
     spot,
   });
-  // A wide word beside the arrow can reach past the page: the arrow moves in by that much.
+  // A wide word can reach past the page, beside the arrow or above it: the arrow moves in by that much.
+  // Above, its letters count, not their line: a capital stands 0.37 of its size over the centre. The plain
+  // `N` keeps its place, though a page with no room to spare cuts its top (as before RM9.715).
   let historical = at(h.cx, h.cy, "historical");
   const { x, w } = historical.box;
   const shift = Math.max(page.x - x, 0) + Math.min(page.x + page.w - x - w, 0);
-  if (shift) historical = at(h.cx + shift, h.cy, "top");
+  const letters = northWordAt(h.cx, h.cy, r, fs, deg, word).y - fs * (hasWide(word) ? 0.5 : 0.37);
+  const drop = word === "N" ? 0 : Math.max(page.y - letters, 0);
+  if (shift || drop) historical = at(h.cx + shift, h.cy + drop, "top");
   const clearOf = (box: BBox, layers: readonly SceneNode["layer"][] | null): boolean => {
     for (const n of nodes) {
       if (layers && !layers.includes(n.layer) && !n.sizedTagFrame) continue;
@@ -779,7 +783,9 @@ export function northArrowBox(input: NorthPlacementInput): { north: NorthArrowBo
     }
     return true;
   };
-  if (clearOf(historical.box, REACH_LAYERS)) return { north: historical, margin };
+  // Moved down onto the drawing, it looks for another place.
+  if (historical.box.y + historical.box.h <= b.minY && clearOf(historical.box, REACH_LAYERS))
+    return { north: historical, margin };
 
   // The ink's offset from the centre, so a box can be placed and its centre read back.
   const rel = northArrowInk(0, 0, r, fs, deg, word);
