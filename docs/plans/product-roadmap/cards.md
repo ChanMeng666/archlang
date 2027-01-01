@@ -9655,9 +9655,9 @@ AF54：没有位置的门报错、位置过滤缺直接的测试、README 一句
 
 <a id="rm9-865"></a>
 
-### RM9.865 · `allow` 的编辑器补全和 JSON schema — `todo` · 未估 · 依赖 RM9.859
+### RM9.865 · `allow` 的编辑器补全和 JSON schema — `done`（#2800） · 未估 · 依赖 RM9.859
 
-编辑器在 `allow` 后面应给家具种类，不给会被拒的 `wall`、`column`、`door`。JSON schema 也要拒绝它们。`W_FURN_CLEAR_SIDES` 说的「差多少」要往上取整，照它挪了警告就消失。再补一条测试：`clear left`、`clear right` 的 `left_omitted` 与 `right_omitted`。
+编辑器在 `allow` 后面应给家具种类，不给会被拒的 `wall`、`column`、`door`。JSON schema 现在写明它们会被拒，到 2.0 才收紧（[RM9.599](#rm9-599)）。`W_FURN_CLEAR_SIDES` 说的「差多少」要往上取整，照它挪了警告就消失。再补一条测试：`clear left`、`clear right` 的 `left_omitted` 与 `right_omitted`。
 
 <a id="rm9-866"></a>
 
@@ -9909,7 +9909,7 @@ LB-Mike 写。待改：三条边原路折回、近乎整圆带尖刺这两种，
 
 ### RM9.897 · 改图报告：原稿说得清的几种改动，不再说“无法判断” — `todo` · P3 · 未估 · 依赖 RM9.801
 
-[RM9.801](#rm9-801) 宁可说无法判断，也不猜。这几种其实判断得出：只有一处的 `wing(W+300)` 改成 `wing(W+500)`；`wing(X[i+1]+D)` 或 `X[i][0]` 只改了 `D`；同一层里两个写着具体数的 `for x in [...]`，只改其中一个数。另查一种：改写了 `pos(i)`，同时循环也变短，现在仍按第 `i` 次配对，是否可靠。
+[RM9.801](#rm9-801) 宁可说无法判断，也不猜。这几种其实判断得出：只有一处的 `wing(W+300)` 改成 `wing(W+500)`；`wing(X[i+1]+D)` 或 `X[i][0]` 只改了 `D`；同一层里两个写着具体数的 `for x in [...]`，只改其中一个数；`transform --scale` 同时改了 `wing(3000)` 和 `wing(5000)`，缩放已经证明每张床去了哪里。另查一种：改写了 `pos(i)`，同时循环也变短，现在仍按第 `i` 次配对，是否可靠。
 
 **验收。** 每种正反两个方向各一条测试；已有的报告不变，变了的逐条说明。
 
@@ -9935,7 +9935,7 @@ LB-Mike 写。待改：三条边原路折回、近乎整圆带尖刺这两种，
 
 ### RM9.900 · 网页和 MCP 里剪短文字，也只切整字 — `todo` · P3 · 未估 · 依赖 RM9.846
 
-[RM9.846](#rm9-846) 管住了编译器里的剪短。还有几处会把表情或带附标的字切成半个：`playground/worker/share-core.ts`、`playground/worker/preview.ts`、`playground/src/facts-line.js`、`playground/src/viewpoints.ts`、`packages/mcp/src/tools.ts`。
+[RM9.846](#rm9-846) 只管编译器里的剪短，做完后再开这张。还有几处会把表情或带附标的字切成半个：`playground/worker/share-core.ts`、`playground/worker/preview.ts`、`playground/src/facts-line.js`、`playground/src/viewpoints.ts`、`packages/mcp/src/tools.ts`。
 
 **验收。** 每处用同一组文字测试（表情、国旗、泰文、带附标的字母）；拉丁字母和中文的结果不变。
 
@@ -9943,7 +9943,7 @@ LB-Mike 写。待改：三条边原路折回、近乎整圆带尖刺这两种，
 
 ### RM9.901 · 意思明确的露天名称，面积和围合也要算室外 — `todo` · P3 · 未估 · 依赖 RM9.842
 
-[RM9.842](#rm9-842) 之后，`庭院`、`天井`、`露台` 只在判断采光时算露天；算楼面面积、`keep` 和 `W_EXTERIOR_RING_OPEN` 时仍算室内，而 `Courtyard` 已经扣除。同一间房有两种读法，用户会困惑。
+[RM9.842](#rm9-842) 合并之后，`庭院`、`天井`、`露台` 只在判断采光时算露天；算楼面面积、`keep` 和 `W_EXTERIOR_RING_OPEN` 时仍算室内，而 `Courtyard` 已经扣除。同一间房有两种读法，用户会困惑。
 
 **验收。** 要么统一，并逐条列出语料里变化的数字；要么把不统一的理由写进文档。
 
