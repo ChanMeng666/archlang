@@ -172,7 +172,7 @@ export interface Reading {
   class: ReadingClass;
   /** The warning of a "Warned" row. */
   code?: string;
-  /** The rule card of a "Not warned yet" row; "pending" until the coordinator gives it a number. */
+  /** The rule card of a "Not warned yet" row. */
   card?: string;
   wrong: string;
   right: string;
@@ -281,7 +281,7 @@ export const readings: Reading[] = [
   {
     write: "Furniture sized in metres: `sofa … size 1.8x0.9`",
     class: "Not warned yet",
-    card: "pending",
+    card: "RM9.927",
     wrong: sofaPlan("offset 2500 size 1.8x0.9"),
     right: sofaPlan("offset 2500 size 1800x900"),
     probe: measureEnds,
