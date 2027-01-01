@@ -406,7 +406,12 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             description:
               'Free-form category such as "exterior" or "partition", also a host reference. The category "id" requires a nonempty id field.',
           },
-          points: { type: "array", minItems: 2, description: "Polyline vertices in order.", items: WALL_POINT_SCHEMA },
+          points: {
+            type: "array",
+            minItems: 2,
+            description: "Polyline vertices in order. Not read on a wall with a `face`.",
+            items: WALL_POINT_SCHEMA,
+          },
           thickness: { type: "number", description: "Wall thickness in millimetres." },
           height: {
             type: "number",
@@ -426,7 +431,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             additionalProperties: false,
             required: ["side", "points"],
             description:
-              "`face left|right`: the two points measured along one face of a straight wall. Written beside the centreline in `points` where measured walls change thickness on one face, which centrelines cannot state. On input it sets the wall: to move it, edit `face.points`, or remove `face` from every wall and edit `points`.",
+              "`face left|right`: the two points measured along one face of a straight wall. Written beside the centreline in `points` where measured walls change thickness on one face, which centrelines cannot state. On input it sets the wall and `points` is not read: move the wall in `face.points`, then make `points` agree. To work with centrelines alone, remove `face` from every wall, not from some.",
             properties: {
               side: {
                 enum: [...RETAINING_SIDES],

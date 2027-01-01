@@ -538,7 +538,7 @@
           "points": {
             "type": "array",
             "minItems": 2,
-            "description": "Polyline vertices in order.",
+            "description": "Polyline vertices in order. Not read on a wall with a `face`.",
             "items": {
               "type": "object",
               "additionalProperties": false,
@@ -610,7 +610,7 @@
               "side",
               "points"
             ],
-            "description": "`face left|right`: the two points measured along one face of a straight wall. Written beside the centreline in `points` where measured walls change thickness on one face, which centrelines cannot state. On input it sets the wall: to move it, edit `face.points`, or remove `face` from every wall and edit `points`.",
+            "description": "`face left|right`: the two points measured along one face of a straight wall. Written beside the centreline in `points` where measured walls change thickness on one face, which centrelines cannot state. On input it sets the wall and `points` is not read: move the wall in `face.points`, then make `points` agree. To work with centrelines alone, remove `face` from every wall, not from some.",
             "properties": {
               "side": {
                 "enum": [

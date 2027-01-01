@@ -345,7 +345,8 @@ export function resolvedToJson(
       thickness: w.thickness,
       ...(heights ? { height: w.height } : {}),
       ...(w.status !== undefined ? { status: w.status } : {}),
-      // In the frame that wrote it: a placed row is read for its geometry, and comes back from its component.
+      // In the frame that wrote it. A placed row has none: a carried instance has it on its component's
+      // body, and one that is only flattened (an import, a nested `place`) has it nowhere, like its way back.
       ...(w._face && w._instance === undefined
         ? {
             face: {

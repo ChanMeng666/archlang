@@ -97,7 +97,9 @@ const IGNORED = {
   segment_select: "`segment_select` ignored outside wall placement. Remove it.",
   side: "`side` ignored outside wall placement. Remove it.",
   offset: "`offset` ignored without a wall or edge. Remove it.",
-  face: "`points` ignored because `face` sets the line and gives another one. Edit `face.points`, or remove `face` from every wall.",
+  face: "`points` is not read beside a `face`, and differs from it. Move the wall in `face.points`, then make `points` agree, or remove `face` from every wall.",
+  faceStep:
+    "the step to a neighbour of another thickness ignored because this wall has no `face`. Give it a `face` too, or remove `face` from every wall.",
   width: "`width` ignored without `height`. Give both dimensions or remove `width` to use the catalogue size.",
   height: "`height` ignored without `width`. Give both dimensions or remove `height` to use the catalogue size.",
   door_kind: "`door_kind` ignored on a non-door. Remove it or set `kind` to `door`.",
@@ -797,24 +799,79 @@ function validateWall(w: unknown, path: string, val: Validator, inComponent: boo
 }
 
 /** Name the walls whose `points` is not the centreline their `face` gives, as an edit to one of the two
- *  leaves them. Runs that give no centrelines are left to the compiler, which says why. */
+ *  leaves them, and the walls without a `face` that a measured end meets in a step: the thicker body
+ *  would run past the joint. Runs that give no centrelines are left to the compiler, which says why. */
 function checkFaces(walls: unknown, base: string, val: Validator): void {
   if (!Array.isArray(walls) || val.hasError()) return;
-  const rows = [...walls.entries()].filter(([, w]) => w.face !== undefined && w.instance === undefined);
+  const own = [...walls.entries()].filter(([, w]) => w.instance === undefined);
+  const rows = own.filter(([, w]) => w.face !== undefined);
   const result = wallAxes(
     rows.map(([, w]) => ({ ...w.face, thickness: w.thickness ?? 100, demolished: w.status === "demolish" })),
   );
-  if ("error" in result) return;
+  if ("error" in result || rows.length === 0) return;
   // The same allowance as a polygon's reported extent: each number can be rounded by itself.
-  const near = (a: number, b: number): boolean => Math.abs(a - b) <= 0.0015;
-  for (const [n, [i, { points, closed }]] of rows.entries())
+  const slack = 0.0015;
+  const near = (a: number, b: number): boolean => Math.abs(a - b) <= slack;
+  const cell = (x: number, y: number): string => `${Math.round(x * 100)}:${Math.round(y * 100)}`;
+  /** The measured ends that meet no other measured end, by the face point they stop on. */
+  const loose = new Map<string, { p: PointJson; into: string; side: number; t: number; gone: boolean }>();
+  for (const [n, [i, { points, closed, face, thickness = 100, status }]] of rows.entries()) {
+    const axis = result.axes[n]!;
     if (
       closed ||
       points.length !== 2 ||
       points[1].arc ||
-      !result.axes[n]!.points.every((p, k) => near(p.x, points[k].x) && near(p.y, points[k].y))
+      !axis.points.every((p, k) => near(p.x, points[k].x) && near(p.y, points[k].y))
     )
       val.ignore(`${base}/walls/${i}/points`, "face");
+    const [a, b] = face.points;
+    const side = Math.sign(a.x === b.x ? axis.points[0].x - a.x : axis.points[0].y - a.y);
+    for (const k of [0, 1] as const)
+      if (!axis.paired[k])
+        loose.set(cell(face.points[k].x, face.points[k].y), {
+          p: face.points[k],
+          into: heading(face.points[k], face.points[1 - k]),
+          side,
+          t: thickness,
+          gone: status === "demolish",
+        });
+  }
+  for (const [i, { points, closed, face, thickness = 100, status }] of own) {
+    if (closed || face !== undefined) continue;
+    const last = points.length - 1;
+    const meets = [
+      [points[0], points[1], points[1].arc],
+      [points[last], points[last - 1], points[last].arc],
+    ].some(([c, next, arc]) => {
+      const into = arc ? "" : heading(next, c);
+      if (!into) return false;
+      return [1, -1].some((side) => {
+        const x = c.x - (into[1] === "y" ? (side * thickness) / 2 : 0);
+        const y = c.y - (into[1] === "x" ? (side * thickness) / 2 : 0);
+        return [slack, -slack].some((dx) =>
+          [slack, -slack].some((dy) => {
+            const end = loose.get(cell(x + dx, y + dy));
+            return (
+              end !== undefined &&
+              near(end.p.x, x) &&
+              near(end.p.y, y) &&
+              end.into === into &&
+              end.side === side &&
+              !near(end.t, thickness) &&
+              end.gone === (status === "demolish")
+            );
+          }),
+        );
+      });
+    });
+    if (meets) val.ignore(`${base}/walls/${i}`, "faceStep");
+  }
+}
+
+/** The way from `a` to `b` along one axis of the page (`+x`, `-y`, …), "" on a slant or a point. */
+function heading(a: PointJson, b: PointJson): string {
+  if ((a.x === b.x) === (a.y === b.y)) return "";
+  return a.y === b.y ? `${b.x > a.x ? "+" : "-"}x` : `${b.y > a.y ? "+" : "-"}y`;
 }
 
 /** A wall's `status` (B3a), when present: one of {@link WALL_STATUSES}. */

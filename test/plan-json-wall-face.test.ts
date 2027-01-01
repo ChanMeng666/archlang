@@ -160,6 +160,50 @@ group("a flush `face` step through Plan JSON (RM9.928)", () => {
       expect(json.walls.some((w) => w.face !== undefined)).toBe(false);
     });
 
+  it("in a component placed twice, once mirrored, and in two variants of one", () => {
+    const body = walls(
+      RING,
+      ([x, y]) => [x, y],
+      false,
+      () => false,
+    );
+    const twice = trip(
+      plan(
+        `component bay() {\n    ${body}\n  }\n  place bay() as one at (20000,20000)\n  place bay() as two at (60000,20000) mirror x`,
+      ),
+    );
+    expect(twice.components![0]!.body.walls.map((w) => w.face?.side)).toEqual(RING.map(() => "left"));
+
+    const variants = plan(
+      `component bay(t) {\n    ${body.replace("thickness 720", "thickness t")}\n  }\n  place bay(720) as one at (20000,20000)\n  place bay(600) as two at (60000,20000) rotate 90`,
+    );
+    const { json } = planToJson(variants);
+    const [bay] = json!.components!;
+    const bodies = [bay!.body, ...bay!.variants!];
+    expect(bodies.map((b) => b.walls[0]!.thickness)).toEqual([720, 600]);
+    for (const b of bodies) expect(b.walls.every((w) => w.face !== undefined)).toBe(true);
+    const back = planJsonToArch(json);
+    expect(back.diagnostics).toEqual([]);
+    expect(compile(back.source!, { noCache: true }).svg).toBe(compile(variants, { noCache: true }).svg);
+  });
+
+  it("writes no `face` for an instance that is only flattened, and lists the instance", () => {
+    const body = walls(
+      RING.slice(0, 2),
+      ([x, y]) => [x, y],
+      false,
+      () => false,
+    );
+    const { json, dropped } = planToJson(
+      plan(
+        `component bay() {\n    ${body}\n  }\n  component pair() {\n    place bay() as i at (0,0)\n  }\n  place pair() as one at (20000,20000)`,
+      ),
+    );
+    expect(json!.walls).toHaveLength(2);
+    expect(json!.walls.some((w) => w.face !== undefined)).toBe(false);
+    expect(dropped!.map((d) => d.clause)).toContain("place");
+  });
+
   it("on each storey that has one", () => {
     const ring = walls(
       RING,
@@ -168,7 +212,15 @@ group("a flush `face` step through Plan JSON (RM9.928)", () => {
       () => false,
     );
     const two = `plan "L" {\n units mm\n level 0 { ${ring} }\n level 1 { ${ring} }\n}`;
-    expect(planToJson(two).json!.walls[0]!.face).toBeDefined();
+    const { json, pages } = planToJson(two);
+    const docs = [json!, ...pages!.map((p) => p.json)];
+    expect(pages!.map((p) => p.level)).toEqual([0, 1]);
+    for (const doc of docs) {
+      expect(doc.walls.map((w) => w.face?.points)).toEqual(RING.map(({ a, b }) => [a, b].map(([x, y]) => ({ x, y }))));
+      const back = planJsonToArch(doc);
+      expect(back.diagnostics).toEqual([]);
+      expect(back.source!.match(/ face left /g)).toHaveLength(5);
+    }
   });
 
   it("writes no `face` where no measured run steps, a transverse joint and equal runs included", () => {
@@ -204,28 +256,120 @@ group("a flush `face` step through Plan JSON (RM9.928)", () => {
     expect(check(json)).toBe(false);
   });
 
-  it("says so when an edit to `points` or `thickness` leaves the two lines apart, and when `face` is malformed", () => {
-    const read = (edit: (j: PlanJson) => void) => {
-      const json = stepped();
-      edit(json);
-      return planJsonToArch(json);
+  const read = (edit: (j: PlanJson) => void, json = stepped()) => {
+    edit(json);
+    return planJsonToArch(json);
+  };
+  const warned = (r: ReturnType<typeof planJsonToArch>) => r.diagnostics.map((d) => `${d.code} ${d.message}`);
+  const DIFFERS = (i: number) =>
+    `W_JSON_IGNORED_FIELD plan JSON /walls/${i}/points: \`points\` is not read beside a \`face\`, and differs from it. Move the wall in \`face.points\`, then make \`points\` agree, or remove \`face\` from every wall.`;
+  const NO_FACE = (i: number) =>
+    `W_JSON_IGNORED_FIELD plan JSON /walls/${i}: the step to a neighbour of another thickness ignored because this wall has no \`face\`. Give it a \`face\` too, or remove \`face\` from every wall.`;
+
+  it("reads `face.points`, and says `points` differs until it is made to agree", () => {
+    // The east wall 500 mm out: its run, the ends of its two neighbours, then their centrelines.
+    const faces = (j: PlanJson): void => {
+      for (const [i, k] of [
+        [1, 1],
+        [2, 0],
+        [2, 1],
+        [3, 0],
+      ] as const)
+        j.walls[i]!.face!.points[k]!.x += 500;
     };
-    const moved = read((j) => {
+    const one = read(faces);
+    expect(warned(one)).toEqual([`${DIFFERS(1)} (and on 2 more rows)`]);
+    const both = read((j) => {
+      faces(j);
+      for (const [i, k] of [
+        [1, 1],
+        [2, 0],
+        [2, 1],
+        [3, 0],
+      ] as const)
+        j.walls[i]!.points[k]!.x += 500;
+    });
+    expect(warned(both)).toEqual([]);
+    expect(both.source).toBe(one.source);
+    expect(planToJson(both.source!).json!.walls[2]!.points[0]!.x).toBe(8350);
+  });
+
+  it("says `points` differs after a new `thickness`, and not once it follows", () => {
+    const thicker = (j: PlanJson): void => {
+      j.walls[0]!.thickness = 800;
+    };
+    const one = read(thicker);
+    // The wall itself, and the west wall whose corner sits on its centreline.
+    expect(warned(one)).toEqual([`${DIFFERS(0)} (and on 1 more row)`]);
+    const both = read((j) => {
+      thicker(j);
+      for (const p of [...j.walls[0]!.points, j.walls[4]!.points[1]!]) if (p.y === 360) p.y = 400;
+    });
+    expect(warned(both)).toEqual([]);
+    expect(both.source).toBe(one.source);
+  });
+
+  it("says an edit to `points` alone is not read, and reads it once every `face` is gone", () => {
+    const move = (j: PlanJson): void => {
       j.walls[2]!.points[0]!.x += 500;
       j.walls[3]!.points[0]!.x += 500;
-    });
-    expect(moved.diagnostics.map((d) => [d.code, d.message])).toEqual([
-      ["W_JSON_IGNORED_FIELD", expect.stringContaining("/walls/2/points: `points` ignored because `face`")],
-    ]);
-    expect(moved.diagnostics[0]!.message).toContain("1 more row");
-    // Without `face` the edited centrelines are read.
+    };
+    expect(warned(read(move))).toEqual([`${DIFFERS(2)} (and on 1 more row)`]);
     const plain = read((j) => {
-      j.walls[2]!.points[0]!.x += 500;
+      move(j);
       for (const w of j.walls) delete w.face;
     });
     expect(plain.diagnostics).toEqual([]);
     expect(plain.source).not.toContain(" face ");
+  });
 
+  it("names a wall at a step that lost its `face`, in every orientation", () => {
+    const line: readonly Run[] = [
+      { id: "p", t: 720, a: [0, 0], b: [5000, 0] },
+      { id: "q", t: 450, a: [5000, 0], b: [8000, 0] },
+      { id: "r", t: 600, a: [8000, 0], b: [11000, 0] },
+    ];
+    for (const [, map, flips] of FRAMES)
+      for (const back of [false, true])
+        for (const [n, gone] of [
+          [2, 0],
+          [2, 1],
+          [3, 0],
+          [3, 1],
+          [3, 2],
+        ] as const) {
+          const json = planToJson(plan(walls(line.slice(0, n), map, flips, () => back))).json!;
+          expect(planJsonToArch(json).diagnostics).toEqual([]);
+          expect(
+            warned(
+              read((j) => {
+                delete j.walls[gone]!.face;
+              }, json),
+            ),
+          ).toEqual([NO_FACE(gone)]);
+        }
+  });
+
+  it("does not take a wall of the same thickness, on the other face or off the line for a step", () => {
+    const beside = (t: number, y: number) =>
+      planToJson(
+        plan(
+          `${walls(
+            RING.slice(0, 2),
+            ([x, y]) => [x, y],
+            false,
+            () => false,
+          )}\n  wall id=z exterior thickness ${t} { (8000,${y}) (9000,${y}) }`,
+        ),
+      ).json;
+    expect(warned(planJsonToArch(beside(450, 225)))).toEqual([]);
+    expect(warned(planJsonToArch(beside(300, 300)))).toEqual([]);
+    expect(warned(planJsonToArch(beside(300, -150)))).toEqual([]);
+    // Flush on the measured face and thinner: the step is not kept, whoever wrote it so.
+    expect(warned(planJsonToArch(beside(300, 150)))).toEqual([NO_FACE(2)]);
+  });
+
+  it("refuses a malformed `face`", () => {
     for (const face of [
       7,
       {},

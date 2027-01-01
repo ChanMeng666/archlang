@@ -5441,9 +5441,12 @@ no ground, because it ignores keys it does not know.
 
 Where two measured walls change thickness on one face, every `face` wall of that plan, storey or
 component body also has a `face`: its `side` and the two `points` as written. Centrelines cannot
-say where such a step stops. On input `face` sets the wall. If `points` then gives another
-centreline, `W_JSON_IGNORED_FIELD` names it. To move the wall, edit `face.points`, or remove `face`
-from every wall and edit `points`.
+say where such a step stops. An instance the document only flattens (a nested `place`, a component
+from an `import`) has no `face`, and `dropped` lists it under `place`. On input `face` sets the wall
+and `points` is not read. To move the wall or change its thickness, edit `face.points` or
+`thickness`, then make `points` agree: `W_JSON_IGNORED_FIELD` names a row where they differ. To work
+with centrelines alone, remove `face` from every wall. Removing it from one wall at a step loses the
+step, and the same warning names that wall.
 
 **Stairs, shafts and floor voids are listed, to be read.** Each storey's document lists the
 `stair`, `elevator` and `escalator` runs drawn on it under `verticals` (`kind`, `id`, `dir` as
