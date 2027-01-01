@@ -707,6 +707,14 @@ describe("completion", () => {
     expect(accept(doc, at, "bedside_table").fixed).toBe(src.replace("wall", "bedside_table"));
   });
 
+  it("inserts a kind immediately before within without consuming the limit", () => {
+    const src = 'plan "P" { furniture bed at (0,0) size 900x1900 clear right 750 allow within 600 }';
+    const doc = TextDocument.create("file:///bed.arch", "arch", 1, src);
+    const { fixed, edit } = accept(doc, src.indexOf("within"), "bedside_table");
+    expect(edit.range.start).toEqual(edit.range.end);
+    expect(fixed).toBe(src.replace("within", "bedside_table within"));
+  });
+
   it("keeps the fixture vocabulary OUT of a plan-scope completion", () => {
     const items = h.completion(SRC, pos(SRC, SRC.indexOf("  bed(300, 300)") + 2));
     for (const word of ["bathtub", "wardrobe", "range_hood", "tub"]) {

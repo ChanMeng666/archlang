@@ -34,7 +34,7 @@ import { furnitureNames, prefixedElements } from "../../ir/side-tables.js";
 import { wallRef } from "../../wall-ref.js";
 import type { LintContext, LintRule } from "../context.js";
 import type { Hosted } from "../element-phrases.js";
-import { mm, pasted } from "../measure.js";
+import { deficitMm, pasted } from "../measure.js";
 import { pairAllowance, type StoreyAllowance, storeyAllowance } from "../storey-allowance.js";
 import { PAIR_WARNING_STEPS } from "../pair-steps.js";
 import { pairReads } from "../pair-steps.js";
@@ -72,6 +72,9 @@ function obstaclePhrase(o: DeclaredObstacle, ctx: LintContext): { prose: string;
   }
 }
 
+/** Round a move up to whole grid steps so snapping preserves the requested clearance. */
+const gridMove = (by: number, grid: number): number => (grid > 0 ? Math.ceil(by / grid - 1e-9) * grid : by);
+
 /** Check the proposed move in the declaring piece's frame, including a possible grid snap. */
 function moveBackHint(
   ctx: LintContext,
@@ -82,8 +85,7 @@ function moveBackHint(
 ): string | undefined {
   if (piece._placement !== undefined && piece._placement !== "absolute") return;
   const { u } = frontOf(rectOf(f), f.rotate ?? 0);
-  const grid = ctx.ir.grid;
-  const distance = grid > 0 ? Math.ceil(by / grid - 1e-9) * grid : by;
+  const distance = gridMove(by, ctx.ir.grid);
   const fr = rectOf(piece);
   const moved = { ...fr, x: fr.x - u.x * distance, y: fr.y - u.y * distance };
   const room = piece.room && ctx.roomRects.get(piece.room);
@@ -158,17 +160,17 @@ export const furnClearDeclared: LintRule = {
         }
         // The piece's own left is not the page's once it is turned or mirrored.
         const edge = zone === "left" || zone === "right" ? ownSideEdge(f, zone) : zone;
-        const gap = declared - m.measured;
-        const short = mm(zone === "front" ? gap : Math.ceil(gap));
+        const { required, available, short } = deficitMm(declared, m.measured);
+        const distance = pasted(gridMove(Number(short), ir.grid));
         out.push({
           severity: "warning",
           ...(zone === "front" ? { code: "W_FURN_CLEAR_FRONT" } : { code: "W_FURN_CLEAR_SIDES" }),
           ...at(f),
-          message: `The ${pieceName(f)}${inRoomPhrase(f, ctx)} needs ${mm(declared)} mm clear ${ZONE_PHRASE[zone]}, but ${o.prose} leaves ${mm(m.measured)} mm (${short} mm short).${why}`,
+          message: `The ${pieceName(f)}${inRoomPhrase(f, ctx)} needs ${required} mm clear ${ZONE_PHRASE[zone]}, but ${o.prose} leaves ${available} mm (${short} mm short).${why}`,
           hints: [
             ...hints,
             // Whether a column can move is not in the plan, so only the piece is offered.
-            `Move ${m.by.kind === "column" ? `"${f.id}" ${short} mm further from ${o.hint}` : `${o.hint} or "${f.id}" ${short} mm apart`}, or lower \`clear ${zone}\` on "${f.id}" if less will do.`,
+            `Move ${m.by.kind === "column" ? `"${f.id}" ${distance} mm further from ${o.hint}` : `${o.hint} or "${f.id}" ${distance} mm apart`}, or lower \`clear ${zone}\` on "${f.id}" if less will do.`,
             ...(edge === zone ? [] : [`The ${zone} of "${f.id}" is its ${edge} edge on the page.`]),
           ],
         });

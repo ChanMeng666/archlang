@@ -559,12 +559,14 @@ function allowItems(
   anchor: number,
   offset: number,
   registry: Registry,
-): CompletionItem[] | undefined {
+): { items: CompletionItem[]; beforeWithin: boolean } | undefined {
   const kw = tokens[anchor];
   if (!kw || !isIdentTok(kw, "allow") || /[\r\n]/.test(source.slice(kw.end, offset))) return;
   const next = tokens[anchor + 1];
   if (next?.type === "equals" || next?.type === "lparen") return;
-  const end = next?.type === "ident" && inTok(next, offset) ? next.end : offset;
+  // In `allow |within 600` the keyword starts the limit and must survive both the probe and the edit.
+  const beforeWithin = next?.start === offset && isIdentTok(next, "within");
+  const end = !beforeWithin && next?.type === "ident" && inTok(next, offset) ? next.end : offset;
   const probe = source.slice(0, kw.end) + " _ " + source.slice(end);
   const { plan } = parseForEditor(probe, registry);
   const stmt = plan && nodeAt(plan, kw.start).stmt;
@@ -577,7 +579,7 @@ function allowItems(
       const family = canonicalFixture(a.kind);
       if (family && a.span.start !== kw.start) used.add(family);
     }
-    return fixtureCategoryItems(used);
+    return { items: fixtureCategoryItems(used, beforeWithin), beforeWithin };
   }
 }
 
@@ -594,7 +596,7 @@ function allowItems(
  *
  * The list is a suggestion. After `allow`, omit reserved words and families already named in this zone.
  */
-function fixtureCategoryItems(used?: ReadonlySet<string>): CompletionItem[] {
+function fixtureCategoryItems(used?: ReadonlySet<string>, beforeWithin = false): CompletionItem[] {
   const words = used ? ALLOW_KINDS.filter((word) => !used.has(canonicalFixture(word) ?? word)) : FIXTURE_CATEGORIES;
   return words.map((word) => {
     const canon = canonicalFixture(word);
@@ -615,7 +617,7 @@ function fixtureCategoryItems(used?: ReadonlySet<string>): CompletionItem[] {
     return {
       label: word,
       kind: "enum" as const,
-      ...(used ? { insertText: word } : {}),
+      ...(used ? { insertText: beforeWithin ? `${word} ` : word } : {}),
       detail: detail === "" ? undefined : detail,
       doc: [
         `**${word}** — a catalogued fixture category.`,
@@ -1097,11 +1099,14 @@ export function completion(
   if (source[offset - 1] === "." && tokens.some((t) => t.type === "ident" && t.end === offset - 1)) offset--;
   // Zone, fixture and stair slots replace the general list. A schedule modifier is optional, so it adds one item.
   const anchor = completionAnchor(tokens, offset);
+  const allowed = text ? undefined : allowItems(source, tokens, anchor, offset, registry);
   if (onWord) {
     const token = tokens[anchor + 1];
     const word = text ? wordAt(source, caret) : token?.type === "ident" && inTok(token, offset) ? token : undefined;
-    if (word) onWord(word.start, Math.max(word.end, caret));
+    if (allowed?.beforeWithin) onWord(caret, caret);
+    else if (word) onWord(word.start, Math.max(word.end, caret));
   }
+  if (allowed) return allowed.items;
   const place = text ? "clause" : completionPlace(tokens, offset);
   const scope = typeof place === "object" ? place : null;
   const isSchedule = (i: number) => isIdentTok(tokens[i], "schedule") && tokens[i - 1]?.type !== "equals";
@@ -1111,8 +1116,6 @@ export function completion(
     if (isSchedule(anchor)) return SCHEDULE_SUBJECTS.map((label) => ({ label, kind: "keyword" }));
     const closesFurniturePrefix = furniturePrefixes(tokens, () => parseForEditor(source, registry).plan);
     if (closesFurniturePrefix(anchor)) return fixtureCategoryItems();
-    const kinds = allowItems(source, tokens, anchor, offset, registry);
-    if (kinds) return kinds;
     if (place === "piece") return [...STAIR_PIECE_ITEMS];
     const refs = referenceItems(source, tokens, anchor, offset, scope?.blocks ?? [], closesFurniturePrefix);
     if (refs !== null) return refs;

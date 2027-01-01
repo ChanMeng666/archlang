@@ -14,9 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: Code PRs from this repository's `integration/` branches now run the full
   platform matrix. When that run proves the merged tree, `main` skips the duplicate work.
 - After `allow` in a furniture clearance, the editor suggests furniture kinds and omits families
-  already allowed in that zone. The Plan JSON schema lists example kinds and the words the compiler rejects.
-  `W_FURN_CLEAR_SIDES` rounds the shortfall up to a whole millimetre
-  in both the warning and the suggested move.
+  already allowed in that zone. Choosing a kind just before `within` keeps the limit.
+  The Plan JSON schema describes custom kinds, gives examples and names the words the compiler rejects.
+  `W_FURN_CLEAR_FRONT` and `W_FURN_CLEAR_SIDES` now report a shortfall that matches the displayed
+  distances and round the suggested move up to a whole number of grid steps.
 
 ## [1.87.0] - 2027-01-01
 

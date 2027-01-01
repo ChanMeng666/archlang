@@ -21,8 +21,7 @@ import {
   USE_KINDS,
   VERTICAL_DIRS,
 } from "../ast.js";
-import { ALLOW_KINDS } from "../allow-kinds.js";
-import { ALLOW_KEPT, ALLOW_NO_KIND } from "../clause-order.js";
+import { ALLOW_KEPT_WORDS, ALLOW_NO_KIND_WORDS } from "../clause-order.js";
 import { TURNS } from "../furniture-facing.js";
 import { FLOOR_MATERIALS } from "../hatches.js";
 import {
@@ -77,13 +76,25 @@ const WALL_POINT_SCHEMA = /* @__PURE__ */ pure(() => ({
   },
 }));
 
+/** Keep the exported schema description a literal type when joining the compiler's word lists. */
+type WordList<T extends readonly string[]> = T extends readonly [
+  infer Head extends string,
+  ...infer Tail extends string[],
+]
+  ? Tail extends []
+    ? Head
+    : `${Head}, ${WordList<Tail>}`
+  : "";
+
 /** Plan JSON v1 accepts a string. Document the compiler's exclusions without closing the custom vocabulary. */
-const ALLOW_KIND = /* @__PURE__ */ pure(() => ({
-  type: "string",
-  description: "A furniture kind, matched by family.",
-  examples: ALLOW_KINDS,
-  $comment: `Custom identifiers are allowed. The compiler rejects ${[...ALLOW_NO_KIND, ...ALLOW_KEPT].join(", ")}.`,
-}));
+const ALLOW_KIND = /* @__PURE__ */ pure(() => {
+  const words = [...ALLOW_NO_KIND_WORDS, ...ALLOW_KEPT_WORDS] as const;
+  const reserved = words.join(", ") as WordList<typeof words>;
+  return {
+    type: "string",
+    description: `A furniture kind such as bedside_table or chair, matched by family. You can use your own kind. The compiler rejects ${reserved}.`,
+  } as const;
+});
 
 /** What may stand in a clear zone along a side. */
 const SIDE_ALLOW = {

@@ -356,13 +356,20 @@ suite("allow in the editor and Plan JSON", () => {
   const labels = (marked: string) => completion(marked.replaceAll("|", ""), marked.indexOf("|")).map((i) => i.label);
 
   it("offers exactly the catalogue entries that compile in the slot", () => {
-    const accepted = FIXTURE_CATEGORIES.filter((kind) => errors(plan("right", kind)).length === 0);
-    expect(accepted).toHaveLength(201);
+    const candidates = new Set([...FIXTURE_CATEGORIES, ...ALLOW_KEPT]);
+    const rejected = [...candidates].filter((kind) => errors(plan("right", kind)).length > 0);
+    expect(rejected.sort()).toEqual(["any", "column", "door", "mirror", "wall"]);
+    const accepted = FIXTURE_CATEGORIES.filter((kind) => !rejected.includes(kind));
     for (const zone of CLEAR_ZONES) {
       expect(labels(plan(zone, "|"))).toEqual(accepted);
       expect(labels(plan(zone, "be|d"))).toEqual(accepted);
       const slot = PLAN_JSON_SCHEMA.properties.furniture.items.properties.clear_allow.properties[zone];
-      expect(slot.items.properties.kind.examples).toEqual(accepted);
+      const kind = slot.items.properties.kind;
+      expect(Object.keys(kind).sort()).toEqual(["description", "type"]);
+      expect(kind.description).toContain("your own");
+      const examples = /such as ([a-z_]+) or ([a-z_]+)/.exec(kind.description);
+      expect(examples).not.toBeNull();
+      for (const word of examples!.slice(1)) expect(accepted).toContain(word);
     }
     expect(labels(plan("right", "be|d allow nightstand"))).not.toContain("bedside_table");
     expect(labels(plan("right", "bed |"))).not.toContain("bedside_table");
@@ -383,7 +390,7 @@ suite("allow in the editor and Plan JSON", () => {
     const refused = [...kinds].filter((kind) => errors(plan("right", kind)).length > 0).sort();
     const slots = PLAN_JSON_SCHEMA.properties.furniture.items.properties.clear_allow.properties;
     for (const zone of CLEAR_ZONES) {
-      const note = slots[zone].items.properties.kind.$comment;
+      const note = slots[zone].items.properties.kind.description;
       expect(note.split("rejects ")[1]?.slice(0, -1).split(", ").sort()).toEqual(refused);
       const { json } = planToJson(plan(zone, "chair"));
       const entry = json!.furniture[0]!.clear_allow![zone]![0]!;
@@ -393,6 +400,15 @@ suite("allow in the editor and Plan JSON", () => {
         expect(codes, `${zone} ${kind}`).toEqual(refused.includes(kind) ? ["E_JSON_SCHEMA"] : []);
       }
     }
+  });
+
+  it("inserts a kind before a touching within and reads the rest of its zone", () => {
+    const marked = plan("right", "|within 600 allow nightstand");
+    const items = labels(marked);
+    expect(items).toContain("chair");
+    expect(items).not.toContain("wall");
+    expect(items).not.toContain("bedside_table");
+    expect(items).not.toContain("nightstand");
   });
 
   it("keeps families separate by zone in unfinished nested statements", () => {
