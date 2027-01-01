@@ -43,7 +43,7 @@ const plugin = (over: Loose): ElementDef =>
     keyword: "box",
     parse: box,
     idPrefix: () => "box",
-    resolve: (_n: unknown, ctx: any) => ({ kind: "box", id: ctx.id }),
+    resolve: (n: any, ctx: any) => ({ kind: "box", id: ctx.id, span: n.span }),
     bounds: () => [],
     render: () => [],
     ...over,
@@ -195,7 +195,7 @@ it("a plugin statement that throws when it is compared is reported as not compar
 
 it("one request asks plugins for no more than one budget of reads", () => {
   const src = SRC.replace("box (D,0)", "box (D,0)\n".repeat(200));
-  const share = Array.from({ length: Math.floor(MAX_EVAL_STEPS / 4) }, () => num(1));
+  const share = new Array(MAX_EVAL_STEPS + 1).fill(num(1));
   let asked = 0;
   const def = plugin({
     reads: () => {
@@ -204,6 +204,5 @@ it("one request asks plugins for no more than one budget of reads", () => {
     },
   });
   expect(hover(src, LET, createRegistry([def]))?.contents).toContain("let D");
-  expect(asked).toBeGreaterThan(0);
-  expect(asked).toBeLessThan(10);
+  expect(asked).toBe(1);
 });
