@@ -25,14 +25,14 @@ calls none of the 3D package's geometry helpers. The other side is the SVG's own
 
 | Run | Size | With a difference | Of these, a defect |
 | --- | --- | --- | --- |
-| All examples (`examples/*.arch`) | 37 | 4 | 0 here; F1 shows only in the furniture run |
+| All examples (`examples/*.arch`) | 38 | 4 | 0 here; F1 shows only in the furniture run |
 | Random plans, seeds 0 to 3399 | 3,008 built, 392 refused by the compiler | 489 | 0 |
 | Furniture, every category in 8 poses | 202 categories, 1,616 pieces | 0 turned or mirrored wrongly | 0 |
-| Furniture, covered area at 6 sizes | 202 categories, 1,212 pieces | 42 categories under 75 % overlap | 1 (F1) |
+| Furniture, covered area at 6 sizes | 202 categories, 1,212 pieces | 43 categories under 75 % overlap | 1 (F1) |
 | Rails of stairs, holes and balconies | 192 | 0 | 0 |
 | Winders, 12 poses | 120 stairs, 528 steps | 0 | 0 |
 | One file with an arc wall, doors, a stair and steps, placed in 12 poses | 7,566 corners each | 0 | 0 |
-| `archlang3d build --json` counts on the examples | 37 (library, museum, garden-house and transit-hall read by eye) | 0 | 0 |
+| `archlang3d build --json` counts on the examples | 38 | 3 lines | 0: a railing counts as a fence (package README), and `describe()` has no list of columns |
 | Overlapping ground surfaces | 400 plans, 60,000 points | 599 points | 0 (see below) |
 
 The random plans hold 4,907 rooms, 9,772 openings, 465 stairs and 2,263,140 wall points. Their 26 kinds include arc
@@ -118,6 +118,8 @@ replay, the pictures, sections and elevations, the GLB's bytes (the mesh before 
 and boards, and materials.
 
 ## Rerun
+
+F1 and every total above were run again in a fresh clone in an empty directory, with the same numbers.
 
 ```sh
 npm ci && npm run build && npm -w packages/archlang-3d run build
