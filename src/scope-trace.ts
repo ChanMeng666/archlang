@@ -8,8 +8,9 @@
  * An element keeps its scope and the moment it was written, so a name is read as the element read it:
  * the nearest variable of that name that existed by then.
  *
- * Step meter: charges nothing, so a plan resolves with the trace on exactly where it does without. The
- * trace counts its own work instead ({@link ScopeTrace.work}): each scope, name and variable a lookup reads.
+ * Resolution keeps its original step count. The trace records its work separately
+ * ({@link ScopeTrace.work}). After resolution the furniture comparison pays for walks
+ * of the recorded scopes and bindings on its own step meter.
  * The names of one expression are looked up together, a scope read by the shorter of its variables and those
  * names, and a scope that binds nothing is passed over in one step whatever its depth; so an ordinary
  * lookup reads no more than the copy the evaluation beside it charged. What can pass that is an expression
@@ -18,9 +19,9 @@
  * of its report ({@link ScopeTrace.read}), which counts on. The maps are held by the caller of
  * {@link traceScopes} alone and go with it.
  */
-import type { Statement } from "./ast.js";
+import type { InstanceNode, Statement } from "./ast.js";
 import { exprChildren } from "./cursor.js";
-import { type Env, type Expr, MAX_EVAL_STEPS, type Value } from "./expr.js";
+import { chargeSteps, type Env, type Expr, MAX_EVAL_STEPS, type Value } from "./expr.js";
 import type { ResolvedPlan } from "./ir.js";
 
 /** What the resolver's `Scope` gives this module of itself. */
@@ -89,12 +90,14 @@ export interface TracedStorey {
 }
 
 /** Names an expression reads (a `ref` without a dot, a called name), its own `fnlit` parameters excluded.
- *  Linear in the expression. */
-export function exprReads(e: Expr, out: Set<string>, bound: ReadonlySet<string> = new Set()): void {
+ *  Linear in the expression. Returns whether it contains a subscript. */
+export function exprReads(e: Expr, out: Set<string>, bound: ReadonlySet<string> = new Set()): boolean {
+  let indexed = e.t === "index";
   if (e.t === "ref" && !e.name.includes(".") && !bound.has(e.name)) out.add(e.name);
   else if (e.t === "call" && !bound.has(e.callee)) out.add(e.callee);
   const inner = e.t === "fnlit" ? new Set([...bound, ...e.params]) : bound;
-  for (const c of exprChildren(e)) exprReads(c, out, inner);
+  for (const c of exprChildren(e)) if (exprReads(c, out, inner)) indexed = true;
+  return indexed;
 }
 
 /** The most work one resolution's trace may do, over all it notes. */
@@ -112,6 +115,10 @@ export class ScopeTrace {
   private ups = new WeakMap<ScopeLike, { up?: ScopeLike; fallback?: object }>();
   private modules = new WeakMap<object, () => ScopeLike | undefined>();
   private names = new WeakMap<Expr, ReadonlySet<string>>();
+  /** A bare call has a lexical parent at the plan root. Keep its actual caller separately,
+   *  including calls that bind no parameters. A named placement starts its own instance. */
+  private calls?: WeakMap<ScopeLike, { call: InstanceNode; from: ScopeLike; file: string | undefined; seq: number }>;
+  hasIndexedBindings = false;
   private entries = new WeakMap<object, ScopeAt>();
   private open: Pick<TracedStorey, "places" | "bindings"> = { places: new Map(), bindings: [] };
 
@@ -124,7 +131,7 @@ export class ScopeTrace {
     let known = this.names.get(e);
     if (!known) {
       const out = new Set<string>();
-      exprReads(e, out);
+      if (exprReads(e, out)) this.hasIndexedBindings = true;
       known = out;
       this.names.set(e, out);
     }
@@ -172,12 +179,14 @@ export class ScopeTrace {
   }
 
   /** The variables `names` mean in `scope` for what ran at `seq`. */
-  find(scope: ScopeLike, names: ReadonlySet<string>, seq: number): Map<string, Binding> {
+  find(scope: ScopeLike, names: ReadonlySet<string>, seq: number, comparison = false): Map<string, Binding> {
     const out = new Map<string, Binding>();
     if (names.size === 0) return out;
     const take = (vars: ReadonlyMap<string, Binding> | undefined, before: number): boolean => {
       if (!vars) return true;
-      if (!this.spend(1 + Math.min(vars.size, names.size))) return false;
+      const work = 1 + Math.min(vars.size, names.size);
+      if (comparison) chargeSteps(work);
+      else if (!this.spend(work)) return false;
       if (vars.size < names.size) {
         for (const [n, b] of vars) if (b.seq < before && names.has(n) && !out.has(n)) out.set(n, b);
       } else
@@ -191,6 +200,11 @@ export class ScopeTrace {
     for (let s: ScopeLike | undefined = scope; s && out.size < names.size; ) {
       if (!take(this.vars.get(s), seq)) return out;
       fallback ??= s.fallback;
+      if (comparison) {
+        chargeSteps(1);
+        s = s.parent;
+        continue;
+      }
       const next = this.outward(s);
       fallback ??= next.fallback;
       s = next.up;
@@ -247,8 +261,53 @@ export class ScopeTrace {
     file: string | undefined,
     alias: string | undefined,
   ): void {
+    if (call.kind === "instance" && this.spend(1)) {
+      this.calls ??= new WeakMap();
+      this.calls.set(scope, { call, from, file, seq: this.seq });
+    }
     for (const [i, p] of params.entries())
       this.bind(scope, p, scope.vars.get(p)!, call.args[i], call, from, file, alias);
+  }
+
+  get hasBareCalls(): boolean {
+    return this.calls !== undefined;
+  }
+
+  /** Membership alone still distinguishes ordinary pieces when call comparison stops. */
+  inBareCall(at: ScopeAt): boolean {
+    if (!this.calls) return false;
+    for (let s: ScopeLike | undefined = at.scope; s; s = s.parent) {
+      if (!this.spend(1)) return false;
+      if (this.calls.has(s)) return true;
+    }
+    return false;
+  }
+
+  /** Walk out from an element after resolution, on the comparison's meter. The first binding
+   *  in a for-body scope is its iteration variable, before any assignments in the body. */
+  *expansion(at: ScopeAt) {
+    if (!this.calls) return;
+    for (let s: ScopeLike | undefined = at.scope; s; ) {
+      chargeSteps(1);
+      const caller = this.calls.get(s);
+      if (caller) {
+        yield caller;
+        s = caller.from;
+      } else {
+        const first = this.vars.get(s)?.values().next().value;
+        if (first?.stmt.kind === "for") {
+          const item = first.values[0]!;
+          // A list literal keeps the actual value object of a reference. In [0,w],
+          // only w's item can therefore follow w across a change of its value.
+          const read = first.sources[0];
+          const source = first.stmt.iter.t === "arr" && read?.length === 1 ? read[0] : undefined;
+          const ref = source?.values.length === 1 && source.values[0] === item ? source.name : undefined;
+          const list = first.stmt.iter.t === "ref" && read?.length === 1 ? read[0] : first;
+          yield { name: first.name, item, ref, list: list?.values.length === 1 ? list.stmt : undefined };
+        }
+        s = s.parent;
+      }
+    }
   }
 
   /** The scope an imported component's names fall back to, once its module has run. */
