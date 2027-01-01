@@ -58,6 +58,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | Module | Summary | Budget |
 | --- | --- | --- |
 | `annotate.ts` | What is written round a drawing with heights (card DS13): the ground line, the level marks and the storey heights beside it, the axes under it, and the title, the fixed words and the notes below, all as marks in millimetres on the sheet.… | none |
+| `cluster.ts` | Where one letter a reader sees ends: an emoji, a flag or a letter with its marks is one. | none |
 | `plan-sheet.ts` | The layout of a drawing seen from above (card DS23): the plan at a scale, a band round it for what is written beside its lines, a column for the north point where there is one, and the title block under it. No ground line, storey heights… | none |
 | `sheet.ts` | The sheet of a drawing (card DS13): a scale off the core's own ladder and a paper off its own table. It knows nothing of what is drawn: the caller says how much room its drawing takes at a scale. | none |
 | `style.ts` | The pens and lettering of a drawing (card DS13), in millimetres on the sheet. Project conventions: no drafting standard is claimed, because the texts of GB/T 50001 and GB/T 50104 were not readable. The heavy and thin pens and the page… | none |

@@ -15,6 +15,7 @@ import type { Point } from "../ast.js";
 import type { Span } from "../diagnostics.js";
 import { ownedSpan, type DiagnosticOwner } from "../diagnostic-owner.js";
 import { atLeastArea, type Dim, dimName, mayBe } from "../dimension.js";
+import { echoName } from "../element-name.js";
 import { chargeSteps, type Expr, exprSpan } from "../expr.js";
 import { recordWordSpan, wordSpanOf } from "../id-spans.js";
 import type { ParseCtx, ResolveCtx } from "../registry.js";
@@ -128,7 +129,7 @@ export function noteSquare(
 /** The most characters of a name a dimension message or hint quotes. */
 const NAME_QUOTE_MAX = 40;
 /** A name as these messages quote it: whole, or its first {@link NAME_QUOTE_MAX} characters and `…`. */
-const cutName = (name: string): string => (name.length > NAME_QUOTE_MAX ? `${name.slice(0, NAME_QUOTE_MAX)}…` : name);
+const cutName = (name: string): string => echoName(name, NAME_QUOTE_MAX);
 /** Says so when the text quoted holds a cut name: it is otherwise misread as naming it whole. */
 const cutNote = (quoted: string): string => (quoted.includes("…") ? " (a name over 40 characters is cut at `…`)" : "");
 

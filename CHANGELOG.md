@@ -238,6 +238,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   longer lists such an opening under `opening host`, because it comes back on its wall.
 - In a placed component, Plan JSON keeps a room relation measured from an opening on a wall that
   `walls from rooms` derives there. It used to write the resolved point instead.
+- Other long texts are now cut between whole letters and emoji too: an unknown `context --for` or
+  MCP `reference` topic, the two values or drawn texts in a refactoring refusal, words, import paths
+  and long source lines in CLI messages, and the profile name a hosted `/check` refusal quotes.
+  Backspace in the playground's example gallery removes one whole letter or emoji from its filter.
 
 ### Added
 

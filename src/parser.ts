@@ -2699,8 +2699,7 @@ class Parser {
       const t = this.#eatIdent();
       params.push(this.#declName(t, "local"));
       if (t.value !== "_" && seen.has(t.value)) {
-        const name = t.value.length > 48 ? `${t.value.slice(0, 48)}…` : t.value;
-        this.#wrong(t, `Parameter "${name}" is already defined in the same list`, { code: "E_REDEF" });
+        this.#wrong(t, `Parameter "${echoName(t.value, 48)}" is already defined in the same list`, { code: "E_REDEF" });
       }
       seen.add(t.value);
       if (this.#isType("comma")) this.#next();

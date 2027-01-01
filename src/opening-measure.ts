@@ -7,6 +7,7 @@
 import type { AttachPos, OpeningAttach, Point } from "./ast.js";
 import { inDecimals, isDecimal, onDecimals } from "./decimal-reading.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
+import { echoName } from "./element-name.js";
 import { chargeSteps, numberSpelling, standingWalls, tryChargeAdvice } from "./expr.js";
 import { ownStatement } from "./fix-producers.js";
 import type { WallSegment } from "./geometry.js";
@@ -79,7 +80,7 @@ export function jambText(
 
 export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: RelationCtx, what: string) {
   const emit = ctx.diag;
-  const label = what.length > 80 ? what.slice(0, 80) + "…" : what;
+  const label = echoName(what, 80);
   const named = (d: Diagnostic) => (d.message.startsWith(what) ? d : { ...d, message: `${label} — ${d.message}` });
   const written = pos.jamb!;
   const { gapSpan, span, face, opening } = written;
