@@ -185,7 +185,7 @@ suite("E_PLUGIN_SHAPE: a shapeless plugin result is refused, never thrown on", (
         expect(d.severity).toBe("error");
         // At the statement itself.
         expect(src.slice(d.span!.start, d.span!.end).trimStart().startsWith(keyword), d.message).toBe(true);
-        expect(d.message).toContain(`to a \`${kind}\``);
+        expect(d.message).toContain(`to ${/^[aeiou]/.test(kind) ? "an" : "a"} \`${kind}\``);
         // It names every field the table asks for (the result holds none).
         for (const field of Object.keys(PLUGIN_SHAPES[kind]!).filter((x) => x !== "id"))
           expect(d.message).toContain(`\`${field}\``);
