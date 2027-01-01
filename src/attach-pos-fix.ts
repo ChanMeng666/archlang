@@ -17,7 +17,7 @@ import {
   type Standing,
   type Stretch,
 } from "./host-spot.js";
-import type { RDoor, ResolvedElement, ROpening, RWall, RWindow } from "./ir.js";
+import type { RDoor, ResolvedElement, ROpening, RRoom, RWall, RWindow } from "./ir.js";
 import { fmt3 as numStr } from "./num-format.js";
 import { meetingWalls, wallPoints, type RelationCtx } from "./opening-relation.js";
 
@@ -74,7 +74,17 @@ export interface WallChecks {
 }
 
 /** A group's statements, as far as they are resolved. */
-type Entries = readonly { resolved?: ResolvedElement }[];
+type Entries = readonly { resolved?: ResolvedElement; frame?: object }[];
+
+/** What shows which wall the author of an off-wall opening meant (`./wall-advice.ts`). */
+export interface Meant {
+  /** The wall the statement names, or empty. */
+  ref: string;
+  /** Every room its group sees, those of placed components included. */
+  rooms: readonly RRoom[];
+  /** It is written in a placed component, which does not see the rooms around it. */
+  placed: boolean;
+}
 
 /** What {@link WallChecks.front} needs to know of an opening. */
 export type Doorway = Pick<RDoor | RWindow | ROpening, "kind" | "width"> & Pick<Standing, "doorKind">;
@@ -171,7 +181,8 @@ export function attachPosFix(
 }
 
 /** The two searches a resolution is handed: the fix for a position past the wall's end, and the last word on
- *  attaching an opening that was off its wall, by the title it adds to the edit: `null` refuses the place. */
+ *  attaching an opening that was off its wall, by the title it adds to the edit: `null` refuses the place. `meant`
+ *  is absent where the edit already waits for a person. */
 export type PositionFix = ((f: OutOfRange, others: readonly Standing[]) => ReturnType<typeof attachPosFix>) & {
   stands(
     o: RDoor | RWindow | ROpening,
@@ -181,6 +192,7 @@ export type PositionFix = ((f: OutOfRange, others: readonly Standing[]) => Retur
     all: readonly WallSegment[],
     walls: readonly RWall[],
     own: readonly ResolvedElement[],
+    meant?: Meant,
   ): string | null;
   /** What tells its results apart in a memo key: one that looks for nothing in the way has other edits. */
   key: string;
