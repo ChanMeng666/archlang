@@ -19,7 +19,7 @@ import type { Registry } from "../registry.js";
 import { type Bounds, extendBounds, outerFaceBounds } from "../geometry.js";
 import { roomLabelAnchor, roomStampPrim } from "../elements/room.js";
 import { balancedLines, fewestLines, LABEL_AREA_DROP, LABEL_LINE_PITCH, LABEL_NAME_RISE } from "../text-layout.js";
-import { reachPoints, textInkPoints, textReach, titleRows } from "../chrome-layout.js";
+import { reachPoints, textInkPoints, titleRows } from "../chrome-layout.js";
 import type { DrawnAt, DrawnBeyond, DrawnExtent, ResolvedSheet, SheetFitInput } from "../sheet.js";
 import {
   drawingBounds,
@@ -46,7 +46,6 @@ import {
 import { chargeSteps } from "../expr.js";
 import { outdoorLabelAnchor } from "../elements/outdoor.js";
 import { textWidth } from "../text-metrics.js";
-import type { ScenePrim } from "../scene.js";
 import { stampNeedsBasis } from "../room-stamp.js";
 import { type StampAreas, StampAreaPlan } from "../analyze/stamp-areas.js";
 import { withNetAreaBudget } from "../analyze/net-area-memo.js";
@@ -207,14 +206,15 @@ export function sheetExtents(
       chargeSteps(sized.length);
       for (const r of sized) textInkPoints(roomStampPrim(r, roomLabelAnchor(r), sizes, wording, ""), ext);
     }
-    const texts: ScenePrim[] = [];
+    const names = { ...base };
+    const extName = (x: number, y: number): void => extendBounds(names, x, y);
     for (const dm of dims) {
       const s = dimStrokes(dm, sizes);
       for (const l of [...s.witnesses, s.line, ...s.ticks]) reachPoints({ t: "line", ...l }, ext);
       const number = dimTextPrim(dm, sizes, fmt);
       reachPoints(number, ext);
       chargeSteps(number.value.length >> 6);
-      texts.push(number);
+      textInkPoints(number, extName);
     }
     for (const r of routes) {
       const label = routeLabelPrim(r, sizes);
@@ -250,16 +250,19 @@ export function sheetExtents(
       const size = room && el.labelAt ? sizes.roomFont : sizes.furnFont;
       const at = room ? roomLabelAnchor(el) : outdoorLabelAnchor(el);
       if (!room || !foldable(el.label!, el.size, size))
-        texts.push({
-          t: "text",
-          at: { x: at.x, y: at.y - size * LABEL_NAME_RISE },
-          value: el.label!,
-          size,
-          anchor: "middle",
-          baseline: "central",
-        });
+        textInkPoints(
+          {
+            t: "text",
+            at: { x: at.x, y: at.y - size * LABEL_NAME_RISE },
+            value: el.label!,
+            size,
+            anchor: "middle",
+            baseline: "central",
+          },
+          extName,
+        );
     }
-    const text = textReach(base, texts);
+    const text = past(base, names);
     for (const k of ["top", "right", "bottom", "left"] as const) if (!(text[k] > sizes.margin)) text[k] = 0;
     ext(base.minX - text.left, base.minY - text.top);
     ext(base.maxX + text.right, base.maxY + text.bottom);
@@ -658,7 +661,11 @@ export function drawingOverflowDiagnostic(
           `The overrun comes from what is drawn beyond the building's outer faces, which the fit test does ` +
           `not measure`) +
       `, so \`sheet.fits\` is still true. ${NOT_CLIPPED}` +
-      `Use a larger sheet, a coarser scale, or draw less${noBuilding ? "" : " beyond the building"}.`,
+      `Use a larger sheet, a coarser scale, or draw less${noBuilding ? "" : " beyond the building"}.` +
+      // Lettering keeps its size on paper, so a coarser scale does not shorten it.
+      (drawn.some(({ text: t }) => t && t.top + t.right + t.bottom + t.left > 0)
+        ? " Shorten the name or dimension text that runs past the sheet margin: it is as long at any scale."
+        : ""),
     span: ast.paperSpan ?? ast.scaleSpan,
   };
 }

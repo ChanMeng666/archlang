@@ -290,7 +290,16 @@ export function dimReach(
   nodes: readonly SceneNode[],
   layers?: readonly SceneNode["layer"][],
 ): PageMargins {
-  const { m, ext } = reachPast(bounds);
+  let top = 0;
+  let right = 0;
+  let bottom = 0;
+  let left = 0;
+  const ext = (x: number, y: number): void => {
+    top = Math.max(top, bounds.minY - y);
+    right = Math.max(right, x - bounds.maxX);
+    bottom = Math.max(bottom, y - bounds.maxY);
+    left = Math.max(left, bounds.minX - x);
+  };
   for (const n of nodes) {
     if (!layers && n.sizedTagFrame && n.prim.t === "polygon") {
       for (const p of n.prim.pts) ext(p.x, p.y);
@@ -298,31 +307,7 @@ export function dimReach(
       textInkPoints(n.prim, ext);
     } else if ((layers ?? REACH_LAYERS).includes(n.layer)) reachPoints(n.prim, ext);
   }
-  return m;
-}
-
-/** How far the points passed to `ext` reach past `b` on each side, never negative. */
-function reachPast(b: Bounds) {
-  const m: PageMargins = { top: 0, right: 0, bottom: 0, left: 0 };
-  const ext = (x: number, y: number): void => {
-    m.top = Math.max(m.top, b.minY - y);
-    m.right = Math.max(m.right, x - b.maxX);
-    m.bottom = Math.max(m.bottom, y - b.maxY);
-    m.left = Math.max(m.left, b.minX - x);
-  };
-  return { m, ext };
-}
-
-/**
- * How far the ink of `texts` reaches past the drawing on each side. {@link dimReach} bounds a text by
- * its font size alone, and a long one draws far past that. {@link layoutChrome} asks it of every text
- * drawn, and grows the page only for one the page would cut; the sheet fit asks it of the written
- * dimensions and the names (`sheetExtents`, `src/ir/sheet.ts`).
- */
-export function textReach(bounds: Bounds, texts: readonly SceneNode["prim"][]): PageMargins {
-  const { m, ext } = reachPast(bounds);
-  for (const p of texts) if (p.t === "text") textInkPoints(p, ext);
-  return m;
+  return { top: Math.max(0, top), right: Math.max(0, right), bottom: Math.max(0, bottom), left: Math.max(0, left) };
 }
 
 /**
@@ -462,25 +447,30 @@ export function layoutChrome(input: ChromeInput): ChromeLayout {
     bottom: Math.max(baseMargin, footerTop - b.maxY + gap),
     left: Math.max(baseMargin, reach.left + gap),
   };
+  // {@link dimReach} bounds a text by its font size alone, and a long one draws far past that. The page is
+  // the larger of the paper and the content, centred on it. Text it would cut, by its ink, grows both
+  // margins across that direction, on a sheet to the ink itself: what the fit counts (`drawingArea`).
   const paper = input.hasPaper;
-  const [w, h] = [b.maxX - b.minX, b.maxY - b.minY];
-  // The page is the larger of the paper and the content, centred on it. Text it would cut grows the
-  // two margins across that direction, on a sheet to the text itself: what the fit counts.
-  const ink = textReach(
+  const sheet = typeof paper === "object" ? paper : { w: 0, h: 0 };
+  const ink = dimReach(
     b,
-    nodes.map((n) => n.prim),
+    nodes.filter((n) => n.prim.t === "text").map((n) => ({ ...n, marginInk: true })),
   );
-  const hold = (size: number, sheet: number, lo: "left" | "top", hi: "right" | "bottom"): void => {
-    const spare = Math.max(0, sheet - (size + margin[lo] + margin[hi])) / 2;
-    if (!(ink[lo] > margin[lo] + spare || ink[hi] > margin[hi] + spare)) return;
-    for (const k of [lo, hi]) margin[k] = Math.max(margin[k], ink[k] + (paper ? 0 : gap));
-  };
-  const { w: paperW, h: paperH } = typeof paper === "object" ? paper : { w: 0, h: 0 };
-  hold(w, paperW, "left", "right");
-  hold(h, paperH, "top", "bottom");
+  for (const [lo, hi, spare] of [
+    ["left", "right", sheet.w - (b.maxX - b.minX)],
+    ["top", "bottom", sheet.h - (b.maxY - b.minY)],
+  ] as const) {
+    const side = Math.max(0, spare - margin[lo] - margin[hi]) / 2;
+    if (ink[lo] > margin[lo] + side || ink[hi] > margin[hi] + side)
+      for (const k of [lo, hi]) margin[k] = Math.max(margin[k], ink[k] + (paper ? 0 : gap));
+  }
   const chrome: ChromeLayout = { margin, scaleBar, titleBlock, ...(tables ? { tables } : {}) };
   if (paper) return chrome;
-  const placed = settleChrome(chrome, { x: b.minX - margin.left, w: w + margin.left + margin.right }, refDim);
+  const placed = settleChrome(
+    chrome,
+    { x: b.minX - margin.left, w: b.maxX - b.minX + margin.left + margin.right },
+    refDim,
+  );
   const t = placed.titleBlock;
   if (placed !== chrome)
     margin.right = Math.max(margin.right, (t ? t.x0 + t.w : scaleBarEnd(placed.scaleBar)) - b.maxX + gap);
