@@ -66,6 +66,7 @@ import {
   titleRows,
 } from "../chrome-layout.js";
 import { plainText } from "../text-safe.js";
+import { clusterCut } from "../text-metrics.js";
 import { textLines } from "../text-layout.js";
 import { northBearingDeg } from "../algebra/d4.js";
 import { BUNDLED_FONT_FAMILY, type FontPlan, bundledFontPath, glyphDiagnostics, planFonts } from "../backends/font.js";
@@ -113,34 +114,46 @@ const byteHex = (n: number): string =>
     .toString(16)
     .padStart(2, "0");
 
+const COLOUR_ARG = String.raw`\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)(%|deg|grad|rad|turn)?\s*`;
+/** The two ways CSS writes a colour function: commas throughout, or spaces with the alpha after a `/`. */
+const COLOUR_CALLS = [",", String.raw`(?<=\s)`].map(
+  (gap, i) =>
+    new RegExp(
+      `^(rgb|hsl)a?\\(${[COLOUR_ARG, COLOUR_ARG, COLOUR_ARG].join(gap)}(?:${i === 0 ? "," : "/"}${COLOUR_ARG})?\\)$`,
+    ),
+);
+
 /**
  * A CSS colour in a form pdfkit reads, or null where it paints nothing. pdfkit takes hex digits and
  * names, and skips any other string without a word, leaving the last colour on (or black). So
  * `rgb()` and `hsl()`, in the comma and the space form, become hex digits, with alpha digits where
- * they carry an alpha ({@link alphaHex}). What is not one of these comes back as written: `reads`
- * ({@link colourReader}) then says whether pdfkit knows it.
+ * they carry an alpha ({@link alphaHex}). What is not one of these, a call CSS would refuse among
+ * them, comes back as written: `reads` ({@link colourReader}) then says whether pdfkit knows it.
  */
 function ink(colour: string): string | null {
-  const c = colour.trim().toLowerCase();
+  colour = colour.trim();
+  const c = colour.toLowerCase();
   if (c === "none" || c === "transparent") return null;
   if (c === "currentcolor") return "#000000"; // No element of the SVG sets `color`.
   if (c === "rebeccapurple") return "#663399"; // The one CSS name pdfkit's table lacks.
-  const call = /^(rgb|hsl)a?\(([^()]*)\)$/.exec(c);
+  const call = COLOUR_CALLS[0]!.exec(c) ?? COLOUR_CALLS[1]!.exec(c);
   if (!call) return colour;
-  const args = call[2]!
-    .trim()
-    .split(/\s*[,/]\s*|\s+/)
-    .map((v) => /^([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)(%|deg|grad|rad|turn)?$/.exec(v));
-  if (args.length < 3 || args.length > 4 || args.includes(null)) return colour;
-  const [x, y, z, a] = args.map((m) => ({ n: Number(m![1]), unit: m![2] ?? "" }));
+  const arg = (i: number) => ({ n: Number(call[i]), unit: call[i + 1] ?? "" });
+  const [x, y, z] = [arg(2), arg(4), arg(6)];
+  const a = call[8] === undefined ? undefined : arg(8);
+  // Only a hue is an angle, and a hue is never a percentage. Between commas CSS also wants both of `hsl()`'s
+  // shares in percent, and `rgb()`'s three all percent or none.
+  const turns = call[1] === "hsl" ? ANGLES[x.unit] : undefined;
+  if ((call[1] === "hsl" ? [y, z, a] : [x, y, z, a]).some((v) => v && v.unit !== "" && v.unit !== "%")) return colour;
+  if (c.includes(",") && (y.unit !== z.unit || (call[1] === "hsl" ? y.unit !== "%" : x.unit !== y.unit))) return colour;
   const share = (v: { n: number; unit: string }, whole: number): number => (v.unit === "%" ? (v.n / 100) * whole : v.n);
   const unit = (n: number): number => Math.min(1, Math.max(0, n));
   let hex: string;
-  if (call[1] === "rgb") hex = `#${[x!, y!, z!].map((v) => byteHex(share(v, 255))).join("")}`;
+  if (call[1] === "rgb") hex = `#${[x, y, z].map((v) => byteHex(share(v, 255))).join("")}`;
   else {
-    const turn = (x!.n * (ANGLES[x!.unit] ?? Number.NaN)) / 360;
-    if (Number.isNaN(turn)) return colour;
-    hex = hslToHex(turn - Math.floor(turn), unit(y!.n / 100), unit(z!.n / 100));
+    if (turns === undefined) return colour;
+    const turn = (x.n * turns) / 360;
+    hex = hslToHex(turn - Math.floor(turn), unit(y.n / 100), unit(z.n / 100));
   }
   const alpha = a ? unit(share(a, 1)) : 1;
   return alpha < 1 ? hex + byteHex(alpha * 255) : hex;
@@ -456,6 +469,9 @@ function colourReader(PDFDocument: any): (colour: string) => boolean {
 
 /** What a colour pdfkit does not know is drawn in: a grey that hides neither lines nor words. */
 const UNREAD_COLOUR = "#808080";
+/** How many such colours the warning lists, and how much of each. */
+const UNREAD_LISTED = 8;
+const UNREAD_CHARS = 40;
 
 /** Draw each colour pdfkit does not know in {@link UNREAD_COLOUR} and note it, where pdfkit would keep the last one. */
 function catchUnread(doc: any, reads: PatternCtx["reads"], unread: Set<string>): void {
@@ -746,8 +762,15 @@ function usesPattern(node: SceneNode): boolean {
 function drawNode(doc: any, node: SceneNode, scene: Scene, ctx: TextCtx, pats: PatternCtx): void {
   const { theme } = scene;
   const { prim } = node;
-  // An opening's cover is there to be read, not seen: neither filled nor stroked, it draws nothing.
-  if (prim.t !== "text" && fillColor(node.paint, theme) === null && strokeColor(node.paint) === null) return;
+  // An opening's cover is there to be read, not seen: neither filled nor stroked, it draws nothing. A
+  // pattern's `url(#…)` reads here as the poché base, which may be `none` under marks that are drawn.
+  if (
+    prim.t !== "text" &&
+    !usesPattern(node) &&
+    fillColor(node.paint, theme) === null &&
+    strokeColor(node.paint) === null
+  )
+    return;
   // Dashed as the SVG is: by the named line type (a demolished wall, an axis), else the paint's own pair.
   const paint: DashedPaint = { ...node.paint, dash: effDash(node, scene.sizes) };
   switch (prim.t) {
@@ -803,7 +826,8 @@ function drawNode(doc: any, node: SceneNode, scene: Scene, ctx: TextCtx, pats: P
       applyPaint(doc, paint, theme);
       break;
     case "text": {
-      // Text with no fill of its own is black, as in the SVG; one filled `none` is not drawn.
+      // Text with no fill of its own, which only a hand-built Scene has, is black (the SVG writes it
+      // `fill="none"`); one filled `none` is not drawn.
       const color = paint.fill || "#000000";
       // One call per drawn line (`textLines`): a wrapped name's lines land where the SVG's
       // `<tspan>`s and the DXF's TEXT entities do.
@@ -993,7 +1017,12 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
   doc.end();
   await done;
   if (pats.unread.size > 0) {
-    const list = [...pats.unread].map((c) => `"${c}"`).join(", ");
+    const more = pats.unread.size - UNREAD_LISTED;
+    const list =
+      [...pats.unread]
+        .slice(0, UNREAD_LISTED)
+        .map((c) => `"${c.length > UNREAD_CHARS ? `${c.slice(0, clusterCut(c, UNREAD_CHARS))}…` : c}"`)
+        .join(", ") + (more > 0 ? ` and ${more} more` : "");
     opts.onDiagnostic?.(
       diag(
         "W_PDF_COLOR_UNSUPPORTED",

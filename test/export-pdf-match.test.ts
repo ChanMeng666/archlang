@@ -10,6 +10,7 @@ import type { Diagnostic } from "../src/diagnostics.js";
 import { pdfPageScale, toPdf } from "../src/export/pdf.js";
 import { compile, type Scene } from "../src/index.js";
 import { RENDER_PASSES } from "../src/scene.js";
+import { textLines } from "../src/text-layout.js";
 import { type PdfOperator, readPdf } from "./helpers/pdf-content.js";
 
 const HAS_PDFKIT = await import("pdfkit" as string).then(
@@ -40,6 +41,7 @@ describe.skipIf(!HAS_PDFKIT && !process.env.CI)("PDF colours are the SVG's", () 
     ["hsl(0 100% 40%)", [204, 0, 0]],
     ["hsl(210, 50%, 40%)", [51, 102, 153]],
     ["hsl(-150deg 50% 40%)", [51, 102, 153]],
+    [" #b00020 ", [176, 0, 32]],
     ["rebeccapurple", [102, 51, 153]],
     ["currentColor", [0, 0, 0]],
   ] as const)("%s", async (colour, rgb: readonly number[]) => {
@@ -92,6 +94,49 @@ describe.skipIf(!HAS_PDFKIT && !process.env.CI)("PDF colours are the SVG's", () 
         colour,
       ).toHaveLength(1);
     }
+  });
+
+  // `wallFill` is also the base a pattern is painted on. The marks are drawn whether or not it paints.
+  it.each(["none", "transparent"])("a pattern on a wallFill of %s keeps its marks, floor and paving", async (c) => {
+    const ground = "outdoor paving at (5000,0) size 3000x3000";
+    for (const [src, count] of [
+      [plan(`wallFill: "${c}"`, "floor tile"), 1],
+      [plan(`wallFill: "${c}"`, "floor tile").replace(/}$/, `${ground}\n}`), 2],
+    ] as const) {
+      const { paints } = readPdf(await toPdf(built(src).scene));
+      expect(paints.filter((p) => /\/P\d/.test(p.fill))).toHaveLength(count);
+    }
+  });
+
+  it.each([
+    "rgb(200 0 0 0.5)",
+    "rgb(10deg 0 0)",
+    "rgb(200, 0 0)",
+    "rgb(200 0 0, 0.5)",
+    "rgb(50%, 0, 0)",
+    "hsl(50% 50% 40%)",
+    "hsl(210, 50, 40)",
+    "hsl(0 10deg 40%)",
+  ])("%s is not a CSS colour, so it is reported", async (c) => {
+    const seen: Diagnostic[] = [];
+    await toPdf(built(plan(`room: "${c}"`)).scene, { onDiagnostic: (d) => seen.push(d) });
+    expect(seen.map((d) => d.code)).toEqual(["W_PDF_COLOR_UNSUPPORTED"]);
+    expect(seen[0]!.message).toContain(`"${c}"`);
+  });
+
+  it("lists eight colours at most, each cut short", async () => {
+    const { scene } = built(plan(""));
+    const floor = scene.nodes.find((n) => n.layer === "floor")!;
+    const long = `${"x".repeat(39)}e\u0301${"y".repeat(500)}`;
+    const nodes = [long, ...Array.from({ length: 10 }, (_, i) => `odd-${i}`)].map((fill) => ({
+      ...floor,
+      paint: { fill },
+    }));
+    const seen: Diagnostic[] = [];
+    await toPdf({ ...scene, nodes }, { onDiagnostic: (d) => seen.push(d) });
+    expect(seen[0]!.message).toContain(`"${"x".repeat(39)}…", "odd-0"`);
+    expect(seen[0]!.message).toContain('"odd-6" and 3 more, so');
+    expect(seen[0]!.message).not.toContain("odd-7");
   });
 
   it("names the colours a PDF cannot draw, and draws them grey", async () => {
@@ -198,4 +243,54 @@ describe.skipIf(!HAS_PDFKIT && !process.env.CI)("PDF text sits where the SVG's d
     }
     expect(checked).toBe(16);
   });
+
+  // The PNG of the name's own `<text>`, its words made "H", whose foot is the baseline of its line.
+  it.each(["Kitchen Kitchen", "厨房厨房 客厅客厅", "室Č Kitchen"])(
+    "for each line of a wrapped name: %s",
+    async (label) => {
+      const { scene, svg } = built(`plan "W" {
+      room id=r at (0,0) size 700x3000 label "${label}"
+      room at (700,0) size 4000x3000 label ""
+    }`);
+      const name = scene.nodes.find((n) => n.prim.t === "text" && n.prim.value === label)!.prim;
+      if (name.t !== "text") throw new Error("no name");
+      const lines = textLines(name);
+      expect(lines.length).toBeGreaterThan(1);
+
+      const text = svg.match(/<text [^>]*>.*?<\/text>/g)!.find((t) => t.includes(lines[0]!.value))!;
+      const px = 0.5;
+      const box = { x: name.at.x - 1000, y: name.at.y - 1000, side: 2000 };
+      const picture = new Resvg(
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box.x} ${box.y} ${box.side} ${box.side}">` +
+          `<g font-family="Helvetica, Arial, sans-serif">${text.replace(/>[^<]+</g, ">H<")}</g></svg>`,
+        {
+          fitTo: { mode: "width", value: box.side / px },
+          font: { fontFiles: [await bundledFontPath()], loadSystemFonts: false, defaultFontFamily: "Roboto" },
+        },
+      ).render();
+      const { pixels } = picture;
+      const inked = (row: number) => {
+        for (let i = row * picture.width * 4 + 3; i < (row + 1) * picture.width * 4; i += 4)
+          if (pixels[i]! >= 128) return true;
+        return false;
+      };
+      const feet: number[] = [];
+      for (let row = 0, was = false; row < picture.height; row++) {
+        const now = inked(row);
+        if (was && !now) feet.push(box.y + row * px);
+        was = now;
+      }
+      expect(feet).toHaveLength(lines.length);
+
+      const page = readPdf(await toPdf(scene)).streams.find((s) => s.name.startsWith("page"))!;
+      const k = pdfPageScale(scene);
+      const top = scene.bounds.minY - scene.chrome!.margin.top;
+      const drawn = origins(page.ops).map((s) => s.y / k + top);
+      for (const y of feet)
+        expect(
+          drawn.some((d) => Math.abs(d - y) <= 0.006 * name.size),
+          `${y}`,
+        ).toBe(true);
+    },
+  );
 });
