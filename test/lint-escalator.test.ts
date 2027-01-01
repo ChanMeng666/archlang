@@ -344,16 +344,21 @@ it("attributes each covered floor to its own stop or to the run passing through 
 
 // RM9.904. 35° is the steepest incline the published rules allow, so a 6000 mm rise takes at least 8569 mm
 // of a run. What is left of this 15400 mm run may be landing at either end. A floor 4500 mm up is then met
-// between 6427 and 13257 mm from the foot.
+// between 6427 and 13258 mm from the foot.
 const longBox = "at (1500,1500) size 1000x15400";
 const tall = "room at (0,0) size 4000x19000";
 const LOW = 6427;
-const HIGH = 13257;
+const HIGH = 13258;
 
 /** The passed storey of a long run drawn in `frame`, whose floor covers `cover` mm from the foot, less `hole`. */
 function longRun(
   cover: readonly [number, number],
-  { hole, at = "up", heights = [4500, 1500], length = 15400 }: { hole?: readonly [number, number]; at?: string; heights?: number[]; length?: number } = {},
+  {
+    hole,
+    at = "up",
+    heights = [4500, 1500],
+    length = 15400,
+  }: { hole?: readonly [number, number]; at?: string; heights?: number[]; length?: number } = {},
 ) {
   const place = {
     up: "at (1500,1500)",
@@ -430,3 +435,42 @@ it("documents the floor that leaves only the last 500 mm at the foot open", () =
   expect(edge("room at (0,0) size 4000x5000")).toEqual([]);
   expect(edge("room at (0,0) size 4000x5500")).toEqual([3]);
 });
+
+it("warns exactly where every incline of 35° or less meets the floor, whatever its landings", () => {
+  // Build the possible machines instead of bounds: an angle, then the share of the spare length at the foot.
+  const crossings = (length: number, at: number, rise: number) => {
+    const out: number[] = [];
+    for (let angle = 5; angle <= 35; angle++) {
+      const incline = rise / Math.tan((angle * Math.PI) / 180);
+      for (let share = 0; incline <= length && share <= 20; share++)
+        out.push(((length - incline) * share) / 20 + (at / rise) * incline);
+    }
+    return out;
+  };
+  let warned = 0;
+  let clear = 0;
+  for (const length of [9000, 12000, 20000])
+    for (const heights of [
+      [4500, 1500],
+      [3000, 3000],
+      [1000, 5000],
+    ]) {
+      const places = crossings(length, heights[0]!, 6000);
+      for (const a of [0, 0.1, 0.25, 0.4, 0.55])
+        for (const b of [0.45, 0.6, 0.75, 0.9, 1]) {
+          if (b <= a) continue;
+          const cover = [Math.round(a * length), Math.round(b * length)] as const;
+          const met = places.every((x) => cover[0] < x && x <= cover[1]);
+          expect([length, heights, cover, holesOn(longRun(cover, { heights, length }))]).toEqual([
+            length,
+            heights,
+            cover,
+            met ? [2] : [],
+          ]);
+          if (met) warned++;
+          else clear++;
+        }
+    }
+  expect(warned).toBeGreaterThan(20);
+  expect(clear).toBeGreaterThan(20);
+}, 30_000);

@@ -2901,7 +2901,7 @@ On a storey between stops, the warning points to the lower stop. If every storey
 stop through the one just below the upper stop has a written height, the check reads only the part
 of the run where the incline can meet the floor. It allows landings of any length and an incline
 of at most 35°, the steepest that GB 16899-2011 permits. For example, a 15400 mm run that climbs
-6000 mm meets a floor 4500 mm up somewhere between 6427 mm and 13257 mm from its foot. The warning
+6000 mm meets a floor 4500 mm up somewhere between 6427 mm and 13258 mm from its foot. The warning
 needs a strip of floor over that whole part, with no `void` in it. A run too short for any landing
 at 35° is read at one line, the floor's share of the rise. If any of those heights is missing, the
 check requires a strip of floor along the entire run, as at the upper stop. A window sill or a door
