@@ -103,5 +103,7 @@ The edit is `machine-applicable` only when the source shows which wall was meant
 - the statement's `wall <ref>` matches that one wall, by id or as the only wall of its category; or
 - the opening stands on the boundary of exactly two rooms, and the wall divides the same two.
 
-Either way, every room the opening stands in or on must be one it joins once attached. Otherwise
+Either way, every room the opening stands in or on must be one it joins once attached, those of
+a placed component included. Where there are two, the wall must show one on each face, and no face may show
+the floors of two rooms: a wall that runs across the end of a missing partition divides neither. Otherwise
 the same edit is `maybe-incorrect`, and its title asks whether that is the wall meant.

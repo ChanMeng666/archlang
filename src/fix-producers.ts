@@ -546,6 +546,7 @@ export function offWallFix(
           all,
           walls,
           own,
+          ctx.rooms,
           near.unique ? (node.wall ?? "") : undefined,
         );
         if (front === null) continue;

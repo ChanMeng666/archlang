@@ -173,6 +173,66 @@ it("asks when a named wall would take the opening out of its room, or matches tw
   expect(offWall(plan([...one, down])).fixes![0]!.applicability).toBe("machine-applicable");
 });
 
+it("asks where the wall runs across the end of a missing partition, whatever the wall's category", () => {
+  // With a category other than `exterior`, the rooms' edges alone say that the wall joins a and b (review of RM9.915).
+  const rooms = ["room id=a at (0,0) size 9000x5000", "room id=b at (9000,0) size 9000x5000"];
+  const ring = ["(0,0)", "(18000,0)", "(18000,5000)", "(0,5000)"];
+  // The second has the outline outside and a corridor with no room between it and the wall named `line`.
+  const shapes = (rev: boolean) => [
+    [`wall id=shell brick thickness 200 ${walls(rev, ring, " close")}`, ...rooms],
+    [
+      "wall id=shell exterior thickness 200 { (0,-1500) (18000,-1500) (18000,5000) (0,5000) close }",
+      `wall id=line partition thickness 100 ${walls(rev, ring.slice(0, 2))}`,
+      ...rooms,
+    ],
+  ];
+  let asked = 0;
+  for (const frame of FRAMES)
+    for (const rev of [false, true])
+      // The narrow one stands clear of the rooms' corner, and both rooms' edges are still within reach of it.
+      for (const [i, lines] of shapes(rev).entries())
+        for (const ref of ["", i ? " wall line" : " wall shell"])
+          for (const [x, width] of [
+            [9000, 900],
+            [8820, 300],
+          ])
+            for (const kind of KINDS) {
+              const src = plan([...lines, `${kind} id=d at (${x},2400) width ${width}${ref}`], frame);
+              if (offWall(src).fixes) asked++;
+              expect(fixed(src), src).toBe(src);
+            }
+  expect(asked).toBeGreaterThan(200);
+});
+
+it("sees the rooms of a placed component", () => {
+  // As above: the nearest stretch of the named wall is b's, and the door stands in a.
+  for (const [strip, y] of [
+    [500, 900],
+    [0, 900],
+  ] as const) {
+    const src = [
+      'plan "P" {',
+      "component c() {",
+      "wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }",
+      ...(strip ? [`room id=b at (0,0) size 6000x${strip}`] : []),
+      `room id=a at (0,${strip}) size 6000x${4000 - strip}`,
+      "}",
+      "place c() as s at (1000,1000)",
+      `door id=d at (4000,${1000 + y}) width 900 wall s.shell`,
+      "}",
+    ].join("\n");
+    expect(offWall(src).fixes![0]!.applicability).toBe(strip ? "maybe-incorrect" : "machine-applicable");
+    expect(between(fixed(src, true), "door")).toEqual(["exterior", strip ? "b" : "a"]);
+  }
+});
+
+it("says both that a column stands in front and that the wall is a guess", () => {
+  const column = "column at (700,200) size 300x300";
+  const title = (ref: string) => offWall(plan([...f1("door", { x: 1000, y: 900, ref }), column])).fixes![0]!.title;
+  expect(title("")).toMatch(/%, where a column stands in front of it, if that is the wall you meant$/);
+  expect(title(" wall shell")).toMatch(/%, where a column stands in front of it$/);
+});
+
 it("reads rooms under Chinese names, and a polygon with one vertex too many", () => {
   for (const ref of ["", " wall shell"]) {
     const src = plan([
