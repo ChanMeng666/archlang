@@ -214,13 +214,17 @@ rooms either side of one curve cut it at the same canonical vertices; where one 
 vertex the other lacks (a curve split at an arbitrary point), they can overlap by up to that
 sagitta along it, and the room-overlap check holds such a pair to it.
 
-**One reported fact a curve legitimately lacks.** `adjacent` means "shares a boundary
-**run**", and has always excluded a shared corner. A circle meets a straight wall at a
-single point, so a circular room reports no adjacent rooms even when it is tangent to one.
-Its connectivity comes from its doors instead: a door at the tangent point belongs to both
-rooms, appears in `describe().doors[].between`, and carries reachability — which is how the
-aquarium's rotunda is reached from its entrance. Do not read the empty `adjacent` as a
-missing measurement; adjacency-by-tangency would be an invented semantic (ADR 0005).
+**Where curves meet.** Two rooms are `adjacent` when they share a boundary run.
+Two concentric arcs share a run where their angles overlap along a positive length
+and their radii differ by at most the adjacency tolerance.
+A circle can share part of its rim with an arc-edged room. Two circles tangent at
+one point, or a circle tangent to a straight wall, share no such run.
+If two circular rooms cross and their floors overlap, the test for parallel runs
+within tolerance still uses their polygonal rings.
+
+A door at a tangent point can still connect the rooms. It appears in
+`describe().doors[].between` and carries reachability, as it does for the
+aquarium's rotunda (ADR 0005).
 
 ## The sheet
 

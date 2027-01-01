@@ -14,6 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: Code PRs from this repository's `integration/` branches now run the full
   platform matrix. When that run proves the merged tree, `main` skips the duplicate work.
 
+### Fixed
+
+- `describe()` now excludes point contacts from room adjacency, including tangent circles
+  and corners affected by rounding. Rooms that share a curved boundary are neighbours
+  even when the arc ends at different points in each room.
+
 ## [1.87.0] - 2027-01-01
 
 ### Added
