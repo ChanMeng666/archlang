@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A search result or a shared link for archlang.uk or the playground now says what ArchLang does for you, in the
   same sentence as the home page. The VS Code extension's line in the stores opens with the home page's heading.
+- In the repository only: Code PRs from this repository's `integration/` branches now run the full
+  platform matrix. When that run proves the merged tree, `main` skips the duplicate work.
 - Embedded drawings load less JavaScript up front. The player loads dormer support with the opening reader
   when a plan needs it.
 

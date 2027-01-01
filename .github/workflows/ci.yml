@@ -74,29 +74,28 @@ jobs:
   # Code PRs drop the redundant legs (docs/agents/commands.md § CI).
   #
   # Node 18, Node 20 and Windows run on FULL_LEG: `changes` failed (the same fail-open as
-  # FULL_CI), or its `full_leg` output, which is true on every code push and merge_group and on a
-  # train PR's code run, false on any other PR, on a records-only push and on a proven push. A train PR is one whose
-  # head branch starts `train/` in this repository (a fork's `train/x` is an ordinary PR); a release PR
-  # (`release/`) is treated as one, so its merge is proven and can be tagged at once (RM-D386). Each runs its suite in
+  # FULL_CI), or its `full_leg` output. That output is true on unproven code pushes, merge_group
+  # and code PRs whose head branch starts with `train/`, `release/` or `integration/` in this repository.
+  # Forks are ordinary PRs regardless of prefix. Records-only PRs and pushes skip these legs.
+  # Full runs can prove the merge, so a release can be tagged right away (RM-D386). Each platform runs in
   # seven shards (`node-18-tests`, `node-20-tests`, `windows-tests`), skipped at JOB level
   # when FULL_LEG is false, so an ordinary PR starts no runner for them; the last shard also runs
   # the leg's non-test checks. Their required names (`Node 18`, `Node 20`, `Windows (tests
   # + drift)`) are aggregators over the shards: on an ordinary PR they report green with a
-  # job-summary line. A train PR runs them before the merge; an ordinary PR's breaks surface
-  # after it, in the push run on `main` and in nightly's `full-matrix`; `/release-check`
-  # reads both.
+  # job-summary line. A platform break on an ordinary PR can surface after the merge in the push
+  # run on `main` and in nightly's `full-matrix`. `/release-check` reads both.
   #
   # An ordinary PR that changes a test file which starts a process, calls git or deletes files runs those
   # files, and only those, on Windows in one job (`windows-early`, card RM9.518): they behave
   # differently there, and used to turn red first on a train. `changes` picks them
   # (`scripts/early-tests.mjs`); any other PR skips the job and starts no runner for it. The required
-  # `Windows (tests + drift)` reads its result. A train PR's shards run every file, these included.
+  # `Windows (tests + drift)` reads its result. The full Windows shards run every file, these included.
   #
   # A proven push skips everything (`scripts/ci-proven.mjs`, whose header lists the conditions).
   # On a push to `main` only, `changes` sets `proven` when the pushed commit M is a two-parent
-  # merge pushed over M^1, tree(M) is tree(M^2), M^1 is an ancestor of M^2, and a recent
-  # successful `pull_request` run of this workflow for a `train/` or `release/` branch at M^2, whose PR into
-  # `main` merged as M, ran every job (FULL_RUN_JOBS) without a "nothing to run on this leg"
+  # merge pushed over M^1, tree(M) is tree(M^2), M^1 is an ancestor of M^2, and a recent successful
+  # `pull_request` run of this workflow at M^2 proves the tree. Its PR must use a same-repository
+  # prefix above and have merged into `main` as M. It ran every job in FULL_RUN_JOBS without a "nothing to run on this leg"
   # step. That run tested the same tree with every leg, so every leaf job here skips its steps
   # (or is skipped at job level) and every required name reports green with a job-summary line
   # naming the proving run. Every reader of `proven` also needs `changes` to have succeeded. Any
@@ -147,7 +146,7 @@ jobs:
           filter: blob:none
           persist-credentials: false
 
-      - name: Did a train PR's full run already prove this commit?
+      - name: Did a PR's full run already prove this commit?
         id: proven
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         continue-on-error: true
@@ -225,16 +224,15 @@ jobs:
           # A records-only push runs the whole Node 22 leg (code stays true) and skips the rest
           # (header). A proven push wins: it is proven, not records.
           if [ "$EVENT" = "push" ] && [ "$proven" = "false" ] && [ "$PUSH_RECORDS" = "true" ]; then records_push=true; else records_push=false; fi
-          train=false
+          full_leg_branch=false
           if [ "$EVENT" = "pull_request" ] && [ "$HEAD_REPO" = "$REPO" ]; then
-            case "$HEAD_REF" in train/* | release/*) train=true ;; esac
+            case "$HEAD_REF" in train/* | release/* | integration/*) full_leg_branch=true ;; esac
           fi
-          # The main-only legs (Node 18, Node 20, Windows): every code push and merge_group, and a train
-          # PR's code run; never an ordinary PR, a records-only PR or push, or a proven push.
+          # Run the platform shards on unproven code pushes, merge_group and eligible code PRs.
           if [ "$proven" = "true" ]; then full_leg=false
           elif [ "$records_push" = "true" ]; then full_leg=false
           elif [ "$EVENT" != "pull_request" ]; then full_leg=true
-          elif [ "$train" = "true" ] && [ "$code" = "true" ]; then full_leg=true
+          elif [ "$full_leg_branch" = "true" ] && [ "$code" = "true" ]; then full_leg=true
           else full_leg=false
           fi
           {
@@ -245,15 +243,15 @@ jobs:
             if [ "$proven" = "true" ]; then echo "proof=$PROOF"; fi
           } >> "$GITHUB_OUTPUT"
           if [ "$proven" = "true" ]; then
-            echo "Proven by $PROOF: that train PR run tested this commit's tree with every leg; every check here reports green without running." >> "$GITHUB_STEP_SUMMARY"
+            echo "Proven by $PROOF: that PR run tested this commit's tree with every leg; every check here reports green without running." >> "$GITHUB_STEP_SUMMARY"
           elif [ "$records_push" = "true" ]; then
             echo "Record-only push: Node 22 runs in full (checks and all seven shards); Node 18, Node 20, Windows, the builds, the E2E legs and the 3D package report green without running (nightly's full-matrix is their backstop). The code this push carries is the code the green push run of \`before\` tested." >> "$GITHUB_STEP_SUMMARY"
           elif [ "$code" = "false" ]; then
             echo "Record-only change: the gating legs report green without running; Node 22 runs the docs leg." >> "$GITHUB_STEP_SUMMARY"
-          elif [ "$train" = "true" ]; then
-            echo "Train or release PR: every leg runs in full, Node 18, Node 20 and Windows included." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$full_leg_branch" = "true" ]; then
+            echo "Train, release or integration PR: every leg runs in full, Node 18, Node 20 and Windows included." >> "$GITHUB_STEP_SUMMARY"
           elif [ "$EVENT" = "pull_request" ]; then
-            echo "Code change: Node 22 (seven shards), the builds and the E2E legs run; Node 18, Node 20 and Windows run on main, train PRs and nightly." >> "$GITHUB_STEP_SUMMARY"
+            echo "Code change: Node 22 (seven shards), the builds and the E2E legs run. The full platform matrix runs on train, release and integration code PRs, unproven code pushes to main and nightly." >> "$GITHUB_STEP_SUMMARY"
           elif [ "$EVENT" = "merge_group" ]; then
             echo "Merge queue: every leg runs in full on the merged result." >> "$GITHUB_STEP_SUMMARY"
           else
@@ -261,7 +259,8 @@ jobs:
           fi
 
       # The changed tests to run on Windows now (header): only for a PR that changes a test and runs no
-      # Windows shard. Neither step can fail `changes`: without a pick, the train's shards still run every file.
+      # Windows shard. Neither step can fail `changes`. If selection fails, this run skips Windows.
+      # Check a full-platform PR or the push to main after merge for Windows results.
       - name: Check out the changed tests
         id: early-tree
         continue-on-error: true
@@ -274,10 +273,10 @@ jobs:
       - name: Which changed tests behave differently on Windows?
         id: early
         if: github.event_name == 'pull_request' && steps.filter.outputs.tests == 'true' && steps.verdict.outputs.full_leg != 'true' && steps.early-tree.outcome == 'success'
-        run: node scripts/early-tests.mjs windows --base HEAD^1 || echo "::warning::Could not pick the tests to run on Windows early; the train runs them."
+        run: node scripts/early-tests.mjs windows --base HEAD^1 || echo "::warning::Test selection failed. This run skipped Windows. Check a full-platform PR or the push to main after merge for Windows results."
 
   # The Node 18 leg, in seven shards. Its `if` is FULL_LEG (see the header): true on every
-  # unproven code push, merge_group and train PR code run, and on any other PR only if `changes`
+  # unproven code push, merge_group and eligible code PR, and on any other PR only if `changes`
   # failed (`!cancelled()` lets it run then), so an ordinary PR skips the whole job and starts
   # no runner. The last shard also runs typecheck, lint, drift and the eval, once for the leg
   # (about 0.6 min), so it is the leg's pole by about that much: test/sequencer.ts balances only
@@ -411,7 +410,7 @@ jobs:
             echo "Node $NODE: proven by $PROOF. Shards: $SHARDS. Expected: skipped." | tee -a "$GITHUB_STEP_SUMMARY"
             want=skipped
           elif [ "$FULL_LEG" != "true" ]; then
-            echo "Node $NODE runs on every code push to main, on train PRs and nightly, not on other PRs or a records-only push." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "Node $NODE runs on unproven code pushes to main, on train, release and integration code PRs in this repository, and nightly." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           else
             echo "Node $NODE tests (seven shards): $SHARDS. Expected: success." | tee -a "$GITHUB_STEP_SUMMARY"
@@ -735,7 +734,7 @@ jobs:
     needs: changes
     if: ${{ !cancelled() }}
     env:
-      # FULL_CI here means "run the steps": a code change, not records-only, that no train PR run proved.
+      # FULL_CI runs the steps for code changes that no full PR run proved.
       FULL_CI: ${{ needs.changes.outputs.code != 'false' && needs.changes.outputs.records_push != 'true' && (needs.changes.result != 'success' || needs.changes.outputs.proven != 'true') }}
       PROVEN: ${{ needs.changes.result == 'success' && needs.changes.outputs.proven == 'true' }}
       PROOF: ${{ needs.changes.outputs.proof }}
@@ -875,9 +874,8 @@ jobs:
     # `eval:ci` and the benchmark are Linux-only on purpose: the eval is already
     # covered by the Linux legs above and bench timings are runner-dependent.
     #
-    # Off the ordinary PR path (see `changes`): the local gate is `check:quick` (changed files,
-    # their nearest tests), not the full suite, so a Windows-only break outside the changed tests
-    # `windows-early` runs first shows on a train PR, or for an ordinary PR's merge on `main` (the push run) and in nightly.
+    # On an ordinary PR, `windows-early` runs selected changed tests. A Windows-only break outside
+    # those tests can first surface on a full PR run, a push to `main` or in nightly.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -955,7 +953,7 @@ jobs:
             echo "Windows: proven by $PROOF. Shards: $SHARDS. Expected: skipped." | tee -a "$GITHUB_STEP_SUMMARY"
             want=skipped
           elif [ "$FULL_LEG" != "true" ]; then
-            echo "Windows runs on every code push to main, on train PRs and nightly, not on other PRs or a records-only push. Changed tests that behave differently there: $EARLY." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "Windows shards run on unproven code pushes to main, on train, release and integration code PRs in this repository, and nightly. Changed tests that behave differently there: $EARLY." | tee -a "$GITHUB_STEP_SUMMARY"
             case "$EARLY" in success | skipped) exit 0 ;; esac
             echo "::error::A test this PR changes fails on Windows (job \`Windows early tests\`: $EARLY)."
             exit 1
@@ -1057,7 +1055,7 @@ jobs:
     if: ${{ !cancelled() }}
     timeout-minutes: 20
     env:
-      # FULL_CI here means "run the steps": a code change, not records-only, that no train PR run proved.
+      # FULL_CI runs the steps for code changes that no full PR run proved.
       FULL_CI: ${{ needs.changes.outputs.code != 'false' && needs.changes.outputs.records_push != 'true' && (needs.changes.result != 'success' || needs.changes.outputs.proven != 'true') }}
       PROVEN: ${{ needs.changes.result == 'success' && needs.changes.outputs.proven == 'true' }}
       PROOF: ${{ needs.changes.outputs.proof }}
@@ -1264,7 +1262,7 @@ jobs:
     if: ${{ !cancelled() }}
     timeout-minutes: 20
     env:
-      # FULL_CI here means "run the steps": a code change, not records-only, that no train PR run proved.
+      # FULL_CI runs the steps for code changes that no full PR run proved.
       FULL_CI: ${{ needs.changes.outputs.code != 'false' && needs.changes.outputs.records_push != 'true' && (needs.changes.result != 'success' || needs.changes.outputs.proven != 'true') }}
       PROVEN: ${{ needs.changes.result == 'success' && needs.changes.outputs.proven == 'true' }}
       PROOF: ${{ needs.changes.outputs.proof }}
@@ -1429,7 +1427,7 @@ jobs:
       matrix:
         pass: [suite, frame-budget]
     env:
-      # FULL_CI here means "run the steps": a code change, not records-only, that no train PR run proved.
+      # FULL_CI runs the steps for code changes that no full PR run proved.
       FULL_CI: ${{ needs.changes.outputs.code != 'false' && needs.changes.outputs.records_push != 'true' && (needs.changes.result != 'success' || needs.changes.outputs.proven != 'true') }}
       PROVEN: ${{ needs.changes.result == 'success' && needs.changes.outputs.proven == 'true' }}
       PROOF: ${{ needs.changes.outputs.proof }}
@@ -1584,7 +1582,7 @@ jobs:
           - shard: 3
             specs: e2e/arch-plan.spec.ts e2e/page-chrome.spec.ts e2e/page-pictures.spec.ts e2e/three-d.spec.ts
     env:
-      # FULL_CI here means "run the steps": a code change, not records-only, that no train PR run proved.
+      # FULL_CI runs the steps for code changes that no full PR run proved.
       FULL_CI: ${{ needs.changes.outputs.code != 'false' && needs.changes.outputs.records_push != 'true' && (needs.changes.result != 'success' || needs.changes.outputs.proven != 'true') }}
       PROVEN: ${{ needs.changes.result == 'success' && needs.changes.outputs.proven == 'true' }}
       PROOF: ${{ needs.changes.outputs.proof }}

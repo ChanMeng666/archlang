@@ -127,7 +127,8 @@ Record what you saw, with the PDF, in the PR.
 
 Locally: `check:quick`, plus `docs:build` for `docs/*.md`; then push. CI never runs the `check`
 script itself; it runs its parts, plus `check:drift`, `typecheck:all` and the E2E (Node 22 for the
-gating legs). Node 18, Node 20 and Windows run on train PRs, unproven pushes to `main` and nightly. The PR's CI green is
+gating legs). Node 18, Node 20 and Windows run in full on same-repository train, release and
+integration code PRs, unproven code pushes to `main` and nightly. The PR's CI green is
 the only merge evidence.
 
 **PR** (`ci.yml`, `codeql.yml`) and **nightly** (`nightly.yml`): the job map is the workflow file

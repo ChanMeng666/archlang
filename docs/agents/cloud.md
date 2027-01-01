@@ -32,6 +32,11 @@ Coordination, for every platform:
 - **Lanes never edit the same files.** The handoff's lane table (`docs/plans/product-roadmap/handoff.md`
   §2) names the files each lane owns. A cross-lane change that happens anyway: whichever merges first
   stands and the other syncs (owner ruling RM-D194).
+- **Reserve the full CI prefixes.** Code PRs from this repository's `train/`, `release/` and
+  `integration/` branches run every platform. The coordinator uses `integration/<name>` for batches of
+  reviewed changes. Under [law 3 of Merging a PR](commands.md#merging-a-pr), the merged `integration/`
+  head needs its own `reviewed <full sha>` on the batch PR. Member reviews do not count.
+  Keep ordinary branches off all three prefixes. Forks get ordinary PR coverage.
 - **Same pin protocol for every author.** A Codex- or Grok-authored PR gets the same fresh-context Claude
   review and `reviewed <full sha>` pin as any other (§ Merging); the author never merges.
 - **Push before the session ends.** A cloud VM is reclaimed; unpushed work is lost. Report state in the
@@ -163,7 +168,7 @@ Advisory (the session keeps them itself; the hooks enforced them on the owner's 
 
 - A cloud session may prepare the release PR: target version from npm and tags (never a doc),
   `npm run release:prepare -- <version>` on a `release/<version>` branch (versions, changelog sections,
-  generated files; the `release/` prefix makes the PR run every leg), `check:quick`.
+  generated files), then `check:quick`. The full CI prefixes are listed under Lanes.
   The preparing session stops at "ready to release vX.Y.Z"; only the coordinator merges it.
 - The owner's yes is standing (RM-D470, their words below); only the coordinator uses it, for one release at
   a time. What it leaves out stands in the ruling: a major version, a package's first publish, any loosened
