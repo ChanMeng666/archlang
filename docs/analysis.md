@@ -1447,6 +1447,8 @@ hosted on or backed onto one (a door, a window, a piece `against wall exterior â
 following the ring) names it only as `hostWallId`; join that to `depends.derived_walls[]`
 for the rooms it came from. Those rooms are listed once there, never copied into each piece,
 so 225 rooms and 2,400 pieces against the ring print about 0.5 MB, not 540,000 copied room ids.
+A room can have the same name as the ring (`room id=exterior`): in `on` that name is the room, and as a
+`hostWallId` it is the wall.
 
 **The lists are bounded.** Lists can still repeat: each piece that authored walls cut a derived
 run into lists the same rooms and the same walls, and each element of a loop the same names. Every
@@ -2521,7 +2523,8 @@ rows above. The main sections are listed below.
 | `keeps` | When both plans resolve and either declares a `keep`, each reported row gives the grade, the residual and, if the evaluated requirement changed, `limit_mm: { before, after }`. A keep that starts holding is `healed`. A keep that still fails after a change from `hard` to `soft` or `advisory` goes under `broke` with both grades. The row accounts for `W_KEEP_VIOLATED` once, outside `diagnostics` |
 | `id_deltas` | optional translation of automatic ids on every storey, described below |
 | `roofs`, `roof_windows` | the roofs and roof windows that changed on **every storey**, each present only when it has a row: `diffPlans`' `roofs` and `roofWindows` entries as they are ([language reference](language-reference.md#comparing-two-plans--diffplans)), with the `level`. The report's text lists those above the lowest storey under `Roofs on other storeys`. `roofs_omitted: "budget"` means they were not compared |
-| `other_storeys[]` | on a plan of several storeys, one entry for each storey other than the lowest with a `changed`, `held` or `unknown` row, or whose contacts were truncated or omitted: its `level`, and `changed`, `held`, `unknown`, `contacts_truncated`, `contacts_omitted` and `totals` as above. `changed`, `held`, `unknown` and `totals` at the top of the report are the lowest storey's. Storeys pair by their number. Absent when none of them has one; `coverage.other_storeys` tells a storey that is the same from one that was not compared |
+| `other_storeys[]` | on a plan of several storeys, one entry for each storey other than the lowest with a `changed`, `held`, `unknown` or `net_areas` row, or whose contacts were truncated or omitted: its `level`, and `changed`, `held`, `unknown`, `contacts_truncated`, `contacts_omitted`, `totals` and `net_areas` as above. `changed`, `held`, `unknown` and `totals` at the top of the report are the lowest storey's. Storeys pair by their number. Absent when none of them has one; `coverage.other_storeys` tells a storey that is the same from one that was not compared |
+| `net_areas[]` | the lowest storey's rooms with no row in `changed[]` whose net area changed, because a wall on or in them did and their outline did not: each `name`, `id` and `net_area_m2: { before, after, delta }`, as `describe` gives the figures. An entry of `other_storeys[]` has its own. Absent when there is none. The text lists them under `Net area changed, outline the same` |
 | `coverage` | on every report, the storeys each part above compared, described below |
 
 For example, suppose a room has 2800 mm of clear space and `keep min clear main w hard`
@@ -2640,8 +2643,8 @@ Walls (0 changed, 4 unchanged)
 It is a view of `impact --against`, not a second comparison: each row is a `changed[]` row with the
 same `name`, `kind`, `change` and `detail` and without `why`, so the two commands cannot disagree.
 `impact` adds why a row changed, what was held, and the diagnostics, keeps and locks. `diff` carries
-`totals`, `id_deltas`, `roofs`, `roof_windows` and the part of `coverage` that bounds its rows;
-`other_storeys[]` groups each upper storey with a changed row the same way. `unchanged` means "no row
+`totals`, `net_areas`, `id_deltas`, `roofs`, `roof_windows` and the part of `coverage` that bounds its rows;
+`other_storeys[]` groups each upper storey with a changed row or a `net_areas` entry the same way. `unchanged` means "no row
 as this comparison reads the element": `coverage.elements.not_read` lists what it does not read (a
 wall's material), and a change it does not locate further reads `changed` (a door's hinge side) with
 no direction guessed. Two walls with no `id=` written in the other order are a change of numbers
@@ -2755,14 +2758,27 @@ partial list replacement or several coordinates edited together can stay undecid
   old seats or a new one. In the bed example, `wing(w)` survives in both drafts,
   even though the value of `w` changes. A single numeric correction among otherwise
   matching calls in the same scope can also identify a piece if neither draft
-  duplicates that call.
+  duplicates that call. The number can be one term of a sum (`wing(W+300)` to
+  `wing(W+500)`). A factor, a subscript or a function's argument is not followed,
+  since it can pick another piece.
 
-  For `wing(X[i]+D)`, changing only `D` keeps the same list and index. A changed
+  For `wing(X[i]+D)`, changing only `D` keeps the same list and index. So it does for
+  `X[i+1]` and for a column of a table, `X[i][0]`. A changed
   list can make the same index point to a different item, even through a `let`.
   For `for x in XS { wing(x) }`, a single corrected entry in a list of distinct
-  numbers can be followed when all other entries stay in place. A `while` loop
+  numbers can be followed when all other entries stay in place. Another loop in the same
+  scope over a list written in place and with the same variable name must not have changed
+  or have that number. Loops with another variable name, and lists with a name of their own,
+  are not compared with it. When a loop makes another number of turns and what places each turn
+  was rewritten as well, its pieces stay undecided: the turn taken away may have been the
+  first. That is a number of the call (`wing(i*3000+300)`), a function or a `let` it
+  reads (`pos(i)`), or the furniture statement in the component. A `while` loop
   does not identify which iteration made the piece. Different nonempty labels
   rule out pairing two remaining pieces by their shared call alone.
+
+  `transform --scale` compares the two plans before it reports: once every element is
+  the old one times the factor, each piece is the one with its own number, and the report
+  gives its move. Comparing the same two files with `impact --against` has no such proof.
 
   Equal pieces cancel. The report lists remaining possible moves separately as
   `removed` and `added` with the note `cannot determine whether this piece moved`.
