@@ -107,18 +107,19 @@ export function otherLight(
     openAir ??= new Set(rooms.filter(isOpenAirForDaylight).map((r) => r.id));
     return openAir.has(id);
   };
-  // Does daylight reach room `id` through the pane `e`: is the other side of the wall, from there, daylit?
-  const reaches = (e: RDoor | RWindow, sides: readonly [Side, Side], id: string) => {
+  // Which rooms does daylight reach through the pane `e`: those with the other side of the wall, from there, daylit.
+  const reached = (e: RDoor | RWindow, [minus, plus]: readonly [Side, Side]): ((id: string) => boolean) => {
     const span = e.width - 2 * Math.min(JAMB_PROBE_INSET_MM, e.width / 4);
     const daylit = (side: Side) => {
       let indoor = 0;
-      for (const [other, mm] of side) {
-        if (outdoors(other)) return true;
+      for (const [id, mm] of side) {
+        if (outdoors(id)) return true;
         indoor += mm;
       }
       return indoor === 0 || span - indoor > tol;
     };
-    return sides.some((side, i) => side.has(id) && daylit(sides[1 - i]!));
+    const [overMinus, overPlus] = [daylit(minus), daylit(plus)];
+    return (id) => (minus.has(id) && overPlus) || (plus.has(id) && overMinus);
   };
   const indoorWindows = new Map<RWindow, Set<string>>();
   for (const e of ir.elements) {
@@ -129,7 +130,8 @@ export function otherLight(
       // A room drawn on past its own wall lies on both sides, and is not another room.
       const faces = (id: string) =>
         sides.some((side, i) => side.has(id) && [...sides[1 - i]!.keys()].some((k) => k !== id));
-      const dark = [...sides[0].keys(), ...sides[1].keys()].filter((id) => faces(id) && !reaches(e, sides, id));
+      const lights = reached(e, sides);
+      const dark = [...sides[0].keys(), ...sides[1].keys()].filter((id) => faces(id) && !lights(id));
       if (dark.length > 0) indoorWindows.set(e, new Set(dark));
       continue;
     }
@@ -144,7 +146,8 @@ export function otherLight(
       continue;
     }
     const sides = frontage(e, roomRects, tol);
-    for (const id of roomRects.keys()) if (fronts(e, id, roomRects, tol) && reaches(e, sides, id)) credit(id, e);
+    const lights = reached(e, sides);
+    for (const id of roomRects.keys()) if (fronts(e, id, roomRects, tol) && lights(id)) credit(id, e);
   }
   return { glazedDoors, roofLit, indoorWindows };
 }
