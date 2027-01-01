@@ -179,11 +179,11 @@ Then `describe --json` to confirm intent without rendering an image (floor area:
 
 **Fix topology from facts, not guesses.** `arch repair` never adds a door or
 window. When lint reports `W_ROOM_UNREACHABLE`, `W_NO_ENTRANCE`,
-`W_BEDROOM_NO_WINDOW`, or `W_BATH_VIA_BEDROOM`, `arch suggest` (or the MCP tool)
+`W_BEDROOM_NO_WINDOW`, or `W_BATH_VIA_BEDROOM`, `arch suggest` (or over MCP)
 proposes openings to paste. If nothing fits, read
 `describe --json` (`access.rooms[].reachable`, room `bbox`/`adjacent`, building extent =
-min/max of room boxes) and attach the opening yourself — an exterior entrance into a cut-off living
-space beats routing a bath through a bedroom — then re-`repair`. Full recipe: the
+min/max of room boxes) and place the opening yourself — an exterior entrance into a cut-off living
+space beats routing a bath through a bedroom — then re-`repair`. Recipe: the
 `workflow` section of `archlang context` (MCP: `archlang://context`).
 
 ## Worked examples
