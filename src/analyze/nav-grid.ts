@@ -2151,7 +2151,9 @@ export function buildNav(
     if (held) {
       const { left, by, shapes } = held;
       const runs = [...new Set(by.flatMap((i) => shapes[i]!.run ?? []))];
-      const closes = (): void => runs.forEach((run) => closedBy.add(run));
+      const closes = (): void => {
+        for (const run of runs) closedBy.add(run);
+      };
       if (left < clear) {
         clear = left;
         if (cache && (left > 0 || runs.length > 0)) {
