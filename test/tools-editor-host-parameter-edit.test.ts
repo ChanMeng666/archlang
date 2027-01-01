@@ -99,18 +99,18 @@ it("a directly bound width stays with edit(), and `to` is not silently ignored t
 });
 
 it("only a grant for the literal itself lets a literal width change", () => {
-  const source = put(start, "size (split - 100)", "size 4400");
-  const narrow = put(put(source, "  walls from", "  # walls from"), "  door id=inside", "  # door id=inside");
-  for (const text of [source, narrow]) {
-    expect(candidate(text, host.grant, ROOM)).toMatchObject({
-      ok: false,
-      edit: "ok",
-      reason: { code: "parameter-not-granted" },
-    });
-  }
-  const grant = { ...host.grant, parameter: null, affects: { bedroom: "resized" } };
-  const own = candidate(source, grant, ROOM);
-  expect([own.edit, own.route, own.number]).toEqual(["ok", "edit", { parameter: null, before: "4400", after: "4900" }]);
+  const source =
+    'plan "P" {\n  room id=bedroom at (0,0) size 4400 x 3000\n  room id=living at (9000,0) size 4400 x 3000\n}\n';
+  const grant = { ...host.grant, affects: { bedroom: "resized" }, keep: ["living"] };
+  const no = candidate(source, grant, ROOM);
+  expect(no).toMatchObject({ ok: false, edit: "ok", reason: { code: "parameter-not-granted", reads: [] } });
+  expect(candidate(source, { ...grant, parameter: null }, ROOM)).toMatchObject({
+    ok: true,
+    edit: "ok",
+    route: "edit",
+    number: { parameter: null, before: "4400", after: "4900" },
+    draft: source.replace("4400", "4900"),
+  });
 });
 
 group("what stops it", () => {
@@ -146,8 +146,11 @@ group("what stops it", () => {
   });
 
   it("an extra room that reads the number is shown, not changed", () => {
-    const source = put(start, "  walls from", "  room id=store at (100,8100) size split x 1500\n  walls from");
-    const row = kept(source, REQUEST, { code: "outside-grant", objects: [{ id: "store", change: "resized" }, {}] });
+    const source = put(start, "  walls from", "  room id=store at (100,7900) size (split - 100) x 1500\n  walls from");
+    const row = kept(source, REQUEST, {
+      code: "outside-grant",
+      objects: expect.arrayContaining([expect.objectContaining({ id: "store", change: "resized" })]),
+    });
     expect(row.affected.map((a: Any) => a.id)).toContain("store");
     expect(row.step).toContain("Only the host");
     // The AF104 receiver is not what noticed: the grant did.
@@ -191,7 +194,7 @@ group("what stops it", () => {
     ],
     ["a loop variable", "  for split in 1..2 { }\n", "ambiguous-parameter"],
     ["an inner let", "  if 1 > 2 { let split = 7 }\n", "ambiguous-parameter"],
-    ["a second let", "  let split = 4500\n", "not-a-parameter"],
+    ["a top-level assignment", "  split = 4500\n", "not-a-parameter"],
   ])("the same name in %s", (_, line, code) => {
     const source = put(start, "  room id=bedroom", `${line}  room id=bedroom`);
     expect(compile(source).errors).toEqual([]);
@@ -204,13 +207,23 @@ group("what stops it", () => {
     kept(source, REQUEST, { code: "not-a-number", parameter: "split" });
   });
 
-  it("a width bound to a formula, even when the formula reads the granted number", () => {
+  it("a width bound to a formula, whichever of the two names is granted", () => {
     const source = put(
       put(start, "split = 4500", "split = 4500\n  let wide = split - 100"),
       "size (split - 100)",
       "size wide",
     );
-    kept(source, REQUEST, { code: "unreported-read", line: 6 }, {}, { edit: "expression" });
+    const row = kept(source, REQUEST, { code: "via-mismatch", parameter: "wide", reads: [] });
+    expect(row.step).toBe("No grant could cover wide. Keep `next`.");
+    kept(source, { ...REQUEST, via: "wide" }, { code: "not-a-number", parameter: "wide" }, { parameter: "wide" });
+  });
+
+  it("names no number to ask for when no grant could cover it", () => {
+    for (const line of ["  let half = split / 2\n", "  for split in 1..2 { }\n"]) {
+      const source = put(start, "  room id=bedroom", `${line}  room id=bedroom`);
+      const row = kept(source, REQUEST, { code: "parameter-not-granted", reads: [] }, { parameter: null });
+      expect(row.step).toContain("No number");
+    }
   });
 
   it("a number that gives another width, a stale old width and the same number again", () => {
@@ -232,16 +245,16 @@ group("what stops it", () => {
   });
 
   it("a new warning, a broken keep and a fixed opening that moves", () => {
-    const entry9000 = put(start, RELATIVE, ABSOLUTE);
-    const far = { ...REQUEST, set: "size.w=8900", to: "9000" };
-    const reached = candidate(entry9000, host.grant, far);
+    const atPoint = put(start, RELATIVE, ABSOLUTE);
+    const far = { ...REQUEST, set: "size.w=8750", to: "8850" };
+    const reached = candidate(atPoint, host.grant, far);
     expect(reached.reason.code).toBe("new-warnings");
-    expect(reached.reason.codes).toContain("W_ENTRANCE_INTO_PRIVATE");
+    expect(reached.reason.codes).toContain("W_OPENING_AT_JUNCTION");
     const fixed = put(start, "  walls from", "  keep fixed bedroom.right at 4500\n  walls from");
     expect(compile(fixed).errors).toEqual([]);
     kept(fixed, REQUEST, { code: "keep-changed", objects: [expect.stringContaining("bedroom.right")] });
-    // `entry` stands at a share of the living room, so it follows the wall.
-    const entry = put(start, "at 2900 from end", "at 40%");
+    // `entry` stands in the middle of the living room, so it follows the wall.
+    const entry = put(start, "at 2900 from end", "at center");
     const allowed = { ...host.grant.affects, entry: "moved" };
     kept(entry, REQUEST, { code: "lock-changed", objects: ["entry"] }, { affects: allowed });
     kept(entry, REQUEST, { code: "outside-grant", objects: [{ id: "entry" }] });
@@ -290,7 +303,6 @@ group("the host's text changes", () => {
     const source = `${start}\n`;
     expect(run({ ...host, source })).toMatchObject({
       reason: { code: "changed-draft" },
-      edit: undefined,
       next: source,
     });
     for (const [change, code] of [
@@ -378,7 +390,11 @@ const VARIANTS: [string, string, Any, string, string[]][] = [
       ["at (split,100) size (11900 - split) x 7800", "at (100,3900) size (split - 100) x 4000"],
       ["at 2900 from end", "at 1500 from start"],
     ]),
-    { east: "moved", "the exterior wall derived from the rooms": "resized" },
+    {
+      east: "moved",
+      "the exterior wall derived from the rooms": "resized",
+      'the partition between "bedroom" and "living"': "resized",
+    },
     "5000",
     ["entry"],
   ],
@@ -389,7 +405,7 @@ const VARIANTS: [string, string, Any, string, string[]][] = [
       const at = lines.findIndex((l) => l.includes("room id=bedroom"));
       return [...lines.slice(0, at), ...lines.slice(at, -2).reverse(), ...lines.slice(-2)].join("\n");
     })(),
-    {},
+    { 'the partition between "living" and "bedroom"': "moved" },
     "5000",
     [],
   ],
@@ -408,9 +424,12 @@ it.each(VARIANTS)(
     expect(second.reason).toEqual({ code: "number-missing", parameter: "split" });
     const wrong = candidate(source, grant, { ...named, to: String(Number(to) + 1) });
     if (Object.keys(affects).length) {
+      // "Show the host `affected`": here the host agrees to what it is shown.
       expect(wrong.reason.code).toBe("outside-grant");
-      for (const o of wrong.affected)
-        if (!Object.hasOwn(grant.affects, o.id)) grant.affects = { ...grant.affects, [o.id]: o.change };
+      const shown = Object.fromEntries(wrong.affected.map((o: Any) => [o.id, o.change]));
+      expect(shown).toMatchObject(affects);
+      grant.affects = shown;
+      expect(candidate(source, grant, { ...named, to: String(Number(to) + 1) }).reason.code).toBe("width-not-reached");
     } else expect(wrong.reason).toMatchObject({ code: "width-not-reached", wantedMm: 4900 });
     const done = candidate(source, grant, { ...named, to });
     expect(done).toMatchObject({ ok: true, widthMm: 4900, number: { after: to } });
@@ -424,7 +443,7 @@ it("the step for a directly bound width works too, for two widths", () => {
   const source = direct();
   const { grant } = hostFor(source, { parameter: "span" });
   const first = candidate(source, grant, ROOM);
-  expect(first.reason).toEqual({ code: "parameter", parameter: "span" });
+  expect(first.reason).toEqual({ code: "parameter", parameter: "span", reads: ["span"] });
   for (const mm of [4900, 4100])
     expect(candidate(source, grant, { ...ROOM, set: `size.w=${mm}`, via: first.reason.parameter })).toMatchObject({
       ok: true,

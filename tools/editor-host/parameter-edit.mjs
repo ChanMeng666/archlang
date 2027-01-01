@@ -113,11 +113,29 @@ function bindingsOf(ast, name) {
 const lineOf = (source, at) => source.slice(0, at).split(/\r\n|\r|\n/).length;
 const rootRoom = (ast, id) => ast.body.find((s) => s.kind === "room" && s.id === id);
 
-/** The root plan's `let`s the width of `id` reads. Naming them gives no right to change them. */
-function widthReads(ast, id) {
-  const lets = new Set(ast.body.filter((s) => s.kind === "let").map((s) => s.name));
-  const names = readsOf(rootRoom(ast, id)?.size?.w).map((r) => r.name);
-  return [...new Set(names)].filter((name) => lets.has(name)).sort();
+/** The reads of `name` outside the root statements `allowed` picks by id. */
+function readsOutside(ast, name, allowed) {
+  const inside = new Set();
+  for (const s of ast.body) if (isText(s.id) && allowed(s.id)) for (const r of readsOf(s, name)) inside.add(r);
+  return readsOf(ast, name).filter((r) => !inside.has(r));
+}
+
+/** Whether a grant could ever cover `name`: one plain number, bound once, read only by objects with ids. */
+function grantable(source, ast, name) {
+  const set = applyLetOverride(source, name, "0");
+  return (
+    set.ok && NUMBER.test(set.before) && bindingsOf(ast, name) === 1 && !readsOutside(ast, name, () => true).length
+  );
+}
+
+/** The numbers a grant could name for the width of `id`. Naming one gives no right to change it. */
+function widthReads(source, ast, id) {
+  const names = new Set(readsOf(rootRoom(ast, id)?.size?.w).map((r) => r.name));
+  return [...names]
+    .sort()
+    .slice(0, LIMITS.granted)
+    .filter((name) => grantable(source, ast, name))
+    .slice(0, LIMITS.listed);
 }
 
 const widthOf = (source, id) =>
@@ -173,10 +191,7 @@ function judge(source, ast, draft, grant, request, parameter) {
   if (parameter) {
     // impact() has no row for an axis, another `let`, or a branch that did not run. So each read
     // must stand in a root statement whose id the grant names.
-    const named = new Set();
-    for (const s of ast.body)
-      if (isText(s.id) && Object.hasOwn(grant.affects, s.id)) for (const r of readsOf(s, parameter)) named.add(r);
-    const hidden = readsOf(ast, parameter).filter((r) => !named.has(r));
+    const hidden = readsOutside(ast, parameter, (id) => Object.hasOwn(grant.affects, id));
     if (hidden.length) {
       const lines = hidden.map((r) => (r.span ? lineOf(source, r.span.start) : 0));
       return stop("unreported-read", { parameter, line: Math.min(...lines) });
@@ -205,7 +220,7 @@ export function candidate(source, grant, request) {
   const direct = edit(source, source, { room, old, set, lock: grant.keep, ...(via === undefined ? {} : { via }) });
   const said = { edit: direct.ok ? "ok" : direct.reason };
   const { ast, diagnostics } = compile(source);
-  const reads = ast ? widthReads(ast, room).slice(0, LIMITS.listed) : [];
+  const reads = ast ? widthReads(source, ast, room) : [];
   if (direct.ok) {
     if ((via ?? null) !== grant.parameter) return { ...said, ...no("parameter-not-granted", { reads }) };
     // `to` belongs to the other route. Ignoring it would hide a request that asks for two things.
@@ -223,7 +238,7 @@ export function candidate(source, grant, request) {
     return {
       ...said,
       ...no(direct.reason, {
-        ...(direct.parameter ? { parameter: direct.parameter } : {}),
+        ...(direct.parameter ? { parameter: direct.parameter, reads } : {}),
         ...(direct.line ? { line: direct.line } : {}),
       }),
     };
@@ -248,9 +263,10 @@ function nextStep({ code, parameter, reads = [] }) {
     case "parameter-not-granted":
       return reads.length
         ? `Ask the host whether ${reads.join(" or ")} may change. Once the grant names it, repeat the request with it as \`via\`.`
-        : "The width reads no top-level number. Keep `next`.";
+        : "No number this width reads could be granted. Keep `next`.";
     case "parameter":
     case "via-mismatch":
+      if (!reads.includes(parameter)) return `No grant could cover ${parameter}. Keep \`next\`.`;
       return `The width is ${parameter}. If the grant names it, repeat the request with \`via\` set to ${parameter}.`;
     case "number-missing":
       return `Repeat the request with \`to\`, the new number for ${parameter}. It is checked, not worked out.`;
