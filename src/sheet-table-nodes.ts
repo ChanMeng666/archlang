@@ -3,7 +3,7 @@
  * Keeping the primitives here lets a drawing with no tables leave their renderer unloaded.
  */
 import { annotateScene } from "./scene-annotations.js";
-import { pointAt } from "./algebra/coordinates.js";
+import { innerProduct, pointAt } from "./algebra/coordinates.js";
 import type { Point } from "./ast.js";
 import {
   BOARDS_MATERIAL,
@@ -32,10 +32,16 @@ import {
   type TagFrame,
 } from "./opening-schedule.js";
 import type { LabelGroup } from "./label-placement.js";
-import { connectorConnection, EXTERIOR_NODE } from "./analyze/connectors.js";
-import { DEFAULT_TOL } from "./analyze/rooms.js";
+import {
+  connectorConnection,
+  EXTERIOR_NODE,
+  isOnHost,
+  JAMB_PROBE_INSET_MM,
+  openingReach,
+} from "./analyze/connectors.js";
+import { DEFAULT_TOL, roomRing } from "./analyze/rooms.js";
 import { fmtMm } from "./num-format.js";
-import type { Bounds, WallSegment } from "./geometry.js";
+import { type Bounds, normal, sub, unit, type WallSegment } from "./geometry.js";
 import type { RDoor, RWindow, ResolvedElement, ResolvedPlan, RFurniture, RRoom } from "./ir.js";
 import type { WindowKind } from "./grammar/tokens.js";
 import type { FloorPattern, GroundMaterial, HatchSpec } from "./hatches.js";
@@ -47,7 +53,7 @@ import type { Theme } from "./theme.js";
 import { fixtureGlyph } from "./elements/fixtures-glyphs.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
 import { CORE_RATIO } from "./elements/wall-core-band.js";
-import { rectRing } from "./geometry/polygon.js";
+import { polygonEdges, rectRing, VERTEX_EPS } from "./geometry/polygon.js";
 import { pushAll } from "./many.js";
 import { cellOf, drawnLegend, legendEntries } from "./sheet-tables.js";
 import type {
@@ -711,7 +717,24 @@ export function sheetTableNodes(
 export function openingRows(elements: readonly ResolvedElement[], text: SheetText = PLAIN_SHEET_TEXT): OpeningRow[] {
   const { doors, windows } = taggable(elements);
   const { roomRects, named } = cellNamer(elements, text);
-  // Both kinds read the same contacts. Only door rows name the exterior.
+  // Both kinds read the same contacts. Only door rows name the exterior, and a window's names a room only
+  // where that room runs beside the glass: its centre's contact reaches one tolerance past a room's end.
+  const beside = ({ at, host, width }: RWindow, id: string): boolean => {
+    if (id === EXTERIOR_NODE) return false;
+    if (!host || host.arc || !isOnHost({ at, host })) return true;
+    const dir = unit(sub(host.b, host.a));
+    const along = (p: Point) => innerProduct(sub(p, at), dir);
+    const across = (p: Point) => innerProduct(sub(p, at), normal(dir));
+    const half = width / 2 - Math.min(JAMB_PROBE_INSET_MM, width / 4);
+    return polygonEdges(roomRing(roomRects.get(id)!)).some(([a, b]) => {
+      const u = along(a);
+      const du = along(b) - u;
+      const lo = Math.max(-half, Math.min(u, u + du));
+      const hi = Math.min(half, Math.max(u, u + du));
+      const v = across(a) + ((across(b) - across(a)) * ((lo + hi) / 2 - u)) / du;
+      return hi - lo > VERTEX_EPS && Math.abs(v) <= openingReach({ at, host }, DEFAULT_TOL) + 1;
+    });
+  };
   const rows: OpeningRow[] = [];
   const addRow = (e: RDoor | RWindow, tag: string): void => {
     const { between } = connectorConnection(e, roomRects, DEFAULT_TOL);
@@ -719,7 +742,7 @@ export function openingRows(elements: readonly ResolvedElement[], text: SheetTex
       tag,
       kind: e.kind,
       id: e.id,
-      rooms: named(e.kind === "door" ? between : between.filter((id) => id !== EXTERIOR_NODE)),
+      rooms: named(e.kind === "door" ? between : between.filter((id) => beside(e, id))),
       width: fmtMm(e.width),
       type: openingType(e),
       hand: e.kind === "door" ? (doorHand(e) ?? "-") : "-",
