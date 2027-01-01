@@ -825,8 +825,11 @@ export function openingDatumFix(edits: readonly PosEdit[], placeholder: boolean)
  * The did-you-mean fix for a misspelt user id (AF2): a room's ids are an open set, so the author's
  * word may name a room still to be written, and the fix is always `maybe-incorrect`.
  */
-export function idSpellingFix(span: Span | undefined, s: { word: string } | null): FixSuggestion[] | null {
-  if (!span || !s) return null;
+export function idSpellingFix(
+  span: Span | undefined,
+  s: { word?: string } | null | undefined,
+): FixSuggestion[] | null {
+  if (!span || !s?.word) return null;
   return [
     {
       title: `write \`${s.word}\``,

@@ -108,6 +108,9 @@ export function resolveThemeKey(key: string): keyof Theme | null {
   return null;
 }
 
+/** The keys a `theme { … }` block takes, as written. */
+export const themeKeys = (): string[] => [...Object.keys(ALIASES), ...Object.keys(DEFAULT_THEME)];
+
 /**
  * Named theme bases. `theme <name> { … }` merges the named base over the default
  * (and the block's overrides over that). These are *additions* over

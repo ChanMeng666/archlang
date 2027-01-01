@@ -30,7 +30,8 @@ import { segmentLength, segmentPointAlong, segmentsOfWall } from "./geometry.js"
 import type { PositionAdvice } from "./attach-pos-fix.js";
 import type { UnplacedOpening } from "./datum.js";
 import type { OpeningRelation, RWall, WindowCorner } from "./ir.js";
-import { ownStatement } from "./fix-producers.js";
+import { fixesFrom, idSpellingFix, ownStatement } from "./fix-producers.js";
+import { nearName, wallNames } from "./near-name.js";
 import { enumList } from "./grammar/tokens.js";
 import { axisRead, EDGE_WORDS } from "./room-datums.js";
 import { fmtMessage, fmt3 as numStr } from "./num-format.js";
@@ -469,6 +470,7 @@ export function resolveAttachment(
       : unplacedWall?.(ref)
         ? `, but wall "${ref}" could not be placed (see its own error)`
         : ` but no wall has that id or category`;
+    const near = matches.length || unplacedWall?.(ref) ? undefined : nearName(ref, walls, wallNames);
     diag({
       severity: "error",
       message: `${what} is attached \`on ${ref}\`${reason}`,
@@ -476,7 +478,8 @@ export function resolveAttachment(
       span,
       ...(!matches.length && onLanding && ref.endsWith(".landing")
         ? { hints: [`Write \`on ${ref}\` after \`width\`: before it, \`on\` names the wall.`] }
-        : {}),
+        : { hints: near?.hints }),
+      ...fixesFrom(idSpellingFix(attach.wallSpan, near)),
     });
     return null;
   }

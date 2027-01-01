@@ -27,6 +27,7 @@ import { type Diagnostic, MAX_DIAGNOSTICS, type RelatedSpan, type Span } from ".
 import { wordSpanOf } from "./id-spans.js";
 import { chargeSteps, currentSteps, spelling } from "./expr.js";
 import { fixesFrom, idSpellingFix } from "./fix-producers.js";
+import { SEARCH_STEPS } from "./near-name.js";
 import { rectLabelOutsideDiag } from "./elements/room.js";
 import { alignOffset, relativeAt } from "./rel-place.js";
 import type { RelConstraint, RRoom } from "./ir.js";
@@ -132,10 +133,6 @@ function referenceRun(room: RelRoom, ref: RRoom & { poly: Point[] }): EdgeLine |
  * instance's unplaced room as unplaced rather than as an absolute room at its placeholder,
  * and `checkRoomOverlaps` skips such rooms (their `at` is a placeholder, not geometry).
  */
-/** The steps a resolution may have spent, in all, for a did-you-mean search still to run: a
- *  fifth of `MAX_EVAL_STEPS` (AF2). */
-const SEARCH_STEPS = 1_000_000;
-
 export function placeRelational(
   rooms: RRoom[],
   snapPt: (p: Point) => Point,

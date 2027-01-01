@@ -8,7 +8,9 @@
  *  Fitting a `paper` sheet runs under the meter; the drawing passes make the same keys outside it. */
 
 import { midpointOf, pointAt, translated } from "../algebra/coordinates.js";
-import { noteIdUse, pendRefSpan } from "../id-spans.js";
+import { fixesFrom, idSpellingFix } from "../fix-producers.js";
+import { noteIdUse, pendRefSpan, refSpanOf } from "../id-spans.js";
+import { type NearName, nearName, ownId, wallNames } from "../near-name.js";
 import type { DimNode, DimRef, ExprPoint, Point, SegmentSelect, SheetTextNode } from "../ast.js";
 import { DIM_REFS } from "../ast.js";
 import type { Expr } from "../expr.js";
@@ -18,7 +20,7 @@ import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "
 import type { CadPart, SceneNode } from "../scene.js";
 import { DIM_TICK } from "../scene.js";
 import type { RDim, ResolvedElement, RRoom, RWall } from "../ir.js";
-import { add, length, mul, normal, projectToWallFace, segmentsOfWall, sub, unit } from "../geometry.js";
+import { add, length, mul, normal, projectToWallFace, segmentsOfWall, sub, unit, wallHasArc } from "../geometry.js";
 import { type Arc, arcPointAt, diameterText, radiusText } from "../geometry/arc.js";
 import { dimText } from "../statement-print-placed.js";
 import { reprint } from "./reprint.js";
@@ -435,18 +437,24 @@ export const dim: ElementDef = {
 function measureCurve(n: DimNode, ctx: ResolveCtx): RDim | null {
   const c = n.curve!;
   noteIdUse(c.what === "diameter" ? "room" : "wall", c.ref, n, "curve");
-  const err = (message: string): null => {
+  const err = (message: string, near?: NearName): null => {
     ctx.diag({
       severity: "error",
       message: `\`dim ${c.what} ${c.ref}\` ${message}`,
       code: "E_DIM_CURVE_REF",
       span: c.span ?? n.span,
+      hints: near?.hints,
+      ...fixesFrom(idSpellingFix(refSpanOf(n, "curve"), near)),
     });
     return null;
   };
   if (c.what === "diameter") {
     const room = ctx.rooms.find((r) => r.id === c.ref);
-    if (!room) return err("names no room in this plan");
+    if (!room) 
+      return err(
+        "names no room in this plan",
+        nearName(c.ref, ctx.rooms, (r) => (r.circle ? ownId(r) : [])),
+      );
     if (!room.circle) return err("names a room that is not circular — `diameter` measures a `room circle`");
     chargeSteps(1);
     const dm = diameterDim(room.circle, fmtMm);
@@ -456,12 +464,16 @@ function measureCurve(n: DimNode, ctx: ResolveCtx): RDim | null {
   const walls = standingWalls(ctx.walls).filter((w) => w.id === c.ref || w.category === c.ref);
   if (walls.length === 0) {
     const demolished = ctx.walls.some((w) => (w.id === c.ref || w.category === c.ref) && w.status === "demolish");
+    const unplaced = ctx.unplacedWall?.(c.ref);
     return err(
       demolished
         ? "names a wall marked `status demolish`, and a wall coming out has no arc to measure"
-        : ctx.unplacedWall?.(c.ref)
+        : unplaced
           ? `names wall "${c.ref}", which could not be placed (see its own error)`
           : "names no wall in this plan",
+      demolished || unplaced
+        ? undefined
+        : nearName(c.ref, ctx.walls, (w) => (wallHasArc(w) ? wallNames(w) : [])),
     );
   }
   if (walls.length > 1) return err(`matches ${walls.length} walls — reference a unique wall id`);

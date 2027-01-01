@@ -25,6 +25,7 @@ import type { DoorNode } from "../ast.js";
 import type { TailClause } from "../clause-order.js";
 import { atMicron, hostHeightAuthored, hostWallHeight } from "../datum.js";
 import { chargeSteps } from "../expr.js";
+import { type NearName, nearName } from "../near-name.js";
 import { VERTEX_EPS } from "../geometry/polygon.js";
 import type { Diagnostic } from "../diagnostics.js";
 import type { RDoor, ResolvedLevel, RStair, RStairPiece } from "../ir.js";
@@ -118,7 +119,10 @@ export const settleLanding: NonNullable<ElementDef["settle"]> = (el, own, diag) 
     span,
     hints: [hint],
   });
-  const refuse = (why: string, hint: string): void => diag({ code: "E_DOOR_LANDING", ...say(why, hint) });
+  const refuse = (why: string, hint: string, near?: NearName): void => {
+    const d = say(why, hint);
+    diag({ code: "E_DOOR_LANDING", ...d, hints: [...(near?.hints ?? []), ...d.hints] });
+  };
   delete d._landing;
   const v = own.find((e): e is RStair => e.kind === "stair" && e.id === id);
   if (!v || !isBlockStair(v)) {
@@ -127,6 +131,13 @@ export const settleLanding: NonNullable<ElementDef["settle"]> = (el, own, diag) 
       refuse(
         "no turning stair here has that id",
         "Name a stair with a `landing`, written on this storey and in the door's own component.",
+        v
+          ? undefined
+          : nearName(id, own, (e) =>
+              e.kind === "stair" && isBlockStair(e) && e.dir !== "down" && e.landings.length && !/^stair_\d+_*$/.test(e.id)
+                ? [e.id]
+                : [],
+            ),
       );
     return;
   }
