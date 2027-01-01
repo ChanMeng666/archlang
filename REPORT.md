@@ -7,7 +7,7 @@ Base: `origin/main` at `c3bf5f5b9`, Linux, Node, `npm run build`. No product fil
 | # | Severity | Problem |
 | --- | --- | --- |
 | [F1](#f1) | P2 | PDF: a theme colour written `rgb(…)` or `hsl(…)` is lost without a message. Walls turn black, floors white, room names almost invisible |
-| [F2](#f2) | P3 | PDF: every string sits 0.16 em (Latin) to 0.25 em (Chinese) too low. A Chinese dimension text touches its dimension line |
+| [F2](#f2) | P3 | PDF: every string sits about 0.2 em too low. A Chinese dimension text touches its dimension line |
 | [F3](#f3) | P3 | DXF: no north arrow, scale bar or title block, although the reference says all three export to DXF |
 | [U1](#u1) | Unconfirmed | DXF: dash lengths ignore the plot scale |
 
@@ -24,7 +24,7 @@ Two independent pairs of readers opened the files: a DXF reader and a PDF conten
 
 - **Dimensions.** Random: 6,633 `DIMENSION` entities, and 1,502 hand-placed ones whose length the generator worked out itself. Examples: 76,512. The printed number, the group 42 value, the distance between the definition points, ezdxf's own measurement and the line drawn in the PDF agree.
 - **Scale and paper.** Random: 495 pages with a paper, all at the stated scale and the ISO size, one page per file. The PDF writes its scale factor to six decimals, which is 0.005 % off at 1:500 (0.06 mm across an A0 sheet). Examples: 2,396 pages, same result.
-- **Geometry.** Random: 102,801 DXF strokes found again in the PDF, and the other way round, plus 819 doors, 826 windows and 266 curved walls against the generator's values. Examples: 3,409,868 strokes.
+- **Geometry.** Random: 102,801 DXF strokes, found again in the PDF and the other way round (room outlines, which the PDF fills and does not stroke, were checked against the area loops instead), plus 819 doors, 826 windows and 266 curved walls against the generator's values. Examples: 3,409,868 strokes.
 - **Text.** Same strings in SVG, DXF and PDF, Chinese, accented and combining letters included. Random: 29,723 strings. Examples: 300,249.
 - **Layers, extents, file health.** Every layer and line type used is declared, `$EXTMIN` and `$EXTMAX` hold the drawing, and the ezdxf audit reports nothing.
 - **Room outlines on `A-AREA`.** 228 rooms in the examples as written: polygon plus bulge area equals `describe()` to 0.01 m². Across the random plans and the examples as written or without a paper, all 11,652 straight loop edges lie on a drawn `A-FLOR` line.
@@ -68,7 +68,7 @@ plan "T" {
 
 The same plan with `#c80000`, `#cc0000` and `#0000c8` is right in both files. `rgba(…)`, `rebeccapurple`, `transparent` and `currentColor` fail in the same way. `transparent` walls come out black. `crimson`, `RED`, `#c00` and `none` work.
 
-**Expected.** The PDF draws the colours the SVG and PNG draw, or says it cannot. [Theming](docs/language-reference.md#theming) says "A `theme { … }` directive overrides colours, line weight, and font" and "Colours are strings", with no limit on how the string is written and no exception for PDF. By hand, `hsl(0 100% 40%)` is 0.4 × 255 = 102 × 2 = 204 red, 0 green, 0 blue, which is the PNG's pixel.
+**Expected.** The PDF draws the colours the SVG and PNG draw, or says it cannot. [Theming](docs/language-reference.md#theming) says "A `theme { … }` directive overrides colours, line weight, and font" and "Colours are strings", with no limit on how the string is written and no exception for PDF. By hand, `hsl(0 100% 40%)` has red 0.4 + 1 × 0.4 = 0.8, which is 204 of 255, and green and blue 0.4 - 0.4 = 0, which is the PNG's pixel.
 
 **Where.** `src/export/pdf.ts`: `fillColor`, `strokeColor`, `applyPaint` and `drawText` pass the string straight to pdfkit, which ignores a colour it cannot read and keeps the last one.
 
