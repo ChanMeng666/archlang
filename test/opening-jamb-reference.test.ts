@@ -302,3 +302,31 @@ it("keeps the host ambiguity and its checked alternatives with bounded output", 
       expect(compile(edited).errors).toEqual([]);
     }
 });
+
+it("writes the resolved point when the anchor loses its host on re-import", () => {
+  const other = "wall id=x exterior thickness 200 { (0,0) (1800,0) }";
+  const body = (walls: string) => `room id=a at (0,0) size 5000x3000 ${walls}
+    window id=sky on w at 900 width 800
+    window id=t on a.top at 900 from sky.end to jamb width 800`;
+  for (const loses of [true, false]) {
+    const content = body(loses ? other + " " + wall : wall + " " + other);
+    for (const copy of [false, true]) {
+      const src = plan(copy ? `component flat() { ${content} } place flat() as p at (0,0)` : content);
+      expect(compile(src).errors).toEqual([]);
+      const { json, dropped } = planToJson(src);
+      const row = (copy ? json!.components![0]!.body : json!).openings[1]!;
+      expect(row).toMatchObject({ x: 2600, y: 0, width: 800 });
+      if (loses) {
+        expect(dropped).toContainEqual({ clause: "opening host", count: 1, ids: [copy ? "p.sky" : "sky"] });
+        expect(row.relation).toBeUndefined();
+        expect(row.wall).toBe("exterior");
+      } else expect(row.relation?.at).toBe("900 from sky.end to jamb");
+      const back = planFromJson(json!);
+      expect(back.diagnostics).toEqual([]);
+      expect(points(back.source!)).toEqual([
+        [900, 0, 800],
+        [2600, 0, 800],
+      ]);
+    }
+  }
+});

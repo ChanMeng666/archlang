@@ -1839,6 +1839,10 @@ several shared runs. Unknown names give `E_UNKNOWN_REF`. A declared but
 unavailable anchor, including a corner window, a generated cut, a cycle or
 a reference to the opening itself, gives `E_OPENING_DATUM`.
 
+Plan JSON keeps a room relation's measured gap. If the anchor would come
+back on another segment, the export reports the lost opening host and
+writes the dependent opening at its resolved point instead.
+
 **The same datums on a wall.** `on <wall> at <mm> from start|end`,
 `on <wall> at <mm> from <room>.<edge>` and `on <wall> at axis <label>` read the run of an
 authored wall you name: `from start` measures from its first point, `from end` back from its last; a datum line must cross the wall's straight run at
