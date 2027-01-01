@@ -591,18 +591,9 @@ interface SegEntry {
 /** Tight box of a wall segment — the arc's TRUE extremes (closed-form), not its chord:
  *  a curve indexed by its chord would be missed by a query box over its bulge. */
 export const segBox = (s: WallSegment): GridBox => {
-  const pts = s.arc ? arcExtremes(s.arc) : [s.a, s.b];
-  let minX = Infinity;
-  let minY = Infinity;
-  let maxX = -Infinity;
-  let maxY = -Infinity;
-  for (const p of pts) {
-    if (p.x < minX) minX = p.x;
-    if (p.y < minY) minY = p.y;
-    if (p.x > maxX) maxX = p.x;
-    if (p.y > maxY) maxY = p.y;
-  }
-  return { minX, minY, maxX, maxY };
+  const box = emptyBounds();
+  for (const p of s.arc ? arcExtremes(s.arc) : [s.a, s.b]) extendBounds(box, p.x, p.y);
+  return box;
 };
 
 /**

@@ -1257,6 +1257,8 @@ use that centreline. Plan JSON exports it too. Formatting preserves the measured
   Starting the east face at (7520,1) leaves the top end unpaired. Its cap reaches
   x = 7880, 360 mm beyond the east face. `W_WALL_FACE_OVERRUN` reports the projection
   and keeps it. Its hint gives the common vertex (7520,0). Start the east face there.
+  For a placed component the message uses storey coordinates. The hint identifies
+  the component coordinates to edit in its definition.
 
 **Materials** select the hatch pattern: `poche` (default), `concrete`, `brick`,
 `insulation`, `tile`, `none`. An unknown material warns and uses the default.

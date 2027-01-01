@@ -3,7 +3,7 @@
  * bands once in storey coordinates, before cuts. The step meter prepays group entries,
  * runs and segments before materialisation, then the box index and each candidate pair.
  */
-import { translated } from "../algebra/coordinates.js";
+import { distanceBetween, translated } from "../algebra/coordinates.js";
 import type { Point, WallNode } from "../ast.js";
 import { diag } from "../diag.js";
 import { ownedSpan } from "../diagnostic-owner.js";
@@ -17,7 +17,7 @@ import { cross2, dot2, meetLines, perp, sub2 } from "../geometry/intersect.js";
 import { FACE_RUN_STEPS, type MeasuredRun, wallAxes } from "../geometry/wall-by-face.js";
 import { wordSpanOf } from "../id-spans.js";
 import { maxOf, minOf } from "../many.js";
-import { fmtMessage, MODEL_RANGE_MM, plainDigits, snapToGrid } from "../num-format.js";
+import { atDblDig, fmtMessage, MODEL_RANGE_MM, plainDigits, snapToGrid } from "../num-format.js";
 import { sortSteps } from "../room-tiling.js";
 import { type Entry, stampProvenance } from "./expand.js";
 import { wallFaceSupports } from "./side-tables.js";
@@ -341,14 +341,9 @@ function joint(a: Run, b: Run): Witness | undefined {
       const excess = reach - distance;
       if (!(excess > 0) || (best && best.excess >= excess)) continue;
       const side = perp(run.d);
-      const cap = [
-        run.band[end]!,
-        run.band[3 - end]!,
-        { x: at.x - half * side.x, y: at.y - half * side.y },
-        { x: at.x + half * side.x, y: at.y + half * side.y },
-      ];
+      const cap = [run.band[end]!, run.band[3 - end]!, translated(at, side, -half), translated(at, side, half)];
       if (!touches(cap, other.band)) continue;
-      const along = (t: number) => ({ x: at.x + sign * t * run.d.x, y: at.y + sign * t * run.d.y });
+      const along = (t: number) => translated(at, run.d, sign * t);
       chargeSteps(3);
       best = { run, end, other, excess, reached: along(reach), far: along(distance) };
     }
@@ -367,15 +362,16 @@ function endpointHint(
   target: number,
   grid: number,
 ): string {
-  const point = (p: Point, wall = run) => {
+  const point = (p: Point, wall = run, exact = false) => {
     const frame = wall.s.entry?.frame;
     const q = frame ? tp(inverse(frame), p) : p;
     // Prepay any leading zeros beyond the short measurements covered by prepay.
     const literal = (n: number) => {
       if (n && Math.abs(n) < 1e-6) chargeSteps(350);
-      return plainDigits(n);
+      // A shared vertex must round-trip exactly. A computed trim can drop float noise.
+      return plainDigits(exact ? n : atDblDig(n));
     };
-    return `(${literal(q.x)},${literal(q.y)})`;
+    return `(${literal(q.x)},${literal(q.y)})${frame ? " in component coordinates" : ""}`;
   };
   const sign = end ? 1 : -1;
   const mate = target === other.index ? 0 : 1;
@@ -396,14 +392,17 @@ function endpointHint(
           Math.abs(dot2(sub2(to, vertex), other.d)) <= run.s.wall.thickness &&
           sign * dot2(delta, run.d) * turn * dot2(delta, other.d) > 0
         )
-          return `Use ${point(vertex)} for both measured endpoints.`;
+          return `Use ${point(vertex, run, true)} for both measured endpoints.`;
       }
       // When both caps project, shortening only the larger one exposes the second warning.
-      if (turn * dot2(sub2(other.band[mate]!, axis), other.d) > run.s.wall.thickness / 2)
+      // A through wall has a distant end past the face, but its cap is nowhere near the joint.
+      const half = run.s.wall.thickness / 2;
+      if (Math.abs(across) <= half && turn * dot2(sub2(other.band[mate]!, axis), other.d) > half)
         return `Move this endpoint to ${point(translated(from, run.d, along))} and the other to ${point(translated(to, other.d, across), other)}.`;
     }
   }
-  const trim = grid > 0 ? Math.ceil(excess / grid) * grid : excess;
+  // Rounding both coordinates of a sloping endpoint can put its cap just past the face again.
+  const trim = grid > 0 ? Math.ceil(excess / grid) * grid : excess + (run.d.x && run.d.y ? 1e-6 : 0);
   if (trim < sign * dot2(sub2(from, run.axis[1 - end]!), run.d))
     return `Move this endpoint to ${point(translated(from, run.d, -sign * trim))}.`;
   return "Check the corner coordinates. Use a common face vertex or a common centreline joint.";
@@ -417,8 +416,7 @@ function warn(out: Diagnostic[], witness: Witness, grid: number): void {
   const written = other.s.written;
   const j = other.index;
   const k = (j + 1) % written.length;
-  const distance = (p: Point) => Math.hypot(p.x - from.x, p.y - from.y);
-  const target = distance(written[j]!) <= distance(written[k]!) ? j : k;
+  const target = distanceBetween(written[j]!, from) <= distanceBetween(written[k]!, from) ? j : k;
   const to = written[target]!;
   // The exact endpoint values are the pairing keys. Rounding them can hide a missed joint.
   const point = (p: Point) => `(${p.x},${p.y})`;

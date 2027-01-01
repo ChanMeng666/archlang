@@ -114,25 +114,119 @@ it("keeps square caps for centreline, mixed, offset and compensated stations", (
   expect(drawing(step.replace("(5000,0)", "(4640,0)"))).toContain(outline);
 });
 
+it("uses a shared 4640 mm station literally and changes the wall area with it", () => {
+  for (const x of [4640, 5000]) {
+    const src = plan(step.replaceAll("5000", String(x)));
+    const r = compile(src);
+    expect(r.diagnostics).toEqual([]);
+    expect(r.svg).toContain(`L ${x},450 L ${x},720`);
+    const solid = joinWallSet(r.scene!.walls!, [])!.result.outline;
+    expect(solid).toHaveLength(1);
+    expect(loopArea(solid[0]!)).toBe(x * 720 + (9000 - x) * 450);
+  }
+});
+
+const shortReturn = (pair: string) =>
+  pair.replace("9000", "5300") + "\nwall exterior thickness 300 face left { (5300,0) (5300,4000) }";
+const partitionAt = (x: number) => `\nwall partition thickness 100 { (${x},225) (${x},4000) }`;
+
+it("keeps a short measured return inside the surveyed exterior (#2613)", () => {
+  expect(describe(plan(shortReturn(step))).bbox_outer).toEqual({ w: 5300, h: 4000 });
+  expect(drawing(shortReturn(step))).toContain("M 0,0 L 5300,0 L 5300,4000 L 5000,4000 L 5000,720 L 0,720 Z");
+});
+
+it("stops at the step before a nearby partition (#2613)", () => {
+  expect(drawing(step + partitionAt(5300))).toContain("L 5250,450 L 5000,450 L 5000,720");
+});
+
+it("distinguishes the transverse axis at the station from either side in both directions and placements", () => {
+  for (const reversed of [false, true]) {
+    const pair = reversed ? step.replace("left { (0,0) (5000,0)", "right { (5000,0) (0,0)") : step;
+    for (const transform of ["", "mirror x", "rotate 90"]) {
+      const placed = (body: string) =>
+        plan(`component wing() { ${body} }
+place wing() as w at (10000,0) ${transform}`);
+      const corner = describe(placed(shortReturn(pair)));
+      expect(corner.diagnostics).toEqual([]);
+      expect(corner.bbox_outer).toEqual(transform === "rotate 90" ? { w: 4000, h: 5300 } : { w: 5300, h: 4000 });
+      for (const x of [4700, 4999.99, 5000, 5000.01, 5300]) {
+        const r = resolvePlan(placed(pair + partitionAt(x)));
+        expect(r.diagnostics).toEqual([]);
+        const [thick, thin] = r.ir!.walls;
+        expect(capReach(thick!)(0)[reversed ? 0 : 1]).toBe(x === 5000 ? 360 : 0);
+        expect(capReach(thin!)(0)[0]).toBe(x === 5000 ? 225 : 0);
+      }
+    }
+  }
+});
+
 it("keeps transverse junctions at the same station", () => {
   for (const [run, edge] of [
     ["(5000,360) (5000,3000)", "L 5050,450 L 5050,3000 L 4950,3000 L 4950,720"],
+    ["(5000,-3000) (5000,225)", "L 5360,450 L 5360,720 L 0,720"],
     ["(5000,-3000) (5000,3000)", "L 5360,450 L 5360,720 L 5050,720"],
     ["(5000,360) (6000,3000)", "L 5087.56,450 L 6046.76,2982.29 L 5953.24,3017.71 L 5082.9,720"],
   ] as const)
     expect(drawing(step + `\nwall partition thickness 100 { ${run} }`)).toContain(edge);
 });
 
-function applyHint(body: string, before: string, expected: string) {
+function applyHint(body: string, before: string, expected?: string) {
   const src = plan(body);
   const ds = compile(src).diagnostics;
   expect(ds.map((d) => d.code)).toEqual(["W_WALL_FACE_OVERRUN"]);
   const hint = ds[0]!.hints![0]!;
-  const after = hint.match(/\([-\d.]+,[-\d.]+\)/)?.[0];
-  expect(after).toBe(expected);
+  const points = hint.match(/\([-\d.]+,[-\d.]+\)/g)!;
+  expect(points).toHaveLength(1);
+  const after = points[0]!;
+  if (expected) expect(after).toBe(expected);
   expect(src.split(before)).toHaveLength(2);
-  expect(compile(src.replace(before, after!)).diagnostics).toEqual([]);
+  expect(compile(src.replace(before, after)).diagnostics).toEqual([]);
+  if (body.includes("place ")) expect(hint).toContain("component coordinates");
+  return after;
 }
+
+it("prints clean decimal edits for a T without shortening its through wall", () => {
+  const t = `wall partition thickness 200 { (0,0) (1000.1,0) }
+wall partition thickness 200 face left { (1100,-2000) (1100,2000) }`;
+  applyHint(t, "(1000.1,0)", "(1000,0)");
+  applyHint(
+    `component bay() { ${t} }
+place bay() as b at (12000,0) rotate 90`,
+    "(1000.1,0)",
+    "(1000,0)",
+  );
+});
+
+it("repairs an oblique projection with the printed point on the original slope", () => {
+  const body = `wall partition thickness 660 face left { (7520,0) (7520,8000) }
+wall partition thickness 200 { (-500,-5000) (7500,5000) }`;
+  // The cap projects 100 mm along the 8:10 direction from the new endpoint.
+  const length = Math.hypot(8, 10);
+  const after = applyHint(body, "(7500,5000)");
+  const [x, y] = after.slice(1, -1).split(",").map(Number);
+  expect(x).toBeCloseTo(7520 - 800 / length, 5);
+  expect(y).toBeCloseTo(5025 - 1000 / length, 5);
+});
+
+it("rounds the trim up to a whole grid pitch so the edit survives snapping", () => {
+  applyHint(
+    `grid 10
+wall partition thickness 210 { (0,0) (1000,0) }
+wall partition thickness 200 face left { (1100,-2000) (1100,2000) }`,
+    "(1000,0)",
+    "(990,0)",
+  );
+});
+
+it("quotes a measured vertex without losing the last digit needed for pairing", () => {
+  const x = "7520.123456789012";
+  applyHint(
+    `wall exterior thickness 720 face left { (0,0) (${x},0) }
+wall exterior thickness 660 face left { (${x},1) (${x},8000) }`,
+    `(${x},1)`,
+    `(${x},0)`,
+  );
+});
 
 it("gives the exact common vertex of a missed corner in the editable frame", () => {
   for (const x of [7520, 7630.5]) {

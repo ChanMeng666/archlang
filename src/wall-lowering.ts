@@ -52,7 +52,16 @@ import { maxOf } from "./many.js";
  *  `id` is optional because the joinery only ever prints it in a diagnostic. */
 export type JoinableWall = Pick<
   RWall,
-  "thickness" | "points" | "arcs" | "closed" | "material" | "hatchScale" | "hatchAngle" | "openings" | "_derived"
+  | "thickness"
+  | "points"
+  | "arcs"
+  | "closed"
+  | "material"
+  | "hatchScale"
+  | "hatchAngle"
+  | "openings"
+  | "_derived"
+  | "_step"
 > & { id?: string; _capped?: SceneWall["_capped"] };
 
 /** A resolved wall as {@link Scene.walls} carries it: the joinery's inputs plus `category`;
