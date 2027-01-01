@@ -367,25 +367,41 @@ function endpointHint(
   target: number,
   grid: number,
 ): string {
-  const frame = run.s.entry?.frame;
-  const point = (p: Point) => {
+  const point = (p: Point, wall = run) => {
+    const frame = wall.s.entry?.frame;
     const q = frame ? tp(inverse(frame), p) : p;
-    return `(${plainDigits(q.x)},${plainDigits(q.y)})`;
+    // Prepay any leading zeros beyond the short measurements covered by prepay.
+    const literal = (n: number) => {
+      if (n && Math.abs(n) < 1e-6) chargeSteps(350);
+      return plainDigits(n);
+    };
+    return `(${literal(q.x)},${literal(q.y)})`;
   };
   const sign = end ? 1 : -1;
-  if (run.measured && other.measured && frame === other.s.entry?.frame && !other.s.paired?.[target]) {
-    const vertex = meetLines(from, run.d, to, other.d)!;
+  const mate = target === other.index ? 0 : 1;
+  if (other.terminal[mate] && !other.s.paired?.[mate] && dot2(run.d, other.d) === 0) {
     const axis = meetLines(run.axis[0], run.d, other.axis[0], other.d)!;
-    // A corner must shorten both runs or lengthen both. Don't turn a through wall into a return.
-    const turn = target ? 1 : -1;
-    const delta = sub2(axis, vertex);
+    const turn = mate ? 1 : -1;
+    const along = dot2(sub2(axis, from), run.d);
+    const across = dot2(sub2(axis, to), other.d);
     if (
-      Math.abs(dot2(sub2(to, vertex), other.d)) <= run.s.wall.thickness &&
-      sign * dot2(delta, run.d) * turn * dot2(delta, other.d) > 0 &&
       sign * dot2(sub2(axis, run.axis[1 - end]!), run.d) > 0 &&
-      turn * dot2(sub2(axis, other.axis[1 - target]!), other.d) > 0
-    )
-      return `Use ${point(vertex)} for both measured endpoints.`;
+      turn * dot2(sub2(axis, other.axis[1 - mate]!), other.d) > 0
+    ) {
+      if (run.measured && other.measured && run.s.entry?.frame === other.s.entry?.frame) {
+        // A corner must shorten both runs or lengthen both. Don't turn a through wall into a return.
+        const vertex = meetLines(from, run.d, to, other.d)!;
+        const delta = sub2(axis, vertex);
+        if (
+          Math.abs(dot2(sub2(to, vertex), other.d)) <= run.s.wall.thickness &&
+          sign * dot2(delta, run.d) * turn * dot2(delta, other.d) > 0
+        )
+          return `Use ${point(vertex)} for both measured endpoints.`;
+      }
+      // When both caps project, shortening only the larger one exposes the second warning.
+      if (turn * dot2(sub2(other.band[mate]!, axis), other.d) > run.s.wall.thickness / 2)
+        return `Move this endpoint to ${point(translated(from, run.d, along))} and the other to ${point(translated(to, other.d, across), other)}.`;
+    }
   }
   const trim = grid > 0 ? Math.ceil(excess / grid) * grid : excess;
   if (trim < sign * dot2(sub2(from, run.axis[1 - end]!), run.d))

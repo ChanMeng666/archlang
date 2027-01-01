@@ -146,6 +146,17 @@ place wing() as a at (10000,0) rotate 90 mirror x`,
   }
 });
 
+it("gives both edits together when both caps project at a mixed corner", () => {
+  const src = plan(`wall exterior thickness 720 face left { (0,0) (7520,0) }
+wall exterior thickness 660 { (7190,1) (7190,8000) }`);
+  const ds = compile(src).diagnostics;
+  expect(ds.map((d) => d.code)).toEqual(["W_WALL_FACE_OVERRUN"]);
+  const points = ds[0]!.hints![0]!.match(/\([-\d.]+,[-\d.]+\)/g)!;
+  expect(points).toEqual(["(7190,0)", "(7190,360)"]);
+  const fixed = src.replace("(7520,0)", points[0]!).replace("(7190,1)", points[1]!);
+  expect(compile(fixed).diagnostics).toEqual([]);
+});
+
 it("backs the projecting end up by its excess at a mixed joint and a T, in either direction", () => {
   for (const t of [720, 800]) {
     applyHint(
