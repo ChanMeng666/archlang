@@ -35,6 +35,10 @@ export const requiredOpeningNib = (thickness: number): number =>
 /** Nominal passage width below which a suggested door would trigger W_DOOR_CLEARANCE. */
 export const MIN_DOOR_WIDTH_MM = 700;
 
+/** The clear depth a door or doorway keeps in front of each wall face (mm): `doorwayLandingMm`'s default, and what
+ *  an off-wall edit looks for a column in (`src/attach-pos-fix.ts`). */
+export const DOORWAY_LANDING_MM = 300;
+
 /**
  * The width a person passes through: a `double` door's one active leaf, half its width (the
  * ADA 2010 Standards 404.2.3: "for a pair of doors, at least one of the active leaves" gives the

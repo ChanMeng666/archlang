@@ -5,13 +5,21 @@ import type { FixSuggestion } from "./diagnostics.js";
 import { tryChargeAdvice } from "./expr.js";
 import { segmentDirAt, segmentLength, segmentPointAlong, type WallSegment } from "./geometry.js";
 import { jambsFit } from "./geometry/arc.js";
-import { alongHost, clearAt, halfOn, keepOuts, nearestClear, panelOf, type Standing, type Stretch } from "./host-spot.js";
+import {
+  alongHost,
+  clearAt,
+  halfOn,
+  keepOuts,
+  nearestClear,
+  panelOf,
+  type Standing,
+  type Stretch,
+} from "./host-spot.js";
 import type { RDoor, ResolvedElement, ROpening, RWall, RWindow } from "./ir.js";
 import { pointAt } from "./algebra/coordinates.js";
 import { convexMeet, rectRing } from "./geometry/polygon.js";
-import { DEFAULT_RULESET } from "./lint/ruleset.js";
-import { openBoundaryIds, requiredOpeningNib, standingJunctionSpans } from "./opening-junctions.js";
-import { BODY_READS, wallBodies, wallBodySpans } from "./wall-bodies.js";
+import { DOORWAY_LANDING_MM, openBoundaryIds, requiredOpeningNib, standingJunctionSpans } from "./opening-junctions.js";
+import { wallBodies, wallBodySpans } from "./wall-bodies.js";
 import { fmt3 as numStr } from "./num-format.js";
 import { meetingWalls, wallPoints, type RelationCtx } from "./opening-relation.js";
 
@@ -53,6 +61,9 @@ export function printedAttachment(
   return { offset, length, at: snap(segmentPointAlong(host, Math.min(Math.max(offset, 0), length))) };
 }
 
+/** Advice steps {@link bodiesOn} is charged for a segment: two passes to list it and up to 40 reads of a curve. */
+const BODY_STEPS = 4;
+
 /** The nib kept to each wall `keepOuts` does not read on a straight host: one standing against it on its cap, or
  *  a curve passing it part-way along (`./wall-bodies.ts`). The ends are not settled yet, so every one is asked. */
 function bodiesOn(host: WallSegment, all: readonly WallSegment[], voided: ReadonlySet<string>): Stretch[] {
@@ -79,14 +90,15 @@ attachPosFix.stands = (
   walls: readonly RWall[],
   own: readonly ResolvedElement[],
 ): string | null => {
-  if (!tryChargeAdvice(BODY_READS * all.length + own.length)) return null;
+  if (!tryChargeAdvice(BODY_STEPS * all.length + own.length)) return null;
   const c = alongHost(run, at);
   if (!run.arc && (c === undefined || !clearAt(c, half, bodiesOn(run, all, openBoundaryIds(walls))))) return null;
   if (o.kind === "window" || (o.kind === "door" && o.doorKind === "garage")) return "";
   const d = segmentDirAt(run, at);
-  const deep = DEFAULT_RULESET.doorwayLandingMm + run.thickness / 2;
   const corner = (x: number, y: number): Point => pointAt(at.x + d.x * x - d.y * y, at.y + d.y * x + d.x * y);
   const w = o.width / 2;
+  // A leaf swings as far out as it is wide.
+  const deep = Math.max(DOORWAY_LANDING_MM, o.width) + run.thickness / 2;
   const landing = [corner(-w, -deep), corner(w, -deep), corner(w, deep), corner(-w, deep)];
   return own.some((e) => e.kind === "column" && convexMeet(landing, rectRing({ ...e.at, ...e.size })))
     ? ", where a column stands in front of it"
@@ -123,7 +135,7 @@ export function attachPosFix(
   const points = 1 + wallPoints(rel.walls);
   if (!tryChargeAdvice(rel.walls.length + 7 * points + others.length)) return undefined;
   const { segs: all, voided } = meetingWalls(rel);
-  if (!tryChargeAdvice(BODY_READS * all.length)) return undefined;
+  if (!tryChargeAdvice(BODY_STEPS * all.length)) return undefined;
   const outs = [
     ...keepOuts(host, all, voided, f.door, others, panelOf({ ...rel.leaf, width: f.width }), f.parallel),
     ...bodiesOn(host, all, voided),

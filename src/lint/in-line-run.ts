@@ -46,7 +46,7 @@ import {
 import type { LintContext } from "./context.js";
 import { isCorner } from "../corner-nib.js";
 import { wallEndsOf } from "../ir/side-tables.js";
-import { BODY_READS, type WallBody, wallBodies, wallBodySpans } from "../wall-bodies.js";
+import { bodyReads, type WallBody, wallBodies, wallBodySpans } from "../wall-bodies.js";
 import { pairReads } from "./pair-steps.js";
 import { storeyAllowance, type StoreyAllowance } from "./storey-allowance.js";
 
@@ -99,7 +99,7 @@ interface Memo {
   views: Map<string, InLineView>;
   junctions: Map<string, { list: RunJunction[]; maxSpan: number }>;
   /** The walls {@link spansOn} reads besides, listed once, and what the reads may take. */
-  bodies: readonly WallBody[] | null;
+  bodies: { list: readonly WallBody[]; reads: number } | null;
   steps: StoreyAllowance;
 }
 
@@ -302,13 +302,15 @@ export function spansOn(ctx: LintContext, host: WallSegment, everyWall: boolean)
   if (!m.bodies) {
     if (!pay(4 * ctx.wallSegs.length)) return spans;
     const walls = new Map(ctx.ir.walls.map((w) => [w.id, w]));
-    m.bodies = wallBodies(ctx.wallSegs, m.open, (id, which) => {
+    const list = wallBodies(ctx.wallSegs, m.open, (id, which) => {
       const w = walls.get(id)!;
       return !w.closed && !wallEndsOf(w)?.[which];
     });
+    m.bodies = { list, reads: bodyReads(list) };
   }
-  if (m.bodies.length === 0 || !pay(BODY_READS * m.bodies.length + spans.length)) return spans;
-  return wallBodySpans(host, m.bodies, spans);
+  const { list, reads } = m.bodies;
+  if (list.length === 0 || !pay(reads + spans.length)) return spans;
+  return wallBodySpans(host, list, spans);
 }
 
 /**

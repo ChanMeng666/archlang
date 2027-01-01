@@ -35,6 +35,12 @@
  *    warnings (300 windows at one point: 44,850 warnings, under a second; each opening's moves
  *    and name are worked out once, cards RM9.135 and RM9.521, and what is left is writing them).
  *  - A curved host is measured only at its two ends ({@link junctionsOn}).
+ *  - A curved wall that only touches a straight host, without its centreline crossing the host's, is not read
+ *    (`src/wall-bodies.ts`), and neither is a square end that reaches a run at under 5 degrees.
+ *  - A wall's own return too short to reach either face of its run, standing in an opening past the
+ *    corner, is reported by no rule until the opening clears it.
+ *  - `E_OPENING_NIB` reads `junctionSpans` alone, so a relational opening can compile onto a wall only this
+ *    warning finds.
  *  - A move hint for an opening drawn by a placed component gives world coordinates and no
  *    clause; the edit is in the component's own frame.
  *  - The leaves of a double door move together only when both sit on one segment.
@@ -993,7 +999,8 @@ function pastArc(el: Hosted, order: number, seg: WallSegment): OnRun | null {
 type WallEnd = "free" | "joined" | "turned" | "open";
 
 /**
- * What the end is, or null for a continuation, or a turn of the wall that the opening does not clear. The probe is a point on
+ * What the end is, or null for a continuation, or a turn of the wall that the opening,
+ * whose near jamb is `past` beyond the end, does not clear. The probe is a point on
  * the run's line, half the run's thickness and a millimetre past the meeting tolerance out from the
  * end, inside a segment's body (its centreline plus half its thickness): a wall of another
  * thickness carrying on along the line, or one meeting at a slant `junctionSpans` reads as
@@ -1010,6 +1017,7 @@ function wallEndKind(
   outside: boolean,
   meetings: ReadonlySet<WallSegment> | undefined,
   open: ReadonlySet<string>,
+  past: number,
 ): WallEnd | null {
   const p = run[end];
   const d = segmentDirAt(run, p);
@@ -1024,7 +1032,10 @@ function wallEndKind(
     // A short return may reach neither host face. Where the opening clears it, the wall or another one
     // can meet the end without leaving a junction span.
     if (outside && distPointToWallSegment(p, s) <= EPS) {
-      if (!meetings || Math.abs(cross(d, segmentDirAt(s, p))) < PARALLEL_SIN) return null;
+      const turn = Math.abs(cross(d, segmentDirAt(s, p)));
+      if (!meetings || turn < PARALLEL_SIN) return null;
+      // The wall's own return still standing in the opening: it has not cleared the corner.
+      if (s.wallId === run.wallId && !run.arc && past * turn < s.thickness / 2) return null;
       meets(s);
     } else if (distPointToWallSegment(q, s) <= s.thickness / 2 + EPS) return null;
   }
@@ -1109,7 +1120,16 @@ export const openingPastWallEnd = {
       const at = end === "a" ? 0 : length;
       if (!scans.take(ctx.wallSegs.length)) break;
       ctx.work.inLineRunTests = (ctx.work.inLineRunTests ?? 0) + ctx.wallSegs.length;
-      const endKind = wallEndKind(run, view.owns, end, ctx.wallSegs, !!outside, meetings, open);
+      const endKind = wallEndKind(
+        run,
+        view.owns,
+        end,
+        ctx.wallSegs,
+        !!outside,
+        meetings,
+        open,
+        end === "a" ? -o.hi : o.lo - length,
+      );
       if (!endKind) continue;
       if (endKind !== "free" && el.kind === "door" && !run.arc) {
         if (!scans.take(2 * ctx.wallSegs.length)) break;

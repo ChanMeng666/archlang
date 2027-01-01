@@ -13,6 +13,10 @@
  * there ({@link TANGENT_SLACK_MM}), and by its own two faces where a tangent would be far out. The same
  * replaces a tangent reading at a vertex a curve runs on over.
  *
+ * A curve that only touches the host, its centreline never crossing the host's at 5 degrees or more, lies along it
+ * and is not read, as no parallel wall is: a drum drawn tangent to a straight wall is cut with it, each by an
+ * opening of its own. So a bow that reaches into the host short of its centreline is not found (a known limit).
+ *
  * Straight hosts only, as `junctionSpans` measures a curved one at its two ends. Kept off the compile path: no
  * drawing reads it. The caller charges for the scan.
  */
@@ -40,8 +44,9 @@ export interface WallBody {
   on: Record<End, boolean>;
 }
 
-/** What {@link wallBodySpans} reads for one body, at its most: a count for the caller's charge. */
-export const BODY_READS = 40;
+/** What {@link wallBodySpans} reads for these, at its most: a count for the caller's charge. A wall end away from
+ *  the host is a few comparisons, and a curve's two faces are met with both of the host's. */
+export const bodyReads = (bodies: readonly WallBody[]): number => bodies.reduce((n, { s }) => n + (s.arc ? 40 : 4), 0);
 
 /** The direction a segment leaves by at one of its ends. */
 function leaving(s: WallSegment, end: End): Point | null {
@@ -97,8 +102,7 @@ function ringIn(ring: readonly Point[], h: number): Span | null {
   for (const [i, p] of ring.entries()) {
     const q = ring[(i + 1) % ring.length]!;
     if (Math.abs(p.y) <= h) xs.push(p.x);
-    for (const c of [-h, h])
-      if (p.y < c !== q.y < c) xs.push(p.x + ((q.x - p.x) * (c - p.y)) / (q.y - p.y));
+    for (const c of [-h, h]) if (p.y < c !== q.y < c) xs.push(p.x + ((q.x - p.x) * (c - p.y)) / (q.y - p.y));
   }
   if (xs.length === 0) return null;
   const [lo, hi] = [minOf(xs), maxOf(xs)];
@@ -164,8 +168,7 @@ function passages(c: Curve, h: number): Passage[] {
       };
       const lines = [-h - c.y, h - c.y];
       for (const t of [from, to]) {
-        for (const r of [inner, outer, ...lines.map((v) => v / Math.sin(t))])
-          if (r >= inner && r <= outer) add(t, r);
+        for (const r of [inner, outer, ...lines.map((v) => v / Math.sin(t))]) if (r >= inner && r <= outer) add(t, r);
       }
       for (const r of [inner, outer]) {
         const meet = lines.map((v) => v / r).filter((s) => Math.abs(s) <= 1);
@@ -181,30 +184,30 @@ function passages(c: Curve, h: number): Passage[] {
   return out;
 }
 
+/** Where the curve crosses the host's centreline between two angles. */
+function axisAngles(c: Curve, from: number, to: number): number[] {
+  const s = -c.y / c.r;
+  return Math.abs(s) < 1 ? turnsIn([Math.asin(s), Math.PI - Math.asin(s)], from, to) : [];
+}
+
 /** What a tangent where the curve crosses the host's centreline reads for the passage's two faces. */
 function byTangent(c: Curve, h: number, p: Passage): Span | null {
   const s = -c.y / c.r;
   const sin = Math.sqrt(Math.max(0, 1 - s * s));
   if (sin < PARALLEL_SIN) return null;
-  const xs = turnsIn([Math.asin(s), Math.PI - Math.asin(s)], p.from, p.to).map((t) => c.x + c.r * Math.cos(t));
+  const xs = axisAngles(c, p.from, p.to).map((t) => c.x + c.r * Math.cos(t));
   if (xs.length === 0) return null;
   const reach = (h * Math.abs(s) + c.half) / sin;
   return { lo: minOf(xs) - reach, hi: maxOf(xs) + reach };
 }
 
-const nearer = (tangent: number | undefined, own: number): number =>
-  tangent !== undefined && Math.abs(tangent - own) <= TANGENT_SLACK_MM ? tangent : own;
+const nearer = (tangent: number, own: number): number => (Math.abs(tangent - own) <= TANGENT_SLACK_MM ? tangent : own);
 
 /**
  * `spans` (what `junctionSpans` reads on `host`) with the footprint of every one of `bodies` it leaves out added
- * at the end, in the same coordinates. At most {@link BODY_READS} reads a body and one a span: `bodies` are charged
- * by the caller. Returns `spans` itself when there is nothing to add.
+ * at the end, in the same coordinates. At most {@link bodyReads} reads and one a span, which the caller charges. Returns `spans` itself when there is nothing to add.
  */
-export function wallBodySpans(
-  host: WallSegment,
-  bodies: readonly WallBody[],
-  spans: JunctionSpan[],
-): JunctionSpan[] {
+export function wallBodySpans(host: WallSegment, bodies: readonly WallBody[], spans: JunctionSpan[]): JunctionSpan[] {
   const u = host.arc ? null : unitOf(difference(host.b, host.a));
   if (!u || bodies.length === 0) return spans;
   const len = segmentLength(host);
@@ -230,9 +233,10 @@ export function wallBodySpans(
     const ends = { a: here(s.a), b: here(s.b) };
     const stands = (end: End): boolean => Math.abs(ends[end].y) <= h + MEET_TOL_MM;
     for (const end of ENDS) {
-      // An end on the host's own body is `junctionSpans`' to read.
       const p = ends[end];
-      if (!cap[end] || (!s.arc && had.length > 0) || stands(end) || Math.abs(p.y) > h + 2 * half + MEET_TOL_MM)
+      if (!cap[end] || Math.abs(p.y) > h + 2 * half + MEET_TOL_MM) continue;
+      // An end `junctionSpans` has read is its own.
+      if (had.some((j) => !s.arc || (stands(end) && (!j.meets || distanceBetween(j.meets, s[end]) <= JUNCTION_EPS))))
         continue;
       const way = leaving(s, end);
       if (!way) continue;
@@ -245,12 +249,19 @@ export function wallBodySpans(
     }
     if (s.arc) {
       const c = curveIn(s.arc, here, u, half);
+      const crossings = axisAngles(c, c.start + Math.min(0, c.sweep), c.start + Math.max(0, c.sweep));
+      const bowed = crossings.length === 2 && Math.abs(crossings[0]! - crossings[1]!) < Math.PI;
       for (const p of Math.abs(c.y) > h + c.r + half ? [] : passages(c, h)) {
         const inside = p.ends.filter(stands);
+        // One that does not cross the centreline lies along the host, as a parallel wall does.
+        const t = byTangent(c, h, p);
+        if (!t) continue;
         let span: Span = p;
         if (inside.length === 0) {
-          const t = byTangent(c, h, p);
-          span = { lo: nearer(t?.lo, p.lo), hi: nearer(t?.hi, p.hi) };
+          span = { lo: nearer(t.lo, p.lo), hi: nearer(t.hi, p.hi) };
+          // Between two crossings the curve bends in over the host past its tangents, as `clearBetween` has it.
+          if (bowed && p.hi < c.x) span.hi = Math.max(span.hi, p.hi);
+          if (bowed && p.lo > c.x) span.lo = Math.min(span.lo, p.lo);
         } else {
           // An end that stands on the host is read by its tangent already. Only where the curve runs on over
           // that vertex is a tangent far from it worth replacing.
@@ -258,8 +269,9 @@ export function wallBodySpans(
           if (!end || inside.some((e) => !on[e]) || (s.wallId === host.wallId && adjoins(s, host))) continue;
           if (inside.length === 1) {
             const x = ends[end].x;
-            const foot = had.find((j) => j.lo <= x + JUNCTION_EPS + half && j.hi >= x - half - JUNCTION_EPS) ?? had[0];
-            if (foot && stands(end === "a" ? "b" : "a") && !foot.meets) continue;
+            const foot = had.find((j) => !j.meets || distanceBetween(j.meets, s[end]) <= JUNCTION_EPS);
+            // One footprint over both of the curve's ends is no reading of this one alone.
+            if (foot && !foot.meets && stands(end === "a" ? "b" : "a")) continue;
             const left = x - p.lo > p.hi - x;
             if (foot && Math.abs(left ? foot.lo - p.lo : foot.hi - p.hi) <= TANGENT_SLACK_MM) continue;
             if (foot) gone.add(foot);
