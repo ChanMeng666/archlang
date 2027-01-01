@@ -735,10 +735,10 @@ export function furnitureCategoryFix(word: Span | undefined, near: string): FixS
  * misspelt word at `span`, and nothing else. `machine-applicable` only when the caller vouches for
  * the position (`closed`: the misspelt word is no word of the language and stands nowhere else in
  * the source, and the candidates are a closed list of words for that position, never the one word
- * it expected) and no other candidate was as near (`unique`); the source is an error, so nothing
- * downstream measures it yet. A list is not a grammar: its candidate can still be a word that
- * statement does not take (`room … widt` reads `width`), and recompiling says so. Otherwise
- * `maybe-incorrect`.
+ * it expected) and no other candidate was as near (`unique`). A list is not a grammar: its candidate
+ * can still be a word that statement does not take (`column … widt` reads `width`), so the report's
+ * publisher tries the edit before it keeps the tier (`proveSpelling`, `src/publish-fixes.ts`).
+ * Otherwise `maybe-incorrect`.
  */
 export function spellingFix(
   span: Span | undefined,
@@ -754,6 +754,12 @@ export function spellingFix(
       edits: [{ span, newText: s.word }],
     },
   ];
+}
+
+/** A {@link spellingFix} the report's publisher could not vouch for: the same edit, `maybe-incorrect`. */
+export function spellingGuess({ title, edits }: FixSuggestion): FixSuggestion {
+  const [edit] = edits;
+  return { ...spellingFix(edit!.span, { word: edit!.newText, unique: false }, false)![0]!, title };
 }
 
 /** One alternative an AF9 producer turns into a fix: the edit and its title. */

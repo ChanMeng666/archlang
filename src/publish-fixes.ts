@@ -3,8 +3,13 @@
 import type { PlanNode } from "./ast.js";
 import { attachPosFix } from "./attach-pos-fix.js";
 import type { Diagnostic, FixEdit, FixSuggestion } from "./diagnostics.js";
-import { coversComment, modulesOf } from "./import.js";
+import { spellingGuess } from "./fix-producers.js";
+import { coversComment, link, modulesOf } from "./import.js";
+import type { PlanResolution } from "./ir.js";
 import { lexUnmemoised } from "./lexer.js";
+import { parseUnmemoised } from "./parser.js";
+import type { Registry } from "./registry.js";
+import type { World } from "./world.js";
 
 /** Reason for withholding a machine edit, shared by the compiler and fix clients. */
 export const COMMENT_LOSS = "The automatic edit would remove a comment.";
@@ -12,9 +17,62 @@ export const COMMENT_LOSS = "The automatic edit would remove a comment.";
 export const EDIT_ADVICE = { attachPosFix, publishFixes };
 export type EditAdvice = typeof EDIT_ADVICE;
 
-export function publishFixes(source: string, plan: PlanNode | undefined, diagnostics: Diagnostic[]): void {
+/** The caller's own resolver, with the readers it was handed: a trial is read as the source was. */
+type Resolve = (ast: PlanNode, registry: Registry, world: World) => PlanResolution;
+
+export function publishFixes(
+  source: string,
+  plan: PlanNode | undefined,
+  diagnostics: Diagnostic[],
+  registry: Registry,
+  world: World,
+  resolve: Resolve,
+): void {
   reconcileArcFixes(diagnostics);
   protectFixes(source, plan, diagnostics);
+  proveSpelling(source, diagnostics, registry, world, resolve);
+}
+
+/** How many spelling fixes one report tries. The rest wait as suggestions until those are applied. */
+const MAX_SPELLING_TRIALS = 4;
+
+const isCapped = (d: Diagnostic): boolean => d.code === "E_DIAGNOSTIC_LIMIT";
+/** Names two declarations already written in the source, which a misspelt statement only hid. */
+const isRevealed = (d: Diagnostic): boolean => d.code === "E_DUP_ID";
+
+/**
+ * A did-you-mean stays `machine-applicable` only if the source with that one edit is free of the error
+ * and has no error it did not have before (RM9.930). Only the parser's word lists chose it, and a list
+ * is no grammar: `panels` after a window reads `panel`, which no window takes. One new error is no
+ * count against it ({@link isRevealed}). Never modify a memoised diagnostic.
+ */
+function proveSpelling(source: string, ds: Diagnostic[], registry: Registry, world: World, resolve: Resolve): void {
+  const errors = ds.filter((d) => d.severity === "error");
+  // A capped report does not say which errors were there before.
+  let left = errors.some(isCapped) ? 0 : MAX_SPELLING_TRIALS;
+  for (const [i, d] of ds.entries()) {
+    // The spelling producer's fix is the only one of its error, and one edit.
+    const fix = d.fixes?.[0];
+    if (fix?.fixId !== "spelling" || fix.applicability !== "machine-applicable") continue;
+    const { span, newText } = fix.edits[0]!;
+    // By place, never by message: a statement read again can renumber the generated ids after it.
+    const key = ({ code, span: at, level, instance, file }: Diagnostic, moved: number) =>
+      [code, (at?.start ?? 0) + (!file && at && at.start >= span.end ? moved : 0), level, instance, file].join();
+    const holds = (): boolean => {
+      const known = errors.filter((e) => e !== d).map((e) => key(e, newText.length - span.end + span.start));
+      const clean = (after: readonly Diagnostic[]) =>
+        after.every((e) => {
+          const at = known.indexOf(key(e, 0));
+          return e.severity !== "error" || isRevealed(e) || (at >= 0 && known.splice(at, 1));
+        });
+      const tried = parseUnmemoised(source.slice(0, span.start) + newText + source.slice(span.end), registry);
+      if (!tried.plan || !clean(tried.diagnostics)) return false;
+      const { plan, diagnostics } = link(tried.plan, world, registry);
+      return clean(diagnostics) && clean(resolve(plan, registry, world).diagnostics);
+    };
+    if (left-- > 0 && holds()) continue;
+    ds[i] = { ...d, fixes: d.fixes!.map(spellingGuess) };
+  }
 }
 
 /** A shared radius edit may only be offered if every instance and storey that reports it

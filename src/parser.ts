@@ -134,6 +134,15 @@ export interface ParseResult {
  *  (`src/grammar/tokens.ts`) so the parser and the editor grammars stay in sync. */
 const FIXED_STATEMENT_STARTS: readonly string[] = STATEMENT_STARTS;
 
+/** The {@link STATEMENT_STARTS} that write a part of the plan. Every other one sets something for the
+ *  whole plan, so a word added to the grammar counts as a setting until it is named here. */
+const BODY_STARTS = new Set("let component import for if while strip level zone place keep expect".split(" "));
+
+/** Whether a statement that begins with `word` sets something for the whole plan (`height`, `grid`, `set`).
+ *  A plan with one more setting compiles, so nothing would report that a typo in one door's line had
+ *  lowered the building (RM9.930). */
+const setsPlan = (word: string): boolean => STATEMENT_STARTS.includes(word) && !BODY_STARTS.has(word);
+
 /** The longest word {@link glued} splits: a number written out longer is no slip (AF4). */
 const MAX_GLUED_WORD = 40;
 
@@ -183,6 +192,8 @@ interface FailAt {
   expected?: readonly string[];
   /** The hint to give in place of {@link Parser.parseHints}'s. */
   hint?: string | undefined;
+  /** `t` stands where a statement begins, so a `near` word written there can begin one. */
+  statement?: boolean;
 }
 
 /** What a parse error says was expected (AF4): the list, how many entries were cut from it, and the
@@ -452,7 +463,9 @@ class Parser {
    * rewrites `t` alone, even when the error is spanned on a whole statement. The fix is
    * machine-applicable only when `t` is no word of the language ({@link isLanguageWord}: a word
    * spelled right in the wrong place is never rewritten), its word stands nowhere else in the
-   * source, and `near` is a closed list of words, not the one word a position expected. Parsing is
+   * source, `near` is a closed list of words, not the one word a position expected, and the word
+   * written would not set something for the whole plan ({@link setsPlan}). The report's publisher then
+   * tries the edit and keeps the tier only where it holds (`proveSpelling`, `src/publish-fixes.ts`). Parsing is
    * not metered, so the search runs only while the error can still be reported: past
    * `MAX_DIAGNOSTICS` it is dropped, and so the work is bounded whatever the source's size.
    * A word of `near` glued to the number after it (`x3000`, which the lexer reads as one name) gets
@@ -480,7 +493,11 @@ class Parser {
         ...expected,
       });
     }
-    const closed = near!.length > 1 && !this.#isLanguageWord(t.value) && !this.#elsewhere(t.value);
+    const closed =
+      near!.length > 1 &&
+      !this.#isLanguageWord(t.value) &&
+      !this.#elsewhere(t.value) &&
+      !(at.statement && setsPlan(s.word));
     throw new ParseError({
       severity: "error",
       message: msg,
@@ -3096,6 +3113,7 @@ class Parser {
     const expected = [...this.#statementExpected(scope), ...(this.#afterUses(t, true) ? USE_KINDS : [])];
     this.#fail(`Unknown statement "${t.value}"`, t, {
       near: stray === undefined ? this.#wordsAt(t, scope) : undefined,
+      statement: true,
       hint: stray,
       expected,
     });

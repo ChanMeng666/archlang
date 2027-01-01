@@ -115,7 +115,7 @@ export function resolveParsed(
     source.length,
   );
 
-  publishFixes(source, linked?.plan, diagnostics);
+  publishFixes(source, linked?.plan, diagnostics, registry, world, resolve);
   const hasError = diagnostics.some((d) => d.severity === "error");
   const ok = resolved !== null && !hasError;
   // The linked plan rides along only for a read that walks the source (`describe --facts
