@@ -1061,10 +1061,10 @@ number per storey (`W01` on each level); a set-unique numbering is an owner call
 
 ### N.6 · Letters the width tables do not hold — `todo`
 
-Since cards RM9.714 and RM9.715 every sheet-table cell, title-block value and name at the page's edge is
-cut, wrapped or reported by the ink of its letters (`inkWidth`, `src/text-metrics.ts`), Latin included.
-What is left: a letter outside the two width tables, such as the Cyrillic `Ш`, still counts 0.62 em, and
-the sheet fit does not see a label that the label placer moves off its floor.
+Card RM9.714 cuts, wraps or holds the sheet tables' text by the ink of its letters (`inkWidth`,
+`src/text-metrics.ts`), Latin included. What is left: a Latin room name in the ROOM SCHEDULE may still
+run over its column rule into the empty half of AREA, and a letter outside the two width tables, such as
+the Cyrillic `Ш`, still counts 0.62 em.
 
 ### N.7 · Sheet tables at extreme sizes — `declared`
 

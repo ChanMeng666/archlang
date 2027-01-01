@@ -642,7 +642,8 @@ export function legendEntries(
     out.push({ kind: "roof_window", key: "roof_window", name: text.word("roof_window") });
   // Charged for the sheet fit, which derives the rows while the plan resolves.
   if (zones.length > 0) chargeSteps(zones.length);
-  for (const z of zones) out.push({ kind: "zone", key: z.path, name: z.name, fill: z.fill });
+  // As long as a `sheet text` word may be: the column holds the name, so one much longer is cut.
+  for (const z of zones) out.push({ kind: "zone", key: z.path, name: clip(z.name, 40), fill: z.fill });
   return out;
 }
 
@@ -904,23 +905,17 @@ export const clip = (s: string, max: number): string =>
 
 /**
  * `s` as it prints in a cell `w` wide, from the left pad: itself while it draws ({@link inkWidth})
- * short of the cell's right rule, else cut to draw a pad short of it, the cut marked with `...`.
+ * short of the cell's right rule, else cut, with `...`, to draw about an em short of it.
  * After {@link clip}, whose count of characters a run of wide letters outdraws.
  */
 export const fitted = (s: string, w: number, pad: number, fs: number): string => {
   const room = (w - pad) / fs;
-  return inkEnd(s, room) < s.length ? `${s.slice(0, inkEnd(s, room - pad / fs - inkWidth("...", 1)))}...` : s;
+  return inkEnd(s, room) < s.length ? `${s.slice(0, inkEnd(s, room - 2))}...` : s;
 };
-
-/** {@link clip}, for the ROOM SCHEDULE, which never cut a Latin name by its count of characters: only
- *  one holding a wide character is, so a name that fits its cell ({@link fitted}) keeps its bytes. */
-const clipWide = <T extends { name: string }>(row: T, max: number): T =>
-  hasWide(row.name) ? { ...row, name: clip(row.name, max) } : row;
 
 /** What the NOTES number column takes of the text column, in ems, so that the last of `notes` numbers
  *  starts inside the frame. Nothing up to nine notes; the table is never wider for it. */
-const notesShift = (notes: number): number =>
-  notes < 10 ? 0 : inkWidth(`${notes}.`, 1) + 0.2 - (NOTES_NO - (NOTES_NO + NOTES_TEXT) * 0.02) / FONT;
+const notesShift = (notes: number): number => (String(notes).length - 1) * 0.6;
 /** The ems a NOTES line has from its start to the table's right rule. */
 const notesRoom = (notes: number): number => NOTES_TEXT / FONT - notesShift(notes);
 
@@ -935,14 +930,13 @@ function scanNote(note: string, width: number, limit: number, room: number, line
   let count = 0;
   let before = 0;
   let words: string[] = [];
-  const space = inkWidth(" ", 1);
   let len = -1; // Each word adds a space before it, the first one free.
-  let ink = -space;
+  let ink = -0.278; // A space's advance, in ems.
   const flush = (): boolean => {
     lines?.push(words.join(" "));
     words = [];
     len = -1;
-    ink = -space;
+    ink = -0.278;
     return ++count >= limit;
   };
   for (const [word] of note.matchAll(/[^ \n]+|\n|$/g)) {
@@ -952,11 +946,11 @@ function scanNote(note: string, width: number, limit: number, room: number, line
       continue;
     }
     let start = 0;
-    const end = (ems: number) => Math.min(fitEnd(word, start, width, wide), inkEnd(word, ems, start));
-    while (end(room) < word.length) {
+    for (;;) {
+      const fit = Math.min(fitEnd(word, start, width, wide), inkEnd(word, room, start));
+      if (fit >= word.length) break;
       if (len > 0 && flush()) return count;
-      // Half an em short of the rule, as a cut cell stops short of its own.
-      const cut = noteCut(word, start, end(room - 0.5));
+      const cut = noteCut(word, start, fit);
       if (lines) words.push(word.slice(start, cut));
       if (flush()) return count;
       start = cut;
@@ -964,7 +958,7 @@ function scanNote(note: string, width: number, limit: number, room: number, line
     if (start === word.length) continue;
     const rest = word.slice(start);
     const size = 1 + cellCount(rest, wide);
-    const drawn = space + inkWidth(rest, 1);
+    const drawn = inkWidth(` ${rest}`, 1);
     if (len > 0 && (len + size > width || ink + drawn > room) && flush()) break;
     len += size;
     ink += drawn;
@@ -1269,7 +1263,7 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
     align,
   });
   /** The last column, widened so a table's merged caption stays inside its frame (authored only). */
-  const captionHeld = (cols: TableColumn[], key: string): void => {
+  const captionHeld = (cols: { w: number }[], key: string): void => {
     if (!text.has(key)) return;
     const others = cols.slice(0, -1).reduce((s, c) => s + c.w, 0);
     const last = cols[cols.length - 1]!;
@@ -1278,27 +1272,15 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
   let x = b.minX;
   let bottom = top;
   /** The next table of the row, `rows` deep, with `gap` after it. */
-  const placed = (
-    cols: readonly { w: number }[],
-    rows: number,
-    key: string,
-    gap: number,
-    pad?: number,
-    most = 9,
-  ): TableBox => {
+  const placed = (cols: readonly { w: number }[], rows: number, key: string, gap: number, pad?: number): TableBox => {
     const w = cols.reduce((s, c) => s + c.w, 0);
     const h = tableRowsHeight(refDim, rows);
-    const box = { x0: x, y0: top, w, h, rowH, fs, pad: pad ?? Math.min(w * 0.02, fs * most), caption: text.word(key) };
+    const box = { x0: x, y0: top, w, h, rowH, fs, pad: pad ?? Math.min(w * 0.02, fs * 0.9), caption: text.word(key) };
     x += w + gap;
     bottom = Math.max(bottom, top + h);
     return box;
   };
   const gap = refDim * TABLE_GAP;
-  const inCell = <T extends { name: string }>(row: T, w: number, pad: number): T => {
-    const name = fitted(row.name, w, pad, fs);
-    return name === row.name ? row : { ...row, name };
-  };
-
   let schedule: ScheduleTableBox | null = null;
   if (sched) {
     const cols: TableColumn[] = [
@@ -1317,13 +1299,20 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
     // the same float order, so the NO. and NAME cells keep their place (see PAD_AREA_W).
     const pad = (refDim * COL_NO + refDim * COL_NAME + refDim * PAD_AREA_W) * 0.02;
     const box = placed(cols, scheduleRowCount(sched), "room_schedule", gap, pad);
+    // {@link clip} never cut a Latin name by its count of characters here: only one holding a wide
+    // character is, so a name that fits its cell ({@link fitted}) keeps its bytes.
+    const inCell = <T extends { name: string }>(row: T, max: number, w: number): T => ({
+      ...row,
+      name: fitted(hasWide(row.name) ? clip(row.name, max) : row.name, w, pad, fs),
+    });
     schedule = {
       ...box,
       cols,
-      rows: sched.rows.map((r) => inCell(clipWide(r, NAME_CHARS), cols[1]!.w, pad)),
+      // A Latin name may run over its rule into AREA, whose figures stand at the far side (backlog N.6).
+      rows: sched.rows.map((r) => inCell(r, NAME_CHARS, cols[1]!.w + cols[2]!.w / 2)),
       total_m2: sched.total_m2,
       ...(sched.net_total_m2 !== undefined ? { net_total_m2: sched.net_total_m2 } : {}),
-      groups: sched.groups.map((g) => inCell(clipWide(g, ZONE_HEADING_CHARS), box.w, pad)),
+      groups: sched.groups.map((g) => inCell(g, ZONE_HEADING_CHARS, box.w)),
     };
   }
 
@@ -1358,21 +1347,16 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
       col("hand", COL_HAND, "start", ["left", "right"]),
     ];
     // A figure that would start left of its column widens it, as a long TYPE word does: never cut.
-    const figures = openingData.map((r) => text.num(r.width));
-    const spare = cols.reduce((s, c) => s + c.w, 0) * 0.02;
-    for (const f of figures) {
-      const ink = inkWidth(f, fs);
-      if (ink > cols[2]!.w - spare) cols[2]!.w = ink + fs;
-    }
+    for (const r of openingData) cols[2]!.w = Math.max(cols[2]!.w, inkWidth(text.num(r.width), fs) + fs);
     captionHeld(cols, "opening_schedule");
-    const box = placed(cols, openingRowCount(openingData.length), "opening_schedule", gap, undefined, 0.9);
+    const box = placed(cols, openingRowCount(openingData.length), "opening_schedule", gap);
     openings = {
       ...box,
       cols,
       rows: openingData.map((r, i) => ({
         ...r,
         rooms: fitted(roomCells[i]!, roomsW, box.pad, fs),
-        width: figures[i]!,
+        width: text.num(r.width),
         type: text.word(r.type),
         hand: text.word(r.hand),
       })),
@@ -1396,8 +1380,9 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
     ];
     captionHeld(cols, "outdoor_schedule");
     const box = placed(cols, outdoorRowCount(outdoorData), "outdoor_schedule", gap);
+    const name = (s: string, max: number, w: number): string => fitted(clip(s, max), w, box.pad, fs);
     const cells = (r: OutdoorScheduleRow): string[] => [
-      fitted(clip(r.name, OUT_NAME_CHARS), cols[0]!.w, box.pad, fs),
+      name(r.name, OUT_NAME_CHARS, cols[0]!.w),
       text.word(r.kind),
       areaCell(r.area_m2),
     ];
@@ -1408,10 +1393,7 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
             const slice = outdoorData.rows.slice(at, at + g.count);
             at += g.count;
             return {
-              heading:
-                g.path === undefined
-                  ? text.word("no_zone")
-                  : fitted(clip(g.name, OUT_HEADING_CHARS), box.w, box.pad, fs),
+              heading: g.path === undefined ? text.word("no_zone") : name(g.name, OUT_HEADING_CHARS, box.w),
               cells: slice.map(cells),
               subtotal: areaCell(g.subtotal_m2),
             };
@@ -1470,19 +1452,17 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
     // A name with a wide character is held whatever key wrote it: a floor row's second word, `floor`,
     // and a board row's are not the row's own key.
     const swatchW = refDim * LEGEND_SWATCH;
-    let nameW = legendRows.reduce(
-      (n, e) => (legendWorded(e, text) || hasWide(e.name) ? Math.max(n, inkWidth(e.name, fs) + fs) : n),
+    // Any other row is held when it would cross the frame.
+    const nameW = legendRows.reduce(
+      (n, e) => {
+        const ink = inkWidth(e.name, fs);
+        return legendWorded(e, text) || hasWide(e.name) || ink > n - (swatchW + n) * 0.02 ? Math.max(n, ink + fs) : n;
+      },
       holds(refDim * legendNameColumn(legendRows), ["legend"]),
     );
-    // Any other row that would still cross the frame is held too. A zone's own name is cut instead.
-    for (const e of legendRows) {
-      const ink = e.kind === "zone" ? 0 : inkWidth(e.name, fs);
-      if (ink > nameW - (swatchW + nameW) * 0.02) nameW = ink + fs;
-    }
-    const box = placed([{ w: swatchW }, { w: nameW }], legendRowCount(legendRows.length), "legend", 0);
     legend = {
-      ...box,
-      entries: legendRows.map((e) => (e.kind === "zone" ? inCell(e, nameW, box.pad) : e)),
+      ...placed([{ w: swatchW }, { w: nameW }], legendRowCount(legendRows.length), "legend", 0),
+      entries: [...legendRows],
       swatchW,
     };
   }
@@ -1502,10 +1482,9 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
     );
     const wide = notesShift(notesData.length) * FONT;
     const noW = refDim * (NOTES_NO + wide);
-    let textW = refDim * (NOTES_TEXT - wide);
-    const caption = inkWidth(text.word("notes"), fs);
-    if (caption > (noW + textW) * 0.98) textW = caption + fs - noW;
-    notes = { ...placed([{ w: noW }, { w: textW }], 1 + lines.length, "notes", 0, undefined, 0.9), noW, lines };
+    const cols = [{ w: noW }, { w: refDim * (NOTES_TEXT - wide) }];
+    captionHeld(cols, "notes");
+    notes = { ...placed(cols, 1 + lines.length, "notes", 0), noW, lines };
   }
 
   return {

@@ -176,8 +176,6 @@ that margin is no narrower at a coarser scale, so auto-fit keeps the building's 
 sheet reports that it does not fit. Where hand-written dimensions or an axis drawn left of the
 building push the row out, the drawing is what does not fit
 ([`W_DRAWING_OVERFLOW`](error-codes.md#w_drawing_overflow)), and a coarser scale can help.
-A long `dim … text` or name that runs past the sheet margin is the drawing's overflow too. Lettering
-has the same size on paper at every scale, so shorten it or use a larger sheet.
 
 #### When it does not fit
 
@@ -4785,7 +4783,7 @@ The page grows to hold the row when it exceeds the available space.
 | Column | Contents |
 |--------|----------|
 | `NO.` | 1-based **source order**, zero-padded to a uniform width (`01`…`09`, `001`…`100`). |
-| `NAME` | The room's `label`, falling back to its `id` when unlabelled. A name too wide for the column, at the width its letters draw, is clipped with `...`. |
+| `NAME` | The room's `label`, falling back to its `id` when unlabelled. A name with Chinese, Japanese or Korean characters is clipped to the column with `...`. Any other name can run into the empty half of the next column, and is clipped there. |
 | `AREA (CENTRELINE, m²)` | The room's area on wall centrelines, to two decimals — the same number `describe()` reports as `rooms[].area_m2`. |
 | `NET AREA (m²)` | The room's net internal area, the floor no wall stands on: its area less every wall band inside it, to two decimals — `describe()`'s `rooms[].net_area_m2`. `-` when that is omitted, and then the net TOTAL is `-` too. |
 

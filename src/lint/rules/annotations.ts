@@ -1188,8 +1188,14 @@ export const titleOverflow: LintRule = {
       const caption = english[i]!.k;
       const storey = stamp && i === drawn.length - 1;
       if (upper && !storey) continue;
-      if (titleValueFits(row.v)) {
-        if (!block || upper || row.k === caption || titleRowFits(row.k, row.v)) continue;
+      // What the plan wrote the value with. A printed scale or an unnamed storey's number is no one's wording.
+      const at = storey
+        ? levelName !== undefined && { span: ctx.ir._levelSpan }
+        : i < authored
+          ? title
+          : !ctx.ir.sheet && block;
+      if (!at || titleValueFits(row.v)) {
+        if (!block || row.k === caption || titleRowFits(row.k, row.v)) continue;
         out.push({
           severity: "warning",
           code: "W_TITLE_OVERFLOW",
@@ -1208,7 +1214,7 @@ export const titleOverflow: LintRule = {
       out.push({
         severity: "warning",
         code: "W_TITLE_OVERFLOW",
-        ...ctx.at(storey ? { span: ctx.ir._levelSpan } : i < authored ? title! : block!),
+        ...ctx.at(at),
         message: `The title block's ${caption} value is ${row.v.length} characters, wider than its row, which holds about ${holds} at the size the value is drawn: it ${
           titleRowStacks(row, caption, i < authored)
             ? `runs ${outside ? "out of" : "past the margin inside"} the block's frame`

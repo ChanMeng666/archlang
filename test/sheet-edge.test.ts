@@ -1,11 +1,11 @@
 /**
- * Card RM9.715: the paper's edge cuts nothing, the scale bar and the title block stand apart, and
- * the overflow warnings say so. The oracle reads the laid-out Scene: every drawn text at the width
+ * Card RM9.715: the scale bar and the title block stand whole and apart, the north arrow clears its
+ * word, and W_TITLE_OVERFLOW reads every row an author wrote. The oracle reads the laid-out Scene: every drawn text at the width
  * Roboto's own file gives it (`test/helpers/roboto.ts`), turned with the text, lies on the page.
  */
 import { describe, expect, it } from "vitest";
 import { northArrowInk, northWordAt, scaleBarLabel } from "../src/chrome-layout.js";
-import { compile, describe as facts, lint } from "../src/index.js";
+import { compile, lint } from "../src/index.js";
 import type { Scene } from "../src/scene.js";
 import { inkWidth } from "../src/text-metrics.js";
 import { robotoWidth } from "./helpers/roboto.js";
@@ -51,7 +51,6 @@ function cut(s: Scene): { read: number; out: string[] } {
   return { read, out };
 }
 
-const LONG = "会议室".repeat(56);
 const room = (label: string, size = "4000x3000") => `room id=r at (0,0) size ${size} label "${label}"`;
 const a4 = (body: string, scale = "scale 1:100", paper = "paper A4") =>
   `plan "A" {\n  ${paper}\n  ${scale}\n  ${body}\n}\n`;
@@ -90,74 +89,6 @@ describe("the scale bar and the title block (F06, F09)", () => {
   });
 });
 
-describe("long text at the paper's edge (F07, F08)", () => {
-  const PLANS: Record<string, string> = {
-    "a written dimension": `dim (0,0)->(3000,0) text "${"測".repeat(140)}"`,
-    "a vertical one": `dim (0,0)->(0,3000) text "${"測".repeat(140)}"`,
-    "one on a slope": `dim (0,0)->(3000,3000) text "${"測".repeat(200)}"`,
-    "an outdoor name": `outdoor id=y lawn at (0,0) size 4000x3000 label "${LONG}"`,
-    "a room's name": `${room(LONG, "3000x3000")}\nwalls from rooms exterior 200 partition 100`,
-  };
-  for (const [name, body] of Object.entries(PLANS)) {
-    it(`${name} is whole on a page that grew, and the fit says so`, () => {
-      const src = a4(body);
-      const { scene, codes, diagnostics } = compiled(src);
-      const { read, out } = cut(scene);
-      expect(out).toEqual([]);
-      expect(read).toBeGreaterThan(0);
-      expect(scene.sheet!.grown).toBe(true);
-      expect(codes).toContain("W_DRAWING_OVERFLOW");
-      expect(facts(src).sheet).toMatchObject({ fits: true, drawing_fits: false });
-      expect(diagnostics.find((d) => d.code === "W_DRAWING_OVERFLOW")!.message).toContain("Shorten the name");
-    });
-
-    it(`${name}: each remedy the warning names clears it`, () => {
-      const shorter = body.replace(/"[^"]{100,}"/, (s) => `${s.slice(0, 41)}"`);
-      for (const src of [a4(shorter), a4(body, "scale 1:100", "paper A2")]) {
-        const { scene, codes } = compiled(src);
-        expect(codes).not.toContain("W_DRAWING_OVERFLOW");
-        expect(scene.sheet!.grown).toBe(false);
-        expect(cut(scene).out).toEqual([]);
-      }
-    });
-  }
-
-  it("holds in a turned and a mirrored `place`, on an upper storey and with no paper", () => {
-    const body = `component c() { outdoor id=y lawn at (0,0) size 4000x3000 label "${LONG}" }`;
-    for (const turn of ["rotate 90", "mirror x"]) {
-      const { scene, codes } = compiled(a4(`${body}\nplace c() as p at (0,0) ${turn}`));
-      expect(cut(scene).out).toEqual([]);
-      expect(codes).toContain("W_DRAWING_OVERFLOW");
-    }
-    const storeys = compile(
-      a4(
-        `level 0 { ${room("Room")} }\nlevel 1 { ${room("Room")} outdoor id=y lawn at (0,4000) size 4000x3000 label "${LONG}" }`,
-      ),
-    );
-    expect(storeys.diagnostics.map((d) => d.code)).toContain("W_DRAWING_OVERFLOW");
-    for (const p of storeys.pages!) expect(cut(p.scene).out).toEqual([]);
-    expect(cut(compiled(`plan "A" { ${PLANS["a written dimension"]} }`).scene).out).toEqual([]);
-  });
-
-  it("text that reaches past the margin but not off the paper moves nothing and warns nothing", () => {
-    const short = compiled(a4(`outdoor id=y lawn at (0,0) size 4000x3000 label "${"会".repeat(120)}"`));
-    expect(short.codes).toEqual([]);
-    expect(short.scene.chrome!.margin.left).toBe(1500);
-    expect(short.scene.sheet!.grown).toBe(false);
-  });
-
-  it("a room's long name of short words wraps on its floor and warns nothing", () => {
-    const { codes } = compiled(
-      a4(
-        `${room("Meeting room and ".repeat(8).trim(), "4000x16000")}\nwalls from rooms exterior 200 partition 100`,
-        "scale 1:100",
-        "paper A4 portrait",
-      ),
-    );
-    expect(codes).not.toContain("W_DRAWING_OVERFLOW");
-  });
-});
-
 describe("W_TITLE_OVERFLOW (F10, F11)", () => {
   const titles = (src: string) => lint(src).filter((d) => d.code === "W_TITLE_OVERFLOW");
   const storeys = (name: string, rest = "") =>
@@ -192,6 +123,20 @@ describe("W_TITLE_OVERFLOW (F10, F11)", () => {
     expect(titles(src("a".repeat(25)))).toEqual([]);
   });
 
+  it("a printed scale too long for its row has no author to report to, and never throws", () => {
+    const tiny = `scale 1:0.${"0".repeat(25)}1`;
+    for (const extra of ["", 'sheet text { decimal "," }', 'title { project "P" }'])
+      expect(titles(a4(`${extra}\n${room("Room")}`, tiny))).toEqual([]);
+    // The caption the plan writes for that row is still judged.
+    expect(titles(a4(`sheet text { scale "${"M".repeat(30)}" }\n${room("Room")}`, tiny))).toHaveLength(1);
+  });
+
+  it("a LEVEL caption that meets a storey's name is reported on that storey, an upper one too", () => {
+    const caption = (c: string) => storeys("Mezzanine rooms", `sheet text { level "${c}" }`);
+    expect(titles(caption("Geschossebene Nr.")).map((d) => d.level)).toEqual([1]);
+    expect(titles(caption("Ebene"))).toEqual([]);
+  });
+
   it("the words for a scale with no paper are judged where `sheet text` writes them", () => {
     const src = `plan "A" {\n scale 1:50\n sheet text { not_to_scale "${"比".repeat(30)}" }\n ${room("Room")}\n}\n`;
     const [d] = titles(src);
@@ -207,7 +152,8 @@ describe("the north arrow's word (F12)", () => {
       const tip = { x: Math.sin(turn) * r, y: -Math.cos(turn) * r };
       for (const word of ["North", "正北方向", "WWWWWW", "N", "北"]) {
         const at = northWordAt(0, 0, r, fs, deg, word);
-        const clear = Math.abs(at.x - tip.x) >= inkWidth(word, fs) / 2 || Math.abs(at.y - tip.y) >= fs / 2;
+        const clear =
+          Math.abs(at.x - tip.x) >= inkWidth(word, fs) / 2 - 1e-6 || Math.abs(at.y - tip.y) >= fs / 2 - 1e-6;
         expect(clear, `${word} at ${deg}`).toBe(true);
       }
       const n = northWordAt(0, 0, r, fs, deg, "N");

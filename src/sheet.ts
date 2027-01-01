@@ -299,12 +299,6 @@ export interface DrawnExtent {
    */
   across: DrawnBeyond;
   /**
-   * How far the ink of a written dimension, a room's name or an `outdoor` surface's reaches past the
-   * rest of the drawing, on a side where it passes the sheet margin. The page margin grows to that
-   * ink and no gap (`layoutChrome`), only when the page would cut it.
-   */
-  text?: DrawnBeyond;
-  /**
    * How wide this page's margin-table row is, in sheet mm: its tables side by side, as
    * {@link import("./sheet-tables.js").planTableWidth} counts them. Absent or `0`: the page draws
    * none, and no width is asked of the paper ({@link tableRowOverrun}).
@@ -320,7 +314,6 @@ const NOTHING_DRAWN: Omit<DrawnExtent, "w" | "h"> = {
   beyond: NOTHING_BEYOND,
   ink: NOTHING_BEYOND,
   across: NOTHING_BEYOND,
-  text: NOTHING_BEYOND,
 };
 
 /**
@@ -403,7 +396,7 @@ function drawingArea(
   const ax = axisReach(SHEET_MM.dimText * denom);
   const x = input.axes?.x === true;
   const y = input.axes?.y === true;
-  const { beyond: b, ink: i, across: c, text: t = NOTHING_BEYOND } = d;
+  const { beyond: b, ink: i, across: c } = d;
   // What the drawn extent already holds past the drawing on a side is its ink or an axis across,
   // whichever reaches further, and is given back. With no axis across (`0`) this is the rule as
   // it was, value for value: every other term is >= 0 or NaN, and `Math.max` with 0 keeps either.
@@ -412,31 +405,30 @@ function drawingArea(
     reach: number,
     ink: number,
     across: number,
-    text: number,
     tag: number,
     lead: number,
     under: number,
   ): number => {
     band *= denom;
     return (
-      Math.max(margin, text, Math.max(Math.max(band - Math.min(band, reach), ink) + tag, lead, across) + under) -
-      Math.max(ink, across, text)
+      Math.max(margin, Math.max(Math.max(band - Math.min(band, reach), ink) + tag, lead, across) + under) -
+      Math.max(ink, across)
     );
   };
-  const left = side(lo, b.left, i.left, c.left, t.left, y ? ax.tag : 0, 0, gap);
+  const left = side(lo, b.left, i.left, c.left, y ? ax.tag : 0, 0, gap);
   return {
-    w: widthMm * denom - (left + side(hi, b.right, i.right, c.right, t.right, 0, y ? ax.lead : 0, gap)),
+    w: widthMm * denom - (left + side(hi, b.right, i.right, c.right, 0, y ? ax.lead : 0, gap)),
     h:
       heightMm * denom -
-      (side(hi, b.top, i.top, c.top, t.top, 0, x ? ax.lead : 0, gap) +
+      (side(hi, b.top, i.top, c.top, 0, x ? ax.lead : 0, gap) +
         Math.max(
-          side(lo, b.bottom, i.bottom, c.bottom, t.bottom, x ? ax.tag : 0, 0, below),
-          d.footerReach === undefined ? 0 : d.footerReach + 1.5 * gap - Math.max(i.bottom, c.bottom, t.bottom),
+          side(lo, b.bottom, i.bottom, c.bottom, x ? ax.tag : 0, 0, below),
+          d.footerReach === undefined ? 0 : d.footerReach + 1.5 * gap - Math.max(i.bottom, c.bottom),
         )),
     // The margin-table row starts at the drawing's left edge, which the ink or an axis across given
     // back above stands past, and the right margin grows to hold it and a gap (`layoutChrome`): the
     // width it has is the paper less the page's whole left margin and that gap.
-    tables: widthMm * denom - (left + Math.max(i.left, c.left, t.left) + gap),
+    tables: widthMm * denom - (left + Math.max(i.left, c.left) + gap),
   };
 }
 

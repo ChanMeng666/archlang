@@ -1,7 +1,8 @@
 /**
  * Card RM9.714: what a sheet table draws stays in its cell. The oracle reads only the drawn
  * primitives: every text of a table, at the width Roboto's own file gives it
- * (`test/helpers/roboto.ts`), stands inside the table's frame and crosses no column rule.
+ * (`test/helpers/roboto.ts`), stands inside the table's frame, crosses no column rule and meets no
+ * other text of its row. One rule may be crossed: a room name's into AREA (backlog N.6).
  */
 import { describe, expect, it } from "vitest";
 import { compile, describe as facts, lint } from "../src/index.js";
@@ -24,6 +25,8 @@ function crossings(s: Scene): { read: number; out: string[] } {
   const boxes = [t.schedule, t.openings, t.outdoor, t.fixtures, t.legend, t.notes].filter((b) => !!b);
   const lines = s.nodes.flatMap(({ prim }) => (prim.t === "line" && prim.a.x === prim.b.x ? [prim] : []));
   const out: string[] = [];
+  const spans: { y: number; x0: number; x1: number; value: string }[] = [];
+  const area = t.schedule && t.schedule.x0 + t.schedule.cols[0]!.w + t.schedule.cols[1]!.w;
   let read = 0;
   for (const text of textsOf(s)) {
     const { x, y } = text.at;
@@ -36,7 +39,12 @@ function crossings(s: Scene): { read: number; out: string[] } {
     const inner = rules.filter((r) => r > box.x0 && r < box.x0 + box.w);
     const eps = 1e-6 * text.size;
     if (left < box.x0 - eps || left + w > box.x0 + box.w + eps) out.push(`frame: ${text.value}`);
-    for (const r of inner) if (r > left + eps && r < left + w - eps) out.push(`rule: ${text.value}`);
+    for (const o of spans)
+      if (o.y === y && o.x0 < left + w - eps && left < o.x1 - eps) out.push(`meets ${o.value}: ${text.value}`);
+    spans.push({ y, x0: left, x1: left + w, value: text.value });
+    for (const r of inner)
+      if (r === area && box === t.schedule && text.anchor === "start") continue;
+      else if (r > left + eps && r < left + w - eps) out.push(`rule: ${text.value}`);
   }
   return { read, out };
 }
@@ -57,12 +65,13 @@ const OVERFLOWS: Record<string, string> = {
   "opening width with a comma": `schedule openings sizes\nsheet text { decimal "," }\n${wall}\ndoor on w at center width 1100.25`,
   "outdoor name": `schedule outdoor\noutdoor id=y lawn at (0,0) size 4000x3000 label "${W(15)}"`,
   "outdoor zone heading": `schedule outdoor\nzone z "${W(60)}" { outdoor id=y lawn at (0,0) size 4000x3000 label "Y" }`,
-  "legend zone": `legend\nzone z "${W(17)}" fill "#aaccee" { outdoor id=y lawn at (0,0) size 4000x3000 }`,
+  "legend zone": `legend\nzone z "${W(80)}" fill "#aaccee" { outdoor id=y lawn at (0,0) size 4000x3000 }`,
   "legend floor word": `sheet text { floor "Decorative surface finish" }\nlegend\n${room("Room")} floor tile`,
   "note in capitals": `notes "${W(57)}"`,
   "note of wide words": `notes "${Array.from({ length: 30 }, () => W(7)).join(" ")}"`,
   "ten notes": `notes ${Array.from({ length: 10 }, () => `"${W(57)}"`).join(" ")}`,
   "a hundred notes": `notes ${Array.from({ length: 100 }, () => `"${W(40)}"`).join(" ")}`,
+  "legend words of 40 wide characters": `sheet text { floor "${"床".repeat(40)}" tile "${"磚".repeat(40)}" }\nlegend\n${room("Room")} floor tile`,
   "notes caption": `sheet text { notes "${"说明".repeat(20)}" }\nnotes "A"`,
   "notes caption and ten notes": `sheet text { notes "${"说明".repeat(20)}" }\nnotes ${Array.from({ length: 10 }, () => '"A"').join(" ")}`,
   "the outside's own long word": `sheet text { exterior "${"外".repeat(40)}" }\nschedule openings\n${room(W(22))}\nwalls from rooms exterior 200 partition 100\ndoor on r.right at center width 900`,
@@ -94,14 +103,19 @@ describe("what a cut keeps", () => {
     const label = "West Wing Meeting Room West Wing Meeting Room";
     const src = sheet(`schedule rooms\n${room(label, "12000x3000")}`);
     const name = scene(src).chrome!.tables!.schedule!.rows[0]!.name;
-    expect(name).toMatch(/^West Wing Meet.*\.\.\.$/);
+    expect(name).toMatch(/^West Wing Meeting Room.*\.\.\.$/);
     expect(label.startsWith(name.slice(0, -3))).toBe(true);
     expect(names(scene(src))).toContain("36.00");
     expect(facts(src).rooms![0]!.label).toBe(label);
   });
 
   it("a name a count of characters would cut, but that fits its cell, is not cut", () => {
-    for (const label of ["Utility and little linen", "Kitchen / Living area", "Accessible toilet"])
+    for (const label of [
+      "Utility and little linen",
+      "Kitchen / Living area",
+      "Accessible WC / shower",
+      "Kitchen / Dining / Living",
+    ])
       expect(scene(sheet(`schedule rooms\n${room(label)}`)).chrome!.tables!.schedule!.rows[0]!.name).toBe(label);
   });
 

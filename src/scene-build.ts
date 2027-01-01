@@ -1549,7 +1549,7 @@ export function drawScene(
       nodes: drawn,
       title: furnished ? ir.title : undefined,
       scale: furnished ? ir.scale : undefined,
-      hasPaper: paper,
+      hasPaper: !!ir.sheet,
       schedule: furnished && areas ? roomScheduleFromAreas(rooms, ir.zones, areas, plan._roomUnions) : null,
       legend: legendData,
       ...(furnished && ir.openingSchedule ? { openings: openingRows(ir.elements, wording) } : {}),
