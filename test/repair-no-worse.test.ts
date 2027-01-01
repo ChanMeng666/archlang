@@ -45,12 +45,13 @@ function hardCounts(src: string): Map<string, number> {
 }
 
 /** The law, asserted with a message that names the plan and every new conflict. */
-function expectNoWorse(name: string, src: string): void {
+function expectNoWorse(name: string, src: string): string {
   const out = repair(src).source;
   expect(newConflicts(src, out), `repair() made "${name}" worse`).toEqual([]);
   const before = hardCounts(src);
   for (const [k, n] of hardCounts(out))
     expect(n, `repair() raised ${k} on "${name}"`).toBeLessThanOrEqual(before.get(k) ?? 0);
+  return out;
 }
 
 /** Every `.arch` the repo's corpus oracles iterate (`room-overlap-oracle.test.ts`). */
@@ -95,9 +96,8 @@ describe("repair — the no-worse law", () => {
     const plans = corpus();
     expect(plans.length).toBeGreaterThan(80);
     for (const { name, src } of plans) {
-      expectNoWorse(name, src);
+      const once = expectNoWorse(name, src);
       await yieldToEventLoop();
-      const once = repair(src).source;
       expect(repair(once).source, `repair is not idempotent on "${name}"`).toBe(once);
       await yieldToEventLoop();
     }
@@ -160,12 +160,14 @@ describe("repair — the no-worse law", () => {
       for (const [kind] of keys) kinds.add(kind!);
       const n = (kind: string, door: boolean): number =>
         new Set(keys.filter((k) => k[0] === kind).map((k) => (door ? `${k[1]}|${k[2]}` : k.join("|")))).size;
-      const c = (code: string): number => lint(src).filter((d) => d.code === code).length;
+      const diagnostics = lint(src);
+      const c = (code: string): number => diagnostics.filter((d) => d.code === code).length;
       expect(n("overlap", false), name).toBe(c("W_FURNITURE_OVERLAP"));
       expect(n("wall", false), name).toBe(c("W_FURNITURE_WALL_COLLISION"));
       expect(n("doorway", true), name).toBe(c("W_DOORWAY_BLOCKED"));
       expect(n("swing", true), name).toBeLessThanOrEqual(c("W_SWING_OBSTRUCTED"));
       expect(n("stair", false), name).toBe(c("W_FURNITURE_ON_STAIR"));
+      expect(lint(src)).toEqual(diagnostics);
       await yieldToEventLoop();
     }
     expect([...kinds].sort()).toEqual(["doorway", "overlap", "stair", "swing", "wall"]);
