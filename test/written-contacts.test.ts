@@ -168,9 +168,12 @@ place C(8ft9in) as v at (12000,0) mirror x
   });
 
   it("a wall marked for demolition holds nothing", () => {
-    const src = plan("16in", "8ft", "8ft8in").replace("thickness 16in", "thickness 16in status demolish");
-    expect(describe(src).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
-    expect(room(src)._contact).toBeUndefined();
+    const src = (mark: string) => `plan "p" {
+  wall id=w exterior thickness 16in${mark} { (0,8ft) (6000,8ft) }
+  room id=r at (0,8ft8in) size 6000x3000
+}`;
+    expect(room(src(""))._contact).toBeDefined();
+    expect(room(src(" status demolish"))._contact).toBeUndefined();
   });
 
   it("walks the room as the touching metric plan is walked", () => {
