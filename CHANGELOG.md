@@ -47,6 +47,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: When the release workflow fails, `release:ship` no longer reports its own
   cancellation of the store wait as a second error. It cleans up failed OpenAI ZIP downloads and
   replaces the ZIP in `--out` only after a successful download.
+- On a decimal grid, a gap from a wall face that already fits the grid now compiles
+  even when the face calculation picks up a rounding error. A missing or ambiguous
+  supporting wall has its own explanation.
+
+### Added
+
+- Measure from an opening already placed on the same segment with `at 400 from sky.start to jamb`
+  or `at 400 from sky.end to jamb`. The editor offers available jambs and follows their ids
+  for rename and go to definition.
 
 ## [1.88.0] - 2027-01-01
 
