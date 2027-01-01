@@ -34,6 +34,7 @@ import { DOOR_HEAD, STOREY_HEIGHT, WINDOW_HEAD } from "../datum.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { chargeSteps, withStepMeter } from "../expr.js";
 import { format } from "../format.js";
+import { segmentLength } from "../geometry.js";
 import { KEYWORDS, UNRESERVED_KEYWORDS } from "../grammar/tokens.js";
 import { MODEL_RANGE_MM, fmtSource } from "../num-format.js";
 import { OPENPLAN3D_CATALOG_SIZES, OPENPLAN3D_TO_FAMILY } from "./openplan3d-catalog.js";
@@ -508,7 +509,7 @@ interface EmittedWall {
   id: string;
   /** The points written, mm. */
   points: Pt[];
-  /** Run length to each point, mm. */
+  /** Run length to each point, mm, as the compiler measures it: another formula can differ in the last bit. */
   runs: number[];
   /** How tall the wall stands, mm: its `height`, or its storey's. An opening's `head` stays within it. */
   height: number;
@@ -517,7 +518,6 @@ interface EmittedWall {
 }
 
 const mmPt = (p: Pt): Pt => ({ x: mmOf(p.x), y: mmOf(p.y) });
-const dist = (a: Pt, b: Pt): number => Math.sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y));
 const round3 = (mm: number): number => {
   const um = mm * 1000;
   return (um < 0 ? -Math.round(-um) : Math.round(um)) / 1000;
@@ -529,8 +529,8 @@ const round3 = (mm: number): number => {
  */
 function runAt(w: EmittedWall, position: number): number {
   const total = w.runs[w.runs.length - 1]!;
-  // A position on the wall's end must not round past it.
-  const within = (at: number): number => (at > total ? Math.floor(total * 1000) / 1000 : at);
+  // A position on the wall's end must not round past the length the compiler measures.
+  const within = (at: number): number => (at > total ? round3(at - 0.001) : at);
   if (!w.curved) return within(round3(position * total));
   const n = w.points.length - 1;
   const scaled = Math.max(0, Math.min(1, position)) * n;
@@ -589,7 +589,8 @@ function emitFloor(
     const spans = wallSpans(w);
     const points = [mmPt(spans[0]!.start), ...spans.map((s) => mmPt(s.end))];
     const runs = [0];
-    for (let i = 1; i < points.length; i++) runs.push(runs[i - 1]! + dist(points[i - 1]!, points[i]!));
+    for (let i = 1; i < points.length; i++)
+      runs.push(runs[i - 1]! + segmentLength({ a: points[i - 1]!, b: points[i]! }));
     if (runs[runs.length - 1]! < 0.001 || dedupeRing(points).length < 2) {
       ledger.drop("walls", w.id, w.path, "the wall is 0 long");
       continue;

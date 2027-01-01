@@ -2,7 +2,8 @@
 
 import { describe as group, expect, it } from "vitest";
 import { compile, openPlan3dToArch, planToJson } from "../src/index.js";
-import { edgeProject, interchangeOf, openPlan3dProject } from "./helpers/openplan3d-projects.js";
+import { runArch } from "./helpers/cli.js";
+import { EIGHT, edgeProject, interchangeOf, openPlan3dProject, slantedProject } from "./helpers/openplan3d-projects.js";
 
 type XY = readonly [number, number];
 type Extra = Record<string, unknown>;
@@ -189,6 +190,22 @@ group("a size that rounds to 0 mm", () => {
     expect(centre).toBeLessThanOrEqual(length);
     expect(length - centre).toBeLessThan(0.001);
   });
+
+  it("keeps a door on the end of a slanted wall inside the length the compiler measures", () => {
+    // `Math.hypot(750, 1800)` can be 1949.9999999999998, and the square root of the squares is 1950.
+    for (const turn of EIGHT)
+      for (const back of [false, true]) {
+        const far = turn(75, 180);
+        const ends: [XY, XY] = [
+          [0, 0],
+          [far.x, far.y],
+        ];
+        if (back) ends.reverse();
+        const r = imported(project({ walls: [wall("a", ...ends)], doors: [door("a", { position: 1, width: 5 })] }));
+        const centre = Number(/ at ([\d.]+) /.exec(r.line("d")!)![1]);
+        expect(Math.abs(centre - 1950)).toBeLessThanOrEqual(0.001);
+      }
+  });
 });
 
 group("fields that were lost without a word", () => {
@@ -238,6 +255,13 @@ group("an import that succeeds compiles", () => {
       failures(docs(), 100);
     });
 
+  it("300 projects of slanted walls, each with an opening on its very end", { timeout: 60_000 }, () => {
+    const docs = function* () {
+      for (let i = 0; i < 300; i++) yield [`slanted ${i}`, slantedProject(i)] as const;
+    };
+    failures(docs(), 300);
+  });
+
   for (let part = 0; part < 4; part++)
     it(`projects at the edges of the format ${part * 100} to ${part * 100 + 99}, web and interchange`, {
       timeout: 60_000,
@@ -261,4 +285,30 @@ it("a hole in an interchange file's `stories` or `sections` is refused, not thro
     expect(r.diagnostics.map((d) => d.code)).toEqual(["E_IMPORT_FORMAT"]);
     expect(r.diagnostics[0]!.message).toContain(`${key}[0]`);
   }
+});
+
+group("the command without --json", () => {
+  const run = (doc: unknown, ...more: string[]) =>
+    runArch(["import", "--from", "openplan3d", "-", ...more], { input: JSON.stringify(doc) });
+  const notes = (err: string) => err.split("\n").filter((l) => l.startsWith("note: "));
+
+  it("says which walls were renamed, the ones called as a category first", async () => {
+    const one = await run(project({ walls: [...ring(), wall("partition", [400, 0], [400, 500])] }));
+    expect(one.status).toBe(0);
+    expect(notes(one.stderr)).toEqual(['note: 1 wall renamed: "partition" is w_partition']);
+
+    const dashed = ["a-1", "a-2", "a-3", "a-4"];
+    const many = await run(
+      project({ walls: [...ring(dashed), wall("a-5", [400, 0], [400, 500]), wall("exterior", [0, 250], [400, 250])] }),
+    );
+    expect(notes(many.stderr)).toEqual([
+      'note: 6 walls renamed: "exterior" is w_exterior, "a-1" is a_1, "a-2" is a_2, "a-3" is a_3, "a-4" is a_4, and 1 more (--json lists them under ids)',
+    ]);
+  });
+
+  it("says nothing when no wall was, or with --quiet", async () => {
+    expect(notes((await run(project({ walls: ring(), doors: [door("n", { id: "d-1" })] }))).stderr)).toEqual([]);
+    const renamed = project({ walls: ring(["a-1", "e", "s", "w"]) });
+    expect((await run(renamed, "--quiet")).stderr).toBe("");
+  });
 });

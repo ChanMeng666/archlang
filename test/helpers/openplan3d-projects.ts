@@ -162,6 +162,53 @@ export function openPlan3dProject(seed: number, ordinary: boolean): Project {
   return { id: "x", name: "P", floors };
 }
 
+/** Whole-number right triangles, whose slant a square root and `Math.hypot` can measure one bit apart. */
+const TRIPLES = [
+  [3, 4],
+  [5, 12],
+  [8, 15],
+  [7, 24],
+  [20, 21],
+  [12, 35],
+  [9, 40],
+  [28, 45],
+] as const;
+/** The eight ways to lay `(x, y)` on the page: four turns, and each one mirrored. */
+export const EIGHT: ReadonlyArray<(x: number, y: number) => P> = [
+  (x, y) => ({ x, y }),
+  (x, y) => ({ x: -y, y: x }),
+  (x, y) => ({ x: -x, y: -y }),
+  (x, y) => ({ x: y, y: -x }),
+  (x, y) => ({ x: -x, y }),
+  (x, y) => ({ x, y: -y }),
+  (x, y) => ({ x: y, y: x }),
+  (x, y) => ({ x: -y, y: -x }),
+];
+
+/** Slanted walls of whole centimetres, each with a door on its very end. */
+export function slantedProject(seed: number): Project {
+  const { int, pick, chance } = rng(seed * 104_729 + 11);
+  const project = openPlan3dProject(seed, true);
+  const [floor] = project.floors;
+  floor!.walls = Array.from({ length: 8 }, (_, i) => {
+    const [a, b] = pick(TRIPLES);
+    const k = int(1, 60) * pick([1, 0.5, 0.1]);
+    const o = { x: i * 3000, y: int(-5, 5) * 10 };
+    const turned = EIGHT[i]!(a * k, b * k);
+    const far = { x: o.x + turned.x, y: o.y + turned.y };
+    const back = chance(0.5);
+    return { id: `s${i}`, start: back ? far : o, end: back ? o : far, thickness: 10, height: 270 };
+  });
+  floor!.doors = floor!.walls.map((w, i) => ({
+    id: `d${i}`,
+    wallId: w.id,
+    position: pick([1, 1, 0, 0.9999999]),
+    width: 5,
+    type: "opening",
+  }));
+  return { ...project, floors: [{ ...floor!, windows: [], furniture: [], rooms: [], stairs: [], columns: [] }] };
+}
+
 const SIZES = [0.00001, 0.00004, 0.00005, 0.0001, 0.0005, 0.01, 1, 5, 60, 210, 300, 999, 10000, 10001, 20000];
 const IDS = [
   "exterior",
