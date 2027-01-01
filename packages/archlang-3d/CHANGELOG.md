@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- A narrow curved room beside a thick wall can now have its window sill, board and
+  reveal in the 3D preview even where the floor mesh stops short of the curve.
+
 ## [0.21.0] - 2027-01-01
 
 ### Changed

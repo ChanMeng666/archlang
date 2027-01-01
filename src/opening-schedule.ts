@@ -165,6 +165,20 @@ export function floorSidesAt(host: WallSegment, at: Point, boxes: readonly RoomB
   );
 }
 
+/**
+ * Read the inside of each window on one resolved storey as the drawing does.
+ * Positive is the host's normal in traversal order, negative its opposite.
+ * A void counts as inside. An unhosted window has no known inside.
+ */
+export function windowFloorSide(elements: readonly ResolvedElement[]): (w: RWindow) => 1 | -1 | "both" | null {
+  const boxes = floorBoxes(elements);
+  return (w) => {
+    if (!w.host) return null;
+    const { plus, minus } = floorSidesAt(w.host, w.at, boxes);
+    return plus && minus ? "both" : plus ? 1 : minus ? -1 : null;
+  };
+}
+
 /** The rooms a ROOM(S) cell is probed against, and how it names the spaces an opening joins. */
 export function cellNamer(elements: readonly ResolvedElement[], text: SheetText) {
   const rooms = elements.filter((e): e is RRoom => e.kind === "room");

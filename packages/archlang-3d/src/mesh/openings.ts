@@ -172,13 +172,15 @@ function floorAt(level: Level, p: Pt): boolean {
 
 /**
  * The side of the frame (`+1`: `+v`, `−1`: `−v`) a room or void lies on.
- * Mirror the core's openingSides in micrometres. On a wall at least 400 mm
+ * The resolved floor decides where a chord cuts off a probe. For scenes
+ * without that correction, read the polygons in micrometres. On a wall at least 400 mm
  * thick, each side can find floor 1 mm past its face or one thickness
  * from the centre. The farther point can clear a chord of a curved room.
  */
 export function insideOf(o: Opening, t: number, level: Level): 1 | -1 | "both" | null {
   const f = jambFrame(o);
   if (!f) return null;
+  if (o.floorSide !== undefined) return o.floorSide === "neither" ? null : o.floorSide;
   const mid = f.w / 2;
   // On a curved host the jambs are the cut's two ends (core card ARC1b), and their chord stands off
   // the opening's centre by its sagitta, which can pass a wall thickness (a 1700 mm window on R1300):

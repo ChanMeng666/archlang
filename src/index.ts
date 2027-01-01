@@ -713,6 +713,7 @@ export type { JoineryResult, JoinerySplit } from "./geometry/joinery.js";
 export type { Edge, EdgeLoop } from "./geometry/band.js";
 export type { Arc } from "./geometry/arc.js";
 export { doorLeaves, doorSwing } from "./geometry.js";
+export { windowFloorSide } from "./opening-schedule.js";
 export type { DoorLike, DoorSwing } from "./geometry.js";
 export type { DoorHinge, DoorSwingDir } from "./grammar/tokens.js";
 // How many tread divisions the plan draws on a flight of a given run: a stepped solid read from
