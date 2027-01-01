@@ -54,7 +54,12 @@ export function buildingLight(irs: readonly ResolvedPlan[], tol: number): Storey
       .filter((e): e is RWindow => e.kind === "window")
       .map((el) => {
         // `windowServesRoom` asked of every room at once.
-        const { ids, edge } = roomsOfWindow(el, rects, tol, () => (segs ??= ir.walls.flatMap((w) => segmentsOfWall(w))));
+        const { ids, edge } = roomsOfWindow(
+          el,
+          rects,
+          tol,
+          () => (segs ??= ir.walls.flatMap((w) => segmentsOfWall(w))),
+        );
         return { el, rooms: ids.map((room) => ({ room, facing: facing(el, room, edge) })) };
       });
 

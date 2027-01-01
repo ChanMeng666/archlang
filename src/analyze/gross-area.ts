@@ -69,7 +69,11 @@ export { exteriorTree, MAX_GROSS_AREA_TESTS } from "./exterior-tree.js";
 
 /** Why a storey has no gross internal area (see the module header). */
 export type GrossAreaReason =
-  "no-closed-exterior-ring" | "exterior-ring-subdivided" | "nested-exterior-rings" | "too-much-work" | "inconsistent";
+  | "no-closed-exterior-ring"
+  | "exterior-ring-subdivided"
+  | "nested-exterior-rings"
+  | "too-much-work"
+  | "inconsistent";
 
 /** Every {@link GrossAreaReason}, in a fixed order (for docs and tests). */
 export const GROSS_AREA_REASONS: readonly GrossAreaReason[] = [

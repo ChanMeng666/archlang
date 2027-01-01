@@ -193,14 +193,13 @@ export function roomsAtOpening(c: HostedPoint, rooms: Map<string, RoomBox>, tol:
 /** A window, or a glazed door read as one. */
 export type Pane = HostedPoint & { width: number };
 
-/** A stretch of a room's outline beside the wall: `u` along the host from the opening's centre, `v` across
- *  it along the left normal. `plus` when the floor lies on the `+v` side of the stretch. */
+/** A stretch of a room's outline beside the wall: over `[lo, hi]` along the host from the opening's centre it
+ *  runs at `v + m * u` across it, along the left normal. `plus` when the floor lies on its `+v` side. */
 interface Stretch {
-  id: string;
-  u0: number;
-  v0: number;
-  u1: number;
-  v1: number;
+  lo: number;
+  hi: number;
+  v: number;
+  m: number;
   plus: boolean;
 }
 
@@ -208,7 +207,7 @@ const ARC_STEP = (ARC_STEP_DEG * Math.PI) / 180;
 
 /** The stretches of every room's outline within reach of the pane's clear span, across or along the host.
  *  An edge square to the host has no length along it and gives none. On an arc `u` and `v` follow the
- *  curve, so a long straight edge is cut at the ring's own step. */
+ *  curve, so a long straight edge is cut at the ring's own step. One list for each room that has any, by `lo`. */
 function stretches(c: Pane, host: NonNullable<Pane["host"]>, rooms: ReadonlyMap<string, RoomBox>, tol: number) {
   const half = c.width / 2 - Math.min(JAMB_PROBE_INSET_MM, c.width / 4);
   const { arc } = host;
@@ -227,7 +226,7 @@ function stretches(c: Pane, host: NonNullable<Pane["host"]>, rooms: ReadonlyMap<
   };
   const band = openingReach(c, tol) + 1 + r * (1 - Math.cos(ARC_STEP / 2));
   const reach = half + band;
-  const out: Stretch[] = [];
+  const out = new Map<string, Stretch[]>();
   charge(rooms.size);
   for (const [id, box] of rooms) {
     if (
@@ -240,6 +239,7 @@ function stretches(c: Pane, host: NonNullable<Pane["host"]>, rooms: ReadonlyMap<
     const ring = roomRing(box);
     charge(2 * ring.length);
     const turn = polygonSignedArea2(ring);
+    const own: Stretch[] = [];
     ring.forEach((p, i) => {
       const q = ring[(i + 1) % ring.length]!;
       const e = from(q, p);
@@ -276,18 +276,48 @@ function stretches(c: Pane, host: NonNullable<Pane["host"]>, rooms: ReadonlyMap<
         clip(a.x, du, half);
         clip(a.y, dv, band);
         if ((k1 - k0) * Math.abs(du) <= VERTEX_EPS) continue;
-        out.push({
-          id,
-          u0: a.x + du * k0,
-          v0: a.y + dv * k0,
-          u1: a.x + du * k1,
-          v1: a.y + dv * k1,
-          plus: du * turn > 0,
-        });
+        const m = dv / du;
+        const [x, y] = [a.x + du * k0, a.x + du * k1];
+        own.push({ lo: Math.min(x, y), hi: Math.max(x, y), v: a.y - m * a.x, m, plus: du * turn > 0 });
       }
     });
+    if (own.length > 0)
+      out.set(
+        id,
+        own.sort((a, b) => a.lo - b.lo),
+      );
   }
   return out;
+}
+
+/**
+ * Where the line `u` out of the wall first meets the room's floor on each side, `[minus, plus]`, as a depth;
+ * below 0 for a floor drawn over the wall's line, `Infinity` for none. `open` holds the stretches over `u`.
+ * The two nearest outline crossings each way settle it: a floor over the line lies on the side it reaches
+ * farther into, and the next floor beyond it is that room's first on the other side.
+ */
+function firstDepths(open: readonly Stretch[], u: number): [number, number] {
+  const below = [-Infinity, -Infinity];
+  const above = [Infinity, Infinity];
+  // Is the wall's line on the floor here, as its nearest crossing below says, or else the one above?
+  let over: boolean | undefined;
+  let under = false;
+  for (const x of open) {
+    const v = x.v + x.m * u;
+    if (v <= 0) {
+      if (v > below[0]!) {
+        below[1] = below[0]!;
+        below[0] = v;
+        over = x.plus;
+      } else if (v > below[1]!) below[1] = v;
+    } else if (v < above[0]!) {
+      above[1] = above[0]!;
+      above[0] = v;
+      under = !x.plus;
+    } else if (v < above[1]!) above[1] = v;
+  }
+  if (!(over ?? under)) return [-below[0]!, above[0]!];
+  return below[0]! + above[0]! >= 0 ? [-below[1]!, below[0]!] : [-above[0]!, above[1]!];
 }
 
 /** The floors along each side of a pane's wall, `[minus, plus]` ({@link wallFaceProbes}): each room's length
@@ -301,9 +331,8 @@ const frontages = new WeakMap<HostedPoint, { rooms: ReadonlyMap<string, RoomBox>
  * centre's edge test alone reaches one tolerance past the end of a room, so it hands a window to the room on
  * the other side of a partition. A floor behind another, as seen from the wall, has no frontage either.
  *
- * Between two consecutive ends of the {@link stretches} each room's outline crosses a straight line out of
- * the wall at a fixed list of depths, which pair into the floors on that line. A floor lies on the side it
- * extends to farther, so a room drawn a little over the wall keeps its own side.
+ * Between two consecutive ends of the {@link stretches} no room's outline starts or stops, so one line out of
+ * the wall ({@link firstDepths}) speaks for the whole of it.
  */
 export function frontage(c: Pane, rooms: ReadonlyMap<string, RoomBox>, tol: number): Frontage {
   const kept = frontages.get(c);
@@ -311,47 +340,35 @@ export function frontage(c: Pane, rooms: ReadonlyMap<string, RoomBox>, tol: numb
   const read: Frontage = [new Map(), new Map()];
   if (!c.host || !isOnHost(c)) return read;
   const all = stretches(c, c.host, rooms, tol);
-  const lo = (x: Stretch) => Math.min(x.u0, x.u1);
-  const hi = (x: Stretch) => Math.max(x.u0, x.u1);
-  all.sort((a, b) => lo(a) - lo(b));
-  const ends = [...new Set(all.flatMap((x) => [x.u0, x.u1]))].sort((a, b) => a - b);
-  let open: Stretch[] = [];
-  let next = 0;
+  const ends = [...new Set([...all.values()].flatMap((own) => own.flatMap((x) => [x.lo, x.hi])))].sort((a, b) => a - b);
+  const queue = [...all].map(([id, own]) => ({ id, own, next: 0, open: [] as Stretch[], at: [0, 0] as number[] }));
+  queue.sort((a, b) => a.own[0]!.lo - b.own[0]!.lo);
+  let live: typeof queue = [];
+  let entering = 0;
   for (let i = 1; i < ends.length; i++) {
     const a = ends[i - 1]!;
     const b = ends[i]!;
-    const mid = (a + b) / 2;
     if (b - a <= VERTEX_EPS) continue;
-    while (next < all.length && lo(all[next]!) < mid) open.push(all[next++]!);
-    open = open.filter((x) => hi(x) > mid);
-    charge(1 + open.length);
-    const lines = new Map<string, { v: number; plus: boolean }[]>();
-    for (const x of open) {
-      const v = x.v0 + ((x.v1 - x.v0) * (mid - x.u0)) / (x.u1 - x.u0);
-      const line = lines.get(x.id);
-      if (line) line.push({ v, plus: x.plus });
-      else lines.set(x.id, [{ v, plus: x.plus }]);
-    }
-    const starts: { id: string; side: 0 | 1; at: number }[] = [];
-    for (const [id, line] of lines) {
-      line.sort((p, q) => p.v - q.v);
-      line.forEach(({ v, plus }, k) => {
-        const end = line[k + 1];
-        if (plus) {
-          const far = end?.v ?? Infinity;
-          starts.push(v + far >= 0 ? { id, side: 1, at: v } : { id, side: 0, at: -far });
-        } else if (k === 0) starts.push({ id, side: 0, at: -v });
-      });
-    }
+    const mid = (a + b) / 2;
+    while (entering < queue.length && queue[entering]!.own[0]!.lo < mid) live.push(queue[entering++]!);
     const first = [Infinity, Infinity];
-    for (const { side, at } of starts) first[side] = Math.min(first[side]!, at);
-    const counted = new Set<string>();
-    for (const { id, side, at } of starts) {
-      // Floors drawn to the two faces of one thin partition differ by rounding at most.
-      if (at > Math.max(0, first[side]!) + 1 || counted.has(side + id)) continue;
-      counted.add(side + id);
-      read[side].set(id, (read[side].get(id) ?? 0) + b - a);
+    let reads = live.length;
+    for (const x of live) {
+      while (x.next < x.own.length && x.own[x.next]!.lo < mid) x.open.push(x.own[x.next++]!);
+      x.open = x.open.filter((y) => y.hi > mid);
+      reads += x.open.length;
+      x.at = firstDepths(x.open, mid);
+      first[0] = Math.min(first[0]!, x.at[0]!);
+      first[1] = Math.min(first[1]!, x.at[1]!);
     }
+    charge(reads);
+    for (const { id, at } of live)
+      for (const side of [0, 1] as const) {
+        // Floors drawn to the two faces of one thin partition differ by rounding at most.
+        if (at[side]! === Infinity || at[side]! > Math.max(0, first[side]!) + 1) continue;
+        read[side].set(id, (read[side].get(id) ?? 0) + b - a);
+      }
+    live = live.filter((x) => x.open.length > 0 || x.next < x.own.length);
   }
   frontages.set(c, { rooms, tol, read });
   return read;
@@ -395,14 +412,12 @@ export function mainRoom(
     mm: Math.max(read?.[0].get(id) ?? 0, read?.[1].get(id) ?? 0),
     touch: pointOnRoomEdge(w.at, rooms.get(id)!, tol),
   });
-  return ids
-    .map(rank)
-    .reduce<ReturnType<typeof rank> | undefined>((a, b) => {
-      if (!a) return b;
-      if (a.indoor !== b.indoor) return b.indoor ? b : a;
-      const d = b.mm - a.mm;
-      if (Math.abs(d) > 1) return d > 0 ? b : a;
-      if (a.touch !== b.touch) return b.touch ? b : a;
-      return b.id < a.id ? b : a;
-    }, undefined)?.id;
+  return ids.map(rank).reduce<ReturnType<typeof rank> | undefined>((a, b) => {
+    if (!a) return b;
+    if (a.indoor !== b.indoor) return b.indoor ? b : a;
+    const d = b.mm - a.mm;
+    if (Math.abs(d) > 1) return d > 0 ? b : a;
+    if (a.touch !== b.touch) return b.touch ? b : a;
+    return b.id < a.id ? b : a;
+  }, undefined)?.id;
 }

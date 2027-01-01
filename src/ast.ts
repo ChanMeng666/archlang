@@ -655,7 +655,15 @@ export interface FurnitureAgainst {
 
 /** Anchor position inside a room box for `furniture … in <room> anchor <a>`. */
 export type FurnitureAnchor =
-  "top-left" | "top" | "top-right" | "left" | "center" | "right" | "bottom-left" | "bottom" | "bottom-right";
+  | "top-left"
+  | "top"
+  | "top-right"
+  | "left"
+  | "center"
+  | "right"
+  | "bottom-left"
+  | "bottom"
+  | "bottom-right";
 
 /** Every {@link FurnitureAnchor}, canonical order — parser/formatter/grammar source. */
 export const FURNITURE_ANCHORS: readonly FurnitureAnchor[] = Object.freeze([

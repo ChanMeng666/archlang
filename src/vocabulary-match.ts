@@ -62,10 +62,16 @@ const INDOOR_COURTS = new Set([
 // Only these names imply an indoor space when qualified as enclosed.
 const ENCLOSABLE = new Set(["porch", "balcony", "terrace", "veranda", "loggia", "deck", "阳台", "露台"]);
 
+// Glass closes a balcony's open side or roofs a court over, as on a winter garden. 中庭 is not listed
+// anywhere here: an atrium usually has a roof, and an open one can be labelled 天井 or 庭院.
+const GLAZABLE = new Set([...ENCLOSABLE, "court", "courtyard"]);
+
 /** A Chinese prefix can name a direction or room, as in 南阳台 or 主卧阳台. */
 function chineseDaylightNoun(last: string): string | undefined {
   if (/^(?:[0-9]+号阳台|阳台[一二三四五六七八九十]+)$/u.test(last)) return "阳台";
-  return /^\p{Script=Han}*(天井|庭院|阳台|露台|采光井)[0-9]*$/u.exec(last)?.[1];
+  // 带 means "with": 主卧带阳台 is the bedroom, and its head noun stands before 带.
+  const head = /^(\p{Script=Han}*?)带\p{Script=Han}/u.exec(last)?.[1] ?? last;
+  return /^\p{Script=Han}*(天井|庭院|阳台|露台|采光井)[0-9]*$/u.exec(head)?.[1];
 }
 
 function daylightName(words: string[], last: string): boolean {
@@ -80,8 +86,8 @@ function daylightName(words: string[], last: string): boolean {
     (w) =>
       w === "indoor" ||
       w.includes("室内") ||
-      (enclosable && (w === "enclosed" || w === "closed" || w.includes("封闭"))) ||
-      (noun === "porch" && w === "glazed") ||
+      (enclosable && (w === "enclosed" || w === "closed" || w.replace(/[未不非]封闭/gu, "").includes("封闭"))) ||
+      (GLAZABLE.has(noun) && w === "glazed") ||
       (noun === "court" && INDOOR_COURTS.has(w)),
   );
 }

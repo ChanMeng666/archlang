@@ -123,6 +123,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   outdoors for daylight and now count as indoors. A room whose only daylight came
   through a glazed door to one of them may gain a no-window warning and fail
   `windows: {min: 1}` with `E_INTENT_NO_WINDOW`. R7 and R12 scores may decrease.
+- **Behaviour change.** A window now belongs to the rooms beside it on its own wall. A window wholly on
+  one side of a partition no longer lights the room on the other side, so that room may gain
+  `W_BEDROOM_NO_WINDOW` or `W_HABITABLE_NO_WINDOW` and fail a brief's `windows: {min: 1}`. Add a window
+  on that room's own stretch of wall. `windows[].room` in `describe` no longer depends on the order the
+  rooms are written in. For a window between an indoor room and a terrace, it names the indoor room.
+  The door and window schedule no longer lists a room that ends before the window.
+- **Behaviour change.** A window near a corner now faces the way its own wall does. It could report the
+  side wall's direction, which also affected `W_ROOM_NOT_EQUATOR_FACING`, a brief's `facing` and R12.
+- **Behaviour change.** A `glazed_sliding` door with daylight on one side now lights the same rooms as a
+  window in its place. This covers a door in front of two courts, a court beside part of the glass and a door
+  shared by two rooms. Their no-window warnings disappear. An `expect` on one can then produce
+  `W_EXPECT_UNFULFILLED`, and a brief with `windows: {max: 0}` can report `E_INTENT_NO_WINDOW`.
+- **Behaviour change.** For daylight, `主卧带阳台` now counts as the bedroom and `Glazed court` as an indoor room,
+  as do other glazed balconies, terraces and courtyards, so glass facing them admits no daylight.
+  `未封闭阳台` now counts as outdoors. `中庭` still counts as indoors.
 
 ## [1.87.0] - 2027-01-01
 

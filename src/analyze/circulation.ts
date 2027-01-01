@@ -206,7 +206,12 @@ export interface CirculationModel {
  *    and `blocked` would be a fiction.
  */
 export type UnmeasuredReason =
-  "no_door_route" | "by_shaft_only" | "below_grid_resolution" | "other_entrance" | "no_threshold" | "unreachable";
+  | "no_door_route"
+  | "by_shaft_only"
+  | "below_grid_resolution"
+  | "other_entrance"
+  | "no_threshold"
+  | "unreachable";
 
 /** One room the circulation model could not measure, and why. */
 export interface UnmeasuredRoom {

@@ -363,7 +363,12 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
  * the words name the cap that tripped and no new id appears in any text.
  */
 export type EnclosureBudgetCap =
-  "regions" | "nested-regions" | "room-region-pairs" | "point-tests" | "room-pairs" | "wall-index";
+  | "regions"
+  | "nested-regions"
+  | "room-region-pairs"
+  | "point-tests"
+  | "room-pairs"
+  | "wall-index";
 
 /** The words for each {@link EnclosureBudgetCap}; they replace {@link SKIP_WHY}'s for that skip. */
 export const ENCLOSURE_CAP_WHY: Readonly<Record<EnclosureBudgetCap, string>> = {
