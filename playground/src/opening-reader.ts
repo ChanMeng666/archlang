@@ -9,7 +9,23 @@ export function installOpenings(url: string, functions: Reader): void {
   openingUrl = url;
 }
 
-export const OPENING_FAILED = new Error("Opening measurements did not load. Reload the page to try again.");
+export const OPENING_FAILED = new Error("Part of this drawing did not load. Reload the page to try again.");
+
+/** Preflight is only a shortcut. Recover a missed read once, whether it
+ * throws here or arrives as a worker rejection. Never catch the replay. */
+export function withOpeningRetry<T>(read: () => T, retry: () => T): T;
+export function withOpeningRetry(read: () => unknown, retry: () => unknown) {
+  function failed(error: unknown) {
+    if (error !== OPENING_FAILED) throw error;
+    return retry();
+  }
+  try {
+    const result = read();
+    return result instanceof Promise ? result.catch(failed) : result;
+  } catch (error) {
+    return failed(error);
+  }
+}
 
 function required(): Reader {
   if (!reader) throw OPENING_FAILED;
@@ -18,6 +34,10 @@ function required(): Reader {
 
 export const measureOpening: Reader["measureOpening"] = (...args) => required().measureOpening(...args);
 export const jambText: Reader["jambText"] = (...args) => required().jambText(...args);
+
+export const readDormers: Reader["readDormers"] = (...args) => required().readDormers(...args);
+export const resolveDormers: Reader["resolveDormers"] = (...args) => required().resolveDormers(...args);
+export const transformDormer: Reader["transformDormer"] = (...args) => required().transformDormer(...args);
 
 /**
  * Both workers use the page's URL. A literal dynamic import would run Vite's DOM preload helper.

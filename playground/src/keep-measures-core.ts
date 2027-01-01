@@ -5,5 +5,4 @@
  * page imports it dynamically, for a source with a keep, measured opening, table, outdoor layer or import (keep-measures-page.ts).
  * Read from the build entry itself (`archlang/keep-measures-path`, vite.config.js).
  */
-export { OPENING_FAILED } from "./opening-reader.js";
 export { EDIT_ADVICE, KEEP_MEASURES, SHEET_RENDERERS } from "archlang/keep-measures-path";

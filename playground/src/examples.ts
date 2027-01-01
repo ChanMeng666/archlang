@@ -415,6 +415,7 @@ const LAZY_SOURCES: Partial<Record<string, () => Promise<string>>> = {
  * main.ts hands it to the compile client, which loads them before such a render.
  */
 export { libFilesFor } from "./libs.js";
+export { openingsReady } from "./openings-page.js";
 
 /** The deferred sources loaded so far, by basename: an unedited one is then an example word for word. */
 const LOADED: Record<string, string> = {};

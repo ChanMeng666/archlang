@@ -11,7 +11,7 @@
  *
  * Two ends within `SNAP_MM` of each other, both of open walls and both straight, with nothing else on
  * the point: no third end, no wall running through it, no bend of either wall. Everything else keeps
- * its square cap here (a free end loses it in `./free-ends.ts`): a T, two walls in line (a thickness change) or
+ * its square cap here (free ends and measured steps are settled in `./free-ends.ts`): a T, two walls in line (a thickness change) or
  * folded back on each other, a curved end, a junction of three or more. So does a run voided by an `open between` clause, whose
  * junction `freeCrossingCuts` (`../wall-lowering.ts`) settles.
  *
@@ -37,6 +37,7 @@
  * linear in the walls and charges nothing.
  */
 
+import { distanceBetween, translated } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import { chargeSteps } from "../expr.js";
 import { distPointToWallSegment, segBox, segmentsOfWall, type WallSegment } from "../geometry.js";
@@ -73,7 +74,7 @@ function straightEnds(w: CornerWall, wall: number, segs: readonly WallSegment[])
   if (!(half > 0) || w._derived?.open || segs.length === 0) return [];
   const first = segs[0]!;
   const last = segs[segs.length - 1]!;
-  if (near(first.a, last.b)) return [];
+  if (distanceBetween(first.a, last.b) <= SNAP_MM) return [];
   const out: End[] = [];
   const add = (which: End["which"], at: Point, from: Point, before?: Point): void => {
     const run = sub2(at, from);
@@ -92,8 +93,6 @@ function straightEnds(w: CornerWall, wall: number, segs: readonly WallSegment[])
   return out;
 }
 
-const near = (p: Point, q: Point): boolean => Math.hypot(p.x - q.x, p.y - q.y) <= SNAP_MM;
-
 /** The ends in pairs that have only each other within `SNAP_MM`, in wall order. */
 function pairedEnds(ends: readonly End[]): End[][] {
   const intern = new PointInterner();
@@ -107,7 +106,6 @@ function pairedEnds(ends: readonly End[]): End[][] {
   return [...at.values()].filter((l) => l.length === 2 && l[0]!.wall !== l[1]!.wall);
 }
 
-const plus = (p: Point, d: Vec2, k: number): Point => ({ x: p.x + d.x * k, y: p.y + d.y * k });
 const inRange = (p: Point): boolean => Math.abs(p.x) <= MODEL_RANGE_MM && Math.abs(p.y) <= MODEL_RANGE_MM;
 
 /** An end's face by the right and the left of its arrival, as the wall's own travel names the sides. */
@@ -126,18 +124,18 @@ function cornerOf(a: End, b: End): [WallEndFace | undefined, WallEndFace | undef
   const none: [undefined, undefined] = [undefined, undefined];
   const turn = cross2(a.dir, b.dir);
   if (Math.abs(turn) < ANGLE_EPS) return none; // in line, or folded back
-  const side = (e: End, k: 1 | -1): Point => plus(e.at, perp(e.dir), k * e.half);
+  const side = (e: End, k: 1 | -1): Point => translated(e.at, perp(e.dir), k * e.half);
   if (Math.abs(dot2(a.dir, b.dir)) < ANGLE_EPS) {
     if (a.half === b.half) return none;
     const capped = (e: End, reach: number): WallEndFace =>
-      faceOf(e, plus(side(e, 1), e.dir, reach), plus(side(e, -1), e.dir, reach));
+      faceOf(e, translated(side(e, 1), e.dir, reach), translated(side(e, -1), e.dir, reach));
     return a.half > b.half ? [capped(a, b.half), undefined] : [undefined, capped(b, a.half)];
   }
   // The two walls arrive at one point, so the right of one is the left of the other.
   const m1 = meetLines(side(a, 1), a.dir, side(b, -1), b.dir);
   const m2 = meetLines(side(a, -1), a.dir, side(b, 1), b.dir);
   if (!m1 || !m2) return none;
-  const reach = Math.max(Math.hypot(m1.x - a.at.x, m1.y - a.at.y), Math.hypot(m2.x - a.at.x, m2.y - a.at.y));
+  const reach = Math.max(distanceBetween(m1, a.at), distanceBetween(m2, a.at));
   if (reach <= (MITER_LIMIT * (a.half + b.half)) / 2) {
     if (!inRange(m1) || !inRange(m2)) return none;
     // Each corner may take half the segment, so two of them never cross over on one face, and it may
@@ -155,7 +153,7 @@ function cornerOf(a: End, b: End): [WallEndFace | undefined, WallEndFace | undef
   const outer = turn > 0 ? 1 : -1;
   // Both faces are drawn through one point, the earlier wall's: the ends may differ by up to `SNAP_MM`.
   const c = a.at;
-  const corner = (e: End, k: 1 | -1): Point => plus(c, perp(e.dir), k * e.half);
+  const corner = (e: End, k: 1 | -1): Point => translated(c, perp(e.dir), k * e.half);
   const flush = (e: End): WallEndFace => faceOf(e, corner(e, 1), corner(e, -1));
   const wedge = (e: End, k: 1 | -1, tip: Point): WallEndFace =>
     faceOf(e, corner(e, 1), corner(e, -1), k === 1 ? [tip, c] : [c, tip]);
@@ -164,17 +162,22 @@ function cornerOf(a: End, b: End): [WallEndFace | undefined, WallEndFace | undef
   return a.half >= b.half ? [wedge(a, outer, inB), flush(b)] : [flush(a), wedge(b, outer === 1 ? -1 : 1, inA)];
 }
 
+/** Use the same non-degenerate runs for corner and cap contacts. */
+export function cornerSegments(w: CornerWall): WallSegment[] {
+  return segmentsOfWall({ ...w, id: "", category: "", points: [...w.points] }).filter((s) =>
+    s.arc ? s.arc.sweep !== 0 && s.arc.r > 0 : s.a.x !== s.b.x || s.a.y !== s.b.y,
+  );
+}
+
 /**
  * Each wall's end faces, by index into `walls`, or `undefined` for a wall that keeps both its square
  * caps; `null` when every wall does. The set is the walls that stand together: a corner is read off
  * them alone.
  */
-export function wallCorners(walls: readonly CornerWall[]): Array<WallEnds | undefined> | null {
-  const segs = walls.map((w) =>
-    segmentsOfWall({ ...w, id: "", category: "", points: [...w.points] }).filter((s) =>
-      s.arc ? s.arc.sweep !== 0 && s.arc.r > 0 : s.a.x !== s.b.x || s.a.y !== s.b.y,
-    ),
-  );
+export function wallCorners(
+  walls: readonly CornerWall[],
+  segs = walls.map(cornerSegments),
+): Array<WallEnds | undefined> | null {
   const found = pairedEnds(walls.flatMap((w, i) => straightEnds(w, i, segs[i]!)))
     .map(([a, b]) => ({ a: a!, b: b!, faces: cornerOf(a!, b!) }))
     .filter(({ faces }) => faces[0] || faces[1]);
@@ -191,8 +194,7 @@ export function wallCorners(walls: readonly CornerWall[]): Array<WallEnds | unde
   } else {
     segsAt = costedOverlapIndex(all.map(segBox), (reads) => chargeSteps(Math.ceil(reads / RING_READS_PER_STEP)));
   }
-  const out: Array<WallEnds | undefined> = walls.map(() => undefined);
-  let any = false;
+  let out: Array<WallEnds | undefined> | null = null;
   for (const { a, b, faces } of found) {
     const box = { minX: a.at.x - SNAP_MM, minY: a.at.y - SNAP_MM, maxX: a.at.x + SNAP_MM, maxY: a.at.y + SNAP_MM };
     // The two end segments, and nothing else, may stand on the point.
@@ -202,9 +204,9 @@ export function wallCorners(walls: readonly CornerWall[]): Array<WallEnds | unde
       [b, faces[1]],
     ] as const) {
       if (!face) continue;
+      out ??= walls.map(() => undefined);
       out[e.wall] = { ...out[e.wall], [e.which]: face };
-      any = true;
     }
   }
-  return any ? out : null;
+  return out;
 }

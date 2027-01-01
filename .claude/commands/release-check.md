@@ -176,12 +176,12 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
 
 ## After the tag (human / external steps)
 
-- **`npm run release:ship -- <pr> --sha <reviewed head> --yes "<the owner's words>"` does the merge, the
-  tag, the waiting, ClawHub and the read-back of every channel** (`scripts/release-ship.mjs`). The PR's
-  body needs the line `Owner's yes for <version>: "<the owner's words>"` first. After a
-  failure, fix or rerun what it names, then run it again. The items below are what it relies
-  on, what to do when it stops, and the three steps it leaves: the published `.vsix`'s contents, the live
-  embed page and the OpenAI portal.
+- Put `Owner's yes for <version>: "<the owner's words>"` in the PR body before
+  `npm run release:ship -- <pr> --sha <reviewed head> --yes "<the owner's words>"` merges and tags.
+  `release.yml` failure stops it. With approval, fix or rerun the failed steps and repeat `release:ship`
+  unchanged. If only `publish-openvsx.yml` fails, read-back, ClawHub and the OpenAI ZIP still run before
+  exit 1. With approval, run the reported `gh run rerun <id> --failed` and resume as above. On hold,
+  skip retries, ClawHub publication and ZIP upload. Check the `.vsix`, live embed and OpenAI portal below.
 - **Tag the moment the bump commit's CI is green, then prove the embed URL.** The guard reads `ci.yml`
   only, not CodeQL or the deploy. A tag pushed before that fails "Guard the release" and publishes nothing:
   wait for the CI run, then

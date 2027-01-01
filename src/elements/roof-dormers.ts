@@ -18,39 +18,93 @@
  * neighbours, before each.
  */
 
-import { halfWidths, type RoofSupport } from "../roof-ring.js";
+import type { RoofSupport } from "../roof-ring.js";
 import type { Point, RoofDormer, RoofNode } from "../ast.js";
-import { heightRangeDiagnostic, isDrawableHeight } from "../datum.js";
+import {
+  type Axis,
+  halfWidths,
+  heightRangeDiagnostic,
+  isDrawableHeight,
+  NOISE,
+  on,
+  reachOf,
+} from "../roof-dormer-tools.js";
 import type { Span } from "../diagnostics.js";
 import { evaluateIn } from "../evaluator.js";
-import { chargeSteps } from "../expr.js";
+import { isClause } from "../clause-order.js";
+import { chargeSteps, type Expr } from "../expr.js";
 import type { RRoof, RRoofDormer, RRoofSurface } from "../ir.js";
 import { atDblDig, fmtMessage } from "../num-format.js";
-import type { ResolveCtx } from "../registry.js";
+import type { ParseCtx, ResolveCtx } from "../registry.js";
 import { maxOf, minOf } from "../many.js";
 
-/** Float noise on a coordinate or a height, mm. */
-export const NOISE = 1e-6;
-
-/** One stretch of a height profile across the ridge: `z0` high at `c0`, `z1` at `c1`, `c0 < c1`. */
-interface Reach {
-  c0: number;
-  c1: number;
-  z0: number;
-  z1: number;
+/**
+ * `dormer <side> <from> <to> eaves <mm> pitch <deg> [ceiling <mm>]`…, after the planes. `rise` and `edges` read it
+ * too, so that `resolve` can say why they take none (`E_ROOF_DORMER`). Contextual lookahead, as for the side words.
+ */
+export function readDormers(ctx: ParseCtx, node: RoofNode, sides: readonly string[]): void {
+  const onLine = () => ctx.peek().line === ctx.peek(-1).line;
+  do {
+    const start = ctx.next().start;
+    if (!onLine() || !sides.includes(ctx.peek().value))
+      ctx.fail(
+        "`dormer` takes the side its eave is on, `up`, `down`, `left` or `right`, on the roof's line",
+        ctx.peek(),
+      );
+    const side = ctx.eatIdent().value as RoofDormer["side"];
+    const span = ctx.spanFrom(start);
+    const at = ctx.peek().start;
+    const both = (): void => {
+      if (!onLine() || isClause(ctx, "eaves") || isClause(ctx, "pitch"))
+        ctx.fail(
+          `\`dormer ${side}\` takes the two coordinates its sides stand at, then \`eaves <mm> pitch <degrees>\`; put a negative second one in brackets, \`-3000 (-1000)\``,
+          ctx.peek(),
+        );
+    };
+    both();
+    const from = ctx.parseExpr();
+    both();
+    const to = ctx.parseExpr();
+    const rangeSpan = ctx.spanFrom(at);
+    const clause = (w: "eaves" | "pitch" | "ceiling"): [Expr, Span] | undefined => {
+      if (!isClause(ctx, w)) return undefined;
+      const s = ctx.next().start;
+      const e = ctx.parseExpr();
+      return [e, ctx.spanFrom(s)];
+    };
+    const eaves = clause("eaves");
+    const pitch = eaves && clause("pitch");
+    if (!pitch)
+      ctx.fail(
+        "a `dormer`'s two coordinates are followed by `eaves <mm>`, `pitch <degrees>` and, for its lining, `ceiling <mm>`, in that order, on the roof's line",
+        ctx.peek(),
+      );
+    const ceiling = clause("ceiling");
+    node.dormers ??= [];
+    node.dormers.push({
+      side,
+      span,
+      from,
+      to,
+      rangeSpan,
+      eaves: eaves![0],
+      eavesSpan: eaves![1],
+      pitch: pitch![0],
+      pitchSpan: pitch![1],
+      ...(ceiling ? { ceiling: ceiling[0], ceilingSpan: ceiling[1] } : {}),
+    });
+  } while (ctx.peek().value === "dormer" && isClause(ctx, "dormer"));
+  const t = ctx.peek();
+  if (
+    node.dormers &&
+    [...sides, "eaves", "pitch", "ceiling", "slope", "flat"].includes(t.value) &&
+    isClause(ctx, t.value)
+  )
+    ctx.fail(
+      "a `dormer` takes `eaves`, `pitch` and `ceiling` once each, in that order; the roof's own values and its side words come before the first `dormer`",
+      t,
+    );
 }
-
-export type Axis = "x" | "y";
-
-/** A rectangular patch as a profile along the axis its height varies on. */
-export function reachOf(s: RRoofSurface, c: Axis): Reach {
-  const [a, b] = [s.ring[0]!, s.ring[2]!];
-  return { c0: a[c], c1: b[c], z0: s.z[0]!, z1: s.z[2]! };
-}
-
-/** The height at `c`, exactly the patch's own at its two ends. */
-export const on = ({ c0, c1, z0, z1 }: Reach, c: number): number =>
-  c === c0 || z0 === z1 ? z0 : c === c1 ? z1 : z0 + ((z1 - z0) * (c - c0)) / (c1 - c0);
 
 /** Why a roof can carry no dormer at all, or undefined. */
 function hostRefusal(n: RoofNode): string | undefined {
