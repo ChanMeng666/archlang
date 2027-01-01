@@ -31,13 +31,14 @@ let url: string | Promise<string> | undefined;
 export function siteKeepsUrlFor(source: string): Promise<string> | string | undefined {
   // Resolve wall faces and room enclosures before hosting openings.
   if (!writesSiteKeep(source) && !writesGeometry(source)) return undefined;
-  return (url ??= import("./site-keeps-core.js").then(
+  url ??= import("./site-keeps-core.js").then(
     (m) => (url = m.SITE_KEEPS_URL),
     (err: unknown) => {
       url = undefined;
       throw err;
     },
-  ));
+  );
+  return url;
 }
 
 /** A source can mention a jamb without measuring one. Only a call to the
