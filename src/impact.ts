@@ -169,6 +169,7 @@ import {
   definitionsOf,
   type StoreyBindings,
 } from "./impact-bindings.js";
+import { modulesOf } from "./import.js";
 import { BUILTIN_REGISTRY, createRegistry } from "./registry.js";
 import { resolveAllUnmemoised, resolvePlan } from "./resolve-full.js";
 import { exprReads, type TracedStorey, traceScopes } from "./scope-trace.js";
@@ -783,6 +784,22 @@ function emptyIndexes(): Omit<
   };
 }
 
+/** Did both plans import the same texts, in the order they were loaded? Wherever each was read from. */
+function sameModules(a: PlanNode, b: PlanNode): boolean {
+  const [x, y] = [a, b].map((plan) => [...(modulesOf.get(plan)?.values() ?? [])].map((m) => m?.src));
+  return x!.length === y!.length && x!.every((src, i) => src === y![i]);
+}
+
+/** Is one text the other with one number or name written differently? One walk from each end. */
+function oneWordDiffers(a: string, b: string): boolean {
+  const short = Math.min(a.length, b.length);
+  let start = 0;
+  while (start < short && a[start] === b[start]) start++;
+  let end = 0;
+  while (end < short - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
+  return [a, b].every((s) => /^\w*(\.\w+)?$/.test(s.slice(start, s.length - end)));
+}
+
 /** The bindings of both sides, each read off a resolution of its own (`src/impact-bindings.ts`); undefined
  *  when either was not read whole: a part of the bindings would say that an element did not follow one. */
 function bindingsOf(
@@ -794,7 +811,9 @@ function bindingsOf(
   const a = traceSide(before.source, before.side, defs[0]!, before.opts);
   const b = a && traceSide(after.source, after.side, defs[1]!, after.opts);
   if (!a || !b) return undefined;
-  furnitureCalls(before.side, after.side, a, b, numbersOnly);
+  // The modules the plans import are part of what changed, unless both read the same ones.
+  const oneWord = sameModules(before.side.plan!, after.side.plan!) && oneWordDiffers(before.source, after.source);
+  furnitureCalls(before.side, after.side, a, b, { numbersOnly, oneWord });
   return new BindingChanges(a, b);
 }
 

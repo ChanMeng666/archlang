@@ -295,6 +295,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `unresolved`. Nothing is added to such a room, as before.
 - `finish` names the option that replaces the sheet as you would type it: `reissue: true` from the library
   and the MCP tool, `--reissue` from the CLI. The playground names its Reissue sheet button.
+- **Behaviour change.** When a loop that calls a component makes another number of turns and what
+  places each turn was rewritten in the same edit (a function, a `let` made in the turn, or the
+  component's own furniture statement), `impact` and `diff` now say they cannot determine whether
+  its pieces moved. They used to match the turns in order, though the first one may be the one
+  taken away. The same now holds when a loop over a range reads a name from outside it, as in `let
+  W = 300` with `wing(i*3000+W)`, and the value of `W` and the range were both edited. The name
+  may hold a number, a switch, a word or a list, be assigned more than once, and be read through
+  other names, functions and imports. One edit of one word that changes both, such as `N` in
+  `0..N` and in the pitch `W/N`, is still followed when the imported files read the same. Make the
+  two edits one at a time, or write `place … as` names, to have the pieces followed.
 
 ## [1.89.0] - 2027-01-01
 
