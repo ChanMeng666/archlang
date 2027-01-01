@@ -334,6 +334,19 @@ describe("PDF export", () => {
     return;
   }
 
+  it("prints complete prefixes before marked letters and emoji in the zone legend", async () => {
+    const names = ["น้ำ", "نَّ", "שָׁ", "👍🏽", "🇯🇵", "क्ष"];
+    const prefixes = names.map((_, i) => String.fromCharCode(65 + i).repeat(12));
+    const zones = names.map(
+      (glyph, i) => `zone z${i} "${prefixes[i]}${glyph}tail" fill "#aabbcc" {
+        outdoor paving at (${i * 2500},0) size 2500x2500
+      }`,
+    );
+    const scene = sceneOf(`plan "P" { legend\n${zones.join("\n")} }`);
+    const printed = pdfStrings(await toPdf(scene));
+    for (const prefix of prefixes) expect(printed).toContain(prefix + "...");
+  });
+
   it.each(curveDimCases)(
     "prints each curve call-out once or less ($name, $mode)",
     async ({ src, labels, count }) => {

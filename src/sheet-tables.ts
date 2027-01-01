@@ -73,7 +73,7 @@ import { outdoorAreaTotal } from "./describe/shared.js";
 import { openingCount, openingTypeRows, type OpeningRow } from "./opening-schedule.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
 import { drawsCoreBand } from "./elements/wall-core-band.js";
-import { cellCount, clusterEnd, fitEnd, hasWide, inkWidth, JOINS, textWidth } from "./text-metrics.js";
+import { cellCount, clusterCut, clusterEnd, fitEnd, hasWide, inkWidth, JOINS, textWidth } from "./text-metrics.js";
 import { nameOrId, writtenLabel } from "./element-name.js";
 
 // ---- schedule data -----------------------------------------------------------
@@ -897,37 +897,10 @@ const OUT_HEADING_CHARS = charsIn(COL_OUT_NAME + COL_KIND + COL_OUT_AREA);
  */
 export const MAX_NOTE_LINES = 200;
 
-/** A combining mark: it belongs to the letter before it. The common blocks — Combining
- *  Diacritical Marks and their Extended and Supplement blocks, those for symbols, half marks, and
- *  the parts of a decomposed Hangul syllable or kana ({@link JOINS}). */
-const isMark = (c: string): boolean =>
-  /[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]/.test(c) || JOINS.test(c);
-
-/** How far back from the width a cut may look for a better place: a few units, never more. */
-const CUT_LOOKBACK = 4;
-
-/**
- * Where to cut `s` near `i` (strictly after `from`). Preferred: the last place in the few units
- * at or before `i` ({@link CUT_LOOKBACK}) where the next piece does not start with a combining
- * mark and no surrogate PAIR is split. Failing that — a long run of marks, say — the cut is made
- * at `i` anyway (a mark split from its letter is better than an unbounded line), except that a
- * real surrogate pair is never split: it moves one unit back, or forward when it cannot go back.
- * A run of LONE low surrogates is no pair, so it is cut like any other text. The result is
- * always in `(from, i + 1]`, so a cut always advances and a piece is never longer than the width
- * (bar the one-unit width that cannot hold a pair).
- */
-export const cutAt = (s: string, i: number, from = 0): number => {
-  if (i <= from || i >= s.length) return i;
-  const splitsPair = (c: number): boolean => s.codePointAt(c - 1)! > 0xffff;
-  for (let c = i; c > from && c >= i - CUT_LOOKBACK; c--) if (!isMark(s[c]!) && !splitsPair(c)) return c;
-  if (!splitsPair(i)) return i;
-  return i - 1 > from ? i - 1 : i + 1;
-};
-
 /** `s` cut to the width of `max` Latin characters ({@link fitEnd}), the cut marked with `...` (ASCII,
  *  like every table cell). */
 export const clip = (s: string, max: number): string =>
-  fitEnd(s, 0, max) >= s.length ? s : `${s.slice(0, cutAt(s, fitEnd(s, 0, max - 3)))}...`;
+  fitEnd(s, 0, max) >= s.length ? s : `${s.slice(0, clusterCut(s, fitEnd(s, 0, max - 3)))}...`;
 
 /** {@link clip}, for the ROOM SCHEDULE, which has never cut a name: only one holding a wide character
  *  is cut, so a sheet in Latin letters keeps its bytes. */
@@ -937,14 +910,12 @@ const clipWide = <T extends { name: string }>(row: T, max: number): T =>
 /** Stop before the first cluster crossing the edge, or take it whole on an otherwise empty
  *  line. Keep the bounded fallback for mark runs beyond the supported cluster length. */
 function noteCut(note: string, from: number, fit: number): number {
-  for (let start = from; ; ) {
-    const end = clusterEnd(note, start);
-    if (end >= fit) {
-      if (fit > from && isMark(note[start]!)) return cutAt(note, fit, from);
-      return start === from || end === fit ? end : start;
-    }
-    start = end;
+  const cut = clusterCut(note, fit, from);
+  const c = note[cut]!;
+  if (fit > cut && (/[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]/.test(c) || JOINS.test(c))) {
+    return fit - Number(note.codePointAt(fit - 1)! > 0xffff);
   }
+  return cut > from ? cut : clusterEnd(note, from);
 }
 
 /**

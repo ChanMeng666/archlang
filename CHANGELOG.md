@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   same sentence as the home page. The VS Code extension's line in the stores opens with the home page's heading.
 - In the repository only: Code PRs from this repository's `integration/` branches now run the full
   platform matrix. When that run proves the merged tree, `main` skips the duplicate work.
+- Shortened schedule and legend entries, project and storey titles, and the length suggested by
+  `W_TITLE_OVERFLOW` now keep common marked letters and joined emoji together. The same boundaries
+  protect names quoted in diagnostics, line breaks on SVG error cards and room labels in DXF metadata.
+  Text plans and sheet notes also keep common Devanagari conjuncts such as क्ष together.
 
 ## [1.87.0] - 2027-01-01
 

@@ -8,6 +8,8 @@
  * `test/id-readers.test.ts` refuses a `label ?? id` written anywhere else.
  */
 
+import { clusterCut } from "./text-metrics.js";
+
 /** The label as a name: `undefined` for no label and for `label ""`. */
 export const writtenLabel = (e: { readonly label?: string }): string | undefined => e.label || undefined;
 
@@ -17,12 +19,9 @@ export const nameOrId = (e: { readonly id: string; readonly label?: string }): s
 /** The longest name a diagnostic quotes: a longer one is cut, so a report stays far smaller than its plan. */
 export const ECHO_NAME_MAX = 200;
 
-/** A name as a diagnostic quotes it: cut at {@link ECHO_NAME_MAX} UTF-16 units, never inside a surrogate
- *  pair. A combining mark, or a part of a joined emoji, can still be cut from what it belongs to. */
+/** Quote a bounded prefix of the name at a whole cluster. */
 export function echoName(name: string): string {
-  if (name.length <= ECHO_NAME_MAX) return name;
-  const last = name.charCodeAt(ECHO_NAME_MAX - 1);
-  return `${name.slice(0, last >= 0xd800 && last <= 0xdbff ? ECHO_NAME_MAX - 1 : ECHO_NAME_MAX)}…`;
+  return name.length <= ECHO_NAME_MAX ? name : `${name.slice(0, clusterCut(name, ECHO_NAME_MAX))}…`;
 }
 
 /** {@link writtenLabel} as a diagnostic quotes it. */
