@@ -99,8 +99,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   page is moving. In Chromium browsers, that load could wait until something on the page was redrawn.
   With data saving on, or on a 2g connection, it still loads only when you need it.
 - In the repository only: The [door width example](tools/door-widths/README.md) lists each doorway with its
-  drawn width, its leaves, the deduction behind `estimatedClearWidth` and the narrowest doorway on the
-  route to each room. Supply a section of the real door to add the widths at the stop and at the
+  drawn width, its leaves, the deduction behind `estimatedClearWidth` and the narrowest figure on the
+  route to each room, a doorway or a stair flight. Supply a section of the real door to add the widths at the stop and at the
   handle. Without one they read as unknown, with the reason (card AF106).
 - The editor example `tools/editor-host` says why each wall move failed (card AF107). `wall-move.mjs`
   takes the positions to try and the host's own record. It tells apart rounding by the grid, an

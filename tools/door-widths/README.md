@@ -4,7 +4,7 @@ This [offline script](check.mjs) gives every doorway of a plan a row of its own.
 widths apart. One is estimated from the plan. Two are read off a section you supply, at the stop and
 at the handle. None of them fills in for another.
 
-From the repository root after `npm run build`:
+It lives in this repository only and is not part of the npm package. From the repository root after `npm run build`:
 
 ```sh
 node tools/door-widths/check.mjs tools/door-widths/example.arch tools/door-widths/section.json
@@ -40,14 +40,17 @@ its estimate stays at 989 mm.
 | `nominal_mm` | The doorway as drawn (`access.edges[].nominalWidth`). Of a pair, both leaves together |
 | `leaves`, `leaf_mm` | How many panels the door kind draws, and the width of the one the estimate reads. `leaf_mm` is `null` where the estimate reads the whole doorway instead (`sliding`, `bifold` and `slide both`). An opening has 0 leaves |
 | `estimate_mm` | `access.edges[].estimatedClearWidth`, unchanged |
+| `estimated_over_mm` | The width the estimate starts from, `leaf_mm` if there is one and otherwise `nominal_mm` |
 | `deduction_mm`, `deductions` | What the estimate took off, and how often (0 or 1). A `double` door, a `glazed_sliding` door or a pair loses it once, from one leaf |
 | `section` | Your section, with `at_stop_mm` and `at_handle_mm` worked out from its positions |
 | `missing` | The reason for every `null` in the row |
-| `rooms[].route_narrowest_mm` | The narrowest doorway on the widest route through the door graph |
+| `rooms[].route_narrowest_mm` | The narrowest figure on the widest route through the door graph. It belongs to a doorway, or on a plan with levels possibly to a stair flight. The text says **narrowest doorway** only on a plan without levels |
 | `rooms[].set_by` | The one doorway that can have set that figure. `null` when several share the estimate (`same_estimate` lists up to 16) or the plan has levels, where a stair can set it |
 | `rooms[].walk_narrowest_mm` | The narrowest place on the measured walk, furniture included (`circulation`) |
 
-`status` tells whether the doorway joins two spaces. A door onto water is still listed.
+`status` tells whether the doorway joins two spaces. A door onto water is still listed. A
+storey's `omitted` names whatever `describe()` says it did not read in full, for example
+`circulation.columns_omitted`. Every walk on that storey is then printed as **not fully read**.
 
 ## Supply a section
 
@@ -57,9 +60,12 @@ For a pair use either leaf and that leaf's drawn width.
 
 - `nominal_mm` is the drawn width the section was made for. If the plan now draws another width, the
   readings are withheld.
-- `angle_deg` is how far the leaf was open. A reading is printed with its angle and is not converted
-  to any other.
-- `leaf_face`, `stop` and `handle` each take `at_mm` and the `surface` that was measured.
+- `angle_deg` is how far the leaf of a `hinged` or `double` door was open. A reading is printed with its
+  angle and is not converted to any other. Every other kind slides, folds or lifts. Leave the angle out
+  there, or the script stops with exit 2.
+- `leaf_face`, `stop` and `handle` each take `at_mm` and the `surface` that was measured. On a door that does not swing,
+  `leaf_face` is the edge of the parked panel, or the jamb where the panel clears the doorway. Say in
+  `surface` how far the door was open.
 - `source` says who measured what.
 
 Leave out what you do not have. The readings that need it stay unknown and name the gap. Without a
@@ -75,7 +81,7 @@ The script reads `describe()` alone and works none of these out for itself.
 |---|---|---|
 | The allowance. Only the widths before and after it are given | Pocket doors of 40 and 50 mm both read 0 | `deduction_mm` is `null` at 0 |
 | Whether the allowance or the stair set the estimate of a door `on <stair>.landing` | Doors of 1400 and 1500 mm on the landing of a 1000 mm stair both read 1000 | `deduction_mm` is `null` |
-| How far a door opens | A `barn` door with `open 0` and with `open 1` gives the same facts | `angle_deg` is `null` without a section |
+| How far a door opens | A `barn` door with `open 0` and with `open 1` gives the same facts | `angle_deg` is `null` without a section, and always on a door that does not swing |
 | The stop, the handle and the face of the open leaf | Any door | `null` without a section |
 | The finished width of an opening between its linings | Any `opening` | `null` |
 | How many panels a door has | Only its `kind` is given | `leaves` comes from the [table of door kinds](../../docs/language-reference.md) |

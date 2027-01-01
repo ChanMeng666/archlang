@@ -243,11 +243,14 @@ it("finds a door by its level, and names no culprit where a stair may have set t
     nominal_mm: 900,
     stop: { at_mm: 879, surface: "stop" },
   };
-  const { row, room, report } = read(source, { sections: [up] }, 1);
+  const { row, room, report, text } = read(source, { sections: [up] }, 1);
   expect(row("d_bed1")).toMatchObject({ level: 2, estimate_mm: 840, section: { at_stop_mm: 850 } });
   expect(report.storeys[0].doorways.every((r: Row) => r.section.at_stop_mm === null)).toBe(true);
   expect(room("landing")).toMatchObject({ route_narrowest_mm: 900, set_by: null, same_estimate: [] });
   expect(room("landing").missing.set_by).toContain("stair or lift");
+  // The 900 mm is the stair's flight. No doorway on the storey estimates it, so the line names none.
+  expect(text).toContain("Route to landing: narrowest on the route 900 mm");
+  expect(text).not.toContain("narrowest doorway");
   expect(() => doorWidths(source, { sections: [{ ...up, level: 1 }] })).toThrow('Level 1 has no door "d_bed1"');
   expect(() => doorWidths(source, { sections: [{ ...up, level: 7 }] })).toThrow("no level 7");
 });
@@ -277,6 +280,64 @@ it("reads the seven plans of the entry route, and keeps the floor's pinch out of
   });
   expect(at("no-door.arch").room("bed").missing.set_by).toBe("no route through the doorways");
 });
+
+it("reads a section without an angle on every door that does not swing, and refuses one that gives an angle", () => {
+  for (const kind of ["sliding", "glazed_sliding", "barn", "pocket", "bifold", "garage"]) {
+    const source = shell(`door ${kind} id=k at (2000,4000) width 1049`);
+    const { row, text } = read(source, section({ id: "k", angle_deg: undefined }));
+    expect(row("k").section, kind).toMatchObject({ angle_deg: null, at_stop_mm: 1000, at_handle_mm: 955 });
+    expect(row("k").missing, kind).toEqual(
+      expect.objectContaining({ angle_deg: "this kind of door does not swing open" }),
+    );
+    expect(text).toContain("at the stop     1000 mm, face of the open leaf");
+    expect(() => doorWidths(source, section({ id: "k" })), kind).toThrow("Leave angle_deg out");
+  }
+  const double = shell("door double id=k at (2000,4000) width 1049");
+  expect(read(double, section({ id: "k", angle_deg: undefined })).row("k").section.at_stop_mm).toBeNull();
+  expect(read(double, section({ id: "k" })).row("k").section.at_stop_mm).toBe(1000);
+});
+
+it("marks the walks of a storey whose columns were not all read", () => {
+  const hall = (count: number) => `plan "Columns" { units mm
+grid 1
+wall id=s exterior thickness 200 { (0,0) (30000,0) (30000,20000) (0,20000) close }
+room id=r at (0,0) size 30000x20000
+door id=d at (15000,20000) width 1000
+for i in 0..${count} { column at (500,500) size 29000x19000 }
+}`;
+  const { storey, text } = read(hall(4900));
+  expect(storey.omitted).toContain("circulation.columns_omitted");
+  expect(text).toContain("Not fully read by describe(): circulation.columns_omitted");
+  const walks = text.split("\n").filter((l) => l.includes("narrowest on the walk"));
+  expect(walks).toHaveLength(1);
+  expect(walks[0]).toMatch(/not fully read$/);
+  const all = read(hall(1));
+  expect(all.storey.omitted).toEqual([]);
+  expect(all.text).not.toMatch(/not fully read/i);
+}, 30_000);
+
+it("stops at 1 MiB, 5,000 rows, 5,000 sections and 256 characters of an id", async () => {
+  const blank = (bytes: number) => `${example}${" ".repeat(bytes - Buffer.byteLength(example))}`;
+  expect(doorWidths(blank(1024 * 1024)).ok).toBe(true);
+  expect(() => doorWidths(blank(1024 * 1024 + 1))).toThrow("over 1 MiB");
+  await withTmpDir((dir) => {
+    const big = join(dir, "big.arch");
+    writeFileSync(big, blank(1024 * 1024 + 1));
+    expect(() => main([big])).toThrow("at most 1 MiB");
+  });
+  expect(() => doorWidths(example, { sections: Array(5001).fill(supplied.sections[0]) })).toThrow("must be a list");
+  const named = (n: number) => example.replace("id=front", `id=${"f".repeat(n)}`);
+  expect(read(named(256)).storey.doorways).toHaveLength(3);
+  expect(() => doorWidths(named(257))).toThrow("over 256 characters");
+  // The language stops at 5,000 elements, but each demolished wall here leaves a passage per pair of rooms.
+  const taken = (n: number) => `plan "Rows" { units mm
+for i in 0..${n} { for j in 0..${n} { room at (i * 2000, j * 2000) size 2000x2000 } }
+for i in 1..${n} { wall partition thickness 100 status demolish { (i * 2000, 0) (i * 2000, ${n * 2000}) } }
+for i in 1..${n} { wall partition thickness 100 status demolish { (0, i * 2000) (${n * 2000}, i * 2000) } }
+}`;
+  expect(doorWidths(taken(50)).storeys[0].doorways).toHaveLength(4900);
+  expect(() => doorWidths(taken(51))).toThrow("over 5000 rows");
+}, 30_000);
 
 it("refuses a section that cannot be right", () => {
   const at = (n: number) => ({ at_mm: n, surface: "s" });

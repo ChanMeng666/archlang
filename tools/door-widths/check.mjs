@@ -18,6 +18,10 @@ const PANELS = { hinged: 1, barn: 1, pocket: 1, garage: 1, double: 2, sliding: 2
 // Documented for `edges[].estimatedClearWidth`: these are measured on one of their two equal leaves.
 const ONE_LEAF = ["double", "glazed_sliding"];
 
+// Only these leaves turn. A panel that slides, folds or lifts has no opening angle to read.
+const SWINGS = ["hinged", "double"];
+const NO_ANGLE = "this kind of door does not swing open";
+
 const round = (n) => Math.round(n * 1000) / 1000;
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
@@ -70,8 +74,9 @@ function readSection(raw, i) {
   return section;
 }
 
-/** The supplied section as readings. A reading needs its angle, its datum, its source and both its surfaces. */
-function measure(section, drawn, missing) {
+/** The supplied section as readings. A reading needs its datum, its source and both its surfaces, and its angle
+ *  where the leaf swings. */
+function measure(section, drawn, missing, swings = false) {
   const out = { angle_deg: null, datum: null, leaf_face: null, stop: null, handle: null };
   const readings = { at_stop_mm: null, at_handle_mm: null, source: null };
   const all = { ...out, ...readings };
@@ -79,18 +84,23 @@ function measure(section, drawn, missing) {
     for (const key of Object.keys(all)) missing[key] ??= why;
     return all;
   };
+  if (!swings) missing.angle_deg ??= NO_ANGLE;
   if (!section) return none(NO_SECTION);
+  if (!swings && section.angle_deg !== null) {
+    fail(`Leave angle_deg out of the section of ${section.id}, since ${NO_ANGLE}`);
+  }
   if (section.nominal_mm === null) return none("the section does not say which drawn width it is for (nominal_mm)");
   if (round(section.nominal_mm) !== round(drawn)) {
     return none(`the section is for a ${section.nominal_mm} mm door and the plan draws ${drawn} mm`);
   }
   for (const key of Object.keys(out).concat("source")) {
     all[key] = section[key];
-    if (section[key] === null) missing[key] = "not in the section";
+    if (section[key] === null) missing[key] ??= "not in the section";
   }
   const { leaf_face: face, stop, handle } = section;
   const read = (field, far, needs) => {
-    const gaps = ["angle_deg", "datum", "source", ...needs].filter((key) => section[key] === null);
+    const always = swings ? ["angle_deg", "datum", "source"] : ["datum", "source"];
+    const gaps = [...always, ...needs].filter((key) => section[key] === null);
     if (gaps.length) missing[field] = `the section leaves out ${gaps.join(", ")}`;
     else all[field] = round(Math.abs(stop.at_mm - far.at_mm));
   };
@@ -175,7 +185,7 @@ function readStorey(s, level, sections, single) {
       leaf_mm: leafMm,
       nominal_mm: edge.nominalWidth,
       ...read,
-      section: measure(section, section && doors.get(section.id).width, missing),
+      section: measure(section, section && doors.get(section.id).width, missing, SWINGS.includes(kind)),
       missing,
     };
   });
@@ -210,7 +220,11 @@ function readStorey(s, level, sections, single) {
     if (out.walk_narrowest_mm === null) missing.walk_narrowest_mm = "no walk measured in circulation";
     return { ...out, missing };
   });
-  const omitted = Object.keys(s.access).filter((key) => key.endsWith("_omitted"));
+  const gaps = (name) =>
+    Object.keys(s[name] ?? {})
+      .filter((key) => key.endsWith("_omitted"))
+      .map((key) => `${name}.${key}`);
+  const omitted = [...gaps("access"), ...gaps("circulation")];
   return { level, doorways: rows, rooms, omitted };
 }
 
@@ -224,7 +238,8 @@ export function doorWidths(source, supplied) {
   const byLevel = new Map();
   if (supplied !== undefined) {
     onlyKeys(supplied, ["sections"], "The section file");
-    if (!Array.isArray(supplied.sections) || supplied.sections.length > MAX_ROWS) fail("sections must be a list");
+    if (!Array.isArray(supplied.sections) || supplied.sections.length > MAX_ROWS)
+      fail(`sections must be a list of at most ${MAX_ROWS}`);
     for (const [i, raw] of supplied.sections.entries()) {
       const section = readSection(raw, i);
       if (!byLevel.has(section.level)) byLevel.set(section.level, new Map());
@@ -240,13 +255,15 @@ export function doorWidths(source, supplied) {
     return readStorey(floor, floor.level, sections, !s.levels);
   });
   if (byLevel.size) fail(`The plan has no level ${byLevel.keys().next().value}`);
-  return { ok: true, storeys };
+  return { ok: true, has_levels: Boolean(s.levels), storeys };
 }
 
 const mm = (value) => (value === null ? "unknown" : `${value} mm`);
 
 /** The same readings for a person. Every unknown carries its reason. */
-export function toText({ storeys }) {
+export function toText({ has_levels, storeys }) {
+  // With levels a stair flight can be the narrowest, so the line does not call it a doorway.
+  const narrowest = has_levels ? "narrowest on the route" : "narrowest doorway";
   const lines = [];
   for (const { level, doorways, rooms, omitted } of storeys) {
     lines.push(`Level ${level}`);
@@ -265,16 +282,17 @@ export function toText({ storeys }) {
       const reading = (key, far) =>
         section[key] === null
           ? `unknown, ${missing[key]}`
-          : `${section[key]} mm at ${section.angle_deg} degrees, ${far.surface} to ${section.stop.surface}`;
+          : `${section[key]} mm${section.angle_deg === null ? "" : ` at ${section.angle_deg} degrees`}, ${far.surface} to ${section.stop.surface}`;
       lines.push(`    at the stop     ${reading("at_stop_mm", section.leaf_face)}`);
       lines.push(`    at the handle   ${reading("at_handle_mm", section.handle)}`);
       if (section.at_stop_mm !== null) lines.push(`    section         ${section.source}, from ${section.datum}`);
     }
+    const partly = omitted.some((key) => key.startsWith("circulation.")) ? ", not fully read" : "";
     for (const room of rooms) {
       const by = room.set_by === null ? room.missing.set_by : `set by ${room.set_by}`;
       const walk = room.walk_narrowest_mm === null ? `unknown, ${room.missing.walk_narrowest_mm}` : null;
-      lines.push(`  Route to ${room.id}: narrowest doorway ${mm(room.route_narrowest_mm)}, ${by}`);
-      lines.push(`    narrowest on the walk ${walk ?? mm(room.walk_narrowest_mm)}`);
+      lines.push(`  Route to ${room.id}: ${narrowest} ${mm(room.route_narrowest_mm)}, ${by}`);
+      lines.push(`    narrowest on the walk ${walk ?? mm(room.walk_narrowest_mm) + partly}`);
     }
   }
   return lines.join("\n");
