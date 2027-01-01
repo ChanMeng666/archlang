@@ -437,13 +437,17 @@ export function ownershipBeside(
   };
 }
 
-/** Distance from `p` to segment `ab`. */
-function segDist(p: Point, a: Point, b: Point): number {
+/** Whether the distance from `p` to segment `ab` is within `tol`. */
+function nearSegment(p: Point, a: Point, b: Point, tol: number): boolean {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const len2 = dx * dx + dy * dy;
   const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2));
-  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+  // Either component of the original projection can rule out contact. Keep the radial test at the boundary.
+  const x = p.x - (a.x + t * dx);
+  if (Math.abs(x) > tol) return false;
+  const y = p.y - (a.y + t * dy);
+  return Math.abs(y) <= tol && Math.hypot(x, y) <= tol;
 }
 
 const ringsOf = (p: Piece): Ring[] => [p.outer, ...p.holes];
@@ -458,7 +462,7 @@ export const TOUCH_TOL_MM = 0.02;
 /** Whether two pieces share a point of their boundaries (an edge or a vertex), within `tol` mm. */
 export function piecesTouch(a: Piece, b: Piece, tol = TOUCH_TOL_MM): boolean {
   const near = (p: Point, rs: Ring[]): boolean =>
-    rs.some((r) => r.some((q, i) => segDist(p, q, r[(i + 1) % r.length] as Point) <= tol));
+    rs.some((r) => r.some((q, i) => nearSegment(p, q, r[(i + 1) % r.length] as Point, tol)));
   const left = ringsOf(a);
   const right = ringsOf(b);
   return left.some((r) => r.some((p) => near(p, right))) || right.some((r) => r.some((p) => near(p, left)));
