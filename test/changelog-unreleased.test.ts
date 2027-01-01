@@ -1,4 +1,4 @@
-/** CHANGELOG lines land under Unreleased, no released line is deleted, and a release PR is exempt. */
+/** CHANGELOG placement, preservation of released lines and absolute links in new entries. */
 
 import { describe, expect, it } from "vitest";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
@@ -6,7 +6,7 @@ import { changelogVerdict, checkChangelogDiff } from "../scripts/check-changelog
 
 /**
  * `scripts/check-changelog-unreleased.mjs` (CI, every pull request): a PR's CHANGELOG lines land
- * under `## [Unreleased]`, it deletes no released line, and a release PR is exempt. The diffs below
+ * under `## [Unreleased]` or a new release heading. Added links must be absolute. The diffs below
  * are synthetic full-context diffs (`git diff -U1000000`), one hunk from line 1.
  */
 
@@ -45,6 +45,93 @@ describe("check-changelog-unreleased", () => {
       [" ", "- shipped"],
     ]);
     expect(checkChangelogDiff(d)).toEqual({ release: false, violations: [] });
+  });
+
+  it("rejects only new relative links and gives a usable GitHub destination", () => {
+    const entry = (url: string) =>
+      diff([
+        ...HEAD,
+        [" ", "- [already here](old.md)"],
+        ["+", `- [ok](https://archlang.uk/) and [\`guide\`](${url} "More")`],
+        [" ", "## [1.57.0] - 2026-11-06"],
+        [" ", "- [shipped](old.md)"],
+      ]);
+    const red = changelogVerdict(entry("./docs/testing.md#rules"));
+    expect(red.code).toBe(1);
+    const lines = red.out.join("\n");
+    expect(lines).toContain("CHANGELOG.md:8");
+    expect(lines).toContain("relative link");
+    expect(lines).not.toContain("old.md");
+    const replacement = "https://github.com/ChanMeng666/archlang/blob/main/docs/testing.md#rules";
+    expect(lines).toContain(replacement);
+    expect(changelogVerdict(entry(replacement)).code).toBe(0);
+    expect(changelogVerdict(entry("mailto:docs@example.org")).code).toBe(0);
+    expect(changelogVerdict(entry("../other.md"), { exempt: true }).out.join("\n")).toContain("relative link");
+  });
+
+  it("checks release additions, images, reference definitions, fragments and nested changelogs", () => {
+    for (const [text, path] of [
+      ["[tool](tools/receiver/)", "tree/main/tools/receiver/"],
+      ["![plot](/img/plot.png)", "blob/main/img/plot.png"],
+      ["[guide]: <docs/my guide.md>", "blob/main/docs/my%20guide.md"],
+      ["[section](#fixed)", "blob/main/CHANGELOG.md#fixed"],
+      ["[示例](a(b).md)", "blob/main/a(b).md"],
+    ] as const) {
+      const d = diff([...HEAD, ["+", "## [1.58.0]"], ["+", text]]);
+      expect(changelogVerdict(d).code, text).toBe(1);
+      expect(checkChangelogDiff(d).violations[0]).toContain(`https://github.com/ChanMeng666/archlang/${path}`);
+    }
+    const pkg = diff([...HEAD, ["+", "[guide](../guide.md)"]]);
+    expect(checkChangelogDiff(pkg, "packages/x/CHANGELOG.md").violations[0]).toContain("blob/main/packages/guide.md");
+  });
+
+  it("reads fences in new-file context and distinguishes examples from links beside them", () => {
+    const d = diff([
+      ...HEAD,
+      [" ", "  ~~~~md"],
+      ["+", "[code](ignored.md)"],
+      ["+", "~~~"],
+      ["+", "[still code](ignored.md)"],
+      [" ", "  ~~~~"],
+      ["+", "```md"],
+      ["-", "```"],
+      ["+", "[code](ignored.md)"],
+      ["+", "```"],
+      ["+", ""],
+      ["+", "    [indented](ignored.md)"],
+      ["+", ""],
+      ["+", "Use `[sample](ignored.md)` or ``a ` [sample](ignored.md)``."],
+      [" ", "A span `across"],
+      ["+", "[sample](ignored.md)` and [real](docs/testing.md)."],
+      ["+", "An unmatched ` and [another](README.md)."],
+    ]);
+    const { violations } = checkChangelogDiff(d);
+    expect(violations).toHaveLength(2);
+    expect(violations[0]).toContain("blob/main/docs/testing.md");
+    expect(violations[1]).toContain("blob/main/README.md");
+  });
+
+  it("allows ordinary prose, escaped labels and absolute links", () => {
+    const d = diff([
+      ...HEAD,
+      ["+", "- \\[example](sample.md) and ](plain)"],
+      ["+", "- [web](<https://example.org/a>) and [mail](mailto:docs@example.org)"],
+      ["+", "[docs]: https://example.org/docs"],
+    ]);
+    expect(changelogVerdict(d).code).toBe(0);
+  });
+
+  it("keeps diagnostics bounded and continues past incomplete Markdown", () => {
+    const d = diff([
+      ...HEAD,
+      ["+", `[unfinished](${" ".repeat(60_000)}`],
+      ["+", `[large](${"x".repeat(60_000)})`],
+      ["+", "[later](docs/testing.md)"],
+    ]);
+    const { violations } = checkChangelogDiff(d);
+    expect(violations).toHaveLength(2);
+    expect(violations[0]?.length).toBeLessThan(300);
+    expect(violations[1]).toContain("CHANGELOG.md:9");
   });
 
   it("is red on a line that landed under a released heading (the B3b merge)", () => {
