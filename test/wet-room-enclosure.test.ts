@@ -1,7 +1,7 @@
 /** Wet-room enclosure at straight and curved faces, joined corners and free ends. */
 
 import { describe as suite, expect, it } from "vitest";
-import { compile, describe, lint } from "../src/index.js";
+import { compile, describe, lint, makeVirtualWorld } from "../src/index.js";
 import { edgeWallCover } from "../src/analyze/edge-cover.js";
 import { arcFromChord } from "../src/geometry/arc.js";
 import { mergedLength } from "../src/geometry/rect.js";
@@ -221,5 +221,91 @@ suite("a straight room edge crossing an arc wall", () => {
     expect(covered(2000, false)).toBeCloseTo(Math.sqrt(2150 ** 2 - 2000 ** 2), 8);
     expect(covered(2000, true)).toBeCloseTo(Math.sqrt(2150 ** 2 - 2000 ** 2), 8);
     expect(covered(-1, true)).toBeCloseTo(2 * (Math.sqrt(2150 ** 2 - 1) - Math.sqrt(1850 ** 2 - 1)), 8);
+  });
+});
+
+suite("straight wet-room edges through crossing walls", () => {
+  const room = "room at (0,0) size 4000x3000 uses bath";
+  const sides = "wall partition thickness 100 { (0,0) (0,3000) (4000,3000) (4000,0) }";
+  const short = "wall id=top partition thickness 100 { (0,0) (3000,0) }";
+  const cross = "wall partition thickness 400 { (3800,-600) (3800,600) }";
+  const bath = (walls: string, shape = room) => plan([sides, short, walls, shape].join("\n  "));
+
+  it("clips both faces and both ends, leaving the uncovered parts on either side", () => {
+    expect(gaps(bath(cross))).toEqual(["~600 mm"]);
+    expect(gaps(bath(cross.replace("-600", "1")))).toEqual(["~1000 mm"]);
+    expect(gaps(bath(cross.replace("-600", "0")))).toEqual(["~1000 mm"]);
+    expect(gaps(bath(cross.replace("400 {", "400 status demolish {")))).toEqual(["~1000 mm"]);
+    expect(gaps(bath("void at (3600,0) size 400x600"))).toEqual(["~1000 mm"]);
+    // A 3:4:5 diagonal spans 300 mm at y = 0. Ending on the line halves that span.
+    const diagonal = "wall partition thickness 240 { (3200,-400) (3800,400) }";
+    expect(gaps(bath(diagonal))).toEqual(["~700 mm"]);
+    expect(gaps(bath(diagonal.replace("3800,400", "3500,0")))).toEqual(["~850 mm"]);
+    const arc = "wall partition thickness 300 { (3000,-500) arc (3000,500) radius 500 cw }";
+    expect(gaps(bath(arc))).toEqual(["~700 mm"]);
+    expect(gaps(bath(arc + "\n" + cross))).toEqual(["~350 mm"]);
+  });
+
+  it("measures the real gap between two crossings before applying the warning threshold", () => {
+    const pair = `wall partition thickness 300 { (3150,-500) (3150,500) }\n${cross}`;
+    const src = bath(pair);
+    expect(gaps(src)).toEqual([]);
+    expect(
+      lint(src, { ruleset: { maxUnenclosedMm: 299 } }).find((d) => d.code === "W_ROOM_NOT_ENCLOSED")?.message,
+    ).toContain("~300 mm");
+    expect(gaps(bath(pair.replaceAll("3150", "3149")))).toEqual(["~301 mm"]);
+    expect(gaps(bath(pair.replaceAll("3150", "3151")))).toEqual([]);
+  });
+
+  it("uses the same crossing on a subdivided polygon and a straight side of an arc ring", () => {
+    const polygon = "room polygon (3300,0) (4000,0) (4000,3000) (0,3000) (0,0) uses wc";
+    const curved = polygon.replace("(0,3000)", "arc (0,3000) radius 2000 cw");
+    const wall = "wall partition thickness 100 { (4000,3000) arc (0,3000) radius 2000 cw }";
+    expect(gaps(bath(cross, polygon))).toEqual(["~600 mm"]);
+    expect(gaps(bath(cross + "\n" + wall, curved))).toEqual(["~600 mm"]);
+  });
+
+  it("keeps crossings local to each storey and instance of an imported bath", () => {
+    const world = makeVirtualWorld({
+      "bath.arch": plan(`component Bath() {
+        ${sides}
+        ${short.replace("3000,0", "3500,0")}
+        room at (0,0) size 4000x3000 label "浴室" uses bath
+      }`),
+    });
+    const src = plan(`import "bath.arch": Bath
+      level 0 {
+        place Bath() as lower at (0,0)
+        ${cross}
+      }
+      level 1 {
+        place Bath() as upper at (0,0)
+        place Bath() as second at (10000,0)
+        ${cross.replaceAll("3800", "13800")}
+      }`);
+    expect(compile(src, { world }).errors).toEqual([]);
+    expect(lint(src, { world }).filter((d) => d.code === "W_ROOM_NOT_ENCLOSED")).toMatchObject([
+      { level: 1, message: expect.stringContaining("~500 mm") },
+    ]);
+  });
+
+  it.each(transforms)("keeps the door and clears the warning by extending the partition under %s", (transform) => {
+    for (const backwards of [false, true]) {
+      const run = (p: string) => (backwards ? p.split(" ").reverse().join(" ") : p);
+      const src = placed(
+        `${sides}
+         wall id=top partition thickness 100 { ${run("(0,0) (3000,0)")} }
+         door on top at 50% width 800
+         wall partition thickness 400 { ${run("(3800,-600) (3800,600)")} }
+         ${room}`,
+        transform,
+      );
+      expect(gaps(src)).toEqual(["~600 mm"]);
+      const warning = lint(src).find((d) => d.code === "W_ROOM_NOT_ENCLOSED");
+      expect(warning?.hints).toContain(
+        "Extend the partition so the room is walled on all sides — a door or window in the wall is fine.",
+      );
+      for (const end of [3600, 3800]) expect(gaps(src.replace("(3000,0)", `(${end},0)`))).toEqual([]);
+    }
   });
 });

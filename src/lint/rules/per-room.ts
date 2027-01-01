@@ -12,7 +12,7 @@
 
 import { onPerimeter, openingContact } from "../../analyze/connector-facts.js";
 import { EXTERIOR_NODE, pointInRoomBox, roomAreaMm2 } from "../../analyze.js";
-import { largestPerimeterGapEdges } from "../../analyze/edge-cover.js";
+import { largestPerimeterGapEdges, type PerimeterSegment } from "../../analyze/edge-cover.js";
 import { rectOf } from "../../analyze/size-rect.js";
 import { isBedroom, isKitchen, isWetRoom, roomUses } from "../../analyze/room-uses.js";
 import { isCirculation, isGarage } from "../../analyze/room-kind-checks.js";
@@ -23,7 +23,6 @@ import {
   largestPerimeterGapRing,
 } from "../../analyze/perimeter-gap.js";
 import { litOtherwise, type OtherLight, otherLight } from "../../analyze/daylight.js";
-import type { WallSegment } from "../../geometry.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { zoneFixtureCategories } from "../../fixtures-catalog-facts.js";
 import { areaNeedsPrecision } from "../../area-reading.js";
@@ -914,7 +913,7 @@ const DOUBLE_HINT = `It reads as a double bedroom from its bed: a \`double_bed\`
 
 /** The open runs of the storey ({@link LintContext.openRuns}, B3a) as wall segments of
  *  their own span: what a perimeter-cover measure counts as closing the edge. */
-function openRunSegs(ctx: LintContext): WallSegment[] {
+function openRunSegs(ctx: LintContext): PerimeterSegment[] {
   return ctx.openRuns.flatMap((c, index) => {
     const h = c.host;
     if (!h) return [];
@@ -932,6 +931,7 @@ function openRunSegs(ctx: LintContext): WallSegment[] {
     const uy = (dy / len) * (c.width / 2);
     return [
       {
+        openRun: true,
         a: { x: c.at.x - ux, y: c.at.y - uy },
         b: { x: c.at.x + ux, y: c.at.y + uy },
         thickness: h.thickness,
