@@ -2999,7 +2999,7 @@ furniture <kind> [id=<id>] against wall <ref> [segment <n>|<selector>] [offset <
 furniture <kind> [id=<id>] in <room> centered [size <w>x<h>] [label …] [rotate …]
 furniture <kind> [id=<id>] in <room> anchor <a> [flush] [inset <mm>] [size <w>x<h>] [label …] [rotate …]
 furniture <kind> [id=<id>] against <room>.<edge> [offset <mm>] [size <along>x<depth>] [label …]
-… [rotate <degrees> | facing <id>] [mirror] [clear front|sides|left|right <mm> [<allow>]…]… [in <room>]
+… [rotate <degrees> | facing <id>] [mirror] [clear front|sides|left|right <mm> [<allow>]…]… [clear corners [<allow>]…] [in <room>]
 <allow> = allow <kind> [within <mm>]
 ```
 
@@ -3118,6 +3118,14 @@ checks the rest in closed form; it never searches for a layout.
   warns when a solid piece, a wall body, a door swing or a column stands inside it
   (`W_FURN_CLEAR_FRONT`, `W_FURN_CLEAR_SIDES`). Nothing has a default, and a catalogued
   clearance is a floor: a `clear front` shallower than it does not silence `W_FURN_CLEARANCE`.
+- `clear corners` declares the rectangle where `clear front` meets each side written, as deep as that side one way
+  and as the front the other. It takes no depth, and without `clear front` and a side it is
+  [`E_FURN_CLEAR`](error-codes.md). `describe()` gives each corner as `clear.corners.left|right`:
+  `{ side, front, short }`. `short` is the shortest straight move, sideways or ahead, that takes the worst obstacle
+  out of the rectangle, and 0 when it is clear. Lint reports the worse corner once, as `W_FURN_CLEAR_SIDES`,
+  unless the front or side warning of the same piece already names what stands there. `allow <kind>` after it lets a
+  kind stand in the corners, listed as each corner's `allowed`; an `allow` on `front` or a side does not reach them,
+  and `within` is an error here, as on `front`.
 - `allow <kind> [within <mm>]`, after a zone's depth, names a kind of piece that is no obstacle in that
   zone: `clear sides 750 allow bedside_table within 600`. Repeat it for another kind. Kinds match by
   family. `within`, on any zone but `front`, is measured from the piece's back edge towards its front: the part of
