@@ -341,7 +341,7 @@ function bandsOf(w: RWall, s: number): [SoilBand[], number] {
     if (!(i1 > i0)) return;
     // The outer edge as (t, level) pairs, a station's, an end's or a meeting with 3h kept, so the full
     // width runs up to where the cut starts; between, a pair is kept only where the chord past it
-    // would pass above some ray's level or more than h/16 below one, so the outline bends only where
+    // would pass above some ray's level (by over 1e-6 mm, its rounding) or more than h/16 below one, so the outline bends only where
     // the cut does (RM9.918). The inner edge, on the offset h, needs only the stations and the ends.
     const inner = [at(i0 ? half(T[i0]!, T[i0 - 1]!, (t) => ok(t, h)) : 0, h)];
     const O: [number, number, boolean][] = [];
@@ -359,7 +359,7 @@ function bandsOf(w: RWall, s: number): [SoilBand[], number] {
       let lo = 1 / 0;
       let hi = -lo;
       for (q = p + 1; q < O.length - 1 && !O[q]![2]; q++) {
-        lo = Math.min(lo, sl(q));
+        lo = Math.min(lo, sl(q) + 1e-6 / (O[q]![0] - O[p]![0]));
         hi = Math.max(hi, sl(q) - h / 16 / (O[q]![0] - O[p]![0]));
         if (!(sl(q + 1) <= lo && sl(q + 1) >= hi)) break;
       }

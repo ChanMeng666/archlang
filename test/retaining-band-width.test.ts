@@ -237,13 +237,14 @@ function comesBack(src: string): boolean {
 const L = (len: number, turn = 0): Step => ({ len, turn });
 const A = (R: number, sweep: number, turn = 0): Step => ({ R, sweep, turn });
 /** Shapes by the corner they turn into an arc of `R` sweeping `sweep`°: a straight run, an arc at both
- *  ends, a polyline, edges shorter than the band is wide, and the same corner read at its other end. */
-const SHAPES: [string, (turn: number, R: number, sweep: number) => Step[]][] = [
-  ["a straight edge into an arc", (t, R, s) => [L(8000), A(R, s, t)]],
-  ["an arc into an arc", (t, R, s) => [A(6000, 40), A(R, s, t)]],
-  ["a straight edge between two arcs", (t, R, s) => [A(3000, -30), L(6000, t), A(R, s, t)]],
-  ["a polyline with an arc in it", (t, R, s) => [L(3000), L(5000, 30), A(R, s, t), L(4000, -20)]],
-  ["edges shorter than the band is wide", (t, R, s) => [L(150), A(R, s, t), L(120, 20)]],
+ *  ends, a polyline, edges shorter than the band is wide, and the same corner read at its other end.
+ *  The number is the most samples the run-on of a short neighbour may excuse over all its walls. */
+const SHAPES: [string, number, (turn: number, R: number, sweep: number) => Step[]][] = [
+  ["a straight edge into an arc", 45, (t, R, s) => [L(8000), A(R, s, t)]],
+  ["an arc into an arc", 45, (t, R, s) => [A(6000, 40), A(R, s, t)]],
+  ["a straight edge between two arcs", 30, (t, R, s) => [A(3000, -30), L(6000, t), A(R, s, t)]],
+  ["a polyline with an arc in it", 0, (t, R, s) => [L(3000), L(5000, 30), A(R, s, t), L(4000, -20)]],
+  ["edges shorter than the band is wide", 100, (t, R, s) => [L(150), A(R, s, t), L(120, 20)]],
 ];
 const POSES: Pose[] = [0, 90, 37, 211].flatMap((rot, i) => [
   { rot, mirror: i % 2 === 1, back: false },
@@ -271,8 +272,8 @@ suite("the soil band is one thickness wide wherever its own edge is the nearest 
     expect(widthLaw(src).wrong).toEqual([]);
   });
 
-  it.each(SHAPES)("%s: turned, mirrored and walked from either end", (_name, steps) => {
-    let [read, soil, full, curved] = [0, 0, 0, 0];
+  it.each(SHAPES)("%s: turned, mirrored and walked from either end", (_name, mostExcused, steps) => {
+    let [read, soil, full, curved, excused] = [0, 0, 0, 0, 0];
     const wrong: string[] = [];
     let pose = 0;
     for (const turn of [175, 170, 150, 120, 60, -100, -170])
@@ -288,10 +289,12 @@ suite("the soil band is one thickness wide wherever its own edge is the nearest 
             soil += r.soil;
             full += r.full;
             curved += r.curved;
+            excused += r.excused;
             if (r.wrong.length) wrong.push(`${src}${r.wrong.length}: ${r.wrong[0]}`);
           }
     expect(wrong.slice(0, 5), `${wrong.length} of ${read} walls`).toEqual([]);
     expect(curved).toBeLessThanOrEqual(2);
+    expect(excused).toBeLessThanOrEqual(mostExcused);
     // Non-vacuity: over 300 walls in all, each read at many depths, many of them on a full-width ray.
     expect(read).toBeGreaterThanOrEqual(80);
     expect(soil / read).toBeGreaterThan(60);

@@ -9,9 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- The soil band of a `retaining` wall keeps its full width up to a sharp inside corner with an arc.
-  It used to taper along the whole edge towards such a corner. It now narrows only near the corner,
-  where the other edge is the nearer one. Drawings of these walls change. Other soil bands stay the same.
+- The soil band of a `retaining` wall keeps its full width up to an inside corner with an arc. It could
+  taper along the whole edge towards such a corner. It now narrows only where the other edge is the
+  nearer one. A band that ends in a point, as on a short arc between two inside corners, can change
+  shape too. Drawings of these walls change.
 - **Behaviour change.** `lint` and design brief checks now use measured floor
   areas for rectangles, polygons, curved rooms and rooms found from walls.
   A room or total that rounds to a minimum or maximum can still miss it.
