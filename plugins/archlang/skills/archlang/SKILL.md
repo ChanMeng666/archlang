@@ -328,11 +328,11 @@ not make. When lint reports `W_ROOM_UNREACHABLE`, `W_ROOM_DISCONNECTED`, `W_NO_E
 `W_BATH_VIA_BEDROOM`, or `W_BEDROOM_NO_WINDOW`, ask ArchLang for candidates:
 
 - **`archlang suggest plan.arch --json`** returns ready-to-paste `door`/`window` statements (furniture-aware
-  — a door candidate never opens onto a wardrobe; each references its wall by a **stable ref** — an
+  — a door candidate never opens onto a wardrobe on either side; each references its wall by a **stable ref** — an
   authored id or a unique category — or absolute coordinates, never a re-bindable positional id) plus a
   rationale for each — for a room with no path back (`W_ROOM_UNREACHABLE`), a building with no way in
   (`W_NO_ENTRANCE`), a bath reachable only through a bedroom (`W_BATH_VIA_BEDROOM`), or a windowless
-  bedroom (`W_BEDROOM_NO_WINDOW`). Choose one and insert it, then re-run the loop. This replaces
+  bedroom (`W_BEDROOM_NO_WINDOW`). A candidate with `warnings` adds those when pasted. Choose one and insert it, then re-run the loop. This replaces
   hand-computing coordinates.
 - **Manual fallback** (if `suggest` offers nothing that fits): from `describe().access`, connect each
   unreachable room in priority — (1) a new **exterior entrance** `door on <exterior wall> at <pos>`
