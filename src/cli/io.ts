@@ -15,6 +15,8 @@ import type { Diagnostic, World, ExportFormat, ManifestCommand, ManifestFlag, Vi
 import type { WorldRefusal } from "../world.js";
 import { VIEW_NAMES, isViewName, THEMES } from "../index.js";
 import { closest } from "../expr.js";
+import { echoName } from "../element-name.js";
+import { clusterCut } from "../text-metrics.js";
 import { MODULE_CAP_BYTES, utf8ByteLength } from "../input-limit.js";
 import { CLI_NAME } from "../manifest.js";
 import { findCommand, usageLine } from "./help.js";
@@ -687,7 +689,7 @@ export function baseDirOf(io: CliIo, input: string): ImportBase {
 }
 
 /** Bound the name a human note or a usage error echoes, before quoting or joining it. */
-export const displayName = (name: string): string => (name.length > 80 ? name.slice(0, 80) + "…" : name);
+export const displayName = (name: string): string => echoName(name, 80);
 
 /** The MCP vocabulary. A completed verdict (validate, score, a working link or a failed impact
  * lock on resolved plans) can be false without refusing the call. Ordinary refusals are source
@@ -1190,7 +1192,10 @@ function matchingCopy(file: string, expected: Buffer): BigIntStats | undefined {
 
 // Keep both the distinguishing directory and the filename. Never echo module contents.
 const showImportPath = (path: string) =>
-  (path.length > 160 ? displayName(path) + path.slice(-80) : path).replaceAll(/\p{Cc}/gu, "?");
+  (path.length > 160 ? displayName(path) + path.slice(clusterCut(path, path.length - 80)) : path).replaceAll(
+    /\p{Cc}/gu,
+    "?",
+  );
 
 function existingOutput(file: string): BigIntStats | undefined {
   try {

@@ -65,6 +65,8 @@ imports `archlang-3d` or `three`.
 | `packages/mcp-worker/tsconfig.json` | `paths @chanmeng666/archlang/link` | tsc must type the Worker's /link import from the same build the bundler inlines (scripts/build.mjs), not an installed copy that could differ |
 | `packages/mcp-worker/tsconfig.json` | `paths @chanmeng666/archlang/share` | types the Worker's ./share import from the same build the bundler inlines, as for /link |
 | `packages/mcp/src/tools.ts` | `../../../src/element-name.js` | an error quotes a caller's name as the core's diagnostics do; bundled from the one dependency-free function, which no package export names (RM9.900) |
+| `packages/mcp-worker/src/app.ts` | `../../../src/text-cuts.js` | a refusal cuts the caller's profile name by the compiler's rule; bundled from the dependency-free source, which no package export names (RM9.925) |
+| `packages/archlang-3d/src/drawing/style.ts` | `../../../../src/text-metrics.js` | a drawing's rows cut and break text by the compiler's rule; inlined from the dependency-free source, because an export would raise the peer floor (RM9.925) |
 | `packages/mcp/scripts/gen-capabilities.ts` | `../../mcp-worker/src/limits.js` | the capabilities resource states the hosted caps from the Worker's own constants, not a retyped copy |
 | `packages/mcp/scripts/gen-capabilities.ts` | `../../mcp-worker/src/server.js` | the capabilities resource lists the tools only the hosted server adds, read off createHostedServer's tools/list |
 | `packages/mcp/scripts/gen-capabilities.ts` | `../../../src/fixable-codes.js` | the capabilities resource lists the codes fix resolves from FIX_PRODUCERS, a table of the fix producers that is held to their source by a test and is not a package export (no library API) |

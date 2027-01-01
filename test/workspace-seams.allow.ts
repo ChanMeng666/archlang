@@ -267,6 +267,16 @@ export const ALLOW: readonly Seam[] = [
     why: "an error quotes a caller's name as the core's diagnostics do; bundled from the one dependency-free function, which no package export names (RM9.900)",
   },
   {
+    file: "packages/mcp-worker/src/app.ts",
+    specifier: "../../../src/text-cuts.js",
+    why: "a refusal cuts the caller's profile name by the compiler's rule; bundled from the dependency-free source, which no package export names (RM9.925)",
+  },
+  {
+    file: "packages/archlang-3d/src/drawing/style.ts",
+    specifier: "../../../../src/text-metrics.js",
+    why: "a drawing's rows cut and break text by the compiler's rule; inlined from the dependency-free source, because an export would raise the peer floor (RM9.925)",
+  },
+  {
     file: "packages/mcp/scripts/gen-capabilities.ts",
     specifier: "../../mcp-worker/src/limits.js",
     why: "the capabilities resource states the hosted caps from the Worker's own constants, not a retyped copy",

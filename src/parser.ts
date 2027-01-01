@@ -2676,11 +2676,10 @@ class Parser {
       const t = this.#eatIdent();
       params.push(this.#declName(t, "local"));
       if (t.value !== "_" && seen.has(t.value)) {
-        const name = t.value.length > 48 ? `${t.value.slice(0, 48)}…` : t.value;
         this.#report({
           severity: "error",
           code: "E_REDEF",
-          message: `Parameter "${name}" is already defined in the same list`,
+          message: `Parameter "${echoName(t.value, 48)}" is already defined in the same list`,
           span: tokenSpan(t),
         });
       }

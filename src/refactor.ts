@@ -32,6 +32,7 @@ import { lex, type Token } from "./lexer.js";
 import { isLexWord } from "./lex-word.js";
 import { lint as lintPlan } from "./lint.js";
 import { BUILTIN_REGISTRY, createRegistry } from "./registry.js";
+import { clusterCut } from "./text-metrics.js";
 import { NULL_WORLD } from "./world.js";
 
 /** One occurrence of a number in the text, 1-based as an editor shows it. */
@@ -609,7 +610,7 @@ function mover(edits: readonly RefactorEdit[]): Mover {
 
 const shown = (v: unknown): string => {
   const s = v === undefined ? "nothing" : JSON.stringify(v);
-  return s.length > 120 ? `${s.slice(0, 117)}...` : s;
+  return s.length > 120 ? `${s.slice(0, clusterCut(s, 117))}...` : s;
 };
 
 /** The first place two values part, comparing key order too, with `span`s into this file moved by the

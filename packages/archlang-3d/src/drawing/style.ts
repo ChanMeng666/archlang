@@ -7,6 +7,7 @@
  * A pen is chosen by what a line is, never by how far away it is.
  */
 import { SHEET_MM } from "@chanmeng666/archlang";
+import { clusterEnd } from "../../../../src/text-metrics.js";
 
 export type PenName = "cut" | "outline" | "edge" | "ground" | "thin";
 /** `cut`: what the plane cuts. `outline`: what is seen against nothing. `edge`: any other seen line. */
@@ -44,11 +45,19 @@ export function widthOf(text: string, size: number): number {
   return em * size;
 }
 
+/** `text` by the letters a reader sees: an emoji, a flag or a letter with its marks is one. */
+function* lettersOf(text: string): Generator<string> {
+  for (let i = 0, end = 0; i < text.length; i = end) {
+    end = clusterEnd(text, i);
+    yield text.slice(i, end);
+  }
+}
+
 /** `text` cut to `width` at `size`, an ellipsis for the rest. */
 export function fitText(text: string, size: number, width: number): string {
   if (widthOf(text, size) <= width) return text;
   let out = "";
-  for (const ch of text) {
+  for (const ch of lettersOf(text)) {
     if (widthOf(`${out}${ch}…`, size) > width) break;
     out += ch;
   }
@@ -57,7 +66,8 @@ export function fitText(text: string, size: number, width: number): string {
 
 /** `text` in rows no wider than `width`: broken at spaces and between Chinese characters, in a word that has no other place. */
 export function wrapText(text: string, size: number, width: number): string[] {
-  const words = text.match(/[⺀-￯]|[^\s⺀-￯]+|\s+/gu) ?? [];
+  // A voicing mark or a variation selector stays on the character before it.
+  const words = text.match(/[⺀-￯][\u3099\u309a\ufe00-\ufe0f]*|(?:[^\s⺀-￯][\ufe00-\ufe0f]*)+|\s+/gu) ?? [];
   const rows: string[] = [];
   let row = "";
   const put = (w: string): void => {
@@ -71,7 +81,7 @@ export function wrapText(text: string, size: number, width: number): string[] {
     // Closing punctuation never starts a row.
     if (/^[，。；：、）》”]$/u.test(w)) row += w;
     else if (widthOf(w, size) <= width) put(w);
-    else for (const ch of w) put(ch);
+    else for (const ch of lettersOf(w)) put(ch);
   }
   if (row.trim()) rows.push(row.trim());
   return rows;

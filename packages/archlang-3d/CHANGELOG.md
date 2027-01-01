@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- A section or elevation sheet no longer splits an emoji, a flag or a letter with its marks where it
+  shortens a storey's or plan's name or breaks a row of text.
+
 ## [0.21.0] - 2027-01-01
 
 ### Changed

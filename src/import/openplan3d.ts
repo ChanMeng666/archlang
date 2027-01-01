@@ -55,6 +55,7 @@ import {
 import { detectFloorRooms, matchRecords, matchSections, wallSpans } from "./openplan3d-rooms.js";
 import { pure } from "../pure.js";
 import { maxOf, minOf, pushAll } from "../many.js";
+import { clusterCut } from "../text-metrics.js";
 
 export type { OpenPlan3dFormat } from "./openplan3d-model.js";
 export type { DroppedEntity as OpenPlan3dDropped, DroppedField as OpenPlan3dDroppedField } from "./openplan3d-model.js";
@@ -188,7 +189,7 @@ class Ids {
   take(kind: string, prefix: string, from: string): string {
     chargeSteps(1);
     let s = from.replace(/[^A-Za-z0-9_]/g, "_");
-    if (s.length > MAX_ID) s = s.slice(0, MAX_ID);
+    if (s.length > MAX_ID) s = s.slice(0, clusterCut(s, MAX_ID));
     if (s === "" || !/^[A-Za-z_]/.test(s) || RESERVED.has(s)) s = `${prefix}_${s}`.replace(/_$/, "");
     let id = s;
     for (let k = 2; this.taken.has(id); k++) id = `${s}_${k}`;
