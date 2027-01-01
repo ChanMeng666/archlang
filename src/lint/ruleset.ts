@@ -12,7 +12,6 @@ import { MIN_OUTSIDE_SHELL_M2 } from "../analyze/open-shell.js";
 import { FIXTURE_WALL_TOL_MM } from "../fixture-orientation.js";
 import { HOB_LANDING_MM } from "../fixtures-catalog.js";
 import { MODEL_RANGE_MM } from "../num-format.js";
-import { STAIR_MAX_RISE_MM } from "../stair-rise.js";
 import { JUNCTION_NIB_DEFAULTS, MIN_DOOR_WIDTH_MM, POCKET_RUN_DEFAULTS } from "../opening-junctions.js";
 
 /** Tunable thresholds for the lint rules. All distances in mm, areas in m². */
@@ -580,7 +579,7 @@ export const DEFAULT_RULESET: LintRuleset = {
   stairMaxRiseMm: 220,
   stairMinGoingMm: 220,
   stairMaxPitchRatio: null,
-  stairDrawnMaxRiseMm: STAIR_MAX_RISE_MM,
+  stairDrawnMaxRiseMm: 220,
   stairHeadroomMm: 2000,
   hobLandingMm: HOB_LANDING_MM,
   hobLandingLongMm: 381,

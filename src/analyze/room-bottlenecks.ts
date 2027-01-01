@@ -115,10 +115,10 @@ export function roomBottlenecks(
       );
   const pred = avoiding ? new Int32Array(nav.g.nx * nav.g.ny).fill(-1) : undefined;
   const pinch = narrowest ? new Int32Array(nav.g.nx * nav.g.ny).fill(-1) : undefined;
-  const widest = widestBottleneck(nav.g, nav.sources, nav.sourceClear, pinch, pred);
+  const widest = widestBottleneck(nav.g, nav.starts.cells, nav.starts.clear, pinch, pred);
   const roomWidest = perRoomMax(nav.roomCells, widest);
   const caps = openRunCaps(access, [...doors, ...openings], shafts);
-  const start = { cells: nav.sources, seed: nav.sourceClear };
+  const start = { cells: nav.starts.cells, seed: nav.starts.clear };
   const held = runHold(caps, nav.g, nav.roomCells, openRuns, origin, start, !!avoiding);
   const indexOf = new Map<string, number>();
   rooms.forEach((r, ri) => {
@@ -141,7 +141,7 @@ export function roomBottlenecks(
   if (!avoiding || !pred) return out;
   const g = nav.g;
   const seeds = new Map<number, number[]>();
-  nav.sources.forEach((k, i) => {
+  nav.starts.cells.forEach((k, i) => {
     const list = seeds.get(k);
     if (list) list.push(i);
     else seeds.set(k, [i]);
@@ -152,13 +152,13 @@ export function roomBottlenecks(
     for (const [k, ids] of g.openedBy ?? []) if (ids.some((id) => ex.has(id))) free[k] = 0;
     const cells: number[] = [];
     const seed: number[] = [];
-    nav.sources.forEach((src, i) => {
-      if (ex.has(nav.sourceIds[i]!)) free[src] = 0;
+    nav.starts.cells.forEach((src, i) => {
+      if (ex.has(nav.starts.ids[i]!)) free[src] = 0;
     });
-    nav.sources.forEach((src, i) => {
+    nav.starts.cells.forEach((src, i) => {
       if (free[src]) {
         cells.push(src);
-        seed.push(nav.sourceClear[i]!);
+        seed.push(nav.starts.clear[i]!);
       }
     });
     const left = { ...g, free };
@@ -173,7 +173,7 @@ export function roomBottlenecks(
     if (ri === undefined) continue;
     const excluded = (id: string) => avoiding.wider.has(id) && !own.has(id);
     const touches = (k: number) =>
-      g.openedBy?.get(k)?.some(excluded) || seeds.get(k)?.some((i) => excluded(nav.sourceIds[i]!));
+      g.openedBy?.get(k)?.some(excluded) || seeds.get(k)?.some((i) => excluded(nav.starts.ids[i]!));
     const cells = nav.roomCells[ri]!;
     // An entrance seed on the room's own floor can itself witness the maximum,
     // even when the first equally wide cell got its path from another entrance.
@@ -182,7 +182,7 @@ export function roomBottlenecks(
     let direct = false;
     for (const k of cells) {
       if (at < 0 || widest[k]! > widest[at]!) at = k;
-      if (seeds.get(k)?.some((i) => nav.sourceClear[i] === roomWidest[ri]) && !touches(k)) {
+      if (seeds.get(k)?.some((i) => nav.starts.clear[i] === roomWidest[ri]) && !touches(k)) {
         direct = true;
         break;
       }

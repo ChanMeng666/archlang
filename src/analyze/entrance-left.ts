@@ -2,12 +2,18 @@
  * How wide a door from outside is left by what stands just inside it (RM9.777): furniture, columns, flights
  * and lifts. Read by the walk (`./nav-grid.ts`) for entrances alone.
  *
- * The width is read between the two jambs, the wall's own face beside them and the shapes, never off a box round
- * them, and they are joined by their shortest distance. Somebody walking in has to cross every row of shapes that runs from one
- * jamb to the other, and crosses a row at its widest joint; the row whose widest joint is least is what holds
+ * The width is read between the two jambs, the wall's own face beside them and the shapes. A piece of furniture is
+ * the rectangle its size covers, as for the whole walk: a round table counts to the corners of that rectangle.
+ * They are joined by their shortest distance. Somebody walking in has to cross every row of shapes that runs from
+ * one jamb to the other, and crosses a row at its widest joint; the row whose widest joint is least is what holds
  * the door. So one piece leaves the distance from its edge to the far jamb, a piece across the whole door the
  * distance it stands off, and of several gaps side by side the widest counts. A door nothing stands at keeps
  * the distance between its jambs.
+ *
+ * Of several gaps, the widest can lead into a dead end. So each is measured ({@link gapsOf}), and a walk starts
+ * at the width of the gap it is behind.
+ *
+ * The whole doorway counts, also where one panel of a `slide` door is fixed: which half stays shut is not read.
  *
  * An open leaf is no shape here: its loss is in the door's own clear width
  * (`AccessEdge.estimatedClearWidth`), and the smaller of the two holds.
@@ -21,7 +27,8 @@ import type { RectEdge } from "../fixture-orientation.js";
 import { maxOf, minOf } from "../many.js";
 import { type VerticalObstacle, verticalObstacles } from "../vertical-links.js";
 import { solidFurniture } from "../fixture-layers.js";
-import { STAIR_MAX_RISE_MM } from "../stair-rise.js";
+import { STOREY_HEIGHT } from "../datum.js";
+import { drawnRisers } from "../stair-rise.js";
 import { lowByRisers, STAIR_HEADROOM_MM } from "../stair-low.js";
 import type { RVertical } from "../vertical.js";
 import { FLUSH_MM, WALK_COLUMN } from "./door-column-width.js";
@@ -51,6 +58,16 @@ interface Doorway {
   ends: readonly [number, number];
 }
 
+/** One way through a doorway, between two of its shapes or a shape and a jamb. */
+export interface Gap {
+  width: number;
+  /** Where it is narrowest: the nearest points of the two. */
+  from: Point;
+  to: Point;
+  /** The shapes on its two sides, by index. */
+  by: number[];
+}
+
 /** What is left of one entrance. */
 export interface EntranceLeft {
   /** The width left (mm): 0 where the pieces meet the jambs and each other. */
@@ -58,6 +75,9 @@ export interface EntranceLeft {
   /** The shapes of the row that holds it, by index. */
   by: number[];
   doorway: Doorway;
+  /** The widest joint of that row, and its name there. */
+  gap: Gap;
+  at: string;
   /** The shapes near the doorway, by index. */
   near: number[];
   shapes: readonly StandsAt[];
@@ -109,8 +129,28 @@ const ringIn = ({ at, u, v }: Doorway, r: BBox): Point[] =>
     y: (p.x - at.x) * v.x + (p.y - at.y) * v.y,
   }));
 
-const rectGap = (a: BBox, b: BBox): number =>
-  Math.hypot(Math.max(a.x - (b.x + b.w), b.x - (a.x + a.w), 0), Math.max(a.y - (b.y + b.h), b.y - (a.y + a.h), 0));
+/** The nearest points of two intervals; the middle of what they share. */
+const nearer = (a: number, a1: number, b: number, b1: number): [number, number] => {
+  if (a > b1) return [a, b1];
+  if (b > a1) return [a1, b];
+  const m = (Math.max(a, b) + Math.min(a1, b1)) / 2;
+  return [m, m];
+};
+
+/** Two points and how far apart they are. */
+interface Joint {
+  g: number;
+  from: Point;
+  to: Point;
+}
+
+const joint = (from: Point, to: Point): Joint => ({ g: Math.hypot(from.x - to.x, from.y - to.y), from, to });
+
+const rectGap = (a: BBox, b: BBox): Joint => {
+  const [x, x1] = nearer(a.x, a.x + a.w, b.x, b.x + b.w);
+  const [y, y1] = nearer(a.y, a.y + a.h, b.y, b.y + b.h);
+  return joint({ x, y }, { x: x1, y: y1 });
+};
 
 /** Does the segment `a`–`b` meet the closed rectangle? */
 function meets(a: Point, b: Point, r: BBox): boolean {
@@ -130,15 +170,26 @@ function meets(a: Point, b: Point, r: BBox): boolean {
   return t0 <= t1;
 }
 
-/** How far a rectangle stands from the segment `a`–`b`. */
-const lineGap = (a: Point, b: Point, r: BBox): number =>
-  meets(a, b, r)
-    ? 0
-    : minOf([
-        rectGap({ ...a, w: 0, h: 0 }, r),
-        rectGap({ ...b, w: 0, h: 0 }, r),
-        ...corners(r).map((p) => distPointToSegment(p, a, b)),
-      ]);
+/** The point of the segment `a`–`b` nearest to `p`. */
+const onLine = (p: Point, a: Point, b: Point): Point => {
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  const len2 = dx * dx + dy * dy;
+  const t = len2 > 0 ? Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2)) : 0;
+  return { x: a.x + dx * t, y: a.y + dy * t };
+};
+
+const nearest = (js: readonly Joint[]): Joint => js.reduce((a, b) => (b.g < a.g ? b : a));
+
+/** How far a rectangle stands from the segment `a`–`b`, and where. */
+const lineGap = (a: Point, b: Point, r: BBox): Joint => {
+  const js = [
+    rectGap({ ...a, w: 0, h: 0 }, r),
+    rectGap({ ...b, w: 0, h: 0 }, r),
+    ...corners(r).map((p) => joint(onLine(p, a, b), p)),
+  ];
+  const j = nearest(js);
+  return j.g > 0 && meets(a, b, r) ? { ...j, g: 0 } : j;
+};
 
 /** The `u` extent of a convex ring's part with `v` from `lo` to `hi`; `null` where it has none. */
 function extentIn(ring: readonly Point[], lo: number, hi: number): [number, number] | null {
@@ -195,26 +246,35 @@ function standNear(
   return near;
 }
 
-/** The row among the shapes `near` that holds the doorway; `null` when `pay` refuses the work. */
+/** Two sides of the doorway, and a joint's place between two of its parts: -1 and -2 are the sides, others the
+ *  places in `near`. */
+const [SIDE_A, SIDE_B] = [-1, -2];
+const pairOf = (i: number, j: number): string => `${Math.min(i, j)} ${Math.max(i, j)}`;
+
+/** The row among the shapes `near` that holds the doorway; `null` when `pay` refuses the work. The joints in `shut`
+ *  are taken as closed. */
 function rowAt(
   d: Doorway,
   shapes: readonly StandsAt[],
   near: number[],
   pay: (steps: number) => boolean,
+  shut?: ReadonlySet<string>,
 ): EntranceLeft | null {
   // Each side: the jamb, then the wall's own face beside it, which somebody going round a piece walks along.
   const [a, b] = jambsOf(d).map((jamb, side) => {
     const run = side === 0 ? Math.max(d.ends[0], -d.w - REACH_MM) : Math.min(d.ends[1], d.w + REACH_MM);
     return [jamb, [jamb[1], place(d, run, d.h)]];
   }) as [Array<[Point, Point]>, Array<[Point, Point]>];
-  const toSide = (side: Array<[Point, Point]>, r: BBox): number => gap(minOf(side.map(([p, q]) => lineGap(p, q, r))));
+  const rect = (k: number): BBox => shapes[near[k]!]!.rect;
+  const sideOf = (side: number, k: number): Joint =>
+    nearest((side === SIDE_A ? a : b).map(([p, q]) => lineGap(p, q, rect(k))));
+  const gap = (i: number, j: number, { g }: Joint): number => (g <= TOUCH_MM || shut?.has(pairOf(i, j)) ? 0 : g);
   // The row from jamb to jamb whose widest joint is least: a bottleneck search over the shapes near the door.
-  const gap = (g: number): number => (g <= TOUCH_MM ? 0 : g);
-  const key = near.map((i) => toSide(a, shapes[i]!.rect));
-  const from = near.map(() => -1);
+  const key = near.map((_, k) => gap(SIDE_A, k, sideOf(SIDE_A, k)));
+  const from = near.map(() => SIDE_A);
   const done = new Set<number>();
-  let left = 2 * d.w;
-  let last = -1;
+  let left = shut?.has(pairOf(SIDE_A, SIDE_B)) ? 0 : 2 * d.w;
+  let last = SIDE_A;
   for (;;) {
     if (!pay(near.length)) return null;
     let k = -1;
@@ -223,24 +283,61 @@ function rowAt(
     });
     if (k < 0 || key[k]! >= left) break;
     done.add(k);
-    const r = shapes[near[k]!]!.rect;
-    const end = Math.max(key[k]!, toSide(b, r));
+    const end = Math.max(key[k]!, gap(SIDE_B, k, sideOf(SIDE_B, k)));
     if (end < left) {
       left = end;
       last = k;
     }
-    near.forEach((i, j) => {
+    near.forEach((_, j) => {
       if (done.has(j)) return;
-      const g = Math.max(key[k]!, gap(rectGap(r, shapes[i]!.rect)));
+      const g = Math.max(key[k]!, gap(k, j, rectGap(rect(k), rect(j))));
       if (g >= key[j]!) return;
       key[j] = g;
       from[j] = k;
     });
   }
   const by: number[] = [];
-  for (let k = last; k >= 0; k = from[k]!) by.push(near[k]!);
-  return { left, by: by.sort((p, q) => p - q), doorway: d, near, shapes };
+  let widest: Gap = { width: left, from: place(d, -d.w, d.h), to: place(d, d.w, d.h), by: [] };
+  let at = pairOf(SIDE_A, SIDE_B);
+  let most = -1;
+  for (let [k, next] = [last, SIDE_B]; last >= 0; ) {
+    const j = next === SIDE_B ? sideOf(SIDE_B, k) : k < 0 ? sideOf(SIDE_A, next) : rectGap(rect(k), rect(next));
+    const g = gap(k, next, j);
+    if (g > most) {
+      most = g;
+      at = pairOf(k, next);
+      widest = { width: left, from: j.from, to: j.to, by: [k, next].flatMap((i) => (i >= 0 ? [near[i]!] : [])) };
+    }
+    if (k < 0) break;
+    by.push(near[k]!);
+    [k, next] = [from[k]!, k];
+  }
+  return { left, by: by.sort((p, q) => p - q), gap: widest, doorway: d, near, shapes, at };
 }
+
+/** The most gaps one doorway is measured in. */
+const MAX_GAPS = 8;
+
+/**
+ * The gaps of a doorway, the widest first: each is the way in that is left with the
+ * wider ones shut. The first is always given. Past {@link MAX_GAPS}, or what `pay` allows, the rest are left out.
+ */
+export function gapsOf(held: EntranceLeft, pay: (steps: number) => boolean): Gap[] {
+  const out = [held.gap];
+  const shut = new Set<string>();
+  let row: EntranceLeft | null = held;
+  while (out.length < MAX_GAPS && row.by.length > 0) {
+    shut.add(row.at);
+    row = rowAt(held.doorway, held.shapes, held.near, pay, shut);
+    if (!row || row.left <= TOUCH_MM) break;
+    out.push(row.gap);
+  }
+  return out;
+}
+
+/** The gap a point is behind: the nearest. */
+export const gapAt = (gaps: readonly Gap[], p: Point): Gap =>
+  gaps.reduce((a, b) => (distPointToSegment(p, b.from, b.to) < distPointToSegment(p, a.from, a.to) ? b : a));
 
 /**
  * Where a walk starts past the pieces when the grid starts none beside them, though a body `body` wide fits: the
@@ -309,9 +406,6 @@ export function whatStands(
   lifts?: ReadonlyMap<string, RectEdge[]>,
 ): readonly StandsAt[] {
   const solid = new Set(solidFurniture(furniture));
-  // The risers of a climb that stay under a person's headroom however high the storey is: higher risers than the
-  // ruleset's are `W_STAIR_RISER_TOO_HIGH`'s.
-  const low = STAIR_HEADROOM_MM / STAIR_MAX_RISE_MM;
   return [
     ...furniture.flatMap((f, piece) =>
       solid.has(f) ? [{ rect: rectOf(f), piece, ...(WALK_COLUMN in f ? { column: true } : {}) }] : [],
@@ -320,6 +414,8 @@ export function whatStands(
     ...verticals.flatMap((v) => {
       const pieces = verticalObstacles([v], lifts);
       if (v.kind !== "stair" || v.dir !== "up") return pieces;
+      // The risers of the climb that stay under a person's headroom.
+      const low = (STAIR_HEADROOM_MM * drawnRisers(v)) / (v._rise ?? STOREY_HEIGHT);
       return lowByRisers(v, low).flatMap((rect, i) => (rect ? [{ ...pieces[i]!, rect }] : []));
     }),
   ];

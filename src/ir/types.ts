@@ -911,6 +911,9 @@ export interface RStair extends RBase {
   /** On one flight of a block stair read as a run of its own (`flightsOf`): its
    *  {@link RStairFlight.risers}. Never on a stair as resolved. Internal. */
   _risers?: number;
+  /** How far it climbs from its storey (mm), on the copies a walk is measured over (`withRise`). Never on a stair as
+   *  resolved. Internal. */
+  _rise?: number;
   /** A block stair's flights, in climbing order. Absent on a straight stair. */
   flights?: RStairFlight[];
   /** A block stair's landings: `landings[i]` stands between `flights[i]` and `flights[i + 1]`. A stair

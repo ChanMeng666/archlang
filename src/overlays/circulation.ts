@@ -21,7 +21,7 @@ import { computeCirculationOverlay } from "../analyze/circulation-overlay.js";
 import { walkSolids } from "../analyze/column-parts.js";
 import { walkedFromShafts } from "../analyze/shaft-walk.js";
 import { buildingArrivals, type StoreyArrivals } from "../analyze/building-arrivals.js";
-import { verticalsOf } from "../vertical.js";
+import { withRise } from "../lint/shaft-climbs.js";
 import type { Point } from "../ast.js";
 import type { RColumn, RDoor, RFurniture, ROpening, RRoom, RVoid, ResolvedPlan } from "../ir.js";
 import type { Paint, RenderSizes, SceneNode } from "../scene.js";
@@ -98,7 +98,7 @@ export function circulationOverlayNodes(
     access,
     DEFAULT_TOL,
     undefined,
-    verticalsOf(ir),
+    withRise(ir),
     voids,
     arrivals,
     openRuns,

@@ -126,6 +126,7 @@ import type { LiftHeadroom } from "./describe/lift-headroom.js";
 import { doorSummaries, openingSummaries, windowSummaries } from "./describe/openings.js";
 import { copyFurnitureRows, furnitureSummaries } from "./describe/furniture.js";
 import { MAX_LINT_PLAN_STEPS, type PlanSteps, type StepStop } from "./lint/plan-steps.js";
+import { withRise } from "./lint/shaft-climbs.js";
 import { storeyAllowance } from "./lint/storey-allowance.js";
 import { roundArea, roundHundredths } from "./num-format.js";
 import { outdoorAreaTotal, r2 } from "./describe/shared.js";
@@ -935,7 +936,7 @@ function summarizeStorey(
         walkedFromShafts(arrivalGraph, arrivals, roomEls, ir),
         tol,
         undefined,
-        verticalEls,
+        withRise(ir, verticalEls),
         voidEls.flatMap(voidPieces),
         arrivals,
         undefined,
