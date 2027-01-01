@@ -330,10 +330,10 @@ not make. When lint reports `W_ROOM_UNREACHABLE`, `W_ROOM_DISCONNECTED`, `W_NO_E
 - **`archlang suggest plan.arch --json`** returns ready-to-paste `door`/`window` statements (furniture-aware
   — a door candidate never opens onto a wardrobe on either side; each references its wall by a **stable ref** — an
   authored id or a unique category — or absolute coordinates, never a re-bindable positional id) plus a
-  rationale for each — for a room with no path back (`W_ROOM_UNREACHABLE`), a building with no way in
+  rationale — for a room with no path back (`W_ROOM_UNREACHABLE`), a building with no way in
   (`W_NO_ENTRANCE`), a bath reachable only through a bedroom (`W_BATH_VIA_BEDROOM`), or a windowless
-  bedroom (`W_BEDROOM_NO_WINDOW`). A candidate with `warnings` adds those when pasted. Choose one and insert it, then re-run the loop. This replaces
-  hand-computing coordinates.
+  bedroom (`W_BEDROOM_NO_WINDOW`). `warnings` lists any a candidate adds. Choose
+  one, insert it, re-run the loop.
 - **Manual fallback** (if `suggest` offers nothing that fits): from `describe().access`, connect each
   unreachable room in priority — (1) a new **exterior entrance** `door on <exterior wall> at <pos>`
   into a living/kitchen/hall with an exterior edge (avoids routing through a bedroom); else (2) a

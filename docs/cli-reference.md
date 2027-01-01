@@ -914,7 +914,7 @@ print the full bundled agent context (spec + workflow + CLI + errors)
 | Flag | Does |
 | --- | --- |
 | `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 241 KB bundle (default, unchanged) |
-| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 241 KB of it (spec = the language, 30 KB; workflow = the agent loop, 34 KB; cli = every command, 65 KB; errors = the diagnostic catalog, 111 KB) |
+| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 241 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 65 KB; errors = the diagnostic catalog, 111 KB) |
 | `--for <topic,…>` | print up to 8 comma-separated spec topics by section (rules, start, structure, clauses, scripting, keywords, cli, examples) or element keyword (door, furniture, …). Openings, furniture, stairs and storeys include typed signatures. For rules,start alone, plain text adds a final score --taste tip. JSON omits it. Unknown names list all topics and suggest close matches. |
 | `--json` | structured result on stdout, messages on stderr |
 
