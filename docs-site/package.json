@@ -19,6 +19,6 @@
     "@fontsource-variable/public-sans": "^5.3.0",
     "@fontsource/ibm-plex-mono": "^5.3.0",
     "vitepress": "^1.6.3",
-    "vue-tsc": "^3.3.14"
+    "vue-tsc": "^3.4.4"
   }
 }

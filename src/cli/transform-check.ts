@@ -41,13 +41,7 @@ import type { World } from "../world.js";
 import { sameFootprint, stairUnder } from "./transform.js";
 
 export type CheckRefusalReason =
-  | "not-uniform"
-  | "fixed-changed"
-  | "stair-void"
-  | "edge-parted"
-  | "new-overlap"
-  | "unregistered"
-  | "comparison-failed";
+  "not-uniform" | "fixed-changed" | "stair-void" | "edge-parted" | "new-overlap" | "unregistered" | "comparison-failed";
 
 export interface CheckRefusal {
   ok: false;

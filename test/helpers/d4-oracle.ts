@@ -1499,8 +1499,7 @@ const undirected = (a: Point, b: Point): string => {
  * straight run and the arc are cut there on one side only. Same ink, different bookkeeping.
  */
 type Edge =
-  | { t: "line"; a: Point; b: Point }
-  | { t: "arc"; a: Point; b: Point; center: Point; r: number; sweep: 0 | 1 };
+  { t: "line"; a: Point; b: Point } | { t: "arc"; a: Point; b: Point; center: Point; r: number; sweep: 0 | 1 };
 
 function canonEdgeSet(edges: readonly Edge[]): string[] {
   const out: string[] = [];
