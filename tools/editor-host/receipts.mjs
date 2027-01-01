@@ -115,7 +115,11 @@ function locksOf(lock, locked) {
   return lock.ok === true ? check(PASSED) : check(UNKNOWN, "unreadable");
 }
 
-/** A keep that broke, went, or now asks for something else stops a draft, even where it holds. */
+/**
+ * A keep that broke, went, or now asks for something else stops a draft, even where it holds.
+ * `passed` says no more than that nothing new broke: `impact` only counts a keep that was broken, or
+ * not measured, in the parent already and stayed so. `unchanged` is that count, with the ones that hold.
+ */
 function keepsOf(report) {
   if (report.coverage?.keeps?.status !== "compared" || report.coverage.keeps.not_compared)
     return check(NOT_RUN, "not-compared");
@@ -124,7 +128,7 @@ function keepsOf(report) {
   for (const status of ["broke", "removed", "added", "held", "healed"])
     for (const k of list(keeps[status])) {
       const edited = isObject(k.grade) || k.limit_mm || list(k.sides).some((s) => s?.limit_mm);
-      const unmeasured = k.unknown?.after;
+      const unmeasured = k.unknown?.after || k.omitted?.after;
       if (status === "broke" || status === "removed" || edited || (status === "added" && k.residual_mm?.after < 0))
         rows.push({ row: [edited && status !== "broke" ? "changed" : status, short(k.keep)], failed: true });
       else if (unmeasured) rows.push({ row: ["not measured", short(k.keep)], failed: false });
@@ -132,18 +136,26 @@ function keepsOf(report) {
   const failed = rows.filter((r) => r.failed);
   const named = (all) => all.map(({ row: [status, keep] }) => ({ status, keep }));
   if (failed.length) return check(FAILED, "keep", named(failed));
-  return rows.length ? check(NOT_RUN, "keep-not-measured", named(rows)) : check(PASSED);
+  if (rows.length) return check(NOT_RUN, "keep-not-measured", named(rows));
+  return { ...check(PASSED, "no-new-break"), unchanged: keeps.unchanged_count ?? 0 };
 }
 
 function warningsOf({ coverage, diagnostics }) {
   if (coverage?.diagnostics?.status !== "compared" || coverage.diagnostics.not_compared)
     return check(NOT_RUN, "not-compared");
   const broke = list(diagnostics?.broke);
-  return broke.length ? check(FAILED, "new-warnings", broke.map(finding)) : check(PASSED);
+  if (broke.length) return check(FAILED, "new-warnings", broke.map(finding));
+  // The codes the comparison says it could not read: a new one of these would not be listed.
+  const unread = list(coverage.diagnostics.not_read);
+  return unread.length ? check(NOT_RUN, "codes-not-read", unread.map(short)) : check(PASSED);
 }
 
+/** `null` for a report that is not `impact`'s answer to this host's own call. */
 function readImpact(report, locked) {
+  // With `set`, the text asked about is the one before the edit.
+  if (report.set !== undefined) return null;
   if (report.error_kind === "source") {
+    if (!Array.isArray(report.unresolved) && typeof report.argument !== "string") return null;
     // A side that does not parse has no report. One that parses and does not resolve is in `unresolved`.
     const sides = report.unresolved ?? [{ argument: report.argument, diagnostics: report.diagnostics }];
     const draft = list(sides).find((s) => s?.argument === "source");
@@ -172,18 +184,22 @@ function readImpact(report, locked) {
   };
 }
 
+/** `null` for a report that is not `validate`'s: `lint` also answers `ok` and `diagnostics`, and judges less. */
 function readValidate(report) {
+  if (!Array.isArray(report.diagnostics) || report.strict !== false || !Object.hasOwn(report, "next")) return null;
   const errors = errorsIn(report.diagnostics);
-  if (!Array.isArray(report.diagnostics)) return null;
   if (!report.ok && errors.length) return refusedDraft("validate", errors);
+  // Without `strict` a broken hard keep is a warning, and the plan is still `ok`.
+  const broken = report.diagnostics.filter((d) => d?.code === "W_KEEP_VIOLATED");
+  const verdict = () => {
+    if (!report.ok) return check(FAILED, "not-valid");
+    if (broken.length) return check(FAILED, "keep-violated", broken.map(finding));
+    // `coverage` comes only when the tool stopped one of its own checks early.
+    return report.coverage ? check(NOT_RUN, "check-cut-short") : check(PASSED);
+  };
   return {
     outcome: "answered",
-    checks: {
-      // `coverage` comes only when the tool stopped one of its own checks early.
-      validate: !report.ok
-        ? check(FAILED, "not-valid")
-        : check(...(report.coverage ? [NOT_RUN, "check-cut-short"] : [PASSED])),
-    },
+    checks: { validate: verdict() },
     scope: { strict: report.strict === true, warnings: [...new Set(report.diagnostics.map((d) => short(d?.code)))] },
   };
 }
@@ -216,7 +232,7 @@ function readReply(result, { tool, sourceHash: asked, locked }) {
   if (kind !== undefined && kind !== "source")
     return { ...callFailed(tool, `tool-${short(String(kind))}`, report.error), print };
   const read = tool === "impact" ? readImpact(report, locked) : readValidate(report);
-  return read ? { ...read, print } : { unusable: "unreadable" };
+  return read ? { ...read, print } : { unusable: "not-this-tools-report" };
 }
 
 /** Where one request stands, from its own events alone. */
@@ -255,6 +271,8 @@ function draftChecks(state, draft) {
       else out[name] = checksOf(tries.findLast((r) => stateOf(r).outcome === "unknown") ?? tries.at(-1))[name];
     }
   }
+  // `impact` cannot tell a keep that was already broken from one that holds. `validate` can.
+  if (out.keeps?.status === PASSED && out.validate?.why === "keep-violated") out.keeps = out.validate;
   return out;
 }
 

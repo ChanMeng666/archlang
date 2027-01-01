@@ -1,7 +1,14 @@
 /** A stopped tool call leaves a record of which checks never ran, which are unknown and which answered (AF110). */
-import { beforeAll, describe as group, expect, it } from "vitest";
+import { execFile } from "node:child_process";
+import { cpSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve as path } from "node:path";
+import { promisify } from "node:util";
+import { build } from "esbuild";
+import { beforeAll, describe as group, expect, it, vi } from "vitest";
 import { connect } from "../packages/mcp/test/helpers.js";
+import * as pieces from "../src/analyze/unassigned-pieces.js";
 import { applyLetOverride, ERROR_CATALOG, resolvePlan } from "../src/index.js";
+import { mkTmp } from "./helpers/tmp.js";
 // @ts-expect-error plain repository example outside the TypeScript program
 import { plan } from "../tools/editor-host/continuation.mjs";
 // @ts-expect-error plain repository example outside the TypeScript program
@@ -236,7 +243,11 @@ group("a draft that draws can still fail", () => {
       await s.both();
       return s.report().checks.keeps;
     };
-    expect(await run(keep(3000), at(8400, keep(3000)))).toEqual({ status: "passed" });
+    expect(await run(keep(3000), at(8400, keep(3000)))).toEqual({
+      status: "passed",
+      why: "no-new-break",
+      unchanged: 0,
+    });
     expect(await run(keep(6000), at(8400, keep(6000)))).toMatchObject({
       status: "failed",
       details: [{ status: "broke" }],
@@ -250,6 +261,50 @@ group("a draft that draws can still fail", () => {
     const soft = keep(3000).replace("living 3000", "living 3000 soft");
     expect(await run(keep(3000), at(8400, soft))).toMatchObject({ status: "failed", details: [{ status: "changed" }] });
     expect(await run(parent, at(8400, keep(9000)))).toMatchObject({ status: "failed", details: [{ status: "added" }] });
+  });
+
+  it("a keep that was broken in the parent already is not a pass once `validate` has named it", async () => {
+    const broken = parent.replace(/}\s*$/, "  keep min clear living 9000\n}\n");
+    const s = open(
+      broken.replace("living at center width 900", "living at center width 800"),
+      start({ parent: broken, lock: LOCK }),
+    );
+    await s.call("impact");
+    // `impact` alone only counts it, so the pass claims no more than that nothing new broke.
+    expect(s.report().checks.keeps).toEqual({ status: "passed", why: "no-new-break", unchanged: 1 });
+    expect(s.report().verified.from).toBe("host");
+    await s.call("validate");
+    const r = s.report();
+    for (const name of ["keeps", "validate"])
+      expect(r.checks[name], name).toMatchObject({
+        status: "failed",
+        why: "keep-violated",
+        details: [{ code: "W_KEEP_VIOLATED" }],
+      });
+    expect(r.verified).toMatchObject({ source: broken, from: "host" });
+    expect(r.next).toMatchObject({ do: "change-the-draft", checks: ["keeps", "validate"] });
+  });
+
+  it("warning codes the comparison could not read are not run, and named", async () => {
+    const floor = (split: boolean) => `plan "P" {
+  units mm
+  wall exterior thickness 200 { (0,0) (12000,0) (12000,6000) (0,6000) close }
+  room id=a at (0,200) size ${split ? 1000 : 5900}x5800
+  ${split ? "wall partition thickness 100 { (5900,0) (5900,6000) }\n  room id=b at (5900,0) size 6100x6000" : ""}
+}
+`;
+    const s = open(floor(false), start({ parent: floor(true) }));
+    // The search for the empty floor gives up, as in `test/scope-trace.test.ts`. The report is `impact`'s own.
+    const search = vi.spyOn(pieces, "unassignedPieces").mockReturnValueOnce("unread");
+    try {
+      await s.call("impact");
+    } finally {
+      search.mockRestore();
+    }
+    const r = s.report();
+    expect(r.checks.draft.status).toBe("passed");
+    expect(r.checks.warnings).toEqual({ status: "not run", why: "codes-not-read", details: ["W_FLOOR_UNASSIGNED"] });
+    expect(r.notRun).toContain("warnings");
   });
 
   it("a locked id the tool cannot find, or finds on two storeys, is not run", async () => {
@@ -330,6 +385,35 @@ group("replies that come twice, late or wrong", () => {
     const right = await server({ name: "validate", arguments: q.arguments });
     expect(host.record({ id: q.id, event: "reply", result: right }).ok).toBe(true);
     expect(report().checks.validate.status).toBe("passed");
+  });
+
+  it("another tool's report on the same text is not the one asked for", async () => {
+    const source = at(8400);
+    for (const asked of ["validate", "impact"]) {
+      const { host, report } = open();
+      const q = host.request(asked);
+      for (const [name, args] of [
+        ["lint", { source }],
+        ["lint", { source, strict: true }],
+        ["compile", { source, diagnostics_only: true }],
+        ["describe", { source }],
+        ["ast", { source }],
+        ["repair", { source }],
+        asked === "validate" ? ["impact", { source, against: parent }] : ["validate", { source }],
+        // Read as an answer to `impact`, this compares the draft with a third text.
+        ["impact", { source, set: "split=8300" }],
+      ] as const) {
+        const result = await server({ name, arguments: args });
+        expect(host.record({ id: q.id, event: "reply", result }).ok, `${asked} got ${name}`).toBe(false);
+      }
+      expect(Object.values(report().checks).map((c: Any) => c.status)).not.toContain("passed");
+      expect(report().requests[0]).toMatchObject({ outcome: "unknown", why: "not-this-tools-report" });
+    }
+    // A refusal from `lint` is not `impact` saying that the parent is broken.
+    const bad = open(at(9000));
+    const q = bad.host.request("impact");
+    const result = await server({ name: "lint", arguments: { source: at(9000) } });
+    expect(bad.host.record({ id: q.id, event: "reply", result }).ok).toBe(false);
   });
 
   it("a report with other locks says nothing about these", async () => {
@@ -473,4 +557,43 @@ it("the command prints the five cases with the server's own count beside each", 
   expect(out).toContain("cancelled before sending; calls the server got: 0");
   expect(out).toContain("draft     failed (geometry-refused, E_OPENING_NIB)");
   expect(await main(["--all"], put, put, server)).toBe(2);
+});
+
+it("the real command starts the real server over its pipe", { timeout: 30_000 }, async () => {
+  // The shards have no dist/. Put the program unchanged beside packages made from source.
+  const dir = mkTmp("receipts-");
+  const modules = join(dir, "node_modules");
+  const core = join(modules, "@chanmeng666", "archlang");
+  const shim = join(modules, "@chanmeng666", "archlang-mcp");
+  cpSync("tools/editor-host", join(dir, "host"), { recursive: true });
+  mkdirSync(core, { recursive: true });
+  writeFileSync(
+    join(core, "package.json"),
+    JSON.stringify({ name: "@chanmeng666/archlang", type: "module", exports: "./core.js" }),
+  );
+  mkdirSync(shim, { recursive: true });
+  cpSync("packages/mcp/package.json", join(shim, "package.json"));
+  for (const name of ["@modelcontextprotocol/sdk", "zod"]) {
+    mkdirSync(dirname(join(modules, name)), { recursive: true });
+    symlinkSync(path("node_modules", name), join(modules, name), "junction");
+  }
+  const bundle = { bundle: true, platform: "node", packages: "external", format: "esm" } as const;
+  await Promise.all([
+    build({ ...bundle, entryPoints: ["src/index.ts"], outfile: join(core, "core.js") }),
+    build({ ...bundle, entryPoints: ["packages/mcp/src/server.ts"], outfile: join(shim, "dist", "server.js") }),
+  ]);
+  const { stdout } = await promisify(execFile)(process.execPath, [join(dir, "host", "receipts.mjs"), "--json"], {
+    timeout: 25_000,
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  const rows = JSON.parse(stdout);
+  expect(rows.map((r: Any) => [r.calls, r.report.next.do])).toEqual([
+    [0, "needs-permission"],
+    [1, "host-decides-whether-to-ask-again"],
+    [1, "change-the-draft"],
+    [0, "host-decides-whether-to-ask-again"],
+    [2, "nothing-pending"],
+  ]);
+  expect(rows[2].report.requests[0].outcome).toBe("geometry-refused");
+  expect(rows[4].report.verified.from).toBe("checks");
 });

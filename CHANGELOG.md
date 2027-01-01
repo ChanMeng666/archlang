@@ -103,16 +103,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   opening that does not fit and an entrance that now opens into another room. A check that never ran reads
   `not checked`, never a pass or a broken lock. Each fix the compiler suggests is applied to the
   draft and listed with the requirement it gives up. The example is not part of the npm package.
-- The editor example `tools/editor-host` records what became of each tool call (card AF110).
-  `receipts.mjs` tells the next person or program which checks never ran, which are unknown because no
-  reply came back, and which passed or failed. A call cancelled before it was sent is never read as a
-  refused drawing. It keeps the last verified draft apart from the one still open and names the next step.
-  It sends nothing by itself. The example is not part of the npm package.
 - An example for a person who receives drawings, run from a checkout of the repository
   (`scripts/dxf-receiver`). `door-move.ts` measures a moved door's wall opening, leaf and swing arc
   in the DXF files themselves and checks that all three moved by the ordered distance. It names the entity that
   stayed behind and how far off it is, and answers `undetermined` when a file does not settle the question.
   It changes no command and no drawing.
+- The editor example `tools/editor-host` records what became of each tool call (card AF110).
+  `receipts.mjs` tells the next person or program which checks never ran, which are unknown because no
+  reply came back, and which passed or failed. A call cancelled before it was sent is never read as a
+  refused drawing. It keeps the last verified draft apart from the one still open and names the next step.
+  It sends nothing by itself. The example is not part of the npm package.
 
 ## [1.88.0] - 2027-01-01
 
