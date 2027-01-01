@@ -682,7 +682,7 @@ export class StoreyBindings {
       for (const [name, bs] of is ?? []) {
         const as = [...(was?.get(name) ?? [])];
         if (!this.B.trace.spend(1 + bs.size)) return undefined;
-        [...bs].forEach((b, i) => todo.push(this.all.pairOf(name, as[i], b)));
+        for (const b of bs) todo.push(this.all.pairOf(name, as.shift(), b));
       }
     }
     return undefined;
