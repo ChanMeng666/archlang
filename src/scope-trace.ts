@@ -119,7 +119,7 @@ export class ScopeTrace {
    *  including calls that bind no parameters. A named placement starts its own instance. */
   private calls?: WeakMap<ScopeLike, { call: InstanceNode; from: ScopeLike; file: string | undefined; seq: number }>;
   hasIndexedBindings = false;
-  hasFunctions = false;
+  hasFormulas = false;
   private entries = new WeakMap<object, ScopeAt>();
   private open: Pick<TracedStorey, "places" | "bindings"> = { places: new Map(), bindings: [] };
 
@@ -246,10 +246,11 @@ export class ScopeTrace {
       this.open.bindings.push(b);
     }
     b.values.push(value);
-    if (value.t === "fn") this.hasFunctions = true;
     if (expr) b.exprs.add(expr);
+    if (value.t === "fn") this.hasFormulas = true;
     if (!read?.size) return;
     const found = [...read.values()].filter((r) => r !== b);
+    if (stmt.kind === "let" && found.some((r) => r.stmt.kind === "for")) this.hasFormulas = true;
     const last = b.sources.at(-1);
     if (found.length !== last?.length || found.some((r, i) => r !== last[i])) b.sources.push(found);
   }

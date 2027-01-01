@@ -180,9 +180,12 @@ interface CallKey {
   statement: number;
   /** The path agrees only after a numeric argument or list entry was corrected. */
   corrected: boolean;
-  /** The text of the functions the calls read, 0 for none. Not part of the path: a rewritten `pos(i)`
-   *  can still place the same turns, unless turns came or went with it ({@link pairFurniture}). */
-  functions: number;
+  /** The loops around the calls, without the turns; 0 for none. */
+  loop: number;
+  /** The text of the functions, and of the `let`s made in a turn, that the calls read; 0 for none. Not
+   *  part of the path: a rewritten `pos(i)` can still place the same turns, unless turns came or went
+   *  with it ({@link pairFurniture}). */
+  formulas: number;
 }
 export type FurnitureCalls = ReadonlyMap<RFurniture, CallKey | null | "budget">;
 
@@ -333,13 +336,13 @@ function corrections(a: Map<number, LiteralSite[]>, b: Map<number, LiteralSite[]
 
 /** Read the actual variables behind a subscript, including those reached through
  * local aliases and component parameters. Compare the table and the selector,
- * leaving an independent offset out of the identity. The functions read on the way are
- * told apart from it: their text is a key of its own. */
+ * leaving an independent offset out of the identity. `formulas` is the text of what
+ * {@link CallKey.formulas} names. */
 interface Inputs {
   key: number;
-  functions: number;
+  formulas: number;
 }
-const NO_INPUTS: Inputs = { key: 0, functions: 0 };
+const NO_INPUTS: Inputs = { key: 0, formulas: 0 };
 
 function subscriptKeys(intern: (key: string) => number) {
   type Index = Extract<Expr, { t: "index" }>;
@@ -382,15 +385,15 @@ function subscriptKeys(intern: (key: string) => number) {
     if (x?.t !== "num" || y?.t !== "num") return undefined;
     return { t: "num", v: e.op === "+" ? x.v + y.v : e.op === "-" ? x.v - y.v : x.v * y.v };
   };
-  /** A table of numbers, or of rows of them, as text. */
-  const tableText = (v: Value): string | undefined => {
+  /** A table of numbers, or of rows of them at most four deep, as text. */
+  const tableText = (v: Value, depth = 4): string | undefined => {
     chargeSteps(1);
     if (v.t === "num") return String(v.v);
-    if (v.t !== "arr") return undefined;
+    if (v.t !== "arr" || depth === 0) return undefined;
     chargeSteps(v.v.length);
     const parts: string[] = [];
     for (const x of v.v) {
-      const part = tableText(x);
+      const part = tableText(x, depth - 1);
       if (part === undefined) return undefined;
       parts.push(part);
     }
@@ -399,10 +402,10 @@ function subscriptKeys(intern: (key: string) => number) {
   const known = new Map<object, Inputs | null>();
   const read = (trace: ScopeTrace, node: object, scope: ScopeAt["scope"], seq: number): Inputs | null => {
     const root = inspect(node);
-    if (!trace.hasIndexedBindings && !trace.hasFunctions && !root.indices.length) return NO_INPUTS;
+    if (!trace.hasIndexedBindings && !trace.hasFormulas && !root.indices.length) return NO_INPUTS;
     const inputs = trace.find(scope, root.names, seq, true);
     let key = 0;
-    let functions = 0;
+    let formulas = 0;
     const add = (indices: Index[], bindings: ReadonlyMap<string, Binding>) => {
       chargeSteps(indices.length);
       for (const { base, idx } of indices) {
@@ -424,6 +427,8 @@ function subscriptKeys(intern: (key: string) => number) {
     if (!add(root.indices, inputs)) return null;
     chargeSteps(inputs.size);
     const pending = new Set(inputs.values());
+    let turn = Number.POSITIVE_INFINITY;
+    const written: [Binding, Expr][] = [];
     for (const b of pending) {
       chargeSteps(b.sources.length + b.exprs.size);
       for (const sources of b.sources) {
@@ -431,7 +436,8 @@ function subscriptKeys(intern: (key: string) => number) {
         for (const source of sources) pending.add(source);
       }
       for (const e of b.exprs) {
-        if (e.t === "fnlit") functions = intern(`functions:${functions}:${site(e)}`);
+        if (b.stmt.kind === "for") turn = Math.min(turn, b.seq);
+        else if (e.t !== "num") written.push([b, e]);
         const { indices } = inspect(e);
         if (!indices.length) continue;
         if (b.values.length !== 1 || b.sources.length !== 1) return null;
@@ -440,7 +446,10 @@ function subscriptKeys(intern: (key: string) => number) {
         if (!add(indices, new Map(sources.map((r) => [r.name, r])))) return null;
       }
     }
-    return { key, functions };
+    chargeSteps(written.length);
+    for (const [b, e] of written)
+      if (e.t === "fnlit" || b.seq > turn) formulas = intern(`formulas:${formulas}:${site(e)}`);
+    return { key, formulas };
   };
   const inputs = (trace: ScopeTrace, at: ScopeAt | { call: object; from: ScopeAt["scope"]; seq: number }) => {
     let key = known.get(at);
@@ -481,7 +490,7 @@ function sameProgram(a: Draft, b: Draft, before: BindingSide, after: BindingSide
   const [xs, ys] = [pieces(a, before), pieces(b, after)];
   if (!xs || !ys || xs.size !== ys.size || [...xs.keys()].some((k) => !ys.has(k))) return false;
   const numbered = (m: Map<string, RFurniture>, order: string[]) =>
-    new Map(order.map((k, path) => [m.get(k)!, { path, statement: 0, corrected: false, functions: 0 }]));
+    new Map(order.map((k, path) => [m.get(k)!, { path, statement: 0, corrected: false, loop: 0, formulas: 0 }]));
   const order = [...xs.keys()];
   a.calls = numbered(xs, order);
   b.calls = numbered(ys, order);
@@ -520,7 +529,8 @@ export function furnitureCalls(a: Draft, b: Draft, before: BindingSide, after: B
           let bare = false;
           let corrected = false;
           let known = true;
-          let functions = 0;
+          let loop = 0;
+          let formulas = 0;
           for (const frame of trace.expansion(at)) {
             if ("call" in frame) {
               bare = true;
@@ -533,9 +543,12 @@ export function furnitureCalls(a: Draft, b: Draft, before: BindingSide, after: B
               const reads = inputs(trace, frame);
               if (context == null || reads === null) known = false;
               path = intern(JSON.stringify([path, context, key, file, reads?.key]));
-              if (reads?.functions) functions = intern(`functions:${functions}:${reads.functions}`);
+              if (loop) loop = intern(`loop:${loop}:${context}:${key}`);
+              if (reads?.formulas) formulas = intern(`formulas:${formulas}:${reads.formulas}`);
             } else {
               const { name, item, ref, list } = frame;
+              chargeSteps(1 + name.length);
+              loop = intern(JSON.stringify(["loop", loop || path, name]));
               if (ref !== undefined) {
                 chargeSteps(1 + name.length + ref.length);
                 path = intern(JSON.stringify([path, name, "ref", ref]));
@@ -559,7 +572,7 @@ export function furnitureCalls(a: Draft, b: Draft, before: BindingSide, after: B
           const reads = inputs(trace, at);
           path = intern(JSON.stringify([level, path, f._file, context, reads?.key]));
           const whole = known && context != null && reads !== null;
-          out.set(f, whole ? { path, statement: site(at.node), corrected, functions } : null);
+          out.set(f, whole ? { path, statement: site(at.node), corrected, loop, formulas } : null);
         }
       }
       return out;
@@ -808,7 +821,6 @@ export function pairFurniture(A: FurnitureSide, B: FurnitureSide, cached?: LoopS
       for (let i = 0; i < Math.min(as.length, bs.length); i++) pair(as[i]!, bs[i]!);
     }
   };
-  const bump = (m: Map<string, number>, k: string, n: number) => m.set(k, (m.get(k) ?? 0) + n);
   const compatible = (a: RFurniture, b: RFurniture) => !(a.label && b.label && a.label !== b.label);
   const uncertain = new Set<RFurniture>();
   for (const group of groups.values()) {
@@ -836,19 +848,21 @@ export function pairFurniture(A: FurnitureSide, B: FurnitureSide, cached?: LoopS
         const key = paths.get(f)!;
         return `${key.path}:${key.statement}`;
       });
-      // A function was rewritten and the turns that call one are not the turns there were: which
-      // of them was the first is no longer known, as with an entry of a changed list.
-      const turns = new Map<string, number>();
-      for (const [fs, n] of [
-        [calls.a, 1],
-        [calls.b, -1],
-      ] as const)
+      // A loop has other turns than it had, and what places a turn was rewritten: which of them was the
+      // first is no longer known, as with an entry of a changed list.
+      const turns = new Map<number, Set<number>>();
+      for (const fs of [calls.a, calls.b])
         for (const f of fs) {
-          const { path, statement, functions } = paths.get(f)!;
-          if (functions) bump(turns, `${path}:${statement}`, n);
+          const { path, loop } = paths.get(f)!;
+          const own = turns.get(path) ?? new Set();
+          turns.set(path, own.add(fs === calls.a ? loop : -loop));
         }
-      const shifted = [...turns.values()].some((n) => n !== 0);
-      const lost = (a: RFurniture, b: RFurniture) => shifted && paths.get(a)!.functions !== paths.get(b)!.functions;
+      const shifted = new Set<number>();
+      for (const own of turns.values()) for (const loop of own) if (!own.has(-loop)) shifted.add(Math.abs(loop));
+      const lost = (a: RFurniture, b: RFurniture) => {
+        const [x, y] = [paths.get(a)!, paths.get(b)!];
+        return x.formulas !== y.formulas && shifted.has(x.loop);
+      };
       for (const [a, b] of matches)
         if (!paths.get(b)!.corrected && !lost(a, b) && (!a._idAuthored || !b._idAuthored)) pair(a, b);
 

@@ -151,6 +151,25 @@ suite("RM9.897: a rewritten position function", () => {
     expect(beds(via(2, "i * 3000"), via(1, "i * 3000 + 200"))).toEqual([...undecided(1), unsure(2, "removed")]);
     expect(beds(via(1, "i * 3000 + 200"), via(2, "i * 3000"))).toEqual([...undecided(1), unsure(2)]);
   });
+  it("reads a `let` made in the turn as it reads the function", () => {
+    const local = (n: number, body: string) => plan(`for i in 0..${n} { let p = ${body}\nlet q = p\nwing(q) }`);
+    expect(beds(local(2, "i * 3000"), local(1, "(i + 1) * 3000 + 200"))).toEqual([
+      ...undecided(1),
+      unsure(2, "removed"),
+    ]);
+    expect(beds(local(1, "(i + 1) * 3000 + 200"), local(2, "i * 3000"))).toEqual([...undecided(1), unsure(2)]);
+    expect(beds(local(2, "i * 3000"), local(2, "i * 3000 + 200"))).toEqual(moved(200, 1, 2)("right"));
+  });
+  it("still follows a call written outside the loop, and a name changed outside it", () => {
+    const beside = (n: number, body: string) =>
+      plan(`let pos(i) = ${body}\nwing(pos(9))\nfor i in 0..${n} { wing(i * 3000) }`);
+    expect(beds(beside(3, "i * 3000"), beside(2, "i * 3000 + 200"))).toEqual([
+      ...moved(200, 1)("right"),
+      "bed_4 removed",
+    ]);
+    const shift = (n: number, w: string) => plan(`let A = 100\nlet W = ${w}\nfor i in 0..${n} { wing(i * 3000 + W) }`);
+    expect(beds(shift(2, "A + 200"), shift(1, "A + 400"))).toEqual([...moved(200, 1)("right"), "bed_2 removed"]);
+  });
   it("keeps the turn when the function stayed as it was", () => {
     expect(beds(row(3, "i * 3000"), row(2, "i * 3000"))).toEqual(["bed_3 removed"]);
     expect(beds(row(2, "i * 3000"), row(3, "i * 3000"))).toEqual(["bed_3 added"]);
@@ -289,6 +308,11 @@ suite("RM9.712: a room whose walls changed and whose outline did not", () => {
     expect(diffReport(two(300), two(200)).other_storeys).toMatchObject([{ level: 2, net_areas: [{ id: "u" }] }]);
     expect(r.summary).toContain("Net area changed on level 2, outline the same (1):");
     expect(diffReport(two(300), two(200)).summary).toContain("  Net area changed, outline the same (1):");
+  });
+  it("leaves a room that moved within the 10 mm tolerance to its own row", () => {
+    const r = impact(step(3000).replace("size 5000x3000", "size 5000x3008"), step(3000));
+    expect(r.changed.map((c) => c.id)).toEqual(["b"]);
+    expect(r).not.toHaveProperty("net_areas");
   });
   it("has no entry for a room with its own row, or one that only looks affected", () => {
     const moved = (x: number, t: number) =>
