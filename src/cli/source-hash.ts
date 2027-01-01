@@ -40,9 +40,11 @@ import {
   type Args,
   type CliIo,
   EXIT,
+  decodeInput,
   emitDiagnosticsHuman,
   emitJson,
   ioError,
+  readInputBytes,
   usageError,
   usageErrorFor,
 } from "./io.js";
@@ -202,17 +204,14 @@ export function readGuarded(
   }
   let bytes: Buffer;
   try {
-    bytes = input === "-" ? io.readStdin() : readFileSync(resolvePath(input));
+    bytes = readInputBytes(io, input);
   } catch {
     return { code: ioError(io, `cannot read ${input}`, args.json) };
   }
   const hash = sha256Hex(bytes);
   if (expected !== undefined && expected !== hash)
     return { code: staleSource(io, args, input, expected, hash, hash, "read", more) };
-  const source = bytes.toString("utf8");
-  // A decoder substitution always produces U+FFFD, but an author can also write U+FFFD.
-  // Only that case needs a round trip. Buffer keeps a leading BOM in the text.
-  const lossless = !source.includes("\uFFFD") || bytes.equals(Buffer.from(source));
+  const { source, lossless } = decodeInput(bytes);
   if (!lossless && needsUtf8(command, args, input)) {
     const details = command === "transform" ? { scale: args.factor } : undefined;
     return { code: invalidText(io, args, input, hash, details) };
