@@ -81,7 +81,15 @@ import {
 } from "./expr.js";
 import { fixesFrom, spellingFix } from "./fix-producers.js";
 import type { Theme } from "./theme.js";
-import { isNumericThemeKey, resolveThemeKey, resolveStyleKey, THEMES } from "./theme.js";
+import {
+  DEFAULT_THEME,
+  isNumericThemeKey,
+  resolveThemeKey,
+  resolveStyleKey,
+  STYLE_KEYS,
+  THEME_ALIASES,
+  THEMES,
+} from "./theme.js";
 import { fmt3, MAX_ANGLE_DEG, MODEL_RANGE_MM, outOfRangeDiagnostic, plainDigits } from "./num-format.js";
 import { isDisallowedConfigValue } from "./sanitize.js";
 import { fnv1a } from "./hash.js";
@@ -367,6 +375,12 @@ export function blockBodySpan(body: Statement[]): Span | undefined {
 /** How a zone's colour is written, quoted by both refusals of one. */
 const ZONE_COLOUR = /^#[0-9a-f]{6}$/i;
 const ZONE_FILL_HINT = 'write it quoted, with six hex digits: `fill "#b9d9fa"`';
+
+/** The hint naming the key of `keys` that a misspelt `word` of a `theme` or `style` block is nearest to (RM9.793). */
+const nearKey = (word: string, keys: object): string[] | undefined => {
+  const near = spelling(word, Object.keys(keys).sort());
+  return near ? [`did you mean \`${near.word}\`?`] : undefined;
+};
 
 // Native private names let the browser build shorten the parser's internal vocabulary.
 // Element parsers still see the same public ParseCtx.
@@ -2330,6 +2344,7 @@ class Parser {
             message: `Unknown theme key "${keyTok.value}"`,
             code: "W_UNKNOWN_THEME_KEY",
             span: tokenSpan(keyTok),
+            hints: nearKey(keyTok.value, { ...THEME_ALIASES, ...DEFAULT_THEME }),
           });
           if (this.#isType("string") || this.#isType("number")) this.#next();
           else this.#fail(`Expected a value for theme key "${keyTok.value}"`, undefined, { expected: KEY_VALUE });
@@ -2386,6 +2401,7 @@ class Parser {
           message: `Unknown style key "${keyTok.value}" for "${kind}"`,
           code: "W_UNKNOWN_STYLE_KEY",
           span: tokenSpan(keyTok),
+          hints: nearKey(STYLE_KEYS[kind] ? keyTok.value : kind, STYLE_KEYS[kind] ?? STYLE_KEYS),
         });
         if (this.#isType("string") || this.#isType("number")) this.#next();
         else this.#fail(`Expected a value for style key "${keyTok.value}"`, undefined, { expected: KEY_VALUE });

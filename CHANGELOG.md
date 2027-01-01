@@ -212,6 +212,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `W_SEAT_DRAWN_TWICE` suggests a `table` in place of a `bar_counter`, not a `counter`, which
   needs a wall and clear floor in front. `E_LEVEL_MIX` lists `datum level` among the settings
   that stay beside the levels.
+- An error about a name that is not in the plan now gives the nearest one that
+  is: a wall, room, stair or other element named by an opening, furniture, a
+  curve dimension, a roof, `walls from rooms`, `facing` or a stair landing, and
+  the room in a door's `swing into`. When one name alone is nearest,
+  `arch fix --unsafe` can write it. Names equally near are all listed (at most
+  three), in name order. A dotted name is looked up in its own instance only.
+  Nothing is suggested when no name is near. The opening a distance is measured
+  from, `keep stacked`, `arch lock` and the room refactorings give the hint too.
+  An unknown `theme` or `style` key names one nearest key. No plan compiles
+  differently. (RM9.793)
 
 ### Added
 

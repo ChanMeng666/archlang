@@ -32,6 +32,7 @@
 
 import { an } from "./article.js";
 import { chargeSteps, withStepMeter } from "./expr.js";
+import { near as suggestions } from "./opening-measure.js";
 import { keyOf, reservePluginValue, sameFingerprint } from "./id-deltas.js";
 import { asideDetail, geometryChange, pieceDetail } from "./impact-geometry.js";
 import type { ResolvedElement, RRoom } from "./ir.js";
@@ -206,6 +207,8 @@ function compareLocks(
   rule?: RuleOf,
 ): ImpactLock {
   const locked = [...new Set(ids)];
+  /** Both sides' elements, for a did-you-mean: made once, and only for a name neither side has. */
+  let names: Map<string, ResolvedLockElement> | undefined;
   const out: ImpactLock = {
     ok: false,
     checked: before !== null && after !== null,
@@ -222,6 +225,8 @@ function compareLocks(
     const spans = { ...(a?.span ? { before: a.span } : {}), ...(b?.span ? { after: b.span } : {}) };
     if (!a && !b) {
       const upper = before.upper.has(id) || after.upper.has(id);
+      if (!upper) names ??= new Map([...before.elements, ...after.elements]);
+      const near = names && !upper ? suggestions()?.hint(id, names, ([k, e]) => [e.written && k]) : undefined;
       out.refused.push({
         code: "E_LOCK_UNNAMED",
         id,
@@ -230,7 +235,7 @@ function compareLocks(
           : `The lock "${id}" names no element in either version of the plan.`,
         hint: upper
           ? "Lock elements of the lowest storey."
-          : `A lock names an element by the id= written on it: write id=${id} on the element you mean, or lock an id the plan writes.`,
+          : `${near ? `${near} ` : ""}A lock names an element by the id= written on it: write id=${id} on the element you mean, or lock an id the plan writes.`,
       });
       continue;
     }

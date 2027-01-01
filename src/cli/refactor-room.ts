@@ -28,6 +28,7 @@ import {
   type RefactorRefusal,
   refuse,
 } from "../refactor.js";
+import { near as suggestions } from "../opening-measure.js";
 import { resolvePlan } from "../resolve-full.js";
 import { unifiedDiff } from "../unified-diff.js";
 
@@ -53,7 +54,12 @@ function placement(source: string, name: string, opts: AnalyzeOptions): Refactor
   if (facts.omitted) return refuse("too-large", "the placement facts are incomplete (step budget)");
   chargeSteps(facts.elements.length + (facts.hints?.length ?? 0));
   const row = facts.elements.find((e) => e.kind === "room" && e.id === name);
-  if (!row) return refuse("unknown-name", "no room has that id in the resolved plan");
+  if (!row) {
+    const near = suggestions()?.hint(name, facts.elements, (e) =>
+      e.kind === "room" && !e.instance && !/^room_\d+_*$/.test(e.id) ? [e.id] : [],
+    );
+    return refuse("unknown-name", `no room has that id in the resolved plan${near ? ` (${near})` : ""}`);
+  }
   if (row.instance || row.component || row.file || row.loops)
     return refuse("not-top-level", "a room in a component, placed instance, import or loop cannot be rewritten");
   if (row.how !== "literal") return refuse("unsupported-shape", "the room needs two literal coordinates in at (x,y)");
