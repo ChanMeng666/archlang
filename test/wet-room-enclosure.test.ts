@@ -1,7 +1,7 @@
 /** Wet-room enclosure at straight and curved faces, joined corners and free ends. */
 
 import { describe as suite, expect, it } from "vitest";
-import { compile, describe, lint } from "../src/index.js";
+import { compile, describe, lint, makeVirtualWorld } from "../src/index.js";
 import { edgeWallCover } from "../src/analyze/edge-cover.js";
 import { arcFromChord } from "../src/geometry/arc.js";
 import { mergedLength } from "../src/geometry/rect.js";
@@ -73,7 +73,7 @@ suite("wet-room enclosure at a chord or a wall face", () => {
   wall partition thickness 100 { (4000,3000) (4000,6000) (0,3000) (0,0) }
   room polygon (0,0) (4000,3000) (4000,6000) (0,3000) uses wc`);
     expect(gaps(src)).toEqual([]);
-    expect(gaps(src.replace("600 {", "598 {"))).toEqual(["~5000 mm"]);
+    expect(gaps(src.replace("600 {", "598 {"))).toEqual(["~4938 mm"]);
   });
 
   it("keeps a real gap across a redundant first vertex, but measures different sides separately", () => {
@@ -221,5 +221,135 @@ suite("a straight room edge crossing an arc wall", () => {
     expect(covered(2000, false)).toBeCloseTo(Math.sqrt(2150 ** 2 - 2000 ** 2), 8);
     expect(covered(2000, true)).toBeCloseTo(Math.sqrt(2150 ** 2 - 2000 ** 2), 8);
     expect(covered(-1, true)).toBeCloseTo(2 * (Math.sqrt(2150 ** 2 - 1) - Math.sqrt(1850 ** 2 - 1)), 8);
+  });
+});
+
+suite("straight wet-room edges through crossing walls", () => {
+  const room = "room at (0,0) size 4000x3000 uses bath";
+  const sides = "wall partition thickness 100 { (0,0) (0,3000) (4000,3000) (4000,0) }";
+  const short = "wall id=top partition thickness 100 { (0,0) (3000,0) }";
+  const cross = "wall partition thickness 400 { (3800,-600) (3800,600) }";
+  const bath = (walls: string, shape = room) => plan([sides, short, walls, shape].join("\n  "));
+
+  it("clips both faces and both ends, leaving the uncovered parts on either side", () => {
+    expect(gaps(bath(cross))).toEqual(["~600 mm"]);
+    expect(gaps(bath(cross.replace("-600", "1")))).toEqual(["~1000 mm"]);
+    expect(gaps(bath(cross.replace("-600", "0")))).toEqual(["~1000 mm"]);
+    expect(gaps(bath(cross.replace("400 {", "400 status demolish {")))).toEqual(["~1000 mm"]);
+    // A 3:4:5 diagonal spans 300 mm at y = 0. Ending on the line halves that span.
+    const diagonal = "wall partition thickness 240 { (3200,-400) (3800,400) }";
+    expect(gaps(bath(diagonal))).toEqual(["~700 mm"]);
+    expect(gaps(bath(diagonal.replace("3800,400", "3500,0")))).toEqual(["~850 mm"]);
+    const arc = "wall partition thickness 300 { (3000,-500) arc (3000,500) radius 500 cw }";
+    expect(gaps(bath(arc))).toEqual(["~700 mm"]);
+    expect(gaps(bath(arc + "\n" + cross))).toEqual(["~350 mm"]);
+  });
+
+  it("counts a demolished partition as a way through without giving it a crossing body", () => {
+    const src = plan(`room id=a polygon (0,3000) (4000,0) (4000,6000) (0,6000) uses bath
+      room id=b at (4000,0) size 3000x6000
+      wall id=p partition thickness 400 status demolish { (4000,0) (4000,6000) }
+      wall partition thickness 100 { (0,3000) (0,6000) (7000,6000) (7000,0) (4000,0) }`);
+    expect(describe(src).access.edges).toMatchObject([{ doorId: "p", between: ["a", "b"] }]);
+    expect(gaps(src)).toEqual(["~5000 mm"]);
+    // The standing wall covers the last 200 mm in x on the sloping side.
+    expect(gaps(src.replace(" status demolish", ""))).toEqual(["~4750 mm"]);
+  });
+
+  it.each(["original", "rotate 90", "mirror x"])("counts a demolished arc along the bath edge (%s)", (transform) => {
+    const body = `wall exterior thickness 200 { (0,0) (7000,0) (7000,3000) (0,3000) close }
+      wall partition thickness 300 status demolish { (4000,0) arc (4000,3000) radius 20000 cw }
+      room at (0,0) size 4000x3000 uses bath
+      room at (4000,0) size 3000x3000 uses hall`;
+    const src = transform === "original" ? plan(body) : placed(body, transform);
+    expect(gaps(src)).toEqual([]);
+  });
+
+  it("clips each part of an open arc where its tangent turns past 45 degrees", () => {
+    const a = { x: -600, y: 0 };
+    const b = { x: 600, y: 0 };
+    const arc = arcFromChord(a, b, 600, "cw", false)!;
+    // At y=-400 the inner face is at x=±300 and the tangents reach 45 degrees at x=±400.
+    const run = { a, b, arc, thickness: 200, openRun: true } as const;
+    expect(edgeWallCover({ x: -600, y: -400 }, { x: 600, y: -400 }, [run], 200)).toEqual([
+      [200, 300],
+      [900, 1000],
+    ]);
+  });
+
+  it("keeps a demolished arc open between rooms without shortening the gap on the straight edge", () => {
+    const src = plan(`wall id=p partition thickness 400 status demolish { (3000,0) arc (3000,4000) radius 6500 cw }
+      wall partition thickness 100 { (3500,0) (8000,0) (8000,4000) (3000,4000) }
+      room id=a polygon (0,0) (3000,0) arc (3000,4000) radius 6500 cw (0,4000) uses hall
+      room id=b polygon (3000,0) (8000,0) (8000,4000) (3000,4000) arc (3000,0) radius 6500 ccw uses bath`);
+    expect(describe(src).access.edges).toMatchObject([{ doorId: "p", between: ["a", "b"] }]);
+    // Only a standing arc covers about 210 mm of the gap from x=3000 to x=3500.
+    const standing = src.replace(" status demolish", "");
+    expect(gaps(standing)).toEqual([]);
+    expect(gaps(standing.replace("(3500,0)", "(3600,0)"))).toEqual(["~390 mm"]);
+    expect(gaps(src)).toEqual(["~500 mm"]);
+  });
+
+  it("measures the real gap between two crossings before applying the warning threshold", () => {
+    const pair = `wall partition thickness 300 { (3150,-500) (3150,500) }\n${cross}`;
+    const src = bath(pair);
+    expect(gaps(src)).toEqual([]);
+    expect(
+      lint(src, { ruleset: { maxUnenclosedMm: 299 } }).find((d) => d.code === "W_ROOM_NOT_ENCLOSED")?.message,
+    ).toContain("~300 mm");
+    expect(gaps(bath(pair.replaceAll("3150", "3149")))).toEqual(["~301 mm"]);
+    expect(gaps(bath(pair.replaceAll("3150", "3151")))).toEqual([]);
+  });
+
+  it("uses the same crossing on a subdivided polygon and a straight side of an arc ring", () => {
+    const polygon = "room polygon (3300,0) (4000,0) (4000,3000) (0,3000) (0,0) uses wc";
+    const curved = polygon.replace("(0,3000)", "arc (0,3000) radius 2000 cw");
+    const wall = "wall partition thickness 100 { (4000,3000) arc (0,3000) radius 2000 cw }";
+    expect(gaps(bath(cross, polygon))).toEqual(["~600 mm"]);
+    expect(gaps(bath(cross + "\n" + wall, curved))).toEqual(["~600 mm"]);
+  });
+
+  it("keeps crossings local to each storey and instance of an imported bath", () => {
+    const world = makeVirtualWorld({
+      "bath.arch": plan(`component Bath() {
+        ${sides}
+        ${short.replace("3000,0", "3500,0")}
+        room at (0,0) size 4000x3000 label "浴室" uses bath
+      }`),
+    });
+    const src = plan(`import "bath.arch": Bath
+      level 0 {
+        place Bath() as lower at (0,0)
+        ${cross}
+      }
+      level 1 {
+        place Bath() as upper at (0,0)
+        place Bath() as second at (10000,0)
+        ${cross.replaceAll("3800", "13800")}
+      }`);
+    expect(compile(src, { world }).errors).toEqual([]);
+    expect(lint(src, { world }).filter((d) => d.code === "W_ROOM_NOT_ENCLOSED")).toMatchObject([
+      { level: 1, message: expect.stringContaining("~500 mm") },
+    ]);
+  });
+
+  it.each(transforms)("keeps the door and clears the warning by extending the partition under %s", (transform) => {
+    for (const backwards of [false, true]) {
+      const run = (p: string) => (backwards ? p.split(" ").reverse().join(" ") : p);
+      const src = placed(
+        `${sides}
+         wall id=top partition thickness 100 { ${run("(0,0) (3000,0)")} }
+         door on top at 50% width 800
+         wall partition thickness 400 { ${run("(3800,-600) (3800,600)")} }
+         ${room}`,
+        transform,
+      );
+      expect(gaps(src)).toEqual(["~600 mm"]);
+      const warning = lint(src).find((d) => d.code === "W_ROOM_NOT_ENCLOSED");
+      expect(warning?.hints).toContain(
+        "Extend the partition so the room is walled on all sides — a door or window in the wall is fine.",
+      );
+      for (const end of [3600, 3800]) expect(gaps(src.replace("(3000,0)", `(${end},0)`))).toEqual([]);
+    }
   });
 });

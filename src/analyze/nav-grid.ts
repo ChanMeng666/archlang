@@ -1759,23 +1759,24 @@ export function toExtentFrame(
   const at = <T extends { at: Point }>(e: T): T => ({ ...e, at: p(e.at) });
   const run = (v: RVertical): RVertical =>
     isBlockStair(v) ? { ...at(v), flights: v.flights.map(at), landings: v.landings.map(at) } : at(v);
+  const floor = <R extends Pick<RRoom, "at" | "poly" | "circle" | "edges">>(r: R): R => ({
+    ...at(r),
+    ...(r.poly ? { poly: r.poly.map(p) } : {}),
+    ...(r.circle ? { circle: { ...r.circle, c: p(r.circle.c) } } : {}),
+    // An arc-edged ring's exact edges move with its tessellation (card ARC2), as a wall's arcs do.
+    ...(r.edges
+      ? {
+          edges: r.edges.map(
+            (e): Edge =>
+              e.t === "line"
+                ? { t: "line", a: p(e.a), b: p(e.b) }
+                : { t: "arc", arc: { ...e.arc, center: p(e.arc.center), a: p(e.arc.a), b: p(e.arc.b) } },
+          ),
+        }
+      : {}),
+  });
   return {
-    rooms: plan.rooms.map((r) => ({
-      ...at(r),
-      ...(r.poly ? { poly: r.poly.map(p) } : {}),
-      ...(r.circle ? { circle: { ...r.circle, c: p(r.circle.c) } } : {}),
-      // An arc-edged ring's exact edges move with its tessellation (card ARC2), as a wall's arcs do.
-      ...(r.edges
-        ? {
-            edges: r.edges.map(
-              (e): Edge =>
-                e.t === "line"
-                  ? { t: "line", a: p(e.a), b: p(e.b) }
-                  : { t: "arc", arc: { ...e.arc, center: p(e.arc.center), a: p(e.arc.a), b: p(e.arc.b) } },
-            ),
-          }
-        : {}),
-    })),
+    rooms: plan.rooms.map((r) => ({ ...floor(r), ...(r._contact ? { _contact: floor(r._contact) } : {}) })),
     walls: plan.walls.map((w) => ({
       ...w,
       points: movedPoints(w.points, p),

@@ -1,12 +1,14 @@
-"""Second reader for two-storey.arch: the same facts as door-change.ts takes, read by ezdxf."""
+"""Second reader for door-change.ts and, with --move, for door-move.ts: the same facts, read by ezdxf."""
 import io
 import json
+import math
 from pathlib import Path
 import re
 import sys
 from tempfile import TemporaryDirectory
 
 import ezdxf
+from ezdxf.math import Matrix44, Vec2, Vec3, bulge_to_arc
 
 QUARTER = {0: (1, 0), 90: (0, 1), 180: (-1, 0), 270: (0, -1)}
 
@@ -174,6 +176,148 @@ def answer(data):
         return {"error": f"{type(e).__name__}: {e}"}
 
 
+# ---- door-move.ts: every line and arc of model space, in the file's own numbers ----
+
+MAX_DRAWN = 100_000
+MAX_DEPTH = 8
+NOT_GEOMETRY = {"HATCH", "TEXT", "MTEXT", "DIMENSION", "ATTDEF", "ATTRIB", "SEQEND", "POINT"}
+
+
+def family(layers, blocks):
+    def on(stem):
+        return any(name == stem or name.startswith(stem + "-") for name in layers)
+
+    if on("A-DOOR") or any(b.startswith("DOOR-") for b in blocks):
+        return "door"
+    if on("A-GLAZ") or any(b.startswith("WINDOW-") for b in blocks):
+        return "window"
+    return "wall" if on("A-WALL") else None
+
+
+def drawn(doc, data):
+    """What door-move.ts draw() takes, with the placing of blocks left to ezdxf's own matrices."""
+    out = {
+        "insunits": doc.header.get("$INSUNITS"),
+        "strokes": [], "arcs": [], "runs": [], "dimensions": [], "problems": [],
+    }
+    if not data.replace("\r\n", "\n").rstrip().endswith("\nEOF"):
+        out["problems"].append("the file does not end with EOF: it is cut short")
+    count = 0
+
+    def walk(entities, matrix, layers, names):
+        nonlocal count
+        for e in entities:
+            count += 1
+            if count > MAX_DRAWN:
+                return
+            kind = e.dxftype()
+            handle = e.dxf.handle
+            layer = e.dxf.get("layer", "0").upper()
+            # What a block holds on layer 0 is drawn on the layer of its insert.
+            own = [*layers, layers[-1] if layer == "0" and layers else layer]
+            where = {"type": kind, "handle": handle, "layers": own, "blocks": names}
+
+            def put(p):
+                q = matrix.transform((p[0], p[1], 0))
+                return [q.x, q.y]
+
+            def unread(why):
+                out["problems"].append(f"{kind} {handle} on {own[-1]}: {why}")
+
+            def even():
+                x = matrix.transform_direction((1, 0, 0))
+                y = matrix.transform_direction((0, 1, 0))
+                size = x.magnitude
+                return abs(size - y.magnitude) <= 1e-9 * size and abs(x.dot(y)) <= 1e-9 * size * y.magnitude
+
+            stretched = "its block is stretched, so it is no longer an arc"
+            size = matrix.transform_direction((1, 0, 0)).magnitude
+
+            behind = e.dxf.is_supported("extrusion") and e.dxf.get("extrusion", (0, 0, 1))[2] < 0
+            if kind == "INSERT":
+                name = e.dxf.name.upper()
+                block = doc.blocks.get(e.dxf.name)
+                why = (
+                    "its block is not in the file" if block is None
+                    else "it is drawn from behind" if behind
+                    else "it is an array" if max(e.dxf.get("row_count", 1), e.dxf.get("column_count", 1)) > 1
+                    else "its blocks are nested too deep" if len(names) >= MAX_DEPTH
+                    else None
+                )
+                if why is None:
+                    walk(block, e.matrix44() * matrix, own, [*names, name])
+                else:
+                    out["problems"].append(f"INSERT {handle} of {name}: {why}")
+            elif kind == "LINE":
+                out["strokes"].append({**where, "ends": [put(e.dxf.start), put(e.dxf.end)]})
+            elif kind == "ARC":
+                if behind:
+                    unread("it is drawn from behind")
+                elif not even():
+                    unread(stretched)
+                else:
+                    middle = e.dxf.start_angle + ((e.dxf.end_angle - e.dxf.start_angle) % 360 or 360) / 2
+                    start, mid, end = e.vertices([e.dxf.start_angle, middle, e.dxf.end_angle])
+                    out["arcs"].append({
+                        **where, "centre": put(e.dxf.center), "radius": e.dxf.radius * size,
+                        "ends": [put(start), put(end)], "middle": put(mid),
+                    })
+            elif kind == "LWPOLYLINE":
+                if behind:
+                    unread("it is drawn from behind")
+                    continue
+                points = [(Vec2(x, y), b) for x, y, b in e.get_points("xyb")]
+                if e.closed and len(points) > 1:
+                    points.append((points[0][0], 0))
+                run = []
+                for i, (p, bulge) in enumerate(points):
+                    run.append(put(p))
+                    q = points[i + 1][0] if i + 1 < len(points) else None
+                    if bulge == 0 or q is None or (p.x, p.y) == (q.x, q.y):
+                        continue
+                    if len(run) > 1:
+                        out["runs"].append({**where, "points": run})
+                    run = []
+                    if not even():
+                        unread(stretched)
+                        break
+                    centre, start, end, radius = bulge_to_arc(p, q, bulge)
+                    half = start + ((end - start) % math.tau) / 2
+                    out["arcs"].append({
+                        **where, "centre": put(centre), "radius": radius * size, "ends": [put(p), put(q)],
+                        "middle": put(centre + Vec2.from_angle(half, radius)),
+                    })
+                if len(run) > 1:
+                    out["runs"].append({**where, "points": run})
+            elif kind == "DIMENSION":
+                if names or e.dimtype > 1:
+                    continue
+                block = e.get_geometry_block()
+                shown = next(iter(block.query("TEXT")), None) if block is not None else None
+                written = e.dxf.get("text", "")
+                printed = written if written not in ("", "<>") else shown.dxf.text if shown is not None else ""
+                d = e.dxf.defpoint3 - e.dxf.defpoint2
+                axis = Vec3.from_deg_angle(e.dxf.get("angle", 0))
+                span = d.magnitude if e.dimtype == 1 else abs(d.dot(axis))
+                if printed:
+                    out["dimensions"].append({"handle": handle, "printed": printed, "span": span})
+            elif family(own, names) if kind == "CIRCLE" else kind not in NOT_GEOMETRY:
+                unread("this kind of entity is not read")
+
+    walk(doc.modelspace(), Matrix44(), [], [])
+    if count > MAX_DRAWN:
+        out["problems"].append(f"the file draws more than {MAX_DRAWN} entities")
+    return out
+
+
+def move_answer(data):
+    try:
+        return {"drawn": drawn(read(data), data)}
+    except Exception as e:  # noqa: BLE001 - a damaged file is an answer, as in answer()
+        return {"error": f"{type(e).__name__}: {e}"}
+
+
 if __name__ == "__main__":
-    probes = {key: answer(data) for key, data in json.load(sys.stdin).items()}
+    take = move_answer if "--move" in sys.argv[1:] else answer
+    probes = {key: take(data) for key, data in json.load(sys.stdin).items()}
     print(json.dumps({"version": ezdxf.__version__, "probes": probes}))
