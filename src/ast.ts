@@ -483,7 +483,12 @@ export type AttachFrom = { word: "start" | "end" } | { datum: string; span: Span
  */
 export type AttachPos =
   | { kind: "percent" | "mm" | "center"; value?: Expr }
-  | { kind: "from"; value: Expr; from: AttachFrom; jamb?: { face: boolean; gapSpan: Span; span: Span } }
+  | {
+      kind: "from";
+      value: Expr;
+      from: AttachFrom;
+      jamb?: { face: boolean; opening?: string; gapSpan: Span; span: Span };
+    }
   | { kind: "axis"; label: string; span: Span }
   | { kind: "corner"; edge: string; span: Span }
   | { kind: "default" };
