@@ -1546,7 +1546,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/space-not-enclosed/bath-open-side.arch",
-    "0693ce13bcf6351af45f13bfd1c25310e23ac66aa6f091cc14d0f46f880a1e47",
+    "76ffb71a1c6ec46b0b6de83c7c33e37611b80c4f4782d25f10d007e4d0f4fc5f",
     191,
   ],
   [

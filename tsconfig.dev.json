@@ -18,6 +18,7 @@
     // source, so this check needs no build.
     "paths": {
       "archlang/share": ["./src/share.ts"],
+      "archlang/text-cuts": ["./src/text-cuts.ts"],
       "archlang/error-catalog": ["./src/error-catalog.ts"]
     }
   },

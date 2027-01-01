@@ -19,7 +19,7 @@
 import type { NavStats } from "./analyze/nav-grid.js";
 import { noteAnalysisSteps } from "./analysis-steps.js";
 import { checkExpectations, expectUnfulfilled, type RoomNames } from "./lint/rules/expectations.js";
-import { resolvePlan } from "./resolve-full.js";
+import { resolutionAsWritten, resolvePlan } from "./resolve-full.js";
 import { protectFixes } from "./publish-fixes.js";
 import { roomUses } from "./analyze/room-uses.js";
 import { createRegistry, type Runtime } from "./registry.js";
@@ -238,7 +238,9 @@ function lintRun(
   // ruleset before the plan is resolved, so no rule ever reads one (`E_RULESET_VALUE`).
   const bad = [...unknown, ...validateSkip(opts.skip, Object.keys(LINT_CODE_LAYERS)), ...validateRuleset(rules)];
   if (bad.length > 0) return { diagnostics: bad, coverage: null, layers: LINT_CODE_LAYERS };
-  const { ir, levels, plan, diagnostics } = resolved ?? resolvePlan(source, opts);
+  const { ir, levels, plan, diagnostics } = resolved
+    ? resolutionAsWritten(source, resolved, opts)
+    : resolvePlan(source, opts);
   if (!ir) return { diagnostics: [], coverage: null, layers: LINT_CODE_LAYERS };
   // A compile with plugins draws with their registry; so does a drafting rule (AF27).
   const runtime = opts.plugins?.length ? { registry: createRegistry(opts.plugins) } : undefined;

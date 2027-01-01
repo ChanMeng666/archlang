@@ -158,6 +158,8 @@ describe("npm tarball (npm pack --dry-run)", () => {
         "!dist/roof-dormer-tools.js.map",
         "!dist/error-catalog.js",
         "!dist/error-catalog.js.map",
+        "!dist/text-cuts.js",
+        "!dist/text-cuts.js.map",
       ].sort(),
     );
     const tsup = readFileSync(resolve("tsup.config.ts"), "utf8");
