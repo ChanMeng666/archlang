@@ -9,6 +9,8 @@
  * bundled `.wasm` module; a test hands it the same package over the file on disk.
  */
 
+import { cutPoints } from "../src/text-cuts.js";
+
 /** The card's size: the Open Graph "large image" shape. */
 export const PREVIEW_WIDTH = 1200;
 export const PREVIEW_HEIGHT = 630;
@@ -49,8 +51,7 @@ export function previewSvg(planSvg: string, title: string): string | null {
       `<svg x="${MARGIN}" y="${MARGIN}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet" `,
     );
   const inner = root + doc.slice(close);
-  const chars = [...title];
-  const caption = chars.length > CAPTION_MAX ? `${chars.slice(0, CAPTION_MAX - 1).join("")}…` : title;
+  const caption = [...title].length > CAPTION_MAX ? `${cutPoints(title, CAPTION_MAX - 1)}…` : title;
   const baseline = PREVIEW_HEIGHT - Math.round((CAPTION_BAND - CAPTION_SIZE) / 2) - 6;
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${PREVIEW_WIDTH}" height="${PREVIEW_HEIGHT}" viewBox="0 0 ${PREVIEW_WIDTH} ${PREVIEW_HEIGHT}">`,

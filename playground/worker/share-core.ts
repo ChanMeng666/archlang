@@ -18,6 +18,7 @@ import {
   type PayloadFault,
   SOURCE_CAP_BYTES,
 } from "archlang/share";
+import { cutPoints } from "../src/text-cuts.js";
 
 export {
   inflateCapped,
@@ -128,8 +129,7 @@ export async function sourceHash(source: string): Promise<string> {
 export function planTitle(name: string | undefined): string {
   const t = (name ?? "").replace(/\s+/g, " ").trim();
   if (t === "") return DEFAULT_TITLE;
-  const chars = [...t];
-  return chars.length > TITLE_MAX ? `${chars.slice(0, TITLE_MAX - 1).join("")}…` : t;
+  return [...t].length > TITLE_MAX ? `${cutPoints(t, TITLE_MAX - 1)}…` : t;
 }
 
 const HTML_ENTITIES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };

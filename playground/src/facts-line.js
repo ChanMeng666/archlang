@@ -9,6 +9,8 @@
  * say it with this one rule.
  */
 
+import { clusterCut, cutPoints } from "./text-cuts.js";
+
 /**
  * An area with its convention: net when describe() has it, else centreline.
  *
@@ -102,18 +104,11 @@ const LABEL_READ = 256;
 function shortName(label) {
   if (!label) return "";
   const clean = label
-    .slice(0, LABEL_READ)
+    .slice(0, clusterCut(label, LABEL_READ))
     .replace(/[\u061c\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069]/g, "")
     .replace(/[\s\p{Cc}]+/gu, " ")
     .trim();
-  const letters = [...clean];
-  const name =
-    letters.length > NAME_LENGTH
-      ? `${letters
-          .slice(0, NAME_LENGTH - 1)
-          .join("")
-          .trimEnd()}…`
-      : clean;
+  const name = [...clean].length > NAME_LENGTH ? `${cutPoints(clean, NAME_LENGTH - 1).trimEnd()}…` : clean;
   return /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/.test(name) ? `\u2068${name}\u2069` : name;
 }
 

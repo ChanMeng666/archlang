@@ -27,7 +27,7 @@ it.each(ROWS)("names an ignored argument with %s whole", async (_, rows) => {
 
 it("quotes a name that fits whole, and cuts Latin and Chinese names where it did", async () => {
   const quoted = async (profile: string) =>
-    /"(.*)"/s.exec((await call(client, "lint", { source: CLEAN, profile })).error.split(" (available")[0])![1];
+    /"(.*)" \(available/s.exec(String((await call(client, "lint", { source: CLEAN, profile })).error))![1];
   for (const letter of ["x", "é", "厅"]) {
     const most = letter.repeat(ECHO_NAME_MAX);
     expect(await quoted(most)).toBe(most);

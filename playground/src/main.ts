@@ -1625,7 +1625,9 @@ document.getElementById("tab-preview3d")?.addEventListener("click", () => {
           if (source === currentSource() && in3d()) p?.show(source, previewLevel(), drawnFor(source));
         });
       } catch (err) {
-        flash((err as Error).message);
+        const { message } = err as Error;
+        flash(message);
+        if (source === currentSource()) p?.failed(source, previewLevel(), message);
         return;
       }
       if (source !== currentSource() || !in3d()) return;

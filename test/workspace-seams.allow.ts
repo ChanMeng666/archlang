@@ -20,6 +20,11 @@ const CORE_SHARE =
 export const ALLOW: readonly Seam[] = [
   // playground
   {
+    file: "playground/src/text-cuts.js",
+    specifier: "../../dist/text-cuts.js",
+    why: "the compiler's rule for cutting a name, in a built file of its own with no export (RM9.900); by path, since gen-static.mjs runs the facts line in plain Node, where no alias resolves",
+  },
+  {
     file: "playground/src/glb-export.ts",
     specifier: "../../packages/archlang-3d/src/glb/write.js",
     why: "writeGlb is exported only from archlang-3d's Node entry, but the writer is browser-agnostic; read from source",
@@ -247,6 +252,11 @@ export const ALLOW: readonly Seam[] = [
     why: "types the Worker's ./share import from the same build the bundler inlines, as for /link",
   },
   {
+    file: "packages/mcp/src/tools.ts",
+    specifier: "../../../src/element-name.js",
+    why: "an error quotes a caller's name as the core's diagnostics do; bundled from the one dependency-free function, which no package export names (RM9.900)",
+  },
+  {
     file: "packages/mcp/scripts/gen-capabilities.ts",
     specifier: "../../mcp-worker/src/limits.js",
     why: "the capabilities resource states the hosted caps from the Worker's own constants, not a retyped copy",
@@ -415,6 +425,16 @@ export const ALLOW: readonly Seam[] = [
     file: "vitest.config.ts",
     specifier: "alias @chanmeng666/archlang/share",
     why: "the mcp-worker imports the share subpath by its published name; to src/share.ts",
+  },
+  {
+    file: "vitest.config.ts",
+    specifier: "alias ../../dist/text-cuts.js",
+    why: "the playground's door to the cut rule names the built file; to src/text-cuts.ts, so its tests need no build (RM9.900)",
+  },
+  {
+    file: "vitest.config.ts",
+    specifier: "alias @chanmeng666/archlang-3d/browser",
+    why: "the 3D tab's tests import the page's module, which reads the browser entry by name; listed before the bare name (prefix match)",
   },
   {
     file: "vitest.config.ts",

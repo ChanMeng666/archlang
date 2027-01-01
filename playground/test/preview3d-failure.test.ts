@@ -30,7 +30,11 @@ vi.mock("../src/plan3d.js", async (original) => {
   };
 });
 
-const plan = (name: string) => `plan "${name}" { room id=a at (0,0) size 4000x3000 label "A" }`;
+// The page's modules read `window` as they load. Loaded here, they spend no test's time.
+vi.stubGlobal("window", new JSDOM().window);
+const { mountPreview3d } = await import("../src/preview3d.js");
+
+const plan = (name: string) => `plan "${name}" { room id=a at (0,0) size 4000x3000 label "A" walls from rooms exterior 200 partition 100 }`;
 const A = plan("Before");
 const B = plan("After");
 
@@ -38,19 +42,18 @@ let host: HTMLElement;
 beforeEach(() => {
   stub.offline = false;
   stub.disposed = 0;
-  const { window } = new JSDOM("<!doctype html><body><div id=p></div></body>", { url: "https://example.test/" });
+  const { window } = new JSDOM("<!doctype html><body><div class=pane><div id=p></div></div></body>", { url: "https://example.test/" });
   vi.stubGlobal("window", window);
   for (const key of ["document", "HTMLElement", "HTMLCanvasElement", "Node", "Option", "localStorage", "location"])
     vi.stubGlobal(key, (window as unknown as Record<string, unknown>)[key]);
   vi.stubGlobal("getComputedStyle", window.getComputedStyle.bind(window));
+  vi.stubGlobal("requestAnimationFrame", () => 1);
+  vi.stubGlobal("cancelAnimationFrame", () => {});
   host = window.document.getElementById("p")!;
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const mount = async () => {
-  const { mountPreview3d } = await import("../src/preview3d.js");
-  return mountPreview3d(host, () => {}, { source() {}, plan() {} });
-};
+const mount = () => mountPreview3d(host, () => {}, { source() {}, plan() {} });
 const FAILED = "Part of this drawing did not load. Reload the page to try again.";
 const stage = () => ({
   canvas: !host.querySelector<HTMLElement>(".p3d-canvas")!.hidden,
@@ -61,8 +64,8 @@ const stage = () => ({
 const DRAWN = { canvas: true, message: undefined, view: "all", mounted: true };
 const CLEARED = { canvas: false, message: `No 3D preview: ${FAILED}`, view: undefined, mounted: false };
 
-it("clears the plan shown before and says the new one did not load, then draws it once it can", async () => {
-  const view = await mount();
+it("clears the plan shown before and says the new one did not load, then draws it once it can", () => {
+  const view = mount();
   view.show(A, null);
   expect(stage()).toEqual(DRAWN);
 
@@ -80,8 +83,8 @@ it("clears the plan shown before and says the new one did not load, then draws i
   expect(stage()).toEqual(DRAWN);
 });
 
-it("clears it too when the plan was never tried, and keeps a plan that is already drawn", async () => {
-  const view = await mount();
+it("clears it too when the plan was never tried, and keeps a plan that is already drawn", () => {
+  const view = mount();
   view.show(A, null);
   // The code that fetches the missing part can itself fail to load. This very plan is on the stage.
   view.failed(A, null, FAILED);
