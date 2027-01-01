@@ -15,5 +15,5 @@ it("fails a whole run that read no dormer, and a source the preflight misses in 
   expect(() => checkSeen(new Set(), { tasks: [ran("run")] })).toThrow();
   expect(() => checkSeen(new Set([GABLE]), ran("run", "run"))).not.toThrow();
   for (const suite of [ran("run"), ran("run", "skip")])
-    expect(() => checkSeen(new Set([GABLE.replace("dormer", "")]), suite)).toThrow();
+    expect(() => checkSeen(new Set([GABLE.replace("roof", "")]), suite)).toThrow();
 });

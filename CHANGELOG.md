@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- What reads and works out a `roof` and a `roof_window` now loads with the code for dormers and measured jambs.
+  The playground loads it before the first drawing only for a plan that needs it, and otherwise just after it. The
+  embed page loads it only for a plan that needs it. Every drawing is the same as before. If a plan needs that
+  code and it does not load, the page says so and does not draw the plan without it.
+
 ## [1.90.0] - 2027-01-01
 
 ### Added
