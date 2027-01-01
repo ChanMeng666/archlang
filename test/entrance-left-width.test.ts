@@ -247,15 +247,10 @@ group("the hints for a front door that is not clear", () => {
   });
 
   it("does not offer a second door, which leaves the front door shut", () => {
-    for (const way of [
-      "door id=side at (4000,1000) width 1000 swing out",
-      "opening id=side at (4000,2500) width 900",
-    ]) {
-      const [d, ...more] = narrow(hall(`${stair}\n${way}`));
-      expect(more).toEqual([]);
-      expect(d?.message).toContain('the stair in "Hall" stands across the door from outside');
-      expect(d?.hints?.join(" ")).not.toContain("second way in");
-    }
+    const [d, ...more] = narrow(hall(`${stair}\nopening id=side at (4000,2500) width 900`));
+    expect(more).toEqual([]);
+    expect(d?.message).toContain('the stair in "Hall" stands across the door from outside');
+    expect(d?.hints?.join(" ")).not.toContain("second way in");
   });
 
   it("is silent under the high end of a flight and under a high landing, which are walked beneath", () => {

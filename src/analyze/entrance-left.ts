@@ -21,7 +21,7 @@ import type { RectEdge } from "../fixture-orientation.js";
 import { maxOf, minOf } from "../many.js";
 import { type VerticalObstacle, verticalObstacles } from "../vertical-links.js";
 import { solidFurniture } from "../fixture-layers.js";
-import { DEFAULT_RULESET } from "../lint/ruleset.js";
+import { STAIR_MAX_RISE_MM } from "../stair-rise.js";
 import { lowByRisers, STAIR_HEADROOM_MM } from "../stair-low.js";
 import type { RVertical } from "../vertical.js";
 import { FLUSH_MM, WALK_COLUMN } from "./door-column-width.js";
@@ -311,7 +311,7 @@ export function whatStands(
   const solid = new Set(solidFurniture(furniture));
   // The risers of a climb that stay under a person's headroom however high the storey is: higher risers than the
   // ruleset's are `W_STAIR_RISER_TOO_HIGH`'s.
-  const low = STAIR_HEADROOM_MM / DEFAULT_RULESET.stairDrawnMaxRiseMm!;
+  const low = STAIR_HEADROOM_MM / STAIR_MAX_RISE_MM;
   return [
     ...furniture.flatMap((f, piece) =>
       solid.has(f) ? [{ rect: rectOf(f), piece, ...(WALK_COLUMN in f ? { column: true } : {}) }] : [],
