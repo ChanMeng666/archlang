@@ -56,7 +56,7 @@ import { has3dFlag, hasEditFlag, set3dFlag, setEditFlag, updateHash } from "./sh
 import { SHARED_PLAN_NOTICE, shouldShowSharedNotice } from "./share-attribution.js";
 import { createSharedNotice } from "./shared-notice.js";
 import { lazyOnce } from "./lazy-once.js";
-import { openingUrlFor, openingsReady, siteKeepsUrlFor } from "./site-keeps-page.js";
+import { openingUrlFor, siteKeepsUrlFor } from "./site-keeps-page.js";
 import { mountGallery } from "./gallery.js";
 import { mountNudge } from "./nudge.js";
 import type { KnobsTip } from "./knobs-tip.js";
@@ -391,6 +391,7 @@ let shownOnStage:
       hasImports: boolean;
       localSpans?: Map<string, string>;
       wallRanges?: Uint32Array;
+      openingUrl?: string;
     }
   | undefined;
 /** The level whose facts the panels are currently reporting (`null` = whole plan). */
@@ -1463,6 +1464,7 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
     hasImports: result.hasImports,
     localSpans: result.localSpans?.get(activeLevel),
     wallRanges: result.wallRanges,
+    openingUrl: req.openingUrl,
   };
   previewCtl.show(displaySvg, refit, fade, storey);
   // The 3D inspector's "Plan" asked for this storey fitted (`plan`): the sheet now on the stage.
@@ -1619,13 +1621,14 @@ document.getElementById("tab-preview3d")?.addEventListener("click", () => {
       const point = entry;
       entry = undefined;
       try {
-        await (await loadActions()).preparePlan(source);
+        await (await loadActions()).withPlan(source, () => {
+          if (source === currentSource() && in3d()) p?.show(source, previewLevel(), drawnFor(source));
+        });
       } catch (err) {
         flash((err as Error).message);
         return;
       }
       if (source !== currentSource() || !in3d()) return;
-      p?.show(source, previewLevel(), drawnFor(source));
       if (request && p && in3d() && !p.inspectSource(request.text, request.offset))
         flash("Place the cursor on an element drawn in 3D.");
       if (point && p && in3d() && !p.enterAt(point)) {
@@ -2028,7 +2031,7 @@ async function start({ sharedSrc, savedSrc, built }: Choice): Promise<void> {
   // source that may `import` waits for the bundled library modules first (libs.ts, card SR8.2).
   compiler ??= jobs.createCompileClient(undefined, {
     filesFor: examples.libFilesFor,
-    openingsReady,
+    openingsReady: examples.openingsReady,
     async onOpeningReady(seq, source) {
       if (inFlight?.seq === seq) await inFlight.done;
       if (seq !== renderSeq || source !== currentSource()) return;

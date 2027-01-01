@@ -20,6 +20,9 @@ import {
 } from "../src/index.js";
 import { TURNS, turnedPlan } from "./helpers/turned-plan.js";
 import { dormerAtWing } from "./tables/dormer-at-wing-plans.js";
+import { checkDormerPreflight } from "./helpers/dormer-preflight.js";
+
+checkDormerPreflight();
 
 const tan = (deg: number): number => Math.tan((deg * Math.PI) / 180);
 const SHELL = "wall id=shell exterior thickness 300 { (0,0) (9000,0) (9000,7000) (0,7000) close }";

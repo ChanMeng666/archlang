@@ -13,6 +13,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   same sentence as the home page. The VS Code extension's line in the stores opens with the home page's heading.
 - In the repository only: Code PRs from this repository's `integration/` branches now run the full
   platform matrix. When that run proves the merged tree, `main` skips the duplicate work.
+- In the repository only: Tests compare a surveyed ground floor and its doors with hand-written centreline
+  plans. Separate window controls check both ends of the top wall. The tests also check floor and wall
+  outlines and opening cuts in the 3D preview.
+- In the repository only: when the release workflow succeeds but an extension store fails,
+  `release:ship` still checks each channel, publishes to ClawHub if approved and fetches the OpenAI ZIP.
+  It reports the failure and, while approval stands, shows how to retry the failed jobs and resume.
+- **Behaviour change for doors, windows and cased openings placed by room.** If a wall stops at
+  an `open between` boundary and only a wall marked `status demolish` continues past it, a plan with
+  a jamb too close to that end used to compile and now fails with `E_OPENING_NIB`. Use the position
+  given in the hint.
+- When two straight `face` walls meet flush at a change of thickness, the step now falls at the
+  written point (#2613). For a 720 mm wall followed by a 450 mm wall at 5 m, the thick part
+  ends at 5 m, even with a return or partition just beyond the step. `W_WALL_FACE_OVERRUN`
+  now suggests endpoint coordinates and identifies coordinates local to a placed component.
+- **Behaviour change.** If you moved **both** measured endpoints back to 4640 mm to put the
+  720-to-450 mm step at 5000 mm in 1.87.0, the step now falls at 4640 mm. The wall area
+  changes with it. Set the shared point to the position you measured, here 5000 mm. Moving
+  only the thick wall's end back by half its thickness still gives the previous result.
+  If a partition ended on the part of the thick wall that used to extend past the step,
+  it may now leave a gap that joins two rooms inferred from the surrounding walls, so
+  extend the partition to meet the thinner wall.
+- Embedded drawings load less JavaScript up front. The player downloads support for dormers and measurements
+  to door or window jambs when a plan needs it.
+
+### Fixed
+
+- A partition marked `status demolish` no longer blocks a door, window or cased opening on a wall
+  it meets. The partition still appears dashed on the plan.
 - **Behaviour change.** `lint` and design brief checks now use measured floor
   areas for rectangles, polygons, curved rooms and rooms found from walls.
   A room or total that rounds to a minimum or maximum can still miss it.

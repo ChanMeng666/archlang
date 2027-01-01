@@ -355,6 +355,9 @@ is named as a boundary, not a wall, though it is a body here, and no hint sends 
 `between` a pair declared open. `between` keeps its rule: a run has one wall body, and an authored
 span beside a derived remainder refuses wherever the position falls.
 
+*Amended 2027-01-01:* A wall marked `status demolish` counts only when deciding which wall the
+opening lands on, never as a wall meeting the host or continuing past its end.
+
 - A door's position is **required**: the plan's own rule (`README.md` §4) is that a hosted door is
   held to a corner or a room edge, never centred by default. `center` is a word the author writes.
   A window's position defaults to `center`.
