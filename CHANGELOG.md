@@ -164,6 +164,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: [tools/quantity-review](tools/quantity-review/README.md) reads two traced
   records that draw the same plan and shows which window follows the wall when the room grows.
   Coordinates alone stay pending. So does a note with a mismatched scale, end or storey.
+- In the repository only: The [door width example](tools/door-widths/README.md) lists each doorway with its
+  drawn width, its leaves, the deduction behind `estimatedClearWidth` and the narrowest figure on the
+  route to each room, a doorway or a stair flight. Supply a section of the real door to add the widths at the stop and at the
+  handle. Without one they read as unknown, with the reason (card AF106).
 
 ## [1.88.0] - 2027-01-01
 
