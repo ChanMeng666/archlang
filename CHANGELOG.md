@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: Tests compare a surveyed ground floor and its doors with hand-written centreline
   plans. Separate window controls check both ends of the top wall. The tests also check floor and wall
   outlines and opening cuts in the 3D preview.
+- In the repository only: when the release workflow succeeds but an extension store fails,
+  `release:ship` still checks each channel, publishes to ClawHub if approved and fetches the OpenAI ZIP.
+  It reports the failure and, while approval stands, shows how to retry the failed jobs and resume.
 
 ## [1.87.0] - 2027-01-01
 
