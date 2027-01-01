@@ -21,7 +21,7 @@
 
 | 车道 | 卡（按序） | 主要文件 |
 |---|---|---|
-| 核心 | 外部用户在先：[RM9.887](cards.md#rm9-887) 至 891；再 [RM9.704](cards.md#rm9-704) 至 715、773、807、813、820、822；然后 [RM9.828](cards.md#rm9-828) 至 866、[RM9.896](cards.md#rm9-896) 至 954 中的 `todo`；[RM9.586](cards.md#rm9-586)（先定卡文与 ADR 0037 的矛盾） | `src/` |
+| 核心 | 外部用户在先：[RM9.888](cards.md#rm9-888)、890、891；再 [RM9.704](cards.md#rm9-704) 至 715、773、807、813、820、822；然后 [RM9.828](cards.md#rm9-828) 至 866、[RM9.896](cards.md#rm9-896) 至 954 中的 `todo`；[RM9.586](cards.md#rm9-586)（先定卡文与 ADR 0037 的矛盾） | `src/` |
 | 3D | [RM9.934](cards.md#rm9-934)；[RM9.666](cards.md#rm9-666) 余下；[RM4.1](cards.md#rm4-1) 最后（连 [RM9.838](cards.md#rm9-838)） | `packages/archlang-3d/`、`src/geometry/` |
 | 演练场、MCP 与导出 | [RM9.180](cards.md#rm9-180) 余下；[RM4.2](cards.md#rm4-2) 余下；[RM9.926](cards.md#rm9-926) | `playground/`、`packages/mcp-worker/` |
 | 公共页面 | [RM9.877](cards.md#rm9-877) | `docs-site/` |
