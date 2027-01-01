@@ -12,7 +12,7 @@
  * numbers and the rule.
  */
 import { describe as suite, expect, it } from "vitest";
-import { applyFixes, describe, lint, repair } from "../src/index.js";
+import { applyFixes, compile, describe, lint, repair } from "../src/index.js";
 
 type P = readonly [number, number];
 /** A frame: the eight symmetries of the square, then a shift. */
@@ -212,6 +212,36 @@ ${extra}
       expect(coded(longer, "W_POCKET_RUN"), longer).toEqual([]);
     }
   });
+
+  it("the width a refused pocket door is told to take counts the wall past the joint", () => {
+    const plan = (door: string, extra = "") => `plan "P" {
+  room id=a at (0,0) size 4000x1100
+  room id=b at (4000,0) size 4000x1100
+  room id=c at (0,1100) size 4000x3000
+  room id=d at (4000,1100) size 4000x3000
+  walls from rooms exterior 200 partition 100
+  door id=k pocket between a and b at center ${door}
+  ${extra}
+}`;
+    const refused = (src: string) => {
+      const ds = compile(src).diagnostics;
+      expect(ds.map((d) => d.code)).toEqual(["E_OPENING_NIB"]);
+      return ds[0]!;
+    };
+    // The run goes on towards c and d, and ends at the outer wall the other way.
+    const src = plan("width 1000 slide right");
+    const d = refused(src);
+    expect(d.hints).toEqual(["The widest fit here is `width 700`."]);
+    const fixed = applyFixes(src, [...d.fixes!], { maxApplicability: "maybe-incorrect" }).output;
+    expect(compile(fixed).diagnostics.filter((x) => x.severity === "error")).toEqual([]);
+    expect(coded(fixed, "W_POCKET_RUN")).toEqual([]);
+    for (const no of [
+      plan("width 1000 slide left"),
+      plan("width 1000 slide right", "window at (4000,1800) width 600"),
+      plan("width 1000 slide right", "opening between c and d at 600 from start width 800"),
+    ])
+      expect(refused(no).fixes, no).toBeUndefined();
+  });
 });
 
 suite("2. a distance that equals its limit", () => {
@@ -295,6 +325,50 @@ suite("2. a distance that equals its limit", () => {
       expect(coded(plan(f, 0), "W_FIXTURE_BACK_TO_ROOM"), f.name).toEqual([]);
       expect(coded(plan(f, -0.01), "W_FIXTURE_BACK_TO_ROOM"), f.name).toHaveLength(1);
     }
+  });
+
+  // Decimal sizes, so the sums carry float digits in some places and not in others.
+  it("a declared clear depth, a WC's side and a hob's side read the same in `lint` and `describe`", () => {
+    const shell = (f: Frame) =>
+      `wall id=s exterior thickness 200 { ${ring(f, [
+        [0, 0],
+        [5000, 0],
+        [5000, 5000],
+        [0, 5000],
+      ])} close }`;
+    const plans: Record<string, (f: Frame, by: number) => string> = {
+      W_FURN_CLEAR_FRONT: (f, by) => `plan "P" {
+  ${shell(f)}
+  furniture id=w wardrobe ${box(f, 1500, 100.1, 1200, 600.1)} clear front 700
+  furniture cabinet ${box(f, 1500, 1400.2 + by, 1200, 400)}
+}`,
+      W_WC_SIDE_CLEARANCE: (f, by) => `plan "P" {
+  ${shell(f)}
+  room id=r ${box(f, 0, 0, 5000, 5000)} label "WC" uses wc
+  furniture wc ${box(f, 300.3, 100, 400.1, 700)}
+  furniture cabinet ${box(f, 900.35 + by, 100, 400, 700)}
+}`,
+      W_HOB_FRIDGE_GAP: (f, by) => `plan "P" {
+  ${shell(f)}
+  room id=r ${box(f, 0, 0, 5000, 5000)} label "Kitchen" uses kitchen
+  furniture hob ${box(f, 1000, 100, 600.1, 600)}
+  furniture fridge ${box(f, 1905.1 + by, 100, 600, 600)}
+}`,
+    };
+    const places = Array.from({ length: 60 }, (_, i): Frame => {
+      const [dx, dy] = [((i * 7919) % 90000) / 10, ((i * 10473) % 90000) / 10];
+      return { name: `moved (${dx}, ${dy})`, turned: false, p: ([x, y]) => [x + dx, y + dy] };
+    });
+    for (const [code, plan] of Object.entries(plans))
+      for (const f of places) {
+        expect(coded(plan(f, 0), code), `${f.name}\n${plan(f, 0)}`).toEqual([]);
+        expect(coded(plan(f, -0.01), code), `0.01 short, ${f.name}`).toHaveLength(1);
+        if (code !== "W_FURN_CLEAR_FRONT") continue;
+        for (const by of [0, -0.01]) {
+          const { declared, measured } = describe(plan(f, by)).furniture.find((x) => x.id === "w")!.clear!.front!;
+          expect(measured < declared, `${f.name}, ${by}`).toBe(by < 0);
+        }
+      }
   });
 
   it("a piece lying along the open leaf obstructs it in every place, and `repair` agrees with `lint`", () => {
@@ -383,6 +457,25 @@ ${dims.map((d) => `  ${d}`).join("\n")}
     expect(turned).toBeGreaterThan(10);
   });
 
+  it("many parts joined one by one still get one finding per statement", () => {
+    // The even ones stand clear of each other, each odd one joins two, and they are written last first.
+    const n = 600;
+    const at = (i: number) => dim([i * 3000, i * 3000 + 4500]);
+    const odd = Array.from({ length: n / 2 }, (_, i) => at(n - 1 - 2 * i));
+    const even = Array.from({ length: n / 2 }, (_, i) => at(2 * i));
+    const found = coded(
+      `plan "P" {
+  paper A0
+  scale 1:50
+  room id=r at (0,0) size 20000x4000 label "Hall"
+${[...even, ...odd].join("\n")}
+}`,
+      "W_DIM_OVERLAP",
+    );
+    expect(found).toHaveLength(n - 1);
+    expect(new Set(found.map((d) => d.span!.start)).size).toBe(n - 1);
+  });
+
   it("a pile of 300 gets 299, not one per pair", () => {
     const pile = Array.from({ length: 300 }, (_, i) => dim([i, 3000 + i]));
     expect(coded(plan(pile), "W_DIM_OVERLAP")).toHaveLength(299);
@@ -465,5 +558,38 @@ suite("5. rooms that overlap", () => {
       else no++;
     }
     expect(Math.min(yes, no)).toBeGreaterThan(50);
+  });
+
+  it("are not told to put a door in an outer line both end on, which leads outside", () => {
+    const plan = (kitchen: string) => `plan "P" {
+  wall id=s exterior thickness 200 { (0,0) (9000,0) (9000,4000) (0,4000) close }
+  wall id=p partition thickness 100 { (6000,0) (6000,4000) }
+  wall id=q partition thickness 100 { (6000,2000) (9000,2000) }
+  room id=l at (0,0) size 6000x4000 label "Living" uses living
+  room id=b at (6000,2000) size 3000x2000 label "Bedroom" uses bedroom
+  room id=d ${kitchen} label "Kitchen" uses kitchen
+  door at (1500,4000) width 900 wall s
+  door at (6000,3000) width 800 wall p
+  door at (7500,2000) width 800 wall q
+}`;
+    const hints = (kitchen: string) => {
+      const found = coded(plan(kitchen), "W_ROOM_VIA_PRIVATE");
+      expect(found).toHaveLength(1);
+      return found[0]!.hints!.join("\n");
+    };
+    const shared = "shares a straight 2000 mm of edge";
+    for (const overlapping of [
+      "at (4000,0) size 5000x2000",
+      "polygon (4000,0) (9000,0) (9000,2000) (4000,2000)",
+      "polygon (4000,0) (4000,2000) (9000,2000) (9000,0)",
+    ])
+      expect(hints(overlapping), overlapping).not.toContain(shared);
+    // The control: with the wall between them, the door it offers joins the two, either way round.
+    for (const beside of [
+      "at (6000,0) size 3000x2000",
+      "polygon (6000,0) (9000,0) (9000,2000) (6000,2000)",
+      "polygon (6000,0) (6000,2000) (9000,2000) (9000,0)",
+    ])
+      expect(hints(beside), beside).toContain(shared);
   });
 });

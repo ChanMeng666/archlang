@@ -139,6 +139,9 @@ function longestRunMm(
   tol: number,
   /** Asked once per run's whole line: the stretches of it, as distances from \`a\`, a door is no use on. */
   useless?: (a: Point, b: Point) => ReadonlyArray<{ from: number; to: number }>,
+  /** For the edges of another ring: 1 when both turn the same way, -1 when they do not. Then only
+   *  an edge with the other floor across it counts, which runs against this one (times `turn`). */
+  turn = 0,
 ): number {
   const lines = new Map<string, Array<[number, number]>>();
   const at = new Map<string, (t: number) => Point>();
@@ -147,6 +150,7 @@ function longestRunMm(
     if (len === 0) continue;
     let ux = (a2.x - a1.x) / len;
     let uy = (a2.y - a1.y) / len;
+    const [wx, wy] = [ux * turn, uy * turn];
     // The ground check uses the ring's winding. Keep its edge direction and
     // group only runs facing the same way, even if the line crosses a recess.
     if (!useless && (ux < 0 || (ux === 0 && uy < 0))) {
@@ -156,6 +160,7 @@ function longestRunMm(
     const t = (q: Point): number => q.x * ux + q.y * uy;
     const key = `${fmt2(ux)},${fmt2(uy)},${Math.round(a1.y * ux - a1.x * uy)}`;
     for (const [b1, b2, reach = tol] of segs) {
+      if (wx * (b2.x - b1.x) + wy * (b2.y - b1.y) > 0) continue;
       if (collinearOverlapLength(a1, a2, b1, b2, reach) <= 0) continue;
       const lo = Math.max(Math.min(t(a1), t(a2)), Math.min(t(b1), t(b2)));
       const hi = Math.min(Math.max(t(a1), t(a2)), Math.max(t(b1), t(b2)));
@@ -192,10 +197,13 @@ function longestRunMm(
   return best;
 }
 
-/** The longest single run (mm) of boundary two room floors share, on centrelines. */
+/** The longest single run (mm) of boundary with one room's floor on each side, on centrelines. Where
+ *  two floors overlap, an outer line both end on is no such run: a door there leads outside. */
 function sharedEdgeMm(a: RoomBox, b: RoomBox, tol: number): number {
   if (!roomsAdjacent(a, b, tol)) return 0;
-  return longestRunMm(roomRing(a), polygonEdges(roomRing(b)), tol);
+  const [p, q] = [roomRing(a), roomRing(b)];
+  const turn = Math.sign(polygonSignedArea2(p)) * Math.sign(polygonSignedArea2(q));
+  return longestRunMm(p, polygonEdges(q), tol, undefined, turn);
 }
 
 /**

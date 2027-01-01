@@ -19,6 +19,7 @@ import { drawnSeatLanes } from "../../elements/furniture-frame.js";
 import { sofaLRunDepth } from "../../elements/glyphs-living.js";
 import { chargeSteps, numberSpelling } from "../../expr.js";
 import type { WallSegment } from "../../geometry.js";
+import { VERTEX_EPS } from "../../geometry/polygon.js";
 import { type BBox, mergedLength, overlap1d } from "../../geometry/rect.js";
 import {
   type DeclaredObstacle,
@@ -131,7 +132,7 @@ export const furnClearDeclared: LintRule = {
         if (declared === undefined) continue;
         const m = measureClear(f, zone, declared, world, allowance, pairs);
         if (!m) break zones;
-        if (m.measured >= declared || m.by === null) continue;
+        if (m.measured >= declared - VERTEX_EPS || m.by === null) continue;
         const o = obstaclePhrase(m.by, ctx);
         const past = m.pastWithin;
         let why = "";

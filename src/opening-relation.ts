@@ -1275,13 +1275,17 @@ function placeOnRun(
       if (!ctx.diagWithOpenings) ctx.diag(d);
       else
         ctx.diagWithOpenings(d, (others, inInstance) => {
+          // A pocket panel may slide on past the host along the wall's straight run.
+          const slides = ctx.leaf?.doorKind === "pocket";
+          if (slides && !tryChargeAdvice(ctx.walls.length + wallPoints(ctx.walls))) return;
+          const { segs, voided } = slides ? meetingWalls(ctx) : { segs: [], voided: new Set<string>() };
           // Each candidate needs its own panel length. Prepay both the
           // keep-out scan and the clearance check before allocating stretches.
           const candidate = (at: Point, width: number) => {
             const opening = { ...ctx.leaf, at, host, width };
             if (kind === "window" ? width < 300 : activeLeafWidth(opening) < MIN_DOOR_WIDTH_MM) return;
-            if (!tryChargeAdvice(2 * (others.length + 2))) return;
-            const outs = keepOuts(host, [], new Set(), false, others, panelOf(opening));
+            if (!tryChargeAdvice(7 * segs.length + 2 * (others.length + 2))) return;
+            const outs = keepOuts(host, segs, voided, false, others, panelOf(opening));
             if (clearAt(alongHost(host, at)!, width / 2, outs)) return opening;
           };
           const stands = candidate(at, here);

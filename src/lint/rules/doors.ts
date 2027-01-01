@@ -958,12 +958,12 @@ function storeyDoors(ctx: LintContext): StoreyDoors {
     for (const z of zones) {
       const m = measureClear(z.f, z.zone, z.depthMm, alone, allowance, allowance);
       if (!m) return "budget";
-      if (m.measured >= z.depthMm) continue;
+      if (m.measured >= z.depthMm - VERTEX_EPS) continue;
       if (z.short === undefined) {
         world ??= clearWorldOf(furniture, ctx.ir.walls, doors, ctx.columns);
         const today = measureClear(z.f, z.zone, z.depthMm, world, allowance, allowance);
         if (!today || today.columnsOmitted) return "budget";
-        z.short = today.measured < z.depthMm;
+        z.short = today.measured < z.depthMm - VERTEX_EPS;
       }
       if (!z.short) return true;
     }

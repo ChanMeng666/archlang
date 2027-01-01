@@ -617,23 +617,34 @@ function overlapTree(): { add(later: Band, other: Band): void; reports(over: Map
     reports(over) {
       const joined = unionOf();
       for (const { later, other } of found.values()) joined.join(later.report, other.report);
-      for (const { later, other } of spare) {
-        if (!joined.join(later.report, other.report)) continue;
-        // Keep the part whose first member comes first. Turn the other part's reports round, from the
-        // dimension that meets it back to that part's own first member.
-        const path = (b: Band): Overlap[] => {
-          const out: Overlap[] = [];
-          for (let o = found.get(b.report); o; o = found.get(o.other.report)) out.push(o);
-          return out;
-        };
-        const [p, q] = [path(later), path(other)];
-        const turnOther = before(p.at(-1)?.other ?? later, q.at(-1)?.other ?? other);
-        const put = (o: Overlap): void => {
-          found.set(o.later.report, o);
-          over.set(o.later.dm, o.other);
-        };
-        put(turnOther ? { later: other, other: later } : { later, other });
-        for (const o of turnOther ? q : p) put({ later: o.other, other: o.later });
+      const between = spare.filter(({ later, other }) => joined.join(later.report, other.report));
+      if (between.length === 0) return found.values();
+      // Each group is a tree now. Walk it once, from the first member of its earliest part, and report
+      // each statement over its neighbour on the way there. Parts that stood alone keep their reports.
+      const met = new Map<string, Overlap[]>();
+      const firsts: Band[] = [];
+      for (const o of [...found.values(), ...between])
+        for (const b of [o.later, o.other]) {
+          const list = met.get(b.report);
+          if (list) list.push(o);
+          else met.set(b.report, [o]);
+          if (!found.has(b.report)) firsts.push(b);
+        }
+      const seen = new Set<string>();
+      for (const first of firsts.sort((a, b) => Number(before(b, a)) - Number(before(a, b)))) {
+        if (seen.has(first.report)) continue;
+        seen.add(first.report);
+        const walk = [first.report];
+        for (let at = walk.pop(); at !== undefined; at = walk.pop())
+          for (const o of met.get(at)!) {
+            const away = o.later.report === at ? { later: o.other, other: o.later } : o;
+            if (seen.has(away.later.report)) continue;
+            seen.add(away.later.report);
+            walk.push(away.later.report);
+            if (found.get(away.later.report) === o) continue;
+            found.set(away.later.report, away);
+            over.set(away.later.dm, away.other);
+          }
       }
       return found.values();
     },

@@ -296,24 +296,6 @@ const WITNESSES: Record<ClassName, [string, () => void][]> = {
       },
     ],
   ],
-  "float-translation": [
-    [
-      "STILL flips a pocket door's fix when 20 m of offset rounds its ulp away",
-      () => {
-        // `at 12000 * 0.55` (0.55 is no double) resolves an ulp short of x = 1400 at the
-        // origin (grid 0 snaps nothing), so the reversed run measures 949.999…, a hair under
-        // the 950 it needs; translated, the ulp rounds away and the reverse-slide fix appears.
-        // (It was `at 55%` until PS0.19 made a percentage exact; a computed mm position
-        // still carries the ulp.)
-        const body = `    wall id=shell exterior thickness 300 { (0,0) (2000,0) (2000,4000) (0,4000) close }
-    room id=r at (0,0) size 2000x4000 uses utility
-    door id=p pocket on shell at 12000 * 0.55 width 900 slide left`;
-        const v = reproduce("float-translation", body, "t", "lint.pocket-run.fixes", { grid: 0 });
-        expect(v.expected).toBe("[[]]");
-        expect(v.actual).toContain("slide right");
-      },
-    ],
-  ],
   "dim-tick-hand": [
     [
       "(DECLARED) STILL draws a mirrored dim's station ticks on the other diagonal — and only them",
@@ -961,6 +943,23 @@ describe("closed classes — each former witness is now the law", () => {
       `plan "w" {\n  units mm\n  component c() {\n${DRUM(3400)}\n  }\n  place c() as g at (${dx},${dx})\n}`;
     const at0 = describePlan(odd(0)).circulation?.rooms;
     for (const dx of [37, 20013, 123457]) expect(describePlan(odd(dx)).circulation?.rooms, `dx = ${dx}`).toEqual(at0);
+  });
+
+  it("float-translation, lint half (RM9.924): a run that equals its need meets it wherever the plan stands", () => {
+    // The former witness. `at 12000 * 0.55` (0.55 is no double) resolves an ulp short of x = 1400 at the
+    // origin (grid 0 snaps nothing), so the reversed run measures 949.999…, a hair under the 950 it needs.
+    // 20 m out the ulp rounds away, and the reverse-slide fix used to appear there alone.
+    const body = `    wall id=shell exterior thickness 300 { (0,0) (2000,0) (2000,4000) (0,4000) close }
+    room id=r at (0,0) size 2000x4000 uses utility
+    door id=p pocket on shell at 12000 * 0.55 width 900 slide left`;
+    const { vs, ctx } = witnessCase(body, elementNamed("t"), { grid: 0 });
+    expect(vs.map((v) => v.key)).toEqual([]);
+    expect(ctx.floatSensitive, "the case must still re-round").toBe(true);
+    const { p0, gP } = witnessPair(body, elementNamed("t"), { grid: 0 });
+    for (const src of [p0, gP]) {
+      const d = lint(src).find((x) => x.code === "W_POCKET_RUN");
+      expect(d?.fixes?.[0]?.edits.map((e) => e.newText).join()).toContain("slide right");
+    }
   });
 
   it("plugin-throw (backlog E.4): a plugin element inside a placed component is E_INSTANCE_NO_TRANSFORM, never a throw", () => {

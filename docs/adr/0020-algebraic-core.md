@@ -189,10 +189,10 @@ one layer up.
   the west one, and its main door a mirror pair of leaves on a shared jamb, so `full` is D1 x;
   `W_SWING_OBSTRUCTED` exempts single-point contact, so that pair lints clean (backlog
   6.8, 6.9).
-- **Open.** What `test/tables/equivariance-known.ts` still pins: `float-translation` (E.11's lint
-  half: an exact comparison on a resolved coordinate, `W_POCKET_RUN`'s `>= need`, flips under
-  a pure translation), and the two declared conventions, `facing-tie` (a corner or 45°
-  window resolves N/S first) and `dim-tick-hand` (the tick convention). Outside the oracle:
+- **Open.** What `test/tables/equivariance-known.ts` still pins: the two declared conventions,
+  `facing-tie` (a corner or 45° window resolves N/S first) and `dim-tick-hand` (the tick
+  convention). `float-translation` (E.11) is closed: lint reads a distance equal to its limit
+  within `VERTEX_EPS` (RM9.924). Outside the oracle:
   an oblique doorway is carved as an L-shaped tunnel (backlog C.5); a door's `at` snapping to
   the grid without a diagnostic (backlog 6.10); and `while`/reassignment
   removal, which waits for the next major (backlog 6.7, one plan with the axonometric

@@ -428,8 +428,8 @@ export function measureWcSides(
   };
 }
 
-/** A side that is short: something stands in it nearer than the figure. */
-export const isShort = (s: WcSide, depth: number): boolean => s.m.by !== null && s.m.measured < depth;
+/** A side that is short: something stands in it nearer than the figure, by more than float noise. */
+export const isShort = (s: WcSide, depth: number): boolean => s.m.by !== null && s.m.measured < depth - VERTEX_EPS;
 
 /** A window's band in its own frame: the centre of its span, the host's unit direction `d`
  *  and its normal `n`. */
@@ -726,7 +726,7 @@ export function hobSideGap(
   let best: { piece: RFurniture; gap: number } | null = null;
   for (const s of clearStrips(rect, f.rotate, "sides", need)) {
     const m = measureStrip(s, world, f);
-    if (m.by?.kind !== "furniture" || m.measured >= need) continue;
+    if (m.by?.kind !== "furniture" || m.measured >= need - VERTEX_EPS) continue;
     const piece = m.by.piece;
     if (
       best === null ||

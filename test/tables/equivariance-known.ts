@@ -29,7 +29,7 @@
 import { type CaseContext, type Violation, windowOnTie } from "../helpers/d4-oracle.js";
 
 /** Every pinned class. */
-export type ClassName = "facing-tie" | "float-translation" | "dim-tick-hand";
+export type ClassName = "facing-tie" | "dim-tick-hand";
 
 export interface KnownClass {
   /** `defect`: a later change closes it. `declared`: a convention, never a defect. */
@@ -65,6 +65,10 @@ const idOf = (key: string): string => /\[([^\]]*)\]/.exec(key)?.[1] ?? "";
  * So is `facade-probe-order` (backlog E.17): `probeSide` decides equidistant facade walls by
  * the outermost face, then the thicker wall, never by `ir.walls` order, so a placed storey
  * draws the `dims auto` chains the storey itself draws. A `scene.dims` violation at T0 is NEW.
+ *
+ * So is `float-translation` (backlog E.11): circulation samples in its extent's own frame, and lint
+ * reads a distance equal to its limit within `VERTEX_EPS` (RM9.924). No verdict may flip under a pure
+ * translation, so a lint violation under `t` is NEW.
  */
 export const KNOWN_CLASSES: Readonly<Record<ClassName, KnownClass>> = {
   "facing-tie": {
@@ -74,16 +78,6 @@ export const KNOWN_CLASSES: Readonly<Record<ClassName, KnownClass>> = {
     summary:
       "a window on a room corner (equidistant from two edges) or on a wall at 45° is a TIE, and ties resolve N/S before E/W by stated convention — a page-order rule, so an axis swap changes the answer",
     covers: (v, c) => c.swaps && v.path === "windows[].facing" && windowOnTie(c.obs0, idOf(v.key)),
-  },
-  "float-translation": {
-    status: "defect",
-    law: "equivariance",
-    site: "src/lint/rules/doors.ts:269-273,333 (pocketRunMm `>=` / `<= 0`), and every exact comparison lint makes on a resolved coordinate",
-    summary:
-      "lint compares resolved coordinates in ABSOLUTE floats, and P₀ carries geometry a translation re-rounds — an `at 12000 * 0.55` position resolved an ulp off its integer that 20 m of offset rounds back — so an exact threshold flips under a pure translation: a pocket door's `>= need`. (The circulation half is CLOSED: the nav grid samples in its extent's own frame, snapped to a dyadic lattice — see the closed-classes law.)",
-    // No circulation fact moves under a translation: a raster change under `t` is NEW. Only
-    // lint outputs of float-sensitive geometry remain.
-    covers: (v, c) => c.g.translate === true && c.floatSensitive && v.path.startsWith("lint."),
   },
   "dim-tick-hand": {
     status: "declared",
@@ -114,8 +108,6 @@ export interface KnownViolation {
 /** What closes each class — one sentence, shared by its rows. */
 const CLOSES: Readonly<Record<ClassName, string>> = {
   "facing-tie": "never — declared convention (src/site.ts); the pin moves only if the tie rule does",
-  "float-translation":
-    "compare resolved coordinates in lint through a snapped relative frame, as the nav grid now does",
   "dim-tick-hand": "never — declared drafting convention; the pin moves only if the tick convention does",
 };
 

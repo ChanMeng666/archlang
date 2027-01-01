@@ -5,7 +5,8 @@
  * The old `summarize` asked `roomsAdjacent` of every ordered room pair: 25 million calls for
  * 5,000 coincident rooms, about two thirds of that `describe`. The new pass asks the same
  * predicate of the same boxes, but only of the pairs a broad phase cannot rule out: for two
- * rectangles, an edge coordinate within `tol` of the facing one (four sorted key lists); for a
+ * rectangles, an edge coordinate within `tol` of the facing one (four sorted key lists) or of the
+ * same side's (rooms whose floors overlap along one line, RM9.924); for a
  * pair with a polygon or circle side, ring bounds within `tol` (and a wide allowance) of each
  * other. The gate is that every `adjacent` list is the same strings in the same order, over
  * every storey of the corpus (at the default tolerance and others) and over generated room
@@ -26,6 +27,8 @@ import { DEFAULT_TOL, type RoomBox, roomBox } from "../src/analyze.js";
 import { roomsAdjacent } from "../src/analyze/room-kinds.js";
 import type { Point } from "../src/ast.js";
 import { roomAdjacency } from "../src/describe.js";
+import { meteredAdjacency } from "../src/describe/adjacency.js";
+import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { link } from "../src/import.js";
 import type { RRoom } from "../src/ir.js";
 import { extractArchBlocks } from "../src/markdown.js";
@@ -155,9 +158,12 @@ describe("room adjacency: the broad-phase pass against every ordered pair", () =
     expect(ringPairs).toBeGreaterThan(120);
   }, 120_000);
 
-  it("coincident piles: rectangles (no shared edge), L-shapes and circles (all adjacent)", () => {
+  it("coincident piles: rectangles, L-shapes and circles (all adjacent)", () => {
     for (const n of [0, 1, 2, 3, 40, 300]) {
-      expect(compare(Array.from({ length: n }, () => room({ x: 0, y: 0 }, { w: 4000, h: 3000 })))).toBe(0);
+      // 0 until RM9.924: the same room drawn as a polygon was always its twin's neighbour.
+      expect(compare(Array.from({ length: n }, () => room({ x: 0, y: 0 }, { w: 4000, h: 3000 })))).toBe(
+        n * Math.max(0, n - 1),
+      );
       const ls = Array.from({ length: Math.min(n, 120) }, () => polyRoom(L_RING));
       expect(compare(ls)).toBe(ls.length * Math.max(0, ls.length - 1));
       const cs = Array.from({ length: Math.min(n, 60) }, () => polyRoom(circleRing(1500)));
@@ -287,9 +293,20 @@ describe("room adjacency: the broad-phase pass against every ordered pair", () =
     expect(withPairs).toBeGreaterThan(floorAt(150));
   }, 120_000);
 
-  it("5,000 coincident rooms: no pair asked, none adjacent", () => {
-    const els = Array.from({ length: 5000 }, () => room({ x: 0, y: 0 }, { w: 4000, h: 3000 }));
-    const roomRects = new Map<string, RoomBox>(els.map((r) => [r.id, roomBox(r)]));
-    expect(roomAdjacency(els, roomRects, DEFAULT_TOL).every((a) => a.length === 0)).toBe(true);
+  it("5,000 overlapping rooms: staggered on no common line, no pair; coincident, the meter stops the lists", () => {
+    const boxes = (els: RRoom[]) => new Map<string, RoomBox>(els.map((r) => [r.id, roomBox(r)]));
+    // Every edge of one stands 300 mm or more from every parallel edge of another.
+    const apart = Array.from({ length: 5000 }, (_, i) => room({ x: i * 600, y: i * 600 }, { w: 3900, h: 3300 }));
+    const rows = roomAdjacency(apart, boxes(apart), DEFAULT_TOL);
+    expect(rows).toHaveLength(5000);
+    expect(rows.every((a) => a.length === 0)).toBe(true);
+    // All pairs adjacent would be 25 million names, so this pile is asked under the meter `describe` uses.
+    const pile = Array.from({ length: 5000 }, () => room({ x: 0, y: 0 }, { w: 4000, h: 3000 }));
+    const met = meteredAdjacency(pile, boxes(pile), DEFAULT_TOL);
+    expect(met.stop).toBeTruthy();
+    expect(met.steps).toBeLessThanOrEqual(MAX_EVAL_STEPS);
+    expect(met.rows.length).toBeGreaterThan(0);
+    expect(met.rows.length).toBeLessThan(5000);
+    expect(met.rows.every((a) => a.length === 4999)).toBe(true);
   });
 });

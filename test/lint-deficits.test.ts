@@ -43,21 +43,21 @@ describe("W_SWING_OBSTRUCTED states the measured deficit", () => {
   // RM-D332 (RM9.283 item 2): every piece the leaf meets is named, in source order; the first is
   // worded exactly as when it is the only one, so a single-piece warning is byte-for-byte unchanged.
   it("names every piece the leaf meets, in source order, the first worded as when it is alone", () => {
-    const B = `furniture box at (3300,2600) size 200x400 label "B"`;
+    const B = `furniture box at (3300,2600) size 200x401 label "B"`;
     const C = `furniture box at (2600,3000) size 300x300 label "C"`;
     const D = `furniture box at (3000,3300) size 200x200 label "D"`;
     const alone = one(swingPlan(B), "W_SWING_OBSTRUCTED").message;
     expect(alone).toBe(
-      `Door swing is obstructed — the swing needs 1000 mm of clear radius but "B" is 1000 mm from the hinge (0 mm short).`,
+      `Door swing is obstructed — the swing needs 1000 mm of clear radius but "B" is 999 mm from the hinge (1 mm short).`,
     );
     expect(one(swingPlan(`${B}\n  ${C}`), "W_SWING_OBSTRUCTED").message).toBe(
       `${alone.slice(0, -1)} and "C" is 921 mm (79 mm short).`,
     );
     expect(one(swingPlan(`${C}\n  ${B}`), "W_SWING_OBSTRUCTED").message).toBe(
-      `Door swing is obstructed — the swing needs 1000 mm of clear radius but "C" is 921 mm from the hinge (79 mm short) and "B" is 1000 mm (0 mm short).`,
+      `Door swing is obstructed — the swing needs 1000 mm of clear radius but "C" is 921 mm from the hinge (79 mm short) and "B" is 999 mm (1 mm short).`,
     );
     expect(one(swingPlan(`${C}\n  ${B}\n  ${D}`), "W_SWING_OBSTRUCTED").message).toBe(
-      `Door swing is obstructed — the swing needs 1000 mm of clear radius but "C" is 921 mm from the hinge (79 mm short), "B" is 1000 mm (0 mm short) and "D" is 583 mm (417 mm short).`,
+      `Door swing is obstructed — the swing needs 1000 mm of clear radius but "C" is 921 mm from the hinge (79 mm short), "B" is 999 mm (1 mm short) and "D" is 583 mm (417 mm short).`,
     );
   });
 
@@ -136,14 +136,17 @@ describe("W_SWING_OBSTRUCTED states the measured deficit", () => {
     expect(swingCodes(plan(951, refused), a11y)[0]?.message).toContain("closest gap 149 mm");
   });
 
-  // Backlog 6.9. The leaf is hinged at (3500,4000) and opens up to (3500,3000); a box whose
-  // bottom edge sits at y=3000 on that line touches the arc exactly (0 mm short). The quoted
-  // width is never the door's own: narrowing keeps `at`, so a 999 mm leaf's hinge moves 0.5 mm
-  // toward it and its disc stops 1 mm short of the box — proved by recomputing the swing.
-  it("at a shortfall of 0 quotes a width under the door's own, and applying it clears the warning", () => {
-    const src = swingPlan(`furniture box at (3300,2600) size 200x400 label "X"`);
+  // Backlog 6.9, RM9.924. The leaf is hinged at (3500,4000) and opens up to (3500,3000); a box whose
+  // bottom edge sits at y=3000 on that line stands exactly a leaf's width from the hinge, so nothing
+  // is short. One millimetre more and it is in the way.
+  it("at a shortfall of 0 says nothing", () => {
+    expect(swingCodes(swingPlan(`furniture box at (3300,2600) size 200x400 label "X"`))).toEqual([]);
+  });
+
+  it("at a shortfall of 1 mm quotes 999, which applied clears the warning", () => {
+    const src = swingPlan(`furniture box at (3300,2600) size 200x401 label "X"`);
     const d = one(src, "W_SWING_OBSTRUCTED");
-    expect(d.message).toMatch(/"X" is 1000 mm from the hinge \(0 mm short\)/);
+    expect(d.message).toMatch(/"X" is 999 mm from the hinge \(1 mm short\)/);
     expect(quoted(d)).toBe(999);
     expect(swingCodes(narrow(src, "door at", 999))).toEqual([]);
     // The other remedies stand.
@@ -151,16 +154,6 @@ describe("W_SWING_OBSTRUCTED states the measured deficit", () => {
     expect(hints).toMatch(/hinge right/);
     expect(hints).toMatch(/swing out/);
     expect(hints).toMatch(/leafless `opening`/);
-  });
-
-  it("at a shortfall of 1 mm quotes 998, not 999 — the hinge moves when the leaf narrows", () => {
-    const src = swingPlan(`furniture box at (3300,2600) size 200x401 label "X"`);
-    const d = one(src, "W_SWING_OBSTRUCTED");
-    expect(d.message).toMatch(/"X" is 999 mm from the hinge \(1 mm short\)/);
-    expect(d.hints!.join("\n")).toMatch(/Narrow the door to 998 mm or less, which still clears the 760 mm minimum/);
-    expect(swingCodes(narrow(src, "door at", 998))).toEqual([]);
-    // What `reach − clearance` used to quote does NOT clear: its disc still touches the box.
-    expect(swingCodes(narrow(src, "door at", 999))).toHaveLength(1);
   });
 
   it("the quoted width, applied, clears the warning — default rules and the a11y profile", () => {

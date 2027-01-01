@@ -73,7 +73,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for other doors, and the suggested positions for a `pocket` door placed on a wall, use the same run.
 - **Behaviour change.** Moving a plan by a fraction of a millimetre no longer changes whether
   `W_DOOR_NEAR_CORNER`, `W_SWING_OBSTRUCTED`, `W_FIXTURE_FLOATING`, `W_FIXTURE_BACK_TO_ROOM`,
-  `W_FURNITURE_WALL_COLLISION` or `W_POCKET_RUN` warns. A distance equal to the limit meets it. One
+  `W_FURNITURE_WALL_COLLISION`, `W_POCKET_RUN`, `W_WC_SIDE_CLEARANCE`, `W_HOB_FRIDGE_GAP`,
+  `W_FURN_CLEAR_FRONT` or `W_FURN_CLEAR_SIDES` warns. A distance equal to the limit meets it. One
   0.01 mm short still warns. `W_SWING_OBSTRUCTED` used to warn about a piece of furniture exactly
   a leaf's width from the hinge, and no longer does. Its hint now names that exact width, such as
   300 mm where it said 299 mm. `W_DOOR_NEAR_CORNER` no longer says "0 mm short", and the move it
@@ -86,6 +87,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Behaviour change.** Two rectangular rooms whose floors overlap are now adjacent in `describe()`
   when they share a length of boundary, as the same rooms written as polygons already were.
   A rectangle drawn twice is one such pair. Existing plans can gain entries in `rooms[].adjacent`.
+  Privacy hints no longer suggest a door between two such rooms on an outer line both end on,
+  because that door leads outside.
+- When a `pocket` door is refused with `E_OPENING_NIB`, the width it suggests now counts wall that
+  carries on in line past the end of the shared edge.
 
 ### Added
 
