@@ -89,6 +89,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   straight wall. This avoids false warnings where a partition meets a thick wall, including
   after a Plan JSON round trip (#2613). A demolished curved wall no longer hides a gap
   where it crosses the room edge.
+- The title of a shared plan, the caption of its preview card, the facts line, saved 3D views and
+  the names that MCP errors quote are also shortened between whole letters. An emoji, a flag or a
+  letter with marks at the cut is kept or dropped whole. Latin and Chinese names are cut where
+  they were.
 
 ### Added
 
