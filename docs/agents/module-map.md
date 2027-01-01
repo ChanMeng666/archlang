@@ -735,7 +735,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `stamp-areas.ts` | A drawing without a room schedule measures its stamps under one building-wide count. Storey readers share the remaining count and save their answers for sheet fit and drawing. | none |
 | `statement-names.ts` | Names and axes used by the dependency report. A drawing only needs the ids. | none |
 | `statement-reads.ts` | The resolver's AF3 sweep and the dependency report read the same references. The drawing needs only ids. The report supplies the name and axis collectors from statement-names.ts. | none |
-| `storey-light.ts` | What lights each room, for the readers outside `lint` (card RM9.569): the intent check's window count and the taste criteria R7 and R12. A window serves the rooms `windowServesRoom` says (every room it touches, where… | none |
+| `storey-light.ts` | What lights each room, for the readers outside `lint` (card RM9.569): the intent check's window count and the taste criteria R7 and R12. A window serves the rooms `windowServesRoom` says (where `describe().windows[].room` names the main… | none |
 | `storey-walk.ts` | How a storey is walked and which storeys stand on the ground: balconies and roof decks as places of their own, the edges a walk may take, and the building's grounded storeys. `describe()` and lint read it and no drawing does, so it stays… | charges the step meter |
 | `symmetry.ts` | The plan's SYMMETRY GROUP and its REPETITION, as facts — `describe(src, { facts: ["symmetry"] })`. Opt-in: nothing here runs unless a caller asks for it. | charges the step meter |
 | `syntax.ts` | SPACE SYNTAX on the access graph — `describe(src, { facts: ["syntax"] })`. Opt-in. | charges the step meter |

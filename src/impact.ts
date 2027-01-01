@@ -3423,8 +3423,7 @@ function summaryOf(
 
 /** The result of {@link applyLetOverride}. */
 export type LetOverride =
-  | { ok: true; source: string; name: string; before: string; after: string }
-  | { ok: false; diagnostics: Diagnostic[] };
+  { ok: true; source: string; name: string; before: string; after: string } | { ok: false; diagnostics: Diagnostic[] };
 
 /**
  * `--set NAME=value`: the source with the expression of the root plan's top-level

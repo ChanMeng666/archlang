@@ -258,9 +258,7 @@ function spansArea(pts: readonly Point[]): boolean {
 
 /** A thing that can stand in a clear zone. */
 export type Obstacle =
-  | { kind: "furniture"; piece: RFurniture }
-  | { kind: "wall"; seg: WallSegment }
-  | { kind: "swing"; door: RDoor };
+  { kind: "furniture"; piece: RFurniture } | { kind: "wall"; seg: WallSegment } | { kind: "swing"; door: RDoor };
 
 /** The measured clear depth of one zone and what set it (`null`: nothing inside it). */
 export interface ClearMeasure {
