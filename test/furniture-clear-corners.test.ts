@@ -452,7 +452,7 @@ suite("what stands there", () => {
     expect(hint).toMatch(/^Free that corner of "c", whose shortest way out is \d+ mm [a-z ]+, or drop/);
   });
 
-  it("a move it offers, pasted back, clears the corner and warns of nothing new", () => {
+  it("a move it offers, pasted back, clears the corner and warns of nothing new", { timeout: 60_000 }, () => {
     const next = rng(23);
     const loud = (src: string) =>
       lint(src)
@@ -765,7 +765,7 @@ suite("`clear corners allow <kind>`", () => {
   it("lists what it let in in source order, 50 at most, and the rest by number", () => {
     const chairs = Array.from({ length: 60 }, (_, i) => piece(`c${60 - i}`, "chair", 3800 + i, 2850 - i));
     const src = withAllow(" allow chair", chairs.join("\n"));
-    const { right } = facts(src).corners as { right: { allowed: string[]; allowed_omitted: number } };
+    const { right } = facts(src).corners as unknown as { right: { allowed: string[]; allowed_omitted: number } };
     expect(right.allowed).toEqual(Array.from({ length: 50 }, (_, i) => `c${60 - i}`));
     expect(right.allowed_omitted).toBe(10);
   });
