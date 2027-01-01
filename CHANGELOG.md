@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Behaviour change.** Text in the sheet tables stays in its cell. A room, zone or surface name
+  too wide for its column at the width its letters draw is now cut with `...`, in Latin letters too:
+  `Kitchen / Dining / Living` in a 10 em column reads `Kitchen / Dining / ...`. Notes in wide
+  letters wrap sooner, and ten notes or more keep their numbers inside the frame. The opening
+  schedule's WIDTH column widens for a figure such as `1001.05`, the legend widens for a long
+  `floor` word, and NOTES widens for a long caption. A width that rounds to `0` prints `<0.01`.
+- **Behaviour change.** The scale bar and the title block are drawn whole and apart. At `scale 1:1`
+  the 500 mm bar ran off the sheet; it is now as short as 0.02 m. Where the two overlapped, on a
+  narrow or tall drawing, they stand at the sheet's margins, or side by side on a wider page when
+  the plan has no `paper`.
+- **Behaviour change.** Dimension text, room names and outdoor names that ran off the page now
+  widen it. On paper, `W_DRAWING_OVERFLOW` reports them and `describe().sheet.drawing_fits` is `false`,
+  so `lint --strict` can fail on a plan whose text was cut. Shorten the text or use a larger sheet.
+- **Behaviour change.** `W_TITLE_OVERFLOW` also reports a storey name from `level`, a value in wide
+  letters that leaves the title block's frame, and the `not_to_scale` words.
+- A north arrow pointing sideways no longer runs through its own word from `sheet text`, and the
+  arrow and its word stay on the page.
 - **Behaviour change.** `lint` and design brief checks now use measured floor
   areas for rectangles, polygons, curved rooms and rooms found from walls.
   A room or total that rounds to a minimum or maximum can still miss it.
