@@ -10,6 +10,7 @@ import {
   inspectStudio,
   interrupted,
   inventoryTrials,
+  rejectedDoor,
   scan,
   studio,
   windows,
@@ -455,6 +456,52 @@ it("attributes an opening error to the appended door by its source span", () => 
     stop: "unknown",
     rows: [{ diagnostics: ["E_OPENING_ABOVE_WALL"], reasons: [], unknown: ["draft does not compile"] }],
   });
+});
+
+// A door held to no end of its edge has no place, so the search has learned nothing about one.
+it("leaves a door written without a position unresolved, never rejected", () => {
+  const problem = doorPositions();
+  const draft = (door: string) => interrupted.replace(/}$/, `${door}\n}`);
+  for (const door of ["door on a.bottom width 900", "door between a and b width 900"]) {
+    const run = search({ ...problem, inputs: [{ id: 8300 }], generate: () => draft(door) });
+    expect(run).toMatchObject({
+      stop: "unknown",
+      unresolved: [8300],
+      rows: [{ diagnostics: ["E_OPENING_DATUM"], reasons: [], unknown: ["draft does not compile"] }],
+    });
+  }
+  // The same door with a place it cannot take is a verdict.
+  const wide = search({ ...problem, inputs: [{ id: 8300 }], generate: () => draft("door at (8300,0) width 0 wall w") });
+  expect(wide).toMatchObject({ stop: "no-solution", rows: [{ reasons: ["E_DOOR_WIDTH"] }] });
+});
+
+// Each condition of the filter alone, on one error placed by hand.
+it("counts an error only inside the one door the trial appended", () => {
+  const door = "door at (8300,0) width 900 wall w";
+  const draft = (added: string) => interrupted.replace(/}$/, `${added}\n}`);
+  const source = draft(door);
+  const start = source.indexOf(door);
+  const end = start + door.length;
+  const at = (span: { start: number; end: number }, over: object = {}, text = source) =>
+    rejectedDoor(text, { diagnostics: [{ severity: "error", code: "E_DOOR_WIDTH", span, ...over }] });
+  expect(at({ start, end })).toEqual(["E_DOOR_WIDTH"]);
+  expect(at({ start: start + 5, end: end - 5 })).toEqual(["E_DOOR_WIDTH"]);
+  // One character past either end is some other statement's.
+  expect(at({ start: start - 1, end })).toEqual([]);
+  expect(at({ start, end: end + 1 })).toEqual([]);
+  const old = source.indexOf("door between a and b");
+  expect(at({ start: old, end: old + 20 })).toEqual([]);
+  expect(at({ start, end }, { severity: "warning" })).toEqual([]);
+  expect(at({ start, end }, { code: "E_WALL_THICKNESS" })).toEqual([]);
+  // A second statement beside the door, an edited original and a broken text name no single trial.
+  const pair = draft(`window at (500,3000) width 900 wall w\n${door}`);
+  const second = pair.indexOf(door);
+  expect(at({ start: second, end: second + door.length }, {}, pair)).toEqual([]);
+  const edited = source.replace("width 1200", "width 1100");
+  expect(at({ start, end }, {}, edited)).toEqual([]);
+  expect(at({ start, end }, {}, `${source.slice(0, -1)}`)).toEqual([]);
+  const last = draft(`${door}\nwindow at (500,3000) width 900 wall w`);
+  expect(at({ start, end }, {}, last)).toEqual([]);
 });
 
 // Two visits exhaust the list. Only the second has a verdict.

@@ -64,6 +64,7 @@ import {
   PIN_SURFACES,
   planTests,
   playgroundNodeMissing,
+  measuredPrice,
   nodeMeets,
   SAMPLE_SECS,
   scannedTrees,
@@ -76,6 +77,7 @@ import {
   textGuards,
   textGuardTrigger,
   treeGuards,
+  UNKNOWN_SECS,
   unseenFiles,
   WAKE_RULES,
   WALK_OR_DIMENSION,
@@ -2295,6 +2297,35 @@ ${added}`.split("\n");
       const slower = pick(13.4, { [law]: 16, [author]: 13.4 });
       expect(slower.picked).toContain(author);
       expect(slower.unrunRegressions).toEqual([law]);
+    });
+
+    it("follows a refreshed time down as well as up, and measures only what the table lacks or had wrong", () => {
+      const fork = "test/tools-extend-without-fork.test.ts";
+      const price = (file: string, recorded?: number) =>
+        measuredPrice(file, recorded === undefined ? {} : { [file]: recorded });
+      // No record: this machine's measurement, or the ordinary default.
+      expect([law, author, fork, reader].map((f) => price(f))).toEqual([11.2, 13.4, 37.9, UNKNOWN_SECS]);
+      // The very record each measurement contradicted.
+      expect([price(author, 10.9), price(fork, 7.3)]).toEqual([13.4, 37.9]);
+      // Any other record wins, whichever way it moved.
+      for (const secs of [0.4, 6, 12, 60])
+        for (const f of [law, author, fork, reader]) expect(price(f, secs)).toBe(secs);
+
+      const pick = (handSecs: number, durations: Record<string, number>) =>
+        planTests({
+          ROOT,
+          inputs,
+          files: [...ALWAYS_GUARDS, author, law],
+          changed: ["src/analyze/egress-walk.ts"],
+          related: [author, law],
+          max: 0,
+          pinSecs: 0,
+          handSecs,
+          durations,
+        });
+      // Both fit 10 s once the table says they take 4 and 6; at the old minimums neither did.
+      expect(pick(10, { [law]: 4, [author]: 6 }).picked).toEqual(expect.arrayContaining([law, author]));
+      expect(pick(9.9, { [law]: 4, [author]: 6 }).unrunRegressions).toEqual([author]);
     });
 
     it("reports the suites reached from a doorway edit outside the extra-run shortlist", () => {

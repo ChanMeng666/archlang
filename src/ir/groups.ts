@@ -16,7 +16,6 @@ import { noteDoorway } from "../attach.js";
 import type { Frame } from "../frame.js";
 import { composeFrame, makeTransformCtx, nsId, type TransformRefusal } from "../frame.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
-import { fmt3 } from "../num-format.js";
 import type { Registry } from "../registry.js";
 import type { WallSegment } from "../geometry.js";
 import type { Standing } from "../host-spot.js";
@@ -28,6 +27,7 @@ import { MAX_ELEMENTS, stampProvenance } from "./expand.js";
 import { carryPrefix, isPluginElement, thawed, yieldedWalls } from "./side-tables.js";
 import { chargeSteps, elementFrames } from "../expr.js";
 import { pushAll } from "../many.js";
+import { demolishedWallPhrase } from "../wall-phrase.js";
 import { idSpanOf, type IdDecl } from "../id-spans.js";
 
 /** One resolution group: the entries of a single coordinate frame. */
@@ -533,18 +533,10 @@ export function afterDemolition(
 /** `E_OPENING_ON_DEMOLISHED_WALL`: a door, window or opening stands in a `status demolish` wall.
  *  Named as a person would (the kind and the line the wall runs on); the ids are in the hint. */
 export function demolishedHostDiagnostic(el: RDoor | RWindow | ROpening, host: RWall): Diagnostic {
-  const s = el.host!;
-  const line =
-    s.a.x === s.b.x && s.a.y !== s.b.y
-      ? ` at x ${fmt3(s.a.x)}`
-      : s.a.y === s.b.y && s.a.x !== s.b.x
-        ? ` at y ${fmt3(s.a.y)}`
-        : "";
-  const kind = host.category === "partition" ? "partition" : `${host.category} wall`;
   return {
     severity: "error",
     code: "E_OPENING_ON_DEMOLISHED_WALL",
-    message: `${an(el.kind, "A")} stands in the ${kind}${line}, which is marked \`status demolish\`: a demolished wall hosts nothing`,
+    message: `${an(el.kind, "A")} stands in the ${demolishedWallPhrase(host.category, el.host!)} hosts nothing`,
     ...(el.span ? { span: el.span } : {}),
     hints: [
       `The ${el.kind} is "${el.id}" and the wall "${host.id}". Remove the ${el.kind} (it goes with the wall), host it on a wall that stays, or keep the wall (\`status existing\`).`,

@@ -8,6 +8,7 @@
  * The hint for a side that cannot be inferred charges its reads first and is left out without steps.
  */
 
+import { demolishedWallPhrase } from "../wall-phrase.js";
 import { an } from "../article.js";
 import { determinant, innerProduct, pointAt, translated } from "../algebra/coordinates.js";
 import type {
@@ -1462,17 +1463,10 @@ function demolishedBackDiagnostic(
   seg: WallSegment | undefined,
   span: Span | undefined,
 ): Diagnostic {
-  const line =
-    seg && !seg.arc && seg.a.x === seg.b.x && seg.a.y !== seg.b.y
-      ? ` at x ${fmt3(seg.a.x)}`
-      : seg && !seg.arc && seg.a.y === seg.b.y && seg.a.x !== seg.b.x
-        ? ` at y ${fmt3(seg.a.y)}`
-        : "";
-  const kind = category === "partition" ? "partition" : `${category} wall`;
   return {
     severity: "error",
     code: "E_FURN_AGAINST_DEMOLISHED_WALL",
-    message: `A piece of furniture backs onto the ${kind}${line}, which is marked \`status demolish\`: a demolished wall holds nothing`,
+    message: `A piece of furniture backs onto the ${demolishedWallPhrase(category, seg?.arc ? undefined : seg)} holds nothing`,
     ...(span ? { span } : {}),
     hints: [
       `The piece is "${pieceId}" and the wall "${wallId}". Back it onto a wall that stays, place it \`at (x,y)\` or \`in <room> anchor <edge>\`, or keep the wall (\`status existing\`).`,

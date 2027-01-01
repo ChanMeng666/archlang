@@ -139,7 +139,7 @@ export const wall: ElementDef = {
         ctx.diag({
           severity: "error",
           code: "E_RETAINING_SIDE",
-          message: `\`retaining\` cannot mark a \`${ctx.peek().value}\` wall: its points come from the rooms, so the drawn direction its side is read against is not written in the source`,
+          message: `\`retaining\` cannot mark ${an(`\`${ctx.peek().value}\``)} wall: its points come from the rooms, so the drawn direction its side is read against is not written in the source`,
           span: retaining.span,
         });
       }

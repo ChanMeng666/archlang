@@ -44,6 +44,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   but lies wholly past the end of a straight wall where another wall meets it. A distant
   opening can receive this warning in addition to the compiler's `W_*_OFF_WALL` warning.
   Compilation is unchanged.
+- Messages now say `a` or `an` to suit the word that follows: `an exterior wall leaves 50 mm`,
+  `An opening has no clear span`, `an 800 mm window`, `A urinal`. Only the wording changes: codes,
+  positions and fixes stay as they were.
 
 ## [1.88.0] - 2027-01-01
 
