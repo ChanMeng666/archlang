@@ -639,7 +639,7 @@ apply the machine-applicable fix suggestions on a plan's diagnostics (bounded fi
 | `--dry-run` | compute the result but do not write it (the diff preview still prints) |
 | `--backup` | before rewriting a file in place, save the original bytes to &lt;file&gt;.bak |
 | `--force` | keep a pass even if it raises the error count, adds an error code on an edited element or breaks a hard keep |
-| `--refactor <name>` | instead of applying fixes, run one refactoring that keeps the plan the same. Choose `inline-let:&lt;name&gt;`, `extract-let:&lt;name&gt;=&lt;number&gt;[@&lt;line&gt;[:&lt;col&gt;],…\|@all]` or `relative-room:&lt;id&gt;`. Exit 2 on SVG, describe() or lint() changes. Only `relative-room` may change the target's placement and the two corresponding counts in describe().freedom. It keeps spans and requires exactly one reference eligible for a provenance hint. Even a dry run of `relative-room` refuses invalid UTF-8 (invalid-text, exit 2) |
+| `--refactor <name>` | instead of applying fixes, run one refactoring that keeps the plan the same. Choose `inline-let:&lt;name&gt;`, `extract-let:&lt;name&gt;=&lt;number&gt;[@&lt;line&gt;[:&lt;col&gt;],…\|@all]` or `relative-room:&lt;id&gt;`. Exit 2 on SVG, describe() or lint() changes. Only `relative-room` may change the target's placement and the two corresponding counts in describe().freedom. It keeps spans and requires exactly one reference eligible for a provenance hint. Even a dry run of `relative-room` refuses invalid UTF-8 (invalid-text, exit 2). Combining --refactor with --unsafe or --force is a usage error (exit 3), also with --dry-run |
 | `--expected-hash <sha256>` | refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result); checked first, under --dry-run and -o too, and again just before writing: a narrower race, not a lock |
 | `--import-root <dir>` | read `import`ed .arch files up to 1 MiB under this directory (default: working directory) or the entry directory (working directory for stdin). Paths outside both roots, other extensions and larger files are refused |
 | `--json` | structured result on stdout, messages on stderr. Previews report `lossless: false` if decoding replaced invalid UTF-8 |
@@ -763,7 +763,7 @@ scale a whole plan by one factor: coordinates and outline lengths are rewritten,
 
 | Flag | Does |
 | --- | --- |
-| `--scale <k>` | the factor, a plain decimal of at most 9 digits from 0.01 to 100 (`0.9` shrinks by a tenth). Rewritten: points, a room's, void's, outdoor surface's or strip's `size`, a room's `clear` (so that the room between its wall centrelines scales), `radius`, `gap`, an opening's or a piece's position along its wall, `axes`, the `site` boundary, and the numbers in each `let` read as one of those. For top-level `let` names, `lets.scaled` lists declarations with a rewritten number. `lets.follows` lists names that follow the scale without any number rewritten in their own declaration, including aliases, areas, zero and values unchanged by rounding. Left as written: wall `thickness`, an opening's `width`/`head`/`sill`, furniture, column and stair sizes, risers, every `height`, `grid`, `scale`, `paper`, a position in `%`, and every number of a `keep` |
+| `--scale <k>` | the factor, a plain decimal of at most 9 digits from 0.01 to 100 (`0.9` shrinks by a tenth). Rewritten: points, a room's, void's, outdoor surface's or strip's `size`, a room's `clear` (so that the room between its wall centrelines scales), `radius`, `gap`, an opening's or a piece's position along its wall, `axes`, the `site` boundary, and the numbers in each `let` read as one of those. `lets.scaled` lists each top-level `let` with a rewritten number by name, including functions and declarations inside top-level `zone` blocks. `lets.follows` lists names that follow the scale without any number rewritten in their own declaration, including aliases, areas, zero and values unchanged by rounding. Left as written: wall `thickness`, an opening's `width`/`head`/`sill`, furniture, column and stair sizes, risers, every `height`, `grid`, `scale`, `paper`, a position in `%`, and every number of a `keep` |
 | `--out, -o <file\|->` | output file for the scaled source, or '-' for stdout (default: rewrite the input file in place) |
 | `--dry-run` | compute the result but do not write it (the diff preview still prints) |
 | `--backup` | before rewriting a file in place, save the original bytes to &lt;file&gt;.bak |
@@ -914,7 +914,7 @@ print the full bundled agent context (spec + workflow + CLI + errors)
 | Flag | Does |
 | --- | --- |
 | `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 240 KB bundle (default, unchanged) |
-| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 240 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 64 KB; errors = the diagnostic catalog, 111 KB) |
+| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 240 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 65 KB; errors = the diagnostic catalog, 111 KB) |
 | `--for <topic,…>` | print up to 8 comma-separated spec topics by section (rules, start, structure, clauses, scripting, keywords, cli, examples) or element keyword (door, furniture, …). Openings, furniture, stairs and storeys include typed signatures. For rules,start alone, plain text adds a final score --taste tip. JSON omits it. Unknown names list all topics and suggest close matches. |
 | `--json` | structured result on stdout, messages on stderr |
 
@@ -970,7 +970,7 @@ convert an OpenPlan3D plan (JSON) to .arch source, reporting what it left out
 
 | Flag | Does |
 | --- | --- |
-| `--from <openplan3d>` | the format of the input file (required); openplan3d is the one there is |
+| `--from <openplan3d>` | the input format (required). OpenPlan3D JSON must be valid UTF-8. Invalid bytes give E_IMPORT_FORMAT (exit 2) before any output file is written |
 | `--format <web\|handoff>` | read the file as an OpenPlan3D web project (centimetres) or prepared RoomPlan interchange file (metres) instead of detecting which, as OpenPlan3D does |
 | `--out, -o <file\|->` | output file for the .arch source, or '-' for stdout (default: stdout) |
 | `--json` | structured result on stdout, messages on stderr |

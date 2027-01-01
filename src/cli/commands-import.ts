@@ -12,9 +12,10 @@ import {
   type Args,
   type CliIo,
   EXIT,
+  decodeInput,
   emitJson,
   ioError,
-  readInput,
+  readInputBytes,
   stdoutJsonConflict,
   usageErrorFor,
   writeOutput,
@@ -38,21 +39,27 @@ export function cmdImport(args: Args, io: CliIo): number {
   if (!input) return usageErrorFor(io, "import", "missing input file (use a path or `-` for stdin)");
   if (args.json && args.o === "-") return stdoutJsonConflict(io, "import");
 
-  let text: string;
+  let bytes: Buffer;
   try {
-    text = readInput(io, input);
+    bytes = readInputBytes(io, input);
   } catch {
     return ioError(io, `cannot read ${input}`, args.json);
   }
-  let parsed: unknown;
+  const { source, lossless } = decodeInput(bytes);
+  const invalid = (message: string): OpenPlan3dImportResult => ({
+    ok: false,
+    diagnostics: [{ severity: "error", code: "E_IMPORT_FORMAT", message }],
+  });
   let result: OpenPlan3dImportResult | undefined;
-  try {
-    parsed = JSON.parse(text);
-  } catch (e) {
-    result = {
-      ok: false,
-      diagnostics: [{ severity: "error", code: "E_IMPORT_FORMAT", message: `Invalid JSON: ${(e as Error).message}.` }],
-    };
+  let parsed: unknown;
+  if (!lossless) {
+    result = invalid(`${input === "-" ? "stdin" : input}: the text is not valid UTF-8, so nothing was written.`);
+  } else {
+    try {
+      parsed = JSON.parse(source);
+    } catch (e) {
+      result = invalid(`Invalid JSON: ${(e as Error).message}.`);
+    }
   }
   if (result === undefined) {
     // An interchange file is named after its file, as OpenPlan3D names it.

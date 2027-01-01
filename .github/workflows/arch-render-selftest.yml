@@ -9,10 +9,24 @@ on:
     paths:
       - ".github/actions/arch-render/**"
       - ".github/workflows/arch-render-selftest.yml"
+      # The action runs the local md command and reads its JSON report.
+      - "src/cli.ts"
+      - "src/cli/**"
+      - "src/manifest.ts"
+      - "src/markdown.ts"
+      - "src/diagnostic-json.ts"
+      - "packages/markdown/src/**"
   pull_request:
     paths:
       - ".github/actions/arch-render/**"
       - ".github/workflows/arch-render-selftest.yml"
+      # The action runs the local md command and reads its JSON report.
+      - "src/cli.ts"
+      - "src/cli/**"
+      - "src/manifest.ts"
+      - "src/markdown.ts"
+      - "src/diagnostic-json.ts"
+      - "packages/markdown/src/**"
 
 permissions:
   contents: read
