@@ -37,7 +37,7 @@
 import { pointAt, rectangle } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import type { SceneNode } from "../scene.js";
-import type { ChairSpot, GlyphCtx, Rect, SeatBack } from "./glyph-lib.js";
+import type { ChairSpot, GlyphCtx, Rect } from "./glyph-lib.js";
 import { rectRing } from "../geometry/polygon.js";
 import {
   bulgeArc,
@@ -53,6 +53,7 @@ import {
   seatedTop,
   scallopPath,
   shortSide,
+  sideChairs,
   tableChairs,
 } from "./glyph-lib.js";
 
@@ -695,8 +696,6 @@ export function drawServerRack(r: Rect, g: GlyphCtx): SceneNode[] {
 
 /** The chair-zone band of a workstation pod, as a fraction of the footprint's short side. */
 const POD_BAND = 0.26;
-/** The fraction of a pod chair's depth tucked under the desk. */
-const POD_TUCK = 0.3;
 
 /**
  * The workstation (a desk pod): two rows of desks back to back with the privacy screen between
@@ -765,32 +764,7 @@ export function workstationTop(r: Rect): Rect {
  * footprint alone: one per desk along each long side, none at the ends. The drawer draws them and
  * `W_SEAT_DRAWN_TWICE` reads them (`familySeats`), one layout.
  */
-export function workstationChairs(r: Rect): ChairSpot[] {
-  const band = shortSide(r) * POD_BAND;
-  const horizontal = r.w >= r.h;
-  const top = workstationTop(r);
-  const C = centerOf(r);
-  const runLen = horizontal ? top.w : top.h;
-  const depth = horizontal ? top.h : top.w;
-  const perSide = clampCount(runLen / (2.2 * band), 1, 4);
-  const along = (i: number): number => (runLen * (2 * i + 1 - perSide)) / (2 * perSide);
-  const cw = band * 0.9;
-  const vis = band * (1 - POD_TUCK);
-  const out = depth / 2 + vis / 2;
-  const spots: ChairSpot[] = [];
-  const at = (off: Point, back: SeatBack): void => void spots.push({ c: C, off, back, w: cw, vis, tuck: POD_TUCK });
-  for (let i = 0; i < perSide; i++) {
-    const u = along(i);
-    if (horizontal) {
-      at(pointAt(u, -out), "top");
-      at(pointAt(u, out), "bottom");
-    } else {
-      at(pointAt(-out, u), "left");
-      at(pointAt(out, u), "right");
-    }
-  }
-  return spots;
-}
+export const workstationChairs = (r: Rect): ChairSpot[] => sideChairs(r, workstationTop(r), shortSide(r) * POD_BAND, 4);
 
 // ---------------------------------------------------------------------------
 // ── the new-families batch (product-roadmap RM8.9) ──

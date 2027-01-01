@@ -13,7 +13,7 @@ import { vanityStool } from "./glyphs-bedroom.js";
 import { barStools, barTop } from "./glyphs-kitchen.js";
 import { diningChairs, pianoBench, pianoCase } from "./glyphs-living.js";
 import { meetingChairs, receptionChair, receptionCorner, workstationChairs, workstationTop } from "./glyphs-misc.js";
-import { patioChairs, patioRound, patioTop, picnicBoxes } from "./glyphs-outdoor.js";
+import { patioChairs, patioRound, picnicBoxes } from "./glyphs-outdoor.js";
 
 /** A box of a seated symbol: its centre, from the footprint's centre, and its sides along x and y, mm. */
 export interface SeatingBox {
@@ -73,7 +73,7 @@ const SEATING = {
   dining_table: (r) => ({ top: box(seatedTop(r)), seats: diningChairs(r).map(chair) }),
   meeting_table: (r) => ({ top: box(seatedTop(r)), seats: meetingChairs(r).map(chair) }),
   outdoor_table: (r) => ({
-    top: box(patioTop(r)),
+    top: box(seatedTop(r)),
     ...(patioRound(r) ? { round: true as const } : {}),
     seats: patioChairs(r).map(chair),
   }),

@@ -53,10 +53,14 @@
 import { pointAt, rectangle } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import type { PathEdge, PathLoop, SceneNode } from "../scene.js";
-import type { ChairSpot, GlyphCtx, Rect, SeatBack } from "./glyph-lib.js";
+import type { ChairSpot, GlyphCtx, Rect } from "./glyph-lib.js";
 import {
   bulgeArc,
   centerOf,
+  CHAIR_BAND,
+  CHAIR_PITCH,
+  CHAIR_TUCK,
+  chairPair,
   clamp,
   clampCount,
   dashedPoly,
@@ -68,6 +72,7 @@ import {
   rectPoly,
   roundedRectPath,
   scallopPath,
+  seatedTop,
   shortSide,
 } from "./glyph-lib.js";
 import { rectRing } from "../geometry/polygon.js";
@@ -329,13 +334,6 @@ export function drawBbq(r: Rect, g: GlyphCtx): SceneNode[] {
   return g.nodes;
 }
 
-/** The chair band of a patio table, as a fraction of the footprint's short side. */
-const PATIO_BAND = 0.22;
-/** The spacing of a patio table's chairs along a side, in chair bands. */
-const PATIO_PITCH = 2.2;
-/** The fraction of a patio chair's depth tucked under the table top (only the rest is drawn). */
-const PATIO_TUCK = 0.3;
-
 /**
  * The one top-facing chair that drawOutdoorTable turns into all the others.
  * Keep the visible box's centre and then its corner as separate steps: using
@@ -344,7 +342,7 @@ const PATIO_TUCK = 0.3;
 function patioChair(g: GlyphCtx, box: Rect): void {
   const c = centerOf(box);
   const { w, h: vis } = box;
-  const full = vis / (1 - PATIO_TUCK);
+  const full = vis / (1 - CHAIR_TUCK);
   const x = c.x - w / 2;
   const y = c.y - vis / 2;
   const sr = Math.min(w, full) * 0.12;
@@ -370,7 +368,7 @@ function patioChair(g: GlyphCtx, box: Rect): void {
  */
 export function drawOutdoorTable(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = shortSide(r);
-  const top = patioTop(r);
+  const top = seatedTop(r);
   const spots = patioChairs(r);
   const c = centerOf(r);
   if (patioRound(r)) {
@@ -424,45 +422,28 @@ export function drawOutdoorTable(r: Rect, g: GlyphCtx): SceneNode[] {
   return g.nodes;
 }
 
-/** The top {@link drawOutdoorTable} draws at footprint `r`: `r` less the chair band on every side. */
-export const patioTop = (r: Rect): Rect => insetRect(r, PATIO_BAND);
-
 /** Whether {@link drawOutdoorTable} draws a round top at footprint `r`. */
 export const patioRound = (r: Rect): boolean => Math.abs(r.w - r.h) <= 0.2 * Math.max(r.w, r.h);
 
-/** The chairs {@link drawOutdoorTable} draws at footprint `r`, in draw order, from the footprint alone. */
+/** The chairs {@link drawOutdoorTable} draws at footprint `r`, in draw order, from the footprint alone: a round top
+ *  has one a side, drawn clockwise. */
 export function patioChairs(r: Rect): ChairSpot[] {
-  const band = shortSide(r) * PATIO_BAND;
-  const top = patioTop(r);
-  const c = centerOf(r);
-  const vis = band * (1 - PATIO_TUCK);
-  const spots: ChairSpot[] = [];
-  const at = (along: number, back: SeatBack): void => {
-    const side = back === "top" || back === "left" ? -1 : 1;
-    const off =
-      back === "top" || back === "bottom"
-        ? pointAt(along - c.x, side * (top.h / 2 + vis / 2))
-        : pointAt(side * (top.w / 2 + vis / 2), along - c.y);
-    spots.push({ c, off, back, w: band * 0.9, vis, tuck: PATIO_TUCK });
-  };
+  const band = shortSide(r) * CHAIR_BAND;
+  const top = seatedTop(r);
+  const pair = (along: number, vertical: boolean): [ChairSpot, ChairSpot] => chairPair(r, top, band, along, vertical);
   if (patioRound(r)) {
-    at(c.x, "top");
-    at(c.y, "right");
-    at(c.x, "bottom");
-    at(c.y, "left");
-    return spots;
+    const [above, below] = pair(0, true);
+    const [left, right] = pair(0, false);
+    return [above, right, below, left];
   }
   const horizontal = r.w >= r.h;
-  const runStart = horizontal ? top.x : top.y;
-  const runLen = horizontal ? top.w : top.h;
-  const perSide = clamp(Math.round(runLen / (PATIO_PITCH * band)), 1, 4);
-  for (let i = 0; i < perSide; i++) {
-    const along = runStart + (runLen * (i + 0.5)) / perSide;
-    at(along, horizontal ? "top" : "left");
-    at(along, horizontal ? "bottom" : "right");
-  }
-  at(horizontal ? c.y : c.x, horizontal ? "left" : "top");
-  at(horizontal ? c.y : c.x, horizontal ? "right" : "bottom");
+  const { x, y } = centerOf(r);
+  const [start, run, c] = horizontal ? [top.x, top.w, x] : [top.y, top.h, y];
+  const perSide = clampCount(run / (CHAIR_PITCH * band), 1, 4);
+  const spots: ChairSpot[] = [];
+  // Spaced from the end of the top, not from its middle as `sideChairs` does: the sum rounds its own way.
+  for (let i = 0; i < perSide; i++) spots.push(...pair(start + (run * (i + 0.5)) / perSide - c, horizontal));
+  spots.push(...pair(0, !horizontal));
   return spots;
 }
 

@@ -918,57 +918,57 @@ export interface ChairSpot {
 }
 
 /** The chair-zone band of a seated table, as a fraction of the footprint's short side. */
-const CHAIR_BAND = 0.22;
+export const CHAIR_BAND = 0.22;
 
-/** The top of a dining or a meeting table with the footprint `r`: `r` less the chair-zone band on every side. */
+/** The top of a dining, meeting or patio table with the footprint `r`: `r` less the chair-zone band on every side. */
 export const seatedTop = (r: Rect): Rect => insetRect(r, CHAIR_BAND);
 
 /** The spacing of a seated table's chairs along a side, in chair-zone bands. */
-const CHAIR_PITCH = 2.2;
+export const CHAIR_PITCH = 2.2;
 
 /**
  * The fraction of a dining chair's depth that is tucked under the table top. Only the part in
  * front of the table edge is drawn, so a seat meets the top instead of floating beside it.
  */
-const CHAIR_TUCK = 0.3;
+export const CHAIR_TUCK = 0.3;
 
-/** Long sides first, then one chair at either end. Only the cap differs between dining and meeting tables. */
-export function tableChairs(r: Rect, maxPerSide: 4 | 6): ChairSpot[] {
-  const band = shortSide(r) * CHAIR_BAND;
-  const top = seatedTop(r);
+/** The chairs along the two long sides of `top`, each a `band` deep. Only the cap differs between the callers. */
+export function sideChairs(r: Rect, top: Rect, band: number, maxPerSide: number): ChairSpot[] {
   const horizontal = r.w >= r.h;
   const runLen = horizontal ? top.w : top.h;
   const perSide = clampCount(runLen / (CHAIR_PITCH * band), 1, maxPerSide);
-  const cw = band * 0.9;
-  const vis = band * (1 - CHAIR_TUCK); // a chair is a band deep; this much shows
   // Every chair is placed by its centre's OFFSET from the footprint centre, and counterpart
   // chairs get exactly negated or swapped offsets: `along(n−1−i)` is `−along(i)` exactly (an
   // integer numerator negates), and the two sides of the table share one `±(half + vis/2)`. So
   // a mirror, a half-turn and — on a square — a quarter-turn carry each chair onto a chair
   // built from the very same numbers, not onto one that took a different rounding path.
-  const C = centerOf(r);
-  const out = (half: number): number => half + vis / 2;
-  const along = (i: number): number => (runLen * (2 * i + 1 - perSide)) / (2 * perSide);
   const spots: ChairSpot[] = [];
-  const at = (off: Point, back: SeatBack): void => void spots.push({ c: C, off, back, w: cw, vis, tuck: CHAIR_TUCK });
   for (let i = 0; i < perSide; i++) {
-    const u = along(i);
-    if (horizontal) {
-      at(pointAt(u, -out(top.h / 2)), "top");
-      at(pointAt(u, out(top.h / 2)), "bottom");
-    } else {
-      at(pointAt(-out(top.w / 2), u), "left");
-      at(pointAt(out(top.w / 2), u), "right");
-    }
-  }
-  if (horizontal) {
-    at(pointAt(-out(top.w / 2), 0), "left");
-    at(pointAt(out(top.w / 2), 0), "right");
-  } else {
-    at(pointAt(0, -out(top.h / 2)), "top");
-    at(pointAt(0, out(top.h / 2)), "bottom");
+    spots.push(...chairPair(r, top, band, (runLen * (2 * i + 1 - perSide)) / (2 * perSide), horizontal));
   }
   return spots;
+}
+
+/** Two chairs across `top` from each other, `along` from its middle: above and below it, or left and right. */
+export function chairPair(r: Rect, top: Rect, band: number, along: number, vertical: boolean): [ChairSpot, ChairSpot] {
+  const vis = band * (1 - CHAIR_TUCK); // a chair is a band deep; this much shows
+  const out = (vertical ? top.h : top.w) / 2 + vis / 2;
+  const at = (o: number, back: SeatBack): ChairSpot => ({
+    c: centerOf(r),
+    off: vertical ? pointAt(along, o) : pointAt(o, along),
+    back,
+    w: band * 0.9,
+    vis,
+    tuck: CHAIR_TUCK,
+  });
+  return [at(-out, vertical ? "top" : "left"), at(out, vertical ? "bottom" : "right")];
+}
+
+/** A table's chairs: its long sides first, then one chair at either end. */
+export function tableChairs(r: Rect, maxPerSide: number): ChairSpot[] {
+  const band = shortSide(r) * CHAIR_BAND;
+  const top = seatedTop(r);
+  return [...sideChairs(r, top, band, maxPerSide), ...chairPair(r, top, band, 0, r.w < r.h)];
 }
 
 /** Draw each chair of a layout, in its order, with {@link chairAt}. */
