@@ -515,17 +515,16 @@ plan preserves, never by page order:
   nearest (straight line) to its own entrance, then by its offsets from the room's centre; its
   seed point sits on the same 1/1024 mm lattice as every input coordinate.
 
-So on a plan whose rooms span a whole number of cells, `place … rotate r mirror m` of it
-reports exactly the same circulation — every walk, bottleneck, detour, entrance, key route and
-sealed room — as the unplaced plan (the equivariance oracle checks this on every single-storey
-shipped example and on random plans). A plan whose extent is not a whole number of cells
-has its last cell spill past one edge, and a turn moves that spill: there a number can still
-move by a cell.
+The cells themselves stand in the **middle** of the rooms' extent. Where a side is not a whole
+number of cells, half of what is left over lies along each edge, where the outer walls are. So
+`place … rotate r mirror m` of a plan reports the same circulation — every walk, bottleneck,
+detour, entrance, key route and sealed room — as the unplaced plan. Between sizes the grid still
+rounds: a passage beside a wall can read up to a few cells wider than it is, the same in every frame.
 
-A wall thinner than a cell still blocks: besides every cell whose centre its band covers, the
-grid blocks every cell its **centreline** passes through, so an 80 mm partition on a 100 mm grid
-cannot be walked through. A wall of about 142 mm or more (`cell·√2`) already blocks every such
-cell by its centre, so this changes nothing for it.
+A straight wall blocks every cell any of its body is inside; a cell its face only touches stays open. A
+curved wall blocks every cell whose centre its band covers. A wall thinner than a cell still blocks: the
+grid also blocks every cell its **centreline** passes through, so an 80 mm partition on a 100 mm grid
+cannot be walked through.
 
 A room the grid cannot reach at all is simply **absent** from `rooms[]`. Four things
 obstruct it: furniture (halo on every side), a
@@ -546,7 +545,7 @@ Two advisory lint rules read this model, and the same model backs the opt-in
 tells you how coarse.** Room areas, adjacency and the access graph come from exact
 rectangle arithmetic. Circulation distances and clear widths are read off a raster, so
 they are quantised to the cell — treat them as "about", never as a dimension to build to.
-The grid is anchored at the rooms' min corner and samples everything relative to it (snapped
+The grid is centred on the rooms and samples everything relative to it (snapped
 to 1/1024 mm), so moving a whole plan changes no circulation number — exactly, except in the
 vanishing case of a relative coordinate within about one float ulp of a half-quantum.
 

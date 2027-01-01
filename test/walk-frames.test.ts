@@ -1,4 +1,4 @@
-/** The walk's verdict is the plan's: the same however its rooms are spelt or ordered, and turned or mirrored on whole grid cells (RM9.923). */
+/** The walk's verdict is the plan's: the same however its rooms are spelt or ordered, and turned or mirrored (RM9.923). */
 import { describe as group, expect, it } from "vitest";
 import { lint } from "../src/index.js";
 import { rng, shuffled } from "./helpers/order-shuffle.js";
@@ -112,6 +112,36 @@ group("a piece at the door of a room written as a rectangle, a polygon or an L",
   });
 });
 
+group("a cabinet beside the wall, in a plan that is no whole number of cells", () => {
+  const cabinetAt = (w: number, h: number, x: number): Drawn => ({
+    walls: [shell(w, h), partition("m", 2500, h)],
+    rooms: [
+      { id: "a", label: "Living", uses: "living", ...box(0, 0, 2500, h) },
+      { id: "b", label: "Store", uses: "storage", ...box(2500, 0, w - 2500, h) },
+    ],
+    doors: [
+      { id: "front", wall: "s", at: { x: 0, y: 1000 }, width: 900 },
+      { id: "inner", wall: "m", at: { x: 2500, y: 1750 }, width: 900 },
+    ],
+    pieces: [{ name: "cabinet", ...box(x, 1100, 1500, 2000) }],
+  });
+  // The wall's face is at 2550. What the grid reads is a cell or so wide of the gap, never past the 700 mm needed.
+  it.each([
+    [5850, 3400, 2950, 500],
+    [5850, 3430, 2900, 400],
+    [5810, 3470, 2850, 300],
+  ])("is no way in at %i x %i with the cabinet at %i: %i mm, in every frame and spelling", (w, h, x, read) => {
+    const plan = cabinetAt(w, h, x);
+    for (const found of everyWay(plan))
+      expect(found).toEqual([expect.stringContaining(`to "Store" squeezes to ${read} mm and stops there`)]);
+    for (const f of FRAMES) expect(walk(written(plan, f))).toContain(`{"roomId":"b","widestWayInMm":${read}}`);
+  });
+
+  it.each([3250, 3290, 3350])("is walked past with 700 mm or more beside it (%i)", (x) => {
+    for (const found of everyWay(cabinetAt(5850, 3400, x))) expect(found).toEqual([]);
+  });
+});
+
 group("doors under the minimum, in rooms written in any order", () => {
   const room = (id: string, x: number, y: number, w = 2000) => ({ id, label: id, uses: "hall", ...box(x, y, w, 2000) });
   /** `n` rooms one behind the other, or `n` pairs of them off one hall. Each door is narrow where `tight` says so. */
@@ -221,24 +251,16 @@ group("300 furnished plans, both spellings in all eight frames", () => {
     (shard) => {
       let warned = 0;
       for (let i = 0; i < EACH; i++) {
-        // Every other plan is whole grid cells on both sides, and reads the same in every frame too.
-        const whole = i % 2 === 0;
-        const plan = furnished(1000 + shard * EACH + i, whole ? 100 : 10);
+        // Plans on and off the 100 mm grid alike.
+        const plan = furnished(1000 + shard * EACH + i, i % 3 ? 10 : 50);
         const first = verdict(written(plan, FRAMES[0]!));
         if (first.length > 0) warned++;
-        for (const f of FRAMES) {
-          const src = written(plan, f);
-          const said = verdict(src);
-          expect(verdict(written(plan, f, "polygon")), src).toEqual(said);
-          if (whole) expect(said, src).toEqual(first);
-        }
+        for (const f of FRAMES)
+          for (const how of ["rectangle", "polygon"] as const)
+            expect(verdict(written(plan, f, how)), written(plan, f, how)).toEqual(first);
         if (i % 5 === 0) {
           const numbers = walk(written(plan, FRAMES[0]!));
-          for (const f of FRAMES) {
-            const read = walk(written(plan, f, "polygon"));
-            expect(read).toBe(walk(written(plan, f)));
-            if (whole) expect(read).toBe(numbers);
-          }
+          for (const f of FRAMES) expect(walk(written(plan, f, "polygon"))).toBe(numbers);
         }
       }
       // Both kinds of plan are drawn: tight ones and clear ones.

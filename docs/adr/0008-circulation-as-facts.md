@@ -183,8 +183,9 @@ preserves:
 With these, every circulation fact — each room's walk, bottleneck, detour and entrance, every
 key route, the sealed rooms' widest way in — is exactly equivariant on a grid-aligned plan
 (`test/equivariance-corpus.test.ts` compares all of them under every element; the four raster
-classes of the oracle are closed). A plan whose extent is not a whole number of cells is still
-compared only under translation: its last cell spills past one edge, and a turn moves the spill.
+classes of the oracle are closed). A plan whose extent is not a whole number of cells was then
+compared only under translation, for its last cell spilled past one edge and a turn moved the spill.
+The 2027-01 addendum centres the grid, and such a plan reads the same in every frame too.
 
 **A wall thinner than a cell blocks the cells its centreline crosses** (backlog C.1). The grid
 blocked a cell only when its centre lay within half a wall's thickness of the centreline, so an
@@ -198,7 +199,8 @@ The literal alternative, blocking every cell the whole BAND passes through, was 
 rejected: a square predicate sits exactly on its decision boundary wherever a face is tangent to
 a lattice line, which puts the hand-derived drum of `test/circulation-hand-derived.test.ts` on a
 knife edge — a 1 mm nudge moved its walk 16100 → 16300 (and the open arc's 16500 → 16700) — where
-the centre rule's mod-8 argument had ruled every tie out.
+the centre rule's mod-8 argument had ruled every tie out. (Straight walls block their whole band since the
+2027-01 addendum; a curve does not.)
 
 **The overlay is drawn on the facts' grid** (backlog C.2): `--overlay circulation` now passes the
 storey's voids, as `describe()` and lint do.
@@ -354,3 +356,21 @@ pinched-doorway and route-escape families (500 each); `min-bedroom-flat`'s route
 crosses `d_bath`'s opened column); on a 500-draw family of the phantom plan two studies move,
 each to what the same plan reads without the unused door; the overlay moves 90 pinch markers
 at the same `clearMm` on 27 files, onto the door's opened cells.
+
+## Addendum (2027-01): the cells stand in the middle of the plan
+
+The decision stands; this replaces where the grid is laid. It was anchored at the rooms' min corner
+and rounded up to whole cells, so a plan 5850 mm wide had half a cell past its far side. A half turn
+put that half cell on the other side, every cell centre moved by 50 mm against the walls, and a room
+reported as shut in one frame was reached in the other.
+
+- **Whole cells that fit, centred.** The grid holds the whole cells inside the rooms' extent, with half
+  of what is left over along each edge, where the outer wall is. A turn or a mirror maps the cells onto
+  themselves. Cells overhanging both edges would do so too, but read a passage beside a wall wider.
+- **A straight wall blocks every cell its body is inside.** A cell whose centre was just past a wall's
+  face was floor, though the wall took up to half of it. A cell the face only touches stays open. A curved
+  wall keeps the centre rule, for the reason given in the 2026-09 addendum.
+
+A 400 mm gap between a partition and a cabinet now reads as no way in, in all eight frames. The grid
+still rounds to its cell: where the wall and the piece stand differently on it, a gap of 400 to 700 mm
+beside a wall can read as 700. That error is the same in every frame.

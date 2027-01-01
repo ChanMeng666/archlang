@@ -1162,10 +1162,12 @@ function distPointToSeg(px: number, py: number, ax: number, ay: number, bx: numb
  * `src/index.ts` does not re-export it.
  */
 export interface NavExtent {
+  /** The corner the cells are laid from: half of what whole cells leave over in from the rooms' min corner. */
   minX: number;
   minY: number;
-  maxX: number;
-  maxY: number;
+  /** The rooms' own width and height (mm), which the cells cover. */
+  w: number;
+  h: number;
   /** Cell size (mm) — `navCellSizeMm` of the extent's area. */
   cell: number;
   nx: number;
@@ -1195,8 +1197,8 @@ export function navExtent(rooms: readonly RRoom[]): NavExtent | null {
   let cell = navCellSizeMm(W * H);
   // `W * H` can overflow to Infinity for a finite W and H; fall back to the longer side.
   if (!Number.isFinite(cell)) cell = Math.max(MIN_CELL_MM, Math.max(W, H));
-  let nx = Math.max(1, Math.ceil(W / cell));
-  let ny = Math.max(1, Math.ceil(H / cell));
+  let nx = Math.max(1, Math.floor(W / cell));
+  let ny = Math.max(1, Math.floor(H / cell));
   // The area budget bounds nx·ny only when both axes span at least one cell; a plan huge
   // on one axis and thin on the other is clamped to one cell on the thin axis and so
   // allocates W/cell cells. Past the hard cap the cell is DOUBLED (a coarser grid, still
@@ -1204,10 +1206,15 @@ export function navExtent(rooms: readonly RRoom[]): NavExtent | null {
   // budget keeps nx·ny near MAX_CELLS (250k), far under MAX_GRID_CELLS.
   while (nx * ny > MAX_GRID_CELLS) {
     cell *= 2;
-    nx = Math.max(1, Math.ceil(W / cell));
-    ny = Math.max(1, Math.ceil(H / cell));
+    nx = Math.max(1, Math.floor(W / cell));
+    ny = Math.max(1, Math.floor(H / cell));
   }
-  return { minX, minY, maxX, maxY, cell, nx, ny };
+  // Whole cells rarely fit the rooms exactly. Laid from the min corner, the odd part all fell on the far side, so a
+  // half turn put every cell centre somewhere else. The whole cells stand in the middle instead, and the strip left
+  // along each side is under half a cell, where the outer wall is: the cells of a turned or mirrored plan are the
+  // turned or mirrored cells. Overhanging both sides would do that too, but moves the outer cells into the wall,
+  // where a passage beside it reads wider than it is.
+  return { minX: minX - (nx * cell - W) / 2, minY: minY - (ny * cell - H) / 2, w: W, h: H, cell, nx, ny };
 }
 
 /** How near a free end's face (mm) a point is on it: float noise on a coordinate. */
@@ -1267,7 +1274,8 @@ function runsOnTo(
 /**
  * Rasterise walls as blocked cells so adjacent rooms don't leak into each other
  * across a shared partition: a cell is blocked when its CENTRE lies within half the wall
- * thickness of the centreline and not past a free end ({@link runsOnTo}), or when the
+ * thickness of the centreline and not past a free end ({@link runsOnTo}), when any of a
+ * straight wall's body is inside it ({@link bodyInBox}), or when the
  * centreline itself passes through it (touches its closed square). The centre test alone blocked nothing for a partition thinner than
  * a cell — an 80 mm wall on a lattice line of 100 mm cells has no cell centre within 40 mm
  * of it — so the walk leaked through a wall the drawing has (backlog C.1).
@@ -1276,12 +1284,12 @@ function runsOnTo(
  * chain in which consecutive cells share an edge, or — where the line passes exactly
  * through a lattice corner — all four cells round that corner are touched, so a
  * 4-connected step (the walk's own neighbourhood, `neighbours4`) cannot slip between two
- * of them. It adds nothing for a wall of at least `cell·√2` (~142 mm on 100 mm cells): a
+ * of them. It adds nothing for a curved wall of at least `cell·√2` (~142 mm on 100 mm cells): a
  * touched cell's centre is within `cell·√2/2` of the line, which the centre test already
- * blocks — so every such wall rasterises exactly as before, and only a thinner one takes
- * the cover. (The alternative, blocking every cell the whole BAND passes through, was
- * rejected: it puts a curved wall's faces tangent to lattice lines, where a 1 mm nudge
- * moves a hand-derived walk — `test/circulation-hand-derived.test.ts`.) Doors carve back
+ * blocks. A straight wall's band is covered whole: with the centre test alone, a strip of up to
+ * half a cell of its body read as floor, and a passage beside it that much wider than it is. A
+ * curve's is not, for its faces would be tangent to lattice lines, where a 1 mm nudge
+ * moves a hand-derived walk (`test/circulation-hand-derived.test.ts`). Doors carve back
  * through afterwards, in {@link buildGrid}. Furniture-eroded cells stay eroded (never
  * reopened) — which is the caller's business, not this pass's: it only ever says
  * "block this cell", through `block`, and never reads what is already blocked.
@@ -1334,12 +1342,16 @@ export function rasteriseWallSegments(ex: NavExtent, walls: readonly RWall[], bl
           const cx = minX + (ix + 0.5) * cell;
           const cy = minY + (iy + 0.5) * cell;
           const d = arc ? distPointToArc({ x: cx, y: cy }, arc) : distPointToSeg(cx, cy, a.x, a.y, b.x, b.y);
-          if (d <= half && (!on || on(cx, cy))) block(iy * nx + ix);
+          if (d <= half && (!on || on(cx, cy))) {
+            block(iy * nx + ix);
+            continue;
+          }
+          const x0 = minX + ix * cell;
+          const y0 = minY + iy * cell;
+          const sq = { x0, y0, x1: x0 + cell, y1: y0 + cell };
+          if (!arc && d < half + cell * Math.SQRT1_2 && bodyInBox(a, b, half, reach(i), sq)) block(iy * nx + ix);
           else if (thin) {
             // The centreline itself passes through this cell (touches its closed square).
-            const x0 = minX + ix * cell;
-            const y0 = minY + iy * cell;
-            const sq = { x0, y0, x1: x0 + cell, y1: y0 + cell };
             if (arc ? arcMeetsBox(arc, sq) : segMeetsBox(a, b, sq)) block(iy * nx + ix);
           }
         }
@@ -1377,6 +1389,35 @@ function segMeetsBox(a: Point, b: Point, s: Box): boolean {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   return clip(-dx, a.x - s.x0) && clip(dx, s.x1 - a.x) && clip(-dy, a.y - s.y0) && clip(dy, s.y1 - a.y) && t0 <= t1;
+}
+
+/**
+ * Is any of a straight wall's body inside the box, and not only against its side? A wall whose face is on a line of
+ * the grid leaves the cells past that line alone, so the answer is the same on either side of the wall. The body is
+ * what the centre test reads: round at a joint, and cut where the wall stops ({@link runsOnTo}).
+ */
+function bodyInBox(a: Point, b: Point, half: number, [back, on, faces = []]: CapReach, s: Box): boolean {
+  const corners = [
+    { x: s.x0, y: s.y0 },
+    { x: s.x1, y: s.y0 },
+    { x: s.x1, y: s.y1 },
+    { x: s.x0, y: s.y1 },
+  ];
+  const toBox = (p: Point): number =>
+    Math.hypot(Math.max(s.x0 - p.x, 0, p.x - s.x1), Math.max(s.y0 - p.y, 0, p.y - s.y1));
+  const gap = segMeetsBox(a, b, s)
+    ? 0
+    : minOf([toBox(a), toBox(b), ...corners.map((c) => distPointToSeg(c.x, c.y, a.x, a.y, b.x, b.y))]);
+  if (gap >= half - ON_FACE_MM) return false;
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  if (back === half && on === half && faces.length === 0) return true;
+  if (len === 0) return Math.min(back, on) > ON_FACE_MM;
+  const along = corners.map((c) => ((c.x - a.x) * (b.x - a.x) + (c.y - a.y) * (b.y - a.y)) / len);
+  return (
+    maxOf(along) > ON_FACE_MM - back &&
+    minOf(along) < len + on - ON_FACE_MM &&
+    faces.every(({ at, out }) => corners.some((c) => (c.x - at.x) * out.x + (c.y - at.y) * out.y < -ON_FACE_MM))
+  );
 }
 
 /**
@@ -1448,8 +1489,6 @@ function buildGrid(
   if (!ex) return null;
   const { minX, minY, cell, nx, ny } = ex;
   reserveNavCells?.(nx * ny);
-  const W = ex.maxX - minX;
-  const H = ex.maxY - minY;
 
   // Obstacles: furniture footprints (halo on every side) plus each vertical run's
   // footprint, whose halo is suppressed outside its entry edge(s) — you have to be able
@@ -1567,7 +1606,7 @@ function buildGrid(
   // body CENTRE's freedom and `centreFreedomToClearWidth` adds back the body diameter
   // the erosion took out. A cell with no furniture in reach reads BIG (an open room),
   // so it never sets the bottleneck — only doors and furniture gaps do.
-  const BIG = W + H;
+  const BIG = ex.w + ex.h;
   const D = distanceTransform4(nx, ny, furnObstacle);
   /** The clearance of a cell the furniture leaves free. */
   const clearanceOf = (k: number): number => (D[k]! >= 0 ? centreFreedomToClearWidth(D[k]!, cell, bodyRadius) : BIG);
@@ -1714,8 +1753,8 @@ const snapToFrame = (v: number): number => Math.round(v / FRAME_QUANTUM_MM) * FR
 const snapPoint = (p: Point): Point => ({ x: snapToFrame(p.x), y: snapToFrame(p.y) });
 
 /**
- * The circulation inputs moved into the nav extent's OWN frame: every coordinate minus the
- * extent's min corner, so the grid is anchored at (0, 0) and every sample — a cell centre,
+ * The circulation inputs moved into the rooms' OWN frame: every coordinate minus the
+ * rooms' min corner, so the grid stands in the middle of a box at (0, 0) and every sample — a cell centre,
  * a room's seed point, a threshold point, a distance to a wall or a footprint — is taken in
  * coordinates relative to it.
  *
@@ -1821,10 +1860,11 @@ const NO_ELEMENTS: Parameters<typeof toExtentFrame>[1] = {
   voids: [],
 };
 
-/** The nav extent's min corner — the origin {@link toExtentFrame} moves a plan to. */
+/** The rooms' min corner — the origin {@link toExtentFrame} moves a plan to. */
 export function extentOrigin(rooms: readonly RRoom[]): Point {
-  const ex = navExtent(rooms);
-  return ex ? { x: ex.minX, y: ex.minY } : { x: 0, y: 0 };
+  if (!navExtent(rooms)) return { x: 0, y: 0 };
+  const rects = rooms.map((r) => roomBox(r));
+  return { x: minOf(rects.map((r) => r.x)), y: minOf(rects.map((r) => r.y)) };
 }
 
 /** Shared nav-grid setup for both the facts and overlay entry points: the grid, each
