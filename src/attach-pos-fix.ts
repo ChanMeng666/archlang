@@ -4,6 +4,7 @@ import { percentOf, refusedArcs, straightTrack } from "./attach.js";
 import type { FixSuggestion } from "./diagnostics.js";
 import { tryChargeAdvice } from "./expr.js";
 import { segmentLength, segmentPointAlong, type WallSegment } from "./geometry.js";
+import { continuousHost } from "./fix-producers.js";
 import { jambsFit } from "./geometry/arc.js";
 import {
   alongHost,
@@ -66,6 +67,8 @@ export interface WallChecks {
   bodies(host: WallSegment, all: readonly WallSegment[], walls: readonly RWall[], flush?: boolean): Stretch[] | null;
   /** What to add to an edit's title for a column in front of a door or doorway standing at `at`. */
   front(o: Doorway, at: Point, run: WallSegment, entries: Entries): string;
+  /** What to add to it where another wall meets `wall` between its ends: the position then chooses the rooms. */
+  choice(wall: RWall, segs: readonly WallSegment[], all: readonly WallSegment[]): string;
 }
 
 /** A group's statements, as far as they are resolved. */
@@ -77,6 +80,12 @@ export type Doorway = Pick<RDoor | RWindow | ROpening, "kind" | "width"> & Pick<
 /** Ends the title of an edit nothing has checked so, which a person then confirms. */
 export const UNCHECKED = ", not checked for a wall or a column in the way";
 
+/** Does `p` stand between the ends of this straight segment? */
+function on(s: WallSegment, p: Point): boolean {
+  const along = alongHost(s, p);
+  return along !== undefined && along >= 0 && along <= segmentLength(s);
+}
+
 /** How many grid steps further in a position is tried, when the one found reads back off by a snap. */
 const SPOT_TRIES = 3;
 
@@ -84,11 +93,11 @@ const SPOT_TRIES = 3;
  * The fix for `E_ATTACH_POS_RANGE`: the position nearest the end the author ran past at which the
  * opening fits (RM9.564), written over the clause's own span. It keeps the nib to every wall that
  * meets the run, a door's nib to a corner, a mullion to the `others` that stand on it, and a pocket
- * door's run, on the wall's end segment alone: turning the corner would put the opening on another side. None when
+ * door's run, on the straight run at the wall's end: turning the corner would put the opening on another side. None when
  * nothing there fits, and none on a wall that hosts nothing (coming down, or voided by an `open
  * between`). Where a leaf swings is not judged. Machine-applicable: the printed text is read back and
- * checked where it lands. With `checks`, neither a wall of theirs nor a column of the opening's group is in the way, or the
- * title says so and a person confirms it.
+ * checked where it lands. With `checks`, no wall of theirs is in the way, and where a column of the opening's group
+ * is, or another wall meets this one between its ends, the title says so and a person confirms it.
  */
 export function attachPosFix(
   f: OutOfRange,
@@ -100,7 +109,9 @@ export function attachPosFix(
   // wall is not all known here.
   if (!attach.span || !(f.width > 0) || wall.status === "demolish" || wall._instance !== undefined) return undefined;
   if (wall._derived?.open) return undefined;
-  const host = segs.at(past ? -1 : 0);
+  const end = segs.at(past ? -1 : 0);
+  // A vertex on a straight run ends nothing: a wall that meets the run past it is as near.
+  const host = end && continuousHost(end, segs, false);
   const half = host && halfOn(host, f.width, f.parallel);
   if (!host || half === undefined) return undefined;
   const refused = refusedArcs.get(wall.points);
@@ -133,7 +144,8 @@ export function attachPosFix(
       const at = f.unit === "mm" ? text : `${text}%`;
       const kind = f.door ? "door" : f.parallel ? "opening" : "window";
       const note = checks
-        ? checks.front({ ...rel.leaf, kind, width: f.width }, p, host, (rel as PositionAdvice).entries ?? [])
+        ? checks.front({ ...rel.leaf, kind, width: f.width }, p, host, (rel as PositionAdvice).entries ?? []) +
+          checks.choice(wall, segs, all)
         : UNCHECKED;
       const fix: FixSuggestion = {
         title: `move it to ${at}, the nearest position where it fits${note}`,
@@ -149,7 +161,7 @@ export function attachPosFix(
           ...(host.arc && f.parallel ? { jambs: "parallel" as const } : {}),
           at: p,
           width: f.width,
-          host,
+          host: host.arc ? end : (segs.find((s) => !s.arc && on(s, p)) ?? end),
         },
       };
     }
