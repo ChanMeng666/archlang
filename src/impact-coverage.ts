@@ -44,8 +44,8 @@ export interface ImpactCoverage {
    *  most of what these do not read, so `not_read` is longer when a side has another storey. */
   roofs: ImpactCoveragePart;
   totals: ImpactCoveragePart;
-  /** Unresolved: `broke` or `healed` still lists the errors only one side has, but a missing
-   *  diagnostic proves nothing. */
+  /** Unresolved: no warning is compared or counted. `broke` or `healed` still lists the errors only one
+   *  side has, but a missing diagnostic proves nothing. */
   diagnostics: ImpactCoveragePart;
   keeps: ImpactCoveragePart;
   /** It translates ids storey by storey, so a storey only one side has is not compared. */
@@ -144,7 +144,11 @@ export function coverageOf(
     totals: lowest(),
     diagnostics: every(),
     keeps: every(exhausted.keeps),
-    id_deltas: part([...common], [...common], exhausted.ids),
+    // A plan without levels is the other's lowest storey (RM9.932).
+    id_deltas:
+      a && b && (a.lowest === null) !== (b.lowest === null) && !exhausted.ids
+        ? lowest()
+        : part([...common], [...common], exhausted.ids),
     ...(others ? { other_storeys: others } : {}),
   };
 }

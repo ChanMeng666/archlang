@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `impact` no longer calls a warning healed or broken when one of the two plans does not resolve. That plan
+  was never checked for warnings, so only errors are listed, `unchanged_count` counts only errors, and the
+  text says that warnings were not compared. Breaking a plan with a duplicate id used to "heal" its
+  `W_BEDROOM_NO_WINDOW`, and repairing it "broke" the bedroom again.
+- `impact` compares a plan without `level` blocks with the lowest storey of one that has them. Putting a flat
+  plan inside `level 0 { }`, the first step of adding a storey, used to list every warning as both healed and
+  broken and every written id as `undecided`. It now reports no change.
+- `impact` gives the reason when `walls from rooms` itself was edited. A new thickness, a changed
+  `open between` clause and an added or deleted statement are `edited`. They used to be `unexplained`.
+  An exterior wall that changed because a room was removed now names that room.
 - **Behaviour change.** A lock (`impact --lock`, `impact(…, { lock })` and the MCP `impact` and `edit`
   tools) now reports an element that stays in place but is placed by another rule. Examples are a door
   changed from `at center` to `at 2000 from start`, or a room changed from `at (4000,0)` to `right-of a`.
