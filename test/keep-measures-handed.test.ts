@@ -153,7 +153,7 @@ suite("the measures of a plan's keeps, handed in", () => {
       ["src/keep-measure.ts", 2], // declares them, and their type
       ["src/keep-measures-path.ts", 1], // the playground's build entry
       ["src/resolve-full.ts", 4], // lint, the exports, the editor
-      ["src/resolve-plan.ts", 1], // describe()
+      ["src/resolve-plan.ts", 2], // describe(), and its reading of the written lengths
     ]);
     for (const f of ["src/resolve-full.ts", "src/resolve-plan.ts", "src/compile-uncached.ts"]) {
       const checks = (code(f).match(/\bPLUGIN_CHECKS\b/g) ?? []).length;

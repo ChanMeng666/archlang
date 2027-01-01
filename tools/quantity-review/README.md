@@ -98,6 +98,6 @@ positions, the native script is enough. If someone will change the plan next, as
 
 Each record is limited to 8192 characters, eight openings, sixteen notes and 64 dimensions in a
 chain. It covers one rectangular room with four straight walls, windows and barn doors. It does
-not read PDFs, guess a constraint or write back to the host. The [tests](../../test/quantity-review-basis.test.ts)
+not read PDFs, guess a constraint or write back to the host. The [tests](../../test/tools-quantity-review.test.ts)
 repeat the mapping on every side, with the wall drawn both ways, and inside turned and mirrored
 components.
