@@ -134,7 +134,7 @@ describe("limits the pages state", () => {
       for (const edge of ["sideways", "west"]) expect(codes(kind, edge)).toEqual(["E_PARSE"]);
     expect(codes("deck", "top")).toContain("E_OUTDOOR_RAIL");
     expect(codes("balcony", "top")).toEqual([]);
-    expect(ERROR_CATALOG.E_OUTDOOR_RAIL.title).not.toContain("unknown");
+    expect(ERROR_CATALOG.E_OUTDOOR_RAIL.message).not.toContain("unknown");
   });
 
   it("rooms are adjacent across up to 200 mm, whatever stands between them", () => {
