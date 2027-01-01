@@ -27,7 +27,9 @@ export interface WallBodyTest {
 }
 
 type CoverBasis = "wall" | "centreline";
-type Run = Pick<WallSegment, "a" | "b" | "thickness" | "arc">;
+/** A deliberately open span can back its own edge, but has no solid body crossing another. */
+export type PerimeterSegment = WallSegment & { openRun?: true };
+type Run = Pick<PerimeterSegment, "a" | "b" | "thickness" | "arc" | "openRun">;
 
 /**
  * A wet-room edge can meet either the usual centreline tolerance or the wall itself.
@@ -53,6 +55,7 @@ function arcCover(
   len: number,
   arc: Arc,
   half: number,
+  openRun = false,
 ): void {
   const { center, r, sweep } = arc;
   const dx = center.x - a.x;
@@ -61,7 +64,10 @@ function arcCover(
   if (across >= r + half || sweep === 0) return;
   const mid = dx * ux + dy * uy;
   const span = (radius: number) => Math.sqrt((radius - across) * (radius + across));
-  const outer = span(r + half);
+  let outer = span(r + half);
+  // An open arc backs the edge only where its tangent is within 45° of it.
+  // There the radius projects no farther along the edge than across it.
+  if (openRun) outer = Math.min(outer, across);
   const left = Math.max(0, mid - outer);
   const right = Math.min(len, mid + outer);
   if (right <= left) return;
@@ -158,6 +164,57 @@ function cornerEnds(segs: readonly Run[], pay?: CornerMeter): Ends {
   return ends;
 }
 
+// At a face almost parallel to the edge, k + cos*d can lose every
+// significant digit. Use 1 - |cos| = sin² / (1 + |cos|).
+function faceReach(k: number, d: number, cos: number, sin: number): number {
+  return cos * d < 0 ? (k - Math.abs(d)) / sin + (Math.abs(d) * sin) / (1 + Math.abs(cos)) : (k + cos * d) / sin;
+}
+
+/**
+ * Cut a non-parallel wall by the edge line. In edge coordinates a wall
+ * through (station, -d) meets the line between its two offset faces.
+ * First clip to the square ends by projecting onto the wall direction
+ * without normalising it. A cap resting on the line does not
+ * cross it. Intentional open runs only back their own boundary.
+ */
+function crossingCover(
+  covered: Array<[number, number]>,
+  a: Point,
+  b: Point,
+  ux: number,
+  uy: number,
+  len: number,
+  s: Run,
+  turn: number,
+): void {
+  if (s.openRun || !s.thickness) return;
+  const sx = s.b.x - s.a.x;
+  const sy = s.b.y - s.a.y;
+  const dx = s.a.x - a.x;
+  const dy = s.a.y - a.y;
+  const start = dx * sx + dy * sy;
+  const end = (s.b.x - a.x) * sx + (s.b.y - a.y) * sy;
+  const dot = (b.x - a.x) * sx + (b.y - a.y) * sy;
+  let lo = 0;
+  let hi = len;
+  if (dot === 0) {
+    if (start >= 0 || end <= 0) return;
+  } else {
+    lo = Math.max(0, ((dot > 0 ? start : end) * len) / dot);
+    hi = Math.min(len, ((dot > 0 ? end : start) * len) / dot);
+    if (hi <= lo) return;
+  }
+  const sl = Math.hypot(sx, sy);
+  const cos = dot / (len * sl);
+  const sin = Math.abs(turn) / sl;
+  const station = dx * ux + dy * uy;
+  const d = Math.sign(turn) * (dx * uy - dy * ux);
+  const k = s.thickness / 2;
+  lo = Math.max(lo, station - faceReach(k, -d, cos, sin));
+  hi = Math.min(hi, station + faceReach(k, d, cos, sin));
+  if (hi > lo) covered.push([lo, hi]);
+}
+
 /**
  * Slice the joined wall at the room edge's depth. Local x points past the
  * straight wall's end, y towards the other run. In that frame its direction
@@ -215,9 +272,7 @@ function joinedCover(
       else if (cos < 0) lo = Math.max(lo, (-sin * d) / cos);
       else if (d > 0) continue;
     } else {
-      // At a face almost parallel to the edge, k + cos*d can lose
-      // every significant digit. Use 1 - |cos| = sin² / (1 + |cos|).
-      hi = cos * d < 0 ? (k - Math.abs(d)) / sin + (Math.abs(d) * sin) / (1 + Math.abs(cos)) : (k + cos * d) / sin;
+      hi = faceReach(k, d, cos, sin);
       // A short return can end before this slice, or start beyond a
       // gap when the two thicknesses differ. Clip to its finite body.
       if (cos > 0) {
@@ -240,7 +295,8 @@ function joinedCover(
 /**
  * The runs of a straight edge `a`→`b` backed by walls, clipped to the edge,
  * as intervals in mm from `a` (unmerged, in `segs` order). Wet rooms and captions use
- * {@link perimeterReach}. A {@link WallBodyTest} instead measures the strip between
+ * {@link perimeterReach} for parallel walls. Only wet rooms count crossings.
+ * A {@link WallBodyTest} instead measures the strip between
  * two rooms for `W_BOUNDARY_NO_WALL` and related checks, independently of `tol`.
  */
 export function edgeWallCover(
@@ -261,23 +317,31 @@ export function edgeWallCover(
   pay?.(segs.length);
   for (const s of segs) {
     if (s.arc) {
-      if (wet) arcCover(covered, a, b, ux, uy, len, s.arc, s.thickness / 2);
+      if (wet) arcCover(covered, a, b, ux, uy, len, s.arc, s.thickness / 2, s.openRun);
       continue;
     }
     const sx = s.b.x - s.a.x;
     const sy = s.b.y - s.a.y;
+    const turn = ux * sy - uy * sx;
     const across = Math.abs((s.a.x - a.x) * -uy + (s.a.y - a.y) * ux);
     if (test === "centreline") {
       if (collinearOverlapLength(a, b, s.a, s.b, tol) <= 0) continue;
     } else if (test === "axis") {
       // Retain the rectangle rule's absolute parallel test and midpoint.
-      if (Math.abs(ux * sy - uy * sx) >= 1e-6) continue;
+      if (Math.abs(turn) >= 1e-6) {
+        crossingCover(covered, a, b, ux, uy, len, s, turn);
+        continue;
+      }
       const fixed = ux ? a.y : a.x;
       const mid = ux ? (s.a.y + s.b.y) / 2 : (s.a.x + s.b.x) / 2;
       if (Math.abs(mid - fixed) > perimeterReach(s.thickness, tol)) continue;
     } else {
       const sl = Math.hypot(sx, sy);
-      if (sl < VERTEX_EPS || Math.abs(ux * sy - uy * sx) / sl > 1e-9) continue;
+      if (sl < VERTEX_EPS) continue;
+      if (Math.abs(turn) / sl > 1e-9) {
+        if (test === "wall") crossingCover(covered, a, b, ux, uy, len, s, turn);
+        continue;
+      }
       if (test === "wall") {
         if (len < VERTEX_EPS || across > perimeterReach(s.thickness, tol)) continue;
       } else if (across - s.thickness / 2 - test.slack > test.halfGap) continue;

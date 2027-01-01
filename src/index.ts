@@ -494,6 +494,7 @@ export type {
   ImpactContact,
   ImpactDiagnostic,
   ImpactHeld,
+  ImpactNetArea,
   ImpactKeeps,
   ImpactLet,
   ImpactOptions,

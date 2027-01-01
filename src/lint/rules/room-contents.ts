@@ -7,6 +7,7 @@
  * an unclassified room shows, not a guess in these rules). None reads `site` or any other storey.
  */
 
+import { an } from "../../article.js";
 import { firstFloor, openingReach } from "../../analyze/connectors.js";
 import { pointInRoomBox, pointOnRoomEdge, roomRing } from "../../analyze.js";
 import { rectOf } from "../../analyze/size-rect.js";
@@ -866,7 +867,7 @@ export const tableNoSeat: LintRule = {
           }
         continue;
       }
-      const theTable = t.label ? `the ${spoken(t.category)} "${pieceName(t)}"` : `a ${spoken(t.category)}`;
+      const theTable = t.label ? `the ${spoken(t.category)} "${pieceName(t)}"` : an(spoken(t.category));
       // An auto id is never quoted: naming the table renumbers nothing, quoting `table_6` would
       // break the moment an earlier piece is named (ADR 0029 §6).
       const which =

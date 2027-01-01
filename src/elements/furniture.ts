@@ -8,6 +8,8 @@
  * The hint for a side that cannot be inferred charges its reads first and is left out without steps.
  */
 
+import { demolishedWallPhrase } from "../wall-phrase.js";
+import { an } from "../article.js";
 import { determinant, innerProduct, pointAt, translated } from "../algebra/coordinates.js";
 import type {
   ClearZone,
@@ -517,7 +519,7 @@ export const furniture: ElementDef = {
       } else if (drawingSpec(n.category)?.symmetric === true) {
         ctx.diag({
           severity: "error",
-          message: `A ${n.category} has no front, so it cannot face anything; drop \`facing\``,
+          message: `${an(n.category, "A")} has no front, so it cannot face anything; drop \`facing\``,
           code: "E_FACING_SYMMETRIC",
           span: n.facing.span,
         });
@@ -1236,7 +1238,7 @@ function missingSizeDiagnostic(id: string, category: string, span: Span | undefi
   const why =
     drawingSpec(category) === null
       ? `"${category}" is not a catalogued fixture, so it has no footprint to default to`
-      : `${/^[aeiou]/.test(category) ? "an" : "a"} ${category} has no catalogued footprint to default to`;
+      : `${an(category)} has no catalogued footprint to default to`;
   return {
     severity: "error",
     message: `Furniture "${id}" needs a \`size WxH\`: ${why}`,
@@ -1362,7 +1364,7 @@ function placeInRing(
     place.flush ? innerFaceOfRoomEdge(runRect(runs[e]!), e, walls, FIXTURE_WALL_TOL_MM, segs) : null;
   const at = anchoredAt(runs, w, h, inset, face);
   if (!rectInRing({ x: at.x, y: at.y, w, h }, ring))
-    return refuse(`a ${fmt3(w)}x${fmt3(h)} piece there leaves the floor of polygon room "${room.id}"`);
+    return refuse(`${an(fmt3(w))}x${fmt3(h)} piece there leaves the floor of polygon room "${room.id}"`);
   const sized = turnable ? { size: { w, h }, turned } : {};
   if (!derive) return { at, ...sized };
   const shape = backCandidateEdges({ w, h }, defaultFootprint(category));
@@ -1490,17 +1492,10 @@ function demolishedBackDiagnostic(
   seg: WallSegment | undefined,
   span: Span | undefined,
 ): Diagnostic {
-  const line =
-    seg && !seg.arc && seg.a.x === seg.b.x && seg.a.y !== seg.b.y
-      ? ` at x ${fmt3(seg.a.x)}`
-      : seg && !seg.arc && seg.a.y === seg.b.y && seg.a.x !== seg.b.x
-        ? ` at y ${fmt3(seg.a.y)}`
-        : "";
-  const kind = category === "partition" ? "partition" : `${category} wall`;
   return {
     severity: "error",
     code: "E_FURN_AGAINST_DEMOLISHED_WALL",
-    message: `A piece of furniture backs onto the ${kind}${line}, which is marked \`status demolish\`: a demolished wall holds nothing`,
+    message: `A piece of furniture backs onto the ${demolishedWallPhrase(category, seg?.arc ? undefined : seg)} holds nothing`,
     ...(span ? { span } : {}),
     hints: [
       `The piece is "${pieceId}" and the wall "${wallId}". Back it onto a wall that stays, place it \`at (x,y)\` or \`in <room> anchor <edge>\`, or keep the wall (\`status existing\`).`,
@@ -1636,7 +1631,7 @@ function placeAgainstEdge(
   const ring = access.table.rings.get(d.room);
   if (ring && !rectInRing({ x: at.x, y: at.y, w, h }, ring))
     return err(
-      `is placed \`against ${name}\`, but a ${fmt3(w)}x${fmt3(h)} piece there leaves the floor of "${d.room}"`,
+      `is placed \`against ${name}\`, but ${an(fmt3(w))}x${fmt3(h)} piece there leaves the floor of "${d.room}"`,
     );
   return { at, size: { w, h }, rotate: rotateForBackEdge(edge), room: d.room };
 }
@@ -1655,7 +1650,7 @@ function facingTarget(t: ResolvedElement): BBox | string {
     case "opening":
       return openingBody(t) ?? "is not on a straight, axis-aligned wall, so it has no rectangle to face";
     default:
-      return `is a ${t.kind}, not a piece, a room or an opening`;
+      return `is ${an(t.kind)}, not a piece, a room or an opening`;
   }
 }
 
@@ -1935,7 +1930,7 @@ function noteUnknownCategory(ctx: ResolveCtx, id: string, n: FurnitureNode): voi
   ctx.diag({
     severity: "warning",
     code: "W_UNKNOWN_FURNITURE",
-    message: `Furniture "${id}" is a "${category}", which is not a catalogued kind, so it draws as a blank rectangle — did you mean "${near}"?`,
+    message: `Furniture "${id}" is ${an(`"${category}"`)}, which is not a catalogued kind, so it draws as a blank rectangle — did you mean "${near}"?`,
     hints: [
       `Write \`furniture ${near} …\` for the catalogued symbol, or add a \`label\` if "${category}" is a piece of your own.`,
     ],
