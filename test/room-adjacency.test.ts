@@ -356,3 +356,49 @@ it("gives both cases the same answer in turned and mirrored imports upstairs", (
     );
   }
 });
+
+it("offers an unmet intent doors that join a round room to a faceted bay, each way up", () => {
+  const brief = { adjacency: { requiredEdges: { "living-room": ["bedroom"] }, source: "join the rooms" } };
+  for (const mirror of [1, -1]) {
+    for (const [c, s] of [
+      [1, 0],
+      [0, 1],
+      [-1, 0],
+      [0, -1],
+    ] as const) {
+      const at = (x: number, y: number) =>
+        `(${(c * x - s * y * mirror).toFixed(3)},${(s * x + c * y * mirror).toFixed(3)})`;
+      const rim = Array.from({ length: 9 }, (_, i) => {
+        const angle = ((i - 4) * Math.PI) / 24;
+        return at(2100 * Math.cos(angle), 2100 * Math.sin(angle));
+      });
+      const ring = [...rim, at(4500, 2000), at(4500, -2000)];
+      for (const points of [ring, ring.slice().reverse()]) {
+        const source = `plan "Bay" {
+  units mm
+  room id=a circle at (0,0) radius 2000 uses living
+  room id=b polygon ${points.join(" ")} uses bedroom
+  wall id=w partition thickness 100 { ${at(2050, -900)} ${at(2050, 900)} }
+}`;
+        const result = validateIntent(source, brief);
+        expect(result.assertions[0]!.contact).toMatchObject({ kind: "shared-wall", a: "a", b: "b" });
+        const doors = feedbackForResult(result)[0]!
+          .split("`")
+          .filter((part) => part.startsWith("door on") || part.startsWith("door at"));
+        expect(doors).toHaveLength(2);
+        for (const door of doors) {
+          for (const width of [800, 900]) {
+            const line = door
+              .replaceAll("<wall>", "w")
+              .replaceAll("<pos>", "50%")
+              .replaceAll("(x,y)", at(2050, 0))
+              .replaceAll("<mm>", String(width));
+            const joined = `${source.slice(0, -1)}  ${line}\n}`;
+            expect(compile(joined).errors, line).toEqual([]);
+            expect(validateIntent(joined, brief).violations, line).toEqual([]);
+          }
+        }
+      }
+    }
+  }
+});
