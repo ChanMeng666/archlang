@@ -85,14 +85,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Expression type errors now underline the operand with the wrong type, such as the string
   in `1 + "2"` or `sqrt("4")`. An unexpected character such as 🏠 is reported
   once, not as two halves.
-- `W_ROOM_NOT_ENCLOSED` now counts the part of a bathroom or WC edge inside a crossing
-  straight wall. This avoids false warnings where a partition meets a thick wall, including
+- **Behaviour change.** `W_ROOM_NOT_ENCLOSED` now counts the part of a bathroom or WC edge inside a
+  crossing straight wall. This avoids false warnings where a partition meets a thick wall, including
   after a Plan JSON round trip (#2613). A demolished curved wall no longer hides a gap
-  where it crosses the room edge.
-- The title of a shared plan, the caption of its preview card, the facts line, saved 3D views and
-  the names that MCP errors quote are also shortened between whole letters. An emoji, a flag or a
-  letter with marks at the cut is kept or dropped whole. Latin and Chinese names are cut where
-  they were.
+  where it crosses the room edge, so an existing plan can gain this warning and fail `lint --strict`.
 - **Behaviour change.** A room written in feet and inches up to the face of a wall now counts as
   touching it in `describe`, `lint`, `suggest` and the access graph, even if rounding each length
   draws them too far apart to touch. One rounding each is enough on a wall thicker than 400 mm, and
@@ -100,6 +96,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   changes too. A `16in` wall at `8ft` and a room from `8ft8in` used to report `W_ROOM_DISCONNECTED`, `W_BEDROOM_NO_WINDOW` or `W_ROOM_NOT_ENCLOSED`.
   Warnings that depend on the new connection can now appear. A gap written in the source
   is still a gap, and plans in millimetres, drawings and printed sizes are unchanged.
+- Messages now say `a` or `an` to suit the word that follows: `an exterior wall leaves 50 mm`,
+  `An opening has no clear span`, `an 800 mm window`, `A urinal`. Only the wording changes: codes,
+  positions and fixes stay as they were.
 
 ### Added
 

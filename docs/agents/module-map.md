@@ -399,6 +399,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `analyze.ts` | Shared semantic-analysis layer for the agent-facing tools. | none |
 | `any-catalog-fix.ts` | The catalogued remediation for any catalogue code (card NR.10): {@link catalogFix}'s table, the codes `compile()` raises, then the intent violations' (`E_INTENT_*`, which only `validateIntent` raises). The two generated tables are… | none |
 | `area-reading.ts` | Measure floor areas for lint and intent limits and choose the precision quoted in messages. Pure. Charges the step meter for the ring and its curved edges. | charges the step meter |
+| `article.ts` | `a` or `an` before a word a message reads from the plan: a wall's or a piece's category, an element's kind, a label, a size. The one place that chooses; `test/article.test.ts` refuses a message that types the article itself before a word… | none |
 | `ast.ts` | Abstract syntax tree for an ArchLang `plan`. All distances are in millimetres. | none |
 | `attach-pos-fix.ts` | Only a caller offering edits needs to search the run and verify a printed position. | none |
 | `attach.ts` | Opening attachment (`door\|window\|opening … on <wall> at <pos>`). | none |

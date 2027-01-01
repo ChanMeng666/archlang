@@ -798,7 +798,7 @@ export const WHOLE = digestTable("WHOLE", [
     "table:corner-window-plans#CORNER_INLINE_ROWS[inline:windows-through-a-frame]",
   ],
 
-  // RM9.718 (was 2a4f7f04). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.718 (was 2a4f7f04). W_HABITABLE_NO_WINDOW hint only. RM9.893 (was 719bed5e): a gap of ~2800 mm, was ~3000.
   [
     "b72f58189d1f7c5b859f88a95496debb4bf769c54e744462720f878201b035f5",
     "table:floor-materials-plans#FLOOR_MATERIALS_INLINE_ROWS[inline:floor-old-words-rendered]",

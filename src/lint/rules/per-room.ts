@@ -10,6 +10,7 @@
  * are off, ask for no access graph and file no skip, so default `lint()` is byte-identical.
  */
 
+import { an } from "../../article.js";
 import { onPerimeter, openingContact } from "../../analyze/connector-facts.js";
 import { EXTERIOR_NODE, pointInRoomBox, roomAreaMm2 } from "../../analyze.js";
 import { largestPerimeterGapEdges, type PerimeterSegment } from "../../analyze/edge-cover.js";
@@ -230,7 +231,7 @@ function noFixtureHint(ctx: LintContext, r: RRoom): string {
   if ("stmts" in paste)
     return `Place the fixtures that make it a ${noun(r)} (nothing to import) — e.g. ${paste.stmts.map((s) => `\`${s}\``).join(" and ")}.`;
   const fp = paste.footprint;
-  return `Place the fixtures that make it a ${noun(r)} (nothing to import), ${named}: a \`${paste.item.category}\`${fp ? ` (${fmt2(fp.along)} along a wall, ${fmt2(fp.depth)} deep)` : ""} does not fit, because ${pasteFailureWhy(ctx, paste.failure)}.`;
+  return `Place the fixtures that make it a ${noun(r)} (nothing to import), ${named}: ${an(`\`${paste.item.category}\``)}${fp ? ` (${fmt2(fp.along)} along a wall, ${fmt2(fp.depth)} deep)` : ""} does not fit, because ${pasteFailureWhy(ctx, paste.failure)}.`;
 }
 
 /** The `W_ROOM_NO_FIXTURE` hint's {@link pasteSet} of a room, taken once per lint context and
