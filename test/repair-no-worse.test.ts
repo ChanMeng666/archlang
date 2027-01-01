@@ -167,6 +167,7 @@ describe("repair — the no-worse law", () => {
       expect(n("doorway", true), name).toBe(c("W_DOORWAY_BLOCKED"));
       expect(n("swing", true), name).toBeLessThanOrEqual(c("W_SWING_OBSTRUCTED"));
       expect(n("stair", false), name).toBe(c("W_FURNITURE_ON_STAIR"));
+      expect(lint(src)).toEqual(diagnostics);
       await yieldToEventLoop();
     }
     expect([...kinds].sort()).toEqual(["doorway", "overlap", "stair", "swing", "wall"]);
