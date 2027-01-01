@@ -129,50 +129,45 @@ group("what became of a call", () => {
   });
 });
 
-// The same plan as it stands, inside a component that is turned or mirrored, and written from the other end.
-const placed = (how: string) => {
-  const [head, ...rest] = parent.split("\n");
-  const [units, grid, ...body] = rest.slice(0, rest.lastIndexOf("}"));
-  return [
-    head,
-    units,
-    grid,
-    body[0],
-    "component flat() {",
-    ...body.slice(1),
-    "}",
-    `place flat() at (20000,20000) ${how}`,
-    "}",
-  ].join("\n");
-};
-const backwards = parent
-  .replace("  let split = 5000\n", "  let split = 7000\n")
-  .replaceAll("(split - 100)", "(11900 - split)")
-  .replace("id=bedroom at (100,100)", "id=bedroom at (split,100)")
-  .replace("id=living at (split,100) size (11900 - split)", "id=living at (100,100) size (split - 100)")
-  .replace("at 2900 from end", "at 2900 from start")
-  .replace("living.right", "living.left");
-const variants: Array<[string, string, number, number]> = [
-  ["as written", parent, 8400, 9000],
-  ["turned 90 degrees", placed("rotate 90"), 8400, 9000],
-  ["turned 180 degrees", placed("rotate 180"), 8400, 9000],
-  ["mirrored in x", placed("mirror x"), 8400, 9000],
-  ["mirrored in y", placed("mirror y"), 8400, 9000],
-  ["from the other end", backwards, 3600, 3000],
+// The same building inside a component that is turned or mirrored, and written the other way round.
+const placed = (how: string) =>
+  parent
+    .replace("  room id=bedroom", "  component unit() {\n  room id=bedroom")
+    .replace(/\n}\n$/, `\n  }\n  place unit() as u at (0,0) ${how}\n}\n`);
+const backwards = `plan "Backwards" {
+  units mm
+  grid 10
+  let split = 5000
+  window id=east on living.left at center width 1800
+  door id=entry on living.bottom at 2900 from start width 900 swing into living
+  door id=inside between living and bedroom at center width 900 swing into bedroom
+  room id=living at (100,100) size (11900 - split) x 7800 uses living
+  room id=bedroom at (12000 - split,100) size (split - 100) x 7800 uses bedroom
+  walls from rooms exterior 200 partition 100
+}
+`;
+const variants: Array<[string, string]> = [
+  ["as written", parent],
+  ["turned 90 degrees", placed("rotate 90")],
+  ["turned 180 degrees", placed("rotate 180")],
+  ["mirrored in x", placed("mirror x")],
+  ["mirrored in y", placed("mirror y")],
+  ["turned and mirrored", placed("rotate 90 mirror x")],
+  ["written backwards", backwards],
 ];
 
 group("only the server's own refusal is a geometry refusal", () => {
-  it.each(variants)("%s", async (_name, source, fits, past) => {
+  it.each(variants)("%s", async (_name, source) => {
     const ids = resolvePlan(source)
       .ir!.elements.filter((e) => /entry$|east$/.test(e.id))
       .map((e) => e.id);
     expect(ids).toHaveLength(2);
     const fresh = () => start({ parent: source, lock: ids });
-    const good = open(at(fits, source), fresh());
+    const good = open(at(8400, source), fresh());
     await good.both();
     expect(statuses(good.report())).toEqual(every("passed"));
 
-    const bad = open(at(past, source), fresh());
+    const bad = open(at(9000, source), fresh());
     await bad.call("impact", { reply: "lost" });
     expect(bad.report().requests[0].outcome).toBe("unknown");
     await bad.call("impact", { permission: "cancelled" });
@@ -192,7 +187,7 @@ group("only the server's own refusal is a geometry refusal", () => {
     // The server's own fix, pasted in, draws. It moves a locked door, so the draft is still not verified.
     const [refusal] = JSON.parse(result.content[0].text).unresolved;
     const [fix] = refusal.diagnostics[0].fixes;
-    let fixed = at(past, source);
+    let fixed = at(9000, source);
     for (const e of [...fix.edits].reverse()) fixed = fixed.slice(0, e.span[0]) + e.newText + fixed.slice(e.span[1]);
     const next = open(fixed, bad.host);
     await next.both();
