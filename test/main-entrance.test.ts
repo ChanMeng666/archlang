@@ -265,7 +265,13 @@ describe("PS0.10 — the main entrance", () => {
       'The walk from the entrance to "Bath" is blocked: furniture and its clearances leave no gap at all (0 mm against the 700 mm minimum).',
     ]);
     // Keep the masking control with an actual full-body approach to the garden door.
-    const clear = src.replace("(4300,300)", "(4300,500)");
+    // At y=800 the bed leaves the garden door more than the minimum; at y=500 it leaves the 427 mm from its corner
+    // to the jamb, and that is what is said.
+    const tight = narrow(src.replace("(4300,300)", "(4300,500)")).map((x) => x.message);
+    expect(tight).toContain(
+      'The walk from the entrance to "Bedroom" squeezes to 427 mm (273 mm below the 700 mm minimum) — "Bed" leaves 427 mm of the door from outside into "Bedroom" clear.',
+    );
+    const clear = src.replace("(4300,300)", "(4300,800)");
     expect(describePlan(clear).circulation!.blocked).toBeUndefined();
     expect(narrow(clear).map((x) => x.message)).toEqual([
       BLOCKED_BEDROOM,

@@ -38,7 +38,12 @@ import { roomBox, EXTERIOR_NODE, type AccessEdge, type AccessGraph, type BBox, t
 import { rectOf } from "./size-rect.js";
 import { doorColumnWidths, WALK_COLUMN } from "./door-column-width.js";
 import {
+  behindShape,
   DEFAULT_BODY_RADIUS_MM,
+  type DoorwayWork,
+  doorwayPay,
+  doorwaysOver,
+  outOf,
   roundDoorway,
   type EntranceLeft,
   type Gap,
@@ -176,6 +181,9 @@ export interface WidthStarts {
   ids: string[];
   /** The gap a start is behind, where its doorway has several. */
   gaps: Array<Gap | undefined>;
+  /** By cell, the gap of such a doorway that a walk over it goes through, and the entrance: the narrowest there. Its
+   *  width is in the grid's `clearMm`. */
+  over: Map<number, { id: string; gap: Gap }>;
 }
 
 /** A nav grid built once and shared ({@link computeCirculation}'s `navCache`). */
@@ -196,7 +204,7 @@ export interface NavCache {
  * `navCells` (lint's per-run `LintWork`, `src/lint/work.ts`). A probe may refuse a grid
  * before allocation. Cache hits neither reserve nor increment the count.
  */
-export interface NavStats {
+export interface NavStats extends DoorwayWork {
   navCells: number;
   reserveNavCells?: (cells: number) => void;
   /** Optional smaller allowance for the entrance scan on each grid. */
@@ -1938,6 +1946,8 @@ export function buildNav(
   stats?: NavStats,
   /** The rooms that are walked into and never through, by id ({@link NavGrid.deadEnd}). */
   deadEnds?: ReadonlySet<string>,
+  /** The plan's furniture this walk is measured with, as one object for every grid of it: its doorways are read once. */
+  solids?: readonly RFurniture[],
 ): Nav {
   // A storey with an exterior entrance walks from it, whatever shafts land here; one
   // without walks from where its shafts land, or not at all.
@@ -2083,7 +2093,7 @@ export function buildNav(
   // `sourceEntrance` maps each back to its entrance's ordinal.
   const sources: number[] = [];
   const sourceIds: string[] = [];
-  const starts: WidthStarts = { cells: [], clear: [], ids: [], gaps: [] };
+  const starts: WidthStarts = { cells: [], clear: [], ids: [], gaps: [], over: new Map() };
   const startAt = (k: number, width: number, id: string, gap?: Gap): void => {
     starts.cells.push(k);
     starts.clear.push(width);
@@ -2138,6 +2148,22 @@ export function buildNav(
     chargeSteps(Math.floor(reads / RING_READS_PER_STEP) - before);
     return true;
   };
+  const work: DoorwayWork = stats ?? {};
+  const payDoorway = doorwayPay(work);
+  const doorways = doorwaysOver(work, solids);
+  /** What is left of an entrance and its gaps, read once; `null` where the work is refused. */
+  const doorwayAt = (own: RDoor | ROpening, inPlan: RDoor | ROpening, ri: number) => {
+    const key = [own.id, own.width, own.at.x, own.at.y, ri].join(" ");
+    let read = doorways.get(key);
+    if (!read) {
+      const held = leftAt(own, inPlan, rects[ri]!, standing, payDoorway);
+      const gaps = held && held.left > 0 ? gapsOf(held, payDoorway) : [];
+      if (held === null || gaps === null) return null;
+      read = { ...(held ? { held } : {}), gaps };
+      doorways.set(key, read);
+    }
+    return read;
+  };
   const feet = new Map<string | undefined, number[]>(); // by stair: its landings' doors share one foot
   for (const id of viaShaft ? [] : access.entrances) {
     const edge = edgeById.get(id);
@@ -2187,8 +2213,9 @@ export function buildNav(
     }
     const own = edgeConnector(edge, connectorById);
     const inPlan = edgeConnector(edge, planConnectors);
-    const held = foot || !own || !inPlan ? undefined : leftAt(own, inPlan, rects[ri]!, standing, pay);
-    if (held === null) return { kind: "none" };
+    const read = foot || !own || !inPlan ? undefined : doorwayAt(own, inPlan, ri);
+    if (read === null) return { kind: "none" };
+    const held = read?.held;
     if (held) {
       const { left, by, shapes } = held;
       const runs = [...new Set(by.flatMap((i) => shapes[i]!.run ?? []))];
@@ -2196,7 +2223,7 @@ export function buildNav(
         if (runs.length > 0) shutBy.set(id, runs);
       };
       door = clear;
-      gaps = left > 0 ? gapsOf(held, pay) : [];
+      gaps = read!.gaps;
       if (cache && gaps.some((x) => x.width < clear)) {
         cache.entranceBy ??= new Map();
         cache.entranceBy.set(id, held);
@@ -2234,9 +2261,7 @@ export function buildNav(
           tight.push({
             id,
             more: gaps.length > 1,
-            cells: roomCells[ri]!.filter((k) =>
-              round({ x: g.minX + ((k % g.nx) + 0.5) * g.cell, y: g.minY + (Math.floor(k / g.nx) + 0.5) * g.cell }),
-            ),
+            cells: roomCells[ri]!.filter((k) => round(cellCentre(g, k))),
             clear,
           });
         }
@@ -2247,26 +2272,19 @@ export function buildNav(
     if (ks.length === 0) continue; // that doorway is sealed by furniture; the others may not be
     const ordinal = entranceSeeds.length;
     entranceSeeds.push(ks);
-    // Of several gaps, each start takes the width of the one it is behind. A gap none of them is behind gets
-    // starts of its own, for the width alone. Where no cell fits the widest, all keep its width.
-    const cellAt = (k: number): Point => ({
-      x: g.minX + ((k % g.nx) + 0.5) * g.cell,
-      y: g.minY + (Math.floor(k / g.nx) + 0.5) * g.cell,
-    });
-    const behind = ks.map((k) => (gaps.length > 1 ? gapAt(gaps, cellAt(k)) : undefined));
-    const further: Array<[number, Gap]> = [];
-    for (const x of gaps.length > 1 ? gaps : []) {
-      if (behind.includes(x)) continue;
-      const mid = { x: (x.from.x + x.to.x) / 2, y: (x.from.y + x.to.y) / 2 };
-      const near = cellsAt(g, mid, 1).filter((k) => g.roomIdx[k] === ri && g.free[k] && !g.opened?.[k]);
-      const far = near.map((k) => Math.hypot(cellAt(k).x - mid.x, cellAt(k).y - mid.y));
-      const least = minOf(far);
-      near.forEach((k, i) => {
-        if (far[i] === least) further.push([k, x]);
-      });
-      if (near.length === 0 && x === gaps[0]) behind.fill(undefined);
-    }
-    for (const [k, x] of further) startAt(k, Math.min(door, x.width), id, x);
+    // Of several gaps, each start takes the width of the one it is behind, and the floor each gap runs across
+    // takes that gap's: a start between the door and the pieces pays for the gap it leaves by. Each gap has a start
+    // of its own past it too, for the width alone, where a cell this body can stand on is in reach.
+    const behind = ks.map((k) => (gaps.length > 1 ? gapAt(gaps, cellCentre(g, k)) : undefined));
+    if (held && gaps.length > 1)
+      for (const x of gaps) {
+        for (const k of cellsAlong(g, x.from, x.to)) {
+          if (!g.free[k] || g.roomIdx[k] !== ri) continue;
+          const was = starts.over.get(k);
+          if (!was || x.width < was.gap.width) starts.over.set(k, { id, gap: x });
+        }
+        for (const k of pastGap(g, held, x, ri, bodyRadius)) startAt(k, Math.min(door, x.width), id, x);
+      }
     for (const [i, k] of ks.entries()) {
       const width = Math.min(door, behind[i]?.width ?? clear);
       // A doorway in the outer wall has no exterior cells to carve, so its inner seed
@@ -2280,6 +2298,8 @@ export function buildNav(
       startAt(k, width, id, behind[i]);
     }
   }
+
+  for (const [k, { gap }] of starts.over) g.clearMm[k] = Math.min(g.clearMm[k]!, gap.width);
 
   // Sealed front doors are not "no information": the grid still has something to say
   // about which rooms can be walked into at all.
@@ -2303,6 +2323,63 @@ export function buildNav(
     tight,
     shutBy,
   };
+}
+
+const cellCentre = (g: NavGrid, k: number): Point => ({
+  x: g.minX + ((k % g.nx) + 0.5) * g.cell,
+  y: g.minY + (Math.floor(k / g.nx) + 0.5) * g.cell,
+});
+
+/** The cells the segment `a`–`b` runs over, or along a side of: no walk from cell to cell crosses it past them. One it
+ *  only touches at a point is left out. */
+function cellsAlong(g: NavGrid, a: Point, b: Point): number[] {
+  const out: number[] = [];
+  const at = (from: number, to: number, t: number): number => from + (to - from) * t;
+  const [y0, y1] = axisCells(Math.min(a.y, b.y) - g.minY, g.cell, g.ny);
+  const top = Math.min(y0, y1);
+  const end = axisCells(Math.max(a.y, b.y) - g.minY, g.cell, g.ny)[1];
+  for (let iy = Math.max(0, top); iy <= Math.min(g.ny - 1, end); iy++) {
+    // The stretch of the segment in this row of cells.
+    const [lo, hi] = [g.minY + iy * g.cell, g.minY + (iy + 1) * g.cell];
+    const ts = a.y === b.y ? [0, 1] : [(lo - a.y) / (b.y - a.y), (hi - a.y) / (b.y - a.y)];
+    const [t0, t1] = [
+      Math.max(0, Math.min(...(ts as [number, number]))),
+      Math.min(1, Math.max(...(ts as [number, number]))),
+    ];
+    if (t0 >= t1) continue;
+    const xs = [at(a.x, b.x, t0), at(a.x, b.x, t1)].sort((p, q) => p - q) as [number, number];
+    const [x0] = axisCells(xs[0] - g.minX, g.cell, g.nx);
+    const [, x1] = axisCells(xs[1] - g.minX, g.cell, g.nx);
+    for (let ix = Math.max(0, x0); ix <= Math.min(g.nx - 1, x1); ix++) {
+      const left = g.minX + ix * g.cell;
+      if (xs[0] === xs[1] || Math.min(xs[1], left + g.cell) > Math.max(xs[0], left)) out.push(iy * g.nx + ix);
+    }
+  }
+  return out;
+}
+
+/** The nearest free cells of the room `ri` straight past the gap `x`, as far as a body `bodyRadius` wide either way
+ *  has to step back from the two sides of it. */
+function pastGap(g: NavGrid, held: EntranceLeft, x: Gap, ri: number, bodyRadius: number): number[] {
+  const mid = { x: (x.from.x + x.to.x) / 2, y: (x.from.y + x.to.y) / 2 };
+  const n = outOf(held, x);
+  const floor = (k: number): boolean => g.roomIdx[k] === ri && !g.opened?.[k] && !!(g.free[k] || g.floorEroded?.[k]);
+  let least = Infinity;
+  let out: number[] = [];
+  const near = cellsAt(g, mid, 1 + Math.ceil(bodyRadius / g.cell)).filter((k) => g.free[k] && floor(k));
+  const far = near.map((k) => {
+    const c = cellCentre(g, k);
+    return (c.x - mid.x) * n.x + (c.y - mid.y) * n.y < 0 ? Infinity : Math.hypot(c.x - mid.x, c.y - mid.y);
+  });
+  for (const i of near.keys()) {
+    if (far[i]! > least || far[i] === Infinity) continue;
+    const c = cellCentre(g, near[i]!);
+    if (behindShape(held, mid, c) || !cellsAlong(g, mid, c).every(floor)) continue;
+    if (far[i]! < least) out = [];
+    least = far[i]!;
+    out.push(near[i]!);
+  }
+  return out;
 }
 
 /** The cells whose closed square holds `p`, and those within `round` cells of them. */

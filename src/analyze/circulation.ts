@@ -244,17 +244,30 @@ export interface WayIn {
   gap?: Gap;
 }
 
-/** Of a widest search from `starts`, the start the best cell of `cells` is reached from. */
-function startOf(widest: Float64Array, pred: Int32Array, starts: WidthStarts, cells: readonly number[]): number {
+/** Of a widest search from `starts`, the entrance the best cell of `cells` is reached through: the start it comes from,
+ *  or a narrower gap it goes through on the way. */
+function wayTo(
+  widest: Float64Array,
+  pred: Int32Array,
+  starts: WidthStarts,
+  cells: readonly number[],
+): WayIn | undefined {
   let at = -1;
   for (const k of cells) if (widest[k]! > (at < 0 ? 0 : widest[at]!)) at = k;
-  while (at >= 0 && pred[at]! >= 0) at = pred[at]!;
+  if (at < 0) return undefined;
+  let over: { id: string; gap: Gap } | undefined;
+  for (; pred[at]! >= 0; at = pred[at]!) {
+    const x = starts.over.get(at);
+    if (x && (!over || x.gap.width < over.gap.width)) over = x;
+  }
   let best = -1;
-  if (at >= 0)
-    starts.cells.forEach((k, i) => {
-      if (k === at && (best < 0 || starts.clear[i]! > starts.clear[best]!)) best = i;
-    });
-  return best;
+  starts.cells.forEach((k, i) => {
+    if (k === at && (best < 0 || starts.clear[i]! > starts.clear[best]!)) best = i;
+  });
+  if (best < 0) return undefined;
+  return over && over.gap.width < starts.clear[best]!
+    ? { doors: [over.id], width: over.gap.width, gap: over.gap }
+    : { doors: [starts.ids[best]!], width: starts.clear[best]!, gap: starts.gaps[best] };
 }
 
 const radiusStep = (cell: number): number => Math.max(1, Math.round(cell / 2));
@@ -327,7 +340,8 @@ export function computeCirculation(
   openRuns: readonly AccessConnector[] = [],
 ): CirculationModel | null {
   const navCache = share.navCache;
-  const stats = share.stats;
+  const stats = share.stats ?? { navCells: 0 };
+  const solids = furniture;
   const walkRoutes = share.routes !== false;
   // The room each arriving run lands in, read off the plan as given — the same
   // room `arrivalRuns` read beyond the edge stepped off (`ArrivingRun.room`). A run standing in no room
@@ -362,6 +376,7 @@ export function computeCirculation(
     navCache,
     stats,
     share.deadEnds,
+    solids,
   );
   if (nav.kind === "none") return null;
   // Rooms the modeled doors reach: the only ones a walkability verdict is meaningful
@@ -537,7 +552,7 @@ export function computeCirculation(
     const unlimited = several ? new Float64Array(nav.g.free.length).fill(Infinity) : undefined;
     if (tight.length > 0) {
       chargeSteps(2 * nav.g.free.length + ids.length);
-      const starts: WidthStarts = { cells: [], clear: [], ids: [], gaps: [] };
+      const starts: WidthStarts = { cells: [], clear: [], ids: [], gaps: [], over: new Map() };
       for (const t of tight)
         for (const k of t.cells) {
           starts.cells.push(k);
@@ -551,8 +566,8 @@ export function computeCirculation(
         let best = 0;
         for (const k of cells) best = Math.max(best, widest[k]!);
         past.set(id, Math.min(best, caps?.get(id) ?? Infinity));
-        const i = startOf(widest, pred, starts, cells);
-        if (i >= 0) at.set(id, { doors: [starts.ids[i]!], width: starts.clear[i]! });
+        const way = wayTo(widest, pred, starts, cells);
+        if (way) at.set(id, { doors: way.doors, width: way.width });
       }
     }
     for (let next = bodyRadiusMm; next > 0 && pending.size > 0; ) {
@@ -576,6 +591,7 @@ export function computeCirculation(
         undefined,
         stats,
         share.deadEnds,
+        solids,
       );
       if (nv.kind === "none") return null;
       if (nv.kind === "empty") continue;
@@ -587,7 +603,8 @@ export function computeCirculation(
       const back = new Int32Array(unlimited ? nv.g.free.length : 0).fill(-1);
       if (unlimited) {
         chargeSteps(2 * nv.g.free.length);
-        const open = { ...nv.g, clearMm: unlimited };
+        const open = { ...nv.g, clearMm: unlimited.slice() };
+        for (const [k, { gap }] of nv.starts.over) open.clearMm[k] = gap.width;
         gaps = widestBottleneck(open, nv.starts.cells, nv.starts.clear, undefined, back);
       }
       for (const id of pending) {
@@ -598,13 +615,9 @@ export function computeCirculation(
         const cap = caps?.get(id) ?? Infinity;
         const width = Math.max(found.get(id) ?? 0, Math.min(2 * r || 1, best, cap));
         found.set(id, width);
-        const wayAt = (w: Float64Array, p: Int32Array): WayIn | undefined => {
-          const i = startOf(w, p, nv.starts, nv.roomCells[ri]!);
-          return i < 0 ? undefined : { doors: [nv.starts.ids[i]!], width: nv.starts.clear[i]!, gap: nv.starts.gaps[i] };
-        };
-        const way = wayAt(widest, pred);
+        const way = wayTo(widest, pred, nv.starts, nv.roomCells[ri]!);
         if (way && !past.has(id)) at.set(id, way);
-        const gap = gaps && wayAt(gaps, back);
+        const gap = gaps && wayTo(gaps, back, nv.starts, nv.roomCells[ri]!);
         if (gap) through.set(id, gap);
         // A smaller body could still take a different, wider doorway.
         if (width >= Math.min(cap, 2 * (r - step))) pending.delete(id);
@@ -734,9 +747,8 @@ export function computeCirculation(
     const a = rep[ri]!;
     if (a < 0) continue; // nothing reachable from any entrance; `blocked` says whether that is a defect
     const walkExact = dist[a]! * g.cell;
-    const i = pred ? startOf(widest, pred, starts, roomCells[ri]!) : -1;
-    if (i >= 0 && starts.clear[i] === roomWidest[ri])
-      share.ways?.set(rooms[ri]!.id, { doors: [starts.ids[i]!], width: starts.clear[i]!, gap: starts.gaps[i] });
+    const way = pred && wayTo(widest, pred, starts, roomCells[ri]!);
+    if (way && way.width === roomWidest[ri]) share.ways?.set(rooms[ri]!.id, way);
     // Walk & straight-line share the threshold origin: this room's own entrance (the
     // nearest of its seed cells, when it seeds both sides of a lattice line).
     const straight = aim.straight(a, from[a]!);

@@ -75,7 +75,7 @@ import { resolvePlanWith } from "./resolve-plan.js";
 import { gapOwners } from "./analyze/room-holding-most.js";
 import { buildingGround, storeyWalkEdges } from "./analyze/storey-walk.js";
 import { outerFaceBounds, segmentsOfWall, type WallSegment } from "./geometry.js";
-import { computeCirculation, walkedFromShafts } from "./analyze/circulation.js";
+import { computeCirculation, type NavStats, walkedFromShafts } from "./analyze/circulation.js";
 import { type WalkSolids, walkSolids } from "./analyze/column-parts.js";
 import { arrivalAccess, entranceInputs, withMainEntrance } from "./analyze/entrance.js";
 import { buildInputGraph } from "./plan-json/input-graph.js";
@@ -618,7 +618,7 @@ function summarizeStorey(
   /** Each storey's furniture rows once measured, for the same reason: their `clear` zones draw on a total. */
   pieces?: { byStorey: Map<ResolvedPlan, FurnitureSummary[]>; plan?: PlanSteps; lists?: PlanSteps },
   /** Each storey's walk obstacles once read, for the same reason: the columns draw on a total of their own. */
-  walks?: { byStorey: Map<ResolvedPlan, WalkSolids & { omitted?: StepStop }>; plan?: PlanSteps },
+  walks?: { byStorey: Map<ResolvedPlan, WalkSolids & { omitted?: StepStop }>; plan?: PlanSteps; stats: NavStats },
   /** On a storey with a door from the ground, the rooms only a shaft reaches (`VerticalReach.landedRooms`). */
   landedRooms: readonly string[] = [],
   /** The clear depths of the doors that write `lift`, for the same reason: they draw on one total. */
@@ -966,7 +966,8 @@ function summarizeStorey(
         withRise(ir, verticalEls),
         voidEls.flatMap(voidPieces),
         arrivals,
-        undefined,
+        // One count for the doorways of every storey, and a storey read twice reads them once.
+        { stats: walks?.stats },
         openRuns.runs,
       );
   const circulation = walked && unread ? { ...walked, columns_omitted: unread } : walked;
@@ -1275,6 +1276,7 @@ export function summarizeResolved(
   const walks = {
     byStorey: new Map<ResolvedPlan, WalkSolids & { omitted?: StepStop }>(),
     plan: levels.length > 1 ? { left: MAX_LINT_PLAN_STEPS } : undefined,
+    stats: { navCells: 0 },
   };
   const panes = {
     byStorey: new Map<ResolvedPlan, WindowSummary[]>(),

@@ -73,7 +73,8 @@ it.each([
 
 it("keeps the far side when the centre itself opens into a pocket", () => {
   const src = plan(split.replace("(4000,6000) width 4000", "(2700,6000) width 5400"), "");
-  expect(describe(src).circulation!.rooms[0]).toMatchObject({ roomId: "u.b", bottleneckClearWidthMm: 840 });
+  // The side that leads on is the 400 mm from the sofa, at 5000, to the jamb, at 5400.
+  expect(describe(src).circulation!.rooms[0]).toMatchObject({ roomId: "u.b", bottleneckClearWidthMm: 400 });
 });
 
 function entranceWalk(body: string) {

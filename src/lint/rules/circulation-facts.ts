@@ -73,9 +73,16 @@ import { MAX_ATTRIBUTION_MEASURES, MAX_PINCH_MEASURES } from "../work.js";
 import { passableDoorWidthMm } from "./doors.js";
 import { stairName } from "./stairs.js";
 import { cite } from "../rule-ref.js";
-import { type EntranceLeft, gapAt, gapsOf, leftAt, leftWithout, whatStands } from "../../analyze/entrance-left.js";
-import { chargeSteps } from "../../expr.js";
-import { RING_READS_PER_STEP } from "../../geometry/polygon.js";
+import {
+  doorwayPay,
+  type EntranceLeft,
+  gapAt,
+  gapsOf,
+  leftAt,
+  leftWithout,
+  MAX_DOORWAY_READS,
+  whatStands,
+} from "../../analyze/entrance-left.js";
 import { fileClosets, reachInRooms, walkedRound } from "../reach-in-closet.js";
 import { walkOf } from "../standing-columns.js";
 import { solidFurniture } from "../../fixture-layers.js";
@@ -145,6 +152,8 @@ function measuredCirculationOf(ctx: LintContext, from: "walk" | "nearest" = "wal
   // Walked from the shafts, and not one seed: the model is there, and measured no room.
   if (circ && circ.rooms.length === 0 && circ.blocked === undefined && ctx.building.arrivalShafts.length > 0)
     ctx.skip("arrival-no-floor");
+  // The run's count of doorway reads was spent before this storey's walk was measured.
+  if (!circ && ctx.access().hasEntrance && (ctx.work.doorwayReads ?? 0) >= MAX_DOORWAY_READS) ctx.skip("plan-budget");
   // TODO(coverage): the model is also null for a degenerate extent (zero-width or non-finite
   // room bounds, `navExtent` in `src/analyze/nav-grid.ts`) and when `buildGrid` returns null
   // (`buildNav`'s "none"). Neither is reached by a real plan; when one is, declare it here with
@@ -407,7 +416,7 @@ function pinchRemedy(min: number, ctx: LintContext, { doorsClear, pieces }: Pinc
       b === undefined
         ? a
         : pieces.together || pieces.names.length > 2
-          ? listed(pieces.names)
+          ? listedShort(pieces.names)
           : a === b
             ? `either ${a}, or both`
             : `${a}, ${b} or both`;
@@ -431,6 +440,8 @@ interface HeldEntrance {
   across?: string;
   /** What has to move; absent where that was not measured. */
   names?: string[];
+  /** The stairs and lifts among what holds the door, for a hint where what has to move was not measured. */
+  closes: string[];
   /** All of them have to move: no one of them alone leaves the minimum. */
   together: boolean;
   /** Is a stair or lift among those the hint names? */
@@ -454,25 +465,20 @@ const acrossDoor = (runs: readonly string[], ctx: LintContext): string =>
 const listed = (xs: readonly string[]): string =>
   xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0]!;
 
-/** What one `lint()` run may read, in shapes, to say what has to move at its doors from outside ({@link heldEntrance}).
- *  A count, never a time. Past it the hint names no piece and the rule files `hint-budget`. */
-export const MAX_HELD_READS = 400_000;
-const HELD_LEFT = new WeakMap<object, { left: number }>();
+/** At most this many pieces are named in one sentence; the rest are counted. */
+const MAX_NAMED = 3;
 
-/** Pays for shape reads out of {@link MAX_HELD_READS}, and as steps. */
+const listedShort = (xs: readonly string[]): string =>
+  xs.length > MAX_NAMED + 1 ? `${xs.slice(0, MAX_NAMED).join(", ")} and ${xs.length - MAX_NAMED} more` : listed(xs);
+
+/** Pays for what a hint reads at a doorway, out of the run's one count of it (`MAX_DOORWAY_READS`). Past that count
+ *  the hint names no piece and the rule files `hint-budget`. */
 function heldPay(ctx: LintContext): (n: number) => boolean {
-  const budget = HELD_LEFT.get(ctx.work) ?? { left: MAX_HELD_READS };
-  HELD_LEFT.set(ctx.work, budget);
+  const pay = doorwayPay(ctx.work);
   return (n) => {
-    if (n > budget.left) {
-      budget.left = 0;
-      ctx.skip("hint-budget");
-      return false;
-    }
-    budget.left -= n;
-    ctx.work.heldReads = (ctx.work.heldReads ?? 0) + n;
-    chargeSteps(Math.ceil(n / RING_READS_PER_STEP));
-    return true;
+    const paid = pay(n);
+    if (!paid) ctx.skip("hint-budget");
+    return paid;
   };
 }
 
@@ -511,28 +517,34 @@ function heldEntrance(ctx: LintContext, view: View, way: WayIn, min: number): He
   };
   // Of a doorway with another, wider gap, the one the walk takes is what has to widen.
   const mid = gap && { x: (gap.from.x + gap.to.x) / 2, y: (gap.from.y + gap.to.y) / 2 };
-  const enough = (left: EntranceLeft): boolean => (mid ? gapAt(gapsOf(left, pay), mid).width : left.left) >= min;
+  const gapIn = (left: EntranceLeft): { width: number; by: number[] } | null => {
+    if (!mid) return { width: left.left, by: left.by };
+    const gaps = gapsOf(left, pay);
+    return gaps && gapAt(gaps, mid);
+  };
   const clears = (i: number): boolean => {
     const left = without([i]);
-    return left !== null && enough(left);
+    return left !== null && (gapIn(left)?.width ?? 0) >= min;
   };
   const alone = by.length <= MAX_HELD_TRIES ? by.filter(clears) : [];
   const move = [...(alone.length > 0 ? alone : by)];
   let proved = alone.length > 0;
   for (let k = 0; !proved && k < MAX_HELD_TRIES; k++) {
     const next = without(move);
-    if (!next) break;
-    proved = enough(next);
+    const now = next && gapIn(next);
+    if (!now) break;
+    proved = now.width >= min;
     if (next.by.some((i) => shapes[i]!.column)) break;
-    if (!proved) pushAll(move, gap ? gapAt(gapsOf(next, pay), mid!).by : next.by);
+    if (!proved) pushAll(move, now.by);
   }
   // Two pieces that read alike are counted, not named twice.
-  const what = who.length === 1 && count > 1 ? `${count} pieces (${who[0]})` : listed(who);
+  const what = who.length === 1 && count > 1 ? `${count} pieces (${who[0]})` : listedShort(who);
   const runs = (is: readonly number[]): boolean => is.some((i) => shapes[i]!.run !== undefined);
   return {
     clause: ` — ${what} ${count === 1 ? "leaves" : "leave"} ${way.width > 0 ? `${mm(way.width)} mm` : "nothing"} of ${connectorPhrase(e, ctx, view)} clear`,
     ...(runs(by) ? { across: `${what} ${count === 1 ? "stands" : "stand"} across the door from outside` } : {}),
     ...(proved ? { names: [...new Set(move.map(ref))] } : {}),
+    closes: [...new Set(by.filter((i) => shapes[i]!.run !== undefined).map(ref))],
     together: alone.length === 0,
     runs: runs(move),
     door: wayName(e.doorId, ctx),
@@ -1943,11 +1955,14 @@ export const pathTooNarrow: LintRule = {
       const held = heldAt(id, view);
       const runs = runsOf(id, view);
       const known = held?.names && { names: held.names, together: held.together };
-      const at = held?.runs
-        ? known
-        : runs.length > 0
-          ? { names: runs.map((x) => `\`${x}\``), together: true }
-          : (pinches[view].pieces.get(id) ?? known);
+      // Where what has to move was not measured, the stairs and lifts that stand there are still named.
+      const closes = runs.length > 0 ? runs.map((x) => `\`${x}\``) : (held?.closes ?? []);
+      const at =
+        held?.runs && known
+          ? known
+          : closes.length > 0 && (runs.length > 0 || !known)
+            ? { names: closes, together: true }
+            : (pinches[view].pieces.get(id) ?? known);
       const door = wayOf(id, view)?.doors[0] ?? (view === "walk" ? circ : circFull).entranceId;
       return {
         doorsClear: (at === undefined ? doorsClear : allClear)[view](id),
@@ -1982,7 +1997,9 @@ export const pathTooNarrow: LintRule = {
         const across = wayIn > 0 ? undefined : acrossOf(r.id);
         // A stair across the door shuts every room behind it: it is said once for each door.
         if (runsOf(r.id).length > 0) {
-          const shut = ["shut", ...(wayOf(r.id, own.has(r.id) ? "full" : "walk")?.doors ?? [])].join("\u0000");
+          const doors = wayOf(r.id, own.has(r.id) ? "full" : "walk")?.doors ?? [];
+          // With no way in recorded for the room, the runs that shut it say which doorway it is.
+          const shut = ["shut", ...doors, ...(doors.length > 0 ? [] : ["", ...runsOf(r.id)])].join("\u0000");
           if (reported.has(shut)) continue;
           reported.add(shut);
         }

@@ -2,7 +2,7 @@
 import { describe as group, expect, it } from "vitest";
 import { describe, lint } from "../src/index.js";
 import { lintWork } from "../src/lint.js";
-import { MAX_HELD_READS } from "../src/lint/rules/circulation-facts.js";
+import { MAX_DOORWAY_READS } from "../src/analyze/entrance-left.js";
 
 const FRAMES = ["", "rotate 90", "rotate 180", "rotate 270"].flatMap((r) => [r, `${r} mirror x`.trim()]);
 
@@ -169,9 +169,9 @@ group("a front door partly covered by furniture", () => {
   it("reads a bounded count of shapes for its hint, and names no piece past it", { timeout: 60_000 }, () => {
     const many = (n: number) =>
       hall(`for i in 0..${n} { furniture cabinet at (1000 + i % 50 * 40, 3200 + i % 9 * 70) size 30x30 }`);
-    const readsOf = (n: number): number => lintWork(many(n)).heldReads ?? 0;
+    const readsOf = (n: number): number => lintWork(many(n)).doorwayReads ?? 0;
     expect(readsOf(40)).toBeGreaterThan(0);
-    expect(readsOf(1500)).toBeLessThanOrEqual(MAX_HELD_READS);
+    expect(readsOf(1500)).toBeLessThanOrEqual(MAX_DOORWAY_READS);
     const [d, ...more] = narrow(many(1500));
     expect(more).toEqual([]);
     expect(d!.message).toContain("leave 110 mm of the door");
@@ -366,9 +366,34 @@ group("which door, and which gap of it, a room is walked through", () => {
       expect(narrow(src)).toHaveLength(gap < 700 ? 1 : 0);
     }
   });
+  // The sofa stands 400 mm off the wall, so the floor behind it joins the two gaps.
+  const off = (wide: number, frame = "", reversed = false) =>
+    pocket(wide, frame)
+      .replace(`at (3300,5200) size ${wide}x700`, `at (3300,4800) size ${wide}x700`)
+      .replace("size 3400x400", "size 3300x400")
+      .replace(
+        "(0,0) (8000,0) (8000,6000) (0,6000) close",
+        reversed ? "(0,6000) (8000,6000) (8000,0) (0,0) close" : "$&",
+      );
+  it.each(FRAMES)("pays for the gap it leaves by, where the pieces stand off the wall (%s)", (frame) => {
+    // From the sofa's corner at (5800,5500) to the jamb at (6000,5900).
+    for (const reversed of [false, true]) expect(width(off(2500, frame, reversed), "u.b")).toBe(447);
+    const [d, ...more] = narrow(off(2500, frame));
+    expect(more).toEqual([]);
+    expect(d!.message).toContain('"sofa" leaves 447 mm of the door from outside');
+    expect(d!.hints!.join(" ")).toContain("`u.sofa`");
+    expect(narrow(off(2100, frame))).toEqual([]);
+  });
+  it("reads each gap of such a doorway by its own corner", () => {
+    for (const edge of [5600, 5700, 5900, 6000])
+      expect(width(off(edge - 3300), "u.b"), String(edge)).toBe(Math.round(Math.hypot(6000 - edge, 400)));
+  });
   it("takes the widest gap where each of them leads on", () => {
-    const open = pocket(2050).replace(/furniture id=board.*/, "");
-    expect(width(open, "u.b")).toBe(840 + 60);
+    // The opening behind is wider than either gap, so it is the left one, 1300 mm, that is read.
+    const wide = pocket(2050).replace("at (6500,3000) width 900", "at (5000,3000) width 3000");
+    const open = wide.replace(/furniture id=board.*/, "");
+    expect(width(open, "u.b")).toBe(1300);
+    expect(width(wide, "u.b")).toBe(650);
     expect(narrow(open)).toEqual([]);
   });
 });

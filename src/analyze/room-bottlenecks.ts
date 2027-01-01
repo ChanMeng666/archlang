@@ -74,6 +74,7 @@ export function roomBottlenecks(
   const out = new Map<string, number>();
   const landed = access.hasEntrance ? [] : landedOn(arrivals, rooms);
   if (rooms.length === 0 || (!access.hasEntrance && landed.length === 0)) return out;
+  const solids = furniture;
   const origin = extentOrigin(rooms);
   ({ rooms, walls, doors, openings, furniture, verticals, voids } = toExtentFrame(origin, {
     rooms,
@@ -100,6 +101,7 @@ export function roomBottlenecks(
     undefined,
     stats,
     deadEnds,
+    solids,
   );
   if (nav.kind !== "ok") return out;
   const doorReachable = access.hasEntrance
