@@ -59,6 +59,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   definition no longer take the `x` of an unfinished `1500x` for a parameter
   named `x`. Hover says that only the sliding family of doors takes `open`, and
   that a piece of furniture may omit `at` and `size`.
+- `archlang fix` and the editor's preferred quick fix correct a misspelt word only
+  after trying that edit alone. The error must go, and no other error may appear
+  except a repeated id that the misspelt statement hid, or a later misspelt word
+  with a fix of its own. The trial does not check the drawing size limit. The trials
+  share the input checks' work limit; words left untried stay suggestions.
+  `parse()` and the embed try nothing, so there every spelling fix is a
+  suggestion. `heights 2100` at
+  the end of a door's line used to become `height 2100`, which set the storey
+  height of the whole building. It is now a suggestion, as is every correction
+  that would add a plan-wide setting. Use `--unsafe` to apply suggestions.
 - **Behaviour change.** `lint` and design brief checks now use measured floor
   areas for rectangles, polygons, curved rooms and rooms found from walls.
   A room or total that rounds to a minimum or maximum can still miss it.

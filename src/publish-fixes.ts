@@ -3,8 +3,16 @@
 import type { PlanNode } from "./ast.js";
 import { POSITION_ADVICE, type PositionFix } from "./attach-pos-fix.js";
 import type { Diagnostic, FixEdit, FixSuggestion } from "./diagnostics.js";
-import { coversComment, modulesOf } from "./import.js";
+import { MAX_EVAL_STEPS } from "./expr.js";
+import { spellingCandidates, spellingFix } from "./fix-producers.js";
+import { coversComment, link, modulesOf } from "./import.js";
+import type { PlanResolution } from "./ir.js";
+import { evaluationSteps } from "./ir/evaluation-steps.js";
 import { lexUnmemoised } from "./lexer.js";
+import { parseUnmemoised } from "./parser.js";
+import type { Registry } from "./registry.js";
+import { resolveAllUnmemoisedWith } from "./resolve-unmemoised.js";
+import type { World } from "./world.js";
 
 /** Reason for withholding a machine edit, shared by the compiler and fix clients. */
 export const COMMENT_LOSS = "The automatic edit would remove a comment.";
@@ -13,15 +21,95 @@ export const COMMENT_LOSS = "The automatic edit would remove a comment.";
 export interface EditAdvice {
   attachPosFix: PositionFix;
   publishFixes: typeof publishFixes;
+  resolveAllUnmemoisedWith: typeof resolveAllUnmemoisedWith;
 }
 
 /** The advice of the playground page's first compile, before its editor has loaded `WALL_ADVICE` (`./wall-advice.ts`). */
-export const EDIT_ADVICE: EditAdvice = { attachPosFix: POSITION_ADVICE, publishFixes };
+export const EDIT_ADVICE: EditAdvice = { attachPosFix: POSITION_ADVICE, publishFixes, resolveAllUnmemoisedWith };
 
-export function publishFixes(source: string, plan: PlanNode | undefined, diagnostics: Diagnostic[]): void {
+/** Resolves an edited plan as the report's own was resolved, in no memo, on the steps already spent. */
+type Trial = (ast: PlanNode, stepsBefore: number) => PlanResolution;
+
+/** `resolved`: the resolution the report was made from. Without it and a `trial` no fix is tried. */
+export function publishFixes(
+  source: string,
+  plan: PlanNode | undefined,
+  diagnostics: Diagnostic[],
+  registry: Registry,
+  world: World,
+  resolved?: PlanResolution | null,
+  trial?: Trial,
+): void {
   reconcileArcFixes(diagnostics);
+  if (resolved && trial) proveSpelling(source, plan, diagnostics, registry, world, trial, evaluationSteps(resolved));
   protectFixes(source, plan, diagnostics);
 }
+
+const isCapped = (d: Diagnostic): boolean => d.code === "E_DIAGNOSTIC_LIMIT";
+/** Names two declarations already written in the source, which a misspelt statement only hid. */
+const isRevealed = (d: Diagnostic): boolean => d.code === "E_DUP_ID";
+const isCandidate = (d: Diagnostic): boolean => !!d.fixes && spellingCandidates.has(d.fixes[0]!);
+
+/** What a trial pays per character of the sources it parses again: a character read takes about as long
+ *  as this many evaluation steps. */
+export const STEPS_PER_CHARACTER = 8;
+
+/**
+ * A did-you-mean becomes `machine-applicable` only if the source with that one edit is free of the error
+ * and has no error it did not have before (RM9.930). Only the parser's word lists chose it, and a list
+ * is no grammar: `panels` after a window reads `panel`, which no window takes. Two new errors are no
+ * count against it: a repeated id ({@link isRevealed}), and the next misspelt word, which the first had
+ * kept from being read and which has a fix of its own to try. The drawing budget is not asked.
+ *
+ * All the trials and the report's own resolution (`spent`) share one step budget, and a trial also pays
+ * for the text it parses. What that leaves untried stays a suggestion, and is tried again once the first
+ * fixes are applied. Never modify a memoised diagnostic, and never fill a memo with a trial.
+ */
+function proveSpelling(
+  source: string,
+  plan: PlanNode | undefined,
+  ds: Diagnostic[],
+  registry: Registry,
+  world: World,
+  trial: Trial,
+  spent: number,
+): void {
+  // A capped report does not say which errors were there before.
+  if (!ds.some(isCandidate) || ds.some(isCapped)) return;
+  const errors = ds.filter((d) => d.severity === "error");
+  let text = source.length;
+  for (const m of (plan && modulesOf.get(plan))?.values() ?? []) text += m?.src.length ?? 0;
+  for (const [i, d] of ds.entries()) {
+    if (!isCandidate(d)) continue;
+    spent += text * STEPS_PER_CHARACTER;
+    if (spent > MAX_EVAL_STEPS) return;
+    const { span, newText } = d.fixes![0]!.edits[0]!;
+    const end = span.start + newText.length;
+    // By place, never by message: a statement read again can renumber the generated ids after it.
+    const key = ({ code, span: at, level, instance, file }: Diagnostic, moved: number) =>
+      [code, (at?.start ?? 0) + (!file && at && at.start >= span.end ? moved : 0), level, instance, file].join();
+    const holds = (): boolean => {
+      const known = errors.filter((e) => e !== d).map((e) => key(e, end - span.end));
+      const clean = (after: readonly Diagnostic[]) =>
+        after.every((e) => {
+          const at = known.indexOf(key(e, 0));
+          if (e.severity !== "error" || isRevealed(e) || (at >= 0 && known.splice(at, 1))) return true;
+          return isCandidate(e) && e.fixes![0]!.edits[0]!.span.start >= end;
+        });
+      const tried = parseUnmemoised(source.slice(0, span.start) + newText + source.slice(span.end), registry);
+      if (!tried.plan || !clean(tried.diagnostics)) return false;
+      const linked = link(tried.plan, world, registry, parseUnmemoised);
+      if (!clean(linked.diagnostics)) return false;
+      const resolution = trial(linked.plan, spent);
+      spent = evaluationSteps(resolution);
+      return clean(resolution.diagnostics);
+    };
+    if (holds()) ds[i] = { ...d, fixes: d.fixes!.map(provenSpelling) };
+  }
+}
+
+const provenSpelling = ({ edits: [edit] }: FixSuggestion): FixSuggestion =>
+  spellingFix(edit!.span, { word: edit!.newText, unique: true }, true, true)![0]!;
 
 /** A shared radius edit may only be offered if every instance and storey that reports it
  * agrees. The capped report may be missing a refusal. Never modify a memoised diagnostic. */

@@ -2745,8 +2745,7 @@ viewport; (2) edit mode's bytes measured with `npm run size:embed`, no budget ra
 ### SR.5 · AF2 leftovers (#978) — `todo`
 
 (1) A four-letter transposition is not caught (a swap counts as two edits, over a four-letter
-word's limit of 1). (2) A closed list is not a grammar: `room … widt 900` gets the machine fix
-`width`, and the recompile reports that a room takes no `width`. (3) A relational typo inside an
+word's limit of 1). (2) Done (RM9.930): a spelling fix is tried before it is a machine fix. (3) A relational typo inside an
 imported module is fixed by hand only (`arch fix` refuses a fix whose `file` is another module).
 (4) `rigth-of` lexes as three tokens, so a misspelt hyphenated direction gets no fix. (5) Other
 unknown-id sites hint through `closest()` with no word-level fix: `wall between|around`,

@@ -122,7 +122,7 @@ import type { KeepForm, KeepGrade, KeepNode, KeepRef } from "./ast.js";
 import { splitDatum } from "./room-datums.js";
 import type { PaperOrientation, PaperSize } from "./grammar/tokens.js";
 import { PAPER_ORIENTATIONS, PAPER_SIZES } from "./grammar/tokens.js";
-import type { ChromeHide, SheetTextNode } from "./ast.js";
+import { type ChromeHide, PLAN_SETTING_KEYWORDS, type SheetTextNode } from "./ast.js";
 import { isSheetTextKey, MAX_SHEET_WORD, type SheetTextEntry, sheetTextKeys, sheetTextRefusal } from "./sheet-text.js";
 import { checkWhileDeprecation, pluginStatements } from "./while-deprecation.js";
 import { MAX_HEIGHT } from "./datum.js";
@@ -140,6 +140,10 @@ export interface ParseResult {
  *  per-parse, so recovery is plugin-aware). Sourced from the one grammar file
  *  (`src/grammar/tokens.ts`) so the parser and the editor grammars stay in sync. */
 const FIXED_STATEMENT_STARTS: readonly string[] = STATEMENT_STARTS;
+
+/** The words that begin a statement for the whole plan: the settings (`sheet` of `sheet text`), a default,
+ *  the route shown and the storey heights count from. */
+const PLAN_WIDE = new Set([...PLAN_SETTING_KEYWORDS.map((k) => k.split(" ")[0]), "set", "show", "datum"]);
 
 /** The longest word {@link glued} splits: a number written out longer is no slip (AF4). */
 const MAX_GLUED_WORD = 40;
@@ -190,6 +194,8 @@ interface FailAt {
   expected?: readonly string[];
   /** The hint to give in place of {@link Parser.parseHints}'s. */
   hint?: string | undefined;
+  /** `t` stands where a statement begins, so a `near` word written there can begin one. */
+  statement?: boolean;
 }
 
 /** What a parse error says was expected (AF4): the list, how many entries were cut from it, and the
@@ -469,10 +475,14 @@ class Parser {
   /**
    * Throw a parse error at `t`. With `near`, the closed set of words that could stand at `t`, a
    * misspelling of one of them (AF2, {@link spelling}) adds a did-you-mean hint and a fix that
-   * rewrites `t` alone, even when the error is spanned on a whole statement. The fix is
+   * rewrites `t` alone, even when the error is spanned on a whole statement. The fix can become
    * machine-applicable only when `t` is no word of the language ({@link isLanguageWord}: a word
    * spelled right in the wrong place is never rewritten), its word stands nowhere else in the
-   * source, and `near` is a closed list of words, not the one word a position expected. Parsing is
+   * source, `near` is a closed list of words, not the one word a position expected, and the word
+   * written would not set something for the whole plan ({@link PLAN_WIDE}): a plan with one more setting
+   * compiles, so nothing would report that a typo in one door's line had lowered the building (RM9.930).
+   * `parse()` marks such a fix and leaves it a suggestion; the report's publisher tries the edit and
+   * raises it where it holds (`proveSpelling`, `src/publish-fixes.ts`). Parsing is
    * not metered, so the search runs only while the error can still be reported: past
    * `MAX_DIAGNOSTICS` it is dropped, and so the work is bounded whatever the source's size.
    * A word of `near` glued to the number after it (`x3000`, which the lexer reads as one name) gets
@@ -500,7 +510,11 @@ class Parser {
         ...expected,
       });
     }
-    const closed = near!.length > 1 && !this.#isLanguageWord(t.value) && !this.#elsewhere(t.value);
+    const closed =
+      near!.length > 1 &&
+      !this.#isLanguageWord(t.value) &&
+      !this.#elsewhere(t.value) &&
+      !(at.statement && PLAN_WIDE.has(s.word));
     throw new ParseError({
       severity: "error",
       message: msg,
@@ -3138,6 +3152,7 @@ class Parser {
     const expected = [...this.#statementExpected(scope), ...(this.#afterUses(t, true) ? USE_KINDS : [])];
     this.#fail(`Unknown statement "${t.value}"`, t, {
       near: stray === undefined ? this.#wordsAt(t, scope) : undefined,
+      statement: true,
       hint: stray,
       expected,
     });

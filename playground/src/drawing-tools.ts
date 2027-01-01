@@ -66,7 +66,8 @@ export const EDIT_ADVICE: Tools["EDIT_ADVICE"] = {
     },
   ),
   // It changes only a diagnostic that carries a fix.
-  publishFixes(source, plan, diagnostics) {
-    if (diagnostics.some((d) => d.fixes)) need().EDIT_ADVICE.publishFixes(source, plan, diagnostics);
+  publishFixes(source, plan, diagnostics, ...rest) {
+    if (diagnostics.some((d) => d.fixes)) need().EDIT_ADVICE.publishFixes(source, plan, diagnostics, ...rest);
   },
+  resolveAllUnmemoisedWith: (...args) => need().EDIT_ADVICE.resolveAllUnmemoisedWith(...args),
 };

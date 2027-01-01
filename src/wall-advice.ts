@@ -43,6 +43,7 @@ import {
 } from "./opening-junctions.js";
 import { pairReads } from "./lint/pair-steps.js";
 import { type EditAdvice, publishFixes } from "./publish-fixes.js";
+import { resolveAllUnmemoisedWith } from "./resolve-unmemoised.js";
 import { bodyReads, DOORWAY_LANDING_MM, type WallBody, wallBodies, wallBodySpans } from "./wall-bodies.js";
 
 /** A read of `n` plain comparisons, as `lint` counts it. A small one is covered by the diagnostic's fixed charge. */
@@ -321,4 +322,4 @@ const checked: PositionFix = /* @__PURE__ */ Object.assign(
 );
 
 /** `EDIT_ADVICE` with every place it offers checked. */
-export const WALL_ADVICE: EditAdvice = { attachPosFix: checked, publishFixes };
+export const WALL_ADVICE: EditAdvice = { attachPosFix: checked, publishFixes, resolveAllUnmemoisedWith };
