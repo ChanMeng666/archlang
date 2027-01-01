@@ -44,6 +44,7 @@ import {
   type WcSide,
   type WcSides,
   wcHalf,
+  wcStrips,
   wcWorld,
   type WindowBand,
   windowBands,
@@ -251,13 +252,15 @@ export const accessibleWcSideWall: LintRule = {
     const world = wcWorld([], ctx);
     const out: Diagnostic[] = [];
     for (const f of wcs) {
-      const m = measureWcSides(rectOf(f), f.rotate, max, world, f);
-      if (m === null) {
+      const half = wcHalf(rectOf(f), f.rotate);
+      if (half > max + VERTEX_EPS) {
         // A pan more than twice the figure wide: no side wall can stand within the figure.
         ctx.skip("wide-wc-pan");
         continue;
       }
-      if (curvedNear(ctx.wallSegs, [m.sides[0].strip, m.sides[1].strip])) {
+      // A pan of exactly twice the figure is judged: a wall flush with its side is at the figure.
+      const strips = wcStrips(rectOf(f), f.rotate, Math.max(0, max - half));
+      if (curvedNear(ctx.wallSegs, strips)) {
         ctx.skip("curved-wc-wall");
         continue;
       }
@@ -265,11 +268,11 @@ export const accessibleWcSideWall: LintRule = {
       // found (a strip capped at the figure records nothing at its own depth) and the hint can
       // say how far the nearer wall is.
       let far: { measured: number; by: Obstacle } | null = null;
-      for (const side of m.sides) {
-        const r = measureStrip({ ...side.strip, depth: SIDE_WALL_REACH_MM }, world, f);
+      for (const strip of strips) {
+        const r = measureStrip({ ...strip, depth: SIDE_WALL_REACH_MM }, world, f);
         if (r.by !== null && (far === null || r.measured < far.measured)) far = { measured: r.measured, by: r.by };
       }
-      if (far !== null && m.half + far.measured <= max + VERTEX_EPS) continue;
+      if (far !== null && half + far.measured <= max + VERTEX_EPS) continue;
       const name = subject(f, wcName(f), ctx);
       const figure = `the ruleset's \`wcAccessibleSideWallMaxMm\` is ${mm(max)} mm, centreline to a side wall's face`;
       if (far === null) {
@@ -287,7 +290,7 @@ export const accessibleWcSideWall: LintRule = {
         continue;
       }
       // Rounded up, so the message never prints a wall at the figure as too far.
-      const at = Math.ceil(m.half + far.measured - VERTEX_EPS);
+      const at = Math.ceil(half + far.measured - VERTEX_EPS);
       const wall = obstaclePhrase(far.by, ctx).hint;
       out.push(
         cite(ctx.rules, "wcAccessibleSideWallMaxMm", {

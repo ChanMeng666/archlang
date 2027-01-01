@@ -15,7 +15,7 @@ import type { BBox } from "../geometry/rect.js";
 import { pointInRect } from "../geometry/rect.js";
 import { pointInPolygon, pointOnPolygonEdge, rectRing, VERTEX_EPS } from "../geometry/polygon.js";
 
-/** Default mm tolerance for edge-touch / point-on-edge tests (≈ one partition wall). */
+/** Default mm tolerance for edge-touch / point-on-edge tests (fixed: it follows no wall's thickness). */
 export const DEFAULT_TOL = 200;
 
 /**
