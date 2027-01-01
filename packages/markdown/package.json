@@ -70,7 +70,7 @@
     "@types/markdown-it": "^14.1.2",
     "@vue/compiler-ssr": "^3.5.44",
     "esbuild": "^0.28.2",
-    "markdown-it": "^14.1.0",
+    "markdown-it": "^15.2.1",
     "typescript": "^5.7.2"
   }
 }
