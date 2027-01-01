@@ -4,7 +4,7 @@ Card RM9.868, from #2731 and §9.4 of [the page on one clear side](clear-side-an
 only: it changes no source, ADR or rule. "Today" is the built CLI at `e65a1e44` (1.88.0 and the batch after
 it). "Proposed" comes from a throwaway model that calls today's own geometry; it is not in the repository.
 
-**In short.** A third zone word, `clear corners`, with no number of its own. It asks for the rectangle where
+**In short.** A new zone word, `clear corners`, with no number of its own. It asks for the rectangle where
 the written `front` meets each written side. It is never on by default, and a plan without it stays byte for
 byte as it is.
 
@@ -133,6 +133,7 @@ hand its readers a zone without a number, so it is a field of its own, and each 
 | `impact` | `src/id-deltas.ts`, `src/impact-geometry.ts` |
 | Plan JSON, both ways | `src/plan-json/`: an optional `clear_corners` |
 | Editor, grammars, spec | `src/lsp.ts`, `scripts/gen-gbnf.ts`, `scripts/gen-llm-spec.ts` |
+| Scaling a source, which must accept a `clear` without a number | `src/cli/transform.ts` |
 
 `repair`, `suggest` and the 3D package do not read a declared zone, and this does not change that. The MCP
 server passes on what lint and `describe()` say.
