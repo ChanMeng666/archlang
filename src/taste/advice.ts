@@ -110,7 +110,7 @@ export const TASTE_ADVICE: readonly TasteAdviceRow[] = [
     code: "A_DOOR_OFF_CORNER",
     source: "Alexander, A Pattern Language, 196 (corner doors); ResPlan jamb-to-corner priors (design-taste.md §4)",
     verified: "V",
-    asks: "doors between two rooms, into one under 15 m², within max(wall thickness, 600 mm) of a corner",
+    asks: "doors into rooms under 15 m² within max(wall thickness, 600 mm) of a corner",
   },
   {
     id: "R17",
