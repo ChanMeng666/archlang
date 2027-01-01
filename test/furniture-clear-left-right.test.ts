@@ -8,7 +8,16 @@
  */
 
 import { describe as suite, expect, it } from "vitest";
-import { compile, describe as describePlan, format, lint, planJsonToArch, planToJson } from "../src/index.js";
+import { copyFurnitureRows, furnitureSummaries } from "../src/describe/furniture.js";
+import {
+  compile,
+  describe as describePlan,
+  format,
+  lint,
+  planJsonToArch,
+  planToJson,
+  resolvePlan,
+} from "../src/index.js";
 
 const room = (body: string): string => `plan "Bedroom" {
   units mm
@@ -35,6 +44,97 @@ function facts(src: string, id = "b"): Facts {
 }
 
 suite("one clear side", () => {
+  it("reports the two unmeasured sides separately, including the copy for the lowest storey", () => {
+    const src = `plan "P" {
+      for i in 0..150 {
+        furniture bed at (i*3000,0) size 900x1900 clear left 620 clear right 750
+      }
+    }`;
+    const { ir, diagnostics } = resolvePlan(src);
+    expect(diagnostics).toEqual([]);
+    const pieces = ir!.elements.filter((e) => e.kind === "furniture");
+    const rows = furnitureSummaries(pieces, [], [], [], { left: 0 });
+    expect(rows[0]!.clear).toEqual({
+      left: { declared: 620, measured: 620 },
+      right: { declared: 750, measured: 750 },
+    });
+    const omitted = {
+      left_omitted: { declared: 620, reason: "plan-budget" },
+      right_omitted: { declared: 750, reason: "plan-budget" },
+    };
+    expect(rows.at(-1)!.clear).toEqual(omitted);
+    expect(copyFurnitureRows(rows).at(-1)!.clear).toEqual(omitted);
+  });
+
+  it.each([
+    ["clear right 750", "furniture chair at (1649.7,100) size 400x400", 1, 0, 1],
+    ["clear sides 750.2", "furniture chair at (1599.9,1500) size 400x400 rotate 90", 1, 0, 52, 51],
+    ["clear left 30in", "furniture chair at (-1111.7,900) size 400x400", -1, 0, 51],
+    ["rotate 90 mirror clear left 30in", "column at (160.5,2650.9) size 200x200", 0, 1, 12],
+    ["clear right 750", "wall partition thickness 100 { (1650,0) (2650,1000) }", 1, 0, 36],
+    ["clear right 750", "furniture chair at (1600,100) size 400x400", 1, 0, 50],
+  ] as const)("one move clears %s beside %s", (clause, obstacle, dx, dy, expected, minimum: number = expected) => {
+    const move = (by: number) => {
+      const src = `plan "P" { units mm
+        furniture id=b bed at (${-dx * by},${-dy * by}) size 900x1900 ${clause}
+        ${obstacle}
+      }`;
+      expect(errors(src)).toEqual([]);
+      return sideWarnings(src);
+    };
+    const [warning] = move(0);
+    expect(warning!.message).toContain(`(${expected} mm short)`);
+    const by = Number(/ (\d+) mm (?:apart|further)/.exec(warning!.hints![0]!)![1]);
+    expect(by).toBe(expected);
+    expect(move(minimum - 1)).toHaveLength(1);
+    if (minimum !== by) expect(move(minimum)).toEqual([]);
+    expect(move(by)).toEqual([]);
+  });
+
+  it.each([
+    ["right", 750, 0, 1599.7, 100, 750, 699, 51],
+    ["right", 750, 0.1, 1600.1, 100, 750, 700, 50],
+    ["sides", 750.2, 0, 1599.9, 1500, 751, 699, 52],
+    ["front", 500, 0, 100, 2399.7, 500, 499, 1],
+  ] as const)("keeps the three measurements consistent for %s %s at x=%s", (zone, depth, x, cx, cy, need, have, by) => {
+    const move = (distance: number) => {
+      const src = `plan "P" { units mm
+        furniture id=b bed at (${x},0) size 900x1900 clear ${zone} ${depth}
+        furniture id=c chair at (${zone === "front" ? cx : cx + distance},${zone === "front" ? cy + distance : cy}) size 400x400
+      }`;
+      expect(errors(src)).toEqual([]);
+      return lint(src).filter((d) => d.code === (zone === "front" ? "W_FURN_CLEAR_FRONT" : "W_FURN_CLEAR_SIDES"));
+    };
+    const [warning] = move(0);
+    expect(warning!.message).toContain(`needs ${need} mm clear`);
+    expect(warning!.message).toContain(`leaves ${have} mm (${need - have} mm short)`);
+    const distance = Number(/ (\d+) mm apart/.exec(warning!.hints![0]!)![1]);
+    expect(distance).toBe(by);
+    expect(move(distance)).toEqual([]);
+  });
+
+  it.each([
+    [50, 720, 20, 50],
+    [50, 750, 50, 50],
+    [12.5, 710, 10, 12.5],
+  ])("distinguishes the shortfall from a move on grid %s for clear right %s", (grid, depth, short, by) => {
+    const move = (distance: number) => {
+      const src = `plan "P" { units mm
+        grid ${grid}
+        furniture id=b bed at (0,0) size 900x1900 clear right ${depth}
+        furniture id=c chair at (${1600 + distance},100) size 400x400
+      }`;
+      expect(errors(src)).toEqual([]);
+      return sideWarnings(src);
+    };
+    const [warning] = move(0);
+    expect(warning!.message).toContain(`leaves 700 mm (${short} mm short)`);
+    const distance = Number(/ ([\d.]+) mm apart/.exec(warning!.hints![0]!)![1]);
+    expect(distance).toBe(by);
+    if (grid === 50 && short === 20) expect(move(short)).toHaveLength(1);
+    expect(move(distance)).toEqual([]);
+  });
+
   it("a bed against a wall is asked for its open side only", () => {
     expect(sideWarnings(room(bed("clear sides 750")))).toHaveLength(1);
     expect(sideWarnings(room(bed("clear right 750")))).toEqual([]);
