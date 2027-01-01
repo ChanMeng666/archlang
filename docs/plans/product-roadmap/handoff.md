@@ -21,13 +21,13 @@
 
 | 车道 | 卡（按序） | 主要文件 |
 |---|---|---|
-| 核心 | 外部用户在先：[RM9.887](cards.md#rm9-887) 至 891、[RM9.799](cards.md#rm9-799)、[RM9.856](cards.md#rm9-856)、[RM9.893](cards.md#rm9-893)；再 [RM9.704](cards.md#rm9-704) 至 707、712 至 715、773、793、807、813、820、822；然后 [RM9.828](cards.md#rm9-828) 至 866 中的 `todo`；[RM9.896](cards.md#rm9-896) 至 906（898、900 除外）；[RM9.586](cards.md#rm9-586)（先定卡文与 ADR 0037 的矛盾） | `src/` |
-| 3D | [RM9.850](cards.md#rm9-850)；[RM9.666](cards.md#rm9-666) 余下；[RM4.1](cards.md#rm4-1) 最后（连 [RM9.838](cards.md#rm9-838)） | `packages/archlang-3d/`、`src/geometry/` |
-| 演练场、MCP 与导出 | [RM9.180](cards.md#rm9-180) 余下；[RM4.2](cards.md#rm4-2) 余下；[RM9.898](cards.md#rm9-898)、[RM9.900](cards.md#rm9-900) | `playground/`、`packages/mcp-worker/` |
+| 核心 | 外部用户在先：[RM9.887](cards.md#rm9-887) 至 891；再 [RM9.704](cards.md#rm9-704) 至 715、773、807、813、820、822；然后 [RM9.828](cards.md#rm9-828) 至 866、[RM9.896](cards.md#rm9-896) 至 954 中的 `todo`；[RM9.586](cards.md#rm9-586)（先定卡文与 ADR 0037 的矛盾） | `src/` |
+| 3D | [RM9.934](cards.md#rm9-934)；[RM9.666](cards.md#rm9-666) 余下；[RM4.1](cards.md#rm4-1) 最后（连 [RM9.838](cards.md#rm9-838)） | `packages/archlang-3d/`、`src/geometry/` |
+| 演练场、MCP 与导出 | [RM9.180](cards.md#rm9-180) 余下；[RM4.2](cards.md#rm4-2) 余下；[RM9.926](cards.md#rm9-926) | `playground/`、`packages/mcp-worker/` |
 | 公共页面 | [RM9.877](cards.md#rm9-877) | `docs-site/` |
-| 测试 | [RM9.894](cards.md#rm9-894)、[RM9.907](cards.md#rm9-907)；[RM9.698](cards.md#rm9-698)；[RM9.841](cards.md#rm9-841)；[RM9.599](cards.md#rm9-599)（与 2.0 一起，[RM-D453](rulings.md#rm-d453)）；[RM9.490](cards.md#rm9-490)、[TR14](cards.md#tr14)、[TR49](cards.md#tr49) | `.github/`、`test/` |
+| 测试 | [RM9.698](cards.md#rm9-698)；[RM9.599](cards.md#rm9-599)（与 2.0 一起，[RM-D453](rulings.md#rm-d453)）；[RM9.490](cards.md#rm9-490)、[TR14](cards.md#tr14)、[TR49](cards.md#tr49) | `.github/`、`test/` |
 
-上表与复核优先项后[接手改图](v3.md#agent-continuation)，取 AF105、107、108（AF104 已合，[验收](design/agent-continuation.md)）。
+[接手改图](v3.md#agent-continuation)的 AF104–108 已合（[验收](design/agent-continuation.md)）。
 
 [量具与声明](v3.md#borrow-rattle)（[范围](design/borrow-rattle.md)）后取 TR5、[四页 AF128–AF136](v3.md#four-sheets)（构件等 AF106）、[收图与算量 AF137–AF153](v3.md#quantity-review)。
 

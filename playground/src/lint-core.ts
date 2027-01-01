@@ -20,12 +20,20 @@
  * as `compiler.ts` and `press-core.ts` are. Add a name here and to `src/lint-path.ts` together.
  */
 import { lint } from "archlang";
+import { WALL_ADVICE } from "archlang/lint-path";
 
 export { lint } from "archlang";
 
 /** Where this module publishes `lint` for a module that loads it by URL (the compile worker). */
 export const LINT_KEY = "__archlangLint";
 (globalThis as Record<string, unknown>)[LINT_KEY] = lint;
+
+/**
+ * Where this module publishes `WALL_ADVICE` (card RM9.704), which looks for a wall or a column in the way of an
+ * edit the editor offers. The compile job takes it with `lint`, so a first use, which offers no edit, loads none of it.
+ */
+export const ADVICE_KEY = "__archlangAdvice";
+(globalThis as Record<string, unknown>)[ADVICE_KEY] = WALL_ADVICE;
 
 /** This module's own URL: the compile worker imports `lint` from it. */
 export const LINT_URL = import.meta.url;

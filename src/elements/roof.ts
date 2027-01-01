@@ -846,7 +846,7 @@ function sidedLining(
     if (!(m > inner[0] && m < inner[1]))
       return [
         "E_ROOF_CEILING",
-        "has linings that would meet outside the walls' inner faces: bring the two `ceiling` heights closer, or add a `flat`",
+        "has linings that would meet outside the walls' inner faces: bring the two `ceiling` heights closer",
         (h[0] > h[1] ? sides[0] : sides[1]).ceilingSpan,
       ];
     ends.push([m, h[0] + k[0] * (m - inner[0])]);

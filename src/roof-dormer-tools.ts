@@ -6,6 +6,8 @@
 import type { RRoofSurface } from "./ir.js";
 export { halfWidths } from "./roof-ring.js";
 export { heightRangeDiagnostic, isDrawableHeight } from "./datum.js";
+// What a suggestion reads too (`src/near-name.ts`), for the same reason.
+export { idSpellingFix } from "./fix-producers.js";
 
 /** Float noise on a coordinate or a height, mm. */
 export const NOISE = 1e-6;

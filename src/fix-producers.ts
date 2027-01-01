@@ -40,6 +40,7 @@ import { roomCorners } from "./geometry/room-ring.js";
 import { openingOnLine, standingPoint } from "./geometry/band.js";
 import { isCorner } from "./corner-nib.js";
 import { openBoundaryIds } from "./opening-junctions.js";
+import type { PositionAdvice } from "./attach-pos-fix.js";
 import { alongHost, halfOn, keepOuts, clearAt, nearestClear, panelOf, type Standing } from "./host-spot.js";
 import { sortSteps } from "./room-tiling.js";
 import { fmt3 as numStr } from "./num-format.js";
@@ -314,7 +315,7 @@ function offWallTargets(walls: readonly RWall[], at: Point, ref?: string) {
 
 /** A redundant vertex is no free end. Keep the original segment for walking
  * printed positions and extend only the straight run used to test clearance. */
-function continuousHost(host: WallSegment, segs: readonly WallSegment[], closed: boolean): WallSegment {
+export function continuousHost(host: WallSegment, segs: readonly WallSegment[], closed: boolean): WallSegment {
   if (host.arc) return host;
   const d = sub(host.b, host.a);
   const end = (dir: 1 | -1) => {
@@ -536,7 +537,9 @@ export function offWallFix(
           }
           near.unique = false;
         }
-        if (tied || wrapped.has(node.width)) near.unique = false;
+        const front = (ctx as PositionAdvice).attachPosFix?.stands(o, landed, half, run, all, walls, own);
+        if (front === null) continue;
+        if (front || tied || wrapped.has(node.width)) near.unique = false;
         const fixes = reprint(
           ctx,
           node,
@@ -547,7 +550,7 @@ export function offWallFix(
               node,
               { lead: mm ? { wall: wall.id, mm: +text } : { wall: wall.id, pct: +text } },
               {
-                title: `attach the ${kind} to wall "${wall.id}" at ${text}${mm ? "" : "%"}`,
+                title: `attach the ${kind} to wall "${wall.id}" at ${text}${mm ? "" : "%"}${front ?? ""}`,
                 applicability: near.unique ? "machine-applicable" : "maybe-incorrect",
                 fixId: `${kind}-off-wall`,
                 ...(file !== undefined && { file }),

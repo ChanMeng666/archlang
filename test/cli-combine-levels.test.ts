@@ -136,7 +136,8 @@ describe("the picture", () => {
 
   it.each([
     ["wide", 90000, 3000, 1],
-    ["tall", 3000, 90000, 5],
+    // 5 until card RM9.715: each page is now wider, to stand its title block beside its scale bar.
+    ["tall", 3000, 90000, 3],
   ])("lays a %s plan of five storeys out nearest to square", (_, w, d, columns) => {
     const { svg, layout } = combine(storeys([1, 2, 3, 4, 5].map((n) => [n, 0, 0, w, d])));
     expect(layout.columns).toBe(columns);

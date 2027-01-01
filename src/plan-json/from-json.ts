@@ -44,12 +44,14 @@ import {
   WALL_STATUSES,
   WINDOW_KIND_HINGED,
   WINDOW_KINDS,
+  RETAINING_SIDES,
 } from "../grammar/tokens.js";
 import { parseUnmemoised } from "../parser.js";
 import { isDrawableHeight, isPlacedHeight, MAX_HEIGHT } from "../datum.js";
 import { SEGMENT_SELECT_PATTERNS } from "./segment-select-text.js";
 import { type KindsWith, kindsWith } from "../elements/facets.js";
 import { PAPER_ORIENTATIONS, PAPER_SIZES, scaleDenominator } from "../sheet.js";
+import { wallAxes } from "../geometry/wall-by-face.js";
 import { roomTypeForUses } from "./room-types.js";
 import { ROOM_TYPES } from "./room-type-uses.js";
 import type { PointJson, PlanJson } from "./types.js";
@@ -95,6 +97,9 @@ const IGNORED = {
   segment_select: "`segment_select` ignored outside wall placement. Remove it.",
   side: "`side` ignored outside wall placement. Remove it.",
   offset: "`offset` ignored without a wall or edge. Remove it.",
+  face: "`points` is not read beside a `face`, and differs from it. Move the wall in `face.points`, then make `points` agree, or remove `face` from every wall.",
+  faceStep:
+    "the step to a neighbour of another thickness ignored because this wall has no `face`. Give it a `face` too, or remove `face` from every wall.",
   width: "`width` ignored without `height`. Give both dimensions or remove `width` to use the catalogue size.",
   height: "`height` ignored without `width`. Give both dimensions or remove `height` to use the catalogue size.",
   door_kind: "`door_kind` ignored on a non-door. Remove it or set `kind` to `door`.",
@@ -520,9 +525,16 @@ function validateRows(
   };
   rows("rooms", validateRoom);
   rows("walls", validateWall);
+  checkFaces(o.walls, base, val);
   if (base === "" && o.walls_from_rooms !== undefined)
     validateWallsFromRooms(o.walls_from_rooms, "/walls_from_rooms", val);
-  rows("openings", validateOpening);
+  // An export writes its host's category beside an `on` that names the wall by its id.
+  let categories: Map<unknown, unknown> | undefined;
+  const categoryOf = (id: string): unknown => {
+    categories ??= new Map((Array.isArray(o.walls) ? o.walls : []).filter(isObj).map((w) => [w.id, w.category]));
+    return categories.get(id);
+  };
+  rows("openings", (r, path, v, inComponent) => validateOpening(r, path, v, inComponent, categoryOf));
   rows("furniture", validateFurniture);
   rows("dims", validateDim);
   rows("columns", validateColumn);
@@ -780,6 +792,93 @@ function validateWall(w: unknown, path: string, val: Validator, inComponent: boo
   if (w.height !== undefined && !(isNum(w.height) && isDrawableHeight(w.height)))
     val.err(`${path}/height`, `expected a number greater than 0 and no more than ${MAX_HEIGHT}`);
   validateWallStatus(w.status, `${path}/status`, val);
+  const { face } = w;
+  if (face === undefined) return;
+  if (!isObj(face)) {
+    val.err(`${path}/face`, "expected an object { side, points }");
+    return;
+  }
+  if (!(isStr(face.side) && (RETAINING_SIDES as readonly string[]).includes(face.side)))
+    val.err(`${path}/face/side`, `expected ${enumList(RETAINING_SIDES)}`);
+  if (!Array.isArray(face.points) || face.points.length !== 2) val.err(`${path}/face/points`, "expected two points");
+  else face.points.forEach((p, i) => void reqPoint(p, `${path}/face/points/${i}`, val));
+}
+
+/** Name the walls whose `points` is not the centreline their `face` gives, as an edit to one of the two
+ *  leaves them, and the walls without a `face` that a measured end meets in a step: the thicker body
+ *  would run past the joint. Runs that give no centrelines are left to the compiler, which says why. */
+function checkFaces(walls: unknown, base: string, val: Validator): void {
+  if (!Array.isArray(walls) || val.hasError()) return;
+  const own = [...walls.entries()].filter(([, w]) => w.instance === undefined);
+  const rows = own.filter(([, w]) => w.face !== undefined);
+  const result = wallAxes(
+    rows.map(([, w]) => ({ ...w.face, thickness: w.thickness ?? 100, demolished: w.status === "demolish" })),
+  );
+  if ("error" in result || rows.length === 0) return;
+  // The same allowance as a polygon's reported extent: each number can be rounded by itself.
+  const slack = 0.0015;
+  const near = (a: number, b: number): boolean => Math.abs(a - b) <= slack;
+  const cell = (x: number, y: number): string => `${Math.round(x * 100)}:${Math.round(y * 100)}`;
+  /** The measured ends that meet no other measured end, by the face point they stop on. */
+  const loose = new Map<string, { p: PointJson; into: string; side: number; t: number; gone: boolean }>();
+  for (const [n, [i, { points, closed, face, thickness = 100, status }]] of rows.entries()) {
+    const axis = result.axes[n]!;
+    if (
+      closed ||
+      points.length !== 2 ||
+      points[1].arc ||
+      !axis.points.every((p, k) => near(p.x, points[k].x) && near(p.y, points[k].y))
+    )
+      val.ignore(`${base}/walls/${i}/points`, "face");
+    const [a, b] = face.points;
+    const side = Math.sign(a.x === b.x ? axis.points[0].x - a.x : axis.points[0].y - a.y);
+    for (const k of [0, 1] as const)
+      // `covered` is false on the thick end of a step, which has a partner all the same.
+      if (!axis.covered[k] && !axis.thinner?.[k])
+        loose.set(cell(face.points[k].x, face.points[k].y), {
+          p: face.points[k],
+          into: heading(face.points[k], face.points[1 - k]),
+          side,
+          t: thickness,
+          gone: status === "demolish",
+        });
+  }
+  for (const [i, { points, closed, face, thickness = 100, status }] of own) {
+    if (closed || face !== undefined) continue;
+    const last = points.length - 1;
+    const meets = [
+      [points[0], points[1], points[1].arc],
+      [points[last], points[last - 1], points[last].arc],
+    ].some(([c, next, arc]) => {
+      const into = arc ? "" : heading(next, c);
+      if (!into) return false;
+      return [1, -1].some((side) => {
+        const x = c.x - (into[1] === "y" ? (side * thickness) / 2 : 0);
+        const y = c.y - (into[1] === "x" ? (side * thickness) / 2 : 0);
+        return [slack, -slack].some((dx) =>
+          [slack, -slack].some((dy) => {
+            const end = loose.get(cell(x + dx, y + dy));
+            return (
+              end !== undefined &&
+              near(end.p.x, x) &&
+              near(end.p.y, y) &&
+              end.into === into &&
+              end.side === side &&
+              !near(end.t, thickness) &&
+              end.gone === (status === "demolish")
+            );
+          }),
+        );
+      });
+    });
+    if (meets) val.ignore(`${base}/walls/${i}`, "faceStep");
+  }
+}
+
+/** The way from `a` to `b` along one axis of the page (`+x`, `-y`, …), "" on a slant or a point. */
+function heading(a: PointJson, b: PointJson): string {
+  if ((a.x === b.x) === (a.y === b.y)) return "";
+  return a.y === b.y ? `${b.x > a.x ? "+" : "-"}x` : `${b.y > a.y ? "+" : "-"}y`;
 }
 
 /** A wall's `status` (B3a), when present: one of {@link WALL_STATUSES}. */
@@ -898,7 +997,13 @@ function validateRelation(r: unknown, path: string, kind: unknown, val: Validato
   return ok;
 }
 
-function validateOpening(o: unknown, path: string, val: Validator, inComponent: boolean): void {
+function validateOpening(
+  o: unknown,
+  path: string,
+  val: Validator,
+  inComponent: boolean,
+  categoryOf: (wall: string) => unknown,
+): void {
   if (!isObj(o)) {
     val.err(path, "expected an object");
     return;
@@ -933,9 +1038,15 @@ function validateOpening(o: unknown, path: string, val: Validator, inComponent: 
   if (!hasXY && !hasOn && !hasRel)
     val.err(path, "needs either numeric x and y, an `on` { wall, at } attachment, or a `relation`");
   if (hasRel && hasOn) val.ignore(`${path}/on`, "on");
-  if (isStr(o.wall) && (hasRel || (hasOn && o.wall !== onWall))) val.ignore(`${path}/wall`, "wall");
-  // Only a relation travels with the complete point it resolved to. An `on` is input-only.
-  if ((hasOn || hasRel) && !(hasRel && hasXY)) {
+  // A relation, and an `on` measured `to jamb`, travel with the complete point they resolved to,
+  // that `on` beside its wall's category too (RM9.867). Any other `on` is input-only.
+  const exported = hasRel || (hasOn && / to jamb$/.test((o.on as { at: string }).at));
+  if (
+    isStr(o.wall) &&
+    (hasRel || (hasOn && o.wall !== onWall && !(exported && hasXY && o.wall === categoryOf(onWall))))
+  )
+    val.ignore(`${path}/wall`, "wall");
+  if ((hasOn || hasRel) && !(exported && hasXY)) {
     if (isNum(o.x)) val.ignore(`${path}/x`, "x");
     if (isNum(o.y)) val.ignore(`${path}/y`, "y");
   }

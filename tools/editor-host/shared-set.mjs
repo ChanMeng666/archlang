@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual as same } from "node:util";
 import { impact, makeVirtualWorld, parse, resolvePlan } from "@chanmeng666/archlang";
+import { netAreaRows, netAreasText } from "./changes.mjs";
 
 const KIT = fileURLToPath(new URL("../../examples/showcase/", import.meta.url));
 const ENTRY = "kit-of-parts.arch";
@@ -259,7 +260,10 @@ function inspect(parent, edits, scope, protect, compare) {
   const users = after.storeys.flatMap(({ level, ir }) =>
     (ir.instances ?? []).map(({ name, component }) => ({ level, instance: name, component })),
   );
-  return done({ candidate, imports, changed, users, lock, impact: report });
+  // A wall of a granted set can take floor from a room outside it. The grant covers the wall, so the room
+  // stops nothing, and it has no row in `changed`: it is named here.
+  const netAreas = netAreaRows(report);
+  return done({ candidate, imports, changed, netAreas, users, lock, impact: report });
 }
 
 /**
@@ -334,6 +338,7 @@ export function present(title, result) {
   const lines = [`${title}: ${result.answer}`];
   for (const w of result.writes) lines.push(`  writes    ${w.file}:${w.line}  ${w.old} → ${w.new}`);
   if (result.changed) lines.push(`  changes   ${names(result.changed)}`);
+  if (result.netAreas?.length) lines.push(`  net area  ${netAreasText(result.netAreas)}`);
   for (const { code, ids, rows, paths } of result.reasons)
     lines.push(
       `  because   ${code}${ids || paths ? `: ${(ids ?? paths).join(", ")}` : rows ? `: ${names(rows)}` : ""}`,

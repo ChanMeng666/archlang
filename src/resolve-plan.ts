@@ -3,8 +3,9 @@
  * Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and `compile()` runs these steps itself (`src/pipeline.ts`).
  */
 import { parse, type ParseResult } from "./parser.js";
+import { StepLimitSignal } from "./expr.js";
 import { link } from "./import.js";
-import { EDIT_ADVICE, publishFixes } from "./publish-fixes.js";
+import { EDIT_ADVICE, type EditAdvice, publishFixes } from "./publish-fixes.js";
 import { resolveAllWith, type PlanResolution, type ResolvedLevel, type ResolvedPlan } from "./ir.js";
 import type { SiteKeepReader } from "./keep.js";
 import { KEEP_MEASURES } from "./keep-measure.js";
@@ -14,6 +15,7 @@ import { NULL_WORLD, type World } from "./world.js";
 import { type Diagnostic, capDiagnostics } from "./diagnostics.js";
 import { withoutTerrainMissOnError } from "./terrain-diagnostics.js";
 import type { AnalyzeOptions } from "./analyze.js";
+import { withPluginInput } from "./plugin-input.js";
 import { PLUGIN_CHECKS } from "./plugin-shape-check.js";
 import { noteAnalysisSteps } from "./analysis-steps.js";
 import { readingOf, withWrittenContacts, worldOver } from "./analyze/written-contacts.js";
@@ -36,18 +38,21 @@ import { evaluationSteps } from "./ir/side-table-reads.js";
  * root, ADR 0031: fields of the result are only ever added, and the semantics above are the
  * promise; underscore-prefixed IR fields are not part of it). `site` is the reader of the plan's
  * site keeps, handed in as {@link import("./ir.js").resolveAllWith} takes it: `resolvePlan` passes
- * it, and with `undefined` a site keep is read by nothing and its row says so.
+ * it, and with `undefined` a site keep is read by nothing and its row says so. `advice` is what its edits are checked by.
  */
 export function resolvePlanWith(
   site: SiteKeepReader | undefined,
   source: string,
   opts: AnalyzeOptions = {},
+  advice: EditAdvice = EDIT_ADVICE,
 ): { ir: ResolvedPlan | null; diagnostics: Diagnostic[]; levels: ResolvedLevel[]; plan?: PlanNode } {
-  const registry = opts.plugins?.length ? createRegistry(opts.plugins) : BUILTIN_REGISTRY;
-  const drawn = resolveParsed(source, parse(source, registry), registry, opts.world ?? NULL_WORLD, (a, r, w) =>
-    resolveAllWith(site, a, r, w, EDIT_ADVICE.attachPosFix, KEEP_MEASURES, PLUGIN_CHECKS),
-  );
-  return readAsWritten(site, source, drawn, opts);
+  const drawn = withPluginInput(opts.plugins, (plugins) => {
+    const registry = plugins?.length ? createRegistry(plugins) : BUILTIN_REGISTRY;
+    return resolveParsed(source, parse(source, registry), registry, opts.world ?? NULL_WORLD, (a, r, w) =>
+      resolveAllWith(site, a, r, w, advice.attachPosFix, KEEP_MEASURES, PLUGIN_CHECKS),
+    );
+  });
+  return readAsWritten(site, source, drawn, opts, advice);
 }
 
 /** The steps {@link readAsWritten} noted for each resolution it has read. It reads none twice, and notes
@@ -60,7 +65,13 @@ const read = new WeakMap<ResolvedPlan, number>();
  */
 export function readAsWritten<
   T extends { ir: ResolvedPlan | null; diagnostics: Diagnostic[]; levels: ResolvedLevel[]; plan?: PlanNode },
->(site: SiteKeepReader | undefined, source: string, drawn: T, opts: AnalyzeOptions = {}): T {
+>(
+  site: SiteKeepReader | undefined,
+  source: string,
+  drawn: T,
+  opts: AnalyzeOptions = {},
+  advice: EditAdvice = EDIT_ADVICE,
+): T {
   const { ir, levels, diagnostics, plan } = drawn;
   // Without an imperial literal nothing was rounded, and the drawn lengths are the written ones.
   if (!ir || !plan?.imperial) return drawn;
@@ -78,7 +89,7 @@ export function readAsWritten<
   const world = opts.world ?? NULL_WORLD;
   // Work the drawing's own count knows nothing of, so it is noted for a caller that budgets a `describe()`.
   const resolve = (a: PlanNode, r: Registry, w: World) => {
-    const res = resolveAllWith(site, a, r, w, EDIT_ADVICE.attachPosFix, KEEP_MEASURES, PLUGIN_CHECKS);
+    const res = resolveAllWith(site, a, r, w, advice.attachPosFix, KEEP_MEASURES, PLUGIN_CHECKS);
     note(evaluationSteps(res));
     return res;
   };
@@ -86,8 +97,14 @@ export function readAsWritten<
     { ir, levels, diagnostics },
     (reading) => {
       const { text, world: modules, origin } = readingOf(source, world, reading);
-      const twin = resolveParsed(text, parse(text, registry), registry, modules, resolve);
-      return twin.ir && { res: { ...twin, ir: twin.ir }, origin };
+      try {
+        const twin = resolveParsed(text, parse(text, registry), registry, modules, resolve);
+        return twin.ir && { res: { ...twin, ir: twin.ir }, origin };
+      } catch (e) {
+        // A plugin that took the drawn lengths may throw at the written ones: the drawn reading stands.
+        if (!opts.plugins?.length || e instanceof StepLimitSignal) throw e;
+        return null;
+      }
     },
     // A world of its own is a stage key of its own, so this resolution is shared with nobody.
     () => resolve(plan, registry, worldOver(world)),

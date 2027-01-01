@@ -31,6 +31,7 @@ import {
   DOOR_SWING_BUILDING,
   WALL_STATUSES,
   WINDOW_KINDS,
+  RETAINING_SIDES,
 } from "../grammar/tokens.js";
 import { MAX_HEIGHT } from "../datum.js";
 import { SEGMENT_SELECT_PATTERNS } from "./segment-select-text.js";
@@ -405,7 +406,12 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             description:
               'Free-form category such as "exterior" or "partition", also a host reference. The category "id" requires a nonempty id field.',
           },
-          points: { type: "array", minItems: 2, description: "Polyline vertices in order.", items: WALL_POINT_SCHEMA },
+          points: {
+            type: "array",
+            minItems: 2,
+            description: "Polyline vertices in order. Not read on a wall with a `face`.",
+            items: WALL_POINT_SCHEMA,
+          },
           thickness: { type: "number", description: "Wall thickness in millimetres." },
           height: {
             type: "number",
@@ -419,6 +425,26 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             enum: [...WALL_STATUSES],
             description:
               "What becomes of the wall in a remodel: `existing` (the default when omitted), `demolish` or `new`. A `demolish` wall is drawn but encloses nothing, hosts nothing (a door, window or opening in it is E_OPENING_ON_DEMOLISHED_WALL) and counts in no area; where it stood between two rooms, they are joined. Omitted when not written.",
+          },
+          face: {
+            type: "object",
+            additionalProperties: false,
+            required: ["side", "points"],
+            description:
+              "`face left|right`: the two points measured along one face of a straight wall. Written beside the centreline in `points` where measured walls change thickness on one face, which centrelines cannot state. On input it sets the wall and `points` is not read: move the wall in `face.points`, then make `points` agree. To work with centrelines alone, remove `face` from every wall, not from some.",
+            properties: {
+              side: {
+                enum: [...RETAINING_SIDES],
+                description: "The side of the run the face is on, walking from the first point to the second.",
+              },
+              points: {
+                type: "array",
+                minItems: 2,
+                maxItems: 2,
+                description: "The two ends of the run.",
+                items: POINT_SCHEMA,
+              },
+            },
           },
           closed: { type: "boolean", description: "Whether the polyline closes back to its first vertex." },
           material: {
@@ -441,13 +467,22 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
           instance: INSTANCE_MARKER,
           kind: { enum: OPENING_KIND_ENUM, description: "Opening kind." },
           id: { type: "string", description: "Unique opening id." },
-          x: { type: "number", description: "Center X in millimetres (on the wall centerline)." },
-          y: { type: "number", description: "Center Y in millimetres (on the wall centerline)." },
+          x: {
+            type: "number",
+            description:
+              "Center X in millimetres (on the wall centerline). Not read when `on` or `relation` is present.",
+          },
+          y: {
+            type: "number",
+            description:
+              "Center Y in millimetres (on the wall centerline). Not read when `on` or `relation` is present.",
+          },
           on: {
             type: "object",
             additionalProperties: false,
             required: ["wall", "at"],
-            description: "Wall-attached placement (alternative to x/y): walk `wall` to position `at`.",
+            description:
+              "Wall-attached placement (alternative to x/y): walk `wall` to position `at`. An export writes it, beside `x`, `y` and the host's category in `wall`, for an opening measured `to jamb` on a wall with a written id, so a changed `width` keeps the measured jamb. On input it sets the position: to move the opening, edit `at`, or remove `on` and edit `x` and `y`.",
             properties: {
               wall: { type: "string", description: "Host wall id or category to walk." },
               at: {

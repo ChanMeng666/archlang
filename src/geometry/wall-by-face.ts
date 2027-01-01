@@ -23,10 +23,10 @@ export interface SurveyEnd {
 
 export interface AxisRun {
   points: [Point, Point];
-  /** A flush continuation also has a partner, but keeps its own axis. */
-  paired: [boolean, boolean];
-  /** An unequal flush continuation stops the body on the written station. */
-  step?: { start?: true; end?: true };
+  /** A corner or a continuation covering the full end width. */
+  covered: [boolean, boolean];
+  /** On the thick end only, the thinner continuation at the same written station. */
+  thinner?: [SurveyEnd?, SurveyEnd?];
   /** Only perpendicular joints shift the axis along the run. */
   corners: [SurveyEnd?, SurveyEnd?];
 }
@@ -69,7 +69,7 @@ export function wallAxes(runs: readonly MeasuredRun[], grid = 0): { axes: AxisRu
         { ...a, [across]: line },
         { ...b, [across]: line },
       ],
-      paired: [false, false],
+      covered: [false, false],
       corners: [],
     };
     axes.push(axis);
@@ -86,15 +86,17 @@ export function wallAxes(runs: readonly MeasuredRun[], grid = 0): { axes: AxisRu
       if (other.taken) return { error: "third", at: here, other };
       other.taken = true;
       const partner = axes[other.run]!;
-      axis.paired[end] = partner.paired[other.end] = true;
+      axis.covered[end] = partner.covered[other.end] = true;
       if (along === other.along) {
         if (here.into === other.into) return { error: "reversal", at: here, other };
         if (Math.sign(offset) !== Math.sign(other.offset)) return { error: "side", at: here, other };
         if (offset !== other.offset) {
-          axis.step ??= {};
-          partner.step ??= {};
-          axis.step[end ? "end" : "start"] = true;
-          partner.step[other.end ? "end" : "start"] = true;
+          axis.covered[end] = half < Math.abs(other.offset);
+          partner.covered[other.end] = !axis.covered[end];
+          const thick = axis.covered[end] ? partner : axis;
+          thick.thinner ??= [];
+          if (axis.covered[end]) thick.thinner[other.end] = here;
+          else thick.thinner[end] = other;
         }
         continue;
       }

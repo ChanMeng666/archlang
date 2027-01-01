@@ -16,6 +16,8 @@
   reveal in the 3D preview even where the floor mesh stops short of the curve.
   This fix requires the next ArchLang core release after 1.88.0. Earlier cores
   continue to use the floor polygons.
+- A section or elevation sheet no longer splits an emoji, a flag or a letter with its marks where it
+  shortens a storey's or plan's name or breaks a row of text.
 
 ### Changed
 

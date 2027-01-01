@@ -45,6 +45,7 @@ import { worldFor } from "./helpers/world.js";
 import { AF9_PLANS } from "./helpers/opening-moves.js";
 
 const plan = (...body: string[]): string => ['plan "R" {', "  units mm", ...body, "}"].join("\n");
+const NAMED_WALL = "  wall id=party partition thickness 100 { (0,0) (4000,0) }";
 const BOX = "  wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }";
 
 /**
@@ -61,6 +62,11 @@ const REACH: Record<string, string> = {
   "E_DOOR_OPEN_RANGE|maybe-incorrect": plan(BOX, "  door sliding on exterior at 2000 # keep", "    width 900 open 2"),
   "E_ATTACH_POS_RANGE|machine-applicable": plan(
     "  wall id=w1 exterior thickness 200 { (0,0) (6000,0) }",
+    "  door on w1 at 150% width 900",
+  ),
+  "E_ATTACH_POS_RANGE|maybe-incorrect": plan(
+    "  wall id=w1 exterior thickness 200 { (0,0) (6000,0) }",
+    "  column at (5400,150) size 300x300",
     "  door on w1 at 150% width 900",
   ),
   "E_ROOM_ALIGN|machine-applicable": plan(
@@ -104,6 +110,45 @@ const REACH: Record<string, string> = {
   "E_LAYOUT_REF|maybe-incorrect": plan(
     "  room id=hall at (0,0) size 3000x3000",
     "  room id=b right-of hal size 2000x3000",
+  ),
+  // RM9.793: the nearest name, for a reference that names nothing.
+  "E_ATTACH_WALL_REF|maybe-incorrect": plan(NAMED_WALL, "  door on prty at 50% width 900"),
+  "E_DIM_CURVE_REF|maybe-incorrect": plan("  room id=hall circle at (0,0) radius 2000", "  dim diameter hal"),
+  "E_DOOR_LANDING|maybe-incorrect": plan(
+    "  wall id=n exterior thickness 300 { (8000,150) (11000,150) }",
+    "  stair id=main dir up width 1000 {",
+    "    flight at (8300,2000) size 1000x1300",
+    "    landing at (8300,300) size 2260x1700",
+    "    flight at (9560,2000) size 1000x1560",
+    "  }",
+    "  door at (9430,150) width 1010 wall n on mainn.landing",
+  ),
+  "E_FACING_TARGET|maybe-incorrect": plan(
+    "  furniture id=table table at (0,2000) size 1000x1000",
+    "  furniture armchair at (100,0) size 800x800 facing tabel",
+  ),
+  "E_FURN_AGAINST|maybe-incorrect": plan(NAMED_WALL, "  furniture sofa against wall prty size 1800x900"),
+  "E_FURN_ROOM|maybe-incorrect": plan(
+    "  room id=hall at (0,0) size 3000x3000",
+    "  furniture chair at (500,500) size 500x500 in hal",
+  ),
+  "E_PLACE_REF|maybe-incorrect": plan(
+    "  room id=hall at (0,0) size 3000x3000",
+    "  furniture chair in hal anchor top size 500x500",
+  ),
+  "E_ROOF_WALL|maybe-incorrect": plan(
+    BOX.replace("wall exterior", "wall id=outer exterior"),
+    "  roof overhang 300 wall outr",
+  ),
+  "E_WALL_BETWEEN_ROOM|maybe-incorrect": plan(
+    "  room id=hall at (0,0) size 3000x3000",
+    "  room id=bath at (3000,0) size 2000x3000",
+    "  walls from rooms exterior 200 partition 100 { between hal and bath thickness 150 }",
+  ),
+  "W_SWING_ROOM_NOT_ADJACENT|maybe-incorrect": plan(
+    NAMED_WALL,
+    "  room id=hall at (0,0) size 4000x3000",
+    "  door on party at 50% width 900 swing into hal",
   ),
   // AF9's moves and skeletons for refused openings (`test/opening-moves.test.ts` holds each one).
   "E_OPENING_HOST_AMBIGUOUS|maybe-incorrect": AF9_PLANS.extPart,

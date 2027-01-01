@@ -52,7 +52,7 @@ import {
   orientationMatters,
 } from "./fixtures-glyphs.js";
 import { type ClearEntry, clearByFamily } from "../ir/side-tables.js";
-import { noteDimension, noteSnap } from "../ir/silent-accepts.js";
+import { noteDimension, noteFurnitureSize, noteSnap } from "../ir/silent-accepts.js";
 import { fixesFrom, furnitureCategoryFix } from "../fix-producers.js";
 import { noteIdUse, notingIds, pendRefSpan, recordWordSpan, wordSpanOf } from "../id-spans.js";
 import { mirrorGlyph } from "./glyph-chirality.js";
@@ -429,7 +429,7 @@ export const furniture: ElementDef = {
       dw = ctx.snap(ww);
       const wh = evaluateIn(ctx, n.size.h);
       dh = ctx.snap(wh);
-      noteSnap(ctx, `Furniture "${id}"`, "size", [ww, wh], [dw, dh], n.sizeValueSpan ?? n.span);
+      noteFurnitureSize(ctx, `Furniture "${id}"`, [n.size.w, n.size.h], [ww, wh], [dw, dh], n.sizeValueSpan ?? n.span);
     } else {
       const fp = defaultFootprint(n.category);
       if (!fp) {
