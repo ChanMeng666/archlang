@@ -88,7 +88,7 @@ import { fnv1a } from "./hash.js";
 import { idToken } from "./identity.js";
 import type { ElementDef, ParseCtx, Registry } from "./registry.js";
 import { BUILTIN_REGISTRY, pluginDefOf } from "./registry.js";
-import { floorClause, readUses, roomUsesOutdoorHint, USE_SET } from "./elements/room.js";
+import { floorClause, roomUsesOutdoorHint, USE_SET, usesClause } from "./elements/room.js";
 import {
   missingClause,
   readClauses,
@@ -3454,14 +3454,7 @@ class Parser {
           if (keep) tail.label = v;
         },
       },
-      {
-        word: "uses",
-        rank: 2,
-        read: (keep) => {
-          const uses = readUses(this.#ctx);
-          if (keep && uses) tail.uses = uses;
-        },
-      },
+      usesClause(this.#ctx, tail),
       floorClause(this.#ctx, 3, floor),
     ];
     readClauses(this.#ctx, "room", clauses.map(inStrip));

@@ -35,6 +35,8 @@ const alt = (words: readonly string[]): string => words.join("|");
 // Match the phrase together so neither word becomes a keyword on its own.
 const JAMB = "to[ \\t]+jamb\\b";
 
+const JAMB_ID = `[A-Za-z_][A-Za-z0-9_]*\\.(?:start|end)(?=[ \\t]+${JAMB})`;
+
 /** The TextMate grammar JSON (string), generated from the token source. */
 export function renderTmLanguage(): string {
   const grammar = {
@@ -96,6 +98,7 @@ export function renderTmLanguage(): string {
       },
       keywords: {
         patterns: [
+          { match: `\\b${JAMB_ID}`, name: "variable.other.arch" },
           { match: `\\b${JAMB}`, name: "keyword.other.arch" },
           { match: `\\b(${alt(KEYWORDS.control)})\\b`, name: "keyword.control.arch" },
           { match: `\\b(${alt(KEYWORDS.element)})\\b`, name: "storage.type.element.arch" },
@@ -183,6 +186,7 @@ const archStream = StreamLanguage.define({
     if (state.walls && /[){}]/.test(stream.peek())) state.walls = false;
     if (stream.match(/^[(){}]/)) return "bracket";
 
+    if (binding !== 2 && !state.walls && stream.match(/^${JAMB_ID}/)) return "variableName";
     if (binding !== 2 && !state.walls && stream.match(/^${JAMB}/)) return "propertyName";
     // Identifier / keyword.
     const id = stream.match(/^[A-Za-z_][A-Za-z0-9_]*/);
@@ -311,7 +315,7 @@ const escapeRegexLiteral = (s: string): string => escapeWith(`${REGEX_META}/`, s
 export function renderHighlighter(): string {
   const token =
     `${HL_COMMENT}|${HL_STRING}|(${RULES.dimension}|${RULES.number}|${HL_DOT_NUMBER})` +
-    `|(${OPERATORS.map(escapeRegexLiteral).join("|")})|(${JAMB})|${HL_IDENT}`;
+    `|(${OPERATORS.map(escapeRegexLiteral).join("|")})|(${JAMB})|(\\b${JAMB_ID})|${HL_IDENT}`;
   return `/**
  * ArchLang source → highlighted HTML. Framework-free, zero-dependency.
  *
@@ -393,8 +397,9 @@ export function highlightArch(source) {
       if (binding === 1 && m[4] === "=") id = 2;
     } else if (m[5]) {
       out += walls || binding === 2 ? esc(m[5]) : span("propertyname", m[5]);
-    } else if (m[6]) {
-      const w = m[6];
+    } else if (m[6]) out += esc(m[6]);
+    else if (m[7]) {
+      const w = m[7];
       if (!walls && binding !== 2) id = w === "id" ? 1 : w === "wall" ? 3 : 0;
       if (binding === 2 || walls) out += esc(w);
       else if (CONTROL.has(w)) out += span("keyword", w);

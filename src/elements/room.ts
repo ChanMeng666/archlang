@@ -181,52 +181,50 @@ export const OUTDOOR_USE_NEAR_MISS: ReadonlyMap<string, string> = new Map<string
   ["garden", "lawn"],
 ]);
 
-function outdoorKindFor(word: string | undefined): string | undefined {
-  return word === undefined ? undefined : OUTDOOR_USE_NEAR_MISS.get(word.toLowerCase());
-}
-
 /**
- * The one wording of the "no valid room use after `uses`" parse error, shared by the
- * room element and the strip parser so the two cannot drift. When the offending word is
+ * The one wording of the "no valid room use after `uses`" parse error. When the offending word is
  * an outdoor surface (`uses balcony`), the message names the element that draws it.
  */
-export function roomUsesExpected(found: string | undefined, type: string): string {
+function roomUsesExpected(type: string, found: string): string {
   const base = `Expected one or more room uses (${USE_KINDS.join("|")}) after "uses" but found ${found ? `"${found}"` : "end of input"}`;
-  const kind = type === "ident" ? outdoorKindFor(found) : undefined;
-  return kind === undefined
-    ? base
-    : `${base}; "${found}" is not a room use: draw it as its own \`outdoor ${kind}\` surface outside the room`;
+  const outdoor = roomUsesOutdoorHint(type, found, `"${found}"`);
+  return outdoor ? `${base}; ${outdoor}` : base;
 }
 
 /**
- * Read `uses <kind> [<kind> …]` with the cursor on `uses`: contiguous use words, which never
- * collide with a following statement keyword, at least one. A wrong first word is reported, and the
- * line is skipped up to a clause of the room, the next statement or a brace, so the room stays: a
- * dropped room would make every later mention of it an error of its own, each with advice for a
- * name that was never declared (RM9.832).
+ * `uses <kind> [<kind> …]`, in a strip or out of one: contiguous use words, which never collide
+ * with a following statement keyword, at least one. A wrong first word is reported, and the line is
+ * skipped up to a clause of the room, the next statement or a brace, so the room stays: a dropped
+ * room would make every later mention of it an error of its own, each with advice for a name that
+ * was never declared (RM9.832).
  */
-export function readUses(ctx: ParseCtx): UseKind[] | undefined {
-  const { line } = ctx.next();
-  const uses: UseKind[] = [];
-  let t = ctx.peek();
-  for (; t.type === "ident" && USE_SET.has(t.value); t = ctx.peek()) uses.push(ctx.next().value as UseKind);
-  if (uses.length) return uses;
-  try {
-    failNear(ctx, roomUsesExpected(t.value || undefined, t.type), USE_KINDS);
-  } catch (e) {
-    ctx.diag((e as { diagnostic: Diagnostic }).diagnostic);
-  }
-  // A clause of the room, the next statement or a brace: what the line can go on with.
-  while (
-    t.line === line &&
-    !/curly|eof/.test(t.type) &&
-    !(t.type === "ident" && (/^(label|floor|size|clear|faces)$/.test(t.value) || ctx.isStatementStart(t.value)))
-  ) {
-    ctx.next();
-    t = ctx.peek();
-  }
-  return undefined;
-}
+export const usesClause = (ctx: ParseCtx, node: { uses?: UseKind[] }): TailClause => ({
+  word: "uses",
+  rank: 2,
+  read: (keep) => {
+    const { line } = ctx.next();
+    const uses: UseKind[] = [];
+    let t = ctx.peek();
+    for (; t.type === "ident" && USE_SET.has(t.value); t = ctx.peek()) uses.push(ctx.next().value as UseKind);
+    if (uses.length) {
+      if (keep) node.uses = uses;
+      return;
+    }
+    try {
+      failNear(ctx, roomUsesExpected(t.type, t.value), USE_KINDS);
+    } catch (e) {
+      ctx.diag((e as { diagnostic: Diagnostic }).diagnostic);
+    }
+    for (
+      ;
+      t.line === line &&
+      !/curly|eof/.test(t.type) &&
+      !(t.type === "ident" && (/^(label|floor|size|clear|faces)$/.test(t.value) || ctx.isStatementStart(t.value)));
+      t = ctx.peek()
+    )
+      ctx.next();
+  },
+});
 
 /**
  * The hint for an outdoor word that directly follows a valid `uses` list (`uses living
@@ -235,11 +233,9 @@ export function readUses(ctx: ParseCtx): UseKind[] | undefined {
  * (or a strip's next `room`) should start (backlog RR.5). The same word anywhere else (an
  * assignment, a component call, a plugin keyword) parses as before.
  */
-export function roomUsesOutdoorHint(type: string, found: string): string | undefined {
-  const kind = type === "ident" ? outdoorKindFor(found) : undefined;
-  return kind === undefined
-    ? undefined
-    : `"${found}" after "uses" is not a room use: draw it as its own \`outdoor ${kind}\` surface outside the room`;
+export function roomUsesOutdoorHint(type: string, found: string, what = `"${found}" after "uses"`): string | undefined {
+  const kind = type === "ident" ? OUTDOOR_USE_NEAR_MISS.get(found.toLowerCase()) : undefined;
+  return kind && `${what} is not a room use: draw it as its own \`outdoor ${kind}\` surface outside the room`;
 }
 
 /** The axis sentence both `align` diagnostics end on, rendered from {@link AXIS_ALIGNS}
@@ -372,15 +368,7 @@ function parseTail(ctx: ParseCtx, node: RoomNode, start: number, sized = false):
       },
     },
     floorClause(ctx, 2, node),
-    {
-      // Optional explicit room classification.
-      word: "uses",
-      rank: 2,
-      read(keep) {
-        const uses = readUses(ctx);
-        if (keep && uses) node.uses = uses;
-      },
-    },
+    usesClause(ctx, node),
   ];
   // A word at the cursor that this room cannot take (`clear` beside `size` or on a ring, `faces`
   // without `clear`) is still read, so it is refused by name, but it is not looked for: a parse

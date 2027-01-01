@@ -148,6 +148,11 @@ describe("the word after `id=` is a name, not a keyword (RM6.1d item 3)", () => 
       expect(mod.highlightArch(src)).toContain(`ahl-propertyname">${word}</span>`);
       expect(await playgroundTokens(src)).toContainEqual([word, "propertyName"]);
     }
+    for (const id of ["door.start", "face.end"]) {
+      const ref = src.replace("face a.top", id);
+      expect(mod.highlightArch(ref)).toContain(`${id} <span class="ahl-propertyname">to jamb</span>`);
+      expect(await playgroundTokens(ref)).toContainEqual([id, "variableName"]);
+    }
     for (const word of ["jamb", "face", "to"])
       expect(await playgroundTokens(`room id=${word}`)).toContainEqual([word, "variableName"]);
   });

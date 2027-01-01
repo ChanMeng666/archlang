@@ -93,7 +93,7 @@ group("a use the language does not have", () => {
     );
     for (const code of ["E_UNKNOWN_REF", "E_WALLS_FROM_NO_ROOMS"]) {
       const d = failures(src).find((x) => x.code === code)!;
-      expect(diagnosticToJson(src, d).fix).toContain("A room is missing while its own line has an error.");
+      expect(diagnosticToJson(src, d).fix).toContain("A room is missing while its line has an error.");
     }
     expect(errors(src.replace("0,0", "(0,0)"))).toEqual([]);
   });
@@ -202,7 +202,7 @@ group("a courtyard covered only to its wall faces", () => {
         const src = plan(...rooms, `outdoor paving polygon ${ring(short, f, back)}`);
         const d = failures(src);
         expect(d.map((x) => x.code)).toEqual(["E_ROOMS_NOT_TILING"]);
-        expect(d[0]!.message).toContain("`outdoor` surfaces out to the wall centrelines");
+        expect(d[0]!.message).toContain("`outdoor` surfaces to the wall centrelines");
         const [, x0, x1, y0, y1] = /x (\d+)–(\d+), y (\d+)–(\d+)/.exec(d[0]!.message)!.map(Number);
         const whole = `outdoor paving at (${x0},${y0}) size ${x1! - x0!}x${y1! - y0!}`;
         expect(errors(plan(...rooms, whole))).toEqual([]);

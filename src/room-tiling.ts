@@ -807,7 +807,7 @@ export function linkRings(
         ? "an `around` wall is one ring, so it cannot also go round a hole"
         : excluded?.id
           ? `${excluded.kind === "void" ? "void" : "outdoor surface"} "${echoName(excluded.id)}" has a slanted edge, so it does not count; cover the whole hole with surfaces whose edges are all horizontal or vertical`
-          : "a hole must be covered exactly by `outdoor` surfaces out to the wall centrelines (a courtyard) or by a `void`";
+          : "a hole must be covered exactly by `outdoor` surfaces to the wall centrelines (a courtyard) or by a `void`";
       notTiling.push(
         `the rooms enclose a hole ${box}${verdict ? ` that is ${verdict}` : ""} (bounded by ${by}); ${remedy}`,
       );
