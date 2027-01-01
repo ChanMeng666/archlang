@@ -10,7 +10,7 @@ export async function connect() {
   p.stdout.setEncoding("utf8");
   p.stdout.on("data", (d) => {
     buf += d;
-    for (let i; (i = buf.indexOf("\n")) >= 0; ) {
+    for (let i = buf.indexOf("\n"); i >= 0; i = buf.indexOf("\n")) {
       const m = JSON.parse(buf.slice(0, i));
       buf = buf.slice(i + 1);
       waiting.get(m.id)?.(m);

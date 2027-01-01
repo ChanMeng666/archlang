@@ -143,7 +143,6 @@ for (let seed = from; seed <= to; seed++) {
   const a = count(l0.diagnostics),
     b = count(l1.diagnostics),
     worse = [...b].filter(([k, n]) => n > (a.get(k) ?? 0));
-  const told = JSON.stringify(rp.unresolved) + JSON.stringify(rp.changes);
   if (worse.length)
     hit("repair-adds", seed, [
       worse,

@@ -42,7 +42,7 @@ for (let seed = from; seed <= to; seed++) {
   const [f, src] = pick(plans);
   const lines = src.split("\n");
   const at = lines
-    .map((l, i) => i)
+    .map((_, i) => i)
     .filter(
       (i) =>
         /^\s*(room|door|window|opening|furniture|wall|column|let|stair|void|level|outdoor)\b/.test(lines[i]) &&

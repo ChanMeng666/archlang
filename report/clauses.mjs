@@ -81,10 +81,12 @@ for (const [name, a, b] of E) {
   const tag = r.error_kind
     ? "REFUSED"
     : !rows.length && !r.roofs
-      ? (silent++, "SILENT")
+      ? "SILENT"
       : rows.every((q) => !q.detail || q.detail === "changed") && !r.roofs
-        ? (bare++, "NO DETAIL")
+        ? "NO DETAIL"
         : "told";
+  if (tag === "SILENT") silent++;
+  if (tag === "NO DETAIL") bare++;
   console.log(
     `${tag.padEnd(10)}${name.padEnd(18)}svg ${x.output === y.output ? "same" : "differs"}  ${rows
       .map((q) => `${q.id ?? q.name}: ${q.change} ${q.detail}`)
