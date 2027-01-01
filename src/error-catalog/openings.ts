@@ -14,7 +14,7 @@ const onWall =
   "Use `on <wall> at <position>` for a wall with an id. A percentage measures the whole wall, including every side of a closed wall. `wall <id|category>` only filters walls and leaves the point where it is.";
 
 const offered =
-  "Where the warning carries a fix, `archlang fix` applies it if the wall is certain. A guess, or a choice between walls equally near, needs `--unsafe`.";
+  "Where the warning carries a fix, `archlang fix` applies it only when it is machine-applicable: the statement is on one line and shows which wall it means, and nothing stands in the way. Any other fix needs `--unsafe`.";
 
 export const OPENINGS_ENTRIES = defineEntries({
   E_ARC_DOORWAY_WIDTH: e(

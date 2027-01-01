@@ -143,8 +143,8 @@ so the comparison is exact (ADR 0022). There is no ordering among the turns and 
 - **Transposed footprint:** when the category has a catalogued non-square footprint, the piece is
   non-square, and the derived back edge is not one of `backCandidateEdges(size, footprint)` (the
   rule that already keeps a 400x700 WC from backing onto a vertical edge), the piece is
-  `E_FACING_TRANSPOSED`: the turn that faces the target would draw the symbol stretched across its
-  short side. The hint gives the swapped `size`. Nothing is turned.
+  `E_FACING_TRANSPOSED`: the turn that faces the target would put the piece's back on the wrong
+  side of its footprint. The hint gives the swapped `size`. Nothing is turned.
 - On a piece placed `in <room> anchor …`, a stated `facing` replaces the anchor's derived turn
   (that derivation runs only when no turn was stated, as with `rotate`).
 

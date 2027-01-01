@@ -72,6 +72,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The message and the help of `E_FACING_TRANSPOSED` say that the piece's back would be on the wrong side
+  of its footprint. They said "its short side", which is where a WC's back belongs.
+- The language reference, the analysis page, `describe --help` and the help of several codes now match
+  the program: automatic wall ids, the order of a placement's words, how a room's name wraps, which
+  roof words `W_ROOF_WORD_PLACED` covers, when `finish` adds `schedule rooms`, what `--level` and
+  `--select` return, and the 1 mm a piece may enter a doorway's clear floor.
 - **Behaviour change.** Plan JSON keeps a change of thickness between two walls measured on one face. Two `face left`
   walls, 720 mm and 450 mm, that meet at (5000,0) used to come back as plain centreline walls. The
   thick one then ran 360 mm past the joint, the room's net area went from 22.78 to 22.68 m², and
@@ -357,12 +363,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- The help of `E_FACING_TRANSPOSED` says that the piece's back would be on the wrong side of its
-  footprint. It said "its short side", which is where a WC's back belongs.
-- The language reference, the analysis page, `describe --help` and the help of several codes now match
-  the program: automatic wall ids, the order of a placement's words, how a room's name wraps, which
-  roof words `W_ROOF_WORD_PLACED` covers, when `finish` adds `schedule rooms`, what `--level` and
-  `--select` return, and the 1 mm a piece may enter a doorway's clear floor.
 - **Behaviour change.** `lint` and design brief checks now use measured floor
   areas for rectangles, polygons, curved rooms and rooms found from walls.
   A room or total that rounds to a minimum or maximum can still miss it.

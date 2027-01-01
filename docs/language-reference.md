@@ -694,7 +694,7 @@ refuses to blur the two.
 `<instance>.<id>`, and auto-id counters restart per instance — so two instances
 of one component are **order-independent** (`west.exterior_1` / `east.exterior_1`, never
 `exterior_1` / `exterior_4`). A wall without an `id=` takes its category and its place
-among all the walls of the instance (outside one, of the plan): a partition after an exterior wall is `partition_2`. Dotted names then work in every **reference** position:
+among all the walls of the instance (outside one, of the storey): a partition after an exterior wall is `partition_2`. Dotted names then work in every **reference** position:
 
 ```
 door id=d_west at (18000,10500) width 1800 wall west.shell swing into hall
@@ -1152,11 +1152,11 @@ different kind of element or a `correctness` warning is a source error. A room i
 Write a standalone element to attach an expectation.
 
 **Clause order.** In `room`, `furniture`, `door`, `window`, `opening` and `outdoor` (and a room
-inside a `strip`), the clauses after the placement come in any order, each at most once. The words that
-belong to the placement stay with it, in the order the grammar lines show: `align` and `gap` after
-`right-of a`, `flush` and `inset` after `anchor top`, `segment`, `offset` and `side` after `against wall w`. So
+inside a `strip`), the clauses after the placement come in any order, each at most once. So
 `furniture bed at (500,500) rotate 90 label "Bed" size 1500x2000` is the same piece as the line
-written in the order the grammar lines below show. A clause written twice is
+written in the order the grammar lines below show. The words that belong to the placement stay with
+it, in the order those lines show: `align` and `gap` after `right-of a`, `flush` and `inset` after
+`anchor top`, `segment`, `offset` and `side` after `against wall w`. A clause written twice is
 [`E_DUP_CLAUSE`](error-codes.md#e_dup_clause). An `id=` may also follow the kind word
 (`furniture bed id=b1 …`, `door double id=d1 …`, `wall exterior id=w1 …`). A `door`'s or
 `window`'s kind word may instead come among its clauses on the same line
@@ -2056,9 +2056,10 @@ no less on it. A `label … at (x,y)` pin keeps its size, as it keeps its
 place, and is never given a leader, and an `outdoor` surface's label and the figure of a room with no name do not shrink. Text
 is never mirrored, so a mirrored `place` may choose a different form or height from its twin.
 
-Where a label shrinks or moves, and for `W_ANNOTATION_OVERLAP`, its width is an estimate covering two faces, character by character, taking the wider of Roboto (what
+Against a wall, a door's swing or the floor's edge, where a label shrinks or moves and for `W_ANNOTATION_OVERLAP`, its width is an estimate covering two faces, character by character, taking the wider of Roboto (what
 the PNG and the PDF draw) and Helvetica Bold (what `Helvetica, Arial` at a name's weight reaches in a
-browser; Arial Bold has the same widths). It is no promise for every font: a host with neither, or a
+browser; Arial Bold has the same widths). Against a symbol or a piece's own label the wider of that and the flat 0.62 a
+character counts. A `dims auto` number, and a room's label under one, use the flat 0.62. The estimate is no promise for every font: a host with neither, or a
 theme that names another family, can draw a name wider than this reads.
 
 **Room purpose — `uses` (v1.3).** Tag a room with one or more space kinds so the
@@ -6566,7 +6567,7 @@ The returned `PlanDiff` reports:
   wall or the spaces it joins changed. A different placement rule on the same wall between
   the same spaces gives `changed`, even if the centre stays put. A move that changes only the rule's numbers
   has no row: [`impact`](analysis.md) lists it as `moved`, and a lock reports it. A `changed` row carries
-  `placementChanged: true` and keeps that flag on a simultaneous `resized` row.
+  `placementChanged: true`. A `resized` row whose rule also changed carries it too.
   `hostBefore`/`hostAfter` name the wall as a
   person would (`wall "p"`, `the partition between "a" and "b"`,
   `the exterior wall derived from the rooms`, `no wall`), `relationBefore`/`relationAfter`

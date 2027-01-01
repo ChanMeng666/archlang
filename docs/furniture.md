@@ -88,7 +88,7 @@ furniture wc in r_bath anchor bottom flush size 400x700
     reads it as it reads a written size. `spec.llm.md` lists the two
     groups of kinds.
   - `facing <id>` is settled after the piece is placed, so it reads the footprint at
-    `rotate 0`; a turn that would put the back on the footprint's short side is
+    `rotate 0`; a turn that would put the piece's back on the wrong side of its footprint is
     [`E_FACING_TRANSPOSED`](error-codes.md), which names the `size` to write.
   - Under a `grid` the footprint snaps as a written size does, with
     [`W_GRID_SNAPPED`](error-codes.md) when that moves it (under `against` too); a side that

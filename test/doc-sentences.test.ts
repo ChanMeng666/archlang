@@ -4,7 +4,10 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { ERROR_CATALOG } from "../src/error-catalog.js";
 import { buildManifest } from "../src/manifest.js";
+import { REFERENCE_TEMPLATE, RESOURCE_DEFS } from "../packages/mcp/src/tools.js";
 import { compile, diffPlans, finish, impact, lint, planToJson } from "../src/index.js";
+import type { ScenePrim } from "../src/scene.js";
+import { inkExtent, symbolExtent, textExtent } from "../src/text-layout.js";
 import { taste } from "../src/taste/index.js";
 
 /** A page's text on one line, so that a re-wrapped paragraph still holds its sentence. */
@@ -32,6 +35,12 @@ door on ${id} at 50% width 800`);
   expect(codes(second("partition_2"))).not.toContain("E_ATTACH_WALL_REF");
   expect(codes(second("partition_1"))).toContain("E_ATTACH_WALL_REF");
   expect(REFERENCE).toContain("a partition after an exterior wall is `partition_2`");
+  // Each storey counts its own.
+  const storey = (n: number, id: string) =>
+    `level ${n} {\nwall exterior thickness 200 { (0,0) (9000,0) }\ndoor on ${id} at 50% width 800\n}`;
+  expect(codes(plan(`${storey(0, "exterior_1")}\n${storey(1, "exterior_1")}`))).not.toContain("E_ATTACH_WALL_REF");
+  expect(codes(plan(`${storey(0, "exterior_1")}\n${storey(1, "exterior_2")}`))).toContain("E_ATTACH_WALL_REF");
+  expect(REFERENCE).toContain("(outside one, of the storey)");
 });
 
 it("keeps a placement's own words with it", () => {
@@ -64,7 +73,11 @@ it.each([
     /^Facing "q" puts the back of wc "\w+" on the wrong side of its footprint; write `size 700x400`$/,
   );
   expect(facing("size 700x400").map((x) => x.code)).not.toContain("E_FACING_TRANSPOSED");
-  expect(JSON.stringify(ERROR_CATALOG.E_FACING_TRANSPOSED)).not.toContain("back on its short side");
+  expect(ERROR_CATALOG.E_FACING_TRANSPOSED!.cause).toContain(
+    "the footprint (`size`, or the catalogue's) lies the wrong way",
+  );
+  for (const path of ["docs/language-reference.md", "docs/furniture.md", "docs/adr/0029-furniture-relations.md"])
+    expect(page(path), path).toContain("piece's back on the wrong side of its footprint");
 });
 
 it("warns of a placed roof word for the five the page names", () => {
@@ -113,6 +126,30 @@ room id=b at (20000,0) size 1000x1000`),
   expect(dropped([A, D, P])).toEqual([{ clause: "place order", count: 1, ids: ["i"] }]);
   expect(dropped([A, P, D])).toBeUndefined();
   expect(REFERENCE).toContain("(a room, a wall's door, the `place`, another room)");
+});
+
+it("reads a label's width by what it is held against", () => {
+  const text = (value: string) =>
+    ({ t: "text", at: { x: 0, y: 0 }, value, size: 100 }) as Extract<ScenePrim, { t: "text" }>;
+  for (const [value, wider] of [
+    ["WC", true],
+    ["Hill", false],
+  ] as const) {
+    const [ink, flat] = [inkExtent(text(value)).w, textExtent(text(value)).w];
+    expect(flat).toBeCloseTo(62 * value.length);
+    expect(ink > flat, value).toBe(wider);
+    expect(symbolExtent(text(value)).w).toBe(Math.max(ink, flat));
+  }
+  expect(REFERENCE).toContain("Against a wall, a door's swing or the floor's edge, where a label shrinks or moves");
+  expect(REFERENCE).toContain("its width is an estimate covering two faces, character by character");
+  expect(REFERENCE).toContain(
+    "Against a symbol or a piece's own label the wider of that and the flat 0.62 a character counts.",
+  );
+  expect(REFERENCE).toContain("A `dims auto` number, and a room's label under one, use the flat 0.62.");
+});
+
+it("leaves a `while` that runs past its cap without a fix", () => {
+  expect(ERROR_CATALOG.W_WHILE_DEPRECATED!.fix).toContain("runs past `while`'s 10,000-iteration limit");
 });
 
 it("compares an opening's placement rule, and leaves a move by its numbers alone to `impact` and a lock", () => {
@@ -166,8 +203,12 @@ it.each(["door", "window", "opening"])("says when `archlang fix` attaches a %s o
   expect(offered(" wall w")).toBe("machine-applicable");
   // A wall the statement does not name, and two walls 500 mm away each, wait for `--unsafe`.
   expect(offered("")).toBe("maybe-incorrect");
+  // So does a statement on two lines, though it names its wall.
+  expect(offered("\nwall w")).toBe("maybe-incorrect");
   expect(offered("", "wall id=v exterior thickness 200 { (0,1000) (4000,1000) }")).toBe("maybe-incorrect");
-  expect(ERROR_CATALOG[code]!.fix).toContain("a choice between walls equally near, needs `--unsafe`.");
+  expect(ERROR_CATALOG[code]!.fix).toContain(
+    "the statement is on one line and shows which wall it means, and nothing stands in the way. Any other fix needs `--unsafe`.",
+  );
 });
 
 it("does not print a stale line on a page", () => {
@@ -178,14 +219,18 @@ it("does not print a stale line on a page", () => {
     ["docs/whats-new.md", "as a level landing for now"],
     ["docs/whats-new.md", "railing is not built yet"],
     ["docs/language-reference.md", "already at `while`'s 10,000-iteration cap"],
+    ["docs/error-codes.md", "already caps out at `while`'s"],
+    ["docs/furniture.md", "the back on the footprint's short side"],
+    ["docs/language-reference.md", "piece's back on its short side"],
+    ["docs/adr/0029-furniture-relations.md", "stretched across its short side"],
   ] as const)
     expect(page(path), path).not.toContain(stale);
 });
 
 it("names only the resources the MCP server serves", () => {
   const uris = (text: string) => text.match(/archlang:\/\/[a-z-]+/g) ?? [];
-  const served = new Set(uris(page("packages/mcp/src/tools.ts").split("context resources:")[1]!));
-  expect(served.size).toBeGreaterThanOrEqual(7);
+  const served = new Set([...RESOURCE_DEFS.map(([, uri]) => uri), REFERENCE_TEMPLATE].flatMap(uris));
+  expect(served.size).toBe(RESOURCE_DEFS.length + 1);
   // The tracked pages: a docs build also writes copies of `docs/` beside them.
   const files = execFileSync("git", ["ls-files", "docs/*.md", "docs-site/*.md"], { encoding: "utf8" })
     .split("\n")

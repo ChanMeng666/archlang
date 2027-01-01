@@ -1083,7 +1083,7 @@ furniture chair at (175,850) size 450x450 facing t   # fixed: the chair stands s
 
 *error* — Facing the target would put the piece's back on the wrong side of its footprint.
 
-**Cause.** A catalogued piece with a non-square footprint has its back on one pair of sides: the long ones for a wardrobe (1800 along x 600 deep), the short ones for a WC (400 along x 700 deep). When the turn that faces the target would put the back on the other pair, the `size` was written the wrong way round, and the symbol would be drawn stretched (ADR 0029 §3).
+**Cause.** A catalogued piece with a non-square footprint has its back on one pair of sides: the long ones for a wardrobe (1800 along x 600 deep), the short ones for a WC (400 along x 700 deep). When the turn that faces the target would put the back on the other pair, the footprint (`size`, or the catalogue's) lies the wrong way, and the symbol would be drawn stretched (ADR 0029 §3).
 
 **Fix.** Swap the `size` (the message gives it), so that the side its back belongs on runs across the direction the piece faces.
 
@@ -4925,7 +4925,7 @@ door on w1 at 3000 width 900   # fixed: clear of the corner
 
 **Cause.** A door's position is outside the reach of the nearest matching wall, or no wall matches its reference. The check skips storeys without walls. A wall of thickness t reaches t/2 + max(t, 1) mm from its centreline. The nearest point may be a wall corner, or a room corner may fall between the jambs. Among equally near walls, the note favours a matching wall reference, then walls with explicit ids, then category and id in code unit order. For automatic ids the wall dimensions and directed segments take precedence over the id. `fix` attaches it only to the wall it names, or that divides the two rooms it stands between. An offered edit stays clear of every wall that meets the run. Where a column stands within a door's width of the doorway, the edit says so and waits for review.
 
-**Fix.** Move the door onto a wall. Use `on <wall> at <position>` for a wall with an id. A percentage measures the whole wall, including every side of a closed wall. `wall <id|category>` only filters walls and leaves the point where it is. Where the warning carries a fix, `archlang fix` applies it if the wall is certain. A guess, or a choice between walls equally near, needs `--unsafe`.
+**Fix.** Move the door onto a wall. Use `on <wall> at <position>` for a wall with an id. A percentage measures the whole wall, including every side of a closed wall. `wall <id|category>` only filters walls and leaves the point where it is. Where the warning carries a fix, `archlang fix` applies it only when it is machine-applicable: the statement is on one line and shows which wall it means, and nothing stands in the way. Any other fix needs `--unsafe`.
 
 ```arch static
 wall id=w exterior thickness 200 { (0,0) (4000,0) }
@@ -6194,7 +6194,7 @@ dim (4360,4230)->(3640,5190) offset 0   # fixed: a hand dim, jamb to jamb, on th
 
 **Cause.** A cased opening's position is outside the reach of the nearest matching wall, or no wall matches its reference. The check skips storeys without walls. A wall of thickness t reaches t/2 + max(t, 1) mm from its centreline. The nearest point may be a wall corner, or a room corner may fall between the jambs. Among equally near walls, the note favours a matching wall reference, then walls with explicit ids, then category and id in code unit order. For automatic ids the wall dimensions and directed segments take precedence over the id. `fix` attaches it only to the wall it names, or that divides the two rooms it stands between.
 
-**Fix.** Move the opening onto a wall. Use `on <wall> at <position>` for a wall with an id. A percentage measures the whole wall, including every side of a closed wall. `wall <id|category>` only filters walls and leaves the point where it is. Where the warning carries a fix, `archlang fix` applies it if the wall is certain. A guess, or a choice between walls equally near, needs `--unsafe`.
+**Fix.** Move the opening onto a wall. Use `on <wall> at <position>` for a wall with an id. A percentage measures the whole wall, including every side of a closed wall. `wall <id|category>` only filters walls and leaves the point where it is. Where the warning carries a fix, `archlang fix` applies it only when it is machine-applicable: the statement is on one line and shows which wall it means, and nothing stands in the way. Any other fix needs `--unsafe`.
 
 ```arch static
 wall id=w exterior thickness 200 { (0,0) (4000,0) }
@@ -7743,7 +7743,7 @@ for i in 0..5 {
 
 **Cause.** A window's position is outside the reach of the nearest matching wall, or no wall matches its reference. The check skips storeys without walls. A wall of thickness t reaches t/2 + max(t, 1) mm from its centreline. The nearest point may be a wall corner, or a room corner may fall between the jambs. Among equally near walls, the note favours a matching wall reference, then walls with explicit ids, then category and id in code unit order. For automatic ids the wall dimensions and directed segments take precedence over the id. `fix` attaches it only to the wall it names, or that divides the two rooms it stands between.
 
-**Fix.** Move the window onto a wall. Use `on <wall> at <position>` for a wall with an id. A percentage measures the whole wall, including every side of a closed wall. `wall <id|category>` only filters walls and leaves the point where it is. Where the warning carries a fix, `archlang fix` applies it if the wall is certain. A guess, or a choice between walls equally near, needs `--unsafe`.
+**Fix.** Move the window onto a wall. Use `on <wall> at <position>` for a wall with an id. A percentage measures the whole wall, including every side of a closed wall. `wall <id|category>` only filters walls and leaves the point where it is. Where the warning carries a fix, `archlang fix` applies it only when it is machine-applicable: the statement is on one line and shows which wall it means, and nothing stands in the way. Any other fix needs `--unsafe`.
 
 ```arch static
 wall id=w exterior thickness 200 { (0,0) (4000,0) }
