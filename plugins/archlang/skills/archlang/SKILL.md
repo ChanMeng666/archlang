@@ -340,8 +340,8 @@ not make. When lint reports `W_ROOM_UNREACHABLE`, `W_ROOM_DISCONNECTED`, `W_NO_E
   through a bedroom. Then `archlang repair` (a new door may pinch furniture) and re-gate.
 
 > An *existing* opening `validate` reports **off its wall** (`W_DOOR_OFF_WALL` /
-> `W_WINDOW_OFF_WALL` / `W_OPENING_OFF_WALL`) is a mis-coordinate, not a missing connector — run
-> `archlang fix` (it rewrites it to the attachment form) rather than adding a new one.
+> `W_WINDOW_OFF_WALL` / `W_OPENING_OFF_WALL`) is a mis-coordinate, not a missing connector: add none.
+> `archlang fix` attaches it if `wall <id>` names its wall; else check the wall first.
 
 ### Pick the door KIND before you widen the room
 

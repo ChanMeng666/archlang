@@ -218,8 +218,8 @@ export const HOSTED_SKILL_STEPS: readonly { id: string; source?: string; cli: st
   },
   {
     id: "off-wall",
-    cli: "run\n> `archlang fix` (it rewrites it",
-    hosted: "call\n> the `fix` tool (it rewrites it",
+    cli: "`archlang fix` attaches it",
+    hosted: "The `fix` tool attaches it",
   },
   {
     id: "spec-grammar",
