@@ -142,7 +142,7 @@ furniture wardrobe against bed.right clear front 600
   enters the target nearest. It refuses rather than guesses: no turn hits (`E_FACING_MISS`), two
   hit equally near (`E_FACING_TIE`, the piece overlaps its target), the piece already states a
   turn (`E_FACING_CONFLICT`), it has no front (`E_FACING_SYMMETRIC`), or the turn would put a
-  catalogued piece's back on its short side (`E_FACING_TRANSPOSED`, swap the `size`).
+  catalogued piece's back on the wrong side of its footprint (`E_FACING_TRANSPOSED`, swap the `size`).
 - **`against <room>.<edge>`** backs the piece onto that edge: on the face of the one wall standing
   on the line, or on the line itself. It is the way to reach a wall `walls from rooms` derived.
 - **`clear front|sides|left|right <mm>`** is a declaration, never a catalogue default: a wardrobe's front is

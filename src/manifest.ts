@@ -867,7 +867,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       },
       {
         cmd: "archlang describe house.arch --level 2 --json",
-        note: "the upper storey's rooms/areas/access as the top-level facts (`levels[]` carries every storey)",
+        note: "the upper storey's rooms/areas/access as the top-level facts (`levels[]` holds that storey alone)",
       },
       {
         cmd: "archlang describe plan.arch --facts symmetry,syntax --json",

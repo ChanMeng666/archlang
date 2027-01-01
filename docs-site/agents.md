@@ -75,7 +75,7 @@ archlang context          # == llms-full.txt
 ```
 
 Take one slice of it when that is all you need: `archlang context --section errors` prints just the
-diagnostic catalog: the catalog alone is about 100 KB, where the bundle is about 220 KB in all. The
+diagnostic catalog: the catalog alone is about 110 KB, where the bundle is about 240 KB in all. The
 sections are `spec` (the language), `workflow` (the agent loop), `cli` (every command) and
 `errors`. If you only need the language, `archlang spec` prints the [one-page spec](/spec).
 
@@ -127,8 +127,9 @@ rendered from that one manifest, so neither can drift from the tool.
    nothing to install, `npx -y @chanmeng666/archlang link plan.arch` prints a playground URL that opens it.
 
 > **A display filter never changes gating.** `--select`, `--room`, `--code` and `--severity` narrow
-> what you *read*; `ok` and the exit code are always computed from the **unfiltered** diagnostic set,
-> and a narrowed result says so (`filtered: true`, `total_diagnostics: n`). Bounding your context can
+> what you *read*; `ok` and the exit code are always computed from the **unfiltered** diagnostic set.
+> A result narrowed by `--code` or `--severity` carries `filtered: true` and `total_diagnostics: n`, one
+> narrowed by `--room` carries `filtered: true`, and `--select` prints just the keys you named. Bounding your context can
 > never hide a failure from you.
 
 Every command and flag is on the **[CLI reference](/cli)** — generated from the same manifest

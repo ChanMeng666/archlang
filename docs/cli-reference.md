@@ -438,7 +438,7 @@ $ archlang describe plan.arch --room kitchen,bath --json
 # only the west wing's rooms and what touches them; `zones[]` reports every declared wing, its rooms and its area
 $ archlang describe museum.arch --zone west --json
 
-# the upper storey's rooms/areas/access as the top-level facts (`levels[]` carries every storey)
+# the upper storey's rooms/areas/access as the top-level facts (`levels[]` holds that storey alone)
 $ archlang describe house.arch --level 2 --json
 
 # add the symmetry group per layer, repeated rooms, and space-syntax integration on the access graph
