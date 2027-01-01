@@ -14,10 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `resolve` throws no longer makes hover, completion, go to definition, signature help, a refactor
   action or a rename throw. A name written in such a statement is not renamed. `impact()` reports a
   plugin value that throws when it is compared as not compared, and accepts an element whose id is
-  not a string.
-- **Behaviour change.** A plugin whose `parse` throws, or returns something that is not a statement,
-  is now the error `E_PARSE` ("Invalid plugin statement") at that statement. `compile()`,
-  `describe()` and the editor used to throw.
+  not a string. A rename is refused when the plugin cannot resolve the renamed plan.
+- **Behaviour change.** A plugin whose `parse` throws, reads nothing of the source, or returns
+  something that is not a statement, is now the error `E_PARSE` ("Invalid plugin statement") at that
+  statement. `compile()`, `describe()` and the editor used to throw, or did not return when it read
+  nothing. So is a statement of a built-in kind without the fields of that kind, or of a kind
+  nobody registered, when the plan cannot be resolved with it: `compile()`, `describe()`, `lint()`
+  and `impact()` used to throw. The hint says what is missing, or what the plugin threw.
 - **Behaviour change.** `lint` and design brief checks now use measured floor
   areas for rectangles, polygons, curved rooms and rooms found from walls.
   A room or total that rounds to a minimum or maximum can still miss it.

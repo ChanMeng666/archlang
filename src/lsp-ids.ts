@@ -114,18 +114,22 @@ let last: { source: string; registry: Registry; index: IdIndex | undefined } | u
 /** The reference index of `source`: resolved unmemoised, and kept for the next request on the same text. */
 function idIndex(source: string, registry: Registry): IdIndex | undefined {
   if (last && last.source === source && last.registry === registry) return last.index;
-  let index: IdIndex | undefined;
-  try {
-    index = buildIndex(source, registry);
-  } catch (e) {
-    // A plugin that throws while the plan is resolved leaves no index: no id is navigated or renamed.
-    if (registry === BUILTIN_REGISTRY) throw e;
-  }
+  const index = buildIndex(source, registry);
   last = { source, registry, index };
   return index;
 }
 
+/** A plugin that throws while the plan is resolved leaves no index: no id is navigated or renamed. */
 function buildIndex(source: string, registry: Registry): IdIndex | undefined {
+  try {
+    return indexOf(source, registry);
+  } catch (e) {
+    if (registry === BUILTIN_REGISTRY) throw e;
+    return undefined;
+  }
+}
+
+function indexOf(source: string, registry: Registry): IdIndex | undefined {
   const parsed = registry === BUILTIN_REGISTRY ? parse(source) : parse(source, registry);
   const plan = parsed.plan;
   if (!plan) return undefined;
@@ -501,7 +505,7 @@ export function renameId(
     return { start, end: start + (s.end - s.start) + (edited.has(key(s)) ? delta : 0) };
   };
   const after = buildIndex(renamed, registry);
-  if (!after) return { refused: `the plan would no longer parse with "${newName}"` };
+  if (!after) return { refused: `the plan could no longer be read with "${newName}"` };
   const fresh = errorsOf(after.diagnostics);
   if (fresh.length > 0) return { refused: `"${newName}" cannot be used here: ${fresh[0]!.message}` };
   if (

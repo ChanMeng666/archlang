@@ -12,6 +12,7 @@ import {
   type ElementDef,
   hover,
   impact,
+  lint,
   renameOutcome,
   signatureHelp,
 } from "../src/index.js";
@@ -231,4 +232,177 @@ it.each([
     expect(hover(src, at, registry)?.contents).toContain("let D");
     expect(renameOutcome(src, at, "W", registry)).toBeNull();
   }
+});
+
+/** What each reader of a plan says of it: none of them may throw. */
+function everyReader(src: string, def: ElementDef) {
+  const plugins = [def];
+  lint(src, { plugins });
+  expect(impact(src, src, { plugins }).ok).toBe(false);
+  const errors = [compile(src, { plugins }), describe(src, { plugins, facts: ["depends"] })].map((r) =>
+    r.diagnostics.filter((d) => d.severity === "error"),
+  );
+  expect(errors[1]).toEqual(errors[0]);
+  return errors[0]!;
+}
+
+group("a statement the plan cannot be resolved with is an error at it, for every reader (review round 1)", () => {
+  const as = (over: Loose) => plugin({ parse: (ctx: any) => ({ ...box(ctx), at: undefined, ...over }) });
+  const size = { w: num(1), h: num(1) };
+  it.each<[string, Loose, string]>([
+    ["a let without a value", { kind: "let", name: "X" }, "The `let` statement"],
+    ["a loop without a range", { kind: "for", varName: "i", body: [] }, "The `for` statement"],
+    ["a strip without rooms", { kind: "strip", gap: num(0) }, "The `strip` statement"],
+    ["a column without a position", { kind: "column", size }, "has no usable `at`."],
+    ["a column without a size", { kind: "column", at: { x: num(0), y: num(0) } }, "The `column` statement"],
+    ["a room without a placement", { kind: "room", size }, "has no usable `at`, `polygon`, `circle`, `rel`, `seed`."],
+    ["a fence with a hole in it", { kind: "fence", style: "x", points: [null] }, "The `fence` statement"],
+    [
+      "an escalator without its `dir`",
+      { kind: "escalator", at: { x: num(0), y: num(0) }, size },
+      "has no usable `dir`.",
+    ],
+    [
+      "a ground without its surface",
+      { kind: "outdoor", at: { x: num(0), y: num(0) }, size },
+      "has no usable `surface`.",
+    ],
+    ["a let inside a zone", { kind: "zone", body: [{ kind: "let", name: "X" }] }, "The `let` statement"],
+    ["a kind nobody registered", { kind: "Box" }, 'No element of kind "Box" is registered.'],
+    ["a kind that is a member of every object", { kind: "constructor" }, 'No element of kind "constructor"'],
+  ])("%s", (_, over, hint) => {
+    expect(everyReader(SRC, as(over))).toMatchObject([
+      { code: "E_PARSE", message: "Invalid plugin statement", span: { start: BOX.start, end: BOX.start + 3 } },
+    ]);
+    expect(everyReader(SRC, as(over))[0]!.hints).toEqual([expect.stringContaining(hint)]);
+    editor(as(over));
+  });
+
+  it("does no harm in a branch not taken, as before", () => {
+    const src = SRC.replace("box (D,0)", "if false { box (D,0) }");
+    for (const over of [{ kind: "let", name: "X" }, { kind: "Box" }]) {
+      const r = compile(src, { plugins: [as(over)] });
+      expect(r.errors).toEqual([]);
+      expect(r.svg).not.toBe("");
+    }
+  });
+
+  it("a built-in kind replaced with its own `resolve` may return any shape", () => {
+    const column = plugin({
+      kind: "column",
+      parse: (ctx: any) => ({ ...box(ctx), kind: "column", at: undefined }),
+      resolve: (n: any, ctx: any) => ({
+        kind: "column",
+        id: ctx.id,
+        at: { x: 0, y: 0 },
+        size: { w: 9, h: 9 },
+        span: n.span,
+      }),
+    });
+    const src = SRC.replace(/\n {2}column.*/, "");
+    expect(compile(src, { plugins: [column] }).errors).toEqual([]);
+    // Beside a statement that is refused, it is not: the one error is the other plugin's.
+    const bad = { ...as({ kind: "let", name: "X" }), kind: "bad", keyword: "bad" };
+    const both = compile(src.replace("box (D,0)", "box (D,0)\n  box (D,0)").replace("box", "bad"), {
+      plugins: [
+        column,
+        {
+          ...bad,
+          parse: (ctx: any) =>
+            ({ kind: "let", name: "X", line: ctx.eatKeyword("bad").line, at: ctx.parsePoint() }) as any,
+        },
+      ],
+    });
+    expect(both.errors).toHaveLength(1);
+  });
+
+  it("a throw that is no statement's fault still stands", () => {
+    expect(() => compile(SRC, { plugins: [plugin({ resolve: boom })] })).toThrow("plugin fault");
+  });
+});
+
+it.each(["plan", "block"])("a `parse` that reads nothing ends, in a %s body", (where) => {
+  const src = where === "plan" ? SRC : SRC.replace("box (D,0)", "zone z { box (D,0) }");
+  let calls = 0;
+  const parse = (ctx: any) => {
+    // Without the check the loop never ends: stop it here, as a statement that is read.
+    if (++calls > 500) return box(ctx);
+    return { kind: "box", id: "", at: { x: num(0), y: num(0) } };
+  };
+  const def = plugin({ parse });
+  expect(hover(src, LET, createRegistry([def]))?.contents).toContain("let D");
+  const r = compile(src, { plugins: [def] });
+  expect(r.diagnostics.filter((d) => d.severity === "error")).toMatchObject([
+    { code: "E_PARSE", hints: ["The plugin for `box` read nothing of the source."] },
+  ]);
+  expect(calls).toBeLessThan(20);
+});
+
+it("a rename is refused when the plugin cannot resolve the renamed plan", () => {
+  const def = plugin({
+    resolve: (n: any, ctx: any) => {
+      const hall = ctx.group().find((e: Loose) => e.id === "hall");
+      return { kind: "box", id: ctx.id, span: n.span, at: hall.at };
+    },
+    reads: (s: Loose) => ({ exprs: [s.at.x] }),
+  });
+  expect(compile(SRC, { plugins: [def] }).errors).toEqual([]);
+  expect(renameOutcome(SRC, HALL, "foyer", createRegistry([def]))).toEqual({
+    refused: 'the plan could no longer be read with "foyer"',
+  });
+});
+
+it("an id that throws after `ctx.parseIdOpt()` read one is an error at the statement", () => {
+  const src = SRC.replace("box (D,0)", "box id=b1 (D,0)");
+  const def = plugin({
+    parse(ctx: any) {
+      const { line } = ctx.eatKeyword("box");
+      ctx.parseIdOpt();
+      return Object.defineProperty({ kind: "box", line, at: ctx.parsePoint() }, "id", { get: boom });
+    },
+  });
+  expect(hover(src, LET, createRegistry([def]))?.contents).toContain("let D");
+  expect(renameOutcome(src, LET, "W", createRegistry([def]))).toBeNull();
+  expect(everyReader(src, def)).toMatchObject([{ hints: [expect.stringContaining("plugin")] }]);
+});
+
+it("an id that throws without one is found once the plan cannot be resolved", () => {
+  const def = plugin({ parse: (ctx: any) => Object.defineProperty(box(ctx), "id", { get: boom }) });
+  expect(everyReader(SRC, def)).toMatchObject([{ hints: ["The plugin for `box` threw: plugin fault"] }]);
+});
+
+it.each<[string, () => unknown, string]>([
+  ["its message", () => new Error("no such desk"), "no such desk"],
+  ["a message on several lines", () => new Error("no\n\tsuch desk"), "no such desk"],
+  ["a long message", () => new Error("x".repeat(100_000)), `${"x".repeat(200)}…`],
+  ["a value that is no error", () => "no desk", "no desk"],
+  ["a value that cannot be read", () => Object.create(null), "a value that cannot be read"],
+])("the hint quotes what the plugin threw: %s", (_, thrown, text) => {
+  const def = plugin({
+    parse: (ctx: any) => {
+      box(ctx);
+      throw thrown();
+    },
+  });
+  expect(everyReader(SRC, def)[0]!.hints).toEqual([`The plugin for \`box\` threw: ${text}`]);
+});
+
+it("a plugin that is a class instance with private fields is named too", () => {
+  class Box {
+    #n = 1;
+    kind = "box";
+    keyword = "box";
+    parse(ctx: any) {
+      return { ...box(ctx), kind: "let", name: "X" };
+    }
+    idPrefix() {
+      return `box${this.#n}`;
+    }
+    contextual() {
+      return this.#n === 1;
+    }
+    resolve = boom;
+    render = () => [];
+  }
+  expect(everyReader(SRC, new Box() as unknown as ElementDef)[0]!.hints?.[0]).toContain("The `let` statement");
 });

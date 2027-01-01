@@ -271,8 +271,9 @@ const KEY_VALUE = [TOKEN_TEXT.string, TOKEN_TEXT.number];
 /** Copy just the offsets. Neither the AST nor a diagnostic should retain the token. */
 const tokenSpan = ({ start, end }: Token): Span => ({ start, end });
 
-/** Thrown internally by `eat*` helpers; always caught within the parser. */
-class ParseError extends Error {
+/** Thrown internally by `eat*` helpers (and for a plugin's parser, `src/plugin-input.ts`); always
+ *  caught within the parser. */
+export class ParseError extends Error {
   constructor(readonly diagnostic: Diagnostic) {
     super(diagnostic.message);
   }
@@ -2943,17 +2944,19 @@ class Parser {
   }
 
   /** Read one element. A plugin's parser that throws, or returns what is not a statement (one
-   *  without a `kind`, or one that cannot take its span), is an error at the statement, for every
-   *  caller of the parse. A fault of the built-in parsers is still thrown. */
+   *  without a `kind`, or one that cannot take its span), or reads no token, is an error at the
+   *  statement, for every caller of the parse: the loops over a body end only as tokens are read. A
+   *  fault of the built-in parsers is still thrown. */
   #parseElement(def: ElementDef, t: Token): ReturnType<ElementDef["parse"]> {
     const plugin = def.parse !== BUILTIN_REGISTRY.byKeyword.get(t.value)?.parse;
     try {
       const node = def.parse(this.#ctx);
       if (plugin) {
         node.span = this.#spanFrom(t.start);
-        if (typeof node.kind !== "string") throw new TypeError();
+        if (!node.kind || this.#peek() === t) throw node;
         pluginStatements.add(node);
       }
+      if (this.#lastIdSpan && (node as { id?: string }).id) recordIdSpan(node, this.#lastIdSpan);
       return node;
     } catch (e) {
       if (!plugin || e instanceof ParseError) throw e;
@@ -3098,7 +3101,6 @@ class Parser {
       const outerRefs = takeRefSpans();
       const node = this.#parseElement(def, t);
       commitRefSpans(node, outerRefs, this.src);
-      if (this.#lastIdSpan && (node as { id?: string }).id) recordIdSpan(node, this.#lastIdSpan);
       return node;
     }
     // An ident immediately followed by "=" is an assignment.

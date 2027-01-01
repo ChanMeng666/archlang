@@ -7254,9 +7254,12 @@ of three reasons:
   whose span lies outside its statement, so it never edits there. Nor does it
   read a name such a statement binds (a `let` or a loop variable its `parse`
   returned) that is not written where the statement puts it.
-  A `parse` that throws, or returns something that is not a statement, is not
-  listed here: it is the error `E_PARSE` ("Invalid plugin statement") at that
-  statement, in `compile()` and in the editor alike.
+  A `parse` that throws, reads no token, or returns something that is not a
+  statement, is not listed here: it is the error `E_PARSE` ("Invalid plugin
+  statement") at that statement, in `compile()` and in the editor alike. So is a
+  statement of a built-in kind without the fields of that kind, or of a kind no
+  element is registered for, when the plan cannot be resolved with it. The hint
+  says what is missing, or what the plugin threw.
 - `no-statement`: the resolved element carries no span that finds its statement
   (its `resolve` dropped `span`), so the entry has no `span` either.
 

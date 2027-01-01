@@ -386,6 +386,9 @@ interface Resolution {
   activate(e: Entry | undefined): void;
 }
 
+/** The closed word each of these kinds is drawn by, which its resolver passes on unread. */
+const WORD_OF: Partial<Record<string, string>> = { stair: "dir", escalator: "dir", outdoor: "surface" };
+
 /** The plugin hooks of one resolution. All storeys and calls keep separate reports. */
 function forPlan({ registry, dropped, refusedIds, quietIds, planId, report, activate }: Resolution) {
   /** Each plugin result refused, by statement and fault (RM9.311): the one report it has, and how
@@ -547,6 +550,11 @@ function forPlan({ registry, dropped, refusedIds, quietIds, planId, report, acti
     kids: readonly ResolvedElement[],
     poisoned: Set<ResolvedElement>,
   ): boolean {
+    // A built-in statement a plugin built without the word its drawing is made by: the plan cannot be
+    // drawn, and `withPluginInput` (`src/plugin-input.ts`) says so at the statement.
+    const word = WORD_OF[e.node.kind];
+    if (word && !(word in e.node) && isPluginStatement(e.node) && !pluginDefOf(registry, e.node.kind))
+      throw new TypeError(`no ${word}`);
     if (def?.yieldsElements && def.yieldsElements !== BUILTIN_REGISTRY.byKind.get(el.kind)?.yieldsElements) {
       const saved = currentStepSite();
       stepSite(e.node.span, e.file, e.frame);
