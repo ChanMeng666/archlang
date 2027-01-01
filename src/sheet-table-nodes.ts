@@ -874,5 +874,7 @@ export function sceneLegend(
   );
 }
 
-/** Scene construction, also for readers that never serialize SVG. */
+/** Scene construction, also for readers that never serialize SVG. Each adds `place`, `settleAnnotations`
+ *  (`src/annotation-settle.ts`), itself: named here, the build would keep it in one file with the tables, and the
+ *  playground's first drawing needs it without them (`playground/vite.config.js`, card RM9.713). */
 export const SCENE_RENDERERS = { sceneLegend, openingRows, openingTagNodes, sheetTableNodes, annotateScene };

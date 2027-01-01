@@ -247,6 +247,7 @@ export const RULES: Readonly<Record<string, ReadonlyArray<readonly [string, Rule
     ["text", "own"],
     ["stagger", skipOf("how a dimension's text is laid out")],
     ["calloutFrom", skipOf("how a dimension's text is laid out")],
+    ["textAt", skipOf("how a dimension's text is laid out")],
   ],
   section: [
     ["from.x", "point"],

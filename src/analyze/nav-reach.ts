@@ -36,6 +36,26 @@ export function reachableFromAny(g: NavGrid, sources: number[]): Uint8Array {
   return seen;
 }
 
+/** The connected parts of the walkable floor that `sources` stand on: a number per cell, 0 where none reaches. */
+export function partsFrom(g: NavGrid, sources: readonly number[]): Int32Array {
+  const part = new Int32Array(g.nx * g.ny);
+  const nb4 = new Int32Array(4);
+  let n = 0;
+  for (const s of sources) {
+    if (!g.free[s] || part[s]) continue;
+    part[s] = ++n;
+    const queue = [s];
+    for (let h = 0; h < queue.length; h++)
+      for (let i = 0, m = neighbours4(queue[h]!, g.nx, g.ny, nb4); i < m; i++) {
+        const nb = nb4[i]!;
+        if (!g.free[nb] || part[nb]) continue;
+        part[nb] = n;
+        queue.push(nb);
+      }
+  }
+  return part;
+}
+
 /** Per-room maximum of a per-cell value over each room's cells — its FLOOR, `roomCells`
  *  (−Infinity when a room has no reached cell). Reads a room's *best* (widest) route in. */
 export function perRoomMax(roomCells: readonly (readonly number[])[], vals: Float64Array): Float64Array {

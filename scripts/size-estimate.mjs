@@ -41,6 +41,7 @@ export const CORE_ALIASES = {
   "archlang/lint-path": "src/lint-path.ts",
   "archlang/keep-measures-path": "src/keep-measures-path.ts",
   "archlang/opening-measure": "src/opening-measure.ts",
+  "archlang/annotation-settle": "src/annotation-settle.ts",
   "archlang/scene-annotations": "src/scene-annotations.ts",
   "archlang/text-cuts": "src/text-cuts.ts",
   archlang: "src/index.ts",
