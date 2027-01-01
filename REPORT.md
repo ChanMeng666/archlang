@@ -20,7 +20,7 @@ Four confirmed findings: two P2, two P3.
 | Script | Runs | With a problem |
 |---|---|---|
 | `fuzz.mjs`, generated plans, seeds 1–200 | 200 sequences of 15 steps (3,000 steps) | F2: 5 sequences. F3: 9 sequences |
-| `fuzz.mjs`, shipped plans (`HUNT_BASE=examples`), seeds 1–36 | 36 sequences of 10 steps (360 steps) | F1: 1 sequence |
+| `fuzz.mjs`, shipped plans (`HUNT_BASE=examples`), seeds 1–36 | 36 sequences of 10 steps (360 steps) | F1: 1 sequence (an `--unsafe` step, but both edits were `machine-applicable`) |
 | `drift.mjs`, seeds 1–100 | 100 sequences, 1,048 tool calls | F1: 5 sequences |
 | `cross.mjs`, seeds 1–185 | 185 plans | F2: 8 plans |
 | `hints.mjs`, seeds 1–300 | 300 plans, 217 quoted statements pasted | 0 |
@@ -28,7 +28,7 @@ Four confirmed findings: two P2, two P3.
 | `sweep-rename.mjs`, indexes 0–120 | about 2,100 renames, about 1,670 refusals | 0 |
 | `sweep-fields.mjs` | 85 one-clause edits | F4: 2 edits |
 
-So 336 distinct edit sequences ran, and 18 contained F1, F2 or F3 (two contained both F2 and F3). Each step was judged by comparing resolved plans directly, not by the tools' own reports.
+Lines of output are not defect counts; the last column is. So 336 distinct edit sequences ran, and 18 contained F1, F2 or F3 (two contained both F2 and F3). Each step was judged by comparing resolved plans directly, not by the tools' own reports.
 
 These held on every step: `edit` applied exactly what was asked; its `output_hash` matched the returned text; a stale hash was refused; undo gave the original bytes; nothing locked moved; `edit`'s impact agreed with `impact --against`, and `--set` with `--against`; a rename and its reverse restored the text; `transform` by 2 and by 0.5 restored the drawing; `fmt` and `reroll` kept the plan. CLI writers (`fix`, `finish`, `fmt`, `reroll`, `transform`) refused a wrong `--expected-hash` without writing, and each `.bak` that was made matched the original, for LF, CRLF and BOM files.
 
