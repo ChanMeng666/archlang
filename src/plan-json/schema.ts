@@ -21,6 +21,8 @@ import {
   USE_KINDS,
   VERTICAL_DIRS,
 } from "../ast.js";
+import { ALLOW_KINDS } from "../allow-kinds.js";
+import { ALLOW_KEPT, ALLOW_NO_KIND } from "../clause-order.js";
 import { TURNS } from "../furniture-facing.js";
 import { FLOOR_MATERIALS } from "../hatches.js";
 import {
@@ -75,6 +77,14 @@ const WALL_POINT_SCHEMA = /* @__PURE__ */ pure(() => ({
   },
 }));
 
+/** Plan JSON v1 accepts a string. Document the compiler's exclusions without closing the custom vocabulary. */
+const ALLOW_KIND = /* @__PURE__ */ pure(() => ({
+  type: "string",
+  description: "A furniture kind, matched by family.",
+  examples: ALLOW_KINDS,
+  $comment: `Custom identifiers are allowed. The compiler rejects ${[...ALLOW_NO_KIND, ...ALLOW_KEPT].join(", ")}.`,
+}));
+
 /** What may stand in a clear zone along a side. */
 const SIDE_ALLOW = {
   type: "array",
@@ -83,7 +93,7 @@ const SIDE_ALLOW = {
     additionalProperties: false,
     required: ["kind"],
     properties: {
-      kind: { type: "string", description: "A furniture kind, matched by family." },
+      kind: ALLOW_KIND,
       within: {
         type: "number",
         exclusiveMinimum: 0,
@@ -612,7 +622,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
                   type: "object",
                   additionalProperties: false,
                   required: ["kind"],
-                  properties: { kind: { type: "string", description: "A furniture kind, matched by family." } },
+                  properties: { kind: ALLOW_KIND },
                 },
               },
               sides: SIDE_ALLOW,

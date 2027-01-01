@@ -158,15 +158,17 @@ export const furnClearDeclared: LintRule = {
         }
         // The piece's own left is not the page's once it is turned or mirrored.
         const edge = zone === "left" || zone === "right" ? ownSideEdge(f, zone) : zone;
+        const gap = declared - m.measured;
+        const short = mm(zone === "front" ? gap : Math.ceil(gap));
         out.push({
           severity: "warning",
           ...(zone === "front" ? { code: "W_FURN_CLEAR_FRONT" } : { code: "W_FURN_CLEAR_SIDES" }),
           ...at(f),
-          message: `The ${pieceName(f)}${inRoomPhrase(f, ctx)} needs ${mm(declared)} mm clear ${ZONE_PHRASE[zone]}, but ${o.prose} leaves ${mm(m.measured)} mm (${mm(declared - m.measured)} mm short).${why}`,
+          message: `The ${pieceName(f)}${inRoomPhrase(f, ctx)} needs ${mm(declared)} mm clear ${ZONE_PHRASE[zone]}, but ${o.prose} leaves ${mm(m.measured)} mm (${short} mm short).${why}`,
           hints: [
             ...hints,
             // Whether a column can move is not in the plan, so only the piece is offered.
-            `Move ${m.by.kind === "column" ? `"${f.id}" ${mm(declared - m.measured)} mm further from ${o.hint}` : `${o.hint} or "${f.id}" ${mm(declared - m.measured)} mm apart`}, or lower \`clear ${zone}\` on "${f.id}" if less will do.`,
+            `Move ${m.by.kind === "column" ? `"${f.id}" ${short} mm further from ${o.hint}` : `${o.hint} or "${f.id}" ${short} mm apart`}, or lower \`clear ${zone}\` on "${f.id}" if less will do.`,
             ...(edge === zone ? [] : [`The ${zone} of "${f.id}" is its ${edge} edge on the page.`]),
           ],
         });

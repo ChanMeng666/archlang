@@ -173,6 +173,8 @@ furniture wardrobe against bed.right clear front 600
   Without `within` the piece may stand anywhere in the zone.
   Repeat `allow` for another kind. Kinds match by family, so an alias counts, but `chair` does not cover
   `office_chair`, `outdoor_chair` or `armchair`. Walls, columns and door swings always count.
+  After `allow`, the editor suggests furniture kinds you can use in that zone. You can also type a custom kind.
+  When a side is short, `W_FURN_CLEAR_SIDES` rounds the missing distance up to the next whole millimetre.
   [`describe()`](analysis.md) lists up to 50 ids per zone and counts any others in `allowed_omitted`.
 
 ## The symbol catalogue

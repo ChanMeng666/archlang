@@ -390,6 +390,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | Module | Summary | Budget |
 | --- | --- | --- |
 | `actions-path.ts` | A build entry, not a package export (card 3.18), the third of the playground's four (after `src/compile-path.ts` and `src/first-use-path.ts`, before `src/lint-path.ts`): the core values the header actions run only when a button is pressed… | none |
+| `allow-kinds.ts` | Catalogue suggestions for a furniture clear zone. Custom identifiers remain legal. | none |
 | `analysis-steps.ts` | The steps analysis outside a resolution spends under meters of its own: room adjacency in `describe()` (`meteredAdjacency`, `src/describe/adjacency.ts`) runs under a fresh step meter per storey and reports what that meter counted here, as… | none |
 | `analysis-tally.ts` | The compiler reports work. Keep opening, closing and stopping a tally in analysis-steps so the read-only embed does not load proof code. | none |
 | `analyze.ts` | Shared semantic-analysis layer for the agent-facing tools. | none |

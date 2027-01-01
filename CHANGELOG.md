@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   same sentence as the home page. The VS Code extension's line in the stores opens with the home page's heading.
 - In the repository only: Code PRs from this repository's `integration/` branches now run the full
   platform matrix. When that run proves the merged tree, `main` skips the duplicate work.
+- After `allow` in a furniture clearance, the editor suggests furniture kinds and omits families
+  already allowed in that zone. The Plan JSON schema lists example kinds and the words the compiler rejects.
+  `W_FURN_CLEAR_SIDES` rounds the shortfall up to a whole millimetre
+  in both the warning and the suggested move.
 
 ## [1.87.0] - 2027-01-01
 
