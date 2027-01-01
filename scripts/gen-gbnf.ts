@@ -731,11 +731,11 @@ function rules(): [string, string][] {
     // ADR 0029 §3), a catalogued code, and an order-free run cannot leave one out without the other.
     [
       "furniture-clause",
-      `"size" ws dims | "label" ws string | "rotate" ws expr | "facing" rws ref | "mirror" | "clear" rws ( ${CLEAR_ZONES.map((z) => `"${z}"`).join(" | ")} ) ws expr furn-allow* | "in" rws ref`,
+      `"size" ws dims | "label" ws string | "rotate" ws expr | "facing" rws ref | "mirror" | "clear" rws ( ${CLEAR_ZONES.map((z) => `"${z}"`).join(" | ")} ) ws expr furn-allow* | "clear" rws "corners" furn-allow* | "in" rws ref`,
     ],
     // `ident` also takes the furniture clause words the parser refuses (ALLOW_NO_KIND, including
     // `mirror`, `allow` and `within`). The resolver refuses ALLOW_KEPT, a repeated family and
-    // `within` on `front` or outside the positive range. The header gives both word lists.
+    // `within` on `front` or `corners` or outside the positive range. The header gives both word lists.
     ["furn-allow", `blank "allow" blank ident ( blank "within" ws expr )?`],
     [
       "dim-stmt",

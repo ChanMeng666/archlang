@@ -37,7 +37,7 @@ below follows from it.
   and every annotation layer — room labels, areas, dimensions, axes, schedules and legends.
   Some of those are annotation, which a pictorial view has no business carrying; the rest
   are deferred. A column is the nearest of them: it is already a solid with a footprint and
-  a height, and `examples/museum.arch` draws eleven of them in plan and none here.
+  a height, and `examples/museum.arch` draws its columns in plan and none here.
 - **It has no hidden-line algorithm.** Faces are opaque and drawn far to near, which is the
   classic painter's method. It reads correctly on ordinary buildings and can put a face on
   the wrong side of another where two solids interpenetrate.
@@ -151,5 +151,5 @@ const { svg, scene } = compile(source, { view: "iso" });
 ```
 
 `view` is folded into the compile cache key. When it is absent every byte of every surface
-is what it was before the option existed, which is pinned over all thirty shipped examples
+is what it was before the option existed, which is pinned over every shipped example
 by `test/iso-byte-identity.test.ts`.

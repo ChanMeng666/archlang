@@ -494,7 +494,8 @@ suite("the words", () => {
     // Every word the grammar writes on a furniture line, so a clause added to it has to be answered here.
     const line = SPEC_SIGNATURES.furniture!.forms[0]!.usage;
     const words = new Set(line.replace(/<[^>]*>|"[^"]*"|\([^()]*,[^()]*\)|WxH/g, " ").match(/[a-z_]+/g));
-    for (const w of ["furniture", "front", "sides", "wall", "left", "right", "a", "x", "y", "mm"]) words.delete(w);
+    for (const w of ["furniture", "front", "sides", "corners", "wall", "left", "right", "a", "x", "y", "mm"])
+      words.delete(w);
     expect([...words].filter((w) => !ALLOW_NO_KIND.has(w))).toEqual([]);
     expect(ALLOW_NO_KIND.size).toBeGreaterThanOrEqual(words.size);
     for (const w of ALLOW_NO_KIND) expect(errors(room(bed(`clear sides 750 allow ${w}`))).length, w).toBeGreaterThan(0);

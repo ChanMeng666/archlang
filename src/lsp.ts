@@ -619,7 +619,7 @@ function allowItems(
   const { plan } = parseForEditor(probe, registry);
   const stmt = plan && nodeAt(plan, kw.start).stmt;
   if (stmt?.kind !== "furniture" || !stmt.clear) return;
-  for (const zone of CLEAR_ZONES) {
+  for (const zone of [...CLEAR_ZONES, "corners"] as const) {
     const list = stmt.clear[`${zone}Allow`];
     if (!list?.some((a) => a.span.start === kw.start)) continue;
     const used = new Set<string>();
@@ -629,6 +629,45 @@ function allowItems(
     }
     return { items: fixtureCategoryItems(used, beforeWithin), beforeWithin };
   }
+}
+
+/** What each word after a furniture `clear` asks to keep free. */
+const CLEAR_DOCS = {
+  front: "A depth in mm in front: `clear front 750`.",
+  sides: "A depth in mm at each side: `clear sides 750`.",
+  left: "A depth in mm on the piece's own left: `clear left 750`.",
+  right: "A depth in mm on the piece's own right: `clear right 750`.",
+  corners: "Where `front` meets each side written. It takes no depth of its own.",
+} as const;
+
+/** The words that may follow a furniture's `clear`, less those the statement has. A word that parses stands in for
+ *  the unfinished one, so a binding `clear` or a room's `clear` opens no slot. */
+function clearItems(
+  source: string,
+  tokens: Token[],
+  anchor: number,
+  offset: number,
+  registry: Registry,
+): CompletionItem[] | undefined {
+  const kw = tokens[anchor];
+  const next = tokens[anchor + 1];
+  if (!kw || !isIdentTok(kw, "clear") || next?.type === "equals" || next?.type === "lparen") return;
+  if (/[\r\n]/.test(source.slice(kw.end, offset))) return;
+  const rest = source.slice(next?.type === "ident" && inTok(next, offset) ? next.end : offset);
+  const word = /^[ \t]*[\d(]/.test(rest) ? "front" : "corners";
+  const { plan } = parseForEditor(`${source.slice(0, kw.end)} ${word} ${rest}`, registry);
+  const stmt = plan && nodeAt(plan, kw.start).stmt;
+  const c = stmt?.kind === "furniture" ? stmt.clear : undefined;
+  const mine = (span: Span | undefined): boolean => span?.start === kw.start;
+  if (!c || !(mine(c.dupSpan) || mine(c.corners?.span) || mine(c.frontSpan))) return;
+  const has = (w: keyof typeof CLEAR_DOCS): boolean =>
+    w === "corners" ? c.corners !== undefined && !mine(c.corners.span) : c[w] !== undefined && !mine(c[`${w}Span`]);
+  return ([...CLEAR_ZONES, "corners"] as const)
+    .filter(
+      (w) =>
+        !has(w) && !(w === "sides" ? has("left") || has("right") : w !== "front" && w !== "corners" && has("sides")),
+    )
+    .map((label) => ({ label, kind: "enum", doc: CLEAR_DOCS[label] }));
 }
 
 /**
@@ -1202,6 +1241,7 @@ function bodyParams(tokens: Token[], anchor: number, offset: number, source: str
  * {@link referenceItems}).
  *
  * A zone header offers `fill` with a quoted colour after the id or label.
+ * A furniture's `clear` offers the zones it has not written yet.
  * A schedule subject offers its optional modifier alongside the next statement. In a `furniture` or `allow` slot it
  * returns the fixture vocabulary and nothing else (see {@link furniturePrefixes}), and in a
  * block `stair` its two pieces, or inside a piece the words of an expression, and no statement
@@ -1239,6 +1279,8 @@ export function completion(
   const scope = typeof place === "object" ? place : null;
   const isSchedule = (i: number) => isIdentTok(tokens[i], "schedule") && tokens[i - 1]?.type !== "equals";
   if (!text) {
+    const clear = clearItems(source, tokens, anchor, offset, registry);
+    if (clear) return clear;
     const fill = zoneFillItem(source, tokens, anchor, offset, registry, scope?.open);
     if (fill) return [fill];
     if (isSchedule(anchor)) return SCHEDULE_SUBJECTS.map((label) => ({ label, kind: "keyword" }));

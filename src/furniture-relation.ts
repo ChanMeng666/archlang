@@ -86,7 +86,7 @@ export function clearStrips(rect: BBox, turn: number | undefined, zone: "front" 
 /** Slack, in mm, for a reach that is `within` its distance but for rounding. */
 const WITHIN_EPS_MM = 1e-6;
 
-const familyOf = (word: string): string => FAMILY_OF.get(word) ?? word;
+export const familyOf = (word: string): string => FAMILY_OF.get(word) ?? word;
 
 /** Moving a piece back must also bring in any part beyond the foot. */
 function farEdge(s: Strip, self: RFurniture, piece: RFurniture): number {
@@ -100,6 +100,17 @@ function sideReach(s: Strip, self: RFurniture, piece: RFurniture): number {
   return Math.min(farEdge(s, self, piece), s.hi - s.lo);
 }
 
+/** A zone's `allow` by family. `null`: `steps` ran out. */
+export function allowOf(
+  written: readonly RClearAllow[] | undefined,
+  steps: Pick<StoreyAllowance, "take">,
+): ReadonlyMap<string, ClearEntry> | undefined | null {
+  const known = written && clearByFamily.get(written);
+  if (!written || known) return known;
+  // A copy of the IR may have lost its source information.
+  return steps.take(written.length) ? new Map(written.map((a) => [familyOf(a.kind), a])) : null;
+}
+
 /** Whether `allow`, by family, lets `piece` stand in the strip `s` of a zone of `self` (ADR 0029 §4). */
 function letsIn(allow: ReadonlyMap<string, RClearAllow>, s: Strip, self: RFurniture, piece: RFurniture): boolean {
   const a = allow.get(familyOf(piece.category));
@@ -107,7 +118,7 @@ function letsIn(allow: ReadonlyMap<string, RClearAllow>, s: Strip, self: RFurnit
 }
 
 /** Standoff of `p` from the strip's face along its normal. */
-const standoff = (s: Strip, p: Point): number => (s.u.x !== 0 ? (p.x - s.face) * s.u.x : (p.y - s.face) * s.u.y);
+export const standoff = (s: Strip, p: Point): number => (s.u.x !== 0 ? (p.x - s.face) * s.u.x : (p.y - s.face) * s.u.y);
 /** The strip as a plan rectangle. */
 export function stripRect(s: Strip): BBox {
   const a = s.face;
@@ -317,7 +328,7 @@ interface WallBox {
 
 /** The wall bodies of a list of segments, worked out once: every zone is measured against them all. */
 const WALL_BOXES = new WeakMap<readonly WallSegment[], WallBox[]>();
-function wallBoxes(segments: readonly WallSegment[]): WallBox[] {
+export function wallBoxes(segments: readonly WallSegment[]): WallBox[] {
   let boxes = WALL_BOXES.get(segments);
   if (boxes === undefined) {
     boxes = [];
@@ -336,12 +347,12 @@ function wallBoxes(segments: readonly WallSegment[]): WallBox[] {
 }
 
 /** What measuring one shape in full costs, in steps: a polygon clipped to the strip, a door's swing. */
-const POLYGON_STEPS = 4;
-const SWING_STEPS = 16;
+export const POLYGON_STEPS = 4;
+export const SWING_STEPS = 16;
 
 /** Slack, in mm, for a shape whose nearest point is not a corner of its box (an oblique wall, a door's swing):
  *  more than the tolerances and the rounding of {@link polygonStandoff} and {@link swingStandoff}. */
-const BOX_SLACK_MM = 1e-3;
+export const BOX_SLACK_MM = 1e-3;
 
 /** Only describe needs the nearest standoff of each piece let in. */
 interface LetIn {
@@ -484,13 +495,8 @@ export function measureClear(
   if (pairs && (pairs.stop || !pairs.take(Math.ceil((strips.length * obstacles) / RING_READS_PER_STEP)))) return null;
   const reads = strips.length * world.columns.length;
   const readable = reads === 0 || allowance.take(Math.ceil(reads / RING_READS_PER_STEP));
-  const written = world.furniture.length > 0 ? f._clear?.[`${zone}Allow`] : undefined;
-  let allow: ReadonlyMap<string, ClearEntry> | undefined = written && clearByFamily.get(written);
-  if (written && !allow) {
-    // A copy of the IR may have lost its source information.
-    if (!(pairs ?? allowance).take(written.length)) return null;
-    allow = new Map(written.map((a) => [familyOf(a.kind), a]));
-  }
+  const allow = allowOf(world.furniture.length > 0 ? f._clear?.[`${zone}Allow`] : undefined, pairs ?? allowance);
+  if (allow === null) return null;
   for (const s of strips) {
     const letIn = allow && { allows: (piece: RFurniture) => letsIn(allow, s, f, piece), passed };
     const strip = readStrip(s, world, f, pairs, letIn);
