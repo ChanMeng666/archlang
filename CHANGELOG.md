@@ -78,6 +78,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   they were.
 - When part of a drawing does not load, the playground's 3D tab no longer keeps showing the plan
   from before. It says what did not load, and draws again once a plan can be drawn.
+- When a room outline follows a shallow step in an axis-aligned exterior wall,
+  `dims auto` now measures to the outer face of the projecting run even when the
+  longer run crosses the middle of the plan. The room boundary at the step stays
+  on the dimension chain.
 
 ### Added
 
