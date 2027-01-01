@@ -55,6 +55,7 @@
  * nothing.
  */
 
+import { an } from "../../article.js";
 import type { Point } from "../../ast.js";
 import { onFootprint } from "../../analyze/storey-walk.js";
 import { oppositeSide, type Side } from "../../algebra/d4.js";
@@ -675,12 +676,23 @@ interface Band {
   line: number;
   a: number;
   b: number;
-  /** A machine can include its landings. Credit openings along its run, wherever the incline ends. */
+  /** A machine can include its landings. Credit openings wherever along its run the incline can meet the floor. */
   along?: [number, number];
 }
 
-/** With a known rise fraction the incline crosses a floor there, measured from the low end. */
-function headBand(run: RStair | REscalator, fraction?: number): Band {
+/**
+ * The horizontal run per mm of rise on the steepest escalator, 35° (1 / tan 35°). GB 16899-2011 and EN 115-1
+ * allow 30°, and 35° up to a 6 m rise at 0.5 m/s [S, search quotes of the GB text and of Techniques de l'ingénieur
+ * C3726]; California Title 8 § 3089 stops at 30° [S]. The steepest gives the shortest incline any of them allows.
+ */
+const ESCALATOR_RUN = 1 / Math.tan((35 * Math.PI) / 180);
+
+/**
+ * With the floor `at` mm up a known `rise`, an escalator meets it no nearer either end than the steepest incline
+ * does: the rest of the run may be landing, at either end. The low bound is read 1 mm early, as a stair's line is, so a
+ * floor that starts on it is no cover. A run with no room for a landing crosses at the floor's share of its length.
+ */
+function headBand(run: RStair | REscalator, at?: number, rise = 0): Band {
   const { flight, edge } = flightEnd(run, true);
   const r = rectOf(flight);
   const across = edge === "top" || edge === "bottom";
@@ -691,8 +703,13 @@ function headBand(run: RStair | REscalator, fraction?: number): Band {
   if (run.kind === "escalator") {
     const lo = across ? r.y : r.x;
     const length = across ? r.h : r.w;
-    if (fraction === undefined) band.along = [lo, lo + length];
-    else band.line = lo + length * (edge === "top" || edge === "left" ? 1 - fraction : fraction);
+    const back = edge === "top" || edge === "left";
+    if (at === undefined) band.along = [lo, lo + length];
+    else if (length > rise * ESCALATOR_RUN + 1) {
+      const from = Math.max(0, at * ESCALATOR_RUN - 1);
+      const to = length - (rise - at) * ESCALATOR_RUN;
+      band.along = back ? [lo + length - to, lo + length - from] : [lo + from, lo + to];
+    } else band.line = lo + length * (back ? 1 - at / rise : at / rise);
   }
   return band;
 }
@@ -916,10 +933,11 @@ function coveredEscalator(
   lower: REscalator,
   upper: RVertical,
   pay: (n: number) => boolean,
-  fraction?: number,
+  at?: number,
+  rise?: number,
 ): REscalator | false | undefined {
   if (upper.kind !== "escalator") return false;
-  const under = (run: REscalator) => (pay(ctx.voids.length) ? floorIn(headBand(run, fraction), ctx, pay) : undefined);
+  const under = (run: REscalator) => (pay(ctx.voids.length) ? floorIn(headBand(run, at, rise), ctx, pay) : undefined);
   const flight = escalatorTravel(lower, lower, upper) === "down" ? upper : lower;
   const covered = under(flight);
   if (!covered) return covered;
@@ -963,8 +981,8 @@ function passedUnderFloor(ctx: LintContext): Diagnostic[] {
       if (from >= level) break;
       if (to.skips.last < level) continue;
       if (run.kind === "escalator") {
-        const fraction = riseWritten && to.rise > 0 ? (ctx.ir.elevation - elevation) / to.rise : undefined;
-        const flight = coveredEscalator(ctx, run, to.run, pay, fraction);
+        const at = riseWritten && to.rise > 0 ? ctx.ir.elevation - elevation : undefined;
+        const flight = coveredEscalator(ctx, run, to.run, pay, at, to.rise);
         if (stopped) break;
         if (flight) out.push(escalatorOpening(ctx, run, flight, from, to.level));
         continue;
@@ -1006,7 +1024,7 @@ function passedUnderFloor(ctx: LintContext): Diagnostic[] {
  *
  * An escalator can include level landings (examples/showcase/ferry-terminal.arch). Without their
  * lengths the incline's end is unknown. Project openings and missing floor along the run. On a
- * storey it passes with a known elevation, read the incline at that share of the rise instead.
+ * storey it passes with a known elevation, do so only where the incline can meet the floor ({@link headBand}).
  *
  * A storey the climb passes, which draws no stop of it, is read the same way where the climb goes through its floor
  * ({@link crossing}; card RM9.608), and reported on that storey at the stair below. In a winder landing, or over the whole
@@ -1180,7 +1198,7 @@ export const stairTooSteep: LintRule = {
         ...ctx.at(v),
         message: isBlockStair(v)
           ? `${capitalise(stairName(v, ctx))} is too steep: its flights' ${mm(run)} mm run must climb the ${climb}, and ${atMost} ${need.risers} risers, ${need.goings} goings and ${landingWords(v, ctx.rules.stairMinGoingMm)}, each ${winding(v)}going at least ${going} mm, so ${m.required} mm of flights (${m.short} mm short).`
-          : `${capitalise(stairName(v, ctx))} is too steep: its ${mm(run)} mm run must climb the ${climb}, and ${atMost} ${need.risers} risers and ${need.goings} goings of at least ${going} mm, a ${m.required} mm run (${m.short} mm short).`,
+          : `${capitalise(stairName(v, ctx))} is too steep: its ${mm(run)} mm run must climb the ${climb}, and ${atMost} ${need.risers} risers and ${need.goings} goings of at least ${going} mm, ${an(`${m.required}`)} mm run (${m.short} mm short).`,
         hints: [
           ...skipped,
           isBlockStair(v)
@@ -1714,7 +1732,7 @@ function noRoom(v: RStair, { redrawn, leavesVoid, many, door, room }: Fitted): s
     return `Replan the flights of \`${v.id}\` so the landings stay clear and each landing door fits its wall and clears the roof and ceiling${room === "unread" ? UNREAD : ""}`;
   const need = isBlockStair(v)
     ? redrawn.map((r) => `${mm(r.run.to)} mm on flight ${r.flight}`).join(" and ")
-    : `a ${mm(redrawn[0]!.run.to)} mm run`;
+    : `${an(mm(redrawn[0]!.run.to))} mm run`;
   if (many > 1)
     return `Make room for all ${many} stairs the statement of \`${v.id}\` draws first: each needs ${need}, and longer at either end one of them would take a landing or the way past it, or meet a wall, a door's swing, the floor above or a roof`;
   return `Make room for \`${v.id}\` first: it needs ${need}, and longer at either end it would take a landing or the way past it, or meet a wall, a door's swing, the floor above or a roof. Move it, or what stands past one of its ends${leavesVoid ? ", or extend the `void` above over its new length" : ""}`;

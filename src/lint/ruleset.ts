@@ -140,7 +140,8 @@ export interface LintRuleset {
    */
   minMullionMm: number;
   /**
-   * The least length of a SECOND room a straddling connector's face must cover, net of the
+   * The least length of a SECOND room a straddling connector's face must cover, measured between
+   * the face probes (`JAMB_PROBE_INSET_MM`, 50 mm, inside each jamb) and net of the
    * body of any wall meeting the host there, before `W_CONNECTOR_AMBIGUOUS` reads it as
    * opening into that room. The threshold is `max(minStraddleCoverMm, host thickness ×
    * junctionNibThicknessRatio)`. Default 100.

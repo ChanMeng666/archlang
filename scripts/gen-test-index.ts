@@ -42,6 +42,7 @@ export const INDEX_PATHSPECS = [":(glob)src/**/*.ts", ":(glob)test/**/*.ts"] as 
 const ALIAS: Record<string, string> = {
   archlang: "src/index.ts",
   "archlang/share": "src/share.ts",
+  "archlang/text-cuts": "src/text-cuts.ts",
   "@chanmeng666/archlang": "src/index.ts",
   "@chanmeng666/archlang/link": "src/cli/link.ts",
   "@chanmeng666/archlang/share": "src/share.ts",

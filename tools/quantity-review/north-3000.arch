@@ -1,0 +1,12 @@
+plan "Yard house" {
+  units mm
+  level 1 "Ground" {
+    wall id=north exterior thickness 200 height 3000 { (0,0) (6000,0) }
+    wall id=east exterior thickness 200 height 3000 { (6000,0) (6000,4500) }
+    wall id=south exterior thickness 200 status existing { (6000,4500) (0,4500) }
+    wall id=west exterior thickness 200 { (0,4500) (0,0) }
+  }
+  level 2 "Upper" {
+    wall id=north exterior thickness 200 height 2700 { (0,0) (6000,0) }
+  }
+}

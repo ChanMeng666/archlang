@@ -46,8 +46,10 @@ import { CATALOG_CATEGORIES } from "../src/fixtures-catalog.js";
 import { DOOR_KINDS, WINDOW_KINDS } from "../src/grammar/tokens.js";
 import { expectedPage } from "./dxf-expectations.js";
 import { check as checkDoorChange, secondReader, send as sendDoorChange } from "./dxf-receiver/door-change.js";
+import { check as checkDoorMove, secondReader as moveReader, send as sendDoorMove } from "./dxf-receiver/door-move.js";
 import { crossCheck, partition } from "./dxf-receiver/example.js";
 import { checkPartition, jsonSheets, partitionCases } from "../test/helpers/partition-areas.js";
+import { BAD, badProblem, readersDiffer } from "../test/helpers/door-move-cases.js";
 import { noLine } from "../test/helpers/thickness-line.js";
 import { everyWord } from "../test/tables/sheet-text-plans.js";
 
@@ -442,6 +444,34 @@ function main(): number {
     return 1;
   }
   console.log("Door change handoff agrees across readers:", doorChange.readers.join(", "));
+  const moving = mkdtempSync(join(tmpdir(), "archlang-door-move-"));
+  let doorMove: ReturnType<typeof checkDoorMove>;
+  try {
+    sendDoorMove(moving);
+    doorMove = checkDoorMove(moving, moveReader(python));
+  } finally {
+    rmSync(moving, { recursive: true, force: true });
+  }
+  if (doorMove.verdict !== "moved together" || doorMove.readers.length !== 2) {
+    console.error("FAIL check:dxf: moved door handoff", JSON.stringify(doorMove));
+    return 1;
+  }
+  console.log("Moved door handoff agrees across readers:", doorMove.readers.join(", "));
+  // The test shards have no ezdxf, so the comparison of the two readers and the bad files run here in CI.
+  const { compared, differ } = readersDiffer(python);
+  if (compared < 40 || differ.length > 0) {
+    console.error(`FAIL check:dxf: of ${compared} moved-door drawings the readers differ on`, differ);
+    return 1;
+  }
+  const passed = Object.entries(BAD).flatMap(([name, bad]) => {
+    const problem = badProblem(bad, name === "a file cut short" ? undefined : moveReader(python));
+    return problem === null ? [] : [`${name}: ${problem}`];
+  });
+  if (passed.length > 0) {
+    console.error("FAIL check:dxf: bad moved-door files not refused as they should be", passed);
+    return 1;
+  }
+  console.log(`Moved door: ${compared} drawings read alike, ${Object.keys(BAD).length} bad files refused`);
   const dir = mkdtempSync(join(tmpdir(), "archlang-dxf-"));
   try {
     const rows: Row[] = [];

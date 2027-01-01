@@ -6,6 +6,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import * as core from "archlang";
 import { checkDormerPreflight } from "../../test/helpers/dormer-preflight.js";
 import { roofDormerLawRows } from "../../test/helpers/roof-dormer-law.js";
+import { DORMER_CASES, dormerAtWing, dormerCase } from "../../test/tables/dormer-at-wing-plans.js";
 import { parseUnmemoised } from "../../src/parser.js";
 import { fileURLToPath } from "node:url";
 import { describe as suite, expect, it, vi } from "vitest";
@@ -23,7 +24,7 @@ import {
   writesKeep,
 } from "../src/keep-measures-page.js";
 import { siteKeepsNow, soon } from "../src/site-keeps.js";
-import { loadOpenings, jambText, measureOpening } from "../src/opening-reader.js";
+import { loadOpenings, jambText, measureOpening, near } from "../src/opening-reader.js";
 import { needsOpenings, openingsReady } from "../src/openings-page.js";
 import { openingUrlFor, siteKeepsUrlFor, writesSiteKeep } from "../src/site-keeps-page.js";
 
@@ -336,6 +337,17 @@ suite("selecting the opening reader before compilation", () => {
   it("calls the playground stand-in before and after installing the real reader", async () => {
     const args: Parameters<typeof jambText> = [{ hook: 0, direction: 1, word: "start", face: false }, 900, 600];
     expect(() => jambText(...args)).toThrow(OPENING_FAILED);
+    // A suggestion is no part of a drawing: absent, the error is the same without it (RM9.793).
+    const named = [{ id: "shaft" }];
+    const hint = () => near()?.hint("shfat", named, (x) => [x.id]);
+    expect(hint()).toBeUndefined();
+    const stub = vi.spyOn(KEEP_MEASURES, "near").mockImplementation(near);
+    const typo = 'plan "P" { room id=hall at (0,0) size 4000x3000 furniture chair at (9,9) size 500x500 in hal }';
+    const asked = vi.fn<typeof openingsReady>(() => undefined);
+    const client = createCompileClient(undefined, { openingsReady: asked });
+    const plain = await client.run(req(1, typo));
+    expect(plain?.diagnostics.map((d) => [d.code, d.hints])).toEqual([["E_FURN_ROOM", undefined]]);
+    expect(asked.mock.calls.map((call) => call[2])).toEqual([false]);
     // Vitest uses the source core. Supply the same forwarding function as the production build.
     const reader = vi.spyOn(KEEP_MEASURES, "measureOpening").mockImplementation(measureOpening);
     try {
@@ -362,12 +374,35 @@ suite("selecting the opening reader before compilation", () => {
       cold.mockRestore();
     }
     expect(jambText(...args)).toBe("600 from start to jamb");
+    expect(hint()).toBe("did you mean `shaft`?");
+    // The editor asks for the reader whatever the plan says, and has the library's own answer.
+    const edit = createCompileClient(undefined, { openingsReady });
+    // Another text: the page keeps the answer it gave the first one.
+    const again = typo.replace('"P"', '"Q"');
+    const job = { ...req(4, again), lintProfile: "", lintUrl: new URL("lint-core.ts", SRC).href };
+    const told = await edit.run(job);
+    expect(job.openingUrl).toBe(await openingUrlFor());
+    stub.mockRestore();
+    expect(told?.diagnostics[0]?.hints).toEqual(["did you mean `hall`?"]);
+    expect(JSON.stringify(told?.diagnostics)).toBe(JSON.stringify(core.compile(again).diagnostics));
   });
 
-  checkDormerPreflight();
+  const dormersRead = checkDormerPreflight();
 
-  it("exercises the dormer law corpus and damaged clauses with the real parser", () => {
-    for (const { src } of roofDormerLawRows(fileURLToPath(new URL("../../", import.meta.url)))) parseUnmemoised(src);
+  it("reads a dormer in every dormer plan, and none in the law's plans, which write none", () => {
+    const root = new URL("../../", import.meta.url);
+    const attic = readFileSync(new URL("packages/archlang-3d/test/fixtures/roofs/dormer-attic.arch", root), "utf8");
+    for (const src of [dormerAtWing(), ...Object.values(DORMER_CASES).map(dormerCase), attic]) {
+      expect(parseUnmemoised(src).diagnostics, src).toEqual([]);
+      expect(dormersRead.has(src), src).toBe(true);
+    }
+    for (const { name, src } of roofDormerLawRows(fileURLToPath(root))) {
+      parseUnmemoised(src);
+      expect(dormersRead.has(src), name).toBe(false);
+    }
+  });
+
+  it("exercises damaged dormer clauses with the real parser", () => {
     for (const value of ["h1eaves", "1720", "1720.5", '68"']) {
       for (const clause of ["dormer", "dormer left", "dormer up ;", "dormer up 2000 6000 eaves 2800 pitch"]) {
         const text = `plan "P" { roof overhang 500 ridge x pitch 40 eaves ${value} ${clause} }`;

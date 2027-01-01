@@ -5,11 +5,12 @@
  * Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`): the embed page,
  * which shows a drawing and no keep's verdict, loads this with a source that writes one (card RM9.627).
  */
+import { an } from "./article.js";
 import type { KeepNode, KeepRef, Point } from "./ast.js";
 import type { diag as makeDiagnostic } from "./diag.js";
 import type { Diagnostic, RelatedSpan, Span } from "./diagnostics.js";
 import { type Frame, tp } from "./frame.js";
-import { chargeSteps, closest, stepSite } from "./expr.js";
+import { chargeSteps, closest, stepSite, tryChargeAdvice } from "./expr.js";
 import { segmentsOfWall, type WallSegment } from "./geometry.js";
 import type { RColumn, RRoom, RVoid, ResolvedElement, ResolvedPlan, RWall } from "./ir.js";
 import { capFirst, makeNaming, type Naming, type NameableRoom, nameableOf } from "./naming.js";
@@ -40,7 +41,7 @@ import {
   type StackedStorey,
   type KeepAt,
 } from "./keep.js";
-import { measureOpening } from "./opening-measure.js";
+import { measureOpening, near } from "./opening-measure.js";
 import { clearSpan, wallScan } from "./keep-clear.js";
 
 /**
@@ -472,8 +473,8 @@ function readLine(ix: StoreyIndex, ctx: KeepStoreyCtx, ref: KeepRef, text: strin
     if (el.kind !== "room") {
       return {
         code: "E_KEEP_MEASURE",
-        message: `A ${el.kind} has no ${datumWordName(word, ref.word)} to measure: only a rectangular room exposes datums`,
-        hint: `\`${written}\` in \`${text}\` names a ${el.kind}`,
+        message: `${an(el.kind, "A")} has no ${datumWordName(word, ref.word)} to measure: only a rectangular room exposes datums`,
+        hint: `\`${written}\` in \`${text}\` names ${an(el.kind)}`,
       };
     }
     const r = el as RRoom;
@@ -522,7 +523,7 @@ function readLine(ix: StoreyIndex, ctx: KeepStoreyCtx, ref: KeepRef, text: strin
       message:
         el.kind === "room"
           ? "A room is not a line: name one of its edges or centre lines"
-          : `A ${el.kind} is not a line a keep can align`,
+          : `${an(el.kind, "A")} is not a line a keep can align`,
       hint: `\`${written}\` in \`${text}\`${el.kind === "room" ? `: write \`${ref.id}.left\`, \`${ref.id}.cx\`, …` : ""}`,
     };
   }
@@ -640,7 +641,7 @@ function readExtent(
     if (measure === "depth") {
       return {
         code: "E_KEEP_MEASURE",
-        message: `A ${el.kind} has no depth to compare: \`keep equal\` reads an opening's width`,
+        message: `${an(el.kind, "A")} has no depth to compare: \`keep equal\` reads an opening's width`,
         hint: `\`${written}\` in \`${text}\`; write \`keep equal width …\``,
       };
     }
@@ -653,7 +654,7 @@ function readExtent(
   }
   return {
     code: "E_KEEP_MEASURE",
-    message: `A ${el.kind} has no ${measure} \`keep equal\` compares: name rooms or openings`,
+    message: `${an(el.kind, "A")} has no ${measure} \`keep equal\` compares: name rooms or openings`,
     hint: `\`${written}\` in \`${text}\``,
   };
 }
@@ -953,7 +954,7 @@ function measureOffset(
       return {
         code: "E_KEEP_MEASURE",
         message: "An offset is measured from a datum (a room edge or centre line, an axis or a straight wall)",
-        hint: `\`${keepRefText(node.from)}\` in \`${text}\` names a ${el.kind}`,
+        hint: `\`${keepRefText(node.from)}\` in \`${text}\` names ${an(el.kind)}`,
       };
     }
   }
@@ -1025,7 +1026,7 @@ function measureMinClear(
   if (el.kind !== "room") {
     return {
       code: "E_KEEP_MEASURE",
-      message: `A ${el.kind} has no clear span: a clear span is measured in a room`,
+      message: `${an(el.kind, "A")} has no clear span: a clear span is measured in a room`,
       hint: `\`${ref.id}\` in \`${text}\``,
     };
   }
@@ -1174,6 +1175,19 @@ export function evaluateStacked(
         break;
       }
       const el = indexFor(s).get(target.id);
+      // A name the keep could take instead is one every level it lists has. Finding the levels, then
+      // reading what stands on each, is paid as every other hint is, or the error goes without.
+      const didYouMean = (id: string, on: typeof s): string => {
+        if (!tryChargeAdvice(levels.length * storeys.length)) return "";
+        const every = levels.map((l) => storeys.find((x) => x.level === l));
+        if (!tryChargeAdvice(every.reduce((n, x) => n + (x?.ir.elements.length ?? 0), 0))) return "";
+        const has = every.map((x) => new Set(x?.ir.elements.map((e) => e.id).filter((k) => x.authored(k))));
+        if (!tryChargeAdvice(levels.length * on.ir.elements.length)) return "";
+        const hint = near()?.hint(id, on.ir.elements, (e) => [
+          STACKED_KINDS.has(e.kind) && has.every((ids) => ids.has(e.id)) && e.id,
+        ]);
+        return hint ? ` (${hint})` : "";
+      };
       // Dropped on this level for the error value (AF3): its own report is the one report.
       if (!el && droppedForErrorValue(s.ir).includes(target.id)) {
         failed = true;
@@ -1187,7 +1201,7 @@ export function evaluateStacked(
             : `This keep names something level ${fmt3(lv)} does not have`,
           s.authored(target.id)
             ? `\`${target.id}\` in \`${text}\` was written on level ${fmt3(lv)} and dropped there (its own error says why)`
-            : `\`${target.id}\` in \`${text}\` names no element on level ${fmt3(lv)}`,
+            : `\`${target.id}\` in \`${text}\` names no element on level ${fmt3(lv)}${didYouMean(target.id, s)}`,
         );
         failed = true;
         break;
@@ -1212,7 +1226,7 @@ export function evaluateStacked(
             ? `A ${(el as RRoom).circle ? "circle" : "polygon"} room has no rectangular footprint to stack`
             : el.kind === "void"
               ? "A polygon void has no rectangular footprint to stack"
-              : `A ${el.kind} has no rectangular footprint to stack: name a rectangular room, a stair, a lift, an escalator or a void`,
+              : `${an(el.kind, "A")} has no rectangular footprint to stack: name a rectangular room, a stair, a lift, an escalator or a void`,
           `\`${target.id}\` in \`${text}\` on level ${fmt3(lv)}`,
         );
         failed = true;
@@ -1283,5 +1297,6 @@ export function evaluateStacked(
 
 /** What the resolver is handed to measure keeps with (`resolveAllWith`, `src/ir.ts`). Every entry of the package hands it in. */
 // The playground loads the near-jamb calculation separately before resolving a measured opening.
-export const KEEP_MEASURES = { evaluateKeeps, evaluateStacked, measureOpening };
-export type KeepMeasures = typeof KEEP_MEASURES;
+export const KEEP_MEASURES = { evaluateKeeps, evaluateStacked, measureOpening, near };
+/** An embed that loads none of them answers a wrong name without a suggestion. */
+export type KeepMeasures = Omit<typeof KEEP_MEASURES, "near"> & { near?: typeof near };

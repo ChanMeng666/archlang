@@ -875,30 +875,34 @@ const REQUIRED_SAMPLES = new Set([
   "test/tools-extend-without-fork.test.ts",
   "test/tools-reusable-parts.test.ts",
 ]);
-// Local check:quick --only measurements (RM9.656), the slower of two runs rounded
-// up to a tenth. Extend-without-fork took 37.9 s
-// here against 7.3 s in the table, so use the local measurement as a floor.
-// Offline checks reuse these prices only when no other rule has selected the test.
-const SAMPLE_TIMES = {
-  "test/cli-new-template.test.ts": 8.3,
-  "test/cli-transform.test.ts": 12.6,
-  "test/stair-room-at-edge.test.ts": 41.6,
-  "test/tools-candidate-comparison.test.ts": 13.7,
-  "test/tools-dishwasher-door.test.ts": 36.5,
-  "test/tools-reusable-parts.test.ts": 13.5,
-  // Standalone check:quick --only times for missing offline checks (RM9.680).
-  "test/tools-bed-access.test.ts": 7.1,
-  "test/tools-stair-elevations.test.ts": 3.8,
+// Local check:quick --only measurements, the slower of two runs rounded up to a tenth (RM9.656, RM9.680,
+// RM9.817). A test the table does not list yet costs its `secs`. `table` is the recorded time a
+// measurement found too low: only while the table still says exactly that is `secs` used instead. A
+// refreshed time then replaces it, lower as well as higher, and the row can go.
+const MEASURED = {
+  "test/cli-new-template.test.ts": { secs: 8.3 },
+  "test/cli-transform.test.ts": { secs: 12.6 },
+  "test/stair-room-at-edge.test.ts": { secs: 41.6 },
+  "test/tools-candidate-comparison.test.ts": { secs: 13.7 },
+  "test/tools-dishwasher-door.test.ts": { secs: 36.5 },
+  "test/tools-extend-without-fork.test.ts": { secs: 37.9, table: 7.3 },
+  "test/tools-reusable-parts.test.ts": { secs: 13.5 },
+  "test/tools-bed-access.test.ts": { secs: 7.1 },
+  "test/tools-stair-elevations.test.ts": { secs: 3.8 },
+  "test/room-clear-byte-identity.test.ts": { secs: 11.2 },
+  "test/dataset-model-authoring.test.ts": { secs: 13.4, table: 10.9 },
 };
 
-function samplePrice(f, durations) {
-  const secs = durations[f] ?? SAMPLE_TIMES[f] ?? UNKNOWN_SECS;
-  return f === "test/tools-extend-without-fork.test.ts" ? Math.max(secs, 37.9) : secs;
+/** What a test is expected to cost here: its recorded seconds, or this machine's own measurement. */
+export function measuredPrice(f, durations) {
+  const recorded = durations[f];
+  const own = MEASURED[f];
+  return own && (recorded === undefined || recorded === own.table) ? own.secs : (recorded ?? UNKNOWN_SECS);
 }
 
 function pickSamples(samples, surface, durations, budget) {
   // Work in tenths so e.g. 1.1 + 2.2 fits exactly 3.3 recorded seconds.
-  const price = (f) => samplePrice(f, durations);
+  const price = (f) => measuredPrice(f, durations);
   let left = Math.round(budget * 10) - (surface ? Math.round(price(surface) * 10) : 0);
   const take = [];
   const rest = [];
@@ -1003,7 +1007,7 @@ function pickTools(checks, held, named, sampleLeft, durations) {
   const pending = [];
   for (const check of checks) {
     if (held.has(check.file)) run.push({ ...check, budget: "already selected" });
-    else if (check.why) pending.push({ ...check, secs: samplePrice(check.file, durations) });
+    else if (check.why) pending.push({ ...check, secs: measuredPrice(check.file, durations) });
   }
   let slots = NAMED_MAX_FILES - named.length;
   let left = NAMED_MAX_SECS * 10 - named.reduce((n, g) => n + Math.round(g.secs * 10), 0);
@@ -1586,15 +1590,13 @@ export const WALK_OR_DIMENSION = new Set([
   "src/error-catalog/drafting.ts",
 ]);
 
-// Measurements from the RM9.817 review. The table lacks room-clear and
-// prices model authoring at 10.9 s. Keep higher recorded prices on a refresh.
-// Reader text follows the ordinary price (UNKNOWN_SECS until recorded).
+// Priced by `measuredPrice`, cheapest first.
 const REGRESSION_READERS = [
-  { file: "test/room-clear-byte-identity.test.ts", floor: 11.2 },
-  { file: "test/dataset-model-authoring.test.ts", floor: 13.4 },
-  { file: "test/reader-text.test.ts", floor: 0 },
+  "test/room-clear-byte-identity.test.ts",
+  "test/dataset-model-authoring.test.ts",
+  "test/reader-text.test.ts",
 ];
-const REGRESSION_TESTS = ["test/equivariance-corpus.test.ts", ...REGRESSION_READERS.map((r) => r.file)];
+const REGRESSION_TESTS = ["test/equivariance-corpus.test.ts", ...REGRESSION_READERS];
 
 function integrationChecks(touched, related, files, gone, selected, durations, remaining) {
   const take = [];
@@ -1612,8 +1614,8 @@ function integrationChecks(touched, related, files, gone, selected, durations, r
   const reached = REGRESSION_TESTS.filter((file) => related.includes(file) && pending(file));
   const by = touched.find((f) => WALK_OR_DIMENSION.has(f));
   if (by) {
-    const readers = REGRESSION_READERS.filter((r) => reached.includes(r.file))
-      .map(({ file, floor }) => ({ file, cost: Math.round(Math.max(floor, durations[file] ?? UNKNOWN_SECS) * 10) }))
+    const readers = REGRESSION_READERS.filter((file) => reached.includes(file))
+      .map((file) => ({ file, cost: Math.round(measuredPrice(file, durations) * 10) }))
       .sort((a, b) => a.cost - b.cost);
     let left = Math.round(remaining * 10);
     for (const { file, cost } of readers) {

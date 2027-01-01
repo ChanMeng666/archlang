@@ -1,0 +1,164 @@
+# Why does this window move with the wall?
+
+Two traced plans put the same window 10 ft along a 20 ft wall. One note centres it on the
+wall. The other measures it from the west end. The drawings are identical until the room
+grows. This offline example reads the reason from each record and leaves it pending when the
+record gives none.
+
+A second example lists [the walls to check again when the plan did not change](#the-plan-is-the-same-what-about-the-walls).
+
+From the repository root with workspace dependencies installed, run
+
+```sh
+npm run build
+node tools/quantity-review/basis.mjs tools/quantity-review/centred.json tools/quantity-review/from-west.json 25ft
+```
+
+The third argument is the next room width. It must be wider than both records. The command prints JSON and writes no files. It
+exits 1 with a reason for a bad argument or a record it cannot read.
+
+## Work it out by hand
+
+The room is 20 × 15 ft (6096 × 4572 mm) on wall axes. Widen it to 25 ft (7620 mm) towards
+the east. The entrance stays 5 ft from the north end of the west wall.
+
+| Record | What it says about W1 | Editable plan | Centre at 20 ft | Centre at 25 ft |
+| --- | --- | --- | --- | --- |
+| [centred.json](centred.json) | Centred on the north wall | [centred.arch](centred.arch), `at center` | 3048 | 3810, moved 762 |
+| [from-west.json](from-west.json) | 9 ft and twelve 1 in from the west end | [from-west.arch](from-west.arch), `at 120in from start` | 3048 | 3048 |
+| [coordinates.json](coordinates.json) | Nothing | [coordinates.arch](coordinates.arch), `at (10ft,0)` | 3048 | Pending |
+
+All three plans draw the same SVG at 20 ft. Edit `let width` in any of them to try the next
+size. The third one will redraw with the window at 3048. That is where the coordinate is, not
+an answer about what the designer meant. A `# PENDING` comment above a pending opening says so
+in the plan itself.
+
+## What a record carries
+
+- The project, revision, storey, origin and axes. This example expects x east and y south from
+  the northwest corner of the wall axes.
+- Each view's page, scale and storey, with one length as written and as measured on paper.
+  The plan is 1:48, the detail 1:24 and the legend 1:12. The written and measured lengths must
+  give exactly that scale.
+- The legend's symbols. `CL` means centred on the wall and `DIM` a distance from a wall end.
+- Lengths as the host wrote them, in `ft`, `in` or `mm`.
+- For each note, the opening and storey, the page view, the wall and the symbol. A distance
+  also names its end, the point it starts from and every dimension in the chain. The free text
+  in `note` is printed but never interpreted.
+
+## When it stays pending
+
+The traced centre must agree with the note, but agreement alone proves nothing. Each record
+has a lookalike.
+
+| Looks like | But | Result |
+| --- | --- | --- |
+| Centred | 10 ft is dimensioned from the west end and also from the east end | Pending, the two notes disagree at the next width |
+| Measured from the west | The 10 ft starts on the wall's face, or at the other end | Pending |
+| Centred by coordinate | 10 ft is half of 20 ft and no note says so | Pending |
+
+It also stays pending if the legend and detail exchange scales or symbols, the detail is
+mirrored, or a note or opening with the same number comes from another storey. A legend
+from another storey explains nothing here either. If the plan
+view itself fails its scale, axes or storey check, there is no draft at all.
+
+`unresolved` lists what could not be recovered. For these records that is
+
+| Object | Property | Reason |
+| --- | --- | --- |
+| W1 in `coordinates.json` | What the position follows | Coordinates only |
+| W1 | Sill and head | Not in the record |
+| D1 | Swing and slide | Not in the record, so the draft shows the compiler's default |
+| Walls | Height | Not in the record |
+
+## Feet and inches
+
+ArchLang reads a length in feet or inches as whole millimetres. A length written in `mm` keeps
+its decimals, so `304.8mm` stays 304.8. `conversions` keeps the written length beside
+the exact value, the value used and the difference.
+
+| Written | Exact mm | Used mm | Residual |
+| --- | --- | --- | --- |
+| 8in wall | 203.2 | 203 | −0.2 |
+| 3ft door | 914.4 | 914 | −0.4 |
+| 1ft overhang | 304.8 | 305 | +0.2 |
+| 9ft and twelve 1in, added first as 120in | 3048 | 3048 | 0 |
+| The same chain rounded one piece at a time | 3048 | 3043 | −5 |
+
+A chain is added before it is rounded. A chain that mixes inches and millimetres is refused.
+
+## What it reuses
+
+`nativeCentre` works out the next centre from the record alone. The widened plan must agree
+within 1 mm, which covers two rounded lengths. The entrance is compared with the
+[host-side replay](../host-side/README.md) at zero tolerance.
+
+`solverControl` replays the [solver example](../solver-host/README.md). Its door is centred in
+the existing plan. The host file stores only a jamb offset. Both pass the native check at 4000
+along an 8000 partition. At 10000 they part at 5000 and 4000. If you only need to check today's
+positions, the native script is enough. If someone will change the plan next, ask for the note.
+
+Each record is limited to 8192 characters, eight openings, sixteen notes and 64 dimensions in a
+chain. It covers one rectangular room with four straight walls, windows and barn doors. It does
+not read PDFs, guess a constraint or write back to the host. The [tests](../../test/tools-quantity-review.test.ts)
+repeat the mapping on every side, with the wall drawn both ways, and inside turned and mirrored
+components.
+
+## The plan is the same. What about the walls?
+
+A floor plan is a horizontal cut, so it draws the same whatever the wall height. Raise one wall
+from 2700 to 3000 mm and `impact` lists no change. Its `coverage` says why: it does not read
+`wall.height` or `wall.status`. The figure measured from that wall still has to be checked again.
+
+```sh
+node tools/quantity-review/wall-changes.mjs tools/quantity-review/north-2700.arch tools/quantity-review/north-3000.arch
+```
+
+The command prints JSON and writes no files. Here `impactChanged` is 0 and the row for the ground
+floor's `north` has a height of 2700 before, 3000 after and a `deltaMm` of 300. It exits 0 when
+both drafts were read, whatever changed, and 1 when one was not.
+
+Each row pairs walls of one storey and sorts what it read about them.
+
+| List | Meaning |
+| --- | --- |
+| `value` | The height, remodel status, category, thickness, hatch, line or mark is different |
+| `basis` | The value is the same and is written another way, such as a wall's own `height 3000` against one from its storey |
+| `same` | The value and the way it is written are both the same |
+| `unknown` | One or both drafts do not say |
+
+A wall with no `height` of its own takes its storey's, then the plan's. When none is written the
+height is null, not 3000. `previewMm` shows the default that a 3D preview would stand the wall at.
+Going from a written 3000 to nothing is therefore listed under `basis`, and from 2700 to nothing
+under `unknown`. A wall with no `status` is `existing`, as the language defines it.
+
+### Which wall is it?
+
+| `match` | When | What to do |
+| --- | --- | --- |
+| `matched` | The same storey, component instance and typed id. A generated name such as `partition_2` also needs the same line, with no other wall on it | Read the lists |
+| `candidate` | One wall fits by its line or its generated name | Confirm it before reusing an earlier check |
+| `split`, `merged` | The pieces fill the other draft's wall, straight or curved | Confirm it, even if one piece kept the id |
+| `ambiguous` | Several walls fit equally well, or walls exchanged names | Decide by hand |
+| `only before`, `only after` | Nothing fits | Look for it, or treat it as added or removed |
+
+Two plans with different names give candidates only. The script cannot tell a wall that was
+deleted and drawn again under the same id from the original.
+
+`wallsUnchanged` is true only when both drafts were read on every storey, every wall is matched
+and nothing is left in `value`, `basis` or `unknown`. The one exception is a height missing from both
+drafts. It does not make the result false but stays listed under `unknown`.
+
+Openings are not read here. Add a window or widen an `open between` and `wallsUnchanged` stays true,
+although the net wall area changed. `impact` lists those edits, and `impactChanged` counts them.
+
+`gaps` names a draft that does not compile, a storey only one draft has or one that was not
+compared. `notRead` names what nobody compared: the storey's own `height`, `clear`
+and `slab`, and the wall's construction. A hatch is a drawing pattern, so a brick hatch does not
+say the wall is brick. `hatch` gives what is `drawn` and the word as `written`. An unknown word such
+as `cmu` draws the default hatch, so changing it to `timber` is listed under `basis`.
+
+Each draft is one file of up to 65,536 characters, 1000 walls and 4000 wall points, with no
+`import`. A name may have 128 characters. Past a limit the whole draft is unread. The
+[tests](../../test/tools-quantity-review-wall-changes.test.ts) also compare every pair with the
+drafts exchanged.

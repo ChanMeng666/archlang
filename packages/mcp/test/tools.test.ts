@@ -1978,6 +1978,18 @@ describe("impact tool (AF25)", () => {
     expect(out.source_hash).toBe(sha256(WIDE));
   }, 30000);
 
+  it("a lock reads the placement rule as the CLI does, at the same spot", async () => {
+    const door = (pos: string) =>
+      `plan "P" {\nroom id=a at (0,0) size 4000x4000\nroom id=b at (4000,0) size 4000x4000\nwalls from rooms exterior 200 partition 100\ndoor id=k between a and b ${pos} width 900\n}`;
+    const [was, now] = [door("at center"), door("at 2000 from start")];
+    const client = await connect();
+    const out = await call(client, "impact", { source: now, against: was, lock: ["k"] });
+    expect(asCli(out)).toEqual((await cliImpact(now, ["--lock", "k"], was)).out);
+    expect(out).toMatchObject({ ok: false, lock: { ok: false, violations: [{ id: "k", change: "changed" }] } });
+    const back = await call(client, "impact", { source: was, against: was, lock: ["k"] });
+    expect(back).toMatchObject({ ok: true, lock: { ok: true } });
+  }, 30000);
+
   it("`against` returns the CLI's report, and an unchanged plan is ok with empty lists", async () => {
     const client = await connect();
     const edited = TWO_ROOMS.replace('size 3000x4000 label "Bedroom"', 'size 3000x4500 label "Bedroom"');

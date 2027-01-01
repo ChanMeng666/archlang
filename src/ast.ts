@@ -469,7 +469,7 @@ export interface OpeningAttach {
 
 /**
  * Where a datum offset is measured from (ADR 0028 §5): an end of the run (`from start|end`,
- * in the direction of ADR 0028 §3), or a room edge (`from <room>.<edge>`, the dotted name as
+ * in the direction of ADR 0028 §3), a room edge or an opening jamb (the dotted name as
  * written, with its UTF-16 span).
  */
 export type AttachFrom = { word: "start" | "end" } | { datum: string; span: Span };
@@ -483,7 +483,12 @@ export type AttachFrom = { word: "start" | "end" } | { datum: string; span: Span
  */
 export type AttachPos =
   | { kind: "percent" | "mm" | "center"; value?: Expr }
-  | { kind: "from"; value: Expr; from: AttachFrom; jamb?: { face: boolean; gapSpan: Span; span: Span } }
+  | {
+      kind: "from";
+      value: Expr;
+      from: AttachFrom;
+      jamb?: { face: boolean; opening?: string; gapSpan: Span; span: Span };
+    }
   | { kind: "axis"; label: string; span: Span }
   | { kind: "corner"; edge: string; span: Span }
   | { kind: "default" };
@@ -765,6 +770,9 @@ export interface FurnitureClear {
   sidesAllow?: FurnitureAllow[];
   leftAllow?: FurnitureAllow[];
   rightAllow?: FurnitureAllow[];
+  /** `clear corners`: where `front` meets each written side. Its depths are theirs, so it is no {@link CLEAR_ZONES} word. */
+  corners?: { span: Span };
+  cornersAllow?: FurnitureAllow[];
   /** The span of a repeated `clear` zone, refused at resolve. */
   dupSpan?: Span;
 }
@@ -1691,6 +1699,7 @@ export const PLAN_SETTING_KEYWORDS = Object.freeze([
   "paper",
   "scale",
   "height",
+  "datum level",
   "north",
   "site",
   "dims",

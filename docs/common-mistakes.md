@@ -86,8 +86,39 @@ points in the same order, and have the same text and zero offset. With
 | Regenerating the whole file for a small edit | Rooms you had settled drift | Edit in place and check with `archlang impact --against old.arch --lock <ids>`; see [Change one room](edit-one-room.md). |
 | Locking an element that has no written id | `E_LOCK_UNNAMED` | Write `id=` on the element in both versions. |
 | `--set` with a name that is not a top-level `let` | `E_SET_OVERRIDE` | Name a top-level `let` the message lists, or compare two files with `--against`. |
-| Editing a file that changed since you read it | `E_STALE_SOURCE`, exit `4` | Re-read the file and redo the edit; pass `--expected-hash` (the `source_hash` of a `--json` run) to `fix`, `repair` and `finish` to get this guard. |
+| Editing a file that changed since you read it | `E_STALE_SOURCE`, exit `4` | Re-read the file and redo the edit; pass `--expected-hash` (the `source_hash` that `archlang fmt plan.arch --json` prints without writing the file; `validate`, `lint`, `describe` and `compile` print none) to `fix`, `repair` and `finish` to get this guard. |
 | Breaking a declared invariant | `W_KEEP_VIOLATED` with a signed residual in mm | The edit moved something a `keep` holds; undo it, or change the keep deliberately. |
+
+## It compiles, but it means something else
+
+Each line in the first column is accepted and drawn, but not as most people expect. The middle
+column starts with one of three answers:
+
+- **Warned**: `archlang validate plan.arch` tells you.
+- **Not warned yet**: the plan shows the slip, but no check looks for it today.
+- **Not checked**: the line is a fair thing to write, so ArchLang cannot know you meant something else.
+
+To see how your own plan was read, run `archlang describe plan.arch`. The
+[same tests](../test/docs-common-mistakes.test.ts) compile both versions of every row and compare what
+`describe` reports.
+
+| What you write | How ArchLang reads it | What to write instead |
+|---|---|---|
+| `scale 1:50` and no paper size | **Warned.** The drawing is not printed at 1:50. `W_SCALE_WITHOUT_PAPER` says so. | Name the paper as well: `paper A3`. |
+| `grid 100`, then a room with `size 4950x4000` | **Warned.** Sizes are rounded to the grid, so the room becomes 5000 wide. `W_GRID_SNAPPED` gives both sizes. | Use a grid your sizes fit, such as `grid 50`, or remove the grid. |
+| Furniture sized in metres: `sofa … size 1.8x0.9` | **Not warned yet.** Plain numbers are millimetres, so the sofa is under 2 mm long. | Write millimetres: `size 1800x900`. |
+| A `wc` and a `basin` in a room that says `uses living` | **Not warned yet.** The room is checked as a living room. The toilet does not make it a bathroom. | `uses wc`, or a bathroom if it has a shower or bathtub. |
+| Walls, a door and furniture, but no `room` | **Not warned yet.** The plan has no rooms and no floor area, so the checks on rooms have nothing to check. | Add the room inside the walls: `room id=r at (0,0) size 5000x4000`. |
+| A room with no `label` | **Not checked.** The drawing shows the area but no name. | Add the name: `label "Study"`. |
+| A room with `label "Bedroom"` and `uses office` | **Not checked.** Where the two disagree, `uses` decides most checks, so the window check for bedrooms skips this room. Some checks do read the label, and an intent file looks at it first and counts the room as a bedroom. | Make them agree: `uses bedroom`. |
+| Nothing at all for a desk the brief asks for | **Not checked.** `lint` reads the plan, not the brief, so it cannot miss the desk. | Add it: `furniture desk in r anchor top flush size 1400x700`. To have the brief checked too, write it as an [intent file](intent.md#fixture-counts) and run `archlang validate plan.arch --intent brief.json`. |
+| `furniture bed … label "Guest bed"` | **Not checked.** Furniture that has its own symbol is drawn without its label. The words stay in `describe`. | Put the words on the room: `label "Guest bedroom"`. |
+| `sofa against r.top offset 1000 size 1600x900` to leave 1000 mm beside the sofa | **Not checked.** The offset runs from the room's corner to the middle of the sofa. Only 100 mm is left beside it. | The wall is 200 mm thick. Add half the sofa (800) and half the wall (100): `offset 1900`. |
+| `door between a and b at 1000 from start width 900` to start the door at 1000 mm | **Not checked.** The middle of the door is at 1000, so the door starts at 550. | Add `to jamb`, which measures to the near side of the door: `at 1000 from start to jamb`. |
+| `swing out` on a bottom wall drawn from left to right | **Not checked.** In and out follow the direction the wall was drawn, not the building. This door opens into the room. | `swing outward` opens away from the building, whichever way the wall was drawn. |
+| `for i in 1..3` to get three windows | **Not checked.** The last number is left out, so you get two: 1 and 2. | End one higher: `for i in 1..4`. |
+| A new window above a `window` that has no id | **Not checked.** Things without an id are numbered from the top of the file. The old `window_1` is now `window_2`, and anything that used the old name points at the new window. | Name what you refer to: `window id=w_main`. |
+| `12ft + 12ft` for a length you measured as 24 ft | **Not checked.** Each length is rounded to a whole millimetre before adding: 3658 + 3658 = 7316, but 24 ft is 7315. | Write the whole length once: `24ft`. |
 
 ## Exit codes
 

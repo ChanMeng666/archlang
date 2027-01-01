@@ -24,7 +24,7 @@ import type { ParamDoc, Registry } from "./registry.js";
 import { BUILTIN_REGISTRY } from "./element-docs.js";
 import { pluginDefOf } from "./registry.js";
 import { lex, type Token } from "./lexer.js";
-import { parse } from "./parser.js";
+import { parse, parseUnmemoised } from "./parser.js";
 import { exprChildren } from "./cursor.js";
 import { statementReads } from "./cursor-reads.js";
 import { eachStatement, nodeAt, statementBodies, statementExprs } from "./cursor-walk.js";
@@ -51,7 +51,7 @@ import { defaultFootprint, fixtureSpec } from "./fixtures-catalog.js";
 // on a large plan (library.arch, museum.arch).
 import { rerollInRange, type RerollOptions } from "./reroll.js";
 import { ATTRIBUTE_KEYWORDS, SCHEDULE_MODIFIERS, STATEMENT_STARTS, TITLE_FIELDS } from "./grammar/tokens.js";
-import { eachIdName, idDefinition, renameId, type RenameOutcome } from "./lsp-ids.js";
+import { eachIdName, idDefinition, jambNames, renameId, type RenameOutcome } from "./lsp-ids.js";
 
 // ---- keyword catalog (one place; T5.4 will source this from grammar/tokens) ----
 
@@ -443,7 +443,7 @@ function furniturePrefixes(tokens: Token[], getPlan: () => PlanNode | undefined)
 }
 
 const JAMB_HELP =
-  "Measure from the named mark to the near jamb. The hinge can be at either end. With `face`, start at the wall face towards the opening.";
+  "Measure from the named mark to the near jamb. The hinge can be at either end. With `face`, start at the wall face towards the opening. With an opening id, measure outwards from its .start or .end in the target run.";
 
 function openingLead(s: Statement | null | undefined) {
   if (s?.kind === "door" || s?.kind === "opening" || s?.kind === "window")
@@ -453,6 +453,7 @@ function openingLead(s: Statement | null | undefined) {
 /** Probe the proposed phrase in the actual opening slot. This keeps a length
  * expression, a datum, and an unrelated use of `from` distinct. */
 function jambItem(
+  items: CompletionItem[],
   source: string,
   tokens: Token[],
   i: number,
@@ -468,7 +469,7 @@ function jambItem(
   const after = next?.type === "ident" && inTok(next, offset) ? tokens[i + 2] : next;
   if (isIdentTok(after, "to") || isIdentTok(after, "jamb") || isIdentTok(after, "face")) return;
   const label = origin ? "face" : to ? "jamb" : "to jamb";
-  const extra = origin ? "face start to jamb" : label;
+  const extra = origin ? "probe.start to jamb" : label;
   const end = tokens[i]!.end;
   const probe =
     source.slice(0, end) +
@@ -477,10 +478,18 @@ function jambItem(
     (isIdentTok(after, "width") ? "" : " width 800") +
     " " +
     source.slice(after?.start ?? source.length);
-  const { plan } = parseForEditor(probe, registry);
+  const { plan } = parseUnmemoised(probe, registry);
   const at = tokens[from]!.start;
   const pos = plan && openingLead(nodeAt(plan, at).stmt)?.pos;
-  if (pos?.kind === "from" && pos.jamb?.span.start === at) return { label, kind: "keyword", doc: JAMB_HELP };
+  if (!plan || pos?.kind !== "from" || pos.jamb?.span.start !== at) return;
+  if (origin) {
+    for (const id of jambNames(plan, pos, registry))
+      for (const end of ["start", "end"]) {
+        const name = `${id}.${end}`;
+        items.push({ label: name, kind: "variable", insertText: name + " to jamb" });
+      }
+  }
+  return { label, kind: "keyword", doc: JAMB_HELP };
 }
 
 /** Last completed token before the word being typed, for contextual completions. */
@@ -571,7 +580,7 @@ function allowItems(
   const { plan } = parseForEditor(probe, registry);
   const stmt = plan && nodeAt(plan, kw.start).stmt;
   if (stmt?.kind !== "furniture" || !stmt.clear) return;
-  for (const zone of CLEAR_ZONES) {
+  for (const zone of [...CLEAR_ZONES, "corners"] as const) {
     const list = stmt.clear[`${zone}Allow`];
     if (!list?.some((a) => a.span.start === kw.start)) continue;
     const used = new Set<string>();
@@ -581,6 +590,45 @@ function allowItems(
     }
     return { items: fixtureCategoryItems(used, beforeWithin), beforeWithin };
   }
+}
+
+/** What each word after a furniture `clear` asks to keep free. */
+const CLEAR_DOCS = {
+  front: "A depth in mm in front: `clear front 750`.",
+  sides: "A depth in mm at each side: `clear sides 750`.",
+  left: "A depth in mm on the piece's own left: `clear left 750`.",
+  right: "A depth in mm on the piece's own right: `clear right 750`.",
+  corners: "Where `front` meets each side written. It takes no depth of its own.",
+} as const;
+
+/** The words that may follow a furniture's `clear`, less those the statement has. A word that parses stands in for
+ *  the unfinished one, so a binding `clear` or a room's `clear` opens no slot. */
+function clearItems(
+  source: string,
+  tokens: Token[],
+  anchor: number,
+  offset: number,
+  registry: Registry,
+): CompletionItem[] | undefined {
+  const kw = tokens[anchor];
+  const next = tokens[anchor + 1];
+  if (!kw || !isIdentTok(kw, "clear") || next?.type === "equals" || next?.type === "lparen") return;
+  if (/[\r\n]/.test(source.slice(kw.end, offset))) return;
+  const rest = source.slice(next?.type === "ident" && inTok(next, offset) ? next.end : offset);
+  const word = /^[ \t]*[\d(]/.test(rest) ? "front" : "corners";
+  const { plan } = parseForEditor(`${source.slice(0, kw.end)} ${word} ${rest}`, registry);
+  const stmt = plan && nodeAt(plan, kw.start).stmt;
+  const c = stmt?.kind === "furniture" ? stmt.clear : undefined;
+  const mine = (span: Span | undefined): boolean => span?.start === kw.start;
+  if (!c || !(mine(c.dupSpan) || mine(c.corners?.span) || mine(c.frontSpan))) return;
+  const has = (w: keyof typeof CLEAR_DOCS): boolean =>
+    w === "corners" ? c.corners !== undefined && !mine(c.corners.span) : c[w] !== undefined && !mine(c[`${w}Span`]);
+  return ([...CLEAR_ZONES, "corners"] as const)
+    .filter(
+      (w) =>
+        !has(w) && !(w === "sides" ? has("left") || has("right") : w !== "front" && w !== "corners" && has("sides")),
+    )
+    .map((label) => ({ label, kind: "enum", doc: CLEAR_DOCS[label] }));
 }
 
 /**
@@ -1074,6 +1122,7 @@ function textAt(tokens: Token[], offset: number): "text" | "expr" | null {
  * {@link referenceItems}).
  *
  * A zone header offers `fill` with a quoted colour after the id or label.
+ * A furniture's `clear` offers the zones it has not written yet.
  * A schedule subject offers its optional modifier alongside the next statement. In a `furniture` or `allow` slot it
  * returns the fixture vocabulary and nothing else (see {@link furniturePrefixes}), and in a
  * block `stair` its two pieces, or inside a piece the words of an expression, and no statement
@@ -1111,6 +1160,8 @@ export function completion(
   const scope = typeof place === "object" ? place : null;
   const isSchedule = (i: number) => isIdentTok(tokens[i], "schedule") && tokens[i - 1]?.type !== "equals";
   if (!text) {
+    const clear = clearItems(source, tokens, anchor, offset, registry);
+    if (clear) return clear;
     const fill = zoneFillItem(source, tokens, anchor, offset, registry, scope?.open);
     if (fill) return [fill];
     if (isSchedule(anchor)) return SCHEDULE_SUBJECTS.map((label) => ({ label, kind: "keyword" }));
@@ -1139,7 +1190,7 @@ export function completion(
       doc: "Put a point inside a room enclosed by horizontal and vertical walls.",
     });
   }
-  const jamb = !text && jambItem(source, tokens, anchor, offset, registry);
+  const jamb = !text && jambItem(items, source, tokens, anchor, offset, registry);
   if (jamb) items.push(jamb);
   const dims = (i: number) => isIdentTok(tokens[i], "dims") && tokens[i - 1]?.type !== "equals";
   if (!text && dims(anchor)) items.push({ label: "auto", kind: "keyword" });

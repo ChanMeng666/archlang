@@ -1,5 +1,6 @@
 /** `wall <category> thickness N { (x,y)… [close] }` — poché fill + crisp faces. */
 
+import { an } from "../article.js";
 import type { ArcDirWord, ExprPoint, Point, WallArcNode, WallNode, WallRelationNode, WallsPairRoom } from "../ast.js";
 import { refusedArcs } from "../attach.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
@@ -138,7 +139,7 @@ export const wall: ElementDef = {
         ctx.diag({
           severity: "error",
           code: "E_RETAINING_SIDE",
-          message: `\`retaining\` cannot mark a \`${ctx.peek().value}\` wall: its points come from the rooms, so the drawn direction its side is read against is not written in the source`,
+          message: `\`retaining\` cannot mark ${an(`\`${ctx.peek().value}\``)} wall: its points come from the rooms, so the drawn direction its side is read against is not written in the source`,
           span: retaining.span,
         });
       }
@@ -532,7 +533,7 @@ export function arcRadiusAdvice(a: Point, b: Point, r: number, spec: WallArcNode
   return {
     problem:
       r > 0
-        ? `of radius ${fmt3(r)} spanning a ${fmt3(half * 2)} mm chord — no circle of that radius passes through both endpoints (the minimum is ${min})`
+        ? `of radius ${fmt3(r)} spanning ${an(fmt3(half * 2))} mm chord — no circle of that radius passes through both endpoints (the minimum is ${min})`
         : "with a non-positive radius",
     hint: `The radius must be at least half the chord: ${min}.`,
     min,

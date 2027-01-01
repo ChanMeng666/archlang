@@ -1,5 +1,6 @@
 /** Source readers agree on the origin of a near-jamb measurement. */
 import { expect, it } from "vitest";
+import { ERROR_CATALOG } from "../src/error-catalog.js";
 import { compile, describe, lint, planFromJson, planToJson, makeVirtualWorld } from "../src/index.js";
 import { completion, definition, hover, rename } from "../src/lsp.js";
 import { diffPlans } from "../src/diff.js";
@@ -95,11 +96,24 @@ it("keeps the dependencies of both equal faces, the gap, and the opening width",
   expect(d.message).toContain("100 and 150");
 });
 
-it("checks locks at the actual jambs and keeps an equivalent centre on the same host", () => {
+it("checks locks at the actual jambs and says that an equivalent centre is another rule (RM9.917)", () => {
   const src = plan(flat);
   const centre = src.replace("800 from face a.top to jamb", "1300 from start");
-  expect(diffPlans(src, centre)).toMatchObject({ ok: true, openings: [] });
-  expect(impact(src, centre, { lock: ["d"] }).lock).toMatchObject({ checked: true, ok: true });
+  const rule = {
+    relationBefore: "between a and b at 800 from face a.top to jamb",
+    relationAfter: "between a and b at 1300 from start",
+  };
+  expect(diffPlans(src, centre)).toMatchObject({
+    ok: true,
+    openings: [{ id: "d", change: "changed", placementChanged: true, ...rule }],
+  });
+  expect(impact(src, centre, { lock: ["d"] }).lock).toMatchObject({
+    checked: true,
+    ok: false,
+    violations: [
+      { id: "d", change: "changed", detail: `placement rule changed: ${rule.relationBefore} → ${rule.relationAfter}` },
+    ],
+  });
   const wider = src.replace("width 800", "width 1000");
   expect(impact(src, wider, { lock: ["d"] }).lock).toMatchObject({ checked: true, ok: false });
   expect(diffPlans(src, wider).openings).toContainEqual(expect.objectContaining({ id: "d", widthAfterMm: 1000 }));
@@ -208,4 +222,10 @@ it.each([
   const fixed = src.replace(lead, hint);
   expect(points(fixed)).toContainEqual([x, y, 1010]);
   expect(lint(fixed).map((d) => d.code)).not.toContain(code);
+});
+
+it("explains how to preserve a measured position with a face or grid refusal", () => {
+  const fix = ERROR_CATALOG.E_OPENING_DATUM!.fix;
+  expect(fix).toContain("face");
+  expect(fix).toMatch(/grid.*width.*centre/);
 });

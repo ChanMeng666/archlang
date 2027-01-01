@@ -14,9 +14,13 @@ import { measureJambs } from "./geometry/opening-jambs.js";
 import { alongHost, clearAt, keepOuts, panelOf } from "./host-spot.js";
 import type { OpeningRelation } from "./ir.js";
 import { MODEL_RANGE_MM, plainDigits, snapToGrid } from "./num-format.js";
-import { JUNCTION_EPS, standingJunctionSpans } from "./opening-junctions.js";
+import { collectJambNames, onRun, placedCut } from "./opening-anchor.js";
+import { noteIdUse } from "./id-spans.js";
+import { near as suggestions } from "./near-name.js";
+import { JUNCTION_EPS, sameSeg, standingJunctionSpans } from "./opening-junctions.js";
 import {
   hostedDatumDistance,
+  jambProbes,
   judgeLanding,
   meetingWalls,
   type OnRun,
@@ -25,6 +29,9 @@ import {
   standsAlone,
   wallPoints,
 } from "./opening-relation.js";
+
+// One lazy reader for the playground: what an error suggests loads with the measurement.
+export { near } from "./near-name.js";
 
 // The playground preloads one reader for measured jambs and dormer openings.
 export { readDormers, resolveDormers, transformDormer } from "./elements/roof-dormers.js";
@@ -39,6 +46,7 @@ export interface JambReading {
   run: Run;
   word: string;
   face: boolean;
+  opening?: string;
   gapSpan: Span;
   span: Span;
   faceWallIds: ReadonlySet<string>;
@@ -74,7 +82,7 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
   const label = what.length > 80 ? what.slice(0, 80) + "…" : what;
   const named = (d: Diagnostic) => (d.message.startsWith(what) ? d : { ...d, message: `${label} — ${d.message}` });
   const written = pos.jamb!;
-  const { gapSpan, span, face } = written;
+  const { gapSpan, span, face, opening } = written;
   const word = "word" in pos.from ? pos.from.word : pos.from.datum;
   // Charge repeated strings before relationOf prints the clause, even in a loop.
   chargeSteps(4 * (span.end - gapSpan.start + 32));
@@ -85,8 +93,8 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
     gapSpan.end - gapSpan.start <= 80 &&
     ctx.sameFile?.(undefined) !== false &&
     ownStatement(ctx);
-  const error = (message: string, code = "E_OPENING_DATUM", where = span) => {
-    ctx.diag({ severity: "error", code, message, span: where });
+  const error = (message: string, code = "E_OPENING_DATUM", where = span, hints?: string[] | "") => {
+    ctx.diag({ severity: "error", code, message, span: where, ...(hints ? { hints } : {}) });
     return null;
   };
   function place(
@@ -115,6 +123,41 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
         "E_OPENING_DATUM",
         ctx.widthSpan,
       );
+    let anchor: ReturnType<typeof placedCut>;
+    if (opening) {
+      // The index points at the live entries. Read the placed cut first. A
+      // miss also pays for the declaration read, without another group scan.
+      chargeSteps(1);
+      const entry = ctx.jambs?.get(opening);
+      const cut = placedCut(entry);
+      const name = opening.length <= 80 ? `\`${opening}\`` : "…";
+      if ("datum" in pos.from) noteIdUse("jamb", opening, pos.from.span);
+      const probe = jambProbes.get(pos);
+      if (probe && ctx.jambs) collectJambNames(probe, ctx.jambs, run, bodies);
+      if (!cut) {
+        chargeSteps(1);
+        if (opening.includes(".")) return error(`Use an opening in this group and storey, not ${name}.`);
+        if (entry === undefined) {
+          const near = suggestions()?.hint(opening, ctx.jambs ?? [], ([id, e]) =>
+            // A door is placed before any window, so none of theirs could be written here.
+            e?.idAuthored && placedCut(e) && !(kind === "door" && e.node.kind === "window") ? [id] : [],
+          );
+          return error(`Unknown opening ${name} in this group and storey.`, "E_UNKNOWN_REF", span, near && [near]);
+        }
+        if (kind === "door" && entry?.node.kind === "window")
+          return error(
+            `Doors are placed before windows, so a door cannot measure from window ${name}. Measure the window from the door, or write the door's distance from start or end.`,
+          );
+        return error(
+          `Use a unique, explicitly named opening already placed in this group and storey. ${name} is unavailable.`,
+        );
+      }
+      anchor = cut;
+      const c = run.vertical ? cut.at.y : cut.at.x;
+      const half = cut.width / 2;
+      if (!onRun(cut, run)) return error(`Opening ${name} must lie wholly on this run.`);
+      mark = tick(c + direction * half);
+    }
     chargeSteps(4 * ctx.walls.length + bodies.length + 1);
     const walls = standingWalls(ctx.walls);
     const points = wallPoints(walls);
@@ -132,13 +175,21 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
       standing: segs.filter((s) => !voided.has(s.wallId)),
       meetings: (host) => standingJunctionSpans(host, segs, voided),
     });
+    const segment = anchor?.host;
+    if (segment && !(result.ok && sameSeg(segment, result.host))) {
+      chargeSteps(bodies.length);
+      if (result.ok || !bodies.some((s) => sameSeg(segment, s)))
+        return error("Both openings must be on the same straight wall segment.");
+    }
     const point = (c: number): Point => (run.vertical ? { x: run.c, y: c } : { x: c, y: run.c });
     const axis = run.vertical ? "y" : "x";
     const flush = kind === "opening";
     const origin = "word" in pos.from ? word : "room edge";
     const from = (face ? "face " : "") + word;
     const markText = word.length <= 80 ? from : "…";
-    const hook = "hook" in result ? result.hook : mark;
+    // A face combines snapped wall coordinates and half a thickness. Recover
+    // that sum before checking the centre, never round a written gap.
+    const hook = "hook" in result ? (face ? tick(result.hook) : result.hook) : mark;
     const end = direction === 1 ? run.r1 : run.r0;
     const roundTo = (n: number, round = Math.floor) => (grid ? tick(round(n / grid) * grid) : n);
     const reading = { hook, gap, direction, word, unit, ...written };
@@ -259,6 +310,10 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
             "E_ATTACH_POS_RANGE",
           );
         }
+        case "missing-support":
+          return reject("No wall continues from this mark along the run.");
+        case "ambiguous-support":
+          return reject("Several walls continue from this mark along the run. Name one wall.");
         case "missing-body":
         case "multiple-bodies":
           return error(
@@ -290,6 +345,9 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
       return reject(`${distance()}. ${why}`, "E_OPENING_NIB");
     }
     if (relation && !standsAlone(pos.value)) relation._atValue = `${plainDigits(gap)} from ${from} to jamb`;
+    // A move of this cut alone would move its dependants as well. Like
+    // _idAuthored, this stamp is on a resolved, explicitly named opening.
+    if (anchor) anchor._jambAnchor = true;
     const { host, faceWallIds, supportWallId } = result;
     return {
       at: point(centre),
@@ -310,6 +368,7 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
       const a = s.a[axis],
         b = s.b[axis];
       const run = { vertical, c: vertical ? s.a.x : s.a.y, r0: Math.min(a, b), r1: Math.max(a, b) };
+      if (opening) return place(run, segs, a, a < b === word.endsWith(".end") ? 1 : -1, raw);
       const origin = hostedDatumDistance(attach, segs, total, 0, ctx, what);
       if (origin === null) return null;
       const forward = a < b;

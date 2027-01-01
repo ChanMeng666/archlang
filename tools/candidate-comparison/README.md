@@ -53,6 +53,9 @@ once to continue. A duplicate spends another attempt but appears only once in
 `accepted`. A failed screen, generation or check leaves its stage and a short
 reason in the row and the pass continues. With no accepted point, such an
 unresolved row leaves a complete pass `unknown`.
+An opening error rules a point out only when it lies inside the door that the trial
+added. A door written without a position (`E_OPENING_DATUM`) tried none, so its row
+stays unresolved.
 `unresolved` lists each attempted id with an inconclusive check and no definite
 rejection on that attempt, even when another point passes and the run ends `exhausted`.
 
@@ -126,6 +129,8 @@ keep survives and independently measure the clear span with `validateIntent`.
 
 Vary entry depth from 1500 to 1800 and the split from 3000 to 3600 mm in steps of
 100. Centre the front door or place it 1500 mm from the start. At 3000 these coincide.
+A lock reports the new placement rule even there, so grant that rewrite first: compare a fixed-door
+edit with the original written `at 1500 from start`.
 Omit the original, leaving 4 × (1 + 6 × 2) − 1 = 51 edits.
 
 The inside faces take 150 + 50 mm off each entry dimension. Screen on

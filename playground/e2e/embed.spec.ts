@@ -359,6 +359,29 @@ test.describe("opening measurements", () => {
     expect(await page.locator(".cm-content .cm-line").allTextContents()).toEqual(TAPE.split("\n"));
   });
 
+  for (const open of [true, false])
+    test(`the 3D tab drops the plan from before when a dormer does not load, ${open ? "open during the edit" : "opened after it"} (RM9.898)`, async ({
+      page,
+    }) => {
+      await page.route(OPENINGS, (route) => route.abort());
+      await gotoEdit(page, await shareHash(SIMPLE_PLAN));
+      const [tab, canvas, message] = ["#tab-preview3d", ".p3d-canvas", ".p3d-message"].map((s) => page.locator(s));
+      await tab!.click();
+      await expect(canvas!).toBeVisible();
+      if (!open) await page.locator("#tab-preview").click();
+      await typeSource(page, GABLE);
+      await expect(page.locator("#statusText")).toContainText("Part of this drawing did not load");
+      if (!open) await tab!.click();
+      await expect(message!).toHaveText(
+        "No 3D preview: Part of this drawing did not load. Reload the page to try again.",
+      );
+      await expect(canvas!).toBeHidden();
+      // A plan that needs nothing more is drawn again.
+      await typeSource(page, SIMPLE_PLAN);
+      await expect(canvas!).toBeVisible();
+      await expect(message!).toBeHidden();
+    });
+
   test("the reader arriving after the wait redraws the current plan", async ({ page }) => {
     const release = await holdOpenings(page);
     await page.goto(`/${await shareHash(TAPE)}`);

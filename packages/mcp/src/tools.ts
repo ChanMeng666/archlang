@@ -58,6 +58,8 @@ import type { webcrypto } from "node:crypto";
 import { z } from "zod";
 import { canonicalJson } from "./canonical-json.js";
 import { jsonBytesOver } from "./json-bytes.js";
+// The compiler's own bounded quote, cut between whole letters. Bundled from its source: no package export names it.
+import { ECHO_NAME_MAX, echoName } from "../../../src/element-name.js";
 import libraryPayloads from "./playground-libs.json" with { type: "json" };
 import {
   compilePngSentence,
@@ -510,11 +512,6 @@ function oversizePlan(input: PlanInput, cap: number): { argument: string; diagno
   return undefined;
 }
 
-/** The longest refused name echoed back in an error: a stray paste stays a short message. */
-export const ECHO_NAME_MAX = 200;
-/** A caller's unknown name as an error quotes it, cut at {@link ECHO_NAME_MAX} characters. */
-const echoName = (name: string): string => (name.length > ECHO_NAME_MAX ? `${name.slice(0, ECHO_NAME_MAX)}…` : name);
-
 /** A comma-separated argument's names, trimmed and once each, as the CLI splits `--room` and `--select`. */
 const names = (v: string): string[] => [
   ...new Set(
@@ -525,6 +522,7 @@ const names = (v: string): string[] => [
   ),
 ];
 
+export { ECHO_NAME_MAX };
 /** How many of a plan's own names an error lists, so that it stays short. */
 const ECHO_LIST_MAX = 20;
 /** `a, b, c, … (+N more)`. */
@@ -1262,7 +1260,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         `Compile ArchLang \`.arch\` source (or a Plan-JSON object) to an SVG floor plan, or with \`format\` to ${compileFormats}. ` +
         "Use it for the drawing; for a plan's facts without one, use `describe`, and to gate a plan before it ships, `validate`, the check that returns no drawing. " +
         'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
-        'Format "json" returns the plan as an object, with `schema` naming its JSON Schema; passed back as `plan_json` it compiles to the same drawing, unless the plan uses what Plan JSON does not carry (sheet tables, styles, circular rooms, roofs, storeys, accessibility metadata). Returns the output plus diagnostics; a diagnostic usually carries a span with line/col, an E_/W_ code and often a fix, sometimes one the `fix` tool applies. Errors are data, never exceptions: read `diagnostics` and fix the source. For multiple storeys, SVG, TXT and JSON return the lowest in `output` and all in `pages[]` unless `level` selects one. A plan with nothing in it still compiles: `ok:true` with a `W_EMPTY_PLAN` warning. With `strict:true` that warning returns `ok:false`, `error_kind:"source"` and no output.' +
+        'Format "json" returns the plan as an object, with `schema` naming its JSON Schema; passed back as `plan_json` it compiles to the same drawing, except for what `dropped` in the reply lists: each clause Plan JSON does not carry, such as stairs, roofs, notes or styles. Returns the output plus diagnostics; a diagnostic usually carries a span with line/col, an E_/W_ code and often a fix, sometimes one the `fix` tool applies. Errors are data, never exceptions: read `diagnostics` and fix the source. For multiple storeys, SVG, TXT and JSON return the lowest in `output` and all in `pages[]` unless `level` selects one. A plan with nothing in it still compiles: `ok:true` with a `W_EMPTY_PLAN` warning. With `strict:true` that warning returns `ok:false`, `error_kind:"source"` and no output.' +
         (noPng ? "" : ` ${compilePngSentence()}`) +
         ' A failure this tool returns is `ok:false` with `error_kind`: "source" (the plan has error diagnostics, warnings with `strict:true`, or a placed component whose derived walls Plan JSON refuses, `E_JSON_DERIVED_IN_INSTANCE`), "arguments" (a call argument is wrong, such as a `level` the plan lacks), "environment" (this server cannot produce that format) or "internal" (a tool bug). The same call fails the same way: change the plan or the call first.',
       inputSchema: (noPng ? noPngInput : compileInput) as typeof compileInput,
@@ -2053,7 +2051,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "What an edit changes, before you keep it",
       annotations: { ...TOOL_ANNOTATIONS, title: "What an edit changes, before you keep it" },
       description:
-        "Preview changes to top-level `let`s, moved or resized elements and `why` (the chain to the edited value), what held despite changed dependencies, and diagnostics broken or healed. Each changed room gives `area_m2` { before, after, delta } (omit `before` for additions, `after` for removals) and `net_area_m2` if computable on each relevant side. `totals` gives floor area and net area if known. These are the lowest storey's; `other_storeys` has the others'. `coverage` lists storeys compared and skips (`not_read`). Give exactly one of `against` (the old plan, with `source` as the new plan) or `set` (`NAME=value` for one top-level `let` in `source`). `lock` checks written ids on the lowest storey only. `lock.ok` is false for changes to locked elements (`violations`) or ids it cannot check (`refused`). `lock.lowest_only` lists checked ids also on higher storeys, where a change leaves `lock.ok` true. Returns the CLI's `impact --json`: { ok, set?, lets, changed, held, contacts_truncated?, contacts_omitted?, unknown?, diagnostics: { broke, healed, unchanged_count, unchanged_errors? }, keeps?, lock?, totals?, roofs?, roof_windows?, roofs_omitted?, other_storeys?, coverage, summary }. " +
+        "Preview changes to top-level `let`s, moved or resized elements and `why` (the chain to the edited value), what held despite changed dependencies, and diagnostics broken or healed. Each changed room gives `area_m2` { before, after, delta } (omit `before` for additions, `after` for removals) and `net_area_m2` if computable on each relevant side. `totals` gives floor area and net area if known. These are the lowest storey's; `other_storeys` has the others'. `coverage` lists storeys compared and skips (`not_read`). Give exactly one of `against` (the old plan, with `source` as the new plan) or `set` (`NAME=value` for one top-level `let` in `source`). `lock` checks written ids on the lowest storey only. `lock.ok` is false for changes to locked elements (`violations`) or ids it cannot check (`refused`). `lock.lowest_only` lists checked ids also on higher storeys, where a change leaves `lock.ok` true. Returns the CLI's `impact --json`: { ok, set?, lets, changed, held, contacts_truncated?, contacts_omitted?, unknown?, diagnostics: { broke, healed, unchanged_count, unchanged_errors? }, keeps?, lock?, totals?, roofs?, roof_windows?, roofs_omitted?, other_storeys?, net_areas? (rooms not in `changed` whose net area changed with their walls), coverage, summary }. " +
         "Use it before keeping an edit, with `lock` on what must stay; `describe` gives one plan's facts, and `validate` gates the result. " +
         'Example: { "source": "plan \\"Room\\" {\\n  let W = 4000\\n  room id=r1 at (0,0) size W x 3000 label \\"Room\\"\\n}", "set": "W=4500", "lock": ["r1"] }. ' +
         '`ok` requires both plans to resolve and any lock to pass. Lock failure alone has no `error_kind`. No change gives empty lists. A side that does not parse is `ok:false` with `error_kind` "source", `argument` naming which of `source` and `against` it is, and its errors in `diagnostics`. A side that parses but does not resolve is `ok:false` with `error_kind` "source", the report (`diagnostics` then holds what the edit broke or healed), and `unresolved`: each such side as { argument, diagnostics } with its errors on the text of that argument. A `set` value that breaks a plan which resolves without it is `error_kind` "arguments", with `unresolved` [{ argument: "set", diagnostics }] whose errors carry no span (the edited text is not returned). With `set`, every `after` span (`lock.violations[].after`) indexes into that edited text, not `source`. No files are read, so a plan with `import` does not resolve (`E_IMPORT_NOT_FOUND`). Neither or both of `against` and `set`, a malformed `set`, a `set` name that is not one top-level `let` or a value that is not a number (`E_SET_OVERRIDE`), and an empty `lock` are `ok:false` with `error_kind` "arguments" and `error`. The same call returns the same result: change the plan or the call first.',
