@@ -1934,7 +1934,13 @@ function buildChanges(
     if (!inA || !inB) {
       const change = inB ? "added" : "removed";
       const piece = (inB ? B : A).bodies.get(id);
-      if (piece?.kind === "furniture" && uncertain?.has(piece))
+      if (piece?.kind === "furniture" && (inB ? B : A).calls?.get(piece) === "budget")
+        set(
+          change,
+          `${change} (cannot determine whether this piece moved because call comparison reached its bounded work limit)`,
+          change,
+        );
+      else if (piece?.kind === "furniture" && uncertain?.has(piece))
         set(change, `${change} (cannot determine whether this piece moved)`, change);
       else set(change, change);
       continue;

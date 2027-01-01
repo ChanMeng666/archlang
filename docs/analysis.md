@@ -2705,15 +2705,30 @@ partial list replacement or several coordinates edited together can stay undecid
   call and its argument expressions, including enclosing calls and scalar loop values.
   For example, given `wing(0)` and `wing(w)`, delete the first call and change `w` from 5000
   to 5200. The first bed is removed. The second moves 200 mm right and takes the first
-  bed's number. The row says `previously bed_2`. The separate `id_deltas` check can still
-  decline to translate that number. A single numeric argument corrected in a direct call
-  also keeps its piece when the rest of the plan body is unchanged and neither draft has
-  a duplicate of that call. Identical calls, a changed expression or a list
-  subscript can leave the identity uncertain. Equal pieces cancel. The report lists
-  remaining possible moves separately as `removed` and `added` with the note
-  `cannot determine whether this piece moved`. Use `place` with a different name for each
-  instance to keep them distinct. An id written inside a repeated bare call would repeat
-  too (`E_DUP_ID`).
+  bed's number. Only furniture from a call without an instance name gets a
+  `previously bed_2` note when its number changes. The separate `id_deltas` check
+  can still decline to translate that number.
+
+  In contrast, replace `seat(3000)` and `seat(5000)` with just `seat(5200)`.
+  Neither earlier call survives as written. The new seat could be either of the
+  old seats or a new one. In the bed example, `wing(w)` survives in both drafts,
+  even though the value of `w` changes. A single numeric correction among otherwise
+  matching calls in the same scope can also identify a piece if neither draft
+  duplicates that call.
+
+  For `wing(X[i]+D)`, changing only `D` keeps the same list and index. A changed
+  list can make the same index point to a different item, even through a `let`.
+  For `for x in XS { wing(x) }`, a single corrected entry in a list of distinct
+  numbers can be followed when all other entries stay in place. A `while` loop
+  does not identify which iteration made the piece. Different nonempty labels
+  rule out pairing two remaining pieces by their shared call alone.
+
+  Equal pieces cancel. The report lists remaining possible moves separately as
+  `removed` and `added` with the note `cannot determine whether this piece moved`.
+  If call comparison reaches its bounded work limit, the affected rows say so.
+  Furniture outside those calls still follows the ordinary rules. Use `place`
+  with a different name for each instance to keep them distinct. An id written
+  inside a repeated bare call would repeat too (`E_DUP_ID`).
 
   Outside bare calls, an unchanged statement gives expansion order only when it
   identifies one source location in each draft. To tell loops apart, the comparison tries their

@@ -181,3 +181,107 @@ it("keeps an isolated numeric argument correction but refuses a changed call wit
     uncertain("bed_2", "removed"),
   ]);
 });
+
+const shiftedIndex = (xs: number[], body: string) =>
+  plan("let X = [" + xs + "]\nfor i in 0.." + xs.length + " { " + body + " }");
+const indirect = (xs: number[]) => shiftedIndex(xs, "let x = X[i]\nwing(x)");
+const first = (xs: number[]) => plan("let X = [" + xs + "]\nlet a = X[0]\nwing(a)");
+const turn = (k: number) =>
+  plan("let K = " + k + "\nlet k = 0\nwhile k < 2 {\nif k == K { wing(k*3000) }\nk = k + 1\n}");
+const pairIn = (scope: string, x: number) => plan(scope + " { wing(0)\nwing(" + x + ") }");
+const inside = (x: number) => plan("suite()", 5000, wing + "\ncomponent suite() { wing(0)\nwing(" + x + ") }");
+const twoBeds = (x: number) =>
+  plan("wing(0)", 5000, wing.replace(" }", "\nfurniture bed at (x+" + x + ",0) size 1500x2000 }"));
+const offset = (d: number) => plan("let X = [0,5000]\nlet D = " + d + "\nfor i in 0..2 { wing(X[i]+D) }");
+const items = (x: number) => plan("let XS = [0," + x + "]\nfor x in XS { wing(x) }");
+const namedBed = (name: string, y: number) =>
+  plan("wing(0)", 5000, wing.replace("(x,0)", "(x," + y + ")").replace(" }", ' label "' + name + '" }'));
+
+const hidden = (xs: number[]) => plan("let X = [" + xs + "]\nlet a = X[0]\nlet b = a + 0\nwing(b)");
+const viaBody = (xs: number[]) =>
+  plan(
+    "let X = [" + xs + "]\nwing(0)",
+    5000,
+    wing.replace("furniture", "let a = X[0]\nfurniture").replace("(x,0)", "(x+a,0)"),
+  );
+const stableAlias = (d: number) =>
+  plan("let X = [0,5000]\nlet D = " + d + "\nfor i in 0..2 { let x = X[i]\nwing(x+D) }");
+
+const selected = (i: number) => plan("let X = [0,5000]\nlet i = " + i + "\nlet a = X[i]\nwing(a)");
+const forwarded = (xs: number[]) =>
+  plan("let X = [" + xs + "]\nlet a = X[0]\nrelay(a)", 5000, wing + "\ncomponent relay(t) { wing(t) }");
+const shadowed = (d: number) =>
+  plan("let X = [" + d + ",5000]\nlet a = X[0]\nlet D = " + d + "\nif true { let a = 5000\nwing(a+D) }");
+
+const selectedTurn = (k: number) => plan("let K = " + k + "\nfor k in 0..2 { if k == K { wing(k*3000) } }");
+const comparisons = [
+  { name: "another for iteration", a: selectedTurn(0), b: selectedTurn(1) },
+  { name: "changed selector", a: selected(0), b: selected(1) },
+  { name: "index forwarded through a parameter", a: forwarded([0, 5000]), b: forwarded([5200]) },
+  { name: "shadowed name", a: shadowed(0), b: shadowed(200), moved: [1] },
+  { name: "index via two bindings", a: hidden([0, 5000]), b: hidden([5200]) },
+  { name: "index in furniture binding", a: viaBody([0, 5000]), b: viaBody([5200]) },
+  { name: "stable index through alias", a: stableAlias(0), b: stableAlias(200), moved: [1, 2] },
+  { name: "index via loop local", a: indirect([0, 5000]), b: indirect([5200]), deleted: true },
+  { name: "index via plan binding", a: first([0, 5000]), b: first([5200]) },
+  { name: "another while iteration", a: turn(0), b: turn(1) },
+  { name: "remaining statement", a: twoBeds(5000), b: twoBeds(5200), moved: [2], held: 1 },
+  { name: "level", a: pairIn("level 1", 5000), b: pairIn("level 1", 5200), moved: [2], held: 1 },
+  { name: "zone", a: pairIn("zone west", 5000), b: pairIn("zone west", 5200), moved: [2], held: 1 },
+  { name: "component", a: inside(5000), b: inside(5200), moved: [2], held: 1 },
+  { name: "single call with another edit", a: plan("wing(5000)"), b: plan("wing(5200)", 9), moved: [1] },
+  { name: "stable indexed input", a: offset(0), b: offset(200), moved: [1, 2] },
+  { name: "one corrected list entry", a: items(5000), b: items(5200), moved: [2], held: 1 },
+  { name: "incompatible labels", a: namedBed("Guest", 0), b: namedBed("Master", 3000) },
+];
+
+for (const reverse of [false, true]) {
+  it.each(comparisons)("compares $name " + (reverse ? "backward" : "forward"), ({ a, b, moved, held, deleted }) => {
+    const expected = moved
+      ? moved.map((n) => row("bed_" + n, "moved", reverse ? left : right))
+      : [uncertain("bed_1", "added"), uncertain("bed_1", "removed")];
+    if (deleted) expected.push(uncertain("bed_2", reverse ? "added" : "removed"));
+    check(reverse ? b : a, reverse ? a : b, expected, held);
+  });
+}
+
+it("explains bounded work for calls and still compares the ordinary furniture", () => {
+  const body =
+    "furniture chair at (w,6000) size 500x500\n" +
+    'for tag in ["' +
+    "a".repeat(60000) +
+    '"] { for i in 0..48 { wing(2000*i+w) } }';
+  const a = plan(body);
+  const b = plan(body, 5200);
+  const r = impact(a, b);
+  expect(r.ok).toBe(true);
+  expect(r.changed.filter((c) => c.kind === "furniture" && c.id === "chair_1")).toMatchObject([
+    row("chair_1", "moved", right),
+  ]);
+  const beds = r.changed.filter((c) => c.id?.startsWith("bed_"));
+  expect(beds).toHaveLength(96);
+  expect(beds.filter((c) => c.change === "added")).toHaveLength(48);
+  expect(beds.filter((c) => c.change === "removed")).toHaveLength(48);
+  expect(beds.every((c) => c.detail.includes("bounded work"))).toBe(true);
+  const d = diffReport(a, b);
+  expect(d.ok).toBe(true);
+  expect(d.furniture.changed).toContainEqual(row("chair_1", "moved", right));
+  expect(d.summary.some((line) => line.includes("bounded work"))).toBe(true);
+});
+
+it("keeps the ordinary piece separate from an equal piece in a call under bounded work", () => {
+  const draft = (x: number) =>
+    plan(
+      "furniture bed at (" +
+        x +
+        ",0) size 1500x2000\n" +
+        'for tag in ["' +
+        "b".repeat(60000) +
+        '"] { for i in 0..48 { wing(2000*i+w-200) } }',
+      x,
+    );
+  const r = impact(draft(5000), draft(5200));
+  expect(r.ok).toBe(true);
+  expect(r.changed.filter((c) => c.id === "bed_1")).toMatchObject([row("bed_1", "moved", right)]);
+  expect(r.changed).toHaveLength(97);
+});
